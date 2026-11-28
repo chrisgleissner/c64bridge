@@ -1,0 +1,68 @@
+/* Styles for the architecture diagram. Colours come from the page's custom properties. */
+
+.arch-fallback { display: grid; gap: 10px; padding: 20px; counter-reset: a; }
+.arch-fallback li { padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+
+.arch-root { --req: var(--brand); --res: var(--teal); --now: var(--req); border: 1px solid var(--border-strong); border-radius: 24px; background: radial-gradient(70% 55% at 50% 40%, var(--brand-soft), transparent), var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+.arch-root.is-back { --now: var(--res); }
+.arch-bar { display: flex; justify-content: center; padding: 16px 16px 0; }
+.arch-targets { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.arch-live button { min-height: 40px; font: 600 .86rem var(--sans); color: var(--muted); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 14px; cursor: pointer; }
+.arch-live button:hover { color: var(--text); border-color: var(--brand); }
+.arch-live .arch-targets button[aria-pressed="true"] { color: var(--brand-ink); background: var(--brand); border-color: var(--brand); }
+
+.arch-stage { padding: 18px 20px 8px; }
+.arch-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.arch-svg.arch-tall { max-width: 420px; margin-inline: auto; }
+
+.arch-wire { fill: none; stroke: var(--border-strong); stroke-width: 2; }
+.arch-flow { fill: none; stroke: transparent; stroke-width: 3.5; stroke-linecap: round; }
+.arch-flow.route { stroke: var(--req); opacity: .38; stroke-width: 2.5; }
+.arch-flow.on { stroke: var(--now); opacity: 1; stroke-width: 3.5; stroke-dasharray: 3 9; animation: arch-dash .7s linear infinite; }
+.is-back .arch-flow.on { animation-direction: reverse; }
+@keyframes arch-dash { to { stroke-dashoffset: -24; } }
+
+.arch-box { fill: var(--bg-2); stroke: var(--border-strong); stroke-width: 1.5; transition: stroke .3s, fill .3s, filter .3s; }
+.arch-bridge .arch-box { stroke: var(--brand); stroke-width: 2.5; fill: var(--surface-2); }
+.arch-tv .arch-box, .arch-tr .arch-box { stroke-dasharray: 6 4; }
+.arch-node.chosen .arch-box { stroke: var(--req); }
+.arch-node.on .arch-box { stroke: var(--now); stroke-width: 3; stroke-dasharray: none; fill: var(--surface-2); filter: drop-shadow(0 0 14px var(--now)); }
+.arch-head { fill: var(--text); font: 700 19px var(--display); }
+.arch-head.big { font-size: 30px; letter-spacing: -.02em; }
+.arch-sub { fill: var(--muted); font: 13.5px var(--sans); }
+.arch-label { fill: var(--faint); font: 600 12.5px var(--mono); }
+.arch-pickable { cursor: pointer; }
+.arch-packet .halo { fill: var(--now); opacity: .28; }
+.arch-packet .core { fill: var(--now); stroke: #fff; stroke-width: 2; }
+
+.arch-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; align-items: end; padding: 18px 24px 20px; border-top: 1px solid var(--border); background: var(--bg-2); }
+.arch-info { min-height: 8.4em; }
+.arch-count { font: 600 .74rem/1.4 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--now); }
+.arch-title { margin-top: 4px; font: 700 1.3rem/1.3 var(--display); }
+.arch-text { margin-top: 4px; color: var(--muted); font-size: .98rem; }
+.arch-msg { display: inline-block; max-width: 100%; margin-top: 10px; padding: 5px 12px; font: .8rem/1.5 var(--mono); border: 1px solid var(--now); border-radius: 8px; background: var(--surface); overflow-wrap: anywhere; }
+.arch-controls { display: flex; gap: 8px; justify-content: flex-end; }
+.arch-live .arch-controls button { min-width: 44px; min-height: 44px; }
+.arch-live .arch-controls .arch-play { min-width: 84px; }
+.arch-dots { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.arch-live .arch-dots button { min-height: 32px; padding: 0; border-radius: 8px; font-family: var(--mono); }
+.arch-live .arch-dots button[aria-current="step"] { color: var(--text); border-color: var(--now); box-shadow: inset 0 -3px 0 var(--now); }
+
+@media (max-width: 700px) {
+  /* Caption above the drawing, so both are on screen while the steps play. */
+  .arch-root.arch-live { display: flex; flex-direction: column; }
+  .arch-panel { order: 1; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; margin-top: 12px; border-bottom: 1px solid var(--border); }
+  .arch-stage { order: 2; }
+  .arch-info { min-height: 10.6em; }
+  .arch-dots { display: none; }
+  .arch-live .arch-targets button { min-height: 36px; padding: 0 8px; }
+  .arch-svg.arch-tall { max-width: 330px; }
+  .arch-title { font-size: 1.08rem; }
+  .arch-text { font-size: .88rem; line-height: 1.45; }
+  .arch-msg { font-size: .72rem; margin-top: 6px; }
+  .arch-controls { justify-content: stretch; }
+  .arch-controls button { flex: 1; }
+  .arch-stage { padding: 12px 10px; }
+  .arch-targets { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .arch-flow.on { animation: none; stroke-dasharray: none; } }
