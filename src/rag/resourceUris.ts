@@ -13,6 +13,7 @@ export const RESOURCE_URIS = {
     toolchain: "c64://gamedev/toolchain",
     references: "c64://gamedev/references",
     crashRecord: "c64://gamedev/crash-record",
+    testHook: "c64://gamedev/test-hook",
   },
   ultimate: {
     hardware: "c64://ultimate/hardware",

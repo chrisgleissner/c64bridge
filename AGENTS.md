@@ -119,6 +119,7 @@ If a workflow description starts listing tool calls outside `.github/skills`, tr
 - Graphics: `c64_graphics` (PETSCII, sprites, `capture_frame`). `capture_frame` omits raw pixels unless `includePixels: true`; `format: "png"` returns viewable images (at most 4 frames; raw output is capped at 2 MiB, as for `capture_samples`).
 - Debugging (VICE; `diagnose` and `profile_border` also on hardware): `c64_debug` (checkpoints, registers, stepping, `wait_for_state`, `diagnose` for a crash verdict, with CPU history on VICE 3.10 and the `crash_record` block on hardware (`c64://gamedev/crash-record`); `profile_border` for raster time from `$D020` marker colours, also on the C64U/U64 video stream), `c64_vice` (resources, `snapshot_save`, `snapshot_restore`, `version`)
 - Streaming and extraction: `c64_stream` (C64U), `c64_extract` (sprites, charset, memory dump, firmware health)
+- Testing (VICE): `c64_test` (`run_scenario`: inputs, assertions on memory, screen text, sprites and the picture hash, and captures, keyed by frame number; the frame clock is a label or a raster line; deterministic exact mode; `c64://gamedev/test-hook`)
 - Batching: `c64_batch` runs several tool calls in one request
 - Knowledge & RAG: `c64_rag` (`basic`, `asm`, `docs`; queries at most 500 characters)
 - Backend selection: `c64_select_backend`
@@ -136,7 +137,7 @@ Keyboard menu navigation is reserved for device features with no REST equivalent
 
 Skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as `c64://skills/<name>` resources, from one catalogue. Read the resource when the client does not surface the extension.
 
-Long operations (`c64_memory` `wait_until` and `wait_for_text`, `c64_debug` `wait_for_state`, `c64_sound` `capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music` and `compare`, `c64_graphics` `capture_frame`, `c64_program` `batch_run` and `bundle_run`) can run as tasks. A client that declares the Tasks extension gets a task handle after the inline window and uses `tasks/get` and `tasks/cancel`. Any other client calls `c64_system` `start_task` with `operation` set to the key (for example `c64_memory.wait_until`) and `arguments`, then `task_result` with `waitMs`. Tasks live in memory only and do not survive a restart. Details: [hardening behavior guide](doc/hardening-behavior.md).
+Long operations (`c64_memory` `wait_until` and `wait_for_text`, `c64_debug` `wait_for_state`, `c64_sound` `capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music` and `compare`, `c64_graphics` `capture_frame`, `c64_program` `batch_run` and `bundle_run`, `c64_test` `run_scenario`) can run as tasks. A client that declares the Tasks extension gets a task handle after the inline window and uses `tasks/get` and `tasks/cancel`. Any other client calls `c64_system` `start_task` with `operation` set to the key (for example `c64_memory.wait_until`) and `arguments`, then `task_result` with `waitMs`. Tasks live in memory only and do not survive a restart. Details: [hardening behavior guide](doc/hardening-behavior.md).
 
 ## Skill Routing
 
@@ -161,6 +162,7 @@ Long operations (`c64_memory` `wait_until` and `wait_for_text`, `c64_debug` `wai
 Use ListResources to discover built-in knowledge, then read specific URIs to enrich context before coding:
 
 - `c64://gamedev/index` — start here for any C64 game request (modern Ultimate by default, or stock C64); it lists which of `c64://gamedev/{architecture,techniques,toolchain}` and `c64://ultimate/{hardware,uci,reu,upic}` to read
+- `c64://gamedev/test-hook` — test-hook contract and include for `c64_test` scenarios
 - `c64://basic/spec` — BASIC v2 tokens, syntax, device I/O
 - `c64://basic/rom-routines` — BASIC ROM routines, parser/evaluator helpers, numeric/string machinery
 - `c64://assembly/6510-spec` — 6510 opcodes, addressing, zero-page strategy
