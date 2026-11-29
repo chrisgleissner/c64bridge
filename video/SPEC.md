@@ -190,7 +190,7 @@ video/
   productions/bridge_card/          the Bridge Card source (6502 assembly)
   web/                              the video page: index.html, app.js, style.css, components/, layouts/, lib/, icons/, fonts/
   test/                             node:test unit tests
-  .cache/, out/, node_modules/      generated, not in git
+  .cache/, out/, node_modules/      generated, ignored by .gitignore
 ```
 
 The npm package does not contain `video/`: it is not in the `files` list of the root `package.json`, and check 14
@@ -387,6 +387,11 @@ Rules:
   in the timeline.
 - `{facts.*}` placeholders resolve from `facts.json`; an unknown path is an error.
 - A scene with `static: true` may hold a still picture longer than 8 s (check 3).
+- Captions (enforced by `compileCut` in `lib/timeline.mjs`): each lasts at least 60 frames, shows at most 17
+  characters per second, wraps to at most two lines at 46 characters (full) or 32 (Short), doesn't overlap the
+  previous caption, and ends within the scene.
+- A cut may list its scenes in its own order with an `order` key under `cuts.<cut>`; the current timeline doesn't
+  use it.
 - Beat fields, components and their slots are listed in [web/components/README.md](web/components/README.md). Audio
   entries are described at the top of [lib/mix.mjs](lib/mix.mjs) and in section 8.
 
@@ -504,7 +509,7 @@ with the landing page URL and names the four targets.
   and cut as lossless H.264 (`-qp 0`, yuv444p, BT.709). Scenes render in parallel in `min(4, floor(cores / 2))`
   Chrome processes.
 - Elements are marked for the audit: `data-fit` (no overflow, check 9), `data-critical` (inside the layout's zones and,
-  in the `flow` layout, not overlapping another critical text, check 10), `data-moving` (exempt while in transit),
+  in the `flow` and `setup` layouts, not overlapping another critical text, check 10), `data-moving` (exempt while in transit),
   `data-secondary` (technical layer, exempt from the reading time but not from `data-fit`).
 
 ### 7.2 Colour
@@ -582,8 +587,10 @@ that the area under the Shorts buttons stays free (check 10).
   appears with a 6-frame wipe.
 - Step order: caption first, primary content about 25 frames later, the technical layer 25 frames after that, then a
   pulse on the beam. A typing animation, a pulse, a camera move and a moving C64 picture never run at the same time.
-- Camera moves take 50 frames with in-out easing.
-- Focus: the latest `c64`, `scope` or panel beat has the focus. What does not have it is drawn at 35 % and a picture
+- Camera moves take 50 frames with in-out easing, except the toolbox zoom-out, which takes 30 (`TOUR.zoomOut`).
+- No crossfade leads into a scene that opens on the architecture diagram, and chapter card C1 has no crossfade out
+  (`web/app.js`).
+- Focus: the latest `c64`, `scope` or panel beat has the focus. What does not have it is drawn at 35 % (a C64 pane at 60 %) and a picture
   or oscilloscope stands still (`web/lib/slots.js`); a beat can set its own `dim` (S08 plays the running clip at 60 %).
   `focus: false` opts a beat out; `undimmed: true` keeps a component at full strength.
 - Payoff: a beat with `payoff: true` keeps the C64 picture and that panel at 100 %, dims the rest, flashes the beam in
@@ -716,8 +723,7 @@ tested by `test/wording.test.mjs`); the recorded response itself is unchanged.
 - Program listings count as having no words, so the minimum applies. Beats with `secondary: true` and texts marked
   `data-secondary` are exempt.
 
-Full-cut captions start at frame 20 of a scene, and each is held for `ceil(50 x required seconds) + 10` frames before
-`pace`.
+Full-cut captions start at frame 20 of a scene. After `pace`, each is held at least as long as check 15 requires.
 
 ## 10. Privacy
 
@@ -755,7 +761,7 @@ and `round2BuildChecks` in `build.mjs`.
 | 7 | Trace integrity | Every `ref` resolves, every drawn packet has a trace `seq`, every `tools/call` has a response |
 | 8 | Claims | Section 9.1 |
 | 9 | Text fit | No `data-fit` element overflows |
-| 10 | Safe areas | Every `data-critical` element lies in its layout's zones; no overlap of critical diagram text in `flow` |
+| 10 | Safe areas | Every `data-critical` element lies in its layout's zones; no overlap of critical diagram text in `flow` and `setup` |
 | 11 | Caption contrast | At least 7:1 |
 | 12 | Privacy | Section 10 |
 | 13 | ROMs | The ROM hashes equal the pinned values, and every shot's VICE command line names the three ROMs |
@@ -805,8 +811,9 @@ the excerpts in `out/qa/audio/`.
 | `c64bridge-video-manifest.json` | Version, tool versions, ROM hashes, input hashes, shot keys, loudness, stage timings, output sizes and hashes |
 | `qa/` | Stills, contact sheets, `audio/` excerpts and spectrograms, `report.json` |
 
-YouTube chapters are Intro, the six card titles and Get started; a chapter that starts less than 10 s after the
-previous one is left out.
+YouTube chapters are Intro, the six card titles and Get started, taken from the `chapter` fields in the timeline
+(`lib/package.mjs`). The 10 s filter in that file applies only to a timeline without `chapter` fields, so the code
+does not enforce YouTube's 10 s minimum between chapters; every current gap is longer.
 
 ### 12.2 Publishing
 
@@ -844,8 +851,10 @@ work, use `--draft --cut full --scene <id>` or `render.mjs --stills`.
 3. Check the wording rules: no banned tone words or "!", name c64bridge in any sentence that credits an AI agent, keep
    to plain language.
 4. Check the reading time: the caption needs `2 s + words / 2` (full) or `1.5 s + words / 2.5` (Short) at rest.
-5. Run `npm --prefix video test`, then `npm --prefix video run build -- --draft --check --scene <id>` and look at the
-   stills. A full build re-renders only that scene.
+   Also check the caption rules in section 6.1 (length, characters per second, line wrap); the timeline compiler
+   rejects a caption that breaks them.
+5. Run `npm --prefix video test`, then `node video/render.mjs --stills 10,50,90 --check --scene <id>` and look at
+   the stills. A following full build re-renders only that scene.
 
 ### 13.2 Change or add a scene
 
@@ -862,7 +871,9 @@ work, use `--draft --cut full --scene <id>` or `render.mjs --stills`.
    `static: true`.
 6. If the full cut's length leaves 420-570 s, change the range in `checkTimelineDuration` and its test. The Short's
    2990 frames are fixed in `EXPECTED` in `lib/checks.mjs`.
-7. Run the tests, a draft render of the scene with `--check`, and then a full build.
+7. Run the tests, then `node video/render.mjs --stills 10,50,90 --check --scene <id>`, and then a full build.
+   (`npm --prefix video run build -- --scene <id>` stops after stage `frames`, so it makes no stills and runs no
+   acceptance checks.)
 
 ### 13.3 Add a component
 
@@ -903,6 +914,5 @@ work, use `--draft --cut full --scene <id>` or `render.mjs --stills`.
 
 - No CI workflow renders the video, and release assets are attached by hand.
 - The recordings come from VICE only. The video shows no Ultimate hardware; S05 labels its REST lines as illustrative.
-- `video/.cache/` and `video/out/` are not listed in the repository's `.gitignore`; only `node_modules/` is.
 - YouTube's Shorts interface zones change over time; compare the reserves in section 7.4 with a current phone
   screenshot before an upload.

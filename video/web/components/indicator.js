@@ -2,7 +2,6 @@
 // (SPEC.md section 7.5).
 import { box, h } from "../lib/dom.js";
 
-/** The accent colour of each chapter (SPEC.md section 6.2), as a C64 palette index. */
 /** Chapters carry no colour of their own: the accent is neutral (colour semantics, SPEC.md section 7.2). */
 export const ACCENTS = Object.freeze([15, 15, 15, 15, 15, 15, 15]);
 export const accentOf = (chapter) => `var(--ui-${ACCENTS[chapter ?? 0]})`;

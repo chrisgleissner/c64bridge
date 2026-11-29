@@ -82,7 +82,7 @@ export function jsonLines(value, { columns = 80 } = {}) {
 
 export const moreLines = (n) => `... +${n} ${n === 1 ? "line" : "lines"}`;
 
-/** At most `max` lines; the rest are summarised as "... +N lines" (SPEC.md section 7.5). */
+/** At most `max` lines; the rest are summarised as "... +N lines". */
 export function limitLines(lines, max) {
   if (lines.length <= max) return lines;
   const kept = lines.slice(0, Math.max(1, max - 1));

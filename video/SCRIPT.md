@@ -24,7 +24,7 @@ Conventions:
 - "Text step N": read the interrupt vector at `$0314`, create a checkpoint there, capture N stops (about 60 per second
   on PAL), then delete the checkpoint and continue (`textStep` in `lib/step.mjs`). Text steps run only between calls:
   a checkpoint that stops the CPU during `upload_run_basic` makes that call fail.
-- "Step N frames": the frame-step loop of `lib/step.mjs`, one `c64_batch` per emulated frame (SPEC.md section 5.4).
+- "Step N frames": the frame-step loop of `lib/step.mjs`, one `c64_batch` per emulated frame (SPEC.md section 5.1).
 - The Open ROMs BASIC does not implement `CHR$`. A program shown in the video may use only statements that the
   preflight probe has run.
 

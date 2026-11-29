@@ -1,4 +1,4 @@
-// A recorded JSON-RPC message (SPEC.md section 7.5): it travels in for 12 frames showing its first line, then expands.
+// A recorded JSON-RPC message: it travels in for 12 frames showing its first line, then expands.
 import { columnsFor, h } from "../lib/dom.js";
 import { easeOut, progress } from "../lib/ease.js";
 import { excerpt, jsonLines, limitLines, moreLines, wrapWords } from "../lib/json.js";
