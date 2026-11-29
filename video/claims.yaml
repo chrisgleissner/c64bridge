@@ -1,0 +1,192 @@
+# Every factual statement on screen and the evidence for it (DESIGN.md section 2, rule 3; SCRIPT.md section 4).
+# `text` is the caption exactly as written in timeline.yaml, or the other on-screen text. Evidence:
+#   { file, pattern }   a regular expression that must match a repository file, with runs of white space as one space
+#   { fact }            a value of facts.json that must be present and true; with `equals`, that value
+# facts.evidence.* is computed from the recorded traces (lib/facts.mjs). The build fails when any evidence fails.
+
+x-evidence:
+  - &connects { file: README.md, pattern: "connects coding agents such as Claude Code and Codex to the VICE emulator or to Ultimate hardware" }
+  - &ai { file: README.md, pattern: "An AI coding agent \\(Claude Sonnet\\) wrote the code, graphics and music" }
+  - &prg { file: README.md, pattern: "Download the PRG.{0,200}joystick in port 2" }
+  - &needs { file: README.md, pattern: "You need Node\\.js 24 or later with npm, an MCP client, and either VICE" }
+  - &npx { file: README.md, pattern: "The client launches `npx -y c64bridge@latest`, which fetches the npm package" }
+  - &register { file: README.md, pattern: "Install C64 Bridge by registering it with your client" }
+  - &music { file: README.md, pattern: "\\*\\*Make SID music\\.\\*\\*" }
+  - &debugs { file: README.md, pattern: "read the screen or RAM, set breakpoints in VICE, and use the results to fix the program" }
+  - &reconstruction { file: README.md, pattern: "SID file reconstruction is experimental" }
+  - &licence { file: package.json, pattern: "\"license\": \"GPL-2\\.0-only\"" }
+  - &licenceFact { fact: license, equals: GPL-2.0-only }
+  - &rest { file: AGENTS.md, pattern: "`networkPassword` is sent as the `X-Password` header on every REST request" }
+  - &bm { file: README.md, pattern: "C64 Bridge reuses a running Binary Monitor" }
+  - &hwDevices { file: README.md, pattern: "on a C64 Ultimate, Ultimate 64 or U2 cartridge" }
+  - &hwU2 { file: README.md, pattern: "U2 / U2\\+ / U2\\+L" }
+  - &jsonrpc { file: README.md, pattern: "Send MCP JSON-RPC requests" }
+  - &labels { file: README.md, pattern: "the agent can break at your labels" }
+  - &joystick { file: README.md, pattern: "send joystick input and inspect RAM" }
+
+claims:
+  # Title screen
+  - { id: title-full, text: "Make C64 programs and music with AI.", evidence: [*connects, *music] }
+  - { id: title-short, text: "C64 programs with AI.", evidence: [*connects] }
+
+  # S01
+  - { id: s01-1, text: "This C64 game is being played through c64bridge.", evidence: [{ fact: evidence.gameLoadedAndRun }, { fact: evidence.gameSteeredByJoystick }] }
+  - { id: s01-2, text: "Here is how, and how to try it.", evidence: [*connects] }
+  - { id: s01-window, text: "your AI agent", evidence: [*connects] }
+  - { id: s01-example, text: "example prompt Run my game on the C64 and play it.", evidence: [{ fact: evidence.gameLoadedAndRun }, { fact: evidence.gameSteeredByJoystick }] }
+  - { id: s01-beam, text: "c64bridge", evidence: [*connects] }
+
+  # S01b
+  - { id: s01b-1, text: "Six chapters, from setup to your first song.", kind: structure }
+  - { id: s01b-2, text: "Works with VICE, C64 Ultimate, Ultimate 64 and Ultimate II+.", evidence: [*connects, *hwDevices, *hwU2] }
+  - { id: s01b-targets, text: "VICE emulator, C64 Ultimate, Ultimate 64, C64 + Ultimate II+ / II+L", evidence: [*connects, *hwDevices, *hwU2] }
+
+  # S02
+  - { id: s02-1, text: "You ask your AI agent in plain words.", evidence: [*connects] }
+  - { id: s02-2, text: "The agent calls a c64bridge tool.", evidence: [*connects] }
+  - id: s02-3
+    text: "c64bridge checks the call and picks the device."
+    evidence:
+      - { file: src/tools/access.ts, pattern: "C64BRIDGE_ACCESS" }
+      - { file: src/platform.ts, pattern: "\"c64u\" \\| \"u2\" \\| \"vice\"" }
+  - { id: s02-4, text: "It works with an emulator or real hardware.", evidence: [*connects, *rest, *bm] }
+  - { id: s02-5, text: "VICE, C64 Ultimate, Ultimate 64, or a C64 with Ultimate II+.", evidence: [*connects, *hwDevices, *hwU2] }
+  - { id: s02-6, text: "Screen, memory and sound come back to the agent.", evidence: [{ fact: evidence.readsScreenAfterRun }, { fact: evidence.framesFromCapture }] }
+
+  # Chapter cards
+  - { id: c1-title, text: "How it works", kind: structure }
+  - { id: c2-title, text: "Set it up", kind: structure }
+  - { id: c3-title, text: "First program", kind: structure }
+  - { id: c4-title, text: "Toolbox", kind: structure }
+  - { id: c5-title, text: "A whole game", kind: structure }
+  - { id: c6-title, text: "Music", kind: structure }
+  - { id: c1-why, text: "The bridge between AI and C64.", evidence: [*connects] }
+  - { id: c2-why, text: "One command, nothing to build.", evidence: [*register, *npx] }
+  - { id: c3-why, text: "Ask, run, check, fix.", evidence: [*debugs] }
+  - { id: c4-why, text: "{facts.tools} tools, one by one.", evidence: [{ fact: tools }] }
+  - { id: c5-why, text: "Run it, play it, debug it.", evidence: [{ fact: evidence.gameSteeredByJoystick }, { fact: evidence.breakpointByLabel }] }
+  - { id: c6-why, text: "Write songs as text. Convert them.", evidence: [*music, { file: README.md, pattern: "It can compose, convert, play and render music" }] }
+
+  # S03
+  - { id: s03-1, text: "To try it, you need three things.", evidence: [*needs] }
+  - { id: s03-needs-list, text: "Claude Code or similar, Node.js 24+, VICE, a C64 emulator", evidence: [*needs, *connects] }
+  - { id: s03-register, text: "One command adds c64bridge to Claude Code.", evidence: [*register, *npx, { fact: install.claudeCode.vice }] }
+  - id: s03-clients
+    text: "Codex, Copilot, Cursor and VS Code work too."
+    evidence:
+      - { file: README.md, pattern: "\\| \\[Codex CLI\\]" }
+      - { file: README.md, pattern: "\\| \\[GitHub Copilot CLI\\]" }
+      - { file: README.md, pattern: "\\| \\[Cursor\\]" }
+      - { file: README.md, pattern: "\\| \\[VS Code" }
+  - { id: s03-4, text: "Your agent now has {facts.tools} C64 tools.", evidence: [{ fact: tools }] }
+  - { id: s03-rail, text: "Your agent, plain words, c64bridge, MCP server, VICE, C64 emulator", evidence: [*connects] }
+  - { id: s03-tally, text: "tools, resources, prompts", evidence: [{ fact: tools }, { fact: resources }, { fact: prompts }] }
+  - { id: s03-tech, text: "JSON-RPC response", evidence: [*jsonrpc] }
+
+  # S04
+  - { id: s04-1, text: "Start with a request in plain words.", evidence: [*connects] }
+  - { id: s04-2, text: "Your agent writes a short BASIC program.", evidence: [{ fact: evidence.writesAndTypesRun }] }
+  - { id: s04-3, text: "c64bridge runs it in VICE.", evidence: [{ fact: evidence.writesAndTypesRun }, { fact: evidence.allShotsOnVice }] }
+  - { id: s04-4, text: "Then it reads the screen back, as text.", evidence: [{ fact: evidence.readsScreenAfterRun }, { fact: evidence.helloReadBack }] }
+  - { id: s04-5, text: "So the agent can check its own result.", evidence: [{ fact: evidence.helloReadBack }] }
+  - { id: s04-screen, text: "The screen says", evidence: [{ fact: evidence.helloReadBack }] }
+  - { id: s04-tech, text: "JSON-RPC request", evidence: [*jsonrpc] }
+  - { id: s04-short-ask, text: "Ask in plain words.", evidence: [*connects] }
+  - { id: s04-short-prompt, text: "Print a greeting. Check it.", evidence: [{ fact: evidence.helloReadBack }] }
+  - { id: s04-short, text: "c64bridge runs it and reads the screen.", evidence: [{ fact: evidence.writesAndTypesRun }, { fact: evidence.helloReadBack }] }
+
+  # S05
+  - { id: s05-1, text: "What happened in between? Let's follow that request.", evidence: [{ fact: evidence.helloUsesBinaryMonitor }] }
+  - { id: s05-2, text: "It writes the program into memory and types RUN.", evidence: [{ fact: evidence.writesAndTypesRun }] }
+  - { id: s05-3, text: "1 tool call became {facts.underTheHood.bmRequests} monitor commands.", evidence: [{ fact: underTheHood.bmRequests }, { fact: evidence.helloUsesBinaryMonitor }] }
+  - { id: s05-4, text: "On Ultimate hardware, c64bridge sends web requests instead.", evidence: [*rest] }
+  - { id: s05-stations, text: "AGENT ↔ c64bridge, JSON-RPC over stdio, c64bridge ↔ VICE, binary monitor over TCP, VICE, C64 emulator", evidence: [*connects, *bm] }
+  - { id: s05-hardware, text: "Ultimate hardware · REST", evidence: [*rest] }
+  - { id: s05-facts, text: "tool call, monitor commands, ms", evidence: [{ fact: evidence.helloUsesBinaryMonitor }] }
+  - { id: s05-tech, text: "One monitor frame", evidence: [{ fact: evidence.helloUsesBinaryMonitor }] }
+
+  # S06
+  - { id: s06-1, text: "What if the program has a typo?", evidence: [{ fact: evidence.bugReportsLine }] }
+  - { id: s06-2, text: "The error comes back, with its line number.", evidence: [{ fact: evidence.bugReportsLine }] }
+  - { id: s06-3, text: "It fixes line 20, runs it again: ALL SYSTEMS GO.", evidence: [{ fact: evidence.bugReportsLine }, { fact: evidence.bugFixConfirmed }] }
+  - { id: s06-basic, text: "BASIC says ?SYNTAX ERROR IN 20", evidence: [{ fact: evidence.bugReportsLine }] }
+  - { id: s06-screen, text: "The screen says ALL SYSTEMS GO", evidence: [{ fact: evidence.bugFixConfirmed }] }
+  - { id: s05-short-typo, text: "A typo? The agent gets the error.", evidence: [{ fact: evidence.bugReportsLine }] }
+  - { id: s05-short-fix, text: "It fixes it and runs it again.", evidence: [{ fact: evidence.bugFixConfirmed }] }
+
+  # S07
+  - { id: s07-1, text: "c64bridge runs this whole game in VICE.", evidence: [{ fact: evidence.gameLoadedAndRun }, { fact: evidence.allShotsOnVice }] }
+  - { id: s07-steers, text: "Here c64bridge runs it and moves the joystick.", evidence: [{ fact: evidence.gameLoadedAndRun }, { fact: evidence.gameSteeredByJoystick }] }
+  - { id: s07-download, text: "Download it and play it yourself.", evidence: [*prg] }
+  - { id: s07-hud, text: "game RAM, read every frame: score, wave, shield", evidence: [{ fact: evidence.gameReadsRamEveryFrame }] }
+  - { id: s07-short-steers, text: "c64bridge runs it and moves the joystick.", evidence: [{ fact: evidence.gameLoadedAndRun }, { fact: evidence.gameSteeredByJoystick }] }
+
+  # S08
+  - { id: s08-1, text: "Does pressing fire really fire a shot? Let's check.", evidence: [*debugs] }
+  - { id: s08-2, text: "The agent sets a stop point by name, then presses fire.", evidence: [{ fact: evidence.breakpointByLabel }, *labels, *joystick] }
+  - { id: s08-3, text: "The game freezes right there. The agent looks inside.", evidence: [{ fact: evidence.registerAIsShotEffect }] }
+  - { id: s08-4, text: "The shot exists. Resume, and the game carries on.", evidence: [{ fact: evidence.shotSpawned }, { fact: evidence.gameResumed }] }
+  - { id: s08-prompt, text: "Check that pressing fire really fires a shot.", evidence: [{ fact: evidence.breakpointByLabel }, { fact: evidence.shotSpawned }] }
+  - { id: s08-tag, text: "PAUSED", evidence: [{ fact: evidence.registerAIsShotEffect }] }
+  - { id: s08-stop, text: "The CPU stopped at sfx", evidence: [{ fact: evidence.registerAIsShotEffect }] }
+  - { id: s08-tech, text: "JSON-RPC request, CPU registers, Disassembly, RAM at shot_y, before, after", evidence: [{ fact: evidence.registerAIsShotEffect }, { fact: evidence.shotSpawned }] }
+
+  # S09
+  - { id: s09-short-midi, text: "Play a MIDI song on the C64.", evidence: [{ fact: evidence.midiPlayed }] }
+  - { id: s09-short-loss, text: "It tells you what got lost.", evidence: [{ fact: evidence.lossIsOneDrumHit }] }
+
+  # S10
+  - { id: s10-intro, text: "c64bridge has {facts.tools} tools. Let's zoom in.", evidence: [{ fact: tools }] }
+  - { id: s10-program, text: "Run BASIC, assembly, any program.", evidence: [{ file: src/tools/registry/program.ts, pattern: 'program upload, execution, and batch workflows' }, { file: src/tools/registry/program.ts, pattern: 'upload_run_asm' }] }
+  - { id: s10-input, text: "Type keys, move the joystick.", evidence: [{ file: src/tools/input.ts, pattern: 'native Ultimate keyboard and joystick events' }] }
+  - { id: s10-system, text: "Pause, reset or reboot.", evidence: [{ file: src/tools/registry/system.ts, pattern: 'power, reset, menu' }, { file: src/tools/registry/system.ts, pattern: 'op: "pause"' }, { file: src/tools/registry/system.ts, pattern: 'op: "reboot"' }] }
+  - { id: s10-backend, text: "Switch VICE and real hardware.", evidence: [{ file: src/tools/registry/platform.ts, pattern: 'C64U/U64 hardware, U2-family cartridges, and the VICE emulator at runtime' }] }
+  - { id: s10-batch, text: "Many steps in one go.", evidence: [{ file: src/tools/registry/batch.ts, pattern: 'Execute multiple c64bridge tool calls in a single request' }] }
+  - { id: s10-memory, text: "Read and change memory.", evidence: [{ file: src/tools/registry/memory.ts, pattern: 'memory I/O, screen reads' }] }
+  - { id: s10-debug, text: "Stop the CPU, look inside.", evidence: [{ file: src/tools/debug.ts, pattern: 'VICE debugger operations \(breakpoints, registers, stepping\)' }] }
+  - { id: s10-graphics, text: "Draw PETSCII, sprites, bitmaps.", evidence: [{ file: src/tools/registry/graphics.ts, pattern: 'PETSCII text or art, previews sprites, and displays bitmap images' }, { file: src/tools/registry/graphics.ts, pattern: 'render_bitmap' }] }
+  - { id: s10-extract, text: "Copy sprites and fonts out.", evidence: [{ file: src/tools/registry/extract.ts, pattern: 'sprite/charset extraction' }] }
+  - { id: s10-sound, text: "Play, compose, convert SID music.", evidence: [{ file: src/tools/registry/sound.ts, pattern: 'Play any music file \(op play\)\. SID control, composition, SIDWave conversion' }] }
+  - { id: s10-disk, text: "Mount disks and find programs.", evidence: [{ file: src/tools/registry/disk.ts, pattern: 'disk mounts, listings, image creation, and program discovery' }] }
+  - { id: s10-drive, text: "Control the floppy drives.", evidence: [{ file: src/tools/registry/drive.ts, pattern: 'drive power, mode, reset, and ROM operations' }] }
+  - { id: s10-printer, text: "Print text and pictures.", evidence: [{ file: src/tools/registry/printer.ts, pattern: 'Commodore and Epson printing helpers' }, { file: src/tools/registry/printer.ts, pattern: 'print_bitmap' }] }
+  - { id: s10-stream, text: "Stream video and sound.", evidence: [{ file: src/tools/registry/stream.ts, pattern: 'Ultimate streaming sessions' }, { file: src/tools/registry/stream.ts, pattern: 'audio' }] }
+  - { id: s10-config, text: "Change and save device settings.", evidence: [{ file: src/tools/registry/config.ts, pattern: 'configuration reads/writes' }, { file: src/tools/registry/config.ts, pattern: 'save_flash' }] }
+  - { id: s10-vice, text: "Save and restore VICE snapshots.", evidence: [{ file: src/tools/vice.ts, pattern: 'VICE resources, snapshots' }, { file: src/tools/vice.ts, pattern: 'snapshot_restore' }] }
+  - { id: s10-rag, text: "Look up C64 knowledge.", evidence: [{ file: src/tools/registry/rag.ts, pattern: 'BASIC, assembly and curated-docs RAG lookups' }] }
+  - { id: s10-outro, text: "All {facts.tools} tools, ready for your agent.", evidence: [{ fact: tools }, *connects] }
+  - { id: s10-agent, text: "Your AI agent", evidence: [*connects] }
+  - { id: s10-zones, text: "Run, Look inside, Sound, Disks and devices, Knowledge", evidence: [{ fact: tools }] }
+  - { id: s10-badges, text: "VICE only, Ultimate only, VICE and Ultimate", evidence: [{ file: src/tools/debug.ts, pattern: 'VICE debugger operations' }, { file: src/tools/registry/stream.ts, pattern: 'Ultimate streaming sessions' }, { file: src/tools/registry/platform.ts, pattern: 'and the VICE emulator at runtime' }] }
+  - { id: s10-batch-card, text: "takes a list of tool calls", evidence: [{ file: src/tools/registry/batch.ts, pattern: 'Execute multiple c64bridge tool calls in a single request' }] }
+
+  # S09a-c (W3b): captions and the primary texts of the music chapter.
+  - { id: s09a-1, text: "Now music. Your agent writes songs as text: SIDWave.", evidence: [*music, { file: README.md, pattern: "SIDWave is a text format and compiler for SID music" }] }
+  - { id: s09a-2, text: "Instruments shape each sound: wave, envelope, filter.", evidence: [{ fact: sidwave.validation.v1.valid, equals: true }] }
+  - { id: s09a-3, text: "Patterns hold the notes of each voice.", evidence: [{ fact: sidwave.validation.v1.valid, equals: true }] }
+  - { id: s09a-4, text: "Sections and the timeline arrange the song.", evidence: [{ fact: sidwave.validation.v1.valid, equals: true }] }
+  - { id: s09a-5, text: "c64bridge checks the score and compiles it.", evidence: [{ fact: sidwave.validation.v1.valid, equals: true }, { fact: sidwave.compileBytes.v1 }] }
+  - { id: s09a-panel, text: "a song as a text file, one instrument, lead voice pattern, timeline, filter sweep, valid score, byte PRG", evidence: [{ fact: sidwave.scores.v1.text }, { fact: sidwave.compileBytes.v1 }] }
+  - { id: s09b-1, text: "Then the C64's SID chip plays it.", evidence: [{ fact: sidwave.playing.v1, equals: true }] }
+  - { id: s09b-2, text: "Want a brighter lead? Change one word.", evidence: [{ file: video/shots/data/bridge_tune_v2.yaml, pattern: "lead: waveform: \"saw\"" }, { file: video/shots/data/bridge_tune.yaml, pattern: "lead: waveform: \"tri\"" }] }
+  - { id: s09b-3, text: "Play again: the lead is now a sawtooth wave.", evidence: [{ fact: sidwave.playing.v2, equals: true }, { file: video/shots/data/bridge_tune_v2.yaml, pattern: "lead: waveform: \"saw\"" }] }
+  - { id: s09b-panel, text: "playing in VICE, change one word, playing again, same notes, brighter sound", evidence: [{ fact: sidwave.playing.v1, equals: true }, { fact: sidwave.playing.v2, equals: true }, { fact: evidence.allShotsOnVice }] }
+  - { id: s09c-1, text: "SIDWave sits in the middle of many formats.", evidence: [{ fact: formats }] }
+  - { id: s09c-2, text: "MIDI, trackers and more convert in and out.", evidence: [{ fact: formats }] }
+  - { id: s09c-3, text: "Dashed lines: the import is approximate.", evidence: [{ fact: formats }] }
+  - { id: s09c-4, text: "Rebuilding a score from a SID file is experimental.", evidence: [*reconstruction] }
+  - { id: s09c-5, text: "Here: out to GoatTracker and back. It still plays.", evidence: [{ fact: sidwave.roundtrip.exported, equals: true }, { fact: sidwave.roundtrip.imported, equals: true }, { fact: sidwave.roundtrip.playing, equals: true }] }
+  - { id: s09c-panel, text: "reads, writes with losses, needs driver, round trip, kinds of data lost, approximated, it plays", evidence: [{ fact: formats }, { fact: sidwave.roundtrip.playing, equals: true }] }
+
+  # S11
+  - { id: s11-give, text: "Give your coding agent a C64 it can test on.", evidence: [*connects] }
+  - { id: s11-start, text: "Get started", evidence: [*register] }
+  - { id: s11-start-short, text: "Get started:", evidence: [*register] }
+  # The landing page is the GitHub Pages address of the repository that package.json names (built separately, U15).
+  - { id: s11-url, text: "chrisgleissner.github.io/c64bridge", evidence: [{ file: package.json, pattern: "github.com/chrisgleissner/c64bridge" }] }
+  - { id: s11-source, text: "Open source, GPL-2.0. Read the code, change it.", evidence: [*licence, *licenceFact] }
+  - { id: s11-repo, text: "github.com/chrisgleissner/c64bridge", evidence: [{ file: package.json, pattern: "github.com/chrisgleissner/c64bridge" }] }
+  - { id: s11-ask, text: "Then ask: Print a greeting on the C64 and check it.", evidence: [{ fact: evidence.helloReadBack }] }
+  - { id: s11-targets, text: "VICE · C64 Ultimate · Ultimate 64 · Ultimate II+ / II+L", evidence: [*connects, *hwDevices, *hwU2] }
+  - { id: s11-open, text: "Free, open source. Scripted demo in VICE. Rebuilding scores from SID files is experimental.", evidence: [*licence, *licenceFact, *reconstruction, { fact: evidence.allShotsOnVice }] }
+  - { id: s11-short-scripted, text: "Scripted demo in VICE.", evidence: [{ fact: evidence.allShotsOnVice }] }

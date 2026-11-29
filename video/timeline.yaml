@@ -1,0 +1,859 @@
+# Single source of truth for both cuts (DESIGN.md 6.1, ROUND2.md). Components and their beat fields:
+# web/components/README.md. Frames are local to the scene and given per cut; a beat without a key for a cut is absent
+# from that cut.
+#
+# Chapters (ROUND2.md section 2): `chapter` 0-6; a chapter starts with a scene with `card: true`, whose `title` is the
+# name that the card, the indicator, the overview and the YouTube chapters show.
+#
+# Pacing rules (REVIEW.md U1-U7, ROUND2.md section 7, checked by lib/reading.mjs):
+#   a text stays unchanged for at least max(2.5, 1.5 + words / 2.5) seconds;
+#   full cut: captions start at frame 20 and are held ceil(50 x required) + 10 frames, with the rest of the scene
+#   spread over the gaps; the primary content of a step enters 25 frames after its caption, the technical layer 25
+#   frames later, then a pulse; beats with `secondary: true` need no reading time;
+#   the latest `c64`, `scope` or panel beat has the focus, the other is dimmed and stands still (`focus: false` opts out).
+#
+# audio  { source: game, shot, mark }  the game's own sound of the same frames
+#        { bed: drive, gainDb?, restart? }  a music bed; it carries on until another tune follows; `insert: true` marks
+#        a bed that is not the chapter's; { bed: sting } stands alone in front of the entry that starts with it
+#        lists of entries and `recording`: see lib/mix.mjs, which allows one tune at a time
+# pace   full cut only: stretches the scene's length and every time in it by this factor (lib/timeline.mjs)
+fps: 50
+cuts:
+  full:  { width: 1920, height: 1080 }
+  short: { width: 1080, height: 1920 }
+scenes:
+  - id: S00
+    title: Make C64 programs and music with AI
+    chapter: 0
+    full:  { frames: 300, layout: title }
+    pace: 1.2
+    short: { frames: 200, layout: title-v }
+    shots: []
+    beats:
+      - at: { full: 0 }
+        do: title
+        slot: overlay
+        name: c64bridge
+        text: "Make C64 programs and music with AI."
+        delay: 25
+      - at: { short: 0 }
+        do: title
+        name: c64bridge
+        text: "C64 programs with AI."
+        delay: 25
+    audio:
+      - { at: { full: 0 }, bed: sting }
+      - { at: { full: 0 }, bed: drive }
+      - { at: { short: 0 }, bed: neon_run }
+
+  - id: S01
+    title: A game played through c64bridge
+    chapter: 0
+    full:  { frames: 600, layout: bleed }
+    pace: 1.3
+    short: { frames: 270, layout: stack }
+    shots: [game]
+    beats:
+      - at: { short: 0 }
+        do: c64
+        clip: { shot: game, mark: boss-fight }
+      # The boss fight from the start; at the second caption the camera pulls back to show who is playing.
+      - at: { full: 0 }
+        do: c64
+        clip: { shot: game, from: boss+100 }
+        pull: { at: 335, frames: 50, to: { x: 1056, y: 268, scale: 2 } }
+      - at: { full: 385 }
+        do: agent-window
+        # An example request that matches the picture beside it: the game being run and played.
+        secondary: true
+        x: 96
+        y: 268
+        w: 640
+        h: 544
+        title: your AI agent
+        label: example prompt
+        text: "Run my game on the C64 and play it."
+      - at: { full: 400 }
+        do: bridge-beam
+        keep: true
+        x: 736
+        y: 540
+        w: 320
+        text: c64bridge
+        pulses: [{ at: 425 }]
+    captions:
+      - { full: [20, 265], short: [15, 260], text: "This C64 game is being played through c64bridge." }
+      - { full: [310, 555], text: "Here is how, and how to try it." }
+    audio: { source: game, shot: game, mark: boss-fight }
+
+  - id: S01b
+    title: Overview
+    chapter: 0
+    full:  { frames: 570, layout: card }
+    pace: 1.5
+    shots: [hello]
+    beats:
+      - at: { full: 0 }
+        do: overview
+        rows: [How it works, Set it up, First program, Toolbox, A whole game, Music]
+        targets: [VICE emulator, C64 Ultimate, Ultimate 64, "C64 + Ultimate II+ / II+L"]
+        vice: { shot: hello, mark: after }
+        from: 0
+        tiles: 295
+        fly: 540
+    captions:
+      - { full: [20, 265], text: "Six chapters, from setup to your first song." }
+      - { full: [275, 560], text: "Works with VICE, C64 Ultimate, Ultimate 64 and Ultimate II+." }
+    audio: { bed: drive, restart: true }
+
+  - id: C1
+    title: How it works
+    chapter: 1
+    card: true
+    full:  { frames: 260, layout: chapter }
+    pace: 1.2
+    shots: [hello]
+    beats:
+      - { at: { full: 0 }, do: chapter-card, beamFrom: 744, why: "The bridge between AI and C64.", preview: { shot: hello, mark: after, loop: true } }
+    audio:
+      - { bed: sting }
+      - { at: 0, bed: calm }
+
+  # S02: the architecture diagram. Its animation follows these caption times (web/lib/architecture.js, TIMES).
+  - id: S02
+    title: How it works
+    chapter: 1
+    full:  { frames: 1740, layout: flow }
+    pace: 1.5
+    shots: [hello, preset]
+    beats:
+      - at: { full: 0 }
+        do: architecture
+        ref: { shot: hello, call: 3 }
+        sound: preset
+    captions:
+      - { full: [20, 265], text: "You ask your AI agent in plain words." }
+      - { full: [290, 495], text: "The agent calls a c64bridge tool." }
+      - { full: [520, 825], text: "c64bridge checks the call and picks the device." }
+      - { full: [850, 1095], text: "It works with an emulator or real hardware." }
+      - { full: [1120, 1425], text: "VICE, C64 Ultimate, Ultimate 64, or a C64 with Ultimate II+." }
+      - { full: [1450, 1715], text: "Screen, memory and sound come back to the agent." }
+    audio: { bed: calm }
+
+  - id: C2
+    title: Set it up
+    chapter: 2
+    card: true
+    full:  { frames: 260, layout: chapter }
+    pace: 1.2
+    shots: [lists]
+    beats:
+      - { at: { full: 0 }, do: chapter-card, beamFrom: 490, why: "One command, nothing to build.", preview: { shot: lists, mark: boot, loop: true } }
+    audio:
+      - { bed: sting }
+      - { at: 0, bed: drive }
+
+  - id: S03
+    title: Set it up
+    chapter: 2
+    section: Set it up
+    full:  { frames: 1000, layout: setup }
+    pace: 1.3
+    short: { frames: 360, layout: card-v }
+    shots: [lists]
+    beats:
+      # R2 B3: the diagram on top, the chips and then the command in the middle, the response and the count below.
+      - at: { full: 0 }
+        do: architecture
+        slot: diagram
+        zoom: 0
+        column: true
+        quiet: [vice, c64u, u64, u2]
+        pulses: { from: 332, every: 40, until: 760, hop: 1 }
+      - at: { full: 15 }
+        do: chips
+        items: [Claude Code or similar, Node.js 24+, "VICE, a C64 emulator"]
+        every: 12
+        compact: true
+      - at: { full: 330, short: 35 }
+        do: command
+        text: "{facts.install.claudeCode.vice}"
+      - at: { full: 405 }
+        do: packet
+        slot: tech
+        header: JSON-RPC response
+        secondary: true
+        ref: { shot: lists, method: initialize, part: response }
+        view: result.serverInfo
+        highlightKeys: [serverInfo.name, serverInfo.version]
+        still: true
+        narrow: true
+      # The counter lands on a beat.
+      - at: { full: 715 }
+        do: tally
+        keep: true
+        side: true
+        payoff: true
+        items: [{ fact: tools, label: tools }, { fact: resources, label: resources }, { fact: prompts, label: prompts }]
+        land: 755
+    captions:
+      - { full: [20, 245], text: "To try it, you need three things." }
+      - { full: [260, 485], short: [0, 350], text: "One command adds c64bridge to Claude Code." }
+      - { full: [500, 745], text: "Codex, Copilot, Cursor and VS Code work too." }
+      - { full: [760, 985], text: "Your agent now has {facts.tools} C64 tools." }
+    audio:
+      - { at: { full: 0 }, bed: drive }
+      - { at: { short: 0 }, bed: neon_run, restart: true }
+
+  - id: C3
+    title: First program
+    chapter: 3
+    card: true
+    full:  { frames: 260, layout: chapter }
+    pace: 1.2
+    shots: [bugfix]
+    beats:
+      - { at: { full: 0 }, do: chapter-card, beamFrom: 248, why: "Ask, run, check, fix.", preview: { shot: bugfix, mark: fixed, loop: true } }
+    audio:
+      - { bed: sting }
+      - { at: 0, bed: basic }
+
+  - id: S04
+    title: Ask in plain words
+    chapter: 3
+    section: Your request
+    full:  { frames: 1250, layout: split }
+    pace: 1.3
+    short: { frames: 560, layout: stack }
+    shots: [hello]
+    beats:
+      - at: { full: 0 }
+        do: c64
+        clip: { shot: hello, mark: before, loop: true }
+      - at: { short: 0 }
+        do: c64
+        clip: { shot: hello, mark: before, loop: true }
+      - at: { full: 0 }
+        do: rail
+        secondary: true
+        stations: [{ title: Your agent, sub: plain words }, { title: c64bridge, sub: MCP server }, { title: VICE, sub: C64 emulator }]
+        active: 0
+        # The request after the program, the reply after the C64 shows the output, and the result once more at the end.
+        pulses:
+          - { at: 420, hop: 0 }
+          - { at: 440, hop: 1 }
+          - { at: 600, hop: 1, back: true }
+          - { at: 620, hop: 0, back: true }
+          - { at: 1010, hop: 1, back: true }
+          - { at: 1030, hop: 0, back: true }
+      - at: { full: 40 }
+        do: prompt
+        dim: 0.6
+        keepRunning: true
+        text: "Print a greeting on the C64 and check it."
+      - at: { short: 40 }
+        do: prompt
+        dim: 0.6
+        text: "Print a greeting. Check it."
+      - at: { full: 360 }
+        do: program
+        ref: { shot: hello, call: 2 }
+      - { at: { full: 360 }, do: c64, clip: { shot: hello, mark: before, loop: true }, focus: false }
+      - at: { full: 385 }
+        do: packet
+        slot: tech
+        header: JSON-RPC request
+        secondary: true
+        ref: { shot: hello, call: 2 }
+        view: arguments
+        lines: 8
+        highlightKeys: [op, program]
+        still: true
+      - at: { full: 537 }
+        do: c64
+        clip: { shot: hello, mark: after, loop: true }
+      - at: { full: 743 }
+        do: quote
+        payoff: true
+        ref: { shot: hello, call: 3, part: response }
+        title: The screen says
+        show: [HELLO FROM YOUR AGENT, I CAN SEE THIS SCREEN]
+        rows: true
+      - at: { full: 768 }
+        do: packet
+        slot: tech
+        header: JSON-RPC response
+        secondary: true
+        ref: { shot: hello, call: 3, part: response }
+        highlight: [HELLO FROM YOUR AGENT, I CAN SEE THIS SCREEN]
+        lines: 8
+        still: true
+      - at: { full: 800 }
+        do: connector
+      - at: { short: 265 }
+        do: blank
+      - at: { short: 265 }
+        do: c64
+        clip: { shot: hello, mark: after, loop: true }
+      - at: { short: 315 }
+        do: quote
+        dim: 0.6
+        ref: { shot: hello, call: 3, part: response }
+        title: The screen says
+        show: [HELLO FROM YOUR AGENT]
+    captions:
+      - { full: [20, 245], text: "Start with a request in plain words." }
+      - { full: [266, 491], text: "Your agent writes a short BASIC program." }
+      - { full: [512, 697], text: "c64bridge runs it in VICE." }
+      - { full: [718, 963], text: "Then it reads the screen back, as text." }
+      - { full: [984, 1229], text: "So the agent can check its own result." }
+      - { short: [15, 265], text: "Ask in plain words." }
+      - { short: [270, 550], text: "c64bridge runs it and reads the screen." }
+    audio:
+      - { at: { full: 0 }, bed: basic }
+      - { at: { short: 0 }, bed: neon_run }
+
+  - id: S05
+    title: Follow that request
+    chapter: 3
+    full:  { frames: 1050, layout: wire }
+    pace: 1.5
+    shots: [hello]
+    beats:
+      # It opens inside c64bridge, as S02 showed it, and fades into the wire view.
+      - { at: { full: 0 }, do: diagram-hold, step: 3, fade: 20, in: 15 }
+      - at: { full: 0 }
+        do: c64
+        clip: { shot: hello, mark: before, loop: true }
+      - { at: { full: 0 }, do: station, slot: head-rpc, title: "AGENT ↔ c64bridge", sub: "JSON-RPC over stdio", lane: rpc, secondary: true }
+      - { at: { full: 0 }, do: station, slot: head-bm, title: "c64bridge ↔ VICE", sub: "binary monitor over TCP", lane: bm, secondary: true }
+      - { at: { full: 0 }, do: station, slot: head-vice, title: VICE, sub: "C64 emulator", lane: ok, secondary: true }
+      - { at: { full: 30 }, do: wire-beam, keep: true, from: 836, to: 1480, y: 166 }
+      - at: { full: 45 }
+        do: packet
+        slot: rpc
+        ref: { shot: hello, call: 2 }
+        view: message
+        size: 22
+        lines: 11
+        still: true
+        enter: true
+        secondary: true
+      # The monitor frames of the call, with a pause on the three that matter.
+      - at: { full: 302 }
+        do: bm-rows
+        ref: { shot: hello, call: 2 }
+        span: 440
+        pauseFrames: 60
+        secondary: true
+        pauses:
+          - { name: memory set, start: "$0801", note: program }
+          - { name: keyboard feed, note: keys }
+          - { name: memory get, start: "$0400", after: keyboard feed, note: screen }
+      - { at: { full: 398 }, do: bm-hex, slot: tech, header: One monitor frame, secondary: true }
+      # The screen changes with the row that types RUN.
+      - at: { full: 485 }
+        do: c64
+        clip: { shot: hello, mark: after, loop: true }
+      - at: { full: 579 }
+        do: facts-panel
+        ref: { shot: hello, call: 2 }
+        every: 20
+        enter: true
+        items:
+          - { value: 1, label: tool call }
+          - { key: bmRequests, label: monitor commands }
+          - { key: latencyMs, label: ms }
+      - at: { full: 610 }
+        do: packet
+        slot: rpc
+        ref: { shot: hello, call: 2, part: response }
+        size: 22
+        lines: 11
+        still: true
+        enter: true
+        secondary: true
+      - { at: { full: 826 }, do: station, slot: head-bm, title: "Ultimate hardware · REST", sub: "illustrative routes", lane: bm, enter: true }
+      - { at: { full: 826 }, do: rest-inset, slot: bm }
+    captions:
+      - { full: [20, 265], text: "What happened in between? Let's follow that request." }
+      - { full: [277, 542], text: "It writes the program into memory and types RUN." }
+      - { full: [554, 779], text: "1 tool call became {facts.underTheHood.bmRequests} monitor commands." }
+      - { full: [791, 1036], text: "On Ultimate hardware, c64bridge sends web requests instead." }
+    audio: { bed: calm, gainDb: -2, restart: true, insert: true }
+
+  - id: S06
+    title: It fixes mistakes
+    chapter: 3
+    section: Fixing mistakes
+    full:  { frames: 800, layout: split }
+    pace: 1.3
+    short: { frames: 510, layout: stack }
+    shots: [bugfix]
+    beats:
+      - at: { full: 0, short: 0 }
+        do: c64
+        clip: { shot: bugfix, mark: error, loop: true }
+      - at: { full: 0 }
+        do: rail
+        secondary: true
+        stations: [{ title: Your agent, sub: plain words }, { title: c64bridge, sub: MCP server }, { title: VICE, sub: C64 emulator }]
+        active: 0
+        pulses:
+          - { at: 100, hop: 1, back: true, color: "var(--err)" }
+          - { at: 120, hop: 0, back: true, color: "var(--err)" }
+          - { at: 355, hop: 0 }
+          - { at: 375, hop: 1 }
+          - { at: 590, hop: 1, back: true, color: "var(--ok)" }
+          - { at: 610, hop: 0, back: true, color: "var(--ok)" }
+      - at: { full: 40, short: 40 }
+        do: quote
+        dim: 0.6
+        ref: { shot: bugfix, call: 2, part: response }
+        title: BASIC says
+        show: ["?SYNTAX ERROR IN 20"]
+        lane: err
+      - at: { full: 65 }
+        do: packet
+        slot: tech
+        header: JSON-RPC response
+        secondary: true
+        ref: { shot: bugfix, call: 2, part: response }
+        highlight: ["?SYNTAX ERROR IN 20"]
+        lines: 8
+        still: true
+      - at: { full: 300 }
+        do: program
+        ref: { shot: bugfix, call: 2 }
+        fix: { shot: bugfix, call: 3 }
+        fixAt: 212
+      - at: { short: 265 }
+        do: program
+        dim: 0.6
+        ref: { shot: bugfix, call: 2 }
+        fix: { shot: bugfix, call: 3 }
+      - at: { full: 531 }
+        do: packet
+        slot: tech
+        header: JSON-RPC request
+        secondary: true
+        ref: { shot: bugfix, call: 3 }
+        view: arguments
+        lines: 8
+        highlightLines: [ALL SYSTEMS GO]
+        still: true
+      - at: { full: 560 }
+        do: c64
+        clip: { shot: bugfix, mark: fixed, loop: true }
+        focus: false
+      - at: { full: 575 }
+        do: quote
+        payoff: true
+        keep: true
+        ref: { shot: bugfix, call: 4, part: response }
+        title: The screen says
+        show: [ALL SYSTEMS GO]
+      - at: { short: 450 }
+        do: c64
+        clip: { shot: bugfix, mark: fixed, loop: true }
+      - at: { short: 450 }
+        do: blank
+    captions:
+      - { full: [20, 245], text: "What if the program has a typo?" }
+      - { full: [253, 498], text: "The error comes back, with its line number." }
+      - { full: [506, 791], text: "It fixes line 20, runs it again: ALL SYSTEMS GO." }
+      - { short: [15, 236], text: "A typo? The agent gets the error." }
+      - { short: [240, 500], text: "It fixes it and runs it again." }
+    audio:
+      - { at: { full: 0 }, bed: basic, restart: true }
+      - { at: { short: 0 }, bed: neon_run }
+
+  - id: C4
+    title: Toolbox
+    chapter: 4
+    card: true
+    full:  { frames: 260, layout: chapter }
+    pace: 1.2
+    shots: [tour]
+    beats:
+      - { at: { full: 0 }, do: chapter-card, beamFrom: 148, why: "{facts.tools} tools, one by one.", preview: { shot: tour, mark: bitmap } }
+    audio:
+      - { bed: sting }
+      - { at: 0, bed: tour }
+
+  - id: S10
+    title: Toolbox
+    chapter: 4
+    static: true
+    full:  { frames: 4750, layout: map }
+    pace: 1.5
+    shots: [tour, hello, game, debug, audio-render, lists]
+    beats:
+      # The map opens inside c64bridge, as S02 showed it. A zone takes 50 frames in, 200 per station and 30 to leave, and
+      # the overview rests 100 frames between zones and 250 at the end (web/components/tour.js `tourPlan`); station k of
+      # a zone is active from frame 50 + 200 k of the zone. Zone colours are those of TOOL_GROUPS (web/lib/architecture-model.js),
+      # a zone with an odd number of tools shows its first tool's `picture` in a tall tile. `live` and
+      # `close` are the recorded pictures of the info card, `demo` a drawn explanation where no recording shows the tool.
+      - at: { full: 0 }
+        do: toolbox
+        agent: Your AI agent
+        machine: { shot: hello, mark: after, crop: [32, 128, 170, 36] }
+        ref: { shot: tour, call: 5 }
+        zones:
+          - name: Run
+            color: 15
+            stations:
+              - { tool: c64_program, picture: { kind: frames, parts: [{ shot: hello, mark: after, crop: [28, 32, 290, 144] }] }, live: { shot: hello, crop: [28, 32, 290, 144], scale: 2, segments: [{ mark: before, from: 100, frames: 50 }, { mark: after }] } }
+              - { tool: c64_input, picture: { kind: frames, parts: [{ shot: game, mark: first-wave, frame: 255, crop: [24, 118, 340, 100] }] }, live: { shot: game, crop: [36, 66, 296, 168], scale: 2, segments: [{ mark: first-wave, from: 100 }] } }
+              - { tool: c64_system, picture: { kind: frames, parts: [{ shot: hello, mark: before, frame: 0, crop: [28, 32, 340, 100] }] }, close: { shot: lists, mark: boot, frame: 0, crop: [28, 32, 290, 112], scale: 2 } }
+              - { tool: c64_select_backend, picture: { kind: icon, icon: backend } }
+              - { tool: c64_batch, picture: { kind: icon, icon: batch } }
+          - name: Look inside
+            color: 15
+            stations:
+              - { tool: c64_memory, picture: { kind: dump, shot: tour } }
+              - { tool: c64_debug, picture: { kind: frames, tag: stopped, parts: [{ shot: debug, mark: stopped, crop: [22, 118, 340, 100] }] }, live: { shot: debug, crop: [40, 90, 300, 136], scale: 2, segments: [{ mark: stopped, frames: 70, tag: stopped }, { mark: resumed }] } }
+              - { tool: c64_graphics, picture: { kind: frames, parts: [{ shot: tour, mark: bitmap, crop: [106, 74, 172, 100] }, { shot: tour, mark: sprite, crop: [179, 121, 42, 25], scale: 4 }] }, close: { shot: tour, mark: bitmap, crop: [96, 34, 200, 200], scale: 2, reveal: 60 } }
+              - { tool: c64_extract, picture: { kind: icon, icon: charset } }
+          - name: Sound
+            color: 15
+            stations:
+              - { tool: c64_sound, picture: { kind: scope, shot: audio-render, time: 2.0, window: 0.03 } }
+          - name: Disks and devices
+            color: 15
+            stations:
+              - { tool: c64_disk, picture: { kind: frames, parts: [{ shot: tour, mark: directory, crop: [28, 90, 170, 40], scale: 2 }] }, close: { shot: tour, mark: directory, crop: [28, 30, 256, 112], scale: 2, reveal: 60 } }
+              - { tool: c64_drive, picture: { kind: icon, icon: drive }, demo: drive }
+              - { tool: c64_printer, picture: { kind: icon, icon: printer }, demo: printer }
+              - { tool: c64_stream, picture: { kind: icon, icon: stream }, demo: stream }
+              - { tool: c64_config, picture: { kind: icon, icon: switches }, demo: config }
+              - { tool: c64_vice, picture: { kind: icon, icon: snapshot }, demo: snapshot }
+          - name: Knowledge
+            color: 15
+            stations:
+              - { tool: c64_rag, picture: { kind: knowledge } }
+      # The outro: every station lights up on a beat of the bed.
+      - { at: { full: 4551 }, do: focus, on: pane, payoff: true }
+    captions:
+      - { full: [20, 295], text: "c64bridge has {facts.tools} tools. Let's zoom in." }
+      - { full: [358, 548], text: "Run BASIC, assembly, any program." }
+      - { full: [558, 748], text: "Type keys, move the joystick." }
+      - { full: [758, 948], text: "Pause, reset or reboot." }
+      - { full: [958, 1148], text: "Switch VICE and real hardware." }
+      - { full: [1158, 1348], text: "Many steps in one go." }
+      - { full: [1538, 1728], text: "Read and change memory." }
+      - { full: [1738, 1928], text: "Stop the CPU, look inside." }
+      - { full: [1938, 2128], text: "Draw PETSCII, sprites, bitmaps." }
+      - { full: [2138, 2328], text: "Copy sprites and fonts out." }
+      - { full: [2518, 2708], text: "Play, compose, convert SID music." }
+      - { full: [2898, 3088], text: "Mount disks and find programs." }
+      - { full: [3098, 3288], text: "Control the floppy drives." }
+      - { full: [3298, 3488], text: "Print text and pictures." }
+      - { full: [3498, 3688], text: "Stream video and sound." }
+      - { full: [3698, 3888], text: "Change and save device settings." }
+      - { full: [3898, 4088], text: "Save and restore VICE snapshots." }
+      - { full: [4278, 4468], text: "Look up C64 knowledge." }
+      - { full: [4508, 4748], text: "All {facts.tools} tools, ready for your agent." }
+    audio:
+      - { at: 0, bed: tour }
+      - { at: 2840, bed: tour, restart: true }
+
+  - id: C5
+    title: A whole game
+    chapter: 5
+    card: true
+    full:  { frames: 260, layout: chapter }
+    pace: 1.2
+    shots: [game]
+    beats:
+      - { at: { full: 0 }, do: chapter-card, beamFrom: 496, why: "Run it, play it, debug it.", preview: { shot: game, from: boss+100 } }
+    audio:
+      - { bed: sting }
+      - { at: 0, bed: drive }
+
+  - id: S07
+    title: A whole game, Pulse Guard
+    chapter: 5
+    section: Pulse Guard
+    full:  { frames: 730, layout: bleed }
+    pace: 1.25
+    short: { frames: 260, layout: stack }
+    shots: [game]
+    beats:
+      - at: { full: 0 }
+        do: c64
+        clip: { shot: game, mark: title, loop: true }
+      - at: { full: 150, short: 0 }
+        do: c64
+        clip: { shot: game, mark: first-wave }
+      - at: { full: 530 }
+        do: c64
+        clip: { shot: game, mark: boss-dies }
+      - { at: { full: 530 }, do: transition-flash, frames: 6, until: 536 }
+      - at: { full: 175 }
+        do: hud
+        secondary: true
+        shot: game
+        title: ["game RAM,", read every, frame]
+        keys: [score, wave, shield]
+    captions:
+      - { full: [20, 245], text: "c64bridge runs this whole game in VICE." }
+      - { full: [256, 501], text: "Here c64bridge runs it and moves the joystick." }
+      - { full: [512, 717], text: "Download it and play it yourself." }
+      - { short: [15, 250], text: "c64bridge runs it and moves the joystick." }
+    # The title screen's picture loops, so the chapter's bed holds until the recorded play starts.
+    audio:
+      - { at: { full: 0 }, bed: drive }
+      - { at: { full: 150, short: 0 }, source: game, shot: game }
+
+  - id: S08
+    title: Finding bugs
+    chapter: 5
+    # The recorded game runs behind the prompt; the C64 picture is still only while the CPU is stopped.
+    static: true
+    full:  { frames: 1150, layout: split }
+    pace: 1.25
+    shots: [debug, game]
+    beats:
+      - at: { full: 0 }
+        do: c64
+        clip: { shot: game, mark: boss-arrives }
+      # Keep the game picture moving; use the separate debug take for its sound.
+      - at: { full: 120 }
+        do: c64
+        clip: { shot: game, mark: boss-arrives, skip: 120 }
+        soundClip: { shot: debug, mark: running }
+        focus: false
+      - at: { full: 0 }
+        do: rail
+        secondary: true
+        stations: [{ title: Your agent, sub: plain words }, { title: c64bridge, sub: MCP server }, { title: VICE, sub: C64 emulator }]
+        active: 0
+        pulses:
+          - { at: 365, hop: 0 }
+          - { at: 385, hop: 1 }
+          - { at: 480, hop: 0 }
+          - { at: 500, hop: 1 }
+          - { at: 690, hop: 1, back: true }
+          - { at: 710, hop: 0, back: true }
+          - { at: 955, hop: 0 }
+          - { at: 975, hop: 1 }
+      - at: { full: 40 }
+        do: prompt
+        dim: 0.6
+        keepRunning: true
+        text: "Check that pressing fire really fires a shot."
+      - at: { full: 340 }
+        do: packet
+        slot: tech
+        header: JSON-RPC request
+        secondary: true
+        ref: { shot: debug, call: 5 }
+        view: arguments
+        highlightKeys: [address]
+        still: true
+      - at: { full: 620 }
+        do: c64
+        clip: { shot: debug, mark: stopped }
+      - at: { full: 630 }
+        do: pane-tag
+        ref: { shot: debug, call: 7 }
+        text: PAUSED
+        until: 950
+      - at: { full: 645 }
+        do: quote
+        ref: { shot: debug, call: 7, part: response }
+        title: The CPU stopped at sfx
+        show: ['"cpu":"stopped"', '"pc":"$0B37"']
+      - at: { full: 670 }
+        do: registers
+        slot: tech
+        header: CPU registers
+        secondary: true
+        ref: { shot: debug, call: 7 }
+        labels: /data/work/debug/pulse_guard.labels.json
+        label: sidwave_fx_shot
+        noteAfter: 40
+      - at: { full: 785 }
+        do: listing
+        slot: tech
+        header: Disassembly
+        secondary: true
+        ref: { shot: debug, call: 8 }
+      # The recording holds 200 frames after the resume: the rest of the scene.
+      - at: { full: 950 }
+        do: c64
+        clip: { shot: debug, mark: resumed }
+      - at: { full: 950 }
+        do: compare-reads
+        payoff: true
+        slot: tech
+        header: RAM at shot_y
+        secondary: true
+        refs: [{ shot: debug, call: 4, part: response }, { shot: debug, call: 9, part: response }]
+        names: [before, after]
+    captions:
+      - { full: [20, 285], text: "Does pressing fire really fire a shot? Let's check." }
+      - { full: [292, 597], text: "The agent sets a stop point by name, then presses fire." }
+      - { full: [604, 869], text: "The game freezes right there. The agent looks inside." }
+      - { full: [876, 1141], text: "The shot exists. Resume, and the game carries on." }
+    audio: { bed: drive, restart: true }
+
+  - id: C6
+    title: Music
+    chapter: 6
+    card: true
+    full:  { frames: 260, layout: chapter }
+    pace: 1.2
+    shots: [sidwave]
+    beats:
+      - { at: { full: 0 }, do: chapter-card, beamFrom: 148, why: "Write songs as text. Convert them.", preview: { shot: sidwave, mark: v1, loop: true } }
+    audio:
+      - { bed: sting }
+      - { at: 0, bed: tour }
+
+  # S09a-c: the music chapter (work package W3b).
+  - id: S09a
+    title: Compose
+    chapter: 6
+    static: true
+    full:  { frames: 1250, layout: score }
+    pace: 1.5
+    shots: [sidwave]
+    beats:
+      - at: { full: 0 }
+        do: score-panel
+        stops:
+          - { at: 0, part: head }
+          - { at: 298, part: instrument }
+          - { at: 536, part: pattern }
+          - { at: 774, part: section }
+          - { at: 1012, part: check }
+      - { at: { full: 20 }, do: score-info, part: head }
+      - { at: { full: 323 }, do: score-info, part: instrument }
+      - { at: { full: 561 }, do: score-info, part: pattern }
+      - { at: { full: 799 }, do: score-info, part: section }
+      - { at: { full: 1037 }, do: score-info, part: check }
+      - { at: { full: 45 }, do: score-keys, part: head, header: SIDWave keys, secondary: true }
+      - { at: { full: 348 }, do: score-keys, part: instrument, header: SIDWave keys, secondary: true }
+      - { at: { full: 586 }, do: score-keys, part: pattern, header: SIDWave keys, secondary: true }
+      - { at: { full: 824 }, do: score-keys, part: section, header: SIDWave keys, secondary: true }
+      - { at: { full: 1062 }, do: score-keys, part: check, header: Recorded results, secondary: true }
+    captions:
+      - { full: [20, 285], text: "Now music. Your agent writes songs as text: SIDWave." }
+      - { full: [298, 523], text: "Instruments shape each sound: wave, envelope, filter." }
+      - { full: [536, 761], text: "Patterns hold the notes of each voice." }
+      - { full: [774, 999], text: "Sections and the timeline arrange the song." }
+      - { full: [1012, 1237], text: "c64bridge checks the score and compiles it." }
+    audio: { bed: tour }
+
+  - id: S09b
+    title: Play and edit
+    chapter: 6
+    static: true
+    full:  { frames: 800, layout: scope }
+    pace: 1.3
+    shots: [sidwave]
+    beats:
+      - { at: { full: 0 }, do: c64, clip: { shot: sidwave, mark: v1 } }
+      - { at: { full: 0 }, do: voice-scopes, mark: v1 }
+      - { at: { full: 20 }, do: play-card, view: playing }
+      - { at: { full: 45 }, do: screen-note, header: C64 screen, secondary: true }
+      - { at: { full: 273 }, do: play-card, view: change }
+      - { at: { full: 298 }, do: score-diff, header: SIDWave diff, secondary: true }
+      # The second recording from the first note of its lead: the payoff.
+      - { at: { full: 525 }, do: c64, clip: { shot: sidwave, mark: v2lead } }
+      - { at: { full: 525 }, do: voice-scopes, mark: v2, skip: true }
+      - { at: { full: 525 }, do: play-card, view: again, payoff: true }
+    captions:
+      - { full: [20, 245], text: "Then the C64's SID chip plays it." }
+      - { full: [273, 498], text: "Want a brighter lead? Change one word." }
+      - { full: [525, 790], text: "Play again: the lead is now a sawtooth wave." }
+    audio:
+      - { at: { full: 0 }, source: game, shot: sidwave, mark: v1 }
+      - { at: { full: 525 }, source: game, shot: sidwave, mark: v2lead }
+
+  - id: S09c
+    title: Convert
+    chapter: 6
+    static: true
+    full:  { frames: 1300, layout: convert }
+    pace: 1.5
+    shots: [sidwave]
+    beats:
+      - { at: { full: 0 }, do: conversion, from: 40, dashed: 532, experimental: 748, out: 1024 }
+      - { at: { full: 20 }, do: conversion-legend, dashed: 532, experimental: 748 }
+      - { at: { full: 1024 }, do: round-trip }
+      - { at: { full: 1024 }, do: c64, clip: { shot: sidwave, mark: roundtrip } }
+      - { at: { full: 1024 }, do: roundtrip-card, payoff: true }
+      - { at: { full: 1024 }, do: roundtrip-losses, header: Round trip losses, secondary: true }
+    captions:
+      - { full: [20, 265], text: "SIDWave sits in the middle of many formats." }
+      - { full: [276, 521], text: "MIDI, trackers and more convert in and out." }
+      - { full: [532, 737], text: "Dashed lines: the import is approximate." }
+      - { full: [748, 1013], text: "Rebuilding a score from a SID file is experimental." }
+      - { full: [1024, 1290], text: "Here: out to GoatTracker and back. It still plays." }
+    audio:
+      - { at: { full: 0 }, source: recording, shot: sidwave, fromMark: v1 }
+      - { at: { full: 450 }, source: recording, shot: sidwave, fromMark: v2 }
+      - { at: { full: 750 }, bed: tour, restart: true }
+      - { at: { full: 1024 }, source: game, shot: sidwave, mark: roundtrip }
+
+  - id: S09
+    title: Making music
+    section: Make music
+    short: { frames: 510, layout: scope-v }
+    shots: [midi, audio-render]
+    beats:
+      - at: { short: 0 }
+        do: scope
+        source: stems
+        shot: audio-render
+      # The SIDWave text of the score, which turns into the waveforms of its voices (K15).
+      - { at: { short: 0 }, do: short-score, shot: midi, hold: 75, turn: 25 }
+      - at: { short: 275 }
+        do: quote
+        ref: { shot: midi, call: 2, part: response }
+        title: Conversion report
+        show: ["Drum voice: 1 hits dropped"]
+    captions:
+      - { short: [15, 240], text: "Play a MIDI song on the C64." }
+      - { short: [250, 500], text: "It tells you what got lost." }
+    audio: { at: { short: 0 }, source: recording, shot: midi }
+
+  - id: S11
+    title: Get started
+    static: true
+    full:  { frames: 600, layout: bleed }
+    pace: 1.2
+    short: { frames: 320, layout: stack-end }
+    shots: [game, hello]
+    beats:
+      - at: { full: 0, short: 0 }
+        do: c64
+        clip: { shot: game, mark: first-wave }
+        opacity: 0.2
+      - { at: { full: 0 }, do: sweep, slot: pane, keep: true, y: 520, color: "var(--c64-7)" }
+      - at: { full: 0 }
+        do: end-panel
+        lines:
+          - { text: Get started, size: 80, at: 8 }
+          - { text: chrisgleissner.github.io/c64bridge, size: 64, color: "var(--agent)", at: 16 }
+          - { text: "Open source, GPL-2.0. Read the code, change it.", size: 26, muted: true, secondary: true, at: 24, gap: 12 }
+          - { text: github.com/chrisgleissner/c64bridge, size: 26, mono: true, muted: true, secondary: true, at: 24 }
+          - { text: "{facts.install.claudeCode.vice}", mono: true, size: 38, secondary: true, at: 40, gap: 20 }
+          - { text: "Then ask: Print a greeting on the C64 and check it.", size: 38, at: 55, gap: 16 }
+          - { targets: [VICE, C64 Ultimate, Ultimate 64, Ultimate II+ / II+L], vice: { shot: hello, mark: after }, size: 26, at: 70, gap: 20 }
+          - { text: "Scripted demo in VICE. Rebuilding scores from SID files is experimental.", size: 24, muted: true, secondary: true, at: 85, gap: 30 }
+      - at: { short: 0 }
+        do: end-panel
+        lines:
+          - { text: "Get started:", size: 48 }
+          - { text: chrisgleissner.github.io/c64bridge, size: 48, color: "var(--agent)" }
+          - { targets: [VICE emulator, C64 Ultimate, Ultimate 64, Ultimate II+ / II+L], vice: { shot: hello, mark: after }, size: 30 }
+          - { text: "Scripted demo in VICE.", size: 34, muted: true }
+    captions:
+      - { full: [20, 600], short: [10, 320], text: "Give your coding agent a C64 it can test on." }
+    audio:
+      - { at: { full: 0 }, bed: drive, restart: true, insert: true }
+      - { at: { short: 0 }, bed: neon_run, restart: true, insert: true }
