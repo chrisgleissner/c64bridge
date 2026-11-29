@@ -49,25 +49,29 @@ body:
     validations:
       required: true
 
-  - type: checkboxes
+  - type: dropdown
     id: backends
     attributes:
       label: Backends
-      description: Which backends should support this?
+      description: Which backends should support this? Select all that apply.
+      multiple: true
       options:
-        - label: c64u (C64 Ultimate, Ultimate 64)
-        - label: u2 (Ultimate-II, II+, II+L)
-        - label: vice
+        - c64u (C64 Ultimate, Ultimate 64)
+        - u2 (Ultimate-II, II+, II+L)
+        - vice
+        - Not backend-specific
+    validations:
+      required: true
 
   - type: dropdown
     id: effect
     attributes:
       label: Effect
-      description: The strongest effect of the new operation. Operations that replace or delete data are destructive.
+      description: The strongest effect of the new operation, as defined in src/tools/access.ts.
       options:
-        - read (only reads state)
-        - write (changes machine state, such as memory or registers)
-        - destructive (replaces or deletes data on the device or host, or affects power)
+        - read (changes nothing on the machine, the emulator or the host)
+        - write (changes state that a reset undoes, or writes a host file)
+        - destructive (survives a reset or interrupts availability, such as power, reboot, flash, or files on device storage)
         - Not sure
     validations:
       required: true
@@ -86,18 +90,18 @@ body:
   - type: textarea
     id: testing
     attributes:
-      label: Test plan
+      label: Test plan (required if you plan to implement it)
       description: |
         How the feature will be tested. Tests are written first and must fail before the change.
         Name the mock (scripts/mockC64Server.mjs, VICE mock) and the real targets you will use.
-        Features that VICE doesn't offer need a hardware-in-the-loop test on the device they target
+        Changes to behaviour on Ultimate hardware need a hardware-in-the-loop test on the device they target
         (Ultimate 64, C64 Ultimate, or Ultimate-II+L in a real C64); see CONTRIBUTING.md.
       placeholder: |
         Unit and mock tests:
         Hardware-in-the-loop test (device and firmware):
         Real VICE test:
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: alternatives
@@ -122,8 +126,8 @@ body:
     attributes:
       label: AI models and tool, if you plan to use them
       description: |
-        The models and reasoning effort for design and for implementation, and the coding tool.
+        The models and reasoning effort for design, implementation and adversarial review, and the coding tool.
         CONTRIBUTING.md ("Using AI tools") lists the required models.
-      placeholder: "e.g. design: Claude Opus 5.5, high effort; implementation: Claude Sonnet 5.5; tool: Claude Code"
+      placeholder: "e.g. design and review: Claude Opus 5.5, high effort; implementation: Claude Sonnet 5.5; tool: Claude Code"
     validations:
       required: false

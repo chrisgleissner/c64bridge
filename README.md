@@ -354,8 +354,8 @@ Contributions are welcome: bug reports, feature ideas, fixes, tests and document
 
 - **Open an issue first** for anything bigger than a small fix, using the bug report or feature request form, and agree the approach before you write most of the code.
 - **Keep the tool surface small.** Most users of this server are AI agents, so a new capability is normally a new `op` on an existing tool, with its effect and backends declared. The guide lists the MCP practices the project follows.
-- **Work test first.** Write the tests before the code, show in the pull request that they fail without your change, and keep the full test matrix green with coverage at 90% or more. Features that VICE doesn't offer also need a hardware-in-the-loop test on an Ultimate 64, C64 Ultimate or Ultimate-II+L, with the evidence in the pull request.
-- **AI tools are welcome.** Use a top-tier model (Opus 5.5, Fable 5.2 or Sol 6.2) for requirements and design, Sonnet 5.5 or better for implementation, and run at least one adversarial review in a fresh session before the pull request. Name the models in the description. Point your agent at [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+- **Work test first.** For any change to behaviour, write the tests before the code, show in the pull request that they fail without your change, and keep the full test matrix green with line coverage at 90% or more. Changes to behaviour on Ultimate hardware also need a hardware-in-the-loop test on an Ultimate 64, C64 Ultimate or Ultimate-II+L, with the evidence in the pull request.
+- **AI tools are welcome.** For changes that need an issue, use a top-tier model (Opus 5.5, Fable 5.2 or Sol 6.2, high reasoning effort) for requirements and design, Sonnet 5.5 or better for implementation, and run at least one adversarial review in a fresh session before the pull request. Name the models in the description. Point your agent at [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## Documentation
 

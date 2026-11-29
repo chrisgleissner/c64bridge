@@ -2,7 +2,7 @@
 
 LLM-facing reference for using this MCP server. Keep it simple: start the server, discover tools safely, and route execution through `.github/skills`.
 
-**Changing this repository?** Read [CONTRIBUTING.md](CONTRIBUTING.md) before you write code, open an issue or open a pull request. It sets the rules for the tool surface (MCP server practices), test-first development, issues and pull requests, and AI-assisted contributions. Use the issue forms in `.github/ISSUE_TEMPLATE/`.
+**Changing this repository?** Read [CONTRIBUTING.md](https://github.com/chrisgleissner/c64bridge/blob/main/CONTRIBUTING.md) before you write code, open an issue or open a pull request. It sets the rules for the tool surface (MCP server practices), test-first development, issues and pull requests, and AI-assisted contributions. Use the issue forms in `.github/ISSUE_TEMPLATE/`.
 
 ## Quick Start
 

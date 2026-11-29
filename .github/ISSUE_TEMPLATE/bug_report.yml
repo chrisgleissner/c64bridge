@@ -1,5 +1,6 @@
 name: Bug report
 description: Report a reproducible defect or regression
+title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
@@ -39,6 +40,7 @@ body:
         Firmware version (e.g. 3.14):
         VICE version and emulator (e.g. 3.9, x64sc), if VICE:
         Network password enabled (yes/no):
+        Write "n/a" if the problem is not backend-specific.
     validations:
       required: true
 
@@ -75,7 +77,8 @@ body:
       description: |
         Your `.c64bridge.json` and any `C64BRIDGE_*`, `C64_MODE` or `LOG_LEVEL` environment variables you set.
         **Replace passwords with `***` before posting.**
-      render: json
+      placeholder: "none (defaults)"
+      render: text
     validations:
       required: true
 
@@ -90,7 +93,7 @@ body:
       label: Tool call and result
       description: |
         The tool call that failed, with its full arguments including `op`, and the result or error it returned.
-        Most MCP clients show these when you expand the tool call.
+        Most MCP clients show these when you expand the tool call. Write "n/a" for a startup or connection problem.
       placeholder: |
         Call:   c64_program {"op": "run_prg", "path": "//USB0/demo.prg"}
         Result: ...
@@ -118,9 +121,9 @@ body:
     attributes:
       label: Session log
       description: |
-        Paste or attach the session log from `~/.c64bridge/diagnostics/`, ideally recorded with `LOG_LEVEL=debug`.
-        **Check it for passwords and personal data before posting.**
-      render: text
+        Attach the newest file from `~/.c64bridge/diagnostics/` (or from `C64BRIDGE_DIAGNOSTICS_DIR` if you set it).
+        If the problem is at startup, also paste the server's stderr output, recorded with `LOG_LEVEL=debug`.
+        **Check both for passwords and personal data before posting.**
     validations:
       required: true
 
@@ -140,4 +143,4 @@ body:
         - Observations:
         - Suspected cause (if any):
     validations:
-      required: true
+      required: false
