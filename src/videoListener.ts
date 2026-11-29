@@ -41,6 +41,16 @@ export interface DatagramSource {
 /** Opens the network side of a listener. Replaceable so tests need no multicast. */
 export type OpenDatagramSource = (request: DatagramSourceRequest) => Promise<DatagramSource>;
 
+/**
+ * Address the listening socket binds to. On Linux and macOS, binding to the group address makes
+ * the kernel deliver only datagrams sent to that group; a socket bound to 0.0.0.0 on a port shared
+ * through SO_REUSEADDR would also take (on Linux: all of) the unicast datagrams of a viewer that
+ * receives a unicast stream on the same port. Windows cannot bind to a multicast address.
+ */
+export function multicastBindAddress(group: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? "0.0.0.0" : group;
+}
+
 /** Joins the group on one interface. SO_REUSEADDR lets other listeners (viewers, other captures) share the port. */
 export const openMulticastSource: OpenDatagramSource = async (request) => {
   const socket = createSocket({ type: "udp4", reuseAddr: true });
@@ -49,7 +59,7 @@ export const openMulticastSource: OpenDatagramSource = async (request) => {
   try {
     await new Promise<void>((resolve, reject) => {
       socket.once("error", reject);
-      socket.bind(request.port, "0.0.0.0", () => {
+      socket.bind(request.port, multicastBindAddress(request.group), () => {
         socket.off("error", reject);
         resolve();
       });

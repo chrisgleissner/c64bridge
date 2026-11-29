@@ -34,7 +34,7 @@ import {
 const graphicsDescriptorIndex = buildDescriptorIndex(graphicsModule);
 
 const captureFrameArgsSchema = objectSchema({
-  description: "Capture video frames. C64U/U64: reuses a running stream on 239.0.1.64:11000, else starts one (a write; refused in read-only).",
+  description: "Capture video frames; uses a running stream, else starts one (not in read-only).",
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({

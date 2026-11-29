@@ -3,6 +3,7 @@ import assert from "#test/assert";
 import { Buffer } from "node:buffer";
 import { createSocket } from "node:dgram";
 import { C64Client } from "../src/c64Client.js";
+import { multicastBindAddress, openMulticastSource } from "../src/videoListener.js";
 
 // Issue #213: capture_frame is a read operation, so it must not redirect or stop a video stream.
 // It listens on the video multicast group first and starts a stream only when none is running,
@@ -25,18 +26,21 @@ function framePackets(frame) {
 }
 
 /** A listener source that records the requested group and delivers the given frames after it opens. */
-function fakeSource({ frames = 0, from = "127.0.0.1" } = {}) {
+function fakeSource({ frames = 0, from = "127.0.0.1", failWith } = {}) {
   const requests = [];
+  const state = { opened: 0, closed: 0 };
   const open = async (request) => {
     requests.push({ group: request.group, port: request.port, interfaceAddress: request.interfaceAddress });
+    if (failWith) throw new Error(failWith);
+    state.opened += 1;
     const timer = setTimeout(() => {
       for (let frame = 0; frame < frames; frame += 1) {
         for (const packet of framePackets(frame)) request.onDatagram(packet, from);
       }
     }, 5);
-    return { close: () => clearTimeout(timer) };
+    return { close: () => { state.closed += 1; clearTimeout(timer); } };
   };
-  return { open, requests };
+  return { open, requests, state };
 }
 
 function clientWithFacade(events, options = {}, configValue = undefined) {
@@ -50,6 +54,7 @@ function clientWithFacade(events, options = {}, configValue = undefined) {
       if (configValue === undefined) throw new Error("no config");
       return configValue;
     },
+    async configSet() { return { success: true }; },
   });
   return client;
 }
@@ -89,7 +94,8 @@ test("read-only mode refuses an audio capture, which always starts a stream", as
   await withAccess("read-only", async () => {
     const events = [];
     const client = clientWithFacade(events);
-    await assert.rejects(() => client.captureSamples({ count: 16 }), /No running audio stream was found.*read-only/s);
+    await assert.rejects(() => client.captureSamples({ count: 16 }), /Audio capture always starts the audio stream.*read-only.*full or no-destructive/s);
+    await assert.rejects(() => client.captureSamples({ count: 16 }), (error) => !/c64_stream/.test(error.message));
     assert.deepEqual(restEvents(events), []);
   });
 });
@@ -166,4 +172,139 @@ test("full mode starts and stops a stream when none is running", async () => {
       sender.close();
     }
   });
+});
+
+test("the listener closes on every outcome", async () => {
+  await withAccess("full", async () => {
+    // A stream is running and the capture succeeds.
+    const running = fakeSource({ frames: 2 });
+    await clientWithFacade([], { openVideoSource: running.open }).captureFrames({ count: 1 });
+    assert.deepEqual(running.state, { opened: 1, closed: 1 });
+
+    // Nothing arrives; the fallback runs.
+    const idle = fakeSource({ frames: 0 });
+    const client = clientWithFacade([], { openVideoSource: idle.open });
+    const facade = await client.facadePromise;
+    const sender = createSocket("udp4");
+    facade.streamStart = async (_stream, target) => {
+      setImmediate(() => { for (const packet of framePackets(0)) sender.send(packet, Number(target.split(":")[1]), "127.0.0.1"); });
+      return { success: true };
+    };
+    try { await client.captureFrames({ count: 1 }); } finally { sender.close(); }
+    assert.deepEqual(idle.state, { opened: 1, closed: 1 });
+  });
+  await withAccess("read-only", async () => {
+    const refused = fakeSource({ frames: 0 });
+    await assert.rejects(() => clientWithFacade([], { openVideoSource: refused.open }).captureFrames({ count: 1 }), /No running video stream/);
+    assert.deepEqual(refused.state, { opened: 1, closed: 1 });
+  });
+});
+
+test("a stream that stops before the requested frames arrive ends in a timeout, not a fallback", async () => {
+  await withAccess("full", async () => {
+    const events = [];
+    const source = fakeSource({ frames: 1 });
+    const client = clientWithFacade(events, { openVideoSource: source.open });
+    await assert.rejects(() => client.captureFrames({ count: 3 }), /Timed out after \d+ms while capturing 3 video frame\(s\) from the running stream \(1 complete frame/);
+    assert.deepEqual(restEvents(events), [], events.join("|"));
+    assert.deepEqual(source.state, { opened: 1, closed: 1 });
+  });
+});
+
+test("a failure to listen is part of the read-only refusal", async () => {
+  await withAccess("read-only", async () => {
+    const source = fakeSource({ failWith: "addMembership EADDRNOTAVAIL" });
+    const client = clientWithFacade([], { openVideoSource: source.open });
+    await assert.rejects(() => client.captureFrames({ count: 1 }), /Listening for one failed: addMembership EADDRNOTAVAIL/);
+  });
+});
+
+test("prepareVideoCapture listens first and starts no session while a stream runs", async () => {
+  await withAccess("full", async () => {
+    const events = [];
+    const source = fakeSource({ frames: 2 });
+    const client = clientWithFacade(events, { openVideoSource: source.open });
+    await client.prepareVideoCapture({ keepAliveMs: 1000 });
+    assert.deepEqual(restEvents(events), [], events.join("|"));
+    assert.deepEqual(source.state, { opened: 1, closed: 1 });
+    const result = await client.captureFrames({ count: 1, reuseSession: true });
+    assert.equal(result.source, "stream");
+    assert.deepEqual(restEvents(events), []);
+  });
+});
+
+test("prepareVideoCapture starts a session in full mode when no stream runs, and refuses in read-only mode", async () => {
+  const events = [];
+  const client = clientWithFacade(events, { openVideoSource: fakeSource({ frames: 0 }).open });
+  await withAccess("full", async () => {
+    await client.prepareVideoCapture({ keepAliveMs: 10_000 });
+    assert.match(events.find((event) => event.startsWith("start")), /^start video 127\.0\.0\.1:\d+$/);
+    await client.releaseVideoCapture();
+  });
+  const readOnlyEvents = [];
+  await withAccess("read-only", async () => {
+    const other = clientWithFacade(readOnlyEvents, { openVideoSource: fakeSource({ frames: 0 }).open });
+    await assert.rejects(() => other.prepareVideoCapture(), /No running video stream was found/);
+    assert.deepEqual(restEvents(readOnlyEvents), []);
+  });
+});
+
+test("the group is read from the device once and again after a configuration write", async () => {
+  const events = [];
+  const configured = { "Data Streams": { "Stream VIC to": { current: "239.1.2.3:5000", default: "239.0.1.64:11000" } } };
+  const source = fakeSource({ frames: 1 });
+  const client = clientWithFacade(events, { openVideoSource: source.open }, configured);
+  await client.captureFrames({ count: 1 });
+  await client.captureFrames({ count: 1 });
+  assert.equal(events.filter((event) => event.startsWith("config ")).length, 1);
+  await client.configSet("Data Streams", "Stream VIC to", "239.9.9.9:6000");
+  await client.captureFrames({ count: 1 });
+  assert.equal(events.filter((event) => event.startsWith("config ")).length, 2);
+});
+
+test("only the Stream VIC to item selects the group", async () => {
+  const configured = { "Data Streams": { "Stream VIC to": { current: "192.168.1.5:11000" }, "Stream Audio to": "239.9.9.9:1" } };
+  const result = await clientWithFacade([], { openVideoSource: fakeSource({ frames: 1 }).open }, configured).captureFrames({ count: 1 });
+  assert.equal(result.stream, "239.0.1.64:11000");
+});
+
+test("the listening socket binds to the group address, except on Windows", () => {
+  assert.equal(multicastBindAddress("239.0.1.64", "linux"), "239.0.1.64");
+  assert.equal(multicastBindAddress("239.0.1.64", "darwin"), "239.0.1.64");
+  assert.equal(multicastBindAddress("239.0.1.64", "win32"), "0.0.0.0");
+});
+
+test("a real listening socket does not take the unicast datagrams of another receiver on the port", async (t) => {
+  if (process.platform === "win32") return t.skip("binds to 0.0.0.0 on Windows");
+  const probe = createSocket("udp4");
+  await new Promise((resolve) => probe.bind(0, "127.0.0.1", resolve));
+  const port = probe.address().port;
+  probe.close();
+  // The viewer binds first, as 0.0.0.0 with SO_REUSEADDR; on Linux the socket that binds last gets the unicast datagrams.
+  const viewer = createSocket({ type: "udp4", reuseAddr: true });
+  const viewerGot = [];
+  viewer.on("message", (message) => viewerGot.push(message));
+  await new Promise((resolve) => viewer.bind(port, "0.0.0.0", resolve));
+  let source;
+  const received = [];
+  try {
+    source = await openMulticastSource({
+      group: "239.0.1.64", port, interfaceAddress: "127.0.0.1",
+      onDatagram: (payload) => received.push(payload), onError: () => {},
+    });
+  } catch (error) {
+    viewer.close();
+    return t.skip(`cannot join a multicast group here: ${error.message}`);
+  }
+  try {
+    const sender = createSocket("udp4");
+    await new Promise((resolve) => sender.send(Buffer.from("unicast"), port, "127.0.0.1", resolve));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    sender.close();
+    assert.equal(received.length, 0, "the capture socket received unicast datagrams");
+    assert.equal(viewerGot.length, 1);
+  } finally {
+    viewer.close();
+    source.close();
+  }
 });

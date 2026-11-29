@@ -426,6 +426,10 @@ interface SidwaveSession {
 export class C64Client {
   private readonly baseUrl: string;
   private readonly openVideoSource: OpenDatagramSource | undefined;
+  /** Group the device streams video to by default, read from its configuration once per facade. */
+  private videoGroupCache: { facade: C64Facade; value: { group: string; port: number } } | undefined;
+  /** Why the last attempt to listen for a running video stream failed, or null. */
+  private lastVideoListenFailure: string | null = null;
   private readonly http: HttpClient<unknown>;
   private readonly api: Api<unknown>;
   private readonly allFacades = new Map<DeviceType, Promise<C64Facade>>();
@@ -1989,8 +1993,14 @@ export class C64Client {
     if (facade.type !== "c64u") {
       throw new Error("Reusable video capture is only available on C64 Ultimate");
     }
-    this.assertStreamStartAllowed("video");
     await withStreamLock("video", async () => {
+      // A stream that already runs is captured passively later; no session is needed and the device stays untouched.
+      const running = await this.listenForRunningVideoStream(facade);
+      if (running) {
+        running.listener.close();
+        return;
+      }
+      this.assertStreamStartAllowed("video");
       await this.ensureC64uVideoCaptureSession(facade);
       this.scheduleC64uVideoCaptureStop(keepAliveMs);
     });
@@ -2071,14 +2081,17 @@ export class C64Client {
   }
 
   async configSet(category: string, item: string, value: string): Promise<RunBasicResult> {
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configSet(category, item, value); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
   async configBatchUpdate(payload: Record<string, object>): Promise<RunBasicResult> {
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configBatchUpdate(payload); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
   async configLoadFromFlash(category?: string): Promise<RunBasicResult> {
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configLoadFromFlash(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
@@ -2087,6 +2100,7 @@ export class C64Client {
   }
 
   async configResetToDefault(category?: string): Promise<RunBasicResult> {
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configResetToDefault(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
@@ -2218,11 +2232,20 @@ export class C64Client {
   private assertStreamStartAllowed(stream: "video" | "audio"): void {
     const mode = getAccessMode();
     if (isEffectAllowed(mode, "write")) return;
-    const target = stream === "video" ? DEFAULT_VIDEO_TARGET : "239.0.1.65:11001";
+    if (stream === "audio") {
+      // There is no passive audio path, so starting a stream beforehand would not help.
+      throw new ToolValidationError(
+        `Audio capture always starts the audio stream on the device, and the access mode is "${mode}", which does not allow that. `
+          + "Use C64BRIDGE_ACCESS=full or no-destructive for audio capture.",
+        { path: "$.op", details: { stream, accessMode: mode, effect: "write" } },
+      );
+    }
+    const target = DEFAULT_VIDEO_TARGET;
+    const listenNote = this.lastVideoListenFailure ? ` Listening for one failed: ${this.lastVideoListenFailure}.` : "";
     throw new ToolValidationError(
-      `No running ${stream} stream was found${stream === "video" ? ` on ${target}` : ""}, and the access mode is "${mode}", which does not allow starting one. `
-        + `Start a stream with c64_stream {"op":"start","stream":"${stream}","target":"${target}"} in a mode that allows writes (C64BRIDGE_ACCESS=full or no-destructive), then capture again.`,
-      { path: "$.op", details: { stream, target, accessMode: mode, effect: "write" } },
+      `No running video stream was found on ${target}, and the access mode is "${mode}", which does not allow starting one.${listenNote} `
+        + `Start a stream with c64_stream {"op":"start","stream":"video","target":"${target}"} in a mode that allows writes (C64BRIDGE_ACCESS=full or no-destructive), then capture again.`,
+      { path: "$.op", details: { stream, target, accessMode: mode, effect: "write", ...(this.lastVideoListenFailure ? { listenFailure: this.lastVideoListenFailure } : {}) } },
     );
   }
 
@@ -2231,19 +2254,27 @@ export class C64Client {
    * when that names a multicast address, else the firmware default.
    */
   private async resolveVideoGroup(facade: C64Facade): Promise<{ group: string; port: number }> {
+    // Cached per facade: a backend switch uses another facade, and every configuration write clears it.
+    if (this.videoGroupCache?.facade === facade) return this.videoGroupCache.value;
     const fallback = { group: DEFAULT_VIDEO_GROUP, port: DEFAULT_VIDEO_PORT };
+    let value = fallback;
     try {
       const response = await facade.configGet("Data Streams", "Stream VIC to");
-      const text = JSON.stringify(response);
-      const match = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?/.exec(text);
-      if (!match) return fallback;
-      const first = Number(match[1]);
-      const port = match[5] ? Number(match[5]) : DEFAULT_VIDEO_PORT;
-      if (first < 224 || first > 239 || port < 1 || port > 65535) return fallback;
-      return { group: match.slice(1, 5).join("."), port };
-    } catch {
-      return fallback;
+      const item = (response as { "Data Streams"?: Record<string, unknown> } | null)?.["Data Streams"]?.["Stream VIC to"];
+      const current = typeof item === "string" ? item : (item as { current?: unknown } | undefined)?.current;
+      const match = typeof current === "string" ? /^\s*(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?\s*$/.exec(current) : null;
+      if (match) {
+        const octets = match.slice(1, 5).map(Number);
+        const port = match[5] ? Number(match[5]) : DEFAULT_VIDEO_PORT;
+        if (octets.every((octet) => octet <= 255) && octets[0]! >= 224 && octets[0]! <= 239 && port >= 1 && port <= 65535) {
+          value = { group: octets.join("."), port };
+        }
+      }
+    } catch (error) {
+      writeDiagnosticEvent("video_group_lookup_failed", { error: this.normaliseError(error) });
     }
+    this.videoGroupCache = { facade, value };
+    return value;
   }
 
   /**
@@ -2255,6 +2286,7 @@ export class C64Client {
     // A device on this host cannot send to a group this host joins; only an injected source can hear it.
     if (isLoopbackHost(host) && !this.openVideoSource) return null;
     let listener: VideoListener | undefined;
+    this.lastVideoListenFailure = null;
     try {
       const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(host);
       const { group, port } = await this.resolveVideoGroup(facade);
@@ -2262,7 +2294,8 @@ export class C64Client {
       if (await listener.waitForFirstPacket(VIDEO_LISTEN_WINDOW_MS)) return { listener, target: `${group}:${port}` };
     } catch (error) {
       // Typically no multicast route (container, VM, no interface): the caller falls back as if nothing arrived.
-      writeDiagnosticEvent("video_listen_failed", { error: this.normaliseError(error) });
+      this.lastVideoListenFailure = error instanceof Error ? error.message : String(error);
+      writeDiagnosticEvent("video_listen_failed", { error: this.lastVideoListenFailure });
     }
     listener?.close();
     return null;
