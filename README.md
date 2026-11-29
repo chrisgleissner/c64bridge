@@ -19,6 +19,10 @@ Your agent can:
 - **Make SID music.** Compose, convert and play music for the C64 sound chip, and build it into a game.
 - **Look things up.** Search a built-in knowledge base on C64 programming and hardware.
 
+**Watch the showcase video (9 minutes):** see what an AI coding agent can do with a C64 through C64 Bridge, how a request reaches VICE or Ultimate hardware, and how to install it.
+
+[![Watch the C64 Bridge showcase video on YouTube](./doc/img/video-poster.jpg)](https://www.youtube.com/watch?v=jA33ZkNf-ho)
+
 ## Contents
 
 <!-- AUTO-GENERATED:TOC-START -->
@@ -29,6 +33,7 @@ Your agent can:
 - [Protocol support, skills and tasks](#protocol-support-skills-and-tasks)
 - [HTTP invocation](#http-invocation)
 - [Build and test](#build-and-test)
+- [Contributing](#contributing)
 - [Documentation](#documentation)
 - [Runtime environment variable reference](#runtime-environment-variable-reference)
 - [MCP API Reference](#mcp-api-reference)
@@ -342,6 +347,15 @@ The checkout also includes client configuration that runs your local sources:
 To start a stdio session by hand, run `npm start` from the checkout, or `npx -y c64bridge@latest` for the published package. The server then waits for MCP requests on stdin.
 
 `npm run build` regenerates the contents list, the two reference sections below, and the static MCP interface. Commit the updated files together with your MCP server changes. The package check in CI fails if they are stale. [Developer guide](doc/developer.md)
+
+## Contributing
+
+Contributions are welcome: bug reports, feature ideas, fixes, tests and documentation. Please read the [contributing guide](CONTRIBUTING.md) before you start. Questions, early ideas and things you made with C64 Bridge are welcome in [Discussions](https://github.com/chrisgleissner/c64bridge/discussions). In short:
+
+- **Open an issue first** for anything bigger than a small fix, using the bug report or feature request form, and agree the approach before you write most of the code.
+- **Keep the tool surface small.** Most users of this server are AI agents, so a new capability is normally a new `op` on an existing tool, with its effect and backends declared. The guide lists the MCP practices the project follows.
+- **Work test first.** For any change to behaviour, write the tests before the code, show in the pull request that they fail without your change, and keep the full test matrix green with line coverage at 90% or more. Changes to behaviour on Ultimate hardware also need a hardware-in-the-loop test on an Ultimate 64, C64 Ultimate or Ultimate-II+L, with the evidence in the pull request.
+- **AI-assisted development is strongly encouraged.** The project is developed with AI coding agents under human design and review, and the same tests and checks apply to every change. For changes that need an issue, use a top-tier model (Opus 5.5, Fable 5.2 or Sol 6.2, high reasoning effort) for requirements and design and Sonnet 5.5 or better for implementation. Every AI-assisted change to code or tests needs at least one adversarial review in a fresh session before the pull request. Name the models in the description. Point your agent at [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## Documentation
 

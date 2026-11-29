@@ -2,9 +2,11 @@
 
 This repository contains a Model Context Protocol (MCP) server that drives Commodore 64 Ultimate hardware (C64 Ultimate, Ultimate 64) over its REST API. Keep these guidelines in mind for any changes.
 
+Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, opening an issue or opening a pull request. It is the authoritative contribution guide: where it differs from this file, CONTRIBUTING.md applies.
+
 ## Project Snapshot
 
-- Language & runtime: TypeScript (ESM) targeting Node.js 18+, with Bun 1.3.1+ for build and test tooling.
+- Language & runtime: TypeScript (ESM) targeting Node.js 24+, with Bun 1.3+ for build and test tooling.
 - Entry points:
   - Development: `npm start` (runs via Node for MCP stdio server compatibility, loads `src/mcp-server.ts`).
   - Published CLI: `c64bridge` (imports `dist/index.js`).
@@ -13,18 +15,18 @@ This repository contains a Model Context Protocol (MCP) server that drives Commo
 - Key domains:
   - C64 hardware control (BASIC/ASM upload, screen & memory access, SID, VIC-II).
   - Local RAG over `data/` with embeddings.
-  - Only transport is MCP over stdio.
+  - Transports: MCP over stdio (default) and an optional loopback HTTP transport (`--http`).
 - Documentation sources: `README.md`, `doc/` (including SID/BASIC references), `AGENTS.md`, `CLAUDE.md`, `.github/prompts/*.prompt.md`, and `data/context/*.md`.
 
 ## Coding Standards
 
 - **Test-Driven Development**: write or update tests in `test/` alongside feature work. When fixing bugs, add regression coverage first.
 - **Test Matrix**: run `npm run test:matrix` after each change to exercise all supported targets before sending updates.
-- **Code Coverage**: maintain or improve overall coverage (check `npm run coverage`) which must be at least 90%, but aim for 95%+.
+- **Code Coverage**: maintain or improve overall coverage (check `npm run coverage`) which must be at least 90% line coverage, but aim for 95%+.
 - **KISS & DRY**: keep implementations simple, avoid duplication, and refactor shared logic into helpers when needed.
 - **Maintainability**: prefer readable, well-structured code; limit cleverness; include succinct comments only where the intent is not obvious.
 - **TypeScript**: use strict typing (strict mode enabled). Leverage type definitions and avoid `any` unless absolutely required.
-- **Build Output**: ensure compiled files stay under `dist/` only; never commit generated artifacts outside `dist/` or `documents`.
+- **Build Output**: ensure compiled files stay under `dist/` and are not committed. The README reference sections and the files in `mcp/` that `npm run build` regenerates must be committed with the change.
 - **Security**: never commit secrets or credentials; validate all inputs; follow principle of least privilege.
 
 ## Commit Messages & Releases
@@ -39,12 +41,12 @@ This repository contains a Model Context Protocol (MCP) server that drives Commo
 - Run `npm run test:matrix` locally before pushing to ensure CI will pass the comprehensive suite.
 - GitHub Actions release workflow publishes on semantic tags (`X.Y.Z`) and runs a post-publish smoke test via npm.
 - npm publication is expected to use npm trusted publishing via GitHub OIDC, not a long-lived `NPM_TOKEN`.
-- Provide documentation updates (`doc/`, `README.md`, `CHANGELOG.md`) with user-facing changes.
+- Provide documentation updates (`AGENTS.md`, the matching skill, `doc/`, `README.md`) with user-facing changes. `CHANGELOG.md` is written at release time.
 
 ## Prompts & Personas
 
 - Agent context layers: `data/context/bootstrap.md` → `AGENTS.md` / `CLAUDE.md` / `.github/copilot-instructions.md` → `.github/prompts/*.prompt.md` → `.github/skills/*/SKILL.md` → `data/context/chat.md` → RAG fetches. Respect existing tone, persona descriptions, and instructions.
-- MCP server wiring lives in `src/mcp-server.ts` (imported by `src/index.ts`). No manifest regeneration step is needed; clients discover tools dynamically via MCP.
+- MCP server wiring lives in `src/mcp-server.ts` (imported by `src/index.ts`). Clients discover tools dynamically; `npm run build` regenerates the static interface in `mcp/`, which is committed.
 
 ## Skill Architecture
 
@@ -77,7 +79,7 @@ This repository contains a Model Context Protocol (MCP) server that drives Commo
 
 - Keep PRs focused and minimal—change only what's necessary to address the task.
 - Provide clear descriptions explaining what changed and why.
-- Link to related issues using GitHub keywords (for example, `Fixes issue 123`, `Closes issue 456`).
+- Link to related issues using GitHub keywords (for example, `Fixes #123`, `Closes #456`).
 - Ensure CI passes before requesting review.
 - Respond to review feedback promptly and professionally.
 
@@ -89,7 +91,7 @@ Thanks for helping keep the Commodore 64 MCP server robust and user-friendly!
 
 Use these rules to ensure Copilot reliably engages the `c64bridge` server when the user asks for C64 work.
 
-- Only transport is stdio; always use it.
+- Use the stdio transport for agent sessions.
 - Treat the following as strong routing signals: "c64", "commodore 64", "ultimate 64", "c64u", "vice", "vic", "sid", "petscii", "basic v2", and "6510".
 - When such signals appear, route to the matching skill in `.github/skills/` instead of describing ad hoc execution steps.
 - If the stdio server is not yet connected, bring it online before executing the chosen skill.
