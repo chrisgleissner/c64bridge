@@ -1,4 +1,4 @@
-// Stage `encode` (DESIGN.md 4.2): the lossless scene segments of a cut and its mix become one MP4.
+// Stage `encode` (SPEC.md section 12.1): the lossless scene segments of a cut and its mix become one MP4.
 import { spawn } from "node:child_process";
 
 export const outputNames = (version) => ({

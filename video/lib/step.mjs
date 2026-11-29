@@ -1,4 +1,4 @@
-// Frame stepping through the server (DESIGN.md 5.1): one c64_batch per emulated frame, with a checkpoint stopping the
+// Frame stepping through the server (SPEC.md section 5.1): one c64_batch per emulated frame, with a checkpoint stopping the
 // CPU once per frame. Every captured frame is cropped to the visible PAL picture and written as an indexed PNG.
 import fs from "node:fs";
 import path from "node:path";

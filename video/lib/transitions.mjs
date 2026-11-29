@@ -1,4 +1,4 @@
-// Acceptance check 24 (REVIEW.md U22): every change of music is clean. It works on the plan of the mix and on the
+// Acceptance check 24 (SPEC.md section 8.2): every change of music is clean. It works on the plan of the mix and on the
 // samples of the finished mix, and it writes an excerpt, a spectrogram and a table row for every boundary.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

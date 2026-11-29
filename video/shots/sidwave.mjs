@@ -1,4 +1,4 @@
-// Shot `sidwave` (ROUND2.md W3a and W3b): score, waveform change and GoatTracker round trip.
+// Shot `sidwave` (SCRIPT.md): score, waveform change and GoatTracker round trip.
 //
 // The compiled players draw nothing: after the autostart the screen shows BASIC. While each song plays, the shot
 // writes a text screen with the facts of that score into screen and colour RAM (recorded `c64_memory` writes), and

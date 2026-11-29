@@ -1,4 +1,4 @@
-// The acceptance checks of DESIGN.md section 11. Every check is a function of its inputs that returns a list of
+// The acceptance checks of SPEC.md section 11.1. Every check is a function of its inputs that returns a list of
 // failures; `runChecks` gathers the results. The functions that measure media files use ffmpeg and ffprobe.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -355,7 +355,7 @@ function scriptTexts(timeline) {
   return { credit, tone };
 }
 
-/** S2 registration. The caller supplies rendered text and titles when they are available. */
+/** Checks 16-23. The caller supplies rendered text and titles when they are available. */
 export function round2Checks({ timeline, indicatorTitles, overviewTitles, texts = [], descriptions = [], endCards = [], toolNames, toolOps, recordedFormats, viewFormats }) {
   const script = scriptTexts(timeline);
   return [

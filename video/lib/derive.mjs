@@ -1,4 +1,4 @@
-// Stage `derive` (DESIGN.md section 5): from the recorded shots, the README and timeline.yaml to the files the
+// Stage `derive` (SPEC.md section 4): from the recorded shots, the README and timeline.yaml to the files the
 // renderer, the mix and the package stage read. It fails when a claim of claims.yaml is no longer supported.
 //
 //   <out>/data/facts.json, palette.json, timeline.<cut>.json   (the renderer's data directory)

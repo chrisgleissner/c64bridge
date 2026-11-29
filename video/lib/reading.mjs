@@ -1,4 +1,4 @@
-// Acceptance check 15 (REVIEW.md U20, U21): every caption, every text of a panel and every state of a diagram or map
+// Acceptance check 15 (SPEC.md section 9.3): every caption, every text of a panel and every state of a diagram or map
 // stays fully visible and at rest long enough to read. Full cut: at least `2 s + words / 2`, never less than 3 s; the
 // Short: at least `1.5 s + words / 2.5`, never less than 2.5 s. An overview of the tools rests at least 6 s, and 3 s
 // when it is seen again. It works on the compiled timeline alone.
@@ -14,7 +14,7 @@ const REWRITE_FRAMES = 52;
 
 export const countWords = (text) => String(text).split(/\s+/).filter((word) => /[A-Za-z0-9]/.test(word)).length;
 export const requiredSeconds = (words) => Math.max(3, 2 + words / 2);
-/** The Short keeps its faster rule (U1): U25 keeps it snappy, and its scenes are not paced. */
+/** The Short keeps its faster rule: it stays snappy, and its scenes are not paced. */
 export const requiredShortSeconds = (words) => Math.max(2.5, 1.5 + words / 2.5);
 /** An overview of all tools, and the same overview seen again between two of its zones. */
 export const OVERVIEW_SECONDS = Object.freeze({ first: 6, again: 3 });
@@ -35,7 +35,7 @@ function textsOf(beat) {
       const lines = beat.lines.filter((line) => !line.secondary && line.text !== undefined);
       return [{ text: lines.map((line) => line.text).join(" "), delay: Math.max(0, ...lines.map((line) => line.at ?? 0)) }];
     }
-    // The why line is fully visible from frame 45 of the card (ROUND2.md section 4).
+    // The why line is fully visible from frame 45 of the card (web/components/chapter.js).
     case "chapter-card": return [{ text: beat.why, delay: 40 }];
     // The rows enter one per beat of the drive bed (22 frames) and leave with the move to the indicator.
     case "overview": return [{ text: beat.rows.join(" "), delay: beat.from + 11 + 22 * (beat.rows.length - 1), until: beat.fly },

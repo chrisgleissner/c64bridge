@@ -1,4 +1,4 @@
-// Check 19 (ROUND2.md section 12): the stations of the toolbox map are the tools of the recorded tools/list, and the
+// Check 19 (SPEC.md section 11.1): the stations of the toolbox map are the tools of the recorded tools/list, and the
 // operation chips of each station are that tool's recorded operations.
 import { toolStations } from "../web/components/tour.js";
 

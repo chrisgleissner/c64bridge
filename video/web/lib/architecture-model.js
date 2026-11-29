@@ -1,4 +1,4 @@
-// What the architecture diagram shows (ROUND2.md section 4a). Pure data, without DOM or Node APIs.
+// What the architecture diagram shows (SPEC.md section 7.6). Pure data, without DOM or Node APIs.
 //
 // Every element has a `source`: "structure" (the user and the plain-words edge only), or a list of { file, pattern }
 // that check 23 (lib/architecture-check.mjs) verifies like a claim: the pattern must match the repository file, with

@@ -1,4 +1,4 @@
-// facts.json (DESIGN.md 6.4): everything on screen that changes with a release, taken from the recorded traces, the
+// facts.json (SPEC.md section 5.3): everything on screen that changes with a release, taken from the recorded traces, the
 // README and the Pulse Guard build. `evidence` holds the values that claims.yaml entries about the traffic refer to.
 import fs from "node:fs";
 import path from "node:path";

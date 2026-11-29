@@ -1,4 +1,4 @@
-// Check 23, architecture (ROUND2.md section 12): everything on the diagram has a source that matches the repository,
+// Check 23, architecture (SPEC.md section 11.1): everything on the diagram has a source that matches the repository,
 // and the tool names of its tool layer are those of the recorded tools/list.
 import fs from "node:fs";
 import path from "node:path";

@@ -1,4 +1,4 @@
-// The music chapter (ROUND2.md S09a-c, section 9; R1 notes for W3b): the score panel and what its parts mean, the
+// The music chapter (SPEC.md section 6.3, S09a-c): the score panel and what its parts mean, the
 // voice oscilloscopes, the conversion view and the GoatTracker round trip. Every text, note, number and wave comes from
 // the files, responses and sound recorded by shot `sidwave` (facts.sidwave, facts.formats, the shot directory).
 import { box, h } from "../lib/dom.js";

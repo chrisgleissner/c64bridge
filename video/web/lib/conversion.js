@@ -1,4 +1,4 @@
-// The data of the SIDWave conversion view (ROUND2.md section 9), from the recorded `formats` result. Pure: the music
+// The data of the SIDWave conversion view (SPEC.md section 6.3, S09c), from the recorded `formats` result. Pure: the music
 // component draws it and check 20 compares it with the recording.
 
 /** SIDWave itself is the hub of the view. */
@@ -13,7 +13,7 @@ export function conversionView(formats) {
     approximate: format.approximate === true,
     writeNeeds: format.writeNeeds ?? null,
     experimental: /^experimental/i.test(format.approximateNote ?? ""),
-    // ROUND2.md section 9: every write except sid and prg is marked as lossy.
+    // Every write except sid and prg is marked as lossy.
     lossy: format.write === true && format.id !== "sid" && format.id !== "prg",
     losses: format.losses ?? "",
   }));

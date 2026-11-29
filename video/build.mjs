@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the showcase video (DESIGN.md section 5): `npm --prefix video run build`. See video/README.md.
+// Builds the showcase video (SPEC.md section 4): `npm --prefix video run build`. See video/README.md.
 //
 // Every stage writes below <cache>/<stage>/<key>/, where <cache> is video/.cache or $VIDEO_CACHE and <key> is a hash of
 // the stage's code and inputs. A stage whose key already has a result is not run again.
@@ -229,7 +229,7 @@ async function preflight(cache, options) {
   try {
     chrome = chromeVersion();
   } catch (error) {
-    // Stages up to audio-render run in a container without Chrome (DESIGN.md section 12).
+    // Stages up to audio-render run in a container without Chrome (SPEC.md section 3.4).
     if (STAGES.indexOf(options.to) >= STAGES.indexOf("frames")) throw error;
   }
   const romDir = openRomDir();
@@ -299,7 +299,7 @@ async function recordShot(cache, name, { server, identity, preflightResult, depe
     const recorded = await runShot(name, { shotsRoot: directory, server });
     for (const part of workParts(name)) copy(path.join(WORK, part), path.join(directory, "work", part));
     if (name === "card") fs.copyFileSync(path.join(SHOT_CACHE, "palette.json"), path.join(directory, "palette.json"));
-    // Traces name host paths of the recording machine, which may differ from the one that renders (DESIGN.md 6.3).
+    // Traces name host paths of the recording machine, which may differ from the one that renders (SPEC.md section 10).
     return { frames: recorded.frames, paths: { repo: REPO_ROOT, home: os.homedir() } };
   }, { name });
   restoreShot(name, step.directory);
@@ -501,7 +501,7 @@ async function qaStills(cache, shots, data, timelines) {
   fs.rmSync(temporary, { recursive: true, force: true });
 }
 
-/** Round 2 checks use the compiled full timeline, both published descriptions and both rendered end cards. */
+/** Checks 16-23 use the compiled full timeline, both published descriptions and both rendered end cards. */
 export function round2BuildChecks({ timelines, facts, shots, thumbnailText, out = OUT }) {
   const timeline = timelines.full;
   const descriptions = ["full", "short"].map((cut) => ({

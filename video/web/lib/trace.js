@@ -1,4 +1,4 @@
-// Reading a shot trace (DESIGN.md 6.2): the JSON-RPC messages and monitor frames that components draw.
+// Reading a shot trace (SPEC.md section 5.2): the JSON-RPC messages and monitor frames that components draw.
 // Pure functions without DOM or Node APIs, so the page, the pipeline checks and the tests use the same code.
 
 export function parseTrace(text) {

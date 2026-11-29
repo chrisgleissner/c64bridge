@@ -1,4 +1,4 @@
-// The architecture diagram in the video (ROUND2.md section 4a): it collects the recorded pictures, bytes and samples
+// The architecture diagram in the video (SPEC.md section 7.6): it collects the recorded pictures, bytes and samples
 // and draws web/lib/architecture.js with them.
 import { ARCHITECTURE_FRAMES, DEFAULT_BEATS, GREETING_CROP, architectureFrame, defaultBeats, timesOf, pixelPicture, screenMemory, waveShape } from "../lib/architecture.js";
 import { clipFrame, clipRange } from "../lib/clip.js";

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Exports the architecture diagram for the landing page (ROUND2.md section 4a) into video/out/architecture/:
+// Exports the architecture diagram for the landing page (SPEC.md section 7.6) into video/out/architecture/:
 //   architecture.html        self-contained animation: inline SVG, CSS, script and fonts, no requests
 //   architecture.svg         the finished diagram, static
 //   architecture-poster.png  the same picture, 1920 x 1080

@@ -1,4 +1,4 @@
-// The flow of a request (ROUND2.md sections 4a and 5): the rail above the right column, the beam and the frame fields
+// The flow of a request (SPEC.md sections 7.4 and 7.6): the rail above the right column, the beam and the frame fields
 // of the wire view, the counter of S03, the opening of S05 and the stand-in for scenes of other work packages.
 import { architectureFrame, beam as stripe } from "../lib/architecture.js";
 import { hex } from "../lib/bm.js";

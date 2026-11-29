@@ -23,3 +23,7 @@ test/tmp/
 tmp/
 c64commander
 c64stream
+
+# Showcase video build output and caches (see video/SPEC.md)
+video/out/
+video/.cache/

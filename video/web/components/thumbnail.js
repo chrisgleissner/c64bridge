@@ -1,8 +1,8 @@
-// The thumbnail (SCRIPT.md section 5): the fullest frame of the boss fight, and three words. 1280 x 720; the same picture is the video poster.
+// The thumbnail (SPEC.md section 7.8): the fullest frame of the boss fight, and three words. 1280 x 720; the same picture is the video poster.
 import { box, h } from "../lib/dom.js";
 import { loadImage } from "../lib/images.js";
 
-/** The rows of a recorded game frame between the score line and the shield line (DEVIATIONS.md). */
+/** The rows of a recorded game frame between the score line and the shield line. */
 const PLAYFIELD = { x: 32, y: 42, w: 320, h: 182 };
 const SCALE = 3;
 const WIDTH = 240;

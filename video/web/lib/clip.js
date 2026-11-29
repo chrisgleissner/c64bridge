@@ -1,4 +1,4 @@
-// Which recorded frame a C64 pane shows (DESIGN.md 4.1).
+// Which recorded frame a C64 pane shows (SPEC.md section 7.1).
 
 export const PAL_HZ = 50.1246;
 export const VIDEO_FPS = 50;

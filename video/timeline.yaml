@@ -1,11 +1,11 @@
-# Single source of truth for both cuts (DESIGN.md 6.1, ROUND2.md). Components and their beat fields:
+# Single source of truth for both cuts (SPEC.md section 6). Components and their beat fields:
 # web/components/README.md. Frames are local to the scene and given per cut; a beat without a key for a cut is absent
 # from that cut.
 #
-# Chapters (ROUND2.md section 2): `chapter` 0-6; a chapter starts with a scene with `card: true`, whose `title` is the
+# Chapters (SPEC.md section 6.2): `chapter` 0-6; a chapter starts with a scene with `card: true`, whose `title` is the
 # name that the card, the indicator, the overview and the YouTube chapters show.
 #
-# Pacing rules (REVIEW.md U1-U7, ROUND2.md section 7, checked by lib/reading.mjs):
+# Pacing rules (SPEC.md sections 7.5 and 9.3, checked by lib/reading.mjs):
 #   a text stays unchanged for at least max(2.5, 1.5 + words / 2.5) seconds;
 #   full cut: captions start at frame 20 and are held ceil(50 x required) + 10 frames, with the rest of the scene
 #   spread over the gaps; the primary content of a step enters 25 frames after its caption, the technical layer 25
@@ -162,7 +162,7 @@ scenes:
     short: { frames: 360, layout: card-v }
     shots: [lists]
     beats:
-      # R2 B3: the diagram on top, the chips and then the command in the middle, the response and the count below.
+      # The diagram on top, the chips and then the command in the middle, the response and the count below.
       - at: { full: 0 }
         do: architecture
         slot: diagram
@@ -712,7 +712,7 @@ scenes:
       - { bed: sting }
       - { at: 0, bed: tour }
 
-  # S09a-c: the music chapter (work package W3b).
+  # S09a-c: the music chapter.
   - id: S09a
     title: Compose
     chapter: 6
@@ -809,7 +809,7 @@ scenes:
         do: scope
         source: stems
         shot: audio-render
-      # The SIDWave text of the score, which turns into the waveforms of its voices (K15).
+      # The SIDWave text of the score, which turns into the waveforms of its voices.
       - { at: { short: 0 }, do: short-score, shot: midi, hold: 75, turn: 25 }
       - at: { short: 275 }
         do: quote

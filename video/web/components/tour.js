@@ -1,4 +1,4 @@
-// The toolbox map of S10 (ROUND2.md section 8 and video/R1.md): every tool as a station on a map around the beam, and
+// The toolbox map of S10 (SPEC.md section 6.3): every tool as a station on a map around the beam, and
 // a camera that visits them. It opens inside c64bridge, where the diagram of S02 left it: the tool names fly from the
 // diagram's tool layer to their stations. World coordinates are video pixels at camera scale 1 (the overview).
 import { architectureFrame, beam, toolSlot } from "../lib/architecture.js";
@@ -36,7 +36,7 @@ export function toolStations(zones, toolOps) {
 
 /**
  * Frames of the overview, of one station, of the zoom into a zone and out of it, of a change of station, and of the
- * overview at rest between two zones (U20: 3 s at the pace of the full cut).
+ * overview at rest between two zones (3 s at the pace of the full cut, SPEC.md section 9.3).
  */
 export const TOUR = Object.freeze({ overview: 300, station: 200, move: 50, zoomOut: 30, change: 10, rest: 100 });
 /** Frames of the overview at rest after the last zone. */

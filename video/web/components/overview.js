@@ -1,4 +1,4 @@
-// The chapter overview near the start (ROUND2.md section 4): the six chapters as a list, the four targets below it, and
+// The chapter overview near the start (SPEC.md section 6.3): the six chapters as a list, the four targets below it, and
 // the move in which the list turns into the section indicator.
 import { box, h } from "../lib/dom.js";
 import { easeInOut, easeOut, progress } from "../lib/ease.js";

@@ -1,4 +1,4 @@
-// REVIEW.md U22: the mix plan and the transition primitive of lib/mix.mjs, and check 24 with broken inputs.
+// SPEC.md section 8.2: the mix plan and the transition primitive of lib/mix.mjs, and check 24 with broken inputs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { composeMix, frameEnvelope, planAudio, transitions, MAX_GAP_SECONDS, MIN_GAP_SECONDS, RATE } from "../lib/mix.mjs";

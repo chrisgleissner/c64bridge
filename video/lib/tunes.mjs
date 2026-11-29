@@ -1,4 +1,4 @@
-// The beat grid of every tune that the video plays (U22). A grid is a list of sections of one sound file:
+// The beat grid of every tune that the video plays (SPEC.md section 8.2). A grid is a list of sections of one sound file:
 // [{ name, from, origin, beat, bar }], in seconds of that file. From `from` on, beats lie at origin + k * beat and
 // bar lines at origin + k * bar. The tempos are those of the SIDWave scores that were rendered or played.
 import fs from "node:fs";

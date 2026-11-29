@@ -1,4 +1,4 @@
-// Stage `mix` (DESIGN.md section 8, REVIEW.md U22): one tune at a time.
+// Stage `mix` (SPEC.md section 8): one tune at a time.
 //
 // A scene's `audio` in timeline.yaml is one entry or a list of entries. A list entry starts at its scene frame `at`
 // (a number, or { full, short }; an entry with only the other cut's key is absent from this one).

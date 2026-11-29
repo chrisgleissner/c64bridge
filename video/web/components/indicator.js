@@ -1,9 +1,8 @@
 // The chapters of the full cut: their accents, their time spans, and the section indicator at the top of the picture
-// (ROUND2.md section 4).
+// (SPEC.md section 7.5).
 import { box, h } from "../lib/dom.js";
 
-/** The accent colour of each chapter (ROUND2.md section 2), as a C64 palette index. */
-/** Chapters carry no colour of their own: the accent is neutral (colour semantics, DEVIATIONS.md round 3). */
+/** Chapters carry no colour of their own: the accent is neutral (colour semantics, SPEC.md section 7.2). */
 export const ACCENTS = Object.freeze([15, 15, 15, 15, 15, 15, 15]);
 export const accentOf = (chapter) => `var(--ui-${ACCENTS[chapter ?? 0]})`;
 
