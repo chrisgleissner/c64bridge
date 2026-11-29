@@ -85,6 +85,7 @@
     "c64_disk.unmount": 95,
     "c64_disk.file_info": 96,
     "c64_disk.create_image": 534,
+    "c64_disk.upload": 450,
     "c64_disk.find_and_run": 628,
     "c64_disk.find_paths": 305,
     "c64_drive.reset": 91,

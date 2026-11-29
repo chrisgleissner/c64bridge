@@ -226,15 +226,15 @@ const uploadArgsSchema = objectSchema<UploadArgs>({
   description: "Upload a host file or folder to Ultimate storage over FTP.",
   properties: {
     inputPath: stringSchema({
-      description: "Host file or folder to upload.",
+      description: "Host file/folder.",
       minLength: 1,
     }),
     path: stringSchema({
-      description: "Device folder, e.g. /USB2/Demos.",
+      description: "Device folder, e.g. /USB2/Demos",
       minLength: 1,
     }),
     overwrite: booleanSchema({
-      description: "Replace existing files (irreversible).",
+      description: "Replace files",
       default: false,
     }),
   },
@@ -242,8 +242,8 @@ const uploadArgsSchema = objectSchema<UploadArgs>({
   additionalProperties: false,
 });
 
-const UPLOAD_DESCRIPTION = "Upload a host file or folder to SD or USB storage over FTP (c64u, u2). A folder keeps its name and structure; missing folders are created. "
-  + "Refuses /Flash, /Temp, disk-image paths, empty files and existing names unless overwrite is true. Skips dot-files and symlinks. A failed transfer can leave a truncated file.";
+const UPLOAD_DESCRIPTION = "Upload a host file/folder to SD or USB via FTP. "
+  + "Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file";
 
 const diskOperations: GroupedOperationConfig[] = [
   {
