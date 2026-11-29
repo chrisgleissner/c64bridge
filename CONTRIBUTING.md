@@ -217,14 +217,111 @@ full command reference are in the [developer guide](doc/developer.md).
   - `npm run test:node` must pass completely. Any failure there is real.
   - `./build coverage`: coverage stays at 90% or more for lines, branches,
     functions and statements, and new code should be covered close to 100%.
-- **Test on real targets where it matters.** If your change talks to the
-  device or VICE, run it against the real target too, for example
-  `./build test --real --base-url http://c64u` or
-  `./build test --platform vice --target device`, and say which device and
-  firmware version you used. If you could not test on a backend your change
-  affects, say so.
+- **Test on real targets.** Mocks keep the suite fast, but they don't replace
+  the real machine. See
+  [Hardware-in-the-loop testing](#hardware-in-the-loop-testing) below for
+  when a test on a physical device is required and how to run one.
 - **Check the test itself.** If a check fails unexpectedly, make sure the
   check is right before you change the code.
+
+### How the devices are mocked
+
+The automated suite runs without hardware. Each backend has a mock:
+
+- **C64 Ultimate and Ultimate 64:** `scripts/mockC64Server.mjs` is an HTTP
+  server that implements the Ultimate REST API in the test process. It keeps
+  C64 memory (starting with a `READY.` screen), drives, configuration and
+  streams. It sends real UDP stream packets to the requested target, checks
+  the network password, and can inject faults such as hang-ups, errors,
+  truncated responses and stalls. `test/mockC64ServerFidelity.test.mjs` checks
+  it against values read from a real Ultimate 64. When you extend the mock, compare it
+  with a real device you own:
+  `C64_REAL_BASE=http://<device> npm run compare:rest`. This sends requests,
+  including invalid ones, to that device.
+- **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock server,
+  with the client in the `u2` profile (`C64_MODE=u2`). This profile leaves out
+  the operations the cartridge firmware doesn't offer, such as `machine:input`,
+  debug registers, power-off and streaming.
+- **VICE:** `src/vice/mockServer.ts` simulates the VICE Binary Monitor
+  protocol. The VICE legs can also run against a real VICE
+  (`./build test --platform vice --target device`).
+
+A mock is only as good as its knowledge of the firmware, so it can't prove
+that a feature works on the machine.
+
+### Hardware-in-the-loop testing
+
+**When it is required.** If your change uses a feature VICE doesn't offer,
+test it on the physical device it targets:
+
+| The feature targets | Test it on |
+| --- | --- |
+| C64 Ultimate or Ultimate 64 (for example streaming, `machine:input`, power control, Ultimate configuration or storage) | an Ultimate 64 (any model) or a Commodore 64 Ultimate |
+| U2-family cartridges | an Ultimate-II+L (or II, II+) plugged into a real C64 |
+| Both | one device of each kind |
+
+A change that works only on VICE needs the real VICE leg instead
+(`./build test --platform vice --target device`). The mock tests are still
+required in every case, and the hardware test comes in addition to them.
+
+**How to run it.**
+
+1. **Record the device.** `curl http://<device>/v1/info` returns the
+   product, firmware version, FPGA version and host name. Add
+   `-H 'X-Password: <password>'` if network protection is on.
+2. **Point C64 Bridge at it.** Put the device in a configuration file, for
+   example `~/.c64bridge.json`:
+   `{ "c64u": { "host": "<device>" } }`
+   For a U2-family cartridge use `{ "u2": { "host": "<device>" } }`, and set
+   `C64_MODE=u2`. Add `"networkPassword"` if the device has one.
+3. **Run the real-device suite** on an Ultimate 64 or C64 Ultimate:
+   `./build test --real --base-url http://<device>`. It resets the machine and
+   runs a BASIC program, so don't run it while someone else is using the
+   device.
+4. **Run your feature end to end on your branch.** Build with `npm run build`
+   and start the server with the loopback HTTP transport:
+   `npm start -- --http 3000`. Then call your operation with `curl`
+   (the example runs a PRG built on your machine; use your own operation and
+   arguments), as in the
+   [HTTP invocation](README.md#http-invocation) section of the README:
+
+   ```bash
+   curl -s http://127.0.0.1:3000/mcp \
+     -H 'Content-Type: application/json' \
+     -H 'Accept: application/json, text/event-stream' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"c64_program","arguments":{"op":"run_prg","path":"build/game.prg","location":"host"}}}'
+   ```
+
+   You can also drive it from your MCP client, with the client configured to
+   run `node dist/index.js` from your checkout. Check the outcome on the
+   machine itself, not only in the tool result. For example, list the folder,
+   read the screen with `c64_memory read_screen`, or capture a frame with
+   `c64_graphics capture_frame` and `format: "png"` on an Ultimate 64 or C64
+   Ultimate. A U2 cartridge has no video stream, so photograph the screen.
+5. **Run it red/green.** Repeat step 4 on `main`, or with your change
+   reverted, and show that the result differs as expected. For a new
+   operation, the red run is the error that the operation doesn't exist.
+6. **Leave the device as you found it.** Remove test files, and restore any
+   configuration you changed (`c64_config snapshot` before, `restore` after).
+   Don't flash firmware or switch power as part of a test unless the feature
+   is about exactly that.
+
+**Evidence in the pull request.** Add a "Hardware test" section to the pull
+request description with:
+
+- the device or devices: product, firmware and FPGA versions from
+  `/v1/info`, and for a cartridge the C64 model it was plugged into
+- the commit you tested
+- the commands or tool calls you ran, with their results on your branch and
+  on `main` (red/green)
+- the summary of the real-device suite run
+- a screenshot, frame capture or photo where the result is visible on the
+  machine
+- anything you could not test, and why
+
+Attach longer logs as files. Before you post a configuration, a log or a
+`/v1/info` response, replace passwords with `***` and remove host names or
+addresses you don't want to share.
 
 ## Documentation
 
@@ -255,7 +352,9 @@ at release time, so you don't need to edit it.
   - the problem, with a link to the issue (`Fixes #123`)
   - what you changed, and why you chose this approach
   - how you tested it: the commands you ran, which tests failed before your
-    change and pass after it, and the devices or VICE version you used
+    change and pass after it, and the VICE version you used. For a feature
+    VICE doesn't offer, add the hardware test evidence described under
+    [Hardware-in-the-loop testing](#hardware-in-the-loop-testing)
   - anything you know is missing or untested
   - if you used AI tools: the models and tool used, and the findings of the
     adversarial review (see below)

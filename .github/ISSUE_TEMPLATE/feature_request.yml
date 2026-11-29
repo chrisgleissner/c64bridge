@@ -90,9 +90,12 @@ body:
       description: |
         How the feature will be tested. Tests are written first and must fail before the change.
         Name the mock (scripts/mockC64Server.mjs, VICE mock) and the real targets you will use.
+        Features that VICE doesn't offer need a hardware-in-the-loop test on the device they target
+        (Ultimate 64, C64 Ultimate, or Ultimate-II+L in a real C64); see CONTRIBUTING.md.
       placeholder: |
         Unit and mock tests:
-        Real device or VICE tests:
+        Hardware-in-the-loop test (device and firmware):
+        Real VICE test:
     validations:
       required: true
 
