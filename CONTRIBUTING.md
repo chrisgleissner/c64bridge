@@ -2,405 +2,209 @@
 
 Thanks for wanting to help! C64 Bridge is an MCP server that lets AI agents
 write programs, compose music and control a Commodore 64: C64 Ultimate and
-Ultimate 64 hardware, U2-family cartridges, and the VICE emulator. New ideas,
-bug reports and fixes are all welcome.
+Ultimate 64 hardware, U2-family cartridges and the VICE emulator.
 
-This page explains how to get your work merged smoothly. The short version:
+The short version:
 
 1. **Small fixes:** open a pull request against `main`.
-2. **Anything bigger:** open an issue first and agree the plan.
-3. **Work test first:** every change to behaviour comes with tests, written
-   before the code, and the pull request shows them failing without the
-   change.
+2. **Anything bigger:** open an issue first and agree the approach.
+3. **Test first:** a change to behaviour comes with tests that fail without it.
 
-## Small fixes: just open a pull request
+## Small fixes and bigger changes
 
-Bug fixes, small improvements, new tests and documentation fixes don't need
-any discussion first. If there's an issue for it, link it.
+Bug fixes, small improvements, tests and documentation fixes need no
+discussion. Link the issue if there is one. Not sure whether your change is
+small? Ask in [Discussions (Q&A)](https://github.com/chrisgleissner/c64bridge/discussions/categories/q-a).
 
-Not sure whether your change counts as small? Ask in
-[Discussions (Q&A)](https://github.com/chrisgleissner/c64bridge/discussions/categories/q-a).
-It's quick.
-
-## Bigger changes: open an issue first
-
-Open an issue, or comment on an existing one, **before** you write most of the
-code if your change does any of these:
+Open an issue **before** writing most of the code if your change:
 
 - adds a tool, an operation (`op`), a resource, a prompt, a skill, an
   environment variable or a configuration setting
-- changes how an existing tool or operation behaves, beyond fixing a bug
-- adds a runtime dependency to `package.json`
+- changes how an existing operation behaves, beyond fixing a bug
+- adds a runtime dependency
 - writes to device storage or host files, or changes what the access modes
   (`C64BRIDGE_ACCESS`) or host path checks allow
-- changes the overall architecture, or restructures shared code such as
-  `src/c64Client.ts`, the tool registry or the task runner
-- is likely to grow beyond about 300 lines, not counting tests
+- restructures shared code such as `src/c64Client.ts`, the tool registry or
+  the task runner
+- will likely exceed about 300 lines, not counting tests
 
-In the issue, describe the problem you want to solve, which backends it
-affects (`c64u`, `u2`, `vice`), and roughly how you plan to solve it,
-including the tool and `op` names you have in mind. A few paragraphs is
-plenty. Once the maintainer has replied that they're happy with the approach,
-go ahead. This applies to issues you open yourself too: opening the issue
-starts the conversation, the reply is the go-ahead.
+Describe the problem, the backends it affects (`c64u`, `u2`, `vice`) and your
+planned approach, including tool and `op` names. Once the maintainer agrees,
+go ahead. A draft pull request is a fine way to show a prototype.
 
-You're free to keep exploring in your fork while the discussion goes on. If a
-prototype helps explain the idea, open it as a draft pull request and link it
-from the issue. Prototypes often change quite a bit on the way to being
-merged.
+Keep work easy to merge: one problem per issue, at most one issue per pull
+request, no scope changes once review starts, and each pull request standing
+on its own against current `main`.
 
-## Keeping work easy to merge
+The maintainer, @chrisgleissner, reviews every pull request and decides on
+the tool surface and architecture.
 
-- **One problem per issue, at most one issue per pull request.** If you find
-  something else along the way, open a new issue for it and link the two,
-  rather than adding it to the one you're working on.
-- **Keep the scope you agreed.** Once a pull request is under review, only
-  change it to answer the review. New ideas go into a new issue.
-- **Each pull request stands on its own.** It should apply to current `main`,
-  build, pass CI, and be useful without any other open pull request. If the
-  work needs several steps, open the next one after the previous one is
-  merged.
-- **Have only a few open at once.** Finishing one pull request before starting
-  the next gets all of them merged sooner.
+## MCP server practices
 
-## Who to ask
-
-The maintainer, @chrisgleissner, reviews every pull request and makes the
-final call on the tool surface and the architecture. Ask in
-[Discussions](https://github.com/chrisgleissner/c64bridge/discussions), or
-mention the maintainer in your issue or pull request.
-
-## MCP server practices we follow
-
-Most users of this server are AI agents. An agent sees every tool
-definition in its context window and has to pick the right tool, operation and
-arguments from the descriptions alone. Each extra tool costs context and adds
-a chance of a wrong choice. The project follows current guidance on MCP tool
-design, such as Anthropic's
+Most users of this server are AI agents. They pick a tool, operation and
+arguments from the tool descriptions alone, so every extra tool costs context
+and adds a chance of a wrong choice. The project follows current MCP tool
+design guidance, such as Anthropic's
 [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents)
 and the [MCP specification](https://modelcontextprotocol.io/specification),
-and adds a few project-specific choices, marked as such below. The server
-once exposed about 88 single-purpose tools and was consolidated into the
-grouped tools it has today; new work keeps it that way.
+plus a few choices of its own, marked below. It once had about 88 tools and
+was consolidated into today's grouped tools; new work keeps it that way.
 
-### A small, consistent tool surface
-
-- **Group by domain, select with `op`** (project choice). Each tool covers one domain
-  (`c64_program`, `c64_memory`, `c64_disk`, `c64_sound`, `c64_stream`, ...) and
-  selects its operation with a required `op` argument. A new capability is
-  normally a new `op` on the tool whose domain it belongs to. Propose a new
-  tool only for a new domain, and say in the issue why no existing tool fits.
-- **One way to do one thing.** Before adding an operation or parameter, check
-  that nothing already does the same job. Two operations an agent could
-  confuse are a defect. Where an existing operation almost fits, extend it.
-- **Build for the agent's task, not for the API.** An operation should do what
-  an agent wants done in one call, such as "upload and run this program",
-  instead of mirroring one REST endpoint per operation and leaving the agent to
-  chain them.
-- **Consistent names.** Tools are named `c64_<domain>` and operations are
-  `snake_case` verbs. A parameter that means the same thing has the same name
-  and format everywhere: `path`, `address` (`$HHHH` or decimal), `drive`,
-  `timeoutMs`, `verify`, `overwrite`. Reuse the shared schema helpers instead
-  of defining a new variant.
-- **Say everything the agent needs in the description.** Keep each
-  operation description as short as possible while stating every limit:
-  which backends it runs on, what it changes, size caps, and what it does not
-  do. An agent can't respect a constraint it was never told about.
-- **Keep `tools/list` small** (project choice). The full per-operation
-  schemas are left out of `tools/list` unless `C64BRIDGE_VERBOSE_SCHEMA=1` is
-  set, which keeps the listing small for clients that load every tool into
-  context. The `op` enum and the descriptions must therefore be enough to
-  choose the operation.
-
-### Results and errors
-
-- **Return what the agent needs next.** Results carry `structuredContent` and a
-  short text summary. Leave out bulk data unless asked for it (for example,
-  raw pixels only with `includePixels: true`), cap large results, and say when
-  a result was cut short (`truncated: true`).
-- **Errors the agent can act on.** Invalid arguments come back as a tool error
-  (`isError`) naming the argument and how to fix it, through
-  `ToolValidationError`, so the agent can correct its next call. An operation
-  that is not available on the active backend says which backends support it.
-- **Results tell the truth.** Report losses, approximations, warnings and
-  partial results in the result. Never return success for something that was
-  only partly done.
-
-### Safety
-
-- **Declare the effect and the backends.** Every operation declares its effect
-  (`read`, `write` or `destructive`) and the backends it runs on
-  (`operationPlatforms`). The access modes (`C64BRIDGE_ACCESS`) enforce the
-  effect, and the MCP tool annotations (`readOnlyHint`, `destructiveHint`,
-  `idempotentHint`, `openWorldHint`) are derived from it. The specification
-  says clients must treat annotations as untrusted hints, so safety never
-  relies on them. The effects are defined in `src/tools/access.ts`:
-  - `read`: changes nothing on the machine, the emulator or the host.
-  - `write`: changes machine or emulator state that a reset undoes, or writes
-    a host file.
+- **Group by domain, select with `op`** (project choice). A new capability is
+  normally a new `op` on the tool whose domain it fits (`c64_program`,
+  `c64_memory`, `c64_disk`, ...). Propose a new tool only for a new domain.
+- **One way to do one thing.** Two operations an agent could confuse are a
+  defect. Extend an operation that almost fits.
+- **Build for the agent's task,** such as "upload and run this program", not
+  one operation per REST endpoint.
+- **Consistent names.** Tools are `c64_<domain>`, operations are `snake_case`
+  verbs, and a parameter keeps its name and format everywhere (`path`,
+  `address`, `drive`, `timeoutMs`, `verify`, `overwrite`).
+- **State every limit in the description,** as briefly as possible: backends,
+  what it changes, caps, and what it doesn't do.
+- **Small `tools/list`** (project choice). Full per-operation schemas appear
+  only with `C64BRIDGE_VERBOSE_SCHEMA=1`, so the `op` enum and descriptions
+  must be enough to choose.
+- **Useful results.** Return `structuredContent` with a short text summary,
+  leave out bulk data unless asked, and say when a result was cut short.
+  Report losses, approximations and partial results; never claim success for
+  partial work.
+- **Actionable errors.** Bad arguments return a tool error (`isError`, through
+  `ToolValidationError`) naming the argument and the fix.
+- **Declare effect and backends.** Each operation declares `read`, `write` or
+  `destructive` and its backends (`operationPlatforms`). The access modes
+  enforce the effect, and the MCP annotations are derived from it; clients
+  must treat annotations as untrusted hints. The definitions in
+  `src/tools/access.ts`:
+  - `read`: changes nothing on the machine, emulator or host
+  - `write`: changes state that a reset undoes, or writes a host file
   - `destructive`: survives a reset or interrupts availability, for example
-    power off, reboot, flash save or reset, disk image creation, debug
-    register writes, or files written to device storage.
-- **Prefer safe defaults over settings.** Don't add an environment variable
-  where a parameter or a safe default works. Replace existing files only with
-  `overwrite: true`. Host paths in arguments go through the existing host path
-  checks (`C64BRIDGE_ALLOWED_DIRS`); don't add a second allowlist.
+    power, reboot, flash, disk image creation, debug registers, or files on
+    device storage
+- **Safe defaults over settings.** Prefer a parameter or a safe default to a
+  new environment variable. Replace files only with `overwrite: true`. Host
+  paths go through the existing checks (`C64BRIDGE_ALLOWED_DIRS`).
+- **Knowledge in resources, workflows in skills.** Reference material is a
+  `c64://` resource. Tool sequences live in `.github/skills/*/SKILL.md`;
+  update the matching skill when a workflow changes.
+- **Long operations run as tasks** (`src/tasks/allowlist.ts`). They report
+  progress when the request has a progress token, and stop when cancelled or
+  are bounded by a count or timeout. No ad hoc background flags.
+- **Use what the firmware offers.** Check the REST API
+  ([C64U](doc/c64u/c64-openapi.yaml), [U2](doc/u2/u2-openapi.yaml)) and the
+  firmware defaults before building your own mechanism.
+- **Try it with an agent.** Check that an agent picks and calls a new
+  operation correctly from its description alone, and say what you tried.
 
-### The rest of the protocol
+## Code
 
-- **Knowledge belongs in resources.** Reference material, such as the memory
-  map or the SID registers, is a resource (`c64://...`) the agent reads when
-  it needs it, not text in a tool description.
-- **Workflows live in skills.** Step-by-step tool sequences belong in
-  `.github/skills/*/SKILL.md`, which the server also serves through the MCP
-  Skills extension. Prompts only route to a skill. Update the matching skill
-  when your operation changes a workflow.
-- **Long operations run as tasks.** An operation that can take more than a
-  second or two belongs in the task allowlist (`src/tasks/allowlist.ts`), so
-  clients get a task handle through the MCP Tasks extension or `start_task`.
-  It reports progress when the request carries a progress token, and either
-  stops when cancelled or is bounded by a count or a timeout. Don't add a
-  parameter of its own that runs it in the background.
-- **Use what the firmware already offers.** Check the Ultimate REST API
-  ([`doc/c64u/c64-openapi.yaml`](doc/c64u/c64-openapi.yaml),
-  [`doc/u2/u2-openapi.yaml`](doc/u2/u2-openapi.yaml)) and the firmware's
-  defaults before building a mechanism of your own. For example, the video
-  and audio streams default to multicast addresses, which several listeners
-  can receive at once.
-- **Try it with an agent.** Before opening the pull request for a new or
-  changed operation, give an agent a realistic request through an MCP client
-  and check that it chooses your operation and calls it correctly from the
-  descriptions alone. Say in the pull request what you tried.
-
-## Fitting in with the code
-
-- **Match the code around you.** TypeScript (ESM), two-space indentation, and
-  the patterns of the file you're editing. Don't reformat, rename or move code
-  your change doesn't need.
-- **Keep it simple.** Prefer a small, direct implementation over a general
-  framework. Move logic into a shared helper when a second caller needs it,
-  not before.
-- **Avoid new dependencies.** Each runtime dependency is installed by every
-  user. Use Node's standard library or an existing dependency where you can,
-  and explain in the issue why a new package is needed.
-- **Validate input at the boundary.** Arguments are checked by the tool's
-  schema. Report bad input with `ToolValidationError` and the argument path,
-  so an agent can correct its call.
-- **Use the home directory helper.** Code under `src/` uses `homeDirectory()`
-  from `src/hostPaths.ts`, never `os.homedir()` directly. Bun's
-  `os.homedir()` ignores `$HOME`, which would let tests write to a real home
-  directory.
-- **Comments say why.** Describe the code as it is, not how it got there. Git
-  keeps the history.
+- Match the surrounding code: TypeScript (ESM), two-space indentation. Don't
+  reformat or move code your change doesn't need.
+- Keep it simple; extract a helper when a second caller needs it.
+- Avoid new runtime dependencies; justify any in the issue.
+- Use `homeDirectory()` from `src/hostPaths.ts`, never `os.homedir()`: Bun
+  ignores `$HOME` there, which would let tests touch a real home directory.
+- Comments say why, about the code as it is.
 
 ## Testing
 
-This project is developed test first. Every change to behaviour comes with
-tests. Documentation-only changes need none, and a pull request that only
-adds tests for existing behaviour has no red run to show. CI runs the full
-build and test matrix on each pull request, and it must pass. You need
-Node.js 24 or later and Bun 1.3 or later. On your first pull request, a
-maintainer may need to approve the CI run before it starts. Setup and the
-full command reference are in the [developer guide](doc/developer.md).
+You need Node.js 24+ and Bun 1.3+. CI must pass; a maintainer may need to
+approve the first run. Commands are in the [developer guide](doc/developer.md).
 
-- **Work red/green.** Write the test first and run it against the code
-  without your change, where it should fail. Then run it with your change,
-  where it should pass. For a new feature, the test shows the feature
-  working. Red/green is a check you run, not something the code base keeps:
-  don't add switches or "old behaviour" paths so the red run can be repeated.
-  Run the new tests once against the unchanged code, and say in the pull
-  request what failed.
-- **Test the production code.** Tests call the real implementation. Don't
-  copy logic into a test, and don't add test-only hooks to production code
-  when a test through the public interface or the mock device can show the
-  behaviour.
-- **Reuse what's there.** Tests live in `test/`. Ultimate hardware is
-  simulated by the mock server in `scripts/mockC64Server.mjs`; extend it
-  rather than writing a new one, and keep it faithful to the real firmware.
-  VICE tests can run against a mock or a real VICE.
-- **Keep tests hermetic.** Tests run with `HOME` and the state directories
-  pointed at a scratch directory (`test/setup/hermetic-state.mjs`). A test
-  must never touch the real `~/.c64bridge` or depend on files outside the
-  repository.
-- **No timing flakes.** Performance checks measure CPU time
-  (`process.cpuUsage()`), not wall-clock time, because CI machines are often
-  busy. Wait for conditions, not for fixed delays.
-- **Run the suites before you push:**
-  - `npm run build` must succeed. It also regenerates the README reference
-    sections and the files in `mcp/`; commit those changes with your change,
-    since CI fails if they are stale.
-  - `./build test:matrix` runs the mock legs and the real VICE leg, so it
-    needs VICE installed (see the [VICE setup](README.md#vice-setup)).
-  - `npm run test:node` must pass completely. Any failure there is real.
-  - `./build coverage`: line coverage stays at 90% or more (CI enforces
-    this), and new code should be covered close to 100%.
-- **Test on real targets.** Mocks keep the suite fast, but they don't replace
-  the real machine. See
-  [Hardware-in-the-loop testing](#hardware-in-the-loop-testing) below for
-  when a test on a physical device is required and how to run one.
-- **Check the test itself.** If a check fails unexpectedly, make sure the
-  check is right before you change the code.
+- **Red/green.** Write the test first, run it once against the unchanged code
+  to see it fail, then make it pass, and say in the pull request what failed.
+  Don't keep "old behaviour" switches for repeating the red run.
+  Documentation-only changes need no tests.
+- **Test the real implementation** through its public interface or the mock
+  device. No copied logic, no test-only hooks.
+- **Hermetic and stable.** Tests run with a scratch `HOME`
+  (`test/setup/hermetic-state.mjs`) and must not touch the real `~/.c64bridge`.
+  Performance checks measure CPU time, not wall-clock time; wait for
+  conditions, not fixed delays.
+- **Before you push:**
+  - `npm run build` succeeds; commit the regenerated README sections and
+    `mcp/` files
+  - `./build test:matrix` passes (needs [VICE](README.md#vice-setup))
+  - `npm run test:node` passes completely
+  - `./build coverage` keeps line coverage at 90% or more
 
-### How the devices are mocked
+### Mocks
 
-The automated suite runs without hardware. Each backend has a mock:
-
-- **C64 Ultimate and Ultimate 64:** `scripts/mockC64Server.mjs` is an HTTP
-  server that implements the Ultimate REST API in the test process. It keeps
-  C64 memory (starting with a `READY.` screen), drives, configuration and
-  streams. It sends real UDP stream packets to the requested target, checks
-  the network password, and can inject faults such as hang-ups, errors,
-  truncated responses and stalls. `test/mockC64ServerFidelity.test.mjs` checks
-  it against values read from a real Ultimate 64. When you extend the mock,
-  you can compare it with a real device you own:
-  `C64_REAL_BASE=http://<device> npm run compare:rest`. Always set
-  `C64_REAL_BASE`. The script needs network protection turned off, and it
-  changes the device heavily: it writes memory, debug registers and
-  configuration, resets and reboots the machine, runs programs, and starts
-  streams and drive operations. Take a `c64_config snapshot` first and
-  `restore` it afterwards.
-- **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock server,
-  with the client in the `u2` profile (`C64_MODE=u2`). This profile leaves out
-  the operations the cartridge firmware doesn't offer, such as `machine:input`,
-  debug registers, power-off and streaming.
-- **VICE:** `src/vice/mockServer.ts` simulates the VICE Binary Monitor
-  protocol. The VICE legs can also run against a real VICE
-  (`./build test --platform vice --target device`).
-
-A mock is only as good as its knowledge of the firmware, so it can't prove
-that a feature works on the machine.
+- **C64 Ultimate / Ultimate 64:** `scripts/mockC64Server.mjs` implements the
+  REST API in-process: memory, drives, configuration, UDP streams, the network
+  password and fault injection. Extend it rather than writing another. To
+  compare it with a device you own, run
+  `C64_REAL_BASE=http://<device> npm run compare:rest`. This heavily changes
+  the device (memory, configuration, reboots, programs) and needs network
+  protection off, so snapshot the configuration first.
+- **U2 cartridges:** the same mock with `C64_MODE=u2`, which leaves out what
+  the cartridge firmware lacks (`machine:input`, debug registers, power-off,
+  streaming).
+- **VICE:** `src/vice/mockServer.ts`, or a real VICE with
+  `./build test --platform vice --target device`.
 
 ### Hardware-in-the-loop testing
 
-**When it is required.** If your change adds or changes behaviour on the
-`c64u` or `u2` backend, including a bug fix in an operation that only runs on
-Ultimate hardware, test it on the physical device it targets. Mocks are
-written from our knowledge of the firmware, and only the device shows
-whether that knowledge is right. This applies to changes in shared code that
-talks to the device, such as `src/c64Client.ts`, too. Pure logic that never
-reaches the device, such as an assembler or a converter, is covered by unit
-tests alone.
+Mocks can't prove that the firmware behaves as we think. A change that adds
+or changes behaviour on the `c64u` or `u2` backend, including bug fixes and
+changes to shared device code such as `src/c64Client.ts`, is also tested on
+the device it targets:
 
-| The feature targets | Test it on |
+| Target | Test on |
 | --- | --- |
-| C64 Ultimate or Ultimate 64 (for example streaming, `machine:input`, power control, Ultimate configuration or storage) | an Ultimate 64 (any model) or a Commodore 64 Ultimate |
-| U2-family cartridges | an Ultimate-II+L (or II, II+) plugged into a real C64 |
-| Both | one device of each kind |
+| C64 Ultimate / Ultimate 64 | an Ultimate 64 (any model) or Commodore 64 Ultimate |
+| U2 family | an Ultimate-II+L (or II, II+) in a real C64 |
+| Both | one of each |
 
-**If you don't have the device.** Say so in the issue before you start. The
-maintainer can run the hardware test, or agree with you what evidence is
-enough. Don't list a backend in `operationPlatforms` that nobody has tested
-on.
+Pure logic that never reaches the device needs unit tests only. A VICE-only
+change uses the real VICE leg. No access to the device? Say so in the issue;
+the maintainer can run the test or agree what evidence is enough.
 
-A change that works only on VICE needs the real VICE leg instead
-(`./build test --platform vice --target device`). The mock tests are still
-required in every case, and the hardware test comes in addition to them.
+1. Record the device: `curl http://<device>/v1/info` (add
+   `-H 'X-Password: <password>'` if needed).
+2. Describe it in a config file outside the checkout, for example
+   `~/.c64bridge/hil.json` with `{ "c64u": { "host": "<device>" } }` (or
+   `"u2"` plus `C64_MODE=u2`), and `"networkPassword"` if set.
+3. On an Ultimate 64 or C64 Ultimate, run
+   `./build test --real --base-url http://<device>`. It resets and reboots the
+   machine; set `C64U_PASSWORD` if network protection is on.
+4. Build, start
+   `C64BRIDGE_CONFIG=$HOME/.c64bridge/hil.json C64BRIDGE_HTTP_TOKEN=<token> npm start -- --http 3000`,
+   and call your operation as shown in
+   [HTTP invocation](README.md#http-invocation), adding
+   `-H 'Authorization: Bearer <token>'`. An MCP client running
+   `node dist/index.js` works too. Check the result on the machine itself,
+   for example with `c64_memory read_screen`, a `capture_frame` PNG, or a
+   photo on a U2.
+5. Repeat on `main` (rebuild and restart) to show red/green.
+6. Leave the device as you found it. Don't flash firmware or switch power
+   unless that is the feature.
 
-**How to run it.**
-
-1. **Record the device.** `curl http://<device>/v1/info` returns the
-   product, firmware version, FPGA version and host name. Add
-   `-H 'X-Password: <password>'` if network protection is on.
-2. **Point C64 Bridge at it.** Put the device in a configuration file of its
-   own outside the checkout, such as `~/.c64bridge/hil.json`, so your usual
-   `~/.c64bridge.json` stays untouched and a password can't be committed by
-   accident:
-   `{ "c64u": { "host": "<device>" } }`
-   For a U2-family cartridge use `{ "u2": { "host": "<device>" } }`, and set
-   `C64_MODE=u2` when you start the server. Add `"networkPassword"` if the
-   device has one. Don't export `C64BRIDGE_CONFIG` in your shell; set it only
-   on the server command in step 4.
-3. **Run the real-device suite** on an Ultimate 64 or C64 Ultimate (there
-   is no such suite for U2 cartridges, so skip this step for a U2-only
-   change):
-   `./build test --real --base-url http://<device>`. It resets and reboots
-   the machine and runs a BASIC program, so don't run it while someone else
-   is using the device. The suite doesn't read the password from the
-   configuration file: set `C64U_PASSWORD=<password>` for this command, or
-   turn network protection off.
-4. **Run your feature end to end on your branch.** Build with `npm run build`
-   and start the server with the loopback HTTP transport and a token, so no
-   other local process can drive the device through it:
-   `C64BRIDGE_CONFIG=$HOME/.c64bridge/hil.json C64BRIDGE_HTTP_TOKEN=<token> npm start -- --http 3000`.
-   Then call your operation with `curl` (the example runs a PRG built on
-   your machine; use your own operation and arguments), as in the
-   [HTTP invocation](README.md#http-invocation) section of the README:
-
-   ```bash
-   curl -s http://127.0.0.1:3000/mcp \
-     -H 'Content-Type: application/json' \
-     -H 'Accept: application/json, text/event-stream' \
-     -H 'Authorization: Bearer <token>' \
-     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"c64_program","arguments":{"op":"run_prg","path":"build/game.prg","location":"host"}}}'
-   ```
-
-   You can also drive it from your MCP client, with the client configured to
-   run `node dist/index.js` from your checkout and `C64BRIDGE_CONFIG` set to
-   the absolute path of the file in the client's `env` block. Check the outcome on the
-   machine itself, not only in the tool result. For example, read the screen with `c64_memory read_screen`, or capture a frame with
-   `c64_graphics capture_frame` and `format: "png"` on an Ultimate 64 or C64
-   Ultimate. A U2 cartridge has no video stream, so photograph the screen.
-5. **Run it red/green.** Repeat step 4 on `main`, or with your change
-   reverted (rebuild and restart the server after switching), and show that the result differs as expected. For a new
-   operation, the red run is the error that the operation doesn't exist.
-6. **Leave the device as you found it.** Remove test files, and restore any
-   configuration you changed (`c64_config snapshot` before, `restore` after).
-   Don't flash firmware or switch power as part of a test unless the feature
-   is about exactly that.
-
-**Evidence in the pull request.** Add a "Hardware test" section to the pull
-request description with:
-
-- the device or devices: product, firmware and FPGA versions from
-  `/v1/info`, and for a cartridge the C64 model it was plugged into
-- the commit you tested
-- the commands or tool calls you ran, with their results on your branch and
-  on `main` (red/green)
-- the summary of the real-device suite run (Ultimate 64 or C64 Ultimate)
-- a screenshot, frame capture or photo where the result is visible on the
-  machine
-- anything you could not test, and why
-
-Attach longer logs as files. Before you post a configuration, a log or a
-`/v1/info` response, replace passwords with `***` and remove host names or
-addresses you don't want to share.
+Add a **Hardware test** section to the pull request: the device and its
+`/v1/info` versions (and the C64 model for a cartridge), the commit, the calls
+with results on your branch and on `main`, the real-device suite summary, a
+screenshot or photo, and anything untested. Remove passwords and addresses you
+don't want to share.
 
 ## Documentation
 
-User-facing changes update the documentation in the same pull request:
+User-facing changes update `AGENTS.md`, the matching skill under
+`.github/skills/`, and `README.md` or `doc/` in the same pull request.
+`npm run build` generates the README reference sections; `CHANGELOG.md` is
+written at release time.
 
-- [`AGENTS.md`](AGENTS.md) for anything an agent using the server needs to
-  know, such as a new operation, an effect or a backend limit
-- the matching skill under `.github/skills/`
-- [`README.md`](README.md) and `doc/` where users read about the feature
+## Pull requests
 
-The README's tool reference and contents list are generated by
-`npm run build`; don't edit those sections by hand. `CHANGELOG.md` is written
-at release time, so you don't need to edit it.
-
-## Writing the pull request
-
-- **Use GitHub's draft status** while the work isn't ready for review.
-- **Title it as a Conventional Commit**, such as `feat: ...`, `fix: ...`,
-  `docs: ...` or `test: ...`. The title becomes the commit message on `main`.
-- **Commit only source.** Builds and test runs leave files in `dist/`,
-  `coverage/` and `artifacts/`, so add files by name rather than with
-  `git add -A`.
-- **Preserve pull request history.** Avoid force-pushing or rewriting commits
-  once a pull request is under review. Push new commits instead, and merge
-  `main` into your branch when needed. Pull requests are squash-merged, so
-  there is no need to tidy the history yourself.
-- **Keep the description short.** It needs five things:
-  - the problem, with a link to the issue (`Fixes #123`)
-  - what you changed, and why you chose this approach
-  - how you tested it: the commands you ran, which tests failed before your
-    change and pass after it, and the VICE version you used. For a change
-    to behaviour on Ultimate hardware, add the hardware test evidence
-    described under
-    [Hardware-in-the-loop testing](#hardware-in-the-loop-testing)
-  - anything you know is missing or untested
-  - if you used AI tools: the models and tool used, and the findings of the
-    adversarial review (see below)
+- Use draft status until it's ready.
+- Title it as a Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`); it
+  becomes the commit message on `main`.
+- Add files by name; builds leave files in `dist/`, `coverage/` and
+  `artifacts/`.
+- Don't force-push during review; push new commits and merge `main` when
+  needed. Pull requests are squash-merged.
+- Describe the problem (`Fixes #123`), what you changed and why, how you
+  tested it (what failed before, the VICE version, any hardware test), what
+  is missing, and the AI models used with the adversarial review findings.
 
 ## Using AI tools
 
@@ -408,134 +212,50 @@ AI-assisted development is strongly encouraged. C64 Bridge exists so that AI
 agents can build software for the C64, and the project is developed the same
 way: the maintainer sets the direction and reviews every change, and AI
 coding agents do much of the implementation, held to the same tests, CI and
-hardware checks as any other code. Using one is the expected way to
-contribute here, and the rules below describe how to do it well. You are still the author: you must
-understand the change and be able to explain it in review. The rules below are current as of **November 2026** and will be
-updated as models change.
+hardware checks as any other code. You remain the author and must be able to
+explain the change.
 
-The model table applies to changes that need an issue first (see
-[Bigger changes](#bigger-changes-open-an-issue-first)), because those are the
-changes with a design step. The adversarial review applies to every change to
-code or tests that was written with AI help. These rules are taken on trust:
-what decides whether a pull request is merged is still the tests, the
-evidence and the review.
+As of **November 2026**, for changes that need an issue:
 
-### Which models to use for each step
-
-| Step | Required model |
+| Step | Model |
 | --- | --- |
-| Requirements and design: the issue, the proposed tools and operations, the test plan | A top-tier model, with high reasoning effort: Claude Opus 5.5, Claude Fable 5.2 or Sol 6.2 |
-| Implementation: code and tests, following the agreed design | Claude Sonnet 5.5 or a more capable model |
-| Adversarial review after the implementation | A top-tier model with high reasoning effort, as for requirements and design |
+| Requirements and design | top tier with high reasoning effort: Claude Opus 5.5, Claude Fable 5.2 or Sol 6.2 |
+| Implementation | Claude Sonnet 5.5 or better |
+| Adversarial review | top tier, as for design |
 
-An equivalent or newer top-tier model from another vendor is fine too. If
-you are unsure whether a model qualifies, or you have no access to one, ask
-in the issue.
+Design mistakes are the most expensive to undo, so they get the strongest
+model; the implementation is then held to the agreed design by the tests, CI
+and review. An equivalent or newer top-tier model from another vendor is
+fine; ask in the issue if unsure.
 
-The reasons for the split:
-
-- **Design mistakes are the most expensive.** A wrong tool boundary, a
-  duplicated operation or a missed safety rule is copied into every later
-  step and is costly to undo once merged. This is where the strongest
-  reasoning pays off.
-- **Implementation is checked by other means.** Once the design is agreed in
-  the issue, the code is held to it by the tests written first, by CI and by
-  the review. A capable mid-tier model is enough for that work.
-
-### Tooling
-
-Use an agentic coding tool that can read the repository, run commands and
-run the tests, such as Claude Code or Codex CLI. A chat window that only sees
-pasted snippets cannot check its own work against the code and the test
-suite. Before the agent starts, point it at this file and at
-[`AGENTS.md`](AGENTS.md). `AGENTS.md` (which `CLAUDE.md` imports) and
-`.github/copilot-instructions.md` both point agents to this file.
-
-### Adversarial review before the pull request
-
-After the implementation, and before you mark the pull request ready for
-review, run at least one round of adversarial review:
-
-1. **Start a fresh session** with a top-tier model. It must not be the
-   session that wrote the code, so it is not anchored on its own reasoning. A
-   model from a different vendor is better still.
-2. **Give it the diff, the issue if there is one, and this file, and ask it to find
-   problems**, not to confirm the change works. Typical targets are bugs,
-   missing or weak tests, tests that pass without the change, duplicated
-   tools or operations, wrong effect declarations, and documentation that no
-   longer matches the code.
-3. **Fix what it finds**, or note in the pull request why a finding does not
-   apply. If the fixes were substantial, run another round.
-
-### Habits that keep AI-written changes reviewable
-
-- Have the agent write the failing test first, and check yourself that the
-  test fails for the right reason. Agents sometimes write tests that copy the
-  implementation instead of calling it, or that pass without the change.
-- Check what the agent tells you against the code and, where it matters,
-  the device or VICE.
-- Keep the change to the agreed scope. Agents tend to tidy unrelated code,
-  which makes the review harder.
-
-### What to state in the pull request
-
-- the models and reasoning effort used for design, implementation and
-  review, and the tool you used (for example Claude Code)
-- the findings of the adversarial review and what you changed in response
+- **Tooling:** an agentic coding tool that can run the tests, such as Claude
+  Code or Codex CLI, pointed at this file and `AGENTS.md`.
+- **Adversarial review** is required for every AI-assisted change to code or
+  tests: a fresh top-tier session, not the one that wrote the code, given the
+  diff, the issue and this file, and asked to find problems. Fix the findings
+  or explain why they don't apply; repeat after substantial fixes.
+- **Check the agent's work:** that new tests fail for the right reason, that
+  claims match the code and the device, and that the change stays in scope.
 
 ## Working together
 
-Most work on this project happens in spare time. A few things keep
-discussions friendly and useful:
+Most work here happens in spare time. Be kind and assume good intent, discuss
+ideas with concrete evidence, keep discussion in the issue or pull request,
+and build on decisions once made. If a thread goes quiet for a couple of
+weeks, a friendly reminder is welcome.
 
-- **Be kind and assume good intent.** A short reply usually means a busy
-  person, not an unhappy one.
-- **Discuss the idea, not the person.** When you disagree, say why with
-  something concrete, such as a test result, a measurement or a line of code,
-  and suggest an alternative.
-- **Keep it in the issue or pull request,** so others can follow and join in.
-- **Build on decisions once they're made.** If you see new evidence, raise it
-  in the issue. The maintainer makes the final call on direction.
+## Issues, questions and security
 
-## After you open the pull request
-
-Pull requests are reviewed by hand. The maintainer squash-merges your commits
-into `main` and may adjust the change while merging it. If an issue or pull
-request has gone quiet for a couple of weeks, a friendly reminder is welcome.
-
-## Reporting bugs and asking for features
-
-Not every conversation needs an issue. Use
-[Discussions](https://github.com/chrisgleissner/c64bridge/discussions) to ask
-a question (Q&A), talk through an early idea (Ideas), or share a game, demo or
-song you made with C64 Bridge (Show and tell). When an idea becomes a concrete
-proposal, open a feature request and link the discussion.
-
-**Security problems** don't belong in a public issue. Report them privately
-through [GitHub's vulnerability reporting](https://github.com/chrisgleissner/c64bridge/security/advisories/new),
-as described in [SECURITY.md](SECURITY.md).
-
-[Open an issue](https://github.com/chrisgleissner/c64bridge/issues/new/choose)
-with the bug report or feature request form. Blank issues are switched off, so
-that every report carries what is needed to act on it.
-
-- **Bug reports** need the backend (`c64u`, `u2` or `vice`), the device and
-  firmware version or the VICE version, the C64 Bridge version, your MCP
-  client and model, your configuration, the failing tool call with its
-  arguments and result, the steps to reproduce it, and the session log from
-  `~/.c64bridge/diagnostics/` (or `C64BRIDGE_DIAGNOSTICS_DIR` /
-  `C64BRIDGE_STATE_DIR` if you set them), attached as a file. Replace passwords with `***` in the
-  configuration and the log before you post them.
-- **Feature requests** describe the need, not only the solution. They list the
-  existing tools and operations you checked and why they don't fit, the tool
-  and `op` you propose, the backends and the effect, anything beyond the
-  operation itself (a new tool, dependency or environment variable), and, if
-  you plan to implement it, how it will be tested.
-
-For setup and connection problems, check the
-[troubleshooting guide](doc/troubleshooting-mcp.md) first.
+- **Questions, early ideas, things you made:**
+  [Discussions](https://github.com/chrisgleissner/c64bridge/discussions).
+- **Bugs and feature requests:** use the
+  [issue forms](https://github.com/chrisgleissner/c64bridge/issues/new/choose).
+  Startup problems: check the [troubleshooting guide](doc/troubleshooting-mcp.md)
+  first.
+- **Security problems:** report privately as described in
+  [SECURITY.md](SECURITY.md), never in a public issue.
 
 ## License
 
-This repository is licensed under the GNU General Public License v2, see
-[LICENSE](LICENSE). Contributions are accepted under the same terms.
+GNU General Public License v2, see [LICENSE](LICENSE). Contributions are
+accepted under the same terms.

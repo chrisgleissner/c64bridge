@@ -8,7 +8,7 @@ body:
       value: |
         Feature requests are welcome.
         Please read the [contributing guide](https://github.com/chrisgleissner/c64bridge/blob/main/CONTRIBUTING.md) first,
-        in particular "MCP server practices we follow": the tool surface is kept small so that agents choose the right tool.
+        in particular "MCP server practices": the tool surface is kept small so that agents choose the right tool.
         If you plan to implement the feature, wait for the maintainer to agree the approach in this issue before you open a pull request.
 
   - type: textarea
