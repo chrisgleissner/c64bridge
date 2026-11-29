@@ -13,6 +13,7 @@ description a reviewer can check. The short version:
    agree the approach.
 3. **Test first:** every change to behaviour comes with tests, written before
    the code, and the pull request shows them failing without the change.
+   Documentation-only changes need no tests.
 
 ## Before you start
 
@@ -36,7 +37,7 @@ code if your change:
   (`C64BRIDGE_ACCESS`) or host path checks allow
 - changes the architecture, or restructures shared code such as
   `src/c64Client.ts`, the tool registry or the task runner
-- is likely to exceed about 300 lines, not counting tests
+- adds or changes more than about 300 lines, not counting tests
 
 In the issue, describe the problem, the backends it affects (`c64u`, `u2`,
 `vice`) and your planned approach, including the tool and `op` names. The
@@ -57,7 +58,8 @@ pull request linked from the issue is a good way to show a prototype.
   gets all of them merged sooner.
 
 The maintainer, @chrisgleissner, reviews every pull request and makes the
-final call on the tool surface and the architecture.
+final call on the tool surface and the architecture. To ask the maintainer
+something, use Discussions or mention them in your issue or pull request.
 
 ## MCP server practices
 
@@ -121,8 +123,8 @@ tools; new work keeps it that way.
   - `write`: changes machine or emulator state that a reset undoes, or writes
     a host file
   - `destructive`: survives a reset or interrupts availability, for example
-    power off, reboot, flash save or reset, disk image creation, debug
-    register writes, or files written to device storage
+    power off, power cycle, reboot, flash save or reset, disk image creation,
+    debug register writes, or files written to device storage
 - **Safe defaults over settings.** Don't add an environment variable where a
   parameter or a safe default works. Replace existing files only with
   `overwrite: true`. Host paths go through the existing checks
@@ -144,9 +146,10 @@ tools; new work keeps it that way.
   firmware defaults before building your own mechanism. For example, the
   video and audio streams default to multicast addresses, which several
   listeners can receive at once.
-- **Try it with an agent.** Before opening the pull request, give an agent a
-  realistic request through an MCP client and check that it picks and calls a
-  new or changed operation correctly from the descriptions alone. Say in the
+- **Try it with an agent.** If your change adds or changes an operation,
+  give an agent a realistic request through an MCP client before opening the
+  pull request, and check that it picks and calls the operation correctly
+  from the descriptions alone. Say in the
   pull request what you tried.
 
 ## Fitting in with the code
@@ -162,7 +165,8 @@ tools; new work keeps it that way.
   justify a new package in the issue.
 - **Validate at the boundary.** The tool schema checks arguments; report bad
   input with `ToolValidationError` and the argument path.
-- **Use `homeDirectory()`** from `src/hostPaths.ts`, never `os.homedir()`:
+- **Code under `src/` uses `homeDirectory()`** from `src/hostPaths.ts`, never
+  `os.homedir()`:
   Bun's `os.homedir()` ignores `$HOME`, which would let tests write to a real
   home directory.
 - **Comments say why,** about the code as it is. Git keeps the history.
@@ -195,14 +199,17 @@ approve CI on your first pull request. Setup and commands are in the
   delays.
 - **Check the test itself** when it fails unexpectedly, before changing the
   code.
+- **Test on the real device** when your change affects the `c64u` or `u2`
+  backend; see [Hardware-in-the-loop testing](#hardware-in-the-loop-testing).
 - **Run before you push:**
   - `npm run build` succeeds. It regenerates the README reference sections and
     the files in `mcp/`; commit them, because CI fails if they are stale.
   - `./build test:matrix` passes. It includes a real VICE leg, so it needs
     [VICE](README.md#vice-setup).
   - `npm run test:node` passes completely; any failure there is real.
-  - `./build coverage` keeps line coverage at 90% or more (CI enforces it),
-    and new code is covered close to 100%.
+  - `./build coverage` shows line coverage. The Codecov status checks
+    require at least 90% for the whole project and for the lines your pull
+    request changes; aim for close to 100% on new code.
 
 ### How the devices are mocked
 
@@ -233,8 +240,9 @@ that a feature works on the machine.
 
 ### Hardware-in-the-loop testing
 
-**When it's required.** A change that adds or changes behaviour on the `c64u`
-or `u2` backend is also tested on the physical device it targets. This
+**When it's required.** If your change adds or changes behaviour on the
+`c64u` or `u2` backend, you must also test it on the physical device it
+targets. This
 includes bug fixes in operations that only run on Ultimate hardware and
 changes to shared code that talks to the device, such as `src/c64Client.ts`.
 Pure logic that never reaches the device, such as an assembler or a
@@ -275,8 +283,9 @@ enough. Don't list a backend in `operationPlatforms` that nobody has tested.
    start the server on the loopback HTTP transport with a token, so no other
    local process can drive the device through it:
    `C64BRIDGE_CONFIG=$HOME/.c64bridge/hil.json C64BRIDGE_HTTP_TOKEN=<token> npm start -- --http 3000`.
-   Call your operation with `curl` (replace the operation and arguments with
-   yours):
+   Call your operation with `curl`, as in the README's
+   [HTTP invocation](README.md#http-invocation) section (replace the
+   operation and arguments with yours):
 
    ```bash
    curl -s http://127.0.0.1:3000/mcp \
@@ -332,9 +341,10 @@ don't edit those sections by hand. `CHANGELOG.md` is written at release time.
 - **Use draft status** until the work is ready for review.
 - **Title it as a Conventional Commit** (`feat: ...`, `fix: ...`, `docs: ...`,
   `test: ...`). The title becomes the commit message on `main`.
-- **Commit only source.** Builds and tests leave files in `dist/`, `coverage/`
-  and `artifacts/`, so add files by name, not with `git add -A`.
-- **Don't rewrite history during review.** Push new commits and merge `main`
+- **Commit source and the files `npm run build` regenerates** (README
+  sections, `mcp/`). Don't commit `dist/`, `coverage/` or `artifacts/`; add
+  files by name, not with `git add -A`.
+- **Don't force-push or rewrite commits during review.** Push new commits and merge `main`
   into your branch when needed. Pull requests are squash-merged.
 - **The description states five things:**
   - the problem, with the issue link (`Fixes #123`)
@@ -359,9 +369,10 @@ coding agents do much of the implementation, held to the same tests, CI and
 hardware checks as any other code. You remain the author: you must understand
 the change and be able to explain it in review.
 
-The rules below are current as of **November 2026**. The model table applies
-to changes that need an issue, because those have a design step. The
-adversarial review applies to every AI-assisted change to code or tests. The
+The rules below are current as of **November 2026**. The design and
+implementation rows of the table apply to changes that need an issue, because
+those have a design step. The adversarial review applies to every
+AI-assisted change to code or tests, including small fixes. The
 rules are taken on trust; whether a pull request is merged is still decided by
 the tests, the evidence and the review.
 
@@ -385,13 +396,13 @@ the tests, such as Claude Code or Codex CLI; a chat window that only sees
 pasted snippets can't check its work against the code. Point it at this file
 and [`AGENTS.md`](AGENTS.md) before it starts.
 
-**Adversarial review**, at least one round before you mark the pull request
-ready:
+**Adversarial review.** Run at least one round before you mark the pull
+request ready for review:
 
 1. Start a fresh session with a top-tier model, not the one that wrote the
    code, so it isn't anchored on its own reasoning. A different vendor is
    better still.
-2. Give it the diff, the issue and this file, and ask it to find problems,
+2. Give it the diff, the issue if there is one, and this file, and ask it to find problems,
    not to confirm the change works: bugs, missing or weak tests, tests that
    pass without the change, duplicated tools or operations, wrong effect
    declarations, and documentation that no longer matches the code.
