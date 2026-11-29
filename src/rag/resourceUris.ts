@@ -95,6 +95,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.gamedev.toolchain,
   RESOURCE_URIS.gamedev.references,
   RESOURCE_URIS.gamedev.crashRecord,
+  RESOURCE_URIS.gamedev.testHook,
   RESOURCE_URIS.ultimate.hardware,
   RESOURCE_URIS.ultimate.uci,
   RESOURCE_URIS.ultimate.reu,

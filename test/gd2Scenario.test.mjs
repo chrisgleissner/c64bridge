@@ -394,3 +394,19 @@ test("c64_test run_scenario rejects the Ultimate backends before any device acce
     );
   }
 });
+
+// ------------------------------------------------------------------------------- test-hook resource and fixture
+
+test("c64://gamedev/test-hook serves the fixture include unchanged, and the include fits the contract", async () => {
+  const { readKnowledgeResource } = await import("../src/rag/knowledgeIndex.js");
+  const { assemblyToPrgDetailed } = await import("../src/tools/translation/assembler.js");
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  const include = fs.readFileSync(path.join(root, "test/fixtures/gd2/testhook/testhook.asm"), "utf8");
+  const resource = readKnowledgeResource("c64://gamedev/test-hook", root);
+  assert.ok(resource.text.includes(`\`\`\`asm\n${include}\`\`\``), "the resource embeds the fixture byte for byte");
+  assert.ok(include.trimEnd().split("\n").length <= 60, "at most 60 lines");
+  const { symbols } = assemblyToPrgDetailed(`* = $c000\n${include}`);
+  for (const label of ["th_frame", "th_mode", "th_tape", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
+  assert.equal(symbols.get("th_mode") - symbols.get("th_frame"), 2);
+  assert.equal(symbols.get("th_joy") - symbols.get("th_tape"), 2);
+});

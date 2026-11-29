@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "run_scenario"
+      ],
+      "description": "Selects the operation."
+    },
+    "program": {
+      "type": "object",
+      "properties": {
+        "prgPath": {},
+        "symbolsFile": {}
+      }
+    },
+    "frameClock": {
+      "type": "object",
+      "properties": {
+        "label": {},
+        "rasterLine": {}
+      }
+    },
+    "snapshot": {},
+    "maxFrames": {
+      "type": "integer"
+    },
+    "timeline": {},
+    "timelinePath": {},
+    "mode": {
+      "enum": [
+        "auto",
+        "exact",
+        "tolerance"
+      ]
+    },
+    "verbose": {}
+  },
+  "required": [
+    "op"
+  ],
+  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose.",
+  "additionalProperties": false
+}

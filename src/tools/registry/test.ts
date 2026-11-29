@@ -54,7 +54,7 @@ const programSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object", description: "{prgPath, symbolsFile?}", properties: { prgPath: {}, symbolsFile: {} } },
+  { type: "object", properties: { prgPath: {}, symbolsFile: {} } },
 );
 
 type FrameClockArg = { label?: string; rasterLine?: number };
@@ -67,21 +67,21 @@ const frameClockSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object", description: "{label} or {rasterLine}", properties: { label: {}, rasterLine: {} } },
+  { type: "object", properties: { label: {}, rasterLine: {} } },
 );
 
 const runScenarioArgsSchema = objectSchema({
-  description: "Frame-synced input, asserts, captures (VICE exact).",
+  description: "Frame-synced test",
   properties: {
     op: literalSchema("run_scenario"),
     program: programSchema,
     frameClock: frameClockSchema,
-    snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
-    timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), { type: "array" }),
-    timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
+    timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
-    verbose: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
+    verbose: listed(optionalSchema(booleanSchema()), {}),
   },
   required: ["op", "program", "frameClock", "maxFrames"],
   additionalProperties: false,

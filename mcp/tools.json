@@ -3968,6 +3968,72 @@
         ],
         "effect": "destructive"
       }
+    },
+    {
+      "name": "c64_test",
+      "title": "Run frame-synced test scenarios on VICE.",
+      "description": "Grouped entry point for test scenarios.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "run_scenario"
+            ],
+            "description": "Selects the operation."
+          },
+          "program": {
+            "type": "object",
+            "properties": {
+              "prgPath": {},
+              "symbolsFile": {}
+            }
+          },
+          "frameClock": {
+            "type": "object",
+            "properties": {
+              "label": {},
+              "rasterLine": {}
+            }
+          },
+          "snapshot": {},
+          "maxFrames": {
+            "type": "integer"
+          },
+          "timeline": {},
+          "timelinePath": {},
+          "mode": {
+            "enum": [
+              "auto",
+              "exact",
+              "tolerance"
+            ]
+          },
+          "verbose": {}
+        },
+        "required": [
+          "op"
+        ],
+        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose.",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "domain": "test",
+        "lifecycle": "request-response",
+        "platforms": [
+          "vice"
+        ],
+        "operationEffects": {
+          "run_scenario": "write"
+        }
+      }
     }
   ]
 }
