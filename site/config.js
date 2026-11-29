@@ -6,4 +6,4 @@
  * (assets/video-poster.webp) and "Showcase video coming soon". Nothing is requested
  * from YouTube until a visitor presses play.
  */
-window.C64BRIDGE_YOUTUBE_VIDEO_ID = "";
+window.C64BRIDGE_YOUTUBE_VIDEO_ID = "jA33ZkNf-ho";
