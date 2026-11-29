@@ -428,6 +428,8 @@ export class C64Client {
   private readonly openVideoSource: OpenDatagramSource | undefined;
   /** Group the device streams video to by default, read from its configuration once per facade. */
   private videoGroupCache: { facade: C64Facade; value: { group: string; port: number } } | undefined;
+  /** Incremented by every configuration write; a lookup that started before a write must not be cached. */
+  private configGeneration = 0;
   /** Why the last attempt to listen for a running video stream failed, or null. */
   private lastVideoListenFailure: string | null = null;
   private readonly http: HttpClient<unknown>;
@@ -1994,13 +1996,17 @@ export class C64Client {
       throw new Error("Reusable video capture is only available on C64 Ultimate");
     }
     await withStreamLock("video", async () => {
-      // A stream that already runs is captured passively later; no session is needed and the device stays untouched.
-      const running = await this.listenForRunningVideoStream(facade);
-      if (running) {
-        running.listener.close();
-        return;
+      // A live session of this server is reused as it is, like in captureC64uVideoFrames: no listen window.
+      const live = this.c64uVideoCaptureSession;
+      if (!(live && !live.closed && live.facade === facade)) {
+        // A stream that already runs is captured passively later; no session is needed and the device stays untouched.
+        const running = await this.listenForRunningVideoStream(facade);
+        if (running) {
+          running.listener.close();
+          return;
+        }
+        this.assertStreamStartAllowed("video");
       }
-      this.assertStreamStartAllowed("video");
       await this.ensureC64uVideoCaptureSession(facade);
       this.scheduleC64uVideoCaptureStop(keepAliveMs);
     });
@@ -2081,16 +2087,19 @@ export class C64Client {
   }
 
   async configSet(category: string, item: string, value: string): Promise<RunBasicResult> {
+    this.configGeneration += 1;
     this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configSet(category, item, value); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
   async configBatchUpdate(payload: Record<string, object>): Promise<RunBasicResult> {
+    this.configGeneration += 1;
     this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configBatchUpdate(payload); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
   async configLoadFromFlash(category?: string): Promise<RunBasicResult> {
+    this.configGeneration += 1;
     this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configLoadFromFlash(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
@@ -2100,6 +2109,7 @@ export class C64Client {
   }
 
   async configResetToDefault(category?: string): Promise<RunBasicResult> {
+    this.configGeneration += 1;
     this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configResetToDefault(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
@@ -2253,11 +2263,12 @@ export class C64Client {
    * The group a running video stream is sent to by default: the device's "Stream VIC to" setting
    * when that names a multicast address, else the firmware default.
    */
-  private async resolveVideoGroup(facade: C64Facade): Promise<{ group: string; port: number }> {
-    // Cached per facade: a backend switch uses another facade, and every configuration write clears it.
-    if (this.videoGroupCache?.facade === facade) return this.videoGroupCache.value;
-    const fallback = { group: DEFAULT_VIDEO_GROUP, port: DEFAULT_VIDEO_PORT };
-    let value = fallback;
+  private async resolveVideoGroup(facade: C64Facade, options: { readonly refresh?: boolean } = {}): Promise<{ group: string; port: number; cached: boolean }> {
+    // Only a successful lookup is cached, per facade. A configuration write through this client clears it;
+    // a change made elsewhere (device menu, web UI, another process) is found by reading again after a miss.
+    if (!options.refresh && this.videoGroupCache?.facade === facade) return { ...this.videoGroupCache.value, cached: true };
+    const generation = this.configGeneration;
+    let value = { group: DEFAULT_VIDEO_GROUP, port: DEFAULT_VIDEO_PORT };
     try {
       const response = await facade.configGet("Data Streams", "Stream VIC to");
       const item = (response as { "Data Streams"?: Record<string, unknown> } | null)?.["Data Streams"]?.["Stream VIC to"];
@@ -2270,11 +2281,11 @@ export class C64Client {
           value = { group: octets.join("."), port };
         }
       }
+      if (generation === this.configGeneration) this.videoGroupCache = { facade, value };
     } catch (error) {
       writeDiagnosticEvent("video_group_lookup_failed", { error: this.normaliseError(error) });
     }
-    this.videoGroupCache = { facade, value };
-    return value;
+    return { ...value, cached: false };
   }
 
   /**
@@ -2289,9 +2300,19 @@ export class C64Client {
     this.lastVideoListenFailure = null;
     try {
       const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(host);
-      const { group, port } = await this.resolveVideoGroup(facade);
-      listener = await VideoListener.open({ group, port, interfaceAddress: bindAddress, acceptsSource, open: this.openVideoSource });
-      if (await listener.waitForFirstPacket(VIDEO_LISTEN_WINDOW_MS)) return { listener, target: `${group}:${port}` };
+      let resolved = await this.resolveVideoGroup(facade);
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const { group, port } = resolved;
+        listener = await VideoListener.open({ group, port, interfaceAddress: bindAddress, acceptsSource, open: this.openVideoSource });
+        if (await listener.waitForFirstPacket(VIDEO_LISTEN_WINDOW_MS)) return { listener, target: `${group}:${port}` };
+        listener.close();
+        listener = undefined;
+        // Nothing arrived on a group read earlier: the setting may have changed outside this client, so read it once more.
+        if (!resolved.cached) break;
+        const refreshed = await this.resolveVideoGroup(facade, { refresh: true });
+        if (refreshed.group === group && refreshed.port === port) break;
+        resolved = refreshed;
+      }
     } catch (error) {
       // Typically no multicast route (container, VM, no interface): the caller falls back as if nothing arrived.
       this.lastVideoListenFailure = error instanceof Error ? error.message : String(error);
