@@ -1272,6 +1272,28 @@ export class ViceBackend implements C64Facade {
     return this.withClient(fn);
   }
 
+  /**
+   * Runs `fn` on a monitor connection of its own inside the operation queue, so no other monitor
+   * command interleaves while it runs (c64_test run_scenario). Refused while a debug session holds a
+   * pause, a debugger stop or stop-on-hit checkpoints, which would stop the CPU outside `fn`'s control.
+   * `bootToBasic` resets the machine and waits for READY with the CPU left stopped.
+   */
+  async withExclusiveMonitor<T>(
+    fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
+  ): Promise<T> {
+    return this.exclusive(async () => {
+      this.throwIfSessionLost();
+      const session = this.liveSession();
+      if (session && this.sessionNeeded(session)) {
+        throw new Error("A VICE debug session is open (a pause, a debugger stop or stop-on-hit checkpoints). Resume and delete the checkpoints first (c64_debug continue_execution, delete_checkpoint).");
+      }
+      if (session) this.endSession(session);
+      return await this.withNewClient((client) => fn(client, {
+        bootToBasic: () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() }),
+      }));
+    });
+  }
+
   async ping(): Promise<boolean> {
     const attempts = 8;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {

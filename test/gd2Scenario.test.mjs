@@ -1,0 +1,396 @@
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  FrameClockTimeoutError,
+  joystickByte,
+  parseTimeline,
+  planScenario,
+  runScenario,
+  ScenarioValidationError,
+} from "../src/testing/scenario.js";
+import { decodeBcd, evaluateAssert, resolveAddress } from "../src/testing/assertions.js";
+import { rasterCondition, resolveFrameClock } from "../src/testing/frameClock.js";
+import { pictureHash, prgEntry, ViceScenarioDriver, VICE_JOYPORT_IO_SIMULATION } from "../src/testing/scenarioRunnerVice.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { createLogger } from "./meta/helpers.mjs";
+
+// ------------------------------------------------------------------------------- timeline validation
+
+function rejects(value, pathText, maxFrames = 100) {
+  assert.throws(() => parseTimeline(value, maxFrames), (error) => error instanceof ScenarioValidationError && error.path === pathText, `expected an error at ${pathText}`);
+}
+
+test("parseTimeline accepts every step kind and keeps the given order", () => {
+  const steps = parseTimeline([
+    { frame: 5, input: { joy2: ["fire", "up", "fire"], key: "Y" } },
+    { frame: 1, assert: [{ memory: { at: "score", type: "bcd", bytes: 3, equals: 12345 } }, { screenText: { text: "GO" } }, { sprite: { index: 7, x: 300 } }, { frameHash: "ABCDEF01", windowFrames: 2 }] },
+    { frame: 9, capture: { name: "end-1" } },
+  ], 10);
+  assert.deepEqual(steps[0].input.joy2, ["up", "fire"]);
+  assert.equal(steps[1].assert[1].screenText.present, true);
+  assert.equal(steps[1].assert[3].frameHash, "abcdef01");
+  assert.equal(steps[2].capture.name, "end-1");
+});
+
+test("parseTimeline names the JSON path of each defect", () => {
+  rejects([], "$.timeline");
+  rejects([{ frame: 100, capture: { name: "a" } }], "$.timeline[0].frame");
+  rejects([{ frame: 1 }], "$.timeline[0]");
+  rejects([{ frame: 1, input: { joy2: ["jump"] } }], "$.timeline[0].input.joy2[0]");
+  rejects([{ frame: 1, assert: [{ memory: { at: "$0400", type: "u32", equals: 1 } }] }], "$.timeline[0].assert[0].memory.type");
+  rejects([{ frame: 1, assert: [{ memory: { at: "$0400", type: "u8", equals: 256 } }] }], "$.timeline[0].assert[0].memory.equals");
+  rejects([{ frame: 1, assert: [{ memory: { at: "$0400", type: "u8" } }] }], "$.timeline[0].assert[0].memory");
+  rejects([{ frame: 1, assert: [{ sprite: { index: 8, x: 1 } }] }], "$.timeline[0].assert[0].sprite.index");
+  rejects([{ frame: 1, assert: [{ sprite: { index: 0 }, frameHash: "abcdabcd" }] }], "$.timeline[0].assert[0]");
+  rejects([{ frame: 1, assert: [{ frameHash: "xyz" }] }], "$.timeline[0].assert[0].frameHash");
+  rejects([{ frame: 1, capture: { name: "a" } }, { frame: 2, capture: { name: "a" } }], "$.timeline[1].capture.name");
+  rejects([{ frame: 1, capture: { name: "../x" } }], "$.timeline[0].capture.name");
+  rejects([{ frame: 1, capture: { name: "a" }, extra: 1 }], "$.timeline[0].extra");
+});
+
+test("joystickByte is active low in the $DC00 bit layout", () => {
+  assert.equal(joystickByte([]), 0xff);
+  assert.equal(joystickByte(["fire"]), 0xef);
+  assert.equal(joystickByte(["up", "down", "left", "right", "fire"]), 0xe0);
+});
+
+test("planScenario visits action frames and every frame of a tolerance window", () => {
+  const steps = parseTimeline([
+    { frame: 3, input: { joy1: ["left"] } },
+    { frame: 10, assert: [{ sprite: { index: 0, x: 1 }, windowFrames: 2 }] },
+  ], 100);
+  assert.deepEqual(planScenario(steps, "exact", 100).frames, [3, 10]);
+  const tolerant = planScenario(steps, "tolerance", 100);
+  assert.deepEqual(tolerant.frames, [3, 8, 9, 10, 11, 12]);
+  assert.equal(tolerant.lastFrame, 12);
+});
+
+// ------------------------------------------------------------------------------- assertions
+
+function observer({ memory = new Uint8Array(0x10000), io = new Uint8Array(0x10000), screen = "", hash = "0".repeat(64) } = {}) {
+  return {
+    readMemory: async (address, length) => memory.slice(address, address + length),
+    readIo: async (address, length) => io.slice(address, address + length),
+    readScreenText: async () => screen,
+    frameHash: async () => hash,
+  };
+}
+
+test("memory assertions read u8, u16 little-endian and packed BCD", async () => {
+  const memory = new Uint8Array(0x10000);
+  memory.set([0x34, 0x12], 0x1000);
+  memory.set([0x01, 0x23, 0x45], 0x2000);
+  const obs = observer({ memory });
+  const symbols = new Map([["score", 0x2000]]);
+  assert.equal((await evaluateAssert({ memory: { at: "$1000", type: "u16", equals: 0x1234 } }, obs, symbols)).passed, true);
+  assert.equal((await evaluateAssert({ memory: { at: "4096", type: "u8", min: 0x35 } }, obs, symbols)).passed, false);
+  const bcd = await evaluateAssert({ memory: { at: "score", type: "bcd", bytes: 3, equals: 12345 } }, obs, symbols);
+  assert.deepEqual([bcd.passed, bcd.observed], [true, 12345]);
+  assert.equal(decodeBcd(Uint8Array.from([0x1a])), null);
+  assert.throws(() => resolveAddress("missing", symbols), /not in the program's label file/);
+});
+
+test("sprite assertions combine the X low byte with bit 8 from $D010", async () => {
+  const io = new Uint8Array(0x10000);
+  io[0xd000 + 6] = 0x25; // sprite 3 X low
+  io[0xd000 + 7] = 0x80; // sprite 3 Y
+  io[0xd010] = 0x08;
+  io[0xd015] = 0x08;
+  const outcome = await evaluateAssert({ sprite: { index: 3, x: 0x125, y: 0x80, enabled: true } }, observer({ io }), new Map());
+  assert.equal(outcome.passed, true);
+  assert.deepEqual(outcome.observed, { x: 0x125, y: 0x80, enabled: true });
+});
+
+test("screen text and frame hash assertions", async () => {
+  const obs = observer({ screen: "LINE ONE\nREADY.\n", hash: `abcdef01${"2".repeat(56)}` });
+  assert.equal((await evaluateAssert({ screenText: { text: "READY.", present: true } }, obs, new Map())).passed, true);
+  assert.equal((await evaluateAssert({ screenText: { text: "ONEREADY", present: false } }, obs, new Map())).passed, true);
+  assert.equal((await evaluateAssert({ frameHash: "abcdef01" }, obs, new Map())).passed, true);
+  assert.equal((await evaluateAssert({ frameHash: "abcdef02" }, obs, new Map())).passed, false);
+});
+
+// ------------------------------------------------------------------------------- run loop with a fake driver
+
+/** A machine whose counter at $1000 rises by one per frame while port 2 holds fire, read after each frame's stop. */
+function fakeDriver({ timeoutAt, finishError, failAt } = {}) {
+  const calls = [];
+  let frame = -1;
+  let joy2 = 0xff;
+  let counter = 0;
+  const memory = new Uint8Array(0x10000);
+  return {
+    calls,
+    backend: "fake",
+    modes: ["exact", "tolerance"],
+    observer: {
+      readMemory: async (address, length) => { memory[0x1000] = counter; return memory.slice(address, address + length); },
+      readIo: async () => new Uint8Array(0x16),
+      readScreenText: async () => "",
+      frameHash: async () => "0".repeat(64),
+    },
+    async start() { calls.push("start"); },
+    async waitForFrame(target) {
+      while (frame < target) {
+        if (frame >= 0 && (joy2 & 0x10) === 0) counter += 1; // the program ran the frame after the stop
+        frame += 1;
+        if (timeoutAt !== undefined && frame === timeoutAt) throw new FrameClockTimeoutError(frame, 5);
+        if (failAt !== undefined && frame === failAt) throw new Error("monitor connection lost");
+      }
+      calls.push(`frame ${target}`);
+    },
+    async applyJoystick(port, value) { calls.push(`joy${port}=${value.toString(16)}`); if (port === 2) joy2 = value; },
+    async typeKeys(text) { calls.push(`keys ${text}`); },
+    async capture(name, at) { calls.push(`capture ${name}`); return `/captures/${at}-${name}.png`; },
+    async finish() { calls.push("finish"); if (finishError) throw finishError; },
+  };
+}
+
+const counterAt = (frame, equals, extra = {}) => ({ frame, assert: [{ memory: { at: "$1000", type: "u8", equals }, ...extra }] });
+
+test("input of a frame is applied before its assertions, which see the frames before it", async () => {
+  const driver = fakeDriver();
+  const steps = parseTimeline([{ frame: 2, input: { joy2: ["fire"] } }, counterAt(2, 0), counterAt(5, 3), { frame: 6, capture: { name: "x" } }], 10);
+  const result = await runScenario(steps, driver, { maxFrames: 10 });
+  assert.equal(result.passed, true, JSON.stringify(result.failed));
+  assert.deepEqual(driver.calls, ["start", "frame 2", "joy2=ef", "frame 5", "frame 6", "capture x", "finish"]);
+  assert.equal(result.framesRun, 7);
+  assert.deepEqual(result.captures, ["/captures/6-x.png"]);
+});
+
+test("shifting the input by one frame fails the assertion with frame, kind, expected and observed", async () => {
+  const steps = parseTimeline([{ frame: 3, input: { joy2: ["fire"] } }, counterAt(5, 3)], 10);
+  const result = await runScenario(steps, fakeDriver(), { maxFrames: 10 });
+  assert.equal(result.passed, false);
+  assert.deepEqual(result.failed, [{ frame: 5, kind: "memory", step: 1, expected: { equals: 3 }, observed: 2 }]);
+});
+
+test("tolerance mode passes an assertion that holds within its window; exact mode ignores the window", async () => {
+  const timeline = [{ frame: 0, input: { joy2: ["fire"] } }, counterAt(5, 7, { windowFrames: 2 })];
+  const tolerant = await runScenario(parseTimeline(timeline, 20), fakeDriver(), { maxFrames: 20, mode: "tolerance" });
+  assert.equal(tolerant.passed, true);
+  assert.equal(tolerant.steps[1].asserts[0].frame, 7);
+  const exact = await runScenario(parseTimeline(timeline, 20), fakeDriver(), { maxFrames: 20, mode: "exact" });
+  assert.deepEqual(exact.failed.map((entry) => [entry.frame, entry.observed]), [[5, 5]]);
+});
+
+test("a frame clock that stops is a frameClock failure, and later assertions are not reached", async () => {
+  const driver = fakeDriver({ timeoutAt: 4 });
+  const result = await runScenario(parseTimeline([counterAt(2, 0), counterAt(8, 0)], 10), driver, { maxFrames: 10 });
+  assert.equal(result.framesRun, 4);
+  assert.deepEqual(result.failed.map((entry) => [entry.frame, entry.kind]), [[4, "frameClock"], [8, "memory"]]);
+  assert.equal(result.failed[1].observed, "not reached");
+  assert.equal(driver.calls.at(-1), "finish");
+});
+
+test("finish runs after a driver error, and its own error does not hide the first", async () => {
+  const driver = fakeDriver({ failAt: 3, finishError: new Error("cleanup failed") });
+  await assert.rejects(() => runScenario(parseTimeline([counterAt(5, 0)], 10), driver, { maxFrames: 10 }), /monitor connection lost/);
+  assert.equal(driver.calls.at(-1), "finish");
+  const clean = fakeDriver({ finishError: new Error("cleanup failed") });
+  await assert.rejects(() => runScenario(parseTimeline([counterAt(1, 0)], 10), clean, { maxFrames: 10 }), /cleanup failed/);
+});
+
+test("an unknown label and an unsupported mode are rejected before the machine is touched", async () => {
+  const driver = fakeDriver();
+  await assert.rejects(
+    () => runScenario(parseTimeline([{ frame: 1, assert: [{ memory: { at: "lives", type: "u8", equals: 3 } }] }], 10), driver, { maxFrames: 10 }),
+    (error) => error instanceof ScenarioValidationError && error.path === "$.timeline[0].assert[0].memory.at",
+  );
+  const exactOnly = { ...fakeDriver(), modes: ["exact"] };
+  await assert.rejects(() => runScenario(parseTimeline([counterAt(1, 0)], 10), exactOnly, { maxFrames: 10, mode: "tolerance" }), /\$\.mode/);
+  assert.deepEqual(driver.calls, []);
+});
+
+// ------------------------------------------------------------------------------- frame clock and PRG entry
+
+test("frame clocks resolve a label or a raster line", () => {
+  assert.deepEqual(resolveFrameClock({ label: "frame_tick" }, new Map([["frame_tick", 0x0883]])), { kind: "address", address: 0x0883, label: "frame_tick" });
+  assert.throws(() => resolveFrameClock({ label: "nope" }, new Map()), (error) => error.path === "$.frameClock.label");
+  assert.deepEqual(resolveFrameClock({ rasterLine: 251 }, new Map()), { kind: "raster", line: 251 });
+  assert.equal(rasterCondition(251, "on-line"), "RL == $00FB");
+  assert.equal(rasterCondition(251, "off-line"), "RL != $00FB");
+});
+
+test("prgEntry reads the SYS target of a BASIC stub and the load address otherwise", () => {
+  const stub = Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00]);
+  assert.deepEqual(prgEntry(stub), { load: 0x0801, entry: 2062 });
+  assert.deepEqual(prgEntry(Uint8Array.from([0x00, 0xc0, 0x60])), { load: 0xc000, entry: 0xc000 });
+  assert.deepEqual(prgEntry(Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x99, 0x00])), { load: 0x0801 });
+  assert.equal(pictureHash({ width: 2, height: 1, pixels: Uint8Array.from([1, 2]) }).length, 64);
+});
+
+// ------------------------------------------------------------------------------- VICE driver with a fake monitor
+
+/**
+ * A Binary Monitor fake: exit lets the CPU run to the next enabled stop-on-hit checkpoint (the
+ * clock), which reports the hit and a stopped event like VICE does.
+ */
+function fakeMonitor({ silent = false } = {}) {
+  const log = [];
+  const checkpoints = new Map();
+  const resources = new Map([["JoyPort2Device", 1], ["JoyPort1Device", 1]]);
+  let handler = () => {};
+  let nextId = 1;
+  const monitor = {
+    log,
+    checkpoints,
+    resources,
+    cpuRunning: false,
+    setUnsolicitedHandler(fn) { handler = fn; },
+    decodeCheckpoint(frame) { return { id: frame[0], hit: true }; },
+    async memGet(start, end) { return Buffer.alloc(end - start + 1); },
+    async memGetBank(start, end) { return Buffer.alloc(end - start + 1); },
+    async memSet(start, payload) { log.push(`memSet ${start.toString(16)} ${payload.length}`); },
+    async banksAvailable() { return [{ id: 1, name: "ram" }, { id: 3, name: "io" }]; },
+    async checkpointCreate(options) { const id = nextId++; checkpoints.set(id, options); log.push(`create ${id} ${options.start.toString(16)}-${options.end.toString(16)}`); return { id }; },
+    async checkpointDelete(id) { checkpoints.delete(id); log.push(`delete ${id}`); },
+    async checkpointSetCondition(id, expression) { log.push(`cond ${id} ${expression}`); },
+    async exitMonitor() {
+      monitor.cpuRunning = true;
+      log.push("exit");
+      const [id] = checkpoints.keys();
+      if (id !== undefined && !silent) {
+        setImmediate(() => { monitor.cpuRunning = false; handler(0x11, Buffer.from([id])); handler(0x62, Buffer.alloc(2)); });
+      }
+    },
+    async joyportSet(port, value) { log.push(`joy ${port} ${value.toString(16)}`); },
+    async keyboardFeed(text) { log.push(`keys ${JSON.stringify(text)}`); },
+    async resourceGet(name) { if (!resources.has(name)) throw new Error("BM error 0x1"); return { type: "int", value: resources.get(name) }; },
+    async resourceSet(name, value) { resources.set(name, value); log.push(`set ${name}=${value}`); },
+    async displayGet() { return { debugWidth: 504, debugHeight: 312, offsetX: 0, offsetY: 0, innerWidth: 320, innerHeight: 200, bitsPerPixel: 8, pixels: Buffer.alloc(504 * 312, 6) }; },
+    async undumpSnapshot(file) { log.push(`undump ${file}`); return 0; },
+  };
+  return monitor;
+}
+
+const stubPrg = Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00, 0x60]);
+
+test("VICE driver: label clock stops once per frame, attaches the joyport on first use and cleans up", async () => {
+  const monitor = fakeMonitor();
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "address", address: 0x080d, label: "frame_tick" },
+    bootToBasic: async () => { monitor.log.push("boot"); return { promptOk: true }; },
+    captureDirectory: async () => os.tmpdir(),
+  });
+  const steps = parseTimeline([{ frame: 1, input: { joy2: ["fire"] } }, { frame: 3, assert: [{ sprite: { index: 0, x: 0 } }] }], 10);
+  const result = await runScenario(steps, driver, { maxFrames: 10 });
+  assert.equal(result.passed, true, JSON.stringify(result.failed));
+  const beforeCleanup = monitor.log.slice(0, monitor.log.indexOf("delete 1"));
+  assert.equal(beforeCleanup.filter((entry) => entry === "exit").length, 4, "frames 0 to 3 each need one stop");
+  assert.deepEqual(monitor.log.slice(0, 5), ["boot", "memSet 801 13", "memSet 2b 8", "create 1 80d-80d", 'keys "RUN\\r"']);
+  const joy = monitor.log.indexOf(`set JoyPort2Device=${VICE_JOYPORT_IO_SIMULATION}`);
+  assert.ok(joy > 0 && monitor.log[joy + 1] === "joy 2 ef");
+  assert.deepEqual(monitor.log.slice(-4), ["delete 1", "joy 2 ff", "set JoyPort2Device=1", "exit"]);
+  assert.equal(monitor.checkpoints.size, 0);
+});
+
+test("VICE driver: a raster clock arms after the entry point and leaves the line between frames", async () => {
+  const monitor = fakeMonitor();
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "raster", line: 251 },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+  });
+  await runScenario(parseTimeline([{ frame: 2, assert: [{ frameHash: "00000000" }] }], 10), driver, { maxFrames: 10 });
+  const flow = monitor.log.filter((entry) => !entry.startsWith("memSet"));
+  assert.deepEqual(flow, [
+    "create 1 80d-80d", 'keys "RUN\\r"', "exit", "delete 1", "create 2 0-ffff", "cond 2 RL == $00FB",
+    "exit", // frame 0
+    "cond 2 RL != $00FB", "exit", "cond 2 RL == $00FB", "exit", // frame 1
+    "cond 2 RL != $00FB", "exit", "cond 2 RL == $00FB", "exit", // frame 2
+    "delete 2", "exit",
+  ]);
+});
+
+test("VICE driver: a snapshot replaces boot and load, and a silent clock times out cleanly", async () => {
+  const monitor = fakeMonitor({ silent: true });
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "snapshot", path: "/tmp/game.vsf" },
+    clock: { kind: "address", address: 0x0900, label: "tick" },
+    bootToBasic: async () => { throw new Error("must not boot"); },
+    captureDirectory: async () => os.tmpdir(),
+    firstFrameTimeoutMs: 20,
+  });
+  const result = await runScenario(parseTimeline([{ frame: 0, capture: { name: "a" } }], 5), driver, { maxFrames: 5 });
+  assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameClock"]);
+  assert.equal(result.framesRun, 0);
+  assert.equal(monitor.log[0], "undump /tmp/game.vsf");
+  assert.ok(!monitor.log.some((entry) => entry.startsWith("keys")));
+  assert.equal(monitor.checkpoints.size, 0);
+});
+
+// ------------------------------------------------------------------------------- tool
+
+function toolContext(platform, monitor, extra = {}) {
+  return {
+    client: {
+      async viceExclusiveMonitor(fn) { return fn(monitor, { bootToBasic: async () => ({ promptOk: true }) }); },
+      getAvailableBackends: () => [platform],
+    },
+    platform: { id: platform, features: [], limitedFeatures: [] },
+    rag: {},
+    logger: createLogger(),
+    setPlatform() {},
+    ...extra,
+  };
+}
+
+function withFiles(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-"));
+  const prg = path.join(dir, "game.prg");
+  const lbl = path.join(dir, "game.lbl");
+  fs.writeFileSync(prg, stubPrg);
+  fs.writeFileSync(lbl, "al C:080d .frame_tick\nal C:1000 .lives\n");
+  return Promise.resolve(fn({ dir, prg, lbl })).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+}
+
+test("c64_test run_scenario returns passed, mode, framesRun, failed and captures; steps only with verbose", async () => {
+  await withFiles(async ({ prg, lbl }) => {
+    const args = {
+      op: "run_scenario",
+      program: { prgPath: prg, symbolsFile: lbl },
+      frameClock: { label: "frame_tick" },
+      maxFrames: 50,
+      timeline: [{ frame: 4, assert: [{ memory: { at: "lives", type: "u8", equals: 3 } }] }],
+    };
+    const result = await toolRegistry.invoke("c64_test", args, toolContext("vice", fakeMonitor()));
+    assert.equal(result.isError, undefined);
+    const data = result.structuredContent.data;
+    assert.deepEqual(Object.keys(data).sort(), ["captures", "failed", "framesRun", "mode", "passed"]);
+    assert.deepEqual(data.failed, [{ frame: 4, kind: "memory", step: 0, expected: { equals: 3 }, observed: 0 }]);
+    assert.equal(data.mode, "exact");
+    assert.equal(data.framesRun, 5);
+    const verbose = await toolRegistry.invoke("c64_test", { ...args, verbose: true }, toolContext("vice", fakeMonitor()));
+    assert.equal(verbose.structuredContent.data.steps.length, 1);
+  });
+});
+
+test("c64_test run_scenario reads a scenario file and reports its defects with their path", async () => {
+  await withFiles(async ({ dir, prg, lbl }) => {
+    const file = path.join(dir, "scenario.json");
+    fs.writeFileSync(file, JSON.stringify([{ frame: 1, assert: [{ sprite: { index: 9 } }] }]));
+    const base = { op: "run_scenario", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, maxFrames: 10 };
+    const bad = await toolRegistry.invoke("c64_test", { ...base, timelinePath: file }, toolContext("vice", fakeMonitor()));
+    assert.equal(bad.isError, true);
+    assert.match(bad.content[0].text, /timelinePath:\$\[0\]\.assert\[0\]\.sprite\.index/);
+    const both = await toolRegistry.invoke("c64_test", { ...base, timelinePath: file, timeline: [] }, toolContext("vice", fakeMonitor()));
+    assert.match(both.content[0].text, /exactly one of timeline and timelinePath/);
+    const noLabel = await toolRegistry.invoke("c64_test", { ...base, frameClock: { label: "nmi" }, timeline: [{ frame: 1, capture: { name: "a" } }] }, toolContext("vice", fakeMonitor()));
+    assert.match(noLabel.content[0].text, /"nmi" is not in the program's label file/);
+  });
+});
+
+test("c64_test run_scenario rejects the Ultimate backends before any device access", async () => {
+  for (const platform of ["c64u", "u2"]) {
+    const client = new Proxy({}, { get(_target, key) { if (key === "getAvailableBackends") return () => [platform]; throw new Error("unexpected client access"); } });
+    await assert.rejects(
+      () => toolRegistry.invoke("c64_test", { op: "run_scenario" }, { ...toolContext(platform, null), client }),
+      (error) => /runs on the vice backend only/.test(error.message),
+    );
+  }
+});

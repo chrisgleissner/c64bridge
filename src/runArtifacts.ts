@@ -11,7 +11,7 @@ export async function pruneRunArtifacts(): Promise<void> {
   const root = join(stateRootDir(), "runs");
   await fs.mkdir(root, { recursive: true });
   const entries = await fs.readdir(root, { withFileTypes: true });
-  const runs = await Promise.all(entries.filter((entry) => entry.isDirectory() && /^(batch|shuffle|cycle)_/.test(entry.name)).map(async (entry) => {
+  const runs = await Promise.all(entries.filter((entry) => entry.isDirectory() && /^(batch|shuffle|cycle|scenario)_/.test(entry.name)).map(async (entry) => {
     const path = join(root, entry.name);
     try {
       const stat = await fs.stat(path);
@@ -28,7 +28,7 @@ export async function pruneRunArtifacts(): Promise<void> {
   await Promise.all(existing.filter((run, index) => !run.foreignLive && (index >= MAX_RUNS || run.time < Date.now() - MAX_AGE_MS)).map((run) => fs.rm(run.path, { recursive: true, force: true })));
 }
 
-export async function createDefaultRunDirectory(kind: "batch" | "shuffle" | "cycle"): Promise<string> {
+export async function createDefaultRunDirectory(kind: "batch" | "shuffle" | "cycle" | "scenario"): Promise<string> {
   const root = join(stateRootDir(), "runs");
   await fs.mkdir(root, { recursive: true });
   const directory = await fs.mkdtemp(join(root, `${kind}_${Date.now()}_`));
