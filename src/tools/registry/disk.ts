@@ -243,7 +243,7 @@ const uploadArgsSchema = objectSchema<UploadArgs>({
 });
 
 const UPLOAD_DESCRIPTION = "Upload a host file or folder to SD or USB storage over FTP (c64u, u2). A folder keeps its name and structure; missing folders are created. "
-  + "Refuses /Flash, /Temp, disk-image paths, empty files and existing names unless overwrite is true. Skips dot-files and symlinks.";
+  + "Refuses /Flash, /Temp, disk-image paths, empty files and existing names unless overwrite is true. Skips dot-files and symlinks. A failed transfer can leave a truncated file.";
 
 const diskOperations: GroupedOperationConfig[] = [
   {
@@ -386,17 +386,17 @@ const diskOperations: GroupedOperationConfig[] = [
       if (backend === "vice") {
         throw new ToolUnsupportedPlatformError("c64_disk", "vice", ["c64u", "u2"], { toolName: "c64_disk", op: "upload" });
       }
-      let session;
-      try {
-        session = await ctx.client.openFtpSession();
-      } catch (error) {
-        throw new ToolExecutionError(`Cannot open an FTP connection to the device: ${error instanceof Error ? error.message : String(error)}. Check that "FTP File Service" is enabled in the device network settings.`, { code: "ftp_unavailable", cause: error });
-      }
       const result = await uploadToDevice({
         inputPath: parsed.inputPath,
         path: parsed.path,
         overwrite: parsed.overwrite,
-        session,
+        openSession: async () => {
+          try {
+            return await ctx.client.openFtpSession();
+          } catch (error) {
+            throw new ToolExecutionError(`Cannot open an FTP connection to the device: ${error instanceof Error ? error.message : String(error)}. Check that "FTP File Service" is enabled in the device network settings.`, { code: "ftp_unavailable", cause: error });
+          }
+        },
         signal: ctx.signal,
         onProgress: (completed, total, message) => ctx.reportProgress?.(completed, total, message),
       });

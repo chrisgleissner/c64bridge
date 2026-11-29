@@ -53,14 +53,16 @@ function fakeDevice(initial = {}) {
 
 function clientFor(device, backend) {
   return {
+    opened: 0,
     async getActiveBackendType() { return backend; },
     getAvailableBackends() { return [backend]; },
-    async openFtpSession() { return device.session; },
+    async openFtpSession() { this.opened += 1; return device.session; },
   };
 }
 
 function ctxFor(device, extra = {}, backend = "c64u") {
-  return { client: clientFor(device, backend), logger, rag: {}, platform: { id: backend, features: [], limitedFeatures: [] }, setPlatform: () => ({ id: backend }), ...extra };
+  device.client = clientFor(device, backend);
+  return { client: device.client, logger, rag: {}, platform: { id: backend, features: [], limitedFeatures: [] }, setPlatform: () => ({ id: backend }), ...extra };
 }
 
 function scratch(files) {
@@ -255,6 +257,132 @@ test("upload is destructive: no-destructive and read-only access modes block it"
       else process.env.C64BRIDGE_ACCESS = previous;
     }
   }
+});
+
+// Review findings.
+
+test("upload opens no FTP connection when the arguments or the host files are invalid", async () => {
+  const dir = scratch({ "a.prg": "abc", "empty/e.prg": "" });
+  for (const args of [
+    { inputPath: path.join(dir, "a.prg"), path: "/Flash/x" },
+    { inputPath: path.join(dir, "a.prg"), path: "/USB2/x.d64" },
+    { inputPath: path.join(dir, "empty"), path: "/USB2" },
+    { inputPath: path.join(dir, "missing"), path: "/USB2" },
+  ]) {
+    const device = fakeDevice();
+    const res = await upload(device, args);
+    assert.equal(res.isError, true);
+    assert.equal(device.client.opened, 0, JSON.stringify(args));
+  }
+});
+
+test("upload closes the FTP connection on every path after opening it", async () => {
+  const dir = scratch({ "a.prg": "abc" });
+  const clash = fakeDevice({ "/USB2/a.prg": 1 });
+  assert.equal((await upload(clash, { inputPath: path.join(dir, "a.prg"), path: "/USB2" })).isError, true);
+  assert.equal(clash.log.filter((l) => l === "CLOSE").length >= 1, true);
+  const broken = fakeDevice();
+  broken.session.listDir = async () => { throw new Error("connection reset"); };
+  let closed = 0;
+  broken.session.close = () => { closed += 1; };
+  assert.equal((await upload(broken, { inputPath: path.join(dir, "a.prg"), path: "/USB2" })).isError, true);
+  assert.equal(closed >= 1, true);
+});
+
+test("upload returns the cancelled result when the signal is already aborted, without opening a connection", async () => {
+  const device = fakeDevice();
+  const dir = scratch({ "a.prg": "abc" });
+  const controller = new AbortController();
+  controller.abort();
+  const res = await upload(device, { inputPath: path.join(dir, "a.prg"), path: "/USB2" }, { signal: controller.signal });
+  assert.equal(res.isError, true);
+  assert.equal(res.metadata.cancelled, true);
+  assert.equal(device.client.opened, 0);
+});
+
+test("upload refuses a host folder whose own name has a disk image extension", async () => {
+  const device = fakeDevice();
+  const dir = scratch({ "game.d64/a.prg": "abc" });
+  const res = await upload(device, { inputPath: path.join(dir, "game.d64"), path: "/USB2" });
+  assert.equal(res.isError, true);
+  assert.match(text(res), /disk image/);
+  assert.deepEqual(device.log, []);
+});
+
+test("upload of a symbolic link as inputPath uses the name given, not the target name", async () => {
+  const device = fakeDevice();
+  const dir = scratch({ "real-target.bin": "abcd" });
+  fs.symlinkSync(path.join(dir, "real-target.bin"), path.join(dir, "shown.prg"));
+  const res = await upload(device, { inputPath: path.join(dir, "shown.prg"), path: "/USB2" });
+  assert.notEqual(res.isError, true, text(res));
+  assert.deepEqual(writes(device), ["STOR /USB2/shown.prg"]);
+});
+
+test("upload refuses a file and a folder whose names differ only in case, before any write", async () => {
+  const dir = scratch({ "game/Foo": "11", "game/foo/b.prg": "22" });
+  if (fs.readdirSync(path.join(dir, "game")).length < 2) return;
+  const device = fakeDevice();
+  const res = await upload(device, { inputPath: path.join(dir, "game"), path: "/USB2" });
+  assert.equal(res.isError, true);
+  assert.match(text(res), /differ only in case/);
+  assert.deepEqual(writes(device), []);
+});
+
+test("upload refuses a file where the device has a folder, and a folder where the device has a file, differing in case", async () => {
+  const dir = scratch({ "x/foo": "11" });
+  const folderOnDevice = fakeDevice({ "/USB2/x/FOO/inner": 1 });
+  const a = await upload(folderOnDevice, { inputPath: path.join(dir, "x"), path: "/USB2", overwrite: true });
+  assert.equal(a.isError, true);
+  assert.deepEqual(writes(folderOnDevice), []);
+  const dir2 = scratch({ "x/foo/b.prg": "11" });
+  const fileOnDevice = fakeDevice({ "/USB2/x/FOO": 3 });
+  const b = await upload(fileOnDevice, { inputPath: path.join(dir2, "x"), path: "/USB2", overwrite: true });
+  assert.equal(b.isError, true);
+  assert.deepEqual(writes(fileOnDevice), []);
+});
+
+test("upload refuses host names with control characters or backslashes, so no FTP command can be injected", async () => {
+  for (const file of ["a\r\nDELE x.prg", "back\\slash.prg", "tab\there.prg", "a\r\nDELE x/f.prg"]) {
+    const dir = scratch({ [`game/${file}`]: "11" });
+    const device = fakeDevice();
+    const res = await upload(device, { inputPath: path.join(dir, "game"), path: "/USB2" });
+    assert.equal(res.isError, true, JSON.stringify(file));
+    assert.match(text(res), /control character|backslash/);
+    assert.deepEqual(device.log, []);
+  }
+});
+
+test("every failure after the first write lists the created folders and stored files and warns about a truncated file", async () => {
+  const dir = scratch({ "g/a.prg": "11", "g/b.prg": "22", "g/sub/c.prg": "33" });
+  const failing = {
+    "a transfer error": (device) => { const o = device.session.upload; device.session.upload = async (d, n, f) => { if (n === "b.prg") throw new Error("data connection lost"); return o(d, n, f); }; },
+    "a SIZE error": (device) => { device.session.size = async (d, n) => { if (n === "b.prg") throw new Error("control connection lost"); return 2; }; },
+    "a folder creation error": (device) => { const o = device.session.makeDir; device.session.makeDir = async (d) => { if (d.endsWith("/sub")) throw new Error("mkdir refused"); return o(d); }; },
+  };
+  for (const [label, arrange] of Object.entries(failing)) {
+    const device = fakeDevice();
+    arrange(device);
+    const res = await upload(device, { inputPath: path.join(dir, "g"), path: "/USB2" });
+    assert.equal(res.isError, true, label);
+    const message = text(res);
+    assert.match(message, /\/USB2\/g\b/, `${label}: lists created folders: ${message}`);
+    if (label !== "a folder creation error") assert.match(message, /truncated|incomplete/, `${label}: ${message}`);
+    if (label !== "a folder creation error") assert.match(message, /\/USB2\/g\/a\.prg/, `${label}: lists stored files: ${message}`);
+  }
+});
+
+test("a SIZE mismatch error says the file on the device may be truncated", async () => {
+  const device = fakeDevice();
+  device.session.truncateTo = 2;
+  const dir = scratch({ "a.prg": "abcd" });
+  const res = await upload(device, { inputPath: path.join(dir, "a.prg"), path: "/USB2" });
+  assert.match(text(res), /truncated|incomplete/);
+});
+
+test("the upload operation description states that a failed transfer can leave a truncated file", () => {
+  const tool = toolRegistry.list().find((entry) => entry.name === "c64_disk");
+  const variant = tool.inputSchema.oneOf?.find((v) => v.properties?.op?.const === "upload" || v.properties?.op?.enum?.[0] === "upload");
+  assert.match(JSON.stringify(variant ?? tool.inputSchema), /truncated/);
 });
 
 test("c64_disk.upload is a destructive allowlisted task operation with honoured cancellation", () => {

@@ -11,6 +11,11 @@ export interface FtpEndpoint {
 
 const TIMEOUT_MS = 30_000;
 
+/** Last line of defence: no CR, LF or other control character may reach an FTP command line. */
+function assertPlainName(value: string): void {
+  if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error("Refusing an FTP argument with a control character.");
+}
+
 /**
  * Connects and logs in. The firmware ignores the user name and checks the password only when a network
  * password is configured, so an unprotected device accepts the anonymous login and a protected one needs
@@ -51,9 +56,12 @@ export async function openFtpSession(endpoint: FtpEndpoint): Promise<FtpSession>
       return entries.map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory }));
     },
     async makeDir(dir): Promise<void> {
-      await client.send(`MKD ${dir}`);
+      assertPlainName(dir);
+      await client.ensureDir(dir);
     },
     async upload(dir, name, localFile): Promise<void> {
+      assertPlainName(dir);
+      assertPlainName(name);
       await client.cd(dir);
       await client.uploadFrom(localFile, name);
     },
