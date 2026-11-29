@@ -257,27 +257,75 @@ at release time, so you don't need to edit it.
   - how you tested it: the commands you ran, which tests failed before your
     change and pass after it, and the devices or VICE version you used
   - anything you know is missing or untested
-  - the AI model you used, if any (see below)
+  - if you used AI tools: the models and tool used, and the findings of the
+    adversarial review (see below)
 
 ## Using AI tools
 
 AI tools are welcome, and this project is largely developed with them. You
-are still the author, so make sure you understand the change and can explain
-it in review. A few habits help:
+are still the author: you must understand the change and be able to explain
+it in review. The rules below apply to every contribution written with AI
+help. They are current as of **November 2026** and will be updated as models
+change.
 
-- Use the most capable model you have access to. At the time of writing
-  (November 2026) that is Claude Opus 5.5 with high reasoning effort. Smaller
-  models tend to add tools that duplicate existing ones, skip the red run, or
-  write tests that copy the implementation instead of calling it.
-- Point your agent at this file and at [`AGENTS.md`](AGENTS.md) before it
-  starts.
-- Have it write the failing test first, and check yourself that the test
-  fails for the right reason.
-- Before opening the pull request, ask a second AI session or a person to
-  review the change critically, and fix what they find.
-- Check what the tool tells you against the code and, where it matters, the
-  device.
-- Name the model and the reasoning effort you used in the description.
+### Which models to use for each step
+
+| Step | Required model |
+| --- | --- |
+| Requirements and design: the issue, the proposed tools and operations, the test plan | A top-tier model: Claude Opus 5.5, Claude Fable 5.2 or Sol 6.2, with high reasoning effort |
+| Implementation: code and tests, following the agreed design | Claude Sonnet 5.5 or a more capable model |
+| Adversarial review after the implementation | A top-tier model, as for requirements and design |
+
+The reasons for the split:
+
+- **Design mistakes are the most expensive.** A wrong tool boundary, a
+  duplicated operation or a missed safety rule is copied into every later
+  step and is costly to undo once merged. This is where the strongest
+  reasoning pays off.
+- **Implementation is checked by other means.** Once the design is agreed in
+  the issue, the code is held to it by the tests written first, by CI and by
+  the review. A capable mid-tier model is enough for that work.
+
+### Tooling
+
+Use an agentic coding tool that can read the repository, run commands and
+run the tests, such as Claude Code or Codex CLI. A chat window that only sees
+pasted snippets cannot check its own work against the code and the test
+suite. Before the agent starts, point it at this file and at
+[`AGENTS.md`](AGENTS.md); `CLAUDE.md` and
+`.github/copilot-instructions.md` already refer to both.
+
+### Adversarial review before the pull request
+
+After the implementation, and before you mark the pull request ready for
+review, run at least one round of adversarial review:
+
+1. **Start a fresh session** with a top-tier model. It must not be the
+   session that wrote the code, so it is not anchored on its own reasoning. A
+   model from a different vendor is better still.
+2. **Give it the diff, the issue and this file, and ask it to find
+   problems**, not to confirm the change works. Typical targets are bugs,
+   missing or weak tests, tests that pass without the change, duplicated
+   tools or operations, wrong effect declarations, and documentation that no
+   longer matches the code.
+3. **Fix what it finds**, or note in the pull request why a finding does not
+   apply. If the fixes were substantial, run another round.
+
+### Habits that keep AI-written changes reviewable
+
+- Have the agent write the failing test first, and check yourself that the
+  test fails for the right reason. Agents sometimes write tests that copy the
+  implementation instead of calling it, or that pass without the change.
+- Check what the agent tells you against the code and, where it matters,
+  the device or VICE.
+- Keep the change to the agreed scope. Agents tend to tidy unrelated code,
+  which makes the review harder.
+
+### What to state in the pull request
+
+- the models and reasoning effort used for design, implementation and
+  review, and the tool you used (for example Claude Code)
+- the findings of the adversarial review and what you changed in response
 
 ## Working together
 

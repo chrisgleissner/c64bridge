@@ -117,8 +117,10 @@ body:
   - type: input
     id: model
     attributes:
-      label: AI model, if you plan to use one
-      description: The model and reasoning effort you intend to use to write the code.
-      placeholder: "e.g. Claude Opus 5.5, high effort"
+      label: AI models and tool, if you plan to use them
+      description: |
+        The models and reasoning effort for design and for implementation, and the coding tool.
+        CONTRIBUTING.md ("Using AI tools") lists the required models.
+      placeholder: "e.g. design: Claude Opus 5.5, high effort; implementation: Claude Sonnet 5.5; tool: Claude Code"
     validations:
       required: false
