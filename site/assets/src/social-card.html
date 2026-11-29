@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Source of ../social-card.png (1200x630). Render:
+     chrome --headless --screenshot=../social-card.png --window-size=1200,630 --hide-scrollbars social-card.html -->
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: G; font-weight: 700; src: url("../fonts/space-grotesk-latin-700-normal.woff2"); }
+  @font-face { font-family: M; src: url("../fonts/jetbrains-mono-latin-400-normal.woff2"); }
+  body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative; color: #eef0fb; font-family: G, sans-serif;
+         background: radial-gradient(700px 500px at 78% 45%, rgba(112,109,235,.45), transparent 70%), #0a0b12; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; background: linear-gradient(90deg,#c46c71 0 14.28%,#d09060 0 28.57%,#edf171 0 42.85%,#75ce6c 0 57.14%,#7bd4d0 0 71.42%,#706deb 0 85.71%,#a06ac6 0); }
+  .name { position: absolute; left: 64px; top: 70px; font: 28px M, monospace; color: #7bd4d0; }
+  h1 { position: absolute; left: 64px; top: 140px; width: 580px; margin: 0; font-size: 72px; line-height: 1.05; letter-spacing: -.035em; }
+  h1 span { color: #9d9bff; }
+  p { position: absolute; left: 64px; bottom: 66px; margin: 0; font: 22px M, monospace; color: #adb3d1; }
+  img { position: absolute; right: 40px; top: 112px; width: 500px; border: 2px solid #706deb; border-radius: 16px; image-rendering: pixelated; }
+</style>
+<div class="name">c64bridge</div>
+<h1>Give your coding agent <span>a C64 it can test on.</span></h1>
+<p>MCP server for VICE and Ultimate hardware</p>
+<img src="../game-boss.webp" alt="">
+<div class="bar"></div>

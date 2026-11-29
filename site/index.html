@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>c64bridge: give your AI coding agent a C64</title>
+<meta name="description" content="c64bridge is an MCP server that lets AI coding agents write, run and debug Commodore 64 programs, games and SID music on the VICE emulator or Ultimate hardware.">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="https://chrisgleissner.github.io/c64bridge/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="c64bridge">
+<meta property="og:title" content="c64bridge: give your AI coding agent a C64">
+<meta property="og:description" content="c64bridge is an MCP server that lets AI coding agents write, run and debug Commodore 64 programs, games and SID music on the VICE emulator or Ultimate hardware.">
+<meta property="og:url" content="https://chrisgleissner.github.io/c64bridge/">
+<meta property="og:image" content="https://chrisgleissner.github.io/c64bridge/assets/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="c64bridge: Give your coding agent a C64 it can test on. A C64 screen shows a boss fight in the game Pulse Guard.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0b12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/space-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "c64bridge",
+  "description": "c64bridge is an MCP server that lets AI coding agents write, run and debug Commodore 64 programs, games and SID music on the VICE emulator or Ultimate hardware.",
+  "url": "https://chrisgleissner.github.io/c64bridge/",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, macOS, Windows",
+  "softwareRequirements": "Node.js 24 or later, an MCP client, and VICE or an Ultimate device",
+  "license": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html",
+  "codeRepository": "https://github.com/chrisgleissner/c64bridge",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<script>
+/* Apply the saved or requested theme before first paint. Dark is the default. */
+(function () {
+  var d = document.documentElement;
+  d.className += " js";
+  var t = null;
+  try { t = new URLSearchParams(location.search).get("theme"); } catch (e) {}
+  if (t !== "dark" && t !== "light") {
+    try { t = localStorage.getItem("c64bridge-theme"); } catch (e) { t = null; }
+  }
+  if (t === "dark" || t === "light") { d.setAttribute("data-theme", t); }
+})();
+</script>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="architecture/architecture.css">
+<script src="config.js" defer></script>
+<script src="site.js" defer></script>
+<script src="architecture/architecture.js" defer></script>
+</head>
+<body id="top" data-target="vice">
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="c64bridge, back to top"><img src="assets/favicon.svg" width="28" height="28" alt="">c64bridge</a>
+    <nav class="site-nav" aria-label="Primary">
+      <span class="links">
+        <a href="#loop">See it work</a>
+        <a href="#make">Examples</a>
+        <a href="#how">How it works</a>
+        <a href="#internals">Internals</a>
+        <a href="#install">Install</a>
+        <a href="#tools">Tools</a>
+        <a href="#faq">FAQ</a>
+      </span>
+      <button type="button" class="icon-btn theme-toggle" id="theme-toggle" aria-label="Switch to light theme" title="Switch to light theme">
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <a class="icon-btn gh" href="https://github.com/chrisgleissner/c64bridge" aria-label="c64bridge on GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.5 7.5 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span class="label">GitHub</span>
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============ Hero ============ -->
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <h1 id="hero-title">Give your coding agent <span class="grad">a C64 it can test on.</span></h1>
+    <p class="lede">c64bridge is an open source MCP server. Describe a program, game or tune, and your AI assistant can write it, run it on a Commodore 64, read back what happened and fix what is wrong.</p>
+    <div class="connects">
+      <p id="connects-label">c64bridge talks to</p>
+      <ul aria-labelledby="connects-label">
+        <li class="c-vice"><b>VICE</b><span>C64 emulator</span></li>
+        <li class="c-c64u"><b>C64 Ultimate</b><span>over your network</span></li>
+        <li class="c-u64"><b>Ultimate 64</b><span>over your network</span></li>
+        <li class="c-u2"><b>A real C64</b><span>with Ultimate II+ / II+L cartridge (feature subset)</span></li>
+      </ul>
+    </div>
+    <p class="hero-cta">
+      <a class="btn btn-primary" href="#install">Get started</a>
+      <a class="btn" href="#loop">See it work</a>
+    </p>
+
+    <figure class="stage" id="video">
+      <div class="stripes" aria-hidden="true"></div>
+      <div class="player" id="player">
+        <img src="assets/video-poster.webp" width="1280" height="720" alt="Showcase video poster: a C64 boss fight beside the words AI agent meets C64." fetchpriority="high">
+        <button type="button" class="play" id="play" hidden aria-label="Play the showcase video"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></button>
+        <p class="soon" id="soon">Showcase video coming soon</p>
+      </div>
+      <figcaption id="player-note" hidden>Pressing play loads the video from YouTube. Nothing is requested from YouTube before that. <a id="yt-link" href="#video">Watch on YouTube</a></figcaption>
+    </figure>
+
+    <div class="hero-install">
+      <p class="hero-install-label">Using Claude Code and the free VICE emulator? One command:</p>
+      <div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-hero" tabindex="0">claude mcp add c64bridge --scope user -e C64_MODE=vice -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-hero" aria-label="Copy the Claude Code install command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+      <p class="hero-note">Also works with Codex, GitHub Copilot, Cursor, VS Code and other MCP clients. <a href="#install">All setups</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ The loop ============ -->
+<section id="loop" class="band" aria-labelledby="loop-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">See it work</p>
+      <h2 id="loop-title">It can see the screen, so it can fix its own mistakes.</h2>
+      <p>A chatbot can hand you C64 code that you then have to type in and check. With c64bridge, the agent runs the code itself and gets the C64&#8217;s answer back.</p>
+    </div>
+
+    <ol class="loop">
+      <li class="step">
+        <p class="step-num">1 &middot; You ask</p>
+        <div class="bubble">Print &#8220;checking&#8221;, then &#8220;all systems go&#8221;, and verify it on the C64.</div>
+        <p class="step-text">No C64 commands to learn first. Say what you want and how to tell that it worked.</p>
+        <pre class="code" aria-label="First BASIC program, with a typo in line 20"><span class="dim">10</span> PRINT "CHECKING"
+<span class="dim">20</span> <span class="bad">PRONT</span> "ALL SYSTEMS GO"</pre>
+      </li>
+      <li class="step">
+        <p class="step-num">2 &middot; The C64 answers</p>
+        <figure class="crt"><img src="assets/screen-error.webp" width="704" height="296" alt="C64 screen showing CHECKING followed by ?SYNTAX ERROR IN 20." loading="lazy"></figure>
+        <p class="step-text">The program stops. c64bridge reports <code class="bad">?SYNTAX ERROR IN 20</code> to the agent.</p>
+      </li>
+      <li class="step">
+        <p class="step-num">3 &middot; Fixed and checked</p>
+        <figure class="crt"><img src="assets/screen-fixed.webp" width="704" height="296" alt="C64 screen showing CHECKING, ALL SYSTEMS GO and READY." loading="lazy"></figure>
+        <p class="step-text">The agent corrects line 20, runs the program again and reads <code class="ok">ALL SYSTEMS GO</code> from the screen.</p>
+      </li>
+    </ol>
+    <p class="fine">Screens recorded from c64bridge 1.5.1 and the VICE emulator. The tool calls in this recording were scripted, and the request shown is an illustration.</p>
+  </div>
+</section>
+
+<!-- ============ What you can make ============ -->
+<section id="make" aria-labelledby="make-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Examples</p>
+      <h2 id="make-title">Games, music, pictures and programs.</h2>
+      <p>Each example gives the agent a concrete task and a way to check the result. Copy a prompt and change it to fit your idea.</p>
+    </div>
+
+    <article class="feature">
+      <figure class="feature-media">
+        <div class="screen">
+          <video id="loopvid" muted loop playsinline preload="none" poster="assets/pulse-guard-poster.webp" width="768" height="544" aria-label="Gameplay of Pulse Guard: a ship fires at a large moth-shaped boss, then the wave is cleared.">
+            <source src="assets/pulse-guard-loop.mp4" type="video/mp4">
+          </video>
+          <button type="button" class="vid-toggle" id="vid-toggle" aria-label="Pause the gameplay clip">Pause</button>
+        </div>
+        <figcaption>Pulse Guard running in VICE, steered by scripted joystick input. No sound in this clip.</figcaption>
+      </figure>
+      <div class="feature-text">
+        <p class="tag">Games</p>
+        <h3>Run, steer and debug a game</h3>
+        <p>Pulse Guard is an example game in the project repository: a vertical shooter for the PAL C64 with five songs and nine sound effects. In this recording, c64bridge runs it in VICE and moves the joystick.</p>
+        <p>It can also stop the game at one of your labels, show registers, disassembly and memory, and let it carry on. A bundled game development manual helps the agent plan frame time and memory for your own game.</p>
+        <p class="more"><a href="https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.prg">Download the game (PRG)</a> <a href="https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4">Video with sound</a> <a href="https://github.com/chrisgleissner/c64bridge/tree/main/examples/sidwave-showcase">Source and build notes</a></p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-game">Run my PRG in VICE with its symbol file. Break at the player update routine, then resume and check whether pressing fire spawns a projectile.</blockquote><button type="button" class="copy" data-copy="ask-game" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+      </div>
+    </article>
+
+    <div class="makes">
+      <article class="make">
+        <div class="make-media sid">
+          <p class="sid-title"><b>SID chip</b><span>Pulse Guard in-game music and effects</span></p>
+          <svg class="wave" viewBox="0 0 480 44" preserveAspectRatio="none" aria-hidden="true">
+            <path class="wave-bg" d="M2 15v13M7 7v30M12 4v36M17 11v21M22 5v33M27 5v33M32 9v25M37 6v31M42 7v30M47 10v23M52 15v14M57 7v29M62 5v33M67 12v20M72 17v10M77 6v32M82 9v26M87 11v22M92 16v11M97 7v30M102 3v37M107 12v20M112 11v22M117 5v33M122 9v26M127 8v28M132 3v37M137 9v25M142 2v40M147 12v20M152 8v28M157 5v34M162 7v29M167 4v35M172 9v26M177 11v21M182 8v28M187 11v21M192 8v27M197 5v33M202 12v19M207 9v26M212 8v27M217 10v24M222 8v27M227 12v20M232 6v32M237 11v22M242 10v24M247 7v29M252 12v19M257 11v22M262 7v30M267 7v30M272 9v26M277 12v20M282 9v25M287 9v25M292 10v24M297 10v24M302 7v30M307 9v26M312 11v21M317 12v19M322 9v26M327 8v28M332 9v25M337 12v19M342 12v19M347 9v26M352 12v20M357 11v21M362 12v20M367 9v25M372 11v22M377 12v19M382 11v22M387 10v23M392 12v19M397 8v27M402 11v21M407 12v20M412 12v20M417 8v27M422 9v26M427 10v23M432 14v16M437 11v21M442 11v21M447 12v20M452 8v27M457 15v14M462 14v15M467 18v7M472 19v5M477 20v4"/>
+            <path class="wave-fg" id="wave-fg" d="M2 15v13M7 7v30M12 4v36M17 11v21M22 5v33M27 5v33M32 9v25M37 6v31M42 7v30M47 10v23M52 15v14M57 7v29M62 5v33M67 12v20M72 17v10M77 6v32M82 9v26M87 11v22M92 16v11M97 7v30M102 3v37M107 12v20M112 11v22M117 5v33M122 9v26M127 8v28M132 3v37M137 9v25M142 2v40M147 12v20M152 8v28M157 5v34M162 7v29M167 4v35M172 9v26M177 11v21M182 8v28M187 11v21M192 8v27M197 5v33M202 12v19M207 9v26M212 8v27M217 10v24M222 8v27M227 12v20M232 6v32M237 11v22M242 10v24M247 7v29M252 12v19M257 11v22M262 7v30M267 7v30M272 9v26M277 12v20M282 9v25M287 9v25M292 10v24M297 10v24M302 7v30M307 9v26M312 11v21M317 12v19M322 9v26M327 8v28M332 9v25M337 12v19M342 12v19M347 9v26M352 12v20M357 11v21M362 12v20M367 9v25M372 11v22M377 12v19M382 11v22M387 10v23M392 12v19M397 8v27M402 11v21M407 12v20M412 12v20M417 8v27M422 9v26M427 10v23M432 14v16M437 11v21M442 11v21M447 12v20M452 8v27M457 15v14M462 14v15M467 18v7M472 19v5M477 20v4"/>
+          </svg>
+          <audio id="sid-audio" controls preload="none" src="assets/pulse-guard-clip.mp3">Your browser cannot play this clip. <a href="assets/pulse-guard-clip.mp3">Download it</a>.</audio>
+          <p class="sid-cap">24 seconds, recorded from VICE.</p>
+        </div>
+        <p class="tag">Music</p>
+        <h3>Compose and convert SID music</h3>
+        <p>SIDWave is a text format and compiler for C64 music. Give your agent an idea, a score, a MIDI tune or a ProTracker module. It can compose, convert, play and render it, and it lists what each conversion lost. For games, it builds music and sound effects within your cycle limit.</p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-music">In VICE: play my MIDI file harbour_lights.mid on the C64&#8217;s SID and tell me what was lost in the conversion.</blockquote><button type="button" class="copy" data-copy="ask-music" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+        <p class="more"><a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/sidwave-cookbook.md">SIDWave prompt cookbook</a> <a href="https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3">Full in-game music</a></p>
+      </article>
+
+      <article class="make">
+        <figure class="make-media pic">
+          <img src="assets/bridge-card.webp" width="1152" height="816" loading="lazy" alt="A C64 title screen with large character graphics reading C64BRIDGE, a scrolling message and a bar of the C64 colours.">
+        </figure>
+        <p class="tag">Graphics</p>
+        <h3>PETSCII art, sprites and bitmaps</h3>
+        <p>The agent can draw with the C64&#8217;s own characters, define sprites, turn an image into a C64 bitmap and capture the video frame to look at the result.</p>
+        <p class="shot-cap">Picture: an assembly title screen, run in VICE through c64bridge and captured from it.</p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-art">On VICE, draw a PETSCII lighthouse at night, show it on screen and capture a frame so you can check it.</blockquote><button type="button" class="copy" data-copy="ask-art" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+      </article>
+
+      <article class="make">
+        <figure class="make-media pic blue">
+          <img src="assets/screen-hello.webp" width="768" height="320" loading="lazy" alt="C64 screen showing HELLO FROM YOUR AGENT and I CAN SEE THIS SCREEN.">
+        </figure>
+        <p class="tag">Programs</p>
+        <h3>BASIC and 6510 assembly</h3>
+        <p>The agent uploads and runs BASIC or assembly, then reads the screen or memory to confirm the result. A built-in knowledge base covers BASIC, assembly, the video and sound chips and the memory map.</p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-hello">Use C64 Bridge on VICE. Run a short BASIC program that clears the screen, prints HELLO VICE, and reads the text screen back to confirm it.</blockquote><button type="button" class="copy" data-copy="ask-hello" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+      </article>
+
+      <article class="make">
+        <div class="make-media hw" aria-hidden="true">
+          <p><span>POST</span> /v1/runners:run_prg</p>
+          <p><span>GET</span>&nbsp; /v1/machine:readmem</p>
+          <p><span>PUT</span>&nbsp; /v1/machine:reset</p>
+          <p><span>PUT</span>&nbsp; /v1/machine:pause</p>
+          <p><span>GET</span>&nbsp; /v1/configs</p>
+          <p class="hw-feats"><b>Turbo</b><b>REU</b><b>UCI</b><b>UPIC</b></p>
+        </div>
+        <p class="tag">Real hardware</p>
+        <h3>Turbo, RAM expansion and the network</h3>
+        <p>On Ultimate hardware the agent can upload programs, mount disks and change settings. Its manuals cover turbo mode, the RAM Expansion Unit (REU), the Ultimate Command Interface (UCI) and full-colour UPIC graphics.</p>
+        <div class="ask"><p class="ask-label">Try asking</p><blockquote id="ask-hw">Add REU level loading to my game. Check for the REU at startup and test the loader on my C64 Ultimate.</blockquote><button type="button" class="copy" data-copy="ask-hw" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ How it works ============ -->
+<section id="how" class="band" aria-labelledby="how-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">How it works</p>
+      <h2 id="how-title">Your agent, a bridge, and a C64.</h2>
+      <p><b>New to MCP?</b> The Model Context Protocol is a standard way for an AI assistant to use outside tools. An MCP server offers the tools, and your assistant calls them. c64bridge is an MCP server whose tools control a Commodore 64.</p>
+    </div>
+
+    <div id="architecture" class="arch-root">
+      <ol class="arch-fallback">
+        <li><b>You</b> describe the goal to an <b>AI agent</b> (a language model in an MCP client).</li>
+        <li>The agent calls tools of the <b>c64bridge</b> MCP server over stdio.</li>
+        <li>c64bridge uses the <b>Binary Monitor</b> to reach <b>VICE</b>, or the <b>Ultimate REST API</b> to reach a <b>C64 Ultimate</b>, an <b>Ultimate 64</b>, or a <b>real C64 with an Ultimate II+ or II+L cartridge</b> (subset of operations).</li>
+        <li>Screen text, memory, pictures and errors return the same way.</li>
+      </ol>
+    </div>
+
+    <div class="targets">
+      <div class="target-card">
+        <h3>VICE emulator</h3>
+        <p>Start here if you do not own the hardware. VICE runs on your computer and needs C64 ROMs installed.</p>
+        <p class="pro">Breakpoints, single stepping, registers and snapshots</p>
+        <p class="more"><a href="https://vice-emu.sourceforge.io/">Get VICE</a></p>
+      </div>
+      <div class="target-card">
+        <h3>C64 Ultimate</h3>
+        <p>Reached over your network through its REST API.</p>
+        <p class="pro">Turbo, REU, disks, settings, video and audio streams</p>
+        <p class="more"><a href="https://www.commodore.net/">C64 Ultimate</a></p>
+      </div>
+      <div class="target-card">
+        <h3>Ultimate 64</h3>
+        <p>An FPGA-based C64 board, reached through the same REST API.</p>
+        <p class="pro">Turbo, REU, disks, settings, video and audio streams</p>
+        <p class="more"><a href="https://ultimate64.com/">Ultimate 64</a></p>
+      </div>
+      <div class="target-card">
+        <h3>Real C64 with Ultimate II+ / II+L</h3>
+        <p>The cartridge connects an original Commodore 64 to your network. c64bridge covers U2, U2+ and U2+L.</p>
+        <p class="pro">Programs, disks, memory and settings. A subset: no streaming, key matrix input, debug registers or power-off.</p>
+        <p class="more"><a href="https://1541u-documentation.readthedocs.io/en/latest/quick_guide.html">Cartridge setup guide</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Internals ============ -->
+<section id="internals" aria-labelledby="internals-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Under the hood</p>
+      <h2 id="internals-title">One tool call, byte by byte.</h2>
+      <p>This is what happens when an agent asks c64bridge to run a two-line BASIC program on VICE. c64bridge tokenizes the text itself, writes it into C64 memory, types RUN and reads the screen. You do not need any of this to use it.</p>
+    </div>
+
+    <div class="wire">
+      <div class="wire-json">
+        <p class="wire-label">Request, MCP over stdio</p>
+        <pre tabindex="0">{
+  "method": "tools/call",
+  "params": {
+    "name": "c64_program",
+    "arguments": {
+      "op": "upload_run_basic",
+      "program": "10 PRINT \"HELLO FROM YOUR AGENT\"\n20 PRINT \"I CAN SEE THIS SCREEN\"",
+      "verify": true
+    }
+  }
+}</pre>
+        <p class="wire-label">Result, shortened</p>
+        <pre tabindex="0">{
+  "content": [{ "type": "text",
+    "text": "BASIC program uploaded and executed successfully (verified). Program at $0801-$083E." }],
+  "structuredContent": { "data": {
+    "kind": "upload_run_basic",
+    "entryAddress": 2049,
+    "prgSize": 64,
+    "screen": "&#8230; HELLO FROM YOUR AGENT\nI CAN SEE THIS SCREEN &#8230;"
+  } },
+  "isError": false
+}</pre>
+        <p class="wire-note">In the program bytes, <code>99</code> is the BASIC token for <code>PRINT</code>, and <code>0a 00</code> is line number 10.</p>
+      </div>
+      <div class="wire-trace">
+        <p class="wire-label">On the wire: VICE Binary Monitor over TCP</p>
+        <ol>
+          <li class="w-mcp"><span class="w-t">0 ms</span><span class="w-what"><b>MCP request arrives</b><small>tools/call c64_program, 215 bytes</small></span></li>
+          <li class="w-bm"><span class="w-t">4 ms</span><span class="w-what"><b>Find the screen</b><small>memory get, VIC-II and CIA registers</small></span><code class="w-hex">01 00 18 d0 00 dd 00 00 00</code></li>
+          <li class="w-bm"><span class="w-t">85 ms</span><span class="w-what"><b>Read the screen</b><small>memory get $0400-$07E7</small></span><code class="w-hex">01 00 00 04 e7 07 00 00 00</code></li>
+          <li class="w-bm"><span class="w-t">89 ms</span><span class="w-what"><b>Leave a marker</b><small>memory set $03FF</small></span><code class="w-hex">02 01 ff 03 ff 03 00 00 00 a5</code></li>
+          <li class="w-bm"><span class="w-t">157 ms</span><span class="w-what"><b>Reset the C64</b><small>reset</small></span><code class="w-hex">cc 00</code></li>
+          <li class="w-bm"><span class="w-t">2388 ms</span><span class="w-what"><b>Check that BASIC is ready</b><small>memory get $002B-$07E7</small></span><code class="w-hex">01 00 2b 00 e7 07 00 00 00</code></li>
+          <li class="w-bm"><span class="w-t">2418 ms</span><span class="w-what"><b>Write the program</b><small>memory set $0801-$083E, 62 bytes</small></span><code class="w-hex">02 01 01 08 3e 08 00 00 00 1f 08 0a 00 99 20 22 48 45 4c 4c 4f &#8230;</code></li>
+          <li class="w-bm"><span class="w-t">2420 ms</span><span class="w-what"><b>Set the BASIC pointers</b><small>memory set $002B-$0032</small></span><code class="w-hex">02 01 2b 00 32 00 00 00 00 01 08 3f 08 3f 08 3f 08</code></li>
+          <li class="w-bm"><span class="w-t">2428 ms</span><span class="w-what"><b>Type RUN</b><small>keyboard feed</small></span><code class="w-hex">72 04 52 55 4e 0d</code></li>
+          <li class="w-bm"><span class="w-t">2637 ms</span><span class="w-what"><b>Find the screen again</b><small>memory get, VIC-II and CIA registers</small></span><code class="w-hex">01 00 18 d0 00 dd 00 00 00</code></li>
+          <li class="w-bm"><span class="w-t">2720 ms</span><span class="w-what"><b>Read what the program printed</b><small>memory get $0400-$07E7</small></span><code class="w-hex">01 00 00 04 e7 07 00 00 00</code></li>
+          <li class="w-mcp"><span class="w-t">2857 ms</span><span class="w-what"><b>MCP result leaves</b><small>text and screen contents, 773 bytes</small></span></li>
+        </ol>
+        <p class="wire-note">Hex shows the command byte and body of each frame. Resume commands and two short polling reads are left out. Most of the time is the C64 starting up after the reset.</p>
+      </div>
+    </div>
+
+    <figure class="frame">
+      <figcaption>Anatomy of one Binary Monitor frame: the keystrokes that start the program</figcaption>
+      <ol><li class="f0"><code>02</code><span>start byte</span></li><li class="f1"><code>02</code><span>API version</span></li><li class="f2"><code>05 00 00 00</code><span>body length: 5</span></li><li class="f3"><code>07 00 00 00</code><span>request id: 7</span></li><li class="f4"><code>72</code><span>command: keyboard feed</span></li><li class="f5"><code>04</code><span>4 characters</span></li><li class="f6"><code>52 55 4e 0d</code><span>R U N and Return</span></li></ol>
+    </figure>
+    <p class="fine">Recorded from c64bridge 1.5.1 and VICE with a scripted tool call. On Ultimate hardware the same operation tokenizes the BASIC, then sends the program to <code>/v1/runners:run_prg</code>; screen reads use <code>/v1/machine:readmem</code>.</p>
+
+    <dl class="facts"><div><dt>Protocol</dt><dd>MCP 2026-07-28 and earlier revisions over stdio. An optional HTTP transport listens on loopback only and can require a bearer token.</dd></div><div><dt>Grouped tools</dt><dd>Most tools are groups, and an <code>op</code> field selects the operation. Full per-operation schemas are left out of the tool list by default to keep it small.</dd></div><div><dt>Assembler and symbols</dt><dd><code>upload_run_asm</code> assembles 6510 source, including <code>.include</code> and <code>.incbin</code> files. Its labels then work as addresses.</dd></div><div><dt>Typed waits</dt><dd><code>wait_until</code> waits for a memory value, a change in screen text or a VICE checkpoint, with a required timeout.</dd></div><div><dt>Debugger</dt><dd><code>diagnose</code> returns a crash verdict from the program counter, stack and vectors. <code>profile_border</code> measures raster time from border colour markers.</dd></div><div><dt>Long jobs</dt><dd>Renders, audio captures and waits can run as MCP tasks, with a fallback for clients that do not support them.</dd></div><div><dt>Knowledge</dt><dd>BASIC, 6510, VIC-II, SID and memory map references are MCP resources, and <code>c64_rag</code> searches them.</dd></div><div><dt>Skills</dt><dd>Step-by-step workflows are served through the MCP Skills extension and as resources.</dd></div></dl>
+    <p class="more"><a href="https://github.com/chrisgleissner/c64bridge/blob/main/data/vice/vice-binary-monitor-spec.md">Binary Monitor reference</a> <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/c64u/c64-openapi.yaml">Ultimate REST API specification</a> <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/developer.md">Developer guide</a></p>
+  </div>
+</section>
+
+<!-- ============ Install ============ -->
+<section id="install" class="band" aria-labelledby="install-title">
+  <div class="wrap narrow">
+    <div class="section-head">
+      <p class="kicker">Install</p>
+      <h2 id="install-title">Three steps to your first Hello World.</h2>
+      <p>You do not clone or build anything. Your AI client starts c64bridge with <code>npx</code>, which fetches the package when needed.</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <h3><span class="n" aria-hidden="true">1</span>Get the three things you need</h3>
+        <ul class="needs">
+          <li><b><a href="https://nodejs.org/en/download">Node.js 24 or later</a></b><span>includes npm and npx</span></li>
+          <li><b>An MCP client</b><span>for example Claude Code, Codex, Copilot or Cursor</span></li>
+          <li><b>A C64</b><span><a href="https://vice-emu.sourceforge.io/">VICE</a> with C64 ROMs, a C64 Ultimate, an Ultimate 64, or a C64 with an Ultimate II+ / II+L cartridge</span></li>
+        </ul>
+      </li>
+      <li>
+        <h3><span class="n" aria-hidden="true">2</span>Add c64bridge to your client</h3>
+        <fieldset class="targets-pick">
+          <legend>Which C64 do you use?</legend>
+          <label class="target"><input type="radio" name="target" value="vice" checked><span><b>VICE emulator</b><small>Free, no hardware needed</small></span></label>
+<label class="target"><input type="radio" name="target" value="c64u"><span><b>C64 Ultimate or Ultimate 64</b><small>Hardware on your network</small></span></label>
+<label class="target"><input type="radio" name="target" value="u2"><span><b>Ultimate II+ / II+L</b><small>Cartridge in a real C64 (U2 family)</small></span></label>
+        </fieldset>
+        <div class="install-box" data-tabs>
+          <div class="tablist" role="tablist" aria-label="AI client">
+<button type="button" role="tab" id="tab-claude" aria-controls="panel-claude" aria-selected="true">Claude Code</button>
+<button type="button" role="tab" id="tab-codex" aria-controls="panel-codex" aria-selected="false" tabindex="-1">Codex CLI</button>
+<button type="button" role="tab" id="tab-copilot" aria-controls="panel-copilot" aria-selected="false" tabindex="-1">Copilot CLI</button>
+<button type="button" role="tab" id="tab-editor" aria-controls="panel-editor" aria-selected="false" tabindex="-1">VS Code and Cursor</button>
+<button type="button" role="tab" id="tab-json" aria-controls="panel-json" aria-selected="false" tabindex="-1">Claude Desktop and JSON</button>
+          </div>
+<div role="tabpanel" id="panel-claude" aria-labelledby="tab-claude"><p class="pl client">Claude Code</p>
+<div class="t t-vice"><p class="pl">VICE emulator</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-claude-vice" tabindex="0">claude mcp add c64bridge --scope user -e C64_MODE=vice -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-claude-vice" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>claude mcp list</code>.</p></div>
+<div class="t t-c64u"><p class="pl">C64 Ultimate or Ultimate 64</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-claude-c64u" tabindex="0">claude mcp add c64bridge --scope user -e C64_MODE=c64u -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-claude-c64u" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>claude mcp list</code>.</p></div>
+<div class="t t-u2"><p class="pl">Ultimate II+ / II+L</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-claude-u2" tabindex="0">claude mcp add c64bridge --scope user -e C64_MODE=u2 -e U2_HOST=u2 -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-claude-u2" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>claude mcp list</code>.</p></div></div>
+<div role="tabpanel" id="panel-codex" aria-labelledby="tab-codex"><p class="pl client">Codex CLI</p>
+<div class="t t-vice"><p class="pl">VICE emulator</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-codex-vice" tabindex="0">codex mcp add c64bridge --env C64_MODE=vice -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-codex-vice" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>codex mcp list</code>.</p></div>
+<div class="t t-c64u"><p class="pl">C64 Ultimate or Ultimate 64</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-codex-c64u" tabindex="0">codex mcp add c64bridge --env C64_MODE=c64u -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-codex-c64u" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>codex mcp list</code>.</p></div>
+<div class="t t-u2"><p class="pl">Ultimate II+ / II+L</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-codex-u2" tabindex="0">codex mcp add c64bridge --env C64_MODE=u2 --env U2_HOST=u2 -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-codex-u2" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>codex mcp list</code>.</p></div></div>
+<div role="tabpanel" id="panel-copilot" aria-labelledby="tab-copilot"><p class="pl client">Copilot CLI</p>
+<div class="t t-vice"><p class="pl">VICE emulator</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-copilot-vice" tabindex="0">copilot mcp add c64bridge --env C64_MODE=vice -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-copilot-vice" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>copilot mcp list</code>.</p></div>
+<div class="t t-c64u"><p class="pl">C64 Ultimate or Ultimate 64</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-copilot-c64u" tabindex="0">copilot mcp add c64bridge --env C64_MODE=c64u -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-copilot-c64u" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>copilot mcp list</code>.</p></div>
+<div class="t t-u2"><p class="pl">Ultimate II+ / II+L</p><div class="cmd "><span class="prompt" aria-hidden="true">$ </span><code id="cmd-copilot-u2" tabindex="0">copilot mcp add c64bridge --env C64_MODE=u2 --env U2_HOST=u2 -- npx -y c64bridge@latest</code><button type="button" class="copy" data-copy="cmd-copilot-u2" aria-label="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Check that it is registered with <code>copilot mcp list</code>.</p></div></div>
+<div role="tabpanel" id="panel-editor" aria-labelledby="tab-editor"><p class="pl client">VS Code and Cursor</p>
+<div class="t t-vice"><p class="pl">VICE emulator</p><p class="after first">One click, then confirm in your editor:</p><p class="btn-row"><a class="btn" href="https://vscode.dev/redirect/mcp/install?name=io.github.chrisgleissner%2Fc64bridge&amp;config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22c64bridge%40latest%22%5D%2C%22env%22%3A%7B%22C64_MODE%22%3A%22vice%22%7D%7D">Install in VS Code</a><a class="btn" href="https://cursor.com/install-mcp?name=io.github.chrisgleissner%2Fc64bridge&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImM2NGJyaWRnZUBsYXRlc3QiXSwiZW52Ijp7IkM2NF9NT0RFIjoidmljZSJ9fQ%3D%3D">Install in Cursor</a></p><p class="after">These links open the editor vendor&#8217;s install page. For Visual Studio and others, see the <a href="https://github.com/chrisgleissner/c64bridge#editor-and-desktop-clients">client setup table</a>.</p></div>
+<div class="t t-c64u"><p class="pl">C64 Ultimate or Ultimate 64</p><p class="after first">One click, then confirm in your editor:</p><p class="btn-row"><a class="btn" href="https://vscode.dev/redirect/mcp/install?name=io.github.chrisgleissner%2Fc64bridge&amp;config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22c64bridge%40latest%22%5D%2C%22env%22%3A%7B%22C64_MODE%22%3A%22c64u%22%2C%22C64U_HOST%22%3A%22c64u%22%7D%7D">Install in VS Code</a><a class="btn" href="https://cursor.com/install-mcp?name=io.github.chrisgleissner%2Fc64bridge&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImM2NGJyaWRnZUBsYXRlc3QiXSwiZW52Ijp7IkM2NF9NT0RFIjoiYzY0dSIsIkM2NFVfSE9TVCI6ImM2NHUifX0%3D">Install in Cursor</a></p><p class="after">These links open the editor vendor&#8217;s install page. For Visual Studio and others, see the <a href="https://github.com/chrisgleissner/c64bridge#editor-and-desktop-clients">client setup table</a>.</p></div>
+<div class="t t-u2"><p class="pl">Ultimate II+ / II+L</p><p class="after first">One click, then confirm in your editor:</p><p class="btn-row"><a class="btn" href="https://vscode.dev/redirect/mcp/install?name=io.github.chrisgleissner%2Fc64bridge&amp;config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22c64bridge%40latest%22%5D%2C%22env%22%3A%7B%22C64_MODE%22%3A%22u2%22%2C%22U2_HOST%22%3A%22u2%22%7D%7D">Install in VS Code</a><a class="btn" href="https://cursor.com/install-mcp?name=io.github.chrisgleissner%2Fc64bridge&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImM2NGJyaWRnZUBsYXRlc3QiXSwiZW52Ijp7IkM2NF9NT0RFIjoidTIiLCJVMl9IT1NUIjoidTIifX0%3D">Install in Cursor</a></p><p class="after">These links open the editor vendor&#8217;s install page. For Visual Studio and others, see the <a href="https://github.com/chrisgleissner/c64bridge#editor-and-desktop-clients">client setup table</a>.</p></div></div>
+<div role="tabpanel" id="panel-json" aria-labelledby="tab-json"><p class="pl client">Claude Desktop and JSON</p>
+<div class="t t-vice"><p class="pl">VICE emulator</p><div class="cmd block"><code id="cmd-json-vice" tabindex="0">{
+  "mcpServers": {
+    "c64bridge": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "c64bridge@latest"],
+      "env": {
+        "C64_MODE": "vice"
+      }
+    }
+  }
+}</code><button type="button" class="copy" data-copy="cmd-json-vice" aria-label="Copy JSON configuration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Claude Desktop: Settings, Developer, Edit Config, then restart. Cursor: <code>.cursor/mcp.json</code>.</p></div>
+<div class="t t-c64u"><p class="pl">C64 Ultimate or Ultimate 64</p><div class="cmd block"><code id="cmd-json-c64u" tabindex="0">{
+  "mcpServers": {
+    "c64bridge": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "c64bridge@latest"],
+      "env": {
+        "C64_MODE": "c64u",
+        "C64U_HOST": "c64u"
+      }
+    }
+  }
+}</code><button type="button" class="copy" data-copy="cmd-json-c64u" aria-label="Copy JSON configuration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Claude Desktop: Settings, Developer, Edit Config, then restart. Cursor: <code>.cursor/mcp.json</code>.</p></div>
+<div class="t t-u2"><p class="pl">Ultimate II+ / II+L</p><div class="cmd block"><code id="cmd-json-u2" tabindex="0">{
+  "mcpServers": {
+    "c64bridge": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "c64bridge@latest"],
+      "env": {
+        "C64_MODE": "u2",
+        "U2_HOST": "u2"
+      }
+    }
+  }
+}</code><button type="button" class="copy" data-copy="cmd-json-u2" aria-label="Copy JSON configuration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div><p class="after">Claude Desktop: Settings, Developer, Edit Config, then restart. Cursor: <code>.cursor/mcp.json</code>.</p></div></div>
+        </div>
+        <p class="after hw-note">The hardware setups assume the default device name <code>c64u</code> or <code>u2</code>. If yours differs, set <code>C64U_HOST</code> or <code>U2_HOST</code>. For password-protected devices, also set <code>C64U_PASSWORD</code> or <code>U2_PASSWORD</code>.</p>
+      </li>
+      <li>
+        <h3><span class="n" aria-hidden="true">3</span>Ask for Hello World</h3>
+        <div class="ask"><p class="ask-label">Paste this into your agent</p><blockquote id="ask-first">Use C64 Bridge on <span class="tname">VICE</span>. Run a short BASIC program that clears the screen, prints HELLO VICE, and reads the text screen back to confirm it.</blockquote><button type="button" class="copy" data-copy="ask-first" aria-label="Copy prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="copy-label">Copy</span></button></div>
+        <p class="after">The agent should report that it sees the greeting on the C64 screen. If the tools are missing or a call fails, open the <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/troubleshooting-mcp.md">troubleshooting guide</a>.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ Tools ============ -->
+<section id="tools" aria-labelledby="tools-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Tool overview</p>
+      <h2 id="tools-title">17 tools your agent can call.</h2>
+      <p>You rarely name them yourself. The agent picks the tool, and step-by-step skills guide common jobs. Support varies per operation and backend; the <a href="https://github.com/chrisgleissner/c64bridge#mcp-api-reference">API reference</a> lists every one.</p>
+    </div>
+<div class="tool-group"><h3>Create and run</h3><ul class="tool-grid"><li class="tool"><code>c64_program</code><p>Upload and run BASIC and 6510 assembly. Start PRG and CRT files.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_memory</code><p>Read the screen and RAM, search, disassemble, and wait for a condition.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_input</code><p>Type text and press keys. Joystick and key matrix input where the backend supports it.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_graphics</code><p>Capture video frames. Draw PETSCII art, sprites and bitmaps.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_sound</code><p>Play, compose, convert and render SID music with SIDWave.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
+<div class="tool-group"><h3>Debug</h3><ul class="tool-grid"><li class="tool"><code>c64_debug</code><p>Breakpoints, stepping, registers and a crash verdict. Border-colour raster profiling also works on C64U / U64.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li></ul></li><li class="tool"><code>c64_vice</code><p>Read and set emulator resources. Save and restore snapshots.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li></ul></li><li class="tool"><code>c64_extract</code><p>Extract sprites and character sets, dump memory, check firmware health.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
+<div class="tool-group"><h3>Machine and drives</h3><ul class="tool-grid"><li class="tool"><code>c64_system</code><p>Pause, resume and reset, power control and background tasks.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_config</code><p>Read and change settings. Snapshot, compare and restore them.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_disk</code><p>Mount, list and create disk images, and find programs.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_drive</code><p>Drive power, mode, reset and ROMs.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_printer</code><p>Print text and bitmaps on Commodore and Epson printers.</p><ul class="plats" aria-label="Backends"><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_stream</code><p>Start and stop video and audio streams.</p><ul class="plats" aria-label="Backends"><li class="p-u64">C64U / U64</li></ul></li></ul></div>
+<div class="tool-group"><h3>Knowledge and workflow</h3><ul class="tool-grid"><li class="tool"><code>c64_rag</code><p>Search built-in BASIC, assembly and hardware documentation.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_select_backend</code><p>Switch between configured hardware and VICE without a restart.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li><li class="tool"><code>c64_batch</code><p>Run several tool calls in one request.</p><ul class="plats" aria-label="Backends"><li class="p-vice">VICE</li><li class="p-u64">C64U / U64</li><li class="p-u2">U2</li></ul></li></ul></div>
+    <div class="safety">
+      <h3>You decide what it may do</h3>
+      <dl>
+        <div><dt><code>full</code></dt><dd>The default. Every operation is allowed.</dd></div>
+        <div><dt><code>no-destructive</code></dt><dd>Regular writes are allowed. Destructive operations are blocked.</dd></div>
+        <div><dt><code>read-only</code></dt><dd>Only operations that read.</dd></div>
+      </dl>
+      <p>Set <code>C64BRIDGE_ACCESS</code> to one of these. File access on your computer is also limited to a set of allowed folders. <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/hardening-behavior.md">Hardening behavior</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="faq" class="band" aria-labelledby="faq-title">
+  <div class="wrap narrow">
+    <div class="section-head">
+      <p class="kicker">FAQ</p>
+      <h2 id="faq-title">Before you start.</h2>
+    </div>
+    <div class="faq">
+      <details><summary>Is c64bridge an AI model?</summary><p>No. It is the connection between an AI assistant and a C64. You bring the assistant, such as Claude Code or Codex, under that provider&#8217;s own terms and prices.</p></details>
+      <details><summary>Do I need a real Commodore 64?</summary><p>No. The VICE emulator is enough to write, run and debug programs. A C64 Ultimate, an Ultimate 64, or an original C64 with an Ultimate II+ or II+L cartridge lets the agent work with a physical machine.</p></details>
+      <details><summary>What does it cost?</summary><p>c64bridge is free, open source software under the GPL version 2. Your AI client and any hardware are separate.</p></details>
+      <details><summary>Do I need to know 6510 assembly?</summary><p>You can start by describing what you want and asking the agent to verify it. Knowing the machine helps you judge the result and ask better questions. The agent can also consult the bundled manuals on your behalf.</p></details>
+      <details><summary>I use VICE and hear nothing. Why?</summary><p>A VICE started by c64bridge is silent unless you enable a sound device, for example by setting <code>VICE_ARGS=-sounddev pulse</code> on Linux.</p></details>
+      <details><summary>What are the known limits of the music tools?</summary><p>Reconstructing a score from a SID file is experimental. It is approximate, as are ABC and some tracker imports. More than three SID chips require PRG output. Hardware playback was checked only on an Ultimate 64 Elite, by reading its memory; nobody listened to it. <a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/sidwave-cookbook.md#verification-on-an-ultimate-64">Details</a></p></details>
+      <details><summary>Does every feature work on every machine?</summary><p>No. For example, the debugger needs VICE, and streaming needs a C64 Ultimate or Ultimate 64. Physical keyboard input needs supporting firmware. U2-family cartridges offer a subset. <a href="https://github.com/chrisgleissner/c64bridge#ultimate-firmware-support">Firmware support</a></p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Closing ============ -->
+<section class="closing" aria-labelledby="closing-title">
+  <div class="wrap">
+    <div>
+      <h2 id="closing-title">What will you make first?</h2>
+      <p>Install c64bridge, ask for Hello World, then ask for something of your own.</p>
+      <p class="hero-cta"><a class="btn btn-primary" href="#install">Get started</a><a class="btn" href="https://github.com/chrisgleissner/c64bridge">View on GitHub</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="stripes" aria-hidden="true"></div>
+  <div class="wrap">
+    <nav class="foot" aria-label="Project links">
+      <div><h2>Project</h2><ul>
+        <li><a href="https://github.com/chrisgleissner/c64bridge">Source on GitHub</a></li>
+        <li><a href="https://www.npmjs.com/package/c64bridge">npm package</a></li>
+        <li><a href="https://github.com/chrisgleissner/c64bridge/releases">Releases</a></li>
+        <li><a href="https://github.com/chrisgleissner/c64bridge/issues">Report a problem</a></li>
+      </ul></div>
+      <div><h2>Guides</h2><ul>
+        <li><a href="https://github.com/chrisgleissner/c64bridge#quick-start">Quick start</a></li>
+        <li><a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/troubleshooting-mcp.md">Troubleshooting</a></li>
+        <li><a href="https://github.com/chrisgleissner/c64bridge/blob/main/doc/sidwave-cookbook.md">SIDWave cookbook</a></li>
+        <li><a href="https://github.com/chrisgleissner/c64bridge/blob/main/data/gamedev/index.md">Game development manual</a></li>
+      </ul></div>
+      <div><h2>Elsewhere</h2><ul>
+        <li><a href="https://modelcontextprotocol.io/">Model Context Protocol</a></li>
+        <li><a href="https://vice-emu.sourceforge.io/">VICE emulator</a></li>
+        <li><a href="https://chrisgleissner.github.io/llm-tools/">llm-tools</a></li>
+        <li><a href="https://github.com/chrisgleissner/c64stream">C64 Stream for OBS</a></li>
+      </ul></div>
+    </nav>
+    <p class="legal">c64bridge is an independent open source project, licensed under <a href="https://github.com/chrisgleissner/c64bridge/blob/main/LICENSE">GPL-2.0</a>. Product names belong to their owners. This page sets no cookies, uses no analytics and loads nothing from other sites until you press play. Fonts: Space Grotesk and JetBrains Mono, SIL Open Font License.</p>
+  </div>
+</footer>
+<p class="sr-only" role="status" aria-live="polite" id="announce"></p>
+</body>
+</html>
