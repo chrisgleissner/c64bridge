@@ -555,6 +555,7 @@ Grouped entry point for disk mounts, listings, image creation, and program disco
 | `list_drives` | List drive slots and mounted images. | — | — | ✅ | ✅ | ✅ |
 | `mount` | Mount a disk image, optionally verifying. Supports verification. | `drive`, `image` | `type`, `attachmentMode`, `location`, `driveMode`, `verify=false`, `powerOnIfNeeded=true`, `resetAfterMount=true`, `maxRetries=2`, `retryDelayMs=500` | ✅ | ✅ | ✅ |
 | `unmount` | Unmount the image from a drive slot. | `drive` | — | ✅ | ✅ |  |
+| `upload` | Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file | `inputPath`, `path` | `overwrite=false` | ✅ | ✅ |  |
 
 #### c64_drive
 

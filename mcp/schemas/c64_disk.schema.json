@@ -9,6 +9,7 @@
         "unmount",
         "file_info",
         "create_image",
+        "upload",
         "find_and_run",
         "find_paths"
       ],
@@ -135,6 +136,16 @@
       "minimum": 1,
       "maximum": 255
     },
+    "inputPath": {
+      "type": "string",
+      "description": "Host file/folder.",
+      "minLength": 1
+    },
+    "overwrite": {
+      "type": "boolean",
+      "description": "Replace files",
+      "default": false
+    },
     "root": {
       "type": [
         "string",
@@ -215,6 +226,6 @@
   "required": [
     "op"
   ],
-  "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount a disk image, optionally verifying. Required: drive, image. Optional: type, attachmentMode, location, driveMode, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
+  "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount a disk image, optionally verifying. Required: drive, image. Optional: type, attachmentMode, location, driveMode, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- upload [c64u, u2] [destructive]: Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file Required: inputPath, path. Optional: overwrite.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
   "additionalProperties": false
 }

@@ -22,6 +22,8 @@ Use this skill for disk image mounts, blank media creation, drive resets, power 
 5. To locate files by name on the device, use `c64_disk` with `op: "find_paths"` (`nameContains`, optional `root`, `extensions`, `maxResults`); a `truncated: true` result means more matches exist and the search should be narrowed.
 6. Use `c64_disk` with `op: "file_info"` or `op: "find_and_run"` when inspection or launch is part of the task. Ultimate file discovery, `fs_stats` and shuffle are single-directory operations with at most one match per pattern; do not promise recursive enumeration.
 
+7. To copy host files to the device, use `c64_disk` with `op: "upload"` (`inputPath` is a host file or folder, `path` the device folder, for example `/USB2/Demos`). It needs an Ultimate backend (`c64u` or `u2`; VICE has no FTP server) and writes device storage, so it is a destructive operation. A folder is uploaded as `path/<folder name>/...`. It refuses `/Flash`, `/Temp`, paths inside disk images, empty files, and any existing name unless `overwrite: true` (the firmware truncates a file when an upload starts, so a replacement cannot be undone). The whole upload is checked before anything is written. Dot-files and symbolic links are skipped and listed in `skipped`. Names are matched without regard to case. Check the result `files` for the paths and sizes that were confirmed with `SIZE`; then run the program with `c64_program` `run_prg` from that device path.
+
 ## Validation
 
 1. Re-run `c64_disk` with `op: "list_drives"` after each mutation.
