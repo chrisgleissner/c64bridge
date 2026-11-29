@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/chrisgleissner/c64bridge/security/advisories/new
+    about: Report security problems privately, not in a public issue.
   - name: Questions and help
     url: https://github.com/chrisgleissner/c64bridge/discussions/categories/q-a
     about: Ask how to do something, or get help with a setup, in Discussions.
