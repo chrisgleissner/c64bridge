@@ -121,7 +121,7 @@ body:
     attributes:
       label: Session log
       description: |
-        Attach the newest file from `~/.c64bridge/diagnostics/` (or from `C64BRIDGE_DIAGNOSTICS_DIR` if you set it).
+        Attach the newest file from `~/.c64bridge/diagnostics/` (or from `C64BRIDGE_DIAGNOSTICS_DIR` or `C64BRIDGE_STATE_DIR` if you set them). Write "none" if diagnostics are disabled.
         If the problem is at startup, also paste the server's stderr output, recorded with `LOG_LEVEL=debug`.
         **Check both for passwords and personal data before posting.**
     validations:

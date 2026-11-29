@@ -302,25 +302,28 @@ required in every case, and the hardware test comes in addition to them.
    product, firmware version, FPGA version and host name. Add
    `-H 'X-Password: <password>'` if network protection is on.
 2. **Point C64 Bridge at it.** Put the device in a configuration file of its
-   own, such as `hil.json`, and set `C64BRIDGE_CONFIG=hil.json`, so your
-   usual `~/.c64bridge.json` stays untouched:
+   own outside the checkout, such as `~/.c64bridge/hil.json`, so your usual
+   `~/.c64bridge.json` stays untouched and a password can't be committed by
+   accident:
    `{ "c64u": { "host": "<device>" } }`
    For a U2-family cartridge use `{ "u2": { "host": "<device>" } }`, and set
-   `C64_MODE=u2`. Add `"networkPassword"` if the device has one.
+   `C64_MODE=u2` when you start the server. Add `"networkPassword"` if the
+   device has one. Don't export `C64BRIDGE_CONFIG` in your shell; set it only
+   on the server command in step 4.
 3. **Run the real-device suite** on an Ultimate 64 or C64 Ultimate (there
    is no such suite for U2 cartridges, so skip this step for a U2-only
    change):
    `./build test --real --base-url http://<device>`. It resets and reboots
    the machine and runs a BASIC program, so don't run it while someone else
-   is using the device. The suite does not send a network password, so turn
-   network protection off for this step.
+   is using the device. The suite doesn't read the password from the
+   configuration file: set `C64U_PASSWORD=<password>` for this command, or
+   turn network protection off.
 4. **Run your feature end to end on your branch.** Build with `npm run build`
    and start the server with the loopback HTTP transport and a token, so no
    other local process can drive the device through it:
-   `C64BRIDGE_HTTP_TOKEN=<token> npm start -- --http 3000`. Then call your
-   operation with `curl`
-   (the example runs a PRG built on your machine; use your own operation and
-   arguments), as in the
+   `C64BRIDGE_CONFIG=$HOME/.c64bridge/hil.json C64BRIDGE_HTTP_TOKEN=<token> npm start -- --http 3000`.
+   Then call your operation with `curl` (the example runs a PRG built on
+   your machine; use your own operation and arguments), as in the
    [HTTP invocation](README.md#http-invocation) section of the README:
 
    ```bash
@@ -332,7 +335,8 @@ required in every case, and the hardware test comes in addition to them.
    ```
 
    You can also drive it from your MCP client, with the client configured to
-   run `node dist/index.js` from your checkout. Check the outcome on the
+   run `node dist/index.js` from your checkout and `C64BRIDGE_CONFIG` set to
+   the absolute path of the file in the client's `env` block. Check the outcome on the
    machine itself, not only in the tool result. For example, read the screen with `c64_memory read_screen`, or capture a frame with
    `c64_graphics capture_frame` and `format: "png"` on an Ultimate 64 or C64
    Ultimate. A U2 cartridge has no video stream, so photograph the screen.
@@ -515,7 +519,8 @@ that every report carries what is needed to act on it.
   firmware version or the VICE version, the C64 Bridge version, your MCP
   client and model, your configuration, the failing tool call with its
   arguments and result, the steps to reproduce it, and the session log from
-  `~/.c64bridge/diagnostics/`, attached as a file. Replace passwords with `***` in the
+  `~/.c64bridge/diagnostics/` (or `C64BRIDGE_DIAGNOSTICS_DIR` /
+  `C64BRIDGE_STATE_DIR` if you set them), attached as a file. Replace passwords with `***` in the
   configuration and the log before you post them.
 - **Feature requests** describe the need, not only the solution. They list the
   existing tools and operations you checked and why they don't fit, the tool

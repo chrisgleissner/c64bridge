@@ -46,7 +46,7 @@ Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, openi
 ## Prompts & Personas
 
 - Agent context layers: `data/context/bootstrap.md` → `AGENTS.md` / `CLAUDE.md` / `.github/copilot-instructions.md` → `.github/prompts/*.prompt.md` → `.github/skills/*/SKILL.md` → `data/context/chat.md` → RAG fetches. Respect existing tone, persona descriptions, and instructions.
-- MCP server wiring lives in `src/mcp-server.ts` (imported by `src/index.ts`). No manifest regeneration step is needed; clients discover tools dynamically via MCP.
+- MCP server wiring lives in `src/mcp-server.ts` (imported by `src/index.ts`). Clients discover tools dynamically; `npm run build` regenerates the static interface in `mcp/`, which is committed.
 
 ## Skill Architecture
 
