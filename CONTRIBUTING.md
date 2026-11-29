@@ -405,10 +405,11 @@ at release time, so you don't need to edit it.
 ## Using AI tools
 
 AI-assisted development is strongly encouraged. C64 Bridge exists so that AI
-agents can build software for the C64, and the project itself is developed
-the same way: most of its code, tests and documentation were written with AI
-coding agents. Using one is the expected way to contribute here, and the
-rules below describe how to do it well. You are still the author: you must
+agents can build software for the C64, and the project is developed the same
+way: the maintainer sets the direction and reviews every change, and AI
+coding agents do much of the implementation, held to the same tests, CI and
+hardware checks as any other code. Using one is the expected way to
+contribute here, and the rules below describe how to do it well. You are still the author: you must
 understand the change and be able to explain it in review. The rules below are current as of **November 2026** and will be
 updated as models change.
 
