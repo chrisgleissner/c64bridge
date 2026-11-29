@@ -350,7 +350,7 @@ To start a stdio session by hand, run `npm start` from the checkout, or `npx -y 
 
 ## Contributing
 
-Contributions are welcome: bug reports, feature ideas, fixes, tests and documentation. Please read the [contributing guide](CONTRIBUTING.md) before you start. In short:
+Contributions are welcome: bug reports, feature ideas, fixes, tests and documentation. Please read the [contributing guide](CONTRIBUTING.md) before you start. Questions, early ideas and things you made with C64 Bridge are welcome in [Discussions](https://github.com/chrisgleissner/c64bridge/discussions). In short:
 
 - **Open an issue first** for anything bigger than a small fix, using the bug report or feature request form, and agree the approach before you write most of the code.
 - **Keep the tool surface small.** Most users of this server are AI agents, so a new capability is normally a new `op` on an existing tool, with its effect and backends declared. The guide lists the MCP practices the project follows.

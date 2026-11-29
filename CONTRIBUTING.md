@@ -448,6 +448,12 @@ request has gone quiet for a couple of weeks, a friendly reminder is welcome.
 
 ## Reporting bugs and asking for features
 
+Not every conversation needs an issue. Use
+[Discussions](https://github.com/chrisgleissner/c64bridge/discussions) to ask
+a question (Q&A), talk through an early idea (Ideas), or share a game, demo or
+song you made with C64 Bridge (Show and tell). When an idea becomes a concrete
+proposal, open a feature request and link the discussion.
+
 [Open an issue](https://github.com/chrisgleissner/c64bridge/issues/new/choose)
 with the bug report or feature request form. Blank issues are switched off, so
 that every report carries what is needed to act on it.

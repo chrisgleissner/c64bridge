@@ -1,5 +1,14 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and help
+    url: https://github.com/chrisgleissner/c64bridge/discussions/categories/q-a
+    about: Ask how to do something, or get help with a setup, in Discussions.
+  - name: Early ideas
+    url: https://github.com/chrisgleissner/c64bridge/discussions/categories/ideas
+    about: Talk through an idea that is not yet a concrete feature request.
+  - name: Show what you made
+    url: https://github.com/chrisgleissner/c64bridge/discussions/categories/show-and-tell
+    about: Share a game, demo or song you made with C64 Bridge.
   - name: Setup and connection problems
     url: https://github.com/chrisgleissner/c64bridge/blob/main/doc/troubleshooting-mcp.md
     about: Check the troubleshooting guide before reporting a startup or connection problem.
