@@ -44,7 +44,7 @@ const metaDescriptorIndex = buildDescriptorIndex(metaModule);
 const MAX_SAMPLE_PAYLOAD_BYTES = 2 * 1024 * 1024;
 
 const captureSamplesArgsSchema = objectSchema({
-  description: "Capture Ultimate stereo PCM.",
+  description: "Capture Ultimate stereo PCM. Starts the audio stream briefly, so read-only mode refuses it.",
   properties: {
     op: literalSchema("capture_samples"),
     count: optionalSchema(numberSchema({

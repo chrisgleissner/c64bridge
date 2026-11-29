@@ -34,7 +34,7 @@ import {
 const graphicsDescriptorIndex = buildDescriptorIndex(graphicsModule);
 
 const captureFrameArgsSchema = objectSchema({
-  description: "Capture one or more complete video frames from the active backend.",
+  description: "Capture complete video frames. C64U/U64: first listens for a running stream on 239.0.1.64:11000 and uses it without touching the device; if none arrives it starts one briefly, which is a write and refused in read-only mode. Results give source and frame age.",
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({
@@ -245,6 +245,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
             bitsPerPixel: frame.bitsPerPixel,
             byteLength: frame.pixels.length,
             complete: frame.complete,
+            ...(capture.frameAgesMs?.[index] !== undefined ? { ageMs: capture.frameAgesMs[index] } : {}),
             ...(pixels ? { pixels } : {}),
           };
         });
@@ -252,6 +253,8 @@ const graphicsOperations: GroupedOperationConfig[] = [
         const result = jsonResult(
           {
             backend: capture.backend,
+            ...(capture.source ? { source: capture.source } : {}),
+            ...(capture.stream ? { stream: capture.stream } : {}),
             count: frames.length,
             frames,
             ...(() => {
