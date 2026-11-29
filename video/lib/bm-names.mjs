@@ -1,0 +1,36 @@
+export const BM_COMMAND_NAME = Object.freeze({
+  0x01: "memory get",
+  0x02: "memory set",
+  0x11: "checkpoint get",
+  0x12: "checkpoint set",
+  0x13: "checkpoint delete",
+  0x14: "checkpoint list",
+  0x15: "checkpoint toggle",
+  0x22: "condition set",
+  0x31: "registers get",
+  0x32: "registers set",
+  0x41: "dump",
+  0x42: "undump",
+  0x51: "resource get",
+  0x52: "resource set",
+  0x71: "advance instructions",
+  0x72: "keyboard feed",
+  0x73: "execute until return",
+  0x81: "ping",
+  0x82: "banks available",
+  0x83: "registers available",
+  0x84: "display get",
+  0x85: "vice info",
+  0x86: "cpu history",
+  0x91: "palette get",
+  0xa2: "joyport set",
+  0xaa: "exit",
+  0xb2: "userport set",
+  0xbb: "quit",
+  0xcc: "reset",
+  0xdd: "autostart",
+});
+
+export function bmName(code) {
+  return BM_COMMAND_NAME[code] ?? `command 0x${code.toString(16).padStart(2, "0")}`;
+}

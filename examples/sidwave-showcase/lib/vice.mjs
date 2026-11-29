@@ -12,7 +12,7 @@ const CYCLES_PER_FRAME = 312 * 63; // PAL
 const TIMER_PERIOD = 4096; // less than half a frame, so that rounding to frames is exact
 export const FPS = 985248 / CYCLES_PER_FRAME; // PAL frames per second
 
-class Monitor {
+export class Monitor {
   constructor(socket) {
     this.socket = socket;
     this.buffer = Buffer.alloc(0);
@@ -255,7 +255,7 @@ export function listensOn(pid, port) {
 }
 
 /** Connects once `ready` says that the port belongs to the expected process. */
-function connect(port, attempts, ready) {
+export function connect(port, attempts, ready) {
   return new Promise((resolve, reject) => {
     const attempt = (left) => {
       if (!ready()) {
@@ -278,7 +278,7 @@ function connect(port, attempts, ready) {
   });
 }
 
-function portIsFree(port) {
+export function portIsFree(port) {
   return new Promise((resolve) => {
     const server = net.createServer();
     server.once("error", () => resolve(false));
@@ -286,7 +286,7 @@ function portIsFree(port) {
   });
 }
 
-async function startXvfb(first = 120, last = 129) {
+export async function startXvfb(first = 120, last = 129) {
   for (let display = first; display <= last; display += 1) {
     if (fs.existsSync(`/tmp/.X${display}-lock`)) continue;
     // -displayfd makes Xvfb report readiness on file descriptor 3.
@@ -299,6 +299,20 @@ async function startXvfb(first = 120, last = 129) {
     if (ready) return { child, display: `:${display}` };
   }
   throw new Error(`no free X display between :${first} and :${last}`);
+}
+
+/**
+ * Ends an emulator through its own handle (a quit command over `monitor`, then SIGKILL after 15 s), then its display.
+ * VICE completes a sound recording only when it quits by command.
+ */
+export async function stopEmulator(child, xvfb, monitor) {
+  const exited = new Promise((resolve) => (child.exitCode !== null || child.signalCode !== null ? resolve() : child.once("exit", resolve)));
+  if (monitor && !monitor.closed) monitor.send(0xbb).catch(() => {});
+  const timer = setTimeout(() => child.kill("SIGKILL"), 15000);
+  await exited;
+  clearTimeout(timer);
+  monitor?.socket.destroy();
+  xvfb.child.kill("SIGTERM");
 }
 
 /**
@@ -335,13 +349,7 @@ export async function startVice(prg, { breakAddress, wav, warp = false, logFile 
   process.once("SIGTERM", onSignal);
   process.once("SIGINT", onSignal);
   const stop = async () => {
-    const exited = new Promise((resolve) => (child.exitCode !== null || child.signalCode !== null ? resolve() : child.once("exit", resolve)));
-    if (monitor && !monitor.closed) monitor.send(0xbb).catch(() => {});
-    const timer = setTimeout(() => child.kill("SIGKILL"), 15000);
-    await exited;
-    clearTimeout(timer);
-    monitor?.socket.destroy();
-    xvfb.child.kill("SIGTERM");
+    await stopEmulator(child, xvfb, monitor);
     process.removeListener("exit", kill);
     process.removeListener("SIGTERM", onSignal);
     process.removeListener("SIGINT", onSignal);

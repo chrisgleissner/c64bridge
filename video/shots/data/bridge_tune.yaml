@@ -1,0 +1,48 @@
+# A minor, 140 BPM: two-bar pickup then a four-bar hook, repeated.
+sidwave: 1.3
+title: "Bridge Tune"
+tempo: 140
+mode: "PAL"
+speed: 2
+sids:
+  - {id: "sid1", address: "$D400", model: "8580", filter: {owner: "v1", route: [1]}}
+instruments:
+  lead:
+    waveform: "tri"
+    adsr: [1, 5, 10, 5]
+    hard_restart: {frames: 0}
+    vibrato: {depth: 0.35, rate: 6.2, delay: 12, fade: 14}
+  bass:
+    waveform: "saw"
+    adsr: [0, 7, 9, 3]
+    filtertable: [{cutoff: "500Hz", resonance: 10, type: "lowpass"}]
+  kick:
+    waveform: "pulse"
+    adsr: [0, 8, 0, 0]
+    hard_restart: {test: true}
+    wavetable: [{wave: "noise", note: "A6"}, {wave: "pulse", note: "A3", slide_to: "D2", frames: 2}, {gate: false}]
+  snare:
+    waveform: "pulse"
+    adsr: [0, 7, 0, 0]
+    wavetable: [{wave: "tri", note: "G3"}, {wave: "noise", note: "C6", frames: 2}, {gate: false}]
+kit: {k: "kick", s: "snare"}
+voices:
+  - id: 1
+    name: "Bass and drums"
+    role: "bass"
+    instrument: "bass"
+    patterns:
+      intro: {groove: "k ~ A2@bass A3@bass s ~ E3@bass A2@bass k ~ G2@bass G3@bass s ~ D3@bass G2@bass | k ~ A2@bass A3@bass s ~ E3@bass A2@bass k ~ G2@bass G3@bass s ~ D3@bass G2@bass", length: 0.25, bars: 2}
+      theme: {groove: "k ~ A2@bass A3@bass s ~ E3@bass A2@bass k ~ C3@bass E3@bass s ~ A2@bass E3@bass | k ~ F2@bass F3@bass s ~ C3@bass F2@bass k ~ A2@bass C3@bass s ~ F2@bass C3@bass | k ~ C3@bass C4@bass s ~ G3@bass C3@bass k ~ E3@bass G3@bass s ~ C3@bass G3@bass | k ~ G2@bass G3@bass s ~ D3@bass G2@bass k ~ B2@bass D3@bass s ~ G2@bass B2@bass", length: 0.25, bars: 4}
+  - id: 2
+    name: "Lead"
+    role: "lead"
+    level: 13
+    instrument: "lead"
+    patterns:
+      intro: {groove: "- - - - - - - - E5@lead ~ G5@lead ~ A5@lead ~ - - | E5@lead ~ G5@lead ~ A5@lead ~ B5@lead ~ D6@lead ~ B5@lead ~ A5@lead ~ - -", length: 0.25, bars: 2}
+      theme: {groove: "E5@lead ~ A5@lead ~ C6@lead ~ B5@lead ~ A5@lead ~ G5@lead E5@lead ~ - - - | F5@lead ~ A5@lead ~ C6@lead ~ A5@lead ~ G5@lead ~ F5@lead E5@lead ~ - - - | E5@lead ~ G5@lead ~ C6@lead ~ B5@lead ~ G5@lead ~ E5@lead G5@lead ~ - - - | D5@lead ~ G5@lead ~ B5@lead ~ A5@lead ~ G5@lead ~ E5@lead D5@lead ~ B4@lead ~ -", length: 0.25, bars: 4}
+sections:
+  intro: {bars: 2, volume: 8, layers: {v1: "intro", v2: "intro"}}
+  theme: {bars: 4, volume: 15, filter: {cutoff: {from: -60, to: 60}}, layers: {v1: "theme", v2: "theme"}}
+timeline: ["intro", "theme", "theme"]
