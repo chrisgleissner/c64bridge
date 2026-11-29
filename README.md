@@ -19,7 +19,7 @@ Your agent can:
 - **Make SID music.** Compose, convert and play music for the C64 sound chip, and build it into a game.
 - **Look things up.** Search a built-in knowledge base on C64 programming and hardware.
 
-**Watch the showcase video (3:42):** install C64 Bridge, then see an agent run a program, read the screen, fix its own bug, debug a game and compose SID music.
+**Watch the showcase video (9 minutes):** install C64 Bridge, then see an agent run a program, read the screen, fix its own bug, debug a game and compose SID music.
 
 [![Watch the C64 Bridge showcase video on YouTube](./doc/img/video-poster.jpg)](https://www.youtube.com/watch?v=jA33ZkNf-ho)
 
