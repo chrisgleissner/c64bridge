@@ -1,0 +1,73 @@
+// FTP connection to the Ultimate's built-in FTP server (basic-ftp), behind the FtpSession interface.
+import { Client, FTPError } from "basic-ftp";
+import type { FtpSession, RemoteEntry } from "./deviceUpload.js";
+
+export interface FtpEndpoint {
+  readonly host: string;
+  readonly port?: number;
+  /** Network password of the device. The firmware accepts any user name and compares only the password. */
+  readonly password?: string;
+}
+
+const TIMEOUT_MS = 30_000;
+
+/**
+ * Connects and logs in. The firmware ignores the user name and checks the password only when a network
+ * password is configured, so an unprotected device accepts the anonymous login and a protected one needs
+ * the configured network password. basic-ftp tries EPSV first, which the firmware answers with 502, and
+ * then uses PASV, the only data mode the firmware offers.
+ */
+export async function openFtpSession(endpoint: FtpEndpoint): Promise<FtpSession> {
+  const client = new Client(TIMEOUT_MS);
+  try {
+    await client.access({
+      host: endpoint.host,
+      port: endpoint.port ?? 21,
+      user: "anonymous",
+      password: endpoint.password ?? "anonymous",
+      secure: false,
+    });
+  } catch (error) {
+    client.close();
+    if (error instanceof FTPError && error.code === 530) {
+      throw new Error(`The device FTP server rejected the login. Check networkPassword in the c64bridge configuration: ${error.message}`);
+    }
+    throw error;
+  }
+  // The firmware answers LIST -a <absolute path> with an error, so every listing changes into the folder first.
+  const enter = async (dir: string): Promise<boolean> => {
+    try {
+      await client.cd(dir);
+      return true;
+    } catch (error) {
+      if (error instanceof FTPError && error.code === 550) return false;
+      throw error;
+    }
+  };
+  return {
+    async listDir(dir): Promise<RemoteEntry[] | null> {
+      if (!(await enter(dir))) return null;
+      const entries = await client.list();
+      return entries.map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory }));
+    },
+    async makeDir(dir): Promise<void> {
+      await client.send(`MKD ${dir}`);
+    },
+    async upload(dir, name, localFile): Promise<void> {
+      await client.cd(dir);
+      await client.uploadFrom(localFile, name);
+    },
+    async size(dir, name): Promise<number | null> {
+      await client.cd(dir);
+      try {
+        return await client.size(name);
+      } catch (error) {
+        if (error instanceof FTPError && error.code === 550) return null;
+        throw error;
+      }
+    },
+    close(): void {
+      client.close();
+    },
+  };
+}

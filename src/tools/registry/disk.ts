@@ -24,7 +24,10 @@ import {
   optionalSchema,
   stringSchema,
 } from "../schema.js";
-import { ToolValidationError } from "../errors.js";
+import { ToolExecutionError, ToolUnsupportedPlatformError, ToolValidationError } from "../errors.js";
+import { cancelledResult } from "../types.js";
+import { textResult } from "../responses.js";
+import { uploadToDevice } from "../../deviceUpload.js";
 
 const storageDescriptorIndex = buildDescriptorIndex(storageModule);
 const metaDescriptorIndex = buildDescriptorIndex(metaModule);
@@ -213,6 +216,35 @@ const printBitmapArgsSchema = objectSchema<PrintBitmapArgs>({
   additionalProperties: false,
 });
 
+type UploadArgs = {
+  inputPath: string;
+  path: string;
+  overwrite: boolean;
+};
+
+const uploadArgsSchema = objectSchema<UploadArgs>({
+  description: "Upload a host file or folder to Ultimate storage over FTP.",
+  properties: {
+    inputPath: stringSchema({
+      description: "Host file or folder to upload.",
+      minLength: 1,
+    }),
+    path: stringSchema({
+      description: "Device folder, e.g. /USB2/Demos.",
+      minLength: 1,
+    }),
+    overwrite: booleanSchema({
+      description: "Replace existing files (irreversible).",
+      default: false,
+    }),
+  },
+  required: ["inputPath", "path"],
+  additionalProperties: false,
+});
+
+const UPLOAD_DESCRIPTION = "Upload a host file or folder to SD or USB storage over FTP (c64u, u2). A folder keeps its name and structure; missing folders are created. "
+  + "Refuses /Flash, /Temp, disk-image paths, empty files and existing names unless overwrite is true. Skips dot-files and symlinks.";
+
 const diskOperations: GroupedOperationConfig[] = [
   {
     op: "list_drives",
@@ -345,6 +377,50 @@ const diskOperations: GroupedOperationConfig[] = [
     },
   },
   {
+    op: "upload",
+    schema: extendSchemaWithOp("upload", uploadArgsSchema.jsonSchema as JsonSchema, { description: UPLOAD_DESCRIPTION }),
+    handler: async (rawArgs, ctx) => {
+      const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
+      const parsed = uploadArgsSchema.parse(rest);
+      const backend = await ctx.client.getActiveBackendType();
+      if (backend === "vice") {
+        throw new ToolUnsupportedPlatformError("c64_disk", "vice", ["c64u", "u2"], { toolName: "c64_disk", op: "upload" });
+      }
+      let session;
+      try {
+        session = await ctx.client.openFtpSession();
+      } catch (error) {
+        throw new ToolExecutionError(`Cannot open an FTP connection to the device: ${error instanceof Error ? error.message : String(error)}. Check that "FTP File Service" is enabled in the device network settings.`, { code: "ftp_unavailable", cause: error });
+      }
+      const result = await uploadToDevice({
+        inputPath: parsed.inputPath,
+        path: parsed.path,
+        overwrite: parsed.overwrite,
+        session,
+        signal: ctx.signal,
+        onProgress: (completed, total, message) => ctx.reportProgress?.(completed, total, message),
+      });
+      const data = {
+        success: !result.cancelled,
+        destination: result.destination,
+        files: result.files,
+        createdFolders: result.createdFolders,
+        skipped: result.skipped,
+      };
+      if (result.cancelled) {
+        const cancelled = cancelledResult(`Upload cancelled after ${result.files.length} file(s) were stored and verified in ${result.destination}. Folders created: ${result.createdFolders.length}. A file being transferred when the call was cancelled may be incomplete on the device.`);
+        return { ...cancelled, structuredContent: { type: "json", data: { ...data, cancelled: true, message: cancelled.content[0] && "text" in cancelled.content[0] ? cancelled.content[0].text : "" } } };
+      }
+      const replaced = result.files.filter((file) => file.replaced).length;
+      return textResult(
+        `Uploaded ${result.files.length} file(s) to ${result.destination}, each confirmed with SIZE`
+          + `${replaced > 0 ? `; ${replaced} replaced` : ""}${result.createdFolders.length > 0 ? `; created ${result.createdFolders.length} folder(s)` : ""}`
+          + `${result.skipped.length > 0 ? `; skipped ${result.skipped.length} dot-file(s) or symbolic link(s)` : ""}.`,
+        data,
+      );
+    },
+  },
+  {
     op: "find_and_run",
     schema: extendSchemaWithOp(
       "find_and_run",
@@ -388,11 +464,11 @@ export const diskModuleGroup = defineToolModule({
       }),
       operationEffects: {
         list_drives: "read", mount: "write", unmount: "write", file_info: "read",
-        create_image: "destructive", find_and_run: "write", find_paths: "read",
+        create_image: "destructive", upload: "destructive", find_and_run: "write", find_paths: "read",
       },
       tags: ["storage", "drive", "grouped"],
       // The VICE Binary Monitor has no command to detach a disk image, so unmount is Ultimate-only.
-      operationPlatforms: { unmount: ["c64u", "u2"], file_info: ["c64u", "u2"], create_image: ["c64u", "u2"], find_and_run: ["c64u", "u2"], find_paths: ["c64u", "u2"] },
+      operationPlatforms: { unmount: ["c64u", "u2"], file_info: ["c64u", "u2"], create_image: ["c64u", "u2"], upload: ["c64u", "u2"], find_and_run: ["c64u", "u2"], find_paths: ["c64u", "u2"] },
       operationToolNames: {
         unmount: "drive_remove",
         file_info: "file_info",
@@ -401,6 +477,11 @@ export const diskModuleGroup = defineToolModule({
         find_paths: "find_paths_by_name",
       },
       examples: [
+        {
+          name: "Upload a folder",
+          description: "Copy a host folder to a USB drive on the device",
+          arguments: { op: "upload", inputPath: "./build/demo", path: "/USB2/Demos" },
+        },
         {
           name: "Mount image with verification",
           description: "Power on drive8, mount image, and verify",

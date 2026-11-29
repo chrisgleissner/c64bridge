@@ -447,6 +447,11 @@ class C64uBackend implements C64Facade {
 
   getBaseUrl(): string { return this.baseUrl; }
 
+  /** Host and network password for the device's FTP server; FTP is served on the REST host. */
+  getFtpEndpoint(): { host: string; password?: string } {
+    return { host: new URL(this.baseUrl).hostname, password: this.networkPassword };
+  }
+
   private actionResult(data: unknown): RunResult {
     const errors = data && typeof data === "object" && Array.isArray((data as { errors?: unknown }).errors)
       ? (data as { errors: unknown[] }).errors.filter((error) => error !== undefined && error !== null && String(error).trim() !== "")

@@ -23,6 +23,8 @@ import { petsciiToAscii, screenCodesToAscii } from "./petscii.js";
 import { resolveAddressSymbol } from "./knowledge.js";
 import { assertNotBareHex, parseNumericLiteral } from "./numericArg.js";
 import { ToolValidationError } from "./tools/errors.js";
+import { openFtpSession, type FtpEndpoint } from "./deviceFtp.js";
+import type { FtpSession } from "./deviceUpload.js";
 import {
   C64Facade,
   createAllFacades,
@@ -2062,6 +2064,16 @@ export class C64Client {
 
   async configResetToDefault(category?: string): Promise<RunBasicResult> {
     try { const facade = await this.facadePromise; return await facade.configResetToDefault(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
+  }
+
+  /** Opens an FTP session to the active Ultimate (c64u or u2). VICE has no FTP server. */
+  async openFtpSession(): Promise<FtpSession> {
+    const facade = await this.facadePromise;
+    const endpoint = facade.type === "vice" ? undefined : (facade as { getFtpEndpoint?: () => FtpEndpoint }).getFtpEndpoint?.();
+    if (!endpoint) {
+      throw new Error(`The ${facade.type} backend has no FTP server.`);
+    }
+    return openFtpSession(endpoint);
   }
 
   async filesInfo(path: string): Promise<unknown> {
