@@ -3,6 +3,9 @@ import assert from "#test/assert";
 import { ListToolsResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { toolRegistry } from "../../src/tools/registry/index.js";
 import { publishedInputSchema } from "../../src/tools/types.js";
+import {
+  TOOLS_LIST_TOTAL_LIMIT, budgetViolations, measureListing, readBaseline,
+} from "../helpers/toolsListBudget.mjs";
 
 function stripUndefinedDeep(value) {
   if (Array.isArray(value)) {
@@ -70,16 +73,15 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
     });
   });
 
-  test("tools/list stays below 76.75 KB and omits the duplicated per-op schemas", async () => {
+  test("tools/list stays below 96 KB and omits the duplicated per-op schemas", async () => {
     await withSharedMcpClient(async ({ client }) => {
       const listResult = await client.request(
         { method: "tools/list", params: {} },
         ListToolsResultSchema,
       );
       const bytes = Buffer.byteLength(JSON.stringify(listResult));
-      // 71 KB until the fifteen offline SIDWave operations of c64_sound (about 6 KB) were added.
-      // c64_debug profile_border and diagnose added 834 bytes: 76,686 measured.
-      assert.ok(bytes < 76_750, `tools/list is ${bytes} bytes`);
+      // 76,686 bytes before the game-development operations; the limit leaves room for them.
+      assert.ok(bytes < TOOLS_LIST_TOTAL_LIMIT, `tools/list is ${bytes} bytes`);
       const soundSchema = JSON.stringify(listResult.tools.find(({ name }) => name === "c64_sound").inputSchema);
       for (const name of ["chiptune_drive", "stereo_echo", "wall_of_sid"]) {
         assert.ok(soundSchema.includes(`"${name}"`), `play_preset advertises ${name}`);
@@ -91,6 +93,24 @@ export function registerMcpServerToolsTests(withSharedMcpClient) {
         );
       }
     });
+  });
+
+  test("each operation and each tool remainder stays within its recorded baseline or the new-entry limit", async () => {
+    const verbose = process.env.C64BRIDGE_VERBOSE_SCHEMA;
+    delete process.env.C64BRIDGE_VERBOSE_SCHEMA;
+    try {
+      await withSharedMcpClient(async ({ client }) => {
+        const listResult = await client.request({ method: "tools/list", params: {} }, ListToolsResultSchema);
+        assert.ok(
+          listResult.tools.every((tool) => !("x-c64bridge-operations" in (tool.inputSchema ?? {}))),
+          "the shared server must run without C64BRIDGE_VERBOSE_SCHEMA so the default listing is measured",
+        );
+        const measured = measureListing(listResult.tools, toolRegistry.list());
+        assert.deepEqual(budgetViolations(measured, readBaseline()), []);
+      });
+    } finally {
+      if (verbose !== undefined) process.env.C64BRIDGE_VERBOSE_SCHEMA = verbose;
+    }
   });
 
   test("tools/list publishes annotations derived from the operation effects", async () => {
