@@ -96,7 +96,12 @@ tools; new work keeps it that way.
   respect a limit it wasn't told about.
 - **Small `tools/list`** (project choice). Full per-operation schemas appear
   only with `C64BRIDGE_VERBOSE_SCHEMA=1`, so the `op` enum and the
-  descriptions alone must be enough to choose the right operation.
+  descriptions alone must be enough to choose the right operation. A new
+  operation may add at most 450 bytes to `tools/list` (description line, `op`
+  enum entry and properties no other operation uses), and the whole listing
+  stays below 96,000 bytes. `mcpServerToolsSuite.mjs` enforces both against
+  `test/fixtures/tools-list-operation-bytes.json`; do not edit that file for a
+  new operation, shorten its description instead.
 
 ### Results and errors
 
