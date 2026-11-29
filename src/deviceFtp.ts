@@ -22,8 +22,8 @@ function assertPlainName(value: string): void {
  * the configured network password. basic-ftp tries EPSV first, which the firmware answers with 502, and
  * then uses PASV, the only data mode the firmware offers.
  */
-export async function openFtpSession(endpoint: FtpEndpoint): Promise<FtpSession> {
-  const client = new Client(TIMEOUT_MS);
+export async function openFtpSession(endpoint: FtpEndpoint, createClient: () => Client = () => new Client(TIMEOUT_MS)): Promise<FtpSession> {
+  const client = createClient();
   try {
     await client.access({
       host: endpoint.host,
@@ -57,7 +57,12 @@ export async function openFtpSession(endpoint: FtpEndpoint): Promise<FtpSession>
     },
     async makeDir(dir): Promise<void> {
       assertPlainName(dir);
-      await client.ensureDir(dir);
+      // A raw MKD keeps the firmware's reply: basic-ftp's ensureDir ignores an MKD error and fails later on the CWD.
+      try {
+        await client.send(`MKD ${dir}`);
+      } catch (error) {
+        throw new Error(`Could not create folder ${dir} on the device: ${error instanceof Error ? error.message : String(error)}`);
+      }
     },
     async upload(dir, name, localFile): Promise<void> {
       assertPlainName(dir);
