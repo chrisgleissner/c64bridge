@@ -1,0 +1,124 @@
+name: Feature request
+description: Propose a new feature or an enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Feature requests are welcome.
+        Please read the [contributing guide](https://github.com/chrisgleissner/c64bridge/blob/main/CONTRIBUTING.md) first,
+        in particular "MCP server practices we follow": the tool surface is kept small so that agents choose the right tool.
+        If you plan to implement the feature, wait for the maintainer to agree the approach in this issue before you open a pull request.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: The problem or limitation you are experiencing. Describe the need, not only the solution.
+      placeholder: |
+        What are you, or your agent, trying to do?
+        Why is this not possible or too hard today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: existing
+    attributes:
+      label: Existing tools and operations checked
+      description: |
+        Which existing tools, operations and parameters come closest, and why don't they cover this?
+        The tool reference is in the README under "MCP API Reference".
+      placeholder: |
+        - c64_disk find_paths: lists files but cannot write them
+        - c64_program run_prg with location host: uploads one PRG to run it, but does not keep it on the device
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: |
+        How it should work, including the tool and `op` names and the main arguments you have in mind.
+        Prefer a new `op` on an existing tool over a new tool, and a parameter or safe default over a new environment variable.
+      placeholder: |
+        Tool and operation (e.g. c64_disk op upload):
+        Arguments:
+        Result:
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: backends
+    attributes:
+      label: Backends
+      description: Which backends should support this?
+      options:
+        - label: c64u (C64 Ultimate, Ultimate 64)
+        - label: u2 (Ultimate-II, II+, II+L)
+        - label: vice
+
+  - type: dropdown
+    id: effect
+    attributes:
+      label: Effect
+      description: The strongest effect of the new operation. Operations that replace or delete data are destructive.
+      options:
+        - read (only reads state)
+        - write (changes machine state, such as memory or registers)
+        - destructive (replaces or deletes data on the device or host, or affects power)
+        - Not sure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: footprint
+    attributes:
+      label: Changes beyond the operation
+      description: Tick everything the proposal needs. Each item needs a reason in the proposal.
+      options:
+        - label: A new top-level tool
+        - label: A new runtime dependency in package.json
+        - label: A new environment variable or configuration setting
+        - label: Writes to device storage or host files
+
+  - type: textarea
+    id: testing
+    attributes:
+      label: Test plan
+      description: |
+        How the feature will be tested. Tests are written first and must fail before the change.
+        Name the mock (scripts/mockC64Server.mjs, VICE mock) and the real targets you will use.
+      placeholder: |
+        Unit and mock tests:
+        Real device or VICE tests:
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      placeholder: |
+        - Alternative approaches:
+        - Why they are insufficient:
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing and able to submit a pull request implementing this feature, following CONTRIBUTING.md.
+          required: false
+
+  - type: input
+    id: model
+    attributes:
+      label: AI model, if you plan to use one
+      description: The model and reasoning effort you intend to use to write the code.
+      placeholder: "e.g. Claude Opus 5.5, high effort"
+    validations:
+      required: false

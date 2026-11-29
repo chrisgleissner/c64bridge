@@ -2,6 +2,8 @@
 
 This repository contains a Model Context Protocol (MCP) server that drives Commodore 64 Ultimate hardware (C64 Ultimate, Ultimate 64) over its REST API. Keep these guidelines in mind for any changes.
 
+Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, opening an issue or opening a pull request. It is the authoritative contribution guide: where it differs from this file, CONTRIBUTING.md applies.
+
 ## Project Snapshot
 
 - Language & runtime: TypeScript (ESM) targeting Node.js 18+, with Bun 1.3.1+ for build and test tooling.

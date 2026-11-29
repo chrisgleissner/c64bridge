@@ -1,0 +1,143 @@
+name: Bug report
+description: Report a reproducible defect or regression
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report a bug.
+        Please provide complete and accurate information so the issue can be reproduced and fixed.
+        Incomplete reports may be closed as insufficient for diagnosis.
+
+        Startup or connection problem? Check the [troubleshooting guide](https://github.com/chrisgleissner/c64bridge/blob/main/doc/troubleshooting-mcp.md) first.
+
+  - type: markdown
+    attributes:
+      value: |
+        ## 1. Target
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend
+      description: The backend that was active when the problem happened (see `c64://platform/status`).
+      options:
+        - c64u (C64 Ultimate, Ultimate 64)
+        - u2 (Ultimate-II, II+, II+L)
+        - vice
+        - Several, or the problem is in switching between them
+        - Not backend-specific (for example SIDWave conversion or RAG)
+    validations:
+      required: true
+
+  - type: textarea
+    id: target
+    attributes:
+      label: Device and firmware, or VICE version
+      placeholder: |
+        Device model (e.g. Commodore 64 Ultimate, Ultimate 64 Elite II, Ultimate-II+L):
+        Firmware version (e.g. 3.14):
+        VICE version and emulator (e.g. 3.9, x64sc), if VICE:
+        Network password enabled (yes/no):
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ## 2. C64 Bridge and client
+
+  - type: input
+    id: version
+    attributes:
+      label: C64 Bridge version and installation method
+      placeholder: "e.g. 1.5.1 via npx c64bridge@latest / global npm install / checkout at commit abc1234"
+    validations:
+      required: true
+
+  - type: textarea
+    id: host
+    attributes:
+      label: Host system and MCP client
+      placeholder: |
+        Operating system and version (e.g. Windows 11 24H2, Ubuntu 24.04, macOS 15):
+        Node.js version (node --version):
+        MCP client and version (e.g. Claude Code 2.x, VS Code Copilot Chat, Codex CLI):
+        Transport (stdio or --http):
+        AI model used by the client (e.g. Claude Opus 5.5):
+    validations:
+      required: true
+
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Configuration
+      description: |
+        Your `.c64bridge.json` and any `C64BRIDGE_*`, `C64_MODE` or `LOG_LEVEL` environment variables you set.
+        **Replace passwords with `***` before posting.**
+      render: json
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ## 3. Reproduction
+
+  - type: textarea
+    id: tool_call
+    attributes:
+      label: Tool call and result
+      description: |
+        The tool call that failed, with its full arguments including `op`, and the result or error it returned.
+        Most MCP clients show these when you expand the tool call.
+      placeholder: |
+        Call:   c64_program {"op": "run_prg", "path": "//USB0/demo.prg"}
+        Result: ...
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, including the prompt you gave the agent if the agent was involved.
+      placeholder: |
+        1.
+        2.
+        3.
+
+        Expected result:
+        Actual result:
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Session log
+      description: |
+        Paste or attach the session log from `~/.c64bridge/diagnostics/`, ideally recorded with `LOG_LEVEL=debug`.
+        **Check it for passwords and personal data before posting.**
+      render: text
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ## 4. Diagnostics
+
+  - type: textarea
+    id: diagnosis
+    attributes:
+      label: Diagnostics already performed
+      description: Troubleshooting, testing or analysis you have already done.
+      placeholder: |
+        - Does it also happen on another backend, or on the previous C64 Bridge version?
+        - Does the same action work through the device's own menu or web interface?
+        - Observations:
+        - Suspected cause (if any):
+    validations:
+      required: true
