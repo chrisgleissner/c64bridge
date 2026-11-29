@@ -19,6 +19,7 @@ const GAMEDEV_URIS = [
   RESOURCE_URIS.gamedev.techniques,
   RESOURCE_URIS.gamedev.toolchain,
   RESOURCE_URIS.gamedev.references,
+  RESOURCE_URIS.gamedev.crashRecord,
   RESOURCE_URIS.ultimate.hardware,
   RESOURCE_URIS.ultimate.uci,
   RESOURCE_URIS.ultimate.reu,

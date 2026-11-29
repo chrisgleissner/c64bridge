@@ -482,7 +482,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **17 tools**, **54 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **17 tools**, **55 resources**, and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -527,7 +527,7 @@ Grouped entry point for VICE debugger operations (breakpoints, registers, steppi
 | `continue_execution` | Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit). | — | — |  |  | ✅ |
 | `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled=true`, `temporary=false`, `label`, `operations`, `memspace` |  |  | ✅ |
 | `delete_checkpoint` | Remove a checkpoint by id. | `id` | — |  |  | ✅ |
-| `diagnose` | Crash verdict from PC, stack, vectors. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter` |  |  | ✅ |
+| `diagnose` | Crash verdict from PC, stack, vectors; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
 | `get_checkpoint` | Fetch a single checkpoint by id. | `id` | — |  |  | ✅ |
 | `get_monitor_state` | Read CPU registers and return the current monitor state. | — | `memspace` |  |  | ✅ |
 | `get_registers` | Read register values, optionally filtered by name or id. | — | `memspace`, `registers` |  |  | ✅ |
@@ -765,6 +765,7 @@ VICE resources, snapshots.
 | `c64://gamedev/techniques` | Compact 6502 recipes for the techniques most C64 games need, each with reference projects to study. |
 | `c64://gamedev/toolchain` | Assembler and compiler choice, Makefile build, Exomizer packing, VICE and hardware test loop, .cfg and REU image for modern releases. |
 | `c64://gamedev/references` | Modern Ultimate projects and classic C64 games mapped to techniques, with licence cautions for reuse. |
+| `c64://gamedev/crash-record` | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
 | `c64://ultimate/hardware` | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
 | `c64://ultimate/uci` | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
 | `c64://ultimate/reu` | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |

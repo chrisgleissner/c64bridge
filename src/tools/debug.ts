@@ -25,7 +25,9 @@ import {
 } from "./errors.js";
 import { clearViceSymbols, getViceSymbols } from "./translation/symbolRegistry.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
-import { diagnoseCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
+import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
+import { disassemble } from "./translation/disassembler.js";
+import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
 import { missingFrameNumbers, profileBorder, standardFromHeight, type BorderColumn, type VideoStandard } from "../testing/borderProfile.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
@@ -341,7 +343,7 @@ const profileBorderArgsSchema = objectSchema({
 });
 
 const diagnoseArgsSchema = objectSchema({
-  description: "Crash verdict from PC, stack, vectors.",
+  description: "Crash verdict from PC, stack, vectors; on hardware from crash_record.",
   properties: {
     op: literalSchema("diagnose"),
     samples: optionalInteger(2, 10, 3),
@@ -353,6 +355,8 @@ const diagnoseArgsSchema = objectSchema({
     })), { type: "object", properties: { start: {}, end: {} } }),
     stackDepth: optionalInteger(2, 64, 16),
     frameCounter: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),
+    history: optionalInteger(0, 64, 16),
+    crashRecord: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),
   },
   required: ["op"],
   additionalProperties: false,
@@ -783,6 +787,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (codeRange && codeRange.end < codeRange.start) {
         throw new ToolValidationError("codeRange.end is below codeRange.start.", { path: "$.codeRange.end" });
       }
+      if (ctx.platform.id !== "vice") {
+        return await diagnoseHardware(ctx, parsed, codeRange);
+      }
       const counterArg = parsed.frameCounter as string | undefined;
       const counter = counterArg === undefined ? undefined : parseAddress(counterArg, "frameCounter");
       if (counter !== undefined && counter > 0xfffe) {
@@ -791,6 +798,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       const result = await sampleCpu(ctx, {
         samples: (parsed.samples as number | undefined) ?? 3,
         intervalMs: (parsed.sampleIntervalMs as number | undefined) ?? 50,
+        history: (parsed.history as number | undefined) ?? 16,
         ...(counter !== undefined ? { counter } : {}),
       });
       const symbols = getViceSymbols();
@@ -816,6 +824,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           port01,
           vectors,
           stack,
+          ...(result.history ? { history: result.history.map((entry) => describeHistoryEntry(entry, symbols)) } : {}),
           ...(counter !== undefined
             ? {
                 frameCounter: {
@@ -921,7 +930,7 @@ async function checkpointsAtPc(ctx: DebugCtx, pc: number | undefined): Promise<n
  * with the last one. A stopped CPU (pause, checkpoint or step) is not resumed: the sample taken then
  * is the last one. Each sample holds the CPU with an owned pause, which leaves it as it was found.
  */
-async function sampleCpu(ctx: DebugCtx, options: { samples: number; intervalMs: number; counter?: number }) {
+async function sampleCpu(ctx: DebugCtx, options: { samples: number; intervalMs: number; history: number; counter?: number }) {
   const metadata = await registerMetadata(ctx, 0);
   const samples: CpuSample[] = [];
   const warnings: string[] = [];
@@ -950,13 +959,116 @@ async function sampleCpu(ctx: DebugCtx, options: { samples: number; intervalMs: 
       if (final) {
         const memory = await ctx.client.readMemoryRaw(0, 0x10000, pause.facade);
         const counterLast = options.counter === undefined ? undefined : memory[options.counter]! | (memory[options.counter + 1]! << 8);
-        return { samples, memory, halted, registers, counterFirst, counterLast, warnings };
+        let history: ViceCpuHistoryEntry[] | undefined;
+        if (options.history > 0) {
+          try {
+            history = await ctx.client.viceCpuHistoryGet(options.history);
+          } catch (error) {
+            // VICE 3.9 has no CPU history command; the verdict does not depend on it.
+            warnings.push(`CPU history is not available (needs VICE 3.10): ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        return { samples, memory, halted, registers, counterFirst, counterLast, history, warnings };
       }
     } finally {
       const released = await pause.release();
       if (!released.success) warnings.push(resumeWarning(released.details));
     }
   }
+}
+
+/** One executed instruction as compact text fields; `cycle` is the machine cycle count at its start. */
+function describeHistoryEntry(entry: ViceCpuHistoryEntry, symbols: ReadonlyMap<number, string>) {
+  const hex = (value: number) => value.toString(16).toUpperCase().padStart(2, "0");
+  const symbol = nearestSymbol(entry.pc, symbols);
+  const [line] = disassemble(Uint8Array.from([...entry.bytes, 0, 0]), entry.pc, 1, symbols);
+  return {
+    pc: formatWord(entry.pc),
+    ...(symbol ? { symbol } : {}),
+    ...(line ? { asm: `${line.mnemonic} ${line.operandLabel ?? line.operand}`.trim() } : {}),
+    regs: `A=${hex(entry.a)} X=${hex(entry.x)} Y=${hex(entry.y)} SP=${hex(entry.sp)} P=${hex(entry.flags)}`,
+    cycle: Number(entry.cycle),
+  };
+}
+
+/** The address of the label `crash_record` in the loaded symbols. */
+function crashRecordSymbol(symbols: ReadonlyMap<number, string>): number | undefined {
+  for (const [address, name] of symbols) if (name === "crash_record") return address;
+  return undefined;
+}
+
+/**
+ * Hardware path (Ultimate 64, C64 Ultimate, U2 family). The REST API has no register read, so the
+ * report comes from the `crash_record` block that the program writes (roadmap section 3.1). The
+ * machine is paused for the reads and resumed afterwards. The I/O area is not read: a read of
+ * `$DC0D` or `$D019` would acknowledge interrupts.
+ */
+async function diagnoseHardware(
+  ctx: DebugCtx,
+  parsed: Record<string, unknown>,
+  codeRange: { start: number; end: number } | undefined,
+) {
+  const symbols = getViceSymbols();
+  const given = parsed.crashRecord as string | undefined;
+  const address = given !== undefined ? parseAddress(given, "crashRecord") : crashRecordSymbol(symbols);
+  if (address === undefined) {
+    return jsonResult(
+      {
+        verdict: "no_record",
+        notes: ["Hardware has no register read. Pass crashRecord (a label or address), or load the program's labels so that crash_record is known."],
+      },
+      { success: true, verdict: "no_record" },
+    );
+  }
+  if (address > 0x10000 - CRASH_RECORD_SIZE) {
+    throw new ToolValidationError("crashRecord must leave 16 bytes below $10000.", { path: "$.crashRecord" });
+  }
+  if (address < 0xe000 && address + CRASH_RECORD_SIZE > 0xd000) {
+    throw new ToolValidationError("crash_record must be in RAM below $D000 or above $DFFF.", { path: "$.crashRecord" });
+  }
+  const warnings: string[] = [];
+  const pause = await acquireOwnedPause(ctx.client);
+  if (!pause.result.success) {
+    throw new ToolExecutionError("The machine could not be paused to read the crash record.", { details: { result: pause.result.details } });
+  }
+  const memory = new Uint8Array(0x10000);
+  try {
+    memory.set(await ctx.client.readMemoryRaw(0, 0xd000, pause.facade), 0);
+    memory.set(await ctx.client.readMemoryRaw(0xe000, 0x2000, pause.facade), 0xe000);
+  } finally {
+    const released = await pause.release();
+    if (!released.success) warnings.push(resumeWarning(released.details));
+  }
+  const bytes = memory.subarray(address, address + CRASH_RECORD_SIZE);
+  const recordSymbol = nearestSymbol(address, symbols);
+  const where = { address: formatWord(address), ...(recordSymbol ? { symbol: recordSymbol } : {}) };
+  const record = decodeCrashRecord(bytes);
+  if (!record || record.reason === 0) {
+    const why = record ? "The crash record is present and its reason is 0: no crash was recorded." : `No crash record at ${where.address}: the magic bytes $C6 $52 are missing (the block was never written, or the machine was powered off since).`;
+    return jsonResult({ verdict: "no_record", crashRecord: where, notes: [why, ...warnings] }, { success: true, verdict: "no_record" });
+  }
+  const report = diagnoseRecordedCrash({
+    record,
+    memory,
+    ...(codeRange ? { codeRange } : {}),
+    stackDepth: (parsed.stackDepth as number | undefined) ?? 16,
+    symbols,
+  });
+  const hex = (value: number) => `$${value.toString(16).toUpperCase().padStart(2, "0")}`;
+  return jsonResult(
+    {
+      verdict: report.verdict,
+      pc: report.pc,
+      opcodeAtPc: report.opcodeAtPc,
+      registers: { A: hex(record.a), X: hex(record.x), Y: hex(record.y), SP: hex(record.sp), P: hex(record.p) },
+      port01: report.port01,
+      vectors: report.vectors,
+      stack: report.stack,
+      crashRecord: { ...where, reason: record.reasonName, frame: record.frame },
+      notes: [...report.notes, ...warnings],
+    },
+    { success: true, verdict: report.verdict },
+  );
 }
 
 /** After a step the registers are a convenience: a failed read leaves them out instead of failing the step. */
@@ -1007,10 +1119,7 @@ export const debugModuleGroup = defineToolModule({
         wait_for_state: "read", nuclear_reset: "destructive", continue_execution: "write",
         profile_border: "read", diagnose: "read",
       },
-      operationPlatforms: { profile_border: ["c64u", "vice"], diagnose: ["vice"] },
-      unsupportedPlatformMessage: (op, platform) => op === "diagnose"
-        ? `diagnose runs on the vice backend only; the hardware path for ${platform} is not implemented yet.`
-        : undefined,
+      operationPlatforms: { profile_border: ["c64u", "vice"], diagnose: ["c64u", "u2", "vice"] },
       tags: ["debug", "breakpoint", "registers", "grouped"],
       examples: [
         {
