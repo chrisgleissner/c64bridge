@@ -99,9 +99,13 @@ tools; new work keeps it that way.
   descriptions alone must be enough to choose the right operation. A new
   operation may add at most 450 bytes to `tools/list` (description line, `op`
   enum entry and properties no other operation uses), and the whole listing
-  stays below 96,000 bytes. `mcpServerToolsSuite.mjs` enforces both against
-  `test/fixtures/tools-list-operation-bytes.json`; do not edit that file for a
-  new operation, shorten its description instead.
+  stays below 96,000 bytes. A tool's remainder (shared properties, tool
+  description, annotations, `_meta`) may grow by at most 450 bytes over its
+  baseline. `mcpServerToolsSuite.mjs` enforces this against
+  `test/fixtures/tools-list-operation-bytes.json`; shorten a description
+  instead of editing that file. After `npm run build`,
+  `node scripts/update-tools-list-baseline.mjs` records new operations and tools
+  and refuses any over the limits.
 
 ### Results and errors
 
