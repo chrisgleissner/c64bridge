@@ -72,7 +72,7 @@ Full: `title`, `split`, `bleed`, `wire`, `flow`, `chapter`, `score`, `convert`, 
 `pane`, `slots`, `caption`, `section`, `zones` and, for the oscilloscope, `scopes` (lane rectangles). A caption shrinks
 until it has at most two lines. A scene's `section` is its short title.
 
-## The full cut (ROUND2.md)
+## The full cut (SPEC.md section 7.5)
 
 Panels, captions and scene transitions of the full cut move as `app.js` and `wipe` define: 15-frame entrances,
 10-frame exits before a replacement, 10-frame crossfades, and 12 and 15 frames around a card. The Short is unchanged.

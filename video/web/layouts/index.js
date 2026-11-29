@@ -50,10 +50,10 @@ const wire = full({
   },
 });
 
-// The architecture diagram over the whole frame (ROUND2.md section 4a).
+// The architecture diagram over the whole frame (SPEC.md section 7.6).
 const flow = full({ slots: { diagram: rect(0, 0, 1920, 1080), panel: rect(240, 208, 1440, 640) } });
 
-// Setting up: the reduced diagram on top, one panel in the middle and the technical layer below it (R2 B3).
+// Setting up: the reduced diagram on top, one panel in the middle and the technical layer below it.
 const setup = full({
   size: { ...FULL_SIZE, command: 40, prompt: 36, code: 18 },
   slots: { diagram: rect(48, 96, 1824, 320), panel: rect(360, 430, 1200, 300), tech: rect(360, 744, 1200, 170) },
@@ -62,7 +62,7 @@ const setup = full({
 // A chapter card.
 const chapter = full({ slots: { panel: FULL_SAFE } });
 
-// The music chapter (R1, W3b): the left rectangle of the split scenes and one tall panel over the rail's place, in
+// The music chapter: the left rectangle of the split scenes and one tall panel over the rail's place, in
 // all three of its layouts, so that nothing jumps between its scenes.
 const MUSIC_COLUMN = { panel: rect(1232, 100, 640, 496), tech: COLUMN.tech };
 

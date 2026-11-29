@@ -1,4 +1,4 @@
-// Stage `package` (DESIGN.md section 5): YouTube text, thumbnail, QA pictures, the traces archive and the manifest.
+// Stage `package` (SPEC.md section 12): YouTube text, thumbnail, QA pictures, the traces archive and the manifest.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +14,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seco
 export function chapters(compiled) {
   const scenes = compiled.scenes;
   if (!scenes.some((scene) => scene.chapter !== undefined)) {
-    // Old timelines still need stable chapters until Round 2 scenes are installed.
+    // A timeline without chapter fields gets a chapter at each scene that starts at least 10 s after the last one.
     const found = [];
     for (const scene of scenes) {
       const seconds = scene.start / compiled.fps;
@@ -148,7 +148,7 @@ function redactStrings(value, paths) {
   return value;
 }
 
-/** A trace line with host paths replaced (DESIGN.md 6.3) in every string and in the monitor bytes, also elided ones. */
+/** A trace line with host paths replaced (SPEC.md section 10) in every string and in the monitor bytes, also elided ones. */
 export function redactRecord({ hex, ...record }, paths) {
   const copy = redactStrings(record, paths);
   if (typeof hex === "string") copy.hex = redactHex(hex, paths);

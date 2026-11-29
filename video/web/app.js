@@ -1,4 +1,4 @@
-// The video page (DESIGN.md 4.1): `?cut=full|short`, `window.__ready`, `window.__renderFrame(n)`, `window.__audit(n)`.
+// The video page (SPEC.md section 7.1): `?cut=full|short`, `window.__ready`, `window.__renderFrame(n)`, `window.__audit(n)`.
 // A frame is built from nothing every time, so the picture depends only on the data and on `n`.
 import { components, stills } from "./components/index.js";
 import { ENTER_FRAMES, setEntrance, wipe } from "./components/agent.js";
@@ -71,7 +71,7 @@ const DIM_FRAMES = 8;
 /** The Short crossfades directly between neighbouring scenes. */
 export const SCENE_FADE = 8;
 /**
- * The transitions of the full cut (ROUND2.md sections 3 and 4): a scene crossfades over the last picture of the one
+ * The transitions of the full cut (SPEC.md section 7.5): a scene crossfades over the last picture of the one
  * before it; a chapter card does so over 12 frames, and over its last 15 crossfades into the first picture of the next.
  */
 export const CROSSFADE = 10;
@@ -412,7 +412,7 @@ async function audit(n) {
   const drawn = own("[data-seq], .quote, .step")
     .map((element) => ({ element: describe(element), seq: element.dataset.seq }));
   const overlap = ["flow", "setup"].includes(scene.layout) ? diagramOverlaps(own("[data-diagram] text[data-critical]"), own("[data-diagram] [data-tile]"))
-    // The labels of the toolbox map at rest (R1).
+    // The labels of the toolbox map at rest.
     : scene.layout === "map" ? diagramOverlaps(own("[data-map] [data-label]"), []) : [];
   return { frame: n, scene: scene.id, fit, unsafe, overlap, captions, drawn, text: stage.innerText };
 }

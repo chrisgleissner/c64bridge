@@ -1,4 +1,4 @@
-// Shot `card` (SCRIPT.md, DESIGN.md section 9): the Bridge Card is assembled and run through the server, the palette
+// Shot `card` (SCRIPT.md, SPEC.md section 5.6): the Bridge Card is assembled and run through the server, the palette
 // is derived from one stopped frame, and 900 frames are stepped.
 import fs from "node:fs";
 import path from "node:path";

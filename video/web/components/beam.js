@@ -1,11 +1,11 @@
-// The beam (ROUND2.md sections 1 and 4a): the raster stripe that joins the AI agent and the C64. Its bars are those of
+// The beam (SPEC.md sections 7.5 and 7.6): the raster stripe that joins the AI agent and the C64. Its bars are those of
 // the architecture diagram (`beam` in ../lib/architecture.js), so the video and the landing page show one signature.
 import { beam as stripe, icon } from "../lib/architecture.js";
 import { box, h } from "../lib/dom.js";
 import { easeInOut, progress } from "../lib/ease.js";
 import { enter } from "./agent.js";
 
-/** The glow of the beam follows the mixed audio envelope (ROUND2.md section 6). */
+/** The glow of the beam follows the mixed audio envelope (SPEC.md section 7.5). */
 export const glowOf = (ctx) => 0.55 + 0.45 * ctx.envelope(ctx.frame);
 
 /** A pulse takes this many frames for one hop. */

@@ -5,7 +5,7 @@
 import net from "node:net";
 import { parseBm } from "./bm-frames.mjs";
 
-/** The frame fields of a trace record (DESIGN.md 6.2); the bytes themselves are in `hex`. */
+/** The frame fields of a trace record (SPEC.md section 5.2); the bytes themselves are in `hex`. */
 function describe(frame, dir) {
   return dir === "c2s"
     ? { cmd: frame.cmd, name: frame.name, reqId: frame.reqId, len: frame.len }

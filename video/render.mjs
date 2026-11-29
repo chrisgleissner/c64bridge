@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Renders the video page to lossless segments, one per scene and cut (DESIGN.md 4.1), or to still pictures.
+// Renders the video page to lossless segments, one per scene and cut (SPEC.md section 7.1), or to still pictures.
 //
 //   node video/render.mjs [--cut full|short] [--scene S06] [--draft] [--check] [--workers n]
 //   node video/render.mjs --stills 10,50,90 [--guides]     PNG stills at those percentages of each scene

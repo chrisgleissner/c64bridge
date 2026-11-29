@@ -1,4 +1,4 @@
-# Every factual statement on screen and the evidence for it (DESIGN.md section 2, rule 3; SCRIPT.md section 4).
+# Every factual statement on screen and the evidence for it (SPEC.md sections 2 and 9).
 # `text` is the caption exactly as written in timeline.yaml, or the other on-screen text. Evidence:
 #   { file, pattern }   a regular expression that must match a repository file, with runs of white space as one space
 #   { fact }            a value of facts.json that must be present and true; with `equals`, that value
@@ -160,7 +160,7 @@ claims:
   - { id: s10-badges, text: "VICE only, Ultimate only, VICE and Ultimate", evidence: [{ file: src/tools/debug.ts, pattern: 'VICE debugger operations' }, { file: src/tools/registry/stream.ts, pattern: 'Ultimate streaming sessions' }, { file: src/tools/registry/platform.ts, pattern: 'and the VICE emulator at runtime' }] }
   - { id: s10-batch-card, text: "takes a list of tool calls", evidence: [{ file: src/tools/registry/batch.ts, pattern: 'Execute multiple c64bridge tool calls in a single request' }] }
 
-  # S09a-c (W3b): captions and the primary texts of the music chapter.
+  # S09a-c: captions and the primary texts of the music chapter.
   - { id: s09a-1, text: "Now music. Your agent writes songs as text: SIDWave.", evidence: [*music, { file: README.md, pattern: "SIDWave is a text format and compiler for SID music" }] }
   - { id: s09a-2, text: "Instruments shape each sound: wave, envelope, filter.", evidence: [{ fact: sidwave.validation.v1.valid, equals: true }] }
   - { id: s09a-3, text: "Patterns hold the notes of each voice.", evidence: [{ fact: sidwave.validation.v1.valid, equals: true }] }
@@ -182,7 +182,7 @@ claims:
   - { id: s11-give, text: "Give your coding agent a C64 it can test on.", evidence: [*connects] }
   - { id: s11-start, text: "Get started", evidence: [*register] }
   - { id: s11-start-short, text: "Get started:", evidence: [*register] }
-  # The landing page is the GitHub Pages address of the repository that package.json names (built separately, U15).
+  # The landing page is the GitHub Pages address of the repository that package.json names (built separately).
   - { id: s11-url, text: "chrisgleissner.github.io/c64bridge", evidence: [{ file: package.json, pattern: "github.com/chrisgleissner/c64bridge" }] }
   - { id: s11-source, text: "Open source, GPL-2.0. Read the code, change it.", evidence: [*licence, *licenceFact] }
   - { id: s11-repo, text: "github.com/chrisgleissner/c64bridge", evidence: [{ file: package.json, pattern: "github.com/chrisgleissner/c64bridge" }] }

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const PROTOCOL_VERSION = "2025-06-18";
 
-/** The whole environment of the server under test (DESIGN.md 5.1), plus a configuration file of its own. */
+/** The whole environment of the server under test (SPEC.md section 5.1), plus a configuration file of its own. */
 export function serverEnv({ port, stateDir, configFile }) {
   return {
     C64_MODE: "vice",

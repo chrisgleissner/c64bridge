@@ -1,4 +1,4 @@
-// The one icon set of the video (REVIEW.md U23): line icons on a 24-unit grid with a 2-unit margin, a 1.75-unit
+// The one icon set of the video (SPEC.md section 7.7): line icons on a 24-unit grid with a 2-unit margin, a 1.75-unit
 // stroke with round caps and joins, and one soft fill per icon for its key shape. Every tool of the recorded tools/list
 // has an icon of its own; the devices of the architecture diagram use the same set. Without DOM or Node APIs, so
 // that the architecture export can bundle it.

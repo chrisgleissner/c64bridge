@@ -62,7 +62,7 @@ async function record({ cache, indexShot, writeJson, shotsRoot = path.join(cache
     for (const [name, score] of Object.entries(BEDS)) {
       const outputPath = `${BED_DIR}/${score}.wav`;
       // A cut must never reach the end of a rendered bed and jump to sample zero mid-phrase.
-      // The tour bed spans S10 and its following card; leave room for director timing changes.
+      // The tour bed spans S10 and its following card; leave room for timing changes.
       const durationSeconds = { sting: 6, tour: 140 }[name] ?? 70;
       await call(number++, { op: "render", inputPath: `data/sound/examples/${score}.yaml`, outputPath,
         durationSeconds, model: "8580", overwrite: true });

@@ -3,13 +3,13 @@
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
 
-/* The design system (REVIEW.md round 3, U23 and the user's direction of 2026-11-28).
+/* The design system (SPEC.md sections 7.2 and 7.3).
    --c64-0 ... --c64-15 are the recorded VICE palette, set from palette.json by app.js; only recorded pictures use it.
    Structural widgets use the curated --ui-* palette below. Its indices keep the meaning of the C64 colour numbers
    (7 the warm yellow, 3 the cyan, 14 the light blue ...), so that code which names a colour by number stays readable.
    Type scale (px): 96 / 64 / 44 / 32 / 26 / 22 / 18. Space grid: 8 px. Radii: 6 (chips), 12 (tiles), 18 (panels). */
 :root {
-  /* Colour semantics (DEVIATIONS.md round 3): 7 you, your agent and requests; 14 c64bridge; 3 the C64 side,
+  /* Colour semantics (SPEC.md section 7.2): 7 you, your agent and requests; 14 c64bridge; 3 the C64 side,
      devices and results; 13 success; 10 and 2 error. Every other index is a neutral grey. */
   --ui-0: #05060d;  --ui-1: #ffffff;  --ui-2: #ff7a85;  --ui-3: #5fd8cf;
   --ui-4: #c7cce6;  --ui-5: #9aa3c9;  --ui-6: #7d86ad;  --ui-7: #f2c46b;
@@ -105,7 +105,7 @@ svg.overlay { position: absolute; left: 0; top: 0; fill: none; }
 .thumb-words { position: absolute; font-size: 110px; font-weight: 700; line-height: 1.18; white-space: nowrap; }
 
 /* ------------------------------------------------------------------------------------------------------------------
-   The full cut (ROUND2.md sections 3-5). The Short keeps the rules above.
+   The full cut (SPEC.md section 7.5). The Short keeps the rules above.
    ------------------------------------------------------------------------------------------------------------------ */
 .beam { position: absolute; pointer-events: none; }
 .beam svg { display: block; overflow: visible; }

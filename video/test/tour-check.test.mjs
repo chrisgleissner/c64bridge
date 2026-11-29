@@ -44,7 +44,7 @@ test("the tour fills the scene, and the camera moves once per zone onto the whol
   const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
   tiles.forEach((a, i) => tiles.slice(i + 1).forEach((b) => assert.ok(apart(a, b), "tiles overlap")));
   plates.forEach((a, i) => plates.slice(i + 1).forEach((b) => assert.ok(apart(a, b), "zones overlap")));
-  // The overview rests between two zones (REVIEW.md U20).
+  // The overview rests between two zones (SPEC.md section 9.3).
   plan.zones.slice(1).forEach((zone, z) => assert.equal(zone.start - plan.zones[z].end, TOUR.rest));
   const inner = { left: ZONE_VIEW.x + ZONE_VIEW.margin, top: ZONE_VIEW.y + ZONE_VIEW.margin, right: ZONE_VIEW.x + ZONE_VIEW.w - ZONE_VIEW.margin, bottom: ZONE_VIEW.y + ZONE_VIEW.h - ZONE_VIEW.margin };
   assert.ok(ZONE_VIEW.x + ZONE_VIEW.w <= CARD_RECT.x);

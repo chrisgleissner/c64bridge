@@ -1,4 +1,4 @@
-// The chapter card (ROUND2.md section 4): number, title, one line on why the chapter matters, and the beam in the
+// The chapter card (SPEC.md section 6.2): number, title, one line on why the chapter matters, and the beam in the
 // chapter colour.
 import { box, h } from "../lib/dom.js";
 import { easeInOut, easeOut, progress } from "../lib/ease.js";
@@ -40,7 +40,7 @@ async function preview(ctx, clip, t) {
   const opacity = Number(motion.opacity ?? 1) * (0.5 + 0.5 * progress(t, Math.round(PREVIEW_RISE.from * pace), PREVIEW_RISE.frames));
   return h("div", { class: "card-preview", "data-moving": "translate" in motion, style: { ...motion, opacity: String(opacity) } }, element, frame);
 }
-/** The why line is fully visible from this frame (ROUND2.md section 4). */
+/** The why line is fully visible from this frame. */
 export const WHY_AT = 40;
 
 /**

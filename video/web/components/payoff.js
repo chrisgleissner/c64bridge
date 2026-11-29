@@ -1,4 +1,4 @@
-// The marks of a payoff (R1 B2): a flash of the beam in the colour of success and one outline pulse around the C64
+// The marks of a payoff (SPEC.md section 7.5): a flash of the beam in the colour of success and one outline pulse around the C64
 // picture. The rail flashes itself; a scene without a rail gets a line above the caption.
 import { box, h } from "../lib/dom.js";
 import { progress } from "../lib/ease.js";

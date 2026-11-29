@@ -1,10 +1,10 @@
-// The local HTTP server of the renderer (DESIGN.md 4.1), on 127.0.0.1 with a random port.
+// The local HTTP server of the renderer (SPEC.md section 7.1), on 127.0.0.1 with a random port.
 //
 //   /...                        video/web
 //   /data/timeline.<cut>.json   <dataDir>
 //   /data/facts.json            <dataDir>
 //   /data/palette.json          <dataDir>
-//   /data/shots/<shot>/...      the shot directory of that name; trace.jsonl has host paths replaced (DESIGN.md 6.3)
+//   /data/shots/<shot>/...      the shot directory of that name; trace.jsonl has host paths replaced (SPEC.md section 10)
 //   /data/work/<shot>/...       <workRoot>/<shot> (dissect.png)
 import fs from "node:fs";
 import http from "node:http";

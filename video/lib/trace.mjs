@@ -1,6 +1,6 @@
-// The trace of one shot (DESIGN.md 6.2): one JSON object per line, written as the traffic passes.
+// The trace of one shot (SPEC.md section 5.2): one JSON object per line, written as the traffic passes.
 //
-// Two fields are added to the format of DESIGN.md:
+// Two fields are added to the basic record format:
 //   call   on tools/call requests and responses that the shot table numbers; calls made by the harness (frame
 //          stepping) have none. Timeline references use this number.
 //   names  on the responses to tools/list, resources/list and prompts/list, whose `raw` is usually elided.

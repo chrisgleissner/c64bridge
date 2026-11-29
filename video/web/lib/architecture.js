@@ -1,4 +1,4 @@
-// The animated architecture diagram (ROUND2.md section 4a): a pure function from a frame number to an SVG string.
+// The animated architecture diagram (SPEC.md section 7.6): a pure function from a frame number to an SVG string.
 // The video component, the rail and end screen, and the landing-page export all draw it. Without DOM or Node APIs.
 import { ARCHITECTURE, TOOL_GROUPS } from "./architecture-model.js";
 import { iconGroup } from "./icons.js";
@@ -16,7 +16,7 @@ export const TIMES = Object.freeze({
   // Step 2: the request.
   hop1: 170, mcpOn: 315, mcpSub: 340, hop2: 365,
   // Step 3: into c64bridge. The layers enter one at a time, `layerEvery` frames apart, then the request passes them;
-  // the tool grid stays at rest for more than 4 s, 6 s at the pace of the full cut (U20).
+  // the tool grid stays at rest for more than 4 s, 6 s at the pace of the full cut (SPEC.md section 9.3).
   zoomIn: 545, layers: 585, layerEvery: 24, inner: 735, perLayer: 20,
   // Step 4: out, and along the TCP lane to VICE.
   zoomOut: 875, tcp: 950, viceRun: 995,
@@ -81,7 +81,7 @@ const TILE = Object.freeze({ x: 1480, w: 380, h: 190 });
 const TILE_Y = Object.freeze({ vice: 72, c64u: 282, u64: 492, u2: 702 });
 const LAYER_RECTS = Object.freeze([[332, 42], [378, 42], [424, 112], [540, 42], [586, 42], [632, 42]]
   .map(([y, h]) => Object.freeze({ x: 750, y, w: 420, h })));
-/** The layers are structure: neutral (colour semantics, DEVIATIONS.md round 3). */
+/** The layers are structure: neutral (colour semantics, SPEC.md section 7.2). */
 const LAYER_COLORS = [15, 15, 15, 15, 15, 15];
 
 const c64 = (index) => `var(--ui-${index})`;
@@ -607,7 +607,7 @@ function reducedDiagram(t, beamFrame, { width, height, nodes = REDUCED_NODES, st
 }
 
 /**
- * The reduced form with the targets stacked at the right (R2 B3): the three outer nodes on the beam, large, and a
+ * The reduced form with the targets stacked at the right: the three outer nodes on the beam, large, and a
  * branch to each target. `quiet` nodes and the branches to them are drawn at 35 %; `step` is the hop of the pulse.
  */
 function columnDiagram(beamFrame, { width, height, step, pulseFrame, quiet = [], glow }) {

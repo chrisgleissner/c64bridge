@@ -1,4 +1,4 @@
-// A small Chrome DevTools Protocol client for rendering the video page headlessly (DESIGN.md 4.1).
+// A small Chrome DevTools Protocol client for rendering the video page headlessly (SPEC.md section 7.1).
 //
 // Chrome is started and ended only through its process handle. `close()` asks the browser to quit and kills the
 // handle if it does not.

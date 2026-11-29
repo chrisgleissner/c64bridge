@@ -1,4 +1,4 @@
-// Shot `tour` (ROUND2.md W2a): PETSCII, a Pulse Guard sprite, RAM, a disk directory and BASIC help.
+// Shot `tour` (SCRIPT.md): PETSCII, a Pulse Guard sprite, RAM, a disk directory and BASIC help.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

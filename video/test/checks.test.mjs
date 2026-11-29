@@ -1,4 +1,4 @@
-// Every acceptance check of DESIGN.md section 11 passes on a good input and fails on a deliberately broken one.
+// Every acceptance check of SPEC.md section 11.1 passes on a good input and fails on a deliberately broken one.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

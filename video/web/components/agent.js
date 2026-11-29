@@ -4,7 +4,7 @@ import { easeOut, progress } from "../lib/ease.js";
 import { wrapWords } from "../lib/json.js";
 import { toolName } from "../lib/trace.js";
 
-/** The full cut's panel entrance: 15 frames, 24 px from the right, with a fade (ROUND2.md section 3). */
+/** The full cut's panel entrance: 15 frames, 24 px from the right, with a fade (SPEC.md section 7.5). */
 export const ENTER_FRAMES = 15;
 export const ENTER_SLIDE = 24;
 
@@ -17,7 +17,7 @@ export function enter(t) {
 let entrance = "wipe";
 export const setEntrance = (cut) => (entrance = cut === "full" ? "enter" : "wipe");
 
-/** How text appears: in the Short, the 6-frame wipe (DESIGN.md 7.4); in the full cut, `enter`. */
+/** How text appears: in the Short, the 6-frame wipe (SPEC.md section 7.5); in the full cut, `enter`. */
 export function wipe(t, frames = 6) {
   if (entrance === "enter") return enter(t);
   const open = progress(t + 1, 0, frames);
