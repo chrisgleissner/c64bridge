@@ -34,7 +34,7 @@ import {
 const graphicsDescriptorIndex = buildDescriptorIndex(graphicsModule);
 
 const captureFrameArgsSchema = objectSchema({
-  description: "Capture video frames; uses a running stream, else starts one (not in read-only).",
+  description: "Capture frames; reuses a running stream, else starts one (write).",
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({
