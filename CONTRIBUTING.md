@@ -404,9 +404,12 @@ at release time, so you don't need to edit it.
 
 ## Using AI tools
 
-AI tools are welcome, and this project is largely developed with them. You
-are still the author: you must understand the change and be able to explain
-it in review. The rules below are current as of **November 2026** and will be
+AI-assisted development is strongly encouraged. C64 Bridge exists so that AI
+agents can build software for the C64, and the project itself is developed
+the same way: most of its code, tests and documentation were written with AI
+coding agents. Using one is the expected way to contribute here, and the
+rules below describe how to do it well. You are still the author: you must
+understand the change and be able to explain it in review. The rules below are current as of **November 2026** and will be
 updated as models change.
 
 The model table applies to changes that need an issue first (see
