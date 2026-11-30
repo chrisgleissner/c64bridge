@@ -8,6 +8,7 @@
     "c64_program.batch_run": 1536,
     "c64_program.bundle_run": 944,
     "c64_program.cross_platform_greeting": 1237,
+    "c64_program.lint": 276,
     "c64_memory.read": 320,
     "c64_memory.write": 748,
     "c64_memory.read_screen": 69,
