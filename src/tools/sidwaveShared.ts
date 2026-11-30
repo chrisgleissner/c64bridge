@@ -20,6 +20,7 @@ import { cancelledResult, type ToolExecutionContext, type ToolRunResult } from "
 import {
   arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema,
 } from "./schema.js";
+import { SFX_PRESETS } from "./sidwaveSfxPresets.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult } from "./errors.js";
 import { jsonResult } from "./responses.js";
 import type { ToolEffect } from "./access.js";
@@ -37,7 +38,7 @@ export type Args = {
   budgetCycles?: number; budgetBytes?: number; allowChanges?: boolean; level?: "T0" | "T1" | "A0" | "A1"; ladder?: boolean;
   songlengthsPath?: string; stilPath?: string; hvscDir?: string; hvscPath?: string; sidIdPath?: string; style?: string;
   profile?: string; root?: string; cycleBudget?: number; bars?: number; voice?: number; target?: number; bass?: number;
-  drums?: number; section?: string; after?: string; at?: number; harmony?: "arp" | "line"; instrument?: string; driverPath?: string;
+  drums?: number; section?: string; after?: string; at?: number; harmony?: "arp" | "line"; instrument?: string; driverPath?: string; preset?: string; effect?: number;
 };
 export type ArgName = keyof Args;
 
@@ -124,6 +125,8 @@ export const PROPERTIES: { [K in ArgName]-?: Schema<unknown> } = {
   cycleBudget: int(1),
   bars: int(1, 1024),
   voice: int(1, 24),
+  preset: text({ enum: SFX_PRESETS, description: "Effect preset." }),
+  effect: int(0, 31, "Effect index."),
   target: int(1, 24),
   bass: int(1, 24),
   drums: int(1, 24),

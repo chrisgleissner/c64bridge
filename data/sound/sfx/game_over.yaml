@@ -1,0 +1,11 @@
+# SFX preset: game_over. Four falling pulse notes with a long release. About 70 play calls.
+effects:
+  game_over:
+    priority: 15
+    steps:
+      - { freq: G4, wave: pulse, pulse: 0.5, adsr: [0, 6, 12, 9] }
+      - { freq: G4, wait: 10 }
+      - { freq: E4, wait: 10 }
+      - { freq: C4, wait: 10 }
+      - { freq: G3, wait: 20 }
+      - { gate: false, wait: 20 }

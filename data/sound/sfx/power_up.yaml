@@ -1,0 +1,14 @@
+# SFX preset: power_up. A rising pulse arpeggio of four notes, repeated higher. About 26 play calls.
+effects:
+  power_up:
+    priority: 9
+    steps:
+      - { freq: C5, wave: pulse, pulse: 0.4, adsr: [0, 0, 13, 5] }
+      - { freq: C5, wait: 2 }
+      - { freq: E5, wait: 2 }
+      - { freq: G5, wait: 2 }
+      - { freq: C6, wait: 2 }
+      - { freq: E6, wait: 2 }
+      - { freq: G6, wait: 2 }
+      - { freq: C7, wait: 4 }
+      - { gate: false, wait: 8 }

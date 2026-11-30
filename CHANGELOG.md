@@ -10,6 +10,8 @@
 - `c64_test` op `run_scenario` (VICE): frame-synced test scenarios. Joystick and keyboard input, assertions (memory as u8, u16 or BCD by address or label, screen text, sprite position and enable, picture hash) and PNG captures keyed by frame number; the frame clock is a label or a raster line; results list the failing frames with expected and observed values and are identical from run to run
 - resource `c64://gamedev/test-hook`: the test-hook contract (frame counter, joystick bytes, input tape) with its assembler include
 - the `game-development` skill describes `c64_test` scenarios
+- `c64_sound` op `audition_sfx`: plays one game sound effect once on the active backend (a preset or an effect of a score) and reports the measured cycles per `sfx` call
+- eight sound effect presets as SIDWave score fragments in `data/sound/sfx`: shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over
 
 ## 1.5.1 - 2026-11-28
 

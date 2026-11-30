@@ -1,0 +1,11 @@
+# SFX preset: explosion. A noise burst that drops in pitch and decays. About 36 play calls.
+effects:
+  explosion:
+    priority: 12
+    steps:
+      - { freq: 520, wave: noise, adsr: [0, 9, 10, 9], filter: off, wait: 3 }
+      - { freq: 340, wait: 4 }
+      - { freq: 220, wait: 6 }
+      - { freq: 140, wait: 8 }
+      - { freq: 90, wait: 8 }
+      - { gate: false, wait: 7 }

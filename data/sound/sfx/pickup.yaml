@@ -1,0 +1,9 @@
+# SFX preset: pickup. Two rising triangle notes. About 12 play calls.
+effects:
+  pickup:
+    priority: 6
+    steps:
+      - { freq: C6, wave: triangle, adsr: [0, 0, 15, 3] }
+      - { freq: C6, wait: 4 }
+      - { freq: G6, wait: 5 }
+      - { gate: false, wait: 3 }

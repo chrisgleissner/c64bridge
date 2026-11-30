@@ -1,0 +1,9 @@
+# SFX preset: hit. A short low noise thud with a falling pulse tone. About 10 play calls.
+effects:
+  hit:
+    priority: 10
+    steps:
+      - { freq: 260, wave: noise, adsr: [0, 4, 0, 4], filter: off, wait: 2 }
+      - { freq: 150, wave: pulse, pulse: 0.5, adsr: [0, 4, 6, 4] }
+      - { freq: 110, wait: 3 }
+      - { gate: false, wait: 4 }

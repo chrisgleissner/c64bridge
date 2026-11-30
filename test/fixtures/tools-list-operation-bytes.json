@@ -37,6 +37,7 @@
     "c64_sound.analyze": 343,
     "c64_sound.record_analyze": 173,
     "c64_sound.render": 219,
+    "c64_sound.audition_sfx": 287,
     "c64_sound.extract_instruments": 387,
     "c64_sound.formats": 63,
     "c64_sound.inspect": 92,
@@ -151,7 +152,7 @@
   "tools": {
     "c64_program": 2008,
     "c64_memory": 1852,
-    "c64_sound": 5177,
+    "c64_sound": 4948,
     "c64_system": 1528,
     "c64_select_backend": 736,
     "c64_graphics": 1451,
