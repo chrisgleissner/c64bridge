@@ -2,7 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseTimeline } from "../src/testing/scenario.js";
 import { evaluateAssert } from "../src/testing/assertions.js";
-import { analyzeCapturedAudio, countClicks, observeRegisters } from "../src/audio/audioAssertion.js";
+import { analyzeCapturedAudio, countClicks, observeRegisters, unsupportedAudioFields } from "../src/audio/audioAssertion.js";
 
 const RATE = 48000;
 
@@ -89,15 +89,49 @@ test("sample source: a tone is active at its peak level, silence is inactive", a
 });
 
 test("sample source: isolated impulses count as clicks, waveform edges do not", async () => {
-  assert.equal(countClicks(square(0.2, 200, 0.6)), 0, "square wave edges");
-  assert.equal(countClicks(sine(0.2, 1000, 0.8)), 0, "sine");
+  assert.equal(countClicks(square(0.2, 200, 0.6), RATE), 0, "square wave edges");
+  assert.equal(countClicks(sine(0.2, 1000, 0.8), RATE), 0, "sine");
   const clicked = sine(0.4, 300, 0.1);
   for (const at of [3000, 9000, 15000]) clicked[at] = 0.9; // one-sample spikes
-  assert.equal(countClicks(clicked), 3);
+  assert.equal(countClicks(clicked, RATE), 3);
   const outcome = await run({ clicksMax: 2 }, observer(voice1(), { samples: clicked, sampleRate: RATE }));
   assert.equal(outcome.passed, false);
   assert.equal(outcome.observed.clicks, 3);
   assert.equal((await run({ clicksMax: 3 }, observer(voice1(), { samples: clicked, sampleRate: RATE }))).passed, true);
+});
+
+test("clicks are counted the same at 44.1 and 48 kHz", () => {
+  for (const rate of [44100, 48000]) {
+    const at = (ms) => Math.round((ms * rate) / 1000);
+    const make = (seconds, hz, amplitude) => Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => amplitude * Math.sin((2 * Math.PI * hz * i) / rate));
+    const clicked = make(0.4, 300, 0.1);
+    for (const ms of [50, 150, 250]) clicked[at(ms)] = 0.9;
+    assert.equal(countClicks(clicked, rate), 3, `${rate} Hz`);
+    const edges = Float32Array.from({ length: Math.round(0.3 * rate) }, (_, i) => (Math.floor((i * 100) / rate) % 2 === 0 ? 0.6 : -0.6));
+    assert.equal(countClicks(edges, rate), 0, `${rate} Hz square`);
+  }
+});
+
+test("click counting takes linear time: a 20 s capture is analysed in well under a second of CPU", () => {
+  const samples = sine(20, 220, 0.3);
+  samples[1000] = 0.95;
+  const before = process.cpuUsage();
+  assert.equal(countClicks(samples, RATE), 1);
+  const used = process.cpuUsage(before);
+  assert.ok((used.user + used.system) / 1000 < 1000, `${(used.user + used.system) / 1000} ms`);
+});
+
+test("voice 3 off ($D418 bit 7) silences voice 3 unless it is routed through the filter", () => {
+  const voice3 = (extra) => registers({ 15: 0x10, 18: 0x41, 0x18: 0x8f, ...extra });
+  assert.equal(observeRegisters(voice3({}), 3).active, false);
+  assert.equal(observeRegisters(voice3({ 0x17: 0x04 }), 3).active, true);
+  assert.equal(observeRegisters(voice3({ 0x18: 0x0f }), 3).active, true);
+});
+
+test("backend-dependent fields are named for rejection", () => {
+  assert.deepEqual(unsupportedAudioFields({ clicksMax: 0, voice: 1, active: true }, "vice"), ["clicksMax"]);
+  assert.deepEqual(unsupportedAudioFields({ clicksMax: 0, voice: 1, active: true }, "hardware"), ["voice"]);
+  assert.deepEqual(unsupportedAudioFields({ active: true, levelMin: 5 }, "vice"), []);
 });
 
 test("sample source: a voice cannot be separated from the mix", async () => {

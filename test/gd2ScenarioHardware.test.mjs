@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Cpu6502 } from "../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { HardwareScenarioDriver } from "../src/testing/scenarioRunnerHardware.js";
+import { evaluateAssert } from "../src/testing/assertions.js";
 import { ScenarioValidationError, parseTimeline, runScenario } from "../src/testing/scenario.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { context, withMocks } from "./helpers/gd2Mocks.mjs";
@@ -454,6 +455,33 @@ test("c64u mock: the server port is closed when the run fails, and no loopback n
       }, context(proxy, "c64u"));
       assert.equal(result.isError, undefined, JSON.stringify(result.content));
       assert.equal(result.structuredContent.data.notes, undefined);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: audio assertions analyse captured audio, reject voice, and need a capture source", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client) => {
+      const rate = 48000;
+      const tone = Float32Array.from({ length: 4800 }, (_, i) => 0.4 * Math.sin((2 * Math.PI * 440 * i) / rate));
+      let captures = 0;
+      const make = (captureAudio) => new HardwareScenarioDriver(client, {
+        program: fs.readFileSync(built.prgPath), symbols: new Map(), now: () => 0, sleep: async () => {}, ...(captureAudio ? { captureAudio } : {}),
+      });
+      const plan = (audio) => parseTimeline([{ frame: 1, assert: [{ audio }] }], 10);
+      // No capture source: rejected before the machine is touched.
+      await assert.rejects(() => make().start({ mode: "tolerance", steps: plan({ active: true }), actions: new Map(), asserts: [], lastFrame: 1, frames: [1] }), (error) => error.path === "$.timeline[0].assert[0].audio");
+      // voice cannot be measured from captured audio.
+      await assert.rejects(() => make(async () => ({ samples: tone, sampleRate: rate })).start({ mode: "tolerance", steps: plan({ voice: 1, active: true }), actions: new Map(), asserts: [], lastFrame: 1, frames: [1] }), (error) => error.path === "$.timeline[0].assert[0].audio.voice");
+      // The observer analyses the mocked capture and never reads $D400.
+      const driver = make(async () => { captures += 1; return { samples: tone, sampleRate: rate }; });
+      const outcome = await evaluateAssert({ audio: { active: true, levelMin: 35, clicksMax: 0 } }, driver.observer, new Map());
+      assert.equal(outcome.passed, true, JSON.stringify(outcome));
+      assert.equal(captures, 1);
+      assert.equal(outcome.observed.source, "samples");
     });
   } finally {
     fs.rmSync(built.dir, { recursive: true, force: true });

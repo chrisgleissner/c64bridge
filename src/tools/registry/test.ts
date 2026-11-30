@@ -38,6 +38,7 @@ import { parseMachineProfile, takeMachineArg, withMachineProfile } from "../../m
 import type { MachineObserver } from "../../testing/assertions.js";
 import { MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
+import { stereoToCenteredMono } from "../../audio/record_and_analyze_audio.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
@@ -382,6 +383,11 @@ async function execute(
       symbols,
       ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
+      // The same audio stream that c64_sound capture_samples reads; never the SID registers over DMA.
+      captureAudio: async () => {
+        const capture = await ctx.client.captureSamples({ count: 12_000, ...(ctx.signal ? { signal: ctx.signal } : {}) });
+        return { samples: stereoToCenteredMono(capture.samples), sampleRate: capture.sampleRateHz };
+      },
     });
     const { value: result, server } = await withScenarioServer(parsed.server, () => runScenario(hardwareSteps, driver, common));
     return { result, notes: [...notes, ...driver.notes], ...(server ? { server } : {}) };
