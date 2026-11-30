@@ -148,7 +148,8 @@ A sample player that reads from Ultimate memory (normally the REU area). Enable 
 | `+$11..$13` / `+$15..$17` | repeat-A / repeat-B position, high byte first |
 | `+$1F` | bit 0 = 1 clears this voice's IRQ; `$FF` clears all voices' IRQs |
 
-- Reads: even offsets return the IRQ status bits of all voices, odd offsets `$10`.
+- Reads: even offsets return the IRQ status bits of all voices, odd offsets `$10`. (`fpga/io/sampler/vhdl_source/sampler_regs.vhd`). The voice registers are write-only, so there is no read-back check.
+- Detecting the sampler: one read of `$10` proves nothing. With `Map Ultimate Audio $DF20-DFFF` = `Disabled` the area is open bus: the value read is whatever the C64 bus carries, and it is `$10` now and then. Measured by RunStopRestored on a C64 Ultimate, firmware 1.2.1, mapping off: 65,536 reads of `$DF21` returned `$10` 34, 43 and 37 times in three runs, 65,536 reads of `$DF23` 58, 37 and 36 times (about 1 read in 1,500), never twice in a row. With the mapping on, all reads returned `$10`. A start-up check that waits for one `$10` therefore passes about every second time with the mapping off, and the program then plays silently. Require many reads in a row, for example 256 reads of `$DF21` and `$DF23`, all `$10`; that separated the two cases every time.
 - The end-of-sample interrupt (control bit 2) drives the C64 IRQ line (`slot_to_io_bridge.vhd:35,51`); clear it at `+$1F`. Not verified on hardware.
 - Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits and the length 24 bits (`sampler2.vhd:175-225`, `sampler_pkg.vhd`).
 - No register returns the current play position. A program that streams must time its refills from the sample rate or from the end-of-sample interrupt.
