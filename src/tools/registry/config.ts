@@ -300,8 +300,8 @@ const configOperations: GroupedOperationConfig[] = [
     op: "write_cfg",
     schema: {
       type: "object",
-      description: "Write the sidecar .cfg next to a PRG for a machine profile.",
-      properties: { op: { const: "write_cfg" }, machine: MACHINE_ARG_SCHEMA, prgPath: { type: "string" } },
+      description: "Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg.",
+      properties: { op: { const: "write_cfg" }, machine: MACHINE_ARG_SCHEMA, prgPath: { type: "string" }, overwrite: { type: "boolean" } },
       required: ["op", "machine", "prgPath"],
       additionalProperties: false,
     },
@@ -309,7 +309,7 @@ const configOperations: GroupedOperationConfig[] = [
       const profile = parseMachineProfile(rawArgs.machine);
       const prgPath = rawArgs.prgPath;
       if (typeof prgPath !== "string" || prgPath.length === 0) throw new ToolValidationError("prgPath must be a non-empty string.", { path: "$.prgPath" });
-      const written = writeCfgFile(prgPath, profile);
+      const written = writeCfgFile(prgPath, profile, rawArgs.overwrite === true);
       return jsonResult({ path: written.path, text: written.text, warnings: written.warnings, unsupported: written.unsupported }, { success: true });
     },
   },

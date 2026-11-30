@@ -517,7 +517,7 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 | `shuffle` | Run each PRG/CRT found, optionally capturing the screen. | — | `root="/"`, `extensions=["prg","crt"]`, `durationMs=5000`, `captureScreen=true`, `maxPrograms=10`, `outputPath`, `resetDelayMs=100` | ✅ | ✅ |  |
 | `snapshot` | Snapshot configuration to disk. | `path` | — | ✅ | ✅ | ✅ |
 | `version` | Fetch firmware version details. | — | — | ✅ | ✅ | ✅ |
-| `write_cfg` | Write the sidecar .cfg next to a PRG for a machine profile. | `machine`, `prgPath` | — | ✅ | ✅ | ✅ |
+| `write_cfg` | Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. | `machine`, `prgPath` | `overwrite` | ✅ | ✅ | ✅ |
 | `write_debugreg` | Write a hex value to the Ultimate debug register ($D7FF). | `value` | — | ✅ |  |  |
 
 #### c64_debug
@@ -652,7 +652,7 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `cross_platform_greeting` | Greet on the configured backends with screenshots and verification. Supports verification. | — | `platforms`, `messageTemplate="HAVE A GREAT DAY, {PLATFORM}!"`, `verify=true`, `captureScreenshot=true`, `outputPath`, `restoreActiveBackend=true`, `timeoutMs=1500`, `pollIntervalMs=100` | ✅ | ✅ | ✅ |
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
 | `run_crt` | Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). | `path` | `location` | ✅ | ✅ |  |
-| `run_prg` | Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile and restores the configuration afterwards. | `path` | `location`, `symbolsFile`, `machine` | ✅ | ✅ | ✅ |
+| `run_prg` | Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). | `path` | `location`, `symbolsFile`, `machine` | ✅ | ✅ | ✅ |
 | `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
 

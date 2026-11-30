@@ -11,7 +11,7 @@ export async function pruneRunArtifacts(): Promise<void> {
   const root = join(stateRootDir(), "runs");
   await fs.mkdir(root, { recursive: true });
   const entries = await fs.readdir(root, { withFileTypes: true });
-  const runs = await Promise.all(entries.filter((entry) => entry.isDirectory() && /^(batch|shuffle|cycle|scenario)_/.test(entry.name)).map(async (entry) => {
+  const runs = await Promise.all(entries.filter((entry) => entry.isDirectory() && /^(batch|shuffle|cycle|scenario|profile)_/.test(entry.name)).map(async (entry) => {
     const path = join(root, entry.name);
     try {
       const stat = await fs.stat(path);

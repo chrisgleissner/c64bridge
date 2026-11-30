@@ -2016,10 +2016,16 @@ export class ViceBackend implements C64Facade {
       const inventory = await this.configsList() as { categories: Array<{ items: string[] }> };
       return this.withClient(async (client) => {
         const values: Record<string, string | number> = {};
+        const unavailable: string[] = [];
         for (const name of inventory.categories[0]!.items) {
-          values[name] = (await client.resourceGet(name)).value;
+          // A VICE build can lack a resource (for example Sid5AddressStart): skip it and say so.
+          try {
+            values[name] = (await client.resourceGet(name)).value;
+          } catch {
+            unavailable.push(name);
+          }
         }
-        return values;
+        return unavailable.length > 0 ? { ...values, _unavailable: unavailable } : values;
       });
     }
     assertAllowedViceResource(item);

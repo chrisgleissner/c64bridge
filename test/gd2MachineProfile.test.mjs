@@ -11,7 +11,7 @@ import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { configModuleGroup } from "../src/tools/registry/config.js";
 import { programModule } from "../src/tools/registry/program.js";
 import { testModuleGroup } from "../src/tools/registry/test.js";
-import { parseMachineProfile, planUltimateProfile, planViceProfile, renderCfg } from "../src/machineProfile.js";
+import { withMachineProfile, parseMachineProfile, planUltimateProfile, planViceProfile, renderCfg } from "../src/machineProfile.js";
 
 const config = (client, id, args) => configModuleGroup.invoke("c64_config", { ...args }, context(client, id));
 const program = (client, id, args) => programModule.invoke("c64_program", { ...args }, context(client, id));
@@ -42,6 +42,8 @@ test("parseMachineProfile names the JSON path of each defect", () => {
   bad({ reu: { sizeMb: 1, extra: 1 } }, "$.machine.reu.extra");
   bad({ commandInterface: "yes" }, "$.machine.commandInterface");
   bad({ sids: [{ address: 0xd401 }] }, "$.machine.sids[0].address");
+  bad({ sids: [{ address: "$D800" }] }, "$.machine.sids[0].address");
+  bad({ sids: [{ address: "$DC00" }] }, "$.machine.sids[0].address");
   bad({ sids: [{ address: "$D400" }, { address: 0xd400 }] }, "$.machine.sids[1].address");
   bad({ videoStandard: "SECAM" }, "$.machine.videoStandard");
   bad({ turbos: 1 }, "$.machine.turbos");
@@ -106,7 +108,7 @@ test("c64u mock: apply_profile writes the items and restoring its snapshot retur
   });
 });
 
-test("c64u mock: run_prg with machine applies the profile during the run and restores it afterwards", async () => {
+test("c64u mock: run_prg with machine keeps the profile and returns a handle whose restore equals the snapshot", async () => {
   const { dir, prg } = tempPrg();
   try {
     await withMocks("c64u", async (client, _vice, c64u) => {
@@ -114,18 +116,20 @@ test("c64u mock: run_prg with machine applies the profile during the run and res
       const result = await program(client, "c64u", { op: "run_prg", path: prg, location: "host", machine: profile });
       assert.ok(!result.isError, JSON.stringify(result.content));
       assert.equal(c64u.state.runCount, 1);
-      assert.deepEqual(c64u.state.configs, before, "configuration read after the run equals the snapshot");
-      const written = c64u.state.configWrites.map((write) => write.payload ?? write);
-      assert.ok(JSON.stringify(written).includes("16 MB"), "the profile was written before the run");
-      assert.equal(data(result).machine.restored, true);
-      assert.deepEqual(data(result).machine.unsupported, []);
+      assert.equal(c64u.state.configs["C64 and Cartridge Settings"]["REU Size"], "16 MB", "the profile stays while the program runs");
+      const { machine } = data(result);
+      assert.equal(machine.restored, false);
+      assert.ok(fs.existsSync(machine.restoreHandle));
+      assert.match(result.content.at(-1).text, /call c64_config restore with path .* when done/);
+      await config(client, "c64u", { op: "restore", path: machine.restoreHandle });
+      assert.deepEqual(c64u.state.configs, before, "configuration after the restore equals the snapshot");
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("c64u mock: a failing run_prg still restores the configuration", async () => {
+test("c64u mock: a run_prg whose start fails restores the configuration", async () => {
   await withMocks("c64u", async (client, _vice, c64u) => {
     const before = clone(c64u.state.configs);
     // A device path: the mock has no PUT /v1/runners:run_prg, so the runner fails after the profile was applied.
@@ -136,21 +140,16 @@ test("c64u mock: a failing run_prg still restores the configuration", async () =
   });
 });
 
-test("c64u mock: an unreachable restore reports the snapshot file", async () => {
-  const { dir, prg } = tempPrg();
-  try {
-    await withMocks("c64u", async (client) => {
-      const original = client.configBatchUpdate.bind(client);
-      let calls = 0;
-      client.configBatchUpdate = async (payload) => (++calls === 1 ? original(payload) : { success: false, details: { message: "boom" } });
-      await assert.rejects(
-        () => program(client, "c64u", { op: "run_prg", path: prg, location: "host", machine: { reu: { sizeMb: 1 } } }),
-        /restoring the configuration failed.*c64_config restore from .*snapshot\.json/s,
-      );
-    });
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+test("c64u mock: a failing restore after a bounded run reports the snapshot file", async () => {
+  await withMocks("c64u", async (client) => {
+    const original = client.configBatchUpdate.bind(client);
+    let calls = 0;
+    client.configBatchUpdate = async (payload) => (++calls === 1 ? original(payload) : { success: false, details: { message: "boom" } });
+    await assert.rejects(
+      () => withMachineProfile({ reu: { sizeMb: 1 } }, context(client, "c64u"), async () => ({ content: [] })),
+      /restoring the configuration failed.*c64_config restore from .*snapshot\.json/s,
+    );
+  });
 });
 
 test("an invalid machine entry is rejected before anything is written", async () => {
@@ -201,12 +200,15 @@ test("VICE mock: apply_profile writes resources, lists unsupported entries and t
   });
 });
 
-test("VICE mock: run_prg with machine restores the resources after the run", async () => {
+test("VICE mock: run_prg with machine keeps the resources until the handle is restored", async () => {
   const { dir, prg } = tempPrg();
   try {
     await withMocks("vice", async (client) => {
       const result = await program(client, "vice", { op: "run_prg", path: prg, machine: { reu: { sizeMb: 4 }, turbo: 8 } });
       assert.ok(!result.isError, JSON.stringify(result.content));
+      assert.equal((await client.viceResourceGet("REU")).value, 1, "kept while the program runs");
+      assert.equal((await client.viceResourceGet("REUsize")).value, 4096);
+      await config(client, "vice", { op: "restore", path: data(result).machine.restoreHandle });
       assert.equal((await client.viceResourceGet("REU")).value, 0);
       assert.equal((await client.viceResourceGet("REUsize")).value, 512);
       assert.deepEqual(data(result).machine.unsupported.map((entry) => entry.item), ["turbo"]);
@@ -250,16 +252,16 @@ test("real VICE: the REU probe reports the requested size, Command Interface and
       await delay(2_000);
       assert.equal(await probe(), "000001", "no REU: result 0, done flag set");
 
-      // apply_profile persists until restored, so the program started afterwards sees the REU.
-      const applied = await call("c64_config", { op: "apply_profile", machine: { reu: { sizeMb: 4 }, commandInterface: true, turbo: 8 } });
-      assert.deepEqual(applied.unsupported.map((entry) => entry.item), ["turbo", "commandInterface"]);
-      await call("c64_program", { op: "run_prg", path: prgPath });
+      // run_prg with machine keeps the profile and returns a handle, so the program sees the REU while it runs.
+      const started = await call("c64_program", { op: "run_prg", path: prgPath, machine: { reu: { sizeMb: 4 }, commandInterface: true, turbo: 8 } });
+      assert.deepEqual(started.machine.unsupported.map((entry) => entry.item), ["turbo", "commandInterface"]);
+      assert.equal(started.machine.restored, false);
       await delay(2_000);
       assert.equal(await probe(), "400001", "4 MB = 64 banks");
-      await call("c64_config", { op: "restore", path: applied.snapshotPath });
+      await call("c64_config", { op: "restore", path: started.machine.restoreHandle });
       assert.equal(await resource("REU"), initial.reu);
       assert.equal(await resource("REUsize"), initial.size);
-      assert.deepEqual((await call("c64_config", { op: "diff", path: applied.snapshotPath })).diff, {});
+      assert.deepEqual((await call("c64_config", { op: "diff", path: started.machine.restoreHandle })).diff, {});
 
       // run_scenario with machine: the profile covers the whole bounded run, then the resources are restored.
       for (const sizeMb of [1, 16]) {
@@ -276,4 +278,58 @@ test("real VICE: the REU probe reports the requested size, Command Interface and
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("CPU Speed is sent as the label the device reports, with its padding", () => {
+  const plan = planUltimateProfile({ turbo: 4 }, { u64: "U64 Specific Settings", all: [], speeds: ["1", " 2", " 4", "48"] });
+  assert.equal(plan.settings["U64 Specific Settings"]["CPU Speed"], " 4");
+  assert.equal(planUltimateProfile({ turbo: 4 }, { u64: "U64 Specific Settings", all: [] }).settings["U64 Specific Settings"]["CPU Speed"], "4");
+});
+
+test("write_cfg checks the PRG and the directory and refuses to overwrite without overwrite: true", async () => {
+  const { dir, prg } = tempPrg();
+  try {
+    await withMocks("c64u", async (client) => {
+      const machine = { turbo: 8 };
+      await assert.rejects(() => config(client, "c64u", { op: "write_cfg", prgPath: path.join(dir, "missing.prg"), machine }), /existing file/);
+      await assert.rejects(() => config(client, "c64u", { op: "write_cfg", prgPath: path.join(dir, "nodir", "x.prg"), machine }), /Directory of prgPath/);
+      await config(client, "c64u", { op: "write_cfg", prgPath: prg, machine });
+      await assert.rejects(() => config(client, "c64u", { op: "write_cfg", prgPath: prg, machine: { turbo: 16 } }), /overwrite: true/);
+      assert.match(fs.readFileSync(path.join(dir, "probe.cfg"), "utf8"), /CPU Speed=8/);
+      await config(client, "c64u", { op: "write_cfg", prgPath: prg, machine: { turbo: 16 }, overwrite: true });
+      assert.match(fs.readFileSync(path.join(dir, "probe.cfg"), "utf8"), /CPU Speed=16/);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed start whose restore also fails names the snapshot path and says the restore failed", async () => {
+  await withMocks("c64u", async (client) => {
+    const original = client.configBatchUpdate.bind(client);
+    let calls = 0;
+    client.configBatchUpdate = async (payload) => (++calls === 1 ? original(payload) : { success: false, details: { message: "boom" } });
+    const result = await program(client, "c64u", { op: "run_prg", path: "//USB0/x.prg", machine: { reu: { sizeMb: 1 } } });
+    assert.ok(result.isError);
+    assert.match(result.content.at(-1).text, /restoring the configuration failed.*c64_config restore from .*snapshot\.json/s);
+    assert.equal(result.metadata.machine.restored, false);
+  });
+});
+
+test("run_scenario refuses machine together with snapshot", async () => {
+  await withMocks("vice", async (client) => {
+    await assert.rejects(
+      () => testModuleGroup.invoke("c64_test", { op: "run_scenario", machine: { reu: { sizeMb: 1 } }, snapshot: "s.vsf", program: {}, frameClock: { rasterLine: 1 }, maxFrames: 2, timeline: [] }, context(client, "vice")),
+      /cannot be combined with snapshot/,
+    );
+  });
+});
+
+test("VICE configGet skips a resource the build lacks and lists it", async () => {
+  await withMocks("vice", async (client, vice) => {
+    vice.removeResource("Sid8AddressStart");
+    const all = await client.configGet("VICE");
+    assert.ok(all.SidStereo !== undefined);
+    assert.deepEqual(all._unavailable, ["Sid8AddressStart"]);
+  });
 });

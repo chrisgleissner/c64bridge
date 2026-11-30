@@ -6,7 +6,7 @@
 // as `unsupported` with the reason; they are never applied silently.
 import fs from "node:fs";
 import path from "node:path";
-import { ToolExecutionError, ToolValidationError } from "./tools/errors.js";
+import { ToolError, ToolExecutionError, ToolValidationError } from "./tools/errors.js";
 import type { ToolExecutionContext, ToolRunResult } from "./tools/types.js";
 import { writeConfigSnapshot } from "./tools/meta/config.js";
 import { metaModule } from "./tools/meta/index.js";
@@ -43,10 +43,13 @@ function invalid(message: string, field: string): never {
 
 function parseAddress(value: unknown, field: string): number {
   const address = typeof value === "string" && /^\$[0-9a-f]{3,4}$/i.test(value) ? Number.parseInt(value.slice(1), 16) : value;
-  if (typeof address !== "number" || !Number.isInteger(address) || address < 0xd400 || address > 0xdfe0 || address % 0x20 !== 0) {
-    invalid("SID address must be a multiple of $20 from $D400 to $DFE0, as a number or a string such as \"$D420\".", field);
+  const aligned = typeof address === "number" && Number.isInteger(address) && address % 0x20 === 0;
+  // $D800-$DBFF is colour RAM and $DC00-$DDFF holds the CIAs; no SID can be mapped there.
+  const mappable = aligned && ((address >= 0xd400 && address <= 0xd7e0) || (address >= 0xde00 && address <= 0xdfe0));
+  if (!mappable) {
+    invalid("SID address must be a multiple of $20 in $D400-$D7E0 or $DE00-$DFE0, as a number or a string such as \"$D420\".", field);
   }
-  return address;
+  return address as number;
 }
 
 /** Validates the `machine` argument; unknown keys are rejected so that a misspelt entry is not ignored. */
@@ -108,7 +111,7 @@ export interface UltimateStores {
   readonly cartridge?: string;
   /** Names of all stores, for the SID address stores. */
   readonly all: readonly string[];
-  /** CPU Speed labels reported by the device (trimmed), when it reports them. */
+  /** CPU Speed labels exactly as the device reports them (for example " 4" with a leading space), when it reports them. */
   readonly speeds?: readonly string[];
 }
 
@@ -121,12 +124,16 @@ export function planUltimateProfile(profile: MachineProfile, stores: UltimateSto
   if (profile.turbo !== undefined) {
     if (stores.u64 === undefined) missing("turbo", U64_STORES[0]);
     else if (profile.turbo === 1) put(stores.u64, "Turbo Control", "Off");
-    else if (stores.speeds && !stores.speeds.includes(String(profile.turbo))) {
-      unsupported.push({ item: "turbo", reason: `this device offers CPU Speed ${stores.speeds.join(", ")}, not ${profile.turbo}` });
-    } else {
-      // Manual plus CPU Speed works on every product; the registers mode label differs by product.
-      put(stores.u64, "Turbo Control", "Manual");
-      put(stores.u64, "CPU Speed", String(profile.turbo));
+    else {
+      const label = stores.speeds === undefined ? String(profile.turbo) : stores.speeds.find((entry) => entry.trim().replace(/\s*MHz$/i, "") === String(profile.turbo));
+      if (label === undefined) {
+        unsupported.push({ item: "turbo", reason: `this device offers CPU Speed ${stores.speeds!.map((entry) => entry.trim()).join(", ")}, not ${profile.turbo}` });
+      } else {
+        // Manual plus CPU Speed works on every product; the registers mode label differs by product.
+        // The label is sent as the device reports it, including padding.
+        put(stores.u64, "Turbo Control", "Manual");
+        put(stores.u64, "CPU Speed", label);
+      }
     }
   }
   if (profile.videoStandard !== undefined) {
@@ -218,10 +225,20 @@ export function sidecarCfgPath(prgPath: string): string {
   return path.join(parsed.dir, `${parsed.name}.cfg`);
 }
 
-export function writeCfgFile(prgPath: string, profile: MachineProfile) {
-  const target = resolveHostPath(sidecarCfgPath(prgPath), { purpose: "write" });
+export function writeCfgFile(prgPath: string, profile: MachineProfile, overwrite = false) {
+  const source = resolveHostPath(prgPath, { purpose: "read" });
+  if (!fs.existsSync(path.dirname(source))) throw new ToolValidationError(`Directory of prgPath does not exist: ${path.dirname(source)}`, { path: "$.prgPath" });
+  if (!fs.existsSync(source) || !fs.statSync(source).isFile()) throw new ToolValidationError(`prgPath does not name an existing file: ${source}`, { path: "$.prgPath" });
+  const target = resolveHostPath(sidecarCfgPath(source), { purpose: "write" });
   const rendered = renderCfg(profile);
-  fs.writeFileSync(target, rendered.text, { encoding: "utf8" });
+  try {
+    fs.writeFileSync(target, rendered.text, { encoding: "utf8", flag: overwrite ? "w" : "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new ToolValidationError(`${target} exists; pass overwrite: true to replace it.`, { path: "$.overwrite" });
+    }
+    throw error;
+  }
   return { path: target, text: rendered.text, warnings: rendered.warnings, unsupported: rendered.unsupported };
 }
 
@@ -238,7 +255,7 @@ async function planFor(profile: MachineProfile, ctx: ToolExecutionContext): Prom
     // The firmware reports the labels of an enum item next to its current value.
     const reply = object(await ctx.client.configGet(u64, "CPU Speed").catch(() => undefined));
     const entry = object(object(reply?.[u64])?.["CPU Speed"]);
-    if (Array.isArray(entry?.values)) speeds = entry.values.map((value) => String(value).trim().replace(/\s*MHz$/i, ""));
+    if (Array.isArray(entry?.values)) speeds = entry.values.map((value) => String(value));
   }
   return planUltimateProfile(profile, { ...(u64 ? { u64 } : {}), ...(find(CARTRIDGE_STORE) ? { cartridge: find(CARTRIDGE_STORE)! } : {}), all: names, ...(speeds ? { speeds } : {}) });
 }
@@ -249,51 +266,111 @@ export interface ProfileSession {
   readonly unsupported: readonly UnsupportedEntry[];
   /** Restores every item of the snapshot that differs from the device now. Safe to call twice. */
   restore(): Promise<void>;
+  /** Deletes the snapshot directory when this session created it; call only after a successful restore. */
+  discard(): void;
 }
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function failed(result: ToolRunResult, what: string): never {
   const text = result.content.map((entry) => (entry.type === "text" ? entry.text : "")).join(" ").slice(0, 500);
   throw new ToolExecutionError(`${what} failed: ${text}`);
 }
 
+/**
+ * Error path: restores the snapshot. Returns an error that names the original failure and, when the
+ * restore failed too, says so and gives the snapshot path. `snapshotPath` is in the details either way.
+ */
+async function restoreAfterFailure(session: ProfileSession, original: unknown, ctx: ToolExecutionContext): Promise<ToolExecutionError> {
+  let restoreFailure: string | undefined;
+  try {
+    await session.restore();
+    session.discard();
+  } catch (error) {
+    restoreFailure = messageOf(error);
+    ctx.logger.error("Machine profile restore failed", { snapshotPath: session.snapshotPath, error: restoreFailure });
+  }
+  const base = original instanceof ToolError ? original.details ?? {} : {};
+  const message = restoreFailure === undefined
+    ? `${messageOf(original)} (the configuration was restored)`
+    : `${messageOf(original)}. Restoring the configuration also failed: ${restoreFailure}. Restore it with c64_config restore from ${session.snapshotPath}.`;
+  return new ToolExecutionError(message, {
+    details: { ...base, snapshotPath: session.snapshotPath, restored: restoreFailure === undefined, ...(restoreFailure ? { restoreError: restoreFailure } : {}) },
+    cause: original,
+  });
+}
+
 /** Snapshots the affected categories to `snapshotPath` (default: a new run directory) and applies the profile. */
 export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecutionContext, snapshotPath?: string): Promise<ProfileSession> {
   const plan = await planFor(profile, ctx);
   const categories = Object.keys(plan.settings);
-  const file = snapshotPath !== undefined
-    ? resolveHostPath(snapshotPath, { purpose: "write" })
-    : path.join(await createDefaultRunDirectory("profile"), "snapshot.json");
+  const generated = snapshotPath === undefined;
+  const file = generated
+    ? path.join(await createDefaultRunDirectory("profile"), "snapshot.json")
+    : resolveHostPath(snapshotPath, { purpose: "write" });
   // A profile with nothing to apply still writes a snapshot, so that the handle is uniform.
   await writeConfigSnapshot(ctx.client, file, { categories });
   let restored = false;
-  const restore = async () => {
-    if (restored) return;
-    const result = await metaModule.invoke("config_snapshot_and_restore", { action: "restore", path: file }, ctx);
-    if (result.isError) failed(result, `Restoring the configuration from ${file}`);
-    restored = true;
+  const session: ProfileSession = {
+    snapshotPath: file,
+    applied: plan.settings,
+    unsupported: plan.unsupported,
+    async restore() {
+      if (restored) return;
+      const result = await metaModule.invoke("config_snapshot_and_restore", { action: "restore", path: file }, ctx);
+      if (result.isError) failed(result, `Restoring the configuration from ${file}`);
+      restored = true;
+    },
+    discard() {
+      if (generated) fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    },
   };
   if (categories.length > 0) {
-    let outcome: { success: boolean; details?: unknown } | undefined;
+    let failure: unknown;
     try {
-      outcome = await ctx.client.configBatchUpdate(plan.settings);
+      const outcome = await ctx.client.configBatchUpdate(plan.settings);
+      if (!outcome.success) failure = new ToolExecutionError("The device refused the machine profile", { details: { result: outcome.details as Record<string, unknown> | undefined } });
     } catch (error) {
-      await restore().catch(() => undefined);
-      throw error;
+      failure = error;
     }
-    if (!outcome.success) {
-      await restore().catch(() => undefined);
-      throw new ToolExecutionError("The device refused the machine profile; the configuration was restored.", {
-        details: { snapshotPath: file, result: outcome.details as Record<string, unknown> | undefined },
-      });
-    }
+    if (failure !== undefined) throw await restoreAfterFailure(session, failure, ctx);
   }
-  return { snapshotPath: file, applied: plan.settings, unsupported: plan.unsupported, restore };
+  return session;
 }
 
 export interface MachineRunInfo {
   readonly applied: ProfileSettings;
   readonly unsupported: readonly UnsupportedEntry[];
   readonly restored: boolean;
+  /** Snapshot path to pass to c64_config restore; present when the profile was kept. */
+  readonly restoreHandle?: string;
+}
+
+/**
+ * Applies the profile, runs `start`, and keeps the profile while the started program runs. The
+ * result carries `restoreHandle`, the snapshot path for `c64_config restore`. The configuration is
+ * restored here only when the start throws or returns an error result.
+ */
+export async function keepMachineProfile(
+  profile: MachineProfile,
+  ctx: ToolExecutionContext,
+  start: () => Promise<ToolRunResult>,
+): Promise<ToolRunResult> {
+  const session = await openMachineProfile(profile, ctx);
+  let result: ToolRunResult;
+  try {
+    result = await start();
+  } catch (error) {
+    throw await restoreAfterFailure(session, error, ctx);
+  }
+  if (result.isError) {
+    const outcome = await restoreAfterFailure(session, new ToolExecutionError("The program did not start"), ctx);
+    const note = (outcome.details as { restored: boolean }).restored
+      ? "Machine profile: the start failed and the configuration was restored."
+      : `Machine profile: the start failed and restoring the configuration failed (${(outcome.details as { restoreError: string }).restoreError}). Restore it with c64_config restore from ${session.snapshotPath}.`;
+    return { ...result, content: [...result.content, { type: "text", text: note }], metadata: { ...(result.metadata ?? {}), machine: { snapshotPath: session.snapshotPath, restored: (outcome.details as { restored: boolean }).restored } } };
+  }
+  return attachMachineInfo(result, { applied: session.applied, unsupported: session.unsupported, restored: false, restoreHandle: session.snapshotPath });
 }
 
 /**
@@ -306,31 +383,28 @@ export async function withMachineProfile(
   run: () => Promise<ToolRunResult>,
 ): Promise<ToolRunResult> {
   const session = await openMachineProfile(profile, ctx);
-  let result: ToolRunResult | undefined;
-  let runError: unknown;
+  let result: ToolRunResult;
   try {
     result = await run();
   } catch (error) {
-    runError = error;
+    throw await restoreAfterFailure(session, error, ctx);
   }
-  let restoreError: unknown;
   try {
     await session.restore();
   } catch (error) {
-    restoreError = error;
-    ctx.logger.error("Machine profile restore failed", { snapshotPath: session.snapshotPath, error: error instanceof Error ? error.message : String(error) });
+    ctx.logger.error("Machine profile restore failed", { snapshotPath: session.snapshotPath, error: messageOf(error) });
+    throw new ToolExecutionError(`The run finished, but restoring the configuration failed: ${messageOf(error)}. Restore it with c64_config restore from ${session.snapshotPath}.`, {
+      details: { snapshotPath: session.snapshotPath, restored: false, restoreError: messageOf(error) },
+    });
   }
-  if (runError !== undefined) throw runError;
-  if (restoreError !== undefined) {
-    throw new ToolExecutionError(`The run finished, but restoring the configuration failed: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}. Restore it with c64_config restore from ${session.snapshotPath}.`);
-  }
-  fs.rmSync(path.dirname(session.snapshotPath), { recursive: true, force: true });
-  return attachMachineInfo(result!, { applied: session.applied, unsupported: session.unsupported, restored: true });
+  session.discard();
+  return attachMachineInfo(result, { applied: session.applied, unsupported: session.unsupported, restored: true });
 }
 
 function attachMachineInfo(result: ToolRunResult, info: MachineRunInfo): ToolRunResult {
   const data = object(result.structuredContent?.data);
-  const note = `Machine profile: ${Object.values(info.applied).reduce((sum, items) => sum + Object.keys(items).length, 0)} item(s) applied and restored`
+  const count = Object.values(info.applied).reduce((sum, items) => sum + Object.keys(items).length, 0);
+  const note = `Machine profile: ${count} item(s) applied${info.restored ? " and restored" : `; call c64_config restore with path ${info.restoreHandle} when done (restoreHandle)`}`
     + (info.unsupported.length > 0 ? `; unsupported: ${info.unsupported.map((entry) => entry.item).join(", ")}` : "") + ".";
   return {
     ...result,

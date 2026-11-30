@@ -820,6 +820,11 @@ export class ViceMockServer {
     ]);
   }
 
+  /** For tests: removes a resource, as a VICE build that lacks it. */
+  removeResource(name: string): void {
+    this.resources.delete(this.resourceKey(name));
+  }
+
   /** Images attached with autostart, and drive CPU resets, as observed by tests. */
   readonly autostarts: Array<{ filename: string; run: boolean; fileIndex: number }> = [];
   readonly driveResets: number[] = [];

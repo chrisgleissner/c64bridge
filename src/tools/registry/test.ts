@@ -187,6 +187,9 @@ const runScenarioOperation = async (args: Record<string, unknown>, ctx: ToolExec
 const handlers: OperationHandlerMap<TestOperationMap> = {
   run_scenario: async (args, ctx) => {
     const { rest, profile } = takeMachineArg(args);
+    if (profile && rest.snapshot !== undefined) {
+      throw new ToolValidationError("machine cannot be combined with snapshot: the VICE snapshot restores its own resources, so the profile would not be in effect. Use a PRG, or apply the profile in the snapshot.", { path: "$.machine" });
+    }
     return profile ? withMachineProfile(profile, ctx, () => runScenarioOperation(rest, ctx)) : runScenarioOperation(rest, ctx);
   },
 };
