@@ -83,6 +83,8 @@
     "c64_graphics.convert_font": 251,
     "c64_graphics.convert_tiles": 412,
     "c64_graphics.import": 352,
+    "c64_graphics.capture_sequence": 309,
+    "c64_graphics.compare_frames": 385,
     "c64_rag.basic": 114,
     "c64_rag.asm": 110,
     "c64_rag.docs": 152,
