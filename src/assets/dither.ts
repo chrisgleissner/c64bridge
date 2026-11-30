@@ -60,16 +60,26 @@ export function quantizeDithered(
         out[i] = transparent;
         continue;
       }
-      let r = work[i * 3]!;
-      let g = work[i * 3 + 1]!;
-      let b = work[i * 3 + 2]!;
+      // A pixel that is exactly a palette colour (for example aspect-ratio padding) is kept and spreads no error.
+      const exact = palette.findIndex(([pr, pg, pb]) => pr === data[i * 4] && pg === data[i * 4 + 1] && pb === data[i * 4 + 2]);
+      if (exact >= 0) {
+        out[i] = exact;
+        continue;
+      }
+      // Clamped to the colour range, so the error stays bounded in out-of-gamut regions.
+      let r = clamp(work[i * 3]!);
+      let g = clamp(work[i * 3 + 1]!);
+      let b = clamp(work[i * 3 + 2]!);
       if (mode === "ordered") {
         const offset = ((BAYER4[y & 3]![x & 3]! + 0.5) / 16 - 0.5) * ORDERED_SPREAD;
         r += offset;
         g += offset;
         b += offset;
       }
-      const index = nearest(palette, clamp(r), clamp(g), clamp(b));
+      r = clamp(r);
+      g = clamp(g);
+      b = clamp(b);
+      const index = nearest(palette, r, g, b);
       out[i] = index;
       if (mode === "diffusion") {
         const [pr, pg, pb] = palette[index]!;

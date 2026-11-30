@@ -237,3 +237,49 @@ test("render_bitmap rejects display false without outputPath and a fileFormat th
   assert.match(mismatch.result.content[0].text, /stores a multicolor bitmap/);
   assert.ok(!fs.existsSync(path.join(dir, "x.koa")));
 });
+
+test("dither keeps a flat palette-grey background flat, also as aspect-ratio padding", async () => {
+  const dir = tmp();
+  // Colour 11 (dark grey) everywhere; the image is square, so preserveAspect pads the 320x200 canvas.
+  await writeImage(path.join(dir, "grey.png"), 100, 100, () => 11);
+  for (const dither of ["ordered", "diffusion"]) {
+    const out = path.join(dir, `g-${dither}.art`);
+    const { result } = await call({ op: "render_bitmap", imagePath: path.join(dir, "grey.png"), format: "hires", display: false, outputPath: out, dither, backgroundColor: 11 });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    const shown = bitmapToIndexed(decodeBitmapFile(fs.readFileSync(out), "artstudio"));
+    assert.ok(shown.pixels.every((value) => value === 11), `${dither}: every pixel stays colour 11`);
+  }
+});
+
+test("diffusion error is clamped: a flat out-of-gamut red (255,0,0) does not accumulate error into other colours", async () => {
+  const dir = tmp();
+  const image = new Jimp({ width: 160, height: 200, color: 0xff0000ff });
+  await image.write(path.join(dir, "red.png"));
+  const out = path.join(dir, "red.art");
+  await call({ op: "render_bitmap", imagePath: path.join(dir, "red.png"), format: "hires", display: false, outputPath: out, dither: "diffusion" });
+  const shown = bitmapToIndexed(decodeBitmapFile(fs.readFileSync(out), "artstudio"));
+  // Every pixel inside the picture area (x 80..239 when padded) is the nearest palette colour, red 8E5029 (index 8).
+  const inside = new Set();
+  for (let y = 0; y < 200; y += 1) for (let x = 80; x < 240; x += 1) inside.add(shown.pixels[y * 320 + x]);
+  assert.deepEqual([...inside], [8]);
+});
+
+test("render_bitmap with display writes the file only after the display succeeded", async () => {
+  const dir = tmp();
+  await writeImage(path.join(dir, "p.png"), 320, 200, bitmapPixel);
+  const out = path.join(dir, "shown.art");
+  const failing = { ...ctx, client: { displayBitmap: async () => ({ success: false, details: { reason: "test" } }) } };
+  const failed = await graphicsModuleGroup.invoke("c64_graphics", { op: "render_bitmap", imagePath: path.join(dir, "p.png"), format: "hires", outputPath: out }, failing);
+  assert.equal(failed.isError, true);
+  assert.ok(!fs.existsSync(out), "no file after a failed display");
+  const working = { ...ctx, client: { displayBitmap: async () => ({ success: true, details: { bank: 0 } }) } };
+  const ok = await graphicsModuleGroup.invoke("c64_graphics", { op: "render_bitmap", imagePath: path.join(dir, "p.png"), format: "hires", outputPath: out }, working);
+  assert.ok(!ok.isError, JSON.stringify(ok.content));
+  assert.equal(fs.statSync(out).size, 9009);
+});
+
+test("convert_tiles has effect write, so no-destructive mode allows it", () => {
+  for (const op of ["convert_sprites", "convert_font", "convert_tiles", "render_bitmap"]) {
+    assert.equal(graphicsModuleGroup.effectOf("c64_graphics", { op }), "write", op);
+  }
+});
