@@ -51,5 +51,60 @@ test("rules limits the checks, cycles adds blocks, bad input is rejected", async
   const unknown = await lint({ source, rules: ["nope"] });
   assert.equal(unknown.isError, true);
   assert.equal((await lint({})).isError, true);
-  assert.equal((await lint({ source: "lda #" })).isError, true);
+});
+
+const HW = `*=$C000
+setup:  sei
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        lda #$01
+        sta $d01a
+        cli
+        rts
+`;
+const VEC = HW.replaceAll("$fffe", "$0314").replaceAll("$ffff", "$0315");
+const rules = async (source) => payload(await lint({ source })).findings.map((f) => f.rule);
+
+test("save and restore are checked per path to RTI", async () => {
+  const balanced = HW + "irq: pha\n bne a\n pla\n asl $d019\n rti\na: pla\n asl $d019\n rti\n";
+  assert.deepEqual(await rules(balanced), []);
+  const oneBad = HW + "irq: pha\n bne a\n pla\n asl $d019\n rti\na: asl $d019\n rti\n";
+  assert.deepEqual(await rules(oneBad), ["irq-no-restore"]);
+  assert.deepEqual(await rules(HW + "irq: asl\n asl $d019\n rti\n"), ["irq-no-save"]);
+});
+
+test("handlers installed through $0314 skip the save checks", async () => {
+  assert.deepEqual(await rules(VEC + "irq: lda #1\n sta $d020\n asl $d019\n pla\n tay\n pla\n tax\n pla\n rti\n"), []);
+  assert.deepEqual(await rules(VEC + "irq: ldx #1\n asl $d019\n jmp $ea81\n"), []);
+});
+
+test("reading $D019 is not an acknowledgement", async () => {
+  assert.deepEqual(await rules(VEC + "irq: lda $d019\n jmp $ea31\n"), ["irq-no-ack"]);
+});
+
+test("ROM rules need a $01 plan that the program set", async () => {
+  assert.deepEqual(await rules("*=$C000\n lda #0\n sta $e000\n sta $a000\n rts\n"), []);
+  assert.deepEqual(await rules("*=$C000\n lda #$37\n sta $01\n lda #0\n sta $a000,x\n rts\n"), ["rom-write"]);
+  assert.deepEqual(await rules("*=$C000\n lda #$35\n sta $01\nloop: jsr $ffd2\n jmp loop\n"), []);
+});
+
+test("SEI is flagged only when no path can release it", async () => {
+  assert.deepEqual(await rules("*=$C000\n sei\n beq x\n cli\nx: rts\n"), []);
+  assert.deepEqual(await rules("*=$C000\n sei\n jsr sub\n rts\nsub: cli\n rts\n"), []);
+  assert.deepEqual(await rules("*=$C000\n sei\n beq x\n nop\nx: rts\n"), ["sei-no-cli"]);
+});
+
+test("findings are capped and assembly errors are findings", async () => {
+  const many = "*=$C000\n lda #$37\n sta $01\n lda #0\n" + " sta $a000\n".repeat(600) + " rts\n";
+  const capped = payload(await lint({ source: many }));
+  assert.equal(capped.count, 500);
+  assert.equal(capped.truncated, true);
+  const bad = await lint({ source: "lda #" });
+  assert.notEqual(bad.isError, true);
+  const result = payload(bad);
+  assert.equal(result.clean, false);
+  assert.equal(result.findings[0].rule, "assembly-error");
+  assert.ok(result.findings[0].line > 0);
 });

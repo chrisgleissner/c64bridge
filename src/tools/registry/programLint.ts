@@ -5,8 +5,8 @@ import { jsonResult } from "../responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
-import { assemblerHostResolvers, diagnosticsDetails } from "../programRunners.js";
-import { LINT_RULES, lintListing, type LintRule } from "../../testing/lint/index.js";
+import { assemblerHostResolvers } from "../programRunners.js";
+import { LINT_RULES, MAX_FINDINGS, lintListing, type LintRule } from "../../testing/lint/index.js";
 import type { GroupedOperationConfig } from "./utils.js";
 
 const MAX_LINT_SOURCE_CHARS = 400_000;
@@ -52,7 +52,12 @@ export const lintOperation: GroupedOperationConfig = {
       }
       const assembled = assembleWithDiagnostics(text!, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
       if (!assembled.ok) {
-        throw new ToolValidationError("Assembly failed", { details: diagnosticsDetails(assembled), path: parsed.path ? "$.path" : "$.source" });
+        const errors = assembled.diagnostics.filter((d) => d.severity === "error");
+        const findings = errors.slice(0, MAX_FINDINGS).map((d) => ({ rule: "assembly-error", file: d.file, line: d.line, message: d.message }));
+        return jsonResult(
+          { clean: false, count: findings.length, findings, ...(errors.length > MAX_FINDINGS || assembled.truncated ? { truncated: true } : {}) },
+          { success: true },
+        );
       }
       const cache = new Map<string, string[] | undefined>();
       const lines = (file: string) => {
@@ -74,6 +79,7 @@ export const lintOperation: GroupedOperationConfig = {
           findings: result.findings,
           ...(result.handlers.length > 0 ? { handlers: result.handlers } : {}),
           ...(parsed.cycles ? { blocks: result.blocks } : {}),
+          ...(result.truncated ? { truncated: true } : {}),
         },
         { success: true },
       );
