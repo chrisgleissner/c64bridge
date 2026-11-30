@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
-import { assemblyToPrgDetailed, AssemblyError } from "./translation/assembler.js";
+import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
 import {
   defineToolModule,
@@ -333,6 +333,7 @@ const uploadAsmArgsSchema = objectSchema({
       description: "Poll the screen for evidence of execution (up to C64BRIDGE_POLL_MAX_MS, default 2 s); a program that changes nothing on screen and does not return to BASIC is an error. Without verify nothing is polled and execution is reported as \"unconfirmed\". The bytes at the load address must match the assembled program either way.",
       default: false,
     }),
+    listing: optionalSchema(booleanSchema({ description: "Return the listing: address, bytes and cycles per source line." })),
   },
   required: ["program"],
   additionalProperties: false,
@@ -678,6 +679,36 @@ export const assemblerHostResolvers = {
   resolveIncbin: (requested: string, fromFile: string) => readAssemblerHostFile(requested, fromFile),
 };
 
+const LISTING_MAX_ENTRIES = 2000;
+
+/** Errors and warnings of one assembly, for a failed result (all errors, not just the first). */
+export function diagnosticsDetails(result: Pick<DiagnosticsResult, "diagnostics" | "truncated">): Record<string, unknown> {
+  const first = result.diagnostics.find((diagnostic) => diagnostic.severity === "error") ?? result.diagnostics[0];
+  return {
+    ...(first ? { file: first.file, line: first.line, message: first.message } : {}),
+    errors: result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").length,
+    diagnostics: result.diagnostics.map((d) => ({
+      severity: d.severity, file: d.file, line: d.line, message: d.message, text: d.text,
+      ...(d.context ? { context: d.context } : {}),
+      ...(d.suggestion ? { suggestion: d.suggestion } : {}),
+    })),
+    ...(result.truncated ? { truncated: true } : {}),
+  };
+}
+
+/** Compact listing rows: one per source line with a label or output. */
+function listingRows(listing: readonly ListingEntry[]) {
+  return listing.slice(0, LISTING_MAX_ENTRIES).map((entry) => ({
+    file: entry.file,
+    line: entry.line,
+    address: hex4(entry.address),
+    bytes: entry.bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join(" ") + (entry.byteCount > entry.bytes.length ? " ..." : ""),
+    ...(entry.cycles !== undefined ? { cycles: entry.cycles } : {}),
+    ...(entry.maxCycles !== undefined && entry.maxCycles !== entry.cycles ? { maxCycles: entry.maxCycles } : {}),
+    text: entry.text.trim(),
+  }));
+}
+
 async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = uploadAsmArgsSchema.parse(rawArgs ?? {});
@@ -688,6 +719,15 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
     });
 
     // Assemble locally to expose structured metadata and capture symbols
+    // The collecting pass reports every error, with suggestions, and the listing; the throwing pass builds the result.
+    const diagnosed = assembleWithDiagnostics(parsed.program, assemblerHostResolvers);
+    if (!diagnosed.ok) {
+      // Keep the message and location of the first error as the throwing assembler reports them.
+      let first: { file: string; line: number; message: string } | undefined;
+      try { assemblyToPrgDetailed(parsed.program, assemblerHostResolvers); }
+      catch (error) { if (error instanceof AssemblyError) first = { file: error.location.file, line: error.location.line, message: error.message }; }
+      return toolErrorResult(new ToolValidationError("Assembly failed", { details: { ...diagnosticsDetails(diagnosed), ...(first ?? {}) } }));
+    }
     const asmResult = assemblyToPrgDetailed(parsed.program, assemblerHostResolvers);
     const prg = Buffer.from(asmResult.prg);
     const entryAddress = asmResult.entryAddress;
@@ -812,6 +852,8 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
       ...stopFields,
       ...symbolFields,
       ...warningFields,
+      ...(diagnosed.diagnostics.length > 0 ? { diagnostics: diagnosticsDetails(diagnosed).diagnostics } : {}),
+      ...(parsed.listing ? { listing: listingRows(diagnosed.listing), ...(diagnosed.listing.length > LISTING_MAX_ENTRIES ? { listingTruncated: true } : {}) } : {}),
     };
     const message = stoppedInProgram
       ? `Assembly program assembled, uploaded and started; a checkpoint stopped the CPU at ${fmt(stoppedAt!)}${stopLabel ? ` (${stopLabel})` : ""} inside the program. Use c64_debug to inspect, step or continue.`

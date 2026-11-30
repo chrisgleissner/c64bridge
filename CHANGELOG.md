@@ -5,6 +5,9 @@
 ### Features
 
 - `c64_debug` op `profile_frame` (VICE 3.10): stops the running program at a frame clock and attributes the CPU history to routines. Reports cycles per routine per frame (minimum, mean, maximum), the entry jitter of the frame interrupt, the frame period, the frames in which the main loop missed its tick, and frames whose history was too short
+- `c64_test` op `unit`: runs subroutines headlessly on the `6502-toolkit` CPU emulator, with no backend. Each case sets registers, flags and memory, and expects registers, flags and memory, a cycle limit and a stack limit; a failing case names the register, flag or address that differs. Reports the minimum and maximum cycles
+- `c64_program` op `upload_run_asm` returns all assembly errors with file, line and a nearest-label suggestion for a misspelt label, and with `listing: true` the listing with cycles per line
+- dependency `6502-toolkit` ^0.10.0
 - `c64_debug` op `diagnose` runs on the C64U/U64 and U2 family: it pauses the machine, decodes the program's `crash_record` block (new verdicts `recorded_crash` and `no_record`) and resumes; new argument `crashRecord`
 - `c64_debug` op `diagnose` on VICE 3.10 lists the last executed instructions from the CPU history (argument `history`); VICE 3.9 reports that the history is not available
 - `c64_graphics` op `convert_tiles` (deduplicated charset, tile and map data, character count out of 256, clash report) and `render_bitmap` file output (`outputPath`, `fileFormat` koala or artstudio, `display: false`, `dither`, `clashes`)

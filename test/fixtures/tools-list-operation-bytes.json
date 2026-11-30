@@ -4,7 +4,7 @@
     "c64_program.run_prg": 400,
     "c64_program.run_crt": 178,
     "c64_program.upload_run_basic": 460,
-    "c64_program.upload_run_asm": 189,
+    "c64_program.upload_run_asm": 315,
     "c64_program.batch_run": 1536,
     "c64_program.bundle_run": 944,
     "c64_program.cross_platform_greeting": 1237,
@@ -158,8 +158,9 @@
     "c64_input.keyboard": 937,
     "c64_input.release_all": 116,
     "c64_input.state": 89,
-    "c64_test.run_scenario": 240,
-    "c64_test.replay": 130,
+    "c64_test.run_scenario": 253,
+    "c64_test.unit": 269,
+    "c64_test.replay": 143,
     "c64_test.record": 198
   },
   "tools": {
