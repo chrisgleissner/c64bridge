@@ -96,7 +96,7 @@ Recipe, address map, mixer and detection: c64://ultimate/multisid.
 - Two UltiSIDs (in the FPGA) and two SID sockets. `UltiSID Range Split` = `1/4 (A7,A8)` gives 8 UltiSID windows (24 voices); each socket adds one SID (10 SIDs), or two with a dual-SID chip (12). Items in store `SID Addressing`: `SID Socket 1 Address`, `SID Socket 2 Address`, `UltiSID 1 Address`, `UltiSID 2 Address`, `UltiSID Range Split`, `Ext DualSID Range Split`, `Auto Address Mirroring` (default `Enabled`) (`software/u64/u64_config.cc:416-426`).
 - Addresses: `Unmapped`, `$D400` to `$D7E0` and `$DE00` to `$DFE0` in steps of `$20`. SIDs in `$DE00-$DFFF` collide with the REU and UCI.
 - Mixer store `Audio Mixer`: `Vol`/`Pan` for UltiSID 1, UltiSID 2, Socket 1, Socket 2; split parts share their UltiSID's pan. The UDP audio stream carries the mixer output.
-- Run-time setup from the C64: UCI LOAD_CONFIG. Detection: UCI `GET_HWINFO` sub 1 lists the two UltiSIDs and each enabled socket (not split parts); test each mapped window with ENV3.
+- Run-time setup from the C64: UCI LOAD_CONFIG. Detection: UCI `GET_HWINFO` sub 1 lists the two UltiSIDs and each enabled socket (not split parts); test each mapped window with ENV3 at 1 MHz (see c64://ultimate/multisid).
 
 ## Detecting an Ultimate and its model
 
