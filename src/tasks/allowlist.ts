@@ -30,7 +30,7 @@ const ENTRIES: readonly AllowlistEntry[] = [
   { tool: "c64_memory", op: "wait_until", resourceClass: "passive-read", lease: "observe", pinned: true, effect: "read", cancellation: "honoured" },
   { tool: "c64_memory", op: "wait_for_text", resourceClass: "passive-read", lease: "observe", pinned: false, effect: "read", cancellation: "honoured" },
   { tool: "c64_debug", op: "wait_for_state", resourceClass: "passive-read", lease: "observe", pinned: false, effect: "read", cancellation: "honoured" },
-  { tool: "c64_debug", op: "profile_frame", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "read", cancellation: "honoured" },
+  { tool: "c64_debug", op: "profile_frame", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_sound", op: "capture_samples", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "read", cancellation: "honoured" },
   { tool: "c64_sound", op: "pipeline", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_graphics", op: "capture_frame", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "read", cancellation: "bounded" },

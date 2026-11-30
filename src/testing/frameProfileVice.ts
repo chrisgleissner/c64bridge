@@ -75,12 +75,11 @@ export async function profileFrames(monitor: ViceProfileMonitor, options: Profil
   } catch (error) {
     failure = error;
   }
-  try {
-    if (savedLines !== undefined) await monitor.resourceSet(HISTORY_RESOURCE, savedLines);
-    await driver.finish();
-  } catch (error) {
-    failure ??= error;
+  // Both cleanup steps run even when the first fails.
+  if (savedLines !== undefined) {
+    try { await monitor.resourceSet(HISTORY_RESOURCE, savedLines); } catch (error) { failure ??= error; }
   }
+  try { await driver.finish(); } catch (error) { failure ??= error; }
   if (failure) throw failure;
   return profiler!.report();
 }

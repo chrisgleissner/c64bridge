@@ -1172,7 +1172,7 @@ export const debugModuleGroup = defineToolModule({
         toggle_checkpoint: "write", set_condition: "write", list_registers: "read", get_registers: "read",
         set_registers: "write", step: "write", step_return: "write", get_monitor_state: "read",
         wait_for_state: "read", nuclear_reset: "destructive", continue_execution: "write",
-        profile_border: "read", profile_frame: "read", diagnose: "read",
+        profile_border: "read", profile_frame: "write", diagnose: "read",
       },
       operationPlatforms: { profile_border: ["c64u", "vice"], profile_frame: ["vice"], diagnose: ["c64u", "u2", "vice"] },
       tags: ["debug", "breakpoint", "registers", "grouped"],

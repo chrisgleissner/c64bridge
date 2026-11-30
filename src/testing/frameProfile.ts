@@ -49,6 +49,8 @@ export interface CycleStats {
 
 export interface RoutineReport {
   readonly name: string;
+  /** The resolved address range: [start, end), where end is the exit or the next global label. */
+  readonly range: { readonly start: string; readonly end: string };
   /** Cycles per frame over the frames in which the routine ran; null when it never ran. */
   readonly cycles: CycleStats | null;
   readonly calls: number;
@@ -87,8 +89,17 @@ export function resolveAddress(text: string, symbols: ReadonlyMap<string, number
   return value;
 }
 
+/**
+ * Names that look like local labels or loop counters: a leading `.`, `@`, `_`, `-` or `+`, or one
+ * or two letters followed by digits (w1, s2, l10). They do not end a routine that has no `exit`.
+ * Data labels cannot be told from code labels; the resolved range is reported so that it can be checked.
+ */
+export function isLocalLabel(name: string): boolean {
+  return /^[.@_+-]/.test(name) || /^[a-z]{1,2}\d{1,3}$/i.test(name);
+}
+
 export function resolveRoutines(specs: readonly RoutineSpec[], symbols: ReadonlyMap<string, number>): RoutineRange[] {
-  const addresses = [...new Set(symbols.values())].sort((a, b) => a - b);
+  const addresses = [...new Set([...symbols].filter(([name]) => !isLocalLabel(name)).map(([, address]) => address))].sort((a, b) => a - b);
   return specs.map((spec, index) => {
     const start = resolveAddress(spec.entry, symbols, `routines[${index}].entry`);
     if (spec.exit !== undefined) {
@@ -97,8 +108,15 @@ export function resolveRoutines(specs: readonly RoutineSpec[], symbols: Readonly
       return { name: spec.entry, start, end, spanned: true };
     }
     const next = addresses.find((address) => address > start);
-    return { name: spec.entry, start, end: next ?? 0x10000, spanned: false };
+    if (next === undefined) {
+      throw new FrameProfileError(`routines[${index}]: no label above "${spec.entry}" ends the routine; give an exit.`);
+    }
+    return { name: spec.entry, start, end: next, spanned: false };
   });
+}
+
+function hex(address: number): string {
+  return `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
 function stats(values: readonly number[]): CycleStats | null {
@@ -172,6 +190,8 @@ export class FrameProfiler {
       if (complete) this.consume(previous, fresh[0]!.cycle - previous.cycle, frame);
       else frame.truncated = true;
     }
+    // Cycles across a gap in the history are unknown: a call that began before the gap cannot be completed.
+    if (!complete) this.active.fill(undefined);
     if (frame) this.closed.push(frame);
     // The instruction waiting at this stop starts the interval that ends at the next stop.
     this.lastFrameInstructions = fresh.length;
@@ -217,6 +237,7 @@ export class FrameProfiler {
     const usable = frames.filter((frame) => !frame.truncated);
     const routines = this.routines.map((routine, index): RoutineReport => ({
       name: routine.name,
+      range: { start: hex(routine.start), end: hex(routine.end) },
       cycles: stats(usable.filter((frame) => frame.calls[index]! > 0).map((frame) => frame.cycles[index]!)),
       calls: usable.reduce((sum, frame) => sum + frame.calls[index]!, 0),
     }));
@@ -227,7 +248,7 @@ export class FrameProfiler {
       frameCycles: stats(periods.slice(0, frames.length).filter((_, i) => !frames[i]!.truncated)),
       routines,
       irqEntryJitterCycles: entryJitter(this.stopCycles),
-      missedFrames: this.mainLoop === undefined ? [] : frames.filter((frame) => frame.mainHits === 0).map((frame) => frame.number),
+      missedFrames: this.mainLoop === undefined ? [] : frames.filter((frame) => !frame.truncated && frame.mainHits === 0).map((frame) => frame.number),
       truncatedFrames: frames.filter((frame) => frame.truncated).map((frame) => frame.number),
     };
   }

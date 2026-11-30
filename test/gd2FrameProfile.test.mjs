@@ -38,7 +38,7 @@ test("a response recorded from VICE 3.10 is attributed to a symbol range: 11 cyc
   profiler.addStop(entries.slice(0, 12));
   const report = profiler.report();
   assert.equal(report.frames, 1);
-  assert.deepEqual(report.routines, [{ name: "loop", cycles: { min: 11, mean: 11, max: 11 }, calls: 1 }]);
+  assert.deepEqual(report.routines, [{ name: "loop", range: { start: "$C000", end: "$C009" }, cycles: { min: 11, mean: 11, max: 11 }, calls: 1 }]);
   assert.deepEqual(report.frameCycles, { min: 11, mean: 11, max: 11 });
 });
 
@@ -103,6 +103,34 @@ test("a history that does not reach the previous stop marks the frames and leave
   assert.deepEqual(report.truncatedFrames, [1, 2]);
 });
 
+test("a truncated frame is not reported as a missed frame", () => {
+  const items = simulate(9, { slow: [5] });
+  const profiler = new FrameProfiler([], SYMBOLS.get("main_tick"));
+  profiler.addStop(stopHistory(items, 1, 100));
+  for (const stop of [2, 3, 4, 5]) profiler.addStop(stopHistory(items, stop, 100));
+  // History 6 is read with depth 2: frames 4 and 5 are truncated, and frame 5 (model frame 5) has no main_tick.
+  profiler.addStop(stopHistory(items, 6, 2));
+  profiler.addStop(stopHistory(items, 7, 100));
+  profiler.addStop(stopHistory(items, 8, 100));
+  const report = profiler.report();
+  assert.deepEqual(report.truncatedFrames, [4, 5]);
+  assert.deepEqual(report.missedFrames, []);
+});
+
+test("a truncated frame ends a call in progress: the cycles across the gap are not attributed", () => {
+  const routines = [{ name: "r", start: 0xa0, end: 0xb0, spanned: true }];
+  const profiler = new FrameProfiler(routines);
+  profiler.addStop([item(1, 0)]);
+  profiler.addStop([item(1, 0), item(0xa0, 10), item(2, 12), item(0x50, 20)]); // the call begins
+  profiler.addStop([item(3, 1000), item(0x60, 1010)]); // gap: the history starts after the previous stop
+  profiler.addStop([item(0x60, 1010), item(0xb0, 1100), item(4, 1102), item(0x70, 1110)]); // the exit, 1090 cycles after the entry
+  profiler.addStop([item(0x70, 1110), item(5, 1200)]);
+  const report = profiler.report();
+  assert.deepEqual(report.truncatedFrames, [1, 2]);
+  assert.equal(report.routines[0].calls, 0);
+  assert.equal(report.routines[0].cycles, null);
+});
+
 test("the entry jitter is the spread of the stop position within a constant frame period", () => {
   assert.equal(entryJitter([0n, 100n, 200n, 300n]), 0);
   assert.equal(entryJitter([0n, 100n, 203n, 299n, 400n]), 5);
@@ -110,8 +138,10 @@ test("the entry jitter is the spread of the stop position within a constant fram
 });
 
 test("resolveRoutines takes labels and addresses, ends an open range at the next symbol, and names unknown labels", () => {
-  const ranges = resolveRoutines([{ entry: "work" }, { entry: "$C000", exit: "0xC010" }], SYMBOLS);
+  const ranges = resolveRoutines([{ entry: "work" }, { entry: "$C000", exit: "0xC010" }], new Map([...SYMBOLS, ["w1", 0xc102]]));
   assert.deepEqual(ranges.map((range) => [range.start, range.end, range.spanned]), [[0xc100, 0xc110, false], [0xc000, 0xc010, true]]);
+  // The local label w1 does not end the range; a numeric entry above every label needs an exit.
+  assert.throws(() => resolveRoutines([{ entry: "$D000" }], SYMBOLS), /give an exit/);
   assert.throws(() => resolveRoutines([{ entry: "nowhere" }], SYMBOLS), (error) => error instanceof FrameProfileError && /nowhere/.test(error.message));
 });
 
@@ -150,6 +180,7 @@ test("profileFrames stops at the clock N + 2 times, raises the history depth for
     mainLoop: 0xc000,
   });
   assert.equal(report.frames, 10);
+  assert.deepEqual(report.routines[0].range, { start: "$C100", end: "$C110" });
   assert.deepEqual(report.routines[0].cycles, { min: 1001, mean: 1001, max: 1001 });
   assert.equal(report.missedFrames.length, 1);
   assert.deepEqual(report.truncatedFrames, []);
@@ -163,6 +194,17 @@ test("profileFrames names the VICE version requirement when command 0x86 is unkn
     /VICE 3\.10/,
   );
   assert.ok(monitor.calls.includes("set MonitorChisLines 8192"), "the history depth is restored after the failure");
+});
+
+test("profileFrames runs the cleanup of the driver when restoring the history depth fails", async () => {
+  const monitor = fakeMonitor(simulate(8));
+  const set = monitor.resourceSet;
+  monitor.resourceSet = async (name, value) => { if (value === 8192) throw new Error("restore failed"); return set(name, value); };
+  await assert.rejects(
+    profileFrames(monitor, { clock: { kind: "address", address: 0xc200, label: "frame_tick" }, frames: 2, routines: [] }),
+    /restore failed/,
+  );
+  assert.ok(monitor.calls.includes("delete 7"), "the frame clock checkpoint is deleted");
 });
 
 test("the frame profile fixture assembles with the built-in assembler: work spans 1001 cycles", () => {
