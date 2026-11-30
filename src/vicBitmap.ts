@@ -1,6 +1,8 @@
 import { rangeOverlapsIo } from "./ioRange.js";
 import { readHostFile } from "./hostPaths.js";
 import { ToolValidationError } from "./tools/errors.js";
+import { quantizeDithered, type DitherMode } from "./assets/dither.js";
+import type { ClashEntry } from "./assets/clash.js";
 
 
 export type VicBitmapMode = "hires" | "multicolor";
@@ -17,6 +19,7 @@ export interface BitmapImportOptions {
   readonly preserveAspect?: boolean;
   readonly backgroundColor?: number;
   readonly borderColor?: number;
+  readonly dither?: DitherMode;
 }
 
 export interface PreparedVicBitmap {
@@ -32,6 +35,8 @@ export interface PreparedVicBitmap {
   readonly bitmapData: Uint8Array;
   readonly screenRam: Uint8Array;
   readonly colorRam: Uint8Array;
+  /** Cells that needed more colours than the mode allows; x and y are in 320x200 display pixels. */
+  readonly clashes?: readonly ClashEntry[];
 }
 
 export interface VicBitmapMemoryLayout {
@@ -167,6 +172,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     mode: options.mode,
     backgroundColor,
     borderColor,
+    dither: options.dither,
   });
 
   return {
@@ -182,6 +188,7 @@ export function convertRgbaToVicBitmap(
     readonly mode: VicBitmapMode;
     readonly backgroundColor?: number;
     readonly borderColor?: number;
+    readonly dither?: DitherMode;
   },
 ): PreparedVicBitmap {
   if (image.width <= 0 || image.height <= 0) {
@@ -193,7 +200,9 @@ export function convertRgbaToVicBitmap(
 
   const backgroundColor = normaliseColorIndex(options.backgroundColor ?? 0);
   const borderColor = normaliseColorIndex(options.borderColor ?? backgroundColor);
-  const quantized = quantizeRgbaImage(image, backgroundColor);
+  const quantized = options.dither && options.dither !== "none"
+    ? quantizeDithered(image.width, image.height, image.data, VIC_PALETTE, options.dither, backgroundColor)
+    : quantizeRgbaImage(image, backgroundColor);
 
   return options.mode === "multicolor"
     ? convertMulticolorBitmap(quantized, backgroundColor, borderColor)
@@ -334,11 +343,13 @@ function convertHiresBitmap(
   const bitmapData = new Uint8Array(BITMAP_BYTE_LENGTH);
   const screenRam = new Uint8Array(SCREEN_RAM_BYTE_LENGTH);
   const colorRam = new Uint8Array(COLOR_RAM_BYTE_LENGTH);
+  const clashes: ClashEntry[] = [];
 
   for (let cellY = 0; cellY < 25; cellY += 1) {
     for (let cellX = 0; cellX < 40; cellX += 1) {
       const cellIndex = (cellY * 40) + cellX;
       const [background, foreground] = pickDominantColors(quantized, 320, cellX * 8, cellY * 8, 8, 8, 2);
+      recordClash(clashes, quantized, 320, cellX * 8, cellY * 8, 8, 8, 1, cellIndex, [background, foreground]);
       screenRam[cellIndex] = ((foreground & 0x0F) << 4) | (background & 0x0F);
       colorRam[cellIndex] = backgroundColor & 0x0F;
 
@@ -368,6 +379,7 @@ function convertHiresBitmap(
     bitmapData,
     screenRam,
     colorRam,
+    clashes,
   };
 }
 
@@ -382,6 +394,7 @@ function convertMulticolorBitmap(
   const bitmapData = new Uint8Array(BITMAP_BYTE_LENGTH);
   const screenRam = new Uint8Array(SCREEN_RAM_BYTE_LENGTH);
   const colorRam = new Uint8Array(COLOR_RAM_BYTE_LENGTH);
+  const clashes: ClashEntry[] = [];
 
   for (let cellY = 0; cellY < 25; cellY += 1) {
     for (let cellX = 0; cellX < 40; cellX += 1) {
@@ -393,6 +406,7 @@ function convertMulticolorBitmap(
       const color01 = selected[0];
       const color10 = selected[1];
       const color11 = selected[2];
+      recordClash(clashes, quantized, 160, cellX * 4, cellY * 8, 4, 8, 2, cellIndex, [backgroundColor, color01, color10, color11]);
       screenRam[cellIndex] = ((color01 & 0x0F) << 4) | (color10 & 0x0F);
       colorRam[cellIndex] = color11 & 0x0F;
 
@@ -423,7 +437,41 @@ function convertMulticolorBitmap(
     bitmapData,
     screenRam,
     colorRam,
+    clashes,
   };
+}
+
+/** Adds a clash entry when the cell holds a colour outside `allowed`. x scale converts logical to display pixels. */
+function recordClash(
+  clashes: ClashEntry[],
+  quantized: Uint8Array,
+  stride: number,
+  startX: number,
+  startY: number,
+  width: number,
+  height: number,
+  scaleX: number,
+  index: number,
+  allowed: readonly number[],
+): void {
+  const counts = new Uint32Array(16);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) counts[quantized[((startY + y) * stride) + startX + x] ?? 0] += 1;
+  }
+  const found = Array.from({ length: 16 }, (_, color) => color).filter((color) => counts[color] > 0)
+    .sort((left, right) => counts[right] - counts[left] || left - right);
+  const outside = found.filter((color) => !allowed.includes(color));
+  if (outside.length === 0) return;
+  clashes.push({
+    x: startX * scaleX,
+    y: startY,
+    width: width * scaleX,
+    height,
+    index,
+    colors: found,
+    kept: found.filter((color) => allowed.includes(color)),
+    replacedPixels: outside.reduce((sum, color) => sum + counts[color]!, 0),
+  });
 }
 
 function pickDominantColors(

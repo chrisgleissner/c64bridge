@@ -1,7 +1,11 @@
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { Buffer } from "node:buffer";
+import path from "node:path";
 import { createPetsciiArt, type Bitmap } from "../petsciiArt.js";
 import { importImageAsVicBitmap, type VicBitmapMode } from "../vicBitmap.js";
+import type { DitherMode } from "../assets/dither.js";
+import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
+import { writeOutputFiles } from "../assets/output.js";
 import {
   defineToolModule,
   OPERATION_DISCRIMINATOR,
@@ -57,6 +61,11 @@ interface GenerateBitmapArgs extends Record<string, unknown> {
   borderColor?: number;
   backgroundColor?: number;
   preserveAspect: boolean;
+  outputPath?: string;
+  fileFormat?: string;
+  display: boolean;
+  dither?: string;
+  overwrite?: boolean;
 }
 
 function toRecord(details: unknown): Record<string, unknown> | undefined {
@@ -398,6 +407,11 @@ const generateBitmapArgsSchema = objectSchema<GenerateBitmapArgs>({
       description: "Keep the image aspect ratio, padding with the background colour.",
       default: true,
     }),
+    outputPath: optionalSchema(stringSchema({ description: "Also write a .koa (multicolor) or .art (hires) file." })),
+    fileFormat: optionalSchema(stringSchema({ enum: ["koala", "artstudio"], description: "Default: from format." })),
+    display: booleanSchema({ description: "false: write the file only, no backend.", default: true }),
+    dither: optionalSchema(stringSchema({ enum: ["none", "ordered", "diffusion"] })),
+    overwrite: optionalSchema(booleanSchema()),
   },
   required: ["imagePath", "format"],
   additionalProperties: false,
@@ -510,19 +524,35 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       preserveAspect: parsed.preserveAspect,
       backgroundColor: parsed.backgroundColor,
       borderColor: parsed.borderColor,
+      dither: parsed.dither as DitherMode | undefined,
     });
 
-    const result = await ctx.client.displayBitmap(prepared, {
-      bitmapAddress: parsed.bitmapAddress,
-      screenAddress: parsed.screenAddress,
-    });
-    if (!result.success) {
-      throw new ToolExecutionError("C64 backend reported failure while displaying bitmap image", {
-        details: normaliseFailure(result.details),
-      });
+    let file: { path: string; bytes: number; fileFormat: string } | undefined;
+    if (parsed.outputPath !== undefined) {
+      const fileFormat: BitmapFileFormat = parsed.fileFormat === "koala" || parsed.fileFormat === "artstudio" ? parsed.fileFormat : parsed.format === "multicolor" ? "koala" : "artstudio";
+      const target = path.resolve(parsed.outputPath);
+      const [written] = writeOutputFiles(path.dirname(target), [
+        { name: path.basename(target), data: encodeBitmapFile(prepared, fileFormat) },
+      ], { overwrite: parsed.overwrite });
+      file = { ...written!, fileFormat };
+    } else if (!parsed.display) {
+      throw new ToolValidationError("display false needs outputPath; there would be nothing to do.", { path: "$.outputPath" });
     }
+    const clashes = prepared.clashes ?? [];
 
-    const details = toRecord(result.details) ?? {};
+    let details: Record<string, unknown> = {};
+    if (parsed.display) {
+      const result = await ctx.client.displayBitmap(prepared, {
+        bitmapAddress: parsed.bitmapAddress,
+        screenAddress: parsed.screenAddress,
+      });
+      if (!result.success) {
+        throw new ToolExecutionError("C64 backend reported failure while displaying bitmap image", {
+          details: normaliseFailure(result.details),
+        });
+      }
+      details = toRecord(result.details) ?? {};
+    }
     const data = {
       mode: prepared.mode,
       imagePath: parsed.imagePath,
@@ -542,6 +572,9 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       bitmapBytes: prepared.bitmapData.length,
       screenBytes: prepared.screenRam.length,
       colorRamBytes: prepared.colorRam.length,
+      displayed: parsed.display,
+      ...(file ? { file } : {}),
+      clashes,
     };
 
     return jsonResult(data, {
@@ -552,6 +585,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       screenAddress: details.screenAddress ?? null,
       sourceWidth: prepared.sourceWidth,
       sourceHeight: prepared.sourceHeight,
+      clashes: clashes.length,
     });
   } catch (error) {
     if (error instanceof ToolError) {
