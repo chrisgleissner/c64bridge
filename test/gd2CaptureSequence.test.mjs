@@ -7,7 +7,7 @@ import { Jimp } from "jimp";
 import { graphicsModuleGroup } from "../src/tools/registry/graphics.js";
 import { compareImages } from "../src/assets/frameCompare.js";
 import { assembleGif, gifFrame } from "../src/assets/gif.js";
-import { composeContactSheet, contactSheetLayout, frameFileName, indexedToRgba, streamGaps, thumbnail } from "../src/assets/sequence.js";
+import { composeContactSheet, gifDelays, contactSheetLayout, frameFileName, indexedToRgba, streamGaps, thumbnail } from "../src/assets/sequence.js";
 import { VIC_PALETTE } from "../src/vicBitmap.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
 
@@ -163,12 +163,27 @@ test("capture_sequence writes numbered frames, manifest, contact sheet and GIF",
   assert.equal(gif.bitmap.height, H);
 });
 
-test("capture_sequence captures in batches of at most 32 and reports progress", async () => {
+test("capture_sequence captures the whole sequence in one continuous capture and reports progress", async () => {
   const client = fakeClient(null);
   const progress = [];
   await run({ op: "capture_sequence", frames: 70, outputDir: path.join(tmp(), "o") }, client, { reportProgress: (done, total) => progress.push([done, total]) });
-  assert.deepEqual(client.calls.map((c) => c.count), [32, 32, 6]);
+  assert.deepEqual(client.calls.map((c) => [c.count, c.sequence]), [[70, true]]);
   assert.deepEqual(progress.at(-1), [70, 70]);
+});
+
+test("gifDelays keep real time across frames lost in the stream", () => {
+  assert.deepEqual(gifDelays([10, 11, 14, 15]), [2, 6, 2, 2]);
+  assert.deepEqual(gifDelays([65535, 0]), [2, 2]);
+  assert.deepEqual(gifDelays([null, null]), [2, 2]);
+});
+
+test("overwrite removes stale frame files of an earlier longer capture and nothing else", async () => {
+  const dir = path.join(tmp(), "o");
+  await run({ op: "capture_sequence", frames: 5, outputDir: dir }, fakeClient(null));
+  fs.writeFileSync(path.join(dir, "notes.txt"), "keep");
+  const { data } = await run({ op: "capture_sequence", frames: 2, outputDir: dir, overwrite: true }, fakeClient(null));
+  assert.equal(data.removedStaleFrames, 3);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["frame_0000.png", "frame_0001.png", "notes.txt", "sequence.json"]);
 });
 
 test("capture_sequence reports frame numbers skipped in the stream and the manifest keeps them", async () => {
@@ -269,6 +284,12 @@ test("compare_frames needs exactly one of framePath and capture, and reports a s
   const { data } = await run({ op: "compare_frames", goldenPath: path.join(dir, "g.png"), framePath: path.join(dir, "f.png") }, undefined);
   assert.equal(data.pass, false);
   assert.deepEqual(data.sizeMismatch.frame, [5, 4]);
+  await savePng(path.join(dir, "m.png"), solid(3, 4, 0, 0, 0));
+  await savePng(path.join(dir, "g2.png"), solid(5, 4, 0, 0, 0));
+  const mask = await run({ op: "compare_frames", goldenPath: path.join(dir, "g2.png"), framePath: path.join(dir, "f.png"), maskPath: path.join(dir, "m.png") }, undefined);
+  assert.equal(mask.data.pass, false);
+  assert.equal(mask.data.sizeMismatch, undefined);
+  assert.deepEqual(mask.data.maskSizeMismatch, { golden: [5, 4], mask: [3, 4] });
 });
 
 // --- real VICE

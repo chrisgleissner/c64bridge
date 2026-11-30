@@ -106,3 +106,19 @@ export function composeContactSheet(thumbs: readonly RgbaImage[]): RgbaImage {
   });
   return { width, height, data };
 }
+
+/** Duration of a PAL frame in GIF delay units (hundredths of a second). */
+export const GIF_FRAME_DELAY = 2;
+
+/**
+ * GIF delay per frame from stream frame numbers: the delay of frame i covers the step to frame i+1, so frames lost in
+ * the stream keep their real time. Without numbers, or for a repeat or reorder, one frame period is used.
+ */
+export function gifDelays(frameNumbers: ReadonlyArray<number | null>): number[] {
+  return frameNumbers.map((current, i) => {
+    const next = frameNumbers[i + 1];
+    if (current === null || next === null || next === undefined) return GIF_FRAME_DELAY;
+    const step = (next - current + 0x10000) & 0xffff;
+    return step >= 1 && step < 0x8000 ? Math.min(step * GIF_FRAME_DELAY, 0xffff) : GIF_FRAME_DELAY;
+  });
+}

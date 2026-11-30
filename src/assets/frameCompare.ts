@@ -32,7 +32,10 @@ export interface CompareResult {
 
 export interface SizeMismatch {
   readonly pass: false;
-  readonly sizeMismatch: { readonly golden: [number, number]; readonly frame: [number, number] };
+  /** The frame differs in size from the golden image. */
+  readonly sizeMismatch?: { readonly golden: [number, number]; readonly frame: [number, number] };
+  /** The mask differs in size from the golden image. */
+  readonly maskSizeMismatch?: { readonly golden: [number, number]; readonly mask: [number, number] };
 }
 
 /** True where a mask pixel excludes the position: opaque with a brightness of 128 or more (white). */
@@ -54,7 +57,7 @@ export function compareImages(golden: RgbaImage, frame: RgbaImage, options: { ma
   }
   const { mask } = options;
   if (mask && (mask.width !== golden.width || mask.height !== golden.height)) {
-    return { pass: false, sizeMismatch: { golden: [golden.width, golden.height], frame: [mask.width, mask.height] } };
+    return { pass: false, maskSizeMismatch: { golden: [golden.width, golden.height], mask: [mask.width, mask.height] } };
   }
   const { width, height } = golden;
   let masked = 0;
