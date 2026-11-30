@@ -34,7 +34,8 @@ uci_ctl     = $df1c
 uci_cmd     = $df1d
 uci_data    = $df1e
 uci_stat    = $df1f
-jiffy_mid   = $a1
+jiffy_mid   = $a1          ; jiffy clock bytes $A0-$A2, 60 ticks per second, advanced by the KERNAL IRQ
+jiffy_low   = $a2
 
 cmd         = $c000          ; command buffer, up to 100 bytes
 cmd_len     = $c0ff
@@ -42,7 +43,11 @@ rsp         = $c100          ; response data, first 255 bytes kept
 rsp_len     = $c0fe
 handle      = $c0fd
 tries       = $c0fc
-start_mid   = $c0fb
+start_hi    = $c0fb
+start_lo    = $c0fa
+t_hi        = $c0f9
+t_lo        = $c0f8
+plen        = $c0f7
 
         jmp main
 cfg_port:
@@ -60,7 +65,6 @@ cfg_req:
         .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
         .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0     ; 64 bytes in all
 main:
-        sei
         lda #0
         sta res_code
         sta res_len
@@ -72,10 +76,7 @@ main:
         sta res_code
         jmp finish
 detected:
-        lda #$04            ; clear a stuck interface: abort, then clear error
-        sta uci_ctl
-        lda #$08
-        sta uci_ctl
+        jsr uci_reset
         ; OPEN_TCP: 03 07 <port lo> <port hi> <host>
         lda #3
         sta cmd
@@ -117,10 +118,10 @@ open_failed:
 open_ok:
         lda rsp
         sta handle
-        ; WRITE_SOCKET: 03 0b <handle> <request>
+        ; WRITE_SOCKET: 03 11 <handle> <request>
         lda #3
         sta cmd
-        lda #$0b
+        lda #$11
         sta cmd+1
         lda handle
         sta cmd+2
@@ -184,8 +185,14 @@ again:
         bne poll
         jmp readdone
 gotreply:
+        lda rsp_len         ; payload = bytes received minus the 2-byte count
+        sec
+        sbc #2
+        sta plen
         ldx #0
 copyreply:
+        cpx plen
+        beq replydone
         lda rsp+2,x
         cmp #$0a
         beq replydone
@@ -230,16 +237,24 @@ shown:
 hang:
         jmp hang
 
-; Sends cmd[0..cmd_len-1], waits for the command to finish (at most about 21 s) and reads every
+; Waits for STATE idle, sends cmd[0..cmd_len-1], waits for the command to finish and reads every
 ; response block into rsp (first 255 bytes kept; rsp_len counts the kept bytes) and the status
-; string into res_stat (first 2 bytes). Carry set on timeout.
+; string into res_stat (first 2 bytes). All waits together are bounded by 25 s of jiffy time (a
+; failed OPEN_TCP takes about 18 s). Carry set on timeout, after an abort.
 uci_exec:
         lda #0
         sta rsp_len
         sta res_stat
         sta res_stat+1
-        lda jiffy_mid
-        sta start_mid
+        jsr start_timer
+idlewait:
+        lda uci_ctl
+        and #$30
+        beq idle
+        jsr timed_out
+        bcc idlewait
+        jmp exec_timeout
+idle:
         ldx #0
 sendbyte:
         cpx cmd_len
@@ -256,11 +271,9 @@ waitbusy:
         and #$30
         cmp #$10
         bne ready
-        lda jiffy_mid       ; the jiffy clock advances 60 times per second; mid byte every 4.3 s
-        sec
-        sbc start_mid
-        cmp #5
+        jsr timed_out
         bcc waitbusy
+exec_timeout:
         jsr abort
         sec
         rts
@@ -299,9 +312,65 @@ statdone:
         clc
         rts
 
+; Startup handshake: write DATA_ACC while STATE is data-last or data-more (at most 16 times),
+; then ABORT and clear the error flag.
+uci_reset:
+        ldx #16
+drain:
+        lda uci_ctl
+        and #$30
+        cmp #$20
+        bcc drained
+        lda #$02
+        sta uci_ctl
+        dex
+        bne drain
+drained:
+        jsr abort
+        rts
+
 abort:
         lda #$04
         sta uci_ctl
         lda #$08
         sta uci_ctl
+        rts
+
+; Stores the jiffy time ($A1:$A2) as the start of a wait; rereads when the mid byte rolled over.
+start_timer:
+        lda jiffy_mid
+        sta start_hi
+        lda jiffy_low
+        sta start_lo
+        lda jiffy_mid
+        cmp start_hi
+        bne start_timer
+        rts
+
+; Carry set when 1500 jiffies (25 s) have passed since start_timer (16-bit difference).
+timed_out:
+        lda jiffy_mid
+        sta t_hi
+        lda jiffy_low
+        sta t_lo
+        lda jiffy_mid
+        cmp t_hi
+        bne timed_out
+        lda t_lo
+        sec
+        sbc start_lo
+        sta t_lo
+        lda t_hi
+        sbc start_hi
+        cmp #5              ; limit $05DC = 1500
+        bcc not_yet
+        bne is_late
+        lda t_lo
+        cmp #$dc
+        bcc not_yet
+is_late:
+        sec
+        rts
+not_yet:
+        clc
         rts

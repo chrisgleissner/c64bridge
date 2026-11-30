@@ -22,11 +22,16 @@ export const MAX_CONNECTIONS = 16;
 export const MAX_LOG_ENTRIES = 1000;
 export const MAX_SCORES = 1000;
 export const TOP_LIMIT = 10;
+/** Players that may hold a match pairing; further pairings get ERR FULL. */
+export const MAX_PAIRED_PLAYERS = 256;
+export const DEFAULT_IDLE_TIMEOUT_MS = 10_000;
+/** Bytes of replies that may wait unread in a socket's write buffer before the client is dropped. */
+export const DEFAULT_MAX_WRITE_BUFFER = 4096;
 
 export interface LeaderboardLogEntry {
   /** 1-based position in the request log. */
   seq: number;
-  /** Milliseconds from the injected clock when the request arrived. */
+  /** Milliseconds since the server started, from the injected clock. */
   atMs: number;
   /** Remote address and port of the client. */
   peer: string;
@@ -40,8 +45,12 @@ export interface LeaderboardServerOptions {
   port?: number;
   /** "loopback" (default, 127.0.0.1) or an IPv4 address that belongs to a network interface of this host. */
   bind?: string;
-  /** Clock in milliseconds; defaults to Date.now. */
+  /** Clock in milliseconds; defaults to Date.now. Log timestamps are relative to the server start. */
   now?: () => number;
+  /** A connection without data for this long is closed (default 10 s). */
+  idleTimeoutMs?: number;
+  /** A client whose unread replies exceed this many bytes is disconnected (default 4096). */
+  maxWriteBuffer?: number;
 }
 
 export interface LeaderboardServer {
@@ -106,9 +115,11 @@ export function handleLeaderboardRequest(state: LeaderboardState, line: string):
     const paired = state.pairs.get(name);
     if (paired) return `PAIR ${paired.opponent} ${paired.ticket}`;
     if (state.waiting === undefined || state.waiting === name) {
+      if (state.waiting === undefined && state.pairs.size >= MAX_PAIRED_PLAYERS) return "ERR FULL";
       state.waiting = name;
       return `WAIT ${state.nextTicket}`;
     }
+    if (state.pairs.size >= MAX_PAIRED_PLAYERS) return "ERR FULL";
     const ticket = state.nextTicket++;
     const opponent = state.waiting;
     state.pairs.set(name, { opponent, ticket });
@@ -119,6 +130,62 @@ export function handleLeaderboardRequest(state: LeaderboardState, line: string):
   return verb === "SCORE" || verb === "TOP" || verb === "MATCH" ? "ERR BAD ARGUMENT" : "ERR UNKNOWN";
 }
 
+/** The subset of net.Socket that the connection handler uses. */
+export interface LeaderboardSocket {
+  readonly remoteAddress?: string | undefined;
+  readonly remotePort?: number | undefined;
+  readonly writableLength: number;
+  setEncoding(encoding: "latin1"): unknown;
+  setTimeout(ms: number, callback: () => void): unknown;
+  on(event: "data", listener: (chunk: string) => void): unknown;
+  on(event: "error", listener: () => void): unknown;
+  write(text: string): unknown;
+  end(): unknown;
+  destroy(): unknown;
+}
+
+export interface ConnectionContext {
+  state: LeaderboardState;
+  record: (peer: string, request: string, response: string) => void;
+  idleTimeoutMs: number;
+  maxWriteBuffer: number;
+}
+
+/** Serves one client: line framing, request log, idle timeout and a bound on unread replies. */
+export function serveConnection(socket: LeaderboardSocket, context: ConnectionContext): void {
+  const peer = `${socket.remoteAddress ?? "?"}:${socket.remotePort ?? 0}`;
+  let pending = "";
+  socket.setEncoding("latin1");
+  socket.setTimeout(context.idleTimeoutMs, () => socket.destroy());
+  socket.on("error", () => socket.destroy());
+  const answer = (request: string, response: string): boolean => {
+    context.record(peer, request, response);
+    socket.write(`${response}\n`);
+    if (socket.writableLength > context.maxWriteBuffer) {
+      socket.destroy();
+      return false;
+    }
+    return true;
+  };
+  socket.on("data", (chunk: string) => {
+    pending += chunk;
+    for (let end = pending.indexOf("\n"); end >= 0; end = pending.indexOf("\n")) {
+      const line = pending.slice(0, end).replace(/\r$/, "");
+      pending = pending.slice(end + 1);
+      const ok = line.length > MAX_LINE_BYTES
+        ? answer(line.slice(0, MAX_LINE_BYTES), "ERR TOO LONG")
+        : answer(line, handleLeaderboardRequest(context.state, line));
+      if (!ok) return;
+    }
+    // A CR at the end may be followed by its LF in the next segment: it is not part of the line.
+    if (pending.replace(/\r$/, "").length > MAX_LINE_BYTES) {
+      answer(pending.slice(0, MAX_LINE_BYTES), "ERR TOO LONG");
+      socket.end();
+      pending = "";
+    }
+  });
+}
+
 export async function startLeaderboardServer(options: LeaderboardServerOptions = {}): Promise<LeaderboardServer> {
   const host = resolveBindAddress(options.bind);
   const now = options.now ?? Date.now;
@@ -126,15 +193,22 @@ export async function startLeaderboardServer(options: LeaderboardServerOptions =
   const requests: LeaderboardLogEntry[] = [];
   let truncated = false;
   const sockets = new Set<net.Socket>();
+  const startedAt = now();
 
   const record = (peer: string, request: string, response: string) => {
     if (requests.length >= MAX_LOG_ENTRIES) {
       truncated = true;
       return;
     }
-    requests.push({ seq: requests.length + 1, atMs: now(), peer, request, response });
+    requests.push({ seq: requests.length + 1, atMs: now() - startedAt, peer, request, response });
   };
 
+  const context: ConnectionContext = {
+    state,
+    record,
+    idleTimeoutMs: options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS,
+    maxWriteBuffer: options.maxWriteBuffer ?? DEFAULT_MAX_WRITE_BUFFER,
+  };
   const server = net.createServer((socket) => {
     if (sockets.size >= MAX_CONNECTIONS) {
       socket.destroy();
@@ -142,27 +216,7 @@ export async function startLeaderboardServer(options: LeaderboardServerOptions =
     }
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    socket.on("error", () => socket.destroy());
-    const peer = `${socket.remoteAddress ?? "?"}:${socket.remotePort ?? 0}`;
-    let pending = "";
-    const answer = (request: string, response: string) => {
-      record(peer, request, response);
-      socket.write(`${response}\n`);
-    };
-    socket.setEncoding("latin1");
-    socket.on("data", (chunk: string) => {
-      pending += chunk;
-      for (let end = pending.indexOf("\n"); end >= 0; end = pending.indexOf("\n")) {
-        const line = pending.slice(0, end).replace(/\r$/, "");
-        pending = pending.slice(end + 1);
-        answer(line.slice(0, MAX_LINE_BYTES), line.length > MAX_LINE_BYTES ? "ERR TOO LONG" : handleLeaderboardRequest(state, line));
-      }
-      if (pending.length > MAX_LINE_BYTES) {
-        answer(pending.slice(0, MAX_LINE_BYTES), "ERR TOO LONG");
-        socket.end();
-        pending = "";
-      }
-    });
+    serveConnection(socket, context);
   });
 
   await new Promise<void>((resolve, reject) => {

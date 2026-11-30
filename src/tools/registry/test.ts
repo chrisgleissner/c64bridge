@@ -31,7 +31,7 @@ import {
 } from "../../testing/scenario.js";
 import { resolveFrameClock } from "../../testing/frameClock.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
-import { LeaderboardBindError, startLeaderboardServer, type LeaderboardServer } from "../../testing/leaderboardServer.js";
+import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer, type LeaderboardServer } from "../../testing/leaderboardServer.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -68,22 +68,23 @@ const frameClockSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object", properties: { label: {}, rasterLine: {} } },
+  { type: "object" },
 );
 
-type ServerArg = { kind: "leaderboard"; port?: number; bind?: string };
+type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
 
 const serverSchema = listed(
   optionalSchema(objectSchema<ServerArg>({
+    description: "Host test server. port is required: the program under test has its port built in. bind: loopback (default) or an IPv4 address of this host.",
     properties: {
       kind: literalSchema("leaderboard"),
-      port: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 65535 })),
+      port: numberSchema({ integer: true, minimum: 1, maximum: 65535 }),
       bind: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
     },
-    required: ["kind"],
+    required: ["kind", "port"],
     additionalProperties: false,
   })),
-  {},
+  { type: "object" },
 );
 
 const runScenarioArgsSchema = objectSchema({
@@ -93,7 +94,7 @@ const runScenarioArgsSchema = objectSchema({
     program: programSchema,
     frameClock: frameClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
-    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), {}),
+    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
@@ -154,21 +155,30 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
       const prg = snapshotPath === undefined ? await readHostFile(program.prgPath, { maxBytes: MAX_PRG_BYTES }) : undefined;
 
-      let server: LeaderboardServer | undefined;
-      if (parsed.server) {
+      if (parsed.server?.bind !== undefined) {
+        // Refuse a bad bind address before the machine is touched; the server itself starts inside the run.
         try {
-          server = await startLeaderboardServer({ ...(parsed.server.port !== undefined ? { port: parsed.server.port } : {}), ...(parsed.server.bind !== undefined ? { bind: parsed.server.bind } : {}) });
+          resolveBindAddress(parsed.server.bind);
         } catch (error) {
           if (error instanceof LeaderboardBindError) validation(error.message, "$.server.bind");
-          throw new ToolExecutionError(`The test server could not listen: ${error instanceof Error ? error.message : String(error)}`);
+          throw error;
         }
       }
-      try {
+      let serverReport: Record<string, unknown> | undefined;
       let captureDirectory: Promise<string> | undefined;
       let reported = -1;
       const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
         // The run starts a program: labels of an earlier program no longer apply.
         if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+        let server: LeaderboardServer | undefined;
+        if (parsed.server) {
+          try {
+            server = await startLeaderboardServer({ port: parsed.server.port, ...(parsed.server.bind !== undefined ? { bind: parsed.server.bind } : {}) });
+          } catch (error) {
+            throw new ToolExecutionError(`The test server could not listen on port ${parsed.server.port}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        try {
         const driver = new ViceScenarioDriver(client, {
           source: prg ? { kind: "prg", bytes: prg } : { kind: "snapshot", path: snapshotPath! },
           clock,
@@ -176,7 +186,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
-        return runScenario(steps, driver, {
+        const outcome = await runScenario(steps, driver, {
           maxFrames: parsed.maxFrames,
           symbols,
           ...(parsed.mode ? { mode: parsed.mode } : {}),
@@ -187,8 +197,12 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
             ctx.reportProgress(frame + 1, lastFrame + 1, `frame ${frame}`);
           },
         });
+        if (server) serverReport = { kind: "leaderboard", host: server.host, port: server.port, ...server.log() };
+        return outcome;
+        } finally {
+          await server?.close();
+        }
       });
-      const serverLog = server?.log();
       return jsonResult(
         {
           passed: result.passed,
@@ -196,14 +210,11 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           framesRun: result.framesRun,
           failed: result.failed,
           captures: result.captures,
-          ...(server && serverLog ? { server: { kind: "leaderboard", host: server.host, port: server.port, ...serverLog } } : {}),
+          ...(serverReport ? { server: serverReport } : {}),
           ...(parsed.verbose ? { steps: result.steps } : {}),
         },
         { success: true, passed: result.passed },
       );
-      } finally {
-        await server?.close();
-      }
     } catch (error) {
       if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
       if (error instanceof ToolError) return toolErrorResult(error);

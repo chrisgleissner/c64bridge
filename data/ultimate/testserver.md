@@ -5,12 +5,12 @@
 
 ## Starting the server
 
-`run_scenario` argument `server: { kind: "leaderboard", port?, bind? }`.
+`run_scenario` argument `server: { kind: "leaderboard", port, bind? }`.
 
-- `port`: TCP port, 1 to 65535. Without it the system picks a free port; the result reports it. A program needs a known port, so pass one when the program has it built in.
+- `port`: required, TCP port 1 to 65535. The program under test has its port patched in before the run, so the server cannot choose one.
 - `bind`: `"loopback"` (default, 127.0.0.1) or one IPv4 address of a network interface of this host. `0.0.0.0`, IPv6, names and addresses that are not on this host are refused with a validation error before anything starts. A program on an Ultimate can only reach an interface address of the LAN, so a hardware run names that address; VICE cannot reach it at all, so on VICE the server is only useful for host-side clients.
-- The server starts after the scenario is validated and stops when the run ends, also on errors and cancellation. The result carries `server: { kind, host, port, requests, truncated }`.
-- Security: while the run lasts, a TCP port is open on the chosen address. With `bind` set to a LAN address any device on that network can connect, send requests and add scores. The server has no authentication. It keeps state in memory only (at most 1000 scores, 16 connections, 128-byte lines), writes no file and runs no command. Use loopback unless a device has to reach it.
+- The server starts inside the run, after the scenario and the bind address have been validated and the machine is held, and stops when the run ends, also on errors and cancellation. The result carries `server: { kind, host, port, requests, truncated }`.
+- Security: while the run lasts, a TCP port is open on the chosen address. With `bind` set to a LAN address any device on that network can connect, send requests and add scores. The server has no authentication. It keeps state in memory only (at most 1000 scores, 256 paired players, 16 connections, 128-byte lines), closes a connection after 10 s without data or when its unread replies exceed 4 KiB, writes no file and runs no command. Use loopback unless a device has to reach it.
 
 ## Protocol
 
@@ -23,18 +23,18 @@ ASCII lines ending in LF (a preceding CR is dropped). One reply line per request
 | `MATCH <name>` | `WAIT <ticket>` for the first player, `PAIR <opponent> <ticket>` once a second name asks; both players then get the same ticket on a repeated `MATCH` |
 | invalid | `ERR BAD ARGUMENT`, `ERR UNKNOWN`, `ERR TOO LONG` or `ERR FULL` |
 
-Request log entry: `seq` (from 1), `atMs` (host clock in milliseconds), `peer` (`address:port`), `request` (line without terminator, at most 128 characters), `response`. At most 1000 entries; `truncated` is true when more requests arrived.
+Request log entry: `seq` (from 1), `atMs` (milliseconds since the server started), `peer` (`address:port`), `request` (line without terminator, at most 128 characters), `response`. At most 1000 entries; `truncated` is true when more requests arrived.
 
 ## Fixture program
 
-`test/fixtures/gd2/ultimate/uci-leaderboard.asm` (PRG at `$0801`, `SYS 2061`) needs `Command Interface` enabled. It detects UCI (`$DF1D & $7F = $49`), aborts and clears a stuck interface, then sends `03 07 <port> <host>` (OPEN_TCP), `03 0B <handle> <request>` (WRITE_SOCKET), up to 100 times `03 10 <handle> 00 02` (READ_SOCKET, count and payload) and `03 09 <handle>` (CLOSE_SOCKET). Every command wait is bounded by the jiffy clock (about 21 s). The reply goes to screen row 12 and the outcome to the result block.
+`test/fixtures/gd2/ultimate/uci-leaderboard.asm` (PRG at `$0801`, `SYS 2061`) needs `Command Interface` enabled. It detects UCI (`$DF1D & $7F = $49`), drains and clears a stuck interface (DATA_ACC while STATE is data-last or data-more, then ABORT and clear error), waits for STATE idle before every command, then sends `03 07 <port> <host>` (OPEN_TCP), `03 11 <handle> <request>` (WRITE_SOCKET), up to 100 times `03 10 <handle> 00 02` (READ_SOCKET, count and payload) and `03 09 <handle>` (CLOSE_SOCKET). Every wait is bounded by 25 s of jiffy time (a failed OPEN_TCP takes about 18 s), which needs the KERNAL interrupt, so the program does not mask interrupts. The reply goes to screen row 12 and the outcome to the result block.
 
 | Label | Address | Content |
 |---|---|---|
 | `cfg_port` | `$0810` | port, little-endian (default 6464) |
 | `cfg_hostlen`, `cfg_host` | `$0812`, `$0813` | length and ASCII text of the host, 32 bytes reserved (default `127.0.0.1`) |
 | `cfg_reqlen`, `cfg_req` | `$0833`, `$0834` | length and ASCII text of the request including LF, 64 bytes reserved (default `SCORE C64 1234`) |
-| `res_code` | `$0340` | 0 not finished, 1 reply received, 2 UCI not detected, 3 OPEN_TCP failed, 4 WRITE_SOCKET failed, 5 no reply, 6 command timeout |
+| `res_code` | `$0340` | 0 not finished, 1 reply received, 2 UCI not detected, 3 OPEN_TCP failed, 4 WRITE_SOCKET failed, 5 no reply, 6 command timeout (25 s) |
 | `res_len`, `res_text` | `$0341`, `$0342` | reply length and text up to the LF (at most 60 bytes) |
 | `res_stat` | `$037E` | first two characters of the last UCI status |
 

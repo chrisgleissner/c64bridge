@@ -28,7 +28,7 @@ test("real VICE: the UCI fixture reports 'UCI not detected' and the test server 
         frameClock: { rasterLine: 251 },
         maxFrames: 40,
         timeline: [{ frame: 30, assert: [{ memory: { at: "res_code", type: "u8", equals: 2 } }, { screenText: { text: "2" } }] }],
-        server: { kind: "leaderboard" },
+        server: { kind: "leaderboard", port: 6591 },
       });
       assert.equal(result.passed, true, JSON.stringify(result.failed));
       assert.deepEqual(result.server.requests, []);

@@ -16,14 +16,12 @@
       }
     },
     "frameClock": {
-      "type": "object",
-      "properties": {
-        "label": {},
-        "rasterLine": {}
-      }
+      "type": "object"
     },
     "snapshot": {},
-    "maxFrames": {},
+    "maxFrames": {
+      "type": "integer"
+    },
     "timeline": {},
     "timelinePath": {},
     "mode": {
@@ -33,7 +31,9 @@
         "tolerance"
       ]
     },
-    "server": {},
+    "server": {
+      "type": "object"
+    },
     "verbose": {}
   },
   "required": [
