@@ -722,7 +722,11 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
     // The collecting pass reports every error, with suggestions, and the listing; the throwing pass builds the result.
     const diagnosed = assembleWithDiagnostics(parsed.program, assemblerHostResolvers);
     if (!diagnosed.ok) {
-      return toolErrorResult(new ToolValidationError("Assembly failed", { details: diagnosticsDetails(diagnosed) }));
+      // Keep the message and location of the first error as the throwing assembler reports them.
+      let first: { file: string; line: number; message: string } | undefined;
+      try { assemblyToPrgDetailed(parsed.program, assemblerHostResolvers); }
+      catch (error) { if (error instanceof AssemblyError) first = { file: error.location.file, line: error.location.line, message: error.message }; }
+      return toolErrorResult(new ToolValidationError("Assembly failed", { details: { ...diagnosticsDetails(diagnosed), ...(first ?? {}) } }));
     }
     const asmResult = assemblyToPrgDetailed(parsed.program, assemblerHostResolvers);
     const prg = Buffer.from(asmResult.prg);

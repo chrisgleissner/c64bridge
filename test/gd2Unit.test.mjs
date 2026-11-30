@@ -4,6 +4,7 @@ import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { programRunnersModule } from "../src/tools/programRunners.js";
 import { assembleWithDiagnostics } from "../src/tools/translation/assembler.js";
+import { runUnitCases } from "../src/testing/unit.js";
 import { createLogger } from "./meta/helpers.mjs";
 
 function context(platform) {
@@ -95,16 +96,27 @@ test("unit checks flags, input registers, cycle and stack limits and a runaway r
     ],
   });
   const data = result.structuredContent.data;
-  assert.deepEqual(data.failures.map((f) => [f.index, f.reason]), [[1, "mismatch"], [2, "cycles"]]);
+  assert.deepEqual(data.failures.map((f) => [f.index, f.reasons]), [[1, ["mismatch"]], [2, ["cycles"]]]);
   assert.deepEqual(data.failures[0].differences, [{ what: "flag.z", expected: "1", actual: "0" }]);
 
   const stack = await unit({ source, entry: "stk", cases: [{ maxStack: 3 }, { maxStack: 4 }] });
-  assert.deepEqual(stack.structuredContent.data.failures.map((f) => f.reason), ["stack"]);
+  assert.deepEqual(stack.structuredContent.data.failures.map((f) => f.reasons), [["stack"]]);
   assert.equal(stack.structuredContent.data.stackMax, 4);
 
   const loop = await unit({ source, entry: "forever", cases: [{}], defaultMaxCycles: 1000 });
-  assert.equal(loop.structuredContent.data.failures[0].reason, "error");
-  assert.match(loop.structuredContent.data.failures[0].message, /did not return/);
+  const looped = loop.structuredContent.data.failures[0];
+  assert.deepEqual(looped.reasons, ["cycles"]);
+  assert.match(looped.message, /more than 1000 cycles/);
+  assert.ok(looped.cycles > 1000 && looped.cycles <= 1003, `stopped at ${looped.cycles}`);
+  assert.equal(loop.structuredContent.data.cycles, null);
+
+  // One case with a wrong register and too much stack reports both.
+  const both = await unit({ source, entry: "stk", cases: [{ maxStack: 1, expect: { a: 9 } }] });
+  assert.deepEqual(both.structuredContent.data.failures[0].reasons, ["mismatch", "stack"]);
+
+  // The entry cannot be the harness return address.
+  const trap = await unit({ source, entry: "$FFF0", cases: [{}] });
+  assert.equal(trap.isError, true);
 });
 
 test("unit runs on every backend, needs no device and rejects bad input", async () => {
@@ -165,4 +177,13 @@ test("upload_run_asm returns the listing on request and its cycle sum equals the
   assert.equal(cpu.call(0xc000), sum);
   assert.equal(rows[0].address, "$C000");
   assert.equal(rows[0].bytes, "A2 05");
+});
+
+test("unit stops when all cases together exceed the cycle budget", async () => {
+  const prg = assembleWithDiagnostics("*=$C000\nforever: jmp forever\n").prg;
+  const cases = Array.from({ length: 30 }, () => ({}));
+  const data = runUnitCases({ prg, entry: 0xc000, cases, defaultMaxCycles: 1000, cycleBudget: 10_000 });
+  assert.equal(data.budgetExhausted, true);
+  assert.equal(data.passed, false);
+  assert.equal(data.ran, 9);
 });

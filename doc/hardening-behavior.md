@@ -61,7 +61,7 @@ The guarantee is process-local. It does not cover other MCP server processes or 
 
 ## Unit tests (`c64_test` `unit`)
 
-`unit` is a `read` operation on every backend; it contacts no device. Source (assembled with the host-file rules of `upload_run_asm`) or a PRG with `symbolsFile` is loaded into 64 KiB of RAM; there is no I/O, ROM or banking. Each case starts from that image with the stack pointer at `$FD`. At most 20,000 cases; `defaultMaxCycles` (default 100,000, at most 10,000,000) also limits the instructions of a case, so a routine that does not return fails that case. Memory arguments must lie within `$0000-$FFFF`. Failures are capped at 20 per call. Cancellation is checked between cases.
+`unit` is a `read` operation on every backend; it contacts no device. Source (assembled with the host-file rules of `upload_run_asm`) or a PRG with `symbolsFile` is loaded into 64 KiB of RAM; there is no I/O, ROM or banking. Each case starts from that image with the stack pointer at `$FD`; flags that the case does not list start as after reset (I set, C Z N V D clear). The entry cannot be `$FFF0`, the return address of the harness. At most 20,000 cases; `maxCycles` and `defaultMaxCycles` (default 100,000, at most 10,000,000) are limits in cycles: a case that exceeds its limit stops there and fails. All cases together may use 200,000,000 cycles; after that the run stops with `budgetExhausted` and `ran` less than `total`. Cycle, stack and register, flag or memory violations of one case are all reported in `reasons`. `cycles` and `stackMax` cover the cases that returned. Memory arguments must lie within `$0000-$FFFF`. Failures are capped at 20 per call. Cancellation is checked between cases.
 
 ## Scenarios (`c64_test` `run_scenario`)
 
