@@ -10,10 +10,11 @@ import { validateAssetName, writeOutputFiles } from "../assets/output.js";
 import { convertSprites, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
 import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
+import { convertTiles, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
 import { charsetInclude, charsetPreview, convertFont } from "../assets/font.js";
 
-const inputPath = stringSchema({ description: "Source image (PNG, GIF, BMP, JPEG)." });
-const outputDir = stringSchema({ description: "Output directory (created)." });
+const inputPath = stringSchema({ description: "Source image." });
+const outputDir = stringSchema({ description: "Output directory." });
 const assetName = stringSchema({ description: "File base name and label prefix." });
 const color = numberSchema({ integer: true });
 const colorIndex = (value: readonly number[] | undefined): void => {
@@ -70,6 +71,18 @@ const convertLedArgs = objectSchema({
     frames: optionalSchema(numberSchema({ integer: true })),
   },
   required: ["op", "outputDir", "name", "target", "effect"],
+  additionalProperties: false,
+});
+
+const convertTilesArgs = objectSchema({
+  description: "Image to deduplicated charset, tiles, map. Offline.",
+  properties: {
+    op: literalSchema("convert_tiles"), inputPath, outputDir, name: assetName, overwrite,
+    colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink colour per character or per tile." }),
+    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8, default 8." })),
+    tileHeight: optionalSchema(numberSchema({ integer: true })),
+  },
+  required: ["op", "inputPath", "outputDir", "name", "colorMode"],
   additionalProperties: false,
 });
 
@@ -172,6 +185,35 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         target, effect: args.effect, leds: result.leds, window: result.window, frames: result.frames, frameBytes: result.frameBytes,
         intensity: result.intensity, byteOrder: result.order, files, verifiedOnHardware: false,
       }, { success: true });
+    }),
+  },
+  {
+    op: "convert_tiles",
+    schema: convertTilesArgs.jsonSchema,
+    handler: (rawArgs) => guard(async () => {
+      const args = convertTilesArgs.parse(rawArgs);
+      cellLimit(args.tileWidth, "tileWidth", 64);
+      cellLimit(args.tileHeight, "tileHeight", 64);
+      const name = validateAssetName(args.name);
+      const result = convertTiles(await loadIndexedImage(args.inputPath), {
+        tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
+      });
+      const { set } = result;
+      const files = writeOutputFiles(args.outputDir, [
+        { name: `${name}.chr`, data: set.charset.bytes },
+        { name: `${name}.tiles`, data: tileDataBin(set) },
+        { name: `${name}.col`, data: tileColorBin(set) },
+        { name: `${name}.map`, data: tileMapBin(set) },
+        { name: `${name}.inc`, data: tilesInclude(name, result) },
+        { name: `${name}.png`, data: tilesPreview(set) },
+      ], { overwrite: args.overwrite });
+      const data = {
+        charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
+        tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
+        background: set.background, mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
+        files, clashes: result.clashes, ...(result.warnings.length ? { warnings: result.warnings } : {}),
+      };
+      return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });
     }),
   },
 ];
