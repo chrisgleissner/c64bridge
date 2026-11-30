@@ -27,6 +27,7 @@ import { encodeGif } from "../../gifEncode.js";
 import { defaultHostOutputDir } from "../../hostPaths.js";
 import { planOutput } from "../sidwaveShared.js";
 import { graphicsSequenceOperations } from "../graphicsSequence.js";
+import { graphicsMotionOperations } from "../graphicsMotion.js";
 import { VIC_PALETTE } from "../../vicBitmap.js";
 import type { ToolResponseContentImage } from "../types.js";
 import { cancelledResult } from "../types.js";
@@ -437,6 +438,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
   },
   ...graphicsConvertOperations,
   ...graphicsSequenceOperations,
+  ...graphicsMotionOperations,
 ];
 
 const graphicsOperationHandlers = createOperationHandlers(graphicsOperations);
@@ -466,7 +468,7 @@ export const graphicsModuleGroup = defineToolModule({
         capture_frame: "read", record: "write", render_petscii_art: "write", render_petscii_text: "write",
         render_sprite: "write", render_bitmap: "write", get_display_state: "read",
         convert_sprites: "write", convert_font: "write", convert_upic: "write", convert_led: "write", convert_tiles: "write", import: "write",
-        capture_sequence: "write", compare_frames: "read",
+        capture_sequence: "write", compare_frames: "read", analyze_motion: "read",
       },
       tags: ["graphics", "vic", "grouped"],
       examples: [
