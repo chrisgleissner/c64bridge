@@ -155,6 +155,28 @@
       }
     },
     {
+      "name": "Ultimate Networking",
+      "uri": "c64://ultimate/networking",
+      "description": "Read when a modern C64U/Ultimate program talks to a host or to another Ultimate (multiplayer, high scores, a host feeding a running program, modem or BBS use): UCI sockets, the port 64 DMA service, ACIA modem emulation, measured latencies; not on a stock C64.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "ultimate",
+        "priority": "reference",
+        "order": 5
+      }
+    },
+    {
+      "name": "Ultimate Sampled Audio and Picture Streaming",
+      "uri": "c64://ultimate/streaming",
+      "description": "Read when a modern C64U/Ultimate program plays sampled audio, or loads pictures or animation from USB/SD during a demo or game: sampler data format, rate choice, REU ring buffer, Upic picture files; not on a stock C64.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "ultimate",
+        "priority": "reference",
+        "order": 6
+      }
+    },
+    {
       "name": "Ultimate Turbo Benchmark",
       "uri": "c64://ultimate/bench",
       "description": "Read when you need to measure CPU cycles per frame, badline or sprite cost, REU DMA speed or the reset 1 MHz window on a modern C64U/Ultimate, or to rerun the published measurements.",
@@ -162,7 +184,7 @@
       "_meta": {
         "domain": "ultimate",
         "priority": "supplemental",
-        "order": 5
+        "order": 7
       }
     },
     {
