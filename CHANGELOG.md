@@ -6,6 +6,7 @@
 
 - `c64_debug` op `diagnose` runs on the C64U/U64 and U2 family: it pauses the machine, decodes the program's `crash_record` block (new verdicts `recorded_crash` and `no_record`) and resumes; new argument `crashRecord`
 - `c64_debug` op `diagnose` on VICE 3.10 lists the last executed instructions from the CPU history (argument `history`); VICE 3.9 reports that the history is not available
+- `c64_graphics` ops `convert_sprites` and `convert_font`: offline conversion of a sprite sheet or glyph image into `.bin` data, an assembler include and a preview PNG, with a colour clash report; shared asset model in `src/assets/`
 - resource `c64://gamedev/crash-record`: the 16-byte crash block, handler contract and an assembler fixture
 - `c64_test` op `run_scenario` (VICE): frame-synced test scenarios. Joystick and keyboard input, assertions (memory as u8, u16 or BCD by address or label, screen text, sprite position and enable, picture hash) and PNG captures keyed by frame number; the frame clock is a label or a raster line; results list the failing frames with expected and observed values and are identical from run to run
 - resource `c64://gamedev/test-hook`: the test-hook contract (frame counter, joystick bytes, input tape) with its assembler include

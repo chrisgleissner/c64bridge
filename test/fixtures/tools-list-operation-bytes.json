@@ -78,6 +78,8 @@
     "c64_graphics.render_sprite": 1191,
     "c64_graphics.render_bitmap": 779,
     "c64_graphics.get_display_state": 131,
+    "c64_graphics.convert_sprites": 447,
+    "c64_graphics.convert_font": 134,
     "c64_rag.basic": 114,
     "c64_rag.asm": 110,
     "c64_rag.docs": 152,
