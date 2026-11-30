@@ -26,6 +26,7 @@ import { graphicsConvertOperations } from "../graphicsConvert.js";
 import { encodeGif } from "../../gifEncode.js";
 import { defaultHostOutputDir } from "../../hostPaths.js";
 import { planOutput } from "../sidwaveShared.js";
+import { graphicsSequenceOperations } from "../graphicsSequence.js";
 import { VIC_PALETTE } from "../../vicBitmap.js";
 import type { ToolResponseContentImage } from "../types.js";
 import { cancelledResult } from "../types.js";
@@ -435,6 +436,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
     },
   },
   ...graphicsConvertOperations,
+  ...graphicsSequenceOperations,
 ];
 
 const graphicsOperationHandlers = createOperationHandlers(graphicsOperations);
@@ -453,7 +455,7 @@ export const graphicsModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_graphics",
-      operationPlatforms: { capture_frame: ["c64u", "vice"], record: ["c64u"] },
+      operationPlatforms: { capture_frame: ["c64u", "vice"], record: ["c64u"], capture_sequence: ["c64u", "vice"] },
       description: "Grouped entry point for frame capture and graphics rendering workflows.",
       summary: "Captures frames, renders PETSCII text or art, previews sprites, and displays bitmap images from one tool.",
       inputSchema: discriminatedUnionSchema({
@@ -464,6 +466,7 @@ export const graphicsModuleGroup = defineToolModule({
         capture_frame: "read", record: "write", render_petscii_art: "write", render_petscii_text: "write",
         render_sprite: "write", render_bitmap: "write", get_display_state: "read",
         convert_sprites: "write", convert_font: "write", convert_tiles: "write", import: "write",
+        capture_sequence: "write", compare_frames: "read",
       },
       tags: ["graphics", "vic", "grouped"],
       examples: [
