@@ -49,7 +49,7 @@ Pan is per UltiSID, not per part: parts of one UltiSID cannot be panned apart. T
 
 ## Run-time control from the C64
 
-- UCI is off by default: `C64 and Cartridge Settings / Command Interface=Enabled` is required; read `$DF1D` for `$C9`. Registers `$DF1C-$DF1F` (see c64://ultimate/uci). The game cannot enable UCI itself.
+- UCI is off by default: `C64 and Cartridge Settings / Command Interface=Enabled` is required; read `$DF1D` for `$C9`. Registers `$DF1C-$DF1F` (see c64://ultimate/uci). A PRG cannot be assumed to enable UCI itself (not verified on hardware). Since firmware 3.15 cartridge software can unlock it by writing `$AB` to `$D038` and then `$CD` to `$D036` with no access in between; see Detection in c64://ultimate/uci for the wait, the `$DF1D` check and the firmware version note.
 - `LOAD_CONFIG` (target 4, command `$50`, message `04 50 <path>`) applies a `.cfg` and effectuates the changed stores at once while the program runs, when every line is valid (status `00,OK`). Any invalid line gives `89` and applies no store (c64://ultimate/uci). Device: works with `/Temp/name.cfg` (put there by FTP; a game writes it via the DOS target). The reply data is the parse log; a store the device lacks gives `Line N: Store name '...' not found; section ignored.` and status `00,OK`.
 - Labels equal the REST names; example: Recipe above.
 - The 6510 cannot write the decoder settings directly, and no UCI command reads a setting. A `.cfg` with the same name as a PRG, CRT, TAP, D64 or G64 file is applied when that file is started from the file browser (`software/filetypes/filetype_{prg,crt,tap,d64,g64}.cc`).

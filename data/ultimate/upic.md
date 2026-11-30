@@ -77,7 +77,7 @@ Sources: the public implementations below (renderer, file format, layout); turbo
 1. Upic is a technique: do not generate code expecting a mode register or a second VIC.
 2. Wait out the 1 MHz window; a PRG started without its turbo `.cfg` never reaches speed (probe gives up).
 3. No indexed addressing on I/O, no interrupts or DMA stalls mid-frame, no REST memory reads.
-4. UCI discipline: write literal control values, bound all loops, do not send the unlock sequence if UCI already answers.
+4. UCI discipline: write literal control values, bound all loops, do not send the unlock sequence (c64://ultimate/uci, Detection) if UCI already answers.
 5. Compiler pitfalls with Oscar64 seen in these projects: reordered constant I/O stores (use inline asm for DMA), dropped reads of `$DC0D` (do it in asm), globals shared with the IRQ must be volatile, a data region below `$0801` moves the PRG load address.
 6. `.upic` file saving needs a real UCI directory; after reset the current directory can be virtual and creation fails.
 7. 240 rows instead of 256 give 31 % more free time (268,300 against 204,800 cycles).

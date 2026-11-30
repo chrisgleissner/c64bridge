@@ -26,6 +26,8 @@ const GAMEDEV_URIS = [
   RESOURCE_URIS.ultimate.upic,
   RESOURCE_URIS.ultimate.bench,
   RESOURCE_URIS.ultimate.multisid,
+  RESOURCE_URIS.ultimate.networking,
+  RESOURCE_URIS.ultimate.streaming,
 ];
 
 test("game development and Ultimate resources are listed with usable descriptions", () => {
@@ -96,6 +98,8 @@ const DOCS_QUERIES = [
   ["turbo D031", /data\/ultimate\/hardware\.md/],
   ["sprite multiplexing", /data\/gamedev\/techniques\.md/],
   ["upic", /data\/ultimate\/upic\.md/],
+  ["port 64 DMA service", /data\/ultimate\/networking\.md/],
+  ["sampler PCM ring buffer", /data\/ultimate\/streaming\.md/],
 ];
 
 test("unfiltered docs retrieval returns the new docs in the top 3", async () => {

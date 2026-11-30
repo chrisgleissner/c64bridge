@@ -22,6 +22,8 @@ export const RESOURCE_URIS = {
     upic: "c64://ultimate/upic",
     bench: "c64://ultimate/bench",
     multisid: "c64://ultimate/multisid",
+    networking: "c64://ultimate/networking",
+    streaming: "c64://ultimate/streaming",
   },
   vice: {
     binaryMonitorSpec: "c64://vice/binary-monitor-spec",
@@ -101,6 +103,8 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.ultimate.reu,
   RESOURCE_URIS.ultimate.upic,
   RESOURCE_URIS.ultimate.multisid,
+  RESOURCE_URIS.ultimate.networking,
+  RESOURCE_URIS.ultimate.streaming,
   RESOURCE_URIS.ultimate.bench,
   RESOURCE_URIS.vice.binaryMonitorSpec,
   RESOURCE_URIS.basic.spec,
