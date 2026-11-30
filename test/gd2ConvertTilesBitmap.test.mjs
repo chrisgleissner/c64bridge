@@ -221,9 +221,9 @@ test("render_bitmap dither none matches the previous conversion; ordered and dif
   assert.deepEqual([...none.bitmapData], [...base.bitmapData]);
   const ordered = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), mode: "hires", dither: "ordered" });
   const diffusion = await importImageAsVicBitmap({ imagePath: path.join(dir, "g.png"), mode: "hires", dither: "diffusion" });
-  assert.notDeepEqual([...ordered.bitmapData], [...base.bitmapData]);
-  assert.notDeepEqual([...diffusion.bitmapData], [...base.bitmapData]);
-  assert.notDeepEqual([...diffusion.bitmapData], [...ordered.bitmapData]);
+  assert.notEqual(JSON.stringify([...ordered.bitmapData]), JSON.stringify([...base.bitmapData]));
+  assert.notEqual(JSON.stringify([...diffusion.bitmapData]), JSON.stringify([...base.bitmapData]));
+  assert.notEqual(JSON.stringify([...diffusion.bitmapData]), JSON.stringify([...ordered.bitmapData]));
 });
 
 test("render_bitmap rejects display false without outputPath and a fileFormat that does not fit the mode", async () => {
