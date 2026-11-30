@@ -22,7 +22,7 @@ import type { ViceCheckpoint, ViceCheckpointCreateOptions, ViceDisplaySnapshot, 
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import type { MachineObserver } from "./assertions.js";
 import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
-import { FrameClockTimeoutError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
+import { FrameClockTimeoutError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
 
 /** The Binary Monitor commands the driver uses; ViceClient implements it, tests pass a fake. */
 export interface ViceScenarioMonitor {
@@ -66,6 +66,8 @@ export const VICE_JOYPORT_IO_SIMULATION = 37;
 const BASIC_START = 0x0801;
 const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_TIMEOUT_MS = 5_000;
+/** Last raster line of an NTSC (6567R8) frame. */
+const NTSC_LAST_LINE = 262;
 
 /**
  * Where the program starts: the SYS target of the first BASIC line of a PRG at $0801, or the load
@@ -149,6 +151,13 @@ export class ViceScenarioDriver implements ScenarioDriver {
       if (prg.length < 3) throw new Error("The PRG is shorter than 3 bytes.");
       const info = prgEntry(prg);
       if (info.load + prg.length - 2 > 0x10000) throw new Error("The PRG runs past $FFFF.");
+      if (clock.kind === "raster" && info.entry === undefined) {
+        // Without an entry point the raster clock would count from the line BASIC reaches while it runs, which varies from run to run.
+        throw new ScenarioValidationError(
+          "$.frameClock.rasterLine: the PRG is a BASIC program without SYS, so it has no entry point to start a raster clock from; use a label clock or a snapshot.",
+          "$.frameClock.rasterLine",
+        );
+      }
       const ready = await this.options.bootToBasic();
       if (ready.stopped) throw new Error("A checkpoint stopped the CPU during the reset; delete it and run the scenario again.");
       if (!ready.promptOk) throw new Error("VICE did not reach the BASIC prompt after the reset.");
@@ -174,19 +183,20 @@ export class ViceScenarioDriver implements ScenarioDriver {
       const info = prgEntry(source.bytes);
       await this.monitor.keyboardFeed(info.load === BASIC_START ? "RUN\r" : `SYS${info.load}\r`);
     }
-    if (this.entryCheckpoint !== undefined && clock.kind === "raster") {
-      await this.resumeUntilStop(this.firstFrameTimeoutMs(), 0);
-      await this.monitor.checkpointDelete(this.entryCheckpoint);
-      this.forget(this.entryCheckpoint);
-      this.entryCheckpoint = undefined;
-      await this.armRasterClock(clock.line);
-    }
   }
 
   /** VICE stops at every frame clock: the frames between two calls are counted one stop at a time. */
   async waitForFrame(frame: number): Promise<void> {
     this.picture = undefined;
     const { clock } = this.options;
+    if (this.entryCheckpoint !== undefined && clock.kind === "raster") {
+      // Run to the program's entry point, then arm the raster clock; not reaching the entry is a frame-0 clock failure.
+      await this.resumeUntilStop(this.firstFrameTimeoutMs(), 0, "the program's entry point was not reached");
+      await this.monitor.checkpointDelete(this.entryCheckpoint);
+      this.forget(this.entryCheckpoint);
+      this.entryCheckpoint = undefined;
+      await this.armRasterClock(clock.line);
+    }
     while (this.frame < frame) {
       const next = this.frame + 1;
       const timeout = next === 0 ? this.firstFrameTimeoutMs() : this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
@@ -295,24 +305,38 @@ export class ViceScenarioDriver implements ScenarioDriver {
   }
 
   /** Lets the CPU run until one of the run's checkpoints stops it. */
-  private async resumeUntilStop(timeoutMs: number, frame: number): Promise<void> {
+  private async resumeUntilStop(timeoutMs: number, frame: number, reason?: string): Promise<void> {
     const target = this.stops + 1;
     const signal = this.options.signal;
     signal?.throwIfAborted();
+    let cleanup = () => {};
     const stopped = new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
+      const timer = setTimeout(() => { cleanup(); reject(new FrameClockTimeoutError(frame, timeoutMs, reason ?? this.timeoutHint())); }, timeoutMs);
+      const abort = () => { cleanup(); reject(signal?.reason ?? new DOMException("The scenario was cancelled", "AbortError")); };
+      cleanup = () => {
         clearTimeout(timer);
         this.wake = null;
         signal?.removeEventListener("abort", abort);
       };
-      const timer = setTimeout(() => { cleanup(); reject(new FrameClockTimeoutError(frame, timeoutMs)); }, timeoutMs);
-      const abort = () => { cleanup(); reject(signal?.reason ?? new DOMException("The scenario was cancelled", "AbortError")); };
       this.wake = () => { if (this.stops >= target) { cleanup(); resolve(); } };
       signal?.addEventListener("abort", abort, { once: true });
     });
     stopped.catch(() => {});
-    await this.monitor.exitMonitor();
+    try {
+      await this.monitor.exitMonitor();
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
     await stopped;
+  }
+
+  private timeoutHint(): string | undefined {
+    const { clock } = this.options;
+    if (clock.kind === "raster" && clock.line > NTSC_LAST_LINE) {
+      return `raster line ${clock.line} exists only on PAL (NTSC frames end at line ${NTSC_LAST_LINE})`;
+    }
+    return clock.kind === "address" ? `${clock.label} must execute once per frame` : undefined;
   }
 
   private async resolveBanks(): Promise<{ ram: number; io: number } | undefined> {

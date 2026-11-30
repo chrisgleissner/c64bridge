@@ -228,7 +228,7 @@ test("prgEntry reads the SYS target of a BASIC stub and the load address otherwi
  * A Binary Monitor fake: exit lets the CPU run to the next enabled stop-on-hit checkpoint (the
  * clock), which reports the hit and a stopped event like VICE does.
  */
-function fakeMonitor({ silent = false } = {}) {
+function fakeMonitor({ silent = false, hitOnDelete = false, exitError } = {}) {
   const log = [];
   const checkpoints = new Map();
   const resources = new Map([["JoyPort2Device", 1], ["JoyPort1Device", 1]]);
@@ -246,9 +246,16 @@ function fakeMonitor({ silent = false } = {}) {
     async memSet(start, payload) { log.push(`memSet ${start.toString(16)} ${payload.length}`); },
     async banksAvailable() { return [{ id: 1, name: "ram" }, { id: 3, name: "io" }]; },
     async checkpointCreate(options) { const id = nextId++; checkpoints.set(id, options); log.push(`create ${id} ${options.start.toString(16)}-${options.end.toString(16)}`); return { id }; },
-    async checkpointDelete(id) { checkpoints.delete(id); log.push(`delete ${id}`); },
+    async checkpointDelete(id) {
+      // VICE enters the monitor for the command; a hit that lands first stops the CPU before the delete runs.
+      if (hitOnDelete && monitor.cpuRunning) { monitor.cpuRunning = false; log.push(`hit ${id}`); handler(0x11, Buffer.from([id])); handler(0x62, Buffer.alloc(2)); }
+      monitor.cpuRunning = false;
+      checkpoints.delete(id);
+      log.push(`delete ${id}`);
+    },
     async checkpointSetCondition(id, expression) { log.push(`cond ${id} ${expression}`); },
     async exitMonitor() {
+      if (exitError) throw exitError;
       monitor.cpuRunning = true;
       log.push("exit");
       const [id] = checkpoints.keys();
@@ -322,6 +329,90 @@ test("VICE driver: a snapshot replaces boot and load, and a silent clock times o
   assert.equal(monitor.log[0], "undump /tmp/game.vsf");
   assert.ok(!monitor.log.some((entry) => entry.startsWith("keys")));
   assert.equal(monitor.checkpoints.size, 0);
+});
+
+test("VICE driver: a raster clock whose entry point is never reached is a frame-0 clock failure", async () => {
+  const monitor = fakeMonitor({ silent: true });
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "raster", line: 300 },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+    firstFrameTimeoutMs: 20,
+  });
+  const result = await runScenario(parseTimeline([{ frame: 1, capture: { name: "a" } }], 5), driver, { maxFrames: 5 });
+  assert.deepEqual(result.failed.map((entry) => [entry.frame, entry.kind]), [[0, "frameClock"]]);
+  assert.match(result.failed[0].observed, /entry point was not reached/);
+  assert.equal(monitor.checkpoints.size, 0);
+});
+
+test("VICE driver: a raster line above 262 names NTSC in the timeout message", async () => {
+  const monitor = fakeMonitor({ silent: true });
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "snapshot", path: "/tmp/ntsc.vsf" },
+    clock: { kind: "raster", line: 300 },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+    firstFrameTimeoutMs: 20,
+  });
+  const result = await runScenario(parseTimeline([{ frame: 0, capture: { name: "a" } }], 5), driver, { maxFrames: 5 });
+  assert.match(result.failed[0].observed, /line 300 exists only on PAL \(NTSC frames end at line 262\)/);
+});
+
+test("VICE driver: a raster clock on a BASIC program without SYS is rejected before the reset", async () => {
+  const monitor = fakeMonitor();
+  let booted = false;
+  const basic = Uint8Array.from([0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x99, 0x22, 0x41, 0x22, 0x00, 0x00, 0x00]);
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: basic },
+    clock: { kind: "raster", line: 251 },
+    bootToBasic: async () => { booted = true; return { promptOk: true }; },
+    captureDirectory: async () => os.tmpdir(),
+  });
+  await assert.rejects(
+    () => runScenario(parseTimeline([{ frame: 1, capture: { name: "a" } }], 5), driver, { maxFrames: 5 }),
+    (error) => error instanceof ScenarioValidationError && error.path === "$.frameClock.rasterLine" && /without SYS/.test(error.message),
+  );
+  assert.equal(booted, false);
+});
+
+test("VICE driver: a failed exit leaves no timer, abort listener or waiter behind", async () => {
+  const controller = new AbortController();
+  const monitor = fakeMonitor({ exitError: new Error("monitor closed") });
+  let listeners = 0;
+  const signal = controller.signal;
+  const add = signal.addEventListener.bind(signal);
+  const remove = signal.removeEventListener.bind(signal);
+  signal.addEventListener = (...args) => { listeners += 1; add(...args); };
+  signal.removeEventListener = (...args) => { listeners -= 1; remove(...args); };
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "address", address: 0x080d, label: "tick" },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+    signal,
+    firstFrameTimeoutMs: 60_000,
+  });
+  await assert.rejects(() => runScenario(parseTimeline([{ frame: 0, capture: { name: "a" } }], 5), driver, { maxFrames: 5, signal }), /monitor closed/);
+  assert.equal(listeners, 0, "the abort listener is removed");
+  assert.equal(driver.wake, null, "no waiter is left");
+  // A live 60 s timer would keep this test process alive; node --test reports that as a hang.
+});
+
+test("VICE driver: a checkpoint hit that lands while finish deletes it leaves no checkpoint and a running CPU", async () => {
+  const monitor = fakeMonitor({ silent: true, hitOnDelete: true });
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "address", address: 0x080d, label: "tick" },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+    firstFrameTimeoutMs: 20,
+  });
+  const result = await runScenario(parseTimeline([{ frame: 0, capture: { name: "a" } }], 5), driver, { maxFrames: 5 });
+  assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameClock"]);
+  assert.deepEqual(monitor.log.slice(-3), ["hit 1", "delete 1", "exit"]);
+  assert.equal(monitor.checkpoints.size, 0);
+  assert.equal(monitor.cpuRunning, true, "the CPU stopped by the late hit runs again");
 });
 
 // ------------------------------------------------------------------------------- tool

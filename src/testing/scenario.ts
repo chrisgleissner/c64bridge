@@ -330,8 +330,8 @@ export interface ScenarioDriver {
 }
 
 export class FrameClockTimeoutError extends Error {
-  constructor(readonly frame: number, readonly waitedMs: number) {
-    super(`The frame clock did not reach frame ${frame} within ${waitedMs} ms.`);
+  constructor(readonly frame: number, readonly waitedMs: number, hint?: string) {
+    super(`The frame clock did not reach frame ${frame} within ${waitedMs} ms${hint ? ` (${hint})` : ""}.`);
     this.name = "FrameClockTimeoutError";
   }
 }
