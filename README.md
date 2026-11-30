@@ -482,7 +482,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **17 tools**, **55 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **18 tools**, **56 resources**, and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -742,6 +742,14 @@ Grouped entry point for power, reset, menu, and background task control.
 | `stop_task` | Stop a background task. | `name` | — | ✅ | ✅ | ✅ |
 | `task_result` | Status and result of a task. | `name` | `waitMs=0` | ✅ | ✅ | ✅ |
 
+#### c64_test
+
+Grouped entry point for test scenarios.
+
+| Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
+| --- | --- | --- | --- | --- | --- | --- |
+| `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `verbose` |  |  | ✅ |
+
 #### c64_vice
 
 VICE resources, snapshots.
@@ -767,6 +775,7 @@ VICE resources, snapshots.
 | `c64://gamedev/toolchain` | Assembler and compiler choice, Makefile build, Exomizer packing, VICE and hardware test loop, .cfg and REU image for modern releases. |
 | `c64://gamedev/references` | Modern Ultimate projects and classic C64 games mapped to techniques, with licence cautions for reuse. |
 | `c64://gamedev/crash-record` | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
+| `c64://gamedev/test-hook` | Labels th_frame, th_mode, th_tape, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
 | `c64://ultimate/hardware` | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
 | `c64://ultimate/uci` | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
 | `c64://ultimate/reu` | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |
