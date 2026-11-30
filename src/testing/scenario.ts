@@ -9,6 +9,7 @@
  * assertion at frame N therefore sees the state that frames 0 to N - 1 produced, and an input
  * applied at frame N is first seen by the code that runs after that stop.
  */
+import type { AudioExpectation, CapturedAudio } from "../audio/audioAssertion.js";
 import { evaluateAssert, resolveAddress, UnknownLabelError, type AssertOutcome, type MachineObserver } from "./assertions.js";
 
 export type JoyDirection = "up" | "down" | "left" | "right" | "fire";
@@ -31,9 +32,10 @@ export type Assert =
   | { readonly memory: { readonly at: string; readonly type: MemoryType; readonly bytes?: number; readonly equals?: number; readonly min?: number; readonly max?: number }; readonly windowFrames?: number }
   | { readonly screenText: { readonly text: string; readonly present: boolean }; readonly windowFrames?: number }
   | { readonly sprite: { readonly index: number; readonly x?: number; readonly y?: number; readonly enabled?: boolean }; readonly windowFrames?: number }
-  | { readonly frameHash: string; readonly windowFrames?: number };
+  | { readonly frameHash: string; readonly windowFrames?: number }
+  | { readonly audio: AudioExpectation; readonly windowFrames?: number };
 
-export type AssertKind = "memory" | "screenText" | "sprite" | "frameHash";
+export type AssertKind = "memory" | "screenText" | "sprite" | "frameHash" | "audio";
 
 export interface Step {
   readonly frame: number;
@@ -123,8 +125,8 @@ const ADDRESS_TEXT = /^(?:\$[0-9a-f]{1,4}|0x[0-9a-f]{1,4}|\d{1,5}|[A-Za-z_.][\w.
 
 function parseAssert(value: unknown, path: string): Assert {
   if (!isRecord(value)) fail(path, "must be an object");
-  const kinds = (["memory", "screenText", "sprite", "frameHash"] as const).filter((kind) => value[kind] !== undefined);
-  if (kinds.length !== 1) fail(path, "needs exactly one of memory, screenText, sprite, frameHash");
+  const kinds = (["memory", "screenText", "sprite", "frameHash", "audio"] as const).filter((kind) => value[kind] !== undefined);
+  if (kinds.length !== 1) fail(path, "needs exactly one of memory, screenText, sprite, frameHash, audio");
   const kind = kinds[0]!;
   onlyKeys(value, [kind, "windowFrames"], path);
   const windowFrames = optionalInteger(value.windowFrames, `${path}.windowFrames`, 0, MAX_WINDOW_FRAMES);
@@ -179,6 +181,25 @@ function parseAssert(value: unknown, path: string): Assert {
           ...(x === undefined ? {} : { x }),
           ...(y === undefined ? {} : { y }),
           ...(body.enabled === undefined ? {} : { enabled: body.enabled as boolean }),
+        },
+        ...windowPart,
+      };
+    }
+    case "audio": {
+      if (!isRecord(body)) fail(where, "must be an object");
+      onlyKeys(body, ["voice", "active", "clicksMax", "levelMin"], where);
+      const voice = optionalInteger(body.voice, `${where}.voice`, 1, 3);
+      const clicksMax = optionalInteger(body.clicksMax, `${where}.clicksMax`, 0, 1000);
+      const levelMin = optionalInteger(body.levelMin, `${where}.levelMin`, 0, 100);
+      if (body.active !== undefined && typeof body.active !== "boolean") fail(`${where}.active`, "must be a boolean");
+      if (voice === undefined && body.active === undefined && clicksMax === undefined && levelMin === undefined) fail(where, "needs voice with active or levelMin, or active, clicksMax or levelMin");
+      if (voice !== undefined && body.active === undefined && levelMin === undefined) fail(where, "voice needs active or levelMin");
+      return {
+        audio: {
+          ...(voice === undefined ? {} : { voice }),
+          ...(body.active === undefined ? {} : { active: body.active as boolean }),
+          ...(clicksMax === undefined ? {} : { clicksMax }),
+          ...(levelMin === undefined ? {} : { levelMin }),
         },
         ...windowPart,
       };
@@ -507,6 +528,7 @@ export function kindOf(assert: Assert): AssertKind {
   if ("memory" in assert) return "memory";
   if ("screenText" in assert) return "screenText";
   if ("sprite" in assert) return "sprite";
+  if ("audio" in assert) return "audio";
   return "frameHash";
 }
 
@@ -520,6 +542,7 @@ export function describeExpected(assert: Assert): unknown {
     const { index: _index, ...fields } = assert.sprite;
     return fields;
   }
+  if ("audio" in assert) return assert.audio;
   return assert.frameHash;
 }
 
@@ -533,7 +556,12 @@ class FrameReadCache implements MachineObserver {
   private screen?: Promise<string>;
   private hash?: Promise<string>;
 
-  constructor(private readonly inner: MachineObserver) {}
+  captureAudio?: () => Promise<CapturedAudio>;
+  private audio?: Promise<CapturedAudio>;
+
+  constructor(private readonly inner: MachineObserver) {
+    if (inner.captureAudio) this.captureAudio = () => (this.audio ??= inner.captureAudio!());
+  }
 
   readMemory(address: number, length: number): Promise<Uint8Array> {
     const key = `${address}:${length}`;
