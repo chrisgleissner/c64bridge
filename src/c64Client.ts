@@ -32,6 +32,8 @@ import {
   DEFAULT_VIDEO_TARGET,
   VIDEO_LISTEN_WINDOW_MS,
   VideoListener,
+  openUnicastSource,
+  type ListenedFrame,
   type OpenDatagramSource,
 } from "./videoListener.js";
 import {
@@ -98,6 +100,8 @@ export interface C64ClientOptions {
   forceC64uFacade?: boolean;
   /** Replaces the multicast socket used to listen for a running video stream (tests). */
   openVideoSource?: OpenDatagramSource;
+  /** Replaces the monotonic clock (milliseconds) that stamps received video frames (tests). */
+  clock?: () => number;
 }
 
 /** Raised when the KERNAL keyboard buffer did not drain before another chunk
@@ -149,6 +153,47 @@ export interface FrameCaptureResult {
   /** Multicast group and port the frames were received on, when source is "stream". */
   readonly stream?: string;
 }
+
+/** One frame of a recording and its time since the first recorded frame. */
+export interface RecordedFrame {
+  readonly frame: CapturedFrame;
+  readonly atMs: number;
+}
+
+export interface VideoRecording {
+  readonly backend: "c64u";
+  readonly source: "stream" | "started";
+  readonly stream?: string;
+  readonly frames: readonly RecordedFrame[];
+  /** Time from the first to the last recorded frame. */
+  readonly durationMs: number;
+  readonly warnings?: readonly string[];
+}
+
+export interface VideoRecordingOptions {
+  readonly durationMs: number;
+  readonly fps: number;
+  /** The recording ends when it holds this many frames, whatever the duration. */
+  readonly maxFrames?: number;
+  /** A stream that delivers no frame for this long ends the recording (default 2 s, at least four frame intervals). */
+  readonly stallMs?: number;
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (elapsedMs: number, totalMs: number) => void;
+}
+
+export interface VideoStreamStatus {
+  readonly stream: string;
+  /** True when video packets from the device arrived and the newest one is younger than VIDEO_STOPPED_AGE_MS. */
+  readonly running: boolean;
+  readonly framesPerSecond: number | null;
+  readonly newestPacketAgeMs: number | null;
+  readonly sourceAddress: string | null;
+  readonly listenMs: number;
+  readonly note?: string;
+}
+
+/** A stream whose newest packet is older than this has stopped (the firmware sends a packet every few milliseconds). */
+export const VIDEO_STOPPED_AGE_MS = 200;
 
 export interface SampleCaptureResult {
   readonly backend: "c64u";
@@ -432,6 +477,7 @@ export class C64Client {
   private configGeneration = 0;
   /** Why the last attempt to listen for a running video stream failed, or null. */
   private lastVideoListenFailure: string | null = null;
+  private readonly clock: (() => number) | undefined;
   private readonly http: HttpClient<unknown>;
   private readonly api: Api<unknown>;
   private readonly allFacades = new Map<DeviceType, Promise<C64Facade>>();
@@ -453,6 +499,7 @@ export class C64Client {
   constructor(baseUrl: string, options: C64ClientOptions = {}) {
     this.baseUrl = baseUrl;
     this.openVideoSource = options.openVideoSource;
+    this.clock = options.clock;
     const headers = options.networkPassword ? { "X-Password": options.networkPassword } : undefined;
     // Shares the device queue with the C64U backend: the fallback REST calls made through this client must not overlap its requests.
     this.http = createLoggingHttpClient({ baseURL: baseUrl, timeout: 10_000, headers }, undefined, RequestQueue.forDevice(baseUrl));
@@ -2296,25 +2343,38 @@ export class C64Client {
     return { ...value, cached: false };
   }
 
+  /** Joins the video group on the interface that reaches the device. Throws when that is impossible. */
+  private async openVideoGroupListener(facade: C64Facade): Promise<{ listener: VideoListener; target: string }> {
+    const host = new URL(this.baseUrl).hostname;
+    const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(host);
+    const { group, port } = await this.resolveVideoGroup(facade);
+    const listener = await VideoListener.open({ group, port, interfaceAddress: bindAddress, acceptsSource, open: this.openVideoSource, now: this.clock });
+    return { listener, target: `${group}:${port}` };
+  }
+
+  /** A device on this host cannot send to a group this host joins; only an injected source can hear it. */
+  private cannotListenOnGroup(): boolean {
+    return isLoopbackHost(new URL(this.baseUrl).hostname) && !this.openVideoSource;
+  }
+
   /**
    * Opens a listener on the video group and waits briefly for the first packet. Returns null (with
    * the listener closed) when nothing arrives or the group cannot be joined.
    */
   private async listenForRunningVideoStream(facade: C64Facade): Promise<{ listener: VideoListener; target: string } | null> {
-    const host = new URL(this.baseUrl).hostname;
-    // A device on this host cannot send to a group this host joins; only an injected source can hear it.
-    if (isLoopbackHost(host) && !this.openVideoSource) return null;
-    let listener: VideoListener | undefined;
+    if (this.cannotListenOnGroup()) return null;
+    let opened: { listener: VideoListener; target: string } | undefined;
     this.lastVideoListenFailure = null;
     try {
-      const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(host);
+      const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(new URL(this.baseUrl).hostname);
       let resolved = await this.resolveVideoGroup(facade);
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const { group, port } = resolved;
-        listener = await VideoListener.open({ group, port, interfaceAddress: bindAddress, acceptsSource, open: this.openVideoSource });
-        if (await listener.waitForFirstPacket(VIDEO_LISTEN_WINDOW_MS)) return { listener, target: `${group}:${port}` };
+        const listener = await VideoListener.open({ group, port, interfaceAddress: bindAddress, acceptsSource, open: this.openVideoSource, now: this.clock });
+        opened = { listener, target: `${group}:${port}` };
+        if (await listener.waitForFirstPacket(VIDEO_LISTEN_WINDOW_MS)) return opened;
         listener.close();
-        listener = undefined;
+        opened = undefined;
         // Nothing arrived on a group read earlier: the setting may have changed outside this client, so read it once more.
         if (!resolved.cached) break;
         const refreshed = await this.resolveVideoGroup(facade, { refresh: true });
@@ -2326,7 +2386,7 @@ export class C64Client {
       this.lastVideoListenFailure = error instanceof Error ? error.message : String(error);
       writeDiagnosticEvent("video_listen_failed", { error: this.lastVideoListenFailure });
     }
-    listener?.close();
+    opened?.listener.close();
     return null;
   }
 
@@ -2343,6 +2403,164 @@ export class C64Client {
         source: "stream",
         stream: target,
         frameAgesMs: entries.map((entry) => listener.ageMs(entry)),
+      };
+    } finally {
+      listener.close();
+    }
+  }
+
+  /**
+   * Records the screen for `durationMs`, sampled at `fps`. Listens first and uses a running stream
+   * without touching the device; only when none runs does it start (and afterwards stop) a stream,
+   * which read-only mode refuses.
+   */
+  async recordVideo(options: VideoRecordingOptions): Promise<VideoRecording> {
+    const facade = await this.facadePromise;
+    if (facade.type !== "c64u") throw new Error("Video recording is only available on C64 Ultimate and Ultimate 64");
+    options.signal?.throwIfAborted();
+    return withStreamLock("video", async () => {
+      const found = await this.listenForRunningVideoStream(facade);
+      if (found) {
+        try {
+          return { ...(await this.recordFromListener(found.listener, options)), source: "stream" as const, stream: found.target };
+        } finally {
+          found.listener.close();
+        }
+      }
+      // A cancel during the listen window must not start a stream.
+      options.signal?.throwIfAborted();
+      this.assertStreamStartAllowed("video");
+      await this.stopC64uVideoCaptureSession(false);
+      const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(new URL(this.baseUrl).hostname);
+      let port = 0;
+      const listener = await VideoListener.open({
+        group: DEFAULT_VIDEO_GROUP,
+        port: 0,
+        interfaceAddress: bindAddress,
+        acceptsSource,
+        // An injected source (tests) serves the unicast fallback as well; the request then carries port 0.
+        open: this.openVideoSource ?? openUnicastSource(bindAddress, (bound) => { port = bound; }),
+        now: this.clock,
+      });
+      let streamAttempted = false;
+      let recording: Omit<VideoRecording, "source" | "stream"> | undefined;
+      const stopWarnings: string[] = [];
+      try {
+        options.signal?.throwIfAborted();
+        streamAttempted = true;
+        await this.ensureStreamSuccess(await this.startStreamResolvingHost(facade, "video", `${bindAddress}:${port}`), "start video stream");
+        recording = await this.recordFromListener(listener, options);
+      } finally {
+        listener.close();
+        if (streamAttempted) {
+          try { await this.ensureStreamSuccess(await facade.streamStop("video"), "stop video stream"); }
+          catch (error) {
+            writeDiagnosticEvent("video_capture_stop_failed", { error: this.normaliseError(error) });
+            stopWarnings.push(`Video stream stop failed after the recording: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        if (streamAttempted) stopWarnings.push(...(await this.restoreUserStream(facade, "video")));
+      }
+      const warnings = [...(recording.warnings ?? []), ...stopWarnings];
+      return { ...recording, source: "started" as const, ...(warnings.length > 0 ? { warnings } : {}) };
+    }, options.signal);
+  }
+
+  /**
+   * Takes frames from a running listener at `fps` until `durationMs` of stream time (frame arrival
+   * times) have passed. A stream that stops delivering ends the recording with what was captured.
+   */
+  private recordFromListener(listener: VideoListener, options: VideoRecordingOptions): Promise<Omit<VideoRecording, "source" | "stream">> {
+    const intervalMs = 1000 / options.fps;
+    const stallMs = options.stallMs ?? Math.max(2_000, intervalMs * 4);
+    return new Promise((resolve, reject) => {
+      const frames: RecordedFrame[] = [];
+      let firstAt: number | null = null;
+      let nextDueMs = 0;
+      let settled = false;
+      let stallTimer: ReturnType<typeof setTimeout> | undefined;
+      let hardTimer: ReturnType<typeof setTimeout> | undefined;
+      let unsubscribe: () => void = () => {};
+      const finish = (error?: Error, warning?: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(stallTimer);
+        clearTimeout(hardTimer);
+        unsubscribe();
+        options.signal?.removeEventListener("abort", onAbort);
+        if (error) { reject(error); return; }
+        const last = frames[frames.length - 1];
+        resolve({ backend: "c64u", frames, durationMs: last ? Math.round(last.atMs) : 0, ...(warning ? { warnings: [warning] } : {}) });
+      };
+      const onAbort = () => finish(options.signal?.reason instanceof Error ? options.signal.reason : new DOMException("Recording was cancelled", "AbortError"));
+      const armStall = () => {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => {
+          if (frames.length === 0) finish(new Error(`No video frame arrived for ${stallMs} ms while recording; the stream stopped or UDP from the device does not reach this host.`));
+          else finish(undefined, `The stream stopped delivering frames after ${Math.round(frames[frames.length - 1]!.atMs)} ms; the recording is shorter than requested.`);
+        }, stallMs);
+      };
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      if (options.signal?.aborted) { onAbort(); return; }
+      // Stream time normally ends the recording; this bound covers a stream that keeps sending but never completes a frame.
+      hardTimer = setTimeout(() => finish(undefined, "Recording stopped at its time limit before the requested duration was reached."), options.durationMs + stallMs + 1_000);
+      armStall();
+      unsubscribe = listener.onFrame((entry: ListenedFrame) => {
+        armStall();
+        firstAt ??= entry.receivedAtMs;
+        const atMs = entry.receivedAtMs - firstAt;
+        if (atMs > options.durationMs) { finish(); return; }
+        if (atMs + 1e-6 < nextDueMs) return;
+        frames.push({ frame: entry.frame, atMs });
+        nextDueMs = Math.max(nextDueMs + intervalMs, atMs);
+        options.onProgress?.(Math.min(atMs, options.durationMs), options.durationMs);
+        if (options.maxFrames !== undefined && frames.length >= options.maxFrames) finish(undefined, `Recording stopped at the limit of ${options.maxFrames} frames.`);
+      });
+    });
+  }
+
+  /**
+   * Listens on the video group for `listenMs` and reports whether a stream is running. Changes
+   * nothing on the device.
+   */
+  async videoStreamStatus(options: { readonly listenMs: number; readonly signal?: AbortSignal }): Promise<VideoStreamStatus> {
+    const facade = await this.facadePromise;
+    if (facade.type !== "c64u") throw new Error("Stream status is only available on C64 Ultimate and Ultimate 64");
+    const { group, port } = await this.resolveVideoGroup(facade);
+    const stream = `${group}:${port}`;
+    const empty = { stream, framesPerSecond: null, newestPacketAgeMs: null, sourceAddress: null, listenMs: options.listenMs } as const;
+    if (this.cannotListenOnGroup()) {
+      return { ...empty, running: false, note: "The device is on this host, so it cannot send to a multicast group this host joins." };
+    }
+    let opened: { listener: VideoListener; target: string };
+    try {
+      opened = await this.openVideoGroupListener(facade);
+    } catch (error) {
+      return { ...empty, running: false, note: `Cannot join ${stream} (${this.normaliseError(error)}). Multicast may not reach this host (WSL2 NAT, Docker bridge, macOS without Local Network permission); the stream may still run.` };
+    }
+    const { listener } = opened;
+    try {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(done, options.listenMs);
+        function done() { clearTimeout(timer); options.signal?.removeEventListener("abort", done); resolve(); }
+        options.signal?.addEventListener("abort", done, { once: true });
+      });
+      options.signal?.throwIfAborted();
+      const age = listener.packetAgeMs();
+      const entries = listener.frames;
+      const spanMs = entries.length >= 2 ? entries[entries.length - 1]!.receivedAtMs - entries[0]!.receivedAtMs : 0;
+      const framesPerSecond = spanMs > 0 ? Math.round(((entries.length - 1) * 1000 / spanMs) * 10) / 10 : null;
+      const running = age !== null && age < VIDEO_STOPPED_AGE_MS;
+      return {
+        stream,
+        running,
+        framesPerSecond: running ? framesPerSecond : null,
+        newestPacketAgeMs: age === null ? null : Math.round(age),
+        sourceAddress: listener.sourceAddress,
+        listenMs: options.listenMs,
+        ...(running ? {} : { note: age === null
+          ? `No video packet from the device arrived on ${stream} within ${options.listenMs} ms. Start one with c64_stream start to ${stream}; if a stream started elsewhere runs, multicast may not reach this host.`
+          : `The newest video packet is ${Math.round(age)} ms old, so the stream has stopped.` }),
       };
     } finally {
       listener.close();

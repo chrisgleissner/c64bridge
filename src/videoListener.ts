@@ -72,6 +72,32 @@ export const openMulticastSource: OpenDatagramSource = async (request) => {
   return { close: () => { try { socket.close(); } catch { /* already closed */ } } };
 };
 
+/**
+ * A source on an ordinary unicast port of the given local address, for a stream this server starts
+ * itself. `onBound` receives the port the operating system assigned.
+ */
+export function openUnicastSource(bindAddress: string, onBound: (port: number) => void): OpenDatagramSource {
+  return async (request) => {
+    const socket = createSocket("udp4");
+    socket.on("error", request.onError);
+    socket.on("message", (payload, info) => request.onDatagram(payload, info.address.replace(/^::ffff:/i, "")));
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once("error", reject);
+        socket.bind(0, bindAddress, () => {
+          socket.off("error", reject);
+          resolve();
+        });
+      });
+    } catch (error) {
+      try { socket.close(); } catch { /* already closed */ }
+      throw error;
+    }
+    onBound(socket.address().port);
+    return { close: () => { try { socket.close(); } catch { /* already closed */ } } };
+  };
+}
+
 export interface ListenedFrame {
   readonly frame: CapturedFrame;
   /** performance.now() when the frame's last packet arrived. */
@@ -99,6 +125,7 @@ export class VideoListener {
   private readonly assembler = new VideoFrameAssembler(MAX_RETAINED_PACKETS);
   private readonly kept: ListenedFrame[] = [];
   private readonly waiters = new Set<Waiter>();
+  private readonly frameListeners = new Set<(entry: ListenedFrame) => void>();
   private readonly firstPacketWaiters = new Set<(arrived: boolean) => void>();
   private failure: Error | null = null;
   private packets = 0;
@@ -133,6 +160,12 @@ export class VideoListener {
   /** Complete frames received so far, oldest first. */
   get frames(): readonly ListenedFrame[] { return this.kept; }
   ageMs(entry: ListenedFrame): number { return Math.max(0, Math.round(this.now() - entry.receivedAtMs)); }
+
+  /** Calls `listener` for every complete frame that arrives from now on. Returns the function that unsubscribes. */
+  onFrame(listener: (entry: ListenedFrame) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => { this.frameListeners.delete(listener); };
+  }
 
   /** Resolves true when a video packet has arrived, or false after `timeoutMs` or a listener failure. */
   waitForFirstPacket(timeoutMs: number): Promise<boolean> {
@@ -170,6 +203,7 @@ export class VideoListener {
   close(): void {
     this.source?.close();
     this.source = null;
+    this.frameListeners.clear();
     this.fail(new Error("Video listener closed"));
   }
 
@@ -189,7 +223,9 @@ export class VideoListener {
     try {
       const assembled = this.assembler.add(packet);
       if (!assembled) return;
-      this.kept.push({ frame: assembled.frame, receivedAtMs: at });
+      const entry = { frame: assembled.frame, receivedAtMs: at };
+      this.kept.push(entry);
+      for (const listener of [...this.frameListeners]) listener(entry);
       if (this.kept.length > MAX_KEPT_FRAMES) this.kept.splice(0, this.kept.length - MAX_KEPT_FRAMES);
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)));

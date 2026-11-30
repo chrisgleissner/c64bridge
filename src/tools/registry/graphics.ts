@@ -23,8 +23,12 @@ import {
 } from "./utils.js";
 import { jsonResult } from "../responses.js";
 import { graphicsConvertOperations } from "../graphicsConvert.js";
+import { encodeGif } from "../../gifEncode.js";
+import { defaultHostOutputDir } from "../../hostPaths.js";
+import { planOutput } from "../sidwaveShared.js";
 import { VIC_PALETTE } from "../../vicBitmap.js";
 import type { ToolResponseContentImage } from "../types.js";
+import { cancelledResult } from "../types.js";
 import {
   ToolError,
   ToolValidationError,
@@ -189,7 +193,92 @@ const getDisplayStateArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+/** Longest recording, fastest sampling and most frames one recording holds (about 100 KB of memory per frame). */
+export const RECORD_MAX_DURATION_MS = 30_000;
+export const RECORD_MAX_FPS = 25;
+export const RECORD_MAX_FRAMES = 300;
+
+const recordArgsSchema = objectSchema({
+  description: "Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one.",
+  properties: {
+    op: literalSchema("record"),
+    durationMs: optionalSchema(numberSchema({ integer: true, minimum: 200, maximum: RECORD_MAX_DURATION_MS, default: 5000 }), 5000),
+    fps: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: RECORD_MAX_FPS, default: 10 }), 10),
+    outputPath: optionalSchema(stringSchema({})),
+    overwrite: optionalSchema(booleanSchema({})),
+  },
+  required: ["op"],
+  additionalProperties: false,
+});
+
 const graphicsOperations: GroupedOperationConfig[] = [
+  {
+    op: "record",
+    schema: recordArgsSchema.jsonSchema,
+    handler: async (rawArgs, ctx) => {
+      try {
+        const parsed = recordArgsSchema.parse(rawArgs);
+        const durationMs = parsed.durationMs ?? 5000;
+        const fps = parsed.fps ?? 10;
+        // Sampling includes both end points of the interval: frames at 0, 1/fps, ... up to durationMs.
+        if (Math.floor((durationMs / 1000) * fps) + 1 > RECORD_MAX_FRAMES) {
+          throw new ToolValidationError(`durationMs at fps would take more than ${RECORD_MAX_FRAMES} frames (one at the start and one per frame interval); lower durationMs or fps`, {
+            path: "$.durationMs",
+            details: { durationMs, fps, maximumFrames: RECORD_MAX_FRAMES },
+          });
+        }
+        // Checked before the recording starts, so a path error or an existing file costs no stream.
+        const output = planOutput(
+          { outputPath: parsed.outputPath, overwrite: parsed.overwrite },
+          "c64-recording", ".gif", [], defaultHostOutputDir("artifacts", "recordings"),
+        );
+        ctx.logger.info("Recording video", { durationMs, fps });
+        const recording = await ctx.client.recordVideo({
+          durationMs,
+          fps,
+          maxFrames: RECORD_MAX_FRAMES,
+          signal: ctx.signal,
+          onProgress: (elapsed, total) => ctx.reportProgress?.(elapsed, total, "recording"),
+        });
+        const first = recording.frames[0]?.frame;
+        if (!first) throw new ToolValidationError("No video frame was recorded");
+        const usable = recording.frames.filter((entry) => entry.frame.width === first.width && entry.frame.height === first.height);
+        const warnings = [...(recording.warnings ?? [])];
+        if (usable.length < recording.frames.length) warnings.push(`${recording.frames.length - usable.length} frame(s) with a different size were left out.`);
+        const incomplete = usable.filter((entry) => !entry.frame.complete).length;
+        if (incomplete > 0) warnings.push(`${incomplete} frame(s) are incomplete; missing pixels are drawn as palette index 0 (black).`);
+        const gif = encodeGif(
+          usable.map((entry, index) => ({
+            pixels: entry.frame.pixels,
+            durationMs: index + 1 < usable.length ? usable[index + 1]!.atMs - entry.atMs : 1000 / fps,
+          })),
+          first.width,
+          first.height,
+        );
+        const artifact = await output.write(gif, ctx);
+        const data = {
+          backend: recording.backend,
+          source: recording.source,
+          ...(recording.stream ? { stream: recording.stream } : {}),
+          path: artifact.outputPath,
+          bytes: artifact.bytes,
+          sha256: artifact.sha256,
+          frames: usable.length,
+          width: first.width,
+          height: first.height,
+          requestedDurationMs: durationMs,
+          recordedDurationMs: recording.durationMs,
+          fps,
+          ...(warnings.length > 0 ? { warnings } : {}),
+        };
+        return jsonResult(data, { success: true, backend: recording.backend, path: artifact.outputPath, frames: usable.length });
+      } catch (error) {
+        if (ctx.signal?.aborted) return cancelledResult("Recording was cancelled by the client; no file was written.");
+        if (error instanceof ToolError) return toolErrorResult(error);
+        return unknownErrorResult(error);
+      }
+    },
+  },
   {
     op: "capture_frame",
     schema: captureFrameArgsSchema.jsonSchema,
@@ -364,7 +453,7 @@ export const graphicsModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_graphics",
-      operationPlatforms: { capture_frame: ["c64u", "vice"] },
+      operationPlatforms: { capture_frame: ["c64u", "vice"], record: ["c64u"] },
       description: "Grouped entry point for frame capture and graphics rendering workflows.",
       summary: "Captures frames, renders PETSCII text or art, previews sprites, and displays bitmap images from one tool.",
       inputSchema: discriminatedUnionSchema({
@@ -372,7 +461,7 @@ export const graphicsModuleGroup = defineToolModule({
         variants: graphicsOperations.map((operation) => operation.schema),
       }),
       operationEffects: {
-        capture_frame: "read", render_petscii_art: "write", render_petscii_text: "write",
+        capture_frame: "read", record: "write", render_petscii_art: "write", render_petscii_text: "write",
         render_sprite: "write", render_bitmap: "write", get_display_state: "read",
         convert_sprites: "write", convert_font: "write",
       },

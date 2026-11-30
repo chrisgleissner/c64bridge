@@ -25,8 +25,9 @@ Host bitmap inputs must satisfy the [host path restrictions](../../../doc/harden
 ## Validation
 
 1. Use `c64_memory` with `op: "read_screen"` for text-mode validation.
-2. Use `c64_graphics` with `op: "capture_frame"` for full-frame verification. Pass `format: "png"` (at most 4 frames) to receive viewable images; raw pixels are off by default and need `includePixels: true` with a small `count`.
-3. Summarize the resulting mode, palette choices, and any captured assets.
+2. Use `c64_graphics` with `op: "capture_frame"` for full-frame verification. Pass `format: "png"` (at most 4 frames) to receive viewable images; raw pixels are off by default and need `includePixels: true` with a small `count`. On C64U/U64 the capture reuses a running stream without touching the device and reports `source` and the age of each frame; without a running stream it starts one briefly, which read-only mode refuses.
+3. To show motion, use `c64_graphics` with `op: "record"` (`durationMs` up to 30000, `fps` up to 25, at most 300 frames) to write an animated GIF; it writes a host file, so it needs `full` or `no-destructive` access (read-only mode refuses it even while a stream runs), and it starts a stream only when none runs.
+4. Summarize the resulting mode, palette choices, and any captured assets.
 
 ## Safety
 
