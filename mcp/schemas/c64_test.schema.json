@@ -11,10 +11,18 @@
       "description": "Selects the operation."
     },
     "program": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "prgPath": {},
+        "symbolsFile": {}
+      }
     },
     "frameClock": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "label": {},
+        "rasterLine": {}
+      }
     },
     "snapshot": {},
     "maxFrames": {

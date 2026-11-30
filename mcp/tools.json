@@ -3672,7 +3672,11 @@
             ]
           },
           "frameClock": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "label": {},
+              "rasterLine": {}
+            }
           },
           "routines": {
             "type": "array",
@@ -4133,7 +4137,7 @@
     {
       "name": "c64_test",
       "title": "Run, record and replay frame-synced tests.",
-      "description": "Grouped entry point for test scenarios.",
+      "description": "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4147,10 +4151,18 @@
             "description": "Selects the operation."
           },
           "program": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "prgPath": {},
+              "symbolsFile": {}
+            }
           },
           "frameClock": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "label": {},
+              "rasterLine": {}
+            }
           },
           "snapshot": {},
           "maxFrames": {

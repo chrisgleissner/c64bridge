@@ -18,7 +18,8 @@
 ; Result block (RAM, written by the program):
 ;   res_code    $0340   0 not finished, 1 reply received, 2 UCI not detected, 3 OPEN_TCP failed,
 ;                       4 WRITE_SOCKET failed, 5 no reply, 6 command timeout
-;   res_len     $0341   length of the reply text (at most 60)
+;   res_len     $0341   length of the reply text (at most 60; the program keeps only the first
+;                       255 received bytes, count included, so longer replies are truncated)
 ;   res_text    $0342   reply text up to the LF, ASCII
 ;   res_stat    $037E   first 2 bytes of the last UCI status string
 

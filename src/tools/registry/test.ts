@@ -63,7 +63,7 @@ const programSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object" },
+  { type: "object", properties: { prgPath: {}, symbolsFile: {} } },
 );
 
 export type FrameClockArg = { label?: string; rasterLine?: number };
@@ -76,7 +76,7 @@ export const frameClockSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object" },
+  { type: "object", properties: { label: {}, rasterLine: {} } },
 );
 
 type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
@@ -276,6 +276,9 @@ async function execute(
   if (!isVice(ctx)) {
     if (parsed.snapshot !== undefined) validation("snapshot is only available on the vice backend.", "$.snapshot");
     const notes: string[] = [];
+    if (parsed.server && parsed.server.bind === undefined) {
+      notes.push("The test server listens on loopback (127.0.0.1), which a real Ultimate cannot reach. Set server.bind to an IPv4 address of this host on the device's network.");
+    }
     let hardwareSteps = steps;
     if (options.skipFrameHashOnHardware) {
       // A recorded timeline ends with a picture hash, which only VICE can check.
@@ -430,7 +433,7 @@ export const testModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_test",
-      description: "Grouped entry point for test scenarios.",
+      description: "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
       summary: "Run, record and replay frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",

@@ -752,7 +752,7 @@ Grouped entry point for power, reset, menu, and background task control.
 
 #### c64_test
 
-Grouped entry point for test scenarios.
+Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |

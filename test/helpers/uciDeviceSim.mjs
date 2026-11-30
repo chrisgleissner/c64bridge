@@ -45,7 +45,7 @@ export function runUciFixture(built, options = {}) {
   // Interface state: idle | busy | last | more.
   const dev = { state: "idle", blocks: [], status: [], cmd: [], doneAt: 0, then: "last", abortIgnoredUntil: 0, emptyReads: options.emptyReads ?? 0 };
   const settle = () => {
-    if (dev.state === "busy" && cpu.cycles >= dev.doneAt) dev.state = dev.then === "idle" ? "idle" : dev.blocks.length > 1 ? "more" : "last";
+    if (dev.state === "busy" && cpu.cycles >= dev.doneAt) dev.state = dev.then;
   };
   const stateBits = () => ({ idle: 0x00, busy: 0x10, last: 0x20, more: 0x30 })[dev.state];
 
@@ -105,10 +105,11 @@ export function runUciFixture(built, options = {}) {
       if (options.uci === false || address < 0xdf1c || address > 0xdf1f) return undefined;
       settle();
       if (address === 0xdf1c) {
-        return (dev.state === "busy" ? 1 : 0) | stateBits() | (dev.status.length && (dev.state === "last" || dev.state === "more") ? 0x40 : 0) | (dev.blocks[0]?.length && (dev.state === "last" || dev.state === "more") ? 0x80 : 0);
+        // Data is available in data-last and data-more; the status string only with the last block.
+        return (dev.state === "busy" ? 1 : 0) | stateBits() | (dev.status.length && dev.state === "last" ? 0x40 : 0) | (dev.blocks[0]?.length && (dev.state === "last" || dev.state === "more") ? 0x80 : 0);
       }
       if (address === 0xdf1e) return dev.state === "busy" || !dev.blocks[0]?.length ? 0 : dev.blocks[0].shift();
-      return dev.state === "busy" || !dev.status.length ? 0 : dev.status.shift();
+      return dev.state !== "last" || !dev.status.length ? 0 : dev.status.shift();
     },
     write(address, value) {
       if (options.uci === false || address < 0xdf1c || address > 0xdf1f) return;
@@ -130,7 +131,7 @@ export function runUciFixture(built, options = {}) {
         dev.blocks = (answer.blocks ?? []).map((block) => [...block]);
         dev.status = ascii(answer.status ?? "");
         dev.state = "busy";
-        dev.then = "last";
+        dev.then = dev.blocks.length > 1 ? "more" : "last";
         dev.doneAt = answer.never ? Infinity : cpu.cycles + ((answer.delayMs ?? 1) / 1000) * CYCLES_PER_SECOND;
       } else if (value === 0x02) {
         events.push("ack");
@@ -139,8 +140,11 @@ export function runUciFixture(built, options = {}) {
           dev.blocks = [];
           dev.status = [];
         } else if (dev.state === "more") {
+          // The interface fetches the next block: busy for 1 ms, then data-more or data-last.
           dev.blocks.shift();
-          dev.state = dev.blocks.length > 1 ? "more" : "last";
+          dev.state = "busy";
+          dev.then = dev.blocks.length > 1 ? "more" : "last";
+          dev.doneAt = cpu.cycles + CYCLES_PER_SECOND / 1000;
         }
       } else if (value === 0x04) {
         events.push("abort");

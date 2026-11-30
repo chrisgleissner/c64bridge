@@ -224,6 +224,18 @@ test("pairings are capped: further MATCH requests get ERR FULL and existing pair
   assert.equal(state.waiting, undefined, "a refused request does not leave a waiting entry");
 });
 
+test("the pair cap also applies when a player is already waiting", () => {
+  const state = newLeaderboardState();
+  for (let index = 0; index < MAX_PAIRED_PLAYERS / 2; index += 1) {
+    handleLeaderboardRequest(state, `MATCH A${index}`);
+    handleLeaderboardRequest(state, `MATCH B${index}`);
+  }
+  state.waiting = "WAITER";
+  assert.equal(handleLeaderboardRequest(state, "MATCH LATE2"), "ERR FULL");
+  assert.equal(state.pairs.size, MAX_PAIRED_PLAYERS);
+  assert.equal(state.waiting, "WAITER", "the waiting player is unchanged");
+});
+
 test("log timestamps count from the server start", async () => {
   let tick = 5000;
   const server = await startLeaderboardServer({ now: () => (tick += 10) });
@@ -438,10 +450,13 @@ test("fixture: a reply that arrives in several blocks is collected", () => {
 });
 
 test("fixture handshake: a stuck interface is drained with DATA_ACC before ABORT, and the program waits for idle before sending", () => {
-  const stuck = runUciFixture(built, { initial: { blocks: [[1, 2], [3], [4]] } });
-  assert.deepEqual(stuck.events.slice(0, 5), ["ack", "ack", "ack", "abort", "clear"]);
-  assert.equal(stuck.resCode, 1);
-  assert.deepEqual(stuck.violations, []);
+  for (const blocks of [[[1, 2]], [[1, 2], [3], [4]]]) {
+    // data-last, or data-more: the interface turns busy after the first DATA_ACC, which ends the drain.
+    const stuck = runUciFixture(built, { initial: { blocks } });
+    assert.deepEqual(stuck.events.slice(0, 3), ["ack", "abort", "clear"]);
+    assert.equal(stuck.resCode, 1);
+    assert.deepEqual(stuck.violations, []);
+  }
   const busy = runUciFixture(built, { initial: { busyMs: 500 } });
   assert.deepEqual(busy.violations, [], "no command byte or PUSH_CMD while the interface was busy");
   assert.equal(busy.resCode, 1);
