@@ -1,5 +1,6 @@
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { Buffer } from "node:buffer";
+import fs from "node:fs";
 import path from "node:path";
 import { createPetsciiArt, type Bitmap } from "../petsciiArt.js";
 import { importImageAsVicBitmap, type VicBitmapMode } from "../vicBitmap.js";
@@ -527,14 +528,14 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       dither: parsed.dither as DitherMode | undefined,
     });
 
-    let file: { path: string; bytes: number; fileFormat: string } | undefined;
+    // Validate the format and encode before any display, but write the file only after the display succeeded.
+    let pendingFile: { fileFormat: BitmapFileFormat; data: Uint8Array } | undefined;
     if (parsed.outputPath !== undefined) {
       const fileFormat: BitmapFileFormat = parsed.fileFormat === "koala" || parsed.fileFormat === "artstudio" ? parsed.fileFormat : parsed.format === "multicolor" ? "koala" : "artstudio";
-      const target = path.resolve(parsed.outputPath);
-      const [written] = writeOutputFiles(path.dirname(target), [
-        { name: path.basename(target), data: encodeBitmapFile(prepared, fileFormat) },
-      ], { overwrite: parsed.overwrite });
-      file = { ...written!, fileFormat };
+      pendingFile = { fileFormat, data: encodeBitmapFile(prepared, fileFormat) };
+      if (!parsed.overwrite && fs.existsSync(path.resolve(parsed.outputPath))) {
+        throw new ToolValidationError(`Output file(s) already exist: ${path.resolve(parsed.outputPath)}. Pass overwrite: true to replace them.`, { path: "$.overwrite" });
+      }
     } else if (!parsed.display) {
       throw new ToolValidationError("display false needs outputPath; there would be nothing to do.", { path: "$.outputPath" });
     }
@@ -552,6 +553,14 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
         });
       }
       details = toRecord(result.details) ?? {};
+    }
+    let file: { path: string; bytes: number; fileFormat: string } | undefined;
+    if (pendingFile && parsed.outputPath !== undefined) {
+      const target = path.resolve(parsed.outputPath);
+      const [written] = writeOutputFiles(path.dirname(target), [
+        { name: path.basename(target), data: pendingFile.data },
+      ], { overwrite: parsed.overwrite });
+      file = { ...written!, fileFormat: pendingFile.fileFormat };
     }
     const data = {
       mode: prepared.mode,
