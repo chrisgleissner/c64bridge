@@ -125,6 +125,7 @@ function buildSfxProgram(dir, { callSfx }) {
 const AUDIO_TIMELINE = [
   { frame: 5, assert: [{ audio: { active: false } }] },
   { frame: 10, input: { joy2: ["fire"] } },
+  { frame: 12, input: { joy2: [] } },
   { frame: 15, assert: [{ audio: { voice: 1, active: true, levelMin: 100 } }, { audio: { voice: 2, active: false } }] },
   { frame: 60, assert: [{ audio: { active: false } }] },
 ];
