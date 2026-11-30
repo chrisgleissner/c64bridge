@@ -403,6 +403,9 @@ export function probeUltimateReachableQueued(baseUrl: string, timeout: number, n
 const VICE_CONFIG_INVENTORY = [
   "SoundVolume", "Drive8Type", "Drive9Type", "Drive10Type", "Drive11Type",
   "VICIIBorderMode", "VICIIFullscreen", "MachineVideoStandard", "SidModel",
+  // Touched by a machine profile (src/machineProfile.ts), so that snapshot and restore cover them.
+  "REU", "REUsize", "SidStereo", "Sid2AddressStart", "Sid3AddressStart", "Sid4AddressStart", "Sid5AddressStart",
+  "Sid6AddressStart", "Sid7AddressStart", "Sid8AddressStart",
 ] as const;
 
 /** c64_config on VICE follows the same resource policy as c64_vice. */

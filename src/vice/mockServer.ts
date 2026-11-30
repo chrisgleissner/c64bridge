@@ -806,6 +806,16 @@ export class ViceMockServer {
       ["SoundVolume", 100],
       ["SidModel", 0],
       ["MachineVideoStandard", 1],
+      ["REU", 0],
+      ["REUsize", 512],
+      ["SidStereo", 0],
+      ["Sid2AddressStart", 54304],
+      ["Sid3AddressStart", 54336],
+      ["Sid4AddressStart", 54368],
+      ["Sid5AddressStart", 54400],
+      ["Sid6AddressStart", 54432],
+      ["Sid7AddressStart", 54464],
+      ["Sid8AddressStart", 54496],
       ["KernalName", "kernal-901227-03.bin"],
     ]);
   }

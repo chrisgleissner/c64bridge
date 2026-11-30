@@ -13,6 +13,8 @@
 - the `game-development` skill describes `c64_test` scenarios
 - `c64_sound` op `audition_sfx`: plays one game sound effect once on the active backend (a preset or an effect of a score) through a wrapper program, reports from the program's result byte whether the player accepted it, and reports the game build's measured cycles per `sfx` call
 - eight sound effect presets as SIDWave score fragments in `data/sound/sfx`: shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over
+- machine run profile: `c64_config` ops `apply_profile` (snapshot the affected configuration, apply turbo, REU, Command Interface, SIDs and video standard; returns `snapshotPath`, `applied` and `unsupported`) and `write_cfg` (sidecar `.cfg`); `c64_test` `run_scenario` and `c64_program` `run_prg` take `machine` and restore the configuration afterwards, also when the run fails. On VICE the profile maps to resources (`REU`, `REUsize`, `SidStereo`, `Sid<N>AddressStart`, `SidModel`, `MachineVideoStandard`) and lists turbo, Command Interface and the REU image as unsupported
+- `c64_config` on VICE accepts and snapshots the resources `REU`, `REUsize`, `SidStereo` and `Sid2AddressStart` to `Sid8AddressStart`; `c64_vice` accepts `REU` and `REUsize` (`REUfilename` stays refused)
 
 ## 1.5.1 - 2026-11-28
 

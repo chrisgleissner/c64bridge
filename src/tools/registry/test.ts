@@ -5,6 +5,8 @@ import {
   discriminatedUnionSchema,
   type OperationHandlerMap,
   type OperationMap,
+  type ToolExecutionContext,
+  type ToolRunResult,
 } from "../types.js";
 import {
   arraySchema,
@@ -30,6 +32,7 @@ import {
   type ScenarioMode,
 } from "../../testing/scenario.js";
 import { resolveFrameClock } from "../../testing/frameClock.js";
+import { takeMachineArg, withMachineProfile } from "../../machineProfile.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
@@ -82,6 +85,7 @@ const runScenarioArgsSchema = objectSchema({
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
     verbose: listed(optionalSchema(booleanSchema()), {}),
+    machine: listed(optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), {}),
   },
   required: ["op", "program", "frameClock", "maxFrames"],
   additionalProperties: false,
@@ -110,8 +114,7 @@ async function loadTimeline(parsed: { timeline?: unknown; timelinePath?: string 
   return parseTimeline(value, maxFrames, "timelinePath:$");
 }
 
-const handlers: OperationHandlerMap<TestOperationMap> = {
-  run_scenario: async (args, ctx) => {
+const runScenarioOperation = async (args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
     try {
       const parsed = runScenarioArgsSchema.parse(args) as {
         program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
@@ -178,6 +181,13 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError("run_scenario was cancelled."));
       return unknownErrorResult(error);
     }
+};
+
+// The machine profile wraps the runner call: snapshot, apply, run, restore (also on error).
+const handlers: OperationHandlerMap<TestOperationMap> = {
+  run_scenario: async (args, ctx) => {
+    const { rest, profile } = takeMachineArg(args);
+    return profile ? withMachineProfile(profile, ctx, () => runScenarioOperation(rest, ctx)) : runScenarioOperation(rest, ctx);
   },
 };
 
