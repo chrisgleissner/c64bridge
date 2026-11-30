@@ -1,9 +1,10 @@
 /**
  * `c64_sound` op `audition_sfx`: builds the SIDWave game player with a sound effect (a preset from `data/sound/sfx`
  * or the effects of a score) into one PRG with a small wrapper program. The wrapper initialises the player, calls
- * `play` once per frame, calls the `sfx` entry once after a few frames and stores the outcome in fixed RAM, which the
+ * `play` once per frame, calls the `sfx` entry once after a few frames and stores the outcome in fixed RAM, with a per-run nonce, which the
  * operation reads back.
  */
+import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,15 +46,17 @@ const DELAY_FRAMES = 5;
 
 /**
  * The wrapper program: a BASIC `SYS 2061` line, then init, a loop of one play call per video frame (raster line $F8)
- * and one `sfx` call after DELAY_FRAMES frames. $02F0 gets 1 (started) or 2 (rejected), $02F1 counts frames.
+ * and one `sfx` call after DELAY_FRAMES frames. $02F0 gets 1 (started) or 2 (rejected), $02F1 counts frames and $02F4 holds the run's nonce.
  */
 export function auditionWrapperSource(o: {
-  init: number; play: number; sfx: number; clock: 0 | 1; effect: number; voice: number | undefined; playCalls: number;
+  init: number; play: number; sfx: number; clock: 0 | 1; effect: number; voice: number | undefined; playCalls: number; nonce: number;
 }): string {
   const hex = (n: number) => `$${n.toString(16).toUpperCase().padStart(4, "0")}`;
   return `* = $0801
         .byte $0B,$08,$0A,$00,$9E,$32,$30,$36,$31,$00,$00,$00
         sei
+        lda #$${o.nonce.toString(16).padStart(2, "0")}
+        sta $02F4
         lda #$00
         sta $02F0
         sta $02F1
@@ -102,16 +105,17 @@ export const AUDITION_TIMING = { timeoutMs: 10_000, pollMs: 200 };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Reads the outcome byte and the frame counter until the outcome is known and frames advance, or the time is up. */
-async function readOutcome(ctx: Parameters<Definition["run"]>[1], facade: unknown, timeoutMs: number) {
+/** Reads the outcome byte and the frame counter of the run with this nonce until the outcome is known and frames advance, or the time is up. */
+async function readOutcome(ctx: Parameters<Definition["run"]>[1], facade: unknown, timeoutMs: number, nonce: number) {
   const deadline = Date.now() + timeoutMs;
   let last: { outcome: number; frames: number } = { outcome: 0, frames: 0 };
   let moved = false;
   for (;;) {
     ctx.signal?.throwIfAborted();
     try {
-      const bytes = await ctx.client.readMemoryRaw(AUDITION_RESULT, 2, facade as never);
-      const next = { outcome: bytes[0] ?? 0, frames: bytes[1] ?? 0 };
+      const bytes = await ctx.client.readMemoryRaw(AUDITION_RESULT, 5, facade as never);
+      // Bytes of another run (another nonce) are not this run's.
+      const next = bytes[4] === nonce ? { outcome: bytes[0] ?? 0, frames: bytes[1] ?? 0 } : { outcome: 0, frames: 0 };
       if (last.frames !== 0 && next.frames !== last.frames) moved = true;
       last = next;
       if (moved && last.outcome !== OUTCOME.pending) return { ...last, moved };
@@ -170,9 +174,10 @@ export const auditionSfxDefinition: Definition = {
     const measured = build.cycles.withEffects;
     if (measured?.sfxWorst == null) throw new ToolExecutionError("The game build reported no sfx cycles", { code: "unmeasured" });
     const entries = build.contract.entryPoints;
+    const nonce = randomInt(1, 256);
     const source = auditionWrapperSource({
       init: entries.init, play: entries.play, sfx: entries.sfx, clock: machine.system === "NTSC" ? 1 : 0,
-      effect: index, voice: args.voice, playCalls: Math.max(1, build.contract.playCallsPerFrame),
+      effect: index, voice: args.voice, playCalls: Math.max(1, build.contract.playCallsPerFrame), nonce,
     });
     const prg = auditionPrg(source, build.combined);
 
@@ -180,7 +185,7 @@ export const auditionSfxDefinition: Definition = {
     await cancelGeneratedSidPlayback(ctx.client);
     // A result from an earlier program must not be taken for this run's.
     try {
-      await ctx.client.writeMemoryRaw?.(AUDITION_RESULT, new Uint8Array(4), facade);
+      await ctx.client.writeMemoryRaw?.(AUDITION_RESULT, new Uint8Array(5), facade);
     } catch {
       // The run below resets the machine anyway.
     }
@@ -189,12 +194,16 @@ export const auditionSfxDefinition: Definition = {
       throw new ToolExecutionError("The backend reported a failure while starting the audition program", { details: started.details as Record<string, unknown> | undefined });
     }
     clearViceSymbols();
-    const outcome = await readOutcome(ctx, facade, AUDITION_TIMING.timeoutMs);
+    const outcome = await readOutcome(ctx, facade, AUDITION_TIMING.timeoutMs, nonce);
     const status = !outcome.moved ? "no_response" : outcome.outcome === OUTCOME.accepted ? "accepted"
       : outcome.outcome === OUTCOME.rejected ? "rejected" : "no_response";
     const triggered = status === "accepted";
     const frames = build.contract.effects?.find((entry) => entry.index === index)?.frames;
-    const notes = ["The audition player keeps running until the machine is reset or another program starts."];
+    const notes = ["The audition program runs with interrupts masked and never returns to BASIC: keyboard and BASIC input are unavailable until the machine is reset or another program starts. The player keeps running until then."];
+    const warnings: string[] = [];
+    if (!named && document.song.mode !== machine.system) {
+      warnings.push(`The score is ${document.song.mode} but the machine is ${machine.system}; the player was started for the machine clock, so pitch and timing differ from the score.`);
+    }
     if (!named) notes.push("The music of the score plays together with the effect.");
     if (status === "no_response") notes.push("The program did not report a result in time: the machine may not have run it. Nothing is confirmed.");
     if (status === "rejected") notes.push("The player rejected the sfx call (voice not allowed for the effect, or no voice free).");
@@ -214,6 +223,7 @@ export const auditionSfxDefinition: Definition = {
       program: { loadAddress: 0x0801, bytes: prg.length, player: AUDITION_ORIGIN, sfxEntry: entries.sfx, outcomeAddress: AUDITION_RESULT },
       framesObserved: outcome.frames,
       notes,
+      ...(warnings.length ? { warnings } : {}),
     };
   },
 };

@@ -14,7 +14,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const NAMES = ["explosion", "game_over", "hit", "jump", "menu_blip", "pickup", "power_up", "shot"];
 
 /** A client that records the started program and answers reads of the outcome bytes like the wrapper would. */
-function machine({ refuse = false, outcome = 1, frozen = false } = {}) {
+function machine({ refuse = false, outcome = 1, frozen = false, staleNonce = false } = {}) {
   const played = [];
   const writes = [];
   let reads = 0;
@@ -24,8 +24,12 @@ function machine({ refuse = false, outcome = 1, frozen = false } = {}) {
       async readMemoryRaw(address, length) {
         if (address === 0x02a6) return new Uint8Array([1]);
         assert.equal(address, 0x02f0);
+        assert.equal(length, 5);
         reads += 1;
-        return Uint8Array.of(played.length === 0 ? 0 : outcome, frozen ? 7 : reads).subarray(0, length);
+        // The nonce the wrapper stores is in its code: lda #nonce, sta $02F4.
+        const code = played[0]?.indexOf(Buffer.from([0x8d, 0xf4, 0x02])) ?? -1;
+        const nonce = code > 1 ? played[0][code - 1] : 0;
+        return Uint8Array.of(played.length === 0 ? 0 : outcome, frozen ? 7 : reads, 0, 0, staleNonce ? (nonce ^ 0x55) : nonce).subarray(0, length);
       },
       async writeMemoryRaw(address, bytes) { writes.push([address, Buffer.from(bytes)]); },
       async runPrg(bytes) {
@@ -82,10 +86,28 @@ test("each preset builds into one PRG with a wrapper that calls the sfx entry, a
     const call = Buffer.from([0xa9, 0x00, 0xa0, 0xff, 0x20, sfx & 0xff, sfx >> 8]);
     assert.ok(prg.subarray(2, 2 + AUDITION_ORIGIN - 0x0801).includes(call), `${preset}: lda #0, ldy #$FF, jsr sfx`);
     assert.equal(ctx.played[0].indexOf(Buffer.from([0x20, build.contract.entryPoints.init & 0xff, build.contract.entryPoints.init >> 8])) > 0, true, "init is called");
-    assert.deepEqual(ctx.writes[0], [AUDITION_RESULT, Buffer.alloc(4)], "the outcome bytes are cleared before the run");
-    assert.ok(data.notes.some((note) => /keeps running/.test(note)));
+    assert.deepEqual(ctx.writes[0], [AUDITION_RESULT, Buffer.alloc(5)], "the outcome bytes are cleared before the run");
+    assert.ok(data.notes.some((note) => /interrupts masked.*never returns to BASIC.*until the machine is reset/.test(note)));
     assert.ok(!data.notes.some((note) => /music/.test(note)), "a preset plays alone");
   }
+});
+
+test("a score of the other video standard gets a warning", async () => {
+  const score = `sidwave: 1.4
+title: NTSC
+tempo: 120
+mode: NTSC
+voices:
+  - { id: 1, waveform: triangle, patterns: { q: { groove: ["-"] } } }
+timeline:
+  - { bars: 1, layers: { v1: q } }
+effects:
+  a: { priority: 1, steps: [{ freq: C5 }, { gate: false }] }
+`;
+  const { data } = await audition({ sidwave: score });
+  assert.match(data.warnings[0], /NTSC.*machine is PAL/);
+  const { data: preset } = await audition({ sfxPreset: "shot" });
+  assert.equal(preset.warnings, undefined);
 });
 
 test("a score with several effects triggers the chosen effect on the chosen voice and says its music plays too", async () => {
@@ -120,7 +142,7 @@ test("a machine that does not run the program is reported as no response, not as
   const saved = { ...AUDITION_TIMING };
   Object.assign(AUDITION_TIMING, { timeoutMs: 100, pollMs: 5 });
   try {
-    for (const options of [{ outcome: 0 }, { frozen: true }]) {
+    for (const options of [{ outcome: 0 }, { frozen: true }, { staleNonce: true }]) {
       const { data } = await audition({ sfxPreset: "shot" }, machine(options));
       assert.deepEqual([data.triggered, data.status], [false, "no_response"], JSON.stringify(options));
     }
