@@ -26,8 +26,9 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | Scrolling shooter / platformer | architecture, techniques (all), `c64://graphics/vic/spec`, toolchain. MODERN adds `c64://ultimate/hardware` (turbo), `c64://ultimate/reu` (levels), `c64://ultimate/multisid` (music on several SIDs) |
 | Puzzle / board / card | architecture (state machine), techniques (input, RNG), `c64://graphics/sprite-charset/best-practices` |
 | RPG / adventure, lots of data | architecture (REU and loader sections), toolchain (crunching, REU image), `c64://ultimate/reu`, `c64://ultimate/uci` |
-| Hi-colour Upic game | `c64://ultimate/upic`, `c64://ultimate/hardware`, `c64://ultimate/reu`, architecture, toolchain; no hardware sprites |
-| Music/sound-heavy | techniques (section 6), `c64://sound/sid/spec`, `c64://sound/sid/file-format`; MODERN adds `c64://ultimate/multisid` |
+| Hi-colour Upic game | `c64://ultimate/upic`, `c64://ultimate/hardware`, `c64://ultimate/reu`, architecture, toolchain; no hardware sprites. Pictures or animation loaded from storage: `c64://ultimate/streaming` |
+| Music/sound-heavy | techniques (section 6), `c64://sound/sid/spec`, `c64://sound/sid/file-format`; MODERN adds `c64://ultimate/multisid`, and `c64://ultimate/streaming` for sampled audio |
+| Networked / multiplayer game | `c64://ultimate/networking`, `c64://ultimate/uci`, architecture (state machine) |
 
 ## Task finder
 | Task | Where |
@@ -43,24 +44,28 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | 8/16-bit multiply and divide routines | techniques section 12 |
 | Build, `.cfg`, REU image, crunch | toolchain |
 | C compilers: zero page, calling convention, linker config, startup (cc65, Oscar64, llvm-mos) | toolchain section 1 |
+| Two-player game over the network, high-score upload | `c64://ultimate/networking` |
+| Stream PCM or pictures from USB/SD | `c64://ultimate/streaming` |
 | Real code to study, licences | references |
 | Explaining a crash on hardware (`c64_debug diagnose`) | `c64://gamedev/crash-record` |
 
 ## Resource table (KB, bytes/1000)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 7.8 |
-| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 13.4 |
-| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 27.0 |
-| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 17.9 |
-| `c64://gamedev/references` | projects and games to learn from, licences | 10.1 |
+| `c64://gamedev/index` | this page | 8.5 |
+| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 13.8 |
+| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 28.2 |
+| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 18.3 |
+| `c64://gamedev/references` | projects and games to learn from, licences | 13.5 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 6.7 |
 | `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 4.4 |
-| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 12.9 |
-| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 10.9 |
-| `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 13.4 |
-| `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 16.3 |
-| `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 12.0 |
+| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 29.2 |
+| `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 14.2 |
+| `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 9.9 |
+| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 12.6 |
+| `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 16.9 |
+| `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 26.8 |
+| `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 13.7 |
 | `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.7 |
 | `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 16.1 |
 | `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 10.6 |
