@@ -11,6 +11,7 @@ Use this skill to write, port or extend a C64 game. Knowledge lives in MCP resou
 
 - Target: `modern` (C64U / Ultimate 64 family, default) or `authentic` (stock PAL/NTSC C64). Ask only when the request is ambiguous; otherwise state the chosen target in the first reply.
 - Genre or game idea. Ask only if missing and it changes the reading plan.
+- Features wanted beyond the core loop: network play (two Ultimates, a relay, high scores), sampled audio, streamed pictures or animation. Ask only if the request is ambiguous.
 - Backend: `vice` for logic and debugging, `c64u` for turbo, UCI, REU, Upic and real timing.
 
 ## Execution
@@ -37,8 +38,9 @@ Use this skill to write, port or extend a C64 game. Knowledge lives in MCP resou
    Put the worst-case cycle figures of the build result into the frame budget of step 3, per play call and per `sfx` call. `cycles.worst` (play call), `cycles.withEffects.worst` (play call while effects run) and `cycles.withEffects.sfxWorst` (one `sfx` call) are the highest measured values, not guaranteed bounds; `cycles.estimatedWorst` is the estimated upper bound of a play call. Multiply the play-call figure by `contract.playCallsPerFrame` (`contract.songs[].playCallsPerFrame` for several songs).
    Preset effects (`shot`, `explosion`, `pickup`, `jump`, `hit`, `power_up`, `menu_blip`, `game_over`) are score fragments in `data/sound/sfx/`. `c64_sound` with `op: "audition_sfx"` (`sfxPreset`, or a score with `effects`, plus `effect` and `voice`) plays one effect once on the active backend, reports `triggered` from the player's own result and returns the game build's measured `gameBuildCyclesPerSfxCall`.
 9. Modern target only: before using turbo, the Command Interface, the REU, extra SIDs or a video standard, set them with a machine profile: `c64_config` with `op: "apply_profile"` and `machine: { turbo: 48, reu: { sizeMb: 16 }, commandInterface: true, sids: [{ address: "$D420" }], videoStandard: "PAL" }` (turbo is MHz, 1 = off). It returns `snapshotPath`, `applied` and `unsupported` (entries the backend cannot honour, with the reason); restore with `c64_config` `op: "restore"` and that path. `machine` on `c64_test` `run_scenario` applies the profile for the run and restores it afterwards, also on error. On `c64_program` `run_prg` the profile is applied, the program started and the profile kept while it runs; the result has `machine.restoreHandle` (the snapshot path): call `c64_config` `op: "restore"` with it when done. The profile is restored by `run_prg` itself only when the start fails. `c64_config` `op: "write_cfg"` with `machine` and `prgPath` writes the sidecar `.cfg`. On VICE the profile maps to resources (REU, REUsize, SID resources, video standard); turbo, Command Interface and the REU image are listed as unsupported. To set single items by hand use `op: "get"` and `op: "set"` (exact items and values are in `c64://ultimate/hardware`, `c64://ultimate/uci`, `c64://ultimate/reu`). Switch with `c64_select_backend` to `c64u`, run, and capture a frame. `Turbo Control` value for registers is `C64U Turbo Registers` on the C64 Ultimate and `U64 Turbo Registers` on the Ultimate 64 (read the allowed values first). A sidecar `.cfg` next to the PRG is applied by file-browser Run and REST `run_prg` (not `run_crt`); through UCI LOAD_CONFIG one rejected value makes the whole file unapplied; settings are RAM only (`c64://gamedev/toolchain`, `c64://ultimate/uci`). The game must detect each feature and print a clear fallback message when it is missing.
-10. Authentic target: use none of the Ultimate features, count cycles at 1 MHz, and finish on VICE `x64sc` timing before any hardware run.
-11. Use `c64_rag` with `op: "docs"` (curated game, Ultimate and hardware docs) or `op: "asm"` for a targeted lookup instead of reading a whole resource again.
+10. Network features, sampled audio, streamed pictures or animation (modern target): for a network feature read `c64://ultimate/networking` and pick a path from its first table; for sampled audio, pictures or animation loaded from USB/SD read `c64://ultimate/streaming`. Both files mark what is not verified on hardware; keep those parts out of a shipped feature or test them on `c64u` first.
+11. Authentic target: use none of the Ultimate features, count cycles at 1 MHz, and finish on VICE `x64sc` timing before any hardware run.
+12. Use `c64_rag` with `op: "docs"` (curated game, Ultimate and hardware docs) or `op: "asm"` for a targeted lookup instead of reading a whole resource again.
 
 ## Validation
 
@@ -51,6 +53,7 @@ Use this skill to write, port or extend a C64 game. Knowledge lives in MCP resou
 
 - Do not change Ultimate configuration (turbo, REU, Command Interface) beyond what the game needs, and say which items were changed.
 - Confirm before reset, reboot or power operations that interrupt other work on the device.
+- Port 64 writes and modem settings change another device's state: name the target device and get confirmation first. After tests restore `ACIA (6551) Mapping`, `Loop Delay` and `Set Socket Opt TCP_NODELAY`, and recommend `Network Password` for any networked game.
 - Respect the host file path roots described in `AGENTS.md` for PRG and snapshot paths.
 
 ## Escalation

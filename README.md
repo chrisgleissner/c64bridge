@@ -370,7 +370,7 @@ Your agent can consult these manuals through MCP while it works. The links below
 
 - **Game development** · [Reading plan by game type](data/gamedev/index.md) · [Frame timing and memory layout](data/gamedev/architecture.md) · [Toolchains](data/gamedev/toolchain.md)
 - **SID composition** · [SIDWave format](data/sound/sidwave.md) · [SID registers](data/sound/sid-spec.md) · [Multi-SID layouts](data/ultimate/multisid.md)
-- **Ultimate hardware** · [Turbo and board settings](data/ultimate/hardware.md) · [REU](data/ultimate/reu.md) · [UCI](data/ultimate/uci.md) · [UPIC](data/ultimate/upic.md)
+- **Ultimate hardware** · [Turbo and board settings](data/ultimate/hardware.md) · [REU](data/ultimate/reu.md) · [UCI](data/ultimate/uci.md) · [UPIC](data/ultimate/upic.md) · [Networking](data/ultimate/networking.md) · [Sampled audio and picture streaming](data/ultimate/streaming.md)
 - **VICE debugging** · [Binary Monitor](data/vice/vice-binary-monitor-spec.md)
 
 ### Integration and internals

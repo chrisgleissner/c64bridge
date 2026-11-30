@@ -31,3 +31,4 @@ Use this skill for pause/resume, reset, reboot, power, menu actions, background 
 
 - Require explicit confirmation before reset, reboot, poweroff, flash save, or destructive config resets.
 - Never leave the system paused without telling the user.
+- The items `Ultimate DMA Service` and `Network Password` (store `Network Settings`) control remote memory access to the machine: report any change to them explicitly (`c64://ultimate/networking`).
