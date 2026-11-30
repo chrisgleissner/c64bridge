@@ -537,6 +537,7 @@ Grouped entry point for VICE debugger operations (breakpoints, registers, steppi
 | `list_registers` | List available registers (metadata). | — | `memspace` |  |  | ✅ |
 | `nuclear_reset` | Kill and restart the VICE process (managed instances only). | — | — |  |  | ✅ |
 | `profile_border` | Raster lines per $D020 marker colour; cycles approximate. | `markers`, `idleColor` | `frames`, `column`, `standard` | ✅ |  | ✅ |
+| `profile_frame` | Cycles per routine per frame from VICE 3.10 CPU history. | `frameClock` | `frames`, `routines`, `mainLoop` |  |  | ✅ |
 | `set_condition` | Attach a conditional expression to a checkpoint. | `id`, `expression` | — |  |  | ✅ |
 | `set_registers` | Write register values. | `writes` | `memspace` |  |  | ✅ |
 | `step` | Single-step CPU execution. | — | `count=1`, `mode` |  |  | ✅ |

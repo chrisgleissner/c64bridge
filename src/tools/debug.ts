@@ -23,12 +23,17 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
-import { clearViceSymbols, getViceSymbols } from "./translation/symbolRegistry.js";
+import { clearViceSymbols, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
 import { disassemble } from "./translation/disassembler.js";
 import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
 import { missingFrameNumbers, profileBorder, standardFromHeight, type BorderColumn, type VideoStandard } from "../testing/borderProfile.js";
+import { FrameProfileError, resolveAddress, resolveRoutines } from "../testing/frameProfile.js";
+import { profileFrames } from "../testing/frameProfileVice.js";
+import { resolveFrameClock } from "../testing/frameClock.js";
+import { ScenarioValidationError, type FrameClockSpec } from "../testing/scenario.js";
+import { frameClockSchema, type FrameClockArg } from "./registry/test.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 
@@ -68,6 +73,7 @@ interface DebugOperationMap extends OperationMap {
   readonly nuclear_reset: Record<string, never>;
   readonly continue_execution: Record<string, never>;
   readonly profile_border: Record<string, unknown>;
+  readonly profile_frame: Record<string, unknown>;
   readonly diagnose: Record<string, unknown>;
 }
 
@@ -342,6 +348,23 @@ const profileBorderArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const profileFrameArgsSchema = objectSchema({
+  description: "Cycles per routine per frame from VICE 3.10 CPU history.",
+  properties: {
+    op: literalSchema("profile_frame"),
+    frameClock: frameClockSchema,
+    frames: optionalInteger(1, 600, 60),
+    routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
+      properties: { entry: stringSchema({ minLength: 1, maxLength: 64 }), exit: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })) },
+      required: ["entry"],
+      additionalProperties: false,
+    }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
+    mainLoop: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })), { type: "string" }),
+  },
+  required: ["op", "frameClock"],
+  additionalProperties: false,
+});
+
 const diagnoseArgsSchema = objectSchema({
   description: "Crash verdict from PC, stack, vectors; on hardware from crash_record.",
   properties: {
@@ -379,6 +402,7 @@ const debugOperationSchemas = [
   nuclearResetArgsSchema,
   continueExecutionArgsSchema,
   profileBorderArgsSchema,
+  profileFrameArgsSchema,
   diagnoseArgsSchema,
 ] as const;
 
@@ -777,6 +801,37 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       return handleToolError(error);
     }
   },
+  profile_frame: async (args, ctx) => {
+    try {
+      const parsed = profileFrameArgsSchema.parse(args) as {
+        frameClock: FrameClockArg; frames?: number; routines?: { entry: string; exit?: string }[]; mainLoop?: string;
+      };
+      const symbols = getViceSymbolNames();
+      const given = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
+      if (given.length !== 1) throw new ToolValidationError("frameClock needs exactly one of label and rasterLine.", { path: "$.frameClock" });
+      const spec: FrameClockSpec = parsed.frameClock.label !== undefined
+        ? { label: parsed.frameClock.label }
+        : { rasterLine: parsed.frameClock.rasterLine! };
+      const clock = resolveFrameClock(spec, symbols);
+      const routines = resolveRoutines(parsed.routines ?? [], symbols);
+      const mainLoop = parsed.mainLoop === undefined ? undefined : resolveAddress(parsed.mainLoop, symbols, "mainLoop");
+      const frames = parsed.frames ?? 60;
+      const report = await ctx.client.viceExclusiveMonitor((client) => profileFrames(client, {
+        clock, frames, routines, ...(mainLoop !== undefined ? { mainLoop } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}),
+      }));
+      const warnings = report.truncatedFrames.length > 0
+        ? [`The CPU history did not reach back to the previous stop in frame(s) ${report.truncatedFrames.slice(0, 10).join(", ")}; they are left out of the statistics.`]
+        : [];
+      return jsonResult(
+        { source: "cpu-history", ...report, ...(warnings.length ? { warnings } : {}) },
+        { success: true, frames: report.frames },
+      );
+    } catch (error) {
+      if (error instanceof ScenarioValidationError) return handleToolError(new ToolValidationError(error.message, { path: error.path }));
+      if (error instanceof FrameProfileError) return handleToolError(new ToolValidationError(error.message, { path: "$" }));
+      return handleToolError(error);
+    }
+  },
   diagnose: async (args, ctx) => {
     try {
       const parsed = diagnoseArgsSchema.parse(args);
@@ -1117,9 +1172,9 @@ export const debugModuleGroup = defineToolModule({
         toggle_checkpoint: "write", set_condition: "write", list_registers: "read", get_registers: "read",
         set_registers: "write", step: "write", step_return: "write", get_monitor_state: "read",
         wait_for_state: "read", nuclear_reset: "destructive", continue_execution: "write",
-        profile_border: "read", diagnose: "read",
+        profile_border: "read", profile_frame: "write", diagnose: "read",
       },
-      operationPlatforms: { profile_border: ["c64u", "vice"], diagnose: ["c64u", "u2", "vice"] },
+      operationPlatforms: { profile_border: ["c64u", "vice"], profile_frame: ["vice"], diagnose: ["c64u", "u2", "vice"] },
       tags: ["debug", "breakpoint", "registers", "grouped"],
       examples: [
         {
