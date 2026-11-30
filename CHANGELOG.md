@@ -4,6 +4,7 @@
 
 ### Features
 
+- `c64_debug` op `profile_frame` (VICE 3.10): stops the running program at a frame clock and attributes the CPU history to routines. Reports cycles per routine per frame (minimum, mean, maximum), the entry jitter of the frame interrupt, the frame period, the frames in which the main loop missed its tick, and frames whose history was too short
 - `c64_debug` op `diagnose` runs on the C64U/U64 and U2 family: it pauses the machine, decodes the program's `crash_record` block (new verdicts `recorded_crash` and `no_record`) and resumes; new argument `crashRecord`
 - `c64_debug` op `diagnose` on VICE 3.10 lists the last executed instructions from the CPU history (argument `history`); VICE 3.9 reports that the history is not available
 - `c64_graphics` ops `convert_sprites` and `convert_font`: offline conversion of a sprite sheet or glyph image into `.bin` data, an assembler include and a preview PNG, with a colour clash report; shared asset model in `src/assets/`

@@ -66,9 +66,9 @@ const programSchema = listed(
   { type: "object", properties: { prgPath: {}, symbolsFile: {} } },
 );
 
-type FrameClockArg = { label?: string; rasterLine?: number };
+export type FrameClockArg = { label?: string; rasterLine?: number };
 
-const frameClockSchema = listed(
+export const frameClockSchema = listed(
   objectSchema<FrameClockArg>({
     properties: {
       label: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
