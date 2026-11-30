@@ -44,8 +44,16 @@ function createDefaultConfigs() {
     Video: {
       Mode: "PAL",
     },
+    // Item names and values as in data/gamedev/toolchain.md section 7 and data/ultimate/reu.md.
     "U64 Specific Settings": {
       "System Mode": "PAL",
+      "Turbo Control": "Off",
+      "CPU Speed": "1",
+    },
+    "C64 and Cartridge Settings": {
+      "Command Interface": "Disabled",
+      "RAM Expansion Unit": "Disabled",
+      "REU Size": "2 MB",
     },
   };
 }

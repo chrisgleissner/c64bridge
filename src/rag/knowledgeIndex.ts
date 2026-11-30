@@ -249,10 +249,10 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
       {
         uri: RESOURCE_URIS.gamedev.testHook,
         name: "Test Hook",
-        description: "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape) and its assembler include.",
+        description: "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape, halt frame) and its assembler include.",
         relativePath: "data/gamedev/test-hook.md",
         priority: "reference",
-        summary: "Labels th_frame, th_mode, th_tape, th_joy, th_poll; 3-byte tape runs; the portable-subset include.",
+        summary: "Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include.",
         prompts: ["game-development"],
         tools: ["c64_test", "c64_program", "c64_debug"],
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.toolchain],

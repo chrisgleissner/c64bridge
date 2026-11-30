@@ -403,6 +403,9 @@ export function probeUltimateReachableQueued(baseUrl: string, timeout: number, n
 const VICE_CONFIG_INVENTORY = [
   "SoundVolume", "Drive8Type", "Drive9Type", "Drive10Type", "Drive11Type",
   "VICIIBorderMode", "VICIIFullscreen", "MachineVideoStandard", "SidModel",
+  // Touched by a machine profile (src/machineProfile.ts), so that snapshot and restore cover them.
+  "REU", "REUsize", "SidStereo", "Sid2AddressStart", "Sid3AddressStart", "Sid4AddressStart", "Sid5AddressStart",
+  "Sid6AddressStart", "Sid7AddressStart", "Sid8AddressStart",
 ] as const;
 
 /** c64_config on VICE follows the same resource policy as c64_vice. */
@@ -2013,10 +2016,16 @@ export class ViceBackend implements C64Facade {
       const inventory = await this.configsList() as { categories: Array<{ items: string[] }> };
       return this.withClient(async (client) => {
         const values: Record<string, string | number> = {};
+        const unavailable: string[] = [];
         for (const name of inventory.categories[0]!.items) {
-          values[name] = (await client.resourceGet(name)).value;
+          // A VICE build can lack a resource (for example Sid5AddressStart): skip it and say so.
+          try {
+            values[name] = (await client.resourceGet(name)).value;
+          } catch {
+            unavailable.push(name);
+          }
         }
-        return values;
+        return unavailable.length > 0 ? { ...values, _unavailable: unavailable } : values;
       });
     }
     assertAllowedViceResource(item);

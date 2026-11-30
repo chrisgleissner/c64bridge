@@ -7,6 +7,7 @@ import {
   type ToolExecutionContext,
 } from "../types.js";
 import { assertAccess, configWriteEffect, getAccessMode, isEffectAllowed } from "../access.js";
+import { ToolValidationError } from "../errors.js";
 import { readHostFile } from "../../hostPaths.js";
 import { captureConfigSnapshot } from "../meta/configInventory.js";
 import { developerModule } from "../developer.js";
@@ -20,6 +21,8 @@ import {
   type GroupedOperationConfig,
   type GenericOperationMap,
 } from "./utils.js";
+import { openMachineProfile, parseMachineProfile, writeCfgFile } from "../../machineProfile.js";
+import { jsonResult } from "../responses.js";
 import {
   booleanSchema,
   objectSchema,
@@ -112,6 +115,12 @@ async function assertRestoreNetworkAccess(path: string, ctx: ToolExecutionContex
     assertAccess("c64_config", "restore", "destructive");
   }
 }
+
+/** Published form of the `machine` argument; the arguments are validated by parseMachineProfile. */
+export const MACHINE_ARG_SCHEMA: JsonSchema = {
+  type: "object",
+  description: "turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC",
+};
 
 const configOperations: GroupedOperationConfig[] = [
   {
@@ -270,6 +279,41 @@ const configOperations: GroupedOperationConfig[] = [
     },
   },
   {
+    op: "apply_profile",
+    schema: {
+      type: "object",
+      description: "Apply a machine profile (turbo, REU, UCI, SIDs, video); returns the snapshot to restore and the unsupported entries.",
+      properties: { op: { const: "apply_profile" }, machine: MACHINE_ARG_SCHEMA },
+      required: ["op", "machine"],
+      additionalProperties: false,
+    },
+    handler: async (rawArgs, ctx) => {
+      const profile = parseMachineProfile(rawArgs.machine);
+      const session = await openMachineProfile(profile, ctx);
+      return jsonResult(
+        { snapshotPath: session.snapshotPath, applied: session.applied, unsupported: session.unsupported },
+        { success: true },
+      );
+    },
+  },
+  {
+    op: "write_cfg",
+    schema: {
+      type: "object",
+      description: "Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg.",
+      properties: { op: { const: "write_cfg" }, machine: MACHINE_ARG_SCHEMA, prgPath: { type: "string" }, overwrite: { type: "boolean" } },
+      required: ["op", "machine", "prgPath"],
+      additionalProperties: false,
+    },
+    handler: async (rawArgs) => {
+      const profile = parseMachineProfile(rawArgs.machine);
+      const prgPath = rawArgs.prgPath;
+      if (typeof prgPath !== "string" || prgPath.length === 0) throw new ToolValidationError("prgPath must be a non-empty string.", { path: "$.prgPath" });
+      const written = writeCfgFile(prgPath, profile, rawArgs.overwrite === true);
+      return jsonResult({ path: written.path, text: written.text, warnings: written.warnings, unsupported: written.unsupported }, { success: true });
+    },
+  },
+  {
     op: "shuffle",
     schema: extendSchemaWithOp(
       "shuffle",
@@ -307,7 +351,7 @@ export const configModuleGroup = defineToolModule({
         list: "read", get: "read", set: "write", batch_update: "write", load_flash: "destructive",
         save_flash: "destructive", reset_defaults: "destructive", read_debugreg: "read",
         write_debugreg: "destructive", info: "read", version: "read", snapshot: "write",
-        restore: "write", diff: "read", shuffle: "write",
+        restore: "write", diff: "read", shuffle: "write", apply_profile: "write", write_cfg: "write",
       },
       effectOf: (op, args) => (op === "restore" && (args as { applyToFlash?: unknown }).applyToFlash === true ? "destructive" : configWriteEffect(op, args)),
       tags: ["config", "diagnostics", "grouped"],

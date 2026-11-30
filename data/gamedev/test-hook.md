@@ -9,17 +9,20 @@ The test hook lets a test runner drive a game's input frame by frame and read it
 | `th_frame` | 2 bytes, little-endian | Frame counter. The game increments it once per displayed frame, in its frame interrupt (`jsr th_tick`). |
 | `th_mode` | 1 byte | 0 = live input, 1 = replay from tape. The host writes it. |
 | `th_tape` | 2 bytes | Address of the input tape in RAM. The host writes it; `th_poll` advances it as it reads the tape. |
+| `th_halt` | 2 bytes, little-endian | Halt frame. `th_tick` spins (before it increments `th_frame`) while `th_frame` equals `th_halt`; `$FFFF` means never halt, and it is the initial value. The host writes it. |
 | `th_joy` | 2 bytes | Joystick state for port 2 and port 1, active low, in the bit layout of `$DC00` and `$DC01` (bit 0 up, 1 down, 2 left, 3 right, 4 fire). Game logic reads these bytes and never reads the CIA directly. |
 | `th_poll` | code | Called once per frame before the game logic. In live mode it copies `$DC00` and `$DC01` to `th_joy`. In replay mode it copies the current tape entry. |
 
 The tape is a list of 3-byte runs: frame count (1 to 255), port 2 byte, port 1 byte. A run with frame count 0 ends the tape. After the end, `th_joy` holds `$FF $FF` (no input) and `th_mode` returns to 0. To start a replay, the host writes `th_tape` first and then sets `th_mode` to 1.
 
-A runner detects the hook by the labels `th_mode` and `th_tape` in the label file.
+While `th_tick` spins, the CPU stands at the start of the frame tick of frame `th_frame`, with no input read and no game logic run since frame `th_frame` - 1. A host reads memory there without pausing the machine and releases it by writing the next halt frame (or `$FFFF`) to `th_halt`. This is the same point as a frame-clock stop on VICE, so both backends see the state that frames 0 to N-1 produced at frame N. Frame `$FFFF` cannot be halted at.
+
+A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th_halt` in the label file.
 
 ## Use with c64_test
 
 - On VICE, `c64_test` `run_scenario` stops the machine at the frame clock and sets the joystick lines directly, so the hook stays in live mode. Name a frame clock label inside the frame interrupt, for example the instruction that calls `th_tick`.
-- On Ultimate hardware a later version of `run_scenario` writes the tape to RAM, sets `th_mode` and places assertions by reading `th_frame` (exact mode). Without the hook it falls back to tolerance mode.
+- On the C64U/U64, `run_scenario` and `replay` use exact mode when the label file has `th_frame`, `th_mode`, `th_tape` and `th_halt`. The runner resets the machine, loads the PRG without starting it, writes the tape to RAM, sets `th_tape`, `th_frame` = 0, `th_halt` = the first assertion frame and `th_mode` = 1, and starts the program. The tape goes after the end of the PRG, or at `program.tapeAddress` (`$0400` to `$CFFF`); it must end below `$D000` and overlap neither the PRG nor a hook label, otherwise the run is refused before the machine is touched. The N-th call of `th_poll` (counting from 0) delivers the input of frame N. Only frames with assertions halt: at each, the runner waits until `th_frame` reads N (the CPU spins in `th_tick`), reads memory, then writes the next assertion frame to `th_halt`. Assertions therefore see the state that frames 0 to N-1 produced, as on VICE, and no REST pause is used. `th_halt` is set to `$FFFF` when the run ends, also after an error. If `th_frame` is already past a halt frame, the run stops with a `frameClock` failure that names both frames (a `th_tick` that does not honour `th_halt`). Without the hook labels the runner uses tolerance mode: REST joystick input, frames counted from the wall clock (PAL), `windowFrames` per assertion; frame 0 starts at the first change of `th_frame` when that label exists, otherwise at the start command, which the result `notes` say. `frameHash`, captures and `key` input need VICE; `replay` skips `frameHash` assertions on hardware and reports the number in `notes`.
 - Test only the bits you need: on VICE the joystick device that the runner attaches reads bits 5-7 of `$DC00` as 0. Use `and #$10` for fire, not a compare of the whole byte.
 
 ## Frame loop
@@ -46,16 +49,24 @@ main       lda frame_flag
 
 ```asm
 ; c64bridge test hook, version 1 (c64://gamedev/test-hook). Portable subset.
-; The game calls th_tick once per displayed frame (frame interrupt) and
-; th_poll once per frame before its logic, then reads th_joy, never the CIA.
-; Tape: 3-byte runs (frames 1-255, port 2 byte, port 1 byte); 0 ends it.
+; Call th_tick once per frame (frame interrupt), th_poll once per frame before the logic, read th_joy.
+; Tape: 3-byte runs (frames 1-255, port 2 byte, port 1 byte); 0 ends it. th_halt: see th_tick.
 th_frame .word 0          ; frames displayed, little-endian
 th_mode  .byte 0          ; 0 = live input, 1 = replay from tape (host writes)
 th_tape  .word 0          ; address of the next tape run (host writes)
+th_halt  .word $ffff      ; th_tick spins while th_frame == th_halt; $ffff = never (host writes)
 th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
-th_left  .byte 0          ; frames left in the current run
-th_run   .byte 0,0,0      ; current run
-th_tick  inc th_frame
+th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
+th_tick  lda th_frame     ; spin here while th_frame == th_halt, so the host sees frame th_frame
+         cmp th_halt
+         bne th_go
+         lda th_frame+1
+         cmp th_halt+1
+         bne th_go
+         and th_frame     ; both bytes $ff: never halt
+         cmp #$ff
+         bne th_tick
+th_go    inc th_frame
          bne th_tickx
          inc th_frame+1
 th_tickx rts
@@ -66,7 +77,7 @@ th_poll  lda th_mode
          lda $dc01
          sta th_joy+1
          rts
-th_play  lda th_left
+th_play  lda th_run
          bne th_hold
          lda th_tape      ; patch the tape address into th_read
          sta th_read+1
@@ -80,7 +91,6 @@ th_read  lda $ffff,x
          bne th_read
          lda th_run
          beq th_end
-         sta th_left
          lda th_run+1
          sta th_joy
          lda th_run+2
@@ -91,12 +101,11 @@ th_read  lda $ffff,x
          sta th_tape
          bcc th_hold
          inc th_tape+1
-th_hold  dec th_left
+th_hold  dec th_run
          rts
 th_end   lda #$ff         ; tape end: no input, back to live mode
          sta th_joy
          sta th_joy+1
-         lda #0
-         sta th_mode
+         dec th_mode
          rts
 ```
