@@ -365,12 +365,14 @@ test("run_scenario closes the server when the run fails and refuses bad server a
   }
 });
 
-test("the published listing names server as an object and maxFrames as an integer, without nested properties", () => {
+test("the published listing keeps the nested frameClock properties, lists server as an object, and names the mode values in the tool description", () => {
   const tool = toolRegistry.list().find((entry) => entry.name === "c64_test");
   const variant = JSON.stringify(publishedInputSchema(tool.inputSchema));
   assert.match(variant, /"server":\{"type":"object"\}/);
   assert.match(variant, /"maxFrames":\{"type":"integer"\}/);
-  assert.match(variant, /"frameClock":\{"type":"object"\}/);
+  assert.match(variant, /"frameClock":\{"type":"object","properties":\{"label":\{\},"rasterLine":\{\}\}\}/);
+  assert.match(variant, /"mode":\{\}/);
+  assert.match(tool.description, /mode: auto\|exact\|tolerance/);
 });
 
 // ------------------------------------------------------------------------------- fixture program
