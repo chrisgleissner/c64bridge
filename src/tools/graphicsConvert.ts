@@ -6,9 +6,12 @@ import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } f
 import type { ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { loadIndexedImage } from "../assets/model.js";
-import { validateAssetName, writeOutputFiles } from "../assets/output.js";
-import { convertSprites, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
-import { convertTiles, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
+import { indexedToPng, validateAssetName, writeOutputFiles, type OutputFile } from "../assets/output.js";
+import { importEditorFile } from "../assets/editorImport.js";
+import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
+import { writeCtm } from "../assets/charPad.js";
+import { convertSprites, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
+import { MAX_CHARS, convertTiles, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
 import { charsetInclude, charsetPreview, convertFont } from "../assets/font.js";
 
 const inputPath = stringSchema({ description: "Source image (PNG, GIF, BMP, JPEG)." });
@@ -24,8 +27,9 @@ const cellLimit = (value: number | undefined, key: string, max: number): void =>
 };
 
 const overwrite = optionalSchema(booleanSchema());
+const editor = optionalSchema(stringSchema({ enum: ["spd", "spm", "ctm"] }));
 const convertSpritesArgs = objectSchema({
-  description: "Sprite sheet to .bin, .inc, PNG.",
+  description: "Sprite sheet to files.",
   properties: {
     op: literalSchema("convert_sprites"),
     inputPath, outputDir, name: assetName, overwrite,
@@ -34,6 +38,7 @@ const convertSpritesArgs = objectSchema({
     cellHeight: optionalSchema(numberSchema({ integer: true })),
     sharedColors: optionalSchema(arraySchema(color, {})),
     overlay: optionalSchema(booleanSchema()),
+    editor,
   },
   required: ["op", "inputPath", "outputDir", "name", "mode"],
   additionalProperties: false,
@@ -50,16 +55,53 @@ const convertFontArgs = objectSchema({
 });
 
 const convertTilesArgs = objectSchema({
-  description: "Image to deduplicated charset, tiles, map. Offline.",
+  description: "Image to charset, tiles, map. Offline.",
   properties: {
     op: literalSchema("convert_tiles"), inputPath, outputDir, name: assetName, overwrite,
     colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink colour per character or per tile." }),
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8, default 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
+    editor,
   },
   required: ["op", "inputPath", "outputDir", "name", "colorMode"],
   additionalProperties: false,
 });
+
+const importArgs = objectSchema({
+  description: "Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG.",
+  properties: {
+    op: literalSchema("import"), inputPath, outputDir, name: assetName, overwrite,
+  },
+  required: ["op", "inputPath", "outputDir", "name"],
+  additionalProperties: false,
+});
+
+function spriteFiles(name: string, result: ConvertSpritesResult, editor?: string): OutputFile[] {
+  return [
+    { name: `${name}.bin`, data: spriteSetBin(result.set) },
+    { name: `${name}.inc`, data: spriteSetInclude(name, result) },
+    { name: `${name}.png`, data: spriteSetPreview(result) },
+    ...(editor === "spd" ? [{ name: `${name}.spd`, data: writeSpd(result.set) }] : []),
+    ...(editor === "spm" ? [{ name: `${name}.spm`, data: writeSpm(result.set) }] : []),
+  ];
+}
+
+function tileFiles(name: string, result: ConvertTilesResult, editor?: string): { files: OutputFile[]; warnings: string[] } {
+  const { set } = result;
+  const ctm = editor === "ctm" ? writeCtm(set) : undefined;
+  return {
+    files: [
+      { name: `${name}.chr`, data: set.charset.bytes },
+      { name: `${name}.tiles`, data: tileDataBin(set) },
+      { name: `${name}.col`, data: tileColorBin(set) },
+      { name: `${name}.map`, data: tileMapBin(set) },
+      { name: `${name}.inc`, data: tilesInclude(name, result) },
+      { name: `${name}.png`, data: tilesPreview(set) },
+      ...(ctm ? [{ name: `${name}.ctm`, data: ctm.data }] : []),
+    ],
+    warnings: ctm?.warnings ?? [],
+  };
+}
 
 function guard(run: () => Promise<ToolRunResult>): Promise<ToolRunResult> {
   return run().catch((error: unknown) => (error instanceof ToolError ? toolErrorResult(error) : unknownErrorResult(error)));
@@ -75,6 +117,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.cellWidth, "cellWidth", 96);
       cellLimit(args.cellHeight, "cellHeight", 84);
       const name = validateAssetName(args.name);
+      if (args.editor === "ctm") throw new ToolValidationError("editor for convert_sprites is spd or spm.", { path: "$.editor" });
       const image = await loadIndexedImage(args.inputPath);
       const result = convertSprites({
         image, mode: args.mode === "multicolor" ? "multicolor" : "hires",
@@ -82,11 +125,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
         overlay: args.overlay,
       });
-      const files = writeOutputFiles(args.outputDir, [
-        { name: `${name}.bin`, data: spriteSetBin(result.set) },
-        { name: `${name}.inc`, data: spriteSetInclude(name, result) },
-        { name: `${name}.png`, data: spriteSetPreview(result) },
-      ], { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, spriteFiles(name, result, args.editor), { overwrite: args.overwrite });
       const data = {
         mode: args.mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, sharedColors: result.set.shared,
@@ -127,25 +166,55 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.tileWidth, "tileWidth", 64);
       cellLimit(args.tileHeight, "tileHeight", 64);
       const name = validateAssetName(args.name);
+      if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
       const result = convertTiles(await loadIndexedImage(args.inputPath), {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
       });
       const { set } = result;
-      const files = writeOutputFiles(args.outputDir, [
-        { name: `${name}.chr`, data: set.charset.bytes },
-        { name: `${name}.tiles`, data: tileDataBin(set) },
-        { name: `${name}.col`, data: tileColorBin(set) },
-        { name: `${name}.map`, data: tileMapBin(set) },
-        { name: `${name}.inc`, data: tilesInclude(name, result) },
-        { name: `${name}.png`, data: tilesPreview(set) },
-      ], { overwrite: args.overwrite });
+      const built = tileFiles(name, result, args.editor);
+      const files = writeOutputFiles(args.outputDir, built.files, { overwrite: args.overwrite });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
         background: set.background, mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
-        files, clashes: result.clashes, ...(result.warnings.length ? { warnings: result.warnings } : {}),
+        files, clashes: result.clashes, ...(result.warnings.length + built.warnings.length ? { warnings: [...result.warnings, ...built.warnings] } : {}),
       };
       return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });
+    }),
+  },
+  {
+    op: "import",
+    schema: importArgs.jsonSchema,
+    handler: (rawArgs) => guard(async () => {
+      const args = importArgs.parse(rawArgs);
+      const name = validateAssetName(args.name);
+      const asset = await importEditorFile(args.inputPath);
+      if (asset.kind === "sprites") {
+        const count = asset.set.sprites.length;
+        const paired = asset.set.sprites.some((sprite) => sprite.layer !== "single");
+        const frames = paired ? count / 2 : count;
+        const columns = Math.min(frames, 8);
+        const result: ConvertSpritesResult = {
+          set: asset.set, columns, rows: Math.ceil(frames / columns), frames, spritesPerFrame: paired ? 2 : 1,
+          clashes: [], warnings: asset.warnings,
+        };
+        const files = writeOutputFiles(args.outputDir, spriteFiles(name, result), { overwrite: args.overwrite });
+        return jsonResult({ format: asset.format, kind: "sprites", sprites: count, frames, sharedColors: asset.set.shared, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}) }, { success: true, kind: "sprites", sprites: count });
+      }
+      if (asset.kind === "tiles") {
+        const result: ConvertTilesResult = { set: asset.set, charsUsed: asset.set.charset.glyphs, charsMax: MAX_CHARS, clashes: [], warnings: asset.warnings };
+        const files = writeOutputFiles(args.outputDir, tileFiles(name, result).files, { overwrite: args.overwrite });
+        return jsonResult({
+          format: asset.format, kind: "tiles", charsUsed: result.charsUsed, tiles: asset.set.tiles.length,
+          tileWidth: asset.set.tileWidth, tileHeight: asset.set.tileHeight, mapColumns: asset.set.mapColumns, mapRows: asset.set.mapRows,
+          background: asset.set.background, colorMode: asset.set.colorMode, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}),
+        }, { success: true, kind: "tiles", tiles: asset.set.tiles.length });
+      }
+      const files = writeOutputFiles(args.outputDir, [{ name: `${name}.png`, data: indexedToPng(asset.image) }], { overwrite: args.overwrite });
+      return jsonResult({
+        format: asset.format, kind: "image", width: asset.image.width, height: asset.image.height,
+        next: "Convert the PNG with convert_sprites, convert_tiles or convert_font.", files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}),
+      }, { success: true, kind: "image" });
     }),
   },
 ];
