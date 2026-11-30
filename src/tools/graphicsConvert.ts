@@ -21,11 +21,12 @@ const cellLimit = (value: number | undefined, key: string, max: number): void =>
   if (value !== undefined && (value < 1 || value > max)) throw new ToolValidationError(`${key} must be 1 to ${max}.`, { path: `$.${key}` });
 };
 
+const overwrite = optionalSchema(booleanSchema());
 const convertSpritesArgs = objectSchema({
   description: "Sprite sheet to .bin, .inc, PNG.",
   properties: {
     op: literalSchema("convert_sprites"),
-    inputPath, outputDir, name: assetName,
+    inputPath, outputDir, name: assetName, overwrite,
     mode: stringSchema({ enum: ["hires", "multicolor"] }),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
@@ -38,7 +39,10 @@ const convertSpritesArgs = objectSchema({
 
 const convertFontArgs = objectSchema({
   description: "8x8 glyph image to charset, screen-code order. Offline.",
-  properties: { op: literalSchema("convert_font"), inputPath, outputDir, name: assetName },
+  properties: {
+    op: literalSchema("convert_font"), inputPath, outputDir, name: assetName, overwrite,
+    background: optionalSchema(stringSchema({ description: "Paper: 0-15 or transparent." })),
+  },
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
 });
@@ -68,7 +72,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         { name: `${name}.bin`, data: spriteSetBin(result.set) },
         { name: `${name}.inc`, data: spriteSetInclude(name, result) },
         { name: `${name}.png`, data: spriteSetPreview(result) },
-      ]);
+      ], { overwrite: args.overwrite });
       const data = {
         mode: args.mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, sharedColors: result.set.shared,
@@ -84,12 +88,16 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     handler: (rawArgs) => guard(async () => {
       const args = convertFontArgs.parse(rawArgs);
       const name = validateAssetName(args.name);
-      const result = convertFont(await loadIndexedImage(args.inputPath));
+      const background = args.background === undefined || args.background === "transparent" ? args.background : Number(args.background);
+      if (background !== undefined && background !== "transparent" && !(Number.isInteger(background) && background >= 0 && background <= 15)) {
+        throw new ToolValidationError("background must be a colour index 0 to 15 or \"transparent\".", { path: "$.background" });
+      }
+      const result = convertFont(await loadIndexedImage(args.inputPath), { background });
       const files = writeOutputFiles(args.outputDir, [
         { name: `${name}.bin`, data: result.charset.bytes },
         { name: `${name}.inc`, data: charsetInclude(name, result.charset) },
         { name: `${name}.png`, data: Buffer.from(charsetPreview(result.charset)) },
-      ]);
+      ], { overwrite: args.overwrite });
       const data = {
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
         files, clashes: result.clashes, ...(result.warnings.length ? { warnings: result.warnings } : {}),

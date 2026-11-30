@@ -19,7 +19,7 @@ export interface ConvertFontResult {
   readonly warnings: readonly string[];
 }
 
-export function convertFont(image: IndexedImage): ConvertFontResult {
+export function convertFont(image: IndexedImage, options: { background?: number | "transparent" } = {}): ConvertFontResult {
   const columns = Math.floor(image.width / GLYPH_SIZE);
   const rows = Math.floor(image.height / GLYPH_SIZE);
   if (columns < 1 || rows < 1) {
@@ -40,7 +40,17 @@ export function convertFont(image: IndexedImage): ConvertFontResult {
   }
   const hasTransparency = area.includes(TRANSPARENT);
   const ranked = rankColors(area);
-  const background: number | "transparent" = hasTransparency || ranked.length === 0 ? "transparent" : ranked[0]!.color;
+  const guessed: number | "transparent" = hasTransparency || ranked.length === 0 ? "transparent" : ranked[0]!.color;
+  const background = options.background ?? guessed;
+  if (options.background === undefined) {
+    const opaque = ranked.reduce((sum, entry) => sum + entry.count, 0);
+    const paper = guessed === "transparent" ? area.length - opaque : ranked[0]!.count;
+    const ink = area.length - paper;
+    const ambiguous = (hasTransparency && ranked.length > 0) || ink > paper;
+    if (ambiguous) {
+      warnings.push(`The background was guessed as ${background === "transparent" ? "transparent" : `colour ${background}`}${hasTransparency && ranked.length > 0 ? " (the image has transparent and opaque pixels)" : " (ink pixels outnumber paper pixels)"}; pass background to choose it.`);
+    }
+  }
 
   const bytes = new Uint8Array(glyphs * GLYPH_SIZE);
   const clashes: ClashEntry[] = [];

@@ -236,6 +236,51 @@ test("output paths outside the allowed directories are rejected", async () => {
   assert.equal(result.isError, true);
 });
 
+test("a multicolor pair with one transparent pixel uses the opaque pixel and is counted as a mismatch", async () => {
+  const dir = tmp();
+  await writeImage(path.join(dir, "s.png"), 24, 21, (x, y) => (y === 0 && x === 1 ? 5 : -1));
+  const { data } = await convert({ op: "convert_sprites", inputPath: path.join(dir, "s.png"), outputDir: path.join(dir, "out"), name: "t", mode: "multicolor", sharedColors: [1, 2] });
+  assert.match(data.warnings[0], /1 multicolor pixel pair/);
+  assert.equal(fs.readFileSync(path.join(dir, "out", "t.bin"))[0], 0b10_000000);
+});
+
+test("existing output files are refused unless overwrite is true, and nothing is written when any target exists", async () => {
+  const dir = tmp();
+  await writeImage(path.join(dir, "s.png"), 24, 21, () => 1);
+  const args = { op: "convert_sprites", inputPath: path.join(dir, "s.png"), outputDir: path.join(dir, "out"), name: "o", mode: "hires" };
+  assert.ok(!(await convert(args)).result.isError);
+  fs.rmSync(path.join(dir, "out", "o.bin"));
+  fs.writeFileSync(path.join(dir, "out", "o.inc"), "keep");
+  const refused = await convert(args);
+  assert.equal(refused.result.isError, true);
+  assert.equal(fs.existsSync(path.join(dir, "out", "o.bin")), false, "no file of the set was written");
+  assert.equal(fs.readFileSync(path.join(dir, "out", "o.inc"), "utf8"), "keep");
+  assert.ok(!(await convert({ ...args, overwrite: true })).result.isError);
+  assert.notEqual(fs.readFileSync(path.join(dir, "out", "o.inc"), "utf8"), "keep");
+  assert.deepEqual(fs.readdirSync(path.join(dir, "out")).sort(), ["o.bin", "o.inc", "o.png"], "no temporary files remain");
+});
+
+test("convert_font warns when the background is a guess, and background overrides it", async () => {
+  const dir = tmp();
+  // Transparent pixels and opaque colour 1: the guess is transparent paper.
+  await writeImage(path.join(dir, "f.png"), 8, 8, (x) => (x < 6 ? 1 : -1));
+  const base = { op: "convert_font", inputPath: path.join(dir, "f.png"), outputDir: path.join(dir, "out"), name: "f", overwrite: true };
+  const guessed = (await convert(base)).data;
+  assert.match(guessed.warnings[0], /guessed as transparent/);
+  const chosen = (await convert({ ...base, background: "transparent" })).data;
+  assert.equal(chosen.warnings, undefined);
+  assert.equal(chosen.background, "transparent");
+  assert.equal(fs.readFileSync(path.join(dir, "out", "f.bin"))[0], 0b11111100);
+  assert.equal((await convert({ ...base, background: "red" })).result.isError, true);
+});
+
+test("a file that is not a readable image is rejected before decoding", async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "x.png"), "not an image at all, just text");
+  const { result } = await convert({ op: "convert_font", inputPath: path.join(dir, "x.png"), outputDir: path.join(dir, "out"), name: "f" });
+  assert.equal(result.isError, true);
+});
+
 test("real VICE: the .bin loaded at $2000 reads back identically through c64_extract sprites", { skip: !realVice }, async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "sheet.png"), 96, 84, sheetPixel);

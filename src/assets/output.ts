@@ -27,18 +27,35 @@ export function validateAssetName(name: string): string {
   return name;
 }
 
-/** Writes the files into `outputDir` (created when missing). The same input always produces the same bytes. */
-export function writeOutputFiles(outputDir: string, files: readonly OutputFile[]): WrittenFile[] {
+/**
+ * Writes the files into `outputDir` (created when missing). The same input always produces the same bytes.
+ * An existing target is refused unless `overwrite` is true; every target is checked before any file is written,
+ * and each file is written under a temporary name and renamed, so a failure leaves no partial set.
+ */
+export function writeOutputFiles(outputDir: string, files: readonly OutputFile[], options: { overwrite?: boolean } = {}): WrittenFile[] {
   const dir = resolveHostPath(outputDir, { purpose: "write" });
-  fs.mkdirSync(dir, { recursive: true });
-  const written: WrittenFile[] = [];
-  for (const file of files) {
-    const target = resolveHostChildPath(dir, file.name);
-    const data = typeof file.data === "string" ? Buffer.from(file.data, "utf8") : file.data;
-    fs.writeFileSync(target, data);
-    written.push({ path: target, bytes: data.length });
+  const targets = files.map((file) => resolveHostChildPath(dir, file.name));
+  if (!options.overwrite) {
+    const existing = targets.filter((target) => fs.existsSync(target));
+    if (existing.length > 0) {
+      throw new ToolValidationError(`Output file(s) already exist: ${existing.join(", ")}. Pass overwrite: true to replace them.`, { path: "$.overwrite", details: { existing } });
+    }
   }
-  return written;
+  fs.mkdirSync(dir, { recursive: true });
+  const temporary: string[] = [];
+  try {
+    files.forEach((file, index) => {
+      const data = typeof file.data === "string" ? Buffer.from(file.data, "utf8") : file.data;
+      const temp = `${targets[index]}.${process.pid}.tmp`;
+      temporary.push(temp);
+      fs.writeFileSync(temp, data, { flag: "wx" });
+    });
+    temporary.forEach((temp, index) => fs.renameSync(temp, targets[index]!));
+  } catch (error) {
+    for (const temp of temporary) fs.rmSync(temp, { force: true });
+    throw error;
+  }
+  return files.map((file, index) => ({ path: targets[index]!, bytes: typeof file.data === "string" ? Buffer.byteLength(file.data) : file.data.length }));
 }
 
 export function hexByte(value: number): string {

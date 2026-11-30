@@ -45,6 +45,7 @@ export interface Charset {
 }
 
 export const MAX_ASSET_IMAGE_PIXELS = 4096;
+export const MAX_ASSET_FILE_BYTES = 16 * 1024 * 1024;
 
 export function rgbDistance(a: number, b: number): number {
   const [ar, ag, ab] = VIC_PALETTE[a]!;
@@ -109,9 +110,12 @@ export async function loadIndexedImage(inputPath: string): Promise<IndexedImage>
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(inputPath)) {
     throw new ToolValidationError("inputPath must be a local file path; URLs are not fetched.", { path: "$.inputPath" });
   }
-  const buffer = await readHostFile(inputPath);
+  const buffer = await readHostFile(inputPath, { maxBytes: MAX_ASSET_FILE_BYTES });
   const header = peekImageDimensions(buffer);
-  if (header && (header.width > MAX_ASSET_IMAGE_PIXELS || header.height > MAX_ASSET_IMAGE_PIXELS)) {
+  if (!header) {
+    throw new ToolValidationError("inputPath is not a PNG, GIF, BMP or JPEG image: its header cannot be read.", { path: "$.inputPath" });
+  }
+  if (header.width > MAX_ASSET_IMAGE_PIXELS || header.height > MAX_ASSET_IMAGE_PIXELS) {
     throw new ToolValidationError(`Image is ${header.width} x ${header.height} pixels; the limit is ${MAX_ASSET_IMAGE_PIXELS} in each direction.`, { path: "$.inputPath" });
   }
   const { Jimp } = await import("jimp");

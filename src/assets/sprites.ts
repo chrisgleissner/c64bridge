@@ -1,7 +1,7 @@
 // Sprite sheet conversion (roadmap T3, convert_sprites). A sheet is cut into cells of cellWidth x cellHeight source
 // pixels; each cell is one frame. A cell larger than 24x21 becomes several sprites (row-major), a smaller one is padded
 // with transparency. In multicolor mode the sheet is drawn at hires resolution: two neighbouring pixels form one
-// multicolor pixel (the left one is used; differing pairs are counted in the report).
+// multicolor pixel (the left one is used unless it is transparent, then the right one; pairs whose pixels differ, transparent against opaque included, are counted in the report).
 import { Buffer } from "node:buffer";
 import { ToolValidationError } from "../tools/errors.js";
 import { enforceColors, rankColors, type ClashEntry } from "./clash.js";
@@ -102,7 +102,7 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
     throw new ToolValidationError("overlay needs mode multicolor: it splits each sprite into a hires outline and a multicolor fill.", { path: "$.overlay" });
   }
   if (multicolor && cellWidth % 2 !== 0) {
-    throw new ToolValidationError("cellWidth must be even in multicolor mode: two source pixels make one multicolor pixel.", { path: "$.cellWidth" });
+    throw new ToolValidationError("cellWidth must be even in multicolor mode (24 is the usual value): a multicolor sprite is drawn 24 pixels wide, two source pixels per multicolor pixel.", { path: "$.cellWidth" });
   }
   const columns = Math.floor(image.width / cellWidth);
   const rows = Math.floor(image.height / cellHeight);
@@ -155,7 +155,7 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
                 const b = source(2 * x + 1, y);
                 const fa = a === outlineColor ? TRANSPARENT : a;
                 const fb = b === outlineColor ? TRANSPARENT : b;
-                if (fa !== TRANSPARENT && fb !== TRANSPARENT && fa !== fb) {
+                if (a !== b && a !== outlineColor && b !== outlineColor) {
                   pairMismatches += 1;
                   firstMismatch ??= `(${ox + 2 * x}, ${oy + y})`;
                 }
@@ -174,11 +174,11 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
                 } else {
                   const a = source(2 * x, y);
                   const b = source(2 * x + 1, y);
-                  if (a !== b && a !== TRANSPARENT && b !== TRANSPARENT) {
+                  if (a !== b) {
                     pairMismatches += 1;
                     firstMismatch ??= `(${ox + 2 * x}, ${oy + y})`;
                   }
-                  pixels[y * width + x] = a;
+                  pixels[y * width + x] = a !== TRANSPARENT ? a : b;
                 }
               }
             }
@@ -189,7 +189,7 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
     }
   }
   if (pairMismatches > 0) {
-    warnings.push(`${pairMismatches} multicolor pixel pair(s) have two different colours; the left pixel is used (first at ${firstMismatch}).`);
+    warnings.push(`${pairMismatches} multicolor pixel pair(s) differ (two colours, or one transparent pixel); the opaque pixel is used, the left one if both are opaque (first at ${firstMismatch}).`);
   }
 
   // Shared multicolor colours: given, or the two colours used by the most sprites (ties: more pixels, lower index).
