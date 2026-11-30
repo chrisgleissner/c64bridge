@@ -15,6 +15,7 @@ const outputDir = stringSchema({ description: "Output directory (created)." });
 const assetName = stringSchema({ description: "File base name and label prefix." });
 const color = numberSchema({ integer: true });
 const colorIndex = (value: readonly number[] | undefined): void => {
+  if (value && value.length !== 2) throw new ToolValidationError("sharedColors needs exactly two colour indexes.", { path: "$.sharedColors" });
   if (value?.some((entry) => entry < 0 || entry > 15)) throw new ToolValidationError("sharedColors must be colour indexes 0 to 15.", { path: "$.sharedColors" });
 };
 const cellLimit = (value: number | undefined, key: string, max: number): void => {
@@ -30,7 +31,7 @@ const convertSpritesArgs = objectSchema({
     mode: stringSchema({ enum: ["hires", "multicolor"] }),
     cellWidth: optionalSchema(numberSchema({ integer: true })),
     cellHeight: optionalSchema(numberSchema({ integer: true })),
-    sharedColors: optionalSchema(arraySchema(color, { minItems: 2, maxItems: 2 })),
+    sharedColors: optionalSchema(arraySchema(color, {})),
     overlay: optionalSchema(booleanSchema()),
   },
   required: ["op", "inputPath", "outputDir", "name", "mode"],
