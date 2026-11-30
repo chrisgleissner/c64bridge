@@ -195,12 +195,8 @@ test("c64_debug profile_border against the VICE mock returns the documented shap
   });
 });
 
-test("on c64u diagnose is refused and profile_border captures the video stream", async () => {
+test("on c64u profile_border captures the video stream", async () => {
   await withMocks("c64u", async (client) => {
-    for (const id of ["c64u", "u2"]) {
-      await assert.rejects(() => debugModuleGroup.invoke("c64_debug", { op: "diagnose" }, context(client, id)),
-        (error) => error.name === "ToolValidationError" && error.message.includes("not implemented yet"));
-    }
     const result = await debugModuleGroup.invoke("c64_debug", {
       op: "profile_border", markers: [{ name: "work", color: 2 }], idleColor: 15, frames: 1,
     }, context(client, "c64u"));
@@ -229,13 +225,14 @@ test("profile_border takes the capture lease class, as capture_frame does", () =
   assert.equal(classifyOperation("c64_debug", "get_registers", "read", "vice"), "interrupting-read");
 });
 
-test("platform status lists c64_debug on c64u with profile_border as its only operation there", () => {
+test("platform status lists c64_debug on c64u with profile_border and diagnose as its only operations there", () => {
   const { platforms } = describePlatformCapabilities(toolRegistry.list());
   assert.ok(platforms.c64u.tools.includes("c64_debug"));
-  assert.ok(platforms.c64u.unsupported_operations.includes("c64_debug.diagnose"));
+  assert.ok(!platforms.c64u.unsupported_operations.includes("c64_debug.diagnose"));
   assert.ok(platforms.c64u.unsupported_operations.includes("c64_debug.get_registers"));
   assert.ok(!platforms.c64u.unsupported_operations.includes("c64_debug.profile_border"));
-  assert.ok(platforms.u2.unsupported_tools.includes("c64_debug"));
+  assert.ok(platforms.u2.tools.includes("c64_debug"));
+  assert.ok(platforms.u2.unsupported_operations.includes("c64_debug.profile_border"));
   assert.ok(platforms.vice.tools.includes("c64_debug"));
   assert.ok(!platforms.vice.unsupported_operations.some((operation) => operation.startsWith("c64_debug.")));
 });

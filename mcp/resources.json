@@ -78,6 +78,17 @@
       }
     },
     {
+      "name": "Crash Record",
+      "uri": "c64://gamedev/crash-record",
+      "description": "Read when a game must be diagnosed on C64U/U64 or U2 hardware after a crash (BRK, NMI, stalled main loop): the 16-byte crash_record block, handler contract, and a fixture that fills it.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 5
+      }
+    },
+    {
       "name": "Ultimate Hardware Features",
       "uri": "c64://ultimate/hardware",
       "description": "Read for modern C64U/Ultimate 64 features (CPU turbo via D031, multiple SIDs, video, config, detection); not applicable to a stock C64.",

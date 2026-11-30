@@ -123,6 +123,11 @@ export class ViceMockServer {
   private readonly bootMs: number;
   private bootRemainingMs = 0;
   private bootTick = 0;
+  /**
+   * Test hook: instructions that the CPU history command (0x86) reports, oldest first. Left undefined,
+   * the mock answers "unknown command" as VICE 3.9 does.
+   */
+  cpuHistory: Array<{ pc: number; a?: number; x?: number; y?: number; sp?: number; flags?: number; cycle?: number; bytes: number[] }> | undefined;
   /** Test hook: while true, commands are received but never answered (a command that times out). */
   hang = false;
 
@@ -585,6 +590,31 @@ export class ViceMockServer {
       case 0xBB: // quit
         queueMicrotask(() => socket.destroy());
         return buildResponse(cmd, reqId);
+      case 0x86: { // cpu history (VICE 3.10): u32 count, per item a length byte, registers, u64 cycle, instruction bytes
+        if (!this.cpuHistory || body.length < 5) return buildResponse(cmd, reqId, Buffer.alloc(0), body.length < 5 ? 0x80 : 0x83);
+        const wanted = Math.min(body.readUInt32LE(1), this.cpuHistory.length);
+        const items = this.cpuHistory.slice(this.cpuHistory.length - wanted).map((entry, index) => {
+          const registers = this.registerMetadata.filter((meta) => ["A", "X", "Y", "PC", "SP", "SR"].includes(meta.name));
+          const values: Record<string, number> = { A: entry.a ?? 0, X: entry.x ?? 0, Y: entry.y ?? 0, PC: entry.pc, SP: entry.sp ?? 0xff, SR: entry.flags ?? 0x20 };
+          const block = Buffer.alloc(2 + registers.length * 4);
+          block.writeUInt16LE(registers.length, 0);
+          registers.forEach((meta, at) => {
+            block[2 + at * 4] = 3;
+            block[3 + at * 4] = meta.id;
+            block.writeUInt16LE(values[meta.name]!, 4 + at * 4);
+          });
+          const tail = Buffer.alloc(8 + 1 + 4);
+          tail.writeBigUInt64LE(BigInt(entry.cycle ?? 1000 + index * 3), 0);
+          tail[8] = 4;
+          Buffer.from([...entry.bytes, 0, 0, 0].slice(0, 3)).copy(tail, 9);
+          tail[12] = 0xff;
+          const item = Buffer.concat([block, tail]);
+          return Buffer.concat([Buffer.from([item.length]), item]);
+        });
+        const head = Buffer.alloc(4);
+        head.writeUInt32LE(wanted, 0);
+        return buildResponse(cmd, reqId, Buffer.concat([head, ...items]));
+      }
       default:
         return buildResponse(cmd, reqId, Buffer.alloc(0), 0x83);
     }

@@ -3,7 +3,7 @@
  */
 import { disassemble } from "../tools/translation/disassembler.js";
 
-export type CrashVerdict = "running" | "jam" | "stuck_pc" | "pc_outside_code" | "stack_low";
+export type CrashVerdict = "running" | "jam" | "stuck_pc" | "pc_outside_code" | "stack_low" | "recorded_crash" | "no_record";
 
 export interface CpuSample {
   readonly pc: number;
@@ -158,4 +158,73 @@ export function diagnoseCrash(input: CrashInput): CrashReport {
     }),
     notes,
   };
+}
+
+/** Size of the `crash_record` block, version 1 (roadmap section 3.1). */
+export const CRASH_RECORD_SIZE = 16;
+const CRASH_RECORD_MAGIC = [0xc6, 0x52] as const;
+const CRASH_REASONS = ["none", "BRK", "NMI", "watchdog"] as const;
+
+export interface CrashRecord {
+  readonly reason: number;
+  readonly reasonName: string;
+  readonly a: number;
+  readonly x: number;
+  readonly y: number;
+  readonly sp: number;
+  /** Processor status register. */
+  readonly p: number;
+  /** For BRK the address of the BRK opcode; for NMI and the watchdog the interrupted address. */
+  readonly pc: number;
+  /** Value of `$01` when the record was written. */
+  readonly port01: number;
+  /** Value of `th_frame` when the record was written. */
+  readonly frame: number;
+}
+
+/**
+ * Decodes the 16-byte block: magic `$C6 $52`, reason, A, X, Y, SP, P, PC low, PC high, `$01`,
+ * frame low, frame high, three reserved bytes. Returns undefined when the magic is missing, which is
+ * the case for memory the program never wrote (and for a block that a power cycle cleared).
+ */
+export function decodeCrashRecord(bytes: Uint8Array): CrashRecord | undefined {
+  if (bytes.length < CRASH_RECORD_SIZE || bytes[0] !== CRASH_RECORD_MAGIC[0] || bytes[1] !== CRASH_RECORD_MAGIC[1]) return undefined;
+  const reason = bytes[2]!;
+  return {
+    reason,
+    reasonName: CRASH_REASONS[reason] ?? `unknown (${reason})`,
+    a: bytes[3]!, x: bytes[4]!, y: bytes[5]!, sp: bytes[6]!, p: bytes[7]!,
+    pc: bytes[8]! | (bytes[9]! << 8),
+    port01: bytes[10]!,
+    frame: bytes[11]! | (bytes[12]! << 8),
+  };
+}
+
+export interface RecordedCrashInput {
+  readonly record: CrashRecord;
+  /** 65536 bytes read while the machine was paused (the I/O area may be zero). */
+  readonly memory: Uint8Array;
+  readonly codeRange?: { readonly start: number; readonly end: number };
+  readonly stackDepth: number;
+  readonly symbols?: ReadonlyMap<number, string>;
+}
+
+/**
+ * Report for a crash that the program recorded itself. The hardware has no register read, so the PC
+ * and SP come from the record. The verdict is the one of `diagnoseCrash` for that single halted
+ * sample (JAM, PC outside the code range, low stack), or `recorded_crash` when none of these applies.
+ */
+export function diagnoseRecordedCrash(input: RecordedCrashInput): CrashReport {
+  const { record, symbols } = input;
+  const report = diagnoseCrash({
+    samples: [{ pc: record.pc, sp: record.sp }],
+    memory: input.memory,
+    halted: true,
+    ...(input.codeRange ? { codeRange: input.codeRange } : {}),
+    stackDepth: input.stackDepth,
+    ...(symbols ? { symbols } : {}),
+  });
+  const notes = report.notes.filter((note) => !note.startsWith("The CPU was already stopped"));
+  notes.unshift(`Crash record: ${record.reasonName} at ${label(report.pc)}, frame ${record.frame}.`);
+  return { ...report, verdict: report.verdict === "running" ? "recorded_crash" : report.verdict, port01: formatByte(record.port01), notes };
 }

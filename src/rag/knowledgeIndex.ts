@@ -234,6 +234,18 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.toolchain, RESOURCE_URIS.ultimate.hardware],
         tags: ["game", "references", "examples"],
       },
+      {
+        uri: RESOURCE_URIS.gamedev.crashRecord,
+        name: "Crash Record",
+        description: "Read when a game must be diagnosed on C64U/U64 or U2 hardware after a crash (BRK, NMI, stalled main loop): the 16-byte crash_record block, handler contract, and a fixture that fills it.",
+        relativePath: "data/gamedev/crash-record.md",
+        priority: "reference",
+        summary: "Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture.",
+        prompts: ["game-development"],
+        tools: ["c64_debug", "c64_memory", "c64_program"],
+        relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.memory.map, RESOURCE_URIS.memory.zeroPageAndWorkspace],
+        tags: ["game", "debug", "crash", "hardware"],
+      },
     ],
   },
   {

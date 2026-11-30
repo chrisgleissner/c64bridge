@@ -53,6 +53,71 @@ export interface ViceRegisterMetadata {
   readonly size: number;
 }
 
+/** One executed instruction from the VICE 3.10 CPU history (BM command 0x86). */
+export interface ViceCpuHistoryEntry {
+  /** Address of the instruction. */
+  readonly pc: number;
+  readonly a: number;
+  readonly x: number;
+  readonly y: number;
+  readonly sp: number;
+  /** Processor status register. */
+  readonly flags: number;
+  /** Machine cycle count when the instruction started. */
+  readonly cycle: bigint;
+  /** Opcode and operand bytes; the machine reports three, of which the instruction uses 1 to 3. */
+  readonly bytes: readonly number[];
+}
+
+const CPU_HISTORY_RESPONSE = 0x86;
+
+/** Register ids by name, when the caller has no register metadata; the ids of the x64sc and x64 machines. */
+const DEFAULT_REGISTER_IDS: Readonly<Record<string, number>> = { A: 0, X: 1, Y: 2, PC: 3, SP: 4, FL: 5 };
+
+/**
+ * Parses a CPU history response (type 0x86) of VICE 3.10. Layout of the body: item count (u32);
+ * then per item a length byte, a register block (u16 count, then per register a size byte, the
+ * register id and a u16 value), the cycle count (u64), the instruction length byte (4) and four
+ * instruction bytes, the last of which is a placeholder. Items run from the oldest to the newest.
+ * `metadata` maps register ids to names; the registers of other machines have other ids.
+ */
+export function parseCpuHistory(frame: Buffer, metadata?: readonly ViceRegisterMetadata[]): ViceCpuHistoryEntry[] {
+  if (frame.length < 16 || frame[6] !== CPU_HISTORY_RESPONSE) {
+    throw new Error("Not a VICE CPU history response.");
+  }
+  const body = frame.subarray(12);
+  const count = body.readUInt32LE(0);
+  const idOf = (...names: string[]) =>
+    metadata?.find((register) => names.includes(register.name.toUpperCase()))?.id ?? DEFAULT_REGISTER_IDS[names[0]!]!;
+  const ids = { a: idOf("A"), x: idOf("X"), y: idOf("Y"), pc: idOf("PC"), sp: idOf("SP"), flags: idOf("FL", "SR", "ST") };
+  const entries: ViceCpuHistoryEntry[] = [];
+  let offset = 4;
+  for (let index = 0; index < count; index += 1) {
+    const itemLength = body[offset];
+    if (itemLength === undefined || offset + 1 + itemLength > body.length) {
+      throw new Error(`VICE CPU history item ${index} of ${count} is truncated.`);
+    }
+    const item = body.subarray(offset + 1, offset + 1 + itemLength);
+    const registers = new Map<number, number>();
+    const registerCount = item.readUInt16LE(0);
+    let at = 2;
+    for (let r = 0; r < registerCount; r += 1) {
+      const size = item[at] ?? 0;
+      if (size < 3 || at + 1 + size > item.length) throw new Error(`VICE CPU history item ${index} has a malformed register block.`);
+      registers.set(item[at + 1]!, item.readUInt16LE(at + 2));
+      at += 1 + size;
+    }
+    if (at + 9 > item.length) throw new Error(`VICE CPU history item ${index} has no cycle count.`);
+    const cycle = item.readBigUInt64LE(at);
+    const instructionLength = item[at + 8]!;
+    const bytes = [...item.subarray(at + 9, at + 9 + Math.min(instructionLength, 3))];
+    const get = (id: number) => registers.get(id) ?? 0;
+    entries.push({ pc: get(ids.pc), a: get(ids.a) & 0xff, x: get(ids.x) & 0xff, y: get(ids.y) & 0xff, sp: get(ids.sp) & 0xff, flags: get(ids.flags) & 0xff, cycle, bytes });
+    offset += 1 + itemLength;
+  }
+  return entries;
+}
+
 export interface ViceRegisterWrite {
   readonly id?: number;
   readonly name?: string;
@@ -647,6 +712,18 @@ export class ViceClient {
   async registersAvailable(memspace: ViceMemspace = 0): Promise<ViceRegisterMetadata[]> {
     const frame = await this.send(0x83, Buffer.from([memspace & 0xff]), { responseType: 0x83 });
     return this.parseRegisterInfo(frame);
+  }
+
+  /**
+   * The last `count` executed instructions, oldest first (BM 0x86, VICE 3.10 and later). VICE 3.9
+   * answers with "unknown command". The CPU is held in the monitor while the history is read.
+   */
+  async cpuHistoryGet(count: number, memspace: ViceMemspace = 0, metadata?: readonly ViceRegisterMetadata[]): Promise<ViceCpuHistoryEntry[]> {
+    const body = Buffer.alloc(5);
+    body[0] = memspace & 0xff;
+    body.writeUInt32LE(count, 1);
+    const frame = await this.send(CPU_HISTORY_RESPONSE, body, { responseType: CPU_HISTORY_RESPONSE });
+    return parseCpuHistory(frame, metadata);
   }
 
   async registersGet(memspace: ViceMemspace = 0): Promise<ViceRegisterValue[]> {

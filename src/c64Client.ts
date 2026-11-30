@@ -52,6 +52,7 @@ import type {
   ViceCheckpointCreateOptions,
   ViceMemspace,
   ViceRegisterMetadata,
+  ViceCpuHistoryEntry,
   ViceRegisterValue,
   ViceRegisterWrite,
   ViceResourceValue,
@@ -3190,6 +3191,11 @@ export class C64Client {
     async viceRegistersAvailable(memspace: number = 0): Promise<ViceRegisterMetadata[]> {
       const space = this.normaliseMemspace(memspace);
       return this.withViceMonitor((client) => cachedRegisterMetadata(client, space));
+    }
+
+    /** The last `count` executed instructions (VICE 3.10 CPU history), oldest first. */
+    async viceCpuHistoryGet(count: number): Promise<ViceCpuHistoryEntry[]> {
+      return this.withViceMonitor(async (client) => client.cpuHistoryGet(count, 0, await cachedRegisterMetadata(client, 0)));
     }
 
     async viceRegistersGet(memspace: number = 0): Promise<ViceRegisterValue[]> {

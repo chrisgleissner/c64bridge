@@ -44,6 +44,7 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | Build, `.cfg`, REU image, crunch | toolchain |
 | C compilers: zero page, calling convention, linker config, startup (cc65, Oscar64, llvm-mos) | toolchain section 1 |
 | Real code to study, licences | references |
+| Explaining a crash on hardware (`c64_debug diagnose`) | `c64://gamedev/crash-record` |
 
 ## Resource table (KB, bytes/1000)
 | URI | Content | KB |
@@ -53,6 +54,7 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 27.0 |
 | `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 17.9 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 10.1 |
+| `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 6.7 |
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 12.9 |
 | `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 10.9 |
 | `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 13.4 |
