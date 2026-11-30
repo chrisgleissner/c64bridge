@@ -38,6 +38,7 @@ import { takeMachineArg, withMachineProfile } from "../../machineProfile.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
+import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -78,6 +79,22 @@ export const frameClockSchema = listed(
   { type: "object", properties: { label: {}, rasterLine: {} } },
 );
 
+type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
+
+const serverSchema = listed(
+  optionalSchema(objectSchema<ServerArg>({
+    description: "Host test server. port is required: the program under test has its port built in. bind: loopback (default) or an IPv4 address of this host.",
+    properties: {
+      kind: literalSchema("leaderboard"),
+      port: numberSchema({ integer: true, minimum: 1, maximum: 65535 }),
+      bind: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
+    },
+    required: ["kind", "port"],
+    additionalProperties: false,
+  })),
+  { type: "object" },
+);
+
 const runScenarioArgsSchema = objectSchema({
   description: "Frame-synced test",
   properties: {
@@ -88,7 +105,8 @@ const runScenarioArgsSchema = objectSchema({
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
-    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
+    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
+    server: serverSchema,
     verbose: listed(optionalSchema(booleanSchema()), {}),
     machine: listed(optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), {}),
   },
@@ -152,7 +170,35 @@ async function loadTimeline(parsed: { timeline?: unknown; timelinePath?: string 
 
 interface ScenarioRequest {
   program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
-  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean;
+  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean; server?: ServerArg;
+}
+
+/** Starts the test server around `run` and reports its request log; the server is closed on every exit. */
+async function withScenarioServer<T>(spec: ServerArg | undefined, run: () => Promise<T>): Promise<{ value: T; server?: Record<string, unknown> }> {
+  if (!spec) return { value: await run() };
+  let server;
+  try {
+    server = await startLeaderboardServer({ port: spec.port, ...(spec.bind !== undefined ? { bind: spec.bind } : {}) });
+  } catch (error) {
+    throw new ToolExecutionError(`The test server could not listen on port ${spec.port}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
+    const value = await run();
+    return { value, server: { kind: "leaderboard", host: server.host, port: server.port, ...server.log() } };
+  } finally {
+    await server.close();
+  }
+}
+
+/** Refuses a bind address that is not loopback or an address of this host, before the machine is touched. */
+function checkServerBind(spec: ServerArg | undefined): void {
+  if (spec?.bind === undefined) return;
+  try {
+    resolveBindAddress(spec.bind);
+  } catch (error) {
+    if (error instanceof LeaderboardBindError) validation(error.message, "$.server.bind");
+    throw error;
+  }
 }
 
 function clockSpecOf(frameClock: FrameClockArg): FrameClockSpec {
@@ -215,7 +261,7 @@ async function execute(
   ctx: ToolExecutionContext,
   steps: ReturnType<typeof parseTimeline>,
   options: { skipFrameHashOnHardware?: boolean } = {},
-): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[] }> {
+): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }> {
   const { program } = parsed;
   const clockSpec = clockSpecOf(parsed.frameClock);
   const { symbols, prg } = await loadProgram(program, true);
@@ -230,6 +276,9 @@ async function execute(
   if (!isVice(ctx)) {
     if (parsed.snapshot !== undefined) validation("snapshot is only available on the vice backend.", "$.snapshot");
     const notes: string[] = [];
+    if (parsed.server && parsed.server.bind === undefined) {
+      notes.push("The test server listens on loopback (127.0.0.1), which a real Ultimate cannot reach. Set server.bind to an IPv4 address of this host on the device's network.");
+    }
     let hardwareSteps = steps;
     if (options.skipFrameHashOnHardware) {
       // A recorded timeline ends with a picture hash, which only VICE can check.
@@ -250,13 +299,14 @@ async function execute(
       ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
-    const result = await runScenario(hardwareSteps, driver, common);
-    return { result, notes: [...notes, ...driver.notes] };
+    const { value: result, server } = await withScenarioServer(parsed.server, () => runScenario(hardwareSteps, driver, common));
+    return { result, notes: [...notes, ...driver.notes], ...(server ? { server } : {}) };
   }
   const clock = resolveFrameClock(clockSpec, symbols);
   const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
   if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
   let captureDirectory: Promise<string> | undefined;
+  let serverReport: Record<string, unknown> | undefined;
   const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
     // The run starts a program: labels of an earlier program no longer apply.
     if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
@@ -267,12 +317,14 @@ async function execute(
       captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
-    return runScenario(steps, driver, common);
+    const outcome = await withScenarioServer(parsed.server, () => runScenario(steps, driver, common));
+    serverReport = outcome.server;
+    return outcome.value;
   });
-  return { result, notes: [] };
+  return { result, notes: [], ...(serverReport ? { server: serverReport } : {}) };
 }
 
-function scenarioResult({ result, notes }: { result: Awaited<ReturnType<typeof runScenario>>; notes: string[] }, verbose: boolean | undefined) {
+function scenarioResult({ result, notes, server }: { result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }, verbose: boolean | undefined) {
   return jsonResult(
     {
       passed: result.passed,
@@ -281,6 +333,7 @@ function scenarioResult({ result, notes }: { result: Awaited<ReturnType<typeof r
       failed: result.failed,
       captures: result.captures,
       ...(notes.length > 0 ? { notes } : {}),
+      ...(server ? { server } : {}),
       ...(verbose ? { steps: result.steps } : {}),
     },
     { success: true, passed: result.passed },
@@ -305,6 +358,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       try {
         const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
         clockSpecOf(parsed.frameClock);
+        checkServerBind(parsed.server);
         const steps = await loadTimeline(parsed, parsed.maxFrames);
         return scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
       } catch (error) {
@@ -379,7 +433,7 @@ export const testModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_test",
-      description: "Grouped entry point for test scenarios.",
+      description: "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
       summary: "Run, record and replay frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",
