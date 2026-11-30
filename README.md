@@ -753,7 +753,7 @@ Grouped entry point for test scenarios.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `verbose` |  |  | ✅ |
+| `run_scenario` | Frame test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `verbose` |  |  | ✅ |
 
 #### c64_vice
 

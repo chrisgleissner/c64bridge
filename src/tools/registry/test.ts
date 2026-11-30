@@ -31,6 +31,7 @@ import {
 } from "../../testing/scenario.js";
 import { resolveFrameClock } from "../../testing/frameClock.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
+import { LeaderboardBindError, startLeaderboardServer, type LeaderboardServer } from "../../testing/leaderboardServer.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -70,17 +71,33 @@ const frameClockSchema = listed(
   { type: "object", properties: { label: {}, rasterLine: {} } },
 );
 
+type ServerArg = { kind: "leaderboard"; port?: number; bind?: string };
+
+const serverSchema = listed(
+  optionalSchema(objectSchema<ServerArg>({
+    properties: {
+      kind: literalSchema("leaderboard"),
+      port: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 65535 })),
+      bind: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
+    },
+    required: ["kind"],
+    additionalProperties: false,
+  })),
+  {},
+);
+
 const runScenarioArgsSchema = objectSchema({
-  description: "Frame-synced test",
+  description: "Frame test",
   properties: {
     op: literalSchema("run_scenario"),
     program: programSchema,
     frameClock: frameClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
-    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
+    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), {}),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
+    server: serverSchema,
     verbose: listed(optionalSchema(booleanSchema()), {}),
   },
   required: ["op", "program", "frameClock", "maxFrames"],
@@ -115,7 +132,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
     try {
       const parsed = runScenarioArgsSchema.parse(args) as {
         program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
-        timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean;
+        timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean; server?: ServerArg;
       };
       const { program } = parsed;
       if (program.project !== undefined) {
@@ -137,6 +154,16 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
       const prg = snapshotPath === undefined ? await readHostFile(program.prgPath, { maxBytes: MAX_PRG_BYTES }) : undefined;
 
+      let server: LeaderboardServer | undefined;
+      if (parsed.server) {
+        try {
+          server = await startLeaderboardServer({ ...(parsed.server.port !== undefined ? { port: parsed.server.port } : {}), ...(parsed.server.bind !== undefined ? { bind: parsed.server.bind } : {}) });
+        } catch (error) {
+          if (error instanceof LeaderboardBindError) validation(error.message, "$.server.bind");
+          throw new ToolExecutionError(`The test server could not listen: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      try {
       let captureDirectory: Promise<string> | undefined;
       let reported = -1;
       const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
@@ -161,6 +188,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           },
         });
       });
+      const serverLog = server?.log();
       return jsonResult(
         {
           passed: result.passed,
@@ -168,10 +196,14 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           framesRun: result.framesRun,
           failed: result.failed,
           captures: result.captures,
+          ...(server && serverLog ? { server: { kind: "leaderboard", host: server.host, port: server.port, ...serverLog } } : {}),
           ...(parsed.verbose ? { steps: result.steps } : {}),
         },
         { success: true, passed: result.passed },
       );
+      } finally {
+        await server?.close();
+      }
     } catch (error) {
       if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
       if (error instanceof ToolError) return toolErrorResult(error);
