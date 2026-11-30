@@ -55,9 +55,9 @@ TCP port 64 accepts frames that act on the machine. The item `Ultimate DMA Servi
 
 Other commands exist in the source; they are not meant for programs and are not described here.
 
-- Buffer: 200,000 bytes per frame (a host can send that much; a C64 program is limited by the UCI command size). Stall timeout 30 s.
+- Length field: 16 bits for every command except `FF0A`, `FF0B` and `FF0D`, which add a third length byte (`socket_dma.cc:520-540`). The payload of `FF06` starts with a 2-byte address and the payload of `FF07` with a 3-byte offset, so one frame carries at most 65,533 data bytes for `FF06` and 65,532 for `FF07`. A transfer larger than that needs several frames. A C64 program is further limited by the UCI command size (below). Stall timeout 30 s.
 - One client at a time. A second client's write appeared only after the first connection went idle (measured U64).
-- Firmware 3.15a closes a connection after about 1 s without data. The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). Master keeps an authenticated client open (`socket_dma.cc:500-505`). Send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. Whether C64 Ultimate 1.2.1 closes idle connections as well is not verified on hardware.
+- Firmware 3.15a closes a connection after about 1 s without data. The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). Master keeps an authenticated client open: its read loop waits without limit between commands and TCP keep-alive reaps dead peers (`socket_dma.cc:361-396,493`). Send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. Whether C64 Ultimate 1.2.1 closes idle connections as well is not verified on hardware.
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. A frame of 888 bytes was cut by the UCI limit, the target RAM did not change and the stream stayed out of step (measured U64).
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. With a password the client sends `FF1F` first. Recommend setting it for any networked game.
 - Host side: a 1-byte `FF06` was visible through REST `readmem` after 18.9 ms median, of which one REST read takes at least 12.6 ms (host-timed, measured U64).
@@ -99,7 +99,7 @@ Works on firmware 3.15a and C64 Ultimate 1.2.1 for the parts listed in "Paths at
 
 ## Recipe: a host feeds a running program
 
-- Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 200,000 bytes per frame), write a flag byte last, and send a keep-alive at least every second on 3.15a or reconnect per burst. The C64 program polls the flag.
+- Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every second on 3.15a or reconnect per burst. The C64 program polls the flag.
 - REST: `POST /v1/machine:writemem` with a binary body costs 12 to 20 ms per call on the U64 (`c64_memory` `write` does this). REST cannot write the REU.
 - Pull model: the program opens a UCI TCP socket to the host and reads blocks, or uses the HTTP target for small documents.
 - Port 64 writes and the program race: use the flag byte, double buffers, and write only memory the program is not using.
@@ -117,4 +117,4 @@ One device listens through the modem emulation and the other dials `ATDT<ip>:300
 | C64 Ultimate 1.2.1 closes an idle port 64 connection | idle test as on the U64 |
 | Turbo232 throughput; UCI completion interrupt (`$21` written to `$DF1C`) for socket reads | measure on U64 |
 | Cause of the 2.5 % UDP loss on the U64 send side | longer runs, packet capture on the host |
-| Whether newer firmware (post 3.15a) changes the READ_SOCKET wait or the port 64 idle behaviour | rerun E1 and the idle test |
+| Whether newer firmware (post 3.15a) changes the READ_SOCKET wait or the port 64 idle behaviour | rerun the READ_SOCKET timing and the idle test |

@@ -149,7 +149,7 @@ A sample player that reads from Ultimate memory (normally the REU area). Enable 
 | `+$1F` | bit 0 = 1 clears this voice's IRQ; `$FF` clears all voices' IRQs |
 
 - Reads: even offsets return the IRQ status bits of all voices, odd offsets `$10`.
-- The end-of-sample interrupt (control bit 2) drives the C64 IRQ line (`slot_to_io_bridge.vhd:35,51`); clear it at `+$1F`.
+- The end-of-sample interrupt (control bit 2) drives the C64 IRQ line (`slot_to_io_bridge.vhd:35,51`); clear it at `+$1F`. Not verified on hardware.
 - Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits and the length 24 bits (`sampler2.vhd:175-225`, `sampler_pkg.vhd`).
 - No register returns the current play position. A program that streams must time its refills from the sample rate or from the end-of-sample interrupt.
 - Interleave (control bit 6): from the source, the voice steps two samples per output sample. Two voices with start addresses one sample apart and pan 0 and 15 would then play an L,R interleaved buffer. Not verified on hardware.

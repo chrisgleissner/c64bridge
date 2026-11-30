@@ -56,14 +56,14 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 13.8 |
 | `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 28.2 |
 | `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 18.3 |
-| `c64://gamedev/references` | projects and games to learn from, licences | 13.5 |
+| `c64://gamedev/references` | projects and games to learn from, licences | 13.4 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 6.7 |
 | `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 4.4 |
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 29.2 |
-| `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 14.2 |
+| `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 14.7 |
 | `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 9.9 |
-| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 12.6 |
-| `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 16.9 |
+| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 12.7 |
+| `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 17.0 |
 | `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 26.8 |
 | `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 13.7 |
 | `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.7 |

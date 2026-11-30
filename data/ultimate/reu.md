@@ -136,11 +136,11 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 
 | Path | Works from host? | Notes |
 |---|---|---|
-| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start; see c64://ultimate/uci. In firmware master since 2026-11-06 (commit `4ba445001`) the load runs in 64 KB slices without halting the C64; whether 3.15a and C64 Ultimate 1.2.1 halt the C64 during LOAD_REU is not verified on hardware |
+| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start; see c64://ultimate/uci. In firmware master since 2026-11-06 (commit `4ba445001`) the load runs in 64 KB slices; whether the C64 keeps running during LOAD_REU, on master or on 3.15a and C64 Ultimate 1.2.1, is not verified on hardware |
 | Menu: file browser, `.reu` file, load into REU | no (menu) | whole file to offset 0 |
 | `REU Preload` (config) | partly | **boot only** (see below) |
 | Stash stub + `machine:writemem` | yes | slow but scriptable |
-| TCP port 64, frame `FF07` (a host, or a C64 program on another Ultimate) | yes, over the network | 24-bit REU offset, wraps at 16 MB; a host may send up to 200,000 bytes per frame; 23.5 KiB/s measured from a C64 sender with 880-byte frames (Ultimate 64 Elite to C64 Ultimate, 2026-11-30); see c64://ultimate/networking |
+| TCP port 64, frame `FF07` (a host, or a C64 program on another Ultimate) | yes, over the network | 24-bit REU offset, wraps at 16 MB; a frame carries at most 65,532 data bytes (16-bit length minus the 3-byte offset), so larger transfers need several frames; 23.5 KiB/s measured from a C64 sender with 880-byte frames (Ultimate 64 Elite to C64 Ultimate, 2026-11-30); see c64://ultimate/networking |
 | `runners:modplay` (PUT file / POST body) | yes | loads a MOD into REU offset 0 and plays it; overwrites the REU; needs the sampler |
 | UCI control LOAD_REU `04 08 <3+ filler bytes>` | by a running program | loads the file named in `REU Preload Image` at `REU Preload Offset` (needs `RAM Expansion Unit` Enabled; `REU Preload` can be Disabled): the run-time way to repeat the preload; reply 4-byte LE count + text; `04 09` saves the REU back to that file (old file kept as `.bu`); see c64://ultimate/uci |
 

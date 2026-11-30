@@ -1,6 +1,6 @@
 # Ultimate Streaming: Sampled Audio and Pictures from USB/SD
 
-**Summary:** Sampled audio and full-screen pictures on an Ultimate are moved by the device, not by the 6510. The Ultimate Audio sampler plays raw signed PCM straight from REU memory, and the UCI command LOAD_REU fills the REU from a file on USB or SD without the C64 touching the bytes. This file gives the sampler data format, how to pick a rate, a ring buffer for audio longer than the free REU, the layout of picture files for Upic, rules for animation files, and how to schedule the single UCI command channel in one frame. The converters that write these layouts are planned (roadmap item C17) and do not exist yet.
+**Summary:** Sampled audio and full-screen pictures on an Ultimate are moved by the device, not by the 6510. The Ultimate Audio sampler plays raw signed PCM straight from REU memory, and the UCI command LOAD_REU fills the REU from a file on USB or SD without the C64 touching the bytes. This file gives the sampler data format, how to pick a rate, a ring buffer for audio longer than the free REU, the layout of picture files for Upic, rules for animation files, and how to schedule the single UCI command channel in one frame. The converters that write these layouts are planned and do not exist yet.
 **Read when:** a program plays sampled music or speech on an Ultimate, plays audio longer than the REU, or loads full-screen pictures or animation from USB/SD during a demo or game.
 
 Sources: public firmware GideonZ/1541ultimate (HEAD `076acb7d5`, 2026-11-27; paths are relative to it) and the measurements in c64://ultimate/hardware, c64://ultimate/reu, c64://ultimate/upic and c64://ultimate/networking. Nothing here is copied from a third-party program; the file layouts below are design rules derived from firmware facts, except the public `.upic` v1.3 layout, which is described in c64://ultimate/upic. "Not verified on hardware" marks statements from reading the source or from planning.
@@ -23,12 +23,12 @@ Ship a sidecar `.cfg` with the program for these items (rules and limits: c64://
 
 | Divider | Nominal rate | Measured |
 |---|---|---|
-| 283 | 22,008 Hz | 21,949 Hz |
+| 283 | 22,007 Hz | 21,949 Hz |
 | 141 | 44,014 Hz | 43,517 Hz |
 | 120 | 51,653 Hz | not measured |
 
 - Choose the rate from the divider, then resample on the host to the actual rate, not the other way round.
-- Bytes per second: rate x bytes per sample x channels. 8-bit mono 22,008 Hz = 22 KB/s; 16-bit stereo 51,653 Hz = 206.6 KB/s.
+- Bytes per second: rate x bytes per sample x channels. 8-bit mono 22,007 Hz = 22.0 KB/s; 16-bit stereo 51,653 Hz = 206.6 KB/s.
 - Start address is 26 bits (REU memory begins at `$1000000`), length 24 bits, so one voice plays up to 16 MB per run.
 - Keep the rate, loop points and length in the program or in a small manifest next to the file, not inside the PCM file.
 
@@ -56,7 +56,7 @@ Design from the source; the whole recipe is not verified on hardware.
 6. Budget example: 16-bit stereo at 51,653 Hz is 206.6 KB/s, about 3.2 slices per second. Each refill costs one UCI command (about 1.1 ms fixed, c64://ultimate/networking) plus the time the firmware needs to read the file. The sustained USB and SD rate while the sampler plays, and whether the C64 is halted during LOAD_REU on firmware 3.15a and C64 Ultimate 1.2.1, are not verified on hardware.
 7. Files that fit in the free REU (up to 16 MB minus other REU data) need no ring: load them once at a scene change.
 
-Receiving audio over the network instead: a host can write into the same ring with port 64 `FF07` frames (up to 200,000 bytes per frame, c64://ultimate/networking). The host paces the data and the program guards against the race with a flag byte.
+Receiving audio over the network instead: a host can write into the same ring with port 64 `FF07` frames (at most 65,532 data bytes per frame, so a 64 KB slice needs two frames; c64://ultimate/networking). The host paces the data and the program guards against the race with a flag byte.
 
 ## Picture files for Upic
 
@@ -71,7 +71,7 @@ c64://ultimate/upic describes the renderer and the picture buffer: 384x256 pixel
 
 Animation has a different access pattern from pictures: many small frames read in order, each covering a region of the screen. Keep animations in their own files, separate from picture files.
 
-- No format is defined yet; it is planned under roadmap items F1 and F5. A reasonable layout: a frame table (offset, region rectangle in byte columns and rows, length), then frames padded to 256 bytes, the whole file padded to a multiple of 65,536 bytes.
+- No format is defined yet; a converter and a format are planned. A reasonable layout: a frame table (offset, region rectangle in byte columns and rows, length), then frames padded to 256 bytes, the whole file padded to a multiple of 65,536 bytes.
 - Budget rules from measured facts (c64://ultimate/upic): an REU-to-RAM fetch stalls the CPU at about 4.3 bytes per microsecond at 64 MHz, so a 12 KB region costs about 2.9 ms and must happen outside the displayed rows. One 256-byte column per frame ran 500 frames without glitches on the C64 Ultimate.
 - Data rate = frame bytes x frame rate. Check it against the refill budget above when audio streams at the same time.
 

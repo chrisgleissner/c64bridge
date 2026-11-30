@@ -96,5 +96,3 @@ Links only. Licences read 2026-11-30 from the repository or the CSDb page; "none
 | C64 OS networking | OpCoders | proprietary | SwiftLink at `$DF80` with NMI to its server | https://c64os.com/c64os/networkingguide/c64ultimate |
 | sidwire | dantaipan | AGPL-3.0 | MIDI to SIDs over the network | https://github.com/dantaipan/sidwire |
 | super-reu | zeldin | LGPL-2.1 | paced REU DMA video and PCM on Chameleon hardware; design reference only | https://github.com/zeldin/super-reu |
-
-A public video of a remade classic Christmas demo exists; it is not listed because its download post could not be confirmed as public.
