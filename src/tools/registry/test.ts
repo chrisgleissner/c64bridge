@@ -63,7 +63,7 @@ const programSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object", properties: { prgPath: {}, symbolsFile: {} } },
+  { type: "object" },
 );
 
 export type FrameClockArg = { label?: string; rasterLine?: number };
@@ -105,7 +105,7 @@ const runScenarioArgsSchema = objectSchema({
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
-    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
+    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
     server: serverSchema,
     verbose: listed(optionalSchema(booleanSchema()), {}),
     machine: listed(optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), {}),

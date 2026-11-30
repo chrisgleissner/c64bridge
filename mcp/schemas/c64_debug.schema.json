@@ -264,11 +264,7 @@
       ]
     },
     "frameClock": {
-      "type": "object",
-      "properties": {
-        "label": {},
-        "rasterLine": {}
-      }
+      "type": "object"
     },
     "routines": {
       "type": "array",

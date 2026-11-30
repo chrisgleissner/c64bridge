@@ -141,7 +141,7 @@
     "c64_debug.nuclear_reset": 108,
     "c64_debug.continue_execution": 117,
     "c64_debug.profile_border": 347,
-    "c64_debug.profile_frame": 342,
+    "c64_debug.profile_frame": 300,
     "c64_debug.diagnose": 448,
     "c64_vice.resource_get": 105,
     "c64_vice.resource_set": 216,

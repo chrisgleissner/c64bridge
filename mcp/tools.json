@@ -3672,11 +3672,7 @@
             ]
           },
           "frameClock": {
-            "type": "object",
-            "properties": {
-              "label": {},
-              "rasterLine": {}
-            }
+            "type": "object"
           },
           "routines": {
             "type": "array",
@@ -4151,11 +4147,7 @@
             "description": "Selects the operation."
           },
           "program": {
-            "type": "object",
-            "properties": {
-              "prgPath": {},
-              "symbolsFile": {}
-            }
+            "type": "object"
           },
           "frameClock": {
             "type": "object"
@@ -4166,13 +4158,7 @@
           },
           "timeline": {},
           "timelinePath": {},
-          "mode": {
-            "enum": [
-              "auto",
-              "exact",
-              "tolerance"
-            ]
-          },
+          "mode": {},
           "server": {
             "type": "object"
           },
