@@ -68,7 +68,7 @@ Instances 1 and 2 are independent (own current directory, own open file): use 2 
 | 02 | OPEN_FILE | `<attrib> <name>` | status |
 | 03 | CLOSE_FILE | - | status |
 | 04 | READ_DATA | `<len:16>` little-endian | data in blocks of 512 bytes; the last block is shorter or ends `len`; no status bytes on success (`dos.cc:472-482,790-809`) |
-| 05 | WRITE_DATA | `00 00 <data>` | data starts at byte 4 (`dos.cc:483-498`); up to 891 bytes per command |
+| 05 | WRITE_DATA | `00 00 <data>` | data starts at byte 4 (`dos.cc:483-498`); up to 891 bytes per command, but on a USB drive a command must not cover a whole 512-byte sector of the file (see below) |
 | 06 | FILE_SEEK | `<pos:32>` little-endian | status |
 | 07 | FILE_INFO | - | info record of open file |
 | 08 | FILE_STAT | `<name>` | info record; `82` if missing |
@@ -87,6 +87,18 @@ Instances 1 and 2 are independent (own current directory, own open file): use 2 
 | 27 | SET_TIME | `<y-1900> <mon> <day> <h> <min> <s>` | message length 8, else status `21` and reply = the length as two digits; sets the Ultimate clock and the RTC chip, then replies weekday and time (23 bytes) (`dos.cc:531-576`) |
 | 41 / 42 | LOAD_INTO_RAMDISK / SAVE_RAMDISK | | RAM disk image transfer (not for games) |
 | F0 | ECHO | any bytes | returns the command bytes: liveness and throughput test |
+
+**WRITE_DATA corrupts whole sectors on USB (firmware defect).** `DOS_CMD_WRITE_DATA` (`software/filemanager/dos.cc`) passes a pointer into the command interface buffer (`CMD_IF_RAM_BASE`, I/O space) to `file->write`. When one write covers a complete, 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. On USB, `UsbScsi::write` gives it to `UsbBase::bulk_out`, whose DMA engine reads SDRAM, not the command interface RAM. The sector is then written from other memory. Parts of a write that fall inside a sector are copied by the CPU first and are correct. The status is `00,OK`, so the program cannot see the error. Measured with a file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP:
+
+| Writes | Wrong bytes | Where |
+|---|---|---|
+| 100, 508 or 511 data bytes | 0 | - |
+| 512 data bytes (516-byte command) | 510 of 512 | offsets 0-511 |
+| 600 or 891 data bytes in one command | 510 | offsets 0-511; the rest is correct |
+| 300 + 300, or 508 + 508, in two commands | 0 | no write covers a whole sector |
+| 891 + 891 | 1,020 | the sectors at file offsets 0 and 1024 |
+
+The wrong content was the same in every file (it starts `3a e8 3e 10 17 00 80 80`; the reporter's C64U 1.2.1 showed `13 05 09 00 83 a7 07 07`, which looks like RISC-V code). Measured on an Ultimate 64 Elite, firmware 3.15a, 2026-11-30, and by RunStopRestored on a C64 Ultimate, firmware 1.2.1 (command sizes 512, 516 and 895 bytes) and 1.1.0. The RAM disk `/Temp` is not affected: it copies with the CPU, and 100 to 891 data bytes were all correct. SD cards were not tested. The safe rule: keep a `WRITE_DATA` to 508 data bytes or fewer, or make sure no single command spans a complete aligned 512-byte sector of the file (for example, write 300 bytes per command). This is a firmware defect and not a documented limit; once firmware fixes it, the rule is no longer needed. Do not read the 895-byte command limit as a safe write size.
 
 - OPEN attrib bits: `$01` read, `$02` write, `$04` create new (truncates), `$08` create always. Read `$01`; write/overwrite `$0E`. Always CLOSE before opening another file.
 - Info record: size:32, FAT date:16, FAT time:16, ext 3, attrib 1, name (reply length minus 12). READ_DIR attrib: `$01` read-only, `$02` hidden, `$04` system, `$08` volume, `$10` directory, `$20` archive.
