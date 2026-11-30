@@ -57,6 +57,11 @@ function ultimateMap(doc: ParsedSidwave): Settings {
   return map;
 }
 
+/** Ultimate configuration items that map the given SID addresses (see ultimateMap; throws ToolValidationError for a map the decoders cannot hold). */
+export function ultimateSidSettings(addresses: readonly number[]): Settings {
+  return ultimateMap({ sids: addresses.map((address) => ({ address })) } as unknown as ParsedSidwave);
+}
+
 export function sidwaveSetupWarnings(doc: ParsedSidwave, backend: string): string[] {
   const warnings: string[] = [];
   if (backend !== "vice" && sidwaveNeedsMap(doc)) {

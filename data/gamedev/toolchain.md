@@ -91,6 +91,8 @@ A sidecar `.cfg` has the program's file name with the extension `.cfg`, in the s
 | File browser CRT start; TAP Run; D64/D81/G64 "Run Disk" | yes | `filetype_crt.cc:72`, `filetype_tap.cc:235`, `filetype_d64.cc:118`, `filetype_g64.cc:87` |
 | "Mount Disk"; REST `run_crt`; any host upload (POST, `location: "host"`, stored as `upload.prg`) | no | measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20 |
 
+`c64_config` `op: "write_cfg"` with `machine` and `prgPath` writes this file from a machine profile (items valid on every product; warnings for speeds that one product lacks).
+
 File format (`userinterface/configio.cc:230-440`): `[Store Name]` starts a section; `Item=value` lines; `#` or `;` starts a comment; at most 319 characters per line. Store and item names match case-insensitively; a store also matches its alternate name, so `[U64 Specific Settings]` and `[C64U Specific Settings]` are the same store (`components/config.cc:196-207`, `u64/u64_config.cc:948`). An enum value matches one label of the item case-insensitively, ignoring leading and trailing spaces, and without the unit: `CPU Speed=48`, not `48 MHz`.
 
 | Line | Result |

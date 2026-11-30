@@ -5,6 +5,8 @@ import {
 } from "../types.js";
 import { programRunnersModule } from "../programRunners.js";
 import { metaModule } from "../meta/index.js";
+import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
+import { MACHINE_ARG_SCHEMA } from "./config.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -33,9 +35,17 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "run_prg",
       ensureDescriptor(programDescriptorIndex, "run_prg").inputSchema,
-      { description: "Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE." },
+      {
+        description: "Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle).",
+        extraProperties: { machine: MACHINE_ARG_SCHEMA },
+      },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "run_prg", rawArgs, ctx),
+    handler: async (rawArgs, ctx) => {
+      // Machine profile: snapshot, apply, start; the profile stays while the program runs (restoreHandle), and is restored here only when the start fails.
+      const { rest, profile } = takeMachineArg(rawArgs);
+      const run = () => invokeModuleTool(programRunnersModule, "run_prg", rest as typeof rawArgs, ctx);
+      return profile ? keepMachineProfile(profile, ctx, run) : run();
+    },
   },
   {
     op: "run_crt",

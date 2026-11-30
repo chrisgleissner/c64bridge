@@ -35,11 +35,12 @@
         "tolerance"
       ]
     },
-    "verbose": {}
+    "verbose": {},
+    "machine": {}
   },
   "required": [
     "op"
   ],
-  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose.",
+  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose, machine.",
   "additionalProperties": false
 }

@@ -18,6 +18,9 @@ export const SAFE_RESOURCE_PREFIXES = [
   "Warp", // WarpMode: a plain on/off switch
 ] as const;
 
+/** Exact resource names that are allowed without a safe prefix: the REU switch and size. REUfilename and REUImageWrite stay refused. */
+export const SAFE_RESOURCE_NAMES = ["REU", "REUsize"] as const;
+
 // VICE looks resource names up case-insensitively, so every test below compares lower-cased names.
 /** Resources that name host files or directories, even under a safe prefix (for example SoundRecordDeviceArg). */
 const HOST_FILE_RESOURCE_PATTERN = /(file|filename|image|dir|directory|path|arg|name|log|command|cmd|dev)\d*$/;
@@ -35,7 +38,8 @@ export function resourceNameProblem(name: string): ResourceNameProblem | undefin
       message: "Resource names must start with an uppercase letter and use letters, numbers, dashes, underscores, or periods.",
     };
   }
-  if (!SAFE_RESOURCE_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix.toLowerCase()))) {
+  if (!SAFE_RESOURCE_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix.toLowerCase()))
+    && !SAFE_RESOURCE_NAMES.some((safe) => safe.toLowerCase() === name.toLowerCase())) {
     return { kind: "prefix", message: `Resource name must start with one of: ${SAFE_RESOURCE_PREFIXES.join(", ")}` };
   }
   if (HOST_FILE_RESOURCE_PATTERN.test(name.toLowerCase())) {

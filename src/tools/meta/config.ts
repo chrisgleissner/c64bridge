@@ -115,6 +115,39 @@ function describeWriteFailure(details: unknown): { status?: number; message: str
   return status === undefined ? { message } : { status, message };
 }
 
+/**
+ * Writes a versioned snapshot file (mode 0600; a new directory is private to the user, an existing
+ * one keeps its mode). `categories` limits the snapshot to those categories. `c64_config restore`
+ * and `diff` read the file.
+ */
+export async function writeConfigSnapshot(
+  client: unknown,
+  path: string,
+  options: { includeSecretValues?: boolean; categories?: readonly string[] } = {},
+) {
+  await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const c = client as any;
+  const [version, info, snapshotData] = await Promise.all([
+    c.version(),
+    c.info(),
+    captureConfigSnapshot(c, {
+      includeSecretValues: options.includeSecretValues === true,
+      ...(options.categories ? { categories: options.categories } : {}),
+    }),
+  ]);
+  const snapshot = {
+    createdAt: new Date().toISOString(),
+    version,
+    info,
+    inventory: snapshotData.inventory,
+    categories: snapshotData.categories,
+  };
+  // The mode applies only when the file is created, so an existing file is tightened as well.
+  await fs.writeFile(path, JSON.stringify(snapshot, null, 2), { encoding: "utf8", mode: 0o600 });
+  await fs.chmod(path, 0o600);
+  return snapshotData;
+}
+
 export const tools: ToolDefinition[] = [
   {
     name: "config_snapshot_and_restore",
@@ -133,23 +166,7 @@ export const tools: ToolDefinition[] = [
         const path = resolveHostPath(String(parsed.path), { purpose: action === "snapshot" ? "write" : "read" });
 
         if (action === "snapshot") {
-          // A newly created directory is private to the user; an existing directory keeps its mode.
-          await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
-          const [version, info, snapshotData] = await Promise.all([
-            (ctx.client as any).version(),
-            (ctx.client as any).info(),
-            captureConfigSnapshot(ctx.client as any, { includeSecretValues: parsed.includeSecretValues === true }),
-          ]);
-          const snapshot = {
-            createdAt: new Date().toISOString(),
-            version,
-            info,
-            inventory: snapshotData.inventory,
-            categories: snapshotData.categories,
-          };
-          // The mode applies only when the file is created, so an existing file is tightened as well.
-          await fs.writeFile(path, JSON.stringify(snapshot, null, 2), { encoding: "utf8", mode: 0o600 });
-          await fs.chmod(path, 0o600);
+          const snapshotData = await writeConfigSnapshot(ctx.client, path, { includeSecretValues: parsed.includeSecretValues === true });
           const failed = snapshotData.failed;
           return jsonResult({
             path,

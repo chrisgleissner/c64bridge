@@ -1,7 +1,7 @@
 {
   "operations": {
     "c64_program.load_prg": 177,
-    "c64_program.run_prg": 180,
+    "c64_program.run_prg": 400,
     "c64_program.run_crt": 178,
     "c64_program.upload_run_basic": 460,
     "c64_program.upload_run_asm": 189,
@@ -114,6 +114,8 @@
     "c64_config.snapshot": 80,
     "c64_config.restore": 430,
     "c64_config.diff": 71,
+    "c64_config.apply_profile": 178,
+    "c64_config.write_cfg": 255,
     "c64_config.shuffle": 1156,
     "c64_extract.sprites": 1044,
     "c64_extract.charset": 592,
@@ -151,7 +153,7 @@
     "c64_input.keyboard": 937,
     "c64_input.release_all": 116,
     "c64_input.state": 89,
-    "c64_test.run_scenario": 440
+    "c64_test.run_scenario": 462
   },
   "tools": {
     "c64_program": 2008,
