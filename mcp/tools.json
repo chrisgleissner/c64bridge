@@ -70,6 +70,13 @@
             "description": "With verify:true, a BASIC error caused by a missing closing quote or parenthesis is fixed in the failing line and the program rerun (rewritten lines reported). Set false for programs with side effects.",
             "default": true
           },
+          "listing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Return the listing: address, bytes and cycles per source line."
+          },
           "programs": {
             "type": "array",
             "description": "Programs to run in order (at most 64).",
@@ -291,7 +298,7 @@
         "required": [
           "op"
         ],
-        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.",
+        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4263,6 +4270,7 @@
             "type": "string",
             "enum": [
               "run_scenario",
+              "unit",
               "replay",
               "record"
             ],
@@ -4294,6 +4302,20 @@
           },
           "verbose": {},
           "machine": {},
+          "source": {
+            "type": "string"
+          },
+          "prgPath": {
+            "type": "string"
+          },
+          "symbolsFile": {},
+          "entry": {},
+          "cases": {
+            "type": "array"
+          },
+          "defaultMaxCycles": {
+            "type": "integer"
+          },
           "frames": {
             "type": "integer"
           },
@@ -4303,7 +4325,7 @@
         "required": [
           "op"
         ],
-        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- replay [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
+        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4316,16 +4338,26 @@
         "domain": "test",
         "lifecycle": "request-response",
         "platforms": [
-          "vice",
-          "c64u"
+          "c64u",
+          "u2",
+          "vice"
         ],
         "operationPlatforms": {
+          "run_scenario": [
+            "vice",
+            "c64u"
+          ],
+          "replay": [
+            "vice",
+            "c64u"
+          ],
           "record": [
             "vice"
           ]
         },
         "operationEffects": {
           "run_scenario": "write",
+          "unit": "read",
           "replay": "write",
           "record": "write"
         }

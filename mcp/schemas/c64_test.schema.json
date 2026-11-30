@@ -5,6 +5,7 @@
       "type": "string",
       "enum": [
         "run_scenario",
+        "unit",
         "replay",
         "record"
       ],
@@ -36,6 +37,20 @@
     },
     "verbose": {},
     "machine": {},
+    "source": {
+      "type": "string"
+    },
+    "prgPath": {
+      "type": "string"
+    },
+    "symbolsFile": {},
+    "entry": {},
+    "cases": {
+      "type": "array"
+    },
+    "defaultMaxCycles": {
+      "type": "integer"
+    },
     "frames": {
       "type": "integer"
     },
@@ -45,6 +60,6 @@
   "required": [
     "op"
   ],
-  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- replay [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
+  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
   "additionalProperties": false
 }
