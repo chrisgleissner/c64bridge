@@ -143,7 +143,8 @@
     "c64_debug.wait_for_state": 622,
     "c64_debug.nuclear_reset": 108,
     "c64_debug.continue_execution": 117,
-    "c64_debug.profile_border": 375,
+    "c64_debug.profile_border": 347,
+    "c64_debug.profile_frame": 342,
     "c64_debug.diagnose": 448,
     "c64_vice.resource_get": 105,
     "c64_vice.resource_set": 216,
@@ -156,7 +157,9 @@
     "c64_input.keyboard": 937,
     "c64_input.release_all": 116,
     "c64_input.state": 89,
-    "c64_test.run_scenario": 462
+    "c64_test.run_scenario": 240,
+    "c64_test.replay": 130,
+    "c64_test.record": 198
   },
   "tools": {
     "c64_program": 2008,

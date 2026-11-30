@@ -4,12 +4,15 @@
 
 ### Features
 
+- `c64_debug` op `profile_frame` (VICE 3.10): stops the running program at a frame clock and attributes the CPU history to routines. Reports cycles per routine per frame (minimum, mean, maximum), the entry jitter of the frame interrupt, the frame period, the frames in which the main loop missed its tick, and frames whose history was too short
 - `c64_debug` op `diagnose` runs on the C64U/U64 and U2 family: it pauses the machine, decodes the program's `crash_record` block (new verdicts `recorded_crash` and `no_record`) and resumes; new argument `crashRecord`
 - `c64_debug` op `diagnose` on VICE 3.10 lists the last executed instructions from the CPU history (argument `history`); VICE 3.9 reports that the history is not available
 - `c64_graphics` ops `convert_sprites` and `convert_font`: offline conversion of a sprite sheet or glyph image into `.bin` data, an assembler include and a preview PNG, with a colour clash report; shared asset model in `src/assets/`
 - `c64_sound` op `convert_sample` (WAV to Ultimate Audio sampler PCM and register constants) and `c64_graphics` ops `convert_upic` (image to Upic `.upic`, bitmap, palette) and `convert_led` (LED effect tables for the C64 Ultimate case light and keyboard, not verified on hardware): offline, deterministic; layouts in `data/ultimate/converters.md`; fixture programs in `test/fixtures/gd2/ultimate/`
 - resource `c64://gamedev/crash-record`: the 16-byte crash block, handler contract and an assembler fixture
 - `c64_test` op `run_scenario` (VICE): frame-synced test scenarios. Joystick and keyboard input, assertions (memory as u8, u16 or BCD by address or label, screen text, sprite position and enable, picture hash) and PNG captures keyed by frame number; the frame clock is a label or a raster line; results list the failing frames with expected and observed values and are identical from run to run
+- `c64_test` ops `record` and `replay` (VICE): `record` samples the joystick ports at every frame-clock stop into a timeline file that ends with assertions on the final state (picture hash, and `th_frame` with the test hook); `replay` runs a timeline file
+- `c64_test` `run_scenario` and `replay` on the C64U/U64: exact mode with the test hook (input tape written to RAM; the new `th_halt` label makes `th_tick` hold the CPU at each assertion frame, the same point as a VICE frame-clock stop) and tolerance mode without it (REST input, `windowFrames`); the result names the mode
 - resource `c64://gamedev/test-hook`: the test-hook contract (frame counter, joystick bytes, input tape) with its assembler include
 - the `game-development` skill describes `c64_test` scenarios
 - `c64_sound` op `audition_sfx`: plays one game sound effect once on the active backend (a preset or an effect of a score) through a wrapper program, reports from the program's result byte whether the player accepted it, and reports the game build's measured cycles per `sfx` call

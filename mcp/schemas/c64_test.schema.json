@@ -4,7 +4,9 @@
     "op": {
       "type": "string",
       "enum": [
-        "run_scenario"
+        "run_scenario",
+        "replay",
+        "record"
       ],
       "description": "Selects the operation."
     },
@@ -36,11 +38,16 @@
       ]
     },
     "verbose": {},
-    "machine": {}
+    "machine": {},
+    "frames": {
+      "type": "integer"
+    },
+    "outputPath": {},
+    "overwrite": {}
   },
   "required": [
     "op"
   ],
-  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose, machine.",
+  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose, machine.\n- replay [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
   "additionalProperties": false
 }

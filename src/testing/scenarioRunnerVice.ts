@@ -47,7 +47,9 @@ export interface ViceScenarioMonitor {
 
 export type ViceProgramSource =
   | { readonly kind: "prg"; readonly bytes: Uint8Array }
-  | { readonly kind: "snapshot"; readonly path: string };
+  | { readonly kind: "snapshot"; readonly path: string }
+  /** The program already runs: only arm the frame clock (profile_frame). */
+  | { readonly kind: "running" };
 
 export interface ViceScenarioOptions {
   readonly source: ViceProgramSource;
@@ -146,7 +148,7 @@ export class ViceScenarioDriver implements ScenarioDriver {
     let entry: number | undefined;
     if (source.kind === "snapshot") {
       await this.monitor.undumpSnapshot(source.path);
-    } else {
+    } else if (source.kind === "prg") {
       const prg = source.bytes;
       if (prg.length < 3) throw new Error("The PRG is shorter than 3 bytes.");
       const info = prgEntry(prg);
@@ -170,7 +172,7 @@ export class ViceScenarioDriver implements ScenarioDriver {
       }
       entry = info.entry;
     }
-    await this.setWarp();
+    if (source.kind !== "running") await this.setWarp();
     if (clock.kind === "address") {
       this.clockCheckpoint = await this.createCheckpoint({ start: clock.address, end: clock.address });
     } else if (entry !== undefined && source.kind === "prg") {

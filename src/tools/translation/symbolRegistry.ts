@@ -33,6 +33,11 @@ export function clearViceSymbols(): void {
   viceNameToAddress.clear();
 }
 
+/** Every registered label name with its address. */
+export function getViceSymbolNames(): ReadonlyMap<string, number> {
+  return viceNameToAddress;
+}
+
 export function getViceSymbols(): ReadonlyMap<number, string> {
   return viceAddressToLabel;
 }
