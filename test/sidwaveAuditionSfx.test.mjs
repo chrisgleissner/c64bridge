@@ -7,26 +7,33 @@ import path from "node:path";
 import { compileSidwave, compileSidwaveToPrg, parseSidwave } from "sidwave";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
-import { sfxHostScore } from "../src/tools/sidwaveSfx.js";
+import { AUDITION_ORIGIN, AUDITION_RESULT, AUDITION_TIMING, sfxHostScore } from "../src/tools/sidwaveSfx.js";
 import { SFX_PRESETS } from "../src/tools/sidwaveSfxPresets.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const NAMES = ["explosion", "game_over", "hit", "jump", "menu_blip", "pickup", "power_up", "shot"];
 
-function machine({ refuse = false } = {}) {
+/** A client that records the started program and answers reads of the outcome bytes like the wrapper would. */
+function machine({ refuse = false, outcome = 1, frozen = false } = {}) {
   const played = [];
-  const keys = [];
+  const writes = [];
+  let reads = 0;
   return {
-    played, keys,
+    played, writes,
     client: {
-      async readMemoryRaw() { return new Uint8Array([1]); },
-      async readScreen() { return "READY.\n"; },
+      async readMemoryRaw(address, length) {
+        if (address === 0x02a6) return new Uint8Array([1]);
+        assert.equal(address, 0x02f0);
+        reads += 1;
+        return Uint8Array.of(played.length === 0 ? 0 : outcome, frozen ? 7 : reads).subarray(0, length);
+      },
+      async writeMemoryRaw(address, bytes) { writes.push([address, Buffer.from(bytes)]); },
       async runPrg(bytes) {
         played.push(Buffer.from(bytes));
         return refuse ? { success: false, details: { message: "busy" } } : { success: true };
       },
       async sidplayAttachment() { throw new Error("not expected"); },
-      async injectKeyboardQueue(bytes) { keys.push(Buffer.from(bytes).toString("latin1")); return { delivered: bytes.length }; },
+      async injectKeyboardQueue() { throw new Error("no typed trigger"); },
     },
     platform: { id: "vice", features: [], limitedFeatures: [] },
     rag: {},
@@ -40,6 +47,8 @@ async function audition(args, ctx = machine()) {
   return { result, data: result.structuredContent?.data, text: result.content[0].text, ctx };
 }
 
+const fragment = (name) => fs.readFileSync(path.join(root, "data/sound/sfx", `${name}.yaml`), "utf8");
+
 test("the shipped presets are the documented set, one fragment file each", () => {
   assert.deepEqual([...SFX_PRESETS], NAMES);
   assert.deepEqual(fs.readdirSync(path.join(root, "data/sound/sfx")).map((file) => file.replace(/\.yaml$/, "")).sort(), NAMES);
@@ -50,28 +59,36 @@ test("the shipped presets are the documented set, one fragment file each", () =>
   }
 });
 
-test("each preset builds, starts once and reports its measured cycles per sfx call", async () => {
+test("each preset builds into one PRG with a wrapper that calls the sfx entry, and reports the game build cycles", async () => {
   for (const preset of NAMES) {
-    const { result, data, text, ctx } = await audition({ preset });
+    const { result, data, text, ctx } = await audition({ sfxPreset: preset });
     assert.notEqual(result.isError, true, text);
-    assert.equal(data.played, true);
+    assert.equal(data.triggered, true);
+    assert.equal(data.status, "accepted");
     assert.equal(data.effect.name, preset);
-    assert.equal(data.cyclesPerSfxCall.kind, "measured");
-    assert.ok(data.cyclesPerSfxCall.worst > 20 && data.cyclesPerSfxCall.worst < 931, `${preset}: ${data.cyclesPerSfxCall.worst}`);
+    assert.equal(data.gameBuildCyclesPerSfxCall.kind, "measured");
+    assert.ok(data.gameBuildCyclesPerSfxCall.worst > 20 && data.gameBuildCyclesPerSfxCall.worst < 931, `${preset}: ${data.gameBuildCyclesPerSfxCall.worst}`);
     assert.ok(data.effect.playCalls >= 3, preset);
-    // The figure is the one the sidwave game build measures for the same score.
-    const document = parseSidwave(sfxHostScore(fs.readFileSync(path.join(root, "data/sound/sfx", `${preset}.yaml`), "utf8"), "PAL"));
-    const build = compileSidwave(document, { target: "game", origin: 0x8000, measure: true });
-    assert.equal(data.cyclesPerSfxCall.worst, build.cycles.withEffects.sfxWorst);
-    // One program was started and the trigger calls the sfx entry of that program.
+    // The figure is the one the sidwave game build measures for the same score at the address the player runs at.
+    const document = parseSidwave(sfxHostScore(fragment(preset), "PAL"));
+    const build = compileSidwave(document, { target: "game", origin: AUDITION_ORIGIN, measure: true });
+    assert.equal(data.gameBuildCyclesPerSfxCall.worst, build.cycles.withEffects.sfxWorst);
+    // One program was started: the wrapper at $0801, the game build's bytes at $0900, and a jsr to the sfx entry with A and Y loaded.
     assert.equal(ctx.played.length, 1);
-    assert.deepEqual(ctx.played[0], Buffer.from(compileSidwaveToPrg(document).prg));
-    assert.equal(ctx.keys.length, 1);
-    assert.equal(ctx.keys[0], `POKE780,0:POKE782,255:SYS${data.trigger.address}\r`);
+    const prg = ctx.played[0];
+    assert.equal(prg.readUInt16LE(0), 0x0801);
+    assert.deepEqual(prg.subarray(2 + AUDITION_ORIGIN - 0x0801), Buffer.from(build.combined));
+    const sfx = build.contract.entryPoints.sfx;
+    const call = Buffer.from([0xa9, 0x00, 0xa0, 0xff, 0x20, sfx & 0xff, sfx >> 8]);
+    assert.ok(prg.subarray(2, 2 + AUDITION_ORIGIN - 0x0801).includes(call), `${preset}: lda #0, ldy #$FF, jsr sfx`);
+    assert.equal(ctx.played[0].indexOf(Buffer.from([0x20, build.contract.entryPoints.init & 0xff, build.contract.entryPoints.init >> 8])) > 0, true, "init is called");
+    assert.deepEqual(ctx.writes[0], [AUDITION_RESULT, Buffer.alloc(4)], "the outcome bytes are cleared before the run");
+    assert.ok(data.notes.some((note) => /keeps running/.test(note)));
+    assert.ok(!data.notes.some((note) => /music/.test(note)), "a preset plays alone");
   }
 });
 
-test("a score with several effects triggers the chosen effect on the chosen voice", async () => {
+test("a score with several effects triggers the chosen effect on the chosen voice and says its music plays too", async () => {
   const score = `sidwave: 1.4
 title: Two effects
 tempo: 120
@@ -86,17 +103,39 @@ effects:
   const { data, ctx, text, result } = await audition({ sidwave: score, effect: 1, voice: 3 });
   assert.notEqual(result.isError, true, text);
   assert.equal(data.effect.name, "b");
-  assert.equal(ctx.keys[0], `POKE780,1:POKE782,3:SYS${data.trigger.address}\r`);
+  const sfx = data.program.sfxEntry;
+  assert.ok(ctx.played[0].includes(Buffer.from([0xa9, 0x01, 0xa0, 0x03, 0x20, sfx & 0xff, sfx >> 8])));
   assert.equal(data.effect.playCalls, 4);
+  assert.ok(data.notes.some((note) => /music of the score plays/.test(note)));
+});
+
+test("a rejected sfx call is reported as not triggered", async () => {
+  const { result, data } = await audition({ sfxPreset: "shot" }, machine({ outcome: 2 }));
+  assert.notEqual(result.isError, true);
+  assert.deepEqual([data.triggered, data.status], [false, "rejected"]);
+  assert.ok(data.notes.some((note) => /rejected/.test(note)));
+});
+
+test("a machine that does not run the program is reported as no response, not as played", async () => {
+  const saved = { ...AUDITION_TIMING };
+  Object.assign(AUDITION_TIMING, { timeoutMs: 100, pollMs: 5 });
+  try {
+    for (const options of [{ outcome: 0 }, { frozen: true }]) {
+      const { data } = await audition({ sfxPreset: "shot" }, machine(options));
+      assert.deepEqual([data.triggered, data.status], [false, "no_response"], JSON.stringify(options));
+    }
+  } finally {
+    Object.assign(AUDITION_TIMING, saved);
+  }
 });
 
 test("bad requests are refused before anything is started", async () => {
   for (const [args, pattern] of [
-    [{}, /Pass preset/],
-    [{ preset: "nope" }, /preset/],
-    [{ preset: "shot", sidwave: "x" }, /not both/],
-    [{ preset: "shot", effect: 1 }, /effect is 0 to 0/],
-    [{ preset: "shot", voice: 4 }, /voice is 1 to 3/],
+    [{}, /Pass sfxPreset/],
+    [{ sfxPreset: "nope" }, /sfxPreset/],
+    [{ sfxPreset: "shot", sidwave: "x" }, /not both/],
+    [{ sfxPreset: "shot", effect: 1 }, /effect is 0 to 0/],
+    [{ sfxPreset: "shot", voice: 4 }, /voice is 1 to 3/],
     [{ sidwave: "sidwave: 1.3\ntitle: t\ntempo: 120\nvoices:\n  - { id: 1, waveform: triangle, patterns: { q: { notes: [C4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: q } }\n" }, /no effects/],
   ]) {
     const { result, text, ctx } = await audition(args);
@@ -106,17 +145,22 @@ test("bad requests are refused before anything is started", async () => {
   }
 });
 
-test("a backend that refuses the program fails the call and nothing is triggered", async () => {
-  const { result, ctx } = await audition({ preset: "shot" }, machine({ refuse: true }));
+test("a backend that refuses the program fails the call", async () => {
+  const { result } = await audition({ sfxPreset: "shot" }, machine({ refuse: true }));
   assert.equal(result.isError, true);
-  assert.equal(ctx.keys.length, 0);
+});
+
+test("the shared preset argument keeps the music presets of generate and play_preset", async () => {
+  const sound = toolRegistry.list().find((tool) => tool.name === "c64_sound");
+  const preset = sound.inputSchema.properties.preset;
+  assert.ok(preset.enum.includes("fuer_elise") && !preset.enum.includes("shot"));
 });
 
 test("audition_sfx is a write operation", async () => {
   const previous = process.env.C64BRIDGE_ACCESS;
   process.env.C64BRIDGE_ACCESS = "read-only";
   try {
-    await assert.rejects(audition({ preset: "shot" }), /effect "write".*read-only/);
+    await assert.rejects(audition({ sfxPreset: "shot" }), /effect "write".*read-only/);
   } finally {
     if (previous === undefined) delete process.env.C64BRIDGE_ACCESS; else process.env.C64BRIDGE_ACCESS = previous;
   }

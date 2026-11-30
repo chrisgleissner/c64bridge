@@ -37,7 +37,17 @@ function voiceFrequencies(dump) {
   return sounding;
 }
 
-test("audition_sfx plays the shot preset on VICE and its first note reaches the SID", { skip: !enabled, timeout: 240_000 }, async (t) => {
+/** Values written to a voice's control register, in order, from a VICE dump. */
+function controlWrites(dump, voice) {
+  const writes = [];
+  for (const line of dump.split("\n")) {
+    const [, register, value] = line.trim().split(/\s+/).map(Number);
+    if (register === voice * 7 + 4) writes.push(value);
+  }
+  return writes;
+}
+
+async function auditionOnVice(t, sfxPreset, check) {
   assert.equal(await portInUse(), false, `port ${port} is in use`);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-audition-sfx-"));
   const dump = path.join(work, "sfx.dump");
@@ -50,20 +60,36 @@ test("audition_sfx plays the shot preset on VICE and its first note reaches the 
     await connection.close().catch(() => {});
     fs.rmSync(work, { recursive: true, force: true });
   });
-  const result = await connection.client.callTool({ name: "c64_sound", arguments: { op: "audition_sfx", preset: "shot" } }, undefined, { timeout: 120_000 });
+  const result = await connection.client.callTool({ name: "c64_sound", arguments: { op: "audition_sfx", sfxPreset } }, undefined, { timeout: 120_000 });
   assert.notEqual(result.isError, true, result.content?.[0]?.text);
   const data = result.structuredContent?.data ?? result.structuredContent;
-  assert.equal(data.played, true);
-  assert.equal(data.trigger.readyPromptSeen, true);
-  assert.equal(data.cyclesPerSfxCall.kind, "measured");
+  assert.equal(data.triggered, true, JSON.stringify(data.notes));
+  assert.equal(data.status, "accepted");
+  assert.equal(data.gameBuildCyclesPerSfxCall.kind, "measured");
   for (const deadline = Date.now() + 90_000; await portInUse();) {
     assert.ok(Date.now() < deadline, "VICE did not end after its cycle limit");
     await delay(500);
   }
-  // shot: 2600 Hz on PAL is register 44275; every voice that sounds it must be a voice of the first SID.
-  const expected = Math.round((2600 * 16_777_216) / 985_248);
-  const voices = voiceFrequencies(fs.readFileSync(dump, "utf8"));
-  assert.ok(voices.some((set) => [...set].some((value) => Math.abs(value / expected - 1) < 0.003)),
-    `no voice sounds ${expected}; got ${JSON.stringify(voices.map((set) => [...set].slice(0, 8)))}`);
-  t.diagnostic(`measured ${data.cyclesPerSfxCall.worst} cycles per sfx call; ${JSON.stringify(data.trigger)}`);
-});
+  check(fs.readFileSync(dump, "utf8"));
+  t.diagnostic(`${sfxPreset}: ${data.gameBuildCyclesPerSfxCall.worst} cycles per sfx call (game build); frames observed ${data.framesObserved}`);
+}
+
+test("audition_sfx plays the shot preset on VICE and its first note reaches the SID", { skip: !enabled, timeout: 240_000 }, (t) =>
+  auditionOnVice(t, "shot", (dump) => {
+    // shot: 2600 Hz on PAL is register 44275.
+    const expected = Math.round((2600 * 16_777_216) / 985_248);
+    const voices = voiceFrequencies(dump);
+    assert.ok(voices.some((set) => [...set].some((value) => Math.abs(value / expected - 1) < 0.003)),
+      `no voice sounds ${expected}; got ${JSON.stringify(voices.map((set) => [...set].slice(0, 8)))}`);
+  }));
+
+test("audition_sfx plays the hit preset on VICE: the pulse tone gets its own gate edge", { skip: !enabled, timeout: 240_000 }, (t) =>
+  auditionOnVice(t, "hit", (dump) => {
+    // noise on, gate off, pulse on (a new attack), gate off; the effect's voice is one of the three.
+    const wanted = [0x81, 0x80, 0x41, 0x40];
+    const found = [0, 1, 2].some((voice) => {
+      const writes = controlWrites(dump, voice);
+      return writes.some((_, start) => wanted.every((value, offset) => writes[start + offset] === value));
+    });
+    assert.ok(found, "no voice writes control 81, 80, 41, 40 in this order");
+  }));

@@ -1,14 +1,16 @@
 /**
  * `c64_sound` op `audition_sfx`: builds the SIDWave game player with a sound effect (a preset from `data/sound/sfx`
- * or the effects of a score), starts it on the active backend, triggers one effect through the `sfx` entry and
- * reports the measured cycles per `sfx` call.
+ * or the effects of a score) into one PRG with a small wrapper program. The wrapper initialises the player, calls
+ * `play` once per frame, calls the `sfx` entry once after a few frames and stores the outcome in fixed RAM, which the
+ * operation reads back.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileSidwave, compileSidwaveToPrg, parseSidwave, type ParsedSidwave } from "sidwave";
+import { compileSidwave, parseSidwave, type ParsedSidwave } from "sidwave";
+import { assemblyToPrgDetailed } from "./translation/assembler.js";
 import { hostSidwaveReadOptions } from "../sidwaveHost.js";
-import { cancelGeneratedSidPlayback, resolveSidSystem, startCompiledSidwave } from "./audio.js";
+import { cancelGeneratedSidPlayback, resolveSidSystem } from "./audio.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { SFX_PRESETS } from "./sidwaveSfxPresets.js";
@@ -32,37 +34,106 @@ timeline:
 ${fragment}`;
 }
 
-/** Address of the game build in the cycle measurement; the build is not written anywhere. */
-const MEASURE_ORIGIN = 0x8000;
+/** Player address in the audition PRG: directly above the wrapper, so the PRG is one contiguous block. */
+export const AUDITION_ORIGIN = 0x0900;
+/** Fixed RAM of the wrapper (free page-2 bytes): outcome, heartbeat, frame counter, "called" flag. */
+export const AUDITION_RESULT = 0x02f0;
+/** Outcome byte values: the `sfx` call has not happened, accepted (carry clear), rejected (carry set). */
+export const OUTCOME = { pending: 0, accepted: 1, rejected: 2 } as const;
+/** Play calls before the `sfx` call. */
+const DELAY_FRAMES = 5;
 
-/** BASIC reads the registers for the sfx call from $030C (A), $030D (X), $030E (Y) and $030F (status). */
-const triggerLine = (effect: number, voice: number | undefined, address: number) =>
-  `POKE780,${effect}:POKE782,${voice ?? 255}:SYS${address}\r`;
+/**
+ * The wrapper program: a BASIC `SYS 2061` line, then init, a loop of one play call per video frame (raster line $F8)
+ * and one `sfx` call after DELAY_FRAMES frames. $02F0 gets 1 (started) or 2 (rejected), $02F1 counts frames.
+ */
+export function auditionWrapperSource(o: {
+  init: number; play: number; sfx: number; clock: 0 | 1; effect: number; voice: number | undefined; playCalls: number;
+}): string {
+  const hex = (n: number) => `$${n.toString(16).toUpperCase().padStart(4, "0")}`;
+  return `* = $0801
+        .byte $0B,$08,$0A,$00,$9E,$32,$30,$36,$31,$00,$00,$00
+        sei
+        lda #$00
+        sta $02F0
+        sta $02F1
+        sta $02F2
+        sta $02F3
+        lda #$00
+        ldx #$0${o.clock}
+        jsr ${hex(o.init)}
+frame:  lda #$F8
+wait:   cmp $D012
+        bne wait
+${Array.from({ length: o.playCalls }, () => `        jsr ${hex(o.play)}`).join("\n")}
+        inc $02F1
+        lda $02F3
+        bne done
+        inc $02F2
+        lda $02F2
+        cmp #$${DELAY_FRAMES.toString(16).padStart(2, "0")}
+        bcc done
+        lda #$${o.effect.toString(16).padStart(2, "0")}
+        ldy #$${(o.voice ?? 0xff).toString(16).padStart(2, "0")}
+        jsr ${hex(o.sfx)}
+        lda #$01
+        bcc store
+        lda #$02
+store:  sta $02F0
+        lda #$01
+        sta $02F3
+done:   lda #$F8
+leave:  cmp $D012
+        beq leave
+        jmp frame
+`;
+}
 
-/** Waits (bounded) for the BASIC READY prompt that the player's installer returns to. */
-async function waitForReady(ctx: Parameters<Definition["run"]>[1]): Promise<boolean> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+/** One PRG: load address $0801, the wrapper, zero padding up to the player at AUDITION_ORIGIN, the player. */
+export function auditionPrg(wrapperSource: string, player: Uint8Array): Buffer {
+  const wrapper = assemblyToPrgDetailed(wrapperSource);
+  const code = Buffer.from(wrapper.prg).subarray(2);
+  if (0x0801 + code.length > AUDITION_ORIGIN) throw new ToolExecutionError("The audition wrapper does not fit below the player", { code: "wrapper_size" });
+  return Buffer.concat([Buffer.from([0x01, 0x08]), code, Buffer.alloc(AUDITION_ORIGIN - 0x0801 - code.length), Buffer.from(player)]);
+}
+
+/** How long the operation waits for the outcome and how often it reads it; tests shorten both. */
+export const AUDITION_TIMING = { timeoutMs: 10_000, pollMs: 200 };
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Reads the outcome byte and the frame counter until the outcome is known and frames advance, or the time is up. */
+async function readOutcome(ctx: Parameters<Definition["run"]>[1], facade: unknown, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  let last: { outcome: number; frames: number } = { outcome: 0, frames: 0 };
+  let moved = false;
+  for (;;) {
     ctx.signal?.throwIfAborted();
     try {
-      if (/READY\./i.test(await ctx.client.readScreen())) return true;
+      const bytes = await ctx.client.readMemoryRaw(AUDITION_RESULT, 2, facade as never);
+      const next = { outcome: bytes[0] ?? 0, frames: bytes[1] ?? 0 };
+      if (last.frames !== 0 && next.frames !== last.frames) moved = true;
+      last = next;
+      if (moved && last.outcome !== OUTCOME.pending) return { ...last, moved };
     } catch {
-      return false;
+      // The machine may still be starting; try again until the deadline.
     }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (Date.now() >= deadline) return { ...last, moved };
+    await pause(AUDITION_TIMING.pollMs);
   }
-  return false;
 }
 
 export const auditionSfxDefinition: Definition = {
   op: "audition_sfx", effect: "write",
-  description: "Play one game sound effect once and report its measured cycles per sfx call. Preset or score effects.",
-  optional: ["preset", ...SCORE, "effect", "voice"],
+  description: "Play one game sound effect once; reports if it started and its sfx call cycles.",
+  optional: ["sfxPreset", ...SCORE, "effect", "voice"],
   run: async (args, ctx) => {
-    if (args.preset !== undefined && (args.sidwave !== undefined || args.inputPath !== undefined)) {
-      throw new ToolValidationError("Pass preset or a score, not both", { path: "$.preset" });
+    const named = args.sfxPreset !== undefined;
+    if (named && (args.sidwave !== undefined || args.inputPath !== undefined)) {
+      throw new ToolValidationError("Pass sfxPreset or a score, not both", { path: "$.sfxPreset" });
     }
-    if (args.preset === undefined && args.sidwave === undefined && args.inputPath === undefined) {
-      throw new ToolValidationError(`Pass preset (${SFX_PRESETS.join(", ")}) or a score with effects`, { path: "$.preset" });
+    if (!named && args.sidwave === undefined && args.inputPath === undefined) {
+      throw new ToolValidationError(`Pass sfxPreset (${SFX_PRESETS.join(", ")}) or a score with effects`, { path: "$.sfxPreset" });
     }
     if (args.voice !== undefined && args.voice > 3) {
       throw new ToolValidationError("voice is 1 to 3, a voice of the first SID", { path: "$.voice" });
@@ -72,11 +143,11 @@ export const auditionSfxDefinition: Definition = {
     const machine = await resolveSidSystem(ctx, undefined, facade);
 
     let document: ParsedSidwave;
-    if (args.preset !== undefined) {
-      if (!SFX_PRESETS.includes(args.preset as (typeof SFX_PRESETS)[number])) {
-        throw new ToolValidationError(`Unknown preset "${args.preset}"`, { path: "$.preset", details: { allowed: SFX_PRESETS } });
+    if (named) {
+      if (!SFX_PRESETS.includes(args.sfxPreset as (typeof SFX_PRESETS)[number])) {
+        throw new ToolValidationError(`Unknown sfxPreset "${args.sfxPreset}"`, { path: "$.sfxPreset", details: { allowed: SFX_PRESETS } });
       }
-      document = parseSidwave(sfxHostScore(readFileSync(join(PRESET_DIR, `${args.preset}.yaml`), "utf8"), machine.system), hostSidwaveReadOptions);
+      document = parseSidwave(sfxHostScore(readFileSync(join(PRESET_DIR, `${args.sfxPreset}.yaml`), "utf8"), machine.system), hostSidwaveReadOptions);
     } else {
       document = parseScore(await readInput(args));
     }
@@ -90,35 +161,59 @@ export const auditionSfxDefinition: Definition = {
     if (args.voice !== undefined && !chosen.voices.includes(args.voice)) {
       throw new ToolValidationError(`Effect ${chosen.name} may use voices ${chosen.voices.join(", ")}`, { path: "$.voice" });
     }
+    if (document.songs && document.songs.length > 1) {
+      throw new ToolValidationError("Audition a score with one song", { path: "$.sidwave" });
+    }
 
-    // The measurement runs the game build on the bundled emulator; it covers every effect of the score.
-    const build = compileSidwave(document, { target: "game", origin: MEASURE_ORIGIN, measure: true });
+    // The game build at the address it runs at: its player bytes go into the PRG and its emulator run gives the cycles.
+    const build = compileSidwave(document, { target: "game", origin: AUDITION_ORIGIN, measure: true });
     const measured = build.cycles.withEffects;
     if (measured?.sfxWorst == null) throw new ToolExecutionError("The game build reported no sfx cycles", { code: "unmeasured" });
+    const entries = build.contract.entryPoints;
+    const source = auditionWrapperSource({
+      init: entries.init, play: entries.play, sfx: entries.sfx, clock: machine.system === "NTSC" ? 1 : 0,
+      effect: index, voice: args.voice, playCalls: Math.max(1, build.contract.playCallsPerFrame),
+    });
+    const prg = auditionPrg(source, build.combined);
 
-    const compiled = compileSidwaveToPrg(document);
-    if (compiled.sfxAddress === undefined) throw new ToolExecutionError("The player has no sfx entry", { code: "no_sfx" });
     ctx.signal?.throwIfAborted();
     await cancelGeneratedSidPlayback(ctx.client);
-    const started = await startCompiledSidwave(ctx.client, document, compiled, backend, { facade });
+    // A result from an earlier program must not be taken for this run's.
+    try {
+      await ctx.client.writeMemoryRaw?.(AUDITION_RESULT, new Uint8Array(4), facade);
+    } catch {
+      // The run below resets the machine anyway.
+    }
+    const started = await ctx.client.runPrg(prg, facade);
     if (!started.success) {
-      throw new ToolExecutionError("The backend reported a failure while starting the player", { details: started.details as Record<string, unknown> | undefined });
+      throw new ToolExecutionError("The backend reported a failure while starting the audition program", { details: started.details as Record<string, unknown> | undefined });
     }
     clearViceSymbols();
-    const ready = await waitForReady(ctx);
-    const keys = Buffer.from(triggerLine(index, args.voice, compiled.sfxAddress), "ascii");
-    const fed = await ctx.client.injectKeyboardQueue(keys, { ...(ctx.signal ? { signal: ctx.signal } : {}) });
-
+    const outcome = await readOutcome(ctx, facade, AUDITION_TIMING.timeoutMs);
+    const status = !outcome.moved ? "no_response" : outcome.outcome === OUTCOME.accepted ? "accepted"
+      : outcome.outcome === OUTCOME.rejected ? "rejected" : "no_response";
+    const triggered = status === "accepted";
     const frames = build.contract.effects?.find((entry) => entry.index === index)?.frames;
+    const notes = ["The audition player keeps running until the machine is reset or another program starts."];
+    if (!named) notes.push("The music of the score plays together with the effect.");
+    if (status === "no_response") notes.push("The program did not report a result in time: the machine may not have run it. Nothing is confirmed.");
+    if (status === "rejected") notes.push("The player rejected the sfx call (voice not allowed for the effect, or no voice free).");
     return {
-      summary: `Played effect ${index} (${chosen.name}) once on ${backend}: ${measured.sfxWorst} cycles per sfx call (measured).`,
-      played: true, backend, system: machine.system,
+      summary: triggered
+        ? `Effect ${index} (${chosen.name}) started once on ${backend}; the game build measures at most ${measured.sfxWorst} cycles per sfx call.`
+        : `Effect ${index} (${chosen.name}) did not start on ${backend}: ${status}.`,
+      triggered, status, backend, system: machine.system,
       effect: { index, name: chosen.name, priority: chosen.priority, voices: chosen.voices, playCalls: frames },
-      ...(args.preset !== undefined ? { preset: args.preset } : {}),
-      cyclesPerSfxCall: { worst: measured.sfxWorst, kind: "measured", over: "every effect of the score", calls: measured.calls },
-      cyclesPerPlayCallWithEffects: { worst: measured.worst, average: measured.average, kind: "measured" },
-      trigger: { method: "basic_sys", address: compiled.sfxAddress, readyPromptSeen: ready, keysDelivered: fed.delivered },
-      sfxEntry: "A = effect index, Y = voice 1 to 3 or $FF; carry clear = started, carry set = rejected",
+      ...(named ? { sfxPreset: args.sfxPreset } : {}),
+      gameBuildCyclesPerSfxCall: {
+        worst: measured.sfxWorst, kind: "measured",
+        source: `game build at $${AUDITION_ORIGIN.toString(16)} on the bundled CPU emulator; the player in the audition program is these bytes; worst over every effect of the score; the wrapper's call is the same jsr`,
+        calls: measured.calls,
+      },
+      gameBuildCyclesPerPlayCallWithEffects: { worst: measured.worst, average: measured.average, kind: "measured" },
+      program: { loadAddress: 0x0801, bytes: prg.length, player: AUDITION_ORIGIN, sfxEntry: entries.sfx, outcomeAddress: AUDITION_RESULT },
+      framesObserved: outcome.frames,
+      notes,
     };
   },
 };

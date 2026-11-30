@@ -37,7 +37,7 @@
     "c64_sound.analyze": 343,
     "c64_sound.record_analyze": 173,
     "c64_sound.render": 219,
-    "c64_sound.audition_sfx": 287,
+    "c64_sound.audition_sfx": 404,
     "c64_sound.extract_instruments": 387,
     "c64_sound.formats": 63,
     "c64_sound.inspect": 92,
