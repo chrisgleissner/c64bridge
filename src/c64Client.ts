@@ -25,6 +25,15 @@ import { assertNotBareHex, parseNumericLiteral } from "./numericArg.js";
 import { ToolValidationError } from "./tools/errors.js";
 import { openFtpSession, type FtpEndpoint } from "./deviceFtp.js";
 import type { FtpSession } from "./deviceUpload.js";
+import { getAccessMode, isEffectAllowed } from "./tools/access.js";
+import {
+  DEFAULT_VIDEO_GROUP,
+  DEFAULT_VIDEO_PORT,
+  DEFAULT_VIDEO_TARGET,
+  VIDEO_LISTEN_WINDOW_MS,
+  VideoListener,
+  type OpenDatagramSource,
+} from "./videoListener.js";
 import {
   C64Facade,
   createAllFacades,
@@ -87,6 +96,8 @@ export interface MemoryReadResult {
 export interface C64ClientOptions {
   networkPassword?: string;
   forceC64uFacade?: boolean;
+  /** Replaces the multicast socket used to listen for a running video stream (tests). */
+  openVideoSource?: OpenDatagramSource;
 }
 
 /** Raised when the KERNAL keyboard buffer did not drain before another chunk
@@ -128,6 +139,15 @@ export interface FrameCaptureResult {
   readonly frames: readonly CapturedFrame[];
   /** Non-fatal problems, for example a failed stream stop after a successful capture. */
   readonly warnings?: readonly string[];
+  /**
+   * Where the frames came from: "stream" (a stream that was already running, received without
+   * touching the device), "started" (a stream this call started and stopped) or "emulator" (VICE).
+   */
+  readonly source?: "stream" | "started" | "emulator";
+  /** Age of each frame in milliseconds when the result was produced (c64u only). */
+  readonly frameAgesMs?: readonly number[];
+  /** Multicast group and port the frames were received on, when source is "stream". */
+  readonly stream?: string;
 }
 
 export interface SampleCaptureResult {
@@ -405,6 +425,13 @@ interface SidwaveSession {
 
 export class C64Client {
   private readonly baseUrl: string;
+  private readonly openVideoSource: OpenDatagramSource | undefined;
+  /** Group the device streams video to by default, read from its configuration once per facade. */
+  private videoGroupCache: { facade: C64Facade; value: { group: string; port: number } } | undefined;
+  /** Incremented by every configuration write; a lookup that started before a write must not be cached. */
+  private configGeneration = 0;
+  /** Why the last attempt to listen for a running video stream failed, or null. */
+  private lastVideoListenFailure: string | null = null;
   private readonly http: HttpClient<unknown>;
   private readonly api: Api<unknown>;
   private readonly allFacades = new Map<DeviceType, Promise<C64Facade>>();
@@ -425,6 +452,7 @@ export class C64Client {
 
   constructor(baseUrl: string, options: C64ClientOptions = {}) {
     this.baseUrl = baseUrl;
+    this.openVideoSource = options.openVideoSource;
     const headers = options.networkPassword ? { "X-Password": options.networkPassword } : undefined;
     // Shares the device queue with the C64U backend: the fallback REST calls made through this client must not overlap its requests.
     this.http = createLoggingHttpClient({ baseURL: baseUrl, timeout: 10_000, headers }, undefined, RequestQueue.forDevice(baseUrl));
@@ -1976,6 +2004,17 @@ export class C64Client {
       throw new Error("Reusable video capture is only available on C64 Ultimate");
     }
     await withStreamLock("video", async () => {
+      // A live session of this server is reused as it is, like in captureC64uVideoFrames: no listen window.
+      const live = this.c64uVideoCaptureSession;
+      if (!(live && !live.closed && live.facade === facade)) {
+        // A stream that already runs is captured passively later; no session is needed and the device stays untouched.
+        const running = await this.listenForRunningVideoStream(facade);
+        if (running) {
+          running.listener.close();
+          return;
+        }
+        this.assertStreamStartAllowed("video");
+      }
       await this.ensureC64uVideoCaptureSession(facade);
       this.scheduleC64uVideoCaptureStop(keepAliveMs);
     });
@@ -2056,14 +2095,20 @@ export class C64Client {
   }
 
   async configSet(category: string, item: string, value: string): Promise<RunBasicResult> {
+    this.configGeneration += 1;
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configSet(category, item, value); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
   async configBatchUpdate(payload: Record<string, object>): Promise<RunBasicResult> {
+    this.configGeneration += 1;
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configBatchUpdate(payload); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
   async configLoadFromFlash(category?: string): Promise<RunBasicResult> {
+    this.configGeneration += 1;
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configLoadFromFlash(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
@@ -2072,6 +2117,8 @@ export class C64Client {
   }
 
   async configResetToDefault(category?: string): Promise<RunBasicResult> {
+    this.configGeneration += 1;
+    this.videoGroupCache = undefined;
     try { const facade = await this.facadePromise; return await facade.configResetToDefault(category); } catch (error) { return { success: false, details: this.normaliseError(error) }; }
   }
 
@@ -2160,12 +2207,21 @@ export class C64Client {
     options: { readonly reuseSession?: boolean; readonly keepAliveMs?: number } = {},
   ): Promise<FrameCaptureResult> {
     return withStreamLock("video", async () => {
+      const liveSession = this.c64uVideoCaptureSession;
+      const reusable = options.reuseSession === true && !!liveSession && !liveSession.closed && liveSession.facade === facade;
+      if (!reusable) {
+        // Listen first: a stream somebody already started is received without touching the device.
+        const passive = await this.capturePassively(facade, count);
+        if (passive) return passive;
+        // Starting a stream changes device state, so it needs the access a write operation needs.
+        this.assertStreamStartAllowed("video");
+      }
       if (options.reuseSession) {
         try {
           const session = await this.ensureC64uVideoCaptureSession(facade);
           const frames = await this.collectFramesFromC64uVideoCaptureSession(session, count, { fresh: true });
           this.scheduleC64uVideoCaptureStop(options.keepAliveMs ?? 0);
-          return { backend: "c64u", frames };
+          return { backend: "c64u", frames, source: "started" };
         } catch (error) {
           // ensureSession cancelled the keepalive timer. A failed collection
           // must close that session rather than leaving its stream alive forever.
@@ -2188,6 +2244,109 @@ export class C64Client {
       }
       return result;
     });
+  }
+
+  /** Throws when the access mode does not allow the write that starting a device stream is. */
+  private assertStreamStartAllowed(stream: "video" | "audio"): void {
+    const mode = getAccessMode();
+    if (isEffectAllowed(mode, "write")) return;
+    if (stream === "audio") {
+      // There is no passive audio path, so starting a stream beforehand would not help.
+      throw new ToolValidationError(
+        `Audio capture always starts the audio stream on the device, and the access mode is "${mode}", which does not allow that. `
+          + "Use C64BRIDGE_ACCESS=full or no-destructive for audio capture.",
+        { path: "$.op", details: { stream, accessMode: mode, effect: "write" } },
+      );
+    }
+    const target = DEFAULT_VIDEO_TARGET;
+    const listenNote = this.lastVideoListenFailure ? ` Listening for one failed: ${this.lastVideoListenFailure}.` : "";
+    throw new ToolValidationError(
+      `No running video stream was found on ${target}, and the access mode is "${mode}", which does not allow starting one.${listenNote} `
+        + `Start a stream with c64_stream {"op":"start","stream":"video","target":"${target}"} in a mode that allows writes (C64BRIDGE_ACCESS=full or no-destructive), then capture again.`,
+      { path: "$.op", details: { stream, target, accessMode: mode, effect: "write", ...(this.lastVideoListenFailure ? { listenFailure: this.lastVideoListenFailure } : {}) } },
+    );
+  }
+
+  /**
+   * The group a running video stream is sent to by default: the device's "Stream VIC to" setting
+   * when that names a multicast address, else the firmware default.
+   */
+  private async resolveVideoGroup(facade: C64Facade, options: { readonly refresh?: boolean } = {}): Promise<{ group: string; port: number; cached: boolean }> {
+    // Only a successful lookup is cached, per facade. A configuration write through this client clears it;
+    // a change made elsewhere (device menu, web UI, another process) is found by reading again after a miss.
+    if (!options.refresh && this.videoGroupCache?.facade === facade) return { ...this.videoGroupCache.value, cached: true };
+    const generation = this.configGeneration;
+    let value = { group: DEFAULT_VIDEO_GROUP, port: DEFAULT_VIDEO_PORT };
+    try {
+      const response = await facade.configGet("Data Streams", "Stream VIC to");
+      const item = (response as { "Data Streams"?: Record<string, unknown> } | null)?.["Data Streams"]?.["Stream VIC to"];
+      const current = typeof item === "string" ? item : (item as { current?: unknown } | undefined)?.current;
+      const match = typeof current === "string" ? /^\s*(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?\s*$/.exec(current) : null;
+      if (match) {
+        const octets = match.slice(1, 5).map(Number);
+        const port = match[5] ? Number(match[5]) : DEFAULT_VIDEO_PORT;
+        if (octets.every((octet) => octet <= 255) && octets[0]! >= 224 && octets[0]! <= 239 && port >= 1 && port <= 65535) {
+          value = { group: octets.join("."), port };
+        }
+      }
+      if (generation === this.configGeneration) this.videoGroupCache = { facade, value };
+    } catch (error) {
+      writeDiagnosticEvent("video_group_lookup_failed", { error: this.normaliseError(error) });
+    }
+    return { ...value, cached: false };
+  }
+
+  /**
+   * Opens a listener on the video group and waits briefly for the first packet. Returns null (with
+   * the listener closed) when nothing arrives or the group cannot be joined.
+   */
+  private async listenForRunningVideoStream(facade: C64Facade): Promise<{ listener: VideoListener; target: string } | null> {
+    const host = new URL(this.baseUrl).hostname;
+    // A device on this host cannot send to a group this host joins; only an injected source can hear it.
+    if (isLoopbackHost(host) && !this.openVideoSource) return null;
+    let listener: VideoListener | undefined;
+    this.lastVideoListenFailure = null;
+    try {
+      const { bindAddress, acceptsSource } = await this.resolveCaptureEndpoint(host);
+      let resolved = await this.resolveVideoGroup(facade);
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const { group, port } = resolved;
+        listener = await VideoListener.open({ group, port, interfaceAddress: bindAddress, acceptsSource, open: this.openVideoSource });
+        if (await listener.waitForFirstPacket(VIDEO_LISTEN_WINDOW_MS)) return { listener, target: `${group}:${port}` };
+        listener.close();
+        listener = undefined;
+        // Nothing arrived on a group read earlier: the setting may have changed outside this client, so read it once more.
+        if (!resolved.cached) break;
+        const refreshed = await this.resolveVideoGroup(facade, { refresh: true });
+        if (refreshed.group === group && refreshed.port === port) break;
+        resolved = refreshed;
+      }
+    } catch (error) {
+      // Typically no multicast route (container, VM, no interface): the caller falls back as if nothing arrived.
+      this.lastVideoListenFailure = error instanceof Error ? error.message : String(error);
+      writeDiagnosticEvent("video_listen_failed", { error: this.lastVideoListenFailure });
+    }
+    listener?.close();
+    return null;
+  }
+
+  /** Captures frames from a stream that is already running, or returns null when none is. */
+  private async capturePassively(facade: C64Facade, count: number): Promise<FrameCaptureResult | null> {
+    const found = await this.listenForRunningVideoStream(facade);
+    if (!found) return null;
+    const { listener, target } = found;
+    try {
+      const entries = await listener.waitForFrames(count, Math.max(1_500, count * 750));
+      return {
+        backend: "c64u",
+        frames: entries.map((entry) => entry.frame),
+        source: "stream",
+        stream: target,
+        frameAgesMs: entries.map((entry) => listener.ageMs(entry)),
+      };
+    } finally {
+      listener.close();
+    }
   }
 
   /** Restarts a stream the user started with c64_stream start after a capture replaced and stopped it. */
@@ -2268,7 +2427,8 @@ export class C64Client {
         });
       });
 
-      return { backend: "c64u", frames, ...(await stopOneShotVideoStream()) };
+      const stopped = await stopOneShotVideoStream();
+      return { backend: "c64u", frames, source: "started", ...stopped };
     } catch (error) {
       captureFailed = true;
       throw error;
@@ -2500,7 +2660,7 @@ export class C64Client {
       warnings.add("The CPU is stopped, so VICE renders no new frames: frames captured after the stop show the same picture.");
     }
 
-    return { backend: "vice", frames, ...(warnings.size > 0 ? { warnings: [...warnings] } : {}) };
+    return { backend: "vice", frames, source: "emulator", ...(warnings.size > 0 ? { warnings: [...warnings] } : {}) };
   }
 
   /**
@@ -2535,6 +2695,8 @@ export class C64Client {
     samplePairs: number,
     options?: { readonly timeoutMs?: number; readonly sampleRateHz?: number; readonly acceptPartial?: boolean; readonly signal?: AbortSignal },
   ): Promise<SampleCaptureResult> {
+    // There is no passive audio capture: it always starts a stream, which needs write access.
+    this.assertStreamStartAllowed("audio");
     return withStreamLock("audio", async () => {
       let result: SampleCaptureResult | undefined;
       try {
