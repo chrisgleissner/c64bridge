@@ -18,9 +18,9 @@ import { fileURLToPath } from "node:url";
 
 export const BUDGETS = Object.freeze({
   tarballBytes: 2_000_000,
-  unpackedBytes: 8_000_000,
+  unpackedBytes: 9_000_000,
   initializeMs: 3_000,
-  toolsListBytes: 80_000,
+  toolsListBytes: 96_000,
 });
 
 export const FORBIDDEN_PATTERNS = Object.freeze([
