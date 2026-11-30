@@ -22,6 +22,7 @@ import {
   type GenericOperationMap,
 } from "./utils.js";
 import { jsonResult } from "../responses.js";
+import { graphicsConvertOperations } from "../graphicsConvert.js";
 import { VIC_PALETTE } from "../../vicBitmap.js";
 import type { ToolResponseContentImage } from "../types.js";
 import {
@@ -344,6 +345,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
       }
     },
   },
+  ...graphicsConvertOperations,
 ];
 
 const graphicsOperationHandlers = createOperationHandlers(graphicsOperations);
@@ -372,6 +374,7 @@ export const graphicsModuleGroup = defineToolModule({
       operationEffects: {
         capture_frame: "read", render_petscii_art: "write", render_petscii_text: "write",
         render_sprite: "write", render_bitmap: "write", get_display_state: "read",
+        convert_sprites: "write", convert_font: "write",
       },
       tags: ["graphics", "vic", "grouped"],
       examples: [

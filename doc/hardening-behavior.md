@@ -90,6 +90,10 @@ Memory/layout checks reject graphics or charset spans over `$D000-$DFFF` I/O. Th
 
 Ultimate firmware file discovery is single-directory and returns at most one match per pattern. `fs_stats` and shuffle use this same contract; they do not recursively enumerate the device filesystem. Returned matched filenames are used for launching rather than echoed wildcards. Disk mount verification failures are reported.
 
+## Asset converters
+
+`c64_graphics` `convert_sprites` and `convert_font` read one image through the host-file boundary (PNG, GIF, BMP or JPEG, at most 4096 pixels in each direction and 16 MiB; URLs are refused) and write `<name>.bin`, `<name>.inc` and `<name>.png` into `outputDir`, which must also lie inside the allowed roots. `name` is at most 32 characters, starts with a letter and holds letters, digits and underscores, because it prefixes the labels of the include. `convert_sprites` produces at most 256 sprites; `cellWidth` is 1 to 96 and `cellHeight` 1 to 84; `overlay` needs `multicolor`, and `multicolor` needs an even `cellWidth`. `convert_font` accepts at most 256 glyphs and an optional `background` (0 to 15 or `transparent`). Both operations have effect `write`, use no backend, are short and are not task-capable. Existing files of the same name are refused unless `overwrite` is true; all targets are checked before any write, and files are written under temporary names and renamed, so a failure leaves no partial set. The input must have a readable PNG, GIF, BMP or JPEG header and be at most 16 MiB. The same input always produces byte-identical files.
+
 ## Programs and labels (Hardening 4)
 
 `c64_program` `run_prg` and `load_prg` take an optional `location`: `auto` (default, unchanged: Ultimate device path on c64u/u2, host path on VICE), `host` (on Ultimate, the file is read through the host-file boundary and uploaded; 2 to 65,538 bytes, checked before any request) or `device` (rejected on VICE). Results report `location` and, for uploaded files, `loadAddress`.
