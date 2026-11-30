@@ -1,5 +1,6 @@
 // c64_sound offline converter (roadmap F5): WAV to Ultimate Audio sampler data. No backend is used.
-import { literalSchema, numberSchema, objectSchema, optionalSchema, booleanSchema, stringSchema } from "./schema.js";
+import { literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
+import { PROPERTIES } from "./sidwaveShared.js";
 import { jsonResult } from "./responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
@@ -9,18 +10,20 @@ import { MAX_ASSET_FILE_BYTES } from "../assets/model.js";
 import { parseWav } from "../assets/wav.js";
 import { convertSample, sampleInclude } from "../assets/sampler.js";
 
-const convertSampleArgs = objectSchema({
+type Args = { inputPath: string; outputDir: string; name: string; overwrite?: boolean; sampleRate?: number; bits?: number; channels?: string; reuOffset?: number };
+
+const convertSampleArgs = objectSchema<Record<string, unknown>>({
   description: "WAV to Ultimate Audio sampler PCM (.pcm, .inc). Offline.",
   properties: {
     op: literalSchema("convert_sample"),
-    inputPath: stringSchema({ description: "WAV file." }),
-    outputDir: stringSchema({ description: "Output directory (created)." }),
-    name: stringSchema({ description: "File base name and label prefix." }),
-    overwrite: optionalSchema(booleanSchema()),
-    rate: optionalSchema(numberSchema({ integer: true, minimum: 96, maximum: 96000 }), 22007),
-    bits: optionalSchema(numberSchema({ integer: true }), 8),
-    channels: optionalSchema(stringSchema({ enum: ["mono", "stereo"] }), "mono"),
-    reuOffset: optionalSchema(numberSchema({ integer: true, minimum: 0 }), 0),
+    inputPath: PROPERTIES.inputPath,
+    outputDir: PROPERTIES.outputDir,
+    name: PROPERTIES.name,
+    overwrite: PROPERTIES.overwrite,
+    sampleRate: optionalSchema(numberSchema({ integer: true })),
+    bits: optionalSchema(numberSchema({ integer: true })),
+    channels: optionalSchema(stringSchema({ enum: ["mono", "stereo"] })),
+    reuOffset: optionalSchema(numberSchema({ integer: true })),
   },
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
@@ -32,13 +35,13 @@ export const soundConvertOperations: GroupedOperationConfig[] = [
     schema: convertSampleArgs.jsonSchema,
     handler: async (rawArgs) => {
       try {
-        const args = convertSampleArgs.parse(rawArgs);
+        const args = convertSampleArgs.parse(rawArgs) as unknown as Args;
         const name = validateAssetName(args.name);
-        if (args.bits !== 8 && args.bits !== 16) throw new ToolValidationError("bits must be 8 or 16.", { path: "$.bits" });
+        if (args.bits !== undefined && args.bits !== 8 && args.bits !== 16) throw new ToolValidationError("bits must be 8 or 16.", { path: "$.bits" });
         if (/^[a-z][a-z0-9+.-]*:\/\//i.test(args.inputPath)) throw new ToolValidationError("inputPath must be a local file path; URLs are not fetched.", { path: "$.inputPath" });
         const audio = parseWav(await readHostFile(args.inputPath, { maxBytes: MAX_ASSET_FILE_BYTES }));
         const result = convertSample(audio, {
-          rate: args.rate ?? 22007, bits: args.bits, channels: args.channels === "stereo" ? "stereo" : "mono", reuOffset: args.reuOffset ?? 0,
+          rate: args.sampleRate ?? 22007, bits: args.bits ?? 8, channels: args.channels === "stereo" ? "stereo" : "mono", reuOffset: args.reuOffset ?? 0,
         });
         const files = writeOutputFiles(args.outputDir, [
           { name: `${name}.pcm`, data: result.pcm },

@@ -51,17 +51,17 @@ const convertFontArgs = objectSchema({
 });
 
 const convertUpicArgs = objectSchema({
-  description: "Image to 384x256 Upic data (.upic, .bin, .pal, .inc, .png). Offline.",
+  description: "Image to Upic data. Offline.",
   properties: {
     op: literalSchema("convert_upic"), inputPath, outputDir, name: assetName, overwrite,
-    background: optionalSchema(numberSchema({ integer: true, minimum: 0, maximum: 15 }), 0),
+    padColor: optionalSchema(numberSchema({ integer: true })),
   },
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
 });
 
 const convertLedArgs = objectSchema({
-  description: "C64U LED effect table (.bin, .inc). Offline; unverified on hardware.",
+  description: "C64U LED table. Offline; unverified.",
   properties: {
     op: literalSchema("convert_led"), outputDir, name: assetName, overwrite,
     target: stringSchema({ enum: ["case", "keyboard"] }),
@@ -137,7 +137,9 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     handler: (rawArgs) => guard(async () => {
       const args = convertUpicArgs.parse(rawArgs);
       const name = validateAssetName(args.name);
-      const result = convertUpic(await loadIndexedImage(args.inputPath), { background: args.background });
+      const background = args.padColor ?? 0;
+      if (!(Number.isInteger(background) && background >= 0 && background <= 15)) throw new ToolValidationError("padColor must be a colour index 0 to 15.", { path: "$.padColor" });
+      const result = convertUpic(await loadIndexedImage(args.inputPath), { background });
       const files = writeOutputFiles(args.outputDir, [
         { name: `${name}.upic`, data: upicFile(name, result) },
         { name: `${name}.bin`, data: result.bitmap },

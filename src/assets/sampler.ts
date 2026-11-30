@@ -68,6 +68,7 @@ export function convertSample(audio: WavAudio, options: SampleOptions): SampleRe
   if (length > MAX_SAMPLE_BYTES) {
     throw new ToolValidationError(`The converted sample is ${length} bytes; the sampler length register holds at most ${MAX_SAMPLE_BYTES}.`, { path: "$.inputPath" });
   }
+  if (options.reuOffset < 0) throw new ToolValidationError("reuOffset must not be negative.", { path: "$.reuOffset" });
   const startAddress = REU_BASE + options.reuOffset;
   if (options.reuOffset + length > 0x1000000) {
     throw new ToolValidationError("reuOffset plus the sample length exceeds 16 MiB of REU.", { path: "$.reuOffset" });

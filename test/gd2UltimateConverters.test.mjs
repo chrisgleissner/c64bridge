@@ -118,7 +118,7 @@ test("convert_sample accepts 8-bit unsigned, 24-bit, float and WAVE_FORMAT_EXTEN
 test("convert_sample output is deterministic and existing files are refused without overwrite", async () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 11025, bits: 16, channels: 1, frames: Array.from({ length: 64 }, (_, i) => [Math.round(Math.sin(i / 5) * 20000)]) }));
-  const args = { op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "sine", rate: 10909 };
+  const args = { op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "sine", sampleRate: 10909 };
   const first = await sound(args);
   assert.equal(first.data.divider, 572, "divider = round(6250000 / 10909) - 1");
   const before = fs.readFileSync(path.join(dir, "out", "sine.pcm"));
@@ -183,7 +183,7 @@ test("convert_upic: 384x256 image becomes column-major nibbles, a 48-byte palett
 test("convert_upic pads a smaller image with the background colour and refuses a larger one", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "small.png"), 10, 3, (x, y) => (x + y) % 16);
-  const { data } = await graphics({ op: "convert_upic", inputPath: path.join(dir, "small.png"), outputDir: path.join(dir, "out"), name: "small", background: 6 });
+  const { data } = await graphics({ op: "convert_upic", inputPath: path.join(dir, "small.png"), outputDir: path.join(dir, "out"), name: "small", padColor: 6 });
   assert.equal(data.width, 10);
   assert.equal(data.height, 3);
   const bin = fs.readFileSync(path.join(dir, "out", "small.bin"));

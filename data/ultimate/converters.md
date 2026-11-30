@@ -7,7 +7,7 @@ Register and hardware facts come from c64://ultimate/hardware (sampler, LEDs), c
 
 ## convert_sample
 
-Arguments: `inputPath` (WAV), `outputDir`, `name`, `rate` (target Hz, default 22007), `bits` (8 or 16, default 8), `channels` (`mono` or `stereo`, default `mono`), `reuOffset` (byte offset in the REU, default 0), `overwrite`.
+Arguments: `inputPath` (WAV), `outputDir`, `name`, `sampleRate` (target Hz, default 22007), `bits` (8 or 16, default 8), `channels` (`mono` or `stereo`, default `mono`), `reuOffset` (byte offset in the REU, default 0), `overwrite`.
 
 Input: RIFF/WAVE with integer PCM (8 bit unsigned, 16, 24, 32 bit signed), IEEE float (32, 64 bit) or WAVE_FORMAT_EXTENSIBLE around those, 1 to 8 channels, at most 16 MiB. Other formats (ADPCM, MP3 in WAV) are refused.
 
@@ -29,9 +29,9 @@ Register use (voice n at `$DF20 + 32 n`, c64://ultimate/hardware): write the div
 
 ## convert_upic
 
-Arguments: `inputPath` (PNG, GIF, BMP, JPEG), `outputDir`, `name`, `background` (colour index 0 to 15 for padding and transparent pixels, default 0), `overwrite`.
+Arguments: `inputPath` (PNG, GIF, BMP, JPEG), `outputDir`, `name`, `padColor` (colour index 0 to 15 for padding and transparent pixels, default 0), `overwrite`.
 
-The image is at most 384 x 256 pixels; a larger image is refused, a smaller one is placed at the top left and padded with `background`. Colours are mapped to the nearest of the 16 VIC colours, as for the other image converters. The palette written is the VIC colour table of the converter (16 RGB triplets); a program may replace it at run time (UCI `04 52`).
+The image is at most 384 x 256 pixels; a larger image is refused, a smaller one is placed at the top left and padded with `padColor`. Colours are mapped to the nearest of the 16 VIC colours, as for the other image converters. The palette written is the VIC colour table of the converter (16 RGB triplets); a program may replace it at run time (UCI `04 52`).
 
 Layout (c64://ultimate/upic): 384 x 256 pixels = 192 byte columns of 256 bytes. Byte column c is at offset c x 256; row y is at offset y within the column. Pixel x = 2c is the low nibble, pixel x = 2c + 1 the high nibble. Total 49,152 bytes.
 
