@@ -22,7 +22,7 @@ export interface ImportedSprites {
 /** SpritePad .spd, version 1: "SPD", version, sprites-1, animations-1, 3 colours, 64 bytes per sprite, 4 byte animation trailer. */
 export function writeSpd(set: SpriteSet): Uint8Array {
   if (set.sprites.length < 1 || set.sprites.length > 256) {
-    throw new ToolValidationError(`A .spd file holds 1 to 256 sprites; this set has ${set.sprites.length}.`, { path: "$.editorFormat" });
+    throw new ToolValidationError(`A .spd file holds 1 to 256 sprites; this set has ${set.sprites.length}.`, { path: "$.editor" });
   }
   const out = Buffer.alloc(9 + set.sprites.length * SPRITE_STRIDE + 4);
   out.write("SPD", 0, "latin1");
@@ -57,12 +57,7 @@ export function readSpd(data: Uint8Array): ImportedSprites {
   const warnings: string[] = [];
   const attrs = Array.from({ length: count }, (_, i) => data[9 + i * SPRITE_STRIDE + SPRITE_BYTES]!);
   const overlayBits = attrs.map((a) => (a & 0x10) !== 0);
-  const paired = overlayBits.some(Boolean) && count % 2 === 0
-    && overlayBits.every((bit, i) => bit === (i % 2 === 0))
-    && attrs.every((a, i) => (a & 0x80) !== 0 === (i % 2 === 1));
-  if (overlayBits.some(Boolean) && !paired) {
-    warnings.push("Overlay flags are not an outline (hires) plus fill (multicolor) pair for every sprite; they are ignored.");
-  }
+  const paired = overlayPairs(overlayBits, attrs.map((a) => (a & 0x80) !== 0), warnings);
   const sprites: SpriteData[] = attrs.map((attr, index) => ({
     bytes: Uint8Array.from(data.subarray(9 + index * SPRITE_STRIDE, 9 + index * SPRITE_STRIDE + SPRITE_BYTES)),
     color: attr & 0x0f,
@@ -73,6 +68,17 @@ export function readSpd(data: Uint8Array): ImportedSprites {
     sourceY: 0,
   }));
   return { set: { sprites, shared }, warnings };
+}
+
+/**
+ * True when the overlay flags mark every even sprite (hires outline) as the overlay of the odd sprite after it
+ * (multicolor fill), the pair layout convert_sprites writes. Other flag patterns are ignored with a warning.
+ */
+function overlayPairs(overlay: readonly boolean[], multicolor: readonly boolean[], warnings: string[]): boolean {
+  if (!overlay.some(Boolean)) return false;
+  const paired = overlay.length % 2 === 0 && overlay.every((bit, i) => bit === (i % 2 === 0)) && multicolor.every((mc, i) => mc === (i % 2 === 1));
+  if (!paired) warnings.push("Overlay flags are not an outline (hires) plus fill (multicolor) pair for every sprite; they are ignored.");
+  return paired;
 }
 
 export function writeSpm(set: SpriteSet): string {
@@ -131,6 +137,7 @@ export function readSpm(text: string): ImportedSprites {
     throw new ToolValidationError(`A .spm file must hold 1 to 256 sprites for import; this one has ${doc.sprites.length}.`, { path: "$.inputPath" });
   }
   const warnings: string[] = [];
+  const paired = overlayPairs(doc.sprites.map((e: any) => e?.overlay === true), doc.sprites.map((e: any) => e?.multicolor === true), warnings);
   const sprites: SpriteData[] = doc.sprites.map((entry: any, index: number): SpriteData => {
     const rows = entry?.pixels;
     if (!Array.isArray(rows) || rows.length !== 21 || rows.some((r: unknown) => !Array.isArray(r) || r.length !== 24)) {
@@ -153,7 +160,7 @@ export function readSpm(text: string): ImportedSprites {
       }
     });
     if (entry.double_x === true || entry.double_y === true) warnings.push(`Sprite ${index + 1} is expanded in the editor; the expansion is a runtime register and is not imported.`);
-    return { bytes, color: color(entry.color, `of sprite ${index + 1}`), multicolor, frame: index, layer: "single", sourceX: 0, sourceY: 0 };
+    return { bytes, color: color(entry.color, `of sprite ${index + 1}`), multicolor, frame: paired ? index >> 1 : index, layer: paired ? (index % 2 === 0 ? "outline" : "fill") : "single", sourceX: 0, sourceY: 0 };
   });
   return { set: { sprites, shared }, warnings };
 }
