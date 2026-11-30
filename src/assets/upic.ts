@@ -11,6 +11,7 @@ export const UPIC_HEIGHT = 256;
 export const UPIC_COLUMNS = UPIC_WIDTH / 2;
 export const UPIC_BITMAP_BYTES = UPIC_COLUMNS * UPIC_HEIGHT;
 export const UPIC_HEADER_BYTES = 0x100;
+export const UPIC_TEXT_OFFSET = 0x30;
 export const UPIC_PALETTE_OFFSET = 0xd0;
 /** Largest compact bitmap written into the assembler include. */
 export const UPIC_INCLUDE_LIMIT = 8192;
@@ -59,14 +60,22 @@ export function convertUpic(image: IndexedImage, options: { background?: number 
   return { width: image.width, height: image.height, background, bitmap, palette, compact, warnings };
 }
 
-/** The .upic v1.3 file: 256-byte header, then the bitmap. */
+/**
+ * The .upic v1.3 file: 256-byte header, then the bitmap. Header (public Upic manual and library of the 1541ultimate
+ * ecosystem): "Upic1.3" and $AE at 0, 16-bit little-endian width, height, colour count and bitmap size at $08 to $0F,
+ * option bytes at $10 to $15 (zero), reserved $16 to $17, a 24-byte time stamp at $18 (zero), four lines of 40
+ * space-filled text characters at $30, the palette at $D0.
+ */
 export function upicFile(name: string, result: UpicResult): Buffer {
   const header = Buffer.alloc(UPIC_HEADER_BYTES);
   header.write("Upic1.3", 0, "latin1");
   header[7] = 0xae;
   header.writeUInt16LE(UPIC_WIDTH, 8);
   header.writeUInt16LE(UPIC_HEIGHT, 10);
-  header.write(name, 12, "latin1");
+  header.writeUInt16LE(16, 12);
+  header.writeUInt16LE(UPIC_BITMAP_BYTES, 14);
+  header.fill(0x20, UPIC_TEXT_OFFSET, UPIC_PALETTE_OFFSET);
+  header.write(name.slice(0, 40), UPIC_TEXT_OFFSET, "latin1");
   result.palette.copy(header, UPIC_PALETTE_OFFSET);
   return Buffer.concat([header, result.bitmap]);
 }

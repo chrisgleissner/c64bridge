@@ -148,7 +148,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         { name: `${name}.png`, data: upicPreview(result) },
       ], { overwrite: args.overwrite });
       return jsonResult({
-        width: result.width, height: result.height, background: result.background, files,
+        width: result.width, height: result.height, background: result.background, files, verifiedOnHardware: false,
         ...(result.warnings.length ? { warnings: result.warnings } : {}),
       }, { success: true });
     }),

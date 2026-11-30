@@ -8,6 +8,8 @@ export interface WavAudio {
   readonly frames: number;
   /** One Float64Array per channel, values -1..1. */
   readonly data: readonly Float64Array[];
+  /** The data chunk claims more bytes than the file holds. */
+  readonly truncated: boolean;
 }
 
 const refuse = (message: string): never => {
@@ -21,6 +23,7 @@ export function parseWav(bytes: Uint8Array): WavAudio {
   let format: { code: number; channels: number; rate: number; bits: number } | undefined;
   let dataStart = -1;
   let dataLength = 0;
+  let truncated = false;
   for (let offset = 12; offset + 8 <= bytes.length;) {
     const id = tag(offset);
     const size = view.getUint32(offset + 4, true);
@@ -32,6 +35,7 @@ export function parseWav(bytes: Uint8Array): WavAudio {
     } else if (id === "data") {
       dataStart = body;
       dataLength = Math.min(size, bytes.length - body);
+      truncated = size > bytes.length - body;
       break;
     }
     offset = body + size + (size % 2);
@@ -56,8 +60,9 @@ export function parseWav(bytes: Uint8Array): WavAudio {
       else if (bits === 16) value = view.getInt16(at, true) / 32768;
       else if (bits === 24) value = (view.getUint8(at) | (view.getUint8(at + 1) << 8) | (view.getInt8(at + 2) << 16)) / 8388608;
       else value = view.getInt32(at, true) / 2147483648;
+      if (!Number.isFinite(value)) return refuse(`The WAV file contains a NaN or Infinity sample (frame ${frame}, channel ${channel + 1}); samples must be finite.`);
       data[channel]![frame] = value;
     }
   }
-  return { rate, channels, frames, data };
+  return { rate, channels, frames, data, truncated };
 }

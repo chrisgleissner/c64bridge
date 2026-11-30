@@ -61,10 +61,13 @@ const base = (name) => (file) => path.join(name, file);
 
 test("convert_sample 16-bit mono at the sampler rate: 8-bit signed PCM, golden bytes and register values", async () => {
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22007, bits: 16, channels: 1, frames: [0, 16384, 32767, -32768, -16384, 1, -1, 256].map((v) => [v]) }));
+  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22026, bits: 16, channels: 1, frames: [0, 16384, 32767, -32768, -16384, 1, -1, 256].map((v) => [v]) }));
   const { data } = await sound({ op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "beep" });
-  assert.equal(data.divider, 283);
-  assert.equal(data.rate, 22007);
+  assert.equal(data.divider, 282, "U64 compensation: 8-bit period is divider + 1.75 ticks");
+  assert.equal(data.rate, 22026);
+  assert.equal(data.expectedRate, 22026.4);
+  assert.equal(data.platform, "u64");
+  assert.equal(data.verifiedOnHardware, false);
   assert.equal(data.bits, 8);
   assert.equal(data.channels, 1);
   assert.equal(data.length, 8);
@@ -73,7 +76,7 @@ test("convert_sample 16-bit mono at the sampler rate: 8-bit signed PCM, golden b
   assert.deepEqual(data.files.map((f) => path.basename(f.path)), ["beep.pcm", "beep.inc"]);
   assert.deepEqual([...fs.readFileSync(path.join(dir, "out", "beep.pcm"))], [0, 64, 127, 128, 192, 0, 0, 1]);
   const inc = text(path.join(dir, "out", "beep.inc"));
-  assert.match(inc, /beep_divider_hi = \$01\nbeep_divider_lo = \$1b\n/);
+  assert.match(inc, /beep_divider_hi = \$01\nbeep_divider_lo = \$1a\n/);
   assert.match(inc, /beep_length_hi = \$00\nbeep_length_mid = \$00\nbeep_length_lo = \$08\n/);
   assert.match(inc, /beep_start_top = \$01\nbeep_start_hi = \$00\nbeep_start_mid = \$00\nbeep_start_lo = \$00\n/);
   assert.match(inc, /beep_control = \$01\n/);
@@ -81,32 +84,40 @@ test("convert_sample 16-bit mono at the sampler rate: 8-bit signed PCM, golden b
 
 test("convert_sample 16-bit stereo: little-endian interleaved PCM, control byte with 16-bit and interleave bits", async () => {
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22007, bits: 16, channels: 2, frames: [[1000, -1000], [-2, 3]] }));
-  const { data } = await sound({ op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "st", bits: 16, channels: "stereo", reuOffset: 0x100 });
+  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22046, bits: 16, channels: 2, frames: [[1000, -1000], [-2, 3]] }));
+  const { data } = await sound({ op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "st", bits: 16, channels: "stereo", reuOffset: 0x100, sampleRate: 22045 });
   assert.equal(data.control, 0x01 | 0x10 | 0x40);
   assert.equal(data.length, 8);
+  assert.equal(data.divider, 281, "16-bit fetch takes two unprescaled ticks: period divider + 2.5");
   assert.equal(data.startAddress, 0x1000100);
+  assert.equal(data.startAddressB, 0x1000102, "voice B starts one 16-bit sample later");
   assert.deepEqual([...fs.readFileSync(path.join(dir, "out", "st.pcm"))], [0xe8, 0x03, 0x18, 0xfc, 0xfe, 0xff, 0x03, 0x00]);
+  const inc = text(path.join(dir, "out", "st.inc"));
+  assert.match(inc, /st_a_start_top = \$01\nst_a_start_hi = \$00\nst_a_start_mid = \$01\nst_a_start_lo = \$00\n/);
+  assert.match(inc, /st_b_start_top = \$01\nst_b_start_hi = \$00\nst_b_start_mid = \$01\nst_b_start_lo = \$02\n/);
+  assert.match(inc, /st_pan_l = \$00\nst_pan_r = \$0f\n/);
+  assert.match(inc, /st_length_lo = \$08\n/, "both voices play the whole interleaved buffer");
+  assert.doesNotMatch(inc, /st_start_/);
 });
 
 test("convert_sample resamples linearly to the divider rate and mixes stereo to mono", async () => {
   const dir = tmp();
-  // 44014 Hz source, 22007 Hz target (divider 283): every second frame survives; a ramp stays a ramp.
-  const frames = Array.from({ length: 8 }, (_, i) => [i * 4096, i * 4096 - 2048 * 0]);
-  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 44014, bits: 16, channels: 2, frames }));
+  // 44053 Hz source, about 22026 Hz target (divider 282 on the U64): every second frame survives; a ramp stays a ramp.
+  const frames = Array.from({ length: 9 }, (_, i) => [i * 3600, i * 3600]);
+  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 44053, bits: 16, channels: 2, frames }));
   const { data } = await sound({ op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "ramp" });
-  assert.equal(data.sourceRate, 44014);
+  assert.equal(data.sourceRate, 44053);
   assert.equal(data.length, 4);
-  assert.deepEqual([...fs.readFileSync(path.join(dir, "out", "ramp.pcm"))], [0, 32, 64, 96]);
+  assert.deepEqual([...fs.readFileSync(path.join(dir, "out", "ramp.pcm"))], [0, 28, 56, 84]);
 });
 
 test("convert_sample accepts 8-bit unsigned, 24-bit, float and WAVE_FORMAT_EXTENSIBLE input", async () => {
   const dir = tmp();
   const cases = [
-    ["u8", wav({ rate: 22007, bits: 8, channels: 1, frames: [[128], [255], [0], [192]] }), [0, 127, 128, 64]],
-    ["pcm24", wav({ rate: 22007, bits: 24, channels: 1, frames: [[0], [4194304], [-8388608]] }), [0, 64, 128]],
-    ["f32", wav({ rate: 22007, bits: 32, channels: 1, format: 3, frames: [[0], [0.5], [-1], [2]] }), [0, 64, 128, 127]],
-    ["ext", wav({ rate: 22007, bits: 16, channels: 1, extensible: true, frames: [[16384], [-16384]] }), [64, 192]],
+    ["u8", wav({ rate: 22026, bits: 8, channels: 1, frames: [[128], [255], [0], [192]] }), [0, 127, 128, 64]],
+    ["pcm24", wav({ rate: 22026, bits: 24, channels: 1, frames: [[0], [4194304], [-8388608]] }), [0, 64, 128]],
+    ["f32", wav({ rate: 22026, bits: 32, channels: 1, format: 3, frames: [[0], [0.5], [-1], [2]] }), [0, 64, 128, 127]],
+    ["ext", wav({ rate: 22026, bits: 16, channels: 1, extensible: true, frames: [[16384], [-16384]] }), [64, 192]],
   ];
   for (const [name, bytes, expected] of cases) {
     fs.writeFileSync(path.join(dir, `${name}.wav`), bytes);
@@ -120,7 +131,7 @@ test("convert_sample output is deterministic and existing files are refused with
   fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 11025, bits: 16, channels: 1, frames: Array.from({ length: 64 }, (_, i) => [Math.round(Math.sin(i / 5) * 20000)]) }));
   const args = { op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "sine", sampleRate: 10909 };
   const first = await sound(args);
-  assert.equal(first.data.divider, 572, "divider = round(6250000 / 10909) - 1");
+  assert.equal(first.data.divider, 571, "round(6250000 / 10909 - 1.75)");
   const before = fs.readFileSync(path.join(dir, "out", "sine.pcm"));
   const again = await sound(args);
   assert.equal(again.result.isError, true);
@@ -132,8 +143,8 @@ test("convert_sample output is deterministic and existing files are refused with
 test("convert_sample rejects a file that is not a WAV, a compressed WAV and a name that is not a label", async () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "a.wav"), Buffer.from("not a wave file at all"));
-  fs.writeFileSync(path.join(dir, "adpcm.wav"), wav({ rate: 22007, bits: 16, channels: 1, format: 2, frames: [[0]] }));
-  fs.writeFileSync(path.join(dir, "ok.wav"), wav({ rate: 22007, bits: 16, channels: 1, frames: [[0]] }));
+  fs.writeFileSync(path.join(dir, "adpcm.wav"), wav({ rate: 22026, bits: 16, channels: 1, format: 2, frames: [[0]] }));
+  fs.writeFileSync(path.join(dir, "ok.wav"), wav({ rate: 22026, bits: 16, channels: 1, frames: [[0]] }));
   const out = path.join(dir, "out");
   const notWav = await sound({ op: "convert_sample", inputPath: path.join(dir, "a.wav"), outputDir: out, name: "x" });
   assert.match(notWav.result.content[0].text, /WAV/);
@@ -144,6 +155,47 @@ test("convert_sample rejects a file that is not a WAV, a compressed WAV and a na
   const bits = await sound({ op: "convert_sample", inputPath: path.join(dir, "ok.wav"), outputDir: out, name: "x", bits: 12 });
   assert.equal(bits.result.isError, true);
   assert.equal(fs.existsSync(out), false, "no output directory after a refused call");
+});
+
+test("convert_sample compensates the divider per platform and reports the expected rate", async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22007, bits: 16, channels: 1, frames: Array.from({ length: 16 }, (_, i) => [i * 100]) }));
+  const base = { op: "convert_sample", inputPath: path.join(dir, "in.wav"), bits: 16, sampleRate: 22045 };
+  const u64 = await sound({ ...base, outputDir: path.join(dir, "a"), name: "a" });
+  const c64u = await sound({ ...base, outputDir: path.join(dir, "b"), name: "b", platform: "c64u" });
+  assert.equal(u64.data.divider, 281, "283.504 ticks - 1 - 2 x 0.75");
+  assert.equal(c64u.data.divider, 282, "283.504 ticks - 1 - 2 x 0.5 rounds up");
+  assert.equal(c64u.data.platform, "c64u");
+  assert.equal(u64.data.expectedRate, Math.round((6250000 / 283.5) * 10) / 10);
+  assert.ok(u64.data.warnings.some((w) => /not verified/i.test(w)) || c64u.data.warnings.some((w) => /not verified/i.test(w)));
+  const bad = await sound({ ...base, outputDir: path.join(dir, "c"), name: "c", sampleRate: 50 });
+  assert.equal(bad.result.isError, true);
+  assert.match(bad.result.content[0].text, /sampleRate/);
+});
+
+test("convert_sample refuses NaN and Infinity samples, warns about a truncated data chunk and counts real clipping only", async () => {
+  const dir = tmp();
+  const out = path.join(dir, "out");
+  const run = (name) => sound({ op: "convert_sample", inputPath: path.join(dir, `${name}.wav`), outputDir: out, name });
+  fs.writeFileSync(path.join(dir, "nan.wav"), wav({ rate: 22026, bits: 32, channels: 1, format: 3, frames: [[0], [Number.NaN]] }));
+  fs.writeFileSync(path.join(dir, "inf.wav"), wav({ rate: 22026, bits: 32, channels: 1, format: 3, frames: [[0], [Number.POSITIVE_INFINITY]] }));
+  for (const name of ["nan", "inf"]) {
+    const result = await run(name);
+    assert.equal(result.result.isError, true, name);
+    assert.match(result.result.content[0].text, /NaN|Infinity|finite/);
+  }
+  const full = wav({ rate: 22026, bits: 16, channels: 1, frames: [[32767], [-32768], [0]] });
+  fs.writeFileSync(path.join(dir, "full.wav"), full);
+  const fullResult = await run("full");
+  assert.equal(fullResult.data.warnings, undefined, "rounding a full-scale sample up is not clipping");
+  fs.writeFileSync(path.join(dir, "loud.wav"), wav({ rate: 22026, bits: 32, channels: 1, format: 3, frames: [[0], [1.5], [-2]] }));
+  const loud = await sound({ op: "convert_sample", inputPath: path.join(dir, "loud.wav"), outputDir: out, name: "loud" });
+  assert.ok(loud.data.warnings.some((w) => /2 sample\(s\) were clipped/.test(w)));
+  const cut = Buffer.from(full);
+  cut.writeUInt32LE(100, cut.indexOf("data") + 4);
+  fs.writeFileSync(path.join(dir, "cut.wav"), cut);
+  const truncated = await run("cut");
+  assert.ok(truncated.data.warnings.some((w) => /truncated/.test(w)), "data chunk claims more bytes than the file holds");
 });
 
 // convert_upic -----------------------------------------------------------------------------------
@@ -177,6 +229,11 @@ test("convert_upic: 384x256 image becomes column-major nibbles, a 48-byte palett
   assert.equal(upic.subarray(0, 7).toString("latin1"), "Upic1.3");
   assert.equal(upic[7], 0xae);
   assert.deepEqual([...upic.subarray(0xd0, 0x100)], [...pal]);
+  // Header fields of Upic v1.3: four 16-bit values, single-byte options and time stamp zero, four 40-character text lines.
+  assert.deepEqual([upic.readUInt16LE(8), upic.readUInt16LE(10), upic.readUInt16LE(12), upic.readUInt16LE(14)], [384, 256, 16, 49152]);
+  assert.deepEqual([...upic.subarray(0x10, 0x30)], new Array(32).fill(0));
+  assert.equal(upic.subarray(0x30, 0xd0).toString("latin1"), `pic${" ".repeat(37)}${" ".repeat(120)}`);
+  assert.equal(data.verifiedOnHardware, false);
   assert.deepEqual([...upic.subarray(0x100)], [...bin]);
 });
 
@@ -225,6 +282,7 @@ test("convert_led keyboard fixed colour: 71 LEDs in G,R,B order, latch values in
   const inc = text(path.join(dir, "out", "kb.inc"));
   assert.match(inc, /kb_window = \$d300\nkb_leds = 71\nkb_frames = 1\nkb_frame_bytes = 213\nkb_intensity = \$30\n/);
   assert.match(inc, /not verified on hardware/);
+  assert.match(inc, /window\+\$FD/, "the include tells the program to write the start-offset register before the latch");
 });
 
 test("convert_led case light chase: 84 LEDs in R,G,B order, one lit LED per frame", async () => {
@@ -257,6 +315,8 @@ test("convert_led rainbow and gradient are deterministic; unknown effects and ba
   assert.deepEqual([...gradient.subarray(83 * 3, 84 * 3)], [255, 255, 255]);
   const badColor = await graphics({ op: "convert_led", outputDir: path.join(dir, "x"), name: "x", target: "case", effect: "fixed", colors: ["red"] });
   assert.equal(badColor.result.isError, true);
+  const pulse = await graphics({ op: "convert_led", outputDir: path.join(dir, "p"), name: "p", target: "case", effect: "pulse", colors: ["#ffffff"], frames: 1 });
+  assert.equal(pulse.result.isError, true, "a pulse needs more than one frame");
   const noColor = await graphics({ op: "convert_led", outputDir: path.join(dir, "x"), name: "x", target: "case", effect: "chase" });
   assert.equal(noColor.result.isError, true);
 });
@@ -273,8 +333,8 @@ function assemble(file) {
 
 test("fixture sampler.asm embeds the convert_sample output and assembles", async () => {
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22007, bits: 16, channels: 1, frames: Array.from({ length: 64 }, (_, i) => [Math.round(Math.sin(i / 4) * 30000)]) }));
-  await sound({ op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "snd" });
+  fs.writeFileSync(path.join(dir, "in.wav"), wav({ rate: 22026, bits: 16, channels: 2, frames: Array.from({ length: 64 }, (_, i) => [Math.round(Math.sin(i / 4) * 30000), Math.round(Math.cos(i / 4) * 30000)]) }));
+  await sound({ op: "convert_sample", inputPath: path.join(dir, "in.wav"), outputDir: path.join(dir, "out"), name: "snd", channels: "stereo" });
   const { source } = assemble("sampler.asm");
   assert.ok(source.includes(text(path.join(dir, "out", "snd.inc"))), "fixture holds the include verbatim");
   const pcm = fs.readFileSync(path.join(dir, "out", "snd.pcm"));

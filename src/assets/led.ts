@@ -71,6 +71,7 @@ export function convertLed(options: LedOptions): LedResult {
   const { leds, window, order } = LED_TARGETS[target];
   if (!Number.isInteger(frames) || frames < 1 || frames > MAX_LED_FRAMES) throw new ToolValidationError(`frames must be 1 to ${MAX_LED_FRAMES}.`, { path: "$.frames" });
   if (!Number.isInteger(intensity) || intensity < 0 || intensity > 255) throw new ToolValidationError("intensity must be 0 to 255.", { path: "$.intensity" });
+  if (effect === "pulse" && frames < 2) throw new ToolValidationError("effect pulse needs frames of 2 or more.", { path: "$.frames" });
   if (effect !== "rainbow" && colors.length < 1) throw new ToolValidationError(`effect ${effect} needs at least one colour in colors.`, { path: "$.colors" });
   const frameBytes = leds * 3;
   const data = Buffer.alloc(frames * frameBytes);
@@ -104,7 +105,9 @@ export function ledInclude(name: string, result: LedResult, target: LedTarget): 
   const lines = [
     `; ${name}: ${result.frames} frame(s) of ${result.leds} ${target} LEDs from convert_led, byte order ${result.order.toUpperCase()}`,
     "; Register path from data/ultimate/hardware.md; not verified on hardware by this converter.",
-    "; Write $11 to $D037 first. Per frame copy the frame bytes to the window, write the intensity to window+$FE and any value to window+$FF.",
+    "; Write $11 to $D037 first. Per frame copy the frame bytes to the window, write the intensity to window+$FE,",
+    "; write 0 to the start-offset register window+$FD, then any value to window+$FF (latch). The firmware always writes $FD before $FF.",
+    "; Intensity is a 0-31 configuration value shifted left by 2 (at most $7C); $30 is 12.",
     `${name}_window = ${`$${result.window.toString(16)}`}`,
     `${name}_leds = ${result.leds}`,
     `${name}_frames = ${result.frames}`,

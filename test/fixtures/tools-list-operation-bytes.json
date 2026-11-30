@@ -56,7 +56,7 @@
     "c64_sound.preserve": 466,
     "c64_sound.compose": 327,
     "c64_sound.complete": 842,
-    "c64_sound.convert_sample": 378,
+    "c64_sound.convert_sample": 448,
     "c64_system.pause": 59,
     "c64_system.resume": 64,
     "c64_system.reset": 108,
