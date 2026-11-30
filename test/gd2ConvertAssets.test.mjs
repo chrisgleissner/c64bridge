@@ -8,6 +8,7 @@ import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { graphicsModuleGroup } from "../src/tools/registry/graphics.js";
 import { VIC_PALETTE } from "../src/vicBitmap.js";
 import { decodeSprite } from "../src/assets/sprites.js";
+import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
 
 const ctx = { client: undefined, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "c64u", features: [], limitedFeatures: [] }, setPlatform: () => ({ id: "c64u" }) };
 const convert = async (args) => {
@@ -233,4 +234,23 @@ test("output paths outside the allowed directories are rejected", async () => {
   await writeImage(path.join(dir, "s.png"), 24, 21, () => 1);
   const { result } = await convert({ op: "convert_sprites", inputPath: path.join(dir, "s.png"), outputDir: "/proc/c64bridge-denied", name: "x", mode: "hires" });
   assert.equal(result.isError, true);
+});
+
+test("real VICE: the .bin loaded at $2000 reads back identically through c64_extract sprites", { skip: !realVice }, async () => {
+  const dir = tmp();
+  await writeImage(path.join(dir, "sheet.png"), 96, 84, sheetPixel);
+  await realViceSession({ port: 6526, display: ":126" }, async (call) => {
+    const converted = await call("c64_graphics", { op: "convert_sprites", inputPath: path.join(dir, "sheet.png"), outputDir: path.join(dir, "out"), name: "hero", mode: "multicolor", sharedColors: [1, 2] });
+    assert.equal(converted.sprites, 16);
+    const bin = fs.readFileSync(path.join(dir, "out", "hero.bin"));
+    await call("c64_memory", { op: "write", address: "$2000", bytes: bin.toString("hex") });
+    const readBack = await call("c64_memory", { op: "read", address: "$2000", length: 1024 });
+    assert.equal(String(readBack.hexData).replace(/[^0-9a-fA-F]/g, "").toLowerCase(), bin.toString("hex"));
+    const extracted = await call("c64_extract", { op: "sprites", address: "$2000", length: 1024, stride: 64, maxSprites: 16, minNonZeroRows: 1, minSetBits: 1, includeBase64: true, pauseDuringRead: false });
+    assert.equal(extracted.sprites.length, 16);
+    extracted.sprites.forEach((sprite, index) => {
+      const bytes = Buffer.from(sprite.base64, "base64");
+      assert.deepEqual([...bytes.subarray(0, 63)], [...bin.subarray(index * 64, index * 64 + 63)], `sprite ${index}`);
+    });
+  });
 });
