@@ -161,7 +161,7 @@ Long operations (`c64_memory` `wait_until` and `wait_for_text`, `c64_debug` `wai
 
 Use ListResources to discover built-in knowledge, then read specific URIs to enrich context before coding:
 
-- `c64://gamedev/index` — start here for any C64 game request (modern Ultimate by default, or stock C64); it lists which of `c64://gamedev/{architecture,techniques,toolchain}` and `c64://ultimate/{hardware,uci,reu,upic}` to read
+- `c64://gamedev/index` — start here for any C64 game request (modern Ultimate by default, or stock C64); it lists which of `c64://gamedev/{architecture,techniques,toolchain}` and `c64://ultimate/{hardware,uci,reu,upic,networking,streaming}` to read
 - `c64://gamedev/test-hook` — test-hook contract and include for `c64_test` scenarios
 - `c64://basic/spec` — BASIC v2 tokens, syntax, device I/O
 - `c64://basic/rom-routines` — BASIC ROM routines, parser/evaluator helpers, numeric/string machinery

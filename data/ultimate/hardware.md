@@ -130,6 +130,7 @@ A loaded `.crt` decides which Ultimate devices stay on (`software/io/c64/c64.h:2
 
 "Forced on" applies even when `Command Interface` is `Disabled`. A CRT game uses the REU, sampler or ACIA only if its type leaves them on.
 - The ACIA's Turbo232 register sets the modem baud rate, not the CPU speed.
+- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING and CONNECT (`software/io/acia/modem.cc:60-95`; measured on Ultimate 64 Elite 3.15a, 2026-11-30). See c64://ultimate/networking.
 - Real-time clock: UCI DOS `GET_TIME`; there are no memory-mapped RTC registers.
 
 ## Ultimate Audio sampler (`$DF20-$DFFF`)
@@ -148,6 +149,12 @@ A sample player that reads from Ultimate memory (normally the REU area). Enable 
 | `+$1F` | bit 0 = 1 clears this voice's IRQ; `$FF` clears all voices' IRQs |
 
 - Reads: even offsets return the IRQ status bits of all voices, odd offsets `$10`.
+- The end-of-sample interrupt (control bit 2) drives the C64 IRQ line (`slot_to_io_bridge.vhd:35,51`); clear it at `+$1F`. Not verified on hardware.
+- Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits and the length 24 bits (`sampler2.vhd:175-225`, `sampler_pkg.vhd`).
+- No register returns the current play position. A program that streams must time its refills from the sample rate or from the end-of-sample interrupt.
+- Interleave (control bit 6): from the source, the voice steps two samples per output sample. Two voices with start addresses one sample apart and pan 0 and 15 would then play an L,R interleaved buffer. Not verified on hardware.
+- Do not leave repeat-B equal to the length with repeat off: in the source the length test is skipped at that step (`sampler2.vhd:145-152`). Not verified on hardware.
+- Data format, rate choice and a ring buffer for audio longer than the REU: c64://ultimate/streaming.
 - The FPGA registers have no reset input: at power-up volume is 32, pan 8, rate 0, start 0, length 0. On every C64 reset the firmware writes control 0 and volume 0 to all 8 voices (`software/io/audio/sampler.h:35-42`, called from `command_intf.cc:130`); pan, rate, addresses and lengths keep their values. Write every register of a voice before setting the enable bit.
 - The start address is an SDRAM address; the REU begins at `$1000000`, so REU offset X is start address `$1000000 + X` (`reu.vhd:19`).
 - Sample rate = 6.25 MHz / (rate + 1): `sampler2.vhd` normalises its clock to 50 MHz and serves the 8 voices in turn. Measured U64: 21,949 Hz at rate 283, 43,517 Hz at 141, 10,909 Hz at 567, all within 1.2 % below the formula.
@@ -176,6 +183,7 @@ UDP streams to a host. Store `Data Streams`: `Stream VIC to` (default `239.0.1.6
 - `files/{path}:info` with a wildcard returns the first match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST` (measured U64).
 - `configs` GET and PUT accept `*` and `?` in category and item, case-insensitive; PUT changes the first match; POST `/v1/configs` matches names exactly. REST changes live in RAM until `PUT configs:save_to_flash`.
 - `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (measured U64).
+- TCP port 64 is the Ultimate DMA Service (item `Ultimate DMA Service` in `Network Settings`, default `Enabled`, optional `Network Password`): a host, or a C64 program on another Ultimate, can write C64 RAM and the REU while the machine runs (`software/network/network_config.cc:22`, `socket_dma.cc:28-57`). Frame format, limits and the security consequence: c64://ultimate/networking.
 - UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`): a datagram is answered with product, firmware and host name; a datagram starting with `json` gets a JSON reply (`software/network/socket_dma.cc:650`; measured U64 with unicast datagrams).
 
 ## Other features

@@ -28,7 +28,7 @@ Status (read, `command_protocol.vhd:55-61,140-170`): bit0 CMD_BUSY, bit1 DATA_AC
 - Use absolute addressing for UCI/REU registers (indexed stores do a dummy read).
 - Only a command whose first byte has bit 7 set (no-reply flag, e.g. `$84 $05`) has no data phase: the firmware returns STATE to idle (`software/io/command_interface/command_intf.cc:274-281`). A zero-length PUSH_CMD ends in data-last with no bytes; write `$02`. REBOOT (`04 06`) restarts the C64, so the program does not see the end of the exchange.
 - Target = first byte `& $0F`. Second byte = command; `$01` is IDENTIFY on every target. Unimplemented targets answer IDENTIFY with `NO TARGET` and any other command with `21,UNKNOWN COMMAND`.
-- Limits: command 895 bytes (further bytes overwrite the last one), response block 895 bytes, status 255 bytes (`command_protocol.vhd:144-147`, `command_target.h:79-86`). Bound every read loop by these sizes.
+- Limits: command 895 bytes (further bytes overwrite the last one without an error; for WRITE_SOCKET `03 11 <h>` that leaves at most 892 payload bytes, and a longer write is silently cut, which desynchronises a framed stream such as port 64; measured on Ultimate 64 Elite 3.15a, 2026-11-30), response block 895 bytes, status 255 bytes (`command_protocol.vhd:144-147`, `command_target.h:79-86`). Bound every read loop by these sizes.
 - Strings in network commands need no terminator (host names resolved with and without `$00`). The file name of LOAD_CONFIG (`04 50`) must end with `$00`: without it the C64U (1.2.1) and the U64 (3.15a) answered `88,CANNOT OPEN CONFIG FILE` for an existing file in 7 of 8 and 3 of 3 calls (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20) (an earlier U64 session without `$00` got `00`/`89`; the cause, probably stale bytes in the command buffer, is not established). Names and URLs are ASCII: convert from PETSCII (cc65 literals arrive case-swapped).
 - Stuck interface (data-more after an abandoned read): write `$02` until STATE < data-last, then `$04`, then `$08`. Do this at startup too (a crashed program can leave half-written command bytes).
 - The firmware sets no timeout that the C64 can see. Bound every poll loop with a deadline from the jiffy clock (`$A0-$A2`, advanced 60 times per second by the KERNAL IRQ from CIA 1, which keeps C64 time under turbo); network and HTTP commands wait for the remote side.
@@ -39,6 +39,7 @@ Status (read, `command_protocol.vhd:55-61,140-170`): bit0 CMD_BUSY, bit1 DATA_AC
 
 - `$DF1D & $7F = $49`: UCI on (at `$DE1D` instead when running as an EasyFlash CRT). Anything else: absent or off (a real REU returns `$FF`). Tell the user to enable `Command Interface`.
 - Then IDENTIFY (`<target> 01`) once per target used; `NO TARGET` = absent.
+- Unlock by program: since firmware 3.15, cartridge software can switch the UCI on without the menu setting: write `$AB` to `$D038`, then `$CD` to `$D036` with no other access in between, wait (the firmware needs an interrupt to act; the firmware cartridge that uses it loops about 65,000 times), then expect `$DF1D` = `$C9` (source `software/6502/megabyter/megabyter.tas:69-75,342-350`, `software/u64/u64_config.cc:1017-1023`, the 3.15 release notes in the 1541u-documentation repository (`howto/release_3.15.md:52`)). The enabling fix `8596576fc` (2026-09-04) is in master after 3.15a. Not verified on hardware: whether a PRG, not only a cartridge, can use the sequence, and whether 3.15a or C64 Ultimate 1.2.1 accept it. A program must not rely on it; detect UCI and tell the user to enable `Command Interface`.
 
 ## Status strings
 
@@ -92,7 +93,7 @@ Instances 1 and 2 are independent (own current directory, own open file): use 2 
 - A directory walk is one live exchange: no other command until it ends, or abort.
 - LOAD_REU/SAVE_REU (`dos.cc:255-323`): addr uses bits 23-0, len bits 24-0; `addr + len` above 16 MB is cut to the end with status `02,REQUEST TRUNCATED`. The command addresses a 16 MB REU whatever `REU Size` says. One command moves up to 16 MB minus addr. A load stops on ABORT (status `02`); a save always runs to the end. See c64://ultimate/reu.
 
-## Target 3: Network (client only, reads never block)
+## Target 3: Network (client only)
 
 | Cmd | Name | Args | Reply |
 |---|---|---|---|
@@ -107,10 +108,11 @@ Instances 1 and 2 are independent (own current directory, own open file): use 2 
 | 11 | WRITE_SOCKET | `<h> <data>` | 2-byte count sent |
 
 - OPEN_TCP and OPEN_UDP resolve host names themselves. Interfaces are numbered from 0; query each with GET_IPADDR and use one whose IP is not `0.0.0.0`.
-- READ_SOCKET answers at once; with nothing waiting the status is `02,NO DATA: <errno>`. Poll once per frame or less often. The source (since 2026-08-27) accepts up to 1472 bytes per read and returns them in several reply blocks; a longer request gives `82`; a UDP datagram longer than the request gives `04,DATAGRAM TRUNCATED: <n>` (`network_target.h:41`, `network_target.cc:540-556`). Request at most 512 bytes so that older firmware answers in one block.
+- READ_SOCKET on a socket with nothing waiting does not answer at once: the firmware waits 40 ms (socket receive timeout set in `open_socket`, `network_target.cc:470-473`) and then returns `02,NO DATA: 11` (measured 40.2 to 40.4 ms for TCP and UDP on Ultimate 64 Elite, firmware 3.15a, 2026-11-30). Do not issue READ_SOCKET inside the frame loop unless data is known to be waiting: push the command and poll the status register once per frame, or read every few frames. Details and other measured times: c64://ultimate/networking. The source (since 2026-08-27) accepts up to 1472 bytes per read and returns them in several reply blocks; a longer request gives `82`; a UDP datagram longer than the request gives `04,DATAGRAM TRUNCATED: <n>` (`network_target.h:41`, `network_target.cc:540-556`). Request at most 512 bytes so that older firmware answers in one block.
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released.
 - OPEN_TCP blocks until the connection is made or fails; open sockets before the game loop, behind a status screen. Never connect to the device's own address. Timing of the call, measured with the jiffy clock (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20): `03 07 50 00 "192.0.2.1"` (TEST-NET-1, no host answers) returned `11,ERROR ON CONNECT: 113` after 18.02 to 18.35 s (3 runs: 1081, 1089 and 1101 jiffies, 1 jiffy = 1/60 s). `03 07 50 00 "h6-nohost.invalid"` returned `84,UNRESOLVED HOST` in 0 or 1 jiffy (17 ms or less).
-- 16 sockets (`NET_MAX_SOCKETS`), all closed at a C64 reset. The public firmware has no inbound listener: multiplayer needs a relay server or UDP.
+- 16 sockets (`NET_MAX_SOCKETS`), all closed at a C64 reset. UCI has no inbound listener: a UCI socket cannot accept a connection. OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (0 of about 490 delivered; measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-30). Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. Multiplayer through UCI alone needs a relay or a peer that writes through port 64.
+- `03 0A` (OPEN_UDP_LOCAL, proposed in GideonZ/1541ultimate issue 962 and pull request 1016) is not in release firmware or in master: Ultimate 64 Elite 3.15a and C64 Ultimate 1.2.1 answer `21,UNKNOWN COMMAND` (measured 2026-11-30). A TCP listen command is requested in issue 1136 and not implemented.
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512.
 
 ## Target 4: Control
