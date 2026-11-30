@@ -33,6 +33,7 @@ const ENTRIES: readonly AllowlistEntry[] = [
   { tool: "c64_sound", op: "capture_samples", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "read", cancellation: "honoured" },
   { tool: "c64_sound", op: "pipeline", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_graphics", op: "capture_frame", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "read", cancellation: "bounded" },
+  { tool: "c64_graphics", op: "record", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_program", op: "batch_run", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_test", op: "run_scenario", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_program", op: "bundle_run", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "bounded" },

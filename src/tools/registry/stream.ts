@@ -4,6 +4,10 @@ import {
   discriminatedUnionSchema,
 } from "../types.js";
 import { streamingModule } from "../streaming.js";
+import { jsonResult } from "../responses.js";
+import { cancelledResult } from "../types.js";
+import { toolErrorResult, ToolError, unknownErrorResult } from "../errors.js";
+import { literalSchema, numberSchema, objectSchema, optionalSchema } from "../schema.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -16,7 +20,32 @@ import {
 
 const streamingDescriptorIndex = buildDescriptorIndex(streamingModule);
 
+const statusArgsSchema = objectSchema({
+  description: "Report whether a video stream runs on the default multicast group (listens, changes nothing; newest packet older than 200 ms = stopped).",
+  properties: {
+    op: literalSchema("status"),
+    listenMs: optionalSchema(numberSchema({ description: "Listening time.", integer: true, minimum: 100, maximum: 2000, default: 500 }), 500),
+  },
+  required: ["op"],
+  additionalProperties: false,
+});
+
 const streamOperations: GroupedOperationConfig[] = [
+  {
+    op: "status",
+    schema: statusArgsSchema.jsonSchema,
+    handler: async (rawArgs, ctx) => {
+      try {
+        const parsed = statusArgsSchema.parse(rawArgs);
+        const status = await ctx.client.videoStreamStatus({ listenMs: parsed.listenMs ?? 500, signal: ctx.signal });
+        return jsonResult({ backend: "c64u", ...status }, { success: true, running: status.running });
+      } catch (error) {
+        if (ctx.signal?.aborted) return cancelledResult("The status check was cancelled by the client.");
+        if (error instanceof ToolError) return toolErrorResult(error);
+        return unknownErrorResult(error);
+      }
+    },
+  },
   {
     op: "start",
     schema: extendSchemaWithOp(
@@ -58,7 +87,7 @@ export const streamModule = defineToolModule({
         description: "Streaming operations.",
         variants: streamOperations.map((operation) => operation.schema),
       }),
-      operationEffects: { start: "write", stop: "write" },
+      operationEffects: { start: "write", stop: "write", status: "read" },
       tags: ["stream", "monitor", "grouped"],
       examples: [
         {
