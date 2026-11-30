@@ -35,13 +35,26 @@ import {
 } from "../../testing/scenario.js";
 import { resolveFrameClock } from "../../testing/frameClock.js";
 import { takeMachineArg, withMachineProfile } from "../../machineProfile.js";
-import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
+import { prgEntry, ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 import { runUnitCases, hex4, type UnitCase } from "../../testing/unit.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
 import { assemblerHostResolvers, diagnosticsDetails } from "../programRunners.js";
+import {
+  MAX_FUZZ_FRAMES,
+  MAX_FUZZ_RUNS,
+  MAX_FUZZ_TOTAL_FRAMES,
+  MAX_SCRIPT_SEGMENTS,
+  MAX_STATE_RANGES,
+  MAX_STATE_RANGE_LENGTH,
+  runFuzz,
+  type FuzzPolicy,
+  type StateRange,
+} from "../../testing/fuzz.js";
+import { resolveAddress } from "../../testing/assertions.js";
+import { JOY_DIRECTIONS } from "../../testing/scenario.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -110,6 +123,7 @@ const runScenarioArgsSchema = objectSchema({
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
     server: serverSchema,
+    hardReset: listed(optionalSchema(booleanSchema()), {}),
     verbose: listed(optionalSchema(booleanSchema()), {}),
     machine: listed(optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), {}),
   },
@@ -204,11 +218,73 @@ const recordArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const joyListSchema = arraySchema(stringSchema({ enum: [...JOY_DIRECTIONS] }), { maxItems: 5 });
+
+const scriptSegmentSchema = objectSchema({
+  properties: {
+    frames: numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_FRAMES }),
+    joy1: optionalSchema(joyListSchema),
+    joy2: optionalSchema(joyListSchema),
+    key: optionalSchema(stringSchema({ minLength: 1, maxLength: 80 })),
+  },
+  required: ["frames"],
+  additionalProperties: false,
+});
+
+const fuzzArgsSchema = objectSchema({
+  description: "Automated playtest",
+  properties: {
+    op: literalSchema("fuzz"),
+    program: programSchema,
+    frameClock: frameClockSchema,
+    snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
+    seed: listed(numberSchema({ integer: true, minimum: 0, maximum: 0xffffffff }), { type: "integer" }),
+    runs: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_RUNS }), { type: "integer" }),
+    framesPerRun: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_FRAMES }), { type: "integer" }),
+    policy: listed(
+      optionalSchema({
+        jsonSchema: {},
+        parse: (value: unknown, path?: string): FuzzPolicy => {
+          if (value === "random") return "random";
+          const parsed = objectSchema({
+            properties: { script: arraySchema(scriptSegmentSchema, { minItems: 1, maxItems: MAX_SCRIPT_SEGMENTS }) },
+            required: ["script"],
+            additionalProperties: false,
+          }).parse(value, path) as { script: Extract<FuzzPolicy, { script: unknown }>["script"] };
+          return { script: parsed.script };
+        },
+      } as Schema<FuzzPolicy>),
+      {},
+    ),
+    stateHash: listed(
+      arraySchema(
+        objectSchema({
+          properties: {
+            at: stringSchema({ minLength: 1, maxLength: 64 }),
+            length: numberSchema({ integer: true, minimum: 1, maximum: MAX_STATE_RANGE_LENGTH }),
+          },
+          required: ["at", "length"],
+          additionalProperties: false,
+        }),
+        { minItems: 1, maxItems: MAX_STATE_RANGES },
+      ),
+      {},
+    ),
+    softlockFrames: listed(numberSchema({ integer: true, minimum: 2, maximum: MAX_FUZZ_FRAMES }), { type: "integer" }),
+    outputDir: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
+    maxFailures: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 200 })), { type: "integer" }),
+    frameTimeoutMs: listed(optionalSchema(numberSchema({ integer: true, minimum: 100, maximum: 60_000 })), { type: "integer" }),
+  },
+  required: ["op", "program", "frameClock", "seed", "runs", "framesPerRun", "stateHash", "softlockFrames", "outputDir"],
+  additionalProperties: false,
+});
+
 interface TestOperationMap extends OperationMap {
   readonly run_scenario: Record<string, unknown>;
   readonly replay: Record<string, unknown>;
   readonly record: Record<string, unknown>;
   readonly unit: Record<string, unknown>;
+  readonly fuzz: Record<string, unknown>;
 }
 
 function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, number>): number {
@@ -248,7 +324,7 @@ async function loadTimeline(parsed: { timeline?: unknown; timelinePath?: string 
 
 interface ScenarioRequest {
   program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
-  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean; server?: ServerArg;
+  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean; server?: ServerArg; hardReset?: boolean;
 }
 
 /** Starts the test server around `run` and reports its request log; the server is closed on every exit. */
@@ -393,6 +469,7 @@ async function execute(
       clock,
       bootToBasic: tools.bootToBasic,
       captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+      ...(parsed.hardReset ? { hardReset: true } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
     const outcome = await withScenarioServer(parsed.server, () => runScenario(steps, driver, common));
@@ -424,6 +501,85 @@ function failure(error: unknown, op: string) {
   if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError(`${op} was cancelled.`));
   return unknownErrorResult(error);
 }
+
+/** Frames a fuzz run waits for the frame clock before it calls the program crashed. */
+const FUZZ_FRAME_TIMEOUT_MS = 2000;
+
+const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
+    try {
+      const parsed = fuzzArgsSchema.parse(args) as {
+        program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; seed: number; runs: number; framesPerRun: number;
+        policy?: FuzzPolicy; stateHash: readonly StateRange[]; softlockFrames: number; outputDir: string;
+        maxFailures?: number; frameTimeoutMs?: number;
+      };
+      const { program } = parsed;
+      if (program.project !== undefined) {
+        validation("program.project needs c64_project, which is not available yet; pass prgPath (and symbolsFile).", "$.program.project");
+      }
+      if (program.prgPath === undefined && parsed.snapshot === undefined) validation("program needs prgPath.", "$.program.prgPath");
+      if (parsed.softlockFrames > parsed.framesPerRun) validation("softlockFrames cannot exceed framesPerRun.", "$.softlockFrames");
+      if (parsed.runs * parsed.framesPerRun > MAX_FUZZ_TOTAL_FRAMES) validation(`runs x framesPerRun is ${parsed.runs * parsed.framesPerRun}; the limit is ${MAX_FUZZ_TOTAL_FRAMES}.`, "$.runs");
+      if (parsed.policy !== undefined && parsed.policy !== "random" && parsed.runs > 1) validation("a script policy gives every run the same input; use runs 1 or the random policy.", "$.runs");
+      const clockKeys = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
+      if (clockKeys.length !== 1) validation("frameClock needs exactly one of label and rasterLine.", "$.frameClock");
+      const clockSpec: FrameClockSpec = parsed.frameClock.label !== undefined
+        ? { label: parsed.frameClock.label }
+        : { rasterLine: parsed.frameClock.rasterLine! };
+      const symbols = program.symbolsFile !== undefined
+        ? parseSymbolFile((await readHostFile(program.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
+        : new Map<string, number>();
+      const clock = resolveFrameClock(clockSpec, symbols);
+      parsed.stateHash.forEach((range, index) => {
+        try { resolveAddress(range.at, symbols); } catch (error) {
+          validation(error instanceof Error ? error.message : String(error), `$.stateHash[${index}].at`);
+        }
+      });
+      const outputDir = resolveHostPath(parsed.outputDir, { purpose: "write" });
+      const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
+      if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
+      const prg = snapshotPath === undefined ? await readHostFile(program.prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
+      const addressSymbols = new Map<number, string>();
+      for (const [name, address] of symbols) if (!addressSymbols.has(address)) addressSymbols.set(address, name);
+      const codeRange = prg && prg.length >= 3
+        ? { start: prgEntry(prg).load, end: prgEntry(prg).load + prg.length - 3 }
+        : undefined;
+
+      const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
+        if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+        return runFuzz({
+          createDriver: () => new ViceScenarioDriver(client, {
+            source: prg ? { kind: "prg", bytes: prg } : { kind: "snapshot", path: snapshotPath! },
+            clock,
+            bootToBasic: tools.bootToBasic,
+            captureDirectory: async () => outputDir,
+            frameTimeoutMs: parsed.frameTimeoutMs ?? FUZZ_FRAME_TIMEOUT_MS,
+            hardReset: true,
+            addressSymbols,
+            ...(codeRange ? { codeRange } : {}),
+            ...(ctx.signal ? { signal: ctx.signal } : {}),
+          }),
+          seed: parsed.seed,
+          runs: parsed.runs,
+          framesPerRun: parsed.framesPerRun,
+          policy: parsed.policy ?? "random",
+          stateHash: parsed.stateHash,
+          softlockFrames: parsed.softlockFrames,
+          ...(parsed.maxFailures !== undefined ? { maxFailures: parsed.maxFailures } : {}),
+          outputDir,
+          symbols,
+          ...(codeRange ? { codeRange } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+          onRun: (run, runs) => ctx.reportProgress?.(run + 1, runs, `run ${run + 1} of ${runs}`),
+        });
+      });
+      return jsonResult({ ...result }, { success: true, crashed: result.crashed, softlocked: result.softlocked, cancelled: result.cancelled });
+    } catch (error) {
+      if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
+      if (error instanceof ToolError) return toolErrorResult(error);
+      if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError("fuzz was cancelled."));
+      return unknownErrorResult(error);
+    }
+};
 
 const handlers: OperationHandlerMap<TestOperationMap> = {
   unit: async (args, ctx) => {
@@ -469,6 +625,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       return unknownErrorResult(error);
     }
   },
+  fuzz: (args, ctx) => fuzzOperation(args, ctx),
   // The machine profile wraps the runner call: snapshot, apply, run, restore (also on error).
   run_scenario: async (args, ctx) => {
     const { rest, profile } = takeMachineArg(args);
@@ -555,15 +712,17 @@ export const testModuleGroup = defineToolModule({
     {
       name: "c64_test",
       description: "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
-      summary: "Run, record and replay frame-synced tests.",
+      summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",
-        variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema],
+        variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema, fuzzArgsSchema.jsonSchema],
       }),
-      operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write" },
-      operationPlatforms: { run_scenario: ["vice", "c64u"], replay: ["vice", "c64u"], record: ["vice"] },
+      operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write", fuzz: "write" },
+      operationPlatforms: { run_scenario: ["vice", "c64u"], replay: ["vice", "c64u"], record: ["vice"], fuzz: ["vice"] },
       unsupportedPlatformMessage: (op, platform) => op === "record"
         ? `record runs on the vice backend only; the ${platform} path is not implemented.`
+        : op === "fuzz"
+        ? `fuzz runs on the vice backend only; the ${platform} path is not implemented yet (hardware fuzzing needs the debug-stream trace, a later milestone).`
         : `${op ?? "this operation"} runs on the vice and c64u backends; the ${platform} path is not implemented.`,
       tags: ["test", "gamedev", "grouped"],
       examples: [

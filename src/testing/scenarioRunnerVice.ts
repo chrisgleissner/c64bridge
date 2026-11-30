@@ -18,7 +18,17 @@ import path from "node:path";
 import { screenLayoutFromRegisters } from "../device.js";
 import { screenCodesToAscii } from "../petscii.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
-import type { ViceCheckpoint, ViceCheckpointCreateOptions, ViceDisplaySnapshot, ViceResourceValue } from "../vice/viceClient.js";
+import type {
+  ViceCheckpoint,
+  ViceCheckpointCreateOptions,
+  ViceCpuHistoryEntry,
+  ViceDisplaySnapshot,
+  ViceRegisterMetadata,
+  ViceRegisterValue,
+  ViceResourceValue,
+} from "../vice/viceClient.js";
+import { diagnoseCrash, type CrashReport } from "./crashDiagnosis.js";
+import type { FuzzDriver } from "./fuzz.js";
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import type { MachineObserver } from "./assertions.js";
 import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
@@ -43,6 +53,12 @@ export interface ViceScenarioMonitor {
   resourceSet(name: string, value: string | number): Promise<void>;
   displayGet(): Promise<ViceDisplaySnapshot>;
   undumpSnapshot(filename: string): Promise<number>;
+  /** VICE 3.10 and later; fuzz coverage and crash diagnosis use these three. */
+  cpuHistoryGet?(count: number, memspace?: 0, metadata?: readonly ViceRegisterMetadata[]): Promise<ViceCpuHistoryEntry[]>;
+  registersAvailable?(memspace?: 0): Promise<ViceRegisterMetadata[]>;
+  registersGet?(memspace?: 0): Promise<ViceRegisterValue[]>;
+  /** 0 = soft, 1 = hard reset (power cycle: RAM is initialised again). */
+  reset?(type?: 0 | 1): Promise<void>;
 }
 
 export type ViceProgramSource =
@@ -61,6 +77,11 @@ export interface ViceScenarioOptions {
   readonly signal?: AbortSignal;
   readonly firstFrameTimeoutMs?: number;
   readonly frameTimeoutMs?: number;
+  /** Labels by address and the program's code range, for the crash diagnosis of a fuzz run. */
+  /** Hard-reset the machine before loading the PRG, so that RAM outside the program is the same at every start. */
+  readonly hardReset?: boolean;
+  readonly addressSymbols?: ReadonlyMap<number, string>;
+  readonly codeRange?: { readonly start: number; readonly end: number };
 }
 
 /** VICE joyport device "I/O simulation": the only device the 0xA2 joyport command drives. */
@@ -98,7 +119,7 @@ export function pictureHash(picture: BorderFrame): string {
   return createHash("sha256").update(size).update(picture.pixels).digest("hex");
 }
 
-export class ViceScenarioDriver implements ScenarioDriver {
+export class ViceScenarioDriver implements FuzzDriver {
   readonly backend = "vice";
   readonly modes: readonly ResolvedMode[] = ["exact", "tolerance"];
   readonly observer: MachineObserver;
@@ -160,6 +181,7 @@ export class ViceScenarioDriver implements ScenarioDriver {
           "$.frameClock.rasterLine",
         );
       }
+      if (this.options.hardReset) await this.monitor.reset?.(1);
       const ready = await this.options.bootToBasic();
       if (ready.stopped) throw new Error("A checkpoint stopped the CPU during the reset; delete it and run the scenario again.");
       if (!ready.promptOk) throw new Error("VICE did not reach the BASIC prompt after the reset.");
@@ -269,6 +291,53 @@ export class ViceScenarioDriver implements ScenarioDriver {
     this.monitor.setUnsolicitedHandler(() => {});
     if (!this.monitor.cpuRunning) await attempt(() => this.monitor.exitMonitor());
     if (errors.length > 0) throw errors[0];
+  }
+
+  /** Addresses of the last `count` executed instructions (CPU history, VICE 3.10 and later). */
+  async sampleCoverage(count: number): Promise<number[]> {
+    if (!this.monitor.cpuHistoryGet) throw new Error("CPU history is not available.");
+    const metadata = await this.registerMetadata();
+    return (await this.monitor.cpuHistoryGet(count, 0, metadata)).map((entry) => entry.pc);
+  }
+
+  /** Verdict for the machine after the frame clock stopped: PC, stack and memory as the CPU sees them. */
+  async diagnoseCrash(): Promise<CrashReport | undefined> {
+    if (!this.monitor.registersGet) return undefined;
+    const metadata = await this.registerMetadata();
+    const values = await this.monitor.registersGet(0);
+    const named = (name: string) => {
+      const id = metadata?.find((register) => register.name.toUpperCase() === name)?.id;
+      return values.find((value) => value.id === id)?.value;
+    };
+    const pc = named("PC");
+    const sp = named("SP");
+    if (pc === undefined || sp === undefined) return undefined;
+    const memory = Uint8Array.from(await this.monitor.memGet(0, 0xffff));
+    // Every monitor command stops the CPU, so the registers above and the memory below are one stopped state.
+    const report = diagnoseCrash({
+      samples: [{ pc, sp: sp & 0xff }],
+      memory,
+      halted: true,
+      stackDepth: 16,
+      ...(this.options.codeRange ? { codeRange: this.options.codeRange } : {}),
+      ...(this.options.addressSymbols ? { symbols: this.options.addressSymbols } : {}),
+    });
+    // The single sample is the machine as the frame clock left it; the "not resumed" note says nothing about a crash.
+    const notes = report.notes.filter((note) => !note.startsWith("The CPU was already stopped"));
+    // The frame clock stopping says only that it was not reached; name a cause only when the opcode is a JAM.
+    // A JAM is decoded by diagnoseCrash. A BRK is not: the KERNAL handles it and the PC ends in ROM.
+    if (report.verdict !== "jam") {
+      const label = report.pc.symbol ? `${report.pc.symbol} (${report.pc.address})` : report.pc.address;
+      notes.unshift(`frame clock not reached at PC=${label}; cause unknown.`);
+    }
+    return { ...report, notes };
+  }
+
+  private registerMetadataCache: ViceRegisterMetadata[] | undefined;
+
+  private async registerMetadata(): Promise<ViceRegisterMetadata[] | undefined> {
+    if (!this.monitor.registersAvailable) return undefined;
+    return (this.registerMetadataCache ??= await this.monitor.registersAvailable(0));
   }
 
   // ------------------------------------------------------------------------------------ internals

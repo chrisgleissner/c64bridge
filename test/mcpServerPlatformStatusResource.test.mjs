@@ -61,12 +61,12 @@ test("platform status lists unsupported operations per backend", async () => {
   const u2 = markdown.slice(markdown.indexOf("### U2"), markdown.indexOf("### VICE"));
   assert.match(u2, /Unsupported operations of supported tools \(\d+\):.*`c64_input\.joystick`/);
   const c64u = markdown.slice(markdown.indexOf("### C64U"), markdown.indexOf("### U2"));
-  // c64_debug runs only profile_border and diagnose on c64u, so its other operations are listed, together with c64_test.record, which runs on VICE only.
+  // c64_debug runs only profile_border and diagnose on c64u, so its other operations are listed, together with c64_test.record and c64_test.fuzz, which run on VICE only.
   const listed = /Unsupported operations of supported tools \(\d+\): (.*)/.exec(c64u)[1].split(", ");
   assert.ok(listed.includes("`c64_debug.get_registers`"));
   assert.ok(!listed.includes("`c64_debug.diagnose`"));
   assert.ok(!listed.includes("`c64_debug.profile_border`"));
-  assert.ok(listed.every((operation) => operation.startsWith("`c64_debug.") || operation === "`c64_test.record`"), listed.join(", "));
+  assert.ok(listed.every((operation) => operation.startsWith("`c64_debug.") || operation === "`c64_test.record`" || operation === "`c64_test.fuzz`"), listed.join(", "));
 });
 
 test("platform status reports the active access mode", async () => {
