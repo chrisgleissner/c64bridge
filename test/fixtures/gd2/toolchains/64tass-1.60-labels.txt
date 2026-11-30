@@ -1,0 +1,3 @@
+al 80d .start
+al 2000 .spr
+al c000 .loop

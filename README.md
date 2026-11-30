@@ -662,6 +662,16 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false`, `listing` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
 
+#### c64_project
+
+Grouped entry point for game project builds.
+
+| Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
+| --- | --- | --- | --- | --- | --- | --- |
+| `build` | Build; memory map check | `dir` | `listing` | ✅ | ✅ | ✅ |
+| `init` | Create manifest, source, ledger | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
+| `status` | Ledger and detected tools | `dir` | — | ✅ | ✅ | ✅ |
+
 #### c64_rag
 
 Grouped entry point for BASIC, assembly and curated-docs RAG lookups.
