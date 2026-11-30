@@ -44,6 +44,23 @@ export interface Charset {
   readonly bytes: Uint8Array;
 }
 
+/** Characters, tiles built from them, and a map of tiles (convert_tiles). Hires characters, one ink colour each. */
+export interface TileSet {
+  readonly charset: Charset;
+  /** Tile size in pixels; both are multiples of 8. */
+  readonly tileWidth: number;
+  readonly tileHeight: number;
+  readonly colorMode: "char" | "tile";
+  /** Paper colour of every character (also the value of VIC-II background colour 0). */
+  readonly background: number;
+  /** One entry per distinct tile: character numbers row by row, and the ink colour of each (one for a tile in "tile" mode). */
+  readonly tiles: ReadonlyArray<{ readonly chars: readonly number[]; readonly colors: readonly number[] }>;
+  /** Tile number per map cell, row by row. */
+  readonly map: readonly number[];
+  readonly mapColumns: number;
+  readonly mapRows: number;
+}
+
 export const MAX_ASSET_IMAGE_PIXELS = 4096;
 export const MAX_ASSET_FILE_BYTES = 16 * 1024 * 1024;
 
