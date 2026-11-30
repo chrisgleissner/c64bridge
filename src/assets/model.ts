@@ -124,29 +124,35 @@ export function rgbaToIndexed(width: number, height: number, rgba: Uint8Array): 
 
 /** Reads a PNG, GIF, BMP or JPEG from an allowed host path and reduces it to VIC-II colours. */
 export async function loadIndexedImage(inputPath: string): Promise<IndexedImage> {
+  const { width, height, data } = await loadRgbaImage(inputPath, "inputPath");
+  return rgbaToIndexed(width, height, data);
+}
+
+/** Reads a PNG, GIF, BMP or JPEG from an allowed host path as RGBA. `argument` names the tool argument in errors. */
+export async function loadRgbaImage(inputPath: string, argument = "inputPath"): Promise<{ width: number; height: number; data: Uint8Array }> {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(inputPath)) {
-    throw new ToolValidationError("inputPath must be a local file path; URLs are not fetched.", { path: "$.inputPath" });
+    throw new ToolValidationError(`${argument} must be a local file path; URLs are not fetched.`, { path: `$.${argument}` });
   }
   const buffer = await readHostFile(inputPath, { maxBytes: MAX_ASSET_FILE_BYTES });
   const header = peekImageDimensions(buffer);
   if (!header) {
-    throw new ToolValidationError("inputPath is not a PNG, GIF, BMP or JPEG image: its header cannot be read.", { path: "$.inputPath" });
+    throw new ToolValidationError(`${argument} is not a PNG, GIF, BMP or JPEG image: its header cannot be read.`, { path: `$.${argument}` });
   }
   if (header.width > MAX_ASSET_IMAGE_PIXELS || header.height > MAX_ASSET_IMAGE_PIXELS) {
-    throw new ToolValidationError(`Image is ${header.width} x ${header.height} pixels; the limit is ${MAX_ASSET_IMAGE_PIXELS} in each direction.`, { path: "$.inputPath" });
+    throw new ToolValidationError(`Image is ${header.width} x ${header.height} pixels; the limit is ${MAX_ASSET_IMAGE_PIXELS} in each direction.`, { path: `$.${argument}` });
   }
   const { Jimp } = await import("jimp");
   let image;
   try {
     image = await Jimp.fromBuffer(buffer);
   } catch (error) {
-    throw new ToolValidationError(`inputPath is not a readable image: ${error instanceof Error ? error.message : String(error)}`, { path: "$.inputPath" });
+    throw new ToolValidationError(`${argument} is not a readable image: ${error instanceof Error ? error.message : String(error)}`, { path: `$.${argument}` });
   }
   const { width, height, data } = image.bitmap;
   if (width > MAX_ASSET_IMAGE_PIXELS || height > MAX_ASSET_IMAGE_PIXELS) {
-    throw new ToolValidationError(`Image is ${width} x ${height} pixels; the limit is ${MAX_ASSET_IMAGE_PIXELS} in each direction.`, { path: "$.inputPath" });
+    throw new ToolValidationError(`Image is ${width} x ${height} pixels; the limit is ${MAX_ASSET_IMAGE_PIXELS} in each direction.`, { path: `$.${argument}` });
   }
-  return rgbaToIndexed(width, height, data);
+  return { width, height, data };
 }
 
 export function getPixel(image: IndexedImage, x: number, y: number): number {

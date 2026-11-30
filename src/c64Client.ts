@@ -2075,12 +2075,12 @@ export class C64Client {
    * Captures video frames. On VICE a frame is cropped to the inner screen area VICE reports
    * (offset and size from Display Get); `includeBorder: true` returns the whole canvas VICE renders.
    */
-  async captureFrames(options?: { readonly count?: number; readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly includeBorder?: boolean }): Promise<FrameCaptureResult> {
+  async captureFrames(options?: { readonly count?: number; readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly includeBorder?: boolean; readonly sequence?: boolean; readonly signal?: AbortSignal }): Promise<FrameCaptureResult> {
     return withDiagnosticSpan("client", "capture_frames", { count: options?.count ?? 1, reuseSession: options?.reuseSession === true }, async () => {
-      const requestedCount = Math.max(1, Math.min(32, Math.trunc(options?.count ?? 1)));
+      const requestedCount = Math.max(1, Math.min(options?.sequence === true ? 2000 : 32, Math.trunc(options?.count ?? 1)));
       const facade = await this.facadePromise;
       if (facade.type === "vice") {
-        return this.captureViceFrames(facade as ViceBackend, requestedCount, options?.includeBorder === true);
+        return this.captureViceFrames(facade as ViceBackend, requestedCount, options?.includeBorder === true, options?.signal);
       }
 
       if (facade.type !== "c64u") {
@@ -2864,10 +2864,11 @@ export class C64Client {
     }
   }
 
-  private async captureViceFrames(viceFacade: ViceBackend, count: number, includeBorder: boolean): Promise<FrameCaptureResult> {
+  private async captureViceFrames(viceFacade: ViceBackend, count: number, includeBorder: boolean, signal?: AbortSignal): Promise<FrameCaptureResult> {
     const frames: CapturedFrame[] = [];
     const warnings = new Set<string>();
     for (let index = 0; index < count; index += 1) {
+      signal?.throwIfAborted();
       const snapshot = await this.captureViceDisplaySnapshot(viceFacade);
       const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, includeBorder);
       frames.push(frame);

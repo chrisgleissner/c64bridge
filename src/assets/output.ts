@@ -28,19 +28,29 @@ export function validateAssetName(name: string): string {
 }
 
 /**
- * Writes the files into `outputDir` (created when missing). The same input always produces the same bytes.
- * An existing target is refused unless `overwrite` is true; every target is checked before any file is written,
- * and each file is written under a temporary name and renamed, so a failure leaves no partial set.
+ * Resolves `outputDir` and the target paths against the allowed host roots and refuses existing targets unless
+ * `overwrite` is true. Nothing is created. Long operations call it before they start, so that a refusal does not
+ * come after minutes of work.
  */
-export function writeOutputFiles(outputDir: string, files: readonly OutputFile[], options: { overwrite?: boolean } = {}): WrittenFile[] {
+export function checkOutputTargets(outputDir: string, names: readonly string[], options: { overwrite?: boolean } = {}): { dir: string; targets: string[] } {
   const dir = resolveHostPath(outputDir, { purpose: "write" });
-  const targets = files.map((file) => resolveHostChildPath(dir, file.name));
+  const targets = names.map((name) => resolveHostChildPath(dir, name));
   if (!options.overwrite) {
     const existing = targets.filter((target) => fs.existsSync(target));
     if (existing.length > 0) {
       throw new ToolValidationError(`Output file(s) already exist: ${existing.join(", ")}. Pass overwrite: true to replace them.`, { path: "$.overwrite", details: { existing } });
     }
   }
+  return { dir, targets };
+}
+
+/**
+ * Writes the files into `outputDir` (created when missing). The same input always produces the same bytes.
+ * An existing target is refused unless `overwrite` is true; every target is checked before any file is written,
+ * and each file is written under a temporary name and renamed, so a failure leaves no partial set.
+ */
+export function writeOutputFiles(outputDir: string, files: readonly OutputFile[], options: { overwrite?: boolean } = {}): WrittenFile[] {
+  const { dir, targets } = checkOutputTargets(outputDir, files.map((file) => file.name), options);
   fs.mkdirSync(dir, { recursive: true });
   const temporary: string[] = [];
   try {
