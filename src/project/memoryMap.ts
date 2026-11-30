@@ -24,7 +24,7 @@ export interface SegmentUsage {
 
 export interface Finding {
   severity: "error" | "warning";
-  code: "overlap" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow";
+  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow";
   message: string;
   segment?: string;
   /** First offending address. */
@@ -80,6 +80,20 @@ export function vicBankStart(bank: number): number {
   return bank * 0x4000;
 }
 
+/** Bytes of an unnamed block inside declared ranges; a block with gaps is credited in proportion to its extent. */
+function covering(p: PlacedRange, segments: readonly ManifestSegment[]): number {
+  let total = 0;
+  for (const seg of segments) total += Math.max(0, Math.min(p.end, seg.end) - Math.max(p.start, seg.start) + 1);
+  return Math.min(total, p.bytes);
+}
+
+function firstUncovered(p: PlacedRange, segments: readonly ManifestSegment[]): number {
+  for (let a = p.start; a <= p.end; a++) {
+    if (!segments.some((seg) => a >= seg.start && a <= seg.end)) return a;
+  }
+  return p.start;
+}
+
 export interface MemoryMapInput {
   segments: readonly ManifestSegment[];
   placed: readonly PlacedRange[];
@@ -98,6 +112,25 @@ export function buildMemoryMap(input: MemoryMapInput): MemoryMap {
   const overlaps = findOverlaps(input.segments);
   for (const o of overlaps) {
     findings.push({ severity: "error", code: "overlap", segment: o.a, address: o.start, message: `Segments ${o.a} and ${o.b} overlap at ${o.start}-${o.end}.` });
+  }
+  if (input.segments.length > 0) {
+    for (const p of input.placed) {
+      const declared = p.name === undefined ? undefined : input.segments.find((seg) => seg.name === p.name);
+      if (p.name !== undefined && !declared) {
+        findings.push({ severity: "error", code: "undeclared", segment: p.name, address: hex(p.start), message: `The tool placed ${p.bytes} bytes at ${range(p.start, p.end)} in ${p.name}, which is not a segment of the manifest.` });
+      } else if (declared) {
+        if (p.start < declared.start || p.end > declared.end) {
+          const bad = p.start < declared.start ? p.start : declared.end + 1;
+          findings.push({ severity: "error", code: "undeclared", segment: declared.name, address: hex(bad), message: `Output of ${declared.name} at ${range(p.start, p.end)} lies outside its range ${range(declared.start, declared.end)}.` });
+        }
+      } else {
+        const covered = covering(p, input.segments);
+        if (covered < p.bytes) {
+          const first = firstUncovered(p, input.segments);
+          findings.push({ severity: "error", code: "undeclared", address: hex(first), message: `${p.bytes - covered} bytes of output at ${range(p.start, p.end)} are not in any declared segment; first uncovered address ${hex(first)}.` });
+        }
+      }
+    }
   }
   const bankStart = vicBankStart(input.vicBank);
   const bankEnd = bankStart + 0x3fff;

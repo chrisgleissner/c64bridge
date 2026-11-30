@@ -112,10 +112,13 @@ export function diagnoseCrash(input: CrashInput): CrashReport {
   const word = (address: number) => memory[address]! | (memory[(address + 1) & 0xffff]! << 8);
   const opcode = memory[last.pc]!;
   const samePc = samples.every((sample) => sample.pc === last.pc);
+  // BASIC and KERNAL ROM are code the program did not write; they count as known when banked in according to $01.
+  const port01 = memory[0x01]!;
+  const inRom = (pc: number) => (pc >= 0xa000 && pc <= 0xbfff && (port01 & 3) === 3) || (pc >= 0xe000 && (port01 & 2) !== 0);
   const hasSegments = segments !== undefined && segments.length > 0;
   const outside = (pc: number) => codeRange !== undefined
     ? pc < codeRange.start || pc > codeRange.end
-    : hasSegments && !segments.some((s) => pc >= s.start && pc <= s.end);
+    : hasSegments && !segments.some((s) => pc >= s.start && pc <= s.end) && !inRom(pc);
   const pc = describe(last.pc, symbols, segments);
   const returns = returnAddresses(memory, last.sp, input.stackDepth);
   const notes: string[] = [];

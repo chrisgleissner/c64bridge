@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import { assembleWithDiagnostics, type DiagnosticsResult, type ListingEntry } from "6502-toolkit/assembler";
 import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
-import { viceLabelText, type BuildOutput, type BuildRequest, type ToolchainAdapter } from "../toolchain.js";
+import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
+import type { BuildOutput, BuildRequest, ToolchainAdapter } from "../toolchain.js";
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 
@@ -48,9 +49,7 @@ function placedRanges(result: DiagnosticsResult): PlacedRange[] {
 /** The assembler of the `6502-toolkit` package: no installation, named segments checked against the manifest ranges. */
 export const builtinAdapter: ToolchainAdapter = {
   kind: "builtin",
-  async detect() {
-    return "builtin";
-  },
+  tools: [],
   async version() {
     return toolkitVersion();
   },
@@ -80,5 +79,5 @@ export const builtinAdapter: ToolchainAdapter = {
       ...(request.listing && result.ok ? { listing: formatListing(result.listing) } : {}),
     };
   },
-  exportLabels: viceLabelText,
+  parseLabels: (text) => parseSymbolFile(text),
 };
