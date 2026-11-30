@@ -20,6 +20,7 @@ import { debugModuleGroup as debugModule } from "../debug.js";
 import { viceModuleGroup as viceModule } from "../vice.js";
 import { inputModuleGroup as inputModule } from "./input.js";
 import { batchModuleGroup as batchModule } from "./batch.js";
+import { testModuleGroup as testModule } from "./test.js";
 
 interface RegisteredTool {
   readonly module: ToolModule;
@@ -52,6 +53,7 @@ const modules: readonly ToolModule[] = [
   viceModule,
   inputModule,
   batchModule,
+  testModule,
 ];
 
 const toolMap: Map<string, RegisteredTool> = new Map();

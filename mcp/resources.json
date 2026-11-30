@@ -89,6 +89,17 @@
       }
     },
     {
+      "name": "Test Hook",
+      "uri": "c64://gamedev/test-hook",
+      "description": "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape) and its assembler include.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 6
+      }
+    },
+    {
       "name": "Ultimate Hardware Features",
       "uri": "c64://ultimate/hardware",
       "description": "Read for modern C64U/Ultimate 64 features (CPU turbo via D031, multiple SIDs, video, config, detection); not applicable to a stock C64.",

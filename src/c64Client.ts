@@ -677,6 +677,14 @@ export class C64Client {
     return "reset";
   }
 
+  /** One monitor connection for a whole scenario run, with nothing else interleaved (see ViceBackend.withExclusiveMonitor). */
+  async viceExclusiveMonitor<T>(
+    fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
+  ): Promise<T> {
+    const backend = await this.requireViceBackend();
+    return backend.withExclusiveMonitor(fn);
+  }
+
   private async withViceMonitor<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
     const backend = await this.requireViceBackend();
     return backend.withMonitor(fn);

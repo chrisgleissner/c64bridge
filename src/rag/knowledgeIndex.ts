@@ -172,7 +172,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
     title: "C64 Game Development",
     summary: "Start at c64://gamedev/index for any game request; it picks the target (modern Ultimate by default, or stock C64) and lists which other resources to read.",
     prompts: ["game-development", "assembly-program"],
-    tools: ["c64_program", "c64_memory", "c64_graphics", "c64_debug", "c64_select_backend", "c64_config"],
+    tools: ["c64_program", "c64_memory", "c64_graphics", "c64_debug", "c64_test", "c64_select_backend", "c64_config"],
     resources: [
       {
         uri: RESOURCE_URIS.gamedev.index,
@@ -245,6 +245,18 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tools: ["c64_debug", "c64_memory", "c64_program"],
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.memory.map, RESOURCE_URIS.memory.zeroPageAndWorkspace],
         tags: ["game", "debug", "crash", "hardware"],
+      },
+      {
+        uri: RESOURCE_URIS.gamedev.testHook,
+        name: "Test Hook",
+        description: "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape) and its assembler include.",
+        relativePath: "data/gamedev/test-hook.md",
+        priority: "reference",
+        summary: "Labels th_frame, th_mode, th_tape, th_joy, th_poll; 3-byte tape runs; the portable-subset include.",
+        prompts: ["game-development"],
+        tools: ["c64_test", "c64_program", "c64_debug"],
+        relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.toolchain],
+        tags: ["game", "test", "input", "scenario"],
       },
     ],
   },

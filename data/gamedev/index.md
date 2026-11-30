@@ -49,12 +49,13 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 ## Resource table (KB, bytes/1000)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 7.2 |
+| `c64://gamedev/index` | this page | 7.8 |
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 13.4 |
 | `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 27.0 |
 | `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 17.9 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 10.1 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 6.7 |
+| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 4.4 |
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 12.9 |
 | `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 10.9 |
 | `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 13.4 |
@@ -74,6 +75,7 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 1. Choose backend: `c64_select_backend` (`vice` for fast logic/debug, `c64u` for turbo, UCI, Upic, real timing, REU preload).
 2. Small code: `c64_program` `upload_run_asm` (built-in assembler: ca65, 64tass, ACME and Kick Assembler spellings of data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives; no segments; `data/assembly/assembly-spec.md`). Larger projects: build a PRG with an external assembler (see toolchain), then `c64_program` `run_prg` (`location: "host"` uploads a PRG from the host; `location: "device"` runs one on device storage; VICE takes host paths) or `run_crt`.
 3. Verify: `c64_memory` `read_screen`, `wait_for_text`, `read`; `c64_graphics` `capture_frame` (`format: "png"`) for screenshots; `c64_input` `joystick`/`key` to drive the game.
-4. Debug (VICE only): `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`. Read `c64://vice/binary-monitor-spec` first.
-5. Hardware-only checks: turbo, UCI, Upic, SID layout, REU timing (VICE REU DMA timing differs from the Ultimate), real raster stability. Do not accept VICE timing for modern targets.
-6. Capture a frame after every hardware run.
+4. Test (VICE): `c64_test` `run_scenario` runs frame-synced input and assertions (sprite position, memory, screen text, picture hash) keyed by frame number; give the game the test hook (`c64://gamedev/test-hook`).
+5. Debug (VICE only): `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`. Read `c64://vice/binary-monitor-spec` first.
+6. Hardware-only checks: turbo, UCI, Upic, SID layout, REU timing (VICE REU DMA timing differs from the Ultimate), real raster stability. Do not accept VICE timing for modern targets.
+7. Capture a frame after every hardware run.

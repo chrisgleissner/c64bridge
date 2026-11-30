@@ -1,0 +1,382 @@
+/**
+ * VICE driver for frame-synced scenarios (exact mode).
+ *
+ * The driver owns one Binary Monitor connection for the whole run; no other monitor command
+ * interleaves. Start: reset to the BASIC prompt (or restore a snapshot), copy the PRG into RAM, arm
+ * the frame clock, type RUN or SYS. Each frame: let the CPU run until the frame-clock checkpoint
+ * stops it; the machine is then frozen while the run loop applies joystick and keyboard input and
+ * reads memory, I/O, the screen and the picture. Because input is applied only while the CPU is
+ * stopped at the frame clock, the emulated machine sees the same input at the same point of every
+ * frame, independent of host timing: two runs from the same start give the same values.
+ *
+ * VICE 3.10 has no monitor command for warp mode; the driver sets the older WarpMode resource
+ * when it exists and otherwise relies on the launch option (-warp).
+ */
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { screenLayoutFromRegisters } from "../device.js";
+import { screenCodesToAscii } from "../petscii.js";
+import { VIC_PALETTE } from "../vicBitmap.js";
+import type { ViceCheckpoint, ViceCheckpointCreateOptions, ViceDisplaySnapshot, ViceResourceValue } from "../vice/viceClient.js";
+import { visiblePicture, type BorderFrame } from "./borderProfile.js";
+import type { MachineObserver } from "./assertions.js";
+import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
+import { FrameClockTimeoutError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
+
+/** The Binary Monitor commands the driver uses; ViceClient implements it, tests pass a fake. */
+export interface ViceScenarioMonitor {
+  readonly cpuRunning: boolean;
+  setUnsolicitedHandler(handler: (type: number, frame: Buffer) => void): void;
+  decodeCheckpoint(frame: Buffer): ViceCheckpoint;
+  memGet(start: number, end: number): Promise<Buffer>;
+  memGetBank(start: number, end: number, bankId: number): Promise<Buffer>;
+  memSet(start: number, payload: Buffer): Promise<void>;
+  banksAvailable(): Promise<Array<{ readonly id: number; readonly name: string }>>;
+  checkpointCreate(options: ViceCheckpointCreateOptions): Promise<ViceCheckpoint>;
+  checkpointDelete(id: number): Promise<void>;
+  checkpointSetCondition(id: number, expression: string): Promise<void>;
+  exitMonitor(): Promise<void>;
+  joyportSet(port: 1 | 2, activeLowMask: number): Promise<void>;
+  keyboardFeed(text: string): Promise<void>;
+  resourceGet(name: string): Promise<ViceResourceValue>;
+  resourceSet(name: string, value: string | number): Promise<void>;
+  displayGet(): Promise<ViceDisplaySnapshot>;
+  undumpSnapshot(filename: string): Promise<number>;
+}
+
+export type ViceProgramSource =
+  | { readonly kind: "prg"; readonly bytes: Uint8Array }
+  | { readonly kind: "snapshot"; readonly path: string };
+
+export interface ViceScenarioOptions {
+  readonly source: ViceProgramSource;
+  readonly clock: ResolvedFrameClock;
+  /** Resets the machine and waits for READY with the CPU left stopped; resetAndWaitForBasic in production. */
+  readonly bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  /** Directory for captures, created on first use. */
+  readonly captureDirectory: () => Promise<string>;
+  readonly signal?: AbortSignal;
+  readonly firstFrameTimeoutMs?: number;
+  readonly frameTimeoutMs?: number;
+}
+
+/** VICE joyport device "I/O simulation": the only device the 0xA2 joyport command drives. */
+export const VICE_JOYPORT_IO_SIMULATION = 37;
+const BASIC_START = 0x0801;
+const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
+const DEFAULT_FRAME_TIMEOUT_MS = 5_000;
+/** Last raster line of an NTSC (6567R8) frame. */
+const NTSC_LAST_LINE = 262;
+
+/**
+ * Where the program starts: the SYS target of the first BASIC line of a PRG at $0801, or the load
+ * address of any other PRG. Undefined for a BASIC program without SYS.
+ */
+export function prgEntry(prg: Uint8Array): { load: number; entry?: number } {
+  const load = prg[0]! | (prg[1]! << 8);
+  if (load !== BASIC_START) return { load, entry: load };
+  // Line: link (2 bytes), line number (2 bytes), tokens; SYS is token $9E.
+  let index = 6;
+  while (index < prg.length && prg[index] === 0x20) index += 1;
+  if (prg[index] !== 0x9e) return { load };
+  index += 1;
+  while (index < prg.length && prg[index] === 0x20) index += 1;
+  let digits = "";
+  while (index < prg.length && prg[index]! >= 0x30 && prg[index]! <= 0x39 && digits.length < 5) digits += String.fromCharCode(prg[index++]!);
+  const entry = Number(digits);
+  return digits.length > 0 && entry <= 0xffff ? { load, entry } : { load };
+}
+
+/** SHA-256 of a picture with its size, 64 hex digits. */
+export function pictureHash(picture: BorderFrame): string {
+  const size = Buffer.alloc(4);
+  size.writeUInt16LE(picture.width, 0);
+  size.writeUInt16LE(picture.height, 2);
+  return createHash("sha256").update(size).update(picture.pixels).digest("hex");
+}
+
+export class ViceScenarioDriver implements ScenarioDriver {
+  readonly backend = "vice";
+  readonly modes: readonly ResolvedMode[] = ["exact", "tolerance"];
+  readonly observer: MachineObserver;
+
+  private readonly monitor: ViceScenarioMonitor;
+  private readonly options: ViceScenarioOptions;
+  private readonly checkpoints: number[] = [];
+  private clockCheckpoint: number | undefined;
+  private entryCheckpoint: number | undefined;
+  private stops = 0;
+  /** Frame the CPU is stopped at; -1 before the first frame-clock stop. */
+  private frame = -1;
+  private hitPending = false;
+  private wake: (() => void) | null = null;
+  private readonly savedJoyport = new Map<1 | 2, number | undefined>();
+  private savedWarp: number | undefined;
+  private banks: { ram: number; io: number } | undefined;
+  private picture: BorderFrame | undefined;
+
+  constructor(monitor: ViceScenarioMonitor, options: ViceScenarioOptions) {
+    this.monitor = monitor;
+    this.options = options;
+    const driver = this;
+    this.observer = {
+      readMemory: (address, length) => driver.readMemory(address, length),
+      readIo: (address, length) => driver.readBank("io", address, length),
+      readScreenText: () => driver.readScreenText(),
+      frameHash: async () => pictureHash(await driver.currentPicture()),
+    };
+    monitor.setUnsolicitedHandler((type, frame) => this.onEvent(type, frame));
+  }
+
+  private onEvent(type: number, frame: Buffer): void {
+    if (type === 0x11) {
+      let checkpoint: ViceCheckpoint;
+      try { checkpoint = this.monitor.decodeCheckpoint(frame); } catch { return; }
+      if (checkpoint.hit && this.checkpoints.includes(checkpoint.id)) this.hitPending = true;
+    } else if (type === 0x62 && this.hitPending) {
+      this.hitPending = false;
+      this.stops += 1;
+      this.wake?.();
+    }
+  }
+
+  async start(_plan: ScenarioPlan): Promise<void> {
+    const { source, clock } = this.options;
+    let entry: number | undefined;
+    if (source.kind === "snapshot") {
+      await this.monitor.undumpSnapshot(source.path);
+    } else {
+      const prg = source.bytes;
+      if (prg.length < 3) throw new Error("The PRG is shorter than 3 bytes.");
+      const info = prgEntry(prg);
+      if (info.load + prg.length - 2 > 0x10000) throw new Error("The PRG runs past $FFFF.");
+      if (clock.kind === "raster" && info.entry === undefined) {
+        // Without an entry point the raster clock would count from the line BASIC reaches while it runs, which varies from run to run.
+        throw new ScenarioValidationError(
+          "$.frameClock.rasterLine: the PRG is a BASIC program without SYS, so it has no entry point to start a raster clock from; use a label clock or a snapshot.",
+          "$.frameClock.rasterLine",
+        );
+      }
+      const ready = await this.options.bootToBasic();
+      if (ready.stopped) throw new Error("A checkpoint stopped the CPU during the reset; delete it and run the scenario again.");
+      if (!ready.promptOk) throw new Error("VICE did not reach the BASIC prompt after the reset.");
+      await this.monitor.memSet(info.load, Buffer.from(prg.subarray(2)));
+      if (info.load === BASIC_START) {
+        // TXTTAB, VARTAB, ARYTAB, STREND as a LOAD leaves them.
+        const end = info.load + prg.length - 2;
+        const pointers = Buffer.from([0x01, 0x08, end & 0xff, end >> 8, end & 0xff, end >> 8, end & 0xff, end >> 8]);
+        await this.monitor.memSet(0x002b, pointers);
+      }
+      entry = info.entry;
+    }
+    await this.setWarp();
+    if (clock.kind === "address") {
+      this.clockCheckpoint = await this.createCheckpoint({ start: clock.address, end: clock.address });
+    } else if (entry !== undefined && source.kind === "prg") {
+      // A raster clock counts from the program's first instruction, not from the line BASIC reached while typing RUN.
+      this.entryCheckpoint = await this.createCheckpoint({ start: entry, end: entry });
+    } else {
+      await this.armRasterClock(clock.line);
+    }
+    if (source.kind === "prg") {
+      const info = prgEntry(source.bytes);
+      await this.monitor.keyboardFeed(info.load === BASIC_START ? "RUN\r" : `SYS${info.load}\r`);
+    }
+  }
+
+  /** VICE stops at every frame clock: the frames between two calls are counted one stop at a time. */
+  async waitForFrame(frame: number): Promise<void> {
+    this.picture = undefined;
+    const { clock } = this.options;
+    if (this.entryCheckpoint !== undefined && clock.kind === "raster") {
+      // Run to the program's entry point, then arm the raster clock; not reaching the entry is a frame-0 clock failure.
+      await this.resumeUntilStop(this.firstFrameTimeoutMs(), 0, "the program's entry point was not reached");
+      await this.monitor.checkpointDelete(this.entryCheckpoint);
+      this.forget(this.entryCheckpoint);
+      this.entryCheckpoint = undefined;
+      await this.armRasterClock(clock.line);
+    }
+    while (this.frame < frame) {
+      const next = this.frame + 1;
+      const timeout = next === 0 ? this.firstFrameTimeoutMs() : this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
+      if (clock.kind === "raster" && next > 0) {
+        // Leave the line first, so the next stop is the line in the following frame.
+        await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "off-line"));
+        await this.resumeUntilStop(timeout, next);
+        await this.monitor.checkpointSetCondition(this.clockCheckpoint!, rasterCondition(clock.line, "on-line"));
+      }
+      await this.resumeUntilStop(timeout, next);
+      this.frame = next;
+    }
+  }
+
+  async applyJoystick(port: 1 | 2, activeLow: number): Promise<void> {
+    if (!this.savedJoyport.has(port)) {
+      // Attached on first use: on port 1 the device's low bits 5-7 look like held keys to the keyboard scan.
+      const resource = `JoyPort${port}Device`;
+      const current = await this.monitor.resourceGet(resource);
+      const id = current.type === "int" ? current.value : Number(current.value);
+      this.savedJoyport.set(port, Number.isFinite(id) ? id : undefined);
+      if (id !== VICE_JOYPORT_IO_SIMULATION) await this.monitor.resourceSet(resource, VICE_JOYPORT_IO_SIMULATION);
+    }
+    await this.monitor.joyportSet(port, activeLow);
+  }
+
+  async typeKeys(text: string): Promise<void> {
+    await this.monitor.keyboardFeed(text);
+  }
+
+  async capture(name: string, frame: number): Promise<string> {
+    const picture = await this.currentPicture();
+    const rgba = Buffer.alloc(picture.width * picture.height * 4);
+    for (let i = 0; i < picture.width * picture.height; i += 1) {
+      const [r, g, b] = VIC_PALETTE[picture.pixels[i]! & 0x0f]!;
+      rgba[i * 4] = r;
+      rgba[i * 4 + 1] = g;
+      rgba[i * 4 + 2] = b;
+      rgba[i * 4 + 3] = 0xff;
+    }
+    const { Jimp } = await import("jimp");
+    const png = await new Jimp({ width: picture.width, height: picture.height, data: rgba }).getBuffer("image/png");
+    const directory = await this.options.captureDirectory();
+    const file = path.join(directory, `${String(frame).padStart(6, "0")}-${name}.png`);
+    await fs.writeFile(file, png);
+    return file;
+  }
+
+  async finish(): Promise<void> {
+    const errors: unknown[] = [];
+    const attempt = async (fn: () => Promise<unknown>) => {
+      try { await fn(); } catch (error) { errors.push(error); }
+    };
+    // A stop-on-hit checkpoint left behind when the connection closes wedges VICE 3.10, so delete them first.
+    for (const id of [...this.checkpoints]) {
+      await attempt(async () => { await this.monitor.checkpointDelete(id); this.forget(id); });
+    }
+    for (const [port, device] of this.savedJoyport) {
+      await attempt(() => this.monitor.joyportSet(port, 0xff));
+      if (device !== undefined && device !== VICE_JOYPORT_IO_SIMULATION) {
+        await attempt(() => this.monitor.resourceSet(`JoyPort${port}Device`, device));
+      }
+    }
+    if (this.savedWarp !== undefined) {
+      const warp = this.savedWarp;
+      await attempt(() => this.monitor.resourceSet("WarpMode", warp));
+    }
+    this.monitor.setUnsolicitedHandler(() => {});
+    if (!this.monitor.cpuRunning) await attempt(() => this.monitor.exitMonitor());
+    if (errors.length > 0) throw errors[0];
+  }
+
+  // ------------------------------------------------------------------------------------ internals
+
+  private firstFrameTimeoutMs(): number {
+    return this.options.firstFrameTimeoutMs ?? DEFAULT_FIRST_FRAME_TIMEOUT_MS;
+  }
+
+  private async createCheckpoint(range: { start: number; end: number }): Promise<number> {
+    const checkpoint = await this.monitor.checkpointCreate({ ...range, stopOnHit: true, enabled: true, operations: { execute: true } });
+    this.checkpoints.push(checkpoint.id);
+    return checkpoint.id;
+  }
+
+  private forget(id: number): void {
+    const index = this.checkpoints.indexOf(id);
+    if (index >= 0) this.checkpoints.splice(index, 1);
+  }
+
+  private async armRasterClock(line: number): Promise<void> {
+    this.clockCheckpoint = await this.createCheckpoint({ start: 0x0000, end: 0xffff });
+    await this.monitor.checkpointSetCondition(this.clockCheckpoint, rasterCondition(line, "on-line"));
+  }
+
+  private async setWarp(): Promise<void> {
+    try {
+      const current = await this.monitor.resourceGet("WarpMode");
+      const value = current.type === "int" ? current.value : Number(current.value);
+      if (value !== 1) {
+        await this.monitor.resourceSet("WarpMode", 1);
+        this.savedWarp = value;
+      }
+    } catch {
+      // VICE 3.10 has no WarpMode resource; warp comes from the launch option.
+    }
+  }
+
+  /** Lets the CPU run until one of the run's checkpoints stops it. */
+  private async resumeUntilStop(timeoutMs: number, frame: number, reason?: string): Promise<void> {
+    const target = this.stops + 1;
+    const signal = this.options.signal;
+    signal?.throwIfAborted();
+    let cleanup = () => {};
+    const stopped = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => { cleanup(); reject(new FrameClockTimeoutError(frame, timeoutMs, reason ?? this.timeoutHint())); }, timeoutMs);
+      const abort = () => { cleanup(); reject(signal?.reason ?? new DOMException("The scenario was cancelled", "AbortError")); };
+      cleanup = () => {
+        clearTimeout(timer);
+        this.wake = null;
+        signal?.removeEventListener("abort", abort);
+      };
+      this.wake = () => { if (this.stops >= target) { cleanup(); resolve(); } };
+      signal?.addEventListener("abort", abort, { once: true });
+    });
+    stopped.catch(() => {});
+    try {
+      await this.monitor.exitMonitor();
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+    await stopped;
+  }
+
+  private timeoutHint(): string | undefined {
+    const { clock } = this.options;
+    if (clock.kind === "raster" && clock.line > NTSC_LAST_LINE) {
+      return `raster line ${clock.line} exists only on PAL (NTSC frames end at line ${NTSC_LAST_LINE})`;
+    }
+    return clock.kind === "address" ? `${clock.label} must execute once per frame` : undefined;
+  }
+
+  private async resolveBanks(): Promise<{ ram: number; io: number } | undefined> {
+    if (this.banks) return this.banks;
+    try {
+      const list = await this.monitor.banksAvailable();
+      const ram = list.find((bank) => bank.name === "ram")?.id;
+      const io = list.find((bank) => bank.name === "io")?.id;
+      if (ram !== undefined && io !== undefined) this.banks = { ram, io };
+    } catch {
+      // Without bank names the CPU view is used.
+    }
+    return this.banks;
+  }
+
+  private async readMemory(address: number, length: number): Promise<Uint8Array> {
+    return Uint8Array.from(await this.monitor.memGet(address, address + length - 1));
+  }
+
+  private async readBank(bank: "ram" | "io", address: number, length: number): Promise<Uint8Array> {
+    const banks = await this.resolveBanks();
+    if (!banks) return this.readMemory(address, length);
+    return Uint8Array.from(await this.monitor.memGetBank(address, address + length - 1, banks[bank]));
+  }
+
+  private async readScreenText(): Promise<string> {
+    const d018 = (await this.readBank("io", 0xd018, 1))[0];
+    const dd00 = (await this.readBank("io", 0xdd00, 1))[0];
+    const layout = screenLayoutFromRegisters(d018, dd00);
+    const bytes = await this.readBank("ram", layout.baseAddress, Math.min(1000, 0x10000 - layout.baseAddress));
+    return screenCodesToAscii(bytes, { columns: 40, rows: 25, charset: layout.charset });
+  }
+
+  private async currentPicture(): Promise<BorderFrame> {
+    if (this.picture) return this.picture;
+    const display = await this.monitor.displayGet();
+    if (display.bitsPerPixel !== 8 || display.pixels.length < display.debugWidth * display.debugHeight) {
+      throw new Error(`VICE returned a ${display.bitsPerPixel}-bit display; frameHash and capture need 8-bit indexed pixels.`);
+    }
+    this.picture = visiblePicture({ width: display.debugWidth, height: display.debugHeight, pixels: Uint8Array.from(display.pixels) });
+    return this.picture;
+  }
+}
