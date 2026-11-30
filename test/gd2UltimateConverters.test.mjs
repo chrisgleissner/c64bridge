@@ -97,7 +97,7 @@ test("convert_sample 16-bit stereo: little-endian interleaved PCM, control byte 
   assert.match(inc, /st_b_start_top = \$01\nst_b_start_hi = \$00\nst_b_start_mid = \$01\nst_b_start_lo = \$02\n/);
   assert.match(inc, /st_pan_l = \$00\nst_pan_r = \$0f\n/);
   assert.match(inc, /st_length_lo = \$08\n/, "both voices play the whole interleaved buffer");
-  assert.doesNotMatch(inc, /st_start_/);
+  assert.equal(/st_start_/.test(inc), false);
 });
 
 test("convert_sample resamples linearly to the divider rate and mixes stereo to mono", async () => {
