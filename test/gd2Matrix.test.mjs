@@ -138,3 +138,17 @@ test("visitEvery adds a stop at every multiple of the step up to the last frame"
   assert.deepEqual(run.trace.map((sample) => sample.frame), [0, 10, 20, 30, 40]);
   assert.equal(run.passed, true);
 });
+
+test("a fatal error ends the matrix; unavailable configurations set partial", async () => {
+  await assert.rejects(
+    runMatrix(expandAxes({ videoStandard: ["PAL", "NTSC"] }), async () => { throw new Error("restore failed"); }, (error) => error.message === "restore failed"),
+    /restore failed/,
+  );
+  const report = await runMatrix(expandAxes({ backend: ["vice", "c64u"] }), async (config) => {
+    if (config.backend === "c64u") throw new UnavailableConfiguration("pending (U64)");
+    return execute(machine());
+  });
+  assert.equal(report.partial, true);
+  const full = await runMatrix(expandAxes({ backend: ["vice"] }), () => execute(machine()));
+  assert.equal(full.partial, false);
+});

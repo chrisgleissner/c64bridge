@@ -132,7 +132,10 @@ export interface OnlyOn { readonly axis: string; readonly value: string }
 export interface DivergenceReport extends Divergence { readonly configuration: string; readonly backends: readonly [string, string] }
 
 export interface MatrixReport {
+  /** True when every configuration that ran passed, at least one ran, and no backends diverged. Unavailable configurations are not counted. */
   readonly passed: boolean;
+  /** True when a configuration was unavailable: `passed` then speaks for the configurations that ran only. */
+  readonly partial: boolean;
   readonly configurations: readonly ConfigurationReport[];
   /** Set when every failing configuration shares one value of an axis and no passing configuration has it. */
   readonly failsOnlyOn?: readonly OnlyOn[];
@@ -162,7 +165,7 @@ export function failsOnlyOn(configs: readonly MatrixConfiguration[], failing: Re
  * as a pass. With several backends, the traces of one machine configuration are compared with the
  * first backend's.
  */
-export async function runMatrix(configs: readonly MatrixConfiguration[], runOne: (config: MatrixConfiguration) => Promise<MatrixRun>): Promise<MatrixReport> {
+export async function runMatrix(configs: readonly MatrixConfiguration[], runOne: (config: MatrixConfiguration) => Promise<MatrixRun>, isFatal: (error: unknown) => boolean = () => false): Promise<MatrixReport> {
   const reports: ConfigurationReport[] = [];
   const traces = new Map<string, readonly TraceSample[]>();
   for (const config of configs) {
@@ -171,7 +174,7 @@ export async function runMatrix(configs: readonly MatrixConfiguration[], runOne:
       traces.set(config.label, run.trace);
       reports.push({ configuration: config.label, status: run.passed ? "passed" : "failed", framesRun: run.framesRun, ...(run.passed ? {} : { failed: run.failed }) });
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") throw error;
+      if ((error instanceof Error && error.name === "AbortError") || isFatal(error)) throw error;
       const reason = error instanceof Error ? error.message : String(error);
       reports.push({ configuration: config.label, status: error instanceof UnavailableConfiguration ? "unavailable" : "error", reason });
     }
@@ -198,6 +201,7 @@ export async function runMatrix(configs: readonly MatrixConfiguration[], runOne:
   const compared = new Set(configs.map((config) => config.backend)).size > 1;
   return {
     passed: reports.every((report) => report.status === "passed" || report.status === "unavailable") && divergences.length === 0 && passing.size > 0,
+    partial: reports.some((report) => report.status === "unavailable"),
     configurations: reports,
     ...(only.length > 0 ? { failsOnlyOn: only } : {}),
     ...(compared ? { divergences } : {}),

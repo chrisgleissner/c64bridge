@@ -107,3 +107,23 @@ test("real VICE: a recorded timeline replays to the same final state in 20 runs;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("real VICE: matrix over PAL/NTSC x 6581/8580 passes the sprite scenario in all four configurations", { skip: !realVice }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-matrix-"));
+  try {
+    const program = buildSpriteProgram(dir);
+    const scenarioPath = path.join(dir, "scenario.json");
+    fs.writeFileSync(scenarioPath, JSON.stringify(timeline(120, "00000000").slice(0, 2)));
+    await realViceSession({ port: 6540, display: ":140" }, async (call) => {
+      const result = await call("c64_test", {
+        op: "matrix", program, scenarioPath, frameClock: { label: "frame_tick" }, maxFrames: 60,
+        axes: { videoStandard: ["PAL", "NTSC"], sidModel: ["6581", "8580"] },
+      });
+      console.log("matrix result:", JSON.stringify(result));
+      assert.equal(result.passed, true, JSON.stringify(result));
+      assert.deepEqual(result.configurations.map((entry) => entry.status), ["passed", "passed", "passed", "passed"]);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
