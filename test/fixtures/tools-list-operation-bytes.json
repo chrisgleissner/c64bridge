@@ -153,7 +153,9 @@
     "c64_input.keyboard": 937,
     "c64_input.release_all": 116,
     "c64_input.state": 89,
-    "c64_test.run_scenario": 462
+    "c64_test.run_scenario": 240,
+    "c64_test.replay": 130,
+    "c64_test.record": 198
   },
   "tools": {
     "c64_program": 2008,

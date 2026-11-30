@@ -91,7 +91,7 @@
     {
       "name": "Test Hook",
       "uri": "c64://gamedev/test-hook",
-      "description": "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape) and its assembler include.",
+      "description": "Read before writing a game that c64_test run_scenario should drive: the test-hook contract (frame counter, joystick bytes, input tape, halt frame) and its assembler include.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",

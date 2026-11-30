@@ -13,6 +13,8 @@ import {
 } from "../src/testing/scenario.js";
 import { decodeBcd, evaluateAssert, resolveAddress } from "../src/testing/assertions.js";
 import { rasterCondition, resolveFrameClock } from "../src/testing/frameClock.js";
+import { directionsOfByte, recordScenario } from "../src/testing/recordReplay.js";
+import { buildInputTape } from "../src/testing/inputTape.js";
 import { pictureHash, prgEntry, ViceScenarioDriver, VICE_JOYPORT_IO_SIMULATION } from "../src/testing/scenarioRunnerVice.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
@@ -476,12 +478,13 @@ test("c64_test run_scenario reads a scenario file and reports its defects with t
   });
 });
 
-test("c64_test run_scenario rejects the Ultimate backends before any device access", async () => {
-  for (const platform of ["c64u", "u2"]) {
+test("c64_test rejects u2 for every operation and c64u for record, before any device access", async () => {
+  for (const [platform, op] of [["u2", "run_scenario"], ["u2", "replay"], ["u2", "record"], ["c64u", "record"]]) {
     const client = new Proxy({}, { get(_target, key) { if (key === "getAvailableBackends") return () => [platform]; throw new Error("unexpected client access"); } });
     await assert.rejects(
-      () => toolRegistry.invoke("c64_test", { op: "run_scenario" }, { ...toolContext(platform, null), client }),
-      (error) => /runs on the vice backend only/.test(error.message),
+      () => toolRegistry.invoke("c64_test", { op }, { ...toolContext(platform, null), client }),
+      (error) => new RegExp(`${op} runs on the vice`).test(error.message),
+      `${platform} ${op}`,
     );
   }
 });
@@ -497,7 +500,122 @@ test("c64://gamedev/test-hook serves the fixture include unchanged, and the incl
   assert.ok(resource.text.includes(`\`\`\`asm\n${include}\`\`\``), "the resource embeds the fixture byte for byte");
   assert.ok(include.trimEnd().split("\n").length <= 60, "at most 60 lines");
   const { symbols } = assemblyToPrgDetailed(`* = $c000\n${include}`);
-  for (const label of ["th_frame", "th_mode", "th_tape", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
+  for (const label of ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
   assert.equal(symbols.get("th_mode") - symbols.get("th_frame"), 2);
-  assert.equal(symbols.get("th_joy") - symbols.get("th_tape"), 2);
+  assert.equal(symbols.get("th_halt") - symbols.get("th_tape"), 2);
+  assert.equal(symbols.get("th_joy") - symbols.get("th_halt"), 2);
+});
+
+// ------------------------------------------------------------------------------- input tape and recording
+
+test("buildInputTape holds each state until the next change, splits runs above 255 frames and ends with a zero run", () => {
+  const actions = new Map([[3, { joy2: 0xef, keys: [], captures: [] }], [300, { joy2: 0xff, joy1: 0xfe, keys: [], captures: [] }]]);
+  const tape = [...buildInputTape(actions, 600)];
+  assert.deepEqual(tape, [
+    3, 0xff, 0xff,
+    255, 0xef, 0xff, 42, 0xef, 0xff, // frames 3 to 299: 297 frames
+    255, 0xff, 0xfe, 46, 0xff, 0xfe, // frames 300 to 600: 301 frames
+    0, 0xff, 0xff,
+  ]);
+  assert.deepEqual([...buildInputTape(new Map(), 0)], [1, 0xff, 0xff, 0, 0xff, 0xff]);
+});
+
+test("directionsOfByte lists the lines pulled low", () => {
+  assert.deepEqual(directionsOfByte(0xff), []);
+  assert.deepEqual(directionsOfByte(0xee), ["up", "fire"]);
+  assert.deepEqual(directionsOfByte(0xe0), ["up", "down", "left", "right", "fire"]);
+});
+
+/** A driver whose machine shows the port bytes in `ports[frame]` at the stop of that frame (the last entry holds on). */
+function samplingDriver(ports, { hook = false } = {}) {
+  const calls = [];
+  let frame = -1;
+  const at = () => ports[Math.min(frame, ports.length - 1)];
+  return {
+    calls,
+    backend: "vice",
+    modes: ["exact"],
+    observer: {
+      async readMemory(address) { calls.push(`mem ${address.toString(16)}`); return address === 0x10 ? Uint8Array.from(at()) : Uint8Array.from([frame & 0xff, frame >> 8]); },
+      async readIo(address) { calls.push(`io ${address.toString(16)}`); return Uint8Array.from(at()); },
+      async readScreenText() { return ""; },
+      async frameHash() { return "ab".repeat(32); },
+    },
+    async start() {},
+    async waitForFrame(next) { frame = next; },
+    async applyJoystick(port, byte) { calls.push(`joy ${port} ${byte.toString(16)}`); },
+    async typeKeys() {},
+    async capture() { return ""; },
+    async finish() { calls.push("finish"); },
+  };
+}
+
+test("recordScenario records a change seen at stop N at frame N - 1, merges stops 0 and 1, and ends with the final state", async () => {
+  // Port 2 shows fire from the stop of frame 4 until the stop of frame 7; port 1 shows up at the stop of frame 1.
+  const ports = [[0xff, 0xff], [0xff, 0xfe], [0xff, 0xfe], [0xff, 0xfe], [0xef, 0xfe], [0xef, 0xfe], [0xef, 0xfe], [0xff, 0xfe], [0xff, 0xfe]];
+  const driver = samplingDriver(ports);
+  const result = await recordScenario(driver, { frames: 9 });
+  assert.deepEqual(result.timeline, [
+    { frame: 0, input: { joy1: ["up"] } },
+    { frame: 3, input: { joy2: ["fire"] } },
+    { frame: 6, input: { joy2: [] } },
+    { frame: 8, assert: [{ frameHash: "ab".repeat(32) }] },
+  ]);
+  assert.equal(result.finalFrame, 8);
+  assert.ok(driver.calls.every((call) => call.startsWith("io dc00") || call === "finish"), "without th_joy the CIA ports are read");
+  assert.equal(driver.calls.at(-1), "finish");
+  parseTimeline(result.timeline, 9);
+});
+
+test("recordScenario samples th_joy when the program has the hook, adds th_frame to the final state, and applies the stimulus after sampling", async () => {
+  const driver = samplingDriver([[0xff, 0xff], [0xef, 0xff]]);
+  const symbols = new Map([["th_joy", 0x10], ["th_frame", 0x20]]);
+  const stimulus = parseTimeline([{ frame: 0, input: { joy2: ["fire"] } }, { frame: 5, input: { joy2: [] } }], 10);
+  const result = await recordScenario(driver, { frames: 3, symbols, stimulus });
+  assert.deepEqual(result.timeline[0], { frame: 0, input: { joy2: ["fire"] } });
+  assert.deepEqual(result.timeline.at(-1), { frame: 2, assert: [{ memory: { at: "th_frame", type: "u16", equals: 2 } }, { frameHash: "ab".repeat(32) }] });
+  assert.deepEqual(driver.calls.filter((call) => call.startsWith("joy")), ["joy 2 ef"], "only the stimulus before the last stop is applied");
+  await assert.rejects(
+    () => recordScenario(driver, { frames: 3, stimulus: parseTimeline([{ frame: 1, assert: [{ frameHash: "abcdabcd" }] }], 10) }),
+    (error) => error instanceof ScenarioValidationError && error.path === "$.timeline[0]",
+  );
+});
+
+test("c64_test record writes a timeline file that replay accepts", async () => {
+  await withFiles(async ({ dir, prg, lbl }) => {
+    const monitor = fakeMonitor();
+    // The CIA port registers read fire pulled low from the third stop on (both ports in this fake).
+    let stops = 0;
+    const exit = monitor.exitMonitor;
+    monitor.exitMonitor = async () => { await exit(); stops += 1; };
+    monitor.memGetBank = async (start, end) => Buffer.alloc(end - start + 1, stops >= 3 ? 0xef : 0xff);
+    const outputPath = path.join(dir, "out", "recorded.json");
+    const args = { op: "record", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, frames: 6, outputPath };
+    const result = await toolRegistry.invoke("c64_test", args, toolContext("vice", monitor));
+    assert.equal(result.isError, undefined, JSON.stringify(result.content));
+    const data = result.structuredContent.data;
+    assert.deepEqual(Object.keys(data).sort(), ["finalFrame", "finalHash", "frames", "outputPath", "steps"]);
+    const timeline = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+    assert.deepEqual(timeline[0], { frame: 1, input: { joy1: ["fire"], joy2: ["fire"] } });
+    assert.equal(timeline.at(-1).frame, 5);
+    const replay = await toolRegistry.invoke(
+      "c64_test",
+      { op: "replay", program: args.program, frameClock: args.frameClock, timelinePath: outputPath, maxFrames: 6 },
+      toolContext("vice", fakeMonitor()),
+    );
+    assert.equal(replay.isError, undefined, JSON.stringify(replay.content));
+    // The fake picture is one constant colour in both runs, so the recorded final hash matches.
+    assert.equal(replay.structuredContent.data.passed, true, JSON.stringify(replay.structuredContent.data.failed));
+    assert.equal(replay.structuredContent.data.mode, "exact");
+    const again = await toolRegistry.invoke("c64_test", args, toolContext("vice", fakeMonitor()));
+    assert.equal(again.isError, true);
+    assert.match(again.content[0].text, /exists; pass overwrite: true/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(outputPath, "utf8")), timeline, "the existing file is untouched");
+    const replaced = await toolRegistry.invoke("c64_test", { ...args, overwrite: true }, toolContext("vice", fakeMonitor()));
+    assert.equal(replaced.isError, undefined, JSON.stringify(replaced.content));
+    assert.deepEqual(fs.readdirSync(path.dirname(outputPath)), ["recorded.json"], "no temporary file is left");
+    const bothSources = await toolRegistry.invoke("c64_test", { ...args, overwrite: true, timeline: [{ frame: 1, capture: { name: "x" } }] }, toolContext("vice", fakeMonitor()));
+    assert.equal(bothSources.isError, true);
+    assert.match(bothSources.content[0].text, /stimulus holds input steps only/);
+  });
 });
