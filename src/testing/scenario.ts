@@ -371,6 +371,10 @@ export interface RunScenarioOptions {
   readonly signal?: AbortSignal;
   readonly symbols?: ReadonlyMap<string, number>;
   readonly onFrame?: (frame: number, lastFrame: number) => void;
+  /** Also stops at every multiple of this many frames up to the last frame, so that `onVisit` sees a dense trace. */
+  readonly visitEvery?: number;
+  /** Called after each visited frame has stopped at the frame clock, before inputs and asserts of that frame. */
+  readonly onVisit?: (frame: number, observer: MachineObserver) => Promise<void>;
 }
 
 export function resolveMode(requested: ScenarioMode | undefined, supported: readonly ResolvedMode[], backend: string): ResolvedMode {
@@ -391,7 +395,13 @@ interface PendingAssert {
 /** Runs the plan on the driver. Assertion failures are results; driver errors propagate after finish. */
 export async function runScenario(steps: readonly Step[], driver: ScenarioDriver, options: RunScenarioOptions): Promise<ScenarioResult> {
   const mode = resolveMode(options.mode, driver.modes, driver.backend);
-  const plan = planScenario(steps, mode, options.maxFrames);
+  let plan = planScenario(steps, mode, options.maxFrames);
+  if (options.visitEvery !== undefined) {
+    const every = Math.max(1, Math.floor(options.visitEvery));
+    const visited = new Set(plan.frames);
+    for (let frame = 0; frame <= plan.lastFrame; frame += every) visited.add(frame);
+    plan = { ...plan, frames: [...visited].sort((a, b) => a - b) };
+  }
   const symbols = options.symbols ?? new Map<string, number>();
   const failed: ScenarioFailure[] = [];
   const captures: string[] = [];
@@ -427,6 +437,7 @@ export async function runScenario(steps: readonly Step[], driver: ScenarioDriver
       }
       framesRun = frame + 1;
       options.onFrame?.(frame, plan.lastFrame);
+      await options.onVisit?.(frame, driver.observer);
       const actions = plan.actions.get(frame);
       if (actions?.joy1 !== undefined) await driver.applyJoystick(1, actions.joy1);
       if (actions?.joy2 !== undefined) await driver.applyJoystick(2, actions.joy2);
