@@ -502,7 +502,8 @@ test("c64://gamedev/test-hook serves the fixture include unchanged, and the incl
   const { symbols } = assemblyToPrgDetailed(`* = $c000\n${include}`);
   for (const label of ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
   assert.equal(symbols.get("th_mode") - symbols.get("th_frame"), 2);
-  assert.equal(symbols.get("th_joy") - symbols.get("th_tape"), 2);
+  assert.equal(symbols.get("th_halt") - symbols.get("th_tape"), 2);
+  assert.equal(symbols.get("th_joy") - symbols.get("th_halt"), 2);
 });
 
 // ------------------------------------------------------------------------------- input tape and recording
@@ -613,7 +614,7 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     const replaced = await toolRegistry.invoke("c64_test", { ...args, overwrite: true }, toolContext("vice", fakeMonitor()));
     assert.equal(replaced.isError, undefined, JSON.stringify(replaced.content));
     assert.deepEqual(fs.readdirSync(path.dirname(outputPath)), ["recorded.json"], "no temporary file is left");
-    const bothSources = await toolRegistry.invoke("c64_test", { ...args, op: "record", timeline: [{ frame: 1, capture: { name: "x" } }] }, toolContext("vice", fakeMonitor()));
+    const bothSources = await toolRegistry.invoke("c64_test", { ...args, overwrite: true, timeline: [{ frame: 1, capture: { name: "x" } }] }, toolContext("vice", fakeMonitor()));
     assert.equal(bothSources.isError, true);
     assert.match(bothSources.content[0].text, /stimulus holds input steps only/);
   });
