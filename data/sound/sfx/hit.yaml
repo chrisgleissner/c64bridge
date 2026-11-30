@@ -1,0 +1,10 @@
+# SFX preset: hit. A short low noise thud, then a falling pulse tone with its own attack (the gate is released and set again). About 13 play calls.
+effects:
+  hit:
+    priority: 10
+    steps:
+      - { freq: 260, wave: noise, adsr: [0, 4, 0, 4], filter: off, wait: 2 }
+      - { gate: false }
+      - { freq: 150, wave: pulse, pulse: 0.5, adsr: [0, 4, 6, 4], gate: true, wait: 3 }
+      - { freq: 110, wait: 3 }
+      - { gate: false, wait: 4 }

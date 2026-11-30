@@ -37,7 +37,7 @@ export type Args = {
   budgetCycles?: number; budgetBytes?: number; allowChanges?: boolean; level?: "T0" | "T1" | "A0" | "A1"; ladder?: boolean;
   songlengthsPath?: string; stilPath?: string; hvscDir?: string; hvscPath?: string; sidIdPath?: string; style?: string;
   profile?: string; root?: string; cycleBudget?: number; bars?: number; voice?: number; target?: number; bass?: number;
-  drums?: number; section?: string; after?: string; at?: number; harmony?: "arp" | "line"; instrument?: string; driverPath?: string;
+  drums?: number; section?: string; after?: string; at?: number; harmony?: "arp" | "line"; instrument?: string; driverPath?: string; sfxPreset?: string; effect?: number;
 };
 export type ArgName = keyof Args;
 
@@ -124,6 +124,8 @@ export const PROPERTIES: { [K in ArgName]-?: Schema<unknown> } = {
   cycleBudget: int(1),
   bars: int(1, 1024),
   voice: int(1, 24),
+  sfxPreset: text({ description: "shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over" }),
+  effect: int(0, 31, "Effect index."),
   target: int(1, 24),
   bass: int(1, 24),
   drums: int(1, 24),

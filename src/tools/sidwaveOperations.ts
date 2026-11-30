@@ -28,6 +28,7 @@ import { ToolError, ToolExecutionError, ToolValidationError } from "./errors.js"
 import type { ToolEffect } from "./access.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { playDefinition } from "./sidwavePlay.js";
+import { auditionSfxDefinition } from "./sidwaveSfx.js";
 import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
@@ -56,6 +57,7 @@ function fdiffSummary(diff: { equal: boolean; comparedCalls: number; differingCa
 const definitions: Definition[] = [
   playDefinition,
   renderDefinition,
+  auditionSfxDefinition,
   extractInstrumentsDefinition,
   {
     op: "formats", effect: "read", description: "List conversion formats.", optional: ["from"],

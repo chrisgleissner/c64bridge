@@ -1,0 +1,13 @@
+# SFX preset: jump. A pulse tone that glides upward. About 14 play calls.
+effects:
+  jump:
+    priority: 5
+    steps:
+      - { freq: 330, wave: pulse, pulse: 0.5, adsr: [0, 0, 13, 4] }
+      - { freq: 400 }
+      - { freq: 480 }
+      - { freq: 570 }
+      - { freq: 680 }
+      - { freq: 800 }
+      - { freq: 920, wait: 3 }
+      - { gate: false, wait: 3 }

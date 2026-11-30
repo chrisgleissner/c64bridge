@@ -1,0 +1,11 @@
+# SFX preset: shot. A short pulse blip that falls in pitch. About 8 play calls.
+effects:
+  shot:
+    priority: 8
+    steps:
+      - { freq: 2600, wave: pulse, pulse: 0.25, adsr: [0, 0, 12, 4] }
+      - { freq: 1900 }
+      - { freq: 1300 }
+      - { freq: 900 }
+      - { freq: 600, wait: 2 }
+      - { gate: false, wait: 2 }

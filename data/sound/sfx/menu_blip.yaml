@@ -1,0 +1,8 @@
+# SFX preset: menu_blip. A very short triangle tick for menu moves. About 4 play calls.
+effects:
+  menu_blip:
+    priority: 3
+    steps:
+      - { freq: A5, wave: triangle, adsr: [0, 0, 14, 2] }
+      - { freq: A5, wait: 2 }
+      - { gate: false, wait: 1 }
