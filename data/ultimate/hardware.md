@@ -184,25 +184,168 @@ UDP streams to a host. Store `Data Streams`: `Stream VIC to` (default `239.0.1.6
 - HDMI scan lines, `Analog Video Mode` and `Adjust Color Clock` change the video output only, not C64 timing. There is no second VIC, no extra video mode and no extended VIC register.
 - `Joystick Swapper`, `Mouse Mode`, `DMA Load Mimics ID:`, `Fast Reset` and `Burst Mode Patch` are launch and input settings; a program cannot read them.
 
-## Case light and keyboard LEDs (C64U)
+## Case light and keyboard LEDs (C64U) {#leds}
 
-All statements in this section are measured C64U (camera stills and video); the public source does not contain the C64U LED controller, `$D037` or the `Keyboard Lighting` category. Settings change at once through `c64_config` and are lost at power-off unless saved.
+All statements in this section are measured on a C64 Ultimate (firmware 1.2.1; camera stills and video, single LEDs on 2026-11-30); the public source does not contain the keyboard controller, `$D037` or the `Keyboard Lighting` category. Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing.
 
-| Group | Category | LEDs |
+| Group | Category | Window | LEDs | Bytes per LED |
+|---|---|---|---|---|
+| Keyboard | `Keyboard Lighting` | `$D300-$D3D4` | 71 (0-70), one per key and five under the space bar | green, red, blue |
+| Case light | `LED Strip Settings` | `$D200-$D2FB` | 84 (0-83), three strips | red, green, blue |
+
+### Writing LEDs
+
+1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated.
+2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers. Without this write the LED writes have no effect; a C64 reset clears it.
+3. LED n uses 3 bytes at window offset 3n (address column below).
+4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last.
+
+Light the `A` key (LED 34) red, from a program and over REST:
+
+```asm
+    lda #$11
+    sta $d037
+    lda #$00
+    sta $d366      ; green
+    sta $d368      ; blue
+    lda #$ff
+    sta $d367      ; red
+    sta $d3fe      ; intensity
+    sta $d3ff      ; show
+```
+
+`PUT /v1/machine:writemem?address=D037&data=11`, `...?address=D366&data=00ff00`, `...?address=D3FE&data=ff00`.
+
+A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies. The colours stay until overwritten, also after the program ends or the C64 resets. UCI and the config API have no per-LED control and no LED read-back; reading `$D200-$D3FF` after `$D037` = `$11` returns `$FF` (2026-11-20).
+
+### Keyboard: LED to key
+
+The wiring runs along the space bar from right to left (0-4), then through the rows from bottom to top, alternating in direction: 5-20 left to right, 21-36 right to left, 37-52 left to right, 53-69 right to left. Each row includes its function key.
+
+| LED | Address | Key |
 |---|---|---|
-| Case light | `LED Strip Settings` | 84: 0-29 bottom, 30-59 top, 60-83 between the key rows (from the left end of the keyboard to the function keys) |
-| Keyboard | `Keyboard Lighting` | 71 under the keys: 0-4 space bar, 70 shift lock, the rest row by row in alternating direction |
+| 0 | `$D300` | space bar, rightmost |
+| 1 | `$D303` | space bar |
+| 2 | `$D306` | space bar |
+| 3 | `$D309` | space bar |
+| 4 | `$D30C` | space bar, leftmost |
+| 5 | `$D30F` | `C=` |
+| 6 | `$D312` | `left SHIFT` |
+| 7 | `$D315` | `Z` |
+| 8 | `$D318` | `X` |
+| 9 | `$D31B` | `C` |
+| 10 | `$D31E` | `V` |
+| 11 | `$D321` | `B` |
+| 12 | `$D324` | `N` |
+| 13 | `$D327` | `M` |
+| 14 | `$D32A` | `,` |
+| 15 | `$D32D` | `.` |
+| 16 | `$D330` | `/` |
+| 17 | `$D333` | `right SHIFT` |
+| 18 | `$D336` | `CRSR down/up` |
+| 19 | `$D339` | `CRSR right/left` |
+| 20 | `$D33C` | `F7` |
+| 21 | `$D33F` | `F5` |
+| 22 | `$D342` | `RETURN` |
+| 23 | `$D345` | `=` |
+| 24 | `$D348` | `;` |
+| 25 | `$D34B` | `:` |
+| 26 | `$D34E` | `L` |
+| 27 | `$D351` | `K` |
+| 28 | `$D354` | `J` |
+| 29 | `$D357` | `H` |
+| 30 | `$D35A` | `G` |
+| 31 | `$D35D` | `F` |
+| 32 | `$D360` | `D` |
+| 33 | `$D363` | `S` |
+| 34 | `$D366` | `A` |
+| 35 | `$D369` | SHIFT LOCK (no light observed) |
+| 36 | `$D36C` | `RUN/STOP` |
+| 37 | `$D36F` | `CTRL` |
+| 38 | `$D372` | `Q` |
+| 39 | `$D375` | `W` |
+| 40 | `$D378` | `E` |
+| 41 | `$D37B` | `R` |
+| 42 | `$D37E` | `T` |
+| 43 | `$D381` | `Y` |
+| 44 | `$D384` | `U` |
+| 45 | `$D387` | `I` |
+| 46 | `$D38A` | `O` |
+| 47 | `$D38D` | `P` |
+| 48 | `$D390` | `@` |
+| 49 | `$D393` | `*` |
+| 50 | `$D396` | `↑ (up arrow)` |
+| 51 | `$D399` | `RESTORE` |
+| 52 | `$D39C` | `F3` |
+| 53 | `$D39F` | `F1` |
+| 54 | `$D3A2` | `INST/DEL` |
+| 55 | `$D3A5` | `CLR/HOME` |
+| 56 | `$D3A8` | `£` |
+| 57 | `$D3AB` | `-` |
+| 58 | `$D3AE` | `+` |
+| 59 | `$D3B1` | `0` |
+| 60 | `$D3B4` | `9` |
+| 61 | `$D3B7` | `8` |
+| 62 | `$D3BA` | `7` |
+| 63 | `$D3BD` | `6` |
+| 64 | `$D3C0` | `5` |
+| 65 | `$D3C3` | `4` |
+| 66 | `$D3C6` | `3` |
+| 67 | `$D3C9` | `2` |
+| 68 | `$D3CC` | `1` |
+| 69 | `$D3CF` | `← (left arrow)` |
+| 70 | `$D3D2` | no key: back of the case, above the gap between the key block and the function keys |
 
-- Items in both categories: `LedStrip Mode` (`Off`, `Fixed Color`, `SID Music`, `Rainbow`, `Rainbow Sparkle`, `Sparkle` (case light only), `Default`, `Programmatic`), `LedStrip Pattern`, `Strip Intensity` 0-31, `Fixed Color` (25 hues `Red` to `White`), `Color tint`, `LedStrip SID Select`, `LedStrip Auto SID Mode`. Per-LED colour needs `Programmatic`.
-- Per-LED colour with mode `Programmatic` in that category, from a C64 program or REST `writemem`:
-  1. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers (`$D2xx` case light, `$D3xx` keyboard). Without this write the LED writes have no effect; a C64 reset clears it.
-  2. In each window, LED n uses 3 bytes at offset 3n (`$xx00-$xxFB`); `$xxFE` = global intensity; any write to `$xxFF` latches and shows the colours, so write it last.
-  3. Byte order: keyboard G, R, B; case light R, G, B.
-- REST: `PUT /v1/machine:writemem?address=D037&data=11`, then `address=D300&data=<hex>` for colours and `address=D3FE&data=3000` for intensity and latch. A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies.
-- The colours stay until overwritten, also after the program ends or the C64 resets. Groups in `Programmatic` mode are not animated.
-- Keyboard hazard: after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. No action short of an Ultimate restart restored the firmware updates. The case light did not show this. Games use `Fixed Color` or `Rainbow` for the keyboard.
-- UCI and the config API have no per-LED control and no LED read-back.
-- Reading `$D200-$D3FF` after `$D037` = `$11` returns `$FF` (no read-back; a reset restores the VIC mirrors) (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20).
+### Case light: LED to position
+
+LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, both left to right (the lower strip also lights the table surface). LEDs 60-83 run left to right inside the case under the keys, from the left edge of the key block to its right end, short of the function keys; their light spreads over several keys. Columns of the two front strips are evenly spaced over the case width; the column given for 60-83 is its order, and that strip ends about four columns short of the right end.
+
+| Column (left to right) | Lower front edge | Upper front edge | Under the keys |
+|---|---|---|---|
+| 0 | 0 `$D200` | 30 `$D25A` | 60 `$D2B4` |
+| 1 | 1 `$D203` | 31 `$D25D` | 61 `$D2B7` |
+| 2 | 2 `$D206` | 32 `$D260` | 62 `$D2BA` |
+| 3 | 3 `$D209` | 33 `$D263` | 63 `$D2BD` |
+| 4 | 4 `$D20C` | 34 `$D266` | 64 `$D2C0` |
+| 5 | 5 `$D20F` | 35 `$D269` | 65 `$D2C3` |
+| 6 | 6 `$D212` | 36 `$D26C` | 66 `$D2C6` |
+| 7 | 7 `$D215` | 37 `$D26F` | 67 `$D2C9` |
+| 8 | 8 `$D218` | 38 `$D272` | 68 `$D2CC` |
+| 9 | 9 `$D21B` | 39 `$D275` | 69 `$D2CF` |
+| 10 | 10 `$D21E` | 40 `$D278` | 70 `$D2D2` |
+| 11 | 11 `$D221` | 41 `$D27B` | 71 `$D2D5` |
+| 12 | 12 `$D224` | 42 `$D27E` | 72 `$D2D8` |
+| 13 | 13 `$D227` | 43 `$D281` | 73 `$D2DB` |
+| 14 | 14 `$D22A` | 44 `$D284` | 74 `$D2DE` |
+| 15 | 15 `$D22D` | 45 `$D287` | 75 `$D2E1` |
+| 16 | 16 `$D230` | 46 `$D28A` | 76 `$D2E4` |
+| 17 | 17 `$D233` | 47 `$D28D` | 77 `$D2E7` |
+| 18 | 18 `$D236` | 48 `$D290` | 78 `$D2EA` |
+| 19 | 19 `$D239` | 49 `$D293` | 79 `$D2ED` |
+| 20 | 20 `$D23C` | 50 `$D296` | 80 `$D2F0` |
+| 21 | 21 `$D23F` | 51 `$D299` | 81 `$D2F3` |
+| 22 | 22 `$D242` | 52 `$D29C` | 82 `$D2F6` |
+| 23 | 23 `$D245` | 53 `$D29F` | 83 `$D2F9` |
+| 24 | 24 `$D248` | 54 `$D2A2` |  |
+| 25 | 25 `$D24B` | 55 `$D2A5` |  |
+| 26 | 26 `$D24E` | 56 `$D2A8` |  |
+| 27 | 27 `$D251` | 57 `$D2AB` |  |
+| 28 | 28 `$D254` | 58 `$D2AE` |  |
+| 29 | 29 `$D257` | 59 `$D2B1` |  |
+
+### What the firmware modes show
+
+Items in both categories: `LedStrip Mode` (`Off`, `Fixed Color`, `SID Music`, `Rainbow`, `Rainbow Sparkle`, `Sparkle` (case light only), `Default`, `Programmatic`), `LedStrip Pattern` (case: `SingleColor`, `Left to Right`, `Right to Left`, `Serpentine`, `Outward`; keyboard: `Single Color`, `Left to Right`, `Right to Left`, `Outward`, `Circular`), `Strip Intensity` 0-31, `Fixed Color` (25 hues `Red` to `White`), `Color tint`, `LedStrip SID Select`, `LedStrip Auto SID Mode`. Observed on the case light:
+
+| Setting | Observation |
+|---|---|
+| `SID Music` | The envelopes of voices 1, 2 and 3 of the selected UltiSID drive red, green and blue. Waveform, pitch, filter and volume had no visible effect. A physical SID does not drive the lights. |
+| `Auto SID Mode` `Enabled` | In `Fixed Color` and `Default`, a sounding voice on the selected UltiSID switches to the `SID Music` display, whether the SID player or another program plays; about 4 s of silence returns to the set mode. `Off` stays off. With the tune on a physical SID nothing changes. |
+| `Default` | A static amber, independent of `Fixed Color`. |
+| `Sparkle`, `Rainbow Sparkle` | Amber, or a rainbow, with brief bright spots. |
+| Patterns | A new colour enters at the left, the right or the centre and takes about 1 s to travel. |
+
+Keyboard hazard: after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. On the unit measured on 2026-11-30, mode changes also had no effect after a REST power-off and 60 s without power. Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours only if the program keeps control until the user restores the lighting.
 
 ## VICE versus an Ultimate
 
@@ -234,4 +377,5 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 |---|---|
 | A C64 Ultimate firmware other than 1.2.1 offers a `Turbo Control` label other than `C64U Turbo Registers` (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20) | `GET /v1/configs/U64%20Specific%20Settings/Turbo%20Control` on each C64U firmware |
 | Elite II `Programmatic` LED byte layout in `$D200-$D2FF` | camera test as in the C64U section on an Elite II |
-| An Ultimate restart ends the keyboard LED hazard | C64U: reproduce the hazard, restart the Ultimate, change `Fixed Color` |
+| What ends the keyboard LED hazard | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal |
+| `$D2xx`/`$D3xx` behaviour of `Rainbow`, `SID Music` and the sparkle modes on the keyboard | camera test on a unit whose keyboard follows the firmware modes |
