@@ -20,7 +20,6 @@ import {
   stringSchema,
   type Schema,
 } from "../schema.js";
-import type { ToolExecutionContext } from "../types.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
@@ -363,6 +362,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
     } catch (error) {
       return failure(error, "record");
     }
+  },
 };
 
 export const testModuleGroup = defineToolModule({
