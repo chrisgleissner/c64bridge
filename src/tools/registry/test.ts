@@ -39,6 +39,9 @@ import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
+import { runUnitCases, hex4, type UnitCase } from "../../testing/unit.js";
+import { assembleWithDiagnostics } from "../translation/assembler.js";
+import { assemblerHostResolvers, diagnosticsDetails } from "../programRunners.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -114,6 +117,64 @@ const runScenarioArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const MAX_UNIT_CASES = 20_000;
+const MAX_UNIT_SOURCE_CHARS = 1_000_000;
+const MAX_CYCLE_LIMIT = 10_000_000;
+
+const byteSchema = numberSchema({ integer: true, minimum: 0, maximum: 255 });
+const flagsSchema = objectSchema({
+  properties: Object.fromEntries(["c", "z", "n", "v", "d", "i"].map((key) => [key, optionalSchema(booleanSchema())])),
+  additionalProperties: false,
+});
+const memoryEntrySchema = objectSchema<{ at: number; bytes: readonly number[] }>({
+  properties: {
+    at: numberSchema({ integer: true, minimum: 0, maximum: 0xffff }),
+    bytes: arraySchema(byteSchema, { minItems: 1, maxItems: 0x10000 }),
+  },
+  required: ["at", "bytes"],
+  additionalProperties: false,
+});
+const unitStateProperties = () => ({
+  a: optionalSchema(byteSchema),
+  x: optionalSchema(byteSchema),
+  y: optionalSchema(byteSchema),
+  flags: optionalSchema(flagsSchema),
+  memory: optionalSchema(arraySchema(memoryEntrySchema, { maxItems: 64 })),
+});
+const unitCaseSchema = objectSchema({
+  properties: {
+    name: optionalSchema(stringSchema({ maxLength: 200 })),
+    in: optionalSchema(objectSchema({ properties: unitStateProperties(), additionalProperties: false })),
+    expect: optionalSchema(objectSchema({ properties: unitStateProperties(), additionalProperties: false })),
+    maxCycles: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MAX_CYCLE_LIMIT })),
+    maxStack: optionalSchema(numberSchema({ integer: true, minimum: 0, maximum: 256 })),
+  },
+  additionalProperties: false,
+});
+/** A label, "$C000", "0xC000" or a decimal address; a number is an address. */
+const entrySchema: Schema<string | number> = {
+  jsonSchema: {},
+  parse(value, path = "$.entry") {
+    if (typeof value === "number") return numberSchema({ integer: true, minimum: 0, maximum: 0xffff }).parse(value, path);
+    return stringSchema({ minLength: 1, maxLength: 256 }).parse(value, path);
+  },
+};
+
+const unitArgsSchema = objectSchema({
+  description: "Headless subroutine test",
+  properties: {
+    op: literalSchema("unit"),
+    source: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: MAX_UNIT_SOURCE_CHARS })), { type: "string" }),
+    prgPath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
+    entry: listed(entrySchema, {}),
+    cases: listed(arraySchema(unitCaseSchema, { minItems: 1, maxItems: MAX_UNIT_CASES }), { type: "array" }),
+    defaultMaxCycles: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MAX_CYCLE_LIMIT })), { type: "integer" }),
+  },
+  required: ["op", "entry", "cases"],
+  additionalProperties: false,
+});
+
 const replayArgsSchema = objectSchema({
   description: "Replay a recorded timeline",
   properties: {
@@ -147,6 +208,23 @@ interface TestOperationMap extends OperationMap {
   readonly run_scenario: Record<string, unknown>;
   readonly replay: Record<string, unknown>;
   readonly record: Record<string, unknown>;
+  readonly unit: Record<string, unknown>;
+}
+
+function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, number>): number {
+  if (typeof entry === "number") return entry;
+  const numeric = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(entry);
+  if (numeric) return parseInt(numeric[1]!, 16);
+  if (/^[0-9]{1,5}$/.test(entry)) {
+    const value = parseInt(entry, 10);
+    if (value <= 0xffff) return value;
+  }
+  const address = symbols.get(entry) ?? symbols.get(entry.replace(/^\./, ""));
+  if (address === undefined) {
+    const known = [...symbols.keys()].slice(0, 20).join(", ");
+    validation(`entry ${entry} is not a label of the program${known ? ` (labels: ${known})` : "; pass symbolsFile or an address"}.`, "$.entry");
+  }
+  return address;
 }
 
 function validation(message: string, path: string): never {
@@ -348,6 +426,49 @@ function failure(error: unknown, op: string) {
 }
 
 const handlers: OperationHandlerMap<TestOperationMap> = {
+  unit: async (args, ctx) => {
+    try {
+      const parsed = unitArgsSchema.parse(args) as {
+        source?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCase[]; defaultMaxCycles?: number;
+      };
+      if ((parsed.source === undefined) === (parsed.prgPath === undefined)) validation("Pass exactly one of source and prgPath.", "$.source");
+      let prg: Uint8Array;
+      let symbols: ReadonlyMap<string, number>;
+      if (parsed.source !== undefined) {
+        const assembled = assembleWithDiagnostics(parsed.source, assemblerHostResolvers);
+        if (!assembled.ok || !assembled.prg) {
+          throw new ToolValidationError("Assembly failed", { details: diagnosticsDetails(assembled), path: "$.source" });
+        }
+        prg = assembled.prg;
+        symbols = assembled.symbols ?? new Map();
+        if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
+      } else {
+        prg = await readHostFile(parsed.prgPath!, { maxBytes: MAX_PRG_BYTES });
+        symbols = parsed.symbolsFile !== undefined
+          ? parseSymbolFile((await readHostFile(parsed.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
+          : new Map<string, number>();
+      }
+      const entry = resolveEntry(parsed.entry, symbols);
+      let result;
+      try {
+        result = runUnitCases({
+          prg, entry, cases: parsed.cases, defaultMaxCycles: parsed.defaultMaxCycles ?? 100_000,
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        validation(error instanceof Error ? error.message : String(error), "$.cases");
+      }
+      return jsonResult(
+        { ...result, entry: hex4(entry) },
+        { success: true, passed: result.passed },
+      );
+    } catch (error) {
+      if (error instanceof ToolError) return toolErrorResult(error);
+      if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError("unit was cancelled."));
+      return unknownErrorResult(error);
+    }
+  },
   // The machine profile wraps the runner call: snapshot, apply, run, restore (also on error).
   run_scenario: async (args, ctx) => {
     const { rest, profile } = takeMachineArg(args);
@@ -429,7 +550,7 @@ export const testModuleGroup = defineToolModule({
     "Name a frame clock label the program executes once per frame (its frame interrupt).",
     "Report the failing frames with expected and observed values.",
   ],
-  supportedPlatforms: ["vice", "c64u"],
+  supportedPlatforms: ["c64u", "u2", "vice"],
   tools: [
     {
       name: "c64_test",
@@ -437,10 +558,10 @@ export const testModuleGroup = defineToolModule({
       summary: "Run, record and replay frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",
-        variants: [runScenarioArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema],
+        variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema],
       }),
-      operationEffects: { run_scenario: "write", replay: "write", record: "write" },
-      operationPlatforms: { record: ["vice"] },
+      operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write" },
+      operationPlatforms: { run_scenario: ["vice", "c64u"], replay: ["vice", "c64u"], record: ["vice"] },
       unsupportedPlatformMessage: (op, platform) => op === "record"
         ? `record runs on the vice backend only; the ${platform} path is not implemented.`
         : `${op ?? "this operation"} runs on the vice and c64u backends; the ${platform} path is not implemented.`,
