@@ -36,6 +36,7 @@ import {
 } from "../errors.js";
 import { jsonResult } from "../responses.js";
 import { sidwaveOperationEffects, sidwaveOperations } from "../sidwaveOperations.js";
+import { soundConvertOperations } from "../soundConvert.js";
 
 const audioDescriptorIndex = buildDescriptorIndex(audioModule);
 const metaDescriptorIndex = buildDescriptorIndex(metaModule);
@@ -274,6 +275,7 @@ const soundOperations: GroupedOperationConfig[] = [
     handler: async (rawArgs, ctx) => invokeModuleTool(audioModule, "record_and_analyze_audio", rawArgs, ctx),
   },
   ...sidwaveOperations.filter(({ op }) => op !== "play"),
+  ...soundConvertOperations,
 ];
 
 const soundOperationHandlers = createOperationHandlers(soundOperations);
@@ -303,6 +305,7 @@ export const soundModuleGroup = defineToolModule({
         silence_all: "write", play_sid_file: "write", play_mod_file: "write", generate: "write",
         compile_play: "write", play_preset: "write", pipeline: "write", analyze: "read", record_analyze: "read",
         ...sidwaveOperationEffects,
+        convert_sample: "write",
       },
       // Verifying a preservation bundle only reads it.
       effectOf: (op, args) => (op === "preserve" && (args as { action?: unknown }).action === "verify" ? "read" : undefined),
