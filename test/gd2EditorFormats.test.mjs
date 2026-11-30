@@ -273,3 +273,70 @@ test("import detects the format from content when the extension says nothing, an
   assert.equal(res.result.isError, true);
   assert.match(res.text, /not recognised/);
 });
+
+const MAP_HEAD = '<map version="1.10" orientation="orthogonal" width="1" height="1" tilewidth="8" tileheight="8">';
+const importTmx = async (dir, name, text) => {
+  fs.writeFileSync(path.join(dir, name), text);
+  return call({ op: "import", inputPath: path.join(dir, name), outputDir: path.join(dir, `o-${name}`), name: "m" });
+};
+
+test("hostile .tmx files fail quickly with validation errors", async () => {
+  const dir = tmp();
+  const cpu = (fn) => { const before = process.cpuUsage(); return fn().then((r) => ({ r, ms: (process.cpuUsage(before).user + process.cpuUsage(before).system) / 1000 })); };
+  // Over the size cap.
+  const big = await importTmx(dir, "big.tmx", `${MAP_HEAD}${" ".repeat(2 * 1024 * 1024)}</map>`);
+  assert.equal(big.result.isError, true);
+  assert.match(big.text, /larger than/);
+  // Unterminated tags and quotes, many of them, inside the cap.
+  const hostile = `${MAP_HEAD}${'<tileset firstgid="1 '.repeat(40000)}`;
+  const t1 = await cpu(() => importTmx(dir, "open.tmx", hostile));
+  assert.equal(t1.r.result.isError, true);
+  assert.ok(t1.ms < 2000, `took ${t1.ms} ms of CPU`);
+  const quotes = `${MAP_HEAD}<tileset a="${'b="'.repeat(600000)}`;
+  const t2 = await cpu(() => importTmx(dir, "quotes.tmx", quotes));
+  assert.equal(t2.r.result.isError, true);
+  assert.ok(t2.ms < 2000, `took ${t2.ms} ms of CPU`);
+});
+
+test(".tmx limits: tileset count, corrupt compressed layers and image-collection tilesets", async () => {
+  const dir = tmp();
+  await writePng(path.join(dir, "tiles.png"), 8, 8, () => 1);
+  const set = (gid) => `<tileset firstgid="${gid}" tilewidth="8" tileheight="8" columns="1"><image source="tiles.png" width="8" height="8"/></tileset>`;
+  const many = await importTmx(dir, "many.tmx", `${MAP_HEAD}${Array.from({ length: 17 }, (_, i) => set(i + 1)).join("")}<layer name="l"><data encoding="csv">1</data></layer></map>`);
+  assert.match(many.text, /more than 16 tilesets/);
+  const sixteen = await importTmx(dir, "sixteen.tmx", `${MAP_HEAD}${Array.from({ length: 16 }, (_, i) => set(i + 1)).join("")}<layer name="l"><data encoding="csv">1</data></layer></map>`);
+  assert.equal(sixteen.result.isError, undefined);
+  const bad = await importTmx(dir, "bad.tmx", `${MAP_HEAD}${set(1)}<layer name="ground"><data encoding="base64" compression="zlib">AAAA</data></layer></map>`);
+  assert.equal(bad.result.isError, true);
+  assert.match(bad.text, /Layer "ground"/);
+  const bomb = zlib.deflateSync(Buffer.alloc(1 << 20)).toString("base64");
+  const large = await importTmx(dir, "bomb.tmx", `${MAP_HEAD}${set(1)}<layer name="deep"><data encoding="base64" compression="zlib">${bomb}</data></layer></map>`);
+  assert.match(large.text, /Layer "deep"/);
+  const collection = await importTmx(dir, "coll.tmx", `${MAP_HEAD}<tileset firstgid="1" tilewidth="8" tileheight="8"><tile id="0"><image source="tiles.png" width="8" height="8"/></tile></tileset><layer name="l"><data encoding="csv">1</data></layer></map>`);
+  assert.match(collection.text, /Image-collection tilesets/);
+});
+
+test("overlay sets round trip through .spd and .spm, and errors name $.editor", async () => {
+  const dir = tmp();
+  // Black outline pixels over red and green multicolor fill, two cells.
+  await writePng(path.join(dir, "ov.png"), 48, 21, (x, y) => ((x + y) % 7 === 0 ? 0 : [2, 5][((x >> 1) + y) % 2]));
+  const base = { op: "convert_sprites", inputPath: path.join(dir, "ov.png"), mode: "multicolor", overlay: true, sharedColors: SHARED };
+  const ref = await call({ ...base, outputDir: path.join(dir, "ref"), name: "ov", editor: "spd" });
+  assert.equal(ref.data.spritesPerFrame, 2);
+  await call({ ...base, outputDir: path.join(dir, "refm"), name: "ov", editor: "spm" });
+  assert.equal(read(path.join(dir, "ref"), "ov.spd")[9 + 63] & 0x10, 0x10);
+  for (const [dirName, file] of [["ref", "ov.spd"], ["refm", "ov.spm"]]) {
+    const back = await call({ op: "import", inputPath: path.join(dir, dirName, file), outputDir: path.join(dir, `b-${file}`), name: "ov" });
+    assert.equal(back.data.frames, 2, file);
+    for (const ext of SPRITE_FILES) assert.deepEqual(read(path.join(dir, `b-${file}`), `ov.${ext}`), read(path.join(dir, "ref"), `ov.${ext}`), `${file} ${ext}`);
+  }
+  const wrong = await call({ ...base, outputDir: path.join(dir, "w"), name: "ov", editor: "ctm" });
+  assert.equal(wrong.result.isError, true);
+  assert.match(wrong.text, /\$\.editor\b/);
+});
+
+test("writeCtm refuses an empty tile set with a validation error", async () => {
+  const { writeCtm } = await import("../src/assets/charPad.js");
+  const empty = { charset: { glyphs: 0, bytes: new Uint8Array(0) }, tileWidth: 8, tileHeight: 8, colorMode: "tile", background: 0, tiles: [], map: [], mapColumns: 0, mapRows: 0 };
+  assert.throws(() => writeCtm(empty), /at least one character/);
+});

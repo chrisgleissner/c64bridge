@@ -27,6 +27,9 @@ export interface CtmWriteResult {
  * stored twice (one copy per ink); the warning names how many characters were added.
  */
 export function writeCtm(set: TileSet): CtmWriteResult {
+  if (set.charset.glyphs < 1 || set.tiles.length < 1 || set.map.length < 1) {
+    throw new ToolValidationError("A .ctm file needs at least one character, one tile and one map cell.", { path: "$.editor" });
+  }
   const perTile = (set.tileWidth / 8) * (set.tileHeight / 8);
   const warnings: string[] = [];
   const bitmaps = set.charset.bytes;
@@ -59,7 +62,7 @@ export function writeCtm(set: TileSet): CtmWriteResult {
   }
   const chars = charInk.length;
   if (chars > MAX_CHARS) {
-    throw new ToolValidationError(`The .ctm file would need ${chars} characters; a charset holds ${MAX_CHARS}. Use colorMode "tile", or reduce the number of ink colours per character.`, { path: "$.editorFormat" });
+    throw new ToolValidationError(`The .ctm file would need ${chars} characters; a charset holds ${MAX_CHARS}. Use colorMode "tile", or reduce the number of ink colours per character.`, { path: "$.editor" });
   }
   const size = HEADER_BYTES + chars * 9 + tiles.length * perTile * 2 + (set.colorMode === "tile" ? tiles.length : 0) + set.map.length * 2;
   const out = Buffer.alloc(size);

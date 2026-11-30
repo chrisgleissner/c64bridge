@@ -11,10 +11,57 @@ const fail = (message: string, details?: Record<string, unknown>): never => {
   throw new ToolValidationError(message, { path: "$.inputPath", ...(details ? { details } : {}) });
 };
 
+export const MAX_XML_BYTES = 2 * 1024 * 1024;
+export const MAX_TILESETS = 16;
+
+/** Attributes of one tag, scanned with indexOf so that an unterminated quote costs no more than one pass. */
 function attrs(source: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const match of source.matchAll(/([A-Za-z_:][\w:.-]*)\s*=\s*"([^"]*)"/g)) out[match[1]!] = match[2]!;
+  let i = 0;
+  while (i < source.length) {
+    const eq = source.indexOf("=", i);
+    if (eq < 0) break;
+    const open = source.indexOf('"', eq);
+    if (open < 0) break;
+    const close = source.indexOf('"', open + 1);
+    if (close < 0) break;
+    const key = source.slice(i, eq).trim().split(/\s+/).pop() ?? "";
+    if (key && source.slice(eq + 1, open).trim() === "") out[key] = source.slice(open + 1, close);
+    i = close + 1;
+  }
   return out;
+}
+
+interface Element {
+  readonly attr: string;
+  readonly body: string;
+}
+
+/** Elements called `name` in document order (not nested in each other), found with indexOf. */
+function elements(text: string, name: string): Element[] {
+  const found: Element[] = [];
+  let pos = 0;
+  for (;;) {
+    pos = text.indexOf(`<${name}`, pos);
+    if (pos < 0) return found;
+    const after = text.charAt(pos + name.length + 1);
+    if (!(after === " " || after === "\t" || after === "\r" || after === "\n" || after === "/" || after === ">")) {
+      pos += 1;
+      continue;
+    }
+    const end = text.indexOf(">", pos);
+    if (end < 0) return fail(`The XML has an unterminated <${name}> tag.`);
+    const attr = text.slice(pos + name.length + 1, end);
+    if (attr.endsWith("/")) {
+      found.push({ attr, body: "" });
+      pos = end + 1;
+    } else {
+      const close = text.indexOf(`</${name}>`, end + 1);
+      if (close < 0) return fail(`The XML has no closing </${name}> tag.`);
+      found.push({ attr, body: text.slice(end + 1, close) });
+      pos = close + name.length + 3;
+    }
+  }
 }
 
 const int = (value: string | undefined, key: string, min: number, max: number): number => {
@@ -33,58 +80,73 @@ interface Tileset {
   columns: number;
 }
 
-async function loadTileset(openTag: string, body: string, tmxDir: string): Promise<Tileset> {
-  let a = attrs(openTag);
+type ImageCache = Map<string, IndexedImage>;
+
+async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Promise<Tileset> {
+  let a = attrs(tag.attr);
   const firstgid = int(a.firstgid, "firstgid", 1, 0x1fffffff);
-  let inner = body;
+  let inner = tag.body;
   let baseDir = tmxDir;
   if (a.source !== undefined) {
     const tsxPath = path.join(tmxDir, a.source);
-    const text = (await readHostFile(tsxPath, { maxBytes: MAX_ASSET_FILE_BYTES })).toString("utf8");
-    const tag = /<tileset\b([^>]*)>/.exec(text);
-    if (!tag) fail(`The tileset file ${a.source} has no tileset element.`);
-    a = attrs(tag![1]!);
-    inner = text;
+    const text = (await readHostFile(tsxPath, { maxBytes: MAX_XML_BYTES })).toString("utf8");
+    const set = elements(text, "tileset")[0];
+    if (!set) fail(`The tileset file ${a.source} has no tileset element.`);
+    a = attrs(set!.attr);
+    inner = set!.body;
     baseDir = path.dirname(tsxPath);
   }
-  const image = /<image\b([^>]*)>/.exec(inner);
-  if (!image || attrs(image[1]!).source === undefined) fail("Only tilesets that use one image are supported (no collection of images).");
+  if (elements(inner, "tile").some((tile) => tile.body.includes("<image"))) {
+    fail("Image-collection tilesets (tiles with their own image) are not supported; use a tileset that cuts one image into tiles.");
+  }
+  const image = elements(inner, "image")[0];
+  if (!image || attrs(image.attr).source === undefined) fail("Only tilesets that use one image are supported (no collection of images).");
   const tileWidth = int(a.tilewidth, "tilewidth", 1, 1024);
   const tileHeight = int(a.tileheight, "tileheight", 1, 1024);
   const spacing = a.spacing ? int(a.spacing, "spacing", 0, 1024) : 0;
   const margin = a.margin ? int(a.margin, "margin", 0, 1024) : 0;
-  const picture = await loadIndexedImage(path.join(baseDir, attrs(image![1]!).source!));
+  const imagePath = path.resolve(baseDir, attrs(image!.attr).source!);
+  let picture = cache.get(imagePath);
+  if (!picture) {
+    picture = await loadIndexedImage(imagePath);
+    cache.set(imagePath, picture);
+  }
   const columns = Math.floor((picture.width - 2 * margin + spacing) / (tileWidth + spacing));
   if (columns < 1) fail("The tileset image is narrower than one tile.");
   return { firstgid, tileWidth, tileHeight, spacing, margin, image: picture, columns };
 }
 
-function decodeLayer(dataTag: string, text: string, count: number): number[] {
+function decodeLayer(layer: string, dataTag: string, text: string, count: number): number[] {
   const a = attrs(dataTag);
   let values: number[];
   if (a.encoding === "csv") {
     values = text.split(",").map((v) => Number(v.trim()));
   } else if (a.encoding === "base64") {
     let raw = Buffer.from(text.replace(/\s+/g, ""), "base64");
-    if (a.compression === "zlib") raw = zlib.inflateSync(raw, { maxOutputLength: count * 4 + 4 });
-    else if (a.compression === "gzip") raw = zlib.gunzipSync(raw, { maxOutputLength: count * 4 + 4 });
-    else if (a.compression !== undefined && a.compression !== "") fail(`Tiled layer compression "${a.compression}" is not supported (zlib, gzip and none are).`);
-    if (raw.length < count * 4) fail("The layer data is shorter than the map.");
+    try {
+      if (a.compression === "zlib") raw = zlib.inflateSync(raw, { maxOutputLength: count * 4 + 4 });
+      else if (a.compression === "gzip") raw = zlib.gunzipSync(raw, { maxOutputLength: count * 4 + 4 });
+    } catch (error) {
+      fail(`Layer "${layer}": the ${a.compression} data is corrupt or larger than the ${count} cells of the map (${error instanceof Error ? error.message : String(error)}).`);
+    }
+    if (a.compression !== undefined && !["", "zlib", "gzip"].includes(a.compression)) fail(`Tiled layer compression "${a.compression}" is not supported (zlib, gzip and none are).`);
+    if (raw.length < count * 4) fail(`Layer "${layer}": the data is shorter than the map.`);
     values = Array.from({ length: count }, (_, i) => raw.readUInt32LE(i * 4));
   } else if (a.encoding === undefined) {
-    values = [...text.matchAll(/<tile\b([^>]*)\/?>/g)].map((m) => Number(attrs(m[1]!).gid ?? 0));
+    values = elements(text, "tile").map((tile) => Number(attrs(tile.attr).gid ?? 0));
   } else {
     return fail(`Tiled layer encoding "${a.encoding}" is not supported.`);
   }
-  if (values.length < count || values.some((v) => !Number.isInteger(v) || v < 0)) fail("The layer data does not match the map size.");
+  if (values.length < count || values.some((v) => !Number.isInteger(v) || v < 0)) fail(`Layer "${layer}": the data does not match the map size.`);
   return values.slice(0, count);
 }
 
 /** Renders the visible tile layers of an orthogonal map, bottom layer first; empty cells stay transparent. */
 export async function readTmx(text: string, inputPath: string): Promise<{ image: IndexedImage; warnings: string[] }> {
-  const mapTag = /<map\b([^>]*)>/.exec(text);
-  if (!mapTag) return fail("inputPath is not a Tiled .tmx file: it has no map element.");
-  const m = attrs(mapTag[1]!);
+  if (text.length > MAX_XML_BYTES) fail(`The .tmx file is larger than ${MAX_XML_BYTES} bytes.`);
+  const mapTag = text.indexOf("<map") >= 0 ? text.slice(text.indexOf("<map"), text.indexOf(">", text.indexOf("<map")) + 1) : "";
+  if (mapTag.length < 5 || !mapTag.endsWith(">")) return fail("inputPath is not a Tiled .tmx file: it has no map element.");
+  const m = attrs(mapTag);
   if (!m.version || !/^1\.\d+$/.test(m.version)) fail(`Unsupported Tiled .tmx version ${m.version === undefined ? "(none)" : m.version}; this server reads 1.x files.`, { version: m.version });
   if ((m.orientation ?? "orthogonal") !== "orthogonal") fail(`Tiled map orientation "${m.orientation}" is not supported; only orthogonal maps are imported.`);
   if (m.infinite === "1") fail("Infinite Tiled maps are not supported.");
@@ -97,8 +159,10 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
   }
   const dir = path.dirname(inputPath);
   const tilesets: Tileset[] = [];
-  for (const match of text.matchAll(/<tileset\b([^>]*?)(?:\/>|>([\s\S]*?)<\/tileset>)/g)) {
-    tilesets.push(await loadTileset(match[1]!, match[2] ?? "", dir));
+  const cache: ImageCache = new Map();
+  for (const tag of elements(text, "tileset")) {
+    if (tilesets.length >= MAX_TILESETS) fail(`The map has more than ${MAX_TILESETS} tilesets.`);
+    tilesets.push(await loadTileset(tag, dir, cache));
   }
   if (tilesets.length === 0) fail("The map has no tileset.");
   tilesets.sort((x, y) => y.firstgid - x.firstgid);
@@ -106,12 +170,13 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
   const image: IndexedImage = { width: width * tileWidth, height: height * tileHeight, pixels };
   const warnings: string[] = [];
   let layers = 0;
-  for (const match of text.matchAll(/<layer\b([^>]*)>([\s\S]*?)<\/layer>/g)) {
-    if (attrs(match[1]!).visible === "0") continue;
-    const data = /<data\b([^>]*)>([\s\S]*?)<\/data>/.exec(match[2]!);
+  for (const layer of elements(text, "layer")) {
+    const layerAttrs = attrs(layer.attr);
+    if (layerAttrs.visible === "0") continue;
+    const data = elements(layer.body, "data")[0];
     if (!data) continue;
     layers += 1;
-    const gids = decodeLayer(data[1]!, data[2]!, width * height);
+    const gids = decodeLayer(layerAttrs.name ?? String(layers), data.attr, data.body, width * height);
     gids.forEach((raw, cell) => {
       const gid = raw & 0x1fffffff;
       if (gid === 0) return;

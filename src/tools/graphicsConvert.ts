@@ -68,7 +68,7 @@ const convertTilesArgs = objectSchema({
 });
 
 const importArgs = objectSchema({
-  description: "Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG.",
+  description: "Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors.",
   properties: {
     op: literalSchema("import"), inputPath, outputDir, name: assetName, overwrite,
   },
