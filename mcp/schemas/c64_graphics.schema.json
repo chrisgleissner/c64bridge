@@ -13,7 +13,8 @@
         "get_display_state",
         "convert_sprites",
         "convert_font",
-        "convert_tiles"
+        "convert_tiles",
+        "import"
       ],
       "description": "Selects the operation."
     },
@@ -345,6 +346,17 @@
         "null"
       ]
     },
+    "editor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "spd",
+        "spm",
+        "ctm"
+      ]
+    },
     "background": {
       "type": [
         "string",
@@ -377,6 +389,6 @@
   "required": [
     "op"
   ],
-  "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to .bin, .inc, PNG. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_tiles [write]: Image to deduplicated charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight.",
+  "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.",
   "additionalProperties": false
 }
