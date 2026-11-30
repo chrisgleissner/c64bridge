@@ -1,17 +1,20 @@
 /**
  * Ultimate 64 / C64 Ultimate driver for frame-synced scenarios, over REST.
  *
- * Exact mode needs the test hook (c64://gamedev/test-hook: labels th_frame, th_mode, th_tape). The
- * driver resets the machine, loads the PRG without starting it, writes the input tape into RAM,
- * sets th_mode to 1 and th_tape to the tape, then starts the program. The program replays the
- * tape itself, so input is exact. Assertions are placed by th_frame: the driver pauses the CPU,
- * reads th_frame, and evaluates the assertions of frame N only when it reads exactly N (the
- * machine then stands at the same point as at the frame-clock stop of frame N on VICE). When the
- * pause lands on a later frame, the run stops with a frame-clock failure that names both frames;
- * an exact result is never produced from a different frame.
+ * Exact mode needs the test hook (c64://gamedev/test-hook: labels th_frame, th_mode, th_tape,
+ * th_halt). The driver resets the machine, loads the PRG without starting it, writes the input tape
+ * into RAM, sets th_mode to 1, th_tape to the tape and th_halt to the first assertion frame, then
+ * starts the program. The program replays the tape itself, so input is exact. th_tick spins while
+ * th_frame equals th_halt; the CPU therefore stands at the start of the frame tick of frame N, the
+ * same point as the frame-clock stop of frame N on VICE, while the driver reads memory. The driver
+ * releases the CPU by writing the next assertion frame (or $FFFF) to th_halt. Only frames with
+ * assertions halt; input frames are on the tape. If th_frame is already past the target when the
+ * driver sees it, the run stops with a frame-clock failure naming both frames.
  *
  * Tolerance mode runs without the hook: joystick input goes through REST (machine:input), frames
- * are counted from the wall clock (PAL, 50.125 Hz), and each assertion takes windowFrames.
+ * are counted from the wall clock (PAL, 50.125 Hz), and each assertion takes windowFrames. When the
+ * program has th_frame, frame 0 starts at the first change of th_frame; otherwise at the moment
+ * the start command was sent, which is reported in the result notes.
  *
  * Not supported on hardware: frameHash assertions, captures and key input.
  */
@@ -19,7 +22,6 @@ import { screenLayoutFromRegisters } from "../device.js";
 import { screenCodesToAscii } from "../petscii.js";
 import type { MachineObserver } from "./assertions.js";
 import { buildInputTape } from "./inputTape.js";
-import { acquireOwnedPause, type OwnedPause } from "../tools/pauseGuard.js";
 import {
   FrameClockTimeoutError,
   JOY_DIRECTIONS,
@@ -33,7 +35,7 @@ import { prgEntry } from "./scenarioRunnerVice.js";
 
 /** The C64Client methods the driver uses; tests may wrap them. */
 export interface HardwareMachine {
-  readMemoryRaw(address: number, length: number, pinnedFacade?: unknown): Promise<Uint8Array>;
+  readMemoryRaw(address: number, length: number): Promise<Uint8Array>;
   writeMemoryRaw(address: number, bytes: Uint8Array | Buffer): Promise<void>;
   loadPrg(prg: Uint8Array | Buffer): Promise<{ success: boolean; details?: unknown }>;
   reset(): Promise<{ success: boolean; details?: unknown }>;
@@ -52,6 +54,8 @@ export interface HardwareScenarioOptions {
   readonly readyTimeoutMs?: number;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Pause between two reads of th_frame; default 5 ms. */
+  readonly pollMs?: number;
 }
 
 const PAL_FRAME_MS = 1000 / 50.125;
@@ -62,7 +66,13 @@ const READY_CODES = [0x12, 0x05, 0x01, 0x04, 0x19, 0x2e];
 /** The tape must end below the I/O area. */
 const TAPE_LIMIT = 0xd000;
 
-export const HOOK_LABELS = ["th_frame", "th_mode", "th_tape"] as const;
+export const HOOK_LABELS = ["th_frame", "th_mode", "th_tape", "th_halt"] as const;
+const DEFAULT_POLL_MS = 5;
+const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
+/** th_halt value that never halts; frames from $FFFF on cannot be halted at. */
+const NEVER_HALT = 0xffff;
+/** Address ranges of the hook labels that a tape must not overlap: label and size in bytes. */
+const HOOK_RANGES: ReadonlyArray<readonly [string, number]> = [["th_frame", 2], ["th_mode", 1], ["th_tape", 2], ["th_halt", 2], ["th_joy", 2]];
 
 export function hasTestHook(symbols: ReadonlyMap<string, number>): boolean {
   return HOOK_LABELS.every((label) => symbols.has(label));
@@ -71,7 +81,7 @@ export function hasTestHook(symbols: ReadonlyMap<string, number>): boolean {
 export class FrameMissedError extends FrameClockTimeoutError {
   constructor(frame: number, observed: number) {
     super(frame, 0);
-    this.message = `Frame ${frame} was missed: the machine was paused at th_frame ${observed}. Exact assertions are never evaluated at another frame; place the assertion later or use mode "tolerance" with windowFrames.`;
+    this.message = `Frame ${frame} was missed: th_frame already reads ${observed}. Exact assertions are never evaluated at another frame; check that th_tick halts on th_halt (c64://gamedev/test-hook) or use mode "tolerance" with windowFrames.`;
   }
 }
 
@@ -82,19 +92,21 @@ export class HardwareScenarioDriver implements ScenarioDriver {
 
   private readonly machine: HardwareMachine;
   private readonly options: HardwareScenarioOptions;
-  private readonly client: unknown;
   private mode: ResolvedMode = "tolerance";
-  private pause: OwnedPause | undefined;
-  private facade: unknown;
+  /** Assertion frames of an exact run, ascending; the CPU halts at each in turn. */
+  private targets: number[] = [];
+  /** Frame the CPU is halted at (th_halt equals th_frame), until release(). */
+  private halted: number | undefined;
+  private exactStarted = false;
   private startedAt = 0;
+  /** Facts about how frames were counted, for the result. */
+  readonly notes: string[] = [];
   private readonly held: Record<1 | 2, Set<JoyDirection>> = { 1: new Set(), 2: new Set() };
   private usedInput = false;
-  private lastRawFrame = 0;
-  private wraps = 0;
+  private progressed = false;
 
   constructor(machine: HardwareMachine, options: HardwareScenarioOptions) {
     this.machine = machine;
-    this.client = machine;
     this.options = options;
     this.modes = hasTestHook(options.symbols) ? ["exact", "tolerance"] : ["tolerance"];
     const driver = this;
@@ -126,29 +138,73 @@ export class HardwareScenarioDriver implements ScenarioDriver {
     let tape: Uint8Array | undefined;
     let tapeAddress = 0;
     if (plan.mode === "exact") {
+      this.targets = [...new Set(plan.asserts.map((entry) => entry.frame))].sort((a, b) => a - b);
+      const beyond = this.targets.find((frame) => frame >= NEVER_HALT);
+      if (beyond !== undefined) {
+        throw new ScenarioValidationError(`Exact mode on hardware halts at frames up to ${NEVER_HALT - 1}; an assertion is at frame ${beyond}.`, "$.timeline");
+      }
       tape = buildInputTape(plan.actions, plan.lastFrame);
       tapeAddress = this.options.tapeAddress ?? ((end + 0xff) & 0xff00) + 0x100;
-      if (tapeAddress + tape.length > TAPE_LIMIT) {
-        throw new ScenarioValidationError(
-          `The input tape (${tape.length} bytes at $${tapeAddress.toString(16).toUpperCase()}) does not fit below $D000; pass program.tapeAddress.`,
-          "$.program.tapeAddress",
-        );
-      }
+      this.checkTape(tapeAddress, tape.length, info.load, end, this.options.tapeAddress !== undefined);
     }
     const reset = await this.machine.reset();
     if (!reset.success) throw new Error(`The machine could not be reset: ${JSON.stringify(reset.details)}`);
     await this.waitForReady();
     const loaded = await this.machine.loadPrg(program);
     if (!loaded.success) throw new Error(`The PRG could not be loaded: ${JSON.stringify(loaded.details)}`);
+    const hasFrame = symbols.has("th_frame");
     if (tape) {
+      this.exactStarted = true;
       await this.machine.writeMemoryRaw(tapeAddress, tape);
       await this.machine.writeMemoryRaw(symbols.get("th_tape")!, Uint8Array.of(tapeAddress & 0xff, tapeAddress >> 8));
       await this.machine.writeMemoryRaw(symbols.get("th_frame")!, Uint8Array.of(0, 0));
+      await this.writeHalt(this.targets[0] ?? NEVER_HALT);
       await this.machine.writeMemoryRaw(symbols.get("th_mode")!, Uint8Array.of(1));
+    } else if (hasFrame) {
+      await this.machine.writeMemoryRaw(symbols.get("th_frame")!, Uint8Array.of(0, 0));
     }
     const typed = info.load === 0x0801 ? "RUN\r" : `SYS${info.load}\r`;
     await this.machine.injectKeyboardQueue(Buffer.from(typed, "ascii"));
     this.startedAt = this.now();
+    if (plan.mode === "tolerance") {
+      if (hasFrame) {
+        // Frame 0 starts at the first frame tick, not at the start command.
+        await this.waitForFrameChange();
+        this.startedAt = this.now();
+      } else {
+        this.notes.push("Frames are counted from the moment the start command was sent; the program starts some frames later (BASIC RUN or SYS, about 2 to 30 frames), so give assertions a windowFrames of at least that.");
+      }
+    }
+  }
+
+  /** The tape must lie in RAM above the system areas and overlap neither the PRG nor a hook label. */
+  private checkTape(address: number, length: number, load: number, end: number, explicit: boolean): void {
+    const where = "$.program.tapeAddress";
+    const hex = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
+    const fail = (message: string): never => { throw new ScenarioValidationError(`${where}: ${message}`, where); };
+    const tapeEnd = address + length;
+    if (address < 0x0400) fail(`${hex(address)} is in the zero page, stack or KERNAL work area; use $0400 or above.`);
+    if (tapeEnd > TAPE_LIMIT) fail(`the input tape (${length} bytes at ${hex(address)}) does not fit below $D000; pass program.tapeAddress.`);
+    const overlaps = (from: number, to: number) => address < to && from < tapeEnd;
+    if (overlaps(load, end)) fail(`the input tape at ${hex(address)}-${hex(tapeEnd - 1)} overlaps the PRG at ${hex(load)}-${hex(end - 1)}.`);
+    for (const [label, size] of HOOK_RANGES) {
+      const at = this.options.symbols.get(label);
+      if (at !== undefined && overlaps(at, at + size)) fail(`the input tape at ${hex(address)}-${hex(tapeEnd - 1)} overlaps ${label} (${hex(at)}).${explicit ? "" : " Pass program.tapeAddress."}`);
+    }
+  }
+
+  private async writeHalt(frame: number): Promise<void> {
+    await this.machine.writeMemoryRaw(this.options.symbols.get("th_halt")!, Uint8Array.of(frame & 0xff, frame >> 8));
+  }
+
+  /** Waits for th_frame to leave 0: the first frame tick of the program. */
+  private async waitForFrameChange(): Promise<void> {
+    const deadline = this.now() + DEFAULT_FIRST_FRAME_TIMEOUT_MS;
+    while ((await this.readFrame()) === 0) {
+      this.options.signal?.throwIfAborted();
+      if (this.now() > deadline) throw new FrameClockTimeoutError(0, DEFAULT_FIRST_FRAME_TIMEOUT_MS, "th_frame does not advance; the program must call th_tick once per frame");
+      await this.sleep(this.options.pollMs ?? DEFAULT_POLL_MS);
+    }
   }
 
   private async waitForReady(): Promise<void> {
@@ -166,16 +222,20 @@ export class HardwareScenarioDriver implements ScenarioDriver {
   }
 
   private async read(address: number, length: number): Promise<Uint8Array> {
-    return this.machine.readMemoryRaw(address, length, this.facade);
+    return this.machine.readMemoryRaw(address, length);
   }
 
-  /** th_frame, extended over the 16-bit wrap. */
   private async readFrame(): Promise<number> {
     const bytes = await this.read(this.options.symbols.get("th_frame")!, 2);
-    const raw = bytes[0]! | (bytes[1]! << 8);
-    if (raw < this.lastRawFrame - 0x8000) this.wraps += 1;
-    this.lastRawFrame = raw;
-    return this.wraps * 0x10000 + raw;
+    return bytes[0]! | (bytes[1]! << 8);
+  }
+
+  /** Lets the CPU go on from the frame it is halted at: th_halt becomes the next assertion frame, or never. */
+  private async release(): Promise<void> {
+    const at = this.halted;
+    if (at === undefined) return;
+    this.halted = undefined;
+    await this.writeHalt(this.targets.find((frame) => frame > at) ?? NEVER_HALT);
   }
 
   async waitForFrame(frame: number): Promise<void> {
@@ -184,38 +244,28 @@ export class HardwareScenarioDriver implements ScenarioDriver {
       if (wait > 0) await this.sleep(wait);
       return;
     }
-    await this.releasePause();
-    const timeout = this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
+    await this.release();
+    // Frames without assertions do not halt; their input is on the tape.
+    if (!this.targets.includes(frame)) return;
+    const timeout = this.progressed ? this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS : DEFAULT_FIRST_FRAME_TIMEOUT_MS;
     let progressAt = this.now();
     let seen = -1;
     for (;;) {
       this.options.signal?.throwIfAborted();
-      const polled = await this.readFrame();
-      if (polled !== seen) { seen = polled; progressAt = this.now(); }
-      if (polled >= frame - 1) {
-        // Hold the CPU: the frame counter read under the pause is the frame of the assertions.
-        const held = await acquireOwnedPause(this.client);
-        if (!held.result.success) throw new Error(`The machine could not be paused: ${JSON.stringify(held.result.details)}`);
-        this.pause = held;
-        this.facade = held.facade;
-        const observed = await this.readFrame();
-        if (observed === frame) return;
-        await this.releasePause();
-        if (observed > frame) throw new FrameMissedError(frame, observed);
+      const observed = await this.readFrame();
+      if (observed === frame) {
+        // th_tick spins at this frame: memory read now is the state that frames 0 to frame - 1 produced.
+        this.halted = frame;
+        this.progressed = true;
+        return;
       }
+      if (observed > frame) throw new FrameMissedError(frame, observed);
+      if (observed !== seen) { seen = observed; progressAt = this.now(); this.progressed = this.progressed || observed > 0; }
       if (this.now() - progressAt > timeout) {
         throw new FrameClockTimeoutError(frame, timeout, "th_frame does not advance; the program must call th_tick once per frame");
       }
+      await this.sleep(this.options.pollMs ?? DEFAULT_POLL_MS);
     }
-  }
-
-  private async releasePause(): Promise<void> {
-    const held = this.pause;
-    if (!held) return;
-    this.pause = undefined;
-    this.facade = undefined;
-    const released = await held.release();
-    if (!released.success) throw new Error(`The machine could not be resumed: ${JSON.stringify(released.details)}`);
   }
 
   async applyJoystick(port: 1 | 2, activeLow: number): Promise<void> {
@@ -244,7 +294,10 @@ export class HardwareScenarioDriver implements ScenarioDriver {
 
   async finish(): Promise<void> {
     const errors: unknown[] = [];
-    try { await this.releasePause(); } catch (error) { errors.push(error); }
+    // The CPU must never stay halted: th_halt goes back to "never".
+    if (this.exactStarted) {
+      try { await this.writeHalt(NEVER_HALT); } catch (error) { errors.push(error); }
+    }
     for (const port of [1, 2] as const) {
       if (!this.usedInput || this.held[port].size === 0) continue;
       try {

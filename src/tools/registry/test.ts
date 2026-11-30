@@ -59,7 +59,7 @@ const programSchema = listed(
       prgPath: optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })),
       symbolsFile: optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })),
       project: optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })),
-      tapeAddress: optionalSchema(numberSchema({ integer: true, minimum: 0x200, maximum: 0xcfff })),
+      tapeAddress: optionalSchema(numberSchema({ integer: true, minimum: 0x400, maximum: 0xcfff })),
     },
     additionalProperties: false,
   }),
@@ -119,6 +119,7 @@ const recordArgsSchema = objectSchema({
     frameClock: frameClockSchema,
     frames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     outputPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
+    overwrite: listed(optionalSchema(booleanSchema()), {}),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
   },
   required: ["op", "program", "frameClock", "frames", "outputPath"],
@@ -174,6 +175,30 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
   return { symbols, ...(prg ? { prg } : {}) };
 }
 
+/** Writes a temporary file beside the target and renames it into place; without `overwrite` an existing file is never replaced. */
+async function writeFileAtomically(target: string, text: string, overwrite: boolean): Promise<void> {
+  await fsp.mkdir(path.dirname(target), { recursive: true });
+  const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}.${Date.now()}.tmp`);
+  await fsp.writeFile(temporary, text, { flag: "wx" });
+  try {
+    if (overwrite) {
+      await fsp.rename(temporary, target);
+    } else {
+      // link fails when the target exists, so a file created since the check is not replaced.
+      try {
+        await fsp.link(temporary, target);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") validation(`outputPath ${target} exists; pass overwrite: true to replace it.`, "$.outputPath");
+        throw error;
+      }
+      await fsp.unlink(temporary);
+    }
+  } catch (error) {
+    await fsp.rm(temporary, { force: true });
+    throw error;
+  }
+}
+
 function progressReporter(ctx: ToolExecutionContext) {
   let reported = -1;
   return (frame: number, lastFrame: number) => {
@@ -186,7 +211,12 @@ function progressReporter(ctx: ToolExecutionContext) {
 const isVice = (ctx: ToolExecutionContext) => (ctx.platform?.id ?? "vice") === "vice";
 
 /** Runs a validated timeline on the active backend: VICE (exact) or an Ultimate over REST (exact with the test hook, otherwise tolerance). */
-async function execute(parsed: ScenarioRequest, ctx: ToolExecutionContext, steps: ReturnType<typeof parseTimeline>) {
+async function execute(
+  parsed: ScenarioRequest,
+  ctx: ToolExecutionContext,
+  steps: ReturnType<typeof parseTimeline>,
+  options: { skipFrameHashOnHardware?: boolean } = {},
+): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[] }> {
   const { program } = parsed;
   const clockSpec = clockSpecOf(parsed.frameClock);
   const { symbols, prg } = await loadProgram(program, true);
@@ -200,19 +230,35 @@ async function execute(parsed: ScenarioRequest, ctx: ToolExecutionContext, steps
   };
   if (!isVice(ctx)) {
     if (parsed.snapshot !== undefined) validation("snapshot is only available on the vice backend.", "$.snapshot");
+    const notes: string[] = [];
+    let hardwareSteps = steps;
+    if (options.skipFrameHashOnHardware) {
+      // A recorded timeline ends with a picture hash, which only VICE can check.
+      let skipped = 0;
+      hardwareSteps = [];
+      for (const step of steps) {
+        const kept = step.assert?.filter((entry) => !("frameHash" in entry));
+        skipped += (step.assert?.length ?? 0) - (kept?.length ?? 0);
+        const { assert: _assert, ...rest } = step;
+        const next = kept && kept.length > 0 ? { ...rest, assert: kept } : rest;
+        if (next.input || next.capture || kept?.length) hardwareSteps.push(next);
+      }
+      if (skipped > 0) notes.push(`${skipped} frameHash assertion${skipped === 1 ? "" : "s"} skipped: the picture hash can only be checked on vice.`);
+    }
     const driver = new HardwareScenarioDriver(ctx.client as never, {
       program: prg!,
       symbols,
       ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
-    return runScenario(steps, driver, common);
+    const result = await runScenario(hardwareSteps, driver, common);
+    return { result, notes: [...notes, ...driver.notes] };
   }
   const clock = resolveFrameClock(clockSpec, symbols);
   const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
   if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
   let captureDirectory: Promise<string> | undefined;
-  return ctx.client.viceExclusiveMonitor(async (client, tools) => {
+  const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
     // The run starts a program: labels of an earlier program no longer apply.
     if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
     const driver = new ViceScenarioDriver(client, {
@@ -224,9 +270,10 @@ async function execute(parsed: ScenarioRequest, ctx: ToolExecutionContext, steps
     });
     return runScenario(steps, driver, common);
   });
+  return { result, notes: [] };
 }
 
-function scenarioResult(result: Awaited<ReturnType<typeof runScenario>>, verbose: boolean | undefined) {
+function scenarioResult({ result, notes }: { result: Awaited<ReturnType<typeof runScenario>>; notes: string[] }, verbose: boolean | undefined) {
   return jsonResult(
     {
       passed: result.passed,
@@ -234,6 +281,7 @@ function scenarioResult(result: Awaited<ReturnType<typeof runScenario>>, verbose
       framesRun: result.framesRun,
       failed: result.failed,
       captures: result.captures,
+      ...(notes.length > 0 ? { notes } : {}),
       ...(verbose ? { steps: result.steps } : {}),
     },
     { success: true, passed: result.passed },
@@ -271,7 +319,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       const parsed = replayArgsSchema.parse(args) as ScenarioRequest;
       clockSpecOf(parsed.frameClock);
       const steps = await loadTimeline(parsed, parsed.maxFrames);
-      return scenarioResult(await execute({ ...parsed, mode: "auto" }, ctx, steps), parsed.verbose);
+      return scenarioResult(await execute({ ...parsed, mode: "auto" }, ctx, steps, { skipFrameHashOnHardware: true }), parsed.verbose);
     } catch (error) {
       return failure(error, "replay");
     }
@@ -279,10 +327,13 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
   record: async (args, ctx) => {
     try {
       const parsed = recordArgsSchema.parse(args) as {
-        program: ProgramArg; frameClock: FrameClockArg; frames: number; outputPath: string; timeline?: unknown[];
+        program: ProgramArg; frameClock: FrameClockArg; frames: number; outputPath: string; overwrite?: boolean; timeline?: unknown[];
       };
       const clockSpec = clockSpecOf(parsed.frameClock);
       const outputPath = resolveHostPath(parsed.outputPath, { purpose: "write" });
+      if (parsed.overwrite !== true && fs.existsSync(outputPath)) {
+        validation(`outputPath ${parsed.outputPath} exists; pass overwrite: true to replace it.`, "$.outputPath");
+      }
       const stimulus = parsed.timeline === undefined ? undefined : parseTimeline(parsed.timeline, parsed.frames);
       const { symbols, prg } = await loadProgram(parsed.program, true);
       const clock = resolveFrameClock(clockSpec, symbols);
@@ -304,8 +355,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
           onFrame: progressReporter(ctx),
         });
       });
-      await fsp.mkdir(path.dirname(outputPath), { recursive: true });
-      await fsp.writeFile(outputPath, `${JSON.stringify(recorded.timeline, null, 1)}\n`);
+      await writeFileAtomically(outputPath, `${JSON.stringify(recorded.timeline, null, 1)}\n`, parsed.overwrite === true);
       return jsonResult(
         { outputPath, frames: recorded.framesRun, steps: recorded.timeline.length, finalFrame: recorded.finalFrame, finalHash: recorded.finalHash },
         { success: true },

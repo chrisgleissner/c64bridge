@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { Cpu6502 } from "../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { HardwareScenarioDriver } from "../src/testing/scenarioRunnerHardware.js";
-import { parseTimeline, runScenario } from "../src/testing/scenario.js";
+import { ScenarioValidationError, parseTimeline, runScenario } from "../src/testing/scenario.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { context, withMocks } from "./helpers/gd2Mocks.mjs";
 
@@ -31,43 +31,50 @@ function buildProgram(withHook = true) {
 }
 
 /**
- * A client whose reads of th_frame advance the model by `perRead` frames while the machine runs; the
- * model stands still while the mock reports the machine paused.
+ * A client whose reads of th_frame let the model run `perRead` frames while the machine runs. Each
+ * frame calls the real th_tick of the fixture on the mock's RAM, which spins while th_frame equals
+ * th_halt: a call that does not return is a halted CPU. With `ignoreHalt` the model is a program
+ * whose frame tick does not halt.
  */
-function steppedClient(client, c64u, symbols, { perRead = 1 } = {}) {
+function steppedClient(client, c64u, symbols, { perRead = 1, ignoreHalt = false } = {}) {
   const memory = c64u.state.memory;
   const cpu = new Cpu6502(memory);
   const frameAddress = symbols.get("th_frame");
-  const poll = symbols.get("th_poll");
   const tick = () => {
-    const frame = (memory[frameAddress] | (memory[frameAddress + 1] << 8)) + 1;
-    memory[frameAddress] = frame & 0xff;
-    memory[frameAddress + 1] = frame >> 8;
-    cpu.call(poll);
+    if (ignoreHalt) {
+      const frame = (memory[frameAddress] | (memory[frameAddress + 1] << 8)) + 1;
+      memory[frameAddress] = frame & 0xff;
+      memory[frameAddress + 1] = frame >> 8;
+    } else {
+      cpu.sp = 0xff;
+      try { cpu.call(symbols.get("th_tick"), {}, 100); } catch { return false; }
+    }
+    cpu.sp = 0xff;
+    cpu.call(symbols.get("th_poll"));
     if ((memory[symbols.get("th_joy")] & 0x10) === 0) {
       const x = memory[0xd000] + 1;
       memory[0xd000] = x & 0xff;
       if (x > 0xff) memory[0xd010] ^= 1;
     }
+    return true;
   };
   memory[0xd000] = 24;
   memory[0xd015] = 1;
-  const stats = { steps: 0 };
   const proxy = new Proxy(client, {
     get(target, key) {
       if (key === "readMemoryRaw") {
-        return (address, length, facade) => {
-          if (address === frameAddress && !c64u.state.paused && memory[symbols.get("th_mode")] !== undefined) {
-            for (let i = 0; i < perRead; i += 1) { tick(); stats.steps += 1; }
+        return (address, length) => {
+          if (address === frameAddress) {
+            for (let i = 0; i < perRead; i += 1) if (!tick()) break;
           }
-          return target.readMemoryRaw(address, length, facade);
+          return target.readMemoryRaw(address, length);
         };
       }
       const value = target[key];
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
-  return { proxy, stats };
+  return { proxy };
 }
 
 /** Fire from frame 10 to 99 and from `secondPress` on, as in the VICE run of gd2ScenarioVice.test.mjs. */
@@ -100,7 +107,9 @@ test("c64u mock: the test-hook program passes the 300-frame scenario in exact mo
       assert.equal(data.steps.length, 6);
       // The driver wrote the tape and set the mode; it paused to read and resumed at the end.
       assert.equal(c64u.state.memory[built.symbols.get("th_mode")], 1, "th_mode was set (the hook sets it to 0 only at the tape end)");
-      assert.equal(c64u.state.paused, false, "the machine runs again");
+      assert.ok(!c64u.state.lastPause, "the machine was never paused: th_halt holds the CPU");
+      const halt = built.symbols.get("th_halt");
+      assert.deepEqual([c64u.state.memory[halt], c64u.state.memory[halt + 1]], [0xff, 0xff], "th_halt is released at the end");
       assert.equal(c64u.state.resets, 1);
       assert.equal(c64u.state.loadCount, 1);
     });
@@ -126,11 +135,11 @@ test("c64u mock: shifting one input step by one frame fails the assertion at fra
   }
 });
 
-test("c64u mock: an assertion frame that the pause cannot hit is a frame-clock failure, never evaluated at another frame", async () => {
+test("c64u mock: a program whose frame tick ignores th_halt gives a frame-clock failure, never evaluated at another frame", async () => {
   const built = buildProgram();
   try {
     await withMocks("c64u", async (client, _vice, c64u) => {
-      const { proxy } = steppedClient(client, c64u, built.symbols, { perRead: 3 });
+      const { proxy } = steppedClient(client, c64u, built.symbols, { perRead: 3, ignoreHalt: true });
       const result = await toolRegistry.invoke("c64_test", {
         op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 100,
         timeline: [{ frame: 50, assert: [{ sprite: { index: 0, x: 24 } }] }],
@@ -138,9 +147,10 @@ test("c64u mock: an assertion frame that the pause cannot hit is a frame-clock f
       const data = result.structuredContent.data;
       assert.equal(data.passed, false);
       assert.deepEqual(data.failed.map((entry) => entry.kind), ["frameClock", "sprite"]);
-      assert.match(data.failed[0].observed, /Frame 50 was missed: the machine was paused at th_frame 51/);
+      assert.match(data.failed[0].observed, /Frame 50 was missed: th_frame already reads 51/);
       assert.equal(data.failed[1].observed, "not reached", "the assertion has no observation of its own");
-      assert.equal(c64u.state.paused, false);
+      const halt = built.symbols.get("th_halt");
+      assert.deepEqual([c64u.state.memory[halt], c64u.state.memory[halt + 1]], [0xff, 0xff], "th_halt is released after the failure");
     });
   } finally {
     fs.rmSync(built.dir, { recursive: true, force: true });
@@ -220,6 +230,125 @@ test("c64u: mode exact needs the hook labels; frameHash, captures and key input 
         assert.match(result.content[0].text, pattern);
       }
       assert.equal(c64u.state.resets, 0, "no reset was sent");
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: assertions at frame 0 and only at assertion frames halt the CPU; the halt matches the VICE stop", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const halts = [];
+      const halt = built.symbols.get("th_halt");
+      const spy = new Proxy(proxy, {
+        get(target, key) {
+          if (key === "writeMemoryRaw") {
+            return (address, bytes) => {
+              if (address === halt) halts.push(bytes[0] | (bytes[1] << 8));
+              return target.writeMemoryRaw(address, bytes);
+            };
+          }
+          const value = target[key];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const result = await toolRegistry.invoke("c64_test", {
+        op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 100,
+        timeline: [
+          { frame: 0, assert: [{ memory: { at: "th_frame", type: "u16", equals: 0 } }, { sprite: { index: 0, x: 24 } }] },
+          { frame: 5, input: { joy2: ["fire"] } },
+          { frame: 20, assert: [{ sprite: { index: 0, x: 39 } }] },
+          { frame: 20, assert: [{ memory: { at: "th_frame", type: "u16", equals: 20 } }] },
+        ],
+      }, context(spy, "c64u"));
+      const data = result.structuredContent.data;
+      assert.equal(data.passed, true, JSON.stringify(data.failed));
+      // First target before the start, the next target at the release after frame 0, then never when the run ends.
+      assert.deepEqual(halts, [0, 20, 0xffff]);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u: tapeAddress below $0400, over the PRG or over a hook label is refused before the machine is touched", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      for (const [address, pattern] of [
+        [0x0200, /below minimum/],
+        [0xc000, /overlaps the PRG/],
+      ]) {
+        const result = await toolRegistry.invoke("c64_test", {
+          op: "run_scenario", program: { ...built.program, tapeAddress: address }, frameClock: { label: "frame_tick" }, maxFrames: 10,
+          timeline: [{ frame: 1, assert: [{ memory: { at: "th_frame", type: "u16", min: 0 } }] }],
+        }, context(client, "c64u"));
+        assert.equal(result.isError, true, String(address));
+        assert.match(result.content[0].text, pattern);
+      }
+      // A label that lies outside the PRG (data after its end).
+      const symbols = new Map(built.symbols).set("th_joy", 0xc800);
+      const driver = new HardwareScenarioDriver(client, { program: fs.readFileSync(built.prgPath), symbols, tapeAddress: 0xc7fe });
+      await assert.rejects(
+        () => runScenario(parseTimeline([{ frame: 1, assert: [{ memory: { at: "th_frame", type: "u16", min: 0 } }] }], 10), driver, { maxFrames: 10, symbols }),
+        (error) => error instanceof ScenarioValidationError && /overlaps th_joy/.test(error.message),
+      );
+      assert.equal(c64u.state.resets, 0);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: replay skips frameHash assertions with a note; run_scenario refuses them", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const file = path.join(built.dir, "recorded.json");
+      fs.writeFileSync(file, JSON.stringify([
+        { frame: 3, input: { joy2: ["fire"] } },
+        { frame: 20, assert: [{ memory: { at: "th_frame", type: "u16", equals: 20 } }, { frameHash: "abcdabcd" }] },
+        { frame: 21, assert: [{ frameHash: "abcdabcd" }] },
+      ]));
+      const result = await toolRegistry.invoke("c64_test", {
+        op: "replay", program: built.program, frameClock: { label: "frame_tick" }, timelinePath: file, maxFrames: 30,
+      }, context(proxy, "c64u"));
+      const data = result.structuredContent.data;
+      assert.equal(data.passed, true, JSON.stringify(data.failed));
+      assert.equal(data.mode, "exact");
+      assert.deepEqual(data.notes, ["2 frameHash assertions skipped: the picture hash can only be checked on vice."]);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: tolerance mode reports where frame 0 starts: the first th_frame change with the hook, the start command without it", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      let time = 0;
+      const driver = new HardwareScenarioDriver(proxy, {
+        program: fs.readFileSync(built.prgPath), symbols: built.symbols, now: () => time, sleep: async (ms) => { time += ms; },
+      });
+      const result = await runScenario(parseTimeline([{ frame: 2, assert: [{ memory: { at: "th_halt", type: "u16", equals: 0xffff } }] }], 10), driver, { maxFrames: 10, mode: "tolerance", symbols: built.symbols });
+      assert.equal(result.mode, "tolerance");
+      assert.equal(result.passed, true, JSON.stringify(result.failed));
+      assert.deepEqual(driver.notes, []);
+    });
+    await withMocks("c64u", async (client) => {
+      let time = 0;
+      const driver = new HardwareScenarioDriver(client, {
+        program: fs.readFileSync(built.prgPath), symbols: new Map(), now: () => time, sleep: async (ms) => { time += ms; },
+      });
+      await runScenario(parseTimeline([{ frame: 1, assert: [{ memory: { at: "$0400", type: "u8", min: 0 } }] }], 10), driver, { maxFrames: 10 });
+      assert.equal(driver.notes.length, 1);
+      assert.match(driver.notes[0], /counted from the moment the start command was sent/);
     });
   } finally {
     fs.rmSync(built.dir, { recursive: true, force: true });

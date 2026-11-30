@@ -500,7 +500,7 @@ test("c64://gamedev/test-hook serves the fixture include unchanged, and the incl
   assert.ok(resource.text.includes(`\`\`\`asm\n${include}\`\`\``), "the resource embeds the fixture byte for byte");
   assert.ok(include.trimEnd().split("\n").length <= 60, "at most 60 lines");
   const { symbols } = assemblyToPrgDetailed(`* = $c000\n${include}`);
-  for (const label of ["th_frame", "th_mode", "th_tape", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
+  for (const label of ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
   assert.equal(symbols.get("th_mode") - symbols.get("th_frame"), 2);
   assert.equal(symbols.get("th_joy") - symbols.get("th_tape"), 2);
 });
@@ -606,6 +606,13 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     // The fake picture is one constant colour in both runs, so the recorded final hash matches.
     assert.equal(replay.structuredContent.data.passed, true, JSON.stringify(replay.structuredContent.data.failed));
     assert.equal(replay.structuredContent.data.mode, "exact");
+    const again = await toolRegistry.invoke("c64_test", args, toolContext("vice", fakeMonitor()));
+    assert.equal(again.isError, true);
+    assert.match(again.content[0].text, /exists; pass overwrite: true/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(outputPath, "utf8")), timeline, "the existing file is untouched");
+    const replaced = await toolRegistry.invoke("c64_test", { ...args, overwrite: true }, toolContext("vice", fakeMonitor()));
+    assert.equal(replaced.isError, undefined, JSON.stringify(replaced.content));
+    assert.deepEqual(fs.readdirSync(path.dirname(outputPath)), ["recorded.json"], "no temporary file is left");
     const bothSources = await toolRegistry.invoke("c64_test", { ...args, op: "record", timeline: [{ frame: 1, capture: { name: "x" } }] }, toolContext("vice", fakeMonitor()));
     assert.equal(bothSources.isError, true);
     assert.match(bothSources.content[0].text, /stimulus holds input steps only/);
