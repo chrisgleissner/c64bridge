@@ -1,0 +1,227 @@
+// Roadmap T1 (c) on the c64u mock backend: the test-hook program passes the scenario in exact mode.
+// The mock runs no 6502 code, so the test steps a small machine model between REST requests: the
+// real th_poll routine of the fixture runs on the mock's RAM through the sidwave CPU emulator, and the
+// sprite logic of sprite.asm (X + 1 per frame while fire is held on port 2) is modelled in JavaScript.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Cpu6502 } from "../node_modules/sidwave/dist/sidwaveEmulator.js";
+import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
+import { HardwareScenarioDriver } from "../src/testing/scenarioRunnerHardware.js";
+import { parseTimeline, runScenario } from "../src/testing/scenario.js";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { context, withMocks } from "./helpers/gd2Mocks.mjs";
+
+const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "gd2");
+
+/** sprite.asm with the hook inlined, assembled at $C000 (the mock mirrors the firmware's BASIC relink at $0801). */
+function buildProgram(withHook = true) {
+  const hook = fs.readFileSync(path.join(fixtures, "testhook", "testhook.asm"), "utf8");
+  const source = fs.readFileSync(path.join(fixtures, "scenario", "sprite.asm"), "utf8")
+    .replace('.include "../testhook/testhook.asm"', hook);
+  const result = assemblyToPrgDetailed(`* = $c000\n${source}`);
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? "/tmp"), "c64bridge-gd2-hw-"));
+  const prgPath = path.join(dir, "sprite.prg");
+  const symbolsFile = path.join(dir, "sprite.lbl");
+  fs.writeFileSync(prgPath, result.prg);
+  fs.writeFileSync(symbolsFile, [...result.symbols].map(([name, address]) => `al C:${address.toString(16).padStart(4, "0")} .${name}`).join("\n"));
+  return { dir, prgPath, symbolsFile, symbols: result.symbols, program: withHook ? { prgPath, symbolsFile } : { prgPath } };
+}
+
+/**
+ * A client whose reads of th_frame advance the model by `perRead` frames while the machine runs; the
+ * model stands still while the mock reports the machine paused.
+ */
+function steppedClient(client, c64u, symbols, { perRead = 1 } = {}) {
+  const memory = c64u.state.memory;
+  const cpu = new Cpu6502(memory);
+  const frameAddress = symbols.get("th_frame");
+  const poll = symbols.get("th_poll");
+  const tick = () => {
+    const frame = (memory[frameAddress] | (memory[frameAddress + 1] << 8)) + 1;
+    memory[frameAddress] = frame & 0xff;
+    memory[frameAddress + 1] = frame >> 8;
+    cpu.call(poll);
+    if ((memory[symbols.get("th_joy")] & 0x10) === 0) {
+      const x = memory[0xd000] + 1;
+      memory[0xd000] = x & 0xff;
+      if (x > 0xff) memory[0xd010] ^= 1;
+    }
+  };
+  memory[0xd000] = 24;
+  memory[0xd015] = 1;
+  const stats = { steps: 0 };
+  const proxy = new Proxy(client, {
+    get(target, key) {
+      if (key === "readMemoryRaw") {
+        return (address, length, facade) => {
+          if (address === frameAddress && !c64u.state.paused && memory[symbols.get("th_mode")] !== undefined) {
+            for (let i = 0; i < perRead; i += 1) { tick(); stats.steps += 1; }
+          }
+          return target.readMemoryRaw(address, length, facade);
+        };
+      }
+      const value = target[key];
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { proxy, stats };
+}
+
+/** Fire from frame 10 to 99 and from `secondPress` on, as in the VICE run of gd2ScenarioVice.test.mjs. */
+function timeline(secondPress) {
+  return [
+    { frame: 10, input: { joy2: ["fire"] } },
+    { frame: 50, assert: [{ sprite: { index: 0, x: 64 } }] },
+    { frame: 100, input: { joy2: [] } },
+    { frame: secondPress, input: { joy2: ["fire"] } },
+    { frame: 150, assert: [{ sprite: { index: 0, x: 144 } }, { memory: { at: "th_frame", type: "u16", equals: 150 } }] },
+    { frame: 300, assert: [{ sprite: { index: 0, x: 294, enabled: true } }] },
+  ];
+}
+
+const request = (program, secondPress) => ({
+  op: "run_scenario", program, frameClock: { label: "frame_tick" }, maxFrames: 301, timeline: timeline(secondPress), verbose: true,
+});
+
+test("c64u mock: the test-hook program passes the 300-frame scenario in exact mode; the tape drives the input", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const result = await toolRegistry.invoke("c64_test", request(built.program, 120), context(proxy, "c64u"));
+      assert.equal(result.isError, undefined, JSON.stringify(result.content));
+      const data = result.structuredContent.data;
+      assert.equal(data.mode, "exact");
+      assert.equal(data.passed, true, JSON.stringify(data.failed));
+      assert.equal(data.framesRun, 301);
+      assert.equal(data.steps.length, 6);
+      // The driver wrote the tape and set the mode; it paused to read and resumed at the end.
+      assert.equal(c64u.state.memory[built.symbols.get("th_mode")], 1, "th_mode was set (the hook sets it to 0 only at the tape end)");
+      assert.equal(c64u.state.paused, false, "the machine runs again");
+      assert.equal(c64u.state.resets, 1);
+      assert.equal(c64u.state.loadCount, 1);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: shifting one input step by one frame fails the assertion at frame 150", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const result = await toolRegistry.invoke("c64_test", request(built.program, 121), context(proxy, "c64u"));
+      const data = result.structuredContent.data;
+      assert.equal(data.passed, false);
+      assert.deepEqual(data.failed.find((entry) => entry.frame === 150 && entry.kind === "sprite"), {
+        frame: 150, kind: "sprite", step: 4, expected: { x: 144 }, observed: { x: 143 },
+      });
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: an assertion frame that the pause cannot hit is a frame-clock failure, never evaluated at another frame", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols, { perRead: 3 });
+      const result = await toolRegistry.invoke("c64_test", {
+        op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 100,
+        timeline: [{ frame: 50, assert: [{ sprite: { index: 0, x: 24 } }] }],
+      }, context(proxy, "c64u"));
+      const data = result.structuredContent.data;
+      assert.equal(data.passed, false);
+      assert.deepEqual(data.failed.map((entry) => entry.kind), ["frameClock", "sprite"]);
+      assert.match(data.failed[0].observed, /Frame 50 was missed: the machine was paused at th_frame 51/);
+      assert.equal(data.failed[1].observed, "not reached", "the assertion has no observation of its own");
+      assert.equal(c64u.state.paused, false);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+/** Runs `steps` in tolerance mode on a fresh mock; the wall clock is a counter and each frame boundary crossed while sleeping runs the model. */
+async function runTolerance(built, steps, check) {
+  await withMocks("c64u", async (client, _vice, c64u) => {
+    let time = 0;
+    let frames = 0;
+    const frameMs = 1000 / 50.125;
+    const memory = c64u.state.memory;
+    const driver = new HardwareScenarioDriver(client, {
+      program: fs.readFileSync(built.prgPath),
+      symbols: new Map(),
+      now: () => time,
+      sleep: async (ms) => {
+        time += ms;
+        while ((frames + 1) * frameMs <= time + 1e-6) {
+          frames += 1;
+          if (c64u.state.inputState.joysticks.find((joystick) => joystick.port === 2)?.inputs.includes("fire")) memory[0xd000] += 1;
+        }
+      },
+    });
+    assert.deepEqual(driver.modes, ["tolerance"]);
+    memory[0xd000] = 24;
+    const result = await runScenario(parseTimeline(steps, 100), driver, { maxFrames: 100 });
+    check(result, c64u);
+  });
+}
+
+test("c64u mock: a program without the hook runs in tolerance mode over REST; windowFrames absorb the timing", async () => {
+  const built = buildProgram();
+  try {
+    // Fire is pressed at frame 10; the model moves the sprite at the end of each frame, so X is 63 at frame 49 and 64 at frame 50.
+    await runTolerance(built, [
+      { frame: 10, input: { joy2: ["fire"] } },
+      { frame: 49, assert: [{ sprite: { index: 0, x: 64 }, windowFrames: 2 }] },
+      { frame: 60, input: { joy2: [] } },
+    ], (result, c64u) => {
+      assert.equal(result.mode, "tolerance");
+      assert.equal(result.passed, true, JSON.stringify(result.failed));
+      assert.deepEqual(c64u.state.inputState.joysticks.find((joystick) => joystick.port === 2).inputs, [], "the fire line is released");
+    });
+    await runTolerance(built, [
+      { frame: 10, input: { joy2: ["fire"] } },
+      { frame: 49, assert: [{ sprite: { index: 0, x: 64 } }] },
+    ], (result, c64u) => {
+      assert.deepEqual(result.failed.map((entry) => entry.observed), [{ x: 63 }]);
+      assert.deepEqual(c64u.state.inputState.joysticks.find((joystick) => joystick.port === 2).inputs, [], "the fire line is released after the run");
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u: mode exact needs the hook labels; frameHash, captures and key input are refused before the machine is touched", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const noHook = await toolRegistry.invoke("c64_test", {
+        op: "run_scenario", program: { prgPath: built.prgPath }, frameClock: { label: "x" }, maxFrames: 10, mode: "exact",
+        timeline: [{ frame: 1, assert: [{ memory: { at: "$0400", type: "u8", min: 0 } }] }],
+      }, context(client, "c64u"));
+      assert.equal(noHook.isError, true);
+      assert.match(noHook.content[0].text, /c64u runs scenarios in tolerance mode, not exact/);
+      for (const [step, pattern] of [
+        [{ frame: 1, assert: [{ frameHash: "abcdabcd" }] }, /frameHash assertions need the vice backend/],
+        [{ frame: 1, capture: { name: "a" } }, /captures need the vice backend/],
+        [{ frame: 1, input: { key: "Y" } }, /key input is not supported on hardware/],
+      ]) {
+        const result = await toolRegistry.invoke("c64_test", {
+          op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 10, timeline: [step],
+        }, context(client, "c64u"));
+        assert.equal(result.isError, true);
+        assert.match(result.content[0].text, pattern);
+      }
+      assert.equal(c64u.state.resets, 0, "no reset was sent");
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});

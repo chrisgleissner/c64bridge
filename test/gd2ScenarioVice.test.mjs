@@ -72,3 +72,38 @@ test("real VICE: exact sprite X at frames 50, 150 and 300 in 20 identical runs; 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("real VICE: a recorded timeline replays to the same final state in 20 runs; a shifted input step does not", { skip: !realVice }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-record-"));
+  try {
+    const program = buildSpriteProgram(dir);
+    const frameClock = { label: "frame_tick" };
+    await realViceSession({ port: 6520, display: ":120" }, async (call) => {
+      const outputPath = path.join(dir, "recorded.json");
+      // The recording is stimulated through joyportSet and sampled back from th_joy, so the recorded input is what the program saw.
+      const stimulus = [{ frame: 10, input: { joy2: ["fire"] } }, { frame: 100, input: { joy2: [] } }, { frame: 120, input: { joy2: ["fire"] } }];
+      const recorded = await call("c64_test", { op: "record", program, frameClock, frames: 301, outputPath, timeline: stimulus });
+      const timeline = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      assert.deepEqual(timeline.slice(0, 3), stimulus);
+      assert.deepEqual(timeline.at(-1).assert.map((entry) => Object.keys(entry)[0]), ["memory", "frameHash"]);
+      assert.equal(timeline.at(-1).frame, 300);
+      assert.equal(timeline.at(-1).assert[1].frameHash, recorded.finalHash);
+      const results = [];
+      for (let run = 0; run < RUNS; run += 1) {
+        const result = await call("c64_test", { op: "replay", program, frameClock, timelinePath: outputPath, maxFrames: 301 });
+        assert.equal(result.passed, true, `run ${run}: ${JSON.stringify(result.failed)}`);
+        results.push(JSON.stringify(result));
+      }
+      assert.equal(new Set(results).size, 1);
+      console.log(`${RUNS} identical replays:`, results[0]);
+      const shifted = timeline.map((step) => (step.frame === 120 ? { ...step, frame: 121 } : step));
+      const shiftedPath = path.join(dir, "shifted.json");
+      fs.writeFileSync(shiftedPath, JSON.stringify(shifted));
+      const result = await call("c64_test", { op: "replay", program, frameClock, timelinePath: shiftedPath, maxFrames: 301 });
+      assert.equal(result.passed, false);
+      assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameHash"], "th_frame still reads 300; the picture differs");
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

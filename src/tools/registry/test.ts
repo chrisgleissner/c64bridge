@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { promises as fsp } from "node:fs";
+import path from "node:path";
 import {
   createOperationDispatcher,
   defineToolModule,
@@ -18,6 +20,7 @@ import {
   stringSchema,
   type Schema,
 } from "../schema.js";
+import type { ToolExecutionContext } from "../types.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
@@ -34,6 +37,8 @@ import {
 import { resolveFrameClock } from "../../testing/frameClock.js";
 import { takeMachineArg, withMachineProfile } from "../../machineProfile.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
+import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
+import { recordScenario } from "../../testing/recordReplay.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -46,7 +51,7 @@ function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Sche
   return { jsonSchema, parse: (value, path) => schema.parse(value, path) };
 }
 
-type ProgramArg = { prgPath?: string; symbolsFile?: string; project?: string };
+type ProgramArg = { prgPath?: string; symbolsFile?: string; project?: string; tapeAddress?: number };
 
 const programSchema = listed(
   objectSchema<ProgramArg>({
@@ -54,6 +59,7 @@ const programSchema = listed(
       prgPath: optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })),
       symbolsFile: optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })),
       project: optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })),
+      tapeAddress: optionalSchema(numberSchema({ integer: true, minimum: 0x200, maximum: 0xcfff })),
     },
     additionalProperties: false,
   }),
@@ -91,8 +97,38 @@ const runScenarioArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const replayArgsSchema = objectSchema({
+  description: "Replay a recorded timeline",
+  properties: {
+    op: literalSchema("replay"),
+    program: programSchema,
+    frameClock: frameClockSchema,
+    timelinePath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
+    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
+    verbose: listed(optionalSchema(booleanSchema()), {}),
+  },
+  required: ["op", "program", "frameClock", "timelinePath", "maxFrames"],
+  additionalProperties: false,
+});
+
+const recordArgsSchema = objectSchema({
+  description: "Record joystick input",
+  properties: {
+    op: literalSchema("record"),
+    program: programSchema,
+    frameClock: frameClockSchema,
+    frames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
+    outputPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
+    timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
+  },
+  required: ["op", "program", "frameClock", "frames", "outputPath"],
+  additionalProperties: false,
+});
+
 interface TestOperationMap extends OperationMap {
   readonly run_scenario: Record<string, unknown>;
+  readonly replay: Record<string, unknown>;
+  readonly record: Record<string, unknown>;
 }
 
 function validation(message: string, path: string): never {
@@ -114,84 +150,169 @@ async function loadTimeline(parsed: { timeline?: unknown; timelinePath?: string 
   return parseTimeline(value, maxFrames, "timelinePath:$");
 }
 
-const runScenarioOperation = async (args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
-    try {
-      const parsed = runScenarioArgsSchema.parse(args) as {
-        program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
-        timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean;
-      };
-      const { program } = parsed;
-      if (program.project !== undefined) {
-        validation("program.project needs c64_project, which is not available yet; pass prgPath (and symbolsFile).", "$.program.project");
-      }
-      if (program.prgPath === undefined) validation("program needs prgPath.", "$.program.prgPath");
-      const clockKeys = [parsed.frameClock.label, parsed.frameClock.rasterLine].filter((value) => value !== undefined);
-      if (clockKeys.length !== 1) validation("frameClock needs exactly one of label and rasterLine.", "$.frameClock");
-      const clockSpec: FrameClockSpec = parsed.frameClock.label !== undefined
-        ? { label: parsed.frameClock.label }
-        : { rasterLine: parsed.frameClock.rasterLine! };
+interface ScenarioRequest {
+  program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
+  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean;
+}
 
-      const steps = await loadTimeline(parsed, parsed.maxFrames);
-      const symbols = program.symbolsFile !== undefined
-        ? parseSymbolFile((await readHostFile(program.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
-        : new Map<string, number>();
-      const clock = resolveFrameClock(clockSpec, symbols);
-      const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
-      if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
-      const prg = snapshotPath === undefined ? await readHostFile(program.prgPath, { maxBytes: MAX_PRG_BYTES }) : undefined;
+function clockSpecOf(frameClock: FrameClockArg): FrameClockSpec {
+  const clockKeys = [frameClock.label, frameClock.rasterLine].filter((value) => value !== undefined);
+  if (clockKeys.length !== 1) validation("frameClock needs exactly one of label and rasterLine.", "$.frameClock");
+  return frameClock.label !== undefined ? { label: frameClock.label } : { rasterLine: frameClock.rasterLine! };
+}
 
-      let captureDirectory: Promise<string> | undefined;
-      let reported = -1;
-      const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
-        // The run starts a program: labels of an earlier program no longer apply.
-        if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
-        const driver = new ViceScenarioDriver(client, {
-          source: prg ? { kind: "prg", bytes: prg } : { kind: "snapshot", path: snapshotPath! },
-          clock,
-          bootToBasic: tools.bootToBasic,
-          captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-        });
-        return runScenario(steps, driver, {
-          maxFrames: parsed.maxFrames,
-          symbols,
-          ...(parsed.mode ? { mode: parsed.mode } : {}),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          onFrame: (frame, lastFrame) => {
-            if (!ctx.reportProgress || (frame - reported < 500 && frame !== lastFrame)) return;
-            reported = frame;
-            ctx.reportProgress(frame + 1, lastFrame + 1, `frame ${frame}`);
-          },
-        });
-      });
-      return jsonResult(
-        {
-          passed: result.passed,
-          mode: result.mode,
-          framesRun: result.framesRun,
-          failed: result.failed,
-          captures: result.captures,
-          ...(parsed.verbose ? { steps: result.steps } : {}),
-        },
-        { success: true, passed: result.passed },
-      );
-    } catch (error) {
-      if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
-      if (error instanceof ToolError) return toolErrorResult(error);
-      if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError("run_scenario was cancelled."));
-      return unknownErrorResult(error);
-    }
-};
+/** Reads the PRG and the label file of a program argument. */
+async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer }> {
+  if (program.project !== undefined) {
+    validation("program.project needs c64_project, which is not available yet; pass prgPath (and symbolsFile).", "$.program.project");
+  }
+  if (program.prgPath === undefined) validation("program needs prgPath.", "$.program.prgPath");
+  const symbols = program.symbolsFile !== undefined
+    ? parseSymbolFile((await readHostFile(program.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
+    : new Map<string, number>();
+  const prg = needPrg ? await readHostFile(program.prgPath, { maxBytes: MAX_PRG_BYTES }) : undefined;
+  return { symbols, ...(prg ? { prg } : {}) };
+}
 
-// The machine profile wraps the runner call: snapshot, apply, run, restore (also on error).
+function progressReporter(ctx: ToolExecutionContext) {
+  let reported = -1;
+  return (frame: number, lastFrame: number) => {
+    if (!ctx.reportProgress || (frame - reported < 500 && frame !== lastFrame)) return;
+    reported = frame;
+    ctx.reportProgress(frame + 1, lastFrame + 1, `frame ${frame}`);
+  };
+}
+
+const isVice = (ctx: ToolExecutionContext) => (ctx.platform?.id ?? "vice") === "vice";
+
+/** Runs a validated timeline on the active backend: VICE (exact) or an Ultimate over REST (exact with the test hook, otherwise tolerance). */
+async function execute(parsed: ScenarioRequest, ctx: ToolExecutionContext, steps: ReturnType<typeof parseTimeline>) {
+  const { program } = parsed;
+  const clockSpec = clockSpecOf(parsed.frameClock);
+  const { symbols, prg } = await loadProgram(program, true);
+  const onFrame = progressReporter(ctx);
+  const common = {
+    maxFrames: parsed.maxFrames,
+    symbols,
+    ...(parsed.mode ? { mode: parsed.mode } : {}),
+    ...(ctx.signal ? { signal: ctx.signal } : {}),
+    onFrame,
+  };
+  if (!isVice(ctx)) {
+    if (parsed.snapshot !== undefined) validation("snapshot is only available on the vice backend.", "$.snapshot");
+    const driver = new HardwareScenarioDriver(ctx.client as never, {
+      program: prg!,
+      symbols,
+      ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    });
+    return runScenario(steps, driver, common);
+  }
+  const clock = resolveFrameClock(clockSpec, symbols);
+  const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
+  if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
+  let captureDirectory: Promise<string> | undefined;
+  return ctx.client.viceExclusiveMonitor(async (client, tools) => {
+    // The run starts a program: labels of an earlier program no longer apply.
+    if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+    const driver = new ViceScenarioDriver(client, {
+      source: snapshotPath === undefined ? { kind: "prg", bytes: prg! } : { kind: "snapshot", path: snapshotPath },
+      clock,
+      bootToBasic: tools.bootToBasic,
+      captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    });
+    return runScenario(steps, driver, common);
+  });
+}
+
+function scenarioResult(result: Awaited<ReturnType<typeof runScenario>>, verbose: boolean | undefined) {
+  return jsonResult(
+    {
+      passed: result.passed,
+      mode: result.mode,
+      framesRun: result.framesRun,
+      failed: result.failed,
+      captures: result.captures,
+      ...(verbose ? { steps: result.steps } : {}),
+    },
+    { success: true, passed: result.passed },
+  );
+}
+
+function failure(error: unknown, op: string) {
+  if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
+  if (error instanceof ToolError) return toolErrorResult(error);
+  if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError(`${op} was cancelled.`));
+  return unknownErrorResult(error);
+}
+
 const handlers: OperationHandlerMap<TestOperationMap> = {
+  // The machine profile wraps the runner call: snapshot, apply, run, restore (also on error).
   run_scenario: async (args, ctx) => {
     const { rest, profile } = takeMachineArg(args);
     if (profile && rest.snapshot !== undefined) {
       throw new ToolValidationError("machine cannot be combined with snapshot: the VICE snapshot restores its own resources, so the profile would not be in effect. Use a PRG, or apply the profile in the snapshot.", { path: "$.machine" });
     }
-    return profile ? withMachineProfile(profile, ctx, () => runScenarioOperation(rest, ctx)) : runScenarioOperation(rest, ctx);
+    const run = async (): Promise<ToolRunResult> => {
+      try {
+        const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
+        clockSpecOf(parsed.frameClock);
+        const steps = await loadTimeline(parsed, parsed.maxFrames);
+        return scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
+      } catch (error) {
+        return failure(error, "run_scenario");
+      }
+    };
+    return profile ? withMachineProfile(profile, ctx, run) : run();
   },
+  replay: async (args, ctx) => {
+    try {
+      const parsed = replayArgsSchema.parse(args) as ScenarioRequest;
+      clockSpecOf(parsed.frameClock);
+      const steps = await loadTimeline(parsed, parsed.maxFrames);
+      return scenarioResult(await execute({ ...parsed, mode: "auto" }, ctx, steps), parsed.verbose);
+    } catch (error) {
+      return failure(error, "replay");
+    }
+  },
+  record: async (args, ctx) => {
+    try {
+      const parsed = recordArgsSchema.parse(args) as {
+        program: ProgramArg; frameClock: FrameClockArg; frames: number; outputPath: string; timeline?: unknown[];
+      };
+      const clockSpec = clockSpecOf(parsed.frameClock);
+      const outputPath = resolveHostPath(parsed.outputPath, { purpose: "write" });
+      const stimulus = parsed.timeline === undefined ? undefined : parseTimeline(parsed.timeline, parsed.frames);
+      const { symbols, prg } = await loadProgram(parsed.program, true);
+      const clock = resolveFrameClock(clockSpec, symbols);
+      let captureDirectory: Promise<string> | undefined;
+      const recorded = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
+        if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
+        const driver = new ViceScenarioDriver(client, {
+          source: { kind: "prg", bytes: prg! },
+          clock,
+          bootToBasic: tools.bootToBasic,
+          captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+        });
+        return recordScenario(driver, {
+          frames: parsed.frames,
+          symbols,
+          ...(stimulus ? { stimulus } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+          onFrame: progressReporter(ctx),
+        });
+      });
+      await fsp.mkdir(path.dirname(outputPath), { recursive: true });
+      await fsp.writeFile(outputPath, `${JSON.stringify(recorded.timeline, null, 1)}\n`);
+      return jsonResult(
+        { outputPath, frames: recorded.framesRun, steps: recorded.timeline.length, finalFrame: recorded.finalFrame, finalHash: recorded.finalHash },
+        { success: true },
+      );
+    } catch (error) {
+      return failure(error, "record");
+    }
 };
 
 export const testModuleGroup = defineToolModule({
@@ -204,18 +325,21 @@ export const testModuleGroup = defineToolModule({
     "Name a frame clock label the program executes once per frame (its frame interrupt).",
     "Report the failing frames with expected and observed values.",
   ],
-  supportedPlatforms: ["vice"],
+  supportedPlatforms: ["vice", "c64u"],
   tools: [
     {
       name: "c64_test",
       description: "Grouped entry point for test scenarios.",
-      summary: "Run frame-synced test scenarios on VICE.",
+      summary: "Run, record and replay frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",
-        variants: [runScenarioArgsSchema.jsonSchema],
+        variants: [runScenarioArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema],
       }),
-      operationEffects: { run_scenario: "write" },
-      unsupportedPlatformMessage: (_op, platform) => `run_scenario runs on the vice backend only; the ${platform} path is not implemented yet.`,
+      operationEffects: { run_scenario: "write", replay: "write", record: "write" },
+      operationPlatforms: { record: ["vice"] },
+      unsupportedPlatformMessage: (op, platform) => op === "record"
+        ? `record runs on the vice backend only; the ${platform} path is not implemented.`
+        : `${op ?? "this operation"} runs on the vice and c64u backends; the ${platform} path is not implemented.`,
       tags: ["test", "gamedev", "grouped"],
       examples: [
         {

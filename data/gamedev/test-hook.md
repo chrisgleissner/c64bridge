@@ -19,7 +19,7 @@ A runner detects the hook by the labels `th_mode` and `th_tape` in the label fil
 ## Use with c64_test
 
 - On VICE, `c64_test` `run_scenario` stops the machine at the frame clock and sets the joystick lines directly, so the hook stays in live mode. Name a frame clock label inside the frame interrupt, for example the instruction that calls `th_tick`.
-- On Ultimate hardware a later version of `run_scenario` writes the tape to RAM, sets `th_mode` and places assertions by reading `th_frame` (exact mode). Without the hook it falls back to tolerance mode.
+- On the C64U/U64, `run_scenario` and `replay` use exact mode when the label file has `th_frame`, `th_mode` and `th_tape`. The runner resets the machine, loads the PRG without starting it, writes the tape to RAM (after the end of the PRG, or at `program.tapeAddress`; it must end below `$D000` and must not overlap program data), sets `th_tape`, `th_frame` = 0 and `th_mode` = 1, and starts the program. The N-th call of `th_poll` (counting from 0) delivers the input of frame N. Assertions of frame N are evaluated when `th_frame` reads N under a pause, so they see the state that frames 0 to N-1 produced, as on VICE. When the pause lands on a later frame, the run stops with a `frameClock` failure that names both frames. Without the hook labels the runner uses tolerance mode: REST joystick input, frames counted from the wall clock (PAL), `windowFrames` per assertion. `frameHash`, captures and `key` input need VICE.
 - Test only the bits you need: on VICE the joystick device that the runner attaches reads bits 5-7 of `$DC00` as 0. Use `and #$10` for fire, not a compare of the whole byte.
 
 ## Frame loop
