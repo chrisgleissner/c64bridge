@@ -196,6 +196,12 @@ test("convert_sample refuses NaN and Infinity samples, warns about a truncated d
   fs.writeFileSync(path.join(dir, "cut.wav"), cut);
   const truncated = await run("cut");
   assert.ok(truncated.data.warnings.some((w) => /truncated/.test(w)), "data chunk claims more bytes than the file holds");
+  const streamed = Buffer.from(full);
+  streamed.writeUInt32LE(0xffffffff, streamed.indexOf("data") + 4);
+  fs.writeFileSync(path.join(dir, "streamed.wav"), streamed);
+  const unknown = await run("streamed");
+  assert.equal(unknown.data.frames, 3);
+  assert.equal(unknown.data.warnings, undefined, "a data size of 0xFFFFFFFF means unknown length, not truncation");
 });
 
 // convert_upic -----------------------------------------------------------------------------------
@@ -348,6 +354,9 @@ test("fixture led.asm embeds the convert_led output and assembles", async () => 
   await graphics({ op: "convert_led", outputDir: path.join(dir, "out"), name: "led", target: "keyboard", effect: "chase", colors: ["#00ff00"], frames: 2 });
   const { source } = assemble("led.asm");
   assert.ok(source.includes(text(path.join(dir, "out", "led.inc"))), "fixture holds the include verbatim");
+  const offset = source.indexOf("sta led_window+$fd");
+  const latch = source.indexOf("sta led_window+$ff");
+  assert.ok(offset > 0 && latch > offset, "the start offset is stored before the latch");
 });
 
 test("fixture upic.asm embeds the convert_upic include and assembles", async () => {

@@ -35,7 +35,7 @@ export function parseWav(bytes: Uint8Array): WavAudio {
     } else if (id === "data") {
       dataStart = body;
       dataLength = Math.min(size, bytes.length - body);
-      truncated = size > bytes.length - body;
+      truncated = size !== 0xffffffff && size > bytes.length - body;
       break;
     }
     offset = body + size + (size % 2);

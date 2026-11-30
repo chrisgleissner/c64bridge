@@ -13,7 +13,7 @@ import { convertSample, sampleInclude } from "../assets/sampler.js";
 type Args = { inputPath: string; outputDir: string; name: string; overwrite?: boolean; sampleRate?: number; bits?: number; channels?: string; reuOffset?: number; platform?: string };
 
 const convertSampleArgs = objectSchema<Record<string, unknown>>({
-  description: "WAV to Ultimate Audio sampler PCM (.pcm, .inc). Offline.",
+  description: "WAV to sampler PCM. Offline.",
   properties: {
     op: literalSchema("convert_sample"),
     inputPath: PROPERTIES.inputPath,
