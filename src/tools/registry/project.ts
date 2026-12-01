@@ -113,7 +113,7 @@ export const projectModuleGroup = defineToolModule({
       operationEffects: { init: "write", build: "write", status: "read" },
       tags: ["project", "gamedev", "grouped"],
       examples: [
-        { name: "Build a project", description: "Build and check the memory map.", arguments: { op: "build", dir: "./mygame" } },
+        { name: "Build a project", description: "Build and check the memory map.", arguments: { op: "build", dir: "." } },
       ],
       execute: createOperationDispatcher<ProjectOperationMap>("c64_project", handlers),
     },
