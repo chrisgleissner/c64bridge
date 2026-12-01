@@ -151,6 +151,7 @@ async function runBackend(backend, cases, report) {
           const detail = String(e?.stack ?? e).split("\n").slice(0, 8).join("\n").slice(0, 1800) + `\n--- server stderr tail ---\n${session.stderrTail?.slice(-4).join("").slice(-500)}`;
           process.stderr.write(`FAIL${attempt === 1 && !noRetry ? " (retrying)" : ""} ${String(e?.message ?? e).split("\n")[0].slice(0, 200)}\n`);
           firstFailure ??= detail;
+          if (!isVice && /timeout of \d+ms exceeded|unreachable/i.test(String(e?.message))) ctx.notes.push(`${key}: REST stall during the case (${String(e.message).slice(0, 80)}); ${stallDiagnosis(BACKENDS[backend].host)}`);
           if (attempt === (noRetry ? 1 : 2)) res.results[key] = { status: "fail", kind: e?.productBug ? "product" : "case", ms: Date.now() - t0, detail };
           await ctx.recover().catch(() => {});
         }
@@ -203,6 +204,18 @@ function ftpRemoveTree(host, dir) {
   curl([`ftp://${host}${parent}/`, "-Q", `RMD ${dir}`]);
 }
 
+/** State at a stall: is the host reachable by ping, and how long until the REST API answers again. */
+function stallDiagnosis(host) {
+  const t0 = Date.now();
+  let ping = "?";
+  try { execFileSync("ping", ["-c", "1", "-W", "1", host], { stdio: "ignore" }); ping = "ping ok"; } catch { ping = "ping lost"; }
+  let back = null;
+  for (let k = 0; k < 60 && back === null; k++) {
+    try { execFileSync("curl", ["-s", "-m", "3", "-o", "/dev/null", "--fail", `http://${host}/v1/version`], { stdio: "ignore" }); back = Date.now() - t0; } catch { /* still down */ }
+  }
+  return `${ping}; REST answered again after ${back === null ? ">60 s" : back + " ms"}`;
+}
+
 function makeCtx(session, backend, work, shared) {
   const isVice = backend === "vice";
   const ctx = {
@@ -230,7 +243,7 @@ function makeCtx(session, backend, work, shared) {
       let r = await session.call("c64_system", { op: "reset", waitForReady: true, readyTimeoutMs: 30000 });
       // The client stops sending for a few seconds after a request got no answer; wait and try again before giving up.
       for (let k = 0; k < 4 && !r.ok && /unreachable|no response|monitor socket is not connected/i.test(r.text); k++) {
-        ctx.notes.push(`${ctx.key}: device unreachable before the case (attempt ${k + 1}): ${r.text.slice(0, 120)}`);
+        ctx.notes.push(`${ctx.key}: device unreachable before the case (attempt ${k + 1}): ${r.text.slice(0, 120)}; ${BACKENDS[backend].host ? stallDiagnosis(BACKENDS[backend].host) : ""}`);
         await new Promise((res) => setTimeout(res, 8000));
         r = await session.call("c64_system", { op: "reset", waitForReady: true, readyTimeoutMs: 30000 });
       }
