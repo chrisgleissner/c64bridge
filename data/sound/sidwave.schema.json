@@ -6,18 +6,54 @@
   "type": "object",
   "required": ["sidwave", "title", "tempo", "voices"],
   "allOf": [{
-    "if": { "not": { "required": ["songs"] } },
+    "if": { "not": { "anyOf": [{ "required": ["songs"] }, { "required": ["tracks"] }] } },
     "then": { "required": ["timeline"] },
-    "else": { "properties": { "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5"] } }, "not": { "anyOf": [{ "required": ["timeline"] }, { "required": ["loop_to"] }, { "required": ["end"] }, { "required": ["length_bars"] }] } }
+    "else": { "not": { "anyOf": [{ "required": ["timeline"] }, { "required": ["loop_to"] }, { "required": ["end"] }, { "required": ["length_bars"] }] } }
+  }, {
+    "if": { "required": ["songs"] },
+    "then": { "properties": { "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5", 1.6, "1.6"] } }, "not": { "required": ["tracks"] } }
+  }, {
+    "if": { "required": ["tracks"] },
+    "then": { "not": { "required": ["sections"] } }
+  }, {
+    "$comment": "Every 1.6 construct is rejected in an older document: the top-level keys here, the nested forms through noNested16, and the 1.6 tempo range.",
+    "if": { "not": { "properties": { "sidwave": { "enum": [1.6, "1.6"] } } } },
+    "then": {
+      "not": { "anyOf": [{ "required": ["tables"] }, { "required": ["tracks"] }, { "properties": { "tempo": { "type": "object" } }, "required": ["tempo"] }] },
+      "properties": {
+        "tempo": { "maximum": 220 },
+        "sections": { "additionalProperties": { "$ref": "#/$defs/sectionBefore16" } },
+        "timeline": { "items": { "$ref": "#/$defs/sectionBefore16" } },
+        "songs": { "items": { "not": { "anyOf": [{ "required": ["tracks"] }, { "properties": { "tempo": { "type": "object" } }, "required": ["tempo"] }] }, "properties": { "tempo": { "maximum": 220 }, "timeline": { "items": { "$ref": "#/$defs/sectionBefore16" } } } } },
+        "instruments": { "$ref": "#/$defs/noNested16" },
+        "voices": { "$ref": "#/$defs/noNested16" },
+        "global_fx": { "$ref": "#/$defs/noNested16" }
+      }
+    }
   }, {
     "if": { "not": { "required": ["samples"] } },
     "then": { "properties": { "voices": { "minItems": 1 } } }
   }],
   "properties": {
-    "sidwave": { "type": ["number", "string"], "enum": [1, 1.1, 1.2, 1.3, 1.4, 1.5, "1.0", "1", "1.1", "1.2", "1.3", "1.4", "1.5"] },
+    "sidwave": { "type": ["number", "string"], "enum": [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, "1.0", "1", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] },
     "title": { "type": "string" },
     "author": { "type": "string" },
-    "tempo": { "type": "number", "minimum": 30, "maximum": 220, "description": "Beats (quarter notes) per minute." },
+    "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "$ref": "#/$defs/tempoGrid" }], "description": "Beats (quarter notes) per minute, or (1.6) an exact frame grid." },
+    "tables": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "description": "1.6: named wave, pulse and filter tables that instruments, set and jump steps refer to with { use, step }. A table name may not also be an instrument name.",
+      "properties": {
+        "wavetable": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/tableName" }, "additionalProperties": { "type": "object", "required": ["steps"], "additionalProperties": false, "properties": { "steps": { "type": "array", "minItems": 1, "maxItems": 255, "items": { "$ref": "#/$defs/wavetableStep" } }, "loop": { "type": "integer", "minimum": 0, "maximum": 254 } } } },
+        "pulsetable": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/tableName" }, "additionalProperties": { "$ref": "#/$defs/pulsetable/oneOf/1" } },
+        "filtertable": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/tableName" }, "additionalProperties": { "$ref": "#/$defs/filtertable/oneOf/1" } }
+      }
+    },
+    "tracks": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/section/properties/layers/propertyNames" },
+      "additionalProperties": { "$ref": "#/$defs/track" },
+      "description": "1.6: one order list per voice instead of a timeline. Excludes timeline, sections, songs, loop_to, end and length_bars."
+    },
     "mode": { "type": "string", "enum": ["PAL", "NTSC"] },
     "meter": { "$ref": "#/$defs/meter", "default": 4, "description": "Song metre. 3 or 4 quarter notes per bar; 1.3 also takes a time signature." },
     "speed": { "type": "integer", "minimum": 1, "maximum": 8, "description": "Player calls per frame: 1 to 4, or up to 8 in 1.5." },
@@ -31,12 +67,14 @@
       "type": "array", "minItems": 1, "maxItems": 32,
       "description": "1.4: several songs that share the voices, patterns, sections and instruments. Replaces the top-level timeline, loop_to, end and length_bars. The first song is the default; init selects a song by its 0-based index. The songs times the voice channels (3 per SID) may not exceed 255.",
       "items": {
-        "type": "object", "required": ["name", "timeline"], "additionalProperties": false,
+        "type": "object", "required": ["name"], "additionalProperties": false,
+        "oneOf": [{ "required": ["timeline"] }, { "required": ["tracks"] }],
         "properties": {
+          "tracks": { "$ref": "#/properties/tracks", "description": "1.6: order lists per voice instead of a timeline; loop does not apply (each voice loops)." },
           "name": { "type": "string", "minLength": 1, "maxLength": 32, "description": "Unique within the document." },
           "timeline": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/$defs/section" }, { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*([+-][0-9]+)?(\\*[0-9]+)?$" }] }, "description": "Sections of this song, as the top-level timeline." },
           "loop": { "oneOf": [{ "type": "boolean" }, { "type": "string" }, { "type": "integer", "minimum": 1 }], "default": true, "description": "true loops from the start, false plays once and stops, a section name or 1-based timeline position loops back to that entry." },
-          "tempo": { "type": "number", "minimum": 30, "maximum": 220, "description": "Defaults to the document tempo." },
+          "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "$ref": "#/$defs/tempoGrid" }], "description": "Defaults to the document tempo. 1.6 also takes a frame grid." },
           "speed": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Play calls per video frame; defaults to the document speed." }
         }
       }
@@ -227,9 +265,9 @@
     },
     "libraryFile": {
       "type": "object", "required": ["sidwave", "library"], "additionalProperties": false,
-      "description": "A SIDWave library file (1.4 or 1.5): metadata and the maps instruments, patterns and effects, with no voices or timeline. Validate library files against this definition.",
+      "description": "A SIDWave library file (1.4, 1.5 or 1.6; 1.6 constructs need an importing score that declares 1.6): metadata and the maps instruments, patterns and effects, with no voices or timeline. Validate library files against this definition.",
       "properties": {
-        "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5"] },
+        "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5", 1.6, "1.6"] },
         "library": {
           "type": "object", "required": ["name", "version", "licence", "provenance"], "additionalProperties": false,
           "properties": {
@@ -245,7 +283,8 @@
         "imports": { "type": "array", "items": { "$ref": "#/$defs/import" } },
         "instruments": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "additionalProperties": { "$ref": "#/$defs/instrument" } },
         "patterns": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "description": "Patterns as in voices[].patterns. Drum patterns name their own kit, or use the score's kit letters." },
-        "effects": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } }
+        "effects": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
+        "tables": { "$ref": "#/properties/tables", "description": "1.6: named tables. A use target in the library names one of its instruments or tables (or an item of its own imports); the import qualifies it as <as>.<name>." }
       }
     },
     "meter": {
@@ -290,7 +329,7 @@
         "use": { "type": "string", "description": "1.2: a named section whose fields this entry overrides (layers merge per voice)." },
         "section": { "type": "string" },
         "meter": { "$ref": "#/$defs/meter", "description": "1.3: the metre of this entry; bars and bar lines in the entry follow it." },
-        "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 220 }, { "type": "object", "required": ["to"], "properties": { "to": { "type": "number", "minimum": 30, "maximum": 220 } }, "additionalProperties": false }], "description": "1.2: BPM for this entry, or { to } for a linear change over the entry." },
+        "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "type": "object", "required": ["to"], "properties": { "to": { "type": "number", "minimum": 30, "maximum": 900 } }, "additionalProperties": false }, { "$ref": "#/$defs/tempoGrid" }], "description": "1.2: BPM for this entry, or { to } for a linear change over the entry. 1.6: a frame grid { frames, row }." },
         "swing": { "type": "number", "minimum": 0.5, "maximum": 0.75 },
         "bars": { "type": "integer", "minimum": 1, "description": "Optional in 1.2: defaults to the longest layer's single pass." },
         "transpose": { "type": "integer", "minimum": -96, "maximum": 96, "description": "1.2: semitones; drums, kit tokens and absolute table notes are exempt." },
@@ -354,7 +393,11 @@
         "arp": { "type": "string", "description": "Comma-separated semitone offsets, e.g. 0,3,7,10." },
         "speed": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1 },
         "inst": { "$ref": "#/$defs/instrumentRef" },
-        "len": { "$ref": "#/$defs/length" }
+        "len": { "$ref": "#/$defs/length" },
+        "legato": { "$ref": "#/$defs/legato" },
+        "level": { "$ref": "#/$defs/level" },
+        "accented": { "type": "boolean", "description": "1.2: the object form of the ! accent." },
+        "glide": { "type": "boolean", "description": "1.2: the object form of the / glide." }
       },
       "additionalProperties": false
     },
@@ -586,7 +629,7 @@
         "sweep": { "type": "number", "minimum": -2047, "maximum": 2047 },
         "speed": { "type": "number", "exclusiveMinimum": 0, "maximum": 1024, "description": "Beats per one-way sweep." },
         "resonance": { "type": "integer", "minimum": 0, "maximum": 15 },
-        "type": { "type": "string", "enum": ["lowpass", "bandpass", "highpass"] },
+        "type": { "type": "string", "enum": ["lowpass", "bandpass", "highpass", "lowpass+bandpass"], "description": "lowpass+bandpass requires 1.6." },
         "voices": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 3 } }
       },
       "additionalProperties": false
@@ -613,22 +656,129 @@
         "loop": { "type": "integer", "minimum": 0, "description": "Zero-based loop index for tables declared as lists; omitted holds the final value." },
         "portamento": { "$ref": "#/$defs/portamento" },
         "legato": { "$ref": "#/$defs/legato" },
-        "vibrato": { "$ref": "#/$defs/vibrato", "required": ["depth", "rate"] },
+        "vibrato": { "$ref": "#/$defs/vibrato", "required": ["rate"], "anyOf": [{ "required": ["depth"] }, { "required": ["depth_reg"] }] },
+        "slide": { "$ref": "#/$defs/fx/properties/slide" },
         "hard_restart": { "$ref": "#/$defs/hardRestart" },
         "source_note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7])$", "description": "1.2: pitch of the silent source oscillator under a sync or ring voice." },
-        "pulsetable": { "$ref": "#/$defs/pulsetable" },
-        "filtertable": { "$ref": "#/$defs/filtertable" },
-        "wavetable": { "type": "array", "minItems": 1, "items": { "type": "object", "properties": {
+        "pulsetable": { "oneOf": [{ "$ref": "#/$defs/pulsetable" }, { "$ref": "#/$defs/tableRef" }] },
+        "filtertable": { "oneOf": [{ "$ref": "#/$defs/filtertable" }, { "$ref": "#/$defs/tableRef" }] },
+        "wavetable": { "oneOf": [{ "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/wavetableStep" } }, { "$ref": "#/$defs/tableRef" }] },
+        "detune": { "not": {}, "description": "Reserved for a later SIDWave version." },
+        "keytrack": { "not": {}, "description": "Reserved for a later SIDWave version." }
+      },
+      "additionalProperties": true
+    },
+    "tableName": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)*$", "description": "Tables of an imported library are qualified with its namespace (kit.tail)." },
+    "tableRef": {
+      "type": "object", "required": ["use"], "additionalProperties": false,
+      "description": "1.6: a position in a named table, or in the table of that kind of another instrument.",
+      "properties": {
+        "use": { "type": "string", "minLength": 1, "description": "A table of the same kind in tables, or an instrument whose table of that kind is used." },
+        "step": { "type": "integer", "minimum": 0, "maximum": 254, "default": 0, "description": "Zero-based step to start at." }
+      }
+    },
+    "jump": {
+      "description": "1.6: continue at a zero-based step of the same table, or of another table of the same kind. A jump takes no time.",
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 254 },
+        { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "use": { "type": "string", "minLength": 1 }, "step": { "type": "integer", "minimum": 0, "maximum": 254 } } }
+      ]
+    },
+    "jumpStep": { "type": "object", "required": ["jump"], "additionalProperties": false, "properties": { "jump": { "$ref": "#/$defs/jump" } } },
+    "wavetableStep": {
+      "oneOf": [
+        { "$ref": "#/$defs/jumpStep" },
+        { "type": "object", "not": { "required": ["jump"] }, "properties": {
           "wave": { "type": "string", "enum": ["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "none"], "description": "none (1.5): no waveform bits." },
           "test": { "type": "boolean" }, "gate": { "type": "boolean", "default": true }, "ring": { "type": "boolean" }, "sync": { "type": "boolean" },
-          "note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7])$" },
+          "note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7]|hold)$", "description": "hold (1.6): keep the frequency register from before the step." },
           "frames": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1, "description": "Video frames in 1.2." },
           "calls": { "type": "integer", "minimum": 1, "maximum": 255, "description": "1.2: player calls instead of frames." },
           "slide_to": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7])$", "description": "1.2: linear pitch slide reaching the target on the last call of the step." },
           "reg": { "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 65535 }, { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$" }], "description": "1.5: exact 16-bit frequency register value instead of a note. Cannot be combined with note or slide_to." }
-        }, "additionalProperties": false } }
-      },
-      "additionalProperties": true
+        }, "additionalProperties": false }
+      ]
+    },
+    "tempoGrid": {
+      "type": "object", "required": ["frames"], "additionalProperties": false,
+      "description": "1.6: an exact frame grid. Row k starts at the sum of frames[i mod n] for i < k (video frames, multiplied by speed). The BPM for reports is 60 x fps x row / mean(frames). Excludes swing.",
+      "properties": {
+        "frames": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "integer", "minimum": 1, "maximum": 255 } },
+        "row": { "type": "number", "exclusiveMinimum": 0, "maximum": 64, "default": 0.25, "description": "Beats per row; must divide every pattern length used under this tempo." }
+      }
+    },
+    "track": {
+      "type": "object", "required": ["play"], "additionalProperties": false,
+      "description": "1.6: the order list of one voice.",
+      "properties": {
+        "play": { "type": "string", "minLength": 1, "description": "1.2 sequence syntax: pattern refs with +N/-N and *count, - for one bar of silence, ( ... )*count." },
+        "loop_to": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "minLength": 1 }], "default": 1, "description": "1-based item of the expanded play list, or a pattern name, where the voice continues after its last item." },
+        "loop": { "type": "boolean", "default": true, "description": "false plays the list once and then silences the voice." },
+        "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "$ref": "#/$defs/tempoGrid" }] }
+      }
+    },
+    "setFields": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "description": "1.6: register and modulator changes at the first call of a tie or legato note. They last until the next attack.",
+      "properties": {
+        "adsr": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 15 }, "minItems": 4, "maxItems": 4 },
+        "wave": { "$ref": "#/$defs/wavetableStep/oneOf/1/properties/wave" },
+        "gate": { "type": "boolean" }, "ring": { "type": "boolean" }, "sync": { "type": "boolean" }, "test": { "type": "boolean" },
+        "pulse_width": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }] },
+        "vibrato": { "oneOf": [{ "const": false }, { "$ref": "#/$defs/vibrato", "required": ["rate"], "anyOf": [{ "required": ["depth"] }, { "required": ["depth_reg"] }] }] },
+        "slide": { "oneOf": [{ "const": false }, { "$ref": "#/$defs/slideAdd" }] },
+        "portamento": { "$ref": "#/$defs/portamentoAdd" },
+        "wavetable": { "$ref": "#/$defs/tableRef" },
+        "pulsetable": { "$ref": "#/$defs/tableRef" },
+        "filtertable": { "$ref": "#/$defs/tableRef" },
+        "cutoff": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 2047 }, { "$ref": "#/$defs/hz" }] },
+        "resonance": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "type": { "$ref": "#/$defs/filterType" },
+        "route": { "$ref": "#/$defs/route" },
+        "voice3_off": { "type": "boolean" },
+        "volume": { "type": "integer", "minimum": 0, "maximum": 15 }
+      }
+    },
+    "filterType": { "enum": ["lowpass", "bandpass", "highpass", "lowpass+bandpass", "lowpass+highpass", "bandpass+highpass", "all"], "description": "lowpass+bandpass ($30) requires 1.6." },
+    "route": { "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 3 }, "description": "1.6: local channels of the SID routed through the filter ($D417 low nibble)." },
+    "portamentoAdd": { "type": "object", "required": ["add"], "additionalProperties": false, "properties": { "add": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Frequency register units per frame toward the target." } } },
+    "slideAdd": {
+      "type": "object", "required": ["add"], "additionalProperties": false,
+      "properties": {
+        "add": { "type": "integer", "minimum": -32768, "maximum": 32767, "not": { "const": 0 }, "description": "Frequency register units added every frame for the rest of the note." },
+        "wrap": { "type": "boolean", "default": false, "description": "Wrap modulo 65536 instead of clamping to 0-65535." }
+      }
+    },
+    "sectionBefore16": {
+      "description": "A timeline entry or named section of a document below 1.6: its tempo is a number or a ramp in the 1.5 range, and it uses no nested 1.6 form.",
+      "allOf": [{ "$ref": "#/$defs/noNested16" }],
+      "properties": { "tempo": { "maximum": 220, "not": { "type": "object", "required": ["frames"] }, "properties": { "to": { "maximum": 220 } } } }
+    },
+    "noNested16": {
+      "description": "Any value below an instrument, voice, global effect or section of a document below 1.6: none of the nested 1.6 forms (set, jump, table references, depth_reg, portamento.add, slide.add, note: hold, route and voice3_off in a filter table step, lowpass+bandpass).",
+      "anyOf": [
+        { "not": { "type": ["object", "array", "string"] } },
+        { "type": "string", "not": { "const": "lowpass+bandpass" } },
+        { "type": "array", "items": { "$ref": "#/$defs/noNested16" } },
+        {
+          "type": "object",
+          "allOf": [{
+            "properties": {
+              "set": { "not": { "type": "object" } },
+              "jump": false,
+              "depth_reg": false,
+              "voice3_off": false,
+              "route": false,
+              "note": { "not": { "const": "hold" } },
+              "portamento": { "not": { "type": "object" } },
+              "slide": { "not": { "type": "object", "required": ["add"] } },
+              "wavetable": { "not": { "type": "object", "required": ["use"] } },
+              "pulsetable": { "not": { "type": "object", "required": ["use"] } },
+              "filtertable": { "not": { "type": "object", "required": ["use"] } }
+            }
+          }, { "additionalProperties": { "$ref": "#/$defs/noNested16" } }]
+        }
+      ]
     },
     "pulsetable": {
       "oneOf": [
@@ -648,9 +798,10 @@
     },
     "pulsetableStep": {
       "type": "object",
-      "oneOf": [{ "required": ["set"] }, { "required": ["add"] }],
-      "dependentRequired": { "add": ["frames"] },
+      "oneOf": [{ "required": ["set"] }, { "required": ["add"] }, { "$ref": "#/$defs/jumpStep" }],
+      "dependentSchemas": { "jump": { "maxProperties": 1, "description": "A jump step has no other fields." }, "add": { "anyOf": [{ "required": ["frames"] }, { "required": ["calls"] }], "description": "An add step needs a duration: frames, or calls in 1.2." } },
       "properties": {
+        "jump": { "$ref": "#/$defs/jump" },
         "set": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }], "description": "1.5 accepts the integer 0." },
         "add": { "type": "integer", "minimum": -2048, "maximum": 2047 },
         "frames": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Video frames in 1.2." },
@@ -675,14 +826,18 @@
     },
     "filtertableStep": {
       "type": "object",
-      "oneOf": [{ "required": ["cutoff"] }, { "required": ["add"] }],
+      "oneOf": [{ "required": ["cutoff"] }, { "required": ["add"] }, { "$ref": "#/$defs/jumpStep" }],
+      "dependentSchemas": { "jump": { "maxProperties": 1, "description": "A jump step has no other fields." } },
       "properties": {
+        "jump": { "$ref": "#/$defs/jump" },
         "cutoff": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 2047 }, { "$ref": "#/$defs/hz" }] },
         "add": { "type": "integer", "minimum": -2048, "maximum": 2047 },
         "frames": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Video frames in 1.2." },
         "calls": { "type": "integer", "minimum": 1, "maximum": 255, "description": "1.2: player calls instead of frames." },
         "resonance": { "type": "integer", "minimum": 0, "maximum": 15 },
-        "type": { "enum": ["lowpass", "bandpass", "highpass", "lowpass+highpass", "bandpass+highpass", "all"] }
+        "type": { "$ref": "#/$defs/filterType" },
+        "route": { "$ref": "#/$defs/route" },
+        "voice3_off": { "type": "boolean", "description": "1.6: $D418 bit 7; carries forward and defaults to false." }
       },
       "additionalProperties": false
     },
@@ -692,10 +847,8 @@
       "description": "A local instrument name or a built-in recipe such as lib:kick. See sidwave.md for all recipes."
     },
     "portamento": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 255,
-      "description": "Player calls to glide from the previous note. Zero disables the glide."
+      "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 255 }, { "$ref": "#/$defs/portamentoAdd" }],
+      "description": "Player calls to glide from the previous note. Zero disables the glide. 1.6: { add } glides a fixed number of frequency register units per frame."
     },
     "legato": {
       "type": "boolean",
@@ -704,8 +857,12 @@
     "grooveEntry": {
       "type": "object",
       "required": ["note"],
+      "if": { "properties": { "note": { "enum": ["~", "_"] } } },
+      "then": { "required": ["set"], "maxProperties": 2 },
+      "else": { "dependentSchemas": { "set": { "required": ["legato"], "properties": { "legato": { "const": true } } } } },
       "properties": {
-        "note": { "$ref": "#/$defs/note" },
+        "note": { "oneOf": [{ "$ref": "#/$defs/note" }, { "enum": ["~", "_"], "description": "1.6: a tie in object form, which carries set." }] },
+        "set": { "$ref": "#/$defs/setFields", "description": "1.6: changes at the first call of a tie or of a legato note." },
         "inst": { "$ref": "#/$defs/instrumentRef" },
         "len": { "$ref": "#/$defs/length" },
         "legato": { "$ref": "#/$defs/legato" },
@@ -714,6 +871,8 @@
         "bend": { "$ref": "#/$defs/bend" },
         "gate_off": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Frames to release the gate before the end of this note." },
         "level": { "$ref": "#/$defs/level" },
+        "accented": { "type": "boolean", "description": "1.2: the object form of the D5! accent; raises the level by the song accent." },
+        "glide": { "type": "boolean", "description": "1.2: the object form of the /G2 glide; a portamento from the previous note." },
         "vibrato": { "$ref": "#/$defs/vibrato", "description": "1.3: depth, rate, delay or fade for this note, merged over the instrument or pattern vibrato." }
       },
       "additionalProperties": false
@@ -741,10 +900,12 @@
       "type": "object",
       "properties": {
         "depth": { "type": "number", "minimum": 0.03, "maximum": 6, "description": "Semitones." },
+        "depth_reg": { "type": "integer", "minimum": 1, "maximum": 4095, "description": "1.6: depth in frequency register units instead of semitones; excludes depth." },
         "rate": { "type": "number", "minimum": 0.2, "maximum": 12, "description": "Hz; at most about a quarter of the frame rate." },
         "delay": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Frames." },
         "fade": { "type": "integer", "minimum": 1, "maximum": 255, "description": "1.3: frames over which the depth rises linearly from 0 after the delay." }
       },
+      "not": { "required": ["depth", "depth_reg"] },
       "additionalProperties": false
     },
     "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 64, "description": "Beats per entry (default 1)." },
@@ -752,7 +913,7 @@
     "fx": {
       "type": "object",
       "properties": {
-        "vibrato": { "$ref": "#/$defs/vibrato", "required": ["depth", "rate"] },
+        "vibrato": { "$ref": "#/$defs/vibrato", "required": ["rate"], "anyOf": [{ "required": ["depth"] }, { "required": ["depth_reg"] }] },
         "pwm_sweep": {
           "type": "object",
           "required": ["depth", "speed"],
@@ -763,13 +924,15 @@
           "additionalProperties": false
         },
         "slide": {
-          "type": "object",
-          "required": ["depth", "speed"],
-          "properties": {
-            "depth": { "type": "integer", "minimum": -24, "maximum": 24, "not": { "const": 0 } },
-            "speed": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Frames until the slide reaches the note." }
-          },
-          "additionalProperties": false
+          "oneOf": [{
+            "type": "object",
+            "required": ["depth", "speed"],
+            "properties": {
+              "depth": { "type": "integer", "minimum": -24, "maximum": 24, "not": { "const": 0 } },
+              "speed": { "type": "integer", "minimum": 1, "maximum": 255, "description": "Frames until the slide reaches the note." }
+            },
+            "additionalProperties": false
+          }, { "$ref": "#/$defs/slideAdd" }]
         },
         "filter_mod": { "$ref": "#/$defs/filterMod" }
       },
