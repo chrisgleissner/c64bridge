@@ -86,7 +86,7 @@ const resourceSetArgsSchema = objectSchema({
 });
 
 const snapshotSaveArgsSchema = objectSchema({
-  description: "Save snapshot. Refused while a drive is in 1581 mode: VICE 3.10 cannot restore such a snapshot (use 1541/1571).",
+  description: "Save snapshot.",
   properties: {
     op: literalSchema("snapshot_save"),
     path: stringSchema({ description: "File path." }),
@@ -96,7 +96,7 @@ const snapshotSaveArgsSchema = objectSchema({
 });
 
 const snapshotRestoreArgsSchema = objectSchema({
-  description: "Restore snapshot. Fails for a snapshot saved with a 1581 drive (VICE 3.10 limitation).",
+  description: "Restore snapshot.",
   properties: {
     op: literalSchema("snapshot_restore"),
     path: stringSchema({ description: "File path." }),

@@ -790,8 +790,8 @@ VICE resources, snapshots.
 | --- | --- | --- | --- | --- | --- | --- |
 | `resource_get` | Read a VICE configuration resource (safe prefixes only). | `name` | — |  |  | ✅ |
 | `resource_set` | Write a VICE configuration resource (safe prefixes only). | `name`, `value` | — |  |  | ✅ |
-| `snapshot_restore` | Restore snapshot. Fails for a snapshot saved with a 1581 drive (VICE 3.10 limitation). | `path` | — |  |  | ✅ |
-| `snapshot_save` | Save snapshot. Refused while a drive is in 1581 mode: VICE 3.10 cannot restore such a snapshot (use 1541/1571). | `path` | — |  |  | ✅ |
+| `snapshot_restore` | Restore snapshot. | `path` | — |  |  | ✅ |
+| `snapshot_save` | Save snapshot. | `path` | — |  |  | ✅ |
 | `version` | VICE version. | — | — |  |  | ✅ |
 
 ### Resources
