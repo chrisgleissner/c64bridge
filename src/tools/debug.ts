@@ -288,7 +288,7 @@ const getMonitorStateArgsSchema = objectSchema({
 });
 
 const waitForStateArgsSchema = objectSchema({
-  description: "Wait until the CPU is stopped (checkpoint or step) and, with expectedPC, PC equals it, or the timeout elapses. Without a debug session the registers are polled.",
+  description: "Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first.",
   properties: {
     op: literalSchema("wait_for_state"),
     expectedPC: optionalSchema(stringSchema({ description: "PC address to wait for, in the same forms as address.", minLength: 1 })),
@@ -692,12 +692,22 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         currentPC = pcId !== undefined ? values.find((v) => v.id === pcId)?.value : undefined;
         // Without a session and without an expected PC nothing can stop the CPU: that is not a match.
         noSession = targetPC === undefined && !wait.session;
-        settled = targetPC === undefined ? (wait.session && wait.stopped) : currentPC === targetPC;
+        // A match needs a stopped CPU. A PC sampled from a running CPU is already stale when it is
+        // read, so it says nothing about where the CPU is now.
+        settled = (wait.session && wait.stopped) && (targetPC === undefined || currentPC === targetPC);
         if (noSession) break;
         // A CPU held somewhere else (another checkpoint, a step or a pause) cannot reach the expected PC.
         if (!settled && targetPC !== undefined && wait.session && wait.stopped) { stoppedElsewhere = true; break; }
         if (!settled) {
-          if (Date.now() >= deadline) break;
+          if (Date.now() >= deadline) {
+            // One last look after the deadline: a stop that arrived just before it is a match.
+            const last = await ctx.client.viceWaitForStop(0);
+            values = await ctx.client.viceRegistersGet(0);
+            currentPC = pcId !== undefined ? values.find((v) => v.id === pcId)?.value : undefined;
+            settled = (last.session && last.stopped) && (targetPC === undefined || currentPC === targetPC);
+            if (!settled && targetPC !== undefined && last.session && last.stopped) stoppedElsewhere = true;
+            break;
+          }
           // The wait above already took up to pollMs when a session was running the CPU.
           if (targetPC === undefined || !wait.session || wait.stopped) await new Promise<void>((res) => setTimeout(res, pollMs));
         }
@@ -712,6 +722,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           matched,
           timedOut: !matched && !noSession && !stoppedElsewhere,
           ...(noSession ? { reason: "no debug session; nothing can stop the CPU" } : {}),
+          ...(!matched && targetPC !== undefined && !stoppedElsewhere && cpu === "running" ? { reason: "the CPU is running; a match needs the CPU stopped at expectedPC, for example at a stopping checkpoint set there" } : {}),
           ...(stoppedElsewhere ? { stoppedElsewhere: true, reason: "the CPU is stopped at another address and cannot reach expectedPC until it is resumed (continue_execution or step)" } : {}),
           cpu,
           pc: currentPC !== undefined ? formatAddress(currentPC) : undefined,
@@ -1206,8 +1217,9 @@ export const debugModuleGroup = defineToolModule({
         },
         {
           name: "Wait for PC",
-          description: "Poll until PC reaches $0810 or 5 s elapses.",
+          description: "Stop at $0810 and wait for it: first create_checkpoint at $0810 (it stops the CPU when hit), then wait_for_state with expectedPC $0810; a running CPU never matches.",
           arguments: { op: "wait_for_state", expectedPC: "$0810", timeoutMs: 5000 },
+          // Needs create_checkpoint { address: "$0810" } first.
         },
         {
           name: "Nuclear reset",
