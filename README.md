@@ -293,7 +293,7 @@ The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on
 
 **Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them.
 
-**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`) or `c64_program` (`batch_run`, `bundle_run`) that does not finish within one second can run as a task.
+**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`) or `c64_program` (`batch_run`, `bundle_run`) that does not finish within one second can run as a task.
 
 - With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them.
 - Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` to collect the result.
@@ -370,7 +370,7 @@ Your agent can consult these manuals through MCP while it works. The links below
 
 - **Game development** · [Reading plan by game type](data/gamedev/index.md) · [Frame timing and memory layout](data/gamedev/architecture.md) · [Toolchains](data/gamedev/toolchain.md)
 - **SID composition** · [SIDWave format](data/sound/sidwave.md) · [SID registers](data/sound/sid-spec.md) · [Multi-SID layouts](data/ultimate/multisid.md)
-- **Ultimate hardware** · [Turbo and board settings](data/ultimate/hardware.md) · [REU](data/ultimate/reu.md) · [UCI](data/ultimate/uci.md) · [UPIC](data/ultimate/upic.md)
+- **Ultimate hardware** · [Turbo and board settings](data/ultimate/hardware.md) · [REU](data/ultimate/reu.md) · [UCI](data/ultimate/uci.md) · [UPIC](data/ultimate/upic.md) · [Networking](data/ultimate/networking.md) · [Sampled audio and picture streaming](data/ultimate/streaming.md)
 - **VICE debugging** · [Binary Monitor](data/vice/vice-binary-monitor-spec.md)
 
 ### Integration and internals
@@ -482,7 +482,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **18 tools**, **56 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **58 resources**, and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -591,12 +591,15 @@ Grouped entry point for frame capture and graphics rendering workflows.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"` | ✅ |  | ✅ |
+| `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite` | ✅ |  | ✅ |
+| `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
 | `convert_led` | C64U LED table. Offline; unverified. | `outputDir`, `name`, `target`, `effect` | `overwrite`, `colors`, `frames` | ✅ | ✅ | ✅ |
-| `convert_sprites` | Sprite sheet to .bin, .inc, PNG. | `inputPath`, `outputDir`, `name`, `mode` | `overwrite`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay` | ✅ | ✅ | ✅ |
-| `convert_tiles` | Image to deduplicated charset, tiles, map. Offline. | `inputPath`, `outputDir`, `name`, `colorMode` | `overwrite`, `tileWidth`, `tileHeight` | ✅ | ✅ | ✅ |
+| `convert_sprites` | Sprite sheet to files. | `inputPath`, `outputDir`, `name`, `mode` | `overwrite`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay`, `editor` | ✅ | ✅ | ✅ |
+| `convert_tiles` | Image to charset, tiles, map. Offline. | `inputPath`, `outputDir`, `name`, `colorMode` | `overwrite`, `tileWidth`, `tileHeight`, `editor` | ✅ | ✅ | ✅ |
 | `convert_upic` | Image to Upic data. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `padColor` | ✅ | ✅ | ✅ |
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
+| `import` | Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. | `inputPath`, `outputDir`, `name` | `overwrite` | ✅ | ✅ | ✅ |
 | `record` | Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. | — | `durationMs=5000`, `fps=10`, `outputPath`, `overwrite` | ✅ |  |  |
 | `render_bitmap` | Convert an image to VIC-II bitmap, write it to RAM and display it. | `imagePath`, `format` | `bitmapAddress=8192`, `screenAddress=1024`, `borderColor=0`, `backgroundColor=0`, `preserveAspect=true`, `outputPath`, `fileFormat`, `display=true`, `dither`, `overwrite` | ✅ | ✅ | ✅ |
 | `render_petscii_art` | Create PETSCII art from a prompt, text or bitmap, optionally displaying it. | — | `prompt`, `text`, `maxWidth`, `maxHeight`, `borderColor`, `backgroundColor`, `foregroundColor`, `dryRun=false`, `bitmap` | ✅ | ✅ | ✅ |
@@ -654,11 +657,22 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `batch_run` | Run multiple PRG/CRT programs with post-run assertions. | `programs` | `continueOnError=false`, `durationMs=2000`, `outputPath`, `resetDelayMs=100` | ✅ | ✅ | ✅ |
 | `bundle_run` | Capture screen, memory and debug registers into a bundle. | `runId`, `outputPath` | `captureScreen=true`, `memoryRanges`, `captureDebugReg` | ✅ | ✅ | ✅ |
 | `cross_platform_greeting` | Greet on the configured backends with screenshots and verification. Supports verification. | — | `platforms`, `messageTemplate="HAVE A GREAT DAY, {PLATFORM}!"`, `verify=true`, `captureScreenshot=true`, `outputPath`, `restoreActiveBackend=true`, `timeoutMs=1500`, `pollIntervalMs=100` | ✅ | ✅ | ✅ |
+| `lint` | Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. | — | `source`, `path`, `rules`, `cycles` | ✅ | ✅ | ✅ |
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
 | `run_crt` | Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). | `path` | `location` | ✅ | ✅ |  |
 | `run_prg` | Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). | `path` | `location`, `symbolsFile`, `machine` | ✅ | ✅ | ✅ |
-| `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false` | ✅ | ✅ | ✅ |
+| `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false`, `listing` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
+
+#### c64_project
+
+Grouped entry point for game project builds.
+
+| Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
+| --- | --- | --- | --- | --- | --- | --- |
+| `build` | Build; memory map check | `dir` | `listing` | ✅ | ✅ | ✅ |
+| `init` | Create manifest, source, ledger | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
+| `status` | Ledger and detected tools | `dir` | — | ✅ | ✅ | ✅ |
 
 #### c64_rag
 
@@ -756,13 +770,15 @@ Grouped entry point for power, reset, menu, and background task control.
 
 #### c64_test
 
-Grouped entry point for test scenarios.
+Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
+| `matrix` | Scenario across machine configurations | `scenarioPath`, `program`, `frameClock`, `maxFrames`, `axes` | `diffEvery`, `mode` |  |  | ✅ |
 | `record` | Record joystick input | `program`, `frameClock`, `frames`, `outputPath` | `overwrite`, `timeline` |  |  | ✅ |
 | `replay` | Replay a recorded timeline | `program`, `frameClock`, `timelinePath`, `maxFrames` | `verbose` | ✅ |  | ✅ |
-| `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `verbose`, `machine` | ✅ |  | ✅ |
+| `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `verbose`, `machine` | ✅ |  | ✅ |
+| `unit` | Headless subroutine test | `entry`, `cases` | `source`, `prgPath`, `symbolsFile`, `defaultMaxCycles` | ✅ | ✅ | ✅ |
 
 #### c64_vice
 
@@ -795,6 +811,8 @@ VICE resources, snapshots.
 | `c64://ultimate/reu` | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |
 | `c64://ultimate/upic` | Cycle-exact border-colour technique for 384x256 16-colour graphics, framebuffer, palette use and limits. |
 | `c64://ultimate/multisid` | Verified control recipe per owner configuration (8 SIDs, or 10 with a chip in each socket), address map, range split and mirroring, mixer and pan, UCI LOAD_CONFIG setup and restore, ENV3 detection, sound differences. |
+| `c64://ultimate/networking` | Network paths at a glance with measured latency and throughput, UCI socket limits, port 64 frame format, modem emulation, and recipes for peer-to-peer, relay and host-fed programs. |
+| `c64://ultimate/streaming` | Ultimate Audio sampler data format and rates, ring buffer fed by LOAD_REU, picture file layout for Upic, animation file rules, per-frame scheduling of UCI commands. |
 | `c64://ultimate/bench` | Benchmark programs, result block layout, decoding formulas and a step-by-step rerun recipe using only c64bridge tools. |
 | `c64://vice/binary-monitor-spec` | Transport framing, single-client constraints, command semantics, and monitor side effects that shape all VICE-backed operations. |
 | `c64://basic/spec` | Token definitions, syntax rules, and device I/O guidance for BASIC v2. |

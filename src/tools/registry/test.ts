@@ -34,10 +34,17 @@ import {
   type ScenarioMode,
 } from "../../testing/scenario.js";
 import { resolveFrameClock } from "../../testing/frameClock.js";
-import { takeMachineArg, withMachineProfile } from "../../machineProfile.js";
+import { parseMachineProfile, takeMachineArg, withMachineProfile } from "../../machineProfile.js";
+import type { MachineObserver } from "../../testing/assertions.js";
+import { MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
 import { ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
+import { stereoToCenteredMono } from "../../audio/record_and_analyze_audio.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
+import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
+import { runUnitCases, hex4, type UnitCase } from "../../testing/unit.js";
+import { assembleWithDiagnostics } from "../translation/assembler.js";
+import { assemblerHostResolvers, diagnosticsDetails } from "../programRunners.js";
 
 /** Largest scenario file accepted (a timeline of 10,000 steps fits easily). */
 const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
@@ -78,6 +85,22 @@ export const frameClockSchema = listed(
   { type: "object", properties: { label: {}, rasterLine: {} } },
 );
 
+type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
+
+const serverSchema = listed(
+  optionalSchema(objectSchema<ServerArg>({
+    description: "Host test server. port is required: the program under test has its port built in. bind: loopback (default) or an IPv4 address of this host.",
+    properties: {
+      kind: literalSchema("leaderboard"),
+      port: numberSchema({ integer: true, minimum: 1, maximum: 65535 }),
+      bind: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })),
+    },
+    required: ["kind", "port"],
+    additionalProperties: false,
+  })),
+  { type: "object" },
+);
+
 const runScenarioArgsSchema = objectSchema({
   description: "Frame-synced test",
   properties: {
@@ -88,11 +111,70 @@ const runScenarioArgsSchema = objectSchema({
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     timeline: listed(optionalSchema(arraySchema(objectSchema({ properties: {}, additionalProperties: true }), { maxItems: 10_000 })), {}),
     timelinePath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
-    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
+    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
+    server: serverSchema,
     verbose: listed(optionalSchema(booleanSchema()), {}),
     machine: listed(optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), {}),
   },
   required: ["op", "program", "frameClock", "maxFrames"],
+  additionalProperties: false,
+});
+
+const MAX_UNIT_CASES = 20_000;
+const MAX_UNIT_SOURCE_CHARS = 1_000_000;
+const MAX_CYCLE_LIMIT = 10_000_000;
+
+const byteSchema = numberSchema({ integer: true, minimum: 0, maximum: 255 });
+const flagsSchema = objectSchema({
+  properties: Object.fromEntries(["c", "z", "n", "v", "d", "i"].map((key) => [key, optionalSchema(booleanSchema())])),
+  additionalProperties: false,
+});
+const memoryEntrySchema = objectSchema<{ at: number; bytes: readonly number[] }>({
+  properties: {
+    at: numberSchema({ integer: true, minimum: 0, maximum: 0xffff }),
+    bytes: arraySchema(byteSchema, { minItems: 1, maxItems: 0x10000 }),
+  },
+  required: ["at", "bytes"],
+  additionalProperties: false,
+});
+const unitStateProperties = () => ({
+  a: optionalSchema(byteSchema),
+  x: optionalSchema(byteSchema),
+  y: optionalSchema(byteSchema),
+  flags: optionalSchema(flagsSchema),
+  memory: optionalSchema(arraySchema(memoryEntrySchema, { maxItems: 64 })),
+});
+const unitCaseSchema = objectSchema({
+  properties: {
+    name: optionalSchema(stringSchema({ maxLength: 200 })),
+    in: optionalSchema(objectSchema({ properties: unitStateProperties(), additionalProperties: false })),
+    expect: optionalSchema(objectSchema({ properties: unitStateProperties(), additionalProperties: false })),
+    maxCycles: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MAX_CYCLE_LIMIT })),
+    maxStack: optionalSchema(numberSchema({ integer: true, minimum: 0, maximum: 256 })),
+  },
+  additionalProperties: false,
+});
+/** A label, "$C000", "0xC000" or a decimal address; a number is an address. */
+const entrySchema: Schema<string | number> = {
+  jsonSchema: {},
+  parse(value, path = "$.entry") {
+    if (typeof value === "number") return numberSchema({ integer: true, minimum: 0, maximum: 0xffff }).parse(value, path);
+    return stringSchema({ minLength: 1, maxLength: 256 }).parse(value, path);
+  },
+};
+
+const unitArgsSchema = objectSchema({
+  description: "Headless subroutine test",
+  properties: {
+    op: literalSchema("unit"),
+    source: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: MAX_UNIT_SOURCE_CHARS })), { type: "string" }),
+    prgPath: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
+    entry: listed(entrySchema, {}),
+    cases: listed(arraySchema(unitCaseSchema, { minItems: 1, maxItems: MAX_UNIT_CASES }), { type: "array" }),
+    defaultMaxCycles: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MAX_CYCLE_LIMIT })), { type: "integer" }),
+  },
+  required: ["op", "entry", "cases"],
   additionalProperties: false,
 });
 
@@ -129,6 +211,24 @@ interface TestOperationMap extends OperationMap {
   readonly run_scenario: Record<string, unknown>;
   readonly replay: Record<string, unknown>;
   readonly record: Record<string, unknown>;
+  readonly matrix: Record<string, unknown>;
+  readonly unit: Record<string, unknown>;
+}
+
+function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, number>): number {
+  if (typeof entry === "number") return entry;
+  const numeric = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(entry);
+  if (numeric) return parseInt(numeric[1]!, 16);
+  if (/^[0-9]{1,5}$/.test(entry)) {
+    const value = parseInt(entry, 10);
+    if (value <= 0xffff) return value;
+  }
+  const address = symbols.get(entry) ?? symbols.get(entry.replace(/^\./, ""));
+  if (address === undefined) {
+    const known = [...symbols.keys()].slice(0, 20).join(", ");
+    validation(`entry ${entry} is not a label of the program${known ? ` (labels: ${known})` : "; pass symbolsFile or an address"}.`, "$.entry");
+  }
+  return address;
 }
 
 function validation(message: string, path: string): never {
@@ -152,7 +252,35 @@ async function loadTimeline(parsed: { timeline?: unknown; timelinePath?: string 
 
 interface ScenarioRequest {
   program: ProgramArg; frameClock: FrameClockArg; snapshot?: string; maxFrames: number;
-  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean;
+  timeline?: unknown[]; timelinePath?: string; mode?: ScenarioMode; verbose?: boolean; server?: ServerArg;
+}
+
+/** Starts the test server around `run` and reports its request log; the server is closed on every exit. */
+async function withScenarioServer<T>(spec: ServerArg | undefined, run: () => Promise<T>): Promise<{ value: T; server?: Record<string, unknown> }> {
+  if (!spec) return { value: await run() };
+  let server;
+  try {
+    server = await startLeaderboardServer({ port: spec.port, ...(spec.bind !== undefined ? { bind: spec.bind } : {}) });
+  } catch (error) {
+    throw new ToolExecutionError(`The test server could not listen on port ${spec.port}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
+    const value = await run();
+    return { value, server: { kind: "leaderboard", host: server.host, port: server.port, ...server.log() } };
+  } finally {
+    await server.close();
+  }
+}
+
+/** Refuses a bind address that is not loopback or an address of this host, before the machine is touched. */
+function checkServerBind(spec: ServerArg | undefined): void {
+  if (spec?.bind === undefined) return;
+  try {
+    resolveBindAddress(spec.bind);
+  } catch (error) {
+    if (error instanceof LeaderboardBindError) validation(error.message, "$.server.bind");
+    throw error;
+  }
 }
 
 function clockSpecOf(frameClock: FrameClockArg): FrameClockSpec {
@@ -210,12 +338,14 @@ function progressReporter(ctx: ToolExecutionContext) {
 const isVice = (ctx: ToolExecutionContext) => (ctx.platform?.id ?? "vice") === "vice";
 
 /** Runs a validated timeline on the active backend: VICE (exact) or an Ultimate over REST (exact with the test hook, otherwise tolerance). */
+interface TraceOptions { every: number; onVisit: (frame: number, observer: MachineObserver) => Promise<void> }
+
 async function execute(
   parsed: ScenarioRequest,
   ctx: ToolExecutionContext,
   steps: ReturnType<typeof parseTimeline>,
-  options: { skipFrameHashOnHardware?: boolean } = {},
-): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[] }> {
+  options: { skipFrameHashOnHardware?: boolean; trace?: TraceOptions } = {},
+): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }> {
   const { program } = parsed;
   const clockSpec = clockSpecOf(parsed.frameClock);
   const { symbols, prg } = await loadProgram(program, true);
@@ -226,10 +356,14 @@ async function execute(
     ...(parsed.mode ? { mode: parsed.mode } : {}),
     ...(ctx.signal ? { signal: ctx.signal } : {}),
     onFrame,
+    ...(options.trace ? { visitEvery: options.trace.every, onVisit: options.trace.onVisit } : {}),
   };
   if (!isVice(ctx)) {
     if (parsed.snapshot !== undefined) validation("snapshot is only available on the vice backend.", "$.snapshot");
     const notes: string[] = [];
+    if (parsed.server && parsed.server.bind === undefined) {
+      notes.push("The test server listens on loopback (127.0.0.1), which a real Ultimate cannot reach. Set server.bind to an IPv4 address of this host on the device's network.");
+    }
     let hardwareSteps = steps;
     if (options.skipFrameHashOnHardware) {
       // A recorded timeline ends with a picture hash, which only VICE can check.
@@ -249,14 +383,20 @@ async function execute(
       symbols,
       ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
+      // The same audio stream that c64_sound capture_samples reads; never the SID registers over DMA.
+      captureAudio: async () => {
+        const capture = await ctx.client.captureSamples({ count: 12_000, ...(ctx.signal ? { signal: ctx.signal } : {}) });
+        return { samples: stereoToCenteredMono(capture.samples), sampleRate: capture.sampleRateHz };
+      },
     });
-    const result = await runScenario(hardwareSteps, driver, common);
-    return { result, notes: [...notes, ...driver.notes] };
+    const { value: result, server } = await withScenarioServer(parsed.server, () => runScenario(hardwareSteps, driver, common));
+    return { result, notes: [...notes, ...driver.notes], ...(server ? { server } : {}) };
   }
   const clock = resolveFrameClock(clockSpec, symbols);
   const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
   if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
   let captureDirectory: Promise<string> | undefined;
+  let serverReport: Record<string, unknown> | undefined;
   const result = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
     // The run starts a program: labels of an earlier program no longer apply.
     if (symbols.size > 0) setViceSymbols(symbols); else clearViceSymbols();
@@ -267,12 +407,14 @@ async function execute(
       captureDirectory: () => (captureDirectory ??= createDefaultRunDirectory("scenario")),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
-    return runScenario(steps, driver, common);
+    const outcome = await withScenarioServer(parsed.server, () => runScenario(steps, driver, common));
+    serverReport = outcome.server;
+    return outcome.value;
   });
-  return { result, notes: [] };
+  return { result, notes: [], ...(serverReport ? { server: serverReport } : {}) };
 }
 
-function scenarioResult({ result, notes }: { result: Awaited<ReturnType<typeof runScenario>>; notes: string[] }, verbose: boolean | undefined) {
+function scenarioResult({ result, notes, server }: { result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }, verbose: boolean | undefined) {
   return jsonResult(
     {
       passed: result.passed,
@@ -281,6 +423,7 @@ function scenarioResult({ result, notes }: { result: Awaited<ReturnType<typeof r
       failed: result.failed,
       captures: result.captures,
       ...(notes.length > 0 ? { notes } : {}),
+      ...(server ? { server } : {}),
       ...(verbose ? { steps: result.steps } : {}),
     },
     { success: true, passed: result.passed },
@@ -288,13 +431,119 @@ function scenarioResult({ result, notes }: { result: Awaited<ReturnType<typeof r
 }
 
 function failure(error: unknown, op: string) {
+  if (error instanceof MatrixValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
   if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
   if (error instanceof ToolError) return toolErrorResult(error);
   if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError(`${op} was cancelled.`));
   return unknownErrorResult(error);
 }
 
+/** Total frames over all configurations of one matrix call. */
+const MAX_MATRIX_TOTAL_FRAMES = 400_000;
+/** Trace samples kept per run; a longer run is traced at a larger frame step. */
+const MAX_TRACE_SAMPLES = 2000;
+
+/** Errors that end the whole call: bad input, and a configuration that could not be restored. */
+function isFatal(error: unknown): boolean {
+  if (error instanceof ScenarioValidationError || error instanceof MatrixValidationError || error instanceof ToolValidationError) return true;
+  return error instanceof ToolError && (error.details as { restored?: boolean } | undefined)?.restored === false;
+}
+
+const matrixArgsSchema = objectSchema({
+  description: "Scenario across machine configurations",
+  properties: {
+    op: literalSchema("matrix"),
+    scenarioPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), { type: "string" }),
+    program: programSchema,
+    frameClock: frameClockSchema,
+    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
+    axes: listed(objectSchema({ properties: {}, additionalProperties: true }), { type: "object", properties: { videoStandard: {}, sidModel: {}, backend: {} } }),
+    diffEvery: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 1000 })), { type: "integer" }),
+    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
+  },
+  required: ["op", "scenarioPath", "program", "frameClock", "maxFrames", "axes"],
+  additionalProperties: false,
+});
+
+/** Runs one configuration. Hardware has no scenario driver yet, so it is reported without a device call. */
+const matrixOperation = async (args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
+  try {
+    const parsed = matrixArgsSchema.parse(args) as unknown as ScenarioRequest & { scenarioPath: string; axes: unknown; diffEvery?: number };
+    const configs = expandAxes(parsed.axes);
+    const { axes: _axes, scenarioPath, diffEvery, ...base } = parsed;
+    const scenario: ScenarioRequest = { ...base, timelinePath: scenarioPath };
+    if (configs.length * scenario.maxFrames > MAX_MATRIX_TOTAL_FRAMES) {
+      validation(`${configs.length} configurations x maxFrames ${scenario.maxFrames} exceed the total of ${MAX_MATRIX_TOTAL_FRAMES} frames; lower maxFrames or use fewer configurations.`, "$.maxFrames");
+    }
+    // One validation error for the call: a bad file, timeline, label or clock is not a per-configuration result.
+    const steps = await loadTimeline(scenario, scenario.maxFrames);
+    clockSpecOf(scenario.frameClock);
+    const every = Math.max(diffEvery ?? 1, Math.ceil(scenario.maxFrames / MAX_TRACE_SAMPLES));
+    const report = await runMatrix(configs, async (config) => {
+      if (config.backend !== "vice") {
+        throw new UnavailableConfiguration(`pending (U64): c64_test has no ${config.backend} scenario driver yet; the configuration was not run and no device was contacted.`);
+      }
+      const trace: TraceSample[] = [];
+      let result: Awaited<ReturnType<typeof runScenario>> | undefined;
+      const run = async () => {
+        result = (await execute(scenario, ctx, steps, { trace: { every, onVisit: async (frame, observer) => { trace.push(await sampleFrame(frame, observer)); } } })).result;
+        return jsonResult({ passed: result.passed }, { success: true });
+      };
+      const profile = profileOf(config);
+      const outcome = profile ? await withMachineProfile(parseMachineProfile(profile), ctx, run) : await run();
+      if (outcome.isError || !result) throw new ToolExecutionError("The configuration did not run.");
+      return { passed: result.passed, framesRun: result.framesRun, failed: result.failed, trace };
+    }, isFatal);
+    return jsonResult({ ...report, diffEvery: every }, { success: true, passed: report.passed });
+  } catch (error) {
+    return failure(error, "matrix");
+  }
+};
+
 const handlers: OperationHandlerMap<TestOperationMap> = {
+  unit: async (args, ctx) => {
+    try {
+      const parsed = unitArgsSchema.parse(args) as {
+        source?: string; prgPath?: string; symbolsFile?: string; entry: string | number; cases: readonly UnitCase[]; defaultMaxCycles?: number;
+      };
+      if ((parsed.source === undefined) === (parsed.prgPath === undefined)) validation("Pass exactly one of source and prgPath.", "$.source");
+      let prg: Uint8Array;
+      let symbols: ReadonlyMap<string, number>;
+      if (parsed.source !== undefined) {
+        const assembled = assembleWithDiagnostics(parsed.source, assemblerHostResolvers);
+        if (!assembled.ok || !assembled.prg) {
+          throw new ToolValidationError("Assembly failed", { details: diagnosticsDetails(assembled), path: "$.source" });
+        }
+        prg = assembled.prg;
+        symbols = assembled.symbols ?? new Map();
+        if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
+      } else {
+        prg = await readHostFile(parsed.prgPath!, { maxBytes: MAX_PRG_BYTES });
+        symbols = parsed.symbolsFile !== undefined
+          ? parseSymbolFile((await readHostFile(parsed.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
+          : new Map<string, number>();
+      }
+      const entry = resolveEntry(parsed.entry, symbols);
+      let result;
+      try {
+        result = runUnitCases({
+          prg, entry, cases: parsed.cases, defaultMaxCycles: parsed.defaultMaxCycles ?? 100_000,
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        validation(error instanceof Error ? error.message : String(error), "$.cases");
+      }
+      return jsonResult(
+        { ...result, entry: hex4(entry) },
+        { success: true, passed: result.passed },
+      );
+    } catch (error) {
+      if (error instanceof ToolError) return toolErrorResult(error);
+      if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError("unit was cancelled."));
+      return unknownErrorResult(error);
+    }
+  },
   // The machine profile wraps the runner call: snapshot, apply, run, restore (also on error).
   run_scenario: async (args, ctx) => {
     const { rest, profile } = takeMachineArg(args);
@@ -305,6 +554,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       try {
         const parsed = runScenarioArgsSchema.parse(rest) as ScenarioRequest;
         clockSpecOf(parsed.frameClock);
+        checkServerBind(parsed.server);
         const steps = await loadTimeline(parsed, parsed.maxFrames);
         return scenarioResult(await execute(parsed, ctx, steps), parsed.verbose);
       } catch (error) {
@@ -313,6 +563,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
     };
     return profile ? withMachineProfile(profile, ctx, run) : run();
   },
+  matrix: matrixOperation,
   replay: async (args, ctx) => {
     try {
       const parsed = replayArgsSchema.parse(args) as ScenarioRequest;
@@ -375,20 +626,20 @@ export const testModuleGroup = defineToolModule({
     "Name a frame clock label the program executes once per frame (its frame interrupt).",
     "Report the failing frames with expected and observed values.",
   ],
-  supportedPlatforms: ["vice", "c64u"],
+  supportedPlatforms: ["c64u", "u2", "vice"],
   tools: [
     {
       name: "c64_test",
-      description: "Grouped entry point for test scenarios.",
+      description: "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
       summary: "Run, record and replay frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",
-        variants: [runScenarioArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema],
+        variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema, matrixArgsSchema.jsonSchema],
       }),
-      operationEffects: { run_scenario: "write", replay: "write", record: "write" },
-      operationPlatforms: { record: ["vice"] },
-      unsupportedPlatformMessage: (op, platform) => op === "record"
-        ? `record runs on the vice backend only; the ${platform} path is not implemented.`
+      operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write", matrix: "write" },
+      operationPlatforms: { run_scenario: ["vice", "c64u"], replay: ["vice", "c64u"], record: ["vice"], matrix: ["vice"] },
+      unsupportedPlatformMessage: (op, platform) => op === "record" || op === "matrix"
+        ? `${op} runs on the vice backend only; the ${platform} path is not implemented.`
         : `${op ?? "this operation"} runs on the vice and c64u backends; the ${platform} path is not implemented.`,
       tags: ["test", "gamedev", "grouped"],
       examples: [

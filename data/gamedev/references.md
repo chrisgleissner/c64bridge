@@ -71,3 +71,28 @@ Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (l
 - UCI for files and TCP, run as a state machine with one step per frame (`c64://ultimate/uci`).
 - The program ships a sidecar `.cfg` that sets turbo and REU (rules: `c64://gamedev/toolchain` section 7), and a normal C64 edition runs where those settings are missing (Order: Omega).
 - Timing verified on hardware (frame hash, positive controls, tests at 1/16/64 MHz); VICE only for function.
+
+## 4. Ultimate releases 2026 (survey)
+Links only. Licences read 2026-11-30 from the repository or the CSDb page; "none stated" means all rights reserved. Read for technique, never copy: GPL-3.0, AGPL-3.0, "none" and unknown licences are incompatible with c64bridge's GPL-2.0-only. The technique column repeats what the author publishes. Programs with no licence were not decompiled or analysed.
+
+| Release | Author, date | Licence | Technique (as published) | Link |
+|---|---|---|---|---|
+| Upic and Image Converter | Aleksi Eeben, 2026-08 to 09 | none stated | border-colour 384x256 mode; converter with custom palettes; author's caution about REU blits | https://csdb.dk/release/?id=263889, https://csdb.dk/release/?id=263980, https://csdb.dk/release/?id=264448 |
+| Heartbeat Soundtracker | Aleksi Eeben, 2026-07-29 | none stated | music workstation at 16 or 64 MHz | https://csdb.dk/release/?id=263307 |
+| Beyond the Lightwave | Akustikrausch (AMID), 2026-10-03 | none stated | 8-SID song | https://csdb.dk/release/?id=264787 |
+| Crockett's Theme for C64 Ultimate | Shad0wfax, 2026-09-28 | none stated | 8 SIDs plus PCM from the REU | https://csdb.dk/release/?id=264654 |
+| Breadamp V07 | daddlerTL, 2024-08-20 | none stated | REU sample player | https://csdb.dk/release/?id=244980 |
+| Ultimate Audio MOD Player | Freshness, 2012 | none stated | MOD player for the sampler; built into the firmware since 2.6h per the author | https://csdb.dk/release/?id=113522 |
+| c64cast | kfox | MIT | host streams video, PCM, SID and LED-matrix data through port 64 | https://github.com/kfox/c64cast |
+| Ultimate64BBS | chrpai | MIT | multinode BBS through a relay | https://github.com/chrpai/Ultimate64BBS |
+| ultinet | bushnrvn | MIT | TCP line streams over the UCI network target | https://github.com/bushnrvn/ultinet |
+| Commodore64_Gameserver | mfidder2026 | none stated | LAN lobby and joystick relay; the README says the games come from third-party disassemblies, so read the README only | https://github.com/mfidder2026/Commodore64_Gameserver |
+| C64U-H2H | mfidder2026 | not read | needs the unreleased UCI command `03 0A` | https://github.com/mfidder2026/C64U-H2H |
+| BomberNet | MZPico | none stated | four-player relay, mixed platforms; README only | https://github.com/MZPico/BomberNet |
+| MultiRogueLike | Leif Bloomquist | MIT | multiplayer roguelike | https://github.com/LeifBloomquist/MultiRogueLike |
+| Teletext64U | fputmango | GPL-3.0 | live teletext through UCI network | https://github.com/fputmango/Teletext64U |
+| krs-client | Toby | none stated | TLS 1.2 and 1.3 on the 6502; README only | https://github.com/toby01019/krs-client-c64-ultimate |
+| WiC64-Ultimate | Retro-Modern | GPL-3.0 | WiC64 emulation in RAM firmware | https://github.com/Retro-Modern/WiC64-Ultimate |
+| C64 OS networking | OpCoders | proprietary | SwiftLink at `$DF80` with NMI to its server | https://c64os.com/c64os/networkingguide/c64ultimate |
+| sidwire | dantaipan | AGPL-3.0 | MIDI to SIDs over the network | https://github.com/dantaipan/sidwire |
+| super-reu | zeldin | LGPL-2.1 | paced REU DMA video and PCM on Chameleon hardware; design reference only | https://github.com/zeldin/super-reu |

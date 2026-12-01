@@ -61,6 +61,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
 ### MODERN budget
+- A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks 40 ms: never read the network inside the frame loop (`c64://ultimate/networking`).
 - Turbo raises only the CPU clock; VIC-II, SID and CIA keep C64 timing, so a frame still lasts 19,656 PHI2 cycles (PAL). Settings and registers: `c64://ultimate/hardware`.
 - CPU cycles per PAL frame, RAM-only loop (bench):
 
@@ -126,6 +127,7 @@ Check: sprite shape addresses must be multiples of 64 and pointer value (addr-ba
 | Overlay window | fixed RAM window (for example `$D000-$DFFF`) filled by REU fetch; overlay never calls overlay |
 | Levels, maps, tilesets, sprite sets, text, SID register streams, samples | REU, one frozen layout file with every offset |
 | Config checks at start | UCI present, REU enabled and size sufficient (`c64://ultimate/reu`); show a message and halt otherwise |
+- Sampled audio longer than the free REU: ring of 64 KB slices refilled by LOAD_REU (`c64://ultimate/streaming`).
 - One header file/module (`reu_layout`) defines all REU offsets and sizes. First block carries magic, version, per-block CRC; check at boot, abort loudly on mismatch (stale or empty REU looks like valid data).
 - Keep each DMA inside one 512 KB-aligned REU block: VICE increments only the low 19 address bits during a transfer and wraps to the block start (`src/c64/cart/reu.c:1085-1093`). A length register of 0 transfers 65,536 bytes (`reu.c:1534`); guard against it. One 256-byte fetch costs 256 PHI2 cycles at 1 MHz.
 - An IRQ that touches REU registers must save and restore them if the main loop also uses REU. Register map, loading paths (UCI load, stash stub) and pitfalls: `c64://ultimate/reu`.

@@ -7,6 +7,7 @@ import { programRunnersModule } from "../programRunners.js";
 import { metaModule } from "../meta/index.js";
 import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
 import { MACHINE_ARG_SCHEMA } from "./config.js";
+import { lintOperation } from "./programLint.js";
 import {
   buildDescriptorIndex,
   ensureDescriptor,
@@ -101,6 +102,7 @@ const programOperations: GroupedOperationConfig[] = [
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx),
   },
+  lintOperation,
 ];
 
 const programOperationHandlers = createOperationHandlers(programOperations);
@@ -128,7 +130,7 @@ export const programModule = defineToolModule({
       }),
       operationEffects: {
         load_prg: "write", run_prg: "write", run_crt: "write", upload_run_basic: "write",
-        upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write",
+        upload_run_asm: "write", batch_run: "write", bundle_run: "write", cross_platform_greeting: "write", lint: "read",
       },
       tags: ["programs", "execution", "grouped"],
       operationPlatforms: { run_crt: ["c64u", "u2"] },

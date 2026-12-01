@@ -43,11 +43,11 @@ const TASK_MANAGEMENT_OPS: ReadonlySet<string> = new Set([
 ]);
 const RESET_POWER_OPS: ReadonlySet<string> = new Set(["reset", "reboot", "poweroff", "power_cycle", "nuclear_reset"]);
 const CAPTURE_OPS: ReadonlySet<string> = new Set([
-  "capture_frame", "record", "capture_samples", "record_analyze", "bundle_run", "profile_border", "profile_frame",
+  "capture_frame", "record", "capture_sequence", "capture_samples", "record_analyze", "bundle_run", "profile_border", "profile_frame",
 ]);
 const PROGRAM_START_OPS: ReadonlySet<string> = new Set([
   "load_prg", "run_prg", "run_crt", "upload_run_basic", "upload_run_asm", "batch_run", "cross_platform_greeting",
-  "play_sid_file", "play_mod_file", "compile_play", "play_preset", "pipeline", "run_scenario", "replay", "record",
+  "play_sid_file", "play_mod_file", "compile_play", "play_preset", "pipeline", "run_scenario", "replay", "record", "matrix",
 ]);
 
 /**

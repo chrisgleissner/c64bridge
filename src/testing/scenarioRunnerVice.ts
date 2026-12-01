@@ -20,6 +20,7 @@ import { screenCodesToAscii } from "../petscii.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import type { ViceCheckpoint, ViceCheckpointCreateOptions, ViceDisplaySnapshot, ViceResourceValue } from "../vice/viceClient.js";
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
+import { unsupportedAudioFields } from "../audio/audioAssertion.js";
 import type { MachineObserver } from "./assertions.js";
 import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
 import { FrameClockTimeoutError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
@@ -143,7 +144,15 @@ export class ViceScenarioDriver implements ScenarioDriver {
     }
   }
 
-  async start(_plan: ScenarioPlan): Promise<void> {
+  async start(plan: ScenarioPlan): Promise<void> {
+    // profileFrames starts the driver with an empty plan.
+    (plan.steps ?? []).forEach((step, index) => step.assert?.forEach((assert, assertIndex) => {
+      if (!("audio" in assert)) return;
+      const field = unsupportedAudioFields(assert.audio, "vice")[0];
+      if (!field) return;
+      const where = `$.timeline[${index}].assert[${assertIndex}].audio.${field}`;
+      throw new ScenarioValidationError(`${where}: ${field} needs captured audio; VICE offers only SID register values.`, where);
+    }));
     const { source, clock } = this.options;
     let entry: number | undefined;
     if (source.kind === "snapshot") {

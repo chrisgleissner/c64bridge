@@ -136,10 +136,11 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 
 | Path | Works from host? | Notes |
 |---|---|---|
-| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start; see c64://ultimate/uci |
+| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start; see c64://ultimate/uci. In firmware master since 2026-11-06 (commit `4ba445001`) the load runs in 64 KB slices; whether the C64 keeps running during LOAD_REU, on master or on 3.15a and C64 Ultimate 1.2.1, is not verified on hardware |
 | Menu: file browser, `.reu` file, load into REU | no (menu) | whole file to offset 0 |
 | `REU Preload` (config) | partly | **boot only** (see below) |
 | Stash stub + `machine:writemem` | yes | slow but scriptable |
+| TCP port 64, frame `FF07` (a host, or a C64 program on another Ultimate) | yes, over the network | 24-bit REU offset, wraps at 16 MB; a frame carries at most 65,532 data bytes (16-bit length minus the 3-byte offset), so larger transfers need several frames; 23.5 KiB/s measured from a C64 sender with 880-byte frames (Ultimate 64 Elite to C64 Ultimate, 2026-11-30); see c64://ultimate/networking |
 | `runners:modplay` (PUT file / POST body) | yes | loads a MOD into REU offset 0 and plays it; overwrites the REU; needs the sampler |
 | UCI control LOAD_REU `04 08 <3+ filler bytes>` | by a running program | loads the file named in `REU Preload Image` at `REU Preload Offset` (needs `RAM Expansion Unit` Enabled; `REU Preload` can be Disabled): the run-time way to repeat the preload; reply 4-byte LE count + text; `04 09` saves the REU back to that file (old file kept as `.bu`); see c64://ultimate/uci |
 
@@ -154,7 +155,7 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 - **Level/map streaming:** keep tile maps in the REU page-aligned; once per frame, after the raster IRQ passed the visible area, fetch one 256-byte column or row into an off-screen buffer. Measured on a C64U at 64 MHz: one 256-byte fetch per frame for 500 frames, no glitches.
 - **Charset/sprite swap into a VIC bank** between frames: fetch the new 2 KB charset or sprite blocks into the inactive part of the VIC bank, then flip `$D018`/`$DD00` in the next IRQ. Fetching 2,048 bytes takes 2.07 ms at 1 MHz (0.99 B/us), 0.57 ms at 48 MHz and 0.48 ms at 64 MHz (measured fetch rates above).
 - **Bitmap/screen swap:** 8000 + 1000 + 1000 bytes take 10.1 ms at 1 MHz (half a PAL frame), 2.8 ms at 48 MHz, 2.3 ms at 64 MHz: start after the bottom IRQ, flip in the next top IRQ, or hide it under a fade. Colour RAM needs I/O mapped in.
-- **Digi samples (design pattern):** 4-bit samples in the REU, a 256-byte ring in RAM, a CIA timer IRQ that writes one sample to `$D418` per tick (8000 Hz = CIA timer value 122 on PAL, 985,248 Hz / 8000 - 1), and a 64-byte fetch each time 64 samples were consumed. Let the IRQ own the REU or wrap access in `sei`. `$D418` bits 4-7 are filter/voice-3 bits: write the whole value. Alternative: the Ultimate Audio sampler (`$DF20-$DFFF`, `Map Ultimate Audio $DF20-DFFF`) plays from REU without the CPU; register map and REU addressing in c64://ultimate/hardware (Ultimate Audio sampler).
+- **Digi samples (design pattern):** 4-bit samples in the REU, a 256-byte ring in RAM, a CIA timer IRQ that writes one sample to `$D418` per tick (8000 Hz = CIA timer value 122 on PAL, 985,248 Hz / 8000 - 1), and a 64-byte fetch each time 64 samples were consumed. Let the IRQ own the REU or wrap access in `sei`. `$D418` bits 4-7 are filter/voice-3 bits: write the whole value. Alternative: the Ultimate Audio sampler (`$DF20-$DFFF`, `Map Ultimate Audio $DF20-DFFF`) plays from REU without the CPU; register map and REU addressing in c64://ultimate/hardware (Ultimate Audio sampler); ring buffer for long audio in c64://ultimate/streaming.
 - A raster IRQ and the main loop must not both program the REU: one owner, or `sei`/`cli` around main-loop use. Overlays: architecture section 5C.
 
 ## Pitfalls (most often violated)

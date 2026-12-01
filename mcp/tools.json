@@ -17,14 +17,14 @@
               "upload_run_asm",
               "batch_run",
               "bundle_run",
-              "cross_platform_greeting"
+              "cross_platform_greeting",
+              "lint"
             ],
             "description": "Selects the operation."
           },
           "path": {
             "type": "string",
-            "description": "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE.",
-            "minLength": 1
+            "description": "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE. Limits depend on op."
           },
           "location": {
             "type": [
@@ -69,6 +69,13 @@
             ],
             "description": "With verify:true, a BASIC error caused by a missing closing quote or parenthesis is fixed in the failing line and the program rerun (rewritten lines reported). Set false for programs with side effects.",
             "default": true
+          },
+          "listing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Return the listing: address, bytes and cycles per source line."
           },
           "programs": {
             "type": "array",
@@ -286,12 +293,21 @@
             "minimum": 50,
             "maximum": 1000,
             "default": 100
+          },
+          "source": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array"
+          },
+          "cycles": {
+            "type": "boolean"
           }
         },
         "required": [
           "op"
         ],
-        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.",
+        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
         "additionalProperties": false
       },
       "annotations": {
@@ -322,7 +338,8 @@
           "upload_run_asm": "write",
           "batch_run": "write",
           "bundle_run": "write",
-          "cross_platform_greeting": "write"
+          "cross_platform_greeting": "write",
+          "lint": "read"
         }
       }
     },
@@ -1934,7 +1951,10 @@
               "convert_font",
               "convert_upic",
               "convert_led",
-              "convert_tiles"
+              "convert_tiles",
+              "import",
+              "capture_sequence",
+              "compare_frames"
             ],
             "description": "Selects the operation."
           },
@@ -2266,6 +2286,17 @@
               "null"
             ]
           },
+          "editor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "spd",
+              "spm",
+              "ctm"
+            ]
+          },
           "background": {
             "type": [
               "string",
@@ -2309,7 +2340,8 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Limits depend on op."
           },
           "colorMode": {
             "type": "string",
@@ -2331,12 +2363,54 @@
               "integer",
               "null"
             ]
+          },
+          "contactSheet": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "gif": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "goldenPath": {
+            "type": "string"
+          },
+          "framePath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capture": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "maskPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "White ignored."
+          },
+          "tolerance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 255
           }
         },
         "required": [
           "op"
         ],
-        "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to .bin, .inc, PNG. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_upic [write]: Image to Upic data. Offline. Required: inputPath, outputDir, name. Optional: overwrite, padColor.\n- convert_led [write]: C64U LED table. Offline; unverified. Required: outputDir, name, target, effect. Optional: overwrite, colors, frames.\n- convert_tiles [write]: Image to deduplicated charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight.",
+        "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_upic [write]: Image to Upic data. Offline. Required: inputPath, outputDir, name. Optional: overwrite, padColor.\n- convert_led [write]: C64U LED table. Offline; unverified. Required: outputDir, name, target, effect. Optional: overwrite, colors, frames.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.\n- capture_sequence [c64u, vice] [write]: Capture frames to numbered PNGs. Task-capable. Required: frames, outputDir. Optional: contactSheet, gif, overwrite.\n- compare_frames: Compare frame with golden image. Required: goldenPath. Optional: framePath, capture, maskPath, tolerance.",
         "additionalProperties": false
       },
       "annotations": {
@@ -2360,6 +2434,10 @@
           ],
           "record": [
             "c64u"
+          ],
+          "capture_sequence": [
+            "c64u",
+            "vice"
           ]
         },
         "operationEffects": {
@@ -2374,7 +2452,10 @@
           "convert_font": "write",
           "convert_upic": "write",
           "convert_led": "write",
-          "convert_tiles": "write"
+          "convert_tiles": "write",
+          "import": "write",
+          "capture_sequence": "write",
+          "compare_frames": "read"
         }
       }
     },
@@ -4269,7 +4350,7 @@
     {
       "name": "c64_test",
       "title": "Run, record and replay frame-synced tests.",
-      "description": "Grouped entry point for test scenarios.",
+      "description": "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4277,8 +4358,10 @@
             "type": "string",
             "enum": [
               "run_scenario",
+              "unit",
               "replay",
-              "record"
+              "record",
+              "matrix"
             ],
             "description": "Selects the operation."
           },
@@ -4302,25 +4385,50 @@
           },
           "timeline": {},
           "timelinePath": {},
-          "mode": {
-            "enum": [
-              "auto",
-              "exact",
-              "tolerance"
-            ]
+          "mode": {},
+          "server": {
+            "type": "object"
           },
           "verbose": {},
           "machine": {},
+          "source": {
+            "type": "string"
+          },
+          "prgPath": {
+            "type": "string"
+          },
+          "symbolsFile": {},
+          "entry": {},
+          "cases": {
+            "type": "array"
+          },
+          "defaultMaxCycles": {
+            "type": "integer"
+          },
           "frames": {
             "type": "integer"
           },
           "outputPath": {},
-          "overwrite": {}
+          "overwrite": {},
+          "scenarioPath": {
+            "type": "string"
+          },
+          "axes": {
+            "type": "object",
+            "properties": {
+              "videoStandard": {},
+              "sidModel": {},
+              "backend": {}
+            }
+          },
+          "diffEvery": {
+            "type": "integer"
+          }
         },
         "required": [
           "op"
         ],
-        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, verbose, machine.\n- replay [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
+        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- matrix [vice] [write]: Scenario across machine configurations Required: scenarioPath, program, frameClock, maxFrames, axes. Optional: diffEvery, mode.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4333,18 +4441,89 @@
         "domain": "test",
         "lifecycle": "request-response",
         "platforms": [
-          "vice",
-          "c64u"
+          "c64u",
+          "u2",
+          "vice"
         ],
         "operationPlatforms": {
+          "run_scenario": [
+            "vice",
+            "c64u"
+          ],
+          "replay": [
+            "vice",
+            "c64u"
+          ],
           "record": [
+            "vice"
+          ],
+          "matrix": [
             "vice"
           ]
         },
         "operationEffects": {
           "run_scenario": "write",
+          "unit": "read",
           "replay": "write",
-          "record": "write"
+          "record": "write",
+          "matrix": "write"
+        }
+      }
+    },
+    {
+      "name": "c64_project",
+      "title": "Create and build game projects.",
+      "description": "Grouped entry point for game project builds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "init",
+              "build",
+              "status"
+            ],
+            "description": "Selects the operation."
+          },
+          "dir": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "toolchain": {
+            "enum": [
+              "builtin",
+              "64tass"
+            ]
+          },
+          "listing": {}
+        },
+        "required": [
+          "op"
+        ],
+        "description": "Manifest and ops: skill game-development.\n\nOperations:\n- init [write]: Create manifest, source, ledger Required: dir, name. Optional: toolchain.\n- build [write]: Build; memory map check Required: dir. Optional: listing.\n- status: Ledger and detected tools Required: dir.",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "domain": "project",
+        "lifecycle": "request-response",
+        "platforms": [
+          "c64u",
+          "u2",
+          "vice"
+        ],
+        "operationEffects": {
+          "init": "write",
+          "build": "write",
+          "status": "read"
         }
       }
     }

@@ -5,11 +5,13 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cpu6502 } from "../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { HardwareScenarioDriver } from "../src/testing/scenarioRunnerHardware.js";
+import { evaluateAssert } from "../src/testing/assertions.js";
 import { ScenarioValidationError, parseTimeline, runScenario } from "../src/testing/scenario.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { context, withMocks } from "./helpers/gd2Mocks.mjs";
@@ -349,6 +351,137 @@ test("c64u mock: tolerance mode reports where frame 0 starts: the first th_frame
       await runScenario(parseTimeline([{ frame: 1, assert: [{ memory: { at: "$0400", type: "u8", min: 0 } }] }], 10), driver, { maxFrames: 10 });
       assert.equal(driver.notes.length, 1);
       assert.match(driver.notes[0], /counted from the moment the start command was sent/);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+// ------------------------------------------------------------------------------- test server on the Ultimate path
+
+function sendLine(port, text) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ port, host: "127.0.0.1" }, () => socket.write(text));
+    socket.setEncoding("latin1");
+    socket.once("data", (reply) => { socket.destroy(); resolve(reply.trim()); });
+    socket.on("error", reject);
+  });
+}
+
+function portClosed(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host: "127.0.0.1" });
+    socket.on("connect", () => { socket.destroy(); resolve(false); });
+    socket.on("error", () => resolve(true));
+  });
+}
+
+async function unusedPort() {
+  const probe = net.createServer();
+  await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+/** Wraps the client so that `before` runs at the first frame read (the run is under way) and `fail` makes that read throw. */
+function observedClient(proxy, { before, fail } = {}) {
+  let first = true;
+  return new Proxy(proxy, {
+    get(target, key) {
+      if (key === "readMemoryRaw") {
+        return async (address, length) => {
+          if (first) {
+            first = false;
+            await before?.();
+            if (fail) throw fail;
+          }
+          return target.readMemoryRaw(address, length);
+        };
+      }
+      const value = target[key];
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+const serverTimeline = [{ frame: 5, assert: [{ sprite: { index: 0, x: 24 } }] }];
+
+test("c64u mock: run_scenario with a server returns the request log and a loopback note, and closes the port", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const port = await unusedPort();
+      const seen = observedClient(proxy, { before: async () => { assert.equal(await sendLine(port, "SCORE C64 777\n"), "OK 1 1"); } });
+      const result = await toolRegistry.invoke("c64_test", {
+        op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 10, timeline: serverTimeline,
+        server: { kind: "leaderboard", port },
+      }, context(seen, "c64u"));
+      assert.equal(result.isError, undefined, JSON.stringify(result.content));
+      const data = result.structuredContent.data;
+      assert.deepEqual(data.server.requests.map((entry) => [entry.request, entry.response]), [["SCORE C64 777", "OK 1 1"]]);
+      assert.equal(data.server.host, "127.0.0.1");
+      assert.ok(data.notes.some((note) => /which a real Ultimate cannot reach/.test(note)), JSON.stringify(data.notes));
+      assert.equal(await portClosed(port), true);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: the server port is closed when the run fails, and no loopback note appears with an explicit bind", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const port = await unusedPort();
+      let listening = false;
+      const seen = observedClient(proxy, { before: async () => { listening = !(await portClosed(port)); }, fail: new Error("device lost") });
+      const failed = await toolRegistry.invoke("c64_test", {
+        op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 10, timeline: serverTimeline,
+        server: { kind: "leaderboard", port },
+      }, context(seen, "c64u"));
+      assert.equal(failed.isError, true);
+      assert.equal(listening, true, "the server was listening while the run was under way");
+      assert.equal(await portClosed(port), true);
+    });
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const port = await unusedPort();
+      const result = await toolRegistry.invoke("c64_test", {
+        op: "run_scenario", program: built.program, frameClock: { label: "frame_tick" }, maxFrames: 10, timeline: serverTimeline,
+        server: { kind: "leaderboard", port, bind: "loopback" },
+      }, context(proxy, "c64u"));
+      assert.equal(result.isError, undefined, JSON.stringify(result.content));
+      assert.equal(result.structuredContent.data.notes, undefined);
+    });
+  } finally {
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});
+
+test("c64u mock: audio assertions analyse captured audio, reject voice, and need a capture source", async () => {
+  const built = buildProgram();
+  try {
+    await withMocks("c64u", async (client) => {
+      const rate = 48000;
+      const tone = Float32Array.from({ length: 4800 }, (_, i) => 0.4 * Math.sin((2 * Math.PI * 440 * i) / rate));
+      let captures = 0;
+      const make = (captureAudio) => new HardwareScenarioDriver(client, {
+        program: fs.readFileSync(built.prgPath), symbols: new Map(), now: () => 0, sleep: async () => {}, ...(captureAudio ? { captureAudio } : {}),
+      });
+      const plan = (audio) => parseTimeline([{ frame: 1, assert: [{ audio }] }], 10);
+      // No capture source: rejected before the machine is touched.
+      await assert.rejects(() => make().start({ mode: "tolerance", steps: plan({ active: true }), actions: new Map(), asserts: [], lastFrame: 1, frames: [1] }), (error) => error.path === "$.timeline[0].assert[0].audio");
+      // voice cannot be measured from captured audio.
+      await assert.rejects(() => make(async () => ({ samples: tone, sampleRate: rate })).start({ mode: "tolerance", steps: plan({ voice: 1, active: true }), actions: new Map(), asserts: [], lastFrame: 1, frames: [1] }), (error) => error.path === "$.timeline[0].assert[0].audio.voice");
+      // The observer analyses the mocked capture and never reads $D400.
+      const driver = make(async () => { captures += 1; return { samples: tone, sampleRate: rate }; });
+      const outcome = await evaluateAssert({ audio: { active: true, levelMin: 35, clicksMax: 0 } }, driver.observer, new Map());
+      assert.equal(outcome.passed, true, JSON.stringify(outcome));
+      assert.equal(captures, 1);
+      assert.equal(outcome.observed.source, "samples");
     });
   } finally {
     fs.rmSync(built.dir, { recursive: true, force: true });
