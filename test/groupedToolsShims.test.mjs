@@ -2207,14 +2207,43 @@ test("HARD03-012 wait_for_state returns promptly with cancelled:true when its si
   }
 });
 
+test("c64_debug wait_for_state with expectedPC does not match a CPU that is running at that PC", async () => {
+  const restore = getPlatformStatus().id;
+  setPlatform("vice");
+  try {
+    // A session exists (a checkpoint is set elsewhere) but the CPU runs, and every sample of the PC reads the expected address.
+    const client = {
+      viceWaitForStop: async () => ({ session: true, stopped: false }),
+      async viceRegistersAvailable() { return [{ id: 0, name: "PC", bits: 16, size: 2 }]; },
+      async viceRegistersGet() { return [{ id: 0, size: 2, value: 0xc003 }]; },
+    };
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const result = await toolRegistry.invoke(
+      "c64_debug",
+      { op: "wait_for_state", expectedPC: "$C003", timeoutMs: 100, pollMs: 10 },
+      { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform },
+    );
+    const data = result.structuredContent?.data;
+    assert.equal(data.matched, false);
+    assert.equal(data.timedOut, true);
+    assert.equal(data.cpu, "running");
+    assert.equal(data.pc, "$C003");
+    assert.match(data.reason, /CPU is running/);
+  } finally {
+    setPlatform(restore);
+  }
+});
+
 test("c64_debug wait_for_state reports matched and timed out outcomes", async () => {
   const restore = getPlatformStatus().id;
   setPlatform("vice");
   try {
     let reads = 0;
     const noSession = async () => ({ session: false, stopped: false });
+    let waits = 0;
     const matchedClient = {
-      viceWaitForStop: noSession,
+      // Running on the first poll, stopped (at a checkpoint) on the second.
+      viceWaitForStop: async () => ({ session: true, stopped: ++waits >= 2 }),
       async viceRegistersAvailable(memspace) {
         assert.equal(memspace, 0);
         return [{ id: 0, name: "PC", bits: 16, size: 2 }];
@@ -2256,6 +2285,7 @@ test("c64_debug wait_for_state reports matched and timed out outcomes", async ()
     assert.equal(matched.isError, undefined);
     assert.equal(matched.structuredContent?.data?.matched, true);
     assert.equal(matched.structuredContent?.data?.pc, "$1004");
+    assert.equal(matched.structuredContent?.data?.cpu, "stopped");
     assert.equal(timedOut.isError, undefined);
     assert.equal(timedOut.structuredContent?.data?.matched, false);
     assert.equal(timedOut.structuredContent?.data?.timedOut, true);

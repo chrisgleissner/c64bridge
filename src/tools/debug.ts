@@ -288,7 +288,7 @@ const getMonitorStateArgsSchema = objectSchema({
 });
 
 const waitForStateArgsSchema = objectSchema({
-  description: "Wait until the CPU is stopped (checkpoint or step) and, with expectedPC, PC equals it, or the timeout elapses. Without a debug session the registers are polled.",
+  description: "Wait until the CPU is stopped (checkpoint, step or pause) and, with expectedPC, stopped with PC equal to it, or the timeout elapses. A running CPU never matches, even when a sampled PC equals expectedPC: set a stopping checkpoint at expectedPC first. The result reports cpu (stopped or running) and the last PC.",
   properties: {
     op: literalSchema("wait_for_state"),
     expectedPC: optionalSchema(stringSchema({ description: "PC address to wait for, in the same forms as address.", minLength: 1 })),
@@ -692,7 +692,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         currentPC = pcId !== undefined ? values.find((v) => v.id === pcId)?.value : undefined;
         // Without a session and without an expected PC nothing can stop the CPU: that is not a match.
         noSession = targetPC === undefined && !wait.session;
-        settled = targetPC === undefined ? (wait.session && wait.stopped) : currentPC === targetPC;
+        // A match needs a stopped CPU. A PC sampled from a running CPU is already stale when it is
+        // read, so it says nothing about where the CPU is now.
+        settled = (wait.session && wait.stopped) && (targetPC === undefined || currentPC === targetPC);
         if (noSession) break;
         // A CPU held somewhere else (another checkpoint, a step or a pause) cannot reach the expected PC.
         if (!settled && targetPC !== undefined && wait.session && wait.stopped) { stoppedElsewhere = true; break; }
@@ -712,6 +714,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           matched,
           timedOut: !matched && !noSession && !stoppedElsewhere,
           ...(noSession ? { reason: "no debug session; nothing can stop the CPU" } : {}),
+          ...(!matched && targetPC !== undefined && !stoppedElsewhere && cpu === "running" ? { reason: "the CPU is running; a match needs the CPU stopped at expectedPC, for example at a stopping checkpoint set there" } : {}),
           ...(stoppedElsewhere ? { stoppedElsewhere: true, reason: "the CPU is stopped at another address and cannot reach expectedPC until it is resumed (continue_execution or step)" } : {}),
           cpu,
           pc: currentPC !== undefined ? formatAddress(currentPC) : undefined,

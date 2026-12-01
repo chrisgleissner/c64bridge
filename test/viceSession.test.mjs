@@ -496,26 +496,35 @@ test("reset after a pause is sent on the held connection before the CPU is let g
   }, { wedgeOnUnsafeClose: true });
 });
 
-test("wait_for_state with expectedPC polls the PC while a session holds only a disabled stopping checkpoint", async () => {
+test("wait_for_state with expectedPC does not match a running CPU whose sampled PC equals it", async () => {
   await withClient(async (client, server) => {
     await client.viceCheckpointCreate({ start: 0xc013, enabled: false });
     assert.equal(server.openConnections, 1, "the disabled stopping checkpoint keeps a session open");
+    assert.equal(server.running, true);
     const setPc = (value) => client.viceRegistersSet([{ name: "PC", value }]);
-    await setPc(0x1000);
-    // Drive CPU progress from requested waits, not host timers: a full-timeout
-    // wait skips the target, while short polls observe it even on a busy host.
+    await setPc(0x2001);
+    // Every sample of the PC reads the expected address, but the CPU is never stopped.
     const actualWaitForStop = client.viceWaitForStop.bind(client);
-    let virtualCpuTimeMs = 0;
     client.viceWaitForStop = async (timeoutMs) => {
-      virtualCpuTimeMs += timeoutMs;
-      const pc = virtualCpuTimeMs < 30 ? 0x1000 : virtualCpuTimeMs < 100 ? 0x2001 : 0x3000;
-      await setPc(pc);
+      await setPc(0x2001);
       return actualWaitForStop(timeoutMs);
     };
+    const result = await waitForState(client, { expectedPC: "$2001", timeoutMs: 300, pollMs: 10 });
+    assert.equal(result.matched, false, "a running CPU is not at the PC");
+    assert.equal(result.timedOut, true);
+    assert.equal(result.cpu, "running");
+  });
+});
 
-    const result = await waitForState(client, { expectedPC: "$2001", timeoutMs: 3_000, pollMs: 10 });
-    assert.equal(result.matched, true, "the PC was seen during the virtual target window");
+test("wait_for_state with expectedPC matches once the CPU is stopped at that PC", async () => {
+  await withClient(async (client) => {
+    await client.viceStepInstructions(1);
+    await client.viceRegistersSet([{ name: "PC", value: 0x2001 }]);
+    const result = await waitForState(client, { expectedPC: "$2001", timeoutMs: 1_000, pollMs: 10 });
+    assert.equal(result.matched, true);
     assert.equal(result.timedOut, false);
+    assert.equal(result.cpu, "stopped");
+    assert.equal(result.pc, "$2001");
   });
 });
 

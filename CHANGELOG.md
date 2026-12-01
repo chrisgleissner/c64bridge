@@ -36,6 +36,7 @@
 ### Bug Fixes
 
 - `c64_config` ops `load_flash`, `save_flash` and `reset_defaults` run on the U2 family. The platform status listed them as supported there while the backend gate rejected them with "requires backend c64u"
+- `c64_debug` op `wait_for_state` with `expectedPC` matches only when the CPU is stopped at that address (a checkpoint, a step or a pause). It previously reported `matched: true` for a running CPU whose sampled PC happened to equal `expectedPC`. A running CPU now times out with `matched: false` and a reason that names the missing stopping checkpoint
 
 ## 1.5.1 - 2026-11-28
 
