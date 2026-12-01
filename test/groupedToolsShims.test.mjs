@@ -2234,6 +2234,36 @@ test("c64_debug wait_for_state with expectedPC does not match a CPU that is runn
   }
 });
 
+test("c64_debug wait_for_state with expectedPC takes one last look after the deadline", async () => {
+  const restore = getPlatformStatus().id;
+  setPlatform("vice");
+  try {
+    // The CPU stops at the expected PC right after the last timed wait returned, which is at the deadline.
+    let stopped = false;
+    const client = {
+      async viceWaitForStop(timeoutMs) {
+        if (timeoutMs === 0) return { session: true, stopped };
+        await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+        const state = { session: true, stopped };
+        stopped = true;
+        return state;
+      },
+      async viceRegistersAvailable() { return [{ id: 0, name: "PC", bits: 16, size: 2 }]; },
+      async viceRegistersGet() { return [{ id: 0, size: 2, value: 0xc003 }]; },
+    };
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const result = await toolRegistry.invoke(
+      "c64_debug",
+      { op: "wait_for_state", expectedPC: "$C003", timeoutMs: 10, pollMs: 10 },
+      { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform },
+    );
+    assert.equal(result.structuredContent?.data?.matched, true);
+    assert.equal(result.structuredContent?.data?.cpu, "stopped");
+  } finally {
+    setPlatform(restore);
+  }
+});
+
 test("c64_debug wait_for_state reports matched and timed out outcomes", async () => {
   const restore = getPlatformStatus().id;
   setPlatform("vice");

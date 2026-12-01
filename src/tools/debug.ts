@@ -699,7 +699,15 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         // A CPU held somewhere else (another checkpoint, a step or a pause) cannot reach the expected PC.
         if (!settled && targetPC !== undefined && wait.session && wait.stopped) { stoppedElsewhere = true; break; }
         if (!settled) {
-          if (Date.now() >= deadline) break;
+          if (Date.now() >= deadline) {
+            // One last look after the deadline: a stop that arrived just before it is a match.
+            const last = await ctx.client.viceWaitForStop(0);
+            values = await ctx.client.viceRegistersGet(0);
+            currentPC = pcId !== undefined ? values.find((v) => v.id === pcId)?.value : undefined;
+            settled = (last.session && last.stopped) && (targetPC === undefined || currentPC === targetPC);
+            if (!settled && targetPC !== undefined && last.session && last.stopped) stoppedElsewhere = true;
+            break;
+          }
           // The wait above already took up to pollMs when a session was running the CPU.
           if (targetPC === undefined || !wait.session || wait.stopped) await new Promise<void>((res) => setTimeout(res, pollMs));
         }
@@ -1209,8 +1217,9 @@ export const debugModuleGroup = defineToolModule({
         },
         {
           name: "Wait for PC",
-          description: "Poll until PC reaches $0810 or 5 s elapses.",
+          description: "Stop at $0810 and wait for it: first create_checkpoint at $0810 (it stops the CPU when hit), then wait_for_state with expectedPC $0810; a running CPU never matches.",
           arguments: { op: "wait_for_state", expectedPC: "$0810", timeoutMs: 5000 },
+          // Needs create_checkpoint { address: "$0810" } first.
         },
         {
           name: "Nuclear reset",
