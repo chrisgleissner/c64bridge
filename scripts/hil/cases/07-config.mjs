@@ -116,7 +116,8 @@ export default {
   "c64_config.version": {
     async run(c) {
       const r = await c.must("c64_config", { op: "version" });
-      assert.ok(J(r.val).length > 5);
+      if (c.isVice) assert.equal(r.val.emulator, "vice");
+      else assert.match(String(r.val.version), /^\d+\.\d+/);
     },
   },
   "c64_config.read_debugreg": {

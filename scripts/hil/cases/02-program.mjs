@@ -137,8 +137,10 @@ export default {
       const r = await c.must("c64_program", { op: "bundle_run", runId: "hil-bundle", outputPath: out, captureScreen: true, memoryRanges: [{ address: "$C200", length: 2 }] });
       const files = fs.readdirSync(out, { recursive: true }).map(String);
       assert.ok(files.length >= 2, `bundle files: ${files}`);
-      const all = files.map((f) => { try { return fs.readFileSync(path.join(out, f), "latin1"); } catch { return ""; } }).join("\n");
-      assert.match(all + JSON.stringify(r.val), /READY|cafe|CAFE|ca fe/i);
+      const read = (name) => fs.readFileSync(path.join(out, "hil-bundle", name), "utf8");
+      assert.match(read("screen.txt"), /READY\./, "screen capture");
+      assert.match(read("memory/range_0.hex"), /ca\s?fe/i, "memory range holds the bytes written");
+      assert.ok(JSON.parse(read("manifest.json")), "manifest");
     },
   },
   "c64_program.cross_platform_greeting": {

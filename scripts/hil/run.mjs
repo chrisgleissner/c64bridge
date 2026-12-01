@@ -38,6 +38,8 @@ async function loadCases() {
   return all;
 }
 
+/** A case may declare weak: "reason" (all backends) or weak: { hw|u2|vice|...: "reason" }. */
+const weakReason = (c, backend) => (typeof c.weak === "string" ? c.weak : c.weak ? skipReason({ skip: c.weak }, backend) : undefined);
 const isViceBackend = (b) => b === "vice";
 
 function skipReason(c, backend) {
@@ -123,7 +125,7 @@ async function runBackend(backend, cases, report) {
           ctx.key = key;
           if (!c.noReset) await ctx.fresh();
           await withTimeout(c.run(ctx), c.timeoutMs ?? 120000, key);
-          res.results[key] = { status: "pass", ms: Date.now() - t0, ...(firstFailure ? { flaky: true, firstFailure } : {}) };
+          res.results[key] = { status: "pass", ms: Date.now() - t0, ...(weakReason(c, backend) ? { weak: weakReason(c, backend) } : {}), ...(firstFailure ? { flaky: true, firstFailure } : {}) };
           process.stderr.write(`${firstFailure ? "pass on retry (FLAKY)" : "pass"} (${Date.now() - t0} ms)\n`);
           break;
         } catch (e) {

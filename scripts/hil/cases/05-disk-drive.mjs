@@ -38,7 +38,9 @@ async function keepDrive(c, id, fn) {
   const orig = (await drives(c))[id];
   try { await fn(orig); } finally {
     const cur = (await drives(c))[id];
-    if (cur?.type !== orig.type && ["1541", "1571", "1581"].includes(orig.type)) await c.call("c64_drive", { op: "set_mode", drive: did(c, id), mode: orig.type });
+    // VICE reports a 1541-II as type 1542; set_mode has no such mode, so 1541 stands in for it.
+    const origMode = orig.type === "1542" ? "1541" : orig.type;
+    if (cur?.type !== orig.type && ["1541", "1571", "1581"].includes(origMode)) await c.call("c64_drive", { op: "set_mode", drive: did(c, id), mode: origMode });
     if ((await drives(c))[id].power !== orig.power) await c.call("c64_drive", { op: orig.power === "on" ? "power_on" : "power_off", drive: did(c, id) });
     await c.call("c64_disk", { op: "unmount", drive: did(c, id) });
   }
@@ -214,6 +216,7 @@ export default {
 
   // ---- c64_printer
   "c64_printer.print_text": {
+    weak: "checks only that the call succeeds; no printer output is checked",
     needsRunner: true,
     async run(c) {
       const r = await c.must("c64_printer", { op: "print_text", text: "HIL PRINT TEST", target: "commodore" }, { timeoutMs: 60000 });
@@ -221,6 +224,7 @@ export default {
     },
   },
   "c64_printer.print_bitmap": {
+    weak: "checks only that the call succeeds; no printer output is checked",
     needsRunner: true,
     async run(c) {
       const r = await c.must("c64_printer", { op: "print_bitmap", printer: "commodore", columns: [0x81, 0x42, 0x24, 0x18], repeats: 2 }, { timeoutMs: 60000 });
@@ -228,6 +232,7 @@ export default {
     },
   },
   "c64_printer.define_chars": {
+    weak: "checks only that the call succeeds; no printer output is checked",
     needsRunner: true,
     async run(c) {
       const r = await c.must("c64_printer", { op: "define_chars", firstChar: 65, chars: [{ columns: [1, 2, 4, 8, 16, 32, 64, 128, 64, 32, 16] }] }, { timeoutMs: 60000 });

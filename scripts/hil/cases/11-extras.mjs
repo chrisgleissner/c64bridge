@@ -1,4 +1,5 @@
 // Cases that are not tied to one operation: access modes, multi-backend switching.
+import path from "node:path";
 import { assert } from "../lib.mjs";
 
 const J = (v) => JSON.stringify(v);
@@ -75,6 +76,23 @@ export default {
         assert.match((await s.call("c64_memory", { op: "read_screen" })).data.screen, /MULTI C64U/);
         await s.call("c64_system", { op: "reboot", waitForReady: true, readyTimeoutMs: 60000 }, { timeoutMs: 120000 });
       });
+    },
+  },
+  "(vice) snapshot round trip with a 1581 drive": {
+    skip: { hw: "VICE only" },
+    async run(c) {
+      // Tracks product bug P5: VICE 3.10 rejects the restore (BM error 0x8f in undump 0x42) once drive 8 is in 1581 mode.
+      const f = path.join(c.work, "d1581.vsf");
+      try {
+        await c.must("c64_drive", { op: "set_mode", drive: "drive8", mode: "1581" });
+        await c.must("c64_memory", { op: "write", address: "$C000", bytes: "12 34 56" });
+        await c.must("c64_vice", { op: "snapshot_save", path: f }, { timeoutMs: 60000 });
+        await c.must("c64_memory", { op: "write", address: "$C000", bytes: "FF FF FF" });
+        await c.must("c64_vice", { op: "snapshot_restore", path: f }, { timeoutMs: 60000 });
+        assert.match((await c.must("c64_memory", { op: "read", address: "$C000", length: 3 })).val.hexData, /123456/);
+      } finally {
+        await c.call("c64_drive", { op: "set_mode", drive: "drive8", mode: "1541" });
+      }
     },
   },
 };

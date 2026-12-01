@@ -155,6 +155,7 @@ export default {
     },
   },
   "c64_input.joystick": {
+    weak: { hw: "only checks that the call and state succeed; no CIA read-back" },
     skip: { vice: undefined },
     async run(c) {
       if (c.isVice) {
@@ -175,6 +176,7 @@ export default {
     },
   },
   "c64_input.keyboard": {
+    weak: { hw: "only checks that the call and state succeed; no key effect is read back" },
     async run(c) {
       await c.must("c64_input", { op: "keyboard", inputs: ["left_shift", "a"], transition: "tap" });
       await sleep(400);
@@ -194,6 +196,7 @@ export default {
     },
   },
   "c64_input.state": {
+    weak: "checks only that a state object is returned",
     async run(c) {
       const st = await c.must("c64_input", { op: "state" });
       assert.ok(typeof st.val === "object");
@@ -226,6 +229,7 @@ export default {
     async run(c) { await restartClearsScreen(c, { op: "reboot" }, 90000); },
   },
   "c64_system.menu": {
+    weak: "checks only that read_menu_screen succeeds while the menu is open",
     async run(c) {
       await c.must("c64_system", { op: "menu" });
       await sleep(1500);
@@ -308,8 +312,10 @@ export default {
   },
   "c64_system.performance_report": {
     async run(c) {
+      await c.must("c64_memory", { op: "read", address: "$0400", length: 1 });
       const r = await c.must("c64_system", { op: "performance_report", scope: "current" });
-      assert.ok(JSON.stringify(r.val).length > 50);
+      assert.ok(r.val.eventCount > 0, "no events");
+      assert.match(JSON.stringify(r.val.topSpans), /c64_memory/, "the calls of this session are not in the spans");
     },
   },
   "c64_system.poweroff": {
@@ -341,19 +347,22 @@ export default {
   "c64_rag.basic": {
     async run(c) {
       const r = await c.must("c64_rag", { op: "basic", q: "how do I read the joystick in BASIC", k: 3 });
+      assert.match(JSON.stringify(r.val), /joystick|56320|DC00/i, "result is not about the joystick");
       assert.ok(JSON.stringify(r.val).length > 200, "empty rag result");
     },
   },
   "c64_rag.asm": {
     async run(c) {
       const r = await c.must("c64_rag", { op: "asm", q: "raster interrupt setup", k: 3 });
-      assert.ok(JSON.stringify(r.val).length > 200, "empty rag result");
+      assert.match(JSON.stringify(r.val), /raster|\$D012|D012|IRQ/i, "result is not about raster interrupts");
+      const few = await c.must("c64_rag", { op: "asm", q: "raster interrupt setup", k: 1 });
+      assert.ok(JSON.stringify(few.val).length < JSON.stringify(r.val).length, "k=1 should return less than k=3");
     },
   },
   "c64_rag.docs": {
     async run(c) {
       const r = await c.must("c64_rag", { op: "docs", q: "UCI command interface network sockets", k: 3 });
-      assert.ok(JSON.stringify(r.val).length > 200, "empty rag result");
+      assert.match(JSON.stringify(r.val), /UCI|Command Interface|socket/i, "result is not about the UCI");
       await c.mustFail("c64_rag", { op: "docs", q: "x".repeat(501) }, /500|too long|max/i);
     },
   },

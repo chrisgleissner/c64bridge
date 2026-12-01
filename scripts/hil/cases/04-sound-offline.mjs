@@ -62,6 +62,7 @@ export default {
     },
   },
   "c64_sound.lint": {
+    weak: "checks only that a result is returned",
     async run(c) {
       const i = await inputs(c);
       const r = await c.must("c64_sound", { op: "lint", sidwave: i.text });
@@ -219,7 +220,7 @@ export default {
       const i = await inputs(c);
       const o = out(c, "instr.yaml");
       await c.must("c64_sound", { op: "extract_instruments", inputPath: i.score, name: "hil", outputPath: o, overwrite: true });
-      assert.ok(fs.statSync(o).size > 20);
+      assert.match(fs.readFileSync(o, "utf8"), /instrument/i, "no instruments in the library file");
     },
   },
   "c64_sound.sample_render": {
@@ -227,7 +228,11 @@ export default {
       await inputs(c);
       const dir = out(c, "sample");
       const r = await c.must("c64_sound", { op: "sample_render", outputDir: dir });
-      assert.ok(J(r.val).length > 20);
+      const wav = fs.readdirSync(dir).find((f) => f.endsWith(".wav"));
+      assert.ok(wav, `no WAV in ${fs.existsSync(dir) ? fs.readdirSync(dir) : "missing dir"}: ${J(r.val).slice(0, 200)}`);
+      const b = fs.readFileSync(path.join(dir, wav));
+      assert.equal(b.subarray(0, 4).toString(), "RIFF");
+      assert.ok(b.length > 1000, "WAV is nearly empty");
     },
   },
 };

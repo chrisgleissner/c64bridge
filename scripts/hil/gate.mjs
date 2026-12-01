@@ -3,7 +3,8 @@
 // group in parallel (VICE; U64; C64U then U2, which share one machine and must not run concurrently),
 // merges the partial reports, writes one JSON and markdown report per run and stops at the first failing run.
 //
-//   node scripts/hil/gate.mjs [--runs 3] [--backends vice,u64,c64u,u2] [--keep-going]
+//   node scripts/hil/gate.mjs [--runs 3] [--backends vice,u64,c64u,u2] [--keep-going] [--allow-blocked]
+// Blocked cases (the device cannot run them) count as failures unless --allow-blocked is given.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -48,7 +49,7 @@ for (let n = 1; n <= runs; n++) {
   let fail = 0, pass = 0, skip = 0, flaky = 0, blocked = 0;
   for (const b of Object.values(merged.backends)) { if (b.aborted) fail++; for (const r of Object.values(b.results)) { if (r.flaky) flaky++; r.status === "fail" ? fail++ : r.status === "pass" ? pass++ : r.status === "blocked" ? blocked++ : skip++; } }
   console.log(`run ${n}/${runs}: pass=${pass} fail=${fail} skip=${skip} flaky=${flaky} blocked=${blocked}  ${base}.md`);
-  if (blocked && argv.includes("--fail-on-blocked")) fail += blocked;
+  if (blocked && !argv.includes("--allow-blocked")) fail += blocked;
   if (fail) { allOk = false; if (!keepGoing) break; }
 }
 console.log(allOk ? `GATE PASSED: ${runs} consecutive clean runs` : "GATE FAILED");

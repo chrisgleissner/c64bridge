@@ -115,6 +115,7 @@ export default {
     },
   },
   "c64_sound.play": {
+    weak: { u2: "no audio evidence exists on the U2 (registers read $FF, no stream)" },
     async run(c) {
       const i = await inputs(c);
       const r = await c.must("c64_sound", { op: "play", inputPath: i.score, durationSeconds: 10 }, { timeoutMs: 120000 });
@@ -154,6 +155,7 @@ export default {
       const i = await inputs(c);
       const r = await c.must("c64_sound", { op: "pipeline", sidwave: i.text, waitBeforeCaptureMs: 500, analysisDurationSeconds: 1 }, { timeoutMs: 180000 });
       assert.ok(J(r.val).length > 50);
+      if (c.isVice) await assertSound(c, "pipeline"); // the score keeps playing after the analysis
     },
     timeoutMs: 200000,
   },
@@ -170,6 +172,7 @@ export default {
     timeoutMs: 320000,
   },
   "c64_sound.record_analyze": {
+    weak: "checks only that a result is returned",
     skip: { vice: "needs a host microphone or the Ultimate audio stream; not available in the harness", u2: "unsupported: no audio stream on the U2 family and no host microphone in the harness" },
     async run(c) {
       await c.must("c64_sound", { op: "set_volume", volume: 15 });

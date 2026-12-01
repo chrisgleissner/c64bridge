@@ -22,9 +22,11 @@ export function writeReport(report) {
   for (const k of keys) md += `| ${k} | ${bs.map((b) => { const x = report.backends[b].results[k]; return x ? sym[x.status] + (x.flaky ? "(flaky)" : "") + (x.ms ? ` ${x.ms}ms` : "") : "-"; }).join(" | ")} |\n`;
   md += `\n## Flaky (failed once, passed on retry)\n`;
   for (const b of bs) for (const [k, x] of Object.entries(report.backends[b].results)) if (x.flaky) md += `\n### ${b} ${k}\n\n\`\`\`\n${x.firstFailure}\n\`\`\`\n`;
+  md += `\n## Passed with a weak assertion\n\n`;
+  for (const b of bs) for (const [k, x] of Object.entries(report.backends[b].results)) if (x.weak) md += `- ${b} ${k}: ${x.weak}\n`;
   md += `\n## Failures\n`;
   for (const b of bs) for (const [k, x] of Object.entries(report.backends[b].results)) if (x.status === "fail") md += `\n### ${b} ${k} (${x.kind})\n\n\`\`\`\n${x.detail}\n\`\`\`\n`;
-  md += `\n## Blocked (cannot run because of the device, not counted as failures)\n\n`;
+  md += `\n## Blocked (cannot run because of the device, count as failures in the gate unless --allow-blocked is given)\n\n`;
   for (const b of bs) for (const [k, x] of Object.entries(report.backends[b].results)) if (x.status === "blocked") md += `- ${b} ${k}: ${x.reason}\n`;
   md += `\n## Skips\n\n`;
   for (const b of bs) for (const [k, x] of Object.entries(report.backends[b].results)) if (x.status === "skip") md += `- ${b} ${k}: ${x.reason}\n`;

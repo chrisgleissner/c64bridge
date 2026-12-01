@@ -130,7 +130,8 @@ skip: asl $FB
       });
       const t = J(r.val);
       assert.match(t, /1122/);
-      assert.equal(r.val.results?.length ?? 3, 3);
+      assert.equal(r.val.results.length, 3);
+      assert.equal(r.val.succeeded, 3);
       const bad = await c.call("c64_batch", { commands: [{ tool: "c64_memory", args: { op: "read", address: "C000" } }, { tool: "c64_rag", args: { op: "basic", q: "x" } }] });
       assert.ok(!bad.ok || /error|fail/i.test(bad.text), "a failing command was not reported");
     },
