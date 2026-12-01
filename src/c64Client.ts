@@ -4014,7 +4014,9 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
     });
   }
   // The POKE is the host's completion marker: it runs after the last PRINT.
-  lines.push(`${ln} POKE${PETSCII_DONE_ADDRESS},${PETSCII_DONE_VALUE}:GETA$:IFA$=""THEN${ln}:END:REM wait for key then end`);
+  lines.push(`${ln} POKE${PETSCII_DONE_ADDRESS},${PETSCII_DONE_VALUE}`);
+  ln += 10;
+  lines.push(`${ln} GETA$:IFA$=""THEN${ln}:END:REM wait for key then end`);
   return lines.join("\n");
 }
 

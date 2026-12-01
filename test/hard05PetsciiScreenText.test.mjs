@@ -20,12 +20,12 @@ test("a quote in the text cannot end the string and start BASIC statements", () 
   const lines = source.split("\n");
   assert.ok(lines.length >= 3, "clear line, print lines, wait line");
   assert.ok(source.includes("CHR$(34)"));
-  for (const line of lines.slice(1, -1)) {
+  for (const line of lines.slice(1, -2)) {
     assert.match(outsideStrings(line), /^\d+ PRINT (""|CHR\$\(\d+\))(;(""|CHR\$\(\d+\)))*;?$/, line);
   }
   const tokenized = listing(source);
   assert.equal(tokenized.length, lines.length);
-  for (const line of tokenized.slice(1, -1)) {
+  for (const line of tokenized.slice(1, -2)) {
     assert.equal(/SYS|POKE|REM/.test(outsideStrings(line.text)), false, line.text);
   }
 });
@@ -35,7 +35,8 @@ test("line breaks print on separate lines instead of the characters backslash N"
   assert.equal(source.includes("\\N") || source.includes("\\n"), false);
   const lines = source.split("\n");
   assert.deepEqual(lines.slice(1, 5), ['20 PRINT "LINE ONE"', '30 PRINT "LINE TWO"', "40 PRINT", '50 PRINT "END"']);
-  assert.match(lines[5], /^60 POKE828,170:GETA\$:IFA\$=""THEN60/);
+  assert.equal(lines[5], "60 POKE828,170");
+  assert.match(lines[6], /^70 GETA\$:IFA\$=""THEN70/);
 });
 
 test("long lines are split into short BASIC lines joined with semicolons", () => {

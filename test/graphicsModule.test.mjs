@@ -667,3 +667,57 @@ test("render_petscii_text reports a drawing program that never finishes", async 
     Date.now = originalNow;
   }
 });
+
+test("render_petscii_text fails at once when BASIC returns to immediate mode before the marker is set", async () => {
+  const events = [];
+  const client = withPetsciiMarker({ async renderPetsciiScreenAndRun() { return { success: true, details: {} }; } }, { crashMs: 120, events });
+  const started = Date.now();
+  const result = await graphicsModule.invoke("render_petscii_text", { text: "HI" }, { client, logger: createLogger() });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /stopped before it finished drawing/);
+  assert.ok(Date.now() - started < 5_000, "no wait for the 30 s limit");
+});
+
+test("render_petscii_art does not mistake the immediate mode before the program starts for an error", async () => {
+  // CURLIN reads $FF until the run begins; only a later $FF counts as an ended program.
+  const client = withPetsciiMarker({ async uploadAndRunBasic() { return { success: true, details: {} }; } }, { delayMs: 150 });
+  const result = await graphicsModule.invoke("render_petscii_art", { text: "HI" }, { client, logger: createLogger() });
+  assert.equal(result.isError, undefined, JSON.stringify(result));
+});
+
+test("render_petscii_text fails after three consecutive failed marker reads", async () => {
+  const events = [];
+  const client = withPetsciiMarker({ async renderPetsciiScreenAndRun() { return { success: true, details: {} }; } }, { failReads: true, events });
+  const result = await graphicsModule.invoke("render_petscii_text", { text: "HI" }, { client, logger: createLogger() });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /3 consecutive read failures/);
+  assert.equal(events.filter((event) => event === "read").length, 3);
+});
+
+for (const [op, args, runMethod] of [
+  ["render_petscii_text", { text: "HI" }, "renderPetsciiScreenAndRun"],
+  ["render_petscii_art", { text: "HI" }, "uploadAndRunBasic"],
+]) {
+  test(`${op} refuses to run while the VICE CPU is paused`, async () => {
+    const events = [];
+    const client = withPetsciiMarker({
+      async [runMethod]() { return { success: true, details: {} }; },
+      async viceWaitForStop() { return { session: true, stopped: true }; },
+    }, { events });
+    const result = await graphicsModule.invoke(op, args, { client, logger: createLogger(), platform: { id: "vice" } });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /paused or stopped/);
+    assert.deepEqual(events, [], "nothing was written, started or read");
+  });
+}
+
+test("render_petscii_text stops waiting when VICE is paused during the wait", async () => {
+  let held = false;
+  const client = withPetsciiMarker({
+    async renderPetsciiScreenAndRun() { setTimeout(() => { held = true; }, 100).unref?.(); return { success: true, details: {} }; },
+    async viceWaitForStop() { return { session: held, stopped: held }; },
+  }, { delayMs: 60_000 });
+  const result = await graphicsModule.invoke("render_petscii_text", { text: "HI" }, { client, logger: createLogger(), platform: { id: "vice" } });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /paused or stopped/);
+});

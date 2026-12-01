@@ -423,8 +423,10 @@ function buildBasicProgram(params: {
     lineNumber += 10;
   }
   // Completion marker for the host: the screen holds the whole picture once this byte is set.
+  lines.push(`${lineNumber} POKE${PETSCII_DONE_ADDRESS},${PETSCII_DONE_VALUE}`);
+  lineNumber += 10;
   // Wait for a key so the READY. prompt does not scroll the art's top line away.
-  lines.push(`${lineNumber} POKE${PETSCII_DONE_ADDRESS},${PETSCII_DONE_VALUE}:GETA$:IFA$=""THEN${lineNumber}`);
+  lines.push(`${lineNumber} GETA$:IFA$=""THEN${lineNumber}`);
   lineNumber += 10;
   lines.push(`${lineNumber} END`);
   lineNumber += 10;
