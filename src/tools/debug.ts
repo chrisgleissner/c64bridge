@@ -288,7 +288,7 @@ const getMonitorStateArgsSchema = objectSchema({
 });
 
 const waitForStateArgsSchema = objectSchema({
-  description: "Wait until the CPU is stopped (checkpoint, step or pause) and, with expectedPC, stopped with PC equal to it, or the timeout elapses. A running CPU never matches, even when a sampled PC equals expectedPC: set a stopping checkpoint at expectedPC first. The result reports cpu (stopped or running) and the last PC.",
+  description: "Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first.",
   properties: {
     op: literalSchema("wait_for_state"),
     expectedPC: optionalSchema(stringSchema({ description: "PC address to wait for, in the same forms as address.", minLength: 1 })),
