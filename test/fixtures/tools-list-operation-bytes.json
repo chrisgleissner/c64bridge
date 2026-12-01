@@ -162,7 +162,10 @@
     "c64_test.run_scenario": 253,
     "c64_test.unit": 269,
     "c64_test.replay": 143,
-    "c64_test.record": 198
+    "c64_test.record": 198,
+    "c64_project.init": 165,
+    "c64_project.build": 97,
+    "c64_project.status": 61
   },
   "tools": {
     "c64_program": 2008,
@@ -182,6 +185,7 @@
     "c64_vice": 908,
     "c64_input": 1050,
     "c64_batch": 1359,
-    "c64_test": 590
+    "c64_test": 590,
+    "c64_project": 653
   }
 }
