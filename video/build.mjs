@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assemblyToPrgDetailed } from "6502-toolkit/assembler";
-import { portIsFree } from "../examples/sidwave-showcase/lib/vice.mjs";
+import { portIsFree } from "../examples/pulse-guard/lib/vice.mjs";
 import { chromeVersion } from "./lib/cdp.mjs";
 import * as checks from "./lib/checks.mjs";
 import { claimFailures, CUTS, derive } from "./lib/derive.mjs";
@@ -237,7 +237,7 @@ async function preflight(cache, options) {
   const ports = [];
   for (let port = 6530; port <= 6539; port += 1) if (await portIsFree(port)) ports.push(port);
   if (ports.length < 2) throw new Error(`no free monitor port pair between 6530 and 6539 (free: ${ports.join(", ") || "none"})`);
-  const key = keyOf(["video/build.mjs", "video/SCRIPT.md", "video/lib/mcp-client.mjs", "video/lib/vice-session.mjs", "video/lib/bm-tap.mjs", "examples/sidwave-showcase/lib/vice.mjs"],
+  const key = keyOf(["video/build.mjs", "video/SCRIPT.md", "video/lib/mcp-client.mjs", "video/lib/vice-session.mjs", "video/lib/bm-tap.mjs", "examples/pulse-guard/lib/vice.mjs"],
     { server: server.identity, vice: tools.vice, roms });
   const probe = await cache.step("preflight", key, async (directory) => ({ programs: await probeBasic({ directory, server: server.launch, romDir }) }));
   const result = { server: server.identity, tools, chrome, roms, freePorts: ports, probe: probe.result };
@@ -245,7 +245,7 @@ async function preflight(cache, options) {
   return result;
 }
 
-const PULSE_GUARD = ["examples/sidwave-showcase/build.mjs", "examples/sidwave-showcase/pulse_guard.asm", "examples/sidwave-showcase/pulse_guard.yaml", "examples/sidwave-showcase/art.txt", "examples/sidwave-showcase/lib/sidwave.mjs"];
+const PULSE_GUARD = ["examples/pulse-guard/build.mjs", "examples/pulse-guard/pulse_guard.asm", "examples/pulse-guard/pulse_guard.yaml", "examples/pulse-guard/art.txt", "examples/pulse-guard/lib/sidwave.mjs"];
 
 async function productions(cache) {
   const key = keyOf([...PULSE_GUARD, "video/build.mjs", "video/shots/game.mjs", "video/productions"], { server: readJson(path.join(REPO_ROOT, "package.json")).version });
@@ -260,13 +260,13 @@ async function productions(cache) {
 }
 
 const SHOT_CODE = ["video/lib/mcp-client.mjs", "video/lib/bm-tap.mjs", "video/lib/bm-frames.mjs", "video/lib/bm-names.mjs", "video/lib/vice-session.mjs",
-  "video/lib/step.mjs", "video/lib/trace.mjs", "video/lib/png.mjs", "video/shots/run.mjs", "examples/sidwave-showcase/lib/vice.mjs",
-  "examples/sidwave-showcase/lib/audio.mjs", "Dockerfile.sidwave-render"];
+  "video/lib/step.mjs", "video/lib/trace.mjs", "video/lib/png.mjs", "video/shots/run.mjs", "examples/pulse-guard/lib/vice.mjs",
+  "examples/pulse-guard/lib/audio.mjs", "Dockerfile.sidwave-render"];
 const SHOT_INPUTS = {
   card: ["video/productions/bridge_card/bridge_card.asm"],
-  game: [...PULSE_GUARD, "examples/sidwave-showcase/lib/pilot.mjs"],
-  debug: [...PULSE_GUARD, "examples/sidwave-showcase/lib/pilot.mjs", "video/shots/game.mjs"],
-  midi: ["examples/sidwave-showcase/convert/harbour_lights.mid"],
+  game: [...PULSE_GUARD, "examples/pulse-guard/lib/pilot.mjs"],
+  debug: [...PULSE_GUARD, "examples/pulse-guard/lib/pilot.mjs", "video/shots/game.mjs"],
+  midi: ["examples/pulse-guard/convert/harbour_lights.mid"],
   sidwave: ["video/shots/midi.mjs", "video/shots/data/bridge_tune.yaml", "video/shots/data/bridge_tune_v2.yaml"],
   preset: ["video/shots/midi.mjs", "data/sound/examples/chiptune_drive.yaml"],
   tour: [...PULSE_GUARD, "doc/img/logo.png"],
@@ -359,7 +359,7 @@ async function deriveStage(cache, shots, mustExist) {
   const pulse = cache.latest("productions");
   const key = keyOf(["README.md", "package.json", "video/timeline.yaml", "video/claims.yaml", "video/lib/derive.mjs", "video/lib/facts.mjs",
     "video/lib/checks.mjs", "video/lib/claims.mjs", "video/lib/srt.mjs", "video/lib/timeline.mjs", "video/web/lib/trace.js", "video/web/lib/clip.js",
-    "examples/sidwave-showcase/pulse_guard.yaml"], { shots: Object.fromEntries(Object.entries(shots.all).map(([n, s]) => [n, s.key])), pulse: pulse.key });
+    "examples/pulse-guard/pulse_guard.yaml"], { shots: Object.fromEntries(Object.entries(shots.all).map(([n, s]) => [n, s.key])), pulse: pulse.key });
   return cache.step("derive", key, (directory) => {
     derive({ videoRoot: VIDEO, shots: shots.index, pulseGuard: path.join(cache.root, pulse.directory), palette: shots.palette, outDir: directory });
     return {};
@@ -447,7 +447,7 @@ async function mixStage(cache, shots, data, cuts, mustExist) {
   const mixes = {};
   for (const cut of cuts) {
     const timeline = readJson(path.join(data, `timeline.${cut}.json`));
-    const key = keyOf(["video/lib/mix.mjs", "video/lib/tunes.mjs", "video/lib/loudness.mjs", "video/web/lib/clip.js", "examples/sidwave-showcase/lib/audio.mjs", path.join(data, `timeline.${cut}.json`)],
+    const key = keyOf(["video/lib/mix.mjs", "video/lib/tunes.mjs", "video/lib/loudness.mjs", "video/web/lib/clip.js", "examples/pulse-guard/lib/audio.mjs", path.join(data, `timeline.${cut}.json`)],
       { shots: Object.fromEntries(Object.entries(shots.all).map(([n, s]) => [n, s.key])), ffmpeg: tool("ffmpeg", ["-version"]) });
     const step = await cache.step("mix", key, (directory) => {
       const report = mixCut(timeline, { shots: loaded, beds, outDir: directory });

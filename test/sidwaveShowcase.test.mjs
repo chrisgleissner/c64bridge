@@ -1,4 +1,4 @@
-// examples/sidwave-showcase: the game builds with the installed sidwave and 6502-toolkit packages, and the committed
+// examples/pulse-guard: the game builds with the installed sidwave and 6502-toolkit packages, and the committed
 // conversion sources are what their script writes. Nothing here starts an emulator or plays sound.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -6,10 +6,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildGame } from "../examples/sidwave-showcase/build.mjs";
-import { writeSources } from "../examples/sidwave-showcase/convert/make-sources.mjs";
+import { buildGame } from "../examples/pulse-guard/build.mjs";
+import { writeSources } from "../examples/pulse-guard/convert/make-sources.mjs";
 
-const showcase = fileURLToPath(new URL("../examples/sidwave-showcase", import.meta.url));
+const showcase = fileURLToPath(new URL("../examples/pulse-guard", import.meta.url));
 
 test("the showcase game builds with the installed packages", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-showcase-"));

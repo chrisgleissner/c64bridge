@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds Pulse Guard: `node examples/sidwave-showcase/build.mjs`.
+// Builds Pulse Guard: `node examples/pulse-guard/build.mjs`.
 //
 // The score is compiled as a SIDWave game build at $4000. Its ACME symbol file and the artwork of art.txt are
 // given to the 6502-toolkit assembler as include files. The result is out/pulse_guard.prg (load and RUN),

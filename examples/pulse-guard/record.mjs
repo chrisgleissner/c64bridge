@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Records the showcase video: `node examples/sidwave-showcase/record.mjs`.
+// Records the showcase video: `node examples/pulse-guard/record.mjs`.
 //
 // VICE runs headless; the script plays the game through the joystick, takes every frame from the emulator over
 // the binary monitor and lets VICE record its own sound to a WAV file, so picture and sound come from the same

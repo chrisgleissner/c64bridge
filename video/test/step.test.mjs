@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { writeWav } from "../../examples/sidwave-showcase/lib/audio.mjs";
-import { FPS } from "../../examples/sidwave-showcase/lib/vice.mjs";
+import { writeWav } from "../../examples/pulse-guard/lib/audio.mjs";
+import { FPS } from "../../examples/pulse-guard/lib/vice.mjs";
 import { CROP, FRAME, alignSound, joystickCommands, memoryBytes, soundStart, visiblePixels } from "../lib/step.mjs";
 
 /** Mono samples with a tone in each [from, to) range of seconds. */

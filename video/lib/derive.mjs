@@ -46,7 +46,7 @@ export function derive({ videoRoot, shots, pulseGuard, palette, outDir, expected
     pulseGuard: {
       build: JSON.parse(read(path.join(pulseGuard, "pulse_guard.build.json"))),
       labels: JSON.parse(read(path.join(pulseGuard, "pulse_guard.labels.json"))),
-      scoreText: read(path.join(repo, "examples/sidwave-showcase/pulse_guard.yaml")),
+      scoreText: read(path.join(repo, "examples/pulse-guard/pulse_guard.yaml")),
     },
   });
   const timelineDoc = parse(read(path.join(videoRoot, "timeline.yaml")));

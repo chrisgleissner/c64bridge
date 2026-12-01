@@ -2,8 +2,8 @@
 // The pilot reads the game's variables with c64_memory and steers with c64_input, one c64_batch per frame.
 import fs from "node:fs";
 import path from "node:path";
-import { buildGame } from "../../examples/sidwave-showcase/build.mjs";
-import { JOY, gameReader, pilot } from "../../examples/sidwave-showcase/lib/pilot.mjs";
+import { buildGame } from "../../examples/pulse-guard/build.mjs";
+import { JOY, gameReader, pilot } from "../../examples/pulse-guard/lib/pilot.mjs";
 import { alignSound } from "../lib/step.mjs";
 
 export const FRAMES = 4300;
@@ -63,7 +63,7 @@ export default {
       count: FRAMES,
       read: { address: "vars", length: labels.vars_end - labels.vars },
       leaveStopped: true, // the sound recording then ends with the last frame
-      // The timing of examples/sidwave-showcase/lib/session.mjs, without its careless mode.
+      // The timing of examples/pulse-guard/lib/session.mjs, without its careless mode.
       pilot: async (bytes, frame) => {
         const state = await read({ read: async () => bytes });
         if (state.state !== previous) {

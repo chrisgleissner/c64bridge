@@ -25,8 +25,8 @@ repository, with Node.js 24 or later:
 
 ```sh
 npm ci
-node examples/sidwave-showcase/build.mjs
-x64sc -autostart examples/sidwave-showcase/out/pulse_guard.prg
+node examples/pulse-guard/build.mjs
+x64sc -autostart examples/pulse-guard/out/pulse_guard.prg
 ```
 
 `SIDWAVE_DIR` selects the `sidwave` folder of a built checkout instead of the installed package.
@@ -34,7 +34,7 @@ x64sc -autostart examples/sidwave-showcase/out/pulse_guard.prg
 `render.mjs`, `verify.mjs` and `record.mjs` also need `ffmpeg` (with `libopenmpt` for the module in `render.mjs`).
 Rendering uses `libsidplayfp-wasm`, which C64 Bridge installs. The last two need `x64sc` and `Xvfb` (tested on Linux
 with VICE 3.10). None of the three plays sound on the host: VICE records to a file or to its dummy device. Their output
-goes to `examples/sidwave-showcase/out/` (`SHOWCASE_DIR` overrides it).
+goes to `examples/pulse-guard/out/` (`SHOWCASE_DIR` overrides it).
 
 ## How the game calls the music
 

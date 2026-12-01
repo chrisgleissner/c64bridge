@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { writeWav } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { writeWav } from "../../examples/pulse-guard/lib/audio.mjs";
 import * as checks from "../lib/checks.mjs";
 
 const noFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0 ? false : "ffmpeg is not installed";

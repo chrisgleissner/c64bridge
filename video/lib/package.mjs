@@ -61,7 +61,7 @@ text screen back to confirm it."
 LINKS
 Source and docs: ${REPOSITORY}
 npm: https://www.npmjs.com/package/c64bridge
-Play Pulse Guard, the game in this video (joystick in port 2): ${REPOSITORY}/tree/main/examples/sidwave-showcase
+Play Pulse Guard, the game in this video (joystick in port 2): ${REPOSITORY}/tree/main/examples/pulse-guard
 Ideas for music requests: ${REPOSITORY}/blob/main/doc/sidwave-cookbook.md
 
 CHAPTERS

@@ -1,8 +1,8 @@
 // Shot `midi` (SCRIPT.md): a MIDI file is inspected, converted and played on the SID, and VICE records the sound.
 import fs from "node:fs";
-import { readWav, rmsDb } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { readWav, rmsDb } from "../../examples/pulse-guard/lib/audio.mjs";
 
-const MIDI = "examples/sidwave-showcase/convert/harbour_lights.mid";
+const MIDI = "examples/pulse-guard/convert/harbour_lights.mid";
 const SUMMARY = "Playing 'Harbour Lights' (Standard MIDI File, converted; 3 voices, PAL, 36.9 s loop) on vice. 1 kind of conversion loss, see losses.";
 const WAIT_MS = 18000;
 /** Sound S09 plays from the first note. */

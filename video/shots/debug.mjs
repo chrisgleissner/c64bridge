@@ -2,9 +2,9 @@
 // the registers, the code and the shot positions are read before it runs on.
 import fs from "node:fs";
 import path from "node:path";
-import { readWav } from "../../examples/sidwave-showcase/lib/audio.mjs";
-import { STATE } from "../../examples/sidwave-showcase/lib/pilot.mjs";
-import { FPS } from "../../examples/sidwave-showcase/lib/vice.mjs";
+import { readWav } from "../../examples/pulse-guard/lib/audio.mjs";
+import { STATE } from "../../examples/pulse-guard/lib/pilot.mjs";
+import { FPS } from "../../examples/pulse-guard/lib/vice.mjs";
 import { memoryBytes } from "../lib/step.mjs";
 import { readTrace } from "../lib/trace.mjs";
 import { buildPulseGuard, hex4 } from "./game.mjs";

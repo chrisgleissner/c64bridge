@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Monitor, connect, listensOn, portIsFree, startXvfb, stopEmulator } from "../../examples/sidwave-showcase/lib/vice.mjs";
+import { Monitor, connect, listensOn, portIsFree, startXvfb, stopEmulator } from "../../examples/pulse-guard/lib/vice.mjs";
 import { startTap } from "./bm-tap.mjs";
 
 const FIRST_PORT = 6530;

@@ -5,7 +5,7 @@
 //   call 6     the stems (call 3 of the `midi` shot table)
 import fs from "node:fs";
 import path from "node:path";
-import { readWav, rmsDb } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { readWav, rmsDb } from "../../examples/pulse-guard/lib/audio.mjs";
 import { McpClient, REPO_ROOT, serverEnv } from "../lib/mcp-client.mjs";
 import { Trace } from "../lib/trace.mjs";
 

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkClaims } from "./claims.mjs";
 import { findMessage } from "../web/lib/trace.js";
-import { readWav } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { readWav } from "../../examples/pulse-guard/lib/audio.mjs";
 import { soundStart } from "./step.mjs";
 import { PAL_HZ } from "../web/lib/clip.js";
 import { visibleBeats, PANEL_COMPONENTS } from "../web/lib/slots.js";
