@@ -4282,7 +4282,8 @@
               "run_scenario",
               "unit",
               "replay",
-              "record"
+              "record",
+              "matrix"
             ],
             "description": "Selects the operation."
           },
@@ -4330,12 +4331,26 @@
             "type": "integer"
           },
           "outputPath": {},
-          "overwrite": {}
+          "overwrite": {},
+          "scenarioPath": {
+            "type": "string"
+          },
+          "axes": {
+            "type": "object",
+            "properties": {
+              "videoStandard": {},
+              "sidModel": {},
+              "backend": {}
+            }
+          },
+          "diffEvery": {
+            "type": "integer"
+          }
         },
         "required": [
           "op"
         ],
-        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
+        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- matrix [vice] [write]: Scenario across machine configurations Required: scenarioPath, program, frameClock, maxFrames, axes. Optional: diffEvery, mode.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4363,13 +4378,17 @@
           ],
           "record": [
             "vice"
+          ],
+          "matrix": [
+            "vice"
           ]
         },
         "operationEffects": {
           "run_scenario": "write",
           "unit": "read",
           "replay": "write",
-          "record": "write"
+          "record": "write",
+          "matrix": "write"
         }
       }
     },
