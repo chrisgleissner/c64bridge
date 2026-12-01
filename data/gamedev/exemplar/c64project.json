@@ -1,14 +1,55 @@
 {
   "name": "starfall",
-  "toolchain": { "kind": "builtin" },
-  "sources": ["src/main.asm", "src/shift.asm", "src/testhook.asm", "src/crash.asm", "music/starfall.inc"],
+  "toolchain": {
+    "kind": "builtin"
+  },
+  "sources": [
+    "src/main.asm",
+    "src/shift.asm",
+    "src/testhook.asm",
+    "src/crash.asm",
+    "music/starfall.inc"
+  ],
   "entry": "src/main.asm",
   "segments": [
-    { "name": "code", "start": "$0801", "end": "$1FFF", "kind": "code" },
-    { "name": "sprites", "start": "$2000", "end": "$27FF", "kind": "sprites" },
-    { "name": "music", "start": "$4000", "end": "$520A", "kind": "code" }
+    {
+      "name": "stub",
+      "start": "$0801",
+      "end": "$083F",
+      "kind": "code"
+    },
+    {
+      "name": "sprites",
+      "start": "$0840",
+      "end": "$097F",
+      "kind": "sprites"
+    },
+    {
+      "name": "code",
+      "start": "$0980",
+      "end": "$18FF",
+      "kind": "code"
+    },
+    {
+      "name": "music",
+      "start": "$1900",
+      "end": "$2B0A",
+      "kind": "code"
+    }
   ],
   "vicBank": 0,
-  "port01Plan": [{ "phase": "run", "value": 55 }],
-  "scenarios": ["scenarios/start.json", "scenarios/play.json", "scenarios/soak.json", "scenarios/gameover.json"]
+  "port01Plan": [
+    {
+      "phase": "run",
+      "value": 55
+    }
+  ],
+  "scenarios": [
+    "scenarios/start.json",
+    "scenarios/play.json",
+    "scenarios/gameover.json",
+    "scenarios/soak.json",
+    "scenarios/frames-pal.json",
+    "scenarios/frames-ntsc.json"
+  ]
 }

@@ -1,0 +1,57 @@
+[
+  {
+    "frame": 20,
+    "input": {
+      "joy2": [
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 22,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 40,
+    "input": {
+      "joy2": [
+        "left",
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 44,
+    "input": {
+      "joy2": [
+        "left"
+      ]
+    }
+  },
+  {
+    "frame": 100,
+    "assert": [
+      {
+        "frameHash": "00000000"
+      }
+    ]
+  },
+  {
+    "frame": 101,
+    "assert": [
+      {
+        "frameHash": "00000000"
+      }
+    ]
+  },
+  {
+    "frame": 400,
+    "assert": [
+      {
+        "frameHash": "00000000"
+      }
+    ]
+  }
+]

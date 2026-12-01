@@ -1,24 +1,118 @@
 [
-  { "frame": 20, "input": { "joy2": ["fire"] } },
-  { "frame": 22, "input": { "joy2": [] } },
-  { "frame": 30, "assert": [
-    { "memory": { "at": "state", "type": "u8", "equals": 1 } },
-    { "memory": { "at": "lives", "type": "u8", "equals": 3 } }
-  ] },
-  { "frame": 1600, "assert": [
-    { "memory": { "at": "state", "type": "u8", "equals": 2 } },
-    { "memory": { "at": "lives", "type": "u8", "equals": 0 } },
-    { "screenText": { "text": "game over", "present": true } }
-  ] },
-  { "frame": 1720, "assert": [
-    { "memory": { "at": "state", "type": "u8", "equals": 0 } },
-    { "screenText": { "text": "press fire to start", "present": true } }
-  ] },
-  { "frame": 1760, "input": { "joy2": ["fire"] } },
-  { "frame": 1762, "input": { "joy2": [] } },
-  { "frame": 1770, "assert": [
-    { "memory": { "at": "state", "type": "u8", "equals": 1 } },
-    { "memory": { "at": "lives", "type": "u8", "equals": 3 } },
-    { "memory": { "at": "crash_record", "type": "u8", "equals": 0 } }
-  ] }
+  {
+    "frame": 20,
+    "input": {
+      "joy2": [
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 22,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 30,
+    "assert": [
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 1
+        }
+      },
+      {
+        "memory": {
+          "at": "lives",
+          "type": "u8",
+          "equals": 3
+        }
+      }
+    ]
+  },
+  {
+    "frame": 1600,
+    "assert": [
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 2
+        }
+      },
+      {
+        "memory": {
+          "at": "lives",
+          "type": "u8",
+          "equals": 0
+        }
+      },
+      {
+        "screenText": {
+          "text": "game over",
+          "present": true
+        }
+      }
+    ]
+  },
+  {
+    "frame": 1720,
+    "assert": [
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 0
+        }
+      },
+      {
+        "screenText": {
+          "text": "press fire to start",
+          "present": true
+        }
+      }
+    ]
+  },
+  {
+    "frame": 1760,
+    "input": {
+      "joy2": [
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 1762,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 1770,
+    "assert": [
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 1
+        }
+      },
+      {
+        "memory": {
+          "at": "lives",
+          "type": "u8",
+          "equals": 3
+        }
+      },
+      {
+        "memory": {
+          "at": "race_count",
+          "type": "u8",
+          "equals": 0
+        }
+      }
+    ]
+  }
 ]

@@ -1,14 +1,64 @@
 [
-  { "frame": 50, "assert": [
-    { "screenText": { "text": "press fire to start", "present": true } },
-    { "screenText": { "text": "starfall", "present": true } },
-    { "memory": { "at": "state", "type": "u8", "equals": 0 } },
-    { "sprite": { "index": 0, "enabled": false } },
-    { "audio": { "active": true }, "windowFrames": 50 }
-  ] },
-  { "frame": 300, "assert": [
-    { "memory": { "at": "state", "type": "u8", "equals": 0 } },
-    { "memory": { "at": "crash_record", "type": "u8", "equals": 0 } },
-    { "memory": { "at": "cr_stall", "type": "u8", "max": 1 } }
-  ] }
+  {
+    "frame": 50,
+    "assert": [
+      {
+        "screenText": {
+          "text": "press fire to start",
+          "present": true
+        }
+      },
+      {
+        "screenText": {
+          "text": "starfall",
+          "present": true
+        }
+      },
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 0
+        }
+      },
+      {
+        "sprite": {
+          "index": 0,
+          "enabled": false
+        }
+      },
+      {
+        "audio": {
+          "active": true
+        },
+        "windowFrames": 50
+      }
+    ]
+  },
+  {
+    "frame": 300,
+    "assert": [
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 0
+        }
+      },
+      {
+        "memory": {
+          "at": "cr_stall",
+          "type": "u8",
+          "max": 1
+        }
+      },
+      {
+        "memory": {
+          "at": "race_count",
+          "type": "u8",
+          "equals": 0
+        }
+      }
+    ]
+  }
 ]

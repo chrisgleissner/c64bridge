@@ -162,19 +162,20 @@ function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number
     const old = addresses.get(address);
     addresses.set(address, { name, vectored: vectored || (old?.vectored ?? false), nmiOnly: nmi && (old?.nmiOnly ?? true) });
   };
-  const isVectorStore = (i: Instr) => STORE_OPS.has(i.op) && i.mode === "absolute" && i.operand !== undefined && VECTOR_ADDRESSES.has(i.operand);
   all.forEach((i, k) => {
-    if (isVectorStore(i)) {
+    if (STORE_OPS.has(i.op) && i.mode === "absolute" && i.operand !== undefined && VECTOR_ADDRESSES.has(i.operand)) {
       const vectored = i.operand! >= 0x0314 && i.operand! <= 0x0319;
       const nmi = NMI_VECTORS.has(i.operand!);
-      // The loads that feed this store: back to the previous store that is not to an interrupt vector
-      // (for example the BRK vector $0316), so a neighbouring vector's handler is not taken for this one.
-      for (let back = k - 1; back >= Math.max(0, k - 6); back--) {
+      // The handler address is the operand of the most recent instruction that set the stored register
+      // (LDA for STA, LDX for STX, LDY for STY), when that is an immediate #< or #> of a label.
+      const writers = i.op === "STA" ? A_WRITES : i.op === "STX" ? X_WRITES : Y_WRITES;
+      for (let back = k - 1; back >= Math.max(0, k - 16); back--) {
         const prev = all[back]!;
-        if (STORE_OPS.has(prev.op) && !isVectorStore(prev)) break;
-        const m = /#\s*[<>]\s*([A-Za-z_.@][\w.@]*)/.exec(prev.entry.text);
+        if (!writers.has(prev.op)) continue;
+        const m = prev.op.startsWith("LD") ? /#\s*[<>]\s*([A-Za-z_.@][\w.@]*)/.exec(prev.entry.text) : null;
         const address = m ? symbols.get(m[1]!) : undefined;
         if (address !== undefined) note(address, m![1]!, vectored, nmi);
+        break;
       }
     }
     if (i.entry.labels && marked(i.entry)) note(i.entry.address, i.entry.labels[0]!, false, false);

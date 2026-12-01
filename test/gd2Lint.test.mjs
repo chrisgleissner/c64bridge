@@ -42,6 +42,27 @@ test("clean fixtures yield no findings, also through path", async () => {
   }
 });
 
+test("the handler of a vector store is the operand of the last load of the stored register", async () => {
+  const source = `*=$C000
+setup:  sei
+        ldx #<irq
+        ldy #>irq
+        lda #$7f
+        sta $dc0d
+        stx $0314
+        sty $0315
+        lda #$01
+        sta $d01a
+        cli
+        rts
+irq:    inc $d020
+        jmp $ea31
+`;
+  const result = payload(await lint({ source }));
+  assert.deepEqual(result.findings.map((f) => f.rule), ["irq-no-ack"], JSON.stringify(result.findings));
+  assert.deepEqual(result.handlers, ["irq"]);
+});
+
 test("rules limits the checks, cycles adds blocks, bad input is rejected", async () => {
   const source = fs.readFileSync(path.join(dir, "10-sei-no-cli.asm"), "utf8");
   assert.equal(payload(await lint({ source, rules: ["rom-write"] })).count, 0);

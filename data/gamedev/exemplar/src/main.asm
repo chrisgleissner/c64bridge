@@ -2,19 +2,25 @@
 ; Single-screen shooter, PAL and NTSC. Own code, no library: built with the built-in assembler.
 ;
 ; Raster plan, three interrupts per frame, all chained through the KERNAL vector $0314:
-;   irq_a line  30: load sprite zone 1 (hardware sprites 0-7) from the shadow tables s1_*
+;   irq_a line  30: load sprite zone 1 (hardware sprites 0-7) from the shown shadow tables s1_*
 ;   irq_b line 121: load sprite zone 2 (the same hardware sprites) from s2_*, then music (sidwave_play)
 ;   irq_c line 251: frame clock (th_tick), star glyphs, screen flip, watchdog, frame flag
-; Each interrupt first acknowledges the raster interrupt and programs the next one, so an interrupt
-; that runs late delays the next one instead of losing it.
-; The main loop runs after irq_c: input, game logic, then build_zones sorts the 16 logical
-; objects into the two zones. Zone 1 holds objects with Y up to 108, zone 2 Y 136 and above. An object
-; with Y 109..135 is in the dead band and is not shown (the barrier on screen rows 9-10 hides it).
+; Each interrupt first acknowledges the raster interrupt, clears the decimal flag (the score code
+; runs with SED) and programs the next one, so an interrupt that runs late delays the next one
+; instead of losing it.
+; The main loop runs after irq_c: build_zones sorts the 16 logical objects into the two zones of the
+; hidden half of the shadow tables and makes it the shown half (double buffering: irq_a and irq_b
+; never read a half-written table), then input and game logic run for the next frame. Zone 1 holds objects with
+; Y up to 108, zone 2 Y 136 and above. An object with Y 109..135 is in the dead band: it is not
+; shown but stays active (it moves and collides); the barrier on screen rows 9-10 covers the band.
 ; All sprite shapes have their image in the first 12 lines, so a zone 1 sprite is finished at line
-; 120 and the registers can be reused; a zone holds at most 8 sprites; build_zones fills it from object 15 down, so the enemies come first.
+; 120 and the registers can be reused. A zone holds at most 8 sprites; build_zones fills it from
+; object 15 down, so the enemies come first.
 ;
-; Memory: code $0801-$1FFF, sprite shapes $2000, charset $2800 (RAM copy of the ROM set plus
-; star glyphs 64-71), screen A $0400, screen B $3000, music $4000. VIC bank 0.
+; Memory: BASIC line and jump $0801, sprite shapes $0840-$097F, code $0980, music after the code
+; at $1900 (its variables end at $2B0A), screen A $0400, screen B $3000, charset $3800 (RAM copy of
+; the ROM set plus star glyphs 64-71 at $3A00), crash record $CFF0. VIC bank 0.
+; Zero page: $F5-$FA in the main program only; the music player saves and restores $FB-$FE.
 
 ZONE1_MAX = 108
 ZONE2_MIN = 136
@@ -23,14 +29,89 @@ LINE_B    = 121
 LINE_C    = 251
 SCR_A     = $0400
 SCR_B     = $3000
-STARS     = $2A00
+CHARSET   = $3800
+STARS     = CHARSET+$200 ; glyphs 64-71
+D018_A    = $1e          ; screen $0400, charset $3800
+D018_B    = $ce          ; screen $3000, charset $3800
+SPR_BASE  = $0840/64     ; sprite block of the first shape
+SPR_PLAYER = SPR_BASE
+SPR_ENEMY  = SPR_BASE+1  ; and SPR_BASE+2, the second animation frame
+SPR_BULLET = SPR_BASE+3
+SPR_BOMB   = SPR_BASE+4
 PLAYER_Y  = 216
 NENEMY    = 6
 
- .segment code
-; BASIC stub: 10 SYS 2061
+ .segment stub
+; BASIC stub: 10 SYS 2061, then a jump to the code after the sprite shapes
  .byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00
+        jmp start
 
+ .segment sprites
+; Shapes 24 x 12 pixels in a 64-byte block each (the lower 9 lines stay empty).
+; SPR_PLAYER: player ship
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00111100,%00000000
+ .byte %00000000,%00111100,%00000000
+ .byte %00000001,%01111110,%10000000
+ .byte %00000011,%11111111,%11000000
+ .byte %00000111,%11111111,%11100000
+ .byte %00001111,%11111111,%11110000
+ .byte %00011111,%11111111,%11111000
+ .byte %00011110,%01111110,%01111000
+ .byte %00011000,%00111100,%00011000
+ .byte %00010000,%00011000,%00001000
+ .fill 28, 0
+; SPR_ENEMY: enemy, legs in
+ .byte %00000000,%00000000,%00000000
+ .byte %00000000,%01111110,%00000000
+ .byte %00000001,%11111111,%10000000
+ .byte %00000111,%11111111,%11100000
+ .byte %00001111,%01111110,%11110000
+ .byte %00011111,%11111111,%11111000
+ .byte %00111111,%11111111,%11111100
+ .byte %00111111,%11111111,%11111100
+ .byte %00011111,%11111111,%11111000
+ .byte %00001110,%01100110,%01110000
+ .byte %00000100,%01000010,%00100000
+ .byte %00000000,%00000000,%00000000
+ .fill 28, 0
+; SPR_ENEMY+1: enemy, legs out
+ .byte %00000000,%00000000,%00000000
+ .byte %00000000,%01111110,%00000000
+ .byte %00000001,%11111111,%10000000
+ .byte %00000111,%11111111,%11100000
+ .byte %00001111,%01111110,%11110000
+ .byte %00011111,%11111111,%11111000
+ .byte %00111111,%11111111,%11111100
+ .byte %00111111,%11111111,%11111100
+ .byte %00011111,%11111111,%11111000
+ .byte %00000111,%10011001,%11100000
+ .byte %00001000,%10000001,%00010000
+ .byte %00000000,%00000000,%00000000
+ .fill 28, 0
+; SPR_BULLET: bullet
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .fill 40, 0
+; SPR_BOMB: bomb
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00111100,%00000000
+ .byte %00000000,%01111110,%00000000
+ .byte %00000000,%01111110,%00000000
+ .byte %00000000,%01111110,%00000000
+ .byte %00000000,%00111100,%00000000
+ .byte %00000000,%00011000,%00000000
+ .byte %00000000,%00011000,%00000000
+ .fill 40, 0
+
+ .segment code
 start:
         sei
         lda #$7f
@@ -38,13 +119,11 @@ start:
         sta $dd0d
         lda $dc0d
         lda $dd0d
+        lda #$ff         ; joystick port 2 reads without keyboard columns pulled low
+        sta $dc00
         lda #0
         sta $d01a
-        ldx #15
-cr_clear:
-        sta crash_record,x
-        dex
-        bpl cr_clear
+        ; the crash record is not cleared: c64_debug diagnose reads a record from before a reset
         sta cr_heartbeat
         sta cr_last
         sta cr_stall
@@ -55,11 +134,15 @@ cr_clear:
         sta state
         sta ph
         sta front
-        sta nstars
+        sta shown
+        sta latched
+        sta race_count
         lda #$ff
         sta th_joy
         sta th_joy+1
         sta fire_prev
+        lda #1
+        sta zones_ready
         lda #$5a
         sta rng
         lda #0
@@ -72,9 +155,9 @@ cr_clear:
         sta $01
         ldx #0
 cc1:    lda $d000,x
-        sta $2800,x
+        sta CHARSET,x
         lda $d100,x
-        sta $2900,x
+        sta CHARSET+$100,x
         dex
         bne cc1
         lda $01
@@ -83,11 +166,9 @@ cc1:    lda $d000,x
         ; star glyph area empty, then glyph rows for phase 0
         lda #0
         ldx #0
-cc2:    sta $2a00,x
+cc2:    sta STARS,x
         dex
         bne cc2
-        lda #$7f
-        sta prev_row
         lda #7
         sta prev_row
         jsr star_glyphs
@@ -95,7 +176,7 @@ cc2:    sta $2a00,x
         lda #0
         sta $d020
         sta $d021
-        lda #$1a
+        lda #D018_A
         sta $d018
         lda #$1b
         sta $d011
@@ -163,7 +244,7 @@ cs2:    lda SCR_A,x
         sta $0316
         lda #>brk_handler
         sta $0317
-        lda #<nmi_handler
+        lda #<nmi_handler    ; RESTORE also causes an NMI: it stops the game with crash reason 2
         sta $0318
         lda #>nmi_handler
         sta $0319
@@ -185,10 +266,20 @@ main_work:
         lda #0
         sta frame_flag
         inc cr_heartbeat
-        jsr th_poll
-        jsr game_update
+        ; The sprite tables come first, from the state that the previous frame's logic left, so they
+        ; are ready long before irq_a at line 30 also on NTSC, however long the game logic takes.
+        ; The cost is one frame between input and the sprites that show it.
         jsr build_zones
 zones_done:
+        sei              ; show the tables just built
+        lda back
+        sta shown
+        lda #1
+        sta zones_ready
+        cli
+        jsr th_poll
+        jsr game_update
+logic_done:
         ; star field: the back buffer gets the shifted rows in phases 6 and 7, irq_c shows it at phase 0
         lda ph
         cmp #6
@@ -212,30 +303,96 @@ main_done:
 irq_a:
         lda #1
         sta $d019
+        cld
         lda #<irq_b
         sta $0314
         lda #>irq_b
         sta $0315
         lda #LINE_B
         sta $d012
-        ldx #7
-ia1:    txa
-        asl
-        tay
-        lda s1_x,x
-        sta $d000,y
-        lda s1_y,x
-        sta $d001,y
-        lda s1_ptr,x
-        sta $07f8,x
-        sta $33f8,x
-        lda s1_col,x
-        sta $d027,x
-        dex
-        bpl ia1
-        lda s1_msb
+        ; race counter: the main loop has not shown new tables since the last irq_a
+        lda zones_ready
+        bne ia_ok
+        inc race_count
+ia_ok:  lda #0
+        sta zones_ready
+        ldx shown
+        stx latched      ; irq_b uses the same half, so both zones come from one frame
+        lda s1_x+0,x
+        sta $d000
+        lda s1_y+0,x
+        sta $d001
+        lda s1_ptr+0,x
+        sta $07f8
+        sta $33f8
+        lda s1_col+0,x
+        sta $d027
+        lda s1_x+1,x
+        sta $d002
+        lda s1_y+1,x
+        sta $d003
+        lda s1_ptr+1,x
+        sta $07f9
+        sta $33f9
+        lda s1_col+1,x
+        sta $d028
+        lda s1_x+2,x
+        sta $d004
+        lda s1_y+2,x
+        sta $d005
+        lda s1_ptr+2,x
+        sta $07fa
+        sta $33fa
+        lda s1_col+2,x
+        sta $d029
+        lda s1_x+3,x
+        sta $d006
+        lda s1_y+3,x
+        sta $d007
+        lda s1_ptr+3,x
+        sta $07fb
+        sta $33fb
+        lda s1_col+3,x
+        sta $d02a
+        lda s1_x+4,x
+        sta $d008
+        lda s1_y+4,x
+        sta $d009
+        lda s1_ptr+4,x
+        sta $07fc
+        sta $33fc
+        lda s1_col+4,x
+        sta $d02b
+        lda s1_x+5,x
+        sta $d00a
+        lda s1_y+5,x
+        sta $d00b
+        lda s1_ptr+5,x
+        sta $07fd
+        sta $33fd
+        lda s1_col+5,x
+        sta $d02c
+        lda s1_x+6,x
+        sta $d00c
+        lda s1_y+6,x
+        sta $d00d
+        lda s1_ptr+6,x
+        sta $07fe
+        sta $33fe
+        lda s1_col+6,x
+        sta $d02d
+        lda s1_x+7,x
+        sta $d00e
+        lda s1_y+7,x
+        sta $d00f
+        lda s1_ptr+7,x
+        sta $07ff
+        sta $33ff
+        lda s1_col+7,x
+        sta $d02e
+        lda s1_msb,x
         sta $d010
-        lda s1_en
+        lda s1_en,x
         sta $d015
 irq_a_end:
         jmp $ea81
@@ -243,30 +400,89 @@ irq_a_end:
 irq_b:
         lda #1
         sta $d019
+        cld
         lda #<irq_c
         sta $0314
         lda #>irq_c
         sta $0315
         lda #LINE_C
         sta $d012
-        ldx #7
-ib1:    txa
-        asl
-        tay
-        lda s2_x,x
-        sta $d000,y
-        lda s2_y,x
-        sta $d001,y
-        lda s2_ptr,x
-        sta $07f8,x
-        sta $33f8,x
-        lda s2_col,x
-        sta $d027,x
-        dex
-        bpl ib1
-        lda s2_msb
+        ldx latched
+        lda s2_x+0,x
+        sta $d000
+        lda s2_y+0,x
+        sta $d001
+        lda s2_ptr+0,x
+        sta $07f8
+        sta $33f8
+        lda s2_col+0,x
+        sta $d027
+        lda s2_x+1,x
+        sta $d002
+        lda s2_y+1,x
+        sta $d003
+        lda s2_ptr+1,x
+        sta $07f9
+        sta $33f9
+        lda s2_col+1,x
+        sta $d028
+        lda s2_x+2,x
+        sta $d004
+        lda s2_y+2,x
+        sta $d005
+        lda s2_ptr+2,x
+        sta $07fa
+        sta $33fa
+        lda s2_col+2,x
+        sta $d029
+        lda s2_x+3,x
+        sta $d006
+        lda s2_y+3,x
+        sta $d007
+        lda s2_ptr+3,x
+        sta $07fb
+        sta $33fb
+        lda s2_col+3,x
+        sta $d02a
+        lda s2_x+4,x
+        sta $d008
+        lda s2_y+4,x
+        sta $d009
+        lda s2_ptr+4,x
+        sta $07fc
+        sta $33fc
+        lda s2_col+4,x
+        sta $d02b
+        lda s2_x+5,x
+        sta $d00a
+        lda s2_y+5,x
+        sta $d00b
+        lda s2_ptr+5,x
+        sta $07fd
+        sta $33fd
+        lda s2_col+5,x
+        sta $d02c
+        lda s2_x+6,x
+        sta $d00c
+        lda s2_y+6,x
+        sta $d00d
+        lda s2_ptr+6,x
+        sta $07fe
+        sta $33fe
+        lda s2_col+6,x
+        sta $d02d
+        lda s2_x+7,x
+        sta $d00e
+        lda s2_y+7,x
+        sta $d00f
+        lda s2_ptr+7,x
+        sta $07ff
+        sta $33ff
+        lda s2_col+7,x
+        sta $d02e
+        lda s2_msb,x
         sta $d010
-        lda s2_en
+        lda s2_en,x
         sta $d015
 irq_b_music:
         ; the music runs here, after the zone 2 registers, so that irq_c stays short (NTSC headroom)
@@ -277,6 +493,7 @@ irq_b_end:
 irq_c:
         lda #1
         sta $d019
+        cld
         lda #<irq_a
         sta $0314
         lda #>irq_a
@@ -338,33 +555,32 @@ ic_done:
 irq_c_end:
         jmp $ea81
 
-d018_tab: .byte $1a,$ca
+d018_tab: .byte D018_A,D018_B
 
-; Glyph g (screen code 64+g) is a single dot in column g, in pixel row ph; prev_row is cleared.
+; Glyph g (screen code 64+g) is a single dot in column g, in pixel row ph; row prev_row is cleared.
+; Absolute indexed addressing only, so irq_c shares no zero page with the main program.
 star_glyphs:
-        lda #<STARS
-        sta $f7
-        lda #>STARS
-        sta $f8
         ldx #0
-sg1:    lda #0
-        ldy prev_row
-        sta ($f7),y
-        ldy ph
+sg1:    txa
+        asl
+        asl
+        asl
+        sta sg_base
+        ora prev_row
+        tay
+        lda #0
+        sta STARS,y
+        lda sg_base
+        ora ph
+        tay
         lda bitmask,x
-        sta ($f7),y
-        lda $f7
-        clc
-        adc #8
-        sta $f7
-        bcc sg2
-        inc $f8
-sg2:    inx
+        sta STARS,y
+        inx
         cpx #8
         bne sg1
         rts
 
-bitmask: .byte 1,2,4,8,16,32,64,128
+bitmask: .byte 1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128 ; twice: build_zones indexes it with back+n
 
 ; ---------------------------------------------------------------- random numbers, star rows
 rand:
@@ -573,23 +789,30 @@ co1:    lda #0
         bpl co1
         rts
 
-; Sorts the active objects into the two zones, at most 8 per zone. The loop runs from object 15
-; down to 0, so the enemies (6-11) get a sprite before the bombs (4-5) and the bullets (1-3).
+; Sorts the active objects into the two zones of the hidden half of the shadow tables (index back:
+; 0 or 8), at most 8 per zone. The loop runs from object 15 down to 0, so the enemies (6-11) get a
+; sprite before the bombs (4-5) and the bullets (1-3). The main loop then makes that half the shown one.
 build_zones:
+        lda shown
+        eor #8
+        sta back
         lda #0
         sta n1
         sta n2
-        sta s1_msb
-        sta s2_msb
+        sta m1
+        sta m2
         ldx #15
 bz1:    lda oact,x
         beq bz9
         lda oy,x
         cmp #ZONE1_MAX+1
         bcs bz2
-        ldy n1
-        cpy #8
+        lda n1
+        cmp #8
         bcs bz9
+        ora back
+        tay
+        lda oy,x
         sta s1_y,y
         lda ox_lo,x
         sta s1_x,y
@@ -599,16 +822,19 @@ bz1:    lda oact,x
         sta s1_col,y
         lda ox_hi,x
         beq bz1a
-        lda s1_msb
+        lda m1
         ora bitmask,y
-        sta s1_msb
+        sta m1
 bz1a:   inc n1
         jmp bz9
 bz2:    cmp #ZONE2_MIN
         bcc bz9
-        ldy n2
-        cpy #8
+        lda n2
+        cmp #8
         bcs bz9
+        ora back
+        tay
+        lda oy,x
         sta s2_y,y
         lda ox_lo,x
         sta s2_x,y
@@ -618,18 +844,23 @@ bz2:    cmp #ZONE2_MIN
         sta s2_col,y
         lda ox_hi,x
         beq bz2a
-        lda s2_msb
+        lda m2
         ora bitmask,y
-        sta s2_msb
+        sta m2
 bz2a:   inc n2
 bz9:    dex
         bpl bz1
+        ldy back
+        lda m1
+        sta s1_msb,y
+        lda m2
+        sta s2_msb,y
         ldx n1
         lda enmask,x
-        sta s1_en
+        sta s1_en,y
         ldx n2
         lda enmask,x
-        sta s2_en
+        sta s2_en,y
         rts
 
 enmask: .byte 0,1,3,7,15,31,63,127,255
@@ -672,7 +903,6 @@ start_game:
         sta sc1
         sta sc2
         sta inv
-        sta cooldown
         lda #3
         sta lives
         lda #1
@@ -686,7 +916,7 @@ start_game:
         sta ox_hi
         lda #PLAYER_Y
         sta oy
-        lda #$80
+        lda #SPR_PLAYER
         sta osh
         lda #1
         sta ocol
@@ -710,7 +940,7 @@ nw1:    txa
         sta oy,y
         lda ecol_tab,x
         sta ocol,y
-        lda #$81
+        lda #SPR_ENEMY
         sta osh,y
         inx
         cpx #NENEMY
@@ -799,9 +1029,6 @@ pu2:    lda th_joy
         lda #1
         sta ox_hi
 pu3:    ; fire: a new press, free bullet slot
-        lda cooldown
-        beq pu4
-        dec cooldown
 pu4:    lda fire_prev
         bne pu7
         lda tmp
@@ -821,7 +1048,7 @@ pu6:    lda #1
         sta ox_hi,x
         lda #208
         sta oy,x
-        lda #$83
+        lda #SPR_BULLET
         sta osh,x
         lda #7
         sta ocol,x
@@ -973,8 +1200,9 @@ ue6:    txa
         lsr
         lsr
         lsr
-        and #1
-        ora #$81
+        and #1           ; animation frame: SPR_ENEMY or SPR_ENEMY+1, every 16 frames
+        clc
+        adc #SPR_ENEMY
         sta osh,y
 ue7:    inx
         cpx #NENEMY
@@ -1016,7 +1244,7 @@ ubm2:   lda #1
         clc
         adc #10
         sta oy,x
-        lda #$84
+        lda #SPR_BOMB
         sta osh,x
         lda #10
         sta ocol,x
@@ -1108,7 +1336,6 @@ delay:      .byte 0
 ph:         .byte 0
 prev_row:   .byte 0
 front:      .byte 0
-nstars:     .byte 0
 rng:        .byte 0
 fire_prev:  .byte 0
 tmp:        .byte 0
@@ -1122,7 +1349,6 @@ hi2:        .byte 0
 lives:      .byte 0
 level:      .byte 0
 inv:        .byte 0
-cooldown:   .byte 0
 alive:      .byte 0
 gx:         .byte 0
 gdir:       .byte 0
@@ -1133,10 +1359,14 @@ sfx_x:      .byte 0
 sfx_y:      .byte 0
 n1:         .byte 0
 n2:         .byte 0
-s1_msb:     .byte 0
-s2_msb:     .byte 0
-s1_en:      .byte 0
-s2_en:      .byte 0
+sg_base:    .byte 0
+back:       .byte 0      ; half of the shadow tables that build_zones writes: 0 or 8
+shown:      .byte 0      ; half that irq_a shows next
+latched:    .byte 0      ; half that irq_a showed this frame; irq_b uses it
+zones_ready: .byte 0     ; 1 when the main loop showed new tables since the last irq_a
+race_count: .byte 0      ; frames in which irq_a found no new tables (the main loop was late)
+m1:         .byte 0
+m2:         .byte 0
 oact:   .fill 16, 0
 bullet1 = oact+1          ; first bullet slot, named for the scenarios
 ox_lo:  .fill 16, 0
@@ -1144,83 +1374,22 @@ ox_hi:  .fill 16, 0
 oy:     .fill 16, 0
 osh:    .fill 16, 0
 ocol:   .fill 16, 0
-s1_x:   .fill 8, 0
-s1_y:   .fill 8, 0
-s1_ptr: .fill 8, 0
-s1_col: .fill 8, 0
-s2_x:   .fill 8, 0
-s2_y:   .fill 8, 0
-s2_ptr: .fill 8, 0
-s2_col: .fill 8, 0
+s1_x:   .fill 16, 0    ; two halves of 8 entries: index 0-7 and 8-15
+s1_y:   .fill 16, 0
+s1_ptr: .fill 16, 0
+s1_col: .fill 16, 0
+s1_msb: .fill 16, 0    ; entries 0 and 8 are used
+s1_en:  .fill 16, 0
+s2_x:   .fill 16, 0    ; two halves of 8 entries: index 0-7 and 8-15
+s2_y:   .fill 16, 0
+s2_ptr: .fill 16, 0
+s2_col: .fill 16, 0
+s2_msb: .fill 16, 0    ; entries 0 and 8 are used
+s2_en:  .fill 16, 0
 
  .include "shift.asm"
  .include "testhook.asm"
  .include "crash.asm"
-
- .segment sprites
-; Shapes 24 x 12 pixels in a 64-byte block each (the lower 9 lines stay empty).
-; $80 player ship
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00111100,%00000000
- .byte %00000000,%00111100,%00000000
- .byte %00000001,%01111110,%10000000
- .byte %00000011,%11111111,%11000000
- .byte %00000111,%11111111,%11100000
- .byte %00001111,%11111111,%11110000
- .byte %00011111,%11111111,%11111000
- .byte %00011110,%01111110,%01111000
- .byte %00011000,%00111100,%00011000
- .byte %00010000,%00011000,%00001000
- .fill 28, 0
-; $81 enemy, legs in
- .byte %00000000,%00000000,%00000000
- .byte %00000000,%01111110,%00000000
- .byte %00000001,%11111111,%10000000
- .byte %00000111,%11111111,%11100000
- .byte %00001111,%01111110,%11110000
- .byte %00011111,%11111111,%11111000
- .byte %00111111,%11111111,%11111100
- .byte %00111111,%11111111,%11111100
- .byte %00011111,%11111111,%11111000
- .byte %00001110,%01100110,%01110000
- .byte %00000100,%01000010,%00100000
- .byte %00000000,%00000000,%00000000
- .fill 28, 0
-; $82 enemy, legs out
- .byte %00000000,%00000000,%00000000
- .byte %00000000,%01111110,%00000000
- .byte %00000001,%11111111,%10000000
- .byte %00000111,%11111111,%11100000
- .byte %00001111,%01111110,%11110000
- .byte %00011111,%11111111,%11111000
- .byte %00111111,%11111111,%11111100
- .byte %00111111,%11111111,%11111100
- .byte %00011111,%11111111,%11111000
- .byte %00000111,%10011001,%11100000
- .byte %00001000,%10000001,%00010000
- .byte %00000000,%00000000,%00000000
- .fill 28, 0
-; $83 bullet
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .fill 40, 0
-; $84 bomb
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00111100,%00000000
- .byte %00000000,%01111110,%00000000
- .byte %00000000,%01111110,%00000000
- .byte %00000000,%01111110,%00000000
- .byte %00000000,%00111100,%00000000
- .byte %00000000,%00011000,%00000000
- .byte %00000000,%00011000,%00000000
- .fill 40, 0
 
  .segment music
  .include "../music/starfall.inc"
