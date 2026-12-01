@@ -30,6 +30,9 @@ export function backendConfig(key, viceMonitorPort = 6590) {
   }
 }
 
+/** "tool.op.arg" keys passed in calls by this process; the gate compares them with the schemas. */
+export const USED_ARGS = new Set();
+
 export class Session {
   constructor(key, { access, extraEnv = {}, viceMonitorPort = 6590 } = {}) {
     this.key = key;
@@ -79,6 +82,7 @@ export class Session {
   }
 
   async call(tool, args, { timeoutMs = 120000 } = {}) {
+    if (args && typeof args === "object") for (const k of Object.keys(args)) if (k !== "op") USED_ARGS.add(args.op ? `${tool}.${args.op}.${k}` : `${tool}.${k}`);
     const started = Date.now();
     let res;
     try {

@@ -1,7 +1,7 @@
 // c64_sound: SIDWave and file operations that need no device.
 import fs from "node:fs";
 import path from "node:path";
-import { assert, repoFile } from "../lib.mjs";
+import { assert, findRepoFile, repoFile } from "../lib.mjs";
 
 /** Shared inputs: a composed score and copies of the repository's SID, MOD and MIDI examples. */
 export async function inputs(c) {
@@ -13,9 +13,9 @@ export async function inputs(c) {
   const sid = path.join(dir, "Biosphere.sid");
   fs.copyFileSync(repoFile("data/sound/examples/Biosphere.sid"), sid);
   const mod = path.join(dir, "tin_robot.mod");
-  fs.copyFileSync(repoFile("examples/sidwave-showcase/convert/tin_robot.mod"), mod);
+  fs.copyFileSync(findRepoFile("examples", "tin_robot.mod"), mod);
   const mid = path.join(dir, "harbour_lights.mid");
-  fs.copyFileSync(repoFile("examples/sidwave-showcase/convert/harbour_lights.mid"), mid);
+  fs.copyFileSync(findRepoFile("examples", "harbour_lights.mid"), mid);
   return (c.shared.sound = { dir, score, sid, mod, mid, text: fs.readFileSync(score, "utf8") });
 }
 

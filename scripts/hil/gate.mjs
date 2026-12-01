@@ -45,11 +45,22 @@ for (let n = 1; n <= runs; n++) {
       fs.rmSync(p.file);
     } catch (e) { merged.backends[p.g.join("+")] = { results: {}, notes: [`no partial report: ${e.message}`], aborted: true }; }
   }
+  // Argument coverage: every argument of every supported operation must be passed by some case on some backend, or be listed in
+  // arg-baseline.json (arguments known not to be exercised). A new argument therefore fails the gate until a case uses it.
+  const used = new Set(), all = new Set();
+  for (const b of Object.values(merged.backends)) { (b.usedArgs ?? []).forEach((a) => used.add(a)); (b.allArgs ?? []).forEach((a) => all.add(a)); }
+  const unexercised = [...all].filter((a) => !used.has(a)).sort();
+  const baselineFile = path.join(here, "arg-baseline.json");
+  if (argv.includes("--write-arg-baseline")) fs.writeFileSync(baselineFile, JSON.stringify({ comment: "Arguments no case passes. A new entry means a new argument without a case.", unexercised }, null, 1) + "\n");
+  const baseline = new Set(fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, "utf8")).unexercised : []);
+  const newlyUnexercised = unexercised.filter((a) => !baseline.has(a));
+  merged.argCoverage = { total: all.size, unexercised: unexercised.length, newlyUnexercised };
   const base = writeReport(merged);
   let fail = 0, pass = 0, skip = 0, flaky = 0, blocked = 0;
   for (const b of Object.values(merged.backends)) { if (b.aborted) fail++; for (const r of Object.values(b.results)) { if (r.flaky) flaky++; r.status === "fail" ? fail++ : r.status === "pass" ? pass++ : r.status === "blocked" ? blocked++ : skip++; } }
   console.log(`run ${n}/${runs}: pass=${pass} fail=${fail} skip=${skip} flaky=${flaky} blocked=${blocked}  ${base}.md`);
   if (blocked && !argv.includes("--allow-blocked")) fail += blocked;
+  if (newlyUnexercised.length) { console.log(`arguments without a case (${newlyUnexercised.length}): ${newlyUnexercised.join(", ")}`); fail += newlyUnexercised.length; }
   if (fail) { allOk = false; if (!keepGoing) break; }
 }
 console.log(allOk ? `GATE PASSED: ${runs} consecutive clean runs` : "GATE FAILED");

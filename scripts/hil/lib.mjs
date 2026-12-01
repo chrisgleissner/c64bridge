@@ -81,3 +81,17 @@ voices:
     instrument: {waveform: pulse, pulseWidth: 2048, attack: 0, decay: 9, sustain: 8, release: 4}
     notes: "C4/4 E4/4 G4/4 C5/4"
 `;
+
+/** Find a file by name below a repository folder (the example folders move between releases). */
+export function findRepoFile(dir, name) {
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) { if (e.name === "node_modules" || e.name.startsWith(".")) continue; const r = walk(path.join(d, e.name)); if (r) return r; }
+      else if (e.name === name) return path.join(d, e.name);
+    }
+    return undefined;
+  };
+  const found = walk(path.join(REPO, dir));
+  if (!found) throw new Error(`${name} not found below ${dir}`);
+  return found;
+}

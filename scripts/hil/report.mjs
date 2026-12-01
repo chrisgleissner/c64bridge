@@ -20,6 +20,7 @@ export function writeReport(report) {
   }
   md += `\n## Matrix\n\n| op | ${bs.join(" | ")} |\n|---|${bs.map(() => "---").join("|")}|\n`;
   for (const k of keys) md += `| ${k} | ${bs.map((b) => { const x = report.backends[b].results[k]; return x ? sym[x.status] + (x.flaky ? "(flaky)" : "") + (x.ms ? ` ${x.ms}ms` : "") : "-"; }).join(" | ")} |\n`;
+  if (report.argCoverage) md += `\n## Argument coverage\n\n${report.argCoverage.total} arguments, ${report.argCoverage.unexercised} not passed by any case (baseline), ${report.argCoverage.newlyUnexercised.length} new without a case${report.argCoverage.newlyUnexercised.length ? ": " + report.argCoverage.newlyUnexercised.join(", ") : ""}.\n`;
   md += `\n## Flaky (failed once, passed on retry)\n`;
   for (const b of bs) for (const [k, x] of Object.entries(report.backends[b].results)) if (x.flaky) md += `\n### ${b} ${k}\n\n\`\`\`\n${x.firstFailure}\n\`\`\`\n`;
   md += `\n## Passed with a weak assertion\n\n`;

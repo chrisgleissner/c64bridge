@@ -17,10 +17,30 @@ function blankD64() {
 /** Drive ids: a/b on Ultimate hardware, drive8/drive9 on VICE. The harness uses "a" and "b" and maps them here. */
 const did = (c, id) => (c.isVice ? { a: "drive8", b: "drive9" }[id] : id);
 
+/** Run fn with the IEC printer emulation on (so device 4 answers), writing text into the harness folder; settings are put back afterwards. */
+async function withPrinter(c, fn) {
+  await ensureDeviceDir(c);
+  const cat = "Printer Settings";
+  const items = { "IEC printer": "Enabled", "Output type": "ASCII", "Output file": `${c.deviceDir.replace(/^\/(USB\d|SD)/i, (m) => "/" + m.slice(1, 2).toUpperCase() + m.slice(2).toLowerCase())}/printer` };
+  const cur = async (item) => {
+    const v = (await c.must("c64_config", { op: "get", category: cat, item })).val.value[cat][item].current;
+    return v;
+  };
+  const orig = {};
+  for (const k of Object.keys(items)) orig[k] = await cur(k);
+  try {
+    for (const [k, v] of Object.entries(items)) await c.must("c64_config", { op: "set", category: cat, item: k, value: v });
+    await fn();
+  } finally {
+    for (const [k, v] of Object.entries(orig)) await c.call("c64_config", { op: "set", category: cat, item: k, value: v });
+  }
+}
+
 /** The printer ops generate a BASIC job: the tool reports its bounded device check, and the screen must show no error. */
 async function noPrinterError(c, r) {
   if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", J(r.val).slice(0, 300));
-  await c.must("c64_memory", { op: "wait_for_text", pattern: "READY.", timeoutMs: 15000 });
+  // The job runs after the tool returns: wait until the program has ended (a second READY. after RUN).
+  await c.must("c64_memory", { op: "wait_for_text", pattern: "RUN[\\s\\S]*READY\\.", isRegex: true, timeoutMs: 20000 });
   const screen = (await c.must("c64_memory", { op: "read_screen" })).val.screen;
   assert.doesNotMatch(screen, /\?[A-Z ]*ERROR/, screen);
 }
@@ -227,24 +247,30 @@ export default {
     weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the device error check and screen are",
     needsRunner: true,
     async run(c) {
-      const r = await c.must("c64_printer", { op: "print_text", text: "HIL PRINT TEST", target: "commodore" }, { timeoutMs: 60000 });
-      await noPrinterError(c, r);
+      await withPrinter(c, async () => {
+        const r = await c.must("c64_printer", { op: "print_text", text: "HIL PRINT TEST", target: "commodore" }, { timeoutMs: 60000 });
+        await noPrinterError(c, r);
+      });
     },
   },
   "c64_printer.print_bitmap": {
     weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the device error check and screen are",
     needsRunner: true,
     async run(c) {
-      const r = await c.must("c64_printer", { op: "print_bitmap", printer: "commodore", columns: [0x81, 0x42, 0x24, 0x18], repeats: 2 }, { timeoutMs: 60000 });
-      await noPrinterError(c, r);
+      await withPrinter(c, async () => {
+        const r = await c.must("c64_printer", { op: "print_bitmap", printer: "commodore", columns: [0x81, 0x42, 0x24, 0x18], repeats: 2 }, { timeoutMs: 60000 });
+        await noPrinterError(c, r);
+      });
     },
   },
   "c64_printer.define_chars": {
     weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the device error check and screen are",
     needsRunner: true,
     async run(c) {
-      const r = await c.must("c64_printer", { op: "define_chars", firstChar: 65, chars: [{ columns: [1, 2, 4, 8, 16, 32, 64, 128, 64, 32, 16] }] }, { timeoutMs: 60000 });
-      await noPrinterError(c, r);
+      await withPrinter(c, async () => {
+        const r = await c.must("c64_printer", { op: "define_chars", firstChar: 65, chars: [{ columns: [1, 2, 4, 8, 16, 32, 64, 128, 64, 32, 16] }] }, { timeoutMs: 60000 });
+        await noPrinterError(c, r);
+      });
     },
   },
 

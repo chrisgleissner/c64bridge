@@ -73,6 +73,9 @@ skip: asl $FB
         const results = [];
         for (let i = 0; i < 3; i++) { const r = (await run(120, hash)).val; assert.equal(r.passed, true, J(r.failed)); results.push(J(r)); }
         assert.equal(new Set(results).size, 1, "run results differ from run to run");
+        // hardReset: the run starts from a hard reset of the emulator and gives the same sprite results.
+        const hr = (await c.must("c64_test", { op: "run_scenario", program, frameClock: FRAME_CLOCK, maxFrames: 151, timeline: timeline(120).filter((st) => !st.assert || st.frame <= 150), hardReset: true }, { timeoutMs: 240000 })).val;
+        assert.equal(hr.passed, true, J(hr.failed));
       } else {
         const r = (await run(120)).val;
         assert.equal(r.passed, true, J(r.failed ?? r).slice(0, 600));

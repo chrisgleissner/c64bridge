@@ -11,7 +11,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { BACKENDS, HIL_HOME, REPO, Session, WORK_ROOT, parseCompat } from "./session.mjs";
+import { BACKENDS, HIL_HOME, REPO, Session, USED_ARGS, WORK_ROOT, parseCompat } from "./session.mjs";
 import * as lib from "./lib.mjs";
 import { writeReport } from "./report.mjs";
 
@@ -75,6 +75,8 @@ async function runBackend(backend, cases, report) {
   }
   try {
     const ops = session.operations();
+    // Every argument of every operation this backend supports, for the argument coverage check of the gate.
+    res.allArgs = [];
     const status = await session.resource("c64://platform/status");
     const compat = parseCompat(status);
     const prof = BACKENDS[backend].profile;
@@ -90,6 +92,7 @@ async function runBackend(backend, cases, report) {
       if (only?.length && !only.some((o) => key === o || key.startsWith(o + "."))) continue;
       const c = cases[key];
       const unsup = unsupported.tools.includes(op.tool) ? `tool ${op.tool} unsupported on ${prof} per c64://platform/status` : unsupported.ops.includes(key) ? `unsupported on ${prof} per c64://platform/status` : undefined;
+      if (!unsup) for (const a of Object.keys(op.inputSchema?.properties ?? {})) if (a !== "op") res.allArgs.push(`${key}.${a}`);
       if (!c) {
         if (unsup) res.results[key] = { status: "skip", reason: unsup, auto: true };
         else res.results[key] = { status: "fail", kind: "uncovered", detail: "no HIL case or skip for this operation" };
@@ -174,6 +177,7 @@ async function runBackend(backend, cases, report) {
       res.results["(harness).u2-rig-restore"] = clean ? { status: "pass" } : { status: "fail", kind: "case", detail: `C64U ${rig.item} not restored to ${rig.orig}: ${(r.ok ? JSON.stringify(d.data ?? d.text) : r.text).slice(0, 400)}` };
       await rig.host.close();
     }
+    res.usedArgs = [...USED_ARGS];
     res.ms = Date.now() - started;
     res.serverStderrTail = session.stderrTail?.slice(-5).join("").slice(-800);
     await session.close();

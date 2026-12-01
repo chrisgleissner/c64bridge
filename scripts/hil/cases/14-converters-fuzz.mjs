@@ -117,4 +117,21 @@ export default {
       assert.ok(silent.failed.some((f) => f.kind === "audio"), J(silent.failed).slice(0, 300));
     },
   },
+  "c64_graphics.analyze_motion": {
+    async run(c) {
+      // A synthetic sequence (offline op): frame 1 repeats frame 0, frames 2 and 3 differ from their predecessor.
+      const dir = path.join(c.work, "motion");
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const frame = (shift) => makePng(64, 40, (x, y) => (Math.abs(x - 10 - shift) < 6 && y > 10 && y < 30 ? [255, 255, 255] : [0, 0, 128]));
+      const shifts = [0, 0, 8, 16];
+      const files = shifts.map((sh, i) => { const f = `frame_${String(i).padStart(4, "0")}.png`; fs.writeFileSync(path.join(dir, f), frame(sh)); return f; });
+      fs.writeFileSync(path.join(dir, "sequence.json"), JSON.stringify({ version: 1, backend: "vice", source: "emulator", width: 64, height: 40, frameCount: 4, files, frameNumbers: [null, null, null, null], framesMissingInStream: null, streamGaps: [], incompleteFrames: [] }));
+      const r = (await c.must("c64_graphics", { op: "analyze_motion", sequenceDir: dir, scroll: true, detail: true })).val;
+      assert.equal(r.frames, 4);
+      assert.deepEqual(r.programDuplicateFrames, [1]);
+      assert.ok(r.changedPixels.max > 0 && r.changedPixels.min === 0, J(r.changedPixels));
+      await c.mustFail("c64_graphics", { op: "analyze_motion", sequenceDir: path.join(c.work, "no-such-sequence") });
+    },
+  },
 };

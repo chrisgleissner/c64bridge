@@ -1,4 +1,5 @@
 // Cases that are not tied to one operation: access modes, multi-backend switching.
+import fs from "node:fs";
 import path from "node:path";
 import { assert } from "../lib.mjs";
 
@@ -78,13 +79,17 @@ export default {
       });
     },
   },
-  "(vice) snapshot round trip with a 1581 drive": {
+  "(vice) snapshot_save refuses a 1581 drive and the round trip works with a 1541 drive": {
     skip: { hw: "VICE only" },
     async run(c) {
-      // Tracks product bug P5: VICE 3.10 rejects the restore (BM error 0x8f in undump 0x42) once drive 8 is in 1581 mode.
-      const f = path.join(c.work, "d1581.vsf");
+      // VICE 3.10 cannot restore a snapshot that contains a 1581 drive (P5): the save must refuse and name the fix.
+      const f = path.join(c.work, "drive.vsf");
       try {
         await c.must("c64_drive", { op: "set_mode", drive: "drive8", mode: "1581" });
+        const refused = await c.mustFail("c64_vice", { op: "snapshot_save", path: f }, /1581/);
+        assert.match(refused.text, /1541 or 1571/);
+        assert.ok(!fs.existsSync(f), "a snapshot file was written despite the refusal");
+        await c.must("c64_drive", { op: "set_mode", drive: "drive8", mode: "1541" });
         await c.must("c64_memory", { op: "write", address: "$C000", bytes: "12 34 56" });
         await c.must("c64_vice", { op: "snapshot_save", path: f }, { timeoutMs: 60000 });
         await c.must("c64_memory", { op: "write", address: "$C000", bytes: "FF FF FF" });
@@ -93,6 +98,28 @@ export default {
       } finally {
         await c.call("c64_drive", { op: "set_mode", drive: "drive8", mode: "1541" });
       }
+    },
+  },
+  "(u2) the PRG runner error names the Cartridge Preference when the C64U keeps the internal bus": {
+    skip: { vice: "U2 only", u64: "U2 only", c64u: "U2 only" },
+    timeoutMs: 240000,
+    async run(c) {
+      const cat = "C64 and Cartridge Settings", item = "Cartridge Preference";
+      const tiny = path.join(c.work, "hint.prg");
+      fs.writeFileSync(tiny, Buffer.from([1, 8, 11, 8, 10, 0, 0x9e, 0x32, 0x30, 0x36, 0x31, 0, 0, 0, 0x60]));
+      await withSession(c, "c64u", { viceMonitorPort: 6599 }, async (host) => {
+        try {
+          assert.ok((await host.call("c64_config", { op: "set", category: cat, item, value: "Auto" })).ok);
+          const r = await c.call("c64_program", { op: "run_prg", path: tiny, location: "host" }, { timeoutMs: 90000 });
+          assert.ok(!r.ok, "run_prg succeeded with Cartridge Preference Auto");
+          assert.match(r.text, /Cartridge Preference/);
+          assert.match(r.text, /External/);
+        } finally {
+          assert.ok((await host.call("c64_config", { op: "set", category: cat, item, value: "External" })).ok, "could not set External again");
+        }
+        const ok = await c.call("c64_program", { op: "run_prg", path: tiny, location: "host" }, { timeoutMs: 90000 });
+        assert.ok(ok.ok, `run_prg failed with External: ${ok.text.slice(0, 300)}`);
+      });
     },
   },
 };
