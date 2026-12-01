@@ -151,7 +151,7 @@ async function runBackend(backend, cases, report) {
           const detail = String(e?.stack ?? e).split("\n").slice(0, 8).join("\n").slice(0, 1800) + `\n--- server stderr tail ---\n${session.stderrTail?.slice(-4).join("").slice(-500)}`;
           process.stderr.write(`FAIL${attempt === 1 && !noRetry ? " (retrying)" : ""} ${String(e?.message ?? e).split("\n")[0].slice(0, 200)}\n`);
           firstFailure ??= detail;
-          if (!isVice && /timeout of \d+ms exceeded|unreachable/i.test(String(e?.message))) ctx.notes.push(`${key}: REST stall during the case (${String(e.message).slice(0, 80)}); ${stallDiagnosis(BACKENDS[backend].host)}`);
+          if (backend !== "vice" && /timeout of \d+ms exceeded|unreachable/i.test(String(e?.message))) ctx.notes.push(`${key}: REST stall during the case (${String(e.message).slice(0, 80)}); ${stallDiagnosis(BACKENDS[backend].host)}`);
           if (attempt === (noRetry ? 1 : 2)) res.results[key] = { status: "fail", kind: e?.productBug ? "product" : "case", ms: Date.now() - t0, detail };
           await ctx.recover().catch(() => {});
         }
