@@ -34,6 +34,6 @@
   "required": [
     "op"
   ],
-  "description": "VICE emulator operations.\n\nOperations:\n- resource_get: Read a VICE configuration resource (safe prefixes only). Required: name.\n- resource_set [write]: Write a VICE configuration resource (safe prefixes only). Required: name, value.\n- snapshot_save [write]: Save snapshot. Required: path.\n- snapshot_restore [destructive]: Restore snapshot. Required: path.\n- version: VICE version.",
+  "description": "VICE emulator operations.\n\nOperations:\n- resource_get: Read a VICE configuration resource (safe prefixes only). Required: name.\n- resource_set [write]: Write a VICE configuration resource (safe prefixes only). Required: name, value.\n- snapshot_save [write]: Save snapshot. Refused while a drive is in 1581 mode: VICE 3.10 cannot restore such a snapshot (use 1541/1571). Required: path.\n- snapshot_restore [destructive]: Restore snapshot. Fails for a snapshot saved with a 1581 drive (VICE 3.10 limitation). Required: path.\n- version: VICE version.",
   "additionalProperties": false
 }
