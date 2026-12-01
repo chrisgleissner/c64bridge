@@ -2,6 +2,7 @@
  * Scenario assertions: pure evaluation against a stopped machine seen through a MachineObserver.
  * Backend-neutral; the observer hides how memory, VIC registers, the screen and the picture are read.
  */
+import { analyzeCapturedAudio, judgeAudio, observeRegisters, SID_REGISTER_COUNT, type CapturedAudio } from "../audio/audioAssertion.js";
 import type { Assert, AssertKind } from "./scenario.js";
 
 export interface MachineObserver {
@@ -13,6 +14,8 @@ export interface MachineObserver {
   readScreenText(): Promise<string>;
   /** SHA-256 of the current picture, 64 lower-case hex digits. */
   frameHash(): Promise<string>;
+  /** Audio captured on the frame, for backends whose SID registers cannot be read back (hardware). When absent, the SID registers are read with readIo. */
+  captureAudio?(): Promise<CapturedAudio>;
 }
 
 export interface AssertOutcome {
@@ -101,6 +104,13 @@ export async function evaluateAssert(assert: Assert, observer: MachineObserver, 
     const passed = (x === undefined || observed.x === x) && (y === undefined || observed.y === y) && (enabled === undefined || observed.enabled === enabled);
     const shown = { ...(x === undefined ? {} : { x: observed.x }), ...(y === undefined ? {} : { y: observed.y }), ...(enabled === undefined ? {} : { enabled: observed.enabled }) };
     return { kind: "sprite", passed, expected, observed: shown };
+  }
+  if ("audio" in assert) {
+    const observation = observer.captureAudio
+      ? analyzeCapturedAudio(await observer.captureAudio())
+      : observeRegisters(await observer.readIo(0xd400, SID_REGISTER_COUNT), assert.audio.voice);
+    const verdict = judgeAudio(assert.audio, observation);
+    return { kind: "audio", passed: verdict.passed, expected: assert.audio, observed: verdict.observed };
   }
   const hash = await observer.frameHash();
   return { kind: "frameHash", passed: hash.startsWith(assert.frameHash), expected: assert.frameHash, observed: hash.slice(0, Math.max(16, assert.frameHash.length)) };

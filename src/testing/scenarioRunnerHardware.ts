@@ -18,6 +18,7 @@
  *
  * Not supported on hardware: frameHash assertions, captures and key input.
  */
+import { unsupportedAudioFields, type CapturedAudio } from "../audio/audioAssertion.js";
 import { screenLayoutFromRegisters } from "../device.js";
 import { screenCodesToAscii } from "../petscii.js";
 import type { MachineObserver } from "./assertions.js";
@@ -52,6 +53,8 @@ export interface HardwareScenarioOptions {
   /** Time without progress of th_frame before a frame-clock failure. */
   readonly frameTimeoutMs?: number;
   readonly readyTimeoutMs?: number;
+  /** Captured audio of the machine (the audio stream); without it, audio assertions are rejected. */
+  readonly captureAudio?: () => Promise<CapturedAudio>;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
   /** Pause between two reads of th_frame; default 5 ms. */
@@ -115,6 +118,7 @@ export class HardwareScenarioDriver implements ScenarioDriver {
       readIo: (address, length) => driver.read(address, length),
       readScreenText: () => driver.readScreenText(),
       frameHash: () => Promise.reject(new ScenarioValidationError("frameHash assertions need the vice backend.", "$.timeline")),
+      ...(options.captureAudio ? { captureAudio: options.captureAudio } : {}),
     };
   }
 
@@ -127,6 +131,12 @@ export class HardwareScenarioDriver implements ScenarioDriver {
     plan.steps.forEach((step, index) => {
       if (step.input?.key !== undefined) throw new ScenarioValidationError(`$.timeline[${index}].input.key: key input is not supported on hardware yet.`, `$.timeline[${index}].input.key`);
       step.assert?.forEach((assert, assertIndex) => {
+        if ("audio" in assert) {
+          const where = `$.timeline[${index}].assert[${assertIndex}].audio`;
+          if (!this.options.captureAudio) throw new ScenarioValidationError(`${where}: audio assertions need captured audio, which is not available.`, where);
+          const field = unsupportedAudioFields(assert.audio, "hardware")[0];
+          if (field) throw new ScenarioValidationError(`${where}.${field}: ${field} cannot be measured on hardware (the captured audio is the mix of all voices).`, `${where}.${field}`);
+        }
         if ("frameHash" in assert) throw new ScenarioValidationError(`$.timeline[${index}].assert[${assertIndex}].frameHash: frameHash assertions need the vice backend.`, `$.timeline[${index}].assert[${assertIndex}].frameHash`);
       });
     });

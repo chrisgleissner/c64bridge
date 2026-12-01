@@ -619,3 +619,16 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     assert.match(bothSources.content[0].text, /stimulus holds input steps only/);
   });
 });
+
+test("VICE driver: clicksMax is rejected before the machine is touched, with the path of the field", async () => {
+  const monitor = fakeMonitor();
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "address", address: 0x080d, label: "frame_tick" },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+  });
+  const steps = parseTimeline([{ frame: 1, assert: [{ audio: { active: true } }, { audio: { clicksMax: 0 } }] }], 10);
+  await assert.rejects(() => runScenario(steps, driver, { maxFrames: 10 }), (error) => error.path === "$.timeline[0].assert[1].audio.clicksMax");
+  assert.equal(monitor.log.includes("boot"), false);
+});

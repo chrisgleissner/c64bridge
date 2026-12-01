@@ -108,6 +108,49 @@ test("real VICE: a recorded timeline replays to the same final state in 20 runs;
   }
 });
 
+function buildSfxProgram(dir, { callSfx }) {
+  const file = path.join(fixtures, "scenario", "sfx.asm");
+  const source = fs.readFileSync(file, "utf8");
+  // The variant without the effect replaces the call by three NOPs.
+  const text = callSfx ? source : source.replace("jsr sfx_play", "nop\n         nop\n         nop");
+  const result = assemblyToPrgDetailed(text, {
+    fileName: file,
+    resolveInclude: (requested, from) => {
+      const target = path.resolve(path.dirname(from), requested);
+      return { contents: fs.readFileSync(target, "utf8"), fileName: target };
+    },
+  });
+  const prgPath = path.join(dir, "sfx.prg");
+  const symbolsFile = path.join(dir, "sfx.lbl");
+  fs.writeFileSync(prgPath, result.prg);
+  fs.writeFileSync(symbolsFile, [...result.symbols].map(([name, address]) => `al C:${address.toString(16).padStart(4, "0")} .${name}`).join("\n"));
+  return { prgPath, symbolsFile };
+}
+
+const AUDIO_TIMELINE = [
+  { frame: 5, assert: [{ audio: { active: false } }] },
+  { frame: 10, input: { joy2: ["fire"] } },
+  { frame: 12, input: { joy2: [] } },
+  { frame: 15, assert: [{ audio: { voice: 1, active: true, levelMin: 100 } }, { audio: { voice: 2, active: false } }] },
+  { frame: 60, assert: [{ audio: { active: false } }] },
+];
+
+test("real VICE: an audio assertion sees the SFX voice and fails when the SFX call is removed", { skip: !realVice }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-audio-"));
+  try {
+    await realViceSession({ port: 6550, display: ":150" }, async (call) => {
+      const run = (program) => call("c64_test", { op: "run_scenario", program, frameClock: { label: "frame_tick" }, maxFrames: 61, timeline: AUDIO_TIMELINE });
+      const withSfx = await run(buildSfxProgram(dir, { callSfx: true }));
+      assert.equal(withSfx.passed, true, JSON.stringify(withSfx.failed));
+      const without = await run(buildSfxProgram(dir, { callSfx: false }));
+      assert.equal(without.passed, false);
+      assert.deepEqual(without.failed.map((entry) => [entry.frame, entry.kind]), [[15, "audio"]]);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("real VICE: matrix over PAL/NTSC x 6581/8580 passes the sprite scenario in all four configurations", { skip: !realVice }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-matrix-"));
   try {
