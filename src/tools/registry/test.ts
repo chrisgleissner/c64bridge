@@ -23,6 +23,7 @@ import {
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
+import { BUILD_DIR, loadManifest, resolveProjectDir } from "../../project/build.js";
 import { parseSymbolFile, setViceSymbols, clearViceSymbols } from "../translation/symbolRegistry.js";
 import { createDefaultRunDirectory } from "../../runArtifacts.js";
 import {
@@ -365,17 +366,29 @@ function clockSpecOf(frameClock: FrameClockArg): FrameClockSpec {
   return frameClock.label !== undefined ? { label: frameClock.label } : { rasterLine: frameClock.rasterLine! };
 }
 
-/** Reads the PRG and the label file of a program argument. */
-async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer }> {
+/**
+ * Reads the PRG and the label file of a program argument. With `project`, they are the outputs of the
+ * last c64_project build of that directory, and `reservedEnd` is the highest end of its declared segments.
+ */
+async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number }> {
+  let prgPath = program.prgPath;
+  let symbolsFile = program.symbolsFile;
+  let reservedEnd: number | undefined;
   if (program.project !== undefined) {
-    validation("program.project needs c64_project, which is not available yet; pass prgPath (and symbolsFile).", "$.program.project");
+    if (prgPath !== undefined || symbolsFile !== undefined) validation("Pass either program.project or prgPath and symbolsFile.", "$.program.project");
+    const dir = resolveProjectDir(program.project);
+    const manifest = await loadManifest(dir);
+    prgPath = path.join(dir, BUILD_DIR, `${manifest.name}.prg`);
+    symbolsFile = path.join(dir, BUILD_DIR, `${manifest.name}.labels`);
+    if (!fs.existsSync(prgPath)) validation(`${program.project} has no build output; run c64_project build first.`, "$.program.project");
+    if (manifest.segments.length > 0) reservedEnd = Math.max(...manifest.segments.map((segment) => segment.end));
   }
-  if (program.prgPath === undefined) validation("program needs prgPath.", "$.program.prgPath");
-  const symbols = program.symbolsFile !== undefined
-    ? parseSymbolFile((await readHostFile(program.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
+  if (prgPath === undefined) validation("program needs prgPath.", "$.program.prgPath");
+  const symbols = symbolsFile !== undefined
+    ? parseSymbolFile((await readHostFile(symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
     : new Map<string, number>();
-  const prg = needPrg ? await readHostFile(program.prgPath, { maxBytes: MAX_PRG_BYTES }) : undefined;
-  return { symbols, ...(prg ? { prg } : {}) };
+  const prg = needPrg ? await readHostFile(prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
+  return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}) };
 }
 
 /** Writes a temporary file beside the target and renames it into place; without `overwrite` an existing file is never replaced. */
@@ -424,7 +437,7 @@ async function execute(
 ): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }> {
   const { program } = parsed;
   const clockSpec = clockSpecOf(parsed.frameClock);
-  const { symbols, prg } = await loadProgram(program, true);
+  const { symbols, prg, reservedEnd } = await loadProgram(program, true);
   const onFrame = progressReporter(ctx);
   const common = {
     maxFrames: parsed.maxFrames,
@@ -458,6 +471,7 @@ async function execute(
       program: prg!,
       symbols,
       ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
+      ...(reservedEnd !== undefined ? { reservedEnd } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
       // The same audio stream that c64_sound capture_samples reads; never the SID registers over DMA.
       captureAudio: async () => {
@@ -527,7 +541,7 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       };
       const { program } = parsed;
       if (program.project !== undefined) {
-        validation("program.project needs c64_project, which is not available yet; pass prgPath (and symbolsFile).", "$.program.project");
+        validation("fuzz does not take program.project; pass prgPath (and symbolsFile).", "$.program.project");
       }
       if (program.prgPath === undefined && parsed.snapshot === undefined) validation("program needs prgPath.", "$.program.prgPath");
       if (parsed.softlockFrames > parsed.framesPerRun) validation("softlockFrames cannot exceed framesPerRun.", "$.softlockFrames");

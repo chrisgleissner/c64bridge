@@ -98,8 +98,7 @@ test("exemplar resources serve every project file and nothing else", () => {
 });
 
 test("real VICE: every exemplar scenario passes on PAL and NTSC", { skip: !realVice }, async () => {
-  const { dir, data } = await buildCopy();
-  const build = data.data ?? data;
+  const { dir } = await buildCopy();
   try {
     await realViceSession({ port: 6600, display: ":166" }, async (call) => {
       for (const file of manifest.scenarios) {
@@ -107,7 +106,7 @@ test("real VICE: every exemplar scenario passes on PAL and NTSC", { skip: !realV
         const report = await call("c64_test", {
           op: "matrix",
           scenarioPath: path.join(dir, file),
-          program: { prgPath: build.prgPath, symbolsFile: build.labelsPath },
+          program: { project: dir },
           frameClock: { label: "frame_tick" },
           maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
           axes: { videoStandard: file.endsWith("-pal.json") ? ["PAL"] : file.endsWith("-ntsc.json") ? ["NTSC"] : ["PAL", "NTSC"] },

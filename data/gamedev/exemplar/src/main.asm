@@ -127,9 +127,8 @@ start:
         sta cr_heartbeat
         sta cr_last
         sta cr_stall
-        sta th_frame
-        sta th_frame+1
-        sta th_mode
+        ; the test-hook variables keep their assembled values: in exact mode the host writes th_mode,
+        ; th_tape, th_frame and th_halt after loading the program and before starting it
         sta frame_flag
         sta state
         sta ph
@@ -138,8 +137,6 @@ start:
         sta latched
         sta race_count
         lda #$ff
-        sta th_joy
-        sta th_joy+1
         sta fire_prev
         lda #1
         sta zones_ready

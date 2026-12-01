@@ -168,10 +168,17 @@ function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number
       const nmi = NMI_VECTORS.has(i.operand!);
       // The handler address is the operand of the most recent instruction that set the stored register
       // (LDA for STA, LDX for STX, LDY for STY), when that is an immediate #< or #> of a label.
-      const writers = i.op === "STA" ? A_WRITES : i.op === "STX" ? X_WRITES : Y_WRITES;
+      // One TXA or TYA is followed back to the load of X or Y.
+      let writers = i.op === "STA" ? A_WRITES : i.op === "STX" ? X_WRITES : Y_WRITES;
+      let followed = false;
       for (let back = k - 1; back >= Math.max(0, k - 16); back--) {
         const prev = all[back]!;
         if (!writers.has(prev.op)) continue;
+        if (!followed && (prev.op === "TXA" || prev.op === "TYA")) {
+          writers = prev.op === "TXA" ? X_WRITES : Y_WRITES;
+          followed = true;
+          continue;
+        }
         const m = prev.op.startsWith("LD") ? /#\s*[<>]\s*([A-Za-z_.@][\w.@]*)/.exec(prev.entry.text) : null;
         const address = m ? symbols.get(m[1]!) : undefined;
         if (address !== undefined) note(address, m![1]!, vectored, nmi);

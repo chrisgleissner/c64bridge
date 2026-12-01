@@ -36,7 +36,8 @@
 
 ### Bug Fixes
 
-- `c64_program` `lint`: the handler of an interrupt vector store is the operand of the last load of the stored register, so a neighbouring vector's handler (for example a BRK handler set just before the NMI vector) is no longer taken for it, and a handler set only through an NMI vector is not asked to acknowledge `$D019`
+- `c64_test` `run_scenario` on the C64U/U64 placed the default input tape right after the PRG, where a program's run-time variables could overwrite it. `program.project` now runs a project's build output, and the default tape then goes after the highest declared segment end; `data/gamedev/test-hook.md` says when to pass `tapeAddress`
+- `c64_program` `lint`: the handler of an interrupt vector store is the operand of the last load of the stored register (one `TXA` or `TYA` is followed back to its `LDX` or `LDY`), so a neighbouring vector's handler (for example a BRK handler set just before the NMI vector) is no longer taken for it, and a handler set only through an NMI vector is not asked to acknowledge `$D019`
 - `c64_config` ops `load_flash`, `save_flash` and `reset_defaults` run on the U2 family. The platform status listed them as supported there while the backend gate rejected them with "requires backend c64u"
 
 ## 1.5.1 - 2026-11-28

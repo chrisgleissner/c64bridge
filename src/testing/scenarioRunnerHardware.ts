@@ -49,11 +49,23 @@ export interface HardwareMachine {
   sendInputEvents(batch: { readonly events: readonly { readonly kind: "joystick"; readonly port: 1 | 2; readonly inputs: readonly string[]; readonly transition: "press" | "release" }[] }): Promise<unknown>;
 }
 
+/**
+ * Default address of the input tape: the second page boundary after the end of the PRG (`end` is
+ * exclusive) or, when the project declares segments, after the highest segment end (inclusive).
+ * Without segments it assumes that nothing uses the RAM after the PRG.
+ */
+export function defaultTapeAddress(end: number, reservedEnd?: number): number {
+  const from = reservedEnd !== undefined ? Math.max(end, reservedEnd + 1) : end;
+  return ((from + 0xff) & 0xff00) + 0x100;
+}
+
 export interface HardwareScenarioOptions {
   readonly program: Uint8Array;
   readonly symbols: ReadonlyMap<string, number>;
-  /** RAM address of the input tape; default: the page after the end of the PRG. */
+  /** RAM address of the input tape; default: see defaultTapeAddress. */
   readonly tapeAddress?: number;
+  /** Highest address the program declares (the end of its last project segment), when known. */
+  readonly reservedEnd?: number;
   readonly signal?: AbortSignal;
   /** Time without progress of th_frame before a frame-clock failure. */
   readonly frameTimeoutMs?: number;
@@ -165,7 +177,7 @@ export class HardwareScenarioDriver implements ScenarioDriver {
         throw new ScenarioValidationError(`Exact mode on hardware halts at frames up to ${NEVER_HALT - 1}; an assertion is at frame ${beyond}.`, "$.timeline");
       }
       tape = buildInputTape(plan.actions, plan.lastFrame);
-      tapeAddress = this.options.tapeAddress ?? ((end + 0xff) & 0xff00) + 0x100;
+      tapeAddress = this.options.tapeAddress ?? defaultTapeAddress(end, this.options.reservedEnd);
       this.checkTape(tapeAddress, tape.length, info.load, end, this.options.tapeAddress !== undefined);
     }
     const reset = await this.machine.reset();
@@ -208,6 +220,10 @@ export class HardwareScenarioDriver implements ScenarioDriver {
     if (tapeEnd > TAPE_LIMIT) fail(`the input tape (${length} bytes at ${hex(address)}) does not fit below $D000; pass program.tapeAddress.`);
     const overlaps = (from: number, to: number) => address < to && from < tapeEnd;
     if (overlaps(load, end)) fail(`the input tape at ${hex(address)}-${hex(tapeEnd - 1)} overlaps the PRG at ${hex(load)}-${hex(end - 1)}.`);
+    const reserved = this.options.reservedEnd;
+    if (reserved !== undefined && overlaps(load, reserved + 1)) {
+      fail(`the input tape at ${hex(address)}-${hex(tapeEnd - 1)} overlaps the project segments at ${hex(load)}-${hex(reserved)}.`);
+    }
     for (const [label, size] of HOOK_RANGES) {
       const at = this.options.symbols.get(label);
       if (at !== undefined && overlaps(at, at + size)) fail(`the input tape at ${hex(address)}-${hex(tapeEnd - 1)} overlaps ${label} (${hex(at)}).${explicit ? "" : " Pass program.tapeAddress."}`);

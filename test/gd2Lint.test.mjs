@@ -63,6 +63,27 @@ irq:    inc $d020
   assert.deepEqual(result.handlers, ["irq"]);
 });
 
+test("a TXA or TYA before a vector store is followed back to the LDX or LDY of the handler", async () => {
+  const source = `*=$C000
+setup:  sei
+        ldx #<irq
+        ldy #>irq
+        txa
+        sta $0314
+        tya
+        sta $0315
+        lda #$01
+        sta $d01a
+        cli
+        rts
+irq:    inc $d020
+        jmp $ea31
+`;
+  const result = payload(await lint({ source }));
+  assert.deepEqual(result.handlers, ["irq"]);
+  assert.deepEqual(result.findings.map((f) => f.rule), ["irq-no-ack"], JSON.stringify(result.findings));
+});
+
 test("rules limits the checks, cycles adds blocks, bad input is rejected", async () => {
   const source = fs.readFileSync(path.join(dir, "10-sei-no-cli.asm"), "utf8");
   assert.equal(payload(await lint({ source, rules: ["rom-write"] })).count, 0);

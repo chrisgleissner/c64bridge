@@ -5,6 +5,7 @@ crash_record = $CFF0
 
 ; KERNAL BRK path: stack from the top is Y, X, A, P, PC lo, PC hi.
 brk_handler:
+        cld              ; the interrupted code may have run with SED
         tsx
         lda $0103,x
         sta crash_record+3
@@ -30,6 +31,7 @@ brk_handler:
 
 ; KERNAL NMI path: A, X, Y live, stack from the top is P, PC lo, PC hi.
 nmi_handler:
+        cld              ; the interrupted code may have run with SED
         sta crash_record+3
         stx crash_record+4
         sty crash_record+5

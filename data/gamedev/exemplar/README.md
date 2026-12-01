@@ -44,10 +44,10 @@ The build needs no external tool. It writes `build/starfall.prg` (8.6 KB; start 
 |---|---|---|---|
 | `stub` | `$0801-$083F` | 15 bytes | BASIC line and `JMP start` |
 | `sprites` | `$0840-$097F` | 320 bytes | 5 shapes, blocks `$21-$25` (`SPR_BASE` = `$0840/64`) |
-| `code` | `$0980-$18FF` | about 3.7 KB | code, tables, variables |
+| `code` | `$0980-$18FF` | 3,749 bytes (219 free) | code, tables, variables |
 | `music` | `$1900-$2B0A` | 4.2 KB + variables | SIDWave player and data; `$2991-$2B0A` are its variables |
 
-Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`; the interrupts use none of it, and the music player saves and restores `$FB-$FE`.
+Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 219 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sound` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`; the interrupts use none of it, and the music player saves and restores `$FB-$FE`.
 
 ## Raster plan
 
@@ -83,13 +83,14 @@ The star field: each star is a character 64-71 whose single dot moves down one p
 
 - `th_tick` runs once per frame in `irq_c`, after `irq_c` has programmed the next interrupt (`irq_a` at line 30, far from line 251 as the test hook requires). `th_poll` reads `$DC00`/`$DC01`, or the input tape when the host sets `th_mode`. The game reads only `th_joy`. Start-up writes `$FF` to `$DC00`, so no keyboard column is pulled low while the joystick is read.
 - When a host halts the game at `th_halt` (exact mode on hardware), `th_tick` spins inside `irq_c`; after the release it waits for the raster line of the halt and acknowledges the raster interrupt that latched meanwhile, so the chain goes on with `irq_a`.
-- `$0316` (BRK) and `$0318` (NMI) point to the crash handlers. The RESTORE key also causes an NMI, so it stops the game with reason 2.
+- `$0316` (BRK) and `$0318` (NMI) point to the crash handlers, which start with `CLD`. The RESTORE key also causes an NMI, so it stops the game with reason 2.
 - Watchdog: the main loop increments `cr_heartbeat` once per frame. When `irq_c` sees no change for 100 frames, it writes reason 3 with the interrupted PC and halts.
+- Start-up does not write the test-hook variables (`th_frame`, `th_mode`, `th_joy`, ...): in exact mode the host sets them after loading the program and before starting it.
 - Start-up does not clear the crash record, so `c64_debug diagnose` can read a record written before a reset. In a scenario a crash stops the frame clock, so the run fails at that frame.
 
 ## Scenarios
 
-Run each timeline with frame clock `{ label: "frame_tick" }` and the build outputs as `program: { prgPath, symbolsFile }`. `c64_test` `matrix` with `axes: { videoStandard: ["PAL", "NTSC"] }` runs both standards; run `frames-pal.json` with `["PAL"]` and `frames-ntsc.json` with `["NTSC"]`.
+Run each timeline with frame clock `{ label: "frame_tick" }` and `program: { project: "<project directory>" }` (the build outputs), or `program: { prgPath, symbolsFile }`. On the C64U/U64 (exact mode) also pass `tapeAddress: 49152` (`$C000`, free in this game) with `prgPath`: the default tape address after the end of the PRG is `$2B00`, where the music player's variables (`$2991-$2B0A`) would overwrite the tape. With `program.project` the default tape goes after the highest segment end instead (`$2D00`). `c64_test` `matrix` with `axes: { videoStandard: ["PAL", "NTSC"] }` runs both standards; run `frames-pal.json` with `["PAL"]` and `frames-ntsc.json` with `["NTSC"]`.
 
 | Scenario | Frames | Checks |
 |---|---|---|
