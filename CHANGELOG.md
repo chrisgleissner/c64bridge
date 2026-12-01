@@ -19,7 +19,7 @@
 - `c64_graphics` ops `capture_sequence` (1 to 2000 frames to numbered PNG files, `sequence.json`, optional contact sheet and GIF; task-capable) and `compare_frames` (golden image against a file or a fresh capture, with mask and tolerance; reports changed pixels and their bounding box)
 - `c64_graphics` op `analyze_motion`: reads a `capture_sequence` directory and reports duplicate frames, frames lost in the video stream (separately), scroll vector with judder frames, tearing rows and per-frame sprite visibility; offline, no backend
 - resource `c64://gamedev/crash-record`: the 16-byte crash block, handler contract and an assembler fixture
-- resource `c64://gamedev/exemplar`: Starfall, a complete single-screen shooter project (`c64project.json`, built-in assembler, two-zone raster split for up to 16 sprites, scrolling star field, SIDWave music and effects, title screen, high score, test hook, crash record) with four scenarios that pass on VICE PAL and NTSC and the measured raster headroom per interrupt; its files are `c64://gamedev/exemplar/<path>`
+- resource `c64://gamedev/exemplar`: Starfall, a complete single-screen shooter project (`c64project.json`, built-in assembler, two-zone raster split for up to 16 sprites, scrolling star field, SIDWave music and effects, title screen, high score, test hook, crash record) with scenarios that pass on VICE PAL and NTSC and the measured raster headroom per interrupt; its files are `c64://gamedev/exemplar/<path>`
 - `c64_test` op `fuzz` (VICE): automated playtesting. Seeded random or scripted joystick input over many runs from a PRG or snapshot; reports crashes (with the `diagnose` verdict), softlocks (the state hash of declared memory ranges unchanged for `softlockFrames` frames while the input changed, reported at the frame where it stopped changing), coverage by label from VICE 3.10 CPU history, the survival-time distribution, and saves every failure (up to `maxFailures`) as a timeline that `run_scenario` replays. Every run starts from a hard reset; `run_scenario` takes `hardReset` (VICE) to replay a failure the same way. Refused on the Ultimate backends
 - `c64_test` op `run_scenario` (VICE): frame-synced test scenarios. Joystick and keyboard input, assertions (memory as u8, u16 or BCD by address or label, screen text, sprite position and enable, picture hash) and PNG captures keyed by frame number; the frame clock is a label or a raster line; results list the failing frames with expected and observed values and are identical from run to run
 - `c64_test` ops `record` and `replay` (VICE): `record` samples the joystick ports at every frame-clock stop into a timeline file that ends with assertions on the final state (picture hash, and `th_frame` with the test hook); `replay` runs a timeline file
@@ -36,6 +36,7 @@
 
 ### Bug Fixes
 
+- `c64_program` `lint`: the handler of an interrupt vector store is the operand of the last load of the stored register, so a neighbouring vector's handler (for example a BRK handler set just before the NMI vector) is no longer taken for it, and a handler set only through an NMI vector is not asked to acknowledge `$D019`
 - `c64_config` ops `load_flash`, `save_flash` and `reset_defaults` run on the U2 family. The platform status listed them as supported there while the backend gate rejected them with "requires backend c64u"
 
 ## 1.5.1 - 2026-11-28

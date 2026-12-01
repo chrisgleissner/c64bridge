@@ -1,6 +1,6 @@
 ; Crash record handlers (c64://gamedev/crash-record, version 1), own copy for this game.
 ; The game vectors $0316 (BRK) and $0318 (NMI) here, and irq_c calls the watchdog check.
-; crash_record is outside the game segments and survives a reset; start clears it.
+; crash_record is outside the game segments and survives a reset; start does not clear it.
 crash_record = $CFF0
 
 ; KERNAL BRK path: stack from the top is Y, X, A, P, PC lo, PC hi.

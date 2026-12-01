@@ -12,6 +12,7 @@ import { parseSymbolFile } from "../src/tools/translation/symbolRegistry.js";
 import { EXEMPLAR_FILES, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
 import { RESOURCE_URIS } from "../src/rag/resourceUris.js";
 import { createLogger } from "./meta/helpers.mjs";
+import { testHookInclude } from "../scripts/sync-exemplar-testhook.mjs";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,9 +54,11 @@ test("exemplar builds with c64_project and the built-in assembler, inside its se
     // Load address $0801 and the BASIC line 10 SYS 2061.
     assert.deepEqual([...prg.subarray(0, 14)], [0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00]);
     const labels = parseSymbolFile(fs.readFileSync(build.labelsPath, "utf8"));
-    assert.equal(labels.get("start"), 2061);
+    // SYS 2061 ($080D) jumps over the sprite shapes to start.
+    const start = labels.get("start");
+    assert.deepEqual([...prg.subarray(2061 - 0x0801 + 2, 2061 - 0x0801 + 5)], [0x4c, start & 0xff, start >> 8]);
     // Every label a scenario or the README profile names exists.
-    const named = new Set(["frame_tick", "irq_a", "irq_a_end", "irq_b", "irq_b_music", "irq_b_end", "irq_c", "irq_c_end", "main", "main_work", "zones_done", "main_done"]);
+    const named = new Set(["frame_tick", "irq_a", "irq_a_end", "irq_b", "irq_b_music", "irq_b_end", "irq_c", "irq_c_end", "main", "main_work", "zones_done", "logic_done", "main_done", "th_halt", "th_line"]);
     for (const file of manifest.scenarios) {
       for (const step of scenarioSteps(file)) {
         for (const assertion of step.assert ?? []) if (assertion.memory && !/^\$/.test(assertion.memory.at)) named.add(assertion.memory.at);
@@ -71,6 +74,12 @@ test("exemplar passes c64_program lint with no findings (roadmap T10)", async ()
   const result = await toolRegistry.invoke("c64_program", { op: "lint", path: path.join(EXEMPLAR, "src", "main.asm") }, context());
   const data = result.structuredContent?.data ?? result.structuredContent ?? JSON.parse(result.content[0].text);
   assert.deepEqual(data.findings, [], JSON.stringify(data));
+});
+
+test("exemplar testhook.asm is the include of data/gamedev/test-hook.md", () => {
+  const include = testHookInclude(fs.readFileSync(path.join(ROOT, "data", "gamedev", "test-hook.md"), "utf8"));
+  assert.equal(fs.readFileSync(path.join(EXEMPLAR, "src", "testhook.asm"), "utf8"), include,
+    "run node scripts/sync-exemplar-testhook.mjs");
 });
 
 test("exemplar resources serve every project file and nothing else", () => {
@@ -101,7 +110,7 @@ test("real VICE: every exemplar scenario passes on PAL and NTSC", { skip: !realV
           program: { prgPath: build.prgPath, symbolsFile: build.labelsPath },
           frameClock: { label: "frame_tick" },
           maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
-          axes: { videoStandard: ["PAL", "NTSC"] },
+          axes: { videoStandard: file.endsWith("-pal.json") ? ["PAL"] : file.endsWith("-ntsc.json") ? ["NTSC"] : ["PAL", "NTSC"] },
         });
         assert.equal(report.passed, true, `${file}: ${JSON.stringify(report.configurations.map(({ trace: _trace, ...c }) => c))}`);
       }

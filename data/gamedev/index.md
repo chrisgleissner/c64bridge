@@ -60,7 +60,7 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | `c64://gamedev/references` | projects and games to learn from, licences | 13.4 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 6.7 |
 | `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 4.4 |
-| `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 9.7 |
+| `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 12.2 |
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 29.2 |
 | `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 14.7 |
 | `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 9.9 |

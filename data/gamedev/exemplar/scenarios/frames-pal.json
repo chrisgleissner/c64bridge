@@ -34,7 +34,7 @@
     "frame": 100,
     "assert": [
       {
-        "frameHash": "00000000"
+        "frameHash": "b868a00cda686fb6"
       }
     ]
   },
@@ -42,7 +42,7 @@
     "frame": 101,
     "assert": [
       {
-        "frameHash": "00000000"
+        "frameHash": "f896fe71afcfeff3"
       }
     ]
   },
@@ -50,7 +50,7 @@
     "frame": 400,
     "assert": [
       {
-        "frameHash": "00000000"
+        "frameHash": "8c0b29d8c04949c5"
       }
     ]
   }

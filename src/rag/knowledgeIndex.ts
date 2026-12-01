@@ -966,6 +966,8 @@ export const EXEMPLAR_FILES: Readonly<Record<string, string>> = {
   "scenarios/play.json": "application/json",
   "scenarios/gameover.json": "application/json",
   "scenarios/soak.json": "application/json",
+  "scenarios/frames-pal.json": "application/json",
+  "scenarios/frames-ntsc.json": "application/json",
 };
 
 export function readKnowledgeResource(
