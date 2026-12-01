@@ -482,7 +482,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **58 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **59 resources**, and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -808,6 +808,7 @@ VICE resources, snapshots.
 | `c64://gamedev/references` | Modern Ultimate projects and classic C64 games mapped to techniques, with licence cautions for reuse. |
 | `c64://gamedev/crash-record` | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
 | `c64://gamedev/test-hook` | Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
+| `c64://gamedev/exemplar` | Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>. |
 | `c64://ultimate/hardware` | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
 | `c64://ultimate/uci` | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
 | `c64://ultimate/reu` | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |

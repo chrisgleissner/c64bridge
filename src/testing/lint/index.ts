@@ -63,6 +63,8 @@ interface Instr {
 }
 
 const VECTOR_ADDRESSES = new Set([0x0314, 0x0315, 0x0318, 0x0319, 0xfffa, 0xfffb, 0xfffe, 0xffff]);
+/** NMI vectors: an NMI handler has no raster interrupt to acknowledge. */
+const NMI_VECTORS = new Set([0x0318, 0x0319, 0xfffa, 0xfffb]);
 const STORE_OPS = new Set(["STA", "STX", "STY"]);
 const RMW_OPS = new Set(["INC", "DEC", "ASL", "LSR", "ROL", "ROR"]);
 const A_WRITES = new Set(["LDA", "ADC", "SBC", "AND", "ORA", "EOR", "PLA", "TXA", "TYA"]);
@@ -109,7 +111,7 @@ const writesA = (i: Instr) => A_WRITES.has(i.op) || (ROTATES.has(i.op) && i.mode
 const target = (i: Instr): number | undefined =>
   (i.mode === "zeroPage" || i.mode === "absolute" || i.mode === "absoluteX" || i.mode === "absoluteY") ? i.operand : undefined;
 
-interface Handler { readonly name: string; readonly start: Instr; readonly body: Instr[]; readonly vectored: boolean }
+interface Handler { readonly name: string; readonly start: Instr; readonly body: Instr[]; readonly vectored: boolean; readonly nmiOnly: boolean }
 interface Path { readonly instrs: Instr[]; readonly exit: "rti" | "rts" | "jmp" | "none"; readonly jumpTarget?: number }
 
 function collectBody(all: readonly Instr[], from: number): Instr[] {
@@ -155,26 +157,40 @@ function pathsOf(body: readonly Instr[]): Path[] {
 function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number>, marked: (e: ListingEntry) => boolean): Handler[] {
   const names = new Map<number, string>();
   for (const [name, address] of symbols) if (!names.has(address)) names.set(address, name);
-  const addresses = new Map<number, { name: string; vectored: boolean }>();
-  const note = (address: number, name: string, vectored: boolean) => {
+  const addresses = new Map<number, { name: string; vectored: boolean; nmiOnly: boolean }>();
+  const note = (address: number, name: string, vectored: boolean, nmi: boolean) => {
     const old = addresses.get(address);
-    addresses.set(address, { name, vectored: vectored || (old?.vectored ?? false) });
+    addresses.set(address, { name, vectored: vectored || (old?.vectored ?? false), nmiOnly: nmi && (old?.nmiOnly ?? true) });
   };
   all.forEach((i, k) => {
     if (STORE_OPS.has(i.op) && i.mode === "absolute" && i.operand !== undefined && VECTOR_ADDRESSES.has(i.operand)) {
-      const vectored = i.operand >= 0x0314 && i.operand <= 0x0319;
-      for (let back = Math.max(0, k - 6); back < k; back++) {
-        const m = /#\s*[<>]\s*([A-Za-z_.@][\w.@]*)/.exec(all[back]!.entry.text);
+      const vectored = i.operand! >= 0x0314 && i.operand! <= 0x0319;
+      const nmi = NMI_VECTORS.has(i.operand!);
+      // The handler address is the operand of the most recent instruction that set the stored register
+      // (LDA for STA, LDX for STX, LDY for STY), when that is an immediate #< or #> of a label.
+      // One TXA or TYA is followed back to the load of X or Y.
+      let writers = i.op === "STA" ? A_WRITES : i.op === "STX" ? X_WRITES : Y_WRITES;
+      let followed = false;
+      for (let back = k - 1; back >= Math.max(0, k - 16); back--) {
+        const prev = all[back]!;
+        if (!writers.has(prev.op)) continue;
+        if (!followed && (prev.op === "TXA" || prev.op === "TYA")) {
+          writers = prev.op === "TXA" ? X_WRITES : Y_WRITES;
+          followed = true;
+          continue;
+        }
+        const m = prev.op.startsWith("LD") ? /#\s*[<>]\s*([A-Za-z_.@][\w.@]*)/.exec(prev.entry.text) : null;
         const address = m ? symbols.get(m[1]!) : undefined;
-        if (address !== undefined) note(address, m![1]!, vectored);
+        if (address !== undefined) note(address, m![1]!, vectored, nmi);
+        break;
       }
     }
-    if (i.entry.labels && marked(i.entry)) note(i.entry.address, i.entry.labels[0]!, false);
+    if (i.entry.labels && marked(i.entry)) note(i.entry.address, i.entry.labels[0]!, false, false);
   });
   const handlers: Handler[] = [];
   for (const [address, info] of addresses) {
     const from = all.findIndex((i) => i.entry.address === address);
-    if (from >= 0) handlers.push({ name: names.get(address) ?? info.name, start: all[from]!, body: collectBody(all, from), vectored: info.vectored });
+    if (from >= 0) handlers.push({ name: names.get(address) ?? info.name, start: all[from]!, body: collectBody(all, from), vectored: info.vectored, nmiOnly: info.nmiOnly });
   }
   return handlers;
 }
@@ -331,7 +347,7 @@ export function lintListing(input: LintInput, options: LintOptions = {}): LintRe
       if (a === 0xd019) return writesMemory(i);
       return (a === 0xdc0d || a === 0xdd0d) && i.mode === "absolute";
     });
-    if (!acks && enablesVicIrq) {
+    if (!acks && enablesVicIrq && !h.nmiOnly) {
       add("irq-no-ack", h.start.entry, `Interrupt handler ${h.name} does not acknowledge the raster interrupt (no write to $D019).`);
     }
   }

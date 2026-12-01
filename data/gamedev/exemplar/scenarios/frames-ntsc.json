@@ -1,0 +1,57 @@
+[
+  {
+    "frame": 20,
+    "input": {
+      "joy2": [
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 22,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 40,
+    "input": {
+      "joy2": [
+        "left",
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 44,
+    "input": {
+      "joy2": [
+        "left"
+      ]
+    }
+  },
+  {
+    "frame": 100,
+    "assert": [
+      {
+        "frameHash": "c9b6470f238d8562"
+      }
+    ]
+  },
+  {
+    "frame": 101,
+    "assert": [
+      {
+        "frameHash": "ca24f7b60ee1579d"
+      }
+    ]
+  },
+  {
+    "frame": 400,
+    "assert": [
+      {
+        "frameHash": "8f8d339237b3c658"
+      }
+    ]
+  }
+]

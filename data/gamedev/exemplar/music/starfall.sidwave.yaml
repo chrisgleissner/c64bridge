@@ -1,0 +1,98 @@
+sidwave: "1.4"
+title: "Starfall"
+author: "c64bridge exemplar"
+tempo: 130
+mode: "PAL"
+speed: 1
+voices:
+  - id: 1
+    name: "Bass"
+    role: "bass"
+    instrument: "lib:bass_pluck"
+    patterns:
+      bass1:
+        groove: "A2 ~ A2 ~ A2 ~ A3 ~ A2 ~ A2 ~ A2 ~ A3 ~ | E2 ~ E2 ~ E2 ~ E3 ~ E2 ~ E2 ~ E2 ~ E3 ~ | C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ C2 ~ C3 ~ | G2 ~ G2 ~ G2 ~ G3 ~ G2 ~ G2 ~ G2 ~ ~ ~ | A2 ~ A2 ~ A2 ~ A3 ~ A2 ~ A2 ~ A2 ~ A3 ~ | F2 ~ F2 ~ F2 ~ F3 ~ F2 ~ F2 ~ F2 ~ F3 ~ | G2 ~ G2 ~ G2 ~ G3 ~ G2 ~ G2 ~ G2 ~ G3 ~ | A2 ~ A2 ~ A2 ~ A3 ~ A2 ~ A2 ~ G2 ~ ~ ~"
+        length: 0.25
+        bars: 8
+      bass2:
+        groove: "C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ C2 ~ C3 ~ | A2 ~ A2 ~ A2 ~ A3 ~ A2 ~ A2 ~ A2 ~ A3 ~ | F2 ~ F2 ~ F2 ~ F3 ~ F2 ~ F2 ~ F2 ~ F3 ~ | G2 ~ G2 ~ G2 ~ G3 ~ G2 ~ G2 ~ B1 ~ ~ ~ | C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ C2 ~ C3 ~ | D2 ~ D2 ~ D2 ~ D3 ~ D2 ~ D2 ~ D2 ~ D3 ~ | A2 ~ A2 ~ A2 ~ A3 ~ A2 ~ A2 ~ A2 ~ A3 ~ | E2 ~ E2 ~ E2 ~ E3 ~ E2 ~ E2 ~ B1 ~ ~ ~"
+        length: 0.25
+        bars: 8
+      bass3:
+        groove: "A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ | E2 ~ E2 ~ E2 ~ E2 ~ E2 ~ E2 ~ E2 ~ E2 ~ | C2 ~ C2 ~ C2 ~ C2 ~ C2 ~ C2 ~ C2 ~ C2 ~ | G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ ~ ~ | A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ | F2 ~ F2 ~ F2 ~ F2 ~ F2 ~ F2 ~ F2 ~ F2 ~ | G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ G2 ~ | A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ A2 ~ G2 ~ ~ ~"
+        length: 0.25
+        bars: 8
+  - id: 3
+    name: "Lead"
+    role: "lead"
+    instrument: "lib:lead_pwm"
+    patterns:
+      lead1:
+        groove: "(A4 ~ A4 ~ C5 ~ A4 ~ C5 ~ B4 A4 ~ ~ ~ ~) | (G#4 ~ G4 ~ B4 ~ G4 ~ B4 ~ ~ ~ G#4 ~) - - | (E4 ~ G4 ~ ~ ~ ~ ~ C5 ~ E5 ~ C5 ~ ~ ~) | (D5 ~ ~ ~ G4 ~ B4 ~ D5 ~ ~ ~ ~ ~ ~ ~) | (C5 ~ C5 ~ E5 ~ C5 ~ E5 ~ ~ ~ E5 ~ F5 ~) | (A4 ~ C5 ~ F5 ~ D5 ~ F5 ~ ~ ~ C5 ~ D5 ~) | (D5 ~ D5 ~ ~ ~ ~ ~ G5 ~ ~ D5 ~ ~ E5 ~) | (E5 ~ D5 ~ E5 ~ C5 ~ A4 ~ ~ ~ ~ ~ ~ ~)"
+        length: 0.25
+        bars: 8
+      lead2:
+        groove: "(A4 ~ A4 ~ C5 ~ A4 ~ C5 ~ B4 A4 ~ ~ ~ ~) | (G#4 ~ G4 ~ B4 ~ G4 ~ B4 ~ C5 B4 G#4 ~) - - | (E4 ~ G4 ~ ~ ~ ~ ~ C5 ~ E5 ~ C5 ~ ~ ~) | (D5 ~ ~ ~ G4 ~ B4 ~ D5 ~ ~ ~ ~ ~ ~ ~) | (C5 ~ C5 ~ E5 ~ C5 ~ E5 ~ F5 E5 E5 ~ F5 ~) | (A4 ~ C5 ~ F5 ~ D5 ~ F5 ~ G5 F5 C5 ~ D5 ~) | (D5 ~ D5 ~ ~ ~ ~ ~ G5 ~ ~ D5 ~ ~ E5 ~) | (E5 ~ D5 ~ E5 ~ C5 ~ A4 ~ ~ ~ ~ ~ B4 A4)"
+        length: 0.25
+        bars: 8
+      lead3:
+        groove: "(E5 ~ C5 ~ G4 ~ B4 ~ C5 ~) - - E5 ~ ~ ~ | (C5 ~ C5 ~ E5 ~ C5 ~ E5 ~ F5 ~ A4 ~ B4 ~) | (A4 ~ C5 ~ F5 ~ D5 ~ C5 ~ ~ ~ A4 ~ F4 ~) | (G4 ~ A4 ~ B4 ~ B4 ~ G4 ~ ~ ~ ~ ~ ~ ~) | (E5 ~ C5 ~ G4 ~ B4 ~ C5 ~ ~ ~ E5 ~ C5 ~) | (F5 ~ F5 ~ A5 ~ F5 ~ A5 ~ G5 A5 ~ ~ ~ ~) | (A5 ~ A5 ~ A5 ~ F5 ~ C5 ~ C5 C5 ~ ~ A4 ~) | (G#4 ~ ~ ~ B4 ~ ~ ~ B4 ~ ~ ~ ~ ~ ~ ~)"
+        length: 0.25
+        bars: 8
+      lead4:
+        groove: "(A4 ~ A4 ~ C5 ~ A4 ~ C5 ~ B4 A4 ~ ~ ~ ~) | (G#4 ~ G4 ~ B4 ~ G4 ~ B4 ~ C5 B4 G#4 ~) - - | (E4 ~ G4 ~ ~ ~ ~ ~ C5 ~ E5 ~ C5 ~ D5 C5) | (D5 ~ E5 D5 G4 ~ B4 ~ D5 ~ ~ ~ ~ ~ E5 D5) | (C5 ~ C5 ~ E5 ~ C5 ~ E5 ~ ~ ~ E5 ~ F5 ~) | (A4 ~ C5 ~ F5 ~ D5 ~ F5 ~ G5 F5 C5 ~ D5 ~) | (D5 ~ D5 ~ ~ ~ ~ ~ G5 ~ ~ D5 ~ ~ E5 ~) | (E5 ~ D5 ~ E5 ~ C5 ~ A4 ~ ~ ~ ~ ~ B4 A4)"
+        length: 0.25
+        bars: 8
+timeline:
+  - section: "A1"
+    bars: 8
+    level: "mf"
+    layers:
+      v3: "lead1"
+      v1: "bass1"
+  - section: "A2"
+    bars: 8
+    level: "mf"
+    layers:
+      v3: "lead2"
+      v1: "bass1"
+  - section: "B"
+    bars: 8
+    level: "p"
+    layers:
+      v3: "lead3"
+      v1: "bass2"
+  - section: "A3"
+    bars: 8
+    level: "ff"
+    layers:
+      v3: "lead4"
+      v1: "bass3"
+effects:
+  zap:
+    priority: 8
+    voices: [2]
+    steps:
+      - { freq: 2400, wave: pulse, pulse: 0.25, adsr: [0, 0, 12, 4] }
+      - { freq: 1700 }
+      - { freq: 1100 }
+      - { freq: 700, wait: 2 }
+      - { gate: false, wait: 2 }
+  boom:
+    priority: 12
+    voices: [2]
+    steps:
+      - { freq: 480, wave: noise, adsr: [0, 9, 10, 9], filter: off, wait: 3 }
+      - { freq: 300, wait: 4 }
+      - { freq: 180, wait: 6 }
+      - { freq: 100, wait: 8 }
+      - { gate: false, wait: 6 }
+  lose:
+    priority: 15
+    voices: [2]
+    steps:
+      - { freq: E4, wave: pulse, pulse: 0.5, adsr: [0, 6, 12, 9], wait: 8 }
+      - { freq: C4, wait: 8 }
+      - { freq: G3, wait: 8 }
+      - { freq: C3, wait: 16 }
+      - { gate: false, wait: 8 }

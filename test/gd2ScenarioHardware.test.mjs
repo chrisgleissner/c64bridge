@@ -494,3 +494,41 @@ test("c64u mock: audio assertions analyse captured audio, reject voice, and need
     fs.rmSync(built.dir, { recursive: true, force: true });
   }
 });
+
+test("tape planner: the default tape goes two pages after the PRG, or after the highest declared segment end", async () => {
+  const { defaultTapeAddress } = await import("../src/testing/scenarioRunnerHardware.js");
+  // Starfall: the PRG ends at $2990 (exclusive $2991) and the music variables run to $2B0A.
+  assert.equal(defaultTapeAddress(0x2991), 0x2b00, "without segments: the page after the PRG end, plus one page");
+  assert.equal(defaultTapeAddress(0x2991, 0x2b0a), 0x2d00, "with segments: after the highest segment end");
+  assert.equal(defaultTapeAddress(0x2991, 0x1000), 0x2b00, "a segment end below the PRG end changes nothing");
+  assert.equal(defaultTapeAddress(0xc100, 0xc1ff), 0xc300);
+});
+
+test("c64u mock: program.project runs the build output and places the tape after the declared segments", async () => {
+  const built = buildProgram();
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? "/tmp"), "c64bridge-gd2-hwproj-"));
+  try {
+    const hook = fs.readFileSync(path.join(fixtures, "testhook", "testhook.asm"), "utf8");
+    const source = fs.readFileSync(path.join(fixtures, "scenario", "sprite.asm"), "utf8").replace('.include "../testhook/testhook.asm"', hook);
+    fs.mkdirSync(path.join(dir, "src"));
+    fs.writeFileSync(path.join(dir, "src", "main.asm"), ` .segment code\n* = $c000\n${source}`);
+    fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify({
+      name: "hw", toolchain: { kind: "builtin" }, sources: ["src/main.asm"], entry: "src/main.asm",
+      segments: [{ name: "code", start: "$C000", end: "$C7FF", kind: "code" }, { name: "vars", start: "$C800", end: "$C9FF", kind: "data" }],
+    }));
+    const build = await toolRegistry.invoke("c64_project", { op: "build", dir }, context(undefined, "vice"));
+    assert.notEqual(build.isError, true, build.content[0].text);
+    await withMocks("c64u", async (client, _vice, c64u) => {
+      const { proxy } = steppedClient(client, c64u, built.symbols);
+      const result = await toolRegistry.invoke("c64_test", { ...request({ project: dir }, 120) }, context(proxy, "c64u"));
+      const data = result.structuredContent.data;
+      assert.equal(data.mode, "exact", JSON.stringify(data));
+      assert.equal(data.passed, true, JSON.stringify(data.failed));
+      // The first tape run (frames 0-9 without input) is at $CB00, after the vars segment ($C9FF).
+      assert.deepEqual([...c64u.state.memory.slice(0xcb00, 0xcb03)], [10, 0xff, 0xff]);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(built.dir, { recursive: true, force: true });
+  }
+});

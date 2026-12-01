@@ -1,0 +1,211 @@
+[
+  {
+    "frame": 20,
+    "input": {
+      "joy2": [
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 22,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 30,
+    "assert": [
+      {
+        "memory": {
+          "at": "state",
+          "type": "u8",
+          "equals": 1
+        }
+      },
+      {
+        "memory": {
+          "at": "lives",
+          "type": "u8",
+          "equals": 3
+        }
+      },
+      {
+        "memory": {
+          "at": "ox_lo",
+          "type": "u8",
+          "equals": 172
+        }
+      },
+      {
+        "screenText": {
+          "text": "press fire to start",
+          "present": false
+        }
+      },
+      {
+        "screenText": {
+          "text": "score",
+          "present": true
+        }
+      },
+      {
+        "sprite": {
+          "index": 0,
+          "enabled": true
+        }
+      },
+      {
+        "memory": {
+          "at": "n1",
+          "type": "u8",
+          "equals": 6
+        }
+      },
+      {
+        "memory": {
+          "at": "n2",
+          "type": "u8",
+          "equals": 1
+        }
+      }
+    ]
+  },
+  {
+    "frame": 40,
+    "input": {
+      "joy2": [
+        "left"
+      ]
+    }
+  },
+  {
+    "frame": 70,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 75,
+    "assert": [
+      {
+        "memory": {
+          "at": "ox_lo",
+          "type": "u8",
+          "equals": 82
+        }
+      },
+      {
+        "memory": {
+          "at": "ox_hi",
+          "type": "u8",
+          "equals": 0
+        }
+      }
+    ]
+  },
+  {
+    "frame": 80,
+    "input": {
+      "joy2": [
+        "fire"
+      ]
+    }
+  },
+  {
+    "frame": 82,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 84,
+    "assert": [
+      {
+        "memory": {
+          "at": "bullet1",
+          "type": "u8",
+          "equals": 1
+        }
+      }
+    ]
+  },
+  {
+    "frame": 90,
+    "input": {
+      "joy2": [
+        "right"
+      ]
+    }
+  },
+  {
+    "frame": 190,
+    "input": {
+      "joy2": []
+    }
+  },
+  {
+    "frame": 195,
+    "assert": [
+      {
+        "memory": {
+          "at": "ox_lo",
+          "type": "u8",
+          "equals": 64
+        }
+      },
+      {
+        "memory": {
+          "at": "ox_hi",
+          "type": "u8",
+          "equals": 1
+        }
+      },
+      {
+        "memory": {
+          "at": "race_count",
+          "type": "u8",
+          "equals": 0
+        }
+      }
+    ]
+  },
+  {
+    "frame": 200,
+    "assert": [
+      {
+        "memory": {
+          "at": "front",
+          "type": "u8",
+          "equals": 1
+        }
+      },
+      {
+        "memory": {
+          "at": "$d018",
+          "type": "u8",
+          "equals": 207
+        }
+      }
+    ]
+  },
+  {
+    "frame": 208,
+    "assert": [
+      {
+        "memory": {
+          "at": "front",
+          "type": "u8",
+          "equals": 0
+        }
+      },
+      {
+        "memory": {
+          "at": "$d018",
+          "type": "u8",
+          "equals": 31
+        }
+      }
+    ]
+  }
+]

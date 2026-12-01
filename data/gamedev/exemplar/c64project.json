@@ -1,0 +1,67 @@
+{
+  "name": "starfall",
+  "toolchain": {
+    "kind": "builtin"
+  },
+  "sources": [
+    "src/main.asm",
+    "src/shift.asm",
+    "src/testhook.asm",
+    "src/crash.asm",
+    "music/starfall.inc"
+  ],
+  "entry": "src/main.asm",
+  "segments": [
+    {
+      "name": "stub",
+      "start": "$0801",
+      "end": "$083F",
+      "kind": "code"
+    },
+    {
+      "name": "sprites",
+      "start": "$0840",
+      "end": "$097F",
+      "kind": "sprites"
+    },
+    {
+      "name": "code",
+      "start": "$0980",
+      "end": "$18FF",
+      "kind": "code"
+    },
+    {
+      "name": "music",
+      "start": "$1900",
+      "end": "$2B0A",
+      "kind": "code"
+    },
+    {
+      "name": "screen_b",
+      "start": "$3000",
+      "end": "$33FF",
+      "kind": "screen"
+    },
+    {
+      "name": "charset",
+      "start": "$3800",
+      "end": "$3FFF",
+      "kind": "charset"
+    }
+  ],
+  "vicBank": 0,
+  "port01Plan": [
+    {
+      "phase": "run",
+      "value": 55
+    }
+  ],
+  "scenarios": [
+    "scenarios/start.json",
+    "scenarios/play.json",
+    "scenarios/gameover.json",
+    "scenarios/soak.json",
+    "scenarios/frames-pal.json",
+    "scenarios/frames-ntsc.json"
+  ]
+}
