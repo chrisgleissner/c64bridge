@@ -87,3 +87,59 @@ test("write_text hands the request abort signal to injectKeyboardQueue", async (
   await inputModule.invoke("c64_input", { op: "write_text", text: "A" }, { client, logger, signal: controller.signal });
   assert.equal(seen[0], controller.signal);
 });
+
+// VICE 3.10 writes a snapshot with a 1581 drive but rejects it on undump with BM error 0x8f
+// (reproduced with plain x64sc, binary monitor commands 0x41 and 0x42, outside c64bridge).
+const driveTypes = (types) => async (name) => {
+  const unit = /^Drive(\d+)Type$/.exec(name);
+  if (!unit || !(unit[1] in types)) throw new Error(`unknown resource ${name}`);
+  return { type: "int", value: types[unit[1]] };
+};
+
+test("snapshot_save refuses while a drive is in 1581 mode and names the drive, the mode and the way out", async () => {
+  const calls = [];
+  const client = viceClient({
+    resourceGet: driveTypes({ 8: 1581, 9: 1541 }),
+    dumpSnapshot: async (p) => { calls.push(p); },
+  });
+  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_save", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
+  assert.equal(res.isError, true);
+  assert.equal(res.metadata.error.kind, "validation");
+  const text = res.content[0].text;
+  assert.match(text, /drive 8 is in mode 1581/);
+  assert.ok(!/drive 9/.test(text), text);
+  assert.match(text, /1541 or 1571/);
+  assert.match(text, /c64_drive set_mode/);
+  assert.deepEqual(calls, [], "no snapshot was written");
+});
+
+test("snapshot_save works with 1541 and 1571 drives", async () => {
+  for (const type of [1541, 1571]) {
+    const calls = [];
+    const client = viceClient({ resourceGet: driveTypes({ 8: type, 9: 0 }), dumpSnapshot: async (p) => { calls.push(p); } });
+    const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_save", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
+    assert.equal(res.isError, undefined, JSON.stringify(res));
+    assert.equal(calls.length, 1);
+  }
+});
+
+test("snapshot_restore turns BM error 0x8f in undump into a message about 1581 drives", async () => {
+  const client = viceClient({
+    resourceGet: driveTypes({ 8: 1581 }),
+    undumpSnapshot: async () => { throw new Error("BM error 0x8f (general failure after basic validation) in undump 0x42"); },
+  });
+  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
+  assert.equal(res.isError, true);
+  const text = res.content[0].text;
+  assert.match(text, /1581 drive/);
+  assert.match(text, /drive 8/);
+  assert.match(text, /1541 or 1571/);
+  assert.match(text, /0x8f/);
+});
+
+test("snapshot_restore leaves other errors unchanged", async () => {
+  const client = viceClient({ undumpSnapshot: async () => { throw new Error("BM error 0x01 (object does not exist) in undump 0x42"); } });
+  const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
+  assert.equal(res.isError, true);
+  assert.ok(!/1581/.test(res.content[0].text), res.content[0].text);
+});

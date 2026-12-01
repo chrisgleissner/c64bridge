@@ -17,6 +17,7 @@ import {
 import { jsonResult, textResult } from "./responses.js";
 import {
   ToolError,
+  ToolExecutionError,
   ToolValidationError,
   toolErrorResult,
   unknownErrorResult,
@@ -119,6 +120,25 @@ const viceOperationSchemas = [
   versionArgsSchema,
 ] as const;
 
+/**
+ * VICE 3.10 writes a snapshot with a 1581 drive (binary monitor dump, 0x41) but rejects it on
+ * undump (0x42) with error 0x8f, also in plain VICE without c64bridge. Drive units that run in 1581 mode.
+ */
+async function drivesIn1581Mode(ctx: { client: { viceResourceGet(name: string): Promise<{ type: string; value: unknown }> } }): Promise<number[]> {
+  const units: number[] = [];
+  for (const unit of [8, 9, 10, 11]) {
+    try {
+      const type = await ctx.client.viceResourceGet(`Drive${unit}Type`);
+      if (type.type === "int" && Number(type.value) === 1581) units.push(unit);
+    } catch {
+      // A resource that VICE does not know belongs to no drive.
+    }
+  }
+  return units;
+}
+
+const SNAPSHOT_1581_ADVICE = "VICE 3.10 cannot restore a snapshot that contains a 1581 drive. Switch the drive to 1541 or 1571 first (c64_drive set_mode), then save the snapshot.";
+
 const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
   resource_get: async (args, ctx) => {
     try {
@@ -146,6 +166,14 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
     try {
       const parsed = snapshotSaveArgsSchema.parse(args);
       const path = resolveHostPath(parsed.path, { purpose: "write" });
+      const drives = await drivesIn1581Mode(ctx);
+      if (drives.length > 0) {
+        const names = drives.map((unit) => `drive ${unit}`).join(" and ");
+        throw new ToolValidationError(
+          `Refusing to save a snapshot: ${names} ${drives.length === 1 ? "is" : "are"} in mode 1581. ${SNAPSHOT_1581_ADVICE}`,
+          { path: "$.op", details: { drives, mode: "1581" } },
+        );
+      }
       await ctx.client.viceSnapshotSave(path);
       return textResult(`Saved VICE snapshot to ${path}.`, { success: true, path });
     } catch (error) {
@@ -156,7 +184,20 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
     try {
       const parsed = snapshotRestoreArgsSchema.parse(args);
       const path = resolveHostPath(parsed.path, { purpose: "read" });
-      const pc = await ctx.client.viceSnapshotRestore(path);
+      let pc: number;
+      try {
+        pc = await ctx.client.viceSnapshotRestore(path);
+      } catch (error) {
+        if (error instanceof Error && /BM error 0x8f\b.*undump/.test(error.message)) {
+          const drives = await drivesIn1581Mode(ctx);
+          const now = drives.length > 0 ? ` A drive is currently in mode 1581 (${drives.map((unit) => `drive ${unit}`).join(", ")}).` : "";
+          throw new ToolExecutionError(
+            `VICE rejected the snapshot (${error.message}). The usual cause is a snapshot saved with a 1581 drive.${now} ${SNAPSHOT_1581_ADVICE}`,
+            { details: { drives, cause: error.message } },
+          );
+        }
+        throw error;
+      }
       const pcText = `$${pc.toString(16).toUpperCase().padStart(4, "0")}`;
       return textResult(`Restored VICE snapshot ${path}; program counter ${pcText}.`, { success: true, path, pc: pcText });
     } catch (error) {
