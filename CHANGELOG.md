@@ -33,6 +33,10 @@
 - machine run profile: `c64_config` ops `apply_profile` (snapshot the affected configuration, apply turbo, REU, Command Interface, SIDs and video standard; returns `snapshotPath`, `applied` and `unsupported`) and `write_cfg` (sidecar `.cfg`); `c64_test` `run_scenario` takes `machine` and restores the configuration after the run, also when it fails; `c64_program` `run_prg` takes `machine`, keeps the profile while the program runs, returns `restoreHandle` for `c64_config restore`, and restores only when the start fails. On VICE the profile maps to resources (`REU`, `REUsize`, `SidStereo`, `Sid<N>AddressStart`, `SidModel`, `MachineVideoStandard`) and lists turbo, Command Interface and the REU image as unsupported
 - `c64_config` on VICE accepts and snapshots the resources `REU`, `REUsize`, `SidStereo` and `Sid2AddressStart` to `Sid8AddressStart`; `c64_vice` accepts `REU` and `REUsize` (`REUfilename` stays refused)
 
+### Bug Fixes
+
+- `c64_config` ops `load_flash`, `save_flash` and `reset_defaults` run on the U2 family. The platform status listed them as supported there while the backend gate rejected them with "requires backend c64u"
+
 ## 1.5.1 - 2026-11-28
 
 ### Features

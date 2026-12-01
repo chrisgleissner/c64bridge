@@ -396,3 +396,33 @@ test("verified disk mount rejects type and attachmentMode instead of dropping th
   }
   assert.equal(effects, 0);
 });
+
+// The platform status resource and the backend gate must agree for every operation: an operation
+// listed as supported on a backend must not be rejected as unsupported there, and an unlisted one
+// must be rejected. The client rejects every access, so only the gate and validation can respond.
+{
+  const { describePlatformCapabilities } = await import("../src/platform.js");
+  const capabilities = describePlatformCapabilities(toolRegistry.list()).platforms;
+  // The gate reports "requires backend ..." (ToolUnsupportedPlatformError) or, for c64_test, "runs on the ... backend".
+  const rejection = /requires backend|runs on the .+ backends?[ ;]/;
+  const isUnsupported = (outcome) => outcome.error instanceof ToolUnsupportedPlatformError
+    || rejection.test(outcome.error?.message ?? "")
+    || rejection.test(JSON.stringify(outcome.result ?? ""));
+  for (const descriptor of toolRegistry.list()) {
+    const ops = descriptor.inputSchema?.properties?.op?.enum;
+    if (!Array.isArray(ops)) continue;
+    for (const platform of platforms) {
+      const info = capabilities[platform];
+      for (const op of ops) {
+        const name = descriptor.name;
+        test(`status and backend gate agree for ${name}.${op} on ${platform}`, async () => {
+          const supported = info.tools.includes(name) && !info.unsupported_operations.includes(`${name}.${op}`);
+          const client = new Proxy({}, { get(_target, key) { if (key === "getAvailableBackends") return () => [platform]; throw new Error("unexpected client access"); } });
+          const outcome = {};
+          try { outcome.result = await toolRegistry.invoke(name, { op }, context(platform, client)); } catch (error) { outcome.error = error; }
+          assert.equal(isUnsupported(outcome), !supported, `${name}.${op} on ${platform}: status says ${supported ? "supported" : "unsupported"}`);
+        });
+      }
+    }
+  }
+}
