@@ -760,9 +760,10 @@ Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
+| `fuzz` | Automated playtest | `program`, `frameClock`, `seed`, `runs`, `framesPerRun`, `stateHash`, `softlockFrames`, `outputDir` | `snapshot`, `policy`, `maxFailures`, `frameTimeoutMs` |  |  | ✅ |
 | `record` | Record joystick input | `program`, `frameClock`, `frames`, `outputPath` | `overwrite`, `timeline` |  |  | ✅ |
 | `replay` | Replay a recorded timeline | `program`, `frameClock`, `timelinePath`, `maxFrames` | `verbose` | ✅ |  | ✅ |
-| `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `verbose`, `machine` | ✅ |  | ✅ |
+| `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `hardReset`, `verbose`, `machine` | ✅ |  | ✅ |
 | `unit` | Headless subroutine test | `entry`, `cases` | `source`, `prgPath`, `symbolsFile`, `defaultMaxCycles` | ✅ | ✅ | ✅ |
 
 #### c64_vice

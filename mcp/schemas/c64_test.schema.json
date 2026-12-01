@@ -7,7 +7,8 @@
         "run_scenario",
         "unit",
         "replay",
-        "record"
+        "record",
+        "fuzz"
       ],
       "description": "Selects the operation."
     },
@@ -35,6 +36,7 @@
     "server": {
       "type": "object"
     },
+    "hardReset": {},
     "verbose": {},
     "machine": {},
     "source": {
@@ -55,11 +57,32 @@
       "type": "integer"
     },
     "outputPath": {},
-    "overwrite": {}
+    "overwrite": {},
+    "seed": {
+      "type": "integer"
+    },
+    "runs": {
+      "type": "integer"
+    },
+    "framesPerRun": {
+      "type": "integer"
+    },
+    "policy": {},
+    "stateHash": {},
+    "softlockFrames": {
+      "type": "integer"
+    },
+    "outputDir": {},
+    "maxFailures": {
+      "type": "integer"
+    },
+    "frameTimeoutMs": {
+      "type": "integer"
+    }
   },
   "required": [
     "op"
   ],
-  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.",
+  "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, hardReset, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- fuzz [vice] [write]: Automated playtest Required: program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir. Optional: snapshot, policy, maxFailures, frameTimeoutMs.",
   "additionalProperties": false
 }
