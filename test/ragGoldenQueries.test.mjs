@@ -20,7 +20,7 @@ const GOLDEN = [
   ["docs", "sprite multiplexer", [T]],
   ["docs", "set up a raster interrupt at line 100", [T]],
   ["docs", "stable raster interrupt double IRQ", [T]],
-  ["docs", "how many cycles per raster line PAL", [ARCH, VIC]],
+  ["docs", "how many cycles per raster line PAL", [ARCH, VIC, "c64://graphics/sprite-charset/best-practices"]],
   ["docs", "bad line cycle stealing", [VIC, ARCH]],
   ["docs", "smooth horizontal scrolling with $D016", [T]],
   ["docs", "read joystick port 2 fire button", [T, CIA]],
