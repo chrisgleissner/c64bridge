@@ -1,0 +1,175 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { ToolExecutionError, ToolValidationError } from "../tools/errors.js";
+import type { ManifestSegment, ProjectManifest } from "./manifest.js";
+import type { PlacedRange } from "./memoryMap.js";
+
+export interface ToolInfo {
+  name: string;
+  version: string;
+  path: string;
+}
+
+export interface BuildDiagnostic {
+  file: string;
+  line: number;
+  column?: number;
+  severity: "error" | "warning";
+  message: string;
+  tool: string;
+}
+
+export interface BuildRequest {
+  /** Real path of the project directory. Tools run with this as the working directory. */
+  projectDir: string;
+  manifest: ProjectManifest;
+  /** Entry and sources as paths relative to `projectDir`, validated to lie inside it. */
+  entry: string;
+  segments: readonly ManifestSegment[];
+  /** Absolute path of the directory for tool outputs (inside the project directory). */
+  outDir: string;
+  listing: boolean;
+  signal?: AbortSignal;
+}
+
+export interface BuildOutput {
+  /** True when the tool succeeded and produced a PRG. */
+  ok: boolean;
+  diagnostics: BuildDiagnostic[];
+  prg?: Uint8Array;
+  /** Label name to address. */
+  labels: ReadonlyMap<string, number>;
+  /** Where the tool placed output: named segments or sections where it reports them, else unnamed blocks. */
+  placed: PlacedRange[];
+  /** Listing text, when requested and the tool delivers one. */
+  listing?: string;
+  /** The tool's own output, set when errors could not be parsed into diagnostics. */
+  rawOutput?: string;
+}
+
+/** How a tool is started: an executable, or `java -jar <jar>` for Java tools such as Kick Assembler. */
+export type Launcher =
+  | { kind: "executable"; executable: string; env: string }
+  | { kind: "java-jar"; jarEnv: string; javaEnv?: string };
+
+/** A named tool of a toolchain, for example `ca65` and `ld65` of the cc65 toolchain. */
+export interface ToolSpec {
+  name: string;
+  launcher: Launcher;
+}
+
+/** A tool found on this host. `command` and `prefixArgs` start it; the manifest never supplies either. */
+export interface ResolvedTool {
+  name: string;
+  command: string;
+  prefixArgs: readonly string[];
+  /** Path reported to the caller: the executable, or the jar for a Java tool. */
+  path: string;
+  version?: string;
+}
+
+/**
+ * One toolchain behind `c64_project build`. A toolchain declares its `tools`; the framework resolves each tool and
+ * passes the result to `version` and `build`. The parts of the roadmap interface: tool detection (`tools`),
+ * `version`, `build` (run the tools, map errors to file and line, return the placed address ranges),
+ * `parseLabels` (the tool's own label output into the internal symbol format) and `checkInputs` (refuse sources
+ * that read files outside the project before any external tool starts).
+ */
+export interface ToolchainAdapter {
+  /** The `toolchain.kind` of the manifest. */
+  readonly kind: string;
+  readonly tools: readonly ToolSpec[];
+  version(tool: ResolvedTool): Promise<string | undefined>;
+  build(request: BuildRequest, tools: Readonly<Record<string, ResolvedTool>>): Promise<BuildOutput>;
+  /** Label output of the tool into the internal symbol format (name to address). */
+  parseLabels(text: string): Map<string, number>;
+  /** Throws ToolValidationError when a source reads a file outside the project. Not needed for the built-in assembler. */
+  checkInputs?(request: BuildRequest): void;
+}
+
+/** `al C:0810 .name` lines in address then name order, so that equal label sets give equal files. */
+export function viceLabelText(labels: ReadonlyMap<string, number>): string {
+  const rows = [...labels].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return rows.map(([name, address]) => `al C:${address.toString(16).padStart(4, "0")} .${name}`).join("\n") + (rows.length ? "\n" : "");
+}
+
+function isExecutable(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function findOnPath(executable: string): string | undefined {
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, executable);
+    if (isExecutable(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves a launcher. An executable is the operator variable (absolute path) or the fixed name on PATH.
+ * A Java tool needs the operator variable with the absolute path of the jar, and `java` on PATH or in `javaEnv`.
+ */
+export function resolveLauncher(spec: ToolSpec): ResolvedTool | undefined {
+  const launcher = spec.launcher;
+  if (launcher.kind === "executable") {
+    const configured = process.env[launcher.env];
+    const found = configured ? (path.isAbsolute(configured) && isExecutable(configured) ? configured : undefined) : findOnPath(launcher.executable);
+    return found ? { name: spec.name, command: found, prefixArgs: [], path: found } : undefined;
+  }
+  const jar = process.env[launcher.jarEnv];
+  if (!jar || !path.isAbsolute(jar) || !fs.existsSync(jar)) return undefined;
+  const javaConfigured = launcher.javaEnv ? process.env[launcher.javaEnv] : undefined;
+  const java = javaConfigured ? (path.isAbsolute(javaConfigured) && isExecutable(javaConfigured) ? javaConfigured : undefined) : findOnPath("java");
+  return java ? { name: spec.name, command: java, prefixArgs: ["-jar", jar], path: jar } : undefined;
+}
+
+export interface RunResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+}
+
+const TOOL_TIMEOUT_MS = 60_000;
+const TOOL_MAX_BUFFER = 8 * 1024 * 1024;
+
+/** Starts a program with an argument list and no shell. */
+export function runProgram(tool: ResolvedTool, args: readonly string[], options: { cwd: string; signal?: AbortSignal; timeoutMs?: number }): Promise<RunResult> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      tool.command, [...tool.prefixArgs, ...args],
+      { cwd: options.cwd, timeout: options.timeoutMs ?? TOOL_TIMEOUT_MS, maxBuffer: TOOL_MAX_BUFFER, shell: false, windowsHide: true, ...(options.signal ? { signal: options.signal } : {}) },
+      (error, stdout, stderr) => {
+        if (error && (error as { name?: string }).name === "AbortError") return reject(error);
+        const e = error as (NodeJS.ErrnoException & { killed?: boolean }) | null;
+        if (e && (typeof e.code === "string")) return reject(new ToolExecutionError(`${tool.name} could not run: ${e.message}`, { details: { code: e.code } }));
+        resolve({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout: String(stdout), stderr: String(stderr), timedOut: !!e?.killed });
+      },
+    );
+  });
+}
+
+const adapters = new Map<string, ToolchainAdapter>();
+
+export function registerAdapter(adapter: ToolchainAdapter): void {
+  adapters.set(adapter.kind, adapter);
+}
+
+export function getAdapter(kind: string): ToolchainAdapter {
+  const adapter = adapters.get(kind);
+  if (!adapter) {
+    throw new ToolValidationError(`Unknown toolchain ${kind}. Available: ${[...adapters.keys()].join(", ")}.`, { path: "$.toolchain.kind" });
+  }
+  return adapter;
+}
+
+export function listAdapters(): readonly ToolchainAdapter[] {
+  return [...adapters.values()];
+}

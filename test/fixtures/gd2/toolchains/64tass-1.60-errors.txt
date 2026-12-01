@@ -1,0 +1,2 @@
+src/main.asm:4:13: error: not defined symbol 'missing_label'
+src/main.asm:5:14: error: too large for a 8 bit unsigned integer bits '$100'

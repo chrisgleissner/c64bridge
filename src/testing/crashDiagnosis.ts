@@ -23,6 +23,11 @@ export interface CrashInput {
   /** Values of the program's frame counter at the first and the last sample. */
   readonly frameCounter?: { readonly first: number; readonly last: number };
   readonly codeRange?: { readonly start: number; readonly end: number };
+  /**
+   * Segments of a built project (`c64_project build`). The PC is named by its segment, and without `codeRange` a PC
+   * outside every segment counts as outside the code range.
+   */
+  readonly segments?: ReadonlyArray<{ readonly name: string; readonly start: number; readonly end: number }>;
   /** Stack bytes to scan for return addresses. */
   readonly stackDepth: number;
   readonly symbols?: ReadonlyMap<number, string>;
@@ -31,6 +36,8 @@ export interface CrashInput {
 export interface SymbolisedAddress {
   readonly address: string;
   readonly symbol?: string;
+  /** Name of the project segment that contains the address. */
+  readonly segment?: string;
 }
 
 export interface CrashReport {
@@ -71,13 +78,15 @@ export function nearestSymbol(address: number, symbols: ReadonlyMap<number, stri
   return best === address ? name : `${name}+${address - best}`;
 }
 
-function describe(address: number, symbols: ReadonlyMap<number, string> | undefined): SymbolisedAddress {
+function describe(address: number, symbols: ReadonlyMap<number, string> | undefined, segments?: CrashInput["segments"]): SymbolisedAddress {
   const symbol = nearestSymbol(address, symbols);
-  return { address: formatWord(address), ...(symbol ? { symbol } : {}) };
+  const segment = segments?.find((s) => address >= s.start && address <= s.end)?.name;
+  return { address: formatWord(address), ...(symbol ? { symbol } : {}), ...(segment ? { segment } : {}) };
 }
 
 function label(entry: SymbolisedAddress): string {
-  return entry.symbol ? `${entry.symbol} (${entry.address})` : entry.address;
+  const text = entry.symbol ? `${entry.symbol} (${entry.address})` : entry.address;
+  return entry.segment ? `${text} in segment ${entry.segment}` : text;
 }
 
 /**
@@ -98,13 +107,19 @@ export function returnAddresses(memory: Uint8Array, sp: number, depth: number): 
 }
 
 export function diagnoseCrash(input: CrashInput): CrashReport {
-  const { samples, memory, symbols, codeRange } = input;
+  const { samples, memory, symbols, codeRange, segments } = input;
   const last = samples[samples.length - 1]!;
   const word = (address: number) => memory[address]! | (memory[(address + 1) & 0xffff]! << 8);
   const opcode = memory[last.pc]!;
   const samePc = samples.every((sample) => sample.pc === last.pc);
-  const outside = (pc: number) => codeRange !== undefined && (pc < codeRange.start || pc > codeRange.end);
-  const pc = describe(last.pc, symbols);
+  // BASIC and KERNAL ROM are code the program did not write; they count as known when banked in according to $01.
+  const port01 = memory[0x01]!;
+  const inRom = (pc: number) => (pc >= 0xa000 && pc <= 0xbfff && (port01 & 3) === 3) || (pc >= 0xe000 && (port01 & 2) !== 0);
+  const hasSegments = segments !== undefined && segments.length > 0;
+  const outside = (pc: number) => codeRange !== undefined
+    ? pc < codeRange.start || pc > codeRange.end
+    : hasSegments && !segments.some((s) => pc >= s.start && pc <= s.end) && !inRom(pc);
+  const pc = describe(last.pc, symbols, segments);
   const returns = returnAddresses(memory, last.sp, input.stackDepth);
   const notes: string[] = [];
   if (input.halted) {
@@ -120,8 +135,8 @@ export function diagnoseCrash(input: CrashInput): CrashReport {
     notes.push(`JAM opcode ${formatByte(opcode)} at ${label(pc)}: the CPU is halted until a reset.`);
   } else if (samples.every((sample) => outside(sample.pc))) {
     verdict = "pc_outside_code";
-    const caller = returns[0] === undefined ? undefined : describe((returns[0] - 3) & 0xffff, symbols);
-    notes.push(`PC at ${label(pc)}, outside the code range ${formatWord(codeRange!.start)}-${formatWord(codeRange!.end)}${caller ? `, called from ${label(caller)}` : "; no return address was found on the stack"}.`);
+    const caller = returns[0] === undefined ? undefined : describe((returns[0] - 3) & 0xffff, symbols, segments);
+    notes.push(`PC at ${label(pc)}, outside the code range ${codeRange ? `${formatWord(codeRange.start)}-${formatWord(codeRange.end)}` : "(the project segments)"}${caller ? `, called from ${label(caller)}` : "; no return address was found on the stack"}.`);
     if (counting) {
       notes.push("The frame counter changed, so the program still runs. VICE takes the samples at frame boundaries, where a ROM routine or an interrupt handler outside the code range can be sampled every time.");
     }
@@ -205,6 +220,7 @@ export interface RecordedCrashInput {
   /** 65536 bytes read while the machine was paused (the I/O area may be zero). */
   readonly memory: Uint8Array;
   readonly codeRange?: { readonly start: number; readonly end: number };
+  readonly segments?: CrashInput["segments"];
   readonly stackDepth: number;
   readonly symbols?: ReadonlyMap<number, string>;
 }
@@ -221,6 +237,7 @@ export function diagnoseRecordedCrash(input: RecordedCrashInput): CrashReport {
     memory: input.memory,
     halted: true,
     ...(input.codeRange ? { codeRange: input.codeRange } : {}),
+    ...(input.segments ? { segments: input.segments } : {}),
     stackDepth: input.stackDepth,
     ...(symbols ? { symbols } : {}),
   });

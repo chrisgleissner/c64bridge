@@ -4372,6 +4372,63 @@
           "record": "write"
         }
       }
+    },
+    {
+      "name": "c64_project",
+      "title": "Create and build game projects.",
+      "description": "Grouped entry point for game project builds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "init",
+              "build",
+              "status"
+            ],
+            "description": "Selects the operation."
+          },
+          "dir": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "toolchain": {
+            "enum": [
+              "builtin",
+              "64tass"
+            ]
+          },
+          "listing": {}
+        },
+        "required": [
+          "op"
+        ],
+        "description": "Manifest and ops: skill game-development.\n\nOperations:\n- init [write]: Create manifest, source, ledger Required: dir, name. Optional: toolchain.\n- build [write]: Build; memory map check Required: dir. Optional: listing.\n- status: Ledger and detected tools Required: dir.",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "domain": "project",
+        "lifecycle": "request-response",
+        "platforms": [
+          "c64u",
+          "u2",
+          "vice"
+        ],
+        "operationEffects": {
+          "init": "write",
+          "build": "write",
+          "status": "read"
+        }
+      }
     }
   ]
 }

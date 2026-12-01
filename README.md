@@ -482,7 +482,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **18 tools**, **58 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **58 resources**, and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -661,6 +661,16 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `run_prg` | Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). | `path` | `location`, `symbolsFile`, `machine` | ✅ | ✅ | ✅ |
 | `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false`, `listing` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
+
+#### c64_project
+
+Grouped entry point for game project builds.
+
+| Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
+| --- | --- | --- | --- | --- | --- | --- |
+| `build` | Build; memory map check | `dir` | `listing` | ✅ | ✅ | ✅ |
+| `init` | Create manifest, source, ledger | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
+| `status` | Ledger and detected tools | `dir` | — | ✅ | ✅ | ✅ |
 
 #### c64_rag
 

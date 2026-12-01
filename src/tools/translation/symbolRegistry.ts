@@ -9,9 +9,27 @@ const viceAddressToLabel = new Map<number, string>();
 // map keeps only the last one). A repeated name keeps its last address.
 const viceNameToAddress = new Map<string, number>();
 
+/** Named address ranges of the program that last loaded its symbols (a `c64_project build`); empty otherwise. */
+export interface ProgramSegment {
+  readonly name: string;
+  readonly start: number;
+  readonly end: number;
+}
+let programSegments: readonly ProgramSegment[] = [];
+
+/** Replaces the segments; call it after `setViceSymbols`, which clears them. */
+export function setProgramSegments(segments: readonly ProgramSegment[]): void {
+  programSegments = segments.map((s) => ({ ...s }));
+}
+
+export function getProgramSegments(): readonly ProgramSegment[] {
+  return programSegments;
+}
+
 export function setViceSymbols(nameToAddress: Iterable<readonly [string, number]>): void {
   viceAddressToLabel.clear();
   viceNameToAddress.clear();
+  programSegments = [];
   for (const [name, address] of nameToAddress) {
     if (address >= 0 && address <= 0xffff) {
       viceAddressToLabel.set(address, name);
@@ -31,6 +49,7 @@ export function getSymbolAddress(name: string): number | undefined {
 export function clearViceSymbols(): void {
   viceAddressToLabel.clear();
   viceNameToAddress.clear();
+  programSegments = [];
 }
 
 /** Every registered label name with its address. */
