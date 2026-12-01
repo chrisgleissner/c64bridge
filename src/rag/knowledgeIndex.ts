@@ -262,7 +262,7 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         uri: RESOURCE_URIS.gamedev.exemplar,
         name: "Game Exemplar",
         description: "Read for a complete working game project to copy from: c64project.json, two-zone raster split for 16 sprites, frame loop, SIDWave music, test hook, crash record and scenarios that pass on VICE PAL and NTSC.",
-        relativePath: "data/gamedev/exemplar/README.md",
+        relativePath: "examples/starfall/README.md",
         priority: "reference",
         summary: "Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>.",
         prompts: ["game-development"],
@@ -979,7 +979,7 @@ export function readKnowledgeResource(
     const file = uri.slice(exemplarPrefix.length);
     const mimeType = Object.prototype.hasOwnProperty.call(EXEMPLAR_FILES, file) ? EXEMPLAR_FILES[file] : undefined;
     if (!mimeType) return undefined;
-    return { uri, mimeType, text: readFileSync(join(projectRoot, "data/gamedev/exemplar", file), "utf-8") };
+    return { uri, mimeType, text: readFileSync(join(projectRoot, "examples/starfall", file), "utf-8") };
   }
   const resource = getKnowledgeResource(uri);
   if (!resource) {

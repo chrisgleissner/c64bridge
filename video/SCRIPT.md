@@ -100,7 +100,7 @@ Then step 4300 frames. Each frame is one `c64_batch` (`stopOnError: true`) of:
 | d | `c64_input` | `{"op":"joystick","port":2,"controls":[...],"action":"press"}` with the full held set when it changes, `"release"` only when it becomes empty |
 | e | `c64_debug` | `{"op":"continue_execution"}` |
 
-The pilot is `pilot()` and `gameReader()` from `examples/sidwave-showcase/lib/pilot.mjs`, fed with the bytes of
+The pilot is `pilot()` and `gameReader()` from `examples/pulse-guard/lib/pilot.mjs`, fed with the bytes of
 read b. The title stays on screen for at least 300 frames, then fire is tapped. The shot fails unless it reaches the
 states `title`, `play`, `warn`, `boss` and `bossDies`. The decoded variables of every frame are written to
 `vars.json`, because the batch responses are elided from the trace together with the pixels.
@@ -134,7 +134,7 @@ Clips, as frame ranges from the first frame of each state (`clipRanges` in `shot
 | 13 | `c64_debug` | `{"op":"continue_execution"}` | |
 
 `sfx` is the routine that every sound effect request passes through (label `sfx` in
-`examples/sidwave-showcase/pulse_guard.asm`). If call 7 stops with another effect in A, the shot repeats calls 13 and 7,
+`examples/pulse-guard/pulse_guard.asm`). If call 7 stops with another effect in A, the shot repeats calls 13 and 7,
 at most five times; only the last calls 7 and 13 keep their call number in the trace. After call 13, mark `resumed`
 and step 200 frames at the interrupt address. `shot.json` records `soundSeconds` (the position of each mark in
 `sound.wav`) and `shotY`.
@@ -143,8 +143,8 @@ and step 200 frames at the interrupt address. `shot.json` records `soundSeconds`
 
 | # | Tool | Arguments | Expected |
 | --- | --- | --- | --- |
-| 1 | `c64_sound` | `{"op":"inspect","inputPath":"examples/sidwave-showcase/convert/harbour_lights.mid"}` | format MIDI |
-| 2 | `c64_sound` | `{"op":"play","inputPath":"examples/sidwave-showcase/convert/harbour_lights.mid","outputDir":"video/.cache/work/midi"}` | summary "Playing 'Harbour Lights' (Standard MIDI File, converted; 3 voices, PAL, 36.9 s loop) on vice. 1 kind of conversion loss, see losses."; one loss starting "Drum voice: 1 hits dropped" |
+| 1 | `c64_sound` | `{"op":"inspect","inputPath":"examples/pulse-guard/convert/harbour_lights.mid"}` | format MIDI |
+| 2 | `c64_sound` | `{"op":"play","inputPath":"examples/pulse-guard/convert/harbour_lights.mid","outputDir":"video/.cache/work/midi"}` | summary "Playing 'Harbour Lights' (Standard MIDI File, converted; 3 voices, PAL, 36.9 s loop) on vice. 1 kind of conversion loss, see losses."; one loss starting "Drum voice: 1 hits dropped" |
 
 Then 18 s of recording and one capture (mark `playing`). The sound is aligned to the first note.
 

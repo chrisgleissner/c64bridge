@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
-import { readWav, rmsDb } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { readWav, rmsDb } from "../../examples/pulse-guard/lib/audio.mjs";
 import { REPO_ROOT } from "../lib/mcp-client.mjs";
 
 const V1 = "video/shots/data/bridge_tune.yaml";

@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { measure, normaliseFilter } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { measure, normaliseFilter } from "../../examples/pulse-guard/lib/audio.mjs";
 import { clipRange, PAL_HZ } from "../web/lib/clip.js";
 import { loudness } from "./loudness.mjs";
 import { gridLines, sectionAt } from "./tunes.mjs";

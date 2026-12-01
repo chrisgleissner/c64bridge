@@ -1,6 +1,6 @@
 # SIDWave prompt cookbook
 
-Six prompts for an AI client with C64 Bridge connected. Each ends in something you can hear. Paste a prompt as it is and replace the file names with your own. The two files that the musician prompts name are original pieces in the [showcase example](https://github.com/chrisgleissner/c64bridge/tree/main/examples/sidwave-showcase/convert).
+Six prompts for an AI client with C64 Bridge connected. Each ends in something you can hear. Paste a prompt as it is and replace the file names with your own. The two files that the musician prompts name are original pieces in the [showcase example](https://github.com/chrisgleissner/c64bridge/tree/main/examples/pulse-guard/convert).
 
 ## Before you start
 
@@ -85,6 +85,6 @@ Nobody listened to the machine and no audio was recorded. The checks read memory
 | `play` with a five-song SID compiled from the showcase score, `song: 3` | SID player shows song 3 of 5; player state matches song 3 and does not match song 4; voice 3 activity | Passed |
 | Prompt 1, `harbour_lights.mid` | 36.9 s loop, 3 voices, 1 loss (one drum hit dropped), as on VICE; PRG, interrupt and player state checks; voice 3 activity | Passed |
 | Prompt 3 (`compose` style `chiptune`, seed 3) | Player at `$8000`-`$99D5`, variables `$99D6`-`$9B4B`; the compiler reports a worst play call of 4551 cycles in its emulator, upper bound 5893 (cycles were not measured on the Ultimate). The test program ran and the player state matched. Fire on joystick port 2 was injected twice with `c64_input`; after each press the RAM matched the emulation with the coin effect started at one play call (9 of 10 and 10 of 10 snapshots) | Passed |
-| The [Pulse Guard](../examples/sidwave-showcase/README.md) PRG | Title screen text; the game's interrupt installed and its frame counter advancing; title song player state matches; injected fire on port 2 changes the game from the title to play and draws the status lines; voice 3 activity in the title and flight songs | Passed; the game was not played further and its sound effects were not checked |
+| The [Pulse Guard](../examples/pulse-guard/README.md) PRG | Title screen text; the game's interrupt installed and its frame counter advancing; title song player state matches; injected fire on port 2 changes the game from the title to play and draws the status lines; voice 3 activity in the title and flight songs | Passed; the game was not played further and its sound effects were not checked |
 
 Not verified: prompts 2, 4, 5 and 6 as written (the SID file runs above cover playing an original SID, with files that SIDWave built, not tunes made with other players); a C64 Ultimate or a U2 cartridge; a physical SID chip; NTSC; `configure: true` and scores with several SIDs; audio capture; the `sidwave play --target u64` command line.

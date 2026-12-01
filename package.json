@@ -115,6 +115,7 @@
     "dist/**",
     "!dist/.tsbuildinfo",
     "data/**",
+    "examples/starfall/**",
     "!data/ultimate/bench/results/*.json",
     "doc/developer.md",
     "doc/troubleshooting-mcp.md",

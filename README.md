@@ -155,7 +155,7 @@ Start with a small 6510 routine, or bring a PRG and its symbol file. In VICE, th
 
 Pulse Guard is a vertical shooter for the PAL C64 with five songs and nine sound effects, all in one [SIDWave](#compose-for-the-sid-with-sidwave) score. An AI coding agent (Claude Sonnet) wrote the code, graphics and music, and later review passes fixed defects.
 
-[Video with sound](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) (1 minute) · [Download the PRG](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.prg) (joystick in port 2) · [Source and build instructions](examples/sidwave-showcase/README.md)
+[Video with sound](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) (1 minute) · [Download the PRG](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.prg) (joystick in port 2) · [Source and build instructions](examples/pulse-guard/README.md)
 
 <details>
 <summary>The prompt that created it</summary>
@@ -165,7 +165,7 @@ These are items 1, 2 and 5 of the work list in the brief the agent received, quo
 ```text
 1. A small showcase game with original music and sound effects (SIDWave effects engine with
    priorities), built with `sidwave compile --target game` and an assembler include or symbols, in
-   `examples/sidwave-showcase/`: source, score(s), a build script, the PRG, a short README with the
+   `examples/pulse-guard/`: source, score(s), a build script, the PRG, a short README with the
    measured player cycle cost. It must be fun for at least a minute and look presentable (title
    screen, readable graphics). Extend the existing example programs if that is the fastest route to
    good quality.

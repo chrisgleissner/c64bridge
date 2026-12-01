@@ -2,8 +2,8 @@
 // CPU once per frame. Every captured frame is cropped to the visible PAL picture and written as an indexed PNG.
 import fs from "node:fs";
 import path from "node:path";
-import { readWav, rmsDb } from "../../examples/sidwave-showcase/lib/audio.mjs";
-import { FPS } from "../../examples/sidwave-showcase/lib/vice.mjs";
+import { readWav, rmsDb } from "../../examples/pulse-guard/lib/audio.mjs";
+import { FPS } from "../../examples/pulse-guard/lib/vice.mjs";
 import { cropPixels, encodeIndexedPng } from "./png.mjs";
 
 /** A VICE frame as capture_frame returns it, and the visible PAL picture in it. */

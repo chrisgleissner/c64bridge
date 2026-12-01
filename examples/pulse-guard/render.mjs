@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Renders the audio clips of the showcase: `node examples/sidwave-showcase/render.mjs`.
+// Renders the audio clips of the showcase: `node examples/pulse-guard/render.mjs`.
 //
 //   tunes        the five songs of pulse_guard.yaml, rendered by `sidwave render` (reSIDfp)
 //   conversions  harbour_lights.mid and tin_robot.mod: "before" (the source file) and "after" (converted to a
@@ -64,7 +64,7 @@ for (const { file, name, title, seconds } of conversions) {
   const sid = path.join(clips, `${name}.sid`);
   const report = path.join(clips, `${name}-loss-report.txt`);
   const text = sidwaveCli(["convert", input, sid, "--keep-score", path.join(clips, `${name}.sidwave.yaml`), "--force"]);
-  fs.writeFileSync(report, text.replaceAll(showcaseDir, "examples/sidwave-showcase").replaceAll(clips, "clips"));
+  fs.writeFileSync(report, text.replaceAll(showcaseDir, "examples/pulse-guard").replaceAll(clips, "clips"));
   losses.push({ name, report: text });
   const after = path.join(work, `${name}-after.wav`);
   sidwaveCli(["render", sid, "--seconds", String(seconds), "-o", after]);

@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
-import { readWav } from "../../examples/sidwave-showcase/lib/audio.mjs";
+import { readWav } from "../../examples/pulse-guard/lib/audio.mjs";
 import { PAL_HZ } from "../web/lib/clip.js";
 
 /** The player starts a score one PAL frame into a rendered file. */
@@ -29,7 +29,7 @@ export function bedGrid(name, score) {
   return [section(name, 0, RENDER_ORIGIN, meterSeconds(score.tempo, score.meter))];
 }
 
-/** Pulse Guard (examples/sidwave-showcase/pulse_guard.yaml): PAL frames per beat and per bar of each song. */
+/** Pulse Guard (examples/pulse-guard/pulse_guard.yaml): PAL frames per beat and per bar of each song. */
 const GAME_SONGS = {
   title: { song: "title", beat: 32, bar: 128 },
   play: { song: "flight", beat: 20, bar: 80 },

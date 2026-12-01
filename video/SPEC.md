@@ -163,7 +163,7 @@ with a marked still of another one. Single shots are recorded with `node video/s
 | Stage | Work | Main code |
 | --- | --- | --- |
 | `preflight` | Tool versions, ROM hashes, free monitor ports; runs every BASIC program of SCRIPT.md on the Open ROMs (section 5.5) | `build.mjs` |
-| `productions` | Builds Pulse Guard with `buildGame` from `examples/sidwave-showcase/build.mjs`, writes its VICE label file, checks that the Bridge Card assembles to under 1 KiB | `build.mjs`, `shots/game.mjs` |
+| `productions` | Builds Pulse Guard with `buildGame` from `examples/pulse-guard/build.mjs`, writes its VICE label file, checks that the Bridge Card assembles to under 1 KiB | `build.mjs`, `shots/game.mjs` |
 | `capture` | Records the shots `card` (first, it writes the palette), then `lists`, `hello`, `bugfix`, `game`, `debug`, `midi`, `preset`, `sidwave` and `tour`, up to 3 at a time | `shots/*.mjs`, `shots/run.mjs`, `lib/` capture harness |
 | `audio-render` | Renders the music beds and the MIDI voice stems through the server, without VICE | `shots/audio-render.mjs` |
 | `derive` | `facts.json`, `palette.json`, the compiled `timeline.<cut>.json`, captions (`captions.<cut>.srt`), the trace lines each scene draws; evaluates `claims.yaml` and fails on unsupported claims | `lib/derive.mjs`, `lib/facts.mjs`, `lib/timeline.mjs`, `lib/claims.mjs`, `lib/srt.mjs` |
@@ -204,7 +204,7 @@ harness uses no MCP SDK; the root `node_modules` is needed only for the server, 
 | --- | --- |
 | MCP client and server environment | `lib/mcp-client.mjs` |
 | Binary monitor tap and frame parser | `lib/bm-tap.mjs`, `lib/bm-frames.mjs`, `lib/bm-names.mjs` |
-| VICE and Xvfb sessions | `lib/vice-session.mjs` (reuses `examples/sidwave-showcase/lib/vice.mjs`) |
+| VICE and Xvfb sessions | `lib/vice-session.mjs` (reuses `examples/pulse-guard/lib/vice.mjs`) |
 | Frame-step and text-step loops, PNG frames | `lib/step.mjs`, `lib/png.mjs` |
 | Trace file | `lib/trace.mjs` (writer), `web/lib/trace.js` (reader shared with the page) |
 | Facts | `lib/facts.mjs` |
@@ -642,7 +642,7 @@ most non-black pixels, cropped to the playfield between the score and shield lin
 | "Harbour Lights" MIDI on the SID | VICE recording of shot `midi` | Short S09 |
 | Voice stems | `c64_sound render` with `action: "stems"` | Oscilloscopes only, not heard |
 
-All scores are in `data/sound/examples/`, `examples/sidwave-showcase/` or `video/shots/data/`. There is no voice-over;
+All scores are in `data/sound/examples/`, `examples/pulse-guard/` or `video/shots/data/`. There is no voice-over;
 captions carry the story for muted viewing, and the timeline has no narration stage.
 
 ### 8.2 Mix rules

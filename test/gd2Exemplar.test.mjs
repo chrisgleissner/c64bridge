@@ -16,7 +16,7 @@ import { testHookInclude } from "../scripts/sync-exemplar-testhook.mjs";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const EXEMPLAR = path.join(ROOT, "data", "gamedev", "exemplar");
+const EXEMPLAR = path.join(ROOT, "examples", "starfall");
 const manifest = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, "c64project.json"), "utf8"));
 
 const context = () => ({

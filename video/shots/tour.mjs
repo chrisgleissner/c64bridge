@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { buildGame } from "../../examples/sidwave-showcase/build.mjs";
+import { buildGame } from "../../examples/pulse-guard/build.mjs";
 import { CROP, visiblePixels } from "../lib/step.mjs";
 
 /** The message of a BASIC error on the screen, such as "?SYNTAX ERROR IN 10", or undefined. */
