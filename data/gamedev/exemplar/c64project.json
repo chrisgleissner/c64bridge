@@ -35,6 +35,18 @@
       "start": "$1900",
       "end": "$2B0A",
       "kind": "code"
+    },
+    {
+      "name": "screen_b",
+      "start": "$3000",
+      "end": "$33FF",
+      "kind": "screen"
+    },
+    {
+      "name": "charset",
+      "start": "$3800",
+      "end": "$3FFF",
+      "kind": "charset"
     }
   ],
   "vicBank": 0,

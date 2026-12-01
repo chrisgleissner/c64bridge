@@ -46,6 +46,8 @@ The build needs no external tool. It writes `build/starfall.prg` (8.6 KB; start 
 | `sprites` | `$0840-$097F` | 320 bytes | 5 shapes, blocks `$21-$25` (`SPR_BASE` = `$0840/64`) |
 | `code` | `$0980-$18FF` | 3,749 bytes (219 free) | code, tables, variables |
 | `music` | `$1900-$2B0A` | 4.2 KB + variables | SIDWave player and data; `$2991-$2B0A` are its variables |
+| `screen_b` | `$3000-$33FF` | 0 (run time) | second screen of the star field |
+| `charset` | `$3800-$3FFF` | 0 (run time) | character set with the star glyphs |
 
 Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 219 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sound` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`; the interrupts use none of it, and the music player saves and restores `$FB-$FE`.
 
@@ -90,7 +92,7 @@ The star field: each star is a character 64-71 whose single dot moves down one p
 
 ## Scenarios
 
-Run each timeline with frame clock `{ label: "frame_tick" }` and `program: { project: "<project directory>" }` (the build outputs), or `program: { prgPath, symbolsFile }`. On the C64U/U64 (exact mode) also pass `tapeAddress: 49152` (`$C000`, free in this game) with `prgPath`: the default tape address after the end of the PRG is `$2B00`, where the music player's variables (`$2991-$2B0A`) would overwrite the tape. With `program.project` the default tape goes after the highest segment end instead (`$2D00`). `c64_test` `matrix` with `axes: { videoStandard: ["PAL", "NTSC"] }` runs both standards; run `frames-pal.json` with `["PAL"]` and `frames-ntsc.json` with `["NTSC"]`.
+Run each timeline with frame clock `{ label: "frame_tick" }` and `program: { project: "<project directory>" }` (the build outputs), or `program: { prgPath, symbolsFile }`. On the C64U/U64 (exact mode) also pass `tapeAddress: 49152` (`$C000`, free in this game) with `prgPath`: the default tape address after the end of the PRG is `$2B00`, where the music player's variables (`$2991-$2B0A`) would overwrite the tape. With `program.project` the default tape goes after the highest segment end instead (`$4100`); for this reason the manifest declares screen B (`$3000-$33FF`) and the character set (`$3800-$3FFF`) as segments, although the PRG does not contain them. `c64_test` `matrix` with `axes: { videoStandard: ["PAL", "NTSC"] }` runs both standards; run `frames-pal.json` with `["PAL"]` and `frames-ntsc.json` with `["NTSC"]`.
 
 | Scenario | Frames | Checks |
 |---|---|---|

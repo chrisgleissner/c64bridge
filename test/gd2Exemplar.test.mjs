@@ -50,6 +50,10 @@ test("exemplar builds with c64_project and the built-in assembler, inside its se
     assert.deepEqual(build.memoryMap.overlaps, []);
     const used = Object.fromEntries(build.memoryMap.segments.map((s) => [s.name, s.used]));
     for (const name of ["code", "sprites", "music"]) assert.ok(used[name] > 0, `segment ${name} is empty`);
+    // Screen B and the character set are written at run time; they are declared so that the hardware
+    // input tape after the highest segment end does not overlap them.
+    assert.equal(used.screen_b, 0);
+    assert.equal(used.charset, 0);
     const prg = fs.readFileSync(build.prgPath);
     // Load address $0801 and the BASIC line 10 SYS 2061.
     assert.deepEqual([...prg.subarray(0, 14)], [0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00]);
