@@ -2,7 +2,7 @@ import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { Buffer } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
-import { createPetsciiArt, type Bitmap } from "../petsciiArt.js";
+import { createPetsciiArt, PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE, type Bitmap } from "../petsciiArt.js";
 import { importImageAsVicBitmap, type VicBitmapMode } from "../vicBitmap.js";
 import type { DitherMode } from "../assets/dither.js";
 import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
@@ -474,6 +474,100 @@ async function executeGenerateSprite(rawArgs: unknown, ctx: ToolExecutionContext
   }
 }
 
+const PETSCII_DRAW_TIMEOUT_MS = 30_000;
+const PETSCII_DRAW_POLL_MS = 50;
+const PETSCII_MAX_READ_FAILURES = 3;
+/** BASIC's current line number (CURLIN, low byte first); the high byte is $FF in immediate mode. */
+const CURLIN_ADDRESS = "$0039";
+
+function petsciiDoneAddress(): string {
+  return `$${PETSCII_DONE_ADDRESS.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+/** Refuses to wait for a drawing program on a VICE whose CPU is held (c64_system pause or a stop). */
+async function assertPetsciiCpuRunning(ctx: ToolExecutionContext): Promise<void> {
+  if (ctx.platform?.id !== "vice" || typeof ctx.client.viceWaitForStop !== "function") return;
+  let held = false;
+  try {
+    const state = await ctx.client.viceWaitForStop(0);
+    held = state.session && state.stopped;
+  } catch {
+    held = false;
+  }
+  if (held) {
+    throw new ToolExecutionError("The VICE CPU is paused or stopped, so the PETSCII program cannot draw. Resume it first (c64_system resume or c64_debug continue_execution).");
+  }
+}
+
+/**
+ * Clears the completion marker that the generated PETSCII program sets after its last character.
+ * A stale marker from an earlier render is safe to clear only because run_prg/injectPrg reset the
+ * machine before they start the new program, so nothing from the old program still runs and sets it.
+ */
+async function clearPetsciiDrawMarker(ctx: ToolExecutionContext): Promise<void> {
+  await assertPetsciiCpuRunning(ctx);
+  const cleared = await ctx.client.writeMemory(petsciiDoneAddress(), "00");
+  if (!cleared.success) {
+    throw new ToolExecutionError("Unable to prepare the PETSCII completion marker", { details: normaliseFailure(cleared.details) });
+  }
+}
+
+async function readByteAt(ctx: ToolExecutionContext, address: string, length = "1"): Promise<number[] | undefined> {
+  try {
+    const read = await ctx.client.readMemory(address, length);
+    if (!read.success || typeof read.data !== "string") return undefined;
+    const hex = read.data.replace(/^\$/, "");
+    const bytes: number[] = [];
+    for (let i = 0; i + 1 < hex.length; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+    return bytes.length === Number(length) && bytes.every(Number.isFinite) ? bytes : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Returns once the PETSCII program has drawn the whole picture, which it signals by setting the
+ * marker byte as its last step before waiting for a key. Fails after a bounded timeout, after
+ * three consecutive failed reads, when the VICE CPU is held, or when BASIC returns to immediate
+ * mode (CURLIN high byte $FF) after the program had been seen running, which means it ended in an
+ * error before the marker.
+ */
+async function waitForPetsciiDrawn(ctx: ToolExecutionContext, timeoutMs = PETSCII_DRAW_TIMEOUT_MS): Promise<number> {
+  const started = Date.now();
+  let failures = 0;
+  let seenRunning = false;
+  for (;;) {
+    const marker = await readByteAt(ctx, petsciiDoneAddress());
+    if (marker === undefined) {
+      failures += 1;
+      if (failures >= PETSCII_MAX_READ_FAILURES) {
+        throw new ToolExecutionError(`Unable to read the PETSCII completion marker (${failures} consecutive read failures)`, {
+          details: { marker: petsciiDoneAddress(), failures },
+        });
+      }
+    } else {
+      failures = 0;
+      if (marker[0] === PETSCII_DONE_VALUE) return Date.now() - started;
+      const curlin = await readByteAt(ctx, CURLIN_ADDRESS, "2");
+      if (curlin !== undefined) {
+        if (curlin[1]! < 0xff) seenRunning = true;
+        else if (seenRunning) {
+          throw new ToolExecutionError("The PETSCII program stopped before it finished drawing (BASIC is back in immediate mode, probably after an error)", {
+            details: { marker: petsciiDoneAddress() },
+          });
+        }
+      }
+      await assertPetsciiCpuRunning(ctx);
+    }
+    if (Date.now() - started >= timeoutMs) {
+      throw new ToolExecutionError(`The PETSCII program did not finish drawing within ${timeoutMs} ms`, {
+        details: { timeoutMs, marker: petsciiDoneAddress() },
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, PETSCII_DRAW_POLL_MS));
+  }
+}
+
 async function executeRenderPetscii(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = renderPetsciiScreenArgsSchema.parse(rawArgs ?? {});
@@ -483,6 +577,7 @@ async function executeRenderPetscii(rawArgs: unknown, ctx: ToolExecutionContext)
       backgroundColor: parsed.backgroundColor,
     });
 
+    await clearPetsciiDrawMarker(ctx);
     const result = await ctx.client.renderPetsciiScreenAndRun(parsed);
     if (result.success) clearViceSymbols(); // labels belong to one program
     if (!result.success) {
@@ -490,6 +585,7 @@ async function executeRenderPetscii(rawArgs: unknown, ctx: ToolExecutionContext)
         details: normaliseFailure(result.details),
       });
     }
+    await waitForPetsciiDrawn(ctx);
 
     return textResult("PETSCII screen rendered. The program stays running, waiting for a key; keys typed next end it instead of reaching READY.", {
       success: true,
@@ -635,6 +731,7 @@ async function executeCreatePetscii(rawArgs: unknown, ctx: ToolExecutionContext)
 
     let runResult: { success: boolean; details?: unknown } | undefined;
     if (!parsed.dryRun) {
+      await clearPetsciiDrawMarker(ctx);
       runResult = await ctx.client.uploadAndRunBasic(art.program);
       if (runResult.success) clearViceSymbols(); // labels belong to one program
       if (!runResult.success) {
@@ -642,6 +739,7 @@ async function executeCreatePetscii(rawArgs: unknown, ctx: ToolExecutionContext)
           details: normaliseFailure(runResult.details),
         });
       }
+      await waitForPetsciiDrawn(ctx);
     }
 
     const ranOnC64 = !parsed.dryRun && Boolean(runResult?.success);

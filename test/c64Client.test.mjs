@@ -532,8 +532,9 @@ test("C64Client against mock server", async (t) => {
     const src = buildPetsciiScreenBasic({ text: "HELLO" });
     // The wait line must branch back to itself while no key is pending, and
     // only fall through (to END) once a key has actually been pressed.
-    assert.match(src, /30 GETA\$:IFA\$=""THEN30/);
-    assert.equal(/30 GETA\$:IFA\$<>""THEN/.test(src), false, "must not use the old non-blocking condition");
+    assert.match(src, /^30 POKE828,170$/m, "the completion marker is its own line before the wait");
+    assert.match(src, /^40 GETA\$:IFA\$=""THEN40/m);
+    assert.equal(/40 GETA\$:IFA\$<>""THEN/.test(src), false, "must not use the old non-blocking condition");
   });
 
   await t.test("Commodore BIM builder sets bit7 and emits DATA lines", () => {
