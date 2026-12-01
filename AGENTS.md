@@ -33,6 +33,8 @@ U2, U2+, and U2+L use the `u2` profile, which is a firmware-defined subset of th
 
 Use `C64_MODE=u2` to select that profile. U2-family cartridges support the shared REST operations, including configuration and `machine:menu_screen`, but not `machine:input`, debug-register access, power-off, or streaming.
 
+A U2 plugged into a C64 Ultimate or Ultimate 64 needs the host's "C64 and Cartridge Settings" > "Cartridge Preference" set to External. With Auto the host keeps its internal bus, the C64 never starts the U2's boot cartridge, `run_prg` and `load_prg` fail with HTTP 500 "Internal Error" (c64bridge reports the cause and the fix), and `run_crt` returns 200 but does nothing. c64bridge does not change the host's settings.
+
 When Ultimate firmware network protection is enabled, `networkPassword` is sent as the `X-Password` header on every REST request.
 
 ### Host File Access
