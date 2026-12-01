@@ -1,0 +1,7 @@
+{
+ "comment": "Arguments no case passes, each with the reason. A new entry means a new argument without a case.",
+ "reasons": {
+  "c64_sound.convert.driverPath": "needs a SID Factory II or CheeseCutter driver file of the user, which cannot be shipped or generated in the repository",
+  "c64_sound.sid_info.sidIdPath": "needs a SIDId signature file (sidid.cfg) with player signatures; none is available on this rig"
+ }
+}
