@@ -5,6 +5,7 @@
 ### Features
 
 - `c64_debug` op `profile_frame` (VICE 3.10): stops the running program at a frame clock and attributes the CPU history to routines. Reports cycles per routine per frame (minimum, mean, maximum), the entry jitter of the frame interrupt, the frame period, the frames in which the main loop missed its tick, and frames whose history was too short
+- `c64_program` op `lint`: static lint of game assembly (`source` or `path`; `project` follows with `c64_project`). Rules: `page-cross-branch` in `; @timed` blocks, `irq-no-save`, `irq-no-restore`, `irq-no-ack`, `irq-no-rti`, `zp-shared`, `rom-write`, `smc-under-rom`, `sei-no-cli`, `kernal-banked-out`; `cycles: true` adds minimum and maximum cycles per labelled block. No device contact
 - `c64_test` op `unit`: runs subroutines headlessly on the `6502-toolkit` CPU emulator, with no backend. Each case sets registers, flags and memory, and expects registers, flags and memory, a cycle limit and a stack limit; a failing case names the register, flag or address that differs. Reports the minimum and maximum cycles
 - `c64_program` op `upload_run_asm` returns all assembly errors with file, line and a nearest-label suggestion for a misspelt label, and with `listing: true` the listing with cycles per line
 - dependency `6502-toolkit` ^0.10.0
