@@ -102,6 +102,11 @@ test("real VICE: a recorded timeline replays to the same final state in 20 runs;
       const result = await call("c64_test", { op: "replay", program, frameClock, timelinePath: shiftedPath, maxFrames: 301 });
       assert.equal(result.passed, false);
       assert.deepEqual(result.failed.map((entry) => entry.kind), ["frameHash"], "th_frame still reads 300; the picture differs");
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 function buildSfxProgram(dir, { callSfx }) {
   const file = path.join(fixtures, "scenario", "sfx.asm");
