@@ -1,6 +1,7 @@
 // Pure motion analysis of a captured frame sequence (roadmap T12 part 2, analyze_motion). It reads palette-indexed
 // frames one at a time, so a 2000 frame sequence never has to be held in memory. No file or device access here.
 import { VIC_PALETTE } from "../vicBitmap.js";
+import { ToolValidationError } from "../tools/errors.js";
 
 export interface IndexedFrame {
   readonly width: number;
@@ -90,6 +91,17 @@ function shiftMismatch(prev: IndexedFrame, cur: IndexedFrame, dx: number, dy: nu
   return bad / total;
 }
 
+function hintBeatsNeighbours(prev: IndexedFrame, cur: IndexedFrame, hint: readonly [number, number], hintMismatch: number): boolean {
+  const [hx, hy] = hint;
+  const others: Array<[number, number]> = [[0, 0], [hx + 1, hy], [hx - 1, hy], [hx, hy + 1], [hx, hy - 1], [2 * hx, 2 * hy]];
+  for (const [dx, dy] of others) {
+    if (dx === hx && dy === hy) continue;
+    // A rate above the limit comes back as 1, which is also worse than the hint.
+    if (shiftMismatch(prev, cur, dx, dy, 1, hintMismatch) <= hintMismatch) return false;
+  }
+  return true;
+}
+
 /**
  * Shift (dx, dy) such that cur(x, y) = prev(x - dx, y - dy) holds best. The previous step is tried first; when it
  * matches, no search is made. Ties resolve to the smaller shift.
@@ -97,7 +109,9 @@ function shiftMismatch(prev: IndexedFrame, cur: IndexedFrame, dx: number, dy: nu
 export function estimateShift(prev: IndexedFrame, cur: IndexedFrame, hint: readonly [number, number] | null, maxShift = 8): { vector: [number, number]; mismatch: number } {
   if (hint) {
     const m = shiftMismatch(prev, cur, hint[0], hint[1], 1, SCROLL_ACCEPT);
-    if (m <= SCROLL_ACCEPT) return { vector: [hint[0], hint[1]], mismatch: m };
+    // The previous step is kept only when it scores strictly better than no shift, one pixel more or less along
+    // either axis, and twice the step. A small moving area on a flat frame matches several of these equally well.
+    if (m <= SCROLL_ACCEPT && hintBeatsNeighbours(prev, cur, hint, m)) return { vector: [hint[0], hint[1]], mismatch: m };
   }
   const candidates: Array<[number, number]> = [];
   for (let dy = -maxShift; dy <= maxShift; dy += 1) for (let dx = -maxShift; dx <= maxShift; dx += 1) candidates.push([dx, dy]);
@@ -163,7 +177,7 @@ export class MotionAnalyzer {
 
   push(frame: IndexedFrame): void {
     if (this.index === 0) { this.width = frame.width; this.height = frame.height; }
-    else if (frame.width !== this.width || frame.height !== this.height) throw new Error(`Frame ${this.index} is ${frame.width}x${frame.height}, expected ${this.width}x${this.height}.`);
+    else if (frame.width !== this.width || frame.height !== this.height) throw new ToolValidationError(`Frame ${this.index} is ${frame.width}x${frame.height}, expected ${this.width}x${this.height}.`, { path: "$.sequenceDir" });
     (this.options.sprites ?? []).forEach((s, i) => {
       let seen = false;
       for (let y = Math.max(0, s.y); y < Math.min(frame.height, s.y + s.height) && !seen; y += 1) {

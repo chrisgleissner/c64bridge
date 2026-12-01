@@ -6,6 +6,7 @@ import path from "node:path";
 import { graphicsModuleGroup } from "../src/tools/registry/graphics.js";
 import { MotionAnalyzer, estimateShift, tornRows } from "../src/testing/motion.js";
 import { lookupAllowlist, allowlistKey } from "../src/tasks/allowlist.js";
+import { ToolValidationError } from "../src/tools/errors.js";
 import { encodePng } from "../src/assets/output.js";
 import { frameFileName, indexedToRgba, SEQUENCE_MANIFEST } from "../src/assets/sequence.js";
 
@@ -189,4 +190,98 @@ test("analyze_motion is allowlisted as a host-only read that honours cancellatio
   assert.equal(entry.resourceClass, "host-only");
   assert.equal(entry.effect, "read");
   assert.equal(entry.cancellation, "honoured");
+});
+
+// --- review findings
+
+/** Flat frame with a textured band of `rows` rows at row `y0`, scrolled left by `p` pixels. */
+const flatWithBand = (w, h, y0, rows, p) => {
+  const pixels = new Uint8Array(w * h);
+  for (let y = y0; y < y0 + rows; y += 1) for (let x = 0; x < w; x += 1) pixels[y * w + x] = hash(x + p, y);
+  return { width: w, height: h, pixels };
+};
+
+test("analyze_motion: a small band on a flat 384x272 frame still shows a skipped step", () => {
+  const positions = [];
+  let p = 0;
+  for (let i = 0; i < 12; i += 1) { positions.push(p); p += i === 6 ? 2 : 1; }
+  const report = analyze(positions.map((q) => flatWithBand(384, 272, 100, 4, q)), { scroll: true });
+  assert.deepEqual(report.scroll.vector, [-1, 0]);
+  assert.deepEqual(report.scroll.judderFrames.map((j) => [j.frame, j.kind, j.step]), [[7, "skip", [-2, 0]]]);
+});
+
+test("estimateShift: the previous step is used when a thin row only the full resolution check sees moved by it", () => {
+  // The only content is one odd row. The coarse search samples even rows, sees two flat frames and answers no
+  // shift; the previous step matches the row exactly and scores better than no shift and than its neighbours.
+  const prev = flatWithBand(64, 40, 21, 1, 0);
+  const cur = flatWithBand(64, 40, 21, 1, 3);
+  assert.deepEqual(estimateShift(prev, cur, [-3, 0]).vector, [-3, 0]);
+  assert.deepEqual(estimateShift(prev, cur, null).vector, [0, 0]);
+  // A previous step that matches no better than another candidate is not kept: here no shift matches equally well.
+  const flat = { width: 64, height: 40, pixels: new Uint8Array(64 * 40) };
+  assert.deepEqual(estimateShift(flat, flat, [-3, 0]).vector, [0, 0]);
+});
+
+test("analyze_motion: rows with new content are not reported as torn", () => {
+  const a = scrolled(0);
+  const b = scrolled(1);
+  const c = scrolled(2);
+  // Rows 25..39 hold a new two-colour pattern that matches no shift of the older frame.
+  for (let y = 25; y < H; y += 1) for (let x = 0; x < W; x += 1) c.pixels[y * W + x] = ((x * 7 + y * 3) % 5 < 2 ? 1 : 2);
+  const report = analyze([a, b, c], { scroll: true });
+  assert.deepEqual(report.tearing, []);
+  assert.deepEqual(tornRows(b, c, [-1, 0]), []);
+});
+
+test("analyze_motion: a single frame and no frames give an empty report", () => {
+  const one = analyze([scrolled(0)], { scroll: true, sprites: [{ x: 0, y: 0, width: 4, height: 4, color: 1 }] });
+  assert.equal(one.frames, 1);
+  assert.equal(one.scroll.vector, null);
+  assert.deepEqual(one.scroll.judderFrames, []);
+  assert.deepEqual(one.duplicateFrames, []);
+  const none = analyze([], { scroll: true });
+  assert.equal(none.frames, 0);
+  assert.equal(none.scroll.vector, null);
+  assert.deepEqual(none.changedPixels, { min: 0, max: 0, mean: 0, perFrame: [] });
+});
+
+test("analyze_motion: a frame of another size is a validation error", () => {
+  const analyzer = new MotionAnalyzer({});
+  analyzer.push(scrolled(0));
+  assert.throws(() => analyzer.push({ width: 8, height: 8, pixels: new Uint8Array(64) }), (error) => error instanceof ToolValidationError);
+});
+
+test("analyze_motion op: limits, size agreement with the manifest and cancellation", async () => {
+  const dir = writeSequence([scrolled(0), scrolled(1)]);
+  try {
+    const manifestPath = path.join(dir, SEQUENCE_MANIFEST);
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const rewrite = (patch) => fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, ...patch }));
+    rewrite({ width: W + 1 });
+    let outcome = await run({ sequenceDir: dir });
+    assert.equal(outcome.result.isError, true);
+    assert.match(outcome.result.content[0].text, /says 65x40/);
+    rewrite({ width: 2000, height: 2000 });
+    outcome = await run({ sequenceDir: dir });
+    assert.match(outcome.result.content[0].text, /at most 1024x1024/);
+    rewrite({ files: Array.from({ length: 2001 }, (_, i) => frameFileName(i)), frameCount: 2001 });
+    outcome = await run({ sequenceDir: dir });
+    assert.match(outcome.result.content[0].text, /1 to 2000 files/);
+    rewrite({ files: [] });
+    outcome = await run({ sequenceDir: dir });
+    assert.equal(outcome.result.isError, true);
+    rewrite({});
+    const controller = new AbortController();
+    controller.abort();
+    const ctx = { client: {}, logger, signal: controller.signal, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform: () => ({ id: "vice" }) };
+    const cancelled = await graphicsModuleGroup.invoke("c64_graphics", { op: "analyze_motion", sequenceDir: dir }, ctx);
+    assert.equal(cancelled.metadata.cancelled, true);
+    assert.equal((await run({ sequenceDir: dir })).result.isError, undefined);
+    outcome = await run({ sequenceDir: dir, sprites: Array.from({ length: 33 }, () => [0, 0, 1, 1, 1]) });
+    assert.match(outcome.result.content[0].text, /At most 32 sprites/);
+    outcome = await run({ sequenceDir: dir, sprites: [[0, 0, 4, 4, 16]] });
+    assert.equal(outcome.result.isError, true);
+    outcome = await run({ sequenceDir: dir, sprites: [[0, 0, 4.5, 4, 1]] });
+    assert.equal(outcome.result.isError, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
