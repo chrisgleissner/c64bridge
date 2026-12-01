@@ -12,10 +12,12 @@ import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
 import { convertSprites, type ConvertSpritesResult, spriteSetBin, spriteSetInclude, spriteSetPreview } from "../assets/sprites.js";
 import { MAX_CHARS, convertTiles, type ConvertTilesResult, tileColorBin, tileDataBin, tileMapBin, tilesInclude, tilesPreview } from "../assets/tiles.js";
+import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.js";
+import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
 import { charsetInclude, charsetPreview, convertFont } from "../assets/font.js";
 
-const inputPath = stringSchema({ description: "Source image (PNG, GIF, BMP, JPEG)." });
-const outputDir = stringSchema({ description: "Output directory (created)." });
+const inputPath = stringSchema({ description: "Source image." });
+const outputDir = stringSchema({ description: "Output directory." });
 const assetName = stringSchema({ description: "File base name and label prefix." });
 const color = numberSchema({ integer: true });
 const colorIndex = (value: readonly number[] | undefined): void => {
@@ -51,6 +53,29 @@ const convertFontArgs = objectSchema({
     background: optionalSchema(stringSchema({ description: "Paper: 0-15 or transparent." })),
   },
   required: ["op", "inputPath", "outputDir", "name"],
+  additionalProperties: false,
+});
+
+const convertUpicArgs = objectSchema({
+  description: "Image to Upic data. Offline.",
+  properties: {
+    op: literalSchema("convert_upic"), inputPath, outputDir, name: assetName, overwrite,
+    padColor: optionalSchema(numberSchema({ integer: true })),
+  },
+  required: ["op", "inputPath", "outputDir", "name"],
+  additionalProperties: false,
+});
+
+const convertLedArgs = objectSchema({
+  description: "C64U LED table. Offline; unverified.",
+  properties: {
+    op: literalSchema("convert_led"), outputDir, name: assetName, overwrite,
+    target: stringSchema({ enum: ["case", "keyboard"] }),
+    effect: stringSchema({ enum: ["fixed", "gradient", "rainbow", "chase", "pulse"] }),
+    colors: optionalSchema(arraySchema(stringSchema({}), {})),
+    frames: optionalSchema(numberSchema({ integer: true })),
+  },
+  required: ["op", "outputDir", "name", "target", "effect"],
   additionalProperties: false,
 });
 
@@ -156,6 +181,49 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         files, clashes: result.clashes, ...(result.warnings.length ? { warnings: result.warnings } : {}),
       };
       return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length });
+    }),
+  },
+  {
+    op: "convert_upic",
+    schema: convertUpicArgs.jsonSchema,
+    handler: (rawArgs) => guard(async () => {
+      const args = convertUpicArgs.parse(rawArgs);
+      const name = validateAssetName(args.name);
+      const background = args.padColor ?? 0;
+      if (!(Number.isInteger(background) && background >= 0 && background <= 15)) throw new ToolValidationError("padColor must be a colour index 0 to 15.", { path: "$.padColor" });
+      const result = convertUpic(await loadIndexedImage(args.inputPath), { background });
+      const files = writeOutputFiles(args.outputDir, [
+        { name: `${name}.upic`, data: upicFile(name, result) },
+        { name: `${name}.bin`, data: result.bitmap },
+        { name: `${name}.pal`, data: result.palette },
+        { name: `${name}.inc`, data: upicInclude(name, result) },
+        { name: `${name}.png`, data: upicPreview(result) },
+      ], { overwrite: args.overwrite });
+      return jsonResult({
+        width: result.width, height: result.height, background: result.background, files, verifiedOnHardware: false,
+        ...(result.warnings.length ? { warnings: result.warnings } : {}),
+      }, { success: true });
+    }),
+  },
+  {
+    op: "convert_led",
+    schema: convertLedArgs.jsonSchema,
+    handler: (rawArgs) => guard(async () => {
+      const args = convertLedArgs.parse(rawArgs);
+      const name = validateAssetName(args.name);
+      const target = args.target === "keyboard" ? "keyboard" : "case";
+      const result = convertLed({
+        target, effect: args.effect as LedEffect,
+        colors: (args.colors ?? []).map(parseColor), frames: args.frames ?? 1, intensity: DEFAULT_INTENSITY,
+      });
+      const files = writeOutputFiles(args.outputDir, [
+        { name: `${name}.bin`, data: result.data },
+        { name: `${name}.inc`, data: ledInclude(name, result, target) },
+      ], { overwrite: args.overwrite });
+      return jsonResult({
+        target, effect: args.effect, leds: result.leds, window: result.window, frames: result.frames, frameBytes: result.frameBytes,
+        intensity: result.intensity, byteOrder: result.order, files, verifiedOnHardware: false,
+      }, { success: true });
     }),
   },
   {

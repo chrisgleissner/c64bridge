@@ -465,7 +465,7 @@ export const graphicsModuleGroup = defineToolModule({
       operationEffects: {
         capture_frame: "read", record: "write", render_petscii_art: "write", render_petscii_text: "write",
         render_sprite: "write", render_bitmap: "write", get_display_state: "read",
-        convert_sprites: "write", convert_font: "write", convert_tiles: "write", import: "write",
+        convert_sprites: "write", convert_font: "write", convert_upic: "write", convert_led: "write", convert_tiles: "write", import: "write",
         capture_sequence: "write", compare_frames: "read",
       },
       tags: ["graphics", "vic", "grouped"],
