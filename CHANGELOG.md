@@ -38,6 +38,7 @@
 - `c64_stream` op `status`: reports whether a video stream is running, without changing the device
 - dependencies `basic-ftp` and `omggif`; `sidwave` ^0.10.0 (SIDWave 1.6: `set` on tie and legato notes, named `tables`, register-unit modulation, `tracks:`, `tempo: { frames, row }`, up to 255 instruments; scores of version 1.0 to 1.5 compile to the same bytes as before)
 - resources `c64://ultimate/networking` and `c64://ultimate/streaming`, linked from the game-development files and five skills
+- Starfall, a single-screen shooter in `data/gamedev/exemplar/` for agents to copy: a `c64project.json` project with three raster interrupts, double-buffered sprite zones, the crash record, the test hook, music from a SIDWave game build and six `c64_test` scenarios (PAL and NTSC on VICE; the scenarios without picture hashes also in exact mode on an Ultimate 64). Served as resource `c64://gamedev/exemplar` plus unlisted file resources `c64://gamedev/exemplar/<path>`, and linked from `c64://gamedev/index`
 
 ### Bug Fixes
 
@@ -49,6 +50,8 @@
 - `c64_graphics` ops `render_petscii_text` and `render_petscii_art` return only after the screen holds the picture. They previously returned when the BASIC program had been started, and on hardware the text appeared about 180 ms later. The generated program now sets a marker byte at `$033C` after its last character; the tool clears it before the run and polls it, with a 30 s limit
 - `run_prg` and `load_prg` on a U2 explain HTTP 500 "Internal Error": the C64 never started the U2's boot cartridge, usually because the host C64U/U64 has Cartridge Preference set to Auto. The error says to set External on the host; c64bridge changes no host setting
 - `c64_graphics` op `capture_frame` on the C64U/U64 listens for a running video stream before it starts one. With frames arriving it sends no stream REST call and does not replace the target of a viewer. The previous behaviour (start a stream to a temporary local port) remains as a fallback and counts as a write for `C64BRIDGE_ACCESS`
+- `c64_test` `run_scenario` and `replay` accept `program.project` (a `c64_project` directory; uses the last build's PRG and labels, not combined with `prgPath` or `symbolsFile`, not for `fuzz`). In hardware exact mode the input tape is then placed one page after the highest declared segment, and a tape that overlaps a declared segment is rejected. Previously it was placed one page after the PRG end, which is inside the variables of a program that uses RAM after its PRG (such as a music player). Without a project, pass `tapeAddress` in that case
+- `c64_program` op `lint` takes the interrupt handler of a store to an interrupt vector from the most recent instruction that set the stored register, so it no longer misses a vector store that follows several other instructions
 
 ### Documentation
 
