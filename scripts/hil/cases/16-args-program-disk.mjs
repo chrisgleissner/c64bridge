@@ -101,6 +101,8 @@ export default {
         assert.ok(!mounted.image.startsWith(path.sep + "home"), "the host path was passed to the device instead of an upload");
       } finally {
         await c.call("c64_disk", { op: "unmount", drive: "a" });
+        // The verified mount powers the drive on; put the power state back (the U2's drive A is off).
+        if (orig && (await c.must("c64_disk", { op: "list_drives" })).val.drives.find((d) => d.id === "a").power !== orig.power) await c.call("c64_drive", { op: orig.power === "on" ? "power_on" : "power_off", drive: "a" });
         if (orig && orig.type !== (await c.must("c64_disk", { op: "list_drives" })).val.drives.find((d) => d.id === "a").type) await c.call("c64_drive", { op: "set_mode", drive: "a", mode: orig.type });
       }
       // find_paths: caseInsensitive and extensions.
