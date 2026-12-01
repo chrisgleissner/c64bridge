@@ -6,7 +6,11 @@
  * into RAM, sets th_mode to 1, th_tape to the tape and th_halt to the first assertion frame, then
  * starts the program. The program replays the tape itself, so input is exact. th_tick spins while
  * th_frame equals th_halt; the CPU therefore stands at the start of the frame tick of frame N, the
- * same point as the frame-clock stop of frame N on VICE, while the driver reads memory. The driver
+ * same point as the frame-clock stop of frame N on VICE, while the driver reads memory. th_frame reads N
+ * one frame before th_tick halts (the frame tick of frame N - 1 increments it), so the driver waits two
+ * frames after it first reads N before it reads anything else. When released, th_tick waits for the
+ * raster line it halted on and acknowledges a raster interrupt that latched during the halt, so the
+ * game sees no extra frame tick. The driver
  * releases the CPU by writing the next assertion frame (or $FFFF) to th_halt. Only frames with
  * assertions halt; input frames are on the tape. If th_frame is already past the target when the
  * driver sees it, the run stops with a frame-clock failure naming both frames.
@@ -59,6 +63,8 @@ export interface HardwareScenarioOptions {
   readonly sleep?: (ms: number) => Promise<void>;
   /** Pause between two reads of th_frame; default 5 ms. */
   readonly pollMs?: number;
+  /** Wait after th_frame first reads a halt frame, until th_tick has reached the halt; default two PAL frames. */
+  readonly haltSettleMs?: number;
 }
 
 const PAL_FRAME_MS = 1000 / 50.125;
@@ -71,6 +77,8 @@ const TAPE_LIMIT = 0xd000;
 
 export const HOOK_LABELS = ["th_frame", "th_mode", "th_tape", "th_halt"] as const;
 const DEFAULT_POLL_MS = 5;
+/** th_tick reaches the halt at most one frame after th_frame reads the halt frame; two PAL frames leave a margin. */
+const HALT_SETTLE_MS = Math.ceil(2 * PAL_FRAME_MS);
 const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
 /** th_halt value that never halts; frames from $FFFF on cannot be halted at. */
 const NEVER_HALT = 0xffff;
@@ -264,6 +272,11 @@ export class HardwareScenarioDriver implements ScenarioDriver {
       this.options.signal?.throwIfAborted();
       const observed = await this.readFrame();
       if (observed === frame) {
+        // th_frame reads N from the frame tick of frame N - 1 on, while the game logic of frame N - 1
+        // may still run. th_tick halts in the next frame tick, at most one frame later.
+        await this.sleep(this.options.haltSettleMs ?? HALT_SETTLE_MS);
+        const settled = await this.readFrame();
+        if (settled !== frame) throw new FrameMissedError(frame, settled);
         // th_tick spins at this frame: memory read now is the state that frames 0 to frame - 1 produced.
         this.halted = frame;
         this.progressed = true;

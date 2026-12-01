@@ -7,7 +7,8 @@ th_tape  .word 0          ; address of the next tape run (host writes)
 th_halt  .word $ffff      ; th_tick spins while th_frame == th_halt; $ffff = never (host writes)
 th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
 th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
-th_tick  lda th_frame     ; spin here while th_frame == th_halt, so the host sees frame th_frame
+th_line  .byte 0,0,0      ; at the halt: raster line (low byte, $D011) and $D019
+th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host sees frame th_frame
          cmp th_halt
          bne th_go
          lda th_frame+1
@@ -15,7 +16,32 @@ th_tick  lda th_frame     ; spin here while th_frame == th_halt, so the host see
          bne th_go
          and th_frame     ; both bytes $ff: never halt
          cmp #$ff
-         bne th_tick
+         beq th_go
+         lda $d012        ; note where the frame stops
+         sta th_line
+         lda $d011
+         sta th_line+1
+         lda $d019
+         sta th_line+2
+th_spin  lda th_frame     ; spin until the host writes another th_halt
+         cmp th_halt
+         bne th_sync
+         lda th_frame+1
+         cmp th_halt+1
+         beq th_spin
+th_sync  lda $d012        ; wait for the raster line of the halt (bit 8 in $D011 bit 7)
+         cmp th_line
+         bne th_sync
+         lda $d011
+         eor th_line+1
+         bmi th_sync
+         lda $d012        ; the same line again: both reads were in one line
+         cmp th_line
+         bne th_sync
+         lda #$01         ; acknowledge the raster interrupt that latched while halted,
+         bit th_line+2    ; unless it was pending before the halt
+         bne th_go
+         sta $d019
 th_go    inc th_frame
          bne th_tickx
          inc th_frame+1
