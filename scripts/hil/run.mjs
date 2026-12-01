@@ -105,7 +105,7 @@ async function runBackend(backend, cases, report) {
     }
     // Extra cases ("(group) name") are not tied to an operation; they run on the backends they name.
     for (const [key, c] of Object.entries(cases)) {
-      if (!key.startsWith("(") || (only?.length && !only.includes(key))) continue;
+      if (!key.startsWith("(") || (only?.length && !only.some((o) => key === o || key.startsWith(o)))) continue;
       const sr = skipReason(c, backend);
       if (sr) res.results[key] = { status: "skip", reason: sr }; else queue.push([key, c]);
     }

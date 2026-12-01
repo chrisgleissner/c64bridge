@@ -6,7 +6,7 @@ import { inputs } from "./04-sound-offline.mjs";
 
 const J = (v) => JSON.stringify(v);
 const bytesOf = (v) => Buffer.from(String(v.hexData ?? "").replace(/[^0-9A-Fa-f]/g, ""), "hex");
-const sidRegs = async (c) => bytesOf((await c.must("c64_memory", { op: "read", address: "$D400", length: 29 })).val);
+export const sidRegs = async (c) => bytesOf((await c.must("c64_memory", { op: "read", address: "$D400", length: 29 })).val);
 const STREAM = (c) => !c.isVice && !c.isU2; // PCM capture is available on C64U/U64 only
 
 /** RMS of a capture_samples result (16-bit stereo PCM). */
@@ -22,7 +22,7 @@ async function rms(c, count = 8192) {
 }
 
 /** Evidence that the SID is producing sound: a gate bit and a frequency on any voice (registers), or PCM energy. */
-async function assertSound(c, label) {
+export async function assertSound(c, label) {
   // U2 family: no audio stream, and the SID registers read back as $FF through DMA, so there is no evidence to check.
   if (c.isU2) return;
   if (STREAM(c)) {
@@ -40,7 +40,7 @@ async function assertSound(c, label) {
   assert.ok(seen, `${label}: no gated voice with a frequency in the SID registers`);
 }
 
-async function assertQuiet(c, label) {
+export async function assertQuiet(c, label) {
   if (c.isU2) return;
   if (STREAM(c)) {
     await sleep(700); // the capture stream lags the SID by a few hundred milliseconds

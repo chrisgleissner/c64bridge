@@ -219,7 +219,7 @@ export default {
       fs.writeFileSync(path.join(sdir, "shuf1.prg"), (await assemble(src("71", "C105"))).prg);
       await c.must("c64_disk", { op: "upload", inputPath: sdir, path: c.deviceDir, overwrite: true });
       await c.must("c64_memory", { op: "write", address: "$C105", bytes: "00 00" });
-      const r = await c.must("c64_config", { op: "shuffle", root: `${c.deviceDir}/shuf`, extensions: ["prg"], durationMs: 1500, maxPrograms: 2, captureScreen: true, outputPath: path.join(c.work, "shuffle") }, { timeoutMs: 120000 });
+      const r = await c.must("c64_config", { op: "shuffle", root: `${c.deviceDir}/shuf`, extensions: ["prg"], durationMs: 1500, maxPrograms: 2, resetDelayMs: 100, captureScreen: true, outputPath: path.join(c.work, "shuffle") }, { timeoutMs: 120000 });
       assert.match(J(r.val), /shuf/i);
       const v = (await c.must("c64_memory", { op: "read", address: "$C105", length: 2 })).val.hexData;
       assert.ok(/71|72/.test(v), `no shuffled program ran: ${v}`);
