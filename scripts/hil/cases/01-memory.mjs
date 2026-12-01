@@ -155,7 +155,6 @@ export default {
     },
   },
   "c64_input.joystick": {
-    weak: { hw: "only checks that the call and state succeed; no CIA read-back" },
     skip: { vice: undefined },
     async run(c) {
       if (c.isVice) {
@@ -170,18 +169,36 @@ export default {
         assert.equal(rel & 0x10, 0x10, `fire still seen after release: ${rel.toString(16)}`);
         return;
       }
-      await c.must("c64_input", { op: "joystick", port: 2, controls: ["up"], action: "tap" });
-      const st = await c.must("c64_input", { op: "state" });
-      assert.ok(st.ok);
+      // Hardware: the injected joystick shows in a CIA1 port register (active low): fire is bit 4.
+      // The "Joystick Swapper" setting (U64 Specific Settings) exchanges the two ports: with "Swapped" port 2 reads at $DC01.
+      const sw = (await c.must("c64_config", { op: "get", category: "U64 Specific Settings", item: "Joystick Swapper" })).val.value?.["U64 Specific Settings"]?.["Joystick Swapper"]?.current;
+      const reg = sw === "Swapped" ? "$DC01" : "$DC00";
+      await c.must("c64_input", { op: "joystick", port: 2, controls: ["fire"], action: "press" });
+      const held = parseInt(await readBytes(c, reg, 1), 16);
+      const st = (await c.must("c64_input", { op: "state" })).val;
+      await c.must("c64_input", { op: "joystick", port: 2, controls: ["fire"], action: "release" });
+      const rel = parseInt(await readBytes(c, reg, 1), 16);
+      assert.equal(held & 0x10, 0, `fire not seen on ${reg} while held (swapper ${sw}): ${held.toString(16)}`);
+      assert.equal(rel & 0x10, 0x10, `fire still seen after release: ${rel.toString(16)}`);
+      assert.deepEqual(st.joysticks.find((j) => j.port === 2).inputs, ["fire"]);
     },
   },
   "c64_input.keyboard": {
-    weak: { hw: "only checks that the call and state succeed; no key effect is read back" },
     async run(c) {
-      await c.must("c64_input", { op: "keyboard", inputs: ["left_shift", "a"], transition: "tap" });
-      await sleep(400);
-      const st = await c.must("c64_input", { op: "state" });
-      assert.ok(st.ok);
+      // A held key shows as its scan code in $CB ($0A for A, $40 for none) and in the injected state; a tap types the character.
+      await c.must("c64_input", { op: "keyboard", inputs: ["a"], transition: "press" });
+      let held = "";
+      for (let k = 0; k < 10 && held !== "0A"; k++) { await sleep(100); held = await readBytes(c, "$00CB", 1); }
+      const st = (await c.must("c64_input", { op: "state" })).val;
+      await c.must("c64_input", { op: "keyboard", inputs: ["a"], transition: "release" });
+      await sleep(200);
+      const rel = await readBytes(c, "$00CB", 1);
+      assert.equal(held, "0A", "scan code of A while held");
+      assert.deepEqual(st.keyboard.inputs, ["a"]);
+      assert.equal(rel, "40", "no key after release");
+      await c.must("c64_input", { op: "keyboard", inputs: ["b"], transition: "tap" });
+      // The held A repeated on the cursor row, so the B follows a run of As.
+      await c.must("c64_memory", { op: "wait_for_text", pattern: "^A*B", isRegex: true, timeoutMs: 5000 });
     },
   },
   "c64_input.release_all": {
@@ -196,10 +213,14 @@ export default {
     },
   },
   "c64_input.state": {
-    weak: "checks only that a state object is returned",
     async run(c) {
       const st = await c.must("c64_input", { op: "state" });
-      assert.ok(typeof st.val === "object");
+      assert.deepEqual(st.val.keyboard.inputs, [], "nothing is held after the reset of the case");
+      await c.must("c64_input", { op: "joystick", port: 1, controls: ["left", "fire"], action: "press" });
+      const held = (await c.must("c64_input", { op: "state" })).val.joysticks.find((j) => j.port === 1).inputs;
+      await c.must("c64_input", { op: "release_all" });
+      assert.deepEqual([...held].sort(), ["fire", "left"]);
+      assert.deepEqual((await c.must("c64_input", { op: "state" })).val.joysticks.find((j) => j.port === 1).inputs, []);
     },
   },
 
