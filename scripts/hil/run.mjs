@@ -57,6 +57,22 @@ async function runBackend(backend, cases, report) {
   const res = (report.backends[backend] = { label: BACKENDS[backend].label, results: {}, notes: [] });
   const started = Date.now();
   const session = await new Session(backend, { viceMonitorPort: VICE_PORT }).start();
+  // Rig prerequisite for the U2 (it sits in the C64U's cartridge port): with "Cartridge Preference" = Auto the C64U keeps the
+  // internal bus and the U2's DMA load times out. Set it to External at runtime (not saved to flash) and put it back afterwards.
+  let rig;
+  if (backend === "u2") {
+    const host = await new Session("c64u", { viceMonitorPort: VICE_PORT + 5 }).start();
+    const cat = "C64 and Cartridge Settings", item = "Cartridge Preference";
+    const snap = path.join(HIL_HOME, "snapshots", `c64u-run${runNo}-u2rig.json`);
+    fs.mkdirSync(path.dirname(snap), { recursive: true });
+    await host.call("c64_config", { op: "snapshot", path: snap });
+    const g = await host.call("c64_config", { op: "get", category: cat, item });
+    const orig = g.data?.value?.[cat]?.[item]?.current ?? g.data?.value?.[item]?.current ?? "Auto";
+    rig = { host, cat, item, snap, orig };
+    const st = await host.call("c64_config", { op: "set", category: cat, item, value: "External" });
+    if (!st.ok) res.notes.push(`U2 rig: could not set ${item} to External on the C64U: ${st.text.slice(0, 200)}`);
+    else res.notes.push(`U2 rig: C64U ${item} set to External for this run (was ${orig}); restored at the end`);
+  }
   try {
     const ops = session.operations();
     const status = await session.resource("c64://platform/status");
@@ -151,6 +167,13 @@ async function runBackend(backend, cases, report) {
     }
     await ctx.teardown().catch((e) => res.notes.push(`teardown: ${e.message}`));
   } finally {
+    if (rig) {
+      const r = await rig.host.call("c64_config", { op: "set", category: rig.cat, item: rig.item, value: rig.orig });
+      const d = await rig.host.call("c64_config", { op: "diff", path: rig.snap });
+      const clean = r.ok && d.ok && JSON.stringify(d.data?.diff) === "{}";
+      res.results["(harness).u2-rig-restore"] = clean ? { status: "pass" } : { status: "fail", kind: "case", detail: `C64U ${rig.item} not restored to ${rig.orig}: ${(r.ok ? JSON.stringify(d.data ?? d.text) : r.text).slice(0, 400)}` };
+      await rig.host.close();
+    }
     res.ms = Date.now() - started;
     res.serverStderrTail = session.stderrTail?.slice(-5).join("").slice(-800);
     await session.close();

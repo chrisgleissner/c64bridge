@@ -1,0 +1,28 @@
+# Hardware-in-the-loop release gate
+
+Runs every tool operation of the built server (`dist/`) against VICE, a U64 Elite, a C64 Ultimate and an Ultimate II+L, over MCP stdio.
+
+```
+npm ci && npm run build
+npm run hil                                   # 3 full runs; stops at the first failing run
+node scripts/hil/gate.mjs --runs 1 --keep-going --backends vice,u64
+node scripts/hil/run.mjs --backends vice --only c64_memory    # one backend, selected operations
+npm run hil:coverage                          # lists operations without a case; touches no device
+```
+
+Reports (JSON and markdown) go to `~/.c64bridge/hil/reports/`. Host files go under `~/.c64bridge/hil/`, which is the only allowed host root.
+
+## Cases
+
+Each file in `cases/` exports `{ "tool.op": { run(ctx), skip?, needsRunner?, weak?, last?, noReset?, timeoutMs? } }`. A key that starts with `(` is an extra case that is not tied to one operation. An operation without a case or a skip fails the run. `skip` is `{ backend | hw | "*": reason }`. Operations that `c64://platform/status` lists as unsupported for a backend are skipped automatically.
+
+A case that needs the device REST API to start a PRG sets `needsRunner`. If a preflight `run_prg` fails, those cases are reported as `blocked`, which counts as a failure unless `--allow-blocked` is given.
+
+## Rig prerequisites
+
+- Devices: VICE (`/usr/local/bin/x64sc`), U64 Elite at 192.168.1.13, C64 Ultimate at 192.168.1.146, U2+L at `u2`. No other session may use them during a run.
+- The U2 sits in the C64U's cartridge port. The C64U setting `C64 and Cartridge Settings / Cartridge Preference` must be `External` while the U2 cases run: with `Auto` the C64U keeps the internal bus and the U2's DMA load times out (REST `run_prg`, `load_prg` and `run_crt` return HTTP 500). The harness sets it to `External` at runtime (not saved to flash) before the U2 phase and sets the original value back afterwards, then checks the C64U configuration against a snapshot (`(harness).u2-rig-restore`).
+- The C64U and the U2 share one machine, so their phases never run at the same time.
+- Upload folder: `/USB2/_hil-c64bridge` (U64, C64U) and `/USB0/_hil-c64bridge` (U2). It is removed through FTP at the end of a run. Nothing else on the devices is touched.
+- `c64_system poweroff` and `power_cycle` are not run on the U64 and C64U (they leave the machine off until its outlet is switched).
+- At the start of each backend run the configuration is snapshotted; at the end it is restored and the diff must be empty.
