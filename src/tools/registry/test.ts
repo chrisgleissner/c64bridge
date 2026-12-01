@@ -453,7 +453,7 @@ const matrixArgsSchema = objectSchema({
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     axes: listed(objectSchema({ properties: {}, additionalProperties: true }), { type: "object", properties: { videoStandard: {}, sidModel: {}, backend: {} } }),
     diffEvery: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 1000 })), { type: "integer" }),
-    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), { enum: ["auto", "exact", "tolerance"] }),
+    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
   },
   required: ["op", "scenarioPath", "program", "frameClock", "maxFrames", "axes"],
   additionalProperties: false,

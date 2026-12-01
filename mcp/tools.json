@@ -4307,9 +4307,7 @@
           },
           "timeline": {},
           "timelinePath": {},
-          "mode": {
-            "description": "Limits depend on op."
-          },
+          "mode": {},
           "server": {
             "type": "object"
           },
