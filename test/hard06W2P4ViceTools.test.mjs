@@ -107,7 +107,7 @@ test("snapshot_save refuses while a drive is in 1581 mode and names the drive, t
   assert.equal(res.metadata.error.kind, "validation");
   const text = res.content[0].text;
   assert.match(text, /drive 8 is in mode 1581/);
-  assert.doesNotMatch(text, /drive 9/);
+  assert.ok(!/drive 9/.test(text), text);
   assert.match(text, /1541 or 1571/);
   assert.match(text, /c64_drive set_mode/);
   assert.deepEqual(calls, [], "no snapshot was written");
@@ -141,5 +141,5 @@ test("snapshot_restore leaves other errors unchanged", async () => {
   const client = viceClient({ undumpSnapshot: async () => { throw new Error("BM error 0x01 (object does not exist) in undump 0x42"); } });
   const res = await viceModuleGroup.invoke("c64_vice", { op: "snapshot_restore", path: path.join(os.tmpdir(), "h6p5.vsf") }, { client, logger });
   assert.equal(res.isError, true);
-  assert.doesNotMatch(res.content[0].text, /1581/);
+  assert.ok(!/1581/.test(res.content[0].text), res.content[0].text);
 });
