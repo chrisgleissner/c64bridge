@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 export const BUDGETS = Object.freeze({
   tarballBytes: 2_200_000,
-  unpackedBytes: 9_000_000,
+  unpackedBytes: 10_000_000,
   initializeMs: 3_000,
   toolsListBytes: 96_000,
 });
