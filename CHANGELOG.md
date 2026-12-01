@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 - 2026-12-01
 
 ### Features
 
@@ -33,6 +33,11 @@
 - eight sound effect presets as SIDWave score fragments in `data/sound/sfx`: shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over
 - machine run profile: `c64_config` ops `apply_profile` (snapshot the affected configuration, apply turbo, REU, Command Interface, SIDs and video standard; returns `snapshotPath`, `applied` and `unsupported`) and `write_cfg` (sidecar `.cfg`); `c64_test` `run_scenario` takes `machine` and restores the configuration after the run, also when it fails; `c64_program` `run_prg` takes `machine`, keeps the profile while the program runs, returns `restoreHandle` for `c64_config restore`, and restores only when the start fails. On VICE the profile maps to resources (`REU`, `REUsize`, `SidStereo`, `Sid<N>AddressStart`, `SidModel`, `MachineVideoStandard`) and lists turbo, Command Interface and the REU image as unsupported
 - `c64_config` on VICE accepts and snapshots the resources `REU`, `REUsize`, `SidStereo` and `Sid2AddressStart` to `Sid8AddressStart`; `c64_vice` accepts `REU` and `REUsize` (`REUfilename` stays refused)
+- `c64_disk` op `upload` (C64U/U64 and U2 family): copies a host file or folder to the SD card or a USB drive over FTP (`inputPath`, device folder `path`, `overwrite`, default false). It creates missing folders, skips dot-files and symbolic links and lists them in `skipped`, refuses `/Flash`, `/Temp`, disk image paths and the device root, and checks the whole upload against the device listing before it writes anything. Refused on VICE
+- `c64_graphics` op `record`: records the screen of a C64U/U64 video stream for a bounded time and writes an animated GIF. It uses a running stream when one exists and starts its own only when none runs and the access mode allows writes
+- `c64_stream` op `status`: reports whether a video stream is running, without changing the device
+- dependencies `basic-ftp` and `omggif`; `sidwave` ^0.10.0 (SIDWave 1.6: `set` on tie and legato notes, named `tables`, register-unit modulation, `tracks:`, `tempo: { frames, row }`, up to 255 instruments; scores of version 1.0 to 1.5 compile to the same bytes as before)
+- resources `c64://ultimate/networking` and `c64://ultimate/streaming`, linked from the game-development files and five skills
 
 ### Bug Fixes
 
@@ -43,6 +48,18 @@
 - `c64_vice` op `snapshot_save` refuses while a drive is in 1581 mode, and `snapshot_restore` explains binary monitor error `0x8f`. VICE 3.10 writes such a snapshot but cannot restore it (also in plain VICE). The refusal names the drive and mode and suggests 1541 or 1571
 - `c64_graphics` ops `render_petscii_text` and `render_petscii_art` return only after the screen holds the picture. They previously returned when the BASIC program had been started, and on hardware the text appeared about 180 ms later. The generated program now sets a marker byte at `$033C` after its last character; the tool clears it before the run and polls it, with a 30 s limit
 - `run_prg` and `load_prg` on a U2 explain HTTP 500 "Internal Error": the C64 never started the U2's boot cartridge, usually because the host C64U/U64 has Cartridge Preference set to Auto. The error says to set External on the host; c64bridge changes no host setting
+- `c64_graphics` op `capture_frame` on the C64U/U64 listens for a running video stream before it starts one. With frames arriving it sends no stream REST call and does not replace the target of a viewer. The previous behaviour (start a stream to a temporary local port) remains as a fallback and counts as a write for `C64BRIDGE_ACCESS`
+
+### Documentation
+
+- Ultimate knowledge files corrected from the firmware source and measurements on a C64U (1.2.1) and an Ultimate 64 Elite (3.15a): UCI `READ_SOCKET` waits 40 ms when empty, UCI sockets can connect to the device's own address on 1.2.1 and 3.15a (1.1.0 refuses), UCI `WRITE_DATA` of a complete aligned 512-byte sector corrupts data on USB drives (the RAM disk and, from the source, SD cards are not affected), UCI palette commands take about 0.15 to 5 ms, not 12-58 ms, one read of `$10` does not show that the Ultimate Audio sampler is mapped, `palette=1` on `video:start` needs newer firmware than C64U 1.2.1, and the multi-SID ENV3 detection must run at 1 MHz
+- all 71 keyboard and 84 case LEDs of the C64U mapped to addresses; Shift Lock is LED 35, not 70
+- `CONTRIBUTING.md`, `SECURITY.md` and issue forms; the GitHub Pages project site and the showcase video
+
+### Other
+
+- `tools/list` is limited per operation (at most 450 bytes for a new operation) and in total to 96,000 bytes
+- the knowledge embeddings (`data/embeddings_*.json`) are rebuilt from the current documents
 
 ## 1.5.1 - 2026-11-28
 
