@@ -40,6 +40,7 @@ const ENTRIES: readonly AllowlistEntry[] = [
   { tool: "c64_test", op: "run_scenario", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_test", op: "replay", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_test", op: "record", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
+  { tool: "c64_test", op: "fuzz", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_test", op: "matrix", resourceClass: "program-start", lease: "exclusive", pinned: false, effect: "write", cancellation: "honoured" },
   { tool: "c64_program", op: "bundle_run", resourceClass: "capture", lease: "exclusive", pinned: false, effect: "write", cancellation: "bounded" },
   // Writes device storage over FTP; the lease keeps other exclusive tasks off the device while files are stored.

@@ -47,7 +47,7 @@ const CAPTURE_OPS: ReadonlySet<string> = new Set([
 ]);
 const PROGRAM_START_OPS: ReadonlySet<string> = new Set([
   "load_prg", "run_prg", "run_crt", "upload_run_basic", "upload_run_asm", "batch_run", "cross_platform_greeting",
-  "play_sid_file", "play_mod_file", "compile_play", "play_preset", "pipeline", "run_scenario", "replay", "record", "matrix",
+  "play_sid_file", "play_mod_file", "compile_play", "play_preset", "pipeline", "run_scenario", "replay", "record", "matrix", "fuzz",
 ]);
 
 /**

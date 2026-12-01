@@ -162,11 +162,12 @@
     "c64_input.keyboard": 937,
     "c64_input.release_all": 116,
     "c64_input.state": 89,
-    "c64_test.run_scenario": 243,
+    "c64_test.run_scenario": 255,
     "c64_test.unit": 269,
     "c64_test.replay": 143,
     "c64_test.record": 198,
     "c64_test.matrix": 313,
+    "c64_test.fuzz": 435,
     "c64_project.init": 165,
     "c64_project.build": 97,
     "c64_project.status": 61
@@ -189,7 +190,7 @@
     "c64_vice": 908,
     "c64_input": 1050,
     "c64_batch": 1359,
-    "c64_test": 643,
+    "c64_test": 658,
     "c64_project": 653
   }
 }

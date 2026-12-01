@@ -15,6 +15,7 @@ import { decodeBcd, evaluateAssert, resolveAddress } from "../src/testing/assert
 import { rasterCondition, resolveFrameClock } from "../src/testing/frameClock.js";
 import { directionsOfByte, recordScenario } from "../src/testing/recordReplay.js";
 import { buildInputTape } from "../src/testing/inputTape.js";
+import { runFuzz } from "../src/testing/fuzz.js";
 import { pictureHash, prgEntry, ViceScenarioDriver, VICE_JOYPORT_IO_SIMULATION } from "../src/testing/scenarioRunnerVice.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
@@ -230,20 +231,33 @@ test("prgEntry reads the SYS target of a BASIC stub and the load address otherwi
  * A Binary Monitor fake: exit lets the CPU run to the next enabled stop-on-hit checkpoint (the
  * clock), which reports the hit and a stopped event like VICE does.
  */
-function fakeMonitor({ silent = false, hitOnDelete = false, exitError } = {}) {
+function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x0900, opcode = 0x00, history } = {}) {
   const log = [];
   const checkpoints = new Map();
   const resources = new Map([["JoyPort2Device", 1], ["JoyPort1Device", 1]]);
   let handler = () => {};
   let nextId = 1;
+  // RAM that survives a soft reset and is cleared by a hard reset; the "program" increments $C000 once per start.
+  const ram = new Map();
+  let started = false;
   const monitor = {
+    ram,
     log,
     checkpoints,
     resources,
     cpuRunning: false,
     setUnsolicitedHandler(fn) { handler = fn; },
     decodeCheckpoint(frame) { return { id: frame[0], hit: true }; },
-    async memGet(start, end) { return Buffer.alloc(end - start + 1); },
+    async memGet(start, end) {
+      const bytes = Buffer.alloc(end - start + 1);
+      if (start <= pc && pc <= end) bytes[pc - start] = opcode;
+      for (const [address, value] of ram) if (start <= address && address <= end) bytes[address - start] = value;
+      return bytes;
+    },
+    async reset(type = 0) { log.push(`reset ${type}`); if (type === 1) ram.clear(); },
+    async cpuHistoryGet(count) { return (history ?? [0x0810, 0x0812]).slice(-count).map((address) => ({ pc: address })); },
+    async registersAvailable() { return [{ id: 3, name: "PC" }, { id: 4, name: "SP" }]; },
+    async registersGet() { return [{ id: 3, value: pc }, { id: 4, value: 0xf0 }]; },
     async memGetBank(start, end) { return Buffer.alloc(end - start + 1); },
     async memSet(start, payload) { log.push(`memSet ${start.toString(16)} ${payload.length}`); },
     async banksAvailable() { return [{ id: 1, name: "ram" }, { id: 3, name: "io" }]; },
@@ -259,6 +273,7 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError } = {}) {
     async exitMonitor() {
       if (exitError) throw exitError;
       monitor.cpuRunning = true;
+      if (started) { started = false; ram.set(0xc000, ((ram.get(0xc000) ?? 0) + 1) & 0xff); }
       log.push("exit");
       const [id] = checkpoints.keys();
       if (id !== undefined && !silent) {
@@ -266,7 +281,7 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError } = {}) {
       }
     },
     async joyportSet(port, value) { log.push(`joy ${port} ${value.toString(16)}`); },
-    async keyboardFeed(text) { log.push(`keys ${JSON.stringify(text)}`); },
+    async keyboardFeed(text) { log.push(`keys ${JSON.stringify(text)}`); if (text.startsWith("RUN")) { started = true; } },
     async resourceGet(name) { if (!resources.has(name)) throw new Error("BM error 0x1"); return { type: "int", value: resources.get(name) }; },
     async resourceSet(name, value) { resources.set(name, value); log.push(`set ${name}=${value}`); },
     async displayGet() { return { debugWidth: 504, debugHeight: 312, offsetX: 0, offsetY: 0, innerWidth: 320, innerHeight: 200, bitsPerPixel: 8, pixels: Buffer.alloc(504 * 312, 6) }; },
@@ -618,6 +633,136 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     assert.equal(bothSources.isError, true);
     assert.match(bothSources.content[0].text, /stimulus holds input steps only/);
   });
+});
+
+// ------------------------------------------------------------------------------- fuzz on the VICE driver
+
+const fuzzDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-fuzzfake-"));
+const fuzzBase = (outputDir, extra = {}) => ({
+  seed: 3, runs: 1, framesPerRun: 4, policy: "random", stateHash: [{ at: "$C000", length: 1 }], softlockFrames: 40, outputDir, ...extra,
+});
+const fuzzDriverOptions = (monitor, extra = {}) => ({
+  source: { kind: "prg", bytes: stubPrg },
+  clock: { kind: "address", address: 0x080d, label: "frame_tick" },
+  bootToBasic: async () => { monitor.log.push("boot"); return { promptOk: true }; },
+  captureDirectory: async () => os.tmpdir(),
+  ...extra,
+});
+
+test("fuzz on the VICE driver: coverage comes from the CPU history, grouped by label", async () => {
+  const dir = fuzzDir();
+  try {
+    const monitor = fakeMonitor({ history: [0x0810, 0x0812, 0x0830] });
+    const result = await runFuzz(fuzzBase(dir, {
+      framesPerRun: 9, coverageEvery: 4, coverageSamples: 3,
+      createDriver: () => new ViceScenarioDriver(monitor, fuzzDriverOptions(monitor)),
+      symbols: new Map([["main", 0x0810], ["edge", 0x0830], ["never", 0x0850]]), codeRange: { start: 0x0801, end: 0x08ff },
+    }));
+    assert.equal(result.survived, 1);
+    assert.equal(result.coverage.sampledInstructions, 9);
+    assert.deepEqual(result.coverage.covered, [{ symbol: "main", addresses: 2 }, { symbol: "edge", addresses: 1 }]);
+    assert.deepEqual(result.coverage.uncovered, ["never"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("fuzz on the VICE driver: a frame clock that is not reached is a crash that names no cause unless the opcode is a JAM", async () => {
+  const cases = [
+    { opcode: 0x02, verdict: "jam", note: /JAM opcode \$02/ },
+    { opcode: 0xea, verdict: "running", note: /^frame clock not reached at PC=\$0900; cause unknown\.$/ },
+  ];
+  for (const { opcode, verdict, note } of cases) {
+    const dir = fuzzDir();
+    try {
+      const monitor = fakeMonitor({ silent: true, opcode });
+      const result = await runFuzz(fuzzBase(dir, {
+        createDriver: () => new ViceScenarioDriver(monitor, fuzzDriverOptions(monitor, { firstFrameTimeoutMs: 20 })),
+      }));
+      assert.equal(result.crashed, 1);
+      const [crash] = result.crashes;
+      assert.equal(crash.frame, 0);
+      assert.equal(crash.verdict, verdict);
+      assert.equal(crash.pc, "$0900");
+      assert.match(crash.notes[0], note);
+      assert.ok(!crash.notes.some((entry) => /already stopped/.test(entry)));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test("fuzz on the VICE driver: a hard reset before every run gives every run the same RAM outside the program", async () => {
+  const seen = { hard: [], soft: [] };
+  for (const hardReset of [true, false]) {
+    const dir = fuzzDir();
+    try {
+      const monitor = fakeMonitor();
+      await runFuzz(fuzzBase(dir, {
+        runs: 3,
+        createDriver: () => {
+          const driver = new ViceScenarioDriver(monitor, fuzzDriverOptions(monitor, { hardReset }));
+          const read = driver.observer.readMemory;
+          driver.observer.readMemory = async (address, length) => { const bytes = await read(address, length); if (address === 0xc000) seen[hardReset ? "hard" : "soft"].push(bytes[0]); return bytes; };
+          return driver;
+        },
+      }));
+      if (hardReset) assert.ok(monitor.log.indexOf("reset 1") >= 0 && monitor.log.indexOf("reset 1") < monitor.log.indexOf("boot"), "reset 1 comes before the boot");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  assert.deepEqual([...new Set(seen.hard)], [1], "hard reset: every run starts from a cleared RAM");
+  assert.ok(new Set(seen.soft).size > 1 || !seen.soft.includes(1), "without it the count of earlier runs shows");
+});
+
+test("c64_test fuzz through the tool: a clean run, a cancelled call and a rejected policy", async () => {
+  const dir = fuzzDir();
+  try {
+    const prg = path.join(dir, "g.prg");
+    const lbl = path.join(dir, "g.lbl");
+    fs.writeFileSync(prg, stubPrg);
+    fs.writeFileSync(lbl, "al C:080d .frame_tick\nal C:1000 .lives\n");
+    const args = {
+      op: "fuzz", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, seed: 5, runs: 2, framesPerRun: 6,
+      stateHash: [{ at: "lives", length: 1 }], softlockFrames: 6, outputDir: path.join(dir, "out"),
+    };
+    const fuzzMonitor = fakeMonitor();
+    const ok = await toolRegistry.invoke("c64_test", args, toolContext("vice", fuzzMonitor));
+    assert.equal(ok.isError, undefined, JSON.stringify(ok.content));
+    assert.equal(fuzzMonitor.log.filter((entry) => entry === "reset 1").length, 2, "the tool starts each of the 2 runs from a hard reset");
+    assert.equal(ok.structuredContent.data.crashes.length, 0);
+    const data = ok.structuredContent.data;
+    assert.equal(data.runsCompleted, 2);
+    assert.equal(data.cancelled, false);
+    assert.equal(data.survived, 2);
+    assert.equal(data.coverage.sampled, true);
+    assert.equal(data.inputDigest.length, 16);
+
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = await toolRegistry.invoke("c64_test", args, toolContext("vice", fakeMonitor(), { signal: controller.signal }));
+    assert.equal(cancelled.isError, undefined);
+    assert.equal(cancelled.structuredContent.data.cancelled, true);
+    assert.equal(cancelled.structuredContent.data.runsCompleted, 0);
+
+    const script = await toolRegistry.invoke("c64_test", { ...args, policy: { script: [{ frames: 3, joy2: ["fire"] }] } }, toolContext("vice", fakeMonitor()));
+    assert.equal(script.isError, true);
+    assert.match(script.content[0].text, /script policy/);
+    const big = await toolRegistry.invoke("c64_test", { ...args, runs: 1000, framesPerRun: 3000 }, toolContext("vice", fakeMonitor()));
+    assert.match(big.content[0].text, /2000000/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("run_scenario hard-resets only when asked to, as the replay of a fuzz failure does", async () => {
+  const dir = fuzzDir();
+  try {
+    const prg = path.join(dir, "g.prg");
+    const lbl = path.join(dir, "g.lbl");
+    fs.writeFileSync(prg, stubPrg);
+    fs.writeFileSync(lbl, "al C:080d .frame_tick\n");
+    const args = { op: "run_scenario", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, maxFrames: 5, timeline: [{ frame: 1, capture: { name: "a" } }] };
+    const soft = fakeMonitor();
+    await toolRegistry.invoke("c64_test", args, toolContext("vice", soft));
+    assert.ok(!soft.log.includes("reset 1"));
+    const hard = fakeMonitor();
+    await toolRegistry.invoke("c64_test", { ...args, hardReset: true }, toolContext("vice", hard));
+    assert.ok(hard.log.indexOf("reset 1") >= 0 && hard.log.indexOf("reset 1") < hard.log.indexOf("memSet 801 13"));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("VICE driver: clicksMax is rejected before the machine is touched, with the path of the field", async () => {
