@@ -20,7 +20,7 @@ SIDWave (YAML) → sidwave compiler → PRG or PSID → C64 / Ultimate / VICE pl
 
 - **Format name:** SIDWave
 - **File suffix:** `.sidwave.yaml` (or `.sid.yaml` for brevity)
-- **Version field:** `sidwave: 1.0`, `sidwave: 1.1`, `sidwave: 1.2`, `sidwave: 1.3`, `sidwave: 1.4`, or `sidwave: 1.5`
+- **Version field:** `sidwave: 1.0`, `sidwave: 1.1`, `sidwave: 1.2`, `sidwave: 1.3`, `sidwave: 1.4`, `sidwave: 1.5`, or `sidwave: 1.6`
 - **Schema file:** `sidwave.schema.json`
 - **Serialization:** YAML 1.2 or JSON
 
@@ -99,7 +99,9 @@ timeline:
 
 | Field | Meaning |
 | --- | --- |
-| `sidwave` | Format version: `1.0` (legacy), `1.1`, `1.2`, `1.3`, `1.4` or `1.5`. |
+| `sidwave` | Format version: `1.0` (legacy), `1.1`, `1.2`, `1.3`, `1.4`, `1.5` or `1.6`. |
+| `tables` | 1.6: named wave, pulse and filter tables (see "Named tables, references and jumps"). |
+| `tracks` | 1.6: one order list per voice instead of a timeline (see "Per-voice order lists"). |
 | `instruments` | Optional named instrument map. Voices may select an instrument; `lib:name` selects a built-in recipe. |
 | `speed` | Player calls per frame, from 1 to 4 (to 8 in 1.5; see "Speed up to 8"). |
 | `player` | 1.5: player options `soft_start`, `idle_writes` and `start` (see "Player options"). |
@@ -107,7 +109,7 @@ timeline:
 | `tuning` | 1.5: `cents` shift and exact `registers` per note (see "Tuning"). |
 | `title`, `author` | Written to the PSID header (Latin-1, 32 characters). |
 | `meter` | Quarter notes per bar. Defaults to 4. In 1.2 use `meter: 3` for 3/4. 1.3 also accepts time signatures (see SIDWave 1.3). |
-| `tempo` | Beats (quarter notes) per minute, 30–220. Default 100. |
+| `tempo` | Beats (quarter notes) per minute, 30–220 (30–900 in 1.6, which also accepts a frame grid). Default 100. |
 | `mode` | `PAL` (985248 Hz clock, 50.12 frames/s) or `NTSC` (1022727 Hz clock, 59.83 frames/s). Default `PAL`. |
 | `length_bars` | Optional song length. Shorter than the timeline truncates it; longer repeats the timeline from the start. Default: the sum of the timeline's bars. |
 | `global_fx` | `reverb_sim` and `filter_env`, described below. |
@@ -370,9 +372,9 @@ timeline:
 
 The compiler arranges the timeline into per-voice note events and encodes them as compact command streams (note, instrument, wait, gate-off, hard restart, portamento, legato, sustain, volume, filter ramp, loop). A 6502 player reads these streams on each call and computes per-frame effects itself.
 
-- **Hard restart:** two calls before a new attack the player clears the voice's gate bit and writes 0 to its attack/decay and sustain/release registers. Release 0 takes the envelope from any level to zero in 6 ms (Mapping the Commodore 64, `$D406`), well inside the 2 calls at normal speed (40 ms PAL, 33 ms NTSC). Rate 0 also sets the shortest envelope rate period (9 cycles), so at the next gate-on the SID's rate counter is below the new attack period. A rate counter above the new period would count on to 32768 and wrap before the envelope moves, delaying the attack by up to 32768 cycles (33 ms at the PAL clock) (the ADSR delay bug, reSID `envelope.h`, measured by Dag Lem by sampling ENV3 on a MOS SID). A note therefore sounds with the gate on until two calls before the next attack, so every note needs at least 3 calls (one sounding frame plus the hard restart). Entries shorter than 3 calls are rejected, which limits very short entries at fast tempos (for example 1/16 notes are fine at 220 BPM, 1/32 notes are not). A note that is cut to fewer than 3 calls by the end of a section is dropped.
+- **Hard restart:** two calls before a new attack the player clears the voice's gate bit and writes 0 to its attack/decay and sustain/release registers. Release 0 takes the envelope from any level to zero in 6 ms (Mapping the Commodore 64, `$D406`), well inside the 2 calls at normal speed (40 ms PAL, 33 ms NTSC). Rate 0 also sets the shortest envelope rate period (9 cycles), so at the next gate-on the SID's rate counter is below the new attack period. A rate counter above the new period would count on to 32768 and wrap before the envelope moves, delaying the attack by up to 32768 cycles (33 ms at the PAL clock) (the ADSR delay bug, reSID `envelope.h`, measured by Dag Lem by sampling ENV3 on a MOS SID). A note therefore sounds with the gate on until two calls before the next attack, so every note needs at least 3 calls (one sounding frame plus the hard restart). Entries shorter than 3 calls are rejected, which limits very short entries at fast tempos (for example 1/16 notes are fine at 220 BPM, 1/32 notes are not). This per-entry limit applies to scores before 1.2; see "Articulation and hard restart" for 1.2 and later. A note that is cut to fewer than 3 calls by the end of a section is dropped.
 - **Gate:** a rest releases the gate at its start, so the note decays with its release rate.
-- **Instruments:** each voice/pattern/effect combination becomes an instrument with its own ADSR, waveform, pulse settings, vibrato, arpeggio table, slide and filter routing (up to 63).
+- **Instruments:** each voice/pattern/effect combination becomes an instrument with its own ADSR, waveform, pulse settings, vibrato, arpeggio table, slide and filter routing (up to 63; 255 in SIDWave 1.6, see "More than 63 instruments").
 - **Memory:** the program loads at $0801 and must end below $D000 (about 50 KB). Very long, dense songs are rejected with a validation error rather than truncated. The player uses zero-page bytes $FB/$FC and restores them after every call.
 - **CPU time:** typical songs take 20–65 raster lines per frame (about 1,300–4,100 cycles at 63 cycles per PAL line). The worst case, all three voices starting notes with vibrato, slide, arpeggio, pulse sweep and filter ramp in the same frame, takes about 9,800 cycles (155 raster lines, half a PAL frame), mostly for the arithmetic that scales vibrato and slide to each note's pitch (an 8×8 multiply from a 1 KB table of squares).
 
@@ -658,6 +660,7 @@ voices:
 - Accent: `D5!` raises that note's level by the song's `accent` (default 3, range 0-8).
 - Glide: `/G2` is a portamento from the previous note, with the instrument's `portamento` or 3 frames.
 - Order: `[/]NOTE[!][@inst]`, for example `/G2!@bass`.
+- Object form: a groove note object accepts `accented: true` and `glide: true` (1.2 and later) as the equivalents of `!` and `/`, for notes that also need `len`, `level`, `portamento` or `slide_from`, for example `{ note: C5, len: 1.5, glide: true }`.
 - A kit key plays its instrument at C3 and is exempt from every transposition. A key that parses as a note, chord, rest or tie is rejected.
 
 ### Sequences, named sections and the timeline
@@ -723,7 +726,7 @@ sections:
 
 ### Articulation and hard restart
 
-Use slurs for phrases: attack at the start, legato inside. `lib:pad_slow` and `lib:wide_pwm_pad` default to `legato: true` and `hard_restart: { frames: 0 }` in 1.2. A hard restart now counts video frames (default 2) so it lasts the same at every `speed`: after the restart ADSR is written the envelope rate counter can need up to 32768 CPU cycles before the envelope moves (33.3 ms PAL), which 2 calls at `speed: 4` do not cover. The 1.2 player changes the gate before writing ADSR, so the restart rates still govern the rate counter when the gate rises. A gate-off shorter than 32768 cycles is accepted with `HR-SHORT`; `frames: 0` is the explicit soft re-gate. The minimum note length is the hard-restart frames plus 1 frame. `hard_restart: { test: true }` on bass and kick resets the oscillator phase at every attack.
+Use slurs for phrases: attack at the start, legato inside. `lib:pad_slow` and `lib:wide_pwm_pad` default to `legato: true` and `hard_restart: { frames: 0 }` in 1.2. A hard restart now counts video frames (default 2) so it lasts the same at every `speed`: after the restart ADSR is written the envelope rate counter can need up to 32768 CPU cycles before the envelope moves (33.3 ms PAL), which 2 calls at `speed: 4` do not cover. The 1.2 player changes the gate before writing ADSR, so the restart rates still govern the rate counter when the gate rises. A gate-off shorter than 32768 cycles is accepted with `HR-SHORT`; `frames: 0` is the explicit soft re-gate. The minimum note length is the hard-restart frames plus 1 frame. The minimum applies to the whole tied note: a short entry followed by `~` ties passes when the tied length reaches the minimum, so a groove grid of one or two frames can place notes frame by frame. `gate_off` and the target of `slide_from` are checked against the tied length as well. A note entry that the end of a section cuts below the minimum is dropped. `hard_restart: { test: true }` on bass and kick resets the oscillator phase at every attack.
 
 Layout overrides can set a SID's filter just as an explicit SID entry can.
 For example, `sids: { layout: ultisid8, overrides: { sid5: { model: "8580",
@@ -1016,8 +1019,8 @@ share. A `songs` list states the sharing.
 - Song 0 is the default. The document-level view (`ParsedSidwave.timeline`, `speed`, `song.tempo`) describes song 0.
 - Limit: songs times voice channels (3 per SID) is at most 255, because the song tables are indexed with one byte.
   With one SID that allows all 32 songs; with the eight SIDs of `ultisid8` it allows 10.
-- All songs share one instrument table, which is limited to 63 entries (an instrument used at different speeds or
-  detunings counts once for each variant).
+- All songs share one instrument table, which is limited to 63 entries (255 in SIDWave 1.6; an instrument used at
+  different speeds or detunings counts once for each variant).
 - A document with `songs` and a single song compiles to the same bytes as the same song written without `songs`.
 
 **Output.**
@@ -1476,6 +1479,518 @@ plays no note, and it cannot describe `$D418` at all.
 A wavetable step with `wave: none` writes a control register without waveform bits, with the `test`, `gate`, `ring` and
 `sync` flags of the step. Many players start a note with the test bit alone (`$09`); earlier versions require a waveform
 (`$41`). The construct requires `sidwave: 1.5`.
+
+## SIDWave 1.6
+
+A `sidwave: 1.6` document accepts everything that 1.5 accepts. A 1.6 document that uses no 1.6 construct compiles to
+the same PRG (with and without loop), PSID (every song) and game-image bytes as the same text declared as 1.5
+(test/sidwave16Parse, rule A: every committed score under `data/sound/examples`, `examples/game` and `test/fixtures`).
+Every 1.6 construct is rejected in an older document with an error that names the path and the version, for example
+`$.tables: tables requires sidwave: 1.6; the document declares sidwave: 1.5`. Error messages for documents below 1.6
+are otherwise unchanged.
+
+**What is new in 1.6.** Each item has its own section below with a reproducer, the design, an example and the player cost.
+
+- `set` on a tie or legato note changes ADSR, waveform, pulse width, vibrato or filter in the middle of a note.
+- Named `tables`, `{ use, step }` references and `jump` steps share and chain wave, pulse and filter tables.
+- Filter type `lowpass+bandpass`, per-step filter `route` and `voice3_off`.
+- Register-unit modulation: `vibrato.depth_reg`, `portamento: { add }` and `slide: { add, wrap }`.
+- Exact frame-grid tempo `tempo: { frames, row }`.
+- `tracks:`, one order list, loop point and tempo per voice.
+- Wavetable step `note: hold`.
+- Up to 255 instruments instead of 63.
+
+**Status.** The parser, the schema and the compiler accept and compile every construct below, and the player sections
+give their measured cycle and byte costs.
+
+The extensions close the gaps that stop SIDWave from representing what GoatTracker 2, SID Factory II, CheeseCutter,
+SID-Wizard, JCH NewPlayer, DMC, NinjaTracker and Hubbard- or Galway-style drivers express. Each construct extends an
+existing 1.x construct and reuses its field names, units and table shapes:
+
+| 1.6 construct | Extends or mirrors | Reused names and units |
+|---|---|---|
+| `{ note: "~", set: {...} }` | `~` tie token; per-note object `{ note, inst, vibrato, ... }` (1.3) | `adsr`, `pulse_width`, `vibrato` (instrument shapes); `wave`, `gate`, `ring`, `sync`, `test` (wavetable step); `cutoff`, `resonance`, `type` (filtertable step); `volume` (section `volume`) |
+| `tables:` with `wavetable`, `pulsetable`, `filtertable` maps | instrument `wavetable` / `pulsetable` / `filtertable` | the same step keys; mapping form `{ steps, loop, reset, wrap }` |
+| `{ use: name, step: n }` | timeline `{ use: chorus, ... }` | `use` |
+| step `{ jump: n }` / `{ jump: { use, step } }` | table `loop` (a jump at the end) | zero-based step index as in `loop` |
+| filter `type: lowpass+bandpass` | the existing type list | `+` combination naming |
+| filtertable step `route: [1, 3]` | `sids[].filter.route` | local channel numbers 1-3 |
+| filtertable step `voice3_off: true` | `gate_off` naming | snake_case boolean |
+| `vibrato.depth_reg` | `vibrato.depth` | register units as in pulse `add`; `rate` stays in Hz |
+| `portamento: { add: N }` | `portamento: N` | `add` = delta per frame, as in `pulsetable`/`filtertable` |
+| `slide: { add: N, wrap? }` | `slide: { depth, speed }` | `add`; `wrap` as on 1.5 pulse tables |
+| `tempo: { frames: [...], row }` | `tempo: N`, section `tempo: { to }`, `swing_unit` | frames (1.2 time unit), beats |
+| `tracks:` | `songs[].timeline` replacing `timeline`; layer sequences `"a*3 f"`; `loop_to` | sequence syntax, `loop_to`, `+N` transposition |
+| wavetable `note: hold` | wavetable `note: '+N'` / `C5` / 1.5 `reg` | `note` |
+
+These keys are reserved in 1.6 and rejected with "is reserved for a later SIDWave version": a wavetable step `set`,
+the instrument fields `detune` and `keytrack`, `global_table.sid`, and `global_table` together with `songs`.
+
+A library file may declare `sidwave: 1.6`. Its 1.6 constructs are accepted only when the importing score declares 1.6.
+A 1.6 library may also have `tables`. Every `use` target in a library (an instrument table reference, a `jump` to
+another table and the table references of `set` in its patterns) names an instrument or a table of that library, or an
+item of one of its own imports. The import qualifies the target as `<as>.<name>`, like the library's instruments, and
+adds the instruments and tables it refers to, transitively, to the score. A target that the library does not define is an
+error that names the library: `use "<x>": the library <name> defines no instrument or <kind> named "<x>"`.
+
+In 1.6 the tempo range is 30 to 900 BPM, for a number tempo and for the tempo that a frame grid implies (see "Exact
+frame-grid tempo"). The upper limit admits a grid of one frame per sixteenth (`tempo: { frames: [1] }`, about 752 BPM
+on PAL and 897 BPM on NTSC). Documents below 1.6 keep the range of 30 to 220 BPM.
+
+### Mid-note changes: `set` on a tie
+
+**Reproducer.** A GoatTracker 2 note that holds for four rows while command `5xx` lowers the attack/decay on row 2
+and command `Cxx` moves the cutoff on row 3. The note is not retriggered.
+
+**Why 1.5 cannot express it.** A tie continues the note unchanged. Any change of ADSR, waveform, pulse width,
+vibrato or filter needs a new note, which retriggers the gate, or a table, which belongs to the instrument and runs
+from the attack.
+
+**Evidence.** Every tracker listed above has commands that change a held note: GoatTracker `4xy`-`Dxx`, the SID
+Factory II and CheeseCutter command tables, SID-Wizard small and big FX, JCH NewPlayer and DMC sound-change commands.
+The importers drop these commands today.
+
+**Design.** A groove entry in object form with `note: "~"` and a `set` mapping:
+
+```yaml
+sidwave: "1.6"
+title: Set on a tie
+tempo: 120
+instruments:
+  lead: { waveform: pulse, adsr: [0, 4, 12, 3], pulsetable: [{ set: 0.25 }, { add: 20, frames: 8 }, { add: -20, frames: 8 }] }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a:
+        length: 0.25
+        groove:
+          - C4
+          - "~"
+          - { note: "~", set: { adsr: [0, 9, 4, 4], vibrato: { depth: 0.3, rate: 6 } } }
+          - { note: "~", set: { wave: saw, pulsetable: { use: lead, step: 1 } } }
+          - { note: "~", set: { cutoff: 900, resonance: 12, type: lowpass+bandpass, route: [1, 2] } }
+          - { note: "~", set: { vibrato: false, slide: { add: -24 } } }
+          - { note: G4, legato: true, set: { portamento: { add: 40 } } }
+          - "~"
+timeline:
+  - { bars: 1, layers: { v1: a*2 } }
+```
+
+| Field | Shape | Effect at the start of the entry |
+|---|---|---|
+| `adsr` | `[a, d, s, r]` 0-15 | Writes AD and SR. Section level scaling is not applied. |
+| `wave` | wavetable-step waveform, including `none` | Replaces the waveform bits until the next wavetable step that sets `wave` (a step that only changes the pitch keeps it), or the next attack. |
+| `gate`, `ring`, `sync`, `test` | booleans as on a wavetable step | As on a wavetable step. `gate: false` releases without ending the note's tables. |
+| `pulse_width` | fraction or 1-4094 (0 allowed) | Sets the width. A running pulse table continues from this width. |
+| `vibrato` | instrument vibrato mapping (`depth` or `depth_reg`, `rate`, `delay`, `fade`) or `false` | Replaces or stops the vibrato. `delay` counts from this entry. |
+| `slide` | `{ add, wrap }` or `false` | Starts or stops a continuous slide. |
+| `portamento` | `{ add }` | Only on a legato note, which has a pitch change. |
+| `wavetable`, `pulsetable`, `filtertable` | `{ use: <instrument or table>, step: n }` | Moves the voice's running table to that position. |
+| `cutoff`, `resonance`, `type`, `route`, `voice3_off` | filtertable-step shapes | Writes the SID filter. A running filter table continues from the new cutoff. |
+| `volume` | 0-15 | Writes the chip volume immediately, without the slew. |
+
+At least one field is required. A pitch change uses the existing legato: `{ note: G4, legato: true, set: {...} }`
+applies `set` after the pitch change. A tie in object form must carry `set` and has no other fields. `set` takes effect
+at the first player call of the entry and changes register and modulator state only. It never retriggers the gate or
+the ADSR, and it never restarts a table that it does not name. The change lasts until the next attack on the voice.
+A tie after a rest is a rest, so `set` there is an error.
+
+Errors, at the path of the groove entry: `set is allowed on a tie ("~") or a legato note; a new note takes these values
+from its instrument`, `set needs at least one field`, `set.<field>: unknown field; allowed: ...`,
+`set.wavetable.use: no instrument or table named "<x>" has a wavetable`, `set.wavetable.step: <n> is past the last step
+(<m>)`, `set on a tie after a rest: there is no sounding note`, and `set.portamento needs a pitch change; use it on a
+legato note`.
+
+**Rejected alternative.** A separate effect column per pattern, as in trackers. It would give two ways to change a
+note (columns and ties) and does not fit the per-entry groove.
+
+**Player.** A stream opcode `SET` (`$EE`) with a field mask, followed by the field bytes. The handler and each field's
+code are assembled only when a voice stream contains a SET with that field. The encoding is
+`$EE mask [inst] [ad sr] [and or] [pwlo pwhi] [fmask [cutlo cuthi] [res] [type]]`; the player handles the mask bits
+from bit 0 upwards and reads the operands in the same order:
+
+| Bit | Operand bytes | Effect |
+|---|---|---|
+| 0 | instrument index | Selects an instrument variant that the compiler builds from the instrument in effect: the replaced `vibrato`, `slide`, table or held filter values. The next attack selects its own instrument again. |
+| 1 | AD, SR | `adsr`. |
+| 2 | AND mask, OR value | `wave`, `gate`, `ring`, `sync`, `test` on the control register. With a wavetable the override is applied to every table step until a step that sets `wave` starts (steps that only change the pitch keep it); the gate part lasts until the next attack. |
+| 3 | width low, high | `pulse_width`. |
+| 4 | none | Restarts the vibrato of the selected instrument: delay, phase, amplitudes from the current note. |
+| 5 | none | Starts the selected instrument's wavetable at its first step (`set.wavetable`; the reference is linearised from its `step`). |
+| 6 | none | Starts the selected instrument's pulse table at its first step. |
+| 7 | filter mask | Bit 0: cutoff (2 bytes, 0-2047), bit 1: resonance << 4, bit 2: type bits, bit 3: start the selected instrument's filter table. |
+
+`cutoff`, `resonance` and `type` on a note whose filter table runs write the table's state, and the table continues
+from the new values. Without a running filter table, and whenever `route` or `voice3_off` is given, the compiler
+builds a one-step filter table from the fields, and the voice plays it; it holds the values, and a filter table that
+ran before stops. A field that is not given takes the value of the SID's 1.x filter (`filter_env` cutoff, type and
+resonance; without `filter_env` cutoff 1024, no type bits and resonance 8), so `set: { resonance: 12 }` changes only
+the resonance. `set.adsr` and `set.gate` on an entry that starts at or after the note's gate-off or hard-restart call
+are a compile error that names the entry. `set.route` and `set.voice3_off` cannot be combined with `set.filtertable`. `volume` compiles to
+the existing `SETVOL` command. `slide: false` stops the slide where it is. `set.vibrato` needs a depth field and a rate.
+A `set` on a tie that follows a rest across a pattern boundary is the compile error
+`set on a tie after a rest: there is no sounding note`.
+
+### Named tables, references and jumps
+
+**Reproducer.** A GoatTracker 2 song in which three drum instruments share one wavetable tail through a `$FF xx` jump,
+and the lead instrument starts its pulse table at row 1 of a table that another instrument starts at row 0.
+
+**Why 1.5 cannot express it.** Every instrument owns its tables. A table runs from step 0 and has one `loop` at its end;
+there is no jump inside a table, no jump into another table and no way to share a table between instruments.
+
+**Evidence.** GoatTracker wave, pulse and filter tables with jumps and pointers; SID Factory II, CheeseCutter and JCH
+tables shared by instruments; SID-Wizard tables with jumps; NinjaTracker and DMC tables.
+
+**Design.**
+
+```yaml
+sidwave: "1.6"
+title: Shared tables
+tempo: 120
+tables:
+  wavetable:
+    drum_body: { steps: [ { wave: noise, note: C6 }, { wave: pulse, note: C3 }, { jump: { use: tail, step: 0 } } ] }
+    tail: { loop: 0, steps: [ { note: "+0", frames: 2 }, { note: "+12", frames: 2 } ] }
+  pulsetable:
+    lead_pw: { steps: [ { set: 0.25 }, { add: 20, frames: 8 }, { add: -20, frames: 8 }, { jump: 1 } ] }
+instruments:
+  kick: { adsr: [0, 9, 0, 0], wavetable: { use: drum_body } }
+  lead: { waveform: pulse, pulsetable: { use: lead_pw, step: 1 } }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { groove: "C4 E4 G4 E4" } } }
+  - { id: 2, instrument: kick, patterns: { k: { groove: "C3 - C3 -" } } }
+timeline:
+  - { bars: 2, layers: { v1: a, v2: k } }
+```
+
+`tables` has up to three maps, named like the instrument fields. Each entry has the mapping shape of the instrument
+table (`steps` and `loop`, and `reset` for pulse and filter tables, `wrap` for pulse tables) and the same step keys. A
+table name may not also be an instrument name. An instrument field may be `{ use: name, step: n }`; `step` defaults to 0.
+`name` is a table of the same kind, or an instrument whose table of that kind is used, also through a chain of
+instruments. The instrument's own `loop` does not apply to a reference. A step `{ jump: n }` continues at step `n` of
+the same table; `{ jump: { use, step } }` continues in another table of the same kind. A jump step has no other field
+and takes no time, as a loop does. `loop` remains the jump after the last step.
+
+Errors: `jump to <n>: the table has <m> steps`, `jump cycle without a timed step: a loop must contain at least one step
+with frames or calls`, `use "<x>": no <kind> named "<x>"`, `use "<x>": the references form a cycle`, and
+`the name "<x>" is also an instrument`.
+
+**Rejected alternative.** Copying the shared steps into each instrument. That is what importers do today; it loses the
+structure and multiplies the steps.
+
+**Player.** None. The compiler linearises every reference into the existing per-instrument table (a prefix and one
+loop, which is always possible because tables have no conditions). From the start step it follows the steps in playing
+order, through every jump and the table's `loop`; the first step that it reaches a second time becomes the loop
+target. A table that ends without a loop also ends in the linearised table (a wavetable holds its last step). The loop
+of a linearised wavetable becomes the instrument's `loop`. A pulse or filter table keeps the `reset` of the table it
+starts in. A jump into a pulse table whose `wrap` differs, or into a pulse or filter table whose `reset` differs, is
+an error, because a linearised table has one `wrap` and one `reset`.
+
+The instruments then hold plain 1.5 tables, so a score compiles to the same player and the same bytes as the score
+with every table written out (test/sidwave16Compile compares the two traces call by call). There is no cycle or byte
+cost beyond the written-out steps; a step that two instruments share is stored once for each of them. The limit of
+255 steps per table kind applies after linearisation.
+
+Errors at compile time: `after linearisation the <kind> tables need <n> steps; the player holds 255` (for one
+linearised table), `the jump into "<x>" joins tables with different wrap; a linearised pulse table has one wrap` and
+`the jump into "<x>" joins tables with different reset; a linearised <kind> has one reset`.
+The existing check `<kind> data exceeds 255 steps` still applies to the sum of the tables of all instruments that play.
+
+### Filter: low-pass + band-pass, per-step routing and voice-3 mute
+
+**Reproducer.** A GoatTracker filter table row `$B0` (low-pass + band-pass) that also routes voices 1 and 3 through the
+filter, and a Hubbard-style tune that sets `$D418` bit 7 to mute voice 3 while it modulates the filter.
+
+**Why 1.5 cannot express it.** The filter types do not include `$30`; the routing of a filter table follows the voice
+that plays it; and no construct writes the voice-3 mute bit.
+
+**Evidence.** GoatTracker filter table rows `$80`-`$F0`; the SID Factory II, CheeseCutter and JCH filter tables with a
+routing mask; SID-Wizard filter control; Hubbard and Galway voice-3-off effects.
+
+**Design.** `type: lowpass+bandpass` (`$30`) is accepted wherever a filter type is accepted: filtertable steps,
+`global_fx.filter_env` and `set`. A filtertable step may set `route: [1, 3]`, the local channels of the SID routed
+through the filter (`$D417` low nibble); it carries forward like `resonance`. A filtertable step may set
+`voice3_off: true` or `false` (`$D418` bit 7). `voice3_off` is state of the SID, not of the voice: it defaults to
+false and keeps its value until a filtertable step changes it.
+
+```yaml
+sidwave: "1.6"
+title: Filter routing
+tempo: 120
+instruments:
+  pad:
+    waveform: saw
+    filtertable: [ { cutoff: 300, resonance: 10, type: lowpass+bandpass, route: [1, 3], voice3_off: true }, { add: 12, frames: 4 } ]
+voices:
+  - { id: 1, instrument: pad, patterns: { a: { groove: "C3 ~ ~ ~" } } }
+timeline:
+  - { bars: 1, layers: { v1: a } }
+```
+
+Errors: `route lists channel <n>; channels are 1 to 3` and `route lists a channel more than once`.
+
+**Rejected alternative.** A separate routing table. The routing changes together with the cutoff and resonance in every
+tracker that has it, so it belongs in the filter-table step.
+
+**Player.** The route and voice-3 code is added to the filter-table code only when a table uses it.
+
+`route` belongs to the voice. A note start clears it, as it resets the resonance and the type. While a filter table
+runs, the player writes `$D417` from the table route once a step has set one. Otherwise it uses the 1.x routing: the
+voices that run a filter table, or the static route of `filter.owner`.
+
+`voice3_off` belongs to the SID. The player keeps it in bit 7 of the SID's volume byte, which starts at 0. A step with
+`voice3_off` sets or clears the bit. A note start does not change it, and a volume change keeps it. Every `$D418`
+write includes the volume byte: the filter-table path, the static filter path, the write of a SID without a filter
+and the soft-volume ramp. The bit therefore holds through rests, after the table ends, and on voices without a filter
+table. When several voices run tables with `voice3_off` on the same SID, the step that the player runs last in a call
+wins (voices run in order 1, 2, 3).
+
+`lowpass+bandpass` is the type bits `$30`. The player writes it like any other type, at no extra cost.
+
+Costs, measured on the bundled 6502 emulator with three voices that run filter tables of three steps. Each extension
+is assembled only when a step uses it (test/sidwave16Compile).
+
+| Extension | Player code | Data | Worst play call |
+|---|---|---|---|
+| `route` | 20 bytes (26 with `filter.owner`) | 1 byte per filter step and 1 byte per channel | +63 cycles (+31 with `filter.owner`) |
+| `voice3_off` | 26 bytes | 1 byte per filter step | +66 cycles (+22 with `filter.owner`) |
+| both | 46 bytes | 2 bytes per filter step and 1 byte per channel | +134 cycles |
+
+The compiler's cycle estimate charges 32 cycles for `route` and 28 cycles for `voice3_off` per channel whose
+instruments use them.
+
+### Modulation in register units
+
+**Reproducer.** A GoatTracker speed-table vibrato with an absolute depth of 40 frequency units, and a `1xx` slide of
+24 units per frame.
+
+**Why 1.5 cannot express it.** Vibrato depth is in semitones, portamento is a number of calls and `slide` reaches a
+target interval. A depth or a slide that is constant in register units changes in semitones with the note and cannot
+be written exactly.
+
+**Evidence.** GoatTracker absolute speed-table vibrato and `1xx`/`2xx`/`3xx`; the SID Factory II, CheeseCutter and JCH
+slide and vibrato commands; Hubbard vibrato, which is based on the frequency difference to the next note.
+
+**Design.**
+
+- `vibrato.depth_reg: N` (1-4095) replaces `depth`; the two exclude each other. The triangle swings by plus or minus N
+  frequency register units. `rate` (Hz), `delay` and `fade` (frames) keep their meaning. A per-note vibrato merges
+  over the instrument's or pattern's as in 1.3, and its depth field replaces the other one: a note with `depth_reg`
+  drops the instrument's `depth`, and a note with `depth` drops its `depth_reg`.
+- `portamento: { add: N }` (1-65535) is accepted wherever `portamento: N` is. The frequency moves N units per frame
+  toward the target and stops on it. `portamento: N` keeps its meaning (N calls).
+- `slide: { add: N, wrap: false }` is accepted wherever `slide` is, and in `set`. N is -32768 to 32767 and not 0. It is
+  added to the frequency every frame for the rest of the note; the result clamps to 0-65535, or wraps with
+  `wrap: true`. It excludes `depth` and `speed`, and `wrap` without `add` is an error.
+
+```yaml
+sidwave: "1.6"
+title: Register units
+tempo: 120
+instruments:
+  lead: { waveform: saw, vibrato: { depth_reg: 40, rate: 6.157 }, portamento: { add: 120 } }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a: { groove: [ C4, { note: E4, legato: true }, G4, "~" ], fx: { slide: { add: 24 } } }
+timeline:
+  - { bars: 1, layers: { v1: a } }
+```
+
+**Rejected alternative.** Converting register units to semitones at import. The result depends on the note and is not
+exact.
+
+**Player.** A register-unit vibrato and a free slide, each assembled only when an instrument (or a `set` variant)
+uses it. `portamento: { add }` needs no new code.
+
+- `depth_reg`: the quarter period is `q = round(calls per second / (4 × rate))` calls, at most 127. The offset starts
+  at 0 and moves by `N / q` per call in 16.8 fixed point, rounded to the nearest unit, and it is set to exactly `+N` or
+  `-N` at the end of each quarter. So `depth_reg: 40` at a rate of fps/24 gives the offsets 0, 7, 13, 20, 27, 33, 40, 33,
+  ... with peaks of ±40 every 12 calls (test/sidwave16Player). A step that is not a whole number is therefore accepted.
+  The vibrato waits for `delay`; `fade` together with `depth_reg` is an error. The offset is added to the note
+  frequency and clamped to 0-65535; like the semitone vibrato it does not apply on wavetable steps with a pitch.
+- `portamento: { add: N }` compiles to the existing PORTAMENTO command with a step of exactly N units per call. The
+  remaining offset clamps at zero, so the glide ends exactly on the target note. A glide that needs more than 255 calls
+  is an error.
+- `slide: { add: N }` keeps a 24-bit offset per voice that grows by N each call from the second call of the note. It is
+  added after the pitch, the vibrato and the wavetable; without `wrap` the result clamps and the offset stops growing
+  while it clamps, with `wrap` the frequency wraps modulo 65536. A note start clears it, a legato note keeps it.
+
+`delay` counts frames, as the 1.x vibrato `delay` does (the compiler multiplies it by `speed`), also for `depth_reg`
+and `set.vibrato`. The `add` values count player calls and are not scaled by `speed`.
+
+### Exact frame-grid tempo
+
+**Reproducer.** A GoatTracker song with funk tempo 6/5: the rows alternate between 6 and 5 frames.
+
+**Why 1.5 cannot express it.** `tempo` is in BPM and the compiler rounds note onsets to frames. A tempo of 6/5 frames
+per row has no BPM that reproduces the alternation, and `swing` scales the beats rather than counting frames.
+
+**Evidence.** GoatTracker funk tempo (song tempo and the `E` command); SID Factory II and CheeseCutter tempo tables;
+SID-Wizard tempo programs; JCH and DMC frame speeds.
+
+**Design.** `tempo` accepts `{ frames: [f1, ..., fn], row: r }` at the top level, in sections, in timeline entries, in
+songs and in tracks. `frames` has 1 to 16 integers from 1 to 255; `row` is in beats and defaults to 0.25. Row k starts
+at the sum of `frames[i mod n]` for i < k, counted from the start of the entry, in video frames multiplied by `speed`.
+The BPM for reports and exports is `60 × fps × row / mean(frames)`; it must lie in the 1.6 tempo range of 30 to 900
+BPM, like a number tempo. A frame grid excludes `swing` and `tempo: { to }`
+in the same entry, and `row` must divide every pattern length played under it. A section without its own tempo plays
+on the grid of the document or song; a section with a number tempo leaves the grid.
+
+```yaml
+sidwave: "1.6"
+title: Funk tempo
+tempo: { frames: [6, 5], row: 0.25 }
+voices:
+  - { id: 1, instrument: lib:bass_pluck, patterns: { a: { length: 0.25, groove: "C3 C3 G2 C3" } } }
+sections:
+  fast: { bars: 1, tempo: { frames: [3] }, layers: { v1: a*4 } }
+timeline:
+  - { bars: 1, layers: { v1: a*4 } }
+  - fast
+```
+
+Errors: `tempo.row <r> does not divide the pattern length <l> of <path>`, `tempo.frames and swing exclude each other`
+and `choose a tempo ramp { to } or a frame grid { frames, row }`.
+
+**Rejected alternative.** A separate `speed_table` field. A frame grid is another way to give the tempo, so it is a form
+of `tempo` and uses its existing places.
+
+**Player.** None. The grid is applied when the streams are compiled, so it costs no player bytes or cycles. Every
+timeline entry starts the program at row 0, and so does the loop target. An entry without a tempo of its own plays on
+the grid of the document or the song. An entry with a number tempo or a ramp keeps the BPM timing and starts where
+the previous entry ends. The hold of `end` continues the grid of the last entry. In the emulator trace of
+`test/fixtures/sidwave-1.6/frame_grid.yaml` (`frames: [11, 10]`, `row: 0.5`, 143.2 BPM) the frequency changes at play
+calls 0, 11, 21, 32, 42 and so on, and the song loops after 168 calls (test/sidwave16Compile).
+
+### Per-voice order lists
+
+**Reproducer.** A JCH or SID Factory II song in which voice 1 loops after 3 patterns, voice 2 after 4 and voice 3 after
+1, with patterns of different lengths.
+
+**Why 1.5 cannot express it.** The timeline is bar-synchronous: every section has one length for all voices, and the
+song loops all voices to the same point.
+
+**Evidence.** JCH and SID Factory II per-track order lists with independent loops; CheeseCutter and SID-Wizard track
+lists; DMC sequences; Hubbard per-voice tracks with transposition; GoatTracker order lists with a restart position per
+channel.
+
+**Design.** `tracks` replaces `timeline`, `sections`, `loop_to`, `end` and `length_bars`, and excludes them and `songs`.
+A song may have `tracks` instead of `timeline`. Each key is a voice key as in `layers`. `play` uses the 1.2 sequence
+syntax (refs, `+N`/`-N`, `*count`, `-` for one bar of silence, `( ... )*count`), and each ref plays its pattern once for
+its natural length, which need not be whole bars. `loop_to` (a 1-based item of the expanded list, or a pattern name) is
+where the voice continues after its last item; the default is 1. `loop: false` plays the list once and then silences
+the voice. A track may set its own `tempo`, a number or a frame grid.
+
+```yaml
+sidwave: "1.6"
+title: Order lists
+tempo: { frames: [6] }
+voices:
+  - { id: 1, instrument: lib:lead_pwm, patterns: { intro: { groove: "C4 D4 E4 F4" }, a: { length: 0.5, groove: "G4 E4" }, b: { groove: "C5" } } }
+  - { id: 2, instrument: lib:bass_pluck, patterns: { bass: { groove: "C2 ~ G1 ~" } } }
+  - { id: 3, instrument: lib:hat, patterns: { drums: { length: 0.5, groove: "C3 C3" } } }
+tracks:
+  v1: { play: "intro a*3 a+5 b", loop_to: 2 }
+  v2: { play: "bass*4", tempo: { frames: [3] } }
+  v3: { play: "drums" }
+```
+
+Section `level`, `levels`, `volume` and filter offsets are not available in tracks; use `set.volume`, `set` filter
+fields and note levels. The song duration is the first pass of the longest track.
+
+A frame grid runs continuously over the items of a track and restarts once at the loop target. Modulation that is
+chip-wide (`sids[].filter.filter_mod`) is started by one track per SID, the track with the longest loop period (the
+lowest voice on a tie), and so follows that track's loop. Voices that copy another voice in song time (`echo`,
+`unison`, `follow`, `center`), `source_note` instruments and sample voices are not available in tracks.
+
+Errors: `tracks and timeline exclude each other` (also for `sections`, `songs`, `loop_to`, `end` and `length_bars`),
+`no voice <n> is declared`, `item <n> of <m>`, `no item of play is the pattern "<x>"` and
+`a fade is not available in tracks`.
+
+**Rejected alternative.** Sections with per-voice lengths. They would keep the bar grid that the order lists do not
+have.
+
+**Player.** The player already loops each voice stream to its own offset; no change is expected.
+
+### Wavetable step `note: hold`
+
+**Reproducer.** The first frame of a GoatTracker, CheeseCutter or SID Factory II note, in which the player sets the new
+waveform but writes the new note's frequency one frame later.
+
+**Why 1.5 cannot express it.** Every wavetable step writes a frequency: the note, an offset, an absolute note or `reg`.
+
+**Design.** `{ note: hold }`, with `wave`, the flags and `frames` or `calls` if needed, keeps the frequency register from
+before the step. On the first step of an attack this is the previous note's pitch. It cannot be combined with
+`slide_to` or `reg`.
+
+```yaml
+sidwave: "1.6"
+title: Held pitch
+tempo: 120
+instruments:
+  lead: { wavetable: [ { note: hold, wave: pulse }, { note: "+0", wave: pulse } ] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { groove: "C4 E4 G4 C5" } } }
+timeline:
+  - { bars: 1, layers: { v1: a } }
+```
+
+**Player.** Wavetable mode 4. Each call stores the frequency that it writes; a `hold` step writes the stored value
+again and skips the pitch, the vibrato and the slide. The store and the mode test are assembled only when a step uses
+`hold`. Before the first note of a voice the stored frequency is 0.
+
+### Cost of the 1.6 player features
+
+Measured on the bundled 6502 emulator (`test/helpers/sidwaveEmulator.mjs`) with three voices that play the same
+instrument (wavetable, pulse table and filter table) on PAL; "bytes" is the PRG growth including code, instrument
+columns, stream bytes and per-voice state. "Set call" is the growth of the call that executes the SET on all three
+voices, including the stream read that follows it.
+
+| Feature | Bytes | Worst play call | Set call | Estimate per voice |
+|---|---|---|---|---|
+| `depth_reg` vibrato | +276 | +440 | | 150 per call |
+| `slide: { add }` | +141 | +322 | | 120 per call |
+| `note: hold` | +37 | -121 (a held step skips the pitch) | | 40 per call |
+| `portamento: { add }` | +529 (PORTAMENTO command) | +1841 | | as `portamento: N` |
+| `set.adsr` | +166 | | +795 | 200 + 30 (instrument) + 70 |
+| `set.wave` and flags | +248 | +213 | +1074 | + 160; with a wavetable also 75 per call for the override |
+| `set.pulse_width` | +172 | | +827 | + 80 |
+| `set.vibrato` (`depth`) | +1796 | +2249 | +4118 | + 1200 |
+| `set.vibrato` (`depth_reg`) | +534 | +236 | +1328 | + 1200 |
+| `set.wavetable` | +136 | | +753 | + 60 |
+| `set.pulsetable` | +131 | | +968 | + 130 |
+| `set` cutoff, resonance, type on a running table | +208 | +614 | +1310 | + 280 |
+| `set.filtertable` | +193 | +8 | +1280 | + 280 |
+| `set` filter values with `route` (held table) | +319 | +63 | +1424 | + 280 |
+| `set.volume` | +72 | | +558 | as SETVOL |
+| all fields at once | +2033 | +4141 | +6010 | |
+
+`estimatePlayerCycles` charges the per-call costs for each voice whose instruments or `set` variants use the feature,
+and `200` cycles plus the field costs for each SET; a test checks that the estimate bounds every measured call.
+
+### More than 63 instruments
+
+**Reproducer.** A GoatTracker 2 or SID Factory II song with more than 63 instruments, or a score whose voice, pattern
+and effect combinations make more than 63 compiled instruments.
+
+**Why 1.5 cannot express it.** The stream command INST is `$60` plus the instrument index, so a stream can select only
+the indices 0 to 63. Index 0 is the player's neutral placeholder, which leaves 63 instruments.
+
+**Design.** No new syntax. In 1.6 the compiled instrument table holds up to 255 entries. The error for more is
+`more than 255 distinct voice/pattern/effect combinations; reuse patterns or effects`; below 1.6 the limit and the
+error stay at 63.
+
+**Player.** The indices 64 to 255 are selected with the two-byte command INSTX (`$EF nn`). The compiler emits it only
+for those indices and adds its handler only when a stream uses it, so a score with at most 63 instrument entries keeps
+its bytes. The handler takes 9 bytes, and the command table grows to 16 entries (2 bytes for each entry added). Each
+selection of an index from 64 takes 2 stream bytes instead of 1, and the play call that reads it takes 59 cycles more
+than one that reads INST (measured on the bundled 6502 emulator). The emulator trace of
+`test/fixtures/sidwave-1.6/many_instruments.yaml` shows the attack/decay value of each of its 70 instruments at the
+note that selects it (test/sidwave16Compile).
 
 ## Playable examples
 

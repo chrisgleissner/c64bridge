@@ -151,7 +151,7 @@ test("formats that need a driver file are written only with driverPath", async (
   assert.deepEqual(fs.readFileSync(driver), cheeseCutterStub());
 });
 
-test("sids keeps the fourth channel of a module, and applies to MOD input only", async () => {
+test("sids keeps the fourth channel of a module, and applies to MOD, MIDI and MusicXML input only", async () => {
   const module = modFile();
   // Channels 3 and 4 play a note on every fourth row as well.
   for (let row = 0; row < 64; row += 4) for (const channel of [2, 3]) module.set([0x01, 0xac, 0x10, 0], 1084 + (row * 4 + channel) * 4);
@@ -161,7 +161,7 @@ test("sids keeps the fourth channel of a module, and applies to MOD input only",
   const two = await ok({ op: "convert", inputPath: input, to: "sidwave", sids: 2, outputPath: at("four-2.yaml") });
   assert.ok(!/Channels 4 are not imported/.test(JSON.stringify(two.losses)), JSON.stringify(two.losses));
   assert.equal(parseSidwave(fs.readFileSync(two.outputPath, "utf8")).voices.length, 4);
-  await rejected({ op: "convert", sidwave: SCORE, to: "midi", sids: 2 }, /MOD input/);
+  await rejected({ op: "convert", sidwave: SCORE, to: "midi", sids: 2 }, /only for MOD, MIDI and MusicXML input/);
   await rejected({ op: "play", sidwave: SCORE, sids: 2 }, /sids applies to a MOD file only/);
 });
 
