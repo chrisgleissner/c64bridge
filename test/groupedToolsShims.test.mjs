@@ -9,7 +9,7 @@ import { metaModule } from "../src/tools/meta/index.js";
 import { ToolUnsupportedPlatformError, ToolValidationError } from "../src/tools/errors.js";
 import { getPlatformStatus, setPlatform } from "../src/platform.js";
 import { installProcessDiagnostics, writeDiagnosticEvent } from "../src/diagnostics.js";
-import { createLogger, tmpPath } from "./meta/helpers.mjs";
+import { createLogger, tmpPath, withPetsciiMarker } from "./meta/helpers.mjs";
 
 const originalPlatform = getPlatformStatus().id;
 const isVice = (process.env.C64_MODE ?? "").toLowerCase() === "vice";
@@ -1606,7 +1606,7 @@ test("c64_graphics render_petscii_text delegates to shared handler", async () =>
   };
 
   const ctx = {
-    client: stubClient,
+    client: withPetsciiMarker(stubClient),
     rag: {},
     logger: {
       debug() {},
@@ -1734,7 +1734,7 @@ test("c64_graphics render_bitmap imports images and delegates to displayBitmap",
 
   const calls = [];
   const ctx = {
-    client: {
+    client: withPetsciiMarker({
       async displayBitmap(prepared, options) {
         calls.push({ prepared, options });
         return {
@@ -1755,7 +1755,7 @@ test("c64_graphics render_bitmap imports images and delegates to displayBitmap",
           },
         };
       },
-    },
+    }),
     rag: {},
     logger: {
       debug() {},

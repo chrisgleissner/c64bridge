@@ -6,6 +6,7 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
+import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import { createSocket, type Socket } from "node:dgram";
@@ -4012,7 +4013,8 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
       ln += 10;
     });
   }
-  lines.push(`${ln} GETA$:IFA$=""THEN${ln}:END:REM wait for key then end`);
+  // The POKE is the host's completion marker: it runs after the last PRINT.
+  lines.push(`${ln} POKE${PETSCII_DONE_ADDRESS},${PETSCII_DONE_VALUE}:GETA$:IFA$=""THEN${ln}:END:REM wait for key then end`);
   return lines.join("\n");
 }
 

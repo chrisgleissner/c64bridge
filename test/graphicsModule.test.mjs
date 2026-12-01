@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { Jimp } from "jimp";
 import { graphicsModule } from "../src/tools/graphics.js";
+import { withPetsciiMarker } from "./meta/helpers.mjs";
 
 function createLogger() {
   return {
@@ -86,12 +87,12 @@ test("render_sprite rejects invalid sprite definition", async () => {
 test("render_petscii_text delegates to client", async () => {
   const calls = [];
   const ctx = {
-    client: {
+    client: withPetsciiMarker({
       async renderPetsciiScreenAndRun(payload) {
         calls.push(payload);
         return { success: true, details: { lines: 3 } };
       },
-    },
+    }),
     logger: createLogger(),
   };
 
@@ -112,12 +113,12 @@ test("render_petscii_text delegates to client", async () => {
 test("render_petscii_art generates art and uploads program", async () => {
   const uploads = [];
   const ctx = {
-    client: {
+    client: withPetsciiMarker({
       async uploadAndRunBasic(program) {
         uploads.push(program);
         return { success: true, details: { programLength: program.length } };
       },
-    },
+    }),
     logger: createLogger(),
   };
 
@@ -211,11 +212,11 @@ test("render_sprite reports unexpected execution errors with sprite-specific mes
 
 test("render_petscii_text handles firmware failure", async () => {
   const ctx = {
-    client: {
+    client: withPetsciiMarker({
       async renderPetsciiScreenAndRun() {
         return { success: false, details: { error: "render error" } };
       },
-    },
+    }),
     logger: createLogger(),
   };
 
@@ -251,11 +252,11 @@ test("render_petscii_text reports unexpected execution errors with petscii-speci
 
 test("render_petscii_art handles upload failure", async () => {
   const ctx = {
-    client: {
+    client: withPetsciiMarker({
       async uploadAndRunBasic() {
         return { success: false, details: { error: "upload error" } };
       },
-    },
+    }),
     logger: createLogger(),
   };
 
@@ -288,12 +289,12 @@ test("render_petscii_art validates input requirements", async () => {
 test("render_petscii_art includes preview fields and executes PRG", async () => {
   const uploads = [];
   const ctx = {
-    client: {
+    client: withPetsciiMarker({
       async uploadAndRunBasic(program) {
         uploads.push(program);
         return { success: true, details: { programLength: program.length } };
       },
-    },
+    }),
     logger: createLogger(),
   };
 
@@ -631,5 +632,38 @@ test("render_bitmap rejects an image larger than 4096 x 4096 from the PNG header
     assert.match(result.content[0].text, /4096/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const [op, args, runMethod] of [
+  ["render_petscii_text", { text: "HIL PETSCII" }, "renderPetsciiScreenAndRun"],
+  ["render_petscii_art", { text: "HI" }, "uploadAndRunBasic"],
+]) {
+  test(`${op} returns only after the drawing program has set its completion marker`, async () => {
+    const events = [];
+    const client = withPetsciiMarker({ async [runMethod]() { return { success: true, details: {} }; } }, { delayMs: 200, events });
+    const started = Date.now();
+    const result = await graphicsModule.invoke(op, args, { client, logger: createLogger() });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    assert.ok(Date.now() - started >= 190, "the call waited for the marker");
+    assert.deepEqual(events.slice(0, 3), ["clear", "run", "read"]);
+    assert.ok(events.indexOf("drawn") < events.lastIndexOf("read"), "the last read came after drawing finished");
+    assert.ok(events.filter((event) => event === "read").length > 1, "the marker was polled");
+  });
+}
+
+test("render_petscii_text reports a drawing program that never finishes", async () => {
+  const client = withPetsciiMarker({ async renderPetsciiScreenAndRun() { return { success: true, details: {} }; } }, { delayMs: 60_000 });
+  const originalNow = Date.now;
+  let offset = 0;
+  Date.now = () => originalNow() + offset;
+  const timer = setInterval(() => { offset += 10_000; }, 20);
+  try {
+    const result = await graphicsModule.invoke("render_petscii_text", { text: "HI" }, { client, logger: createLogger() });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /did not finish drawing/);
+  } finally {
+    clearInterval(timer);
+    Date.now = originalNow;
   }
 });

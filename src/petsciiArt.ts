@@ -373,6 +373,13 @@ export function bitmapToPetsciiCodes(bitmap: Bitmap): {
   return { codes: rowCodes.flat(), rowCodes, glyphs: matchedGlyphs, columns, rows };
 }
 
+/**
+ * Cassette buffer byte that the generated BASIC programs set when drawing has finished. The tool
+ * clears it before the run and polls it afterwards.
+ */
+export const PETSCII_DONE_ADDRESS = 828;
+export const PETSCII_DONE_VALUE = 170;
+
 function buildBasicProgram(params: {
   rowCodes: number[][];
   columns: number;
@@ -415,8 +422,9 @@ function buildBasicProgram(params: {
     lines.push(`${lineNumber} POKE2023,${params.lastCellScreenCode}:POKE56295,PEEK(646)`);
     lineNumber += 10;
   }
+  // Completion marker for the host: the screen holds the whole picture once this byte is set.
   // Wait for a key so the READY. prompt does not scroll the art's top line away.
-  lines.push(`${lineNumber} GETA$:IFA$=""THEN${lineNumber}`);
+  lines.push(`${lineNumber} POKE${PETSCII_DONE_ADDRESS},${PETSCII_DONE_VALUE}:GETA$:IFA$=""THEN${lineNumber}`);
   lineNumber += 10;
   lines.push(`${lineNumber} END`);
   lineNumber += 10;

@@ -35,7 +35,7 @@ test("line breaks print on separate lines instead of the characters backslash N"
   assert.equal(source.includes("\\N") || source.includes("\\n"), false);
   const lines = source.split("\n");
   assert.deepEqual(lines.slice(1, 5), ['20 PRINT "LINE ONE"', '30 PRINT "LINE TWO"', "40 PRINT", '50 PRINT "END"']);
-  assert.match(lines[5], /^60 GETA\$:IFA\$=""THEN60/);
+  assert.match(lines[5], /^60 POKE828,170:GETA\$:IFA\$=""THEN60/);
 });
 
 test("long lines are split into short BASIC lines joined with semicolons", () => {
