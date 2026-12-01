@@ -764,3 +764,16 @@ test("run_scenario hard-resets only when asked to, as the replay of a fuzz failu
     assert.ok(hard.log.indexOf("reset 1") >= 0 && hard.log.indexOf("reset 1") < hard.log.indexOf("memSet 801 13"));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("VICE driver: clicksMax is rejected before the machine is touched, with the path of the field", async () => {
+  const monitor = fakeMonitor();
+  const driver = new ViceScenarioDriver(monitor, {
+    source: { kind: "prg", bytes: stubPrg },
+    clock: { kind: "address", address: 0x080d, label: "frame_tick" },
+    bootToBasic: async () => ({ promptOk: true }),
+    captureDirectory: async () => os.tmpdir(),
+  });
+  const steps = parseTimeline([{ frame: 1, assert: [{ audio: { active: true } }, { audio: { clicksMax: 0 } }] }], 10);
+  await assert.rejects(() => runScenario(steps, driver, { maxFrames: 10 }), (error) => error.path === "$.timeline[0].assert[1].audio.clicksMax");
+  assert.equal(monitor.log.includes("boot"), false);
+});

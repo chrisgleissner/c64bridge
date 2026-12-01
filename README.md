@@ -482,7 +482,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **18 tools**, **58 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **58 resources**, and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -594,8 +594,10 @@ Grouped entry point for frame capture and graphics rendering workflows.
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
+| `convert_led` | C64U LED table. Offline; unverified. | `outputDir`, `name`, `target`, `effect` | `overwrite`, `colors`, `frames` | ✅ | ✅ | ✅ |
 | `convert_sprites` | Sprite sheet to files. | `inputPath`, `outputDir`, `name`, `mode` | `overwrite`, `cellWidth`, `cellHeight`, `sharedColors`, `overlay`, `editor` | ✅ | ✅ | ✅ |
 | `convert_tiles` | Image to charset, tiles, map. Offline. | `inputPath`, `outputDir`, `name`, `colorMode` | `overwrite`, `tileWidth`, `tileHeight`, `editor` | ✅ | ✅ | ✅ |
+| `convert_upic` | Image to Upic data. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `padColor` | ✅ | ✅ | ✅ |
 | `get_display_state` | Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout. | — | — | ✅ | ✅ | ✅ |
 | `import` | Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. | `inputPath`, `outputDir`, `name` | `overwrite` | ✅ | ✅ | ✅ |
 | `record` | Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. | — | `durationMs=5000`, `fps=10`, `outputPath`, `overwrite` | ✅ |  |  |
@@ -655,11 +657,22 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `batch_run` | Run multiple PRG/CRT programs with post-run assertions. | `programs` | `continueOnError=false`, `durationMs=2000`, `outputPath`, `resetDelayMs=100` | ✅ | ✅ | ✅ |
 | `bundle_run` | Capture screen, memory and debug registers into a bundle. | `runId`, `outputPath` | `captureScreen=true`, `memoryRanges`, `captureDebugReg` | ✅ | ✅ | ✅ |
 | `cross_platform_greeting` | Greet on the configured backends with screenshots and verification. Supports verification. | — | `platforms`, `messageTemplate="HAVE A GREAT DAY, {PLATFORM}!"`, `verify=true`, `captureScreenshot=true`, `outputPath`, `restoreActiveBackend=true`, `timeoutMs=1500`, `pollIntervalMs=100` | ✅ | ✅ | ✅ |
+| `lint` | Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. | — | `source`, `path`, `rules`, `cycles` | ✅ | ✅ | ✅ |
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
 | `run_crt` | Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). | `path` | `location` | ✅ | ✅ |  |
 | `run_prg` | Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). | `path` | `location`, `symbolsFile`, `machine` | ✅ | ✅ | ✅ |
 | `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false`, `listing` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
+
+#### c64_project
+
+Grouped entry point for game project builds.
+
+| Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
+| --- | --- | --- | --- | --- | --- | --- |
+| `build` | Build; memory map check | `dir` | `listing` | ✅ | ✅ | ✅ |
+| `init` | Create manifest, source, ledger | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
+| `status` | Ledger and detected tools | `dir` | — | ✅ | ✅ | ✅ |
 
 #### c64_rag
 
@@ -695,6 +708,7 @@ Play any music file (op play). SID control, composition, SIDWave conversion, aud
 | `complete` | Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Supports verification. | `action` | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore`, `bars`, `voice`, `target`, `bass`, `drums`, `section`, `after`, `at`, `seed`, `harmony`, `instrument`, `verify` | ✅ | ✅ | ✅ |
 | `compose` | Compose a new score with form and harmony, without playing. | — | `style="chiptune"`, `profile`, `seed`, `system`, `root`, `cycleBudget`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
 | `convert` | Convert between music formats. Supports verification. | — | `sidwave`, `inputPath`, `to`, `from`, `outputPath`, `overwrite`, `strict`, `verify`, `song`, `voices`, `sids`, `system`, `model`, `durationSeconds`, `includeScore`, `driverPath` | ✅ | ✅ | ✅ |
+| `convert_sample` | WAV to sampler PCM. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `sampleRate`, `bits`, `channels`, `reuOffset`, `platform` | ✅ | ✅ | ✅ |
 | `extract_instruments` | Save the instruments of a score or SID as an importable library. | — | `sidwave`, `inputPath`, `from`, `song`, `durationSeconds`, `name`, `licence`, `author`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
 | `format` | Write a score in canonical form. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
 | `formats` | List conversion formats. | — | `from` | ✅ | ✅ | ✅ |
@@ -761,6 +775,7 @@ Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `fuzz` | Automated playtest | `program`, `frameClock`, `seed`, `runs`, `framesPerRun`, `stateHash`, `softlockFrames`, `outputDir` | `snapshot`, `policy`, `maxFailures`, `frameTimeoutMs` |  |  | ✅ |
+| `matrix` | Scenario across machine configurations | `scenarioPath`, `program`, `frameClock`, `maxFrames`, `axes` | `diffEvery`, `mode` |  |  | ✅ |
 | `record` | Record joystick input | `program`, `frameClock`, `frames`, `outputPath` | `overwrite`, `timeline` |  |  | ✅ |
 | `replay` | Replay a recorded timeline | `program`, `frameClock`, `timelinePath`, `maxFrames` | `verbose` | ✅ |  | ✅ |
 | `run_scenario` | Frame-synced test | `program`, `frameClock`, `maxFrames` | `snapshot`, `timeline`, `timelinePath`, `mode`, `server`, `hardReset`, `verbose`, `machine` | ✅ |  | ✅ |

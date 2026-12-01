@@ -23,7 +23,7 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
-import { clearViceSymbols, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
+import { clearViceSymbols, getProgramSegments, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseCrash, diagnoseRecordedCrash, formatWord, nearestSymbol, type CpuSample } from "../testing/crashDiagnosis.js";
 import { disassemble } from "./translation/disassembler.js";
@@ -865,6 +865,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           ? { frameCounter: { first: result.counterFirst, last: result.counterLast } }
           : {}),
         ...(codeRange ? { codeRange } : {}),
+        ...(getProgramSegments().length > 0 ? { segments: getProgramSegments() } : {}),
         stackDepth: (parsed.stackDepth as number | undefined) ?? 16,
         symbols,
       });
@@ -1106,6 +1107,7 @@ async function diagnoseHardware(
     record,
     memory,
     ...(codeRange ? { codeRange } : {}),
+    ...(getProgramSegments().length > 0 ? { segments: getProgramSegments() } : {}),
     stackDepth: (parsed.stackDepth as number | undefined) ?? 16,
     symbols,
   });

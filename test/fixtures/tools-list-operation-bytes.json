@@ -8,6 +8,7 @@
     "c64_program.batch_run": 1536,
     "c64_program.bundle_run": 944,
     "c64_program.cross_platform_greeting": 1237,
+    "c64_program.lint": 276,
     "c64_memory.read": 320,
     "c64_memory.write": 748,
     "c64_memory.read_screen": 69,
@@ -38,7 +39,7 @@
     "c64_sound.record_analyze": 173,
     "c64_sound.render": 219,
     "c64_sound.audition_sfx": 404,
-    "c64_sound.extract_instruments": 387,
+    "c64_sound.extract_instruments": 339,
     "c64_sound.formats": 63,
     "c64_sound.inspect": 92,
     "c64_sound.convert": 411,
@@ -56,6 +57,7 @@
     "c64_sound.preserve": 466,
     "c64_sound.compose": 327,
     "c64_sound.complete": 842,
+    "c64_sound.convert_sample": 420,
     "c64_system.pause": 59,
     "c64_system.resume": 64,
     "c64_system.reset": 108,
@@ -81,9 +83,11 @@
     "c64_graphics.get_display_state": 131,
     "c64_graphics.convert_sprites": 430,
     "c64_graphics.convert_font": 251,
+    "c64_graphics.convert_upic": 177,
+    "c64_graphics.convert_led": 351,
     "c64_graphics.convert_tiles": 412,
     "c64_graphics.import": 352,
-    "c64_graphics.capture_sequence": 309,
+    "c64_graphics.capture_sequence": 254,
     "c64_graphics.compare_frames": 385,
     "c64_rag.basic": 114,
     "c64_rag.asm": 110,
@@ -158,11 +162,15 @@
     "c64_input.keyboard": 937,
     "c64_input.release_all": 116,
     "c64_input.state": 89,
-    "c64_test.run_scenario": 265,
+    "c64_test.run_scenario": 255,
     "c64_test.unit": 269,
     "c64_test.replay": 143,
     "c64_test.record": 198,
-    "c64_test.fuzz": 435
+    "c64_test.matrix": 313,
+    "c64_test.fuzz": 435,
+    "c64_project.init": 165,
+    "c64_project.build": 97,
+    "c64_project.status": 61
   },
   "tools": {
     "c64_program": 2008,
@@ -182,6 +190,7 @@
     "c64_vice": 908,
     "c64_input": 1050,
     "c64_batch": 1359,
-    "c64_test": 640
+    "c64_test": 658,
+    "c64_project": 653
   }
 }

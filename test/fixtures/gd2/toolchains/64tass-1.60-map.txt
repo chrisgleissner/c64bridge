@@ -1,0 +1,11 @@
+
+64tass Turbo Assembler Macro V1.60. memory map file
+
+Memory map for output file: a.prg
+
+Type        Size      Range      Size    Name
+Data:         17   $0801-$0811   $0011
+Gap:        6126   $0812-$1fff   $17ee
+Data:         64   $2000-$203f   $0040    sprites
+Gap:       40896   $2040-$bfff   $9fc0
+Data:          4   $c000-$c003   $0004    code

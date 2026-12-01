@@ -34,8 +34,11 @@ import {
   type ScenarioMode,
 } from "../../testing/scenario.js";
 import { resolveFrameClock } from "../../testing/frameClock.js";
-import { takeMachineArg, withMachineProfile } from "../../machineProfile.js";
+import { parseMachineProfile, takeMachineArg, withMachineProfile } from "../../machineProfile.js";
+import type { MachineObserver } from "../../testing/assertions.js";
+import { MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
 import { prgEntry, ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
+import { stereoToCenteredMono } from "../../audio/record_and_analyze_audio.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
@@ -283,6 +286,7 @@ interface TestOperationMap extends OperationMap {
   readonly run_scenario: Record<string, unknown>;
   readonly replay: Record<string, unknown>;
   readonly record: Record<string, unknown>;
+  readonly matrix: Record<string, unknown>;
   readonly unit: Record<string, unknown>;
   readonly fuzz: Record<string, unknown>;
 }
@@ -410,11 +414,13 @@ function progressReporter(ctx: ToolExecutionContext) {
 const isVice = (ctx: ToolExecutionContext) => (ctx.platform?.id ?? "vice") === "vice";
 
 /** Runs a validated timeline on the active backend: VICE (exact) or an Ultimate over REST (exact with the test hook, otherwise tolerance). */
+interface TraceOptions { every: number; onVisit: (frame: number, observer: MachineObserver) => Promise<void> }
+
 async function execute(
   parsed: ScenarioRequest,
   ctx: ToolExecutionContext,
   steps: ReturnType<typeof parseTimeline>,
-  options: { skipFrameHashOnHardware?: boolean } = {},
+  options: { skipFrameHashOnHardware?: boolean; trace?: TraceOptions } = {},
 ): Promise<{ result: Awaited<ReturnType<typeof runScenario>>; notes: string[]; server?: Record<string, unknown> }> {
   const { program } = parsed;
   const clockSpec = clockSpecOf(parsed.frameClock);
@@ -426,6 +432,7 @@ async function execute(
     ...(parsed.mode ? { mode: parsed.mode } : {}),
     ...(ctx.signal ? { signal: ctx.signal } : {}),
     onFrame,
+    ...(options.trace ? { visitEvery: options.trace.every, onVisit: options.trace.onVisit } : {}),
   };
   if (!isVice(ctx)) {
     if (parsed.snapshot !== undefined) validation("snapshot is only available on the vice backend.", "$.snapshot");
@@ -452,6 +459,11 @@ async function execute(
       symbols,
       ...(program.tapeAddress !== undefined ? { tapeAddress: program.tapeAddress } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),
+      // The same audio stream that c64_sound capture_samples reads; never the SID registers over DMA.
+      captureAudio: async () => {
+        const capture = await ctx.client.captureSamples({ count: 12_000, ...(ctx.signal ? { signal: ctx.signal } : {}) });
+        return { samples: stereoToCenteredMono(capture.samples), sampleRate: capture.sampleRateHz };
+      },
     });
     const { value: result, server } = await withScenarioServer(parsed.server, () => runScenario(hardwareSteps, driver, common));
     return { result, notes: [...notes, ...driver.notes], ...(server ? { server } : {}) };
@@ -496,6 +508,7 @@ function scenarioResult({ result, notes, server }: { result: Awaited<ReturnType<
 }
 
 function failure(error: unknown, op: string) {
+  if (error instanceof MatrixValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
   if (error instanceof ScenarioValidationError) return toolErrorResult(new ToolValidationError(error.message, { path: error.path }));
   if (error instanceof ToolError) return toolErrorResult(error);
   if (error instanceof Error && error.name === "AbortError") return toolErrorResult(new ToolExecutionError(`${op} was cancelled.`));
@@ -581,6 +594,68 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
     }
 };
 
+/** Total frames over all configurations of one matrix call. */
+const MAX_MATRIX_TOTAL_FRAMES = 400_000;
+/** Trace samples kept per run; a longer run is traced at a larger frame step. */
+const MAX_TRACE_SAMPLES = 2000;
+
+/** Errors that end the whole call: bad input, and a configuration that could not be restored. */
+function isFatal(error: unknown): boolean {
+  if (error instanceof ScenarioValidationError || error instanceof MatrixValidationError || error instanceof ToolValidationError) return true;
+  return error instanceof ToolError && (error.details as { restored?: boolean } | undefined)?.restored === false;
+}
+
+const matrixArgsSchema = objectSchema({
+  description: "Scenario across machine configurations",
+  properties: {
+    op: literalSchema("matrix"),
+    scenarioPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), { type: "string" }),
+    program: programSchema,
+    frameClock: frameClockSchema,
+    maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
+    axes: listed(objectSchema({ properties: {}, additionalProperties: true }), { type: "object", properties: { videoStandard: {}, sidModel: {}, backend: {} } }),
+    diffEvery: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 1000 })), { type: "integer" }),
+    mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
+  },
+  required: ["op", "scenarioPath", "program", "frameClock", "maxFrames", "axes"],
+  additionalProperties: false,
+});
+
+/** Runs one configuration. Hardware has no scenario driver yet, so it is reported without a device call. */
+const matrixOperation = async (args: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
+  try {
+    const parsed = matrixArgsSchema.parse(args) as unknown as ScenarioRequest & { scenarioPath: string; axes: unknown; diffEvery?: number };
+    const configs = expandAxes(parsed.axes);
+    const { axes: _axes, scenarioPath, diffEvery, ...base } = parsed;
+    const scenario: ScenarioRequest = { ...base, timelinePath: scenarioPath };
+    if (configs.length * scenario.maxFrames > MAX_MATRIX_TOTAL_FRAMES) {
+      validation(`${configs.length} configurations x maxFrames ${scenario.maxFrames} exceed the total of ${MAX_MATRIX_TOTAL_FRAMES} frames; lower maxFrames or use fewer configurations.`, "$.maxFrames");
+    }
+    // One validation error for the call: a bad file, timeline, label or clock is not a per-configuration result.
+    const steps = await loadTimeline(scenario, scenario.maxFrames);
+    clockSpecOf(scenario.frameClock);
+    const every = Math.max(diffEvery ?? 1, Math.ceil(scenario.maxFrames / MAX_TRACE_SAMPLES));
+    const report = await runMatrix(configs, async (config) => {
+      if (config.backend !== "vice") {
+        throw new UnavailableConfiguration(`pending (U64): c64_test has no ${config.backend} scenario driver yet; the configuration was not run and no device was contacted.`);
+      }
+      const trace: TraceSample[] = [];
+      let result: Awaited<ReturnType<typeof runScenario>> | undefined;
+      const run = async () => {
+        result = (await execute(scenario, ctx, steps, { trace: { every, onVisit: async (frame, observer) => { trace.push(await sampleFrame(frame, observer)); } } })).result;
+        return jsonResult({ passed: result.passed }, { success: true });
+      };
+      const profile = profileOf(config);
+      const outcome = profile ? await withMachineProfile(parseMachineProfile(profile), ctx, run) : await run();
+      if (outcome.isError || !result) throw new ToolExecutionError("The configuration did not run.");
+      return { passed: result.passed, framesRun: result.framesRun, failed: result.failed, trace };
+    }, isFatal);
+    return jsonResult({ ...report, diffEvery: every }, { success: true, passed: report.passed });
+  } catch (error) {
+    return failure(error, "matrix");
+  }
+};
+
 const handlers: OperationHandlerMap<TestOperationMap> = {
   unit: async (args, ctx) => {
     try {
@@ -645,6 +720,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
     };
     return profile ? withMachineProfile(profile, ctx, run) : run();
   },
+  matrix: matrixOperation,
   replay: async (args, ctx) => {
     try {
       const parsed = replayArgsSchema.parse(args) as ScenarioRequest;
@@ -715,12 +791,12 @@ export const testModuleGroup = defineToolModule({
       summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",
-        variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema, fuzzArgsSchema.jsonSchema],
+        variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema, matrixArgsSchema.jsonSchema, fuzzArgsSchema.jsonSchema],
       }),
-      operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write", fuzz: "write" },
-      operationPlatforms: { run_scenario: ["vice", "c64u"], replay: ["vice", "c64u"], record: ["vice"], fuzz: ["vice"] },
-      unsupportedPlatformMessage: (op, platform) => op === "record"
-        ? `record runs on the vice backend only; the ${platform} path is not implemented.`
+      operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write", matrix: "write", fuzz: "write" },
+      operationPlatforms: { run_scenario: ["vice", "c64u"], replay: ["vice", "c64u"], record: ["vice"], matrix: ["vice"], fuzz: ["vice"] },
+      unsupportedPlatformMessage: (op, platform) => op === "record" || op === "matrix"
+        ? `${op} runs on the vice backend only; the ${platform} path is not implemented.`
         : op === "fuzz"
         ? `fuzz runs on the vice backend only; the ${platform} path is not implemented yet (hardware fuzzing needs the debug-stream trace, a later milestone).`
         : `${op ?? "this operation"} runs on the vice and c64u backends; the ${platform} path is not implemented.`,

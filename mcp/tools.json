@@ -17,14 +17,14 @@
               "upload_run_asm",
               "batch_run",
               "bundle_run",
-              "cross_platform_greeting"
+              "cross_platform_greeting",
+              "lint"
             ],
             "description": "Selects the operation."
           },
           "path": {
             "type": "string",
-            "description": "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE.",
-            "minLength": 1
+            "description": "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE. Limits depend on op."
           },
           "location": {
             "type": [
@@ -293,12 +293,21 @@
             "minimum": 50,
             "maximum": 1000,
             "default": 100
+          },
+          "source": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array"
+          },
+          "cycles": {
+            "type": "boolean"
           }
         },
         "required": [
           "op"
         ],
-        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.",
+        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
         "additionalProperties": false
       },
       "annotations": {
@@ -329,7 +338,8 @@
           "upload_run_asm": "write",
           "batch_run": "write",
           "bundle_run": "write",
-          "cross_platform_greeting": "write"
+          "cross_platform_greeting": "write",
+          "lint": "read"
         }
       }
     },
@@ -639,7 +649,8 @@
               "sid_edit",
               "preserve",
               "compose",
-              "complete"
+              "complete",
+              "convert_sample"
             ],
             "description": "Selects the operation."
           },
@@ -1562,12 +1573,50 @@
               "null"
             ],
             "minLength": 1
+          },
+          "sampleRate": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bits": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "channels": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "mono",
+              "stereo"
+            ]
+          },
+          "reuOffset": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "u64",
+              "c64u"
+            ]
           }
         },
         "required": [
           "op"
         ],
-        "description": "Sound operations.\n\nOperations:\n- play [write]: Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): detects, converts, runs, reports losses. Optional: sidwave, inputPath, from, song, voices, sids, system, durationSeconds, configure, outputDir.\n- sample_render [write]: Render a SIDWAVE sample to WAV. Optional: definition, rate, outputDir.\n- capture_samples [c64u]: Capture Ultimate stereo PCM. Optional: count, encoding.\n- set_volume [write]: Set SID volume ($D418). Required: volume. Optional: filterMode.\n- reset [write]: Reset SID registers. Optional: hard.\n- note_on [write]: Start a SID voice. Optional: voice, note, frequencyHz, system, waveform, pulseWidth, attack, decay, sustain, release.\n- note_off [write]: Release a SID voice. Required: voice.\n- silence_all [write]: Silence all SID voices. Optional: verify.\n- play_sid_file [c64u, u2] [write]: Play an Ultimate SID file. Required: path. Optional: songnr.\n- play_mod_file [c64u, u2] [write]: Play an Ultimate MOD file. Required: path.\n- generate [write]: Compose and play a seeded SIDWAVE PRG (replaces the program in memory). Optional: includeScore, configure, root, pattern, steps, tempoMs, waveform, preset, system, style, seed.\n- compile_play [write]: Compile and optionally play SIDWAVE. Optional: configure, sidwave, cpg, format, output, dryRun, outputPath.\n- play_preset [write]: Compile and play a built-in SID preset. Optional: includeScore, configure, preset, platforms, verify, analysisDurationSeconds, waitBeforeCaptureMs, restoreActiveBackend.\n- pipeline [write]: Compile, play and analyze SIDWAVE. Optional: configure, sidwave, cpg, output, waitBeforeCaptureMs, analysisDurationSeconds, expectedSidwave, verifySilenceBefore, verifySilenceAfter, silenceDurationSeconds, silenceRmsThreshold, postSilenceWaitMs, silenceWaitMs.\n- analyze: Check SID audio or a host WAV (musical structure: analyze_music). Optional: wavPath, request, durationSeconds, expectedSidwave.\n- record_analyze: Analyze a recording from the Ultimate stream or host microphone on other backends. Required: durationSeconds. Optional: expectedSidwave.\n- render [write]: Render WAV by action: mix (default), stems (not SID), solo or mute (voice). Optional: sidwave, inputPath, action, voice, from, song, durationSeconds, model, outputPath, outputDir, overwrite.\n- audition_sfx [write]: Play one game sound effect once; reports if it started and its sfx call cycles. Optional: sfxPreset, sidwave, inputPath, effect, voice.\n- extract_instruments [write]: Save the instruments of a score or SID as an importable library. Optional: sidwave, inputPath, from, song, durationSeconds, name, licence, author, outputPath, overwrite, includeScore.\n- formats: List conversion formats. Optional: from.\n- inspect: Detect and describe a music file. Optional: sidwave, inputPath, from.\n- convert [write]: Convert between music formats. Optional: sidwave, inputPath, to, from, outputPath, overwrite, strict, verify, song, voices, sids, system, model, durationSeconds, includeScore, driverPath.\n- validate: Check a score. Optional: sidwave, inputPath.\n- lint: List a score's musical and hardware problems. Optional: sidwave, inputPath, loop.\n- format [write]: Write a score in canonical form. Optional: sidwave, inputPath, outputPath, overwrite, includeScore.\n- compile [write]: Compile a score to PRG, SID or game files, without playing. Optional: sidwave, inputPath, output, outputPath, outputDir, overwrite, loop, song, origin, dataOrigin, zeroPage, symbols, assembler, relocation, maxCycles, forDevice.\n- transform [write]: Edit a score by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to). Required: action. Optional: sidwave, inputPath, outputPath, overwrite, includeScore, semitones, bpm, factor, order, grid, seed, maxShift, from, to, scope.\n- retarget [write]: Adapt a score to a clock, SID model, SID count or budget. Optional: sidwave, inputPath, outputPath, overwrite, includeScore, system, model, sids, budgetCycles, budgetBytes, allowChanges, forDevice.\n- reconstruct [write]: Experimental: approximate score from a SID file or register trace, with a verdict. Required: inputPath. Optional: outputPath, overwrite, includeScore, song, durationSeconds, from, system.\n- analyze_music: Musical analysis of a score or SID (key, form, techniques); audio check: analyze. Optional: sidwave, inputPath, song, durationSeconds.\n- compare: Compare two scores or SIDs: register differences and verification level. Required: comparePath. Optional: sidwave, inputPath, song, durationSeconds, level, ladder.\n- sid_info: SID header, song lengths, STIL notes and player. Required: inputPath. Optional: songlengthsPath, stilPath, hvscDir, hvscPath, sidIdPath.\n- sid_edit [write]: Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\" into a Songlengths database). Required: inputPath, action. Optional: fields, durations, songlengthsPath, hvscDir, hvscPath, outputPath, overwrite.\n- preserve [write]: Preservation bundle by action: create (default; from a SID, into outputDir) or verify (read-only; inputPath: the bundle folder). Required: inputPath. Optional: action, outputDir, overwrite, song, durationSeconds, level, ladder, stilPath, hvscPath, hvscDir, includeOriginal, rightsPermitted.\n- compose [write]: Compose a new score with form and harmony, without playing. Optional: style, profile, seed, system, root, cycleBudget, outputPath, overwrite, includeScore.\n- complete [write]: Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Required: action. Optional: sidwave, inputPath, outputPath, overwrite, includeScore, bars, voice, target, bass, drums, section, after, at, seed, harmony, instrument, verify.",
+        "description": "Sound operations.\n\nOperations:\n- play [write]: Play any music file (SIDWave, SID, MIDI, MOD, tracker and notation formats, PRG): detects, converts, runs, reports losses. Optional: sidwave, inputPath, from, song, voices, sids, system, durationSeconds, configure, outputDir.\n- sample_render [write]: Render a SIDWAVE sample to WAV. Optional: definition, rate, outputDir.\n- capture_samples [c64u]: Capture Ultimate stereo PCM. Optional: count, encoding.\n- set_volume [write]: Set SID volume ($D418). Required: volume. Optional: filterMode.\n- reset [write]: Reset SID registers. Optional: hard.\n- note_on [write]: Start a SID voice. Optional: voice, note, frequencyHz, system, waveform, pulseWidth, attack, decay, sustain, release.\n- note_off [write]: Release a SID voice. Required: voice.\n- silence_all [write]: Silence all SID voices. Optional: verify.\n- play_sid_file [c64u, u2] [write]: Play an Ultimate SID file. Required: path. Optional: songnr.\n- play_mod_file [c64u, u2] [write]: Play an Ultimate MOD file. Required: path.\n- generate [write]: Compose and play a seeded SIDWAVE PRG (replaces the program in memory). Optional: includeScore, configure, root, pattern, steps, tempoMs, waveform, preset, system, style, seed.\n- compile_play [write]: Compile and optionally play SIDWAVE. Optional: configure, sidwave, cpg, format, output, dryRun, outputPath.\n- play_preset [write]: Compile and play a built-in SID preset. Optional: includeScore, configure, preset, platforms, verify, analysisDurationSeconds, waitBeforeCaptureMs, restoreActiveBackend.\n- pipeline [write]: Compile, play and analyze SIDWAVE. Optional: configure, sidwave, cpg, output, waitBeforeCaptureMs, analysisDurationSeconds, expectedSidwave, verifySilenceBefore, verifySilenceAfter, silenceDurationSeconds, silenceRmsThreshold, postSilenceWaitMs, silenceWaitMs.\n- analyze: Check SID audio or a host WAV (musical structure: analyze_music). Optional: wavPath, request, durationSeconds, expectedSidwave.\n- record_analyze: Analyze a recording from the Ultimate stream or host microphone on other backends. Required: durationSeconds. Optional: expectedSidwave.\n- render [write]: Render WAV by action: mix (default), stems (not SID), solo or mute (voice). Optional: sidwave, inputPath, action, voice, from, song, durationSeconds, model, outputPath, outputDir, overwrite.\n- audition_sfx [write]: Play one game sound effect once; reports if it started and its sfx call cycles. Optional: sfxPreset, sidwave, inputPath, effect, voice.\n- extract_instruments [write]: Save the instruments of a score or SID as an importable library. Optional: sidwave, inputPath, from, song, durationSeconds, name, licence, author, outputPath, overwrite, includeScore.\n- formats: List conversion formats. Optional: from.\n- inspect: Detect and describe a music file. Optional: sidwave, inputPath, from.\n- convert [write]: Convert between music formats. Optional: sidwave, inputPath, to, from, outputPath, overwrite, strict, verify, song, voices, sids, system, model, durationSeconds, includeScore, driverPath.\n- validate: Check a score. Optional: sidwave, inputPath.\n- lint: List a score's musical and hardware problems. Optional: sidwave, inputPath, loop.\n- format [write]: Write a score in canonical form. Optional: sidwave, inputPath, outputPath, overwrite, includeScore.\n- compile [write]: Compile a score to PRG, SID or game files, without playing. Optional: sidwave, inputPath, output, outputPath, outputDir, overwrite, loop, song, origin, dataOrigin, zeroPage, symbols, assembler, relocation, maxCycles, forDevice.\n- transform [write]: Edit a score by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to). Required: action. Optional: sidwave, inputPath, outputPath, overwrite, includeScore, semitones, bpm, factor, order, grid, seed, maxShift, from, to, scope.\n- retarget [write]: Adapt a score to a clock, SID model, SID count or budget. Optional: sidwave, inputPath, outputPath, overwrite, includeScore, system, model, sids, budgetCycles, budgetBytes, allowChanges, forDevice.\n- reconstruct [write]: Experimental: approximate score from a SID file or register trace, with a verdict. Required: inputPath. Optional: outputPath, overwrite, includeScore, song, durationSeconds, from, system.\n- analyze_music: Musical analysis of a score or SID (key, form, techniques); audio check: analyze. Optional: sidwave, inputPath, song, durationSeconds.\n- compare: Compare two scores or SIDs: register differences and verification level. Required: comparePath. Optional: sidwave, inputPath, song, durationSeconds, level, ladder.\n- sid_info: SID header, song lengths, STIL notes and player. Required: inputPath. Optional: songlengthsPath, stilPath, hvscDir, hvscPath, sidIdPath.\n- sid_edit [write]: Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\" into a Songlengths database). Required: inputPath, action. Optional: fields, durations, songlengthsPath, hvscDir, hvscPath, outputPath, overwrite.\n- preserve [write]: Preservation bundle by action: create (default; from a SID, into outputDir) or verify (read-only; inputPath: the bundle folder). Required: inputPath. Optional: action, outputDir, overwrite, song, durationSeconds, level, ladder, stilPath, hvscPath, hvscDir, includeOriginal, rightsPermitted.\n- compose [write]: Compose a new score with form and harmony, without playing. Optional: style, profile, seed, system, root, cycleBudget, outputPath, overwrite, includeScore.\n- complete [write]: Extend a score by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section). Required: action. Optional: sidwave, inputPath, outputPath, overwrite, includeScore, bars, voice, target, bass, drums, section, after, at, seed, harmony, instrument, verify.\n- convert_sample [write]: WAV to sampler PCM. Offline. Required: inputPath, outputDir, name. Optional: overwrite, sampleRate, bits, channels, reuOffset, platform.",
         "additionalProperties": false
       },
       "annotations": {
@@ -1648,7 +1697,8 @@
           "sid_edit": "write",
           "preserve": "write",
           "compose": "write",
-          "complete": "write"
+          "complete": "write",
+          "convert_sample": "write"
         }
       }
     },
@@ -1899,6 +1949,8 @@
               "get_display_state",
               "convert_sprites",
               "convert_font",
+              "convert_upic",
+              "convert_led",
               "convert_tiles",
               "import",
               "capture_sequence",
@@ -2190,11 +2242,11 @@
           },
           "inputPath": {
             "type": "string",
-            "description": "Source image (PNG, GIF, BMP, JPEG)."
+            "description": "Source image."
           },
           "outputDir": {
             "type": "string",
-            "description": "Output directory (created)."
+            "description": "Output directory."
           },
           "name": {
             "type": "string",
@@ -2252,6 +2304,45 @@
             ],
             "description": "Paper: 0-15 or transparent."
           },
+          "padColor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "case",
+              "keyboard"
+            ]
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "gradient",
+              "rainbow",
+              "chase",
+              "pulse"
+            ]
+          },
+          "colors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "frames": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Limits depend on op."
+          },
           "colorMode": {
             "type": "string",
             "description": "Ink colour per character or per tile.",
@@ -2272,11 +2363,6 @@
               "integer",
               "null"
             ]
-          },
-          "frames": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2000
           },
           "contactSheet": {
             "type": [
@@ -2324,7 +2410,7 @@
         "required": [
           "op"
         ],
-        "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.\n- capture_sequence [c64u, vice] [write]: Capture frames to numbered PNGs. Task-capable. Required: frames, outputDir. Optional: contactSheet, gif, overwrite.\n- compare_frames: Compare frame with golden image. Required: goldenPath. Optional: framePath, capture, maskPath, tolerance.",
+        "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_upic [write]: Image to Upic data. Offline. Required: inputPath, outputDir, name. Optional: overwrite, padColor.\n- convert_led [write]: C64U LED table. Offline; unverified. Required: outputDir, name, target, effect. Optional: overwrite, colors, frames.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.\n- capture_sequence [c64u, vice] [write]: Capture frames to numbered PNGs. Task-capable. Required: frames, outputDir. Optional: contactSheet, gif, overwrite.\n- compare_frames: Compare frame with golden image. Required: goldenPath. Optional: framePath, capture, maskPath, tolerance.",
         "additionalProperties": false
       },
       "annotations": {
@@ -2364,6 +2450,8 @@
           "get_display_state": "read",
           "convert_sprites": "write",
           "convert_font": "write",
+          "convert_upic": "write",
+          "convert_led": "write",
           "convert_tiles": "write",
           "import": "write",
           "capture_sequence": "write",
@@ -4273,6 +4361,7 @@
               "unit",
               "replay",
               "record",
+              "matrix",
               "fuzz"
             ],
             "description": "Selects the operation."
@@ -4323,6 +4412,20 @@
           },
           "outputPath": {},
           "overwrite": {},
+          "scenarioPath": {
+            "type": "string"
+          },
+          "axes": {
+            "type": "object",
+            "properties": {
+              "videoStandard": {},
+              "sidModel": {},
+              "backend": {}
+            }
+          },
+          "diffEvery": {
+            "type": "integer"
+          },
           "seed": {
             "type": "integer"
           },
@@ -4348,7 +4451,7 @@
         "required": [
           "op"
         ],
-        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, hardReset, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- fuzz [vice] [write]: Automated playtest Required: program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir. Optional: snapshot, policy, maxFailures, frameTimeoutMs.",
+        "description": "Scenario format: skill game-development.\n\nOperations:\n- run_scenario [vice, c64u] [write]: Frame-synced test Required: program, frameClock, maxFrames. Optional: snapshot, timeline, timelinePath, mode, server, hardReset, verbose, machine.\n- unit: Headless subroutine test Required: entry, cases. Optional: source, prgPath, symbolsFile, defaultMaxCycles.\n- replay [vice, c64u] [write]: Replay a recorded timeline Required: program, frameClock, timelinePath, maxFrames. Optional: verbose.\n- record [vice] [write]: Record joystick input Required: program, frameClock, frames, outputPath. Optional: overwrite, timeline.\n- matrix [vice] [write]: Scenario across machine configurations Required: scenarioPath, program, frameClock, maxFrames, axes. Optional: diffEvery, mode.\n- fuzz [vice] [write]: Automated playtest Required: program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir. Optional: snapshot, policy, maxFailures, frameTimeoutMs.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4377,6 +4480,9 @@
           "record": [
             "vice"
           ],
+          "matrix": [
+            "vice"
+          ],
           "fuzz": [
             "vice"
           ]
@@ -4386,7 +4492,65 @@
           "unit": "read",
           "replay": "write",
           "record": "write",
+          "matrix": "write",
           "fuzz": "write"
+        }
+      }
+    },
+    {
+      "name": "c64_project",
+      "title": "Create and build game projects.",
+      "description": "Grouped entry point for game project builds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "init",
+              "build",
+              "status"
+            ],
+            "description": "Selects the operation."
+          },
+          "dir": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "toolchain": {
+            "enum": [
+              "builtin",
+              "64tass"
+            ]
+          },
+          "listing": {}
+        },
+        "required": [
+          "op"
+        ],
+        "description": "Manifest and ops: skill game-development.\n\nOperations:\n- init [write]: Create manifest, source, ledger Required: dir, name. Optional: toolchain.\n- build [write]: Build; memory map check Required: dir. Optional: listing.\n- status: Ledger and detected tools Required: dir.",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "domain": "project",
+        "lifecycle": "request-response",
+        "platforms": [
+          "c64u",
+          "u2",
+          "vice"
+        ],
+        "operationEffects": {
+          "init": "write",
+          "build": "write",
+          "status": "read"
         }
       }
     }
