@@ -513,7 +513,7 @@ test("c64://gamedev/test-hook serves the fixture include unchanged, and the incl
   const include = fs.readFileSync(path.join(root, "test/fixtures/gd2/testhook/testhook.asm"), "utf8");
   const resource = readKnowledgeResource("c64://gamedev/test-hook", root);
   assert.ok(resource.text.includes(`\`\`\`asm\n${include}\`\`\``), "the resource embeds the fixture byte for byte");
-  assert.ok(include.trimEnd().split("\n").length <= 60, "at most 60 lines");
+  assert.ok(include.trimEnd().split("\n").length <= 100, "at most 100 lines");
   const { symbols } = assemblyToPrgDetailed(`* = $c000\n${include}`);
   for (const label of ["th_frame", "th_mode", "th_tape", "th_halt", "th_joy", "th_poll"]) assert.ok(symbols.has(label), `${label} is exported`);
   assert.equal(symbols.get("th_mode") - symbols.get("th_frame"), 2);

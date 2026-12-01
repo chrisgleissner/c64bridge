@@ -298,6 +298,13 @@ test("c64u: tapeAddress below $0400, over the PRG or over a hook label is refuse
         () => runScenario(parseTimeline([{ frame: 1, assert: [{ memory: { at: "th_frame", type: "u16", min: 0 } }] }], 10), driver, { maxFrames: 10, symbols }),
         (error) => error instanceof ScenarioValidationError && /overlaps th_joy/.test(error.message),
       );
+      // The hook's own variables count too: th_line holds the raster line while th_tick halts.
+      const lineSymbols = new Map(built.symbols).set("th_line", 0xc900);
+      const lineDriver = new HardwareScenarioDriver(client, { program: fs.readFileSync(built.prgPath), symbols: lineSymbols, tapeAddress: 0xc8ff });
+      await assert.rejects(
+        () => runScenario(parseTimeline([{ frame: 1, assert: [{ memory: { at: "th_frame", type: "u16", min: 0 } }] }], 10), lineDriver, { maxFrames: 10, symbols: lineSymbols }),
+        (error) => error instanceof ScenarioValidationError && /overlaps th_line/.test(error.message),
+      );
       assert.equal(c64u.state.resets, 0);
     });
   } finally {

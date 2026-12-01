@@ -17,12 +17,16 @@ The tape is a list of 3-byte runs: frame count (1 to 255), port 2 byte, port 1 b
 
 While `th_tick` spins, the CPU stands at the start of the frame tick of frame `th_frame`, with no input read and no game logic run since frame `th_frame` - 1. A host reads memory there without pausing the machine and releases it by writing the next halt frame (or `$FFFF`) to `th_halt`. This is the same point as a frame-clock stop on VICE, so both backends see the state that frames 0 to N-1 produced at frame N. Frame `$FFFF` cannot be halted at.
 
+The VIC keeps running while the CPU spins, and its raster interrupt latches in `$D019` at every frame of the halt. When released, `th_tick` therefore waits until the raster is back on the line where it halted (at most about three frames; after that it goes on without the acknowledge) and acknowledges the raster interrupt (bit 0 of `$D019`) that latched during the halt and the wait, unless that bit was already set when the halt began. The game goes on at the same raster position as without the halt and gets no extra frame tick. The halt and the wait count as stopped time for every raster handler: in a game with several chained raster interrupts, the other handlers also skip the frames that pass during the halt and the wait, and the chain goes on with the handler that comes next after `th_tick`.
+
+Limits: the acknowledge happens up to about one raster line after the line where `th_tick` halted, so a chained handler whose next target line is that line or the line after it can lose that interrupt; keep the next target at least two lines away from the line where `th_tick` runs. A frame interrupt from a CIA timer is not covered: its timer keeps running during the halt and fires once more after it, so the main loop misses one pass at each halt. Use a raster interrupt for the frame tick of a game that runs exact scenarios on hardware.
+
 A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th_halt` in the label file.
 
 ## Use with c64_test
 
 - On VICE, `c64_test` `run_scenario` stops the machine at the frame clock and sets the joystick lines directly, so the hook stays in live mode. Name a frame clock label inside the frame interrupt, for example the instruction that calls `th_tick`.
-- On the C64U/U64, `run_scenario` and `replay` use exact mode when the label file has `th_frame`, `th_mode`, `th_tape` and `th_halt`. The runner resets the machine, loads the PRG without starting it, writes the tape to RAM, sets `th_tape`, `th_frame` = 0, `th_halt` = the first assertion frame and `th_mode` = 1, and starts the program. The tape goes after the end of the PRG, or at `program.tapeAddress` (`$0400` to `$CFFF`); it must end below `$D000` and overlap neither the PRG nor a hook label, otherwise the run is refused before the machine is touched. The N-th call of `th_poll` (counting from 0) delivers the input of frame N. Only frames with assertions halt: at each, the runner waits until `th_frame` reads N (the CPU spins in `th_tick`), reads memory, then writes the next assertion frame to `th_halt`. Assertions therefore see the state that frames 0 to N-1 produced, as on VICE, and no REST pause is used. `th_halt` is set to `$FFFF` when the run ends, also after an error. If `th_frame` is already past a halt frame, the run stops with a `frameClock` failure that names both frames (a `th_tick` that does not honour `th_halt`). Without the hook labels the runner uses tolerance mode: REST joystick input, frames counted from the wall clock (PAL), `windowFrames` per assertion; frame 0 starts at the first change of `th_frame` when that label exists, otherwise at the start command, which the result `notes` say. `frameHash`, captures and `key` input need VICE; `replay` skips `frameHash` assertions on hardware and reports the number in `notes`.
+- On the C64U/U64, `run_scenario` and `replay` use exact mode when the label file has `th_frame`, `th_mode`, `th_tape` and `th_halt`. The runner resets the machine, loads the PRG without starting it, writes the tape to RAM, sets `th_tape`, `th_frame` = 0, `th_halt` = the first assertion frame and `th_mode` = 1, and starts the program. The tape goes after the end of the PRG, or at `program.tapeAddress` (`$0400` to `$CFFF`); it must end below `$D000` and overlap neither the PRG nor a hook label, otherwise the run is refused before the machine is touched. The N-th call of `th_poll` (counting from 0) delivers the input of frame N. Only frames with assertions halt: at each, the runner waits until `th_frame` reads N, waits two more frames (`th_frame` reads N from the frame tick of frame N-1 on, and the logic of frame N-1 may still run until `th_tick` halts at the next tick), reads memory, then writes the next assertion frame to `th_halt`. Assertions therefore see the state that frames 0 to N-1 produced, as on VICE, and no REST pause is used. `th_halt` is set to `$FFFF` when the run ends, also after an error. If `th_frame` is already past a halt frame, the run stops with a `frameClock` failure that names both frames (a `th_tick` that does not honour `th_halt`). Without the hook labels the runner uses tolerance mode: REST joystick input, frames counted from the wall clock (PAL), `windowFrames` per assertion; frame 0 starts at the first change of `th_frame` when that label exists, otherwise at the start command, which the result `notes` say. `frameHash`, captures and `key` input need VICE; `replay` skips `frameHash` assertions on hardware and reports the number in `notes`.
 - Test only the bits you need: on VICE the joystick device that the runner attaches reads bits 5-7 of `$DC00` as 0. Use `and #$10` for fire, not a compare of the whole byte.
 
 ## Frame loop
@@ -57,7 +61,9 @@ th_tape  .word 0          ; address of the next tape run (host writes)
 th_halt  .word $ffff      ; th_tick spins while th_frame == th_halt; $ffff = never (host writes)
 th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
 th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
-th_tick  lda th_frame     ; spin here while th_frame == th_halt, so the host sees frame th_frame
+th_line  .byte 0,0,0      ; at the halt: raster line (low byte, $D011) and $D019
+th_wait  .word 0          ; bound of the raster wait after the halt
+th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host sees frame th_frame
          cmp th_halt
          bne th_go
          lda th_frame+1
@@ -65,7 +71,41 @@ th_tick  lda th_frame     ; spin here while th_frame == th_halt, so the host see
          bne th_go
          and th_frame     ; both bytes $ff: never halt
          cmp #$ff
-         bne th_tick
+         beq th_go
+         lda $d019        ; note the VIC interrupt latches and where the frame stops
+         sta th_line+2
+th_note  lda $d012
+         sta th_line
+         lda $d011
+         sta th_line+1
+         lda $d012        ; the same line again: both reads were in one line
+         cmp th_line
+         bne th_note
+th_spin  lda th_frame     ; spin until the host writes another th_halt
+         cmp th_halt
+         bne th_rel
+         lda th_frame+1
+         cmp th_halt+1
+         beq th_spin
+th_rel   lda #12          ; released: wait at most about three frames
+         sta th_wait+1
+th_sync  dec th_wait      ; wait for the raster line of the halt (bit 8 in $D011 bit 7)
+         bne th_look
+         dec th_wait+1
+         beq th_go        ; line not seen: go on without the acknowledge
+th_look  lda $d012
+         cmp th_line
+         bne th_sync
+         lda $d011
+         eor th_line+1
+         bmi th_sync
+         lda $d012        ; the same line again: both reads were in one line
+         cmp th_line
+         bne th_sync
+         lda #$01         ; acknowledge the raster interrupt that latched while halted,
+         bit th_line+2    ; unless it was pending before the halt
+         bne th_go
+         sta $d019
 th_go    inc th_frame
          bne th_tickx
          inc th_frame+1
