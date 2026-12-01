@@ -89,6 +89,7 @@
     "c64_graphics.import": 352,
     "c64_graphics.capture_sequence": 254,
     "c64_graphics.compare_frames": 385,
+    "c64_graphics.analyze_motion": 449,
     "c64_rag.basic": 114,
     "c64_rag.asm": 110,
     "c64_rag.docs": 152,
