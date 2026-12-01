@@ -3,13 +3,15 @@
 ;
 ; Raster plan, three interrupts per frame, all chained through the KERNAL vector $0314:
 ;   irq_a line  30: load sprite zone 1 (hardware sprites 0-7) from the shadow tables s1_*
-;   irq_b line 121: load sprite zone 2 (the same hardware sprites) from s2_*
-;   irq_c line 251: frame clock (th_tick), music (sidwave_play), star glyphs, screen flip, frame flag
+;   irq_b line 121: load sprite zone 2 (the same hardware sprites) from s2_*, then music (sidwave_play)
+;   irq_c line 251: frame clock (th_tick), star glyphs, screen flip, watchdog, frame flag
+; Each interrupt first acknowledges the raster interrupt and programs the next one, so an interrupt
+; that runs late delays the next one instead of losing it.
 ; The main loop runs after irq_c: input, game logic, then build_zones sorts the 16 logical
-; objects into the two zones. Zone 1 holds objects with Y 50..108, zone 2 Y 136..229. An object
+; objects into the two zones. Zone 1 holds objects with Y up to 108, zone 2 Y 136 and above. An object
 ; with Y 109..135 is in the dead band and is not shown (the barrier on screen rows 9-10 hides it).
 ; All sprite shapes have their image in the first 12 lines, so a zone 1 sprite is finished at line
-; 120 and the registers can be reused; a zone holds at most 8 sprites, later objects are skipped.
+; 120 and the registers can be reused; a zone holds at most 8 sprites; build_zones fills it from object 15 down, so the enemies come first.
 ;
 ; Memory: code $0801-$1FFF, sprite shapes $2000, charset $2800 (RAM copy of the ROM set plus
 ; star glyphs 64-71), screen A $0400, screen B $3000, music $4000. VIC bank 0.
@@ -179,26 +181,43 @@ cs2:    lda SCR_A,x
 main:
         lda frame_flag
         beq main
+main_work:
         lda #0
         sta frame_flag
         inc cr_heartbeat
         jsr th_poll
         jsr game_update
         jsr build_zones
+zones_done:
+        ; star field: the back buffer gets the shifted rows in phases 6 and 7, irq_c shows it at phase 0
         lda ph
-        cmp #7
-        bne main
+        cmp #6
+        bcc main_done
+        bne ms2
         lda front
-        bne mb
-        jsr shift_a2b
-        jmp main
-mb:     jsr shift_b2a
+        bne mb1
+        jsr shift_a2b_1
+        jmp main_done
+mb1:    jsr shift_b2a_1
+        jmp main_done
+ms2:    lda front
+        bne mb2
+        jsr shift_a2b_2
+        jmp main_done
+mb2:    jsr shift_b2a_2
+main_done:
         jmp main
 
 ; ---------------------------------------------------------------- interrupts
 irq_a:
         lda #1
         sta $d019
+        lda #<irq_b
+        sta $0314
+        lda #>irq_b
+        sta $0315
+        lda #LINE_B
+        sta $d012
         ldx #7
 ia1:    txa
         asl
@@ -218,17 +237,18 @@ ia1:    txa
         sta $d010
         lda s1_en
         sta $d015
-        lda #<irq_b
-        sta $0314
-        lda #>irq_b
-        sta $0315
-        lda #LINE_B
-        sta $d012
+irq_a_end:
         jmp $ea81
 
 irq_b:
         lda #1
         sta $d019
+        lda #<irq_c
+        sta $0314
+        lda #>irq_c
+        sta $0315
+        lda #LINE_C
+        sta $d012
         ldx #7
 ib1:    txa
         asl
@@ -248,20 +268,23 @@ ib1:    txa
         sta $d010
         lda s2_en
         sta $d015
-        lda #<irq_c
-        sta $0314
-        lda #>irq_c
-        sta $0315
-        lda #LINE_C
-        sta $d012
+irq_b_music:
+        ; the music runs here, after the zone 2 registers, so that irq_c stays short (NTSC headroom)
+        jsr sidwave_play
+irq_b_end:
         jmp $ea81
 
 irq_c:
         lda #1
         sta $d019
+        lda #<irq_a
+        sta $0314
+        lda #>irq_a
+        sta $0315
+        lda #LINE_A
+        sta $d012
 frame_tick:
         jsr th_tick
-        jsr sidwave_play
         ; star glyphs: the dot moves down one pixel row per frame; every 8th frame the screens flip
         lda ph
         sta prev_row
@@ -312,12 +335,7 @@ ic_alive:
 ic_done:
         lda #1
         sta frame_flag
-        lda #<irq_a
-        sta $0314
-        lda #>irq_a
-        sta $0315
-        lda #LINE_A
-        sta $d012
+irq_c_end:
         jmp $ea81
 
 d018_tab: .byte $1a,$ca
@@ -555,14 +573,15 @@ co1:    lda #0
         bpl co1
         rts
 
-; Sorts the active objects into the two zones, at most 8 per zone, in object order.
+; Sorts the active objects into the two zones, at most 8 per zone. The loop runs from object 15
+; down to 0, so the enemies (6-11) get a sprite before the bombs (4-5) and the bullets (1-3).
 build_zones:
         lda #0
         sta n1
         sta n2
         sta s1_msb
         sta s2_msb
-        ldx #0
+        ldx #15
 bz1:    lda oact,x
         beq bz9
         lda oy,x
@@ -603,9 +622,8 @@ bz2:    cmp #ZONE2_MIN
         ora bitmask,y
         sta s2_msb
 bz2a:   inc n2
-bz9:    inx
-        cpx #16
-        bne bz1
+bz9:    dex
+        bpl bz1
         ldx n1
         lda enmask,x
         sta s1_en
@@ -1120,6 +1138,7 @@ s2_msb:     .byte 0
 s1_en:      .byte 0
 s2_en:      .byte 0
 oact:   .fill 16, 0
+bullet1 = oact+1          ; first bullet slot, named for the scenarios
 ox_lo:  .fill 16, 0
 ox_hi:  .fill 16, 0
 oy:     .fill 16, 0

@@ -258,6 +258,18 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.toolchain],
         tags: ["game", "test", "input", "scenario"],
       },
+      {
+        uri: RESOURCE_URIS.gamedev.exemplar,
+        name: "Game Exemplar",
+        description: "Read for a complete working game project to copy from: c64project.json, two-zone raster split for 16 sprites, frame loop, SIDWave music, test hook, crash record and scenarios that pass on VICE PAL and NTSC.",
+        relativePath: "data/gamedev/exemplar/README.md",
+        priority: "reference",
+        summary: "Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>.",
+        prompts: ["game-development"],
+        tools: ["c64_project", "c64_test", "c64_debug", "c64_sound"],
+        relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.testHook, RESOURCE_URIS.gamedev.crashRecord],
+        tags: ["game", "example", "raster", "scenario"],
+      },
     ],
   },
   {
@@ -941,10 +953,32 @@ export function getKnowledgeResource(
   return ALL_RESOURCES.find((resource) => resource.uri === uri);
 }
 
+/** Files of the game exemplar, served as c64://gamedev/exemplar/<path> but not listed; its README names them. */
+export const EXEMPLAR_FILES: Readonly<Record<string, string>> = {
+  "c64project.json": "application/json",
+  "src/main.asm": "text/plain",
+  "src/shift.asm": "text/plain",
+  "src/testhook.asm": "text/plain",
+  "src/crash.asm": "text/plain",
+  "music/starfall.sidwave.yaml": "application/yaml",
+  "music/starfall.inc": "text/plain",
+  "scenarios/start.json": "application/json",
+  "scenarios/play.json": "application/json",
+  "scenarios/gameover.json": "application/json",
+  "scenarios/soak.json": "application/json",
+};
+
 export function readKnowledgeResource(
   uri: string,
   projectRoot: string,
 ): { uri: string; mimeType: string; text: string } | undefined {
+  const exemplarPrefix = `${RESOURCE_URIS.gamedev.exemplar}/`;
+  if (uri.startsWith(exemplarPrefix)) {
+    const file = uri.slice(exemplarPrefix.length);
+    const mimeType = Object.prototype.hasOwnProperty.call(EXEMPLAR_FILES, file) ? EXEMPLAR_FILES[file] : undefined;
+    if (!mimeType) return undefined;
+    return { uri, mimeType, text: readFileSync(join(projectRoot, "data/gamedev/exemplar", file), "utf-8") };
+  }
   const resource = getKnowledgeResource(uri);
   if (!resource) {
     return undefined;

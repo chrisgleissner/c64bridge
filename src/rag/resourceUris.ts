@@ -14,6 +14,7 @@ export const RESOURCE_URIS = {
     references: "c64://gamedev/references",
     crashRecord: "c64://gamedev/crash-record",
     testHook: "c64://gamedev/test-hook",
+    exemplar: "c64://gamedev/exemplar",
   },
   ultimate: {
     hardware: "c64://ultimate/hardware",
@@ -98,6 +99,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.gamedev.references,
   RESOURCE_URIS.gamedev.crashRecord,
   RESOURCE_URIS.gamedev.testHook,
+  RESOURCE_URIS.gamedev.exemplar,
   RESOURCE_URIS.ultimate.hardware,
   RESOURCE_URIS.ultimate.uci,
   RESOURCE_URIS.ultimate.reu,

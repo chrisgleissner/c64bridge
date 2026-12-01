@@ -1,8 +1,10 @@
 ; Star field row shift, generated: rows 3-8 and 11-24 move down one row into the back buffer.
+; The copy is split in two parts that run in consecutive frames (_1 at phase 6, _2 at phase 7),
+; so that no frame exceeds the NTSC frame time. The back buffer is not visible while it is written.
 ; The barrier rows 9-10 and the HUD rows 0-2 are never touched.
-shift_a2b:
+shift_a2b_1:
  ldx #39
-sab1:
+sab1a:
  lda $0518,x
  sta $3140,x
  lda $04f0,x
@@ -21,6 +23,12 @@ sab1:
  sta $3370,x
  lda $0720,x
  sta $3348,x
+ dex
+ bpl sab1a
+ rts
+shift_a2b_2:
+ ldx #39
+sab1:
  lda $06f8,x
  sta $3320,x
  lda $06d0,x
@@ -54,9 +62,9 @@ sab2:
  sta $fa
  jmp new_row
 
-shift_b2a:
+shift_b2a_1:
  ldx #39
-sba1:
+sba1a:
  lda $3118,x
  sta $0540,x
  lda $30f0,x
@@ -75,6 +83,12 @@ sba1:
  sta $0770,x
  lda $3320,x
  sta $0748,x
+ dex
+ bpl sba1a
+ rts
+shift_b2a_2:
+ ldx #39
+sba1:
  lda $32f8,x
  sta $0720,x
  lda $32d0,x

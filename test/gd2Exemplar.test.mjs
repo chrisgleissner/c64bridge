@@ -1,0 +1,112 @@
+// Roadmap T14: the reference game exemplar builds with c64_project and its scenarios are valid; on a real VICE
+// (VICE_TEST_TARGET=vice VICE_AVAILABLE=1) every scenario passes on PAL and NTSC.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { toolRegistry } from "../src/tools/registry/index.js";
+import { parseTimeline } from "../src/testing/scenario.js";
+import { parseSymbolFile } from "../src/tools/translation/symbolRegistry.js";
+import { EXEMPLAR_FILES, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
+import { RESOURCE_URIS } from "../src/rag/resourceUris.js";
+import { createLogger } from "./meta/helpers.mjs";
+import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXEMPLAR = path.join(ROOT, "data", "gamedev", "exemplar");
+const manifest = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, "c64project.json"), "utf8"));
+
+const context = () => ({
+  client: { getAvailableBackends: () => ["vice"] },
+  platform: { id: "vice", features: [], limitedFeatures: [] },
+  rag: {},
+  logger: createLogger(),
+  setPlatform() {},
+});
+
+/** Copies the exemplar to a temporary directory and builds it there with c64_project build. */
+async function buildCopy() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gd2-exemplar-"));
+  fs.cpSync(EXEMPLAR, dir, { recursive: true });
+  const result = await toolRegistry.invoke("c64_project", { op: "build", dir }, context());
+  return { dir, result, data: JSON.parse(result.content[0].text) };
+}
+
+function scenarioSteps(name) {
+  const steps = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, name), "utf8"));
+  return parseTimeline(steps, Math.max(...steps.map((s) => s.frame)) + 1);
+}
+
+test("exemplar builds with c64_project and the built-in assembler, inside its segments", async () => {
+  const { dir, result, data } = await buildCopy();
+  try {
+    assert.equal(result.isError, undefined, result.content[0].text);
+    assert.equal(data.data?.ok ?? data.ok, true, result.content[0].text);
+    const build = data.data ?? data;
+    assert.deepEqual(build.tools.map((t) => t.name), ["builtin"]);
+    assert.deepEqual(build.memoryMap.overlaps, []);
+    const used = Object.fromEntries(build.memoryMap.segments.map((s) => [s.name, s.used]));
+    for (const name of ["code", "sprites", "music"]) assert.ok(used[name] > 0, `segment ${name} is empty`);
+    const prg = fs.readFileSync(build.prgPath);
+    // Load address $0801 and the BASIC line 10 SYS 2061.
+    assert.deepEqual([...prg.subarray(0, 14)], [0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00]);
+    const labels = parseSymbolFile(fs.readFileSync(build.labelsPath, "utf8"));
+    assert.equal(labels.get("start"), 2061);
+    // Every label a scenario or the README profile names exists.
+    const named = new Set(["frame_tick", "irq_a", "irq_a_end", "irq_b", "irq_b_music", "irq_b_end", "irq_c", "irq_c_end", "main", "main_work", "zones_done", "main_done"]);
+    for (const file of manifest.scenarios) {
+      for (const step of scenarioSteps(file)) {
+        for (const assertion of step.assert ?? []) if (assertion.memory && !/^\$/.test(assertion.memory.at)) named.add(assertion.memory.at);
+      }
+    }
+    for (const label of named) assert.ok(labels.has(label), `label ${label} is missing`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("exemplar passes c64_program lint with no findings (roadmap T10)", async () => {
+  const result = await toolRegistry.invoke("c64_program", { op: "lint", path: path.join(EXEMPLAR, "src", "main.asm") }, context());
+  const data = result.structuredContent?.data ?? result.structuredContent ?? JSON.parse(result.content[0].text);
+  assert.deepEqual(data.findings, [], JSON.stringify(data));
+});
+
+test("exemplar resources serve every project file and nothing else", () => {
+  const base = RESOURCE_URIS.gamedev.exemplar;
+  for (const file of [...manifest.sources, ...manifest.scenarios, "c64project.json", "music/starfall.sidwave.yaml"]) {
+    assert.ok(Object.prototype.hasOwnProperty.call(EXEMPLAR_FILES, file), `${file} is not served`);
+  }
+  for (const file of Object.keys(EXEMPLAR_FILES)) {
+    const resource = readKnowledgeResource(`${base}/${file}`, ROOT);
+    assert.equal(resource?.text, fs.readFileSync(path.join(EXEMPLAR, file), "utf8"), file);
+  }
+  assert.match(readKnowledgeResource(base, ROOT).text, /# Starfall/);
+  for (const bad of ["README.md", "../index.md", "src/../c64project.json", "build/starfall.prg", "toString"]) {
+    assert.equal(readKnowledgeResource(`${base}/${bad}`, ROOT), undefined, bad);
+  }
+});
+
+test("real VICE: every exemplar scenario passes on PAL and NTSC", { skip: !realVice }, async () => {
+  const { dir, data } = await buildCopy();
+  const build = data.data ?? data;
+  try {
+    await realViceSession({ port: 6600, display: ":166" }, async (call) => {
+      for (const file of manifest.scenarios) {
+        const steps = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, file), "utf8"));
+        const report = await call("c64_test", {
+          op: "matrix",
+          scenarioPath: path.join(dir, file),
+          program: { prgPath: build.prgPath, symbolsFile: build.labelsPath },
+          frameClock: { label: "frame_tick" },
+          maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
+          axes: { videoStandard: ["PAL", "NTSC"] },
+        });
+        assert.equal(report.passed, true, `${file}: ${JSON.stringify(report.configurations.map(({ trace: _trace, ...c }) => c))}`);
+      }
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
