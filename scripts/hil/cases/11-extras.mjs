@@ -62,8 +62,8 @@ export default {
         const sel = async (b) => { const r = await s.call("c64_select_backend", { op: "select", backend: b }, { timeoutMs: 90000 }); assert.ok(r.ok, `select ${b}: ${r.text.slice(0, 200)}`); };
         const rd = async () => (await s.call("c64_memory", { op: "read", address: "$C7F0", length: 2 })).data.hexData;
         await sel("vice");
-        await s.call("c64_memory", { op: "write", address: "$C7F0", bytes: "AB CD" });
-        assert.match(await rd(), /ABCD/i);
+        assert.ok((await s.call("c64_memory", { op: "write", address: "$C7F0", bytes: "AB CD" })).ok, "write on VICE failed");
+        assert.match(await rd(), /ABCD/i, "VICE memory does not hold the bytes just written");
         await sel("c64u");
         assert.doesNotMatch(await rd(), /ABCD/i, "VICE memory visible on the C64U after switching");
         assert.match(await s.resource("c64://platform/status"), /Current platform: `c64u`/);

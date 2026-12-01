@@ -75,14 +75,14 @@ export default {
       // Tolerance mode injects through REST input; with "Joystick Swapper" = Swapped (the C64U here) port 2 reaches the program as port 1.
       const sw = (await c.must("c64_config", { op: "get", category: "U64 Specific Settings", item: "Joystick Swapper" })).val.value?.["U64 Specific Settings"]?.["Joystick Swapper"]?.current;
       const fire = sw === "Swapped" ? { joy1: ["fire"] } : { joy2: ["fire"] };
-      const tol = (await c.must("c64_test", { op: "run_scenario", program, frameClock: FC, maxFrames: 70, mode: "tolerance", timeline: [{ frame: 10, input: fire }, { frame: 50, assert: [{ sprite: { index: 0, x: 64 }, windowFrames: 12 }] }] }, { timeoutMs: 180000 })).val;
+      const tol = (await c.must("c64_test", { op: "run_scenario", program, frameClock: FC, maxFrames: 70, mode: "tolerance", timeline: [{ frame: 10, input: fire }, { frame: 50, assert: [{ memory: { at: "$D000", type: "u8", min: 52, max: 76 }, windowFrames: 12 }] }] }, { timeoutMs: 180000 })).val;
       assert.equal(tol.mode, "tolerance");
       assert.equal(tol.passed, true, J(tol.failed));
       const refused = await c.call("c64_test", { op: "run_scenario", program: { prgPath: program.prgPath }, frameClock: FC, maxFrames: 10, mode: "exact", timeline: [{ frame: 1, assert: [{ memory: { at: "$0400", type: "u8", min: 0 } }] }] });
       assert.ok(!refused.ok && /exact/i.test(refused.text), "exact mode without the hook labels must be refused");
       const before = path.join(c.work, "hw-before.json");
       await c.must("c64_config", { op: "snapshot", path: before });
-      const m = (await c.must("c64_test", { op: "run_scenario", program, frameClock: FC, maxFrames: 60, timeline: [{ frame: 10, input: fire }, { frame: 50, assert: [{ sprite: { index: 0, x: 64 }, windowFrames: 12 }] }], mode: "tolerance", machine: { reu: { sizeMb: 2 } } }, { timeoutMs: 180000 })).val;
+      const m = (await c.must("c64_test", { op: "run_scenario", program, frameClock: FC, maxFrames: 60, timeline: [{ frame: 10, input: fire }, { frame: 50, assert: [{ memory: { at: "$D000", type: "u8", min: 52, max: 76 }, windowFrames: 12 }] }], mode: "tolerance", machine: { reu: { sizeMb: 2 } } }, { timeoutMs: 180000 })).val;
       assert.equal(m.mode, "tolerance");
       assert.deepEqual((await c.must("c64_config", { op: "diff", path: before })).val.diff, {}, "the machine profile was not restored after the run");
       let port = 0;

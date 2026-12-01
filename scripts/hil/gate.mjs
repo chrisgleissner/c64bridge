@@ -3,7 +3,7 @@
 // group in parallel (VICE; U64; C64U then U2, which share one machine and must not run concurrently),
 // merges the partial reports, writes one JSON and markdown report per run and stops at the first failing run.
 //
-//   node scripts/hil/gate.mjs [--runs 3] [--backends vice,u64,c64u,u2] [--keep-going] [--allow-blocked]
+//   node scripts/hil/gate.mjs [--runs 3] [--backends vice,u64,c64u,u2] [--keep-going] [--allow-blocked] [--no-retry]
 // Blocked cases (the device cannot run them) count as failures unless --allow-blocked is given.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -24,7 +24,7 @@ const groups = [["vice"], ["u64"], ["c64u", "u2"]].map((g) => g.filter((b) => wa
 
 function runGroup(group, runNo, file, vicePort) {
   return new Promise((resolve) => {
-    const p = spawn("node", [path.join(here, "run.mjs"), "--backends", group.join(","), "--run", String(runNo), "--partial", file, "--vice-port", String(vicePort)], { stdio: ["ignore", "inherit", "pipe"] });
+    const p = spawn("node", [path.join(here, "run.mjs"), "--backends", group.join(","), "--run", String(runNo), "--partial", file, "--vice-port", String(vicePort), ...(argv.includes("--no-retry") ? ["--no-retry"] : [])], { stdio: ["ignore", "inherit", "pipe"] });
     const log = fs.createWriteStream(path.join(HIL_HOME, "reports", `run${runNo}-${group.join("+")}.log`));
     p.stderr.on("data", (d) => log.write(d));
     p.on("exit", (code) => { log.end(); resolve(code); });

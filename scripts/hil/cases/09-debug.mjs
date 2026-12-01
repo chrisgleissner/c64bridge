@@ -265,7 +265,9 @@ w2: dex
       const t = J(r.val);
       assert.match(t, /long/); assert.match(t, /short/);
       const m = Object.fromEntries(r.val.markers.map((x) => [x.name, x]));
-      assert.equal(m.long.framesSeen, 20); assert.equal(m.short.framesSeen, 20);
+      // The capture can begin part-way through a frame, and a marker that is outside that part is not seen: 19 or 20 of the 20 captured frames.
+      assert.equal(r.val.framesLost, 0);
+      for (const k of ["long", "short"]) assert.ok(m[k].framesSeen >= r.val.framesCaptured - 1 && m[k].framesSeen <= r.val.framesCaptured, `${k} seen in ${m[k].framesSeen} of ${r.val.framesCaptured} frames`);
       // 40 and 20 DEX/BNE iterations (5 cycles each) plus the stores: about 230 and 105 cycles.
       assert.ok(m.long.approxCycles.mean > 150 && m.long.approxCycles.mean < 320, J(m.long.approxCycles));
       assert.ok(m.short.approxCycles.mean > 60 && m.short.approxCycles.mean < 160, J(m.short.approxCycles));

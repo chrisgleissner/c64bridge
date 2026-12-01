@@ -13,6 +13,9 @@ function hostIp(c) {
   throw new Error("no host interface on the device network");
 }
 
+/** Concurrent backend phases must not share a UDP port: each backend gets its own range. */
+const PORT_BASE = { u64: 0, c64u: 100, u2: 200, vice: 300 };
+
 function listen(port) {
   const sock = dgram.createSocket("udp4");
   const state = { packets: 0, bytes: 0, sock };
@@ -21,6 +24,7 @@ function listen(port) {
 }
 
 async function streamTest(c, kind, port, minPacketBytes) {
+  port += PORT_BASE[c.backend] ?? 0;
   const l = await listen(port);
   const target = `${hostIp(c)}:${port}`;
   try {
@@ -45,7 +49,7 @@ export default {
     async run(c) {
       await streamTest(c, "video", 21000, 400);
       await streamTest(c, "audio", 21001, 100);
-      const dbg = await c.call("c64_stream", { op: "start", stream: "debug", target: `${hostIp(c)}:21002` });
+      const dbg = await c.call("c64_stream", { op: "start", stream: "debug", target: `${hostIp(c)}:${21002 + (PORT_BASE[c.backend] ?? 0)}` });
       await c.call("c64_stream", { op: "stop", stream: "debug" });
       assert.ok(dbg.ok, `debug stream start failed: ${dbg.text.slice(0, 300)}`);
       await c.mustFail("c64_stream", { op: "start", stream: "video", target: "not a host!!" });
@@ -53,9 +57,9 @@ export default {
   },
   "c64_stream.stop": {
     async run(c) {
-      const l = await listen(21003);
+      const l = await listen(21003 + (PORT_BASE[c.backend] ?? 0));
       try {
-        await c.must("c64_stream", { op: "start", stream: "video", target: `${hostIp(c)}:21003` });
+        await c.must("c64_stream", { op: "start", stream: "video", target: `${hostIp(c)}:${21003 + (PORT_BASE[c.backend] ?? 0)}` });
         await sleep(800);
         assert.ok(l.packets > 0);
         const r = await c.must("c64_stream", { op: "stop", stream: "video" });
@@ -73,9 +77,9 @@ export default {
       await sleep(500);
       const idle = await c.must("c64_stream", { op: "status", listenMs: 800 });
       assert.doesNotMatch(J(idle.val), /"running":\s*true/);
-      const l = await listen(21004);
+      const l = await listen(21004 + (PORT_BASE[c.backend] ?? 0));
       try {
-        await c.must("c64_stream", { op: "start", stream: "video", target: `${hostIp(c)}:21004` });
+        await c.must("c64_stream", { op: "start", stream: "video", target: `${hostIp(c)}:${21004 + (PORT_BASE[c.backend] ?? 0)}` });
         await sleep(500);
         const st = await c.must("c64_stream", { op: "status", listenMs: 800 });
         assert.ok(J(st.val).length > 10);
