@@ -26,3 +26,7 @@ A case that needs the device REST API to start a PRG sets `needsRunner`. If a pr
 - Upload folder: `/USB2/_hil-c64bridge` (U64, C64U) and `/USB0/_hil-c64bridge` (U2). It is removed through FTP at the end of a run. Nothing else on the devices is touched.
 - `c64_system poweroff` and `power_cycle` are not run on the U64 and C64U (they leave the machine off until its outlet is switched).
 - At the start of each backend run the configuration is snapshotted; at the end it is restored and the diff must be empty.
+
+## Argument coverage
+
+Besides operations, the gate checks arguments. Each run records which arguments the cases pass (`usedArgs`) and which arguments the supported operations have (`allArgs`). An argument that no case passes on any backend must be listed in `arg-baseline.json` with a reason, otherwise the gate fails ("arguments without a case"). `node scripts/hil/gate.mjs --runs 1 --write-arg-baseline` rewrites the list from a run and keeps existing reasons. Cases for the arguments that change behaviour are in `cases/15-*` to `cases/20-*`.

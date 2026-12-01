@@ -229,7 +229,7 @@ function makeCtx(session, backend, work, shared) {
       await session.call("c64_system", { op: "resume" }).catch(() => {});
       let r = await session.call("c64_system", { op: "reset", waitForReady: true, readyTimeoutMs: 30000 });
       // The client stops sending for a few seconds after a request got no answer; wait and try again before giving up.
-      for (let k = 0; k < 4 && !r.ok && /unreachable|no response/i.test(r.text); k++) {
+      for (let k = 0; k < 4 && !r.ok && /unreachable|no response|monitor socket is not connected/i.test(r.text); k++) {
         ctx.notes.push(`${ctx.key}: device unreachable before the case (attempt ${k + 1}): ${r.text.slice(0, 120)}`);
         await new Promise((res) => setTimeout(res, 8000));
         r = await session.call("c64_system", { op: "reset", waitForReady: true, readyTimeoutMs: 30000 });

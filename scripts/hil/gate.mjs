@@ -51,9 +51,14 @@ for (let n = 1; n <= runs; n++) {
   for (const b of Object.values(merged.backends)) { (b.usedArgs ?? []).forEach((a) => used.add(a)); (b.allArgs ?? []).forEach((a) => all.add(a)); }
   const unexercised = [...all].filter((a) => !used.has(a)).sort();
   const baselineFile = path.join(here, "arg-baseline.json");
-  if (argv.includes("--write-arg-baseline")) fs.writeFileSync(baselineFile, JSON.stringify({ comment: "Arguments no case passes. A new entry means a new argument without a case.", unexercised }, null, 1) + "\n");
-  const baseline = new Set(fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, "utf8")).unexercised : []);
-  const newlyUnexercised = unexercised.filter((a) => !baseline.has(a));
+  const existing = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, "utf8")).reasons ?? {} : {};
+  if (argv.includes("--write-arg-baseline")) {
+    const reasons = Object.fromEntries(unexercised.map((a) => [a, existing[a] ?? ""]));
+    fs.writeFileSync(baselineFile, JSON.stringify({ comment: "Arguments no case passes, each with the reason. A new entry means a new argument without a case.", reasons }, null, 1) + "\n");
+  }
+  const baseline = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, "utf8")).reasons ?? {} : {};
+  const noReason = Object.entries(baseline).filter(([, r]) => !r).map(([a]) => a);
+  const newlyUnexercised = [...unexercised.filter((a) => !(a in baseline)), ...noReason.map((a) => `${a} (baseline entry without a reason)`)];
   merged.argCoverage = { total: all.size, unexercised: unexercised.length, newlyUnexercised };
   const base = writeReport(merged);
   let fail = 0, pass = 0, skip = 0, flaky = 0, blocked = 0;

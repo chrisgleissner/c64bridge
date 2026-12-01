@@ -39,7 +39,7 @@ export default {
       const a = (await c.must("c64_sound", { op: "complete", action: "harmonise", inputPath: one, voice: 1, target: 2, harmony: "arp", outputPath: out(i, "h-arp.yaml"), overwrite: true })).val;
       assert.notEqual(read(out(i, "h-line.yaml")), read(out(i, "h-arp.yaml")), "harmony line and arp are the same");
       assert.ok(YAML.parse(read(out(i, "h-line.yaml"))).voices.length === 2, "harmonise added no voice");
-      const acc = (await c.must("c64_sound", { op: "complete", action: "accompany", inputPath: one, bass: 2, drums: 3, seed: 3, verify: true, outputPath: out(i, "acc3.yaml"), overwrite: true })).val;
+      const acc = (await c.must("c64_sound", { op: "complete", action: "accompany", inputPath: one, bass: 2, drums: 3, seed: 3, verify: true, instrument: "lib:lead_pwm", outputPath: out(i, "acc3.yaml"), overwrite: true })).val;
       const acc4 = (await c.must("c64_sound", { op: "complete", action: "accompany", inputPath: one, bass: 2, drums: 3, seed: 4, outputPath: out(i, "acc4.yaml"), overwrite: true })).val;
       assert.equal(YAML.parse(read(out(i, "acc3.yaml"))).voices.length, 3, "accompany should add the bass and drum voices");
       assert.ok(J(acc).length > 50 && J(a).length > 50 && J(h).length > 50 && J(acc4).length > 50);
@@ -166,6 +166,11 @@ export default {
       assert.doesNotMatch(read(db), /3:05/, "the original database was changed");
       const info = (await c.must("c64_sound", { op: "sid_info", inputPath: i.sid, songlengthsPath: path.join(i.dir, "sl-out.md5"), hvscPath: "/DEMO/Biosphere.sid" })).val;
       assert.match(J(info), /3:05|185/, `song lengths not read back: ${J(info).slice(0, 300)}`);
+      // hvscDir: the SID is found below the HVSC root by its relative path; the database is read from songlengthsPath.
+      const viaDir = (await c.must("c64_sound", { op: "sid_info", inputPath: i.sid, hvscDir: i.dir, songlengthsPath: path.join(i.dir, "sl-out.md5") })).val;
+      assert.match(J(viaDir), /3:05|185/, `hvscDir lookup failed: ${J(viaDir).slice(0, 300)}`);
+      const edDir = (await c.must("c64_sound", { op: "sid_edit", inputPath: i.sid, action: "songlength", durations: "2:00", songlengthsPath: db, hvscDir: i.dir, outputPath: path.join(i.dir, "sl-dir.md5"), overwrite: true })).val;
+      assert.equal(edDir.result, "added");
       // sid_info with a STIL file.
       const stil = path.join(i.dir, "STIL.txt");
       fs.writeFileSync(stil, "/Biosphere.sid\nCOMMENT: hil stil note\n");
@@ -174,7 +179,7 @@ export default {
       // preserve: level, ladder, song, overwrite, stilPath.
       const dir = path.join(i.dir, "pres2");
       fs.rmSync(dir, { recursive: true, force: true });
-      await c.must("c64_sound", { op: "preserve", inputPath: i.sid, action: "create", outputDir: dir, song: 1, durationSeconds: 3, level: "T1", ladder: true, stilPath: stil, hvscPath: "/Biosphere.sid", includeOriginal: true, rightsPermitted: true }, { timeoutMs: 300000 });
+      await c.must("c64_sound", { op: "preserve", inputPath: i.sid, action: "create", outputDir: dir, song: 1, durationSeconds: 3, level: "T1", ladder: true, stilPath: stil, hvscPath: "/Biosphere.sid", hvscDir: i.dir, includeOriginal: true, rightsPermitted: true }, { timeoutMs: 300000 });
       const again = await c.call("c64_sound", { op: "preserve", inputPath: i.sid, action: "create", outputDir: dir, song: 1, durationSeconds: 3 }, { timeoutMs: 300000 });
       assert.ok(!again.ok && /exist|overwrite/i.test(again.text), "a second preserve into the same folder should be refused");
       await c.must("c64_sound", { op: "preserve", inputPath: i.sid, action: "create", outputDir: dir, song: 1, durationSeconds: 3, overwrite: true }, { timeoutMs: 300000 });

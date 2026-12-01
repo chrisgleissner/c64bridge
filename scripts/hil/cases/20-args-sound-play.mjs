@@ -26,6 +26,10 @@ export default {
       const sidPlay = await c.call("c64_sound", { op: "play", inputPath: i.sid, from: "sid", song: 1, system: "PAL", configure: false, durationSeconds: 6 }, { timeoutMs: 180000 });
       assert.ok(sidPlay.ok || /sid/i.test(sidPlay.text), sidPlay.text.slice(0, 300));
       await silence();
+      // pipeline accepts the legacy cpg input in place of sidwave.
+      const legacy = (await c.must("c64_sound", { op: "pipeline", cpg: i.text, waitBeforeCaptureMs: 300, analysisDurationSeconds: 1 }, { timeoutMs: 240000 })).val;
+      assert.ok(J(legacy).length > 50);
+      await silence();
       // note_on frequencyHz and system: 440 Hz is $1D45 on PAL and $1CD6 on NTSC; the registers show it on VICE.
       await c.must("c64_sound", { op: "set_volume", volume: 15 });
       for (const [system, reg] of [["PAL", 7493], ["NTSC", 7218]]) {
