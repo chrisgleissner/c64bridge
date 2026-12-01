@@ -421,6 +421,14 @@ const KEYBOARD_STALL_MS = 2_000;
 /** VICE's keyboard buffer queue (kbdbuf.c) holds at most this many bytes. */
 const VICE_KEYBOARD_QUEUE_LIMIT = 16_384;
 
+/** True for an HTTP 500 whose firmware error list is just "Internal Error". */
+function isInternalError500(error: unknown): boolean {
+  const response = (error as { response?: { status?: number; data?: unknown } } | undefined)?.response;
+  if (response?.status !== 500) return false;
+  const errors = (response.data as { errors?: unknown } | undefined)?.errors;
+  return Array.isArray(errors) && errors.length > 0 && errors.every((entry) => /^\s*internal error\s*$/i.test(String(entry)));
+}
+
 class C64uBackend implements C64Facade {
   readonly type: "c64u" | "u2";
   private readonly baseUrl: string;
@@ -474,22 +482,43 @@ class C64uBackend implements C64Facade {
     });
   }
 
+  /**
+   * A U2 behind a C64U/U64 whose "Cartridge Preference" is Auto never gets control of the bus: the
+   * C64 does not start the U2's boot cartridge, the U2's DMA load times out, and the runner answers
+   * 500 "Internal Error". Replaces that bare error with the cause and the fix. Nothing on the host
+   * C64U is changed.
+   */
+  private async prgRunner<T>(runner: string, call: () => Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (error) {
+      if (this.type === "u2" && isInternalError500(error)) {
+        throw Object.assign(new Error(
+          `${runner} failed with HTTP 500 "Internal Error" on the U2. The C64 never started the U2's boot cartridge, so the U2 could not load the program over DMA. ` +
+          `The common cause is a U2 plugged into a C64 Ultimate or Ultimate 64 whose "C64 and Cartridge Settings" > "Cartridge Preference" is Auto, which keeps the host's internal bus. ` +
+          `Set Cartridge Preference to External on that host (c64_config on the C64U backend), then retry. c64bridge does not change the host's settings itself.`,
+        ), { cause: error });
+      }
+      throw error;
+    }
+  }
+
   async runPrg(prg: Uint8Array | Buffer): Promise<RunResult> {
     const payload = Buffer.isBuffer(prg) ? prg : Buffer.from(prg);
-    const res = await this.api.v1.runnersRunPrgCreate(":run_prg", payload as any, { headers: { "Content-Type": "application/octet-stream" } });
+    const res = await this.prgRunner("runners:run_prg", () => this.api.v1.runnersRunPrgCreate(":run_prg", payload as any, { headers: { "Content-Type": "application/octet-stream" } }));
     return this.actionResult(res.data);
   }
   async loadPrg(prg: Uint8Array | Buffer): Promise<RunResult> {
     const payload = Buffer.isBuffer(prg) ? prg : Buffer.from(prg);
-    const res = await this.api.v1.runnersLoadPrgCreate(":load_prg", payload as any, { headers: { "Content-Type": "application/octet-stream" } });
+    const res = await this.prgRunner("runners:load_prg", () => this.api.v1.runnersLoadPrgCreate(":load_prg", payload as any, { headers: { "Content-Type": "application/octet-stream" } }));
     return this.actionResult(res.data);
   }
   async loadPrgFile(pathStr: string): Promise<RunResult> {
-    const res = await this.api.v1.runnersLoadPrgUpdate(":load_prg", { file: pathStr });
+    const res = await this.prgRunner("runners:load_prg", () => this.api.v1.runnersLoadPrgUpdate(":load_prg", { file: pathStr }));
     return this.actionResult(res.data);
   }
   async runPrgFile(pathStr: string): Promise<RunResult> {
-    const res = await this.api.v1.runnersRunPrgUpdate(":run_prg", { file: pathStr });
+    const res = await this.prgRunner("runners:run_prg", () => this.api.v1.runnersRunPrgUpdate(":run_prg", { file: pathStr }));
     return this.actionResult(res.data);
   }
   async runCrtFile(pathStr: string): Promise<RunResult> {

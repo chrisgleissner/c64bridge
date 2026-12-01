@@ -39,6 +39,7 @@
 - `c64_debug` op `wait_for_state` with `expectedPC` matches only when the CPU is stopped at that address (a checkpoint, a step or a pause). It previously reported `matched: true` for a running CPU whose sampled PC happened to equal `expectedPC`. A running CPU now times out with `matched: false` and a reason that names the missing stopping checkpoint
 - `c64_vice` op `snapshot_save` refuses while a drive is in 1581 mode, and `snapshot_restore` explains binary monitor error `0x8f`. VICE 3.10 writes such a snapshot but cannot restore it (also in plain VICE). The refusal names the drive and mode and suggests 1541 or 1571
 - `c64_graphics` ops `render_petscii_text` and `render_petscii_art` return only after the screen holds the picture. They previously returned when the BASIC program had been started, and on hardware the text appeared about 180 ms later. The generated program now sets a marker byte at `$033C` after its last character; the tool clears it before the run and polls it, with a 30 s limit
+- `run_prg` and `load_prg` on a U2 explain HTTP 500 "Internal Error": the C64 never started the U2's boot cartridge, usually because the host C64U/U64 has Cartridge Preference set to Auto. The error says to set External on the host; c64bridge changes no host setting
 
 ## 1.5.1 - 2026-11-28
 
