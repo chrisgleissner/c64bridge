@@ -4,16 +4,17 @@
  * Exact mode needs the test hook (c64://gamedev/test-hook: labels th_frame, th_mode, th_tape,
  * th_halt). The driver resets the machine, loads the PRG without starting it, writes the input tape
  * into RAM, sets th_mode to 1, th_tape to the tape and th_halt to the first assertion frame, then
- * starts the program. The program replays the tape itself, so input is exact. th_tick spins while
- * th_frame equals th_halt; the CPU therefore stands at the start of the frame tick of frame N, the
- * same point as the frame-clock stop of frame N on VICE, while the driver reads memory. th_frame reads N
- * one frame before th_tick halts (the frame tick of frame N - 1 increments it), so the driver waits two
- * frames after it first reads N before it reads anything else. When released, th_tick waits for the
- * raster line it halted on and acknowledges a raster interrupt that latched during the halt, so the
- * game sees no extra frame tick. The driver
- * releases the CPU by writing the next assertion frame (or $FFFF) to th_halt. Only frames with
- * assertions halt; input frames are on the tape. If th_frame is already past the target when the
- * driver sees it, the run stops with a frame-clock failure naming both frames.
+ * starts the program. The program replays the tape itself, so input is exact. Only frames with
+ * assertions halt; input frames are on the tape.
+ *
+ * th_tick spins while th_frame equals th_halt, so the CPU stands at the start of the frame tick of
+ * frame N, the same point as the frame-clock stop of frame N on VICE, while the driver reads memory.
+ * th_frame reads N one frame before th_tick halts (the frame tick of frame N - 1 increments it), so
+ * the driver waits two frames after it first reads N before it reads anything else. It releases the
+ * CPU by writing the next assertion frame (or $FFFF) to th_halt. th_tick then waits for the raster
+ * line it halted on and acknowledges the raster interrupt that latched during the halt, so the game
+ * sees no extra frame tick. If th_frame is past the target when the driver reads it, the run stops
+ * with a frame-clock failure naming both frames.
  *
  * Tolerance mode runs without the hook: joystick input goes through REST (machine:input), frames
  * are counted from the wall clock (PAL, 50.125 Hz), and each assertion takes windowFrames. When the
@@ -83,7 +84,9 @@ const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
 /** th_halt value that never halts; frames from $FFFF on cannot be halted at. */
 const NEVER_HALT = 0xffff;
 /** Address ranges of the hook labels that a tape must not overlap: label and size in bytes. */
-const HOOK_RANGES: ReadonlyArray<readonly [string, number]> = [["th_frame", 2], ["th_mode", 1], ["th_tape", 2], ["th_halt", 2], ["th_joy", 2]];
+const HOOK_RANGES: ReadonlyArray<readonly [string, number]> = [
+  ["th_frame", 2], ["th_mode", 1], ["th_tape", 2], ["th_halt", 2], ["th_joy", 2], ["th_run", 3], ["th_line", 3], ["th_wait", 2],
+];
 
 export function hasTestHook(symbols: ReadonlyMap<string, number>): boolean {
   return HOOK_LABELS.every((label) => symbols.has(label));

@@ -17,7 +17,9 @@ The tape is a list of 3-byte runs: frame count (1 to 255), port 2 byte, port 1 b
 
 While `th_tick` spins, the CPU stands at the start of the frame tick of frame `th_frame`, with no input read and no game logic run since frame `th_frame` - 1. A host reads memory there without pausing the machine and releases it by writing the next halt frame (or `$FFFF`) to `th_halt`. This is the same point as a frame-clock stop on VICE, so both backends see the state that frames 0 to N-1 produced at frame N. Frame `$FFFF` cannot be halted at.
 
-The VIC keeps running while the CPU spins, and its raster interrupt latches in `$D019` at every frame of the halt. When released, `th_tick` therefore waits until the raster is back on the line where it halted and acknowledges the raster interrupt (bit 0 of `$D019`) that latched during the halt, unless that bit was already set when the halt began. The game goes on at the same raster position as without the halt and gets no extra frame tick. A frame interrupt from a CIA timer is not covered: its timer keeps running during the halt and fires once more after it, so the main loop misses one pass at each halt. Use a raster interrupt for the frame tick of a game that runs exact scenarios on hardware.
+The VIC keeps running while the CPU spins, and its raster interrupt latches in `$D019` at every frame of the halt. When released, `th_tick` therefore waits until the raster is back on the line where it halted (at most about three frames; after that it goes on without the acknowledge) and acknowledges the raster interrupt (bit 0 of `$D019`) that latched during the halt and the wait, unless that bit was already set when the halt began. The game goes on at the same raster position as without the halt and gets no extra frame tick. The halt and the wait count as stopped time for every raster handler: in a game with several chained raster interrupts, the other handlers also skip the frames that pass during the halt and the wait, and the chain goes on with the handler that comes next after `th_tick`.
+
+Limits: the acknowledge happens up to about one raster line after the line where `th_tick` halted, so a chained handler whose next target line is that line or the line after it can lose that interrupt; keep the next target at least two lines away from the line where `th_tick` runs. A frame interrupt from a CIA timer is not covered: its timer keeps running during the halt and fires once more after it, so the main loop misses one pass at each halt. Use a raster interrupt for the frame tick of a game that runs exact scenarios on hardware.
 
 A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th_halt` in the label file.
 
@@ -60,6 +62,7 @@ th_halt  .word $ffff      ; th_tick spins while th_frame == th_halt; $ffff = nev
 th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
 th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
 th_line  .byte 0,0,0      ; at the halt: raster line (low byte, $D011) and $D019
+th_wait  .word 0          ; bound of the raster wait after the halt
 th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host sees frame th_frame
          cmp th_halt
          bne th_go
@@ -69,19 +72,28 @@ th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host see
          and th_frame     ; both bytes $ff: never halt
          cmp #$ff
          beq th_go
-         lda $d012        ; note where the frame stops
+         lda $d019        ; note the VIC interrupt latches and where the frame stops
+         sta th_line+2
+th_note  lda $d012
          sta th_line
          lda $d011
          sta th_line+1
-         lda $d019
-         sta th_line+2
+         lda $d012        ; the same line again: both reads were in one line
+         cmp th_line
+         bne th_note
 th_spin  lda th_frame     ; spin until the host writes another th_halt
          cmp th_halt
-         bne th_sync
+         bne th_rel
          lda th_frame+1
          cmp th_halt+1
          beq th_spin
-th_sync  lda $d012        ; wait for the raster line of the halt (bit 8 in $D011 bit 7)
+th_rel   lda #12          ; released: wait at most about three frames
+         sta th_wait+1
+th_sync  dec th_wait      ; wait for the raster line of the halt (bit 8 in $D011 bit 7)
+         bne th_look
+         dec th_wait+1
+         beq th_go        ; line not seen: go on without the acknowledge
+th_look  lda $d012
          cmp th_line
          bne th_sync
          lda $d011
