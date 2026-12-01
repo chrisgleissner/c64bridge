@@ -145,7 +145,8 @@ export class ViceScenarioDriver implements ScenarioDriver {
   }
 
   async start(plan: ScenarioPlan): Promise<void> {
-    plan.steps.forEach((step, index) => step.assert?.forEach((assert, assertIndex) => {
+    // profileFrames starts the driver with an empty plan.
+    (plan.steps ?? []).forEach((step, index) => step.assert?.forEach((assert, assertIndex) => {
       if (!("audio" in assert)) return;
       const field = unsupportedAudioFields(assert.audio, "vice")[0];
       if (!field) return;
