@@ -213,11 +213,19 @@ knowledgeTest(["GDEV-584", "GDEV-591"], "th_tick spins while th_frame equals th_
   assert.equal(other.call("th_tick").returned, true);
 });
 
-/** Halts th_tick at frame 3, releases it, and returns what the acknowledge did. */
+/**
+ * Halts th_tick at frame 3, releases it, and returns what the acknowledge did. With `rasterSeen` false the raster
+ * keeps running (one line per 63 cycles, 312 lines) but bit 8 of the line never matches the halt line, so the wait
+ * can end only through its bound.
+ */
 function haltAndRelease({ latchedBefore, rasterSeen }) {
-  let released = false;
-  // The halt line is 100. After the release the raster either is on line 100 or stays on line 200 (never seen again).
-  const m = machine({ d012: () => (released && !rasterSeen ? 200 : 100), d019: () => (latchedBefore ? 0x81 : 0x00) });
+  let base = null;
+  const line = (cycles) => (base === null ? 100 : (100 + Math.floor((cycles - base) / 63)) % 312);
+  const m = machine({
+    d012: (c) => (rasterSeen ? 100 : line(c) & 0xff),
+    d011: () => (rasterSeen || base === null ? 0 : 0x80),
+    d019: () => (latchedBefore ? 0x81 : 0x00),
+  });
   m.mem[sym("th_frame")] = 3;
   m.mem[sym("th_halt")] = 3;
   m.mem[sym("th_halt") + 1] = 0;
@@ -225,10 +233,10 @@ function haltAndRelease({ latchedBefore, rasterSeen }) {
   const lineSeen = m.mem[sym("th_line")];
   m.mem[sym("th_halt")] = 0xff;
   m.mem[sym("th_halt") + 1] = 0xff;
-  released = true;
+  base = m.cpu.cycles;
   const start = m.cpu.cycles;
   let steps = 0;
-  while (m.cpu.pc !== 0x0303 && steps < 200_000) { m.cpu.step(); steps += 1; }
+  while (m.cpu.pc !== 0x0303 && steps < 500_000) { m.cpu.step(); steps += 1; }
   return { m, lineSeen, cycles: m.cpu.cycles - start, returned: m.cpu.pc === 0x0303 };
 }
 
@@ -238,7 +246,7 @@ knowledgeTest(["GDEV-593", "GDEV-594"], "after the release th_tick acknowledges 
   assert.deepEqual(ack.m.state.writes19, [1], "bit 0 acknowledged");
   const skipped = haltAndRelease({ latchedBefore: true, rasterSeen: true });
   assert.deepEqual(skipped.m.state.writes19, [], "no acknowledge when the bit was pending before the halt");
-  // The raster line of the halt is never seen again: the wait ends after about 3 PAL frames without the acknowledge.
+  // The raster line of the halt is never confirmed: the wait ends after six raster wraps (about 2.7 PAL frames here) without the acknowledge.
   const lost = haltAndRelease({ latchedBefore: false, rasterSeen: false });
   assert.equal(lost.returned, true);
   assert.deepEqual(lost.m.state.writes19, []);
@@ -288,23 +296,22 @@ function rasterRelease({ cpuPerPhi2, haltLine = 100, releaseLine = 150 }) {
   return { acked: m.state.writes19.length === 1, lines: (m.cpu.cycles - base) / (63 * cpuPerPhi2) };
 }
 
-knowledgeTest(["GDEV-594", "GDEV-702"], "the raster wait of th_tick is bounded by loop passes: it covers about three frames at 1 MHz but only about 20 raster lines at 48 MHz", () => {
-  // Oracle: the loop th_sync/th_look is dec abs (6), bne (3), lda abs (4), cmp abs (4), bne (3) = 20 cycles per pass
-  // (c64ref cpu_6502.txt), with th_wait+1 = 12 and th_wait from 0 (first release): 12 x 256 passes = 61,440 cycles.
+knowledgeTest(["GDEV-594", "GDEV-702"], "the raster wait of th_tick is bounded by raster wraps, not loop passes: the acknowledge happens at 1, 2, 20 and 48 MHz", () => {
+  // Oracle: a PAL frame has 312 lines of 63 PHI2 cycles; $D012 holds the low 8 bits, so it wraps twice per frame
+  // (255 to 0 and 55 to 0). The old counted loop was dec abs (6), bne (3), lda abs (4), cmp abs (4), bne (3) = 20 cycles
+  // per pass x 12 x 256 passes = 61,440 CPU cycles: 19-21 lines at 47 CPU cycles per PHI2 cycle (c64ref cpu_6502.txt).
+  for (const cpuPerPhi2 of [1, 2, 20, 47]) {
+    const r = rasterRelease({ cpuPerPhi2 });
+    assert.equal(r.acked, true, `x${cpuPerPhi2}: the halt line is seen and the latched interrupt acknowledged`);
+    assert.ok(r.lines > 261 && r.lines < 264, `x${cpuPerPhi2}: ${r.lines.toFixed(1)} lines`);
+  }
+  // A release shortly before the halt line acknowledges at once at any speed.
+  for (const cpuPerPhi2 of [1, 47]) assert.equal(rasterRelease({ cpuPerPhi2, releaseLine: 90 }).acked, true);
+  // The bound: a raster that runs but never confirms the halt line ends the wait after 6 wraps, without an acknowledge.
   const lost = haltAndRelease({ latchedBefore: false, rasterSeen: false });
-  assert.ok(Math.abs(lost.cycles - 12 * 256 * 20) < 200, `lost path: ${lost.cycles} cycles`);
-  assert.ok(Math.abs(12 * 256 * 20 / 19_656 - 3) < 0.2, "about three PAL frames at 1 MHz");
-  const at48 = (12 * 256 * 20) / 47 / 63;
-  assert.ok(at48 > 19 && at48 < 22, `${at48.toFixed(1)} raster lines at 48 MHz`);
-  // Raster model: the halt line comes round 262 lines after the release at line 150.
-  const slow = rasterRelease({ cpuPerPhi2: 1 });
-  assert.equal(slow.acked, true, "1 MHz: the halt line is seen and the latched interrupt acknowledged");
-  assert.ok(slow.lines > 261 && slow.lines < 264, `1 MHz: ${slow.lines.toFixed(1)} lines`);
-  const fast = rasterRelease({ cpuPerPhi2: 47 });
-  assert.equal(fast.acked, false, "48 MHz: the bound ends before the halt line comes round; no acknowledge");
-  assert.ok(fast.lines > 19 && fast.lines < 22, `48 MHz: ${fast.lines.toFixed(1)} lines`);
-  // At 48 MHz a release within 20 lines before the halt line still acknowledges.
-  assert.equal(rasterRelease({ cpuPerPhi2: 47, releaseLine: 90 }).acked, true);
-  assert.match(doc, /about three PAL frames at 1 MHz, but only about 20 raster lines at 48 MHz/);
-  assert.match(doc, /Run exact scenarios on hardware at 1 MHz \(turbo off\)/);
+  assert.equal(lost.returned, true);
+  assert.deepEqual(lost.m.state.writes19, []);
+  assert.ok(lost.cycles / 19_656 > 2 && lost.cycles / 19_656 < 3.2, `${(lost.cycles / 19_656).toFixed(2)} PAL frames at 1 MHz`);
+  assert.match(doc, /counts raster wraps/);
+  assert.ok(!/Run exact scenarios on hardware at 1 MHz/.test(doc));
 });
