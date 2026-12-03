@@ -42,7 +42,7 @@ Your agent can:
 
 ## Quick start
 
-You need Node.js 24 or later with npm, an MCP client, and either VICE or a reachable Ultimate device. [Node.js downloads](https://nodejs.org/en/download)
+You need Node.js 24 or later <!-- A:TOOL-082 --> with npm, an MCP client, and either VICE or a reachable Ultimate device. [Node.js downloads](https://nodejs.org/en/download)
 
 Install C64 Bridge by registering it with your client. The client launches `npx -y c64bridge@latest`, which fetches the npm package as needed and starts the local server over stdio.
 
@@ -212,14 +212,14 @@ You can also upload PRGs, launch CRTs, mount disks, and capture video or stereo 
 
 ### Configuration files and overrides
 
-The bridge uses the first readable, parseable JSON configuration in this order:
+The bridge uses the first readable, parseable JSON configuration in this order: <!-- A:TOOL-004 -->
 
 1. The file named by `C64BRIDGE_CONFIG`.
 2. `.c64bridge.json` in the server process's working directory.
 3. `~/.c64bridge.json`.
 4. A legacy `.c64bridge.json` next to the package or source checkout.
 
-Keep all JSON backend profiles in the same file. An explicitly named file must exist and parse, or startup fails.
+Keep all JSON backend profiles in the same file. An explicitly named file must exist and parse, or startup fails. <!-- A:TOOL-005 -->
 
 Environment variables override their corresponding JSON settings, with built-in defaults filling in the rest. See the [runtime environment variable reference](#runtime-environment-variable-reference) for the available settings.
 
@@ -239,13 +239,16 @@ Without a `u2` section, the U2 backend can use C64U settings. If you supply a se
 
 ### Initial target and runtime switching
 
-`C64_MODE` pins the initial target. Without it, the server prefers configured backends in this order: `c64u`, `u2`, `vice`. With none configured, it probes the default Ultimate endpoint at `c64u:80` and selects VICE if the probe fails.
+`C64_MODE` pins the initial target. <!-- A:TOOL-072 -->
+Without it, the server prefers configured backends in this order: `c64u`, `u2`, `vice`. <!-- A:TOOL-073 -->
+With none configured, it probes the default Ultimate endpoint at `c64u:80` (1.5 s) and selects VICE if the probe fails. <!-- A:TOOL-074 -->
 
 Use `c64_select_backend` to switch among the available backends without restarting. Include the target in each prompt when switching, for example `u2: list drives` or `c64u: run this PRG`. The `c64://platform/status` resource shows which backend is active and which are available.
 
 ### VICE setup
 
-C64 Bridge reuses a running Binary Monitor at the configured endpoint if one is available. For a local endpoint, it can launch VICE itself. The default Binary Monitor address is `127.0.0.1:6502`. VICE starts or connects on first use by default. Set `VICE_PREWARM=1` to do that in the background during startup.
+C64 Bridge reuses a running Binary Monitor at the configured endpoint if one is available. For a local endpoint, it can launch VICE itself. The default Binary Monitor address is `127.0.0.1:6502`. <!-- A:TOOL-075 -->
+VICE starts or connects on first use by default. <!-- A:TOOL-003 --> Set `VICE_PREWARM=1` to do that in the background during startup.
 
 For managed launches, the bridge looks for `x64sc` or `x64` and tries to discover the resource directory.
 
@@ -265,40 +268,45 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 
 Read `c64://platform/status` before relying on a native firmware endpoint. The server can probe `machine:input` safely. It can confirm `machine:menu_screen` while the Ultimate menu is visible.
 
-- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware or U64 firmware 3.15+. For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
-- **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware or U64/U2 firmware 3.15+. C64U/U64 `power_cycle` uses this endpoint to verify Tool Menu navigation. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
-- **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2.
+- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware (the first version that has it is not verified) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
+  For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
+- **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware (the first version that has it is not verified) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
+  C64U/U64 `power_cycle` uses this endpoint to verify Tool Menu navigation. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
+- **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2. <!-- A:TOOL-007 -->
 
 ### Operation and file access
 
 Set `C64BRIDGE_ACCESS` to control which operations a client can call.
 
-- `full` (default) allows every operation.
-- `no-destructive` allows regular writes and blocks destructive operations.
-- `read-only` limits calls to read operations. Unknown values fall back to this mode.
+- `full` (default) allows every operation. <!-- A:TOOL-016 -->
+- `no-destructive` allows regular writes and blocks destructive operations. <!-- A:TOOL-016 -->
+- `read-only` limits calls to read operations. Unknown values fall back to this mode. <!-- A:TOOL-016 -->
 
-The server checks each batch command and checks a background task’s operation when it starts. The active mode appears in `c64://platform/status`.
+The server checks each batch command and checks a background task’s operation when it starts. <!-- A:TOOL-067 -->
+The active mode appears in `c64://platform/status`.
 
-Host paths refer to files on the machine running C64 Bridge. Tools can use the server working directory (except the home or filesystem root), `~/.c64bridge`, the configured state directory, and the system temporary directory.
+Host paths refer to files on the machine running C64 Bridge. Tools can use the server working directory (except the home or filesystem root), `~/.c64bridge`, the configured state directory, and the system temporary directory. <!-- A:TOOL-011 -->
 
-- Most reads are capped at 16 MiB, with 64 MiB for disk images.
-- The server resolves symlinks, blocks hidden path components by default, and protects internal configuration and state files.
-- Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. [Hardening behavior](doc/hardening-behavior.md)
+- Most reads are capped at 16 MiB, with 64 MiB for disk images. <!-- A:TOOL-079 -->
+- The server resolves symlinks, blocks hidden path components by default, and protects internal configuration and state files. <!-- A:TOOL-013 -->
+- Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
-After `poweroff` on C64U/U64, restore power at the outlet. The machine starts automatically only if its power-restoration setting allows it.
+After `poweroff` on C64U/U64, restore power at the outlet. <!-- A:TOOL-069 -->
+The C64 Ultimate and Ultimate 64-II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; the default is `Off`. <!-- A:TOOL-069 -->
 
 ## Protocol support, skills and tasks
 
-The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on stdio and on the stateless HTTP transport. Each request is served according to the protocol version it carries. Pre-2026 clients receive the same tools, resources and results as before.
+The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on stdio and on the stateless HTTP transport. <!-- A:TOOL-080 --> Each request is served according to the protocol version it carries. Pre-2026 clients receive the same tools, resources and results as before.
 
 **Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them.
 
-**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`) or `c64_program` (`batch_run`, `bundle_run`) that does not finish within one second can run as a task.
+**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
 
-- With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them.
-- Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` to collect the result.
+- With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. <!-- A:TOOL-065 -->
+  Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
+- Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` (0-60000) to collect the result. <!-- A:TOOL-066 -->
 
-Tasks are held in memory only. They are not resumed after a restart. See [hardening behavior](doc/hardening-behavior.md).
+Tasks are held in memory only. They are not resumed after a restart. <!-- A:TOOL-084 --> See [hardening behavior](doc/hardening-behavior.md).
 
 **Waiting for a condition.** `c64_memory` `wait_until` waits for a memory value, a screen text change or a VICE checkpoint, with a mandatory `timeoutMs`. Use it instead of polling `read` in a loop.
 
@@ -306,9 +314,9 @@ Tasks are held in memory only. They are not resumed after a restart. See [harden
 
 Use the optional loopback HTTP transport for manual inspection. Start it with `npx -y c64bridge@latest --http 3000` or `npm start -- --http 3000` from a checkout.
 
-The default HTTP port is 3000, and the bridge listens on `127.0.0.1` with loopback-only Host and Origin checks.
+The default HTTP port is 3000, and the bridge listens on `127.0.0.1` with loopback-only Host and Origin checks. <!-- A:TOOL-017 -->
 
-Set `C64BRIDGE_HTTP_TOKEN` and send `Authorization: Bearer <token>` to require authentication. Without a token, local processes that can reach the port can call the tools allowed by the access mode.
+Set `C64BRIDGE_HTTP_TOKEN` and send `Authorization: Bearer <token>` to require authentication. Without a token, local processes that can reach the port can call the tools allowed by the access mode. <!-- A:TOOL-017 -->
 
 Send MCP JSON-RPC requests to `/mcp`. Pass the operation as `params.arguments.op` in a `tools/call` request. Responses arrive as server-sent events.
 
@@ -319,11 +327,11 @@ curl -s http://127.0.0.1:3000/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"c64_memory","arguments":{"op":"read_screen"}}}'
 ```
 
-To discover tools, send `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` with the same headers. Set `C64BRIDGE_VERBOSE_SCHEMA=1` to include the full per-operation schemas.
+To discover tools, send `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` with the same headers. Set `C64BRIDGE_VERBOSE_SCHEMA=1` to include the full per-operation schemas. <!-- A:TOOL-019 -->
 
 ## Build and test
 
-From a checkout with Bun 1.3 or later, use the build wrapper to install dependencies, compile, and run the test suite.
+From a checkout with Bun 1.3 or later <!-- A:TOOL-086 -->, use the build wrapper to install dependencies, compile, and run the test suite.
 
 ```bash
 ./build --skip-tests  # install and build

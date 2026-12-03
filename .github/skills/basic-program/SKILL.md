@@ -18,14 +18,14 @@ Use this skill when the user needs a custom BASIC program rather than a one-call
 1. If the request is only a hello-world, greeting, or smoke test, delegate to `.github/skills/hello-world/SKILL.md` instead of generating bespoke BASIC.
 2. Clarify missing requirements before generating code when the request is not already specific enough to execute.
 3. Consult `c64://basic/spec` and `c64://guide/bootstrap` only when syntax or workflow constraints matter.
-4. Generate uppercase, line-numbered BASIC. `upload_run_basic` repairs a missing closing quote or parenthesis on a failing line and runs the program again, reporting the rewritten lines; pass `autoFix: false` for programs with side effects.
-5. For VICE-backed local runs, assume the user should see a real visible emulator window unless CI or the lack of a framebuffer/display session forces headless operation.
+4. Generate uppercase, line-numbered BASIC. Without `verify: true`, `upload_run_basic` types RUN and observes nothing. With `verify: true` it polls the screen for the end of the program or a BASIC error (`C64BRIDGE_POLL_MAX_MS`, default 2000 ms), repairs a missing closing quote or parenthesis on a failing line and runs the program again once, reporting the rewritten lines; pass `autoFix: false` for programs with side effects. <!-- A:TOOL-032 -->
+5. For VICE-backed local runs, assume the user sees a real visible emulator window unless `VICE_VISIBLE=false`, `FORCE_XVFB=1` or the lack of a graphical session forces headless operation. <!-- A:TOOL-099 -->
 6. When running visible VICE BASIC manually, do not immediately follow the run with `read_screen` or `wait_for_text` unless the user explicitly asks for machine verification after the visible output has rendered.
 7. Use `c64_rag` with `op: "basic"` only when targeted BASIC examples are needed.
 
 ## Validation
 
-1. For normal non-visual runs, call `c64_memory` with `op: "read_screen"` after execution.
+1. For normal non-visual runs, pass `verify: true` or call `c64_memory` with `op: "read_screen"` after execution.
 2. For visible VICE runs, prefer user-visible confirmation first and only do monitor-based reads after the screen has clearly rendered or when the user asks for explicit verification.
 3. Use `c64_memory` with `op: "read"` around the BASIC program area only when tokenization or memory placement needs verification.
 4. Summarize expected versus observed output.

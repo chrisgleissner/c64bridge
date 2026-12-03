@@ -10,7 +10,7 @@ Use this skill for printer text output, bitmap output, and custom character defi
 ## Inputs
 
 - Printer family: Commodore or Epson.
-- Backend: `c64_printer` is available on `c64u` and `u2` only, not on `vice`.
+- Backend: `c64_printer` is available on `c64u` and `u2` only, not on `vice`. <!-- A:TOOL-093 -->
 - Desired output type: text, bitmap row, or custom character definition.
 - Any device or secondary-address requirements.
 

@@ -23,12 +23,12 @@ release on npm is supported.
 
 Examples of problems in scope:
 
-- a tool call that reads or writes a host file outside the allowed
+- a tool call that reads or writes a host file outside the allowed <!-- A:TOOL-854 -->
   directories (`C64BRIDGE_ALLOWED_DIRS`)
-- an operation that runs although `C64BRIDGE_ACCESS` should block it
-- the HTTP transport accepting requests it should refuse: a missing or wrong
+- an operation that runs although `C64BRIDGE_ACCESS` should block it <!-- A:TOOL-855 -->
+- the HTTP transport accepting requests it should refuse: a missing or wrong <!-- A:TOOL-856 -->
   `C64BRIDGE_HTTP_TOKEN`, or a non-loopback Host or Origin header
-- credentials, such as the network password, appearing in results, logs or
+- credentials, such as the network password, appearing in results, logs or <!-- A:TOOL-857 -->
   snapshots where they should be redacted
 
 The Ultimate firmware, VICE and MCP clients are separate projects; report

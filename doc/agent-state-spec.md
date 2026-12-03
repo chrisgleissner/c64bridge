@@ -1,243 +1,75 @@
-# c64bridge — Agent State Specification
+# c64bridge agent state specification
 
-This specification defines how the **c64bridge** agent stores and manages its persistent **task** and **session** state.
+This document describes how c64bridge persists its interval ("background") tasks. Call tasks (detached runs of allowlisted operations such as `c64_memory.wait_until`) are held in memory only and are not persisted; see [hardening-behavior.md](hardening-behavior.md#tasks). The implementation is `src/tools/meta/background.ts`; the state files are written under the state root.
 
-A **task** is the fundamental unit of work executed by the agent. There are two task types:
+## 1. Directory layout
 
-- **Foreground tasks** — short-lived, single-execution operations (e.g., extract sprites from RAM).  
-- **Background tasks** — long-running, periodic operations (e.g., sample memory every second).
-
----
-
-## 1. Directory Layout
-
-All state is stored under the user’s home directory (`~/.c64bridge/`).
+The state root is `C64BRIDGE_STATE_DIR`, default `~/.c64bridge`. <!-- A:TOOL-776 -->
+`C64_TASK_STATE_FILE` moves the registry file; the `tasks/` folder is then created beside that file. <!-- A:TOOL-777 -->
 
 ```text
-~/.c64bridge/
- ├─ tasks.json                  # global registry of all tasks (foreground + background)
+<state root>/
+ ├─ tasks.json                  # registry of interval tasks
+ ├─ tasks.json.lock/            # claim files of the registry lock
  └─ tasks/
-     ├─ background/             # background (recurring) tasks
-   │   └─ <taskId>/           # e.g. 0001_read
-     │       ├─ task.json
-     │       ├─ result.json
-     │       └─ log.txt
-     └─ <taskId>/               # foreground (one-shot) tasks
-         ├─ task.json
-         ├─ result.json
-         ├─ artifacts/          # optional outputs (e.g., sprites, dumps)
-         └─ log.txt
+     └─ background/
+         └─ <task id>/
+             ├─ task.json
+             ├─ result.json
+             └─ log.txt
 ```
 
-### Task ID Convention
+Only interval tasks have a folder. There are no foreground task folders and no `session.json`. <!-- A:TOOL-778 -->
 
-Each task folder name equals its **`task.id`**, constructed as:
+## 2. Task identity
 
-```text
-<4-digit counter>_<task.name>
-```
+`id` is `<session UUID>_<counter>_<name>`. The UUID is generated once per server process, and the counter starts at 1 in each process. <!-- A:TOOL-779 -->
+`name` is chosen by the caller. It is 1 or more characters from `A-Z a-z 0-9 _ . - ` and space, and does not start with `.`, `-` or a space. <!-- A:TOOL-780 -->
+Names are unique among running tasks, interval and call tasks together. Starting a task with the name of a running task is a validation error, also when that task runs in another live server process. Starting a task with the name of a finished task replaces it and removes the old folder. <!-- A:TOOL-781 -->
+`folder` is `tasks/background/<id>`, relative to the state root. A folder path that would leave `tasks/background/` is refused. <!-- A:TOOL-782 -->
 
-Example:
+## 3. Operations and limits
 
-```text
-0001_extract_sprites
-0002_extract_sprites
-0003_extract_ram
-```
+An interval task repeats one of `read`, `write`, `read_screen` or `menu_button` (also `read_memory` and `write_memory`, which are normalised to `read` and `write`). <!-- A:TOOL-783 -->
+`intervalMs` is an integer from 100 to 86,400,000 (default 1000). <!-- A:TOOL-784 -->
+`maxIterations` is an integer from 1 to 100,000; when it is omitted the task runs until it is stopped. <!-- A:TOOL-785 -->
+At most 16 tasks can be running per process (the limit of the shared task engine). <!-- A:TOOL-786 -->
+The registry keeps all running tasks and the 200 most recently updated finished tasks; older finished tasks and their folders are removed. <!-- A:TOOL-787 -->
+Status changes are persisted at once. Repeated iteration updates are written at most once per second per task. <!-- A:TOOL-788 -->
 
-Counters increment per new task creation (shared across both task types).  
-All background tasks are placed under `tasks/background/`, all foreground tasks under `tasks/`.
+## 4. tasks.json
 
----
+The file is a JSON object `{ "tasks": [ ... ] }`. It is written through a temporary file in the same directory and a rename. <!-- A:TOOL-789 -->
+Access is serialised across server processes by a lock directory `tasks.json.lock/` with one claim file per contender. A claim of a dead process, or one not refreshed for 30 seconds, is ignored. <!-- A:TOOL-790 -->
+A missing file is created with an empty list. An unreadable or malformed file is moved aside as `tasks.json.corrupt-<timestamp>` and the registry starts empty. <!-- A:TOOL-791 -->
 
-## 2. Task Types
+Each entry has these fields:
 
-### Foreground Tasks
+| Field | Type | Meaning |
+|---|---|---|
+| `id`, `name` | string | Identity (section 2). | <!-- A:TOOL-792 -->
+| `type` | string | Always `"background"`. | <!-- A:TOOL-793 -->
+| `operation`, `args` | string, object | The repeated operation and its arguments. | <!-- A:TOOL-794 -->
+| `intervalMs`, `maxIterations`, `iterations` | number | Interval, optional iteration limit and iterations completed. | <!-- A:TOOL-795 -->
+| `status` | string | `running`, `completed`, `stopped` or `error`. | <!-- A:TOOL-796 -->
+| `startedAt`, `updatedAt` | string | ISO 8601 UTC timestamps, as produced by `Date.toISOString()`. | <!-- A:TOOL-797 -->
+| `stoppedAt`, `nextRunAt` | string or null | Time the task ended, and time of the next iteration while it runs. | <!-- A:TOOL-798 -->
+| `lastError` | string or null | Error message of a failure or interruption. | <!-- A:TOOL-799 -->
+| `lastResult` | any or null | Result of the latest iteration, stored in full when its JSON is at most 1024 characters, otherwise `{ "truncated": true, "preview": "<first 1024 characters>" }`. | <!-- A:TOOL-800 -->
+| `folder` | string | Relative task folder (section 2). | <!-- A:TOOL-801 -->
+| `backendId` | string or null | Backend the task was pinned to when it started. | <!-- A:TOOL-802 -->
+| `ownerPid`, `ownerSession` | number, string | Process and session that own the task. | <!-- A:TOOL-803 -->
 
-- Short-lived, synchronous operations that run once and complete quickly.  
-- Used for “extract” or “analyze” style commands where the user requests data immediately.
+A task whose owner process is gone while its status is `running` is set to `stopped` the next time a server reads the registry, with `lastError` "Interrupted by MCP server restart; start the task again to resume monitoring." <!-- A:TOOL-804 -->
+A server does not stop, delete or overwrite a running task that is owned by another live server process. <!-- A:TOOL-805 -->
 
-Examples:
+## 5. Task folder
 
-- **Extract all sprites from RAM**  
-  → Reads sprite data from `$2000`–`$3FFF`, decodes shapes, saves PNGs and binary blobs to  
-  `~/.c64bridge/tasks/0001_extract_sprites/artifacts/sprites/`.
-- **Extract RAM region to file**  
-  → Dumps a range of memory into a `.bin` or `.hex` file for later inspection.
+`task.json` holds the registry entry plus `resultPath`, the relative path of `result.json`. <!-- A:TOOL-806 -->
+`result.json` is rewritten on each persisted change with `id`, `type` (`"task"`), `name` (the operation), `created`, `updatedAt`, `status`, `iterations`, `lastResult` and `lastError`. <!-- A:TOOL-807 -->
+`log.txt` holds lines `[<ISO timestamp>] <message>`. When it grows past 256 KiB, only the last 256 KiB (from the next line start) are kept. <!-- A:TOOL-808 -->
+`delete_task` removes a finished task that this process owns from the registry and deletes its folder. A running task must be stopped first. <!-- A:TOOL-809 -->
 
-A foreground task executes once and then transitions from `running → completed` or `running → error`.  
-No repetition or scheduling logic applies.
+## 6. Status mapping
 
----
-
-### Background Tasks
-
-- Long-running, recurring operations that execute periodically.  
-- Used for sampling, monitoring, or repeated execution of a fixed operation.
-
-Examples:
-
-- Read C64 memory every second for 1 minute.  
-- Poll the C64 screen until specific text appears.  
-- Periodically capture state for regression detection.
-
-Background tasks have an interval and optional maximum iteration count.
-
----
-
-## 3. tasks.json — Global Task Registry
-
-This file tracks all tasks, regardless of type.  
-It is updated atomically after each task start, update, or completion.
-
-```json
-{
-  "tasks": [
-    {
-      "id": "0001_extract_sprites",
-      "name": "extract_sprites",
-      "type": "foreground",
-      "operation": "extract_sprites_from_ram",
-      "args": { "persistArtifacts": true },
-      "status": "completed",
-      "startedAt": "2025-10-27T11-42-03Z",
-      "updatedAt": "2025-10-27T11-42-05Z",
-      "stoppedAt": "2025-10-27T11-42-05Z",
-      "lastError": null,
-      "folder": "tasks/0001_extract_sprites"
-    },
-    {
-      "id": "0002_read",
-      "name": "read",
-      "type": "background",
-      "operation": "read",
-      "args": { "address": "$0400", "length": 256 },
-      "intervalMs": 1000,
-      "maxIterations": 60,
-      "iterations": 60,
-      "status": "completed",
-      "startedAt": "2025-10-27T11-45-00Z",
-      "updatedAt": "2025-10-27T11-46-00Z",
-      "stoppedAt": "2025-10-27T11-46-00Z",
-      "lastError": null,
-      "folder": "tasks/background/0002_read"
-    }
-  ]
-}
-```
-
-### Field meanings
-
-| Field | Type | Description |
-|--------|------|-------------|
-| `id` | string | Unique folder name (`0001_extract_sprites`). |
-| `name` | string | Logical name (user-assigned). |
-| `type` | string | `"foreground"` or `"background"`. |
-| `operation` | string | Operation performed (`read`, `write`, `extract_sprites_from_ram`, etc.). |
-| `args` | object | Operation-specific arguments. |
-| `intervalMs` | number \| undefined | Interval between runs (background only). |
-| `maxIterations` | number \| undefined | Total iterations before stop (background only). |
-| `iterations` | number \| undefined | Iterations completed (background only). |
-| `status` | string | `"running"` \| `"completed"` \| `"stopped"` \| `"error"`. |
-| `startedAt` | string | Timestamp (`YYYY-MM-DDTHH-mm-ssZ`) of first run start. |
-| `updatedAt` | string | Timestamp of last state change. |
-| `stoppedAt` | string \| null | Timestamp when finished or stopped. |
-| `lastError` | string \| null | Error message if failed. |
-| `folder` | string | Path of the task folder relative to `~/.c64bridge/`. |
-
----
-
-## 4. task.json — Individual Task State
-
-Each task’s folder contains a standalone `task.json`, mirroring its registry entry plus any additional metadata.
-
-```json
-{
-  "id": "0001_extract_sprites",
-  "name": "extract_sprites",
-  "type": "foreground",
-  "operation": "extract_sprites_from_ram",
-  "args": { "persistArtifacts": true },
-  "status": "completed",
-  "startedAt": "2025-10-27T11-42-03Z",
-  "updatedAt": "2025-10-27T11-42-05Z",
-  "stoppedAt": "2025-10-27T11-42-05Z",
-  "resultPath": "tasks/0001_extract_sprites/result.json"
-}
-```
-
----
-
-## 5. result.json — Structured Task Output
-
-Optional file describing high-level output of a task.
-
-Example for **foreground** sprite extraction:
-
-```json
-{
-  "id": "0001_extract_sprites",
-  "type": "task",
-  "name": "extract_sprites_from_ram",
-  "created": "2025-10-27T11-42-03Z",
-  "completed": "2025-10-27T11-42-05Z",
-  "status": "completed",
-  "summary": {
-    "spriteCount": 8,
-    "spriteAddresses": ["0x2000", "0x2080"]
-  },
-  "artifacts": {
-    "spritesDir": "artifacts/sprites/"
-  }
-}
-```
-
----
-
-## 6. session.json — Session Summary (optional)
-
-Sessions are logical groupings of tasks run in the same time window.  
-This file is optional and only created if session tracking is enabled.
-
-```json
-{
-  "sessionId": "2025-10-27T11-42-00Z",
-  "created": "2025-10-27T11-42-00Z",
-  "ended": null,
-  "status": "active",
-  "tasks": [
-    { "id": "0001_extract_sprites", "type": "foreground" },
-    { "id": "0002_read", "type": "background" }
-  ]
-}
-```
-
----
-
-## 7. Update & Persistence Model
-
-- **In-memory source of truth:** `TASKS: Map<string, Task>`
-- **On-disk persistence:** `~/.c64bridge/tasks.json`
-- On startup:
-  - `ensureTasksLoaded()` loads `tasks.json`.
-  - If missing, an empty file is created.
-- On every task state change:
-  - Update `tasks.json` (atomic rewrite).
-  - Write or update the per-task `task.json` and optional `result.json`.
-- **Timestamps:** All stored as UTC strings in `YYYY-MM-DDTHH-mm-ssZ` format.
-
----
-
-## 8. Summary
-
-| Concept | Description | Example |
-|----------|--------------|----------|
-| **Foreground Task** | One-shot, short operation returning immediate data (e.g., extract sprites, read memory once). | `0001_extract_sprites` |
-| **Background Task** | Recurring scheduled operation (e.g., read memory every second). | `0002_read` |
-| **Task Folder** | Directory under `tasks/` (foreground) or `tasks/background/` containing JSON state and logs. | `~/.c64bridge/tasks/0001_extract_sprites/` |
-| **Registry File** | Global view of all tasks. | `~/.c64bridge/tasks.json` |
-| **Session Summary** | Optional grouping of related tasks run during a session. | `~/.c64bridge/sessions/<id>/session.json` |
-
----
-
-**This specification is authoritative for all task persistence and state tracking in c64bridge.**
+The task engine has the states `working`, `completed`, `failed` and `cancelled`. The registry stores them as `running`, `completed`, `error` and `stopped`. <!-- A:TOOL-810 -->

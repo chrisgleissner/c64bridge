@@ -94,7 +94,7 @@ tools; new work keeps it that way.
 - **State every limit in the description,** as briefly as possible: the
   backends, what it changes, size caps, and what it doesn't do. An agent can't
   respect a limit it wasn't told about.
-- **Small `tools/list`** (project choice). Full per-operation schemas appear
+- **Small `tools/list`** (project choice). Full per-operation schemas appear <!-- A:TOOL-871 -->
   only with `C64BRIDGE_VERBOSE_SCHEMA=1`, so the `op` enum and the
   descriptions alone must be enough to choose the right operation. A new
   operation may add at most 450 bytes to `tools/list` (description line, `op`
@@ -128,10 +128,10 @@ tools; new work keeps it that way.
   derived from it; clients must treat annotations as untrusted hints, so
   safety never relies on them. The effects, as defined in
   `src/tools/access.ts`:
-  - `read`: changes nothing on the machine, the emulator or the host
-  - `write`: changes machine or emulator state that a reset undoes, or writes
+  - `read`: changes nothing on the machine, the emulator or the host <!-- A:TOOL-872 -->
+  - `write`: changes machine or emulator state that a reset undoes, or writes <!-- A:TOOL-873 -->
     a host file
-  - `destructive`: survives a reset or interrupts availability, for example
+  - `destructive`: survives a reset or interrupts availability, for example <!-- A:TOOL-874 -->
     power off, power cycle, reboot, flash save or reset, disk image creation,
     debug register writes, or files written to device storage
 - **Safe defaults over settings.** Don't add an environment variable where a
@@ -146,7 +146,7 @@ tools; new work keeps it that way.
 - **Workflows live in skills** (`.github/skills/*/SKILL.md`, also served
   through the MCP Skills extension); prompts only route to a skill. Update the
   matching skill when your operation changes a workflow.
-- **Long operations run as tasks.** An operation that can take more than a
+- **Long operations run as tasks.** An operation that can take more than a <!-- A:TOOL-875 -->
   second or two goes into `src/tasks/allowlist.ts`. It reports progress when
   the request carries a progress token, and either stops when cancelled or is
   bounded by a count or timeout. Don't add a background parameter of its own.
@@ -174,7 +174,7 @@ tools; new work keeps it that way.
   justify a new package in the issue.
 - **Validate at the boundary.** The tool schema checks arguments; report bad
   input with `ToolValidationError` and the argument path.
-- **Code under `src/` uses `homeDirectory()`** from `src/hostPaths.ts`, never
+- **Code under `src/` uses `homeDirectory()`** from `src/hostPaths.ts`, never <!-- A:TOOL-876 -->
   `os.homedir()`:
   Bun's `os.homedir()` ignores `$HOME`, which would let tests write to a real
   home directory.
@@ -200,10 +200,10 @@ approve CI on your first pull request. Setup and commands are in the
   the behaviour.
 - **Reuse the existing mocks** (below); extend them rather than writing new
   ones, and keep them faithful to the real firmware.
-- **Keep tests hermetic.** Tests run with `HOME` and the state directories in
+- **Keep tests hermetic.** Tests run with `HOME` and the state directories in <!-- A:TOOL-877 -->
   a scratch directory (`test/setup/hermetic-state.mjs`), never touch the real
   `~/.c64bridge`, and never depend on files outside the repository.
-- **No timing flakes.** Performance checks measure CPU time
+- **No timing flakes.** Performance checks measure CPU time <!-- A:TOOL-878 -->
   (`process.cpuUsage()`), not wall-clock time. Wait for conditions, not fixed
   delays.
 - **Check the test itself** when it fails unexpectedly, before changing the
@@ -211,12 +211,12 @@ approve CI on your first pull request. Setup and commands are in the
 - **Test on the real device** when your change affects the `c64u` or `u2`
   backend; see [Hardware-in-the-loop testing](#hardware-in-the-loop-testing).
 - **Run before you push:**
-  - `npm run build` succeeds. It regenerates the README reference sections and
+  - `npm run build` succeeds. It regenerates the README reference sections and <!-- A:TOOL-879 -->
     the files in `mcp/`; commit them, because CI fails if they are stale.
-  - `./build test:matrix` passes. It includes a real VICE leg, so it needs
+  - `./build test:matrix` passes. It includes a real VICE leg, so it needs <!-- A:TOOL-880 -->
     [VICE](README.md#vice-setup).
-  - `npm run test:node` passes completely; any failure there is real.
-  - `./build coverage` shows line coverage. The Codecov status checks
+  - `npm run test:node` passes completely; any failure there is real. <!-- A:TOOL-881 -->
+  - `./build coverage` shows line coverage. The Codecov status checks <!-- A:TOOL-882 -->
     require at least 90% for the whole project and for the lines your pull
     request changes; aim for close to 100% on new code.
 
@@ -224,7 +224,7 @@ approve CI on your first pull request. Setup and commands are in the
 
 The automated suite needs no hardware:
 
-- **C64 Ultimate and Ultimate 64:** `scripts/mockC64Server.mjs` implements the
+- **C64 Ultimate and Ultimate 64:** `scripts/mockC64Server.mjs` implements the <!-- A:TOOL-883 -->
   Ultimate REST API in the test process: C64 memory (starting at `READY.`),
   drives, configuration, real UDP stream packets to the requested target,
   network password checks, and fault injection (hang-ups, errors, truncated
@@ -236,11 +236,11 @@ The automated suite needs no hardware:
   device heavily: it writes memory, debug registers and configuration, resets
   and reboots the machine, runs programs, and starts streams and drive
   operations. Take a `c64_config snapshot` first and `restore` it afterwards.
-- **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock, with the
+- **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock, with the <!-- A:TOOL-884 -->
   client in the `u2` profile (`C64_MODE=u2`), which leaves out what the
   cartridge firmware lacks: `machine:input`, debug registers, power-off and
   streaming.
-- **VICE:** `src/vice/mockServer.ts` simulates the Binary Monitor protocol. The
+- **VICE:** `src/vice/mockServer.ts` simulates the Binary Monitor protocol. The <!-- A:TOOL-885 -->
   VICE legs also run against a real VICE
   (`./build test --platform vice --target device`).
 
@@ -271,10 +271,10 @@ enough. Don't list a backend in `operationPlatforms` that nobody has tested.
 
 **How to run it:**
 
-1. **Record the device.** `curl http://<device>/v1/info` returns the product,
+1. **Record the device.** `curl http://<device>/v1/info` returns the product, <!-- A:TOOL-886 -->
    firmware and FPGA versions. Add `-H 'X-Password: <password>'` if network
    protection is on.
-2. **Configure C64 Bridge for it** in a file of its own outside the checkout,
+2. **Configure C64 Bridge for it** in a file of its own outside the checkout, <!-- A:TOOL-887 -->
    such as `~/.c64bridge/hil.json`, so your usual configuration stays
    untouched and no password can be committed:
    `{ "c64u": { "host": "<device>" } }`. For a U2 cartridge use
@@ -282,13 +282,13 @@ enough. Don't list a backend in `operationPlatforms` that nobody has tested.
    `C64_MODE=u2`. Add `"networkPassword"` if the device has one. Don't export
    `C64BRIDGE_CONFIG` in your shell; set it only on the server command in
    step 4.
-3. **Run the real-device suite** on an Ultimate 64 or C64 Ultimate (there is
+3. **Run the real-device suite** on an Ultimate 64 or C64 Ultimate (there is <!-- A:TOOL-888 -->
    none for U2 cartridges; skip this step for a U2-only change):
    `./build test --real --base-url http://<device>`. It resets and reboots the
    machine and runs a BASIC program, so don't run it while someone else uses
    the device. It doesn't read the password from the configuration file: set
    `C64U_PASSWORD=<password>` or turn network protection off.
-4. **Run your feature end to end on your branch.** Run `npm run build`, then
+4. **Run your feature end to end on your branch.** Run `npm run build`, then <!-- A:TOOL-889 -->
    start the server on the loopback HTTP transport with a token, so no other
    local process can drive the device through it:
    `C64BRIDGE_CONFIG=$HOME/.c64bridge/hil.json C64BRIDGE_HTTP_TOKEN=<token> npm start -- --http 3000`.
@@ -342,7 +342,7 @@ A user-facing change updates, in the same pull request:
 - the matching skill under `.github/skills/`
 - [`README.md`](README.md) and `doc/` where users read about the feature
 
-`npm run build` generates the README's tool reference and contents list;
+`npm run build` generates the README's tool reference and contents list; <!-- A:TOOL-890 -->
 don't edit those sections by hand. `CHANGELOG.md` is written at release time.
 
 ## Writing the pull request

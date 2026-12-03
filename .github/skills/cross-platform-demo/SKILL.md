@@ -18,7 +18,7 @@ Use this skill for quick greetings, smoke tests, and visible confirmation that o
 1. Execute `c64_program` with `op: "cross_platform_greeting"`.
 2. Pass `platforms` only when the user wants a subset of the configured backends.
 3. Pass `messageTemplate` only when the user explicitly wants custom text.
-4. On local machines with a graphical session, assume VICE should render in a real visible emulator window by default. Only expect Xvfb or other headless behavior in CI or when no framebuffer/display session exists.
+4. On local machines with a graphical session, assume VICE renders in a real visible emulator window by default (`VICE_VISIBLE` defaults to true). VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->
 
 ## Validation
 
