@@ -14,7 +14,7 @@ This operation is available on the `c64u` and `u2` backends. <!-- A:FMT-003 -->
 ## Quick start: play a SID via MCP
 
 - Tool: `c64_sound`
-- Arguments: `{ "op": "play_sid_file", "path": "//USB0/music/Example.sid", "songnr": 1 }` (optional `songnr`) <!-- A:FMT-004 -->
+- Arguments: `{ "op": "play_sid_file", "path": "/Usb0/music/Example.sid", "songnr": 1 }` (optional `songnr`) <!-- A:FMT-004 -->
 - `path` names a file on the Ultimate, not on the host. For a SID file on the host use `op: "play"` with `inputPath`. <!-- A:FMT-005 -->
 - `songnr` counts from 1; `0` selects the file's start song. <!-- A:FMT-006 -->
 
@@ -50,7 +50,7 @@ Field rules:
 - playAddress: the routine called repeatedly to advance playback. If 0, the init routine installs its own interrupt handler. <!-- A:FMT-028 -->
 - songs: 1 to 256. startSong: the default song, counted from 1. <!-- A:FMT-029 -->
 - speed: bit 0 is song 1. A 0 bit selects the vertical blank interrupt (50 Hz PAL, 60 Hz NTSC), a 1 bit selects the CIA 1 timer interrupt (60 Hz by default). <!-- A:FMT-030 -->
-- speed beyond 32 songs: libsidplayfp reuses the bits cyclically for a version 1 file and for a file with the PlaySID-specific flag (song 33 uses bit 0); for other files, every song above 32 uses the bit of song 32. <!-- A:FMT-031 -->
+- speed beyond 32 songs: libsidplayfp reuses the bits cyclically for a version 1 file and for a file with the PlaySID-specific flag (song 33 uses bit 0); for other files, every song above 32 uses the bit of song 32. HVSC also applies the cyclic rule to version 2; libsidplayfp does not, so timing of a version 2 file with more than 32 songs differs between players. <!-- A:FMT-031 -->
 - strings: 32 bytes each, not zero-terminated when all 32 bytes are used. <!-- A:FMT-032 -->
 
 For version 1 the header ends at `+76`, where the data begins; for version 2 and later the data begins at `+7C`. <!-- A:FMT-033 -->
@@ -96,7 +96,7 @@ Notes:
 ## RSID restrictions
 
 - `RSID` requires version 2 to 4, loadAddress 0, playAddress 0 and speed 0. A player must reject a file that differs. <!-- A:FMT-070 -->
-- The load address in the data must not be below `$07E8`. initAddress must not lie in `$A000`–`$BFFF` or `$D000`–`$FFFF`, and must not be below `$07E8`. <!-- A:FMT-071 -->
+- The load address in the data must not be below `$07E8`. initAddress must not lie in `$A000`–`$BFFF` or `$D000`–`$FFFF`, and must not be below `$07E8`. initAddress must lie inside the load image. <!-- A:FMT-071 -->
 - With the C64 BASIC flag set, initAddress must be 0 and the file starts through its BASIC program. The song number is passed in `$030C`. <!-- A:FMT-072 -->
 
 ## Timing and interrupts

@@ -213,7 +213,7 @@ const sidSilenceArgsSchema = objectSchema({
 });
 
 const sidFileSchema = stringSchema({
-  description: "File path (host or Ultimate).",
+  description: "File path on the Ultimate.",
   minLength: 1,
 });
 

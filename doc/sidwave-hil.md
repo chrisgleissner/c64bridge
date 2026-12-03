@@ -4,6 +4,7 @@ The harness compares a SIDWAVE PRG running on a real Ultimate with offline SID s
 
 Run: `npm run test:sidwave-hil -- --host <ip> --song <file.yaml|preset:chiptune> [--seconds N] [--out dir] [--latency-ms 4000] [--pan sid1=left,sid2=right] [--model 6581|8580]`. <!-- A:SWV-150 -->
 `--replay capture.wav` re-analyses an earlier capture without contacting the device. <!-- A:SWV-151 -->
+`--model` defaults to 8580 (`scripts/sidwave-hil.mjs`) and decides the calibration reading. `--password` sends the network password as `X-Password` (default: the `C64U_PASSWORD` environment variable). <!-- A:SWV-150b -->
 `--host` has no default. <!-- A:SWV-152 -->
 The script starts the audio stream to this host, starts the PRG with the launcher that `compile_play` uses (`C64Client.playSidwave`), records, stops the stream, and writes `capture.wav` and `report.json`. <!-- A:SWV-153 -->
 It exits 1 when the reference comparison below fails. The schedule-based report (next section) is a diagnostic and does not set the exit status. <!-- A:SWV-154 -->
@@ -41,7 +42,7 @@ Method (`sidwave/fidelity` in the sidwave package)
 - A harmonic of another voice can fall on the fundamental or a harmonic of a note. The fundamental must pass alone, but a note an octave or a twelfth above a sounding note is only distinguishable when the lower note lacks that harmonic.
 - Filters, SID model differences and mixer levels change levels, not pitch; only presence is tested, not level or timbre.
 - The stream is UDP. Missing packets are replaced with silence of the same length, so the timeline stays aligned, but heavy loss lowers the rates. <!-- A:SWV-177 -->
-- This repository has no test of the schedule-based method; `test/sidwaveHilFixture.test.mjs` covers the reference comparison only. The schedule-based method has not been run against a device in this change.
+- This repository has no test of the schedule-based method; `test/sidwaveHilFixture.test.mjs` covers the reference comparison only. The schedule-based method has not been run against a device.
 
 ## Quality gate (`sidwave/scripts/sidwave-review.mjs`, `sidwave/src/audio/sidwaveQuality.ts` in the [sidwave repository](https://github.com/chrisgleissner/sidwave))
 

@@ -78,7 +78,7 @@ FREQ16 = round( (note_hz * 16777216) / 985248 )
 - Selecting more than one waveform gives a combined waveform. It is not an exact logical AND of the single waveforms, and it differs between the 6581 and the 8580. <!-- A:SID-052 -->
 - Combined waveforms are generally louder on an 8580; some combinations that are audible on an 8580 are silent on a 6581. <!-- A:SID-053 -->
 - A combination with noise can write zeros into the noise shift register, which then stays stuck until TEST is set. Avoid noise combined with another waveform. <!-- A:SID-054 -->
-  U64 `ea0ec543` and C64U 1.2.1: OSC3 with noise plus triangle stays $00; after TEST is set and cleared, noise gives 123 and 163 distinct OSC3 values. <!-- A:SID-054b -->
+  Measured 2026-12-03: OSC3 with noise plus triangle stays $00 on U64 `ea0ec543` (UltiSID, sockets disabled) and on C64U 1.2.1. After TEST is set and cleared, noise gives 163 distinct OSC3 values on the U64 and 123 on the C64U. On the C64U four chips (two UltiSIDs and two ARMSID sockets) were decoded at $D400, so its readback is of an unidentified chip. <!-- A:SID-054b -->
 - PWM = vary pulse-width in real time.
 
 **Test, sync and ring modulation:**
@@ -86,7 +86,7 @@ FREQ16 = round( (note_hz * 16777216) / 985248 )
 - TEST = 1 holds the oscillator of its voice at zero. It does not affect the envelope generator. <!-- A:SID-055 -->
 - SYNC resets the oscillator of the voice when the oscillator of the source voice completes a period. The source is voice 3 for voice 1, voice 1 for voice 2, and voice 2 for voice 3. <!-- A:SID-056 -->
 - SYNC needs a non-zero frequency in the source voice. <!-- A:SID-057 -->
-- RING replaces the triangle output of the voice with a ring-modulated triangle; the modulating voice is the same source as for SYNC. <!-- A:SID-058 -->
+- RING replaces the triangle output of the voice with a ring-modulated triangle; the modulating voice is the same source as for SYNC. The voice must also select the triangle waveform (bit 4); with RING set and triangle clear the effect is not audible. <!-- A:SID-058 -->
 - OSC3 ($D41B) reads the upper 8 bits of the voice 3 waveform output and ENV3 ($D41C) the voice 3 envelope level. Neither depends on bit 7 of $D418. Set that bit to remove voice 3 from the audio output. <!-- A:SID-059 -->
 
 ---
@@ -126,7 +126,9 @@ Attack time per AD high nibble (rise from 0 to peak), decay and release times pe
 - **Resonance / Routing:** $D417.  
 - **Mode / Volume:** $D418 → LP/BP/HP bits + master volume.  
 - **6581:** the cutoff spans about 30 Hz to 12 kHz and is nonlinear in the register value; it varies from chip to chip. <!-- A:SID-061 -->
+  MAP64 (p.166) gives a linear formula (30 Hz + 5.8 Hz per register step); treat it as an approximation of this curve. <!-- A:SID-061b -->
 - **8580:** the cutoff is close to linear in the register value; reSID models it as 0 to about 12.5 kHz. <!-- A:SID-062 -->
+- On Ultimate hardware the UltiSID filter curve and combined-waveform tables are settings, not fixed by the chip model; see [multisid.md](../ultimate/multisid.md). <!-- A:SID-062b -->
 - Filter modes can be combined (LP + HP gives a notch), with a single cutoff for all voices. <!-- A:SID-063 -->
 
 ---

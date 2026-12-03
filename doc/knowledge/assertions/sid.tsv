@@ -32,7 +32,7 @@ SID-051	source	any	src:VICE:src/resid/wave.cc:165-169 ; ref:MAP64:p.159-160	2026
 SID-052	source	any	src:VICE:src/resid/wave.h:369-430	2026-12-03	combined waveforms are not a logical AND; reSID uses per-model sample tables (wave6581_*.dat, wave8580_*.dat)
 SID-053	reference	any	ref:HVSC-SID:flags text on the MOS6581 and MOS8580 differences	2026-12-03	
 SID-054	source	any	src:VICE:src/resid/wave.h:321-345 ; src:VICE:src/resid/wave.cc:223-247	2026-12-03	behaviour as modelled by reSID; not measured on hardware; UltiSID and C64U observation in SID-054b
-SID-054b	physical	u64@ea0ec543,c64u@1.2.1	ledger:2026-12-03T17:12:36Z ; ledger:2026-12-03T17:15:16Z ; hil:knowledge/sid-bus	2026-12-03 c64u 1.2.1/1.50	OSC3 with noise+triangle: 1 distinct value ($00); after TEST: 123 (U64) and 163 (C64U) distinct values; VICE kept OSC3 constant
+SID-054b	physical	u64@ea0ec543,c64u@1.2.1	ledger:2026-12-03T17:12:36Z ; ledger:2026-12-03T17:15:16Z ; hil:knowledge/sid-bus	2026-12-03 c64u 1.2.1/1.50	OSC3 with noise+triangle: 1 distinct value ($00); after TEST: 163 (U64) and 123 (C64U) distinct values (ledger afterTestNoiseDistinct); the U64 run had sockets disabled, so it reads an UltiSID; the C64U run had both UltiSIDs and both ARMSID sockets enabled at $D400, so the chip that answered is unknown; VICE kept OSC3 constant
 SID-055	source	any	src:VICE:src/resid/wave.h:142-172 ; src:VICE:src/resid/envelope.cc:99-100 ; ref:MAP64:p.160	2026-12-03	TEST freezes the accumulator and does not affect the envelope generator
 SID-056	source	any	src:VICE:src/resid/sid.cc:74-76 ; src:VICE:src/resid/wave.h:261-262 ; ref:MAP64:p.160 ; ref:MAP64:p.164	2026-12-03	sync source chain 3 to 1, 1 to 2, 2 to 3
 SID-057	source	any	src:VICE:src/resid/sid.cc:788 ; ref:MAP64:p.160	2026-12-03	
@@ -40,7 +40,9 @@ SID-058	source	any	src:VICE:src/resid/wave.cc:213-214 ; src:VICE:src/resid/wave.
 SID-059	source	any	src:VICE:src/resid/sid.cc:187-194 ; ref:MAP64:p.169-170 ; ref:MAP64:p.168	2026-12-03	
 SID-060	source	any	src:VICE:src/resid/sid.cc:375-376 ; ref:MAP64:p.166	2026-12-03	
 SID-061	reference	any	ref:MAP64:p.166 ; src:VICE:src/resid/filter.cc:445-452	2026-12-03	30 Hz to about 12 kHz; chip bias adjustable in reSID
+SID-061b	reference	any	ref:MAP64:p.166	2026-12-03	MAP64 gives the linear formula FREQUENCY = REGISTER x 5.8 + 30 Hz; SID-061 follows the reSID shape
 SID-062	source	any	src:VICE:src/resid/filter.cc:547-549	2026-12-03	reSID approximation (marked FIXME), not a measurement
+SID-062b	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:286	2026-12-03	curve choices 8580 Lo, 8580 Hi, 6581, 6581 Alt, U2 Low/Mid/High; combined-waveform tables are a separate setting
 SID-063	reference	any	ref:MAP64:p.167	2026-12-03	
 SID-070	test	any	src:VICE:src/resid/envelope.cc:72-89 ; ref:MAP64:p.162-164	2026-12-03	attack time = rate period x 256 cycles at 1 MHz; decay and release are 3 x attack
 SID-071	reference	any	ref:MAP64:p.163-164	2026-12-03	
@@ -59,7 +61,7 @@ SID-104	test	any	calc:SID-014	2026-12-03	17 = $11 triangle+gate, 33 = $21 saw+ga
 SID-105	calc	any	calc:SID-014,SID-041	2026-12-03	16 = $10 triangle without gate
 SID-106	test	any	calc:SID-015,SID-070	2026-12-03	
 SID-107	test	any	calc:SID-016,SID-070,SID-071	2026-12-03	
-SID-109	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	measured only on one Ultimate 64 Elite; BASIC V2 loop speed does not depend on the SID
+SID-109	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	measured only on one Ultimate 64 Elite; BASIC V2 loop speed does not depend on the SID; video standard not recorded (PAL assumed), NTSC about 3.8 percent faster (1022727/985248)
 SID-110	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
 SID-111	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
 SID-112	test	any	calc:SID-030,SID-031,SID-032	2026-12-03	values of the scale table

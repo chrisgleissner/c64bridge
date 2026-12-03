@@ -872,7 +872,7 @@
           },
           "path": {
             "type": "string",
-            "description": "File path (host or Ultimate).",
+            "description": "File path on the Ultimate.",
             "minLength": 1
           },
           "songnr": {

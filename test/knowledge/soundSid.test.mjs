@@ -196,14 +196,46 @@ knowledgeTest(["SID-070"], "a wrong attack or decay time is reported", () => {
   assert.ok(checkAdsrTable(rows2, resid.ratePeriods).some((p) => p.startsWith("decay 15")));
 });
 
-knowledgeTest(["SID-072"], "the delay bug wrap is 2^15 cycles, about 33 ms on PAL", () => {
+/**
+ * Cycles until the envelope generator of reSID takes its next step, from a rate counter value and a rate period.
+ * Model of the rate counter in VICE 3.10 src/resid/envelope.h (clock): while the counter differs from the period it
+ * counts up, and when the counter reaches $8000 it wraps (envelope.h:179-188, "has been verified by sampling ENV3").
+ */
+function cyclesToStep(counter, period) {
+  let cycles = 0;
+  while (counter !== period) {
+    if (++counter & 0x8000) { ++counter; counter &= 0x7fff; }
+    cycles++;
+  }
+  return cycles;
+}
+
+knowledgeTest(["SID-072"], "the delay bug: a period below the counter value waits for the wrap at $8000, up to about 33 ms on PAL", () => {
+  const smallest = resid.ratePeriods[0];
+  // the longest wait: the counter has just passed the new, shortest period
+  let worst = 0;
+  for (let counter = 0; counter < 0x8000; counter++) worst = Math.max(worst, cyclesToStep(counter, smallest));
+  assert.ok(worst > 32700 && worst < 32800, `worst case ${worst} cycles`);
+  assert.ok(Math.abs((worst / PAL) * 1000 - 33) < 1, "about 33 ms on PAL");
+  // a period at or above the counter value has no wrap: the wait is the difference
+  assert.equal(cyclesToStep(100, 8 + 100), 8);
+  assert.equal(cyclesToStep(5, resid.ratePeriods[15]), resid.ratePeriods[15] - 5);
+  // the numbers in the document are the model's
+  const claim = /up to about ([\d,]+) cycles \(about (\d+) ms\)/.exec(spec);
+  assert.ok(claim, "the delay bug sentence");
+  assert.ok(Math.abs(Number(claim[1].replace(/,/g, "")) - worst) < 64, `document ${claim[1]} cycles, model ${worst}`);
+  assert.equal(Number(claim[2]), Math.round((worst / PAL) * 1000));
   assert.match(spec, /\$8000 and wraps/);
-  assert.match(spec, /about 32,768 cycles \(about 33 ms\)/);
-  assert.ok(Math.abs((0x8000 / PAL) * 1000 - 33) < 0.5);
 });
 
-knowledgeTest(["SID-073"], "release 0 has the shortest rate period, as the hard restart text says", () => {
-  assert.equal(resid.ratePeriods[0], Math.min(...resid.ratePeriods));
+knowledgeTest(["SID-073"], "after release 0 the rate counter is too small to cause the delay bug for any attack, after release 1 it is not", () => {
+  const [release0, release1] = [resid.ratePeriods[0], resid.ratePeriods[1]];
+  // release 0 steps every 8 cycles, so the counter never exceeds 8 when the next gate-on starts
+  for (let counter = 0; counter <= release0; counter++) {
+    for (const attack of resid.ratePeriods) assert.equal(cyclesToStep(counter, attack), attack - counter, `counter ${counter}, attack period ${attack}`);
+  }
+  // release 1 leaves a counter up to 31; with the shortest attack period it then waits for the wrap
+  assert.ok(cyclesToStep(release1 - 1, resid.ratePeriods[0]) > 32000);
   assert.match(spec, /set the release value to 0 \(SR low nibble = 0, the shortest rate period\)/);
 });
 

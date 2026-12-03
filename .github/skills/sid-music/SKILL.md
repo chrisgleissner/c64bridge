@@ -83,8 +83,8 @@ Writing SID Factory II or CheeseCutter needs a driver file of the user: pass it 
 4. Deploy with `c64_sound` `op: "compile_play"` (or `op: "pipeline"`), passing the score as `sidwave`. Use `configure: true` for scores with several SIDs on an Ultimate. <!-- A:SWV-033 -->
 5. Capture and verify:
    - Ultimate (`c64u`): `c64_sound` `op: "record_analyze"` with `durationSeconds` and `expectedSidwave` records the audio stream. <!-- A:SWV-034 -->
-   - VICE: `record_analyze` records the host microphone, not the emulator. <!-- A:SWV-035 -->
-   - To capture the emulator, the operator starts the server with `VICE_ARGS="-sounddev wav -soundarg <file>.wav -limitcycles 20000000"` (use `-sounddev dump` for register writes). VICE completes the file when it ends. The option spelling `-sounddev wav` is not verified; the CI renderer records with `-soundrecdev wav -soundrecarg <file>.wav`. <!-- A:SWV-036 -->
+   - VICE: `record_analyze` records the host microphone, not the emulator; it needs a host microphone and naudiodon, otherwise the result is `measured: false` and you report that nothing was measured. <!-- A:SWV-035 -->
+   - To capture the emulator, the operator starts the server with `VICE_ARGS="-soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` (use `-sounddev dump` for register writes). VICE completes the file when it ends. In VICE 3.10 `wav` is a sound recording device, so it belongs to `-soundrecdev`, not `-sounddev`. <!-- A:SWV-036 -->
    - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
    - Without a capture, say that playback was started and not verified.
 
@@ -94,7 +94,7 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` names a soun
 
 1. Select the backend with `c64_select_backend`. The user's files must be in the folder the server runs in (or another allowed directory).
 2. Execute `c64_sound` with `op: "play"` and `inputPath`. Report `summary`, every entry of `losses` and `warnings`, and the saved score and PRG paths. <!-- A:SWV-050 -->
-3. For audio files execute `c64_sound` with `op: "render"` and the same `inputPath` (`outputPath` ending in `.wav`), then `action: "stems"` with `outputDir` for one WAV per voice. Report the conversion losses of the result. <!-- A:SWV-051 -->
+3. To get WAV audio of the song, execute `c64_sound` with `op: "render"` and the same `inputPath` (`outputPath` ending in `.wav`), then `action: "stems"` with `outputDir` for one WAV per voice. Report the conversion losses of the result. <!-- A:SWV-051 -->
 4. To change the music, execute `c64_sound` with `op: "convert"` and `to: "sidwave"` (or use the score `play` saved), then `op: "transform"` (`transpose` with `semitones`, `set_tempo` with `bpm`) or `op: "complete"` (`continue` with `bars`; `accompany` with `bass` or `drums` writes only to a voice that does not play yet). Each call writes a new score: pass its `outputPath` on, then `op: "play"` and `op: "render"` it. <!-- A:SWV-052 -->
 5. The importer keeps three voices per SID. For a module with more channels, `sids` in `op: "play"` and `op: "convert"` imports onto that many SIDs (a loss message that names `--sids` means this argument); playing more than one SID needs a machine or VICE set up for them (`configure: true` on an Ultimate). `voices` only lowers the number of voices kept. <!-- A:SWV-053 -->
 
