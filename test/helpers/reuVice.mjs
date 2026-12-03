@@ -23,7 +23,28 @@ const hex = (n) => `$${n.toString(16).padStart(2, "0")}`;
  * The register values $DF00-$DF0A read after the last step are returned in `registers`
  * ($DF00 is read first and is therefore the status before it is cleared).
  */
-export function runReuProgram({ sizeKb, steps, data = [], reuSeed = [] }) {
+export function runReuProgram(spec) {
+  return runBatch([spec])[0];
+}
+
+/** Runs several programs under one acquisition of the shared VICE lock. */
+export function runBatch(specs) {
+  const prepared = specs.map(prepare);
+  try {
+    const script = prepared.map((p) => p.args.map((a) => `'${a.replace(/'/g, "'\\''")}'`).join(" ")).map((a) => `${JSON.stringify(VICE_BINARY)} ${a} </dev/null >/dev/null 2>&1`).join("; ");
+    const run = process.env.C64_KNOWLEDGE_VICE_LOCK_HELD === "1" ? spawnSync("sh", ["-c", script], { encoding: "utf8", timeout: 600_000, stdio: ["ignore", "pipe", "pipe"] }) : spawnSync("flock", ["/tmp/c64bridge-knowledge-vice.lock", "sh", "-c", script], { encoding: "utf8", timeout: 1_200_000, stdio: ["ignore", "pipe", "pipe"] });
+    if (run.error) throw run.error;
+    return prepared.map((p) => {
+      const out = fs.readFileSync(p.imagePath);
+      if (out.length !== p.size) throw new Error(`REU image size changed: ${out.length}`);
+      return { image: out, registers: [...out.subarray(RESULT_OFFSET, RESULT_OFFSET + 11)] };
+    });
+  } finally {
+    for (const p of prepared) fs.rmSync(p.dir, { recursive: true, force: true });
+  }
+}
+
+function prepare({ sizeKb, steps, data = [], reuSeed = [] }) {
   const rows = steps.map((s) => {
     const reu = s.reu ?? 0;
     const len = s.len ?? 1;
@@ -101,21 +122,13 @@ data     .byte ${(data.length ? data : [0]).map(hex).join(",")}
 steps    .byte ${rows.join(",\n         .byte ")}
 `;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-reu-vice-"));
-  try {
-    const prg = path.join(dir, "reu.prg");
-    fs.writeFileSync(prg, assemblyToPrgDetailed(source).prg);
-    const image = Buffer.alloc(sizeKb * 1024);
-    for (const seed of reuSeed) Buffer.from(seed.bytes).copy(image, seed.at);
-    const imagePath = path.join(dir, "reu.img");
-    fs.writeFileSync(imagePath, image);
-    const args = ["-console", "-warp", "+sound", "-default", "-reu", "-reusize", String(sizeKb), "-reuimage", imagePath, "-reuimagerw",
-      "-limitcycles", "6000000", "-autostart", prg];
-    const run = spawnSync("flock", ["/tmp/c64bridge-knowledge-vice.lock", VICE_BINARY, ...args], { encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
-    if (run.error) throw run.error;
-    const out = fs.readFileSync(imagePath);
-    if (out.length !== image.length) throw new Error(`REU image size changed: ${out.length}`);
-    return { image: out, registers: [...out.subarray(RESULT_OFFSET, RESULT_OFFSET + 11)], stderr: run.stderr };
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const prg = path.join(dir, "reu.prg");
+  fs.writeFileSync(prg, assemblyToPrgDetailed(source).prg);
+  const image = Buffer.alloc(sizeKb * 1024);
+  for (const seed of reuSeed) Buffer.from(seed.bytes).copy(image, seed.at);
+  const imagePath = path.join(dir, "reu.img");
+  fs.writeFileSync(imagePath, image);
+  const args = ["-console", "-warp", "+sound", "-default", "-reu", "-reusize", String(sizeKb), "-reuimage", imagePath, "-reuimagerw",
+    "-limitcycles", "6000000", "-autostart", prg];
+  return { dir, imagePath, size: image.length, args };
 }
