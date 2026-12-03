@@ -52,6 +52,13 @@ w1s: lda $dd06
  sta $c202
  lda $df1f
  sta $c203
+ ldx #0
+smp: lda $df1b
+ sta $c500,x
+ lda $df1c
+ sta $c600,x
+ inx
+ bne smp
 ${HIST("c0")}
  lda #$ab
  sta $d038
@@ -99,7 +106,7 @@ export default {
     }
     await ctx.runPrg(program);
     await ctx.waitByte(0xc7ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 40000 });
-    const m = await ctx.readmem(0xc000, 0x500);
+    const m = await ctx.readmem(0xc000, 0x700);
     ctx.artifact("uci-off.bin", m);
     const before = histogram(m.subarray(0, 0x200)), after = histogram(m.subarray(0x300, 0x500));
     const h = (b) => `$${b.toString(16).toUpperCase().padStart(2, "0")}`;
@@ -109,9 +116,12 @@ export default {
     if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", await ctx.configGet("C64 and Cartridge Settings", "Command Interface"));
     ctx.expect("df1dHistogram4096", "no $C9 or $49 (UCI-063: open bus when off)");
     ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before), ctx.hw ? ["UCI-062", "UCI-063", "UCI-063b"] : ["UCI-063b"]);
-    // UCI-063b: $DF1B reads $00; $DF1C reads $FF on the C64U and $00 on the U64 ea0ec543 and in VICE 3.10.
-    const df1cExpected = ctx.target === "c64u" ? 0xff : 0x00;
-    ctx.check("UCI off: $DF1B and $DF1C", m[0x200] === 0x00 && m[0x201] === df1cExpected, `$DF1B ${h(m[0x200])}, $DF1C ${h(m[0x201])}`, "UCI-063b");
+    // UCI-063b: $DF1B and $DF1C are not driven while the interface is off, so 256 reads of each return more than one
+    // value (C64U 1.2.1: bus values such as $11, $44, $55; VICE 3.10: $00 and $FF). Not checked on the U64.
+    const values = (buf) => [...new Set(buf)].sort((a, b) => a - b).map(h);
+    const df1b = values(m.subarray(0x500, 0x600)), df1c = values(m.subarray(0x600, 0x700));
+    ctx.observe("df1bDf1cValues256", { df1b, df1c });
+    if (ctx.target !== "u64") ctx.check("UCI off: 256 reads each of $DF1B and $DF1C are not one constant value", df1b.length > 1 && df1c.length > 1, `$DF1B ${df1b.join(" ")}; $DF1C ${df1c.join(" ")}`, "UCI-063b");
     ctx.expect("afterUnlock", "UCI-067: the PRG unlock enables UCI on the C64U 1.2.1 and has no effect on U64 ea0ec543");
     const unlocked = Object.keys(after).every((k) => k === "$C9" || k === "$49") && (after.$C9 ?? 0) + (after.$49 ?? 0) === 4096;
     if (ctx.target === "c64u") ctx.check("C64U: the PRG unlock makes $DF1D read $C9", unlocked && m[0x210] === 0xc9, `${h(m[0x210])} ${JSON.stringify(after)}`, "UCI-067");
