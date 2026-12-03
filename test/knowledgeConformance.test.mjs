@@ -159,3 +159,8 @@ test("check: git, calc and legacy evidence codes and firmware-qualified targets"
     expectError(ctx, new RegExp(bad.replace(/[.$]/g, "\\$&")));
   }
 });
+
+test("check: inventory dispositions come from the documented set", () => {
+  const ctx = repo({ inventory: { path: "doc/knowledge/inventory.tsv", text: INV_HEADER + "data/a.md\tknowledge\tresource\treviewed\t\ndata/b.md\tknowledge\tno\tpending\t\n" } });
+  expectError(ctx, /invalid disposition "reviewed"/);
+});

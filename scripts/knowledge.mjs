@@ -13,6 +13,8 @@ export const DOMAINS = ["CPU", "MEM", "VIC", "SID", "CIA", "IO", "KRN", "BAS", "
 export const METHODS = ["test", "physical", "emulator", "rom", "source", "calc", "reference", "design", "unverified", "retired"];
 export const TARGETS = ["c64", "c64u", "u64", "u64e2", "u2", "vice", "bridge", "any"];
 export const REGISTRY_COLUMNS = ["id", "method", "targets", "evidence", "checked", "note"];
+/** audited: assertions marked and verified; historical: dated record, not active guidance; rules: process text without device facts; pending: not yet reviewed (listed by status). */
+export const DISPOSITIONS = ["audited", "historical", "rules", "pending"];
 export const INVENTORY_COLUMNS = ["path", "category", "served", "disposition", "note"];
 const ID_RE = /^([A-Z]+)-(\d{3})([a-z])?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -244,7 +246,7 @@ export function runCheck(ctx) {
   for (const r of inv.rows) {
     if (invByPath.has(r.path)) errors.push(err(invFile, r._line, `duplicate inventory row for ${r.path}`));
     invByPath.set(r.path, r);
-    if (!/^[a-z][a-z-]*$/.test(r.disposition)) errors.push(err(invFile, r._line, `${r.path}: invalid disposition "${r.disposition}"`));
+    if (!DISPOSITIONS.includes(r.disposition)) errors.push(err(invFile, r._line, `${r.path}: invalid disposition "${r.disposition}" (one of ${DISPOSITIONS.join(", ")})`));
     if (!r.category) errors.push(err(invFile, r._line, `${r.path}: empty category`));
   }
   const mdPaths = Object.keys(ctx.mdFiles).sort();
