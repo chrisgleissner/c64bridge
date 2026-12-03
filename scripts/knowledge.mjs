@@ -345,10 +345,18 @@ export function computeStatus(ctx, model, opts = {}) {
     if (day && (parseDay(today) - parseDay(day)) / 86400000 > staleDays) reasons.push(`checked ${day}, older than ${staleDays} days`);
     if (opts.deviceInfo && productTarget(opts.deviceInfo.product) === target) {
       const dev = opts.deviceInfo;
-      const [fwv, corev] = (fw ?? "").split("/");
+      const [fwLabel, corev] = (fw ?? "").split("/");
+      // A firmware label is a version (3.15a), a version the device reported without a recorded build
+      // (3.15a-reported), or a build commit (ea0ec543); see doc/knowledge/sources.md, "Firmware builds".
+      const commitLabel = /^[0-9a-f]{7,40}$/.test(fwLabel ?? "") ? fwLabel : undefined;
+      const fwv = commitLabel ? undefined : fwLabel?.replace(/-reported$/, "");
       const ref = { product: lrow?.product, firmware: lrow?.firmware ?? fwv, core: lrow?.core ?? corev, fpga: lrow?.fpga };
       const pairs = [["product", dev.product], ["firmware", dev.firmware_version], ["core", dev.core_version], ["fpga", dev.fpga_version]];
       for (const [k, v] of pairs) if (ref[k] && v !== undefined && String(ref[k]).trim().toLowerCase() !== String(v).trim().toLowerCase()) reasons.push(`${k} evidence ${ref[k]} vs device ${v}`);
+      // The same version string can name different builds; compare the commits when both are known (prefix match).
+      const refCommit = String(lrow?.git_commit_hash || commitLabel || "").toLowerCase();
+      const devCommit = String(dev.git_commit_hash ?? "").toLowerCase();
+      if (refCommit && devCommit && !refCommit.startsWith(devCommit) && !devCommit.startsWith(refCommit)) reasons.push(`build evidence ${refCommit} vs device ${devCommit}`);
     }
     if (reasons.length) stale.push({ id: row.id, target, reasons });
   }

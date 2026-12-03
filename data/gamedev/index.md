@@ -19,7 +19,7 @@ State the chosen target in your first reply.
 | Test | VICE (logic, REU only) then hardware | VICE `x64sc`, then hardware at 1 MHz |
 A U2 family cartridge (U2, U2+, U2+L) is not a MODERN target: it has no `Turbo Control` item and no U64 palette or SID settings, because the firmware code for them (`u64_config.cc`) is built only for the U64 family. <!-- A:GDEV-549 -->
 The firmware code for UCI and the REU is built for the U2 family and the U64 family alike; whether a given cartridge has the hardware for a REU is not verified here, so check `c64://ultimate/hardware` and `c64://ultimate/uci` for the device before using them. <!-- A:GDEV-550 -->
-A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17,783 cycles per PAL frame (`c64://gamedev/architecture` section 3) and 15,219 on NTSC (both measured at 1 MHz on an Ultimate 64 Elite, firmware 3.15a; a stock C64 was not measured), one SID, no REU (levels from disk or RAM, `c64://gamedev/architecture` template A or D), 1 MHz timing, test in VICE. <!-- A:GDEV-514 -->
+A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17,783 cycles per PAL frame (`c64://gamedev/architecture` section 3) and 15,219 on NTSC (both measured at 1 MHz on an Ultimate 64 Elite, firmware reported as 3.15a; a stock C64 was not measured), one SID, no REU (levels from disk or RAM, `c64://gamedev/architecture` template A or D), 1 MHz timing, test in VICE. <!-- A:GDEV-514 -->
 
 ## Reading plan (in order; stop when you have enough)
 | Game type | Read |

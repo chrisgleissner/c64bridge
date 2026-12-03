@@ -4,7 +4,7 @@
 This file lists each path with measured latency and throughput, the frame format of port 64, the pitfalls found on hardware, and recipes for peer-to-peer, relay and host-fed programs.
 **Read when:** a game needs multiplayer or high scores, a host must feed a running program, a program should act as a BBS or terminal, or two Ultimates must talk to each other.
 
-Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths below are relative to it; "3.15a" means the tag `v3.15a`) and own measurements. "Measured U64" = Ultimate 64 Elite, firmware 3.15a (`ea0ec5432`), "measured C64U" = C64 Ultimate, firmware 1.2.1 (`3811a3e2`), both 2026-11-30, host and devices on one wired LAN. C64-side times come from CIA 2 timers at the PAL clock (985,248 Hz), written in own test programs; host-timed values are marked. Statements marked "not verified on hardware" come from reading the source or from a plan, not from a run. The C64U firmware is closed; what it does is stated only where it was measured. The register protocol is in c64://ultimate/uci, REU use in c64://ultimate/reu.
+Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths below are relative to it; "3.15a" means the tag `v3.15a`) and own measurements. "Measured U64" = Ultimate 64 Elite build `ea0ec543` (`git_commit_hash` `ea0ec5432`, 1541ultimate master of 2026-11-09; the device reports firmware 3.15a, but the build has master behaviour), "measured C64U" = C64 Ultimate, firmware 1.2.1 (`3811a3e2`), both 2026-11-30, host and devices on one wired LAN. C64-side times come from CIA 2 timers at the PAL clock (985,248 Hz), written in own test programs; host-timed values are marked. Statements marked "not verified on hardware" come from reading the source or from a plan, not from a run. The C64U firmware is closed; what it does is stated only where it was measured. The register protocol is in c64://ultimate/uci, REU use in c64://ultimate/reu.
 
 ## Paths at a glance
 
@@ -24,7 +24,7 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 - 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of about 490 delivered, measured U64). <!-- A:UCI-159 -->
   Local UDP ports are allocated one after the other (62520, 62521, ... in eight successive opens, a TCP open in between did not take one) and cannot be read back through UCI, so two devices cannot arrange a UDP rendezvous without a third party (measured U64). <!-- A:NET-020 -->
-- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (measured 40.2 to 40.4 ms, TCP and UDP; firmware 3.15a, master answers at once). <!-- A:UCI-142 A:UCI-143 -->
+- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (measured 37.6 to 41.6 ms, TCP and UDP, on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543`, 2026-12-03; in 3.15a by source; master since 2026-12-03 answers at once). <!-- A:UCI-142 A:UCI-142b A:UCI-143 -->
   One command is in flight at a time, so a blocking READ in the frame loop costs two to three frames. <!-- A:NET-021 -->
   Either push the READ and poll the status register once per frame, or read only after data is expected. <!-- A:UCI-144 -->
   A READ returns at most 1472 bytes; request at most 512 for older firmware (see c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
@@ -54,7 +54,7 @@ Frame layout from `socket_dma.cc:28-57,515-540` and `socket_dma.h:16`: <!-- A:NE
 | `FF01` / `FF02` | program file | load / load and run | <!-- A:NET-032 -->
 | `FF03` | text | write to the keyboard buffer: the payload is copied to `$0277` and the count to `$00C6` without a limit, so more than 10 bytes overwrite `$0281` and up (KERNAL buffer size 10) | <!-- A:NET-033 -->
 | `FF04` | - | reset | <!-- A:NET-034 -->
-| `FF05` | - | wait: the length field is a delay in RTOS ticks (200 Hz), no payload follows; length 0 returns at once and can be used as a keep-alive | <!-- A:NET-035 -->
+| `FF05` | `length` bytes, ignored | wait: the firmware first reads `length` payload bytes like for every command, then waits `length` RTOS ticks (200 Hz); length 0 returns at once and can be used as a keep-alive. Measured on a C64 Ultimate 1.2.1, 2026-12-03: `FF05` with length 200 and no payload consumed the next frame as its payload; with 200 filler bytes the next frame took effect 1,020 to 1,049 ms later | <!-- A:NET-035 -->
 | `FF06` | `<addr:16 LE> <data>` | write C64 RAM | <!-- A:NET-036 -->
 | `FF07` | `<offset:24 LE> <data>` | write REU; the offset wraps at 16 MB | <!-- A:NET-037 -->
 | `FF08` | `<2 bytes> <image>` | install a KERNAL image (the first two payload bytes are skipped); not verified on hardware | <!-- A:NET-046 -->
@@ -75,13 +75,13 @@ Other commands exist in the source; they are not meant for programs and are not 
   The receive buffer holds 200,000 bytes (`socket_dma.h:16`): master skips a larger payload, 3.15a truncates it and then parses the rest as commands (`socket_dma.cc:542-556`, 3.15a `socket_dma.cc:505`). <!-- A:NET-054 -->
   Master gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a has no such limit and acts on a partial payload (commit `bb4d0eddc`, 2026-11-06). <!-- A:NET-055 -->
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next (`socket_dma.cc:468-565`). <!-- A:NET-060 -->
-  A second client's write appeared only after the first connection went idle (measured U64, 3.15a). <!-- A:NET-061 -->
+  A second client's write appeared only after the first connection went idle (measured U64, and on a C64 Ultimate 1.2.1 on 2026-12-03). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
   The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). <!-- A:NET-063 -->
   Master keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). <!-- A:NET-064 -->
   On master one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
-  Whether C64 Ultimate 1.2.1 closes idle connections as well is not verified on hardware. <!-- A:NET-067 -->
+  C64 Ultimate 1.2.1 closes an idle connection as well, after about 1 s (1,075 to 1,134 ms; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
   A frame of 888 bytes was cut by the UCI limit, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
@@ -119,7 +119,7 @@ From `software/io/acia/modem.cc:60-95,144-330,462-535,604-720` and `listener_soc
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Works on firmware 3.15a and C64 Ultimate 1.2.1 for the parts listed in "Paths at a glance". The full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
+Works on the Ultimate 64 Elite build `ea0ec543` and C64 Ultimate 1.2.1 for the parts listed in "Paths at a glance". The full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
 
 1. Agree on a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, remote input, remote state, and a sequence byte that the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection). The peer's `Ultimate DMA Service` must be enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.

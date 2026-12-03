@@ -10,7 +10,7 @@ import { makeScratch, removeScratch } from "../ftp.mjs";
 import { CREATED_FILES, REST_CASES, recordable, runRestCase } from "../../../../test/conformance/rest-cases.mjs";
 
 export default {
-  assertions: [],
+  assertions: ["A:REST-012", "A:REST-077", "A:REST-113", "A:REST-121", "A:TOOL-069", "A:TOOL-726"],
   targets: ["u64", "c64u"],
   description: "REST interface: status codes, error texts and state changes of the shared definitions in test/conformance/rest-cases.mjs, recorded as a mock fixture",
   noReset: true,

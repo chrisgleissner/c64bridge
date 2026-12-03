@@ -9,13 +9,13 @@ STRM-007	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:44-66 ; s
 STRM-008	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:118-122 ; legacy:2026-11-20	2026-12-03	
 STRM-009	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:144-148	2026-12-03	
 STRM-010	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:76-80	2026-12-03	
-STRM-011	source	u64@master,c64u@1.2.1	git:1541U:2b34e79a3 ; issue:240	2026-12-03	C64U 1.2.1 answer measured by RunStopRestored (issue 240); not in v3.15a
+STRM-011	source	u64@master,c64u@1.2.1	git:1541U:2b34e79a3 ; issue:240 ; ledger:2026-12-03T17:06:31Z ; ledger:2026-12-03T17:14:13Z	2026-12-03	C64U 1.2.1 answer measured by RunStopRestored (issue 240); not in v3.15a
 STRM-012	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-492	2026-12-03	
 STRM-013	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-410	2026-12-03	
-STRM-014	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
-STRM-015	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
-STRM-016	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
-STRM-017	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
+STRM-014	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
+STRM-015	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
+STRM-016	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
+STRM-017	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
 STRM-018	source	u64,u64e2,c64u,u2	src:1541U:target/u64/nios2/ultimate/Makefile:257 ; src:1541U:target/u64ii/riscv/ultimate/Makefile:252	2026-12-03	makefile source lists: route_streams.cc only in U64-family targets
 STRM-019	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
 STRM-020	design	u64,u64e2,c64u		2026-12-03	design rule of this document

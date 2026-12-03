@@ -12,6 +12,7 @@ evidence stays reproducible.
 | `1541U` | GideonZ/1541ultimate (firmware and gateware of U2 family, U64 family, C64U) | `8094c1661e492b82603607576c771bbf354ca039` (2026-12-03) |
 | `1541U-700C` | same repository, revision cited by documents written before 2026-12-03 | `700c7f2fab0b7d52da418d21f0c2e65e99725805` (2026-11-13) |
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
+| `1541U-ea0ec543` | same repository, the master merge of pull request 1041 (2026-11-09); the build that the bench Ultimate 64 Elite ran for the physical runs of 2026-12-03 (section "Firmware builds") | `ea0ec5432cf8f097561a3134c03c03903bbf4426` |
 | `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
 | `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`) | 0.10.0 |
 | `LSPF` | libsidplayfp 3.1.1 (the engine of libsidplayfp-wasm 1.1.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc` |
@@ -23,6 +24,24 @@ evidence stays reproducible.
 
 The top-level FPGA design of the U64 family and the C64U firmware are not
 public. Facts that depend on them are measured (`physical`), never cited.
+
+## Firmware builds
+
+The version string in `/v1/info` (`firmware_version`) does not identify a
+build: a development build keeps the version of the last release. Physical
+evidence therefore names the build by the commit the device reports in
+`git_commit_hash`. The HIL runner records that field in every ledger row.
+
+| Label | Device | Meaning |
+|---|---|---|
+| `c64u@1.2.1` | C64 Ultimate | firmware 1.2.1 as released by Commodore, `git_commit_hash` `3811a3e2`, core 1.50, FPGA 126; the C64U firmware source is not public |
+| `u64@ea0ec543` | Ultimate 64 Elite (MK1) at the bench | reports `firmware_version` 3.15a, but `git_commit_hash` is `ea0ec5432`, source code `1541U-ea0ec543`. That commit is 1541ultimate master of 2026-11-09: it contains tag `v3.15a` and is contained in `1541U` (`8094c1661`). It has master-only behaviour that 3.15a lacks, for example the stream `palette` parameter and HTTP handles freed at a C64 reset. Core 1.50, FPGA 126. |
+| `u64@3.15a-reported` | Ultimate 64 Elite at the bench | a measurement made before 2026-12-03 on a device that reported 3.15a; the build commit was not recorded. The bench device has run development builds, so the measurement is not necessarily of the 3.15a release. Such rows keep `legacy:` evidence. |
+| `u64@3.15a` | any Ultimate 64 | the 3.15a release as built from tag `v3.15a` (`1541U-3.15a`); used for facts read in that source, not for measurements of the bench device |
+
+A physical registry row writes the label in `targets` and in `checked`, for
+example `2026-12-03 u64 ea0ec543/1.50`. A label that is a commit is compared
+with the device's `git_commit_hash` by `knowledge:status --device`.
 
 ## ROM images
 
@@ -38,6 +57,13 @@ The images ship with VICE. They are not committed; tests use facts extracted
 from them into `test/fixtures/knowledge/rom-facts.json`, which records these
 hashes, and `npm run knowledge:fixtures` regenerates and compares the extract
 where the images are installed.
+
+Provenance for CI: `scripts/fetch-vice-roms.mjs` downloads the five images from
+`https://raw.githubusercontent.com/VICE-Team/svn-mirror/90b1524c3bed7ac7775e6a604d2da7533248228a/vice/data/<C64|DRIVES>/<file>`
+(GitHub mirror of the VICE svn repository, pinned commit
+`90b1524c3bed7ac7775e6a604d2da7533248228a`) and installs an image only when its
+SHA-256 equals the hash in this table. The Debian and Ubuntu `vice` packages
+ship no ROM images.
 
 ## Publications
 

@@ -15,8 +15,9 @@ SID-022	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.167-168 ; src:V
 SID-023	test	any	src:VICE:src/resid/sid.cc:176-197 ; ref:MAP64:p.168-170	2026-12-03	read-backs POTX $D419, POTY $D41A, OSC3 $D41B, ENV3 $D41C; no other register holds a live read-back
 SID-024	source	any	src:VICE:src/resid/sid.cc:176-197 ; ref:MAP64:p.158	2026-12-03	reads outside $19-$1C return bus_value
 SID-025	test	any	src:VICE:src/resid/sid.cc:119 ; src:VICE:src/resid/sid.cc:176-197	2026-12-03	reSID model values: databus_ttl 0x1D00 (6581) and 0xA2000 (8580) cycles; real chips vary
+SID-025b	physical	u64@ea0ec543,vice	ledger:2026-12-03T17:12:36Z ; ledger:2026-12-03T17:15:30Z ; hil:knowledge/sid-bus	2026-12-03 u64 ea0ec543/1.50	UltiSID, both UltiSIDs at $D400, sockets disabled, combined waveforms 6581; C64U not comparable (two UltiSIDs and two ARMSIDs at $D400, $D400 stayed $FF for 2.7 M cycles); VICE default SID settings
 SID-026	source	any	src:VICE:src/resid/sid.cc:205-310	2026-12-03	write() handles offsets $00-$18 only
-SID-027	unverified	u64,c64u		2026-12-03	MAP64 p.169 says $FF; reSID returns the last bus value; not measured on UltiSID or a 6581/8580
+SID-027	physical	u64@ea0ec543	ledger:2026-12-03T17:12:36Z ; hil:knowledge/sid-bus ; ref:MAP64:p.169 ; src:VICE:src/resid/sid.cc:176-197	2026-12-03 u64 ea0ec543/1.50	UltiSID: last bus value with decay (reSID-like); MAP64 p.169 says $FF, not measured on a real 6581 or 8580; C64U not comparable (four chips at $D400, $D41D read $00); VICE keeps $0F constant
 SID-030	test	any	ref:MAP64:p.159	2026-12-03	Fout = Fn x Fclk / 2^24
 SID-031	test	any	src:VICE:src/c64/c64.h:35 ; src:LSPF:src/c64/c64.cpp:55	2026-12-03	PAL clock 985248 Hz (exactly 17734475/18 = 985248.61)
 SID-032	test	any	src:LSPF:src/c64/c64.cpp:56 ; calc:SID-034	2026-12-03	NTSC clock 1022727 Hz (exactly 3579545.455 x 4 / 14 = 1022727.27)
@@ -30,7 +31,8 @@ SID-050	source	any	src:VICE:src/resid/wave.cc:201-208 ; ref:MAP64:p.160	2026-12-
 SID-051	source	any	src:VICE:src/resid/wave.cc:165-169 ; ref:MAP64:p.159-160	2026-12-03	12-bit pulse width compared with the upper 12 accumulator bits; $0800 is half a period
 SID-052	source	any	src:VICE:src/resid/wave.h:369-430	2026-12-03	combined waveforms are not a logical AND; reSID uses per-model sample tables (wave6581_*.dat, wave8580_*.dat)
 SID-053	reference	any	ref:HVSC-SID:flags text on the MOS6581 and MOS8580 differences	2026-12-03	
-SID-054	source	any	src:VICE:src/resid/wave.h:321-345 ; src:VICE:src/resid/wave.cc:223-247	2026-12-03	behaviour as modelled by reSID; not measured on hardware
+SID-054	source	any	src:VICE:src/resid/wave.h:321-345 ; src:VICE:src/resid/wave.cc:223-247	2026-12-03	behaviour as modelled by reSID; not measured on hardware; UltiSID and C64U observation in SID-054b
+SID-054b	physical	u64@ea0ec543,c64u@1.2.1	ledger:2026-12-03T17:12:36Z ; ledger:2026-12-03T17:15:16Z ; hil:knowledge/sid-bus	2026-12-03 c64u 1.2.1/1.50	OSC3 with noise+triangle: 1 distinct value ($00); after TEST: 123 (U64) and 163 (C64U) distinct values; VICE kept OSC3 constant
 SID-055	source	any	src:VICE:src/resid/wave.h:142-172 ; src:VICE:src/resid/envelope.cc:99-100 ; ref:MAP64:p.160	2026-12-03	TEST freezes the accumulator and does not affect the envelope generator
 SID-056	source	any	src:VICE:src/resid/sid.cc:74-76 ; src:VICE:src/resid/wave.h:261-262 ; ref:MAP64:p.160 ; ref:MAP64:p.164	2026-12-03	sync source chain 3 to 1, 1 to 2, 2 to 3
 SID-057	source	any	src:VICE:src/resid/sid.cc:788 ; ref:MAP64:p.160	2026-12-03	
@@ -57,9 +59,9 @@ SID-104	test	any	calc:SID-014	2026-12-03	17 = $11 triangle+gate, 33 = $21 saw+ga
 SID-105	calc	any	calc:SID-014,SID-041	2026-12-03	16 = $10 triangle without gate
 SID-106	test	any	calc:SID-015,SID-070	2026-12-03	
 SID-107	test	any	calc:SID-016,SID-070,SID-071	2026-12-03	
-SID-109	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	measured only on one Ultimate 64 Elite; BASIC V2 loop speed does not depend on the SID
-SID-110	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	
-SID-111	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	
+SID-109	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	measured only on one Ultimate 64 Elite; BASIC V2 loop speed does not depend on the SID
+SID-110	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
+SID-111	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
 SID-112	test	any	calc:SID-030,SID-031,SID-032	2026-12-03	values of the scale table
 SID-113	test	any	calc:SID-035	2026-12-03	
 SID-114	reference	any	ref:MAP64:p.159	2026-12-03	

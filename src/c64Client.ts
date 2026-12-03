@@ -20,7 +20,8 @@ import { SIDWAVE_PLAYER, isSidwaveIrqHandler, type CompileResult } from "sidwave
 import type { ParsedSidwave } from "sidwave/sidwave";
 import { BASIC_IRQ, basicReady, dmaStartSidwave, irqVector, isSidwaveIrq, keyboardIdle } from "./sidwaveUltimateStart.js";
 import { clearUltimateSidWindows, readUltimateSidWindows, prepareSidwaveSetup, sidwaveNeedsMap, type SidwaveSetup } from "./sidwavePlaybackConfig.js";
-import { petsciiToAscii, screenCodesToAscii } from "./petscii.js";
+import { screenCodesToAscii } from "./petscii.js";
+import { menuMatrixIncludes, selectedMenuRowIncludes } from "./menuScreen.js";
 import { resolveAddressSymbol } from "./knowledge.js";
 import { assertNotBareHex, parseNumericLiteral } from "./numericArg.js";
 import { ToolValidationError } from "./tools/errors.js";
@@ -311,44 +312,6 @@ function neighborPrimeArgs(host: string): string[] {
     default:
       return ["-c", "1", "-W", "2", host];
   }
-}
-
-function menuMatrixIncludes(matrix: Uint8Array, expected: string): boolean {
-  // Firmware supplies the character matrix followed by its colour matrix. The
-  // documented wire format is raw bytes, so only inspect the first 40×25
-  // character cells when that complete layout is present.
-  const characters = matrix.length >= 2_000 ? matrix.subarray(0, 1_000) : matrix;
-  const normalizedExpected = expected.replace(/\s+/g, " ").toUpperCase();
-  return [screenCodesToAscii(characters), petsciiToAscii(characters)]
-    .some((text) => text.replace(/\s+/g, " ").toUpperCase().includes(normalizedExpected));
-}
-
-function selectedMenuRow(matrix: Uint8Array): number | null {
-  // The firmware contract exposes a 40x25 character matrix followed by its
-  // colour matrix. A selected menu row is rendered with one uniform colour
-  // distinct from the normal rows. Reject malformed/ambiguous matrices.
-  if (matrix.length < 2_000) return null;
-  const colours = matrix.subarray(1_000, 2_000);
-  const rows: number[] = [];
-  for (let row = 0; row < 25; row += 1) {
-    const cells = colours.subarray(row * 40, row * 40 + 40);
-    if (cells.length === 40 && cells.every((value) => value === cells[0])) rows.push(row);
-  }
-  if (rows.length === 0) return null;
-  const normal = new Map<number, number>();
-  for (const row of rows) normal.set(colours[row * 40]!, (normal.get(colours[row * 40]!) ?? 0) + 1);
-  const [colour, count] = [...normal.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
-  if (colour === undefined || count === undefined) return null;
-  const selected = rows.filter((row) => colours[row * 40] !== colour);
-  return selected.length === 1 ? selected[0]! : null;
-}
-
-function selectedMenuRowIncludes(matrix: Uint8Array, expected: string): boolean {
-  const row = selectedMenuRow(matrix);
-  if (row === null) return false;
-  const text = [screenCodesToAscii(matrix.subarray(row * 40, row * 40 + 40)), petsciiToAscii(matrix.subarray(row * 40, row * 40 + 40))]
-    .map((value) => value.replace(/\s+/g, " ").toUpperCase());
-  return text.some((value) => value.includes(expected.replace(/\s+/g, " ").toUpperCase()));
 }
 
 function isMissingEndpoint(error: unknown): boolean {

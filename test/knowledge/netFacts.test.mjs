@@ -3,11 +3,11 @@
 import fs from "node:fs";
 import assert from "#test/assert";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { gateRom } from "../helpers/knowledgeVice.mjs";
 import { readDoc, readJson, section, tableRows } from "../helpers/knowledgeDocs.mjs";
 
 const NET = readJson("test/fixtures/knowledge/ultimate-b/net-8094c166.json");
 const DOC = readDoc("data/ultimate/networking.md");
-const KERNAL = "/usr/local/share/vice/C64/kernal-901227-03.bin";
 
 // words the "Effect" cell of a command row must contain, by firmware command name
 const EFFECT = { DMA: "load", DMARUN: "load and run", KEYB: "keyboard buffer", RESET: "reset", WAIT: "wait", DMAWRITE: "write C64 RAM", REUWRITE: "write REU",
@@ -87,15 +87,20 @@ knowledgeTest(["NET-062", "NET-064"], "3.15a closes an idle client after its 1 s
   assert.match(DOC, /20 s idle, 3 probes 5 s apart/);
 });
 
-knowledgeTest(["NET-035"], "FF05 uses the length field as a delay in ticks and no payload", () => {
+knowledgeTest(["NET-035"], "FF05 waits length ticks after the firmware has read length payload bytes", () => {
   assert.equal(NET.waitCommandUsesLengthAsTicks, true);
-  assert.match(DOC, /the length field is a delay in RTOS ticks \(200 Hz\), no payload follows/);
+  // The receive loop reads `length` payload bytes for every command before it runs it; on a C64 Ultimate 1.2.1
+  // an FF05 of length 200 without payload consumed the next frame (ledger 2026-12-03T17:33:12Z). The earlier
+  // text "no payload follows" was wrong.
+  assert.match(DOC, /first reads `length` payload bytes like for every command, then waits `length` RTOS ticks \(200 Hz\)/);
+  assert.ok(!DOC.includes("no payload follows"));
 });
 
 knowledgeTest(["NET-033"], "FF03 copies the payload to $0277 without a limit; the KERNAL keyboard buffer is 10 bytes long", (t) => {
   assert.equal(NET.keyboardWriteAt0277WithoutLimit, true);
-  if (!fs.existsSync(KERNAL)) return t.skip("KERNAL image is not installed");
-  const rom = fs.readFileSync(KERNAL);
+  const kernal = gateRom(t);
+  if (!kernal) return;
+  const rom = fs.readFileSync(kernal);
   const at = rom.indexOf(Buffer.from([0xa9, 0x0a, 0x8d, 0x89, 0x02])); // LDA #10 : STA $0289 (maximum keyboard buffer size)
   assert.equal(0xe000 + at, 0xe52c);
   assert.ok(rom.indexOf(Buffer.from([0xbd, 0x77, 0x02])) > 0 || rom.indexOf(Buffer.from([0xbc, 0x77, 0x02])) > 0 || rom.indexOf(Buffer.from([0x9d, 0x77, 0x02])) > 0, "the KERNAL addresses the buffer at $0277");

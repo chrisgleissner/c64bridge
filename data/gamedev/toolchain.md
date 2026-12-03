@@ -3,7 +3,7 @@
 **Summary:** Pick one assembler or compiler, keep every address in one include file, build PRG/D64/CRT with a Makefile, pack with Exomizer, test in VICE first and on hardware second through c64bridge. MODERN releases add a `.cfg` and an REU image.
 **Read when:** setting up a game project, choosing a language, producing release files (PRG, D64, CRT, `.cfg`, `.reu`).
 
-Sources: the tools' own files and manuals (versions named per row; pinned in `doc/knowledge/sources.md`), firmware `1541ultimate@8094c1661` (GideonZ/1541ultimate master, 2026-12-03; paths below `software/`), VICE 3.10 source, and measurements on an Ultimate 64 Elite, firmware 3.15a, and a C64 Ultimate, firmware 1.2.1, 2026-11-20.
+Sources: the tools' own files and manuals (versions named per row; pinned in `doc/knowledge/sources.md`), firmware `1541ultimate@8094c1661` (GideonZ/1541ultimate master, 2026-12-03; paths below `software/`), VICE 3.10 source, and measurements on an Ultimate 64 Elite, firmware reported as 3.15a, and a C64 Ultimate, firmware 1.2.1, 2026-11-20.
 
 ## 1. Assemblers and compilers
 | Tool | Language | Trade-off | Source |
@@ -89,7 +89,7 @@ A sidecar `.cfg` has the program's file name with the extension `.cfg`, in the s
 | File browser Run or Load of a PRG; `.usr` of the same name when there is no `.cfg` | yes | `filetypes/filetype_prg.cc:164-168` | <!-- A:GDEV-127 -->
 | REST `PUT runners:run_prg` / `load_prg` with `file=` (c64_program `run_prg`, `location: "device"`) | yes | `filetype_prg.cc:188-190`; measured | <!-- A:GDEV-127 A:GDEV-128 -->
 | File browser CRT start; TAP Run; D64/D81/G64 "Run Disk" | yes | `filetype_crt.cc:72`, `filetype_tap.cc:246`, `filetype_d64.cc:118`, `filetype_g64.cc:87` | <!-- A:GDEV-127 -->
-| "Mount Disk"; REST `run_crt`; any host upload (POST, `location: "host"`, stored as `upload.prg`) | no | measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20 | <!-- A:GDEV-128 -->
+| "Mount Disk"; REST `run_crt`; any host upload (POST, `location: "host"`, stored as `upload.prg`) | no | measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20 | <!-- A:GDEV-128 -->
 
 `c64_config` `op: "write_cfg"` with `machine` and `prgPath` writes this file from a machine profile (items valid on every product; warnings for speeds that one product lacks). <!-- A:GDEV-137 -->
 

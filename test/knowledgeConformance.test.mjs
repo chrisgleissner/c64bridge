@@ -144,6 +144,21 @@ test("status: stale physical rows and device version mismatch", () => {
   assert.equal(other.stale.length, 0);
 });
 
+test("status: the build commit decides when the version string is the same", () => {
+  // The bench U64 reports 3.15a from master commit ea0ec5432; a stock 3.15a device has another commit.
+  const ctx = repo({ registry: reg(["UCI-001\tphysical\tu64@ea0ec543\tlegacy:2026-12-03\t2026-12-03 u64 ea0ec543/1.50\t"]) });
+  const { model } = runCheck(ctx);
+  const opts = { today: "2026-12-04", staleDays: 180 };
+  const same = computeStatus(ctx, model, { ...opts, deviceInfo: { product: "Ultimate 64 Elite", firmware_version: "3.15a", git_commit_hash: "ea0ec5432", core_version: "1.50" } });
+  assert.equal(same.stale.filter((x) => x.reasons.some((r) => r.startsWith("build"))).length, 0);
+  const stock = computeStatus(ctx, model, { ...opts, deviceInfo: { product: "Ultimate 64 Elite", firmware_version: "3.15a", git_commit_hash: "dddd29b2", core_version: "1.50" } });
+  assert.ok(stock.stale[0].reasons.includes("build evidence ea0ec543 vs device dddd29b2"), JSON.stringify(stock.stale));
+  // "3.15a-reported" compares as the version 3.15a.
+  const rep = repo({ registry: reg(["UCI-001\tphysical\tu64\tlegacy:2026-11-20\t2026-11-20 u64 3.15a-reported/1.50\t"]) });
+  const r = computeStatus(rep, runCheck(rep).model, { ...opts, deviceInfo: { product: "Ultimate 64 Elite", firmware_version: "3.15a", core_version: "1.50" } });
+  assert.ok(!r.stale[0].reasons.some((x) => x.startsWith("firmware")), JSON.stringify(r.stale));
+});
+
 test("status: a measurement without retained evidence is reported", () => {
   const ctx = repo({ registry: reg(["UCI-001\tphysical\tu64\tlegacy:2026-11-20\t2026-11-20 u64 3.15a/1.50\t"]) });
   assert.deepEqual(messages(ctx), []);

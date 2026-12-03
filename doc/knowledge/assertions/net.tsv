@@ -1,18 +1,18 @@
 id	method	targets	evidence	checked	note
 NET-001	source	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:449-468 ; src:1541U:software/io/acia/modem.cc:114-144	2026-12-03	port 64 socket DMA server and the modem listener (pilot-local ID)
 NET-002	source	u2,u64,u64e2,c64u	src:1541U:software/io/network/network_target.cc:334-404 ; src:1541U:software/network/socket_dma.cc:449-468 ; src:1541U:software/io/acia/modem.cc:114-144 ; src:1541U:software/io/command_interface/http_target.cc:315-427	2026-12-03	four code paths exist; the HTTP target reaches a peer REST API by being a client
-NET-010	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-011	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-012	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-013	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-014	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-015	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-016	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 3.15a	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
-NET-020	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	port allocation observed in eight opens
+NET-010	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-011	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-012	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-013	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-014	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-015	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-016	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30	2026-11-30 u64 ea0ec543	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit
+NET-020	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	port allocation observed in eight opens
 NET-021	source	u2,u64,u64e2,c64u	src:1541U:software/io/command_interface/command_intf.cc:241-281	2026-12-03	one command in flight; frames lost is a derived estimate from the 40 ms wait (UCI-142)
-NET-022	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
-NET-023	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
-NET-024	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-022	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
+NET-023	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
+NET-024	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-025	unverified	u64,u64e2,c64u		2026-12-03	commit 19d521876 is in master and not in v3.15a (git ancestry); the hang risk before it is not verified on hardware
 NET-030	test	u2,u64,u64e2,c64u	src:1541U:software/network/network_config.cc:22 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	default index 1 = Enabled
 NET-031	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,515-540 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	command codes and field layout read from the source
@@ -24,11 +24,11 @@ NET-038	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,11
 NET-039	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	MOUNT_IMG: code and effect read from the source; payload layout from the case body
 NET-040	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	POWEROFF: code and effect read from the source; payload layout from the case body
 NET-041	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	RUN_CRT: code and effect read from the source; payload layout from the case body
-NET-042	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	IDENTIFY: code and effect read from the source; payload layout from the case body
+NET-042	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs ; ledger:2026-12-03T17:33:12Z ; hil:knowledge/net-dma-service	2026-12-03	IDENTIFY: code and effect read from the source; payload layout from the case body; confirmed on C64U 1.2.1 (HIL net-dma-service, 2026-12-03)
 NET-043	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	AUTHENTICATE: code and effect read from the source; payload layout from the case body
 NET-044	test	u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,112-300 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	VICSTREAM_ON: code and effect read from the source; payload layout from the case body
-NET-033	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:156-165 ; rom:KERNAL-03:$E52C ; test:test/knowledge/netFacts.test.mjs	2026-12-03	no length limit in the source; KERNAL buffer length 10 at $0289 read from the ROM image by the test
-NET-035	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:173-176 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	vTaskDelay(len); tick rate 200 Hz from reu_preloader comments and the modem source (Ultimate timer is 200 Hz)
+NET-033	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:156-165 ; rom:KERNAL-03:$E52C ; test:test/knowledge/netFacts.test.mjs ; ledger:2026-12-03T17:33:12Z ; hil:knowledge/net-dma-service	2026-12-03	no length limit in the source; KERNAL buffer length 10 at $0289 read from the ROM image by the test; confirmed on C64U 1.2.1 (HIL net-dma-service, 2026-12-03)
+NET-035	physical	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:173-176 ; test:test/knowledge/netFacts.test.mjs ; ledger:2026-12-03T17:33:12Z ; hil:knowledge/net-dma-service	2026-12-03 c64u 1.2.1/1.50	source: socket_dma.cc reads length payload bytes for every command before performCommand, then vTaskDelay(len); the earlier text said no payload follows (contradicted on C64U 1.2.1, 2026-12-03)
 NET-046	unverified	u2,u64,u64e2,c64u		2026-12-03	FF08 installs a KERNAL image through enable_kernal(buf + 2); not run on a device
 NET-045	source	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:44-47	2026-12-03	the 0xFF71.. block is marked undocumented in the source
 NET-050	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:520-540 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	
@@ -37,20 +37,20 @@ NET-052	design	any		2026-12-03	consequence of NET-050
 NET-053	source	u2,u64,u64e2,c64u	src:1541U:fpga/io/command_interface/vhdl_source/command_protocol.vhd:95,145-147	2026-12-03	UCI-047
 NET-054	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:542-556 ; src:1541U-3.15a:software/network/socket_dma.cc:505-512 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	SOCKET_BUFFER_SIZE 200000 pinned; 3.15a truncation and master skip pinned as booleans
 NET-055	test	u2,u64,u64e2,c64u	git:1541U:bb4d0eddc..8094c1661e492b82603607576c771bbf354ca039 ; src:1541U:software/network/socket_dma.cc:363-396 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	stall limit 30000 ms pinned; 3.15a partial-payload behaviour from its source
-NET-060	source	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:468-565	2026-12-03	single accept loop; backlog 5
-NET-061	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	second client served only after the first went idle
+NET-060	physical	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:468-565 ; ledger:2026-12-03T17:33:12Z ; hil:knowledge/net-dma-service	2026-12-03 c64u 1.2.1/1.50	single accept loop; backlog 5; second client served after the idle first one was closed, C64U 1.2.1 (2026-12-03)
+NET-061	physical	u64@ea0ec543,c64u@1.2.1	legacy:2026-11-30 ; ledger:2026-12-03T17:33:12Z ; hil:knowledge/net-dma-service	2026-12-03 c64u 1.2.1/1.50	second client served only after the first went idle; U64 2026-11-30 (legacy), C64U 1.2.1 2026-12-03 (ledger)
 NET-062	test	u64@3.15a	src:1541U-3.15a:software/network/socket_dma.cc:63-65,481-485 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	SO_RCVTIMEO 1 s and break on recv <= 0 in the 3.15a source
-NET-063	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-063	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-064	test	u64@master	src:1541U:software/network/socket_dma.cc:363-396,493 ; src:1541U:software/network/socket_keepalive.h:13-22 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	keep-alive idle 20 s, interval 5 s, 3 probes = 35 s
 NET-065	source	u64@master	src:1541U:software/network/socket_dma.cc:468-565	2026-12-03	consequence of the single accept loop and the unlimited idle wait; needs a hardware check (P-NET-1)
 NET-066	design	any		2026-12-03	recommendation following NET-062
-NET-067	unverified	c64u@1.2.1		2026-12-03	closed firmware
+NET-067	physical	c64u@1.2.1	ledger:2026-12-03T17:33:12Z ; hil:knowledge/net-dma-service	2026-12-03 c64u 1.2.1/1.50	idle connection closed after 1,075-1,134 ms
 NET-070	calc	any	calc:UCI-047,UCI-048	2026-12-03	895 - 3 - 4 - 2 = 886
-NET-071	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-071	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-072	source	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:112-128,486-500	2026-12-03	authenticated starts true only when the password is empty
 NET-073	source	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:112-118,520-526	2026-12-03	an unauthenticated client sending anything but FF1F is disconnected
 NET-074	design	any		2026-12-03	recommendation
-NET-075	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	host-timed
+NET-075	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	host-timed
 NET-080	test	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:46-49,68-89 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	labels, ranges and defaults pinned in the net fixture; Loop Delay unit is 10 ms
 NET-081	unverified	u64,u64e2,c64u		2026-12-03	overlap derived from the mapping addresses (acia_base); arbitration not read
 NET-082	test	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:286-330 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	ten RINGs, 600 ticks (3 s at 200 Hz) wait between them
@@ -61,28 +61,28 @@ NET-086	source	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:535-545	202
 NET-087	source	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:114-144	2026-12-03	one relay at a time (connectionLock)
 NET-088	test	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:512-515 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	default port 80
 NET-089	source	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:750-790	2026-12-03	baud rate affects the ACIA side
-NET-090	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
-NET-091	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-090	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
+NET-091	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-092	source	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:617	2026-12-03	text in the source
 NET-093	test	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:605-610 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	the loop starts at i+2; also observed on U64
 NET-094	design	any		2026-12-03	recommendation
-NET-095	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-095	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-096	design	any		2026-12-03	recommendation
 NET-097	unverified	u64,u64e2,c64u		2026-12-03	NMI mappings
-NET-098	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-098	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-099	design	any		2026-12-03	recommendation from NET-090
 NET-100	design	bridge		2026-12-03	refers to c64://skills/system-control
 NET-101	unverified	u64,u64e2,c64u		2026-12-03	
-NET-110	unverified	u64@3.15a,c64u@1.2.1		2026-12-03	the two-way loop was not run
+NET-110	unverified	u64@ea0ec543,c64u@1.2.1		2026-12-03	the two-way loop was not run
 NET-120	design	any		2026-12-03	recipe
 NET-121	calc	any	calc:NET-022,NET-023	2026-12-03	cycle cost per byte and 1.1 ms per command
 NET-122	design	any		2026-12-03	recommendation following UCI-142
-NET-123	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	loss in one run
+NET-123	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	loss in one run
 NET-124	design	any		2026-12-03	recipe
 NET-125	design	any		2026-12-03	pointer to c64://gamedev/references
 NET-130	design	any		2026-12-03	recipe
 NET-131	design	any		2026-12-03	recommendation following NET-065
-NET-132	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+NET-132	physical	u64@ea0ec543	legacy:2026-11-30	2026-11-30 u64 ea0ec543	
 NET-133	design	any		2026-12-03	recipe
 NET-134	design	any		2026-12-03	recommendation
 NET-140	unverified	u64,u64e2,c64u		2026-12-03	not verified between two Ultimates; measured against a host peer only

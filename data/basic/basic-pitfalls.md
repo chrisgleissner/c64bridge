@@ -215,7 +215,7 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true, because the compa
 50 POKE 55296,14  :REM SET ITS COLOUR
 ```
 
-**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour. <!-- A:BAS-045 -->
+**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour (measured with text colour 2 and background 5: colour RAM 2 after `PRINT CHR$(147)` on a C64 Ultimate 1.2.1, an Ultimate 64 Elite build `ea0ec543` and VICE 3.10, all with KERNAL 901227-03, 2026-12-03). <!-- A:BAS-045 -->
 
 ## RESTORE Statement
 

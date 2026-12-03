@@ -15,7 +15,7 @@ Conversion:
 
 1. Divider. The sampler period is divider + 1 + f x k ticks of 6.25 MHz, with f = 1 for 8-bit and 2 for 16-bit data and k the fetch step of the target (c64://ultimate/hardware, sampler), so the playback rate is 6,250,000 / (divider + 1 + f x k). <!-- A:SMP-025 -->
    The converter picks divider = round(6,250,000 / `sampleRate` - 1 - f x k), which must be 0 to 65,535, and reports the expected rate for that divider as `expectedRate`. <!-- A:SMP-043 -->
-   `platform: "u64"` uses k = 3/4 (divider + 1.75 for 8-bit and divider + 2.5 for 16-bit data) and `platform: "c64u"` uses k = 1/2 (divider + 1.5 and divider + 2); both are measured (U64 Elite 3.15a and C64U 1.2.1, 2026-12-03; C64U also issue 265). <!-- A:SMP-044 -->
+   `platform: "u64"` uses k = 3/4 (divider + 1.75 for 8-bit and divider + 2.5 for 16-bit data) and `platform: "c64u"` uses k = 1/2 (divider + 1.5 and divider + 2); both are measured (U64 Elite build `ea0ec543`, which reports 3.15a, and C64U 1.2.1, 2026-12-03; C64U also issue 265). <!-- A:SMP-044 -->
    An Ultimate 64 Elite II has k = 1/2 by its source clock, so `platform: "c64u"` fits it (not verified on hardware); the U2 family is not a platform of the converter. <!-- A:SMP-028 -->
 2. Resampling is linear interpolation without a low-pass filter, so content above half the target rate can alias. The converter resamples to the expected rate, so the pitch is right on the platform. A source whose rate equals the rounded expected rate is copied without resampling. <!-- A:SMP-047 -->
 3. Mono output mixes all source channels with equal weight. Stereo output uses source channels 1 and 2 (a mono source feeds both). <!-- A:SMP-048 -->

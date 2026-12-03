@@ -71,7 +71,7 @@ The input files of prompts 1, 2 and 6 were written for this test. The input of p
 
 ## Verification on an Ultimate 64
 
-Run on 2026-11-27 on an Ultimate 64 Elite with firmware 3.15a (core 1.50, FPGA 126) in PAL mode, through the MCP server with backend `c64u`, by a script that made the tool calls. An UltiSID answered at `$D400`; both SID sockets were disabled. `configure` was not used, and the 20 configuration categories read the same before the first run and after the final reset.
+Run on 2026-11-27 on an Ultimate 64 Elite with firmware reported as 3.15a (core 1.50, FPGA 126; build not recorded) in PAL mode, through the MCP server with backend `c64u`, by a script that made the tool calls. An UltiSID answered at `$D400`; both SID sockets were disabled. `configure` was not used, and the 20 configuration categories read the same before the first run and after the final reset.
 
 Nobody listened to the machine and no audio was recorded. The checks read memory over the REST API:
 

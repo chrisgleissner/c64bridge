@@ -28,8 +28,8 @@ MSID-026	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:451-452	2026
 MSID-027	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-028	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:295-302,439-461	2026-12-03	
 MSID-029	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
-MSID-030	unverified	u64		2026-12-03	maintainer report for U64 Elite 3.15, no data kept; U64 run of the issue 266 sequence scheduled last
-MSID-031	physical	c64u	issue:266	2026-12-01 c64u 1.2.1/1.50	measured by RunStopRestored; not with physical SIDs in the sockets
+MSID-030	unverified	u64@3.15		2026-12-03	maintainer report for U64 Elite firmware 3.15, no data kept; not reproduced: the bench U64 has been unavailable since 2026-12-03 17:31Z; the C64U 1.2.1 does not show it (MSID-031)
+MSID-031	physical	c64u@1.2.1	ledger:2026-12-03T17:43:06Z ; hil:knowledge/sid-undecoded-d400 ; issue:266	2026-12-03 c64u 1.2.1/1.50	RunStopRestored 2026-12-01 (issue 266) and HIL sid-undecoded-d400 2026-12-03, both layouts; socket SIDs (ARMSID) fitted but Unmapped; SID addressing restored, snapshot diff empty
 MSID-032	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-033	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-034	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
@@ -40,7 +40,7 @@ MSID-038	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50
 MSID-039	physical	c64u	legacy:2026-11-13 ; src:1541U:software/io/command_interface/control_target.cc:384-482	2026-11-13 c64u 1.2.1/1.50	
 MSID-040	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:283,408-409	2026-12-03	
 MSID-041	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
-MSID-042	physical	u64,u64e2,c64u	legacy:2026-11-30 ; issue:266	2026-11-30 u64 3.15a/1.50	C64U 1.2.1 and 1.1.0 measured by RunStopRestored; U64 Elite 3.15a 2026-11-30
+MSID-042	physical	u64,u64e2,c64u	legacy:2026-11-30 ; issue:266	2026-11-30 u64 3.15a-reported/1.50	C64U 1.2.1 and 1.1.0 measured by RunStopRestored; U64 Elite (firmware reported as 3.15a) 2026-11-30
 MSID-043	design	u64,u64e2,c64u		2026-12-03	fallback recommendation
 MSID-044	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-045	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:273,286-288,429-437	2026-12-03	

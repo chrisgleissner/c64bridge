@@ -79,12 +79,12 @@ SWV-124	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 
 SWV-125	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
 SWV-130	design	bridge	src:BRIDGE:doc/sidwave-cookbook.md:230	2026-12-03	definition of the check; method of the 2026-11-27 run
 SWV-131	design	bridge	src:BRIDGE:doc/sidwave-cookbook.md:231	2026-12-03	definition of the check
-SWV-132	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
-SWV-133	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
-SWV-134	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
-SWV-135	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
-SWV-136	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
-SWV-137	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
+SWV-132	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
+SWV-133	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
+SWV-134	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
+SWV-135	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
+SWV-136	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
+SWV-137	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
 SWV-139	unverified	c64u,u2		2026-12-03	Not verified list in the cookbook
 SWV-150	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:7 ; src:BRIDGE:package.json:30	2026-12-03	
 SWV-151	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:123-129	2026-12-03	
@@ -97,9 +97,9 @@ SWV-160	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03
 SWV-161	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
 SWV-162	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
 SWV-163	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
-SWV-164	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	first U64 hardware run on one device; later checks use the committed fixture test/fixtures/sidwave-hil
+SWV-164	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	first U64 hardware run on one device; later checks use the committed fixture test/fixtures/sidwave-hil
 SWV-165	design	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:215-323	2026-12-03	
-SWV-166	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	
+SWV-166	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
 SWV-170	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
 SWV-171	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
 SWV-172	test	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	the 6 dB threshold equals DEFAULT_THRESHOLD_DB; the other steps are not tested here
@@ -118,8 +118,8 @@ SWV-186	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thr
 SWV-187	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.10.0
 SWV-188	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.10.0
 SWV-189	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18	2026-12-03	thresholds equal DEFAULT_QUALITY_THRESHOLDS of sidwave 0.10.0
-SWV-190	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	calibration on the sidplayfp renders and live U64 captures of the three presets
-SWV-191	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	
+SWV-190	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	calibration on the sidplayfp renders and live U64 captures of the three presets
+SWV-191	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
 SWV-200	test	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:40-42	2026-12-03	14 public examples
 SWV-201	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:112-165	2026-12-03	
 SWV-202	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:112-165	2026-12-03	

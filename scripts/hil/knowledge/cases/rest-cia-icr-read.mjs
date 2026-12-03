@@ -42,7 +42,7 @@ hang: jmp hang
 `;
 
 export default {
-  assertions: [],
+  assertions: ["A:TOOL-740"],
   targets: ["u64", "c64u"],
   description: "REST readmem of $DD0D while a program waits on a pending CIA 2 timer A flag: rounds that still see the flag, with $DD0D vs $DD00 reads",
   timeoutMs: 120000,

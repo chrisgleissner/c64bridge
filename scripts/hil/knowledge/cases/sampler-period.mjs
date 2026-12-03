@@ -172,7 +172,7 @@ function fit(points) {
 }
 
 export default {
-  assertions: [],
+  assertions: ["A:SMP-003", "A:SMP-025", "A:SMP-027", "A:SMP-029", "A:SMP-031", "A:SMP-034", "A:SMP-039", "A:SMP-044"],
   targets: ["u64", "c64u"],
   description: "Ultimate Audio sampler: time per sample for 8-bit and 16-bit data at several dividers, measured with CIA 2 from enable to the end-of-sample IRQ status bit",
   timeoutMs: 180000,

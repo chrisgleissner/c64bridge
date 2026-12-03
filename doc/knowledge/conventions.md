@@ -60,9 +60,9 @@ toolchains, `SWV` SIDWAVE.
 |---|---|
 | `id` | `UCI-011` (without `A:`) |
 | `method` | how the assertion is verified (table below) |
-| `targets` | comma-separated: `c64` (stock C64/C64C), `c64u`, `u64` (U64 and Elite MK1), `u64e2`, `u2` (U2, U2+, U2+L), `vice`, `bridge` (C64 Bridge behaviour), `any`; a target may name the firmware the fact is limited to: `u64@3.15a`, `c64u@1.2.1`, `u64@master` (public master after 3.15a) |
+| `targets` | comma-separated: `c64` (stock C64/C64C), `c64u`, `u64` (U64 and Elite MK1), `u64e2`, `u2` (U2, U2+, U2+L), `vice`, `bridge` (C64 Bridge behaviour), `any`; a target may name the firmware the fact is limited to: `u64@3.15a`, `c64u@1.2.1`, `u64@master` (public master after 3.15a), or a build: `u64@ea0ec543` (labels in `sources.md`, "Firmware builds") |
 | `evidence` | evidence codes separated by ` ; ` (section 3) |
-| `checked` | date of the last check, `YYYY-MM-DD`; for `physical` also the target and firmware: `2026-12-03 u64 3.15a/1.50` |
+| `checked` | date of the last check, `YYYY-MM-DD`; for `physical` also the target and firmware label (`sources.md`, "Firmware builds") and core: `2026-12-03 u64 ea0ec543/1.50` |
 | `note` | limitation or scope, empty when none |
 
 Methods, strongest first. Record the strongest method actually used.
@@ -151,7 +151,7 @@ negative case or a contradictory fixture where the oracle is a table.
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
 `npm run hil:knowledge -- --target u64 [--case <name>]`. A case names its
 assertion IDs, restores the state it changed and writes one ledger row per
-assertion with the device's product, firmware, core and FPGA version.
+assertion with the device's product, firmware version, build commit (`git_commit_hash`), core and FPGA version.
 
 - A device is used only after the operator has confirmed it is free. A BASIC
   prompt, a static screen or network silence do not show that it is free.

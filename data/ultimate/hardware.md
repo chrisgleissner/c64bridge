@@ -8,7 +8,7 @@ Upic is a software technique, not hardware (c64://ultimate/upic).
 Ultimate II, II+ and II+L (U2 family) are cartridges: they add an REU emulation, UCI and the ACIA to a C64, and the public U2+ and U2+L FPGA designs also contain FPGA SIDs and the sampler; they have no turbo, no video or audio stream and no palette commands. <!-- A:ULT-006 -->
 **Read when:** designing or detecting turbo, SID layout, REU/UCI, Ultimate Audio sampler, streams, host REST, model-dependent code, Ultimate-only game features.
 
-Sources. Firmware and FPGA: GideonZ/1541ultimate master 8094c1661 (2026-12-03), cited as `software/<path>:<line>` or `fpga/<path>:<line>`; release 3.15a is the tag `v3.15a` (2026-09-12). The top-level FPGA design of the U64 family and the C64U firmware are not public: facts that depend on them (the decode of `$D030`, `$D031`, `$D07A/$D07B`, `$D0BC`, the C64U LED registers and `Keyboard Lighting`, the C64U `Turbo Control` label, the sampler clock) are measurements and name their device and firmware. "Measured U64" = Ultimate 64 Elite, firmware 3.15a, core 1.50, PAL (2026-11-20 unless dated otherwise). "Measured C64U" = C64 Ultimate, firmware 1.2.1, core 1.50, PAL, 2026-11-13 unless dated otherwise. Dates "since YYYY-MM-DD" are the commit date in the public master; a device can run older firmware, so a program tests for the feature (UCI error `21,UNKNOWN COMMAND`) instead of checking a version.
+Sources. Firmware and FPGA: GideonZ/1541ultimate master 8094c1661 (2026-12-03), cited as `software/<path>:<line>` or `fpga/<path>:<line>`; release 3.15a is the tag `v3.15a` (2026-09-12). The top-level FPGA design of the U64 family and the C64U firmware are not public: facts that depend on them (the decode of `$D030`, `$D031`, `$D07A/$D07B`, `$D0BC`, the C64U LED registers and `Keyboard Lighting`, the C64U `Turbo Control` label, the sampler clock) are measurements and name their device and firmware. "Measured U64" = Ultimate 64 Elite, firmware reported as 3.15a (build not recorded), core 1.50, PAL (2026-11-20 unless dated otherwise); measurements of 2026-12-03 name the build `ea0ec543` (1541ultimate master of 2026-11-09, which reports 3.15a; c64://ultimate/uci). "Measured C64U" = C64 Ultimate, firmware 1.2.1, core 1.50, PAL, 2026-11-13 unless dated otherwise. Dates "since YYYY-MM-DD" are the commit date in the public master; a device can run older firmware, so a program tests for the feature (UCI error `21,UNKNOWN COMMAND`) instead of checking a version.
 
 ## Models
 
@@ -18,7 +18,7 @@ Sources. Firmware and FPGA: GideonZ/1541ultimate master 8094c1661 (2026-12-03), 
 | Product string (`software/system/product.cc:11-19,108-113`) | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U; not in the public source) | <!-- A:ULT-008 -->
 | `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 -->
 | `Speaker Enable` / `Speaker Volume (SpkDat)` in store `U64 Specific Settings` | yes | no; `Speaker Enable` is in store `Speaker Mixer` (`software/u64/u64_config.cc:381-384,463-475`) | as Elite II in the public source; not verified | <!-- A:ULT-010 -->
-| LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II, `led_strip.cc` is in the MK1 makefiles); whether the MK1 core maps `$D200-$D2FF` is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (`software/u64/led_strip.cc:413-423`; the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` with `LedStrip Mode` = `Programmatic` and after a program writes `$11` to `$D037` (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
+| LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II, `led_strip.cc` is in the MK1 makefiles); after a program writes `$11` to `$D037`, `$D200-$D3FF` stop mirroring the VIC and read `$FF` (measured on the build `ea0ec543`, 2026-12-03); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (`software/u64/led_strip.cc:413-423`; the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` with `LedStrip Mode` = `Programmatic` and after a program writes `$11` to `$D037` (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
 
 `System Mode` (store `U64 Specific Settings`, default `NTSC`, `software/u64/u64_config.cc:278,351`; flags from `software/u64/color_timings.cc:6-11,20-27`): <!-- A:ULT-012 -->
 
@@ -52,7 +52,7 @@ A C64 program cannot write them directly; the host uses `c64_config`, or a progr
 |---|---|---|
 | `Off` | turbo enable `$00`, speed `$80` (index 0) | 1 MHz; `$D030`/`$D031` read `$FF` | <!-- A:ULT-028 -->
 | `Manual` | `$00` | `CPU Speed` applies; `$D031` reads `$FF`; `$D07A`/`$D07B` have no effect (measured U64) | <!-- A:ULT-029 -->
-| `U64 Turbo Registers` (C64U: `C64U Turbo Registers`) | `$01` | `$D031`, `$D07A`, `$D07B` change the speed. After a reset `$D031` reads `$00` and the CPU runs at 1 MHz; `CPU Speed` is only the speed that a write to `$D07B` selects (measured U64 3.15a and C64U 1.2.1, 2026-11-20). Switching from `Manual` without a reset keeps the last `$D031` value (measured C64U, 2026-11-20) | <!-- A:ULT-030 -->
+| `U64 Turbo Registers` (C64U: `C64U Turbo Registers`) | `$01` | `$D031`, `$D07A`, `$D07B` change the speed. After a reset `$D031` reads `$00` and the CPU runs at 1 MHz; `CPU Speed` is only the speed that a write to `$D07B` selects (measured on the U64 with firmware reported as 3.15a and C64U 1.2.1, 2026-11-20; again on the U64 build `ea0ec543` and C64U 1.2.1, 2026-12-03). Switching from `Manual` without a reset keeps the last `$D031` value (measured C64U, 2026-11-20) | <!-- A:ULT-030 -->
 | `TurboEnable Bit` | `$05` | as the registers mode, plus `$D030` bit 0 (0 = 1 MHz, 1 = selected speed) (measured U64) | <!-- A:ULT-031 -->
 
 The value columns are source; the effects come from the FPGA, whose top level is not public, so they are measurements. <!-- A:ULT-032 -->
@@ -82,8 +82,8 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 |---|---|
 | `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83`; a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured U64) | <!-- A:ULT-048 -->
-| `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 3.15a and C64U 1.2.1, 2026-11-20). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte, present when `SuperCPU Detect (D0BC)` = `Enabled`; its value is not verified | <!-- A:ULT-050 -->
+| `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured on the U64 with firmware reported as 3.15a and C64U 1.2.1, 2026-11-20; again on the U64 build `ea0ec543` and C64U 1.2.1, 2026-12-03). | <!-- A:ULT-049 -->
+| `$D0BC` | read-only SuperCPU detection byte, present when `SuperCPU Detect (D0BC)` = `Enabled`. Measured on a C64 Ultimate 1.2.1 with it `Enabled` (2026-12-03): `$01` in `Manual`, `$FF` in `Off`, `C64U Turbo Registers` and `TurboEnable Bit`; with it `Disabled` (Ultimate 64 Elite build `ea0ec543`) `$FF` in every mode | <!-- A:ULT-050 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model; `software/u64/u64_config.cc:324-325`): <!-- A:ULT-051 -->
 
@@ -103,7 +103,7 @@ Timing (measured U64 and C64U 2026-11-13, PAL, c64://ultimate/bench; rerun: c64:
   `sta abs,x` to I/O adds a dummy read (6502 behaviour, not measured here). <!-- A:CPU-001 -->
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
-- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured on U64 3.15a and C64U 1.2.1: 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`) (2026-11-20); after the first instruction of a PRG started by `run_prg`, the first `$D031` write that took effect came 2.551 s (U64) and 2.571 s (C64U) after program start, with the previous attempt at 2.546 s still at 1 MHz on both (2026-11-13, `turbo-window.asm`, attempts about 88 ms apart; c64://ultimate/bench). <!-- A:ULT-060 -->
+- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured on the U64 (firmware reported as 3.15a) and C64U 1.2.1: 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`) (2026-11-20); after the first instruction of a PRG started by `run_prg`, the first `$D031` write that took effect came 2.551 s (U64) and 2.571 s (C64U) after program start, with the previous attempt at 2.546 s still at 1 MHz on both (2026-11-13, `turbo-window.asm`, attempts about 88 ms apart; c64://ultimate/bench). <!-- A:ULT-060 -->
   In these measurements one `$D031` write was enough, repeated writes did not shorten the wait, and a program started later than 4.2 s after the last reset saw the speed at once. The window is not specified by any source and can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
 - Measuring the speed: no register reports MHz. Disable interrupts, time a fixed-cycle loop against `$D012` or a CIA2 timer, accept when two consecutive results agree, else rewrite `$D031` and retry a bounded number of times. The benchmark programs (c64://ultimate/bench) do this. <!-- A:ULT-062 -->
 - A program that uses turbo also has a 1 MHz path and prints the setting that enables turbo.
@@ -151,14 +151,14 @@ A loaded `.crt` decides which Ultimate devices stay on (`software/io/c64/c64.h:2
 An ACIA counts as "at `$DF00`" or "at `$DE00`" only when its mapping is exactly that base; an ACIA at `$DF80` stays on (`software/io/acia/modem.cc:913-920`). <!-- A:ULT-077 -->
 "Forced on" applies even when `Command Interface` is `Disabled`. A CRT game uses the REU, sampler or ACIA only if its type leaves them on. <!-- A:ULT-078 -->
 - The ACIA's Turbo232 register sets the modem baud rate, not the CPU speed. <!-- A:ULT-079 -->
-- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING and CONNECT (`software/io/acia/modem.cc:71,296-300,605-615`; measured on Ultimate 64 Elite 3.15a, 2026-11-30). See c64://ultimate/networking. <!-- A:ULT-080 -->
+- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING and CONNECT (`software/io/acia/modem.cc:71,296-300,605-615`; measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-30). See c64://ultimate/networking. <!-- A:ULT-080 -->
 - Real-time clock: UCI DOS `GET_TIME`; there are no memory-mapped RTC registers. <!-- A:ULT-081 -->
 
 ## Ultimate Audio sampler (`$DF20-$DFFF`)
 
 A sample player in the FPGA that plays samples straight from Ultimate memory, normally the REU area. <!-- A:SMP-001 -->
 The C64 sees its registers only when `Map Ultimate Audio $DF20-DFFF` (store `C64 and Cartridge Settings`) is `Enabled`; the default is `Disabled` (`software/io/c64/c64.cc:172`). <!-- A:SMP-002 -->
-The sampler is an optional part of the FPGA build: the public U2+ and U2+L top levels include it, the U2 top levels only in some build variants, and the U64-family top level is not public. It was present on the measured U64 (firmware 3.15a) and C64U (firmware 1.2.1, issue 265). <!-- A:SMP-003 -->
+The sampler is an optional part of the FPGA build: the public U2+ and U2+L top levels include it, the U2 top levels only in some build variants, and the U64-family top level is not public. It was present on the measured U64 (build `ea0ec543`, reporting 3.15a, 2026-12-03) and C64U (firmware 1.2.1, issue 265 and 2026-12-03). <!-- A:SMP-003 -->
 The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voice n is at `$DF20 + 32*n` for n = 0 to 6 and voice 7 is not reachable (`fpga/cart_slot/vhdl_source/slot_server_v4.vhd:953-957`, `fpga/ip/busses/vhdl_source/slot_to_io_bridge.vhd:61-74`). <!-- A:SMP-004 -->
 
 ### Sampler voice registers (write) <!-- A:SMP-005 -->
@@ -202,7 +202,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 |---|---|---|---|---|---|
 | C64U | not public | 1/2 | divider + 1.5 | divider + 2 | measured: NTSC C64U, firmware 1.2.1 and 1.1.0 (issue 265: 130.0000 ticks at divider 128, 16-bit; 392.5001 at divider 391, 8-bit; 8-bit fit divider + 1.5 from divider 100 to 1776 within 0.02 %); PAL C64U, firmware 1.2.1, 2026-12-03: both formulas within 0.04 tick (0.004 %) at dividers 128, 141, 283, 391, 567 and 1000 | <!-- A:SMP-029 -->
 | U64 Elite II | 100 MHz (source comment; top level not public) | 1/2 | divider + 1.5 | divider + 2 | not verified | <!-- A:SMP-030 -->
-| U64, U64 Elite (MK1) | 66.67 MHz (source comment; top level not public) | 3/4 | divider + 1.75 | divider + 2.5 | measured: U64 Elite, firmware 3.15a, PAL, 2026-12-03: both formulas within 0.02 tick (0.003 %) at dividers 128, 141, 283, 391, 567 and 1000 (21,949 Hz at divider 283, 8-bit) | <!-- A:SMP-031 -->
+| U64, U64 Elite (MK1) | 66.67 MHz (source comment; top level not public) | 3/4 | divider + 1.75 | divider + 2.5 | measured: U64 Elite build `ea0ec543` (reports 3.15a), PAL, 2026-12-03: both formulas within 0.02 tick (0.003 %) at dividers 128, 141, 283, 391, 567 and 1000 (21,949 Hz at divider 283, 8-bit) | <!-- A:SMP-031 -->
 | U2+ | 62.5 MHz | 4/5 | divider + 1.8 | divider + 2.6 | source; not verified | <!-- A:SMP-032 -->
 | U2, U2+L | 50 MHz | 1 | divider + 2 | divider + 3 | source; not verified | <!-- A:SMP-033 -->
 
@@ -223,7 +223,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only (`sof
   `:stop` on a stopped stream returns 200. <!-- A:STRM-008 -->
 - The streams leave through the wired Ethernet port even when WiFi carried the request (`data_streamer.cc:144-148`). <!-- A:STRM-009 -->
   Video and debug share hardware: starting video stops debug (`route_streams.cc:76-80`). <!-- A:STRM-010 -->
-- `palette=1` (video only; other streams answer 400) is in public master since PR 871 (2026-10-23) and not in release 3.15a; C64 Ultimate firmware 1.2.1 answers 400 `Function start does not have parameter palette` to `palette=0` and `palette=1` (measured by RunStopRestored, issue 240). <!-- A:STRM-011 -->
+- `palette=1` (video only; other streams answer 400) is in public master since PR 871 (2026-10-23) and not in release 3.15a; C64 Ultimate firmware 1.2.1 answers 400 `Function start does not have parameter palette` to `palette=0` and `palette=1` (measured by RunStopRestored, issue 240, and on 2026-12-03); the Ultimate 64 Elite build `ea0ec543` (master, reports 3.15a) accepts it for video (measured 2026-12-03). <!-- A:STRM-011 -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12 (`software/io/network/data_streamer.cc:399-492`). <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
 - Video header (12 bytes, little-endian): sequence u16, frame u16, line u16 (bit 15 = last packet of the frame), pixels per line u16, lines per packet u8, bits per pixel u8, encoding u16. <!-- A:STRM-014 -->
@@ -271,7 +271,7 @@ Settings change at once through `c64_config` and are lost at power-off unless sa
 
 1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated. <!-- A:ULT-104 -->
 2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers. Without this write the LED writes have no effect; a C64 reset clears it. <!-- A:ULT-105 -->
-   `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1, 2026-12-03). <!-- A:ULT-180 -->
+   `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1, 2026-12-03; the reads behave the same on the Ultimate 64 Elite build `ea0ec543`, 2026-12-03). <!-- A:ULT-180 -->
 3. LED n uses 3 bytes at window offset 3n (address column below). <!-- A:ULT-106 -->
 4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last. <!-- A:ULT-107 -->
 

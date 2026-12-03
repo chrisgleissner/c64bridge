@@ -35,8 +35,9 @@
 
 Registers $D400–$D418 are write-only. <!-- A:SID-024 -->
 A read of a write-only register returns the last value that was on the SID data bus, which fades to $00 after a while. reSID models this: the value is kept for about 7,400 cycles on a 6581 and about 660,000 cycles on an 8580; real chips vary. <!-- A:SID-025 -->
+On the UltiSID of an Ultimate 64 Elite (build `ea0ec543`, combined waveforms 6581, both UltiSIDs at $D400, sockets disabled), $D400 read after writing $FF to $D404 faded ($FE, ..., $3E) to $00 within about 7,000 cycles, close to the reSID 6581 value (measured 2026-12-03). VICE 3.10 with its default SID settings kept the value without decay. <!-- A:SID-025b -->
 Writing to $D419–$D41C has no effect. <!-- A:SID-026 -->
-Reads of the unused addresses $D41D–$D41F return $FF according to Mapping the C64, and the last bus value in reSID; the two sources disagree and this has not been checked on hardware. Not verified. <!-- A:SID-027 -->
+Reads of the unused addresses $D41D–$D41F return $FF according to Mapping the C64, and the last bus value in reSID. On the UltiSID of an Ultimate 64 Elite (build `ea0ec543`) they return the last bus value, as in reSID, not $FF: after a write of $0F to $D418 they read $0F, $0E after 2 ms and $00 after 2 s (measured 2026-12-03). A real 6581 or 8580 was not measured, so Mapping the C64's $FF is not verified for real chips. <!-- A:SID-027 -->
 
 ---
 
@@ -77,6 +78,7 @@ FREQ16 = round( (note_hz * 16777216) / 985248 )
 - Selecting more than one waveform gives a combined waveform. It is not an exact logical AND of the single waveforms, and it differs between the 6581 and the 8580. <!-- A:SID-052 -->
 - Combined waveforms are generally louder on an 8580; some combinations that are audible on an 8580 are silent on a 6581. <!-- A:SID-053 -->
 - A combination with noise can write zeros into the noise shift register, which then stays stuck until TEST is set. Avoid noise combined with another waveform. <!-- A:SID-054 -->
+  Measured on an Ultimate 64 Elite (build `ea0ec543`, UltiSID) and a C64 Ultimate 1.2.1, 2026-12-03: OSC3 with noise plus triangle stayed $00; after TEST was set and cleared, noise gave 123 and 163 distinct OSC3 values. <!-- A:SID-054b -->
 - PWM = vary pulse-width in real time.
 
 **Test, sync and ring modulation:**

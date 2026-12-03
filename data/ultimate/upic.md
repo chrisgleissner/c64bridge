@@ -7,7 +7,7 @@ It needs an Ultimate 64 / Elite / Elite II / C64U at top turbo speed, PAL. <!-- 
 At 64 MHz game code gets 16.5 % (256 rows) to 26.7 % (224 rows) of the CPU cycles of a frame (measured C64U). <!-- A:UPIC-005 -->
 **Read when:** a request mentions Upic, a full-screen 16-colour bitmap without attribute clash on an Ultimate, or a game that scrolls and animates by palette cycling.
 
-Sources: the public implementations below (renderer, file format, layout); turbo and palette rules from c64://ultimate/hardware and c64://ultimate/uci (GideonZ/1541ultimate `8094c166`); VIC-II behaviour from Bauer's VIC-II article (sections 3.9 and 3.10) and Mapping the C64 p.130. "Measured C64U" = C64 Ultimate, firmware 1.2.1, PAL, 2026-11-13 (CPU and REU figures: `data/ultimate/bench/results/c64u-2026-11-13.json`; free-cycle table: Upic test program, no raw data retained); "measured U64" = Ultimate 64 Elite, firmware 3.15a. Credit: Upic by Aleksi Eeben (https://csdb.dk/release/?id=263889). Public implementations: https://github.com/xahmol/mandelbrot-upic (Xander Mol, Christian Gleissner; Oscar64, GPL-3.0) and https://github.com/xahmol/ultimate-uci-oscar64 (library with Upic renderer, GPL-3: read for reference, do not paste its code into other-licensed projects). Cross-references: c64://ultimate/hardware (turbo), c64://ultimate/uci (palette commands), c64://ultimate/reu (REU data), c64://graphics/vic/spec.
+Sources: the public implementations below (renderer, file format, layout); turbo and palette rules from c64://ultimate/hardware and c64://ultimate/uci (GideonZ/1541ultimate `8094c166`); VIC-II behaviour from Bauer's VIC-II article (sections 3.9 and 3.10) and Mapping the C64 p.130. "Measured C64U" = C64 Ultimate, firmware 1.2.1, PAL, 2026-11-13 (CPU and REU figures: `data/ultimate/bench/results/c64u-2026-11-13.json`; free-cycle table: Upic test program, no raw data retained); "measured U64" = Ultimate 64 Elite, firmware reported as 3.15a (build not recorded). Credit: Upic by Aleksi Eeben (https://csdb.dk/release/?id=263889). Public implementations: https://github.com/xahmol/mandelbrot-upic (Xander Mol, Christian Gleissner; Oscar64, GPL-3.0) and https://github.com/xahmol/ultimate-uci-oscar64 (library with Upic renderer, GPL-3: read for reference, do not paste its code into other-licensed projects). Cross-references: c64://ultimate/hardware (turbo), c64://ultimate/uci (palette commands), c64://ultimate/reu (REU data), c64://graphics/vic/spec.
 
 How to read the limits in this file: each restriction says where it comes from. **Hardware** is a property of the VIC-II, the 6510 or the Ultimate gateware that any program meets. **Firmware** is a property of Ultimate firmware or its command set. **Renderer** is a choice of the public Upic renderer that another renderer could make differently. **Technique** follows from racing the beam with CPU stores. **Measured** is a number from a named device and firmware. **Not verified** has no recorded evidence yet.
 
@@ -43,7 +43,7 @@ How to read the limits in this file: each restriction says where it comes from. 
   Pixels are written by CPU stores, REU DMA or UCI DMA loads into the columns. <!-- A:UPIC-039 -->
   A second 48 KB buffer does not fit in RAM. <!-- A:UPIC-040 -->
 - Palette: pixel values are VIC colour indices 0-15 written to `$D020`; their RGB comes from the Ultimate palette (UCI `04 51-54`). <!-- A:UPIC-041 -->
-  `04 53` set and `04 54` reset of the palette were verified on Ultimate 64 Elite, firmware 3.15a, 2026-11-20; the Upic program itself was not run on it. <!-- A:UCI-185 -->
+  `04 53` set and `04 54` reset of the palette were verified on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20; the Upic program itself was not run on it. <!-- A:UCI-185 -->
   A palette change recolours the whole display at once with no pixel redraw. <!-- A:UCI-184 -->
 
 ## Renderer and CPU budget
@@ -53,7 +53,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 - 64 MHz: 63 CPU cycles per phi2 (VIC takes one of 64 sub-slots), 3,969 per PAL line. <!-- A:UPIC-052 -->
   The VIC-II draws 8 dots per phi2 cycle, so one dot is 7.875 CPU cycles at 64 MHz; the renderer spends 16 cycles on two pixels (a rounding of 15.75) and all 384 pixels are one dot wide. <!-- A:UPIC-053 -->
 - 48 MHz: 47 cycles per phi2, 2,961 per line; free CPU time 0.75 of the 64 MHz figure (2,961 against 3,969 cycles per PAL line, screen blanked, measured 2026-11-13). <!-- A:UPIC-054 -->
-  The mandelbrot-upic picture is shown at 48 MHz (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20). <!-- A:UPIC-055 -->
+  The mandelbrot-upic picture is shown at 48 MHz (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20). <!-- A:UPIC-055 -->
   The number of pixels shown per line at 48 MHz is in Not verified. <!-- A:UPIC-056 -->
 - Never use indexed stores to I/O in the renderer (extra dummy read changes timing); a VIC register read costs one extra sub-slot, a write none. <!-- A:UPIC-057 -->
 - Free CPU cycles per 64 MHz frame (1,238,387 cycles: 19,657 PHI2 ticks measured against 19,656 nominal), measured C64U (50 samples, status marker row on); at 256 rows the renderer takes 83.5 % of the frame: <!-- A:UPIC-058 -->
@@ -108,7 +108,7 @@ How to read the limits in this file: each restriction says where it comes from. 
    Shapes: data plus mask (a nybble of `$F` = transparent), save-under buffers, a cap on shapes per frame. <!-- A:UPIC-107 -->
    Horizontal positions move in whole byte columns (2 pixels); an odd x needs a second copy of the shape shifted by one nybble. <!-- A:UPIC-108 -->
 5. **Palette animation.** Reserve palette slots by role (ink, rotating water shimmer, sky, accent...) and animate by rewriting RGB, no pixel redraw: day/night keyframes, shimmer, flash. Never signal gameplay state by colour alone. <!-- A:UPIC-109 -->
-6. **Non-blocking palette writes.** Measured: a UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes) took 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz (mean 1.75 ms) round trip on an Ultimate 64 Elite, firmware 3.15a, 2026-11-30, <!-- A:UPIC-110 -->
+6. **Non-blocking palette writes.** Measured: a UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes) took 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz (mean 1.75 ms) round trip on an Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-30, <!-- A:UPIC-110 -->
    and 0.19 to 1.27 ms at 64 MHz (about 92 % within 4 raster lines, 0.25 ms) and 1.97 to 2.13 ms at 1 MHz on a C64 Ultimate, firmware 1.2.1 (RunStopRestored). <!-- A:UPIC-111 -->
    While a host sent about 65 to 70 REST requests per second to the same device, the U64 round trip rose to at most 9.9 ms at 1 MHz and 7.1 ms at 48 MHz. <!-- A:UPIC-112 -->
    An earlier figure of 12 to 58 ms was not reproduced under any condition tried. <!-- A:UPIC-113 -->

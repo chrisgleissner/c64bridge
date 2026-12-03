@@ -1,6 +1,6 @@
 # Ultimate turbo benchmark (CPU budget, badlines, sprites, I/O, REU DMA)
 
-**Summary:** Three c64bridge-assembler programs measure CPU cycles per frame, badline and sprite cost, I/O speed and REU DMA rate at every turbo index. Results (2026-11-13, Ultimate 64 Elite fw 3.15a and C64U fw 1.2.1) are in `results/summary.md`; game budgets derived from them are in c64://gamedev/architecture. <!-- A:ULT-165 -->
+**Summary:** Three c64bridge-assembler programs measure CPU cycles per frame, badline and sprite cost, I/O speed and REU DMA rate at every turbo index. Results (2026-11-13, Ultimate 64 Elite with fw reported as 3.15a, build not recorded, and C64U fw 1.2.1) are in `results/summary.md`; game budgets derived from them are in c64://gamedev/architecture. <!-- A:ULT-165 -->
 **Read when:** you need a measured figure's source, want to rerun or extend the benchmark, or must decode a result block. For game budgets read architecture, not this file.
 
 Measures how many CPU cycles a game really gets per frame on an Ultimate 64 or C64 Ultimate at each turbo setting, and how
@@ -55,9 +55,9 @@ Speed index to MHz (from `software/u64/u64_config.cc:324-325`): Ultimate 64 (Eli
 C64U / Ultimate 64 Elite II: 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64. <!-- A:ULT-051 -->
 Turbo Control values in the firmware: Off,
 Manual, "U64 Turbo Registers", "TurboEnable Bit" (`software/u64/u64_config.cc:328,390`; the four values were read
-from the Ultimate 64 Elite 3.15a); on the C64 Ultimate 1.2.1 the third value is `C64U Turbo Registers` (measured 2026-11-20). <!-- A:ULT-023 -->
+from the Ultimate 64 Elite, firmware reported as 3.15a); on the C64 Ultimate 1.2.1 the third value is `C64U Turbo Registers` (measured 2026-11-20). <!-- A:ULT-023 -->
 `$D031` bit 7 = 1 suppresses badline and sprite
-stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20; c64://ultimate/hardware). <!-- A:ULT-047 -->
+stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20; c64://ultimate/hardware). <!-- A:ULT-047 -->
 
 ## Result block (one `c64_memory` read: address `$C000`, length 3840, `format` hex)
 

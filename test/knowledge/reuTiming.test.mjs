@@ -48,7 +48,8 @@ knowledgeTest(["REU-063", "REU-065", "REU-066", "REU-067", "REU-068"], "stash an
   for (const fragment of reuFragments(u, c)) assert.ok(REU.includes(fragment), `missing in reu.md: ${fragment}`);
   assert.equal(U64.firmware.firmware, "3.15a");
   assert.equal(C64U.firmware.firmware, "1.2.1");
-  assert.match(REU, /Measured 2026-11-13 on Ultimate 64 Elite fw 3\.15a and C64U fw 1\.2\.1/);
+  // The bench files record only the version the U64 reported, not its build (doc/knowledge/sources.md, "Firmware builds").
+  assert.match(REU, /Measured 2026-11-13 on Ultimate 64 Elite \(fw reported as 3\.15a\) and C64U fw 1\.2\.1/);
 });
 
 knowledgeTest(["REU-065", "REU-066"], "the rate check fails for a wrong top-speed figure and for a swapped stash and fetch value", () => {

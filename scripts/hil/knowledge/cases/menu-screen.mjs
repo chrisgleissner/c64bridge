@@ -1,14 +1,14 @@
-// Encoding of GET /v1/machine:menu_screen (doc/c64u/c64-rest-api.md REST-076 and the 1541U API_DOC say "1000 screen
-// codes"; another session saw ASCII text on C64U 1.2.1). The case opens the Ultimate menu with the REST menu button,
+// Layout and encoding of GET /v1/machine:menu_screen (doc/c64u/c64-rest-api.md REST-076 layout, REST-127 ASCII
+// characters; the 1541U API_DOC says "1000 screen codes", which the 2026-12-03 runs contradicted). The case opens the Ultimate menu with the REST menu button,
 // reads machine:menu_screen, decodes it as ASCII and as screen codes, closes the menu with the button and checks that
 // machine:menu_screen answers 404 again. Upper-case letters are $41-$5A in ASCII and in the lower-case screen-code
 // set, so only lower-case letters tell the encodings apart: a mixed-case word such as "Back" or "Help" in the ASCII
 // decoding ($61-$7A) means ASCII; in screen codes those letters would be $01-$1A. The control range $00-$1F also
 // holds the menu's frame graphics, so its byte count alone proves nothing.
 export default {
-  assertions: [],
+  assertions: ["A:REST-076", "A:REST-127"],
   targets: ["u64", "c64u"],
-  description: "machine:menu_screen with the menu open: length, ASCII or screen codes, and 404 after closing",
+  description: "machine:menu_screen with the menu open: 2000 bytes, ASCII characters (not screen codes), and 404 after closing",
   timeoutMs: 60000,
   async run(ctx) {
     const before = await ctx.rest("GET", "/v1/machine:menu_screen");
@@ -47,8 +47,10 @@ export default {
     const encoding = mixedAscii.length > mixedScreen.length ? "ASCII" : mixedScreen.length > mixedAscii.length ? "screen codes" : "undecided";
     ctx.observe("mixedCaseWords", { ascii: [...new Set(mixedAscii)].slice(0, 10), screenCodes: [...new Set(mixedScreen)].slice(0, 10) });
     ctx.observe("encoding", encoding);
-    ctx.expect("menuScreen", "REST-076 / API_DOC: 1000 screen codes while the menu is shown; 404 when no menu is shown");
+    ctx.expect("menuScreen", "REST-076: 2000 bytes while the menu is shown, 404 when no menu is shown; REST-127: the character bytes are ASCII");
     ctx.check("200 with the menu open", open.status === 200, `HTTP ${open.status}`);
+    ctx.check("2000 bytes", b.length === 2000, `${b.length} bytes`);
+    ctx.check("ASCII characters (REST-127)", encoding === "ASCII", `decoded as ${encoding}`);
     if (after.status !== 404) {
       // Still open: one more press, and report it.
       await ctx.rest("PUT", "/v1/machine:menu_button");

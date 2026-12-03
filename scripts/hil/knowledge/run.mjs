@@ -84,7 +84,10 @@ async function runTarget(target, cases, args) {
   const be = target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target);
   const revision = gitHead();
   const product = be.info.product, firmware = be.info.firmware_version, core = be.info.core_version, fpga = be.info.fpga_version;
-  console.log(`# ${target}: ${product} firmware ${firmware} core ${core} fpga ${fpga}; raw output ${outDir}`);
+  // The firmware version string alone does not identify a build: a development build can report a release
+  // version (the bench U64 reports 3.15a from a later master commit). Record the commit the device reports.
+  const gitCommitHash = be.info.git_commit_hash ?? "";
+  console.log(`# ${target}: ${product} firmware ${firmware} (git ${gitCommitHash || "not reported"}) core ${core} fpga ${fpga}; raw output ${outDir}`);
   const before = await be.snapshot();
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, "config-before.json"), JSON.stringify(before, null, 2));
@@ -108,7 +111,7 @@ async function runTarget(target, cases, args) {
         catch (e) { result = "error"; error = `${error ?? ""}\nrestore failed: ${e}`; }
         const row = {
           ts: uniqueTs(), stage: "knowledge", claim: c.description, assertions: c.assertions, case: `hil:knowledge/${c.name}`,
-          target, product, firmware, core, fpga, revision,
+          target, product, firmware, git_commit_hash: gitCommitHash, core, fpga, revision,
           command: `npm run hil:knowledge -- --target ${target} --case ${c.name}`,
           result, observed: run.observed, expected: run.expected,
           ...(run.failures.length ? { failures: run.failures } : {}), ...(error ? { error: error.slice(0, 2000) } : {}),
