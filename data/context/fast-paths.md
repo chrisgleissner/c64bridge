@@ -4,30 +4,30 @@ Use these routing shortcuts when the user wants a quick visible or audible resul
 
 ## Quick Visible Demo
 
-- Route quick greetings, smoke tests, and visible backend confirmation to `.github/skills/cross-platform-demo/SKILL.md`.
+- Route quick greetings, smoke tests, and visible backend confirmation to `.github/skills/cross-platform-demo/SKILL.md`. <!-- A:MEM-116 -->
 - Use the custom BASIC path only when the user needs logic beyond a simple demo.
 
 ## Ultra-Fast Hello World
 
-- Route trivial hello-world, greeting, and smoke-test requests to `.github/skills/hello-world/SKILL.md`.
-- On local machines with a graphical session, assume VICE should render visibly in a real emulator window.
-- Only expect Xvfb or other headless fallback in CI or when no framebuffer/display session exists.
+- Route trivial hello-world, greeting, and smoke-test requests to `.github/skills/hello-world/SKILL.md`. <!-- A:MEM-116 -->
+- On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). <!-- A:TOOL-099 -->
+- VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->
 
 ## Backend-Pinned BASIC Fast Path
 
-- When the prompt already pins the backend with prefixes such as `vice:` or `c64u:` and asks for a tiny static greeting or hello-world style BASIC output, route directly to `.github/skills/hello-world/SKILL.md`.
+- When the prompt already pins the backend with prefixes such as `vice:` or `c64u:` and asks for a tiny static greeting or hello-world style BASIC output, route directly to `.github/skills/hello-world/SKILL.md`. <!-- A:MEM-116 -->
 - Treat requests such as `vice: write a small BASIC program that clears the screen and prints HELLO VICE` as unambiguous; do not spend extra turns re-reading README sections, MCP manifests, or BASIC references before executing.
-- Fall back to `.github/skills/basic-program/SKILL.md` only when the user asks for custom program logic, hardware-specific behavior, or deeper debugging.
+- Fall back to `.github/skills/basic-program/SKILL.md` only when the user asks for custom program logic, hardware-specific behavior, or deeper debugging. <!-- A:MEM-116 -->
 
 ## Game Development
 
-- Route requests to write, port or extend a C64 game to `.github/skills/game-development/SKILL.md`; read `c64://gamedev/index` first (modern Ultimate by default, or stock C64) and only the resources it lists.
+- Route requests to write, port or extend a C64 game to `.github/skills/game-development/SKILL.md`; read `c64://gamedev/index` first (modern Ultimate by default, or stock C64) and only the resources it lists. <!-- A:MEM-042 -->
 
 ## Quick Music Demo
 
-- Route recognizable demo-tune requests to `.github/skills/sid-music/SKILL.md`.
-- The canonical built-in preset is `fuer_elise`.
-- Legacy preset callers should still normalize to the same playback path rather than failing.
+- Route recognizable demo-tune requests to `.github/skills/sid-music/SKILL.md`. <!-- A:MEM-116 -->
+- `play_preset` plays `chiptune_drive` when no preset is given; `fuer_elise` is the Für Elise arrangement. <!-- A:MEM-114 -->
+- A legacy preset alias is normalised to `fuer_elise` instead of failing. <!-- A:MEM-115 -->
 
 Example:
 

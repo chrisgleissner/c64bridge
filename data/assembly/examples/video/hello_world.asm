@@ -1,5 +1,5 @@
 ; hello_world_prg.asm
-; Single-file PRG layout:
+; Single-file PRG layout (the load address $0801 is written by the assembler):
 ; - Tokenized one-line BASIC at $0801: 10 SYS 4096
 ; - Machine code placed at $1000 which writes the message directly to screen RAM ($0400)
 ;   (no KERNAL CHROUT or BASIC printing is used)
@@ -31,7 +31,6 @@ done:
         rts
 
 message:
-        ; ASCII bytes for: HELLO, WORLD!  (0-terminated)
         ; VIC-II screen codes for: HELLO, WORLD! (screen codes from data/graphics/character-set.csv)
         ; H E  L  L  O   ,    <space> W  O  R  L  D  !
         .byte $08, $05, $0C, $0C, $0F, $2C, $20, $17, $0F, $12, $0C, $04, $21, $00

@@ -1,0 +1,2703 @@
+{
+ "schema": 1,
+ "generator": "test/fixtures/knowledge/cpu-mem/generate-opcodes.mjs",
+ "source": {
+  "code": "VICE",
+  "version": "3.10",
+  "tarballSha256": "8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1",
+  "mnemonicModeLength": {
+   "file": "src/monitor/asm6502.c",
+   "sha256": "1a7a9c9188f83c4a61d4847e84f122bcf08f60f783b01a80c15abeef68b73cf7"
+  },
+  "cycles": "measured on x64sc 3.10 through the binary monitor (CPU-history clock differences), display off, I flag set",
+  "flagsChanged": "union over 4 operand values x 5 accumulator values x 9 input flag bytes (I set, D set and clear; SEI with I clear) of the flags among N V D I Z C that differ after one execution; null for JAM, PLP, RTI and BRK"
+ },
+ "notes": "mnemonic names are VICE's (JAM, NOOP, ASR, ANE, LXA, SHA, SHS, SBX, USBC); cycles.pageCross is the extra cycle when the indexed address crosses a page; for branches taken and takenPageCross are the extra cycles over the not-taken base",
+ "opcodes": [
+  {
+   "opcode": 0,
+   "mnemonic": "BRK",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 7
+   },
+   "flagsChanged": null
+  },
+  {
+   "opcode": 1,
+   "mnemonic": "ORA",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 2,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 3,
+   "mnemonic": "SLO",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 8
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 4,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 5,
+   "mnemonic": "ORA",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 6,
+   "mnemonic": "ASL",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 7,
+   "mnemonic": "SLO",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 8,
+   "mnemonic": "PHP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 9,
+   "mnemonic": "ORA",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 10,
+   "mnemonic": "ASL",
+   "mode": "ACCUMULATOR",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 11,
+   "mnemonic": "ANC",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 12,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 13,
+   "mnemonic": "ORA",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 14,
+   "mnemonic": "ASL",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 15,
+   "mnemonic": "SLO",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 16,
+   "mnemonic": "BPL",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 17,
+   "mnemonic": "ORA",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 18,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 19,
+   "mnemonic": "SLO",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 8,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 20,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 21,
+   "mnemonic": "ORA",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 22,
+   "mnemonic": "ASL",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 23,
+   "mnemonic": "SLO",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 24,
+   "mnemonic": "CLC",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "C"
+  },
+  {
+   "opcode": 25,
+   "mnemonic": "ORA",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 26,
+   "mnemonic": "NOOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 27,
+   "mnemonic": "SLO",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 28,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 29,
+   "mnemonic": "ORA",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 30,
+   "mnemonic": "ASL",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 31,
+   "mnemonic": "SLO",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 32,
+   "mnemonic": "JSR",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 33,
+   "mnemonic": "AND",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 34,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 35,
+   "mnemonic": "RLA",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 8
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 36,
+   "mnemonic": "BIT",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NVZ"
+  },
+  {
+   "opcode": 37,
+   "mnemonic": "AND",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 38,
+   "mnemonic": "ROL",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 39,
+   "mnemonic": "RLA",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 40,
+   "mnemonic": "PLP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": null
+  },
+  {
+   "opcode": 41,
+   "mnemonic": "AND",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 42,
+   "mnemonic": "ROL",
+   "mode": "ACCUMULATOR",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 43,
+   "mnemonic": "ANC",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 44,
+   "mnemonic": "BIT",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NVZ"
+  },
+  {
+   "opcode": 45,
+   "mnemonic": "AND",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 46,
+   "mnemonic": "ROL",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 47,
+   "mnemonic": "RLA",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 48,
+   "mnemonic": "BMI",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 49,
+   "mnemonic": "AND",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 50,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 51,
+   "mnemonic": "RLA",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 8,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 52,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 53,
+   "mnemonic": "AND",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 54,
+   "mnemonic": "ROL",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 55,
+   "mnemonic": "RLA",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 56,
+   "mnemonic": "SEC",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "C"
+  },
+  {
+   "opcode": 57,
+   "mnemonic": "AND",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 58,
+   "mnemonic": "NOOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 59,
+   "mnemonic": "RLA",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 60,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 61,
+   "mnemonic": "AND",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 62,
+   "mnemonic": "ROL",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 63,
+   "mnemonic": "RLA",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 64,
+   "mnemonic": "RTI",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": null
+  },
+  {
+   "opcode": 65,
+   "mnemonic": "EOR",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 66,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 67,
+   "mnemonic": "SRE",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 8
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 68,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 69,
+   "mnemonic": "EOR",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 70,
+   "mnemonic": "LSR",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 71,
+   "mnemonic": "SRE",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 72,
+   "mnemonic": "PHA",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 73,
+   "mnemonic": "EOR",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 74,
+   "mnemonic": "LSR",
+   "mode": "ACCUMULATOR",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 75,
+   "mnemonic": "ASR",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 76,
+   "mnemonic": "JMP",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 77,
+   "mnemonic": "EOR",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 78,
+   "mnemonic": "LSR",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 79,
+   "mnemonic": "SRE",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 80,
+   "mnemonic": "BVC",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 81,
+   "mnemonic": "EOR",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 82,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 83,
+   "mnemonic": "SRE",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 8,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 84,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 85,
+   "mnemonic": "EOR",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 86,
+   "mnemonic": "LSR",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 87,
+   "mnemonic": "SRE",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 88,
+   "mnemonic": "CLI",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "I"
+  },
+  {
+   "opcode": 89,
+   "mnemonic": "EOR",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 90,
+   "mnemonic": "NOOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 91,
+   "mnemonic": "SRE",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 92,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 93,
+   "mnemonic": "EOR",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 94,
+   "mnemonic": "LSR",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 95,
+   "mnemonic": "SRE",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 96,
+   "mnemonic": "RTS",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 97,
+   "mnemonic": "ADC",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 98,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 99,
+   "mnemonic": "RRA",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 8
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 100,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 101,
+   "mnemonic": "ADC",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 102,
+   "mnemonic": "ROR",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 103,
+   "mnemonic": "RRA",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 104,
+   "mnemonic": "PLA",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 105,
+   "mnemonic": "ADC",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 106,
+   "mnemonic": "ROR",
+   "mode": "ACCUMULATOR",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 107,
+   "mnemonic": "ARR",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 108,
+   "mnemonic": "JMP",
+   "mode": "ABS_INDIRECT",
+   "length": 3,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 109,
+   "mnemonic": "ADC",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 110,
+   "mnemonic": "ROR",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 111,
+   "mnemonic": "RRA",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 112,
+   "mnemonic": "BVS",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 113,
+   "mnemonic": "ADC",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 114,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 115,
+   "mnemonic": "RRA",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 8,
+    "pageCross": 0
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 116,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 117,
+   "mnemonic": "ADC",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 118,
+   "mnemonic": "ROR",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 119,
+   "mnemonic": "RRA",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 120,
+   "mnemonic": "SEI",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "I"
+  },
+  {
+   "opcode": 121,
+   "mnemonic": "ADC",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 122,
+   "mnemonic": "NOOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 123,
+   "mnemonic": "RRA",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 124,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 125,
+   "mnemonic": "ADC",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 126,
+   "mnemonic": "ROR",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 127,
+   "mnemonic": "RRA",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 128,
+   "mnemonic": "NOOP",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 129,
+   "mnemonic": "STA",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 130,
+   "mnemonic": "NOOP",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 131,
+   "mnemonic": "SAX",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 132,
+   "mnemonic": "STY",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 133,
+   "mnemonic": "STA",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 134,
+   "mnemonic": "STX",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 135,
+   "mnemonic": "SAX",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 136,
+   "mnemonic": "DEY",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 137,
+   "mnemonic": "NOOP",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 138,
+   "mnemonic": "TXA",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 139,
+   "mnemonic": "ANE",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 140,
+   "mnemonic": "STY",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 141,
+   "mnemonic": "STA",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 142,
+   "mnemonic": "STX",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 143,
+   "mnemonic": "SAX",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 144,
+   "mnemonic": "BCC",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 145,
+   "mnemonic": "STA",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 6,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 146,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 147,
+   "mnemonic": "SHA",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 6,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 148,
+   "mnemonic": "STY",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 149,
+   "mnemonic": "STA",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 150,
+   "mnemonic": "STX",
+   "mode": "ZERO_PAGE_Y",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 151,
+   "mnemonic": "SAX",
+   "mode": "ZERO_PAGE_Y",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 152,
+   "mnemonic": "TYA",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 153,
+   "mnemonic": "STA",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 5,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 154,
+   "mnemonic": "TXS",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 155,
+   "mnemonic": "SHS",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 5,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 156,
+   "mnemonic": "SHY",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 5,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 157,
+   "mnemonic": "STA",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 5,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 158,
+   "mnemonic": "SHX",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 5,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 159,
+   "mnemonic": "SHA",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 5,
+    "pageCross": 0
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 160,
+   "mnemonic": "LDY",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 161,
+   "mnemonic": "LDA",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 162,
+   "mnemonic": "LDX",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 163,
+   "mnemonic": "LAX",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 164,
+   "mnemonic": "LDY",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 165,
+   "mnemonic": "LDA",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 166,
+   "mnemonic": "LDX",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 167,
+   "mnemonic": "LAX",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 168,
+   "mnemonic": "TAY",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 169,
+   "mnemonic": "LDA",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 170,
+   "mnemonic": "TAX",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 171,
+   "mnemonic": "LXA",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 172,
+   "mnemonic": "LDY",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 173,
+   "mnemonic": "LDA",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 174,
+   "mnemonic": "LDX",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 175,
+   "mnemonic": "LAX",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 176,
+   "mnemonic": "BCS",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 177,
+   "mnemonic": "LDA",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 178,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 179,
+   "mnemonic": "LAX",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 180,
+   "mnemonic": "LDY",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 181,
+   "mnemonic": "LDA",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 182,
+   "mnemonic": "LDX",
+   "mode": "ZERO_PAGE_Y",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 183,
+   "mnemonic": "LAX",
+   "mode": "ZERO_PAGE_Y",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 184,
+   "mnemonic": "CLV",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "V"
+  },
+  {
+   "opcode": 185,
+   "mnemonic": "LDA",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 186,
+   "mnemonic": "TSX",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 187,
+   "mnemonic": "LAS",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 188,
+   "mnemonic": "LDY",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 189,
+   "mnemonic": "LDA",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 190,
+   "mnemonic": "LDX",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 191,
+   "mnemonic": "LAX",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 192,
+   "mnemonic": "CPY",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 193,
+   "mnemonic": "CMP",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 194,
+   "mnemonic": "NOOP",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 195,
+   "mnemonic": "DCP",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 8
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 196,
+   "mnemonic": "CPY",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 197,
+   "mnemonic": "CMP",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 198,
+   "mnemonic": "DEC",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 199,
+   "mnemonic": "DCP",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 200,
+   "mnemonic": "INY",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 201,
+   "mnemonic": "CMP",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 202,
+   "mnemonic": "DEX",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 203,
+   "mnemonic": "SBX",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 204,
+   "mnemonic": "CPY",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 205,
+   "mnemonic": "CMP",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 206,
+   "mnemonic": "DEC",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 207,
+   "mnemonic": "DCP",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 208,
+   "mnemonic": "BNE",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 209,
+   "mnemonic": "CMP",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 210,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 211,
+   "mnemonic": "DCP",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 8,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 212,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 213,
+   "mnemonic": "CMP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 214,
+   "mnemonic": "DEC",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 215,
+   "mnemonic": "DCP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 216,
+   "mnemonic": "CLD",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "D"
+  },
+  {
+   "opcode": 217,
+   "mnemonic": "CMP",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 218,
+   "mnemonic": "NOOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 219,
+   "mnemonic": "DCP",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 220,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 221,
+   "mnemonic": "CMP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 222,
+   "mnemonic": "DEC",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 223,
+   "mnemonic": "DCP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 224,
+   "mnemonic": "CPX",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 225,
+   "mnemonic": "SBC",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 226,
+   "mnemonic": "NOOP",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 227,
+   "mnemonic": "ISB",
+   "mode": "INDIRECT_X",
+   "length": 2,
+   "cycles": {
+    "base": 8
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 228,
+   "mnemonic": "CPX",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 229,
+   "mnemonic": "SBC",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 3
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 230,
+   "mnemonic": "INC",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 231,
+   "mnemonic": "ISB",
+   "mode": "ZERO_PAGE",
+   "length": 2,
+   "cycles": {
+    "base": 5
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 232,
+   "mnemonic": "INX",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 233,
+   "mnemonic": "SBC",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 234,
+   "mnemonic": "NOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 235,
+   "mnemonic": "USBC",
+   "mode": "IMMEDIATE",
+   "length": 2,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 236,
+   "mnemonic": "CPX",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NZC"
+  },
+  {
+   "opcode": 237,
+   "mnemonic": "SBC",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 238,
+   "mnemonic": "INC",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 239,
+   "mnemonic": "ISB",
+   "mode": "ABSOLUTE",
+   "length": 3,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 240,
+   "mnemonic": "BEQ",
+   "mode": "RELATIVE",
+   "length": 2,
+   "cycles": {
+    "base": 2,
+    "taken": 1,
+    "takenPageCross": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 241,
+   "mnemonic": "SBC",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 5,
+    "pageCross": 1
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 242,
+   "mnemonic": "JAM",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": null,
+   "flagsChanged": null
+  },
+  {
+   "opcode": 243,
+   "mnemonic": "ISB",
+   "mode": "INDIRECT_Y",
+   "length": 2,
+   "cycles": {
+    "base": 8,
+    "pageCross": 0
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 244,
+   "mnemonic": "NOOP",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 245,
+   "mnemonic": "SBC",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 4
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 246,
+   "mnemonic": "INC",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 247,
+   "mnemonic": "ISB",
+   "mode": "ZERO_PAGE_X",
+   "length": 2,
+   "cycles": {
+    "base": 6
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 248,
+   "mnemonic": "SED",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": "D"
+  },
+  {
+   "opcode": 249,
+   "mnemonic": "SBC",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 250,
+   "mnemonic": "NOOP",
+   "mode": "IMPLIED",
+   "length": 1,
+   "cycles": {
+    "base": 2
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 251,
+   "mnemonic": "ISB",
+   "mode": "ABSOLUTE_Y",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 252,
+   "mnemonic": "NOOP",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": ""
+  },
+  {
+   "opcode": 253,
+   "mnemonic": "SBC",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 4,
+    "pageCross": 1
+   },
+   "flagsChanged": "NVZC"
+  },
+  {
+   "opcode": 254,
+   "mnemonic": "INC",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NZ"
+  },
+  {
+   "opcode": 255,
+   "mnemonic": "ISB",
+   "mode": "ABSOLUTE_X",
+   "length": 3,
+   "cycles": {
+    "base": 7,
+    "pageCross": 0
+   },
+   "flagsChanged": "NVZC"
+  }
+ ],
+ "behaviour": {
+  "jmpIndirectPointerAtC6FF": {
+   "loAt": "$C6FF=$34",
+   "hiAtSamePageStart": "$C600=$C7",
+   "hiAtNextPage": "$C700=$C9",
+   "pcAfter": "$C734"
+  },
+  "brk": {
+   "flagsBefore": "$2C (D set)",
+   "pushedP": "$3C",
+   "pushedPCL": "$02",
+   "pushedPCH": "$C0",
+   "spAfter": "$ED",
+   "flagsAfter": "$3C",
+   "vector": "$FF48",
+   "pcAfter": "$FF48"
+  },
+  "php": {
+   "flagsBefore": "$24",
+   "pushedP": "$34",
+   "spAfter": "$EF"
+  },
+  "pha": {
+   "pushedAt": "$01F0 (SP was $F0)",
+   "value": "$55",
+   "spAfter": "$EF"
+  },
+  "jsr": {
+   "pushedLowAt01EF": "$02",
+   "pushedHighAt01F0": "$C0",
+   "spAfter": "$EE",
+   "pcAfter": "$C700",
+   "note": "JSR at $C000 pushes $C002, the address of its last byte"
+  },
+  "rts": {
+   "stackBytes": "$01F1=$FF, $01F2=$C6",
+   "spAfter": "$F2",
+   "pcAfter": "$C700",
+   "note": "RTS returns to the stacked address plus 1"
+  },
+  "rti": {
+   "stackBytes": "$01F1=P $24, $01F2=$00, $01F3=$C7",
+   "spAfter": "$F3",
+   "pcAfter": "$C700",
+   "note": "RTI returns to the stacked address without adding 1"
+  },
+  "decimal": {
+   "ADC #$01 with A=$09, D=1, C=0": {
+    "a": "$10",
+    "flags": "$2C"
+   },
+   "ADC #$01 with A=$99, D=1, C=0": {
+    "a": "$00",
+    "flags": "$AD"
+   },
+   "ADC #$01 with A=$99, D=0, C=0": {
+    "a": "$9A",
+    "flags": "$A4"
+   },
+   "SBC #$01 with A=$10, D=1, C=1": {
+    "a": "$09",
+    "flags": "$2D"
+   },
+   "SBC #$01 with A=$00, D=1, C=1": {
+    "a": "$99",
+    "flags": "$AC"
+   }
+  }
+ }
+}

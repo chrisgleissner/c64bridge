@@ -21,9 +21,9 @@ Behavioral norms for assistants across personas.
 
 ## Provenance & Transparency
 
-- When injecting templates or retrieved references, add comments like:
-  <!-- Source: .github/prompts/compose-song.prompt.md | Section: Compose Song -->
-  <!-- Source: data/sound/sid-spec.md -->
+- When injecting templates or retrieved references, add comments like (retrieved chunks carry `<!-- Source: <file>#<section title> -->`): <!-- A:MEM-108 -->
+  <!-- Source: .github/prompts/sid-music-session.prompt.md -->
+  <!-- Source: data/sound/sid-spec.md#<section title> -->
 - Summarize which layers were used (primer/agent/prompt/policy/RAG) if it helps troubleshooting.
 
 ## Formatting
