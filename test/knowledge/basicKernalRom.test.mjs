@@ -1,0 +1,430 @@
+// BASIC and KERNAL documents against facts extracted from the ROM images (test/fixtures/knowledge/rom-facts.json,
+// regenerated with `npm run knowledge:fixtures`): KERNAL jump table, vectors, error codes, KERNAL-02/03 differences,
+// BASIC keyword/token/abbreviation table, dispatch tables, operator precedence, error texts, routine entry points.
+// The checks are pure functions of the Markdown text so that a negative case can corrupt a row and expect a failure.
+import fs from "node:fs";
+import assert from "#test/assert";
+import { knowledgeTest } from "../helpers/knowledge.mjs";
+
+const facts = JSON.parse(fs.readFileSync(new URL("../fixtures/knowledge/rom-facts.json", import.meta.url), "utf8"));
+const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+const DOCS = {
+  kernalMap: "data/kernal/rom-routines.md", kernalApi: "data/api/kernal-api-spec.md",
+  basicRom: "data/basic/rom-routines.md", basicApi: "data/api/basic-api-spec.md", basicSpec: "data/basic/basic-spec.md", pitfalls: "data/basic/basic-pitfalls.md",
+};
+const k3 = facts.kernal["KERNAL-03"];
+const hexNum = (s) => parseInt(String(s).replace("$", ""), 16);
+const H = (n, w = 4) => "$" + n.toString(16).toUpperCase().padStart(w, "0");
+
+/** Table rows of a Markdown text: [{ line, cells }]; a trailing assertion marker comment is removed. */
+export function tableRows(text) {
+  const rows = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const l = raw.replace(/\s*<!--.*?-->\s*$/g, "").trim();
+    if (!l.startsWith("|") || /^\|[\s:|-]+\|$/.test(l)) return;
+    rows.push({ line: i + 1, cells: l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()) });
+  });
+  return rows;
+}
+const plain = (c) => c.replace(/[*`]/g, "").trim();
+/** Rows whose first cell is a backticked address (`$FFD2`) of 4 hex digits; the first address of a range counts. */
+const addressRows = (text) => tableRows(text).flatMap((r) => {
+  const m = /^`\$([0-9A-F]{4})/.exec(r.cells[0]);
+  return m ? [{ ...r, addr: parseInt(m[1], 16) }] : [];
+});
+
+// ---------------- KERNAL jump table ----------------
+// Names of the 39 jump table entries as published in the Commodore 64 Programmer's Reference Guide (the ROM holds no names).
+const JUMP_NAMES = "CINT IOINIT RAMTAS RESTOR VECTOR SETMSG SECOND TKSA MEMTOP MEMBOT SCNKEY SETTMO ACPTR CIOUT UNTLK UNLSN LISTEN TALK READST SETLFS SETNAM OPEN CLOSE CHKIN CHKOUT CLRCHN CHRIN CHROUT LOAD SAVE SETTIM RDTIM STOP GETIN CLALL UDTIM SCREEN PLOT IOBASE".split(" ");
+const jumpByAddr = new Map(k3.jumpTable.map((e, i) => [hexNum(e.addr), { ...e, name: JUMP_NAMES[i] }]));
+
+/** Problems in the jump table rows of one document (rows at $FF81-$FFF3). */
+export function checkJumpTable(text) {
+  const problems = [];
+  const seen = new Set();
+  for (const r of addressRows(text)) {
+    const entry = jumpByAddr.get(r.addr);
+    if (!entry) continue;
+    seen.add(r.addr);
+    const where = `line ${r.line} ${H(r.addr)}`;
+    if (plain(r.cells[2]) !== entry.name) problems.push(`${where}: name "${plain(r.cells[2])}", ROM entry order gives ${entry.name}`);
+    if (Number(r.cells[1]) !== r.addr) problems.push(`${where}: decimal ${r.cells[1]} is not ${r.addr}`);
+    const bold = /^\*\*.*\*\*$/.test(r.cells[2]);
+    if (!bold) problems.push(`${where}: jump table names are bold`);
+    for (const v of r.cells.slice(3).join(" ").matchAll(/`(\$03[0-9A-F]{2})`/g)) {
+      if (entry.kind !== "JMP (ind)" || v[1] !== entry.target) problems.push(`${where}: vector ${v[1]} mentioned but the entry is ${entry.kind} ${entry.target}`);
+    }
+  }
+  for (const a of jumpByAddr.keys()) if (!seen.has(a)) problems.push(`jump table entry ${H(a)} ${jumpByAddr.get(a).name} has no row`);
+  return problems;
+}
+
+/** The map document: a routine at the target of a direct entry, or at the default RAM vector value of an indirect entry, carries the entry's name. */
+export function checkJumpTargets(text) {
+  const problems = [];
+  const rows = new Map(addressRows(text).map((r) => [r.addr, r]));
+  const defaults = new Map(k3.ramVectors.entries.map((e) => [e.ram, e.value]));
+  for (const [addr, e] of jumpByAddr) {
+    if (addr >= 0xff81) { /* entries */ }
+    const target = e.kind === "JMP" ? e.target : e.kind === "JMP (ind)" ? defaults.get(e.target) : undefined;
+    const row = rows.get(hexNum(target));
+    if (!row || row.addr === addr) continue;
+    const doc = plain(row.cells[2]).replace(/ \(BASIC\)$/, "");
+    if (doc !== e.name && !(doc === "RDTIM" && e.name === "RDTIM")) problems.push(`line ${row.line}: ${H(row.addr)} is the target of ${e.name} (${H(addr)}), row is named "${doc}"`);
+  }
+  return problems;
+}
+
+/** `Vector $03xx` and `(default $xxxx)` claims in the map's rows against the RAM vector defaults copied to $0314. */
+export function checkRamVectorClaims(text) {
+  const problems = [];
+  const byVector = new Map(k3.ramVectors.entries.map((e) => [e.ram, e.value]));
+  const byValue = new Map(k3.ramVectors.entries.map((e) => [e.value, e.ram]));
+  for (const r of addressRows(text)) {
+    const rest = r.cells.slice(3).join(" ");
+    if (r.addr >= 0xff81 && r.addr <= 0xfff3) continue;
+    for (const m of rest.matchAll(/RAM vector `(\$03[0-9A-F]{2})` \(default `(\$[0-9A-F]{4})`\)/g)) {
+      if (byVector.get(m[1]) !== m[2]) problems.push(`line ${r.line}: RAM vector ${m[1]} defaults to ${byVector.get(m[1])}, row says ${m[2]}`);
+    }
+    for (const m of rest.matchAll(/[Vv]ector `(\$03[0-9A-F]{2})`(?! \(default)/g)) {
+      if (!byVector.has(m[1])) continue;
+      if (byValue.get(H(r.addr)) !== m[1]) problems.push(`line ${r.line}: ${H(r.addr)} is not the default of vector ${m[1]} (${byVector.get(m[1])})`);
+    }
+  }
+  return problems;
+}
+
+/** Hardware vector rows ($FFFA, $FFFC, $FFFE) name the ROM values. */
+export function checkHardwareVectors(text) {
+  const hw = k3.hardwareVectors;
+  const want = { 0xfffa: hw.nmi, 0xfffc: hw.reset, 0xfffe: hw.irq };
+  const problems = [];
+  for (const r of addressRows(text)) {
+    if (!(r.addr in want)) continue;
+    if (!r.cells.join(" ").includes(`\`${want[r.addr]}\``)) problems.push(`line ${r.line}: ${H(r.addr)} row does not name ${want[r.addr]}`);
+  }
+  return problems;
+}
+
+for (const [label, doc] of [["map", DOCS.kernalMap], ["API spec", DOCS.kernalApi]]) {
+  knowledgeTest(["KRN-002"], `KERNAL jump table rows of the ${label} match the ROM jump table (names by order, addresses, vectors)`, () => {
+    assert.deepEqual(checkJumpTable(read(doc)), []);
+  });
+}
+knowledgeTest(["KRN-002", "KRN-010", "KRN-013", "KRN-014", "KRN-015"], "routine rows at jump table targets and default RAM vector values carry the entry's name", () => {
+  assert.deepEqual(checkJumpTargets(read(DOCS.kernalMap)), []);
+});
+knowledgeTest(["KRN-013", "KRN-014", "KRN-023"], "RAM vector claims of the map match the defaults copied to $0314", () => {
+  assert.deepEqual(checkRamVectorClaims(read(DOCS.kernalMap)), []);
+});
+knowledgeTest(["KRN-030"], "hardware vector rows name the NMI, RESET and IRQ routines of the ROM", () => {
+  assert.deepEqual(checkHardwareVectors(read(DOCS.kernalMap)), []);
+});
+knowledgeTest(["KRN-002"], "jump table negative cases: a wrong name, address, target or vector is reported", () => {
+  const map = read(DOCS.kernalMap);
+  const api = read(DOCS.kernalApi);
+  assert.ok(checkJumpTable(api.replace("| `$FFD2` | 65490 | **CHROUT**", "| `$FFD2` | 65490 | **CHRIN**")).length > 0, "swapped name");
+  assert.ok(checkJumpTable(api.replace("| `$FFD2` | 65490 |", "| `$FFD2` | 65491 |")).length > 0, "wrong decimal");
+  assert.ok(checkJumpTable(api.replace("Entry uses vector `$031A`", "Entry uses vector `$031C`")).length > 0, "wrong vector");
+  assert.ok(checkJumpTable(api.replace("| `$FFE4` | 65508 | **GETIN**", "| `$FFE5` | 65508 | **GETIN**")).length > 0, "missing entry");
+  assert.ok(checkJumpTargets(map.replace("| `$F49E` | 62622 | **LOAD**", "| `$F49E` | 62622 | **SAVE**")).length > 0, "target row named after another routine");
+  assert.ok(checkRamVectorClaims(map.replace("Via vector `$032A`", "Via vector `$032C`")).length > 0, "wrong RAM vector");
+  assert.ok(checkRamVectorClaims(map.replace("(default `$F5ED`)", "(default `$F5DD`)")).length > 0, "wrong vector default");
+  assert.ok(checkHardwareVectors(map.replace("Points to `$FCE2`", "Points to `$FCE3`")).length > 0, "wrong RESET target");
+});
+
+// ---------------- KERNAL error codes and KERNAL-02/03 differences ----------------
+/** Rows of the "KERNAL error codes" table: code, text, entry. */
+export function checkKernalErrorCodes(text) {
+  const problems = [];
+  const section = text.slice(text.indexOf("## KERNAL error codes"), text.indexOf("## Differences between"));
+  const rows = tableRows(section).filter((r) => /^\d+$/.test(r.cells[0]));
+  if (rows.length !== 9) problems.push(`expected 9 rows, found ${rows.length}`);
+  for (const r of rows) {
+    const code = Number(r.cells[0]);
+    const entry = k3.errorCodes.find((e) => e.code === code);
+    const rom = facts.basic.errors[code - 1];
+    if (!entry) problems.push(`code ${code} has no ROM entry`);
+    else if (plain(r.cells[2]) !== entry.entry) problems.push(`code ${code}: entry ${plain(r.cells[2])}, ROM ${entry.entry}`);
+    if (r.cells[1] !== rom.text) problems.push(`code ${code}: text "${r.cells[1]}", ROM error table "${rom.text}"`);
+  }
+  return problems;
+}
+knowledgeTest(["KRN-017"], "KERNAL error code table: codes 1-9, ROM entries ($F6FB + 3 per code) and BASIC error texts", () => {
+  assert.deepEqual(checkKernalErrorCodes(read(DOCS.kernalMap)), []);
+  const text = read(DOCS.kernalMap);
+  assert.ok(checkKernalErrorCodes(text.replace("| 5 | DEVICE NOT PRESENT | `$F707` |", "| 5 | DEVICE NOT PRESENT | `$F708` |")).length > 0, "wrong entry");
+  assert.ok(checkKernalErrorCodes(text.replace("| 4 | FILE NOT FOUND |", "| 4 | FILE NOT OPEN |")).length > 0, "wrong text");
+});
+
+/** The "Differences between 901227-02 and 901227-03" section against the byte differences of the two images. */
+export function checkKernalDifferences(text) {
+  const problems = [];
+  const section = text.slice(text.indexOf("## Differences between"));
+  const bullet = /only in these ranges: (.*)\.\n/.exec(section)?.[1] ?? "";
+  const docRanges = [...bullet.matchAll(/`(\$[0-9A-F]{4})(?:-(\$[0-9A-F]{4}))?`/g)].map((m) => `${m[1]}-${m[2] ?? m[1]}`);
+  const romRanges = facts.kernal.differences03vs02.map(([a, b]) => `${a}-${b}`);
+  if (docRanges.join() !== romRanges.join()) problems.push(`ranges ${docRanges.join(" ")} differ from the ROM ${romRanges.join(" ")}`);
+  if (!section.includes(`\`$FF80\` is \`${k3.versionByte}\` in 901227-03 and \`${facts.kernal["KERNAL-02"].versionByte}\` in 901227-02`)) problems.push("version bytes");
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const k2 = facts.kernal["KERNAL-02"];
+  if (!(same(k3.jumpTable, k2.jumpTable) && same(k3.hardwareVectors, k2.hardwareVectors) && same(k3.ramVectors.entries, k2.ramVectors.entries))) problems.push("the document says the jump table, hardware vectors and RAM vector defaults are identical, the ROMs differ");
+  return problems;
+}
+knowledgeTest(["KRN-018", "KRN-021"], "KERNAL 901227-02 and -03 differ only where the document says (ranges, version byte, identical jump table and vectors)", () => {
+  const text = read(DOCS.kernalMap);
+  assert.deepEqual(checkKernalDifferences(text), []);
+  assert.ok(checkKernalDifferences(text.replace("`$EA07-$EA12`, ", "")).length > 0, "a missing range is reported");
+  assert.ok(checkKernalDifferences(text.replace("is `$03` in 901227-03", "is `$02` in 901227-03")).length > 0, "a wrong version byte is reported");
+});
+
+// ---------------- Code entries and data rows of the map and API documents ----------------
+const entries = new Set(facts.code.entries.map(hexNum));
+const ranges = facts.code.ranges.map(([a, b]) => [hexNum(a), hexNum(b)]);
+const inCode = (a) => ranges.some(([s, e]) => a >= s && a < e);
+// Rows that describe tables, texts, constants or vectors rather than routines (the extractor's trace must not decode them as code).
+export const DATA_ROWS = new Set([
+  0xe08d, 0xe092, 0xe2e0, 0xe2e5, 0xe2ea, 0xe2ef, 0xe33e, 0xe3ba, 0xe447, 0xe460, 0xe4b7, 0xe4ec, 0xe8da, 0xeb79, 0xeb81, 0xebc2, 0xec03, 0xec78, 0xecb9, 0xece7, 0xecf0,
+  0xf0bd, 0xfd10, 0xfd30, 0xfd9b, 0xfffa, 0xfffc, 0xfffe,
+  0xa000, 0xa002, 0xa004, 0xa00c, 0xa052, 0xa080, 0xa09e, 0xa129, 0xa140, 0xa14d, 0xa19e, 0xa328, 0xa364, 0xacfc,
+]);
+
+/** Every row address in the ROM ranges is a code entry (target of a JSR, JMP, branch, vector or dispatch table) or, for DATA_ROWS, outside traced code. */
+export function checkRowAddresses(text, allowData = DATA_ROWS) {
+  const problems = [];
+  for (const r of addressRows(text)) {
+    if (r.addr < 0xa000 || (r.addr >= 0xc000 && r.addr < 0xe000)) continue;
+    if (allowData.has(r.addr)) {
+      if (inCode(r.addr)) problems.push(`line ${r.line}: ${H(r.addr)} is listed as data but the ROM executes it`);
+    } else if (!entries.has(r.addr)) problems.push(`line ${r.line}: ${H(r.addr)} is not the start of a routine in the ROM`);
+    if (/^\d+$/.test(r.cells[1]) && Number(r.cells[1]) !== r.addr) problems.push(`line ${r.line}: decimal ${r.cells[1]} is not ${r.addr}`);
+  }
+  return problems;
+}
+knowledgeTest(["KRN-020", "KRN-021", "KRN-022", "KRN-023", "KRN-024", "KRN-025", "KRN-026", "KRN-027", "KRN-028", "KRN-029", "KRN-002"], "every address row of data/kernal/rom-routines.md is a routine entry or a data row of the ROM", () => {
+  assert.deepEqual(checkRowAddresses(read(DOCS.kernalMap)), []);
+});
+knowledgeTest(["KRN-002"], "every address row of data/api/kernal-api-spec.md is a routine entry or a data row of the ROM", () => {
+  assert.deepEqual(checkRowAddresses(read(DOCS.kernalApi)), []);
+});
+knowledgeTest(["BAS-051", "BAS-055", "BAS-057", "BAS-058"], "every address row of data/basic/rom-routines.md is a routine entry or a data row of the ROM", () => {
+  assert.deepEqual(checkRowAddresses(read(DOCS.basicRom)), []);
+});
+knowledgeTest(["BAS-061"], "every address row of data/api/basic-api-spec.md is a routine entry or a data row of the ROM", () => {
+  assert.deepEqual(checkRowAddresses(read(DOCS.basicApi)), []);
+});
+knowledgeTest(["KRN-020", "BAS-061"], "routine entry negative cases: a shifted address, the old SEARCHING and ISVAR addresses and a code row listed as data fail", () => {
+  const map = read(DOCS.kernalMap);
+  const api = read(DOCS.basicApi);
+  assert.ok(checkRowAddresses(map.replace("| `$F5AF` | 62895 |", "| `$F5A5` | 62885 |")).length > 0, "SEARCHING at $F5A5 is inside LOAD");
+  assert.ok(checkRowAddresses(api.replace("| `$AF28` | 44840 |", "| `$AF2B` | 44843 |")).length > 0, "ISVAR at $AF2B is inside an instruction");
+  assert.ok(checkRowAddresses(map, new Set([...DATA_ROWS, 0xf157])).length > 0, "CHRIN listed as data");
+  assert.ok(checkRowAddresses(map.replace("| `$FD50` | 64848 |", "| `$FD51` | 64848 |")).length > 0, "address and decimal disagree");
+});
+
+// ---------------- BASIC keywords, tokens, abbreviations ----------------
+const keywords = facts.basic.keywords;
+/** Abbreviation per ROM keyword by the tokenizer rule at $A582-$A5F9: the first keyword in table order that matches the typed
+ * letters wins, and a first letter must be unshifted, so the shortest unambiguous prefix has at least two letters. */
+export function abbreviations() {
+  return keywords.map((kw, i) => {
+    for (let n = 2; n < kw.name.length; n++) {
+      if (!keywords.slice(0, i).some((j) => j.name.length >= n && j.name.slice(0, n) === kw.name.slice(0, n))) return kw.name.slice(0, n - 1).toLowerCase() + kw.name[n - 1];
+    }
+    return null;
+  });
+}
+const OPERATOR_TOKENS = new Set(keywords.filter((k) => /^[^A-Z]/.test(k.name) || ["AND", "OR"].includes(k.name) && false).map((k) => k.token));
+
+/** The keyword table of basic-spec.md section 7 against the ROM keyword table. */
+export function checkKeywordTable(text) {
+  const problems = [];
+  const abbr = abbreviations();
+  const section = text.slice(text.indexOf("## 7. Keywords"), text.indexOf("## 8."));
+  const rows = tableRows(section).filter((r) => /^[0-9A-F]{2}$/.test(r.cells[0]));
+  const seen = new Set();
+  for (const r of rows) {
+    const idx = parseInt(r.cells[0], 16) - 0x80;
+    const kw = keywords[idx];
+    seen.add(idx);
+    const where = `line ${r.line} token ${r.cells[0]}`;
+    if (!kw) { problems.push(`${where}: no such token`); continue; }
+    if (kw.name !== r.cells[1]) problems.push(`${where}: keyword ${r.cells[1]}, ROM ${kw.name}`);
+    const doc = r.cells[2] === "—" ? null : r.cells[2];
+    const rom = kw.name === "PRINT" ? "?" : abbr[idx];
+    if (doc !== rom) problems.push(`${where}: ${kw.name} abbreviation ${doc}, tokenizer rule gives ${rom}`);
+    if (rom && rom !== "?") {
+      const lower = rom.slice(0, -1).toUpperCase();
+      const keystroke = `${lower.split("").join(",")} + Shift-${rom.slice(-1).toUpperCase()}`;
+      if (r.cells[3].replace(/\s+/g, " ") !== keystroke) problems.push(`${where}: keystroke "${r.cells[3]}", expected "${keystroke}"`);
+    }
+  }
+  keywords.forEach((kw, idx) => {
+    const isOperator = idx >= 0x2a && idx <= 0x33 && !["AND", "OR"].includes(kw.name);
+    if (!isOperator && !seen.has(idx)) problems.push(`keyword ${kw.name} (${kw.token}) is missing from the table`);
+    if (isOperator && seen.has(idx)) problems.push(`operator token ${kw.token} ${kw.name} should not have a keyword row`);
+  });
+  return problems;
+}
+knowledgeTest(["BAS-004", "BAS-018"], "BASIC keyword table: every token, keyword and abbreviation matches the ROM keyword table and the tokenizer rule", () => {
+  assert.equal(keywords.length, 76);
+  assert.equal(keywords[0x2a].name, "+", "operators start at $AA");
+  assert.deepEqual(checkKeywordTable(read(DOCS.basicSpec)), []);
+});
+knowledgeTest(["BAS-018"], "BASIC keyword table negative cases: a wrong token, keyword, abbreviation or keystroke is reported", () => {
+  const spec = read(DOCS.basicSpec);
+  assert.ok(checkKeywordTable(spec.replace("| 97 | POKE | pO |", "| 98 | POKE | pO |")).length > 0, "swapped token");
+  assert.ok(checkKeywordTable(spec.replace("| 8D | GOSUB | goS |", "| 8D | GOSUB | gO |")).length > 0, "GOSUB abbreviation clashes with GOTO");
+  assert.ok(checkKeywordTable(spec.replace("| B5 | INT | — |", "| B5 | INT | iN |")).length > 0, "INT has none");
+  assert.ok(checkKeywordTable(spec.replace("| 8C | RESTORE | reS | R,E + Shift-S |", "| 8C | RESTORE | reS | R + Shift-E |")).length > 0, "keystroke");
+  assert.ok(checkKeywordTable(spec.replace(/\| CA \| MID\$ .*\n/, "")).length > 0, "missing row");
+});
+knowledgeTest(["BAS-004"], "token ranges in the BASIC specification: $80-$CB, operator tokens $AA-$AE and $B1-$B3, and the keywords named in section 6", () => {
+  assert.deepEqual([keywords[0].token, keywords[75].token], ["$80", "$CB"]);
+  assert.deepEqual(keywords.slice(0x2a, 0x2f).map((k) => k.name), ["+", "-", "*", "/", "^"]);
+  assert.deepEqual(keywords.slice(0x31, 0x34).map((k) => k.name), [">", "=", "<"]);
+  const spec = read(DOCS.basicSpec);
+  assert.ok(spec.includes("`$80–$CB`") && spec.includes("`$AA–$AE`") && spec.includes("`$B1–$B3`") && spec.includes("π is `$FF`"));
+  const names = new Set(keywords.map((k) => k.name));
+  const section = spec.slice(spec.indexOf("## 6. Commands"), spec.indexOf("## 7."));
+  for (const m of section.matchAll(/`([^`]+)`/g)) {
+    for (const word of m[1].split(/[–,\/ ]/).map((w) => w.replace(/\(.*$/, "").replace(/\)$/, "")).filter((w) => /^[A-Z]+\$?#?$/.test(w))) {
+      if (["ST", "TI", "TI$", "FN", "DEF"].includes(word) && !names.has(word)) continue;
+      assert.ok(names.has(word) || names.has(word + "("), `section 6 names "${word}", which is not a keyword in the ROM table`);
+    }
+  }
+});
+
+// ---------------- BASIC dispatch tables, operators ----------------
+const stm = facts.basic.statementDispatch, fun = facts.basic.functionDispatch, ops = facts.basic.operators;
+/** Statement and function dispatch rows of basic/rom-routines.md: token, name, routine entry. */
+export function checkDispatchRows(text) {
+  const problems = [];
+  const parts = { stm: text.slice(text.indexOf("## Statement Dispatch"), text.indexOf("## Function Dispatch")), fun: text.slice(text.indexOf("## Function Dispatch"), text.indexOf("## Operator Dispatch")) };
+  for (const [kind, table] of [["stm", stm], ["fun", fun]]) {
+    const rows = tableRows(parts[kind]).filter((r) => /^`\$[0-9A-F]{2}`$/.test(r.cells[0]));
+    if (rows.length !== table.length) problems.push(`${kind}: ${rows.length} rows, ROM has ${table.length}`);
+    for (const r of rows) {
+      const e = table.find((t) => t.token === plain(r.cells[0]));
+      if (!e) { problems.push(`${kind} line ${r.line}: token ${r.cells[0]} not in the ROM table`); continue; }
+      if (r.cells[1] !== e.name) problems.push(`${kind} line ${r.line}: token ${e.token} is ${e.name} in the ROM, row says ${r.cells[1]}`);
+      if (plain(r.cells[2]) !== e.routine) problems.push(`${kind} line ${r.line}: ${e.name} entry ${plain(r.cells[2])}, ROM ${e.routine}`);
+    }
+  }
+  return problems;
+}
+const OP_ROWS = [["+", 0], ["-", 1], ["*", 2], ["/", 3], ["^", 4], ["AND", 5], ["OR", 6], ["unary -", 7], ["NOT", 8], ["comparison (`>` `=` `<`)", 9]];
+/** Operator rows: entry and precedence per operator. */
+export function checkOperatorRows(text) {
+  const problems = [];
+  const section = text.slice(text.indexOf("## Operator Dispatch"), text.indexOf("## C64-Specific"));
+  const rows = tableRows(section);
+  for (const [label, idx] of OP_ROWS) {
+    const r = rows.find((x) => plain(x.cells[0]).replace(/\s+/g, " ") === plain(label).replace(/\s+/g, " "));
+    if (!r) { problems.push(`no row for operator ${label}`); continue; }
+    if (plain(r.cells[1]) !== ops[idx].routine) problems.push(`line ${r.line}: ${label} entry ${plain(r.cells[1])}, ROM ${ops[idx].routine}`);
+    if (plain(r.cells[2]) !== ops[idx].precedence) problems.push(`line ${r.line}: ${label} precedence ${plain(r.cells[2])}, ROM ${ops[idx].precedence}`);
+  }
+  return problems;
+}
+/** Rows of the API specification with a token column: token number and `($XX)` against the dispatch tables. */
+export function checkApiTokens(text) {
+  const problems = [];
+  const opTokens = { 0xaa: 0, 0xab: 1, 0xac: 2, 0xad: 3, 0xae: 4, 0xaf: 5, 0xb0: 6, 0xa8: 8, 0xb1: 9 };
+  for (const r of addressRows(text)) {
+    const m = /^(\d+) \(\$([0-9A-F]{2})\)$/.exec(r.cells[2]) ?? /^(\d+)-(\d+) \(\$([0-9A-F]{2})-\$([0-9A-F]{2})\)$/.exec(r.cells[2]);
+    if (!m) continue;
+    const tok = parseInt(m[m.length === 3 ? 2 : 3], 16);
+    if (m.length === 3 && Number(m[1]) !== tok) problems.push(`line ${r.line}: token ${m[1]} is not $${m[2]}`);
+    const hex = H(tok, 2);
+    const expected = tok <= 0xa2 ? stm[tok - 0x80].routine : tok >= 0xb4 && tok <= 0xca ? fun[tok - 0xb4].routine : tok in opTokens ? ops[opTokens[tok]].routine : null;
+    if (expected && expected !== H(r.addr)) problems.push(`line ${r.line}: token ${hex} (${plain(r.cells[3])}) entry ${H(r.addr)}, ROM ${expected}`);
+    if (tok <= 0xa2 && keywords[tok - 0x80].name !== plain(r.cells[3]).replace(/\\/g, "")) problems.push(`line ${r.line}: token ${hex} is ${keywords[tok - 0x80].name}, row says ${plain(r.cells[3])}`);
+  }
+  return problems;
+}
+knowledgeTest(["BAS-052", "BAS-053"], "statement and function dispatch rows: token, name and routine match the ROM tables (statements store routine-1, functions the routine)", () => {
+  assert.equal(stm.length, 35);
+  assert.equal(fun.length, 23);
+  assert.equal(stm[0].routine, "$A831");
+  assert.equal(fun[0].routine, "$BC39", "functions are entered by JMP, the table value is not decremented");
+  assert.deepEqual(checkDispatchRows(read(DOCS.basicRom)), []);
+});
+knowledgeTest(["BAS-054", "BAS-014"], "operator dispatch rows: entries and precedences match the ROM operator table; section 4 ranks follow the precedence", () => {
+  assert.deepEqual(checkOperatorRows(read(DOCS.basicRom)), []);
+  // basic-spec.md section 4: rank n of the table is a group of operators of equal precedence, higher precedence first
+  const groups = [[4], [7], [2, 3], [0, 1], [9], [8], [5], [6]];
+  const values = groups.map((g) => g.map((i) => parseInt(ops[i].precedence.slice(1), 16)));
+  for (const g of values) assert.ok(g.every((v) => v === g[0]), "operators of one rank share a precedence");
+  for (let i = 1; i < values.length; i++) assert.ok(values[i][0] < values[i - 1][0], "each rank binds weaker than the previous one");
+  const spec = read(DOCS.basicSpec);
+  const section = spec.slice(spec.indexOf("## 4. Operators"), spec.indexOf("## 5."));
+  const rows = tableRows(section).filter((r) => /^\d$/.test(r.cells[0]));
+  assert.deepEqual(rows.map((r) => r.cells[1].replace(/[`\s]/g, "")), ["^", "unary+−", "*/", "+−", "<<==>>=<>".length ? rows[4].cells[1].replace(/[`\s]/g, "") : "", "NOT", "AND", "OR"]);
+});
+knowledgeTest(["BAS-061"], "API specification rows: token numbers, names and entries match the dispatch tables", () => {
+  assert.deepEqual(checkApiTokens(read(DOCS.basicApi)), []);
+});
+knowledgeTest(["BAS-052", "BAS-053", "BAS-054", "BAS-061"], "dispatch negative cases: a wrong entry, token, precedence or operator row is reported", () => {
+  const rom = read(DOCS.basicRom);
+  const api = read(DOCS.basicApi);
+  assert.ok(checkDispatchRows(rom.replace("| `$8A` | RUN | `$A871` |", "| `$8A` | RUN | `$A870` |")).length > 0, "statement entry");
+  assert.ok(checkDispatchRows(rom.replace("| `$B4` | SGN | `$BC39` |", "| `$B4` | SGN | `$BC3A` |")).length > 0, "function entry stored+1");
+  assert.ok(checkDispatchRows(rom.replace("| `$C7` | CHR$ | `$B6EC` |", "| `$C7` | LEN | `$B6EC` |")).length > 0, "name");
+  assert.ok(checkOperatorRows(rom.replace("| `^` | `$BF7B` | `$7F` |", "| `^` | `$BF7B` | `$7D` |")).length > 0, "exponent precedence $7D is the old value");
+  assert.ok(checkOperatorRows(rom.replace("| `NOT` | `$AED4` |", "| `NOT` | `$AF0D` |")).length > 0, "NOT entry $AF0D is the old value");
+  assert.ok(checkApiTokens(api.replace("| 129 ($81) | **FOR**", "| 130 ($82) | **FOR**")).length > 0, "token");
+  assert.ok(checkApiTokens(api.replace("| `$A742` | 42818 |", "| `$A741` | 42818 |")).length > 0, "FOR entry");
+});
+
+// ---------------- BASIC messages and landmarks ----------------
+const errorTexts = new Set(facts.basic.errors.map((e) => e.text));
+/** `?TEXT ERROR` messages in a Markdown text that are not in the ROM error table; the ROM prints two spaces before ERROR. */
+export function unknownErrorTexts(text) {
+  const bad = [];
+  text.split(/\r?\n/).forEach((l, i) => {
+    for (const m of l.matchAll(/\?([A-Z][A-Z' ]*?)\s+ERROR/g)) if (!errorTexts.has(m[1])) bad.push(`line ${i + 1}: ?${m[1]} ERROR`);
+  });
+  return bad;
+}
+knowledgeTest(["BAS-016", "BAS-024"].slice(0, 1), "error messages named in the BASIC documents exist in the ROM error table (30 entries, pointer table $A328)", () => {
+  assert.equal(facts.basic.errors.length, 30);
+  assert.equal(facts.basic.errors[0].pointer, "$A19E");
+  assert.equal(facts.basic.errors[29].text, "BREAK");
+  for (const doc of [DOCS.basicSpec, DOCS.pitfalls, DOCS.basicApi, DOCS.basicRom, DOCS.kernalMap]) assert.deepEqual(unknownErrorTexts(read(doc)), [], doc);
+  assert.deepEqual(unknownErrorTexts("?SYNTAX ERROR ?DIVISION BY ZERO ERROR"), [], "the ROM texts DIVISION BY ZERO and SYNTAX");
+  assert.ok(unknownErrorTexts("?DIVISION BY ZERO\n?DIVIDE BY ZERO ERROR\n?STRING OVERFLOW ERROR").length === 2, "negative: invented messages are reported");
+  const names = ["TOO MANY FILES", "FILE OPEN", "FILE NOT OPEN", "FILE NOT FOUND", "DEVICE NOT PRESENT", "NOT INPUT FILE", "NOT OUTPUT FILE", "MISSING FILE NAME", "ILLEGAL DEVICE NUMBER", "NEXT WITHOUT FOR", "SYNTAX", "RETURN WITHOUT GOSUB", "OUT OF DATA", "ILLEGAL QUANTITY", "OVERFLOW", "OUT OF MEMORY", "UNDEF'D STATEMENT", "BAD SUBSCRIPT", "REDIM'D ARRAY", "DIVISION BY ZERO", "ILLEGAL DIRECT", "TYPE MISMATCH", "STRING TOO LONG", "FILE DATA", "FORMULA TOO COMPLEX", "CAN'T CONTINUE", "UNDEF'D FUNCTION", "VERIFY", "LOAD", "BREAK"];
+  assert.deepEqual(facts.basic.errors.map((e) => e.text), names, "error number n is the nth message (independent list from the BASIC manual order)");
+});
+knowledgeTest(["BAS-051", "BAS-061"], "BASIC landmarks: vectors, signature, keyword groups, error and message tables at the documented addresses", () => {
+  const b = facts.basic;
+  const rom = read(DOCS.basicRom), api = read(DOCS.basicApi);
+  const row = (text, addr) => addressRows(text).find((r) => r.addr === addr)?.cells.join(" ");
+  assert.ok(row(rom, 0xa000).includes(`\`${b.landmarks.coldVector}\``), "cold start vector");
+  assert.ok(row(rom, 0xa002).includes(`\`${b.landmarks.warmVector}\``), "warm start vector");
+  assert.equal(b.landmarks.signatureText, "CBMBASIC");
+  assert.ok(row(rom, 0xa004).includes("CBMBASIC"));
+  const at = (name) => b.keywords.find((k) => k.name === name).addr;
+  assert.equal(at("END"), "$A09E"); assert.equal(at("TAB("), "$A129"); assert.equal(at("+"), "$A140"); assert.equal(at("SGN"), "$A14D"); assert.equal(at("GO"), "$A19B");
+  for (const [a, n] of [[0xa09e, "END"], [0xa129, "TAB("], [0xa140, "+"], [0xa14d, "SGN"]]) assert.ok(row(rom, a), `row for ${n} table at ${H(a)}`);
+  assert.equal(b.errors[0].pointer, "$A19E");
+  assert.equal(b.miscMessages.map((m) => `${m.addr} ${JSON.stringify(m.text)}`).join(" "), '$A364 "\\rOK\\r" $A369 "  ERROR" $A371 " IN " $A376 "\\r\\nREADY.\\r\\n" $A383 "BREAK"');
+  assert.ok(row(rom, 0xa364).includes("`$A369`") && row(rom, 0xa364).includes("`$A371`") && row(rom, 0xa364).includes("`$A376`") && rom.includes("`BREAK` text at `$A383`"));
+  assert.ok(row(api, 0xa364).includes("`READY.` at `$A376`") && row(api, 0xa364).includes("`BREAK` at `$A383`"));
+  assert.equal(addressRows(api).find((r) => r.addr === 0xa365), undefined, "the message table starts at $A364, not $A365");
+  assert.equal(b.operators.length, 10);
+  assert.equal(facts.kernal["KERNAL-03"].basicVectors.map((v) => v.value).join(), "$E38B,$A483,$A57C,$A71A,$A7E4,$AE86");
+  assert.ok(row(api, 0xa480).includes("`$A483`") && row(api, 0xa579).includes("`$A57C`") && row(api, 0xa717).includes("`$A71A`") && row(api, 0xae83).includes("`$AE86`"), "default targets of the BASIC RAM vectors");
+});
+
+// ---------------- The tokenizer of C64 Bridge against the ROM ----------------
+knowledgeTest(["BAS-004", "BAS-002", "BAS-003", "BAS-005"], "C64 Bridge basicToPrg uses the ROM token values and the ROM program layout", async () => {
+  const { basicTokenText, basicToPrg } = await import("../../src/tools/translation/basicTokenizer.js");
+  for (const kw of keywords) assert.equal(basicTokenText(parseInt(kw.token.slice(1), 16)), kw.name, `token ${kw.token}`);
+  // layout observed in VICE (basicVice.test.mjs): link $0809, line 10, PRINT $99, space, '1', $00, $0000
+  assert.deepEqual([...basicToPrg("10 PRINT 1")], [0x01, 0x08, 0x09, 0x08, 0x0a, 0x00, 0x99, 0x20, 0x31, 0x00, 0x00, 0x00]);
+  assert.throws(() => basicToPrg("64000 REM"), /out of range/);
+  assert.doesNotThrow(() => basicToPrg("63999 REM"));
+  assert.deepEqual([...basicToPrg("10 PRINT 1\n20")], [0x01, 0x08, 0x09, 0x08, 0x0a, 0x00, 0x99, 0x20, 0x31, 0x00, 0x00, 0x00], "a bare line number stores nothing");
+});

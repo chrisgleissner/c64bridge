@@ -406,37 +406,154 @@ export function extractKernalFacts(k) {
       entries: Array.from({ length: 16 }, (_, i) => ({ ram: hex(0x314 + i * 2), value: hex(word(k, at(tbl) + i * 2)) })),
     };
   }
-  return { jumpTable, hardwareVectors, ramVectors };
+  // The KERNAL error returns ($F6FB, $F6FE, ... $F713) are LDA #n; BIT abs, one per code 1-9.
+  const errorCodes = Array.from({ length: 9 }, (_, i) => ({ entry: hex(0xf6fb + i * 3), code: k[at(0xf6fb + i * 3)] === 0xa9 ? k[at(0xf6fb + i * 3) + 1] : null }));
+  // BASIC RAM vector defaults: INIT copies 12 bytes from $E447 to $0300 ($0300 IERROR, $0302 IMAIN, $0304 ICRNCH, $0306 IQPLOP, $0308 IGONE, $030A IEVAL).
+  const basicVectors = Array.from({ length: 6 }, (_, i) => ({ ram: hex(0x300 + i * 2), value: hex(word(k, at(0xe447) + i * 2)) }));
+  return { versionByte: hex(k[at(0xff80)], 2), jumpTable, hardwareVectors, ramVectors, basicVectors, errorCodes };
+}
+
+/** Byte ranges in which two 8 KiB KERNAL images differ, as [first, last] addresses (differences up to 4 bytes apart are merged). */
+export function kernalDifferences(a, b) {
+  const ranges = [];
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const last = ranges[ranges.length - 1];
+    if (last && i - last[1] <= 4) last[1] = i; else ranges.push([i, i]);
+  }
+  return ranges.map(([x, y]) => [hex(0xe000 + x), hex(0xe000 + y)]);
 }
 
 export function extractBasicFacts(b) {
   const at = (a) => a - 0xa000;
   const keywords = [];
-  let p = at(0xa09e), cur = "";
+  let p = at(0xa09e), cur = "", first = p;
   while (keywords.length < 76 && p < b.length) {
     const c = b[p++];
     cur += String.fromCharCode(c & 0x7f);
-    if (c & 0x80) { keywords.push({ token: hex(0x80 + keywords.length, 2), name: cur }); cur = ""; }
+    if (c & 0x80) { keywords.push({ token: hex(0x80 + keywords.length, 2), name: cur, addr: hex(0xa000 + first) }); cur = ""; first = p; }
   }
-  const table = (start, count, firstToken) => {
+  // Statements are entered by RTS, so the table holds routine-1. Functions are entered by JMP, so the table holds the routine address itself.
+  const table = (start, count, firstToken, offset) => {
     const entries = [];
     for (let i = 0; i < count; i++) {
       const w = word(b, at(start) + i * 2);
       const tok = firstToken + i;
-      entries.push({ token: hex(tok, 2), name: keywords[tok - 0x80]?.name ?? null, rtsAddr: hex(w), routine: hex(w + 1) });
+      entries.push({ token: hex(tok, 2), name: keywords[tok - 0x80]?.name ?? null, tableValue: hex(w), routine: hex(w + offset) });
     }
     return entries;
   };
-  const stm = table(0xa00c, 35, 0x80), fun = table(0xa052, 23, 0xb4);
-  const ok = keywords[0]?.name === "END" && keywords[75]?.name === "GO" && stm[0].routine === "$A831" && [...stm, ...fun].every((e) => (parseInt(e.routine.slice(1), 16) >= 0xa000 || e.routine === "$0311"));
+  const stm = table(0xa00c, 35, 0x80, 1), fun = table(0xa052, 23, 0xb4, 0);
+  const ok = keywords[0]?.name === "END" && keywords[75]?.name === "GO" && stm[0].routine === "$A831" && fun[0].name === "SGN" && fun[0].routine === "$BC39" &&
+    [...stm, ...fun].every((e) => (parseInt(e.routine.slice(1), 16) >= 0xa000 || e.routine === "$0310"));
   return {
     keywords,
     keywordTable: { addr: "$A09E", method: "high-bit-terminated strings, 76 tokens $80-$CB" },
     dispatchVerified: ok,
-    dispatchMethod: "fixed ROM layout of 901226-01: STMDSP $A00C (35 words, tokens $80-$A2), FUNDSP $A052 (23 words, tokens $B4-$CA); stored values are routine-1; verified by END = $A831, all routines in ROM ($A000-$FFFF; USR jumps through RAM $0311) and the two tables abutting at $A052/$A080",
+    dispatchMethod: "fixed ROM layout of 901226-01: STMDSP $A00C (35 words, tokens $80-$A2, stored value is routine-1 because statements are entered by RTS), FUNDSP $A052 (23 words, tokens $B4-$CA, stored value is the routine address because functions are entered by JMP); verified by END = $A831, SGN = $BC39, all routines in ROM ($A000-$FFFF; USR is the JMP at RAM $0310) and the two tables abutting at $A052/$A080",
     statementDispatch: stm,
     functionDispatch: fun,
   };
+}
+
+// ---------- BASIC and KERNAL code structure ----------
+// Opcode length and flow of the documented NMOS 6502 opcodes (aaabbbcc layout); undocumented opcodes end a trace.
+function opInfo(op) {
+  const cc = op & 3, bbb = (op >> 2) & 7, aaa = op >> 5;
+  const imp = { 0x08: 1, 0x28: 1, 0x48: 1, 0x68: 1, 0x88: 1, 0xa8: 1, 0xc8: 1, 0xe8: 1, 0x18: 1, 0x38: 1, 0x58: 1, 0x78: 1, 0x98: 1, 0xb8: 1, 0xd8: 1, 0xf8: 1, 0x8a: 1, 0x9a: 1, 0xaa: 1, 0xba: 1, 0xca: 1, 0xea: 1 };
+  if (op === 0x00) return { len: 1, flow: "stop" };
+  if (op === 0x40 || op === 0x60) return { len: 1, flow: "stop" };
+  if (op === 0x20) return { len: 3, flow: "jsr" };
+  if (op === 0x4c) return { len: 3, flow: "jmp" };
+  if (op === 0x6c) return { len: 3, flow: "stop" };
+  if (imp[op]) return { len: 1, flow: "next" };
+  if (cc === 0 && bbb === 4) return { len: 2, flow: "branch" };
+  const len = (m) => ({ len: m, flow: "next" });
+  if (cc === 1) return op === 0x89 ? null : len([2, 2, 2, 3, 2, 2, 3, 3][bbb]);
+  if (cc === 2) {
+    const ok = aaa <= 3 ? [1, 2, 3, 5, 7] : aaa === 4 ? [1, 3, 5] : aaa === 5 ? [0, 1, 3, 5, 7] : [1, 3, 5, 7];
+    return ok.includes(bbb) ? len([2, 2, 1, 3, 0, 2, 0, 3][bbb]) : null;
+  }
+  if (cc === 0) {
+    const ok = aaa === 1 ? [1, 3] : aaa === 4 ? [1, 3, 5] : aaa === 5 ? [0, 1, 3, 5, 7] : aaa >= 6 ? [0, 1, 3] : [];
+    return ok.includes(bbb) ? len([2, 2, 0, 3, 0, 2, 0, 3][bbb]) : null;
+  }
+  return null;
+}
+
+/**
+ * Recursive-descent trace of BASIC (at $A000) and KERNAL (at $E000) from the vectors and dispatch tables.
+ * Returns `entries` (targets of JSR, JMP, branches and the roots) and `ranges` (merged byte ranges of traced instructions).
+ */
+export function extractCodeFacts(basic, kernal) {
+  const mem = new Uint8Array(0x10000);
+  mem.set(basic, 0xa000);
+  mem.set(kernal, 0xe000);
+  const inRom = (a) => (a >= 0xa000 && a < 0xc000) || a >= 0xe000;
+  const roots = new Set();
+  const addRoot = (a) => { if (inRom(a)) roots.add(a); };
+  for (let a = 0xff81; a <= 0xfff3; a += 3) { addRoot(a); if (mem[a] === 0x4c) addRoot(word(mem, a + 1)); }
+  for (const v of [0xfffa, 0xfffc, 0xfffe]) addRoot(word(mem, v));
+  for (let i = 0; i < 16; i++) addRoot(word(mem, 0xfd30 + i * 2)); // RAM vector defaults copied to $0314
+  for (let i = 0; i < 4; i++) addRoot(word(mem, 0xfd9b + i * 2)); // IRQ routines for tape and the standard IRQ
+  for (let i = 0; i < 12; i++) addRoot(word(mem, 0xe447 + i * 2)); // BASIC RAM vector defaults copied to $0300
+  addRoot(word(mem, 0xa000)); addRoot(word(mem, 0xa002));
+  // RAM vectors written by INIT/CINT whose targets no JSR/JMP in ROM reaches: $0003 (FAC to integer), $0005 (integer to FAC), $028F (keyboard decode).
+  for (const a of [0xb1aa, 0xb391, 0xeb48]) addRoot(a);
+  for (let i = 0; i < 35; i++) addRoot(word(mem, 0xa00c + i * 2) + 1); // statement dispatch (routine-1, entered by RTS)
+  for (let i = 0; i < 23; i++) addRoot(word(mem, 0xa052 + i * 2)); // function dispatch (routine address, entered by JMP)
+  for (let i = 0; i < 10; i++) addRoot(word(mem, 0xa080 + i * 3 + 1) + 1); // operator dispatch (routine-1)
+  const entries = new Set(roots), starts = new Set(), queue = [...roots];
+  while (queue.length) {
+    let a = queue.pop();
+    for (;;) {
+      if (!inRom(a) || starts.has(a)) break;
+      const info = opInfo(mem[a]);
+      if (!info) break;
+      starts.add(a);
+      const target = info.len === 3 ? word(mem, a + 1) : 0;
+      const push = (t) => { if (inRom(t)) { entries.add(t); queue.push(t); } };
+      if (info.flow === "jsr") push(target);
+      else if (info.flow === "jmp") { push(target); break; }
+      else if (info.flow === "branch") push((a + 2 + ((mem[a + 1] << 24) >> 24)) & 0xffff);
+      else if (info.flow === "stop") break;
+      a += info.len;
+    }
+  }
+  const ranges = [];
+  for (const s of [...starts].sort((x, y) => x - y)) {
+    const end = s + opInfo(mem[s]).len;
+    const last = ranges[ranges.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], end); else ranges.push([s, end]);
+  }
+  return {
+    method: "recursive descent over the documented NMOS opcodes from the KERNAL jump table targets, hardware vectors, RAM vector defaults ($FD30, $E447), IRQ routine table ($FD9B), BASIC cold/warm vectors, statement, function and operator dispatch tables; JSR/JMP/branch targets are entries; indirect jumps end a trace",
+    entries: [...entries].sort((x, y) => x - y).map((a) => hex(a)),
+    ranges: ranges.map(([s, e]) => [hex(s), hex(e)]),
+  };
+}
+
+const ERROR_TABLE = 0xa328, MISC_MESSAGES = 0xa364;
+const readHighBitString = (b, base, p) => {
+  let text = "";
+  for (;;) { const c = b[p - base]; text += String.fromCharCode(c & 0x7f); p++; if (c & 0x80) return text; }
+};
+/** BASIC messages: the 30 error texts (pointer table $A328), the operator table and the fixed texts from $A364. */
+export function extractBasicMessages(b) {
+  const errors = [];
+  const zeroString = (p) => { let t = ""; while (b[p - 0xa000] !== 0) t += String.fromCharCode(b[p++ - 0xa000]); return t; };
+  // Entries 1-29 end with a character that has bit 7 set. Entry 30 (BREAK) points at "BREAK", which has no such character.
+  for (let i = 0; i < 30; i++) {
+    const pointer = word(b, ERROR_TABLE - 0xa000 + i * 2);
+    errors.push({ number: i + 1, pointer: hex(pointer), text: i < 29 ? readHighBitString(b, 0xa000, pointer) : zeroString(pointer) });
+  }
+  const misc = [0xa364, 0xa369, 0xa371, 0xa376, 0xa383].map((a) => ({ addr: hex(a), text: zeroString(a) }));
+  const operators = Array.from({ length: 10 }, (_, i) => {
+    const a = 0xa080 - 0xa000 + i * 3;
+    return { index: i, precedence: hex(b[a], 2), routine: hex(word(b, a + 1) + 1) };
+  });
+  const landmarks = { coldVector: hex(word(b, 0)), warmVector: hex(word(b, 2)), signatureAt: "$A004", signatureBytes: Array.from(b.subarray(4, 12), (c) => hex(c, 2)).join(" "), signatureText: String.fromCharCode(...b.subarray(4, 12).map((c) => c & 0x7f)) };
+  return { errors, miscMessages: misc, operators, landmarks };
 }
 
 export function extractChargenFacts(c) {
@@ -460,8 +577,9 @@ export function buildRomFacts(read, expected) {
   }
   return {
     schema: 1, generator: "scripts/knowledge.mjs fixtures", sources,
-    kernal: { "KERNAL-03": extractKernalFacts(images["KERNAL-03"]), "KERNAL-02": extractKernalFacts(images["KERNAL-02"]) },
-    basic: extractBasicFacts(images.BASIC),
+    kernal: { "KERNAL-03": extractKernalFacts(images["KERNAL-03"]), "KERNAL-02": extractKernalFacts(images["KERNAL-02"]), differences03vs02: kernalDifferences(images["KERNAL-03"], images["KERNAL-02"]) },
+    basic: { ...extractBasicFacts(images.BASIC), ...extractBasicMessages(images.BASIC) },
+    code: extractCodeFacts(images.BASIC, images["KERNAL-03"]),
     chargen: extractChargenFacts(images.CHARGEN),
   };
 }

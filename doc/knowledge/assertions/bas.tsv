@@ -1,0 +1,53 @@
+id	method	targets	evidence	checked	note
+BAS-001	test	c64,vice	rom:BASIC:$A533 ; ref:MAP64:zero page $2B-$38 ; test:test/knowledge/basicVice.test.mjs	2026-12-03	names and addresses of TXTTAB $2B, VARTAB $2D, ARYTAB $2F, STREND $31, FRETOP $33, MEMSIZ $37 from Mapping the C64; the test reads TXTTAB=$0801, MEMSIZ=$A000 and the pointer values after a program is entered (VICE)
+BAS-002	test	c64,vice	ref:MAP64:program storage ; test:test/knowledge/basicVice.test.mjs	2026-12-03	observed in VICE: link $0809, line number, token, text, $00, then $0000; the load address belongs to the PRG file, not to memory
+BAS-003	test	c64,vice	rom:BASIC:$A96B ; test:test/knowledge/basicVice.test.mjs	2026-12-03	$A96B rejects a line number whose high byte reaches $19 before the last digit (6400 x 10), so 63999 is the largest; 64000 gives ?SYNTAX ERROR in VICE
+BAS-004	test	c64	rom:BASIC:$A09E ; rom:BASIC:$A57C ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	token values from the ROM keyword table (76 tokens $80-$CB); pi is $FF (the tokenizer passes bytes with bit 7 set through at $A587)
+BAS-005	test	vice	rom:BASIC:$A57C ; test:test/knowledge/basicVice.test.mjs	2026-12-03	a line number alone deletes the line; a line of only a colon is stored (VICE, KERNAL-03); the earlier text claimed an empty line is stored as $20
+BAS-006	test	vice	rom:BASIC:$B11D ; test:test/knowledge/basicVice.test.mjs	2026-12-03	7-byte entries; integer name bytes both $80-marked, string second byte only; observed in VICE
+BAS-007	test	c64,vice	rom:BASIC:$BC1B ; test:test/knowledge/basicVice.test.mjs	2026-12-03	largest 1.70141183E+38 (overflow error above), smallest 2.93873588E-39 (smaller values print 0, no error); measured in VICE
+BAS-008	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	A%=32768 gives ?ILLEGAL QUANTITY ERROR, A%=-32768 is accepted
+BAS-009	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	a 255-character string is accepted, 256 gives ?STRING TOO LONG ERROR
+BAS-010	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	AAA$ and AA$ are one variable; SPEED and SPECIAL are one variable
+BAS-011	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	TOTAL (contains TO) and SCORE (contains OR) give ?SYNTAX ERROR; ST, TI and TI$ reserved by reference only
+BAS-012	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	default dimension 10, REDIM'D ARRAY, BAD SUBSCRIPT above the dimension, ILLEGAL QUANTITY for -1 and 32768
+BAS-013	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	layout dumped from ARYTAB for DIM A%(1,2): name $C1 $80, size $0015, 2 axes of 2 and 3 elements (high byte first), elements with the first index varying fastest; the 255-axis limit of the old text is not verified
+BAS-014	test	c64	rom:BASIC:$A080 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	precedence values $7F ^, $7D unary minus, $7B * /, $79 + -, $64 comparison, $5A NOT, $50 AND, $46 OR
+BAS-015	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	30 nested parentheses evaluate in VICE; the old limit of 10 is wrong; the real limit (stack and 80-character line) was not determined above 30
+BAS-016	test	c64,vice	rom:BASIC:$A19E ; test:test/knowledge/basicKernalRom.test.mjs ; test:test/knowledge/basicVice.test.mjs	2026-12-03	all error messages named in the BASIC documents exist in the ROM table; ?DIVISION BY ZERO ERROR observed in VICE
+BAS-017	unverified	c64		2026-12-03	informal grammar corrected for statements and functions that were wrong (SYS, PEEK/USR/FRE as statements, GET#, INPUT#, PRINT#, ^ and unary minus); the document says not verified against the ROM parser
+BAS-018	test	c64,vice	rom:BASIC:$A582-$A5F9 ; test:test/knowledge/basicKernalRom.test.mjs ; test:test/knowledge/basicVice.test.mjs	2026-12-03	abbreviations computed with the tokenizer rule over the ROM table (first keyword in table order that matches, first letter unshifted); pO, goS and ? confirmed by keyboard input in VICE
+BAS-019	test	c64,vice	rom:BASIC:$B37D ; test:test/knowledge/basicVice.test.mjs	2026-12-03	FRE(0) = signed 16-bit of free bytes: -26627 at power-up in VICE, add 65536; 38911 BYTES FREE banner = $A000-$0801
+BAS-020	reference	c64	ref:MAP64:$FFD2 ; ref:PRG:ST status word	2026-12-03	constants and ST bits for the serial bus; TI tick rate is KRN-001
+BAS-021	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	comparisons give -1 and 0
+BAS-022	rom	c64	rom:BASIC:$B37D ; rom:BASIC:$B526	2026-12-03	FRE calls $B526 (JSR at $B384); the call on string-space exhaustion is from $A408 REASON
+BAS-023	rom	c64	rom:BASIC:$A8A0 ; rom:BASIC:$A613	2026-12-03	GOTO compares CURLIN with the target and searches from the next line (target higher) or from TXTTAB; IF...THEN line and GOSUB use the same routine
+BAS-024	reference	c64	ref:MAP64:$DC00	2026-12-03	port 2 joystick bits read 0 when active; owner of CIA registers (CIA domain) confirms
+BAS-025	reference	c64	ref:MAP64:$D015 ; ref:MAP64:$D800 ; ref:MAP64:$D400	2026-12-03	screen RAM, colour RAM, VIC sprite registers and SID base
+BAS-026	calc	c64	calc:BAS-007	2026-12-03	log10(2^32) = 9.63 decimal digits of the 32-bit mantissa; PRINT prints 9 digits
+BAS-029	test	c64,vice	rom:BASIC:$AFE9 ; test:test/knowledge/basicVice.test.mjs	2026-12-03	AND, OR and NOT use the 16-bit signed conversion; NOT 5 = -6
+BAS-030	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	an unclosed quote at the end of a line is accepted and everything after it is text
+BAS-031	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	PRINT CHR$(34) prints a quote
+BAS-032	test	c64,vice	rom:BASIC:$A560 ; test:test/knowledge/basicVice.test.mjs	2026-12-03	a 100-character line typed into the screen editor is split at 80 characters; the third screen line is a separate logical line and gives ?SYNTAX ERROR; INLIN itself accepts 88 characters and gives ?STRING TOO LONG at the 89th
+BAS-034	test	c64,vice	rom:BASIC:$A5D4 ; test:test/knowledge/basicVice.test.mjs	2026-12-03	after DATA the tokenizer copies the statement untokenized up to the colon (flag $0F, tested at $A5D6-$A5DC); REM and quotes the same way
+BAS-037	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	D$=A$B$ gives ?SYNTAX ERROR
+BAS-038	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	ten additions of 0.1 do not equal 1; 0.1+0.1+0.1=0.3 compares true in VICE (the old text said it may print 0)
+BAS-039	reference	c64	ref:PRG:device numbers	2026-12-03	device numbers 0 keyboard, 1 datasette, 2 RS-232, 3 screen, 4-7 printers, 8-11 disk drives; ?DEVICE NOT PRESENT ERROR is error 5 of the ROM table
+BAS-040	test	c64,vice	rom:KERNAL-03:$FD50 ; test:test/knowledge/basicVice.test.mjs	2026-12-03	programme, variables, arrays grow up from TXTTAB; strings grow down from MEMSIZ=$A000
+BAS-041	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	measured in VICE 3.10: N=24 after RUN of 10 N=N+1:GOSUB 10; the depth depends on other stack use
+BAS-044	test	c64,vice	test:test/knowledge/basicVice.test.mjs	2026-12-03	POKE 1024,1 shows A (screen code 1)
+BAS-045	test	c64,vice	rom:KERNAL-03:$E4DA ; rom:KERNAL-02:$E4DA ; test:test/knowledge/basicVice.test.mjs	2026-12-03	KERNAL-03 stores $0286 (text colour), KERNAL-02 stores $D021 (background); VICE (KERNAL-03) leaves colour 2 in colour RAM after PRINT CHR$(147) with text colour 2 and background 5. The earlier text said colour RAM holds the background colour
+BAS-046	test	c64,vice	rom:BASIC:$A81D ; test:test/knowledge/basicVice.test.mjs	2026-12-03	RESTORE sets DATPTR to TXTTAB-1
+BAS-050	reference	c64	ref:MAP64:zero page	2026-12-03	zero-page names and addresses; $0310-$0312 is a JMP, default target $B248 (INIT at $E3BF)
+BAS-051	test	c64	rom:BASIC:$A000 ; rom:BASIC:$A09E ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	cold/warm vectors, CBMBASIC signature, keyword group addresses, error table pointer, message texts
+BAS-052	test	c64	rom:BASIC:$A00C ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	35 statement table words hold routine-1 (entered by RTS)
+BAS-053	test	c64	rom:BASIC:$A052 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	23 function table words hold the routine address itself (entered by JMP through $54); the earlier fixture assumed routine-1
+BAS-054	test	c64	rom:BASIC:$A080 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	10 entries: + - * / ^ AND OR unary-minus NOT compare, each precedence then routine-1
+BAS-055	test	c64	rom:BASIC:$A000-$BFFF ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	every listed address is the target of a JSR, JMP, branch, vector or dispatch word in a recursive-descent trace of the ROM; names are not verified except where the dispatch table or MAP64 names them
+BAS-056	reference	c64	ref:MAP64:$B1AA ; ref:MAP64:$B391 ; ref:MAP64:$B7F7 ; rom:BASIC:$BBD4	2026-12-03	input and output registers; FAC to integer returns A=high, Y=low (the old row said the reverse); rows not in MAP64 are not verified
+BAS-057	test	c64	rom:BASIC:$BC39 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	function entries from the dispatch table; arithmetic helper rows as entries
+BAS-058	test	c64	rom:KERNAL-03:$E000 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	entries only; function text from the standard disassembly
+BAS-059	reference	c64	ref:MAP64:$0001	2026-12-03	BASIC ROM is visible when LORAM and HIRAM are both 1
+BAS-060	rom	c64	rom:BASIC:$A437	2026-12-03	$A437 is JMP ($0300), default $E38B
+BAS-061	test	c64	rom:BASIC:$A000-$BFFF ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	address, token and name columns checked against the dispatch tables; entries as code entries; decimal column equals the address (the READY row had 42089 instead of 42100)
+BAS-062	reference	c64	ref:MAP64:BASIC routines	2026-12-03	function, input and output columns are from MAP64 and the standard disassembly and not verified row by row

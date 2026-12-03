@@ -25,6 +25,7 @@
  },
  "kernal": {
   "KERNAL-03": {
+   "versionByte": "$03",
    "jumpTable": [
     {
      "addr": "$FF81",
@@ -336,9 +337,74 @@
       "value": "$F5ED"
      }
     ]
-   }
+   },
+   "basicVectors": [
+    {
+     "ram": "$0300",
+     "value": "$E38B"
+    },
+    {
+     "ram": "$0302",
+     "value": "$A483"
+    },
+    {
+     "ram": "$0304",
+     "value": "$A57C"
+    },
+    {
+     "ram": "$0306",
+     "value": "$A71A"
+    },
+    {
+     "ram": "$0308",
+     "value": "$A7E4"
+    },
+    {
+     "ram": "$030A",
+     "value": "$AE86"
+    }
+   ],
+   "errorCodes": [
+    {
+     "entry": "$F6FB",
+     "code": 1
+    },
+    {
+     "entry": "$F6FE",
+     "code": 2
+    },
+    {
+     "entry": "$F701",
+     "code": 3
+    },
+    {
+     "entry": "$F704",
+     "code": 4
+    },
+    {
+     "entry": "$F707",
+     "code": 5
+    },
+    {
+     "entry": "$F70A",
+     "code": 6
+    },
+    {
+     "entry": "$F70D",
+     "code": 7
+    },
+    {
+     "entry": "$F710",
+     "code": 8
+    },
+    {
+     "entry": "$F713",
+     "code": 9
+    }
+   ]
   },
   "KERNAL-02": {
+   "versionByte": "$00",
    "jumpTable": [
     {
      "addr": "$FF81",
@@ -650,314 +716,484 @@
       "value": "$F5ED"
      }
     ]
-   }
-  }
+   },
+   "basicVectors": [
+    {
+     "ram": "$0300",
+     "value": "$E38B"
+    },
+    {
+     "ram": "$0302",
+     "value": "$A483"
+    },
+    {
+     "ram": "$0304",
+     "value": "$A57C"
+    },
+    {
+     "ram": "$0306",
+     "value": "$A71A"
+    },
+    {
+     "ram": "$0308",
+     "value": "$A7E4"
+    },
+    {
+     "ram": "$030A",
+     "value": "$AE86"
+    }
+   ],
+   "errorCodes": [
+    {
+     "entry": "$F6FB",
+     "code": 1
+    },
+    {
+     "entry": "$F6FE",
+     "code": 2
+    },
+    {
+     "entry": "$F701",
+     "code": 3
+    },
+    {
+     "entry": "$F704",
+     "code": 4
+    },
+    {
+     "entry": "$F707",
+     "code": 5
+    },
+    {
+     "entry": "$F70A",
+     "code": 6
+    },
+    {
+     "entry": "$F70D",
+     "code": 7
+    },
+    {
+     "entry": "$F710",
+     "code": 8
+    },
+    {
+     "entry": "$F713",
+     "code": 9
+    }
+   ]
+  },
+  "differences03vs02": [
+   [
+    "$E4AC",
+    "$E4AC"
+   ],
+   [
+    "$E4D3",
+    "$E4DC"
+   ],
+   [
+    "$E57C",
+    "$E599"
+   ],
+   [
+    "$E622",
+    "$E623"
+   ],
+   [
+    "$EA07",
+    "$EA12"
+   ],
+   [
+    "$EF94",
+    "$EF96"
+   ],
+   [
+    "$FF80",
+    "$FF80"
+   ]
+  ]
  },
  "basic": {
   "keywords": [
    {
     "token": "$80",
-    "name": "END"
+    "name": "END",
+    "addr": "$A09E"
    },
    {
     "token": "$81",
-    "name": "FOR"
+    "name": "FOR",
+    "addr": "$A0A1"
    },
    {
     "token": "$82",
-    "name": "NEXT"
+    "name": "NEXT",
+    "addr": "$A0A4"
    },
    {
     "token": "$83",
-    "name": "DATA"
+    "name": "DATA",
+    "addr": "$A0A8"
    },
    {
     "token": "$84",
-    "name": "INPUT#"
+    "name": "INPUT#",
+    "addr": "$A0AC"
    },
    {
     "token": "$85",
-    "name": "INPUT"
+    "name": "INPUT",
+    "addr": "$A0B2"
    },
    {
     "token": "$86",
-    "name": "DIM"
+    "name": "DIM",
+    "addr": "$A0B7"
    },
    {
     "token": "$87",
-    "name": "READ"
+    "name": "READ",
+    "addr": "$A0BA"
    },
    {
     "token": "$88",
-    "name": "LET"
+    "name": "LET",
+    "addr": "$A0BE"
    },
    {
     "token": "$89",
-    "name": "GOTO"
+    "name": "GOTO",
+    "addr": "$A0C1"
    },
    {
     "token": "$8A",
-    "name": "RUN"
+    "name": "RUN",
+    "addr": "$A0C5"
    },
    {
     "token": "$8B",
-    "name": "IF"
+    "name": "IF",
+    "addr": "$A0C8"
    },
    {
     "token": "$8C",
-    "name": "RESTORE"
+    "name": "RESTORE",
+    "addr": "$A0CA"
    },
    {
     "token": "$8D",
-    "name": "GOSUB"
+    "name": "GOSUB",
+    "addr": "$A0D1"
    },
    {
     "token": "$8E",
-    "name": "RETURN"
+    "name": "RETURN",
+    "addr": "$A0D6"
    },
    {
     "token": "$8F",
-    "name": "REM"
+    "name": "REM",
+    "addr": "$A0DC"
    },
    {
     "token": "$90",
-    "name": "STOP"
+    "name": "STOP",
+    "addr": "$A0DF"
    },
    {
     "token": "$91",
-    "name": "ON"
+    "name": "ON",
+    "addr": "$A0E3"
    },
    {
     "token": "$92",
-    "name": "WAIT"
+    "name": "WAIT",
+    "addr": "$A0E5"
    },
    {
     "token": "$93",
-    "name": "LOAD"
+    "name": "LOAD",
+    "addr": "$A0E9"
    },
    {
     "token": "$94",
-    "name": "SAVE"
+    "name": "SAVE",
+    "addr": "$A0ED"
    },
    {
     "token": "$95",
-    "name": "VERIFY"
+    "name": "VERIFY",
+    "addr": "$A0F1"
    },
    {
     "token": "$96",
-    "name": "DEF"
+    "name": "DEF",
+    "addr": "$A0F7"
    },
    {
     "token": "$97",
-    "name": "POKE"
+    "name": "POKE",
+    "addr": "$A0FA"
    },
    {
     "token": "$98",
-    "name": "PRINT#"
+    "name": "PRINT#",
+    "addr": "$A0FE"
    },
    {
     "token": "$99",
-    "name": "PRINT"
+    "name": "PRINT",
+    "addr": "$A104"
    },
    {
     "token": "$9A",
-    "name": "CONT"
+    "name": "CONT",
+    "addr": "$A109"
    },
    {
     "token": "$9B",
-    "name": "LIST"
+    "name": "LIST",
+    "addr": "$A10D"
    },
    {
     "token": "$9C",
-    "name": "CLR"
+    "name": "CLR",
+    "addr": "$A111"
    },
    {
     "token": "$9D",
-    "name": "CMD"
+    "name": "CMD",
+    "addr": "$A114"
    },
    {
     "token": "$9E",
-    "name": "SYS"
+    "name": "SYS",
+    "addr": "$A117"
    },
    {
     "token": "$9F",
-    "name": "OPEN"
+    "name": "OPEN",
+    "addr": "$A11A"
    },
    {
     "token": "$A0",
-    "name": "CLOSE"
+    "name": "CLOSE",
+    "addr": "$A11E"
    },
    {
     "token": "$A1",
-    "name": "GET"
+    "name": "GET",
+    "addr": "$A123"
    },
    {
     "token": "$A2",
-    "name": "NEW"
+    "name": "NEW",
+    "addr": "$A126"
    },
    {
     "token": "$A3",
-    "name": "TAB("
+    "name": "TAB(",
+    "addr": "$A129"
    },
    {
     "token": "$A4",
-    "name": "TO"
+    "name": "TO",
+    "addr": "$A12D"
    },
    {
     "token": "$A5",
-    "name": "FN"
+    "name": "FN",
+    "addr": "$A12F"
    },
    {
     "token": "$A6",
-    "name": "SPC("
+    "name": "SPC(",
+    "addr": "$A131"
    },
    {
     "token": "$A7",
-    "name": "THEN"
+    "name": "THEN",
+    "addr": "$A135"
    },
    {
     "token": "$A8",
-    "name": "NOT"
+    "name": "NOT",
+    "addr": "$A139"
    },
    {
     "token": "$A9",
-    "name": "STEP"
+    "name": "STEP",
+    "addr": "$A13C"
    },
    {
     "token": "$AA",
-    "name": "+"
+    "name": "+",
+    "addr": "$A140"
    },
    {
     "token": "$AB",
-    "name": "-"
+    "name": "-",
+    "addr": "$A141"
    },
    {
     "token": "$AC",
-    "name": "*"
+    "name": "*",
+    "addr": "$A142"
    },
    {
     "token": "$AD",
-    "name": "/"
+    "name": "/",
+    "addr": "$A143"
    },
    {
     "token": "$AE",
-    "name": "^"
+    "name": "^",
+    "addr": "$A144"
    },
    {
     "token": "$AF",
-    "name": "AND"
+    "name": "AND",
+    "addr": "$A145"
    },
    {
     "token": "$B0",
-    "name": "OR"
+    "name": "OR",
+    "addr": "$A148"
    },
    {
     "token": "$B1",
-    "name": ">"
+    "name": ">",
+    "addr": "$A14A"
    },
    {
     "token": "$B2",
-    "name": "="
+    "name": "=",
+    "addr": "$A14B"
    },
    {
     "token": "$B3",
-    "name": "<"
+    "name": "<",
+    "addr": "$A14C"
    },
    {
     "token": "$B4",
-    "name": "SGN"
+    "name": "SGN",
+    "addr": "$A14D"
    },
    {
     "token": "$B5",
-    "name": "INT"
+    "name": "INT",
+    "addr": "$A150"
    },
    {
     "token": "$B6",
-    "name": "ABS"
+    "name": "ABS",
+    "addr": "$A153"
    },
    {
     "token": "$B7",
-    "name": "USR"
+    "name": "USR",
+    "addr": "$A156"
    },
    {
     "token": "$B8",
-    "name": "FRE"
+    "name": "FRE",
+    "addr": "$A159"
    },
    {
     "token": "$B9",
-    "name": "POS"
+    "name": "POS",
+    "addr": "$A15C"
    },
    {
     "token": "$BA",
-    "name": "SQR"
+    "name": "SQR",
+    "addr": "$A15F"
    },
    {
     "token": "$BB",
-    "name": "RND"
+    "name": "RND",
+    "addr": "$A162"
    },
    {
     "token": "$BC",
-    "name": "LOG"
+    "name": "LOG",
+    "addr": "$A165"
    },
    {
     "token": "$BD",
-    "name": "EXP"
+    "name": "EXP",
+    "addr": "$A168"
    },
    {
     "token": "$BE",
-    "name": "COS"
+    "name": "COS",
+    "addr": "$A16B"
    },
    {
     "token": "$BF",
-    "name": "SIN"
+    "name": "SIN",
+    "addr": "$A16E"
    },
    {
     "token": "$C0",
-    "name": "TAN"
+    "name": "TAN",
+    "addr": "$A171"
    },
    {
     "token": "$C1",
-    "name": "ATN"
+    "name": "ATN",
+    "addr": "$A174"
    },
    {
     "token": "$C2",
-    "name": "PEEK"
+    "name": "PEEK",
+    "addr": "$A177"
    },
    {
     "token": "$C3",
-    "name": "LEN"
+    "name": "LEN",
+    "addr": "$A17B"
    },
    {
     "token": "$C4",
-    "name": "STR$"
+    "name": "STR$",
+    "addr": "$A17E"
    },
    {
     "token": "$C5",
-    "name": "VAL"
+    "name": "VAL",
+    "addr": "$A182"
    },
    {
     "token": "$C6",
-    "name": "ASC"
+    "name": "ASC",
+    "addr": "$A185"
    },
    {
     "token": "$C7",
-    "name": "CHR$"
+    "name": "CHR$",
+    "addr": "$A188"
    },
    {
     "token": "$C8",
-    "name": "LEFT$"
+    "name": "LEFT$",
+    "addr": "$A18C"
    },
    {
     "token": "$C9",
-    "name": "RIGHT$"
+    "name": "RIGHT$",
+    "addr": "$A191"
    },
    {
     "token": "$CA",
-    "name": "MID$"
+    "name": "MID$",
+    "addr": "$A197"
    },
    {
     "token": "$CB",
-    "name": "GO"
+    "name": "GO",
+    "addr": "$A19B"
    }
   ],
   "keywordTable": {
@@ -965,216 +1201,216 @@
    "method": "high-bit-terminated strings, 76 tokens $80-$CB"
   },
   "dispatchVerified": true,
-  "dispatchMethod": "fixed ROM layout of 901226-01: STMDSP $A00C (35 words, tokens $80-$A2), FUNDSP $A052 (23 words, tokens $B4-$CA); stored values are routine-1; verified by END = $A831, all routines in ROM ($A000-$FFFF; USR jumps through RAM $0311) and the two tables abutting at $A052/$A080",
+  "dispatchMethod": "fixed ROM layout of 901226-01: STMDSP $A00C (35 words, tokens $80-$A2, stored value is routine-1 because statements are entered by RTS), FUNDSP $A052 (23 words, tokens $B4-$CA, stored value is the routine address because functions are entered by JMP); verified by END = $A831, SGN = $BC39, all routines in ROM ($A000-$FFFF; USR is the JMP at RAM $0310) and the two tables abutting at $A052/$A080",
   "statementDispatch": [
    {
     "token": "$80",
     "name": "END",
-    "rtsAddr": "$A830",
+    "tableValue": "$A830",
     "routine": "$A831"
    },
    {
     "token": "$81",
     "name": "FOR",
-    "rtsAddr": "$A741",
+    "tableValue": "$A741",
     "routine": "$A742"
    },
    {
     "token": "$82",
     "name": "NEXT",
-    "rtsAddr": "$AD1D",
+    "tableValue": "$AD1D",
     "routine": "$AD1E"
    },
    {
     "token": "$83",
     "name": "DATA",
-    "rtsAddr": "$A8F7",
+    "tableValue": "$A8F7",
     "routine": "$A8F8"
    },
    {
     "token": "$84",
     "name": "INPUT#",
-    "rtsAddr": "$ABA4",
+    "tableValue": "$ABA4",
     "routine": "$ABA5"
    },
    {
     "token": "$85",
     "name": "INPUT",
-    "rtsAddr": "$ABBE",
+    "tableValue": "$ABBE",
     "routine": "$ABBF"
    },
    {
     "token": "$86",
     "name": "DIM",
-    "rtsAddr": "$B080",
+    "tableValue": "$B080",
     "routine": "$B081"
    },
    {
     "token": "$87",
     "name": "READ",
-    "rtsAddr": "$AC05",
+    "tableValue": "$AC05",
     "routine": "$AC06"
    },
    {
     "token": "$88",
     "name": "LET",
-    "rtsAddr": "$A9A4",
+    "tableValue": "$A9A4",
     "routine": "$A9A5"
    },
    {
     "token": "$89",
     "name": "GOTO",
-    "rtsAddr": "$A89F",
+    "tableValue": "$A89F",
     "routine": "$A8A0"
    },
    {
     "token": "$8A",
     "name": "RUN",
-    "rtsAddr": "$A870",
+    "tableValue": "$A870",
     "routine": "$A871"
    },
    {
     "token": "$8B",
     "name": "IF",
-    "rtsAddr": "$A927",
+    "tableValue": "$A927",
     "routine": "$A928"
    },
    {
     "token": "$8C",
     "name": "RESTORE",
-    "rtsAddr": "$A81C",
+    "tableValue": "$A81C",
     "routine": "$A81D"
    },
    {
     "token": "$8D",
     "name": "GOSUB",
-    "rtsAddr": "$A882",
+    "tableValue": "$A882",
     "routine": "$A883"
    },
    {
     "token": "$8E",
     "name": "RETURN",
-    "rtsAddr": "$A8D1",
+    "tableValue": "$A8D1",
     "routine": "$A8D2"
    },
    {
     "token": "$8F",
     "name": "REM",
-    "rtsAddr": "$A93A",
+    "tableValue": "$A93A",
     "routine": "$A93B"
    },
    {
     "token": "$90",
     "name": "STOP",
-    "rtsAddr": "$A82E",
+    "tableValue": "$A82E",
     "routine": "$A82F"
    },
    {
     "token": "$91",
     "name": "ON",
-    "rtsAddr": "$A94A",
+    "tableValue": "$A94A",
     "routine": "$A94B"
    },
    {
     "token": "$92",
     "name": "WAIT",
-    "rtsAddr": "$B82C",
+    "tableValue": "$B82C",
     "routine": "$B82D"
    },
    {
     "token": "$93",
     "name": "LOAD",
-    "rtsAddr": "$E167",
+    "tableValue": "$E167",
     "routine": "$E168"
    },
    {
     "token": "$94",
     "name": "SAVE",
-    "rtsAddr": "$E155",
+    "tableValue": "$E155",
     "routine": "$E156"
    },
    {
     "token": "$95",
     "name": "VERIFY",
-    "rtsAddr": "$E164",
+    "tableValue": "$E164",
     "routine": "$E165"
    },
    {
     "token": "$96",
     "name": "DEF",
-    "rtsAddr": "$B3B2",
+    "tableValue": "$B3B2",
     "routine": "$B3B3"
    },
    {
     "token": "$97",
     "name": "POKE",
-    "rtsAddr": "$B823",
+    "tableValue": "$B823",
     "routine": "$B824"
    },
    {
     "token": "$98",
     "name": "PRINT#",
-    "rtsAddr": "$AA7F",
+    "tableValue": "$AA7F",
     "routine": "$AA80"
    },
    {
     "token": "$99",
     "name": "PRINT",
-    "rtsAddr": "$AA9F",
+    "tableValue": "$AA9F",
     "routine": "$AAA0"
    },
    {
     "token": "$9A",
     "name": "CONT",
-    "rtsAddr": "$A856",
+    "tableValue": "$A856",
     "routine": "$A857"
    },
    {
     "token": "$9B",
     "name": "LIST",
-    "rtsAddr": "$A69B",
+    "tableValue": "$A69B",
     "routine": "$A69C"
    },
    {
     "token": "$9C",
     "name": "CLR",
-    "rtsAddr": "$A65D",
+    "tableValue": "$A65D",
     "routine": "$A65E"
    },
    {
     "token": "$9D",
     "name": "CMD",
-    "rtsAddr": "$AA85",
+    "tableValue": "$AA85",
     "routine": "$AA86"
    },
    {
     "token": "$9E",
     "name": "SYS",
-    "rtsAddr": "$E129",
+    "tableValue": "$E129",
     "routine": "$E12A"
    },
    {
     "token": "$9F",
     "name": "OPEN",
-    "rtsAddr": "$E1BD",
+    "tableValue": "$E1BD",
     "routine": "$E1BE"
    },
    {
     "token": "$A0",
     "name": "CLOSE",
-    "rtsAddr": "$E1C6",
+    "tableValue": "$E1C6",
     "routine": "$E1C7"
    },
    {
     "token": "$A1",
     "name": "GET",
-    "rtsAddr": "$AB7A",
+    "tableValue": "$AB7A",
     "routine": "$AB7B"
    },
    {
     "token": "$A2",
     "name": "NEW",
-    "rtsAddr": "$A641",
+    "tableValue": "$A641",
     "routine": "$A642"
    }
   ],
@@ -1182,141 +1418,1857 @@
    {
     "token": "$B4",
     "name": "SGN",
-    "rtsAddr": "$BC39",
-    "routine": "$BC3A"
+    "tableValue": "$BC39",
+    "routine": "$BC39"
    },
    {
     "token": "$B5",
     "name": "INT",
-    "rtsAddr": "$BCCC",
-    "routine": "$BCCD"
+    "tableValue": "$BCCC",
+    "routine": "$BCCC"
    },
    {
     "token": "$B6",
     "name": "ABS",
-    "rtsAddr": "$BC58",
-    "routine": "$BC59"
+    "tableValue": "$BC58",
+    "routine": "$BC58"
    },
    {
     "token": "$B7",
     "name": "USR",
-    "rtsAddr": "$0310",
-    "routine": "$0311"
+    "tableValue": "$0310",
+    "routine": "$0310"
    },
    {
     "token": "$B8",
     "name": "FRE",
-    "rtsAddr": "$B37D",
-    "routine": "$B37E"
+    "tableValue": "$B37D",
+    "routine": "$B37D"
    },
    {
     "token": "$B9",
     "name": "POS",
-    "rtsAddr": "$B39E",
-    "routine": "$B39F"
+    "tableValue": "$B39E",
+    "routine": "$B39E"
    },
    {
     "token": "$BA",
     "name": "SQR",
-    "rtsAddr": "$BF71",
-    "routine": "$BF72"
+    "tableValue": "$BF71",
+    "routine": "$BF71"
    },
    {
     "token": "$BB",
     "name": "RND",
-    "rtsAddr": "$E097",
-    "routine": "$E098"
+    "tableValue": "$E097",
+    "routine": "$E097"
    },
    {
     "token": "$BC",
     "name": "LOG",
-    "rtsAddr": "$B9EA",
-    "routine": "$B9EB"
+    "tableValue": "$B9EA",
+    "routine": "$B9EA"
    },
    {
     "token": "$BD",
     "name": "EXP",
-    "rtsAddr": "$BFED",
-    "routine": "$BFEE"
+    "tableValue": "$BFED",
+    "routine": "$BFED"
    },
    {
     "token": "$BE",
     "name": "COS",
-    "rtsAddr": "$E264",
-    "routine": "$E265"
+    "tableValue": "$E264",
+    "routine": "$E264"
    },
    {
     "token": "$BF",
     "name": "SIN",
-    "rtsAddr": "$E26B",
-    "routine": "$E26C"
+    "tableValue": "$E26B",
+    "routine": "$E26B"
    },
    {
     "token": "$C0",
     "name": "TAN",
-    "rtsAddr": "$E2B4",
-    "routine": "$E2B5"
+    "tableValue": "$E2B4",
+    "routine": "$E2B4"
    },
    {
     "token": "$C1",
     "name": "ATN",
-    "rtsAddr": "$E30E",
-    "routine": "$E30F"
+    "tableValue": "$E30E",
+    "routine": "$E30E"
    },
    {
     "token": "$C2",
     "name": "PEEK",
-    "rtsAddr": "$B80D",
-    "routine": "$B80E"
+    "tableValue": "$B80D",
+    "routine": "$B80D"
    },
    {
     "token": "$C3",
     "name": "LEN",
-    "rtsAddr": "$B77C",
-    "routine": "$B77D"
+    "tableValue": "$B77C",
+    "routine": "$B77C"
    },
    {
     "token": "$C4",
     "name": "STR$",
-    "rtsAddr": "$B465",
-    "routine": "$B466"
+    "tableValue": "$B465",
+    "routine": "$B465"
    },
    {
     "token": "$C5",
     "name": "VAL",
-    "rtsAddr": "$B7AD",
-    "routine": "$B7AE"
+    "tableValue": "$B7AD",
+    "routine": "$B7AD"
    },
    {
     "token": "$C6",
     "name": "ASC",
-    "rtsAddr": "$B78B",
-    "routine": "$B78C"
+    "tableValue": "$B78B",
+    "routine": "$B78B"
    },
    {
     "token": "$C7",
     "name": "CHR$",
-    "rtsAddr": "$B6EC",
-    "routine": "$B6ED"
+    "tableValue": "$B6EC",
+    "routine": "$B6EC"
    },
    {
     "token": "$C8",
     "name": "LEFT$",
-    "rtsAddr": "$B700",
-    "routine": "$B701"
+    "tableValue": "$B700",
+    "routine": "$B700"
    },
    {
     "token": "$C9",
     "name": "RIGHT$",
-    "rtsAddr": "$B72C",
-    "routine": "$B72D"
+    "tableValue": "$B72C",
+    "routine": "$B72C"
    },
    {
     "token": "$CA",
     "name": "MID$",
-    "rtsAddr": "$B737",
-    "routine": "$B738"
+    "tableValue": "$B737",
+    "routine": "$B737"
    }
+  ],
+  "errors": [
+   {
+    "number": 1,
+    "pointer": "$A19E",
+    "text": "TOO MANY FILES"
+   },
+   {
+    "number": 2,
+    "pointer": "$A1AC",
+    "text": "FILE OPEN"
+   },
+   {
+    "number": 3,
+    "pointer": "$A1B5",
+    "text": "FILE NOT OPEN"
+   },
+   {
+    "number": 4,
+    "pointer": "$A1C2",
+    "text": "FILE NOT FOUND"
+   },
+   {
+    "number": 5,
+    "pointer": "$A1D0",
+    "text": "DEVICE NOT PRESENT"
+   },
+   {
+    "number": 6,
+    "pointer": "$A1E2",
+    "text": "NOT INPUT FILE"
+   },
+   {
+    "number": 7,
+    "pointer": "$A1F0",
+    "text": "NOT OUTPUT FILE"
+   },
+   {
+    "number": 8,
+    "pointer": "$A1FF",
+    "text": "MISSING FILE NAME"
+   },
+   {
+    "number": 9,
+    "pointer": "$A210",
+    "text": "ILLEGAL DEVICE NUMBER"
+   },
+   {
+    "number": 10,
+    "pointer": "$A225",
+    "text": "NEXT WITHOUT FOR"
+   },
+   {
+    "number": 11,
+    "pointer": "$A235",
+    "text": "SYNTAX"
+   },
+   {
+    "number": 12,
+    "pointer": "$A23B",
+    "text": "RETURN WITHOUT GOSUB"
+   },
+   {
+    "number": 13,
+    "pointer": "$A24F",
+    "text": "OUT OF DATA"
+   },
+   {
+    "number": 14,
+    "pointer": "$A25A",
+    "text": "ILLEGAL QUANTITY"
+   },
+   {
+    "number": 15,
+    "pointer": "$A26A",
+    "text": "OVERFLOW"
+   },
+   {
+    "number": 16,
+    "pointer": "$A272",
+    "text": "OUT OF MEMORY"
+   },
+   {
+    "number": 17,
+    "pointer": "$A27F",
+    "text": "UNDEF'D STATEMENT"
+   },
+   {
+    "number": 18,
+    "pointer": "$A290",
+    "text": "BAD SUBSCRIPT"
+   },
+   {
+    "number": 19,
+    "pointer": "$A29D",
+    "text": "REDIM'D ARRAY"
+   },
+   {
+    "number": 20,
+    "pointer": "$A2AA",
+    "text": "DIVISION BY ZERO"
+   },
+   {
+    "number": 21,
+    "pointer": "$A2BA",
+    "text": "ILLEGAL DIRECT"
+   },
+   {
+    "number": 22,
+    "pointer": "$A2C8",
+    "text": "TYPE MISMATCH"
+   },
+   {
+    "number": 23,
+    "pointer": "$A2D5",
+    "text": "STRING TOO LONG"
+   },
+   {
+    "number": 24,
+    "pointer": "$A2E4",
+    "text": "FILE DATA"
+   },
+   {
+    "number": 25,
+    "pointer": "$A2ED",
+    "text": "FORMULA TOO COMPLEX"
+   },
+   {
+    "number": 26,
+    "pointer": "$A300",
+    "text": "CAN'T CONTINUE"
+   },
+   {
+    "number": 27,
+    "pointer": "$A30E",
+    "text": "UNDEF'D FUNCTION"
+   },
+   {
+    "number": 28,
+    "pointer": "$A31E",
+    "text": "VERIFY"
+   },
+   {
+    "number": 29,
+    "pointer": "$A324",
+    "text": "LOAD"
+   },
+   {
+    "number": 30,
+    "pointer": "$A383",
+    "text": "BREAK"
+   }
+  ],
+  "miscMessages": [
+   {
+    "addr": "$A364",
+    "text": "\rOK\r"
+   },
+   {
+    "addr": "$A369",
+    "text": "  ERROR"
+   },
+   {
+    "addr": "$A371",
+    "text": " IN "
+   },
+   {
+    "addr": "$A376",
+    "text": "\r\nREADY.\r\n"
+   },
+   {
+    "addr": "$A383",
+    "text": "BREAK"
+   }
+  ],
+  "operators": [
+   {
+    "index": 0,
+    "precedence": "$79",
+    "routine": "$B86A"
+   },
+   {
+    "index": 1,
+    "precedence": "$79",
+    "routine": "$B853"
+   },
+   {
+    "index": 2,
+    "precedence": "$7B",
+    "routine": "$BA2B"
+   },
+   {
+    "index": 3,
+    "precedence": "$7B",
+    "routine": "$BB12"
+   },
+   {
+    "index": 4,
+    "precedence": "$7F",
+    "routine": "$BF7B"
+   },
+   {
+    "index": 5,
+    "precedence": "$50",
+    "routine": "$AFE9"
+   },
+   {
+    "index": 6,
+    "precedence": "$46",
+    "routine": "$AFE6"
+   },
+   {
+    "index": 7,
+    "precedence": "$7D",
+    "routine": "$BFB4"
+   },
+   {
+    "index": 8,
+    "precedence": "$5A",
+    "routine": "$AED4"
+   },
+   {
+    "index": 9,
+    "precedence": "$64",
+    "routine": "$B016"
+   }
+  ],
+  "landmarks": {
+   "coldVector": "$E394",
+   "warmVector": "$E37B",
+   "signatureAt": "$A004",
+   "signatureBytes": "$43 $42 $4D $42 $41 $53 $49 $43",
+   "signatureText": "CBMBASIC"
+  }
+ },
+ "code": {
+  "method": "recursive descent over the documented NMOS opcodes from the KERNAL jump table targets, hardware vectors, RAM vector defaults ($FD30, $E447), IRQ routine table ($FD9B), BASIC cold/warm vectors, statement, function and operator dispatch tables; JSR/JMP/branch targets are entries; indirect jumps end a trace",
+  "entries": [
+   "$A38A",
+   "$A38F",
+   "$A3A4",
+   "$A3B0",
+   "$A3B7",
+   "$A3B8",
+   "$A3BF",
+   "$A3DC",
+   "$A3E8",
+   "$A3EC",
+   "$A3F3",
+   "$A3FB",
+   "$A408",
+   "$A412",
+   "$A416",
+   "$A421",
+   "$A434",
+   "$A435",
+   "$A437",
+   "$A43A",
+   "$A456",
+   "$A469",
+   "$A474",
+   "$A480",
+   "$A483",
+   "$A49C",
+   "$A4D7",
+   "$A4DF",
+   "$A4ED",
+   "$A508",
+   "$A522",
+   "$A52A",
+   "$A533",
+   "$A53C",
+   "$A544",
+   "$A55F",
+   "$A560",
+   "$A562",
+   "$A576",
+   "$A579",
+   "$A57C",
+   "$A582",
+   "$A58E",
+   "$A5A4",
+   "$A5AC",
+   "$A5B6",
+   "$A5B8",
+   "$A5C7",
+   "$A5C9",
+   "$A5DC",
+   "$A5DE",
+   "$A5E5",
+   "$A5EE",
+   "$A5F5",
+   "$A5F9",
+   "$A609",
+   "$A613",
+   "$A617",
+   "$A62E",
+   "$A637",
+   "$A640",
+   "$A641",
+   "$A642",
+   "$A644",
+   "$A659",
+   "$A65E",
+   "$A660",
+   "$A663",
+   "$A677",
+   "$A67A",
+   "$A68D",
+   "$A68E",
+   "$A69C",
+   "$A6A4",
+   "$A6BB",
+   "$A6C9",
+   "$A6E6",
+   "$A6E8",
+   "$A6EF",
+   "$A6F3",
+   "$A700",
+   "$A714",
+   "$A717",
+   "$A71A",
+   "$A72C",
+   "$A72F",
+   "$A737",
+   "$A742",
+   "$A753",
+   "$A7AE",
+   "$A7BE",
+   "$A7CE",
+   "$A7E1",
+   "$A7E4",
+   "$A7ED",
+   "$A7EF",
+   "$A804",
+   "$A807",
+   "$A80B",
+   "$A80E",
+   "$A81D",
+   "$A827",
+   "$A82B",
+   "$A82C",
+   "$A82F",
+   "$A831",
+   "$A832",
+   "$A849",
+   "$A84B",
+   "$A854",
+   "$A857",
+   "$A862",
+   "$A870",
+   "$A871",
+   "$A87D",
+   "$A883",
+   "$A897",
+   "$A8A0",
+   "$A8BC",
+   "$A8C0",
+   "$A8D1",
+   "$A8D2",
+   "$A8E3",
+   "$A8E8",
+   "$A8EB",
+   "$A8F8",
+   "$A8FB",
+   "$A905",
+   "$A906",
+   "$A909",
+   "$A911",
+   "$A919",
+   "$A928",
+   "$A937",
+   "$A93B",
+   "$A940",
+   "$A948",
+   "$A94B",
+   "$A953",
+   "$A957",
+   "$A95F",
+   "$A96A",
+   "$A96B",
+   "$A971",
+   "$A99F",
+   "$A9A5",
+   "$A9C2",
+   "$A9D6",
+   "$A9D9",
+   "$A9DA",
+   "$A9ED",
+   "$AA07",
+   "$AA1D",
+   "$AA24",
+   "$AA27",
+   "$AA2C",
+   "$AA3D",
+   "$AA4B",
+   "$AA52",
+   "$AA68",
+   "$AA80",
+   "$AA86",
+   "$AA90",
+   "$AA9A",
+   "$AA9D",
+   "$AAA0",
+   "$AAA2",
+   "$AACA",
+   "$AAD7",
+   "$AAE5",
+   "$AAE7",
+   "$AAE8",
+   "$AAEE",
+   "$AAF8",
+   "$AB0E",
+   "$AB0F",
+   "$AB10",
+   "$AB13",
+   "$AB19",
+   "$AB1E",
+   "$AB21",
+   "$AB28",
+   "$AB3B",
+   "$AB42",
+   "$AB45",
+   "$AB47",
+   "$AB4D",
+   "$AB57",
+   "$AB5B",
+   "$AB5F",
+   "$AB62",
+   "$AB6B",
+   "$AB7B",
+   "$AB92",
+   "$ABA5",
+   "$ABB5",
+   "$ABB7",
+   "$ABBF",
+   "$ABCE",
+   "$ABD6",
+   "$ABEA",
+   "$ABF9",
+   "$AC03",
+   "$AC06",
+   "$AC0D",
+   "$AC0F",
+   "$AC15",
+   "$AC41",
+   "$AC4A",
+   "$AC4D",
+   "$AC51",
+   "$AC65",
+   "$AC71",
+   "$AC72",
+   "$AC7D",
+   "$AC89",
+   "$AC91",
+   "$AC9D",
+   "$ACB8",
+   "$ACD1",
+   "$ACDF",
+   "$ACEA",
+   "$ACFB",
+   "$AD1E",
+   "$AD24",
+   "$AD27",
+   "$AD32",
+   "$AD35",
+   "$AD75",
+   "$AD78",
+   "$AD8A",
+   "$AD8D",
+   "$AD8F",
+   "$AD90",
+   "$AD96",
+   "$AD97",
+   "$AD99",
+   "$AD9E",
+   "$ADA4",
+   "$ADA9",
+   "$ADB8",
+   "$ADBB",
+   "$ADD7",
+   "$ADE8",
+   "$ADF0",
+   "$ADF9",
+   "$ADFA",
+   "$AE07",
+   "$AE11",
+   "$AE19",
+   "$AE20",
+   "$AE30",
+   "$AE33",
+   "$AE43",
+   "$AE58",
+   "$AE5B",
+   "$AE5D",
+   "$AE64",
+   "$AE66",
+   "$AE80",
+   "$AE83",
+   "$AE86",
+   "$AE8A",
+   "$AE8F",
+   "$AE92",
+   "$AE9A",
+   "$AEAD",
+   "$AEBD",
+   "$AEC6",
+   "$AECC",
+   "$AED4",
+   "$AEE3",
+   "$AEEA",
+   "$AEF1",
+   "$AEF7",
+   "$AEFA",
+   "$AEFD",
+   "$AEFF",
+   "$AF08",
+   "$AF0D",
+   "$AF0F",
+   "$AF14",
+   "$AF27",
+   "$AF28",
+   "$AF5C",
+   "$AF5D",
+   "$AF6E",
+   "$AF84",
+   "$AF92",
+   "$AFA0",
+   "$AFA7",
+   "$AFD1",
+   "$AFD6",
+   "$AFE6",
+   "$AFE9",
+   "$B016",
+   "$B02E",
+   "$B056",
+   "$B05B",
+   "$B061",
+   "$B066",
+   "$B072",
+   "$B07B",
+   "$B07E",
+   "$B081",
+   "$B08B",
+   "$B090",
+   "$B092",
+   "$B09C",
+   "$B09F",
+   "$B0AF",
+   "$B0B0",
+   "$B0BA",
+   "$B0C4",
+   "$B0D4",
+   "$B0DB",
+   "$B0E7",
+   "$B0EF",
+   "$B0F1",
+   "$B0FB",
+   "$B109",
+   "$B113",
+   "$B11C",
+   "$B11D",
+   "$B123",
+   "$B128",
+   "$B138",
+   "$B13B",
+   "$B143",
+   "$B159",
+   "$B185",
+   "$B18F",
+   "$B194",
+   "$B1A0",
+   "$B1AA",
+   "$B1B2",
+   "$B1B8",
+   "$B1BF",
+   "$B1CC",
+   "$B1CE",
+   "$B1D1",
+   "$B1DB",
+   "$B21C",
+   "$B228",
+   "$B237",
+   "$B245",
+   "$B248",
+   "$B24A",
+   "$B24D",
+   "$B261",
+   "$B274",
+   "$B27D",
+   "$B286",
+   "$B296",
+   "$B2B9",
+   "$B2C8",
+   "$B2CD",
+   "$B2EA",
+   "$B2F2",
+   "$B308",
+   "$B30B",
+   "$B30E",
+   "$B30F",
+   "$B320",
+   "$B331",
+   "$B337",
+   "$B34B",
+   "$B34C",
+   "$B355",
+   "$B35F",
+   "$B378",
+   "$B37D",
+   "$B384",
+   "$B391",
+   "$B39E",
+   "$B3A2",
+   "$B3A6",
+   "$B3AE",
+   "$B3B3",
+   "$B3E1",
+   "$B3F4",
+   "$B418",
+   "$B449",
+   "$B44F",
+   "$B465",
+   "$B46F",
+   "$B475",
+   "$B47D",
+   "$B487",
+   "$B48D",
+   "$B497",
+   "$B4A4",
+   "$B4A8",
+   "$B4A9",
+   "$B4B5",
+   "$B4BF",
+   "$B4CA",
+   "$B4D2",
+   "$B4D5",
+   "$B4F4",
+   "$B4F6",
+   "$B501",
+   "$B50B",
+   "$B516",
+   "$B526",
+   "$B52A",
+   "$B544",
+   "$B54D",
+   "$B559",
+   "$B561",
+   "$B566",
+   "$B56E",
+   "$B572",
+   "$B57D",
+   "$B5AE",
+   "$B5B0",
+   "$B5B8",
+   "$B5BD",
+   "$B5C7",
+   "$B5DC",
+   "$B5E6",
+   "$B5F6",
+   "$B601",
+   "$B606",
+   "$B63D",
+   "$B65D",
+   "$B67A",
+   "$B688",
+   "$B68C",
+   "$B690",
+   "$B699",
+   "$B6A2",
+   "$B6A3",
+   "$B6A6",
+   "$B6AA",
+   "$B6D5",
+   "$B6D6",
+   "$B6DB",
+   "$B6EB",
+   "$B6EC",
+   "$B700",
+   "$B706",
+   "$B70C",
+   "$B70D",
+   "$B70E",
+   "$B725",
+   "$B72C",
+   "$B737",
+   "$B748",
+   "$B761",
+   "$B77C",
+   "$B782",
+   "$B78B",
+   "$B798",
+   "$B79B",
+   "$B79E",
+   "$B7A1",
+   "$B7AD",
+   "$B7B5",
+   "$B7CD",
+   "$B7E2",
+   "$B7EB",
+   "$B7F1",
+   "$B7F7",
+   "$B80D",
+   "$B824",
+   "$B82D",
+   "$B83C",
+   "$B840",
+   "$B848",
+   "$B849",
+   "$B850",
+   "$B853",
+   "$B862",
+   "$B867",
+   "$B86A",
+   "$B86F",
+   "$B877",
+   "$B893",
+   "$B897",
+   "$B8A3",
+   "$B8AF",
+   "$B8D2",
+   "$B8D7",
+   "$B8DB",
+   "$B8F7",
+   "$B8F9",
+   "$B8FB",
+   "$B8FE",
+   "$B91D",
+   "$B929",
+   "$B936",
+   "$B938",
+   "$B946",
+   "$B947",
+   "$B94D",
+   "$B96F",
+   "$B97D",
+   "$B97E",
+   "$B983",
+   "$B985",
+   "$B999",
+   "$B9A6",
+   "$B9AC",
+   "$B9B0",
+   "$B9BA",
+   "$B9EA",
+   "$B9F1",
+   "$B9F4",
+   "$BA28",
+   "$BA2B",
+   "$BA30",
+   "$BA59",
+   "$BA5E",
+   "$BA61",
+   "$BA7D",
+   "$BA8B",
+   "$BA8C",
+   "$BAB7",
+   "$BAB9",
+   "$BAC4",
+   "$BACF",
+   "$BAD4",
+   "$BADA",
+   "$BADF",
+   "$BAE2",
+   "$BAED",
+   "$BAF8",
+   "$BAFE",
+   "$BB07",
+   "$BB0F",
+   "$BB12",
+   "$BB29",
+   "$BB3F",
+   "$BB4C",
+   "$BB4F",
+   "$BB5D",
+   "$BB7A",
+   "$BB7E",
+   "$BB8A",
+   "$BB8F",
+   "$BBA2",
+   "$BBC7",
+   "$BBCA",
+   "$BBD0",
+   "$BBD4",
+   "$BBFC",
+   "$BBFE",
+   "$BC02",
+   "$BC0C",
+   "$BC0F",
+   "$BC11",
+   "$BC1A",
+   "$BC1B",
+   "$BC23",
+   "$BC2B",
+   "$BC2F",
+   "$BC31",
+   "$BC38",
+   "$BC39",
+   "$BC3C",
+   "$BC44",
+   "$BC49",
+   "$BC4F",
+   "$BC58",
+   "$BC5B",
+   "$BC5D",
+   "$BC92",
+   "$BC98",
+   "$BC9B",
+   "$BCAF",
+   "$BCBA",
+   "$BCBB",
+   "$BCCC",
+   "$BCE9",
+   "$BCF2",
+   "$BCF3",
+   "$BCF7",
+   "$BD06",
+   "$BD0A",
+   "$BD0D",
+   "$BD0F",
+   "$BD2E",
+   "$BD30",
+   "$BD33",
+   "$BD35",
+   "$BD41",
+   "$BD47",
+   "$BD49",
+   "$BD52",
+   "$BD5B",
+   "$BD62",
+   "$BD67",
+   "$BD6A",
+   "$BD71",
+   "$BD7E",
+   "$BD91",
+   "$BDA0",
+   "$BDAE",
+   "$BDC2",
+   "$BDCD",
+   "$BDDA",
+   "$BDDD",
+   "$BDDF",
+   "$BDE7",
+   "$BDF8",
+   "$BE00",
+   "$BE09",
+   "$BE0B",
+   "$BE16",
+   "$BE21",
+   "$BE28",
+   "$BE2F",
+   "$BE32",
+   "$BE47",
+   "$BE48",
+   "$BE53",
+   "$BE64",
+   "$BE66",
+   "$BE68",
+   "$BE6A",
+   "$BE8E",
+   "$BE90",
+   "$BE97",
+   "$BEB2",
+   "$BEC4",
+   "$BEC6",
+   "$BED3",
+   "$BEE3",
+   "$BEEF",
+   "$BF04",
+   "$BF07",
+   "$BF0C",
+   "$BF71",
+   "$BF7B",
+   "$BF84",
+   "$BF9E",
+   "$BFB4",
+   "$BFBE",
+   "$BFED",
+   "$BFFD",
+   "$E000",
+   "$E00B",
+   "$E00E",
+   "$E01E",
+   "$E043",
+   "$E059",
+   "$E05D",
+   "$E06C",
+   "$E070",
+   "$E07D",
+   "$E097",
+   "$E0BE",
+   "$E0D3",
+   "$E0E3",
+   "$E0F6",
+   "$E0F9",
+   "$E104",
+   "$E109",
+   "$E10C",
+   "$E112",
+   "$E118",
+   "$E11E",
+   "$E124",
+   "$E12A",
+   "$E156",
+   "$E165",
+   "$E168",
+   "$E194",
+   "$E195",
+   "$E19E",
+   "$E1A1",
+   "$E1B5",
+   "$E1BE",
+   "$E1C7",
+   "$E1D1",
+   "$E1D4",
+   "$E200",
+   "$E206",
+   "$E20D",
+   "$E20E",
+   "$E211",
+   "$E219",
+   "$E23F",
+   "$E257",
+   "$E264",
+   "$E26B",
+   "$E29D",
+   "$E2A0",
+   "$E2AD",
+   "$E2B4",
+   "$E2DC",
+   "$E30E",
+   "$E316",
+   "$E324",
+   "$E337",
+   "$E33D",
+   "$E37B",
+   "$E386",
+   "$E38B",
+   "$E391",
+   "$E394",
+   "$E3A2",
+   "$E3A8",
+   "$E3B9",
+   "$E3BF",
+   "$E3E2",
+   "$E421",
+   "$E422",
+   "$E453",
+   "$E455",
+   "$E4AD",
+   "$E4B6",
+   "$E4D3",
+   "$E4DA",
+   "$E4E0",
+   "$E4E2",
+   "$E4EB",
+   "$E500",
+   "$E505",
+   "$E50A",
+   "$E513",
+   "$E518",
+   "$E544",
+   "$E54D",
+   "$E555",
+   "$E560",
+   "$E566",
+   "$E56C",
+   "$E570",
+   "$E57C",
+   "$E582",
+   "$E58C",
+   "$E591",
+   "$E598",
+   "$E5A0",
+   "$E5AA",
+   "$E5B4",
+   "$E5B9",
+   "$E5CA",
+   "$E5CD",
+   "$E5E7",
+   "$E5F3",
+   "$E5FE",
+   "$E606",
+   "$E60F",
+   "$E632",
+   "$E63A",
+   "$E64A",
+   "$E650",
+   "$E654",
+   "$E65D",
+   "$E66F",
+   "$E672",
+   "$E674",
+   "$E682",
+   "$E684",
+   "$E690",
+   "$E691",
+   "$E693",
+   "$E697",
+   "$E699",
+   "$E69F",
+   "$E6A8",
+   "$E6B0",
+   "$E6B6",
+   "$E6CD",
+   "$E6DA",
+   "$E6ED",
+   "$E6F4",
+   "$E6F7",
+   "$E700",
+   "$E701",
+   "$E70B",
+   "$E716",
+   "$E72A",
+   "$E731",
+   "$E73D",
+   "$E73F",
+   "$E745",
+   "$E74C",
+   "$E759",
+   "$E762",
+   "$E773",
+   "$E77E",
+   "$E785",
+   "$E78B",
+   "$E792",
+   "$E7A8",
+   "$E7AA",
+   "$E7AD",
+   "$E7C0",
+   "$E7C8",
+   "$E7CB",
+   "$E7CE",
+   "$E7D4",
+   "$E7DC",
+   "$E7E3",
+   "$E7EA",
+   "$E7FE",
+   "$E805",
+   "$E80A",
+   "$E826",
+   "$E829",
+   "$E82D",
+   "$E832",
+   "$E847",
+   "$E84C",
+   "$E854",
+   "$E864",
+   "$E86A",
+   "$E871",
+   "$E874",
+   "$E87C",
+   "$E880",
+   "$E888",
+   "$E891",
+   "$E8A1",
+   "$E8A5",
+   "$E8B0",
+   "$E8B3",
+   "$E8B7",
+   "$E8C2",
+   "$E8CA",
+   "$E8CB",
+   "$E8CD",
+   "$E8D6",
+   "$E8EA",
+   "$E8F6",
+   "$E8FF",
+   "$E913",
+   "$E918",
+   "$E922",
+   "$E94D",
+   "$E956",
+   "$E958",
+   "$E965",
+   "$E967",
+   "$E981",
+   "$E98F",
+   "$E9A6",
+   "$E9AB",
+   "$E9BA",
+   "$E9BF",
+   "$E9C8",
+   "$E9D4",
+   "$E9E0",
+   "$E9F0",
+   "$E9FF",
+   "$EA07",
+   "$EA13",
+   "$EA1C",
+   "$EA24",
+   "$EA31",
+   "$EA5C",
+   "$EA61",
+   "$EA71",
+   "$EA79",
+   "$EA7B",
+   "$EA87",
+   "$EAA8",
+   "$EAAB",
+   "$EAB3",
+   "$EAC9",
+   "$EACB",
+   "$EACC",
+   "$EADC",
+   "$EAE0",
+   "$EAF0",
+   "$EAFB",
+   "$EB0D",
+   "$EB17",
+   "$EB26",
+   "$EB42",
+   "$EB48",
+   "$EB64",
+   "$EB6B",
+   "$EB76",
+   "$EC44",
+   "$EC4F",
+   "$EC58",
+   "$EC5B",
+   "$EC5E",
+   "$EC69",
+   "$EC72",
+   "$ED09",
+   "$ED0C",
+   "$ED11",
+   "$ED20",
+   "$ED2E",
+   "$ED36",
+   "$ED40",
+   "$ED50",
+   "$ED55",
+   "$ED5A",
+   "$ED66",
+   "$ED7A",
+   "$ED7D",
+   "$ED9F",
+   "$EDAD",
+   "$EDB0",
+   "$EDB2",
+   "$EDB9",
+   "$EDBE",
+   "$EDC7",
+   "$EDCC",
+   "$EDD6",
+   "$EDDD",
+   "$EDE6",
+   "$EDEB",
+   "$EDEF",
+   "$EDFE",
+   "$EE03",
+   "$EE06",
+   "$EE09",
+   "$EE13",
+   "$EE1B",
+   "$EE20",
+   "$EE30",
+   "$EE3E",
+   "$EE47",
+   "$EE56",
+   "$EE5A",
+   "$EE67",
+   "$EE80",
+   "$EE85",
+   "$EE8E",
+   "$EE97",
+   "$EEA0",
+   "$EEA9",
+   "$EEB3",
+   "$EEB6",
+   "$EEBB",
+   "$EEC8",
+   "$EED1",
+   "$EED7",
+   "$EEE6",
+   "$EEE7",
+   "$EEF2",
+   "$EEF6",
+   "$EEFC",
+   "$EF00",
+   "$EF06",
+   "$EF13",
+   "$EF2E",
+   "$EF31",
+   "$EF39",
+   "$EF3B",
+   "$EF4A",
+   "$EF54",
+   "$EF58",
+   "$EF59",
+   "$EF6D",
+   "$EF6E",
+   "$EF70",
+   "$EF7E",
+   "$EF90",
+   "$EF97",
+   "$EFA9",
+   "$EFB1",
+   "$EFC5",
+   "$EFCA",
+   "$EFCD",
+   "$EFD0",
+   "$EFDB",
+   "$EFE1",
+   "$EFF2",
+   "$EFF9",
+   "$F006",
+   "$F00D",
+   "$F012",
+   "$F014",
+   "$F017",
+   "$F028",
+   "$F04C",
+   "$F04D",
+   "$F062",
+   "$F070",
+   "$F077",
+   "$F07D",
+   "$F084",
+   "$F086",
+   "$F09C",
+   "$F0A4",
+   "$F0AA",
+   "$F0BB",
+   "$F12B",
+   "$F12F",
+   "$F13C",
+   "$F13E",
+   "$F14A",
+   "$F14E",
+   "$F155",
+   "$F157",
+   "$F166",
+   "$F173",
+   "$F18D",
+   "$F193",
+   "$F196",
+   "$F199",
+   "$F1A9",
+   "$F1AD",
+   "$F1B1",
+   "$F1B3",
+   "$F1B4",
+   "$F1B5",
+   "$F1B8",
+   "$F1CA",
+   "$F1D5",
+   "$F1DB",
+   "$F1DD",
+   "$F1F8",
+   "$F1FC",
+   "$F1FD",
+   "$F207",
+   "$F208",
+   "$F20E",
+   "$F216",
+   "$F22A",
+   "$F233",
+   "$F237",
+   "$F245",
+   "$F248",
+   "$F250",
+   "$F258",
+   "$F25F",
+   "$F262",
+   "$F26F",
+   "$F275",
+   "$F279",
+   "$F286",
+   "$F289",
+   "$F291",
+   "$F298",
+   "$F2BA",
+   "$F2BF",
+   "$F2C8",
+   "$F2E0",
+   "$F2EE",
+   "$F2F1",
+   "$F2F2",
+   "$F30D",
+   "$F30F",
+   "$F314",
+   "$F316",
+   "$F31F",
+   "$F32E",
+   "$F32F",
+   "$F333",
+   "$F33C",
+   "$F343",
+   "$F34A",
+   "$F351",
+   "$F359",
+   "$F362",
+   "$F384",
+   "$F38B",
+   "$F393",
+   "$F3AC",
+   "$F3AF",
+   "$F3B8",
+   "$F3C2",
+   "$F3D1",
+   "$F3D3",
+   "$F3D4",
+   "$F3D5",
+   "$F3F6",
+   "$F3FC",
+   "$F406",
+   "$F409",
+   "$F40F",
+   "$F41D",
+   "$F43A",
+   "$F440",
+   "$F446",
+   "$F45C",
+   "$F474",
+   "$F47D",
+   "$F483",
+   "$F49E",
+   "$F4A5",
+   "$F4AF",
+   "$F4B2",
+   "$F4BF",
+   "$F4F0",
+   "$F4F3",
+   "$F501",
+   "$F51C",
+   "$F51E",
+   "$F524",
+   "$F530",
+   "$F533",
+   "$F539",
+   "$F541",
+   "$F549",
+   "$F556",
+   "$F55D",
+   "$F56C",
+   "$F579",
+   "$F57D",
+   "$F5A9",
+   "$F5AE",
+   "$F5AF",
+   "$F5C1",
+   "$F5C7",
+   "$F5D1",
+   "$F5D2",
+   "$F5DA",
+   "$F5DD",
+   "$F5ED",
+   "$F5F1",
+   "$F5F4",
+   "$F605",
+   "$F624",
+   "$F633",
+   "$F63A",
+   "$F63F",
+   "$F642",
+   "$F654",
+   "$F657",
+   "$F659",
+   "$F65F",
+   "$F676",
+   "$F68D",
+   "$F68E",
+   "$F68F",
+   "$F69B",
+   "$F6A7",
+   "$F6BC",
+   "$F6CC",
+   "$F6DA",
+   "$F6DC",
+   "$F6DD",
+   "$F6E4",
+   "$F6ED",
+   "$F6FA",
+   "$F6FB",
+   "$F6FE",
+   "$F701",
+   "$F704",
+   "$F707",
+   "$F70A",
+   "$F70D",
+   "$F710",
+   "$F713",
+   "$F729",
+   "$F72C",
+   "$F74B",
+   "$F757",
+   "$F767",
+   "$F769",
+   "$F76A",
+   "$F781",
+   "$F7A5",
+   "$F7B7",
+   "$F7CF",
+   "$F7D0",
+   "$F7D7",
+   "$F7EA",
+   "$F7F7",
+   "$F80B",
+   "$F80C",
+   "$F80D",
+   "$F817",
+   "$F81E",
+   "$F821",
+   "$F82E",
+   "$F836",
+   "$F838",
+   "$F841",
+   "$F84A",
+   "$F864",
+   "$F867",
+   "$F86B",
+   "$F86E",
+   "$F875",
+   "$F8B5",
+   "$F8B7",
+   "$F8BE",
+   "$F8D0",
+   "$F8DC",
+   "$F8E1",
+   "$F8E2",
+   "$F8F7",
+   "$F8FE",
+   "$F92A",
+   "$F92C",
+   "$F969",
+   "$F988",
+   "$F98B",
+   "$F993",
+   "$F997",
+   "$F999",
+   "$F9AC",
+   "$F9BC",
+   "$F9C9",
+   "$F9D2",
+   "$F9D5",
+   "$F9DE",
+   "$F9E0",
+   "$F9F7",
+   "$FA10",
+   "$FA18",
+   "$FA1F",
+   "$FA44",
+   "$FA53",
+   "$FA5D",
+   "$FA60",
+   "$FA70",
+   "$FA86",
+   "$FA8A",
+   "$FA8D",
+   "$FAA3",
+   "$FAA9",
+   "$FABA",
+   "$FAC0",
+   "$FACE",
+   "$FAD6",
+   "$FAEB",
+   "$FB08",
+   "$FB2F",
+   "$FB33",
+   "$FB3A",
+   "$FB43",
+   "$FB48",
+   "$FB4A",
+   "$FB5C",
+   "$FB68",
+   "$FB72",
+   "$FB8B",
+   "$FB8E",
+   "$FB97",
+   "$FBA6",
+   "$FBAD",
+   "$FBAF",
+   "$FBB1",
+   "$FBC8",
+   "$FBCD",
+   "$FBE3",
+   "$FBF0",
+   "$FC09",
+   "$FC0C",
+   "$FC16",
+   "$FC2C",
+   "$FC30",
+   "$FC3F",
+   "$FC4E",
+   "$FC54",
+   "$FC57",
+   "$FC5E",
+   "$FC6A",
+   "$FC93",
+   "$FCB6",
+   "$FCB8",
+   "$FCBD",
+   "$FCCA",
+   "$FCD1",
+   "$FCDB",
+   "$FCE1",
+   "$FCE2",
+   "$FCEF",
+   "$FD02",
+   "$FD04",
+   "$FD0F",
+   "$FD15",
+   "$FD1A",
+   "$FD20",
+   "$FD27",
+   "$FD50",
+   "$FD53",
+   "$FD6C",
+   "$FD6E",
+   "$FD88",
+   "$FDA3",
+   "$FDDD",
+   "$FDEC",
+   "$FDF3",
+   "$FDF9",
+   "$FE00",
+   "$FE07",
+   "$FE18",
+   "$FE1A",
+   "$FE1C",
+   "$FE21",
+   "$FE25",
+   "$FE27",
+   "$FE2D",
+   "$FE34",
+   "$FE3C",
+   "$FE43",
+   "$FE47",
+   "$FE5E",
+   "$FE66",
+   "$FE72",
+   "$FE9A",
+   "$FE9D",
+   "$FEA3",
+   "$FEAE",
+   "$FEB6",
+   "$FEBC",
+   "$FED6",
+   "$FF07",
+   "$FF2E",
+   "$FF43",
+   "$FF48",
+   "$FF58",
+   "$FF5B",
+   "$FF5E",
+   "$FF6E",
+   "$FF81",
+   "$FF84",
+   "$FF87",
+   "$FF8A",
+   "$FF8D",
+   "$FF90",
+   "$FF93",
+   "$FF96",
+   "$FF99",
+   "$FF9C",
+   "$FF9F",
+   "$FFA2",
+   "$FFA5",
+   "$FFA8",
+   "$FFAB",
+   "$FFAE",
+   "$FFB1",
+   "$FFB4",
+   "$FFB7",
+   "$FFBA",
+   "$FFBD",
+   "$FFC0",
+   "$FFC3",
+   "$FFC6",
+   "$FFC9",
+   "$FFCC",
+   "$FFCF",
+   "$FFD2",
+   "$FFD5",
+   "$FFD8",
+   "$FFDB",
+   "$FFDE",
+   "$FFE1",
+   "$FFE4",
+   "$FFE7",
+   "$FFEA",
+   "$FFED",
+   "$FFF0",
+   "$FFF3"
+  ],
+  "ranges": [
+   [
+    "$A38A",
+    "$A78B"
+   ],
+   [
+    "$A7AE",
+    "$ACFC"
+   ],
+   [
+    "$AD1E",
+    "$AEA8"
+   ],
+   [
+    "$AEAD",
+    "$B1A5"
+   ],
+   [
+    "$B1AA",
+    "$B9BC"
+   ],
+   [
+    "$B9EA",
+    "$BAF9"
+   ],
+   [
+    "$BAFE",
+    "$BDB3"
+   ],
+   [
+    "$BDC2",
+    "$BF11"
+   ],
+   [
+    "$BF71",
+    "$BFBF"
+   ],
+   [
+    "$BFED",
+    "$C000"
+   ],
+   [
+    "$E000",
+    "$E08D"
+   ],
+   [
+    "$E097",
+    "$E147"
+   ],
+   [
+    "$E156",
+    "$E2E0"
+   ],
+   [
+    "$E30E",
+    "$E33E"
+   ],
+   [
+    "$E37B",
+    "$E3BA"
+   ],
+   [
+    "$E3BF",
+    "$E447"
+   ],
+   [
+    "$E453",
+    "$E45F"
+   ],
+   [
+    "$E4AD",
+    "$E4B7"
+   ],
+   [
+    "$E4D3",
+    "$E4EC"
+   ],
+   [
+    "$E500",
+    "$E599"
+   ],
+   [
+    "$E5A0",
+    "$E8DA"
+   ],
+   [
+    "$E8EA",
+    "$EA12"
+   ],
+   [
+    "$EA13",
+    "$EB79"
+   ],
+   [
+    "$EC44",
+    "$EC78"
+   ],
+   [
+    "$ED09",
+    "$F0BD"
+   ],
+   [
+    "$F12B",
+    "$FD10"
+   ],
+   [
+    "$FD15",
+    "$FD30"
+   ],
+   [
+    "$FD50",
+    "$FD9B"
+   ],
+   [
+    "$FDA3",
+    "$FEC2"
+   ],
+   [
+    "$FED6",
+    "$FF41"
+   ],
+   [
+    "$FF43",
+    "$FF80"
+   ],
+   [
+    "$FF81",
+    "$FFF6"
+   ]
   ]
  },
  "chargen": {
