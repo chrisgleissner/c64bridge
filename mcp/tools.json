@@ -607,7 +607,7 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files, composes music, and runs verification captures.",
-      "description": "Play any music file (op play). SID control, composition, SIDWave conversion, audio analysis.",
+      "description": "Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, audio analysis.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1933,7 +1933,7 @@
     {
       "name": "c64_graphics",
       "title": "Captures frames, renders PETSCII text or art, previews sprites, and displays bitmap images from one tool.",
-      "description": "Grouped entry point for frame capture and graphics rendering workflows.",
+      "description": "PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host sprite sheets to C64 asset files offline, or render PETSCII, sprites, and bitmaps.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3661,7 +3661,7 @@
     {
       "name": "c64_debug",
       "title": "Manage breakpoints, inspect registers, and step through code on the VICE backend.",
-      "description": "Grouped entry point for VICE debugger operations (breakpoints, registers, stepping).",
+      "description": "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. VICE breakpoints, registers, and stepping.",
       "inputSchema": {
         "type": "object",
         "properties": {

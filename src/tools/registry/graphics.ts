@@ -458,7 +458,7 @@ export const graphicsModuleGroup = defineToolModule({
     {
       name: "c64_graphics",
       operationPlatforms: { capture_frame: ["c64u", "vice"], record: ["c64u"], capture_sequence: ["c64u", "vice"] },
-      description: "Grouped entry point for frame capture and graphics rendering workflows.",
+      description: "PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host sprite sheets to C64 asset files offline, or render PETSCII, sprites, and bitmaps.",
       summary: "Captures frames, renders PETSCII text or art, previews sprites, and displays bitmap images from one tool.",
       inputSchema: discriminatedUnionSchema({
         description: "Graphics operations.",

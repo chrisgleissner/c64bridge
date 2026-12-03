@@ -522,7 +522,7 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 
 #### c64_debug
 
-Grouped entry point for VICE debugger operations (breakpoints, registers, stepping).
+Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. VICE breakpoints, registers, and stepping.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -586,7 +586,7 @@ Grouped entry point for sprite/charset extraction, memory dumps, filesystem stat
 
 #### c64_graphics
 
-Grouped entry point for frame capture and graphics rendering workflows.
+PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64 or VICE. Convert host sprite sheets to C64 asset files offline, or render PETSCII, sprites, and bitmaps.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -695,7 +695,7 @@ Switch the active backend between C64U/U64 hardware, U2-family cartridges, and t
 
 #### c64_sound
 
-Play any music file (op play). SID control, composition, SIDWave conversion, audio analysis.
+Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, audio analysis.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
