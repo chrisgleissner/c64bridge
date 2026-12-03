@@ -1175,7 +1175,7 @@ export const debugModuleGroup = defineToolModule({
     {
       name: "c64_debug",
       description: "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.",
-      summary: "Diagnoses crashes on Ultimate hardware or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
+      summary: "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
       inputSchema: discriminatedUnionSchema({
         description: "Available debugger operations.",
         variants: debugOperationSchemas.map((schema) => schema.jsonSchema),

@@ -695,7 +695,7 @@ Switch the active backend between C64U/U64 hardware, U2-family cartridges, and t
 
 #### c64_sound
 
-Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). Render music to WAV offline. SID control, composition, SIDWave conversion, audio analysis.
+Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, WAV rendering, audio analysis.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -749,7 +749,7 @@ Grouped entry point for starting and stopping Ultimate streaming sessions.
 
 #### c64_system
 
-Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the visible menu's text and colours (needs firmware support) on C64U/U64 or U2.
+Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the visible menu's characters and colours (needs firmware support) on C64U/U64 or U2.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -294,7 +294,7 @@ export const soundModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_sound",
-      description: "Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). Render music to WAV offline. SID control, composition, SIDWave conversion, audio analysis.",
+      description: "Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, WAV rendering, audio analysis.",
       summary: "Adjusts SID registers, plays files, composes music, and runs verification captures.",
       inputSchema: discriminatedUnionSchema({
         description: "Sound operations.",

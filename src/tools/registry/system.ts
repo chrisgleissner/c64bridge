@@ -170,7 +170,7 @@ export const systemModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_system",
-      description: "Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the visible menu's text and colours (needs firmware support) on C64U/U64 or U2.",
+      description: "Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the visible menu's characters and colours (needs firmware support) on C64U/U64 or U2.",
       summary: "Manages machine state (pause, reset, power), the Ultimate menu, and background tasks.",
       inputSchema: discriminatedUnionSchema({
         description: "System operations.",

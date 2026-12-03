@@ -607,7 +607,7 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files, composes music, and runs verification captures.",
-      "description": "Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). Render music to WAV offline. SID control, composition, SIDWave conversion, audio analysis.",
+      "description": "Play supported music files (op play, host file in inputPath). Validate SIDWave scores offline (op validate). SID control, composition, SIDWave conversion, WAV rendering, audio analysis.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1705,7 +1705,7 @@
     {
       "name": "c64_system",
       "title": "Manages machine state (pause, reset, power), the Ultimate menu, and background tasks.",
-      "description": "Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the visible menu's text and colours (needs firmware support) on C64U/U64 or U2.",
+      "description": "Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the visible menu's characters and colours (needs firmware support) on C64U/U64 or U2.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3660,7 +3660,7 @@
     },
     {
       "name": "c64_debug",
-      "title": "Diagnoses crashes on Ultimate hardware or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
+      "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
       "description": "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.",
       "inputSchema": {
         "type": "object",
