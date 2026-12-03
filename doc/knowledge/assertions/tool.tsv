@@ -489,3 +489,7 @@ TOOL-889	design	bridge	src:BRIDGE:src/mcp-server.ts:65 ; test:test/mcpServerHttp
 TOOL-890	design	bridge	src:BRIDGE:scripts/update-readme.ts:460	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-105	design	bridge	src:BRIDGE:src/tools/registry/program.ts:41 ; src:BRIDGE:src/tools/registry/config.ts:120-123	2026-12-03	the machine profile is an argument of run_prg only (not upload_run_asm); the Ultimate backend scope is not tested
 TOOL-106	test	bridge	src:BRIDGE:src/tools/registry/graphics.ts:218-285 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	capture_frame, capture_sequence: c64u and vice; record: c64u
+TOOL-891	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	moved from VIC-156; covered by test/spriteDisplayPointer.test.mjs and test/hard06W2P3.test.mjs
+TOOL-892	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	moved from VIC-157; covered by test/spriteDisplayPointer.test.mjs and test/hard06W2P3.test.mjs
+TOOL-893	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	moved from VIC-158; covered by test/spriteDisplayPointer.test.mjs and test/hard06W2P3.test.mjs
+TOOL-894	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	moved from VIC-159; covered by test/spriteDisplayPointer.test.mjs and test/hard06W2P3.test.mjs

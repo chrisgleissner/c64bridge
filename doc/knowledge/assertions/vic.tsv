@@ -154,7 +154,7 @@ VIC-152	calc	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52	2026-12-03
 VIC-153	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	1 free cycle (cycle 11) plus 6 write-only cycles counted from the PAL cycle table
 VIC-154	reference	any	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.10	2026-12-03	
 VIC-155	reference	any	ref:VIC-AUG:3.4 ; ref:VIC-AUG:3.8.1	2026-12-03	
-VIC-156	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
-VIC-157	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
-VIC-158	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
-VIC-159	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
+VIC-156	retired	bridge		2026-12-03	moved to TOOL-891
+VIC-157	retired	bridge		2026-12-03	moved to TOOL-892
+VIC-158	retired	bridge		2026-12-03	moved to TOOL-893
+VIC-159	retired	bridge		2026-12-03	moved to TOOL-894

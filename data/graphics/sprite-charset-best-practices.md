@@ -257,10 +257,10 @@ await callTool("c64_graphics", {
 
 The tool (this is C64 Bridge behaviour; the tool belongs to the TOOL domain):
 
-- Accepts exactly 63 sprite bytes (base64, hex or array) and pads them to a 64-byte block <!-- A:VIC-156 -->
-- Reads `$DD00`, `$D010-$D01C` and `$D018` to find the active screen and VIC bank, writes the block into RAM (default: bank base + $2000 + 64 × index, falling back to $3000 and then $0800 when that overlaps screen, charset or bitmap; the `dataAddress` argument overrides it) and writes the pointer at screen + $03F8 + index <!-- A:VIC-157 -->
-- Sets X, Y, the X MSB in `$D010`, the enable bit in `$D015`, the multicolour bit in `$D01C` and the colour in `$D027 + index` <!-- A:VIC-158 -->
-- Returns structured metadata (addresses, register values) for follow-up operations <!-- A:VIC-159 -->
+- Accepts exactly 63 sprite bytes (base64, hex or array) and pads them to a 64-byte block <!-- A:TOOL-891 -->
+- Reads `$DD00`, `$D010-$D01C` and `$D018` to find the active screen and VIC bank, writes the block into RAM (default: bank base + $2000 + 64 × index, falling back to $3000 and then $0800 when that overlaps screen, charset or bitmap; the `dataAddress` argument overrides it) and writes the pointer at screen + $03F8 + index <!-- A:TOOL-892 -->
+- Sets X, Y, the X MSB in `$D010`, the enable bit in `$D015`, the multicolour bit in `$D01C` and the colour in `$D027 + index` <!-- A:TOOL-893 -->
+- Returns structured metadata (addresses, register values) for follow-up operations <!-- A:TOOL-894 -->
 
 ### Memory Safety
 
