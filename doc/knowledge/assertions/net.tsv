@@ -1,0 +1,2 @@
+id	method	targets	evidence	checked	note
+NET-001	source	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:449-468 ; src:1541U:software/io/acia/modem.cc:114-144	2026-12-03	port 64 socket DMA server and the modem listener (pilot-local ID)

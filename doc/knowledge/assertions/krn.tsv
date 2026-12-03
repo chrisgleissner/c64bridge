@@ -1,0 +1,2 @@
+id	method	targets	evidence	checked	note
+KRN-001	rom	c64	rom:KERNAL-03:$F69D ; rom:KERNAL-03:$FDDD-$FDF0 ; rom:KERNAL-03:$EA31	2026-12-03	UDTIM increments $A2,$A1,$A0; IRQ routine at $EA31 calls $FFEA; CIA1 timer A is loaded with $4295 (NTSC, $02A6=0) or $4025 (PAL): 1022727/17045 and 985248/16421 are about 60.0 Hz

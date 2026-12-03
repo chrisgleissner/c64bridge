@@ -1,0 +1,2 @@
+id	method	targets	evidence	checked	note
+REST-001	reference	u64,u64e2,c64u	ref:U-DOCS:api/api_calls.rst:265 ; src:1541U:software/api/route_configs.cc:415	2026-12-03	pilot-local ID; also RAM-only statement from route_configs.cc:241,331

@@ -61,7 +61,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
 ### MODERN budget
-- A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks 40 ms: never read the network inside the frame loop (`c64://ultimate/networking`).
+- A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks 40 ms on firmware 3.15a (master answers at once since 2026-12-03): never read the network inside the frame loop (`c64://ultimate/networking`). <!-- A:UCI-142 A:UCI-143 -->
 - Turbo raises only the CPU clock; VIC-II, SID and CIA keep C64 timing, so a frame still lasts 19,656 PHI2 cycles (PAL). Settings and registers: `c64://ultimate/hardware`.
 - CPU cycles per PAL frame, RAM-only loop (bench):
 
@@ -131,7 +131,7 @@ Check: sprite shape addresses must be multiples of 64 and pointer value (addr-ba
 - One header file/module (`reu_layout`) defines all REU offsets and sizes. First block carries magic, version, per-block CRC; check at boot, abort loudly on mismatch (stale or empty REU looks like valid data).
 - Keep each DMA inside one 512 KB-aligned REU block: VICE increments only the low 19 address bits during a transfer and wraps to the block start (`src/c64/cart/reu.c:1085-1093`). A length register of 0 transfers 65,536 bytes (`reu.c:1534`); guard against it. One 256-byte fetch costs 256 PHI2 cycles at 1 MHz.
 - An IRQ that touches REU registers must save and restore them if the main loop also uses REU. Register map, loading paths (UCI load, stash stub) and pitfalls: `c64://ultimate/reu`.
-- The host can write at most the 64 KB C64 address space with one `machine:writemem` (measured); larger data reaches the REU through a UCI file load in the game or the REU preload. The preload runs once per firmware start, not on a C64 reset (`1541ultimate@700c7f2fa:software/io/c64/reu_preloader.cc:58-77`).
+- The host can write at most the 64 KB C64 address space with one `machine:writemem` (measured); larger data reaches the REU through a UCI file load in the game or the REU preload. The preload runs once per firmware start, not on a C64 reset (`1541ultimate@8094c1661:software/io/c64/reu_preloader.cc:57-80`).
 
 ### D. Disk-based RPG / adventure (AUTHENTIC)
 Resident engine `$0900-$4FFF`; text and data banks loaded on demand from disk into a fixed window (for example `$5000-$9FFF`), with a fastloader (toolchain section 4); the save game is one small file; a RAM table maps each bank to its file name. On MODERN, REU fetches replace the disk loads.
@@ -140,6 +140,6 @@ Resident engine `$0900-$4FFF`; text and data banks loaded on demand from disk in
 1. Target stated; features detected with a fallback message (MODERN) or absent (AUTHENTIC).
 2. Memory map in one include file, build asserts on overlaps; VIC bank, `$01` play state, vectors and NMI decided.
 3. IRQ list: lines, order, who acknowledges `$D019`, music line, no entry closer than the worst-case handler time; double-buffered hand-over to the main loop.
-4. State machine with init/update/exit; hi-score and settings persistence designed up front (disk file or UCI file write).
+4. State machine with init/update/exit; hi-score and settings persistence designed up front (disk file or UCI file write; on a USB drive keep each UCI `WRITE_DATA` to 508 data bytes or fewer, see `c64://ultimate/uci`). <!-- A:UCI-118 -->
 5. Frame budget measured on NTSC timing (authentic) or independent of CPU speed (modern); PAL and NTSC both tested (VICE: set the machine model).
 6. Loader/packer plan (single PRG, multipart, cartridge, REU preload), golden checksum per build; logic tested in VICE, then a hardware gate with a captured frame per milestone.

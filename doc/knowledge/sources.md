@@ -11,6 +11,7 @@ evidence stays reproducible.
 |---|---|---|
 | `1541U` | GideonZ/1541ultimate (firmware and gateware of U2 family, U64 family, C64U) | `8094c1661e492b82603607576c771bbf354ca039` (2026-12-03) |
 | `1541U-700C` | same repository, revision cited by documents written before 2026-12-03 | `700c7f2fab0b7d52da418d21f0c2e65e99725805` (2026-11-13) |
+| `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
 | `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`) | 0.10.0 |
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
@@ -44,3 +45,4 @@ where the images are installed.
 | `6581-DS` | MOS 6581 SID data sheet, 1982 | |
 | `6526-DS` | MOS 6526 CIA data sheet, 1982 | |
 | `6510-DS` | MOS 6510 data sheet, 1982 | |
+| `UCI-SDK` | barryw/ultimate-uci-sdk, third-party SDK for UCI; cited only for its licence | GitHub API `license.spdx_id` = MIT, read 2026-12-03 (pushed 2026-10-25) |

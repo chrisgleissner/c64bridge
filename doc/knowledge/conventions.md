@@ -12,8 +12,9 @@ status, a tool behaviour. A table row, a list item or a sentence can be one
 assertion; a compound sentence whose parts have different evidence is split
 into several.
 
-Each substantive assertion carries an ID marker at the end of the line that
-holds it:
+Write one assertion per line (a line break inside a paragraph does not change
+the rendered text). Each substantive assertion carries an ID marker at the end
+of the line that holds it; in a table row the marker follows the closing pipe:
 
 ```markdown
 | `$DF1D` | Identification `$C9` | Command byte | <!-- A:UCI-004 -->
@@ -34,6 +35,12 @@ Bit 3 ERROR is set by PUSH_CMD while STATE is not idle. <!-- A:UCI-011 A:UCI-012
 - Moving or rewording text without changing its meaning keeps the ID. A change
   of meaning gets a new ID and retires the old one.
 
+An auditor creates IDs only in the domains whose registry files it owns. A
+fact from another domain first reuses an existing ID of that domain when the
+same fact is registered there; otherwise it gets an ID of the owning domain's
+next free number after the owner has finished, or, during parallel work, an ID
+in the auditor's own domain.
+
 Domains: `CPU` 6510 instructions and timing, `MEM` memory map and banking,
 `VIC`, `SID`, `CIA`, `IO` other I/O and expansion port, `KRN` KERNAL, `BAS`
 BASIC, `PET` PETSCII, screen codes and character sets, `DRV` drives, IEC and
@@ -53,7 +60,7 @@ toolchains, `SWV` SIDWAVE.
 |---|---|
 | `id` | `UCI-011` (without `A:`) |
 | `method` | how the assertion is verified (table below) |
-| `targets` | comma-separated: `c64` (stock C64/C64C), `c64u`, `u64` (U64 and Elite MK1), `u64e2`, `u2` (U2, U2+, U2+L), `vice`, `bridge` (C64 Bridge behaviour), `any` |
+| `targets` | comma-separated: `c64` (stock C64/C64C), `c64u`, `u64` (U64 and Elite MK1), `u64e2`, `u2` (U2, U2+, U2+L), `vice`, `bridge` (C64 Bridge behaviour), `any`; a target may name the firmware the fact is limited to: `u64@3.15a`, `c64u@1.2.1`, `u64@master` (public master after 3.15a) |
 | `evidence` | evidence codes separated by ` ; ` (section 3) |
 | `checked` | date of the last check, `YYYY-MM-DD`; for `physical` also the target and firmware: `2026-12-03 u64 3.15a/1.50` |
 | `note` | limitation or scope, empty when none |
@@ -73,6 +80,11 @@ Methods, strongest first. Record the strongest method actually used.
 | `unverified` | no evidence yet; the Markdown must say "not verified" at the assertion |
 | `retired` | the ID is withdrawn |
 
+When sources disagree: an observation on a named device and firmware decides
+what that firmware does; source of the revision that firmware was built from
+comes next; official documentation follows; secondary publications last. Name
+the disagreement in the note and in the document when a reader could meet it.
+
 Not evidence: another C64 Bridge document, a mock, a successful API call
 without a check of its effect, a skipped test, AI-generated text, a forum post
 (a forum post may point to evidence).
@@ -88,6 +100,9 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `hil:<case>` | `hil:knowledge/uci-identify` | HIL case; its report holds the observation |
 | `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional; tests are found from their ID tags |
 | `issue:<n>` | `issue:265` | GitHub issue that holds the measurement or report |
+| `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit |
+| `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; the note gives the formula |
+| `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists it until it is measured again |
 
 ## 4. Writing an assertion
 

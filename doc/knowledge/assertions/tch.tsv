@@ -1,0 +1,2 @@
+id	method	targets	evidence	checked	note
+TCH-001	unverified	any		2026-12-03	cc65 PETSCII string literal behaviour; no registered source (pilot-local ID)

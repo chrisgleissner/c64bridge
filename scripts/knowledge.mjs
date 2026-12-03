@@ -148,6 +148,16 @@ export function scanTestSource(text) {
 }
 
 // ---------- registry and evidence validation ----------
+/** Maps the product string of GET /v1/info to a registry target. */
+export function productTarget(product = "") {
+  const p = String(product).toLowerCase();
+  if (p.includes("c64 ultimate")) return "c64u";
+  if (p.includes("64-ii") || p.includes("elite ii")) return "u64e2";
+  if (p.includes("ultimate 64")) return "u64";
+  if (p.includes("ultimate")) return "u2";
+  return undefined;
+}
+
 export function checkEvidenceCode(code, ctx) {
   const { sources, ledgerTs, hilCases, fileExists } = ctx;
   const kind = code.split(":")[0];
@@ -181,6 +191,15 @@ export function checkEvidenceCode(code, ctx) {
     }
     case "issue":
       return /^issue:\d+$/.test(code) ? null : "issue: code must be issue:<number>";
+    case "git": {
+      const m = /^git:([^:]+):([0-9a-f]{7,40})(?:\.\.([^\s:]+))?$/.exec(code);
+      if (!m) return "git: code must be git:<SOURCE>:<commit>[..<tag or commit>]";
+      return sources.src.has(m[1]) ? null : `source "${m[1]}" is not in doc/knowledge/sources.md`;
+    }
+    case "calc":
+      return /^calc:[A-Z]+-\d+[a-z]?(?:,[A-Z]+-\d+[a-z]?)*$/.test(code) ? null : "calc: code must be calc:<ID>[,<ID>...]";
+    case "legacy":
+      return /^legacy:\d{4}-\d{2}-\d{2}$/.test(code) && validDate(code.slice(7)) ? null : "legacy: code must be legacy:YYYY-MM-DD";
     default:
       return `unknown evidence code "${code}"`;
   }
@@ -195,8 +214,8 @@ export function checkRegistryRow(row, file, ctx) {
   else if (path.basename(file, ".tsv") !== idm[1].toLowerCase()) e(`ID domain ${idm[1]} does not match registry file ${path.basename(file)}`);
   if (!METHODS.includes(row.method)) { e(`invalid method "${row.method}" (one of ${METHODS.join(", ")})`); return errors; }
   if (row.method === "retired") return errors;
-  const targets = row.targets.split(",").map((t) => t.trim());
-  if (!row.targets || targets.some((t) => !TARGETS.includes(t))) e(`invalid targets "${row.targets}" (comma-separated from ${TARGETS.join(", ")})`);
+  const targets = row.targets.split(",").map((t) => t.trim().split("@")[0]);
+  if (!row.targets || targets.some((t) => !TARGETS.includes(t))) e(`invalid targets "${row.targets}" (comma-separated from ${TARGETS.join(", ")}, optionally <target>@<firmware>)`);
   const codes = row.evidence ? row.evidence.split(" ; ").map((c) => c.trim()).filter(Boolean) : [];
   if (["source", "rom", "reference", "physical"].includes(row.method) && codes.length === 0) e(`method ${row.method} needs evidence`);
   for (const c of codes) { const m = checkEvidenceCode(c, ctx); if (m) e(`evidence "${c}": ${m}`); }
@@ -320,8 +339,9 @@ export function computeStatus(ctx, model, opts = {}) {
     const lrow = [...ledger].reverse().find((r) => (r.assertions ?? []).includes(row.id));
     const day = lrow?.ts ?? date;
     const reasons = [];
+    if (!lrow && !/\b(ledger|hil|issue):/.test(row.evidence)) reasons.push("measurement has no retained evidence (legacy); re-measure and record a ledger row");
     if (day && (parseDay(today) - parseDay(day)) / 86400000 > staleDays) reasons.push(`checked ${day}, older than ${staleDays} days`);
-    if (opts.deviceInfo) {
+    if (opts.deviceInfo && productTarget(opts.deviceInfo.product) === target) {
       const dev = opts.deviceInfo;
       const [fwv, corev] = (fw ?? "").split("/");
       const ref = { product: lrow?.product, firmware: lrow?.firmware ?? fwv, core: lrow?.core ?? corev, fpga: lrow?.fpga };

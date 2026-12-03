@@ -1,0 +1,2 @@
+id	method	targets	evidence	checked	note
+CPU-001	unverified	c64,u64,u64e2,c64u		2026-12-03	6502 indexed stores perform an extra read cycle; no registered source covers it (pilot-local ID, domain numbering to be reconciled)

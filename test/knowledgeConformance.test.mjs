@@ -136,7 +136,26 @@ test("status: stale physical rows and device version mismatch", () => {
   const { model } = runCheck(ctx);
   assert.equal(computeStatus(ctx, model, { today: "2026-12-03", staleDays: 180 }).stale.length, 1);
   assert.equal(computeStatus(ctx, model, { today: "2026-02-01", staleDays: 180 }).stale.length, 0);
-  const s = computeStatus(ctx, model, { today: "2026-02-01", staleDays: 180, deviceInfo: { firmware_version: "3.16", core_version: "1.50" } });
+  const s = computeStatus(ctx, model, { today: "2026-02-01", staleDays: 180, deviceInfo: { product: "Ultimate 64 Elite", firmware_version: "3.16", core_version: "1.50" } });
   assert.ok(s.stale[0].reasons[0].includes("firmware evidence 3.15a vs device 3.16"));
   assert.deepEqual(s.unprotected, [{ id: "UCI-001", method: "physical" }]);
+  // A device of another model does not make the row stale.
+  const other = computeStatus(ctx, model, { today: "2026-02-01", staleDays: 180, deviceInfo: { product: "C64 Ultimate", firmware_version: "1.2.1" } });
+  assert.equal(other.stale.length, 0);
+});
+
+test("status: a measurement without retained evidence is reported", () => {
+  const ctx = repo({ registry: reg(["UCI-001\tphysical\tu64\tlegacy:2026-11-20\t2026-11-20 u64 3.15a/1.50\t"]) });
+  assert.deepEqual(messages(ctx), []);
+  const s = computeStatus(ctx, runCheck(ctx).model, { today: "2026-12-03", staleDays: 180 });
+  assert.ok(s.stale[0].reasons[0].includes("no retained evidence"));
+});
+
+test("check: git, calc and legacy evidence codes and firmware-qualified targets", () => {
+  const ok = repo({ registry: reg(["UCI-001\tsource\tu64@3.15a,c64u@1.2.1\tgit:1541U:8596576fc..v3.15a ; calc:UCI-001\t2026-12-03\t"]) });
+  assert.deepEqual(messages(ok), []);
+  for (const bad of ["git:1541U:zz", "git:NOPE:8596576fc", "calc:uci-1", "legacy:2026-13-01"]) {
+    const ctx = repo({ registry: reg([`UCI-001\tsource\tu64\t${bad}\t2026-12-03\t`]) });
+    expectError(ctx, new RegExp(bad.replace(/[.$]/g, "\\$&")));
+  }
 });

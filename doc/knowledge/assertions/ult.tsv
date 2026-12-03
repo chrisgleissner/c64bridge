@@ -1,0 +1,2 @@
+id	method	targets	evidence	checked	note
+ULT-001	unverified	u64,u64e2,c64u		2026-12-03	whether the CIA 1 based jiffy rate is unchanged at turbo speeds is not verified (pilot-local ID)
