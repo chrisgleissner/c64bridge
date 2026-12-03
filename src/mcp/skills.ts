@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { stripAssertionMarkers } from "../assertionMarkers.js";
 
 /**
  * Skill catalogue. Skills (`.github/skills/<name>/SKILL.md` plus optional supporting files) hold the
@@ -274,7 +275,7 @@ function buildSkill(directory: string, skillDir: string, diagnostics: SkillDiagn
       }
       frontmatter = parseFrontmatter(text);
       validateFrontmatter(frontmatter, directory);
-      bytes = new TextEncoder().encode(rewriteSkillPaths(text));
+      bytes = new TextEncoder().encode(stripAssertionMarkers(rewriteSkillPaths(text)));
     }
     files.set(relPath, { uri, path: abs, mimeType: relPath === "SKILL.md" ? "text/markdown" : mimeTypeFor(relPath), bytes, digest: sha256(bytes) });
   }

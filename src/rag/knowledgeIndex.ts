@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CANONICAL_KNOWLEDGE_RESOURCE_URIS, PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./resourceUris.js";
+import { stripAssertionMarkers } from "../assertionMarkers.js";
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -1002,7 +1003,7 @@ export function readKnowledgeResource(
   }
 
   const fullPath = join(projectRoot, resource.relativePath);
-  const text = readFileSync(fullPath, "utf-8");
+  const text = stripAssertionMarkers(readFileSync(fullPath, "utf-8"));
 
   return {
     uri,

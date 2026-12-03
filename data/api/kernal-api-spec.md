@@ -6,7 +6,7 @@
 
 ## Use of Low Memory ($0000–$03FF)
 
-The KERNAL relies on the [low memory region](./memory/low-memory-map.md) for all I/O and interrupt control. It shares this space with BASIC.
+The KERNAL relies on the [low memory region](../memory/low-memory-map.md) for all I/O and interrupt control. It shares this space with BASIC.
 
 | Range | Purpose | Key Variables / Vectors |
 |:------|:---------|:------------------------|

@@ -6,7 +6,7 @@
 
 ## Use of Low Memory ($0000–$03FF)
 
-BASIC uses the [low memory area](./memory/low-memory-map.md) for program management, variable tracking, and floating-point math, with temporary overlap of certain KERNAL variables. It shares this space with the Kernal.
+BASIC uses the [low memory area](../memory/low-memory-map.md) for program management, variable tracking, and floating-point math, with temporary overlap of certain KERNAL variables. It shares this space with the Kernal.
 
 | Range | Purpose | Key Variables / Pointers |
 |:------|:---------|:-------------------------|

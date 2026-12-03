@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { EmbeddingIndexFile, EmbeddingRecord, RagLanguage } from "./types.js";
 import fsSync from "node:fs";
 import { EmbeddingModel } from "./embeddings.js";
+import { stripAssertionMarkers } from "../assertionMarkers.js";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ASSET_ROOT = process.env.C64BRIDGE_ASSET_ROOT ? path.resolve(process.env.C64BRIDGE_ASSET_ROOT) : PACKAGE_ROOT;
@@ -698,7 +699,7 @@ export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basic
       absoluteFile.startsWith(SIDWAVE_EXAMPLES_DIR + path.sep);
 
     if (isDocFile) {
-      const chunks = chunkMarkdownSections(text, source.file);
+      const chunks = chunkMarkdownSections(stripAssertionMarkers(text), source.file);
       for (const chunk of chunks) {
         const analysis = analyzeText(chunk.text);
         const category = decideCategory(analysis, path.extname(source.file), source.root);
