@@ -1,0 +1,37 @@
+id	method	targets	evidence	checked	note
+PET-001	test	any	src:VICE:src/vicii/vicii-color.c:200-217	2026-12-03	levels of the default Colodore palette; 6569R1 and 6567R56A have five levels (vicii-color.c:177-196)
+PET-002	design	bridge	src:BRIDGE:src/tools/graphics.ts:745-760	2026-12-03	presets and thresholds are recommendations; PET-004 is derived from PET-001 levels
+PET-003	test	bridge	src:BRIDGE:src/tools/graphics.ts:745-760	2026-12-03	presets and thresholds are recommendations; PET-004 is derived from PET-001 levels
+PET-004	test	any	calc:PET-001	2026-12-03	level difference of the table values; thresholds are a recommendation
+PET-005	reference	c64	ref:VIC-AUG:2.4.1 ; ref:MAP64:location 1	2026-12-03	
+PET-006	reference	c64	ref:VIC-AUG:2.4.1 ; ref:MAP64:location 1	2026-12-03	
+PET-007	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-008	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-009	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-010	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-011	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-012	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-013	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-014	test	c64	rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$E7D4-$E7E3 ; rom:KERNAL-03:$E691-$E693	2026-12-03	screen output routine executed in the 6502 emulator for every code; also observed in VICE
+PET-015	design	bridge	src:BRIDGE:src/rag/resourceUris.ts:55	2026-12-03	the resource c64://graphics/character-set serves character-set.csv
+PET-016	design	bridge	src:BRIDGE:src/tools/graphics.ts:745-760	2026-12-03	presets and thresholds are recommendations; PET-004 is derived from PET-001 levels
+PET-017	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-018	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-019	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-020	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-021	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-022	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-023	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-024	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-025	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-026	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-027	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-028	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-029	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-030	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-031	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-032	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-033	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-034	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-035	test	c64	rom:CHARGEN:$0000-$0FFF ; rom:KERNAL-03:$E716-$E73F	2026-12-03	glyph shapes compared by eye with the Unicode names; codes via the KERNAL conversion
+PET-036	design	bridge	src:BRIDGE:src/tools/graphics.ts:745-760	2026-12-03	presets and thresholds are recommendations; PET-004 is derived from PET-001 levels

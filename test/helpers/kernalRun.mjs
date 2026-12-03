@@ -10,10 +10,10 @@ export const romAvailable = () => fs.existsSync(kernalPath());
 export const loadKernal = (name) => fs.readFileSync(kernalPath(name));
 
 /** A machine with the KERNAL at $E000 and cursor state for a 40-column screen at $0400 (cursor at row 0, column 0). */
-function machine(rom, io = {}) {
+function machine(rom, io = {}, fill = 0xff) {
   const mem = new Uint8Array(65536);
   mem.set(rom, 0xe000);
-  mem.fill(0xff, 0x400, 0x800); // sentinel: $FF is never drawn by the output routine
+  mem.fill(fill, 0x400, 0x800); // sentinel; callers retry with another value because a drawn code can equal it
   const ioWrites = [];
   const cpu = new Cpu6502(mem, {
     write(address, value) { if (address >= 0xd000 && address < 0xe000) ioWrites.push({ address, value }); },
@@ -31,7 +31,11 @@ function machine(rom, io = {}) {
  * `state` may preset: reverse ($C7), quote ($D4), insert ($D8), column ($D3), row ($D6).
  */
 export function screenOutput(rom, code, state = {}) {
-  const { mem, cpu, ioWrites } = machine(rom);
+  const first = screenOutputWith(rom, code, state, 0xff);
+  return first.changedCells > 0 ? first : screenOutputWith(rom, code, state, 0x00);
+}
+function screenOutputWith(rom, code, state, fill) {
+  const { mem, cpu, ioWrites } = machine(rom, {}, fill);
   if (state.reverse) mem[0xc7] = 0x12;
   if (state.quote) mem[0xd4] = 1;
   if (state.column !== undefined) mem[0xd3] = state.column;

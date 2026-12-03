@@ -1,0 +1,160 @@
+id	method	targets	evidence	checked	note
+VIC-001	test	any	src:VICE:src/c64/c64.h:35-48 ; ref:VIC-AUG:2.2	2026-12-03	NTSC clock 1022727 Hz is 14.31818 MHz / 14; VICE uses 1022730
+VIC-002	reference	any	ref:VIC-AUG:2.3	2026-12-03	
+VIC-003	test	c64	rom:BASIC:$A000-$BFFF ; rom:KERNAL-03:$E000-$FFFF ; rom:CHARGEN:$0000-$0FFF ; ref:MAP64:location 1	2026-12-03	image sizes 8192, 8192, 4096; colour RAM width from VIC-AUG 2.4.1
+VIC-004	reference	any	ref:VIC-AUG:2.3	2026-12-03	
+VIC-005	reference	any	ref:VIC-AUG:2.2	2026-12-03	
+VIC-006	reference	any	ref:VIC-AUG:2.3	2026-12-03	
+VIC-007	source	c64	src:VICE:src/c64/c64meminit.c:45-79 ; ref:VIC-AUG:2.4.1 ; ref:MAP64:location 1	2026-12-03	stock C64 memory configuration; Ultimate cores follow the same banking (not separately checked)
+VIC-008	unverified	c64		2026-12-03	stock C64 behaviour from VIC-AUG section 4; not checked on Ultimate cores
+VIC-009	reference	any	ref:VIC-AUG:2.4.2	2026-12-03	
+VIC-010	test	c64	rom:KERNAL-03:$FDA3-$FDB5 ; ref:VIC-AUG:2.4.2	2026-12-03	IOINIT writes $07 to $DD00; VICE read-back of %11 in the experiment
+VIC-011	reference	any	ref:VIC-AUG:2.4.2 ; ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-012	source	c64	src:VICE:src/c64/c64meminit.c:45-79 ; ref:VIC-AUG:2.4.2 ; ref:MAP64:location 1	2026-12-03	
+VIC-013	test	c64	rom:CHARGEN:$0000-$0FFF	2026-12-03	set 2 starts at offset $800
+VIC-014	rom	c64	rom:KERNAL-03:$FD90-$FD95	2026-12-03	RAMTAS stores $04 in $0288; the screen editor draws at $0400
+VIC-015	test	any	rom:CHARGEN:$0000-$07FF ; rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$EB81-$EC77	2026-12-03	CSV bytes equal CHARGEN set 1; PETSCII codes equal the KERNAL conversion; key combinations equal the KERNAL decode tables; Unicode names are approximate (glyph shapes were compared by eye)
+VIC-016	test	any	rom:CHARGEN:$0000-$07FF ; rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$EB81-$EC77	2026-12-03	CSV bytes equal CHARGEN set 1; PETSCII codes equal the KERNAL conversion; key combinations equal the KERNAL decode tables; Unicode names are approximate (glyph shapes were compared by eye)
+VIC-017	test	c64	rom:KERNAL-03:$EC44-$EC5B ; rom:KERNAL-03:$E716-$E72F	2026-12-03	CHROUT $0E ORs 2 into $D018, $8E clears it
+VIC-018	test	any	ref:VIC-AUG:3.2 ; ref:VIC-AUG:3.6.2	2026-12-03	
+VIC-019	test	c64	rom:KERNAL-03:$ECB9-$ECD0 ; rom:KERNAL-03:$EC44-$EC5B	2026-12-03	VIC init table holds $14 for $D018
+VIC-020	rom	c64	rom:KERNAL-03:$EB48-$EB5E ; rom:KERNAL-03:$EC5E-$EC72	2026-12-03	
+VIC-021	reference	any	ref:VIC-AUG:3.7.3.1 ; ref:VIC-AUG:3.7.3.2	2026-12-03	
+VIC-022	test	c64	rom:CHARGEN:$0000-$0FFF	2026-12-03	glyph 128 differs from the inverse of glyph 0 in its sixth byte ($99 instead of $9D), in both sets
+VIC-023	reference	any	ref:VIC-AUG:3.7.3.1 ; ref:VIC-AUG:3.7.3.2	2026-12-03	
+VIC-024	reference	any	ref:VIC-AUG:3.7.3.1 ; ref:VIC-AUG:3.7.3.2	2026-12-03	
+VIC-025	reference	any	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:2.4.2	2026-12-03	
+VIC-026	reference	any	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:2.4.2	2026-12-03	
+VIC-027	source	c64	src:VICE:src/c64/c64meminit.c:45-79 ; ref:MAP64:location 1	2026-12-03	
+VIC-028	reference	any	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
+VIC-029	test	any	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
+VIC-030	test	any	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
+VIC-031	reference	any	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
+VIC-032	test	any	ref:VIC-AUG:3.2	2026-12-03	
+VIC-033	test	c64	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-034	test	c64	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-035	test	c64	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-036	test	c64	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-037	test	any	ref:VIC-AUG:3.2	2026-12-03	
+VIC-038	rom	c64	rom:KERNAL-03:$ECB9-$ECE7	2026-12-03	table at $ECB9: $D011=$9B, $D016=$08, $D018=$14, $D020=$0E, $D021=$06
+VIC-039	reference	any	ref:VIC-AUG:3.3	2026-12-03	names only; the document also notes the Pink/Purple naming
+VIC-040	test	any	ref:VIC-AUG:3.4	2026-12-03	
+VIC-041	reference	any	ref:VIC-AUG:3.4	2026-12-03	
+VIC-042	test	any	ref:VIC-AUG:3.4	2026-12-03	
+VIC-043	test	any	ref:VIC-AUG:3.4	2026-12-03	
+VIC-044	reference	any	ref:VIC-AUG:3.4	2026-12-03	
+VIC-045	test	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame
+VIC-046	test	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame
+VIC-047	test	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame
+VIC-048	test	c64	calc:VIC-045,VIC-046,VIC-047	2026-12-03	
+VIC-049	reference	any	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.7	2026-12-03	
+VIC-050	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.5	2026-12-03	all three chip tables: BA from cycle 12, c-accesses 15-54
+VIC-051	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.5	2026-12-03	all three chip tables: BA from cycle 12, c-accesses 15-54
+VIC-052	reference	any	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.7	2026-12-03	
+VIC-053	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.7.2	2026-12-03	VIC-AUG places the updates in phase 1, VICE on the phase 2 entry (see VIC-056)
+VIC-054	reference	any	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.7	2026-12-03	
+VIC-055	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.7.2	2026-12-03	VIC-AUG places the updates in phase 1, VICE on the phase 2 entry (see VIC-056)
+VIC-056	source	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.7.2	2026-12-03	half-cycle representation difference between sources, cycle numbers agree
+VIC-057	reference	any	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.7	2026-12-03	
+VIC-058	reference	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-059	reference	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-060	reference	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-061	test	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-062	test	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-063	reference	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-064	test	any	ref:VIC-AUG:3.6.2 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	
+VIC-065	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-066	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-067	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-068	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-069	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-070	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-071	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-072	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-073	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-074	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-075	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-076	reference	any	ref:VIC-AUG:3.7.3	2026-12-03	
+VIC-077	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-078	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-079	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	cycle numbers per chip from the VICE cycle tables; VIC-AUG states its numbers are valid for the 6569 only
+VIC-080	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	cycle numbers per chip from the VICE cycle tables; VIC-AUG states its numbers are valid for the 6569 only
+VIC-081	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	cycle numbers per chip from the VICE cycle tables; VIC-AUG states its numbers are valid for the 6569 only
+VIC-082	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-083	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-084	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-085	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-086	reference	any	ref:VIC-AUG:3.8	2026-12-03	
+VIC-087	reference	any	ref:VIC-AUG:3.9	2026-12-03	
+VIC-088	test	any	ref:VIC-AUG:3.9	2026-12-03	
+VIC-089	reference	any	ref:VIC-AUG:3.9	2026-12-03	
+VIC-090	reference	any	ref:VIC-AUG:3.10	2026-12-03	
+VIC-091	reference	any	ref:VIC-AUG:3.10	2026-12-03	
+VIC-092	reference	any	ref:VIC-AUG:3.11	2026-12-03	
+VIC-093	reference	any	ref:VIC-AUG:3.11	2026-12-03	
+VIC-094	source	c64	src:VICE:src/c64/c64cia1.c:136-155 ; ref:VIC-AUG:3.11	2026-12-03	
+VIC-095	test	any	ref:VIC-AUG:3.12	2026-12-03	
+VIC-096	test	any	ref:VIC-AUG:3.12	2026-12-03	
+VIC-097	test	any	ref:VIC-AUG:3.12	2026-12-03	
+VIC-098	test	any	ref:VIC-AUG:3.12	2026-12-03	
+VIC-099	test	any	ref:VIC-AUG:3.12	2026-12-03	
+VIC-100	test	any	ref:VIC-AUG:3.12	2026-12-03	
+VIC-101	reference	any	ref:VIC-AUG:3.13	2026-12-03	
+VIC-102	reference	any	ref:VIC-AUG:3.13	2026-12-03	
+VIC-103	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-104	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-105	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-106	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-107	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-108	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-109	reference	any	ref:VIC-AUG:3.14	2026-12-03	
+VIC-110	reference	any	ref:VIC-AUG:3.8.1 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-111	reference	c64	ref:MAP64:locations 828-1019 (TBUFFER)	2026-12-03	cassette buffer $033C-$03FB
+VIC-112	reference	any	ref:VIC-AUG:3.8.1 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-113	reference	any	ref:VIC-AUG:3.8.1 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-114	reference	any	ref:VIC-AUG:3.8.1 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-115	reference	any	ref:VIC-AUG:3.8.1 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-116	reference	any	ref:VIC-AUG:3.8.1 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-117	reference	c64	ref:MAP64:locations 828-1019 (TBUFFER)	2026-12-03	cassette buffer $033C-$03FB
+VIC-118	reference	c64	ref:MAP64:location 1 ; ref:VIC-AUG:2.4.2	2026-12-03	
+VIC-119	reference	any	ref:VIC-AUG:2.4.2	2026-12-03	
+VIC-120	reference	any	ref:VIC-AUG:3.2	2026-12-03	
+VIC-121	reference	any	ref:VIC-AUG:3.2	2026-12-03	
+VIC-122	reference	any	ref:VIC-AUG:3.2	2026-12-03	
+VIC-123	reference	any	ref:VIC-AUG:3.7.3.1	2026-12-03	
+VIC-124	reference	any	ref:VIC-AUG:3.7.3.1	2026-12-03	
+VIC-125	test	any	rom:CHARGEN:$0008-$000F	2026-12-03	glyph of screen code 1; the former example was not the ROM glyph
+VIC-126	reference	any	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-127	reference	any	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-128	reference	any	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-129	reference	any	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-130	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-131	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-132	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-133	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-134	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-135	unverified	any		2026-12-03	a typical multiplexer count was not checked
+VIC-136	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-137	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-138	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-139	reference	any	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-140	reference	any	ref:VIC-AUG:3.8.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-141	reference	any	ref:VIC-AUG:3.8.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-142	reference	any	ref:VIC-AUG:3.8.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-143	reference	any	ref:VIC-AUG:3.8.2 ; ref:VIC-AUG:3.2	2026-12-03	
+VIC-144	reference	any	ref:VIC-AUG:2.4.3 ; ref:VIC-AUG:3.5	2026-12-03	
+VIC-145	reference	any	ref:VIC-AUG:2.4.3 ; ref:VIC-AUG:3.5	2026-12-03	
+VIC-146	reference	any	ref:VIC-AUG:2.4.3 ; ref:VIC-AUG:3.5	2026-12-03	
+VIC-147	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-148	source	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-149	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-150	reference	any	ref:VIC-AUG:3.14.1	2026-12-03	right border cycle 56 is for the 6569
+VIC-151	reference	any	ref:VIC-AUG:3.14.1	2026-12-03	right border cycle 56 is for the 6569
+VIC-152	calc	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52	2026-12-03	
+VIC-153	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	1 free cycle (cycle 11) plus 6 write-only cycles counted from the PAL cycle table
+VIC-154	reference	any	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.10	2026-12-03	
+VIC-155	reference	any	ref:VIC-AUG:3.4 ; ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-156	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
+VIC-157	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
+VIC-158	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs
+VIC-159	design	bridge	src:BRIDGE:src/c64Client.ts:918-1000 ; src:BRIDGE:src/tools/graphics.ts:154-205	2026-12-03	belongs to the TOOL domain; covered by test/hard06SpriteDisplay.test.mjs

@@ -1,0 +1,29 @@
+id	method	targets	evidence	checked	note
+IO-001	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:CIA #2 registers	2026-12-03	
+IO-002	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:CIA #2 registers	2026-12-03	
+IO-003	reference	c64	ref:MAP64:location 1 ; ref:MAP64:location 56333	2026-12-03	
+IO-004	unverified	c64		2026-12-03	expansion port signals not checked
+IO-005	reference	c64	ref:MAP64:locations 54297-54298	2026-12-03	
+IO-006	reference	c64	ref:VIC-AUG:3.11	2026-12-03	
+IO-007	unverified	c64		2026-12-03	device number convention not checked
+IO-008	rom	c64	rom:KERNAL-03:$ED11-$ED36 ; rom:KERNAL-03:$EDEF-$EDFE	2026-12-03	LISTEN/TALK/UNLISTEN/UNTALK codes and the ATN bit in the serial routines
+IO-009	rom	c64	rom:KERNAL-03:$ED40-$ED9E ; rom:KERNAL-03:$EE85-$EEB2	2026-12-03	bit assignments and LSB-first shifting confirmed; the clock edge on which a bit is valid was not traced
+IO-010	rom	c64	rom:KERNAL-03:$ED40-$ED9E ; rom:KERNAL-03:$EE85-$EEB2	2026-12-03	bit assignments and LSB-first shifting confirmed; the clock edge on which a bit is valid was not traced
+IO-011	rom	c64	rom:KERNAL-03:$ED11-$ED36 ; rom:KERNAL-03:$EDEF-$EDFE	2026-12-03	LISTEN/TALK/UNLISTEN/UNTALK codes and the ATN bit in the serial routines
+IO-012	unverified	c64		2026-12-03	EOI handshake not traced
+IO-013	rom	c64	rom:KERNAL-03:$ED11-$ED36 ; rom:KERNAL-03:$EDEF-$EDFE	2026-12-03	LISTEN/TALK/UNLISTEN/UNTALK codes and the ATN bit in the serial routines
+IO-014	source	c64	src:VICE:src/c64/c64pla.c:73-83 ; ref:MAP64:location 1	2026-12-03	Mapping the C64 states 1 = motor on; VICE treats bit 5 = 0 as motor on
+IO-015	reference	c64	ref:MAP64:location 56333	2026-12-03	
+IO-016	unverified	c64		2026-12-03	no level-readable READ input not checked
+IO-017	rom	c64	rom:KERNAL-03:$EA87-$EB5E ; rom:KERNAL-03:$EB81-$EC77 ; rom:KERNAL-03:$FF9F	2026-12-03	
+IO-018	rom	c64	rom:KERNAL-03:$EA87-$EB5E ; rom:KERNAL-03:$EB81-$EC77 ; rom:KERNAL-03:$FF9F	2026-12-03	
+IO-019	test	c64	rom:KERNAL-03:$EA87-$EB26 ; ref:MAP64:locations 56320-56321	2026-12-03	scan executed in the 6502 emulator with PB bits pulled low
+IO-020	rom	c64	rom:KERNAL-03:$EA87-$EB5E ; rom:KERNAL-03:$EB81-$EC77 ; rom:KERNAL-03:$FF9F	2026-12-03	
+IO-021	rom	c64	rom:KERNAL-03:$EA87-$EB5E ; rom:KERNAL-03:$EB81-$EC77 ; rom:KERNAL-03:$FF9F	2026-12-03	
+IO-022	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
+IO-023	source	c64	src:VICE:src/c64/c64cia1.c:136-155 ; ref:VIC-AUG:3.11	2026-12-03	
+IO-024	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
+IO-025	reference	c64	ref:MAP64:CIA #2 registers	2026-12-03	
+IO-026	reference	c64	ref:MAP64:CIA #2 registers	2026-12-03	
+IO-027	unverified	c64		2026-12-03	expansion port signals not checked
+IO-028	rom	c64	rom:KERNAL-03:$FDA3-$FDB5 ; ref:VIC-AUG:2.4.2	2026-12-03	

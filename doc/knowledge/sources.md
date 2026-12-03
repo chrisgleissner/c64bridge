@@ -18,6 +18,7 @@ evidence stays reproducible.
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
 | `ACME` | meonwax/acme, GitHub mirror of the ACME cross-assembler (release 0.96 series; `src/symbol.c`, `src/acme.c`, `docs/QuickRef.txt`); the maintained upstream is on SourceForge | `99fae48b1fc44a3fc25b84d51857d36c1d6967e1` (2019-02-19) |
 | `OSCAR64` | drmortalwombat/oscar64 (local clone) | `f38a1f20acd0280ed65588cad5d71fcca52fa38d` (2026-09-06) |
+| `SD2IEC` | sd2iec (Commodore IEC device firmware), cited only for its parsing of DOS commands | `98e9b61bdd0230b89935d3cad074cacca1a15f24` (2025-12-11) |
 | `BRIDGE` | this repository; cite only for C64 Bridge behaviour (`design`) | the commit that changes the registry row |
 
 The top-level FPGA design of the U64 family and the C64U firmware are not
@@ -31,6 +32,7 @@ public. Facts that depend on them are measured (`physical`), never cited.
 | `KERNAL-03` | KERNAL 901227-03 (C64 and C64C from 1983) | `83c60d47047d7beab8e5b7bf6f67f80daa088b7a6a27de0d7e016f6484042721` |
 | `KERNAL-02` | KERNAL 901227-02 | `675cf19a3e04bf68e41cc7a9010b353e51845ed9069db65496c52b79f1e1385f` |
 | `CHARGEN` | character generator 901225-01 | `fd0d53b8480e86163ac98998976c72cc58d5dd8eb824ed7b829774e74213b420` |
+| `DOS1541` | 1541 DOS 2.6 ROM, VICE `DRIVES/dos1541-325302-01+901229-05.bin` (16 KB, mapped at $C000) | `d1d45afb46fd4e2b48d93ca367b889d75654a3b7acf73044e51f6d880c09369e` |
 
 The images ship with VICE. They are not committed; tests use facts extracted
 from them into `test/fixtures/knowledge/rom-facts.json`, which records these
@@ -44,7 +46,7 @@ where the images are installed.
 | `MAP64` | Sheldon Leemon, *Mapping the Commodore 64*, COMPUTE! Books, 1984 | PDF SHA-256 `879aa5ea7a3629f53b2184f902bd0d9c98e009566556934c1ba98f2b89d3b92f` |
 | `PRG` | *Commodore 64 Programmer's Reference Guide*, Commodore, 1982 | page numbers of the first edition |
 | `U-DOCS` | GideonZ/1541u-documentation (official Ultimate documentation) | `2da134b31b548c56647ebcccf7ef9100cd155ee1` |
-| `VIC-AUG` | Christian Bauer, *The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64*, 1996 | text revision of 1996-08-28 |
+| `VIC-AUG` | Christian Bauer, *The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64*, 1996 | text revision of 1996-08-28; `vic-ii.txt` from zimmers.net, SHA-256 `073fc5cd3572878edb9c7756809f7159d548fa76f9c27d054a58c9623af566e3` |
 | `6581-DS` | MOS 6581 SID data sheet, 1982 | |
 | `6526-DS` | MOS 6526 CIA data sheet, 1982 | |
 | `6510-DS` | MOS 6510 data sheet, 1982 | |
@@ -54,3 +56,6 @@ where the images are installed.
 | `VIC-AUG-2024` | Christian Bauer, *The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64*, same article as `VIC-AUG`, later text revision (section numbers as in `VIC-AUG`) | text revision of 2024-09-29; file SHA-256 `ed558b2480638b153d0ead4726b8b675e4a0b945f2ab4d37c17a3d892cf00828` |
 | `KICKASS` | Mads Nielsen, *Kick Assembler Reference Manual* (`https://theweb.dk/KickAssembler/KickAssembler.pdf`; the manual does not state the assembler version it covers, 5.x) | file SHA-256 `c3077b29e3db16694c173ed4bfa4c9001a200d160d11e3fc9b717c6796c66c2b`, fetched 2026-12-03 |
 | `EXO` | Exomizer 2.0 manual `exo20info.txt` and `exodecrs/exodecrunch.s`, read from the unofficial GitHub mirror thesodadev/exomizer (the same mirror has `exo31info.txt`, release notes for 3.1 only) | mirror commit `d748ae4c4248b8c5a055394f5d1af1742c874ab0` |
+| `CC1541` | cc1541 README (D64/D71/D81 image tool, MIT licence), read from the GitHub mirror TrantorHF/cc1541 (the author's repository is on Bitbucket) | GitHub API `license.spdx_id` = MIT and README read 2026-12-03 |
+| `GH-REPOS` | GitHub REST API `repos/<owner>/<repo>` (`license.spdx_id`, existence) and the repositories' LICENSE/README files, for the licences and URLs in `data/gamedev/references.md` | read 2026-12-03 |
+| `CSDB` | CSDb release pages `https://csdb.dk/release/?id=<n>` (page title: name, author, year), for the surveyed Ultimate releases | read 2026-12-03 |

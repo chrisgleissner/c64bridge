@@ -8,8 +8,9 @@ const sources = readFileSync(new URL("../doc/knowledge/sources.md", import.meta.
 
 test("rom-facts fixture records the ROM hashes registered in sources.md", () => {
   const expected = romHashesFromSources(sources);
-  assert.deepEqual(Object.keys(expected).sort(), ["BASIC", "CHARGEN", "KERNAL-02", "KERNAL-03"]);
-  for (const [code, hash] of Object.entries(expected)) assert.equal(facts.sources[code].sha256, hash, code);
+  // The fixture holds the four C64 ROM images; sources.md may register further images (e.g. DOS1541).
+  assert.deepEqual(Object.keys(facts.sources).sort(), ["BASIC", "CHARGEN", "KERNAL-02", "KERNAL-03"]);
+  for (const [code, { sha256 }] of Object.entries(facts.sources)) assert.equal(sha256, expected[code], code);
 });
 
 test("rom-facts fixture structure: KERNAL jump table, vectors, RAM vectors", () => {

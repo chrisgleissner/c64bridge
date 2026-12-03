@@ -1,0 +1,63 @@
+id	method	targets	evidence	checked	note
+CIA-001	unverified	any		2026-12-03	6526/6526A/8521 differences not examined
+CIA-002	reference	c64	ref:MAP64:locations 56336-56575	2026-12-03	
+CIA-003	reference	c64	ref:MAP64:locations 56320-56335 ; ref:MAP64:CIA #2 registers	2026-12-03	
+CIA-004	reference	c64	ref:MAP64:locations 56320-56335 ; ref:MAP64:CIA #2 registers	2026-12-03	
+CIA-005	reference	c64	ref:MAP64:location 56333	2026-12-03	
+CIA-006	test	c64	rom:KERNAL-03:$FDA3-$FDF3 ; rom:KERNAL-03:$FF6E-$FF80	2026-12-03	IOINIT executed in the 6502 emulator; the interrupt timer is KRN-001
+CIA-007	source	c64	src:VICE:src/c64/c64cia1.c:136-175 ; src:VICE:src/joyport/joyport.c:123-130 ; ref:MAP64:locations 54297-54298	2026-12-03	paddle select %01 = Port 1: VICE and the $D419 entry of Mapping the C64 agree; the $DC00 entry of Mapping the C64 states the opposite
+CIA-008	source	c64	src:VICE:src/c64/c64cia1.c:136-175 ; src:VICE:src/joyport/joyport.c:123-130 ; ref:MAP64:locations 54297-54298	2026-12-03	paddle select %01 = Port 1: VICE and the $D419 entry of Mapping the C64 agree; the $DC00 entry of Mapping the C64 states the opposite
+CIA-009	test	c64	rom:KERNAL-03:$FDA3-$FDC6	2026-12-03	
+CIA-010	test	c64	rom:KERNAL-03:$FDA3-$FDC6	2026-12-03	
+CIA-011	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-012	source	any	src:VICE:src/core/ciatimer.h:392-404 ; ref:MAP64:locations 56324-56327	2026-12-03	
+CIA-013	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-014	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-015	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-016	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-017	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-018	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
+CIA-019	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-020	test	c64	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56333	2026-12-03	
+CIA-021	test	c64	src:VICE:src/cia.h:62-92 ; ref:MAP64:locations 56334-56335	2026-12-03	Mapping the C64 inverts CRA bit 5 and, in its register summary, CRB bit 7; VICE and its own text agree with the document
+CIA-022	test	c64	src:VICE:src/cia.h:62-92 ; ref:MAP64:locations 56334-56335	2026-12-03	Mapping the C64 inverts CRA bit 5 and, in its register summary, CRB bit 7; VICE and its own text agree with the document
+CIA-023	source	c64	src:VICE:src/c64/c64cia1.c:136-155 ; ref:MAP64:location 56320	2026-12-03	
+CIA-024	test	c64	ref:MAP64:CIA #2 registers ; ref:VIC-AUG:2.4.2	2026-12-03	KERNAL IOINIT writes $DD00=$07 (CIA-006); IEC bit assignments confirmed in the ROM (IO-009)
+CIA-025	reference	c64	ref:MAP64:CIA #2 registers ; ref:VIC-AUG:2.4.2	2026-12-03	KERNAL IOINIT writes $DD00=$07 (CIA-006); IEC bit assignments confirmed in the ROM (IO-009)
+CIA-026	test	c64	rom:KERNAL-03:$FDA3-$FDC6	2026-12-03	
+CIA-027	test	c64	rom:KERNAL-03:$FDA3-$FDC6	2026-12-03	
+CIA-028	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-029	source	any	src:VICE:src/core/ciatimer.h:392-404 ; ref:MAP64:locations 56324-56327	2026-12-03	
+CIA-030	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-031	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-032	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-033	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-034	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-035	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-036	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-037	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-038	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-039	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
+CIA-040	unverified	c64		2026-12-03	/PC2 pulse not checked
+CIA-041	source	any	src:VICE:src/core/ciatimer.h:392-404 ; ref:MAP64:locations 56324-56327	2026-12-03	
+CIA-042	reference	c64	ref:MAP64:location 56335 ; rom:KERNAL-03:$FDDD-$FDF3	2026-12-03	KERNAL timer values: KRN-001
+CIA-043	test	any	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56334	2026-12-03	
+CIA-044	source	any	src:VICE:src/core/ciacore.c:1222-1228	2026-12-03	reads return the running counter; no latch exists in the emulation
+CIA-045	reference	c64	ref:MAP64:location 56335 ; rom:KERNAL-03:$FDDD-$FDF3	2026-12-03	KERNAL timer values: KRN-001
+CIA-046	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
+CIA-047	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
+CIA-048	test	c64	ref:MAP64:locations 56328-56331	2026-12-03	
+CIA-049	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
+CIA-050	reference	c64	ref:MAP64:location 56332	2026-12-03	
+CIA-051	reference	c64	ref:MAP64:location 56332	2026-12-03	
+CIA-052	reference	c64	ref:MAP64:location 56332	2026-12-03	
+CIA-053	reference	c64	ref:MAP64:location 56332	2026-12-03	
+CIA-054	test	c64	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56333	2026-12-03	
+CIA-055	test	c64	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56333	2026-12-03	
+CIA-056	source	c64	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56333	2026-12-03	
+CIA-057	unverified	c64		2026-12-03	pinout summary not checked
+CIA-058	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
+CIA-059	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
+CIA-060	reference	c64	ref:MAP64:locations 56336-56575	2026-12-03	
+CIA-061	reference	c64	ref:VIC-AUG:2.4.2	2026-12-03	
+CIA-062	reference	c64	ref:MAP64:location 56333 ; ref:MAP64:location 1	2026-12-03	

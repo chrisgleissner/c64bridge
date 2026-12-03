@@ -1,11 +1,12 @@
 # Printing with Commodore MPS and Epson FX
 
-**Scope:** C64 → Printer via serial device **4**. Two protocols:
+**Scope:** C64 → Printer via serial device **4**. Two protocols: <!-- A:PRN-001 -->
 
-- **Commodore MPS** (PETSCII + MPS-801 control codes; the MPS-803 uses the same codes)
-- **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible)
+- **Commodore MPS** (PETSCII + MPS-801 control codes; the MPS-803 uses the same codes) <!-- A:PRN-002 -->
+- **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible) <!-- A:PRN-003 -->
 
-**Defaults & Routing:** If user/printer is unspecified → **Commodore MPS**.  
+**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in its source) and match the MPS-801 and Epson FX-80 conventions; the original printer manuals were not available for this audit, so behaviour of real printers is not verified.  
+**Defaults & Routing:** If user/printer is unspecified → **Commodore MPS**. <!-- A:PRN-004 -->  
 See `printer-prompts.md` for routing logic and prompt templates.
 
 ---
@@ -84,14 +85,14 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 | Routine | Addr | Purpose |
 |:--|:--|:--|
-| **SETLFS** | `$FFBA` | Define Logical File, Device, Secondary Address |
-| **SETNAM** | `$FFBD` | Define Filename/Command String |
-| **OPEN** | `$FFC0` | Open logical file on device |
-| **CHKOUT** | `$FFC9` | Select output channel |
-| **CHROUT** | `$FFD2` | Send single character to output |
-| **CLRCHN** | `$FFCC` | Restore default I/O devices |
-| **CLOSE** | `$FFC3` | Close logical file |
-| **READST** | `$FFB7` | Read status flags (I/O errors, device busy) |
+| **SETLFS** | `$FFBA` | Define Logical File, Device, Secondary Address | <!-- A:PRN-005 -->
+| **SETNAM** | `$FFBD` | Define Filename/Command String | <!-- A:PRN-006 -->
+| **OPEN** | `$FFC0` | Open logical file on device | <!-- A:PRN-007 -->
+| **CHKOUT** | `$FFC9` | Select output channel | <!-- A:PRN-008 -->
+| **CHROUT** | `$FFD2` | Send single character to output | <!-- A:PRN-009 -->
+| **CLRCHN** | `$FFCC` | Restore default I/O devices | <!-- A:PRN-010 -->
+| **CLOSE** | `$FFC3` | Close logical file | <!-- A:PRN-011 -->
+| **READST** | `$FFB7` | Read status flags (I/O errors, device busy) | <!-- A:PRN-012 -->
 
 ---
 
@@ -99,42 +100,42 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 | Operation | Commodore BASIC | Commodore Assembly (hex) | Epson FX BASIC | Epson FX Assembly (hex) |
 |:--|:--|:--|:--|:--|
-| **Reset / Init** | — | — | `ESC @` | `1B 40` |
-| **Carriage Return** | `CHR$(13)` | `0D` | `CHR$(13)` | `0D` |
-| **Line Feed** | `CHR$(10)` | `0A` | `CHR$(10)` | `0A` |
-| **Form Feed / Page Eject** | `CHR$(12)` | `0C` | `CHR$(12)` | `0C` |
-| **Horizontal Tab** | `CHR$(9)` | `09` | `CHR$(9)` | `09` |
-| **Standard Width** | `CHR$(15)` | `0F` | `DC4` / `ESC W 0` | `14` / `1B 57 00` |
-| **Double Width** | `CHR$(14)` | `0E` | `SO` / `ESC W 1` | `0E` / `1B 57 01` |
-| **Elite (12 cpi)** | — | — | `ESC M` | `1B 4D` |
-| **Condensed (17.16 cpi) ON / OFF** | — | — | `SI` / `DC2` | `0F` / `12` |
-| **Pica (10 cpi)** | — | — | `ESC P` | `1B 50` |
-| **Bold ON / OFF** | — | — | `ESC E` / `ESC F` | `1B 45` / `1B 46` |
-| **Italic ON / OFF** | — | — | `ESC 4` / `ESC 5` | `1B 34` / `1B 35` |
-| **Underline ON / OFF** | — | — | `ESC - 1` / `ESC - 0` | `1B 2D 01` / `1B 2D 00` |
-| **Reverse Video ON / OFF** | `CHR$(18)` / `CHR$(146)` | `12` / `92` | — | — |
-| **Set Line Spacing (n×1/72")** | — | — | `ESC A n` | `1B 41 nn` |
-| **Set Left Margin** | — | — | `ESC l n` | `1B 6C nn` |
-| **Set Right Margin** | — | — | `ESC Q n` | `1B 51 nn` |
-| **Horizontal Position (col)** | `CHR$(16);"nn"` (2 digits) | `10 3x 3y` | — (FX-80 has no absolute position) | — |
-| **Horizontal Position (dots)** | `CHR$(27);CHR$(16);CHR$(HP);CHR$(LP)` | `1B 10 HP LP` | — | — |
-| **Enter Bit Image Mode** | `CHR$(8)` | `08` | `ESC K/L/Y/Z/*/^ n m ...` | `1B 4B/4C/59/5A/2A/5E nn mm ...` |
-| **Repeat Next Data Byte (MPS only)** | `CHR$(26);CHR$(n);CHR$(byte)` | `1A nn dd` | — | — |
-| **Exit Bit Image Mode** | `CHR$(15)` | `0F` | ends after `n + 256·m` columns | — |
-| **Graphics Data Format** | 7 bits/byte (**bit7=1**) | — | 8 bits/byte (MSB=top) | — |
-| **Vertical Line Spacing (graphics rows)** | CR (bit image lines are 7 dots apart) | `0D` | `ESC A 8` | `1B 41 08` |
-| **Switch Charset** | `sa=0` or `7` | — | `ESC R n` (international set) | `1B 52 nn` |
-| **Reset / End Job** | `CLOSE ch` | — | `ESC @` + `FF` + `CLOSE ch` | `1B 40 0C` |
+| **Reset / Init** | — | — | `ESC @` | `1B 40` | <!-- A:PRN-013 -->
+| **Carriage Return** | `CHR$(13)` | `0D` | `CHR$(13)` | `0D` | <!-- A:PRN-014 -->
+| **Line Feed** | `CHR$(10)` | `0A` | `CHR$(10)` | `0A` | <!-- A:PRN-015 -->
+| **Form Feed / Page Eject** | `CHR$(12)` | `0C` | `CHR$(12)` | `0C` | <!-- A:PRN-016 -->
+| **Horizontal Tab** | `CHR$(9)` | `09` | `CHR$(9)` | `09` | <!-- A:PRN-017 -->
+| **Standard Width** | `CHR$(15)` | `0F` | `DC4` / `ESC W 0` | `14` / `1B 57 00` | <!-- A:PRN-018 -->
+| **Double Width** | `CHR$(14)` | `0E` | `SO` / `ESC W 1` | `0E` / `1B 57 01` | <!-- A:PRN-019 -->
+| **Elite (12 cpi)** | — | — | `ESC M` | `1B 4D` | <!-- A:PRN-020 -->
+| **Condensed (17.16 cpi) ON / OFF** | — | — | `SI` / `DC2` | `0F` / `12` | <!-- A:PRN-021 -->
+| **Pica (10 cpi)** | — | — | `ESC P` | `1B 50` | <!-- A:PRN-022 -->
+| **Bold ON / OFF** | — | — | `ESC E` / `ESC F` | `1B 45` / `1B 46` | <!-- A:PRN-023 -->
+| **Italic ON / OFF** | — | — | `ESC 4` / `ESC 5` | `1B 34` / `1B 35` | <!-- A:PRN-024 -->
+| **Underline ON / OFF** | — | — | `ESC - 1` / `ESC - 0` | `1B 2D 01` / `1B 2D 00` | <!-- A:PRN-025 -->
+| **Reverse Video ON / OFF** | `CHR$(18)` / `CHR$(146)` | `12` / `92` | — | — | <!-- A:PRN-026 -->
+| **Set Line Spacing (n×1/72")** | — | — | `ESC A n` | `1B 41 nn` | <!-- A:PRN-027 -->
+| **Set Left Margin** | — | — | `ESC l n` | `1B 6C nn` | <!-- A:PRN-028 -->
+| **Set Right Margin** | — | — | `ESC Q n` | `1B 51 nn` | <!-- A:PRN-029 -->
+| **Horizontal Position (col)** | `CHR$(16);"nn"` (2 digits) | `10 3x 3y` | — (FX-80 has no absolute position) | — | <!-- A:PRN-030 -->
+| **Horizontal Position (dots)** | `CHR$(27);CHR$(16);CHR$(HP);CHR$(LP)` | `1B 10 HP LP` | — | — | <!-- A:PRN-031 -->
+| **Enter Bit Image Mode** | `CHR$(8)` | `08` | `ESC K/L/Y/Z/*/^ n m ...` | `1B 4B/4C/59/5A/2A/5E nn mm ...` | <!-- A:PRN-032 -->
+| **Repeat Next Data Byte (MPS only)** | `CHR$(26);CHR$(n);CHR$(byte)` | `1A nn dd` | — | — | <!-- A:PRN-033 -->
+| **Exit Bit Image Mode** | `CHR$(15)` | `0F` | ends after `n + 256·m` columns | — | <!-- A:PRN-034 -->
+| **Graphics Data Format** | 7 bits/byte (**bit7=1**) | — | 8 bits/byte (MSB=top) | — | <!-- A:PRN-035 -->
+| **Vertical Line Spacing (graphics rows)** | CR (bit image lines are 7 dots apart) | `0D` | `ESC A 8` | `1B 41 08` | <!-- A:PRN-036 -->
+| **Switch Charset** | `sa=0` or `7` | — | `ESC R n` (international set) | `1B 52 nn` | <!-- A:PRN-037 -->
+| **Reset / End Job** | `CLOSE ch` | — | `ESC @` + `FF` + `CLOSE ch` | `1B 40 0C` | <!-- A:PRN-038 -->
 
 ---
 
 **Notes**
 
-- Always `OPEN ch,4[,sa]` → `PRINT#` → `CLOSE ch`.  
-- Add `CHR$(12)` (Form Feed) before closing to eject the page.  
-- For MPS bitmap output, add **128** to each data byte (bit7=1).  
-- For Epson, compute `(n + 256·m)` bytes per graphics line.  
-- `$033C–$03FB` (cassette buffer) can store small print buffers.
+- Always `OPEN ch,4[,sa]` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-039 -->  
+- Add `CHR$(12)` (Form Feed) before closing to eject the page. <!-- A:PRN-040 -->  
+- For MPS bitmap output, add **128** to each data byte (bit7=1). <!-- A:PRN-041 -->  
+- For Epson, compute `(n + 256·m)` bytes per graphics line. <!-- A:PRN-042 -->  
+- `$033C–$03FB` (cassette buffer) can store small print buffers. <!-- A:PRN-043 -->
 
 **Cross‑refs:**  
 [`printer-commodore.md`](printer-commodore.md) · [`printer-commodore-bitmap.md`](printer-commodore-bitmap.md) · [`printer-epson.md`](printer-epson.md) · [`printer-epson-bitmap.md`](printer-epson-bitmap.md) · [`printer-prompts.md`](printer-prompts.md)
@@ -143,37 +144,37 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 ## Protocol Differences (critical)
 
-- **Character set:** MPS expects **PETSCII**; Epson expects **ASCII** with ESC/P sequences.  
-- **Mode switching:** MPS uses single-byte PETSCII controls; Epson uses multi-byte ESC (27) commands.  
-- **Graphics:** MPS Bit Image = 7-dot columns (bit7=1); Epson = 8-dot columns `(n,m)` pairs.  
-- **Line endings:** MPS: one CR (13) or LF (10) ends the line and advances (`PRINT#` sends CR itself); CR+LF gives an empty line on the Ultimate emulation. Epson: CR + LF (FX-80 DIP switch 2-4 can add the line feed automatically). FF (12) for page eject.
+- **Character set:** MPS expects **PETSCII**; Epson expects **ASCII** with ESC/P sequences. <!-- A:PRN-044 -->  
+- **Mode switching:** MPS uses single-byte PETSCII controls; Epson uses multi-byte ESC (27) commands. <!-- A:PRN-045 -->  
+- **Graphics:** MPS Bit Image = 7-dot columns (bit7=1); Epson = 8-dot columns `(n,m)` pairs. <!-- A:PRN-046 -->  
+- **Line endings:** MPS: one CR (13) or LF (10) ends the line and advances (`PRINT#` sends CR itself); CR+LF gives an empty line on the Ultimate emulation. Epson: CR + LF (FX-80 DIP switch 2-4 can add the line feed automatically). FF (12) for page eject. <!-- A:PRN-047 -->
 
 ---
 
 ## Commodore MPS Essentials (Text)
 
-- **Open:** `OPEN ch,4[,sa]` (`sa=0` upper/graphics, `7` lower/upper).  
-- **Print:** `PRINT#ch,…` or `CMD ch`.  
-- **Close:** `CLOSE ch`.  
-- **Bit Image:** Enter `CHR$(8)`; repeat `CHR$(26);count;byte`; exit `CHR$(15)`.
+- **Open:** `OPEN ch,4[,sa]` (`sa=0` upper/graphics, `7` lower/upper). <!-- A:PRN-048 -->  
+- **Print:** `PRINT#ch,…` or `CMD ch`. <!-- A:PRN-049 -->  
+- **Close:** `CLOSE ch`. <!-- A:PRN-050 -->  
+- **Bit Image:** Enter `CHR$(8)`; repeat `CHR$(26);count;byte`; exit `CHR$(15)`. <!-- A:PRN-051 -->
 
 ---
 
 ## Epson FX Essentials (Text)
 
-- **Pitch:** `ESC M` (12 cpi), `ESC P` (10 cpi). **Bold:** `ESC E`/`ESC F`.  
-- **Underline:** `ESC - n`. **Spacing:** `ESC A n`. **Reset:** `ESC @`.
+- **Pitch:** `ESC M` (12 cpi), `ESC P` (10 cpi). **Bold:** `ESC E`/`ESC F`. <!-- A:PRN-052 -->  
+- **Underline:** `ESC - n`. **Spacing:** `ESC A n`. **Reset:** `ESC @`. <!-- A:PRN-053 -->
 
 ---
 
 ## Graphics Summary
 
-- **MPS:** 7 dots/byte; bit7=1; 60 dpi horizontal, about 63 dpi vertical; at most 480 columns.  
-- **Epson:** 8 dots/byte; multiple densities via `ESC K/L/Y/Z/*/^`; use `ESC A 8` for 8-dot rows.
+- **MPS:** 7 dots/byte; bit7=1; 60 dpi horizontal, about 63 dpi vertical; at most 480 columns. <!-- A:PRN-054 -->  
+- **Epson:** 8 dots/byte; multiple densities via `ESC K/L/Y/Z/*/^`; use `ESC A 8` for 8-dot rows. <!-- A:PRN-055 -->
 
 ---
 
 ## Emulation Notes
 
-- **Ultimate printer emulation** (an MPS-1230): the printer setting selects Commodore MPS (default), Epson FX-80, IBM Graphics Printer or IBM Proprinter; it does not detect the protocol.  
+- **Ultimate printer emulation** (an MPS-1230): the printer setting selects Commodore MPS (default), Epson FX-80, IBM Graphics Printer or IBM Proprinter; it does not detect the protocol. <!-- A:PRN-056 -->  
   Commodore mode parses and ignores downloadable characters (`ESC =`); `ESC Y` uses the same spacing as `ESC L`. Send FF (12) or use "Flush Printer/Eject Page" to finish a page (256-byte buffer).
