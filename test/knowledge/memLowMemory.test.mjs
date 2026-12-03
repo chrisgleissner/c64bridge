@@ -100,3 +100,43 @@ knowledgeTest(["MEM-014", "MEM-017"], "page 2 and 3 sizes: INBUF 89 bytes, LAT/F
   assert.match(read("data/memory/low-memory-map.md"), /\(192 bytes\)/);
   assert.match(read("data/memory/memory-map.md"), /Tape buffer \(192 bytes\)/);
 });
+
+const sig = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/cpu-mem/rom-signatures.json"), "utf8"));
+const bytesOf = (table, prefix) => Buffer.from(Object.entries(table).find(([k]) => k.startsWith(prefix))[1], "hex");
+
+knowledgeTest(["MEM-120"], "OPMASK is 1 for >, 2 for =, 4 for < (BASIC ROM $ADB4 executed on the three comparison tokens)", () => {
+  const code = bytesOf(sig.basicBytes, "$ADB4");
+  // LDA #0, STA $4D, JSR CHRGOT, SEC, SBC #$B1, BCC, CMP #3, BCS, CMP #1, ROL A, EOR #1, EOR $4D, CMP $4D
+  assert.deepEqual([...code.subarray(0, 4)], [0xa9, 0x00, 0x85, 0x4d]);
+  assert.deepEqual([...code.subarray(7, 10)], [0x38, 0xe9, 0xb1]);
+  assert.deepEqual([...code.subarray(12, 20)], [0xc9, 0x03, 0xb0, 0x13, 0xc9, 0x01, 0x2a, 0x49]);
+  assert.equal(code[20], 0x01);
+  assert.deepEqual([...code.subarray(21, 23)], [0x45, 0x4d]);
+  // the arithmetic of those bytes for the tokens > ($B1), = ($B2), < ($B3), with $4D = 0 before the first token
+  const opmask = (token) => {
+    const a = token - 0xb1; // SEC, SBC #$B1 (the BCC after it is not taken for tokens >= $B1)
+    const carry = a >= 1 ? 1 : 0; // CMP #1 sets C when A >= 1
+    return (((a << 1) | carry) & 0xff) ^ 0x01; // ROL A, EOR #1, EOR $4D (= 0)
+  };
+  assert.deepEqual([0xb1, 0xb2, 0xb3].map(opmask), [1, 2, 4]);
+  const low = read("data/memory/low-memory-map.md");
+  assert.match(low, /\| OPMASK \|[^\n]*1 = `>`, 2 = `=`, 4 = `<`/);
+  assert.ok(!/1\/2\/4 for <\/=\/>/.test(low));
+});
+
+knowledgeTest(["MEM-121"], "the tape error log ends at $013D: pass 1 stores at $0100,X and $0101,X for X = 0, 2, ... while X <= $3D", () => {
+  const code = bytesOf(sig.kernalBytes, "$FAEF");
+  // LDX #$3D, CPX $9E, BCC, LDX $9E, LDA $AD, STA $0101,X, LDA $AC, STA $0100,X, INX, INX, STX $9E
+  assert.deepEqual([...code.subarray(0, 4)], [0xa2, 0x3d, 0xe4, 0x9e]);
+  assert.deepEqual([...code.subarray(6, 14)], [0xa6, 0x9e, 0xa5, 0xad, 0x9d, 0x01, 0x01, 0xa5]);
+  assert.deepEqual([...code.subarray(14, 22)], [0xac, 0x9d, 0x00, 0x01, 0xe8, 0xe8, 0x86, 0x9e]);
+  const limit = code[1];
+  let x = 0;
+  let last = 0;
+  for (; x <= limit; x += 2) last = Math.max(last, 0x0100 + x + 1);
+  assert.equal(last, 0x013d);
+  assert.equal(last - 0x0100 + 1, 62);
+  const low = read("data/memory/low-memory-map.md");
+  assert.match(low, /\| `\$0100–\$013D` \| 256–317 \| \*\*BAD\*\*/);
+  assert.ok(!/`\$0100–\$013E` \| 256–318/.test(low));
+});

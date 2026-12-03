@@ -56,7 +56,7 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$0047–$0048` | 71–72 | VARPNT | Ptr: current var value | — | — | — | Points past name bytes. |
 | `$0049–$004A` | 73–74 | FORPNT | Temp FOR var ptr | — | — | — | Pushed to stack. |
 | `$004B–$004C` | 75–76 | OPPTR | Operator table offset | — | — | — | Also text save. |
-| `$004D` | 77 | OPMASK | Compare mask | — | — | — | 1/2/4 for </=/>. |
+| `$004D` | 77 | OPMASK | Compare mask | — | — | — | 1 = `>`, 2 = `=`, 4 = `<` (BASIC ROM `$ADB4`). | <!-- A:MEM-120 -->
 | `$004E–$004F` | 78–79 | DEFPNT | Ptr: current FN descriptor | — | — | — | DEF/FN. |
 | `$0050–$0052` | 80–82 | DSCPNT | Temp string desc ptr/len | — | — | — | — |
 | `$0053` | 83 | FOUR6 | GC format constant | — | — | — | 3 vs 7‑byte desc. |
@@ -102,7 +102,7 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 |:--|:--|:--|:--|:--|:--|:--|:--|
 | `$0100–$01FF` | 256–511 | **STACK** | 6510 **hardware stack** | pushes/pulls | JSR/IRQ | return addr/reg saves | BASIC also uses as work area; keep ≥62 bytes free; FOR frame = 18 bytes. |
 | `$0100–$010A` | 256–266 | — | FP→string and scan work | — | — | — | — |
-| `$0100–$013E` | 256–318 | **BAD** | Tape input error log | — | tape pass 1 | — | MAP64 gives this range and calls it 62 bytes. |
+| `$0100–$013D` | 256–317 | **BAD** | Tape input error log | — | tape pass 1 | — | 62 bytes: KERNAL ROM `$FAEF` stores two bytes per error at `$0100,X` with `X` = 0, 2, 4, ... while `X` is at most `$3D`, so the last byte is `$013D`. MAP64 gives `$0100-$013E` and also calls it 62 bytes. | <!-- A:MEM-121 -->
 
 ### Page 2 — Input Buffer, File Tables, Keyboard Queue <!-- A:MEM-014 -->
 

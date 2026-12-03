@@ -6,7 +6,10 @@
 - **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible) <!-- A:PRN-003 -->
 
 **Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in its source) and match the MPS-801 and Epson FX-80 conventions; the original printer manuals were not available for this audit, so behaviour of real printers is not verified.  
-**Defaults & Routing:** If user/printer is unspecified → **Commodore MPS**. <!-- A:PRN-004 -->  
+**Prerequisites (Ultimate firmware settings):** the IEC printer is disabled by default (`IEC printer` = Disabled), so device 4 does not answer until it is enabled. <!-- A:PRN-107 -->  
+`Bus ID` is 4 (default) or 5; the examples use 4. <!-- A:PRN-108 -->  
+`Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. <!-- A:PRN-109 -->  
+**Defaults & Routing:** the factory setting of `Emulation` is **Commodore MPS**, so if the user does not name a printer, write MPS output and tell the user that the emulation setting must match. <!-- A:PRN-004 -->  
 See `printer-prompts.md` for routing logic and prompt templates.
 
 ---
@@ -26,12 +29,14 @@ See `printer-prompts.md` for routing logic and prompt templates.
 ### Epson FX BASIC
 
 ```basic
-10 OPEN1,4 : REM Epson FX (ESC/P), ASCII
-20 PRINT#1,CHR$(27);"E";"BOLD ON";CHR$(27);"F"
-30 PRINT#1,"HELLO"
+10 OPEN1,4 : REM Epson FX (ESC/P), ASCII; the printer emulation must be set to Epson FX-80/JX-80
+20 PRINT#1,CHR$(27);"E";"BOLD ON";CHR$(27);"F";CHR$(10)
+30 PRINT#1,"HELLO";CHR$(10)
 40 PRINT#1,CHR$(12)
 50 CLOSE1
 ```
+
+In the Epson emulation CR only returns the head to the left margin and does not advance the paper, and `PRINT#` to a logical file number below 128 sends only CR. Lines 20 and 30 therefore end with `CHR$(10)` (LF). Without it both texts print on the same line. `OPEN129,4` makes `PRINT#` send CR and LF, so the explicit `CHR$(10)` is not needed. <!-- A:PRN-110 -->
 
 ---
 
@@ -147,7 +152,8 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 - **Character set:** MPS expects **PETSCII**; Epson expects **ASCII** with ESC/P sequences. <!-- A:PRN-044 -->  
 - **Mode switching:** MPS uses single-byte PETSCII controls; Epson uses multi-byte ESC (27) commands. <!-- A:PRN-045 -->  
 - **Graphics:** MPS Bit Image = 7-dot columns (bit7=1); Epson = 8-dot columns `(n,m)` pairs. <!-- A:PRN-046 -->  
-- **Line endings:** MPS: one CR (13) or LF (10) ends the line and advances (`PRINT#` sends CR itself); CR+LF gives an empty line on the Ultimate emulation. Epson: CR + LF (FX-80 DIP switch 2-4 can add the line feed automatically). FF (12) for page eject. <!-- A:PRN-047 -->
+- **Line endings:** MPS: one CR (13) or LF (10) ends the line and advances (`PRINT#` sends CR itself); CR+LF gives an empty line on the Ultimate emulation. <!-- A:PRN-047 -->  
+- **Line endings (Epson):** In the Epson emulation, CR (13) only returns the head to the left margin; LF (10) advances one line and also returns the head to the left margin; the emulation does not add an LF after a CR (only the IBM Proprinter emulation can add an LF after CR, enabled with `ESC 5 1`; the automatic LF of the real FX-80 DIP switches is not emulated). FF (12) for page eject. <!-- A:PRN-111 -->
 
 ---
 

@@ -118,6 +118,7 @@ try {
   const dec = async (code, a, flags) => { const r = await run(code, { a, flags }); return { a: hex(r[R.A]), flags: hex(r[R.FL]) }; };
   behaviour.decimal = {
     "ADC #$01 with A=$09, D=1, C=0": await dec([0x69, 0x01], 0x09, 0x2c),
+    "ADC #$01 with A=$79, D=1, C=0": await dec([0x69, 0x01], 0x79, 0x2c), // N and V differ between the binary sum and the BCD intermediate
     "ADC #$01 with A=$99, D=1, C=0": await dec([0x69, 0x01], 0x99, 0x2c),
     "ADC #$01 with A=$99, D=0, C=0": await dec([0x69, 0x01], 0x99, 0x24),
     "SBC #$01 with A=$10, D=1, C=1": await dec([0xe9, 0x01], 0x10, 0x2d),

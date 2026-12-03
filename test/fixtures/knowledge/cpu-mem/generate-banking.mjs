@@ -82,6 +82,7 @@ fs.writeFileSync(path.join(here, "rom-signatures.json"), JSON.stringify({
   basicBytes: {
     "$AC1C (READ/INPUT/GET: LDA $7A, LDY $7B, STA $4B, STY $4C)": hexRange(basicRom, 0xac1c - 0xa000, 8),
     "$ACA5 (LDA $4B, LDY $4C, STA $7A: TXTPTR restored)": hexRange(basicRom, 0xaca5 - 0xa000, 6),
+    "$ADB4 (OPMASK: LDA #0, STA $4D, JSR CHRGOT, SEC, SBC #$B1, BCC, CMP #3, BCS, CMP #1, ROL, EOR #1, EOR $4D)": hexRange(basicRom, 0xadb4 - 0xa000, 26),
   },
   kernalBytes: {
     "$FCE2 (RESET: LDX #$FF, SEI, TXS, CLD)": hexRange(kernalRom, 0xfce2 - 0xe000, 5),
@@ -90,6 +91,11 @@ fs.writeFileSync(path.join(here, "rom-signatures.json"), JSON.stringify({
     "$FCCA (cassette motor off: LDA $01, ORA #$20, STA $01, RTS)": hexRange(kernalRom, 0xfcca - 0xe000, 7),
     "$FF48 (IRQ entry: PHA, TXA, PHA, TYA, PHA, TSX, LDA $0104,X, AND #$10, BEQ, JMP ($0316), JMP ($0314))": hexRange(kernalRom, 0xff48 - 0xe000, 19),
     "$EA7E (LDA $DC0D; at $EA81: PLA, TAY, PLA, TAX, PLA, RTI)": hexRange(kernalRom, 0xea7e - 0xe000, 9),
+    "$FF6E (LDA #$81, STA $DC0D: CIA1 timer A interrupt enabled; LDA $DC0E, AND #$80, ORA #$11, STA $DC0E: timer A started)": hexRange(kernalRom, 0xff6e - 0xe000, 15),
+    "$FDA3 (IOINIT: LDA #$7F, STA $DC0D, STA $DD0D)": hexRange(kernalRom, 0xfda3 - 0xe000, 8),
+    "$EA31 (JSR $FFEA: UDTIM, the jiffy clock)": hexRange(kernalRom, 0xea31 - 0xe000, 3),
+    "$FFEA (UDTIM vector: JMP $F69B)": hexRange(kernalRom, 0xffea - 0xe000, 3),
+    "$FAEF (tape pass 1 error log: LDX #$3D, CPX $9E, BCC, LDX $9E, LDA $AD, STA $0101,X, LDA $AC, STA $0100,X, INX, INX, STX $9E)": hexRange(kernalRom, 0xfaef - 0xe000, 22),
     "$E3A2 (CHRGET image, 29 bytes copied to $0073)": hexRange(kernalRom, 0xe3a2 - 0xe000, 29),
     "$E3BF (BASIC init: ADRAY2 $B391 and ADRAY1 $B1AA)": hexRange(kernalRom, 0xe3bf - 0xe000, 0x2c),
     "$E447 (BASIC vector table copied to $0300, 12 bytes)": hexRange(kernalRom, 0xe447 - 0xe000, 12),

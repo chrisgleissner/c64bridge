@@ -68,13 +68,13 @@ DOS 2.6 formats and uses tracks 1–35 only; tracks beyond 35 are not part of th
 | Reset | `UI0` | `PRINT#15,"UI0"` | <!-- A:DRV-027 -->
 | Copy file | `C0:new=old` | `PRINT#15,"C0:NEW=OLD"` (not verified) | <!-- A:DRV-028 -->
 | Rename | `R0:new=old` | `PRINT#15,"R0:NEW=OLD"` (not verified) | <!-- A:DRV-029 -->
-| Delete (scratch) | `S0:mask` | `PRINT#15,"S0:*"` | <!-- A:DRV-030 -->
+| Delete (scratch) | `S0:mask` | `PRINT#15,"S0:OLDFILE"`; a mask such as `S0:*` scratches every file on the disk, so use it only when that is intended | <!-- A:DRV-030 -->
 | Concatenate | `C0:new=a,b` | `PRINT#15,"C0:MERGE=A,B"` (not verified) | <!-- A:DRV-031 -->
 | Replace (file overwrite) | `@0:name` | `SAVE"@0:FILE",8`; the replace function has a reported defect on some 1541 DOS versions (not verified here: scratch the old file and save a new one when in doubt) | <!-- A:DRV-032 -->
 | Memory write | `M-W addrL addrH size data` | Direct RAM write (not verified) | <!-- A:DRV-033 -->
 | Position (REL) | `P` + `CHR$(96+channel)` + recL + recH + pos | Record seek; the channel byte is the secondary address plus 96 (only its low nibble is used) | <!-- A:DRV-034 -->
 
-The drive answers on the command channel (secondary address 15) with a status line `nn,message,tt,ss` ending in CR. The text of the messages comes from the DOS ROM; the commands above are checked against drive responses in VICE with the 1541 ROM. <!-- A:DRV-035 -->
+The drive answers on the command channel (secondary address 15) with a status line `nn,message,tt,ss` ending in CR. The text of the messages comes from the DOS ROM; the status line format and the commands `I0`, `UI0` and `S0` were checked against drive responses in VICE with the 1541 ROM; the commands marked "not verified" were not. <!-- A:DRV-035 -->
 
 ### Error messages (DOS 2.6)
 

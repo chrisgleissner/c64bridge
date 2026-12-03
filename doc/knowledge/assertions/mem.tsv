@@ -8,7 +8,7 @@ MEM-006	test	c64,vice	src:VICE:src/c64/c64memsc.c:228 ; test:test/knowledge/memB
 MEM-007	test	c64,vice	ref:MAP64:p.4-5 ; test:test/knowledge/memVice.test.mjs	2026-12-03	writes under ROM land in RAM; experiment skipped without VICE
 MEM-008	test	c64,vice	src:VICE:src/c64/c64meminit.c:55-125 ; test:test/knowledge/memBanking.test.mjs	2026-12-03	
 MEM-009	test	c64,vice	src:VICE:src/c64/c64cia2.c:140-155 ; test:test/knowledge/memBanking.test.mjs ; test:test/knowledge/memVice.test.mjs	2026-12-03	
-MEM-010	test	c64,vice	src:VICE:src/c64/c64memsc.c:910 ; test:test/knowledge/memBanking.test.mjs ; test:test/knowledge/memVice.test.mjs	2026-12-03	collision experiment skipped without VICE; not verified on Ultimate hardware
+MEM-010	test	c64,vice	src:VICE:src/c64/c64memsc.c:910 ; test:test/knowledge/memBanking.test.mjs ; test:test/knowledge/memVice.test.mjs	2026-12-03	outside Ultimax cartridge mode (Ultimax: MEM-122); collision experiment skipped without VICE; not verified on Ultimate hardware
 MEM-011	test	c64	ref:MAP64:p.3-75 ; test:test/knowledge/memLowMemory.test.mjs	2026-12-03	names and addresses against MAP64 headings (fixture with OCR corrections); descriptions in the Notes column are not tested
 MEM-012	rom	c64	rom:KERNAL-03:$E3A2 ; rom:KERNAL-03:$E3BF ; rom:BASIC:$AC1C	2026-12-03	defaults and the $4B/$4C TXTPTR save verified in test:test/knowledge/memBanking.test.mjs
 MEM-013	test	c64	ref:MAP64:p.46-48 ; test:test/knowledge/memLowMemory.test.mjs	2026-12-03	stack and tape error log (MAP64 gives $0100-$013E and 62 bytes)
@@ -38,7 +38,7 @@ MEM-042	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03
 MEM-043	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-044	design	bridge	src:BRIDGE:mcp/tools.json:1-1	2026-12-03	not tested beyond MEM-043
 MEM-045	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
-MEM-047	design	bridge	src:BRIDGE:.github/skills/hello-world/SKILL.md:1-40	2026-12-03	workflow description not tested
+MEM-047	design	bridge	src:BRIDGE:.github/skills/hello-world/SKILL.md:1-40	2026-12-03	workflow description not tested; single-backend VICE greeting without screenshot per SKILL.md step 4
 MEM-048	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-050	design	bridge	src:BRIDGE:src/vice/viceClient.ts:244	2026-12-03	op names tested; trap behaviour of the binary monitor not tested
 MEM-051	design	bridge	src:BRIDGE:src/c64Client.ts:1-1	2026-12-03	backend overview, not tested
@@ -97,3 +97,8 @@ MEM-114	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/to
 MEM-115	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:210	2026-12-03	source text check
 MEM-116	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	skill files named in routes exist
 MEM-117	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
+MEM-118	test	c64,vice	rom:KERNAL-03:$FDA3 ; rom:KERNAL-03:$FF6E ; test:test/knowledge/memBanking.test.mjs	2026-12-03	IOINIT enables CIA1 timer A with its interrupt; not observed in VICE
+MEM-119	test	c64,vice	rom:KERNAL-03:$EA31 ; rom:KERNAL-03:$EA7E ; rom:KERNAL-03:$FFEA ; test:test/knowledge/memBanking.test.mjs	2026-12-03	$EA31 calls UDTIM first; $EA7E reads $DC0D; $EA81 only restores; the speed-up with two raster IRQs per frame follows from UDTIM counting once per call
+MEM-120	test	c64	rom:BASIC:$ADB4 ; test:test/knowledge/memLowMemory.test.mjs	2026-12-03	bit values of OPMASK for >, =, < calculated by executing the ROM code in the test
+MEM-121	test	c64	rom:KERNAL-03:$FAEF ; test:test/knowledge/memLowMemory.test.mjs	2026-12-03	last byte of the tape error log from the bound check in the ROM; MAP64 states $013E
+MEM-122	source	vice	src:VICE:src/viciisc/vicii-fetch.c:51-72	2026-12-03	x64sc (viciisc) fetch_phi1 with export.ultimax_phi1; not run, not verified on hardware

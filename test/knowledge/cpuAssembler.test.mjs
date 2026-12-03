@@ -74,6 +74,13 @@ knowledgeTest(["CPU-006", "CPU-007", "CPU-022"], "symbols are case-sensitive, la
   assert.throws(() => bytes("* = $c000\nLoop: nop\n jmp loop\n"), /Undefined symbol "loop"/);
   assert.deepEqual(body("* = $c000\n jmp later\nlater: nop\n"), [0x4c, 0x03, 0xc0, 0xea]);
   assert.deepEqual(body("* = $c000\n LDA #1\n lda #1\n"), [0xa9, 1, 0xa9, 1]);
+  // the grammar and the lexical rules state what the assembler just accepted: lower-case identifiers, an optional colon
+  assert.match(spec, /\*\*Identifiers:\*\* `\[A-Za-z_\]\[A-Za-z0-9_\]\*`/);
+  assert.match(spec, /^label\s+= identifier , \[ ":" \] ;/m);
+  assert.match(spec, /^identifier\s+= \( "A"\.\."Z" \| "a"\.\."z" \| "_" \)/m);
+  // the directive productions cover the forms of the next test: * = expr, name = expr, ds expr, .name operands
+  const directive = spec.slice(spec.indexOf("directive   ="), spec.indexOf("operand     ="));
+  for (const form of ['"*" , "=" , expr', 'identifier , "=" , expr', '"ds" , expr', '"." , identifier']) assert.ok(directive.includes(form), form);
 });
 
 knowledgeTest(["CPU-020", "CPU-021"], "expression operators and precedence: unary, * /, + -, << >>, &, ^, | (high to low); < and > select a byte", () => {
@@ -163,14 +170,29 @@ knowledgeTest(["CPU-040", "CPU-041", "CPU-042"], "hello_world.asm example: the B
   assert.equal("H".charCodeAt(0) - 0x40, 0x08);
 });
 
-knowledgeTest(["CPU-043"], "sprite_mover.asm example: stub SYS address is the first instruction; sprite block 13, pointer, enable and position are set; the loop moves sprite 0 right", () => {
+knowledgeTest(["CPU-043"], "sprite_mover.asm example: stub SYS address is the first instruction; sprite block 13, pointer, enable and position are set; the loop moves sprite 0 right by one pixel per frame (raster line $F8 reached once)", () => {
   const prg = assemblyToPrgDetailed(read("data/assembly/examples/video/sprite_mover.asm"), {}).prg;
   const { mem, cpu } = load(prg);
   const sys = Number(String.fromCharCode(...mem.subarray(0x0806, 0x080a)));
   assert.equal(sys, 0x080d);
-  assert.equal(mem[sys], 0x78); // SEI
+  assert.equal(mem[sys], 0xa2); // LDX #$3F: the example does not set the I flag
   cpu.pc = sys;
-  for (let i = 0; i < 2000; i++) cpu.step();
+  // $D012 is plain memory in this emulator: drive it like a raster counter of 63 steps of 8 instruction counts per line,
+  // 312 lines per frame (PAL), and count how often X changes; one change per frame is expected, not one per loop pass
+  let frames = 0;
+  let line = 0;
+  let tick = 0;
+  let lastX = null;
+  const moves = [];
+  for (let i = 0; i < 400000; i++) {
+    if (++tick % 8 === 0) { line = (line + 1) % 312; if (line === 0) frames++; }
+    mem[0xd012] = line & 0xff;
+    cpu.step();
+    if (lastX !== null && mem[0xd000] === ((lastX + 1) & 0xff)) moves.push(frames); // one pixel to the right
+    lastX = mem[0xd000];
+  }
+  assert.ok(moves.length >= 20, "sprite moved");
+  assert.equal(new Set(moves).size, moves.length, "at most one move per frame");
   assert.equal(mem[0x07f8], 13);
   assert.equal(0x0340 % 64, 0);
   assert.ok(mem.subarray(0x0340, 0x0380).every((b) => b === 0xff));

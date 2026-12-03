@@ -70,7 +70,7 @@ knowledgeTest(["CPU-004", "CPU-005", "CPU-008", "CPU-013", "CPU-014", "CPU-028"]
   assert.deepEqual([b.jsr.pushedHighAt01F0, b.jsr.pushedLowAt01EF, b.jsr.pcAfter], ["$C0", "$02", "$C700"]);
   assert.equal(b.rts.pcAfter, "$C700");
   assert.equal(b.rti.pcAfter, "$C700");
-  // decimal mode: BCD result in A, C; N and Z follow the binary sum
+  // decimal mode: BCD result in A, C; Z follows the binary sum (N and V: see the next test)
   assert.deepEqual(b.decimal["ADC #$01 with A=$09, D=1, C=0"], { a: "$10", flags: "$2C" });
   const carry = b.decimal["ADC #$01 with A=$99, D=1, C=0"];
   assert.equal(carry.a, "$00");
@@ -80,6 +80,45 @@ knowledgeTest(["CPU-004", "CPU-005", "CPU-008", "CPU-013", "CPU-014", "CPU-028"]
   assert.equal(b.decimal["SBC #$01 with A=$00, D=1, C=1"].a, "$99");
   assert.match(spec, /`\$99\+\$01` gives `A=\$00`, `C=1`, `Z=0`/);
   assert.match(spec, /the copy of `P` pushed by `BRK` and `PHP` has `B`=1/);
+});
+
+// Oracle for the decimal ADC flags: the algorithm of the NMOS 6502 as written in VICE 3.10 src/6510core.c, macro ADC,
+// lines 766-782 (Z from the binary sum; N and V from the intermediate result after the low-nibble correction and before the
+// high-nibble correction; A and C after both corrections), restated here on its own. The expected flags below were
+// calculated by hand from these rules, not read from the document.
+function decimalAdc(a, b, carry) {
+  let lo = (a & 0x0f) + (b & 0x0f) + carry;
+  if (lo > 9) lo += 6;
+  const inter = lo <= 0x0f ? (lo & 0x0f) + (a & 0xf0) + (b & 0xf0) : (lo & 0x0f) + (a & 0xf0) + (b & 0xf0) + 0x10;
+  const z = ((a + b + carry) & 0xff) === 0;
+  const n = (inter & 0x80) !== 0;
+  const v = ((a ^ inter) & 0x80) !== 0 && ((a ^ b) & 0x80) === 0;
+  let res = inter;
+  if ((res & 0x1f0) > 0x90) res += 0x60;
+  return { a: res & 0xff, c: (res & 0xff0) > 0xf0, z, n, v, binaryN: ((a + b + carry) & 0x80) !== 0 };
+}
+
+knowledgeTest(["CPU-014"], "decimal ADC: N and V come from the intermediate BCD result, Z from the binary sum ($79+$01 distinguishes them)", () => {
+  // hand calculation: $79+$01: low nibble 9+1=10 -> corrected to $10, intermediate $70+$00+$10 = $80 -> N=1, V=1 (two positive
+  // operands give a negative intermediate); binary sum $7A has N=0, V=0; high nibble 8 needs no correction: A=$80, C=0, Z=0
+  assert.deepEqual(decimalAdc(0x79, 0x01, 0), { a: 0x80, c: false, z: false, n: true, v: true, binaryN: false });
+  // $99+$01: intermediate $A0: N=1, V=0 (operands of different sign); A=$00, C=1; binary sum $9A is non-zero
+  assert.deepEqual(decimalAdc(0x99, 0x01, 0), { a: 0x00, c: true, z: false, n: true, v: false, binaryN: true });
+  // $58+$46+1 = 105: A=$05, C=1
+  const sum = decimalAdc(0x58, 0x46, 1);
+  assert.equal(sum.a, 0x05);
+  assert.equal(sum.c, true);
+  // the text states this behaviour
+  assert.match(spec, /`N` and `V` are taken from the intermediate result/);
+  assert.match(spec, /`\$79\+\$01` gives `A=\$80`, `C=0`, `Z=0`, `N=1`, `V=1`/);
+  assert.ok(!/`N`, `V` and `Z` are not decimal results/.test(spec));
+  assert.match(spec, /For `SBC` all flags follow the binary result/);
+  // when the recorded VICE observation of $79+$01 exists (generate-opcodes.mjs), it must agree with the calculation
+  const recorded = fixture.behaviour.decimal["ADC #$01 with A=$79, D=1, C=0"];
+  if (recorded) {
+    assert.equal(recorded.a, "$80");
+    assert.equal(parseInt(recorded.flags.slice(1), 16) & 0xc3, 0xc0); // N=1, V=1, Z=0, C=0
+  }
 });
 
 knowledgeTest(["CPU-015", "CPU-016"], "flag legend: H marks exactly the JAM opcodes, O the 151 documented opcodes, S the stores that AND with the high byte plus one", () => {

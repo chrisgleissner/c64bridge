@@ -20,7 +20,7 @@ Do not assume the current backend is correct without checking `c64://platform/st
 - Wrong: `c64_program {}` or `{ "c64_program": { "op": "cross_platform_greeting" } }`. Correct: call tool `c64_program` with `{ "op": "cross_platform_greeting" }`. <!-- A:MEM-044 -->
 - For simple visible confirmation on `vice`, `c64u`, or both, prefer `c64_program` with `op: "cross_platform_greeting"`. <!-- A:MEM-045 -->
 - For trivial hello-world and smoke-test requests, route to `.github/skills/hello-world/SKILL.md` and let that skill use the shortest greeting workflow. <!-- A:MEM-116 -->
-- That workflow switches backends internally, writes a platform-customized BASIC greeting, captures screenshots, and verifies the rendered text without extra tool composition. <!-- A:MEM-047 -->
+- That workflow switches backends internally, writes a platform-customized BASIC greeting, captures screenshots and verifies the rendered text, except for a single-backend VICE greeting, where it skips both, without extra tool composition. <!-- A:MEM-047 -->
 - Use manual `c64_select_backend` with `op: "select"` plus `c64_program` with `op: "upload_run_basic"` only when the user needs custom program logic beyond a quick greeting or text demo. <!-- A:MEM-048 -->
 - On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). It runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->
 - For manual visible VICE BASIC runs, avoid immediate `read_screen` or `wait_for_text` calls, because Binary Monitor traffic traps execution while servicing requests. <!-- A:MEM-050 -->
@@ -98,8 +98,10 @@ Use this to trigger code at a specific raster line, e.g. for split-screen effect
 1. Disable interrupts: `SEI`. <!-- A:MEM-079 -->
 2. Set raster line `$D012`, configure `$D011` bit 7 accordingly. <!-- A:MEM-080 -->
 3. Set IRQ vector `$0314/$0315` to handler. <!-- A:MEM-081 -->
-4. Enable IRQ in `$D01A` and global `CLI`. <!-- A:MEM-082 -->
-5. In handler: do work (e.g., change colours/sprites), then `LDA $D019`/`STA $D019` to acknowledge, and finish with `JMP $EA7E` (reads `$DC0D` to acknowledge CIA1, restores A, X, Y and executes `RTI`; `JMP $EA81` does the same without the `$DC0D` read, which needs CIA1 interrupts to be disabled with `LDA #$7F`/`STA $DC0D`). The KERNAL IRQ routine has already pushed A, X and Y before it jumps through `$0314/$0315`, so a plain `RTI` there would leave them on the stack. Use `JMP $EA31` instead when the KERNAL keyboard scan and jiffy clock should keep running. <!-- A:MEM-034 -->
+4. Stop the CIA1 timer interrupt that shares the vector: `LDA #$7F` / `STA $DC0D`, then `LDA $DC0D` to clear one that is already pending. The KERNAL starts CIA1 timer A at reset with its interrupt enabled (ROM `$FF6E`), so without this the handler is also entered about 60 times per second at arbitrary raster positions. <!-- A:MEM-118 -->
+5. Enable the raster IRQ in `$D01A` (bit 0) and execute `CLI`. <!-- A:MEM-082 -->
+6. In the handler: acknowledge the raster interrupt with `LDA $D019` / `STA $D019`, do the work (e.g., change colours/sprites), then leave through `JMP $EA81`, which restores A, X, Y and executes `RTI` (the KERNAL IRQ routine has already pushed them before it jumps through `$0314/$0315`, so a plain `RTI` would leave them on the stack). <!-- A:MEM-034 -->
+7. `JMP $EA31` instead runs the KERNAL keyboard scan and the jiffy clock on every call, so use it in at most one raster IRQ per frame; with two raster IRQs per frame the clock and key repeat run twice as fast. `$EA7E` is the tail of `$EA31`: it reads `$DC0D`, then restores the registers and executes `RTI`. `$EA81` only restores the registers. <!-- A:MEM-119 -->
 
 ## Image & Sprites
 
@@ -162,7 +164,7 @@ Assembly is used for maximum performance and control. For more information see `
   - Status: `CLC SEC CLI SEI CLD SED CLV NOP`.
   - Stack: `PHA PHP PLA PLP TAX TXA TAY TYA TSX TXS BRK`.
 - Directives (assembler used here): `.org/*=`, `.byte`, `.word`, `.text/.ascii`, `ds` (fill), labels `name:`. <!-- A:CPU-045 -->
-- Interrupts: set IRQ vector at $0314/$0315 to your routine and leave it with `JMP $EA7E`, `JMP $EA81` or `JMP $EA31` (see Raster IRQ Setup); acknowledge a VIC-II IRQ by writing the bit back to $D019. <!-- A:MEM-034 -->
+- Interrupts: set IRQ vector at $0314/$0315 to your routine and leave it with `JMP $EA81` or `JMP $EA31` (see Raster IRQ Setup); acknowledge a VIC-II IRQ by writing the bit back to $D019. <!-- A:MEM-034 -->
 - Example (border flash): write to `$D020` inside raster IRQ (`$D012`/`$D011`), mask `$D01A`, acknowledge `$D019`. <!-- A:MEM-105 -->
 
 ## Context & RAG

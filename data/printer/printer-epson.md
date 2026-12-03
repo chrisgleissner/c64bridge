@@ -8,7 +8,7 @@
 |:--|:--|:--|
 | Reset | `ESC @` | Clear modes between jobs | <!-- A:PRN-079 -->
 | Pitch | `ESC M` (12 cpi), `ESC P` (10 cpi) | | <!-- A:PRN-080 -->
-| Width | `SO` (`CHR$(14)`) on / `DC4` (`CHR$(20)`) off, or `ESC W n` | `SO` ends with the line; `ESC W 1` stays until `ESC W 0` | <!-- A:PRN-081 -->
+| Width | `SO` (`CHR$(14)`) on / `DC4` (`CHR$(20)`) off, or `ESC W n` | `SO` and `ESC W 1` stay on until `DC4`, `ESC W 0`, `ESC !` with bit 5 clear or `ESC @`; a CR or LF does not end them | <!-- A:PRN-113 -->
 | Condensed | `SI` (`CHR$(15)`) on / `DC2` (`CHR$(18)`) off | | <!-- A:PRN-082 -->
 | Bold | `ESC E` on / `ESC F` off | | <!-- A:PRN-083 -->
 | Italic | `ESC 4` on / `ESC 5` off | | <!-- A:PRN-084 -->
@@ -16,7 +16,7 @@
 | Quality | `ESC x n` | `n=1` NLQ, `0` Draft; not on the FX-80, accepted by the Ultimate emulation | <!-- A:PRN-086 -->
 | Line spacing | `ESC 0/1/2`, `ESC 3 n`, `ESC A n` | `n` in 1/216" or 1/72" | <!-- A:PRN-087 -->
 | Tabs/margins | `ESC D` (HT), `ESC B` (VT), `ESC l` (left), `ESC Q` (right) | | <!-- A:PRN-088 -->
-| Paper | `LF=10`, `CR=13`, `FF=12`, `ESC J n` (fwd n/216"), `ESC j n` (rev n/216") | | <!-- A:PRN-089 -->
+| Paper | `LF=10`, `CR=13`, `FF=12`, `ESC J n` (fwd n/216"), `ESC j n` (rev n/216") | CR does not advance the paper; `PRINT#` ends a line with CR only, so add `CHR$(10)` or use `OPEN129,4` (see `printer-spec.md`) | <!-- A:PRN-089 A:PRN-111 -->
 
 ### Example
 

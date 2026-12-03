@@ -172,8 +172,9 @@ Cartridge lines (VICE 3.10 model; not verified on Ultimate hardware): <!-- A:MEM
 ## VIC Bank and Character ROM Image
 
 - The VIC-II reads RAM in a 16 KB bank selected by CIA2 `$DD00` bits 1-0, which are inverted: `%11` = bank 0 (`$0000-$3FFF`), `%10` = bank 1 (`$4000-$7FFF`), `%01` = bank 2 (`$8000-$BFFF`), `%00` = bank 3 (`$C000-$FFFF`). Bits 0-1 of `$DD02` must be outputs (the KERNAL sets them); keep the other bits of `$DD00` (serial bus lines) unchanged. <!-- A:MEM-009 -->
-- The VIC sees the character ROM instead of RAM at VIC addresses `$1000-$1FFF` in banks 0 and 2 (CPU addresses `$1000-$1FFF` and `$9000-$9FFF`), whatever `$0001` is. In banks 1 and 3 it reads RAM there. <!-- A:MEM-010 -->
-- VIC accesses never see BASIC, KERNAL or I/O; they read the RAM at the CPU address of the bank. <!-- A:MEM-010 -->
+- Outside Ultimax cartridge mode, the VIC sees the character ROM instead of RAM at VIC addresses `$1000-$1FFF` in banks 0 and 2 (CPU addresses `$1000-$1FFF` and `$9000-$9FFF`), whatever `$0001` is. In banks 1 and 3 it reads RAM there. <!-- A:MEM-010 -->
+- Outside Ultimax cartridge mode, VIC accesses never see BASIC, KERNAL or I/O; they read the RAM at the CPU address of the bank. <!-- A:MEM-010 -->
+- In Ultimax cartridge mode (VICE 3.10 emulation, not tested on hardware) the VIC reads cartridge ROMH at VIC addresses `$3000-$3FFF` of the selected bank (ROMH offset `$1000-$1FFF`) and RAM below that; the character ROM is not visible. <!-- A:MEM-122 -->
 
 ## Vectors
 

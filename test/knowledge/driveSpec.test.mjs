@@ -86,3 +86,20 @@ knowledgeTest(["DRV-058", "DRV-059", "DRV-060", "DRV-061", "DRV-062", "DRV-063",
   assert.equal(names.SETLFS, "$FFBA"); assert.equal(names.CHROUT, "$FFD2");
   assert.notEqual(names.CHKIN, names.CHRIN);
 });
+
+knowledgeTest(["DRV-024", "DRV-025", "DRV-026", "DRV-027", "DRV-028", "DRV-029", "DRV-030", "DRV-031", "DRV-033", "DRV-035"], "command table: only the commands run on the 1541 ROM in vicCiaVice.test.mjs (I0, UI0, S0) are unmarked; the others say 'not verified'; the S0 example does not scratch every file", () => {
+  const section = drive.slice(drive.indexOf("Commands\u202f(via"), drive.indexOf("### Error messages"));
+  const rows = tableRows(section).filter((r) => r.length === 3 && /`/.test(r[1]));
+  const exercised = new Set(["I0", "UI0", "S0:mask"]); // the commands of vicCiaVice.test.mjs that succeed or give the documented status
+  const flagged = (r) => /not verified/.test(r[2]);
+  for (const r of rows) {
+    const command = r[1].replace(/`/g, "");
+    if (/^(N0|V0|C0|R0|M-W)/.test(command)) assert.ok(flagged(r), `${command} is not verified and must say so`);
+    if (exercised.has(command)) assert.ok(!flagged(r), `${command} was run`);
+  }
+  assert.ok(rows.some((r) => r[1] === "`S0:mask`"));
+  assert.ok(!/"S0:\*"/.test(section), "the example must not scratch every file");
+  assert.match(section, /`S0:\*` scratches every file/);
+  assert.match(section, /`I0`, `UI0` and `S0` were checked against drive responses in VICE/);
+  assert.ok(!/the commands above are checked against drive responses/.test(section));
+});

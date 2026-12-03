@@ -121,6 +121,22 @@ knowledgeTest(["MEM-009", "MEM-010"], "VIC bank = (~$DD00) & 3; the VIC sees the
   assert.deepEqual(romBanks.map((b) => b * 0x4000 + 0x1000), [0x1000, 0x9000]);
 });
 
+knowledgeTest(["MEM-010", "MEM-122"], "VIC: ROMH at VIC $3000-$3FFF in Ultimax mode (VICE 3.10 fetch_phi1); the document qualifies the character ROM and 'never sees' statements", (t) => {
+  const file = path.join(process.env.VICE_SOURCE_DIR ?? "/home/chris/dev/c64/vice-src/vice-3.10", "src/viciisc/vicii-fetch.c");
+  if (!fs.existsSync(file)) { t.skip(`${file} not available`); return; }
+  const src = fs.readFileSync(file, "utf8");
+  const fetch = src.slice(src.indexOf("fetch_phi1(int addr)"), src.indexOf("fetch_phi2(int addr)"));
+  // with export.ultimax_phi1 and a ROMH hit: addresses with (addr & 0x3fff) >= 0x3000 return the ROMH byte read at 0x1000 + (addr & 0xfff), others RAM
+  assert.match(fetch, /if \(export\.ultimax_phi1\)/);
+  assert.match(fetch, /ultimax_romh_phi1_read\(\(uint16_t\)\(0x1000 \+ \(addr & 0xfff\)\)/);
+  assert.match(fetch, /\(addr & 0x3fff\) >= 0x3000/);
+  // the character ROM test comes after that branch, so the Ultimax return precedes it
+  assert.ok(fetch.indexOf("ultimax_romh_phi1_read") < fetch.indexOf("vaddr_chargen_mask_phi1"));
+  assert.match(memoryMap, /Outside Ultimax cartridge mode, the VIC sees the character ROM/);
+  assert.match(memoryMap, /Outside Ultimax cartridge mode, VIC accesses never see BASIC, KERNAL or I\/O/);
+  assert.match(memoryMap, /In Ultimax cartridge mode \(VICE 3\.10 emulation, not tested on hardware\) the VIC reads cartridge ROMH at VIC addresses `\$3000-\$3FFF`/);
+});
+
 knowledgeTest(["MEM-022", "MEM-023"], "hardware vectors and the IRQ, BRK, NMI RAM vector defaults match the KERNAL ROM facts", () => {
   for (const rom of ["KERNAL-03", "KERNAL-02"]) {
     const k = romFacts.kernal[rom];
@@ -188,7 +204,24 @@ knowledgeTest(["MEM-034"], "KERNAL IRQ entry pushes A, X, Y before jumping throu
   assert.equal(b["$FF48 (IRQ entry: PHA, TXA, PHA, TYA, PHA, TSX, LDA $0104,X, AND #$10, BEQ, JMP ($0316), JMP ($0314))"], "488A489848BABD04012910F0036C16036C1403");
   assert.equal(b["$EA7E (LDA $DC0D; at $EA81: PLA, TAY, PLA, TAX, PLA, RTI)"], "AD0DDC68A868AA6840");
   const boot = read("data/context/bootstrap.md");
-  assert.match(boot, /finish with `JMP \$EA7E`/);
-  assert.match(boot, /`JMP \$EA81` does the same without the `\$DC0D` read/);
+  assert.match(boot, /leave through `JMP \$EA81`, which restores A, X, Y and executes `RTI`/);
+  assert.match(boot, /`\$EA7E` is the tail of `\$EA31`: it reads `\$DC0D`, then restores the registers and executes `RTI`/);
   assert.ok(!/to clear and `RTI`/.test(boot));
+});
+
+knowledgeTest(["MEM-118", "MEM-119"], "raster IRQ recipe: the KERNAL enables CIA1 timer A at reset, so the recipe disables it with $DC0D=$7F; $EA31 runs UDTIM on every call", () => {
+  const b = sig.kernalBytes;
+  // ROM bytes: IOINIT clears the CIA interrupt mask ($7F) but $FF6E then sets bit 7+0 ($81: timer A) and starts timer A ($DC0E |= $11)
+  assert.equal(b["$FF6E (LDA #$81, STA $DC0D: CIA1 timer A interrupt enabled; LDA $DC0E, AND #$80, ORA #$11, STA $DC0E: timer A started)"], "A9818D0DDCAD0EDC298009118D0EDC");
+  assert.equal(b["$FDA3 (IOINIT: LDA #$7F, STA $DC0D, STA $DD0D)"], "A97F8D0DDC8D0DDD");
+  // $EA31 begins with JSR $FFEA, whose vector jumps to UDTIM at $F69B (the jiffy clock): once per call of $EA31
+  assert.equal(b["$EA31 (JSR $FFEA: UDTIM, the jiffy clock)"], "20EAFF");
+  assert.equal(b["$FFEA (UDTIM vector: JMP $F69B)"], "4C9BF6");
+  const boot = read("data/context/bootstrap.md");
+  const steps = boot.slice(boot.indexOf("## Raster IRQ Setup"), boot.indexOf("## Image & Sprites"));
+  assert.match(steps, /`LDA #\$7F` \/ `STA \$DC0D`, then `LDA \$DC0D`/);
+  assert.match(steps, /`JMP \$EA31` instead runs the KERNAL keyboard scan and the jiffy clock on every call/);
+  assert.match(steps, /with two raster IRQs per frame the clock and key repeat run twice as fast/);
+  // the CIA step comes before the step that enables the raster IRQ (CLI)
+  assert.ok(steps.indexOf("`STA $DC0D`") < steps.indexOf("execute `CLI`"));
 });

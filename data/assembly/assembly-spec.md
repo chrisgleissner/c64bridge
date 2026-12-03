@@ -11,7 +11,7 @@ The copy of `P` pushed by an IRQ or NMI has `B`=0. <!-- A:CPU-005b -->
 ## Lexical Conventions
 
 - **Numbers:** decimal `42`, hexadecimal `$2A`, binary `%00101010`. Immediate prefix `#`.
-- **Identifiers:** `[A–Z_][A–Z0–9_]*`; symbol names are case‑sensitive (`loop` and `Loop` differ), mnemonics are not. <!-- A:CPU-006 -->
+- **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`; symbol names are case‑sensitive (`loop` and `Loop` differ), mnemonics are not. <!-- A:CPU-006 -->
 - **Labels:** an identifier defines the current address, with or without a trailing `:`. Reference with the bare identifier (optionally signed offsets in expressions). <!-- A:CPU-007 -->
 - **Comments:** `;` to end of line. Whitespace is insignificant except as separator.
 - **Expressions:** integers with `+ - * / & | ^ ~ << >>`, the byte selectors `<` (low byte) and `>` (high byte) and parentheses; precedence from high to low is unary, `* /`, `+ -`, `<< >>`, `&`, `^`, `|`. They may refer to labels and the current location counter `*`. <!-- A:CPU-021 -->
@@ -53,16 +53,19 @@ The copy of `P` pushed by an IRQ or NMI has `B`=0. <!-- A:CPU-005b -->
 - **Jumps/Calls:** `JMP` `ABS|IND`, `JSR ABS`, `RTS`, `BRK`/`RTI`. `JSR` pushes the address of its last byte, `RTS` returns to that address plus 1. <!-- A:CPU-028 -->
 - **Stack/Flags/Xfer:** `PHA/PLA`, `PHP/PLP`, `TAX/TAY/TXA/TYA`, `TSX/TXS`, `CLC/SEC/CLI/SEI/CLD/SED/CLV`, `NOP`. <!-- A:CPU-029 -->
 - **Decimal mode:** `SED` makes `ADC` and `SBC` work on packed BCD. The KERNAL reset code executes `CLD`, and the 6510 does not clear `D` when it takes an interrupt or `BRK`, so code that may run with `D=1` must execute `CLD` itself. <!-- A:CPU-013 -->
-  In decimal mode `A` and `C` hold the BCD result. `N`, `V` and `Z` are not decimal results: on the emulated NMOS 6510 they follow the binary sum (VICE 3.10: `$99+$01` gives `A=$00`, `C=1`, `Z=0`). Behaviour of the Ultimate's CPU core in decimal mode is not verified. <!-- A:CPU-014 -->
+  In decimal mode `A` and `C` hold the BCD result. `Z` follows the binary sum. On the emulated NMOS 6510 (VICE 3.10) `N` and `V` are taken from the intermediate result after the low-nibble correction and before the high-nibble correction, so they can differ from the binary sum: `$79+$01` gives `A=$80`, `C=0`, `Z=0`, `N=1`, `V=1` (the binary sum `$7A` would give `N=0`, `V=0`), and `$99+$01` gives `A=$00`, `C=1`, `Z=0`, `N=1`, `V=0`. For `SBC` all flags follow the binary result. Behaviour of the Ultimate's CPU core in decimal mode is not verified. <!-- A:CPU-014 -->
 
 ## EBNF (assembly source) <!-- A:CPU-020 -->
 
 ```ebnf
 program     = { line } ;
 line        = [ label ] , [ instruction | directive ] , [ comment ] , EOL ;
-label       = identifier , ":" ;
+label       = identifier , [ ":" ] ;                    (* the colon is optional *)
 instruction = mnemonic , [ operand ] ;
-directive   = "." , ident , [ operandlist ] ;
+directive   = "." , identifier , [ operandlist ]        (* .org .byte .word .fill .align .equ .text .ascii *)
+            | "*" , "=" , expr                          (* location counter, same as .org *)
+            | identifier , "=" , expr                   (* constant *)
+            | "ds" , expr ;                             (* reserve zero bytes *)
 
 operand     = expr
             | "#" , byte
@@ -90,7 +93,7 @@ mnemonic    = "ADC"|"AND"|"ASL"|"BCC"|"BCS"|"BEQ"|"BIT"|"BMI"|"BNE"|"BPL"|
               "ROR"|"RTI"|"RTS"|"SBC"|"SEC"|"SED"|"SEI"|"STA"|"STX"|"STY"|
               "TAX"|"TAY"|"TSX"|"TXA"|"TXS"|"TYA" ;
 
-identifier  = ( "A".."Z" | "_" ) , { "A".."Z" | "0".."9" | "_" } ;
+identifier  = ( "A".."Z" | "a".."z" | "_" ) , { "A".."Z" | "a".."z" | "0".."9" | "_" } ;
 number      = dec | "$" hex | "%" bin ;
 dec         = "0".."9" , { "0".."9" } ;
 hex         = hexDigit , { hexDigit } ;
@@ -104,7 +107,7 @@ EOL         = "\n" ;
 
 ---
 
-## Tokenization
+## Cycle and opcode tables
 
 ### Addressing‑Mode Profiles (bytes/cycles) <!-- A:CPU-010 A:CPU-011 -->
 

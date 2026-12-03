@@ -5,6 +5,7 @@
 - Unspecified or unknown printer → **Commodore MPS** (PETSCII). <!-- A:PRN-097 -->
 - Mentions “Commodore”, “MPS” → use Commodore docs. <!-- A:PRN-098 -->
 - Mentions “Epson”, “FX”, “ESC/P” → use Epson docs. <!-- A:PRN-099 -->
+- Routing only chooses the byte format. The printer's `Emulation` setting must match it and `IEC printer` must be enabled (see `printer-spec.md`, Prerequisites). <!-- A:PRN-109 -->
 
 ## Prompt templates
 

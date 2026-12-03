@@ -14,7 +14,7 @@ Codes are from the MPS-801 manual (the MPS-803 uses the same set). Rows marked *
 | Cursor mode local (graphic/business) | `CHR$(145)` / `CHR$(17)` | Real MPS: until the next CR; the Ultimate emulation keeps it after CR | <!-- A:PRN-062 -->
 | Carriage return / line feed / form feed | `CHR$(13)` / `CHR$(10)` / `CHR$(12)` | CR and LF each end the line and advance one line (Ultimate), so CR+LF leaves a blank line; form feed: *Ultimate* | <!-- A:PRN-063 -->
 | Horizontal tab | `CHR$(9)` | *Ultimate*: next tab stop | <!-- A:PRN-064 -->
-| Position by columns | `CHR$(16);"nn"` | two ASCII digits, column 00–79 (e.g. `CHR$(16);"08"`) | <!-- A:PRN-065 -->
+| Position by columns | `CHR$(16);"nn"` | two ASCII digits, column 00–79 (e.g. `CHR$(16);"08"`); moves the head only to the right: a column at or left of the current head position is ignored | <!-- A:PRN-065 -->
 | Position by dots | `CHR$(27);CHR$(16);HP;LP` | Dot address = `(HP<<8)|LP` (0–479) | <!-- A:PRN-066 -->
 | Bit Image Mode (enter/exit) | `CHR$(8)` / `CHR$(15)` | See bitmap doc for data rules | <!-- A:PRN-067 -->
 
