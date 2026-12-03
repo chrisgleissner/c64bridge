@@ -3,7 +3,7 @@
 **Summary:** Upic is a software technique by Aleksi Eeben, not a hardware mode and not a register. <!-- A:UPIC-001 -->
 With the VIC display disabled (`$D011` bit 4 = 0) the whole screen is border, and the CPU, running at Ultimate turbo speed, stores a colour to `$D020` once per pixel, cycle-exact against the raster beam. <!-- A:UPIC-002 -->
 Result: 384x256, 16 colours (from the runtime palette), no colour clash, no hardware sprites, no text. <!-- A:UPIC-003 -->
-It needs an Ultimate 64 / Elite / Elite II / C64U at top turbo speed, PAL. <!-- A:UPIC-004 -->
+It needs an Elite II or C64U at 64 MHz, PAL; a U64 / Elite at its top speed of 48 MHz shows a picture that is not verified to be correct. <!-- A:UPIC-004 -->
 At 64 MHz game code gets 16.5 % (256 rows) to 26.7 % (224 rows) of the CPU cycles of a frame (measured C64U). <!-- A:UPIC-005 -->
 **Read when:** a request mentions Upic, a full-screen 16-colour bitmap without attribute clash on an Ultimate, or a game that scrolls and animates by palette cycling.
 
@@ -15,7 +15,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 
 | Need | Detail |
 |---|---|
-| Machine | Ultimate 64, Elite (48 MHz), Elite II, C64U (64 MHz). Not U2 cartridges, not a stock C64, not VICE (logic and buffers can be tested in VICE; the picture cannot). | <!-- A:UPIC-010 -->
+| Machine | Elite II and C64U (64 MHz); Ultimate 64 and Elite (48 MHz) show a picture that is not verified to be correct (see the limits table). Not U2 cartridges, not a stock C64, not VICE (logic and buffers can be tested in VICE; the picture cannot). | <!-- A:UPIC-010 -->
 | Video | PAL (the renderer timing assumes 63 cycles per line and 312 lines) | <!-- A:UPIC-011 -->
 | Turbo | `Turbo Control` = the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U, measured) and `CPU Speed` = top entry (`48` or `64`); the program then writes `$D031` = `$8F` (index 15). | <!-- A:UPIC-012 -->
 | | Index 15 is 64 MHz on the C64U (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20), so a program that must run at 48 MHz there writes `$8E` (index 14: probe 201, 48 MHz measured); on U64 index 15 is 48 MHz. | <!-- A:UPIC-013 -->

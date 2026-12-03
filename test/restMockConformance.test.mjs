@@ -1,8 +1,10 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { MOCK_FIRMWARE_PROFILES, startMockC64Server } from "../scripts/mockC64Server.mjs";
 import { REST_CASES, recordable, runRestCase } from "./conformance/rest-cases.mjs";
@@ -60,15 +62,36 @@ test("the comparison detects a device answer that the mock does not give (palett
   assert.equal(isDeepStrictEqual(got, tampered), false);
 });
 
-test("mock profile u2-3.15a (source-derived, no recording): poweroff 501, U64-only routes absent", async (t) => {
+test("mock profile u2-3.15a answers like the firmware source table (source-derived, no recording)", async (t) => {
+  const table = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, "source-table-u2-3.15a.json"), "utf8"));
   const mock = await startMockC64Server({ profile: "u2-3.15a" });
   t.after(() => mock.close());
-  const poweroff = await fetch(`${mock.baseUrl}/v1/machine:poweroff`, { method: "PUT" });
-  assert.equal(poweroff.status, 501);
-  assert.deepEqual((await poweroff.json()).errors, ["This command is not supported on this architecture"]);
-  assert.equal(mock.state.poweroffs, 0);
-  for (const [method, route] of [["GET", "/v1/machine:input"], ["GET", "/v1/machine:debugreg"], ["PUT", "/v1/streams/video:start?ip=127.0.0.1"]]) {
-    assert.equal((await fetch(`${mock.baseUrl}${route}`, { method })).status, 404, route);
+  for (const exp of table.expected) {
+    const res = await fetch(`${mock.baseUrl}${exp.path}`, { method: exp.method, ...(exp.method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {}) });
+    assert.equal(res.status, exp.status, `${exp.method} ${exp.path}`);
+    if (exp.errors) assert.deepEqual((await res.json()).errors, exp.errors, `${exp.method} ${exp.path}`);
   }
+  assert.equal(mock.state.poweroffs, 0);
   assert.equal((await fetch(`${mock.baseUrl}/v1/machine:menu_screen`)).status, 404, "no menu shown");
+});
+
+// The table is read from the firmware source; when a local clone is present, check the table against the pinned source.
+const FIRMWARE_REPO = process.env.FIRMWARE_REPO ?? path.join(os.userInfo().homedir, "dev/c64/1541ultimate");
+const firmwareAvailable = fs.existsSync(path.join(FIRMWARE_REPO, ".git"));
+(firmwareAvailable ? test : test.skip)("u2-3.15a source table agrees with the pinned firmware source", () => {
+  const table = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, "source-table-u2-3.15a.json"), "utf8"));
+  const show = (file) => execFileSync("git", ["-C", FIRMWARE_REPO, "show", `${table.revision}:${file}`], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const input = show("software/api/route_input.cc");
+  assert.ok(input.includes(`INPUT_CAPABILITY_ERROR = "${table.inputCapabilityError}"`));
+  const [head, tail] = [input.split("API_CALL(GET, machine, input")[0], input.split("API_CALL(GET, machine, input")[1]];
+  assert.ok(!/#if U64\s*$/.test(head.split("\n").slice(-2).join("\n")) || head.trimEnd().endsWith("#endif"), "GET machine:input must be registered outside #if U64");
+  assert.match(tail, /#else\s+resp->error\(INPUT_CAPABILITY_ERROR\);\s+resp->json_response\(HTTP_NOT_IMPLEMENTED\);/);
+  for (const mk of ["target/u2/riscv", "target/u2plus/nios", "target/u2plus_L/riscv"]) {
+    const make = show(`${mk}/ultimate/Makefile`);
+    assert.ok(make.includes("route_input.cc"), `${mk} builds route_input.cc`);
+    assert.ok(!make.includes("route_streams.cc"), `${mk} does not build route_streams.cc`);
+  }
+  const machine = show("software/api/route_machine.cc");
+  const dbg = machine.indexOf("API_CALL(GET, machine, debugreg");
+  assert.ok(dbg > 0 && machine.lastIndexOf("#if U64", dbg) > machine.lastIndexOf("#endif", dbg), "debugreg is inside #if U64");
 });

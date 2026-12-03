@@ -47,7 +47,7 @@ Example for `/v1/version`:
 }
 ```
 
-Example for `/v1/info` (Ultimate 64 device, firmware 3.12; newer firmware adds the fields listed above):
+Example for `/v1/info` (recorded sample of an Ultimate 64 device, firmware 3.12; newer firmware adds the fields listed above and formats `core_version` as `1.%02x`, for example `1.50` on the C64U 1.2.1; `routes.cc:200-204`):
 
 ```json
 {
@@ -67,8 +67,8 @@ Example for `/v1/info` (Ultimate 64 device, firmware 3.12; newer firmware adds t
 | --- | --- | --- | --- |
 | PUT | `/v1/runners:sidplay` | `file`, `[songnr]` | Requests playback of a SID file located on the Ultimate. The player loads the optional song lengths file from `SONGLENGTHS`. | <!-- A:REST-030 -->
 | POST | `/v1/runners:sidplay` | `[songnr]` | Requests playback of an attached SID file. A second attachment may supply song lengths. | <!-- A:REST-031 -->
-| PUT | `/v1/runners:modplay` | `file` | Requests playback of an Amiga MOD file located on the Ultimate. It loads the module into the REU, overwriting it, and answers 501 when the FPGA has no sampler. | <!-- A:REST-032 -->
-| POST | `/v1/runners:modplay` | – | Requests playback of an attached Amiga MOD file. | <!-- A:REST-033 -->
+| PUT | `/v1/runners:modplay` | `file` | Requests playback of an Amiga MOD file located on the Ultimate. It loads the module into the REU, overwriting it, and answers 501 when the FPGA has no sampler. The sampler check comes before the file load, so a path that does not exist answers 501 (no sampler) or 404 (sampler present) and changes nothing; an existing file overwrites the REU and starts the player, so do not use one as a probe. | <!-- A:REST-032 -->
+| POST | `/v1/runners:modplay` | – | Requests playback of an attached Amiga MOD file. The body is streamed into the REU before the handler runs, so this is never a probe. | <!-- A:REST-033 -->
 | PUT | `/v1/runners:load_prg` | `file` | Resets the machine and DMA-loads a PRG from the Ultimate file system into memory. The program does not run automatically. | <!-- A:REST-034 -->
 | POST | `/v1/runners:load_prg` | – | Resets the machine and DMA-loads the attached PRG into memory. The program does not run automatically. | <!-- A:REST-035 -->
 | PUT | `/v1/runners:run_prg` | `file` | Resets the machine, DMA-loads the specified PRG, and then runs it. | <!-- A:REST-036 -->
@@ -77,6 +77,8 @@ Example for `/v1/info` (Ultimate 64 device, firmware 3.12; newer firmware adds t
 | POST | `/v1/runners:run_crt` | – | Resets the machine with the attached cartridge active. Configuration remains unchanged. | <!-- A:REST-039 -->
 
 `songnr` counts from 1; omitted or 0 plays the start song named by the file. <!-- A:REST-040 -->
+After a `load_prg` the DMA load has set `$2D-$32` and `$AE/$AF` to the end address, `$90` to `$40` and `$35/$36` to `$A000`. <!-- A:REST-130 -->
+The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner does it afterwards, in `load_prg` as well as `run_prg`, and skips it only in its exit-to-BASIC mode. Read in the source, not measured. <!-- A:REST-131 -->
 
 ### Configuration
 

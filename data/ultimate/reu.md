@@ -24,7 +24,7 @@ Category "C64 and Cartridge Settings" (`software/io/c64/c64.cc:137-138,167-171`;
 
 - A cartridge definition that prohibits the REU switches it off when a `.crt` is loaded; which types do so is listed in c64://ultimate/hardware (I/O area). <!-- A:REU-020 -->
 - A cartridge that requires `CART_MAXREU` forces the size to 16 MB whatever `REU Size` says; `runners:modplay` uses such a cartridge. <!-- A:REU-021 -->
-- REU addresses wrap at the configured size: the address bits above `REU Size` are masked (`reu.vhd:127-140`), so a read past the end returns data from the start. <!-- A:REU-022 -->
+- REU addresses wrap at the configured size: an address value written with bits above `REU Size` is masked (`reu.vhd:127-140`), so it aliases to the start (the size detection below relies on this). A transfer that starts inside the REU and runs across its end does not wrap at the configured size: without the extended registers it wraps inside the current 512 KB block (see the 512 KB wrap rule). <!-- A:REU-022 -->
   A program measures the size at startup and, if the REU is missing or too small, prints a message naming `RAM Expansion Unit` and `REU Size` instead of starting. <!-- A:REU-023 -->
 - REU contents survive a C64 reset, `machine:reset` and `run_prg`: the firmware has no code that clears the SDRAM area on those paths; a marker at `$123450` survived a REST `machine:reset` and a new `run_prg` (measured on a C64 Ultimate 1.2.1, 2026-12-03; `reboot` not tested). <!-- A:REU-024 -->
   They are lost at power-off (SDRAM). <!-- A:REU-025 -->
@@ -98,7 +98,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 
 | Behaviour | Ultimate (`reu.vhd`, source) | VICE 3.10 | Real 1700 / 1764 / 1750 |
 |---|---|---|---|
-| Address bits above the configured size | masked, so addresses alias at the configured size (`reu.vhd:127-140`) | 256 KB: addresses 256 KB to 512 KB are not backed (writes dropped, reads return the floating bus), wrap at 512 KB; 128 KB wraps at 128 KB; larger sizes as the Ultimate (`reu.c:363-430`) | 1764 has 256 KB of DRAM and wraps at 512 KB (VICE source comments) | <!-- A:REU-090 -->
+| Address bits above the configured size | an address value above the configured size is masked, so it aliases at the configured size; a transfer running across the end wraps inside its 512 KB block, not at the size, for sizes of 1 MB and above (`reu.vhd:127-140`) | 256 KB: addresses 256 KB to 512 KB are not backed (writes dropped, reads return the floating bus), wrap at 512 KB; 128 KB wraps at 128 KB; larger sizes as the Ultimate (`reu.c:363-430`) | 1764 has 256 KB of DRAM and wraps at 512 KB (VICE source comments) | <!-- A:REU-090 -->
 | Status b4 | 1 for 256 KB and larger | 1 for 256 KB and larger, 0 for 128 KB (emulator experiment) | 1764/1750 1, 1700 0 (VICE source comment) | <!-- A:REU-091 -->
 | Address registers after a verify mismatch | at the mismatching byte | one past the mismatching byte (emulator experiment) | as VICE (VICE source: "weird behaviour of the 17xx") | <!-- A:REU-092 -->
 | Autoload after a verify mismatch | not applied | applied (emulator experiment) | as VICE (assumed) | <!-- A:REU-093 -->
@@ -197,7 +197,7 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 
 | Path | Works from host? | Notes |
 |---|---|---|
-| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start; see c64://ultimate/uci. In firmware master since 2026-11-06 (commit `4ba445001`) the load runs in 64 KB slices; whether the C64 keeps running during LOAD_REU, on master or on 3.15a and C64 Ultimate 1.2.1, is not verified on hardware | <!-- A:REU-110 -->
+| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start; see c64://ultimate/uci. In firmware master since the merge of 2026-11-10 (commit `4ba445001`, PR 1069; not in 3.15a or in the bench build `ea0ec543`) the load runs in 64 KB slices; whether the C64 keeps running during LOAD_REU, on master or on 3.15a and C64 Ultimate 1.2.1, is not verified on hardware | <!-- A:REU-110 -->
 | Menu: file browser, `.reu` file, load into REU | no (menu) | whole file to offset 0 | <!-- A:REU-111 -->
 | `REU Preload` (config) | partly | **boot only** (see below) | <!-- A:REU-112 -->
 | Stash stub + `machine:writemem` | yes | slow but scriptable | <!-- A:REU-113 -->

@@ -657,7 +657,8 @@ test("C64Client against mock server", async (t) => {
     mock.state.menuVisible = true;
     const matrix = await client.readMenuScreen();
     mock.state.menuVisible = false;
-    assert.deepEqual(Array.from(matrix), [0x41, 0x01, 0x42, 0x02]);
+    // The default mock profile serves the main menu recorded on the Ultimate 64 Elite (REST-127): 2000 bytes.
+    assert.deepEqual(Buffer.from(matrix), fs.readFileSync(new URL("./fixtures/knowledge/menu-screen/u64-ea0ec543-main-menu.bin", import.meta.url)));
     const pressed = await client.sendInputEvents({
       events: [{ kind: "keyboard", inputs: ["left_shift", "a"], transition: "press" }],
     });

@@ -22,7 +22,7 @@ Sources. Firmware and FPGA: public GideonZ/1541ultimate master and release 3.15a
 
 `System Mode` (store `U64 Specific Settings`, default `NTSC`; flags from `software/u64/color_timings.cc:6-11,20-27`): <!-- A:ULT-012 -->
 
-| Value | Cycles per line | Lines per frame | Field rate | Colour encoding |
+| Value | Cycles per line | Lines per frame (derived, not measured except PAL) | Field rate | Colour encoding |
 |---|---|---|---|---|
 | `PAL` | 63 | 312 | 50 Hz | PAL | <!-- A:ULT-013 -->
 | `NTSC` | 65 | 263 | 60 Hz | NTSC | <!-- A:ULT-014 -->
@@ -100,7 +100,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
 - Cycles per PAL frame at 48 / 64 MHz: screen blanked 923,875 / 1,238,387; screen on 873,784 / 1,170,907; screen on plus 8 double-height sprites 836,375 / 1,121,520. At 1 MHz: 19,656 / 18,575 / 17,783. Badlines cost 5.5 % at every speed and 8 sprites a further 4.1 %. With `$D031` bit 7 set the screen-on loss is below 0.2 %. <!-- A:ULT-055 -->
   In registers mode `Badline Timing` sets the starting value of `$D031` bit 7 (`Enabled` `$03`, `Disabled` `$83`; 4,351 against 4,603 loop passes at 4 MHz on the C64U). The bench writes `$D031` bit 7 itself, so its counts do not depend on the item. <!-- A:ULT-056 -->
 - I/O reads are slower than RAM at high speed: a `lda $D012` loop ran at 42 of 47 cycles per phi2 at 48 MHz and 56.5 of 63 at 64 MHz. `sta $D020` runs at RAM speed. A CIA read loop reached 8.8 cycles per phi2 at most (7.5 at 8-12 MHz). <!-- A:ULT-057 -->
-  `sta abs,x` to I/O adds a dummy read (6502 behaviour, not measured here). <!-- A:CPU-001 -->
+  `sta abs,x` to I/O does a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` (page crossing) did not (measured C64U 1.2.1, U64 `ea0ec543` and VICE 3.10; a stock C64 and the U64E2 not measured). <!-- A:CPU-001 -->
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
 - The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64 and C64U 1.2.1: 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the first `$D031` write that took effect came 2.551 s (U64) and 2.571 s (C64U) after program start, with the previous attempt at 2.546 s still at 1 MHz on both (attempts about 88 ms apart; c64://ultimate/bench). <!-- A:ULT-060 -->
@@ -210,6 +210,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 - Writing control 0 (enable and repeat clear) stops a voice; with repeat set, clearing only the enable bit lets the voice play on to its length. A stopped voice keeps its last sample as a constant output level (`sampler2.vhd`, states `idle` and `finished` keep `sample_out`); write volume 0 as well to silence it. Not verified on hardware. <!-- A:SMP-035 -->
 - Mixer items `Vol Sampler L`, `Vol Sampler R`, `Pan Sampler L`, `Pan Sampler R` (c64://ultimate/multisid). <!-- A:SMP-036 -->
 - REST `runners:modplay` loads a MOD into REU offset 0 and plays it through this sampler; it answers 501 when the FPGA has no sampler. <!-- A:SMP-037 -->
+  Safe probe: PUT with a `file` path that does not exist answers 501 without a sampler and 404 with one (read in the source, not run on a device); an existing module or a POST body overwrites the REU and starts the player. <!-- A:SMP-037 -->
 
 ## Data streams (U64 family and C64U; not U2 family)
 
@@ -247,7 +248,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - `configs` GET and PUT accept `*` and `?` in category and item, case-insensitive; PUT changes the first match; POST `/v1/configs` takes no wildcards (names still case-insensitive). REST changes live in RAM until `PUT configs:save_to_flash`. <!-- A:ULT-092 -->
 - `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (measured U64). <!-- A:ULT-093 -->
 - TCP port 64 is the Ultimate DMA Service (item `Ultimate DMA Service` in `Network Settings`, default `Enabled`, optional `Network Password`): a host, or a C64 program on another Ultimate, can write C64 RAM and the REU while the machine runs. Frame format, limits and the security consequence: c64://ultimate/networking. <!-- A:ULT-094 -->
-- UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string` (`software/network/socket_dma.cc:608,652-695`; measured U64 with unicast datagrams). <!-- A:ULT-095 -->
+- UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (`software/network/socket_dma.cc:608,630-695`; measured U64 with unicast datagrams, the two extra fields and the long `product` read in source). <!-- A:ULT-095 -->
 
 ## Other features
 

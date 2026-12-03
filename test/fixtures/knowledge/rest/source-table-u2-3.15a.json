@@ -1,0 +1,19 @@
+{
+ "comment": "Expected REST availability on Ultimate II/II+/II+L cartridges at firmware 3.15a, derived by reading the firmware source, not recorded on a device and not taken from the mock. The mock profile u2-3.15a is tested against this table.",
+ "source": "GideonZ/1541ultimate",
+ "revision": "5362e0dc67b331459761412181a619d86af36d0a",
+ "label": "3.15a",
+ "derivation": {
+  "machine:input": "software/api/route_input.cc registers API_CALL(GET|POST, machine, input) outside any #if U64; the #else branch of both handlers sets INPUT_CAPABILITY_ERROR and answers HTTP_NOT_IMPLEMENTED. route_input.cc is listed in target/u2/riscv, target/u2plus/nios and target/u2plus_L/riscv ultimate/Makefile.",
+  "machine:debugreg": "software/api/route_machine.cc declares both debugreg calls inside #if U64 (lines 447-494), so cartridges do not register the route.",
+  "streams": "software/api/route_streams.cc is listed in none of the three U2 ultimate/Makefile files, so the route is not registered."
+ },
+ "inputCapabilityError": "Keyboard and joystick injection require Ultimate 64-class hardware.",
+ "expected": [
+  { "method": "GET", "path": "/v1/machine:input", "status": 501, "errors": ["Keyboard and joystick injection require Ultimate 64-class hardware."] },
+  { "method": "POST", "path": "/v1/machine:input", "status": 501, "errors": ["Keyboard and joystick injection require Ultimate 64-class hardware."] },
+  { "method": "GET", "path": "/v1/machine:debugreg", "status": 404 },
+  { "method": "PUT", "path": "/v1/streams/video:start?ip=127.0.0.1", "status": 404 },
+  { "method": "PUT", "path": "/v1/machine:poweroff", "status": 501, "errors": ["This command is not supported on this architecture"] }
+ ]
+}

@@ -16,7 +16,7 @@ The setting is `Command Interface` in `C64 and Cartridge Settings` (`Disabled` o
 ## Registers (polled, with an optional completion IRQ)
 
 I/O must be visible (`$01` bit 2 set) to reach the registers. <!-- A:UCI-010 -->
-A loaded `.crt` decides the location (c64://ultimate/hardware, I/O area). EasyFlash CRTs get `$DE1B-$DE1F` and have UCI switched on even when `Command Interface` is `Disabled`. <!-- A:UCI-011 -->
+A loaded `.crt` decides the location (c64://ultimate/hardware, I/O area). EasyFlash CRTs of subtype 1 get `$DE1B-$DE1F` and have UCI switched on even when `Command Interface` is `Disabled`; for other EasyFlash subtypes the UCI is at `$DE1C` only in firmware master since 2026-09-29, and 3.15a ends with the UCI off (c64://ultimate/hardware, I/O area). <!-- A:UCI-011 -->
 C128 std-IO CRT subtypes 1 and 2 get `$DF1C` switched on. <!-- A:UCI-012 -->
 Other CRT types whose definition prohibits `$DF00-$DFFF` switch UCI off. <!-- A:UCI-013 -->
 A PRG sees `$DF1C`. <!-- A:UCI-014 -->

@@ -3,7 +3,7 @@ import dgram from "node:dgram";
 import { once } from "node:events";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { Buffer } from "node:buffer";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const moduleDir = new URL(".", import.meta.url);
@@ -97,7 +97,7 @@ export const MOCK_FIRMWARE_PROFILES = {
     // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
     powerOnAfterPowerLoss: true,
   },
-  // Ultimate II+L cartridge, modelled from the 3.15a source (route_machine.cc `#if U64`, poweroff 501), not recorded:
+  // Ultimate II+L cartridge, modelled from the 3.15a source (route_machine.cc `#if U64`, route_input.cc `#else` 501, poweroff 501), not recorded:
   // only the route set is modelled; the identity fields of `info` are placeholders.
   "u2-3.15a": {
     info: { product: "Ultimate II+L", firmware_version: "3.15a", git_commit_hash: "ea0ec5432", fpga_version: "121", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00" },
@@ -394,6 +394,11 @@ export async function startMockC64Server(options = {}) {
   const profile = MOCK_FIRMWARE_PROFILES[profileName];
   if (!profile) throw new Error(`unknown mock profile ${profileName}`);
   state.profile = profileName;
+  // The device answers machine:menu_screen with 2000 bytes (1000 characters, 1000 colours; REST-127). Serve the main
+  // menu recorded on the device of that profile, so that menu decoding is exercised; keep the short placeholder only
+  // when the fixture is not shipped.
+  const menuFixture = new URL(`../test/fixtures/knowledge/menu-screen/${profileName.startsWith("c64u") ? "c64u-1.2.1" : "u64-ea0ec543"}-main-menu.bin`, import.meta.url);
+  if (existsSync(menuFixture)) state.menuScreen = readFileSync(menuFixture);
   const itemMeta = configItemMeta(profile);
   if (profile.powerOnAfterPowerLoss) {
     state.configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
@@ -655,9 +660,16 @@ export async function startMockC64Server(options = {}) {
       return;
     }
 
-    // Routes that exist only on the Ultimate 64 family (`#if U64` in route_machine.cc and the stream routes): a
-    // cartridge profile answers them as unknown routes.
-    if (profile.cartridge && (/^\/v1\/machine:(input|debugreg)(\?|$)/.test(url) || url.startsWith("/v1/streams/"))) {
+    // machine:input is registered on every product (route_input.cc, listed in the U2 Makefiles); the `#else` branches
+    // of both handlers answer 501 on cartridges, so that a client is not told "unknown route".
+    if (profile.cartridge && /^\/v1\/machine:input(\?|$)/.test(url)) {
+      sendJson(res, { errors: ["Keyboard and joystick injection require Ultimate 64-class hardware."] }, 501);
+      return;
+    }
+
+    // Routes that exist only on the Ultimate 64 family: machine:debugreg (`#if U64` in route_machine.cc) and the
+    // stream routes (route_streams.cc is not in the U2 Makefiles). A cartridge profile answers them as unknown routes.
+    if (profile.cartridge && (/^\/v1\/machine:debugreg(\?|$)/.test(url) || url.startsWith("/v1/streams/"))) {
       res.statusCode = 404;
       res.end();
       return;
@@ -840,10 +852,8 @@ export async function startMockC64Server(options = {}) {
       state.lastLoadedPrg = prg;
       state.loadCount += 1;
 
-      // Mirror Ultimate 64 firmware 3.15: the PRG body is placed at its
-      // embedded load address without starting it, and, as after a BASIC
-      // LOAD, VARTAB/ARYTAB/STREND are set to the end address and the BASIC
-      // program at $0801 is relinked (which rewrites raw code at $0801).
+      // Mirror Ultimate 64 firmware (c64_subsys.cc load_file_dma @8094c1661): the PRG body is placed at its
+      // embedded load address without starting it, and VARTAB/ARYTAB/STREND are set to the end address.
       if (prg.length >= 2) {
         const loadAddress = prg.readUInt16LE(0);
         const body = prg.subarray(2);
@@ -853,6 +863,14 @@ export async function startMockC64Server(options = {}) {
           state.memory[pointer] = endAddress & 0xff;
           state.memory[pointer + 1] = endAddress >> 8;
         }
+        // Also from load_file_dma: end address in $AE/$AF, load status $40, FRESPC $35/$36 = $A000.
+        state.memory[0xae] = endAddress & 0xff;
+        state.memory[0xaf] = endAddress >> 8;
+        state.memory[0x90] = 0x40;
+        state.memory[0x35] = 0x00;
+        state.memory[0x36] = 0xa0;
+        // The relink is not part of the DMA load: the boot-cart runner does it (`jsr $a533`, bootcrt.tas:598) because
+        // load_prg runs RUNCODE_DMALOAD; only the exit-to-BASIC runner skips it (patched to BIT through $2C).
         relinkBasicProgram(state.memory);
       }
 

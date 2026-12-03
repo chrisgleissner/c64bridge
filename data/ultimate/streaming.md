@@ -11,7 +11,7 @@ Sources: public firmware GideonZ/1541ultimate (master `8094c1661`, 2026-12-03; p
 |---|---|
 | Command Interface | `Command Interface` = Enabled (c64://ultimate/uci) | <!-- A:UCI-009 -->
 | REU | `RAM Expansion Unit` = Enabled and `REU Size` = 16 MB for the largest ring | <!-- A:STRM-020 -->
-| Sampler | `Map Ultimate Audio $DF20-DFFF` = Enabled (default Disabled). The sampler is an optional part of the FPGA build (c64://ultimate/hardware); REST `runners:modplay` answers 501 when the FPGA has none, which is the host-side probe | <!-- A:SMP-037 -->
+| Sampler | `Map Ultimate Audio $DF20-DFFF` = Enabled (default Disabled). The sampler is an optional part of the FPGA build (c64://ultimate/hardware); a host-side probe is `PUT runners:modplay` with a `file` path that does not exist: 501 means the FPGA has no sampler, 404 means a sampler is present (the sampler check comes before the file load). Never probe with an existing module or a POST body: on a device with a sampler that overwrites the REU and starts the player | <!-- A:SMP-037 -->
 | Turbo | `Turbo Control` in registers mode, for programs that draw with the CPU (Upic) | <!-- A:ULT-030 -->
 
 Ship a sidecar `.cfg` with the program for these items (rules and limits: c64://gamedev/toolchain, section 7; do not repeat them here). At start, check every item on the text screen and print the missing setting by name, as described in c64://ultimate/upic, Detection and fallback.
@@ -41,7 +41,7 @@ The C64 never reads the samples. DOS LOAD_REU moves file bytes into the REU unch
 
 Pad each file with silence to a multiple of 65,536 bytes. The reasons come from the firmware:
 
-- LOAD_REU in firmware master since 2026-11-06 (commit `4ba445001`, not in release 3.15a) moves data in 64 KB slices (`software/filemanager/dos.cc:259-294`, `software/components/sliced_transfer.h:27-61`); release 3.15a reads the whole length in one call. <!-- A:STRM-023 -->
+- LOAD_REU in firmware master since the merge of 2026-11-10 (commit `4ba445001`, PR 1069; commit dated 2026-11-07; not in release 3.15a and not in the bench build `ea0ec543` of 2026-11-09) moves data in 64 KB slices (`software/filemanager/dos.cc:259-294`, `software/components/sliced_transfer.h:27-61`); release 3.15a reads the whole length in one call. <!-- A:STRM-023 -->
 - An REU DMA length of 0 means 64 KB (c64://ultimate/reu).
 - A ring made of whole 64 KB banks lets every refill be one command with no partial tail, and the offset of slice k is `k x $10000`. <!-- A:STRM-024 -->
 

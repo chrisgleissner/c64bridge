@@ -109,7 +109,7 @@ knowledgeTest(["ULT-012", "ULT-013", "ULT-014", "ULT-015", "ULT-016", "ULT-017",
     const flags = new Set(entry.flags);
     const cycles = flags.has("VIDEO_FMT_CYCLES_65") ? 65 : 63;
     assert.equal(Number(r["Cycles per line"]), cycles, `${sm.values[i]} cycles`);
-    assert.equal(Number(r["Lines per frame"]), vicLines[cycles], `${sm.values[i]} lines`);
+    assert.equal(Number(r["Lines per frame (derived, not measured except PAL)"]), vicLines[cycles], `${sm.values[i]} lines`);
     assert.equal(r["Field rate"], flags.has("VIDEO_FMT_60_HZ") ? "60 Hz" : "50 Hz", `${sm.values[i]} field rate`);
     assert.ok(r["Colour encoding"].startsWith(flags.has("VIDEO_FMT_NTSC_ENCODING") ? "NTSC" : "PAL"), `${sm.values[i]} encoding`);
     const carrier = /(\d+)\.(\d) carrier cycles per line/.exec(r["Colour encoding"]);

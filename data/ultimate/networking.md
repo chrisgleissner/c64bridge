@@ -4,7 +4,7 @@
 This file lists each path with measured latency and throughput, the frame format of port 64, the pitfalls found on hardware, and recipes for peer-to-peer, relay and host-fed programs.
 **Read when:** a game needs multiplayer or high scores, a host must feed a running program, a program should act as a BBS or terminal, or two Ultimates must talk to each other.
 
-Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths below are relative to it; "3.15a" means the tag `v3.15a`) and own measurements. "Measured U64" = Ultimate 64 Elite build `ea0ec543` (`git_commit_hash` `ea0ec5432`, 1541ultimate master of 2026-11-09; the device reports firmware 3.15a, but the build has master behaviour), "measured C64U" = C64 Ultimate, firmware 1.2.1 (`3811a3e2`), both 2026-11-30, host and devices on one wired LAN. C64-side times come from CIA 2 timers at the PAL clock (985,248 Hz), written in own test programs; host-timed values are marked. Statements marked "not verified on hardware" come from reading the source or from a plan, not from a run. The C64U firmware is closed; what it does is stated only where it was measured. The register protocol is in c64://ultimate/uci, REU use in c64://ultimate/reu.
+Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths below are relative to it; "3.15a" means the tag `v3.15a`) and own measurements. "Measured U64" = Ultimate 64 Elite that reported firmware 3.15a; the build commit of the 2026-11-30 measurements was not recorded (the bench device has run development builds, so label `u64@3.15a-reported`), while the 2026-12-03 runs on the U64 are of build `ea0ec543` (`git_commit_hash` `ea0ec5432`, 1541ultimate master of 2026-11-09, which has master behaviour), "measured C64U" = C64 Ultimate, firmware 1.2.1 (`3811a3e2`), measured 2026-11-30 and 2026-12-03, host and devices on one wired LAN. C64-side times come from CIA 2 timers at the PAL clock (985,248 Hz), written in own test programs; host-timed values are marked. Statements marked "not verified on hardware" come from reading the source or from a plan, not from a run. The C64U firmware is closed; what it does is stated only where it was measured. The register protocol is in c64://ultimate/uci, REU use in c64://ultimate/reu.
 
 ## Paths at a glance
 
@@ -54,7 +54,7 @@ Frame layout from `socket_dma.cc:28-57,515-540` and `socket_dma.h:16`: <!-- A:NE
 | `FF01` / `FF02` | program file | load / load and run | <!-- A:NET-032 -->
 | `FF03` | text | write to the keyboard buffer: the payload is copied to `$0277` and the count to `$00C6` without a limit, so more than 10 bytes overwrite `$0281` and up (KERNAL buffer size 10) | <!-- A:NET-033 -->
 | `FF04` | - | reset | <!-- A:NET-034 -->
-| `FF05` | `length` bytes, ignored | wait: the firmware first reads `length` payload bytes like for every command, then waits `length` RTOS ticks (200 Hz); length 0 returns at once and can be used as a keep-alive. Measured on a C64 Ultimate 1.2.1, 2026-12-03: `FF05` with length 200 and no payload consumed the next frame as its payload; with 200 filler bytes the next frame took effect 1,020 to 1,049 ms later | <!-- A:NET-035 -->
+| `FF05` | `length` bytes, ignored | wait: the firmware first reads `length` payload bytes like for every command, then waits `length` RTOS ticks (200 Hz); length 0 returns at once and can be used as a keep-alive. Measured on a C64 Ultimate 1.2.1, 2026-12-03: `FF05` with length 200 and no payload consumed the next frame as its payload; with 200 filler bytes the next frame took effect 1,020 ms later (one run) | <!-- A:NET-035 -->
 | `FF06` | `<addr:16 LE> <data>` | write C64 RAM | <!-- A:NET-036 -->
 | `FF07` | `<offset:24 LE> <data>` | write REU; the offset wraps at 16 MB | <!-- A:NET-037 -->
 | `FF08` | `<2 bytes> <image>` | install a KERNAL image (the first two payload bytes are skipped); not verified on hardware | <!-- A:NET-046 -->
@@ -81,7 +81,7 @@ Other commands exist in the source; they are not meant for programs and are not 
   Master keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). <!-- A:NET-064 -->
   On master one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
-  C64 Ultimate 1.2.1 closes an idle connection as well, after about 1 s (1,075 to 1,134 ms; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
+  C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.1 s (1,009 and 1,134 ms in the two cases of one run; a second client's frame took effect only after that; measured 2026-12-03, one run). <!-- A:NET-067 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
   A frame of 888 bytes was cut by the UCI limit, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
@@ -156,7 +156,6 @@ One device listens through the modem emulation and the other dials `ATDT<ip>:300
 |---|---|
 | A call from one Ultimate's ACIA modem to the other's listener, and a UCI socket connected to the modem port | run on U64 and C64U with both devices configured, then restore the settings |
 | Two-way 50 Hz loop through port 64 between two devices over five minutes: one-way latency and jitter | frame counter comparison on both sides |
-| C64 Ultimate 1.2.1 closes an idle port 64 connection | idle test as on the U64 |
 | Turbo232 throughput; UCI completion interrupt (`$21` written to `$DF1C`) for socket reads | measure on U64 |
 | Cause of the 2.5 % UDP loss on the U64 send side | longer runs, packet capture on the host |
 | Whether newer firmware (post 3.15a) changes the READ_SOCKET wait or the port 64 idle behaviour | rerun the READ_SOCKET timing and the idle test |
