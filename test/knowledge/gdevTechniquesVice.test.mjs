@@ -172,3 +172,75 @@ viceKnowledgeTest(["GDEV-086"], "$D030 and $D031 read $FF in VICE (unused VIC-II
   assert.equal(r.d031, 0xff);
   assert.equal(r.d030, 0xff);
 });
+
+// KERNAL on, raster interrupt through $0314, handler ends with jmp $EA81 (which does not read $DC0D). The handler counts
+// its entries and reads the CIA 2 cycle counter at entry 20 and entry 120.
+// Expected values from first principles, not from the document:
+// - CIA 1 off: one entry per raster interrupt, so 100 entries take 100 PAL frames, 100 x 63 x 312 = 1,965,600 cycles.
+// - CIA 1 timer A interrupt left on (the KERNAL enables it at reset, $FF6E): $EA81 leaves its flag set, the 6510 IRQ
+//   input is level-sensitive (Bauer 3.12), so the interrupt is taken again right after each RTI. One entry is the IRQ
+//   sequence (7) + KERNAL entry $FF48-$FF58 (pha, txa, pha, tya, pha, tsx, lda $0104,x, and #$10, beq, jmp ($0314):
+//   3+2+3+2+3+2+4+2+3+5 = 29) + this handler (lda #, sta, inc zp, lda zp, cmp #, beq, cmp #, beq, jmp: 2+4+5+3+2+2+2+2+3
+//   = 25) + $EA81 (pla, tay, pla, tax, pla, rti: 4+2+4+2+4+6 = 22) = 83 cycles (86 if the main loop's jmp runs between
+//   the RTI and the next entry); 100 entries take 8,300 to 8,600 cycles plus the bad-line stalls of about 135 lines
+//   (17 bad lines of at most 43 cycles), well under half a frame.
+function ea81Program(ciaOff) {
+  return `* = $0810
+        sei
+${ciaOff ? `        lda #$7f
+        sta $dc0d
+        lda $dc0d
+` : ""}        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #0
+        sta cnt
+        lda #$1b
+        sta $d011
+        lda #250
+        sta $d012
+        lda #$01
+        sta $d01a
+        jsr startt
+        cli
+main:   jmp main
+irq:    lda #$01
+        sta $d019
+        inc cnt
+        lda cnt
+        cmp #20
+        beq first
+        cmp #120
+        beq last
+        jmp $ea81
+first:  jsr readt
+        ldx #3
+-       lda tmp,x
+        sta $c010,x
+        dex
+        bpl -
+        jmp $ea81
+last:   jsr readt
+        ldx #3
+-       lda tmp,x
+        sta $c014,x
+        dex
+        bpl -
+done:   jmp done
+${TIMERS}
+`;
+}
+
+viceKnowledgeTest(["GDEV-701", "GDEV-012"], "KERNAL on, raster handler ending with jmp $EA81: once per frame with the CIA 1 interrupts off, re-entered at once with the CIA 1 timer interrupt left on", { tools: ["64tass"] }, async () => {
+  const ticks = (b) => ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+  const elapsed = async (ciaOff) => {
+    const { prg, labels } = assemble64tass(ea81Program(ciaOff));
+    const [out] = await runVice({ prg, done: labels.get("done"), ranges: [{ from: 0xc010, length: 8 }], args: ["-pal"] });
+    return ticks(out.subarray(0, 4)) - ticks(out.subarray(4, 8));
+  };
+  const off = await elapsed(true);
+  assert.ok(Math.abs(off - 100 * 63 * 312) < 200, `CIA 1 off: 100 entries in ${off} cycles, expected 1,965,600`);
+  const on = await elapsed(false);
+  assert.ok(on >= 8300 && on < 63 * 312 / 2, `CIA 1 timer left on: 100 entries in ${on} cycles, expected 8,300 to 8,600 plus bad-line stalls`);
+});

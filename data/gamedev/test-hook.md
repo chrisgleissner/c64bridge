@@ -23,7 +23,8 @@ While `th_tick` spins, the CPU stands at the start of the frame tick of frame `t
 This is the same point as a frame-clock stop on VICE, so both backends see the state that frames 0 to N-1 produced at frame N. Frame `$FFFF` cannot be halted at. <!-- A:GDEV-592 -->
 
 The VIC keeps running while the CPU spins, and its raster interrupt latches in `$D019` at every frame of the halt. <!-- A:GDEV-593 -->
-When released, `th_tick` therefore waits until the raster is back on the line where it halted (at most about three frames; after that it goes on without the acknowledge) and acknowledges the raster interrupt (bit 0 of `$D019`) that latched during the halt and the wait, unless that bit was already set when the halt began. <!-- A:GDEV-594 -->
+When released, `th_tick` therefore waits until the raster is back on the line where it halted and acknowledges the raster interrupt (bit 0 of `$D019`) that latched during the halt and the wait, unless that bit was already set when the halt began. <!-- A:GDEV-594 -->
+The wait is bounded by a count of 11 to 12 x 256 loop passes of 20 CPU cycles, not by the raster: about three PAL frames at 1 MHz, but only about 20 raster lines at 48 MHz (47 CPU cycles per PHI2 cycle). When the bound ends first, `th_tick` goes on without the acknowledge; the raster interrupt that latched during the halt then fires again as soon as the handler returns, and `th_frame` counts one frame too many. Run exact scenarios on hardware at 1 MHz (turbo off). <!-- A:GDEV-702 -->
 The game goes on at the same raster position as without the halt and gets no extra frame tick. The halt and the wait count as stopped time for every raster handler: in a game with several chained raster interrupts, the other handlers also skip the frames that pass during the halt and the wait, and the chain goes on with the handler that comes next after `th_tick`. <!-- A:GDEV-595 -->
 
 Limits: the acknowledge happens up to about one raster line after the line where `th_tick` halted, so a chained handler whose next target line is that line or the line after it can lose that interrupt; keep the next target at least two lines away from the line where `th_tick` runs. <!-- A:GDEV-596 -->
@@ -49,7 +50,26 @@ A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th
 
 ## Frame loop
 
+The example keeps the KERNAL on and ends the interrupt with `jmp $ea81`, which restores the registers and returns but does not read `$DC0D`. <!-- A:GDEV-012 -->
+Its set-up therefore turns the CIA 1 interrupts off: the KERNAL enables the CIA 1 timer A interrupt at reset, `$0314` is entered for every interrupt source, and a CIA 1 flag that is not acknowledged requests the interrupt again at once, so `th_tick` would run many times per frame. <!-- A:GDEV-701 -->
+
 ```
+setup      sei
+           lda #$7f         ; CIA 1 interrupt sources off
+           sta $dc0d
+           lda $dc0d        ; clear a pending CIA 1 flag
+           lda #<irq        ; KERNAL IRQ vector
+           sta $0314
+           lda #>irq
+           sta $0315
+           lda #$1b         ; raster line bit 8 = 0
+           sta $d011
+           lda #250
+           sta $d012
+           lda #$01         ; raster interrupt on
+           sta $d01a
+           cli
+
 irq        lda #$01
            sta $d019        ; acknowledge the raster interrupt
 frame_tick jsr th_tick      ; frame clock label for run_scenario

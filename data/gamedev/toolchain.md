@@ -126,7 +126,7 @@ Accepted values in `1541ultimate@8094c1661` (`u64/u64_config.cc:324-328,390-394`
 | Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II |
 |---|---|---|
 | `Turbo Control` | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20): `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` | <!-- A:GDEV-123 A:GDEV-130 -->
-| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | <!-- A:GDEV-124 -->
+| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 (C64U: assumed the same, not verified) | <!-- A:GDEV-124 -->
 | `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | <!-- A:GDEV-125 -->
 | `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | <!-- A:GDEV-125 -->
 

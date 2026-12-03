@@ -3,7 +3,7 @@
 **Summary:** A C64 game is a frame-synchronous state machine: a raster IRQ chain does the timing-critical display and sound work, the main loop does one frame of logic per frame and hands results over through a flag. Decide the memory map and the frame budget before writing code. Templates below cover a stock 64 KB game, a small single-screen game and an Ultimate game streaming from REU.
 **Read when:** starting any game, before choosing addresses, VIC bank, loader or IRQ layout. Techniques (code) are in `c64://gamedev/techniques`.
 
-Sources: Bauer's VIC-II article (Bauer), Mapping the Commodore 64 and the c64ref ROM disassembly (mist64/c64ref), VICE 3.10 source, and the turbo benchmark in `data/ultimate/bench/results/summary.md` (measured U64 3.15a-reported, and C64U 1.2.1; "bench" below). Targets: MODERN = C64 Ultimate and the Ultimate 64 family (turbo, REU, UCI and the other U64-specific features need those devices; a U2 family cartridge has the REU and UCI only), AUTHENTIC = stock C64 (see `c64://gamedev/index`). <!-- A:GDEV-501 -->
+Sources: Bauer's VIC-II article (Bauer), Mapping the Commodore 64 and the c64ref ROM disassembly (mist64/c64ref), VICE 3.10 source, and the turbo benchmark in `data/ultimate/bench/results/summary.md` (measured U64 3.15a-reported, and C64U 1.2.1; "bench" below). Targets: MODERN = C64 Ultimate and the Ultimate 64 family (turbo, REU, UCI and the other U64-specific features need those devices; a U2 family cartridge has none of the U64-specific features, and whether a given cartridge has a REU is not verified, see `c64://gamedev/index`), AUTHENTIC = stock C64 (see `c64://gamedev/index`). <!-- A:GDEV-501 -->
 
 ## 1. Frame structure
 ```
@@ -58,7 +58,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | Visible text rows | 25 badlines in lines `$30`-`$F7` | same | <!-- A:GDEV-509 -->
 - Older NTSC 6567R56A: 64 x 262 = 16,768 cycles (rare). PAL-N machines (65 x 312) are not covered here. Detect machine type at runtime (see techniques). <!-- A:GDEV-510 -->
 - A bad line stops the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-511 -->
-- Measured on a PAL U64 (3.15a-reported) and C64U 1.2.1 at 1 MHz: 25 bad lines cost 1,081 cycles per frame (43.2 each). Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
+- Measured on a PAL U64 (3.15a-reported) and C64U 1.2.1 at 1 MHz: 25 bad lines cost 1,081 cycles per frame. That is 43.2 per bad line, above the 43-cycle maximum of one bad line: the figure is a whole-frame throughput difference of a timed loop, and the bench does not separate the extra 6 cycles per frame, so do not use 43.2 as a per-line cost. Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
 - The 112 PAL lines outside the 200 display lines (312 - 200) have no bad lines; sprite DMA still stalls the CPU there. <!-- A:GDEV-513 -->
 - Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench); NTSC 15,219 (measured U64 3.15a-reported; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 -->
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
@@ -124,7 +124,8 @@ Check: sprite shape addresses must be multiples of 64 and pointer value (addr-ba
 
 ### B. Small single-screen game (AUTHENTIC, easiest), VIC bank 0, KERNAL on
 `$0801` stub; code at `$0810`-`$0FFF`; music at `$1000` (use a tune whose PSID header load address is `$1000`; the VIC sees character ROM at `$1000-$1FFF`, so no graphics there); screen `$0400`; sprite shapes at `$2000-$27FF`; charset `$2800` or `$3800`; extra code/data from `$4000`. <!-- A:GDEV-536 -->
-Hook the KERNAL IRQ vector `$0314` and end with `jmp $EA31` (clock, cursor and keyboard scan) or `jmp $EA81` (restore registers and `RTI` only). <!-- A:GDEV-537 -->
+Hook the KERNAL IRQ vector `$0314` and end with `jmp $EA31` (clock, cursor and keyboard scan, then a read of `$DC0D`) or `jmp $EA81` (restore registers and `RTI` only). <!-- A:GDEV-537 -->
+For a raster interrupt turn the CIA 1 interrupts off first (`lda #$7f / sta $dc0d / lda $dc0d`): the KERNAL enables the CIA 1 timer A interrupt at reset, `$0314` is entered for every interrupt source, and after `jmp $EA81` an unacknowledged CIA 1 flag requests the interrupt again at once (techniques section 1). <!-- A:GDEV-701 -->
 
 ### C. MODERN game with REU streaming
 | Area | Placement |
@@ -138,7 +139,7 @@ Hook the KERNAL IRQ vector `$0314` and end with `jmp $EA31` (clock, cursor and k
 - One header file/module (`reu_layout`) defines all REU offsets and sizes. First block carries magic, version, per-block CRC; check at boot, abort loudly on mismatch (stale or empty REU looks like valid data).
 - Keep each DMA inside one 512 KB-aligned REU block: VICE (all REU sizes above 128 KB) increments only the low 19 address bits during a transfer and wraps to the block start; the Ultimate REU does the same without the extended registers (`c64://ultimate/reu`). <!-- A:REU-090 -->
 - A length register of 0 transfers 65,536 bytes (VICE `reu.c:1534`; `c64://ultimate/reu` for the Ultimate); guard against it. <!-- A:REU-034 -->
-- One 256-byte fetch costs 256 PHI2 cycles at 1 MHz. <!-- A:GDEV-540 -->
+- One 256-byte fetch costs at least 256 PHI2 cycles at 1 MHz (one per byte), plus a fixed overhead per transfer and the register setup (`c64://ultimate/reu`). <!-- A:GDEV-540 A:REU-070 -->
 - An IRQ that touches REU registers must save and restore them if the main loop also uses REU. Register map, loading paths (UCI load, stash stub) and pitfalls: `c64://ultimate/reu`.
 - REST `machine:writemem` writes C64 memory (at most the 64 KB address space), so larger data reaches the REU through a UCI file load in the game or the REU preload (`REU Preload` = `Enabled`, `REU Preload Image`, `REU Preload Offset`; `RAM Expansion Unit` = `Enabled`). <!-- A:REU-005 A:REU-012 -->
 - The preload runs once per firmware start, not on a C64 reset (`1541ultimate@8094c1661:software/io/c64/reu_preloader.cc:57-80`). <!-- A:REU-118 A:REU-120 -->

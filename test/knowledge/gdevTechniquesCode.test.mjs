@@ -50,6 +50,13 @@ knowledgeTest(["GDEV-010", "GDEV-011", "GDEV-012"], "KERNAL 901227-03: IRQ entry
   assert.deepEqual(rbytes(0xea81, 6), [0x68, 0xa8, 0x68, 0xaa, 0x68, 0x40], "$EA81 has no $DC0D read before the registers are restored");
 });
 
+knowledgeTest(["GDEV-701"], "KERNAL 901227-03 enables the CIA 1 timer A interrupt at reset ($FF6E) and enters $0314 for every IRQ ($FF48), so a raster handler ending with jmp $EA81 needs CIA 1 interrupts off", (t) => {
+  if (!gateRom(t)) return;
+  assert.deepEqual(rbytes(0xff6e, 15), [0xa9, 0x81, 0x8d, 0x0d, 0xdc, 0xad, 0x0e, 0xdc, 0x29, 0x80, 0x09, 0x11, 0x8d, 0x0e, 0xdc], "LDA #$81, STA $DC0D (timer A IRQ on), start timer A");
+  assert.deepEqual(rbytes(0xff48, 19), [0x48, 0x8a, 0x48, 0x98, 0x48, 0xba, 0xbd, 0x04, 0x01, 0x29, 0x10, 0xf0, 0x03, 0x6c, 0x16, 0x03, 0x6c, 0x14, 0x03], "no test of the IRQ source before JMP ($0314)");
+  assert.ok(!rbytes(0xff48, 19).some((b, i, a) => b === 0x0d && a[i + 1] === 0xdc), "the entry does not read $DC0D");
+});
+
 knowledgeTest(["GDEV-062", "GDEV-063", "GDEV-081", "TCH-036"], "KERNAL 901227-03: $CB is set to 64 by the keyboard scan, GETIN jumps through $032A, $02A6 is a copy of $D019 bit 0 taken at raster line 0", (t) => {
   if (!gateRom(t)) return;
   assert.deepEqual(rbytes(0xea8c, 4), [0xa0, 0x40, 0x84, 0xcb], "LDY #$40, STY $CB at $EA8C");
@@ -74,7 +81,7 @@ function muxCpu(nspr, rasterNow) {
   return { cpu, mux: labels.get("mux"), writes };
 }
 
-knowledgeTest(["GDEV-038", "GDEV-039"], "multiplexer placement: 74 cycles per sprite placed back to back, 115 for the sprite that arms the next IRQ, 24 x 115 = 2760", (t) => {
+knowledgeTest(["GDEV-038", "GDEV-700"], "multiplexer placement: 74 cycles per sprite placed back to back, 115 for the sprite that arms the next IRQ, 24 x 115 = 2760", (t) => {
   if (noAsm) return t.skip(noAsm);
   const run = (n, raster = 10) => {
     const { cpu, mux, writes } = muxCpu(n, raster);
@@ -98,6 +105,179 @@ knowledgeTest(["GDEV-038", "GDEV-039"], "multiplexer placement: 74 cycles per sp
   assert.equal(last.cpu.call(last.mux, {}), 3 + 64 + 3 + 3 + 6, "the last sprite: no IRQ is armed");
   assert.ok(base > 0 && eight.cycles > base);
   assert.equal(24 * 115, 2760);
+  // Sprite 9 of 10 when its line has already passed goes through the wait path and is placed at once:
+  // ldy slot (3) + sprite 8 (64) + sprite 9 through the wait path + cpy, bcs done, rts (3 + 3 + 6).
+  const passed = muxCpu(10, 200);
+  passed.cpu.mem[0x02] = 8;
+  const viaWait = passed.cpu.call(passed.mux, {}) - (3 + 64) - (3 + 3 + 6);
+  assert.equal(passed.writes.length, 0, "no IRQ armed: the line has passed");
+  assert.equal(viaWait, 112, "check (36) + wait exit (12) + placement (64)");
+  assert.ok(viaWait <= 115);
+  assert.match(doc, /costs at most 115 cycles plus the wait, which lasts less than 3 raster lines/);
+});
+
+// --- sprite multiplexer placement code: raster-timed model -----------------------------------------------------
+// Oracle: VIC-II rules, not the document. Bauer 3.8.1 (VIC-AUG): a sprite whose Y matches the raster in cycle 55 while
+// its DMA is off starts its DMA in that line and is displayed in lines Y+1..Y+21; the DMA is off again from cycle 16 of
+// line Y+21. Raster IRQ: VICE 3.10 viciisc/vicii-cycle.c:464-474 (latched when the line starts to equal the compare
+// value, also when $D012 is written to the current line). Bad lines (Bauer 3.5, YSCROLL 3): the CPU makes no bus cycle
+// in cycles 12-54 of lines $30-$F7 with (line & 7) = 3. PAL: 63 cycles per line. Sprite DMA stalls are not modelled.
+const MUX_LINE = 63;
+function muxProgram(source = doc) {
+  const block = blockWith(source, "mux:    ldy slot");
+  return assemble64tass(`slot = $02\nnspr = $03\nnline = $04\nsy = $c000\nsx = $c100\nsp = $c200\nsc = $c300\nmsb = $c400\nhw2 = $c500\nclr = $c600\n* = $0810
+main:   inc $c800,x       ; a 7-cycle instruction: the longest IRQ latency
+        jmp main
+irq:    pha               ; IRQ entry of section 1, then the placement
+        txa
+        pha
+        tya
+        pha
+        lda #$ff
+        sta $d019
+        jsr mux
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+${block}
+`);
+}
+
+/**
+ * Runs one frame: the frame-start IRQ at line `start` (slot = 0) places the sorted list `ys`, later IRQs the rest.
+ * Returns per placement (in list order) the bus cycle of its first write (Y) and of its last (colour), and per hardware
+ * sprite the lines in which its DMA started.
+ */
+function muxFrame({ prg, labels }, ys, { start = 10, phase = 0, badLines = false } = {}) {
+  const mem = new Uint8Array(65536);
+  ys.forEach((y, i) => {
+    mem[0xc000 + i] = y; mem[0xc100 + i] = 100 + i; mem[0xc200 + i] = 0x80 + i; mem[0xc300 + i] = i & 15;
+    mem[0xc500 + i] = 2 * (i & 7); mem[0xc600 + i] = 0xff - (1 << (i & 7));
+  });
+  mem[0xfffe] = labels.get("irq") & 255;
+  mem[0xffff] = labels.get("irq") >> 8;
+  let t = phase;
+  let vicDone = phase - 1;
+  let compare = start;
+  let latch = 0;
+  let matched = false;
+  const yreg = new Array(8).fill(-1);
+  const dmaStart = new Array(8).fill(-1000);
+  const starts = [[], [], [], [], [], [], [], []];
+  const placements = [];
+  const lineOf = (c) => Math.floor(c / MUX_LINE);
+  const vicTo = (c) => {
+    for (let k = vicDone + 1; k <= c; k += 1) {
+      const line = lineOf(k);
+      if (line === compare) { if (!matched) { latch = 1; matched = true; } } else matched = false;
+      if (k % MUX_LINE === 55) {
+        for (let h = 0; h < 8; h += 1) if (line >= dmaStart[h] + 21 && yreg[h] === (line & 255)) { dmaStart[h] = line; starts[h].push(line); }
+      }
+    }
+    vicDone = Math.max(vicDone, c);
+  };
+  const stalled = (c) => { const line = lineOf(c), cyc = c % MUX_LINE; return badLines && line >= 0x30 && line <= 0xf7 && (line & 7) === 3 && cyc >= 12 && cyc <= 54; };
+  const cpu = cpuWithPrg(prg, {
+    read: (a) => (a === 0xd012 ? lineOf(t) & 255 : a === 0xd011 ? ((lineOf(t) >> 1) & 0x80) | 0x1b : undefined),
+    write: (a, v) => {
+      if (a === 0xd012) compare = v;
+      if (a === 0xd019 && (v & 1)) latch = 0;
+      if (a >= 0xd000 && a <= 0xd00f && (a & 1)) { yreg[(a - 0xd000) >> 1] = v; placements.push({ first: t }); }
+      if (a >= 0xd027 && a <= 0xd02e) placements[placements.length - 1].last = t;
+    },
+  });
+  for (let a = 0xc000; a <= 0xffff; a += 1) cpu.mem[a] = mem[a]; // tables at $C000-$C6FF, IRQ vector
+  cpu.mem[0x02] = 0; // slot
+  cpu.mem[0x03] = ys.length; // nspr
+  let busCycles = 0;
+  cpu.bus = () => { while (stalled(t)) t += 1; vicTo(t); t += 1; busCycles += 1; };
+  cpu.pc = labels.get("main");
+  cpu.sp = 0xff;
+  cpu.i = 0;
+  cpu.x = 0;
+  const cyclesBefore = cpu.cycles;
+  while (lineOf(t) < 290) {
+    if (latch && !cpu.i) cpu.irq(); else cpu.step();
+  }
+  assert.equal(busCycles, cpu.cycles - cyclesBefore, "the model sees one bus cycle per CPU cycle");
+  return { placements, starts, lineOf };
+}
+
+/** Seeded random sorted Y lists of 9 to 24 sprites; `gap` gives the minimum Y(k) - Y(k-8). */
+function muxLists(count, seed, gap) {
+  const rnd = lcg(seed);
+  const lists = [];
+  while (lists.length < count) {
+    const n = 9 + ((rnd() >>> 16) % 16);
+    const ys = [];
+    let y = 30 + ((rnd() >>> 16) % 10);
+    for (let k = 0; k < n; k += 1) {
+      if (k >= 8) y = Math.max(y, ys[k - 8] + gap + ((rnd() >>> 16) % 6));
+      ys.push(y);
+      y += (rnd() >>> 16) % 4;
+    }
+    if (ys[n - 1] < 234) lists.push(ys);
+  }
+  return lists;
+}
+
+/** The sort-stage check of the document (PAL): end time T(k) of each placement and whether the sprite is kept. */
+function sortCheck(ys) {
+  const T = [];
+  return ys.map((y, k) => {
+    if (k < 8) { T.push(0); return true; }
+    T.push(Math.max(63 * (ys[k - 8] + 22) + 155, T[k - 1] + 156));
+    return T[k] < 63 * y + 55;
+  });
+}
+
+function muxRun(program, lists, options) {
+  const out = { early: [], late: [], first: 0, firstNoStall: 0, step: 0, missedKept: [], lateDropped: 0 };
+  lists.forEach((ys, i) => {
+    const { placements, starts, lineOf } = muxFrame(program, ys, { ...options, phase: (i * 7) % MUX_LINE });
+    const keep = sortCheck(ys);
+    placements.forEach((p, k) => {
+      if (k >= 8 && lineOf(p.first) < ys[k - 8] + 22) out.early.push({ ys, k, line: lineOf(p.first) });
+      const late = p.last >= ys[k] * MUX_LINE + 55;
+      const shown = starts[k & 7].includes(ys[k]);
+      if (keep[k] && (late || !shown)) out.missedKept.push({ ys, k });
+      if (!keep[k] && late) out.lateDropped += 1;
+      if (k < 8) return;
+      const irqLine = ys[k - 8] + 22;
+      if (placements[k - 1].last < irqLine * MUX_LINE) out.first = Math.max(out.first, p.last - irqLine * MUX_LINE);
+      else out.step = Math.max(out.step, p.last - placements[k - 1].last);
+    });
+  });
+  return out;
+}
+
+knowledgeTest(["GDEV-698", "GDEV-699", "GDEV-033", "GDEV-034"], "multiplexer placement on a raster-timed model: no sprite is rewritten before line Y(k-8)+22, and every sprite that passes the sort-stage check is written in time and displayed", (t) => {
+  if (noAsm) return t.skip(noAsm);
+  const program = muxProgram();
+  const lists = muxLists(400, 4242, 22);
+  const plain = muxRun(program, lists, { badLines: false });
+  const bad = muxRun(program, lists, { badLines: true });
+  for (const r of [plain, bad]) {
+    assert.deepEqual(r.early.slice(0, 1), [], "a sprite was rewritten while the old display of its hardware sprite was still running");
+    assert.deepEqual(r.missedKept.slice(0, 1), [], "a sprite that passes the sort-stage check was not displayed");
+    assert.ok(r.lateDropped > 0, "the lists include sprites that the check drops and that are indeed late");
+  }
+  // The figures of the document are the extremes of the model.
+  assert.ok(plain.first <= 112 && bad.first <= 155 && bad.step <= 156, JSON.stringify({ plain: plain.first, bad: bad.first, step: bad.step }));
+  assert.ok(plain.first > 100 && bad.first > 140 && bad.step > 140, "the bounds are not loose");
+  assert.match(doc, /at most 155 cycles after the start of line `Y\(k-8\) \+ 22` \(112 without a bad line\)/);
+  assert.match(doc, /at most 156 cycles after the one before/);
+  assert.match(doc, /`T\(k\) = max\(63 \* \(Y\(k-8\) \+ 22\) \+ 155, T\(k-1\) \+ 156\)` is less than `63 \* Y\(k\) \+ 55`/);
+  // A lone sprite: the check keeps Y(k) = Y(k-8) + 24 and drops + 23.
+  assert.deepEqual(sortCheck([40, 60, 80, 100, 120, 140, 160, 180, 64]).at(-1), true);
+  assert.deepEqual(sortCheck([40, 60, 80, 100, 120, 140, 160, 180, 63]).at(-1), false);
+  // Negative case: the previous code placed a sprite at once when its line was less than 3 lines away.
+  const previous = doc.replace("bcs wait          ; raster at line 253", "bcs place         ; raster at line 253").replace("bcs wait          ; line nline passed", "bcs place         ; line nline passed");
+  assert.notEqual(previous, doc);
+  assert.ok(muxRun(muxProgram(previous), lists.slice(0, 100), { badLines: false }).early.length > 0, "the model detects the early rewrite of the previous code");
 });
 
 // --- multiply and divide ---------------------------------------------------------------------------------------

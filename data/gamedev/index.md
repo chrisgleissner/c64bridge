@@ -52,39 +52,39 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | Explaining a crash on hardware (`c64_debug diagnose`) | `c64://gamedev/crash-record` |
 | A complete working game to copy from: project manifest, two-zone sprite split, frame loop, music, scenarios | `c64://gamedev/exemplar` |
 
-## Resource table (KB, bytes/1000 of the served text, approximate)
+## Resource table (KB, bytes/1000 of the served text, approximate; measured 2026-12-03)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 9.7 |
-| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 15.9 |
-| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 28.2 |
-| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 18.3 |
-| `c64://gamedev/references` | projects and games to learn from, licences | 13.4 |
+| `c64://gamedev/index` | this page | 9.9 |
+| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 16.5 |
+| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 31.3 |
+| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 19.8 |
+| `c64://gamedev/references` | projects and games to learn from, licences | 13.6 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 7.8 |
-| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 10.9 |
-| `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 12.2 |
-| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 29.2 |
-| `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 14.7 |
-| `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 9.9 |
-| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 12.7 |
-| `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 17.0 |
-| `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 26.8 |
-| `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 13.7 |
-| `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.7 |
-| `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 16.1 |
-| `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 10.6 |
-| `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map, free zero page | 9.3, 13.0 |
-| `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 9.5, 6.1 |
-| `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 4.9, 4.9, 8.0 |
-| `c64://assembly/6510-spec` | opcodes, cycles, addressing | 21.9 |
-| `c64://vice/binary-monitor-spec` | VICE debugger protocol (read before c64_debug) | 24.4 |
-| `c64://kernal/rom-routines` | KERNAL entry points (load/save, file I/O) | 21.6 |
+| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 12.2 |
+| `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 13.3 |
+| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 45.0 |
+| `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 17.8 |
+| `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 11.3 |
+| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 16.9 |
+| `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 22.1 |
+| `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 36.0 |
+| `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 17.6 |
+| `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.9 |
+| `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 21.4 |
+| `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.0 |
+| `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map, free zero page | 14.4, 13.7 |
+| `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 11.2, 6.9 |
+| `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.2, 8.0, 9.8 |
+| `c64://assembly/6510-spec` | opcodes, cycles, addressing | 25.8 |
+| `c64://vice/binary-monitor-spec` | VICE debugger protocol (read before c64_debug) | 36.4 |
+| `c64://kernal/rom-routines` | KERNAL entry points (load/save, file I/O) | 27.8 |
 
 ## Dev loop with c64bridge
 1. Choose backend: `c64_select_backend` (`vice` for fast logic/debug, `c64u` for turbo, UCI, Upic, real timing, REU preload).
-2. Small code: `c64_program` `upload_run_asm` (built-in assembler: ca65, 64tass, ACME and Kick Assembler spellings of data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives; no segments; `data/assembly/assembly-spec.md`). Larger projects: build a PRG with an external assembler (see toolchain), then `c64_program` `run_prg` (`location: "host"` uploads a PRG from the host; `location: "device"` runs one on device storage; VICE takes host paths) or `run_crt`.
+2. Small code: `c64_program` `upload_run_asm` (built-in assembler: ca65, 64tass, ACME and Kick Assembler spellings of data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives; `.segment` is accepted, but there is no linker, and segment ranges are checked only by `c64_project`; `data/assembly/assembly-spec.md`). Larger projects: build a PRG with an external assembler (see toolchain), then `c64_program` `run_prg` (`location: "host"` uploads a PRG from the host; `location: "device"` runs one on device storage; VICE takes host paths) or `run_crt`. <!-- A:TCH-019 -->
 3. Verify: `c64_memory` `read_screen`, `wait_for_text`, `read`; `c64_graphics` `capture_frame` (`format: "png"`) for screenshots; `c64_input` `joystick`/`key` to drive the game.
 4. Test: `c64_test` `run_scenario` runs frame-synced input and assertions (sprite position, memory, screen text, picture hash) keyed by frame number on VICE and, with the test hook, in exact mode on the C64U/U64; `record` stores played input as a timeline file and `replay` runs it; give the game the test hook (`c64://gamedev/test-hook`).
-5. Debug (VICE only): `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`. Read `c64://vice/binary-monitor-spec` first.
+5. Debug: breakpoints and stepping on VICE only: `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`; read `c64://vice/binary-monitor-spec` first. `diagnose` and `profile_border` also work on hardware (`c64://gamedev/crash-record`).
 6. Hardware-only checks: turbo, UCI, Upic, SID layout, REU timing (VICE REU DMA timing differs from the Ultimate), real raster stability. Do not accept VICE timing for modern targets.
 7. Capture a frame after every hardware run.

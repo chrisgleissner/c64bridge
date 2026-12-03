@@ -266,3 +266,45 @@ knowledgeTest(["GDEV-596"], "the acknowledge in th_tick happens up to about one 
   const ack = haltAndRelease({ latchedBefore: false, rasterSeen: true });
   assert.ok(ack.cycles < 2 * 63, `release to return took ${ack.cycles} cycles`);
 });
+
+/**
+ * Halts th_tick on raster line `haltLine`, releases it while the raster is on line `releaseLine`, and runs it to its
+ * return with a raster that advances one line per 63 PHI2 cycles (PAL, 312 lines), `cpuPerPhi2` CPU cycles per PHI2 cycle.
+ */
+function rasterRelease({ cpuPerPhi2, haltLine = 100, releaseLine = 150 }) {
+  let base = null;
+  const line = (cycles) => (base === null ? haltLine : (releaseLine + Math.floor((cycles - base) / (63 * cpuPerPhi2))) % 312);
+  const m = machine({ d012: (c) => line(c) & 0xff, d011: (c) => ((line(c) >> 1) & 0x80) | 0x1b, d019: () => 0 });
+  m.mem[sym("th_frame")] = 3;
+  m.mem[sym("th_halt")] = 3;
+  m.mem[sym("th_halt") + 1] = 0;
+  assert.equal(m.call("th_tick", { maxSteps: 3000 }).returned, false, "halted");
+  m.mem[sym("th_halt")] = 0xff;
+  m.mem[sym("th_halt") + 1] = 0xff;
+  base = m.cpu.cycles;
+  let steps = 0;
+  while (m.cpu.pc !== 0x0303 && steps < 500_000) { m.cpu.step(); steps += 1; }
+  assert.equal(m.cpu.pc, 0x0303, "th_tick returned");
+  return { acked: m.state.writes19.length === 1, lines: (m.cpu.cycles - base) / (63 * cpuPerPhi2) };
+}
+
+knowledgeTest(["GDEV-594", "GDEV-702"], "the raster wait of th_tick is bounded by loop passes: it covers about three frames at 1 MHz but only about 20 raster lines at 48 MHz", () => {
+  // Oracle: the loop th_sync/th_look is dec abs (6), bne (3), lda abs (4), cmp abs (4), bne (3) = 20 cycles per pass
+  // (c64ref cpu_6502.txt), with th_wait+1 = 12 and th_wait from 0 (first release): 12 x 256 passes = 61,440 cycles.
+  const lost = haltAndRelease({ latchedBefore: false, rasterSeen: false });
+  assert.ok(Math.abs(lost.cycles - 12 * 256 * 20) < 200, `lost path: ${lost.cycles} cycles`);
+  assert.ok(Math.abs(12 * 256 * 20 / 19_656 - 3) < 0.2, "about three PAL frames at 1 MHz");
+  const at48 = (12 * 256 * 20) / 47 / 63;
+  assert.ok(at48 > 19 && at48 < 22, `${at48.toFixed(1)} raster lines at 48 MHz`);
+  // Raster model: the halt line comes round 262 lines after the release at line 150.
+  const slow = rasterRelease({ cpuPerPhi2: 1 });
+  assert.equal(slow.acked, true, "1 MHz: the halt line is seen and the latched interrupt acknowledged");
+  assert.ok(slow.lines > 261 && slow.lines < 264, `1 MHz: ${slow.lines.toFixed(1)} lines`);
+  const fast = rasterRelease({ cpuPerPhi2: 47 });
+  assert.equal(fast.acked, false, "48 MHz: the bound ends before the halt line comes round; no acknowledge");
+  assert.ok(fast.lines > 19 && fast.lines < 22, `48 MHz: ${fast.lines.toFixed(1)} lines`);
+  // At 48 MHz a release within 20 lines before the halt line still acknowledges.
+  assert.equal(rasterRelease({ cpuPerPhi2: 47, releaseLine: 90 }).acked, true);
+  assert.match(doc, /about three PAL frames at 1 MHz, but only about 20 raster lines at 48 MHz/);
+  assert.match(doc, /Run exact scenarios on hardware at 1 MHz \(turbo off\)/);
+});
