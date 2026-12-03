@@ -44,12 +44,12 @@ The build needs no external tool. It writes `build/starfall.prg` (8.6 KB; start 
 |---|---|---|---|
 | `stub` | `$0801-$083F` | 15 bytes | BASIC line and `JMP start` | <!-- A:GDEV-657 -->
 | `sprites` | `$0840-$097F` | 320 bytes | 5 shapes, blocks `$21-$25` (`SPR_BASE` = `$0840/64`) | <!-- A:GDEV-657 -->
-| `code` | `$0980-$18FF` | 3,749 bytes (219 free) | code, tables, variables | <!-- A:GDEV-657 -->
+| `code` | `$0980-$18FF` | 3,758 bytes (210 free) | code, tables, variables | <!-- A:GDEV-657 -->
 | `music` | `$1900-$2B0A` | 4.2 KB + variables | SIDWave player and data; `$2991-$2B0A` are its variables | <!-- A:GDEV-657 -->
 | `screen_b` | `$3000-$33FF` | 0 (run time) | second screen of the star field | <!-- A:GDEV-657 -->
 | `charset` | `$3800-$3FFF` | 0 (run time) | character set with the star glyphs | <!-- A:GDEV-657 -->
 
-Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 219 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sound` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`; the interrupts use none of it, and the music player saves and restores `$FB-$FE`. <!-- A:GDEV-658 -->
+Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 210 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sound` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`; the interrupts use none of it, and the music player saves and restores `$FB-$FE`. <!-- A:GDEV-658 -->
 
 ## Raster plan
 

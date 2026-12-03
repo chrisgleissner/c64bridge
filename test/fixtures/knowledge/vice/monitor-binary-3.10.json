@@ -4,7 +4,7 @@
   "file": "src/monitor/monitor_binary.c",
   "sha256": "c70aa68399b1d31ff6dcb882e069ecf297a98b622f0d40784384a7533f2b0c4f",
   "lines": 2168,
-  "note": "Extracted by test/knowledge/viceMonitorSource.mjs from the VICE 3.10 release source (SHA-256 of vice-3.10.tar.gz is in doc/knowledge/sources.md).",
+  "note": "Extracted by test/fixtures/knowledge/vice/viceMonitorSource.mjs from the VICE 3.10 release source (SHA-256 of vice-3.10.tar.gz is in doc/knowledge/sources.md).",
   "apiVersion": 2,
   "apiAccepted": [
     1,

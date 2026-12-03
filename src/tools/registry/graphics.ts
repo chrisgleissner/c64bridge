@@ -41,31 +41,30 @@ import {
 const graphicsDescriptorIndex = buildDescriptorIndex(graphicsModule);
 
 const captureFrameArgsSchema = objectSchema({
-  description: "Capture frames; reuses a running stream, else starts one (write). A VICE frame is the 504 x 312 canvas unless area is displayed.",
+  description: "Capture frames; reuses a running stream, else starts one (write).",
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({
-      description: "Number of frames to capture.",
+      description: "Frames.",
       integer: true,
       minimum: 1,
       maximum: 32,
       default: 1,
     }), 1),
     includePixels: optionalSchema(booleanSchema({
-      description: "Include raw pixel bytes (about 100 KB per frame; responses above 2 MiB are rejected).",
+      description: "Raw pixels (2 MiB cap).",
       default: false,
     }), false),
     format: optionalSchema(stringSchema({
-      description: "png returns each frame as an MCP image block (max 4 frames per call).",
+      description: "png: MCP image blocks, at most 4 frames.",
       enum: ["png"],
     })),
     encoding: optionalSchema(stringSchema({
-      description: "Encoding used for the pixel payload when included.",
       enum: ["base64", "hex"],
       default: "base64",
     }), "base64"),
     area: optionalSchema(stringSchema({
-      description: "VICE only, x64sc PAL: canvas is the whole 504 x 312 canvas, with colour index 0 outside the displayed area; displayed crops to the 384 x 272 displayed area, the size of the C64U stream. Ignored on C64U.",
+      description: "VICE: canvas 504x312 or displayed 384x272",
       enum: ["canvas", "displayed"],
       default: "canvas",
     }), "canvas"),

@@ -4,7 +4,6 @@ import {
   discriminatedUnionSchema,
 } from "../types.js";
 import { taskOperationEffect } from "../access.js";
-import { listAllowlistKeys } from "../../tasks/allowlist.js";
 import { machineControlModule } from "../machineControl.js";
 import { metaModule } from "../meta/index.js";
 import {
@@ -62,7 +61,7 @@ const systemOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "poweroff",
       ensureDescriptor(machineDescriptorIndex, "poweroff").inputSchema,
-      { description: "Shut down C64U/U64 or quit VICE. Power must be restored at the outlet; the machine then starts by itself only if \"Power On After Power Loss\" (U64 Specific Settings; U64-II builds such as C64 Ultimate and Ultimate 64 Elite II, default Off) is On or Last State. Ultimate 64 Elite MK1 has no such item. U2-family cartridges answer poweroff with HTTP 501." },
+      { description: "Shut down C64U/U64 or quit VICE; not U2. Power returns only at the outlet; then it starts only if \"Power On After Power Loss\" is On or Last State (U64-II builds; default Off)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(machineControlModule, "poweroff", rawArgs, ctx),
   },
@@ -98,7 +97,7 @@ const systemOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "start_task",
       ensureDescriptor(metaDescriptorIndex, "start_background_task").inputSchema,
-      { description: `Start a named interval or one-shot task. Operations that run as detached tasks: ${listAllowlistKeys().join(", ")}.` },
+      { description: "Start a named interval or one-shot task." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "start_background_task", rawArgs, ctx),
   },

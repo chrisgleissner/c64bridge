@@ -83,16 +83,7 @@ const programSchema = listed(
     },
     additionalProperties: false,
   }),
-  {
-    type: "object",
-    properties: {
-      prgPath: { type: "string", description: "Host PRG file." },
-      symbolsFile: { type: "string", description: "VICE label file with the test-hook labels." },
-      project: { type: "string", description: "Built c64_project directory; replaces prgPath and symbolsFile." },
-      tapeAddress: { type: "integer", description: "Hardware exact mode: RAM address $0400-$CFFF of the input tape; default above the PRG." },
-    },
-    additionalProperties: false,
-  },
+  { type: "object", properties: { prgPath: {}, symbolsFile: {}, project: {}, tapeAddress: {} } },
 );
 
 export type FrameClockArg = { label?: string; rasterLine?: number };
@@ -810,7 +801,7 @@ export const testModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_test",
-      description: "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
+      description: "Grouped entry point for test scenarios.",
       summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",

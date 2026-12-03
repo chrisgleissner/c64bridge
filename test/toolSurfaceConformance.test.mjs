@@ -24,19 +24,21 @@ test("c64_test published program schema lists project and tapeAddress, and a cal
   assert.ok(!/tapeAddress/.test(String(good.message ?? good.content?.[0]?.text)));
 });
 
-test("c64_system start_task description names exactly the allowlisted detached operations", () => {
-  const description = tool("c64_system").inputSchema.description;
-  const line = description.split("\n").find((entry) => /^- start_task\b/.test(entry));
+test("start_task with an operation that cannot run as a task names exactly the allowlisted operations", async () => {
+  // The listing budget leaves no room for 23 keys in the start_task line, so the refusal names them.
   const keys = listAllowlistKeys();
   assert.ok(keys.length >= 23, `expected the allowlist to have 23 entries, found ${keys.length}`);
-  const listed = [...line.matchAll(/\bc64_[a-z]+\.[a-z_]+/g)].map((m) => m[0]);
+  const result = await toolRegistry.invoke("c64_system", { op: "start_task", name: "probe", operation: "c64_memory.read", arguments: {} }, {
+    client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "c64u" }, setPlatform() {},
+  }).then((r) => r, (e) => e);
+  const text = String(result.message ?? result.content?.[0]?.text);
+  assert.match(text, /Unsupported background task operation 'c64_memory\.read'/);
+  const listed = [...text.matchAll(/\bc64_[a-z]+\.[a-z_]+/g)].map((m) => m[0]).filter((k) => k !== "c64_memory.read");
   assert.deepEqual([...listed].sort(), [...keys].sort());
 });
 
-test("c64_sound analyze description states the 30 s cap and a 31 s analyze is rejected", async () => {
-  const description = tool("c64_sound").inputSchema.description;
-  const line = description.split("\n").find((entry) => /^- analyze\b/.test(entry));
-  assert.match(line, /durationSeconds is 0\.5 to 30/);
+test("c64_sound durationSeconds states the 30 s analyze cap and a 31 s analyze is rejected", async () => {
+  assert.match(tool("c64_sound").inputSchema.properties.durationSeconds.description, /0\.5 - 30/);
   const result = await toolRegistry.invoke("c64_sound", { op: "analyze", durationSeconds: 31 }, {
     client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "c64u" }, setPlatform() {},
   }).then((r) => r, (e) => e);

@@ -1,6 +1,6 @@
 // VICE binary monitor protocol: data/vice/vice-binary-monitor-spec.md against
 //  (1) test/fixtures/knowledge/vice/monitor-binary-3.10.json, an extract of VICE 3.10 src/monitor/monitor_binary.c
-//      (revision, file hash and extractor: test/knowledge/viceMonitorSource.mjs), table-driven, always runs;
+//      (revision, file hash and extractor: test/fixtures/knowledge/vice/viceMonitorSource.mjs), table-driven, always runs;
 //  (2) experiments on x64sc over the binary monitor socket (gating, ROM images, lock: test/helpers/knowledgeVice.mjs; the VICE version
 //      is written to the test output; assertions that need VICE 3.10 are skipped one by one on older versions).
 // Run an experiment locally under `flock /tmp/c64bridge-knowledge-vice.lock` so that auditors do not start VICE together.
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { VICE_DRIVE_ARGS, viceAtLeast, viceKnowledgeTest, whenViceAtLeast, withViceLock } from "../helpers/knowledgeVice.mjs";
 import { startViceProcess } from "../../src/vice/process.js";
-import { extractMonitorDefinitions, sha256 } from "./viceMonitorSource.mjs";
+import { extractMonitorDefinitions, sha256 } from "../fixtures/knowledge/vice/viceMonitorSource.mjs";
 import { Monitor, SHORT_BODIES, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");

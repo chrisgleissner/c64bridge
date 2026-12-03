@@ -599,7 +599,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze_motion` | Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. | `sequenceDir` | `sprites`, `scroll`, `detail` | ✅ | ✅ | ✅ |
-| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). A VICE frame is the 504 x 312 canvas unless area is displayed. | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
+| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
@@ -707,7 +707,7 @@ Play supported music files (op play, host file in inputPath). Validate SIDWave s
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). durationSeconds is 0.5 to 30 here. | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave` | ✅ | ✅ | ✅ |
+| `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave` | ✅ | ✅ | ✅ |
 | `analyze_music` | Musical analysis of a score or SID (key, form, techniques); audio check: analyze. | — | `sidwave`, `inputPath`, `song`, `durationSeconds` | ✅ | ✅ | ✅ |
 | `audition_sfx` | Play one game sound effect once; reports if it started and its sfx call cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice` | ✅ | ✅ | ✅ |
 | `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"` | ✅ |  |  |
@@ -767,19 +767,19 @@ Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the
 | `pause` | Pause the machine until resumed. | — | — | ✅ | ✅ | ✅ |
 | `performance_report` | Summarize diagnostics spans and tool latencies of the current or latest session. | — | `scope="current"`, `includeTimeline=true`, `maxEntries=25` | ✅ | ✅ | ✅ |
 | `power_cycle` | Return the backend to a fresh state. C64U/U64 Tool Menu verification needs machine:menu_screen (U64 3.15+ or supporting C64U firmware); U2-family reboots through REST. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
-| `poweroff` | Shut down C64U/U64 or quit VICE. Power must be restored at the outlet; the machine then starts by itself only if "Power On After Power Loss" (U64 Specific Settings; U64-II builds such as C64 Ultimate and Ultimate 64 Elite II, default Off) is On or Last State. Ultimate 64 Elite MK1 has no such item. U2-family cartridges answer poweroff with HTTP 501. | — | — | ✅ |  | ✅ |
+| `poweroff` | Shut down C64U/U64 or quit VICE; not U2. Power returns only at the outlet; then it starts only if "Power On After Power Loss" is On or Last State (U64-II builds; default Off). | — | — | ✅ |  | ✅ |
 | `read_menu_screen` | Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+). | — | — | ✅ | ✅ |  |
 | `reboot` | Trigger a firmware reboot to recover from faults. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
 | `reset` | Issue a soft reset without cutting power. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
 | `resume` | Resume CPU execution after a pause. | — | — | ✅ | ✅ | ✅ |
-| `start_task` | Start a named interval or one-shot task. Operations that run as detached tasks: c64_memory.wait_until, c64_memory.wait_for_text, c64_debug.wait_for_state, c64_debug.profile_frame, c64_sound.capture_samples, c64_sound.pipeline, c64_graphics.capture_frame, c64_graphics.record, c64_graphics.capture_sequence, c64_graphics.analyze_motion, c64_program.batch_run, c64_test.run_scenario, c64_test.replay, c64_test.record, c64_test.fuzz, c64_test.matrix, c64_program.bundle_run, c64_disk.upload, c64_sound.convert, c64_sound.reconstruct, c64_sound.render, c64_sound.analyze_music, c64_sound.compare. | `name`, `operation` | `arguments={}`, `intervalMs=1000`, `maxIterations` | ✅ | ✅ | ✅ |
+| `start_task` | Start a named interval or one-shot task. | `name`, `operation` | `arguments={}`, `intervalMs=1000`, `maxIterations` | ✅ | ✅ | ✅ |
 | `stop_all_tasks` | Stop all running tasks and persist state. | — | — | ✅ | ✅ | ✅ |
 | `stop_task` | Stop a background task. | `name` | — | ✅ | ✅ | ✅ |
 | `task_result` | Status and result of a task. | `name` | `waitMs=0` | ✅ | ✅ | ✅ |
 
 #### c64_test
 
-Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.
+Grouped entry point for test scenarios.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |

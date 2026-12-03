@@ -57,8 +57,10 @@ knowledgeTest(["GDEV-656", "GDEV-657", "GDEV-658", "GDEV-603", "GDEV-674"], "the
       if (row.name === "music") assert.equal((seg.used / 1000).toFixed(1), m[1], "music size in KB");
       else assert.equal(seg.used, Number(m[1].replace(",", "")), `${row.name} used bytes`);
     }
-    assert.equal(used.code.free, 219, "the code segment has 219 free bytes");
-    assert.match(starfallReadme, /3,749 bytes \(219 free\)/);
+    // the free bytes stated in the segment table and in the text are those of the build
+    const free = Number(/\| `code` \| [^|]+ \| [\d,]+ bytes \((\d+) free\) \|/.exec(starfallReadme)?.[1]);
+    assert.equal(used.code.free, free, `the code segment has ${free} free bytes`);
+    assert.match(starfallReadme, new RegExp(`The code segment has ${used.code.free} bytes free`));
     assert.equal(used.music.start + 0x2991 - 0x1900, 0x2991);
     // Default input tape address of the hardware runner.
     const end = 0x0801 + prg.length - 2;
