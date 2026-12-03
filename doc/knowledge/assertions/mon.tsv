@@ -1,0 +1,130 @@
+id	method	targets	evidence	checked	note
+MON-001	source	vice	src:VICE:src/monitor/monitor_binary.c:2058-2066,2084-2092 ; src:VICE:doc/vice.texi:9009-9011	2026-12-03	test covers the address only
+MON-002	test	vice	src:VICE:src/monitor/monitor_binary.c:2045-2046,2091-2095 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	default address from the source
+MON-003	test	vice	src:VICE:src/monitor/monitor_binary.c:288,1913-1915 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-004	source	vice	src:VICE:src/monitor/monitor_binary.c:1887-1960 ; src:VICE:doc/vice.texi:21607-21611	2026-12-03	a byte that is not STX between packets is skipped
+MON-005	test	vice	src:VICE:src/monitor/monitor_binary.c:290,344,1932-1936 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-006	test	vice	src:VICE:src/monitor/monitor_binary.c:1930-1938 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	the API version check in monitor_binary_process_command (line 1756) is never reached with another version
+MON-007	source	vice	src:VICE:src/monitor/monitor_binary.c:298-337 ; src:VICE:doc/vice.texi:21611-21612	2026-12-03	
+MON-008	source	vice	src:VICE:src/monitor/monitor_binary.c:575-583,654,780,1237	2026-12-03	Checkpoint Set uses a (bool) cast, Toggle and Autostart use !!
+MON-009	test	vice	src:VICE:src/monitor/monitor_binary.c:339-360 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-010	test	vice	src:VICE:src/monitor/monitor_binary.c:292,362-380 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-011	source	vice	src:VICE:src/monitor/monitor_binary.c:1101-1180 ; src:VICE:doc/vice.texi:21803-21806	2026-12-03	
+MON-012	source	vice	src:VICE:src/monitor/monitor_binary.c:1043-1180	2026-12-03	
+MON-013	source	vice	src:VICE:src/monitor/monitor_binary.c:431-463,1043-1099 ; src:VICE:doc/vice.texi:21820-21830	2026-12-03	
+MON-014	test	vice	src:VICE:src/monitor/monitor_binary.c:281-287,489-498 ; src:VICE:src/monitor/monitor.c:390-408,3309-3366 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed on x64sc 3.10; events precede the direct response
+MON-015	source	vice	src:VICE:src/monitor/monitor.c:390-408 ; src:VICE:src/monitor/monitor_binary.c:281-287	2026-12-03	
+MON-016	test	vice	src:VICE:src/monitor/monitor.c:3330-3366 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-017	test	vice	src:VICE:src/monitor/monitor_binary.c:1029-1034 ; src:VICE:src/monitor/monitor.c:3277-3290 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	response first, Resumed after
+MON-018	test	vice	src:VICE:src/monitor/monitor.c:2561-2594 ; src:VICE:src/monitor/monitor_binary.c:709-726 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-019	test	vice	src:VICE:src/monitor/monitor.c:2596-2609 ; src:VICE:src/monitor/monitor_binary.c:764-769 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed with NOP; RTS at $C000; the request stays armed while no RTS runs (seen once to survive a reset; not covered by the test)
+MON-020	test	vice	src:VICE:src/monitor/monitor.c:1335-1353 ; src:VICE:src/monitor/monitor_binary.c:728-740 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-021	test	vice	src:VICE:src/monitor/mon_file.c:496-512 ; src:VICE:src/autostart.c:895-903,969-972 ; src:VICE:src/monitor/monitor_binary.c:771-793 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed with a BASIC PRG
+MON-022	test	vice	src:VICE:src/monitor/monitor_binary.c:508-532 ; src:VICE:src/monitor/mon_breakpoint.c:275-290,455-470,600-610 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed with a temporary stop-on-hit exec checkpoint
+MON-023	test	vice	src:VICE:src/monitor/monitor_binary.c:508-532 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed: hundreds of events per second at an interrupt routine address
+MON-024	test	vice	src:VICE:src/machine.c:102-170,511-514 ; src:VICE:src/monitor/monitor_binary.c:382-392 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-025	test	vice	src:VICE:src/monitor/monitor_binary.c:362-380 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-026	test	vice	src:VICE:src/monitor/monitor_binary.c:2090-2100 ; src:VICE:src/monitor/monitor.c:3330-3366 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed: a second client was served after the first closed and saw the monitor-entry events again
+MON-027	test	vice	src:VICE:src/monitor/monitor_binary.c:268-279 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed: no bytes for 1 s, served after the first client closed
+MON-028	source	vice	src:VICE:src/kbdbuf.c:60,243-266,370-400	2026-12-03	the queue is flushed into the KERNAL buffer once per frame while the CPU runs
+MON-029	test	vice	src:VICE:src/monitor/monitor_binary.c:1101-1180 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	measured on x64sc 3.10; flag registers are omitted
+MON-030	test	vice	src:VICE:src/monitor/monitor_binary.c:1043-1099 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	measured on x64sc 3.10
+MON-031	test	vice	src:VICE:src/monitor/monitor_binary.c:1617-1650 ; src:VICE:src/monitor/monitor.c:779-797 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-032	test	vice	src:VICE:src/monitor/monitor_binary.c:399-413 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-033	test	vice	src:VICE:src/monitor/monitor_binary.c:399-413,547-590,795-812 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-034	test	vice	src:VICE:src/monitor/monitor_binary.c:178-188 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-035	test	vice	src:VICE:src/monitor/monitor_binary.c:357-360 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-036	test	vice	src:VICE:src/monitor/monitor_binary.c:1740-1748 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-037	test	vice	src:VICE:src/monitor/monitor_binary.c:742-762,1239-1244 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-038	test	vice	src:VICE:src/monitor/monitor_binary.c:918-935 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	the empty-name branch lacks a return, so the lookup runs too; a defect in VICE 3.10
+MON-039	test	vice	src:VICE:src/monitor/monitor_binary.c:539-1440 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	table generated from the e_MON_ERR_* names in each handler
+MON-040	source	vice	src:VICE:src/monitor/monitor_binary.c:1887-1960 ; src:VICE:doc/vice.texi:21618-21645	2026-12-03	
+MON-041	test	vice	src:VICE:src/monitor/monitor_binary.c:339-355 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-042	test	vice	src:VICE:src/monitor/monitor_binary.c:1617-1683 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-043	test	vice	src:VICE:src/monitor/monitor_binary.c:1617-1683 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	observed: ML 0 and 65536 data bytes
+MON-044	test	vice	src:VICE:src/monitor/monitor_binary.c:1636-1643 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-045	test	vice	src:VICE:src/monitor/monitor_binary.c:1645-1648 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-046	design	bridge	src:BRIDGE:src/c64Client.ts:2902,3492-3534,3588,3649-3654 ; src:BRIDGE:src/device.ts:1586,1807,1946,1979 ; src:BRIDGE:src/tools/debug.ts:1032	2026-12-03	operation names checked against src/tools; no test ties the table to the code
+MON-047	test	vice	src:VICE:src/monitor/monitor_binary.c:1685-1745 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-048	test	vice	src:VICE:src/monitor/monitor_binary.c:1685-1745 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-049	test	vice	src:VICE:src/monitor/monitor_binary.c:1713-1717 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	the check is `length < n + header`, so a longer body passes
+MON-050	test	vice	src:VICE:src/monitor/monitor_binary.c:539-557 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-051	test	vice	src:VICE:src/monitor/monitor_binary.c:539-557,600-620,640-661 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-052	test	vice	src:VICE:src/monitor/monitor_binary.c:559-598 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-053	test	vice	src:VICE:src/monitor/monitor_binary.c:575-583 ; src:VICE:src/monitor/montypes.h:112-117 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-054	test	vice	src:VICE:src/monitor/monitor_binary.c:559-598 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-055	test	vice	src:VICE:src/monitor/monitor_binary.c:591-593 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-056	test	vice	src:VICE:src/monitor/monitor_binary.c:600-620 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-057	test	vice	src:VICE:src/monitor/monitor_binary.c:622-638 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-058	test	vice	src:VICE:src/monitor/monitor_binary.c:640-661 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-059	test	vice	src:VICE:src/monitor/monitor_binary.c:663-707 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-060	source	vice	src:VICE:src/monitor/monitor_binary.c:663-707 ; src:VICE:doc/vice.texi:22920-22930	2026-12-03	the server copies the text and appends a NUL itself
+MON-061	source	vice	src:VICE:src/monitor/monitor_binary.c:664,693-698	2026-12-03	
+MON-062	test	vice	src:VICE:src/monitor/monitor_binary.c:675-702 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-063	test	vice	src:VICE:src/monitor/monitor_binary.c:795-813 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-064	source	vice	src:VICE:src/monitor/monitor_binary.c:394-397,431-487	2026-12-03	
+MON-065	test	vice	src:VICE:src/monitor/monitor_binary.c:815-861 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-066	test	vice	src:VICE:src/monitor/monitor_binary.c:815-861 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-067	test	vice	src:VICE:src/monitor/monitor_binary.c:861 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-068	test	vice	src:VICE:src/monitor/monitor_binary.c:863-885 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-069	test	vice	src:VICE:src/monitor/monitor_binary.c:876-880 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-070	test	vice	src:VICE:src/monitor/monitor_binary.c:887-916 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-071	test	vice	src:VICE:src/monitor/monitor_binary.c:887-916 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-072	test	vice	src:VICE:src/monitor/monitor_binary.c:918-968 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-073	test	vice	src:VICE:src/monitor/monitor_binary.c:950-958 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-074	test	vice	src:VICE:src/monitor/monitor_binary.c:940-949 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-075	test	vice	src:VICE:src/monitor/monitor_binary.c:940-960 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-076	test	vice	src:VICE:src/monitor/monitor_binary.c:970-1027 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-077	test	vice	src:VICE:src/monitor/monitor_binary.c:970-1000 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-078	test	vice	src:VICE:src/monitor/monitor_binary.c:1018-1022 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-079	test	vice	src:VICE:src/monitor/monitor_binary.c:983-1015 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-080	test	vice	src:VICE:src/monitor/monitor_binary.c:983-993 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	resources_set_value_string converts the text
+MON-081	test	vice	src:VICE:src/monitor/monitor_binary.c:709-726 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-082	test	vice	src:VICE:src/monitor/monitor_binary.c:742-762 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-083	source	vice	src:VICE:src/monitor/monitor_binary.c:742-762 ; src:VICE:src/kbdbuf.c:243-266	2026-12-03	kbdbuf_feed takes a C string (strlen)
+MON-084	source	vice	src:VICE:src/kbdbuf.c:60,250-252,355-359	2026-12-03	
+MON-085	design	bridge	src:BRIDGE:src/device.ts:1400-1413,1485-1500 ; src:BRIDGE:src/tools/input.ts:324-386	2026-12-03	tests of the tools use the mock
+MON-086	test	vice	src:VICE:src/monitor/monitor_binary.c:764-769 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-087	test	vice	src:VICE:src/monitor/monitor_binary.c:534-537 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-088	design	bridge	src:BRIDGE:src/vice/viceClient.ts:1-1027	2026-12-03	grep: no ping, userport or palette method in ViceClient
+MON-089	test	vice	src:VICE:src/monitor/monitor_binary.c:1043-1099 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-090	design	bridge	src:BRIDGE:src/c64Client.ts:3661-3680 ; src:BRIDGE:src/tools/memory.ts:360-369	2026-12-03	
+MON-091	test	vice	src:VICE:src/monitor/monitor_binary.c:1101-1180 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-092	test	vice	src:VICE:src/monitor/monitor_binary.c:1227-1309 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-093	test	vice	src:VICE:src/monitor/monitor_binary.c:1251-1254 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-094	test	vice	src:VICE:src/monitor/monitor_binary.c:1235-1237,1262-1264,1270-1304 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	response_length is 4 + 13 + BL but 4 + 13 + 4 + BL bytes are written; observed body length 157265 for BL 157248
+MON-095	test	vice	src:VICE:src/monitor/monitor_binary.c:1240-1283 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	measured on x64sc 3.10 PAL
+MON-096	test	vice	src:VICE:src/monitor/monitor_binary.c:1190-1225 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	measured on x64sc 3.10 PAL
+MON-097	test	vice	src:VICE:src/monitor/monitor_binary.c:1425-1438 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	checked on x64sc 3.10: 04 03 0a 00 00 04 00 00 00 00
+MON-098	test	vice	src:VICE:src/monitor/monitor_binary.c:1428-1436 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-099	test	vice	src:VICE:src/monitor/monitor_binary.c:1440-1609 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-100	source	vice	src:VICE:src/monitor/monitor_binary.c:1578-1600 ; src:VICE:doc/vice.texi:22930-23000	2026-12-03	
+MON-101	test	vice	src:VICE:src/monitor/monitor_binary.c:1453,1493-1522,1565-1586 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-102	test	vice	src:VICE:src/monitor/monitor_binary.c:1456,1588-1598 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-103	test	vice	src:VICE:src/monitor/monitor_binary.c:1483-1501 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-104	test	vice	src:VICE:src/monitor/monitor_binary.c:1311-1369 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-105	source	vice	src:VICE:src/monitor/monitor_binary.c:1258-1262 ; src:VICE:src/c128/c128video.c:45-55	2026-12-03	doc/vice/vice-binary-monitor-spec.md said VDC; window 1 is the VIC-II
+MON-106	test	vice	src:VICE:src/monitor/monitor_binary.c:1311-1369 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-107	test	vice	src:VICE:src/monitor/monitor_binary.c:1371-1398 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-108	test	vice	src:VICE:src/monitor/monitor.c:1406-1456 ; src:BRIDGE:src/vice/viceClient.ts:633-639 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	JOYPORT_1 = 0, JOYPORT_2 = 1; port 9 gives 0x01 on x64sc 3.10
+MON-109	test	vice	src:VICE:src/monitor/monitor_binary.c:1371-1398 ; src:VICE:src/monitor/monitor.c:1406-1456 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-110	source	vice	src:VICE:src/monitor/monitor.c:1446 ; src:BRIDGE:src/c64Client.ts:214	2026-12-03	joyport_io_sim_set_out_lines; device ID 37 is quoted by c64Client.ts from joyport.h
+MON-111	design	bridge	src:BRIDGE:src/c64Client.ts:3500-3540	2026-12-03	
+MON-112	test	vice	src:VICE:src/monitor/monitor_binary.c:1400-1423 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-113	test	vice	src:VICE:src/monitor/monitor_binary.c:1029-1034 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-114	test	vice	src:VICE:src/monitor/monitor_binary.c:1036-1041 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-115	design	bridge	src:BRIDGE:src/device.ts:1807	2026-12-03	
+MON-116	test	vice	src:VICE:src/monitor/monitor_binary.c:728-740 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-117	test	vice	src:VICE:src/monitor/monitor.c:1335-1353 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-118	test	vice	src:VICE:src/monitor/monitor_binary.c:771-793 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte, direct response type and layout size checked against the source
+MON-119	test	vice	src:VICE:src/monitor/monitor_binary.c:787-791 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-120	test	vice	src:VICE:src/monitor/mon_file.c:496-512 ; src:VICE:src/autostart.c:882-899,969-972 ; src:VICE:doc/vice.texi:23195-23200	2026-12-03	test:test/knowledge/viceMonitorProtocol.test.mjs
+MON-121	design	bridge	src:BRIDGE:src/device.ts:1400-1413	2026-12-03	
+MON-122	test	vice	src:VICE:src/monitor/monitor_binary.c:82-84,357-360 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-123	test	vice	src:VICE:src/monitor/monitor_binary.c:508-532 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-124	test	vice	src:VICE:src/monitor/monitor_binary.c:431-487 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-125	test	vice	src:VICE:src/monitor/monitor_binary.c:382-392 ; src:VICE:doc/vice.texi:23353-23375 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	the manual lists a PC body; VICE 3.10 sends length 0
+MON-126	test	vice	src:VICE:src/monitor/monitor_binary.c:362-370 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-127	test	vice	src:VICE:src/monitor/monitor_binary.c:372-380 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	
+MON-128	test	vice	src:VICE:src/monitor/monitor_binary.c:82-176,1747-1885 ; test:test/knowledge/viceMonitorProtocol.test.mjs	2026-12-03	command byte and direct response type of every row
+MON-129	design	bridge	src:BRIDGE:src/tools/memory.ts:360-375 ; src:BRIDGE:src/tools/graphics.ts:628-660	2026-12-03	c64_memory read returns hex text; capture_frame writes files

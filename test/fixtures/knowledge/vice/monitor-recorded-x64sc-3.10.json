@@ -1,0 +1,18 @@
+{
+  "device": "x64sc 3.10 (VICE 3.10, Linux, Xvfb), started with -binarymonitor -warp -config /dev/null",
+  "recorded": "2026-12-03",
+  "how": "raw socket client, see test/knowledge/viceMonitorProtocol.test.mjs; every value below was observed, not read from source",
+  "unknownCommand": { "request": "0x77", "responseType": 0, "error": 131, "bodyLength": 0 },
+  "ping": { "responseType": 129, "error": 0, "bodyLength": 0 },
+  "info": [4, 3, 10, 0, 0, 4, 0, 0, 0, 0],
+  "registers": { "A": 0, "X": 1, "Y": 2, "PC": 3, "SP": 4, "FL": 5, "LIN": 53, "CYC": 54, "00": 55, "01": 56 },
+  "banks": [["default", 0], ["cpu", 0], ["ram", 1], ["rom", 2], ["io", 3], ["cart", 4]],
+  "memGetShortBodyError": 128,
+  "memGetStartAfterEndError": 129,
+  "memspace5Error": 2,
+  "checkpointMissingError": 1,
+  "apiVersion3": "no response",
+  "keyboardFeedApi1Error": 130,
+  "displayApi1Error": 130,
+  "checkpointStopFlag2": "any nonzero byte is true: a checkpoint set with stop flag 2 is reported with ST = 1"
+}

@@ -76,7 +76,8 @@ function buildResponse(cmd: number, reqId: number, body: Buffer = Buffer.alloc(0
   header[0] = 0x02;
   header[1] = 0x02;
   header.writeUInt32LE(body.length, 2);
-  header[6] = cmd;
+  // VICE sends every error response with response type 0x00 (monitor_binary_error), not the command's type.
+  header[6] = err === 0 ? cmd : 0x00;
   header[7] = err;
   header.writeUInt32LE(reqId >>> 0, 8);
   if (body.length > 0) {
@@ -264,7 +265,7 @@ export class ViceMockServer {
 
   private processBuffer(buffer: Buffer<ArrayBufferLike>, socket: net.Socket): Buffer<ArrayBufferLike> {
     while (buffer.length >= 11) {
-      if (buffer[0] !== 0x02 || buffer[1] !== 0x02) {
+      if (buffer[0] !== 0x02 || (buffer[1] !== 0x01 && buffer[1] !== 0x02)) { // VICE accepts command API versions 1 and 2 and drops other frames silently.
         buffer = buffer.slice(1);
         continue;
       }
@@ -272,6 +273,7 @@ export class ViceMockServer {
       const frameLen = 11 + bodyLen;
       if (buffer.length < frameLen) break;
 
+      const apiVersion = buffer[1]!;
       const reqId = buffer.readUInt32LE(6);
       const cmd = buffer[10];
       const body = buffer.slice(11, frameLen);
@@ -279,7 +281,7 @@ export class ViceMockServer {
 
       if (this.wedged || this.hang) continue;
       this.commands.push([cmd, (socket as net.Socket & { mockConnection?: number }).mockConnection ?? 0]);
-      const response = this.handleCommand(cmd, reqId, body, socket);
+      const response = this.handleCommand(cmd, reqId, body, socket, apiVersion);
       if (response) {
         socket.write(response);
       }
@@ -299,16 +301,16 @@ export class ViceMockServer {
     }
   }
 
-  private handleCommand(cmd: number, reqId: number, body: Buffer, socket: net.Socket): Buffer | null {
+  private handleCommand(cmd: number, reqId: number, body: Buffer, socket: net.Socket, apiVersion = 2): Buffer | null {
     this.advanceBoot();
     try {
-      return this.handleCommandNow(cmd, reqId, body, socket);
+      return this.handleCommandNow(cmd, reqId, body, socket, apiVersion);
     } finally {
       this.bootTick = Date.now();
     }
   }
 
-  private handleCommandNow(cmd: number, reqId: number, body: Buffer, socket: net.Socket): Buffer | null {
+  private handleCommandNow(cmd: number, reqId: number, body: Buffer, socket: net.Socket, apiVersion = 2): Buffer | null {
     // As in VICE: any command enters the monitor (stopped event), exit leaves it (resumed event).
     if (cmd === 0xAA) {
       if (!this.running) {
@@ -320,6 +322,8 @@ export class ViceMockServer {
       this.emitStopped(socket);
     }
     switch (cmd) {
+      case 0x81: // ping
+        return buildResponse(cmd, reqId);
       case 0x85: // info: ML | MV (main version 3.10.0.0) | SL | SV (SVN revision 0)
         return buildResponse(cmd, reqId, Buffer.from([4, 3, 10, 0, 0, 4, 0, 0, 0, 0]));
       case 0x82: { // banks available: ids are machine specific (UNSURE which ids real x64sc uses)
@@ -386,12 +390,14 @@ export class ViceMockServer {
         return buildResponse(cmd, reqId, this.encodeCheckpoint(checkpoint));
       }
       case 0x12: { // checkpoint create
+        if (body.length < 8) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body.length >= 9 && body[8]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02); // invalid memspace, as in VICE
         const start = body.readUInt16LE(0);
         const end = body.readUInt16LE(2);
-        const stopOnHit = body[4] === 1;
-        const enabled = body[5] === 1;
+        const stopOnHit = (body[4] ?? 0) !== 0; // VICE: any nonzero byte is true
+        const enabled = (body[5] ?? 0) !== 0;
         const mask = body[6] ?? 0x04;
-        const temporary = body[7] === 1;
+        const temporary = (body[7] ?? 0) !== 0;
         const memspace = (body[8] ?? 0) & 0xff;
         const id = this.nextCheckpointId++;
         const checkpoint: MockCheckpoint = {
@@ -427,7 +433,7 @@ export class ViceMockServer {
       }
       case 0x15: { // checkpoint toggle
         const id = body.readUInt32LE(0);
-        const enabled = body[4] === 1;
+        const enabled = (body[4] ?? 0) !== 0;
         const checkpoint = this.checkpoints.get(id);
         if (!checkpoint) {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01); // OBJECT_MISSING, as the specification says
@@ -484,7 +490,8 @@ export class ViceMockServer {
         }
         return buildResponse(cmd, reqId);
       }
-      case 0x72: { // keyboard feed
+      case 0x72: { // keyboard feed (API version 2 only, as in VICE)
+        if (apiVersion < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x82);
         const len = body[0] ?? 0;
         this.keyboardFeeds.push(Buffer.from(body.subarray(1, 1 + len)));
         const text = body.subarray(1, 1 + len).toString("ascii").toUpperCase();
@@ -522,7 +529,8 @@ export class ViceMockServer {
         const payload = this.encodeRegisterMetadata();
         return buildResponse(cmd, reqId, payload);
       }
-      case 0x84: { // display get
+      case 0x84: { // display get (API version 2 only, as in VICE)
+        if (apiVersion < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x82);
         const payload = this.encodeDisplay();
         return buildResponse(cmd, reqId, payload);
       }
