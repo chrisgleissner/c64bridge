@@ -109,6 +109,8 @@ EOL         = "\n" ;
 
 ## Cycle and opcode tables
 
+The tables below give the 6502 instruction cycle counts: the bytes and base cycles of each instruction by addressing mode, and which opcodes exist. Page crossing (`ABSX`, `ABSY`, `IZY`) and a taken branch add cycles as stated with the tables. <!-- A:CPU-010 A:CPU-011 -->
+
 ### Addressing‑Mode Profiles (bytes/cycles) <!-- A:CPU-010 A:CPU-011 -->
 
 Unless noted, page cross on `ABSX/ABSY/IZY` adds **+1** cycle.

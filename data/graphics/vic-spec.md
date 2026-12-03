@@ -198,6 +198,10 @@ The colour names above are those of VIC-AUG section 3.3; the RGB values depend o
 | 6567R56A (NTSC, old) | 262 | 64 | 16768 | 60.99 Hz at 1022727 Hz | 234 | 411 | $19c | $1e8-$184 | <!-- A:VIC-046 -->
 | 6567R8 (NTSC) | 263 | 65 | 17095 | 59.83 Hz at 1022727 Hz | 235 | 418 | $19c | $1e9-$18c | <!-- A:VIC-047 -->
 
+### Cycles per raster line
+
+Cycles per raster line: PAL 6569 has 63, NTSC 6567R56A has 64 and NTSC 6567R8 has 65. <!-- A:VIC-045 A:VIC-046 A:VIC-047 -->
+
 Cycles per frame is lines times cycles per line; the frame rate is the CPU clock divided by cycles per frame. The X coordinate of cycle 1 is the reference point of a raster line (the raster IRQ), so the first visible X coordinate is numerically larger than the last. <!-- A:VIC-048 -->
 
 ## Bad Lines and Counters

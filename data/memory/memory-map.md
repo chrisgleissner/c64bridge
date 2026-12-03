@@ -161,6 +161,12 @@ Visible memory by `$0001` bits 2-0 (CHAREN, HIRAM, LORAM) with no cartridge (EXR
 - `$0000-$9FFF` and `$C000-$CFFF` are RAM in every mode without a cartridge. <!-- A:MEM-008 -->
 - A write to an address where ROM is visible (BASIC, KERNAL, character ROM) stores into the RAM at that address; I/O addresses are the exception. Reads return the ROM until it is banked out. <!-- A:MEM-007 -->
 
+### Switching BASIC and KERNAL ROM off
+
+To disable BASIC and KERNAL ROM, write `$0001` bits 2-0 as `%101` (RAM at `$A000-$BFFF` and `$E000-$FFFF`, I/O visible) or `%100` (RAM everywhere, I/O hidden). `%110` maps only BASIC out. These bits are outputs once the KERNAL has initialised `$0000`. <!-- A:MEM-004 A:MEM-001 -->
+
+With the KERNAL ROM off, the vectors at `$FFFA-$FFFF` are RAM and must be set by the program before an interrupt occurs. <!-- A:GDEV-527 -->
+
 Cartridge lines (VICE 3.10 model; not verified on Ultimate hardware): <!-- A:MEM-005 -->
 
 | Cartridge | Lines | `$8000-$9FFF` | `$A000-$BFFF` | Rest |

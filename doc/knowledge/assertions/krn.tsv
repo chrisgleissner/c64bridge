@@ -21,3 +21,4 @@ KRN-027	test	c64	rom:KERNAL-03:$F49E-$F6ED ; test:test/knowledge/basicKernalRom.
 KRN-028	test	c64	rom:KERNAL-03:$F6FB-$FCDB ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	addresses are entries; tape routine names not verified individually
 KRN-029	test	c64	rom:KERNAL-03:$FCE2-$FE18 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	RESET calls IOINIT, RAMTAS, RESTOR, CINT in that order (ROM read)
 KRN-030	test	c64	rom:KERNAL-03:$FFFA-$FFFF ; rom:KERNAL-02:$FFFA-$FFFF ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	NMI $FE43, RESET $FCE2, IRQ $FF48 in both versions
+KRN-031	rom	c64	rom:KERNAL-03:$FE43-$FE46 ; rom:KERNAL-02:$FE43-$FE46	2026-12-03	the NMI entry at $FE43 is 78 6C 18 03 (SEI; JMP ($0318)); nothing is pushed before the jump, so an RTI at the $0318 target returns from the NMI

@@ -10,6 +10,7 @@
 - **Address blocks:** **CIA1** `$DC00–$DC0F` (mirrored every 16 bytes to `$DCFF`), **CIA2** `$DD00–$DD0F` (mirrored to `$DDFF`). <!-- A:CIA-002 -->
 - **Core units:** Ports **PA/PB (8+8)**, **Timers A/B (16‑bit)**, **TOD clock+alarm (BCD)**, **Serial shift (SDR)**, **ICR**. <!-- A:CIA-003 -->
 - **System wiring:** CIA1 → **/IRQ**; CIA2 → **/NMI**. <!-- A:CIA-004 -->
+- **RESTORE key:** pressing RESTORE causes an NMI (stock C64 hardware). <!-- A:GDEV-670 --> To ignore it with the KERNAL off, point the NMI vector at `$FFFA/$FFFB` at an `RTI`. <!-- A:GDEV-527 --> With the KERNAL on, point `$0318/$0319` at an `RTI`: the KERNAL NMI entry `$FE43` is `SEI` followed by `JMP ($0318)`, so the `RTI` returns from the NMI. <!-- A:KRN-031 -->
 - **FLAG inputs:** **CIA1** FLAG is the cassette READ line, **CIA2** FLAG is user port pin B. <!-- A:CIA-005 -->
 - **KERNAL initialisation (IOINIT, `$FDA3`):** CIA1 `DDRA=$FF` (PA out), `DDRB=$00` (PB in); CIA2 `DDRA=$3F` (bits 6–7 in), `DDRB=$00`; `$DD00` is set to `$07` (VIC bank 0); both CRA and CRB are written with `$08` (timers stopped, one-shot) and all interrupt masks are cleared with `$7F`; CIA1 Timer A is then started as the 1/60 s interrupt timer. <!-- A:CIA-006 -->
 - **Cross‑refs:** IEC bus, user port pins, datasette lines, VIC bank select, joystick/paddles/key scan → see `io-spec.md`.
