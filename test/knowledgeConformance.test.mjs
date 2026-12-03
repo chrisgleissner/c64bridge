@@ -229,6 +229,17 @@ test("check: a physical row may carry a build-commit label only with a cited led
   assert.deepEqual(messages(withLedger([], ["UCI-001\tphysical\tu64@3.15a-reported\tlegacy:2026-11-30\t2026-11-30 u64 3.15a-reported\t"])), []);
 });
 
+test("check: legacy:DATE@ts names a ledger row that identifies device and build, but is no verdict", () => {
+  const other = { ...LEDGER_U64, assertions: ["UCI-002"] };
+  // The row recorded the build, so the label is supported although the row does not list the ID.
+  assert.deepEqual(messages(withLedger([other], [`UCI-001\tphysical\tu64@ea0ec543\tlegacy:2026-12-03@${other.ts}\t2026-12-03 u64 ea0ec543/1.50\t`])), []);
+  // A timestamp without a ledger row is refused, and a row of another device does not support the label.
+  expectError(withLedger([], ["UCI-001\tphysical\tu64\tlegacy:2026-12-03@2026-12-03T00:00:00Z\t2026-12-03 u64 3.15a-reported\t"]), /no ledger row with timestamp 2026-12-03T00:00:00Z/);
+  expectError(withLedger([LEDGER_C64U], [`UCI-001\tphysical\tu64@ea0ec543\tlegacy:2026-12-03@${LEDGER_C64U.ts}\t2026-12-03 u64 ea0ec543/1.50\t`]), /no cited ledger row of u64 recorded/);
+  // Plain legacy still names no build.
+  expectError(withLedger([other], ["UCI-001\tphysical\tu64@ea0ec543\tlegacy:2026-12-03\t2026-12-03 u64 ea0ec543/1.50\t"]), /no cited ledger row of u64 recorded/);
+});
+
 // ---------- test protection that CI actually runs (finding 6) ----------
 test("check: a test row needs a reference that CI runs; HIL cases and VICE experiments outside the CI step do not count", () => {
   const row = reg(["UCI-001\ttest\tany\t\t2026-12-03\t"]);

@@ -103,6 +103,7 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit |
 | `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; the note gives the formula |
 | `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists it until it is measured again |
+| `legacy:<date>@<ledger ts>` | `legacy:2026-12-03@2026-12-03T17:14:13Z` | an observation that a ledger row recorded before per-ID verdicts existed; the row identifies the device and build for the target and label rules, but is not a verdict for the ID, so `knowledge:status` lists it until the case is run again |
 
 ## 4. Writing an assertion
 

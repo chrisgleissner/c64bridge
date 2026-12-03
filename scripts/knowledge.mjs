@@ -258,7 +258,14 @@ export function checkEvidenceCode(code, ctx) {
     case "calc":
       return /^calc:[A-Z]+-\d+[a-z]?(?:,[A-Z]+-\d+[a-z]?)*$/.test(code) ? null : "calc: code must be calc:<ID>[,<ID>...]";
     case "legacy":
-      return /^legacy:\d{4}-\d{2}-\d{2}$/.test(code) && validDate(code.slice(7)) ? null : "legacy: code must be legacy:YYYY-MM-DD";
+      // legacy:YYYY-MM-DD, or legacy:YYYY-MM-DD@<ledger timestamp> for an observation that a ledger row recorded before
+      // per-ID verdicts existed: the row identifies device and build, but is not evidence of a verdict for the ID.
+      {
+        const m = /^legacy:(\d{4}-\d{2}-\d{2})(?:@(\S+))?$/.exec(code);
+        if (!m || !validDate(m[1])) return "legacy: code must be legacy:YYYY-MM-DD or legacy:YYYY-MM-DD@<ledger timestamp>";
+        if (m[2] && ctx?.ledgerByTs && !ctx.ledgerByTs.has(m[2])) return `no ledger row with timestamp ${m[2]}`;
+        return null;
+      }
     default:
       return `unknown evidence code "${code}"`;
   }
@@ -287,6 +294,9 @@ export function checkRegistryRow(row, file, ctx) {
       if (!(lrow.assertions ?? []).includes(row.id)) e(`evidence "${c}": that ledger row does not list ${row.id} in its assertions`);
       else if (lrow.verdicts && lrow.verdicts[row.id] !== "pass") e(`evidence "${c}": the verdict of that ledger row for ${row.id} is "${lrow.verdicts[row.id] ?? "absent"}", not "pass"`);
     }
+    // A legacy code naming a ledger row: that row identifies the device and build for the target and label rules only.
+    const legacyRow = /^legacy:\d{4}-\d{2}-\d{2}@(\S+)$/.exec(c);
+    if (legacyRow && ctx.ledgerByTs?.has(legacyRow[1])) cited.push(ctx.ledgerByTs.get(legacyRow[1]));
     if (c.startsWith("hil:") && ctx.hilCaseAssertions) {
       const name = c.slice(4).replace(/^knowledge\//, "");
       if (!(ctx.hilCaseAssertions.get(name) ?? []).includes(row.id)) e(`evidence "${c}": case ${name} does not list ${row.id} in its assertions`);
