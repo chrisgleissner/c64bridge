@@ -1174,7 +1174,7 @@ export const debugModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_debug",
-      description: "Grouped entry point for VICE debugger operations (breakpoints, registers, stepping).",
+      description: "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. VICE breakpoints, registers, and stepping.",
       summary: "Manage breakpoints, inspect registers, and step through code on the VICE backend.",
       inputSchema: discriminatedUnionSchema({
         description: "Available debugger operations.",
