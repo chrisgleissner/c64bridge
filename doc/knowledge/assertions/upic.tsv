@@ -1,0 +1,101 @@
+id	method	targets	evidence	checked	note
+UPIC-001	source	u64,u64e2,c64u	ref:VIC-AUG:3.9,3.10	2026-12-03	there is no mode register or second VIC; Upic is a program
+UPIC-002	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	DEN=0 keeps the vertical border flip-flop set; the per-pixel $D020 store is Upic design
+UPIC-003	design	u64,u64e2,c64u		2026-12-03	result figures follow from the renderer; see Limits table
+UPIC-004	design	u64,u64e2,c64u		2026-12-03	summary of UPIC-010 to UPIC-013
+UPIC-005	test	c64u@1.2.1	calc:UPIC-058,UPIC-059,UPIC-061 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	ratios of the measured free cycles to the measured frame
+UPIC-010	design	u64,u64e2,c64u		2026-12-03	U2 has no turbo (hardware.md); VICE has no turbo or sub-slot timing
+UPIC-011	design	u64,u64e2,c64u		2026-12-03	renderer assumption, see UPIC-077
+UPIC-012	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	item values read on both devices; index 15 behaviour in UPIC-013
+UPIC-013	physical	c64u@1.2.1	legacy:2026-11-20 ; src:1541U:software/u64/u64_config.cc:324-325	2026-11-20 c64u 1.2.1	speed tables from source: index 15 = 48 (U64 table) and 64 (u64ii table)
+UPIC-014	design	u64,u64e2,c64u		2026-12-03	sidecar .cfg and c64_config usage are described in toolchain.md (TCH domain)
+UPIC-016	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:192	2026-12-03	the palette commands are UCI commands
+UPIC-018	design	u64,u64e2,c64u		2026-12-03	follows from UPIC-013
+UPIC-019	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	durations live in hardware.md (ULT domain); this line only states the existence
+UPIC-020	design	u64,u64e2,c64u		2026-12-03	pointer
+UPIC-021	design	u64,u64e2,c64u		2026-12-03	recommendation
+UPIC-030	calc	any	calc:UPIC-031	2026-12-03	192 columns x 256 rows; 2 pixels per byte; 384 = 2 x 192
+UPIC-031	design	u64,u64e2,c64u		2026-12-03	renderer and file format layout
+UPIC-032	design	u64,u64e2,c64u		2026-12-03	file format; the Upic release is credited
+UPIC-033	design	u64,u64e2,c64u		2026-12-03	formula of the layout
+UPIC-034	design	u64,u64e2,c64u		2026-12-03	renderer layout
+UPIC-035	design	u64,u64e2,c64u		2026-12-03	renderer layout
+UPIC-036	design	u64,u64e2,c64u		2026-12-03	renderer layout
+UPIC-037	design	u64,u64e2,c64u		2026-12-03	file format v1.3, from the public implementations
+UPIC-038	design	u64,u64e2,c64u		2026-12-03	Ultimate has no such register: see c64://ultimate/hardware
+UPIC-039	design	u64,u64e2,c64u		2026-12-03	
+UPIC-040	calc	any	calc:UPIC-030	2026-12-03	2 x 49,152 > 65,536 - code and data
+UPIC-041	source	u64,u64e2,c64u	src:1541U:software/io/command_interface/control_target.cc:254-305	2026-12-03	UCI-184
+UPIC-050	design	u64,u64e2,c64u		2026-12-03	renderer structure
+UPIC-051	design	u64,u64e2,c64u		2026-12-03	renderer detail from the implementations
+UPIC-052	test	c64u@1.2.1	test:test/knowledge/reuTiming.test.mjs	2026-12-03	63 x 63 = 3969
+UPIC-053	test	any	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	8 dots per phi2 (VIC-AUG); 63 / 8 = 7.875; 2 pixels = 15.75
+UPIC-054	test	u64@3.15a	test:test/knowledge/reuTiming.test.mjs	2026-12-03	47 x 63 = 2961; ratio 0.746
+UPIC-055	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	no retained raw data
+UPIC-056	unverified	u64@3.15a		2026-12-03	see Not verified in the document
+UPIC-057	design	u64,u64e2,c64u		2026-12-03	renderer rule from the implementations
+UPIC-058	test	c64u@1.2.1	test:test/knowledge/reuTiming.test.mjs	2026-12-03	frame ticks and cycles per tick from data/ultimate/bench/results/c64u-2026-11-13.json; 83.5 % is 1 - 204,800 / frame
+UPIC-059	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	256 rows: Upic test program, 50 samples, no raw data retained
+UPIC-060	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	240 rows: Upic test program, 50 samples, no raw data retained
+UPIC-061	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	224 rows: Upic test program, 50 samples, no raw data retained
+UPIC-062	design	u64,u64e2,c64u		2026-12-03	follows from the technique
+UPIC-063	design	u64,u64e2,c64u		2026-12-03	follows from the technique
+UPIC-064	design	u64,u64e2,c64u		2026-12-03	recommendation
+UPIC-065	test	c64u@1.2.1	test:test/knowledge/reuTiming.test.mjs	2026-12-03	16 x 3969 = 63,504 against the measured 63,500
+UPIC-066	design	u64,u64e2,c64u		2026-12-03	cycle counts of library code, no device measurement
+UPIC-067	test	any	test:test/knowledge/reuTiming.test.mjs	2026-12-03	49,152 x 4 and x 5
+UPIC-068	design	u64,u64e2,c64u		2026-12-03	recommendation
+UPIC-070	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	border overlays text, bitmap and sprites; DEN=0 never resets the vertical border flip-flop
+UPIC-071	unverified	u64,u64e2,c64u		2026-12-03	not verified: earlier observation without device, firmware or date; VIC-AUG says the border has the highest priority, so the result is expected
+UPIC-072	reference	c64	ref:VIC-AUG:3.10	2026-12-03	with DEN=0 no bad lines and no c- or g-accesses occur
+UPIC-073	reference	c64	ref:MAP64:p.130 ; src:1541U:software/io/command_interface/control_target.cc:254-305	2026-12-03	$D020 is a 4-bit colour register; palette from UCI
+UPIC-074	design	u64,u64e2,c64u		2026-12-03	
+UPIC-075	reference	c64	ref:VIC-AUG:2	2026-12-03	6569 shows 403 x 284 pixels per frame
+UPIC-076	design	u64,u64e2,c64u		2026-12-03	renderer choice
+UPIC-077	unverified	u64,u64e2,c64u		2026-12-03	not verified for NTSC; cycle counts differ (VIC-AUG table: 64 or 65 cycles, 262 or 263 lines)
+UPIC-078	test	u64,u64e2,c64u	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	16 cycles per 2 pixels; 64 MHz gives 7.875 cycles per dot, 48 MHz 5.875
+UPIC-079	design	u64,u64e2,c64u		2026-12-03	
+UPIC-080	physical	c64u@1.2.1	legacy:2026-11-13 ; src:1541U:software/api/route_machine.cc:240-376	2026-11-13 c64u 1.2.1	the DMA mechanism is in the source; the glitch counts are an unretained measurement
+UPIC-081	test	u64,u64e2,c64u	calc:UPIC-052,UPIC-110 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	0.15 ms against 63 cycles of 1.0149 microseconds
+UPIC-082	design	u64,u64e2,c64u		2026-12-03	
+UPIC-083	design	u64,u64e2,c64u		2026-12-03	summary row
+UPIC-090	design	u64,u64e2,c64u		2026-12-03	rules of the renderer
+UPIC-091	source	u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:240-376	2026-12-03	DMA on the cartridge bus
+UPIC-092	design	u64,u64e2,c64u		2026-12-03	
+UPIC-093	design	vice		2026-12-03	VICE does not emulate the turbo
+UPIC-100	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-101	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-102	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-103	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-104	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-105	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-106	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-107	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-108	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
+UPIC-109	design	u64,u64e2,c64u		2026-12-03	pattern
+UPIC-110	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+UPIC-111	physical	c64u@1.2.1	legacy:2026-11-30	2026-11-30 c64u 1.2.1	RunStopRestored measurement
+UPIC-112	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+UPIC-113	physical	u64@3.15a	legacy:2026-11-30	2026-11-30 u64 3.15a	
+UPIC-114	design	u64,u64e2,c64u		2026-12-03	status is checked once per frame
+UPIC-115	design	u64,u64e2,c64u		2026-12-03	recommendation
+UPIC-116	design	u64,u64e2,c64u		2026-12-03	pattern
+UPIC-117	design	u64,u64e2,c64u		2026-12-03	recommendation
+UPIC-118	design	u64,u64e2,c64u		2026-12-03	pattern
+UPIC-119	test	u64@3.15a,c64u@1.2.1	calc:REU-065,REU-066 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	49,152 / rate
+UPIC-120	design	u64,u64e2,c64u		2026-12-03	pattern
+UPIC-121	design	u64,u64e2,c64u		2026-12-03	pattern
+UPIC-122	design	u64,u64e2,c64u		2026-12-03	pattern
+UPIC-130	design	u64,u64e2,c64u		2026-12-03	checklist
+UPIC-131	design	u64,u64e2,c64u		2026-12-03	recommendation
+UPIC-132	design	u64,u64e2,c64u		2026-12-03	
+UPIC-133	design	u64,u64e2,c64u		2026-12-03	checklist
+UPIC-140	design	u64,u64e2,c64u		2026-12-03	pitfall list
+UPIC-141	design	u64,u64e2,c64u		2026-12-03	pitfall list
+UPIC-142	design	u64,u64e2,c64u		2026-12-03	pitfall list
+UPIC-143	design	u64,u64e2,c64u		2026-12-03	pitfall list
+UPIC-144	design	u64,u64e2,c64u		2026-12-03	compiler experience of the projects
+UPIC-145	design	u64,u64e2,c64u		2026-12-03	observed in the projects; directory behaviour is covered in uci.md
+UPIC-146	test	c64u@1.2.1	calc:UPIC-059,UPIC-060 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	268,300 / 204,800 = 1.31
+UPIC-150	unverified	u64@3.15a		2026-12-03	see the row; the 288 figure is an estimate
+UPIC-151	unverified	u64,u64e2,c64u		2026-12-03	NTSC not supported by the public implementations

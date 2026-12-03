@@ -1,2 +1,80 @@
 id	method	targets	evidence	checked	note
 REST-001	reference	u64,u64e2,c64u	ref:U-DOCS:api/api_calls.rst:265 ; src:1541U:software/api/route_configs.cc:415	2026-12-03	pilot-local ID; also RAM-only statement from route_configs.cc:241,331
+REST-002	reference	u2,u64,u64e2,c64u	ref:U-DOCS:api/api_calls.rst:4	2026-12-03	official statement
+REST-003	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:300-330	2026-12-03	route table fixture
+REST-004	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:60-140	2026-12-03	
+REST-005	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:376-460,591-655 ; test:test/knowledge/restRoutes.test.mjs	2026-12-03	readmem, menu_screen and measure answer octet-stream
+REST-006	reference	u2,u64,u64e2,c64u	ref:U-DOCS:api/api_calls.rst:40	2026-12-03	
+REST-007	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:328-340	2026-12-03	
+REST-008	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:328-340 ; src:1541U:software/api/routes.cc:114-122	2026-12-03	HTTP_FORBIDDEN with text "Forbidden."
+REST-009	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:328-340	2026-12-03	the check applies only when the password is non-empty
+REST-010	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:389	2026-12-03	Validate() builds the message
+REST-011	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.h:394-410	2026-12-03	Validate() checks P_REQUIRED
+REST-012	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:184-215 ; src:1541U:software/api/route_input.cc:730-745 ; test:test/knowledge/restRoutes.test.mjs	2026-12-03	poweroff and input 501 branches read from the source
+REST-020	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-021	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-022	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-023	source	u2,u64,u64e2,c64u	src:1541U:software/api/routes.cc:196-260	2026-12-03	field list from the handler
+REST-024	source	u2,u64,u64e2	src:1541U-3.15a:software/api/routes.cc:164-260	2026-12-03	v3.15a contains the fields; earlier releases not checked
+REST-030	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-031	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-032	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-033	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-034	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-035	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-036	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-037	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-038	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-039	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	runners table row
+REST-040	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_runners.cc:16-24	2026-12-03	
+REST-050	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-051	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-052	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-053	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-054	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-055	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-056	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-057	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-058	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_configs.cc:232-241,331	2026-12-03	REST-001 gives the same fact for the Ultimate (RAM only)
+REST-059	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_configs.cc:375-384,418-431,464-473	2026-12-03	
+REST-070	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-071	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-072	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-073	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-075	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-076	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-078	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-079	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-080	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-081	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-082	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-083	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-084	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-074	source	u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_machine.cc:184-215	2026-12-03	compile-time split on U64; 501 branch on cartridges; behaviour on the C64U is a physical check (P-REST-1)
+REST-077	source	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_machine.cc:240-308 ; ref:U-DOCS:api/api_calls.rst:305-312	2026-12-03	source: 1 to 128 bytes; $D020 write works through the bank configuration; "6510 I/O registers" statement is official and not checked here (P-REST-3)
+REST-085	reference	u2,u64,u64e2,c64u	ref:U-DOCS:api/api_calls.rst:313-318 ; src:1541U:software/api/route_machine.cc:222-240	2026-12-03	the example is in the official guide
+REST-086	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:222-240,254-300	2026-12-03	
+REST-090	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_drives.cc:94-98	2026-12-03	
+REST-091	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-092	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-093	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-094	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-095	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-096	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-097	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-098	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-099	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-100	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-101	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-110	test	u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_streams.cc:15-60	2026-12-03	the palette parameter differs between master and v3.15a
+REST-111	test	u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_streams.cc:90-110	2026-12-03	
+REST-112	test	u64,u64e2	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_streams.cc:25-60 ; git:1541U:d9c91e8cb..8094c1661e492b82603607576c771bbf354ca039	2026-12-03	fixture diff: palette in master only; merge of pull request 871 on 2026-10-23
+REST-113	physical	c64u@1.2.1	issue:240	2026-11-30 c64u 1.2.1	measured by the reporter on 2026-11-30; no ledger row
+REST-114	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:20-45	2026-12-03	
+REST-120	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-122	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-124	test	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/routes.cc:100-260 ; ref:U-DOCS:api/api_calls.rst:90-700	2026-12-03	method, path and parameter names compared with the route-table fixture
+REST-121	source	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_files.cc:89-101 ; ref:U-DOCS:api/api_calls.rst:676	2026-12-03	source accepts 35 to 41, the official guide says 35 or 40
+REST-123	source	u2,u64,u64e2,c64u	test:test/knowledge/restRoutes.test.mjs ; src:1541U:software/api/route_files.cc:193-199 ; ref:U-DOCS:api/api_calls.rst:686	2026-12-03	official: 160 tracks, 80 on each side; source: 3200 blocks of 256 bytes
+REST-125	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_files.cc:11-16	2026-12-03	
+REST-126	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_files.cc:100-101	2026-12-03	500 FILE EXISTS

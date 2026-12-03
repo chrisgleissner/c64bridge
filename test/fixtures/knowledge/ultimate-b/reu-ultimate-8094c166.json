@@ -1,0 +1,186 @@
+{
+ "source": "GideonZ/1541ultimate",
+ "revision": "8094c1661e492b82603607576c771bbf354ca039",
+ "note": "facts read from fpga/cart_slot/vhdl_source/reu_pkg.vhd and reu.vhd by extract-facts.mjs; no VHDL text is copied",
+ "registers": {
+  "status": 0,
+  "command": 1,
+  "c64base_l": 2,
+  "c64base_h": 3,
+  "reubase_l": 4,
+  "reubase_m": 5,
+  "reubase_h": 6,
+  "translen_l": 7,
+  "translen_h": 8,
+  "irqmask": 9,
+  "control": 10,
+  "size_read": 12,
+  "start_delay": 13,
+  "rate_div": 14,
+  "translen_x": 15
+ },
+ "modes": {
+  "toreu": "00",
+  "toc64": "01",
+  "swap": "10",
+  "verify": "11"
+ },
+ "sizeMask": {
+  "100": 31,
+  "101": 63,
+  "110": 127,
+  "000": 1,
+  "001": 3,
+  "010": 7,
+  "011": 15,
+  "others": 255
+ },
+ "statusRead": {
+  "irq": 7,
+  "endOfBlock": 6,
+  "fault": 5,
+  "sizeBit": 4
+ },
+ "commandWrite": {
+  "execute": 7,
+  "autoload": 5,
+  "ff00": 4
+ },
+ "controlWrite": {
+  "fixReu": 6,
+  "fixC64": 7
+ },
+ "irqMaskWrite": {
+  "enable": 7,
+  "endOfBlock": 6,
+  "fault": 5
+ },
+ "entity": {
+  "gExtendedDefault": true,
+  "gNoDmaDelayDefault": false
+ },
+ "slotServerGExtendedReuDefault": false,
+ "ultimateLogicGExtendedReuDefault": false,
+ "gExtendedReuInstantiations": [
+  {
+   "file": "fpga/fpga_top/cyclone4_test/vhdl_source/u2p_cia_test.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/cyclone4_test/vhdl_source/u2p_dut.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/cyclone4_test/vhdl_source/u2p_test.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/cyclone4_test/vhdl_source/u2p_tester.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_sim/harness_logic_32.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_sim/harness_u2p_riscv.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_sim/harness_v5.vhd",
+   "value": "true"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2_loader_riscv.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_cia_lockstep.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_nios2_solo.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv_lattice.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_logic_32.vhd",
+   "value": "g_extended_reu"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_mb_700a.vhd",
+   "value": "false"
+  },
+  {
+   "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_riscv_700a.vhd",
+   "value": "false"
+  }
+ ],
+ "nonExtendedBankReadsBits7to3AsOne": true,
+ "nonExtendedUpperBitsFromBase": true,
+ "nonExtendedLengthIs16Bit": true,
+ "verifyMismatchGoesIdleWithoutAutoloadOrAdvance": true,
+ "resetLengthRegister": "00FFFF",
+ "config": {
+  "reuSizeLabels": [
+   "128 KB",
+   "256 KB",
+   "512 KB",
+   "1 MB",
+   "2 MB",
+   "4 MB",
+   "8 MB",
+   "16 MB"
+  ],
+  "reuOffsetLabels": [
+   "0 KB",
+   "128 KB",
+   "256 KB",
+   "512 KB",
+   "1 MB",
+   "2 MB",
+   "4 MB",
+   "8 MB",
+   "16 MB"
+  ],
+  "items": {
+   "enable": {
+    "list": "en_dis_geo",
+    "min": 0,
+    "max": 2,
+    "default": "0"
+   },
+   "size": {
+    "list": "reu_size",
+    "min": 0,
+    "max": 7,
+    "default": "4"
+   },
+   "preload": {
+    "list": "en_dis",
+    "min": 0,
+    "max": 1,
+    "default": "0"
+   },
+   "image": {
+    "list": "NULL",
+    "min": 0,
+    "max": 31,
+    "default": "\"/Usb0/preload.reu\""
+   },
+   "offset": {
+    "list": "reu_offset",
+    "min": 0,
+    "max": 8,
+    "default": "0"
+   }
+  }
+ }
+}

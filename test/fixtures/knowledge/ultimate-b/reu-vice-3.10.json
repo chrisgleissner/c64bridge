@@ -1,0 +1,65 @@
+{
+ "source": "VICE 3.10 src/c64/cart/reu.c",
+ "registers": {
+  "REU_REG_R_STATUS": 0,
+  "REU_REG_RW_COMMAND": 1,
+  "REU_REG_RW_BASEADDR_LOW": 2,
+  "REU_REG_RW_BASEADDR_HIGH": 3,
+  "REU_REG_RW_RAMADDR_LOW": 4,
+  "REU_REG_RW_RAMADDR_HIGH": 5,
+  "REU_REG_RW_BANK": 6,
+  "REU_REG_RW_BLOCKLEN_LOW": 7,
+  "REU_REG_RW_BLOCKLEN_HIGH": 8,
+  "REU_REG_RW_INTERRUPT": 9,
+  "REU_REG_RW_ADDR_CONTROL": 10,
+  "REU_REG_RW_UNUSED": 11,
+  "REU_REG_LAST_REG": 31
+ },
+ "status": {
+  "REU_REG_R_STATUS_CHIPVERSION_MASK": 15,
+  "REU_REG_R_STATUS_256K_CHIPS": 16,
+  "REU_REG_R_STATUS_VERIFY_ERROR": 32,
+  "REU_REG_R_STATUS_END_OF_BLOCK": 64,
+  "REU_REG_R_STATUS_INTERRUPT_PENDING": 128
+ },
+ "command": {
+  "REU_REG_RW_COMMAND_TRANSFER_TYPE_MASK": 3,
+  "REU_REG_RW_COMMAND_TRANSFER_TYPE_TO_REU": 0,
+  "REU_REG_RW_COMMAND_TRANSFER_TYPE_FROM_REU": 1,
+  "REU_REG_RW_COMMAND_TRANSFER_TYPE_SWAP": 2,
+  "REU_REG_RW_COMMAND_TRANSFER_TYPE_VERIFY": 3,
+  "REU_REG_RW_COMMAND_RESERVED_MASK": 76,
+  "REU_REG_RW_COMMAND_FF00_TRIGGER_DISABLED": 16,
+  "REU_REG_RW_COMMAND_AUTOLOAD": 32,
+  "REU_REG_RW_COMMAND_EXECUTE": 128
+ },
+ "interrupt": {
+  "REU_REG_RW_INTERRUPT_UNUSED_MASK": 31,
+  "REU_REG_RW_INTERRUPT_VERIFY_ENABLED": 32,
+  "REU_REG_RW_INTERRUPT_END_OF_BLOCK_ENABLED": 64,
+  "REU_REG_RW_INTERRUPT_INTERRUPTS_ENABLED": 128
+ },
+ "addressControl": {
+  "REU_REG_RW_ADDR_CONTROL_UNUSED_MASK": 63,
+  "REU_REG_RW_ADDR_CONTROL_FIX_REC": 64,
+  "REU_REG_RW_ADDR_CONTROL_FIX_C64": 128
+ },
+ "wrapAroundBytes512K": true,
+ "wrapAround1700Bytes": true,
+ "sizesKb": [
+  128,
+  256,
+  512,
+  1024,
+  2048,
+  4096,
+  8192,
+  16384
+ ],
+ "clockPerByte": {
+  "stash": "reu_clk_inc_post_read x1",
+  "fetch": "reu_clk_inc_post_write x1",
+  "swap": "post_read + post_write",
+  "verify": "post_read x1 (+1 on a mismatch before the last byte)"
+ }
+}
