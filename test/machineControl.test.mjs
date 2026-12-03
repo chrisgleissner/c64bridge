@@ -367,19 +367,25 @@ testC64uOnly("poweroff result and description state that power must be restored 
   const res = await machineControlModule.invoke("poweroff", {}, ctx);
   const text = res.content[0].text;
   assert.match(text, /power must be restored at the outlet/);
-  assert.match(text, /automatic startup on power restoration/);
+  assert.match(text, /Power On After Power Loss/);
+  assert.ok(!/automatic startup on power restoration/.test(text));
 
   const descriptor = machineControlModule.describeTools().find((tool) => tool.name === "poweroff");
   assert.match(descriptor.description, /power must be restored at the outlet/);
-  assert.match(descriptor.description, /automatic startup on power restoration/);
+  assert.match(descriptor.description, /Power On After Power Loss.*On or Last State/);
+  assert.match(descriptor.description, /not on the Ultimate 64 Elite MK1/);
 });
 
 test("c64_system poweroff operation description states the power restoration requirement", async () => {
   const { systemModuleGroup } = await import("../src/tools/registry/system.js");
   const description = systemModuleGroup.describeTools()[0].inputSchema.description;
   const line = description.split("\n").find((entry) => entry.startsWith("- poweroff "));
-  assert.match(line, /power must be restored at the outlet/);
-  assert.match(line, /automatic startup on power restoration/);
+  assert.match(line, /Power must be restored at the outlet/);
+  assert.match(line, /only if "Power On After Power Loss"/);
+  assert.match(line, /On or Last State/);
+  assert.match(line, /Elite MK1 has no such item/);
+  assert.match(line, /HTTP 501/);
+  assert.ok(!/automatic startup on power restoration/.test(line));
 });
 
 // --- F-01: waitForReady ---------------------------------------------------

@@ -261,7 +261,7 @@ const soundOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "analyze",
       ensureDescriptor(audioDescriptorIndex, "analyze_audio").inputSchema,
-      { description: "Check SID audio or a host WAV (musical structure: analyze_music)." },
+      { description: "Check SID audio or a host WAV (musical structure: analyze_music). durationSeconds is 0.5 to 30 here." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(audioModule, "analyze_audio", rawArgs, ctx),
   },
