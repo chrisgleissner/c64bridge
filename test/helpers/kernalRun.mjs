@@ -3,11 +3,17 @@
 // test/fixtures/knowledge/vic-io/extract-kernal.mjs. The ROM images ship with VICE; callers skip when they are absent.
 import fs from "node:fs";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
+import { findRomImage } from "./knowledgeVice.mjs";
 
-export const ROM_DIR = process.env.VICE_ROM_DIR || "/usr/local/share/vice/C64";
-export const kernalPath = (name = "kernal-901227-03.bin") => `${ROM_DIR}/${name}`;
-export const romAvailable = () => fs.existsSync(kernalPath());
-export const loadKernal = (name) => fs.readFileSync(kernalPath(name));
+// The image is looked up by test/helpers/knowledgeVice.mjs (KNOWLEDGE_VICE_ROM_DIR, VICE_ROM_DIR, the system VICE directories)
+// and accepted only with the SHA-256 registered in doc/knowledge/sources.md.
+export const kernalPath = (name = "kernal-901227-03.bin") => findRomImage(`C64/${name}`);
+export const romAvailable = () => kernalPath() !== null;
+export const loadKernal = (name) => {
+  const file = kernalPath(name);
+  if (!file) throw new Error(`KERNAL image ${name ?? "kernal-901227-03.bin"} is not installed (node scripts/fetch-vice-roms.mjs)`);
+  return fs.readFileSync(file);
+};
 
 /** A machine with the KERNAL at $E000 and cursor state for a 40-column screen at $0400 (cursor at row 0, column 0). */
 function machine(rom, io = {}, fill = 0xff) {

@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { romSearchDirectories } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
 
@@ -376,7 +377,7 @@ knowledgeTest(["GDEV-532", "GDEV-533", "GDEV-534", "GDEV-535"], "template A rang
 });
 
 // ---------------------------------------------------------------------------------------------- ROM facts
-const romDirs = ["/usr/local/share/vice/C64", "/usr/share/vice/C64", "/usr/lib/vice/C64"];
+const romDirs = romSearchDirectories().map((d) => path.join(d, "C64"));
 const romFile = (name) => romDirs.map((d) => path.join(d, name)).find((f) => fs.existsSync(f));
 const sources = JSON.parse(read("test/fixtures/knowledge/rom-facts.json"));
 const ops = JSON.parse(read("test/fixtures/knowledge/cpu-mem/opcodes-vice-3.10.json")).opcodes;

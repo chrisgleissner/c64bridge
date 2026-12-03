@@ -2,19 +2,15 @@
 // The program runs after autostart; its last instruction is `jmp finish`. The helper appends `finish`, which stashes
 // `resultLength` bytes from `resultAddress` to the REU image; VICE writes the image on exit (-limitcycles).
 // Used by the VICE experiments of test/knowledge/*.test.mjs. Same technique as test/helpers/reuVice.mjs.
+// The emulator, its lock and the display come from test/helpers/knowledgeVice.mjs; gate the test with gateVice() first.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
+import { VICE_DRIVE_ARGS, viceAvailability, viceCommand } from "./knowledgeVice.mjs";
 
-export const VICE_BINARY = process.env.VICE_BINARY || "/usr/local/bin/x64sc";
 const RESULT_OFFSET = 0x1f000;
-
-export function viceAvailable() {
-  const found = spawnSync(VICE_BINARY, ["-help"], { encoding: "utf8", timeout: 20_000 });
-  return !found.error && found.status === 0;
-}
 
 /**
  * source: assembly that starts with `* = $0801`, the BASIC stub `.byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00`
@@ -56,10 +52,12 @@ halt     jmp halt
     for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), data);
     const image = path.join(dir, "reu.img");
     fs.writeFileSync(image, Buffer.alloc(128 * 1024));
-    const args = ["-console", "-warp", "+sound", "-default", `-${video}`, "-reu", "-reusize", "128", "-reuimage", image, "-reuimagerw",
+    const args = ["-console", "-warp", "+sound", "-default", ...VICE_DRIVE_ARGS, `-${video}`, "-reu", "-reusize", "128", "-reuimage", image, "-reuimagerw",
       "-limitcycles", String(limitCycles), ...extraArgs.map((a) => a.replace("{dir}", dir)), "-autostart", prg];
-    const lock = process.env.C64BRIDGE_VICE_LOCK_HELD === "1" ? [] : ["flock", "/tmp/c64bridge-knowledge-vice.lock"];
-    const run = spawnSync(lock[0] ?? VICE_BINARY, [...lock.slice(1), ...(lock.length ? [VICE_BINARY] : []), ...args], { encoding: "utf8", timeout: 1_500_000, stdio: ["ignore", "pipe", "pipe"], cwd: dir });
+    const vice = viceAvailability();
+    if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
+    const launch = viceCommand(vice, args, { timeoutSec: 1400 });
+    const run = spawnSync(launch.command, launch.args, { encoding: "utf8", timeout: 1_500_000, stdio: ["ignore", "pipe", "pipe"], cwd: dir, env: launch.env });
     if (run.error) throw run.error;
     const out = fs.readFileSync(image);
     return { result: [...out.subarray(RESULT_OFFSET, RESULT_OFFSET + resultLength)], stderr: run.stderr, stdout: run.stdout };

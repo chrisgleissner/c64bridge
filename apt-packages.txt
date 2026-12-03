@@ -6,3 +6,4 @@ npm
 unzip
 vice
 xvfb
+64tass

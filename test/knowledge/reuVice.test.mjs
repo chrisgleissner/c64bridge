@@ -1,14 +1,13 @@
 // VICE 3.10 (x64sc) experiments for the REU facts of data/ultimate/reu.md. Each experiment runs a short program that does
 // REU DMA and reads the result back from the REU image that VICE writes on exit (test/helpers/reuVice.mjs).
 // The Ultimate side is taken from the model of reu.vhd in test/helpers/reuModel.mjs, which is a source reading and not a hardware result.
-// The tests skip when x64sc is not installed.
+// Gating (x64sc, ROM images, KNOWLEDGE_VICE) is in test/helpers/knowledgeVice.mjs.
 import assert from "#test/assert";
-import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { viceKnowledgeTest } from "../helpers/knowledgeVice.mjs";
 import { readDoc } from "../helpers/knowledgeDocs.mjs";
-import { runBatch, viceAvailable } from "../helpers/reuVice.mjs";
+import { runBatch } from "../helpers/reuVice.mjs";
 import { ultimateOffset, ultimateVerifyMismatch } from "../helpers/reuModel.mjs";
 
-const available = viceAvailable();
 const DOC = readDoc("data/ultimate/reu.md");
 const hex = (bytes) => bytes.map((b) => b.toString(16).padStart(2, "0")).join(" ");
 const VERIFY_DATA = [0x11, 0x22, 0x33, 0xee, 0x55, 0x66, 0x77, 0x88]; // byte 3 differs from the REU seed
@@ -36,8 +35,7 @@ function run(name) {
 // $DF00..$DF0A as read after the last step
 const reg = (r) => ({ status: r[0], command: r[1], c64: r[2] | (r[3] << 8), reu: r[4] | (r[5] << 8), bank: r[6], length: r[7] | (r[8] << 8), irq: r[9], control: r[10] });
 
-knowledgeTest(["REU-072", "REU-073"], "VICE 3.10 wraps a transfer inside its 512 KB block like the Ultimate model", (t) => {
-  if (!available) return t.skip("x64sc is not installed");
+viceKnowledgeTest(["REU-072", "REU-073"], "VICE 3.10 wraps a transfer inside its 512 KB block like the Ultimate model", {}, () => {
   const { image } = run('wrap');
   const model = Buffer.alloc(1024 * 1024);
   for (let i = 0; i < 8; i++) model[ultimateOffset(1024, 0x7fffc, i)] = i + 1;
@@ -48,8 +46,7 @@ knowledgeTest(["REU-072", "REU-073"], "VICE 3.10 wraps a transfer inside its 512
   assert.match(DOC, /VICE 3\.10 does the same/);
 });
 
-knowledgeTest(["REU-090", "REU-079"], "VICE with 256 KB drops a write to bank 4 and aliases bank 8, where the Ultimate model aliases both", (t) => {
-  if (!available) return t.skip("x64sc is not installed");
+viceKnowledgeTest(["REU-090", "REU-079"], "VICE with 256 KB drops a write to bank 4 and aliases bank 8, where the Ultimate model aliases both", {}, () => {
   const r = run('small');
   assert.equal(r.image[0x10], 0x00, "VICE: the write to 256 KB is not backed by DRAM and is dropped");
   assert.equal(r.image[0x20], 0xb2, "VICE: 512 KB aliases to 0");
@@ -59,8 +56,7 @@ knowledgeTest(["REU-090", "REU-079"], "VICE with 256 KB drops a write to bank 4 
   assert.match(DOC, /VICE with 256 KB reports 512 KB/);
 });
 
-knowledgeTest(["REU-091", "REU-098"], "status after a stash: bit 4 is 0 with 128 KB and 1 with 256 KB and larger", (t) => {
-  if (!available) return t.skip("x64sc is not installed");
+viceKnowledgeTest(["REU-091", "REU-098"], "status after a stash: bit 4 is 0 with 128 KB and 1 with 256 KB and larger", {}, () => {
   const status = (sizeKb) => reg(run(`st${sizeKb}`).registers).status;
   assert.equal(status(128), 0x40);
   assert.equal(status(256), 0x50);
@@ -68,8 +64,7 @@ knowledgeTest(["REU-091", "REU-098"], "status after a stash: bit 4 is 0 with 128
   assert.match(DOC, /With 128 KB the status after a stash was `\$40`, with 256 KB `\$50`/);
 });
 
-knowledgeTest(["REU-044", "REU-046", "REU-092", "REU-093", "REU-097"], "VICE registers after a verify mismatch differ from the Ultimate prediction in address, length and autoload", (t) => {
-  if (!available) return t.skip("x64sc is not installed");
+viceKnowledgeTest(["REU-044", "REU-046", "REU-092", "REU-093", "REU-097"], "VICE registers after a verify mismatch differ from the Ultimate prediction in address, length and autoload", {}, () => {
   const plain = reg(run('plain').registers);
   const autoload = reg(run('auto').registers);
   const ok = reg(run('ok').registers);
@@ -87,16 +82,14 @@ knowledgeTest(["REU-044", "REU-046", "REU-092", "REU-093", "REU-097"], "VICE reg
   assert.match(DOC, /restored to `\$C000`, `\$0100` and 8/);
 });
 
-knowledgeTest(["REU-099"], "VICE stash across $07FFFC with 1 MB and with bank 4 on 256 KB, as the document describes", (t) => {
-  if (!available) return t.skip("x64sc is not installed");
+viceKnowledgeTest(["REU-099"], "VICE stash across $07FFFC with 1 MB and with bank 4 on 256 KB, as the document describes", {}, () => {
   const r = run('wrap');
   assert.deepEqual([...r.image.subarray(0x7fffc, 0x80000)], [1, 2, 3, 4]);
   assert.deepEqual([...r.image.subarray(0, 4)], [5, 6, 7, 8]);
   assert.match(DOC, /wrote 4 bytes at `\$07FFFC-\$07FFFF` and 4 bytes at `\$000000-\$000003`/);
 });
 
-knowledgeTest(["REU-092"], "the verify check fails when the expected VICE address is the mismatching byte itself", (t) => {
-  if (!available) return t.skip("x64sc is not installed");
+viceKnowledgeTest(["REU-092"], "the verify check fails when the expected VICE address is the mismatching byte itself", {}, () => {
   const plain = reg(run('plain').registers);
   assert.notEqual(plain.c64, 0xc003, "VICE does not stop at the mismatching byte, which is what the Ultimate does");
 });

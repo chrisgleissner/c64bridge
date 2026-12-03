@@ -7,6 +7,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { romSearchDirectories } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseRecordedCrash } from "../../src/testing/crashDiagnosis.js";
@@ -78,7 +79,7 @@ function started(options) {
 
 knowledgeTest(["GDEV-566", "GDEV-567"], "the KERNAL IRQ entry sends BRK through $0316 and the NMI entry jumps through $0318 (KERNAL-03 and KERNAL-02 bytes)", () => {
   const facts = JSON.parse(read("test/fixtures/knowledge/rom-facts.json"));
-  const dirs = ["/usr/local/share/vice/C64", "/usr/share/vice/C64", "/usr/lib/vice/C64"];
+  const dirs = romSearchDirectories().map((d) => path.join(d, "C64"));
   let checked = 0;
   for (const code of ["KERNAL-03", "KERNAL-02"]) {
     const file = dirs.map((d) => path.join(d, facts.sources[code].file)).find((f) => fs.existsSync(f));
@@ -278,7 +279,7 @@ knowledgeTest(["GDEV-552", "GDEV-576"], "diagnose on c64u reads memory in two pa
 
 knowledgeTest(["GDEV-555"], "the KERNAL RAM test at reset clears $0002-$0101 and $0200-$03FF and restores the bytes it tests above them", (t) => {
   const facts = JSON.parse(read("test/fixtures/knowledge/rom-facts.json"));
-  const file = ["/usr/local/share/vice/C64", "/usr/share/vice/C64", "/usr/lib/vice/C64"].map((d) => path.join(d, facts.sources["KERNAL-03"].file)).find((f) => fs.existsSync(f));
+  const file = romSearchDirectories().map((d) => path.join(d, "C64")).map((d) => path.join(d, facts.sources["KERNAL-03"].file)).find((f) => fs.existsSync(f));
   if (!file) return t.skip("the KERNAL-03 image is not installed");
   const rom = fs.readFileSync(file);
   const bytes = [...rom.subarray(0xfd50 - 0xe000, 0xfd50 - 0xe000 + 0x4b)];

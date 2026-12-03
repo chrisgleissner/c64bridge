@@ -2,7 +2,8 @@
 import assert from "#test/assert";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { fx, md, tableRows } from "./vicIoSupport.mjs";
-import { loadKernal, romAvailable, scanWithPortBLow } from "../helpers/kernalRun.mjs";
+import { loadKernal, scanWithPortBLow } from "../helpers/kernalRun.mjs";
+import { gateRom } from "../helpers/knowledgeVice.mjs";
 
 const kernal = fx("kernal-petscii-keyboard.json");
 const vice = fx("vice-3.10-vic-cia.json");
@@ -39,7 +40,7 @@ knowledgeTest(["CIA-021", "CIA-022", "CIA-020"], "control register bits: CRA bit
 });
 
 knowledgeTest(["IO-019"], "KERNAL keyboard scan with a Port 1 joystick: Right is read as the 2 key, Fire as SPACE, Down as the left-arrow key", (t) => {
-  if (!romAvailable()) return t.skip("VICE ROM images not installed");
+  if (!gateRom(t)) return;
   const rom = loadKernal();
   const normal = kernal.keyboard.normal;
   const key = (mask) => normal[scanWithPortBLow(rom, mask)];

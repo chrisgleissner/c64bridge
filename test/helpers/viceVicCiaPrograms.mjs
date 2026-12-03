@@ -111,6 +111,7 @@ export const vicRegistersResultLength = 448;
 
 /** Frame length in CPU cycles over 50 frames (CIA2 timers as a 32-bit counter) and the highest raster line >= 256. Result: 18 bytes. */
 export const frameProgram = STUB + `
+         sei                    ; no KERNAL IRQ: one that lands on the raster poll shifts a sync point by up to about 260 cycles (about 5 cycles per frame over 50 frames)
          lda #$7f
          sta $dd0d
          lda $dd0d
@@ -155,9 +156,13 @@ sample1  lda $dd06
          sta $c000
          lda $dd07
          sta $c001
+rdsample1  lda $dd05           ; timer A high, low, high again: a low byte that wraps between the two reads changes the high byte, and the read is repeated
+         sta $fc
          lda $dd04
          sta $c002
          lda $dd05
+         cmp $fc
+         bne rdsample1
          sta $c003
          lda $dd06
          sta $c004
@@ -168,9 +173,13 @@ sample2  lda $dd06
          sta $c008
          lda $dd07
          sta $c009
+rdsample2  lda $dd05           ; timer A high, low, high again: a low byte that wraps between the two reads changes the high byte, and the read is repeated
+         sta $fc
          lda $dd04
          sta $c00a
          lda $dd05
+         cmp $fc
+         bne rdsample2
          sta $c00b
          lda $dd06
          sta $c00c

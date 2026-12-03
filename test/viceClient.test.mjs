@@ -508,13 +508,12 @@ test("displayGet decodes the VICE mock server display with the real VICE layout"
   await client.connect(server.port);
 
   const display = await client.displayGet();
-  assert.equal(display.pixels.length, 64);
-  // The mock fills pixel i with i & 0x0f; the first byte must be pixel 0, not
-  // the low byte of the BL field.
-  assert.deepEqual(
-    Array.from(display.pixels.subarray(0, 60)),
-    Array.from({ length: 60 }, (_, i) => i & 0x0f),
-  );
+  // x64sc 3.10 PAL: 504 x 312 pixels; the response body is 4 bytes shorter than its own length fields say, and the client
+  // must decode the first byte as pixel 0, not as the low byte of the BL field.
+  assert.equal(display.pixels.length, 504 * 312);
+  assert.equal(display.pixels[0], 0, "outside the displayed area");
+  assert.equal(display.pixels[15 * 504 + 104], 14, "border colour at the top left of the displayed area");
+  assert.equal(display.pixels[50 * 504 + 136], 6, "background colour at the top left of the 320 x 200 rectangle");
 });
 
 test("R-11 connect gives up after the connect timeout and names host:port", async () => {

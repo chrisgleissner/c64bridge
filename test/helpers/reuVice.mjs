@@ -1,18 +1,14 @@
 // Runs a short REU program in VICE x64sc and reads the result from the REU image that VICE writes on exit.
-// Used by test/knowledge/reuVice.test.mjs. No display is needed: x64sc runs with -console.
+// Used by test/knowledge/reuVice.test.mjs. The emulator, its lock and the display come from test/helpers/knowledgeVice.mjs.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 
-export const VICE_BINARY = process.env.VICE_BINARY || "/usr/local/bin/x64sc";
-export const RESULT_OFFSET = 0x1f000; // inside the smallest REU (128 KB), away from every experiment
+import { VICE_DRIVE_ARGS, runLockedSync, viceAvailability, viceCommand } from "./knowledgeVice.mjs";
 
-export function viceAvailable() {
-  const found = spawnSync(VICE_BINARY, ["-help"], { encoding: "utf8", timeout: 20_000 });
-  return !found.error && found.status === 0;
-}
+export const RESULT_OFFSET = 0x1f000; // inside the smallest REU (128 KB), away from every experiment
 
 const hex = (n) => `$${n.toString(16).padStart(2, "0")}`;
 
@@ -31,8 +27,11 @@ export function runReuProgram(spec) {
 export function runBatch(specs) {
   const prepared = specs.map(prepare);
   try {
-    const script = prepared.map((p) => p.args.map((a) => `'${a.replace(/'/g, "'\\''")}'`).join(" ")).map((a) => `${JSON.stringify(VICE_BINARY)} ${a} </dev/null >/dev/null 2>&1`).join("; ");
-    const run = process.env.C64_KNOWLEDGE_VICE_LOCK_HELD === "1" ? spawnSync("sh", ["-c", script], { encoding: "utf8", timeout: 600_000, stdio: ["ignore", "pipe", "pipe"] }) : spawnSync("flock", ["/tmp/c64bridge-knowledge-vice.lock", "sh", "-c", script], { encoding: "utf8", timeout: 1_200_000, stdio: ["ignore", "pipe", "pipe"] });
+    const vice = viceAvailability();
+    if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
+    const quote = (a) => `'${a.replace(/'/g, "'\\''")}'`;
+    const script = prepared.map((p) => { const launch = viceCommand(vice, p.args, { lock: false, timeoutSec: 300 }); return `${[launch.command, ...launch.args].map(quote).join(" ")} </dev/null >/dev/null 2>&1`; }).join("; ");
+    const run = runLockedSync("sh", ["-c", script], { encoding: "utf8", timeout: 1_200_000, stdio: ["ignore", "pipe", "pipe"], env: vice.env });
     if (run.error) throw run.error;
     return prepared.map((p) => {
       const out = fs.readFileSync(p.imagePath);
@@ -128,7 +127,7 @@ steps    .byte ${rows.join(",\n         .byte ")}
   for (const seed of reuSeed) Buffer.from(seed.bytes).copy(image, seed.at);
   const imagePath = path.join(dir, "reu.img");
   fs.writeFileSync(imagePath, image);
-  const args = ["-console", "-warp", "+sound", "-default", "-reu", "-reusize", String(sizeKb), "-reuimage", imagePath, "-reuimagerw",
+  const args = ["-console", "-warp", "+sound", "-default", ...VICE_DRIVE_ARGS, "-reu", "-reusize", String(sizeKb), "-reuimage", imagePath, "-reuimagerw",
     "-limitcycles", "6000000", "-autostart", prg];
   return { dir, imagePath, size: image.length, args };
 }

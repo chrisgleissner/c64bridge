@@ -6,6 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
+import { VICE_DRIVE_ARGS, haveTool, viceAvailability, viceCommand } from "../helpers/knowledgeVice.mjs";
+
+export { haveTool };
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const readDoc = (name) => fs.readFileSync(path.join(repoRoot, "data", "gamedev", name), "utf8");
@@ -31,17 +34,7 @@ export function blockWith(markdown, needle) {
   return found[0].text;
 }
 
-export function haveTool(name) {
-  try {
-    execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const have64tass = haveTool("64tass");
-export const haveVice = haveTool("x64sc");
 
 /** Assembles source text with 64tass (--cbm-prg); returns { prg, labels: Map name -> address, load }. */
 export function assemble64tass(source, extraArgs = []) {
@@ -87,10 +80,11 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
     });
     lines.push(`g ${start.toString(16)}`);
     fs.writeFileSync(path.join(dir, "m.mon"), lines.join("\n") + "\n");
-    const viceArgs = ["-console", "-sounddev", "dummy", "-warp", "-default", "+confirmonexit", "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
-    const wrapper = process.env.DISPLAY ? [] : ["xvfb-run", "-a"];
-    const cmd = ["flock", "/tmp/c64bridge-knowledge-vice.lock", ...wrapper, "x64sc", ...viceArgs];
-    const child = spawn(cmd[0], cmd.slice(1), { stdio: ["ignore", "ignore", "ignore"], detached: true });
+    const viceArgs = ["-console", "-sounddev", "dummy", "-warp", "-default", ...VICE_DRIVE_ARGS, "+confirmonexit", "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
+    const vice = viceAvailability();
+    if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
+    const launch = viceCommand(vice, viceArgs);
+    const child = spawn(launch.command, launch.args, { stdio: ["ignore", "ignore", "ignore"], detached: true, env: launch.env });
     const killGroup = () => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ } };
     // The lock can be held by another run for a long time: the time limit starts when VICE has begun.
     const lockDeadline = Date.now() + 20 * 60 * 1000;

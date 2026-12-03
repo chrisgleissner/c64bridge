@@ -2,11 +2,67 @@
   "device": "x64sc 3.10 (VICE 3.10, Linux, Xvfb), started with -binarymonitor -warp -config /dev/null",
   "recorded": "2026-12-03",
   "how": "raw socket client, see test/knowledge/viceMonitorProtocol.test.mjs; every value below was observed, not read from source",
-  "unknownCommand": { "request": "0x77", "responseType": 0, "error": 131, "bodyLength": 0 },
-  "ping": { "responseType": 129, "error": 0, "bodyLength": 0 },
-  "info": [4, 3, 10, 0, 0, 4, 0, 0, 0, 0],
-  "registers": { "A": 0, "X": 1, "Y": 2, "PC": 3, "SP": 4, "FL": 5, "LIN": 53, "CYC": 54, "00": 55, "01": 56 },
-  "banks": [["default", 0], ["cpu", 0], ["ram", 1], ["rom", 2], ["io", 3], ["cart", 4]],
+  "unknownCommand": {
+    "request": "0x77",
+    "responseType": 0,
+    "error": 131,
+    "bodyLength": 0
+  },
+  "ping": {
+    "responseType": 129,
+    "error": 0,
+    "bodyLength": 0
+  },
+  "info": [
+    4,
+    3,
+    10,
+    0,
+    0,
+    4,
+    0,
+    0,
+    0,
+    0
+  ],
+  "registers": {
+    "A": 0,
+    "X": 1,
+    "Y": 2,
+    "PC": 3,
+    "SP": 4,
+    "FL": 5,
+    "LIN": 53,
+    "CYC": 54,
+    "00": 55,
+    "01": 56
+  },
+  "banks": [
+    [
+      "default",
+      0
+    ],
+    [
+      "cpu",
+      0
+    ],
+    [
+      "ram",
+      1
+    ],
+    [
+      "rom",
+      2
+    ],
+    [
+      "io",
+      3
+    ],
+    [
+      "cart",
+      4
+    ]
+  ],
   "memGetShortBodyError": 128,
   "memGetStartAfterEndError": 129,
   "memspace5Error": 2,
@@ -14,5 +70,245 @@
   "apiVersion3": "no response",
   "keyboardFeedApi1Error": 130,
   "displayApi1Error": 130,
-  "checkpointStopFlag2": "any nonzero byte is true: a checkpoint set with stop flag 2 is reported with ST = 1"
+  "checkpointStopFlag2": "any nonzero byte is true: a checkpoint set with stop flag 2 is reported with ST = 1",
+  "registerOrder": [
+    "PC",
+    "A",
+    "X",
+    "Y",
+    "SP",
+    "00",
+    "01",
+    "FL",
+    "LIN",
+    "CYC"
+  ],
+  "registerBits": {
+    "PC": 16,
+    "A": 8,
+    "X": 8,
+    "Y": 8,
+    "SP": 8,
+    "00": 8,
+    "01": 8,
+    "FL": 8,
+    "LIN": 16,
+    "CYC": 16
+  },
+  "driveRegisterOrder": [
+    "PC",
+    "A",
+    "X",
+    "Y",
+    "SP",
+    "FL",
+    "LIN",
+    "CYC"
+  ],
+  "registerItemSize": 3,
+  "registersMemspace5Error": 2,
+  "registersSetUnknownIdError": 1,
+  "registersSetCpuPortIdError": 1,
+  "registersSetShortBodyError": 128,
+  "memGetLongBodyError": 0,
+  "memGetUnknownBankError": 129,
+  "palette": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      255,
+      255,
+      255
+    ],
+    [
+      175,
+      60,
+      88
+    ],
+    [
+      126,
+      243,
+      214
+    ],
+    [
+      170,
+      64,
+      245
+    ],
+    [
+      98,
+      213,
+      50
+    ],
+    [
+      44,
+      61,
+      236
+    ],
+    [
+      255,
+      255,
+      70
+    ],
+    [
+      183,
+      99,
+      30
+    ],
+    [
+      119,
+      83,
+      0
+    ],
+    [
+      238,
+      123,
+      149
+    ],
+    [
+      98,
+      98,
+      98
+    ],
+    [
+      148,
+      148,
+      148
+    ],
+    [
+      183,
+      255,
+      134
+    ],
+    [
+      115,
+      133,
+      255
+    ],
+    [
+      205,
+      205,
+      205
+    ]
+  ],
+  "paletteEmptyBodyError": 128,
+  "userport": {
+    "value0": 0,
+    "emptyBodyError": 128,
+    "valueFFFFError": 129
+  },
+  "conditions": {
+    "accepted": [
+      "A == 16",
+      "A != $10",
+      "A >= 1",
+      "(A == 1)",
+      "A & $f == 3",
+      "RL == 3",
+      "CY > 5",
+      "X < Y",
+      "$10",
+      "%101",
+      "A|1",
+      "A == 1 || X == 2",
+      "SP",
+      "FL & 1",
+      "PC == $c000 && A",
+      "a == 1",
+      "A * 2",
+      "A / 2",
+      "A <= 2",
+      "A < 2",
+      "A == 1 == 2",
+      "FL",
+      "PC",
+      "Y > X",
+      "@ram:$400",
+      "((A))",
+      " A == 1 ",
+      "A == $10",
+      "PC > 4",
+      "$d012 > 3",
+      "1",
+      "A == 1 && X == 2"
+    ],
+    "rejected": [
+      "!A",
+      "0x10",
+      "-1",
+      "A == -1",
+      "A == 1 &",
+      "Z",
+      "A+1 == 2",
+      "A % 2",
+      "A == 1 ,",
+      "1 2",
+      "$",
+      "$zz",
+      "MEM($400) == 1",
+      "A ==",
+      "@@@",
+      "",
+      "(",
+      "foo",
+      "A = 1",
+      ".A == 1",
+      "A == $10 )",
+      "LIN == 3",
+      "1+",
+      "~"
+    ],
+    "rejectedError": 143
+  },
+  "exitFrames": [
+    "0xaa response",
+    "0x63 Resumed"
+  ],
+  "resetFrames": [
+    "0xcc response",
+    "0x63 Resumed"
+  ],
+  "driveResetFrames": [
+    "0xcc response"
+  ],
+  "stepFrames": [
+    "0x71 response",
+    "0x63",
+    "0x31",
+    "0x62"
+  ],
+  "display": {
+    "bodyLength": 157265,
+    "FL": 13,
+    "DW": 504,
+    "DH": 312,
+    "XO": 136,
+    "YO": 51,
+    "IW": 320,
+    "IH": 200,
+    "BP": 8,
+    "BL": 157248,
+    "displayedArea": {
+      "x": 104,
+      "y": 15,
+      "w": 384,
+      "h": 272
+    },
+    "backgroundRect": {
+      "x": 136,
+      "y": 50,
+      "w": 320,
+      "h": 200
+    },
+    "borderColor": 14,
+    "backgroundColor": 6,
+    "outsideDisplayedArea": 0,
+    "note": "READY screen after boot: 200 pixels of the background rectangle show text colour 14; the mock does not draw characters"
+  },
+  "driveMemspaces2to4": "same register list as memspace 1",
+  "unsafeCloseWedge": "not reproduced: with a stop-on-hit exec checkpoint at $E5CD-$E5D1 hit once, closing the connection and reconnecting gives a normal answer to 0x81 (preceded by 0x31 and 0x62 events because the CPU hit the checkpoint again)",
+  "jam": "with JAMAction 0 and a JAM opcode ($02) at PC: after 0xaa the events 0x61 (empty body), 0x31, 0x62 follow the 0x63 Resumed"
 }

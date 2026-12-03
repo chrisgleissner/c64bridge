@@ -1,7 +1,8 @@
 // VICE binary monitor protocol: data/vice/vice-binary-monitor-spec.md against
 //  (1) test/fixtures/knowledge/vice/monitor-binary-3.10.json, an extract of VICE 3.10 src/monitor/monitor_binary.c
 //      (revision, file hash and extractor: test/knowledge/viceMonitorSource.mjs), table-driven, always runs;
-//  (2) experiments on x64sc 3.10 over the binary monitor socket, skipped when x64sc 3.10 or a display is missing.
+//  (2) experiments on x64sc over the binary monitor socket (gating, ROM images, lock: test/helpers/knowledgeVice.mjs; the VICE version
+//      is written to the test output; assertions that need VICE 3.10 are skipped one by one on older versions).
 // Run an experiment locally under `flock /tmp/c64bridge-knowledge-vice.lock` so that auditors do not start VICE together.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -9,9 +10,9 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { VICE_DRIVE_ARGS, viceAtLeast, viceKnowledgeTest, whenViceAtLeast, withViceLock } from "../helpers/knowledgeVice.mjs";
 import { startViceProcess } from "../../src/vice/process.js";
 import { extractMonitorDefinitions, sha256 } from "./viceMonitorSource.mjs";
 import { Monitor, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
@@ -239,14 +240,6 @@ knowledgeTest(["MON-123", "MON-124", "MON-092", "MON-097"], "fixed layout sizes 
 });
 
 // ---------- experiments on x64sc 3.10 ----------
-const SKIP_REASON = (() => {
-  const v = spawnSync("x64sc", ["--version"], { encoding: "utf8", timeout: 10_000 });
-  if (v.error || v.status !== 0) return "x64sc is not installed";
-  if (!/VICE 3\.10\b/.test(`${v.stdout}${v.stderr}`)) return `x64sc is not VICE 3.10: ${String(v.stdout).trim()}`;
-  if (!process.env.DISPLAY && spawnSync("sh", ["-c", "command -v Xvfb"]).status !== 0) return "no DISPLAY and no Xvfb";
-  return "";
-})();
-
 async function freePort() {
   return await new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -255,14 +248,24 @@ async function freePort() {
   });
 }
 
-async function withVice(fn) {
-  const port = await freePort();
-  const handle = await startViceProcess({ binary: "x64sc", host: "127.0.0.1", port, visible: false });
-  try {
-    return await fn(port);
-  } finally {
-    await handle.stop();
-  }
+// startViceProcess starts Xvfb itself (visible: false); it takes the emulator's environment from process.env, so the
+// environment that finds the ROM images (KNOWLEDGE_VICE_ROM_DIR) is applied for the duration of the experiment.
+async function withVice(vice, fn) {
+  return withViceLock(async () => {
+    const saved = Object.fromEntries(Object.keys(vice.env).filter((k) => vice.env[k] !== process.env[k]).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, Object.fromEntries(Object.keys(saved).map((k) => [k, vice.env[k]])));
+    try {
+      const port = await freePort();
+      const handle = await startViceProcess({ binary: vice.binary, host: "127.0.0.1", port, visible: false, extraArgs: [...VICE_DRIVE_ARGS] });
+      try {
+        return await fn(port);
+      } finally {
+        await handle.stop();
+      }
+    } finally {
+      for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
+  });
 }
 
 
@@ -296,16 +299,15 @@ async function step(name, fn) {
   }
 }
 
-knowledgeTest([
+viceKnowledgeTest([
   "MON-006", "MON-035", "MON-036", "MON-037", "MON-005", "MON-003", "MON-009", "MON-029", "MON-030", "MON-031", "MON-033",
   "MON-043", "MON-044", "MON-045", "MON-048", "MON-049", "MON-097", "MON-098", "MON-092", "MON-093", "MON-094", "MON-095", "MON-096",
   "MON-104", "MON-106", "MON-073", "MON-074", "MON-075", "MON-038", "MON-078", "MON-077", "MON-079", "MON-080",
   "MON-066", "MON-067", "MON-124", "MON-051", "MON-055", "MON-054", "MON-057", "MON-123", "MON-062", "MON-069", "MON-071",
   "MON-109", "MON-108", "MON-101", "MON-102", "MON-103", "MON-024", "MON-122", "MON-041",
   "MON-025", "MON-125", "MON-126", "MON-127", "MON-053", "MON-014", "MON-019", "MON-016", "MON-017", "MON-018", "MON-020", "MON-117", "MON-022", "MON-023", "MON-021", "MON-120", "MON-119",
-], "x64sc 3.10 experiment: framing, errors, tables, stop and resume behaviour as documented", async (t) => {
-  if (SKIP_REASON) { t.skip(SKIP_REASON); return; }
-  await withVice(async (port) => {
+], "x64sc experiment: framing, errors, tables, stop and resume behaviour as documented", { display: true, tools: ["Xvfb"] }, async (t, vice) => {
+  await withVice(vice, async (port) => {
     const m = await Monitor.connect(port);
     try {
       // ---- the first command stops the CPU: events come before the direct response
@@ -374,7 +376,10 @@ knowledgeTest([
         await m.call(0x02, [...memGet(0x4000, 0x4003), ...before]);
       });
       await step("info", async () => {
-        assert.deepEqual([...(await m.call(0x85)).body], [4, 3, 10, 0, 0, 4, 0, 0, 0, 0]);
+        const info = [...(await m.call(0x85)).body];
+        const [major, minor] = vice.version.split(".").map(Number);
+        assert.deepEqual(info.slice(0, 3), [4, major, minor], "main version bytes equal the version that --version reports");
+        if (viceAtLeast(vice, "3.10")) assert.deepEqual(info, [4, 3, 10, 0, 0, 4, 0, 0, 0, 0]);
       });
       await step("palette", async () => {
         const body = (await m.call(0x91, [0])).body;
@@ -444,7 +449,7 @@ knowledgeTest([
         assert.equal((await m.call(0xa2, [...u16(0), ...u16(0xff)])).err, 0, "port 0 (control port 1)");
         assert.equal((await m.call(0xa2, [...u16(1), ...u16(0xff)])).err, 0, "port 1 (control port 2)");
       });
-      await step("CPU history", async () => {
+      await step("CPU history", () => whenViceAtLeast(t, vice, "3.10", "CPU history (0x86) is a VICE 3.10 command", async () => {
         const body = (await m.call(0x86, [0, ...u32(2)])).body;
         assert.equal(body.readUInt32LE(0), 2, "HC is the number of items");
         const itemSize = body[4];
@@ -463,7 +468,7 @@ knowledgeTest([
         assert.equal(body[at + 4], 0xff, "the fourth instruction byte is the 0xff placeholder");
         assert.equal((await m.call(0x86, [0, ...u32(0)])).err, ERR("INVALID_PARAMETER"), "HC 0");
         assert.equal(body.length, 4 + 2 * (itemSize + 1));
-      });
+      }));
       await step("stopped CPU does not advance", async () => {
         const jiffy = async () => (await m.call(0x01, memGet(0xa0, 0xa2))).body.subarray(2).toString("hex");
         const first = await jiffy();
@@ -619,9 +624,8 @@ knowledgeTest([
   });
 });
 
-knowledgeTest(["MON-027", "MON-026"], "x64sc 3.10 experiment: one client at a time; closing the connection lets the CPU run", async (t) => {
-  if (SKIP_REASON) { t.skip(SKIP_REASON); return; }
-  await withVice(async (port) => {
+viceKnowledgeTest(["MON-027", "MON-026"], "x64sc experiment: one client at a time; closing the connection lets the CPU run", { display: true, tools: ["Xvfb"] }, async (t, vice) => {
+  await withVice(vice, async (port) => {
     const a = await Monitor.connect(port);
     const b = await Monitor.connect(port);
     try {

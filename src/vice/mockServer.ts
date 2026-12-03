@@ -28,25 +28,95 @@ interface MockRegisterMetadata {
   id: number;
   name: string;
   bits: number;
+  /** Registers Set answers 0x01 (unknown register) for the CPU port bytes "00" and "01". */
+  settable: boolean;
 }
 
-function buildDefaultRegisterMetadata(): readonly MockRegisterMetadata[] {
-  return Object.freeze([
-    { id: 0, name: "PC", bits: 16 },
-    { id: 1, name: "A", bits: 8 },
-    { id: 2, name: "X", bits: 8 },
-    { id: 3, name: "Y", bits: 8 },
-    { id: 4, name: "SP", bits: 8 },
-    { id: 5, name: "SR", bits: 8 },
-  ] satisfies MockRegisterMetadata[]);
+// Register IDs, names, sizes and order of x64sc 3.10 as listed by 0x83 (recorded in
+// test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json). Memspace 0 is the main CPU.
+const MAIN_CPU_REGISTERS: readonly MockRegisterMetadata[] = Object.freeze([
+  { id: 3, name: "PC", bits: 16, settable: true },
+  { id: 0, name: "A", bits: 8, settable: true },
+  { id: 1, name: "X", bits: 8, settable: true },
+  { id: 2, name: "Y", bits: 8, settable: true },
+  { id: 4, name: "SP", bits: 8, settable: true },
+  { id: 0x37, name: "00", bits: 8, settable: false },
+  { id: 0x38, name: "01", bits: 8, settable: false },
+  { id: 5, name: "FL", bits: 8, settable: true },
+  { id: 0x35, name: "LIN", bits: 16, settable: true },
+  { id: 0x36, name: "CYC", bits: 16, settable: true },
+]);
+// Memspaces 1 to 4 (drive CPUs) list the same registers without the CPU port bytes.
+const DRIVE_CPU_REGISTERS: readonly MockRegisterMetadata[] = Object.freeze(MAIN_CPU_REGISTERS.filter((meta) => meta.id !== 0x37 && meta.id !== 0x38));
+
+const REG_PC = 3;
+
+/** Bank list of x64sc 3.10 (0x82): "default" and "cpu" both have ID 0. */
+const BANKS: ReadonlyArray<{ id: number; name: string }> = [
+  { id: 0, name: "default" }, { id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }, { id: 4, name: "cart" },
+];
+
+/** The 16 colours that 0x91 returns on x64sc 3.10 (recorded; "RR GG BB" per entry). */
+const PALETTE: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 0, 0], [255, 255, 255], [175, 60, 88], [126, 243, 214], [170, 64, 245], [98, 213, 50], [44, 61, 236], [255, 255, 70],
+  [183, 99, 30], [119, 83, 0], [238, 123, 149], [98, 98, 98], [148, 148, 148], [183, 255, 134], [115, 133, 255], [205, 205, 205],
+];
+
+// x64sc 3.10 PAL display buffer (recorded): 504 x 312 indexed pixels, the displayed area is 384 x 272 at (104, 15),
+// the 320 x 200 background rectangle starts at (136, 50). Pixels outside the displayed area are 0.
+const DISPLAY_W = 504;
+const DISPLAY_H = 312;
+const DISPLAY_AREA = { x: 104, y: 15, w: 384, h: 272 };
+const DISPLAY_BG = { x: 136, y: 50, w: 320, h: 200 };
+
+const JAM_OPCODES = new Set([0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xb2, 0xd2, 0xf2]);
+
+/**
+ * Condition expressions that the monitor of x64sc 3.10 accepts, as recorded: operands are registers
+ * (A X Y PC SP FL RL CY, any case), numbers ($hex, %binary, decimal) and @bank:address memory
+ * references; binary operators are == != > < >= <= && || & | * /; parentheses nest. Unary operators,
+ * "+", "-" and "%" operators, "0x" numbers and other register names are rejected.
+ */
+function conditionParses(text: string): boolean {
+  const tokens = text.trim().match(/\s*(@[a-z]+:\$?[0-9a-f]+|\$[0-9a-f]+|%[01]+|\d+|[a-z][a-z0-9]*|==|!=|>=|<=|&&|\|\||[<>&|*/()])/giy);
+  if (!tokens || tokens.join("").length !== text.trim().length) return false;
+  const list = tokens.map((token) => token.trim());
+  let at = 0;
+  const operand = (): boolean => {
+    const token = list[at];
+    if (token === undefined) return false;
+    if (token === "(") {
+      at += 1;
+      if (!expression()) return false;
+      if (list[at] !== ")") return false;
+      at += 1;
+      return true;
+    }
+    if (/^(@[a-z]+:\$?[0-9a-f]+|\$[0-9a-f]+|%[01]+|\d+)$/i.test(token) || /^(a|x|y|pc|sp|fl|rl|cy)$/i.test(token)) {
+      at += 1;
+      return true;
+    }
+    return false;
+  };
+  const expression = (): boolean => {
+    if (!operand()) return false;
+    while (list[at] !== undefined && /^(==|!=|>=|<=|&&|\|\||[<>&|*/])$/.test(list[at]!)) {
+      at += 1;
+      if (!operand()) return false;
+    }
+    return true;
+  };
+  return expression() && at === list.length;
 }
 
 export interface ViceMockServerOptions {
   host?: string;
   port?: number;
   /**
-   * Emulates VICE 3.10: after a client closes its connection while a stop-on-hit
-   * checkpoint exists, the monitor accepts connections but never answers.
+   * Emulates a monitor that, after a client closes its connection while a stop-on-hit
+   * checkpoint exists, accepts connections but never answers. x64sc 3.10 does NOT do this
+   * (recorded 2026-12-03: after such a close a new client is answered, with the events of the
+   * checkpoint stopping the CPU again); the option stays for resilience tests of the bridge.
    */
   wedgeOnUnsafeClose?: boolean;
   /**
@@ -98,8 +168,12 @@ export class ViceMockServer {
   private checkpoints = new Map<number, MockCheckpoint>();
   private snapshots = new Map<string, { memory: Uint8Array; registers: Map<number, number> }>();
   private nextCheckpointId = 1;
-  private readonly registerMetadata = buildDefaultRegisterMetadata();
+  /** Register values of the main CPU (memspace 0) by register ID. */
   private registerValues = new Map<number, number>();
+  /** Register values of the drive CPUs (memspaces 1 to 4). */
+  private driveRegisterValues = new Map<number, Map<number, number>>();
+  /** Runs right after the direct response has been written (events that VICE sends after the response). */
+  private afterResponse: (() => void) | null = null;
   private readonly autoloadDelayMs: number;
   private autoloadTimer: NodeJS.Timeout | null = null;
   private resources = new Map<string, number | string>();
@@ -174,7 +248,34 @@ export class ViceMockServer {
   }
 
   private pc(): number {
-    return this.registerValues.get(0) ?? 0;
+    return this.registerValues.get(REG_PC) ?? 0;
+  }
+
+  private registerList(memspace: number): readonly MockRegisterMetadata[] {
+    return memspace === 0 ? MAIN_CPU_REGISTERS : DRIVE_CPU_REGISTERS;
+  }
+
+  private registerValue(memspace: number, id: number): number {
+    if (memspace === 0) {
+      if (id === 0x37) return this.memory[0]!;
+      if (id === 0x38) return this.memory[1]!;
+      return this.registerValues.get(id) ?? 0;
+    }
+    return this.driveRegisterValues.get(memspace)?.get(id) ?? 0;
+  }
+
+  /**
+   * The CPU runs from the current PC. As VICE does, a JAM opcode at the PC with the resource JAMAction 0 (ask) sends
+   * the empty JAM event and enters the monitor. With the default JAMAction 1 (continue) nothing is sent.
+   */
+  private resumeCpu(socket: net.Socket): void {
+    this.running = true;
+    this.emitResumed(socket);
+    if (this.resources.get("JAMAction") === 0 && JAM_OPCODES.has(this.memory[this.pc()]!)) {
+      this.running = false;
+      socket.write(buildResponse(0x61, UNSOLICITED, Buffer.alloc(0)));
+      this.emitStopped(socket);
+    }
   }
 
   private emitStopped(socket: net.Socket): void {
@@ -281,10 +382,14 @@ export class ViceMockServer {
 
       if (this.wedged || this.hang) continue;
       this.commands.push([cmd, (socket as net.Socket & { mockConnection?: number }).mockConnection ?? 0]);
+      this.afterResponse = null;
       const response = this.handleCommand(cmd, reqId, body, socket, apiVersion);
       if (response) {
         socket.write(response);
       }
+      const after = this.afterResponse as (() => void) | null;
+      this.afterResponse = null;
+      after?.();
     }
     return buffer;
   }
@@ -311,13 +416,8 @@ export class ViceMockServer {
   }
 
   private handleCommandNow(cmd: number, reqId: number, body: Buffer, socket: net.Socket, apiVersion = 2): Buffer | null {
-    // As in VICE: any command enters the monitor (stopped event), exit leaves it (resumed event).
-    if (cmd === 0xAA) {
-      if (!this.running) {
-        this.running = true;
-        this.emitResumed(socket);
-      }
-    } else if (this.running) {
+    // As in VICE: any command, exit included, enters the monitor (stopped events) while the CPU runs.
+    if (this.running) {
       this.running = false;
       this.emitStopped(socket);
     }
@@ -326,8 +426,8 @@ export class ViceMockServer {
         return buildResponse(cmd, reqId);
       case 0x85: // info: ML | MV (main version 3.10.0.0) | SL | SV (SVN revision 0)
         return buildResponse(cmd, reqId, Buffer.from([4, 3, 10, 0, 0, 4, 0, 0, 0, 0]));
-      case 0x82: { // banks available: ids are machine specific (UNSURE which ids real x64sc uses)
-        const entries = [{ id: 0, name: "default" }, { id: 1, name: "ram" }].map(({ id, name }) => {
+      case 0x82: { // banks available (x64sc 3.10 list, recorded)
+        const entries = BANKS.map(({ id, name }) => {
           const nameBytes = Buffer.from(name, "utf8");
           const entry = Buffer.alloc(4 + nameBytes.length);
           entry[0] = 3 + nameBytes.length;
@@ -339,6 +439,18 @@ export class ViceMockServer {
         const count = Buffer.alloc(2);
         count.writeUInt16LE(entries.length, 0);
         return buildResponse(cmd, reqId, Buffer.concat([count, ...entries]));
+      }
+      case 0x91: { // palette get: VC is ignored on a C64; an empty body is a length error
+        if (body.length < 1) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        const payload = Buffer.alloc(2 + PALETTE.length * 4);
+        payload.writeUInt16LE(PALETTE.length, 0);
+        PALETTE.forEach(([r, g, b], index) => payload.set([3, r, g, b], 2 + index * 4));
+        return buildResponse(cmd, reqId, payload);
+      }
+      case 0xB2: { // userport set: UV:u16; like the joyport value it must not exceed 0xff
+        if (body.length < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body.readUInt16LE(0) > 0xff) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
+        return buildResponse(cmd, reqId);
       }
       case 0x41: { // dump: the mock keeps the snapshot in memory, keyed by file name
         const nameLength = body[2] ?? 0;
@@ -362,6 +474,7 @@ export class ViceMockServer {
         } else {
           this.resetState(true);
           if (this.bootMs > 0) this.startBoot();
+          this.afterResponse = () => this.resumeCpu(socket); // any other type is a system reset and resumes the CPU after the response
         }
         return buildResponse(cmd, reqId);
       }
@@ -379,6 +492,7 @@ export class ViceMockServer {
         } else {
           this.renderAutoload(body[0] === 1);
         }
+        this.afterResponse = () => this.resumeCpu(socket); // the monitor is left so that the autostart can proceed
         return buildResponse(cmd, reqId);
       }
       case 0x11: { // checkpoint get
@@ -447,17 +561,23 @@ export class ViceMockServer {
         if (!checkpoint) {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01); // OBJECT_MISSING, as the specification says
         }
-        checkpoint.hasCondition = (body[4] ?? 0) > 0;
+        const expressionLength = body[4] ?? 0;
+        if (!conditionParses(body.subarray(5, 5 + expressionLength).toString("latin1"))) {
+          return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); // the monitor cannot parse the expression
+        }
+        checkpoint.hasCondition = true;
         return buildResponse(cmd, reqId);
       }
       case 0x01: { // mem get
-        if (body.length !== 8) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body.length < 8) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80); // a longer body is accepted
         if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
         const start = body.readUInt16LE(1);
         const end = body.readUInt16LE(3);
         if (start > end) {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81); // VICE rejects start > end with INVALID_PARAMETER.
         }
+        // The main CPU's memspace knows the banks of 0x82; the drive memspaces ignore the bank ID. All banks read the one flat RAM of this mock.
+        if (body[5] === 0 && !BANKS.some((bank) => bank.id === body.readUInt16LE(6))) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
         const length = end - start + 1;
         const payload = Buffer.alloc(2 + length);
         payload.writeUInt16LE(length & 0xffff, 0); // Like VICE: a full 64 KB read reports ML = 0.
@@ -500,37 +620,42 @@ export class ViceMockServer {
         }
         return buildResponse(cmd, reqId);
       }
-      case 0x31: { // registers get
-        const payload = this.encodeRegisterValues();
-        return buildResponse(cmd, reqId, payload);
+      case 0x31: { // registers get: memspace 0 is the main CPU, 1 to 4 the drives, anything else is invalid
+        if (body.length < 1) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body[0]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
+        return buildResponse(cmd, reqId, this.encodeRegisterValues(body[0]!));
       }
       case 0x32: { // registers set
-        this.applyRegisterWrites(body);
-        const payload = this.encodeRegisterValues();
-        return buildResponse(0x31, reqId, payload);
+        if (body.length < 3) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body[0]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
+        const error = this.applyRegisterWrites(body);
+        if (error !== 0) return buildResponse(cmd, reqId, Buffer.alloc(0), error);
+        return buildResponse(0x31, reqId, this.encodeRegisterValues(body[0]!));
       }
       case 0x71: // step instructions: each step advances the PC by 3 bytes
-      case 0x73: { // step return: advances the PC by 0x10
+      case 0x73: { // step return: advances the PC by 0x10 (the mock has no CPU, so it does not look for the RTS)
+        if (cmd === 0x71 && body.length < 3) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
         const advance = cmd === 0x71 ? 3 * (body.readUInt16LE(1) || 1) : 0x10;
         const execute = () => {
-          this.registerValues.set(0, (this.pc() + advance) & 0xffff);
+          this.registerValues.set(REG_PC, (this.pc() + advance) & 0xffff);
           if (socket.destroyed) return;
           this.emitResumed(socket);
           this.emitStopped(socket);
         };
-        if (this.stepEventDelayMs === undefined) {
-          execute();
-          return buildResponse(cmd, reqId);
-        }
-        setTimeout(execute, this.stepEventDelayMs); // VICE acknowledges first and runs the code afterwards
+        // VICE acknowledges first, then sends Resumed, and Register Info and Stopped when the code has run.
+        if (this.stepEventDelayMs === undefined) this.afterResponse = execute;
+        else setTimeout(execute, this.stepEventDelayMs);
         return buildResponse(cmd, reqId);
       }
       case 0x83: { // registers metadata
-        const payload = this.encodeRegisterMetadata();
-        return buildResponse(cmd, reqId, payload);
+        if (body.length < 1) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body[0]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
+        return buildResponse(cmd, reqId, this.encodeRegisterMetadata(body[0]!));
       }
       case 0x84: { // display get (API version 2 only, as in VICE)
         if (apiVersion < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x82);
+        if (body.length < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body[1] !== 0) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81); // only format 0 (indexed 8-bit) exists
         const payload = this.encodeDisplay();
         return buildResponse(cmd, reqId, payload);
       }
@@ -593,7 +718,8 @@ export class ViceMockServer {
         this.joyportOutput[port] = value & 0x1f;
         return buildResponse(cmd, reqId);
       }
-      case 0xAA: // exit monitor
+      case 0xAA: // exit monitor: the response comes first, then the Resumed event
+        this.afterResponse = () => this.resumeCpu(socket);
         return buildResponse(cmd, reqId);
       case 0xBB: // quit
         queueMicrotask(() => socket.destroy());
@@ -602,8 +728,8 @@ export class ViceMockServer {
         if (!this.cpuHistory || body.length < 5) return buildResponse(cmd, reqId, Buffer.alloc(0), body.length < 5 ? 0x80 : 0x83);
         const wanted = Math.min(body.readUInt32LE(1), this.cpuHistory.length);
         const items = this.cpuHistory.slice(this.cpuHistory.length - wanted).map((entry, index) => {
-          const registers = this.registerMetadata.filter((meta) => ["A", "X", "Y", "PC", "SP", "SR"].includes(meta.name));
-          const values: Record<string, number> = { A: entry.a ?? 0, X: entry.x ?? 0, Y: entry.y ?? 0, PC: entry.pc, SP: entry.sp ?? 0xff, SR: entry.flags ?? 0x20 };
+          const registers = MAIN_CPU_REGISTERS.filter((meta) => ["A", "X", "Y", "PC", "SP", "FL"].includes(meta.name));
+          const values: Record<string, number> = { A: entry.a ?? 0, X: entry.x ?? 0, Y: entry.y ?? 0, PC: entry.pc, SP: entry.sp ?? 0xff, FL: entry.flags ?? 0x20 };
           const block = Buffer.alloc(2 + registers.length * 4);
           block.writeUInt16LE(registers.length, 0);
           registers.forEach((meta, at) => {
@@ -649,101 +775,88 @@ export class ViceMockServer {
     return buffer;
   }
 
-  private encodeRegisterValues(): Buffer {
-    const entries: Buffer[] = [];
-    for (const meta of this.registerMetadata) {
-      const size = Math.max(1, Math.ceil(Math.min(meta.bits, 16) / 8));
-      const value = this.registerValues.get(meta.id) ?? 0;
-      const entryLength = 2 + size;
-      const entry = Buffer.alloc(entryLength);
-      entry[0] = size + 1;
-      entry[1] = meta.id & 0xff;
-      entry.writeUIntLE(value >>> 0, 2, size);
-      entries.push(entry);
-    }
-
-    const payloadLength = 2 + entries.reduce((sum, entry) => sum + entry.length, 0);
-    const payload = Buffer.alloc(payloadLength);
-    payload.writeUInt16LE(entries.length, 0);
-    let offset = 2;
-    for (const entry of entries) {
-      entry.copy(payload, offset);
-      offset += entry.length;
-    }
+  /** Register Info body: every item has size 3 (ID and a 16-bit value), as VICE sends it. */
+  private encodeRegisterValues(memspace = 0): Buffer {
+    const list = this.registerList(memspace);
+    const payload = Buffer.alloc(2 + list.length * 4);
+    payload.writeUInt16LE(list.length, 0);
+    list.forEach((meta, index) => {
+      const at = 2 + index * 4;
+      payload[at] = 3;
+      payload[at + 1] = meta.id;
+      payload.writeUInt16LE(this.registerValue(memspace, meta.id) & 0xffff, at + 2);
+    });
     return payload;
   }
 
-  private encodeRegisterMetadata(): Buffer {
+  private encodeRegisterMetadata(memspace = 0): Buffer {
     const entries: Buffer[] = [];
-    for (const meta of this.registerMetadata) {
+    for (const meta of this.registerList(memspace)) {
       const nameBytes = Buffer.from(meta.name, "utf8");
-      const entryLength = 4 + nameBytes.length;
-      const entry = Buffer.alloc(entryLength);
+      const entry = Buffer.alloc(4 + nameBytes.length);
       entry[0] = 3 + nameBytes.length;
-      entry[1] = meta.id & 0xff;
-      entry[2] = meta.bits & 0xff;
-      entry[3] = nameBytes.length & 0xff;
+      entry[1] = meta.id;
+      entry[2] = meta.bits;
+      entry[3] = nameBytes.length;
       nameBytes.copy(entry, 4);
       entries.push(entry);
     }
-
-    const payloadLength = 2 + entries.reduce((sum, entry) => sum + entry.length, 0);
-    const payload = Buffer.alloc(payloadLength);
-    payload.writeUInt16LE(entries.length, 0);
-    let offset = 2;
-    for (const entry of entries) {
-      entry.copy(payload, offset);
-      offset += entry.length;
-    }
-    return payload;
+    const count = Buffer.alloc(2);
+    count.writeUInt16LE(entries.length, 0);
+    return Buffer.concat([count, ...entries]);
   }
 
+  /**
+   * Display Get on a PAL x64sc 3.10: 504 x 312 indexed pixels. The border colour ($D020) fills the displayed area and the
+   * background colour ($D021) the 320 x 200 rectangle; screen characters are not drawn (the mock has no character ROM).
+   */
   private encodeDisplay(): Buffer {
-    const pixels = Buffer.alloc(64);
-    for (let i = 0; i < pixels.length; i += 1) pixels[i] = i & 0x0f;
+    const pixels = Buffer.alloc(DISPLAY_W * DISPLAY_H);
+    const border = this.memory[0xd020]! & 0x0f;
+    const background = this.memory[0xd021]! & 0x0f;
+    const fill = (rect: { x: number; y: number; w: number; h: number }, color: number) => {
+      for (let y = rect.y; y < rect.y + rect.h; y += 1) pixels.fill(color, y * DISPLAY_W + rect.x, y * DISPLAY_W + rect.x + rect.w);
+    };
+    fill(DISPLAY_AREA, border);
+    fill(DISPLAY_BG, background);
     const header = Buffer.alloc(17);
-    const pixelLength = Buffer.alloc(4);
-    header.writeUInt32LE(13, 0);
-    header.writeUInt16LE(320, 4);
-    header.writeUInt16LE(200, 6);
-    header.writeUInt16LE(0, 8);
-    header.writeUInt16LE(0, 10);
-    header.writeUInt16LE(320, 12);
-    header.writeUInt16LE(200, 14);
+    header.writeUInt32LE(13, 0); // FL: the fields DW to BP
+    header.writeUInt16LE(DISPLAY_W, 4);
+    header.writeUInt16LE(DISPLAY_H, 6);
+    header.writeUInt16LE(136, 8); // XO
+    header.writeUInt16LE(51, 10); // YO
+    header.writeUInt16LE(320, 12); // IW
+    header.writeUInt16LE(200, 14); // IH
     header[16] = 8;
+    const pixelLength = Buffer.alloc(4);
     pixelLength.writeUInt32LE(pixels.length, 0);
     // VICE 3.9/3.10 send a body of 4 + FL + BL bytes, which drops the last 4 pixel bytes.
     const full = Buffer.concat([header, pixelLength, pixels]);
-    return full.subarray(0, 4 + 13 + pixels.length);
+    return full.subarray(0, full.length - 4);
   }
 
-  private applyRegisterWrites(body: Buffer): void {
-    if (body.length < 3) {
-      return;
-    }
+  /** Applies the items of a Registers Set body; returns the error code (0 on success). Items before a failing one stay applied. */
+  private applyRegisterWrites(body: Buffer): number {
+    const memspace = body[0]!;
     const count = body.readUInt16LE(1);
+    if (body.length < 3 + 4 * count) return 0x80;
     let offset = 3;
-    for (let index = 0; index < count && offset < body.length; index += 1) {
+    for (let index = 0; index < count; index += 1) {
       const entrySize = body[offset] ?? 0;
-      const entryLength = entrySize + 1;
-      if (entryLength < 3 || offset + entryLength > body.length) {
-        break;
-      }
+      if (entrySize < 3 || offset + entrySize + 1 > body.length) return 0x80;
       const id = body[offset + 1] ?? 0;
-      const valueBytes = Math.max(0, entryLength - 2);
-      let value = 0;
-      if (valueBytes > 0) {
-        value = body.readUIntLE(offset + 2, Math.min(valueBytes, 4));
+      const meta = this.registerList(memspace).find((m) => m.id === id);
+      if (!meta || !meta.settable) return 0x01; // unknown register ID
+      const value = body.readUInt16LE(offset + 2);
+      // LIN and CYC are accepted but follow the raster and the clock, so a written value does not stay.
+      if (id !== 0x35 && id !== 0x36) {
+        const mask = meta.bits >= 16 ? 0xffff : (1 << meta.bits) - 1;
+        if (memspace === 0) this.registerValues.set(id, value & mask);
+        else this.driveRegisterValues.get(memspace)?.set(id, value & mask);
       }
-      const meta = this.registerMetadata.find((m) => m.id === id);
-      if (meta) {
-        const mask = meta.bits >= 31 ? 0xffffffff : (1 << meta.bits) - 1;
-        this.registerValues.set(id, value & mask);
-      } else {
-        this.registerValues.set(id, value);
-      }
-      offset += entryLength;
+      offset += entrySize + 1;
     }
+    return 0;
   }
 
   /** A machine reset keeps the monitor's checkpoints, as VICE does. */
@@ -757,9 +870,10 @@ export class ViceMockServer {
       this.nextCheckpointId = 1;
     }
     this.registerValues.clear();
-    for (const meta of this.registerMetadata) {
+    for (const meta of MAIN_CPU_REGISTERS) {
       this.registerValues.set(meta.id, 0);
     }
+    this.driveRegisterValues = new Map([1, 2, 3, 4].map((memspace) => [memspace, new Map(DRIVE_CPU_REGISTERS.map((meta) => [meta.id, 0]))]));
     this.joyportOutput = [0, 0];
   }
 
@@ -774,6 +888,8 @@ export class ViceMockServer {
     //   $002D-$002E  VARTAB  = $0803  (start of variables)
     //   $002F-$0030  ARYTAB  = $0803  (start of arrays)
     //   $0031-$0032  STREND  = $0803  (end of BASIC storage)
+    this.memory[0] = 0x2f; this.memory[1] = 0x37; // CPU port: data direction and default memory configuration
+    this.memory[0xd020] = 0xfe; this.memory[0xd021] = 0xf6; // border light blue, background blue, as after a KERNAL reset
     this.memory[0x2B] = 0x01; this.memory[0x2C] = 0x08;
     this.memory[0x2D] = 0x03; this.memory[0x2E] = 0x08;
     this.memory[0x2F] = 0x03; this.memory[0x30] = 0x08;
@@ -824,6 +940,7 @@ export class ViceMockServer {
       ["Sid6AddressStart", 54432],
       ["Sid7AddressStart", 54464],
       ["Sid8AddressStart", 54496],
+      ["JAMAction", 1],
       ["KernalName", "kernal-901227-03.bin"],
     ]);
   }

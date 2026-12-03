@@ -13,6 +13,7 @@ import {
   PLATFORM_RESOURCE_URI,
 } from "../../src/rag/resourceUris.js";
 import { listSkillResources, rewriteSkillPaths } from "../../src/mcp/skills.js";
+import { stripAssertionMarkers } from "../../src/assertionMarkers.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,7 +91,8 @@ export function registerMcpServerResourcesContentTests(withSharedMcpClient) {
           `expected file for ${uri} to exist at ${fullPath}`,
         );
         // D7: repository skill paths are served as their c64://skills URIs.
-        const fileText = rewriteSkillPaths(fs.readFileSync(fullPath, "utf8"));
+        // Served resources carry no assertion markers (<!-- A:XXX-000 -->).
+        const fileText = stripAssertionMarkers(rewriteSkillPaths(fs.readFileSync(fullPath, "utf8")));
         assert.equal(
           content.text,
           fileText,

@@ -50,7 +50,8 @@ async function withClient(body, serverOptions = {}) {
   }
 }
 
-const pcOf = async (client) => (await client.viceRegistersGet(0)).find((r) => r.id === 0).value;
+const PC_REGISTER_ID = 3; // x64sc 3.10 (and the mock): PC is register 3
+const pcOf = async (client) => (await client.viceRegistersGet(0)).find((r) => r.id === PC_REGISTER_ID).value;
 
 async function waitForState(client, args) {
   const logger = { debug() {}, info() {}, warn() {}, error() {} };

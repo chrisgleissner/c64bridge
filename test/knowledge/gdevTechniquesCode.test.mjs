@@ -4,13 +4,12 @@
 import assert from "#test/assert";
 import fs from "node:fs";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { findRomImage, gateRom } from "../helpers/knowledgeVice.mjs";
 import { assemble64tass, blockWith, codeBlocks, cpuWithPrg, have64tass, readDoc } from "./gdevSupport.mjs";
 
 const doc = readDoc("techniques.md");
 const noAsm = have64tass ? false : "64tass is required";
-const KERNAL = "/usr/local/share/vice/C64/kernal-901227-03.bin";
-const noRom = fs.existsSync(KERNAL) ? false : "VICE ROM images are not installed";
-const rom = () => fs.readFileSync(KERNAL);
+const rom = () => fs.readFileSync(findRomImage("C64/kernal-901227-03.bin"));
 const rbytes = (addr, n) => Array.from(rom().subarray(addr - 0xe000, addr - 0xe000 + n));
 
 // --- derived timing numbers (calc) ---------------------------------------------------------------------------
@@ -43,7 +42,7 @@ knowledgeTest(["GDEV-021"], "no documented 6502 instruction takes more than 7 cy
 
 // --- ROM facts ------------------------------------------------------------------------------------------------
 knowledgeTest(["GDEV-010", "GDEV-011", "GDEV-012"], "KERNAL 901227-03: IRQ entry jumps through $0314; $EA31 acknowledges CIA 1 at $EA7E, $EA81 only restores registers", (t) => {
-  if (noRom) return t.skip(noRom);
+  if (!gateRom(t)) return;
   assert.deepEqual(rbytes(0xff58, 3), [0x6c, 0x14, 0x03], "JMP ($0314) at $FF58");
   assert.deepEqual(rbytes(0xea31, 3), [0x20, 0xea, 0xff], "JSR $FFEA (clock) at $EA31");
   assert.deepEqual(rbytes(0xea7b, 11), [0x20, 0x87, 0xea, 0xad, 0x0d, 0xdc, 0x68, 0xa8, 0x68, 0xaa, 0x68], "JSR $EA87 (keyboard), LDA $DC0D, PLA TAY PLA TAX PLA");
@@ -52,7 +51,7 @@ knowledgeTest(["GDEV-010", "GDEV-011", "GDEV-012"], "KERNAL 901227-03: IRQ entry
 });
 
 knowledgeTest(["GDEV-062", "GDEV-063", "GDEV-081", "TCH-036"], "KERNAL 901227-03: $CB is set to 64 by the keyboard scan, GETIN jumps through $032A, $02A6 is a copy of $D019 bit 0 taken at raster line 0", (t) => {
-  if (noRom) return t.skip(noRom);
+  if (!gateRom(t)) return;
   assert.deepEqual(rbytes(0xea8c, 4), [0xa0, 0x40, 0x84, 0xcb], "LDY #$40, STY $CB at $EA8C");
   assert.deepEqual(rbytes(0xffe4, 3), [0x6c, 0x2a, 0x03], "GETIN: JMP ($032A)");
   assert.deepEqual(rbytes(0xff5e, 12), [0xad, 0x12, 0xd0, 0xd0, 0xfb, 0xad, 0x19, 0xd0, 0x29, 0x01, 0x8d, 0xa6], "wait for raster 0, LDA $D019, AND #1, STA $02A6");

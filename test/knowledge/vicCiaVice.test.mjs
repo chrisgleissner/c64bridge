@@ -1,18 +1,17 @@
 // VICE x64sc 3.10 experiments (no display; each program stashes its results into a REU image, see test/helpers/viceProgram.mjs):
 // VIC-II registers (unused bits, mirrors, collision and interrupt latches), $D018 and CHR$(14)/CHR$(142), PETSCII to screen codes,
 // frame length and raster range for PAL/NTSC/old NTSC, CIA 1 ICR read-clears and mask writes, TOD hour latch, DOS status texts of the
-// 1541 ROM in a true-drive VICE. Tests skip when VICE is not installed.
+// 1541 ROM in a true-drive VICE. Gating (x64sc, ROM images, c1541, KNOWLEDGE_VICE) is in test/helpers/knowledgeVice.mjs.
 import assert from "#test/assert";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { knowledgeTest } from "../helpers/knowledge.mjs";
-import { runViceProgram, viceAvailable } from "../helpers/viceProgram.mjs";
+import { viceKnowledgeTest } from "../helpers/knowledgeVice.mjs";
+import { runViceProgram } from "../helpers/viceProgram.mjs";
 import * as P from "../helpers/viceVicCiaPrograms.mjs";
 import { fx } from "./vicIoSupport.mjs";
 
-const noVice = viceAvailable() ? null : "x64sc not installed";
 const vice = fx("vice-3.10-vic-cia.json");
 const kernal = fx("kernal-petscii-keyboard.json");
 const dos = fx("dos1541-errors.json");
@@ -20,8 +19,7 @@ const dos = fx("dos1541-errors.json");
 let regs;
 const regsRun = () => (regs ??= runViceProgram({ source: P.vicRegistersProgram, resultAddress: "$c000", resultLength: P.vicRegistersResultLength }).result);
 
-knowledgeTest(["VIC-033", "VIC-034", "VIC-035", "VIC-036", "VIC-099", "VIC-100"], "VICE: unused VIC-II register bits read 1, $d02f-$d03f read $ff, registers repeat every $40, $d01e is cleared by a read, $d019 latch bits are cleared by writing 1 and bit 7 follows the enabled sources", (t) => {
-  if (noVice) return t.skip(noVice);
+viceKnowledgeTest(["VIC-033", "VIC-034", "VIC-035", "VIC-036", "VIC-099", "VIC-100"], "VICE: unused VIC-II register bits read 1, $d02f-$d03f read $ff, registers repeat every $40, $d01e is cleared by a read, $d019 latch bits are cleared by writing 1 and bit 7 follows the enabled sources", {}, () => {
   const r = regsRun();
   for (let i = 0; i < 0x40; i++) {
     const m = vice.vicRegisterUnusedMask[i];
@@ -39,21 +37,18 @@ knowledgeTest(["VIC-033", "VIC-034", "VIC-035", "VIC-036", "VIC-099", "VIC-100"]
   assert.notEqual(r[0x51], r[0x52]);
 });
 
-knowledgeTest(["VIC-017", "VIC-018", "VIC-019"], "VICE: $D018 reads $15 after reset, $17 after CHR$(14), $15 after CHR$(142)", (t) => {
-  if (noVice) return t.skip(noVice);
+viceKnowledgeTest(["VIC-017", "VIC-018", "VIC-019"], "VICE: $D018 reads $15 after reset, $17 after CHR$(14), $15 after CHR$(142)", {}, () => {
   const r = regsRun();
   assert.deepEqual([r[0x60], r[0x61], r[0x62]], [0x15, 0x17, 0x15]);
 });
 
-knowledgeTest(["PET-007", "PET-008", "PET-009", "PET-010", "PET-011", "PET-012", "PET-013", "PET-014"], "VICE: PETSCII codes $20-$7F and $A0-$FF printed with CHROUT land as the screen codes of the KERNAL fixture", (t) => {
-  if (noVice) return t.skip(noVice);
+viceKnowledgeTest(["PET-007", "PET-008", "PET-009", "PET-010", "PET-011", "PET-012", "PET-013", "PET-014"], "VICE: PETSCII codes $20-$7F and $A0-$FF printed with CHROUT land as the screen codes of the KERNAL fixture", {}, () => {
   const r = regsRun();
   const codes = [...Array.from({ length: 96 }, (_, i) => 0x20 + i), ...Array.from({ length: 96 }, (_, i) => 0xa0 + i)];
   codes.forEach((c, i) => assert.equal(r[0x100 + i], kernal.petsciiToScreen[c].plainScreen, `PETSCII $${c.toString(16)}`));
 });
 
-knowledgeTest(["VIC-045", "VIC-046", "VIC-047", "VIC-037", "VIC-001"], "VICE: 50 frames take lines x cycles x 50 cycles and the highest raster line is 311 (PAL), 262 (NTSC) or 261 (old NTSC)", (t) => {
-  if (noVice) return t.skip(noVice);
+viceKnowledgeTest(["VIC-045", "VIC-046", "VIC-047", "VIC-037", "VIC-001"], "VICE: 50 frames take lines x cycles x 50 cycles and the highest raster line is 311 (PAL), 262 (NTSC) or 261 (old NTSC)", {}, () => {
   const cases = [["pal", 63, 312], ["ntsc", 65, 263], ["ntscold", 64, 262]];
   for (const [video, cpl, lines] of cases) {
     const { result: r } = runViceProgram({ source: P.frameProgram, resultAddress: "$c000", resultLength: P.frameResultLength, video });
@@ -64,8 +59,7 @@ knowledgeTest(["VIC-045", "VIC-046", "VIC-047", "VIC-037", "VIC-001"], "VICE: 50
   }
 });
 
-knowledgeTest(["CIA-020", "CIA-043", "CIA-055", "CIA-054", "CIA-048", "VIC-010"], "VICE: CIA1 ICR read clears the flags, bit 7 appears only with the mask bit set, a write with bit 7 clear removes the mask, a one-shot timer stops, a TOD hour read freezes the registers until tenths are read, $DD00 bits 1-0 are %11", (t) => {
-  if (noVice) return t.skip(noVice);
+viceKnowledgeTest(["CIA-020", "CIA-043", "CIA-055", "CIA-054", "CIA-048", "VIC-010"], "VICE: CIA1 ICR read clears the flags, bit 7 appears only with the mask bit set, a write with bit 7 clear removes the mask, a one-shot timer stops, a TOD hour read freezes the registers until tenths are read, $DD00 bits 1-0 are %11", {}, () => {
   const { result: r } = runViceProgram({ source: P.ciaProgram, resultAddress: "$c000", resultLength: P.ciaResultLength });
   assert.equal(r[0], 0x01, "no mask: flag only"); assert.equal(r[1], 0x00, "second read is clear");
   assert.equal(r[2] & 0x09, 0x08, "one-shot: start bit cleared, one-shot bit kept");
@@ -76,9 +70,7 @@ knowledgeTest(["CIA-020", "CIA-043", "CIA-055", "CIA-054", "CIA-048", "VIC-010"]
   assert.equal(r[12] & 3, 3);
 });
 
-knowledgeTest(["DRV-035", "DRV-036", "DRV-037", "DRV-042", "DRV-043", "DRV-038", "DRV-056", "DRV-026", "DRV-027"], "VICE true drive with the 1541 ROM: status texts of the DOS equal the ROM table (power-up 73, I0, syntax error, file not found, scratch, UI0, read error without a disk)", (t) => {
-  if (noVice) return t.skip(noVice);
-  if (spawnSync("c1541", ["-version"]).error) return t.skip("c1541 not installed");
+viceKnowledgeTest(["DRV-035", "DRV-036", "DRV-037", "DRV-042", "DRV-043", "DRV-038", "DRV-056", "DRV-026", "DRV-027"], "VICE true drive with the 1541 ROM: status texts of the DOS equal the ROM table (power-up 73, I0, syntax error, file not found, scratch, UI0, read error without a disk)", { tools: ["c1541"] }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drv-vice-"));
   try {
     const d64 = path.join(dir, "t.d64");

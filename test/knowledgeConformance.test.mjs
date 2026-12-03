@@ -126,6 +126,7 @@ test("scanners: markers outside code, other comments ignored, suffix IDs", () =>
   assert.deepEqual(s.markers.map((m) => m.id), ["UCI-011", "UCI-012b"]);
   assert.deepEqual(s.errors, []);
   assert.deepEqual(scanTestSource('knowledgeTest("KRN-012", "t", f); // A:KRN-013').map((x) => x.id).sort(), ["KRN-012", "KRN-013"]);
+  assert.deepEqual(scanTestSource('viceKnowledgeTest(["MON-006", "MON-007"], "t", {}, f);').map((x) => x.id).sort(), ["MON-006", "MON-007"]);
   assert.deepEqual(findUris("(c64://a/b). `c64://x/<name>` c64://").map((u) => u.uri), ["c64://a/b", "c64://x/<name>"]);
   assert.deepEqual(findRelativeLinks("[a](x.md#h) [b](http://e) [c](#d)").map((l) => l.target), ["x.md"]);
   assert.equal(parseTsv(HEADER + "A-1\tm\n").rows.length, 1);

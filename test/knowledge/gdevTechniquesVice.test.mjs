@@ -1,10 +1,9 @@
 // VICE 3.10 experiments for data/gamedev/techniques.md (domain GDEV). One program per video model assembles
-// code taken from the document, runs it in x64sc and returns what it measured. Skipped without x64sc/64tass.
+// code taken from the document, runs it in x64sc and returns what it measured. Gating (x64sc, ROM images, 64tass, KNOWLEDGE_VICE) is in test/helpers/knowledgeVice.mjs.
 import assert from "#test/assert";
-import { knowledgeTest } from "../helpers/knowledge.mjs";
-import { assemble64tass, blockWith, have64tass, haveVice, readDoc, runVice } from "./gdevSupport.mjs";
+import { viceKnowledgeTest } from "../helpers/knowledgeVice.mjs";
+import { assemble64tass, blockWith, readDoc, runVice } from "./gdevSupport.mjs";
 
-const skip = !(have64tass && haveVice) ? "x64sc and 64tass are required" : false;
 const doc = readDoc("techniques.md");
 
 const TIMERS = `
@@ -148,16 +147,14 @@ const MODELS = [
   { arg: "-ntscold", cycles: 64, lines: 262, pal: 0 },
 ];
 
-knowledgeTest(["GDEV-001", "GDEV-002", "GDEV-003", "GDEV-004"], "the document's raster IRQ setup (hardware vectors, KERNAL off, chain) runs once per frame: cycles per frame of each VICE video model", async (t) => {
-  if (skip) return t.skip(skip);
+viceKnowledgeTest(["GDEV-001", "GDEV-002", "GDEV-003", "GDEV-004"], "the document's raster IRQ setup (hardware vectors, KERNAL off, chain) runs once per frame: cycles per frame of each VICE video model", { tools: ["64tass"] }, async () => {
   for (const m of MODELS) {
     const r = await measure(m.arg);
     assert.ok(Math.abs(r.period - m.cycles * m.lines) < 1.5, `${m.arg}: period ${r.period}, expected ${m.cycles * m.lines}`);
   }
 });
 
-knowledgeTest(["GDEV-005", "GDEV-082"], "PAL/NTSC detection: the document's raster routine, the KERNAL flag $02A6 and the highest raster line agree in VICE", async (t) => {
-  if (skip) return t.skip(skip);
+viceKnowledgeTest(["GDEV-005", "GDEV-082"], "PAL/NTSC detection: the document's raster routine, the KERNAL flag $02A6 and the highest raster line agree in VICE", { tools: ["64tass"] }, async () => {
   for (const m of MODELS) {
     const r = await measure(m.arg);
     assert.equal(r.detect, m.pal, `${m.arg}: detect routine`);
@@ -166,13 +163,11 @@ knowledgeTest(["GDEV-005", "GDEV-082"], "PAL/NTSC detection: the document's rast
   }
 });
 
-knowledgeTest(["GDEV-007"], "the speed probe of the document returns 4 at 1 MHz in VICE 3.10 (PAL, NTSC and old NTSC)", async (t) => {
-  if (skip) return t.skip(skip);
+viceKnowledgeTest(["GDEV-007"], "the speed probe of the document returns 4 at 1 MHz in VICE 3.10 (PAL, NTSC and old NTSC)", { tools: ["64tass"] }, async () => {
   for (const m of MODELS) assert.equal((await measure(m.arg)).speed, 4, m.arg);
 });
 
-knowledgeTest(["GDEV-086"], "$D030 and $D031 read $FF in VICE (unused VIC-II addresses), so $FF from $D031 means no Ultimate turbo registers", async (t) => {
-  if (skip) return t.skip(skip);
+viceKnowledgeTest(["GDEV-086"], "$D030 and $D031 read $FF in VICE (unused VIC-II addresses), so $FF from $D031 means no Ultimate turbo registers", { tools: ["64tass"] }, async () => {
   const r = await measure("-pal");
   assert.equal(r.d031, 0xff);
   assert.equal(r.d030, 0xff);

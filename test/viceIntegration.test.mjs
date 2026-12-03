@@ -166,30 +166,32 @@ test("ViceClient integrates with the VICE mock server for debugger and resource 
   assert.equal(checkpoints[0].id, created.id);
 
   await session.client.checkpointToggle(created.id, false);
-  await session.client.checkpointSetCondition(created.id, "A == #$01");
+  await session.client.checkpointSetCondition(created.id, "A == $01");
   const toggled = await session.client.checkpointGet(created.id);
   assert.equal(toggled.enabled, false);
   assert.equal(toggled.hasCondition, true);
 
   const metadata = await session.client.registersAvailable();
   assert.ok(metadata.some((entry) => entry.name === "PC"));
+  const pcId = metadata.find((entry) => entry.name === "PC").id; // register IDs are machine specific: resolve them by name
+  const aId = metadata.find((entry) => entry.name === "A").id;
   const registersBefore = await session.client.registersGet();
-  assert.ok(registersBefore.some((entry) => entry.id === 0));
+  assert.ok(registersBefore.some((entry) => entry.id === pcId));
 
   const registersAfter = await session.client.registersSet([
-    { id: 0, value: 0x1234 },
+    { id: pcId, value: 0x1234 },
     { name: "A", value: 0x56 },
   ], { metadata });
-  assert.equal(registersAfter.find((entry) => entry.id === 0)?.value, 0x1234);
-  assert.equal(registersAfter.find((entry) => entry.id === 1)?.value, 0x56);
+  assert.equal(registersAfter.find((entry) => entry.id === pcId)?.value, 0x1234);
+  assert.equal(registersAfter.find((entry) => entry.id === aId)?.value, 0x56);
 
   await session.client.stepInstructions(2, { stepOver: true });
   await session.client.stepReturn();
 
-  const display = await session.client.displayGet({ alternateCanvas: true, format: 1 });
-  assert.equal(display.debugWidth, 320);
-  assert.equal(display.debugHeight, 200);
-  assert.equal(display.pixels.length, 64);
+  const display = await session.client.displayGet({ alternateCanvas: true });
+  assert.equal(display.debugWidth, 504); // x64sc 3.10 PAL display buffer
+  assert.equal(display.debugHeight, 312);
+  assert.equal(display.pixels.length, 504 * 312);
 
   await session.client.resourceSet("Drive8Type", 1581);
   await session.client.resourceSet("KernalName", "custom.bin");

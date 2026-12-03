@@ -1,18 +1,14 @@
 // Documented BASIC behaviour observed in VICE 3.10 (x64sc, KERNAL 901227-03, BASIC 901226-01): limits, error messages,
 // memory layout of programs, variables and arrays, and the examples of data/basic/basic-spec.md and basic-pitfalls.md.
-// One emulator serves all tests of this file. The tests skip when x64sc (and Xvfb when there is no display) is missing,
-// or when KNOWLEDGE_VICE=0. Local runs: flock /tmp/c64bridge-knowledge-vice.lock node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs
-import { spawn, spawnSync } from "node:child_process";
+// One emulator serves all tests of this file. Gating (x64sc, ROM images, a display or xvfb-run, KNOWLEDGE_VICE) and the lock
+// are in test/helpers/knowledgeVice.mjs. Local run: node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs
+import { spawn } from "node:child_process";
 import net from "node:net";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { VICE_DRIVE_ARGS, acquireViceLock, gateVice, viceCommand } from "../helpers/knowledgeVice.mjs";
 import { ViceClient } from "../../src/vice/viceClient.js";
-
-const VICE = process.env.VICE_BINARY || "x64sc";
-const has = (cmd) => spawnSync("sh", ["-c", `command -v ${cmd}`], { stdio: "ignore" }).status === 0;
-const useXvfb = !process.env.DISPLAY;
-const unavailable = process.env.KNOWLEDGE_VICE === "0" ? "KNOWLEDGE_VICE=0" : !has(VICE) ? `${VICE} is not installed` : useXvfb && !has("xvfb-run") ? "no display and no xvfb-run" : null;
 
 const SCREEN = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[£]↑← !\"#$%&'()*+,-./0123456789:;<=>?";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,12 +22,15 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 let sessionPromise;
-/** Starts the emulator on first use; every later test shares it. */
-function session() {
+let releaseLock;
+/** Starts the emulator on first use (holding the VICE lock until stop()); every later test shares it. */
+function session(vice) {
   sessionPromise ??= (async () => {
+    releaseLock = await acquireViceLock();
     const port = await freePort();
-    const args = ["-default", "-binarymonitor", "-binarymonitoraddress", `127.0.0.1:${port}`, "-sounddev", "dummy", "-warp", "+confirmonexit"];
-    const child = useXvfb ? spawn("xvfb-run", ["-a", VICE, ...args], { stdio: "ignore", detached: true }) : spawn(VICE, args, { stdio: "ignore", detached: true });
+    const args = ["-default", ...VICE_DRIVE_ARGS, "-binarymonitor", "-binarymonitoraddress", `127.0.0.1:${port}`, "-sounddev", "dummy", "-warp", "+confirmonexit"];
+    const launch = viceCommand(vice, args, { lock: false });
+    const child = spawn(launch.command, launch.args, { stdio: "ignore", detached: true, env: launch.env });
     const client = new ViceClient();
     let connected = false;
     for (let i = 0; i < 60 && !connected; i++) {
@@ -73,7 +72,7 @@ function session() {
         await s.type("PRINT CHR$(147)\r");
         return (await s.type(`${run}\r`)).filter(Boolean);
       },
-      async stop() { try { await client.quit(); } catch { /* already gone */ } try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } },
+      async stop() { try { await client.quit(); } catch { /* already gone */ } try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } releaseLock?.(); },
     };
     // wait for the power-up banner
     for (let i = 0; i < 100; i++) { await s.resume(); await sleep(150); const r = await s.rows(); if (r.includes("READY.")) { s.banner = r; await s.resume(); break; } }
@@ -82,10 +81,11 @@ function session() {
   })();
   return sessionPromise;
 }
-/** Wraps a test body: skips when VICE cannot run, otherwise passes the shared emulator session. */
+/** Wraps a test body: skips (or fails under KNOWLEDGE_VICE=1) when VICE cannot run, otherwise passes the shared emulator session. */
 const vice = (fn) => async (t) => {
-  if (unavailable) return t.skip(unavailable);
-  return fn(await session());
+  const available = gateVice(t, { display: true });
+  if (!available) return;
+  return fn(await session(available));
 };
 const joined = (rows) => rows.join("\n");
 
@@ -228,6 +228,6 @@ knowledgeTest(["BAS-030", "BAS-031", "BAS-032", "BAS-034", "BAS-037", "BAS-038",
 }));
 
 test("shut down the shared VICE", async () => {
-  if (unavailable || !sessionPromise) return;
-  await (await sessionPromise).stop();
+  if (!sessionPromise) return;
+  try { await (await sessionPromise).stop(); } finally { releaseLock?.(); }
 });

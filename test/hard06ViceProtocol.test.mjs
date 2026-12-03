@@ -374,7 +374,8 @@ test("DEVICE-4 a keyboard feed that nothing consumes stops waiting after the buf
 test("VICE-10 client methods: version, banks, bank read, snapshot dump and undump against the mock", async () => {
   await withMock(async (client) => {
     assert.deepEqual(await client.versionInfo(), { version: "3.10.0.0", svnRevision: 0 });
-    assert.deepEqual(await client.banksAvailable(), [{ id: 0, name: "default" }, { id: 1, name: "ram" }]);
+    // The bank list of x64sc 3.10 (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json); "default" and "cpu" share ID 0.
+    assert.deepEqual(await client.banksAvailable(), [{ id: 0, name: "default" }, { id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }, { id: 4, name: "cart" }]);
     await client.memSet(0xa000, Buffer.from([1, 2, 3]));
     const sent = [];
     const send = client.send.bind(client);

@@ -142,7 +142,7 @@ export function scanTestSource(text) {
   lines.forEach((l, i) => {
     for (const m of l.matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) out.push({ id: m[1], line: i + 1, title: title(i) });
   });
-  for (const m of text.matchAll(/\bknowledgeTest\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/g)) {
+  for (const m of text.matchAll(/\b(?:knowledgeTest|viceKnowledgeTest)\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/g)) {
     const line = text.slice(0, m.index).split("\n").length;
     for (const idm of m[1].matchAll(/[A-Z]+-\d{3}[a-z]?/g)) out.push({ id: idm[0], line, title: title(line - 1) });
   }

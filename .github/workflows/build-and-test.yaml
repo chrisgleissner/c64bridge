@@ -37,9 +37,23 @@ jobs:
         run: bun install --frozen-lockfile --omit=optional
       - name: Build project
         run: bun run build
+      - name: Install C64 ROM images for VICE
+        # The Ubuntu x64sc package has no ROM images. Each image is checked against the SHA-256 in doc/knowledge/sources.md.
+        run: node scripts/fetch-vice-roms.mjs
+      - name: Run knowledge VICE experiments
+        # KNOWLEDGE_VICE=1: a missing x64sc, ROM image or display fails these tests instead of skipping them.
+        env:
+          CI: "1"
+          KNOWLEDGE_VICE: "1"
+          FORCE_XVFB: "1"
+          VICE_VISIBLE: "false"
+        run: node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs
+        # test/knowledge/gdevTechniquesVice.test.mjs needs 64tass; add it to this list once the mcp-builder image contains 64tass (apt-packages.txt).
       - name: Run matrix coverage
         env:
           CI: "1"
+          # The knowledge VICE experiments run in their own step above.
+          KNOWLEDGE_VICE: "0"
           FORCE_XVFB: "1"
           VICE_VISIBLE: "false"
           VICE_WARP: "true"
