@@ -2,7 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
-import { loadContext, parseTsv, runCheck, scanMarkdown, scanTestSource, findUris, findRelativeLinks, computeStatus, caseAssertionIds, checkRagIndex, ciViceTestsFromWorkflow, REPO } from "../scripts/knowledge.mjs";
+import { loadContext, parseTsv, runCheck, scanMarkdown, scanTestSource, findUris, findRelativeLinks, computeStatus, caseAssertionIds, checkRagIndex, ciViceTestsFromWorkflow, packageMatches, REPO } from "../scripts/knowledge.mjs";
 import { computeVerdicts, idsOf, idsWithoutCheck } from "../scripts/hil/knowledge/verdicts.mjs";
 import { viceVersionProblem } from "./helpers/knowledgeVice.mjs";
 
@@ -12,7 +12,7 @@ const SOURCES = [
   "## Source code", "| Code | Source | Revision |", "|---|---|---|", "| `1541U` | fw | abc |",
   "## ROM images", "| Code | Image | SHA-256 |", "|---|---|---|", "| `KERNAL-03` | k | `" + "a".repeat(64) + "` |",
   "## Publications", "| Code | Pub | Id |", "|---|---|---|", "| `PRG` | prg | p |",
-  "## Firmware builds", "| Label | Device | Meaning |", "|---|---|---|", "| `u64@ea0ec543` | U64 | build |", "| `c64u@1.2.1` | C64U | release |",
+  "## Firmware builds", "| Label | Device | Meaning |", "|---|---|---|", "| `u64@ea0ec543` | U64 | build |", "| `c64u@1.2.1` | C64U | release |", "| `u64@3.15a` | U64 | release |", "| `u64@3.15a-reported` | U64 | reported |",
 ].join("\n");
 
 /** A consistent in-memory repository; each test overrides one part to violate one rule. */
@@ -75,7 +75,7 @@ test("check: invalid method, targets, date and evidence", () => {
 test("check: ledger and hil evidence must exist", () => {
   expectError(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2020-01-01T00:00Z\t2026-12-03 u64 3.15a\t"]) }), /no row with ts/);
   expectError(repo({ registry: reg(["UCI-001\tphysical\tu64\thil:knowledge/uci-identify\t2026-12-03 u64 3.15a\t"]) }), /no HIL case "uci-identify"/);
-  assert.deepEqual(messages(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2026-12-03T14:05Z ; hil:knowledge/x\t2026-12-03 u64 3.15a/1.50\t"]), hilCases: new Set(["x"]), ledgerRows: [{ ts: "2026-12-03T14:05Z", assertions: ["UCI-001"] }] })), []);
+  assert.deepEqual(messages(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2026-12-03T14:05Z ; hil:knowledge/x\t2026-12-03 u64 3.15a/1.50\t"]), hilCases: new Set(["x"]), ledgerRows: [{ ts: "2026-12-03T14:05Z", assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" } }] })), []);
 });
 
 test("check: physical row without firmware", () => {
@@ -130,7 +130,7 @@ test("scanners: markers outside code, other comments ignored, suffix IDs", () =>
   const s = scanMarkdown("a <!-- A:UCI-011 A:UCI-012b -->\n`<!-- A:UCI-013 -->`\n```\n<!-- A:UCI-014 -->\n```\n<!-- note -->\n");
   assert.deepEqual(s.markers.map((m) => m.id), ["UCI-011", "UCI-012b"]);
   assert.deepEqual(s.errors, []);
-  assert.deepEqual(scanTestSource('knowledgeTest("KRN-012", "t", f); // A:KRN-013').map((x) => x.id).sort(), ["KRN-012", "KRN-013"]);
+  assert.deepEqual(scanTestSource('knowledgeTest("KRN-012", "t", f); // A:KRN-013').map((x) => x.id).sort(), ["KRN-012"]);
   assert.deepEqual(scanTestSource('viceKnowledgeTest(["MON-006", "MON-007"], "t", {}, f);').map((x) => x.id).sort(), ["MON-006", "MON-007"]);
   assert.deepEqual(findUris("(c64://a/b). `c64://x/<name>` c64://").map((u) => u.uri), ["c64://a/b", "c64://x/<name>"]);
   assert.deepEqual(findRelativeLinks("[a](x.md#h) [b](http://e) [c](#d)").map((l) => l.target), ["x.md"]);
@@ -153,7 +153,7 @@ test("status: stale physical rows and device version mismatch", () => {
 
 test("status: the build commit decides when the version string is the same", () => {
   // The bench U64 reports 3.15a from master commit ea0ec5432; a stock 3.15a device has another commit.
-  const u64row = { ts: "2026-12-03T14:05Z", assertions: ["UCI-001"], product: "Ultimate 64 Elite", firmware: "3.15a", git_commit_hash: "ea0ec5432", core: "1.50" };
+  const u64row = { ts: "2026-12-03T14:05Z", assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "Ultimate 64 Elite", firmware: "3.15a", git_commit_hash: "ea0ec5432", core: "1.50" };
   const ctx = repo({ registry: reg(["UCI-001\tphysical\tu64@ea0ec543\tledger:2026-12-03T14:05Z\t2026-12-03 u64 ea0ec543/1.50\t"]), ledgerRows: [u64row] });
   assert.deepEqual(messages(ctx), []);
   const { model } = runCheck(ctx);
@@ -172,7 +172,7 @@ test("status: a measurement without retained evidence is reported", () => {
   const ctx = repo({ registry: reg(["UCI-001\tphysical\tu64\tlegacy:2026-11-20\t2026-11-20 u64 3.15a/1.50\t"]) });
   assert.deepEqual(messages(ctx), []);
   const s = computeStatus(ctx, runCheck(ctx).model, { today: "2026-12-03", staleDays: 180 });
-  assert.ok(s.stale[0].reasons[0].includes("no retained evidence"));
+  assert.ok(s.stale[0].reasons[0].includes("legacy evidence without a cited ledger row of verdict pass"), JSON.stringify(s.stale));
 });
 
 test("check: git, calc and legacy evidence codes and firmware-qualified targets", () => {
@@ -190,9 +190,9 @@ test("check: inventory dispositions come from the documented set", () => {
 });
 
 // ---------- evidence codes tied to the ID (review cycle 1, finding 5) ----------
-const LEDGER_U64 = { ts: "2026-12-03T17:00:00Z", assertions: ["UCI-001"], product: "Ultimate 64 Elite", firmware: "3.15a", git_commit_hash: "ea0ec5432", core: "1.50", fpga: "126" };
-const LEDGER_C64U = { ts: "2026-12-03T17:10:00Z", assertions: ["UCI-001"], product: "C64 Ultimate", firmware: "1.2.1", git_commit_hash: "3811a3e2", core: "1.50", fpga: "126" };
-const LEDGER_VICE = { ts: "2026-12-03T17:20:00Z", assertions: ["UCI-001"], product: "VICE x64sc", firmware: "3.10.0.0" };
+const LEDGER_U64 = { ts: "2026-12-03T17:00:00Z", assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "Ultimate 64 Elite", firmware: "3.15a", git_commit_hash: "ea0ec5432", core: "1.50", fpga: "126" };
+const LEDGER_C64U = { ts: "2026-12-03T17:10:00Z", assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "C64 Ultimate", firmware: "1.2.1", git_commit_hash: "3811a3e2", core: "1.50", fpga: "126" };
+const LEDGER_VICE = { ts: "2026-12-03T17:20:00Z", assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "VICE x64sc", firmware: "3.10.0.0" };
 const withLedger = (rows, registryRows, over = {}) => repo({ registry: reg(registryRows), ledgerRows: rows, ledgerTs: new Set(rows.map((r) => r.ts)), ...over });
 
 test("check: a ledger: code must cite a row that lists the ID, with verdict pass when the row has verdicts", () => {
@@ -208,7 +208,7 @@ test("check: a ledger: code must cite a row that lists the ID, with verdict pass
 });
 
 test("check: a hil: code must name a case whose assertions list the ID", () => {
-  const ctx = (ids) => repo({ registry: reg(["UCI-001\tphysical\tu64\thil:knowledge/x\t2026-12-03 u64 3.15a-reported\t"]), hilCases: new Set(["x"]), hilCaseAssertions: new Map([["x", ids]]) });
+  const ctx = (ids) => repo({ registry: reg(["UCI-001\tphysical\tu64\thil:knowledge/x ; legacy:2026-12-03\t2026-12-03 u64 3.15a-reported\t"]), hilCases: new Set(["x"]), hilCaseAssertions: new Map([["x", ids]]) });
   expectError(ctx(["UCI-002"]), /case x does not list UCI-001 in its assertions/);
   assert.deepEqual(messages(ctx(["UCI-001"])), []);
   assert.deepEqual(caseAssertionIds('export default {\n  assertions: ["A:UCI-001", "A:UCI-054b"],\n  targets: ["u64"],'), ["UCI-001", "UCI-054b"]);
@@ -353,4 +353,147 @@ test("the committed RAG index serves no assertion markers", () => {
     const marked = (data.records ?? data.entries ?? data).filter((r) => /<!--\s*A:[A-Z]+-\d+[a-z]?\s*-->/.test(r.text ?? "")).map((r) => r.sourcePath);
     assert.deepEqual(marked, [], `embeddings_${name}.json holds marked chunks of ${[...new Set(marked)].join(", ")}`);
   }
+});
+
+// ---------- review cycle 2 (infrastructure) ----------
+test("check: a ledger: code that cites a row without per-ID verdicts is refused; legacy:DATE@ts is the form for it", () => {
+  // Review cycle 2, finding 1: a verdict-free row whose result is fail passed as full evidence.
+  const old = { ...LEDGER_U64, verdicts: undefined, result: "fail" };
+  expectError(withLedger([old], [`UCI-001\tphysical\tu64\tledger:${old.ts}\t2026-12-03 u64 3.15a-reported\t`]), /has no per-ID verdicts; cite it as legacy:2026-12-03@2026-12-03T17:00:00Z/);
+  assert.deepEqual(messages(withLedger([old], [`UCI-001\tphysical\tu64\tlegacy:2026-12-03@${old.ts}\t2026-12-03 u64 3.15a-reported\t`])), []);
+  // A row whose configuration differed after the run is no verdict either (finding 9).
+  const differs = { ...LEDGER_U64, verdicts: { "UCI-001": "pass" }, configDiffers: ["C64 and Cartridge Settings/Turbo: 1 -> 2"] };
+  expectError(withLedger([differs], [`UCI-001\tphysical\tu64\tledger:${differs.ts}\t2026-12-03 u64 3.15a-reported\t`]), /configuration differed after that run/);
+});
+
+test("status: every row with legacy: evidence is listed, whatever its method, until a cited pass row covers each target", () => {
+  const ids = (ctx) => computeStatus(ctx, runCheck(ctx).model, { today: "2026-12-04", staleDays: 180 }).stale.map((x) => x.id);
+  const old = { ...LEDGER_U64, assertions: ["UCI-002"], verdicts: undefined };
+  // legacy:DATE@ts on a physical row (finding 2: none of the 11 such rows was listed).
+  assert.deepEqual(ids(withLedger([old], [`UCI-001\tphysical\tu64\tlegacy:2026-12-03@${old.ts}\t2026-12-03 u64 3.15a-reported\t`])), ["UCI-001"]);
+  // emulator, test, source and reference rows with a legacy: code.
+  for (const [m, ev] of [["emulator", "legacy:2026-11-30"], ["source", "src:1541U:a.cc:1 ; legacy:2026-11-30"], ["reference", "ref:PRG:p.1 ; legacy:2026-11-30"]])
+    assert.deepEqual(ids(withLedger([], [`UCI-001\t${m}\tu64\t${ev}\t2026-12-03\t`])), ["UCI-001"], m);
+  // A cited pass row of each target ends the listing; a pass row of another target does not.
+  const pass = { ...LEDGER_U64, verdicts: { "UCI-001": "pass" } };
+  assert.deepEqual(ids(withLedger([pass], [`UCI-001\temulator\tu64\tlegacy:2026-11-30 ; ledger:${pass.ts}\t2026-12-03\t`])), []);
+  const c64u = { ...LEDGER_C64U, verdicts: { "UCI-001": "pass" } };
+  assert.deepEqual(ids(withLedger([c64u], [`UCI-001\temulator\tu64,c64u\tlegacy:2026-11-30 ; ledger:${c64u.ts}\t2026-12-03\t`])), ["UCI-001"]);
+  // A ledger row that lists the ID but is not cited, or has no pass verdict, is not retained evidence.
+  const uncited = { ...LEDGER_U64, verdicts: { "UCI-001": "fail" } };
+  assert.deepEqual(ids(withLedger([uncited], ["UCI-001\tphysical\tu64\tlegacy:2026-11-30\t2026-11-30 u64 3.15a-reported\t"])), ["UCI-001"]);
+});
+
+test("check: the inventory served column agrees with the RAG sources and the npm package files", () => {
+  const inv = (rows) => ({ path: "doc/knowledge/inventory.tsv", text: INV_HEADER + rows.join("\n") + "\n" });
+  const files = { "data/a.md": "Fact one. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n", "data/b.md": "b\n", "doc/h.md": "old\n" };
+  const base = { mdFiles: files, ragSources: new Set(["data/a.md"]), packageFiles: ["data/**"] };
+  const ok = ["data/a.md\tknowledge\tresource\tpending\t", "data/b.md\tknowledge\tpackaged\tpending\t", "doc/h.md\tother\tno\thistorical\t"];
+  assert.deepEqual(messages(repo({ ...base, inventory: inv(ok) })), []);
+  // A RAG source marked "no" or historical (sweep 4 M1: doc/sidwave-1.3-handover.md).
+  expectError(repo({ ...base, ragSources: new Set(["data/a.md", "doc/h.md"]), inventory: inv(ok) }), /doc\/h.md is indexed for RAG.*historical/);
+  expectError(repo({ ...base, ragSources: new Set(["data/a.md", "doc/h.md"]), inventory: inv([ok[0], ok[1], "doc/h.md\tother\tno\taudited\t"]) }), /doc\/h.md is indexed for RAG, but its inventory row says served "no"/);
+  // "no" for a packaged file, and "rag" for a file that is not indexed.
+  expectError(repo({ ...base, inventory: inv([ok[0], "data/b.md\tknowledge\tno\tpending\t", ok[2]]) }), /data\/b.md is in the npm package \(package.json files\), but its inventory row says served "no"/);
+  expectError(repo({ ...base, inventory: inv([ok[0], ok[1], "doc/h.md\tother\trag\taudited\t"]) }), /doc\/h.md: served "rag", but the RAG index has no chunk of it/);
+  expectError(repo({ ...base, inventory: inv([ok[0], ok[1], "doc/h.md\tother\tmaybe\taudited\t"]) }), /invalid served value "maybe"/);
+});
+
+test("check: package.json files patterns are matched as npm does for Markdown files", () => {
+  const pats = ["data/**", "doc/c64u/**", "doc/hardening-behavior.md", ".github/skills/**", "!.github/skills/pr-converge/**", "README.md"];
+  assert.equal(packageMatches(pats, "data/ultimate/uci.md"), true);
+  assert.equal(packageMatches(pats, "doc/hardening-behavior.md"), true);
+  assert.equal(packageMatches(pats, "doc/sidwave-1.3-handover.md"), false);
+  assert.equal(packageMatches(pats, ".github/skills/pr-converge/SKILL.md"), false);
+  assert.equal(packageMatches(pats, ".github/skills/hello-world/SKILL.md"), true);
+  assert.equal(packageMatches([...pats, "examples/starfall/**"], "examples/README.md"), true, "npm packs the README of a directory with packed files");
+  assert.equal(packageMatches(pats, "doc/knowledge/README.md"), false);
+});
+
+test("check: a src: or git: code covers a physical target only when its source builds that target", () => {
+  const sources = SOURCES.replace("| `1541U` | fw | abc |", "| `1541U` | fw | abc |\n| `BRIDGE` | this repository | x |\n| `VICE` | vice | y |");
+  const row = (targets, ev) => repo({ sourcesText: sources, registry: reg([`UCI-001\tphysical\t${targets}\tlegacy:2026-11-30 ; ${ev}\t2026-11-30 u64 3.15a-reported\t`]), ledgerRows: [], ledgerTs: new Set() });
+  // Review cycle 2, finding 8a: TOOL-726 covered u64e2 with src:BRIDGE.
+  expectError(row("u64,u64e2", "src:BRIDGE:src/x.ts:1"), /target u64e2 has no evidence/);
+  expectError(row("u64,vice", "src:1541U:a.cc:1"), /target vice has no evidence/);
+  expectError(row("u64,u64e2", "src:VICE:a.c:1"), /target u64e2 has no evidence/);
+  assert.deepEqual(messages(row("u64,u64e2,u2", "src:1541U:a.cc:1")), []);
+  assert.deepEqual(messages(row("u64,u64e2", "git:1541U:8596576fc")), []);
+  assert.deepEqual(messages(row("u64,c64", "rom:KERNAL-03:$FFD2")), []);
+});
+
+test("check: calc: inputs must be registered and neither retired nor unverified", () => {
+  const rows = (input) => reg([`UCI-001\tcalc\tany\tcalc:${input}\t2026-12-03\tUCI-001 = UCI-002 * 2`, "UCI-002\treference\tany\tref:PRG:p.2\t2026-12-03\t", "UCI-003\tretired\t\t\t\t", "UCI-004\tunverified\tany\t\t\t"]);
+  const md = { ...repo().mdFiles, "data/b.md": "two <!-- A:UCI-002 -->\nfour, not verified <!-- A:UCI-004 -->\n" };
+  assert.deepEqual(messages(repo({ registry: rows("UCI-002"), mdFiles: md })), []);
+  expectError(repo({ registry: rows("UCI-999"), mdFiles: md }), /calc input UCI-999 is not registered/);
+  expectError(repo({ registry: rows("UCI-003"), mdFiles: md }), /calc input UCI-003 is retired/);
+  expectError(repo({ registry: rows("UCI-002,UCI-004"), mdFiles: md }), /calc input UCI-004 is unverified/);
+});
+
+test("check: emulator rows need evidence; a physical row needs more than a hil: case name", () => {
+  expectError(repo({ registry: reg(["UCI-001\temulator\tvice\t\t2026-12-03\t"]) }), /method emulator needs evidence/);
+  // Finding 8c: hil: alone with a version label passed check and status without any ledger row.
+  const hilOnly = repo({ registry: reg(["UCI-001\tphysical\tc64u@1.2.1\thil:knowledge/x\t2026-12-03 c64u 1.2.1\t"]), hilCases: new Set(["x"]), hilCaseAssertions: new Map([["x", ["UCI-001"]]]) });
+  expectError(hilOnly, /a hil: case is not a measurement; cite its ledger row/);
+});
+
+test("scanTestSource: only test titles and knowledgeTest IDs count, not comments or other strings", () => {
+  const src = [
+    'test("[A:UCI-001] title", () => {',
+    '  // A:UCI-002 only mentioned in a comment',
+    '  const note = "see A:UCI-003";',
+    '});',
+    'it(`[A:UCI-004] template title`, f);',
+    'knowledgeTest(["UCI-005"], "t", f);',
+    'test.skip("[A:UCI-006] skipped title", f);',
+  ].join("\n");
+  assert.deepEqual(scanTestSource(src).map((x) => x.id).sort(), ["UCI-001", "UCI-004", "UCI-005", "UCI-006"]);
+  // A table row that feeds a knowledgeTest loop: the comment token counts only next to the quoted ID.
+  assert.deepEqual(scanTestSource('const rows = [\n  [["UCI-007"], "limit", 1],  // A:UCI-007\n  [["UCI-009"], "x", 2],  // A:UCI-008\n];').map((x) => x.id), ["UCI-007"]);
+});
+
+test("check: every firmware label in targets is registered in sources.md, not only build commits", () => {
+  expectError(repo({ registry: reg(["UCI-001\tsource\tu64@master\tsrc:1541U:a.cc:1\t2026-12-03\t"]) }), /firmware label u64@master in targets is not in doc\/knowledge\/sources.md/);
+  assert.deepEqual(messages(repo({ registry: reg(["UCI-001\tsource\tc64u@1.2.1\tsrc:1541U:a.cc:1\t2026-12-03\t"]) })), []);
+});
+
+test("check: ledger timestamps are unique, and a shared ts cannot be cited", () => {
+  const rows = [{ ts: "2026-12-03T22:15:57Z", assertions: [] }, { ts: "2026-12-03T22:15:57Z", assertions: [] }];
+  expectError(repo({ ledgerRows: rows, ledgerTs: new Set(["2026-12-03T22:15:57Z"]) }), /evidence\/ledger.jsonl: 2 rows share ts "2026-12-03T22:15:57Z"/);
+  // Rows from before the knowledge runner carry a date only and may share it, but no code may cite that ts.
+  const old = [{ ts: "2026-11-26", assertions: ["UCI-001"] }, { ts: "2026-11-26", assertions: [] }];
+  assert.deepEqual(messages(repo({ ledgerRows: old, ledgerTs: new Set(["2026-11-26"]) })), []);
+  expectError(repo({ ledgerRows: old, ledgerTs: new Set(["2026-11-26"]), registry: reg(["UCI-001\tphysical\tu64\tlegacy:2026-11-26@2026-11-26\t2026-11-26 u64 3.15a-reported\t"]) }), /several ledger rows have ts 2026-11-26/);
+});
+
+test("HIL runner: the device must answer as the target's product before anything is written", async () => {
+  const { targetProductProblem } = await import("../scripts/hil/knowledge/device.mjs");
+  assert.equal(targetProductProblem({ product: "C64 Ultimate" }, "c64u"), "");
+  assert.equal(targetProductProblem({ product: "Ultimate 64 Elite" }, "u64"), "");
+  assert.match(targetProductProblem({ product: "Ultimate 64 Elite" }, "c64u"), /not c64u; nothing was written/);
+  assert.match(targetProductProblem(undefined, "u64"), /no product/);
+});
+
+test("HIL runner: a timed-out case loses device access; rows of a run whose configuration differs are marked", async () => {
+  const { makeContext } = await import("../scripts/hil/knowledge/device.mjs");
+  const { markConfigDiff, codeProvenance } = await import("../scripts/hil/knowledge/run.mjs");
+  const calls = [];
+  const be = { info: {}, readmem: async () => { calls.push("read"); return Buffer.from([0]); }, configGet: async () => 1, configPut: async () => { calls.push("put"); }, writemem: async () => {}, reset: async () => {}, runPrg: async () => {} };
+  const run = makeContext("u64", be, { workDir: "/nonexistent", artifactDir: "/nonexistent" });
+  await run.ctx.readmem(0, 1);
+  run.abort("case timeout 10 ms");
+  await assert.rejects(run.ctx.readmem(0, 1), /device access after the case ended: case timeout 10 ms/);
+  await assert.rejects(run.ctx.configSet("C", "I", 2), /device access after the case ended/);
+  assert.deepEqual(calls, ["read"]);
+  assert.equal(run.ctx.signal.aborted, true);
+  const rows = [{ ts: "a", result: "pass", verdicts: { "X-001": "pass" } }, { ts: "b", result: "fail" }];
+  assert.equal(markConfigDiff(rows, []), rows);
+  assert.deepEqual(markConfigDiff(rows, ["C/I: 1 -> 2"]).map((r) => [r.result, r.configDiffers]), [["error", ["C/I: 1 -> 2"]], ["fail", ["C/I: 1 -> 2"]]]);
+  // Blob ids name the code that ran; a file that differs from HEAD (or is not in HEAD) makes the run dirty.
+  const fake = (blobs, head) => (args) => { if (args[0] === "hash-object") return blobs[args[2]]; const h = head[args[1].slice(5)]; if (!h) throw new Error("not in HEAD"); return h; };
+  const f = path.join(REPO, "scripts/hil/knowledge/cases/x.mjs");
+  assert.deepEqual(codeProvenance([f], fake({ "scripts/hil/knowledge/cases/x.mjs": "b1" }, { "scripts/hil/knowledge/cases/x.mjs": "b1" })), { code: { "scripts/hil/knowledge/cases/x.mjs": "b1" }, dirty: false });
+  assert.equal(codeProvenance([f], fake({ "scripts/hil/knowledge/cases/x.mjs": "b2" }, { "scripts/hil/knowledge/cases/x.mjs": "b1" })).dirty, true);
+  assert.equal(codeProvenance([f], fake({ "scripts/hil/knowledge/cases/x.mjs": "b2" }, {})).dirty, true);
 });

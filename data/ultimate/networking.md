@@ -12,7 +12,7 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 |---|---|---|---|---|---|
 | UCI TCP client to a host | both | the host runs a server | 1-byte round trip 7.4 ms, 64 bytes 12.4 ms, 892 bytes 89.6 ms (measured U64) | limited by the C64 copy loop | works without any setting except `Command Interface` | <!-- A:NET-010 -->
 | UCI UDP client to a host | both, replies only from the opened address and port | the host | 7 to 11 ms for 1 to 64 bytes (measured U64) | as above | 6 of 240 datagrams from the U64 never reached the host in one run (2.5 %); cause not established | <!-- A:NET-011 -->
-| UCI HTTP target to a peer's REST | C64 reads or writes the peer | peer REST enabled | `readmem` 33.5 to 40.3 ms; `PUT writemem` 240 ms on the C64U (measured U64; the C64U figure has no retained record and is not verified) | small | outside the frame loop | <!-- A:NET-012 -->
+| UCI HTTP target to a peer's REST | C64 reads or writes the peer | peer REST enabled | `readmem` 33.5 to 40.3 ms (measured U64, 2026-11-30); a `PUT writemem` figure of 240 ms with a C64U has no retained record (not verified) | small | outside the frame loop | <!-- A:NET-012 -->
 | Port 64 from a C64 program | C64 writes the peer's RAM or REU | peer `Ultimate DMA Service` (default Enabled) | 1-byte frame costs the sender 1.37 to 1.41 ms | 23.3 to 23.6 KiB/s with 880-byte frames, both directions (measured U64; C64U not verified) | no network read needed on the receiving side | <!-- A:NET-013 -->
 | ACIA modem listener | host or peer connects in | `ACIA (6551) Mapping`, `Listening Port` | `RING` after 30 to 90 ms; 1-byte round trip 20 ms (default), 10 ms (tuned) (measured U64, host as peer) | 2.5 KiB/s default, 3.7 KiB/s tuned at 38400 baud | one connection at a time | <!-- A:NET-014 -->
 | ACIA modem dialer | C64 connects out | as above | `CONNECT` in 20 to 50 ms | as above | `ATDT host:port` | <!-- A:NET-015 -->
@@ -75,13 +75,13 @@ Other commands exist in the source; they are not meant for programs and are not 
   The receive buffer holds 200,000 bytes (`socket_dma.h:16`): master skips a larger payload, 3.15a truncates it and then parses the rest as commands (`socket_dma.cc:542-556`, 3.15a `socket_dma.cc:505`). <!-- A:NET-054 -->
   Master gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a has no such limit and acts on a partial payload (commit `bb4d0eddc`, 2026-11-06). <!-- A:NET-055 -->
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next (`socket_dma.cc:468-565`). <!-- A:NET-060 -->
-  A second client's write appeared only after the first connection went idle (measured U64, and on a C64 Ultimate 1.2.1 on 2026-12-03). <!-- A:NET-061 -->
+  A second client's write appeared only after the first connection went idle (measured on a C64 Ultimate 1.2.1 on 2026-12-03; a U64 run of 2026-11-30 has no retained record and is not verified). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
   The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). <!-- A:NET-063 -->
   Master keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). <!-- A:NET-064 -->
   On master one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
-  C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.1 s (1,009 and 1,134 ms in the two cases of one run; a second client's frame took effect only after that; measured 2026-12-03, one run). <!-- A:NET-067 -->
+  C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.2 s (1,005 to 1,216 ms from the connect, two cases in each of four runs; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
   A frame of 888 bytes was cut by the UCI limit, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
@@ -119,7 +119,7 @@ From `software/io/acia/modem.cc:60-95,144-330,462-535,604-720` and `listener_soc
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Works on the Ultimate 64 Elite build `ea0ec543` and C64 Ultimate 1.2.1 for the parts listed in "Paths at a glance". The full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
+The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting firmware 3.15a (2026-11-30); port 64 from a host was also measured on C64 Ultimate 1.2.1 (2026-12-03). C64-to-C64 over port 64 was not measured on the C64U or on build `ea0ec543`, and the full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
 
 1. Agree on a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, remote input, remote state, and a sequence byte that the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection). The peer's `Ultimate DMA Service` must be enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
@@ -139,7 +139,7 @@ Works on the Ultimate 64 Elite build `ea0ec543` and C64 Ultimate 1.2.1 for the p
 
 ## Recipe: a host feeds a running program
 
-- Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every second on 3.15a or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
+- Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a and C64U 1.2.1 or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
   On master close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
 - REST: `POST /v1/machine:writemem` with a binary body costs 12 to 20 ms per call on the U64 (`c64_memory` `write` does this). <!-- A:NET-132 -->
   REST cannot write arbitrary REU data. <!-- A:REU-116 -->

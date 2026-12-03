@@ -72,7 +72,7 @@ DOS 2.6 formats and uses tracks 1–35 only; tracks beyond 35 are not part of th
 | Concatenate | `C0:new=a,b` | `PRINT#15,"C0:MERGE=A,B"` (not verified) | <!-- A:DRV-031 -->
 | Replace (file overwrite) | `@0:name` | `SAVE"@0:FILE",8`; the replace function has a reported defect on some 1541 DOS versions (not verified here: scratch the old file and save a new one when in doubt) | <!-- A:DRV-032 -->
 | Memory write | `M-W addrL addrH size data` | Direct RAM write (not verified) | <!-- A:DRV-033 -->
-| Position (REL) | `P` + `CHR$(96+channel)` + recL + recH + pos | Record seek; the channel byte is the secondary address plus 96 (only its low nibble is used) | <!-- A:DRV-034 -->
+| Position (REL) | `P` + `CHR$(96+channel)` + recL + recH + pos | Record seek; the channel byte is the secondary address plus 96 (sd2iec uses only its low nibble; the 1541 DOS ROM was not checked) | <!-- A:DRV-034 -->
 
 The drive answers on the command channel (secondary address 15) with a status line `nn,message,tt,ss` ending in CR. The text of the messages comes from the DOS ROM; the status line format and the commands `I0`, `UI0` and `S0` were checked against drive responses in VICE with the 1541 ROM; the commands marked "not verified" were not. <!-- A:DRV-035 -->
 
@@ -229,7 +229,7 @@ Reads/writes 1541 disks (side A only); auto-flips heads; supports burst mode wit
 ## 1581 — 3½″ Drive (DOS 10.0)
 
 **Medium:** 3½″ DS/DD. Logical format: 80 tracks × 40 sectors × 256 B = 3200 blocks. <!-- A:DRV-074 -->  
-**Capacity:** 819 200 B; 3160 blocks free on a new disk (track 40 holds the directory and BAM). <!-- A:DRV-075 -->  
+**Capacity:** 819 200 B; 3160 blocks free on a new disk (track 40 holds the directory and BAM; not verified here). <!-- A:DRV-075 -->  
 Supports partitions; a partition that meets the size rules can be used as a sub-directory (not verified here). Compatible with C64 and C128 via IEC. It is faster than the 1541; the factor is not verified here. <!-- A:DRV-076 -->
 
 ### Command Summary
@@ -256,8 +256,8 @@ Supports partitions; a partition that meets the size rules can be used as a sub-
 | Drive | DOS | Sides | Tracks | Sectors/Track | Capacity (bytes) | Notes |
 |:--|:--|:--|:--|:--|:--|:--|
 | **1541** | 2.6 | 1 | 35 | 17–21 | 174 848 (664 free blocks) | Standard C64 drive | <!-- A:DRV-086 -->
-| **1571** | 3.0 | 2 | 70 | 17–21 per side | 349 696 | Burst mode, dual BAM | <!-- A:DRV-087 -->
-| **1581** | 10.0 | 2 (3½″) | 80 | 40 × 256 B (logical) | 819 200 (3160 free blocks) | Partitions, sub-directories | <!-- A:DRV-088 -->
+| **1571** | 3.0 | 2 | 70 | 17–21 per side | 349 696 | Burst mode, dual BAM (not verified here) | <!-- A:DRV-087 -->
+| **1581** | 10.0 | 2 (3½″) | 80 | 40 × 256 B (logical) | 819 200 (3160 free blocks) | Partitions, sub-directories (not verified here) | <!-- A:DRV-088 -->
 
 ---
 

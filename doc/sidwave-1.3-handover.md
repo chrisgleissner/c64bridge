@@ -1,5 +1,7 @@
 # SIDWAVE 1.3.3 release handover
 
+> Historical record of the 1.3.3 release preparation (written 2026-11-21; 1.3.3 was released the same day). Not active guidance: the release status, the steps and the calibration values below describe that branch only. The `asetrate=47974` value is a correction fitted to that capture set, not the audio stream sample rate (47,982.89 Hz on PAL, `c64://ultimate/hardware`).
+
 This branch prepares package version 1.3.3 from published 1.3.2. The release has not been merged or tagged. PR #190 remains the review and CI checkpoint: https://github.com/chrisgleissner/c64bridge/pull/190
 
 ## Candidate score sources

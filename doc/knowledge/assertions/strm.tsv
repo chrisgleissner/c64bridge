@@ -9,7 +9,7 @@ STRM-007	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:44-66 ; s
 STRM-008	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:118-122 ; legacy:2026-11-20	2026-12-03	
 STRM-009	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:144-148	2026-12-03	
 STRM-010	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:76-80	2026-12-03	
-STRM-011	source	u64@master,c64u@1.2.1	git:1541U:2b34e79a3 ; issue:240 ; legacy:2026-12-03 ; ledger:2026-12-03T19:33:54Z	2026-12-03	C64U 1.2.1 answer measured by RunStopRestored (issue 240); not in v3.15a; ledger row(s) 2026-12-03T17:06:31Z (c64u: palette=1 video 400) and 2026-12-03T17:14:13Z (u64, build ea0ec5432: palette=1 video 404 Network Host Resolve Error, i.e. accepted) recorded before per-ID verdicts; re-run case on the U64 to restore its ledger evidence (the U64 cannot be rerun; offline)
+STRM-011	source	u64@master	git:1541U:2b34e79a3..8094c1661 ; src:1541U:software/api/route_streams.cc:43-82	2026-12-03	PR 871 (merge 2b34e79a3) is not contained in tag v3.15a (git merge-base); the C64U 1.2.1 answer is REST-113 (measured) and the U64 ea0ec543 answer REST-113b; split from the earlier mixed source/measurement row (sweep-1 m2)
 STRM-012	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-492	2026-12-03	
 STRM-013	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-410	2026-12-03	
 STRM-014	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
@@ -33,3 +33,4 @@ STRM-031	unverified	u64,u64e2,c64u		2026-12-03	fallback colour map not run
 STRM-032	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-033	source	u64,u64e2,c64u,u2	src:1541U:software/io/command_interface/command_intf.cc:210-221	2026-12-03	
 STRM-034	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-035	reference	u64,u64e2	ref:U-DOCS:data_streams.rst:202-207	2026-12-03	PAL stream cropped to 384 x 272, NTSC 384 x 240 (official stream documentation); the PAL size is measured on the U64 (STRM-015); NTSC and the C64U not measured (sweep-1 m1)

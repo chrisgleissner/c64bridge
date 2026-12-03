@@ -16,7 +16,7 @@ This operation is available on the `c64u` and `u2` backends. <!-- A:FMT-003 -->
 - Tool: `c64_sound`
 - Arguments: `{ "op": "play_sid_file", "path": "/Usb0/music/Example.sid", "songnr": 1 }` (optional `songnr`) <!-- A:FMT-004 -->
 - `path` names a file on the Ultimate, not on the host. For a SID file on the host use `op: "play"` with `inputPath`. <!-- A:FMT-005 -->
-- `songnr` counts from 1; `0` selects the file's start song. <!-- A:FMT-006 -->
+- `songnr` counts from 1; `0` selects the file's start song (firmware source of the U64 and U2 checked; C64U not verified). <!-- A:FMT-006 -->
 
 Refer to `doc/c64u/c64-rest-api.md` for the underlying device endpoint and options.
 

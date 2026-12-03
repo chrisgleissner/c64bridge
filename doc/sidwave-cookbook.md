@@ -7,7 +7,7 @@ Six prompts for an AI client with C64 Bridge connected. Each ends in something y
 - Register C64 Bridge with your client as in the [Quick start](../README.md#quick-start), and install VICE.
 - Start your client in the folder that holds your music files. C64 Bridge reads and writes files there, in `~/.c64bridge` and in the temp directory only, unless `C64BRIDGE_ALLOWED_DIRS` adds more. <!-- A:SWV-100 -->
 - **To hear VICE,** set `VICE_ARGS=-sounddev pulse` (Linux) in the server environment. A VICE that C64 Bridge starts has no audio output otherwise. For other systems, use the name of a VICE sound driver of your install. The WAV files below play in any audio player and need no sound setting. <!-- A:SWV-101 -->
-- **On hardware,** replace "in VICE" with "on c64u" in a prompt; `c64u` is also the backend name for an Ultimate 64. Prompts 1 and 3 were also run on an Ultimate 64 Elite, see [Verification on an Ultimate 64](#verification-on-an-ultimate-64). <!-- A:SWV-102 -->
+- **On hardware,** replace "in VICE" with "on c64u" in a prompt; `c64u` is also the backend name for an Ultimate 64. Prompts 1 and 3 were also run on an Ultimate 64 Elite, see [Verification on an Ultimate 64](#verification-on-an-ultimate-64). <!-- A:SWV-102 A:SWV-136 -->
 - Rendering a WAV takes up to about as long as the audio, for each output file. A client with a short call timeout needs the background task described in the `sid-music` skill. <!-- A:SWV-103 -->
 
 The client follows the [`sid-music` skill](../.github/skills/sid-music/SKILL.md), which has walkthroughs for musicians, game developers and archivists.

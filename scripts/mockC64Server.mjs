@@ -7,6 +7,29 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const moduleDir = new URL(".", import.meta.url);
+
+// Firmware route table (1541ultimate `software/api`, recorded by test/fixtures/knowledge/rest/extract-route-table.mjs).
+// The firmware checks `X-Password` only for a request that matches a route (`routes.h` ParseReqHeader:
+// `if(call && *password && ...)`), so an unknown route answers 404 also without the header.
+const ROUTE_TABLE_URL = new URL("../test/fixtures/knowledge/rest/route-table-8094c166.json", moduleDir);
+const FIRMWARE_ROUTES = existsSync(fileURLToPath(ROUTE_TABLE_URL))
+  ? new Set(JSON.parse(readFileSync(fileURLToPath(ROUTE_TABLE_URL), "utf8")).routes.map((r) => `${r.method} ${r.route} ${r.command}`))
+  : null;
+
+/** Route and command of a /v1 URL as the firmware splits it: /v1/<route>[/<path>][:<command>][?<query>]. */
+export function firmwareRouteKey(method, url) {
+  const m = /^\/v1\/([^/:?]+)([^?]*)/.exec(url);
+  if (!m) return null;
+  const colon = m[2].lastIndexOf(":");
+  return `${method} ${m[1]} ${colon >= 0 ? m[2].slice(colon + 1) : ""}`;
+}
+
+/** True when the request names a firmware route (a password is checked only then). Without the table every request counts. */
+function matchesFirmwareRoute(method, url) {
+  const key = firmwareRouteKey(method, url);
+  if (key === null) return false;
+  return FIRMWARE_ROUTES ? FIRMWARE_ROUTES.has(key) : true;
+}
 const distUrl = new URL("../dist/chargen.js", moduleDir);
 const srcUrl = new URL("../src/chargen.js", moduleDir);
 const chargenModuleUrl = existsSync(fileURLToPath(distUrl)) ? distUrl : srcUrl;
@@ -581,8 +604,10 @@ export async function startMockC64Server(options = {}) {
       }
     }
 
-    if (state.networkPassword && req.headers["x-password"] !== state.networkPassword) {
-      sendJson(res, { message: "Forbidden", errors: ["invalid network password"] }, 403);
+    // Firmware (routes.cc execute_api_v1): a matched route with a missing or wrong password answers 403
+    // {"errors":["Forbidden."]}; an unmatched request is not checked and falls through to 404.
+    if (state.networkPassword && req.headers["x-password"] !== state.networkPassword && matchesFirmwareRoute(method, url)) {
+      sendJson(res, { errors: ["Forbidden."] }, 403);
       return;
     }
 

@@ -31,7 +31,7 @@ Each BASIC program in memory (and on disk/tape) is a contiguous block:
 
 | Field | Size | Description |
 |--------|------|-------------|
-| Load address | 2 bytes | `$0801` little-endian | <!-- A:BAS-002 -->
+| Load address | 2 bytes | `$0801` little-endian; PRG file only, not in memory | <!-- A:BAS-002 -->
 | Next line pointer | 2 bytes | Absolute address of next line | <!-- A:BAS-002 -->
 | Line number | 2 bytes | 0–63999 (a larger number gives `?SYNTAX ERROR`) | <!-- A:BAS-003 -->
 | Tokenised PETSCII text | variable | Zero-terminated statement list | <!-- A:BAS-002 -->
@@ -151,7 +151,7 @@ Garbage collection exists (`$B526`): it runs when string space is exhausted and 
 - String operations in direct mode create temporary strings in the same way.
 
 **Advanced manipulation:**  
-By modifying the descriptor at `VARTAB` (length and pointer), one can create scrolling or “windowed” text effects without copying data.
+Changing the length and pointer of the 7-byte entry of a string variable (found through `PTRGET`; the first created scalar variable is at `VARTAB`) can create scrolling or “windowed” text effects without copying data. Not verified; a pointer into program text is not protected from garbage collection.
 
 ---
 
@@ -183,7 +183,7 @@ By modifying the descriptor at `VARTAB` (length and pointer), one can create scr
 | 7 | `AND` | Logical AND / bitwise AND |
 | 8 | `OR` | Logical OR / bitwise OR |
 
-Parentheses can nest at least 30 levels (measured on VICE 3.10); the limit is the stack and the 80-character line, not 10. <!-- A:BAS-015 -->
+Parentheses can nest at least 30 levels (measured on VICE 3.10); the limit was not determined above 30 (probably stack depth), and it is not 10. <!-- A:BAS-015 -->
 Division by 0 → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
 `AND`, `OR` and `NOT` convert their operands to signed 16-bit integers and act bitwise on them (`NOT 5` is −6). <!-- A:BAS-029 -->
 
@@ -277,8 +277,8 @@ Constants: `π`, `TI`, `TI$`.
 
 ## 7. Keywords and Abbreviations (BASIC V2) <!-- A:BAS-018 -->
 
-The table lists the 68 keywords that are not operators, in token order. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no abbreviation. `?` is accepted as `PRINT`.
-Abbreviations are a property of keyboard input (typed into the screen editor, which includes `c64_input` and the keyboard feed of VICE). `upload_run_basic` tokenizes on the host and expands only `?`; `gO20` becomes the keyword `GO` (token `$CB`) followed by 20, which is a syntax error at run time because GO needs TO, and `sT` becomes the variable `ST`. In programs sent to `upload_run_basic`, write every keyword in full. <!-- A:BAS-063 -->
+The table lists the 68 word tokens in token order; the 8 symbol operator tokens (`+ - * / ^ > = <`) are listed in section 2.2. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no abbreviation. `?` is accepted as `PRINT`.
+Abbreviations are a property of keyboard input (typed into the screen editor, such as the keyboard feed of VICE). `c64_input` `write_text` sends letters as unshifted PETSCII, so it cannot type the SHIFT letter of an abbreviation except as a `{$xx}` code or raw byte (not verified). `upload_run_basic` tokenizes on the host and expands only `?`; `gO20` becomes the keyword `GO` (token `$CB`) followed by 20, which is a syntax error at run time because GO needs TO, and `sT` becomes the variable `ST`. In programs sent to `upload_run_basic`, write every keyword in full. <!-- A:BAS-063 -->
 
 | Hex | Keyword | Abbrev. | Keystroke | Description |
 |------|----------|----------|------------|-------------|
@@ -482,7 +482,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 - Implement fixed-step gating, not busy-waits:
 
   ```basic
-  IF TI-T0>=N THEN T0=TI:GOSUB UPDATE
+  IF TI-T0>=N THEN T0=TI:GOSUB 1000
   ```
 
   → limits maximum update rate without freezing input.

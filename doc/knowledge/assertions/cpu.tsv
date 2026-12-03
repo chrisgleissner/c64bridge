@@ -1,5 +1,5 @@
 id	method	targets	evidence	checked	note
-CPU-001	physical	c64u@1.2.1,u64@ea0ec543,vice	ledger:2026-12-03T13:01:48Z ; ledger:2026-12-03T17:02:49Z ; ledger:2026-12-03T13:06:27Z ; hil:knowledge/cpu-dummy-read	2026-12-03 c64u 1.2.1/1.50	sta $dc00,x (X=$0D) cleared the pending ICR flag, sta $dbff,x (page crossing) did not; measured on C64U 1.2.1, U64 build ea0ec543 and VICE 3.10; a stock C64 and the U64E2 not measured
+CPU-001	physical	c64u@1.2.1,u64@ea0ec543,vice	legacy:2026-12-03@2026-12-03T13:01:48Z ; legacy:2026-12-03@2026-12-03T17:02:49Z ; legacy:2026-12-03@2026-12-03T13:06:27Z ; hil:knowledge/cpu-dummy-read	2026-12-03 c64u 1.2.1/1.50	sta $dc00,x (X=$0D) cleared the pending ICR flag, sta $dbff,x (page crossing) did not; measured on C64U 1.2.1, U64 build ea0ec543 and VICE 3.10; a stock C64 and the U64E2 not measured
 CPU-002	reference	c64	ref:6510-DS:data sheet ; ref:MAP64:p.3-4	2026-12-03	6510 is an NMOS 6502 core with a 6-bit port; the Ultimate's CPU core is not verified
 CPU-003	reference	c64,vice	ref:6510-DS:data sheet	2026-12-03	register set and P layout
 CPU-004	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	observed on VICE 3.10: PHA stores at $0100+SP then decrements SP

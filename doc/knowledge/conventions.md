@@ -1,8 +1,13 @@
 # Knowledge conventions
 
 Rules for technical assertions in the served Markdown. They apply to every new
-or materially changed assertion. Historical records (`doc/plans/**`,
-`doc/reviews/**`, `CHANGELOG.md`) are not active guidance and carry no markers.
+or materially changed assertion. Historical records are not active guidance
+and carry no markers: every file with disposition `historical` in
+`inventory.tsv`, that is `doc/plans/**`, `doc/reviews/**`, `doc/audit/**`,
+`CHANGELOG.md` and the other files listed there (for example
+`doc/sidwave-1.3-handover.md`). A historical file is not indexed for RAG and
+opens with a line that dates it, except `CHANGELOG.md`, whose entries carry
+their version and date.
 
 ## 1. Assertions and IDs
 
@@ -70,8 +75,8 @@ Methods, strongest first. Record the strongest method actually used.
 | Method | Meaning |
 |---|---|
 | `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count |
-| `physical` | measured on a named device and firmware; the ledger row is the evidence. Each target needs evidence of its own: a cited ledger row of that target, the target in `checked`, or a `src:`, `rom:`, `ref:` or `git:` code |
-| `emulator` | observed in VICE by an experiment, not by reading VICE source |
+| `physical` | measured on a named device and firmware; the ledger row is the evidence (a `hil:` code alone is not). Each target needs evidence of its own: a cited ledger row of that target, the target in `checked`, a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`) |
+| `emulator` | observed in VICE by an experiment, not by reading VICE source; needs evidence (the test file, ledger row or `legacy:` date) |
 | `rom` | read from the ROM image bytes (hash in `sources.md`) |
 | `source` | read in pinned firmware, gateware, emulator or toolchain source |
 | `calc` | derived by a formula from other registered assertions; the note gives the formula (`knowledge:check` requires a note and resolves the `calc:` inputs, but does not evaluate the formula) |
@@ -96,13 +101,13 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `src:<SOURCE>:<path>:<lines>` | `src:1541U:software/io/command_interface/command_intf.cc:274-281` | file in a pinned source from `sources.md` |
 | `rom:<ROM>:<addr>` | `rom:KERNAL-03:$FFD2` | bytes of a registered ROM image |
 | `ref:<DOC>:<locator>` | `ref:PRG:p.322` | page or section of a registered publication |
-| `ledger:<ts>` | `ledger:2026-12-03T14:05Z` | row in `evidence/ledger.jsonl` that lists the ID in `assertions`; when the row has `verdicts`, the verdict for the ID must be `pass` |
+| `ledger:<ts>` | `ledger:2026-12-03T14:05Z` | row in `evidence/ledger.jsonl` that lists the ID in `assertions` with verdict `pass` in `verdicts`, and no `configDiffers`; a row without `verdicts` is cited as `legacy:<date>@<ts>`; a ts shared by several rows cannot be cited |
 | `hil:<case>` | `hil:knowledge/uci-identify` | HIL case whose `assertions` list the ID; its ledger rows hold the observation |
 | `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional; tests are found from their ID tags |
 | `issue:<n>` | `issue:265` | GitHub issue that holds the measurement or report |
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit |
-| `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; the note gives the formula |
-| `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists it until it is measured again |
+| `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; each must be registered and neither `retired` nor `unverified`; the note gives the formula |
+| `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists the row, whatever its method, until a cited ledger row with verdict `pass` exists for each target |
 | `legacy:<date>@<ledger ts>` | `legacy:2026-12-03@2026-12-03T17:14:13Z` | an observation that a ledger row recorded before per-ID verdicts existed; the row identifies the device and build for the target and label rules, but is not a verdict for the ID, so `knowledge:status` lists it until the case is run again |
 
 ## 4. Writing an assertion
@@ -139,7 +144,11 @@ resource the skill links to (`c64://...`).
 A test that verifies assertions puts their IDs in its title:
 `test("[A:KRN-012 A:KRN-013] jump table entries point at the documented routines", ...)`.
 `knowledgeTest(ids, title, fn)` from `test/helpers/knowledge.mjs` does this and
-adds the Markdown occurrences to the failure message.
+adds the Markdown occurrences to the failure message. `knowledge:check` counts
+only IDs in a test title, in the first argument of `knowledgeTest`, and in a
+comment on a table row that holds the same ID as a string (a row that a
+`knowledgeTest` loop passes on); an ID in another comment or string protects
+nothing.
 
 The expected values come from an independent oracle: ROM bytes, a pinned
 source extract with its revision, a formula, a recorded physical observation
@@ -147,14 +156,30 @@ source extract with its revision, a formula, a recorded physical observation
 test must fail for the historical or plausible wrong value; show this with a
 negative case or a contradictory fixture where the oracle is a table.
 
-## 6. Physical verification {#physical-verification}
+Limit: the extracts of pinned sources in `test/fixtures/knowledge/` (for
+example `sound/resid-vice-3.10.json`, `psid-libsidplayfp-3.1.1.json` and the
+U2 route table) are compared with the source only where the source is present;
+the tests that re-extract them skip otherwise, and CI does not fetch those
+sources. In CI such a fixture is a recorded oracle that nothing re-derives,
+unlike `rom-facts.json`, which CI re-derives from the ROM images.
+
+## 6. Physical verification
 
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
-`npm run hil:knowledge -- --target u64 [--case <name>]`. A case names its
-assertion IDs, restores the state it changed and writes one ledger row per
-case run with the device's product, firmware version, build commit
-(`git_commit_hash`), core and FPGA version, the observations and a verdict per
-listed ID in `verdicts`:
+`npm run hil:knowledge -- --target u64 --host <address> [--case <name>]`. The
+runner reads `/v1/info` first and stops before any write unless the product is
+the one `--target` names; it sends the network password of the C64 Bridge
+configuration (or `--password`). A case names its assertion IDs, restores the
+state it changed and writes one ledger row per case run with the device's
+product, firmware version, build commit (`git_commit_hash`), core and FPGA
+version, the observations, the git blob ids of the case, runner, device and
+verdict code (`code`) with a `dirty` flag, and a verdict per listed ID in
+`verdicts`. The runner refuses to write the ledger while that code differs from
+HEAD unless `--allow-dirty` is given; a blob id still names the exact code
+(`git log --all --find-object=<id>` once it is committed). A case that times
+out loses device access at once (its later calls fail). Rows are appended after
+the configuration snapshot comparison; when the configuration differs after the
+run, every row of the run carries `configDiffers` and cannot be cited:
 
 | Verdict | Meaning |
 |---|---|
@@ -212,6 +237,6 @@ compare status, body fields and state changes, not only pass or fail.
   re-derives `test/fixtures/knowledge/rom-facts.json` with
   `node scripts/knowledge.mjs fixtures --verify`.
 - A change to the REST behaviour of a device or a new firmware records the
-  fixture (`npm run hil:knowledge -- --target <t> --case rest-conformance`)
+  fixture (`npm run hil:knowledge -- --target <t> --host <address> --case rest-conformance`)
   and adds the matching mock profile; a fixture without a profile fails
   `test/restMockConformance.test.mjs`.

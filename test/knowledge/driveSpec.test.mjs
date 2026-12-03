@@ -70,7 +70,7 @@ knowledgeTest(["DRV-004", "DRV-013", "DRV-014", "DRV-016", "DRV-017", "DRV-018",
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-knowledgeTest(["DRV-058", "DRV-059", "DRV-060", "DRV-061", "DRV-062", "DRV-063", "DRV-064"], "KERNAL entry addresses in drive-spec.md and printer-spec.md equal the cc65 KERNAL jump table", () => {
+knowledgeTest(["DRV-058", "DRV-059", "DRV-060", "DRV-061", "DRV-062", "DRV-063", "DRV-064", "PRN-005", "PRN-006", "PRN-007", "PRN-008", "PRN-009", "PRN-010", "PRN-011", "PRN-012"], "KERNAL entry addresses in drive-spec.md and printer-spec.md equal the cc65 KERNAL jump table", () => {
   const check = (text) => {
     for (const r of tableRows(text)) {
       const routines = r.filter((c) => /^`[A-Z]+`( \/ `[A-Z]+`)*$/.test(c));
@@ -83,6 +83,9 @@ knowledgeTest(["DRV-058", "DRV-059", "DRV-060", "DRV-061", "DRV-062", "DRV-063",
     for (const m of text.matchAll(/\| \*\*([A-Z]+)\*\* \| `(\$FF[0-9A-F]{2})` \|/g)) assert.equal(m[2], names[m[1]], m[1]);
   };
   check(drive); check(printer);
+  // the eight printer-spec.md rows (PRN-005..012) are all present and each address is the jump table address of its name
+  const rows = [...printer.matchAll(/\| \*\*([A-Z]+)\*\* \| `(\$FF[0-9A-F]{2})` \|/g)].map((m) => m[1]);
+  assert.deepEqual(rows, ["SETLFS", "SETNAM", "OPEN", "CHKOUT", "CHROUT", "CLRCHN", "CLOSE", "READST"]);
   assert.equal(names.SETLFS, "$FFBA"); assert.equal(names.CHROUT, "$FFD2");
   assert.notEqual(names.CHKIN, names.CHRIN);
 });

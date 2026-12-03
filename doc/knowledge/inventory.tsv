@@ -142,19 +142,19 @@ doc/reviews/hardening/06-fable/review.md	review-history	no	historical
 doc/reviews/hardening/06-fable/worklog.md	review-history	no	historical	
 doc/reviews/vice-support-review.md	review-history	no	historical	
 doc/sidwave-1.3-handover.md	other	no	historical	handover for an unmerged 1.3.3 branch (sound audit)
-doc/sidwave-ci-rendering.md	contributor-doc	no	audited	
+doc/sidwave-ci-rendering.md	contributor-doc	rag	audited	
 doc/sidwave-cookbook.md	user-doc	packaged	audited	
-doc/sidwave-hil.md	contributor-doc	no	audited	
+doc/sidwave-hil.md	contributor-doc	rag	audited	
 doc/troubleshooting-mcp.md	user-doc	resource	audited	
 doc/vice/support-matrix.md	user-doc	packaged	audited	
 doc/vice/vice-binary-monitor-spec.md	user-doc	packaged	audited	
 doc/vice/vice-bm-vs-c64u-rest.md	user-doc	packaged	audited	
-examples/README.md	example	no	audited	
+examples/README.md	example	packaged	audited	
 examples/pulse-guard/README.md	example	no	audited	
 examples/starfall/README.md	example	resource	audited	
 scripts/hil/README.md	contributor-doc	no	audited	
 scripts/sidwave-spec-mcp.md	other	no	audited	
 video/README.md	video	no	historical	
 video/SCRIPT.md	video	no	historical	
-video/SPEC.md	video	no	historical	
+video/SPEC.md	video	no	rules	specification of the showcase video generator (active); no device facts asserted
 video/web/components/README.md	video	no	historical	

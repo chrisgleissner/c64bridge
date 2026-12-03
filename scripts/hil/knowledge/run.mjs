@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Physical knowledge cases (doc/knowledge/conventions.md section 6). Run by hand only:
-//   npm run hil:knowledge -- --target u64|c64u|vice [--case <name>]... [--repeat N] [--list] [--dry-run]
+//   npm run hil:knowledge -- --target u64|c64u|vice [--host <address>] [--password <pw>] [--case <name>]... [--repeat N]
+//     [--list] [--dry-run] [--no-ledger] [--allow-dirty]
+// The host comes from --host, else from the C64 Bridge configuration (c64u.host), else the bench default in device.mjs;
+// the device's /v1/info product must be the target's family before anything is written.
 // Takes /tmp/1541ultimate-device-locks/<target>.lock with `flock -n` for the whole run and stops if it is held.
 // Each case run appends one row to evidence/ledger.jsonl with a verdict per assertion ID (verdicts.mjs); raw output goes
 // to ~/.c64bridge/knowledge/. A case that lists an ID without a check is refused.
@@ -10,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
-import { makeContext, ultimateBackend, viceBackend } from "./device.mjs";
+import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
 import { computeVerdicts, idsWithoutCheck } from "./verdicts.mjs";
 
 const CASES_DIR = path.join(REPO, "scripts/hil/knowledge/cases");
@@ -19,10 +22,13 @@ const OUT_ROOT = path.join(os.homedir(), ".c64bridge", "knowledge");
 const TARGETS = ["u64", "c64u", "vice"];
 
 function parseArgs(argv) {
-  const a = { cases: [], targets: [], repeat: 1, list: false, dryRun: false, ledger: true };
+  const a = { cases: [], targets: [], repeat: 1, list: false, dryRun: false, ledger: true, allowDirty: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--target") a.targets.push(argv[++i]);
+    else if (k === "--host") a.host = argv[++i];
+    else if (k === "--password") a.password = argv[++i];
+    else if (k === "--allow-dirty") a.allowDirty = true;
     else if (k === "--case") a.cases.push(argv[++i]);
     else if (k === "--repeat") a.repeat = Number(argv[++i]);
     else if (k === "--list") a.list = true;
@@ -32,7 +38,40 @@ function parseArgs(argv) {
   }
   for (const t of a.targets) if (!TARGETS.includes(t)) throw new Error(`--target must be one of ${TARGETS.join(", ")}`);
   if (!(a.repeat >= 1)) throw new Error("--repeat must be at least 1");
+  if (a.host && a.targets.filter((t) => t !== "vice").length > 1) throw new Error("--host names one device; give one Ultimate --target with it");
   return a;
+}
+
+/** c64u section of the C64 Bridge configuration (C64BRIDGE_CONFIG, ./.c64bridge.json, ~/.c64bridge.json), or {}. */
+function bridgeConfig() {
+  for (const f of [process.env.C64BRIDGE_CONFIG, path.join(process.cwd(), ".c64bridge.json"), path.join(os.homedir(), ".c64bridge.json")].filter(Boolean)) {
+    try { const j = JSON.parse(fs.readFileSync(f, "utf8")); if (j.c64u) return j.c64u; } catch { /* next */ }
+  }
+  return {};
+}
+
+const runGit = (args) => execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
+/**
+ * Git blob ids of the code a case run depends on and whether any differs from HEAD (review cycle 2, finding 3). `git`
+ * runs git with the given arguments and returns its output; tests pass a fake.
+ */
+export function codeProvenance(files, git = runGit) {
+  const code = {};
+  let dirty = false;
+  for (const f of files) {
+    const rel = path.relative(REPO, f).split(path.sep).join("/");
+    code[rel] = git(["hash-object", "--", rel]);
+    let head = "";
+    try { head = git(["rev-parse", `HEAD:${rel}`]); } catch { head = ""; }
+    if (head !== code[rel]) dirty = true;
+  }
+  return { code, dirty };
+}
+
+/** Marks the buffered rows of a run whose configuration differed afterwards; they are appended only after this. */
+export function markConfigDiff(rows, diff) {
+  if (!diff.length) return rows;
+  return rows.map((r) => ({ ...r, result: r.result === "pass" ? "error" : r.result, configDiffers: diff }));
 }
 
 export async function loadCases() {
@@ -50,9 +89,10 @@ export async function loadCases() {
 
 const gitHead = () => { try { return execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim(); } catch { return "unknown"; } };
 let lastTs = "";
+/** Millisecond timestamps, strictly increasing within the process; knowledge:check refuses duplicates across processes. */
 function uniqueTs() {
-  let ts = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-  while (ts <= lastTs) ts = new Date(Date.parse(ts) + 1000).toISOString().replace(/\.\d+Z$/, "Z");
+  let ts = new Date().toISOString();
+  while (ts <= lastTs) ts = new Date(Date.parse(ts) + 1).toISOString();
   return (lastTs = ts);
 }
 
@@ -85,7 +125,10 @@ async function runTarget(target, cases, args) {
   const outDir = path.join(OUT_ROOT, target, stamp);
   const workDir = path.join(OUT_ROOT, "work");
   fs.mkdirSync(workDir, { recursive: true });
-  const be = target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target);
+  const cfg = bridgeConfig();
+  const host = args.host ?? cfg.host ?? HOSTS[target];
+  if (target !== "vice") console.log(`# ${target}: host ${host}${args.host ? "" : cfg.host ? " (C64 Bridge configuration)" : " (bench default; give --host)"}`);
+  const be = target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword });
   const revision = gitHead();
   const product = be.info.product, firmware = be.info.firmware_version, core = be.info.core_version, fpga = be.info.fpga_version;
   // The firmware version string alone does not identify a build: a development build can report a release
@@ -96,20 +139,25 @@ async function runTarget(target, cases, args) {
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, "config-before.json"), JSON.stringify(before, null, 2));
   let failed = 0;
+  const rows = [];
+  const common = ["run.mjs", "device.mjs", "verdicts.mjs", "uci-asm.mjs", "ftp.mjs"].map((f) => path.join(REPO, "scripts/hil/knowledge", f)).filter((f) => fs.existsSync(f));
   try {
     for (const c of cases) {
+      const prov = codeProvenance([path.join(CASES_DIR, `${c.name}.mjs`), ...common]);
+      if (prov.dirty && args.ledger && !args.allowDirty) throw new Error(`the code of case ${c.name} differs from HEAD (${Object.keys(prov.code).join(", ")}); commit it, or pass --allow-dirty to record its blob ids with dirty: true`);
       for (let rep = 1; rep <= args.repeat; rep++) {
         const artifactDir = path.join(outDir, `${c.name}${args.repeat > 1 ? `-${rep}` : ""}`);
         const run = makeContext(target, be, { workDir, artifactDir });
         const started = Date.now();
-        let result = "pass", error;
+        let result = "pass", error, timer;
         try {
           await Promise.race([
             c.run(run.ctx),
-            new Promise((_, rej) => setTimeout(() => rej(new Error(`case timeout ${c.timeoutMs ?? 300000} ms`)), c.timeoutMs ?? 300000).unref()),
+            new Promise((_, rej) => { timer = setTimeout(() => { run.abort(`case timeout ${c.timeoutMs ?? 300000} ms`); rej(new Error(`case timeout ${c.timeoutMs ?? 300000} ms`)); }, c.timeoutMs ?? 300000); timer.unref(); }),
           ]);
           if (run.failures.length) result = "fail";
         } catch (e) { result = "error"; error = String(e?.stack ?? e); }
+        finally { clearTimeout(timer); run.abort("case ended"); }
         const { verdicts, unknown } = computeVerdicts(c.assertions, { checks: run.checks, notApplicable: run.notApplicable });
         if (unknown.length) { result = "error"; error = `${error ?? ""}\nchecks name IDs that the case does not list: ${unknown.join(", ")}`.trim(); }
         let restored = [];
@@ -117,7 +165,7 @@ async function runTarget(target, cases, args) {
         catch (e) { result = "error"; error = `${error ?? ""}\nrestore failed: ${e}`; }
         const row = {
           ts: uniqueTs(), stage: "knowledge", claim: c.description, assertions: c.assertions, verdicts, case: `hil:knowledge/${c.name}`,
-          target, product, firmware, git_commit_hash: gitCommitHash, core, fpga, revision,
+          target, product, firmware, git_commit_hash: gitCommitHash, core, fpga, revision, code: prov.code, dirty: prov.dirty,
           command: `npm run hil:knowledge -- --target ${target} --case ${c.name}`,
           result, observed: run.observed, expected: run.expected, ...(run.notApplicable.length ? { notApplicable: run.notApplicable } : {}),
           ...(run.failures.length ? { failures: run.failures } : {}), ...(error ? { error: error.slice(0, 2000) } : {}),
@@ -125,20 +173,26 @@ async function runTarget(target, cases, args) {
         };
         fs.mkdirSync(artifactDir, { recursive: true });
         fs.writeFileSync(path.join(artifactDir, "ledger-row.json"), JSON.stringify(row, null, 2));
-        if (args.ledger) fs.appendFileSync(path.join(REPO, "evidence/ledger.jsonl"), `${JSON.stringify(row)}\n`);
+        rows.push(row);
         if (result !== "pass") failed++;
         const notPass = Object.entries(verdicts).filter(([, v]) => v !== "pass").map(([id, v]) => `${id}=${v}`);
         console.log(`${result.padEnd(5)} ${c.name} (${row.ms} ms)${notPass.length ? ` [${notPass.join(" ")}]` : ""}${run.failures.length ? `\n  ${run.failures.join("\n  ")}` : ""}${error ? `\n  ${error.split("\n")[0]}` : ""}`);
       }
     }
   } finally {
-    if (target !== "vice") {
-      const after = await be.snapshot();
-      fs.writeFileSync(path.join(outDir, "config-after.json"), JSON.stringify(after, null, 2));
-      const d = diffSnapshots(before, after);
-      if (d.length) { failed++; console.error(`CONFIGURATION DIFFERS AFTER THE RUN:\n  ${d.join("\n  ")}`); }
-      else console.log("configuration restored (snapshot diff empty)");
-    }
+    // Rows are appended only after the snapshot comparison: when the configuration differs, every row of the run carries
+    // configDiffers, which knowledge:check refuses to cite (review cycle 2, finding 9).
+    let d = [];
+    try {
+      if (target !== "vice") {
+        const after = await be.snapshot();
+        fs.writeFileSync(path.join(outDir, "config-after.json"), JSON.stringify(after, null, 2));
+        d = diffSnapshots(before, after);
+        if (d.length) { failed++; console.error(`CONFIGURATION DIFFERS AFTER THE RUN:\n  ${d.join("\n  ")}`); }
+        else console.log("configuration restored (snapshot diff empty)");
+      }
+    } catch (e) { d = [`snapshot after the run failed: ${e}`]; failed++; console.error(d[0]); }
+    if (args.ledger) for (const row of markConfigDiff(rows, d)) fs.appendFileSync(path.join(REPO, "evidence/ledger.jsonl"), `${JSON.stringify(row)}\n`);
     await be.close();
   }
   return failed;
@@ -166,4 +220,6 @@ async function main() {
   return status;
 }
 
-main().then((s) => process.exit(s), (e) => { console.error(e?.stack ?? e); process.exit(2); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then((s) => process.exit(s), (e) => { console.error(e?.stack ?? e); process.exit(2); });
+}

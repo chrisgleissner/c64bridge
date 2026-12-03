@@ -18,7 +18,7 @@ DRV-093	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sec
 DRV-012	unverified	any		2026-12-03	not checked against a drive or the manual
 DRV-013	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
 DRV-014	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
-DRV-015	emulator	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
+DRV-015	emulator	any	test:test/knowledge/driveSpec.test.mjs	2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
 DRV-016	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
 DRV-017	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
 DRV-018	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test skips without c1541, so the row is not verified in such an environment
@@ -33,11 +33,11 @@ DRV-026	test	any		2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-
 DRV-027	test	any		2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE
 DRV-028	unverified	any		2026-12-03	command not exercised in this audit
 DRV-029	unverified	any		2026-12-03	command not exercised in this audit
-DRV-030	emulator	any		2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; S0 with a missing file; the document warns that S0:* scratches every file
+DRV-030	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; S0 with a missing file; the document warns that S0:* scratches every file
 DRV-031	unverified	any		2026-12-03	command not exercised in this audit
 DRV-032	unverified	any		2026-12-03	save-with-replace defect reported, not reproduced
 DRV-033	unverified	any		2026-12-03	command not exercised in this audit
-DRV-034	source	any	src:SD2IEC:src/doscmd.c:1401-1420	2026-12-03	sd2iec parses the channel as byte & $0F; 1541 ROM not checked
+DRV-034	source	any	src:SD2IEC:src/doscmd.c:1401-1420	2026-12-03	sd2iec parses the channel as byte & $0F; 1541 DOS ROM not checked; the document says so
 DRV-035	test	any		2026-12-03	status line format and texts observed on the 1541 ROM in VICE; only I0, UI0, S0 (and error cases of R0 and C0 on missing files) were run; the other commands are marked "not verified" in the document
 DRV-036	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
 DRV-037	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
@@ -90,5 +90,5 @@ DRV-083	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or
 DRV-084	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-085	test	any	calc:DRV-074	2026-12-03	80 x 40 x 256; track 40 holds directory and BAM (not verified)
 DRV-086	test	any	calc:DRV-003	2026-12-03	
-DRV-087	test	any	calc:DRV-003	2026-12-03	
-DRV-088	test	any	calc:DRV-003	2026-12-03	
+DRV-087	test	any	calc:DRV-003	2026-12-03	capacity column only (calc:DRV-003); the notes cell is unverified (see DRV-069/071 and DRV-076/083) and says so
+DRV-088	test	any	calc:DRV-003	2026-12-03	capacity column only (calc:DRV-003); the notes cell is unverified (see DRV-069/071 and DRV-076/083) and says so

@@ -5,14 +5,14 @@ import { knowledgeTest } from "../helpers/knowledge.mjs";
 
 // Oracle: equal temperament (A4 = 440 Hz) and the SID formula f = value * clock / 2^24 with the PAL clock 985248 Hz.
 // An earlier example labelled register high bytes 30..60 as C..C; those play about 451..902 Hz, not a C major scale.
-// The melody of "Alle meine Entchen" (C D E F G G, A A A A G, F F F F E, D D D D C) is the independent oracle for the second file.
+// The melody of "Alle meine Entchen" (C D E F G G, A A A A G, F F F F E E, D D D D C) is the independent oracle for the second file.
 const dir = new URL("../../data/basic/examples/audio/", import.meta.url);
 const PAL = 985248;
 const c4 = 440 * 2 ** (-9 / 12);
 const SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const sequences = {
   "c-major-scale-pleasant.bas": [..."CDEFGABC"].map((n, i) => SEMITONES[n] + (i === 7 ? 12 : 0)),
-  "alle-meine-entchen-expressive.bas": [..."CDEFGG" + "AAAAG" + "FFFFE" + "DDDDC"].map((n) => SEMITONES[n]),
+  "alle-meine-entchen-expressive.bas": [..."CDEFGG" + "AAAAG" + "FFFFEE" + "DDDDC"].map((n) => SEMITONES[n]),
 };
 
 /** Frequencies (Hz, PAL) of every voice 1 note, in program order; POKE 54272 is the low and 54273 the high register byte. */

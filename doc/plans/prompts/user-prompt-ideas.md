@@ -1,5 +1,7 @@
 # Example LLM Prompts for C64 Bridge Server
 
+> Historical record (2025-11-01); not active guidance.
+
 These example prompts illustrate what a user can ask the MCP server to perform on a real or emulated Commodore 64.
 The MCP bridges the user’s intent with direct program generation, execution, or device control.
 

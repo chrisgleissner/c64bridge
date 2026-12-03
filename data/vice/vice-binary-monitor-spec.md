@@ -171,6 +171,8 @@ Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 | `0xcc` Reset | `0x80` |
 | `0xdd` Autostart | `0x80`, `0x8f` |
 
+The table lists the errors of a VICE build with CPU history support. A build without it (no `FEATURE_CPUMEMHISTORY`) answers every CPU History command with `0x8f`. <!-- A:MON-141 -->
+
 ---
 
 ## Command Frame
@@ -708,13 +710,13 @@ Requires API version `0x02` in the command header (otherwise `0x82`). <!-- A:MON
 
 In VICE 3.10 the response body is 4 bytes shorter than this layout: `BL` is `DW * DH`, but the last 4 bytes of `BD` are missing. <!-- A:MON-094 -->
 
-Measured on `x64sc` 3.10 PAL: `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
+Measured on `x64sc` 3.10 PAL with the default resource `VICIIBorderMode` 0 (normal borders): `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
 
-The 320 x 200 inner area does not start at buffer row `YO` but one row above it, at row 50: `XO` is the column of its first pixel, `YO - 1` is its first row. In the buffer, the pixel at (136, 50) is the first pixel of the inner area and the row 250 is already below it. A crop with `XO`, `YO`, `IW` and `IH` loses the first row of the inner area and takes one row of the border below it. <!-- A:MON-136 -->
+The 320 x 200 inner area does not start at buffer row `YO` but one row above it, at row 50: `XO` is the column of its first pixel, `YO - 1` is its first row. In the buffer, the pixel at (136, 50) is the first pixel of the inner area and the row 250 is already below it. A crop with `XO`, `YO`, `IW` and `IH` loses the first row of the inner area and takes one row of the border below it. This offset is recorded with `VICIIBorderMode` 0 only; for the other border modes the offset is not verified (the source suggests it differs: the buffer row L shows a different raster line in full-border mode). <!-- A:MON-136 -->
 
-On `x64sc` PAL, pixels outside the displayed area (384 x 272) are 0; the border inside the displayed area holds real colour indices. The displayed area starts at (104, 15), so it covers the columns 104 to 487 and the rows 15 to 286. Colour index 0 is also black, so a black border pixel cannot be told from a pixel outside the displayed area. The row below the displayed area (row 287) is not zeroed by the branch that zeroes the rows above and below, and its content is not determined here. NTSC and PAL-N use other constants and are not measured. <!-- A:MON-096 -->
+On `x64sc` PAL with `VICIIBorderMode` 0, pixels outside the displayed area (384 x 272) are 0; the border inside the displayed area holds real colour indices. The displayed area starts at (104, 15), so it covers the columns 104 to 487 and the rows 15 to 286. Colour index 0 is also black, so a black border pixel cannot be told from a pixel outside the displayed area. The row below the displayed area (row 287) is not zeroed by the branch that zeroes the rows above and below, and its content is not determined here. NTSC and PAL-N use other constants and are not measured. The other border modes change the displayed area (the source gives 408 x 293 at (92, 5) for full borders on PAL), while the canvas stays 504 x 312; this is derived from source and not measured. <!-- A:MON-096 -->
 
-`c64_graphics` `capture_frame` returns this 504 x 312 canvas by default on VICE. Its argument `area` set to `displayed` crops each frame to the displayed area, which has the size of the C64U video stream (384 x 272); that the displayed area and the C64U stream show the same picture area at the same coordinates is not verified. The crop is known only for the 504 x 312 canvas; for another canvas size the whole canvas is returned with a warning. <!-- A:MON-137 -->
+`c64_graphics` `capture_frame` returns this 504 x 312 canvas by default on VICE. Its argument `area` set to `displayed` crops each frame to the displayed area, which is 384 x 272, the size of the video stream frame of an Ultimate in PAL mode (measured on a U64; the C64U and NTSC stream sizes are not verified); that the displayed area and the stream show the same picture area at the same coordinates is not verified. The crop is known only for the 504 x 312 canvas; for another canvas size the whole canvas is returned with a warning. The tool does not read `VICIIBorderMode`: with a border mode other than 0 the canvas is still 504 x 312, so the crop for mode 0 is applied and the result is not the displayed area (not verified on VICE). <!-- A:MON-137 -->
 
 C64 Bridge mapping: <!-- A:MON-046 -->
 
@@ -770,7 +772,7 @@ Wire layout as shown. <!-- A:MON-099 -->
 
 `CL` is CPU clock. `IB` is instruction bytes. <!-- A:MON-100 -->
 
-In VICE 3.10 every item holds 8 registers (`A`, `X`, `Y`, `SP`, `FL`, `PC`, `LIN`, `CYC`); `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
+In VICE 3.10 every item holds 8 registers in the order of the Registers Available (`0x83`) list: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
 
 `IL` is 4: opcode, two operand bytes and `0xff`. <!-- A:MON-102 -->
 
@@ -903,7 +905,7 @@ C64 Bridge mapping: <!-- A:MON-046 -->
 
 Loads a program and, when `RL` is set, runs it. The monitor exits so that the autostart can proceed.
 
-VICE power-cycles the machine before it loads, with `RL` 0 as well as with `RL` 1, so RAM is cleared. A disk image is attached to drive 8, whatever drive the caller has in mind, and the first program is loaded. <!-- A:MON-140 -->
+VICE power-cycles the machine before it loads, with `RL` 0 as well as with `RL` 1, so RAM is cleared. A disk image is attached to drive 8, whatever drive the caller has in mind, and the first program is loaded. When the image does not work in the current drive type, VICE also changes the resource `Drive8Type` (autostart.c:1792-1815); the change stays after the autostart. <!-- A:MON-140 -->
 
 ```text
 cmd: RL:u8 | FI:u16 | FL:u8 | FN:str[FL]

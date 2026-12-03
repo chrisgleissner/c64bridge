@@ -69,7 +69,13 @@ knowledgeTest(["GDEV-509", "GDEV-513"], "25 bad lines in lines $30-$F7 at Y scro
   assert.equal(badLines.length, 25);
   assert.equal(VIC.pal.lines - 200, 112);
   assert.match(architecture, /25 badlines in lines `\$30`-`\$F7`/);
-  assert.match(architecture, /The 112 PAL lines outside the 200 display lines \(312 - 200\)/);
+  const bad = (yscroll) => { const l = []; for (let line = 0x30; line <= 0xf7; line += 1) if ((line & 7) === yscroll) l.push(line); return l; };
+  // Bad lines of Y scroll 3 all lie in the 200 display lines 51-250; Y scroll 0 puts one on line 48, outside them (review m2).
+  assert.ok(bad(3).every((l) => l >= 51 && l <= 250));
+  assert.deepEqual([bad(3)[0], bad(3).at(-1)], [51, 243]);
+  assert.deepEqual(bad(0).filter((l) => l < 51 || l > 250), [48]);
+  assert.match(architecture, /With Y scroll 3 \(the default\) all 25 bad lines lie in lines 51-243, so the 112 PAL lines outside the 200 display lines \(312 - 200\) have none/);
+  assert.match(architecture, /Y scroll 0 puts one on line 48/);
 });
 
 knowledgeTest(["GDEV-510"], "NTSC 6567R56A has 64 x 262 = 16,768 cycles per frame", () => {

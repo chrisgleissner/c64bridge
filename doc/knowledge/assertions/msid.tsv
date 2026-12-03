@@ -21,7 +21,7 @@ MSID-019	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:2489-2548	20
 MSID-020	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-021	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:1404-1406 ; src:1541U:software/io/c64/c64.h:178-180	2026-12-03	
 MSID-022	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
-MSID-023	calc	u64,u64e2,c64u	calc:MSID-030,MSID-021	2026-12-03	recommendation from the U64 report and the menu-return writes
+MSID-023	calc	u64,u64e2,c64u	calc:MSID-021	2026-12-03	the split keeps $D500 decoded for the menu-return writes (MSID-021); the stall clause is MSID-030 (maintainer report, unverified) and is marked with that ID and 'not verified' in the text, so it is not a calc input
 MSID-024	reference	any	ref:6581-DS:register map	2026-12-03	
 MSID-025	design	u64,u64e2,c64u		2026-12-03	recipe of this document
 MSID-026	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:451-452	2026-12-03	
@@ -29,7 +29,7 @@ MSID-027	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50
 MSID-028	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:295-302,439-461	2026-12-03	
 MSID-029	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-030	unverified	u64@3.15		2026-12-03	maintainer report for U64 Elite firmware 3.15, no data kept; not reproduced: the bench U64 has been unavailable since 2026-12-03 17:31Z; the C64U 1.2.1 does not show it (MSID-031)
-MSID-031	physical	c64u@1.2.1	ledger:2026-12-03T17:43:06Z ; hil:knowledge/sid-undecoded-d400 ; issue:266	2026-12-03 c64u 1.2.1/1.50	RunStopRestored 2026-12-01 (issue 266) and HIL sid-undecoded-d400 2026-12-03, both layouts; socket SIDs (ARMSID) fitted but Unmapped; SID addressing restored, snapshot diff empty
+MSID-031	physical	c64u@1.2.1	legacy:2026-12-03@2026-12-03T17:43:06Z ; hil:knowledge/sid-undecoded-d400 ; issue:266	2026-12-03 c64u 1.2.1/1.50	RunStopRestored 2026-12-01 (issue 266) and HIL sid-undecoded-d400 2026-12-03, both layouts; socket SIDs (ARMSID) fitted but Unmapped; SID addressing restored, snapshot diff empty
 MSID-032	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-033	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-034	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	

@@ -38,6 +38,6 @@
   "required": [
     "op"
   ],
-  "description": "Streaming operations.\n\nOperations:\n- status: Report whether a video stream runs on the default multicast group (listens, changes nothing; newest packet older than 200 ms = stopped). Optional: listenMs.\n- start [write]: Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). Required: stream, target.\n- stop [write]: Stop an active Ultimate streaming session. Required: stream.",
+  "description": "Streaming operations.\n\nOperations:\n- status: Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). Optional: listenMs.\n- start [write]: Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). Required: stream, target.\n- stop [write]: Stop an active Ultimate streaming session. Required: stream.",
   "additionalProperties": false
 }

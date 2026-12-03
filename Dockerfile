@@ -1,7 +1,8 @@
 # VICE and 64tass are built from pinned release sources: Ubuntu 24.04 ships VICE 3.7.1 and 64tass 1.59, while the
 # knowledge registry names VICE 3.10 (doc/knowledge/sources.md, code VICE) and the gamedev tests need 64tass 1.60.
 # The build stage keeps compilers and generators out of the final image. This image build is verified only by
-# .github/workflows/docker-build.yaml (it has not been built locally).
+# .github/workflows/docker-build.yaml and by the knowledge-vice job of build-and-test.yaml, which builds it from the
+# checked-out commit (it has not been built locally).
 FROM ubuntu:24.04 AS tools
 
 ARG VICE_VERSION=3.10

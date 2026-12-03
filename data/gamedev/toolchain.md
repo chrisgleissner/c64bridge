@@ -56,7 +56,7 @@ run: build/game.prg
 	x64sc -autostart build/game.prg
 ```
 - Kick: `java -jar KickAss.jar src/main.asm -o build/game.prg -symbolfile`. ACME: `acme -f cbm -o build/game.prg src/main.asm`. cc65: `cl65 -t c64 -o build/game.prg src/main.c`. llvm-mos: `mos-c64-clang -Os -o build/game.prg src/main.c`. Oscar64: `oscar64 -O2 -o=build/game.prg src/main.c` (`-d64=build/game.d64` adds a disk image). <!-- A:TCH-031 A:TCH-004 -->
-- Exomizer (`exo20info.txt`, the Exomizer 2.0 manual; `exo31info.txt` lists the 3.1 changes only, so the 3.x behaviour of these options is not verified): `sfx sys` makes a self-decrunching PRG that jumps to the address of the `SYS` line it finds at the BASIC start; `mem -l none part.bin@0xADDR -o part.exo` writes plain crunched data (no load address) for the in-game decruncher `exodecrs/exodecrunch.s` (decrunches backwards by default). <!-- A:TCH-029 -->
+- Exomizer (`exo20info.txt`, the Exomizer 2.0 manual; `exo31info.txt` lists the 3.1 changes only, so the 3.x behaviour of these options is not verified): `sfx sys` makes a self-decrunching PRG that jumps to the address of the `SYS` line it finds at the BASIC start; `mem -l none part.bin@0xADDR -o part.exo` writes plain crunched data (no load address) for the in-game decruncher `exodecrs/exodecrunch.s`, which decrunches backwards unless `DECRUNCH_FORWARDS` is set (this is read from the header of the 3.x-era file, copyright 2002-2020, not from the 2.0 manual). <!-- A:TCH-029 -->
 - BASIC start stub at `$0801`: `10 SYS 2064` bytes `0B 08 0A 00 9E 32 30 36 34 00 00 00`; code starts at `$0810`. Kick: `BasicUpstart2(start)`. <!-- A:TCH-009 -->
 
 ## 4. Formats and packaging
@@ -66,11 +66,11 @@ run: build/game.prg
 | `.d64` | `c1541` (VICE) or `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT; also sets sector interleave with `-s`) | one file for a single-part game; multipart needs a loader | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DFFF` collide with the REU registers at `$DF00` (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
-- Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example Krill's) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads bypass the serial bus (`c64://ultimate/uci`, `c64://ultimate/reu`). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
+- Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example Krill's) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
 
 ## 5. Asset tools
-CharPad (charsets, maps), SpritePad (sprites), GoatTracker or SID-Wizard (music, `.sid` export), Python scripts (PNG to charset/tiles, TMX to map bytes). Convert at build time; commit sources. PCM for the sampler and Upic pictures: formats in `c64://ultimate/streaming`; converters for them are planned and do not exist yet.
+CharPad (charsets, maps), SpritePad (sprites), GoatTracker or SID-Wizard (music, `.sid` export), Python scripts (PNG to charset/tiles, TMX to map bytes). Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->
 
 ## 6. Test loop with c64bridge
 1. Build on the host, then VICE: `c64_select_backend` `vice`, `run_prg` the PRG with `symbolsFile` (the same call works on Ultimate with `location: "host"`, see step 4). Use `x64sc` (the cycle-based C64 emulator), `-warp` for long loads, and test both video standards with `-pal` and `-ntsc` (VICE 3.10 `doc/vice.texi`). <!-- A:TCH-032 -->
@@ -123,15 +123,16 @@ CPU Speed=48
 ```
 Accepted values in `1541ultimate@8094c1661` (`u64/u64_config.cc:324-328,390-394`, `io/c64/c64.cc:137,147,167-171`):
 
-| Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II |
-|---|---|---|
-| `Turbo Control` | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20): `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` | <!-- A:GDEV-123 A:GDEV-130 -->
-| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 (C64U: assumed the same, not verified) | <!-- A:GDEV-124 -->
-| `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | <!-- A:GDEV-125 -->
-| `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | <!-- A:GDEV-125 -->
+| Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II | C64 Ultimate (firmware 1.2.1) |
+|---|---|---|---|
+| `Turbo Control` (source) | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | same as MK1 (one array in the public source, no model condition) | not applicable | <!-- A:GDEV-123 -->
+| `Turbo Control` (measured) | not measured here | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-11-20) | <!-- A:GDEV-130 -->
+| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | assumed the same as Elite II, not verified | <!-- A:GDEV-124 -->
+| `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | same | <!-- A:GDEV-125 -->
+| `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | same | <!-- A:GDEV-125 -->
 
 Rules for a game `.cfg`:
-- Write only values from this table. `CPU Speed=48` is valid on both products; `64` is an error on MK1. A `Turbo Control` line with a label the firmware lacks (`C64U Turbo Registers` on a U64, `U64 Turbo Registers` on a C64U) is an error: the sidecar path skips it and keeps the valid line, `LOAD_CONFIG` answers `89` and applies nothing (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20). A single `.cfg` that must work on both products cannot name the registers mode; ship one file per product or use `Manual` plus `CPU Speed`. <!-- A:GDEV-136 A:GDEV-130 -->
+- Write only values from this table. `CPU Speed=48` is valid on all three products; `64` is an error on MK1. A `Turbo Control` line with a label the firmware lacks (`C64U Turbo Registers` on a U64 or Elite II, `U64 Turbo Registers` on a C64U) is an error: the sidecar path skips it and keeps the valid line, `LOAD_CONFIG` answers `89` and applies no store (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20). A single `.cfg` that must work on the U64 family and the C64 Ultimate cannot name the registers mode; ship one file per product family or use `Manual` plus `CPU Speed`. <!-- A:GDEV-136 A:GDEV-130 -->
 - The same index means different speeds: index 4 is 5 MHz on MK1 and 6 MHz on Elite II. Choose by label in the `.cfg`; read the speed at run time (`c64://gamedev/techniques` section 10). <!-- A:GDEV-136 -->
 - Keep the 1 MHz path: the `.cfg` is not applied on the paths marked "no" above, and a game started that way runs with the user's settings. <!-- A:GDEV-128 -->
 - REU image: when `REU Preload` is `Enabled` at firmware start, the firmware loads `REU Preload Image` (default `/Usb0/preload.reu`) once, when that volume is mounted, at `REU Preload Offset`, up to the REU size (`io/c64/reu_preloader.cc:14-115`). A game that must not depend on that loads the file itself: UCI commands and recipes in `c64://ultimate/reu`. Build the image from level files: <!-- A:GDEV-135 -->

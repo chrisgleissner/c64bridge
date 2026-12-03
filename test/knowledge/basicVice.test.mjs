@@ -98,6 +98,15 @@ knowledgeTest(["BAS-019", "BAS-040", "BAS-001"], "power-up banner shows 38911 by
   const zp = await s.peek(0x2b, 14);
   await s.resume();
   assert.deepEqual([zp[0] | (zp[1] << 8), zp[0x37 - 0x2b] | (zp[0x38 - 0x2b] << 8)], [0x0801, 0xa000], "TXTTAB, MEMSIZ");
+  // growth directions: a variable raises STREND above the program, a string lowers FRETOP below MEMSIZ
+  const ptrs = async () => { const p = await s.peek(0x2b, 14); await s.resume(); const w = (o) => p[o] | (p[o + 1] << 8); return { vartab: w(2), strend: w(6), fretop: w(8), memsiz: w(12) }; };
+  await s.type("NEW\r");
+  const before = await ptrs();
+  await s.type("A=1:B$=\"STRING\"\r");
+  const after = await ptrs();
+  assert.ok(after.strend > before.strend, "a numeric variable moves STREND up");
+  assert.ok(after.fretop < before.fretop && after.fretop === 0xa000 - 6, "a 6-character string moves FRETOP down from MEMSIZ");
+  assert.equal(after.memsiz, 0xa000);
 }));
 
 knowledgeTest(["BAS-002", "BAS-003", "BAS-005", "BAS-001"], "program layout at $0801, line numbers up to 63999, a bare line number deletes the line (VICE 3.10)", vice(async (s) => {
@@ -115,6 +124,11 @@ knowledgeTest(["BAS-002", "BAS-003", "BAS-005", "BAS-001"], "program layout at $
   const list = joined(await s.run("LIST"));
   assert.match(list, /10 PRINT 1/); assert.match(list, /30 :/); assert.match(list, /40 PRINT2/);
   assert.doesNotMatch(list, /^20/m, "line 20 was not stored");
+  // a bare line number deletes an existing line
+  await s.type("20 PRINT 2\r");
+  assert.match(joined(await s.run("LIST")), /^20 PRINT 2/m, "line 20 exists before it is deleted");
+  await s.type("20\r");
+  assert.doesNotMatch(joined(await s.run("LIST")), /^20 /m, "a bare line number deletes line 20");
 }));
 
 knowledgeTest(["BAS-004", "BAS-018"], "keyboard abbreviations ? , pO and goS are tokenized to PRINT $99, POKE $97 and GOSUB $8D (VICE 3.10)", vice(async (s) => {
@@ -185,7 +199,7 @@ knowledgeTest(["BAS-015"], "30 nested parentheses evaluate (the limit is not 10)
   assert.match(joined(await s.run(`PRINT ${"(".repeat(n)}1${")".repeat(n)}`)), /^\s1$/m);
 }));
 
-knowledgeTest(["BAS-041"], "GOSUB without RETURN stops with OUT OF MEMORY after 24 nested calls (VICE 3.10)", vice(async (s) => {
+knowledgeTest(["BAS-041"], "GOSUB without RETURN stops with OUT OF MEMORY; N reaches 24 for 10 N=N+1:GOSUB 10, so 23 nested calls complete (VICE 3.10)", vice(async (s) => {
   const out = joined(await s.program(["10 N=N+1:GOSUB 10"]));
   assert.match(out, /\?OUT OF MEMORY\s+ERROR IN 10/);
   assert.match(joined(await s.run("PRINT N")), /^\s24$/m);
@@ -215,7 +229,7 @@ knowledgeTest(["BAS-030", "BAS-031", "BAS-032", "BAS-034", "BAS-037", "BAS-038",
   // screen code 1 is shown as A; colour RAM after a clear holds the current text colour, not the background colour
   await s.run("PRINT \"A\"");
   await s.type("POKE 53281,5:POKE 646,2:PRINT CHR$(147)\r");
-  const color = await s.peek(0xd800, 4);
+  const color = (await s.peek(0xd800, 4)).map((b) => b & 0x0f); // colour RAM is 4 bits wide; the upper nibble is open bus
   const screen = await s.peek(0x0400, 1);
   await s.resume();
   assert.deepEqual(color, [2, 2, 2, 2], "colour RAM after PRINT CHR$(147) with text colour 2 and background 5");

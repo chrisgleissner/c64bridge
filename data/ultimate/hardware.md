@@ -16,7 +16,7 @@ Sources. Firmware and FPGA: public GideonZ/1541ultimate master and release 3.15a
 |---|---|---|---|
 | Firmware build | `U64 == 1` | `U64 == 2` | `U64 == 2` in the public source; the C64U firmware itself is not public | <!-- A:ULT-007 -->
 | Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U; not in the public source) | <!-- A:ULT-008 -->
-| `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 -->
+| `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 A:ULT-009b -->
 | `Speaker Enable` / `Speaker Volume (SpkDat)` in store `U64 Specific Settings` | yes | no; `Speaker Enable` is in store `Speaker Mixer` | as Elite II in the public source; not verified | <!-- A:ULT-010 -->
 | LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); after a program writes `$11` to `$D037`, `$D200-$D3FF` stop mirroring the VIC and read `$FF` (measured U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` with `LedStrip Mode` = `Programmatic` and after a program writes `$11` to `$D037` (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
 
@@ -52,7 +52,7 @@ A C64 program cannot write them directly; the host uses `c64_config`, or a progr
 |---|---|---|
 | `Off` | turbo enable `$00`, speed `$80` (index 0) | 1 MHz; `$D030`/`$D031` read `$FF` | <!-- A:ULT-028 -->
 | `Manual` | `$00` | `CPU Speed` applies; `$D031` reads `$FF`; `$D07A`/`$D07B` have no effect (measured U64) | <!-- A:ULT-029 -->
-| `U64 Turbo Registers` (C64U: `C64U Turbo Registers`) | `$01` | `$D031`, `$D07A`, `$D07B` change the speed. After a reset `$D031` reads `$00` and the CPU runs at 1 MHz; `CPU Speed` is only the speed that a write to `$D07B` selects (measured U64 and C64U 1.2.1). Switching from `Manual` without a reset keeps the last `$D031` value (measured C64U) | <!-- A:ULT-030 -->
+| `U64 Turbo Registers` (C64U: `C64U Turbo Registers`) | `$01` | `$D031`, `$D07A`, `$D07B` change the speed. After a reset `$D031` reads `$00` and the CPU runs at 1 MHz; `CPU Speed` is only the speed that a write to `$D07B` selects (measured U64 and C64U 1.2.1); for a switch from `Manual` without a reset see the next paragraphs | <!-- A:ULT-030 -->
 | `TurboEnable Bit` | `$05` | as the registers mode, plus `$D030` bit 0 (0 = 1 MHz, 1 = selected speed) (measured U64) | <!-- A:ULT-031 -->
 
 The value columns are source; the effects come from the FPGA, whose top level is not public, so they are measurements. <!-- A:ULT-032 -->
@@ -80,10 +80,10 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 
 | Address | Use |
 |---|---|
-| `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83`; a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
+| `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured U64) | <!-- A:ULT-048 -->
-| `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode(measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte, present when `SuperCPU Detect (D0BC)` = `Enabled`. Measured: C64U 1.2.1 with it `Enabled`: `$01` in `Manual`, `$FF` in `Off`, `C64U Turbo Registers` and `TurboEnable Bit`; U64 `ea0ec543` with it `Disabled`: `$FF` in every mode | <!-- A:ULT-050 -->
+| `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
+| `$D0BC` | read-only SuperCPU detection byte, present when `SuperCPU Detect (D0BC)` = `Enabled`. Measured: C64U 1.2.1 with it `Enabled`: `$01` in `Manual`, `$FF` in `Off`, `C64U Turbo Registers` and `TurboEnable Bit`; U64 `ea0ec543`: `$FF` in every mode, with the setting not recorded (the runs that measured it did not read it; `Disabled` is the default) | <!-- A:ULT-050 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model): <!-- A:ULT-051 -->
 
@@ -95,15 +95,15 @@ Speed index to MHz (index 15 = top speed of the model; the register does not rep
 Code: `lda $d031 / cmp #$ff / beq no_turbo` (Off, Manual or no Ultimate); `lda #$0f / sta $d031` = top speed with stock stalls; `lda #$8f / sta $d031` = top speed without stalls; `lda #0 / sta $d031` = 1 MHz. <!-- A:ULT-052 -->
 
 Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/hardware#rerun):
-- At the two top entries of each model the CPU gets one cycle per phi2 less than the nominal factor: 39 and 47 cycles per phi2 at 40 and 48 MHz on the U64, 47 and 63 at 48 and 64 MHz on the C64U (2,961 and 3,969 cycles per PAL line at 48 and 64 MHz). Below them the count equals the nominal factor. <!-- A:ULT-053 -->
-  The VIC-II keeps priority, and CIA timers, raster and SID run in C64 time. <!-- A:ULT-054 -->
-- Cycles per PAL frame at 48 / 64 MHz: screen blanked 923,875 / 1,238,387; screen on 873,784 / 1,170,907; screen on plus 8 double-height sprites 836,375 / 1,121,520. At 1 MHz: 19,656 / 18,575 / 17,783. Badlines cost 5.5 % at every speed and 8 sprites a further 4.1 %. With `$D031` bit 7 set the screen-on loss is below 0.2 %. <!-- A:ULT-055 -->
-  In registers mode `Badline Timing` sets the starting value of `$D031` bit 7 (`Enabled` `$03`, `Disabled` `$83`; 4,351 against 4,603 loop passes at 4 MHz on the C64U). The bench writes `$D031` bit 7 itself, so its counts do not depend on the item. <!-- A:ULT-056 -->
-- I/O reads are slower than RAM at high speed: a `lda $D012` loop ran at 42 of 47 cycles per phi2 at 48 MHz and 56.5 of 63 at 64 MHz. `sta $D020` runs at RAM speed. A CIA read loop reached 8.8 cycles per phi2 at most (7.5 at 8-12 MHz). <!-- A:ULT-057 -->
+- At the two top entries of each model the CPU gets one cycle per phi2 less than the nominal factor: 39 and 47 cycles per phi2 at 40 and 48 MHz on the U64, 47 and 63 at 48 and 64 MHz on the C64U (2,961 and 3,969 cycles per PAL line at 48 and 64 MHz). Below them the count equals the nominal factor. <!-- A:ULT-053 A:ULT-053b -->
+  The VIC-II keeps priority, and CIA timers, raster and SID run in C64 time. <!-- A:ULT-054 A:ULT-054b -->
+- Cycles per PAL frame at 48 / 64 MHz: screen blanked 923,875 / 1,238,387; screen on 873,784 / 1,170,907; screen on plus 8 double-height sprites 836,375 / 1,121,520. At 1 MHz: 19,656 / 18,575 / 17,783. Badlines cost 5.5 % at every speed and 8 sprites a further 4.1 %. With `$D031` bit 7 set the screen-on loss is below 0.2 %. <!-- A:ULT-055 A:ULT-055b -->
+  In registers mode a write to `$D07B` loads `$D031` with the `CPU Speed` index and bit 7 from `Badline Timing`: `$05` with `Enabled`, `$85` with `Disabled` at 8 MHz; after a reset `$D031` reads `$00` with either value (measured C64U 1.2.1, 2026-12-03; on 2026-11-20 at 4 MHz `$03` and `$83`, and 4,351 against 4,603 loop passes). The bench writes `$D031` bit 7 itself, so its counts do not depend on the item. <!-- A:ULT-056 -->
+- I/O reads are slower than RAM at high speed: a `lda $D012` loop ran at 42 of 47 cycles per phi2 at 48 MHz and 56.5 of 63 at 64 MHz. `sta $D020` runs at RAM speed. A CIA read loop reached 8.8 cycles per phi2 at most (7.5 at 8-12 MHz). <!-- A:ULT-057 A:ULT-057b -->
   `sta abs,x` to I/O does a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` (page crossing) did not (measured C64U 1.2.1, U64 `ea0ec543` and VICE 3.10; a stock C64 and the U64E2 not measured). <!-- A:CPU-001 -->
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
-- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64 and C64U 1.2.1: 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the first `$D031` write that took effect came 2.551 s (U64) and 2.571 s (C64U) after program start, with the previous attempt at 2.546 s still at 1 MHz on both (attempts about 88 ms apart; c64://ultimate/bench). <!-- A:ULT-060 -->
+- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64, 2026-11-20 (C64U figures of that day have no retained record and are not verified): 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the first `$D031` write that took effect came 2.551 s (U64) and 2.571 s (C64U) after program start, with the previous attempt at 2.546 s still at 1 MHz on both (attempts about 88 ms apart; bench of 2026-11-13, c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
   In these measurements one `$D031` write was enough, repeated writes did not shorten the wait, and a program started later than 4.2 s after the last reset saw the speed at once. The window is not specified by any source and can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
 - Measuring the speed: no register reports MHz. Disable interrupts, time a fixed-cycle loop against `$D012` or a CIA2 timer, accept when two consecutive results agree, else rewrite `$D031` and retry a bounded number of times. The benchmark programs (c64://ultimate/bench) do this. <!-- A:ULT-062 -->
 - A program that uses turbo also has a 1 MHz path and prints the setting that enables turbo.
@@ -224,7 +224,9 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   `:stop` on a stopped stream returns 200. <!-- A:STRM-008 -->
 - The streams leave through the wired Ethernet port even when WiFi carried the request. <!-- A:STRM-009 -->
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
-- `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a; C64U 1.2.1 answers 400 `Function start does not have parameter palette` to `palette=0` and `palette=1` (measured by RunStopRestored, issue 240, and on); U64 `ea0ec543` accepts it for video (measured). <!-- A:STRM-011 -->
+- `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a. <!-- A:STRM-011 -->
+  C64U 1.2.1 answers 400 `Function start does not have parameter palette` to `palette=0` and `palette=1` (issue 240; on the bench C64U on 2026-12-03 video `palette=1` and `palette=2` gave the same 400, video `palette=0` was not repeated). <!-- A:REST-113 -->
+  U64 `ea0ec543` accepts `palette=1` for video (measured). <!-- A:REST-113b -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
 - Video header (12 bytes, little-endian): sequence u16, frame u16, line u16 (bit 15 = last packet of the frame), pixels per line u16, lines per packet u8, bits per pixel u8, encoding u16. <!-- A:STRM-014 -->
@@ -237,7 +239,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 
 - `X-Password` header: when `Network Password` (store `Network Settings`) is not empty, every REST request needs it; a wrong or missing header gives 403 `Forbidden.`. <!-- A:ULT-082 -->
 - U64 family only: `PUT machine:poweroff` and `machine:input` (U2 family: 501); `machine:debugreg` (read/write the FPGA debug register `$D7FF`) and the `streams` routes (U2 family: route absent, 404). <!-- A:ULT-083 -->
-  All products: `machine:reset|reboot|pause|resume|menu_button|menu_screen|readmem|writemem|heap`, `runners:*`, `drives`, `configs`, `files/{path}:info|create_d64|create_d71|create_d81|create_dnp`, `GET /v1/help?command=`, `GET /v1/version` (returns `0.1`), `GET /v1/info`; `machine:measure` answers 501 when the FPGA has no bus-measure unit, usually on the cartridges. <!-- A:ULT-084 -->
+  All products: `machine:reset|reboot|pause|resume|menu_button|menu_screen|readmem|writemem|heap`, `runners:*`, `drives`, `configs`, `files/{path}:info|create_d64|create_d71|create_d81|create_dnp`, `GET /v1/help?command=`, `GET /v1/version` (returns `0.1`), `GET /v1/info`; `machine:measure` answers 501 when the FPGA build has no bus-measure unit (`CAPAB_BUS_MEASURE`); the C64U 1.2.1 and the U64 `ea0ec543` answered 501 (measured). <!-- A:ULT-084 -->
 - `GET machine:readmem`: `length` 1-65536, default 256; length 0 or 65537 gives 400 `Invalid length`; a range past `$FFFF` gives 400 `Memory read exceeds location $FFFF` (measured U64). <!-- A:ULT-085 -->
   The read is a DMA read in the current bank configuration: `$A000` and `$E000` return ROM when ROM is banked in, and a read of `$DD0D` clears the CIA2 interrupt flags as a CPU read does (measured U64). <!-- A:ULT-086 -->
 - `PUT machine:writemem?address=<hex>&data=<hex>`: 1-128 bytes; 129 bytes give 400 `Maximum length of 128 bytes exceeded...` and write nothing. <!-- A:ULT-087 -->
@@ -271,7 +273,8 @@ Settings change at once through `c64_config` and are lost at power-off unless sa
 ### Writing LEDs
 
 1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated. <!-- A:ULT-104 -->
-2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers. Without this write the LED writes have no effect; a C64 reset clears it. <!-- A:ULT-105 -->
+2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. <!-- A:ULT-105 -->
+   Without this write the LED writes have no effect (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-181 -->
    `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1; the reads behave the same on U64 `ea0ec543`). <!-- A:ULT-180 -->
 3. LED n uses 3 bytes at window offset 3n (address column below). <!-- A:ULT-106 -->
 4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last. <!-- A:ULT-107 -->

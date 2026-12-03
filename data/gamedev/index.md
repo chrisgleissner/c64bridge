@@ -86,5 +86,5 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 3. Verify: `c64_memory` `read_screen`, `wait_for_text`, `read`; `c64_graphics` `capture_frame` (`format: "png"`) for screenshots; `c64_input` `joystick`/`key` to drive the game.
 4. Test: `c64_test` `run_scenario` runs frame-synced input and assertions (sprite position, memory, screen text, picture hash) keyed by frame number on VICE and, with the test hook, in exact mode on the C64U/U64; `record` stores played input as a timeline file and `replay` runs it; give the game the test hook (`c64://gamedev/test-hook`).
 5. Debug: breakpoints and stepping on VICE only: `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`; read `c64://vice/binary-monitor-spec` first. `diagnose` and `profile_border` also work on hardware (`c64://gamedev/crash-record`).
-6. Hardware-only checks: turbo, UCI, Upic, SID layout, REU timing (VICE REU DMA timing differs from the Ultimate), real raster stability. Do not accept VICE timing for modern targets.
+6. Hardware-only checks: turbo, UCI, Upic, SID layout, REU timing (VICE REU DMA timing differs from the Ultimate), real raster stability. Do not accept VICE timing for modern targets. <!-- A:TCH-033 A:REU-070 -->
 7. Capture a frame after every hardware run.

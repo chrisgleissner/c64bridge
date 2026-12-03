@@ -188,10 +188,6 @@
       "description": "Set to 1 to start/connect VICE in the background during MCP startup; disabled by default so VICE starts lazily on first use",
       "default": "0"
     },
-    "VICE_RUN_TIMEOUT_MS": {
-      "description": "Timeout for headless VICE runs in milliseconds",
-      "default": "10000"
-    },
     "FORCE_XVFB": {
       "description": "Set to 1 to force managed VICE launches to use Xvfb even when a graphical session is detected",
       "default": "0"

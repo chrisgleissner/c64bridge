@@ -1,5 +1,7 @@
 # Vice Support Plan
 
+> Historical record (2025-11-01); not active guidance.
+
 Objective: Provide first‑class VICE emulator support in the MCP server using the Binary Monitor (BM) protocol, achieving parity where feasible with the C64U REST experience, and making platform capabilities explicit to clients.
 
 ## Required Reading

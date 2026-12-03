@@ -7,8 +7,8 @@ IO-005	reference	c64	ref:MAP64:locations 54297-54298	2026-12-03
 IO-006	reference	c64	ref:VIC-AUG:3.11	2026-12-03	
 IO-007	unverified	c64		2026-12-03	device number convention not checked
 IO-008	rom	c64	rom:KERNAL-03:$ED11-$ED36 ; rom:KERNAL-03:$EDEF-$EDFE	2026-12-03	LISTEN/TALK/UNLISTEN/UNTALK codes and the ATN bit in the serial routines
-IO-009	rom	c64	rom:KERNAL-03:$ED40-$ED9E ; rom:KERNAL-03:$EE85-$EEB2	2026-12-03	bit assignments and LSB-first shifting confirmed; the clock edge on which a bit is valid was not traced
-IO-010	rom	c64	rom:KERNAL-03:$ED40-$ED9E ; rom:KERNAL-03:$EE85-$EEB2	2026-12-03	bit assignments and LSB-first shifting confirmed; the clock edge on which a bit is valid was not traced
+IO-009	rom	c64	rom:KERNAL-03:$ED40-$ED9E ; rom:KERNAL-03:$EE85-$EEB2	2026-12-03	bit assignments and LSB-first shifting confirmed; the clock edge on which a bit is valid was not traced (the document says so for IO-010)
+IO-010	rom	c64	rom:KERNAL-03:$ED40-$ED9E ; rom:KERNAL-03:$EE85-$EEB2	2026-12-03	bit assignments and LSB-first shifting confirmed; the clock edge on which a bit is valid was not traced (the document says so for IO-010)
 IO-011	rom	c64	rom:KERNAL-03:$ED11-$ED36 ; rom:KERNAL-03:$EDEF-$EDFE	2026-12-03	LISTEN/TALK/UNLISTEN/UNTALK codes and the ATN bit in the serial routines
 IO-012	unverified	c64		2026-12-03	EOI handshake not traced
 IO-013	rom	c64	rom:KERNAL-03:$ED11-$ED36 ; rom:KERNAL-03:$EDEF-$EDFE	2026-12-03	LISTEN/TALK/UNLISTEN/UNTALK codes and the ATN bit in the serial routines

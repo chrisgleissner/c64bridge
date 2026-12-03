@@ -17,7 +17,7 @@ const json = (r) => r?.json ?? {};
 const ASSERTION_CHECKS = [
   { ids: ["REST-012"], defs: ["machine-measure"], what: "a call the product cannot perform is registered and answers 501",
     check: (target, { "machine-measure": [m] }) => [m.status === 200 || m.status === 501, `machine:measure HTTP ${m.status}`] },
-  { ids: ["REST-113", "STRM-011"], defs: ["stream-video-palette-1"], targets: ["c64u"], what: "C64U 1.2.1 refuses palette=1 with 400 'Function start does not have parameter palette'",
+  { ids: ["REST-113"], defs: ["stream-video-palette-1"], targets: ["c64u"], what: "C64U 1.2.1 refuses palette=1 with 400 'Function start does not have parameter palette'",
     check: (target, { "stream-video-palette-1": [r] }) => [r.status === 400 && (json(r).errors ?? []).some((e) => /does not have parameter palette/.test(e)), `HTTP ${r.status} ${JSON.stringify(json(r).errors)}`] },
   { ids: ["REST-113b", "STRM-011"], defs: ["stream-video-palette-1", "stream-video-palette-2", "stream-audio-palette-0"], targets: ["u64"],
     what: "U64 ea0ec543 accepts palette=1 for video and answers 400 'Palette must be 0 or 1 and is only valid for the video stream' for palette=2 and for audio",
@@ -38,12 +38,57 @@ const ASSERTION_CHECKS = [
       const it = json(r)["U64 Specific Settings"]?.["Power On After Power Loss"];
       return [r.status === 200 && JSON.stringify(it?.values) === JSON.stringify(["Off", "On", "Last State"]) && it?.default === "Off", JSON.stringify(it)];
     } },
+  // Route rows of doc/c64u/c64-rest-api.md and doc/vice/vice-bm-vs-c64u-rest.md whose whole statement the recorded
+  // definitions measure (sweep-1 M3: a c64u target needs C64U evidence). `extra` holds the case's own calls below.
+  { ids: ["REST-004"], defs: ["version", "info", "readmem-length-zero", "stream-unknown-parameter"], what: "JSON responses include an errors array",
+    check: (target, raw) => { const all = Object.values(raw).map(([r]) => r); return [all.every((r) => Array.isArray(json(r).errors)), all.map((r) => `${r.status} ${JSON.stringify(json(r).errors)}`).join("; ")]; } },
+  { ids: ["REST-005"], defs: ["readmem-default-length", "readmem-length-zero", "machine-measure"], what: "binary success responses are application/octet-stream; an error from such a call is JSON with errors",
+    check: (target, { "readmem-default-length": [ok], "readmem-length-zero": [bad], "machine-measure": [m] }) => {
+      const binOk = (r) => r.status === 200 && r.contentType === "application/octet-stream";
+      const jsonErr = (r) => r.status >= 400 && /json/.test(r.contentType) && (json(r).errors ?? []).length > 0;
+      return [binOk(ok) && jsonErr(bad) && (binOk(m) || jsonErr(m)), `readmem ${ok.status} ${ok.contentType}; length 0 ${bad.status} ${bad.contentType}; measure ${m.status} ${m.contentType}`];
+    } },
+  { ids: ["REST-010"], defs: ["stream-unknown-parameter"], what: "an undeclared argument answers 400 'Function <command> does not have parameter <name>'",
+    check: (target, { "stream-unknown-parameter": [r] }) => [r.status === 400 && (json(r).errors ?? []).includes("Function start does not have parameter bogus"), `HTTP ${r.status} ${JSON.stringify(json(r).errors)}`] },
+  { ids: ["REST-011"], defs: ["readmem-missing-address", "stream-start-without-ip", "create-dnp-missing-tracks"], what: "a missing required argument answers 400",
+    check: (target, raw) => { const all = Object.values(raw).map(([r]) => r); return [all.every((r) => r.status === 400), all.map((r) => `${r.status} ${JSON.stringify(json(r).errors)}`).join("; ")]; } },
+  { ids: ["REST-020", "VICE-013"], defs: ["version", "info"], what: "GET /v1/version returns the REST API version and GET /v1/info the device information",
+    check: (target, { version: [v], info: [i] }) => [v.status === 200 && json(v).version === "0.1" && i.status === 200 && typeof json(i).product === "string", `version ${v.status} ${json(v).version}; info ${i.status} ${json(i).product}`] },
+  { ids: ["REST-132"], defs: ["version", "info"], targets: ["c64u"], what: "the C64 Ultimate numbers its firmware 1.x and has REST and /v1/info",
+    check: (target, { version: [v], info: [i] }) => [v.status === 200 && i.status === 200 && /^1\./.test(json(i).firmware_version ?? ""), `version ${v.status}; info ${i.status} firmware ${json(i).firmware_version}`] },
+  { ids: ["REST-133"], defs: ["info"], what: "/v1/info formats core_version as 1.%02x and fpga_version as 1%02x (lower-case hex)",
+    check: (target, { info: [i] }) => [/^1\.[0-9a-f]{2}$/.test(json(i).core_version ?? "") && /^1[0-9a-f]{2}$/.test(json(i).fpga_version ?? ""), `core ${json(i).core_version}, fpga ${json(i).fpga_version}`] },
+  { ids: ["REST-023"], defs: ["info"], targets: ["c64u"], what: "/v1/info carries product, firmware_version, git_commit_hash, fpga_version, core_version, hostname, unique_id, ethernet_mac, wifi_mac (the C64U has both interfaces)",
+    check: (target, raw, { info }) => { const keys = ["product", "firmware_version", "git_commit_hash", "fpga_version", "core_version", "hostname", "unique_id", "ethernet_mac", "wifi_mac"]; const miss = keys.filter((k) => !(k in (info ?? {}))); return [miss.length === 0, miss.length ? `missing ${miss.join(", ")}` : "all present"]; } },
+  { ids: ["REST-079", "VICE-009"], defs: ["readmem-default-length", "readmem-full-64k", "readmem-length-zero", "readmem-length-over-64k", "readmem-past-ffff"], what: "readmem returns binary data; length 1 to 65536, default 256; the read may not pass $FFFF",
+    check: (target, { "readmem-default-length": [d], "readmem-full-64k": [f], "readmem-length-zero": [z], "readmem-length-over-64k": [o], "readmem-past-ffff": [p] }) =>
+      [d.status === 200 && d.length === 256 && f.status === 200 && f.length === 65536 && z.status === 400 && o.status === 400 && p.status === 400, `default ${d.status}/${d.length}, 65536 ${f.status}/${f.length}, 0 ${z.status}, 65537 ${o.status}, past $FFFF ${p.status}`] },
+  { ids: ["REST-080"], defs: ["machine-debugreg-get"], targets: ["u64", "c64u"], what: "GET machine:debugreg answers 200 with a two-digit hexadecimal value",
+    check: (target, { "machine-debugreg-get": [r] }) => [r.status === 200 && /^[0-9A-F]{2}$/i.test(json(r).value ?? ""), `HTTP ${r.status} ${JSON.stringify(json(r))}`] },
+  { ids: ["REST-083"], defs: ["machine-measure"], what: "machine:measure returns a capture (200) or 501 when the FPGA build does not support it",
+    check: (target, { "machine-measure": [m] }) => [m.status === 200 || (m.status === 501 && (json(m).errors ?? []).some((e) => /does not support timing measurement/.test(e))), `HTTP ${m.status} ${JSON.stringify(json(m).errors)}`] },
+  { ids: ["REST-084"], defs: ["machine-heap"], what: "machine:heap returns free, min_ever_free and total",
+    check: (target, { "machine-heap": [r] }) => [r.status === 200 && ["free", "min_ever_free", "total"].every((k) => json(r)[k] === "number" || typeof json(r)[k] === "number"), `HTTP ${r.status} ${JSON.stringify(json(r))}`] },
+  { ids: ["REST-022"], defs: [], what: "GET /v1/help returns the same fixed HTML page whatever command names",
+    check: (target, raw, { extra }) => { const [a, b] = extra.help; return [a.status === 200 && b.status === 200 && /html/.test(a.contentType) && a.text === b.text, `${a.status} ${a.contentType} ${a.text.length} bytes; ${b.status} ${b.text.length} bytes; equal ${a.text === b.text}`]; } },
+  { ids: ["REST-050", "REST-051", "REST-052", "VICE-021"], defs: ["configs-item-shape"], what: "GET /v1/configs lists the categories; GET /v1/configs/{category} and /{category}/{item} return items and accept wildcards",
+    check: (target, { "configs-item-shape": [item] }, { extra }) => {
+      const { all, category, categoryWild, itemWild } = extra.configs;
+      const cats = all.json?.categories ?? [];
+      const ok = all.status === 200 && cats.includes("U64 Specific Settings") && item.status === 200
+        && category.status === 200 && "CPU Speed" in (category.json?.["U64 Specific Settings"] ?? {})
+        && categoryWild.status === 200 && "U64 Specific Settings" in (categoryWild.json ?? {})
+        && itemWild.status === 200 && "CPU Speed" in (itemWild.json?.["U64 Specific Settings"] ?? {});
+      return [ok, `all ${all.status} (${cats.length} categories); category ${category.status}; U64* ${categoryWild.status} ${Object.keys(categoryWild.json ?? {}).filter((k) => k !== "errors").join("|")}; item CPU* ${itemWild.status} ${Object.keys(itemWild.json?.["U64 Specific Settings"] ?? {}).join("|")}`];
+    } },
   { ids: ["TOOL-726"], defs: ["configs-colon-category", "configs-dotdot-category"], what: "%3A in a category is not a route (404); '..' is not normalised into another route",
     check: (target, { "configs-colon-category": [c], "configs-dotdot-category": [d] }) => [c.status === 404 && d.status >= 400, `colon HTTP ${c.status}, dotdot HTTP ${d.status}`] },
 ];
 
 export default {
-  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-726"],
+  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-726",
+    "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
+    "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021"],
   targets: ["u64", "c64u"],
   description: "REST interface: status codes, error texts and state changes of the shared definitions in test/conformance/rest-cases.mjs, recorded as a mock fixture",
   noReset: true,
@@ -68,11 +113,23 @@ export default {
       const left = removeScratch(host, "/Temp", CREATED_FILES, leftover || []);
       ctx.check("scratch cleanup", left.length === 0, `left in /Temp/_kc-scratch: ${left.join(", ")}`);
     }
+    // Calls of this case only (not recorded in the fixture): help with two command values, configuration reads.
+    const get = async (p) => { const r = await ctx.rest("GET", p); return { status: r.status, contentType: r.contentType ?? "", text: r.text ?? "", json: r.json }; };
+    const extra = {
+      help: [await get("/v1/help?command=machine:readmem"), await get("/v1/help?command=runners:run_prg")],
+      configs: {
+        all: await get("/v1/configs"),
+        category: await get("/v1/configs/U64%20Specific%20Settings"),
+        categoryWild: await get("/v1/configs/U64*"),
+        itemWild: await get("/v1/configs/U64%20Specific%20Settings/CPU*"),
+      },
+    };
+    ctx.observe("extraCalls", { help: extra.help.map((h) => `${h.status} ${h.contentType} ${h.text.length}`), configs: Object.fromEntries(Object.entries(extra.configs).map(([k, v]) => [k, `${v.status} ${Object.keys(v.json ?? {}).filter((x) => x !== "errors").slice(0, 4).join("|")}`])) });
     for (const a of ASSERTION_CHECKS) {
       if (a.targets && !a.targets.includes(ctx.target)) { ctx.notApplicable(a.ids, `${a.what}: stated for ${a.targets.join(", ")} only`); continue; }
       const raw = Object.fromEntries(a.defs.map((d) => [d, cases[d]]));
       if (a.defs.some((d) => !raw[d])) { ctx.check(a.what, false, `definition missing: ${a.defs.filter((d) => !raw[d]).join(", ")}`, a.ids); continue; }
-      const [ok, detail] = a.check(ctx.target, raw);
+      const [ok, detail] = a.check(ctx.target, raw, { info: ctx.info, extra });
       ctx.check(a.what, ok, detail, a.ids);
     }
     // Build label as in doc/knowledge/sources.md "Firmware builds": the release version only for a released build,

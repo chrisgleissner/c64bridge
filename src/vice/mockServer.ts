@@ -232,6 +232,8 @@ export class ViceMockServer {
   unsafeCloses = 0;
   /** Test hook: every command received, as `[cmd, connection number]`. */
   readonly commands: Array<[number, number]> = [];
+  /** Test hook: the type byte of every Reset (0xCC) received, in order. */
+  readonly resetTypes: number[] = [];
   private readonly wedgeOnUnsafeClose: boolean;
   private readonly stepEventDelayMs: number | undefined;
   private wedged = false;
@@ -240,7 +242,7 @@ export class ViceMockServer {
   private bootTick = 0;
   /**
    * Test hook: instructions that the CPU history command (0x86) reports, oldest first. Left undefined,
-   * the mock answers "unknown command" as VICE 3.9 does.
+   * the mock answers 0x8f, as a VICE build without FEATURE_CPUMEMHISTORY does (monitor_binary.c:1604).
    */
   cpuHistory: Array<{ pc: number; a?: number; x?: number; y?: number; sp?: number; flags?: number; cycle?: number; bytes: number[] }> | undefined;
   /** Test hook: while true, commands are received but never answered (a command that times out). */
@@ -522,10 +524,12 @@ export class ViceMockServer {
       }
       case 0xCC: { // reset: types 8-11 reset only that drive's CPU
         const type = body[0] ?? 0;
+        this.resetTypes.push(type);
         if (type >= 8 && type <= 11) {
           this.driveResets.push(type);
         } else {
-          this.resetState(true);
+          // monitor.c:1335-1353: only type 1 power-cycles (mem_powerup); every other value resets the CPU and keeps RAM
+          this.resetState(true, type === 1);
           if (this.bootMs > 0) this.startBoot();
           this.afterResponse = () => this.resumeCpu(socket); // any other type is a system reset and resumes the CPU after the response
         }
@@ -536,18 +540,18 @@ export class ViceMockServer {
         const autostartFile = body.subarray(4, 4 + nameLength).toString("utf8");
         // monitor_binary.c:787: mon_autostart fails for a file that is not there (this mock does not parse images, so existence is the only check)
         if (!fs.existsSync(autostartFile) || !fs.statSync(autostartFile).isFile()) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
-        this.jammed = false; // the autostart resets the machine
+        this.resetState(true, true); // reboot_for_autostart power-cycles (autostart.c:1541): RAM gets the power-up pattern, registers reset, jam latch cleared
+        const run = body[0] !== 0; // monitor_binary.c:774 uses !!body[0]
         this.autostarts.push({
-          run: body[0] === 1,
+          run,
           fileIndex: body.readUInt16LE(1),
           filename: body.subarray(4, 4 + nameLength).toString("utf8"),
         });
         if (this.autoloadDelayMs > 0) {
-          const run = body[0] === 1;
           this.autoloadTimer = setTimeout(() => { this.autoloadTimer = null; this.renderAutoload(run); }, this.autoloadDelayMs);
           this.autoloadTimer.unref();
         } else {
-          this.renderAutoload(body[0] === 1);
+          this.renderAutoload(run);
         }
         this.afterResponse = () => this.resumeCpu(socket); // the monitor is left so that the autostart can proceed
         return buildResponse(cmd, reqId);
@@ -671,8 +675,12 @@ export class ViceMockServer {
       case 0x72: { // keyboard feed (API version 2 only, as in VICE)
         if (apiVersion < 2) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x82);
         const len = body[0] ?? 0;
-        this.keyboardFeeds.push(Buffer.from(body.subarray(1, 1 + len)));
-        const text = body.subarray(1, 1 + len).toString("ascii").toUpperCase();
+        // kbdbuf_feed uses strlen (kbdbuf.c:246-248): the text ends at the first 0x00
+        let fed = body.subarray(1, 1 + len);
+        const nul = fed.indexOf(0);
+        if (nul >= 0) fed = fed.subarray(0, nul);
+        this.keyboardFeeds.push(Buffer.from(fed));
+        const text = fed.toString("ascii").toUpperCase();
         if (text.includes("RUN")) {
           this.renderHello();
         }
@@ -796,8 +804,12 @@ export class ViceMockServer {
         queueMicrotask(() => socket.destroy());
         return buildResponse(cmd, reqId);
       case 0x86: { // cpu history (VICE 3.10): u32 count, per item a length byte, registers, u64 cycle, instruction bytes
-        if (!this.cpuHistory || body.length < 5) return buildResponse(cmd, reqId, Buffer.alloc(0), body.length < 5 ? 0x80 : 0x83);
-        const wanted = Math.min(body.readUInt32LE(1), this.cpuHistory.length);
+        if (body.length < 5) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body[0]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02); // monitor_binary.c:1466: invalid memspace
+        const requested = body.readUInt32LE(1) & 0xffff; // VICE 3.10 stores HC in a uint16_t (:1457, see MON-138)
+        if (requested === 0) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81); // :1473
+        if (!this.cpuHistory) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); // :1604: a build without FEATURE_CPUMEMHISTORY
+        const wanted = Math.min(requested, this.cpuHistory.length);
         const items = this.cpuHistory.slice(this.cpuHistory.length - wanted).map((entry, index) => {
           // monitor_binary.c:1531: every item has the 8 registers PC A X Y SP FL LIN CYC in the order of the register list; LIN and CYC are 0xffff.
           const registers = MAIN_CPU_REGISTERS.filter((meta) => ["A", "X", "Y", "PC", "SP", "FL", "LIN", "CYC"].includes(meta.name));
@@ -933,9 +945,16 @@ export class ViceMockServer {
   }
 
   /** A machine reset keeps the monitor's checkpoints, as VICE does. */
-  private resetState(keepCheckpoints = false): void {
+  private resetState(keepCheckpoints = false, powerCycle = false): void {
     this.jammed = false;
-    this.memory.fill(0);
+    if (powerCycle) {
+      // mem_powerup -> ram_init with the 3.10 defaults (ram.c:50-52): 128 bytes of $FF, then 128 of $00, repeating
+      for (let offset = 0; offset < this.memory.length; offset += 1) this.memory[offset] = ((offset >> 7) & 1) === 0 ? 0xff : 0x00;
+    } else {
+      // A CPU reset keeps RAM; the KERNAL's RAMTAS clears $0002-$0101 and $0200-$03FF
+      this.memory.fill(0, 0x0002, 0x0102);
+      this.memory.fill(0, 0x0200, 0x0400);
+    }
     this.initBasic();
     this.helloReady = false;
     this.heartbeat = null;

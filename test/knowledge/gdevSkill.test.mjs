@@ -176,8 +176,9 @@ knowledgeTest(["GDEV-634", "GDEV-635", "GDEV-636", "GDEV-637", "GDEV-679"], "a g
   for (const name of SFX_PRESETS) assert.ok(skill.includes(`\`${name}\``), `the skill names preset ${name}`);
 });
 
-knowledgeTest(["GDEV-639"], "the sidecar .cfg and the profile restore statements name items that the registry offers (write_cfg, restore)", () => {
+knowledgeTest(["GDEV-638"], "the sidecar .cfg statements: write_cfg takes prgPath, restore takes path, and the skill says a host upload and run_crt do not apply a sidecar", () => {
   assert.ok(argumentsOf("c64_config", "write_cfg").has("prgPath"));
   assert.ok(argumentsOf("c64_config", "restore").has("path"));
-  assert.match(skill, /not `run_crt`/);
+  assert.match(skill, /A POST upload \(`run_prg` with `location: "host"`\) and `run_crt` do not apply it/);
+  assert.ok(!/one rejected value makes the whole file unapplied/.test(skill));
 });

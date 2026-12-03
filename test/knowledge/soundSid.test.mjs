@@ -230,7 +230,7 @@ knowledgeTest(["SID-072"], "the delay bug: a period below the counter value wait
 
 knowledgeTest(["SID-073"], "after release 0 the rate counter is too small to cause the delay bug for any attack, after release 1 it is not", () => {
   const [release0, release1] = [resid.ratePeriods[0], resid.ratePeriods[1]];
-  // release 0 steps every 8 cycles, so the counter never exceeds 8 when the next gate-on starts
+  // release 0 has rate period 8 (a step takes 9 cycles because the counter reset costs one clock); the counter never exceeds 8 when the next gate-on starts
   for (let counter = 0; counter <= release0; counter++) {
     for (const attack of resid.ratePeriods) assert.equal(cyclesToStep(counter, attack), attack - counter, `counter ${counter}, attack period ${attack}`);
   }
@@ -316,7 +316,8 @@ knowledgeTest(["SID-113", "SID-035"], "the pitfalls section quotes the C4 values
   assert.equal(Math.round((261.63 * FN) / NTSC), 0x10c4);
 });
 
-knowledgeTest(["SID-109", "SID-110", "SID-111"], "the measured BASIC loop timings are consistent with each other", () => {
+// Consistency check of the numbers in the document only; the measurements (SID-109..111) are legacy physical rows and are not verified by this test.
+test("the measured BASIC loop timings quoted in the document are consistent with each other", () => {
   // 245-247 jiffies of 1/60 s for 3000 iterations: 1.36 to 1.37 ms each
   assert.ok(Math.abs((245 / 60 / 3000) * 1000 - 1.36) < 0.01 && Math.abs((247 / 60 / 3000) * 1000 - 1.37) < 0.01);
   // 41-42 jiffies for 500: ratio near 6.0; 22-23 for 250: ratio near 11.2

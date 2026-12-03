@@ -140,15 +140,52 @@ const limits = [
   [["TOOL-774"], "knowledge queries: 32 terms", [[srcHas("rag/retriever.ts", /rawTerms\.slice\(0, 32\)/), true]]],  // A:TOOL-774
 ];
 
+/** Numbers that a document line states, with thousands separators removed and units converted (KiB, MiB, s, days; `$` hex). */
+export function documentNumbers(text) {
+  const out = new Set();
+  const t = text.replace(/<!--.*?-->/g, "").replace(/(?<=\d),(?=\d{3}\b)/g, "");
+  const words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+  for (const m of t.matchAll(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi)) out.add(words.indexOf(m[1].toLowerCase()) + 1);
+  for (const m of t.matchAll(/\$([0-9A-Fa-f]{2,4})\b/g)) out.add(parseInt(m[1], 16));
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)(?: (KiB|MiB|s|days|ms))?\b/g)) {
+    const n = Number(m[1]);
+    out.add(n);
+    if (m[2] === "KiB") out.add(n * 1024);
+    if (m[2] === "MiB") out.add(n * MiB);
+    if (m[2] === "s") out.add(n * 1000);
+    if (m[2] === "days") out.add(n * 24 * 3600 * 1000);
+  }
+  return out;
+}
+/** Document lines that carry any of the IDs. */
+const documentLines = (ids) => doc.split("\n").filter((l) => ids.some((id) => l.includes(`A:${id}`)));
+/** Differences between the documented values of a limits row and the numbers or names in the document lines of its IDs. */
+export function limitDocumentProblems(ids, pairs, lines) {
+  const problems = [];
+  const text = lines.join("\n");
+  if (lines.length === 0) return [`no document line carries ${ids.join(", ")}`];
+  const numbers = documentNumbers(text);
+  for (const [, documented] of pairs) {
+    if (typeof documented === "number" && !numbers.has(documented)) problems.push(`${documented} is not stated in the document line of ${ids.join(", ")}`);
+    if (typeof documented === "string" && !text.includes(documented)) problems.push(`"${documented}" is not stated in the document line of ${ids.join(", ")}`);
+  }
+  return problems;
+}
+
 for (const [ids, title, pairs] of limits) {
   knowledgeTest(ids, `hardening limit: ${title}`, () => {
+    // The second member of each pair is the value the document is meant to state; the source constant must equal it
+    // and the document line carrying the ID must state it too.
     for (const [actual, documented] of pairs) assert.deepEqual(actual, documented);
+    assert.deepEqual(limitDocumentProblems(ids, pairs, documentLines(ids)), []);
   });
 }
 
-knowledgeTest(["TOOL-561", "TOOL-509"], "the limit table detects a wrong documented value (negative case)", () => {
-  assert.ok(MAX_TIMEOUT_MS !== 3600001);
-  assert.ok(DEFAULT_MAX_READ_BYTES !== 64 * MiB);
+knowledgeTest(["TOOL-561", "TOOL-509"], "the limit check detects a document line that states another value (negative case)", () => {
+  const line = documentLines(["TOOL-509"])[0];
+  assert.deepEqual(limitDocumentProblems(["TOOL-509"], [[0, 16 * MiB], [0, 64 * MiB]], [line]), []);
+  assert.equal(limitDocumentProblems(["TOOL-509"], [[0, 16 * MiB]], [line.replace("16 MiB", "32 MiB")]).length, 1);
+  assert.equal(limitDocumentProblems(["TOOL-509"], [[0, 16 * MiB]], []).length, 1);
   assert.throws(() => srcNumber("tasks/engine.ts", "NO_SUCH_CONSTANT"));
 });
 

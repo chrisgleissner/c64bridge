@@ -106,7 +106,7 @@ knowledgeTest(["SWV-017"], "an octave source keeps the ring modulation products 
 
 // ---- thresholds in the HIL document ----
 const num = (s) => Number(s.replace(",", "."));
-knowledgeTest(["SWV-160", "SWV-161", "SWV-162", "SWV-163"], "the pass thresholds and frame sizes of the reference comparison equal the constants of sidwave/similarity", () => {
+knowledgeTest(["SWV-163"], "the pass thresholds and frame sizes of the reference comparison equal the constants of sidwave/similarity", () => {
   assert.equal(DEFAULT_THRESHOLDS.chromaMedian, 0.6);
   assert.equal(DEFAULT_THRESHOLDS.onset, 0.5);
   assert.equal(DEFAULT_THRESHOLDS.controlMargin, 0.2);

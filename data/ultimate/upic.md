@@ -17,7 +17,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 |---|---|
 | Machine | Elite II and C64U (64 MHz); Ultimate 64 and Elite (48 MHz) show a picture that is not verified to be correct (see the limits table). Not U2 cartridges, not a stock C64, not VICE (logic and buffers can be tested in VICE; the picture cannot). | <!-- A:UPIC-010 -->
 | Video | PAL (the renderer timing assumes 63 cycles per line and 312 lines) | <!-- A:UPIC-011 -->
-| Turbo | `Turbo Control` = the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U, measured) and `CPU Speed` = top entry (`48` or `64`); the program then writes `$D031` = `$8F` (index 15). | <!-- A:UPIC-012 -->
+| Turbo | `Turbo Control` = the registers mode (`U64 Turbo Registers` on U64, from the public source; `C64U Turbo Registers` on C64U, measured) and `CPU Speed` = top entry (`48` or `64`); the program then writes `$D031` = `$8F` (index 15). | <!-- A:UPIC-012 -->
 | | Index 15 is 64 MHz on the C64U (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20), so a program that must run at 48 MHz there writes `$8E` (index 14: probe 201, 48 MHz measured); on U64 index 15 is 48 MHz. | <!-- A:UPIC-013 -->
 | | Set them with `c64_config` or with a `.cfg` named like the PRG (same folder, started from the Ultimate file browser; c64://gamedev/toolchain). | <!-- A:UPIC-014 -->
 | | Write exactly one `Turbo Control` line: a value the firmware does not list makes UCI LOAD_CONFIG answer `89` and apply nothing (rule in c64://ultimate/hardware). | <!-- A:UCI-194 -->

@@ -5,7 +5,7 @@
 - **Commodore MPS** (PETSCII + MPS-801 control codes; the MPS-803 uses the same codes) <!-- A:PRN-002 -->
 - **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible) <!-- A:PRN-003 -->
 
-**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in its source) and match the MPS-801 and Epson FX-80 conventions; the original printer manuals were not available for this audit, so behaviour of real printers is not verified.  
+**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in its source) and follow the MPS-801 and Epson FX-80 conventions. A comparison with the MPS-801, MPS-803 and FX-80 manuals was made in an earlier fact check (2026-11-20); it is not kept as registered evidence. Behaviour of real printers is not verified.  
 **Prerequisites (Ultimate firmware settings):** the IEC printer is disabled by default (`IEC printer` = Disabled), so device 4 does not answer until it is enabled. <!-- A:PRN-107 -->  
 `Bus ID` is 4 (default) or 5; the examples use 4. <!-- A:PRN-108 -->  
 `Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. <!-- A:PRN-109 -->  
@@ -126,7 +126,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 | **Horizontal Position (dots)** | `CHR$(27);CHR$(16);CHR$(HP);CHR$(LP)` | `1B 10 HP LP` | — | — | <!-- A:PRN-031 -->
 | **Enter Bit Image Mode** | `CHR$(8)` | `08` | `ESC K/L/Y/Z/*/^ n m ...` | `1B 4B/4C/59/5A/2A/5E nn mm ...` | <!-- A:PRN-032 -->
 | **Repeat Next Data Byte (MPS only)** | `CHR$(26);CHR$(n);CHR$(byte)` | `1A nn dd` | — | — | <!-- A:PRN-033 -->
-| **Exit Bit Image Mode** | `CHR$(15)` | `0F` | ends after `n + 256·m` columns | — | <!-- A:PRN-034 -->
+| **Exit Bit Image Mode** | `CHR$(15)` | `0F` | ends after `n + 256·m` columns (`ESC ^`: bytes, two per column) | — | <!-- A:PRN-034 -->
 | **Graphics Data Format** | 7 bits/byte (**bit7=1**) | — | 8 bits/byte (MSB=top) | — | <!-- A:PRN-035 -->
 | **Vertical Line Spacing (graphics rows)** | CR (bit image lines are 7 dots apart) | `0D` | `ESC A 8` | `1B 41 08` | <!-- A:PRN-036 -->
 | **Switch Charset** | `sa=0` or `7` | — | `ESC R n` (international set) | `1B 52 nn` | <!-- A:PRN-037 -->
@@ -183,4 +183,6 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 ## Emulation Notes
 
 - **Ultimate printer emulation** (an MPS-1230): the printer setting selects Commodore MPS (default), Epson FX-80, IBM Graphics Printer or IBM Proprinter; it does not detect the protocol. <!-- A:PRN-056 -->  
-  Commodore mode parses and ignores downloadable characters (`ESC =`); `ESC Y` uses the same spacing as `ESC L`. Send FF (12) or use "Flush Printer/Eject Page" to finish a page (256-byte buffer).
+  Commodore mode parses and ignores downloadable characters (`ESC =`); `ESC Y` uses the same spacing as `ESC L`. <!-- A:PRN-102 A:PRN-115 -->  
+  Send FF (12) to finish a page; the emulation has a 256-byte buffer. <!-- A:PRN-116 -->  
+  The menu entry "Flush Printer/Eject Page" is not verified here.

@@ -135,7 +135,17 @@ knowledgeTest(["GDEV-123", "GDEV-124", "GDEV-125", "GDEV-126"], "Ultimate .cfg v
   assert.ok(cpu.includes(speeds.mk1.join(" ")), "MK1 list");
   assert.ok(cpu.includes(speeds.ii.join(" ")), "Elite II list");
   assert.deepEqual(arr(f["u64/u64_config.cc"], "speed_regs").slice(0, 4), ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"]);
-  assert.ok(section.includes("`Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit`"));
+  // The Turbo Control labels come from the one source array; the Elite II column must not carry the C64U label (review M1).
+  const cells = (re) => section.split("\n").find((l) => re.test(l)).split("|").slice(1, 5).map((x) => x.trim());
+  const [, mk1Turbo, iiTurbo, c64uTurbo] = cells(/^\| `Turbo Control` \(source\)/);
+  const sourceLabels = "`" + arr(f["u64/u64_config.cc"], "speed_regs").slice(0, 4).join("`, `") + "`";
+  assert.equal(mk1Turbo, sourceLabels);
+  assert.ok(iiTurbo.startsWith("same as MK1"), "Elite II offers the labels of the source array");
+  assert.ok(!iiTurbo.includes("C64U Turbo Registers") && !mk1Turbo.includes("C64U Turbo Registers"));
+  assert.equal(c64uTurbo, "not applicable");
+  const measured = cells(/^\| `Turbo Control` \(measured\)/);
+  assert.ok(measured[3].includes("`C64U Turbo Registers`") && !measured[1].includes("C64U Turbo Registers") && !measured[2].includes("C64U Turbo Registers"));
+  assert.ok(section.split("\n")[0].includes("C64 Ultimate"));
   assert.deepEqual(arr(f["io/c64/c64.cc"], "en_dis_geo"), ["Disabled", "Enabled", "GeoRAM Mode"]);
   assert.deepEqual(arr(f["io/c64/c64.cc"], "reu_size"), ["128 KB", "256 KB", "512 KB", "1 MB", "2 MB", "4 MB", "8 MB", "16 MB"]);
   assert.ok(section.includes("`Disabled`, `Enabled`, `GeoRAM Mode`"));

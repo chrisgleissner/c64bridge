@@ -1,5 +1,7 @@
 # Meta Tools Rollout Plan for c64bridge
 
+> Historical record (2025-11-01); not active guidance. The catalog it names is now `doc/plans/meta-tools/catalog.md`.
+
 Purpose: Provide a concrete, dependency-aware rollout approach for the meta tools defined in `doc/meta-tools/catalog.md`. This plan gives ordered, checkable task lists and high-level implementation notes. It is written so another LLM can execute the rollout autonomously.
 
 ## Required reading

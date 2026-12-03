@@ -192,7 +192,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux).
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. <!-- A:SWV-102 A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -292,7 +292,7 @@ Host paths refer to files on the machine running C64 Bridge. Tools can use the s
 - Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
 After `poweroff` on C64U/U64, restore power at the outlet. <!-- A:TOOL-069 -->
-The C64 Ultimate and Ultimate 64-II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; the default is `Off`. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
+The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; the default is `Off`. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
 
 ## Protocol support, skills and tasks
 
@@ -456,7 +456,6 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 | --- | --- | --- | --- |
 | `VICE_LIMIT_CYCLES` | 120000000 | — | Maximum CPU cycles to render when VICE generates audio |
 | `VICE_MODE` | ntsc | — | Default video standard for VICE audio capture (ntsc\|pal) |
-| `VICE_RUN_TIMEOUT_MS` | 10000 | — | Timeout for headless VICE runs in milliseconds |
 
 #### SID Playback
 
@@ -752,7 +751,7 @@ Grouped entry point for starting and stopping Ultimate streaming sessions.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `start` | Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). | `stream`, `target` | — | ✅ |  |  |
-| `status` | Report whether a video stream runs on the default multicast group (listens, changes nothing; newest packet older than 200 ms = stopped). | — | `listenMs=500` | ✅ |  |  |
+| `status` | Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). | — | `listenMs=500` | ✅ |  |  |
 | `stop` | Stop an active Ultimate streaming session. | `stream` | — | ✅ |  |  |
 
 #### c64_system

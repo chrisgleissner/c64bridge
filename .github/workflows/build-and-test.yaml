@@ -38,28 +38,13 @@ jobs:
       - name: Build project
         run: bun run build
       - name: Install C64 ROM images for VICE
-        # The builder image has x64sc 3.10 built from the release source (Dockerfile), whose data directory already holds
-        # the ROM images; the script checks each image against the SHA-256 in doc/knowledge/sources.md and installs only what is missing.
+        # Checks each image against the SHA-256 in doc/knowledge/sources.md and installs only what is missing. The knowledge
+        # VICE experiments run in the knowledge-vice job, in an image built from this commit's Dockerfile.
         run: node scripts/fetch-vice-roms.mjs
-      - name: Verify the ROM fact fixture against the ROM images
-        # Re-derives test/fixtures/knowledge/rom-facts.json from the ROM bytes; fails when it differs or the images are missing.
-        env:
-          KNOWLEDGE_VICE: "1"
-        run: node scripts/knowledge.mjs fixtures --verify
-      - name: Run knowledge VICE experiments
-        # KNOWLEDGE_VICE=1: a missing x64sc, ROM image, display or tool (64tass), or an x64sc older than 3.10
-        # (KNOWLEDGE_VICE_MIN), fails these tests instead of skipping them. scripts/knowledge.mjs reads this list:
-        # a `test` registry row whose only test is a VICE experiment outside it fails knowledge:check.
-        env:
-          CI: "1"
-          KNOWLEDGE_VICE: "1"
-          FORCE_XVFB: "1"
-          VICE_VISIBLE: "false"
-        run: node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs
       - name: Run matrix coverage
         env:
           CI: "1"
-          # The knowledge VICE experiments run in their own step above.
+          # The knowledge VICE experiments run in the knowledge-vice job.
           KNOWLEDGE_VICE: "0"
           FORCE_XVFB: "1"
           VICE_VISIBLE: "false"
@@ -84,3 +69,42 @@ jobs:
           files: coverage/lcov.info
           fail_ci_if_error: true
           verbose: true
+
+  knowledge-vice:
+    # The VICE experiments need x64sc 3.10, c1541 and 64tass 1.60 from the Dockerfile. The image is built in this run from
+    # the checked-out commit, so a pull request that changes the Dockerfile is tested with its own image and not with the
+    # published mcp-builder:latest (review cycle 2, finding 4). The layer cache keeps the VICE build out of most runs.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      IMAGE: c64bridge-knowledge:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image from this commit's Dockerfile
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=mcp-builder
+          cache-to: type=gha,mode=max,scope=mcp-builder
+      - name: Install dependencies in the image
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" npm ci --omit=optional
+      - name: Run knowledge VICE experiments
+        # One container: install the ROM images (checked against sources.md), re-derive test/fixtures/knowledge/rom-facts.json
+        # from the ROM bytes, then run the experiments. KNOWLEDGE_VICE=1: a missing x64sc, ROM image, display or tool
+        # (c1541, 64tass), or an x64sc older than 3.10, fails these tests instead of skipping them. scripts/knowledge.mjs
+        # reads the test list of this line: a `test` registry row whose only test is a VICE experiment outside it fails
+        # knowledge:check.
+        env:
+          CI: "1"
+          KNOWLEDGE_VICE: "1"
+          FORCE_XVFB: "1"
+          VICE_VISIBLE: "false"
+        run: docker run --rm -e CI -e KNOWLEDGE_VICE -e FORCE_XVFB -e VICE_VISIBLE -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" sh -c 'node scripts/fetch-vice-roms.mjs && node scripts/knowledge.mjs fixtures --verify && node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs test/knowledge/gdevTechniquesCode.test.mjs test/knowledge/gdevToolchain.test.mjs test/knowledge/driveSpec.test.mjs test/knowledge/gdevArchitecture.test.mjs'

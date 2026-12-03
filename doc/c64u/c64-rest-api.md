@@ -5,6 +5,7 @@ This document is a concise version of the official [Ultimate REST API guide](htt
 ## HTTP Basics
 
 - REST access starts from Ultimate firmware 3.11. <!-- A:REST-002 -->
+  The C64 Ultimate numbers its firmware 1.x, so the 3.x thresholds in this document do not apply to it: firmware 1.2.1 answers `/v1/version` and `/v1/info` (measured 2026-12-03). <!-- A:REST-132 -->
 - URLs follow the form `/v1/{route}/{path}:{command}?{arguments}`. <!-- A:REST-003 -->
 
 | Verb | Meaning |
@@ -21,7 +22,7 @@ This document is a concise version of the official [Ultimate REST API guide](htt
   Supplying the header on an unsecured unit is accepted and ignored. <!-- A:REST-009 -->
 - An argument that the route does not declare is answered with `400` and the text `Function <command> does not have parameter <name>` (`software/api/routes.h:389`). <!-- A:REST-010 -->
   A required argument that is missing is also a `400`. <!-- A:REST-011 -->
-- A call that a product cannot perform is registered and answers 501 (`machine:poweroff`, `machine:input` and `machine:measure` where the hardware lacks them, `runners:modplay` without a sampler). <!-- A:REST-012 -->
+- A call that a product cannot perform is registered and answers 501 (`machine:poweroff`, `machine:input` and `machine:measure` where the hardware lacks them, `runners:modplay` without a sampler); the measured C64U 1.2.1 and U64 `ea0ec543` answer 501 to `machine:measure`. <!-- A:REST-012 -->
 
 ## Routes
 
@@ -47,7 +48,7 @@ Example for `/v1/version`:
 }
 ```
 
-Example for `/v1/info` (recorded sample of an Ultimate 64 device, firmware 3.12; newer firmware adds the fields listed above and formats `core_version` as `1.%02x`, for example `1.50` on the C64U 1.2.1; `routes.cc:200-204`):
+Example for `/v1/info` from the official guide (pre-release format: firmware 3.12 already formats `core_version` as `1.%02x` and `fpga_version` as `1%02x`, for example `1.50` and `126` on the C64U 1.2.1, and later firmware adds the fields listed above; `routes.cc:198-202`): <!-- A:REST-133 -->
 
 ```json
 {
@@ -170,19 +171,19 @@ Example for `/v1/configs/drive%20a*/*bus*`:
 | PUT | `/v1/machine:reboot` | – | Restarts the machine and re-initialises the cartridge configuration. | <!-- A:REST-071 -->
 | PUT | `/v1/machine:pause` | – | Pulls the DMA line low at a safe moment, stopping the CPU while timers continue. | <!-- A:REST-072 -->
 | PUT | `/v1/machine:resume` | – | Releases the DMA line so the CPU resumes execution. Calling it on a machine that is not paused is not an error. | <!-- A:REST-073 -->
-| PUT | `/v1/machine:poweroff` | – | Powers off the machine. Ultimate 64 class only: a cartridge answers 501. Responses are not guaranteed, and nothing turns the machine back on remotely. | <!-- A:REST-074 -->
+| PUT | `/v1/machine:poweroff` | – | Powers off the machine. Ultimate 64 class only: a cartridge answers 501. Responses are not guaranteed, and nothing turns the machine back on remotely. Not verified on the C64 Ultimate. | <!-- A:REST-074 -->
 | PUT | `/v1/machine:menu_button` | – | Toggles the Ultimate menu just like the physical button. | <!-- A:REST-075 -->
 | GET | `/v1/machine:menu_screen` | – | Returns the menu screen as exactly 2000 bytes (1000 character bytes for 40 x 25 cells, then 1000 colour bytes) while a menu is on screen, and 404 otherwise. | <!-- A:REST-076 -->
-| PUT | `/v1/machine:writemem` | `address`, `data` | Writes data to C64 memory through DMA using the currently selected memory map. Writing to 6510 I/O registers is not possible. Up to 128 bytes are written; the write may not pass `$FFFF`. | <!-- A:REST-077 -->
+| PUT | `/v1/machine:writemem` | `address`, `data` | Writes data to C64 memory through DMA using the currently selected memory map. Writing to 6510 I/O registers is not possible (official guide; not verified). Up to 128 bytes are written; the write may not pass `$FFFF`. | <!-- A:REST-077 -->
 | POST | `/v1/machine:writemem` | `address` | Writes attached binary data (up to 65,536 bytes) starting at the supplied address. The data must not wrap beyond `$FFFF`. | <!-- A:REST-078 -->
 | GET | `/v1/machine:readmem` | `address`, `[length]` | Performs a DMA read and returns binary data. The length is 1 to 65,536; the default length is 256 bytes. The read may not pass `$FFFF`. | <!-- A:REST-079 -->
-| GET | `/v1/machine:debugreg` | – | Reads `$D7FF` and returns the value field in hexadecimal. Ultimate 64 only. | <!-- A:REST-080 -->
-| PUT | `/v1/machine:debugreg` | `value` | Writes the hexadecimal value to `$D7FF`, then reads it back. Ultimate 64 only. | <!-- A:REST-081 -->
+| GET | `/v1/machine:debugreg` | – | Reads `$D7FF` and returns the value field in hexadecimal. Ultimate 64 family (U64, Elite, Elite II, C64U; 200 measured on the C64U 1.2.1). | <!-- A:REST-080 -->
+| PUT | `/v1/machine:debugreg` | `value` | Writes the hexadecimal value to `$D7FF`, then reads it back. Ultimate 64 family (U64, Elite, Elite II, C64U; not verified on the C64U). | <!-- A:REST-081 -->
 | GET / POST | `/v1/machine:input` | – | Reads or injects keyboard, joystick and mouse state; Ultimate 64 class only (501 on a cartridge). The JSON format is in the official guide. | <!-- A:REST-082 -->
-| GET | `/v1/machine:measure` | – | Returns a VCD capture of the cartridge bus timing, or 501 when the FPGA build does not support it. | <!-- A:REST-083 -->
+| GET | `/v1/machine:measure` | – | Returns a VCD capture of the cartridge bus timing, or 501 when the FPGA build does not support it (no `CAPAB_BUS_MEASURE`); the C64U 1.2.1 and the U64 `ea0ec543` answered 501 (measured). | <!-- A:REST-083 -->
 | GET | `/v1/machine:heap` | – | Returns the firmware heap figures `free`, `min_ever_free` and `total`. | <!-- A:REST-084 -->
 
-The 1000 character bytes of `machine:menu_screen` are the menu's own characters in ASCII order, not C64 screen codes: a cell holds the byte the menu printed, with bit 7 set for reverse text, and frame graphics use `$00-$1F` (and `$80-$FF` on the C64U). Each colour byte is the foreground in bits 0-3 and the background in bits 4-7; the selected menu line uses a non-zero background (for example `$61`). Measured on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543` with the main menu open, 2026-12-03 (`software/io/c64/screen.cc:291-297`); the firmware's own API description says "screen codes". <!-- A:REST-127 -->
+The 1000 character bytes of `machine:menu_screen` are the menu's own characters in ASCII order, not C64 screen codes: a cell holds the byte the menu printed, with bit 7 set for reverse text (on the C64U the title `ULTIMATE`), and frame graphics use `$00-$1F`. Each colour byte is the foreground in bits 0-3 and the background in bits 4-7 (source); the selected menu line is the only line with a non-zero background (for example `$61`). Measured on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543` with the main menu open, 2026-12-03 (`software/io/c64/screen.cc:291-297`); the firmware's own API description says "screen codes". <!-- A:REST-127 -->
 
 A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): with it `Swapped`, fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1), with it `Normal` on `$DC00` bit 4 (C64 port 2); a keyboard tap of `a` put screen code `$01` at the cursor and left no key held (measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REST-129 -->
 
@@ -265,9 +266,9 @@ Example for `/v1/drives`:
 | PUT | `/v1/streams/{stream}:stop` | – | Stops the selected stream (`video`, `audio`, or `debug`). | <!-- A:REST-111 -->
 
 `palette=1` (video only) asks for runtime VIC palette packets; `palette` is accepted by public master (pull request 871, merged 2026-10-23) and not by tag `v3.15a`. <!-- A:REST-112 -->
-C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for `palette=0` and `palette=1` (measured 2026-11-30, issue 240, and 2026-12-03). <!-- A:REST-113 -->
+C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for `palette=0` and `palette=1` (measured 2026-11-30, issue 240); on 2026-12-03 video `palette=1` and `palette=2` gave the same answer on the bench C64U. <!-- A:REST-113 -->
 The Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, which reports firmware 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream (measured 2026-12-03). <!-- A:REST-113b -->
-`ip` may be a host name and may be a multicast group from 232.0.0.0 to 239.255.255.255; the streams leave through the wired Ethernet port only. <!-- A:REST-114 -->
+`ip` may be a host name and may be a multicast group from 232.0.0.0 to 239.255.255.255; the streams leave through the wired Ethernet port only (public source; not verified on the C64 Ultimate, which also has WiFi). <!-- A:REST-114 -->
 
 ### File Manipulation
 

@@ -1,5 +1,7 @@
 # Hardening 04 - work log
 
+> Historical record (2026-11-19); not active guidance.
+
 Branch: `feat/hardening-4` (stacked on `fix/hardening-3`, baseline `a0241b8d`). Findings: `review.md`.
 Implementation by a Sonnet agent from per-finding briefs; review, corrections and verification by the lead.
 "Fails when reverted": the pre-fix production files were restored from the finding commit's parent, the new test was run and failed, and the files were restored from HEAD.

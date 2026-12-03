@@ -324,3 +324,57 @@ test("mock scans the rest of a dropped frame for the next STX, as VICE 3.10 does
     assert.ok(!m.frames.some((f) => f.id === 0x55), "the dropped command is not");
   });
 });
+
+// Oracles below: VICE 3.10 monitor.c:1335-1353 and machine.c:171-213 (only a power cycle runs mem_powerup), ram.c:50-52 and :296-308
+// (default pattern: 128 bytes of $FF, then 128 bytes of $00), autostart.c:1541 (reboot_for_autostart power-cycles), monitor_binary.c:774 (!!body[0]).
+test("mock Reset keeps RAM except for a power cycle, which writes the VICE power-up pattern (monitor.c:1335, ram.c:50)", async () => {
+  await withMock(async (m) => {
+    const read = async (a) => (await m.call(0x01, memGet(a, a))).body[2];
+    await m.call(0x02, [...memGet(0x0801, 0x0801), 0xab]);
+    await m.call(0x02, [...memGet(0xc000, 0xc000), 0xcd]);
+    await m.call(0xcc, [0]);
+    assert.equal(await read(0x0801), 0xab, "type 0 (soft reset) keeps RAM");
+    await m.call(0xcc, [7]);
+    assert.equal(await read(0xc000), 0xcd, "an unlisted type resets the CPU and keeps RAM");
+    await m.call(0xcc, [1]);
+    // ram.c:296-308 with start value 255 and value invert 128: byte = 0xff ^ (((offset / 128) & 1) ? 0xff : 0). $0801 / 128 = 16 (even), $0880 / 128 = 17 (odd)
+    assert.equal(await read(0x0801), 0xff, "type 1 writes the power-up pattern");
+    assert.equal(await read(0x0880), 0x00);
+    assert.equal(await read(0xc000), 0xff);
+  });
+});
+
+test("mock Autostart power-cycles: RAM gets the power-up pattern and the run flag is !!body[0] (autostart.c:1541, monitor_binary.c:774)", async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vice-mock-autostart-")), "a.prg");
+  fs.writeFileSync(file, Buffer.from([1, 8, 0, 0]));
+  await withMock(async (m, server) => {
+    await m.call(0x02, [...memGet(0x0801, 0x0801), 0xab]);
+    await m.call(0x02, [...memGet(0x0880, 0x0880), 0xcd]);
+    assert.equal((await m.call(0xdd, [2, ...u16(0), Buffer.byteLength(file), ...text(file)])).err, 0);
+    assert.equal(server.autostarts.at(-1).run, true, "any non-zero byte means run");
+    const read = async (a) => (await m.call(0x01, memGet(a, a))).body[2];
+    assert.equal(await read(0x0801), 0xff, "RAM was cleared to the power-up pattern");
+    assert.equal(await read(0x0880), 0x00);
+    assert.equal((await m.call(0xdd, [0, ...u16(0), Buffer.byteLength(file), ...text(file)])).err, 0);
+    assert.equal(server.autostarts.at(-1).run, false);
+  });
+});
+
+test("mock CPU History validates its parameters like monitor_binary.c 3.10 (:1466, :1473, :1604)", async () => {
+  await withMock(async (m, server) => {
+    // no history configured: a build without FEATURE_CPUMEMHISTORY answers CMD_FAILURE-class 0x8f, not "unknown command"
+    assert.equal((await m.call(0x86, [0, ...u32(1)])).err, 0x8f);
+    server.cpuHistory = [{ pc: 0xc000, bytes: [0xea] }];
+    assert.equal((await m.call(0x86, [0, ...u32(0)])).err, 0x81, "HC 0");
+    assert.equal((await m.call(0x86, [0, ...u32(65536)])).err, 0x81, "HC is a uint16_t, 65536 becomes 0 (MON-138)");
+    assert.equal((await m.call(0x86, [5, ...u32(1)])).err, 0x02, "memspace above 4");
+    assert.equal((await m.call(0x86, [4, ...u32(1)])).err, 0);
+  });
+});
+
+test("mock Keyboard Feed ends the text at the first NUL byte (kbdbuf.c:246-248)", async () => {
+  await withMock(async (m, server) => {
+    await m.call(0x72, [3, 0x41, 0x00, 0x42]);
+    assert.deepEqual([...server.keyboardFeeds.at(-1)], [0x41]);
+  });
+});

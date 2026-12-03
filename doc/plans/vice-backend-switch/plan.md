@@ -1,5 +1,7 @@
 # C64Bridge: Multi-Backend Runtime Switching — Implementation Brief
 
+> Historical record (2026-03-26); not active guidance.
+
 ## Context
 
 You are working in the repository at `/home/chris/dev/c64/c64bridge`.

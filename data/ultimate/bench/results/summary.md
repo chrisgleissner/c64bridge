@@ -6,7 +6,7 @@
 Measured 2026-11-13 with `scripts/turbo-bench.mjs --suite full` (programs and method: `data/ultimate/bench/README.md`).
 Raw decoded data, including every repetition's CIA tick count, is in `ultimate-64-2026-11-13.json` and `c64u-2026-11-13.json`.
 Both machines were PAL, with the REU enabled (16 MB), interrupts off, `$01 = $35`. The frame-length records read 19657 ticks
-(nominal 19656 plus the timer counting convention) in every run, which proves the timebase and raster synchronisation. <!-- A:ULT-157 -->
+(nominal 19656 plus the timer counting convention) in every run, which proves the timebase and raster synchronisation. <!-- A:ULT-157 A:ULT-157b -->
 
 Definitions. "Multiple" is the delivered CPU rate as a multiple of PHI2 (0.985248 MHz PAL), so index 0 is 1.0000 and a
 "48 MHz" setting is 47.00. "MHz" columns are multiple x 0.985248. "Cycles/frame" is the number of CPU cycles the program
@@ -14,35 +14,35 @@ executed per PAL frame, counted at the delivered speed (multiple x the measured 
 (`$D011 = $1B`), "blank" has `$D011` bit 4 clear, "+sprites" has eight double-height sprites enabled. Loads use 50 percent
 accesses of the named type: `lda abs` from RAM, `sta $D020`, `lda $D012` (VIC), `lda $DC05` (CIA). Median of three repetitions,
 three start rasters. `$D031` bit 7 clear (stock badline timing) in the main tables. REU rates are bytes per microsecond
-(bytes per PHI2 tick x 0.985248), from the slope between 32 KB and 16 KB transfers. <!-- A:ULT-158 -->
+(bytes per PHI2 tick x 0.985248), from the slope between 32 KB and 16 KB transfers. <!-- A:ULT-158 A:ULT-158b -->
 
 Findings.
 
 * RAM speed scales with the setting: the blanked RAM multiple equals the nominal MHz up to 32 MHz on both machines, and is one
   short at the top entries (U64 idx 14/15: 38.99 and 47.00 for 40 and 48 MHz; C64U idx 14/15: 47.00 and 63.00 for 48 and
-  64 MHz; C64U 40 MHz: 39.99). <!-- A:ULT-053 -->
+  64 MHz; C64U 40 MHz: 39.99). <!-- A:ULT-053 A:ULT-053b -->
 * Screen on at 1 MHz loses 1081 cycles per PAL frame (25 badlines x 43.2); at higher speed the loss scales with the speed
   (about 5.5 percent at every index). Eight double-height sprites on a blanked screen cost another 802 cycles at 1 MHz,
-  also scaling (4.1 percent). <!-- A:ULT-055 -->
+  also scaling (4.1 percent). <!-- A:ULT-055 A:ULT-055b -->
 * `$D031` bit 7 set removes all of that: screen on and blanked, with and without sprites, give the same multiple at 1, 12/14 and
   top speed (a loss of at most 0.2 percent remains at top speed). Bit 7 set means badline (and sprite) stalls are
   suppressed. The `Badline Timing` configuration item had no effect on results while Turbo Control was in registers mode
-  (the program writes bit 7 through `$D031`); it was not tested separately in the other modes. <!-- A:ULT-056 -->
+  (the program writes bit 7 through `$D031`); it was not tested separately in the other modes. <!-- A:ULT-055 A:ULT-055b -->
 * Reading `$D012` falls behind RAM from 24 MHz and clearly from 32 MHz (U64 at 48 MHz: 42.1 against 47.0 multiples of PHI2;
   C64U at 64 MHz: 56.5 against 63.0). Writes to `$D020` run at RAM speed. A loop that reads a CIA register saturates: about
-  4.0 multiples at 5-6 MHz, 7.5 at 8-12 MHz and 8.8 from 14 MHz up (the CPU waits for the CIA). <!-- A:ULT-057 -->
+  4.0 multiples at 5-6 MHz, 7.5 at 8-12 MHz and 8.8 from 14 MHz up (the CPU waits for the CIA). <!-- A:ULT-057 A:ULT-057b -->
 * REU DMA is not proportional to the CPU speed and is not monotonic. At 1, 2 and 3 MHz it is 1, 2 and 3 bytes per PHI2
   tick. The U64 stash is 3.0 to 5.1 B/us from 6 MHz up and the fetch 2.0 to 3.6 B/us (index 3 fetch equals index 1, index 5
   stash equals index 2); the C64U stash reaches 7.8 B/us and the fetch 4.3 B/us (stash at 10 MHz and 20 MHz is lower than at the
-  neighbouring settings). With the screen on and badlines the rate is about 5 percent lower. <!-- A:ULT-159 -->
-* After the reset done by `run_prg`, a `$D031` speed request first took effect 2.551 s (U64) and 2.571 s (C64U) after program start; the previous attempt, at 2.546 s on both, still ran at 1 MHz (`turbo-window.asm`, attempts about 88 ms apart). A start by `load_prg` and a typed `SYS` was measured separately on 2026-11-20 (3.9 s, c64://ultimate/hardware); no source specifies the window. <!-- A:ULT-060 -->
+  neighbouring settings). With the screen on and badlines the rate is about 5 percent lower. <!-- A:ULT-159 A:ULT-159b -->
+* After the reset done by `run_prg`, a `$D031` speed request first took effect 2.551 s (U64) and 2.571 s (C64U) after program start; the previous attempt, at 2.546 s on both, still ran at 1 MHz (`turbo-window.asm`, attempts about 88 ms apart). A start by `load_prg` and a typed `SYS` was measured separately on 2026-11-20 (3.9 s, c64://ultimate/hardware); no source specifies the window. <!-- A:ULT-060 A:ULT-060b -->
 
 Flagged points. In the `Manual` and `TurboEnable Bit` runs the first point (screen on, RAM load, repetition 1) carries the
 interference flag on both devices (for example U64 manual 12 MHz repetitions 2536245, 416596, 416596 ticks; C64U manual
 64 MHz 2699263, 423317, 422973). In those modes the program does not probe for the speed, so repetition 1 ran during the
 post-reset 1 MHz window. The reported median of the three repetitions is unaffected and equals the registers-mode value. The
 cpu-regs-all runs were read four times early by the host script (its time estimate of 350 s was too short; the script now
-uses 442 s for the full run), and the flags and spreads (below 0.4 percent) show no disturbance. <!-- A:ULT-160 -->
+uses 442 s for the full run), and the flags and spreads (below 0.4 percent) show no disturbance. <!-- A:ULT-160 A:ULT-160b -->
 
 ## Ultimate 64, 2026-11-13
 
@@ -139,7 +139,7 @@ Attempts: 30; first attempt that ran faster than 1 MHz: 30, 2551 ms after progra
 
 Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are relative to PHI2 (0.985248 MHz).
 
-### CPU, Turbo Control = C64U Turbo Registers, Badline Timing as configured, `$D031` bit 7 clear <!-- A:ULT-161 -->
+### CPU, Turbo Control = C64U Turbo Registers, Badline Timing as configured, `$D031` bit 7 clear <!-- A:ULT-161b -->
 
 | idx | nominal MHz | blank RAM multiple of PHI2 | blank RAM MHz | on RAM MHz | blank $D020 MHz | blank $D012 MHz | blank CIA MHz | cycles/frame blank | on | on+sprites | blank+sprites | cycles/line on |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -160,7 +160,7 @@ Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are rela
 | 14 | 48 | 46.9998 | 46.31 | 43.80 | 46.31 | 41.78 | 8.71 | 923875 | 873784 | 836375 | 886920 | 2800.59 |
 | 15 | 64 | 62.9998 | 62.07 | 58.69 | 62.07 | 55.70 | 8.71 | 1238387 | 1170907 | 1121520 | 1188597 | 3752.91 |
 
-### REU DMA, bytes per microsecond (median of repetitions; 32 KB minus 16 KB slope), 1-byte transfer overhead in PHI2 ticks <!-- A:ULT-162 -->
+### REU DMA, bytes per microsecond (median of repetitions; 32 KB minus 16 KB slope), 1-byte transfer overhead in PHI2 ticks <!-- A:ULT-162b -->
 
 | idx | nominal MHz | stash blank | fetch blank | stash on | fetch on | 1-byte stash ticks | 1-byte fetch ticks |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -181,7 +181,7 @@ Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are rela
 | 14 | 48 | 7.73 | 4.24 | 7.24 | 4.10 | 3 | 3 |
 | 15 | 64 | 7.79 | 4.28 | 7.24 | 4.15 | 3 | 3 |
 
-### Other runs (RAM loop; multiple of PHI2 and cycles per frame; for the manual and enablebit runs the idx column is 0 and the nominal MHz is the CPU Speed setting) <!-- A:ULT-163 -->
+### Other runs (RAM loop; multiple of PHI2 and cycles per frame; for the manual and enablebit runs the idx column is 0 and the nominal MHz is the CPU Speed setting) <!-- A:ULT-163b -->
 
 | run | idx | nominal MHz | condition | load | multiple | cycles/frame | spread % | flags |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -223,5 +223,5 @@ Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are rela
 
 ### Reset window (speed request ignored after the reset done by run_prg)
 
-Attempts: 30; first attempt that ran faster than 1 MHz: 30, 2570.8 ms after program start. <!-- A:ULT-164 -->
+Attempts: 30; first attempt that ran faster than 1 MHz: 30, 2570.8 ms after program start. <!-- A:ULT-164b -->
 

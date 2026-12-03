@@ -77,8 +77,8 @@ SWV-122	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 
 SWV-123	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
 SWV-124	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
 SWV-125	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
-SWV-130	design	bridge	src:BRIDGE:doc/sidwave-cookbook.md:230	2026-12-03	definition of the check; method of the 2026-11-27 run
-SWV-131	design	bridge	src:BRIDGE:doc/sidwave-cookbook.md:231	2026-12-03	definition of the check
+SWV-130	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL; the check definition and the 49.4 to 50.4 calls per second figure are both stated in the document; raw data not kept
+SWV-131	design	bridge	src:BRIDGE:doc/sidwave-cookbook.md:79 ; src:BRIDGE:src/tools/registry/sound.ts:314-318	2026-12-03	definition of the check (readback registers $D41B/$D41C changing); the run that applied it is SWV-134..137
 SWV-132	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
 SWV-133	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
 SWV-134	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
@@ -94,9 +94,9 @@ SWV-153	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:130-135 ; src:BRIDGE:sr
 SWV-154	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:184-200	2026-12-03	
 SWV-155	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:104-109	2026-12-03	
 SWV-156	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:87 ; src:BRIDGE:scripts/sidwave-hil.mjs:95-99	2026-12-03	
-SWV-160	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
-SWV-161	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
-SWV-162	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
+SWV-160	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	read by hand in sidwave 0.10.0 sidwaveSimilarity.js (reference rendering, 20 ms frames, 7 bands 60 Hz-9 kHz, +-20 ms max-pooling, A1-B5 range, +-12 semitone whitening, +-200 ms offset); the test checks only SWV-163 constants, not these
+SWV-161	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	read by hand in sidwave 0.10.0 sidwaveSimilarity.js (reference rendering, 20 ms frames, 7 bands 60 Hz-9 kHz, +-20 ms max-pooling, A1-B5 range, +-12 semitone whitening, +-200 ms offset); the test checks only SWV-163 constants, not these
+SWV-162	source	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	read by hand in sidwave 0.10.0 sidwaveSimilarity.js (reference rendering, 20 ms frames, 7 bands 60 Hz-9 kHz, +-20 ms max-pooling, A1-B5 range, +-12 semitone whitening, +-200 ms offset); the test checks only SWV-163 constants, not these
 SWV-163	test	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:5-218	2026-12-03	constants of the similarity module match the text
 SWV-164	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	first U64 hardware run on one device; later checks use the committed fixture test/fixtures/sidwave-hil
 SWV-165	design	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:215-323	2026-12-03	

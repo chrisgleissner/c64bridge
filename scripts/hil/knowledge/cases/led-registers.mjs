@@ -76,6 +76,17 @@ export default {
     ctx.check("$D037 reads $FF (CPU, before/after $11/after $00)", [cpu.d037.before, cpu.d037.afterWrite11, cpu.d037.afterWrite00].every((v) => v === "ff"), JSON.stringify(cpu.d037), "ULT-180");
     ctx.check("$D037 reads $FF over REST", rest11.d037 === "ff" && rest00.d037 === "ff", `${rest11.d037} ${rest00.d037}`, "ULT-180");
     ctx.check("CPU write $00 to $D037 maps the mirrors back", cpu.d037is00.d200.startsWith("1234"), cpu.d037is00.d200, "ULT-180");
+    // ULT-105: a C64 reset clears the $D037 switch. The program runs again (it ends with $D037 = $11), then a REST
+    // machine:reset; after it the marker bytes written to $D000/$D001 over REST must reappear at $D200 (VIC mirror).
+    await ctx.runPrg(program);
+    await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
+    const beforeReset = hx(await ctx.readmem(0xd200, 2));
+    await ctx.reset();
+    await ctx.sleep(3000);
+    await ctx.writemem(0xd000, [0x12, 0x34]);
+    const afterReset = hx(await ctx.readmem(0xd200, 2));
+    ctx.observe("reset", { d200BeforeReset: beforeReset, d200AfterResetWithMarker: afterReset });
+    ctx.check("a C64 reset clears the $D037 switch", beforeReset === "ffff" && afterReset === "1234", `before reset ${beforeReset}, after reset ${afterReset}`, ctx.target === "c64u" ? ["ULT-105"] : undefined);
     ctx.check("REST write $00 to $D037 maps the mirrors back", /^(ff)+$/.test(rest11.d200 + rest11.d300) && rest00.d200.startsWith("1234") && rest00.d300.startsWith("1234"), `${JSON.stringify(rest11)} -> ${JSON.stringify(rest00)}`, "ULT-180");
   },
 };

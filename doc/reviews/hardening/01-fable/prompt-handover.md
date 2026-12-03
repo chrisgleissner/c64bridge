@@ -1,5 +1,7 @@
 # Hardening 01 — handover: finish the poll-truthfulness fix, then adversarially review and land the branch
 
+> Historical record (2026-07-20); not active guidance.
+
 Repository: `/home/chris/dev/c64/c64bridge`
 Branch: `fix/hardening` (already pushed once as PR #143, previously brought to a green/merge-ready state)
 This file: `doc/reviews/hardening/01-fable/prompt-handover.md`

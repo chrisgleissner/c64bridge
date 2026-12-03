@@ -1,5 +1,7 @@
 # C64 BASIC API — Callable Routines & Token Dispatch (ROM $A000–$BFFF)
 
+Addresses are those of BASIC V2 901226-01 together with KERNAL 901227-03; other KERNAL or BASIC images may differ.
+
 > Purpose: Minimal, deduplicated interface spec for **callable** BASIC API entry points and token dispatch.  
 > Format: Markdown table (one row per routine). Addresses shown in **hex** and **decimal**. **Bold** Name = callable/public API.  
 > Conventions: A=Accumulator, X,Y=Index registers, C=Carry; Token shown where a BASIC token invokes the routine; “—” if not applicable.

@@ -1,5 +1,7 @@
 # SIDWAVE standalone: state
 
+> Historical record (2026-11-26); not active guidance.
+
 Resume instructions for a fresh agent: read `prompt.md` (the brief), then this file, then the tail of `evidence/ledger.jsonl`. Do not repeat work recorded here.
 
 ## Current stage

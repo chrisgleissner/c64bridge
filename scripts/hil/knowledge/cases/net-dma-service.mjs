@@ -97,9 +97,9 @@ export default {
         if (!c.s.destroyed) { await c.send(frame(0xff06, [0x02, 0xc0, 0xa2])); w3 = await waitValue(0xc002, 0xa2, 1500); }
       }
       ctx.observe("idle3s", { firstWriteMs: first, closedAtMs: closedBeforeSecond, writeAfterIdleMs: w2, secondWriteAfterIdleMs: w3, socketClosedAtMs: c.ev.closedAt, error: c.ev.error });
-      ctx.expect("idle3s", "NET-062: 3.15a closes after about 1 s without data (the next send is lost); NET-064: master keeps the connection; NET-067: C64U 1.2.1 closes after about 1.0 to 1.1 s");
+      ctx.expect("idle3s", "NET-062: 3.15a closes after about 1 s without data (the next send is lost); NET-064: master keeps the connection; NET-067: C64U 1.2.1 closes after about 1.0 to 1.2 s (950-1300 ms from the connect)");
       if (ctx.target === "c64u") {
-        ctx.check("C64U closes an idle connection after about 1 s (NET-067)", closedBeforeSecond !== undefined && closedBeforeSecond >= 800 && closedBeforeSecond <= 1600 && w2 === null, `closed at ${closedBeforeSecond} ms, write after idle ${w2}`);
+        ctx.check("C64U closes an idle connection after about 1 s (NET-067)", closedBeforeSecond !== undefined && closedBeforeSecond >= 950 && closedBeforeSecond <= 1300 && w2 === null, `closed at ${closedBeforeSecond} ms, write after idle ${w2}`);
       } else ctx.notApplicable("NET-067", "stated for the C64 Ultimate 1.2.1 only; the U64 observation is recorded (idle3s)");
       c.end();
     }
@@ -127,6 +127,7 @@ export default {
       const visibleAt = whileA === null ? null : bSentAt + whileA;
       const oneAtATime = bConnected && (whileA === null ? afterAClosed !== null : aClosedAt !== undefined && visibleAt + 50 >= aClosedAt);
       ctx.check("second client served only after the first connection ended (NET-060)", oneAtATime, `B visible at ${visibleAt} ms, A closed by device at ${aClosedAt} ms, after A closed: ${afterAClosed}`, "NET-061");
+      if (ctx.target === "c64u") ctx.check("C64U closes the idle first client after about 1.0 to 1.2 s (NET-067)", aClosedAt !== undefined && aClosedAt >= 950 && aClosedAt <= 1300, `A closed by device at ${aClosedAt} ms`);
       if (ctx.target === "u64") ctx.check("master: an idle client blocks the other until it disconnects (NET-065)", bConnected && whileA === null && afterAClosed !== null, `while A open ${whileA}, after A closed ${afterAClosed}`);
       else ctx.notApplicable("NET-065", "stated for the master build (U64 bench device) only");
       b.end();

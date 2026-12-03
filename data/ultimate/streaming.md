@@ -21,7 +21,8 @@ Ship a sidecar `.cfg` with the program for these items (rules and limits: c64://
 - Signed PCM, no header. 8-bit samples have their centre at 0, 16-bit samples are little-endian (`fpga/io/sampler/vhdl_source/sampler2.vhd:172-198,218-227`). <!-- A:SMP-016 -->
   Mono, or left and right interleaved sample by sample (interleaving: not verified on hardware, see c64://ultimate/hardware). <!-- A:SMP-018 -->
 - Rate = 6,250,000 / (divider + 1 + f x k) Hz, with f = 1 for 8-bit and 2 for 16-bit data and k = 3/4 on the U64 and 1/2 on the C64U (other targets and the evidence: c64://ultimate/hardware, sampler). <!-- A:SMP-025 -->
-  6.25 MHz / (divider + 1) is up to 0.77 % too high (issue 265). <!-- A:SMP-027 -->
+  On the C64U 6.25 MHz / (divider + 1) is 0.13 % (8-bit, divider 391) to 0.77 % (16-bit, divider 128) too high (issue 265). <!-- A:SMP-027 -->
+  On the U64 the error is larger (16-bit, divider 128: 1.15 %), and on both it grows at smaller dividers (from the formula above). <!-- A:SMP-058 -->
 
 | Divider | U64, 8-bit | U64, 16-bit | C64U, 8-bit | C64U, 16-bit | <!-- A:SMP-038 -->
 |---|---|---|---|---|

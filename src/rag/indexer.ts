@@ -48,11 +48,20 @@ const DEVELOPER_ONLY_FILES = new Set([
   "doc/hardening-behavior.md",
 ]);
 
+// Historical records outside doc/plans and doc/reviews (disposition historical in doc/knowledge/inventory.tsv): dated
+// notes that are not active guidance. knowledge:check fails while the index holds a chunk of a historical file.
+const HISTORICAL_FILES = new Set([
+  "doc/sidwave-1.3-handover.md",
+]);
+
 function isDeveloperOnlyFile(file: string): boolean {
   const relative = path.relative(ASSET_ROOT, path.resolve(file)).split(path.sep).join("/");
   return DEVELOPER_ONLY_FILES.has(relative) ||
+    HISTORICAL_FILES.has(relative) ||
     relative.startsWith(".github/skills/pr-converge/") ||
-    relative.startsWith("doc/audit/");
+    relative.startsWith("doc/audit/") ||
+    // Rules and registers of the knowledge conformance process, not C64 reference material.
+    relative.startsWith("doc/knowledge/");
 }
 
 function shouldExcludeDocFile(file: string): boolean {

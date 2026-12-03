@@ -4,9 +4,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
+import { productTarget } from "../../knowledge.mjs";
 import { idsOf } from "./verdicts.mjs";
 
+/**
+ * Address per target. Defaults are the bench devices of the maintainer; run.mjs replaces them with --host or the C64 Bridge
+ * configuration before any request, and ultimateBackend refuses a device whose product is not the target.
+ */
 export const HOSTS = { u64: "192.168.1.13", c64u: "192.168.1.146" };
+
+/** Empty when GET /v1/info describes a device of `target`; otherwise the reason to stop before any write. */
+export function targetProductProblem(info, target) {
+  const t = productTarget(info?.product);
+  return t === target ? "" : `the device answers as "${info?.product ?? "no product"}" (${t ?? "unknown family"}), not ${target}; nothing was written`;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hex = (n, w = 4) => n.toString(16).toUpperCase().padStart(w, "0");
 
@@ -48,10 +59,12 @@ export function restClient(host, { password } = {}) {
 }
 
 /** Device backend for an Ultimate (u64, c64u). */
-export async function ultimateBackend(target) {
-  const host = HOSTS[target];
-  const rest = restClient(host);
+export async function ultimateBackend(target, { host = HOSTS[target], password } = {}) {
+  HOSTS[target] = host;
+  const rest = restClient(host, { password });
   const info = (await rest("GET", "/v1/info")).json;
+  const problem = targetProductProblem(info, target);
+  if (problem) throw new Error(`${host}: ${problem}`);
   const ok = async (method, p, opts) => {
     const r = await rest(method, p, opts);
     if (r.status >= 300 || (r.json?.errors ?? []).length) throw new Error(`${method} ${p}: HTTP ${r.status} ${r.text.slice(0, 200)}`);
@@ -117,22 +130,30 @@ export async function viceBackend({ workDir, port = 6595 }) {
 /** Case context: backend helpers plus observation recording and restore bookkeeping. */
 export function makeContext(target, be, { workDir, artifactDir }) {
   const observed = {}, expected = {}, failures = [], changed = [], checks = [], notApplicable = [];
+  // After abort() (case timeout) every device call of the case fails, so a case that keeps running cannot touch the
+  // device while the runner restores and resets it or runs the next case (review cycle 2, finding 9).
+  const controller = new AbortController();
+  const guard = (fn) => (...a) => {
+    if (controller.signal.aborted) return Promise.reject(new Error(`device access after the case ended: ${controller.signal.reason}`));
+    return fn(...a);
+  };
+  const dev = Object.fromEntries(["readmem", "writemem", "reset", "configGet", "configPut", "runPrg", "rest"].map((k) => [k, be[k] ? guard(be[k]) : be[k]]));
   const ctx = {
-    target, hw: target !== "vice", info: be.info, rest: be.rest, sleep, workDir, artifactDir,
-    readmem: be.readmem, writemem: be.writemem, reset: be.reset, configGet: be.configGet,
+    target, hw: target !== "vice", info: be.info, rest: dev.rest, sleep, workDir, artifactDir, signal: controller.signal,
+    readmem: dev.readmem, writemem: dev.writemem, reset: dev.reset, configGet: dev.configGet,
     assemble,
-    async runPrg(src) { const { prg } = typeof src === "string" ? await assemble(src) : { prg: src }; await be.runPrg(prg); },
+    async runPrg(src) { const { prg } = typeof src === "string" ? await assemble(src) : { prg: src }; await dev.runPrg(prg); },
     /** Set a configuration item; the runner restores the first-seen value after the case. */
     async configSet(cat, item, value) {
-      if (!changed.some((c) => c.cat === cat && c.item === item)) changed.push({ cat, item, value: await be.configGet(cat, item) });
-      await be.configPut(cat, item, value);
+      if (!changed.some((c) => c.cat === cat && c.item === item)) changed.push({ cat, item, value: await dev.configGet(cat, item) });
+      await dev.configPut(cat, item, value);
     },
     /** Poll `addr` until pred(byte) holds; first poll after firstDelayMs (no bus traffic while a measurement runs). */
     async waitByte(addr, pred, { timeoutMs = 20000, firstDelayMs = 300, intervalMs = 250 } = {}) {
       const end = Date.now() + timeoutMs;
       await sleep(firstDelayMs);
       for (;;) {
-        const b = (await be.readmem(addr, 1))[0];
+        const b = (await dev.readmem(addr, 1))[0];
         if (pred(b)) return b;
         if (Date.now() > end) throw new Error(`timeout after ${timeoutMs} ms waiting at $${hex(addr)} (last $${hex(b, 2)})`);
         await sleep(intervalMs);
@@ -160,6 +181,7 @@ export function makeContext(target, be, { workDir, artifactDir }) {
   };
   return {
     ctx, observed, expected, failures, checks, notApplicable,
+    abort(reason) { controller.abort(reason); },
     async restore() {
       for (const c of changed.reverse()) await be.configPut(c.cat, c.item, c.value);
       return changed.map((c) => `${c.cat}/${c.item}=${c.value}`);

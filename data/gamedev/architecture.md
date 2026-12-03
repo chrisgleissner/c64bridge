@@ -59,7 +59,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 - Older NTSC 6567R56A: 64 x 262 = 16,768 cycles (rare). PAL-N machines (65 x 312) are not covered here. Detect machine type at runtime (see techniques). <!-- A:GDEV-510 -->
 - A bad line stops the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-511 -->
 - Measured on a PAL U64 (3.15a-reported) and C64U 1.2.1 at 1 MHz: 25 bad lines cost 1,081 cycles per frame. That is 43.2 per bad line, above the 43-cycle maximum of one bad line: the figure is a whole-frame throughput difference of a timed loop, and the bench does not separate the extra 6 cycles per frame, so do not use 43.2 as a per-line cost. Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
-- The 112 PAL lines outside the 200 display lines (312 - 200) have no bad lines; sprite DMA still stalls the CPU there. <!-- A:GDEV-513 -->
+- With Y scroll 3 (the default) all 25 bad lines lie in lines 51-243, so the 112 PAL lines outside the 200 display lines (312 - 200) have none; other Y scroll values move them (Y scroll 0 puts one on line 48). Sprite DMA still stalls the CPU outside the display lines. <!-- A:GDEV-513 -->
 - Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench); NTSC 15,219 (measured U64 3.15a-reported; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 -->
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
@@ -115,7 +115,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | `$0801` | BASIC stub `SYS` to start; code from `$0810` |
 | `$0900-$8FFF` | code, tables, page-aligned hot data (34,560 bytes) | <!-- A:GDEV-533 -->
 | `$9000-$9FFF` | level data window / decompression buffer |
-| `$A000-$BFFF` | music + player, or more code/data (needs LORAM=0: `$01` = `$36`/`$35`/`$34`) |
+| `$A000-$BFFF` | music + player, or more code/data (needs BASIC off: LORAM = 0 or HIRAM = 0, `$01` = `$36`, `$35` or `$34`) |
 | `$C000-$C3FF` / `$C400-$C7FF` | screen 0 (pointers `$C3F8`) / screen 1 |
 | `$C800-$CFFF` | game charset |
 | `$D000-$DFFF` | RAM under I/O: sprite shapes (up to 64) and/or second charset |

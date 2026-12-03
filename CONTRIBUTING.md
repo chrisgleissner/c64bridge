@@ -153,7 +153,7 @@ tools; new work keeps it that way.
 - **Use what the firmware offers.** Check the REST API
   ([C64U](doc/c64u/c64-openapi.yaml), [U2](doc/u2/u2-openapi.yaml)) and the
   firmware defaults before building your own mechanism. For example, the
-  video and audio streams default to multicast addresses, which several
+  video and audio streams default to multicast addresses, which several <!-- A:TOOL-050 -->
   listeners can receive at once.
 - **Try it with an agent.** If your change adds or changes an operation,
   give an agent a realistic request through an MCP client before opening the
@@ -238,7 +238,7 @@ The automated suite needs no hardware:
   operations. Take a `c64_config snapshot` first and `restore` it afterwards.
 - **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock, with the <!-- A:TOOL-884 -->
   client in the `u2` profile (`C64_MODE=u2`), which leaves out what the
-  cartridge firmware lacks: `machine:input`, debug registers, power-off and
+  cartridge firmware lacks: `machine:input`, debug registers, power-off and <!-- A:TOOL-007 -->
   streaming.
 - **VICE:** `src/vice/mockServer.ts` simulates the Binary Monitor protocol. The <!-- A:TOOL-885 -->
   VICE legs also run against a real VICE
@@ -271,7 +271,7 @@ enough. Don't list a backend in `operationPlatforms` that nobody has tested.
 
 **How to run it:**
 
-1. **Record the device.** `curl http://<device>/v1/info` returns the product, <!-- A:TOOL-886 -->
+1. **Record the device.** `curl http://<device>/v1/info` returns the product, <!-- A:TOOL-886 A:REST-023 -->
    firmware and FPGA versions. Add `-H 'X-Password: <password>'` if network
    protection is on.
 2. **Configure C64 Bridge for it** in a file of its own outside the checkout, <!-- A:TOOL-887 -->
@@ -309,7 +309,7 @@ enough. Don't list a backend in `operationPlatforms` that nobody has tested.
    `env` block. Check the outcome on the machine, not only in the tool result:
    read the screen with `c64_memory read_screen`, or capture a frame with
    `c64_graphics capture_frame` and `format: "png"` on an Ultimate 64 or C64
-   Ultimate. A U2 cartridge has no video stream, so photograph the screen.
+   Ultimate. A U2 cartridge has no video stream, so photograph the screen. <!-- A:STRM-018 -->
 5. **Show red/green.** Repeat step 4 on `main` or with your change reverted
    (rebuild and restart the server after switching) and show that the result
    differs as expected. For a new operation, the red run is the error that
@@ -364,15 +364,24 @@ evidence. The rules are in
   `test` needs a test that CI runs: a hardware case or a VICE experiment
   outside the CI VICE step does not count.
 - Physical cases go in `scripts/hil/knowledge/cases/` and run by hand with
-  `npm run hil:knowledge`. Each ID a case lists needs a named check
+  `npm run hil:knowledge -- --target <t> --host <address>`. The runner stops
+  before any write unless the device's `/v1/info` product is the target's, and
+  it refuses to write ledger rows while the case or runner code differs from
+  the commit (`--allow-dirty` records the code's blob ids with `dirty: true`).
+  Each ID a case lists needs a named check
   (`ctx.check(key, ok, detail, ids)`) or a `ctx.notApplicable(ids, reason)`
   record. The ledger row stores a verdict per ID, and a `ledger:` citation
-  counts only when that verdict is `pass`.
+  counts only when that row has a `pass` verdict for the ID and no
+  `configDiffers`. A row without verdicts is cited as `legacy:<date>@<ts>`,
+  which `knowledge:status` lists until the case is run again.
 - VICE experiments (files that call `viceKnowledgeTest` or `gateVice`) run
   locally with `KNOWLEDGE_VICE=1`. They need x64sc 3.10, the ROM images
   (`node scripts/fetch-vice-roms.mjs`) and, for the gamedev tests, 64tass
-  1.60. Add a new experiment file to the `KNOWLEDGE_VICE: "1"` step of
-  `.github/workflows/build-and-test.yaml`; `knowledge:check` reads that list.
+  1.60. Add a new experiment file to the `KNOWLEDGE_VICE: "1"` step of the
+  `knowledge-vice` job in `.github/workflows/build-and-test.yaml`, which runs
+  in an image built from the `Dockerfile` of the same commit;
+  `knowledge:check` reads that list. A test protects an ID only through its
+  title or the first argument of `knowledgeTest`, not through a comment.
 - A change to hardware-facing code, a mock or a firmware assumption runs
   `npm run knowledge:trace -- <ID>` for the affected assertions and updates
   the documents and evidence it invalidates. Don't change a document or a mock
@@ -380,8 +389,12 @@ evidence. The rules are in
 - `npm test` runs `knowledge:check`. `npm run knowledge:status` lists
   unverified assertions, stale hardware evidence (`--device <host>` compares
   the device's product, firmware, build commit, core and FPGA version with
-  the evidence recorded for that product only) and assertions without a test
-  that CI runs.
+  the evidence recorded for that product only), rows with `legacy:` evidence
+  of any method, and assertions without a test that CI runs.
+- Historical records (disposition `historical` in
+  `doc/knowledge/inventory.tsv`) are not indexed for RAG and not packaged;
+  `knowledge:check` compares the inventory `served` column with the RAG index
+  and the `files` list of `package.json`.
 - Maintenance after a change:
   - Changed Markdown in `data/`: run `npm run rag:rebuild` and commit the
     `data/embeddings_*.json` files. `knowledge:check` fails while an indexed
@@ -389,7 +402,7 @@ evidence. The rules are in
   - Changed ROM extraction or ROM hashes: run `npm run knowledge:fixtures`
     (CI runs `node scripts/knowledge.mjs fixtures --verify`).
   - Changed REST behaviour of a device or a new firmware: record the fixture
-    with `npm run hil:knowledge -- --target <t> --case rest-conformance` and
+    with `npm run hil:knowledge -- --target <t> --host <address> --case rest-conformance` and
     add or update the matching mock profile in `scripts/mockC64Server.mjs`.
     A fixture without a mock profile fails `test/restMockConformance.test.mjs`.
 

@@ -64,7 +64,7 @@ const captureFrameArgsSchema = objectSchema({
       default: "base64",
     }), "base64"),
     area: optionalSchema(stringSchema({
-      description: "VICE: canvas 504x312 or displayed 384x272",
+      description: "VICE PAL: canvas 504x312, displayed 384x272",
       enum: ["canvas", "displayed"],
       default: "canvas",
     }), "canvas"),

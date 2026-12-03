@@ -1,5 +1,7 @@
 # C64 KERNAL ROM Routines Memory Map — Complete ($E000–$FFFF)
 
+Addresses are those of KERNAL 901227-03 (stock C64); differences of 901227-02 are noted in the rows where they occur. Other KERNAL images (901227-01, JiffyDOS, replacement images that Ultimate devices can load) may differ.
+
 > Purpose: Exhaustive sequential map of KERNAL ROM: callable routines, internal subroutines, constants, tables, IRQ/NMI handlers, and vectors.  
 > Format: One table row per symbol; **bold** names indicate callable/public API (also present in `data/api/kernal-api-spec.md`).  
 > Conventions: A=Accumulator, X,Y=Index, C=Carry; “—” not applicable.

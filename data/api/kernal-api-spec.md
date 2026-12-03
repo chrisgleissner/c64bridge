@@ -1,5 +1,7 @@
 # C64 KERNAL API — Callable Routines (ROM $E000–$FFFF)
 
+Addresses are those of KERNAL 901227-03 (stock C64); differences of 901227-02 are noted in the rows where they occur. Other KERNAL images (901227-01, JiffyDOS, replacement images that Ultimate devices can load) may differ.
+
 > Purpose: Minimal, deduplicated interface spec for **callable** KERNAL API routines.  
 > Format: Markdown table (one row per routine). Addresses shown in **hex** and **decimal** for BASIC friendliness.  
 > Conventions: A=Accumulator, X,Y=Index registers, C=Carry; “—” means not applicable. **Bold** Name = callable/public API.

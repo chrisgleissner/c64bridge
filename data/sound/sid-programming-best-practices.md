@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document captures the successful approach for creating pleasant, musical SID sounds on the Commodore 64, discovered through iterative testing with the MCP server and real hardware feedback.
+This document captures the successful approach for creating pleasant, musical SID sounds on the Commodore 64, discovered through a development session on a C64 Ultimate (firmware not recorded, December 2024; results not re-measured).
 
 ## Sample Programs
 
@@ -47,7 +47,7 @@ This document captures the successful approach for creating pleasant, musical SI
 ### 4. Timing is Everything
 
 - **Note Duration**: a `FOR I=1 TO 3000:NEXT I` loop (3000 BASIC loop iterations, not CPU cycles).
-  - Measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, at 1 MHz (video standard not recorded, PAL assumed; an NTSC machine runs about 4 percent faster, 1022727/985248): one iteration takes 1.36 to 1.37 ms, and the loop time is linear in the count within the 1/60 s jiffy resolution. <!-- A:SID-109 -->
+  - Measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, at 1 MHz (video standard not recorded, PAL assumed; an NTSC machine runs about 3 to 4 percent faster with the screen on: the clock ratio 1022727/985248 is 3.8 percent, and badlines cost 5.5 percent of a PAL frame and 6.3 percent of an NTSC frame; screen state of the measurement not recorded): one iteration takes 1.36 to 1.37 ms, and the loop time is linear in the count within the 1/60 s jiffy resolution. <!-- A:SID-109 -->
   - Measured on the same device: 245 to 247 jiffies for 3000 iterations, 41 to 42 for 500, 22 to 23 for 250 (T1/T2 = 6.0, T1/T3 = 11.2). <!-- A:SID-110 -->
   - Measured on the same device: `NEXT` without the variable name takes 22 % less time than `NEXT I` (191 to 192 jiffies for 3000 iterations, 1.07 ms per iteration). <!-- A:SID-111 -->
 - **Pause Duration**: a 500-iteration loop between notes for clear separation
@@ -116,7 +116,7 @@ Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
 
 This solution was developed through:
 
-1. **Real Hardware Testing**: Used actual C64 Ultimate with MCP server
+1. **Real Hardware Testing**: Development session on a C64 Ultimate (firmware not recorded, December 2024)
 2. **Iterative Refinement**: Multiple attempts with frequency adjustments
 3. **Audio Feedback**: Human verification of pleasant vs. harsh sounds
 4. **Systematic Debugging**: Isolated individual notes before building full scale
@@ -163,7 +163,7 @@ REM ... continued with varied timing for musical expression
 
 ### Timing Patterns for Different Musical Effects
 
-Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.36 to 1.37 ms at 1 MHz (measured on one Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, PAL assumed; about 4 percent faster on NTSC). Treat it as a planning figure. <!-- A:SID-109 -->
+Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.36 to 1.37 ms at 1 MHz (measured on one Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, PAL assumed; about 3 to 4 percent faster on NTSC with the screen on). Treat it as a planning figure. <!-- A:SID-109 -->
 
 - **Emphasis/Importance**: 250-400+ iterations
 - **Normal melody notes**: 180-200 iterations  
@@ -189,4 +189,4 @@ This methodology can be applied to create more complex musical compositions whil
 ---
 
 *Document created: December 2024*  
-*Based on successful MCP server + C64 Ultimate testing session*
+*Based on a December 2024 development session on a C64 Ultimate with the MCP server; firmware not recorded, not re-measured.*

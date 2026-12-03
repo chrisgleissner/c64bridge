@@ -397,7 +397,7 @@ knowledgeTest(["BAS-016", "BAS-024"].slice(0, 1), "error messages named in the B
   const names = ["TOO MANY FILES", "FILE OPEN", "FILE NOT OPEN", "FILE NOT FOUND", "DEVICE NOT PRESENT", "NOT INPUT FILE", "NOT OUTPUT FILE", "MISSING FILE NAME", "ILLEGAL DEVICE NUMBER", "NEXT WITHOUT FOR", "SYNTAX", "RETURN WITHOUT GOSUB", "OUT OF DATA", "ILLEGAL QUANTITY", "OVERFLOW", "OUT OF MEMORY", "UNDEF'D STATEMENT", "BAD SUBSCRIPT", "REDIM'D ARRAY", "DIVISION BY ZERO", "ILLEGAL DIRECT", "TYPE MISMATCH", "STRING TOO LONG", "FILE DATA", "FORMULA TOO COMPLEX", "CAN'T CONTINUE", "UNDEF'D FUNCTION", "VERIFY", "LOAD", "BREAK"];
   assert.deepEqual(facts.basic.errors.map((e) => e.text), names, "error number n is the nth message (independent list from the BASIC manual order)");
 });
-knowledgeTest(["BAS-051", "BAS-061"], "BASIC landmarks: vectors, signature, keyword groups, error and message tables at the documented addresses", () => {
+knowledgeTest(["BAS-051", "BAS-053", "BAS-061"], "BASIC landmarks: vectors, signature, keyword groups, error and message tables at the documented addresses", () => {
   const b = facts.basic;
   const rom = read(DOCS.basicRom), api = read(DOCS.basicApi);
   const row = (text, addr) => addressRows(text).find((r) => r.addr === addr)?.cells.join(" ");
@@ -414,6 +414,10 @@ knowledgeTest(["BAS-051", "BAS-061"], "BASIC landmarks: vectors, signature, keyw
   assert.ok(row(api, 0xa364).includes("`READY.` at `$A376`") && row(api, 0xa364).includes("`BREAK` at `$A383`"));
   assert.equal(addressRows(api).find((r) => r.addr === 0xa365), undefined, "the message table starts at $A364, not $A365");
   assert.equal(b.operators.length, 10);
+  // the function table holds the routine itself (BAS-053): the landmark row must not say "minus 1", the statement row must
+  const fnRow = row(rom, 0xa052), stRow = row(rom, 0xa00c);
+  assert.ok(fnRow.includes("not minus 1") && !/addresses minus 1/.test(fnRow), "function table row");
+  assert.ok(/35 statement addresses minus 1/.test(stRow), "statement table row");
   assert.equal(facts.kernal["KERNAL-03"].basicVectors.map((v) => v.value).join(), "$E38B,$A483,$A57C,$A71A,$A7E4,$AE86");
   assert.ok(row(api, 0xa480).includes("`$A483`") && row(api, 0xa579).includes("`$A57C`") && row(api, 0xa717).includes("`$A71A`") && row(api, 0xae83).includes("`$AE86`"), "default targets of the BASIC RAM vectors");
 });
@@ -448,4 +452,26 @@ knowledgeTest(["BAS-064"], "BASIC V2 has no MID$ assignment statement: MID$ is a
   assert.ok(parseInt(mid.token.slice(1), 16) > Math.max(...b.statementDispatch.map((s) => parseInt(s.token.slice(1), 16))), "MID$ token is above the last statement token");
   assert.ok(!b.statementDispatch.some((s) => s.name === "MID$"));
   assert.ok(!/overwrite via `MID\$`/.test(read("data/basic/basic-spec.md")));
+});
+
+// Oracle: the BASIC ROM bytes. LNKPRG ($A533-$A55F) never stores to VARTAB ($2D/$2E); CLR ($A65E) copies VARTAB into
+// ARYTAB and STREND; KERNAL LOAD sets VARTAB itself ($E1A5, STX $2D / STY $2E). So an installed program needs VARTAB set.
+knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requires setting VARTAB first", async () => {
+  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+  const doc = read(DOCS.basicRom);
+  const row = doc.split(/\r?\n/).find((l) => l.startsWith("| Install tokenized program"));
+  assert.ok(/VARTAB/.test(row) && row.indexOf("VARTAB") < row.indexOf("$A533"), "the recipe sets VARTAB before JSR $A533");
+  assert.ok(!/VARTAB/.test(row.replace(/set `VARTAB`[^`]*`[^,]*,/, "")) || /does not set `VARTAB`/.test(row));
+  const dir = findRomDir();
+  if (!dir) return; // doc check only; CI fetches the ROM images
+  const bas = fs.readFileSync(`${dir}/basic-901226-01.bin`), k3rom = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const lnk = [...bas.subarray(0xa533 - 0xa000, 0xa560 - 0xa000)];
+  for (let i = 0; i < lnk.length - 1; i++) assert.ok(!([0x85, 0x86, 0x84].includes(lnk[i]) && (lnk[i + 1] === 0x2d || lnk[i + 1] === 0x2e)), `LNKPRG stores to VARTAB at +${i}`);
+  assert.equal(lnk[lnk.length - 1], 0x60, "LNKPRG ends with RTS at $A55F");
+  const clr = [...bas.subarray(0xa65e - 0xa000, 0xa65e - 0xa000 + 40)].join();
+  assert.ok(clr.includes([0xa5, 0x2d, 0xa4, 0x2e, 0x85, 0x2f, 0x84, 0x30, 0x85, 0x31, 0x84, 0x32].join()), "CLR copies VARTAB to ARYTAB and STREND");
+  const ld = [...k3rom.subarray(0xe1a5 - 0xe000, 0xe1a5 - 0xe000 + 12)].join();
+  assert.ok(ld.includes([0x86, 0x2d, 0x84, 0x2e].join()), "KERNAL LOAD stores X/Y to VARTAB");
+  // negative: a recipe without VARTAB is rejected by the first check
+  assert.ok(!/VARTAB/.test("Write at `TXTTAB`, final next pointer `$0000`, `JSR $A533`, `JSR $A65E`."));
 });

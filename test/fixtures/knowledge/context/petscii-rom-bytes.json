@@ -1,0 +1,28 @@
+{
+ "schema": 1,
+ "generator": "test/fixtures/knowledge/context/extract-petscii-rom.mjs",
+ "sha256": {
+  "BASIC": "89878cea0a268734696de11c4bae593eaaa506465d2029d619c0e0cbccdfa62d",
+  "KERNAL-03": "83c60d47047d7beab8e5b7bf6f67f80daa088b7a6a27de0d7e016f6484042721",
+  "CHARGEN": "fd0d53b8480e86163ac98998976c72cc58d5dd8eb824ed7b829774e74213b420"
+ },
+ "kernal": {
+  "$E8DA": "90051c9f9c1e1f9e8195969798999a9b",
+  "$E785": "c912d00285c7",
+  "$EC44": "c90ed007ad18d00902d009c98ed00bad18d029fd8d18d04c",
+  "$E72A": "c90dd0034c91e8"
+ },
+ "basic": {
+  "$B487": "a22286078608856f847085628463a0ffc8b16ff00cc507f004c508d0f3c9"
+ },
+ "chargen": {
+  "screenCode1C": {
+   "set1": "0c12307c3062fc00",
+   "set2": "0c12307c3062fc00"
+  },
+  "screenCode1E": {
+   "set1": "00183c7e18181818",
+   "set2": "00183c7e18181818"
+  }
+ }
+}

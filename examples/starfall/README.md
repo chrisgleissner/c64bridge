@@ -63,11 +63,11 @@ Three raster interrupts per frame, chained through the KERNAL vector `$0314`; ea
 
 - Each interrupt first acknowledges the raster interrupt (`$D019`), clears the decimal flag with `CLD` (the score code runs with `SED`, and the KERNAL entry does not clear it), and programs the next line and vector. Then it does its work. An interrupt that runs late therefore delays the next one instead of losing it. <!-- A:GDEV-660 -->
 - All three lines are below 256, so bit 7 of `$D011` stays 0, and all exist on PAL (312 lines) and NTSC (263 or 262 lines). <!-- A:GDEV-661 -->
-- Zones: an object with Y up to 108 is in zone 1, an object with Y 136 or more is in zone 2. Every sprite shape uses only its first 12 lines, so a zone 1 sprite has finished by line 121 and its registers can be reused. An object with Y 109-135 is invisible but active: it moves and collides; the barrier on screen rows 9 and 10 covers that band. <!-- A:GDEV-662 -->
+- Zones: an object with Y up to 108 is in zone 1, an object with Y 136 or more is in zone 2. Every sprite shape uses only its first 12 lines; lines 13 to 21 of each 64-byte shape block are empty (`main.asm`, segment `sprites`). A sprite at Y 108 keeps its DMA on until cycle 16 of line 129 (Y + 21, the rule of `c64://gamedev/techniques` section 2), so its registers are rewritten at line 121 while DMA is still on. This is safe only because the lines of the old shape that are still fetched after line 121 are empty and the new pointer's remaining lines show nothing. A shape with content below its line 12 would break this reuse. An object with Y 109-135 is invisible but active: it moves and collides; the barrier on screen rows 9 and 10 covers that band. <!-- A:GDEV-662 -->
 - A zone holds at most 8 sprites. `build_zones` fills the zones from object 15 down to object 0, so the enemies (objects 6-11) get a sprite before the bombs (4-5) and bullets (1-3). The player is object 0. <!-- A:GDEV-663 -->
 - The sprite loads are unrolled, with no loop, so they are short.
 - No register changes in the middle of a line, so the interrupts need no stable-raster code. The measured entry jitter is 7 to 9 cycles. <!-- A:GDEV-664 -->
-- Bad lines (Y scroll 3: lines 51, 59, ... 243) fall inside `irq_b`'s window at lines 123 and 131. The measured cycles below include them and the sprite DMA. <!-- A:GDEV-665 -->
+- Bad lines (Y scroll 3: lines 51, 59, ... 243) that overlap `irq_b`: line 123 falls inside the zone 2 load (line 121 to about line 129.5); lines 131, 139, 147 and 155 fall inside the music call (about line 129.5 to 160.8). The measured cycles below include them and the sprite DMA. <!-- A:GDEV-665 -->
 
 ## Frame loop
 
@@ -96,11 +96,11 @@ Run each timeline with frame clock `{ label: "frame_tick" }` and `program: { pro
 
 | Scenario | Frames | Checks |
 |---|---|---|
-| `start` | 301 | title text, state 0, no sprites, SID voice active, watchdog quiet | <!-- A:GDEV-675 -->
-| `play` | 209 | fire starts the game; zone 1 holds the 6 enemies and zone 2 the ship; 30 frames left move the ship from X 172 to 82; fire starts bullet 1; 100 frames right stop at X 320; the shown screen (`front`, `$D018`) flips between frames 200 and 208 | <!-- A:GDEV-675 -->
-| `gameover` | 1771 | with no input the ship loses 3 lives; "game over", then the title, then a new game with 3 lives | <!-- A:GDEV-675 -->
-| `soak` | 3000 | moving and shooting for 60 s (PAL): level 9 reached, score of at least 100, watchdog counter at most 1 | <!-- A:GDEV-675 -->
-| `frames-pal`, `frames-ntsc` | 401 | picture hashes at frames 100, 101 and 400 of a game | <!-- A:GDEV-675 -->
+| `start` | 301 | title text, state 0, no sprites, SID voice active, watchdog quiet | <!-- A:GDEV-675 A:GDEV-704 -->
+| `play` | 209 | fire starts the game; zone 1 holds the 6 enemies and zone 2 the ship; 30 frames left move the ship from X 172 to 82; fire starts bullet 1; 100 frames right stop at X 320; the shown screen (`front`, `$D018`) flips between frames 200 and 208 | <!-- A:GDEV-675 A:GDEV-704 -->
+| `gameover` | 1771 | with no input the ship loses 3 lives; "game over", then the title, then a new game with 3 lives | <!-- A:GDEV-675 A:GDEV-704 -->
+| `soak` | 3000 | moving and shooting for 60 s (PAL): level 9 reached, score of at least 100, watchdog counter at most 1 | <!-- A:GDEV-675 A:GDEV-704 -->
+| `frames-pal`, `frames-ntsc` | 401 | picture hashes at frames 100, 101 and 400 of a game | <!-- A:GDEV-675 A:GDEV-704 -->
 
 Every scenario except the picture-hash ones also asserts `race_count` = 0. The scenarios use the labels `frame_tick`, `state`, `lives`, `level`, `ox_lo`, `ox_hi`, `bullet1`, `n1`, `n2`, `front`, `sc1`, `cr_stall` and `race_count`. Screen text is compared in lower case: the character set at `$3800` sets bit 1 of `$D018`, which `screenText` reads as the lower-case set. <!-- A:GDEV-676 -->
 

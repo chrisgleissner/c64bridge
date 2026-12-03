@@ -9,7 +9,7 @@ evidence stays reproducible.
 
 | Code | Source | Revision |
 |---|---|---|
-| `1541U` | GideonZ/1541ultimate (firmware and gateware of U2 family, U64 family, C64U) | `8094c1661e492b82603607576c771bbf354ca039` (2026-12-03) |
+| `1541U` | GideonZ/1541ultimate (firmware of the U2 and U64 families, the public base of the C64U firmware; FPGA sources except the U64-family top level) | `8094c1661e492b82603607576c771bbf354ca039` (2026-12-03) |
 | `1541U-700C` | same repository, revision cited by documents written before 2026-12-03 | `700c7f2fab0b7d52da418d21f0c2e65e99725805` (2026-11-13) |
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `1541U-ea0ec543` | same repository, the master merge of pull request 1041 (2026-11-09); the build that the bench Ultimate 64 Elite ran for the physical runs of 2026-12-03 (section "Firmware builds") | `ea0ec5432cf8f097561a3134c03c03903bbf4426` |
@@ -39,6 +39,21 @@ evidence therefore names the build by the commit the device reports in
 | `u64@ea0ec543` | Ultimate 64 Elite (MK1) at the bench | reports `firmware_version` 3.15a, but `git_commit_hash` is `ea0ec5432`, source code `1541U-ea0ec543`. That commit is 1541ultimate master of 2026-11-09: it contains tag `v3.15a` and is contained in `1541U` (`8094c1661`). It has master-only behaviour that 3.15a lacks, for example the stream `palette` parameter and HTTP handles freed at a C64 reset. Core 1.50, FPGA 126. |
 | `u64@3.15a-reported` | Ultimate 64 Elite at the bench | a measurement made before 2026-12-03 on a device that reported 3.15a; the build commit was not recorded. The bench device has run development builds, so the measurement is not necessarily of the 3.15a release. Such rows keep `legacy:` evidence. |
 | `u64@3.15a` | any Ultimate 64 | the 3.15a release as built from tag `v3.15a` (`1541U-3.15a`); used for facts read in that source, not for measurements of the bench device |
+| `u64e2@3.15a` | any Ultimate 64 Elite II | the 3.15a release, read in tag `v3.15a` (`1541U-3.15a`); not measured |
+| `u2@3.15a` | any U2, U2+ or U2+L | the 3.15a release, read in tag `v3.15a` (`1541U-3.15a`); not measured |
+| `u64@master` | any Ultimate 64 | public 1541ultimate master after 3.15a, read in source `1541U`; no release contains it yet |
+| `u64@3.15` | Ultimate 64 Elite | firmware 3.15 as named in a maintainer report; no build, data or device of ours is recorded |
+| `c64u@1.1.0` | C64 Ultimate | firmware 1.1.0 of a reporter's device (issue 239); build commit not recorded |
+
+The build identity of the 45 ledger rows of 2026-12-03 written before the
+runner recorded `git_commit_hash` (U64 `ea0ec5432`, C64U `3811a3e2`) was added
+to those rows after the run, from `/v1/info` of the same devices read during
+the same session; each such row says so in `git_commit_hash_source`. The
+`/v1/info` output itself was not kept in this repository. Later rows record
+the field at run time.
+
+`knowledge:check` requires every label in `targets` and in `checked` to be in
+this table.
 
 A physical registry row writes the label in `targets` and in `checked`, for
 example `2026-12-03 u64 ea0ec543/1.50`. A label that is a commit is compared

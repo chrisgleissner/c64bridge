@@ -36,7 +36,7 @@
 **Physical lines (on CIA2 PRA):**  
 
 - **b3 ATN OUT**, **b4 CLOCK OUT**, **b5 DATA OUT** (active‑low drivers via 7406), **b6 CLOCK IN**, **b7 DATA IN**. Use open‑collector semantics (0V=true/active). <!-- A:IO-009 -->
-- Bytes shift **LSB first**, valid on **CLK rising**. <!-- A:IO-010 -->
+- Bytes shift **LSB first**, valid on **CLK rising** (edge not verified here). <!-- A:IO-010 -->
 
 **Protocol sketch:**  
 

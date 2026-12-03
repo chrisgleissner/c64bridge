@@ -70,7 +70,7 @@ Source: <https://www.zimmers.net/cbmpics/cbm/c64/vic-ii.txt> (Christian Bauer, t
 ### Screen/PETSCII Code Mapping and Character Bitmaps
 
 The file `data/graphics/character-set.csv` has 256 rows, one per screen code of set 1, in screen code order. <!-- A:VIC-015 -->
-Its columns are `screen_code` and `screen_code_dec`, `petscii_code` and `petscii_code_dec` (the code that produces the screen code, with reverse video on for screen codes 128-255), `char`, `unicode` and `name` (the closest Unicode character, empty for screen codes $60-$7F and $E0-$FF), `keyboard` and `control_code` (key combinations that produce the PETSCII code), and `byte1` to `byte8` (the 8x8 glyph bitmap from the character ROM, top row first). <!-- A:VIC-016 -->
+Its columns are `screen_code` and `screen_code_dec`, `petscii_code` and `petscii_code_dec` (the code that produces the screen code, with reverse video on for screen codes 128-255), `char`, `unicode` and `name` (the closest Unicode character, empty for screen codes $60-$7F and $E0-$FF), `keyboard` and `control_code` (key combinations that produce the PETSCII code; `control_code` is not a CTRL combination: it holds the plain key or an alternative combination, for example `@`, `a`, `c= + ,`; both columns match the KERNAL key decode tables), and `byte1` to `byte8` (the 8x8 glyph bitmap from the character ROM, top row first). <!-- A:VIC-016 -->
 
 ### Switching character sets
 

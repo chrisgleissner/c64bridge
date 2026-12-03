@@ -30,7 +30,7 @@ Class: A=safe helper, B=usable with guardrails, C=interpreter-coupled, D=non-ret
 | `$002D–$002E` | 45–46 | **VARTAB** | Scalar variable table start | Updated after program changes. |
 | `$002F–$0030` | 47–48 | **ARYTAB** | Array table start | Follows scalars. |
 | `$0031–$0032` | 49–50 | **STREND** | End of arrays / free RAM start | Moves upward. |
-| `$0033–$0034` | 51–52 | **FREETOP** | Bottom of string heap | Strings grow downward. |
+| `$0033–$0034` | 51–52 | **FRETOP** | Bottom of string heap | Strings grow downward. |
 | `$0037–$0038` | 55–56 | **MEMSIZ** | BASIC memory top | Lower then `CLR` to reserve RAM. |
 | `$0039–$003A` | 57–58 | CURLIN | Current BASIC line | High byte `$FF` = direct mode. |
 | `$0041–$0042` | 65–66 | DATPTR | Current DATA item pointer | Reset by `RESTORE`. |
@@ -54,7 +54,7 @@ Class: A=safe helper, B=usable with guardrails, C=interpreter-coupled, D=non-ret
 | `$A002` | 40962 | Warm vector | Points to `$E37B` | data | BASIC warm start. |
 | `$A004` | 40964 | CBMBASIC | ROM signature | data | Identification text. |
 | `$A00C` | 40972 | Command table | 35 statement addresses minus 1 | data | Token `$80–$A2`. |
-| `$A052` | 41042 | Function table | 23 function addresses minus 1 | data | Token `$B4–$CA`. |
+| `$A052` | 41042 | Function table | 23 function addresses (the routine address itself, not minus 1) | data | Token `$B4–$CA`. | <!-- A:BAS-053 -->
 | `$A080` | 41088 | Operator table | Precedence + address minus 1 | data | Arithmetic, compare, logical. |
 | `$A09E` | 41118 | Keyword table | Statement keywords `END` to `NEW` (tokens `$80–$A2`) | data | High bit marks final char. |
 | `$A129` | 41257 | Reserved-word table | `TAB(`, `TO`, `FN`, `SPC(`, `THEN`, `NOT`, `STEP` (tokens `$A3–$A9`) | data | Same table, high bit marks final char. |
@@ -116,7 +116,7 @@ Class: A=safe helper, B=usable with guardrails, C=interpreter-coupled, D=non-ret
 | `$BF71` | 49009 | SQR | FAC1 >= 0 | FAC1 | A/B | Uses LOG/EXP path. |
 | `$BFB4` | 49076 | NEGOP | FAC1 | -FAC1 | A | Unary negation. |
 | `$BFED` | 49133 | EXP | FAC1 | FAC1 | A/B | Continues at `$E000`; overflow possible. |
-| `$E097` | 57495 | RND | FAC1 argument | FAC1 | A/B | Positive advances, negative seeds, zero mixes time. |
+| `$E097` | 57495 | RND | FAC1 argument | FAC1 | A/B | Positive advances, negative seeds, zero seeds from the CIA 1 timers and time-of-day clock (not from `TI`). |
 | `$E264` | 57956 | COS | FAC1 radians | FAC1 | A/B | Adds PI/2, uses SIN. |
 | `$E26B` | 57963 | SIN | FAC1 radians | FAC1 | A/B | Dispatch entry. |
 | `$E2B4` | 58036 | TAN | FAC1 radians | FAC1 | A/B | SIN/COS division. |
@@ -255,7 +255,7 @@ The operator table at `$A080` has ten 3-byte entries: the precedence, then the r
 | Numeric result as text | `FOUT` | FAC1 ready, `JSR $BDDD`, copy A/Y string immediately. |
 | Parse byte/address syntax | `GETBYT`/`GETADR`/`GETNUM` | Use BASIC-compatible expression text and controlled `TXTPTR`. |
 | Read/write numeric scalar | `PTRGET` + `MOVFM`/`MOVMF` | Set `TXTPTR` to var name; use returned `VARPNT`. |
-| Install tokenized program | Raw write + `LNKPRG` + `CLR` | Write at `TXTTAB`, final next pointer `$0000`, `JSR $A533`, `JSR $A65E`. |
+| Install tokenized program | Raw write + `LNKPRG` + `CLR` | Write at `TXTTAB`, final next pointer `$0000`, set `VARTAB` (`$2D/$2E`) to the address after that `$0000`, `JSR $A533`, `JSR $A65E`. `LNKPRG` does not set `VARTAB`; `CLR` copies it to `ARYTAB` and `STREND`. | <!-- A:BAS-067 -->
 | Execute BASIC statement | Dynamic keyboard or normal interpreter | Avoid direct statement entries unless runtime/error context is controlled. |
 | Reserve high RAM | Lower `MEMSIZ`, then `CLR` | Update `$37/$38`, `JSR $A65E`; keep ML/sprites above new top. |
 

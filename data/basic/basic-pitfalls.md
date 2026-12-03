@@ -138,7 +138,7 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additio
 - Device 4-7: Printers
 - Device 8-11: Disk drives
 
-**Solution:** Check the device number before `OPEN`.
+**Solution:** BASIC V2 has no device probe. Open the command channel (secondary address 15) and test `ST` afterwards; a non-zero `ST` means the device did not answer.
 
 ```basic
 10 OPEN 1,8,15,"I0":REM OPEN COMMAND CHANNEL ON DRIVE 8
@@ -159,7 +159,7 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additio
 
 ## GOTO/GOSUB Loops
 
-**Problem:** `GOSUB` without a matching `RETURN` fills the 6510 stack. A program that nests `GOSUB` calls endlessly stops with `?OUT OF MEMORY ERROR` after 24 calls (measured on VICE 3.10 for a `GOSUB` from line 10 started by `RUN`). The depth available depends on other stack use such as active `FOR` loops. <!-- A:BAS-041 -->
+**Problem:** `GOSUB` without a matching `RETURN` fills the 6510 stack. A program that nests `GOSUB` calls endlessly stops with `?OUT OF MEMORY ERROR` (measured on VICE 3.10 for `10 N=N+1:GOSUB 10` started by `RUN`: N reaches 24, so 23 nested `GOSUB` calls complete and the 24th fails). The depth available depends on other stack use such as active `FOR` loops. <!-- A:BAS-041 -->
 
 **Solution:** Structure programs with main loops and balanced subroutine calls.
 

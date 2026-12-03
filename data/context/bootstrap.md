@@ -22,7 +22,7 @@ Do not assume the current backend is correct without checking `c64://platform/st
 - For trivial hello-world and smoke-test requests, route to `.github/skills/hello-world/SKILL.md` and let that skill use the shortest greeting workflow. <!-- A:MEM-116 -->
 - That workflow switches backends internally, writes a platform-customized BASIC greeting, captures screenshots and verifies the rendered text, except for a single-backend VICE greeting, where it skips both, without extra tool composition. <!-- A:MEM-047 -->
 - Use manual `c64_select_backend` with `op: "select"` plus `c64_program` with `op: "upload_run_basic"` only when the user needs custom program logic beyond a quick greeting or text demo. <!-- A:MEM-048 -->
-- On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). It runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->
+- On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). It runs under Xvfb only with `FORCE_XVFB=1`, with `VICE_VISIBLE=false` (or the configuration key `visible` set to false), or when no graphical session is detected; `DISABLE_XVFB=1` suppresses Xvfb in the last two cases, but not with `FORCE_XVFB=1`. <!-- A:TOOL-099 -->
 - For manual visible VICE BASIC runs, avoid immediate `read_screen` or `wait_for_text` calls, because Binary Monitor traffic traps execution while servicing requests. <!-- A:MEM-050 -->
 
 ## Device & Services
@@ -79,8 +79,10 @@ Bitmap setup (typical):
 
 ### PETSCII String Pitfalls
 
-- PETSCII is not ASCII: some byte values are control codes (e.g. `$1C` sets the text colour to red, `$12` turns reverse video on). PETSCII `$5C` is the pound sign in both character sets; there is no backslash glyph. Switch to the lower/upper character set with `CHR$(14)` or `POKE 53272,23`. <!-- A:MEM-075 -->
-- Commodore BASIC does not interpret `\n` as a newline. When emitting multi-line art, either print each line separately or inject carriage returns explicitly with `CHR$(13)`. <!-- A:MEM-076 -->
+- PETSCII is not ASCII: some byte values are control codes (e.g. `$1C` sets the text colour to red, `$12` turns reverse video on). <!-- A:MEM-075 -->
+- PETSCII `$5C` is the pound sign in both character sets (screen code `$1C`, the same glyph bitmap in both sets). <!-- A:MEM-123 -->
+- Switch to the lower/upper character set with `CHR$(14)` or `POKE 53272,23`. <!-- A:MEM-124 -->
+- Commodore BASIC does not interpret `\n` as a newline: a string literal ends only at the closing quote or the end of the line, so `\n` stays two characters. When emitting multi-line art, either print each line separately or inject carriage returns explicitly with `CHR$(13)`. <!-- A:MEM-076 -->
 
 Example: <!-- A:MEM-077 -->
 
@@ -89,7 +91,8 @@ Example: <!-- A:MEM-077 -->
 20 PRINT CHR$(92):REM $5C PRINTS THE POUND SIGN, NOT A BACKSLASH
 ```
 
-Line 10 prints two lines through `CHR$(13)` (RETURN). Avoid `\` and `^` in PETSCII art: `$5C` shows the pound sign and `$5E` an up arrow. <!-- A:MEM-078 -->
+Line 10 prints two lines through `CHR$(13)` (RETURN). <!-- A:MEM-125 -->  
+Avoid `\` and `^` in PETSCII art: `$5C` shows the pound sign and `$5E` an up arrow. <!-- A:MEM-078 -->
 
 ## Raster IRQ Setup
 

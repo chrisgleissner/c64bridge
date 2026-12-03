@@ -9,8 +9,8 @@
 |:--|:--|:--|
 | Enter Bit Image | `CHR$(8)` | Subsequent bytes are columns | <!-- A:PRN-070 -->
 | Repeat next data byte | `CHR$(26);CHR$(n);CHR$(byte)` | Repeats `byte` **n** times (Ultimate: `n` = 0 means 256) | <!-- A:PRN-071 -->
-| Position by dots | `CHR$(27);CHR$(16);HP;LP` | Absolute dot column 0–479 | <!-- A:PRN-072 -->
-| Exit Bit Image | `CHR$(15)` | Or send a printable character | <!-- A:PRN-073 -->
+| Position by dots | `CHR$(27);CHR$(16);CHR$(HP);CHR$(LP)` | Absolute dot column 0–479 | <!-- A:PRN-072 -->
+| Exit Bit Image | `CHR$(15)` | Ultimate emulation: also a printable byte below 128 (bytes of 128 and up are data) | <!-- A:PRN-073 -->
 
 ## Minimal pattern example
 

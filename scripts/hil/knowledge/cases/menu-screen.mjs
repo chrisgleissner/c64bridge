@@ -35,6 +35,10 @@ export default {
     const stats = {
       length: b.length, contentType: open.contentType, charsAsciiLower: count(0x61, 0x7a), charsControlRange: count(0x00, 0x1f), charsHighBit: count(0x80, 0xff),
       colourBytesDistinct: [...new Set(colours)].sort((x, y) => x - y),
+      // Rows (0-24) whose colour bytes have a non-zero background nibble (bits 4-7), and reverse letters (bit 7 set,
+      // bits 0-6 a letter) with their row.
+      rowsWithBackground: [...new Set([...colours].map((c, i) => (c >> 4 ? Math.floor(i / cols) : -1)).filter((r) => r >= 0))],
+      reverseLetterRows: [...new Set([...chars].map((c, i) => (c >= 0x80 && /[A-Za-z]/.test(String.fromCharCode(c & 0x7f)) ? Math.floor(i / cols) : -1)).filter((r) => r >= 0))],
     };
     const close = await ctx.rest("PUT", "/v1/machine:menu_button");
     await ctx.sleep(1500);
@@ -51,6 +55,13 @@ export default {
     ctx.check("200 with the menu open", open.status === 200, `HTTP ${open.status}`, "REST-076");
     ctx.check("2000 bytes", b.length === 2000, `${b.length} bytes`, "REST-076");
     ctx.check("ASCII characters (REST-127)", encoding === "ASCII", `decoded as ${encoding}`);
+    // REST-127 layout clauses: frame graphics in $00-$1F; exactly one line (the selected entry, a text line) has a
+    // non-zero background nibble; on the C64U bit 7 marks reverse text (the title).
+    ctx.check("frame graphics in $00-$1F (REST-127)", stats.charsControlRange >= 40, `${stats.charsControlRange} bytes in $00-$1F`);
+    const sel = stats.rowsWithBackground;
+    const selText = sel.length === 1 ? ascii.slice(sel[0] * cols, sel[0] * cols + cols) : "";
+    ctx.check("one line with a non-zero background, a text line (REST-127)", sel.length === 1 && /[A-Za-z]{3}/.test(selText), `rows ${JSON.stringify(sel)}: ${selText.replace(/\d+\.\d+\.\d+\.\d+/g, "<ip>")}`);
+    if (ctx.target === "c64u") ctx.check("C64U: reverse letters have bit 7 set (REST-127)", stats.reverseLetterRows.length > 0, `rows ${JSON.stringify(stats.reverseLetterRows)}, ${stats.charsHighBit} bytes $80-$FF`);
     if (after.status !== 404) {
       // Still open: one more press, and report it.
       await ctx.rest("PUT", "/v1/machine:menu_button");

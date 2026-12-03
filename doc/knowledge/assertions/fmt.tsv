@@ -2,9 +2,9 @@ id	method	targets	evidence	checked	note
 FMT-001	test	any	src:LSPF:src/sidtune/PSID.cpp:214-247 ; ref:HVSC-SID:+04	2026-12-03	libsidplayfp 3.1.1 accepts PSID 1-4 and RSID 2-4
 FMT-002	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:206-212	2026-12-03	
 FMT-003	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-316	2026-12-03	
-FMT-004	design	bridge	src:BRIDGE:src/tools/audio.ts:220-232 ; src:BRIDGE:src/tools/audio.ts:889	2026-12-03	example path style //USB0/ from the tool example; not verified on a device
+FMT-004	design	bridge	src:BRIDGE:src/tools/audio.ts:220-232 ; src:BRIDGE:src/tools/audio.ts:889	2026-12-03	example path style /Usb0/ as in the tool example and the text; not verified on a device
 FMT-005	design	bridge	src:BRIDGE:src/tools/audio.ts:881-882 ; src:BRIDGE:src/tools/sidwavePlay.ts:51-62 ; src:BRIDGE:src/tools/sidwavePlay.ts:79-80	2026-12-03	
-FMT-006	design	bridge	src:BRIDGE:src/tools/audio.ts:224-228 ; src:LSPF:src/sidtune/SidTuneBase.cpp:114	2026-12-03	
+FMT-006	design	bridge	src:BRIDGE:src/tools/audio.ts:224-228 ; src:LSPF:src/sidtune/SidTuneBase.cpp:114	2026-12-03	u64 and u2 firmware source (route_runners.cc:20-24 at 8094c1661 and v3.15a) agree; c64u 1.2.1 firmware is not public, so for the C64U this is not verified; see also REST-040
 FMT-007	test	any	src:LSPF:src/sidtune/PSID.cpp:181-193 ; ref:HVSC-SID:legend	2026-12-03	
 FMT-010	test	any	src:LSPF:src/sidtune/PSID.cpp:181 ; ref:HVSC-SID:+00	2026-12-03	
 FMT-011	test	any	src:LSPF:src/sidtune/PSID.cpp:182 ; ref:HVSC-SID:+04	2026-12-03	

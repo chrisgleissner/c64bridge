@@ -1,5 +1,7 @@
 # C64 Bridge MCP Server Audit
 
+> Historical record (2026-05-08); not active guidance.
+
 ## Scope
 
 This audit reviews the C64 Bridge repository as an MCP server for C64 Ultimate/C64U REST devices and VICE emulator control. It covers server initialization, tool/resource/prompt registration, tool schemas and results, device-control safety, VICE integration, C64 Ultimate integration, documentation consistency, and test/coverage architecture.

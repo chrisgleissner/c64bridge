@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { chunkMarkdownSections } from "../../src/rag/indexer.ts";
+import { shouldUseXvfb } from "../../src/vice/process.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
@@ -38,11 +39,64 @@ knowledgeTest(["MEM-042", "MEM-116", "MEM-117", "MEM-043"], "every c64:// resour
   assert.deepEqual(missing, []);
 });
 
-knowledgeTest(["MEM-107", "MEM-108"], "retrieved chunks carry a Source comment with <file>#<section title>", () => {
+knowledgeTest(["MEM-107", "MEM-108"], "chunkMarkdownSections gives every chunk the origin <file>#<section title>; the provenance comment wrapper is checked in the source text only", () => {
   const chunks = chunkMarkdownSections("# Title\n\ntext\n\n## Sub\n\nmore\n", "data/sound/sid-spec.md");
-  assert.ok(chunks.length > 0);
-  assert.ok(chunks.every((c) => /^data\/sound\/sid-spec\.md#.+/.test(c.origin) || /#/.test(c.origin)));
+  assert.deepEqual(chunks.map((c) => c.origin), ["data/sound/sid-spec.md#Title", "data/sound/sid-spec.md#Sub"]);
+  // negative: a different file name or a missing section title is not accepted by the same expression
+  assert.ok(!/^data\/sound\/sid-spec\.md#.+/.test(chunkMarkdownSections("text without heading\n", "data/other.md")[0]?.origin ?? "data/other.md"));
   assert.match(read("src/rag/indexer.ts"), /return `<!-- Source: \$\{origin\} -->\\n\$\{content\}`/);
+});
+
+// ROM oracle: test/fixtures/knowledge/context/petscii-rom-bytes.json (extracted from the ROM images by extract-petscii-rom.mjs).
+const rom = JSON.parse(read("test/fixtures/knowledge/context/petscii-rom-bytes.json"));
+const glyph = (hex) => [...Buffer.from(hex, "hex")].map((b) => [...b.toString(2).padStart(8, "0")].map((c) => (c === "1" ? "X" : ".")).join("")).join("\n");
+// Glyph shapes drawn here from the known shapes of the C64 pound sign and up arrow, not derived from the document.
+const POUND = ["....XX..", "...X..X.", "..XX....", ".XXXXX..", "..XX....", ".XX...X.", "XXXXXX..", "........"].join("\n");
+const ARROW = ["........", "...XX...", "..XXXX..", ".XXXXXX.", "...XX...", "...XX...", "...XX...", "...XX..."].join("\n");
+
+knowledgeTest(["MEM-075"], "KERNAL colour table has $1C at VIC colour 2 (red); CHROUT compares with $12 and stores the reverse flag", () => {
+  const table = Buffer.from(rom.kernal["$E8DA"], "hex");
+  const COLOURS = ["black", "white", "red"]; // VIC colour numbers 0, 1, 2
+  assert.equal(COLOURS[table.indexOf(0x1c)], "red");
+  assert.equal(table.indexOf(0x1c), 2);
+  assert.equal(rom.kernal["$E785"], "c912d00285c7"); // CMP #$12, BNE +2, STA $C7 (reverse flag)
+  assert.notEqual(table.indexOf(0x12), 2); // negative: $12 is not a colour code
+  const doc = read("data/context/bootstrap.md");
+  assert.match(doc, /`\$1C` sets the text colour to red, `\$12` turns reverse video on/);
+});
+
+knowledgeTest(["MEM-123", "MEM-078"], "PETSCII $5C is screen code $1C: the pound glyph in both character sets; $5E is screen code $1E: the up arrow", () => {
+  const g = rom.chargen;
+  assert.equal(glyph(g.screenCode1C.set1), POUND);
+  assert.equal(glyph(g.screenCode1C.set2), POUND);
+  assert.equal(glyph(g.screenCode1E.set1), ARROW);
+  assert.notEqual(glyph(g.screenCode1E.set1), POUND); // negative: the two glyphs differ
+  // PETSCII $40-$5F maps to screen codes $00-$1F (KERNAL conversion at $E716 clears bit 6 for $40-$5F); $5C - $40 = $1C
+  assert.equal(0x5c - 0x40, 0x1c);
+  assert.equal(0x5e - 0x40, 0x1e);
+  const doc = read("data/context/bootstrap.md");
+  assert.match(doc, /`\$5C` shows the pound sign and `\$5E` an up arrow/);
+  assert.ok(!/there is no backslash glyph/.test(doc));
+});
+
+knowledgeTest(["MEM-124"], "CHR$(14) sets $D018 bit 1 (lower case set); POKE 53272,23 sets $D018 to $17 with bit 1 set", () => {
+  const k = rom.kernal["$EC44"];
+  assert.ok(k.startsWith("c90ed007ad18d00902"), "CMP #$0E, BNE, LDA $D018, ORA #$02");
+  assert.ok(k.includes("c98ed00bad18d029fd8d18d0"), "CHR$(142) clears bit 1 again: AND #$FD, STA $D018");
+  assert.equal(23 & 0x02, 0x02);
+  assert.equal(23, 0x17);
+  assert.match(read("data/context/bootstrap.md"), /`CHR\$\(14\)` or `POKE 53272,23`/);
+});
+
+knowledgeTest(["MEM-076", "MEM-077", "MEM-125"], "a BASIC string literal ends only at a quote or the end of the line; CHROUT treats $0D as RETURN", () => {
+  // STRLIT at $B487: LDX #$22, STX $07, STX $08 (both terminators are the quote), then CMP $07 / CMP $08 and BEQ $00
+  assert.ok(rom.basic["$B487"].startsWith("a22286078608"));
+  assert.ok(rom.basic["$B487"].includes("f00cc507f004c508d0f3"), "loop ends at 0, at $07 or at $08");
+  assert.ok(!rom.basic["$B487"].includes("c95c"), "no compare with a backslash ($5C)");
+  assert.equal(rom.kernal["$E72A"], "c90dd0034c91e8"); // CMP #$0D, BNE, JMP $E891 (newline)
+  const doc = read("data/context/bootstrap.md");
+  assert.match(doc, /a string literal ends only at the closing quote or the end of the line/);
+  assert.match(doc, /20 PRINT CHR\$\(92\)/);
 });
 
 knowledgeTest(["MEM-110", "MEM-111", "MEM-112", "MEM-113"], "data/README.md: embeddings files, sources.csv, rag:rebuild script and RAG variables exist", () => {
@@ -53,9 +107,37 @@ knowledgeTest(["MEM-110", "MEM-111", "MEM-112", "MEM-113"], "data/README.md: emb
   assert.match(read("README.md"), /RAG_EMBEDDINGS_DIR/);
 });
 
-knowledgeTest(["MEM-114", "MEM-115"], "play_preset defaults to chiptune_drive; fuer_elise exists; a legacy alias maps to fuer_elise", () => {
+knowledgeTest(["MEM-114", "MEM-115"], "play_preset: the source text names chiptune_drive as default and the alias normalisation to fuer_elise (source text only, the code is not executed)", () => {
   const src = read("src/tools/meta/audio.ts");
   assert.match(src, /optionalSchema\(presetSchema, "chiptune_drive"\)/);
   assert.match(src, /requestedKey === LEGACY_PRESET_ALIAS \? "fuer_elise"/);
   assert.match(src, /"fuer_elise"\] as const/);
+});
+
+knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=false and with no graphical session; DISABLE_XVFB=1 suppresses it in the last two cases but not with FORCE_XVFB=1", () => {
+  const keys = ["CI", "DISPLAY", "WAYLAND_DISPLAY", "DISABLE_XVFB", "FORCE_XVFB", "VICE_XVFB_DISPLAY"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const reset = (env) => { for (const k of keys) delete process.env[k]; Object.assign(process.env, env); };
+  try {
+    const use = (env, visible) => { reset(env); return shouldUseXvfb(visible).useXvfb; };
+    // with a graphical session (DISPLAY set): only FORCE_XVFB=1 or visible=false start Xvfb
+    assert.equal(use({ DISPLAY: ":0" }, undefined), false);
+    assert.equal(use({ DISPLAY: ":0" }, true), false);
+    assert.equal(use({ DISPLAY: ":0" }, false), true);
+    assert.equal(use({ DISPLAY: ":0", FORCE_XVFB: "1" }, true), true);
+    // DISABLE_XVFB=1 suppresses the visible=false case, but not FORCE_XVFB=1
+    assert.equal(use({ DISPLAY: ":0", DISABLE_XVFB: "1" }, false), false);
+    assert.equal(use({ DISPLAY: ":0", DISABLE_XVFB: "1", FORCE_XVFB: "1" }, false), true);
+    // no graphical session: Xvfb unless DISABLE_XVFB=1
+    if (process.platform === "linux") { // other platforms always count as having a graphical session
+      assert.equal(use({}, undefined), true);
+      assert.equal(use({ DISABLE_XVFB: "1" }, undefined), false);
+    }
+  } finally {
+    reset(saved);
+  }
+  assert.match(read("src/device.ts"), /this\.visible = visibleEnv \?\? configuredBoolean\(config\.visible\) \?\? true;/); // VICE_VISIBLE, then the key `visible`
+  const text = read("data/context/bootstrap.md") + read("data/context/fast-paths.md");
+  assert.match(text, /`DISABLE_XVFB=1` suppresses Xvfb in the last two cases, but not with `FORCE_XVFB=1`/);
+  assert.match(text, /or the configuration key `visible` set to false/);
 });

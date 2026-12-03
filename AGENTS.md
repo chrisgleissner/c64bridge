@@ -37,7 +37,7 @@ U2, U2+, and U2+L use the `u2` profile, which is a firmware-defined subset of th
 Use `C64_MODE=u2` to select that profile. <!-- A:TOOL-006 -->
 U2-family cartridges support the shared REST operations, including configuration and `machine:menu_screen`, but not `machine:input`, debug-register access, power-off (the firmware answers HTTP 501), or streaming. <!-- A:TOOL-007 -->
 
-A U2 plugged into a C64 Ultimate or Ultimate 64 needs the host's "C64 and Cartridge Settings" > "Cartridge Preference" set to External; c64bridge does not change the host's settings. <!-- A:TOOL-008 -->
+For a U2 plugged into a C64 Ultimate or Ultimate 64, set the host's "C64 and Cartridge Settings" > "Cartridge Preference" to External (with Auto the runners are reported to fail, not verified); c64bridge does not change the host's settings. <!-- A:TOOL-008 -->
 Reported symptoms with Auto (not verified on hardware by this repository): the C64 never starts the U2's boot cartridge, `run_prg` and `load_prg` fail with HTTP 500 "Internal Error" (c64bridge reports the cause and the fix), and `run_crt` returns 200 but does nothing. <!-- A:TOOL-009 -->
 
 When Ultimate firmware network protection is enabled, `networkPassword` is sent as the `X-Password` header on every REST request. <!-- A:TOOL-010 -->
@@ -142,7 +142,7 @@ Support per backend (`c64u`, `u2`, `vice`) is declared per tool and per operatio
   On C64U/U64 `capture_frame` first listens for a running stream on `239.0.1.64:11000` and uses it without touching the device (the group is the `Stream VIC to` setting in `Data Streams`, firmware default `239.0.1.64:11000`; `source: "stream", `ageMs` per frame); only if none arrives does it start one (`source: "started"`), which read-only mode refuses. `profile_border` and the `cross_platform_greeting` screenshot follow the same rule. <!-- A:TOOL-050 -->
   `capture_frame` and `capture_sequence` run on C64U/U64 and VICE, not on U2; `record` runs on C64U/U64 only. <!-- A:TOOL-106 -->
   Audio capture (`capture_samples`, `analyze`, `record_analyze`) always starts the audio stream, so on C64U/U64 it needs `full` or `no-destructive`, although those operations are declared `read`. <!-- A:TOOL-051 -->
-  Start a stream explicitly with `c64_stream` `start` to `239.0.1.64:11000`. <!-- A:TOOL-052 -->
+  Start a stream explicitly with `c64_stream` `start` to `239.0.1.64:11000` or to the group in the device setting `Stream VIC to`. <!-- A:TOOL-052 -->
   `capture_sequence` writes `frames` (1 to 2000) PNG files `frame_0000.png`.. plus `sequence.json` (frame numbers, stream gaps; read by motion analysis) to `outputDir`, with optional `contactSheet` and `gif`; refuses existing files unless `overwrite: true`. <!-- A:TOOL-053 -->
   `analyze_motion` reads such a directory (`sequenceDir`) and reports `programDuplicateFrames`, `lostInStream` (from `sequence.json`, kept apart), and with `scroll: true` the scroll `vector`, `judderFrames` (steps lost in the stream are expected, not judder) and `tearing` rows; `sprites: [[x, y, width, height, color], ...]` gives visibility per frame for a sprite colour inside a rectangle; `detail: true` adds per-frame arrays. <!-- A:TOOL-054 -->
   `compare_frames` compares `goldenPath` with `framePath` or a fresh `capture: true`; white pixels of `maskPath` are ignored, `tolerance` is the allowed R, G, B difference; it returns `pass`, `changedPixels` and `boundingBox`. <!-- A:TOOL-055 -->
@@ -235,7 +235,7 @@ For execution details, follow the matching skill rather than duplicating tool st
 
 - Some tools affect device state (power, reboot, drive ops). Use deliberately.
 - Every operation has an effect (`read`, `write`, `destructive`). `C64BRIDGE_ACCESS=full|no-destructive|read-only` (default `full`) limits what may be called; a blocked call returns a validation error naming the operation, effect and mode. Do not try to work around a block; ask the user to change the variable. `c64://platform/status` shows the active mode. <!-- A:TOOL-068 -->
-- `poweroff` does not restore power by software. The machine returns only when power is restored at the outlet. On the C64 Ultimate and Ultimate 64-II it then starts by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; its default is `Off`. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
+- `poweroff` does not restore power by software. The machine returns only when power is restored at the outlet. On the C64 Ultimate and Ultimate 64 Elite II it then starts by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; its default is `Off`. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
 - Logs emit to stderr; stdout is reserved for the MCP protocol.
 
 ## Personas

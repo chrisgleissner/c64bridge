@@ -11,7 +11,7 @@ Use these routing shortcuts when the user wants a quick visible or audible resul
 
 - Route trivial hello-world, greeting, and smoke-test requests to `.github/skills/hello-world/SKILL.md`. <!-- A:MEM-116 -->
 - On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). <!-- A:TOOL-099 -->
-- VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->
+- VICE runs under Xvfb only with `FORCE_XVFB=1`, with `VICE_VISIBLE=false` (or the configuration key `visible` set to false), or when no graphical session is detected; `DISABLE_XVFB=1` suppresses Xvfb in the last two cases, but not with `FORCE_XVFB=1`. <!-- A:TOOL-099 -->
 
 ## Backend-Pinned BASIC Fast Path
 
