@@ -92,7 +92,7 @@ test("read-only mode refuses a capture when no stream is running and starts noth
   });
 });
 
-test("read-only mode refuses an audio capture, which always starts a stream", async () => {
+test("[A:TOOL-051] read-only mode refuses an audio capture, which always starts a stream", async () => {
   await withAccess("read-only", async () => {
     const events = [];
     const client = clientWithFacade(events);

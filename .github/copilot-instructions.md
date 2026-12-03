@@ -8,7 +8,7 @@ Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, openi
 
 - Language & runtime: TypeScript (ESM) targeting Node.js 24+ <!-- A:TOOL-082 -->, with Bun 1.3+ for build and test tooling. <!-- A:TOOL-086 -->
 - Entry points:
-  - Development: `npm start` (runs via Node for MCP stdio server compatibility, loads `src/mcp-server.ts`).
+  - Development: `npm start` (the launcher `scripts/start.mjs` runs `src/index.ts` with Bun when available, otherwise `dist/index.js`).
   - Published CLI: `c64bridge` (imports `dist/index.js`).
 - Build pipeline: `npm run build` invokes TypeScript compiler and Bun scripts to emit JavaScript into `dist/`, normalize the layout, and refresh README tool/resource tables. No client manifest is required for MCP; `mcp.json` is human-maintained metadata used by packaging.
 - Test pipeline: `npm run test:matrix` runs the full mock and VICE suites via Bun. Use `npm run coverage` for coverage reports.

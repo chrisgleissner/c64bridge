@@ -19,7 +19,7 @@ import { SEQUENCE_MAX_FRAMES } from "../../src/assets/sequence.js";
 import { VIDEO_STOPPED_AGE_MS } from "../../src/c64Client.js";
 import { CYCLES_PER_LINE } from "../../src/testing/borderProfile.js";
 import { DEFAULT_MAX_READ_BYTES, DISK_IMAGE_MAX_READ_BYTES, allowedHostRoots, resolveHostPath } from "../../src/hostPaths.js";
-import { loadConfig } from "../../src/config.js";
+import { configCandidatePaths, loadConfig } from "../../src/config.js";
 import { describePlatformCapabilities } from "../../src/platform.js";
 
 // mcp-server.ts starts a live server on import unless this opt-out is set; restore it at once (shared process under Bun).
@@ -178,8 +178,12 @@ knowledgeTest(["TOOL-020", "TOOL-021", "TOOL-022", "TOOL-023", "TOOL-079"], "env
   assert.equal(inlineWindowMs({}), 1000);
   // screen poll window of verify:true runs
   await withEnv({ C64BRIDGE_POLL_MAX_MS: undefined, C64_TEST_TARGET: undefined, NODE_ENV: undefined }, () => {
-    assert.match(row("C64BRIDGE_POLL_MAX_MS"), new RegExp(`default ${loadPollConfig().maxMs}\\)`));
+    assert.match(row("C64BRIDGE_POLL_MAX_MS"), new RegExp(`default ${loadPollConfig().maxMs}[;)]`));
     assert.equal(loadPollConfig().maxMs, 2000);
+  });
+  await withEnv({ C64BRIDGE_POLL_MAX_MS: undefined, C64_TEST_TARGET: "mock", NODE_ENV: undefined }, () => {
+    assert.equal(loadPollConfig().maxMs, 100);
+    assert.match(row("C64BRIDGE_POLL_MAX_MS"), /100 under `NODE_ENV=test` or `C64_TEST_TARGET=mock`/);
   });
   assert.equal(DEFAULT_MAX_READ_BYTES, 16 * 1024 * 1024);
   assert.equal(DISK_IMAGE_MAX_READ_BYTES, 64 * 1024 * 1024);
@@ -296,7 +300,7 @@ knowledgeTest(["TOOL-011", "TOOL-012", "TOOL-013", "TOOL-013b", "TOOL-014", "TOO
 // Configuration order
 // ---------------------------------------------------------------------------------------------------------------
 
-knowledgeTest(["TOOL-004", "TOOL-005"], "configuration file order: C64BRIDGE_CONFIG, ./.c64bridge.json, ~/.c64bridge.json; a missing named file is an error", async () => {
+knowledgeTest(["TOOL-004", "TOOL-005"], "configuration file order: C64BRIDGE_CONFIG, ./.c64bridge.json, ~/.c64bridge.json, a file next to the package; a missing named file is an error", async () => {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tool-agents-cfg-")));
   const home = path.join(base, "home");
   const cwd = path.join(base, "work");
@@ -317,9 +321,13 @@ knowledgeTest(["TOOL-004", "TOOL-005"], "configuration file order: C64BRIDGE_CON
     await withEnv({ ...clean, HOME: home, C64BRIDGE_CONFIG: path.join(base, "missing.json") }, () => {
       assert.throws(() => loadConfig(), /does not exist/);
     });
-    // defaults: host c64u, port 80
+    // fourth: a .c64bridge.json next to the package. Checked through the candidate list rather than by writing a file
+    // into the repository root, which other test processes (cwd = repository root) would read as their ./ config.
     fs.rmSync(path.join(cwd, ".c64bridge.json"));
     fs.rmSync(path.join(home, ".c64bridge.json"));
+    assert.deepEqual(configCandidatePaths({ env: "/n.json", cwd: "/w", home: "/h", packageDir: "/p" }),
+      ["/n.json", path.join("/w", ".c64bridge.json"), path.join("/h", ".c64bridge.json"), path.join("/p", ".c64bridge.json")]);
+    // defaults: host c64u, port 80
     await withEnv({ ...clean, HOME: home, C64BRIDGE_CONFIG: undefined }, () => {
       const c = loadConfig();
       assert.equal(c.c64_host, "c64u");
@@ -330,7 +338,7 @@ knowledgeTest(["TOOL-004", "TOOL-005"], "configuration file order: C64BRIDGE_CON
     fs.rmSync(base, { recursive: true, force: true });
   }
   const order = oneLine(AGENTS, "TOOL-004");
-  assert.ok(order.indexOf("C64BRIDGE_CONFIG") < order.indexOf("./.c64bridge.json") && order.indexOf("./.c64bridge.json") < order.indexOf("~/.c64bridge.json"));
+  assert.ok(order.indexOf("C64BRIDGE_CONFIG") < order.indexOf("./.c64bridge.json") && order.indexOf("./.c64bridge.json") < order.indexOf("~/.c64bridge.json") && order.indexOf("~/.c64bridge.json") < order.indexOf("next to the package") && order.indexOf("next to the package") < order.indexOf("defaults"));
   assert.match(order, /host=c64u`, `port=80`/);
 });
 
@@ -418,25 +426,42 @@ const LITERALS = new Set([
   "Koala", "Art Studio", "$D000-$DFFF", "$D020", "$02A6", "$D400", "6502-toolkit", "239.0.1.64:11000", "$0000",
   "; @timed", "; @irq", "crash_record", "th_frame", "th_mode", "th_tape", "th_halt", "c64://gamedev/crash-record", "c64://gamedev/test-hook", "data/ultimate/converters.md",
   "ageMs", "source", "results", "truncated", "warnings", "suggestion", "pass", "changedPixels", "boundingBox", "approximate", "lostInStream", "programDuplicateFrames", "judderFrames", "vector", "tearing", "clashes",
-  "SIZE", "SEQUENCE", ".include", ".incbin", "imports" /* score key */, "windowFrames" /* scenario key */, "history", "sfx", "state", "pause", "resume",
+  "frameHash" /* scenario assertion */, "key" /* scenario input kind */, "prgPath" /* result field */, "SIZE", "SEQUENCE", ".include", ".incbin", "imports" /* score key */, "windowFrames" /* scenario key */, "history", "sfx", "state", "pause", "resume",
+]);
+
+// Operations that a bullet of one tool mentions for another tool; each must be an operation of that tool.
+const CROSS_TOOL_OPS = new Map([
+  ["capture_samples", "c64_sound"], ["analyze", "c64_sound"], ["record_analyze", "c64_sound"],
+  ["diagnose", "c64_debug"], ["profile_border", "c64_debug"],
 ]);
 
 /** Problems found in Markdown text that follows the "- Label: `c64_tool` (`op`, ...)" bullet style. */
 export function unknownCapabilityTokens(capabilities) {
-  const props = new Map(toolRegistry.list().map((t) => [t.name, new Set(Object.keys(t.inputSchema.properties ?? {}))]));
-  const enums = new Set(toolRegistry.list().flatMap((t) => Object.values(t.inputSchema.properties ?? {}).flatMap((p) => p.enum ?? [])));
-  const allProps = new Set([...props.values()].flatMap((s) => [...s]));
-  const allOps = new Set(toolRegistry.list().flatMap((t) => t.inputSchema.properties.op?.enum ?? []));
+  const tools = new Map(toolRegistry.list().map((t) => {
+    const properties = t.inputSchema.properties ?? {};
+    return [t.name, {
+      ops: new Set(properties.op?.enum ?? []),
+      props: new Set(Object.keys(properties)),
+      enums: new Set(Object.values(properties).flatMap((p) => p.enum ?? [])),
+    }];
+  }));
   const problems = [];
+  // The tools named since the start of the current "- " bullet; its continuation lines (indented) keep them.
+  let bulletTools = [];
   for (const line of capabilities.split("\n")) {
+    if (/^- /.test(line)) bulletTools = [];
     for (const token of ticks(line.replace(/<!--.*?-->/g, ""))) {
       if (/^c64_[a-z_]+$/.test(token)) {
-        if (!props.has(token)) problems.push(`unknown tool ${token}`);
+        if (!tools.has(token)) problems.push(`unknown tool ${token}`);
+        else bulletTools.push(token);
         continue;
       }
       if (LITERALS.has(token) || /^[$.;"'{(\[\/]|\s|:\/\/|^[0-9]/.test(token)) continue;
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(token)) continue;
-      if (allOps.has(token) || allProps.has(token) || enums.has(token)) continue;
+      // An operation, argument or enum value must belong to a tool named in the same bullet.
+      if (bulletTools.some((name) => { const t = tools.get(name); return t.ops.has(token) || t.props.has(token) || t.enums.has(token); })) continue;
+      const owner = CROSS_TOOL_OPS.get(token);
+      if (owner && tools.get(owner).ops.has(token)) continue;
       problems.push(`unknown token ${token}`);
     }
   }
@@ -449,4 +474,7 @@ knowledgeTest(["TOOL-031", "TOOL-036", "TOOL-041", "TOOL-042", "TOOL-043", "TOOL
   // negative control: a misspelt operation, a misspelt argument and an unknown tool are reported
   assert.deepEqual(unknownCapabilityTokens("- Screen: `c64_memory` (`wait_untill`, `include_io`)"), ["unknown token wait_untill", "unknown token include_io"]);
   assert.deepEqual(unknownCapabilityTokens("- X: `c64_memry` (`read`)"), ["unknown tool c64_memry"]);
+  // an operation of another tool is not accepted: record belongs to c64_test and c64_graphics, wait_for_state to c64_debug
+  assert.deepEqual(unknownCapabilityTokens("- Drives: `c64_disk` (`record`, `wait_for_state`)"), ["unknown token record", "unknown token wait_for_state"]);
+  assert.deepEqual(unknownCapabilityTokens("- Memory: `c64_memory` (`wait_for_state`)"), ["unknown token wait_for_state"]);
 });

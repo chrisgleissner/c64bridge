@@ -128,7 +128,7 @@ tools; new work keeps it that way.
   derived from it; clients must treat annotations as untrusted hints, so
   safety never relies on them. The effects, as defined in
   `src/tools/access.ts`:
-  - `read`: changes nothing on the machine, the emulator or the host <!-- A:TOOL-872 -->
+  - `read`: changes no machine, emulator or host state that a caller sees, except starting or joining a data stream (the capture operations, see `AGENTS.md`) <!-- A:TOOL-872 -->
   - `write`: changes machine or emulator state that a reset undoes, or writes <!-- A:TOOL-873 -->
     a host file
   - `destructive`: survives a reset or interrupts availability, for example <!-- A:TOOL-874 -->

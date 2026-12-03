@@ -65,7 +65,7 @@ const limits = [
   [["TOOL-544"], "at most 16 working tasks", [[MAX_WORKING_TASKS, 16]]],  // A:TOOL-544
   [["TOOL-545"], "call task retention: TTL 600000 ms (0 to 86400000), 64 finished tasks, variable C64BRIDGE_TASK_TTL_MS", [  // A:TOOL-545
     [DEFAULT_TASK_TTL_MS, 600000], [MAX_FINISHED_CALL_TASKS, 64], [TASK_TTL_ENV, "C64BRIDGE_TASK_TTL_MS"],
-    [srcHas("tasks/engine.ts", /"ttlMs", 0, 86_400_000\)/), true], [srcHas("mcp/tasksAdapter.ts", /value >= 0 && value <= 86_400_000/), true],
+    [srcHas("tasks/engine.ts", /"ttlMs", 0, 86_400_000\)/), true], [srcHas("tasks/engine.ts", /value >= 0 && value <= 86_400_000/), true],
   ]],
   [["TOOL-552"], "task_result waitMs at most 60000", [[srcNumber("tools/meta/background.ts", "MAX_TASK_RESULT_WAIT_MS"), 60000]]],  // A:TOOL-552
   [["TOOL-561"], "wait_until bounds", [  // A:TOOL-561

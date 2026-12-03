@@ -188,3 +188,30 @@ test("tasks/get reports a numeric code and data of a thrown non-tool error, and 
   const stringCode = await fail(Object.assign(new Error("text code"), { code: "ENOENT" }));
   assert.deepEqual(stringCode.error, { code: -32603, message: "text code" });
 });
+
+test("C64BRIDGE_TASK_TTL_MS also sets the retention of a c64_system start_task call task", async () => {
+  const { toolRegistry } = await import("../src/tools/registry/index.js");
+  const { listCallTasks } = await import("../src/tasks/engine.js");
+  const ttlFor = async (value) => {
+    let ttl;
+    await withEnv(TASK_TTL_ENV, value, async () => {
+      await withEnv("C64BRIDGE_TASK_INLINE_MS", "0", async () => {
+        const name = `ttl-${String(value).replace(/\W/g, "_")}`;
+        const start = await toolRegistry.invoke(
+          "c64_system",
+          { op: "start_task", name, operation: "c64_memory.wait_until", arguments: { condition: { type: "equals", address: "$C000", bytes: "FF" }, timeoutMs: 10, pollIntervalMs: 50 } },
+          toolCtx(),
+        );
+        assert.equal(start.metadata?.success, true, JSON.stringify(start));
+        const task = listCallTasks().find((entry) => entry.name === name);
+        assert.ok(task, "the call task is registered");
+        ttl = task.ttlMs;
+        cancelTask(task.id);
+      });
+    });
+    return ttl;
+  };
+  assert.equal(await ttlFor("5000"), 5000);
+  assert.equal(await ttlFor(undefined), 600_000);
+  assert.equal(await ttlFor("abc"), 600_000);
+});

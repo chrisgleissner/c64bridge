@@ -17,7 +17,7 @@ Use this skill when the user wants a live audio or video stream forwarded to ano
 
 1. Use `c64_stream` with `op: "start"`, `stream` and `target` to begin a stream.
 2. Use `c64_stream` with `op: "stop"` and `stream` to terminate a stream.
-3. Use `c64_stream` with `op: "status"` to check, without changing anything (it only reads the `Data Streams` setting), whether a video stream runs on the default group `239.0.1.64:11000` (`running`, `framesPerSecond`, `newestPacketAgeMs`; a newest packet older than 200 ms means it has stopped). <!-- A:TOOL-059 -->
+3. Use `c64_stream` with `op: "status"` to check, without changing anything (it only reads the `Data Streams` setting), whether a video stream runs on the group set in `Data Streams` / `Stream VIC to` (firmware default `239.0.1.64:11000`; `stream` reports the group used; `running`, `framesPerSecond`, `newestPacketAgeMs`; a newest packet older than 200 ms means it has stopped). <!-- A:TOOL-059 -->
    `c64_graphics` `capture_frame` and `record` use such a running stream without touching the device. <!-- A:TOOL-050 -->
 4. Confirm the stream target back to the user after each action.
 5. Streams leave the device through the wired Ethernet port only and are available on U64-class devices (the c64bridge tool is C64U/U64 only). <!-- A:TOOL-087 -->

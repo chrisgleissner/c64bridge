@@ -292,7 +292,7 @@ Host paths refer to files on the machine running C64 Bridge. Tools can use the s
 - Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
 After `poweroff` on C64U/U64, restore power at the outlet. <!-- A:TOOL-069 -->
-The C64 Ultimate and Ultimate 64-II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; the default is `Off`. <!-- A:TOOL-069 -->
+The C64 Ultimate and Ultimate 64-II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; the default is `Off`. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
 
 ## Protocol support, skills and tasks
 

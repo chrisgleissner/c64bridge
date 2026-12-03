@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { MissingRequiredClientCapabilityError, ProtocolError, ProtocolErrorCode, type Server } from "@modelcontextprotocol/server";
 import { allowlistKey, lookupAllowlist, type AllowlistEntry } from "../tasks/allowlist.js";
-import { cancelTask, getTask, runWithInlineWindow, WorkingTaskLimitError, type CallTask } from "../tasks/engine.js";
+import { TASK_TTL_ENV, cancelTask, getTask, runWithInlineWindow, taskTtlFromEnv, WorkingTaskLimitError, type CallTask } from "../tasks/engine.js";
 import { assertAccess } from "../tools/access.js";
 import { toolRegistry } from "../tools/registry/index.js";
 import { ToolError, unknownErrorResult } from "../tools/errors.js";
@@ -20,7 +20,7 @@ const CLIENT_CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 const PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 const MODERN_PROTOCOL_VERSION = "2026-07-28";
 /** Retention after a task finished, in ms (integer 0..86400000). Default: the engine default (10 minutes). */
-export const TASK_TTL_ENV = "C64BRIDGE_TASK_TTL_MS";
+export { TASK_TTL_ENV };
 
 type RequestContext = { mcpReq: { envelope?: unknown } };
 type ProtocolEra = "legacy" | "modern";
@@ -38,13 +38,6 @@ export function requestDeclaresExtension(ctx: RequestContext, id: string): boole
   const capabilities = envelope[CLIENT_CAPABILITIES_KEY];
   if (!isRecord(capabilities) || !isRecord(capabilities.extensions)) return false;
   return isRecord(capabilities.extensions[id]);
-}
-
-function taskTtlMs(env: NodeJS.ProcessEnv = process.env): number | undefined {
-  const raw = env[TASK_TTL_ENV]?.trim();
-  if (raw === undefined || raw === "") return undefined;
-  const value = Number(raw);
-  return Number.isInteger(value) && value >= 0 && value <= 86_400_000 ? value : undefined;
 }
 
 // ---- tools/call ------------------------------------------------------------------------------------------------
@@ -83,7 +76,7 @@ export async function runNativeCall(
 ): Promise<NativeOutcome> {
   // The same check toolRegistry.invoke makes, first, so an access denial wins over a lease conflict as for a direct call.
   assertAccess(tool, candidate.op, candidate.entry.effect);
-  const ttlMs = taskTtlMs();
+  const ttlMs = taskTtlFromEnv();
   try {
     const outcome = await runWithInlineWindow({
       tool,

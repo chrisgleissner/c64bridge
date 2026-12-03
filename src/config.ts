@@ -45,14 +45,23 @@ export interface ResolvedUltimateEndpoint {
 const DEFAULT_HOST = "c64u";
 const DEFAULT_PORT = 80;
 
+/**
+ * Configuration files in the order they are tried: C64BRIDGE_CONFIG, ./.c64bridge.json, ~/.c64bridge.json, then a
+ * .c64bridge.json next to the package. The package-adjacent file is deliberately last: it is useful for source
+ * checkouts but must never override a project or user config.
+ */
+export function configCandidatePaths(locations: { env?: string; cwd: string; home: string; packageDir: string }): Array<string | undefined> {
+  return [locations.env, join(locations.cwd, ".c64bridge.json"), join(locations.home, ".c64bridge.json"), join(locations.packageDir, ".c64bridge.json")];
+}
+
 export function loadConfig(): C64BridgeConfig {
   const configPath = process.env.C64BRIDGE_CONFIG;
-  const cwdConfigPath = join(process.cwd(), ".c64bridge.json");
-  const homeConfigPath = join(homeDirectory(), ".c64bridge.json");
-  // Legacy package-adjacent config is deliberately last: it is useful for
-  // source checkouts but must never override a project or user config.
-  const legacyPackageConfigPath = join(dirname(fileURLToPath(import.meta.url)), "..", ".c64bridge.json");
-  const candidatePaths = [configPath, cwdConfigPath, homeConfigPath, legacyPackageConfigPath];
+  const candidatePaths = configCandidatePaths({
+    env: configPath,
+    cwd: process.cwd(),
+    home: homeDirectory(),
+    packageDir: join(dirname(fileURLToPath(import.meta.url)), ".."),
+  });
 
   let rawConfig: any;
   for (const candidatePath of candidatePaths) {

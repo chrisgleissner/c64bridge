@@ -2,7 +2,7 @@ id	method	targets	evidence	checked	note
 TOOL-001	test	bridge	src:BRIDGE:src/mcp-server.ts:865-961 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	Ultimate backends only: GET /v1/info (2 s timeout, X-Password when configured), then a read of $0000 length 1
 TOOL-002	test	bridge	src:BRIDGE:src/mcp-server.ts:925-945 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	unreachable or non-2xx answer is logged to stderr; the server continues
 TOOL-003	test	bridge	src:BRIDGE:src/mcp-server.ts:872-880 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	VICE: no REST probe; with VICE_PREWARM=1 the zero-page read runs at startup
-TOOL-004	test	bridge	src:BRIDGE:src/config.ts:49-56 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	the fourth path (next to the package) is read from source only; the test covers the first three and the defaults
+TOOL-004	test	bridge	src:BRIDGE:src/config.ts:49-56 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	the test covers all four locations (the fourth only when no .c64bridge.json exists at the repository root) and the defaults
 TOOL-005	test	bridge	src:BRIDGE:src/config.ts:66-71 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
 TOOL-006	design	bridge	src:BRIDGE:src/config.ts:92 ; src:BRIDGE:src/platform.ts:41	2026-12-03	
 TOOL-007	source	u2	src:1541U:software/api/route_input.cc:10-12,166,711 ; src:1541U:software/api/route_machine.cc:186-216,422-436,453-496 ; src:1541U:target/u64/nios2/ultimate/Makefile:197 ; src:1541U:target/u64ii/riscv/ultimate/Makefile:196 ; src:1541U-3.15a:software/api/route_machine.cc:181-188 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	U2 builds: machine:input and debugreg are under #if U64; poweroff is registered but answers 501 on non-U64 (master); machine:menu_screen is unconditional; route_streams.cc is built only for U64 and U64-II. Bridge platform declarations checked by test. Not run on a U2
@@ -32,9 +32,9 @@ TOOL-029	test	bridge	src:BRIDGE:src/tools/registry/batch.ts:18-60 ; test:test/kn
 TOOL-030	design	bridge	src:BRIDGE:src/platform.ts:100-130 ; src:BRIDGE:src/mcp-server.ts:800-830 ; test:test/platform.test.mjs	2026-12-03	
 TOOL-031	test	bridge	src:BRIDGE:src/tools/registry/program.ts:26-110 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	operation names and the run_crt platforms are checked; lint effect read
 TOOL-032	design	bridge	src:BRIDGE:src/tools/programRunners.ts:312-318,381-384,491 ; test:test/programRunnersModule.test.mjs	2026-12-03	auto-fix needs verify:true; one rerun
-TOOL-033	design	bridge	src:BRIDGE:src/tools/programRunners.ts:349,369 ; src:BRIDGE:src/tools/storage.ts:104,290 ; test:test/hard06UltimateUploads.test.mjs	2026-12-03	
+TOOL-033	design	bridge	src:BRIDGE:src/tools/programRunners.ts:349,369 ; src:BRIDGE:src/tools/storage.ts:104,290 ; test:test/hard06UltimateUploads.test.mjs ; src:BRIDGE:src/tools/registry/disk.ts:97-100,273-275	2026-12-03	disk mount with location host throws when verify is true; the throw is read from source, not tested
 TOOL-034	design	bridge	src:BRIDGE:src/tools/programRunners.ts:336 ; test:test/hard04LabelAddresses.test.mjs	2026-12-03	
-TOOL-035	design	bridge	src:BRIDGE:src/tools/registry/program.ts:97-110 ; test:test/hard06GreetingScreen.test.mjs	2026-12-03	
+TOOL-035	design	bridge	src:BRIDGE:src/tools/registry/program.ts:97-110 ; test:test/hard06GreetingScreen.test.mjs ; src:BRIDGE:src/tools/meta/program.ts:60-74,438-439	2026-12-03	a single visible VICE request without verify, captureScreenshot or outputPath takes the no-probe fast path (verify and screenshot off); read from source
 TOOL-036	design	bridge	src:BRIDGE:src/tools/memory.ts:773-790 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
 TOOL-037	design	bridge	src:BRIDGE:src/tools/memory.ts:168-172,389 ; test:test/listBasic.test.mjs ; test:test/memory.test.mjs	2026-12-03	bank is VICE only
 TOOL-038	design	bridge	src:BRIDGE:src/tools/registry/system.ts:23-130 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
@@ -49,8 +49,8 @@ TOOL-046	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:308 ; test:test/gd
 TOOL-047	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:83-103 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	operation names checked
 TOOL-048	test	bridge	src:BRIDGE:src/tools/registry/graphics.ts:218-285 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
 TOOL-049	test	bridge	src:BRIDGE:src/tools/registry/graphics.ts:73-74,297-314 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
-TOOL-050	design	bridge	src:BRIDGE:src/c64Client.ts:2285-2315 ; test:test/captureListenFirst.test.mjs	2026-12-03	default group 239.0.1.64:11000 is the firmware default of 'Stream VIC to' (src:1541U:software/io/network/data_streamer.cc:30)
-TOOL-051	test	bridge	src:BRIDGE:src/c64Client.ts:2298-2306 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	audio capture operations declared read but refused in read-only mode; refusal text in c64Client.ts
+TOOL-050	design	bridge	src:BRIDGE:src/c64Client.ts:2285-2315 ; test:test/captureListenFirst.test.mjs	2026-12-03	default group 239.0.1.64:11000 is the firmware default of 'Stream VIC to' (src:1541U:software/io/network/data_streamer.cc:30); the group is the Stream VIC to setting resolved by resolveVideoGroup (c64Client.ts:2285-2315)
+TOOL-051	test	bridge	src:BRIDGE:src/c64Client.ts:2298-2306 ; test:test/knowledge/toolAgents.test.mjs ; test:test/captureListenFirst.test.mjs	2026-12-03	audio capture operations declared read but refused in read-only mode; refusal text in c64Client.ts
 TOOL-052	design	bridge	src:BRIDGE:src/videoListener.ts:10-12	2026-12-03	
 TOOL-053	test	bridge	src:BRIDGE:src/assets/sequence.ts:8 ; src:BRIDGE:src/tools/graphicsSequence.ts:20-30 ; test:test/knowledge/toolAgents.test.mjs ; test:test/gd2CaptureSequence.test.mjs	2026-12-03	
 TOOL-054	design	bridge	src:BRIDGE:src/tools/graphicsMotion.ts:80-101 ; test:test/gd2AnalyzeMotion.test.mjs	2026-12-03	result key is programDuplicateFrames (the previous text said duplicateFrames)
@@ -59,7 +59,7 @@ TOOL-056	test	bridge	src:BRIDGE:src/tools/registry/graphics.ts:199-241 ; test:te
 TOOL-057	design	bridge	src:BRIDGE:src/tools/graphicsConvert.ts:36-52 ; test:test/gd2ConvertAssets.test.mjs ; test:test/gd2ConvertTilesBitmap.test.mjs ; test:test/gd2EditorFormats.test.mjs	2026-12-03	
 TOOL-058	design	bridge	src:BRIDGE:src/tools/debug.ts:381,867,1034 ; src:BRIDGE:src/testing/borderProfile.ts:46 ; test:test/gd2FrameProfile.test.mjs ; test:test/gd1Diagnose.test.mjs	2026-12-03	
 TOOL-059	test	bridge	src:BRIDGE:src/c64Client.ts:197,2527-2570 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	stream tool is c64u only
-TOOL-060	design	bridge	src:BRIDGE:src/tools/registry/test.ts:241,811 ; test:test/gd2Scenario.test.mjs ; test:test/gd2Fuzz.test.mjs ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	fuzz, matrix and record are VICE only (platform declaration, checked by test)
+TOOL-060	design	bridge	src:BRIDGE:src/tools/registry/test.ts:241,811 ; test:test/gd2Scenario.test.mjs ; test:test/gd2Fuzz.test.mjs ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	fuzz, matrix and record are VICE only (platform declaration, checked by test); C64U/U64 scenarios refuse frameHash, captures, key input and snapshot (scenarioRunnerHardware.ts:24,142,155,162); read from source, not tested here
 TOOL-061	test	bridge	src:BRIDGE:src/tools/registry/batch.ts:18 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
 TOOL-062	test	bridge	src:BRIDGE:src/tools/rag.ts:25 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
 TOOL-063	design	bridge	src:BRIDGE:src/c64Client.ts:1864 ; src:BRIDGE:src/tools/machineControl.ts:236-237 ; test:test/machineControl.test.mjs	2026-12-03	
@@ -90,7 +90,7 @@ TOOL-090	physical	c64u@1.2.1	legacy:2026-11-30 ; issue:240 ; src:1541U:software/
 TOOL-091	calc	u64,u64e2,c64u	ref:U-DOCS:data_streams.rst:178-206	2026-12-03	payload only: PAL 68 packets x (768+12) bytes x 50.1 Hz = 21 Mbit/s; NTSC 60 packets x 780 x 59.8 Hz = 22 Mbit/s; the header size of 12 bytes is an assumption from the document layout
 TOOL-092	unverified	any	src:BRIDGE:src/c64Client.ts:2533-2547	2026-12-03	reported by the bridge's own status note, not reproduced: the multicast limits of WSL2 NAT, Docker bridge and macOS without the Local Network permission are not verified
 TOOL-093	test	bridge	src:BRIDGE:src/tools/registry/printer.ts:104 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
-TOOL-094	test	bridge	src:BRIDGE:src/tools/meta/filesystem.ts:22,298-315 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
+TOOL-094	design	bridge	src:BRIDGE:src/tools/meta/filesystem.ts:22,298-315 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	one match per extension pattern, at most 16 patterns, truncated counts patterns beyond maxResults (source filesystem.ts:16-18,286-320); the test checks only that the operation exists
 TOOL-095	design	bridge	src:BRIDGE:src/tools/meta/filesystem.ts:45,243 ; src:BRIDGE:src/tools/registry/extract.ts:52 ; src:BRIDGE:src/tools/meta/program.ts:293	2026-12-03	firmware lookup returns one match per extension pattern and does not recurse
 TOOL-096	design	bridge	src:BRIDGE:src/tools/programRunners.ts:49 ; test:test/viceMount.test.mjs	2026-12-03	
 TOOL-097	test	bridge	src:BRIDGE:src/tasks/allowlist.ts:55 ; test:test/diskUpload.test.mjs ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	
@@ -143,7 +143,7 @@ TOOL-541	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src
 TOOL-542	design	bridge	src:BRIDGE:src/tasks/engine.ts:44 ; test:test/tasks/engine.test.mjs ; test:test/nativeTasks.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-543	design	bridge	src:BRIDGE:src/tasks/engine.ts:32 ; test:test/tasks/engine.test.mjs ; test:test/tasks/legacyCallTasks.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-544	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/tasks/engine.ts:32 ; test:test/tasks/engine.test.mjs ; test:test/tasks/legacyCallTasks.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
-TOOL-545	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/tasks/engine.ts:39 ; test:test/tasks/engine.test.mjs ; test:test/nativeTasks.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
+TOOL-545	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/tasks/engine.ts:39 ; test:test/tasks/engine.test.mjs ; test:test/nativeTasks.test.mjs ; test:test/tasksAdapterUnit.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
 TOOL-546	design	bridge	src:BRIDGE:src/tasks/engine.ts:458 ; test:test/cancellation.test.mjs ; test:test/tasks/engine.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-547	design	bridge	src:BRIDGE:src/tasks/engine.ts:458 ; test:test/cancellation.test.mjs ; test:test/tasks/engine.test.mjs	2026-12-03	behaviour defined by this repository; existing tests cover it where listed
 TOOL-548	test	bridge	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/tasks/allowlist.ts:36 ; test:test/tasks/engine.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
