@@ -3,7 +3,7 @@
 **Summary:** A C64 game is a frame-synchronous state machine: a raster IRQ chain does the timing-critical display and sound work, the main loop does one frame of logic per frame and hands results over through a flag. Decide the memory map and the frame budget before writing code. Templates below cover a stock 64 KB game, a small single-screen game and an Ultimate game streaming from REU.
 **Read when:** starting any game, before choosing addresses, VIC bank, loader or IRQ layout. Techniques (code) are in `c64://gamedev/techniques`.
 
-Sources: Bauer's VIC-II article (Bauer), Mapping the Commodore 64 and the c64ref ROM disassembly (mist64/c64ref), VICE 3.10 source, and the turbo benchmark in `data/ultimate/bench/results/summary.md` (measured 2026-11-13 on an Ultimate 64 Elite, firmware reported as 3.15a, and a C64 Ultimate, firmware 1.2.1; "bench" below). Targets: MODERN = C64 Ultimate and the Ultimate 64 family (turbo, REU, UCI and the other U64-specific features need those devices; a U2 family cartridge has the REU and UCI only), AUTHENTIC = stock C64 (see `c64://gamedev/index`). <!-- A:GDEV-501 -->
+Sources: Bauer's VIC-II article (Bauer), Mapping the Commodore 64 and the c64ref ROM disassembly (mist64/c64ref), VICE 3.10 source, and the turbo benchmark in `data/ultimate/bench/results/summary.md` (measured U64 3.15a-reported, and C64U 1.2.1; "bench" below). Targets: MODERN = C64 Ultimate and the Ultimate 64 family (turbo, REU, UCI and the other U64-specific features need those devices; a U2 family cartridge has the REU and UCI only), AUTHENTIC = stock C64 (see `c64://gamedev/index`). <!-- A:GDEV-501 -->
 
 ## 1. Frame structure
 ```
@@ -58,15 +58,15 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | Visible text rows | 25 badlines in lines `$30`-`$F7` | same | <!-- A:GDEV-509 -->
 - Older NTSC 6567R56A: 64 x 262 = 16,768 cycles (rare). PAL-N machines (65 x 312) are not covered here. Detect machine type at runtime (see techniques). <!-- A:GDEV-510 -->
 - A bad line stops the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-511 -->
-- Measured on a PAL Ultimate 64 Elite (firmware reported as 3.15a) and a C64 Ultimate (firmware 1.2.1), 2026-11-13, at 1 MHz: 25 bad lines cost 1,081 cycles per frame (43.2 each). Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
+- Measured on a PAL U64 (3.15a-reported) and C64U 1.2.1 at 1 MHz: 25 bad lines cost 1,081 cycles per frame (43.2 each). Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
 - The 112 PAL lines outside the 200 display lines (312 - 200) have no bad lines; sprite DMA still stalls the CPU there. <!-- A:GDEV-513 -->
-- Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench); NTSC 15,219 (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 -->
+- Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench); NTSC 15,219 (measured U64 3.15a-reported; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 -->
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
 ### MODERN budget
 - A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks 40 ms on firmware 3.15a (master answers at once since 2026-12-03): never read the network inside the frame loop (`c64://ultimate/networking`). <!-- A:UCI-142 A:UCI-143 -->
-- Turbo raises the CPU clock. Measured on the PAL Ultimate 64 Elite (firmware reported as 3.15a) and C64 Ultimate (firmware 1.2.1), 2026-11-13: the frame length stays 19,657 CIA timer ticks (19,656 plus the timer counting convention) at every speed, so the VIC-II raster and the CIA timers keep C64 timing. SID timing at turbo is not verified. Settings and registers: `c64://ultimate/hardware`. <!-- A:GDEV-515 -->
-- CPU cycles per PAL frame, RAM-only loop (`Turbo Control` = `U64 Turbo Registers` on the Ultimate 64, `C64U Turbo Registers` on the C64 Ultimate; the program writes `$D031`; bench, measured 2026-11-13). The 1 MHz row is the same on both devices. <!-- A:GDEV-516 -->
+- Turbo raises the CPU clock. Measured on the PAL U64 (3.15a-reported) and C64U 1.2.1: the frame length stays 19,657 CIA timer ticks (19,656 plus the timer counting convention) at every speed, so the VIC-II raster and the CIA timers keep C64 timing. SID timing at turbo is not verified. Settings and registers: `c64://ultimate/hardware`. <!-- A:GDEV-515 -->
+- CPU cycles per PAL frame, RAM-only loop (`Turbo Control` = `U64 Turbo Registers` on the Ultimate 64, `C64U Turbo Registers` on the C64 Ultimate; the program writes `$D031`; bench, measured). The 1 MHz row is the same on both devices. <!-- A:GDEV-516 -->
 
 | Setting | Screen blanked | Screen on | On + 8 dbl-height sprites | On + sprites, `$D031` bit 7 set |
 |---|---|---|---|---|
@@ -136,7 +136,7 @@ Hook the KERNAL IRQ vector `$0314` and end with `jmp $EA31` (clock, cursor and k
 | Config checks at start | UCI present, REU enabled and size sufficient (`c64://ultimate/reu`); show a message and halt otherwise |
 - Sampled audio longer than the free REU: ring of 64 KB slices refilled by LOAD_REU (`c64://ultimate/streaming`).
 - One header file/module (`reu_layout`) defines all REU offsets and sizes. First block carries magic, version, per-block CRC; check at boot, abort loudly on mismatch (stale or empty REU looks like valid data).
-- Keep each DMA inside one 512 KB-aligned REU block: VICE (all REU sizes above 128 KB) increments only the low 19 address bits during a transfer and wraps to the block start (`src/c64/cart/reu.c:1085-1093`); the Ultimate REU does the same without the extended registers (`c64://ultimate/reu`). <!-- A:REU-090 -->
+- Keep each DMA inside one 512 KB-aligned REU block: VICE (all REU sizes above 128 KB) increments only the low 19 address bits during a transfer and wraps to the block start; the Ultimate REU does the same without the extended registers (`c64://ultimate/reu`). <!-- A:REU-090 -->
 - A length register of 0 transfers 65,536 bytes (VICE `reu.c:1534`; `c64://ultimate/reu` for the Ultimate); guard against it. <!-- A:REU-034 -->
 - One 256-byte fetch costs 256 PHI2 cycles at 1 MHz. <!-- A:GDEV-540 -->
 - An IRQ that touches REU registers must save and restore them if the main loop also uses REU. Register map, loading paths (UCI load, stash stub) and pitfalls: `c64://ultimate/reu`.
