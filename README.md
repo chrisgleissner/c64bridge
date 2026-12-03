@@ -599,7 +599,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze_motion` | Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. | `sequenceDir` | `sprites`, `scroll`, `detail` | ✅ | ✅ | ✅ |
-| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"` | ✅ |  | ✅ |
+| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). A VICE frame is the 504 x 312 canvas unless area is displayed. | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |

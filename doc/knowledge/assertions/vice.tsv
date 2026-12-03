@@ -18,7 +18,7 @@ VICE-016	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:186-21
 VICE-017	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:80-135 ; src:1541U:software/api/route_drives.cc:201	2026-12-03	
 VICE-018	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_runners.cc:85-210 ; src:1541U:software/api/route_runners.cc:95-110	2026-12-03	CAUTION machine-state: takes the machine over
 VICE-019	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:17-110	2026-12-03	streams video, audio, debug; availability of video on a cartridge was not checked
-VICE-020	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:43,66-72	2026-12-03	palette=1 requests runtime palette packets in the video stream
+VICE-020	source	u64@master	src:1541U:software/api/route_streams.cc:43,66-72	2026-12-03	palette=1 requests runtime palette packets in the video stream; in public master after v3.15a, not in v3.15a (see STRM-011 for C64U 1.2.1 and the U64 build)
 VICE-021	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_configs.cc:180-243,334	2026-12-03	
 VICE-022	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_configs.cc:322-341	2026-12-03	
 VICE-023	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_configs.cc:379-427	2026-12-03	

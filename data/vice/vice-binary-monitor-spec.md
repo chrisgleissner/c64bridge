@@ -30,6 +30,7 @@ Recommended C64 Bridge entry points:
 - There is no packet terminator. Packet boundaries are determined by the length field in the frame header. <!-- A:MON-004 -->
 - A command header carries API version `0x01` or `0x02`. Every response header carries `0x02`. <!-- A:MON-005 -->
 - A command whose API version byte is neither `0x01` nor `0x02` is dropped without any response, so error `0x82` is not sent for it. <!-- A:MON-006 -->
+- VICE has read only the `STX`, the version and the body length of a dropped command. The rest of the frame (request ID, command type, body) stays in the stream and is scanned for the next `0x02`, so a body that contains `0x02` can be parsed as a new command. <!-- A:MON-135 -->
 - All multibyte integers are little-endian. <!-- A:MON-007 -->
 - Boolean fields use `0x00 = false`; any other value is true. <!-- A:MON-008 -->
 - Direct responses, including error responses, echo the command `request_id`. <!-- A:MON-009 -->
@@ -52,6 +53,7 @@ Recommended C64 Bridge entry points:
 - A checkpoint with the stop flag, when hit: `0x11 Checkpoint Info` with `hit = 1`, then `0x31` and `0x62`. A temporary checkpoint is deleted by its first hit. <!-- A:MON-022 -->
 - A checkpoint without the stop flag sends `0x11` with `hit = 1` on every hit and does not stop the CPU, so a frequently executed address floods the connection with events. <!-- A:MON-023 -->
 - CPU JAM: `0x61 Jam` is sent with an empty body (no PC), followed by `0x31` and `0x62`. It is sent only when the resource `JAMAction` is `0` (ask). The default is `1` (continue), which sends no event. <!-- A:MON-024 -->
+- Only the first JAM since the last reset or power cycle is reported, whatever `JAMAction` was at that time. After a JAM with `JAMAction` `1`, setting `JAMAction` to `0` gives no event until the machine is reset; the CPU keeps executing the JAM opcode. <!-- A:MON-133 -->
 - `0x62 Stopped` and `0x63 Resumed` carry the PC as `u16`. <!-- A:MON-025 -->
 - Closing the connection leaves the monitor and lets the CPU run. <!-- A:MON-026 -->
 - Only one client is served at a time. A second TCP connection is accepted by the operating system but receives nothing until the first client has disconnected. <!-- A:MON-027 -->
@@ -131,6 +133,8 @@ An unknown command type is answered with error `0x83`. <!-- A:MON-036 -->
 `0x82` is sent only by `0x72 Keyboard Feed` and `0x84 Display Get` when the command header has API version `0x01`. <!-- A:MON-037 -->
 
 `0x51 Resource Get` with a name length of 0 sends two error responses with the same request ID: `0x80`, then `0x01`. <!-- A:MON-038 -->
+
+`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name sends `0x80` without returning, so VICE then reads the name from stale buffer contents; the further responses are undefined. Not verified by an experiment. <!-- A:MON-134 -->
 
 Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 
@@ -457,6 +461,8 @@ An item size below 3 or a body shorter than `3 + 4 * RC` is rejected with `0x80`
 
 The response is the register list after the write. <!-- A:MON-067 -->
 
+Items are applied one by one. At the first bad item (size below 3, unknown ID) the command stops with an error, and the items before it stay applied. <!-- A:MON-132 -->
+
 C64 Bridge mapping: <!-- A:MON-046 -->
 
 | MCP tool    | Operation       |
@@ -543,9 +549,13 @@ An integer value must have `VL` of 1, 2 or 4; other lengths, and `NL` or `VL` of
 
 An `RT` other than 0 or 1 is rejected with `0x81`. <!-- A:MON-078 -->
 
-An unknown resource is rejected with `0x01`, and a value the resource refuses with `0x8f`. <!-- A:MON-079 -->
+An unknown resource is rejected with `0x01` when `RT` is `0x00` and with `0x8f` when `RT` is `0x01`. A value the resource refuses is rejected with `0x8f`. <!-- A:MON-079 -->
 
 A string value sent to an integer resource is converted. <!-- A:MON-080 -->
+
+The conversion is `strtol` with base 0 and the whole text must be consumed: `16` is decimal, `0x10` hexadecimal and `010` octal, and text that is not entirely a number is rejected with `0x8f`. Not verified by an experiment. <!-- A:MON-130 -->
+
+An integer value of 1 or 2 bytes is zero-extended, so `0xff` is 255. An integer value of 4 bytes is a signed 32-bit number, so a negative value needs 4 bytes. <!-- A:MON-131 -->
 
 C64 Bridge mapping: <!-- A:MON-046 -->
 
@@ -589,7 +599,7 @@ Requires API version `0x02` in the command header (otherwise `0x82`). <!-- A:MON
 
 The text is treated as a C string: it ends at the first `0x00` byte. <!-- A:MON-083 -->
 
-VICE keeps a queue of 16384 characters and moves them into the KERNAL keyboard buffer as room appears. A feed that does not fit the queue is dropped, and the server still answers with success. <!-- A:MON-084 -->
+VICE keeps a queue of 16384 characters. It moves characters into the KERNAL keyboard buffer only when that buffer is completely empty, and then at most as many as the buffer holds (10), not one by one as single slots become free. A feed that does not fit the queue is dropped, and the server still answers with success; the same happens when the keyboard buffer feature is disabled in VICE. <!-- A:MON-084 -->
 
 C64 Bridge mapping: <!-- A:MON-046 -->
 
@@ -700,7 +710,11 @@ In VICE 3.10 the response body is 4 bytes shorter than this layout: `BL` is `DW 
 
 Measured on `x64sc` 3.10 PAL: `DW` 504, `DH` 312, `XO` 136, `YO` 51, `IW` 320, `IH` 200, `BP` 8. <!-- A:MON-095 -->
 
-Pixels outside the displayed area (384 x 272) are 0; the border inside the displayed area holds real colour indices. <!-- A:MON-096 -->
+The 320 x 200 inner area does not start at buffer row `YO` but one row above it, at row 50: `XO` is the column of its first pixel, `YO - 1` is its first row. In the buffer, the pixel at (136, 50) is the first pixel of the inner area and the row 250 is already below it. A crop with `XO`, `YO`, `IW` and `IH` loses the first row of the inner area and takes one row of the border below it. <!-- A:MON-136 -->
+
+On `x64sc` PAL, pixels outside the displayed area (384 x 272) are 0; the border inside the displayed area holds real colour indices. The displayed area starts at (104, 15), so it covers the columns 104 to 487 and the rows 15 to 286. Colour index 0 is also black, so a black border pixel cannot be told from a pixel outside the displayed area. The row below the displayed area (row 287) is not zeroed by the branch that zeroes the rows above and below, and its content is not determined here. NTSC and PAL-N use other constants and are not measured. <!-- A:MON-096 -->
+
+`c64_graphics` `capture_frame` returns this 504 x 312 canvas by default on VICE. Its argument `area` set to `displayed` crops each frame to the displayed area, which has the size of the C64U video stream (384 x 272); that the displayed area and the C64U stream show the same picture area at the same coordinates is not verified. The crop is known only for the 504 x 312 canvas; for another canvas size the whole canvas is returned with a warning. <!-- A:MON-137 -->
 
 C64 Bridge mapping: <!-- A:MON-046 -->
 
@@ -761,6 +775,8 @@ In VICE 3.10 every item holds 8 registers (`A`, `X`, `Y`, `SP`, `FL`, `PC`, `LIN
 `IL` is 4: opcode, two operand bytes and `0xff`. <!-- A:MON-102 -->
 
 `HC` in the response is the number of items returned. `HC` in the command must be at least 1 (otherwise `0x81`). <!-- A:MON-103 -->
+
+VICE stores `HC` in 16 bits, so only values up to 65535 mean what they say: 65536 becomes 0 and is rejected with `0x81`, and 70000 is handled as 4464. <!-- A:MON-138 -->
 
 C64 Bridge mapping: `c64_debug` uses it for CPU history in `diagnose` and `profile_frame`. <!-- A:MON-046 -->
 
@@ -871,6 +887,8 @@ rsp: 0xcc | empty
 
 Any other value also resets the system (soft reset). <!-- A:MON-117 -->
 
+C64 Bridge sends only `0x00` (`c64_system` `reset` and `reboot`, which do the same on VICE) and `0x08..0x0b` (`c64_drive` `reset`); it never sends the power-cycle value `0x01` itself. <!-- A:MON-139 -->
+
 C64 Bridge mapping: <!-- A:MON-046 -->
 
 | MCP tool     | Operation |
@@ -884,6 +902,8 @@ C64 Bridge mapping: <!-- A:MON-046 -->
 ## `0xdd` - Autostart / Autoload
 
 Loads a program and, when `RL` is set, runs it. The monitor exits so that the autostart can proceed.
+
+VICE power-cycles the machine before it loads, with `RL` 0 as well as with `RL` 1, so RAM is cleared. A disk image is attached to drive 8, whatever drive the caller has in mind, and the first program is loaded. <!-- A:MON-140 -->
 
 ```text
 cmd: RL:u8 | FI:u16 | FL:u8 | FN:str[FL]

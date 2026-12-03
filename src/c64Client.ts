@@ -432,6 +432,18 @@ interface SidwaveSession {
   needsMute?: boolean;
 }
 
+/**
+ * Part of the VICE canvas that a frame covers: the inner area (320 x 200 on a C64, the default), the displayed area (the size
+ * of the C64U video stream) or the whole canvas.
+ */
+export type ViceFrameArea = "inner" | "displayed" | "canvas";
+
+// x64sc 3.10 PAL Display Get (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json): a 504 x 312 canvas, the displayed
+// area (384 x 272) at (104, 15). VICE reports the inner area at YO 51, but its first row is buffer row 50 (monitor_binary.c:1192 and :1270).
+const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
+const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
+const VICE_PAL_INNER_ROW_SHIFT = 1;
+
 export class C64Client {
   private readonly baseUrl: string;
   private readonly openVideoSource: OpenDatagramSource | undefined;
@@ -2036,15 +2048,17 @@ export class C64Client {
   }
 
   /**
-   * Captures video frames. On VICE a frame is cropped to the inner screen area VICE reports
-   * (offset and size from Display Get); `includeBorder: true` returns the whole canvas VICE renders.
+   * Captures video frames. On VICE a frame is by default cropped to the inner screen area VICE reports
+   * (offset and size from Display Get). `area: "canvas"` (or `includeBorder: true`) returns the whole canvas VICE renders;
+   * `area: "displayed"` returns the displayed area, which has the size of the C64U video stream.
    */
-  async captureFrames(options?: { readonly count?: number; readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly includeBorder?: boolean; readonly sequence?: boolean; readonly signal?: AbortSignal }): Promise<FrameCaptureResult> {
+  async captureFrames(options?: { readonly count?: number; readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly includeBorder?: boolean; readonly area?: ViceFrameArea; readonly sequence?: boolean; readonly signal?: AbortSignal }): Promise<FrameCaptureResult> {
     return withDiagnosticSpan("client", "capture_frames", { count: options?.count ?? 1, reuseSession: options?.reuseSession === true }, async () => {
       const requestedCount = Math.max(1, Math.min(options?.sequence === true ? 2000 : 32, Math.trunc(options?.count ?? 1)));
       const facade = await this.facadePromise;
       if (facade.type === "vice") {
-        return this.captureViceFrames(facade as ViceBackend, requestedCount, options?.includeBorder === true, options?.signal);
+        const area: ViceFrameArea = options?.area ?? (options?.includeBorder === true ? "canvas" : "inner");
+        return this.captureViceFrames(facade as ViceBackend, requestedCount, area, options?.signal);
       }
 
       if (facade.type !== "c64u") {
@@ -2828,13 +2842,13 @@ export class C64Client {
     }
   }
 
-  private async captureViceFrames(viceFacade: ViceBackend, count: number, includeBorder: boolean, signal?: AbortSignal): Promise<FrameCaptureResult> {
+  private async captureViceFrames(viceFacade: ViceBackend, count: number, area: ViceFrameArea, signal?: AbortSignal): Promise<FrameCaptureResult> {
     const frames: CapturedFrame[] = [];
     const warnings = new Set<string>();
     for (let index = 0; index < count; index += 1) {
       signal?.throwIfAborted();
       const snapshot = await this.captureViceDisplaySnapshot(viceFacade);
-      const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, includeBorder);
+      const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, area);
       frames.push(frame);
       if (warning) warnings.add(warning);
     }
@@ -3203,8 +3217,10 @@ export class C64Client {
 
   /**
    * Crops a VICE display snapshot to the inner area VICE reports (XO, YO, IW, IH of Display Get),
-   * so the geometry does not depend on what the screen shows. With `includeBorder`, or when the
+   * so the geometry does not depend on what the screen shows. With `area` "canvas", or when the
    * snapshot cannot be cropped, the whole canvas is returned; an unusable inner area is reported.
+   * On the x64sc PAL canvas (504 x 312) the inner area starts one row above the reported YO, see `VICE_PAL_*`.
+   * `area` "displayed" returns the 384 x 272 displayed area, which is known only for that canvas.
    */
   private normaliseViceDisplaySnapshot(snapshot: {
     readonly debugWidth: number;
@@ -3215,7 +3231,7 @@ export class C64Client {
     readonly innerHeight?: number;
     readonly bitsPerPixel: number;
     readonly pixels: Uint8Array | Buffer;
-  }, includeBorder = false): { frame: CapturedFrame; warning?: string } {
+  }, area: ViceFrameArea = "inner"): { frame: CapturedFrame; warning?: string } {
     const bytesPerPixel = snapshot.bitsPerPixel > 0 && snapshot.bitsPerPixel % 8 === 0
       ? snapshot.bitsPerPixel / 8
       : 0;
@@ -3232,14 +3248,26 @@ export class C64Client {
       && snapshot.debugWidth > 0
       && snapshot.debugHeight > 0
       && pixels.length >= snapshot.debugWidth * snapshot.debugHeight * bytesPerPixel;
-    if (includeBorder || !canCrop) {
+    if (area === "canvas" || !canCrop) {
       return { frame: whole };
     }
 
-    const left = snapshot.offsetX ?? 0;
-    const top = snapshot.offsetY ?? 0;
-    const width = snapshot.innerWidth ?? 0;
-    const height = snapshot.innerHeight ?? 0;
+    let left = snapshot.offsetX ?? 0;
+    let top = snapshot.offsetY ?? 0;
+    let width = snapshot.innerWidth ?? 0;
+    let height = snapshot.innerHeight ?? 0;
+    const pal = snapshot.debugWidth === VICE_PAL_CANVAS.width && snapshot.debugHeight === VICE_PAL_CANVAS.height;
+    if (area === "displayed") {
+      if (!pal) {
+        return {
+          frame: whole,
+          warning: `The displayed area is known only for a ${VICE_PAL_CANVAS.width} x ${VICE_PAL_CANVAS.height} canvas (x64sc PAL); VICE rendered ${snapshot.debugWidth} x ${snapshot.debugHeight}, so the whole canvas was returned.`,
+        };
+      }
+      ({ x: left, y: top, width, height } = VICE_PAL_DISPLAYED_AREA);
+    } else if (pal && top > 0) {
+      top -= VICE_PAL_INNER_ROW_SHIFT;
+    }
     if (width <= 0 || height <= 0 || left + width > snapshot.debugWidth || top + height > snapshot.debugHeight) {
       return {
         frame: whole,

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import net from "node:net";
 import { asciiToScreenCodes } from "./readiness.js";
 
@@ -109,6 +110,43 @@ function conditionParses(text: string): boolean {
   return expression() && at === list.length;
 }
 
+/** `(int)strtol(text, &end, 0)` accepted only when `end` reaches the end of the text (resources.c:716): decimal, 0x hex or 0 octal, optional sign and leading white space. */
+function strtolBase0(text: string): number | null {
+  const match = /^\s*([+-]?)(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)$/.exec(text);
+  if (!match) return null;
+  const digits = match[2]!;
+  const magnitude = /^0[xX]/.test(digits) ? parseInt(digits.slice(2), 16) : digits.startsWith("0") ? parseInt(digits, 8) : parseInt(digits, 10);
+  return Number(BigInt.asIntN(32, BigInt(match[1] === "-" ? -magnitude : magnitude)));
+}
+
+/**
+ * The shortest body VICE 3.10 accepts for a command (the `command->length <` checks in monitor_binary.c), or null when the body
+ * length does not matter. A shorter body is answered with 0x80; the mock does the same instead of reading beyond the body.
+ * Checks that VICE makes after other checks (Memory Set: 8 + length, Resource Set: empty name or value) stay in the handlers.
+ */
+function requiredBodyLength(cmd: number, body: Buffer, apiVersion: number): number | null {
+  const withLength = (fixed: number, lengthAt: number): number => (body.length > lengthAt ? fixed + body[lengthAt]! : fixed);
+  switch (cmd) {
+    case 0x01: case 0x02: case 0x12: return 8;
+    case 0x11: case 0x13: return 4;
+    case 0x15: return 5;
+    case 0x22: return withLength(5, 4);
+    case 0x31: case 0x83: case 0x91: case 0xcc: return 1;
+    case 0x32: return body.length >= 3 ? 3 + 4 * body.readUInt16LE(1) : 3;
+    case 0x41: return withLength(3, 2);
+    case 0x42: case 0x51: return withLength(1, 0);
+    case 0x52: return body.length > 1 && body.length >= 3 + body[1]! ? 3 + body[1]! + body[2 + body[1]!]! : 3 + (body[1] ?? 0);
+    case 0x71: return 3;
+    case 0x72: return apiVersion < 2 ? null : withLength(1, 0); // the API version is checked first
+    case 0x84: return apiVersion < 2 ? null : 2;
+    case 0x86: return 5;
+    case 0xa2: return 4;
+    case 0xb2: return 2;
+    case 0xdd: return withLength(4, 3);
+    default: return null;
+  }
+}
+
 export interface ViceMockServerOptions {
   host?: string;
   port?: number;
@@ -162,6 +200,8 @@ export class ViceMockServer {
   private server: net.Server | null = null;
   private memory = new Uint8Array(0x10000);
   private helloReady = false;
+  /** VICE's is_jammed latch: set by the first JAM, cleared by a reset or power cycle. */
+  private jammed = false;
   /** Test hook: the payload of every keyboard feed command received, in order. */
   readonly keyboardFeeds: Buffer[] = [];
   private heartbeat: { startedAt: number; baseValue: number } | null = null;
@@ -236,8 +276,7 @@ export class ViceMockServer {
     const checkpoint = this.checkpoints.get(id);
     if (!checkpoint || !this.running || !checkpoint.enabled) return false;
     checkpoint.hitCount += 1;
-    const info = this.encodeCheckpoint(checkpoint);
-    info[4] = 1;
+    const info = this.encodeCheckpoint(checkpoint, true);
     for (const socket of this.sockets) socket.write(buildResponse(0x11, UNSOLICITED, info));
     if (checkpoint.temporary) this.checkpoints.delete(id);
     if (checkpoint.stopOnHit) {
@@ -266,15 +305,21 @@ export class ViceMockServer {
 
   /**
    * The CPU runs from the current PC. As VICE does, a JAM opcode at the PC with the resource JAMAction 0 (ask) sends
-   * the empty JAM event and enters the monitor. With the default JAMAction 1 (continue) nothing is sent.
+   * the empty JAM event and enters the monitor, but only for the first JAM since a reset (VICE keeps a latch, machine.c).
+   * With the default JAMAction 1 (continue) nothing is sent, and the latch is set all the same.
    */
   private resumeCpu(socket: net.Socket): void {
     this.running = true;
     this.emitResumed(socket);
-    if (this.resources.get("JAMAction") === 0 && JAM_OPCODES.has(this.memory[this.pc()]!)) {
-      this.running = false;
-      socket.write(buildResponse(0x61, UNSOLICITED, Buffer.alloc(0)));
-      this.emitStopped(socket);
+    if (JAM_OPCODES.has(this.memory[this.pc()]!)) {
+      // machine_jam (machine.c:112): only the first JAM since a reset is handled, whatever JAMAction is; the CPU then keeps executing the JAM opcode.
+      const first = !this.jammed;
+      this.jammed = true;
+      if (first && this.resources.get("JAMAction") === 0) {
+        this.running = false;
+        socket.write(buildResponse(0x61, UNSOLICITED, Buffer.alloc(0)));
+        this.emitStopped(socket);
+      }
     }
   }
 
@@ -383,7 +428,13 @@ export class ViceMockServer {
       if (this.wedged || this.hang) continue;
       this.commands.push([cmd, (socket as net.Socket & { mockConnection?: number }).mockConnection ?? 0]);
       this.afterResponse = null;
-      const response = this.handleCommand(cmd, reqId, body, socket, apiVersion);
+      let response: Buffer | null;
+      try {
+        response = this.handleCommand(cmd, reqId, body, socket, apiVersion);
+      } catch {
+        // A handler that reads beyond a malformed body must not leave the frame in the buffer and kill the connection: answer CMD_FAILURE and go on.
+        response = buildResponse(cmd as number, reqId, Buffer.alloc(0), 0x8f);
+      }
       if (response) {
         socket.write(response);
       }
@@ -421,6 +472,8 @@ export class ViceMockServer {
       this.running = false;
       this.emitStopped(socket);
     }
+    const required = requiredBodyLength(cmd, body, apiVersion);
+    if (required !== null && body.length < required) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
     switch (cmd) {
       case 0x81: // ping
         return buildResponse(cmd, reqId);
@@ -480,6 +533,10 @@ export class ViceMockServer {
       }
       case 0xDD: { // autostart: power-cycles, attaches the image to drive 8 and loads (run=1 also runs)
         const nameLength = body[3] ?? 0;
+        const autostartFile = body.subarray(4, 4 + nameLength).toString("utf8");
+        // monitor_binary.c:787: mon_autostart fails for a file that is not there (this mock does not parse images, so existence is the only check)
+        if (!fs.existsSync(autostartFile) || !fs.statSync(autostartFile).isFile()) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
+        this.jammed = false; // the autostart resets the machine
         this.autostarts.push({
           run: body[0] === 1,
           fileIndex: body.readUInt16LE(1),
@@ -569,13 +626,13 @@ export class ViceMockServer {
         return buildResponse(cmd, reqId);
       }
       case 0x01: { // mem get
-        if (body.length < 8) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80); // a longer body is accepted
-        if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
+        // VICE checks start > end, then the body length (a longer body is accepted), the memspace and the bank, in this order.
         const start = body.readUInt16LE(1);
         const end = body.readUInt16LE(3);
         if (start > end) {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81); // VICE rejects start > end with INVALID_PARAMETER.
         }
+        if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
         // The main CPU's memspace knows the banks of 0x82; the drive memspaces ignore the bank ID. All banks read the one flat RAM of this mock.
         if (body[5] === 0 && !BANKS.some((bank) => bank.id === body.readUInt16LE(6))) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
         const length = end - start + 1;
@@ -589,13 +646,14 @@ export class ViceMockServer {
         return buildResponse(cmd, reqId, payload);
       }
       case 0x02: { // mem set
-        if (body.length < 8) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
-        if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
+        // monitor_binary.c:1706-1726: start > end, body length (shorter than 8 + length is rejected, extra bytes are ignored), memspace, bank.
         const start = body.readUInt16LE(1);
         const end = body.readUInt16LE(3);
         if (start > end) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
-        if (body.length !== 8 + (end - start + 1)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
-        const payload = body.subarray(8);
+        if (body.length < 8 + (end - start + 1)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        if (body[5]! > 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x02);
+        if (body[5] === 0 && !BANKS.some((bank) => bank.id === body.readUInt16LE(6))) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
+        const payload = body.subarray(8, 8 + (end - start + 1));
         for (let i = 0; i < payload.length && start + i <= 0xffff; i += 1) {
           this.memory[start + i] = payload[i];
         }
@@ -661,6 +719,8 @@ export class ViceMockServer {
       }
       case 0x51: { // resource get
         const nameLen = body[0] ?? 0;
+        // monitor_binary.c:929 sends CMD_INVALID_LENGTH for an empty name but does not return; the lookup of "" then sends OBJECT_MISSING.
+        if (nameLen < 1) socket.write(buildResponse(cmd, reqId, Buffer.alloc(0), 0x80));
         const name = body.subarray(1, 1 + nameLen).toString("utf8");
         const value = this.resources.get(this.resourceKey(name));
         if (value === undefined) {
@@ -680,19 +740,31 @@ export class ViceMockServer {
         strBytes.copy(buffer, 2);
         return buildResponse(cmd, reqId, buffer);
       }
-      case 0x52: { // resource set
-        const isNumber = body[0] === 1;
+      case 0x52: { // resource set, in the order of monitor_binary.c:970
+        const type = body[0];
         const nameLen = body[1] ?? 0;
         const name = this.resourceKey(body.subarray(2, 2 + nameLen).toString("utf8"));
-        if (!this.resources.has(name)) {
-          // VICE: an unknown integer resource fails resources_set (CMD_FAILURE); an unknown string one is OBJECT_MISSING.
-          return buildResponse(cmd, reqId, Buffer.alloc(0), isNumber ? 0x8f : 0x01);
-        }
-        if (isNumber) {
-          const valueLen = body[2 + nameLen] ?? 0;
-          const valueBytes = body.subarray(3 + nameLen, 3 + nameLen + valueLen);
+        const valueLen = body[2 + nameLen] ?? 0;
+        if (nameLen < 1 || valueLen < 1) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+        const valueBytes = body.subarray(3 + nameLen, 3 + nameLen + valueLen);
+        if (type === 0) {
+          // An unknown resource is OBJECT_MISSING through the string path. A string for an integer resource is parsed by strtol with base 0.
+          if (!this.resources.has(name)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01);
+          const text = valueBytes.toString("utf8");
+          if (typeof this.resources.get(name) === "number") {
+            const parsed = strtolBase0(text);
+            if (parsed === null) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
+            this.resources.set(name, parsed);
+          } else {
+            this.resources.set(name, text);
+          }
+        } else if (type === 1) {
+          // Values of 1 and 2 bytes are zero-extended, 4 bytes are signed; other lengths are rejected before the resource is looked up.
+          if (valueLen !== 1 && valueLen !== 2 && valueLen !== 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
+          // An unknown integer resource fails resources_set_int, which the monitor reports as CMD_FAILURE.
+          if (!this.resources.has(name)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
           const padded = Buffer.alloc(4);
-          valueBytes.copy(padded, 0, 0, Math.min(4, valueBytes.length));
+          valueBytes.copy(padded);
           const value = padded.readInt32LE(0);
           // VICE rejects joyport device ids it does not have (JOYPORT_MAX_DEVICES is 44 in 3.10).
           if (/^JoyPort\dDevice$/.test(name) && (value < 0 || value >= 44)) {
@@ -700,20 +772,19 @@ export class ViceMockServer {
           }
           this.resources.set(name, value);
         } else {
-          const valueLen = body[2 + nameLen] ?? 0;
-          const value = body.subarray(3 + nameLen, 3 + nameLen + valueLen).toString("utf8");
-          this.resources.set(name, value);
+          return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
         }
         return buildResponse(cmd, reqId);
       }
       case 0xA2: { // joyport set: like VICE, it only stores the I/O simulation device's output lines
         const port = body.readUInt16LE(0);
         const value = body.readUInt16LE(2);
-        if (port > 1) {
-          return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01);
-        }
+        // mon_joyport_set_output (monitor.c:1406) checks the value before the port.
         if (value > 0xff) {
           return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
+        }
+        if (port > 1) {
+          return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01);
         }
         this.joyportOutput[port] = value & 0x1f;
         return buildResponse(cmd, reqId);
@@ -728,8 +799,9 @@ export class ViceMockServer {
         if (!this.cpuHistory || body.length < 5) return buildResponse(cmd, reqId, Buffer.alloc(0), body.length < 5 ? 0x80 : 0x83);
         const wanted = Math.min(body.readUInt32LE(1), this.cpuHistory.length);
         const items = this.cpuHistory.slice(this.cpuHistory.length - wanted).map((entry, index) => {
-          const registers = MAIN_CPU_REGISTERS.filter((meta) => ["A", "X", "Y", "PC", "SP", "FL"].includes(meta.name));
-          const values: Record<string, number> = { A: entry.a ?? 0, X: entry.x ?? 0, Y: entry.y ?? 0, PC: entry.pc, SP: entry.sp ?? 0xff, FL: entry.flags ?? 0x20 };
+          // monitor_binary.c:1531: every item has the 8 registers PC A X Y SP FL LIN CYC in the order of the register list; LIN and CYC are 0xffff.
+          const registers = MAIN_CPU_REGISTERS.filter((meta) => ["A", "X", "Y", "PC", "SP", "FL", "LIN", "CYC"].includes(meta.name));
+          const values: Record<string, number> = { A: entry.a ?? 0, X: entry.x ?? 0, Y: entry.y ?? 0, PC: entry.pc, SP: entry.sp ?? 0xff, FL: entry.flags ?? 0x20, LIN: 0xffff, CYC: 0xffff };
           const block = Buffer.alloc(2 + registers.length * 4);
           block.writeUInt16LE(registers.length, 0);
           registers.forEach((meta, at) => {
@@ -754,10 +826,11 @@ export class ViceMockServer {
     }
   }
 
-  private encodeCheckpoint(checkpoint: MockCheckpoint): Buffer {
+  /** `hit` is the CH byte: VICE sets it only in the event of a hit; Get, Set and List send 0 (monitor_binary.c:556, 597, 630). */
+  private encodeCheckpoint(checkpoint: MockCheckpoint, hit = false): Buffer {
     const buffer = Buffer.alloc(23);
     buffer.writeUInt32LE(checkpoint.id, 0);
-    buffer[4] = checkpoint.hitCount > 0 ? 1 : 0;
+    buffer[4] = hit ? 1 : 0;
     buffer.writeUInt16LE(checkpoint.start & 0xffff, 5);
     buffer.writeUInt16LE(checkpoint.end & 0xffff, 7);
     buffer[9] = checkpoint.stopOnHit ? 1 : 0;
@@ -861,6 +934,7 @@ export class ViceMockServer {
 
   /** A machine reset keeps the monitor's checkpoints, as VICE does. */
   private resetState(keepCheckpoints = false): void {
+    this.jammed = false;
     this.memory.fill(0);
     this.initBasic();
     this.helloReady = false;

@@ -74,3 +74,19 @@ export class Monitor {
 export const frameTypes = (monitor, from) => monitor.frames.slice(from).map((f) => f.type);
 export const memGet = (start, end, { bank = 0, memspace = 0 } = {}) => [0, ...u16(start), ...u16(end), memspace, ...u16(bank)];
 export const EVENT_REQUEST_ID = EVENT_ID;
+
+/**
+ * [command, body, check] triples: bodies one byte shorter than the `command->length <` check of monitor_binary.c 3.10 requires (line
+ * in `check`). Every command answers 0x80, except Memory Get and Memory Set (`exact: false`): VICE tests start > end first, from
+ * bytes beyond a short body, so the answer for a body of 3 bytes is not determined.
+ */
+export const SHORT_BODIES = [
+  { command: 0x01, body: [0, 0, 0], check: ":1646 < 8", exact: false }, { command: 0x02, body: [0, 0, 0], check: ":1713 < 8 + length", exact: false },
+  { command: 0x11, body: [1, 0, 0], check: ":544 < 4" }, { command: 0x12, body: [0, 0, 0, 0, 0, 0, 0], check: ":567 < 8" }, { command: 0x13, body: [1, 0, 0], check: ":605 < 4" },
+  { command: 0x15, body: [1, 0, 0, 0], check: ":646 < 5" }, { command: 0x22, body: [1, 0, 0, 0, 3, 0x41], check: ":676 < 5 + length" },
+  { command: 0x31, body: [], check: ":799 < 1" }, { command: 0x32, body: [0, 1, 0, 3, 0], check: ":825 < 3 + 4 * count" }, { command: 0x41, body: [0, 0, 3, 0x41], check: ":871 < 3 + length" },
+  { command: 0x42, body: [3, 0x41], check: ":895 < 1 + length" }, { command: 0x51, body: [3, 0x41], check: ":930 < 1 + length" }, { command: 0x52, body: [1, 3, 0x41, 0x42], check: ":981 < 2 + NL + 1 + VL" },
+  { command: 0x71, body: [0, 0], check: ":714 < 3" }, { command: 0x72, body: [3, 0x41], check: ":752 < 1 + length" }, { command: 0x83, body: [], check: ":1114 < 1" }, { command: 0x84, body: [0], check: ":1247 < 2" },
+  { command: 0x86, body: [0, 1, 0, 0], check: ":1466 < 5" }, { command: 0x91, body: [], check: ":1323 < 1" }, { command: 0xa2, body: [0, 0, 0], check: ":1378 < 4" }, { command: 0xb2, body: [0], check: ":1406 < 2" },
+  { command: 0xcc, body: [], check: ":732 < 1" }, { command: 0xdd, body: [0, 0, 0, 5, 0x41], check: ":779 < 4 + length" },
+];

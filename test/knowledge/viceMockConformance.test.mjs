@@ -4,13 +4,17 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startViceMockServer } from "../../src/vice/mockServer.js";
-import { Monitor, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
+import { Monitor, SHORT_BODIES, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const recorded = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json"), "utf8"));
+// Error codes of the extract of VICE 3.10 monitor_binary.c (oracle for the behaviours that are read from source, not recorded).
+const extract = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-binary-3.10.json"), "utf8"));
+const ERR = (name) => extract.errors[`e_MON_ERR_${name}`];
 
 async function withMock(fn) {
   const server = await startViceMockServer();
@@ -119,23 +123,36 @@ test("mock sends the events of Exit, Reset, Autostart, step and JAM in the order
     assert.deepEqual(frameTypes(m, mark), [0xcc, 0x63], "a system reset resumes the CPU after the response");
     await m.call(0x81);
     mark = m.mark();
-    await m.call(0xdd, [0, ...u16(0), 1, 0x2a]);
+    const image = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mock-autostart-")), "a.d64");
+    fs.writeFileSync(image, Buffer.alloc(16));
+    await m.call(0xdd, [0, ...u16(0), image.length, ...text(image)]);
     assert.deepEqual(frameTypes(m, mark), [0xdd, 0x63], "Autostart: response, then Resumed, no Stopped");
     await m.call(0x81);
     mark = m.mark();
     await m.call(0x71, [0, ...u16(3)]);
     await delay(50);
     assert.deepEqual(frameTypes(m, mark), recorded.stepFrames.map((f) => (f.startsWith("0x71") ? 0x71 : Number(f))), "step: response, Resumed, Register Info, Stopped");
-    // JAM: only with the resource JAMAction 0, the event has no body and is followed by Register Info and Stopped
+    // JAM (machine.c machine_jam): the event is sent only for the first JAM since a reset, and only when JAMAction is 0.
+    // The empty body is followed by Register Info and Stopped.
     const name = text("JAMAction");
-    await m.call(0x02, [...memGet(0xc000, 0xc000), 0x02]);
-    await m.call(0x32, [0, ...u16(1), 3, withId("PC"), 0x00, 0xc0]);
+    const jamAt = async () => {
+      await m.call(0x02, [...memGet(0xc000, 0xc000), 0x02]);
+      await m.call(0x32, [0, ...u16(1), 3, withId("PC"), 0x00, 0xc0]);
+    };
+    await jamAt();
     mark = m.mark();
     await m.call(0xaa);
     await delay(50);
     assert.ok(!frameTypes(m, mark).includes(0x61), "JAMAction 1 (continue) sends no JAM event");
     await m.call(0x81);
     assert.equal((await m.call(0x52, [1, name.length, ...name, 4, 0, 0, 0, 0])).err, 0);
+    mark = m.mark();
+    await m.call(0xaa);
+    await delay(50);
+    assert.ok(!frameTypes(m, mark).includes(0x61), "the first JAM set the latch, so JAMAction 0 afterwards sends no event until a reset");
+    assert.equal(server.running, true, "the CPU keeps running on the JAM opcode");
+    await m.call(0xcc, [0]); // the reset clears the latch
+    await jamAt();
     mark = m.mark();
     await m.call(0xaa);
     await delay(50);
@@ -190,5 +207,120 @@ test("documented exclusions: the mock has no CPU and no character ROM", async ()
     const b = (await m.call(0x84, [0, 0])).body;
     const colours = new Set(b.subarray(21, b.length));
     assert.deepEqual([...colours].sort((x, y) => x - y), [0, recorded.display.borderColor, recorded.display.backgroundColor].sort((x, y) => x - y));
+  });
+});
+
+// Behaviours below are read from monitor_binary.c of VICE 3.10 (line numbers in the comments); they were not recorded.
+test("mock Memory Set and Memory Get check their parameters in the order of monitor_binary.c 3.10", async () => {
+  await withMock(async (m) => {
+    const read = async (a, b) => [...(await m.call(0x01, memGet(a, b))).body.subarray(2)];
+    // :1713 a body shorter than 8 + length is rejected, a longer one is accepted and the extra bytes are ignored
+    assert.equal((await m.call(0x02, [...memGet(0x3000, 0x3001), 0x11])).err, ERR("CMD_INVALID_LENGTH"));
+    assert.equal((await m.call(0x02, [...memGet(0x3000, 0x3001), 0x11, 0x22, 0x33, 0x44])).err, 0);
+    assert.deepEqual(await read(0x3000, 0x3003), [0x11, 0x22, 0, 0], "only the bytes of the range are written");
+    // :1726 an unknown bank of the main CPU is INVALID_PARAMETER; the drive memspaces do not look at it (as for Memory Get)
+    assert.equal((await m.call(0x02, [...memGet(0x3000, 0x3000, { bank: 99 }), 1])).err, ERR("INVALID_PARAMETER"));
+    assert.equal((await m.call(0x02, [...memGet(0x3000, 0x3000, { bank: 99, memspace: 1 }), 1])).err, 0);
+    // order of the checks: start after end (:1706), body length (:1713), memspace (:1719), bank (:1726); Memory Get: :1639, :1646, :1652, :1659
+    for (const [command, tail] of [[0x02, [1]], [0x01, []]]) {
+      assert.equal((await m.call(command, [...memGet(0x3005, 0x3000, { memspace: 5, bank: 99 }), ...tail])).err, ERR("INVALID_PARAMETER"), `${command}: start after end before memspace`);
+      assert.equal((await m.call(command, [...memGet(0x3000, 0x3000, { memspace: 5, bank: 99 }), ...tail])).err, ERR("INVALID_MEMSPACE"), `${command}: memspace before bank`);
+    }
+    assert.equal((await m.call(0x02, [...memGet(0x3000, 0x3001, { memspace: 5 }), 1])).err, ERR("CMD_INVALID_LENGTH"), "length before memspace");
+    // Joyport Set (monitor.c:1406): the value is checked before the port
+    assert.equal((await m.call(0xa2, [...u16(5), ...u16(0x1ff)])).err, ERR("INVALID_PARAMETER"));
+    assert.equal((await m.call(0xa2, [...u16(5), ...u16(0)])).err, ERR("OBJECT_MISSING"));
+  });
+});
+
+test("mock answers a body that is too short with CMD_INVALID_LENGTH and keeps the connection", async () => {
+  await withMock(async (m, server) => {
+    server.cpuHistory = [];
+    for (const { command, body, check } of SHORT_BODIES) {
+      const reply = await m.call(command, body, { timeoutMs: 2000 });
+      assert.equal(reply.err, ERR("CMD_INVALID_LENGTH"), `0x${command.toString(16)} ${check}`);
+    }
+    assert.equal((await m.call(0x81)).err, 0, "the connection still answers after the short bodies");
+  });
+});
+
+test("mock models Resource Get with an empty name and the checks of Resource Set like monitor_binary.c 3.10", async () => {
+  await withMock(async (m) => {
+    const name = text("JAMAction");
+    // :929 an empty name sends CMD_INVALID_LENGTH without returning, then the lookup of "" sends OBJECT_MISSING (both with the request ID)
+    const id = m.send(0x51, [0]);
+    await m.waitFor((f) => f.id === id && f.err === ERR("OBJECT_MISSING"));
+    assert.deepEqual(m.frames.filter((f) => f.id === id).map((f) => f.err), [ERR("CMD_INVALID_LENGTH"), ERR("OBJECT_MISSING")]);
+    // :981 NL and VL of 0 are rejected; :1013 an integer value must have 1, 2 or 4 bytes (checked before the resource is looked up)
+    assert.equal((await m.call(0x52, [1, 0, 0, 1, 1])).err, ERR("CMD_INVALID_LENGTH"));
+    assert.equal((await m.call(0x52, [1, name.length, ...name, 0])).err, ERR("CMD_INVALID_LENGTH"));
+    assert.equal((await m.call(0x52, [1, name.length, ...name, 3, 1, 0, 0])).err, ERR("CMD_INVALID_LENGTH"));
+    const nope = text("NoSuchResource");
+    assert.equal((await m.call(0x52, [1, nope.length, ...nope, 3, 1, 0, 0])).err, ERR("CMD_INVALID_LENGTH"), "the length check comes before the lookup");
+    // :1022 a type other than 0 and 1 is INVALID_PARAMETER, also for an unknown resource
+    assert.equal((await m.call(0x52, [7, nope.length, ...nope, 1, 1])).err, ERR("INVALID_PARAMETER"));
+    // :995 an unknown resource is OBJECT_MISSING through the string path and CMD_FAILURE through the integer path
+    assert.equal((await m.call(0x52, [0, nope.length, ...nope, 1, 0x31])).err, ERR("OBJECT_MISSING"));
+    assert.equal((await m.call(0x52, [1, nope.length, ...nope, 1, 1])).err, ERR("CMD_FAILURE"));
+    // :1000 resource values of 1 and 2 bytes are zero-extended, 4 bytes are signed
+    const get = async () => (await m.call(0x51, [name.length, ...name])).body.readInt32LE(2);
+    assert.equal((await m.call(0x52, [1, name.length, ...name, 1, 0xff])).err, 0);
+    assert.equal(await get(), 255);
+    assert.equal((await m.call(0x52, [1, name.length, ...name, 2, 0xff, 0xff])).err, 0);
+    assert.equal(await get(), 65535);
+    assert.equal((await m.call(0x52, [1, name.length, ...name, 4, 0xff, 0xff, 0xff, 0xff])).err, 0);
+    assert.equal(await get(), -1);
+  });
+});
+
+test("mock sets the hit flag of Checkpoint Info only in the hit event, as monitor_binary.c 3.10 does", async () => {
+  await withMock(async (m, server) => {
+    // :556, :597, :630 Get, Set and List pass hit = 0; only the event of a hit has CH = 1
+    const created = await m.call(0x12, [...u16(0x2000), ...u16(0x2000), 0, 1, 4, 0]);
+    const id = created.body.readUInt32LE(0);
+    await m.call(0xaa); // leave the monitor so that the checkpoint can be hit
+    assert.equal(server.hitCheckpoint(id), true);
+    const event = await m.waitFor((f) => f.type === 0x11 && f.id === 0xffffffff);
+    assert.equal(event.body[4], 1, "the event has CH = 1");
+    const get = await m.call(0x11, u32(id));
+    assert.deepEqual([get.body[4], get.body.readUInt32LE(13)], [0, 1], "Get: CH = 0, the hit count shows the hit");
+    const mark = m.mark();
+    await m.call(0x14);
+    assert.ok(m.frames.slice(mark).filter((f) => f.type === 0x11).every((f) => f.body[4] === 0), "List: CH = 0");
+  });
+});
+
+test("mock CPU History items have the 8-register layout of VICE 3.10", async () => {
+  await withMock(async (m, server) => {
+    server.cpuHistory = [{ pc: 0xc000, a: 1, x: 2, y: 3, sp: 0xf0, flags: 0x24, cycle: 5000, bytes: [0xa9, 0x01] }];
+    const body = (await m.call(0x86, [0, ...u32(1)])).body;
+    // :1457 item size 2 + 8 * 4 + 8 + 1 + 4 = 47, every item is preceded by this size byte; :1531 the registers PC A X Y SP FL LIN CYC (template order), LIN and CYC are 0xffff
+    assert.equal(body.readUInt32LE(0), 1);
+    assert.equal(body[4], 47);
+    assert.equal(body.length, 4 + 1 + 47);
+    assert.equal(body.readUInt16LE(5), 8, "register count");
+    const regs = []; for (let i = 0; i < 8; i += 1) regs.push([body[7 + i * 4], body[8 + i * 4], body.readUInt16LE(9 + i * 4)]);
+    const ids = ["PC", "A", "X", "Y", "SP", "FL", "LIN", "CYC"].map(withId);
+    assert.deepEqual(regs, [[3, ids[0], 0xc000], [3, ids[1], 1], [3, ids[2], 2], [3, ids[3], 3], [3, ids[4], 0xf0], [3, ids[5], 0x24], [3, ids[6], 0xffff], [3, ids[7], 0xffff]]);
+    assert.equal(body.readBigUInt64LE(39), 5000n);
+    assert.deepEqual([...body.subarray(47, 52)], [4, 0xa9, 0x01, 0, 0xff]);
+  });
+});
+
+test("mock Autostart fails like VICE for a file that cannot be autostarted", async () => {
+  await withMock(async (m) => {
+    // :787 mon_autostart fails -> CMD_FAILURE
+    assert.equal((await m.call(0xdd, [1, ...u16(0), 4, ...text("/nop")])).err, ERR("CMD_FAILURE"));
+  });
+});
+
+test("mock scans the rest of a dropped frame for the next STX, as VICE 3.10 does (monitor_binary.c:1932)", async () => {
+  await withMock(async (m) => {
+    // STX, API version 3, body length, request ID 0x55, command 0x81, then a complete ping frame with request ID 0x77 inside the "body".
+    const embedded = [0x02, 0x02, 0, 0, 0, 0, 0x77, 0, 0, 0, 0x81];
+    m.socket.write(Buffer.from([0x02, 0x03, embedded.length, 0, 0, 0, 0x55, 0, 0, 0, 0x81, ...embedded]));
+    const reply = await m.waitFor((f) => f.type === 0x81);
+    assert.equal(reply.id, 0x77, "the embedded ping is answered");
+    assert.ok(!m.frames.some((f) => f.id === 0x55), "the dropped command is not");
   });
 });

@@ -41,7 +41,7 @@ import {
 const graphicsDescriptorIndex = buildDescriptorIndex(graphicsModule);
 
 const captureFrameArgsSchema = objectSchema({
-  description: "Capture frames; reuses a running stream, else starts one (write).",
+  description: "Capture frames; reuses a running stream, else starts one (write). A VICE frame is the 504 x 312 canvas unless area is displayed.",
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({
@@ -64,6 +64,11 @@ const captureFrameArgsSchema = objectSchema({
       enum: ["base64", "hex"],
       default: "base64",
     }), "base64"),
+    area: optionalSchema(stringSchema({
+      description: "VICE only, x64sc PAL: canvas is the whole 504 x 312 canvas, with colour index 0 outside the displayed area; displayed crops to the 384 x 272 displayed area, the size of the C64U stream. Ignored on C64U.",
+      enum: ["canvas", "displayed"],
+      default: "canvas",
+    }), "canvas"),
   },
   required: ["op"],
   additionalProperties: false,
@@ -301,8 +306,8 @@ const graphicsOperations: GroupedOperationConfig[] = [
           });
         }
 
-        // VICE's default inner-area crop hides border effects; retain its full display canvas.
-        const capture = await ctx.client.captureFrames({ count: parsed.count, includeBorder: true });
+        // VICE's default inner-area crop hides border effects; return its full display canvas unless the displayed area is requested.
+        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area ?? "canvas" });
         const includePixels = parsed.includePixels === true;
         const encoding = parsed.encoding ?? "base64";
         if (includePixels) {

@@ -15,10 +15,12 @@ import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { VICE_DRIVE_ARGS, viceAtLeast, viceKnowledgeTest, whenViceAtLeast, withViceLock } from "../helpers/knowledgeVice.mjs";
 import { startViceProcess } from "../../src/vice/process.js";
 import { extractMonitorDefinitions, sha256 } from "./viceMonitorSource.mjs";
-import { Monitor, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
+import { Monitor, SHORT_BODIES, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const fixture = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-binary-3.10.json"), "utf8"));
+// Values observed on x64sc 3.10 PAL; the live steps below reproduce the ones they name, so the recording can be repeated.
+const recorded = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json"), "utf8"));
 const docPath = "data/vice/vice-binary-monitor-spec.md";
 const docLines = fs.readFileSync(path.join(root, docPath), "utf8").split("\n").map((l) => l.replace(/<!--.*?-->/g, "").trimEnd());
 
@@ -306,6 +308,7 @@ viceKnowledgeTest([
   "MON-066", "MON-067", "MON-124", "MON-051", "MON-055", "MON-054", "MON-057", "MON-123", "MON-062", "MON-069", "MON-071",
   "MON-109", "MON-108", "MON-101", "MON-102", "MON-103", "MON-024", "MON-122", "MON-041",
   "MON-025", "MON-125", "MON-126", "MON-127", "MON-053", "MON-014", "MON-019", "MON-016", "MON-017", "MON-018", "MON-020", "MON-117", "MON-022", "MON-023", "MON-021", "MON-120", "MON-119",
+  "MON-130", "MON-132", "MON-133", "MON-135", "MON-136", "MON-138", "MON-140", "MON-039",
 ], "x64sc experiment: framing, errors, tables, stop and resume behaviour as documented", { display: true, tools: ["Xvfb"] }, async (t, vice) => {
   await withVice(vice, async (port) => {
     const m = await Monitor.connect(port);
@@ -340,6 +343,20 @@ viceKnowledgeTest([
         assert.equal((await m.call(0x72, [1, 0x41], { api: 1 })).err, ERR("CMD_INVALID_API_VERSION"));
         assert.equal((await m.call(0x84, [0, 0], { api: 1 })).err, ERR("CMD_INVALID_API_VERSION"));
         assert.equal((await m.call(0x72, [1, 0x41], { api: 2 })).err, 0);
+        // MON-135: only STX, version and body length of the dropped command are consumed; a complete ping frame inside its "body" is parsed.
+        const embedded = [0x02, 0x02, 0, 0, 0, 0, 0x77, 0, 0, 0, 0x81];
+        const start = m.mark();
+        m.socket.write(Buffer.from([0x02, 0x03, embedded.length, 0, 0, 0, 0x55, 0, 0, 0, 0x81, ...embedded]));
+        await m.waitFor((f) => f.id === 0x77, 5000, start);
+        assert.ok(!m.frames.slice(start).some((f) => f.id === 0x55), "the dropped command itself gets no answer");
+      });
+      await step("short bodies", async () => {
+        // MON-039: every command named below answers CMD_INVALID_LENGTH for a body one byte too short
+        for (const { command, body, check, exact } of SHORT_BODIES) {
+          if (exact === false) continue;
+          assert.equal((await m.call(command, body)).err, ERR("CMD_INVALID_LENGTH"), `0x${command.toString(16)} ${check}`);
+        }
+        assert.equal((await m.call(0x81)).err, 0, "the connection works after the short bodies");
       });
       await step("registers and banks", async () => {
         const avail = parseRegisterAvailable((await m.call(0x83, [0])).body);
@@ -374,6 +391,11 @@ viceKnowledgeTest([
         const after = (await m.call(0x01, memGet(0x4000, 0x4003))).body.subarray(2);
         assert.deepEqual([...after], [0xa1, 0xa2, before[2], before[3]], "only the requested range is written");
         await m.call(0x02, [...memGet(0x4000, 0x4003), ...before]);
+        assert.equal((await m.call(0x02, [...memGet(0x4000, 0x4000, { bank: 99 }), 1])).err, ERR("INVALID_PARAMETER"), "unknown bank on Memory Set");
+        assert.equal((await m.call(0x02, [...memGet(0x4005, 0x4000, { memspace: 5 }), 1])).err, ERR("INVALID_PARAMETER"), "start after end is checked before the memspace");
+        assert.equal((await m.call(0x01, memGet(0x4005, 0x4000, { memspace: 5 }))).err, ERR("INVALID_PARAMETER"), "start after end is checked before the memspace (Memory Get)");
+        assert.equal((await m.call(0x02, [...memGet(0x4000, 0x4001, { memspace: 5 }), 1])).err, ERR("CMD_INVALID_LENGTH"), "the length is checked before the memspace");
+        assert.equal((await m.call(0x02, [...memGet(0x4000, 0x4000, { memspace: 5, bank: 99 }), 1])).err, ERR("INVALID_MEMSPACE"), "the memspace is checked before the bank");
       });
       await step("info", async () => {
         const info = [...(await m.call(0x85)).body];
@@ -406,6 +428,14 @@ viceKnowledgeTest([
         assert.equal((await m.call(0x52, [0, ...name("NoSuchResource"), 1, 0x31])).err, ERR("OBJECT_MISSING"), "unknown resource through the string path");
         assert.equal((await m.call(0x52, [0, ...name("JAMAction"), 1, 0x31])).err, 0, "string value for an integer resource");
         assert.equal((await m.call(0x51, name("JAMAction"))).body.readUInt32LE(2), 1);
+        // MON-130: strtol with base 0, the whole text must be a number
+        for (const value of ["0x1", "01", " 1"]) {
+          assert.equal((await m.call(0x52, [0, ...name("JAMAction"), value.length, ...text(value)])).err, 0, `"${value}" is accepted`);
+          assert.equal((await m.call(0x51, name("JAMAction"))).body.readUInt32LE(2), 1, `"${value}" is 1`);
+        }
+        for (const value of ["1x", "abc", "0xg"]) {
+          assert.equal((await m.call(0x52, [0, ...name("JAMAction"), value.length, ...text(value)])).err, ERR("CMD_FAILURE"), `"${value}" is rejected`);
+        }
       });
       await step("registers set", async () => {
         assert.equal((await m.call(0x32, [0, ...u16(1), 3, 0xee, 0, 0])).err, ERR("OBJECT_MISSING"), "unknown register id");
@@ -415,6 +445,12 @@ viceKnowledgeTest([
         assert.equal(set.type, 0x31, "response is Register Info");
         const item = (id) => { for (let at = 2; at < set.body.length; at += 4) if (set.body[at + 1] === id) return set.body.readUInt16LE(at + 2); return undefined; };
         assert.equal(item(docRegisterTable().A.id), 0x42, "A holds 0x42 in the list after the write");
+        // MON-132: items before a bad item stay applied
+        assert.equal((await m.call(0x32, [0, ...u16(2), 3, 0, 0x43, 0, 3, 0xee, 0, 0])).err, ERR("OBJECT_MISSING"));
+        const after = (await m.call(0x31, [0])).body;
+        let a = 0;
+        for (let at = 2; at < after.length; at += 4) if (after[at + 1] === docRegisterTable().A.id) a = after.readUInt16LE(at + 2);
+        assert.equal(a, 0x43, "the first item was applied although the second one failed");
       });
       await step("checkpoints", async () => {
         assert.equal((await m.call(0x11, u32(99))).err, ERR("OBJECT_MISSING"));
@@ -467,6 +503,7 @@ viceKnowledgeTest([
         assert.equal(body[at], fixture.cpuHistoryInstructionBytes, "IL is 4");
         assert.equal(body[at + 4], 0xff, "the fourth instruction byte is the 0xff placeholder");
         assert.equal((await m.call(0x86, [0, ...u32(0)])).err, ERR("INVALID_PARAMETER"), "HC 0");
+        assert.equal((await m.call(0x86, [0, ...u32(65536)])).err, ERR("INVALID_PARAMETER"), "MON-138: HC 65536 is truncated to 16 bits, which is 0");
         assert.equal(body.length, 4 + 2 * (itemSize + 1));
       }));
       await step("stopped CPU does not advance", async () => {
@@ -565,10 +602,14 @@ viceKnowledgeTest([
         const avail = parseRegisterAvailable((await m.call(0x83, [0])).body);
         const pcId = avail.find((r) => r.name === "PC").id;
         const name = text("JAMAction");
-        assert.equal((await m.call(0x52, [1, name.length, ...name, 4, 0, 0, 0, 0])).err, 0);
-        await m.call(0x02, [...memGet(0xc000, 0xc000), 0x02]); // JAM opcode
-        await m.call(0x32, [0, ...u16(1), 3, pcId, ...u16(0xc000)]);
-        const mark = m.mark();
+        const setAction = async (value) => assert.equal((await m.call(0x52, [1, name.length, ...name, 4, value, 0, 0, 0])).err, 0);
+        const jamAtC000 = async () => {
+          await m.call(0x02, [...memGet(0xc000, 0xc000), 0x02]); // JAM opcode
+          await m.call(0x32, [0, ...u16(1), 3, pcId, ...u16(0xc000)]);
+        };
+        await setAction(0);
+        await jamAtC000();
+        let mark = m.mark();
         await m.call(0xaa);
         const jam = await m.waitFor((f) => f.type === 0x61, 8000, mark);
         assert.equal(jam.id, fixture.eventId);
@@ -577,7 +618,25 @@ viceKnowledgeTest([
         const types = frameTypes(m, mark);
         assert.deepEqual(types.slice(types.indexOf(0x61)), [0x61, 0x31, 0x62]);
         assert.equal(m.frames.slice(mark).find((f) => f.type === 0x62).body.readUInt16LE(0), 0xc000);
-        await m.call(0x52, [1, name.length, ...name, 4, 1, 0, 0, 0]);
+        // MON-133: the latch is set; the same JAM again, with JAMAction 0, sends no event
+        mark = m.mark();
+        await m.call(0xaa);
+        await delay(1000);
+        assert.ok(!frameTypes(m, mark).includes(0x61), "no second JAM event without a reset");
+        // a reset clears the latch; with JAMAction 1 the first JAM sets it, so setting JAMAction 0 afterwards sends no event either
+        await m.call(0xcc, [0]);
+        await m.call(0x81);
+        await setAction(1);
+        await jamAtC000();
+        await m.call(0xaa);
+        await delay(1000);
+        await m.call(0x81);
+        await setAction(0);
+        mark = m.mark();
+        await m.call(0xaa);
+        await delay(1000);
+        assert.ok(!frameTypes(m, mark).includes(0x61), "JAMAction 0 after a JAM with action 1 sends no event until a reset");
+        await setAction(1);
         await m.call(0xcc, [0]);
         await m.call(0x81);
       });
@@ -588,6 +647,8 @@ viceKnowledgeTest([
         fs.writeFileSync(prg, Buffer.from([0x01, 0x08, 0x0f, 0x08, 0x0a, 0x00, 0x97, ...text("53280,5"), 0, 0, 0]));
         try {
           await m.call(0x81); // settle: the CPU is stopped and earlier events have arrived
+          const marker = [0x5a, 0xa5, 0x5a, 0xa5];
+          await m.call(0x02, [...memGet(0xc100, 0xc103), ...marker]);
           const mark = m.mark();
           const response = await m.call(0xdd, [1, ...u16(0), prg.length, ...text(prg)]);
           assert.equal(response.err, 0);
@@ -597,6 +658,7 @@ viceKnowledgeTest([
           assert.ok(!frameTypes(m, mark).slice(2).includes(0x62), `no Stopped event after a PRG autostart: the monitor is not entered by itself (frames since the call: ${m.frames.slice(mark).map((f) => f.type.toString(16)+"/"+f.id.toString(16)+"/"+f.body.toString("hex").slice(0, 8)).join(" ")})`);
           const border = (await m.call(0x01, memGet(0xd020, 0xd020))).body[2];
           assert.equal(border & 0x0f, 5, "the program ran and set the border colour");
+          assert.notDeepEqual([...(await m.call(0x01, memGet(0xc100, 0xc103))).body.subarray(2)], marker, "MON-140: the autostart power-cycled the machine, so RAM is not as it was");
           assert.equal((await m.call(0xdd, [1, ...u16(0), 4, ...text("/nop")])).err, ERR("CMD_FAILURE"), "a file that cannot be autostarted");
         } finally {
           fs.rmSync(dir, { recursive: true, force: true });
@@ -616,6 +678,20 @@ viceKnowledgeTest([
         const px = (x, y) => b[21 + y * dw + x];
         assert.equal(px(0, 0), 0, "outside the displayed area");
         assert.notEqual(px(xo - 10, yo + 50), 0, "border colour inside the displayed area");
+        // MON-136 and MON-096: the rectangles of the recording. The READY screen has the background colour around its text.
+        const d = recorded.display;
+        const box = (test) => {
+          let x0 = dw, y0 = dh, x1 = -1, y1 = -1;
+          for (let y = 0; y < dh; y += 1) for (let x = 0; x < dw; x += 1) if (test(px(x, y))) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+          return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+        };
+        assert.deepEqual(box((c) => c === d.backgroundColor), d.backgroundRect, "the background rectangle");
+        assert.equal(d.backgroundRect.y, yo - 1, "the inner area starts one row above YO");
+        assert.equal(d.backgroundRect.x, xo);
+        const shown = box((c) => c !== 0);
+        assert.deepEqual([shown.x, shown.y, shown.w], [d.displayedArea.x, d.displayedArea.y, d.displayedArea.w], "left, top and width of the displayed area");
+        assert.ok([d.displayedArea.h, d.displayedArea.h + 1].includes(shown.h), `the displayed area has 272 rows, one more may show (row 287): ${shown.h}`);
+        assert.equal(px(d.displayedArea.x + d.displayedArea.w, yo + 50), 0, "column 488 is outside the displayed area");
         assert.equal((await m.call(0x84, [0, 1])).err, ERR("INVALID_PARAMETER"), "format 1");
       });
     } finally {
