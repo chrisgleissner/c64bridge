@@ -14,7 +14,10 @@ evidence stays reproducible.
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
 | `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`) | 0.10.0 |
+| `LSPF` | libsidplayfp 3.1.1 (the engine of libsidplayfp-wasm 1.1.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc` |
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
+| `ACME` | meonwax/acme, GitHub mirror of the ACME cross-assembler (release 0.96 series; `src/symbol.c`, `src/acme.c`, `docs/QuickRef.txt`); the maintained upstream is on SourceForge | `99fae48b1fc44a3fc25b84d51857d36c1d6967e1` (2019-02-19) |
+| `OSCAR64` | drmortalwombat/oscar64 (local clone) | `f38a1f20acd0280ed65588cad5d71fcca52fa38d` (2026-09-06) |
 | `BRIDGE` | this repository; cite only for C64 Bridge behaviour (`design`) | the commit that changes the registry row |
 
 The top-level FPGA design of the U64 family and the C64U firmware are not
@@ -45,4 +48,9 @@ where the images are installed.
 | `6581-DS` | MOS 6581 SID data sheet, 1982 | |
 | `6526-DS` | MOS 6526 CIA data sheet, 1982 | |
 | `6510-DS` | MOS 6510 data sheet, 1982 | |
+| `HVSC-SID` | *SID file format description* (`C64Music/DOCUMENTS/SID_file_format.txt`), High Voltage SID Collection | file SHA-256 `b89a78d3c1d90d0b8c6b4cfd2001be026ad6c2c31b73cdbab857c627a60779f0`; describes PSID/RSID versions 1 to 4 |
+| `HVSC-SL` | *Songlength database* description (`C64Music/DOCUMENTS/Songlengths.faq`), High Voltage SID Collection | file SHA-256 `a320c82db14efc54e9a3f24dbf67229c2063d5ede2fed2183fb27e8ec48c0755` |
 | `UCI-SDK` | barryw/ultimate-uci-sdk, third-party SDK for UCI; cited only for its licence | GitHub API `license.spdx_id` = MIT, read 2026-12-03 (pushed 2026-10-25) |
+| `VIC-AUG-2024` | Christian Bauer, *The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64*, same article as `VIC-AUG`, later text revision (section numbers as in `VIC-AUG`) | text revision of 2024-09-29; file SHA-256 `ed558b2480638b153d0ead4726b8b675e4a0b945f2ab4d37c17a3d892cf00828` |
+| `KICKASS` | Mads Nielsen, *Kick Assembler Reference Manual* (`https://theweb.dk/KickAssembler/KickAssembler.pdf`; the manual does not state the assembler version it covers, 5.x) | file SHA-256 `c3077b29e3db16694c173ed4bfa4c9001a200d160d11e3fc9b717c6796c66c2b`, fetched 2026-12-03 |
+| `EXO` | Exomizer 2.0 manual `exo20info.txt` and `exodecrs/exodecrunch.s`, read from the unofficial GitHub mirror thesodadev/exomizer (the same mirror has `exo31info.txt`, release notes for 3.1 only) | mirror commit `d748ae4c4248b8c5a055394f5d1af1742c874ab0` |

@@ -1,0 +1,171 @@
+{
+  "source": "libsidplayfp 3.1.1, commit 732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc, src/sidtune/PSID.cpp (the revision inside libsidplayfp-wasm 1.1.1); lines are verbatim with their line numbers",
+  "readHeader": [
+    "181:     hdr.id               = endian_big32(&dataBuf[0]);",
+    "182:     hdr.version          = endian_big16(&dataBuf[4]);",
+    "183:     hdr.data             = endian_big16(&dataBuf[6]);",
+    "184:     hdr.load             = endian_big16(&dataBuf[8]);",
+    "185:     hdr.init             = endian_big16(&dataBuf[10]);",
+    "186:     hdr.play             = endian_big16(&dataBuf[12]);",
+    "187:     hdr.songs            = endian_big16(&dataBuf[14]);",
+    "188:     hdr.start            = endian_big16(&dataBuf[16]);",
+    "189:     hdr.speed            = endian_big32(&dataBuf[18]);",
+    "190: ",
+    "191:     std::memcpy(hdr.name,     &dataBuf[22], PSID_MAXSTRLEN);",
+    "192:     std::memcpy(hdr.author,   &dataBuf[54], PSID_MAXSTRLEN);",
+    "193:     std::memcpy(hdr.released, &dataBuf[86], PSID_MAXSTRLEN);",
+    "194: ",
+    "195:     if (hdr.version >= 2)",
+    "196:     {",
+    "197:         if (dataBuf.size() < (psidv2_headerSize + 2))",
+    "198:         {",
+    "199:             throw loadError(ERR_TRUNCATED);",
+    "200:         }",
+    "201: ",
+    "202:         // Read v2/3/4 fields",
+    "203:         hdr.flags            = endian_big16(&dataBuf[118]);",
+    "204:         hdr.relocStartPage   = dataBuf[120];",
+    "205:         hdr.relocPages       = dataBuf[121];",
+    "206:         hdr.sidChipBase2     = dataBuf[122];",
+    "207:         hdr.sidChipBase3     = dataBuf[123];"
+  ],
+  "validateAddress": [
+    "131: bool validateAddress(uint_least8_t address)",
+    "132: {",
+    "133:     // Only even values are valid.",
+    "134:     if (address & 1)",
+    "135:         return false;",
+    "136: ",
+    "137:     // Ranges $00-$41 ($D000-$D410) and $80-$DF ($D800-$DDF0) are invalid.",
+    "138:     // Any invalid value means that no second SID is used, like $00.",
+    "139:     if (address <= 0x41",
+    "140:             || (address >= 0x80 && address <= 0xdf))",
+    "141:         return false;",
+    "142: ",
+    "143:     return true;",
+    "144: }"
+  ],
+  "versionSwitch": [
+    "214: ",
+    "215:     // Require a valid ID and version number.",
+    "216:     if (pHeader.id == PSID_ID)",
+    "217:     {",
+    "218:        switch (pHeader.version)",
+    "219:        {",
+    "220:        case 1:",
+    "221:            compatibility = SidTuneInfo::COMPATIBILITY_PSID;",
+    "222:            break;",
+    "223:        case 2:",
+    "224:        case 3:",
+    "225:        case 4:",
+    "226:            break;",
+    "227:        default:",
+    "228:            throw loadError(TXT_UNKNOWN_PSID);",
+    "229:        }",
+    "230:        info->m_formatString = TXT_FORMAT_PSID;",
+    "231:     }",
+    "232:     else if (pHeader.id == RSID_ID)",
+    "233:     {",
+    "234:        switch (pHeader.version)",
+    "235:        {",
+    "236:        case 2:",
+    "237:        case 3:",
+    "238:        case 4:",
+    "239:            break;",
+    "240:        default:",
+    "241:            throw loadError(TXT_UNKNOWN_RSID);",
+    "242:        }",
+    "243:        info->m_formatString = TXT_FORMAT_RSID;",
+    "244:        compatibility = SidTuneInfo::COMPATIBILITY_R64;",
+    "245:     }",
+    "246: ",
+    "247:     m_fileOffset           = pHeader.data;"
+  ],
+  "fields": [
+    {
+      "name": "id",
+      "offset": 0,
+      "size": 4
+    },
+    {
+      "name": "version",
+      "offset": 4,
+      "size": 2
+    },
+    {
+      "name": "data",
+      "offset": 6,
+      "size": 2
+    },
+    {
+      "name": "load",
+      "offset": 8,
+      "size": 2
+    },
+    {
+      "name": "init",
+      "offset": 10,
+      "size": 2
+    },
+    {
+      "name": "play",
+      "offset": 12,
+      "size": 2
+    },
+    {
+      "name": "songs",
+      "offset": 14,
+      "size": 2
+    },
+    {
+      "name": "start",
+      "offset": 16,
+      "size": 2
+    },
+    {
+      "name": "speed",
+      "offset": 18,
+      "size": 4
+    },
+    {
+      "name": "name",
+      "offset": 22,
+      "size": 32
+    },
+    {
+      "name": "author",
+      "offset": 54,
+      "size": 32
+    },
+    {
+      "name": "released",
+      "offset": 86,
+      "size": 32
+    },
+    {
+      "name": "flags",
+      "offset": 118,
+      "size": 2
+    },
+    {
+      "name": "relocStartPage",
+      "offset": 120,
+      "size": 1
+    },
+    {
+      "name": "relocPages",
+      "offset": 121,
+      "size": 1
+    },
+    {
+      "name": "sidChipBase2",
+      "offset": 122,
+      "size": 1
+    },
+    {
+      "name": "sidChipBase3",
+      "offset": 123,
+      "size": 1
+    }
+  ]
+}

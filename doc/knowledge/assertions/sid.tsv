@@ -1,0 +1,69 @@
+id	method	targets	evidence	checked	note
+SID-001	reference	any	ref:MAP64:p.158	2026-12-03	three voices with 16-bit frequency, waveform, envelope, sync, ring modulation
+SID-002	reference	any	ref:MAP64:p.158 ; ref:MAP64:p.166-170	2026-12-03	filter modes, resonance, volume, OSC3 and ENV3 read-backs
+SID-003	source	any	src:VICE:src/resid/filter.cc:445-452 ; src:VICE:src/resid/filter.cc:547-549 ; ref:HVSC-SID:flags sidModel text	2026-12-03	reSID models the 8580 cutoff as linear; the 6581 cutoff comes from a measured nonlinear model with a chip-dependent bias; the HVSC text says the two filters have totally different characteristics
+SID-010	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.158-164	2026-12-03	voice N registers at $D400 + 7 x (N-1); layout of read_state
+SID-011	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.159	2026-12-03	frequency low and high registers of the three voices
+SID-012	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.160	2026-12-03	pulse width low byte
+SID-013	test	any	src:VICE:src/resid/sid.cc:358-378 ; src:VICE:src/resid/wave.cc:165-170 ; ref:MAP64:p.160	2026-12-03	only the low nibble of the pulse width high register is used: pw = ((hi << 8) & $F00) | lo
+SID-014	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.160 ; src:VICE:src/resid/wave.cc:201-208	2026-12-03	control register bit order NOISE PULSE SAW TRI TEST RING SYNC GATE
+SID-015	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.162	2026-12-03	attack in the high nibble, decay in the low nibble
+SID-016	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.164	2026-12-03	sustain in the high nibble, release in the low nibble
+SID-020	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.166-167	2026-12-03	cutoff low register holds bits 0-2, high register bits 3-10
+SID-021	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.167	2026-12-03	resonance in bits 7-4, routing bits Ext V3 V2 V1 in bits 3-0
+SID-022	test	any	src:VICE:src/resid/sid.cc:358-378 ; ref:MAP64:p.167-168 ; src:VICE:src/resid/sid.cc:378	2026-12-03	volume bits 0-3, LP BP HP bits 4-6, voice 3 off bit 7
+SID-023	test	any	src:VICE:src/resid/sid.cc:176-197 ; ref:MAP64:p.168-170	2026-12-03	read-backs POTX $D419, POTY $D41A, OSC3 $D41B, ENV3 $D41C; no other register holds a live read-back
+SID-024	source	any	src:VICE:src/resid/sid.cc:176-197 ; ref:MAP64:p.158	2026-12-03	reads outside $19-$1C return bus_value
+SID-025	test	any	src:VICE:src/resid/sid.cc:119 ; src:VICE:src/resid/sid.cc:176-197	2026-12-03	reSID model values: databus_ttl 0x1D00 (6581) and 0xA2000 (8580) cycles; real chips vary
+SID-026	source	any	src:VICE:src/resid/sid.cc:205-310	2026-12-03	write() handles offsets $00-$18 only
+SID-027	unverified	u64,c64u		2026-12-03	MAP64 p.169 says $FF; reSID returns the last bus value; not measured on UltiSID or a 6581/8580
+SID-030	test	any	ref:MAP64:p.159	2026-12-03	Fout = Fn x Fclk / 2^24
+SID-031	test	any	src:VICE:src/c64/c64.h:35 ; src:LSPF:src/c64/c64.cpp:55	2026-12-03	PAL clock 985248 Hz (exactly 17734475/18 = 985248.61)
+SID-032	test	any	src:LSPF:src/c64/c64.cpp:56 ; calc:SID-034	2026-12-03	NTSC clock 1022727 Hz (exactly 3579545.455 x 4 / 14 = 1022727.27)
+SID-033	source	any	src:VICE:src/c64/c64.h:35 ; src:VICE:src/c64/c64.h:42 ; ref:MAP64:p.159	2026-12-03	MAP64 985250 / 1022730; VICE 985248 / 1022730
+SID-034	test	any	src:LSPF:src/c64/c64.cpp:55-56	2026-12-03	PAL x = f 18 2^24 / 17734475; NTSC x = f 14 2^24 / 14318182
+SID-035	test	any	calc:SID-030,SID-031,SID-032	2026-12-03	table values = round(f x 2^24 / clock) with f from A4 = 440 Hz
+SID-036	calc	any	calc:SID-030	2026-12-03	doubling Fn doubles Fout; 16-bit register limit 65535
+SID-040	reference	any	ref:MAP64:p.158	2026-12-03	gate bit 1 starts attack, decay, sustain
+SID-041	reference	any	ref:MAP64:p.158 ; ref:MAP64:p.161	2026-12-03	gate bit 0 with the waveform bit kept starts release
+SID-050	source	any	src:VICE:src/resid/wave.cc:201-208 ; ref:MAP64:p.160	2026-12-03	waveform bits 4-7 = triangle, saw, pulse, noise
+SID-051	source	any	src:VICE:src/resid/wave.cc:165-169 ; ref:MAP64:p.159-160	2026-12-03	12-bit pulse width compared with the upper 12 accumulator bits; $0800 is half a period
+SID-052	source	any	src:VICE:src/resid/wave.h:369-430	2026-12-03	combined waveforms are not a logical AND; reSID uses per-model sample tables (wave6581_*.dat, wave8580_*.dat)
+SID-053	reference	any	ref:HVSC-SID:flags text on the MOS6581 and MOS8580 differences	2026-12-03	
+SID-054	source	any	src:VICE:src/resid/wave.h:321-345 ; src:VICE:src/resid/wave.cc:223-247	2026-12-03	behaviour as modelled by reSID; not measured on hardware
+SID-055	source	any	src:VICE:src/resid/wave.h:142-172 ; src:VICE:src/resid/envelope.cc:99-100 ; ref:MAP64:p.160	2026-12-03	TEST freezes the accumulator and does not affect the envelope generator
+SID-056	source	any	src:VICE:src/resid/sid.cc:74-76 ; src:VICE:src/resid/wave.h:261-262 ; ref:MAP64:p.160 ; ref:MAP64:p.164	2026-12-03	sync source chain 3 to 1, 1 to 2, 2 to 3
+SID-057	source	any	src:VICE:src/resid/sid.cc:788 ; ref:MAP64:p.160	2026-12-03	
+SID-058	source	any	src:VICE:src/resid/wave.cc:213-214 ; src:VICE:src/resid/wave.h:282 ; ref:MAP64:p.160 ; ref:MAP64:p.164	2026-12-03	ring modulation applies to the triangle waveform
+SID-059	source	any	src:VICE:src/resid/sid.cc:187-194 ; ref:MAP64:p.169-170 ; ref:MAP64:p.168	2026-12-03	
+SID-060	source	any	src:VICE:src/resid/sid.cc:375-376 ; ref:MAP64:p.166	2026-12-03	
+SID-061	reference	any	ref:MAP64:p.166 ; src:VICE:src/resid/filter.cc:445-452	2026-12-03	30 Hz to about 12 kHz; chip bias adjustable in reSID
+SID-062	source	any	src:VICE:src/resid/filter.cc:547-549	2026-12-03	reSID approximation (marked FIXME), not a measurement
+SID-063	reference	any	ref:MAP64:p.167	2026-12-03	
+SID-070	test	any	src:VICE:src/resid/envelope.cc:72-89 ; ref:MAP64:p.162-164	2026-12-03	attack time = rate period x 256 cycles at 1 MHz; decay and release are 3 x attack
+SID-071	reference	any	ref:MAP64:p.163-164	2026-12-03	
+SID-072	source	any	src:VICE:src/resid/envelope.h:179-188	2026-12-03	as modelled by reSID; verified there by sampling ENV3
+SID-073	source	any	src:VICE:src/resid/envelope.cc:55-58 ; src:VICE:src/resid/envelope.h:179-188 ; src:VICE:src/resid/envelope.cc:72-89	2026-12-03	recommendation derived from the delay bug mechanism; release 0 has rate period 8
+SID-080	reference	any	ref:HVSC-SID:flags text on volume samples	2026-12-03	
+SID-081	reference	any	ref:HVSC-SID:flags text on the MOS8580 DC level	2026-12-03	
+SID-090	reference	any	ref:MAP64:p.158	2026-12-03	recommendation; registers $D400-$D418 are the writable ones
+SID-091	source	any	src:VICE:src/resid/wave.cc:229-241 ; src:VICE:src/resid/envelope.cc:187-210	2026-12-03	
+SID-095	test	any	calc:SID-015,SID-016,SID-070	2026-12-03	AD $11 = attack 8 ms and decay 24 ms; SR $F3 = sustain 15 and release 72 ms
+SID-100	source	any	src:VICE:src/resid/wave.cc:165-170 ; src:VICE:src/resid/wave.cc:219-221	2026-12-03	pulse width affects the output only when pulse is selected
+SID-101	test	any	calc:SID-030,SID-031,SID-032	2026-12-03	high byte 30-60 with low byte 0 = register values 7680-15360
+SID-102	test	any	calc:SID-030,SID-031	2026-12-03	interval check of the eight table values
+SID-103	calc	any	calc:SID-035	2026-12-03	
+SID-104	test	any	calc:SID-014	2026-12-03	17 = $11 triangle+gate, 33 = $21 saw+gate, 65 = $41 pulse+gate
+SID-105	calc	any	calc:SID-014,SID-041	2026-12-03	16 = $10 triangle without gate
+SID-106	test	any	calc:SID-015,SID-070	2026-12-03	
+SID-107	test	any	calc:SID-016,SID-070,SID-071	2026-12-03	
+SID-109	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	measured only on one Ultimate 64 Elite; BASIC V2 loop speed does not depend on the SID
+SID-110	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	
+SID-111	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a	
+SID-112	test	any	calc:SID-030,SID-031,SID-032	2026-12-03	values of the scale table
+SID-113	test	any	calc:SID-035	2026-12-03	
+SID-114	reference	any	ref:MAP64:p.159	2026-12-03	
+SID-115	source	any	src:VICE:src/resid/wave.cc:165-170	2026-12-03	polarity differs between MAP64 (register/40.95 % high) and reSID (high from the threshold up); the wording avoids the polarity
+SID-116	design	bridge	src:BRIDGE:mcp/schemas/c64_program.schema.json:47	2026-12-03	
+SID-117	design	bridge	src:BRIDGE:src/mcp-server.ts:695	2026-12-03	
+SID-118	design	bridge	src:BRIDGE:src/tools/audio.ts:325-341	2026-12-03	
