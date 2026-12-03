@@ -1,0 +1,39 @@
+{
+ "source": "git -C 1541ultimate show 8094c1661e492b82603607576c771bbf354ca039:<path> (code 1541U); line numbers of the source file names in each SRCS_CC list",
+ "revision": "8094c1661e492b82603607576c771bbf354ca039",
+ "makefiles": {
+  "target/u2/riscv/ultimate/Makefile": {
+   "c64.cc": 60,
+   "command_intf.cc": 131,
+   "reu_preloader.cc": 141
+  },
+  "target/u2plus/nios/ultimate/Makefile": {
+   "c64.cc": 63,
+   "command_intf.cc": 145,
+   "reu_preloader.cc": 156
+  },
+  "target/u2plus_L/riscv/ultimate/Makefile": {
+   "c64.cc": 67,
+   "command_intf.cc": 150,
+   "reu_preloader.cc": 161
+  },
+  "target/u64/nios2/ultimate/Makefile": {
+   "c64.cc": 68,
+   "command_intf.cc": 154,
+   "reu_preloader.cc": 164,
+   "u64_config.cc": 66
+  },
+  "target/u64/riscv/ultimate/Makefile": {
+   "c64.cc": 62,
+   "command_intf.cc": 143,
+   "reu_preloader.cc": 167,
+   "u64_config.cc": 60
+  },
+  "target/u64ii/riscv/ultimate/Makefile": {
+   "c64.cc": 73,
+   "command_intf.cc": 159,
+   "reu_preloader.cc": 167,
+   "u64_config.cc": 171
+  }
+ }
+}

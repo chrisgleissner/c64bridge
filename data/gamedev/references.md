@@ -1,11 +1,11 @@
 # C64 Game References: Projects, Classic Games, Exemplars
 
-**Summary:** Where to learn from existing code, by target. Part 1 lists Ultimate-specific projects (turbo, REU, UCI, Upic), part 2 stock-C64 games with public analysis, part 3 maps each technique to an exemplar and states what Ultimate games do differently. Facts come from the projects' own READMEs, docs and pages, read on 2026-11-13 and re-checked on 2026-11-20 (licences through the GitHub API and the repositories' LICENSE/README files).
+**Summary:** Where to learn from existing code, by target. Part 1 lists Ultimate-specific projects (turbo, REU, UCI, Upic), part 2 stock-C64 games with public analysis, part 3 maps each technique to an exemplar and states what Ultimate games do differently. Facts come from the projects' own READMEs, docs and pages, read on 2026-11-13 and re-checked on 2026-11-20 (licences through the GitHub API and the repositories' LICENSE/README files). Every URL below answered and every licence was compared with the repository again on 2026-12-03; the quoted frame rates and counts of part 1 were not re-read and are not verified.
 **Read when:** looking for a real implementation to study before writing a technique, or choosing between modern and authentic design.
 
 Read for technique only. Write fresh code: c64bridge is GPL-2.0-only, so do not copy GPL-3.0, "none" or unknown-licence code. Technique recipes are in `c64://gamedev/techniques`; toolchain table in `c64://gamedev/toolchain`.
 
-## 1. Modern Ultimate projects (MODERN target)
+## 1. Modern Ultimate projects (MODERN target) (quoted figures: not verified) <!-- A:GDEV-140 A:GDEV-144 -->
 | Project, URL | Licence | Ultimate features | Study | Measured |
 |---|---|---|---|---|
 | Doom C64U, https://github.com/slesinger/doom | CC BY-NC-SA 4.0 (`LICENSE`): read, do not copy | turbo 64 MHz, 16 MB REU, Ultimate Audio PCM, 1351 mouse | REU as data store with tiny resident core, block format (magic, CRC), frame pacing in whole raster frames, hardware-only timing | test map 0.83 fps at 1 MHz, 7.15 at 10 MHz, 16.78 at 24 MHz, 50.1 at 64 MHz (PAL, vsync-locked; `pipeline.md`); E1M1 16.7 fps at 64 MHz (README) |
@@ -20,7 +20,7 @@ Read for technique only. Write fresh code: c64bridge is GPL-2.0-only, so do not 
 - Also seen: UltimateDemo2026 (https://github.com/xahmol/UltimateDemo2026; start-up screen probes UCI, 16 MB REU, turbo and Ultimate Audio; `config/UltimateDemo2026.cfg` has both `Turbo Control=U64 Turbo Registers` and `Turbo Control=C64U Turbo Registers`, which works only on the sidecar path: `c64://gamedev/toolchain` section 7), Jondalar/UE2-C64U-Emulator (GPL-3.0; Elite II / C64 Ultimate target environment running unmodified firmware, UCI, turbo up to 64 MHz, REU), bbence84/VibeC64 (MIT, AI-powered C64 game creator).
 - Official configuration reference: https://1541u-documentation.readthedocs.io. Ultimate game projects with source are rare; libraries and demos above are the best primary documentation. Device facts: `c64://ultimate/hardware`, `c64://ultimate/reu`, `c64://ultimate/uci`, `c64://ultimate/upic`.
 
-## 2. Stock-C64 games (AUTHENTIC target)
+## 2. Stock-C64 games (AUTHENTIC target) <!-- A:GDEV-141 -->
 | Game (year) | What the source covers | Source |
 |---|---|---|
 | Uridium (1986) | commented disassembly | https://github.com/mwenge/UridiumFraktion (licence none) |
@@ -33,7 +33,7 @@ Read for technique only. Write fresh code: c64bridge is GPL-2.0-only, so do not 
 | Steel Ranger demo (Cadaver) | same engine plus relocatable code chunks | https://github.com/cadaver/steelranger-demo (MIT code) |
 | Cadaver game framework | actors every 2nd frame with interpolation, SD2IEC/EasyFlash/GMod2 mastering | https://github.com/cadaver/c64gameframework (MIT, per README) |
 | Corescape (2024), Tetris, Tony, SquareDoom | see the next table | below |
-Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (licences from the repositories on 2026-11-13):
+Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (licences from the repositories on 2026-11-13, re-checked 2026-12-03): <!-- A:GDEV-142 -->
 | Project, URL | Licence | Study |
 |---|---|---|
 | Oscar64 (samples hscrollshmup, breakout, lander, maze3d, snake), https://github.com/drmortalwombat/oscar64 | GPL-3.0 | raster IRQ chain library, virtual sprites, memory-map and overlay pragmas, scroll game in C |
@@ -64,7 +64,7 @@ Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (l
 
 ### What modern Ultimate games do differently
 - World in REU, fetched on demand (Doom C64U, ReadyOS); load by UCI or preload, not by disk.
-- Turbo is detected and measured against the raster counter; the code accepts a 48 MHz maximum (Ultimate 64 MK1) and waits out the forced 1 MHz window after the `run_prg` reset (2.6 s after `run_prg`, 3.9 s after `load_prg` and `SYS`, 4.17 s after a reset; `c64://gamedev/techniques` section 10) (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20).
+- Turbo is detected and measured against the raster counter; the code accepts a 48 MHz maximum (Ultimate 64 MK1) and waits out the forced 1 MHz window after the `run_prg` reset (about 2.6 s after `run_prg`, 3.9 s after `load_prg` and `SYS`, 4.17 s after a reset; `c64://gamedev/techniques` section 10) (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20).
 - Turbo headroom buys software rendering and rich music engines (Doom, Heartbeat), not hardware tricks.
 - Upic (border colour changed per pixel) is used for still pictures (Order: Omega, mandelbrot-upic); it needs turbo registers and the UCI palette commands `04 53`/`04 54` (measured on Ultimate 64 Elite 3.15a). Requirements and limits: `c64://ultimate/upic`.
 - PCM from REU through Ultimate Audio next to several SIDs.
@@ -72,7 +72,7 @@ Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (l
 - The program ships a sidecar `.cfg` that sets turbo and REU (rules: `c64://gamedev/toolchain` section 7), and a normal C64 edition runs where those settings are missing (Order: Omega).
 - Timing verified on hardware (frame hash, positive controls, tests at 1/16/64 MHz); VICE only for function.
 
-## 4. Ultimate releases 2026 (survey)
+## 4. Ultimate releases 2026 (survey) <!-- A:GDEV-143 -->
 Links only. Licences read 2026-11-30 from the repository or the CSDb page; "none stated" means all rights reserved. Read for technique, never copy: GPL-3.0, AGPL-3.0, "none" and unknown licences are incompatible with c64bridge's GPL-2.0-only. The technique column repeats what the author publishes. Programs with no licence were not decompiled or analysed.
 
 | Release | Author, date | Licence | Technique (as published) | Link |

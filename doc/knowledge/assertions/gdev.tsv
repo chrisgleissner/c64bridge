@@ -1,0 +1,306 @@
+id	method	targets	evidence	checked	note
+GDEV-501	source	u2,u64,u64e2,c64u	src:1541U:target/u64/nios2/ultimate/Makefile:66 ; src:1541U:target/u64ii/riscv/ultimate/Makefile:171 ; src:1541U:software/u64/u64_config.cc:390	2026-12-03	u64_config.cc (Turbo Control, U64 palette, SID settings) is in the U64 and U64-II makefiles only; the U2 family makefiles build c64.cc, command_intf.cc and reu_preloader.cc without it; test/fixtures/knowledge/gamedev/firmware-makefiles-8094c166.json; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-502	test	any		2026-12-03	frame loop listing: one update per elapsed frame, at most 4, 8-bit wrap, idle when none; assembles with 64tass (anonymous labels) and, with named labels, the built-in assembler; sidwave 6502 model; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-503	test	any		2026-12-03	a second read of the IRQ-written counter loses a frame; the single read keeps it; the two-read wording is kept in the test as negative control; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-504	test	any		2026-12-03	frames beyond 4 are dropped (seen is set to the frame read); test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-505	test	any	src:VICE:src/c64/c64.h:35 ; ref:VIC-AUG:2	2026-12-03	nominal clock: PAL 17,734,475/18 = 985,248.6, NTSC 14,318,181.8/14 = 1,022,727.3; VICE c64.h uses 985,248 and 1,022,730; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-506	test	any	src:VICE:src/c64/c64.h:36-37,43-44 ; ref:VIC-AUG:2	2026-12-03	63 x 312 (6569) and 65 x 263 (6567R8); test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-507	test	any	src:VICE:src/c64/c64.h:38,45	2026-12-03	product of the two registered factors; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-508	test	any	src:VICE:src/c64/c64.h:40,46	2026-12-03	frame rate = clock / cycles per frame, 3 decimals; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-509	test	any	ref:VIC-AUG:3.5	2026-12-03	bad lines occur in lines $30-$F7 where the low 3 bits equal Y scroll: 25 at Y scroll 3; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-510	test	any	src:VICE:src/c64/c64.h:48-52	2026-12-03	6567R56A: 64 x 262 = 16,768; PAL-N (65 x 312, 1,023,440 Hz) is named as not covered (c64.h:54-58); test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-511	reference	any	ref:VIC-AUG:3.5	2026-12-03	Bauer section 3.5 states 40-43 cycles; the text was not re-read in this audit (not available locally); the bench measures 43.2 cycles per bad line (GDEV-512)
+GDEV-512	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-13	2026-11-13 u64 3.15a	raw data data/ultimate/bench/results/*.json (not in the npm package); 1,081 = 19,656 - 18,575; 802 = 19,656 - 18,854 (blank + sprites); 792 = 18,575 - 17,783; test:test/knowledge/gdevArchitecture.test.mjs compares with the raw data
+GDEV-513	calc	any	calc:GDEV-506	2026-12-03	312 - 200 = 112; bad lines exist only in $30-$F7 (GDEV-509); sprite DMA outside the display window is stated without a source here (not verified)
+GDEV-514	physical	u64@3.15a	legacy:2026-11-13	2026-11-20 u64 3.15a	PAL 17,783 = 19,656 - 1,081 - 792 from the raw data; NTSC 15,219 measured 2026-11-20 on an Ultimate 64 Elite (no raw data retained, legacy); 15,212 is 17,095 - 1,081 - 802 (calc); test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-515	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-13	2026-11-13 u64 3.15a	frameTicksMedian is 19,657 in every cpu run of both raw files; SID timing at turbo not verified (stated in the document); test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-516	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-13	2026-11-13 u64 3.15a	table equals cpu-regs-all and cpu-regs-badbit80 raw points, RAM loop; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-517	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-13	2026-11-13 u64 3.15a	5.4-5.5 % and 4.0-4.1 % of the blanked figure at all 16 settings of each device; bit 7 residue 0.00-0.18 % at three settings per device; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-518	physical	u64@3.15a,c64u@1.2.1	legacy:2026-11-13	2026-11-13 u64 3.15a	blank multiple 46.9998 (U64, 48 MHz) and 63.0 (C64U, 64 MHz); test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-519	test	c64,vice	ref:MAP64:$DD00 ; src:VICE:src/c64/c64meminit.c:45-92	2026-12-03	$DD00 bits 0-1 are the inverted bank number; bank 0 range and char ROM image at $1000-$1FFF; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-520	test	c64,vice	ref:MAP64:$DD00	2026-12-03	bank 1 $4000-$7FFF has no ROM image; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-521	test	c64,vice	ref:MAP64:$DD00	2026-12-03	bank 2 $8000-$BFFF, char ROM image at $9000-$9FFF; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-522	test	c64,vice	ref:MAP64:$DD00	2026-12-03	bank 3 $C000-$FFFF, no ROM image; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-523	reference	c64	ref:MAP64:$DD00 ; ref:MAP64:$DD02	2026-12-03	$DD02 default $3F: bits 0-1 outputs; read-modify-write keeps the other bits (serial bus, RS-232 TXD)
+GDEV-524	reference	c64	ref:MAP64:$D018 ; ref:MAP64:$07F8	2026-12-03	$D018 high nibble x $400 screen, bits 1-3 x $800 charset; sprite pointers at screen+$3F8, value x 64
+GDEV-525	test	c64,vice	ref:MAP64:$0001 ; src:VICE:src/c64/c64meminit.c:45-92	2026-12-03	named $01 values against the VICE configuration table; bits 0-2 are LORAM, HIRAM, CHAREN; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-526	test	c64,vice	src:VICE:src/c64/c64meminit.c:45-92	2026-12-03	eight $01 low-three-bit configurations with cartridge lines inactive; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-527	reference	c64	ref:MAP64:$0001 ; ref:6526-DS:ICR	2026-12-03	with HIRAM = 0 the vectors at $FFFA-$FFFF read RAM (MAP64: the Kernal is replaced by RAM); CIA interrupt masks via $DC0D/$DD0D bit 7 = 0 and reading the ICR clears the flags
+GDEV-528	reference	c64	ref:MAP64:$DD00 ; ref:MAP64:$D800	2026-12-03	the VIC reads RAM only at $D000-$DFFF in bank 3 (never I/O); colour RAM is 4-bit and visible to the CPU only with I/O on
+GDEV-529	test	c64	ref:MAP64:$00F7 ; ref:MAP64:$00FB ; rom:KERNAL-03:$E4D3-$FFF6	2026-12-03	MAP64: $02 unused, $FB-$FE reserved for the user, $F7-$FA RS-232 pointers; the ROM scan finds no KERNAL-03 access to $FB-$FE and accesses to $F7-$FA only in RS-232 and CLOSE code; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-530	test	c64	rom:KERNAL-03:$E4D3-$FFF6 ; rom:KERNAL-03:$FD50-$FD9A	2026-12-03	recursive-descent code ranges from the rom-facts fixture, linear sweep with the VICE opcode table: only STA $0002,Y at $FD53 (RAM clear) and BIT $18 at $F5A8 and $F68C (opcode skip, no effect); KERNAL-02 not checked; the table text says so; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-531	reference	c64	ref:MAP64:$0000	2026-12-03	with the KERNAL and BASIC ROM off no ROM routine runs, so zero page $02-$FF except the CPU port is free; $90-$FF must be saved when KERNAL routines are called again
+GDEV-532	test	c64,vice		2026-12-03	template A ranges are ordered and do not overlap; screen pointers $C3F8; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-533	test	any	calc:GDEV-532	2026-12-03	$8FFF - $0900 + 1 = 34,560; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-534	test	any	calc:GDEV-532	2026-12-03	$E000-$FFFF holds 128 shape slots of 64 bytes; the vectors lie in slot 127, leaving 127; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-535	calc	any		2026-12-03	pointer value = (address - bank base) / 64 fits one byte up to 255 shapes per 16 KB bank
+GDEV-536	calc	c64	calc:GDEV-519	2026-12-03	template B avoids $1000-$1FFF for graphics because the VIC sees the character ROM there (bank 0); the other addresses are recommendations
+GDEV-537	rom	c64	rom:KERNAL-03:$EA31 ; rom:KERNAL-03:$EA81	2026-12-03	$EA31 starts with JSR $FFEA (UDTIM), then cursor and keyboard scan (KRN-001); $EA81 is PLA TAY PLA TAX PLA RTI; default $0314 = $EA31; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-540	calc	c64		2026-12-03	a DMA byte costs one PHI2 cycle when the CPU is stalled; 256 bytes = 256 cycles at 1 MHz; the Ultimate rates are in data/ultimate/bench (not verified in this document)
+GDEV-543	design	c64,u64,u64e2,c64u		2026-12-03	design guidance: KERNAL LOAD needs no extra code; REU fetches need the REU enabled
+GDEV-544	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:328,390,1676-1708	2026-12-03	Turbo Control values Off, Manual, U64 Turbo Registers, TurboEnable Bit; C64U label from data/ultimate/hardware.md (measured on C64U 1.2.1); overlaps ULT domain
+GDEV-545	source	u64,u64e2,c64u,u2	src:1541U:software/io/c64/c64.cc:137,147,167-168	2026-12-03	REU sizes 128 KB to 16 MB; item RAM Expansion Unit values Disabled, Enabled, GeoRAM Mode
+GDEV-546	source	u64,u64e2,c64u,u2	src:1541U:software/io/c64/c64.cc:169-171	2026-12-03	REU Preload item; PRG, D64 and CRT start formats are stated by the official documentation and not re-checked here
+GDEV-547	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:406-420	2026-12-03	items SID Socket 1 Address, SID Socket 2 Address, UltiSID 1 Address, UltiSID 2 Address exist; the default layout is in c64://ultimate/multisid (not repeated)
+GDEV-548	design	u64,u64e2,c64u		2026-12-03	UCI exists on all Ultimates (UCI domain); palette and Upic are U64-family features (UCI-003 palette commands in #ifdef U64)
+GDEV-549	test	u2,u64,u64e2,c64u	src:1541U:target/u2/riscv/ultimate/Makefile:60 ; src:1541U:target/u2plus/nios/ultimate/Makefile:63 ; src:1541U:target/u64/nios2/ultimate/Makefile:66	2026-12-03	U2 family makefiles have no u64_config.cc; test:test/knowledge/gdevArchitecture.test.mjs
+GDEV-550	source	u2,u64,u64e2,c64u	src:1541U:target/u2/riscv/ultimate/Makefile:131,141 ; src:1541U:target/u2plus/nios/ultimate/Makefile:145,156 ; src:1541U:target/u64/nios2/ultimate/Makefile:154,164	2026-12-03	command_intf.cc and reu_preloader.cc are built for every target; REU hardware on a given U2 cartridge is not verified
+GDEV-551	reference	u2,u64,u64e2,c64u	ref:U-DOCS:api/api_calls.rst ; test:test/knowledge/gdevCrashRecord.test.mjs	2026-12-03	the machine: routes of the REST API (pinned route table test/fixtures/knowledge/rest/route-table-8094c166.json) have no register read; machine:debugreg reads $D7FF only
+GDEV-552	test	c64u,u2	src:BRIDGE:src/tools/debug.ts:1073-1115	2026-12-03	diagnose pauses, reads $0000-$CFFF and $E000-$FFFF in two reads and resumes; test:test/knowledge/gdevCrashRecord.test.mjs and test/gd2Diagnose.test.mjs
+GDEV-553	design	vice	src:BRIDGE:src/tools/debug.ts:846-880	2026-12-03	VICE path samples the registers and reports without the block; covered by test/gd2Diagnose.test.mjs
+GDEV-554	test	bridge	src:BRIDGE:src/tools/debug.ts:1090-1095	2026-12-03	address must leave 16 bytes below $10000 and not touch $D000-$DFFF; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-555	rom	c64	rom:KERNAL-03:$FD50-$FD9A	2026-12-03	RAMTAS: STA $0002,Y STA $0200,Y STA $0300,Y clears $0002-$0101 and $0200-$03FF; the page test restores each tested byte and stops at $A000; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-556	source	u64,u64e2,c64u	src:1541U:software/u64/u64_machine.cc:434-440 ; src:1541U:software/u64/u64_config.cc:946 ; src:1541U:software/io/c64/c64_subsys.cc:312-317	2026-12-03	clear_ram writes a 64 KB RAM image at firmware start and for Clear Memory; the reset path calls c64->reset() without it; whether machine:reset keeps RAM is not verified (physical check P1 in the audit report)
+GDEV-557	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:205-211	2026-12-03	magic $C6 $52; the fixture writes it last; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-558	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:181	2026-12-03	reasons 0 none, 1 BRK, 2 NMI, 3 watchdog; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-559	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:212	2026-12-03	A, X, Y at offsets 3-5; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-560	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:212	2026-12-03	SP at offset 6, the value before the interrupt; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-561	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:212	2026-12-03	P at offset 7 (the pushed P; BRK has bit 4 set); test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-562	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:213	2026-12-03	PC at offsets 8-9: BRK opcode address, interrupted address for NMI and watchdog; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-563	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:214	2026-12-03	$01 at offset 10; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-564	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:215	2026-12-03	th_frame at offsets 11-12; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-565	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:179	2026-12-03	three reserved bytes, written 0 by the fixture, ignored by the decoder; size 16; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-566	test	c64	rom:KERNAL-03:$FF48 ; rom:KERNAL-02:$FF48	2026-12-03	IRQ entry: PHA TXA PHA TYA PHA TSX LDA $0104,X AND #$10 BEQ JMP ($0316) else JMP ($0314); stack Y, X, A, P, PC; pushed PC = BRK address + 2 (6502); identical bytes in both images; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-567	test	c64	rom:KERNAL-03:$FE43 ; rom:KERNAL-02:$FE43	2026-12-03	NMI entry SEI JMP ($0318); A, X, Y untouched; stack P, PC low, PC high (6502); test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-568	test	bridge		2026-12-03	fixture watchdog fires after 100 stalled frame interrupts, interrupted PC in the main loop; the heartbeat prevents it; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-569	test	c64,u64,u64e2,c64u	ref:6510-DS:interrupts	2026-12-03	NMI is not masked by the I flag; the fixture handler rewrites the block; test:test/knowledge/gdevCrashRecord.test.mjs (CPU model of sidwave, NMI injected ignoring I)
+GDEV-570	test	bridge		2026-12-03	start does not write the block (prefilled $AA survives); the clear-before-run advice follows; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-571	design	bridge	src:BRIDGE:src/tools/debug.ts:1079-1086	2026-12-03	label crash_record from the loaded symbols or the crashRecord argument; covered by test/gd2Diagnose.test.mjs
+GDEV-572	test	bridge	src:BRIDGE:src/tools/debug.ts:379-380	2026-12-03	stackDepth 2-64 default 16; codeRange start/end; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-573	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:233-247	2026-12-03	hardware verdicts; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-574	test	bridge	src:BRIDGE:src/testing/crashDiagnosis.ts:233-247	2026-12-03	the hardware path passes one halted sample, so stuck_pc and running cannot result; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-575	design	bridge	src:BRIDGE:src/tools/debug.ts:1129-1141	2026-12-03	report fields registers, pc, port01, vectors, stack, crashRecord; covered by test/gd2Diagnose.test.mjs
+GDEV-576	test	c64u,u2	src:BRIDGE:src/tools/debug.ts:1068-1072	2026-12-03	reads skip $D000-$DFFF; the reason (a read of CIA or VIC acknowledges an interrupt) is stated in the source comment; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-577	test	bridge		2026-12-03	the fixture assembles with the built-in assembler (test/gd2Diagnose.test.mjs, embedded verbatim) and with 64tass per the document; behaviour executed in test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-578	test	bridge		2026-12-03	label addresses of the fixture; test:test/knowledge/gdevCrashRecord.test.mjs
+GDEV-579	design	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:1-30	2026-12-03	purpose of the hook
+GDEV-580	test	bridge		2026-12-03	the include assembles with the built-in assembler and with 64tass to the same bytes; starfall testhook.asm equals it (scripts/sync-exemplar-testhook.mjs --check); test:test/knowledge/gdevHook.test.mjs
+GDEV-581	test	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:99-101	2026-12-03	th_frame 2 bytes, incremented by th_tick with carry; test:test/knowledge/gdevHook.test.mjs
+GDEV-582	test	bridge		2026-12-03	th_mode 1 byte, 0 live, 1 replay; test:test/knowledge/gdevHook.test.mjs
+GDEV-583	test	bridge		2026-12-03	th_tape 2 bytes, advanced by 3 per run read; test:test/knowledge/gdevHook.test.mjs
+GDEV-584	test	bridge		2026-12-03	th_halt 2 bytes, initial $FFFF, halt while th_frame equals it; test:test/knowledge/gdevHook.test.mjs
+GDEV-585	test	bridge		2026-12-03	th_joy 2 bytes port 2 then port 1, initial $FF $FF; live copy of $DC00/$DC01; test:test/knowledge/gdevHook.test.mjs
+GDEV-586	test	bridge		2026-12-03	th_poll live and replay behaviour; test:test/knowledge/gdevHook.test.mjs
+GDEV-587	test	bridge	src:BRIDGE:src/testing/inputTape.ts:11-47	2026-12-03	tape runs of 1-255 frames, 3 bytes; the hardware runner builds the tape with buildInputTape; test:test/knowledge/gdevHook.test.mjs
+GDEV-588	test	bridge	src:BRIDGE:src/testing/inputTape.ts:45-46	2026-12-03	zero run ends the tape; th_joy $FF $FF; th_mode 0; test:test/knowledge/gdevHook.test.mjs
+GDEV-589	test	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:191-195	2026-12-03	th_tape written before th_mode in the runner; test:test/knowledge/gdevHook.test.mjs
+GDEV-590	test	bridge		2026-12-03	th_run keeps the frames left of a run; a replay stopped early repeats the old input; found in this audit; test:test/knowledge/gdevHook.test.mjs
+GDEV-591	test	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:270-276	2026-12-03	th_tick spins before incrementing; release by writing another th_halt; test:test/knowledge/gdevHook.test.mjs and test/gd2ScenarioHalt.test.mjs
+GDEV-592	test	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:96-97	2026-12-03	frame $FFFF cannot be halted at; test:test/knowledge/gdevHook.test.mjs
+GDEV-593	test	c64	ref:VIC-AUG:3.4	2026-12-03	the VIC latches the raster interrupt in $D019 bit 0 at every raster match; modelled in test:test/knowledge/gdevHook.test.mjs and test/gd2ScenarioHalt.test.mjs (cycle-counted VIC model); not measured on hardware
+GDEV-594	test	c64		2026-12-03	wait for the halt line (about three frames), then acknowledge unless pending before; model test:test/knowledge/gdevHook.test.mjs; hardware run pending (physical check P3)
+GDEV-595	design	bridge		2026-12-03	consequence of stopping the CPU for several frames; covered by test/gd2ScenarioHalt.test.mjs
+GDEV-596	test	c64		2026-12-03	release to acknowledge takes less than two raster lines in the model; test:test/knowledge/gdevHook.test.mjs and test/gd2ScenarioHalt.test.mjs
+GDEV-597	design	c64	ref:6526-DS:timers	2026-12-03	a CIA timer interrupt keeps its period while the CPU is in the halt loop (hardware timer); not run on hardware
+GDEV-598	test	bridge	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:91	2026-12-03	HOOK_LABELS; test:test/knowledge/gdevHook.test.mjs
+GDEV-599	design	vice	src:BRIDGE:src/testing/scenarioRunnerVice.ts:236-262	2026-12-03	covered by test/gd2Scenario.test.mjs and, on VICE, test/gd2Exemplar.test.mjs
+GDEV-600	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:91-95,137	2026-12-03	exact mode iff the four labels exist; covered by test/gd2ScenarioHardware.test.mjs
+GDEV-601	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:183-198	2026-12-03	order of the runner steps; covered by test/gd2ScenarioHardware.test.mjs
+GDEV-602	design	c64u,u64	src:BRIDGE:src/tools/registry/test.ts:82	2026-12-03	tapeAddress $0400-$CFFF; covered by test/gd2ScenarioHardware.test.mjs
+GDEV-603	test	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:57-60	2026-12-03	default tape address ((end + $FF) & $FF00) + $100 (corrected from 'one page after the page in which the PRG ends'); test:test/knowledge/gdevHook.test.mjs and test/knowledge/gdevExamples.test.mjs
+GDEV-604	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:57-60	2026-12-03	consequence of the default placement; Starfall README repeats it
+GDEV-605	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:211-232	2026-12-03	checkTape; covered by test/gd2ScenarioHardware.test.mjs (PRG, hook label and $0400 refusals); the reservation spans load address to highest segment end
+GDEV-606	test	c64u,u64	src:BRIDGE:src/testing/inputTape.ts:1-8	2026-12-03	the N-th th_poll call delivers frame N; the tape of buildInputTape replayed through th_poll; test:test/knowledge/gdevHook.test.mjs
+GDEV-607	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:94,284-312	2026-12-03	settle time ceil(2 PAL frames) = 40 ms; covered by test/gd2ScenarioHardware.test.mjs and gd2ScenarioHalt.test.mjs
+GDEV-608	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:109-112,339	2026-12-03	FrameMissedError names both frames; halt released after an error; covered by test/gd2ScenarioHardware.test.mjs:152
+GDEV-609	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:202-210	2026-12-03	tolerance mode; covered by test/gd2ScenarioHardware.test.mjs
+GDEV-610	design	c64u,u64	src:BRIDGE:src/tools/registry/test.ts:459-468	2026-12-03	frameHash needs VICE; covered by test/gd2ScenarioHardware.test.mjs
+GDEV-611	design	vice	src:BRIDGE:src/tools/input.ts:206-208 ; src:BRIDGE:src/testing/scenarioRunnerVice.ts:249-254	2026-12-03	joyport simulation device (37) pulls CIA lines 5-7 low; stated by the tool description; VICE experiment pending (see audit report)
+GDEV-612	test	bridge	src:BRIDGE:src/tools/registry/project.ts:100-101	2026-12-03	project init/build/status arguments and result fields; test:test/knowledge/gdevSkill.test.mjs
+GDEV-613	test	bridge		2026-12-03	backend select, load_prg/run_prg symbolsFile, create_checkpoint, wait_for_state; test:test/knowledge/gdevSkill.test.mjs
+GDEV-614	test	bridge	src:BRIDGE:src/tools/debug.ts:368-383	2026-12-03	diagnose arguments; test:test/knowledge/gdevSkill.test.mjs
+GDEV-615	test	bridge	src:BRIDGE:src/tools/debug.ts:334-345	2026-12-03	profile_border arguments markers, idleColor; test:test/knowledge/gdevSkill.test.mjs; verdicts in the memory-debug skill (not audited here)
+GDEV-616	test	vice	src:BRIDGE:src/tools/debug.ts:340-364	2026-12-03	profile_frame arguments; semantics (cycles from entry to exit, missedFrames) are in the memory-debug skill; test:test/knowledge/gdevSkill.test.mjs
+GDEV-617	design	bridge	src:BRIDGE:src/tools/debug.ts:1073-1141	2026-12-03	hardware diagnose reads the fixture block; covered by test/gd2Diagnose.test.mjs
+GDEV-618	test	bridge		2026-12-03	run_prg path, location, symbolsFile; test:test/knowledge/gdevSkill.test.mjs
+GDEV-619	test	bridge	src:BRIDGE:src/tools/input.ts:206-240	2026-12-03	joystick requires port, controls, action; durationMs default 80; test:test/knowledge/gdevSkill.test.mjs
+GDEV-620	test	c64u	src:BRIDGE:src/tools/registry/sound.ts:52-55 ; src:BRIDGE:src/streamCapture.ts:10-11	2026-12-03	count max 65536 stereo pairs, about 1.37 s; test:test/knowledge/gdevSkill.test.mjs
+GDEV-621	test	bridge		2026-12-03	one PRG from the lowest to the highest origin, zero-filled gaps; test:test/knowledge/gdevSkill.test.mjs
+GDEV-622	test	vice,c64u,u64	src:BRIDGE:src/tools/registry/test.ts:74-135	2026-12-03	run_scenario arguments incl. program.project and tapeAddress (missing from the published schema, see audit report); test:test/knowledge/gdevSkill.test.mjs
+GDEV-623	test	vice	src:BRIDGE:src/tools/registry/test.ts:600-650	2026-12-03	matrix arguments; test:test/knowledge/gdevSkill.test.mjs
+GDEV-624	design	bridge	src:BRIDGE:src/tools/registry/test.ts:99-114	2026-12-03	leaderboard server port required, bind loopback by default; covered by test/gd2Server*.test.mjs where present
+GDEV-625	test	bridge	src:BRIDGE:src/testing/scenario.ts:53	2026-12-03	step shape, MAX_FRAMES_LIMIT 200000, joy1/joy2 directions, key text; test:test/knowledge/gdevSkill.test.mjs
+GDEV-626	test	bridge	src:BRIDGE:src/testing/scenario.ts:127-210	2026-12-03	assert kinds memory (u8, u16, bcd 1-4 bytes), screenText, sprite, frameHash 8-64 hex; test:test/knowledge/gdevSkill.test.mjs
+GDEV-627	design	vice,c64u,u64	src:BRIDGE:src/testing/scenario.ts:196-206	2026-12-03	audio assertion semantics (voice active conditions, levelMin, clicksMax) are read from src/testing/assertions.ts and audio code; covered by test/gd2AudioAssert.test.mjs
+GDEV-628	design	bridge	src:BRIDGE:src/testing/scenario.ts:364-370	2026-12-03	result shape; covered by test/gd2Scenario.test.mjs
+GDEV-629	test	vice	src:BRIDGE:src/testing/recordReplay.ts:1-119	2026-12-03	record and replay arguments; test:test/knowledge/gdevSkill.test.mjs; behaviour covered by test/gd2Record*.test.mjs
+GDEV-630	design	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:137	2026-12-03	mode exact/tolerance; see GDEV-600 to GDEV-610
+GDEV-631	test	bridge	src:BRIDGE:src/testing/unit.ts:1-60	2026-12-03	unit arguments; test:test/knowledge/gdevSkill.test.mjs
+GDEV-632	test	vice	src:BRIDGE:src/testing/fuzz.ts:178-179	2026-12-03	fuzz arguments; hard reset per run; test:test/knowledge/gdevSkill.test.mjs
+GDEV-633	test	bridge	src:BRIDGE:src/tools/registry/programLint.ts:1-91	2026-12-03	lint arguments; rules and findings are in test/gd2Lint*.test.mjs; test:test/knowledge/gdevSkill.test.mjs
+GDEV-634	test	bridge		2026-12-03	c64_sound compile output game with origin, outputDir, assembler; test:test/knowledge/gdevSkill.test.mjs
+GDEV-635	test	bridge		2026-12-03	entry table origin+0 init, +3 play, +6 stop, +9 sfx and the sfx register contract (A = effect index) from a real compile of the Starfall score; the carry result and clobbers are in the contract text of the build (SWV domain); test:test/knowledge/gdevSkill.test.mjs
+GDEV-636	test	bridge		2026-12-03	cycles.worst, cycles.withEffects.worst, cycles.withEffects.sfxWorst, cycles.estimatedWorst, contract.playCallsPerFrame exist; test:test/knowledge/gdevSkill.test.mjs
+GDEV-637	test	bridge	src:BRIDGE:src/tools/sidwaveSfxPresets.ts:2	2026-12-03	eight preset names; audition arguments; test:test/knowledge/gdevSkill.test.mjs
+GDEV-638	test	bridge	src:BRIDGE:src/machineProfile.ts:18-36,118-136,170-200	2026-12-03	apply_profile machine fields; turbo is applied as Turbo Control Manual + CPU Speed; VICE unsupported list; test:test/knowledge/gdevSkill.test.mjs
+GDEV-639	design	u64,u64e2,c64u		2026-12-03	sidecar .cfg applied by file-browser Run and REST run_prg, not run_crt; LOAD_CONFIG rejects a whole file on one bad value; settings RAM only: stated in data/gamedev/toolchain.md section 7 and data/ultimate/uci.md (other auditors); not verified in this audit
+GDEV-650	design	bridge		2026-12-03	Files table: every path exists and is served as c64://gamedev/exemplar/<path>; test/gd2Exemplar.test.mjs ('exemplar resources serve every project file and nothing else')
+GDEV-651	test	bridge		2026-12-03	scripts/sync-exemplar-testhook.mjs --check; test:test/knowledge/gdevHook.test.mjs
+GDEV-652	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:866-927	2026-12-03	controls and shooting; the 3 px per frame is asserted by scenarios/play.json (X 172 to 82 in 30 frames); VICE run pending in this audit log
+GDEV-653	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:1150	2026-12-03	wave of 6, level cap 9 (cmp #9), hit score 10 (adc #10); scenario soak asserts level 9
+GDEV-654	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:1282,1314	2026-12-03	blink 90 frames (lda #90) and game over 150 frames (lda #150); scenarios gameover asserts the lives and the title
+GDEV-655	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:259-300,1289-1330	2026-12-03	states 0 title, 1 play, 2 game over; scenarios assert state
+GDEV-656	test	bridge		2026-12-03	c64_project build output starfall.prg is 8,594 bytes, labels file; test:test/knowledge/gdevExamples.test.mjs
+GDEV-657	test	bridge		2026-12-03	segment ranges and used bytes against the build; test:test/knowledge/gdevExamples.test.mjs
+GDEV-658	test	bridge		2026-12-03	crash record at $CFF0, screen B and charset segments declared; the zero-page use $F5-$FA is not checked (not verified); test:test/knowledge/gdevExamples.test.mjs
+GDEV-659	test	bridge	src:BRIDGE:examples/starfall/src/main.asm:27-29	2026-12-03	LINE_A/B/C = 30, 121, 251; test:test/knowledge/gdevExamples.test.mjs
+GDEV-660	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:300-552	2026-12-03	acknowledge, CLD, next line and vector per interrupt; covered by the VICE scenarios (race_count)
+GDEV-661	test	bridge	src:BRIDGE:examples/starfall/src/main.asm:27-29	2026-12-03	lines below 256; PAL 312 and NTSC 263/262 lines; test:test/knowledge/gdevExamples.test.mjs
+GDEV-662	test	bridge	src:BRIDGE:examples/starfall/src/main.asm:25-26	2026-12-03	ZONE1_MAX 108, ZONE2_MIN 136; test:test/knowledge/gdevExamples.test.mjs
+GDEV-663	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:792-865	2026-12-03	build_zones fill order; covered by scenario play
+GDEV-664	emulator	vice	legacy:2026-12-01	2026-12-03	measured entry jitter 7 to 9 cycles on VICE 3.10 (profile_frame); no raw data retained
+GDEV-665	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:300-490	2026-12-03	bad line positions at Y scroll 3: lines 51, 59, ... 243 (calc: $33 + 8n); window of irq_b at lines 123 and 131 not verified
+GDEV-666	emulator	vice	legacy:2026-12-01	2026-12-03	3.5 % of NTSC frames (105 of 3,000) lost line 30 with build_zones after the logic; VICE 3.10; no raw data retained
+GDEV-667	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:490-552	2026-12-03	star field phases; 18,749 cycles (NTSC) measured on VICE 3.10, no raw data retained
+GDEV-668	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:490-552	2026-12-03	th_tick in irq_c after programming the next interrupt; irq_a at line 30
+GDEV-669	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:490-552	2026-12-03	th_tick spins inside irq_c; chain continues with irq_a; covered by test/gd2ScenarioHalt.test.mjs
+GDEV-670	design	bridge	src:BRIDGE:examples/starfall/src/crash.asm:1-74	2026-12-03	$0316 and $0318 point to the crash handlers starting with CLD; RESTORE causes an NMI (stock C64 hardware behaviour, ref:MAP64)
+GDEV-671	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:518-535	2026-12-03	watchdog after 100 frames; covered by test/gd2Exemplar.test.mjs (lint) and the soak scenario (cr_stall)
+GDEV-672	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:115-259	2026-12-03	start-up does not write th_*; exact mode sets them
+GDEV-673	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:115-259	2026-12-03	start-up does not clear the crash record
+GDEV-674	test	c64u,u64	src:BRIDGE:src/testing/scenarioRunnerHardware.ts:57-60	2026-12-03	default tape $2B00 without project, $4100 with project; tapeAddress 49152 = $C000 free; test:test/knowledge/gdevExamples.test.mjs
+GDEV-675	test	bridge		2026-12-03	frame counts of the six scenarios (maxFrame + 1); test:test/knowledge/gdevExamples.test.mjs; the check descriptions are covered by the VICE run of test/gd2Exemplar.test.mjs
+GDEV-676	test	bridge		2026-12-03	race_count = 0 asserted in start, play, gameover and soak; test:test/knowledge/gdevExamples.test.mjs
+GDEV-677	emulator	vice	legacy:2026-12-01	2026-12-03	scenarios pass on VICE 3.10 PAL and NTSC; the mutation results (th_poll reading #$FF, BRK before new_wave, build_zones after the logic) are from the exemplar author; this audit reran the scenarios (see report)
+GDEV-678	emulator	vice	legacy:2026-12-01	2026-12-03	profile_frame cycle table on VICE 3.10, 600 frames; no raw data retained; not re-measured in this audit
+GDEV-679	test	bridge		2026-12-03	2,258 = cycles.withEffects.worst and 3,595 = cycles.estimatedWorst of the compile of the score; test:test/knowledge/gdevSkill.test.mjs prints the build
+GDEV-680	design	bridge		2026-12-03	derived from the headroom table (GDEV-678)
+GDEV-681	design	bridge	src:BRIDGE:examples/starfall/src/main.asm:792-865	2026-12-03	zone overflow drops the lowest-numbered objects
+GDEV-682	emulator	vice	legacy:2026-12-01	2026-12-03	exact-mode runs on the U64 are pending: no hardware run exists (physical check P4)
+GDEV-690	test	bridge		2026-12-03	npm ci; node examples/pulse-guard/build.mjs runs and writes out/pulse_guard.prg; x64sc -autostart not run in the test; test:test/knowledge/gdevExamples.test.mjs
+GDEV-691	test	bridge		2026-12-03	player cycles from the build report; test:test/knowledge/gdevExamples.test.mjs
+GDEV-692	emulator	vice	legacy:2026-12-03	2026-12-03	node examples/pulse-guard/verify.mjs rerun on VICE 3.10 under Xvfb in this audit: all checks ok, longest call 5383 cycles, 3 main-loop overruns, RMS -26.2 to -20.4 dBFS, start effect -38.3 dBFS
+GDEV-693	test	bridge		2026-12-03	14,925 bytes at $4000-$7A4C, 413 bytes of RAM behind (sidwave_ram_end - sidwave_ram), game code 4,746 bytes, PRG 29,262 bytes, sfx 395 cycles; test:test/knowledge/gdevExamples.test.mjs
+GDEV-694	physical	u64@3.15a	legacy:2026-11-27	2026-11-27 u64 3.15a	title screen, title song and game start by injected fire checked by memory reads on an Ultimate 64 Elite 3.15a on 2026-11-27; no ledger row
+GDEV-695	test	bridge		2026-12-03	effect voice lists and song tempi against pulse_guard.yaml; style words (atmospheric, driving) are editorial; test:test/knowledge/gdevExamples.test.mjs
+GDEV-696	unverified	bridge			conversion demo losses (1 drum hit, channel 4 with 72 notes, 52 set-volume effects) not re-run in this audit: render.mjs needs ffmpeg with libopenmpt; not verified
+GDEV-697	design	bridge	src:BRIDGE:examples/pulse-guard/pulse_guard.asm:454-458	2026-12-03	the game starts effects through a wrapper sfx: ldy #$ff, jsr sidwave_sfx
+GDEV-001	test	c64,vice	test:test/knowledge/gdevTechniquesVice.test.mjs ; src:VICE:src/viciisc/vicii-cycle.c:446-474	2026-12-03	the document's setup block (KERNAL banked out, vectors at $FFFA/$FFFE, raster IRQ on line 50, chain to a second line) runs in VICE 3.10 and fires once per frame; not run on hardware
+GDEV-002	reference	c64,vice,u64,u64e2,c64u	ref:6526-DS:ICR	2026-12-03	write $7F to the interrupt control register clears all enable bits, reading it acknowledges pending sources; the document's block uses it and the VICE run in GDEV-001 behaves accordingly
+GDEV-003	reference	c64,vice,u64,u64e2,c64u	ref:VIC-AUG-2024:3.12	2026-12-03	the VIC does not clear its interrupt latch; writing 1 to $D019 bit clears it; an unacknowledged latch re-triggers the IRQ at once
+GDEV-005	test	vice,c64	test:test/knowledge/gdevTechniquesVice.test.mjs ; rom:KERNAL-03:$FF5E-$FF6B	2026-12-03	the document's detect routine returns 1 on -pal and 0 on -ntsc and -ntscold in VICE; $02A6 holds the same value
+GDEV-007	test	vice	test:test/knowledge/gdevTechniquesVice.test.mjs	2026-12-03	the speed probe of the document returns 4 at 1 MHz on all three VICE video models (14-cycle loop, 63/65/64-cycle lines)
+GDEV-008	reference	c64,vice,u64,u64e2,c64u	ref:MAP64:$0318 ; ref:MAP64:$FFFA	2026-12-03	the RESTORE key is connected directly to the 6510 NMI line; with the KERNAL banked out the NMI vector at $FFFA must point at a handler
+GDEV-009	reference	c64,vice,u64,u64e2,c64u	ref:VIC-AUG-2024:3.12	2026-12-03	the raster compare line is written through $D012 and bit 7 of $D011 (the 9th bit)
+GDEV-010	test	c64	test:test/knowledge/gdevTechniquesCode.test.mjs ; rom:KERNAL-03:$FF48-$FF58	2026-12-03	KERNAL 901227-03: the hardware IRQ entry at $FF48 jumps through the RAM vector $0314 (JMP ($0316) for BRK)
+GDEV-011	test	c64	test:test/knowledge/gdevTechniquesCode.test.mjs ; rom:KERNAL-03:$EA31-$EA7E	2026-12-03	KERNAL 901227-03: $EA31 calls $FFEA (clock), blinks the cursor, scans the keyboard ($EA87), reads $DC0D at $EA7E and restores the registers
+GDEV-012	test	c64	test:test/knowledge/gdevTechniquesCode.test.mjs ; rom:KERNAL-03:$EA81-$EA86	2026-12-03	KERNAL 901227-03: $EA81 is PLA TAY PLA TAX PLA RTI; it has no read of $DC0D (that is at $EA7E)
+GDEV-013	reference	c64,vice,u64,u64e2,c64u	ref:VIC-AUG-2024:3.12	2026-12-03	the raster interrupt is triggered once per raster line on a transition of the comparison; writing $D011/$D012 to a line that has already passed does not trigger before that line comes again; the chain rules are the recommended consequence
+GDEV-014	source	c64,vice	src:VICE:src/6510core.c:436-481	2026-12-03	VICE 3.10 interrupt entry sets the I flag and pushes the status; it does not change the D flag (NMOS behaviour; 65C02 differs)
+GDEV-015	source	c64,vice	src:VICE:src/6510core.c:436-481 ; ref:6510-DS:interrupts	2026-12-03	the interrupt entry takes 7 cycles and is taken after the current instruction
+GDEV-016	source	c64,vice	src:VICE:src/6510core.c:978-995	2026-12-03	VICE 3.10: a taken branch that does not cross a page calls OPCODE_DELAYS_INTERRUPT, so an IRQ that arrives during it is taken after the next instruction; the behaviour of the real NMOS 6510 is the same according to the NESdev wiki (not registered as a source)
+GDEV-017	reference	c64,vice	ref:VIC-AUG-2024:3.5	2026-12-03	a bad line stops the CPU for 40-43 cycles
+GDEV-018	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs ; src:VICE:src/c64/c64.h:35-57 ; ref:VIC-AUG-2024:3.4	2026-12-03	lines have 63 (6569 PAL), 65 (6567R8) or 64 (6567R56A) cycles; with 312, 263 and 262 lines a frame has 19656, 17095 and 16768 cycles; calc in test and measured in VICE (GDEV-004)
+GDEV-019	reference	c64,vice	ref:VIC-AUG-2024:3.12 ; src:VICE:src/viciisc/vicii-cycle.c:446-474	2026-12-03	the raster compare is tested in cycle 1 of each line (cycle 2 for line 0)
+GDEV-020	reference	c64,vice	ref:VIC-AUG-2024:3.6.3 ; ref:VIC-AUG-2024:3.8.1	2026-12-03	each sprite with DMA on takes 2 cycles per line and BA goes low 3 cycles before the first VIC access
+GDEV-021	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs ; test:test/fixtures/knowledge/cpu-mem/opcodes-vice-3.10.json	2026-12-03	no documented NMOS instruction takes more than 7 cycles (opcode table measured on x64sc 3.10)
+GDEV-022	calc	c64,vice	calc:GDEV-015,GDEV-017,GDEV-020,GDEV-021	2026-12-03	IRQ start jitter = remaining cycles of the interrupted instruction (up to 7) + bad-line stall (40-43) + sprite DMA stalls; hence cycle-critical lines are placed where none of them occurs
+GDEV-023	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	double-IRQ procedure (IRQ 2 during a 2-cycle NOP sled, SP restore, 8-iteration delay loop, double $D012 read) measured on Ultimate 64 Elite 3.15a; code of the measurement is not in the document
+GDEV-024	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs ; src:VICE:src/viciisc/viciitypes.h:50-53 ; ref:VIC-AUG-2024:3.9	2026-12-03	vertical border compare lines: RSEL=1 top 51, bottom 251; RSEL=0 top 55, bottom 247
+GDEV-025	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs ; ref:VIC-AUG-2024:3.14.1	2026-12-03	switching to RSEL=0 in lines 248-250 (after line 247, before 251) skips both bottom compares, so the border stays off
+GDEV-026	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs ; ref:VIC-AUG-2024:3.14.1	2026-12-03	switching RSEL from 0 to 1 in lines 52-54 skips both top compares (51 and 55), so the border stays on over the whole screen
+GDEV-027	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	double IRQ with the screen off ($D011=$0B): black-to-white edge at the same x on all 8 lines in all 8 frames (spread 0 pixels); single-IRQ control spread 16 pixels (2 cycles); one device and firmware only
+GDEV-028	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	$D011 values of the snippets: $13 = DEN, RSEL 0, YSCROLL 3, RST8 0; $1B = same with RSEL 1; $3B = BMM, DEN, RSEL, YSCROLL 3
+GDEV-029	reference	c64,vice	ref:VIC-AUG-2024:3.14.1 ; ref:VIC-AUG-2024:3.7	2026-12-03	in the opened border only sprites and the idle-state graphics show; the idle byte is read from bank offset $3FFF ($39FF with ECM)
+GDEV-030	reference	c64,vice	ref:VIC-AUG-2024:3.14.1	2026-12-03	CSEL must be cleared exactly in cycle 56 of a line to keep the right border off; it needs a stable raster
+GDEV-031	reference	c64,vice	ref:VIC-AUG-2024:3.14.1	2026-12-03	the side border can be opened inside the top/bottom border only when that border is opened too (the vertical flip-flop must be clear)
+GDEV-032	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	under turbo an instruction no longer takes its 1 MHz cycle count of PHI2 time (speed probe counts rise with the CPU speed); same observation on C64 Ultimate 1.2.1
+GDEV-033	reference	c64,vice	ref:VIC-AUG-2024:3.8.1 ; ref:VIC-AUG-2024:3.9	2026-12-03	a sprite with Y register Y is displayed in lines Y+1 to Y+21
+GDEV-034	source	c64,vice	src:VICE:src/viciisc/vicii-cycle.c:81-92 ; src:VICE:src/viciisc/vicii-cycle.c:115-127 ; ref:VIC-AUG-2024:3.8.1	2026-12-03	sprite DMA is switched off in cycle 16 of line Y+21 (MCBASE = 63); a new Y matches in cycle 55/56 only while the DMA is off; the hardware allows Y(k) >= Y(k-8)+21, the recipe uses +22 so its IRQ runs after the last displayed line
+GDEV-035	design	bridge		2026-12-03	the recipe's reuse rule and the IRQ line Y(k-8)+22 follow from GDEV-033/034; the placement code is tested for cycle counts (GDEV-038), not run on a VIC
+GDEV-036	reference	c64,vice	ref:VIC-AUG-2024:3.8.1	2026-12-03	a sprite shift register runs empty after 24 pixels, so at most 8 sprites show in one raster line; a 9th does not appear
+GDEV-037	reference	c64,vice	ref:VIC-AUG-2024:3.8.1 ; ref:MAP64:$D015	2026-12-03	unused sprites can be switched off with the $D015 bits; a sprite parked at Y=255 starts in line 256 and shows only where the border is open
+GDEV-038	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	placement code of the document: 74 cycles per sprite placed back to back, 115 for the sprite after which the next IRQ is armed, 3 for ldy slot (counted on the 6502-toolkit CPU, tables inside one page)
+GDEV-039	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	24 virtual sprites need at most 24 x 115 = 2760 cycles per frame (upper bound)
+GDEV-040	reference	c64,vice	ref:VIC-AUG-2024:3.8.2 ; ref:MAP64:$D01E	2026-12-03	a collision bit names the hardware sprite, not the virtual one
+GDEV-041	reference	c64,vice	ref:MAP64:$D01B ; ref:MAP64:$D01C ; ref:MAP64:$D017 ; ref:MAP64:$D01D	2026-12-03	$D01B sprite priority, $D01C multicolour, $D017/$D01D vertical/horizontal expansion
+GDEV-042	reference	c64,vice	ref:VIC-AUG-2024:3.8.1	2026-12-03	a vertically expanded sprite occupies twice the lines (rule 3 uses the real height)
+GDEV-043	reference	c64,vice,u64,u64e2,c64u	ref:VIC-AUG-2024:3.8.1	2026-12-03	the limit of 8 sprites per raster line is a VIC-II property and does not change with the CPU speed
+GDEV-044	reference	c64,vice	ref:VIC-AUG-2024:3.7 ; ref:MAP64:$D016 ; ref:MAP64:$D011	2026-12-03	fine scroll: $D016 bits 0-2 (X), $D011 bits 0-2 (Y)
+GDEV-045	reference	c64,vice	ref:VIC-AUG-2024:3.9	2026-12-03	38-column and 24-row modes (CSEL, RSEL = 0) widen the border so that new data enters under it
+GDEV-046	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	the fine-scroll step of the document decrements $D016 bits 0-2 from 7 to 0, wraps to 7 and calls shift_left once per 8 steps without changing bits 3-7
+GDEV-047	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	lda abs,x (4) + sta abs,x (5) = 9 cycles per byte, one more when the load crosses a page; 960 bytes = 8640 cycles
+GDEV-048	reference	c64,vice	ref:MAP64:$D800 ; ref:MAP64:$D021	2026-12-03	colour RAM exists once at $D800 (4 bits per cell); in multicolour text mode bit pattern 11 takes the colour RAM colour, 00/01/10 take $D021-$D023
+GDEV-049	reference	c64,vice	ref:VIC-AUG-2024:3.5	2026-12-03	a bad line occurs in lines $30-$F7 when the low 3 bits of the raster line equal YSCROLL
+GDEV-050	reference	c64,vice	ref:VIC-AUG-2024:3.7.3	2026-12-03	bit 4 of $D016 is MCM
+GDEV-051	unverified	any		2026-12-03	FLD and DMA delay (VSP) are described in the VIC article; that VSP crashes some C64s is a report that is not verified here
+GDEV-052	reference	c64,vice	ref:VIC-AUG-2024:3.8.2 ; ref:MAP64:$D01E ; ref:MAP64:$D01F	2026-12-03	$D01E/$D01F collision bits stay set until the register is read; the read clears them
+GDEV-053	reference	c64,vice	ref:VIC-AUG-2024:3.8.2	2026-12-03	in multicolour text and bitmap modes the bit pattern %01 does not count as foreground for collisions; collisions are pixel exact
+GDEV-054	calc	c64,vice	calc:GDEV-056	2026-12-03	text area origin in sprite coordinates is X=24, Y=50 (a sprite with Y=50 starts in line 51), so cell = ((x-24)>>3, (y-50)>>3)
+GDEV-055	test	any	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	a 256-byte table indexed by the unsigned difference x1-x2 that is 1 for |dx| < width detects overlap in one load
+GDEV-056	reference	c64,vice	ref:VIC-AUG-2024:3.8.1 ; ref:VIC-AUG-2024:3.9 ; ref:MAP64:$D010	2026-12-03	sprite X 24-343 covers the 320 pixels of the text area and Y 50-249 its 200 lines; X above 255 needs the sprite's bit in $D010
+GDEV-057	reference	c64,vice	ref:MAP64:$DC00 ; ref:MAP64:$DC01	2026-12-03	joystick port 2 is read at $DC00, port 1 at $DC01; bits 0-4 are up, down, left, right, fire; 0 = pressed
+GDEV-058	reference	c64,vice	ref:MAP64:$DC01	2026-12-03	port 1 shares the keyboard matrix lines: a key reads as joystick-1 input and the reverse; writing $FF to $DC00 selects no keyboard column
+GDEV-059	reference	c64,vice	ref:MAP64:$DC00	2026-12-03	with three keys pressed at three corners of a rectangle of the matrix the fourth corner reads as pressed (ghosting)
+GDEV-060	test	any	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	the joystick edge snippet gives the current state and the newly pressed bits once
+GDEV-061	reference	c64,vice	ref:MAP64:$D419 ; ref:MAP64:$D41A ; ref:MAP64:$DC00	2026-12-03	paddles: $D419/$D41A read 0-255 for the pair selected by $DC00 bits 7-6 (%01 port 1, %10 port 2); fire buttons are bits 2 and 3 of $DC00/$DC01
+GDEV-062	test	c64	test:test/knowledge/gdevTechniquesCode.test.mjs ; rom:KERNAL-03:$EA87-$EA8E	2026-12-03	KERNAL 901227-03: the keyboard scan sets $CB to $40 (no key) first; it runs from the KERNAL IRQ
+GDEV-063	test	c64	test:test/knowledge/gdevTechniquesCode.test.mjs ; rom:KERNAL-03:$FFE4	2026-12-03	KERNAL 901227-03: GETIN ($FFE4) jumps through the RAM vector $032A
+GDEV-064	design	bridge	test:test/viceJoystick.test.mjs	2026-12-03	c64_input joystick drives a game from the bridge; machine:input is availability-dependent (c64://platform/status); covered by viceJoystick.test.mjs for VICE only
+GDEV-065	reference	c64,vice,u64,u64e2,c64u	ref:HVSC-SID:initAddress ; ref:HVSC-SID:playAddress	2026-12-03	init is called once with the song number minus one in A, play once per frame at a fixed line
+GDEV-066	reference	c64,vice,u64,u64e2,c64u	ref:HVSC-SID:playAddress	2026-12-03	a playAddress of $0000 (PSID, no musPlayer flag) means the tune installs its own interrupt handler
+GDEV-067	reference	c64,vice	ref:MAP64:$0001 ; ref:MAP64:$A000	2026-12-03	with $01 = $36, $35 or $34 (LORAM = 0, or HIRAM = 0) the BASIC ROM at $A000-$BFFF is switched out and RAM is visible
+GDEV-068	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	PAL clock 985248 Hz and NTSC 1022727 Hz (14.318181 MHz / 14) over 19656 and 17095 cycles give 50.125 and 59.826 frames per second; VICE 3.10 uses 1022730 Hz
+GDEV-069	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	59.826 / 50.125 = 1.194: a PAL tune runs 19.4 % fast on a 6567R8 NTSC machine
+GDEV-071	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	calling play in 5 of 6 NTSC frames gives 49.86 calls per second, 0.5 % below 50.125
+GDEV-072	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	the skip snippet calls play 50 times in 60 frames, skipping every sixth, for any start value of tick in 0-5
+GDEV-073	reference	c64,vice,u64,u64e2,c64u	ref:HVSC-SID:speed	2026-12-03	a speed bit of 1 selects CIA 1 timer A interrupt timing (default 60 Hz), 0 selects vertical-blank timing
+GDEV-074	reference	c64,vice	ref:MAP64:$D40E ; ref:MAP64:$D412 ; ref:MAP64:$D414	2026-12-03	voice 3 registers are $D40E-$D414
+GDEV-075	reference	c64,vice	ref:MAP64:$D418 ; ref:6581-DS:volume	2026-12-03	$D418 holds the volume (bits 0-3) and the filter mode and voice 3 off bits, shared by all voices
+GDEV-076	design	any		2026-12-03	seeding the LFSR from $D012 XOR a CIA timer, or a frame counter, is a recommendation, not a measured fact
+GDEV-077	test	any	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	the 8-bit Galois LFSR (asl, eor #$1D) has period 255 over the values 1-255; seed 0 stays 0
+GDEV-078	reference	c64,vice	ref:MAP64:$D41B ; ref:MAP64:$D40E ; ref:6581-DS:oscillator 3	2026-12-03	voice 3 at frequency $FFFF with the noise waveform selected ($D412 = $80) makes $D41B return the upper 8 bits of oscillator 3 as a random value
+GDEV-079	reference	c64,vice	ref:MAP64:$D418 ; ref:6581-DS:voice 3 off	2026-12-03	$D418 bit 7 disconnects voice 3 from the audio output
+GDEV-080	reference	c64,vice	ref:MAP64:$02A6	2026-12-03	$02A6 is the KERNAL flag for the video standard (PAL/NTSC)
+GDEV-081	test	c64	test:test/knowledge/gdevTechniquesCode.test.mjs ; rom:KERNAL-03:$FF5E-$FF6B	2026-12-03	KERNAL 901227-03: $02A6 receives bit 0 of $D019 read at raster line 0 (1 = PAL, 0 = NTSC); it is set at reset (CINT)
+GDEV-082	test	c64,vice	test:test/knowledge/gdevTechniquesVice.test.mjs ; src:VICE:src/c64/c64.h:35-57 ; ref:VIC-AUG-2024:3.4	2026-12-03	PAL 6569 has 312 lines (highest raster line $137), NTSC 6567R8 263 ($106), 6567R56A 262 ($105); highest line read in VICE for all three
+GDEV-083	design	bridge		2026-12-03	the listed consequences of the video standard are a checklist, not measured facts
+GDEV-084	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	$D031 reads $00 after a reset and before any write when Turbo Control is U64 Turbo Registers or TurboEnable Bit (also with Badline Timing Disabled); same on C64 Ultimate 1.2.1 (C64U Turbo Registers); no retained raw data
+GDEV-085	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	$D030 reads $FF in the registers mode and $FE in TurboEnable Bit; $D031 reads $FF in Off and Manual; measured on Ultimate 64 Elite 3.15a and C64 Ultimate 1.2.1
+GDEV-086	test	vice,c64	test:test/knowledge/gdevTechniquesVice.test.mjs ; src:VICE:src/viciisc/vicii-mem.c:717-718	2026-12-03	$D030 and $D031 are unused VIC-II addresses and read $FF in VICE (and on a stock C64)
+GDEV-087	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:324-325	2026-12-03	CPU Speed index 15 is 48 MHz on Ultimate 64 / Elite (MK1) and 64 MHz on Elite II and C64U (index 14 = 48 MHz there); writing $0F to $D031 selects index 15 as documented in hardware.md
+GDEV-088	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	$D031 = $8F also suppresses bad-line and sprite stalls; measured, one firmware
+GDEV-090	calc	u64,u64e2,c64u	calc:ULT-060	2026-12-03	probing every 0.2 s at most 25 times covers 5 s, which is longer than the 4.2 s hold
+GDEV-091	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	speed probe on Ultimate 64 Elite 3.15a: 4 in 20 of 20 runs at 1 MHz, 8 or 9 at 2 MHz, 17 or 18 at 4 MHz, 196 or 197 at 48 MHz
+GDEV-092	physical	c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	speed probe on C64 Ultimate 1.2.1: 4, 8 or 9, 17 or 18, 201 at 48 MHz, $FF (saturated) at 64 MHz, 80 samples per speed
+GDEV-094	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	probe values at 32 and 48 MHz differ between models (U64 142 and 196-197, C64U 144 and 201)
+GDEV-095	calc	u64,u64e2,c64u	calc:GDEV-091	2026-12-03	the probe counts loop passes per line, not MHz; its result at speeds above 4 MHz is not comparable between models
+GDEV-096	calc	c64,vice	calc:GDEV-018	2026-12-03	the speed probe loop is inc zp (5) + beq (2) + cpx abs (4) + beq taken (3) = 14 cycles; one 63-cycle line holds 4.5 passes, so 4 at 1 MHz; line $FB lies after the last bad line ($F7)
+GDEV-098	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:172 ; src:1541U:software/io/c64/c64.cc:192	2026-12-03	setting names `Map Ultimate Audio $DF20-DFFF` and `Command Interface` exist in the C64 and Cartridge Settings store; `ACIA (6551) Mapping` is owned by networking.md
+GDEV-099	reference	c64,vice	ref:VIC-AUG-2024:3.7.3	2026-12-03	$D011 bit 5 BMM, $D016 bit 4 MCM, $D011 bit 6 ECM
+GDEV-100	reference	c64,vice	ref:VIC-AUG-2024:3.7.3.2	2026-12-03	multicolour text: 4x8 pixels for characters whose colour RAM bit 3 is 1, others hires in colours 0-7; patterns 00 $D021, 01 $D022, 10 $D023, 11 colour RAM bits 0-2
+GDEV-101	reference	c64,vice	ref:VIC-AUG-2024:3.7.3.3	2026-12-03	standard bitmap 320x200: bit 0 takes screen byte bits 0-3, bit 1 takes bits 4-7
+GDEV-102	reference	c64,vice	ref:VIC-AUG-2024:3.7.3.4	2026-12-03	multicolour bitmap 160x200: 00 $D021, 01 screen bits 4-7, 10 screen bits 0-3, 11 colour RAM bits 0-3
+GDEV-103	reference	c64,vice	ref:VIC-AUG-2024:3.7.3 ; ref:MAP64:$D018	2026-12-03	the bitmap is 8 KB at bank offset $0000 or $2000 ($D018 bit 3); the screen matrix is at $D018 bits 4-7 times $400
+GDEV-104	reference	c64,vice	ref:VIC-AUG-2024:3.1 ; ref:MAP64:$D018	2026-12-03	in VIC banks 0 and 2 the character ROM image at offset $1000-$1FFF replaces RAM for the VIC, so the bitmap goes to $2000
+GDEV-113	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	setup values: $D011 $3B, $D016 $18 and $D018 $18 give bitmap mode, multicolour, screen $0400, bitmap $2000
+GDEV-114	test	c64,vice	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	byte and bit position formulas for hires and multicolour bitmaps equal the 8x8 cell layout for every pixel
+GDEV-116	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	mul8: 18 bytes, 134-166 cycles with rts, exact for all 65,536 pairs
+GDEV-117	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	mul16: 39 bytes, 623-927 cycles, exact for 144 edge pairs and 4000 pseudo-random pairs
+GDEV-118	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	div8: 19 bytes, 158-174 cycles, quotient and remainder exact for all 65,536 pairs
+GDEV-119	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	div16: 44 bytes, 655-1007 cycles, quotient and remainder exact for the same pairs
+GDEV-120	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	division by zero gives quotient $FF (div8) and $FFFF (div16)
+GDEV-121	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	the document's verification statement: reproduced by the test (all 8-bit pairs; edge values and pseudo-random pairs for 16 bit, not 350,144 pairs); the earlier removal of a clc or cmp was not repeated
+GDEV-122	test	any	test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	a*b = f(a+b) - f(a-b) with f(n) = floor(n*n/4) for all byte pairs
+GDEV-123	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:328,390 ; src:1541U:software/u64/u64_config.cc:948	2026-12-03	Turbo Control labels in source: Off, Manual, U64 Turbo Registers, TurboEnable Bit; the store U64 Specific Settings is also named C64U Specific Settings; the label C64U Turbo Registers is not in the public source (see GDEV-130)
+GDEV-124	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:324-325 ; src:1541U:software/u64/u64_config.cc:392,394	2026-12-03	CPU Speed index lists: 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 (MK1) and 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 (Elite II, C64U)
+GDEV-125	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:137,147,167-171	2026-12-03	RAM Expansion Unit: Disabled, Enabled, GeoRAM Mode; REU Size: 128 KB to 16 MB in 8 steps; REU Preload, REU Preload Image (default /Usb0/preload.reu), REU Preload Offset exist
+GDEV-126	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:278,351	2026-12-03	System Mode takes PAL, NTSC, PAL-60, NTSC-50, PAL-60/L, NTSC-50/L
+GDEV-127	source	u64,u64e2,c64u	src:1541U:software/filetypes/filetype_prg.cc:164-168,188-189 ; src:1541U:software/filetypes/filetype_crt.cc:72 ; src:1541U:software/filetypes/filetype_tap.cc:246 ; src:1541U:software/filetypes/filetype_d64.cc:118 ; src:1541U:software/filetypes/filetype_g64.cc:87	2026-12-03	the associated config (same name with .cfg, else .usr for PRG) is loaded at these call sites; the table of paths in the document follows them
+GDEV-128	physical	u64@3.15a	legacy:2026-11-20	2026-11-20 u64 3.15a	Mount Disk, REST run_crt and a host upload (POST, stored as upload.prg) do not apply a sidecar; measured on Ultimate 64 Elite 3.15a; the REST run_prg/load_prg with file= row is also measured; no retained raw data
+GDEV-129	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	the Python image builder of the document gives a 256-byte header with up to 20 rows (8 + 12 x 20 = 248), page-aligned blocks and CRC32; the GREU layout is the document's own, not a firmware format
+GDEV-130	physical	c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	Turbo Control labels on C64 Ultimate 1.2.1: Off, Manual, C64U Turbo Registers, TurboEnable Bit; the label of the other product is an error (sidecar skips the line, LOAD_CONFIG answers 89 and applies nothing); GET /v1/configs/C64U%20Specific%20Settings/Turbo%20Control answers 404; other firmware not checked
+GDEV-131	source	u64,u64e2,c64u	src:1541U:software/filetypes/filetype_prg.cc:165-167	2026-12-03	the sidecar file has the program's name with the extension .cfg in the same directory; a .usr of the same name is tried when there is no .cfg
+GDEV-133	source	u64,u64e2,c64u	src:1541U:software/userinterface/configio.cc:436-506	2026-12-03	table of line outcomes (unknown store or item skipped; bad enum value, unparsable number, missing '=', item outside a section = error); a sidecar load applies every valid line and shows no message
+GDEV-134	source	u64,u64e2,c64u	src:1541U:software/userinterface/config_menu.cc:169-200	2026-12-03	a changed value is marked unsaved; it reaches flash only when the user leaves the configuration menu with Auto Save Config = Yes, or Ask and answers Yes
+GDEV-135	source	u64,u64e2,c64u	src:1541U:software/io/c64/reu_preloader.cc:14-115	2026-12-03	with REU Preload enabled the firmware loads REU Preload Image once when its volume is mounted, at REU Preload Offset, up to the REU size
+GDEV-136	calc	u64,u64e2,c64u	calc:GDEV-124	2026-12-03	index 4 of CPU Speed is 5 MHz on MK1 and 6 MHz on Elite II, so the same index differs; CPU Speed=48 is valid on both, 64 is not on MK1
+GDEV-137	design	bridge	test:test/gd2MachineProfile.test.mjs	2026-12-03	c64_config write_cfg writes the sidecar text from a machine profile with warnings for speeds that one product lacks
+GDEV-138	design	bridge	test:test/hard04SymbolFormats.test.mjs	2026-12-03	label names from symbolsFile are accepted as addresses by c64_memory and c64_debug after run_prg/load_prg
+GDEV-139	calc	u64,u64e2,c64u	calc:REU-001	2026-12-03	a cartridge that uses I/O 2 ($DF00-$DFFF) overlaps the REU registers at $DF00-$DF0A when the REU is enabled
+GDEV-004	test	vice	test:test/knowledge/gdevTechniquesVice.test.mjs ; src:VICE:src/c64/c64.h:35-51	2026-12-03	VICE 3.10 frame period measured as the interval between raster IRQs: 19656 cycles (-pal), 17095 (-ntsc, 6567R8), 16768 (-ntscold, 6567R56A); not measured on hardware
+GDEV-140	reference	any	ref:GH-REPOS:part 1 repositories	2026-12-03	URLs exist and the licence column of part 1 matches the repository: GPL-3.0 (xahmol repositories, c64u-radar), MIT (ReadyOS, ultimate-uci-sdk), CC BY-NC-SA 4.0 (slesinger/doom LICENSE text; API reports NOASSERTION); Order: Omega has no stated licence on its page (not read again)
+GDEV-141	reference	any	ref:GH-REPOS:part 2 repositories	2026-12-03	URLs exist; licences: none for UridiumFraktion and monty-on-the-run; Hessian and Steel Ranger code MIT with all-rights-reserved assets (README); c64gameframework MIT (README license section); articles on codetapper.com, elmerproductions.com, cadaver.github.io answered with HTTP 200
+GDEV-142	reference	any	ref:GH-REPOS:Seen in repositories	2026-12-03	licences: Oscar64 GPL-3.0, Corescape GPL-3.0, Tony MIT, Tetris C64 MIT (README), SquareDoom none, CadaverSpriteMultiplexer GPL-3.0, gridrunner none, CROSS-LIB README terms permit non-commercial use only (the 'zlib-style' label is the document's reading)
+GDEV-143	reference	any	ref:GH-REPOS:part 4 repositories ; ref:CSDB:263889	2026-12-03	part 4 links answer; names, authors and years of the CSDb pages 263889, 263980, 264448, 263307, 264787, 264654, 244980, 113522 match; licences: MIT (c64cast, Ultimate64BBS, ultinet, MultiRogueLike), GPL-3.0 (Teletext64U, WiC64-Ultimate), AGPL-3.0 (sidwire), LGPL-2.1 (super-reu), none stated for the rest; release dates and technique descriptions not re-read
+GDEV-144	unverified	any		2026-12-03	frame rates, counts and feature lists quoted from project READMEs in part 1 (Doom 0.83-50.1 fps, 78 of 179 functions untested, 121 scenes) are taken over from earlier reading: not verified

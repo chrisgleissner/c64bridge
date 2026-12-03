@@ -1,43 +1,50 @@
 # Crash record, version 1
 
-Contract for a game that wants `c64_debug` op `diagnose` to explain a crash on hardware (Ultimate 64, C64 Ultimate, U2 family). The hardware REST API cannot read the CPU registers, so the game records its own crash in a 16-byte block. `diagnose` pauses the machine, reads memory, decodes the block and resumes the machine. On VICE, `diagnose` reads the registers directly and does not need the block.
+Contract for a game that wants `c64_debug` op `diagnose` to explain a crash on hardware (Ultimate 64, C64 Ultimate, U2 family). The Ultimate REST API has no call that reads the CPU registers, so the game records its own crash in a 16-byte block. <!-- A:GDEV-551 -->
+On the c64u and u2 backends `diagnose` pauses the machine, reads the memory outside `$D000-$DFFF`, decodes the block and resumes the machine. <!-- A:GDEV-552 -->
+On VICE, `diagnose` reads the registers directly and does not need the block. <!-- A:GDEV-553 -->
 
 ## Block
 
-The game exports the label `crash_record`. The block must be in RAM below `$D000` or above `$DFFF` that a reset does not clear (for example `$CFF0`; the KERNAL clears `$0002-$0101` and `$0200-$03FF`).
+The game exports the label `crash_record`. The block must be in RAM below `$D000` or above `$DFFF`, and all 16 bytes on one side of that range; `diagnose` rejects an address that touches `$D000-$DFFF` or that leaves fewer than 16 bytes below `$10000`. <!-- A:GDEV-554 -->
+Place it where a reset does not clear it, for example `$CFF0`: the KERNAL RAM test at reset clears `$0002-$0101` and `$0200-$03FF` and restores the bytes it tests above them. <!-- A:GDEV-555 -->
+Whether `machine:reset` clears RAM on an Ultimate is not verified. The Ultimate 64 firmware overwrites all 64 KB when it starts and for the menu item Clear Memory, and the code path of a C64 reset does not call that function (source). <!-- A:GDEV-556 -->
 
 | Offset | Content |
 |---|---|
-| 0, 1 | Magic `$C6 $52`. Written last, so that a half-written block is not decoded. |
-| 2 | Reason: 0 none, 1 BRK, 2 NMI, 3 watchdog |
-| 3, 4, 5 | A, X, Y at the interrupt |
-| 6 | SP before the interrupt |
-| 7 | P (processor status) |
-| 8, 9 | PC, low and high byte. BRK: the address of the BRK opcode. NMI and watchdog: the interrupted address. |
-| 10 | `$01` |
-| 11, 12 | `th_frame`, low and high byte (frame counter) |
-| 13-15 | Reserved, 0 |
+| 0, 1 | Magic `$C6 $52`. Written last, so that a half-written block is not decoded. | <!-- A:GDEV-557 -->
+| 2 | Reason: 0 none, 1 BRK, 2 NMI, 3 watchdog | <!-- A:GDEV-558 -->
+| 3, 4, 5 | A, X, Y at the interrupt | <!-- A:GDEV-559 -->
+| 6 | SP before the interrupt | <!-- A:GDEV-560 -->
+| 7 | P (processor status) | <!-- A:GDEV-561 -->
+| 8, 9 | PC, low and high byte. BRK: the address of the BRK opcode. NMI and watchdog: the interrupted address. | <!-- A:GDEV-562 -->
+| 10 | `$01` | <!-- A:GDEV-563 -->
+| 11, 12 | `th_frame`, low and high byte (frame counter) | <!-- A:GDEV-564 -->
+| 13-15 | Reserved, 0 | <!-- A:GDEV-565 -->
 
 ## Handlers
 
-- BRK: the KERNAL IRQ routine pushes A, X and Y and jumps through `$0316`. The stack from the top is Y, X, A, P, PC low, PC high. The pushed PC is the BRK address plus 2.
-- NMI: the KERNAL jumps through `$0318` with A, X and Y live. The stack from the top is P, PC low, PC high.
-- Watchdog: the frame interrupt compares the label `cr_heartbeat` with its value at the previous frame. The main loop increments it. After 100 frames without a change the interrupt stores the interrupted PC with reason 3.
-- After recording, each handler halts (`sei`, then a jump to itself), so the block and the machine state stay as they were.
+- BRK: the KERNAL IRQ routine pushes A, X and Y and jumps through `$0316` when the break flag is set in the pushed P (KERNAL-03 and KERNAL-02 at `$FF48`). The stack from the top is Y, X, A, P, PC low, PC high. The pushed PC is the BRK address plus 2. <!-- A:GDEV-566 -->
+- NMI: the KERNAL jumps through `$0318` with A, X and Y live. The stack from the top is P, PC low, PC high. <!-- A:GDEV-567 -->
+- Watchdog: the frame interrupt compares the label `cr_heartbeat` with its value at the previous frame. The main loop increments it. After 100 frames without a change the interrupt stores the interrupted PC with reason 3. <!-- A:GDEV-568 -->
+- After recording, each handler halts (`sei`, then a jump to itself), so the block and the machine state stay as they were. `sei` does not mask an NMI: an NMI that arrives afterwards (for example the RESTORE key) runs the NMI handler again and overwrites the record with reason 2. <!-- A:GDEV-569 -->
 
-The block is not cleared at start, so that it survives a reset and is read after one. Write 16 zero bytes to `crash_record` before a new run, or an old record is reported.
+The block is not cleared at start, so that it can be read after a reset. Write 16 zero bytes to `crash_record` before a new run, or an old record is reported. <!-- A:GDEV-570 -->
 
 ## Use
 
-1. Assemble the program and run it, for example with `c64_program` op `upload_run_asm`. This loads the labels, so `crash_record` is known. Otherwise pass `crashRecord` with its address.
-2. After a crash, execute `c64_debug` with `op: "diagnose"`. Optional: `codeRange`, `stackDepth`, `crashRecord`.
-3. Verdicts: `recorded_crash` (the block holds a crash; `crashRecord.reason` says which), `no_record` (magic missing or reason 0; the notes say which), `jam`, `pc_outside_code` or `stack_low` (the recorded PC and SP give these).
+1. Assemble the program and run it, for example with `c64_program` op `upload_run_asm`. This loads the labels, so `crash_record` is known. Otherwise pass `crashRecord` with its address (a label or an address). <!-- A:GDEV-571 -->
+2. After a crash, execute `c64_debug` with `op: "diagnose"`. Optional: `codeRange` (`start`, `end`), `stackDepth` (2 to 64, default 16), `crashRecord`. <!-- A:GDEV-572 -->
+3. Verdicts on hardware: `recorded_crash` (the block holds a crash; `crashRecord.reason` says which), `no_record` (magic missing or reason 0; the notes say which; also returned when no `crashRecord` address is known), `jam`, `pc_outside_code` or `stack_low` (the recorded PC and SP give these). <!-- A:GDEV-573 -->
+`stuck_pc` and `running` are VICE verdicts. <!-- A:GDEV-574 -->
 
-The report lists registers from the block, the symbolised PC, the stack as return addresses, `$01` from the block and the vectors. Hardware has no instruction history. The I/O area `$D000-$DFFF` is not read, because a read of a CIA or VIC register can acknowledge an interrupt.
+The report lists registers from the block, the symbolised PC, the stack as return addresses, `$01` from the block and the vectors. Hardware has no instruction history. <!-- A:GDEV-575 -->
+The I/O area `$D000-$DFFF` is not read, because a read of a CIA or VIC register can acknowledge an interrupt. <!-- A:GDEV-576 -->
 
 ## Fixture
 
-The listing below implements the contract. It assembles with the built-in assembler and 64tass to the same bytes. `demo_mode` selects the demonstration: write 1 to execute a BRK, or 3 to stop incrementing `cr_heartbeat`.
+The listing below implements the contract. It assembles with the built-in assembler and 64tass to the same bytes. `demo_mode` selects the demonstration: write 1 to execute a BRK, or 3 to stop incrementing `cr_heartbeat`. <!-- A:GDEV-577 -->
+The listing uses the labels `crash_record` = `$CFF0`, `th_frame` = `$CFE0`, `cr_heartbeat` = `$CFE2` and `demo_mode` = `$CFE5`, and starts at `$C000`. <!-- A:GDEV-578 -->
 
 ```
 ; Crash record fixture, version 1 (roadmap section 3.1, c64://gamedev/crash-record).

@@ -8,16 +8,18 @@ Code recipes are in the resources named in the task table below; Ultimate-only f
 Default MODERN. Switch to AUTHENTIC if the request says authentic, stock, real C64, original hardware, VICE-compatible, cartridge/disk release for any C64, or "no turbo/REU".
 State the chosen target in your first reply.
 
-| | MODERN (C64U, Ultimate 64, Elite II) | AUTHENTIC (stock C64, VICE) |
+| | MODERN (C64U and the Ultimate 64 family: U64, Elite, Elite II) | AUTHENTIC (stock C64, VICE) |
 |---|---|---|
-| CPU | turbo through `$D031` only when `Turbo Control` is the registers mode or `TurboEnable Bit`; probe, never assume (techniques section 10) | 1 MHz, count cycles |
-| RAM | 64 KB + REU of 128 KB to 16 MB when `RAM Expansion Unit` = `Enabled` | 64 KB (+ REU only if asked) |
-| Loading | PRG, D64, CRT, UCI file load, REU preload | PRG/D64/CRT, KERNAL or fastloader |
-| SID | one SID at `$D400` until a `.cfg` places more (`c64://ultimate/multisid`) | one SID at `$D400` |
-| Extras | UCI, runtime palette, Upic (software hi-colour) | none |
+| CPU | turbo through `$D031` when `Turbo Control` is the registers mode (`U64 Turbo Registers` on the Ultimate 64, `C64U Turbo Registers` on the C64 Ultimate) or `TurboEnable Bit`; the item exists in the U64-family firmware only; probe, never assume (techniques section 10) | 1 MHz, count cycles | <!-- A:GDEV-544 -->
+| RAM | 64 KB + REU of 128 KB to 16 MB when `RAM Expansion Unit` = `Enabled` (item `REU Size`) | 64 KB (+ REU only if asked) | <!-- A:GDEV-545 -->
+| Loading | PRG, D64, CRT, UCI file load, REU preload (`REU Preload` = `Enabled`) | PRG/D64/CRT, KERNAL or fastloader | <!-- A:GDEV-546 -->
+| SID | one SID at `$D400`; further SIDs need address settings such as `SID Socket 1 Address` and `UltiSID 1 Address` (`c64://ultimate/multisid`) | one SID at `$D400` | <!-- A:GDEV-547 -->
+| Extras | UCI, runtime palette and Upic (software hi-colour) | none | <!-- A:GDEV-548 -->
 | Forbidden | assuming any feature without detection and fallback message | `$D030/$D031`, UCI, REU, SIDs above `$D400`, turbo-timed loops |
 | Test | VICE (logic, REU only) then hardware | VICE `x64sc`, then hardware at 1 MHz |
-A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17,783 cycles per PAL frame (`c64://gamedev/architecture` section 3) and 15,219 on NTSC (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20), one SID, no REU (levels from disk or RAM, `c64://gamedev/architecture` template A or D), 1 MHz timing, test in VICE.
+A U2 family cartridge (U2, U2+, U2+L) is not a MODERN target: it has no `Turbo Control` item and no U64 palette or SID settings, because the firmware code for them (`u64_config.cc`) is built only for the U64 family. <!-- A:GDEV-549 -->
+The firmware code for UCI and the REU is built for the U2 family and the U64 family alike; whether a given cartridge has the hardware for a REU is not verified here, so check `c64://ultimate/hardware` and `c64://ultimate/uci` for the device before using them. <!-- A:GDEV-550 -->
+A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17,783 cycles per PAL frame (`c64://gamedev/architecture` section 3) and 15,219 on NTSC (both measured at 1 MHz on an Ultimate 64 Elite, firmware 3.15a; a stock C64 was not measured), one SID, no REU (levels from disk or RAM, `c64://gamedev/architecture` template A or D), 1 MHz timing, test in VICE. <!-- A:GDEV-514 -->
 
 ## Reading plan (in order; stop when you have enough)
 | Game type | Read |
@@ -50,16 +52,16 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | Explaining a crash on hardware (`c64_debug diagnose`) | `c64://gamedev/crash-record` |
 | A complete working game to copy from: project manifest, two-zone sprite split, frame loop, music, scenarios | `c64://gamedev/exemplar` |
 
-## Resource table (KB, bytes/1000)
+## Resource table (KB, bytes/1000 of the served text, approximate)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 8.9 |
-| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 13.8 |
+| `c64://gamedev/index` | this page | 9.7 |
+| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 15.9 |
 | `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 28.2 |
 | `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 18.3 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 13.4 |
-| `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 6.7 |
-| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 4.4 |
+| `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 7.8 |
+| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 10.9 |
 | `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 12.2 |
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 29.2 |
 | `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 14.7 |
