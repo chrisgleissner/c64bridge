@@ -778,7 +778,7 @@ Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the
 
 #### c64_test
 
-Grouped entry point for test scenarios.
+Test scenarios; mode: auto|exact|tolerance.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |

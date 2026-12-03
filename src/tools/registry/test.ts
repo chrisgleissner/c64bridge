@@ -801,7 +801,7 @@ export const testModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_test",
-      description: "Grouped entry point for test scenarios.",
+      description: "Test scenarios; mode: auto|exact|tolerance.",
       summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",

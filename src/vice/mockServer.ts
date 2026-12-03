@@ -278,6 +278,8 @@ export class ViceMockServer {
     const checkpoint = this.checkpoints.get(id);
     if (!checkpoint || !this.running || !checkpoint.enabled) return false;
     checkpoint.hitCount += 1;
+    // An execution checkpoint is hit when the CPU is about to execute its start address, so VICE reports that PC.
+    if (checkpoint.execute) this.registerValues.set(REG_PC, checkpoint.start);
     const info = this.encodeCheckpoint(checkpoint, true);
     for (const socket of this.sockets) socket.write(buildResponse(0x11, UNSOLICITED, info));
     if (checkpoint.temporary) this.checkpoints.delete(id);

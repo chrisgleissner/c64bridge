@@ -4404,7 +4404,7 @@
     {
       "name": "c64_test",
       "title": "Run, record, replay and fuzz frame-synced tests.",
-      "description": "Grouped entry point for test scenarios.",
+      "description": "Test scenarios; mode: auto|exact|tolerance.",
       "inputSchema": {
         "type": "object",
         "properties": {
