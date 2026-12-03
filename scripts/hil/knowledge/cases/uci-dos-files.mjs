@@ -113,7 +113,7 @@ export default {
       const last = /differ \(first \d+, last (\d+)\)/.exec(results[root].w600);
       ctx.check(`${root}: the 600-byte write is wrong only in bytes 0-511`, last !== null && Number(last[1]) < 512, results[root].w600, "UCI-115b");
     }
-    const temp = usable.find((r) => /^temp$/i.test(r));
+    const temp = usable.find((r) => /^\/?temp$/i.test(r));
     if (temp) ctx.check(`${temp}: the RAM disk stores the 600-byte and 2 x 508-byte writes intact`, /identical$/.test(results[temp].w600) && /identical$/.test(results[temp].w508), `${results[temp].w600}; ${results[temp].w508}`, "UCI-116");
     else ctx.check("the RAM disk /Temp is writable", false, `writable: ${usable.join(", ") || "none"}`, "UCI-116");
     if (!usb.length) ctx.check("a USB drive is writable", false, `writable: ${usable.join(", ") || "none"}`, ["UCI-118", "UCI-115b"]);
