@@ -520,7 +520,9 @@ test("upload_run_basic handles firmware failure", async () => {
 test("upload_run_basic verify true annotates metadata", async () => {
   const originalMax = process.env.C64BRIDGE_POLL_MAX_MS;
   const originalInterval = process.env.C64BRIDGE_POLL_INTERVAL_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "30";
+  // The RUN output appears at the third screen read; the poll loop stops there. A window far above that
+  // keeps the result independent of scheduling under full-suite load (issue #270: 30 ms failed once).
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   process.env.C64BRIDGE_POLL_INTERVAL_MS = "1";
 
   try {
