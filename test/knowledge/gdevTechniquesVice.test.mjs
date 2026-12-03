@@ -8,7 +8,7 @@ const doc = readDoc("techniques.md");
 
 const TIMERS = `
 tmp = $fb
-cnt = $fc
+cnt = $02                 ; outside tmp..tmp+3 ($fb-$fe), which readt overwrites
 startt: lda #$ff          ; CIA 2 timers A and B chained: a 32-bit down counter of cycles
         sta $dd04
         sta $dd05
