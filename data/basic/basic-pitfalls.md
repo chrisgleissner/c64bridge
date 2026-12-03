@@ -27,6 +27,7 @@ This line prints `HELLO:PRINT 2`; the second `PRINT` is never run.
 ## Line Length Limits
 
 **Problem:** The screen editor takes one logical line of at most 80 characters (2 physical screen lines). Characters typed beyond the 80th start a new logical line, so a longer statement is split and gives an error such as `?SYNTAX ERROR`. <!-- A:BAS-032 -->
+The limit applies to typed input only. A program sent to `upload_run_basic` is tokenized on the host and stored directly, so the 80-character limit is not enforced there; the tool also does not expand keyword abbreviations (only `?`). <!-- A:BAS-063 -->
 
 **Solution:** Break long statements across multiple numbered lines.
 
@@ -116,7 +117,7 @@ A name that contains a keyword, such as `TOTAL` (contains `TO`) or `SCORE` (cont
 30 PRINT A=1  :REM PRINTS 0 (FALSE), THOUGH A PRINTS AS 1
 ```
 
-A single sum such as `0.1+0.1+0.1=0.3` can still compare true, because the comparison works on the rounded values.
+A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additions happen to give exactly the stored value of 0.3. The comparison itself is exact (exponent and all four mantissa bytes), not tolerant.
 
 **Solution:** Use integer arithmetic when exact values are required, or compare against a small tolerance.
 
@@ -232,7 +233,7 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true, because the compa
 
 ## Summary
 
-- **Close quotes** and watch line lengths (80 chars).
+- **Close quotes** and watch line lengths (80 characters when typed at the keyboard).
 - **Use unique variable prefixes** (first 2 chars matter).
 - **Dimension arrays explicitly** and remember 0-indexing.
 - **DATA contents are not tokenized**; keywords in DATA read back as text.

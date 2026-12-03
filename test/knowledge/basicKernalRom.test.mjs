@@ -428,3 +428,24 @@ knowledgeTest(["BAS-004", "BAS-002", "BAS-003", "BAS-005"], "C64 Bridge basicToP
   assert.doesNotThrow(() => basicToPrg("63999 REM"));
   assert.deepEqual([...basicToPrg("10 PRINT 1\n20")], [0x01, 0x08, 0x09, 0x08, 0x0a, 0x00, 0x99, 0x20, 0x31, 0x00, 0x00, 0x00], "a bare line number stores nothing");
 });
+
+// Oracle: the ROM keyword table (token $CB = GO, $99 = PRINT, $CA = MID$; abbreviations exist only in the screen editor's
+// tokenizer, ROM $A582) and the ROM statement dispatch (tokens $80-$A2 only). The line length limit is the INLIN buffer.
+knowledgeTest(["BAS-063"], "upload_run_basic tokenization expands only '?', no SHIFT abbreviations, and has no 80-character line limit", async () => {
+  const { basicToPrg } = await import("../../src/tools/translation/basicTokenizer.js");
+  const body = (src) => [...basicToPrg(src)].slice(6, -3); // after load address, link, line number; before NUL and end link
+  assert.deepEqual(body("10 ?1"), [0x99, 0x31], "? is PRINT");
+  assert.deepEqual(body("10 GO20"), [0xcb, 0x32, 0x30], "gO is the full keyword GO ($CB), not GOTO ($89)");
+  assert.deepEqual(body("10 PO53280,1").slice(0, 2), [0x50, 0x4f], "pO is not POKE ($97) here");
+  const long = `10 PRINT "${"A".repeat(120)}"`;
+  assert.equal(body(long).length, 1 + 1 + 1 + 120 + 1, "PRINT token, space, and the 122-character string stored whole in a 135-character source line");
+});
+
+knowledgeTest(["BAS-064"], "BASIC V2 has no MID$ assignment statement: MID$ is a function token outside the statement dispatch", () => {
+  const b = facts.basic;
+  const mid = b.keywords.find((k) => k.name === "MID$");
+  assert.equal(mid.token, "$CA");
+  assert.ok(parseInt(mid.token.slice(1), 16) > Math.max(...b.statementDispatch.map((s) => parseInt(s.token.slice(1), 16))), "MID$ token is above the last statement token");
+  assert.ok(!b.statementDispatch.some((s) => s.name === "MID$"));
+  assert.ok(!/overwrite via `MID\$`/.test(read("data/basic/basic-spec.md")));
+});

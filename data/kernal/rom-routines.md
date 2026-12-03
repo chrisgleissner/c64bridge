@@ -21,7 +21,7 @@ Entries and tables are checked against the ROM; names and functions follow the s
 | `$E12A` | 57642 | SYS | Perform SYS; register save/restore | — | Uses `$030C–$030F` | Stores back post‑RTS | JSR target from SYS |
 | `$E156` | 57686 | SAVE (BASIC) | Prepare range; call KERNAL SAVE | — | Uses `$002B/$002D` | — | Can save arbitrary by ptr tweak |
 | `$E165` | 57701 | VERIFY (BASIC) | Set verify flag then LOAD | — | — | — | Falls through LOAD |
-| `$E168` | 57704 | LOAD (BASIC) | Prepare start; call KERNAL LOAD | — | Adjusts BASIC links | — | Retains variables; relinks |
+| `$E168` | 57704 | LOAD (BASIC) | Prepare start; call KERNAL LOAD | — | Adjusts BASIC links | — | Direct mode: sets end of program and ends through `$A52A` (CLR, relink, READY), so variables are cleared; from a running program the overlay path (`$A533`, then `$A677`) keeps them |
 | `$E1BE` | 57790 | OPEN (BASIC) | BASIC OPEN → KERNAL OPEN | — | — | — | — |
 | `$E1C7` | 57799 | CLOSE (BASIC) | BASIC CLOSE → KERNAL CLOSE | — | — | — | — |
 | `$E1D4` | 57812 | Param setup L/V/S | Set filename/LFN/dev/sec | — | Prior to LOAD/SAVE/VERIFY | — | — |
@@ -60,7 +60,7 @@ Entries and tables are checked against the ROM; names and functions follow the s
 | `$E4D3` | 58579 | RS232 patch | STA $A9; LDA #$01; STA $AB; RTS | — | Called by JMP from $EF94 | — | 901227-03 only; $AA bytes in 901227-02 |
 | `$E4DA` | 58586 | Color RAM clr | Store the current text colour in colour RAM at ($F3),Y | — | Y=column; `$0286` | — | Called by `$E9FF`. 901227-03 stores `$0286` (current text colour); 901227-02 stores `$D021` (background colour) |
 | `$E4E0` | 58592 | Tape pause | Pause after FOUND; auto‑continue | — | Cassette find | — | Same bytes in 901227-02 |
-| `$E4EC` | 58604 | PAL baud tbl | PAL RS‑232 prescalers | — | — | — | Matches NTSC at `$FEC2` |
+| `$E4EC` | 58604 | PAL baud tbl | PAL RS‑232 prescalers | — | — | — | Same layout as the NTSC table at `$FEC2` (10 words), different values |
 
 ## Screen editor ($E500-$EA24) <!-- A:KRN-022 -->
 
@@ -97,7 +97,7 @@ $E500-$E50A are targets of the jump table entries IOBASE, SCREEN and PLOT.
 | `$E9E0` | 59872 | Set color ptr | Temp color pointer for scrolling | — | — | `$00AE/$00AF` | — |
 | `$E9F0` | 59888 | Set line start | Pointer to start of line by X | X=line# | — | `$00D1/$00D2` | — |
 | `$E9FF` | 59903 | Clear line | Clear screen line & color | — | — | — | Uses `$E4DA` patch |
-| `$EA13` | 59923 | Blink & color | Cursor blink timer & color RAM base | — | — | — | — |
+| `$EA13` | 59923 | Put char & colour | Store A (screen code) and X (colour) at the cursor and reset the blink counter `$CD`; same contract as `$EA1C` plus blink reset | — | — | — | — |
 | `$EA1C` | 59932 | Store to screen | Store A to screen, X to color | A=char,X=color | `$00D1`/`$00F3` set | — | — |
 | `$EA24` | 59940 | Sync color ptr | Sync color ptr to screen line | — | `$00D1` | `$00F3` | — |
 
@@ -165,7 +165,7 @@ The default IRQ at $EA31 calls UDTIM (jump table $FFEA) once per interrupt. CIA1
 | Address | Decimal | Name | Function | Args | Input | Output | Notes |
 |:--------|:--------|:-----|:---------|:-----|:------|:-------|:------|
 | `$F0BD` | 61629 | Ctrl messages | Text: I/O ERROR, SEARCHING, … | — | — | — | High bit set on last char |
-| `$F12B` | 61739 | Print error | Print KERNAL error if direct | Y=index | Message flag `$009D` | — | — |
+| `$F12B` | 61739 | Print control message | Print KERNAL control message (index Y) if bit 7 of `$009D` is set | Y=index | Message flag `$009D` | — | — |
 | `$F13E` | 61758 | **GETIN** | Get next char | — | Device selected | A=byte | Keyboard: next key from the queue, A=0 if none. Via vector `$032A` | <!-- A:KRN-013 -->
 | `$F157` | 61783 | **CHRIN** | Read from current input | — | After CHKIN | A=byte | Keyboard path does line read | <!-- A:KRN-013 -->
 | `$F1CA` | 61898 | **CHROUT** | Output to current device | A=byte | After CHKOUT | — | Screen handler at `$E716` | <!-- A:KRN-013 -->
@@ -215,7 +215,7 @@ The default IRQ at $EA31 calls UDTIM (jump table $FFEA) once per interrupt. CIA1
 | `$FB8E` | 64398 | Tape: addr→172 | Copy save/load address to `$00AC` | — | — | — | — |
 | `$FB97` | 64407 | Tape: reset counters | For new byte R/W | — | — | — | — |
 | `$FBA6` | 64422 | Tape: toggle out | Toggle 6510 port bit 3 for data | — | — | — | `$0001`.3 |
-| `$FBC8` | 64456 | Tape: write IRQ 2 | Cassette write (part 2) | — | IRQ | — | — |
+| `$FBC8` | 64456 | Tape: write routine (part) | Cassette write code before write IRQ 2 (the IRQ vector table at `$FD9B` names `$FBCD`); name not verified | — | IRQ | — | — |
 | `$FC6A` | 64618 | Tape: write IRQ 1 | Cassette write (part 1) | — | IRQ | — | — |
 | `$FC93` | 64659 | IRQ restore | Restore default IRQ; stop motor | — | — | — | Re‑enable 60 Hz IRQ |
 | `$FCB8` | 64696 | Tape I/O end | Terminate cassette I/O | — | — | — | RTS from IRQ |

@@ -18,7 +18,7 @@ Each program consists of linked line records beginning at `$0801`, and executes 
 | **ARYTAB** | `$002F–0030` | Start of array storage |
 | **STREND** | `$0031–0032` | End of arrays (+1) |
 | **FRETOP** | `$0033–0034` | Bottom of string storage |
-| **MEMSIZ** | `$0037–0038` | Highest BASIC RAM address |
+| **MEMSIZ** | `$0037–0038` | Address above the highest BASIC RAM byte (`$A000` after power-up) |
 
 Scalar variables start at `VARTAB`, directly after the program text, and arrays start at `ARYTAB`. Both grow upward. Strings grow downward from `MEMSIZ`, which holds `$A000` after power-up. <!-- A:BAS-040 -->
 `ARYTAB` follows the scalar variables. Creating a new scalar after arrays exist moves the arrays up by 7 bytes. <!-- A:BAS-006 -->
@@ -60,12 +60,12 @@ The first two bytes encode the name and type; the remaining five bytes store the
 
 #### Name Encoding
 
-- Only the first two characters are significant (`CO` and `COCOS` are the same variable). <!-- A:BAS-010 -->
+- Only the first two characters are significant (`CO` and `COUNT` are the same variable). <!-- A:BAS-010 -->
 - Letters A–Z, digits 0–9; must start with a letter.
 - Case-insensitive; stored uppercase.
 - The type suffix distinguishes variants (`A`, `A%`, `A$`).
 - `ST`, `TI` and `TI$` are reserved. A name that contains a keyword (for example `TOTAL`, which contains `TO`) gives `?SYNTAX ERROR`. <!-- A:BAS-011 -->
-- A name can be as long as the 80-character line allows.
+- When typed at the keyboard, a name can be as long as the 80-character line allows.
 
 **Example collision:**
 
@@ -218,7 +218,8 @@ statement =
   "READ" , varlist | "RESTORE" | "DATA" , datalist |
   "POKE" , expr , "," , expr |
   "WAIT" , expr , "," , expr , [ "," , expr ] |
-  "SYS" , expr | var , "=" , expr |
+  "SYS" , expr | [ "LET" ] , var , "=" , expr |
+  "DIM" , var , "(" , expr , { "," , expr } , ")" , { "," , var , "(" , expr , { "," , expr } , ")" } |
   "RUN" , [ lineno ] | "STOP" | "END" | "CONT" |
   "LIST" , [ listRange ] | "NEW" | "CLR" ;
 
@@ -277,6 +278,7 @@ Constants: `π`, `TI`, `TI$`.
 ## 7. Keywords and Abbreviations (BASIC V2) <!-- A:BAS-018 -->
 
 The table lists the 68 keywords that are not operators, in token order. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no abbreviation. `?` is accepted as `PRINT`.
+Abbreviations are a property of keyboard input (typed into the screen editor, which includes `c64_input` and the keyboard feed of VICE). `upload_run_basic` tokenizes on the host and expands only `?`; `gO20` becomes the keyword `GO` (token `$CB`) followed by 20, which is a syntax error at run time because GO needs TO, and `sT` becomes the variable `ST`. In programs sent to `upload_run_basic`, write every keyword in full. <!-- A:BAS-063 -->
 
 | Hex | Keyword | Abbrev. | Keystroke | Description |
 |------|----------|----------|------------|-------------|
@@ -355,7 +357,7 @@ The table lists the 68 keywords that are not operators, in token order. In `Abbr
 
 | Name | Meaning | Typical Range |
 |------|----------|----------------|
-| `PI` | 3.14159265 | Constant (π character, token `$FF`) | <!-- A:BAS-020 -->
+| `π` | 3.14159265 | Constant (π character, token `$FF`) | <!-- A:BAS-020 -->
 | `ST` | I/O status byte | Serial bus: bit 6 = end of file, bit 7 = device not present; other devices use other bits | <!-- A:BAS-020 -->
 | `TI` | System tick counter | 1/60 s resolution (about 60 ticks per second) | <!-- A:BAS-020 A:KRN-001 -->
 | `TI$` | Time string | "hhmmss" | <!-- A:BAS-020 -->
@@ -411,14 +413,14 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 - Heap grows downward; garbage collection runs when it is exhausted and on `FRE()`.
 - Avoid `A$=A$+B$` in loops; prefer `PRINT A$;B$`.
-- Reuse string vars; overwrite via `MID$` instead of reallocating.
+- BASIC V2 has no `MID$(A$,p,n)=...` assignment (that is BASIC 4 and 7); to change part of a string, build a new string with `LEFT$`, `MID$` and `RIGHT$`. <!-- A:BAS-064 -->
 - Use `CLR` to reclaim heap; `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
 
 ### 10.6 Control Flow
 
 - Prefer `FOR…NEXT` to manual `GOTO` loops.
 - Keep `IF` expressions short; parser re-evaluates every branch.
-- Combine short statements with `:`, within the 80-character line limit.
+- Combine short statements with `:`. A line typed at the keyboard is limited to 80 characters; a program sent to `upload_run_basic` has no such limit. <!-- A:BAS-063 -->
 
 ### 10.7 Program Structure & I/O
 
@@ -433,7 +435,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 - Each scalar = 7 B; an array stores a header of 5 + 2 bytes per dimension followed by its elements. <!-- A:BAS-013 -->
 - Pack short related statements on one line.
-- Use abbreviations (`?`, `gO`, `sT`) to stay within 80 chars.
+- Write keywords in full. Abbreviations save characters only when typed at the keyboard (see section 7); `upload_run_basic` expands only `?` and has no 80-character limit. <!-- A:BAS-063 -->
 - Call `CLR` to drop unused variables.
 
 ### 10.9 Summary
@@ -460,7 +462,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 
   ```basic
   POKE1024+X+40*Y,CHR
-  POKE55296+X+40*Y,COLOR
+  POKE55296+X+40*Y,CL
   ```
 
 - Redraw only modified cells; update deltas, not full screen.
@@ -533,14 +535,19 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 10 T0=TI:GETK$
 20 GOSUB1000:REM LOGIC
 30 GOSUB2000:REM DRAW
-40 IF TI-T0<2 THEN GOTO40
+40 IF TI-T0<2 THEN GOTO40:REM BLOCKS UNTIL 2 JIFFIES HAVE PASSED
 50 GOTO10
 ```
 
-→ adds frame pacing only if motion needs slowing.
+→ this skeleton waits in line 40 until two jiffies (about 33 ms) have passed since line 10, so it caps the loop at 30 passes per second and does not run the logic in between. For gating without blocking, use `IF TI-T0>=2 THEN T0=TI:GOSUB 1000` from section 11.4. Use the blocking form only when motion needs slowing.
 
 ### 11.10 Summary
 
 Efficient BASIC games minimise interpreter overhead.  
 Use `POKE/PEEK` for graphics and input, delta redraw for movement, fixed-step gating only when required, and pre-allocated variables for state.  
 Result: smooth, responsive gameplay within BASIC’s limits.
+
+### 11.11 Bundled Examples
+
+`data/basic/examples/audio/*.bas` use register values for the PAL clock (985248 Hz; NTSC plays about 4 % higher): frequency = value * 985248 / 2^24, low byte at `$D400` (54272) and high byte at `$D401` (54273). <!-- A:BAS-065 -->
+`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 24 rows, so the screen does not scroll. <!-- A:BAS-066 -->

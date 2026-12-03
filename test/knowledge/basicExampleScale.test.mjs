@@ -1,19 +1,67 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { knowledgeTest } from "../helpers/knowledge.mjs";
 
 // Oracle: equal temperament (A4 = 440 Hz) and the SID formula f = value * clock / 2^24 with the PAL clock 985248 Hz.
-// The example previously labelled register high bytes 30..60 as C..C; those play about 451..902 Hz, not a C major scale.
-const source = readFileSync(new URL("../../data/basic/examples/audio/c-major-scale-pleasant.bas", import.meta.url), "utf8");
+// An earlier example labelled register high bytes 30..60 as C..C; those play about 451..902 Hz, not a C major scale.
+// The melody of "Alle meine Entchen" (C D E F G G, A A A A G, F F F F E, D D D D C) is the independent oracle for the second file.
+const dir = new URL("../../data/basic/examples/audio/", import.meta.url);
 const PAL = 985248;
-const semitones = [0, 2, 4, 5, 7, 9, 11, 12];
 const c4 = 440 * 2 ** (-9 / 12);
+const SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const sequences = {
+  "c-major-scale-pleasant.bas": [..."CDEFGABC"].map((n, i) => SEMITONES[n] + (i === 7 ? 12 : 0)),
+  "alle-meine-entchen-expressive.bas": [..."CDEFGG" + "AAAAG" + "FFFFE" + "DDDDC"].map((n) => SEMITONES[n]),
+};
 
-test("c-major-scale-pleasant.bas plays C4..C5 of a major scale on PAL within 0.1 %", () => {
-  const notes = [...source.matchAll(/POKE 54272,(\d+):POKE 54273,(\d+)/g)].map((m) => (Number(m[2]) * 256 + Number(m[1])) * PAL / 2 ** 24);
-  assert.equal(notes.length, semitones.length);
-  notes.forEach((hz, i) => {
-    const expected = c4 * 2 ** (semitones[i] / 12);
-    assert.ok(Math.abs(hz / expected - 1) < 0.001, `note ${i}: ${hz.toFixed(2)} Hz, expected ${expected.toFixed(2)} Hz`);
-  });
+/** Frequencies (Hz, PAL) of every voice 1 note, in program order; POKE 54272 is the low and 54273 the high register byte. */
+const notesOf = (source) =>
+  [...source.matchAll(/POKE ?54272, ?(\d+): ?POKE ?54273, ?(\d+)/g)].map((m) => (Number(m[2]) * 256 + Number(m[1])) * PAL / 2 ** 24);
+
+knowledgeTest(["BAS-065"], "every BASIC music example plays the notes of its melody in tune on PAL within 0.1 %", () => {
+  const files = readdirSync(dir).filter((f) => f.endsWith(".bas"));
+  assert.deepEqual(files.sort(), Object.keys(sequences).sort(), "a music example without an oracle sequence must be added to this test");
+  for (const file of files) {
+    const notes = notesOf(readFileSync(new URL(file, dir), "utf8"));
+    const semitones = sequences[file];
+    assert.equal(notes.length, semitones.length, `${file}: note count`);
+    notes.forEach((hz, i) => {
+      const expected = c4 * 2 ** (semitones[i] / 12);
+      assert.ok(Math.abs(hz / expected - 1) < 0.001, `${file} note ${i}: ${hz.toFixed(2)} Hz, expected ${expected.toFixed(2)} Hz`);
+    });
+  }
+});
+
+test("the previous expressive example (high byte only, low byte 0) is detected as out of tune", () => {
+  const old = notesOf("POKE 54272,0:POKE 54273,30");
+  assert.ok(Math.abs(old[0] / c4 - 1) > 0.5, `${old[0].toFixed(1)} Hz is not C4`);
+});
+
+// Oracle: BASIC V2 TAB(n) (ROM $AAF8-$AB13) prints n - column spaces and nothing when n <= column; it never moves left.
+// The cursor starts in column 0 after CHR$(147) and each PRINT without a trailing ';' ends the row.
+knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column, within the 25-row screen", () => {
+  const src = readFileSync(new URL("../../data/basic/examples/video/wave.bas", import.meta.url), "utf8");
+  const range = /FOR X=(\d+) TO (\d+)/.exec(src);
+  const yExpr = /\n\d+ Y=([^\n]*)/.exec(src);
+  const y = yExpr[1].replace(/INT/g, "Math.floor").replace(/SIN/g, "Math.sin");
+  const printLine = /PRINT ((?:TAB\([^)]*\);)+)"\*"/.exec(src);
+  assert.ok(printLine, "PRINT line with TAB terms");
+  const tabs = [...printLine[1].matchAll(/TAB\(([^)]*)\)/g)].map((m) => m[1]);
+  const rows = Number(range[2]) - Number(range[1]) + 1;
+  assert.ok(rows <= 24, `${rows} lines of output plus the cursor row must fit the 25-row screen without scrolling`);
+  const columns = [];
+  for (let X = Number(range[1]); X <= Number(range[2]); X++) {
+    const Y = new Function("X", `return ${y};`)(X);
+    let column = 0;
+    for (const t of tabs) {
+      const n = new Function("X", "Y", `return ${t};`)(X, Y);
+      if (n > column) column = n; // TAB moves right only
+    }
+    assert.equal(column, Y, `row ${X}: star in column ${column}, intended ${Y}`);
+    assert.ok(column >= 0 && column < 40);
+    columns.push(column);
+  }
+  assert.ok(Math.max(...columns) - Math.min(...columns) >= 15, "wave amplitude");
+  assert.ok(columns.indexOf(Math.max(...columns)) < columns.indexOf(Math.min(...columns)), "crest then trough of one sine period");
 });

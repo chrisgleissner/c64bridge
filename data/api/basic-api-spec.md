@@ -38,7 +38,7 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$A19E` | 41374 | — | **ERRTAB** | BASIC error message texts | — | — | — | Indexed via vector table `$A328` |
 | `$A328` | 41768 | — | **ERRVEC** | Error message vector table | — | X=err# (in ERROR) | — | 30 pointers; the pointer for error X is at `$A326+2*X`; number 30 points to the BREAK text at `$A383` |
 | `$A364` | 41828 | — | **MSGTBL** | Misc messages (OK, ERROR, IN, READY., BREAK) | — | — | — | Zero-terminated strings; `READY.` at `$A376`, `BREAK` at `$A383` |
-| `$A38A` | 41866 | — | **FNDFOR** | Find FOR block on stack | — | Stack contains FOR frames | — | Used by NEXT/LOOP control |
+| `$A38A` | 41866 | — | **FNDFOR** | Find FOR block on stack | — | Stack contains FOR frames | — | Used by NEXT and RETURN |
 | `$A3B8` | 41912 | — | **BLTU** | Open space for new line/variable | — | Requested insert size | — | Moves text/vars; checks space |
 | `$A3FB` | 41979 | — | **GETSTK** | Check stack space | — | A=number of 2-byte entries needed | — | OUT OF MEMORY when the stack pointer is too low |
 | `$A408` | 41992 | — | **REASON** | Check free memory; GC if needed | — | Requested bytes | — | Calls GARBAG `$B526` then error |
