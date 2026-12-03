@@ -34,6 +34,7 @@
     "test:vice:soak": "node scripts/vice-soak.mjs",
     "hil": "node scripts/hil/gate.mjs",
     "hil:coverage": "node scripts/hil/run.mjs --coverage-only",
+    "hil:knowledge": "node scripts/hil/knowledge/run.mjs",
     "coverage": "node scripts/run-coverage.mjs",
     "coverage:single": "node scripts/invoke-bun.mjs scripts/run-tests.ts --coverage",
     "test:matrix": "npm run test -- --platform=c64u --target=mock && npm run test:vice:mock && npm run test:vice:device",

@@ -1,0 +1,61 @@
+// Encoding of GET /v1/machine:menu_screen (doc/c64u/c64-rest-api.md REST-076 and the 1541U API_DOC say "1000 screen
+// codes"; another session saw ASCII text on C64U 1.2.1). The case opens the Ultimate menu with the REST menu button,
+// reads machine:menu_screen, decodes it as ASCII and as screen codes, closes the menu with the button and checks that
+// machine:menu_screen answers 404 again. Upper-case letters are $41-$5A in ASCII and in the lower-case screen-code
+// set, so only lower-case letters tell the encodings apart: a mixed-case word such as "Back" or "Help" in the ASCII
+// decoding ($61-$7A) means ASCII; in screen codes those letters would be $01-$1A. The control range $00-$1F also
+// holds the menu's frame graphics, so its byte count alone proves nothing.
+export default {
+  assertions: [],
+  targets: ["u64", "c64u"],
+  description: "machine:menu_screen with the menu open: length, ASCII or screen codes, and 404 after closing",
+  timeoutMs: 60000,
+  async run(ctx) {
+    const before = await ctx.rest("GET", "/v1/machine:menu_screen");
+    ctx.check("menu closed at start", before.status === 404, `HTTP ${before.status}`);
+    if (before.status !== 404) return;
+    const press = await ctx.rest("PUT", "/v1/machine:menu_button");
+    await ctx.sleep(1500);
+    const open = await ctx.rest("GET", "/v1/machine:menu_screen");
+    const b = Buffer.from(open.bytes ?? []);
+    ctx.artifact("menu_screen.bin", b);
+    const sc = (c) => {
+      const v = c & 0x7f;
+      if (v === 0) return "@"; if (v <= 26) return String.fromCharCode(96 + v); if (v < 32) return "?";
+      if (v < 64) return String.fromCharCode(v); if (v <= 90) return String.fromCharCode(v); return "#";
+    };
+    // Layout (REST-076): 1000 character bytes (40 x 25), then 1000 colour bytes.
+    const chars = b.subarray(0, 1000), colours = b.subarray(1000);
+    const ascii = [...chars].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : ".")).join("");
+    const screen = [...chars].map(sc).join("");
+    const cols = 40;
+    // IP addresses on the menu are replaced, so the ledger carries no network details.
+    const lines = (t) => Array.from({ length: Math.ceil(t.length / cols) }, (_, i) => t.slice(i * cols, (i + 1) * cols)).filter((l) => /[A-Za-z]{3}/.test(l)).slice(0, 8).map((l) => l.replace(/\d+\.\d+\.\d+\.\d+/g, "<ip>"));
+    const count = (lo, hi) => [...chars].filter((c) => c >= lo && c <= hi).length;
+    const stats = {
+      length: b.length, contentType: open.contentType, charsAsciiLower: count(0x61, 0x7a), charsControlRange: count(0x00, 0x1f), charsHighBit: count(0x80, 0xff),
+      colourBytesDistinct: [...new Set(colours)].sort((x, y) => x - y),
+    };
+    const close = await ctx.rest("PUT", "/v1/machine:menu_button");
+    await ctx.sleep(1500);
+    let after = await ctx.rest("GET", "/v1/machine:menu_screen");
+    ctx.observe("menuButton", { open: press.status, close: close.status });
+    ctx.observe("menuScreen", { status: open.status, ...stats, asciiLines: lines(ascii), screenCodeLines: lines(screen) });
+    ctx.observe("menuScreenAfterClose", { status: after.status, text: after.text?.slice(0, 80) });
+    const mixedAscii = ascii.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
+    const mixedScreen = screen.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
+    const encoding = mixedAscii.length > mixedScreen.length ? "ASCII" : mixedScreen.length > mixedAscii.length ? "screen codes" : "undecided";
+    ctx.observe("mixedCaseWords", { ascii: [...new Set(mixedAscii)].slice(0, 10), screenCodes: [...new Set(mixedScreen)].slice(0, 10) });
+    ctx.observe("encoding", encoding);
+    ctx.expect("menuScreen", "REST-076 / API_DOC: 1000 screen codes while the menu is shown; 404 when no menu is shown");
+    ctx.check("200 with the menu open", open.status === 200, `HTTP ${open.status}`);
+    if (after.status !== 404) {
+      // Still open: one more press, and report it.
+      await ctx.rest("PUT", "/v1/machine:menu_button");
+      await ctx.sleep(1500);
+      after = await ctx.rest("GET", "/v1/machine:menu_screen");
+      ctx.check("menu closed after one press", false, `needed a second press; now HTTP ${after.status}`);
+    }
+    ctx.check("404 after closing", after.status === 404, `HTTP ${after.status}`);
+  },
+};

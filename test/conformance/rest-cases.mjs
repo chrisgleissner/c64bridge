@@ -1,0 +1,171 @@
+// Behavioural definitions of the Ultimate REST interface, shared by the device recorder
+// (scripts/hil/knowledge/cases/rest-conformance.mjs, `npm run hil:knowledge`) and the mock test
+// (test/restMockConformance.test.mjs). Each case is a list of requests; `check` holds what every firmware in
+// scope must satisfy, and the recorded responses (test/fixtures/knowledge/rest/<target>-<firmware>.json) hold what
+// one firmware answered. Requests are chosen so that they change no device state, or restore it in a later step.
+//
+// Normaliser (normaliseResponse): JSON bodies keep every field except VOLATILE_KEYS (identity and network values that
+// differ per unit) and not the byte count, which depends on the firmware's pretty-printing; binary bodies are reduced to their length plus the hex bytes when the step sets `keepBytes`;
+// other bodies to their length and the first 80 characters. A step's `dropKeys` removes state-dependent fields
+// (such as the current value of a setting) from its JSON body; `keysOnly` keeps only the structure (keys and value
+// types) of a body whose values change from call to call. Status codes and error texts are kept verbatim.
+
+export const VOLATILE_KEYS = ["unique_id", "ethernet_mac", "wifi_mac", "hostname"];
+export const SCRATCH = 0x033c; // cassette buffer; restored by the case that writes it
+const UNRESOLVABLE = "nohost.invalid"; // RFC 2606 name: the stream start fails before anything is sent
+
+const hex = (b) => Buffer.from(b).toString("hex");
+const json = (r) => r.body?.json;
+const errors = (r) => json(r)?.errors ?? [];
+
+/** @typedef {{ method: string, path: string | ((prior: any[]) => string), body?: Buffer | ((prior: any[]) => Buffer), headers?: Record<string,string>, keepBytes?: boolean, record?: boolean }} Step */
+/** @type {{ id: string, doc?: string[], steps: Step[], check?: (res: any[], assert: any) => void }[]} */
+export const REST_CASES = [
+  { id: "info", doc: ["AGENTS.md (startup probe)"], steps: [{ method: "GET", path: "/v1/info" }],
+    check: ([r], a) => { a.equal(r.status, 200); for (const k of ["product", "firmware_version", "core_version", "fpga_version"]) a.equal(typeof json(r)[k], "string", k); a.deepEqual(errors(r), []); } },
+  { id: "version", steps: [{ method: "GET", path: "/v1/version" }], check: ([r], a) => { a.equal(r.status, 200); a.equal(typeof json(r).version, "string"); } },
+  { id: "unknown-route", steps: [{ method: "GET", path: "/v1/nonexistent" }], check: ([r], a) => a.equal(r.status, 404) },
+  { id: "unknown-machine-action", steps: [{ method: "PUT", path: "/v1/machine:bogus" }], check: ([r], a) => a.equal(r.status, 404) },
+  { id: "non-api-path", steps: [{ method: "GET", path: "/nope" }], check: ([r], a) => a.equal(r.status, 404) },
+
+  // machine:readmem (route_machine.cc readmem): parameter checks, limits, I/O reads through DMA.
+  { id: "readmem-length-zero", steps: [{ method: "GET", path: "/v1/machine:readmem?address=0400&length=0" }], check: ([r], a) => { a.equal(r.status, 400); a.deepEqual(errors(r), ["Invalid length"]); } },
+  { id: "readmem-length-over-64k", steps: [{ method: "GET", path: "/v1/machine:readmem?address=0000&length=65537" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "readmem-past-ffff", steps: [{ method: "GET", path: "/v1/machine:readmem?address=FF00&length=512" }], check: ([r], a) => { a.equal(r.status, 400); a.deepEqual(errors(r), ["Memory read exceeds location $FFFF"]); } },
+  { id: "readmem-invalid-address", steps: [{ method: "GET", path: "/v1/machine:readmem?address=XYZ&length=1" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "readmem-missing-address", steps: [{ method: "GET", path: "/v1/machine:readmem?length=1" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "readmem-default-length", steps: [{ method: "GET", path: "/v1/machine:readmem?address=0400" }], check: ([r], a) => a.equal(r.status, 200) },
+  { id: "readmem-full-64k", steps: [{ method: "GET", path: "/v1/machine:readmem?address=0000&length=65536" }], check: ([r], a) => { a.equal(r.status, 200); a.equal(r.body.length, 65536); } },
+  { id: "readmem-vic-unused", doc: ["data/ultimate/hardware.md (registers read $FF when not enabled)"], steps: [{ method: "GET", path: "/v1/machine:readmem?address=D02F&length=17", keepBytes: true }],
+    check: ([r], a) => a.equal(r.body.hex, "ff".repeat(17)) },
+  { id: "readmem-sid-write-only", steps: [{ method: "GET", path: "/v1/machine:readmem?address=D400&length=25", keepBytes: true }], check: ([r], a) => a.equal(r.status, 200) },
+
+  // machine:writemem: PUT with hex data, POST with a body; write then read back then restore.
+  { id: "writemem-readback", steps: [
+    { method: "GET", path: `/v1/machine:readmem?address=${SCRATCH.toString(16)}&length=8`, keepBytes: true, record: false },
+    { method: "PUT", path: `/v1/machine:writemem?address=${SCRATCH.toString(16)}&data=A1B2C3D4E5F60718` },
+    { method: "GET", path: `/v1/machine:readmem?address=${SCRATCH.toString(16)}&length=8`, keepBytes: true },
+    { method: "POST", path: `/v1/machine:writemem?address=${SCRATCH.toString(16)}`, body: () => Buffer.from([1, 2, 3, 4]), headers: { "Content-Type": "application/octet-stream" } },
+    { method: "GET", path: `/v1/machine:readmem?address=${SCRATCH.toString(16)}&length=8`, keepBytes: true },
+    { method: "PUT", path: (p) => `/v1/machine:writemem?address=${SCRATCH.toString(16)}&data=${p[0].body.hex}`, record: false },
+  ], check: (r, a) => { a.equal(r[1].status, 200); a.equal(r[2].body.hex, "a1b2c3d4e5f60718"); a.equal(r[3].status, 200); a.equal(r[4].body.hex, "01020304e5f60718"); } },
+  { id: "writemem-put-129-bytes", steps: [{ method: "PUT", path: `/v1/machine:writemem?address=c000&data=${"00".repeat(129)}` }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "writemem-put-past-ffff", steps: [{ method: "PUT", path: "/v1/machine:writemem?address=FFFF&data=0102" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "writemem-put-invalid-hex", steps: [{ method: "PUT", path: `/v1/machine:writemem?address=${SCRATCH.toString(16)}&data=ZZ` }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "writemem-post-past-ffff", steps: [{ method: "POST", path: "/v1/machine:writemem?address=FFF0", body: () => Buffer.alloc(32), headers: { "Content-Type": "application/octet-stream" } }], check: ([r], a) => a.equal(r.status, 400) },
+
+  // configs: category list, unknown names, invalid value, set then get then restore.
+  { id: "configs-unknown-category", steps: [{ method: "GET", path: "/v1/configs/NoSuchCategory" }], check: ([r], a) => a.equal(r.status, 404) },
+  { id: "configs-unknown-item", steps: [{ method: "GET", path: "/v1/configs/Audio%20Mixer/NoSuchItem" }] },
+  { id: "configs-invalid-value", steps: [{ method: "PUT", path: "/v1/configs/U64%20Specific%20Settings/Turbo%20Control?value=Bogus" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "configs-set-get-restore", steps: [
+    { method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Mouse%20Sensitivity", record: false },
+    { method: "PUT", path: (p) => `/v1/configs/U64%20Specific%20Settings/Mouse%20Sensitivity?value=${Number(p[0].body.json["U64 Specific Settings"]["Mouse Sensitivity"].current) === 9 ? 10 : 9}` , record: false },
+    { method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Mouse%20Sensitivity", record: false },
+    { method: "PUT", path: (p) => `/v1/configs/U64%20Specific%20Settings/Mouse%20Sensitivity?value=${p[0].body.json["U64 Specific Settings"]["Mouse Sensitivity"].current}` },
+    { method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Mouse%20Sensitivity", record: false },
+  ], check: (r, a) => {
+    const cur = (x) => x.body.json["U64 Specific Settings"]["Mouse Sensitivity"].current;
+    a.equal(r[1].status, 200); a.notEqual(String(cur(r[2])), String(cur(r[0]))); a.equal(String(cur(r[4])), String(cur(r[0])));
+  } },
+  { id: "configs-integer-out-of-range", steps: [{ method: "PUT", path: "/v1/configs/U64%20Specific%20Settings/Mouse%20Sensitivity?value=99" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "configs-item-shape", steps: [{ method: "GET", path: "/v1/configs/C64%20and%20Cartridge%20Settings/Command%20Interface", dropKeys: ["current"] }],
+    check: ([r], a) => { const it = json(r)["C64 and Cartridge Settings"]["Command Interface"]; a.equal(it.current, undefined); a.deepEqual(it.values, ["Disabled", "Enabled"]); a.equal(it.default, "Disabled"); } },
+
+  // streams (route_streams.cc): every request here is refused before a stream starts.
+  { id: "stream-start-without-ip", steps: [{ method: "PUT", path: "/v1/streams/video:start" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "stream-unknown-name", steps: [{ method: "PUT", path: `/v1/streams/screen:start?ip=${UNRESOLVABLE}` }], check: ([r], a) => a.equal(r.status, 404) },
+  { id: "stream-video-palette-1", doc: ["data/ultimate/hardware.md palette=1 (#240)"], steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&palette=1` }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "stream-video-palette-2", steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&palette=2` }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "stream-audio-palette-0", steps: [{ method: "PUT", path: `/v1/streams/audio:start?ip=${UNRESOLVABLE}&palette=0` }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "stream-unknown-parameter", steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&bogus=1` }], check: ([r], a) => a.equal(r.status, 400) },
+
+  // runners and files with names that do not exist; drives with an invalid id.
+  { id: "run-prg-missing-file", steps: [{ method: "PUT", path: "/v1/runners:run_prg?file=/nonexistent/x.prg" }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "run-crt-missing-file", steps: [{ method: "PUT", path: "/v1/runners:run_crt?file=/nonexistent/x.crt" }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "sidplay-missing-file", steps: [{ method: "PUT", path: "/v1/runners:sidplay?file=/nonexistent/x.sid" }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "file-info-missing", steps: [{ method: "GET", path: "/v1/files/%2Fnonexistent%2Fx.prg:info" }], check: ([r], a) => a.equal(r.status, 404) },
+  { id: "drive-invalid-id", steps: [{ method: "PUT", path: "/v1/drives/z:on" }], check: ([r], a) => a.equal(r.status, 400) },
+
+  // feature probes
+  { id: "machine-input-get", steps: [{ method: "GET", path: "/v1/machine:input" }] },
+  { id: "machine-menu-screen-no-menu", steps: [{ method: "GET", path: "/v1/machine:menu_screen" }] },
+  { id: "machine-debugreg-get", steps: [{ method: "GET", path: "/v1/machine:debugreg" }] },
+  { id: "machine-heap", doc: ["doc/c64u/c64-rest-api.md REST-012"], steps: [{ method: "GET", path: "/v1/machine:heap", keysOnly: true }] },
+  { id: "machine-measure", doc: ["doc/c64u/c64-rest-api.md REST-012"], steps: [{ method: "GET", path: "/v1/machine:measure" }] },
+  { id: "help-without-command", steps: [{ method: "GET", path: "/v1/help" }] },
+  { id: "help-readmem", steps: [{ method: "GET", path: "/v1/help?command=machine:readmem" }] },
+
+  // writemem parameter checks (audit ultimate-b) and the CPU port (REST-077).
+  { id: "writemem-missing-address", steps: [{ method: "PUT", path: "/v1/machine:writemem?data=00" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "writemem-empty-data", steps: [{ method: "PUT", path: "/v1/machine:writemem?address=33c&data=" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "writemem-invalid-address", steps: [{ method: "PUT", path: "/v1/machine:writemem?address=zz&data=00" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "writemem-cpu-port", doc: ["doc/c64u/c64-rest-api.md REST-077"],
+    steps: [{ method: "PUT", path: "/v1/machine:writemem?address=0001&data=37" }, { method: "GET", path: "/v1/machine:readmem?address=0000&length=2", keepBytes: true }] },
+
+  // configs names with a colon or a parent reference (TOOL-726), and an item only the C64U has (TOOL-069).
+  { id: "configs-colon-category", steps: [{ method: "GET", path: "/v1/configs/Foo%3ABar" }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "configs-dotdot-category", steps: [{ method: "GET", path: "/v1/configs/%2E%2E" }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "configs-power-on-after-power-loss", doc: ["TOOL-069"],
+    steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Power%20On%20After%20Power%20Loss", dropKeys: ["current"] }] },
+
+  // Disk image creation (route_files.cc create_*): track ranges. Files go to /Temp/_kc-scratch, which the device
+  // recorder creates and removes; the failing requests create nothing.
+  { id: "create-d64-tracks-41", doc: ["doc/c64u/c64-rest-api.md REST-121"],
+    steps: [{ method: "PUT", path: "/v1/files/Temp/_kc-scratch/t41.d64:create_d64?tracks=41&diskname=KC" },
+      { method: "GET", path: "/v1/files/Temp/_kc-scratch/t41.d64:info", dropKeys: ["date", "time"] }] },
+  { id: "create-d64-tracks-42", steps: [{ method: "PUT", path: "/v1/files/Temp/_kc-scratch/t42.d64:create_d64?tracks=42" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "create-d64-tracks-34", steps: [{ method: "PUT", path: "/v1/files/Temp/_kc-scratch/t34.d64:create_d64?tracks=34" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "create-dnp-tracks-0", steps: [{ method: "PUT", path: "/v1/files/Temp/_kc-scratch/t0.dnp:create_dnp?tracks=0" }], check: ([r], a) => a.equal(r.status, 400) },
+  { id: "create-dnp-missing-tracks", steps: [{ method: "PUT", path: "/v1/files/Temp/_kc-scratch/tn.dnp:create_dnp" }], check: ([r], a) => a.equal(r.status, 400) },
+];
+
+/** Files the create-* cases may leave in /Temp/_kc-scratch (removed by the device recorder). */
+export const CREATED_FILES = ["t41.d64", "t42.d64", "t34.d64", "t0.dnp", "tn.dnp"];
+
+// Structure of a JSON value: object keys with the shape of each value, arrays by their first element, scalars by type.
+function shape(v) {
+  if (Array.isArray(v)) return v.length ? [shape(v[0])] : [];
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shape(x)]));
+  return typeof v;
+}
+
+function stripVolatile(v, drop = VOLATILE_KEYS) {
+  if (Array.isArray(v)) return v.map((x) => stripVolatile(x, drop));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => !drop.includes(k)).map(([k, x]) => [k, stripVolatile(x, drop)]));
+  return v;
+}
+
+/** Normalised form of one response (see the header comment). */
+export function normaliseResponse(status, contentType, bytes, { keepBytes = false, dropKeys = [], keysOnly = false } = {}) {
+  const ct = (contentType ?? "").split(";")[0].trim();
+  const text = Buffer.from(bytes).toString("latin1");
+  if (ct === "application/json" || /^\s*\{/.test(text)) {
+    try {
+      const parsed = stripVolatile(JSON.parse(text), [...VOLATILE_KEYS, ...dropKeys]);
+      return { status, contentType: "application/json", json: keysOnly ? shape(parsed) : parsed };
+    } catch { /* fall through */ }
+  }
+  if (ct === "application/octet-stream") return { status, contentType: ct, length: bytes.length, ...(keepBytes ? { hex: hex(bytes) } : {}) };
+  return { status, contentType: ct, length: bytes.length, text: text.slice(0, 80) };
+}
+
+/** Run one case against `baseUrl` with fetch. Returns [{ request, status, body }] for every step. */
+export async function runRestCase(baseUrl, def, { headers = {}, timeoutMs = 15000 } = {}) {
+  const out = [];
+  for (const step of def.steps) {
+    const path = typeof step.path === "function" ? step.path(out) : step.path;
+    const body = typeof step.body === "function" ? step.body(out) : step.body;
+    const res = await fetch(`${baseUrl}${path}`, { method: step.method, headers: { ...headers, ...(step.headers ?? {}) }, body, signal: AbortSignal.timeout(timeoutMs) });
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const norm = normaliseResponse(res.status, res.headers.get("content-type"), bytes, step);
+    // A computed path depends on the device state (for example the value to restore), so it is not recorded.
+    out.push({ request: { method: step.method, path: typeof step.path === "function" ? "(computed)" : path }, record: step.record !== false, status: res.status, body: norm });
+  }
+  return out;
+}
+
+/** The recorded form of a case run: the steps marked for recording, without the `record` flag. */
+export function recordable(results) {
+  return results.filter((r) => r.record).map(({ request, body }) => ({ request, ...body }));
+}

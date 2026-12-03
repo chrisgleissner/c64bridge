@@ -653,7 +653,10 @@ test("C64Client against mock server", async (t) => {
   });
 
   await t.test("menu matrix and REST input endpoints work", async () => {
+    // The firmware serves machine:menu_screen only while the Ultimate menu is shown.
+    mock.state.menuVisible = true;
     const matrix = await client.readMenuScreen();
+    mock.state.menuVisible = false;
     assert.deepEqual(Array.from(matrix), [0x41, 0x01, 0x42, 0x02]);
     const pressed = await client.sendInputEvents({
       events: [{ kind: "keyboard", inputs: ["left_shift", "a"], transition: "press" }],

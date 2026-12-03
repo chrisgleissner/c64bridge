@@ -1,0 +1,113 @@
+// UCI detection with `Command Interface` = Disabled (data/ultimate/uci.md "Detection"; hardware.md "Detecting an
+// Ultimate and its model"; pilot audit P14 and P4): histogram of 4096 reads of $DF1D, $DF1B and $DF1C, then the
+// $D038/$D036 unlock sequence from a PRG and $DF1D afterwards. On VICE the same program shows what an emulator
+// without UCI returns. Also records the /v1/info product strings.
+import { BASIC_STUB } from "../device.mjs";
+
+const HIST = (base) => ` lda #16
+ sta $fd
+ ldy #0
+h${base}: ldx $df1d
+ inc $${base}00,x
+ bne n${base}
+ inc $${(Number(`0x${base}`) + 1).toString(16)}00,x
+n${base}: dey
+ bne h${base}
+ dec $fd
+ bne h${base}`;
+
+const program = `${BASIC_STUB}
+start: sei
+ lda #$7f
+ sta $dd0d
+ lda #0
+ sta $c7ff
+ tax
+clr: sta $c000,x
+ sta $c100,x
+ sta $c300,x
+ sta $c400,x
+ inx
+ bne clr
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ lda #$ff
+ sta $dd04
+ sta $dd05
+ sta $dd06
+ sta $dd07
+ lda #$51
+ sta $dd0f
+ lda #$11
+ sta $dd0e
+w1s: lda $dd06
+ cmp #$f0
+ bcs w1s
+ lda $df1b
+ sta $c200
+ lda $df1c
+ sta $c201
+ lda $df1e
+ sta $c202
+ lda $df1f
+ sta $c203
+${HIST("c0")}
+ lda #$ab
+ sta $d038
+ lda #$cd
+ sta $d036
+ ldx #0
+ ldy #0
+ul: dex
+ bne ul
+ dey
+ bne ul
+ lda $df1d
+ sta $c210
+ ldx #0
+ ldy #0
+ul2: dex
+ bne ul2
+ dey
+ bne ul2
+ lda $df1d
+ sta $c211
+${HIST("c3")}
+ lda #$a5
+ sta $c7ff
+hang: jmp hang
+`;
+
+const histogram = (buf) => {
+  const out = {};
+  for (let v = 0; v < 256; v++) { const n = buf[v] + 256 * buf[256 + v]; if (n) out[`$${v.toString(16).toUpperCase().padStart(2, "0")}`] = n; }
+  return out;
+};
+
+export default {
+  assertions: ["A:UCI-062", "A:UCI-063", "A:UCI-065", "A:UCI-067"],
+  targets: ["u64", "c64u", "vice"],
+  description: "$DF1D, $DF1B, $DF1C with Command Interface Disabled (4096-read histogram of $DF1D), and $DF1D after the $D038/$D036 unlock sequence written by a PRG",
+  timeoutMs: 60000,
+  async run(ctx) {
+    if (ctx.hw) {
+      const info = (await ctx.rest("GET", "/v1/info")).json;
+      ctx.observe("info", { product: info.product, firmware: info.firmware_version, core: info.core_version, fpga: info.fpga_version });
+      await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Disabled");
+    }
+    await ctx.runPrg(program);
+    await ctx.waitByte(0xc7ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 40000 });
+    const m = await ctx.readmem(0xc000, 0x500);
+    ctx.artifact("uci-off.bin", m);
+    const before = histogram(m.subarray(0, 0x200)), after = histogram(m.subarray(0x300, 0x500));
+    const h = (b) => `$${b.toString(16).toUpperCase().padStart(2, "0")}`;
+    ctx.observe("df1dHistogram4096", before);
+    ctx.observe("registersUciOff", { df1b: h(m[0x200]), df1c: h(m[0x201]), df1e: h(m[0x202]), df1f: h(m[0x203]) });
+    ctx.observe("afterUnlock", { df1dAfter0_3s: h(m[0x210]), df1dAfter0_6s: h(m[0x211]), histogram: after });
+    if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", await ctx.configGet("C64 and Cartridge Settings", "Command Interface"));
+    ctx.expect("df1dHistogram4096", "no $C9 or $49 (UCI-063: open bus when off)");
+    ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before));
+    ctx.expect("afterUnlock", "uci.md UCI-065/067: unlock by PRG not verified; recorded only");
+  },
+};
