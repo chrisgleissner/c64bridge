@@ -2,7 +2,8 @@
 // Physical knowledge cases (doc/knowledge/conventions.md section 6). Run by hand only:
 //   npm run hil:knowledge -- --target u64|c64u|vice [--case <name>]... [--repeat N] [--list] [--dry-run]
 // Takes /tmp/1541ultimate-device-locks/<target>.lock with `flock -n` for the whole run and stops if it is held.
-// Each case run appends one row to evidence/ledger.jsonl; raw output goes to ~/.c64bridge/knowledge/.
+// Each case run appends one row to evidence/ledger.jsonl with a verdict per assertion ID (verdicts.mjs); raw output goes
+// to ~/.c64bridge/knowledge/. A case that lists an ID without a check is refused.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,6 +11,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { makeContext, ultimateBackend, viceBackend } from "./device.mjs";
+import { computeVerdicts, idsWithoutCheck } from "./verdicts.mjs";
 
 const CASES_DIR = path.join(REPO, "scripts/hil/knowledge/cases");
 const LOCK_DIR = "/tmp/1541ultimate-device-locks";
@@ -39,6 +41,8 @@ export async function loadCases() {
     const mod = (await import(pathToFileURL(path.join(CASES_DIR, f)).href)).default;
     const name = f.replace(/\.mjs$/, "");
     for (const k of ["assertions", "targets", "description", "run"]) if (!(k in mod)) throw new Error(`case ${name} lacks ${k}`);
+    const unchecked = idsWithoutCheck(fs.readFileSync(path.join(CASES_DIR, f), "utf8"), mod.assertions);
+    if (unchecked.length) throw new Error(`case ${name} lists ${unchecked.join(", ")} without a check (ctx.check with the ID, or ctx.notApplicable)`);
     out.set(name, { ...mod, name, assertions: mod.assertions.map((id) => id.replace(/^A:/, "")) });
   }
   return out;
@@ -106,14 +110,16 @@ async function runTarget(target, cases, args) {
           ]);
           if (run.failures.length) result = "fail";
         } catch (e) { result = "error"; error = String(e?.stack ?? e); }
+        const { verdicts, unknown } = computeVerdicts(c.assertions, { checks: run.checks, notApplicable: run.notApplicable });
+        if (unknown.length) { result = "error"; error = `${error ?? ""}\nchecks name IDs that the case does not list: ${unknown.join(", ")}`.trim(); }
         let restored = [];
         try { restored = await run.restore(); if (target !== "vice" && !c.noReset) await be.reset(); }
         catch (e) { result = "error"; error = `${error ?? ""}\nrestore failed: ${e}`; }
         const row = {
-          ts: uniqueTs(), stage: "knowledge", claim: c.description, assertions: c.assertions, case: `hil:knowledge/${c.name}`,
+          ts: uniqueTs(), stage: "knowledge", claim: c.description, assertions: c.assertions, verdicts, case: `hil:knowledge/${c.name}`,
           target, product, firmware, git_commit_hash: gitCommitHash, core, fpga, revision,
           command: `npm run hil:knowledge -- --target ${target} --case ${c.name}`,
-          result, observed: run.observed, expected: run.expected,
+          result, observed: run.observed, expected: run.expected, ...(run.notApplicable.length ? { notApplicable: run.notApplicable } : {}),
           ...(run.failures.length ? { failures: run.failures } : {}), ...(error ? { error: error.slice(0, 2000) } : {}),
           ...(restored.length ? { restored } : {}), ms: Date.now() - started, artifact: artifactDir.replace(os.homedir(), "~"),
         };
@@ -121,7 +127,8 @@ async function runTarget(target, cases, args) {
         fs.writeFileSync(path.join(artifactDir, "ledger-row.json"), JSON.stringify(row, null, 2));
         if (args.ledger) fs.appendFileSync(path.join(REPO, "evidence/ledger.jsonl"), `${JSON.stringify(row)}\n`);
         if (result !== "pass") failed++;
-        console.log(`${result.padEnd(5)} ${c.name} (${row.ms} ms)${run.failures.length ? `\n  ${run.failures.join("\n  ")}` : ""}${error ? `\n  ${error.split("\n")[0]}` : ""}`);
+        const notPass = Object.entries(verdicts).filter(([, v]) => v !== "pass").map(([id, v]) => `${id}=${v}`);
+        console.log(`${result.padEnd(5)} ${c.name} (${row.ms} ms)${notPass.length ? ` [${notPass.join(" ")}]` : ""}${run.failures.length ? `\n  ${run.failures.join("\n  ")}` : ""}${error ? `\n  ${error.split("\n")[0]}` : ""}`);
       }
     }
   } finally {

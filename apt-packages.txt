@@ -4,6 +4,5 @@ git
 nodejs
 npm
 unzip
-vice
+libpng16-16t64
 xvfb
-64tass

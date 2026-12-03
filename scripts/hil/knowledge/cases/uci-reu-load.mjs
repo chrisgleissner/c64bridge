@@ -40,7 +40,8 @@ hang: jmp hang
 `;
 
 export default {
-  assertions: ["A:UCI-127", "A:UCI-095", "A:UCI-126"],
+  // UCI-126 (address bits and truncation above 16 MB) is not exercised by this transfer, so it is not listed.
+  assertions: ["A:UCI-127", "A:UCI-095"],
   targets: ["u64", "c64u"],
   description: "DOS LOAD_REU to $080000 with REU Size 512 KB: where the 16 bytes land (C64 view under 512 KB and 16 MB)",
   timeoutMs: 120000,
@@ -80,7 +81,8 @@ export default {
       const verdict = res.reuSize512_at000000 === res.data ? "wraps to the configured size" : res.reuSize16M_at080000 === res.data ? "written at $080000 of a 16 MB REU (beyond the configured 512 KB)" : "data not found";
       ctx.observe("verdict", verdict);
       ctx.expect("reu", "UCI-127: LOAD_REU addresses a 16 MB REU whatever REU Size says");
-      ctx.check("LOAD_REU status", /BYTES LOADED/.test(replies[4]), replies[4]);
+      ctx.check("LOAD_REU status text", /\$000010 BYTES LOADED TO REU \$080000/.test(replies[4]), replies[4], "UCI-095");
+      ctx.check("LOAD_REU to $080000 lands at $080000 of a 16 MB REU although REU Size is 512 KB", res.reuSize16M_at080000 === res.data && res.reuSize512_at000000 !== res.data, verdict, "UCI-127");
     } finally {
       const left = removeScratch(host, "/Temp", ["reu.bin"], leftover || []);
       ctx.check("cleanup", left.length === 0, `left in the scratch folder: ${left.join(", ")}`);

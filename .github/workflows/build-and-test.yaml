@@ -38,17 +38,24 @@ jobs:
       - name: Build project
         run: bun run build
       - name: Install C64 ROM images for VICE
-        # The Ubuntu x64sc package has no ROM images. Each image is checked against the SHA-256 in doc/knowledge/sources.md.
+        # The builder image has x64sc 3.10 built from the release source (Dockerfile), whose data directory already holds
+        # the ROM images; the script checks each image against the SHA-256 in doc/knowledge/sources.md and installs only what is missing.
         run: node scripts/fetch-vice-roms.mjs
+      - name: Verify the ROM fact fixture against the ROM images
+        # Re-derives test/fixtures/knowledge/rom-facts.json from the ROM bytes; fails when it differs or the images are missing.
+        env:
+          KNOWLEDGE_VICE: "1"
+        run: node scripts/knowledge.mjs fixtures --verify
       - name: Run knowledge VICE experiments
-        # KNOWLEDGE_VICE=1: a missing x64sc, ROM image or display fails these tests instead of skipping them.
+        # KNOWLEDGE_VICE=1: a missing x64sc, ROM image, display or tool (64tass), or an x64sc older than 3.10
+        # (KNOWLEDGE_VICE_MIN), fails these tests instead of skipping them. scripts/knowledge.mjs reads this list:
+        # a `test` registry row whose only test is a VICE experiment outside it fails knowledge:check.
         env:
           CI: "1"
           KNOWLEDGE_VICE: "1"
           FORCE_XVFB: "1"
           VICE_VISIBLE: "false"
-        run: node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs
-        # test/knowledge/gdevTechniquesVice.test.mjs needs 64tass; add it to this list once the mcp-builder image contains 64tass (apt-packages.txt).
+        run: node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs
       - name: Run matrix coverage
         env:
           CI: "1"

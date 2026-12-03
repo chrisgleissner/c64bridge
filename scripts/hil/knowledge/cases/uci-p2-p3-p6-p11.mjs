@@ -157,7 +157,8 @@ idcmd: .byte $01, $01
 p3end:`;
 
 export default {
-  assertions: ["A:UCI-032", "A:UCI-054", "A:UCI-054b", "A:UCI-054c", "A:UCI-051", "A:UCI-052", "A:UCI-204", "A:UCI-206"],
+  // UCI-054b is checked by uci-basics. UCI-206 (CHKIN block sizes and status bytes) is recorded in p11 but not checked.
+  assertions: ["A:UCI-032", "A:UCI-054", "A:UCI-054c", "A:UCI-051", "A:UCI-052", "A:UCI-204"],
   targets: ["u64", "c64u"],
   description: "UCI: DMA flag $81 against $01 for ECHO timing (P2), recovery from an abandoned READ_DIR (P3), LOAD_CONFIG without $00 (P6), SoftwareIEC OPEN/CHKIN status bytes (P11)",
   timeoutMs: 240000,
@@ -177,7 +178,8 @@ export default {
     p2.ratio81to01 = Number((m81 / m01).toFixed(4));
     ctx.observe("p2", p2);
     ctx.expect("p2", "UCI-032: $80 DMA is no speed-up: means differ by less than 5 %");
-    ctx.check("P2 replies complete", Object.values(p2).filter((v) => typeof v === "object").every((v) => !v.timeout && v.lastRespCount === 802), JSON.stringify(p2));
+    ctx.check("P2 replies complete", Object.values(p2).filter((v) => typeof v === "object").every((v) => !v.timeout && v.lastRespCount === 802), JSON.stringify(p2), "UCI-032");
+    ctx.check("PUSH_CMD $81 is no speed-up: ECHO time within 5 % of $01", Math.abs(p2.ratio81to01 - 1) < 0.05, `ratio ${p2.ratio81to01}`, "UCI-032");
 
     // P3
     const dir = [...ascii(BIGDIR[ctx.target]), 0];
@@ -191,8 +193,10 @@ export default {
     ctx.expect("p3", "UCI-054: after $02.., $04, $08 STATE idle and ERROR clear; IDENTIFY returns ULTIMATE-II DOS V1.2");
     ctx.check("P3 stuck state reached", (s[3] & 0x30) === 0x30, p3.stuckStateAfterWait);
     // Recorded, not judged: on C64U 1.2.1 the documented sequence left STATE busy ($16) while the next command worked.
-    ctx.check("P3 recovery: ERROR clear", (s[4] & 0x08) === 0, p3.afterRecovery);
-    ctx.check("P3 IDENTIFY after recovery", id.resp === "ULTIMATE-II DOS V1.2", JSON.stringify(p3.identify));
+    ctx.check("P3 recovery: ERROR clear", (s[4] & 0x08) === 0, p3.afterRecovery, "UCI-054");
+    ctx.check("P3 IDENTIFY after recovery", id.resp === "ULTIMATE-II DOS V1.2", JSON.stringify(p3.identify), ["UCI-054", "UCI-054c"]);
+    if (ctx.target === "c64u") ctx.check("C64U: $DF1C $16 after the sequence, $00 after the next IDENTIFY", s[4] === 0x16 && s[5] === 0x00, `${p3.afterRecovery} -> ${p3.afterIdentify}`, "UCI-054c");
+    else ctx.notApplicable("UCI-054c", "stated for the C64 Ultimate 1.2.1 only; the U64 values are recorded (p3)");
 
     // P6
     const leftover = makeScratch(host, "/Temp");
@@ -215,6 +219,8 @@ export default {
       const terminated = [10, 11, 12, 13, 14].map((k) => sl(k).status || `(no status) ${JSON.stringify(sl(k).resp)}`);
       ctx.observe("p6", { file: `/Temp/${SCRATCH_DIR}/${cfgName}`, content: "[C64 and Cartridge Settings] Command Interface=Enabled", unterminated, terminated });
       ctx.expect("p6", "UCI-051/052: 88,CANNOT OPEN CONFIG FILE without $00 after stale bytes; 00,OK with $00");
+      ctx.check("LOAD_CONFIG: with $00 every call answers 00,OK; without $00 after stale bytes not every call does", terminated.every((x) => x === "00,OK") && unterminated.some((x) => !x.startsWith("00")), JSON.stringify({ unterminated, terminated }), "UCI-051");
+      ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE", unterminated.some((x) => x.startsWith("88")), JSON.stringify(unterminated), "UCI-052");
     } finally {
       const left = removeScratch(host, "/Temp", [cfgName], leftover || []);
       ctx.check("cleanup", left.length === 0, `left: ${left.join(", ")}`);
@@ -230,5 +236,6 @@ export default {
     const r11 = ["open $", "chkin", "close"].map((n, k) => { const x = parseSlot(m11.subarray(k * 128, k * 128 + 128)); return { cmd: n, statCount: x.statCount, statusHex: x.statusHex, status: x.status, respCount: x.respCount, blocks: x.blocks, respHead: x.respHex.slice(0, 40), timeout: x.timeout }; });
     ctx.observe("p11", r11);
     ctx.expect("p11", "UCI-204: OPEN has no status bytes; UCI-206: CHKIN first block 32 bytes, no status bytes, then $00 at the end of the continuation");
+    ctx.check("SoftwareIEC OPEN returns no status bytes", r11[0].statCount === 0 && !r11[0].timeout, JSON.stringify(r11[0]), "UCI-204");
   },
 };

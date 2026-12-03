@@ -59,8 +59,8 @@ export default {
     const icr = { absolute: m[0], indexedSamePage: m[1], indexedPageCross: m[2] };
     ctx.observe("icrAfterStore", Object.fromEntries(Object.entries(icr).map(([k, v]) => [k, `$${v.toString(16).padStart(2, "0")}`])));
     ctx.expect("icrAfterStore", "absolute $01 (flag kept), indexed same page $00 (dummy read cleared it), indexed page crossing $01");
-    ctx.check("absolute keeps flag", (icr.absolute & 1) === 1, String(icr.absolute));
-    ctx.check("indexed same page clears flag (dummy read)", (icr.indexedSamePage & 1) === 0, String(icr.indexedSamePage));
-    ctx.check("indexed page crossing keeps flag", (icr.indexedPageCross & 1) === 1, String(icr.indexedPageCross));
+    ctx.check("absolute keeps flag", (icr.absolute & 1) === 1, String(icr.absolute), "CPU-001");
+    ctx.check("indexed same page clears flag (dummy read)", (icr.indexedSamePage & 1) === 0, String(icr.indexedSamePage), "CPU-001");
+    ctx.check("indexed page crossing keeps flag", (icr.indexedPageCross & 1) === 1, String(icr.indexedPageCross), "CPU-001");
   },
 };

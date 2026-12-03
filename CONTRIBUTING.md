@@ -360,15 +360,38 @@ evidence. The rules are in
   Another document of this repository, a mock or a passing API call is not
   evidence.
 - Where practical, a test in `test/knowledge/` checks the assertion against
-  an independent oracle and fails for the wrong value. Physical cases go in
-  `scripts/hil/knowledge/cases/` and run by hand with `npm run hil:knowledge`.
+  an independent oracle and fails for the wrong value. A row with method
+  `test` needs a test that CI runs: a hardware case or a VICE experiment
+  outside the CI VICE step does not count.
+- Physical cases go in `scripts/hil/knowledge/cases/` and run by hand with
+  `npm run hil:knowledge`. Each ID a case lists needs a named check
+  (`ctx.check(key, ok, detail, ids)`) or a `ctx.notApplicable(ids, reason)`
+  record. The ledger row stores a verdict per ID, and a `ledger:` citation
+  counts only when that verdict is `pass`.
+- VICE experiments (files that call `viceKnowledgeTest` or `gateVice`) run
+  locally with `KNOWLEDGE_VICE=1`. They need x64sc 3.10, the ROM images
+  (`node scripts/fetch-vice-roms.mjs`) and, for the gamedev tests, 64tass
+  1.60. Add a new experiment file to the `KNOWLEDGE_VICE: "1"` step of
+  `.github/workflows/build-and-test.yaml`; `knowledge:check` reads that list.
 - A change to hardware-facing code, a mock or a firmware assumption runs
   `npm run knowledge:trace -- <ID>` for the affected assertions and updates
   the documents and evidence it invalidates. Don't change a document or a mock
   only to make a test pass: first find out which of them is wrong.
 - `npm test` runs `knowledge:check`. `npm run knowledge:status` lists
   unverified assertions, stale hardware evidence (`--device <host>` compares
-  the firmware) and assertions without a test.
+  the device's product, firmware, build commit, core and FPGA version with
+  the evidence recorded for that product only) and assertions without a test
+  that CI runs.
+- Maintenance after a change:
+  - Changed Markdown in `data/`: run `npm run rag:rebuild` and commit the
+    `data/embeddings_*.json` files. `knowledge:check` fails while an indexed
+    chunk differs from the current file.
+  - Changed ROM extraction or ROM hashes: run `npm run knowledge:fixtures`
+    (CI runs `node scripts/knowledge.mjs fixtures --verify`).
+  - Changed REST behaviour of a device or a new firmware: record the fixture
+    with `npm run hil:knowledge -- --target <t> --case rest-conformance` and
+    add or update the matching mock profile in `scripts/mockC64Server.mjs`.
+    A fixture without a mock profile fails `test/restMockConformance.test.mjs`.
 
 ## Writing the pull request
 

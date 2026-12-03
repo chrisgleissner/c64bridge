@@ -42,7 +42,8 @@ hang: jmp hang
 `;
 
 export default {
-  assertions: ["A:TOOL-740"],
+  // REST-128 is the measured side effect; TOOL-740 (the tools skip or refuse $D000-$DFFF) is C64 Bridge design based on it.
+  assertions: ["A:REST-128"],
   targets: ["u64", "c64u"],
   description: "REST readmem of $DD0D while a program waits on a pending CIA 2 timer A flag: rounds that still see the flag, with $DD0D vs $DD00 reads",
   timeoutMs: 120000,
@@ -67,6 +68,7 @@ export default {
     const lost = runs.readsDD00.roundsWithFlag - runs.readsDD0D.roundsWithFlag;
     ctx.observe("lostWithDD0DReads", lost);
     ctx.expect("runs", "hardening-behavior.md: a REST read of $DD0D can clear a pending flag (inferred); confirmed if rounds lose their flag when $DD0D is read (control runs: 50 of 50)");
-    ctx.check("control runs agree", runs.readsDD00.roundsWithFlag === 50 && runs.readsDD00again.roundsWithFlag === 50, JSON.stringify(runs));
+    ctx.check("control runs agree: reads of $DD00 leave the flag (REST-128)", runs.readsDD00.roundsWithFlag === 50 && runs.readsDD00again.roundsWithFlag === 50, JSON.stringify(runs));
+    ctx.check("reads of $DD0D clear pending flags (REST-128)", runs.readsDD0D.roundsWithFlag < 50 && runs.readsDD0D.restReads > 0, JSON.stringify(runs.readsDD0D));
   },
 };

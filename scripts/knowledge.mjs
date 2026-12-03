@@ -45,13 +45,13 @@ export function parseTsv(text) {
   return { header: header ?? [], rows };
 }
 
-/** Parses the three code tables of doc/knowledge/sources.md into { src, rom, ref } sets. */
+/** Parses the code tables of doc/knowledge/sources.md into { src, rom, ref, fw } sets (fw: firmware labels such as u64@ea0ec543). */
 export function parseSources(text) {
-  const out = { src: new Set(), rom: new Set(), ref: new Set() };
+  const out = { src: new Set(), rom: new Set(), ref: new Set(), fw: new Set() };
   let kind = null;
   for (const l of text.split(/\r?\n/)) {
     const h = /^##\s+(.*)/.exec(l);
-    if (h) { kind = /source code/i.test(h[1]) ? "src" : /rom/i.test(h[1]) ? "rom" : /publication/i.test(h[1]) ? "ref" : null; continue; }
+    if (h) { kind = /firmware builds/i.test(h[1]) ? "fw" : /source code/i.test(h[1]) ? "src" : /rom/i.test(h[1]) ? "rom" : /publication/i.test(h[1]) ? "ref" : null; continue; }
     const m = kind && /^\|\s*`([^`]+)`\s*\|/.exec(l);
     if (m) out[kind].add(m[1]);
   }
@@ -142,11 +142,63 @@ export function scanTestSource(text) {
   lines.forEach((l, i) => {
     for (const m of l.matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) out.push({ id: m[1], line: i + 1, title: title(i) });
   });
-  for (const m of text.matchAll(/\b(?:knowledgeTest|viceKnowledgeTest)\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/g)) {
+  for (const m of text.matchAll(/\b(knowledgeTest|viceKnowledgeTest)\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/g)) {
     const line = text.slice(0, m.index).split("\n").length;
-    for (const idm of m[1].matchAll(/[A-Z]+-\d{3}[a-z]?/g)) out.push({ id: idm[0], line, title: title(line - 1) });
+    const vice = m[1] === "viceKnowledgeTest";
+    for (const idm of m[2].matchAll(/[A-Z]+-\d{3}[a-z]?/g)) out.push({ id: idm[0], line, title: title(line - 1), ...(vice ? { vice } : {}) });
   }
   return out;
+}
+
+/** IDs in the `assertions: [...]` array of a HIL case source (scripts/hil/knowledge/cases/<name>.mjs). */
+export function caseAssertionIds(text) {
+  const m = /\bassertions\s*:\s*\[([^\]]*)\]/.exec(text);
+  return m ? [...m[1].matchAll(/[A-Z]+-\d{3}[a-z]?/g)].map((x) => x[0]) : [];
+}
+
+/**
+ * Test files that the CI VICE step runs with KNOWLEDGE_VICE=1: the test/*.test.mjs paths in the `run:` command of the
+ * step of .github/workflows/build-and-test.yaml whose env sets KNOWLEDGE_VICE "1". Every other step runs with
+ * KNOWLEDGE_VICE=0, where VICE experiments skip.
+ */
+export function ciViceTestsFromWorkflow(yaml) {
+  const out = new Set();
+  for (const step of yaml.split(/\n(?=\s*- name:)/)) {
+    if (!/KNOWLEDGE_VICE:\s*"?1"?\s*$/m.test(step)) continue;
+    const run = /^\s*run:\s*(.*)$/m.exec(step)?.[1] ?? "";
+    for (const m of run.matchAll(/\btest\/[\w./-]+\.test\.mjs\b/g)) out.add(m[0]);
+  }
+  return out;
+}
+
+const COMMIT_RE = /^[0-9a-f]{7,40}$/;
+const sameCommit = (a, b) => { a = String(a ?? "").toLowerCase(); b = String(b ?? "").toLowerCase(); return Boolean(a && b && (a.startsWith(b) || b.startsWith(a))); };
+
+/**
+ * Compares the committed RAG index with a fresh chunking of the current Markdown sources.
+ * rag: { records: [{ index, sourcePath, text }], read(path) -> text | null, chunk(text, path) -> [{ text, origin }], strip(text) -> text }.
+ * A Markdown source is indexed either as marker-stripped sections (served documents) or as one whole-file record
+ * (context and prompt files); a group of records matches when its texts equal either form. Other sources are not compared.
+ */
+export function checkRagIndex(rag) {
+  const errors = [];
+  const groups = new Map();
+  for (const r of rag.records) if (/\.md$/.test(r.sourcePath ?? "")) (groups.get(r.sourcePath) ?? groups.set(r.sourcePath, []).get(r.sourcePath)).push(r);
+  const withOrigin = (text, origin) => (origin ? `<!-- Source: ${origin} -->\n${text}` : text);
+  const sorted = (a) => [...a].sort();
+  for (const [p, recs] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const file = `data/embeddings_${recs[0].index}.json`;
+    const text = rag.read(p);
+    if (text === null) { errors.push(err(file, 1, `RAG index holds ${recs.length} chunk(s) of ${p}, which no longer exists; run npm run rag:rebuild`)); continue; }
+    const have = sorted(recs.map((r) => r.text));
+    const sections = sorted(rag.chunk(rag.strip(text), p).map((c) => withOrigin(c.text, c.origin)));
+    const whole = [withOrigin(text, p)];
+    if (JSON.stringify(have) === JSON.stringify(sections) || JSON.stringify(have) === JSON.stringify(whole)) continue;
+    const fresh = new Set([...sections, ...whole]);
+    const stale = have.filter((t) => !fresh.has(t)).length;
+    errors.push(err(file, 1, `RAG index is out of date for ${p}: ${stale} of ${have.length} indexed chunk(s) differ from the current file (${sections.length} chunk(s) now); run npm run rag:rebuild`));
+  }
+  return errors;
 }
 
 // ---------- registry and evidence validation ----------
@@ -158,6 +210,11 @@ export function productTarget(product = "") {
   if (p.includes("ultimate 64")) return "u64";
   if (p.includes("ultimate")) return "u2";
   return undefined;
+}
+
+/** The target label of a ledger row: the Ultimate product family, or vice for a VICE run. */
+export function ledgerTarget(r) {
+  return productTarget(r?.product) ?? (/vice/i.test(String(r?.product ?? "")) || r?.target === "vice" ? "vice" : undefined);
 }
 
 export function checkEvidenceCode(code, ctx) {
@@ -220,11 +277,50 @@ export function checkRegistryRow(row, file, ctx) {
   if (!row.targets || targets.some((t) => !TARGETS.includes(t))) e(`invalid targets "${row.targets}" (comma-separated from ${TARGETS.join(", ")}, optionally <target>@<firmware>)`);
   const codes = row.evidence ? row.evidence.split(" ; ").map((c) => c.trim()).filter(Boolean) : [];
   if (["source", "rom", "reference", "physical"].includes(row.method) && codes.length === 0) e(`method ${row.method} needs evidence`);
-  for (const c of codes) { const m = checkEvidenceCode(c, ctx); if (m) e(`evidence "${c}": ${m}`); }
+  const cited = [];
+  for (const c of codes) {
+    const m = checkEvidenceCode(c, ctx);
+    if (m) { e(`evidence "${c}": ${m}`); continue; }
+    if (c.startsWith("ledger:") && ctx.ledgerByTs) {
+      const lrow = ctx.ledgerByTs.get(c.slice(7));
+      cited.push(lrow);
+      if (!(lrow.assertions ?? []).includes(row.id)) e(`evidence "${c}": that ledger row does not list ${row.id} in its assertions`);
+      else if (lrow.verdicts && lrow.verdicts[row.id] !== "pass") e(`evidence "${c}": the verdict of that ledger row for ${row.id} is "${lrow.verdicts[row.id] ?? "absent"}", not "pass"`);
+    }
+    if (c.startsWith("hil:") && ctx.hilCaseAssertions) {
+      const name = c.slice(4).replace(/^knowledge\//, "");
+      if (!(ctx.hilCaseAssertions.get(name) ?? []).includes(row.id)) e(`evidence "${c}": case ${name} does not list ${row.id} in its assertions`);
+    }
+  }
+  // Firmware labels that are build commits: the label must be registered in sources.md ("Firmware builds"), and a
+  // measurement may carry it only when a cited ledger row of that target recorded the same git_commit_hash.
+  const labels = row.targets.split(",").map((t) => t.trim().split("@")).filter((x) => x.length === 2).map(([t, l]) => ({ t, l, where: "targets" }));
+  const chk = /^(\d{4}-\d{2}-\d{2}) (\S+) (\S+)$/.exec(row.checked);
+  if (row.method === "physical" && chk) labels.push({ t: chk[2], l: chk[3].split("/")[0], where: "checked" });
+  for (const { t, l, where } of labels) {
+    if (!COMMIT_RE.test(l)) continue;
+    if (ctx.sources?.fw && !ctx.sources.fw.has(`${t}@${l}`)) e(`firmware label ${t}@${l} in ${where} is not in doc/knowledge/sources.md, "Firmware builds"`);
+    if (row.method === "physical" && ctx.ledgerByTs && !cited.some((r) => productTarget(r.product) === t && sameCommit(r.git_commit_hash, l)))
+      e(`${where} names build ${t}@${l}, but no cited ledger row of ${t} recorded git_commit_hash ${l}; use the label of the build that was measured (sources.md, "Firmware builds")`);
+  }
+  // A `calc` row gives its formula in the note (conventions.md section 2).
+  if (row.method === "calc" && !row.note?.trim()) e("method calc needs the formula in the note");
+  // A measurement kept only as `legacy:` is not protected by a test; under method `test` knowledge:status would never
+  // list it for re-measurement (review cycle 1, finding 8).
+  if (row.method === "test" && codes.length && codes.every((c) => c.startsWith("legacy:")))
+    e("method test with only legacy: evidence; record the measurement as physical so knowledge:status lists it");
+  // Each target of a measurement needs evidence of that target: a cited ledger row of it, the target in `checked`, or
+  // a code that is not a measurement (source, ROM, publication, commit). A measurement is not generalised (section 4).
+  if (row.method === "physical" && ctx.ledgerByTs) {
+    const general = codes.some((c) => /^(src|rom|ref|git):/.test(c));
+    for (const t of new Set(targets)) {
+      if (general || ["any", "bridge"].includes(t) || (chk && chk[2] === t) || cited.some((r) => r && ledgerTarget(r) === t)) continue;
+      e(`target ${t} has no evidence: no cited ledger row of ${t}, ${t} is not the checked target, and there is no src:, rom:, ref: or git: code; narrow the targets or cite evidence of ${t}`);
+    }
+  }
   if (row.method === "unverified" && row.checked === "") return errors;
   if (row.method === "physical") {
-    const m = /^(\d{4}-\d{2}-\d{2}) (\S+) (\S+)$/.exec(row.checked);
-    if (!m || !validDate(m[1]) || !TARGETS.includes(m[2])) e(`physical rows need checked "YYYY-MM-DD <target> <firmware>", got "${row.checked}"`);
+    if (!chk || !validDate(chk[1]) || !TARGETS.includes(chk[2])) e(`physical rows need checked "YYYY-MM-DD <target> <firmware>", got "${row.checked}"`);
   } else if (!validDate(row.checked)) e(`checked must be YYYY-MM-DD, got "${row.checked}"`);
   return errors;
 }
@@ -238,7 +334,8 @@ export function checkRegistryRow(row, file, ctx) {
 export function runCheck(ctx) {
   const errors = [];
   const sources = parseSources(ctx.sourcesText ?? "");
-  const full = { ...ctx, sources };
+  const ledgerByTs = ctx.ledgerRows ? new Map(ctx.ledgerRows.map((r) => [r.ts, r])) : undefined;
+  const full = { ...ctx, sources, ledgerByTs };
   const inv = ctx.inventory ? parseTsv(ctx.inventory.text) : { header: [], rows: [] };
   const invFile = ctx.inventory?.path ?? "doc/knowledge/inventory.tsv";
   const invByPath = new Map();
@@ -291,16 +388,28 @@ export function runCheck(ctx) {
   }
 
   // tests
+  // A reference protects an assertion only when CI runs it: not a HIL case (run by hand), and not a VICE experiment
+  // (viceKnowledgeTest, or a file that calls gateVice) outside the CI VICE step (ctx.ciViceTests).
   const testRefs = new Map();
   for (const [p, text] of Object.entries(ctx.testFiles)) {
+    const fileGated = /\bgateVice\(/.test(text);
     for (const t of scanTestSource(text)) {
-      (testRefs.get(t.id) ?? testRefs.set(t.id, []).get(t.id)).push({ file: p, line: t.line, title: t.title });
+      const notCi = p.startsWith("scripts/hil/") ? "HIL case, run by hand"
+        : ctx.ciViceTests && (t.vice || fileGated) && !ctx.ciViceTests.has(p) ? "VICE experiment that the CI VICE step does not run" : "";
+      (testRefs.get(t.id) ?? testRefs.set(t.id, []).get(t.id)).push({ file: p, line: t.line, title: t.title, ci: !notCi, ...(notCi ? { notCi } : {}) });
       const reg = registry.get(t.id);
       if (!reg) errors.push(err(p, t.line, `test references unregistered assertion ID A:${t.id}`));
       else if (reg.row.method === "retired") errors.push(err(p, t.line, `test references retired assertion ID A:${t.id}`));
     }
   }
-  for (const { file, row } of rows) if (row.method === "test" && !testRefs.has(row.id)) errors.push(err(file, row._line, `${row.id}: method test, but no test references A:${row.id}`));
+  for (const { file, row } of rows) {
+    if (row.method !== "test") continue;
+    const refs = testRefs.get(row.id);
+    if (!refs) errors.push(err(file, row._line, `${row.id}: method test, but no test references A:${row.id}`));
+    else if (!refs.some((r) => r.ci)) errors.push(err(file, row._line, `${row.id}: method test, but every reference is outside CI (${[...new Set(refs.map((r) => `${r.file}: ${r.notCi}`))].join("; ")})`));
+  }
+
+  if (ctx.rag) errors.push(...checkRagIndex(ctx.rag));
 
   // served Markdown: resource URIs and relative links
   const known = [...ctx.servedUris];
@@ -324,39 +433,53 @@ export function runCheck(ctx) {
 // ---------- status ----------
 const parseDay = (s) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
 
+/**
+ * Outstanding obligations. With opts.deviceInfo (GET /v1/info of a device), every physical row that names the device's
+ * target (productTarget of its product) is compared only with evidence of that target: the ledger rows of the same
+ * product family that list the ID, or, when there is none, the firmware label in `checked` if it names that target.
+ * Ledger rows of other devices and of VICE are never compared with the device.
+ */
 export function computeStatus(ctx, model, opts = {}) {
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const staleDays = opts.staleDays ?? Number(process.env.KNOWLEDGE_STALE_DAYS ?? 180);
   const ledger = ctx.ledgerRows ?? [];
   const perDomain = {};
   const unverified = [], stale = [], unprotected = [];
+  const dev = opts.deviceInfo;
+  const devTarget = dev ? productTarget(dev.product) : undefined;
   for (const { row } of model.rows) {
     const dom = row.id.split("-")[0];
     const d = (perDomain[dom] ??= {});
     d[row.method] = (d[row.method] ?? 0) + 1;
     if (row.method === "unverified") unverified.push(row.id);
-    if (row.method !== "retired" && !model.testRefs.has(row.id)) unprotected.push({ id: row.id, method: row.method });
+    if (row.method !== "retired" && !(model.testRefs.get(row.id) ?? []).some((r) => r.ci !== false)) unprotected.push({ id: row.id, method: row.method });
     if (row.method !== "physical") continue;
     const [date, target, fw] = row.checked.split(" ");
-    const lrow = [...ledger].reverse().find((r) => (r.assertions ?? []).includes(row.id));
-    const day = lrow?.ts ?? date;
+    const rowsForId = ledger.filter((r) => (r.assertions ?? []).includes(row.id));
+    const newest = rowsForId[rowsForId.length - 1];
+    const day = newest?.ts ?? date;
     const reasons = [];
-    if (!lrow && !/\b(ledger|hil|issue):/.test(row.evidence)) reasons.push("measurement has no retained evidence (legacy); re-measure and record a ledger row");
+    if (!newest && !/\b(ledger|hil|issue):/.test(row.evidence)) reasons.push("measurement has no retained evidence (legacy); re-measure and record a ledger row");
     if (day && (parseDay(today) - parseDay(day)) / 86400000 > staleDays) reasons.push(`checked ${day}, older than ${staleDays} days`);
-    if (opts.deviceInfo && productTarget(opts.deviceInfo.product) === target) {
-      const dev = opts.deviceInfo;
-      const [fwLabel, corev] = (fw ?? "").split("/");
+    const rowTargets = row.targets.split(",").map((t) => t.trim().split("@")[0]);
+    if (devTarget && (rowTargets.includes(devTarget) || target === devTarget)) {
+      const same = rowsForId.filter((r) => productTarget(r.product) === devTarget);
+      const lrow = same[same.length - 1];
+      const [fwLabel, corev] = target === devTarget ? (fw ?? "").split("/") : [];
       // A firmware label is a version (3.15a), a version the device reported without a recorded build
       // (3.15a-reported), or a build commit (ea0ec543); see doc/knowledge/sources.md, "Firmware builds".
-      const commitLabel = /^[0-9a-f]{7,40}$/.test(fwLabel ?? "") ? fwLabel : undefined;
+      const commitLabel = COMMIT_RE.test(fwLabel ?? "") ? fwLabel : undefined;
       const fwv = commitLabel ? undefined : fwLabel?.replace(/-reported$/, "");
-      const ref = { product: lrow?.product, firmware: lrow?.firmware ?? fwv, core: lrow?.core ?? corev, fpga: lrow?.fpga };
-      const pairs = [["product", dev.product], ["firmware", dev.firmware_version], ["core", dev.core_version], ["fpga", dev.fpga_version]];
-      for (const [k, v] of pairs) if (ref[k] && v !== undefined && String(ref[k]).trim().toLowerCase() !== String(v).trim().toLowerCase()) reasons.push(`${k} evidence ${ref[k]} vs device ${v}`);
-      // The same version string can name different builds; compare the commits when both are known (prefix match).
-      const refCommit = String(lrow?.git_commit_hash || commitLabel || "").toLowerCase();
-      const devCommit = String(dev.git_commit_hash ?? "").toLowerCase();
-      if (refCommit && devCommit && !refCommit.startsWith(devCommit) && !devCommit.startsWith(refCommit)) reasons.push(`build evidence ${refCommit} vs device ${devCommit}`);
+      if (!lrow && !fwLabel) {
+        if (!/\b(src|ref):/.test(row.evidence)) reasons.push(`targets name ${devTarget}, but no evidence of ${devTarget} is recorded (no ledger row, checked names ${target})`);
+      } else {
+        const ref = lrow ? { product: lrow.product, firmware: lrow.firmware, core: lrow.core, fpga: lrow.fpga, commit: lrow.git_commit_hash }
+          : { firmware: fwv, core: corev, commit: commitLabel };
+        const pairs = [["product", dev.product], ["firmware", dev.firmware_version], ["core", dev.core_version], ["fpga", dev.fpga_version]];
+        for (const [k, v] of pairs) if (ref[k] && v !== undefined && String(ref[k]).trim().toLowerCase() !== String(v).trim().toLowerCase()) reasons.push(`${k} evidence ${ref[k]} vs device ${v}`);
+        // The same version string can name different builds; compare the commits when both are known (prefix match).
+        if (ref.commit && dev.git_commit_hash && !sameCommit(ref.commit, dev.git_commit_hash)) reasons.push(`build evidence ${String(ref.commit).toLowerCase()} vs device ${String(dev.git_commit_hash).toLowerCase()}`);
+      }
     }
     if (reasons.length) stale.push({ id: row.id, target, reasons });
   }
@@ -630,7 +753,31 @@ export async function loadServedUris() {
   return set;
 }
 
-export async function loadContext({ withUris = true } = {}) {
+const RAG_INDEXES = ["basic", "asm", "mixed", "hardware", "other"];
+
+/** The committed RAG index and the chunker the build uses (src/rag/indexer.ts), for checkRagIndex. Null without an index. */
+export async function loadRagIndex() {
+  const files = RAG_INDEXES.map((i) => ({ index: i, file: path.join(REPO, "data", `embeddings_${i}.json`) })).filter((f) => fs.existsSync(f.file));
+  if (!files.length) return null;
+  let ix, am;
+  try {
+    const { tsImport } = await import("tsx/esm/api");
+    ix = await tsImport("../src/rag/indexer.ts", import.meta.url);
+    am = await tsImport("../src/assertionMarkers.ts", import.meta.url);
+  } catch {
+    ix = await import("../src/rag/indexer.ts");
+    am = await import("../src/assertionMarkers.ts");
+  }
+  const records = files.flatMap(({ index, file }) => JSON.parse(fs.readFileSync(file, "utf8")).records.map((r) => ({ index, sourcePath: r.sourcePath, text: r.text })));
+  return {
+    records,
+    read: (p) => (fs.existsSync(path.join(REPO, p)) ? fs.readFileSync(path.join(REPO, p), "utf8") : null),
+    chunk: (text, p) => ix.chunkMarkdownSections(text, p),
+    strip: (text) => am.stripAssertionMarkers(text),
+  };
+}
+
+export async function loadContext({ withUris = true, withRag = true } = {}) {
   const md = [...new Set([...git(["ls-files", "*.md"]), ...git(["ls-files", "--others", "--exclude-standard", "*.md"])])].filter((p) => fs.existsSync(path.join(REPO, p)));
   const regDir = "doc/knowledge/assertions";
   const ledgerRows = fs.existsSync(path.join(REPO, "evidence/ledger.jsonl")) ? rd("evidence/ledger.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
@@ -643,6 +790,9 @@ export async function loadContext({ withUris = true } = {}) {
     sourcesText: rd("doc/knowledge/sources.md"),
     ledgerRows, ledgerTs: new Set(ledgerRows.map((r) => r.ts)),
     hilCases: new Set(walk("scripts/hil/knowledge/cases").map((p) => path.basename(p).replace(/\.[^.]+$/, ""))),
+    hilCaseAssertions: new Map(walk("scripts/hil/knowledge/cases").filter((p) => p.endsWith(".mjs")).map((p) => [path.basename(p, ".mjs"), caseAssertionIds(rd(p))])),
+    ciViceTests: fs.existsSync(path.join(REPO, ".github/workflows/build-and-test.yaml")) ? ciViceTestsFromWorkflow(rd(".github/workflows/build-and-test.yaml")) : undefined,
+    rag: withRag ? await loadRagIndex() : null,
     testFiles: Object.fromEntries(testPaths.map((p) => [p, rd(p)])),
     servedUris: withUris ? await loadServedUris() : new Set(),
     fileExists: (p) => fs.existsSync(path.join(REPO, p)),
@@ -654,7 +804,12 @@ const FIXTURE = "test/fixtures/knowledge/rom-facts.json";
 
 async function cmdFixtures(args) {
   const dir = findRomDir();
-  if (!dir) { console.log("ROM images not found (set KNOWLEDGE_ROM_DIR or install VICE); the fixture cannot be regenerated and is left unchanged."); return 0; }
+  if (!dir) {
+    // Under KNOWLEDGE_VICE=1 (CI) the ROM images must be present, so --verify cannot pass by finding nothing.
+    if (process.env.KNOWLEDGE_VICE === "1") { console.error("KNOWLEDGE_VICE=1 but the ROM images were not found (set KNOWLEDGE_ROM_DIR or run node scripts/fetch-vice-roms.mjs)"); return 1; }
+    console.log("ROM images not found (set KNOWLEDGE_ROM_DIR or install VICE); the fixture cannot be regenerated and is left unchanged.");
+    return 0;
+  }
   const expected = romHashesFromSources(rd("doc/knowledge/sources.md"));
   let facts;
   try { facts = buildRomFacts((f) => fs.readFileSync(path.join(dir, f)), expected); } catch (e) { console.error(e.message); return 1; }

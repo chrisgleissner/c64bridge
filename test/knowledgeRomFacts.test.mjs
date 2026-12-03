@@ -1,7 +1,8 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { readFileSync } from "node:fs";
-import { romHashesFromSources } from "../scripts/knowledge.mjs";
+import path from "node:path";
+import { buildRomFacts, findRomDir, romHashesFromSources } from "../scripts/knowledge.mjs";
 
 const facts = JSON.parse(readFileSync(new URL("./fixtures/knowledge/rom-facts.json", import.meta.url), "utf8"));
 const sources = readFileSync(new URL("../doc/knowledge/sources.md", import.meta.url), "utf8");
@@ -41,4 +42,17 @@ test("rom-facts fixture structure: BASIC tables and CHARGEN glyph hashes", () =>
     assert.ok(set.every((h) => /^[0-9a-f]{64}$/.test(h)));
   }
   assert.notEqual(facts.chargen.set1.join(), facts.chargen.set2.join());
+});
+
+// The structure tests above pass for a hand-edited value; this one re-derives every value from the ROM bytes. It needs
+// the ROM images (node scripts/fetch-vice-roms.mjs); under KNOWLEDGE_VICE=1 (CI) a missing image fails the test.
+test("rom-facts fixture equals a fresh extraction from the ROM images", (t) => {
+  const dir = findRomDir();
+  if (!dir) {
+    if (process.env.KNOWLEDGE_VICE === "1") assert.fail("KNOWLEDGE_VICE=1 but the ROM images were not found (KNOWLEDGE_ROM_DIR, node scripts/fetch-vice-roms.mjs)");
+    t.skip("ROM images not found (set KNOWLEDGE_ROM_DIR or run node scripts/fetch-vice-roms.mjs)");
+    return;
+  }
+  const fresh = buildRomFacts((f) => readFileSync(path.join(dir, f)), romHashesFromSources(sources));
+  assert.deepEqual(facts, JSON.parse(JSON.stringify(fresh)), `test/fixtures/knowledge/rom-facts.json differs from the ROM images in ${dir}; run npm run knowledge:fixtures`);
 });

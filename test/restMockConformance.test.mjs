@@ -34,8 +34,9 @@ test("REST fixtures: every recorded case exists in the shared definitions and ev
 
 for (const fx of fixtures) {
   const profile = `${fx.target}-${fx.firmware}`;
-  const run = MOCK_FIRMWARE_PROFILES[profile] ? test : test.skip;
-  run(`mock profile ${profile} answers the shared REST definitions as ${fx.product} ${fx.firmware} did (${fx.recorded})`, async (t) => {
+  // A recording without a matching mock profile fails: skipping it would leave a new device recording unchecked.
+  test(`mock profile ${profile} answers the shared REST definitions as ${fx.product} ${fx.firmware} did (${fx.recorded})`, async (t) => {
+    assert.ok(MOCK_FIRMWARE_PROFILES[profile], `${fx.file}: no mock profile "${profile}" in scripts/mockC64Server.mjs (MOCK_FIRMWARE_PROFILES); add one that models this device and firmware`);
     const mock = await startMockC64Server({ profile });
     t.after(() => mock.close());
     const mismatches = [];

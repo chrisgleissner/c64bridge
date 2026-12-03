@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
+import { idsOf } from "./verdicts.mjs";
 
 export const HOSTS = { u64: "192.168.1.13", c64u: "192.168.1.146" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,7 +116,7 @@ export async function viceBackend({ workDir, port = 6595 }) {
 
 /** Case context: backend helpers plus observation recording and restore bookkeeping. */
 export function makeContext(target, be, { workDir, artifactDir }) {
-  const observed = {}, expected = {}, failures = [], changed = [];
+  const observed = {}, expected = {}, failures = [], changed = [], checks = [], notApplicable = [];
   const ctx = {
     target, hw: target !== "vice", info: be.info, rest: be.rest, sleep, workDir, artifactDir,
     readmem: be.readmem, writemem: be.writemem, reset: be.reset, configGet: be.configGet,
@@ -139,8 +140,17 @@ export function makeContext(target, be, { workDir, artifactDir }) {
     },
     observe(k, v) { observed[k] = v; },
     expect(k, v) { expected[k] = v; },
-    /** Record a documented claim against an observation; a mismatch fails the case. */
-    check(k, ok, detail) { if (!ok) failures.push(`${k}: ${detail ?? "mismatch"}`); },
+    /**
+     * Record a documented claim against an observation; a mismatch fails the case. `ids` (string or array) names the
+     * assertion IDs the check verifies; IDs written in the key ("... (REU-044)") count too. A check without an ID is a
+     * precondition or cleanup check: it fails the case but gives no assertion a verdict (verdicts.mjs).
+     */
+    check(k, ok, detail, ids) {
+      checks.push({ key: k, ids: idsOf(k, ids), ok: Boolean(ok) });
+      if (!ok) failures.push(`${k}: ${detail ?? "mismatch"}`);
+    },
+    /** Record that assertion IDs of the case do not apply to this target, with the reason (verdict "not-applicable"). */
+    notApplicable(ids, reason) { notApplicable.push({ ids: idsOf("", ids), reason }); },
     artifact(name, data) {
       fs.mkdirSync(artifactDir, { recursive: true });
       const f = path.join(artifactDir, name);
@@ -149,7 +159,7 @@ export function makeContext(target, be, { workDir, artifactDir }) {
     },
   };
   return {
-    ctx, observed, expected, failures,
+    ctx, observed, expected, failures, checks, notApplicable,
     async restore() {
       for (const c of changed.reverse()) await be.configPut(c.cat, c.item, c.value);
       return changed.map((c) => `${c.cat}/${c.item}=${c.value}`);

@@ -128,6 +128,10 @@ export default {
   async run(ctx) {
     const h = (b) => `$${b.toString(16).toUpperCase().padStart(2, "0")}`;
     const results = {};
+    // ULT-050 depends on this setting; the case does not change it.
+    let superCpu;
+    if (ctx.hw) { try { superCpu = await ctx.configGet("U64 Specific Settings", "SuperCPU Detect (D0BC)"); } catch (e) { superCpu = undefined; ctx.observe("superCpuDetectError", String(e.message ?? e)); } }
+    ctx.observe("superCpuDetect", superCpu ?? null);
     for (const mode of MODES[ctx.target]) {
       if (mode) {
         await ctx.configSet("U64 Specific Settings", "Turbo Control", mode);
@@ -154,27 +158,41 @@ export default {
       ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
       ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
       ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
+      ctx.notApplicable(["ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-050", "ULT-179"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
       return;
     }
     const [off, manual, regs, enableBit] = MODES[ctx.target];
     const top = TOP[ctx.target];
     ctx.expect("Off", "1 MHz; $D030/$D031 read $FF");
-    ctx.check("Off reads $FF", results[off].afterReset.d030 === "$FF" && results[off].afterReset.d031 === "$FF", JSON.stringify(results[off].afterReset));
-    ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps));
+    ctx.check("Off reads $FF", results[off].afterReset.d030 === "$FF" && results[off].afterReset.d031 === "$FF", JSON.stringify(results[off].afterReset), "ULT-028");
+    ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps), "ULT-028");
     ctx.expect("Manual", `CPU Speed (${MANUAL_SPEED.trim()} MHz) applies; $D031 reads $FF; $D07A/$D07B no effect`);
-    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031);
-    ctx.check("Manual speed", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps));
+    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, "ULT-029");
+    // Every step of the Manual run includes the writes to $D031, $D07A and $D07B: none changes the speed.
+    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-049"]);
     ctx.expect(regs, `after reset $D031 $00 and 1 MHz; $0F/$8F top speed ${top} MHz; $00 1 MHz; $D07B -> CPU Speed; $D07A -> 1 MHz, $D031 $00`);
     const r = results[regs].steps;
-    ctx.check(`${regs} after reset`, results[regs].afterReset.d031 === "$00" && near(r.initial.ratio, 1), `${results[regs].afterReset.d031}, ${r.initial.mhz} MHz`);
-    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`);
-    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`);
-    ctx.check(`${regs} $00`, near(r["d031=$00"].ratio, 1), `${r["d031=$00"].mhz} MHz`);
-    ctx.check(`${regs} $D07B`, near(r["write d07b"].ratio, 8), `${r["write d07b"].mhz} MHz, $D031 ${r["write d07b"].d031}`);
-    ctx.check(`${regs} $D07A`, near(r["write d07a"].ratio, 1) && r["write d07a"].d031 === "$00", `${r["write d07a"].mhz} MHz, $D031 ${r["write d07a"].d031}`);
+    ctx.check(`${regs} after reset`, results[regs].afterReset.d031 === "$00" && near(r.initial.ratio, 1), `${results[regs].afterReset.d031}, ${r.initial.mhz} MHz`, "ULT-030");
+    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`, "ULT-030");
+    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`, "ULT-030");
+    ctx.check(`${regs} $00`, near(r["d031=$00"].ratio, 1), `${r["d031=$00"].mhz} MHz`, "ULT-030");
+    ctx.check(`${regs} $D07B`, near(r["write d07b"].ratio, 8), `${r["write d07b"].mhz} MHz, $D031 ${r["write d07b"].d031}`, ["ULT-030", "ULT-049"]);
+    ctx.check(`${regs} $D07A`, near(r["write d07a"].ratio, 1) && r["write d07a"].d031 === "$00", `${r["write d07a"].mhz} MHz, $D031 ${r["write d07a"].d031}`, ["ULT-030", "ULT-049"]);
+    ctx.check("$D07A reads $FF in every mode", MODES[ctx.target].every((mode) => results[mode].afterReset.d07a === "$FF"), MODES[ctx.target].map((mode) => results[mode].afterReset.d07a).join(" "), "ULT-049");
     ctx.expect("TurboEnable Bit", "as registers mode plus $D030 bit 0 (0 = 1 MHz, 1 = selected speed)");
     const e = results[enableBit].steps;
-    ctx.check("TurboEnable $D030=0", near(e["d031=$0F,d030=$00"].ratio, 1), `${e["d031=$0F,d030=$00"].mhz} MHz`);
-    ctx.check("TurboEnable $D030=1 selects CPU Speed", near(e["d031=$0F,d030=$01"].ratio, 8), `${e["d031=$0F,d030=$01"].ratio}x, $D031 ${e["d031=$0F,d030=$01"].d031}`);
+    ctx.check("TurboEnable $D030=0", near(e["d031=$0F,d030=$00"].ratio, 1), `${e["d031=$0F,d030=$00"].mhz} MHz`, ["ULT-031", "ULT-048"]);
+    ctx.check("TurboEnable $D030=1 selects CPU Speed", near(e["d031=$0F,d030=$01"].ratio, 8), `${e["d031=$0F,d030=$01"].ratio}x, $D031 ${e["d031=$0F,d030=$01"].d031}`, ["ULT-031", "ULT-048"]);
+    // ULT-048: $D030 bit 0 acts only in TurboEnable Bit mode; in the registers mode its reads stay $FF.
+    ctx.check("$D030 reads $FF outside TurboEnable Bit mode", [off, manual, regs].every((mode) => results[mode].afterReset.d030 === "$FF"), [off, manual, regs].map((mode) => results[mode].afterReset.d030).join(" "), "ULT-048");
+    // ULT-050: $D0BC per mode, by the SuperCPU Detect setting found on the device.
+    const d0bc = Object.fromEntries(MODES[ctx.target].map((mode) => [mode, results[mode].afterReset.d0bc]));
+    if (superCpu === "Enabled") ctx.check("$D0BC with SuperCPU Detect Enabled: $01 in Manual, $FF otherwise", Object.entries(d0bc).every(([mode, v]) => v === (mode === manual ? "$01" : "$FF")), JSON.stringify(d0bc), "ULT-050");
+    else if (superCpu === "Disabled") ctx.check("$D0BC with SuperCPU Detect Disabled: $FF in every mode", Object.values(d0bc).every((v) => v === "$FF"), JSON.stringify(d0bc), "ULT-050");
+    // (setting unreadable: ULT-050 stays not-checked)
+    if (ctx.target === "c64u") {
+      ctx.check("C64U: $D031 reads the CPU Speed index ($05) after a write to $D07B", r["write d07b"].d031 === "$05", r["write d07b"].d031, "ULT-179");
+      ctx.check("C64U: $D030 reads $FE after a reset in TurboEnable Bit mode", results[enableBit].afterReset.d030 === "$FE", results[enableBit].afterReset.d030, "ULT-179");
+    } else ctx.notApplicable("ULT-179", "stated for the C64 Ultimate 1.2.1 only");
   },
 };

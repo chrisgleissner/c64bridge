@@ -17,7 +17,7 @@ Commands:
 
 | Command | Effect |
 |---|---|
-| `npm run knowledge:check` | deterministic checks (also run by `npm test`): marker syntax, unique and registered IDs, retired IDs, test references, resource links, inventory completeness, derived values |
-| `npm run knowledge:status` | outstanding obligations: unverified assertions, physical evidence older than the interval or from other firmware, assertions without executable protection |
+| `npm run knowledge:check` | deterministic checks (also run by `npm test`): marker syntax, unique and registered IDs, retired IDs, test references (a `test` row needs a test that CI runs), resource links, inventory completeness, evidence codes (a `ledger:` row and a `hil:` case must list the ID; firmware build labels must be registered and match a cited ledger row; each `physical` target needs its own evidence), `calc:` inputs resolve and the note gives the formula (the formula is not evaluated), and the RAG index matches the current Markdown |
+| `npm run knowledge:status` | outstanding obligations: unverified assertions, physical evidence older than the interval or (with `--device <host>`) from another product, firmware, build, core or FPGA version, and assertions without a test that CI runs |
 | `npm run knowledge:trace -- <ID>...` | where an assertion occurs, its evidence and the tests that cover it |
 | `npm run hil:knowledge -- --target u64` | the physical conformance cases on one device (never run automatically; see [`conventions.md`](conventions.md#physical-verification)) |

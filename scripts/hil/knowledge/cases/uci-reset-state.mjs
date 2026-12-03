@@ -19,7 +19,9 @@ function slots(mem, labels) {
 }
 
 export default {
-  assertions: ["A:UCI-059", "A:UCI-060", "A:UCI-214", "A:UCI-213"],
+  // UCI-060 (master after 2026-11-22 closes the file at a reset) names a build that neither bench device runs; the bench
+  // measurement is UCI-060b.
+  assertions: ["A:UCI-059", "A:UCI-060b", "A:UCI-214", "A:UCI-213"],
   targets: ["u64", "c64u"],
   description: "UCI state across a C64 reset: DOS file left open (READ_DATA without OPEN) and 16 HTTP header slots left allocated",
   timeoutMs: 120000,
@@ -60,8 +62,14 @@ export default {
       ctx.observe("programAHeaderStatuses", ra.slice(5).map((r) => r.status.slice(0, 3)).join(" "));
       ctx.observe("programB", rb.map(brief));
       ctx.expect("afterReset", "3.15a: READ_DATA returns the 16 bytes (file kept open) and HEADER_CREATE answers 507; master: 85,NO FILE OPEN and 000 OK");
-      ctx.check("17th header fails before reset", ra.at(-1).status.startsWith("507"), ra.at(-1).status);
-      ctx.check("header after FREE_ALL", rb[4].status.startsWith("000"), rb[4].status);
+      ctx.check("16 header slots, the 17th HEADER_CREATE answers 507", ra.slice(5, -1).every((r) => r.status.startsWith("000")) && ra.at(-1).status.startsWith("507"), ra.slice(5).map((r) => r.status.slice(0, 3)).join(" "), "UCI-213");
+      ctx.check("HEADER_CREATE works after FREE_ALL", rb[4].status.startsWith("000"), rb[4].status, ["UCI-213", "UCI-214"]);
+      ctx.check("READ_DATA after a reset without a new OPEN returns the file's bytes", rb[0].respCount === 16 && rb[0].respHex.startsWith("30313233"), brief(rb[0]), "UCI-060b");
+      if (ctx.target === "c64u") ctx.check("C64U: header slots stay allocated across a reset (507)", rb[2].status.startsWith("507"), rb[2].status, ["UCI-059", "UCI-214"]);
+      else {
+        ctx.check("U64 ea0ec543: a reset frees the header slots", rb[2].status.startsWith("000"), rb[2].status, "UCI-059");
+        ctx.notApplicable("UCI-214", "stated for 3.15a (source) and the C64U 1.2.1; the bench U64 runs ea0ec543");
+      }
     } finally {
       const left = removeScratch(host, "/Temp", ["r.bin"], leftover || []);
       ctx.check("cleanup", left.length === 0, `left in the scratch folder: ${left.join(", ")}`);

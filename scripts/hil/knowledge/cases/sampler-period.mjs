@@ -211,15 +211,25 @@ export default {
     ctx.artifact("sampler-raw.json", { pal, phi2, raw: raw.toString("hex"), rows });
     ctx.observe("videoStandard", pal === 1 ? "PAL" : "NTSC");
     ctx.observe("rows", rows.map((r) => `${r.bits}-bit div ${r.divider}: ${r.ticksNominalPhi2} ticks (spread ${r.spreadTicks}, n=${r.reps}), ${r.rateHz} Hz`));
+    // Assertion IDs of the formula checks: SMP-025 (period formula), SMP-039 (table), SMP-044 (converter platform values),
+    // and the measured row of the target's table line (SMP-029 C64U, SMP-031 U64).
+    const formulaIds = ["SMP-025", "SMP-039", "SMP-044", ctx.target === "c64u" ? "SMP-029" : "SMP-031"];
+    ctx.notApplicable(ctx.target === "c64u" ? ["SMP-031", "SMP-034"] : ["SMP-029", "SMP-027"], `stated for the ${ctx.target === "c64u" ? "U64" : "C64U"} only`);
+    ctx.check("sampler present: every configuration has valid runs (IRQ status $01)", rows.every((r) => r.reps > 0), rows.map((r) => `${r.bits}/${r.divider}: ${r.reps}`).join(", "), "SMP-003");
     // Fit cycles per sample = k (divider + 1 + c): c is the fetch offset in divider ticks, k the phi2 cycles per tick.
     for (const bits of [8, 16]) {
       const f = fit(rows.filter((r) => r.bits === bits).map((r) => [r.divider + 1, r.cyclesPerSample]));
       const offset = f.b / f.a;
       ctx.observe(`fit${bits}`, { offsetTicks: +offset.toFixed(4), impliedPhi2Hz: +(f.a * TICK).toFixed(1) });
       ctx.expect(`fit${bits}`, { offsetTicks: (bits / 8) * prescale, source: "converters.md / src/assets/sampler.ts" });
-      ctx.check(`fit${bits}.offset`, Math.abs(offset - (bits / 8) * prescale) < 0.05, `offset ${offset.toFixed(4)} ticks, converter formula ${(bits / 8) * prescale}`);
+      ctx.check(`fit${bits}.offset`, Math.abs(offset - (bits / 8) * prescale) < 0.05, `offset ${offset.toFixed(4)} ticks, converter formula ${(bits / 8) * prescale}`, formulaIds);
     }
     ctx.expect("hardware.md", "rate = 6.25 MHz / (divider + 1), measured up to 1.2 % below");
-    for (const r of rows) ctx.check(`${r.bits}-bit div ${r.divider}`, Math.abs(r.deviationFromConverterPct) < 0.05, `${r.ticksNominalPhi2} ticks vs converter ${r.converterTicks} (${r.deviationFromConverterPct} %)`);
+    for (const r of rows) ctx.check(`${r.bits}-bit div ${r.divider}`, Math.abs(r.deviationFromConverterPct) < 0.05, `${r.ticksNominalPhi2} ticks vs converter ${r.converterTicks} (${r.deviationFromConverterPct} %)`, formulaIds);
+    if (ctx.target === "c64u") ctx.check("6.25 MHz / (divider + 1) is above the measured rate at every divider", rows.every((r) => r.deviationFromDividerPlus1Pct > 0), rows.map((r) => r.deviationFromDividerPlus1Pct).join(", "), "SMP-027");
+    else {
+      const rate = (div) => rows.find((r) => r.bits === 8 && r.divider === div)?.rateHz;
+      ctx.check("U64 8-bit: 43,782 Hz at divider 141 and 10,989 Hz at 567, not 43,517 and 10,909", Math.abs(rate(141) - 43782) < 5 && Math.abs(rate(567) - 10989) < 2, `${rate(141)} Hz, ${rate(567)} Hz`, "SMP-034");
+    }
   },
 };

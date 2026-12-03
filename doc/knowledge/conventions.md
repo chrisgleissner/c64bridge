@@ -69,12 +69,12 @@ Methods, strongest first. Record the strongest method actually used.
 
 | Method | Meaning |
 |---|---|
-| `test` | an executable test in `test/` (or a HIL case) checks the assertion against an independent oracle; the test names the ID |
-| `physical` | measured on a named device and firmware; the ledger row or HIL report is the evidence |
+| `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count |
+| `physical` | measured on a named device and firmware; the ledger row is the evidence. Each target needs evidence of its own: a cited ledger row of that target, the target in `checked`, or a `src:`, `rom:`, `ref:` or `git:` code |
 | `emulator` | observed in VICE by an experiment, not by reading VICE source |
 | `rom` | read from the ROM image bytes (hash in `sources.md`) |
 | `source` | read in pinned firmware, gateware, emulator or toolchain source |
-| `calc` | derived by a formula from other registered assertions; the note gives the formula |
+| `calc` | derived by a formula from other registered assertions; the note gives the formula (`knowledge:check` requires a note and resolves the `calc:` inputs, but does not evaluate the formula) |
 | `reference` | stated by a primary publication (Commodore manuals, data sheets, Mapping the C64, official Ultimate docs) |
 | `design` | C64 Bridge behaviour defined by its own code; verified only when a `test` covers it |
 | `unverified` | no evidence yet; the Markdown must say "not verified" at the assertion |
@@ -96,8 +96,8 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `src:<SOURCE>:<path>:<lines>` | `src:1541U:software/io/command_interface/command_intf.cc:274-281` | file in a pinned source from `sources.md` |
 | `rom:<ROM>:<addr>` | `rom:KERNAL-03:$FFD2` | bytes of a registered ROM image |
 | `ref:<DOC>:<locator>` | `ref:PRG:p.322` | page or section of a registered publication |
-| `ledger:<ts>` | `ledger:2026-12-03T14:05Z` | row in `evidence/ledger.jsonl` |
-| `hil:<case>` | `hil:knowledge/uci-identify` | HIL case; its report holds the observation |
+| `ledger:<ts>` | `ledger:2026-12-03T14:05Z` | row in `evidence/ledger.jsonl` that lists the ID in `assertions`; when the row has `verdicts`, the verdict for the ID must be `pass` |
+| `hil:<case>` | `hil:knowledge/uci-identify` | HIL case whose `assertions` list the ID; its ledger rows hold the observation |
 | `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional; tests are found from their ID tags |
 | `issue:<n>` | `issue:265` | GitHub issue that holds the measurement or report |
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit |
@@ -151,7 +151,22 @@ negative case or a contradictory fixture where the oracle is a table.
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
 `npm run hil:knowledge -- --target u64 [--case <name>]`. A case names its
 assertion IDs, restores the state it changed and writes one ledger row per
-assertion with the device's product, firmware version, build commit (`git_commit_hash`), core and FPGA version.
+case run with the device's product, firmware version, build commit
+(`git_commit_hash`), core and FPGA version, the observations and a verdict per
+listed ID in `verdicts`:
+
+| Verdict | Meaning |
+|---|---|
+| `pass` | every check tagged with the ID held on this target |
+| `fail` | at least one check tagged with the ID failed |
+| `not-checked` | no check tagged with the ID ran (also when the case stopped with an error first) |
+| `not-applicable` | the case recorded that the ID does not apply to this target |
+
+A check names its IDs: `ctx.check(key, ok, detail, ids)` (IDs in the key count
+too), and `ctx.notApplicable(ids, reason)` records an ID that does not apply
+to the target. The runner refuses a case that lists an ID which no check or
+notApplicable record names, and fails a run whose check names an ID that the
+case does not list. A `ledger:` citation counts only for a `pass` verdict.
 
 - A device is used only after the operator has confirmed it is free. A BASIC
   prompt, a static screen or network silence do not show that it is free.
@@ -163,8 +178,12 @@ assertion with the device's product, firmware version, build commit (`git_commit
   without restoring them.
 
 `knowledge:status` flags physical evidence as **stale** when it is older than
-`KNOWLEDGE_STALE_DAYS` (default 180) or when `--device <host>` reports other
-firmware, core or FPGA versions than the evidence. Stale is not failed:
+`KNOWLEDGE_STALE_DAYS` (default 180) or when `--device <host>` reports another
+product, firmware, build commit, core or FPGA version than the evidence. With
+`--device` only rows whose targets include the device's product family are
+compared, and only with the newest cited ledger row of that family (VICE rows
+and other devices are never compared); without such a row the `checked`
+label is used when it names that family. Stale is not failed:
 rerun the case, and if the result differs, keep the old ledger row and find
 out whether the documentation, the firmware, the mock or the test changed.
 
@@ -185,3 +204,13 @@ compare status, body fields and state changes, not only pass or fail.
   and evidence it invalidates.
 - Do not rewrite documentation or a mock only to make a test pass: find out
   which of them is wrong first.
+- A change to Markdown in `data/` runs `npm run rag:rebuild` and commits the
+  `data/embeddings_*.json` files; `knowledge:check` fails while an indexed
+  chunk differs from the current file.
+- A change to the ROM extraction runs `npm run knowledge:fixtures`; CI
+  re-derives `test/fixtures/knowledge/rom-facts.json` with
+  `node scripts/knowledge.mjs fixtures --verify`.
+- A change to the REST behaviour of a device or a new firmware records the
+  fixture (`npm run hil:knowledge -- --target <t> --case rest-conformance`)
+  and adds the matching mock profile; a fixture without a profile fails
+  `test/restMockConformance.test.mjs`.

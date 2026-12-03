@@ -17,7 +17,9 @@ function localAddressFor(host) {
 }
 
 export default {
-  assertions: ["A:UCI-142", "A:UCI-143", "A:UCI-135", "A:UCI-136", "A:UCI-138"],
+  // UCI-142 (3.15a release) and UCI-143 (master after 2026-12-03) name builds that neither bench device runs; the bench
+  // measurement is UCI-142b.
+  assertions: ["A:UCI-142b", "A:UCI-135", "A:UCI-136", "A:UCI-138"],
   targets: ["u64", "c64u"],
   description: "UCI network: time of READ_SOCKET on an empty TCP and UDP socket (40 ms on 3.15a), IDENTIFY as baseline",
   timeoutMs: 120000,
@@ -60,9 +62,12 @@ export default {
       const ms = (label) => rows.filter((r) => r.label === label).map((r) => r.ms);
       ctx.observe("readSocketMs", { tcp: ms("READ_SOCKET tcp"), udp: ms("READ_SOCKET udp"), identify: ms("IDENTIFY") });
       ctx.expect("readSocket", "3.15a: 40.2-40.4 ms then 02,NO DATA: 11 (uci.md UCI-142); master: at once (UCI-143); C64U 1.2.1 not measured before");
-      ctx.check("TCP connected", connections === 1, `${connections} connections`);
+      const one = (label) => rows.find((r) => r.label === label);
+      ctx.check("OPEN_TCP connects and returns a handle", connections === 1 && one("OPEN_TCP").status === "00,OK" && one("OPEN_TCP").respHex.length >= 2, `${connections} connections, ${JSON.stringify(one("OPEN_TCP"))}`, "UCI-135");
+      ctx.check("OPEN_UDP returns a handle", one("OPEN_UDP").status === "00,OK" && one("OPEN_UDP").respHex.length >= 2, JSON.stringify(one("OPEN_UDP")), "UCI-136");
       for (const r of rows.filter((x) => x.label.startsWith("READ_SOCKET"))) {
-        ctx.check(`${r.label} status`, r.status.startsWith("02,NO DATA"), r.status);
+        ctx.check(`${r.label} status`, r.status.startsWith("02,NO DATA"), r.status, ["UCI-138", "UCI-142b"]);
+        ctx.check(`${r.label} waits about 40 ms`, r.ms >= 35 && r.ms <= 45, `${r.ms} ms`, "UCI-142b");
       }
     } finally {
       server.close();

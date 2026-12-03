@@ -31,7 +31,7 @@ export default {
     ctx.observe("rates", rates);
     ctx.expect("rate", "60 jiffies per second (600 +/- 3 in 10 s) at every CPU speed");
     for (const [speed, list] of Object.entries(rates)) {
-      for (const r of list) ctx.check(`speed ${speed}`, Math.abs(r.perSecond - 60) < 0.5, JSON.stringify(r));
+      for (const r of list) ctx.check(`speed ${speed}`, Math.abs(r.perSecond - 60) < 0.5, JSON.stringify(r), "ULT-001");
     }
   },
 };

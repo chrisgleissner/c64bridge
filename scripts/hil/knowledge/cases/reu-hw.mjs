@@ -189,6 +189,10 @@ export default {
     ctx.observe("verifyMismatch", ver);
     ctx.expect("verifyMismatch", { ultimateSource: "status FAULT set, EOB clear; C64 $C103, REU $000103, length 5; no autoload (REU-045, REU-092, REU-093)", vice: "C64 $C104, REU $000104, length 4; autoload applied" });
     ctx.check("verify FAULT set, EOB clear (REU-044)", (v[0] & 0x60) === 0x20, ver.noAutoload.status);
+    // Mismatch at byte 3 of 8 (C64 $C100, REU $xx0100): registers at the mismatching byte, length 5 left.
+    const atMismatch = (r) => (r[2] | (r[3] << 8)) === 0xc103 && (r[4] | (r[5] << 8)) === 0x0103 && (r[7] | (r[8] << 8)) === 5;
+    ctx.check("address registers at the mismatching byte, length 5", atMismatch(v.subarray(0, 11)), JSON.stringify(ver.noAutoload), ["REU-045", "REU-092"]);
+    ctx.check("autoload not applied after a mismatch", atMismatch(v.subarray(16, 27)), JSON.stringify(ver.autoload), ["REU-045", "REU-093"]);
 
     // P-REU-2
     await go(markProgram, 0xc100, 8);
@@ -196,12 +200,13 @@ export default {
     await ctx.sleep(1500);
     const m = await go(markFetch, 0xc300, 8);
     ctx.observe("markerAfterResetAndRunPrg", { written: h(MARK), read: h(m) });
-    ctx.check("REU contents survive machine:reset and run_prg (REU-003/024)", h(m) === h(MARK), h(m));
+    ctx.check("REU contents survive machine:reset and run_prg", h(m) === h(MARK), h(m), ["REU-003", "REU-024"]);
 
     // P-REU-3
     const e = await go(extProgram, 0xc400, 8);
     ctx.observe("df0c_df0f", { before: h(e.subarray(0, 4)), afterWrite55: h(e.subarray(4, 8)) });
     ctx.expect("df0c_df0f", "REU-054/055: read $FF, writes ignored (no g_extended)");
+    ctx.check("$DF0C-$DF0F read $FF before and after a write of $55", h(e) === "ff".repeat(8), h(e), ["REU-054", "REU-055"]);
 
     // P-REU-4: 256 KB, MARK at $040010 -> read at $000010; 128 KB, MARK at $020010 -> read at $000010.
     const alias = {};
@@ -220,7 +225,7 @@ export default {
     const wrap = { at07FFFC: h(w.subarray(0, 8)), at000000: h(w.subarray(8, 16)), at080000: h(w.subarray(16, 24)) };
     ctx.observe("wrap512k", wrap);
     ctx.expect("wrap512k", "REU-072: bytes 5-8 of the stash land at $000000, nothing at $080000");
-    ctx.check("512 KB wrap (REU-072)", wrap.at000000.startsWith(h(MARK.slice(4))) && wrap.at080000.startsWith("00000000"), JSON.stringify(wrap));
+    ctx.check("512 KB wrap (REU-072)", wrap.at000000.startsWith(h(MARK.slice(4))) && wrap.at080000.startsWith("00000000"), JSON.stringify(wrap), ["REU-072", "REU-090"]);
 
     // P-REU-6
     await ctx.configSet("C64 and Cartridge Settings", "REU Size", "16 MB");
@@ -230,5 +235,6 @@ export default {
     ctx.observe("irqDuringDma", irq);
     ctx.expect("irqDuringDma", "REU-061: the IRQ is handled after the transfer (cyclesStartToIrq >= about 32,768), and it is not lost");
     ctx.check("IRQ handled once (REU-061)", q[2] === 1, `count ${q[2]}`);
+    ctx.check("IRQ handled after the 32,768-byte transfer (REU-061)", irq.cyclesStartToIrq >= 32768, `${irq.cyclesStartToIrq} cycles`);
   },
 };

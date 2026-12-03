@@ -102,7 +102,10 @@ hang: jmp hang
 ${DELAYS}`;
 
 export default {
-  assertions: ["A:SID-025", "A:SID-027", "A:SID-054"],
+  // The measured counterparts of the reSID-based SID-025 and SID-054 are SID-025b and SID-054b. On VICE 3.10 (default
+  // SID settings) $D400 kept $FF without decay for 2.7 M cycles, so the reSID expectation of SID-025 (fade after
+  // ~7,400 cycles) is not what this experiment shows on VICE; SID-025b states the VICE observation.
+  assertions: ["A:SID-025b", "A:SID-027", "A:SID-054b"],
   targets: ["u64", "c64u", "vice"],
   description: "SID: $D41D-$D41F after writing $0F to $D418; $D400 after writing $FF to $D404 over ~2.7 s; OSC3 with noise+triangle, then after TEST",
   timeoutMs: 120000,
@@ -129,7 +132,19 @@ export default {
     });
     ctx.observe("sid054", { noiseTriangleDistinct: distinct(osc1), noiseTriangleLast16: osc1.slice(-16).map(h).join(""), afterTestNoiseDistinct: distinct(osc2), afterTestFirst16: osc2.slice(0, 16).map(h).join("") });
     ctx.expect("sid027", "MAP64: $FF; reSID: last bus value ($0F) then fading to $00; not verified on hardware");
-    ctx.expect("sid025", "reSID: value kept ~7,400 cycles (6581) or ~660,000 cycles (8580), then $00");
-    ctx.expect("sid054", "noise + triangle locks OSC3 at 0 (few distinct values); after TEST noise moves again");
+    ctx.expect("sid025", "SID-025b: U64 ea0ec543 fades to $00 within about 7,000 cycles; VICE 3.10 keeps the value without decay (reSID model: ~7,400 cycles on a 6581, ~660,000 on an 8580)");
+    ctx.expect("sid054", "SID-054b: noise + triangle locks OSC3 at $00; after TEST noise moves again (U64 and C64U)");
+    const fz = firstZero(fast);
+    if (ctx.target === "u64") {
+      ctx.check("U64 UltiSID: $D400 fades to $00 within about 10,000 cycles", m[0x10] !== 0 && fz >= 0 && fz < 10, `at once ${h(m[0x10])}, first $00 after ~${(fz + 1) * 1000} cycles`, "SID-025b");
+      ctx.check("U64 UltiSID: $D41D reads $0F at once, $0E after 2 ms, $00 after 2 s", m[0] === 0x0f && m[1] === 0x0e && m[2] === 0x00, [m[0], m[1], m[2]].map(h).join(" "), "SID-027");
+    } else if (ctx.target === "vice") {
+      ctx.check("VICE: $D400 keeps $FF without decay over ~2.7 M cycles", [m[0x10], ...fast, ...slow].every((v) => v === 0xff), `at once ${h(m[0x10])}, ${fast.map(h).join("")} / ${slow.map(h).join(" ")}`, "SID-025b");
+      ctx.notApplicable("SID-027", "stated for U64 ea0ec543 only; the VICE values are recorded (sid027)");
+    } else {
+      ctx.notApplicable(["SID-025b", "SID-027"], "on the C64U four chips (two UltiSIDs, two ARMSIDs) answer at $D400, so the readback is not comparable");
+    }
+    if (ctx.hw) ctx.check("OSC3 stays $00 with noise + triangle; noise moves again after TEST", osc1.every((v) => v === 0) && distinct(osc2) > 50, `${distinct(osc1)} distinct (${osc1.slice(-4).map(h).join("")}), after TEST ${distinct(osc2)} distinct`, "SID-054b");
+    else ctx.notApplicable("SID-054b", "stated for U64 and C64U; the VICE values are recorded (sid054)");
   },
 };

@@ -12,7 +12,7 @@ export default {
   timeoutMs: 60000,
   async run(ctx) {
     const before = await ctx.rest("GET", "/v1/machine:menu_screen");
-    ctx.check("menu closed at start", before.status === 404, `HTTP ${before.status}`);
+    ctx.check("menu closed at start", before.status === 404, `HTTP ${before.status}`, "REST-076");
     if (before.status !== 404) return;
     const press = await ctx.rest("PUT", "/v1/machine:menu_button");
     await ctx.sleep(1500);
@@ -48,8 +48,8 @@ export default {
     ctx.observe("mixedCaseWords", { ascii: [...new Set(mixedAscii)].slice(0, 10), screenCodes: [...new Set(mixedScreen)].slice(0, 10) });
     ctx.observe("encoding", encoding);
     ctx.expect("menuScreen", "REST-076: 2000 bytes while the menu is shown, 404 when no menu is shown; REST-127: the character bytes are ASCII");
-    ctx.check("200 with the menu open", open.status === 200, `HTTP ${open.status}`);
-    ctx.check("2000 bytes", b.length === 2000, `${b.length} bytes`);
+    ctx.check("200 with the menu open", open.status === 200, `HTTP ${open.status}`, "REST-076");
+    ctx.check("2000 bytes", b.length === 2000, `${b.length} bytes`, "REST-076");
     ctx.check("ASCII characters (REST-127)", encoding === "ASCII", `decoded as ${encoding}`);
     if (after.status !== 404) {
       // Still open: one more press, and report it.
@@ -58,6 +58,6 @@ export default {
       after = await ctx.rest("GET", "/v1/machine:menu_screen");
       ctx.check("menu closed after one press", false, `needed a second press; now HTTP ${after.status}`);
     }
-    ctx.check("404 after closing", after.status === 404, `HTTP ${after.status}`);
+    ctx.check("404 after closing", after.status === 404, `HTTP ${after.status}`, "REST-076");
   },
 };

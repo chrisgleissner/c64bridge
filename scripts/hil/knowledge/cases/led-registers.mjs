@@ -36,7 +36,7 @@ hang: jmp hang
 `;
 
 export default {
-  assertions: ["A:ULT-105", "A:ULT-114", "A:ULT-180"],
+  assertions: ["A:ULT-011", "A:ULT-105", "A:ULT-114", "A:ULT-180"],
   targets: ["u64", "c64u"],
   description: "LED window: $D037 and $D200-$D3FF read by the CPU and over REST before and after $D037=$11 (no LED colour written)",
   timeoutMs: 60000,
@@ -65,9 +65,17 @@ export default {
     const rest00 = await restRead();
     ctx.observe("rest", { afterProgramD037is11: rest11, afterRestWrite00: rest00 });
     ctx.expect("cpu", "before $D037=$11: $D200-$D3FF mirror the VIC ($D200 = $12 marker); after: reads $FF (hardware.md, measured C64U 2026-11-20)");
-    if (ctx.target === "c64u") {
-      ctx.check("mirror before", cpu.before.d200.startsWith("1234"), cpu.before.d200);
-      ctx.check("$FF after $D037=$11", /^(ff)+$/.test(cpu.d037is11.d200 + cpu.d037is11.d300), `${cpu.d037is11.d200} ${cpu.d037is11.d300}`);
+    // ULT-011: after a program writes $11 to $D037, $D200-$D3FF stop mirroring the VIC and read $FF (U64 and C64U).
+    const ffIds = ctx.target === "c64u" ? ["ULT-011", "ULT-105", "ULT-114"] : ["ULT-011"];
+    ctx.check("mirror before", cpu.before.d200.startsWith("1234"), cpu.before.d200, ctx.target === "c64u" ? ["ULT-011", "ULT-105"] : "ULT-011");
+    ctx.check("$FF after $D037=$11", /^(ff)+$/.test(cpu.d037is11.d200 + cpu.d037is11.d300), `${cpu.d037is11.d200} ${cpu.d037is11.d300}`, ffIds);
+    if (ctx.target !== "c64u") {
+      ctx.notApplicable(["ULT-105", "ULT-114"], "the registry states the LED window switch for the C64 Ultimate only; the reads are recorded (cpu, rest)");
     }
+    // ULT-180: $D037 reads $FF before and after the writes; a write of $00 by the CPU or over REST maps the VIC mirrors back.
+    ctx.check("$D037 reads $FF (CPU, before/after $11/after $00)", [cpu.d037.before, cpu.d037.afterWrite11, cpu.d037.afterWrite00].every((v) => v === "ff"), JSON.stringify(cpu.d037), "ULT-180");
+    ctx.check("$D037 reads $FF over REST", rest11.d037 === "ff" && rest00.d037 === "ff", `${rest11.d037} ${rest00.d037}`, "ULT-180");
+    ctx.check("CPU write $00 to $D037 maps the mirrors back", cpu.d037is00.d200.startsWith("1234"), cpu.d037is00.d200, "ULT-180");
+    ctx.check("REST write $00 to $D037 maps the mirrors back", /^(ff)+$/.test(rest11.d200 + rest11.d300) && rest00.d200.startsWith("1234") && rest00.d300.startsWith("1234"), `${JSON.stringify(rest11)} -> ${JSON.stringify(rest00)}`, "ULT-180");
   },
 };

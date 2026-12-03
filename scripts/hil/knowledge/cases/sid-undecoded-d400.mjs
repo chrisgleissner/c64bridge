@@ -33,7 +33,9 @@ ${ADDRS.map((a, i) => ` lda $${hx(a, 4)}
 `;
 
 export default {
-  assertions: ["A:MSID-030", "A:MSID-031"],
+  // MSID-030 (maintainer report for an Ultimate 64 Elite with firmware 3.15) is not listed: the bench U64 runs build
+  // ea0ec543, so a run there records whether the effect occurs but cannot confirm or refute the report.
+  assertions: ["A:MSID-031"],
   targets: ["c64u", "u64"],
   description: "Issue #266: CPU and REST accesses to undecoded $D400-$D7FF addresses in two SID addressing layouts (stall or hang?)",
   timeoutMs: 180000,
@@ -54,6 +56,8 @@ export default {
       ["A", { "UltiSID 1 Address": "$D400", "UltiSID 2 Address": "$D420", "UltiSID Range Split": "Off", "SID Socket 1 Address": "Unmapped", "SID Socket 2 Address": "Unmapped", "Auto Address Mirroring": "Disabled" }],
       ["B", { "UltiSID Range Split": "1/4 (A7,A8)" }],
     ];
+    const ids = ctx.target === "c64u" ? "MSID-031" : [];
+    if (ctx.target !== "c64u") ctx.notApplicable("MSID-031", "stated for the C64 Ultimate 1.2.1; the U64 run is recorded (layoutA, layoutB)");
     for (const [name, items] of layouts) {
       for (const [k, v] of Object.entries(items)) await ctx.configSet(cat, k, v);
       const res = { settings: items };
@@ -82,8 +86,8 @@ export default {
         res.jiffy = { before: j0, after: j1, delta: j1 - j0 };
       }
       ctx.observe(`layout${name}`, res);
-      ctx.check(`layout ${name}: program finished all ${ADDRS.length * 2} accesses`, done && m?.[0xf0] === ADDRS.length * 2, JSON.stringify(res.cpu));
-      ctx.check(`layout ${name}: REST answered`, res.rest.readmemD600.status === 200 && res.rest.writememD600.status === 200 && res.rest.infoAfterWrite.status === 200, JSON.stringify(res.rest));
+      ctx.check(`layout ${name}: program finished all ${ADDRS.length * 2} accesses`, done && m?.[0xf0] === ADDRS.length * 2, JSON.stringify(res.cpu), ids);
+      ctx.check(`layout ${name}: REST answered`, res.rest.readmemD600.status === 200 && res.rest.writememD600.status === 200 && res.rest.infoAfterWrite.status === 200, JSON.stringify(res.rest), ids);
     }
     ctx.expect("result", "MSID-030 (U64 3.15 report): the 6510 stalls at the first undecoded access and a REST access hangs the Ultimate; MSID-031 (issue 266, C64U 1.2.1): neither happens");
   },

@@ -24,7 +24,8 @@ function client(host, t0) {
 }
 
 export default {
-  assertions: ["A:NET-033", "A:NET-035", "A:NET-042", "A:NET-060", "A:NET-062", "A:NET-065", "A:NET-067"],
+  // NET-062 (3.15a closes an idle connection after about 1 s) is not listed: neither bench device runs the 3.15a release.
+  assertions: ["A:NET-033", "A:NET-035", "A:NET-042", "A:NET-060", "A:NET-061", "A:NET-065", "A:NET-067"],
   targets: ["u64", "c64u"],
   description: "Port 64 DMA service: FF0E reply, FF05 delay, idle connection close, second client while one idles, FF03 with 12 bytes",
   timeoutMs: 90000,
@@ -96,7 +97,10 @@ export default {
         if (!c.s.destroyed) { await c.send(frame(0xff06, [0x02, 0xc0, 0xa2])); w3 = await waitValue(0xc002, 0xa2, 1500); }
       }
       ctx.observe("idle3s", { firstWriteMs: first, closedAtMs: closedBeforeSecond, writeAfterIdleMs: w2, secondWriteAfterIdleMs: w3, socketClosedAtMs: c.ev.closedAt, error: c.ev.error });
-      ctx.expect("idle3s", "NET-062: 3.15a closes after about 1 s without data (the next send is lost); NET-064: master keeps the connection");
+      ctx.expect("idle3s", "NET-062: 3.15a closes after about 1 s without data (the next send is lost); NET-064: master keeps the connection; NET-067: C64U 1.2.1 closes after about 1.0 to 1.1 s");
+      if (ctx.target === "c64u") {
+        ctx.check("C64U closes an idle connection after about 1 s (NET-067)", closedBeforeSecond !== undefined && closedBeforeSecond >= 800 && closedBeforeSecond <= 1600 && w2 === null, `closed at ${closedBeforeSecond} ms, write after idle ${w2}`);
+      } else ctx.notApplicable("NET-067", "stated for the C64 Ultimate 1.2.1 only; the U64 observation is recorded (idle3s)");
       c.end();
     }
     await ctx.sleep(300);
@@ -111,12 +115,20 @@ export default {
       let bConnected = true;
       try { await b.ready; } catch { bConnected = false; }
       if (bConnected) await b.send(frame(0xff06, [0x03, 0xc0, 0xb3]));
+      const bSentAt = Date.now() - t0;
       const whileA = await waitValue(0xc003, 0xb3, 3000);
       const aClosedAt = a.ev.closedAt;
       a.end();
       const afterAClosed = whileA === null ? await waitValue(0xc003, 0xb3, 3000) : null;
-      ctx.observe("twoClients", { bConnected, bWriteVisibleWhileAOpenMs: whileA, aClosedByDeviceAtMs: aClosedAt, bWriteVisibleAfterAClosedMs: afterAClosed, aError: a.ev.error, bError: b.ev.error });
+      ctx.observe("twoClients", { bConnected, bSentAtMs: bSentAt, bWriteVisibleWhileAOpenMs: whileA, aClosedByDeviceAtMs: aClosedAt, bWriteVisibleAfterAClosedMs: afterAClosed, aError: a.ev.error, bError: b.ev.error });
       ctx.expect("twoClients", "NET-060/065: one client at a time; on master an idle client blocks others until it disconnects");
+      // One client at a time: B's frame takes effect only after A's connection ended (closed by the device within the
+      // wait, or by this case afterwards). Times are ms from A's connect; the poll interval is about 20 ms plus a REST read.
+      const visibleAt = whileA === null ? null : bSentAt + whileA;
+      const oneAtATime = bConnected && (whileA === null ? afterAClosed !== null : aClosedAt !== undefined && visibleAt + 50 >= aClosedAt);
+      ctx.check("second client served only after the first connection ended (NET-060)", oneAtATime, `B visible at ${visibleAt} ms, A closed by device at ${aClosedAt} ms, after A closed: ${afterAClosed}`, "NET-061");
+      if (ctx.target === "u64") ctx.check("master: an idle client blocks the other until it disconnects (NET-065)", bConnected && whileA === null && afterAClosed !== null, `while A open ${whileA}, after A closed ${afterAClosed}`);
+      else ctx.notApplicable("NET-065", "stated for the master build (U64 bench device) only");
       b.end();
     }
     await ctx.sleep(300);

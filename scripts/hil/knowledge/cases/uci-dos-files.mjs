@@ -41,7 +41,8 @@ function commands(root, withP1) {
 }
 
 export default {
-  assertions: ["A:UCI-118", "A:UCI-120", "A:UCI-121", "A:UCI-117"],
+  // UCI-117 (SD cards are not affected) is a source statement; neither bench device has an SD card, so it is not listed.
+  assertions: ["A:UCI-118", "A:UCI-115b", "A:UCI-116", "A:UCI-120", "A:UCI-121"],
   targets: ["u64", "c64u"],
   description: "UCI DOS: OPEN $06/$0E/$0A on new and existing files, FILE_STAT size, and WRITE_DATA 600 bytes vs 2 x 508 bytes per storage, read back over FTP (#238)",
   timeoutMs: 180000,
@@ -98,11 +99,23 @@ export default {
     if (first) {
       const r = first.replies;
       ctx.expect("P1", "open 0E on existing file: FILE EXISTS; close: 84,NO FILE TO CLOSE; open 0A: 00,OK; FILE_STAT size 3");
-      ctx.check("P1 open 0E", /EXISTS/i.test(r["P1 open 0E existing"].status), r["P1 open 0E existing"].status);
-      ctx.check("P1 close after 0E", r["P1 close after 0E"].status.startsWith("84"), r["P1 close after 0E"].status);
-      ctx.check("P1 open 0A", r["P1 open 0A existing"].status === "00,OK", r["P1 open 0A existing"].status);
-      ctx.check("P1 size 3", first.tbin === "ABC", JSON.stringify(first.tbin));
+      ctx.check("P1 open 0E", /EXISTS/i.test(r["P1 open 0E existing"].status), r["P1 open 0E existing"].status, ["UCI-120", "UCI-121"]);
+      ctx.check("P1 close after 0E", r["P1 close after 0E"].status.startsWith("84"), r["P1 close after 0E"].status, "UCI-121");
+      ctx.check("P1 open 0A", r["P1 open 0A existing"].status === "00,OK", r["P1 open 0A existing"].status, "UCI-121");
+      ctx.check("P1 size 3", first.tbin === "ABC", JSON.stringify(first.tbin), "UCI-120");
     }
     ctx.expect("WRITE_DATA", "uci.md: on USB a WRITE_DATA covering a whole 512-byte sector stores other data (#238); /Temp is fine; 2 x 508 fine");
+    const usb = usable.filter((r) => /usb/i.test(r));
+    for (const root of usb) {
+      ctx.check(`${root}: 2 x 508-byte WRITE_DATA stored intact`, /identical$/.test(results[root].w508), results[root].w508, "UCI-118");
+      ctx.check(`${root}: one 600-byte WRITE_DATA is not stored intact (the reason for the 508-byte limit)`, !/identical$/.test(results[root].w600), results[root].w600, "UCI-118");
+      // UCI-115b: only bytes 0-511 (the first sector) are wrong; 512-599 are correct.
+      const last = /differ \(first \d+, last (\d+)\)/.exec(results[root].w600);
+      ctx.check(`${root}: the 600-byte write is wrong only in bytes 0-511`, last !== null && Number(last[1]) < 512, results[root].w600, "UCI-115b");
+    }
+    const temp = usable.find((r) => /^temp$/i.test(r));
+    if (temp) ctx.check(`${temp}: the RAM disk stores the 600-byte and 2 x 508-byte writes intact`, /identical$/.test(results[temp].w600) && /identical$/.test(results[temp].w508), `${results[temp].w600}; ${results[temp].w508}`, "UCI-116");
+    else ctx.check("the RAM disk /Temp is writable", false, `writable: ${usable.join(", ") || "none"}`, "UCI-116");
+    if (!usb.length) ctx.check("a USB drive is writable", false, `writable: ${usable.join(", ") || "none"}`, ["UCI-118", "UCI-115b"]);
   },
 };

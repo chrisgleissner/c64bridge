@@ -44,7 +44,9 @@ loop: lda #$ff
 `;
 
 export default {
-  assertions: ["A:VICE-014", "A:VICE-015", "A:MON-107", "A:REST-082", "A:REST-077", "A:REST-129"],
+  // MON-107 (VICE monitor wire layout) and REST-077 (PUT writemem, up to 128 bytes) are not checked here; the POST
+  // writemem of 300 bytes is recorded with a check that names no ID.
+  assertions: ["A:VICE-014", "A:VICE-015", "A:REST-082", "A:REST-129"],
   targets: ["u64", "c64u"],
   description: "REST machine:input keyboard tap and joystick fire, machine:pause/resume against readmem, POST writemem of 300 bytes",
   timeoutMs: 90000,
@@ -62,8 +64,8 @@ export default {
       const after = (await ctx.readmem(cell, 1))[0];
       const state = (await ctx.rest("GET", "/v1/machine:input")).json;
       ctx.observe("keyboardTap", { status: r.status, cursorCell: `$${cell.toString(16)}`, before: `$${before.toString(16)}`, after: `$${after.toString(16)}`, keysHeldAfter: state?.keyboard?.inputs });
-      ctx.check("tap a prints A (screen code $01) at the cursor", after === 0x01, `$${after.toString(16)}`);
-      ctx.check("no key held after the tap", Array.isArray(state?.keyboard?.inputs) && state.keyboard.inputs.length === 0, JSON.stringify(state?.keyboard));
+      ctx.check("tap a prints A (screen code $01) at the cursor", after === 0x01, `$${after.toString(16)}`, ["REST-082", "VICE-014", "REST-129"]);
+      ctx.check("no key held after the tap", Array.isArray(state?.keyboard?.inputs) && state.keyboard.inputs.length === 0, JSON.stringify(state?.keyboard), ["REST-082", "REST-129"]);
 
       // Joystick port 2 fire, with Joystick Swapper as found and with the other value (restored by the runner).
       await ctx.runPrg(loopProgram);
@@ -93,7 +95,8 @@ export default {
       await ctx.configSet("U64 Specific Settings", "Joystick Swapper", other);
       joy[other] = await fire();
       ctx.observe("joystickFire", { order: "idle pressed released (AND of reads)", joystickSwapperFound: swapFound, ...joy });
-      ctx.check("REST joystick port 2 reaches C64 port 2 with Swapper Normal", joy.Normal?.seenOn === "$DC00 (C64 port 2)", JSON.stringify(joy.Normal));
+      ctx.check("REST joystick port 2 reaches C64 port 2 with Swapper Normal", joy.Normal?.seenOn === "$DC00 (C64 port 2)", JSON.stringify(joy.Normal), "REST-129");
+      ctx.check("REST joystick port 2 reaches C64 port 1 with Swapper Swapped", joy.Swapped?.seenOn === "$DC01 (C64 port 1)", JSON.stringify(joy.Swapped), "REST-129");
 
       // Pause / resume.
       const c0 = await ctx.readmem(0xc100, 3);
@@ -106,7 +109,7 @@ export default {
       const c3 = await ctx.readmem(0xc100, 3);
       const hx = (b) => Buffer.from(b).toString("hex");
       ctx.observe("pause", { pauseStatus: pa.status, resumeStatus: re.status, running: hx(c0), paused1: hx(c1), paused2After1s: hx(c2), resumed: hx(c3) });
-      ctx.check("paused reads identical, counter moves after resume", hx(c1) === hx(c2) && hx(c3) !== hx(c2), `${hx(c1)} ${hx(c2)} ${hx(c3)}`);
+      ctx.check("paused reads identical, counter moves after resume", hx(c1) === hx(c2) && hx(c3) !== hx(c2), `${hx(c1)} ${hx(c2)} ${hx(c3)}`, "VICE-015");
 
       // POST writemem 300 bytes.
       const data = Buffer.from(Array.from({ length: 300 }, (_, i) => (i * 13 + 5) & 255));

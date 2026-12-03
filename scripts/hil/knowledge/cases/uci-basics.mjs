@@ -110,7 +110,8 @@ ${RECOVER("e")}
  sta $c907`;
 
 export default {
-  assertions: ["A:UCI-019", "A:UCI-017", "A:UCI-033", "A:UCI-034", "A:UCI-035", "A:UCI-036", "A:UCI-042", "A:UCI-046", "A:UCI-047", "A:UCI-054", "A:UCI-062", "A:UCI-073", "A:UCI-080", "A:UCI-131", "A:UCI-133", "A:UCI-164", "A:UCI-172", "A:UCI-200", "A:UCI-218"],
+  // UCI-033 (CMD_BUSY, DATA_ACC, ABORT_P) and UCI-036 (STAT_AV, DATA_AV) are recorded in the status bytes but not checked.
+  assertions: ["A:UCI-019", "A:UCI-017", "A:UCI-034", "A:UCI-035", "A:UCI-042", "A:UCI-046", "A:UCI-047", "A:UCI-054", "A:UCI-054b", "A:UCI-062", "A:UCI-073", "A:UCI-080", "A:UCI-131", "A:UCI-133", "A:UCI-164", "A:UCI-172", "A:UCI-200", "A:UCI-218"],
   targets: ["u64", "c64u"],
   description: "UCI registers and replies with Command Interface enabled: $DF1D, $DF1B, status bits, IDENTIFY of targets 1-7, unknown commands, ERROR bit, zero-length command, 900-byte ECHO",
   timeoutMs: 120000,
@@ -128,13 +129,15 @@ export default {
       immediatelyAfterStart: { df1d: h(sp[8]), df1b: sp[9], df1c: h(sp[10]) }, afterStartupRecovery: h(sp[11]) };
     ctx.observe("registers", { ...special, iecDrive: iec, softDriveBusId: busId });
     ctx.expect("registers", { df1dStart: "$C9", df1b: iec === "Enabled" ? Number(busId) : 31, afterStartupRecovery: "$00", afterSecondPush: "bit 3 set", afterClrErr: "bit 3 clear" });
-    ctx.check("$DF1D", sp[0] === 0xc9 && sp[7] === 0xc9, `${special.df1dStart} / ${special.df1dEnd}`);
-    ctx.check("$DF1B", sp[1] === (iec === "Enabled" ? Number(busId) : 31), `read ${sp[1]}, IEC Drive ${iec}, bus ID ${busId}`);
+    ctx.check("$DF1D", sp[0] === 0xc9 && sp[7] === 0xc9, `${special.df1dStart} / ${special.df1dEnd}`, ["UCI-019", "UCI-062"]);
+    ctx.check("$DF1B", sp[1] === (iec === "Enabled" ? Number(busId) : 31), `read ${sp[1]}, IEC Drive ${iec}, bus ID ${busId}`, "UCI-017");
     // UCI-054 recovery ($02 until STATE < data-last, $04, $08): STATE idle and ERROR clear; ABORT_P (bit 2) is recorded.
-    ctx.check("idle after start-up recovery", (sp[11] & 0x38) === 0, special.afterStartupRecovery);
-    ctx.check("ERROR after PUSH_CMD while not idle", (sp[4] & 0x08) !== 0, special.afterSecondPush);
-    ctx.check("CLR_ERR clears ERROR", (sp[5] & 0x08) === 0, special.afterClrErr);
-    ctx.check("recovery leaves idle without error", (sp[6] & 0x38) === 0, special.afterRecovery);
+    ctx.check("idle after start-up recovery", (sp[11] & 0x38) === 0, special.afterStartupRecovery, ["UCI-054", "UCI-035"]);
+    ctx.check("ERROR after PUSH_CMD while not idle", (sp[4] & 0x08) !== 0, special.afterSecondPush, "UCI-034");
+    ctx.check("CLR_ERR clears ERROR", (sp[5] & 0x08) === 0, special.afterClrErr, "UCI-034");
+    ctx.check("recovery leaves idle without error", (sp[6] & 0x38) === 0, special.afterRecovery, ["UCI-054", "UCI-035"]);
+    // UCI-054b: after the sequence $DF1C reads $04 (ABORT_P set, STATE idle, ERROR clear); the commands below must still work.
+    ctx.check("$DF1C reads $04 after the recovery sequence", sp[6] === 0x04 && sp[11] === 0x04, `${special.afterRecovery} / start-up ${special.afterStartupRecovery}`, "UCI-054b");
     const replies = {};
     COMMANDS.forEach(([name, , exp], i) => {
       const s = parseSlot(mem.subarray(i * 128, i * 128 + 128));
@@ -147,7 +150,7 @@ export default {
       if (exp.respCount !== undefined && s.respCount !== exp.respCount) bad.push(`${s.respCount} response bytes`);
       if (exp.state !== undefined && (s.afterBusy & 0x30) !== exp.state) bad.push(`state ${h(s.afterBusy & 0x30)}`);
       if (s.end !== 0) bad.push(`end status ${h(s.end)}`);
-      ctx.check(`${name} [${exp.ids.join(" ")}]`, bad.length === 0, bad.join(", "));
+      ctx.check(`${name} [${exp.ids.join(" ")}]`, bad.length === 0, bad.join(", "), exp.ids);
     });
     ctx.observe("replies", replies);
     ctx.expect("replies", Object.fromEntries(COMMANDS.map(([n, , e]) => [n, e])));

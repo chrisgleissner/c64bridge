@@ -2,7 +2,9 @@
 // policy, the lock that serialises emulator runs, the display, and the command line of a launch.
 //
 // Gating policy (environment variable KNOWLEDGE_VICE):
-//   1      the experiments MUST run: a missing x64sc, ROM image, display or tool is a test failure, not a skip (CI sets it)
+//   1      the experiments MUST run: a missing x64sc, ROM image, display or tool, or an x64sc older than the version the
+//          registry names (KNOWLEDGE_VICE_MIN, default 3.10), is a test failure, not a skip (CI sets it). whenViceAtLeast
+//          then throws instead of skipping one assertion.
 //   0      the experiments are skipped
 //   unset  run when x64sc, its ROM images (with the SHA-256 registered in doc/knowledge/sources.md) and, for tests that
 //          need one, a display or xvfb-run are available; otherwise skip, and the skip reason names what is missing
@@ -36,6 +38,20 @@ export const haveTool = hasCommand;
 /** Whether launches go through xvfb-run: always with FORCE_XVFB=1, else when there is no DISPLAY. */
 export function useXvfb() {
   return process.env.FORCE_XVFB === "1" || !process.env.DISPLAY;
+}
+
+/** The VICE version the registry names (doc/knowledge/sources.md, `VICE`); KNOWLEDGE_VICE_MIN overrides it. */
+export function requiredViceVersion() {
+  return (process.env.KNOWLEDGE_VICE_MIN ?? "").trim() || "3.10";
+}
+
+/**
+ * Under KNOWLEDGE_VICE=1 ("require"), the failure message for an emulator older than requiredViceVersion(), else "".
+ * An older emulator fails there because its behaviour would otherwise count as evidence for the VICE 3.10 facts.
+ */
+export function viceVersionProblem(vice, policy = knowledgeVicePolicy()) {
+  if (policy !== "require" || viceAtLeast(vice, requiredViceVersion())) return "";
+  return `KNOWLEDGE_VICE=1 but ${vice?.binary ?? "x64sc"} is VICE ${vice?.version ?? "of unknown version"}; the registry names VICE ${requiredViceVersion()} (set KNOWLEDGE_VICE_MIN to override)`;
 }
 
 /** "3.10" -> [3, 10]. */
@@ -128,6 +144,8 @@ export function gateVice(t, { display = false, tools = [] } = {}) {
     t.skip(reason);
     return null;
   }
+  const tooOld = viceVersionProblem(vice, policy);
+  if (tooOld) throw new Error(tooOld);
   diagnostic(t, `VICE ${vice.version ?? "unknown version"} (${vice.binary})`);
   return vice;
 }
@@ -146,10 +164,12 @@ export function viceKnowledgeTest(ids, title, options, fn) {
 
 /**
  * Runs `fn` when the emulator is at least `minimum`; on an older one only this assertion is skipped, with the reason in
- * the test output. Returns fn's result, or undefined when skipped.
+ * the test output. Under KNOWLEDGE_VICE=1 an older emulator throws instead, so CI never skips such an assertion silently.
+ * Returns fn's result, or undefined when skipped.
  */
 export async function whenViceAtLeast(t, vice, minimum, reason, fn) {
   if (viceAtLeast(vice, minimum)) return fn();
+  if (knowledgeVicePolicy() === "require") throw new Error(`KNOWLEDGE_VICE=1 but VICE ${vice?.version ?? "unknown"} is older than ${minimum}: ${reason}`);
   diagnostic(t, `skipped assertion on VICE ${vice.version} (needs ${minimum}): ${reason}`);
   return undefined;
 }

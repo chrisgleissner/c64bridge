@@ -36,7 +36,8 @@ hang: jmp hang
 `;
 
 export default {
-  assertions: ["A:KRN-021", "A:BAS-045"],
+  // The KERNAL version byte $FF80 is recorded (ff80) but not checked; KRN-021 is checked from the ROM image in test/knowledge.
+  assertions: ["A:BAS-045"],
   targets: ["u64", "c64u", "vice"],
   description: "KERNAL version byte $FF80 and colour RAM after CHROUT 147 with $0286 = 2 and $D021 = 5",
   timeoutMs: 60000,
@@ -48,6 +49,6 @@ export default {
     ctx.observe("ff80", `$${m[0].toString(16).padStart(2, "0")} (${versions[m[0]] ?? "other"})`);
     ctx.observe("colourRamAfterClear", [...m.subarray(0x10, 0x15)].join(","));
     ctx.expect("colourRamAfterClear", "901227-03: 2,2,2,2,2 (text colour $0286); 901227-02 would give 5 (background)");
-    ctx.check("colour RAM = $0286", [...m.subarray(0x10, 0x15)].every((v) => v === 2), [...m.subarray(0x10, 0x15)].join(","));
+    ctx.check("colour RAM = $0286", [...m.subarray(0x10, 0x15)].every((v) => v === 2), [...m.subarray(0x10, 0x15)].join(","), "BAS-045");
   },
 };
