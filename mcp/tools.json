@@ -1705,7 +1705,7 @@
     {
       "name": "c64_system",
       "title": "Manages machine state (pause, reset, power) and schedules recurring background tasks.",
-      "description": "Grouped entry point for power, reset, menu, and background task control.",
+      "description": "Power, reset, pause, and background tasks. Ultimate menu: toggle it or read the visible menu's screen codes and colours on C64U/U64 or U2.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3660,8 +3660,8 @@
     },
     {
       "name": "c64_debug",
-      "title": "Manage breakpoints, inspect registers, and step through code on the VICE backend.",
-      "description": "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. VICE breakpoints, registers, and stepping.",
+      "title": "Diagnoses crashes on Ultimate hardware or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
+      "description": "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.",
       "inputSchema": {
         "type": "object",
         "properties": {

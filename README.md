@@ -522,7 +522,7 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 
 #### c64_debug
 
-Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. VICE breakpoints, registers, and stepping.
+Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -749,7 +749,7 @@ Grouped entry point for starting and stopping Ultimate streaming sessions.
 
 #### c64_system
 
-Grouped entry point for power, reset, menu, and background task control.
+Power, reset, pause, and background tasks. Ultimate menu: toggle it or read the visible menu's screen codes and colours on C64U/U64 or U2.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
