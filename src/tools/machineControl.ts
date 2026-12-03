@@ -6,6 +6,7 @@ import { waitForScreenText, MAX_WAIT_TIMEOUT_MS } from "./meta/screen.js";
 import type { ToolExecutionContext } from "./types.js";
 import { jsonResult, textResult } from "./responses.js";
 import { Buffer } from "node:buffer";
+import { decodeMenuScreen } from "../menuScreen.js";
 import {
   ToolError,
   ToolExecutionError,
@@ -550,7 +551,7 @@ export const machineControlModule = defineToolModule({
     {
       name: "read_menu_screen",
       description: "Read the raw character and colour matrix for the currently visible Ultimate menu screen.",
-      summary: "Returns the firmware-defined menu matrix bytes, including text and colour information.",
+      summary: "Returns the menu as 25 text rows, the highlighted row and the raw character and colour bytes.",
       inputSchema: readMenuScreenArgsSchema.jsonSchema,
       tags: ["menu", "screen", "diagnostic"],
       prerequisites: ["menu_button"],
@@ -559,17 +560,19 @@ export const machineControlModule = defineToolModule({
       ],
       workflowHints: [
         "Read c64://platform/status first. Call after opening the Ultimate menu; if the endpoint is unavailable or no menu is active, the tool returns fallback guidance instead of a transport error.",
-        "The firmware returns an opaque character-and-colour matrix, preserved as base64 without guessing a layout.",
+        "The matrix is 1000 ASCII character bytes (40 x 25, bit 7 = reverse) followed by 1000 colour bytes; rows gives the text and selectedRow the first highlighted row. The raw bytes stay in matrix as base64.",
       ],
       supportedPlatforms: ["c64u", "u2"],
       async execute(args, ctx) {
         try {
           readMenuScreenArgsSchema.parse(args ?? {});
           const bytes = await ctx.client.readMenuScreen();
+          const decoded = decodeMenuScreen(bytes);
           return jsonResult({
             encoding: "base64",
             byteLength: bytes.length,
             matrix: Buffer.from(bytes).toString("base64"),
+            ...(decoded ?? {}),
           });
         } catch (error) {
           if (error instanceof ToolError) return toolErrorResult(error);

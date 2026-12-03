@@ -49,3 +49,22 @@ export function selectedMenuRowIncludes(matrix: Uint8Array, expected: string): b
   }
   return false;
 }
+
+/** The 25 rows of the character part as 40-character strings, and the first row with a cell on a non-zero background (or null). */
+export function decodeMenuScreen(matrix: Uint8Array): { rows: string[]; selectedRow: number | null } | null {
+  if (matrix.length < CELLS * 2) return null;
+  const rows: string[] = [];
+  let selectedRow: number | null = null;
+  for (let row = 0; row < ROWS; row += 1) {
+    const start = row * COLUMNS;
+    rows.push(menuScreenText(matrix.subarray(start, start + COLUMNS)));
+    if (selectedRow === null) {
+      for (let column = 0; column < COLUMNS; column += 1) {
+        const cell = start + column;
+        // Background colour only: the C64U title logo uses reverse characters on rows that are not a selection.
+        if ((matrix[CELLS + cell]! & 0xf0) !== 0) { selectedRow = row; break; }
+      }
+    }
+  }
+  return { rows, selectedRow };
+}

@@ -1,7 +1,9 @@
 {
   "target": "u64",
   "product": "Ultimate 64 Elite",
-  "firmware": "3.15a",
+  "firmware": "ea0ec543",
+  "reportedFirmware": "3.15a",
+  "gitCommitHash": "ea0ec5432",
   "core": "1.50",
   "fpga": "126",
   "recorded": "2026-12-03T17:14:13Z",

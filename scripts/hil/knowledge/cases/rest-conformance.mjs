@@ -35,11 +35,16 @@ export default {
       const left = removeScratch(host, "/Temp", CREATED_FILES, leftover || []);
       ctx.check("scratch cleanup", left.length === 0, `left in /Temp/_kc-scratch: ${left.join(", ")}`);
     }
-    const fw = ctx.info.firmware_version;
+    // Build label as in doc/knowledge/sources.md "Firmware builds": the release version only for a released build,
+    // otherwise the first 8 digits of git_commit_hash (a development build keeps the last release's version string).
+    const RELEASE_COMMITS = { "1.2.1": "3811a3e2", "3.15a": "dddd29b2" };
+    const hash = String(ctx.info.git_commit_hash ?? "");
+    const released = RELEASE_COMMITS[ctx.info.firmware_version];
+    const fw = released && hash.startsWith(released) ? ctx.info.firmware_version : hash.slice(0, 8) || ctx.info.firmware_version;
     const file = path.join(REPO, "test/fixtures/knowledge/rest", `${ctx.target}-${fw}.json`);
     const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     const fixture = {
-      target: ctx.target, product: ctx.info.product, firmware: fw, core: ctx.info.core_version, fpga: ctx.info.fpga_version,
+      target: ctx.target, product: ctx.info.product, firmware: fw, reportedFirmware: ctx.info.firmware_version, gitCommitHash: hash, core: ctx.info.core_version, fpga: ctx.info.fpga_version,
       recorded: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
       normaliser: "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
       exclusions: old.exclusions ?? {},

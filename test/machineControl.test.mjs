@@ -1,5 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { readFileSync } from "node:fs";
 import { machineControlModule } from "../src/tools/machineControl.js";
 import { getPlatformStatus, setPlatform } from "../src/platform.js";
 
@@ -25,13 +26,35 @@ const platform = (process.env.C64_MODE ?? "").toLowerCase() === "vice" ? "vice" 
 const isVice = platform === "vice";
 const testC64uOnly = isVice ? test.skip : test;
 
-testC64uOnly("read_menu_screen returns the firmware matrix without guessing its layout", async () => {
+testC64uOnly("read_menu_screen returns the raw matrix as base64 and no rows for a short matrix", async () => {
   const ctx = { client: createMockClient(), logger: createLogger() };
   const res = await machineControlModule.invoke("read_menu_screen", {}, ctx);
   assert.equal(res.isError, undefined);
   assert.equal(res.structuredContent?.data.encoding, "base64");
   assert.equal(res.structuredContent?.data.byteLength, 4);
   assert.equal(res.structuredContent?.data.matrix, "QQFCAg==");
+});
+
+testC64uOnly("read_menu_screen decodes a recorded C64U menu into 25 text rows and the selected row", async () => {
+  // Fixture recorded from a C64 Ultimate 1.2.1 (test/fixtures/knowledge/menu-screen/manifest.json): ASCII characters, not screen codes.
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/knowledge/menu-screen/c64u-1.2.1-main-menu.bin", import.meta.url)));
+  const ctx = { client: createMockClient({ async readMenuScreen() { return bytes; } }), logger: createLogger() };
+  const res = await machineControlModule.invoke("read_menu_screen", {}, ctx);
+  const data = res.structuredContent?.data;
+  assert.equal(data.byteLength, 2000);
+  assert.equal(data.rows.length, 25);
+  assert.ok(data.rows.every((row) => row.length === 40));
+  assert.match(data.rows.join("\n"), /Disk File Browser/i);
+  assert.equal(data.selectedRow, 3);
+  assert.match(data.rows[3], /DISK FILE BROWSER/i);
+});
+
+testC64uOnly("read_menu_screen finds the selected row of a recorded U64 menu", async () => {
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/knowledge/menu-screen/u64-ea0ec543-main-menu.bin", import.meta.url)));
+  const ctx = { client: createMockClient({ async readMenuScreen() { return bytes; } }), logger: createLogger() };
+  const data = (await machineControlModule.invoke("read_menu_screen", {}, ctx)).structuredContent?.data;
+  assert.equal(data.selectedRow, 2);
+  assert.match(data.rows[2], /Temp\s+RAM Disk/);
 });
 
 testC64uOnly("read_menu_screen returns fallback guidance when no matrix endpoint is available", async () => {

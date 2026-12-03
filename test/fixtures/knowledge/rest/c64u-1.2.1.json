@@ -2,6 +2,8 @@
   "target": "c64u",
   "product": "C64 Ultimate",
   "firmware": "1.2.1",
+  "reportedFirmware": "1.2.1",
+  "gitCommitHash": "3811a3e2",
   "core": "1.50",
   "fpga": "126",
   "recorded": "2026-12-03T17:06:31Z",

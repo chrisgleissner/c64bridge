@@ -83,7 +83,7 @@ const C64U_CPU_SPEEDS = [" 1", " 2", " 3", " 4", " 6", " 8", "10", "12", "14", "
 export const MOCK_FIRMWARE_PROFILES = {
   // The bench Ultimate 64 Elite reports 3.15a but runs master ea0ec5432 (2026-11-09), which has the stream `palette`
   // parameter (route_streams.cc of that commit).
-  "u64-3.15a": {
+  "u64-ea0ec543": {
     info: { product: "Ultimate 64 Elite", firmware_version: "3.15a", git_commit_hash: "ea0ec5432", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
     turboControlValues: ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"],
     cpuSpeedValues: U64_CPU_SPEEDS,
@@ -107,7 +107,7 @@ export const MOCK_FIRMWARE_PROFILES = {
     cartridge: true,
   },
 };
-export const DEFAULT_MOCK_PROFILE = "u64-3.15a";
+export const DEFAULT_MOCK_PROFILE = "u64-ea0ec543";
 
 // Choices, ranges and defaults of the modelled items, as GET /v1/configs/<category>/<item> reports them.
 function configItemMeta(profile) {
