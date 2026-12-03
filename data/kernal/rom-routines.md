@@ -1,8 +1,8 @@
-# C64 KERNAL ROM Routines Memory Map — Complete ($E000–$FFFF)
+# C64 KERNAL ROM Routines ($E000–$FFFF)
 
 Addresses are those of KERNAL 901227-03 (stock C64); differences of 901227-02 are noted in the rows where they occur. Other KERNAL images (901227-01, JiffyDOS, replacement images that Ultimate devices can load) may differ.
 
-> Purpose: Exhaustive sequential map of KERNAL ROM: callable routines, internal subroutines, constants, tables, IRQ/NMI handlers, and vectors.  
+> Purpose: Sequential map of the KERNAL ROM routines, tables and vectors listed below. The routines are listed down to `$FE18`, then the jump table from `$FF81`. `$FE19-$FF80` (NMI handler at `$FE43`, BRK handler `$FE66`, NTSC baud table `$FEC2`, RS-232 timing code, IRQ entry `$FF48`, CINT body `$FF5B`, version byte `$FF80`) is not listed in the tables, except where a note names an entry.  
 > Format: One table row per symbol; **bold** names indicate callable/public API (also present in `data/api/kernal-api-spec.md`).  
 > Conventions: A=Accumulator, X,Y=Index, C=Carry; “—” not applicable.
 > Related memory maps: `../memory/memory-map.md`, `../memory/low-memory-map.md`, `../basic/rom-routines.md`, `../io/io-spec.md`.

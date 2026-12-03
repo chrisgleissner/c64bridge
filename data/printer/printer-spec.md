@@ -175,7 +175,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 ## Graphics Summary
 
-- **MPS:** 7 dots/byte; bit7=1; 60 dpi horizontal, about 63 dpi vertical; at most 480 columns. <!-- A:PRN-054 -->  
+- **MPS:** 7 dots/byte; bit7=1; 60 dpi horizontal, 72 dpi vertical (Ultimate emulation: a bit image line of 7 dots advances 7/72"; real MPS-801 not verified); at most 480 columns. <!-- A:PRN-054 -->  
 - **Epson:** 8 dots/byte; multiple densities via `ESC K/L/Y/Z/*/^`; use `ESC A 8` for 8-dot rows. <!-- A:PRN-055 -->
 
 ---

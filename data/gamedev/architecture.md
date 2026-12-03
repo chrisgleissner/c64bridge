@@ -64,7 +64,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
 ### MODERN budget
-- A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks 40 ms on firmware 3.15a (master answers at once since 2026-12-03): never read the network inside the frame loop (`c64://ultimate/networking`). <!-- A:UCI-142 A:UCI-143 -->
+- A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks about 40 ms on the C64 Ultimate 1.2.1 and on the Ultimate 64 3.15a (measured; master answers at once since 2026-12-03 by source, not yet measured): never read the network inside the frame loop (`c64://ultimate/networking`). <!-- A:UCI-142 A:UCI-142b A:UCI-143 -->
 - Turbo raises the CPU clock. Measured on the PAL U64 (3.15a-reported) and C64U 1.2.1: the frame length stays 19,657 CIA timer ticks (19,656 plus the timer counting convention) at every speed, so the VIC-II raster and the CIA timers keep C64 timing. SID timing at turbo is not verified. Settings and registers: `c64://ultimate/hardware`. <!-- A:GDEV-515 -->
 - CPU cycles per PAL frame, RAM-only loop (`Turbo Control` = `U64 Turbo Registers` on the Ultimate 64, `C64U Turbo Registers` on the C64 Ultimate; the program writes `$D031`; bench, measured). The 1 MHz row is the same on both devices. <!-- A:GDEV-516 -->
 
@@ -132,7 +132,7 @@ For a raster interrupt turn the CIA 1 interrupts off first (`lda #$7f / sta $dc0
 |---|---|
 | Resident code, IRQ chain, REU/overlay manager, hot tables | main RAM `$0801-$BFFF` (keep small) |
 | VIC data (screen, charset, sprites) | VIC bank 3 as in A, refilled from REU between frames |
-| Overlay window | fixed RAM window (for example `$D000-$DFFF`) filled by REU fetch; overlay never calls overlay |
+| Overlay window | fixed RAM window (for example `$D000-$DFFF`) filled by REU fetch; overlay never calls overlay. With `$01` = `$35` a transfer into `$D000-$DFFF` goes to the I/O chips: set `$01` = `$34` for the transfer and back to `$35` afterwards, with interrupts off or an IRQ that does the same (`c64://ultimate/reu`) | <!-- A:REU-081 A:REU-082 -->
 | Levels, maps, tilesets, sprite sets, text, SID register streams, samples | REU, one frozen layout file with every offset |
 | Config checks at start | UCI present, REU enabled and size sufficient (`c64://ultimate/reu`); show a message and halt otherwise |
 - Sampled audio longer than the free REU: ring of 64 KB slices refilled by LOAD_REU (`c64://ultimate/streaming`).

@@ -1985,7 +1985,7 @@ note that selects it (test/sidwave16Compile).
 
 **c64bridge.** Open the [composition index](c64://sound/examples) and use the names with `c64_sound` `play_preset`. <!-- A:SWV-280 -->
 The result includes the resource URI and a short summary. Set `includeScore: true` to include the YAML in the result. <!-- A:SWV-281 -->
-Each original YAML has a technique and form guide in its header. <!-- A:SWV-282 -->
+Each original YAML has `Techniques` and `Learn` header comments, and most also have a `Form` outline. <!-- A:SWV-282 -->
 `wall_of_sid` needs `configure: true` and a fitted SID in socket 1. <!-- A:SWV-283 -->
 
 The `sidwave examples` command below is the command line equivalent.

@@ -95,7 +95,7 @@ MEM-112	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03
 MEM-113	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-114	design	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:65-93	2026-12-03	source text check only: the test reads src/tools/meta/audio.ts as text and does not execute the preset resolver
 MEM-115	design	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:210	2026-12-03	source text check only: the test reads src/tools/meta/audio.ts as text and does not execute the preset resolver
-MEM-116	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	skill files named in routes exist
+MEM-116	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:AGENTS.md:191-195	2026-12-03	the hello-world intent routes to .github/skills/hello-world/SKILL.md, as in the AGENTS.md routing table; the skill file exists
 MEM-117	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-118	test	c64,vice	rom:KERNAL-03:$FDA3 ; rom:KERNAL-03:$FF6E ; test:test/knowledge/memBanking.test.mjs	2026-12-03	IOINIT enables CIA1 timer A with its interrupt; not observed in VICE
 MEM-119	test	c64,vice	rom:KERNAL-03:$EA31 ; rom:KERNAL-03:$EA7E ; rom:KERNAL-03:$FFEA ; test:test/knowledge/memBanking.test.mjs	2026-12-03	$EA31 calls UDTIM first; $EA7E reads $DC0D; $EA81 only restores; the speed-up with two raster IRQs per frame follows from UDTIM counting once per call
@@ -105,3 +105,6 @@ MEM-122	source	vice	src:VICE:src/viciisc/vicii-fetch.c:51-72	2026-12-03	x64sc (v
 MEM-123	test	c64	rom:CHARGEN:$00E0-$00E7 ; rom:CHARGEN:$08E0-$08E7 ; test:test/knowledge/contextDocs.test.mjs	2026-12-03	screen code $1C has the same pound glyph in both sets; PETSCII $5C maps to screen code $1C (arithmetic, KERNAL conversion at $E716)
 MEM-124	test	c64	rom:KERNAL-03:$EC44 ; test:test/knowledge/contextDocs.test.mjs	2026-12-03	CHR$(14) is LDA $D018, ORA #$02; POKE 53272,23 stores $17 (bit 1 set); the character base decoded from bits 1-3 is a VIC register fact (VIC domain)
 MEM-125	test	c64	rom:KERNAL-03:$E72A ; test:test/knowledge/contextDocs.test.mjs	2026-12-03	CMP #$0D branches to the newline routine $E891
+MEM-126	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:AGENTS.md:191-195	2026-12-03	the quick visible greeting intent routes to .github/skills/cross-platform-demo/SKILL.md, as in the AGENTS.md routing table; the skill file exists
+MEM-127	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:AGENTS.md:191-195	2026-12-03	the custom BASIC program intent routes to .github/skills/basic-program/SKILL.md, as in the AGENTS.md routing table; the skill file exists
+MEM-128	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:AGENTS.md:191-195	2026-12-03	the SID music demo intent routes to .github/skills/sid-music/SKILL.md, as in the AGENTS.md routing table; the skill file exists

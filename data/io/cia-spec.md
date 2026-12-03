@@ -67,7 +67,7 @@
 - **Clock sources:** Φ2 (system cycles) or **CNT** pulses; **Timer B** can count **Timer A underflows**, with mode `11` counting them only while CNT is high. <!-- A:CIA-042 -->
 - **Underflow:** Sets the ICR bit (and asserts IRQ/NMI if that source is enabled). Optional **PB6/PB7** **pulse** (b2=0) or **toggle** (b2=1). **b3=1** one‑shot (the timer stops after the underflow, CR b0 reads 0); else auto‑reload. <!-- A:CIA-043 -->
 - **Readback:** Reads return the current counter. The low and the high byte are two separate reads and the counter keeps running between them; read the high byte, the low byte and the high byte again, and repeat when the two high bytes differ. <!-- A:CIA-044 -->
-- **KERNAL use:** CIA1 Timer A is the 1/60 s interrupt timer (latch `$4295` NTSC, `$4025` PAL); tape I/O repurposes the CIA1 timers; CIA2 timers are used by RS‑232. <!-- A:CIA-045 -->
+- **KERNAL use:** CIA1 Timer A is the 1/60 s interrupt timer (latch `$4295` NTSC, `$4025` PAL); tape I/O repurposes the CIA1 timers, the serial (IEC) routines use CIA1 Timer B for EOI and timeouts; CIA2 timers are used by RS‑232. <!-- A:CIA-045 -->
 
 ## Time‑of‑Day (TOD) Clock — BCD + Alarm
 

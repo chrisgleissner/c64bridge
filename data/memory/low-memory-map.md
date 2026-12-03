@@ -4,7 +4,7 @@
 
 > Style: Same compact table schema used in your KERNAL/BASIC specs. **Hex + decimal** addresses. **Bold** = key/callable vectors.  
 
-> Hints: Zero page gives **1‑byte addressing** → faster code; keep ML temporaries in $FB–$FE. If **tape is unused**, the **cassette buffer $033C–$03FB (828–1019)** is ideal for **small ML helpers** or even **sprite/char data** (e.g., sprite blocks 13 @ $0340–$037F, 14 @ $0380–$03BF). Keyboard buffering enables **“dynamic keyboard”** input injection. Adjust **LORAM/HIRAM/CHAREN** via $0001 for ROM/RAM banking. <!-- A:MEM-018 -->
+> Hints: Zero page gives **1‑byte addressing** → faster code; keep ML temporaries in $FB–$FE. If **tape is unused**, the **cassette buffer $033C–$03FB (828–1019)** is ideal for **small ML helpers** or even **sprite data** (e.g., sprite blocks 13 @ $0340–$037F, 14 @ $0380–$03BF). Keyboard buffering enables **“dynamic keyboard”** input injection. Adjust **LORAM/HIRAM/CHAREN** via $0001 for ROM/RAM banking. <!-- A:MEM-018 -->
 > Related memory maps: `memory-map.md`, `../basic/rom-routines.md`, `../kernal/rom-routines.md`, `../io/io-spec.md`.
 
 ## Legend
@@ -82,7 +82,7 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$00AE–$00AF` | 174–175 | **EAL** | Load end | — | — | — | Also SAVE limit. |
 | `$00B0–$00B3` | 176–179 | CMP0/**TAPE1** | Tape timing / **tape buffer start ptr** | — | — | — | TAPE1→$033C. |
 | `$00B4–$00B7` | 180–183 | BITTS/NXTBIT/RODATA/FNLEN | RS‑232/tape/fname len | — | — | — | Tape names up to 187 bytes. |
-| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device ids: 0,1,2,3,4–5,8–11. |
+| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device numbers: 0 keyboard, 1 cassette, 2 RS-232, 3 screen, 4 and up serial bus (printers 4-5, disk drives usually 8-11). |
 | `$00BD–$00C2` | 189–194 | ROPRTY/FSBLK/MYCH/**STAL** | RS‑232/tape start | — | — | — | STAL used by LOAD/SAVE. |
 | `$00C5` | 197 | LSTX | Last key matrix code | — | — | — | 64 if none. |
 | `$00C6` | 198 | NDX | Keyboard buffer count | — | — | — | Set to 0 to flush. |
@@ -90,7 +90,7 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$00C8–$00CA` | 200–202 | INDX/LXSP | Input line end / start X,Y | — | — | — | Logical lines. |
 | `$00CB` | 203 | SFDX | Current key matrix code | — | keyboard | — | Used with KEYTAB tables. |
 | `$00D1` | 209 | — | Ptr: current screen line | — | — | — | USER ($F3) follows color RAM. |
-| `$00D9–$00F2` | 217–242 | LDTB1 | **Screen line link table** | — | — | — | 25 entries, one per screen line; the high bit marks the first line of a logical line. |
+| `$00D9–$00F2` | 217–242 | LDTB1 | **Screen line link table** | — | — | — | 26 bytes: 25 line entries at `$D9-$F1` plus a 26th entry at `$F2` that no screen line uses; the high bit marks the first line of a logical line. |
 | `$00F3–$00F6` | 243–246 | **USER/KEYTAB** | Color RAM ptr / keyboard table vector | — | — | — | KEYTAB→tables at $EB81/$EBC2/$EC03/$EC78. |
 | `$00F7–$00FA` | 247–250 | **RIBUF/ROBUF** | RS‑232 input/output buffer ptrs | — | — | — | 256‑byte rings at top of RAM. |
 | `$00FB–$00FE` | 251–254 | **FREKZP** | **Free zero‑page bytes** | — | — | — | Safe for ML use. |

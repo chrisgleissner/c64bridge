@@ -475,3 +475,35 @@ knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requi
   // negative: a recipe without VARTAB is rejected by the first check
   assert.ok(!/VARTAB/.test("Write at `TXTTAB`, final next pointer `$0000`, `JSR $A533`, `JSR $A65E`."));
 });
+
+// Oracle: the KERNAL-03 ROM bytes. $E10C, $E112, $E118, $E11E and $E124 are `JSR $FFxx / BCS $E0F9 / RTS` wrappers;
+// ($E118 calls $E4AD, which is PHA / JSR $FFC9 / TAX / PLA ...). $E0F9 is the shared error handler (CMP #$F0 / BNE), not a wrapper that does I/O.
+export function checkIoWrapperRows(text, rom) {
+  const problems = [];
+  const rowOf = (a) => text.split(/\r?\n/).find((l) => l.startsWith(`| \`$${a}`));
+  const err = rowOf("E0F9") ?? "";
+  if (/I\/O bridge|CHKIN\/CHKOUT/.test(err) || !/error handler/.test(err)) problems.push("$E0F9 row must describe the KERNAL-error handler");
+  const wrap = rowOf("E10C") ?? "";
+  if (!/CHROUT.*CHRIN.*CHKOUT.*CHKIN.*GETIN/.test(wrap)) problems.push("$E10C row must list the five wrappers in ROM order");
+  if (rom) {
+    const at = (a, n) => [...rom.subarray(a - 0xe000, a - 0xe000 + n)];
+    const entries = { 0xe10c: 0xffd2, 0xe112: 0xffcf, 0xe118: 0xe4ad, 0xe11e: 0xffc6, 0xe124: 0xffe4 };
+    for (const [a, target] of Object.entries(entries)) {
+      const b = at(Number(a), 6);
+      if (b[0] !== 0x20 || b[1] + b[2] * 256 !== target || b[3] !== 0xb0 || b[5] !== 0x60) problems.push(`${H(Number(a))} is not JSR ${H(target)} / BCS / RTS`);
+      else if (Number(a) + 5 + (b[4] > 127 ? b[4] - 256 : b[4]) !== 0xe0f9 - 0) problems.push(`${H(Number(a))} branch target is not $E0F9`);
+    }
+    if (at(0xe4ad, 4).join() !== [0x48, 0x20, 0xc9, 0xff].join()) problems.push("$E4AD is not PHA / JSR $FFC9");
+    if (at(0xe0f9, 4).join() !== [0xc9, 0xf0, 0xd0, 0x07].join()) problems.push("$E0F9 is not CMP #$F0 / BNE");
+  }
+  return problems;
+}
+knowledgeTest(["BAS-058"], "basic/rom-routines.md describes $E0F9 as the KERNAL-error handler and lists the five I/O wrappers", async () => {
+  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+  const doc = read(DOCS.basicRom);
+  const dir = findRomDir();
+  const rom = dir ? fs.readFileSync(`${dir}/kernal-901227-03.bin`) : null;
+  assert.deepEqual(checkIoWrapperRows(doc, rom), []);
+  const broken = doc.replace("| `$E0F9` | 57593 | BASIC KERNAL-error handler", "| `$E0F9` | 57593 | BASIC/KERNAL I/O bridge");
+  assert.ok(checkIoWrapperRows(broken, rom).length > 0, "the old bridge wording must fail");
+});

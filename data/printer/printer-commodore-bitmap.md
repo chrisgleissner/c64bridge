@@ -1,7 +1,7 @@
 # Commodore MPS — Bitmap Images (Bit Image Mode)
 
 **Enter:** `CHR$(8)`  | **Exit:** `CHR$(15)` (MPS-801 manual; the Ultimate emulation also leaves on any printable character below 128) <!-- A:PRN-068 -->  
-**Data model:** 1 byte per **column**, **7 active bits** (LSB=top). **Set bit7=1** (add 128) so data prints. 60 dpi H (480 columns per 8" line), about 63 dpi V (7 dots per 1/9" line feed). At most 480 columns. <!-- A:PRN-069 -->
+**Data model:** 1 byte per **column**, **7 active bits** (LSB=top). **Set bit7=1** (add 128) so data prints. 60 dpi H (480 columns per 8" line), 72 dpi V (a line of 7 dots advances 7/72"; Ultimate emulation, the real MPS-801 value is not verified). At most 480 columns. <!-- A:PRN-069 -->
 
 ## Commands
 
@@ -9,7 +9,7 @@
 |:--|:--|:--|
 | Enter Bit Image | `CHR$(8)` | Subsequent bytes are columns | <!-- A:PRN-070 -->
 | Repeat next data byte | `CHR$(26);CHR$(n);CHR$(byte)` | Repeats `byte` **n** times (Ultimate: `n` = 0 means 256) | <!-- A:PRN-071 -->
-| Position by dots | `CHR$(27);CHR$(16);CHR$(HP);CHR$(LP)` | Absolute dot column 0–479 | <!-- A:PRN-072 -->
+| Position by dots | `CHR$(27);CHR$(16);CHR$(HP);CHR$(LP)` | Absolute dot column 0–479; moves the head only to the right, ignored if the column is at or left of the head or 480 or more | <!-- A:PRN-072 -->
 | Exit Bit Image | `CHR$(15)` | Ultimate emulation: also a printable byte below 128 (bytes of 128 and up are data) | <!-- A:PRN-073 -->
 
 ## Minimal pattern example

@@ -214,7 +214,7 @@ Cartridge lines (VICE 3.10 model; not verified on Ultimate hardware): <!-- A:MEM
 - Voices 1-3: freq ($D400/$01, $D407/$08, $D40E/$0F), pulse width ($D402-$D403 etc.), control ($D404,$D40B,$D412), ADSR ($D405-$D406 etc.).
 - Filter: cutoff ($D415-$D416), resonance/mix ($D417), mode+volume ($D418).
 - Read-backs (read-only): paddles ($D419-$D41A), OSC3 ($D41B, upper 8 bits of the voice 3 waveform output), ENV3 ($D41C, voice 3 envelope level). <!-- A:SID-023 -->
-- On a stock C64 the 32-byte SID register block repeats through $D400-$D7FF; the Ultimate maps further SIDs into this range when configured (see `c64://ultimate/multisid`). <!-- A:MSID-001 -->
+- On a stock C64 the 32-byte SID register block repeats through $D400-$D7FF; the Ultimate maps further SIDs into this range when configured (and at `$DE00-$DFE0`, which the multi-SID page advises against; see `c64://ultimate/multisid`). <!-- A:MSID-001 A:MSID-003 -->
 
 ## CIA #1 ($DC00-$DC0F) <!-- A:MEM-026 -->
 
@@ -239,7 +239,7 @@ Cartridge lines (VICE 3.10 model; not verified on Ultimate hardware): <!-- A:MEM
 | $DD04-$DD07 | Timers A/B. |
 | $DD08-$DD0B | Time-of-day clock. |
 | $DD0C | Serial buffer. |
-| $DD0D | NMI control (serial, timers). |
+| $DD0D | NMI control (FLAG2, serial, TOD alarm, timers). |
 | $DD0E-$DD0F | Timer control (same layout as CIA1). |
 
 ## Miscellaneous

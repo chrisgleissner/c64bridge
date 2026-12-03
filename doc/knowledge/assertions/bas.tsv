@@ -46,7 +46,7 @@ BAS-054	test	c64	rom:BASIC:$A080 ; test:test/knowledge/basicKernalRom.test.mjs	2
 BAS-055	test	c64	rom:BASIC:$A000-$BFFF ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	every listed address is the target of a JSR, JMP, branch, vector or dispatch word in a recursive-descent trace of the ROM; names are not verified except where the dispatch table or MAP64 names them
 BAS-056	reference	c64	ref:MAP64:$B1AA ; ref:MAP64:$B391 ; ref:MAP64:$B7F7 ; rom:BASIC:$BBD4	2026-12-03	input and output registers; FAC to integer returns A=high, Y=low (the old row said the reverse); rows not in MAP64 are not verified
 BAS-057	test	c64	rom:BASIC:$BC39 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	function entries from the dispatch table; arithmetic helper rows as entries
-BAS-058	test	c64	rom:KERNAL-03:$E000 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	entries only; function text from the standard disassembly
+BAS-058	test	c64	rom:KERNAL-03:$E000 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	entries only; function text from the standard disassembly; $E0F9 is the KERNAL-error handler and $E10C-$E124 the five checked I/O wrappers (rom:KERNAL-03:$E0F9,$E10C; checked by hand 2026-12-03)
 BAS-059	reference	c64	ref:MAP64:$0001	2026-12-03	BASIC ROM is visible when LORAM and HIRAM are both 1
 BAS-060	rom	c64	rom:BASIC:$A437	2026-12-03	$A437 is JMP ($0300), default $E38B
 BAS-061	test	c64	rom:BASIC:$A000-$BFFF ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	address, token and name columns checked against the dispatch tables; entries as code entries; decimal column equals the address (the READY row had 42089 instead of 42100)

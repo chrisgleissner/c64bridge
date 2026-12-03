@@ -55,13 +55,13 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$A613` | 42515 | — | **FINDLN** | Find line number (target in $14/$15) | — | Program text | C=1 if found; $5F/$60=ptr | C=0 if not found |
 | `$A642` | 42562 | 162 ($A2) | **NEW** | NEW: clear program to zero link | — | — | — | Falls through CLR |
 | `$A65E` | 42590 | 156 ($9C) | **CLR** | CLR: close files; reset var areas | — | — | — | Calls KERNAL CLALL (`$FFE7`) |
-| `$A68E` | 42638 | — | **RUNC** | Reset text pointer to start | — | — | — | Sets TXTPTR $7A/$7B |
+| `$A68E` | 42638 | — | **STXTPT** | Reset text pointer to start | — | — | — | Sets TXTPTR $7A/$7B to TXTTAB-1 |
 | `$A69C` | 42652 | 155 ($9B) | **LIST** | LIST: print lines in range | — | Start/end in $5F/$60 and $14/$15 | — | Uses QPLOP for tokens |
 | `$A717` | 42775 | — | **QPLOP** | Convert tokens → ASCII for LIST | — | `JMP ($0306)` | — | The default routine is at `$A71A`; a replacement can support custom keywords |
 | `$A742` | 42818 | 129 ($81) | **FOR** | Save FOR frame on stack | — | TO expr eval once; STEP default 1 | — | Non-array FP loop var |
 | `$A7AE` | 42926 | — | **NEWSTT** | Prepare next statement execution | — | — | — | Tests STOP; advances pointers |
 | `$A7E4` | 42980 | — | **GONE** | Fetch next token and execute | — | Default target of RAM vector $0308 | — | PUSH (addr-1) from STMDSP; CHRGET |
-| `$A81D` | 43037 | 140 ($8C) | **RESTORE** | RESET DATA pointer | — | — | — | DATA ptr $41/$42 ← start $2B/$2C |
+| `$A81D` | 43037 | 140 ($8C) | **RESTORE** | RESET DATA pointer | — | — | — | DATA ptr $41/$42 ← TXTTAB-1 ($2B/$2C minus 1) |
 | `$A82C` | 43052 | — | **STOPTST** | Test STOP key and branch | — | Calls KERNAL STOP (`$FFE1`) | — | |
 | `$A82F` | 43055 | 144 ($90) | **STOP** | STOP: break program | — | STOP pressed | — | Prints BREAK then READY |
 | `$A831` | 43057 | 128 ($80) | **END** | END: terminate program | — | — | — | Preserves CONT pointers |
@@ -79,11 +79,11 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$A9A5` | 43429 | 136 ($88) | **LET** | Evaluate/assign var (all types) | — | Var ref and expr | — | Type-checked assign/create |
 | `$AA80` | 43648 | 152 ($98) | **PRINT#** | PRINT# (to device) | — | Calls CMD then CLRCHN (`$FFCC`) | — | |
 | `$AA86` | 43654 | 157 ($9D) | **CMD** | Route output to device; keep open | — | CHKOUT (`$FFC9`); PRINT text | — | Leaves channel open |
-| `$AAA0` | 43680 | 153 ($99) | **PRINT** | PRINT with TAB/SPC/;/, variables | — | Converts to strings; CHROUT | — | Handles TI, TI$, ST |
+| `$AAA0` | 43680 | 153 ($99) | **PRINT** | PRINT with TAB/SPC/;/, variables | — | Converts to strings; CHROUT | — | — |
 | `$AB1E` | 43806 | — | **STROUT** | Print zero-terminated string at (A,Y) | A=lo,Y=hi | Points to string | — | |
 | `$AB4D` | 43853 | — | **DOAGIN** | Input error formatting (GET/INPUT/READ) | — | — | — | |
 | `$AB7B` | 43899 | 161 ($A1) | **GET** | GET/GET#: get single char | — | Optional CHKIN/CLRCHN | A=char | Uses READ common I/O |
-| `$ABA5` | 43941 | 132 ($84) | **INPUT#** | INPUT# from device | — | CHKIN; then INPUT; CHKOUT | — | Discards excess silently |
+| `$ABA5` | 43941 | 132 ($84) | **INPUT#** | INPUT# from device | — | CHKIN; then INPUT; CLRCHN | — | Discards excess silently |
 | `$ABBF` | 43967 | 133 ($85) | **INPUT** | Prompt; read; assign to vars | — | Not allowed in direct mode | — | Uses READ common code |
 | `$AC06` | 44038 | 135 ($87) | **READ** | Read from DATA; assign | — | DATA pointer | — | Shared I/O for GET/INPUT |
 | `$ACFC` | 44284 | — | **EXIGNT** | Input error message texts | — | — | — | “?EXTRA IGNORED”, “?REDO FROM START” |
@@ -96,12 +96,12 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$AF08` | 44808 | — | **SNERR** | Print SYNTAX ERROR | — | — | — | |
 | `$AF28` | 44840 | — | **ISVAR** | Fetch variable value | — | — | Result in FAC1/desc | |
 | `$AFA7` | 44967 | — | **ISFUN** | Dispatch and evaluate function | — | Token in current text | — | Uses FUNDSP |
-| `$AFE6` | 45030 | 176 ($B0) | **OR** | Logical OR | — | Operands coerced to 16-bit ints | FAC1=0/−1 | Shares code with AND |
-| `$AFE9` | 45033 | 175 ($AF) | **AND** | Logical AND | — | Operands coerced to 16-bit ints | FAC1=0/−1 | — |
+| `$AFE6` | 45030 | 176 ($B0) | **OR** | Logical OR | — | Operands coerced to 16-bit ints | FAC1 = bitwise result as a signed 16-bit integer (−1 / 0 for comparison operands) | Shares code with AND |
+| `$AFE9` | 45033 | 175 ($AF) | **AND** | Logical AND | — | Operands coerced to 16-bit ints | FAC1 = bitwise result as a signed 16-bit integer (−1 / 0 for comparison operands) | — |
 | `$B016` | 45078 | 177 ($B1) | **REL** | Comparisons (>,<,=) | — | Strings or floats | FAC1=0/−1 | Used by tokens 177/178/179 |
 | `$B081` | 45185 | 134 ($86) | **DIM** | Create array(s) | — | Variables list | — | Default size 11 elements if missing |
 | `$B08B` | 45195 | — | **PTRGET** | Find/create variable descriptor | — | Name in text | Ptr→$47/$48 | |
-| `$B113` | 45331 | — | **ISALPHA** | Test A for alphabetic | A=char | — | Z/N set | Part of var-name check |
+| `$B113` | 45331 | — | **ISALPHA** | Test A for alphabetic | A=char | — | C=1 if A is A-Z, else C=0 | Part of var-name check |
 | `$B11D` | 45341 | — | **NOTFNS** | Create new variable descriptor | — | — | — | Moves storage up 7 bytes |
 | `$B185` | 45445 | — | **FINPTR** | Return address of variable | — | — | Ptr→$47/$48 | |
 | `$B194` | 45460 | — | **ARYGET** | Allocate array descriptor | — | Dims parsed | — | 5 + 2*ndim bytes |
@@ -151,7 +151,7 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$B853` | 47187 | 171 ($AB) | **-** | Subtraction | — | FAC1,FAC2 | FAC1 | |
 | `$BA2B` | 47659 | 172 ($AC) | **\*** | Multiplication | — | FAC1,FAC2 | FAC1 | |
 | `$BB12` | 47890 | 173 ($AD) | **/** | Division | — | FAC2/FAC1 | FAC1 | |
-| `$AFE9` | 45033 | 175 ($AF) | **AND** | Logical AND | — | ints | FAC1 | duplicate entry for clarity |
-| `$AFE6` | 45030 | 176 ($B0) | **OR** | Logical OR | — | ints | FAC1 | duplicate entry for clarity |
+| `$AFE9` | 45033 | 175 ($AF) | **AND** | Logical AND | — | ints | FAC1 = bitwise result (16-bit) | duplicate entry for clarity |
+| `$AFE6` | 45030 | 176 ($B0) | **OR** | Logical OR | — | ints | FAC1 = bitwise result (16-bit) | duplicate entry for clarity |
 | `$AED4` | 44756 | 168 ($A8) | **NOT** | Logical NOT | — | FAC1 | FAC1 | NOT X = -(X+1) |
 | `$B016` | 45078 | 177-179 ($B1-$B3) | **> = <** | Relational comparison (one routine for all three) | — | — | FAC1=0/−1 | |

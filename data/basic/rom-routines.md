@@ -221,7 +221,8 @@ The operator table at `$A080` has ten 3-byte entries: the precedence, then the r
 | `$E08D` | 57485 | RMULC | RND multiply constant | data | Five-byte FP. |
 | `$E092` | 57490 | RADDC | RND add constant | data | Five-byte FP. |
 | `$E097` | 57495 | RND | Random number function | A/B | FAC1 argument. |
-| `$E0F9` | 57593 | BASIC/KERNAL I/O bridge | Checked CHKIN/CHKOUT/CHRIN/CHROUT/GETIN | C/D | May enter BASIC error path. |
+| `$E0F9` | 57593 | BASIC KERNAL-error handler | Raise the BASIC error for a KERNAL error return (A=`$F0` sets MEMSIZ from X/Y, A=0 gives BREAK, else error number A) | D | Entered by BCS from the wrappers below; not a call target. |
+| `$E10C-$E124` | 57612-57636 | Checked I/O wrappers | CHROUT (`$E10C`), CHRIN (`$E112`), CHKOUT (`$E118`), CHKIN (`$E11E`), GETIN (`$E124`): JSR the KERNAL entry, BCS to `$E0F9` | C | Each wrapper is `JSR $FFxx / BCS $E0F9 / RTS`, except `$E118`, which calls `$E4AD` (PHA, JSR `$FFC9`, TAX, PLA, then TXA on error) so that A survives CHKOUT. |
 | `$E12A` | 57642 | SYS | BASIC `SYS` parser/executor | C | Uses `$030C–$030F`. |
 | `$E156` | 57686 | SAVE wrapper | BASIC `SAVE` statement | C | Prefer KERNAL API. |
 | `$E165` | 57701 | VERIFY wrapper | BASIC `VERIFY` statement | C | Falls into LOAD path. |

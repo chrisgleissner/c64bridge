@@ -141,3 +141,25 @@ knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=fals
   assert.match(text, /`DISABLE_XVFB=1` suppresses Xvfb in the last two cases, but not with `FORCE_XVFB=1`/);
   assert.match(text, /or the configuration key `visible` set to false/);
 });
+
+// Routing oracle: the "Skill Routing" table of AGENTS.md (intent -> skill). The expected pairs below come from that
+// table, not from the context documents under test.
+const ROUTES = { "MEM-116": ["Ultra-fast hello world", "hello-world"], "MEM-126": ["Quick visible greeting", "cross-platform-demo"], "MEM-127": ["Custom BASIC program", "basic-program"], "MEM-128": ["SID demo", "sid-music"] };
+const agentsRoutes = () => [...read("AGENTS.md").matchAll(/^\| (.+?) \| `\.github\/skills\/([a-z-]+)\/SKILL\.md` \|$/gm)].map((m) => [m[1], m[2]]);
+function skillsNamedOnIdLines(id, text) {
+  const skills = new Set();
+  for (const line of text.split("\n")) if (line.includes(`A:${id}`)) for (const m of line.matchAll(/\.github\/skills\/([a-z-]+)\/SKILL\.md/g)) skills.add(m[1]);
+  return [...skills];
+}
+
+knowledgeTest(["MEM-116", "MEM-126", "MEM-127", "MEM-128"], "each routing assertion names exactly the skill that the AGENTS.md routing table assigns to its intent", () => {
+  const table = agentsRoutes();
+  const text = read("data/context/bootstrap.md") + "\n" + read("data/context/fast-paths.md");
+  for (const [id, [intent, skill]] of Object.entries(ROUTES)) {
+    assert.ok(table.some(([i, s]) => i.startsWith(intent) && s === skill), `${id}: AGENTS.md routes "${intent}" to ${skill}`);
+    assert.deepEqual(skillsNamedOnIdLines(id, text), [skill], id);
+    assert.ok(fs.existsSync(path.join(root, ".github/skills", skill, "SKILL.md")), skill);
+  }
+  // negative: the same check fails when a line names another skill for the ID
+  assert.deepEqual(skillsNamedOnIdLines("MEM-128", text.replace("sid-music/SKILL.md`. <!-- A:MEM-128", "hello-world/SKILL.md`. <!-- A:MEM-128")), ["hello-world"]);
+});

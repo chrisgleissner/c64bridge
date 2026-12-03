@@ -170,5 +170,5 @@ SWV-278	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:71-90	2026-12-03
 SWV-279	design	bridge	src:BRIDGE:src/tools/audio.ts:1222-1226	2026-12-03	analyze reads wavPath without recording; not tested
 SWV-280	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:325-330	2026-12-03	play_preset takes the example names; not tested
 SWV-281	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:91 ; src:BRIDGE:src/tools/meta/audio.ts:460	2026-12-03	includeScore; not tested
-SWV-282	design	bridge	src:BRIDGE:data/sound/examples/wall_of_sid.yaml:1-12	2026-12-03	the examples start with Techniques/Learn/Form header comments; not tested for every file
+SWV-282	design	bridge	src:BRIDGE:data/sound/examples/wall_of_sid.yaml:1-12	2026-12-03	every example except fuer_elise has Techniques and Learn header comments; ten of fifteen have a Form outline (counted by grep); not tested
 SWV-283	test	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: play_preset refuses wall_of_sid without configure; the fitted socket chip is checked by the playback setup (sidwavePlaybackConfig.ts:163-170)
