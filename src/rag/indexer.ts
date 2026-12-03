@@ -675,6 +675,8 @@ export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basic
     let text: string;
     try {
       text = await loadText(source.file);
+      // Assertion markers are audit metadata, stripped from every served Markdown text (src/assertionMarkers.ts).
+      if (path.extname(source.file).toLowerCase() === ".md") text = stripAssertionMarkers(text);
     } catch {
       continue;
     }

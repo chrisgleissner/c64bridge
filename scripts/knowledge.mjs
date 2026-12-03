@@ -192,9 +192,10 @@ export function checkRagIndex(rag) {
     if (text === null) { errors.push(err(file, 1, `RAG index holds ${recs.length} chunk(s) of ${p}, which no longer exists; run npm run rag:rebuild`)); continue; }
     const have = sorted(recs.map((r) => r.text));
     const sections = sorted(rag.chunk(rag.strip(text), p).map((c) => withOrigin(c.text, c.origin)));
-    const whole = [withOrigin(text, p)];
-    if (JSON.stringify(have) === JSON.stringify(sections) || JSON.stringify(have) === JSON.stringify(whole)) continue;
-    const fresh = new Set([...sections, ...whole]);
+    const whole = [withOrigin(rag.strip(text), p)];
+    const raw = [rag.strip(text)];
+    if ([sections, whole, raw].some((want) => JSON.stringify(have) === JSON.stringify(want))) continue;
+    const fresh = new Set([...sections, ...whole, ...raw]);
     const stale = have.filter((t) => !fresh.has(t)).length;
     errors.push(err(file, 1, `RAG index is out of date for ${p}: ${stale} of ${have.length} indexed chunk(s) differ from the current file (${sections.length} chunk(s) now); run npm run rag:rebuild`));
   }

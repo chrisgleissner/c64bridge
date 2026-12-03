@@ -299,8 +299,10 @@ test("check: the RAG index must match a fresh chunking of the current Markdown",
   const stale = checkRagIndex(rag(index([fresh[0], "<!-- Source: data/a.md#1 -->\n## B\nfact two, old\n"])));
   assert.match(stale[0]?.message ?? "", /RAG index is out of date for data\/a.md: 1 of 2 indexed chunk\(s\) differ/);
   assert.match(checkRagIndex(rag(index(fresh), () => null))[0]?.message ?? "", /no longer exists/);
-  // A context file indexed whole (with its markers) also matches.
-  assert.deepEqual(checkRagIndex(rag(index([`<!-- Source: data/a.md -->\n${files["data/a.md"]}`]))), []);
+  // A file indexed whole, with or without the source comment, matches only without its markers.
+  assert.deepEqual(checkRagIndex(rag(index([`<!-- Source: data/a.md -->\n${strip(files["data/a.md"])}`]))), []);
+  assert.deepEqual(checkRagIndex(rag(index([strip(files["data/a.md"])]))), []);
+  assert.match(checkRagIndex(rag(index([files["data/a.md"]])))[0]?.message ?? "", /out of date/);
 });
 
 // ---------- HIL per-assertion verdicts (finding 4) ----------
@@ -343,4 +345,12 @@ test("check: calc needs a formula, test may not rest on legacy evidence alone, e
   // Covered by a cited ledger row of the target (VICE included), or by a code that is not a measurement.
   assert.deepEqual(messages(withLedger([LEDGER_C64U, LEDGER_VICE], [`UCI-001\tphysical\tu64,c64u,vice\tledger:${LEDGER_C64U.ts} ; ledger:${LEDGER_VICE.ts}\t2026-11-30 u64 3.15a-reported\t`])), []);
   assert.deepEqual(messages(withLedger([], ["UCI-001\tphysical\tu64,u64e2\tlegacy:2026-11-30 ; src:1541U:a.cc:1\t2026-11-30 u64 3.15a-reported\t"])), []);
+});
+
+test("the committed RAG index serves no assertion markers", () => {
+  for (const name of ["asm", "basic", "hardware", "mixed", "other"]) {
+    const data = JSON.parse(fs.readFileSync(new URL(`../data/embeddings_${name}.json`, import.meta.url), "utf8"));
+    const marked = (data.records ?? data.entries ?? data).filter((r) => /<!--\s*A:[A-Z]+-\d+[a-z]?\s*-->/.test(r.text ?? "")).map((r) => r.sourcePath);
+    assert.deepEqual(marked, [], `embeddings_${name}.json holds marked chunks of ${[...new Set(marked)].join(", ")}`);
+  }
 });

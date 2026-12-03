@@ -307,7 +307,7 @@ const graphicsOperations: GroupedOperationConfig[] = [
         }
 
         // VICE's default inner-area crop hides border effects; return its full display canvas unless the displayed area is requested.
-        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area ?? "canvas" });
+        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area === "displayed" ? "displayed" : "canvas" });
         const includePixels = parsed.includePixels === true;
         const encoding = parsed.encoding ?? "base64";
         if (includePixels) {
