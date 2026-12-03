@@ -675,7 +675,7 @@ viceKnowledgeTest([
         const bl = b.readUInt32LE(17);
         assert.equal(bl, dw * dh);
         assert.equal(b.length, 4 + fixture.displayInfoLength + bl, "the body is 4 bytes shorter than FL + BL + 8 would need");
-        const px = (x, y) => b[21 + y * dw + x];
+        const px = (x, y) => b[21 + y * dw + x] ?? 0; // the body ends 4 bytes before the last pixel, so the last 4 pixels of the buffer read as 0
         assert.equal(px(0, 0), 0, "outside the displayed area");
         assert.notEqual(px(xo - 10, yo + 50), 0, "border colour inside the displayed area");
         // MON-136 and MON-096: the rectangles of the recording. The READY screen has the background colour around its text.

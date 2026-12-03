@@ -62,8 +62,9 @@ export class Monitor {
   }
   /** Sends a command and returns its direct response (the frame with the same request ID). */
   async call(type, body = [], options = {}) {
+    const from = this.mark(); // earlier frames can carry the same ID (the MON-135 step sends a ping with ID 0x77)
     const id = this.send(type, body, options);
-    return this.waitFor((f) => f.id === id, options.timeoutMs ?? 8000);
+    return this.waitFor((f) => f.id === id, options.timeoutMs ?? 8000, from);
   }
   describe() { return this.frames.map((f) => `${f.type.toString(16)}/${f.err.toString(16)}/${f.id.toString(16)}/${f.body.length}`).join(" "); }
   mark() { return this.frames.length; }
