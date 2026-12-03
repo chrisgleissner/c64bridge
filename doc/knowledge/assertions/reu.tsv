@@ -36,7 +36,7 @@ REU-050	source	u2,u64,u64e2,c64u,vice	src:1541U:fpga/cart_slot/vhdl_source/reu.v
 REU-051	test	u2,u64,u64e2,c64u	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:253-266,469-471 ; src:1541U:fpga/cart_slot/vhdl_source/reu_pkg.vhd:5-23 ; test:test/knowledge/reuRegisters.test.mjs	2026-12-03	addresses of the extended registers pinned; g_extended option read from the entity
 REU-052	test	u2	src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv.vhd:511 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_logic_32.vhd:48 ; test:test/knowledge/reuRegisters.test.mjs	2026-12-03	all public u2p top levels pass false; ultimate_logic_32 default false; only a simulation harness passes true
 REU-053	source	u64,u64e2,c64u	git:1541U:8094c1661e492b82603607576c771bbf354ca039	2026-12-03	not public, therefore not citable (sources.md)
-REU-054	physical	u64@3.15a-reported,c64u@1.2.1	legacy:2026-11-20 ; ledger:2026-12-03T17:30:21Z ; hil:knowledge/reu-hw	2026-12-03 c64u 1.2.1/1.50	U64 Elite core 1.50, firmware reported as 3.15a, 2026-11-20 (legacy, no raw data); C64U 1.2.1: $DF0C-$DF0F read $FF before and after writing $55 (HIL reu-hw, 2026-12-03)
+REU-054	physical	c64u@1.2.1	legacy:2026-11-20 ; ledger:2026-12-03T17:30:21Z ; hil:knowledge/reu-hw	2026-12-03 c64u 1.2.1/1.50	U64 Elite core 1.50, firmware reported as 3.15a, 2026-11-20 (legacy, no raw data); C64U 1.2.1: $DF0C-$DF0F read $FF before and after writing $55 (HIL reu-hw, 2026-12-03); the U64 Elite statement (legacy, no raw data) is not registered as a target
 REU-055	source	u2,u64,u64e2,c64u,vice	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:427-473,483-486 ; src:1541U:fpga/cart_slot/vhdl_source/reu_pkg.vhd:5-23 ; src:VICE:src/c64/cart/reu.c:994,1019	2026-12-03	idle-only drive of $DF00-$DF17 from reg_output; $DF0C-$DF0E return mask, start_delay, rate_div when g_extended (entity default true), $FF otherwise; $DF0F not readable; VICE returns $FF above $DF0A; U64E2 and C64U builds not public
 REU-056	source	u2,u64,u64e2,c64u	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:208-266	2026-12-03	write decoding
 REU-057	source	u2,u64,u64e2,c64u	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:483-486 ; src:1541U:fpga/io/command_interface/vhdl_source/command_protocol.vhd:108	2026-12-03	bus_address(4:3) = 11 is excluded from the REU register output
@@ -82,7 +82,7 @@ REU-097	test	vice	test:test/knowledge/reuVice.test.mjs	2026-12-03	x64sc 3.10 exp
 REU-098	test	vice	test:test/knowledge/reuVice.test.mjs	2026-12-03	x64sc 3.10 experiment on 2026-12-03
 REU-099	test	vice	test:test/knowledge/reuVice.test.mjs	2026-12-03	x64sc 3.10 experiment on 2026-12-03
 REU-100	design	any		2026-12-03	program pattern
-REU-101	calc	any	calc:REU-074	2026-12-03	
+REU-101	calc	any	calc:REU-074	2026-12-03	formula: a shipped block at REU address a with length n must satisfy (a & $07FFFF) + n <= $080000 (REU-074) and n <= $10000, because length 0 means 64 KB
 REU-102	test	u2,u64,u64e2,c64u,vice	src:1541U:fpga/cart_slot/vhdl_source/reu_pkg.vhd:5-23 ; test:test/knowledge/reuRegisters.test.mjs	2026-12-03	$90 + type
 REU-103	design	any		2026-12-03	compiler advice from earlier projects
 REU-110	source	u2,u64,u64e2,c64u	src:1541U:software/filemanager/dos.cc:259-328	2026-12-03	slices of 64 KB since commit 4ba445001 (not in v3.15a); whether the C64 keeps running is not verified on hardware

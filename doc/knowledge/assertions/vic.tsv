@@ -1,5 +1,5 @@
 id	method	targets	evidence	checked	note
-VIC-001	test	c64,vice,c64u@1.2.1	src:VICE:src/c64/c64.h:35-48 ; ref:VIC-AUG:2.2 ; ledger:2026-12-03T17:41:59Z ; hil:knowledge/vic-cia-hw	2026-12-03	NTSC clock 1022727 Hz is 14.31818 MHz / 14; VICE uses 1022730; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
+VIC-001	test	c64,vice	src:VICE:src/c64/c64.h:35-48 ; ref:VIC-AUG:2.2	2026-12-03	NTSC clock 1022727 Hz is 14.31818 MHz / 14; VICE uses 1022730; the frame length is counted in CPU cycles and does not measure the clock, so the HIL case does not check it
 VIC-002	reference	c64	ref:VIC-AUG:2.3	2026-12-03	
 VIC-003	test	c64	rom:BASIC:$A000-$BFFF ; rom:KERNAL-03:$E000-$FFFF ; rom:CHARGEN:$0000-$0FFF ; ref:MAP64:location 1	2026-12-03	image sizes 8192, 8192, 4096; colour RAM width from VIC-AUG 2.4.1
 VIC-004	reference	c64	ref:VIC-AUG:2.3	2026-12-03	
@@ -44,7 +44,7 @@ VIC-042	test	c64,vice	ref:VIC-AUG:3.4	2026-12-03
 VIC-043	test	c64,vice	ref:VIC-AUG:3.4	2026-12-03	
 VIC-044	reference	c64	ref:VIC-AUG:3.4	2026-12-03	
 VIC-045	test	c64,vice,c64u@1.2.1	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ledger:2026-12-03T17:41:59Z ; hil:knowledge/vic-cia-hw	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
-VIC-046	test	c64,vice,c64u@1.2.1	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ledger:2026-12-03T17:41:59Z ; hil:knowledge/vic-cia-hw	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
+VIC-046	test	c64,vice	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame; the frame length is counted in CPU cycles and does not measure the clock, so the HIL case does not check it
 VIC-047	test	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycles per frame = lines x cycles per line; frame rate = CPU clock / cycles per frame
 VIC-048	test	c64	calc:VIC-045,VIC-046,VIC-047	2026-12-03	
 VIC-049	reference	c64	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.7	2026-12-03	
@@ -150,7 +150,7 @@ VIC-148	source	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG
 VIC-149	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	
 VIC-150	reference	c64	ref:VIC-AUG:3.14.1	2026-12-03	right border cycle 56 is for the 6569
 VIC-151	reference	c64	ref:VIC-AUG:3.14.1	2026-12-03	right border cycle 56 is for the 6569
-VIC-152	calc	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52	2026-12-03	
+VIC-152	calc	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52	2026-12-03	formula: cycles per line = cycles per frame / lines = 19656/312 = 63 (6569), 16768/262 = 64 (6567R56A), 17095/263 = 65 (6567R8)
 VIC-153	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	1 free cycle (cycle 11) plus 6 write-only cycles counted from the PAL cycle table
 VIC-154	reference	c64	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.10	2026-12-03	
 VIC-155	reference	c64	ref:VIC-AUG:3.4 ; ref:VIC-AUG:3.8.1	2026-12-03	

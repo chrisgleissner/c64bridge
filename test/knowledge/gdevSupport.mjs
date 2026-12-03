@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
-import { VICE_DRIVE_ARGS, haveTool, viceAvailability, viceCommand } from "../helpers/knowledgeVice.mjs";
+import { VICE_DRIVE_ARGS, haveTool, knowledgeVicePolicy, viceAvailability, viceCommand } from "../helpers/knowledgeVice.mjs";
 
 export { haveTool };
 
@@ -35,6 +35,12 @@ export function blockWith(markdown, needle) {
 }
 
 export const have64tass = haveTool("64tass");
+
+/** Skips the test, or fails it under KNOWLEDGE_VICE=1 (CI installs 64tass 1.60, so a missing tool must not pass silently). */
+export function skipOrFail64tass(t, reason) {
+  if (knowledgeVicePolicy() === "require") throw new Error(`KNOWLEDGE_VICE=1 but ${reason}`);
+  return t.skip(reason);
+}
 
 /** Assembles source text with 64tass (--cbm-prg); returns { prg, labels: Map name -> address, load }. */
 export function assemble64tass(source, extraArgs = []) {
@@ -80,7 +86,7 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
     });
     lines.push(`g ${start.toString(16)}`);
     fs.writeFileSync(path.join(dir, "m.mon"), lines.join("\n") + "\n");
-    const viceArgs = ["-console", "-sounddev", "dummy", "-warp", "-default", ...VICE_DRIVE_ARGS, "+confirmonexit", "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
+    const viceArgs = ["-console", "-sounddev", "dummy", "-warp", "-default", ...VICE_DRIVE_ARGS, "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
     const vice = viceAvailability();
     if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
     const launch = viceCommand(vice, viceArgs);

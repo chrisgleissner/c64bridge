@@ -5,7 +5,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { findRomImage, gateRom } from "../helpers/knowledgeVice.mjs";
-import { assemble64tass, blockWith, codeBlocks, cpuWithPrg, have64tass, readDoc } from "./gdevSupport.mjs";
+import { assemble64tass, blockWith, codeBlocks, cpuWithPrg, have64tass, readDoc, skipOrFail64tass } from "./gdevSupport.mjs";
 
 const doc = readDoc("techniques.md");
 const noAsm = have64tass ? false : "64tass is required";
@@ -82,7 +82,7 @@ function muxCpu(nspr, rasterNow) {
 }
 
 knowledgeTest(["GDEV-038", "GDEV-700"], "multiplexer placement: 74 cycles per sprite placed back to back, 115 for the sprite that arms the next IRQ, 24 x 115 = 2760", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const run = (n, raster = 10) => {
     const { cpu, mux, writes } = muxCpu(n, raster);
     cpu.mem[0x02] = 0;
@@ -255,7 +255,7 @@ function muxRun(program, lists, options) {
 }
 
 knowledgeTest(["GDEV-698", "GDEV-699", "GDEV-033", "GDEV-034"], "multiplexer placement on a raster-timed model: no sprite is rewritten before line Y(k-8)+22, and every sprite that passes the sort-stage check is written in time and displayed", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const program = muxProgram();
   const lists = muxLists(400, 4242, 22);
   const plain = muxRun(program, lists, { badLines: false });
@@ -290,7 +290,7 @@ function routineSize(labels, name, next) { return labels.get(next) - labels.get(
 const lcg = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
 
 knowledgeTest(["GDEV-116", "GDEV-117", "GDEV-118", "GDEV-119", "GDEV-120", "GDEV-121"], "mul8, mul16, div8 and div16 of the document: results, byte counts, cycle ranges and division by zero", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const { prg, labels } = mulDivProgram();
   const sizes = { mul8: routineSize(labels, "mul8", "mul16"), mul16: routineSize(labels, "mul16", "div8"), div8: routineSize(labels, "div8", "div16") };
   assert.deepEqual(sizes, { mul8: 18, mul16: 39, div8: 19 });
@@ -361,7 +361,7 @@ knowledgeTest(["GDEV-122"], "table-of-squares identity a*b = f(a+b) - f(a-b), f(
 
 // --- other snippets ---------------------------------------------------------------------------------------------
 knowledgeTest(["GDEV-077"], "the 8-bit Galois LFSR of the document has period 255 over 1..255 and stays at 0 for seed 0", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const { prg, labels } = assemble64tass(`seed = $02\n* = $0810\n${blockWith(doc, "rnd:    lda seed")}\n`);
   const cpu = cpuWithPrg(prg);
   cpu.mem[0x02] = 1;
@@ -376,7 +376,7 @@ knowledgeTest(["GDEV-077"], "the 8-bit Galois LFSR of the document has period 25
 });
 
 knowledgeTest(["GDEV-072"], "the NTSC play-call skip pattern calls play 50 times in 60 frames, skipping every sixth", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const body = blockWith(doc, "dec tick");
   const { prg, labels } = assemble64tass(`tick = $02\ncount = $03\n* = $0810\nframe:\n${body}\n        rts\nplay:   inc count\n        rts\n`);
   const cpu = cpuWithPrg(prg);
@@ -392,7 +392,7 @@ knowledgeTest(["GDEV-072"], "the NTSC play-call skip pattern calls play 50 times
 });
 
 knowledgeTest(["GDEV-046"], "the fine-scroll step moves $D016 down 7..0 and calls shift_left once per 8 frames without touching bits 3-7", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const body = blockWith(doc, "scroll: lda $d016");
   const { prg, labels } = assemble64tass(`shifts = $02\n* = $0810\n${body}\nshift_left: inc shifts\n        rts\n`);
   const cpu = cpuWithPrg(prg);
@@ -404,7 +404,7 @@ knowledgeTest(["GDEV-046"], "the fine-scroll step moves $D016 down 7..0 and call
 });
 
 knowledgeTest(["GDEV-060"], "the joystick edge snippet reports newly pressed bits once and the current state", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const body = blockWith(doc, "joy_cur");
   const { prg, labels } = assemble64tass(`joy_cur = $02\njoy_prev = $03\njoy_edge = $04\n* = $0810\nread:\n${body}\n        rts\n`);
   const cpu = cpuWithPrg(prg);
@@ -417,7 +417,7 @@ knowledgeTest(["GDEV-060"], "the joystick edge snippet reports newly pressed bit
 });
 
 knowledgeTest(["GDEV-047"], "the unrolled copy lda abs,x / sta abs,x costs 9 cycles per byte and 8640 cycles for 24 rows", (t) => {
-  if (noAsm) return t.skip(noAsm);
+  if (noAsm) return skipOrFail64tass(t, noAsm);
   const { prg, labels } = assemble64tass("* = $0810\ncp: lda $c001,x\n sta $c401,x\n rts\n");
   const cpu = cpuWithPrg(prg);
   const cycles = cpu.call(labels.get("cp"), { x: 0 }) - 6; // minus RTS

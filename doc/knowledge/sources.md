@@ -19,6 +19,7 @@ evidence stays reproducible.
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
 | `ACME` | meonwax/acme, GitHub mirror of the ACME cross-assembler (release 0.96 series; `src/symbol.c`, `src/acme.c`, `docs/QuickRef.txt`); the maintained upstream is on SourceForge | `99fae48b1fc44a3fc25b84d51857d36c1d6967e1` (2019-02-19) |
 | `OSCAR64` | drmortalwombat/oscar64 (local clone) | `f38a1f20acd0280ed65588cad5d71fcca52fa38d` (2026-09-06) |
+| `64TASS` | 64tass 1.60.3243 source release, `64tass-1.60.3243-src.zip` (SourceForge tass64; the Dockerfile pins this file) | SHA-256 `9d83be3d23a2c55e085b7c7a7856c2f96080447ea120a6a8c21a217ed76427f0` |
 | `SD2IEC` | sd2iec (Commodore IEC device firmware), cited only for its parsing of DOS commands | `98e9b61bdd0230b89935d3cad074cacca1a15f24` (2025-12-11) |
 | `BRIDGE` | this repository; cite only for C64 Bridge behaviour (`design`) | the commit that changes the registry row |
 

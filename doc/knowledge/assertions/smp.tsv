@@ -6,7 +6,7 @@ SMP-004	source	u64,u64e2,c64u,u2	src:1541U:fpga/cart_slot/vhdl_source/slot_serve
 SMP-005	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:90-163	2026-12-03	
 SMP-006	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	
 SMP-007	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	
-SMP-008	calc	u64,u64e2,c64u,u2	calc:SMP-009,SMP-010	2026-12-03	
+SMP-008	calc	u64,u64e2,c64u,u2	calc:SMP-009,SMP-010	2026-12-03	formula: with the mapping off, p($10 per read) = 34..58 / 65536, about 1 in 1,500 (SMP-010), and never twice in a row (SMP-009, SMP-010); with the mapping on p = 1. One $10 therefore occurs in both states, while two consecutive $10 reads are not seen with the mapping off in 65,536 reads
 SMP-009	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
 SMP-010	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
 SMP-011	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)

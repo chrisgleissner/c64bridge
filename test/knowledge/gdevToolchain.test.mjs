@@ -9,7 +9,7 @@ import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { parseSymbolFile } from "../../src/tools/translation/symbolRegistry.js";
 import { assembleWithDiagnostics } from "../../src/tools/translation/assembler.js";
-import { assemble64tass, blockWith, codeBlocks, have64tass, haveTool, readDoc } from "./gdevSupport.mjs";
+import { assemble64tass, blockWith, codeBlocks, have64tass, haveTool, readDoc, skipOrFail64tass } from "./gdevSupport.mjs";
 
 const doc = readDoc("toolchain.md");
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`../fixtures/knowledge/gamedev-1/${name}`, import.meta.url), "utf8"));
@@ -19,9 +19,9 @@ const rows = (markdown, startsWith) => markdown.split("\n").filter((l) => l.star
 const SAMPLE = "* = $0810\nstart: lda #1\n       sta $d020\nloop:  jmp loop\n";
 
 knowledgeTest(["TCH-002", "TCH-003", "TCH-004"], "64tass 1.60: -Wall --cbm-prg -l -L; the label file has lines 'name<TAB><TAB>= $addr' and the PRG starts with its load address", (t) => {
-  if (!have64tass) return t.skip("64tass is not installed");
+  if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
   const version = execFileSync("64tass", ["--version"], { encoding: "utf8" });
-  if (!/V1\.60\./.test(version)) return t.skip(`document names 64tass 1.60, installed: ${version.split("\n")[0]}`);
+  if (!/V1\.60\./.test(version)) return skipOrFail64tass(t, `document names 64tass 1.60, installed: ${version.split("\n")[0]}`);
   const dir = tmp();
   try {
     fs.writeFileSync(path.join(dir, "a.asm"), SAMPLE);

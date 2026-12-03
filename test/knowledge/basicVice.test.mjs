@@ -28,7 +28,7 @@ function session(vice) {
   sessionPromise ??= (async () => {
     releaseLock = await acquireViceLock();
     const port = await freePort();
-    const args = ["-default", ...VICE_DRIVE_ARGS, "-binarymonitor", "-binarymonitoraddress", `127.0.0.1:${port}`, "-sounddev", "dummy", "-warp", "+confirmonexit"];
+    const args = ["-default", ...VICE_DRIVE_ARGS, "-binarymonitor", "-binarymonitoraddress", `127.0.0.1:${port}`, "-sounddev", "dummy", "-warp"];
     const launch = viceCommand(vice, args, { lock: false });
     const child = spawn(launch.command, launch.args, { stdio: "ignore", detached: true, env: launch.env });
     const client = new ViceClient();

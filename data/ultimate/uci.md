@@ -42,7 +42,7 @@ Control (write, literal values only):
   A read of `$DF1E` or `$DF1F`, or DATA_ACC, clears it. <!-- A:UCI-029 -->
   `$DF1D` reads `$49` while it is asserted. <!-- A:UCI-030 -->
 - `$80` DMA freezes the C64 bus at once and `$40` TRIGGER freezes it at the next write to `$FF00`; both are latched only with PUSH_CMD and released when the command is done. <!-- A:UCI-031 -->
-  Neither is a speed-up for UCI transfers: 40 ECHO commands of 800 bytes took the same time with PUSH_CMD `$01` and `$81` (ratio 1.0008, about 82,100 cycles per ECHO; measured C64U 1.2.1). <!-- A:UCI-032 -->
+  Neither is a speed-up for UCI transfers: 40 ECHO commands of 800 bytes took the same time with PUSH_CMD `$01` and `$81` (ratio 1.0008, about 82,100 cycles per ECHO; measured C64U 1.2.1, other devices not verified). <!-- A:UCI-032 -->
 
 Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,131-170`):
 - bit0 CMD_BUSY (new command pending; poll STATE, not this bit), bit1 DATA_ACC, bit2 ABORT_P. <!-- A:UCI-033 -->

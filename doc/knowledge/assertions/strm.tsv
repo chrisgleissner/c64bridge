@@ -9,7 +9,7 @@ STRM-007	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:44-66 ; s
 STRM-008	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:118-122 ; legacy:2026-11-20	2026-12-03	
 STRM-009	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:144-148	2026-12-03	
 STRM-010	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:76-80	2026-12-03	
-STRM-011	source	u64@master,c64u@1.2.1	git:1541U:2b34e79a3 ; issue:240 ; ledger:2026-12-03T17:06:31Z ; ledger:2026-12-03T17:14:13Z	2026-12-03	C64U 1.2.1 answer measured by RunStopRestored (issue 240); not in v3.15a
+STRM-011	source	u64@master,c64u@1.2.1	git:1541U:2b34e79a3 ; issue:240 ; legacy:2026-12-03	2026-12-03	C64U 1.2.1 answer measured by RunStopRestored (issue 240); not in v3.15a; ledger row(s) 2026-12-03T17:06:31Z (c64u: palette=1 video 400) and 2026-12-03T17:14:13Z (u64, build ea0ec5432: palette=1 video 404 Network Host Resolve Error, i.e. accepted) recorded before per-ID verdicts; re-run case rest-conformance to restore ledger evidence
 STRM-012	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-492	2026-12-03	
 STRM-013	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-410	2026-12-03	
 STRM-014	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
@@ -22,7 +22,7 @@ STRM-020	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-021	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-022	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-023	source	u64@master	src:1541U:software/filemanager/dos.cc:259-294 ; src:1541U:software/components/sliced_transfer.h:27-61 ; git:1541U:4ba445001 ; src:1541U-3.15a:software/filemanager/dos.cc:254-285	2026-12-03	
-STRM-024	calc	u64,u64e2,c64u	calc:STRM-023	2026-12-03	
+STRM-024	calc	u64,u64e2,c64u	calc:STRM-023	2026-12-03	formula: slices are 64 KB = $10000 bytes (STRM-023), so slice k of a ring of whole banks starts at k x $10000, which is 64 KB aligned; the ring length is a whole multiple of the slice length, so no refill has a partial tail
 STRM-025	unverified	u64,u64e2,c64u		2026-12-03	ring recipe not run on hardware
 STRM-026	source	u64,u64e2,c64u,u2	src:1541U:software/filemanager/dos.cc:259-271	2026-12-03	
 STRM-027	source	u64,u64e2,c64u,u2	src:1541U:software/filemanager/dos.cc:18,259-294 ; src:1541U-3.15a:software/filemanager/dos.cc:254-285	2026-12-03	

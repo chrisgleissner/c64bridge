@@ -40,7 +40,7 @@ MSID-038	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50
 MSID-039	physical	c64u	legacy:2026-11-13 ; src:1541U:software/io/command_interface/control_target.cc:384-482	2026-11-13 c64u 1.2.1/1.50	
 MSID-040	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:283,408-409	2026-12-03	
 MSID-041	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
-MSID-042	physical	u64,u64e2,c64u	legacy:2026-11-30 ; issue:266	2026-11-30 u64 3.15a-reported/1.50	C64U 1.2.1 and 1.1.0 measured by RunStopRestored; U64 Elite (firmware reported as 3.15a) 2026-11-30
+MSID-042	physical	c64u@1.2.1	legacy:2026-11-30 ; issue:266	2026-11-30 c64u 1.2.1	C64U 1.2.1 and 1.1.0 measured by RunStopRestored; U64 Elite (firmware reported as 3.15a) 2026-11-30; issue 266 holds the C64U measurement; the Ultimate 64 Elite measurement (firmware reported as 3.15a, 2026-11-30) has no retained record, so u64 is not registered; u64e2 not measured
 MSID-043	design	u64,u64e2,c64u		2026-12-03	fallback recommendation
 MSID-044	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
 MSID-045	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:273,286-288,429-437	2026-12-03	
