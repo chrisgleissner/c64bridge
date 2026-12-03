@@ -113,12 +113,11 @@ knowledgeTest(["CPU-014"], "decimal ADC: N and V come from the intermediate BCD 
   assert.match(spec, /`\$79\+\$01` gives `A=\$80`, `C=0`, `Z=0`, `N=1`, `V=1`/);
   assert.ok(!/`N`, `V` and `Z` are not decimal results/.test(spec));
   assert.match(spec, /For `SBC` all flags follow the binary result/);
-  // when the recorded VICE observation of $79+$01 exists (generate-opcodes.mjs), it must agree with the calculation
+  // the recorded x64sc 3.10 observation of $79+$01 (generate-opcodes.mjs) must agree with the calculation
   const recorded = fixture.behaviour.decimal["ADC #$01 with A=$79, D=1, C=0"];
-  if (recorded) {
-    assert.equal(recorded.a, "$80");
-    assert.equal(parseInt(recorded.flags.slice(1), 16) & 0xc3, 0xc0); // N=1, V=1, Z=0, C=0
-  }
+  assert.ok(recorded, "opcodes-vice-3.10.json records $79+$01 in decimal mode");
+  assert.equal(recorded.a, "$80");
+  assert.equal(parseInt(recorded.flags.slice(1), 16) & 0xc3, 0xc0); // N=1, V=1, Z=0, C=0
 });
 
 knowledgeTest(["CPU-015", "CPU-016"], "flag legend: H marks exactly the JAM opcodes, O the 151 documented opcodes, S the stores that AND with the high byte plus one", () => {
