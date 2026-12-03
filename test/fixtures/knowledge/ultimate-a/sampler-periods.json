@@ -1,0 +1,480 @@
+{
+ "description": "Recorded physical observations of the Ultimate Audio sampler period. Copied from the cited reports; not produced by C64 Bridge code. Periods are in ticks of 6.25 MHz (period = 6,250,000 / rate).",
+ "c64u": {
+  "source": "issue:265 (RunStopRestored, 2026-12-01): a C64 program plays one voice from the REU at 64 MHz and times the end flag against CIA 2; the 8-bit fit on firmware 1.1.0 came from zero crossings of a played tone on the audio stream",
+  "device": "Commodore 64 Ultimate, NTSC, core 1.50, FPGA 126",
+  "rows": [
+   {
+    "firmware": "1.2.1",
+    "date": "2026-12-01",
+    "bits": 16,
+    "divider": 128,
+    "periodTicks": 130.0,
+    "tolerancePct": 0.02
+   },
+   {
+    "firmware": "1.2.1",
+    "date": "2026-12-01",
+    "bits": 8,
+    "divider": 391,
+    "periodTicks": 392.5001,
+    "tolerancePct": 0.02
+   },
+   {
+    "firmware": "1.1.0",
+    "date": "before 2026-12-01",
+    "bits": 16,
+    "divider": 281,
+    "periodTicks": 283.002,
+    "tolerancePct": 0.02
+   }
+  ],
+  "fits": [
+   {
+    "firmware": "1.1.0",
+    "bits": 8,
+    "dividerFrom": 100,
+    "dividerTo": 1776,
+    "offsetTicks": 1.5,
+    "residualPct": 0.02
+   }
+  ]
+ },
+ "u64": {
+  "source": "legacy:2026-11-20 (hardware.md, commit 3d2d5a0f; method and raw data not kept). The values at 141 and 567 were refuted by the 2026-12-03 HIL runs; they are kept as negative cases.",
+  "device": "Ultimate 64 Elite, firmware 3.15a, core 1.50, PAL",
+  "rows": [
+   {
+    "bits": 8,
+    "divider": 283,
+    "rateHz": 21949
+   },
+   {
+    "bits": 8,
+    "divider": 141,
+    "rateHz": 43517,
+    "refuted": true
+   },
+   {
+    "bits": 8,
+    "divider": 567,
+    "rateHz": 10909,
+    "refuted": true
+   }
+  ]
+ },
+ "hil": {
+  "description": "Rows copied from evidence/ledger.jsonl, case hil:knowledge/sampler-period (C64 program times enable to the end-of-sample IRQ status bit with CIA 2; 5 repetitions per row). Runs with result fail are left out (one U64 run had a disturbed first point).",
+  "runs": {
+   "u64": [
+    {
+     "ledger": "2026-12-03T12:37:10Z",
+     "firmware": "3.15a",
+     "core": "1.50",
+     "fpga": "126",
+     "videoStandard": "PAL",
+     "rows": [
+      {
+       "bits": 8,
+       "divider": 128,
+       "periodTicks": 129.7491,
+       "spreadTicks": 0.0113
+      },
+      {
+       "bits": 8,
+       "divider": 141,
+       "periodTicks": 142.752,
+       "spreadTicks": 0.0017
+      },
+      {
+       "bits": 8,
+       "divider": 283,
+       "periodTicks": 284.7546,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 391,
+       "periodTicks": 392.7549,
+       "spreadTicks": 0.0016
+      },
+      {
+       "bits": 8,
+       "divider": 567,
+       "periodTicks": 568.7609,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 1000,
+       "periodTicks": 1001.7651,
+       "spreadTicks": 0.0081
+      },
+      {
+       "bits": 16,
+       "divider": 128,
+       "periodTicks": 130.5013,
+       "spreadTicks": 0.0013
+      },
+      {
+       "bits": 16,
+       "divider": 141,
+       "periodTicks": 143.5024,
+       "spreadTicks": 0.0006
+      },
+      {
+       "bits": 16,
+       "divider": 283,
+       "periodTicks": 285.5073,
+       "spreadTicks": 0.0208
+      },
+      {
+       "bits": 16,
+       "divider": 391,
+       "periodTicks": 393.5053,
+       "spreadTicks": 0.004
+      },
+      {
+       "bits": 16,
+       "divider": 567,
+       "periodTicks": 569.5131,
+       "spreadTicks": 0.0254
+      },
+      {
+       "bits": 16,
+       "divider": 1000,
+       "periodTicks": 1002.5143,
+       "spreadTicks": 0.0102
+      }
+     ]
+    },
+    {
+     "ledger": "2026-12-03T12:38:28Z",
+     "firmware": "3.15a",
+     "core": "1.50",
+     "fpga": "126",
+     "videoStandard": "PAL",
+     "rows": [
+      {
+       "bits": 8,
+       "divider": 128,
+       "periodTicks": 129.7521,
+       "spreadTicks": 0.004
+      },
+      {
+       "bits": 8,
+       "divider": 141,
+       "periodTicks": 142.752,
+       "spreadTicks": 0.0017
+      },
+      {
+       "bits": 8,
+       "divider": 283,
+       "periodTicks": 284.7546,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 391,
+       "periodTicks": 392.7549,
+       "spreadTicks": 0.0016
+      },
+      {
+       "bits": 8,
+       "divider": 567,
+       "periodTicks": 568.7609,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 1000,
+       "periodTicks": 1001.7651,
+       "spreadTicks": 0.0081
+      },
+      {
+       "bits": 16,
+       "divider": 128,
+       "periodTicks": 130.5013,
+       "spreadTicks": 0.0013
+      },
+      {
+       "bits": 16,
+       "divider": 141,
+       "periodTicks": 143.5024,
+       "spreadTicks": 0.0006
+      },
+      {
+       "bits": 16,
+       "divider": 283,
+       "periodTicks": 285.5081,
+       "spreadTicks": 0.0249
+      },
+      {
+       "bits": 16,
+       "divider": 391,
+       "periodTicks": 393.5053,
+       "spreadTicks": 0.004
+      },
+      {
+       "bits": 16,
+       "divider": 567,
+       "periodTicks": 569.5115,
+       "spreadTicks": 0.0173
+      },
+      {
+       "bits": 16,
+       "divider": 1000,
+       "periodTicks": 1002.5143,
+       "spreadTicks": 0.0102
+      }
+     ]
+    }
+   ],
+   "c64u": [
+    {
+     "ledger": "2026-12-03T12:39:09Z",
+     "firmware": "1.2.1",
+     "core": "1.50",
+     "fpga": "126",
+     "videoStandard": "PAL",
+     "rows": [
+      {
+       "bits": 8,
+       "divider": 128,
+       "periodTicks": 129.5015,
+       "spreadTicks": 0.0003
+      },
+      {
+       "bits": 8,
+       "divider": 141,
+       "periodTicks": 142.5028,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 283,
+       "periodTicks": 284.509,
+       "spreadTicks": 0.0202
+      },
+      {
+       "bits": 8,
+       "divider": 391,
+       "periodTicks": 392.5035,
+       "spreadTicks": 0.0008
+      },
+      {
+       "bits": 8,
+       "divider": 567,
+       "periodTicks": 568.5079,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 1000,
+       "periodTicks": 1001.5137,
+       "spreadTicks": 0.0041
+      },
+      {
+       "bits": 16,
+       "divider": 128,
+       "periodTicks": 130.0011,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 16,
+       "divider": 141,
+       "periodTicks": 143.0026,
+       "spreadTicks": 0.0015
+      },
+      {
+       "bits": 16,
+       "divider": 283,
+       "periodTicks": 285.0034,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 16,
+       "divider": 391,
+       "periodTicks": 393.0062,
+       "spreadTicks": 0.0024
+      },
+      {
+       "bits": 16,
+       "divider": 567,
+       "periodTicks": 569.0106,
+       "spreadTicks": 0.0023
+      },
+      {
+       "bits": 16,
+       "divider": 1000,
+       "periodTicks": 1002.0319,
+       "spreadTicks": 0.0854
+      }
+     ]
+    },
+    {
+     "ledger": "2026-12-03T12:39:49Z",
+     "firmware": "1.2.1",
+     "core": "1.50",
+     "fpga": "126",
+     "videoStandard": "PAL",
+     "rows": [
+      {
+       "bits": 8,
+       "divider": 128,
+       "periodTicks": 129.5015,
+       "spreadTicks": 0.0003
+      },
+      {
+       "bits": 8,
+       "divider": 141,
+       "periodTicks": 142.5028,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 283,
+       "periodTicks": 284.504,
+       "spreadTicks": 0.0006
+      },
+      {
+       "bits": 8,
+       "divider": 391,
+       "periodTicks": 392.5043,
+       "spreadTicks": 0.0048
+      },
+      {
+       "bits": 8,
+       "divider": 567,
+       "periodTicks": 568.5079,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 1000,
+       "periodTicks": 1001.5145,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 16,
+       "divider": 128,
+       "periodTicks": 130.0046,
+       "spreadTicks": 0.0082
+      },
+      {
+       "bits": 16,
+       "divider": 141,
+       "periodTicks": 143.0024,
+       "spreadTicks": 0.0017
+      },
+      {
+       "bits": 16,
+       "divider": 283,
+       "periodTicks": 285.0034,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 16,
+       "divider": 391,
+       "periodTicks": 393.006,
+       "spreadTicks": 0.0024
+      },
+      {
+       "bits": 16,
+       "divider": 567,
+       "periodTicks": 569.0109,
+       "spreadTicks": 0.0023
+      },
+      {
+       "bits": 16,
+       "divider": 1000,
+       "periodTicks": 1002.0144,
+       "spreadTicks": 0.002
+      }
+     ]
+    },
+    {
+     "ledger": "2026-12-03T12:40:28Z",
+     "firmware": "1.2.1",
+     "core": "1.50",
+     "fpga": "126",
+     "videoStandard": "PAL",
+     "rows": [
+      {
+       "bits": 8,
+       "divider": 128,
+       "periodTicks": 129.5015,
+       "spreadTicks": 0.0003
+      },
+      {
+       "bits": 8,
+       "divider": 141,
+       "periodTicks": 142.5053,
+       "spreadTicks": 0.0125
+      },
+      {
+       "bits": 8,
+       "divider": 283,
+       "periodTicks": 284.4991,
+       "spreadTicks": 0.0249
+      },
+      {
+       "bits": 8,
+       "divider": 391,
+       "periodTicks": 392.5081,
+       "spreadTicks": 0.0
+      },
+      {
+       "bits": 8,
+       "divider": 567,
+       "periodTicks": 568.519,
+       "spreadTicks": 0.0508
+      },
+      {
+       "bits": 8,
+       "divider": 1000,
+       "periodTicks": 1001.532,
+       "spreadTicks": 0.0875
+      },
+      {
+       "bits": 16,
+       "divider": 128,
+       "periodTicks": 130.0019,
+       "spreadTicks": 0.0013
+      },
+      {
+       "bits": 16,
+       "divider": 141,
+       "periodTicks": 143.0031,
+       "spreadTicks": 0.0067
+      },
+      {
+       "bits": 16,
+       "divider": 283,
+       "periodTicks": 285.0033,
+       "spreadTicks": 0.0006
+      },
+      {
+       "bits": 16,
+       "divider": 391,
+       "periodTicks": 393.0054,
+       "spreadTicks": 0.0016
+      },
+      {
+       "bits": 16,
+       "divider": 567,
+       "periodTicks": 569.0215,
+       "spreadTicks": 0.0497
+      },
+      {
+       "bits": 16,
+       "divider": 1000,
+       "periodTicks": 1002.0116,
+       "spreadTicks": 0.0061
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

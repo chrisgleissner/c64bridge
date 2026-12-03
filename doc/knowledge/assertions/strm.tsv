@@ -1,0 +1,35 @@
+id	method	targets	evidence	checked	note
+STRM-001	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:26-49	2026-12-03	
+STRM-002	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:26-49	2026-12-03	
+STRM-003	source	u2	src:1541U:software/io/network/debug_streamer_u2p.cc:28-42	2026-12-03	
+STRM-004	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:17-122	2026-12-03	
+STRM-005	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:213-216	2026-12-03	
+STRM-006	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:222-226 ; src:1541U:software/api/route_streams.cc:17-43	2026-12-03	
+STRM-007	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:44-66 ; src:1541U:software/io/network/data_streamer.cc:228-245 ; src:1541U:software/infra/subsys.h:224-233	2026-12-03	
+STRM-008	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:118-122 ; legacy:2026-11-20	2026-12-03	
+STRM-009	source	u64,u64e2,c64u	src:1541U:software/io/network/data_streamer.cc:144-148	2026-12-03	
+STRM-010	source	u64,u64e2,c64u	src:1541U:software/api/route_streams.cc:76-80	2026-12-03	
+STRM-011	source	u64@master,c64u@1.2.1	git:1541U:2b34e79a3 ; issue:240	2026-12-03	C64U 1.2.1 answer measured by RunStopRestored (issue 240); not in v3.15a
+STRM-012	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-492	2026-12-03	
+STRM-013	source	u64@master	src:1541U:software/io/network/data_streamer.cc:399-410	2026-12-03	
+STRM-014	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
+STRM-015	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
+STRM-016	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
+STRM-017	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a/1.50	
+STRM-018	source	u64,u64e2,c64u,u2	src:1541U:target/u64/nios2/ultimate/Makefile:257 ; src:1541U:target/u64ii/riscv/ultimate/Makefile:252	2026-12-03	makefile source lists: route_streams.cc only in U64-family targets
+STRM-019	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
+STRM-020	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-021	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-022	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-023	source	u64@master	src:1541U:software/filemanager/dos.cc:259-294 ; src:1541U:software/components/sliced_transfer.h:27-61 ; git:1541U:4ba445001 ; src:1541U-3.15a:software/filemanager/dos.cc:254-285	2026-12-03	
+STRM-024	calc	u64,u64e2,c64u	calc:STRM-023	2026-12-03	
+STRM-025	unverified	u64,u64e2,c64u		2026-12-03	ring recipe not run on hardware
+STRM-026	source	u64,u64e2,c64u,u2	src:1541U:software/filemanager/dos.cc:259-271	2026-12-03	
+STRM-027	source	u64,u64e2,c64u,u2	src:1541U:software/filemanager/dos.cc:18,259-294 ; src:1541U-3.15a:software/filemanager/dos.cc:254-285	2026-12-03	
+STRM-028	unverified	u64,u64e2,c64u		2026-12-03	sustained LOAD_REU rate and CPU halt during LOAD_REU; physical candidate
+STRM-029	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-030	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-031	unverified	u64,u64e2,c64u		2026-12-03	fallback colour map not run
+STRM-032	design	u64,u64e2,c64u		2026-12-03	design rule of this document
+STRM-033	source	u64,u64e2,c64u,u2	src:1541U:software/io/command_interface/command_intf.cc:210-221	2026-12-03	
+STRM-034	design	u64,u64e2,c64u		2026-12-03	design rule of this document

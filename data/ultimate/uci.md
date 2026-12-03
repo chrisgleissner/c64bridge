@@ -88,8 +88,8 @@ Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,
 - `$DF1D & $7F = $49`: UCI on (at `$DE1D` instead when running as an EasyFlash CRT). <!-- A:UCI-062 -->
   Anything else: absent or off. With UCI off the Ultimate does not drive `$DF1D`, so the value read is open bus (the Ultimate's own REU does not drive `$DF18-$DF1F` either). Tell the user to enable `Command Interface`. <!-- A:UCI-063 -->
 - Then IDENTIFY (`<target> 01`) once per target used; `NO TARGET` = absent. <!-- A:UCI-064 -->
-- Unlock by program: since firmware 3.15, cartridge software can switch the UCI on without the menu setting: write `$AB` to `$D038`, then `$CD` to `$D036` with no other access in between, wait (the firmware needs an interrupt to act; the firmware cartridge that uses it loops about 65,000 times), then expect `$DF1D` = `$C9` (source `software/6502/megabyter/megabyter.tas:69-75,342-350`, `software/u64/u64_config.cc:1017-1023`, the 3.15 release notes in the 1541u-documentation repository (`howto/release_3.15.md:52`)). <!-- A:UCI-065 -->
-  The enabling fix `8596576fc` (2026-09-04) is contained in the tag `v3.15a`. <!-- A:UCI-066 -->
+- Unlock by program: cartridge software can switch the UCI on without the menu setting: write `$AB` to `$D038`, then `$CD` to `$D036` with no other access in between, wait (the firmware needs an interrupt to act; the firmware cartridge that uses it loops about 65,000 times), then expect `$DF1D` = `$C9` (source `software/6502/megabyter/megabyter.tas:69-75,342-350`, `software/u64/u64_config.cc:1017-1023`, the 3.15 release notes in the 1541u-documentation repository (`howto/release_3.15.md:52`)). <!-- A:UCI-065 -->
+  The enabling fix `8596576fc` (2026-09-04) is contained in the tag `v3.15a`, not in `v3.15`, although the 3.15 release notes list the unlock. <!-- A:UCI-066 -->
   Not verified on hardware: whether a PRG, not only a cartridge, can use the sequence, and whether 3.15a or C64 Ultimate 1.2.1 accept it. A program must not rely on it; detect UCI and tell the user to enable `Command Interface`. <!-- A:UCI-067 -->
 
 ## Status strings

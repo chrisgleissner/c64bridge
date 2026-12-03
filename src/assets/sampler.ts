@@ -14,8 +14,9 @@ export type SamplerPlatform = "u64" | "c64u";
 /**
  * Cost of one unprescaled fetch tick in divider ticks. The sampler counts the divider in prescaled ticks and spends
  * one (8-bit) or two (16-bit) unprescaled ticks per sample fetch (fpga/io/sampler/vhdl_source/sampler2.vhd), so
- * period = divider + 1 + fetchTicks x prescale. U64: 3/4, which reproduces the 21,949 Hz measured at divider 283
- * (data/ultimate/hardware.md). C64U: 1/2, not verified.
+ * period = divider + 1 + fetchTicks x prescale (data/ultimate/hardware.md, sampler period table). Both values are
+ * measured with 8-bit and 16-bit data at dividers 128 to 1000: U64 3/4 on an Ultimate 64 Elite 3.15a, C64U 1/2 on a
+ * C64 Ultimate 1.2.1 (2026-12-03; for the C64U also issue 265).
  */
 export const PRESCALE: Record<SamplerPlatform, number> = { u64: 0.75, c64u: 0.5 };
 
@@ -122,7 +123,6 @@ export function convertSample(audio: WavAudio, options: SampleOptions): SampleRe
   if (stereo && audio.channels > 2) warnings.push(`Used channels 1 and 2 of ${audio.channels}.`);
   if (clipped > 0) warnings.push(`${clipped} sample(s) were clipped to the output range.`);
   if (audio.truncated) warnings.push("The data chunk of the WAV file is truncated: it claims more bytes than the file holds. Converted what is present.");
-  if (platform === "c64u") warnings.push("The C64U prescale (1/2) used for the divider is not verified on hardware.");
   // Control: bit 0 enable, bits 5-4 non-zero for 16-bit data, bit 6 interleave. Repeat and IRQ bits are the program's choice.
   const control = 0x01 | (options.bits === 16 ? 0x10 : 0) | (stereo ? 0x40 : 0);
   return {

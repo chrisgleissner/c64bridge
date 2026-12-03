@@ -1,6 +1,6 @@
 # Ultimate turbo benchmark (CPU budget, badlines, sprites, I/O, REU DMA)
 
-**Summary:** Three c64bridge-assembler programs measure CPU cycles per frame, badline and sprite cost, I/O speed and REU DMA rate at every turbo index. Results (2026-11-13, Ultimate 64 Elite fw 3.15a and C64U fw 1.2.1) are in `results/summary.md`; game budgets derived from them are in c64://gamedev/architecture.
+**Summary:** Three c64bridge-assembler programs measure CPU cycles per frame, badline and sprite cost, I/O speed and REU DMA rate at every turbo index. Results (2026-11-13, Ultimate 64 Elite fw 3.15a and C64U fw 1.2.1) are in `results/summary.md`; game budgets derived from them are in c64://gamedev/architecture. <!-- A:ULT-165 -->
 **Read when:** you need a measured figure's source, want to rerun or extend the benchmark, or must decode a result block. For game budgets read architecture, not this file.
 
 Measures how many CPU cycles a game really gets per frame on an Ultimate 64 or C64 Ultimate at each turbo setting, and how
@@ -15,7 +15,7 @@ Files: `turbo-cpu.asm`, `turbo-reu.asm`, `turbo-window.asm` (this directory), ho
 
 ## Programs
 
-| Program | What it measures | Typical run time |
+| Program | What it measures | Typical run time | <!-- A:ULT-166 -->
 | --- | --- | --- |
 | `turbo-cpu.asm` | Effective CPU throughput per speed index x 4 display conditions x 4 loads x 3 repetitions | 6 min for everything, 20 s for one speed |
 | `turbo-reu.asm` | REU stash and fetch of 32 KB, 16 KB and 1 byte per speed index, screen on and blanked | 40 s for all 16 indexes |
@@ -25,22 +25,22 @@ Display conditions (`COND_MASK` bit): 0 screen on with badlines, 1 screen blanke
 8 double-height sprites, 3 blanked plus 8 sprites. Loads (`VAR_MASK` bit): 0 RAM reads, 1 `sta $D020`, 2 `lda $D012`,
 3 `lda $DC05` (CIA). Each loop pass is 48 cycles at 1 MHz: six times (one 4-cycle access plus two NOPs), so half of
 the cycles are the chosen access. The unrolled loop is aligned to a page (a taken branch across a page costs one extra
-cycle; this showed up as a 1.85 percent error in the first VICE validation run and is the reason for `.align 256`).
+cycle; this showed up as a 1.85 percent error in the first VICE validation run and is the reason for `.align 256`). <!-- A:ULT-167 -->
 
 ## Method
 
 * Interrupts off (`sei`, CIA and VIC interrupt sources masked), `$01 = $35`, KERNAL and BASIC banked out.
 * The clock is CIA2 timer A (PHI2 ticks) chained to timer B, 32 bits. PHI2 does not change with CPU speed, so the tick
-  count is wall time in 1 MHz cycles.
+  count is wall time in 1 MHz cycles. <!-- A:ULT-168 -->
 * Each run synchronises to a raster line, starts the timers, executes a fixed number of passes `N = 29 x speed in MHz`
   (about 20 PAL frames, 0.4 s), and stops the timers. The speed is written through `$D031` (index | `BADBIT`).
-  Start line differs per repetition (`$F8`, `$60`, `$A0`) so a phase effect against the badline pattern would show as spread.
+  Start line differs per repetition (`$F8`, `$60`, `$A0`) so a phase effect against the badline pattern would show as spread. <!-- A:ULT-169 -->
 * `$D031` is written repeatedly until a probe loop runs faster than 1 MHz (the firmware ignores the register for a
-  while after a reset). Attempts per index are in the header (`$FF` = never took effect).
-* Three frame-length measurements (raster line `$F8` to `$F8`) are stored. They must read 19656 (PAL) or 17095 (NTSC)
-  plus or minus 7 and prove the timebase and synchronisation.
+  while after a reset). Attempts per index are in the header (`$FF` = never took effect). <!-- A:ULT-170 -->
+* Three frame-length measurements (raster line `$F8` to `$F8`) are stored. They must read 19656 (PAL, 63 x 312) or 17095 (NTSC, 65 x 263)
+  plus or minus 7 and prove the timebase and synchronisation. <!-- A:ULT-171 -->
 * Interference check: if the repetitions of a point differ by more than 0.78 percent the point gets flag 1. Reading
-  C64 memory over REST pauses the CPU; a read during a run shows up here. The reported value is the median of the repetitions.
+  C64 memory over REST pauses the CPU; a read during a run shows up here. The reported value is the median of the repetitions. <!-- A:ULT-172 -->
 
 ## Parameters (top of each `.asm`; change the `.equ` values, then upload the whole file)
 
@@ -49,19 +49,21 @@ cycle; this showed up as a 1.85 percent error in the first VICE validation run a
 modes), `BADBIT` (`$00` or `$80`, ORed into the `$D031` value), `D030_WRITE`/`D030_VALUE` (write `$D030` once, for the
 TurboEnable-bit mode), `SPEED_TABLE` (1 = Ultimate 64 table up to 48 MHz, 2 = C64U/U64E2 table up to 64 MHz),
 `NOMINAL_M` (speed in MHz assumed when `USE_D031 = 0`; it only scales the run length and the cycle conversion).
-`turbo-window.asm`: `TARGET_IDX`, `BADBIT`, `MAX_ATTEMPTS`.
+`turbo-window.asm`: `TARGET_IDX`, `BADBIT`, `MAX_ATTEMPTS`. <!-- A:ULT-173 -->
 
-Speed index to MHz (from `software/u64/u64_config.cc`): Ultimate 64 (Elite): 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48.
-C64U / Ultimate 64 Elite II: 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64. Turbo Control values in the firmware: Off,
+Speed index to MHz (from `software/u64/u64_config.cc:324-325`): Ultimate 64 (Elite): 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48.
+C64U / Ultimate 64 Elite II: 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64. <!-- A:ULT-051 -->
+Turbo Control values in the firmware: Off,
 Manual, "U64 Turbo Registers", "TurboEnable Bit" (`software/u64/u64_config.cc:328,390`; the four values were read
-from the Ultimate 64 Elite 3.15a; on the C64 Ultimate the third value is `C64U Turbo Registers` (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20)). `$D031` bit 7 = 1 suppresses badline and sprite
-stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20; c64://ultimate/hardware).
+from the Ultimate 64 Elite 3.15a); on the C64 Ultimate 1.2.1 the third value is `C64U Turbo Registers` (measured 2026-11-20). <!-- A:ULT-023 -->
+`$D031` bit 7 = 1 suppresses badline and sprite
+stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20; c64://ultimate/hardware). <!-- A:ULT-047 -->
 
 ## Result block (one `c64_memory` read: address `$C000`, length 3840, `format` hex)
 
 All values are bytes. The block is cleared at program start. `$C005` becomes `$A5` when everything is finished.
 
-| Offset (from `$C000`) | Size | Content |
+| Offset (from `$C000`) | Size | Content | <!-- A:ULT-174 -->
 | --- | --- | --- |
 | `$00` | 4 | magic `54 55 52 42` ("TURB") |
 | `$04` | 1 | format version (1) |
@@ -84,7 +86,7 @@ All values are bytes. The block is cleared at program start. `$C005` becomes `$A
 
 A "raw timer record" is 4 bytes: A low, A high, B low, B high of the CIA2 counters, which started at `$FFFF`:
 `ticks = (0xFFFF - B) x 65536 + (0xFFFF - A)` (PHI2 cycles). Because of the counting convention the frame length reads
-1 more than the nominal value for a perfectly aligned run (19657 against 19656).
+1 more than the nominal value for a perfectly aligned run (19657 against 19656). <!-- A:ULT-175 -->
 
 * cpu records: record address = `$C300 + idx x 192 + cond x 48 + load x 12 + rep x 4`. All-zero bytes where a point
   was not selected by a mask.
@@ -96,15 +98,15 @@ A "raw timer record" is 4 bytes: A low, A high, B low, B high of the CIA2 counte
 ### Formulas
 
 * CPU, per point: `multiple = N x 13575 / ticks`, N = 29 x MHz. `13575` is the number of CPU cycles (at nominal timing)
-  of one outer pass: `256 x (48 + 2 + 3) - 1 + 5 + 3`. Take the median over the repetitions.
-* `effective 1 MHz-equivalent cycles per frame = multiple x frame_ticks` (frame_ticks 19656 PAL, 17095 NTSC; use the
-  measured median from the header). Per raster line: divide by 312 (PAL) or 263 (NTSC). `multiple` is the delivered
-  speed as a multiple of PHI2, for example 46.99 for the 48 MHz setting.
+  of one outer pass: `256 x (48 + 2 + 3) - 1 + 5 + 3`. Take the median over the repetitions. <!-- A:ULT-176 -->
+* `effective 1 MHz-equivalent cycles per frame = multiple x frame_ticks`, with frame_ticks the measured median from the header
+  (19657 in the 2026-11-13 PAL runs; nominal 19656 PAL, 17095 NTSC). Per raster line: divide by 312 (PAL) or 263 (NTSC). `multiple` is the delivered
+  speed as a multiple of PHI2, for example 47.00 for the 48 MHz setting on the U64. <!-- A:ULT-177 -->
 * Cycles lost compared with a blanked screen at the same speed: `(multiple_blank - multiple_on) x frame_ticks`.
 * REU: `bytes per PHI2 tick = (32768 - 16384) / (ticks_32K - ticks_16K)` (removes start-up overhead); the 1-byte
   transfer shows that overhead (14 ticks on VICE). 1.0 means one byte per 1 MHz cycle.
 * Window: the first attempt with `probe_ticks < 65536` marks the speed taking effect; its wall-clock stamp is the time
-  after program start (convert ticks to ms with 985.248 PAL, 1022.7 NTSC).
+  after program start (convert ticks to ms with 985.248 PAL, 1022.7 NTSC). <!-- A:ULT-178 -->
 
 `scripts/turbo-bench.mjs --decode <file>` implements exactly this for a raw 3840-byte block.
 
@@ -142,7 +144,7 @@ Never call `c64_config` ops `save_flash`, `load_flash` or `reset_defaults`, and 
 
 Interpretation checks: the frame-length records must read 19656 or 19657 (PAL) or 17095 or 17096 (NTSC). At 1 MHz with the
 screen blanked every load must give multiple 1.0000. With the screen on at 1 MHz and `$D031` bit 7 clear, 25 badlines
-x 43.2 cycles are lost (1,081 per PAL frame, measured). A point with an interference flag, a spread above 0.5 percent or status
+x 43.2 cycles are lost (1,081 per PAL frame, measured). <!-- A:ULT-055 --> A point with an interference flag, a spread above 0.5 percent or status
 `$FF` is rerun once and reported, not dropped.
 
 Speed-mode notes: in `Manual` and `TurboEnable Bit` mode set `USE_D031 = 0` and `NOMINAL_M` to the configured speed. The

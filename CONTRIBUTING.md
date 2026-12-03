@@ -345,6 +345,31 @@ A user-facing change updates, in the same pull request:
 `npm run build` generates the README's tool reference and contents list; <!-- A:TOOL-890 -->
 don't edit those sections by hand. `CHANGELOG.md` is written at release time.
 
+### Technical facts in the knowledge base
+
+Agents act on the facts in `data/`, the skills, `AGENTS.md` and the served
+guides without checking them, so each technical assertion is traceable to
+evidence. The rules are in
+[`doc/knowledge/conventions.md`](doc/knowledge/conventions.md); in short:
+
+- A new or changed assertion names the targets it applies to (stock C64,
+  C64U, U64, U2 family, VICE, with the firmware where it matters), carries an
+  ID marker `<!-- A:DOMAIN-nnn -->` at the end of its line, and has a row in
+  `doc/knowledge/assertions/<domain>.tsv` with real evidence: pinned source,
+  ROM bytes, a publication, a VICE experiment or a hardware measurement.
+  Another document of this repository, a mock or a passing API call is not
+  evidence.
+- Where practical, a test in `test/knowledge/` checks the assertion against
+  an independent oracle and fails for the wrong value. Physical cases go in
+  `scripts/hil/knowledge/cases/` and run by hand with `npm run hil:knowledge`.
+- A change to hardware-facing code, a mock or a firmware assumption runs
+  `npm run knowledge:trace -- <ID>` for the affected assertions and updates
+  the documents and evidence it invalidates. Don't change a document or a mock
+  only to make a test pass: first find out which of them is wrong.
+- `npm test` runs `knowledge:check`. `npm run knowledge:status` lists
+  unverified assertions, stale hardware evidence (`--device <host>` compares
+  the firmware) and assertions without a test.
+
 ## Writing the pull request
 
 - **Use draft status** until the work is ready for review.

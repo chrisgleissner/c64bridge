@@ -56,7 +56,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   The public top levels of the U2, U2+ and U2+L images set the option to false (`g_extended_reu => false`), and the top-level default is false. <!-- A:REU-052 -->
   The U64, U64 Elite II and C64 Ultimate top levels are not public. <!-- A:REU-053 -->
   On Ultimate 64 Elite core 1.50 the registers read `$FF` and ignore writes (measured U64); no Ultimate image is known to have them, and the C64 Ultimate is not measured. <!-- A:REU-054 -->
-- Reads of `$DF0B-$DF17` return `$FF` while the REU is idle (the REU drives these reads only while idle). <!-- A:REU-055 -->
+- While the REU is idle it drives reads of `$DF00-$DF17`; `$DF0B` and `$DF0F-$DF17` read `$FF`. `$DF0C-$DF0E` read `$FF` in a build without `g_extended` (every public U2-family top level) and return the size mask, start delay and rate divider in a build with it (`reu.vhd:427-473,483-486`). <!-- A:REU-055 -->
   Writes change only `$DF01-$DF0A` (`reu.vhd:208-266,429-487`). <!-- A:REU-056 -->
   `$DF18-$DF1F` belong to UCI. <!-- A:REU-057 -->
   Use only `$DF00-$DF0A`. <!-- A:REU-058 -->
