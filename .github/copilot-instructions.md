@@ -10,7 +10,7 @@ Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, openi
 - Entry points:
   - Development: `npm start` (the launcher `scripts/start.mjs` runs `src/index.ts` with Bun when available, otherwise `dist/index.js`).
   - Published CLI: `c64bridge` (imports `dist/index.js`).
-- Build pipeline: `npm run build` invokes TypeScript compiler and Bun scripts to emit JavaScript into `dist/`, normalize the layout, and refresh README tool/resource tables. No client manifest is required for MCP; `mcp.json` is human-maintained metadata used by packaging.
+- Build pipeline: `npm run build` invokes TypeScript compiler and Bun scripts to emit JavaScript into `dist/`, normalize the layout, and refresh README tool/resource tables. No client manifest is required for MCP; `mcp.json` is edited by hand except for the version, which `release:prepare` sets.
 - Test pipeline: `npm run test:matrix` runs the full mock and VICE suites via Bun. Use `npm run coverage` for coverage reports.
 - Key domains:
   - C64 hardware control (BASIC/ASM upload, screen & memory access, SID, VIC-II).

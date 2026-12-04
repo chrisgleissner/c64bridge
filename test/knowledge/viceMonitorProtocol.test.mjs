@@ -342,10 +342,13 @@ const parseRegisterAvailable = (body) => {
   return items;
 };
 
-async function step(name, fn) {
+// Each step names the assertion IDs it checks; a failure message carries them, and the test fails when a declared ID is attached to no step.
+const attachedIds = new Set();
+async function step(name, ids, fn) {
+  for (const id of ids) attachedIds.add(id);
   try { await fn(); } catch (error) {
     const base = error instanceof Error ? error : new Error(String(error));
-    base.message = `[${name}] ${base.message}`;
+    base.message = `[${name}; ${ids.join(" ")}] ${base.message}`;
     throw base;
   }
 }
@@ -359,11 +362,12 @@ viceKnowledgeTest([
   "MON-025", "MON-125", "MON-126", "MON-127", "MON-053", "MON-014", "MON-019", "MON-016", "MON-017", "MON-018", "MON-020", "MON-117", "MON-022", "MON-023", "MON-021", "MON-120", "MON-119",
   "MON-130", "MON-132", "MON-142", "MON-133", "MON-135", "MON-136", "MON-138", "MON-140", "MON-039",
 ], "x64sc experiment: framing, errors, tables, stop and resume behaviour as documented", { display: true, tools: ["Xvfb"] }, async (t, vice) => {
+  attachedIds.clear();
   await withVice(vice, async (port) => {
     const m = await Monitor.connect(port);
     try {
       // ---- the first command stops the CPU: events come before the direct response
-      await step("ping and events", async () => {
+      await step("ping and events", ["MON-009", "MON-041", "MON-122", "MON-005", "MON-003"], async () => {
         const id = m.send(0x81);
         const ping = await m.waitFor((f) => f.id === id);
         assert.deepEqual(frameTypes(m, 0), [0x31, 0x62, 0x81], "events 0x31 and 0x62, then the ping response");
@@ -373,7 +377,7 @@ viceKnowledgeTest([
         assert.equal(ping.err, 0);
         for (const f of m.frames) assert.equal(f.api, fixture.apiVersion, "every response header carries API version 2");
       });
-      await step("unknown command and error form", async () => {
+      await step("unknown command and error form", ["MON-035"], async () => {
         const r = await m.call(0x77);
         assert.equal(r.type, 0x00, "error response type");
         assert.equal(r.err, ERR("CMD_INVALID_TYPE"));
@@ -382,7 +386,7 @@ viceKnowledgeTest([
         assert.equal(bad.type, 0x00);
         assert.equal(bad.err, ERR("CMD_INVALID_LENGTH"));
       });
-      await step("API version of the command header", async () => {
+      await step("API version of the command header", ["MON-006", "MON-135"], async () => {
         const mark = m.mark();
         m.send(0x81, [], { api: 3, id: 0x55 });
         await delay(600);
@@ -399,7 +403,7 @@ viceKnowledgeTest([
         await m.waitFor((f) => f.id === 0x77, 5000, start);
         assert.ok(!m.frames.slice(start).some((f) => f.id === 0x55), "the dropped command itself gets no answer");
       });
-      await step("short bodies", async () => {
+      await step("short bodies", ["MON-039"], async () => {
         // MON-039: every command named below answers CMD_INVALID_LENGTH for a body one byte too short
         for (const { command, body, check, exact } of SHORT_BODIES) {
           if (exact === false) continue;
@@ -407,7 +411,7 @@ viceKnowledgeTest([
         }
         assert.equal((await m.call(0x81)).err, 0, "the connection works after the short bodies");
       });
-      await step("registers and banks", async () => {
+      await step("registers and banks", ["MON-029", "MON-030", "MON-033", "MON-124"], async () => {
         const avail = parseRegisterAvailable((await m.call(0x83, [0])).body);
         const doc = docRegisterTable();
         assert.deepEqual(Object.fromEntries(avail.map((r) => [r.name, { id: r.id, bits: r.bits }])), doc);
@@ -429,7 +433,7 @@ viceKnowledgeTest([
           assert.equal((await m.call(...request)).err, ERR("INVALID_MEMSPACE"), `memspace 5 for 0x${request[0].toString(16)}`);
         }
       });
-      await step("memory", async () => {
+      await step("memory", ["MON-031", "MON-036", "MON-043", "MON-044", "MON-045", "MON-048", "MON-049"], async () => {
         const full = await m.call(0x01, memGet(0, 0xffff));
         assert.equal(full.body.readUInt16LE(0), 0, "ML is 0 for $0000..$ffff");
         assert.equal(full.body.length, 2 + 65536);
@@ -446,18 +450,18 @@ viceKnowledgeTest([
         assert.equal((await m.call(0x02, [...memGet(0x4000, 0x4001, { memspace: 5 }), 1])).err, ERR("CMD_INVALID_LENGTH"), "the length is checked before the memspace");
         assert.equal((await m.call(0x02, [...memGet(0x4000, 0x4000, { memspace: 5, bank: 99 }), 1])).err, ERR("INVALID_MEMSPACE"), "the memspace is checked before the bank");
       });
-      await step("info", async () => {
+      await step("info", ["MON-097", "MON-098"], async () => {
         const info = [...(await m.call(0x85)).body];
         const [major, minor] = vice.version.split(".").map(Number);
         assert.deepEqual(info.slice(0, 3), [4, major, minor], "main version bytes equal the version that --version reports");
         if (viceAtLeast(vice, "3.10")) assert.deepEqual(info, [4, 3, 10, 0, 0, 4, 0, 0, 0, 0]);
       });
-      await step("palette", async () => {
+      await step("palette", ["MON-104", "MON-106"], async () => {
         const body = (await m.call(0x91, [0])).body;
         assert.equal(body.readUInt16LE(0), 16);
         for (let i = 0; i < 16; i += 1) assert.equal(body[2 + i * 4], 3);
       });
-      await step("resources", async () => {
+      await step("resources", ["MON-038", "MON-073", "MON-074", "MON-075", "MON-077", "MON-078", "MON-079", "MON-080", "MON-130"], async () => {
         const name = (s) => [s.length, ...text(s)];
         const int = await m.call(0x51, name("JAMAction"));
         assert.deepEqual([...int.body.subarray(0, 2)], [1, 4]);
@@ -487,7 +491,7 @@ viceKnowledgeTest([
           assert.equal((await m.call(0x52, [0, ...name("JAMAction"), value.length, ...text(value)])).err, ERR("CMD_FAILURE"), `"${value}" is rejected`);
         }
       });
-      await step("registers set", async () => {
+      await step("registers set", ["MON-066", "MON-067", "MON-132", "MON-142"], async () => {
         assert.equal((await m.call(0x32, [0, ...u16(1), 3, 0xee, 0, 0])).err, ERR("OBJECT_MISSING"), "unknown register id");
         // MON-142: the CPU port bytes are listed by 0x83 but refused by 0x32
         assert.equal((await m.call(0x32, [0, ...u16(1), 3, 0x37, 0, 0])).err, ERR("OBJECT_MISSING"), "register 00");
@@ -505,7 +509,7 @@ viceKnowledgeTest([
         for (let at = 2; at < after.length; at += 4) if (after[at + 1] === docRegisterTable().A.id) a = after.readUInt16LE(at + 2);
         assert.equal(a, 0x43, "the first item was applied although the second one failed");
       });
-      await step("checkpoints", async () => {
+      await step("checkpoints", ["MON-051", "MON-053", "MON-054", "MON-055", "MON-057", "MON-062", "MON-123"], async () => {
         assert.equal((await m.call(0x11, u32(99))).err, ERR("OBJECT_MISSING"));
         assert.equal((await m.call(0x13, u32(99))).err, ERR("OBJECT_MISSING"));
         assert.equal((await m.call(0x15, [...u32(99), 1])).err, ERR("OBJECT_MISSING"));
@@ -528,7 +532,7 @@ viceKnowledgeTest([
         assert.equal(done.body.readUInt32LE(0), 1);
         assert.equal((await m.call(0x13, u32(number))).err, 0);
       });
-      await step("snapshots and joyport", async () => {
+      await step("snapshots and joyport", ["MON-069", "MON-071", "MON-108", "MON-109"], async () => {
         const bad = "/nonexistent-dir-for-knowledge-test/x.vsf";
         assert.equal((await m.call(0x41, [0, 0, bad.length, ...text(bad)])).err, ERR("CMD_FAILURE"));
         assert.equal((await m.call(0x42, [bad.length, ...text(bad)])).err, ERR("CMD_FAILURE"));
@@ -538,7 +542,7 @@ viceKnowledgeTest([
         assert.equal((await m.call(0xa2, [...u16(0), ...u16(0xff)])).err, 0, "port 0 (control port 1)");
         assert.equal((await m.call(0xa2, [...u16(1), ...u16(0xff)])).err, 0, "port 1 (control port 2)");
       });
-      await step("CPU history", () => whenViceAtLeast(t, vice, "3.10", "CPU history (0x86) is a VICE 3.10 command", async () => {
+      await step("CPU history", ["MON-101", "MON-102", "MON-103", "MON-138"], () => whenViceAtLeast(t, vice, "3.10", "CPU history (0x86) is a VICE 3.10 command", async () => {
         const body = (await m.call(0x86, [0, ...u32(2)])).body;
         assert.equal(body.readUInt32LE(0), 2, "HC is the number of items");
         const itemSize = body[4];
@@ -559,7 +563,7 @@ viceKnowledgeTest([
         assert.equal((await m.call(0x86, [0, ...u32(65536)])).err, ERR("INVALID_PARAMETER"), "MON-138: HC 65536 is truncated to 16 bits, which is 0");
         assert.equal(body.length, 4 + 2 * (itemSize + 1));
       }));
-      await step("stopped CPU does not advance", async () => {
+      await step("stopped CPU does not advance", ["MON-014", "MON-016", "MON-017", "MON-025", "MON-037", "MON-126", "MON-127"], async () => {
         const jiffy = async () => (await m.call(0x01, memGet(0xa0, 0xa2))).body.subarray(2).toString("hex");
         const first = await jiffy();
         const mark = m.mark();
@@ -588,7 +592,7 @@ viceKnowledgeTest([
         assert.notEqual(later, first, "the jiffy clock advanced after Exit");
         assert.deepEqual(frameTypes(m, reread), [0x31, 0x62, 0x01], "the next command enters the monitor again");
       });
-      await step("advance instructions", async () => {
+      await step("advance instructions", ["MON-019"], async () => {
         const mark = m.mark();
         const id = m.send(0x71, [0, ...u16(3)]);
         await m.waitFor((f) => f.type === 0x62, 8000, mark);
@@ -596,7 +600,7 @@ viceKnowledgeTest([
         assert.deepEqual(types, [0x71, 0x63, 0x31, 0x62], "response, Resumed, then Register Info and Stopped without a client command");
         assert.equal(m.frames[mark].id, id);
       });
-      await step("execute until return", async () => {
+      await step("execute until return", ["MON-018"], async () => {
         // NOP; RTS at $C000: from the NOP, the request runs until the RTS has executed.
         const avail = parseRegisterAvailable((await m.call(0x83, [0])).body);
         const pcId = avail.find((r) => r.name === "PC").id;
@@ -607,7 +611,7 @@ viceKnowledgeTest([
         await m.waitFor((f) => f.type === 0x62, 8000, mark);
         assert.deepEqual(frameTypes(m, mark), [0x73, 0x63, 0x31, 0x62], "response, Resumed, then Register Info and Stopped without a command");
       });
-      await step("reset", async () => {
+      await step("reset", ["MON-020", "MON-117"], async () => {
         const drive = m.mark();
         await m.call(0xcc, [8]);
         await delay(700);
@@ -622,7 +626,7 @@ viceKnowledgeTest([
         await m.waitFor((f) => f.type === 0x63, 5000, power);
         await m.call(0x81);
       });
-      await step("checkpoint hit and trace point", async () => {
+      await step("checkpoint hit and trace point", ["MON-022", "MON-023"], async () => {
         const irq = 0xea31; // KERNAL IRQ entry: runs 50 or 60 times a second
         const made = await m.call(0x12, [...u16(irq), ...u16(irq), 1, 1, 4, 1]);
         const cp = made.body.readUInt32LE(0);
@@ -651,7 +655,7 @@ viceKnowledgeTest([
         assert.ok(!m.frames.slice(run).some((f) => f.type === 0x62), "no Stopped event: the CPU keeps running");
         await m.call(0x13, u32(trace));
       });
-      await step("JAM event", async () => {
+      await step("JAM event", ["MON-024", "MON-125", "MON-133"], async () => {
         const avail = parseRegisterAvailable((await m.call(0x83, [0])).body);
         const pcId = avail.find((r) => r.name === "PC").id;
         const name = text("JAMAction");
@@ -693,7 +697,7 @@ viceKnowledgeTest([
         await m.call(0xcc, [0]);
         await m.call(0x81);
       });
-      await step("autostart", async () => {
+      await step("autostart", ["MON-021", "MON-119", "MON-120", "MON-140"], async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mon-autostart-"));
         const prg = path.join(dir, "t.prg");
         // 10 POKE 53280,5
@@ -717,7 +721,7 @@ viceKnowledgeTest([
           fs.rmSync(dir, { recursive: true, force: true });
         }
       });
-      await step("display", async () => {
+      await step("display", ["MON-092", "MON-093", "MON-094", "MON-095", "MON-096", "MON-136"], async () => {
         await m.call(0xaa);
         await delay(1500);
         const reply = await m.call(0x84, [0, 0], { timeoutMs: 30000 });
@@ -747,6 +751,12 @@ viceKnowledgeTest([
         assert.equal(px(d.displayedArea.x + d.displayedArea.w, yo + 50), 0, "column 488 is outside the displayed area");
         assert.equal((await m.call(0x84, [0, 1])).err, ERR("INVALID_PARAMETER"), "format 1");
       });
+      // The declared IDs are the A:<ID> tokens of the test name that the knowledge harness builds from the first argument.
+      const declared = typeof t?.name === "string" ? [...t.name.matchAll(/A:(MON-\d{3})/g)].map((x) => x[1]) : [];
+      if (declared.length > 0) {
+        assert.deepEqual(declared.filter((id) => !attachedIds.has(id)), [], "every declared ID is attached to a step");
+        assert.deepEqual([...attachedIds].filter((id) => !declared.includes(id)), [], "every step ID is declared");
+      }
     } finally {
       m.close();
     }

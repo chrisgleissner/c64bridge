@@ -13,6 +13,7 @@ const section = index.split("## Resource table")[1].split("\n## ")[0];
 
 test("resource table sizes of the gamedev index are within 5 percent of the served text", () => {
   let checked = 0;
+  const seen = new Set();
   for (const line of section.split("\n").filter((l) => l.startsWith("| `c64://"))) {
     const cells = line.split("|").map((c) => c.trim());
     const uris = [...cells[1].matchAll(/`([^`]+)`/g)].map((m) => m[1]);
@@ -25,7 +26,12 @@ test("resource table sizes of the gamedev index are within 5 percent of the serv
       const actual = Buffer.byteLength(text, "utf8") / 1000;
       assert.ok(Math.abs(sizes[i] - actual) <= actual * 0.05 + 0.1, `${full}: table ${sizes[i]} KB, served ${actual.toFixed(1)} KB`);
       checked += 1;
+      seen.add(full);
     });
   }
-  assert.ok(checked >= 28, `checked ${checked} sizes`);
+  assert.ok(checked >= 31, `checked ${checked} sizes`);
+  // Every gamedev resource has a row here (the genre rows once sat in the task finder, where no size was checked).
+  for (const name of ["index", "architecture", "techniques", "toolchain", "references", "crash-record", "test-hook", "exemplar", "genres", "genres-action", "genres-world"]) {
+    assert.ok(seen.has(`c64://gamedev/${name}`), `c64://gamedev/${name} in the resource table`);
+  }
 });

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import nodePath from "node:path";
 import net from "node:net";
 import { asciiToScreenCodes } from "./readiness.js";
 
@@ -416,11 +417,16 @@ export class ViceMockServer {
   }
 
   private processBuffer(buffer: Buffer<ArrayBufferLike>, socket: net.Socket): Buffer<ArrayBufferLike> {
-    while (buffer.length >= 11) {
-      if (buffer[0] !== 0x02 || (buffer[1] !== 0x01 && buffer[1] !== 0x02)) { // VICE accepts command API versions 1 and 2 and drops other frames silently.
+    while (buffer.length >= 6) {
+      if (buffer[0] !== 0x02) { // VICE reads one byte at a time until it finds STX.
         buffer = buffer.slice(1);
         continue;
       }
+      if (buffer[1] !== 0x01 && buffer[1] !== 0x02) { // VICE accepts command API versions 1 and 2; for another version it consumes STX, version and the 4-byte length, then scans for the next STX (monitor_binary.c).
+        buffer = buffer.slice(6);
+        continue;
+      }
+      if (buffer.length < 11) break;
       const bodyLen = buffer.readUInt32LE(2);
       const frameLen = 11 + bodyLen;
       if (buffer.length < frameLen) break;
@@ -517,7 +523,11 @@ export class ViceMockServer {
       }
       case 0x41: { // dump: the mock keeps the snapshot in memory, keyed by file name
         const nameLength = body[2] ?? 0;
-        this.snapshots.set(body.subarray(3, 3 + nameLength).toString("utf8"), { memory: this.memory.slice(), registers: new Map(this.registerValues) });
+        const fileName = body.subarray(3, 3 + nameLength).toString("utf8");
+        const directory = nodePath.dirname(fileName);
+        if (!fs.existsSync(directory)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); // VICE: mon_write_snapshot fails
+        try { fs.writeFileSync(fileName, "mock snapshot\n"); } catch { return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); }
+        this.snapshots.set(fileName, { memory: this.memory.slice(), registers: new Map(this.registerValues) });
         return buildResponse(cmd, reqId);
       }
       case 0x42: { // undump
@@ -750,6 +760,7 @@ export class ViceMockServer {
           return buildResponse(cmd, reqId, buffer);
         }
         const strBytes = Buffer.from(value, "utf8");
+        if (strBytes.length > 255) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x01); // VICE: string longer than 255 bytes
         const buffer = Buffer.alloc(2 + strBytes.length);
         buffer[0] = 0;
         buffer[1] = strBytes.length & 0xff;

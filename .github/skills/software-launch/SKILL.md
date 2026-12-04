@@ -16,7 +16,7 @@ Use this skill for existing PRG, CRT, or disk-image based software rather than n
 ## Execution
 
 1. Confirm connectivity before launch when the environment looks uncertain.
-2. For loose files, use `c64_program` with `op: "run_prg"` or `op: "run_crt"`. `load_prg` loads a PRG without running it on C64U, U2 and VICE (on VICE the path is a host-local file). <!-- A:TOOL-096 -->
+2. For loose files, use `c64_program` with `op: "run_prg"` or `op: "run_crt"`. `load_prg` loads a PRG without running it on C64U, U2 and VICE (on VICE the path is a host-local file). Both `run_prg` and `load_prg` stop the program that is running; on VICE they reset the machine first (RAM is cleared). Warn the user before using them on a session that matters. <!-- A:TOOL-096 -->
    `run_crt` is not available on VICE. <!-- A:TOOL-031 -->
    On a U2 plugged into a C64U/U64, set the host's Cartridge Preference to External (with Auto the runners are reported to fail, not verified); set it with `c64_config` on the host's C64U backend, because c64bridge does not change it. <!-- A:TOOL-008 -->
    Reported symptoms with Auto (not verified on hardware by this repository): `run_prg` and `load_prg` fail with 500 "Internal Error" and `run_crt` returns 200 but does nothing. <!-- A:TOOL-009 -->

@@ -43,7 +43,7 @@ test("the previous expressive example (high byte only, low byte 0) is detected a
 // and so does each PRINT without a trailing ';'. The cursor-row arithmetic below is only a model of the program; the measured rows ($D6 in VICE) are in basicVice.test.mjs. The screen has rows 0-24 and scrolls when the cursor leaves row 24.
 /** Row the cursor is on after `rows` star rows printed below a PRINT CHR$(147); a value above 24 means the screen scrolled. */
 export const cursorRowAfter = (rows) => 1 + rows;
-knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column, and the cursor stays on the 25-row screen (no scroll)", () => {
+knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column; row arithmetic only, the cursor position is measured in basicVice.test.mjs", () => {
   const src = readFileSync(new URL("../../data/basic/examples/video/wave.bas", import.meta.url), "utf8");
   assert.ok(/\n\d+ PRINT CHR\$\(147\)\n/.test(src), "line with PRINT CHR$(147) before the loop");
   assert.equal(cursorRowAfter(23), 24, "23 rows: cursor ends on row 24");

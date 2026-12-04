@@ -104,7 +104,7 @@ knowledgeTest(["MEM-014", "MEM-017"], "page 2 and 3 sizes: INBUF 89 bytes, LAT/F
 const sig = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/cpu-mem/rom-signatures.json"), "utf8"));
 const bytesOf = (table, prefix) => Buffer.from(Object.entries(table).find(([k]) => k.startsWith(prefix))[1], "hex");
 
-knowledgeTest(["MEM-120"], "OPMASK is 1 for >, 2 for =, 4 for < (BASIC ROM $ADB4 executed on the three comparison tokens)", () => {
+knowledgeTest(["MEM-120"], "OPMASK is 1 for >, 2 for =, 4 for < (BASIC ROM $ADB4 byte pattern checked, the three comparison tokens evaluated by a hand-written formula, not executed)", () => {
   const code = bytesOf(sig.basicBytes, "$ADB4");
   // LDA #0, STA $4D, JSR CHRGOT, SEC, SBC #$B1, BCC, CMP #3, BCS, CMP #1, ROL A, EOR #1, EOR $4D, CMP $4D
   assert.deepEqual([...code.subarray(0, 4)], [0xa9, 0x00, 0x85, 0x4d]);

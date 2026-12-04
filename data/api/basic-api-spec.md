@@ -13,7 +13,7 @@ BASIC uses the [low memory area](../memory/low-memory-map.md) for program manage
 | Range | Purpose | Key Variables / Pointers |
 |:------|:---------|:-------------------------|
 | `$002B–$0030` | Core pointers defining BASIC memory layout | TXTTAB, VARTAB, ARYTAB |
-| `$0031–$0038` | Free-space and string pool boundaries | STREND, FREETOP, MEMSIZ |
+| `$0031–$0038` | Free-space and string pool boundaries | STREND, FRETOP, MEMSIZ |
 | `$0039–$0042` | Current/previous line context and DATA pointer | CURLIN, OLDLIN, DATPTR |
 | `$0061–$006E` | Floating point accumulators (FAC1/FAC2) | FP math workspace |
 | `$0073–$008A` | Inline copy of CHRGET/CHRGOT tokenizer entry | BASIC text reader |
@@ -54,7 +54,7 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$A579` | 42361 | — | **CRUNCH** | Tokenize input buffer line | — | Buffer @ $0200 | — | `JMP ($0304)`; the default routine is at `$A57C` |
 | `$A613` | 42515 | — | **FINDLN** | Find line number (target in $14/$15) | — | Program text | C=1 if found; $5F/$60=ptr | C=0 if not found |
 | `$A642` | 42562 | 162 ($A2) | **NEW** | NEW: clear program to zero link | — | — | — | Falls through CLR |
-| `$A65E` | 42590 | 156 ($9C) | **CLR** | CLR: close files; reset var areas | — | — | — | Calls KERNAL CLALL (`$FFE7`) |
+| `$A65E` | 42590 | 156 ($9C) | **CLR** | CLR: forget open files without closing them; reset var areas | — | — | — | Calls KERNAL CLALL (`$FFE7`) |
 | `$A68E` | 42638 | — | **STXTPT** | Reset text pointer to start | — | — | — | Sets TXTPTR $7A/$7B to TXTTAB-1 |
 | `$A69C` | 42652 | 155 ($9B) | **LIST** | LIST: print lines in range | — | Start/end in $5F/$60 and $14/$15 | — | Uses QPLOP for tokens |
 | `$A717` | 42775 | — | **QPLOP** | Convert tokens → ASCII for LIST | — | `JMP ($0306)` | — | The default routine is at `$A71A`; a replacement can support custom keywords |

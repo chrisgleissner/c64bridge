@@ -87,7 +87,7 @@ FREQ16 = round( (note_hz * 16777216) / 985248 )
 - SYNC resets the oscillator of the voice when the oscillator of the source voice completes a period. The source is voice 3 for voice 1, voice 1 for voice 2, and voice 2 for voice 3. <!-- A:SID-056 -->
 - SYNC needs a non-zero frequency in the source voice. <!-- A:SID-057 -->
 - RING replaces the triangle output of the voice with a ring-modulated triangle; the modulating voice is the same source as for SYNC. The voice must also select the triangle waveform (bit 4); with RING set and triangle clear the effect is not audible. <!-- A:SID-058 -->
-- OSC3 ($D41B) reads the upper 8 bits of the voice 3 waveform output and ENV3 ($D41C) the voice 3 envelope level. Neither depends on bit 7 of $D418. Set that bit to remove voice 3 from the audio output. <!-- A:SID-059 -->
+- OSC3 ($D41B) reads the upper 8 bits of the voice 3 waveform output and ENV3 ($D41C) the voice 3 envelope level. Neither depends on bit 7 of $D418. Set that bit to remove voice 3 from the direct (unfiltered) audio output; a voice 3 that is routed through the filter ($D417 bit 2) stays audible. <!-- A:SID-059 -->
 
 ---
 
@@ -176,6 +176,8 @@ Equivalent to `FREQ = f * 2^24 / φ2`; the result is the 16-bit register value. 
 | A4 (La) | 440.00 | 0x1D45 (7493) | 0x1C32 (7218) | <!-- A:SID-035 -->
 | B4 (Ti) | 493.88 | 0x20DA (8410) | 0x1FA6 (8102) | <!-- A:SID-035 -->
 | C5 (Do) | 523.25 | 0x22CE (8910) | 0x2188 (8584) | <!-- A:SID-035 -->
+
+The register values are computed from the exact equal-tempered frequency; the Hz column is rounded. Recomputing from a printed Hz can differ by 1 (G4: 391.995 Hz gives 6430 on NTSC, 392.00 gives 6431). <!-- A:SID-035 -->
 
 *Multiply FREQ by 2ⁿ to move up n octaves (the register holds at most 65535).* <!-- A:SID-036 -->
 

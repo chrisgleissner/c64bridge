@@ -75,12 +75,12 @@ Methods, strongest first. Record the strongest method actually used.
 | Method | Meaning |
 |---|---|
 | `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count. A `c64u` target, and `any`, which includes it, needs a C64U observation (as for `physical`, or a recorded measurement: a `c64u@<firmware>` target with a `legacy:<date>` code whose date is that of a C64U record, a ledger row of `c64u` or a result file in `data/ultimate/bench/results/` that records a C64 Ultimate) or the note "c64u inferred from <basis>, not measured" ("any inferred ..." for `any`) |
-| `physical` | measured on a named device and firmware; the row names the measurement with a `ledger:`, `legacy:` or `issue:<n>@<target>` code (a `hil:` code alone is not one). Each target needs evidence of its own: a cited ledger row of that target, an `issue:<n>@<target>` code, the target in `checked` when a cited ledger row of it has the date of `checked`, or a `legacy:<date>` code has that date and a record of that target exists (a ledger row or a result file in `data/ultimate/bench/results/`, of any date: a device that was never recorded, such as a U64E2, is not covered by its label), a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`) |
-| `emulator` | observed in VICE by an experiment, not by reading VICE source; needs evidence (the test file, ledger row or `legacy:` date). The experiment observes `vice`; any other target, `any` included, needs evidence as for `physical` or the note "<target> inferred from <basis>, not measured" |
+| `physical` | measured on a named device and firmware; the row names the measurement with a `ledger:`, `legacy:` or `issue:<n>@<target>` code (a `hil:` code alone is not one). Each target needs evidence of its own: a cited ledger row of that target, an `issue:<n>@<target>` code, the target in `checked` when a cited ledger row of it has the date of `checked`, or a `legacy:<date>` code has that date and a record of that target exists (a ledger row or a result file in `data/ultimate/bench/results/`, of any date: a device that was never recorded, such as a U64E2, is not covered by its label), a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`). A `rom:` or `ref:` code does not cover `c64u`, nor `any`, which includes it: these need a C64U observation or the note "c64u inferred from <basis>, not measured" (or "any inferred ..."), as in every method |
+| `emulator` | observed in VICE by an experiment, not by reading VICE source; needs evidence (the test file, ledger row or `legacy:` date). The experiment observes `vice`; any other target, `any` included, needs evidence as for `physical` (so `c64u` and `any` need a C64U observation) or the note "<target> inferred from <basis>, not measured" |
 | `rom` | read from the ROM image bytes (hash in `sources.md`), cited with a `rom:` code |
 | `source` | read in pinned firmware, gateware, emulator or toolchain source (a `src:` or `git:` code); each target needs a source that builds it, a `rom:` or `ref:` code or an observation of it, or the note "<target> inferred from <basis>, not measured" (for example `c64u` from the 1541U base). `c64u`, also as part of `any`, needs an observation or that note whatever `rom:` or `ref:` codes the row has: no public source builds the C64U firmware, and a publication about the C64 or the U64 does not show what the C64U does |
 | `calc` | derived by a formula from other registered assertions; the note gives the formula (`knowledge:check` requires a note and resolves the `calc:` inputs, but does not evaluate the formula) |
-| `reference` | stated by a primary publication (Commodore manuals, data sheets, Mapping the C64, official Ultimate docs), cited with a `ref:` code; `knowledge:check` does not check the targets of a `reference`, `design` or `calc` row |
+| `reference` | stated by a primary publication (Commodore manuals, data sheets, Mapping the C64, official Ultimate docs), cited with a `ref:` code; a statement about a published game may cite a secondary source (a community wiki, a third-party reconstruction) only when the text and the row's note both say "secondary source"; `knowledge:check` does not check the targets of a `reference`, `design` or `calc` row |
 | `design` | C64 Bridge behaviour defined by its own code; verified only when a `test` covers it |
 | `unverified` | no evidence yet; the Markdown must say "not verified" at the assertion |
 | `retired` | the ID is withdrawn |
@@ -109,7 +109,7 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit (`knowledge:check` verifies both in a local 1541ultimate clone, `FIRMWARE_REPO`, when one is present) |
 | `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; each must be registered and neither `retired` nor `unverified`; the note gives the formula |
 | `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists the row, whatever its method, until a cited ledger row with verdict `pass` exists for each target |
-| `legacy:<date>@<ledger ts>[#<key>]` | `legacy:2026-12-03@2026-12-03T17:12:28Z#lostWithDD0DReads` | an observation that a ledger row recorded without a citable verdict (before per-ID verdicts or code provenance existed); the row identifies the device and build for the target and label rules, but is not a verdict for the ID, so `knowledge:status` lists it until the case is run again. `<date>` is the date of the row. The row lists the ID or its base ID (`UCI-054` for `UCI-054b`); otherwise `#<key>` names the key of the row's `observed` object that holds the observation |
+| `legacy:<date>@<ledger ts>[#<key>]` | `legacy:2026-12-03@2026-12-03T17:12:28Z#lostWithDD0DReads` | an observation that a ledger row recorded without a citable verdict (before per-ID verdicts or code provenance existed); the row identifies the device and build for the target and label rules, but is not a verdict for the ID, so `knowledge:status` lists it until the case is run again. `<date>` is the date of the row. The row lists the ID or its base ID (`UCI-054` for `UCI-054b`); otherwise `#<key>` names the key of the row's `observed` object that holds the observation. A row whose verdict for the ID or its base ID is not `pass`, whose configuration differed or that ended with an error is refused, and a row with a citable `pass` verdict for the ID is cited as `ledger:<ts>` |
 
 ## 4. Writing an assertion
 
@@ -231,6 +231,18 @@ a merge commit), the blobs are those of `revision` when `dirty` is false, and
 the row's `assertions` are those of the case file at its recorded blob. A
 version label in `targets` or `checked` names the `firmware` of a cited
 ledger row of that target, and the core in `checked` the `core` of that row.
+When a cited row of the target recorded `git_commit_hash`, `checked` names
+that build: its commit label, or a release label whose commit in
+`sources.md` ("Firmware builds") is that build. A cited `vice` row counts
+only when its emulator reported the VICE major.minor version that
+`sources.md` registers.
+
+Ledger rows are written by whoever runs the runner. The raw artifacts stay in
+`~/.c64bridge/knowledge/` of that machine and are not committed, and the
+append-only check accepts any new row. `knowledge:check` therefore shows that
+a row is consistent with the code, the build and the case it names, not that
+the run took place: a pull request that adds ledger rows is reviewed like
+code, and its description names the operator, the devices and the run.
 
 - A device is used only after the operator has confirmed it is free. A BASIC
   prompt, a static screen or network silence do not show that it is free.
@@ -282,7 +294,10 @@ target, build and code blobs as a cited `pass` row, at any time, must be
 named in the note with its cause (`<ts> (not cited): <cause>`):
 `knowledge:check` fails otherwise, because identical code on the identical
 build gave another verdict, and a reader must learn which precondition
-differed.
+differed. The note satisfies `knowledge:check`, but `knowledge:status` keeps
+listing the row while a cited `pass` row ran the same code as the failed run,
+and lists a cited `pass` row whose case file differs from the case file at
+HEAD: rerun the case and cite the new row.
 Stale is not failed:
 rerun the case, and if the result differs, keep the old ledger row and find
 out whether the documentation, the firmware, the mock or the test changed.

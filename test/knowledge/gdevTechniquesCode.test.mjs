@@ -281,6 +281,24 @@ knowledgeTest(["GDEV-698", "GDEV-699", "GDEV-033", "GDEV-034"], "multiplexer pla
   assert.ok(muxRun(muxProgram(previous), lists.slice(0, 100), { badLines: false }).early.length > 0, "the model detects the early rewrite of the previous code");
 });
 
+knowledgeTest(["GDEV-714"], "multiplexer ceiling of genres.md: 5 rows of 8 sprites 41 lines apart pass the sort-stage check and are all displayed by the raster-timed model", (t) => {
+  if (noAsm) return skipOrFail64tass(t, noAsm);
+  const program = muxProgram();
+  const rows = (gap) => { const ys = []; for (let y = 50; y + 21 <= 250; y += gap) for (let i = 0; i < 8; i += 1) ys.push(y); return ys; };
+  const ys = rows(41);
+  assert.equal(ys.length, 40);
+  assert.ok(sortCheck(ys).every(Boolean), "every sprite passes the check");
+  for (const badLines of [false, true]) {
+    const { starts } = muxFrame(program, ys, { badLines });
+    const shown = ys.filter((y, k) => starts[k & 7].includes(y)).length;
+    assert.equal(shown, 40, `bad lines ${badLines}`);
+  }
+  // Negative case: rows 24 lines apart are not all displayed by the model.
+  const dense = rows(24).filter((y) => y < 234);
+  const { starts } = muxFrame(program, dense, { badLines: true });
+  assert.ok(dense.filter((y, k) => starts[k & 7].includes(y)).length < dense.length);
+});
+
 // --- multiply and divide ---------------------------------------------------------------------------------------
 const MD_SYMS = "f1 = $02\nf2 = $03\nm1 = $04\nm2 = $06\nprod = $08\ndvd = $0c\ndvs = $0e\nrem = $10\n* = $0810\n";
 function mulDivProgram() {
@@ -460,9 +478,9 @@ knowledgeTest(["GDEV-113", "GDEV-028"], "register values of the bitmap and open-
 
 knowledgeTest(["GDEV-024", "GDEV-025", "GDEV-026"], "vertical border compare lines of VICE 3.10 give the document's open-border windows", () => {
   const vice = JSON.parse(fs.readFileSync(new URL("../fixtures/knowledge/gamedev-1/vice-3.10-vic.json", import.meta.url), "utf8"));
-  // When the VICE 3.10 source is present the compare lines are parsed from viciitypes.h and must match the fixture.
-  const header = path.join(process.env.VICE_SOURCE_DIR ?? "/home/chris/dev/c64/vice-src/vice-3.10", "src/viciisc/viciitypes.h");
-  if (fs.existsSync(header)) {
+  // When VICE_SOURCE_DIR names the VICE 3.10 source the compare lines are parsed from viciitypes.h and must match the fixture.
+  const header = process.env.VICE_SOURCE_DIR ? path.join(process.env.VICE_SOURCE_DIR, "src/viciisc/viciitypes.h") : null;
+  if (header && fs.existsSync(header)) {
     const text = fs.readFileSync(header, "utf8");
     const line = (name) => Number(new RegExp(`#define\\s+${name}\\s+(0x[0-9a-fA-F]+|\\d+)`).exec(text)?.[1]);
     assert.deepEqual([line("VICII_25ROW_START_LINE"), line("VICII_25ROW_STOP_LINE"), line("VICII_24ROW_START_LINE"), line("VICII_24ROW_STOP_LINE")], [51, 251, 55, 247], "viciitypes.h");

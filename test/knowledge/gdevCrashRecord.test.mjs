@@ -294,6 +294,30 @@ knowledgeTest(["GDEV-555"], "the KERNAL RAM test at reset clears $0002-$0101 and
   assert.equal(0x0300 + 255, 0x03ff);
 });
 
+knowledgeTest(["GDEV-709"], "the reset path calls CINT, which fills the 25 lines of 40 bytes of the screen at $0288 (default $0400-$07E7) with spaces", (t) => {
+  const facts = JSON.parse(read("test/fixtures/knowledge/rom-facts.json"));
+  const file = gateRom(t, `C64/${facts.sources["KERNAL-03"].file}`);
+  if (!file) return;
+  const rom = fs.readFileSync(file);
+  const at = (addr, n) => [...rom.subarray(addr - 0xe000, addr - 0xe000 + n)];
+  // Reset $FCE2: ... JSR $FDA3 (IOINIT), JSR $FD50 (RAMTAS), JSR $FD15 (RESTOR), JSR $FF5B (CINT).
+  assert.deepEqual(at(0xfcf2, 12), [0x20, 0xa3, 0xfd, 0x20, 0x50, 0xfd, 0x20, 0x15, 0xfd, 0x20, 0x5b, 0xff]);
+  // CINT $FF5B: JSR $E518; $E518 runs on into the clear-screen code at $E544 (44 bytes further, no branch out before it).
+  assert.deepEqual(at(0xff5b, 3), [0x20, 0x18, 0xe5]);
+  assert.deepEqual(at(0xe544, 3), [0xad, 0x88, 0x02], "$E544: LDA $0288 (screen page)");
+  const between = at(0xe518, 0xe544 - 0xe518);
+  assert.ok(!between.some((b) => [0x4c, 0x60, 0x6c].includes(b)), "no JMP or RTS byte between $E518 and $E544");
+  // $E55E: LDX #$18 / JSR $E9FF / DEX / BPL: lines 24..0 (25 lines).
+  assert.deepEqual(at(0xe55e, 8), [0xa2, 0x18, 0x20, 0xff, 0xe9, 0xca, 0x10, 0xfa]);
+  // $E9FF: LDY #$27 ... LDA #$20 / STA ($D1),Y / DEY / BPL: 40 bytes of spaces per line, colour through $E4DA.
+  assert.deepEqual(at(0xe9ff, 2), [0xa0, 0x27]);
+  assert.deepEqual(at(0xea07, 7), [0x20, 0xda, 0xe4, 0xa9, 0x20, 0x91, 0xd1]);
+  // RAMTAS sets the screen page $0288 to 4 at reset: the cleared range is $0400 + 25 * 40 - 1 = $07E7.
+  assert.deepEqual(at(0xfd95, 5), [0xa9, 0x04, 0x8d, 0x88, 0x02], "RAMTAS: LDA #4 / STA $0288");
+  assert.equal(0x0400 + 25 * 40 - 1, 0x07e7);
+  assert.match(read("data/gamedev/crash-record.md"), /the 1,000 bytes of the default screen `\$0400-\$07E7` become spaces/);
+});
+
 knowledgeTest(["GDEV-577"], "the fixture assembles with 64tass to the same bytes as the built-in assembler", (t) => {
   if (spawnSync("64tass", ["--version"], { encoding: "utf8" }).error) return skipOrFail64tass(t, "64tass is not installed");
   const tass = assemble64tass(source);

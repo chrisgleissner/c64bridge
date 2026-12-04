@@ -265,7 +265,7 @@ hardware test comes in addition.
 | The feature targets | Test it on |
 | --- | --- |
 | C64 Ultimate or Ultimate 64 (for example streaming, `machine:input`, power control, Ultimate configuration or storage) | an Ultimate 64 (any model) or a Commodore 64 Ultimate |
-| U2-family cartridges | an Ultimate-II+L (or II, II+) plugged into a real C64 |
+| U2-family cartridges | an Ultimate-II+L (or II, II+) plugged into a real C64. On a C64 Ultimate or Ultimate 64 host, set "C64 and Cartridge Settings" / "Cartridge Preference" to External at runtime (never save it to flash) and restore it afterwards; with Auto the runners fail with HTTP 500 |
 | Both | one device of each kind |
 
 **If you don't have the device,** say so in the issue before you start. The
@@ -286,7 +286,7 @@ enough. Don't list a backend in `operationPlatforms` that nobody has tested.
    `C64BRIDGE_CONFIG` in your shell; set it only on the server command in
    step 4.
 3. **Run the real-device suite** on an Ultimate 64 or C64 Ultimate (there is <!-- A:TOOL-888 -->
-   none for U2 cartridges; skip this step for a U2-only change):
+   none for this command for U2 cartridges; for those use the hardware-in-the-loop suite, `npm run hil -- --backends u2`, see `scripts/hil/README.md`):
    `./build test --real --base-url http://<device>`. It resets and reboots the
    machine and runs a BASIC program, so don't run it while someone else uses
    the device. It doesn't read the password from the configuration file: set
@@ -413,8 +413,8 @@ evidence. The rules are in
   rather than observes. `knowledge:check` refuses a `test:` code whose file
   has no test tagged with the ID that CI runs; cite such a file as
   `see:<file>`, which is a pointer and not coverage.
-- No public source builds the C64U firmware. A `source` or `test` row covers
-  `c64u` only with a C64U observation (a cited ledger row or
+- No public source builds the C64U firmware. A `source`, `test`, `physical`
+  or `emulator` row covers `c64u` only with a C64U observation (a cited ledger row or
   `issue:<n>@c64u`; for a `test` row also a `c64u@<firmware>` target with a
   `legacy:<date>` code whose date is that of a C64U record: a ledger row of
   `c64u` or a result file in `data/ultimate/bench/results/` that records a
@@ -424,8 +424,10 @@ evidence. The rules are in
   observation or the note above, whatever `rom:` or `ref:` codes the row has,
   and in a `source` row each other target needs a source that builds it, a
   `rom:` or `ref:` code or an observation; the note "any inferred from
-  <basis>, not measured" covers all of them. An `emulator` row observes VICE;
-  any other target, `any` included, needs its own evidence or such a note.
+  <basis>, not measured" covers all of them. A `rom:` or `ref:` code covers
+  neither `c64u` nor `any` in a `physical` or `emulator` row either. An
+  `emulator` row observes VICE; any other target, `any` included, needs its
+  own evidence or such a note.
   Rows with method `reference`, `design` or `calc` are not checked for
   targets.
 - The method names the kind of evidence: a `reference` row needs a `ref:`
@@ -456,12 +458,13 @@ evidence. The rules are in
 
 - **Use draft status** until the work is ready for review.
 - **Title it as a Conventional Commit** (`feat: ...`, `fix: ...`, `docs: ...`,
-  `test: ...`). The title becomes the commit message on `main`.
+  `test: ...`). For a squash merge the title becomes the commit message on
+  `main`.
 - **Commit source and the files `npm run build` regenerates** (README
   sections, `mcp/`). Don't commit `dist/`, `coverage/` or `artifacts/`; add
   files by name, not with `git add -A`.
 - **Don't force-push or rewrite commits during review.** Push new commits and merge `main`
-  into your branch when needed. Pull requests are squash-merged.
+  into your branch when needed. Pull requests are squash-merged, except one that adds `evidence/ledger.jsonl` rows, which is merged with a merge commit (see the knowledge contract above).
 - **The description states five things:**
   - the problem, with the issue link (`Fixes #123`)
   - what you changed, and why this approach

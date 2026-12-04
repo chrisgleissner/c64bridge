@@ -208,7 +208,7 @@ statement =
   "ON" , expr , ( "GOTO" | "GOSUB" ) , lineno , { "," , lineno } |
   "DEF" , "FN" , fnname , "(" , var , ")" , "=" , expr |
   "INPUT" , [ string , ";" ] , varlist | "INPUT#" , expr , "," , varlist |
-  "GET" , var | "GET#" , expr , "," , var |
+  "GET" , varlist | "GET#" , expr , "," , var |
   "PRINT" , [ printlist ] | "PRINT#" , expr , [ "," , printlist ] |
   "OPEN" , expr , [ "," , expr , [ "," , expr , [ "," , expr ] ] ] |
   "CLOSE" , expr | "CMD" , expr , [ "," , printlist ] |
@@ -406,20 +406,20 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 ### 10.4 Arithmetic
 
 - Replace `^` with multiplication; pre-compute constants and function results.
-- `INT(X)` (floor) is faster than arithmetic rounding; avoid mixing ints/floats.
-- Keep loops tight; each iteration re-parses expressions.
+- Avoid mixing integers and floats (not measured).
+- Keep loops tight; the interpreter re-parses the statement text on every iteration (not measured).
 
 ### 10.5 Strings
 
 - Heap grows downward; garbage collection runs when it is exhausted and on `FRE()`.
 - Avoid `A$=A$+B$` in loops; prefer `PRINT A$;B$`.
 - BASIC V2 has no `MID$(A$,p,n)=...` assignment (that is BASIC 4 and 7); to change part of a string, build a new string with `LEFT$`, `MID$` and `RIGHT$`. <!-- A:BAS-064 -->
-- `CLR` deletes every variable and array, closes files and resets the stack and the `DATA` pointer; use it only at the start of a program or before reserving memory. `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
+- `CLR` deletes every variable and array, forgets all open files without closing them (CLALL only zeroes the file count and resets the channels, no CLOSE is sent, so data written to a drive file is not flushed; `CLOSE` files first) and resets the stack and the `DATA` pointer; <!-- A:BAS-072 --> use it only at the start of a program or before reserving memory. `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
 
 ### 10.6 Control Flow
 
 - Prefer `FOR…NEXT` to manual `GOTO` loops.
-- Keep `IF` expressions short; parser re-evaluates every branch.
+- Keep `IF` expressions short (not measured).
 - Combine short statements with `:`. A line typed at the keyboard is limited to 80 characters; a program sent to `upload_run_basic` has no such limit. <!-- A:BAS-063 -->
 
 ### 10.7 Program Structure & I/O
@@ -539,8 +539,8 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 50 GOTO10
 ```
 
-→ `TI` is read at an arbitrary phase of the jiffy clock, so `TI-T0>=2` becomes true at the second tick after line 10, that is 1 to 2 jiffies later (16.7 to 33.3 ms). The KERNAL jiffy clock runs at about 60 Hz on PAL and NTSC machines alike (it is not the 50 Hz PAL frame rate). The skeleton therefore caps the loop at 60 passes per second (about 40 on average with a short body) on both standards and does not run the logic in between. <!-- A:BAS-071 -->
-For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate `IF TI-T0>=N` in section 11.4 runs N-1 to N jiffies after `T0` was set. <!-- A:BAS-071 -->
+→ The loop leaves line 40 right after a jiffy tick, so line 10 of the next pass reads `T0` just after that tick and the wait ends 2 jiffies later, provided the statements between the exit of line 40 and the read of `T0` take less than one jiffy (16.7 ms). Then a pass lasts 2 jiffies (33.3 ms, at most 30 passes per second); only the first pass starts at an arbitrary phase. When that part of the pass exceeds one jiffy, the next `T0` is read after the following tick and the pass lasts 3 jiffies. Measured in VICE 3.10 (PAL): the five-line skeleton with a counter took 68 jiffies for 30 passes (mostly 2, some 3 jiffies per pass), and with an additional array store in line 50 every pass took 3 jiffies. The KERNAL jiffy clock runs at about 60 Hz on PAL and NTSC machines alike (it is not the 50 Hz PAL frame rate). The skeleton therefore runs at no more than 30 passes per second on both standards, and slower when the body is long, and does not run the logic in between. <!-- A:BAS-071 -->
+For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate `IF TI-T0>=N` in section 11.4 runs N-1 to N jiffies after `T0` was set at an arbitrary time; when `T0=TI` is set in the same statement that detects the gate, the period is close to N jiffies. <!-- A:BAS-071 -->
 For gating without blocking, use `IF TI-T0>=2 THEN T0=TI:GOSUB 1000` from section 11.4. Use the blocking form only when motion needs slowing.
 
 ### 11.10 Summary

@@ -185,7 +185,11 @@
       "default": "0"
     },
     "DISABLE_XVFB": {
-      "description": "Set to 1 to disable Xvfb fallback and use the current display only",
+      "description": "Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only",
+      "default": "0"
+    },
+    "VICE_HEADLESS": {
+      "description": "Set to 1 to skip Xvfb and pass no extra option; only for a VICE built with the headless UI (configure --enable-headlessui)",
       "default": "0"
     },
     "VICE_XVFB_DISPLAY": {

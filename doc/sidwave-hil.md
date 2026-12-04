@@ -37,7 +37,7 @@ Method (`sidwave/fidelity` in the sidwave package)
 ## Counting rules and limitations
 
 - Notes of different voices with the same pitch (within 50 cents) and overlapping in time are counted once (the first in schedule order). The merged notes are listed in `notes` with `merged: true`. <!-- A:SWV-175 -->
-- Notes whose analysis window is shorter than 30 / f seconds (low notes shorter than about 0.5 s) cannot be separated from a semitone away with a Hann window. They are reported as `unresolved` and are not counted. The report shows how many notes were not judged, so a high rate with many unresolved notes is not full coverage. <!-- A:SWV-176 -->
+- Notes whose analysis window is shorter than 30 / f seconds cannot be separated from a semitone away with a Hann window. They are reported as `unresolved` and are not counted. The analysis window is 60 % of the note, at least 0.04 s and at most 0.5 s, so a note below about 60 Hz is never judged, and a note at A2 (110 Hz) needs about 0.45 s. The report shows how many notes were not judged, so a high rate with many unresolved notes is not full coverage. <!-- A:SWV-176 -->
 - Arpeggios count as present when any of their pitches is. Vibrato, slides and portamento move the pitch by up to the effect depth; an effect deeper than 30 cents can fail the fundamental test.
 - A harmonic of another voice can fall on the fundamental or a harmonic of a note. The fundamental must pass alone, but a note an octave or a twelfth above a sounding note is only distinguishable when the lower note lacks that harmonic.
 - Filters, SID model differences and mixer levels change levels, not pitch; only presence is tested, not level or timbre.

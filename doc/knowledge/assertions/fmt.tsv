@@ -50,7 +50,7 @@ FMT-062	test	any	ref:HVSC-SID:+7A ; src:LSPF:src/sidtune/PSID.cpp:313-331	2026-1
 FMT-063	test	any	ref:HVSC-SID:+7A ; src:LSPF:src/sidtune/PSID.cpp:131-144	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
 FMT-064	test	any	ref:HVSC-SID:+7B ; src:LSPF:src/sidtune/PSID.cpp:322-331	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
 FMT-065	test	any	ref:HVSC-SID:version field ; src:LSPF:src/sidtune/PSID.cpp:313-331	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
-FMT-066	unverified	any		2026-12-03	version 5 is mentioned by the online HVSC text read on 2026-11-19 (doc/reviews/hardening/06-fable/fact-check.md A9d); no local copy of that text; libsidplayfp 3.1.1 and sidwave 0.10.0 reject version 5
+FMT-066	unverified	any		2026-12-04	version 5 is mentioned by the online HVSC text read on 2026-11-19 (doc/reviews/hardening/06-fable/fact-check.md A9d); no local copy of that text; libsidplayfp 3.1.1 and sidwave 0.11.0 reject version 5
 FMT-070	test	any	ref:HVSC-SID:RSID modifications ; src:LSPF:src/sidtune/PSID.cpp:333-345	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
 FMT-071	reference	any	ref:HVSC-SID:+08 and +0A, RSID	2026-12-03	
 FMT-072	reference	any	ref:HVSC-SID:+0A, flags bit 1, last section	2026-12-03	

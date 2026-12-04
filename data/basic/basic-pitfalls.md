@@ -26,7 +26,7 @@ This line prints `HELLO:PRINT 2`; the second `PRINT` is never run.
 
 ## Line Length Limits
 
-**Problem:** The screen editor takes one logical line of at most 80 characters (2 physical screen lines). Characters typed beyond the 80th start a new logical line, so a longer statement is split and gives an error such as `?SYNTAX ERROR`. <!-- A:BAS-032 -->
+**Problem:** The screen editor takes one logical line of at most 80 characters (2 physical screen lines). Characters typed beyond the 80th start a new logical line, so the part before the 80th character is not stored, and only the overflow is entered as a line and gives an error such as `?SYNTAX ERROR`. <!-- A:BAS-032 -->
 The limit applies to typed input only. A program sent to `upload_run_basic` is tokenized on the host and stored directly, so the 80-character limit is not enforced there; the tool also does not expand keyword abbreviations (only `?`). <!-- A:BAS-063 -->
 
 **Solution:** Break long statements across multiple numbered lines.
@@ -40,7 +40,7 @@ The limit applies to typed input only. A program sent to `upload_run_basic` is t
 
 ## Line Numbers
 
-**Problem:** Line numbers must be 0-63999; a larger number gives `?SYNTAX ERROR`. Reordering requires renumbering. <!-- A:BAS-003 -->
+**Problem:** Line numbers must be 0-63999; a larger number gives `?SYNTAX ERROR`. BASIC V2 has no renumber command; leave gaps between line numbers. <!-- A:BAS-003 -->
 
 **Best practice:** Use increments of 10 (e.g., 10, 20, 30) to leave room for insertions.
 

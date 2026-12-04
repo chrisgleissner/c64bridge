@@ -368,15 +368,15 @@ export function createPromptRegistry(): PromptRegistry {
         },
       ],
       prepareArgs: prepareGameDevArgs,
-      selectOptionalResources: (args) =>
-        args.target === "authentic"
-          ? [RESOURCE_URIS.graphics.spriteCharset.bestPractices]
-          : [RESOURCE_URIS.ultimate.hardware],
+      selectOptionalResources: (args) => [
+        ...(typeof args.genre === "string" ? [RESOURCE_URIS.gamedev.genres] : []),
+        args.target === "authentic" ? RESOURCE_URIS.graphics.spriteCharset.bestPractices : RESOURCE_URIS.ultimate.hardware,
+      ],
       renderRoutingNotes: (args) => {
         const target = (args.target as GameTarget | undefined) ?? "modern";
         const notes = [`Prompt argument target is \`${target}\`; keep it for the whole task.`, ...GAME_TARGET_NOTES[target]];
         if (typeof args.genre === "string") {
-          notes.push(`Prompt argument genre is \`${args.genre}\`; use it to pick the reading plan row in the index.`);
+          notes.push(`Prompt argument genre is \`${args.genre}\`: read \`${RESOURCE_URIS.gamedev.genres}\`, then only that genre's section.`);
         }
         if (typeof args.idea === "string") {
           notes.push(`Prompt argument idea: ${args.idea}`);

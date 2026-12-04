@@ -124,7 +124,7 @@ knowledgeTest(["MEM-114", "MEM-115"], "play_preset: the preset resolver returns 
 knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=false and with no graphical session; DISABLE_XVFB=1 suppresses it in the last two cases but not with FORCE_XVFB=1", () => {
   const keys = ["CI", "DISPLAY", "WAYLAND_DISPLAY", "DISABLE_XVFB", "FORCE_XVFB", "VICE_XVFB_DISPLAY"];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-  const reset = (env) => { for (const k of keys) delete process.env[k]; Object.assign(process.env, env); };
+  const reset = (env) => { for (const k of keys) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; } };
   try {
     const use = (env, visible) => { reset(env); return shouldUseXvfb(visible).useXvfb; };
     // with a graphical session (DISPLAY set): only FORCE_XVFB=1 or visible=false start Xvfb

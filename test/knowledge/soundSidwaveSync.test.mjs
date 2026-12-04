@@ -1,4 +1,4 @@
-// data/sound/sidwave.md is generated from node_modules/sidwave/data/sound/sidwave.md (sidwave 0.10.0) and the c64bridge
+// data/sound/sidwave.md is generated from node_modules/sidwave/data/sound/sidwave.md (sidwave 0.11.0) and the c64bridge
 // additions in scripts/sidwave-spec-mcp.md. The canonical source of its hardware claims is the sidwave project.
 // This test shows that the generated file differs from the package file only by the additions, the schema URL and the
 // example links, so that no c64bridge edit of the package text survives unnoticed. test/sidwaveDataSync.test.mjs

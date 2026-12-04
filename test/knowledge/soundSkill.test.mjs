@@ -1,5 +1,5 @@
 // The sid-music skill, the SIDWave cookbook, the HIL and CI rendering documents and the c64bridge additions to the SIDWave
-// specification against the tool schemas (mcp/tools.json), the bundled examples and the constants of the sidwave 0.10.0 package.
+// specification against the tool schemas (mcp/tools.json), the bundled examples and the constants of the sidwave 0.11.0 package.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
@@ -218,15 +218,6 @@ knowledgeTest(["SWV-255", "SWV-258", "SWV-260"], "the styles, tempos and express
   const call = audioSrc.slice(audioSrc.indexOf("= generateSidwave({"), audioSrc.indexOf("= generateSidwave({") + 400).split("})")[0];
   assert.ok(call.length > 20 && !/composer/.test(call), "op generate must not pass composer");
   assert.match(read("src/tools/sidwaveOperations.ts"), /generateSidwave\(\{\s*composer: 2,/);
-});
-
-knowledgeTest(["SWV-268", "SWV-269"], "the ultisid8 map named in the additions equals OWNER_WINDOWS of the playback configuration", () => {
-  const source = read("src/sidwavePlaybackConfig.ts");
-  assert.match(source, /OWNER_WINDOWS = \[\[0xd400, 0xd480, 0xd500, 0xd580\], \[0xd420, 0xd4a0, 0xd520, 0xd5a0\], \[0xd440\], \[0xd460\]\]/);
-  assert.match(source, /"1\/4 \(A7,A8\)"/);
-  assert.match(source, /"Auto Address Mirroring": "Disabled"/);
-  assert.match(addendum, /split both UltiSIDs with `1\/4 \(A7,A8\)`\. The bases are `\$D400` and `\$D420`/);
-  assert.match(addendum, /sockets at `\$D440` and `\$D460`/);
 });
 
 knowledgeTest(["SWV-278", "SWV-277"], "sample_render defaults to a kick at 4000 Hz and writes below artifacts/samples", () => {

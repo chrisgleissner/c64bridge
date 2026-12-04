@@ -75,7 +75,7 @@ Entry addresses are verified against the ROM. The Args/Input, Output and Notes c
 | `$A533` | 42291 | **LNKPRG** | Relink tokenized BASIC program | Program at `TXTTAB` | Forward links rebuilt | B | Use after raw program writes. |
 | `$A57C` | 42364 | CRUNCH | Tokenize input line | BASIC input-buffer state | Tokenized line | B/C | `$A579` is the `JMP ($0304)` that callers use. Easier: use keyboard injection. |
 | `$A613` | 42515 | FNDLIN | Find BASIC line | `LINNUM` target | C set if found | B | Program table must be valid. |
-| `$A65E` | 42590 | **CLR** | Clear variables/runtime/string heap | BASIC pointers valid | Runtime reset | B/C | Use after program/memory-bound changes. |
+| `$A65E` | 42590 | **CLR** | Clear variables/runtime/string heap | BASIC pointers valid | Runtime reset | B/C | Use after program/memory-bound changes. Starts with `BNE $A68D` (an RTS) and does nothing when Z=0 on entry: load `LDA #0` first, or call `$A660`, which skips the test. |
 | `$A68E` | 42638 | STXTPT | Set text pointer to program start | `TXTTAB` valid | `TXTPTR=TXTTAB-1` | B/C | Prepares interpreter scan. |
 | `$A717` | 42775 | QPLOP vector call | `JMP ($0306)` to the token-to-text routine (default `$A71A`) | Program text/current channel | Output text | C | Output-channel dependent. |
 | `$AB1E` | 43806 | **STROUT** | Output zero/quote-terminated string | A/Y pointer | Characters output | B | Current output channel used. |
@@ -158,7 +158,7 @@ Statement entries assume live interpreter context unless noted. Prefer text/toke
 | `$99` | PRINT | `$AAA0` | C | Output context required. |
 | `$9A` | CONT | `$A857` | D | Requires continuation state. |
 | `$9B` | LIST | `$A69C` | C | Output-channel dependent. |
-| `$9C` | CLR | `$A65E` | B/C | Useful after memory/program edits. |
+| `$9C` | CLR | `$A65E` | B/C | Useful after memory/program edits; needs Z=1 on entry (`LDA #0`) or call `$A660`. |
 | `$9D` | CMD | `$AA86` | C | Prefer KERNAL channel control. |
 | `$9E` | SYS | `$E12A` | C | Parses BASIC `SYS`; direct ML should `JSR/JMP`. |
 | `$9F` | OPEN | `$E1BE` | C | Prefer KERNAL `OPEN`. |
@@ -223,7 +223,7 @@ The operator table at `$A080` has ten 3-byte entries: the precedence, then the r
 | `$E08D` | 57485 | RMULC | RND multiply constant | data | Five-byte FP. |
 | `$E092` | 57490 | RADDC | RND add constant | data | Five-byte FP. |
 | `$E097` | 57495 | RND | Random number function | A/B | FAC1 argument. |
-| `$E0F9` | 57593 | BASIC KERNAL-error handler | Raise the BASIC error for a KERNAL error return (A=`$F0` sets MEMSIZ from X/Y, A=0 gives BREAK, else error number A) | D | Entered by BCS from the wrappers below; not a call target. |
+| `$E0F9` | 57593 | BASIC KERNAL-error handler | Raise the BASIC error for a KERNAL error return (A=`$F0` sets MEMSIZ from X/Y and then clears the variables and string heap as CLR does (`JMP $A663`, without CLALL), A=0 gives BREAK, else error number A) | D | Entered by BCS from the wrappers below; not a call target. |
 | `$E10C-$E124` | 57612-57636 | Checked I/O wrappers | CHROUT (`$E10C`), CHRIN (`$E112`), CHKOUT (`$E118`), CHKIN (`$E11E`), GETIN (`$E124`): JSR the KERNAL entry, BCS to `$E0F9` | C | Each wrapper is `JSR $FFxx / BCS $E0F9 / RTS`, except `$E118`, which calls `$E4AD` (PHA, JSR `$FFC9`, TAX, PLA, then TXA on error) so that A survives CHKOUT. |
 | `$E12A` | 57642 | SYS | BASIC `SYS` parser/executor | C | Uses `$030C–$030F`. |
 | `$E156` | 57686 | SAVE wrapper | BASIC `SAVE` statement | C | Prefer KERNAL API. |
@@ -260,7 +260,7 @@ The operator table at `$A080` has ten 3-byte entries: the precedence, then the r
 | Read/write numeric scalar | `PTRGET` + `MOVFM`/`MOVMF` | Set `TXTPTR` to var name; use returned `VARPNT`. |
 | Install tokenized program | Raw write + `LNKPRG` + `CLR` | Write at `TXTTAB`, final next pointer `$0000`, set `VARTAB` (`$2D/$2E`) to the address after that `$0000`, `JSR $A533`, `JSR $A65E`. `LNKPRG` does not set `VARTAB`; `CLR` copies it to `ARYTAB` and `STREND`. | <!-- A:BAS-067 -->
 | Execute BASIC statement | Dynamic keyboard or normal interpreter | Avoid direct statement entries unless runtime/error context is controlled. |
-| Reserve high RAM | Lower `MEMSIZ`, then `CLR` | Update `$37/$38`, `JSR $A65E`; keep ML/sprites above new top. |
+| Reserve high RAM | Lower `MEMSIZ`, then `CLR` | Update `$37/$38`, `LDA #0`, `JSR $A65E` (or `JSR $A660`; `$A65E` returns at once when Z=0, which leaves FRETOP at the old top); keep ML/sprites above new top. |
 
 ## Avoid as General MCP APIs
 

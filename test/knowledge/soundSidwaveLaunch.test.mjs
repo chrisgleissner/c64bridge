@@ -117,6 +117,25 @@ knowledgeTest(["SWV-261", "SWV-263"], "an Ultimate starts a SIDWAVE PRG without 
     assert.equal(again.details.launch, "dma_sys");
     assert.ok(!d.events.some(([op]) => op === "run" || op === "reset"));
   }
+  // an unmanaged SIDWAVE IRQ stub of an earlier player (no session in this client) with the default NMI vector $FE47
+  for (const [label, nmi, launch] of [["default NMI vector", [0x47, 0xfe], "dma_sys"], ["custom NMI vector", [0x00, 0xc0], undefined]]) {
+    const d = device();
+    readyBasic(d.memory);
+    await clientFor(d.facade).playSidwave(doc, compiled); // leaves the player body in memory
+    d.memory.set([compiled.irqAddress & 255, compiled.irqAddress >> 8], 0x0314);
+    d.memory.set(nmi, 0x0318);
+    d.memory[0xc6] = 0;
+    d.events.length = 0;
+    const result = await clientFor(d.facade).playSidwave(doc, compiled);
+    if (launch) {
+      assert.equal(result.details.launch, launch, label);
+      assert.ok(!d.events.some(([op]) => op === "run" || op === "reset"), label);
+      const first = d.events.find(([op]) => op === "mem");
+      assert.deepEqual([first[1], first[2]], [0x0314, 2], "the old IRQ vector is reset first");
+    } else {
+      assert.deepEqual(d.events.map(([op]) => op), ["run"], label);
+    }
+  }
   // other machine states: another IRQ owner, a pending key, no READY. prompt
   for (const [label, prepare] of [
     ["other IRQ owner", ({ memory }) => memory.set([0x00, 0xc0], 0x0314)],
@@ -206,6 +225,28 @@ knowledgeTest(["SWV-266"], "the changed settings are restored when playback stop
     assert.notEqual(JSON.stringify(d.config), JSON.stringify(d.baseline), `${label}: the configuration was changed`);
     await end(client, doc, compiled);
     assert.deepEqual(d.config, d.baseline, `${label}: restored`);
+  }
+});
+
+knowledgeTest(["SWV-268", "SWV-269"], "the ultisid8 layouts split both UltiSIDs with 1/4 (A7,A8) at $D400/$D420, disable mirroring and enable the sockets at $D440 and $D460", async () => {
+  // Oracle: 1541ultimate u64_config.cc at 8094c1661: sid_split[] :269 ("1/4 (A7,A8)" splits on A7 and A8, so four windows
+  // 0x80 apart), items :406-424 (setting names; en_dis enum "Disabled"/"Enabled").
+  for (const [layout, socket1, socket2] of [["ultisid8", false, false], ["ultisid8+socket1", true, false], ["ultisid8+sockets", true, true]]) {
+    const d = device();
+    readyBasic(d.memory);
+    const { doc, compiled } = compile({ layout });
+    await clientFor(d.facade).playSidwave(doc, compiled, { configure: true });
+    const addressing = d.config[ADDRESSING], sockets = d.config[SOCKETS];
+    assert.equal(addressing["Auto Address Mirroring"], "Disabled", layout);
+    assert.equal(addressing["UltiSID Range Split"], "1/4 (A7,A8)", layout);
+    assert.equal(addressing["UltiSID 1 Address"], "$D400", layout);
+    assert.equal(addressing["UltiSID 2 Address"], "$D420", layout);
+    assert.equal(addressing["SID Socket 1 Address"], socket1 ? "$D440" : "Unmapped", layout);
+    assert.equal(addressing["SID Socket 2 Address"], socket2 ? "$D460" : "Unmapped", layout);
+    assert.equal(sockets["SID Socket 1"], socket1 ? "Enabled" : "Disabled", layout);
+    assert.equal(sockets["SID Socket 2"], socket2 ? "Enabled" : "Disabled", layout);
+    // the eight UltiSID windows of the split: base + k * 0x80 (k = 0..3), UltiSID 2 at +0x20, are the SIDs of the score
+    assert.deepEqual(doc.sids.slice(0, 8).map((sid) => sid.address).sort((a, b) => a - b), [0xd400, 0xd420, 0xd480, 0xd4a0, 0xd500, 0xd520, 0xd580, 0xd5a0], layout);
   }
 });
 

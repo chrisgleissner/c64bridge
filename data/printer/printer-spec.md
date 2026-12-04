@@ -139,7 +139,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 - Always `OPEN ch,4[,sa]` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-039 -->  
 - Add `CHR$(12)` (Form Feed) before closing to eject the page. <!-- A:PRN-040 -->  
-- For MPS bitmap output, add **128** to each data byte (bit7=1). <!-- A:PRN-041 -->  
+- For MPS bitmap output, add **128** to each plain data byte (bit7=1); the byte of the repeat command `CHR$(26)` is masked with `$7F`. <!-- A:PRN-041 -->  
 - For Epson, compute `(n + 256·m)` bytes per graphics line. <!-- A:PRN-042 -->  
 - `$033C–$03FB` (cassette buffer) can store small print buffers. <!-- A:PRN-043 -->
 

@@ -113,7 +113,8 @@ knowledgeTest(["TOOL-016", "TOOL-068"], "C64BRIDGE_ACCESS: variable, values, def
   assert.deepEqual(["read", "write", "destructive"].map((e) => isEffectAllowed("read-only", e)), [true, false, false]);
   assert.deepEqual(["read", "write", "destructive"].map((e) => isEffectAllowed("no-destructive", e)), [true, true, false]);
   assert.deepEqual(["read", "write", "destructive"].map((e) => isEffectAllowed("full", e)), [true, true, true]);
-  assert.match(oneLine(README, "TOOL-016"), /read-only|no-destructive|full/);
+  assert.match(oneLine(README, "TOOL-016"), /Unknown values fall back/);
+  assert.match(oneLine(README, "TOOL-016"), /`read-only`/);
 });
 
 knowledgeTest(["TOOL-067", "TOOL-051", "TOOL-056", "TOOL-025", "TOOL-028", "TOOL-029"], "effects named in the documents: start_task, audio capture, record, select, batch", () => {
@@ -399,7 +400,8 @@ function fakeClient(backend, reads) {
 knowledgeTest(["TOOL-001", "TOOL-002", "TOOL-003", "TOOL-010"], "start-up probe: GET /v1/info and a one-byte read of $0000 on Ultimate, failure tolerated, none on VICE, X-Password sent", async () => {
   const stderr = process.stderr.write;
   const origError = console.error;
-  console.error = () => {};
+  const logged = [];
+  console.error = (...args) => { logged.push(args.join(" ")); };
   process.stderr.write = () => true;
   try {
     const seen = [];
@@ -422,6 +424,15 @@ knowledgeTest(["TOOL-001", "TOOL-002", "TOOL-003", "TOOL-010"], "start-up probe:
     const reads = [];
     await logConnectivity(fakeClient("c64u", reads), "http://127.0.0.1:9", undefined);
     assert.deepEqual(reads, []);
+    assert.ok(logged.some((l) => /Skipping direct REST connectivity probe/.test(l)), "unreachable device is logged");
+    // a non-2xx answer is logged and no read follows
+    logged.length = 0;
+    await withServer((req, res) => { res.statusCode = 500; res.end("{}"); }, async (baseUrl) => {
+      const reads500 = [];
+      await logConnectivity(fakeClient("c64u", reads500), baseUrl, undefined);
+      assert.deepEqual(reads500, []);
+    });
+    assert.ok(logged.some((l) => /answered HTTP 500/.test(l)), "non-2xx answer is logged");
     assert.equal(connectivityProbeUrl("http://h/"), "http://h/v1/info");
   } finally {
     process.stderr.write = stderr;

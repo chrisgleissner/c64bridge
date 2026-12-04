@@ -47,7 +47,8 @@ function session(vice) {
         return out;
       },
       async peek(a, n = 1) { debug("peek", a.toString(16), n); const m = await within(client.memGet(a, a + n - 1), `peek $${a.toString(16)}`); return [...m]; },
-      async idle(timeoutMs = 60_000) {
+      /** Waits until the screen is stable. Unless a program line was entered (which prints nothing), the last row must be READY., so a program that is silent for a while is not taken as finished. */
+      async idle(timeoutMs = 60_000, { lineEntry = false } = {}) {
         const t0 = Date.now();
         let last = "";
         for (let stable = 0; Date.now() - t0 < timeoutMs;) {
@@ -57,13 +58,13 @@ function session(vice) {
           const body = rows.filter(Boolean);
           const text = rows.join("\n");
           await s.resume();
-          if (queue === 0 && body.length > 0 && text === last) { if (++stable >= 3) return rows; } else stable = 0;
+          if (queue === 0 && (lineEntry || body.at(-1) === "READY.") && body.length > 0 && text === last) { if (++stable >= 3) return rows; } else stable = 0;
           last = text;
         }
         throw new Error("the VICE screen did not settle");
       },
-      async type(text) { debug("type", JSON.stringify(text)); await within(client.keyboardFeed(text), "keyboard feed"); await s.resume(); return s.idle(); },
-      async typeBytes(bytes) { await client.keyboardFeedBytes(bytes); await s.resume(); return s.idle(); },
+      async type(text) { debug("type", JSON.stringify(text)); await within(client.keyboardFeed(text), "keyboard feed"); await s.resume(); return s.idle(60_000, { lineEntry: /^\d+(\s|$)/.test(text) && text.split("\r").filter(Boolean).length === 1 }); },
+      async typeBytes(bytes) { await client.keyboardFeedBytes(bytes); await s.resume(); return s.idle(60_000, { lineEntry: bytes[0] >= 0x30 && bytes[0] <= 0x39 }); },
       /** Clears the screen, runs one direct-mode line and returns the non-empty rows after the clear. */
       async run(line) { await s.type("PRINT CHR$(147)\r"); const rows = await s.type(`${line}\r`); return rows.filter(Boolean); },
       async program(lines, run = "RUN") {
@@ -91,6 +92,7 @@ const joined = (rows) => rows.join("\n");
 
 knowledgeTest(["BAS-019", "BAS-040", "BAS-001"], "power-up banner shows 38911 bytes free; FRE(0) is negative above 32767; TXTTAB is $0801 and MEMSIZ is $A000 (VICE 3.10)", vice(async (s) => {
   assert.match(s.banner.join("\n"), /38911 BASIC BYTES FREE/);
+  await s.type("NEW\r"); // no program or variables left by an earlier test: FRE(0) below is the empty-program value
   assert.equal(0xa000 - 0x0801, 38911, "free bytes = MEMSIZ - TXTTAB");
   const out = joined(await s.run("PRINT FRE(0)"));
   const value = Number(/^\s*(-\d+)\s*$/m.exec(out)?.[1]);
@@ -305,6 +307,19 @@ knowledgeTest(["BAS-066"], "wave.bas: cursor on row 1 after PRINT CHR$(147), sta
   assert.equal(scr[40 + 20], 0x2a, "X=0: the star is on row 1, column 20");
   assert.equal(scr[23 * 40 + 12], 0x2a, "X=22: the star is on row 23, column 12");
   assert.ok(scr.slice(24 * 40, 25 * 40).every((b) => b === 0x20), "row 24 is empty: nothing scrolled");
+  await s.type("NEW\r");
+}));
+
+// Oracle: TI counted by the emulated KERNAL while the skeleton of basic-spec.md 11.9 runs 30 passes. The old text predicted a mean
+// of 1.5 jiffies per pass (45 in total, 60 passes per second at most). The wait always ends 2 ticks after T0 was read, so a pass is never
+// shorter than 2 jiffies (59 or more in total, the first pass can start at any phase); it is 3 when the rest of the pass exceeds one jiffy.
+// Measured in VICE 3.10 (PAL, 3 runs): 68, 68, 69. A longer line 50 (array store) gives 3 per pass.
+knowledgeTest(["BAS-071"], "the blocking TI-T0<2 skeleton takes at least 2 jiffies per pass: 30 passes take 59 to 75 jiffies (VICE 3.10)", vice(async (s) => {
+  const doc = (await import("node:fs")).readFileSync(new URL("../../data/basic/basic-spec.md", import.meta.url), "utf8");
+  assert.match(doc, /Then a pass lasts 2 jiffies \(33\.3 ms, at most 30 passes per second\)/);
+  const rows = await s.program(["5 CLR:TI$=\"000000\":N=0", "10 T0=TI", "40 IF TI-T0<2 THEN 40", "50 N=N+1:IF N<30 THEN 10", "60 PRINT \"JIF\";TI"]);
+  const jif = Number(/JIF\s*(\d+)/.exec(joined(rows))?.[1]);
+  assert.ok(jif >= 59 && jif <= 75, `30 passes took ${jif} jiffies; at least 2 per pass (59), not 1.5 per pass (45), and at most 3 per pass`);
   await s.type("NEW\r");
 }));
 

@@ -30,7 +30,7 @@ The accompaniment then runs to the end of the final bar.
 The next paragraph describes the command line.
 
 <!-- after: ### Playback setup -->
-**c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset when BASIC is idle at `READY.` or the SIDWave player owns the IRQ and the keyboard queue is idle. <!-- A:SWV-261 -->
+**c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset when BASIC is idle at `READY.` the SIDWave player owns the IRQ and the keyboard queue is idle, or an unmanaged SIDWAVE IRQ stub of an earlier player is installed with the default NMI vector `$FE47` and the keyboard queue is idle. <!-- A:SWV-261 -->
 After an explicit `pause` they always use the normal PRG runner. <!-- A:SWV-261 -->
 The server detaches the previous player, clears the SID registers, DMA-writes the PRG body, and queues a BASIC `SYS` command. <!-- A:SWV-262 -->
 Other machine states use the normal PRG runner. <!-- A:SWV-263 -->

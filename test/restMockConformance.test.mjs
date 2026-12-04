@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { MOCK_FIRMWARE_PROFILES, startMockC64Server } from "../scripts/mockC64Server.mjs";
 import { REST_CASES, recordable, runRestCase } from "./conformance/rest-cases.mjs";
@@ -197,12 +198,36 @@ function recordingRow(fx, rows) {
   return rows.find((r) => r.case === "hil:knowledge/rest-conformance" && r.target === fx.target && r.result === "pass"
     && r.observed?.fixture === `test/fixtures/knowledge/rest/${fx.file}` && Date.parse(r.ts) >= t && Date.parse(r.ts) - t < 5000);
 }
+// Review cycle 7, finding 6: the row also records what was written. `statuses` holds every case's status sequence and
+// `fixtureSha256` the SHA-256 of the written file, so a hand edit of a recorded status or body fails here. `exclusions`
+// are annotations that the runner copies from the committed fixture; the only later edit of them is listed here with the
+// exclusions the file had when it was written: the U64 recording of 11:38:15Z copied the configs-dotdot-category entry,
+// which review cycle 6 (commit 7148ee98) removed after the case was recorded through the raw-socket runner.
+const EXCLUSIONS_AT_RECORDING = {
+  "u64-ea0ec543.json": { "configs-dotdot-category": "Recorded through fetch, which sent GET /v1/ instead of /v1/configs/%2E%2E; the recording does not show the U64 answer for category '..' (see note). Remove this exclusion after the U64 is re-recorded with the raw-socket runner." },
+};
+function recordingContentProblems(fx, row) {
+  const { file, ...content } = fx;
+  const problems = [];
+  const statuses = Object.fromEntries(Object.entries(content.cases).map(([k, v]) => [k, v.map((x) => x.status).join(",")]));
+  if (!isDeepStrictEqual(statuses, row.observed?.statuses)) problems.push(`${file}: the status sequences differ from observed.statuses of row ${row.ts}`);
+  const written = `${JSON.stringify({ ...content, exclusions: EXCLUSIONS_AT_RECORDING[file] ?? content.exclusions }, null, 2)}\n`;
+  if (createHash("sha256").update(written).digest("hex") !== row.observed?.fixtureSha256) problems.push(`${file}: the content differs from the file that row ${row.ts} wrote (fixtureSha256)`);
+  return problems;
+}
 test("REST fixtures: each device recording is the recording of a passing rest-conformance ledger row", () => {
   const rows = fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   for (const fx of fixtures) {
     const row = recordingRow(fx, rows);
     assert.ok(row, `${fx.file}: recorded ${fx.recorded} names no rest-conformance ledger row; re-record with the ledger or restore the cited recording`);
     assert.equal(row.git_commit_hash, fx.gitCommitHash, `${fx.file}: build of row ${row.ts}`);
+    assert.deepEqual(recordingContentProblems(fx, row), []);
+    // Negative cases: a changed status, and a changed body with the same status, are reported.
+    const [name, steps] = Object.entries(fx.cases)[0];
+    const status = { ...fx, cases: { ...fx.cases, [name]: [{ ...steps[0], status: steps[0].status === 200 ? 404 : 200 }, ...steps.slice(1)] } };
+    assert.equal(recordingContentProblems(status, row).length, 2, `${fx.file}: changed status of ${name}`);
+    const body = { ...fx, cases: { ...fx.cases, [name]: [{ ...steps[0], edited: true }, ...steps.slice(1)] } };
+    assert.deepEqual(recordingContentProblems(body, row), [`${fx.file}: the content differs from the file that row ${row.ts} wrote (fixtureSha256)`]);
   }
   // Negative case: a recording time without a row (a --no-ledger re-recording) is reported.
   assert.equal(recordingRow({ ...fixtures[0], recorded: "2026-12-04T12:16:56Z" }, rows), undefined);

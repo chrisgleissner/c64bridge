@@ -163,7 +163,7 @@ knowledgeTest(["GDEV-695"], "the effect voices and the song tempi named in the P
   assert.match(pulseReadme, /Boss fight, 7\/8 at 150 BPM, E Phrygian/);
 });
 
-knowledgeTest(["GDEV-662", "GDEV-678"], "the barrier lines of rows 9-10 and the main-loop headroom of the Starfall README follow from the screen geometry and the cycle table", () => {
+knowledgeTest(["GDEV-662", "GDEV-678"], "the barrier lines of rows 9-10 follow from the screen geometry, and the headroom column of the Starfall README follows from its own cycle columns (arithmetic only: the cycle maxima have no retained raw data)", () => {
   // Text screen with Y scroll 3: row r covers lines 51 + 8r .. 58 + 8r (first display line of the 25-row window is 51).
   const rowLines = (r) => [51 + 8 * r, 58 + 8 * r];
   assert.deepEqual([rowLines(9)[0], rowLines(10)[1]], [123, 138]);
@@ -175,12 +175,20 @@ knowledgeTest(["GDEV-662", "GDEV-678"], "the barrier lines of rows 9-10 and the 
   assert.match(starfallReadme, /lines 110-147, and the barrier covers 16 of those 38 lines/);
   // Headroom of the main loop = frame cycles - wall time with irq_a and irq_b - irq_c, from the table's measured maxima.
   const frame = { pal: 63 * 312, ntsc: 65 * 263 };
-  const wall = { pal: 9951, ntsc: 12845 };
-  const irqC = 566;
+  // The cycle figures are read from the README table rows, so the check follows a change of the table.
+  const cells = (label) => {
+    const section = starfallReadme.split("## Measured raster headroom")[1].split("\n## ")[0];
+    const line = section.split("\n").find((l) => l.startsWith(`| ${label}`));
+    assert.ok(line, `README row ${label}`);
+    return line.split("|").slice(1, -1).map((c) => c.trim());
+  };
+  const num = (text) => Number(text.replace(/,/g, ""));
+  const mainRow = cells("main loop, frame with a shift part");
+  const irqRow = cells("`irq_c`");
+  const wall = { pal: num(mainRow[1]), ntsc: num(mainRow[2]) };
+  assert.equal(num(irqRow[1]), num(irqRow[2]), "irq_c costs the same on PAL and NTSC");
+  const irqC = num(irqRow[1]);
   const head = (k) => frame[k] - wall[k] - irqC;
-  assert.deepEqual([head("pal"), head("ntsc")], [9139, 3684]);
-  assert.equal(Math.round(head("pal") / 100) * 100, 9100);
-  assert.equal(Math.round(head("ntsc") / 100) * 100, 3700);
-  assert.ok(starfallReadme.includes("about 9,100 / 3,700 cycles"));
-  for (const [k, v] of [["pal", "9,951"], ["ntsc", "12,845"]]) assert.ok(starfallReadme.includes(v), `${k} wall time ${v} in the table`);
+  const rounded = (k) => (Math.round(head(k) / 100) * 100).toLocaleString("en-US");
+  assert.equal(mainRow[5], `about ${rounded("pal")} / ${rounded("ntsc")} cycles`);
 });

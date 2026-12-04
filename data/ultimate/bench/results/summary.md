@@ -29,9 +29,11 @@ Findings.
   top speed (a loss of at most 0.2 percent remains at top speed). Bit 7 set means badline (and sprite) stalls are
   suppressed. The `Badline Timing` configuration item had no effect on results while Turbo Control was in registers mode
   (the program writes bit 7 through `$D031`); it was not tested separately in the other modes. <!-- A:ULT-055 A:ULT-055b -->
-* Reading `$D012` falls behind RAM from 24 MHz on the U64 and from 32 MHz on the C64U (U64 at 48 MHz: 42.1 against 47.0 multiples of PHI2;
-  C64U at 64 MHz: 56.5 against 63.0). Writes to `$D020` run at RAM speed. A loop that reads a CIA register saturates: about
-  4.0 multiples at 5-6 MHz, 7.5 at 8-12 MHz and 8.8 from 14 MHz up (the CPU waits for the CIA). <!-- A:ULT-057 A:ULT-057b -->
+* In these loops half of the cycles are the access under test and the rest are NOPs (README, "Display conditions"); a loop
+  with a larger share of I/O accesses was not measured. With `lda $D012` as the access the loop falls behind RAM from 24 MHz
+  on the U64 and from 32 MHz on the C64U (U64 at 48 MHz: 42.1 against 47.0 multiples of PHI2; C64U at 64 MHz: 56.5 against
+  63.0). Writes to `$D020` run at RAM speed. With `lda $DC05` (CIA) as the access the loop saturates: 4.1 multiples at
+  5-6 MHz, 7.6 at 8-12 MHz and 8.8 from 14 MHz up (the CPU waits for the CIA). <!-- A:ULT-057 A:ULT-057b -->
 * REU DMA is not proportional to the CPU speed and is not monotonic. At 1, 2 and 3 MHz it is 1, 2 and 3 bytes per PHI2
   tick. The U64 stash is 3.0 to 5.1 B/us from 6 MHz up and the fetch 2.6 to 3.6 B/us (index 3 fetch equals index 1, index 5
   stash equals index 2); the C64U stash reaches 7.8 B/us and the fetch 4.3 B/us (stash at 10 MHz and 20 MHz is lower than at the

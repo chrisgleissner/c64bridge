@@ -30,12 +30,21 @@ knowledgeTest(["CIA-021", "CIA-022", "CIA-020"], "control register bits: CRA bit
   const c = vice.cia;
   assert.equal(c.CRA_INMODE_CNT, 0x20); assert.equal(c.CRB_ALARM_ALARM, 0x80);
   assert.deepEqual([c.CR_START, c.CR_PBON, c.CR_OUTMODE_TOGGLE, c.CR_RUNMODE_ONE_SHOT, c.CR_FORCE_LOAD], [1, 2, 4, 8, 16]);
+  assert.equal(c.CRA_SPMODE_OUT, 0x40); assert.equal(c.CRA_TODIN_50HZ, 0x80);
+  assert.deepEqual([c.CRB_INMODE_PHI2, c.CRB_INMODE_CNT, c.CRB_INMODE_TA, c.CRB_INMODE_TA_CNT], [0x00, 0x20, 0x40, 0x60]);
   const rows = tableRows(cia);
   const cra = rows.find((r) => r[0] === "`$DC0E`")[3], crb = rows.find((r) => r[0] === "`$DC0F`")[3];
   assert.match(cra, /\*\*b5\*\* count source \(1=CNT \/ 0=Φ2\)/);
   assert.match(cra, /\*\*b7\*\* TOD input frequency \(1=50 Hz \/ 0=60 Hz\)/);
   assert.match(crb, /\*\*b7\*\* TOD write target \(1=ALARM\/0=TIME\)/);
   assert.match(cra, /\*\*b0\*\* start; \*\*b1\*\* PB6 enable; \*\*b2\*\* PB6 mode \(1 toggle \/ 0 pulse\); \*\*b3\*\* one‑shot; \*\*b4\*\* force load/);
+  // the document text for the bits above is derived from the VICE values: bit 6 of CRA is set for output, bit 7 for 50 Hz,
+  // and the CRB mode field (bits 6..5) is the VICE INMODE value shifted right by 5
+  const modes = [c.CRB_INMODE_PHI2, c.CRB_INMODE_CNT, c.CRB_INMODE_TA, c.CRB_INMODE_TA_CNT].map((v) => (v >> 5).toString(2).padStart(2, "0"));
+  assert.equal(modes.join(","), "00,01,10,11");
+  assert.ok(cra.includes(`**b6** SDR dir (1 ${c.CRA_SPMODE_OUT === 0x40 ? "out" : "in"})`));
+  assert.ok(cra.includes(`(1=${c.CRA_TODIN_50HZ === 0x80 ? "50 Hz / 0=60 Hz" : "60 Hz / 0=50 Hz"})`));
+  assert.ok(crb.includes(`\`${modes[0]}\`=Φ2, \`${modes[1]}\`=CNT, \`${modes[2]}\`=TA underflow, \`${modes[3]}\`=TA underflow while CNT is high`));
   assert.ok(!/1=Φ2/.test(cra), "the inverted Mapping the C64 reading is not used");
 });
 

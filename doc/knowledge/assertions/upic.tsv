@@ -2,9 +2,9 @@ id	method	targets	evidence	checked	note
 UPIC-001	reference	u64,u64e2,c64u	ref:VIC-AUG:3.9,3.10	2026-12-03	there is no mode register or second VIC; Upic is a program; c64u inferred, not measured on a C64U
 UPIC-002	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	DEN=0 keeps the vertical border flip-flop set; the per-pixel $D020 store is Upic design
 UPIC-003	design	u64,u64e2,c64u		2026-12-03	result figures follow from the renderer; see Limits table
-UPIC-004	design	u64,u64e2,c64u		2026-12-03	summary of UPIC-010 to UPIC-013
+UPIC-004	design	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:324-325	2026-12-03	summary of UPIC-010 to UPIC-013; top speeds from the speed tables: speeds_u64 ends at 48 MHz, speeds_u64ii at 64 MHz
 UPIC-005	test	c64u@1.2.1	legacy:2026-11-13 ; calc:UPIC-058,UPIC-059,UPIC-061 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	ratios of the measured free cycles to the measured frame; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
-UPIC-010	design	u64,u64e2,c64u		2026-12-03	U2 has no turbo (hardware.md); VICE has no turbo or sub-slot timing
+UPIC-010	design	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:324-325	2026-12-03	U2 has no turbo (hardware.md); VICE has no turbo or sub-slot timing; top speeds from the speed tables: speeds_u64 ends at 48 MHz, speeds_u64ii at 64 MHz
 UPIC-011	design	u64,u64e2,c64u		2026-12-03	renderer assumption, see UPIC-077
 UPIC-012	physical	c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	item values read on both devices; index 15 behaviour in UPIC-013; the U64 is not registered as a target: no ledger row or retained record names it
 UPIC-013	physical	c64u@1.2.1	legacy:2026-11-20 ; src:1541U:software/u64/u64_config.cc:324-325	2026-11-20 c64u 1.2.1	speed tables from source: index 15 = 48 (U64 table) and 64 (u64ii table)

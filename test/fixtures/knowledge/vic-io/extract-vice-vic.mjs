@@ -84,7 +84,7 @@ const luminance = { newChips: levels(newTable), oldChips: levels(oldTable), valu
 // ---- CIA bits ----
 const ciah = read("src/cia.h");
 const def = (n) => Number(new RegExp(`#\\s*define\\s+${n}\\s+(0x[0-9a-fA-F]+)`).exec(ciah)?.[1] ?? NaN);
-const cia = { CRA_INMODE_CNT: def("CIA_CRA_INMODE_CNT"), CRB_ALARM_ALARM: def("CIA_CRB_ALARM_ALARM"), CR_START: def("CIA_CR_START"), CR_PBON: def("CIA_CR_PBON"), CR_OUTMODE_TOGGLE: def("CIA_CR_OUTMODE_TOGGLE"), CR_RUNMODE_ONE_SHOT: def("CIA_CR_RUNMODE_ONE_SHOT"), CR_FORCE_LOAD: def("CIA_CR_FORCE_LOAD") };
+const cia = { CRA_INMODE_CNT: def("CIA_CRA_INMODE_CNT"), CRB_ALARM_ALARM: def("CIA_CRB_ALARM_ALARM"), CR_START: def("CIA_CR_START"), CR_PBON: def("CIA_CR_PBON"), CR_OUTMODE_TOGGLE: def("CIA_CR_OUTMODE_TOGGLE"), CR_RUNMODE_ONE_SHOT: def("CIA_CR_RUNMODE_ONE_SHOT"), CR_FORCE_LOAD: def("CIA_CR_FORCE_LOAD"), CRA_SPMODE_OUT: def("CIA_CRA_SPMODE_OUT"), CRA_TODIN_50HZ: def("CIA_CRA_TODIN_50HZ"), CRB_INMODE_PHI2: def("CIA_CRB_INMODE_PHI2"), CRB_INMODE_CNT: def("CIA_CRB_INMODE_CNT"), CRB_INMODE_TA: def("CIA_CRB_INMODE_TA"), CRB_INMODE_TA_CNT: def("CIA_CRB_INMODE_TA_CNT") };
 
 const out = {
   schema: 1,

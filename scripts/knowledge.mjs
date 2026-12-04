@@ -60,13 +60,19 @@ export function parseTsv(text) {
 
 /** Parses the code tables of doc/knowledge/sources.md into { src, rom, ref, fw } sets (fw: firmware labels such as u64@ea0ec543). */
 export function parseSources(text) {
-  const out = { src: new Set(), rom: new Set(), ref: new Set(), fw: new Set() };
+  // fwCommit: the build commit that the meaning of a firmware label names ("`git_commit_hash` `3811a3e2`"), if any.
+  const out = { src: new Set(), rom: new Set(), ref: new Set(), fw: new Set(), fwCommit: new Map() };
   let kind = null;
   for (const l of text.split(/\r?\n/)) {
     const h = /^##\s+(.*)/.exec(l);
     if (h) { kind = /firmware builds/i.test(h[1]) ? "fw" : /source code/i.test(h[1]) ? "src" : /rom/i.test(h[1]) ? "rom" : /publication/i.test(h[1]) ? "ref" : null; continue; }
     const m = kind && /^\|\s*`([^`]+)`\s*\|/.exec(l);
     if (m) out[kind].add(m[1]);
+    const c = m && kind === "fw" && /`git_commit_hash`(?:\s+is)?\s+`([0-9a-f]{7,40})`/.exec(l);
+    if (c) out.fwCommit.set(m[1], c[1]);
+    // The VICE release that the `VICE` source row names ("VICE 3.10 release source"): vice evidence is of that release.
+    const v = m && kind === "src" && m[1] === "VICE" && /\bVICE (\d+\.\d+)(?:\.\d+)? release\b/.exec(l);
+    if (v) out.viceVersion = v[1];
   }
   return out;
 }
@@ -246,8 +252,32 @@ export function scanTestSource(text) {
   // A bare t.skip() skips in every CI step. So does an early `if (!x) return;` whose x is not the result of a gate helper
   // (gateVice, gateRom, skipOrFail*, which fail under KNOWLEDGE_VICE=1): the test then passes without its oracle (review
   // cycle 5, m7).
+  // Review cycle 7, finding 4: the early return also in the forms `if (!x) { return; }`, `if (x === undefined) return;`
+  // and `== null`, and the optional oracle: a test that only checks inside `if (x)` (or returns on `!x`) where x is
+  // assigned from findRomDir, fs.existsSync or a conditional that yields null or undefined, so the check is skipped
+  // when the oracle is absent.
+  const esc = (v) => v.replace(/\$/g, "\\$");
+  const gated = (body, v) => new RegExp(`\\b${esc(v)}\\s*=\\s*(?:await\\s+)?(?:gateVice|gateRom|skipOrFail\\w*)\\s*\\(`).test(body);
+  const MISSING = "\\s*===?\\s*(?:undefined|null)\\s*";
+  const earlyReturn = (body) => [...body.matchAll(new RegExp(`\\bif\\s*\\(\\s*(?:!\\s*([A-Za-z_$][\\w$]*)|([A-Za-z_$][\\w$]*)${MISSING}|typeof\\s+([A-Za-z_$][\\w$]*)\\s*===?\\s*["']undefined["']\\s*)\\)\\s*(?:\\{\\s*)?return\\s*(?:;|\\})`, "g"))]
+    .some((m) => !gated(body, m[1] ?? m[2] ?? m[3]));
+  const optionalOracle = (body) => {
+    // Seeds: values assigned from findRomDir(...) or fs.existsSync(...); then values derived from a seed by a conditional
+    // that yields null or undefined (`const rom = dir ? read(dir) : null`).
+    const decl = [...body.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]*)/g)].map((m) => [m[1], m[2].trim()]);
+    const opt = new Set(decl.filter(([v, rhs]) => !gated(body, v) && /\b(?:findRomDir|existsSync)\s*\(/.test(rhs)).map(([v]) => v));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [v, rhs] of decl) {
+        if (opt.has(v) || !/\?[^:]*:\s*(?:null|undefined)$/.test(rhs) || ![...opt].some((o) => new RegExp(`\\b${esc(o)}\\b`).test(rhs))) continue;
+        opt.add(v); grew = true;
+      }
+    }
+    // Only a positive guard (`if (rom) {...}`, `if (rom && ...)`): `if (!dir) return skipOrFail(...)` fails in CI.
+    return [...opt].some((v) => new RegExp(`\\bif\\s*\\(\\s*${esc(v)}\\s*(?:\\)|&&)`).test(body));
+  };
   const bareSkip = (body) => [...body.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\.skip\s*\(/g)].some((m) => !["test", "it", "describe"].includes(m[1]))
-    || [...body.matchAll(/\bif\s*\(\s*!\s*([A-Za-z_$][\w$]*)\s*\)\s*return\s*;/g)].some((m) => !new RegExp(`\\b${m[1].replace(/\$/g, "\\$")}\\s*=\\s*(?:await\\s+)?(?:gateVice|gateRom|skipOrFail\\w*)\\s*\\(`).test(body));
+    || earlyReturn(body) || optionalOracle(body);
   // Every call: its IDs (title tokens and the knowledgeTest ID argument), and whether it counts and can skip.
   const calls = [];
   for (const m of code.matchAll(new RegExp(`${NAME}(\\.(?:only|skip|todo))?\\s*\\(`, "g"))) {
@@ -264,14 +294,14 @@ export function scanTestSource(text) {
     // does not count (review cycle 5, m7).
     const variableOptions = /^\s*,\s*[A-Za-z_$][\w$.]*\s*,/.test(afterTitle);
     const excluded = (m[2] && m[2] !== ".only") || /\b(?:skip|todo)\b(?!\s*:\s*false\b)/.test(options) || variableOptions || inSkippedBlock(m.index);
-    calls.push({ index: m.index, name: m[1], titleText: t?.[1] ?? "", idText: idArg?.[1] ?? "", variableIds: knowledge && !idArg && /^\s*[A-Za-z_$]/.test(args), excluded, skips: bareSkip(args) });
+    calls.push({ index: m.index, name: m[1], titleText: t?.[1] ?? "", idText: idArg?.[1] ?? "", variableIds: knowledge && !idArg && /^\s*[A-Za-z_$]/.test(args), excluded, skips: bareSkip(args), gated: /\b(?:gateRom|skipOrFail\w*)\s*\(/.test(args) });
   }
   const push = (id, line, extra) => out.push({ id, line, title: title(line - 1), ...extra });
   for (const c of calls) {
     // A describe title does not count: the tests inside it may be skipped (review cycle 5, m7).
     if (c.excluded || c.name === "describe") continue;
     const line = lineAt(c.index);
-    const extra = { ...(c.name === "viceKnowledgeTest" ? { vice: true } : {}), ...(c.skips ? { skips: true } : {}) };
+    const extra = { ...(c.name === "viceKnowledgeTest" ? { vice: true } : {}), ...(c.skips ? { skips: true } : {}), ...(c.gated ? { gated: true } : {}) };
     for (const idm of c.titleText.matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) push(idm[1], line, extra);
     for (const idm of c.idText.matchAll(/[A-Z]+-\d{3}[a-z]?/g)) push(idm[0], line, extra);
   }
@@ -280,7 +310,7 @@ export function scanTestSource(text) {
   // an array literal counts (the code of the line starts with "["), and only in a file whose knowledgeTest call takes
   // its IDs from a variable (review cycle 3, m1); a commented-out row has no code and does not count.
   const loopCalls = calls.filter((c) => c.variableIds && !c.excluded);
-  const loopExtra = { ...(loopCalls.some((c) => c.name === "viceKnowledgeTest") ? { vice: true } : {}), ...(loopCalls.length && loopCalls.every((c) => c.skips) ? { skips: true } : {}) };
+  const loopExtra = { ...(loopCalls.some((c) => c.name === "viceKnowledgeTest") ? { vice: true } : {}), ...(loopCalls.length && loopCalls.every((c) => c.skips) ? { skips: true } : {}), ...(loopCalls.some((c) => c.gated) ? { gated: true } : {}) };
   lines.forEach((l, i) => {
     const c = l.indexOf("//");
     const codePart = codeLines[i] ?? "";
@@ -329,6 +359,24 @@ function workflowJobs(yaml) {
   });
 }
 
+/**
+ * The test files that a shell command passes to scripts/run-tests.mjs in a command whose exit status decides the step:
+ * one followed by `&&` or by nothing, not by `;`, `||` or `|`, which would let a later command decide the status (review
+ * cycle 7, finding 5). A test path elsewhere, for example in an `echo`, is not run.
+ */
+export function runTestsArguments(run) {
+  const out = [];
+  const parts = String(run).split(/(&&|\|\||;|\|)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    const cmd = parts[i];
+    const m = /(?:^|[\s'"])node\s+(?:\S*\/)?scripts\/run-tests\.mjs\s+([^'"]*)/.exec(cmd);
+    if (!m) continue;
+    if (parts[i + 1] !== undefined && parts[i + 1] !== "&&") continue;
+    for (const a of m[1].trim().split(/\s+/)) if (/^test\/[\w./-]+\.test\.mjs$/.test(a)) out.push(a);
+  }
+  return out;
+}
+
 export function ciViceTestsFromWorkflow(yaml) {
   const out = new Set();
   // Review cycle 6, m7: a job that may be skipped (`if:` other than always-true) or may fail without failing the workflow
@@ -352,11 +400,12 @@ export function ciViceTestsFromWorkflow(yaml) {
     if (lines.some((l) => /^\s*continue-on-error:\s*(?!false\b)\S/.test(l))) continue;
     if (lines.some((l) => /^\s*if:/.test(l) && !ALWAYS_IF.test(l))) continue;
     const run = lines.map((l) => /^\s*run:\s*(.*)$/.exec(l)?.[1]).find((x) => x !== undefined) ?? "";
-    if (/\|\|\s*(?:true|:|exit 0)\b/.test(run)) continue;
+    // Review cycle 7, finding 5: `|| :` (a `\b` after `:` never matched), `; true`, `; exit 0`.
+    if (/\|\|\s*(?:true|:|exit 0)(?=\s|$|;|'|")/.test(run) || /;\s*(?:true|:|exit 0)(?=\s|$|;|'|")/.test(run)) continue;
     // `docker run` passes the step env into the container only with -e KNOWLEDGE_VICE (review cycle 5, m7); without it the
     // experiments run in auto mode and skip.
     if (/\bdocker\s+run\b/.test(run) && !/(?:^|\s)(?:-e|--env)[\s=]KNOWLEDGE_VICE(?:\s|=1\b)/.test(run)) continue;
-    for (const m of run.matchAll(/\btest\/[\w./-]+\.test\.mjs\b/g)) out.add(m[0]);
+    for (const f of runTestsArguments(run)) out.add(f);
   }
   return out;
 }
@@ -586,15 +635,59 @@ const sameCode = (a, b) => {
  * rows, whatever their timestamp, and that the note does not name (review cycle 6, M2). Identical code on the identical
  * build gave a different verdict, so a reader must learn why; otherwise a case could be rerun until it passes.
  */
-export function unexplainedFlips(id, passRows, ledgerRows, note) {
+export function unexplainedFlips(id, passRows, ledgerRows, note, { includeNamed = false } = {}) {
   const named = noteTimestamps(note);
   const out = [];
   for (const r of ledgerRows ?? []) {
-    if (r.verdicts?.[id] !== "fail" || named.has(r.ts)) continue;
+    if (r.verdicts?.[id] !== "fail" || (named.has(r.ts) && !includeNamed)) continue;
     const p = passRows.find((x) => x && x.case === r.case && ledgerTarget(x) === ledgerTarget(r) && sameCommit(x.git_commit_hash, r.git_commit_hash) && sameCode(x.code, r.code));
-    if (p) out.push({ fail: r, pass: p });
+    if (p) out.push({ fail: r, pass: p, named: named.has(r.ts) });
   }
   return out;
+}
+
+/**
+ * Why ledger row `lrow` cannot be cited as ledger:<ts> for `id`, or "" (review cycle 2, finding 1; cycle 3, M5; cycle 4,
+ * findings 7 and 9; cycle 5, M4). Shared by the ledger: check and the legacy: check (review cycle 7, finding 2).
+ */
+export function ledgerCitationProblem(lrow, id, ctx) {
+  const legacyForm = `legacy:${String(lrow.ts).slice(0, 10)}@${lrow.ts}`;
+  if (!(lrow.assertions ?? []).includes(id)) return `that ledger row does not list ${id} in its assertions`;
+  // A row without per-ID verdicts identifies device and build, but holds no verdict for the ID (review cycle 2, finding 1).
+  if (!lrow.verdicts) return `that ledger row has no per-ID verdicts; cite it as ${legacyForm} and rerun the case`;
+  if (lrow.verdicts[id] !== "pass") return `the verdict of that ledger row for ${id} is "${lrow.verdicts[id] ?? "absent"}", not "pass"`;
+  if (lrow.configDiffers?.length) return `the configuration differed after that run (${lrow.configDiffers[0]}); rerun the case`;
+  // A case that ended with an error, or whose restore failed, proves nothing for the IDs whose checks ran before the
+  // error (review cycle 3, M5).
+  if (lrow.result === "error" || /restore failed/.test(String(lrow.error ?? ""))) return `that run ended with an error (${String(lrow.error ?? "result error").trim().split("\n")[0].slice(0, 120)}); rerun the case`;
+  // A failed run in which no ID failed failed in a check without an ID, a precondition of the whole case; the runner
+  // now records no pass then, and older rows are refused here (review cycle 4, finding 9).
+  if (lrow.result && lrow.result !== "pass" && !Object.values(lrow.verdicts).includes("fail")) return `that run has result "${lrow.result}" although no ID failed, so a check without an ID (a precondition) failed; rerun the case`;
+  // Code provenance (review cycle 4, finding 7): a row that names no code, or code that git does not hold, does not say
+  // which case and runner measured; cite it as legacy:DATE@ts.
+  if (!lrow.code || typeof lrow.code !== "object" || !Object.keys(lrow.code).length) return `that ledger row records no code provenance (code); cite it as ${legacyForm} or rerun the case`;
+  if (ctx.missingBlobs && Object.entries(lrow.code).some(([, b]) => ctx.missingBlobs.has(b))) return `the code of that ledger row is not reachable from HEAD (${Object.entries(lrow.code).filter(([, b]) => ctx.missingBlobs.has(b)).map(([f, b]) => `${f} ${b.slice(0, 8)}`).join(", ")}); fetch the full history, merge the branch that recorded it with a merge commit (a squash merge drops it), or rerun the case`;
+  // Review cycle 5, M4: the code names the case of the row and the runner, the blobs are those of `revision` when the
+  // run was not dirty, and the IDs of the row are the IDs that the case listed at that blob.
+  const prov = codeProvenanceProblem(lrow, ctx.ledgerCode?.get(lrow.ts));
+  if (prov) return `${prov}; cite it as ${legacyForm} or rerun the case`;
+  return "";
+}
+
+/**
+ * Why a legacy:<date>@<ts> code cannot name ledger row `lrow` for `id`, or "" (review cycle 7, finding 2). The form is for an
+ * observation that the row recorded without a citable verdict: a row whose verdict for the ID (or its base ID) is not
+ * pass, whose configuration differed or that ended with an error is no observation, and a row with a citable pass
+ * verdict is cited as ledger:<ts>.
+ */
+export function legacyCitationProblem(lrow, id, ctx) {
+  const base = id.replace(/[a-z]$/, "");
+  const bad = [id, base].find((x) => lrow.verdicts?.[x] !== undefined && lrow.verdicts[x] !== "pass");
+  if (bad) return `the verdict of that ledger row for ${bad} is "${lrow.verdicts[bad]}", so it records no observation that supports ${id}`;
+  if (lrow.configDiffers?.length) return `the configuration differed after that run (${lrow.configDiffers[0]}); rerun the case`;
+  if (lrow.result === "error" || /restore failed/.test(String(lrow.error ?? ""))) return "that run ended with an error; rerun the case";
+  if (lrow.verdicts?.[id] === "pass" && !ledgerCitationProblem(lrow, id, ctx)) return `that ledger row has a citable pass verdict for ${id}; cite it as ledger:${lrow.ts}`;
+  return "";
 }
 
 export function checkRegistryRow(row, file, ctx) {
@@ -626,24 +719,8 @@ export function checkRegistryRow(row, file, ctx) {
     if (c.startsWith("ledger:") && ctx.ledgerByTs) {
       const lrow = ctx.ledgerByTs.get(c.slice(7));
       cited.push(lrow);
-      if (!(lrow.assertions ?? []).includes(row.id)) e(`evidence "${c}": that ledger row does not list ${row.id} in its assertions`);
-      // A row without per-ID verdicts identifies device and build, but holds no verdict for the ID (review cycle 2, finding 1).
-      else if (!lrow.verdicts) e(`evidence "${c}": that ledger row has no per-ID verdicts; cite it as legacy:${lrow.ts.slice(0, 10)}@${lrow.ts} and rerun the case`);
-      else if (lrow.verdicts[row.id] !== "pass") e(`evidence "${c}": the verdict of that ledger row for ${row.id} is "${lrow.verdicts[row.id] ?? "absent"}", not "pass"`);
-      else if (lrow.configDiffers?.length) e(`evidence "${c}": the configuration differed after that run (${lrow.configDiffers[0]}); rerun the case`);
-      // A case that ended with an error, or whose restore failed, proves nothing for the IDs whose checks ran before the
-      // error (review cycle 3, M5).
-      else if (lrow.result === "error" || /restore failed/.test(String(lrow.error ?? ""))) e(`evidence "${c}": that run ended with an error (${String(lrow.error ?? "result error").trim().split("\n")[0].slice(0, 120)}); rerun the case`);
-      // A failed run in which no ID failed failed in a check without an ID, a precondition of the whole case; the runner
-      // now records no pass then, and older rows are refused here (review cycle 4, finding 9).
-      else if (lrow.result && lrow.result !== "pass" && !Object.values(lrow.verdicts).includes("fail")) e(`evidence "${c}": that run has result "${lrow.result}" although no ID failed, so a check without an ID (a precondition) failed; rerun the case`);
-      // Code provenance (review cycle 4, finding 7): a row that names no code, or code that git does not hold, does not say
-      // which case and runner measured; cite it as legacy:DATE@ts.
-      else if (!lrow.code || typeof lrow.code !== "object" || !Object.keys(lrow.code).length) e(`evidence "${c}": that ledger row records no code provenance (code); cite it as legacy:${lrow.ts.slice(0, 10)}@${lrow.ts} or rerun the case`);
-      else if (ctx.missingBlobs && Object.entries(lrow.code).some(([, b]) => ctx.missingBlobs.has(b))) e(`evidence "${c}": the code of that ledger row is not reachable from HEAD (${Object.entries(lrow.code).filter(([, b]) => ctx.missingBlobs.has(b)).map(([f, b]) => `${f} ${b.slice(0, 8)}`).join(", ")}); fetch the full history, merge the branch that recorded it with a merge commit (a squash merge drops it), or rerun the case`);
-      // Review cycle 5, M4: the code names the case of the row and the runner, the blobs are those of `revision` when the
-      // run was not dirty, and the IDs of the row are the IDs that the case listed at that blob.
-      else if (codeProvenanceProblem(lrow, ctx.ledgerCode?.get(lrow.ts))) e(`evidence "${c}": ${codeProvenanceProblem(lrow, ctx.ledgerCode?.get(lrow.ts))}; cite it as legacy:${lrow.ts.slice(0, 10)}@${lrow.ts} or rerun the case`);
+      const problem = ledgerCitationProblem(lrow, row.id, ctx);
+      if (problem) e(`evidence "${c}": ${problem}`);
     }
     // A legacy code naming a ledger row: that row identifies the device and build for the target and label rules only.
     const legacy = legacyRef(c);
@@ -654,6 +731,8 @@ export function checkRegistryRow(row, file, ctx) {
       // UCI-054b), or the code names the key of the row's observed object that holds it; the date is the date of the row.
       const base = row.id.replace(/[a-z]$/, "");
       if (legacy.date !== String(lrow.ts).slice(0, 10)) e(`evidence "${c}": the date ${legacy.date} is not the date of that ledger row (${String(lrow.ts).slice(0, 10)})`);
+      const lp = legacyCitationProblem(lrow, row.id, ctx);
+      if (lp) e(`evidence "${c}": ${lp}`);
       if (legacy.key) { if (!lrow.observed || !(legacy.key in lrow.observed)) e(`evidence "${c}": that ledger row has no observed key "${legacy.key}"`); }
       else if (![row.id, base].some((x) => (lrow.assertions ?? []).includes(x))) e(`evidence "${c}": that ledger row does not list ${row.id}${base !== row.id ? ` or ${base}` : ""}; name the key of its observed object that holds the observation (legacy:DATE@ts#<key>)`);
     }
@@ -661,6 +740,14 @@ export function checkRegistryRow(row, file, ctx) {
       const name = c.slice(4).replace(/^knowledge\//, "");
       if (!(ctx.hilCaseAssertions.get(name) ?? []).includes(row.id)) e(`evidence "${c}": case ${name} does not list ${row.id} in its assertions`);
     }
+  }
+  // Review cycle 7, finding 7: a cited vice row is evidence of the VICE release that sources.md registers only when its
+  // emulator reported that major.minor version (the test path enforces the same under KNOWLEDGE_VICE=1).
+  const viceWant = ctx.sources?.viceVersion;
+  for (const r of cited) {
+    if (!viceWant || !r || ledgerTarget(r) !== "vice") continue;
+    const got = /^(\d+\.\d+)/.exec(String(r.firmware ?? ""))?.[1];
+    if (got !== viceWant) e(`the cited vice ledger row ${r.ts} ran VICE ${r.firmware ?? "(version not recorded)"}, not the VICE ${viceWant} that sources.md registers; rerun the case on VICE ${viceWant}`);
   }
   // Firmware labels that are build commits: the label must be registered in sources.md ("Firmware builds"), and a
   // measurement may carry it only when a cited ledger row of that target recorded the same git_commit_hash.
@@ -677,6 +764,11 @@ export function checkRegistryRow(row, file, ctx) {
     const version = COMMIT_RE.test(l) ? null : /^\d+\.\d+[0-9a-z.]*/.exec(l)?.[0] ?? null;
     const sameBuild = (r) => (COMMIT_RE.test(l) ? sameCommit(r.git_commit_hash, l) : String(r.firmware ?? "") === version) && (!core || String(r.core ?? "") === core);
     if (ofTarget.length && version && !ofTarget.some(sameBuild)) e(`${where} names ${t} firmware ${l}${core ? ` core ${core}` : ""}, but no cited ledger row of ${t} recorded that firmware${core ? " and core" : ""} (${[...new Set(ofTarget.map((r) => `${r.firmware}/${r.core}`))].join(", ")})`);
+    // Review cycle 7, finding 3: a version string does not identify a build (sources.md, "Firmware builds"). When a cited
+    // row of the target recorded its build commit, `checked` names that build: a commit label, or a release label whose
+    // registered commit is the recorded one.
+    const commits = [...new Set(ofTarget.map((r) => String(r.git_commit_hash ?? "")).filter(Boolean))];
+    if (where === "checked" && version && commits.length && !commits.some((h) => sameCommit(h, ctx.sources?.fwCommit?.get(`${t}@${l}`)))) e(`checked names ${t} firmware ${l}, a version string, but the cited ledger row(s) of ${t} recorded build ${commits.join(", ")}; write the build label (${t}@${commits[0].slice(0, 8)}) or a release label whose commit in sources.md is that build`);
     if (ofTarget.length && COMMIT_RE.test(l) && core && ofTarget.some((r) => sameCommit(r.git_commit_hash, l)) && !ofTarget.some(sameBuild)) e(`${where} names core ${core} of ${t}@${l}, but no cited ledger row of that build recorded core ${core}`);
     if (!COMMIT_RE.test(l)) continue;
     if (row.method === "physical" && ctx.ledgerByTs && !cited.some((r) => productTarget(r.product) === t && sameCommit(r.git_commit_hash, l)))
@@ -741,12 +833,19 @@ export function checkRegistryRow(row, file, ctx) {
   // `any` stands for every concrete target (ANY_TARGETS; review cycle 5, M3): it is covered by a rom: or ref: code, by the
   // note "any inferred from <basis>, not measured", or by evidence (or an inference note) for each concrete target.
   const anyCovered = () => general || inferred("any") || ANY_TARGETS.every((x) => built.has(x) || observed(x) || inferred(x));
+  // Review cycle 7, finding 11: as in source and test rows, a ROM or a publication about the C64 or the U64 does not show
+  // what the C64U does, so in physical and emulator rows too c64u (and `any`, which includes it) needs a C64U observation
+  // or the note "c64u inferred" (or "any inferred").
+  const c64uCovered = () => observed("c64u") || built.has("c64u") || inferred("c64u") || inferred("any");
+  const c64uGeneral = "a rom: or ref: code does not show what the C64U does; cite a C64U observation (ledger row, issue:<n>@c64u, checked c64u with a record of that date), narrow the targets, or say \"c64u inferred from <basis>, not measured\" in the note";
   if (row.method === "physical" && ctx.ledgerByTs) {
     for (const t of new Set(targets)) {
       if (t === "any") {
         if (!anyCovered()) e(`target any has no evidence: any stands for ${ANY_TARGETS.join(", ")}; cite a rom: or ref: code, evidence of each of them, or say "any inferred from <basis>, not measured" in the note, or narrow the targets`);
+        else if (!c64uCovered()) e(`target any includes c64u, which has no evidence: ${c64uGeneral}`);
         continue;
       }
+      if (t === "c64u" && !c64uCovered()) { e(`target c64u has no evidence: ${c64uGeneral}`); continue; }
       if (general || built.has(t) || t === "bridge" || observed(t)) continue;
       e(`target ${t} has no evidence: no cited ledger row of ${t}, no issue:<n>@${t} code, ${t} is not the checked target with a ledger row or legacy:<date> of the same date, and there is no rom: or ref: code and no src: or git: code of a source that builds ${t} (sources.md); narrow the targets or cite evidence of ${t}`);
     }
@@ -757,6 +856,7 @@ export function checkRegistryRow(row, file, ctx) {
   if (row.method === "emulator" && ctx.ledgerByTs) {
     for (const t of new Set(targets)) {
       if (t === "vice" || t === "bridge" || inferred(t)) continue;
+      if ((t === "c64u" || t === "any") && !c64uCovered()) { e(`target ${t} of an emulator row${t === "any" ? " includes c64u, which" : ""} has no evidence: ${c64uGeneral}`); continue; }
       if (general || built.has(t) || observed(t)) continue;
       e(`target ${t} of an emulator row has no evidence: VICE observes vice; cite a rom:, ref: or src: code or an observation of ${t}, narrow the targets, or say "${t} inferred from <basis>, not measured" in the note`);
     }
@@ -830,6 +930,8 @@ export function runCheck(ctx) {
   const sources = parseSources(ctx.sourcesText ?? "");
   const ledgerByTs = ctx.ledgerRows ? new Map(ctx.ledgerRows.map((r) => [r.ts, r])) : undefined;
   const full = { ...ctx, sources, ledgerByTs };
+  for (const m of ctx.gitErrors ?? []) errors.push(err("evidence/ledger.jsonl", 1, m));
+  for (const p of ctx.untrackedMd ?? []) errors.push(err(p, 1, "not tracked by git, so CI does not check it; git add it (and list it in the inventory) or remove it"));
   const inv = ctx.inventory ? parseTsv(ctx.inventory.text) : { header: [], rows: [] };
   const invFile = ctx.inventory?.path ?? "doc/knowledge/inventory.tsv";
   const invByPath = new Map();
@@ -947,7 +1049,10 @@ export function runCheck(ctx) {
       const notCi = p.startsWith("scripts/hil/") ? "HIL case, run by hand"
         // A bare t.skip() passes by skipping in every CI step, the VICE step included (review cycle 4, finding 1).
         : t.skips ? "the test calls a bare t.skip() or returns early by `if (!x) return;` without a gate helper, so it can pass without its oracle (use skipOrFail or gateRom)"
-        : ctx.ciViceTests && (t.vice || fileGated) && !ctx.ciViceTests.has(p) ? "VICE experiment that the CI VICE step does not run" : "";
+        : ctx.ciViceTests && (t.vice || fileGated) && !ctx.ciViceTests.has(p) ? "VICE experiment that the CI VICE step does not run"
+        // Review cycle 7, finding 4: gateRom and skipOrFail skip outside KNOWLEDGE_VICE=1, so a test that calls one is
+        // protected only when the CI VICE step runs its file.
+        : ctx.ciViceTests && t.gated && !ctx.ciViceTests.has(p) ? "the test calls gateRom or skipOrFail, which skip outside KNOWLEDGE_VICE=1, and the CI VICE step does not run its file" : "";
       (testRefs.get(t.id) ?? testRefs.set(t.id, []).get(t.id)).push({ file: p, line: t.line, title: t.title, ci: !notCi, ...(notCi ? { notCi } : {}) });
     }
     const seen = new Set();
@@ -1035,6 +1140,16 @@ export function ledgerAppendOnly(baseRows, headRows) {
   return errors;
 }
 
+/**
+ * Rows that head adds to the base whose code blobs are not in the head tree (review cycle 7, finding 10): after a squash
+ * merge only that tree reaches main, so their ledger: citations would fail there. headBlobs: the blob ids of
+ * `git ls-tree -r HEAD`. Returns [{ ts, files }].
+ */
+export function squashUnsafeRows(baseRows, headRows, headBlobs) {
+  return headRows.slice(baseRows.length).map((r) => ({ ts: r.ts, files: Object.entries(r.code && typeof r.code === "object" ? r.code : {}).filter(([, b]) => !headBlobs.has(b)).map(([f]) => f) }))
+    .filter((x) => x.files.length);
+}
+
 // ---------- status ----------
 const parseDay = (s) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
 
@@ -1101,8 +1216,30 @@ export function computeStatus(ctx, model, opts = {}) {
     const contradictions = ledger.filter((r) => r.verdicts?.[row.id] === "fail" && !named.has(r.ts) && runOfRowTargets(row.targets, r, pinned1541U))
       .filter((r) => { const p = newestOf(ledgerTarget(r)); return !p || Date.parse(r.ts) > Date.parse(p.ts); })
       .map((r) => `newer run fails: ${r.ts} (${ledgerTarget(r)}${r.case ? `, ${r.case}` : ""}); find out whether the document, the firmware or the case is wrong`);
-    // Review cycle 6, M2: a failed run with the same code and build as a cited pass row, whatever its time, unless named.
-    for (const { fail, pass } of unexplainedFlips(row.id, citedPass, ledger, row.note)) contradictions.push(`run ${fail.ts} (${ledgerTarget(fail)}, ${fail.case}) failed with the same code and build as the cited pass ${pass.ts}; name it and its cause in the note`);
+    // Review cycle 6, M2: a failed run with the same code and build as a cited pass row, whatever its time. Review cycle 7,
+    // finding 1: a note that names the run explains it for knowledge:check, but the cited pass still ran the code that
+    // failed, so the row stays listed until a pass of other code (a fixed case) is cited.
+    for (const { fail, pass, named: n } of unexplainedFlips(row.id, citedPass, ledger, row.note, { includeNamed: true })) {
+      contradictions.push(n ? `run ${fail.ts} (${ledgerTarget(fail)}, ${fail.case}) failed with the same code and build as the cited pass ${pass.ts}; the note names it, but the cited pass ran the code that failed, so rerun with the cause removed and cite that row`
+        : `run ${fail.ts} (${ledgerTarget(fail)}, ${fail.case}) failed with the same code and build as the cited pass ${pass.ts}; name it and its cause in the note`);
+    }
+    // Review cycle 7, finding 1: a cited pass that ran a case file other than the one at HEAD measured with code that has
+    // since changed (ctx.hilCaseBlobs: case file -> blob at HEAD).
+    if (ctx.hilCaseBlobs) {
+      for (const r of citedPass) {
+        const cf = caseFile(r);
+        const head = cf ? ctx.hilCaseBlobs.get(cf) : undefined;
+        if (head && r.code?.[cf] && r.code[cf] !== head) contradictions.push(`cited pass ${r.ts} (${ledgerTarget(r)}, ${r.case}) ran ${cf} at blob ${String(r.code[cf]).slice(0, 8)}, HEAD has ${head.slice(0, 8)}; rerun the case and cite the new row`);
+      }
+    }
+    // Review cycle 7, finding 2: in a source or test row, a target observed only through an issue report has no ledger row.
+    if (row.method !== "physical") {
+      for (const t of new Set(rowTargets)) {
+        if (["any", "bridge"].includes(t) || passTargets.has(t) || new RegExp(`\\b${t} inferred\\b`, "i").test(row.note ?? "")) continue;
+        if (codes.some((c) => c.startsWith("issue:") && c.endsWith(`@${t}`)) && !codes.some((c) => legacyRef(c)?.ts && ledgerTarget(byTs.get(legacyRef(c).ts)) === t))
+          contradictions.push(`${t} is observed only in an issue report (an issue report is not a ledger row); re-measure and record a ledger row`);
+      }
+    }
     if (row.method !== "physical") {
       const reasons = [legacyReason, ...contradictions].filter(Boolean);
       if (reasons.length) stale.push({ id: row.id, target: row.targets, reasons });
@@ -1427,6 +1564,14 @@ export function ledgerCodeFacts(rows) {
   } catch { return undefined; }
 }
 
+/** Case file -> blob id at HEAD for scripts/hil/knowledge/cases (review cycle 7, finding 1), or undefined without git. */
+export function headCaseBlobs(cwd = REPO) {
+  try {
+    const out = execFileSync("git", ["ls-tree", "HEAD", "scripts/hil/knowledge/cases/"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return new Map(out.split("\n").filter(Boolean).map((l) => { const [meta, f] = l.split("\t"); return [f, meta.split(" ")[2]]; }));
+  } catch { return undefined; }
+}
+
 /** "<target>@<date>" of every recorded bench result file (data/ultimate/bench/results/*.json: date and firmware.product). */
 export function benchRecords(dir = path.join(REPO, "data/ultimate/bench/results")) {
   const out = new Set();
@@ -1539,19 +1684,28 @@ export function localSourceReader(sourcesText, { sidwaveDir = path.join(REPO, "n
 export async function loadContext({ withUris = true, withRag = true } = {}) {
   const ragFiles = RAG_INDEXES.map((i) => path.join(REPO, "data", `embeddings_${i}.json`)).filter((f) => fs.existsSync(f));
   const ragSources = new Set(ragFiles.flatMap((f) => JSON.parse(fs.readFileSync(f, "utf8")).records.map((r) => r.sourcePath)));
-  const md = [...new Set([...git(["ls-files", "*.md"]), ...git(["ls-files", "--others", "--exclude-standard", "*.md"])])].filter((p) => fs.existsSync(path.join(REPO, p)));
+  // Review cycle 7, finding 12: only tracked files are what CI checks. An untracked Markdown file is reported, not scanned,
+  // and an untracked test is not counted as CI protection.
+  const md = git(["ls-files", "*.md"]).filter((p) => fs.existsSync(path.join(REPO, p)));
+  const untrackedMd = git(["ls-files", "--others", "--exclude-standard", "*.md"]);
   const regDir = "doc/knowledge/assertions";
   const ledgerRows = fs.existsSync(path.join(REPO, "evidence/ledger.jsonl")) ? rd("evidence/ledger.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   const missingBlobs = gitMissingObjects(ledgerRows.flatMap((r) => (r.code && typeof r.code === "object" ? Object.values(r.code) : [])));
   const ledgerCode = ledgerCodeFacts(ledgerRows);
-  const tracked = [...git(["ls-files", "test", "scripts/hil/knowledge"]), ...git(["ls-files", "--others", "--exclude-standard", "test", "scripts/hil/knowledge"])];
+  // Review cycle 7, finding 8: without these facts the reachability and revision checks would be skipped silently.
+  const withCode = ledgerRows.some((r) => r.code && typeof r.code === "object" && Object.keys(r.code).length);
+  const gitErrors = withCode ? [
+    ...(missingBlobs === undefined ? ["git rev-list --objects HEAD failed, so the reachability of the ledger code blobs is not checked; run the check in a full clone with git available"] : []),
+    ...(ledgerCode === undefined ? ["git cat-file failed, so the revision and case IDs of the ledger code are not checked; run the check in a full clone with git available"] : []),
+  ] : [];
+  const tracked = git(["ls-files", "test", "scripts/hil/knowledge"]);
   const testPaths = [...new Set(tracked)].filter((p) => (/^test\/.*\.test\.[a-z]+$/.test(p) || p.startsWith("scripts/hil/knowledge/")) && !CHECKER_FIXTURE_TESTS.has(p) && fs.existsSync(path.join(REPO, p)));
   return {
-    mdFiles: Object.fromEntries(md.map((p) => [p, rd(p)])),
+    mdFiles: Object.fromEntries(md.map((p) => [p, rd(p)])), untrackedMd,
     inventory: fs.existsSync(path.join(REPO, "doc/knowledge/inventory.tsv")) ? { path: "doc/knowledge/inventory.tsv", text: rd("doc/knowledge/inventory.tsv") } : null,
     registry: walk(regDir).filter((p) => p.endsWith(".tsv")).sort().map((p) => ({ path: p, text: rd(p) })),
     sourcesText: rd("doc/knowledge/sources.md"),
-    ledgerRows, ledgerTs: new Set(ledgerRows.map((r) => r.ts)), missingBlobs, ledgerCode, deviceRecords: benchRecords(),
+    ledgerRows, ledgerTs: new Set(ledgerRows.map((r) => r.ts)), missingBlobs, ledgerCode, gitErrors, deviceRecords: benchRecords(), hilCaseBlobs: headCaseBlobs(),
     hilCases: new Set(walk("scripts/hil/knowledge/cases").map((p) => path.basename(p).replace(/\.[^.]+$/, ""))),
     hilCaseAssertions: new Map(walk("scripts/hil/knowledge/cases").filter((p) => p.endsWith(".mjs")).map((p) => [path.basename(p, ".mjs"), caseAssertionIds(rd(p))])),
     ciViceTests: fs.existsSync(path.join(REPO, ".github/workflows/build-and-test.yaml")) ? ciViceTestsFromWorkflow(rd(".github/workflows/build-and-test.yaml")) : undefined,
@@ -1616,8 +1770,16 @@ export async function main(argv) {
     let baseText;
     try { baseText = execFileSync("git", ["show", `${base}:evidence/ledger.jsonl`], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
     catch (e) { console.error(`cannot read evidence/ledger.jsonl at ${base}: ${String(e.stderr ?? e.message).trim()}`); return 1; }
-    const errs = ledgerAppendOnly(parse(baseText), parse(rd("evidence/ledger.jsonl")));
+    const headRows = parse(rd("evidence/ledger.jsonl"));
+    const errs = ledgerAppendOnly(parse(baseText), headRows);
     for (const e of errs) console.error(`evidence/ledger.jsonl: ${e}`);
+    // Rows whose code a squash merge would drop: a warning on the pull request, since the remedy is the merge method.
+    const headBlobs = new Set(git(["ls-tree", "-r", "HEAD"]).map((l) => l.split(/\s+/)[2]));
+    const unsafe = squashUnsafeRows(parse(baseText), headRows, headBlobs);
+    if (unsafe.length) {
+      const msg = `${unsafe.length} new ledger row(s) ran code that is not in the head tree (first: ${unsafe[0].ts}, ${unsafe[0].files.join(", ")}); merge this pull request with a merge commit, not a squash merge, or the ledger: citations of these rows fail on main`;
+      console.log(process.env.GITHUB_ACTIONS ? `::warning file=evidence/ledger.jsonl::${msg}` : `warning: ${msg}`);
+    }
     console.log(errs.length ? `ledger check found ${errs.length} problem(s) against ${base}` : `evidence/ledger.jsonl only appends to ${base}`);
     return errs.length ? 1 : 0;
   }

@@ -465,6 +465,8 @@ knowledgeTest(["BAS-063"], "upload_run_basic tokenization expands only '?', no S
   const body = (src) => [...basicToPrg(src)].slice(6, -3); // after load address, link, line number; before NUL and end link
   assert.deepEqual(body("10 ?1"), [0x99, 0x31], "? is PRINT");
   assert.deepEqual(body("10 GO20"), [0xcb, 0x32, 0x30], "gO is the full keyword GO ($CB), not GOTO ($89)");
+  assert.deepEqual(body("10 gO20"), [0xcb, 0x32, 0x30], "lower-case gO is folded to the keyword GO ($CB), as the document says");
+  assert.deepEqual(body("10 sT=1"), [0x53, 0x54, 0xb2, 0x31], "lower-case sT is the variable ST (no keyword), as the document says");
   assert.deepEqual(body("10 PO53280,1").slice(0, 2), [0x50, 0x4f], "pO is not POKE ($97) here");
   const long = `10 PRINT "${"A".repeat(120)}"`;
   assert.equal(body(long).length, 1 + 1 + 1 + 120 + 1, "PRINT token, space, and the 122-character string stored whole in a 135-character source line");
@@ -481,7 +483,7 @@ knowledgeTest(["BAS-064"], "BASIC V2 has no MID$ assignment statement: MID$ is a
 
 // Oracle: the BASIC ROM bytes. LNKPRG ($A533-$A55F) never stores to VARTAB ($2D/$2E); CLR ($A65E) copies VARTAB into
 // ARYTAB and STREND; KERNAL LOAD sets VARTAB itself ($E1A5, STX $2D / STY $2E). So an installed program needs VARTAB set.
-knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requires setting VARTAB first", async (t) => {
+knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requires setting VARTAB first, and CLR returns at once when Z=0", async (t) => {
   const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const doc = read(DOCS.basicRom);
   const row = doc.split(/\r?\n/).find((l) => l.startsWith("| Install tokenized program"));
@@ -493,12 +495,36 @@ knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requi
   const lnk = [...bas.subarray(0xa533 - 0xa000, 0xa560 - 0xa000)];
   for (let i = 0; i < lnk.length - 1; i++) assert.ok(!([0x85, 0x86, 0x84].includes(lnk[i]) && (lnk[i + 1] === 0x2d || lnk[i + 1] === 0x2e)), `LNKPRG stores to VARTAB at +${i}`);
   assert.equal(lnk[lnk.length - 1], 0x60, "LNKPRG ends with RTS at $A55F");
+  assert.deepEqual([...bas.subarray(0xa65e - 0xa000, 0xa65e - 0xa000 + 5)], [0xd0, 0x2d, 0x20, 0xe7, 0xff], "CLR starts with BNE $A68D / JSR CLALL");
+  assert.equal(bas[0xa68d - 0xa000], 0x60, "$A68D is an RTS: CLR does nothing when Z=0 on entry");
+  assert.equal(bas[0xa660 - 0xa000], 0x20, "$A660 is the JSR CLALL after the test");
+  for (const rowStart of ["| `$A65E`", "| `$9C` | CLR", "| Reserve high RAM"]) {
+    const r = doc.split(/\r?\n/).find((l) => l.startsWith(rowStart));
+    assert.ok(r && /\$A660|LDA #0|Z=/.test(r), `${rowStart} row must state the Z precondition of CLR`);
+  }
   const clr = [...bas.subarray(0xa65e - 0xa000, 0xa65e - 0xa000 + 40)].join();
   assert.ok(clr.includes([0xa5, 0x2d, 0xa4, 0x2e, 0x85, 0x2f, 0x84, 0x30, 0x85, 0x31, 0x84, 0x32].join()), "CLR copies VARTAB to ARYTAB and STREND");
   const ld = [...k3rom.subarray(0xe1a5 - 0xe000, 0xe1a5 - 0xe000 + 12)].join();
   assert.ok(ld.includes([0x86, 0x2d, 0x84, 0x2e].join()), "KERNAL LOAD stores X/Y to VARTAB");
   // negative: a recipe without VARTAB is rejected by the first check
   assert.ok(!/VARTAB/.test("Write at `TXTTAB`, final next pointer `$0000`, `JSR $A533`, `JSR $A65E`."));
+});
+
+// Oracle: KERNAL-03 CLALL at $F32F: it zeroes the open-file count ($98) and resets the channels; it never reaches CLOSE ($F642).
+knowledgeTest(["BAS-072"], "CLR forgets open files without closing them (CLALL ROM bytes)", async (t) => {
+  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+  const spec = read(DOCS.basicSpec);
+  const line = spec.split(/\r?\n/).find((l) => l.includes("A:BAS-072")) ?? "";
+  assert.ok(/forgets all open files without closing them/.test(line) && !/, closes files/.test(line), "the CLR sentence says CLR does not close files");
+  const dir = findRomDir();
+  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
+  const k3 = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const clall = [...k3.subarray(0xf32f - 0xe000, 0xf32f - 0xe000 + 27)];
+  assert.deepEqual(clall, [0xa9, 0x00, 0x85, 0x98, 0xa2, 0x03, 0xe4, 0x9a, 0xb0, 0x03, 0x20, 0xfe, 0xed, 0xe4, 0x99, 0xb0, 0x03, 0x20, 0xef, 0xed, 0x86, 0x9a, 0xa9, 0x00, 0x85, 0x99, 0x60]);
+  // no JSR to CLOSE ($F642) or to UNLISTEN/UNTALK of a file inside CLALL; only the channel UNLISTEN/UNTALK ($EDFE, $EDEF) of CLRCHN
+  for (let i = 0; i + 2 < clall.length; i++) if (clall[i] === 0x20) assert.ok(clall[i + 1] === 0xfe || clall[i + 1] === 0xef, `JSR $${clall[i + 2].toString(16)}${clall[i + 1].toString(16)} in CLALL`);
+  assert.ok(![...k3.subarray(0xf32f - 0xe000, 0xf32f - 0xe000 + 27)].some((b, i, a) => b === 0x20 && a[i + 1] === 0x42 && a[i + 2] === 0xf6), "CLALL does not call CLOSE");
+  assert.ok(!/, closes files/.test(spec.replace(line, "")) , "no other place says CLR closes files");
 });
 
 // Oracle: the KERNAL-03 ROM bytes. $E10C, $E112, $E118, $E11E and $E124 are `JSR $FFxx / BCS $E0F9 / RTS` wrappers;
@@ -508,6 +534,8 @@ export function checkIoWrapperRows(text, rom) {
   const rowOf = (a) => text.split(/\r?\n/).find((l) => l.startsWith(`| \`$${a}`));
   const err = rowOf("E0F9") ?? "";
   if (/I\/O bridge|CHKIN\/CHKOUT/.test(err) || !/error handler/.test(err)) problems.push("$E0F9 row must describe the KERNAL-error handler");
+  if (!/clears the variables and string heap as CLR does \(`JMP \$A663`/.test(err)) problems.push("$E0F9 row must say that A=$F0 continues into the CLR body at $A663");
+  if (rom && ![...rom.subarray(0xe0f9 - 0xe000, 0xe0f9 - 0xe000 + 11)].every((v, i) => v === [0xc9, 0xf0, 0xd0, 0x07, 0x84, 0x38, 0x86, 0x37, 0x4c, 0x63, 0xa6][i])) problems.push("$E0F9 bytes are not CMP #$F0 / BNE / STY $38 / STX $37 / JMP $A663");
   const wrap = rowOf("E10C") ?? "";
   if (!/CHROUT.*CHRIN.*CHKOUT.*CHKIN.*GETIN/.test(wrap)) problems.push("$E10C row must list the five wrappers in ROM order");
   if (rom) {
@@ -581,10 +609,11 @@ export function checkKeywordNames(pitfalls, spec, rom) {
   }
   return problems;
 }
-knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; LET, REM and DATA run silently, PRINT too; END, NEW and RUN fail", async () => {
+knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; LET, REM and DATA run silently, PRINT too; END, NEW and RUN fail", async (t) => {
   const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const dir = findRomDir();
-  const rom = dir ? fs.readFileSync(`${dir}/basic-901226-01.bin`) : null;
+  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
+  const rom = fs.readFileSync(`${dir}/basic-901226-01.bin`);
   const pitfalls = read(DOCS.pitfalls), spec = read(DOCS.basicSpec);
   assert.deepEqual(checkKeywordNames(pitfalls, spec, rom), []);
   assert.deepEqual(crunchName("REMAINING"), ["REM", "raw:AINING"]);
@@ -593,7 +622,7 @@ knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the ke
   assert.ok(checkKeywordNames(pitfalls, spec.replace("It usually gives `?SYNTAX ERROR`", "It gives `?SYNTAX ERROR`"), rom).length > 0, "the old blanket claim");
   assert.ok(crunchName("RUNNING")[0] === "RUN", "RUNNING also starts with RUN");
   assert.ok(checkKeywordNames(pitfalls.replace("`ENDING=1` and `NEWS=1` give", "`ENDING=1` ends the program, `NEWS=1` gives"), spec, rom).length > 0, "the old ENDING claim");
-  if (rom) { const bad = Buffer.from(rom); bad[0xa831 - 0xa000 + 1] = 0xea; assert.ok(checkKeywordNames(pitfalls, spec, bad).length > 0, "a changed END entry"); }
+  { const bad = Buffer.from(rom); bad[0xa831 - 0xa000 + 1] = 0xea; assert.ok(checkKeywordNames(pitfalls, spec, bad).length > 0, "a changed END entry"); }
   assert.ok(checkKeywordNames(pitfalls.replaceAll("`NEWS", "`SNEW"), spec, rom).length > 0, "a wrong name claim");
 });
 
@@ -617,16 +646,17 @@ export function checkOpenAbsentDevice(text, kernal, basic) {
   }
   return problems;
 }
-knowledgeTest(["BAS-068"], "OPEN with a file name on an absent serial device ends the program; OPEN without a name never touches the bus (ROM bytes)", async () => {
+knowledgeTest(["BAS-068"], "OPEN with a file name on an absent serial device ends the program; OPEN without a name never touches the bus (ROM bytes)", async (t) => {
   const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const dir = findRomDir();
-  const kernal = dir ? fs.readFileSync(`${dir}/kernal-901227-03.bin`) : null;
-  const basic = dir ? fs.readFileSync(`${dir}/kernal-901227-03.bin`) : null; // $E000-$FFFF holds BASIC OPEN ($E1BE) and the KERNAL
+  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
+  const kernal = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const basic = kernal; // $E000-$FFFF holds BASIC OPEN ($E1BE) and the KERNAL
   const text = read(DOCS.pitfalls);
   assert.deepEqual(checkOpenAbsentDevice(text, kernal, basic), []);
   assert.ok(checkOpenAbsentDevice(text.replace("ends the program with", "sets ST and continues with"), kernal, basic).length > 0, "wrong behaviour claim");
   assert.ok(checkOpenAbsentDevice(`${text}\nOpen the command channel and test \`ST\` afterwards.`, kernal, basic).length > 0, "the old ST advice");
-  if (kernal) {
+  {
     const broken = Buffer.from(kernal); broken[0xf3d5 - 0xe000 + 7] = 0xd0; // BEQ -> BNE on the file-name-length test
     assert.ok(checkOpenAbsentDevice(text, broken, basic).length > 0, "a changed ROM byte");
   }

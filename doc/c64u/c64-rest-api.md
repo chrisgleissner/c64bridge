@@ -36,7 +36,7 @@ The sections below follow the order and wording of the RST reference, with the a
 | GET | `/v1/info` | – | Returns basic information about the Ultimate device. Available from firmware 3.12. | <!-- A:REST-021 -->
 | GET | `/v1/help` | `command` | Returns a fixed HTML page; the value of `command` is not used. | <!-- A:REST-022 -->
 
-`/v1/info` carries `product`, `firmware_version`, `git_commit_hash`, `fpga_version`, `core_version` (Ultimate 64 class only), `hostname`, `unique_id` (left out when the device has none) and `ethernet_mac` and `wifi_mac` (each left out when the device has no such interface). <!-- A:REST-023 -->
+`/v1/info` carries `product`, `firmware_version`, `git_commit_hash`, `fpga_version`, `core_version` (Ultimate 64 class only), `hostname`, `unique_id` (left out when the device has none) and `ethernet_mac` and `wifi_mac` (each left out when the device has no such interface, or when that interface has not started yet and its address still reads as zero, so a missing `wifi_mac` does not show that the device has no Wi-Fi). <!-- A:REST-023 -->
 `git_commit_hash`, `ethernet_mac` and `wifi_mac` are present in tag `v3.15a`; earlier releases were not checked. <!-- A:REST-024 -->
 
 Example for `/v1/version`:
@@ -171,10 +171,10 @@ Example for `/v1/configs/drive%20a*/*bus*`:
 | PUT | `/v1/machine:reboot` | – | Restarts the machine and re-initialises the cartridge configuration. | <!-- A:REST-071 -->
 | PUT | `/v1/machine:pause` | – | Pulls the DMA line low at a safe moment, stopping the CPU while timers continue. | <!-- A:REST-072 -->
 | PUT | `/v1/machine:resume` | – | Releases the DMA line so the CPU resumes execution. Calling it on a machine that is not paused is not an error. | <!-- A:REST-073 -->
-| PUT | `/v1/machine:poweroff` | – | Powers off the machine. Ultimate 64 class only: a cartridge answers 501. Responses are not guaranteed, and no REST call turns the machine back on. Not verified on the C64 Ultimate. Power returns only at the outlet; the C64 Ultimate and the Ultimate 64 Elite II then start by themselves only when `Power On After Power Loss` (U64 Specific Settings, default `Off`) is `On`, because `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured). | <!-- A:REST-074 A:TOOL-069 -->
+| PUT | `/v1/machine:poweroff` | – | Powers off the machine. Ultimate 64 class only: a cartridge answers 501. Responses are not guaranteed, and no REST call turns the machine back on. Not verified on the C64 Ultimate. On the Ultimate 64 Elite II the power switch turns the machine on again, and so does a Wake-on-LAN magic packet for `wifi_mac` when `Wake On Wi-Fi` (U64 Specific Settings, default `Disabled`) is `Enabled` (public source; not verified on the C64 Ultimate). A cut and restore of outlet power starts the C64 Ultimate and the Ultimate 64 Elite II only when `Power On After Power Loss` (U64 Specific Settings, default `Off`) is `On`, because `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured). | <!-- A:REST-074 A:ULT-184 A:ULT-185 A:TOOL-069 -->
 | PUT | `/v1/machine:menu_button` | – | Toggles the Ultimate menu just like the physical button. | <!-- A:REST-075 -->
 | GET | `/v1/machine:menu_screen` | – | Returns the menu screen as exactly 2000 bytes (1000 character bytes for 40 x 25 cells, then 1000 colour bytes) while a menu is on screen, and 404 otherwise. | <!-- A:REST-076 -->
-| PUT | `/v1/machine:writemem` | `address`, `data` | Writes data to C64 memory through DMA using the currently selected memory map. Writing to 6510 I/O registers is not possible (official guide; not verified). Up to 128 bytes are written; the write may not pass `$FFFF`. | <!-- A:REST-077 -->
+| PUT | `/v1/machine:writemem` | `address`, `data` | Writes data to C64 memory through DMA using the currently selected memory map. The official guide says that a write to the 6510 I/O registers (`$0000`, `$0001`) is not possible; whether such a write reaches the CPU port is not verified. Up to 128 bytes are written; the write may not pass `$FFFF`. | <!-- A:REST-077 -->
 | POST | `/v1/machine:writemem` | `address` | Writes attached binary data (up to 65,536 bytes) starting at the supplied address. The data must not wrap beyond `$FFFF`. | <!-- A:REST-078 -->
 | GET | `/v1/machine:readmem` | `address`, `[length]` | Performs a DMA read and returns binary data. The length is 1 to 65,536; the default length is 256 bytes. The read may not pass `$FFFF`. | <!-- A:REST-079 -->
 | GET | `/v1/machine:debugreg` | – | Reads `$D7FF` and returns the value field in hexadecimal. Ultimate 64 family (U64, Elite, Elite II, C64U; 200 measured on the C64U 1.2.1). | <!-- A:REST-080 -->
@@ -197,6 +197,9 @@ PUT /v1/machine:writemem?address=D020&data=0504
 
 This sequence writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
 `address` and `data` are hexadecimal, two characters per byte; the write is decoded through the bank configuration in force, so a write to `$D020` reaches the VIC register only while I/O is mapped in. <!-- A:REST-086 -->
+Measured on the C64U 1.2.1 and the U64 `ea0ec543`, 2026-12-04: `PUT machine:writemem?address=0001&data=37` answered 200 `0001-0001`, and `GET machine:readmem?address=0000&length=2` returned `00 37`. `$37` is the value `$0001` already held, so this does not show whether the write reached the CPU port. <!-- A:REST-136 -->
+The KERNAL reset writes `$2F` to the direction register at `$0000`. <!-- A:MEM-001 -->
+So the `00` at `$0000` suggests that `readmem` returns RAM there rather than the direction register; not verified. <!-- A:REST-137 -->
 
 ### Floppy Drives
 

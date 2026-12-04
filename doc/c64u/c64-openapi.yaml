@@ -21,6 +21,13 @@ info:
     501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
     `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
     firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
+
+    The response lists are not complete. They include the statuses that the
+    C64 Ultimate 1.2.1 and the Ultimate 64 build ea0ec543 returned for the
+    recorded requests to the paths listed here, for example 404 for an
+    unknown configuration category and 400 for an invalid drive, but not every
+    error that the firmware source can return. `doc/c64u/c64-rest-api.md`
+    lists the measured error statuses and texts.
 servers:
   - url: http://u64
     description: An Ultimate of the U64 family or a C64 Ultimate reachable under the host name u64
@@ -796,6 +803,8 @@ paths:
                 $ref: "#/components/schemas/ConfigCategoryResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/configs/{category}/{item}:
     get:
       tags: [Configuration]
@@ -813,6 +822,8 @@ paths:
                 $ref: "#/components/schemas/ConfigCategoryResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     put:
       tags: [Configuration]
       operationId: updateConfigItem
@@ -876,6 +887,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/configs:save_to_flash:
@@ -906,6 +919,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/configs:reset_to_default:
@@ -932,6 +947,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/machine:reset:
@@ -1247,6 +1264,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:remove:
@@ -1259,6 +1278,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:on:
@@ -1271,6 +1292,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:off:
@@ -1283,6 +1306,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:unlink:
@@ -1295,6 +1320,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:load_rom:
@@ -1308,6 +1335,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
     post:
@@ -1321,6 +1350,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
         "412":

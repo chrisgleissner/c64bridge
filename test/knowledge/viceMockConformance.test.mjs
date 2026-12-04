@@ -366,6 +366,34 @@ test("mock scans the rest of a dropped frame for the next STX, as VICE 3.10 does
   });
 });
 
+test("mock consumes only STX, version and length of a frame with an invalid API version, also when the length bytes contain STX (monitor_binary.c:1913-1938)", async () => {
+  await withMock(async (m) => {
+    // Body length 0x0102 (258): its bytes 02 01 look like a frame start to a scanner that drops one byte only.
+    // The oracle is the source read: VICE reads STX, 5 more header bytes, sees the invalid version and continues scanning after those 6 bytes.
+    const dropped = [0x02, 0x03, 0x02, 0x01, 0x00, 0x00, 0x55, 0, 0, 0, 0x81, ...new Array(258).fill(0)];
+    m.socket.write(Buffer.from([...dropped.slice(0, 6)]));
+    m.socket.write(Buffer.from(dropped.slice(6)));
+    m.send(0x81, [], { id: 0x77 });
+    const reply = await m.waitFor((f) => f.id === 0x77, 3000);
+    assert.equal(reply.type, 0x81);
+    assert.ok(!m.frames.some((f) => f.id === 0x55));
+  });
+});
+
+test("mock Dump answers CMD_FAILURE when the snapshot cannot be written, as mon_write_snapshot failing does (monitor_binary.c:876-880)", async () => {
+  await withMock(async (m) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mock-dump-"));
+    try {
+      const missing = text(path.join(dir, "no-such-dir", "a.vsf"));
+      assert.equal((await m.call(0x41, [0, 0, missing.length, ...missing])).err, ERR("CMD_FAILURE"));
+      const good = path.join(dir, "a.vsf");
+      const name = text(good);
+      assert.equal((await m.call(0x41, [0, 0, name.length, ...name])).err, 0);
+      assert.ok(fs.existsSync(good), "a file exists after a successful Dump");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 // Oracles below: VICE 3.10 monitor.c:1335-1353 and machine.c:171-213 (only a power cycle runs mem_powerup), ram.c:50-52 and :296-308
 // (default pattern: 128 bytes of $FF, then 128 bytes of $00), autostart.c:1541 (reboot_for_autostart power-cycles), monitor_binary.c:774 (!!body[0]).
 test("mock Reset keeps RAM except for a power cycle, which writes the VICE power-up pattern (monitor.c:1335, ram.c:50)", async () => {

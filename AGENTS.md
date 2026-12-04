@@ -208,7 +208,7 @@ Native task handles live in memory only and do not survive a restart. Every task
 
 Use ListResources to discover built-in knowledge, then read specific URIs to enrich context before coding:
 
-- `c64://gamedev/index` — start here for any C64 game request (modern Ultimate by default, or stock C64); it lists which of `c64://gamedev/{architecture,techniques,toolchain}` and `c64://ultimate/{hardware,uci,reu,upic,networking,streaming}` to read
+- `c64://gamedev/index` — start here for any C64 game request (modern Ultimate by default, or stock C64); it lists which of `c64://gamedev/{genres,architecture,techniques,toolchain}` and `c64://ultimate/{hardware,uci,reu,upic,networking,streaming}` to read
 - `c64://gamedev/test-hook` — test-hook contract and include for `c64_test` scenarios
 - `c64://basic/spec` — BASIC v2 tokens, syntax, device I/O
 - `c64://basic/rom-routines` — BASIC ROM routines, parser/evaluator helpers, numeric/string machinery
@@ -237,7 +237,7 @@ For execution details, follow the matching skill rather than duplicating tool st
 
 - Some tools affect device state (power, reboot, drive ops). Use deliberately.
 - Every operation has an effect (`read`, `write`, `destructive`). `C64BRIDGE_ACCESS=full|no-destructive|read-only` (default `full`) limits what may be called; a blocked call returns a validation error naming the operation, effect and mode. Do not try to work around a block; ask the user to change the variable. `c64://platform/status` shows the active mode. <!-- A:TOOL-068 -->
-- `poweroff` does not restore power by software. The machine returns only when power is restored at the outlet. On the C64 Ultimate and Ultimate 64 Elite II it then starts by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; its default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first; if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
+- `poweroff` does not restore power by software. The machine returns only through its power button, Wake On Wi-Fi (Ultimate 64 Elite II and C64 Ultimate, if enabled; not measured) or when power is restored at the outlet. On the C64 Ultimate and Ultimate 64 Elite II it then starts by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; its default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
 The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
 - Logs emit to stderr; stdout is reserved for the MCP protocol.
 

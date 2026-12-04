@@ -48,6 +48,9 @@ data/context/fast-paths.md	knowledge	resource	audited
 data/drive/drive-spec.md	knowledge	packaged	audited	
 data/gamedev/architecture.md	knowledge	resource	audited	
 data/gamedev/crash-record.md	knowledge	resource	audited	
+data/gamedev/genres-action.md	knowledge	resource	audited	
+data/gamedev/genres-world.md	knowledge	resource	audited	
+data/gamedev/genres.md	knowledge	resource	audited	
 data/gamedev/index.md	knowledge	resource	audited	
 data/gamedev/references.md	knowledge	resource	audited	
 data/gamedev/techniques.md	knowledge	resource	audited	
