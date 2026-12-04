@@ -6,7 +6,7 @@
   "gitCommitHash": "3811a3e2",
   "core": "1.50",
   "fpga": "126",
-  "recorded": "2026-12-04T00:36:04Z",
+  "recorded": "2026-12-04T10:22:18Z",
   "normaliser": "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
   "exclusions": {},
   "cases": {
@@ -801,6 +801,58 @@
             }
           },
           "errors": []
+        }
+      }
+    ],
+    "configs-wildcard-item": [
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/configs/c64*/command%20int*"
+        },
+        "status": 200,
+        "contentType": "application/json",
+        "json": {
+          "C64 and Cartridge Settings": {
+            "Command Interface": {
+              "values": [
+                "Disabled",
+                "Enabled"
+              ],
+              "default": "Disabled"
+            }
+          },
+          "errors": []
+        }
+      }
+    ],
+    "configs-put-unknown-category": [
+      {
+        "request": {
+          "method": "PUT",
+          "path": "/v1/configs/NoSuchCategory/Foo?value=1"
+        },
+        "status": 404,
+        "contentType": "application/json",
+        "json": {
+          "errors": [
+            "There is no config category that matches 'NoSuchCategory'"
+          ]
+        }
+      }
+    ],
+    "configs-put-unknown-item": [
+      {
+        "request": {
+          "method": "PUT",
+          "path": "/v1/configs/U64%20Specific%20Settings/NoSuchItem?value=1"
+        },
+        "status": 404,
+        "contentType": "application/json",
+        "json": {
+          "errors": [
+            "Item 'NoSuchItem' not found in this configuration category [U64 Specific Settings]."
+          ]
         }
       }
     ],
