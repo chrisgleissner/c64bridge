@@ -74,7 +74,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
   description: "Mount a disk image with optional verification and drive preparation.",
   properties: {
     drive: stringSchema({
-      description: "Drive identifier (for example drive8).",
+      description: "Drive (e.g. drive8).",
       minLength: 1,
     }),
     image: stringSchema({
@@ -86,15 +86,15 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       enum: ["d64", "g64", "d71", "g71", "d81"],
     })),
     attachmentMode: optionalSchema(stringSchema({
-      description: "How the image is attached. VICE supports readonly.",
+      description: "Attachment mode. VICE: readonly.",
       enum: ["readwrite", "readonly", "unlinked"],
     })),
     location: optionalSchema(stringSchema({
-      description: "device (default): Ultimate path. host: upload the image from the host (needs verify false; type from the extension).",
+      description: "Ultimate path by default. host uploads with verify=false and infers type from extension.",
       enum: ["device", "host"],
     })),
     driveMode: optionalSchema(stringSchema({
-      description: "Drive emulation mode to switch to during verification.",
+      description: "Drive emulation mode for verification.",
       enum: ["1541", "1571", "1581"],
     })),
     verify: booleanSchema({
@@ -260,7 +260,7 @@ const diskOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "mount",
       diskMountArgsSchema.jsonSchema as JsonSchema,
-      { description: "Mount a disk image, optionally verifying. On VICE, use attachmentMode readonly to protect the host image from guest writes." },
+      { description: "Mount disk. VICE attachmentMode=readonly enables drive write protection." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;

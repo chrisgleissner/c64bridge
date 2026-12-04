@@ -8,7 +8,8 @@ import path from "node:path";
 import { ViceBackend } from "../src/device.js";
 import { screenCodesToAscii } from "../src/petscii.js";
 import { delay } from "../src/vice/process.js";
-import { gateVice, VICE_DRIVE_ARGS, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { viceKnowledgeTest, VICE_DRIVE_ARGS, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { createLogger } from "./meta/helpers.mjs";
 
 const READONLY_RESOURCE = "AttachDevice8d0Readonly";
 
@@ -111,7 +112,7 @@ test("VICE mount of an empty disk succeeds and says there was nothing to load", 
   assert.match(result.details.note, /no program to load/);
 });
 
-test("TOOL-898b VICE mounts read-only and restores the previous write mode on the next default mount", async (t) => {
+test("[A:TOOL-898b] VICE mounts read-only and never reopens the old image for writes on a later mount", async (t) => {
   const first = diskImage(t);
   const next = diskImage(t);
   const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
@@ -124,11 +125,10 @@ test("TOOL-898b VICE mounts read-only and restores the previous write mode on th
   assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 1);
   await backend.driveMount("drive8", next);
   assert.deepEqual(calls[1], { filename: next, readonly: 1 });
-  assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 0);
+  assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 1);
 });
 
-test("TOOL-898b BASIC SAVE on a read-only VICE mount leaves the host image intact", async (t) => {
-  if (!gateVice(t, { display: true, tools: ["c1541"] })) return;
+viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the host image intact", { display: true, tools: ["c1541"] }, async (t) => {
   const host = "127.0.0.1";
   const port = await new Promise((resolve, reject) => {
     const socket = net.createServer().once("error", reject);
@@ -144,7 +144,9 @@ test("TOOL-898b BASIC SAVE on a read-only VICE mount leaves the host image intac
   }
 
   await withViceLock(async () => {
+    const { toolRegistry } = await import("../src/tools/registry/index.js");
     const backend = new ViceBackend({ host, port, args: [...VICE_DRIVE_ARGS] });
+    const ctx = { client: backend, platform: { id: "vice" }, rag: {}, logger: createLogger() };
     const save = async () => {
       await backend.feedKeyboard(Buffer.from('10 OPEN15,8,15:INPUT#15,E:PRINT"STATUS";E:CLOSE15\rSAVE"PROBE",8\rRUN\r'));
       const deadline = Date.now() + 8000;
@@ -158,19 +160,27 @@ test("TOOL-898b BASIC SAVE on a read-only VICE mount leaves the host image intac
       assert.fail(`BASIC did not print the drive status after SAVE: ${screen}`);
     };
     try {
-      const original = fs.readFileSync(protectedImage);
-      await backend.driveMount("drive8", protectedImage, { mode: "readonly" });
-      assert.equal(await save(), 26); // WRITE PROTECT ON
-      assert.deepEqual(fs.readFileSync(protectedImage), original);
-
       await backend.driveMount("drive8", writableImage);
       assert.equal(await save(), 0);
+
+      const original = fs.readFileSync(protectedImage);
       // Replacing the image flushes the emulated drive's buffered track writes.
-      await backend.driveMount("drive8", protectedImage, { mode: "readonly" });
+      const mounted = await toolRegistry.invoke("c64_disk", {
+        op: "mount", drive: "drive8", image: protectedImage, attachmentMode: "readonly",
+      }, ctx);
+      assert.equal(mounted.isError, undefined);
+      assert.equal(mounted.structuredContent.data.mode, "readonly");
+      assert.equal(await save(), 26); // WRITE PROTECT ON
+      assert.deepEqual(fs.readFileSync(protectedImage), original);
+      assert.match(execFileSync("c1541", [writableImage, "-list"], { encoding: "utf8" }), /"probe"\s+\*?prg/i);
+
+      const replacement = diskImage(t);
+      execFileSync("c1541", ["-format", "test,id", "d64", replacement]);
+      await backend.driveMount("drive8", replacement);
+      assert.equal(await save(), 26);
       assert.deepEqual(fs.readFileSync(protectedImage), original);
     } finally {
       await backend.poweroff();
     }
-    assert.match(execFileSync("c1541", [writableImage, "-list"], { encoding: "utf8" }), /"probe"\s+\*?prg/i);
   });
 });
