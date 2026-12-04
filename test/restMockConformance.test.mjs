@@ -230,6 +230,32 @@ function recordingContentProblems(fx, row) {
   return problems;
 }
 
+// #274: a fixture names the inputs of the case version that recorded it (restInputsSha256), and the ledger row of the
+// recording observed the same hash. The two recordings below were made before the case recorded inputsSha256; they are
+// excepted only for that recording time, so a re-recording without the hash fails.
+const RECORDED_BEFORE_INPUTS_SHA256 = { "c64u-1.2.1.json": "2026-12-04T11:44:57Z", "u64-ea0ec543.json": "2026-12-04T11:38:15Z" };
+function inputsProblems(fx, row) {
+  const recorded = fx.inputsSha256, observed = row.observed?.inputsSha256;
+  if (RECORDED_BEFORE_INPUTS_SHA256[fx.file] === fx.recorded) {
+    return recorded === undefined && observed === undefined ? [] : [`${fx.file}: listed as recorded before inputsSha256, but it or row ${row.ts} has one`];
+  }
+  if (!recorded || recorded !== observed) return [`${fx.file}: inputsSha256 ${recorded ?? "(none)"} differs from observed.inputsSha256 ${observed ?? "(none)"} of row ${row.ts}`];
+  return [];
+}
+
+test("REST fixtures: the fixture inputs hash is the one that its ledger row observed", () => {
+  const row = (inputsSha256) => ({ ts: "2026-12-05T10:00:00.000Z", observed: inputsSha256 ? { inputsSha256 } : {} });
+  const fx = { file: "c64u-1.2.1.json", recorded: "2026-12-05T10:00:00Z", inputsSha256: "a".repeat(64) };
+  assert.deepEqual(inputsProblems(fx, row("a".repeat(64))), []);
+  assert.match(inputsProblems(fx, row("b".repeat(64))).join(), /differs from observed.inputsSha256/);
+  assert.match(inputsProblems({ ...fx, inputsSha256: undefined }, row(undefined)).join(), /\(none\)/);
+  // The exception holds only for the listed recording time.
+  assert.deepEqual(inputsProblems({ file: "c64u-1.2.1.json", recorded: "2026-12-04T11:44:57Z" }, row(undefined)), []);
+  assert.match(inputsProblems({ file: "c64u-1.2.1.json", recorded: "2026-12-04T11:44:57Z" }, row("a".repeat(64))).join(), /listed as recorded before/);
+  const rows = fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  for (const f of fixtures) assert.deepEqual(inputsProblems(f, recordingRow(f, rows)), []);
+});
+
 test("REST fixtures: the historical U64 exclusion change applies only to the original ledger row", () => {
   const file = "u64-ea0ec543.json";
   const cases = { sample: [{ status: 200 }] };
