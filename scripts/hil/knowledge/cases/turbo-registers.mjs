@@ -123,6 +123,7 @@ const MANUAL_SPEED = " 8";
 export default {
   assertions: ["A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-050", "A:ULT-056", "A:ULT-179"],
   targets: ["u64", "c64u", "vice"],
+  needs: ["config:U64 Specific Settings"],
   description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
   timeoutMs: 240000,
   async run(ctx) {

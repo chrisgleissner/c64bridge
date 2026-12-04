@@ -177,7 +177,7 @@ unlike `rom-facts.json`, which CI re-derives from the ROM images.
 ## 6. Physical verification
 
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
-`npm run hil:knowledge -- --target u64 --host <address> [--case <name>]`. The
+`npm run hil:knowledge -- --target u64|c64u|u2|vice --host <address> [--case <name>]`. The
 runner reads `/v1/info` first and stops before any write unless the product is
 the one `--target` names; it sends the network password of the C64 Bridge
 configuration (or `--password`). A case names its assertion IDs, restores the
@@ -234,6 +234,30 @@ ledger row of that target, and the core in `checked` the `core` of that row.
   `flock -n` and stops if the lock is held. The lock coordinates only
   cooperating tools; it does not stop other clients or a person at the
   machine.
+- `--target u2` runs on an Ultimate II-family cartridge in the cartridge port
+  of a C64 Ultimate (`--rig-host <address>`, else `c64u.host` of the
+  configuration). Both devices are one machine, so the runner takes
+  `u2.lock` and `c64u.lock`. It stops before any write unless the cartridge
+  answers as a U2-family product and the host as a C64 Ultimate. Before the
+  first case it snapshots the C64U configuration, sets the C64U's
+  `C64 and Cartridge Settings / Cartridge Preference` to `External` at
+  runtime (never saved to flash) and resets the C64U. After the run it sets
+  the original value back, resets the C64U again and requires an empty
+  C64U snapshot diff in addition to the empty U2 diff; a C64U difference
+  marks every row of the run with `configDiffers`. The code is
+  `scripts/hil/u2rig.mjs`, which the release gate uses too. A u2 row
+  carries the same provenance as any row, plus `rig`: the C64U's product,
+  firmware, build commit, core, FPGA version and the preference change. The
+  C64 that runs the case programs is the C64U's core, so a u2 row is
+  evidence for the U2 only where the case checks the cartridge.
+- A case runs on a target only when its `targets` list it and none of its
+  `needs` (device features such as `machine:input`, `machine:debugreg`,
+  `streams` or a configuration category, `config:<category>`) is missing on
+  that target (`MISSING_FEATURES` in `run.mjs`; the U2 REST API is a subset,
+  `doc/u2/u2-openapi.yaml`). Other cases are skipped with the reason and write
+  no ledger row. A case that lists a target and needs a feature that target
+  lacks is refused. A case written for u2 records the IDs that do not apply
+  to the U2 with `ctx.notApplicable`.
 - No case powers off, power-cycles, flashes or changes persistent settings
   without restoring them.
 

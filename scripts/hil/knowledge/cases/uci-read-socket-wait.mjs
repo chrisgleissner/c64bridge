@@ -21,6 +21,7 @@ export default {
   // measurement is UCI-142b.
   assertions: ["A:UCI-142b", "A:UCI-135", "A:UCI-136", "A:UCI-138"],
   targets: ["u64", "c64u"],
+  needs: ["config:U64 Specific Settings"],
   description: "UCI network: time of READ_SOCKET on an empty TCP and UDP socket (40 ms on 3.15a), IDENTIFY as baseline",
   timeoutMs: 120000,
   async run(ctx) {

@@ -127,6 +127,7 @@ export default {
     "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
     "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021", "A:ULT-092", "A:ULT-182"],
   targets: ["u64", "c64u"],
+  needs: ["machine:input", "machine:debugreg", "streams", "config:U64 Specific Settings"],
   description: "REST interface: status codes, error texts and state changes of the shared definitions in test/conformance/rest-cases.mjs, recorded as a mock fixture",
   noReset: true,
   timeoutMs: 300000,

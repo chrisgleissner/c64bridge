@@ -1,7 +1,10 @@
 // Detecting an Ultimate and its model from a program (data/ultimate/hardware.md "Detecting an Ultimate and its model",
 // I/O area table; uci.md GET_HWINFO). With Command Interface enabled the program reads $DF1D, $D031, $02A6, the
 // highest raster line, $DF0B-$DF17 (REU registers beyond the standard set), and on hardware sends GET_HWINFO sub 0,
-// 1 and 2. The REST /v1/info fields are recorded alongside.
+// 1 and 2. The REST /v1/info fields are recorded alongside. On the u2 target the U2 sits in a C64U's cartridge port
+// (run.mjs sets the C64U's Cartridge Preference to External), so a precondition checks that GET_HWINFO is answered by the
+// U2 and not by the C64U's own command interface; the C64-side observations ($D031, $02A6, raster lines) are the C64U's.
+import { productTarget } from "../../../knowledge.mjs";
 import { BASIC_STUB } from "../device.mjs";
 import { parseSlot, uciProgram } from "../uci-asm.mjs";
 
@@ -35,7 +38,7 @@ w1c: lda $d011
 export default {
   // ULT-064 ($D031 not $FF = turbo registers enabled) is only observed here (d031), not checked; turbo-registers checks it.
   assertions: ["A:ULT-063", "A:ULT-065", "A:ULT-066", "A:UCI-170"],
-  targets: ["u64", "c64u", "vice"],
+  targets: ["u64", "c64u", "vice", "u2"],
   description: "Program-side detection: $DF1D, $D031, $02A6, highest raster line, $DF0B-$DF17, UCI GET_HWINFO sub 0/1/2, and /v1/info fields",
   timeoutMs: 120000,
   async run(ctx) {
@@ -62,14 +65,15 @@ export default {
     obs.info = Object.fromEntries(Object.entries(ctx.info ?? {}).filter(([k]) => !["unique_id", "ethernet_mac", "wifi_mac", "hostname"].includes(k)));
     ctx.observe("detection", obs);
     ctx.expect("detection", "UCI on: $DF1D & $7F = $49; GET_HWINFO 0 = product string, 1 = SID list (count, 5 bytes each), 2 = status 81; PAL 312 lines (highest $137); $DF0B-$DF17 read $FF");
+    if (ctx.target === "u2") ctx.check("GET_HWINFO 0 is answered by the U2", productTarget(obs.hwinfo0.resp) === "u2", `${obs.hwinfo0.resp} (/v1/info ${ctx.info?.product})`);
     if (ctx.hw) {
       ctx.check("$DF1D & $7F = $49", (sp[0] & 0x7f) === 0x49, obs.df1d, "ULT-063");
       ctx.check("GET_HWINFO 0 product", obs.hwinfo0.resp.toLowerCase().includes("ultimate"), obs.hwinfo0.resp, ["ULT-065", "UCI-170"]);
       ctx.check("GET_HWINFO 2 = 81", obs.hwinfo2.status.startsWith("81"), obs.hwinfo2.status, "UCI-170");
       ctx.check("GET_HWINFO 1 length", obs.hwinfo1.respCount === 1 + 5 * parseInt(obs.hwinfo1.respHex.slice(0, 2), 16), `${obs.hwinfo1.respCount} bytes, ${obs.hwinfo1.respHex}`, "UCI-170");
       // ULT-066: the /v1/info fields every Ultimate returns (unique_id and the MAC fields are conditional), and core_version on
-      // the U64 family, which includes the C64U (both targets of this case are U64 family; U2 is not a target).
-      const need = ["product", "firmware_version", "git_commit_hash", "fpga_version", "hostname", "core_version"];
+      // the U64 family, which includes the C64U; the U2 family is not stated to have core_version, so it is not required there.
+      const need = ["product", "firmware_version", "git_commit_hash", "fpga_version", "hostname", ...(ctx.target === "u2" ? [] : ["core_version"])];
       ctx.check("GET /v1/info fields", need.every((k) => obs.infoFields.includes(k)), `missing ${need.filter((k) => !obs.infoFields.includes(k)).join(", ") || "none"}`, "ULT-066");
     }
   },

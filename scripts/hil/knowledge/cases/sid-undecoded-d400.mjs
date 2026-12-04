@@ -37,6 +37,7 @@ export default {
   // ea0ec543, so a run there records whether the effect occurs but cannot confirm or refute the report.
   assertions: ["A:MSID-031"],
   targets: ["c64u", "u64"],
+  needs: ["config:SID Addressing"],
   description: "Issue #266: CPU and REST accesses to undecoded $D400-$D7FF addresses in two SID addressing layouts (stall or hang?)",
   timeoutMs: 180000,
   async run(ctx) {

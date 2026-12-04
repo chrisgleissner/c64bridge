@@ -48,6 +48,7 @@ export default {
   // writemem of 300 bytes is recorded with a check that names no ID.
   assertions: ["A:VICE-014", "A:VICE-015", "A:REST-082", "A:REST-129"],
   targets: ["u64", "c64u"],
+  needs: ["machine:input", "config:U64 Specific Settings"],
   description: "REST machine:input keyboard tap and joystick fire, machine:pause/resume against readmem, POST writemem of 300 bytes",
   timeoutMs: 90000,
   async run(ctx) {

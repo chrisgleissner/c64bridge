@@ -107,6 +107,7 @@ export default {
   // ~7,400 cycles) is not what this experiment shows on VICE; SID-025b states the VICE observation.
   assertions: ["A:SID-025b", "A:SID-027", "A:SID-054b"],
   targets: ["u64", "c64u", "vice"],
+  needs: ["config:U64 Specific Settings"],
   description: "SID: $D41D-$D41F after writing $0F to $D418; $D400 after writing $FF to $D404 over ~2.7 s; OSC3 with noise+triangle, then after TEST",
   timeoutMs: 120000,
   async run(ctx) {

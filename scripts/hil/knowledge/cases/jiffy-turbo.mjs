@@ -34,6 +34,7 @@ export default {
   // Not VICE: it has no turbo, and its emulation speed follows the host (and stops during monitor reads), so a host
   // clock comparison measures VICE, not the C64.
   targets: ["u64", "c64u"],
+  needs: ["config:U64 Specific Settings"],
   description: "Jiffy clock $A0-$A2 over 10 s at CPU Speed 1 MHz and at the top speed (Turbo Control Manual), 3 times each, with a counter loop that shows the CPU speed",
   timeoutMs: 180000,
   async run(ctx) {
