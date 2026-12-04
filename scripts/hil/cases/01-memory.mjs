@@ -5,6 +5,11 @@ import { assert, parseHex, sleep } from "../lib.mjs";
 
 const hex = (v) => String(v.hexData ?? v.data ?? "").replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
 
+// The gate runs one harness process per device group in parallel, and every MCP server process shares the task registry
+// (~/.c64bridge/tasks.json), whose listing includes the tasks of other live processes. Task names therefore carry the backend
+// and the harness PID, so a case never sees, or collides with, the same-named task of another group.
+const tn = (c, base) => `${base}-${c.backend}-${process.pid}`;
+
 async function readBytes(c, addr, n) {
   const r = await c.must("c64_memory", { op: "read", address: addr, length: n });
   return hex(r.val);
@@ -275,57 +280,62 @@ export default {
   },
   "c64_system.start_task": {
     async run(c) {
-      await c.must("c64_system", { op: "start_task", name: "hil-read", operation: "read", arguments: { address: "$00A2", length: 1 }, intervalMs: 200, maxIterations: 3 });
+      await c.must("c64_system", { op: "start_task", name: tn(c, "hil-read"), operation: "read", arguments: { address: "$00A2", length: 1 }, intervalMs: 200, maxIterations: 3 });
       await sleep(1500);
-      const r = await c.must("c64_system", { op: "task_result", name: "hil-read", waitMs: 3000 });
-      assert.match(JSON.stringify(r.val), /hil-read/);
+      const r = await c.must("c64_system", { op: "task_result", name: tn(c, "hil-read"), waitMs: 3000 });
+      assert.match(JSON.stringify(r.val), new RegExp(tn(c, "hil-read")));
       const l = await c.must("c64_system", { op: "list_tasks" });
-      assert.match(JSON.stringify(l.val), /hil-read/);
-      await c.must("c64_system", { op: "stop_task", name: "hil-read" }).catch(() => {});
-      await c.must("c64_system", { op: "delete_task", name: "hil-read" });
+      assert.match(JSON.stringify(l.val), new RegExp(tn(c, "hil-read")));
+      await c.must("c64_system", { op: "stop_task", name: tn(c, "hil-read") }).catch(() => {});
+      await c.must("c64_system", { op: "delete_task", name: tn(c, "hil-read") });
     },
   },
   "c64_system.task_result": {
     async run(c) {
-      await c.must("c64_system", { op: "start_task", name: "hil-wu", operation: "c64_memory.wait_until", arguments: { condition: { type: "screen_text", text: "READY." }, timeoutMs: 5000 } });
-      const r = await c.must("c64_system", { op: "task_result", name: "hil-wu", waitMs: 10000 });
+      await c.must("c64_system", { op: "start_task", name: tn(c, "hil-wu"), operation: "c64_memory.wait_until", arguments: { condition: { type: "screen_text", text: "READY." }, timeoutMs: 5000 } });
+      const r = await c.must("c64_system", { op: "task_result", name: tn(c, "hil-wu"), waitMs: 10000 });
       const t = JSON.stringify(r.val);
       assert.match(t, /completed|done|succe|met/i, t.slice(0, 400));
-      await c.must("c64_system", { op: "delete_task", name: "hil-wu" });
+      await c.must("c64_system", { op: "delete_task", name: tn(c, "hil-wu") });
     },
   },
   "c64_system.list_tasks": {
     async run(c) {
-      await c.must("c64_system", { op: "start_task", name: "hil-list", operation: "read_screen", intervalMs: 500, maxIterations: 1000 });
+      await c.must("c64_system", { op: "start_task", name: tn(c, "hil-list"), operation: "read_screen", intervalMs: 500, maxIterations: 1000 });
       const l = await c.must("c64_system", { op: "list_tasks" });
-      assert.match(JSON.stringify(l.val), /hil-list/);
-      await c.must("c64_system", { op: "stop_task", name: "hil-list" });
-      await c.must("c64_system", { op: "delete_task", name: "hil-list" });
+      assert.match(JSON.stringify(l.val), new RegExp(tn(c, "hil-list")));
+      await c.must("c64_system", { op: "stop_task", name: tn(c, "hil-list") });
+      await c.must("c64_system", { op: "delete_task", name: tn(c, "hil-list") });
     },
   },
   "c64_system.stop_task": {
     async run(c) {
-      await c.must("c64_system", { op: "start_task", name: "hil-stop", operation: "read_screen", intervalMs: 300, maxIterations: 1000 });
-      await c.must("c64_system", { op: "stop_task", name: "hil-stop" });
-      const r = await c.must("c64_system", { op: "task_result", name: "hil-stop", waitMs: 0 });
+      await c.must("c64_system", { op: "start_task", name: tn(c, "hil-stop"), operation: "read_screen", intervalMs: 300, maxIterations: 1000 });
+      await c.must("c64_system", { op: "stop_task", name: tn(c, "hil-stop") });
+      const r = await c.must("c64_system", { op: "task_result", name: tn(c, "hil-stop"), waitMs: 0 });
       assert.match(JSON.stringify(r.val), /stopped|cancel/i);
-      await c.must("c64_system", { op: "delete_task", name: "hil-stop" });
+      await c.must("c64_system", { op: "delete_task", name: tn(c, "hil-stop") });
     },
   },
   "c64_system.delete_task": {
     async run(c) {
-      await c.must("c64_system", { op: "start_task", name: "hil-del", operation: "read_screen", intervalMs: 300, maxIterations: 2 });
-      await sleep(1500);
-      await c.must("c64_system", { op: "delete_task", name: "hil-del" });
-      assert.ok(!/hil-del/.test(JSON.stringify((await c.must("c64_system", { op: "list_tasks" })).val)));
+      const name = tn(c, "hil-del");
+      await c.must("c64_system", { op: "start_task", name, operation: "read_screen", intervalMs: 300, maxIterations: 2 });
+      // Two iterations take about 0.7 s on the U64 and C64U; the task must be finished before it can be deleted.
+      const done = (await c.must("c64_system", { op: "task_result", name, waitMs: 5000 })).val;
+      assert.equal(done.status, "completed", JSON.stringify(done).slice(0, 300));
+      const d = await c.must("c64_system", { op: "delete_task", name });
+      assert.equal(d.val.deleted, true, JSON.stringify(d.val));
+      const left = ((await c.must("c64_system", { op: "list_tasks" })).val.tasks ?? []).filter((t) => t.name === name || t.id === done.id);
+      assert.ok(left.length === 0, `deleted task still listed: ${JSON.stringify(left).slice(0, 600)}`);
     },
   },
   "c64_system.stop_all_tasks": {
     async run(c) {
-      await c.must("c64_system", { op: "start_task", name: "hil-all1", operation: "read_screen", intervalMs: 300, maxIterations: 1000 });
-      await c.must("c64_system", { op: "start_task", name: "hil-all2", operation: "read_screen", intervalMs: 300, maxIterations: 1000 });
+      await c.must("c64_system", { op: "start_task", name: tn(c, "hil-all1"), operation: "read_screen", intervalMs: 300, maxIterations: 1000 });
+      await c.must("c64_system", { op: "start_task", name: tn(c, "hil-all2"), operation: "read_screen", intervalMs: 300, maxIterations: 1000 });
       await c.must("c64_system", { op: "stop_all_tasks" });
-      for (const n of ["hil-all1", "hil-all2"]) {
+      for (const n of [tn(c, "hil-all1"), tn(c, "hil-all2")]) {
         assert.match(JSON.stringify((await c.must("c64_system", { op: "task_result", name: n, waitMs: 0 })).val), /stopped|cancel/i);
         await c.must("c64_system", { op: "delete_task", name: n });
       }
