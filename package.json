@@ -115,7 +115,6 @@
   "files": [
     "mcp.json",
     "server.json",
-    "AGENTS.md",
     "LICENSE",
     "README.md",
     "mcp/**",

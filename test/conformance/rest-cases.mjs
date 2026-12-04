@@ -23,7 +23,7 @@ const errors = (r) => json(r)?.errors ?? [];
 /** @typedef {{ method: string, path: string | ((prior: any[]) => string), body?: Buffer | ((prior: any[]) => Buffer), headers?: Record<string,string>, keepBytes?: boolean, record?: boolean }} Step */
 /** @type {{ id: string, doc?: string[], steps: Step[], check?: (res: any[], assert: any) => void }[]} */
 export const REST_CASES = [
-  { id: "info", doc: ["AGENTS.md (startup probe)"], steps: [{ method: "GET", path: "/v1/info" }],
+  { id: "info", doc: ["src/mcp-server.ts (startup probe)"], steps: [{ method: "GET", path: "/v1/info" }],
     check: ([r], a) => { a.equal(r.status, 200); for (const k of ["product", "firmware_version", "core_version", "fpga_version"]) a.equal(typeof json(r)[k], "string", k); a.deepEqual(errors(r), []); } },
   { id: "version", steps: [{ method: "GET", path: "/v1/version" }], check: ([r], a) => { a.equal(r.status, 200); a.equal(typeof json(r).version, "string"); } },
   { id: "unknown-route", steps: [{ method: "GET", path: "/v1/nonexistent" }], check: ([r], a) => a.equal(r.status, 404) },

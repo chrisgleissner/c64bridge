@@ -60,7 +60,8 @@ export function assertAccess(toolName: string, op: string | undefined, effect: T
   const subject = op ? `${toolName} operation "${op}"` : toolName;
   throw new ToolValidationError(
     `${subject} is blocked: it has effect "${effect}" and the access mode is "${mode}" (${ACCESS_ENV_VAR}=${mode}). `
-      + `${mode === "read-only" ? "Only read operations are allowed." : "Destructive operations are not allowed."}`,
+      + `${mode === "read-only" ? "Only read operations are allowed." : "Destructive operations are not allowed."} `
+      + `Do not work around the block; ask the user to change ${ACCESS_ENV_VAR}.`,
     {
       path: "$.op",
       details: { tool: toolName, op: op ?? null, effect, accessMode: mode, variable: ACCESS_ENV_VAR },

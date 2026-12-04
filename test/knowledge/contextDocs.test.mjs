@@ -149,21 +149,21 @@ knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=fals
   assert.match(text, /or the configuration key `visible` set to false/);
 });
 
-// Routing oracle: the "Skill Routing" table of AGENTS.md (intent -> skill). The expected pairs below come from that
-// table, not from the context documents under test.
-const ROUTES = { "MEM-116": ["One-line text greeting", "hello-world"], "MEM-126": ["Greeting or smoke test on more than one backend", "cross-platform-demo"], "MEM-127": ["Custom BASIC program", "basic-program"], "MEM-128": ["SID demo", "sid-music"] };
-const agentsRoutes = () => [...read("AGENTS.md").matchAll(/^\| (.+?) \| `\.github\/skills\/([a-z-]+)\/SKILL\.md` \|$/gm)].map((m) => [m[1], m[2]]);
+// Routing oracle: the "Skill Routing" list of the C64 agent, .github/agents/c64.agent.md (intent -> skill). The expected
+// pairs below come from that list, not from the context documents under test.
+const ROUTES = { "MEM-116": ["the fastest hello-world or smoke test", "hello-world"], "MEM-126": ["quick greetings, smoke tests", "cross-platform-demo"], "MEM-127": ["custom BASIC programs", "basic-program"], "MEM-128": ["preset playback and custom SID work", "sid-music"] };
+const agentsRoutes = () => [...read(".github/agents/c64.agent.md").matchAll(/^- Use `\.github\/skills\/([a-z-]+)\/SKILL\.md` for (.+)\.$/gm)].map((m) => [m[2], m[1]]);
 function skillsNamedOnIdLines(id, text) {
   const skills = new Set();
   for (const line of text.split("\n")) if (line.includes(`A:${id}`)) for (const m of line.matchAll(/\.github\/skills\/([a-z-]+)\/SKILL\.md/g)) skills.add(m[1]);
   return [...skills];
 }
 
-knowledgeTest(["MEM-116", "MEM-126", "MEM-127", "MEM-128"], "each routing assertion names exactly the skill that the AGENTS.md routing table assigns to its intent", () => {
+knowledgeTest(["MEM-116", "MEM-126", "MEM-127", "MEM-128"], "each routing assertion names exactly the skill that the C64 agent routing list assigns to its intent", () => {
   const table = agentsRoutes();
   const text = read("data/context/bootstrap.md") + "\n" + read("data/context/fast-paths.md");
   for (const [id, [intent, skill]] of Object.entries(ROUTES)) {
-    assert.ok(table.some(([i, s]) => i.startsWith(intent) && s === skill), `${id}: AGENTS.md routes "${intent}" to ${skill}`);
+    assert.ok(table.some(([i, s]) => i.startsWith(intent) && s === skill), `${id}: c64.agent.md routes "${intent}" to ${skill}`);
     assert.deepEqual(skillsNamedOnIdLines(id, text), [skill], id);
     assert.ok(fs.existsSync(path.join(root, ".github/skills", skill, "SKILL.md")), skill);
   }

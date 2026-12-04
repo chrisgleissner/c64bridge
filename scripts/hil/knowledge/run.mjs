@@ -62,7 +62,7 @@ function bridgeConfig(section = "c64u") {
 
 /**
  * Device features a case can name in `needs`, and the targets that lack them, with the reason. The U2 family's REST API
- * is a firmware subset of the C64U/U64 one (AGENTS.md, doc/u2/u2-openapi.yaml): no machine:input, machine:debugreg,
+ * is a firmware subset of the C64U/U64 one (README.md, doc/u2/u2-openapi.yaml): no machine:input, machine:debugreg,
  * machine:poweroff or data streams. Its configuration has none of the U64-family categories named here (GET /v1/configs
  * of the U2+L 3.15a lists 13 categories without them).
  */

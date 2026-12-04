@@ -1,4 +1,4 @@
-// Documented tool-surface facts of AGENTS.md, README.md and the skills (domain TOOL, auditor tool-1) against the
+// Documented tool-surface facts of README.md, the skills and the server instructions (domain TOOL, auditor tool-1) against the
 // implementation constants and behaviour. The documents are parsed, so a changed document value fails here.
 import assert from "#test/assert";
 import fs from "node:fs";
@@ -9,13 +9,11 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { toolRegistry } from "../../src/tools/registry/index.js";
 import { listAllowlistKeys } from "../../src/tasks/allowlist.js";
-import { ACCESS_ENV_VAR, getAccessMode, isEffectAllowed, taskOperationEffect } from "../../src/tools/access.js";
+import { ACCESS_ENV_VAR, getAccessMode, isEffectAllowed, taskOperationEffect, assertAccess } from "../../src/tools/access.js";
 import { DEFAULT_INLINE_MS, DEFAULT_TASK_TTL_MS, MAX_INLINE_MS, inlineWindowMs } from "../../src/tasks/engine.js";
 import { DEFAULT_SKILL_PAGE_SIZE } from "../../src/mcp/skills.js";
 import { loadPollConfig } from "../../src/tools/pollValidator.js";
-import { MAX_BATCH_COMMANDS } from "../../src/tools/registry/batch.js";
-import { MAX_CAPTURE_PAYLOAD_BYTES, MAX_PNG_FRAMES, RECORD_MAX_DURATION_MS, RECORD_MAX_FPS, RECORD_MAX_FRAMES } from "../../src/tools/registry/graphics.js";
-import { SEQUENCE_MAX_FRAMES } from "../../src/assets/sequence.js";
+import { RECORD_MAX_DURATION_MS, RECORD_MAX_FPS } from "../../src/tools/registry/graphics.js";
 import { VIDEO_STOPPED_AGE_MS } from "../../src/c64Client.js";
 import { CYCLES_PER_LINE } from "../../src/testing/borderProfile.js";
 import { DEFAULT_MAX_READ_BYTES, DISK_IMAGE_MAX_READ_BYTES, allowedHostRoots, resolveHostPath } from "../../src/hostPaths.js";
@@ -25,13 +23,12 @@ import { describePlatformCapabilities } from "../../src/platform.js";
 // mcp-server.ts starts a live server on import unless this opt-out is set; restore it at once (shared process under Bun).
 const previousSkipAutoStart = process.env.C64BRIDGE_SKIP_AUTO_START;
 process.env.C64BRIDGE_SKIP_AUTO_START = "1";
-const { checkHttpRequestAccess, connectivityProbeUrl, logConnectivity, parseCliOptions } = await import("../../src/mcp-server.js");
+const { SERVER_INSTRUCTIONS, checkHttpRequestAccess, connectivityProbeUrl, logConnectivity, parseCliOptions } = await import("../../src/mcp-server.js");
 if (previousSkipAutoStart === undefined) delete process.env.C64BRIDGE_SKIP_AUTO_START;
 else process.env.C64BRIDGE_SKIP_AUTO_START = previousSkipAutoStart;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
-const AGENTS = read("AGENTS.md");
 const README = read("README.md");
 const SYSTEM_CONTROL = read(".github/skills/system-control/SKILL.md");
 
@@ -79,14 +76,13 @@ export function parseToolOps(text) {
 knowledgeTest(["TOOL-064"], "every document that lists the task-capable operations lists exactly the allowlist", () => {
   const actual = new Set(listAllowlistKeys());
   assert.ok(actual.size >= 20);
-  const agentsBlock = AGENTS.split("These operations can run as tasks:")[1].split("\n\n")[1];
   const readme = oneLine(README, "TOOL-064");
   const skill = oneLine(SYSTEM_CONTROL, "TOOL-064").split("Keys:")[1].split("Example")[0];
-  for (const [name, text] of [["AGENTS.md", agentsBlock], ["README.md", readme.split("that does not finish")[0]], ["system-control skill", skill]]) {
+  for (const [name, text] of [["README.md", readme.split("that does not finish")[0]], ["system-control skill", skill]]) {
     assert.deepEqual(diffSets(parseToolOps(text), actual), [], `${name} differs from src/tasks/allowlist.ts`);
   }
   // negative control: a document that drops one key or invents one is reported.
-  const dropped = new Set(parseToolOps(agentsBlock));
+  const dropped = new Set(parseToolOps(skill));
   dropped.delete("c64_disk.upload");
   assert.deepEqual(diffSets(dropped, actual), ["implemented but not documented: c64_disk.upload"]);
   dropped.add("c64_memory.wait_forever");
@@ -97,13 +93,11 @@ knowledgeTest(["TOOL-064"], "every document that lists the task-capable operatio
 // Access modes and effects
 // ---------------------------------------------------------------------------------------------------------------
 
-knowledgeTest(["TOOL-016", "TOOL-068"], "C64BRIDGE_ACCESS: variable, values, default and unknown value", async () => {
-  const row = AGENTS.split("\n").find((l) => l.startsWith("| `C64BRIDGE_ACCESS`"));
-  assert.ok(row?.includes("A:TOOL-016"));
+knowledgeTest(["TOOL-016"], "C64BRIDGE_ACCESS: variable, values, default and unknown value", async () => {
+  const modes = oneLine(README, "TOOL-016");
   assert.equal(ACCESS_ENV_VAR, "C64BRIDGE_ACCESS");
-  for (const mode of ["full", "no-destructive", "read-only"]) assert.ok(row.includes(`\`${mode}\``), mode);
-  assert.match(row, /`full` \(default\)/);
-  assert.match(row, /unknown value is treated as `read-only`/);
+  for (const mode of ["full", "no-destructive", "read-only"]) assert.ok(modes.includes(`\`${mode}\``), mode);
+  assert.match(modes, /`full` \(default\)/);
   assert.equal(getAccessMode({}), "full");
   assert.equal(getAccessMode({ [ACCESS_ENV_VAR]: "no-destructive" }), "no-destructive");
   const err = process.stderr.write;
@@ -114,16 +108,18 @@ knowledgeTest(["TOOL-016", "TOOL-068"], "C64BRIDGE_ACCESS: variable, values, def
   assert.deepEqual(["read", "write", "destructive"].map((e) => isEffectAllowed("no-destructive", e)), [true, true, false]);
   assert.deepEqual(["read", "write", "destructive"].map((e) => isEffectAllowed("full", e)), [true, true, true]);
   assert.match(oneLine(README, "TOOL-016"), /Unknown values fall back/);
+  // a blocked call tells the agent to ask the user instead of working around the block
+  await withEnv({ [ACCESS_ENV_VAR]: "read-only" }, () => assert.throws(() => assertAccess("c64_memory", "write", "write"), /is blocked: .*Do not work around the block; ask the user to change C64BRIDGE_ACCESS\./));
   assert.match(oneLine(README, "TOOL-016"), /`read-only`/);
 });
 
-knowledgeTest(["TOOL-067", "TOOL-051", "TOOL-056", "TOOL-025", "TOOL-028", "TOOL-029"], "effects named in the documents: start_task, audio capture, record, select, batch", () => {
+knowledgeTest(["TOOL-067"], "effects of start_task, audio capture, record, select and batch; the op rule of the server instructions", () => {
   const effect = (t, op) => tool(t).metadata.operationEffects[op];
   // start_task carries the effect of the operation it starts
   assert.equal(taskOperationEffect("c64_disk.upload"), "destructive");
   assert.equal(taskOperationEffect("c64_memory.wait_until"), "read");
   assert.equal(taskOperationEffect("c64_graphics.record"), "write");
-  // audio capture is declared read although it starts a stream (AGENTS.md says so explicitly)
+  // audio capture is declared read although it starts a stream
   for (const op of ["capture_samples", "analyze", "record_analyze"]) assert.equal(effect("c64_sound", op), "read", op);
   assert.equal(effect("c64_graphics", "capture_frame"), "read");
   assert.equal(effect("c64_graphics", "record"), "write");
@@ -137,41 +133,36 @@ knowledgeTest(["TOOL-067", "TOOL-051", "TOOL-056", "TOOL-025", "TOOL-028", "TOOL
   for (const name of ["c64_program", "c64_memory", "c64_graphics", "c64_sound", "c64_system", "c64_config", "c64_rag", "c64_extract"]) {
     assert.ok(tool(name).inputSchema.properties.op.enum.length > 0, name);
   }
-  assert.match(oneLine(AGENTS, "TOOL-029"), /Only `c64_batch` takes no `op`/);
+  assert.match(SERVER_INSTRUCTIONS, /Every grouped tool \(c64_program, c64_memory, c64_system, c64_config, \.\.\.\) needs an `op` argument; never call one with \{\}/);
+  assert.match(SERVER_INSTRUCTIONS, /c64_select_backend \{op:"select", backend:"c64u"\|"u2"\|"vice"\}; it is allowed in read-only mode/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Numbers in the documents against exported constants and schemas
 // ---------------------------------------------------------------------------------------------------------------
 
-knowledgeTest(["TOOL-056", "TOOL-049", "TOOL-053", "TOOL-061", "TOOL-066", "TOOL-062", "TOOL-059"], "limits and defaults stated in AGENTS.md match the implementation", () => {
-  const record = oneLine(AGENTS, "TOOL-056");
-  assert.match(record, new RegExp(`at most ${RECORD_MAX_DURATION_MS / 1000} s, ${RECORD_MAX_FPS} fps and ${RECORD_MAX_FRAMES} frames`));
-  const frame = oneLine(AGENTS, "TOOL-049");
-  assert.match(frame, new RegExp(`at most ${MAX_PNG_FRAMES} frames; raw output is capped at ${MAX_CAPTURE_PAYLOAD_BYTES / 1048576} MiB`));
-  assert.match(oneLine(AGENTS, "TOOL-053"), new RegExp(`\`frames\` \\(1 to ${SEQUENCE_MAX_FRAMES}\\)`));
-  assert.match(oneLine(AGENTS, "TOOL-061"), new RegExp(`at most ${MAX_BATCH_COMMANDS} commands`));
+knowledgeTest(["TOOL-066", "TOOL-059"], "limits and defaults stated in the README and the stream-control skill match the implementation", () => {
   const waitMs = tool("c64_system").inputSchema.properties.waitMs;
-  assert.match(oneLine(AGENTS, "TOOL-066"), new RegExp(`\`waitMs\` \\(${waitMs.minimum}-${waitMs.maximum}\\)`));
   assert.match(oneLine(README, "TOOL-066"), new RegExp(`\`waitMs\` \\(${waitMs.minimum}-${waitMs.maximum}\\)`));
-  const rag = tool("c64_rag").inputSchema.properties.q ?? tool("c64_rag").inputSchema.properties.query;
-  assert.match(oneLine(AGENTS, "TOOL-062"), new RegExp(`at most ${rag.maxLength} characters`));
-  const listen = tool("c64_stream").inputSchema.properties.listenMs;
-  const status = oneLine(AGENTS, "TOOL-059");
-  assert.match(status, new RegExp(`listens for ${listen.default} ms by default`));
-  assert.match(status, new RegExp(`older than ${VIDEO_STOPPED_AGE_MS} ms means the stream has stopped`));
+  const status = oneLine(read(".github/skills/stream-control/SKILL.md"), "TOOL-059");
+  assert.match(status, new RegExp(`older than ${VIDEO_STOPPED_AGE_MS} ms`));
   // the record schema accepts the documented maxima and nothing above them
   const props = tool("c64_graphics").inputSchema.properties;
   assert.equal(props.durationMs.maximum, RECORD_MAX_DURATION_MS);
   assert.equal(props.fps.maximum, RECORD_MAX_FPS);
 });
 
-knowledgeTest(["TOOL-020", "TOOL-021", "TOOL-022", "TOOL-023", "TOOL-079"], "environment variable defaults and ranges in the AGENTS.md table", async () => {
-  const row = (name) => AGENTS.split("\n").find((l) => l.startsWith(`| \`${name}\``)) ?? assert.fail(`no row for ${name}`);
-  assert.match(row("C64BRIDGE_TASK_INLINE_MS"), new RegExp(`\\(0-${MAX_INLINE_MS}, default ${DEFAULT_INLINE_MS}\\)`));
-  assert.match(row("C64BRIDGE_TASK_TTL_MS"), new RegExp(`\\(0-86400000, default ${DEFAULT_TASK_TTL_MS}\\)`));
-  assert.match(row("C64BRIDGE_SKILLS_PAGE_SIZE"), new RegExp(`default ${DEFAULT_SKILL_PAGE_SIZE}\\)`));
-  assert.match(row("C64BRIDGE_DIAGNOSTICS_KEEP"), /default 200; files older than 30 days/);
+knowledgeTest(["TOOL-079"], "environment variable defaults and ranges in the README table (generated from mcp.json)", async () => {
+  // columns: variable | default | ... | description
+  const row = (name) => README.split("\n").find((l) => l.startsWith(`| \`${name}\` |`)) ?? assert.fail(`no row for ${name}`);
+  const dflt = (name) => row(name).split("|")[2].trim();
+  assert.equal(dflt("C64BRIDGE_TASK_INLINE_MS"), String(DEFAULT_INLINE_MS));
+  assert.match(row("C64BRIDGE_TASK_INLINE_MS"), new RegExp(`\\(0-${MAX_INLINE_MS}\\)`));
+  assert.equal(dflt("C64BRIDGE_TASK_TTL_MS"), String(DEFAULT_TASK_TTL_MS));
+  assert.match(row("C64BRIDGE_TASK_TTL_MS"), /\(0-86400000\)/);
+  assert.equal(dflt("C64BRIDGE_SKILLS_PAGE_SIZE"), String(DEFAULT_SKILL_PAGE_SIZE));
+  assert.equal(dflt("C64BRIDGE_DIAGNOSTICS_KEEP"), "200");
+  assert.match(row("C64BRIDGE_DIAGNOSTICS_KEEP"), /files older than 30 days are always removed/);
   // the inline window accepts exactly 0..600000, an invalid value falls back to the default
   assert.equal(inlineWindowMs({ C64BRIDGE_TASK_INLINE_MS: "0" }), 0);
   assert.equal(inlineWindowMs({ C64BRIDGE_TASK_INLINE_MS: String(MAX_INLINE_MS) }), MAX_INLINE_MS);
@@ -179,12 +170,12 @@ knowledgeTest(["TOOL-020", "TOOL-021", "TOOL-022", "TOOL-023", "TOOL-079"], "env
   assert.equal(inlineWindowMs({}), 1000);
   // screen poll window of verify:true runs
   await withEnv({ C64BRIDGE_POLL_MAX_MS: undefined, C64_TEST_TARGET: undefined, NODE_ENV: undefined }, () => {
-    assert.match(row("C64BRIDGE_POLL_MAX_MS"), new RegExp(`default ${loadPollConfig().maxMs}[;)]`));
+    assert.equal(dflt("C64BRIDGE_POLL_MAX_MS"), String(loadPollConfig().maxMs));
     assert.equal(loadPollConfig().maxMs, 2000);
   });
   await withEnv({ C64BRIDGE_POLL_MAX_MS: undefined, C64_TEST_TARGET: "mock", NODE_ENV: undefined }, () => {
     assert.equal(loadPollConfig().maxMs, 100);
-    assert.match(row("C64BRIDGE_POLL_MAX_MS"), /100 under `NODE_ENV=test` or `C64_TEST_TARGET=mock`/);
+    assert.match(row("C64BRIDGE_POLL_MAX_MS"), /100 under NODE_ENV=test or C64_TEST_TARGET=mock/);
   });
   assert.equal(DEFAULT_MAX_READ_BYTES, 16 * 1024 * 1024);
   assert.equal(DISK_IMAGE_MAX_READ_BYTES, 64 * 1024 * 1024);
@@ -213,7 +204,7 @@ function platformsOf(toolName, op) {
   return t.metadata.operationPlatforms?.[op] ?? t.metadata.platforms ?? ["c64u"];
 }
 
-knowledgeTest(["TOOL-007", "TOOL-093", "TOOL-031", "TOOL-060", "TOOL-097", "TOOL-094", "TOOL-059", "TOOL-106"], "backend support named in the documents matches the declared platforms", () => {
+knowledgeTest(["TOOL-007", "TOOL-093", "TOOL-031", "TOOL-097", "TOOL-094", "TOOL-059", "TOOL-106"], "backend support named in the documents matches the declared platforms", () => {
   const sorted = (a) => [...a].sort();
   // U2 lacks machine:input, debug registers, power-off and streaming
   assert.ok(!platformsOf("c64_input", "keyboard").includes("u2"));
@@ -237,17 +228,16 @@ knowledgeTest(["TOOL-007", "TOOL-093", "TOOL-031", "TOOL-060", "TOOL-097", "TOOL
   assert.ok(caps.u2.unsupported_tools.includes("c64_stream"));
   assert.ok(caps.vice.unsupported_tools.includes("c64_printer"));
   // documents
-  assert.match(oneLine(AGENTS, "TOOL-007"), /not `machine:input`, debug-register access, power-off \(the firmware answers HTTP 501\), or streaming/);
-  assert.match(oneLine(AGENTS, "TOOL-031"), /`run_crt` \(not on VICE\)/);
-  assert.match(oneLine(AGENTS, "TOOL-060"), /`fuzz` \(VICE\)/);
-  assert.match(oneLine(AGENTS, "TOOL-106"), /not on U2; `record` runs on C64U\/U64 only/);
+  assert.match(oneLine(README, "TOOL-007"), /Physical input, debug registers, power-off, and streaming are unavailable on U2/);
+  assert.match(oneLine(read(".github/skills/software-launch/SKILL.md"), "TOOL-031"), /`run_crt` is not available on VICE/);
+  assert.match(oneLine(read(".github/skills/graphics-demo/SKILL.md"), "TOOL-106"), /\(C64U\/U64 and VICE, not U2\)/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Host file access
 // ---------------------------------------------------------------------------------------------------------------
 
-knowledgeTest(["TOOL-011", "TOOL-012", "TOOL-013", "TOOL-013b", "TOOL-014", "TOOL-015"], "host path roots: cwd (not home or /), ~/.c64bridge, state dir, temp dir, extra roots, hidden components", async () => {
+knowledgeTest(["TOOL-011", "TOOL-013", "TOOL-014"], "host path roots: cwd (not home or /), ~/.c64bridge, state dir, temp dir, extra roots, hidden components", async () => {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tool-agents-")));
   const home = path.join(base, "home");
   const cwd = path.join(base, "work");
@@ -300,7 +290,7 @@ knowledgeTest(["TOOL-011", "TOOL-012", "TOOL-013", "TOOL-013b", "TOOL-014", "TOO
     process.chdir(previousCwd);
     fs.rmSync(base, { recursive: true, force: true });
   }
-  assert.match(oneLine(AGENTS, "TOOL-011"), /not when it is `~` or `\/`/);
+  assert.match(oneLine(README, "TOOL-011"), /working directory \(except the home or filesystem root\)/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -354,9 +344,10 @@ knowledgeTest(["TOOL-004", "TOOL-005"], "configuration file order: C64BRIDGE_CON
     process.chdir(previousCwd);
     fs.rmSync(base, { recursive: true, force: true });
   }
-  const order = oneLine(AGENTS, "TOOL-004");
-  assert.ok(order.indexOf("C64BRIDGE_CONFIG") < order.indexOf("./.c64bridge.json") && order.indexOf("./.c64bridge.json") < order.indexOf("~/.c64bridge.json") && order.indexOf("~/.c64bridge.json") < order.indexOf("next to the package") && order.indexOf("next to the package") < order.indexOf("defaults"));
-  assert.match(order, /host=c64u`, `port=80`/);
+  const order = README.split("configuration in this order: <!-- A:TOOL-004 -->")[1].split("<!-- A:TOOL-005 -->")[0];
+  assert.ok(order.indexOf("C64BRIDGE_CONFIG") < order.indexOf("`.c64bridge.json` in the server process's working directory") && order.indexOf("working directory") < order.indexOf("`~/.c64bridge.json`") && order.indexOf("`~/.c64bridge.json`") < order.indexOf("next to the package"));
+  assert.match(oneLine(README, "TOOL-005"), /An explicitly named file must exist and parse, or startup fails/);
+  assert.match(oneLine(README, "TOOL-074"), /`c64u:80`/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -376,8 +367,10 @@ knowledgeTest(["TOOL-017"], "HTTP transport: loopback Host and Origin only, bear
   assert.equal(checkHttpRequestAccess(ok, 3000, "s3cret")?.status, 401);
   assert.equal(checkHttpRequestAccess({ ...ok, authorization: "Bearer s3cret" }, 3000, "s3cret"), null);
   assert.equal(checkHttpRequestAccess({ ...ok, authorization: "Bearer wrong" }, 3000, "s3cret")?.status, 401);
-  const row = AGENTS.split("\n").find((l) => l.startsWith("| `C64BRIDGE_HTTP_TOKEN`"));
-  assert.match(row, /`--http \[port\]`, default port 3000, `POST \/mcp` only/);
+  const http = oneLine(README, "TOOL-017");
+  assert.match(http, /default HTTP port is 3000/);
+  assert.match(http, /loopback-only Host and Origin checks/);
+  assert.match(http, /`Authorization: Bearer <token>`/);
   // the default port is the literal in the server start-up code
   assert.match(fs.readFileSync(path.join(root, "src/mcp-server.ts"), "utf8"), /cli\.port \?\? 3000/);
 });
@@ -397,7 +390,7 @@ function fakeClient(backend, reads) {
   return { getBackendType: async () => backend, readMemory: async (address, length) => { reads.push([address, length]); return { success: true, data: "00" }; } };
 }
 
-knowledgeTest(["TOOL-001", "TOOL-002", "TOOL-003", "TOOL-010"], "start-up probe: GET /v1/info and a one-byte read of $0000 on Ultimate, failure tolerated, none on VICE, X-Password sent", async () => {
+knowledgeTest(["TOOL-003"], "start-up probe: GET /v1/info and a one-byte read of $0000 on Ultimate, failure tolerated, none on VICE, X-Password sent", async () => {
   const stderr = process.stderr.write;
   const origError = console.error;
   const logged = [];
@@ -438,70 +431,5 @@ knowledgeTest(["TOOL-001", "TOOL-002", "TOOL-003", "TOOL-010"], "start-up probe:
     process.stderr.write = stderr;
     console.error = origError;
   }
-  assert.match(oneLine(AGENTS, "TOOL-001"), /`GET \/v1\/info` and a one-byte read of `\$0000`/);
-});
-
-// ---------------------------------------------------------------------------------------------------------------
-// Capability bullets of AGENTS.md name real tools, operations and arguments
-// ---------------------------------------------------------------------------------------------------------------
-
-// Literal values and words in backticks that are neither operations nor argument names.
-const LITERALS = new Set([
-  "hex", "dump", "png", "host", "true", "false", "stream", "started", "hires", "multicolor", "none", "ordered", "diffusion", "char", "tile",
-  "full", "no-destructive", "read", "write", "builtin", "64tass", "read-only", "c64u", "vice", "u2",
-  "frame_0000.png", "sequence.json", "project.json", "c64project.json", "artifacts/sidwave/", ".bin", ".spd", ".spm", ".ctm", ".tmx", ".petmate", ".koa", ".art", ".upic",
-  "Koala", "Art Studio", "$D000-$DFFF", "$D020", "$02A6", "$D400", "6502-toolkit", "239.0.1.64:11000", "$0000",
-  "; @timed", "; @irq", "crash_record", "th_frame", "th_mode", "th_tape", "th_halt", "c64://gamedev/crash-record", "c64://gamedev/test-hook", "data/ultimate/converters.md",
-  "ageMs", "source", "results", "truncated", "warnings", "suggestion", "pass", "changedPixels", "boundingBox", "approximate", "lostInStream", "programDuplicateFrames", "judderFrames", "vector", "tearing", "clashes",
-  "frameHash" /* scenario assertion */, "key" /* scenario input kind */, "prgPath" /* result field */, "SIZE", "SEQUENCE", ".include", ".incbin", "imports" /* score key */, "windowFrames" /* scenario key */, "history", "sfx", "state", "pause", "resume",
-]);
-
-// Operations that a bullet of one tool mentions for another tool; each must be an operation of that tool.
-const CROSS_TOOL_OPS = new Map([
-  ["capture_samples", "c64_sound"], ["analyze", "c64_sound"], ["record_analyze", "c64_sound"],
-  ["diagnose", "c64_debug"], ["profile_border", "c64_debug"],
-]);
-
-/** Problems found in Markdown text that follows the "- Label: `c64_tool` (`op`, ...)" bullet style. */
-export function unknownCapabilityTokens(capabilities) {
-  const tools = new Map(toolRegistry.list().map((t) => {
-    const properties = t.inputSchema.properties ?? {};
-    return [t.name, {
-      ops: new Set(properties.op?.enum ?? []),
-      props: new Set(Object.keys(properties)),
-      enums: new Set(Object.values(properties).flatMap((p) => p.enum ?? [])),
-    }];
-  }));
-  const problems = [];
-  // The tools named since the start of the current "- " bullet; its continuation lines (indented) keep them.
-  let bulletTools = [];
-  for (const line of capabilities.split("\n")) {
-    if (/^- /.test(line)) bulletTools = [];
-    for (const token of ticks(line.replace(/<!--.*?-->/g, ""))) {
-      if (/^c64_[a-z_]+$/.test(token)) {
-        if (!tools.has(token)) problems.push(`unknown tool ${token}`);
-        else bulletTools.push(token);
-        continue;
-      }
-      if (LITERALS.has(token) || /^[$.;"'{(\[\/]|\s|:\/\/|^[0-9]/.test(token)) continue;
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(token)) continue;
-      // An operation, argument or enum value must belong to a tool named in the same bullet.
-      if (bulletTools.some((name) => { const t = tools.get(name); return t.ops.has(token) || t.props.has(token) || t.enums.has(token); })) continue;
-      const owner = CROSS_TOOL_OPS.get(token);
-      if (owner && tools.get(owner).ops.has(token)) continue;
-      problems.push(`unknown token ${token}`);
-    }
-  }
-  return problems;
-}
-
-knowledgeTest(["TOOL-031", "TOOL-036", "TOOL-041", "TOOL-042", "TOOL-043", "TOOL-044", "TOOL-047", "TOOL-048", "TOOL-054", "TOOL-057", "TOOL-058", "TOOL-060", "TOOL-070"], "tools, operations and arguments named in the Capabilities bullets exist", () => {
-  const capabilities = AGENTS.split("## Capabilities")[1].split("### Configuration and menu navigation")[0];
-  assert.deepEqual(unknownCapabilityTokens(capabilities), []);
-  // negative control: a misspelt operation, a misspelt argument and an unknown tool are reported
-  assert.deepEqual(unknownCapabilityTokens("- Screen: `c64_memory` (`wait_untill`, `include_io`)"), ["unknown token wait_untill", "unknown token include_io"]);
-  assert.deepEqual(unknownCapabilityTokens("- X: `c64_memry` (`read`)"), ["unknown tool c64_memry"]);
-  // an operation of another tool is not accepted: record belongs to c64_test and c64_graphics, wait_for_state to c64_debug
-  assert.deepEqual(unknownCapabilityTokens("- Drives: `c64_disk` (`record`, `wait_for_state`)"), ["unknown token record", "unknown token wait_for_state"]);
-  assert.deepEqual(unknownCapabilityTokens("- Memory: `c64_memory` (`wait_for_state`)"), ["unknown token wait_for_state"]);
+  assert.match(oneLine(README, "TOOL-003"), /VICE starts or connects on first use by default/);
 });
