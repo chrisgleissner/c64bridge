@@ -211,7 +211,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
 - OPEN_TCP blocks until the connection is made or fails; open sockets before the game loop, behind a status screen. <!-- A:UCI-148 -->
   Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`, measured by RunStopRestored). <!-- A:UCI-149 -->
-  C64U 1.2.1 (RunStopRestored, issue 239) accepts both (the U64 (3.15a-reported) was reported to as well, without a retained record; not verified): OPEN_TCP to the device's own IP or `127.x`, port 80 (`127.0.0.1` and `localhost` were tried), returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting). <!-- A:UCI-150 -->
+  C64U 1.2.1 (RunStopRestored, issue 239) accepts both (the U64 (3.15a-reported) was reported to as well; not verified): OPEN_TCP to the device's own IP or `127.x`, port 80 (`127.0.0.1` and `localhost` were tried), returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting). <!-- A:UCI-150 -->
   The next READ_SOCKET answers `01,CONNECTION CLOSED BY HOST` and CLOSE_SOCKET then answers `12,ERROR ON CLOSE: 9`, because the handle is already released. <!-- A:UCI-151 -->
   The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (0.26 s on the U64). <!-- A:UCI-152 -->
   The public source builds lwIP with `LWIP_NETIF_LOOPBACK` set, which loops a packet addressed to the interface's own IP back into the stack. <!-- A:UCI-153 -->
@@ -223,7 +223,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (0 of about 490 delivered; measured U64 3.15a-reported). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
   Multiplayer through UCI alone needs a relay or a peer that writes through port 64. <!-- A:UCI-160 -->
-- `03 0A` (OPEN_UDP_LOCAL, proposed in GideonZ/1541ultimate issue 962 and pull request 1016) is not in release firmware or in master: U64 (3.15a-reported) answers `21,UNKNOWN COMMAND` (measured); C64U 1.2.1 was reported to answer the same, without a retained record (not verified). <!-- A:UCI-161 -->
+- `03 0A` (OPEN_UDP_LOCAL, proposed in GideonZ/1541ultimate issue 962 and pull request 1016) is not in release firmware or in master: U64 (3.15a-reported) answers `21,UNKNOWN COMMAND` (measured); C64U 1.2.1 was reported to answer the same (not verified). <!-- A:UCI-161 -->
   A TCP listen command is requested in issue 1136 and not implemented. <!-- A:UCI-162 -->
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512. <!-- A:UCI-163 -->
 
@@ -255,7 +255,7 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only, `#ifdef U64` in `control_target.cc:254-305`; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-A palette command takes 0.19 to 1.27 ms at 64 MHz (about 92 % within 0.25 ms) and, at 1 MHz, 1.97 to 2.13 ms for SET_PALETTE (including sending the 50 bytes) and 3.75 to 4.36 ms for GET_PALETTE on C64U 1.2.1 (RunStopRestored, issue 243); the U64 (3.15a-reported) figures, 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz, up to about 10 ms while a host sends 65 to 70 REST requests per second, are a maintainer report without a retained record (not verified). <!-- A:UCI-186 -->
+A palette command takes 0.19 to 1.27 ms at 64 MHz (about 92 % within 0.25 ms) and, at 1 MHz, 1.97 to 2.13 ms for SET_PALETTE (including sending the 50 bytes) and 3.75 to 4.36 ms for GET_PALETTE on C64U 1.2.1 (RunStopRestored, issue 243); the U64 (3.15a-reported) figures, 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz, up to about 10 ms while a host sends 65 to 70 REST requests per second, are a maintainer report (not verified). <!-- A:UCI-186 -->
 The command is blocking, so a program still issues it as a non-blocking step (push the command, check the status once per frame, one command in flight) or under a fade, and never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 

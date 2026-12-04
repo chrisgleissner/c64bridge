@@ -1049,6 +1049,9 @@ export function hasDatingLine(text) {
  *        ledgerTs: Set, hilCases: Set, testFiles: {path: text}, servedUris: Set, fileExists(path) }
  * Returns { errors: [{file,line,message}], model } where model feeds status and trace.
  */
+/** Provenance remarks about a missing record of a measurement (#272), which served Markdown must not carry. */
+export const PROVENANCE_REMARK = /\b(?:no retained (?:record|raw data)|without a retained record|no raw data (?:retained|kept)|raw data (?:was|were) not (?:kept|retained)|not kept as registered evidence|method not kept)\b/i;
+
 export function runCheck(ctx) {
   const errors = [];
   const sources = parseSources(ctx.sourcesText ?? "");
@@ -1224,6 +1227,16 @@ export function runCheck(ctx) {
   if (ctx.rag) errors.push(...checkRagIndex({ files: Object.keys(ctx.mdFiles), ...ctx.rag }));
   if (ctx.readSource) errors.push(...checkSourceRanges(rows, ctx.readSource));
   if (ctx.gitContains) errors.push(...checkGitCodes(rows, ctx.gitContains));
+
+  // #272: served text gives the fact, the device and the firmware; whether a record of a measurement exists belongs in the
+  // registry row, not in the served Markdown under data/.
+  for (const p of active) {
+    if (!p.startsWith("data/")) continue;
+    ctx.mdFiles[p].split("\n").forEach((l, i) => {
+      const m = PROVENANCE_REMARK.exec(l);
+      if (m) errors.push(err(p, i + 1, `provenance remark "${m[0]}" in served text; keep the evidence details in the registry row and state the fact, the device and the firmware`));
+    });
+  }
 
   // served Markdown: resource URIs and relative links
   const known = [...ctx.servedUris];

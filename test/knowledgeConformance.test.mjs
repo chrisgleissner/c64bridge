@@ -147,6 +147,14 @@ test("check: a backlogged physical row whose marked statement changed needs new 
   expectError(ctx("Fact one. <!-- A:UCI-001 -->\nFact two. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n"), /UCI-001: a physical row needs a passing ledger citation/);
 });
 
+test("check: served Markdown under data/ carries no provenance remarks about missing records", () => {
+  for (const remark of ["(measured C64U, 2026-11-20, no retained record)", "reported, without a retained record (not verified)", "free-cycle table: no raw data retained", "the NTSC figure has no retained raw data", "an earlier comparison is not kept as registered evidence"]) {
+    expectError(repo({ mdFiles: { "data/a.md": `Fact one ${remark}. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n`, "data/b.md": "b\n" } }), /provenance remark/);
+  }
+  // A sentence about records that is not a provenance remark of a measurement stays.
+  assert.deepEqual(messages(repo({ mdFiles: { "data/a.md": "Fact one; a copy has no record of where it came from. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n", "data/b.md": "b\n" } })), []);
+});
+
 test("check: physical row without firmware", () => {
   expectError(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2026-12-03T14:05Z\t2026-12-03\t"]) }), /physical rows need checked/);
 });
