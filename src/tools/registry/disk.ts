@@ -86,7 +86,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       enum: ["d64", "g64", "d71", "g71", "d81"],
     })),
     attachmentMode: optionalSchema(stringSchema({
-      description: "Attachment mode. VICE: readonly.",
+      description: "Attachment. VICE: readonly, readwrite.",
       enum: ["readwrite", "readonly", "unlinked"],
     })),
     location: optionalSchema(stringSchema({
@@ -260,7 +260,7 @@ const diskOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "mount",
       diskMountArgsSchema.jsonSchema as JsonSchema,
-      { description: "Mount disk. VICE attachmentMode=readonly enables drive write protection." },
+      { description: "Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
