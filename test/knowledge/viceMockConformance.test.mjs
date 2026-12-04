@@ -380,17 +380,24 @@ test("mock consumes only STX, version and length of a frame with an invalid API 
   });
 });
 
-test("mock Dump answers CMD_FAILURE when the snapshot cannot be written, as mon_write_snapshot failing does (monitor_binary.c:876-880)", async () => {
+test("mock Dump preserves an existing host file and Undump looks up saved names", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mock-dump-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hostFile = path.join(dir, "existing.vsf");
+  const original = Buffer.from("original host contents");
+  fs.writeFileSync(hostFile, original);
+  const name = Buffer.from(hostFile, "utf8");
+  const undump = [name.length, ...name];
+
   await withMock(async (m) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mock-dump-"));
-    try {
-      const missing = text(path.join(dir, "no-such-dir", "a.vsf"));
-      assert.equal((await m.call(0x41, [0, 0, missing.length, ...missing])).err, ERR("CMD_FAILURE"));
-      const good = path.join(dir, "a.vsf");
-      const name = text(good);
-      assert.equal((await m.call(0x41, [0, 0, name.length, ...name])).err, 0);
-      assert.ok(fs.existsSync(good), "a file exists after a successful Dump");
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    // VICE 3.10 reports CMD_FAILURE when it cannot load a snapshot (monitor_binary.c:903-905).
+    const unknown = await m.call(0x42, undump);
+    assert.deepEqual([unknown.type, unknown.err, unknown.body.length], [0, ERR("CMD_FAILURE"), 0]);
+
+    assert.equal((await m.call(0x41, [0, 0, name.length, ...name])).err, 0);
+    assert.deepEqual(fs.readFileSync(hostFile), original, "mock Dump must preserve host file contents");
+    fs.unlinkSync(hostFile);
+    assert.equal((await m.call(0x42, undump)).err, 0, "the in-memory snapshot is independent of the host file");
   });
 });
 

@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import nodePath from "node:path";
 import net from "node:net";
 import { asciiToScreenCodes } from "./readiness.js";
 
@@ -524,9 +523,6 @@ export class ViceMockServer {
       case 0x41: { // dump: the mock keeps the snapshot in memory, keyed by file name
         const nameLength = body[2] ?? 0;
         const fileName = body.subarray(3, 3 + nameLength).toString("utf8");
-        const directory = nodePath.dirname(fileName);
-        if (!fs.existsSync(directory)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); // VICE: mon_write_snapshot fails
-        try { fs.writeFileSync(fileName, "mock snapshot\n"); } catch { return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f); }
         this.snapshots.set(fileName, { memory: this.memory.slice(), registers: new Map(this.registerValues) });
         return buildResponse(cmd, reqId);
       }

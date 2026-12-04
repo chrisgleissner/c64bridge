@@ -13,7 +13,7 @@ ARG TASS_SHA256=9d83be3d23a2c55e085b7c7a7856c2f96080447ea120a6a8c21a217ed76427f0
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential pkg-config flex bison texinfo dos2unix xa65 zlib1g-dev libpng-dev \
-      ca-certificates curl unzip && \
+      ca-certificates curl unzip file && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
