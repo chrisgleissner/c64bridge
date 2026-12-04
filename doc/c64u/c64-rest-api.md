@@ -271,7 +271,8 @@ Example for `/v1/drives`:
 | PUT | `/v1/streams/{stream}:stop` | – | Stops the selected stream (`video`, `audio`, or `debug`). | <!-- A:REST-111 -->
 
 `palette=1` (video only) asks for runtime VIC palette packets; `palette` is accepted by public master (pull request 871, merged 2026-10-23) and not by tag `v3.15a`. <!-- A:REST-112 -->
-C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for `palette=0` and `palette=1` (measured 2026-11-30, issue 240); on 2026-12-03 video `palette=1` and `palette=2` gave the same answer on the bench C64U. <!-- A:REST-113 -->
+C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for video `palette=1` (measured 2026-12-04). <!-- A:REST-113 -->
+`palette=0` was reported to give the same answer (issue 240; not verified). <!-- A:REST-138 -->
 The Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, which reports firmware 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream (measured 2026-12-03). <!-- A:REST-113b -->
 `ip` is an address, a host name or a multicast group; the route help names 232.0.0.0-239.255.255.255, and the streamer sends to any address from 224.0.0.0 to 239.255.255.255 as multicast and to 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
 The streams leave through the wired Ethernet port only (public source; not verified on the C64 Ultimate, which also has WiFi). <!-- A:REST-114 -->
