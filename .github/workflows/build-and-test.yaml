@@ -14,6 +14,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A normal run takes about 9 minutes; a hang fails the job and keeps its log.
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -75,8 +77,8 @@ jobs:
     # the checked-out commit, so a pull request that changes the Dockerfile is tested with its own image and not with the
     # published mcp-builder:latest (review cycle 2, finding 4). The layer cache keeps the VICE build out of most runs.
     runs-on: ubuntu-latest
-    # Image build (cached) plus about 10 minutes of experiments; a hang fails the job instead of running for 6 hours.
-    timeout-minutes: 45
+    # A normal run takes about 7.5 minutes (cached image build 1, experiments 6); a hang fails the job and keeps its log.
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
