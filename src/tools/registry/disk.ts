@@ -86,7 +86,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       enum: ["d64", "g64", "d71", "g71", "d81"],
     })),
     attachmentMode: optionalSchema(stringSchema({
-      description: "How the firmware attaches the mounted image.",
+      description: "How the image is attached. VICE supports readonly.",
       enum: ["readwrite", "readonly", "unlinked"],
     })),
     location: optionalSchema(stringSchema({
@@ -260,7 +260,7 @@ const diskOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "mount",
       diskMountArgsSchema.jsonSchema as JsonSchema,
-      { description: "Mount a disk image, optionally verifying." },
+      { description: "Mount a disk image, optionally verifying. On VICE, use attachmentMode readonly to protect the host image from guest writes." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;

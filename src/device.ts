@@ -1886,6 +1886,7 @@ export class ViceBackend implements C64Facade {
   // when Drive<n>Type is 0, and images attached through this backend are
   // remembered here because VICE cannot report them.
   private readonly attachedImages = new Map<number, string>();
+  private restoreDrive8WriteMode = false;
   private readonly savedDriveTypes = new Map<number, number>();
   private trackedStateProcessStart = 0;
 
@@ -1893,6 +1894,7 @@ export class ViceBackend implements C64Facade {
   private syncTrackedState(): void {
     if (this.trackedStateProcessStart !== this.lastProcessStart) {
       this.attachedImages.clear();
+      this.restoreDrive8WriteMode = false;
       this.savedDriveTypes.clear();
       this.trackedStateProcessStart = this.lastProcessStart;
     }
@@ -1921,8 +1923,9 @@ export class ViceBackend implements C64Facade {
   }
 
   async driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> {
-    if (options?.type !== undefined || options?.mode !== undefined) {
-      throw unsupported("driveMount type/mode overrides; omit these options on VICE");
+    const readonly = options?.mode === "readonly";
+    if (options?.type !== undefined || (options?.mode !== undefined && !readonly)) {
+      throw unsupported("driveMount type override or this attachment mode; omit these options on VICE or use readonly");
     }
     const n = parseDriveNumber(drive);
     if (n !== 8) {
@@ -1942,22 +1945,41 @@ export class ViceBackend implements C64Facade {
       // Sync after withClient has started VICE, or a start here would clear this mount's record.
       this.syncTrackedState();
       await this.ensureDriveOn(client, n);
-      await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
-      await client.autostart(imagePath, { run: false });
-      // Autoload power-cycles the machine after this call returns; wait until
-      // its LOAD has finished so callers do not write into a machine that is
-      // about to be reset.
-      // A checkpoint hit during the autoload ends the wait: the CPU stays stopped there.
-      const s = this.session;
-      const stopsBefore = s?.stopEvents ?? 0;
-      return waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined);
+      const modeResource = "AttachDevice8d0Readonly";
+      const enableReadonly = readonly && (await client.resourceGet(modeResource)).value === 0;
+      try {
+        if (enableReadonly) await client.resourceSet(modeResource, 1);
+        await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
+        await client.autostart(imagePath, { run: false });
+        // Autoload power-cycles the machine after this call returns. Wait until it finishes
+        // or a checkpoint stops the CPU, so callers never write into a pending reset.
+        const s = this.session;
+        const stopsBefore = s?.stopEvents ?? 0;
+        const outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined);
+        this.attachedImages.set(n, imagePath);
+        if (enableReadonly) this.restoreDrive8WriteMode = true;
+        if (!readonly && this.restoreDrive8WriteMode) {
+          // Changing this resource reattaches the current image. Do it after replacing
+          // the protected image, so that image is never opened for writes.
+          await client.resourceSet(modeResource, 0);
+          this.restoreDrive8WriteMode = false;
+        }
+        return outcome;
+      } catch (error) {
+        if (enableReadonly) {
+          // Once autostart has been sent, the new image may already be attached.
+          // Keep it protected even if VICE didn't report a completed LOAD.
+          this.restoreDrive8WriteMode = true;
+        }
+        throw error;
+      }
     });
-    this.attachedImages.set(n, imagePath);
     return {
       success: true,
       details: {
         drive,
         image: imagePath,
+        ...(readonly ? { mode: "readonly" } : {}),
         loadedFirstProgram: outcome.loaded,
         ...(outcome.stopped ? { stopped: true, ...(outcome.pc !== undefined ? { pc: `$${outcome.pc.toString(16).toUpperCase().padStart(4, "0")}` } : {}) } : {}),
         note: outcome.stopped
