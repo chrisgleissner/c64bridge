@@ -268,7 +268,14 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
   const stateHome = process.platform === "win32"
     ? viceEnv.APPDATA
     : viceEnv.XDG_STATE_HOME || path.join(homeDirectory(), ".local", "state");
-  if (stateHome) await fs.promises.mkdir(path.join(stateHome, "vice"), { recursive: true });
+  if (stateHome) {
+    try {
+      await fs.promises.mkdir(path.join(stateHome, "vice"), { recursive: true });
+    } catch (error) {
+      // Older VICE builds and launches with -logfile may work without this directory.
+      writeDiagnosticEvent("vice_state_directory_unavailable", { stateHome, error: String(error) });
+    }
+  }
   let xvfb: ChildProcess | null = null;
   const xvfbOutput = createOutputTailCapture("xvfb");
   const viceOutput = createOutputTailCapture("vice");
