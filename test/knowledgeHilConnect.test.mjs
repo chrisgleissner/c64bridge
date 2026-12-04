@@ -8,6 +8,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import net from "node:net";
 import { restClient, retryingConnector } from "../scripts/hil/knowledge/device.mjs";
+const skipOnBun = typeof globalThis.Bun !== "undefined" ? "the knowledge HIL runner runs on Node only (undici dispatcher, tsx module loading)" : false;
 
 /** A socket whose connect never completes (a SYN answered only by the device's TIME_WAIT ACK). */
 function hangingSocket(localPort) {
@@ -81,7 +82,7 @@ test("a connect error is passed on at once: the device answered, so the connect 
   assert.equal(n, 1);
 });
 
-test("Node's fetch sends the request over the reconnected socket", async () => {
+test("Node's fetch sends the request over the reconnected socket", { skip: skipOnBun }, async () => {
   const server = http.createServer((req, res) => { res.setHeader("Connection", "close"); res.end(`ok ${req.url}`); });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
@@ -97,7 +98,7 @@ test("Node's fetch sends the request over the reconnected socket", async () => {
   } finally { server.close(); }
 });
 
-test("the REST client sends every request through the dispatcher with the connect retry", async () => {
+test("the REST client sends every request through the dispatcher with the connect retry", { skip: skipOnBun }, async () => {
   const real = globalThis.fetch;
   const seen = [];
   globalThis.fetch = async (url, init = {}) => { seen.push(init.dispatcher); return new Response("{}", { headers: { "content-type": "application/json" } }); };

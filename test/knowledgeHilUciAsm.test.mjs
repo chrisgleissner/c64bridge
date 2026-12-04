@@ -3,6 +3,7 @@ import assert from "#test/assert";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { BASIC_STUB, assemble } from "../scripts/hil/knowledge/device.mjs";
 import { uciProgram } from "../scripts/hil/knowledge/uci-asm.mjs";
+const skipOnBun = typeof globalThis.Bun !== "undefined" ? "the knowledge HIL runner runs on Node only (undici dispatcher, tsx module loading)" : false;
 
 // The startup of uciProgram (scripts/hil/knowledge/uci-asm.mjs) against a model of the command interface in which the
 // firmware handles an ABORT `abortCycles` after it was written, as the UCI server task of firmware 3.15a does: the
@@ -67,7 +68,7 @@ function runStartup(prg, { abortCycles, commandCycles = 300, maxCycles = 3_000_0
 
 const identify = async () => (await assemble(uciProgram([[0x01, 0x01]], { stub: BASIC_STUB }))).prg;
 
-test("uciProgram pushes its first command only after the firmware has handled the ABORT of the recovery", async () => {
+test("uciProgram pushes its first command only after the firmware has handled the ABORT of the recovery", { skip: skipOnBun }, async () => {
   const prg = await identify();
   for (const abortCycles of [400, 5000, 20]) {
     const { mem, uci } = runStartup(prg, { abortCycles });

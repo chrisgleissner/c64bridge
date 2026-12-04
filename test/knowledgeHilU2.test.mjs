@@ -209,7 +209,7 @@ async function firstProgram(name, target) {
 test("u2 cases: uci-off-detection does not write the PRG unlock that would unlock the C64U's own command interface", async () => {
   // In the rig the C64 is the C64U's core; $D038=$AB, $D036=$CD unlocked the C64U's interface next to the U2's
   // (GET_HWINFO 0 then answered "C64 Ultimate", and later UCI cases failed). Other targets keep the unlock (UCI-067).
-  assert.doesNotMatch(await firstProgram("uci-off-detection", "u2"), /sta \$d03[68]/);
+  assert.ok(!/sta \$d03[68]/.test(await firstProgram("uci-off-detection", "u2")), "the u2 program writes the unlock");
   for (const target of ["c64u", "u64"]) assert.match(await firstProgram("uci-off-detection", target), /lda #\$ab\n sta \$d038\n lda #\$cd\n sta \$d036/);
 });
 
