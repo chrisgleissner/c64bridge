@@ -1,8 +1,8 @@
 import axios, { type AxiosError, type AxiosRequestConfig, type AxiosResponse } from "axios";
-import { Agent as HttpAgent } from "node:http";
 import { HttpClient, type ApiConfig } from "../generated/c64/index.js";
 import { isSensitiveConfigItem, REDACTED_PLACEHOLDER, redactConfigValue, redactText, registerSecret, scrubRequestError } from "./redact.js";
 import { formatErrorMessage, formatPayloadForDebug, loggerFor, payloadByteLength, type PrefixedLogger } from "./logger.js";
+import { CONNECT_TIMEOUT_NAME, deviceHttpAgent, freshConnectionAgent } from "./restConnectAgent.js";
 
 type RequestMeta = {
   startedAt: number;
@@ -264,7 +264,8 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
 ): HttpClient<SecurityDataType> {
   // Device requests go straight to the LAN address; HTTP_PROXY must not apply. The firmware never
   // redirects, and a redirect would carry X-Password and request bodies to another host: none is followed.
-  const http = new HttpClient<SecurityDataType>({ proxy: false, maxContentLength: REST_MAX_RESPONSE_BYTES, ...config, maxRedirects: 0 } as ApiConfig<SecurityDataType>);
+  // The agent abandons a TCP connect that does not complete and connects again from another local port (issue #273).
+  const http = new HttpClient<SecurityDataType>({ proxy: false, maxContentLength: REST_MAX_RESPONSE_BYTES, httpAgent: deviceHttpAgent(), ...config, maxRedirects: 0 } as ApiConfig<SecurityDataType>);
   const totalDeadlineMs = limits?.totalDeadlineMs ?? REST_TOTAL_DEADLINE_MS;
   registerSecret(readPasswordHeader(config?.headers));
 
@@ -304,7 +305,7 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
     } catch (error) {
       if (!isRetryableReadTimeout(requestConfig, error)) throw error;
       logger.warn(`${(requestConfig.method ?? "get").toUpperCase()} ${resolvePath(requestConfig)}: no complete response (${formatErrorMessage(error)}); sending it once more on a new connection`);
-      return await sendOnce({ ...requestConfig, httpAgent: new HttpAgent({ keepAlive: false }) });
+      return await sendOnce({ ...requestConfig, httpAgent: freshConnectionAgent() });
     }
   }) as typeof instance.request;
   instance.request = send;
@@ -359,6 +360,7 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
         error.message = `timeout of ${timers.idle.ms}ms exceeded: no response data for ${timers.idle.ms} ms`;
         (error as AxiosError & { [IDLE_TIMEOUT]?: boolean })[IDLE_TIMEOUT] = true;
       }
+      nameFailedConnect(error);
       appendFirmwareErrors(error);
       handleError(error, logger);
       return Promise.reject(scrubRequestError(error));
@@ -366,6 +368,20 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
   );
 
   return http;
+}
+
+/**
+ * A request whose TCP connect never completed names its method, path and elapsed time: the connect error alone does
+ * not say which request failed. No byte of the request reached the device.
+ */
+function nameFailedConnect(error: AxiosError): void {
+  if (error.response || (error.cause as Error | undefined)?.name !== CONNECT_TIMEOUT_NAME) return;
+  const config = error.config as (AxiosRequestConfig & { __c64Meta?: RequestMeta }) | undefined;
+  const meta = config?.__c64Meta;
+  const method = meta?.method ?? (config?.method ?? "get").toUpperCase();
+  const path = redactConfigPath(method, meta?.path ?? (config ? resolvePath(config) : "UNKNOWN"));
+  const elapsed = meta ? ` after ${Date.now() - meta.startedAt} ms` : "";
+  error.message = `${method} ${path}: ${error.message}; nothing was sent${elapsed}`;
 }
 
 /** Longest firmware error text appended to an error message. */
