@@ -12,7 +12,9 @@ export default {
   description: "machine:menu_screen with the menu open: 2000 bytes, ASCII characters (not screen codes), and 404 after closing",
   timeoutMs: 60000,
   async run(ctx) {
-    const before = await ctx.rest("GET", "/v1/machine:menu_screen");
+    const readMenu = () => ctx.rest("GET", "/v1/machine:menu_screen");
+    const pressMenu = () => ctx.rest("PUT", "/v1/machine:menu_button");
+    const before = await readMenu();
     ctx.check("menu closed at start", before.status === 404, `HTTP ${before.status}`, "REST-076");
     if (before.status !== 404) return;
     // Poll machine:menu_screen instead of a fixed wait: until `want` (200 after opening, 404 after closing) or 5 s. With
@@ -20,20 +22,53 @@ export default {
     const waits = {};
     const waitMenu = async (label, want) => {
       const t = Date.now();
-      let r, prev, reads = 0;
-      for (;;) {
-        r = await ctx.rest("GET", "/v1/machine:menu_screen");
-        reads++;
-        const done = r.status === want && (want !== 200 || (prev?.status === 200 && Buffer.compare(prev.bytes, r.bytes) === 0));
-        if (done || Date.now() - t >= 5000) break;
-        prev = r;
-        await ctx.sleep(100);
+      let response, prev, reads = 0, matched = false;
+      try {
+        for (;;) {
+          response = await readMenu();
+          reads++;
+          matched = response.status === want && (want !== 200 || (prev?.status === 200 && Buffer.compare(prev.bytes, response.bytes) === 0));
+          if (matched || Date.now() - t >= 5000) return { response, matched };
+          prev = response;
+          await ctx.sleep(100);
+        }
+      } finally {
+        waits[label] = { status: response?.status, ms: Date.now() - t, reads, matched };
       }
-      waits[label] = { status: r.status, ms: Date.now() - t, reads };
-      return r;
     };
-    const press = await ctx.rest("PUT", "/v1/machine:menu_button");
-    const open = await waitMenu("open", 200);
+    const button = {};
+    let opening;
+    try {
+      button.open = (await pressMenu()).status;
+      opening = await waitMenu("open", 200);
+    } finally {
+      let after = opening?.response;
+      try {
+        // A lost response can hide a successful toggle. Confirm HTTP 200 before each close press.
+        if (after?.status !== 200 && after?.status !== 404) after = await readMenu();
+        for (const label of ["close", "secondClose"]) {
+          if (after.status !== 200) break;
+          try { button[label] = (await pressMenu()).status; }
+          catch (error) { ctx.observe(`${label}ButtonError`, String(error)); }
+          try { ({ response: after } = await waitMenu(label, 404)); }
+          catch (error) {
+            ctx.observe(`${label}PollError`, String(error));
+            after = await readMenu();
+          }
+          if (label === "secondClose") ctx.check("menu closed after one press", false, `needed a second press; now HTTP ${after.status}`);
+        }
+      } catch (error) {
+        after = undefined;
+        ctx.observe("menuCleanupError", String(error));
+      }
+      ctx.observe("menuButton", button);
+      ctx.observe("menuScreenWaits", waits);
+      ctx.observe("menuScreenAfterClose", { status: after?.status, text: after?.text?.slice(0, 80) });
+      ctx.check("404 after closing", after?.status === 404, after ? `HTTP ${after.status}` : "menu state could not be confirmed", "REST-076");
+    }
+    const { response: open, matched } = opening;
+    ctx.check("stable menu frame", matched, `HTTP ${open.status} after ${waits.open.reads} reads`);
+    if (!matched) return;
     const b = Buffer.from(open.bytes ?? []);
     ctx.artifact("menu_screen.bin", b);
     const sc = (c) => {
@@ -57,12 +92,7 @@ export default {
       rowsWithBackground: [...new Set([...colours].map((c, i) => (c >> 4 ? Math.floor(i / cols) : -1)).filter((r) => r >= 0))],
       reverseLetterRows: [...new Set([...chars].map((c, i) => (c >= 0x80 && /[A-Za-z]/.test(String.fromCharCode(c & 0x7f)) ? Math.floor(i / cols) : -1)).filter((r) => r >= 0))],
     };
-    const close = await ctx.rest("PUT", "/v1/machine:menu_button");
-    let after = await waitMenu("close", 404);
-    ctx.observe("menuButton", { open: press.status, close: close.status });
-    ctx.observe("menuScreenWaits", waits);
     ctx.observe("menuScreen", { status: open.status, ...stats, asciiLines: lines(ascii), screenCodeLines: lines(screen) });
-    ctx.observe("menuScreenAfterClose", { status: after.status, text: after.text?.slice(0, 80) });
     const mixedAscii = ascii.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
     const mixedScreen = screen.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
     const encoding = mixedAscii.length > mixedScreen.length ? "ASCII" : mixedScreen.length > mixedAscii.length ? "screen codes" : "undecided";
@@ -91,12 +121,5 @@ export default {
       ctx.check("one line with a non-zero background, a text line (REST-134)", sel.length === 1 && /[A-Za-z]{3}/.test(selText), `rows ${JSON.stringify(sel)}: ${selText.replace(/\d+\.\d+\.\d+\.\d+/g, "<ip>")}`);
     }
     if (ctx.target === "c64u") ctx.check("C64U: reverse letters have bit 7 set (REST-127)", stats.reverseLetterRows.length > 0, `rows ${JSON.stringify(stats.reverseLetterRows)}, ${stats.charsHighBit} bytes $80-$FF`);
-    if (after.status !== 404) {
-      // Still open: one more press, and report it.
-      await ctx.rest("PUT", "/v1/machine:menu_button");
-      after = await waitMenu("secondClose", 404);
-      ctx.check("menu closed after one press", false, `needed a second press; now HTTP ${after.status}`);
-    }
-    ctx.check("404 after closing", after.status === 404, `HTTP ${after.status}`, "REST-076");
   },
 };

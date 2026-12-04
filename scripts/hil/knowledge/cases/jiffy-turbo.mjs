@@ -48,30 +48,36 @@ export default {
     const SAMPLE_MS = 50;
     const slowReads = [];
     const timedRead = async (addr, len) => {
-      for (let i = 1; ; i++) {
-        const t = performance.now(); const b = await ctx.readmem(addr, len); const te = performance.now();
-        if (te - t <= SAMPLE_MS || i === 5) return { b, at: (t + te) / 2 };
-        slowReads.push(Math.round(te - t));
+      for (let i = 1; i <= 5; i++) {
+        const t = performance.now();
+        const b = await ctx.readmem(addr, len);
+        const elapsed = performance.now() - t;
+        if (elapsed <= SAMPLE_MS) return { b, at: t + elapsed / 2 };
+        slowReads.push(Math.round(elapsed));
       }
+      throw new Error(`REST sampling at $${addr.toString(16).toUpperCase().padStart(4, "0")}: five reads exceeded ${SAMPLE_MS} ms (last ${slowReads.at(-1)} ms)`);
     };
-    for (const speed of speeds) {
-      await ctx.configSet("U64 Specific Settings", "Turbo Control", "Manual");
-      await ctx.configSet("U64 Specific Settings", "CPU Speed", speed);
-      await ctx.runPrg(program);
-      // Past the 1 MHz window after the run_prg reset (hardware.md ULT-060: about 2.6 s after program start).
-      await ctx.sleep(5000);
-      rates[speed] = [];
-      for (let rep = 0; rep < 3; rep++) {
-        const j0 = await timedRead(0xa0, 3), c0 = await timedRead(0xc000, 4);
-        await ctx.sleep(10000);
-        const j1 = await timedRead(0xa0, 3), c1 = await timedRead(0xc000, 4);
-        const seconds = (j1.at - j0.at) / 1000, delta = jiffies(j1.b) - jiffies(j0.b);
-        const counts = (c1.b.readUInt32LE(0) - c0.b.readUInt32LE(0)) >>> 0;
-        rates[speed].push({ delta, seconds: +seconds.toFixed(3), perSecond: +(delta / seconds).toFixed(2), countsPerSecond: Math.round(counts / ((c1.at - c0.at) / 1000)) });
+    try {
+      for (const speed of speeds) {
+        await ctx.configSet("U64 Specific Settings", "Turbo Control", "Manual");
+        await ctx.configSet("U64 Specific Settings", "CPU Speed", speed);
+        await ctx.runPrg(program);
+        // Past the 1 MHz window after the run_prg reset (hardware.md ULT-060: about 2.6 s after program start).
+        await ctx.sleep(5000);
+        rates[speed] = [];
+        for (let rep = 0; rep < 3; rep++) {
+          const j0 = await timedRead(0xa0, 3), c0 = await timedRead(0xc000, 4);
+          await ctx.sleep(10000);
+          const j1 = await timedRead(0xa0, 3), c1 = await timedRead(0xc000, 4);
+          const seconds = (j1.at - j0.at) / 1000, delta = jiffies(j1.b) - jiffies(j0.b);
+          const counts = (c1.b.readUInt32LE(0) - c0.b.readUInt32LE(0)) >>> 0;
+          rates[speed].push({ delta, seconds: +seconds.toFixed(3), perSecond: +(delta / seconds).toFixed(2), countsPerSecond: Math.round(counts / ((c1.at - c0.at) / 1000)) });
+        }
       }
+    } finally {
+      ctx.observe("rates", rates);
+      if (slowReads.length) ctx.observe("slowReadsMadeAgainMs", slowReads);
     }
-    ctx.observe("rates", rates);
-    if (slowReads.length) ctx.observe("slowReadsMadeAgainMs", slowReads);
     ctx.expect("rate", "60 jiffies per second (600 +/- 3 in 10 s) at every CPU speed");
     for (const [speed, list] of Object.entries(rates)) {
       for (const r of list) ctx.check(`speed ${speed}`, Math.abs(r.perSecond - 60) < 0.5, JSON.stringify(r), "ULT-001");

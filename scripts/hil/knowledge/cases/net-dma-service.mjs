@@ -49,23 +49,21 @@ export default {
     await ctx.reset();
     await ctx.sleep(2500);
     const peek = async (a) => (await ctx.readmem(a, 1))[0];
-    // ms from the call until a REST read sees `v`. resolutionMs is the time between the end of the last read that did not
-    // see it and the end of the read that did: about 35 ms (20 ms pause plus a read), but a read delayed by a TCP
-    // reconnect (device.mjs retryingConnector, 2.5 s per attempt) widens it, and then the time says nothing.
-    let resolutionMs = null;
-    const waitValue = async (a, v, maxMs) => {
-      const t = Date.now();
-      let prev = t;
-      while (Date.now() - t < maxMs) {
+    // The write becomes visible between the start of the last read that missed it and the end of the first read
+    // that saw it. The device can sample memory anywhere within a REST request, including one delayed by a reconnect.
+    const pollValue = async (a, v, maxMs, startedAt = Date.now()) => {
+      let lastMissStartedAtMs = 0;
+      while (Date.now() - startedAt < maxMs) {
+        const readStartedAtMs = Date.now() - startedAt;
         const seen = (await peek(a)) === v;
-        const now = Date.now();
-        if (seen) { resolutionMs = now - prev; return now - t; }
-        prev = now;
+        const msFromSendToVisible = Date.now() - startedAt;
+        if (seen) return { msFromSendToVisible, lastMissStartedAtMs, resolutionMs: msFromSendToVisible - lastMissStartedAtMs };
+        lastMissStartedAtMs = readStartedAtMs;
         await ctx.sleep(20);
       }
-      resolutionMs = null;
-      return null;
+      return { msFromSendToVisible: null, lastMissStartedAtMs, resolutionMs: null };
     };
+    const waitValue = async (a, v, maxMs) => (await pollValue(a, v, maxMs)).msFromSendToVisible;
     await ctx.writemem(0xc000, new Array(16).fill(0));
 
     // NET-042
@@ -82,9 +80,10 @@ export default {
     }
     await ctx.sleep(300);
 
-    // NET-035: FF05 then FF06 in one write, three variants: length 0 (control), length 200 with no payload (as
-    // documented), length 200 followed by 200 filler bytes (if the firmware reads the length as payload size).
+    // NET-035: FF05 then FF06 in one write, with length 0 (control), length 200 with no payload, or length 200
+    // followed by the 200 payload bytes the firmware reads before waiting.
     {
+      const maxResolutionMs = 200, minDelayMs = 800, maxDelayMs = 1600;
       const variants = [["len0", [], 0, 0xc004, 0x50], ["len200-nopayload", [], 200, 0xc000, 0x5a], ["len200-200filler", new Array(200).fill(0xee), 200, 0xc005, 0x55]];
       const res = {};
       for (const [name, payload, len, addr, val] of variants) {
@@ -93,20 +92,29 @@ export default {
           if (attempt > 1) await ctx.writemem(addr, [0]);
           const t0 = Date.now();
           const c = client(host, t0); await c.ready;
-          await c.send(Buffer.concat([frame(0xff05, payload, len), frame(0xff06, [addr & 255, addr >> 8, val])]));
-          const ms = await waitValue(addr, val, 4000);
-          res[name] = { msFromSendToVisible: ms, resolutionMs, deviceClosedAtMs: c.ev.closedAt, ...(attempt > 1 ? { attempt } : {}) };
-          c.end();
+          try {
+            const bytes = Buffer.concat([frame(0xff05, payload, len), frame(0xff06, [addr & 255, addr >> 8, val])]);
+            const sentAt = Date.now();
+            await c.send(bytes);
+            const interval = await pollValue(addr, val, 4000, sentAt);
+            res[name] = { ...interval, deviceClosedAtMs: c.ev.closedAt, ...(attempt > 1 ? { attempt } : {}) };
+          } finally { c.end(); }
           await ctx.sleep(300);
-          if (ms === null || resolutionMs <= 200) break;
+          if (res[name].resolutionMs === null || res[name].resolutionMs <= maxResolutionMs) break;
         }
       }
+      const measurement = res["len200-200filler"];
+      const { msFromSendToVisible: end, lastMissStartedAtMs: start, resolutionMs } = measurement;
+      if (resolutionMs > maxResolutionMs) {
+        measurement.inconclusive = `${resolutionMs} ms resolution exceeds ${maxResolutionMs} ms`;
+      } else if (end === null ? start < maxDelayMs : (start <= minDelayMs && end > minDelayMs || start < maxDelayMs && end >= maxDelayMs)) {
+        measurement.inconclusive = `visibility interval ${start} to ${end ?? "unknown"} ms overlaps a delay limit`;
+      }
       ctx.observe("ff05", res);
-      ctx.expect("ff05", "NET-035: the length is a delay in 200 Hz ticks and no payload follows: len200-nopayload visible after about 1.0 s");
-      // Recorded, not judged: the source (socket_dma.cc receive loop) reads `length` payload bytes for every command
-      // before FF05 waits `length` ticks, so the documented "no payload follows" form swallows the next frame.
-      const v = res["len200-200filler"].msFromSendToVisible;
-      ctx.check("FF05 200 (with 200 payload bytes) delays the next frame by about 1 s (NET-035)", v !== null && v > 800 && v < 1600, `${v} ms`);
+      ctx.expect("ff05", "NET-035: after reading 200 payload bytes, FF05 waits 200 ticks at 200 Hz before handling FF06");
+      if (!measurement.inconclusive) {
+        ctx.check("FF05 200 (with 200 payload bytes) delays the next frame by about 1 s (NET-035)", end !== null && start > minDelayMs && end < maxDelayMs, `${start} to ${end ?? "unknown"} ms`);
+      }
     }
 
     // NET-062/NET-067: connect, FF05 length 0, idle 3 s, FF06 $C001 = $A1, then another FF06 $C002 = $A2.
