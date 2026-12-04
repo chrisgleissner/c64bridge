@@ -105,11 +105,11 @@
       "default": "0"
     },
     "C64BRIDGE_POLL_MAX_MS": {
-      "description": "Maximum time to poll for program-output validation before timing out in normal runtime mode",
+      "description": "Maximum time to poll for program-output validation before timing out in normal runtime mode (100 under NODE_ENV=test or C64_TEST_TARGET=mock)",
       "default": "2000"
     },
     "C64BRIDGE_POLL_INTERVAL_MS": {
-      "description": "Interval between screen polls during program-output validation in normal runtime mode",
+      "description": "Interval between screen polls during program-output validation in normal runtime mode (30 under NODE_ENV=test or C64_TEST_TARGET=mock)",
       "default": "200"
     },
     "C64BRIDGE_POLL_STABILIZE_MS": {
@@ -147,14 +147,6 @@
     "C64_TEST_TARGET": {
       "description": "Overrides integration tests to hit mock or real hardware (mock|real)",
       "default": ""
-    },
-    "VICE_MODE": {
-      "description": "Default video standard for VICE audio capture (ntsc|pal)",
-      "default": "ntsc"
-    },
-    "VICE_LIMIT_CYCLES": {
-      "description": "Maximum CPU cycles to render when VICE generates audio",
-      "default": "120000000"
     },
     "VICE_BINARY": {
       "description": "VICE executable for managed sessions and audio capture. A missing executable at an explicit setting prevents a managed launch",

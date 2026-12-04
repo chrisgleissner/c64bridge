@@ -36,9 +36,9 @@ export function blockWith(markdown, needle) {
 
 export const have64tass = haveTool("64tass");
 
-/** Skips the test, or fails it under KNOWLEDGE_VICE=1 or CI=1 (the CI container installs 64tass 1.60, so a missing tool must not pass silently). */
+/** Skips the test, or fails it under KNOWLEDGE_VICE=1 (the knowledge-vice job image has 64tass 1.60; the PR build job sets only CI=1 and its image has no 64tass). */
 export function skipOrFail64tass(t, reason) {
-  if (knowledgeVicePolicy() === "require" || process.env.CI === "1") throw new Error(`KNOWLEDGE_VICE=1 or CI=1 but ${reason}`);
+  if (knowledgeVicePolicy() === "require") throw new Error(`KNOWLEDGE_VICE=1 but ${reason}`);
   return t.skip(reason);
 }
 

@@ -31,7 +31,6 @@ type EnvCategory =
   | "C64 Ultimate"
   | "U2-family"
   | "VICE Runtime"
-  | "VICE Audio Capture"
   | "SID Playback"
   | "RAG"
   | "Testing";
@@ -62,9 +61,6 @@ function classifyEnvVariable(name: string): EnvCategory {
     return "U2-family";
   }
   if (name.startsWith("VICE_") || name === "FORCE_XVFB" || name === "DISABLE_XVFB") {
-    if (name === "VICE_MODE" || name === "VICE_LIMIT_CYCLES") {
-      return "VICE Audio Capture";
-    }
     return "VICE Runtime";
   }
   if (name.startsWith("SIDPLAY")) {
@@ -115,7 +111,6 @@ export function renderEnvironmentSection(envEntries: Readonly<Record<string, Man
     "C64 Ultimate",
     "U2-family",
     "VICE Runtime",
-    "VICE Audio Capture",
     "SID Playback",
     "RAG",
     "Testing",
