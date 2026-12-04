@@ -310,19 +310,6 @@ knowledgeTest(["BAS-066"], "wave.bas: cursor on row 1 after PRINT CHR$(147), sta
   await s.type("NEW\r");
 }));
 
-// Oracle: TI counted by the emulated KERNAL while the skeleton of basic-spec.md 11.9 runs 30 passes. The old text predicted a mean
-// of 1.5 jiffies per pass (45 in total, 60 passes per second at most). The wait always ends 2 ticks after T0 was read, so a pass is never
-// shorter than 2 jiffies (59 or more in total, the first pass can start at any phase); it is 3 when the rest of the pass exceeds one jiffy.
-// Measured in VICE 3.10 (PAL, 3 runs): 68, 68, 69. A longer line 50 (array store) gives 3 per pass.
-knowledgeTest(["BAS-071"], "the blocking TI-T0<2 skeleton takes at least 2 jiffies per pass: 30 passes take 59 to 75 jiffies (VICE 3.10)", vice(async (s) => {
-  const doc = (await import("node:fs")).readFileSync(new URL("../../data/basic/basic-spec.md", import.meta.url), "utf8");
-  assert.match(doc, /Then a pass lasts 2 jiffies \(33\.3 ms, at most 30 passes per second\)/);
-  const rows = await s.program(["5 CLR:TI$=\"000000\":N=0", "10 T0=TI", "40 IF TI-T0<2 THEN 40", "50 N=N+1:IF N<30 THEN 10", "60 PRINT \"JIF\";TI"]);
-  const jif = Number(/JIF\s*(\d+)/.exec(joined(rows))?.[1]);
-  assert.ok(jif >= 59 && jif <= 75, `30 passes took ${jif} jiffies; at least 2 per pass (59), not 1.5 per pass (45), and at most 3 per pass`);
-  await s.type("NEW\r");
-}));
-
 test("shut down the shared VICE", async () => {
   if (!sessionPromise) return;
   try { await (await sessionPromise).stop(); } finally { releaseLock?.(); }

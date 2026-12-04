@@ -197,7 +197,7 @@ PUT /v1/machine:writemem?address=D020&data=0504
 
 This sequence writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
 `address` and `data` are hexadecimal, two characters per byte; the write is decoded through the bank configuration in force, so a write to `$D020` reaches the VIC register only while I/O is mapped in. <!-- A:REST-086 -->
-Measured on the C64U 1.2.1 and the U64 `ea0ec543`, 2026-12-04: `PUT machine:writemem?address=0001&data=37` answered 200 `0001-0001`, and `GET machine:readmem?address=0000&length=2` returned `00 37`. `$37` is the value `$0001` already held, so this does not show whether the write reached the CPU port. <!-- A:REST-136 -->
+Measured on the C64U 1.2.1 and the U64 `ea0ec543`, 2026-12-04: `PUT machine:writemem?address=0001&data=37` answered 200 `0001-0001`, and `GET machine:readmem?address=0000&length=2` returned `00 37`. `$37` is the expected value of `$0001` after boot, but no read before the write was recorded, so this does not show that `$0001` held another value before or that the write reached the CPU port. <!-- A:REST-136 -->
 The KERNAL reset writes `$2F` to the direction register at `$0000`. <!-- A:MEM-001 -->
 So the `00` at `$0000` suggests that `readmem` returns RAM there rather than the direction register; not verified. <!-- A:REST-137 -->
 

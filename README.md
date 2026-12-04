@@ -292,7 +292,7 @@ Host paths refer to files on the machine running C64 Bridge. Tools can use the s
 - The server resolves symlinks, blocks hidden path components by default, and protects internal configuration and state files. <!-- A:TOOL-013 -->
 - Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
-After `poweroff` on C64U/U64, power returns through the power button or at the outlet; restoring outlet power starts the C64U only when `Power On After Power Loss` is `On`. <!-- A:TOOL-069 -->
+After `poweroff` on C64U/U64, the machine returns through the power button; on the Ultimate 64 Elite II also through a Wi-Fi magic packet when `Wake On Wi-Fi` is `Enabled` (source-based, not verified on the C64U); or at the outlet, where restoring power starts the C64U only when `Power On After Power Loss` is `On`. <!-- A:TOOL-069 -->
 The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
 The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
 
@@ -440,7 +440,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 | Variable | Default | JSON Config Key | Description |
 | --- | --- | --- | --- |
-| `DISABLE_XVFB` | 0 | — | Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only |
+| `DISABLE_XVFB` | 0 | — | Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only; `FORCE_XVFB=1` still starts Xvfb |
 | `FORCE_XVFB` | 0 | — | Set to 1 to force managed VICE launches to use Xvfb even when a graphical session is detected |
 | `VICE_ARGS` |  | vice.args | Extra command-line arguments forwarded to managed VICE launches, such as -minimized for a visible window that starts iconified |
 | `VICE_BINARY` | x64sc | vice.exe | VICE executable for managed sessions and audio capture. A missing executable at an explicit setting prevents a managed launch |
@@ -762,7 +762,7 @@ Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the
 | `pause` | Pause the machine until resumed. | — | — | ✅ | ✅ | ✅ |
 | `performance_report` | Summarize diagnostics spans and tool latencies of the current or latest session. | — | `scope="current"`, `includeTimeline=true`, `maxEntries=25` | ✅ | ✅ | ✅ |
 | `power_cycle` | Return to a fresh state. C64U and Elite II use the Tool Menu (machine:menu_screen); Elite MK1 has no Power Cycle item; U2 reboots via REST. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
-| `poweroff` | Shut down C64U/U64 or quit VICE; not U2. Power returns only at the outlet; then it starts only if "Power On After Power Loss" is On, not Last State (U64-II builds; default Off). | — | — | ✅ |  | ✅ |
+| `poweroff` | Shut down C64U/U64 or quit VICE; not U2. Restart by power button or outlet; outlet power starts it only if "Power On After Power Loss" is On, not Last State (U64-II builds; default Off). | — | — | ✅ |  | ✅ |
 | `read_menu_screen` | Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+). | — | — | ✅ | ✅ |  |
 | `reboot` | Trigger a firmware reboot to recover from faults. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
 | `reset` | Issue a soft reset without cutting power. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |

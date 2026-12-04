@@ -284,16 +284,21 @@ knowledgeTest(["GDEV-714"], "multiplexer ceiling under the sort-stage check: ful
   assert.notEqual(keptSprites(rowsOf8(24)).length, 64);
 });
 
+function blankFetchTicks(device, mhz) {
+  const points = bench[device].runs["reu-regs-all"].points.filter((p) => p.mhz === mhz && p.cond === "screen blank");
+  return 1000 / median(points.map((p) => p.fetchBperTick));
+}
+
 knowledgeTest(["GDEV-738", "REU-066"], "a full scroll shift is 2.1 % of the 48 MHz frame; at top speed a CPU copy of 1,000 bytes beats the REU fetch", () => {
   const shift = termValue("scroll", 1) + termValue("colour", 24);
   const share = ((100 * shift) / FRAME48).toFixed(1);
   assert.equal(share, "2.1");
   assert.match(action, new RegExp(`\`scroll\\(1\\)\` \\+ \`colour\\(24\\)\` = ${fmt(shift)} cycles, ${esc(share)} % of the 48 MHz frame`));
   assert.equal(1000 * COPY, 9000);
-  // 1 byte per PHI2 cycle at 1-3 MHz: the 1 MHz fetch of the bench moves 1 byte per tick with the screen blanked.
-  const blank1 = bench.u64.runs["reu-regs-all"].points.filter((p) => p.mhz === 1 && p.cond === "screen blank");
-  assert.ok(blank1.length > 0 && blank1.every((p) => p.fetchBperTick === 1));
-  assert.match(action, /at 1-3 MHz a 1,000-byte room arrives in about 1,000 PHI2 cycles instead of a 9,000-cycle copy/);
+  for (const device of ["u64", "c64u"]) {
+    const ticks = [1, 2, 3].map((mhz) => fmt(Math.round(blankFetchTicks(device, mhz))));
+    assert.ok(action.includes(`at 1, 2 and 3 MHz a 1,000-byte room takes about ${ticks[0]}, ${ticks[1]} and ${ticks[2]} PHI2 ticks to fetch`), device);
+  }
   const top = (device) => {
     const points = bench[device].runs["reu-regs-all"].points;
     const mhz = Math.max(...points.map((p) => p.mhz));
@@ -306,12 +311,11 @@ knowledgeTest(["GDEV-738", "REU-066"], "a full scroll shift is 2.1 % of the 48 M
   assert.match(action, new RegExp(`U64 at ${u64.mhz} MHz ${u64.copy} against ${u64.fetch} for the fetch, C64U at ${c64u.mhz} MHz ${c64u.copy} against ${c64u.fetch}`));
 });
 
-knowledgeTest(["GDEV-788", "REU-064"], "a 1,000-byte REU transfer at 1 byte per PHI2 cycle holds the CPU for about 16 raster lines", () => {
-  const blank1 = bench.c64u.runs["reu-regs-all"].points.filter((p) => p.mhz === 1 && p.cond === "screen blank");
-  assert.ok(blank1.length > 0 && blank1.every((p) => p.fetchBperTick === 1 && p.stashBperTick === 1));
-  const lines = 1000 / 1 / PAL.cyclesPerLine;
-  assert.equal(Math.round(lines), 16);
-  assert.match(genres, new RegExp(`so 1,000 bytes hold the CPU for about ${Math.round(lines)} raster lines`));
+knowledgeTest(["GDEV-788", "REU-064"], "the CPU halt in PAL lines follows the screen-blanked REU fetch rates at 1, 2 and 3 MHz", () => {
+  for (const device of ["u64", "c64u"]) {
+    const lines = [1, 2, 3].map((mhz) => Math.round(blankFetchTicks(device, mhz) / PAL.cyclesPerLine));
+    assert.ok(genres.includes(`a 1,000-byte fetch holds the CPU for about ${lines[0]}, ${lines[1]} and ${lines[2]} PAL raster lines at 1, 2 and 3 MHz`), device);
+  }
 });
 
 knowledgeTest(["GDEV-763"], "one frame lasts 19.95 ms on PAL and 16.72 ms on NTSC", () => {

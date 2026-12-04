@@ -29,7 +29,8 @@ Findings.
   top speed (a loss of at most 0.2 percent remains at top speed). Bit 7 set means badline (and sprite) stalls are
   suppressed. The `Badline Timing` configuration item had no effect on results while Turbo Control was in registers mode
   (the program writes bit 7 through `$D031`); it was not tested separately in the other modes. <!-- A:ULT-055 A:ULT-055b -->
-* In these loops half of the cycles are the access under test and the rest are NOPs (README, "Display conditions"); a loop
+* In these loops the access instructions are half of the 48-cycle unrolled body and the NOPs the other half (README,
+  "Display conditions"; five more cycles per pass go to DEX and BNE); a loop
   with a larger share of I/O accesses was not measured. With `lda $D012` as the access the loop falls behind RAM from 24 MHz
   on the U64 and from 32 MHz on the C64U (U64 at 48 MHz: 42.1 against 47.0 multiples of PHI2; C64U at 64 MHz: 56.5 against
   63.0). Writes to `$D020` run at RAM speed. With `lda $DC05` (CIA) as the access the loop saturates: 4.1 multiples at

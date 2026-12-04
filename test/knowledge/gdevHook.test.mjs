@@ -26,8 +26,8 @@ export function includeOf(markdown) {
 const include = includeOf(doc);
 const ORIGIN = 0xc000;
 const assembled = assemblyToPrgDetailed(`* = $${ORIGIN.toString(16)}\n${include}`);
-const sym = (name) => {
-  const v = assembled.symbols.get(name);
+const sym = (name, image = assembled) => {
+  const v = image.symbols.get(name);
   assert.ok(v !== undefined, `label ${name}`);
   return v;
 };
@@ -35,7 +35,7 @@ const sym = (name) => {
 /** A machine with the hook loaded. `cia` holds $DC00/$DC01; `d012` returns the raster the VIC model reports. */
 function machine({ d012 = () => 100, d011 = () => 0, d019 = () => 0, image = assembled } = {}) {
   const mem = new Uint8Array(0x10000);
-  mem.set(image.prg.subarray(2), ORIGIN);
+  mem.set(image.prg.subarray(2), image.prg[0] | (image.prg[1] << 8));
   const state = { cia: [0xff, 0xff], writes19: [], writes19At: [] };
   const cpu = new Cpu6502(mem, {
     read: (address) => {
@@ -51,7 +51,7 @@ function machine({ d012 = () => 100, d011 = () => 0, d019 = () => 0, image = ass
   const call = (name, { maxSteps = 200_000 } = {}) => {
     // JSR stub at $0300: jsr <name>; then a JMP * marks the return.
     const stub = 0x0300;
-    const target = sym(name);
+    const target = sym(name, image);
     mem.set([0x20, target & 0xff, target >> 8, 0x4c, (stub + 3) & 0xff, (stub + 3) >> 8], stub);
     cpu.pc = stub;
     cpu.sp = 0xff;
@@ -271,21 +271,21 @@ knowledgeTest(["GDEV-603", "GDEV-602"], "the default tape address is the first p
 });
 
 /**
- * Halts th_tick on line 100, releases it on line 97 with the raster `phase` cycles into that line (so the th_sync loop
- * runs before line 100 starts), and returns the cycles from the start of line 100 (raster advancing one line per 63
+ * Halts th_tick on haltLine and releases three lines earlier, phase cycles into that line.
+ * Returns the cycles from the start of haltLine (raster advancing one line per 63
  * cycles, PAL, no bad lines) to the end of the $D019 write. The CPU model adds an instruction's cycles before its
  * operand access, so a read or write is timed at the end of its instruction, as the 6502 does for absolute operands.
  */
-function ackDelay(image, phase) {
+function ackDelay(image, haltLine, phase) {
   let base = null;
-  const line = (cycles) => (base === null ? 100 : (97 + Math.floor((cycles - base + phase) / 63)) % 312);
+  const line = (cycles) => (base === null ? haltLine : (haltLine + 309 + Math.floor((cycles - base + phase) / 63)) % 312);
   const m = machine({ image, d012: (c) => line(c) & 0xff, d011: (c) => ((line(c) >> 1) & 0x80) | 0x1b, d019: () => 0 });
-  m.mem[sym("th_frame")] = 3;
-  m.mem[sym("th_halt")] = 3;
-  m.mem[sym("th_halt") + 1] = 0;
+  m.mem[sym("th_frame", image)] = 3;
+  m.mem[sym("th_halt", image)] = 3;
+  m.mem[sym("th_halt", image) + 1] = 0;
   assert.equal(m.call("th_tick", { maxSteps: 3000 }).returned, false, "halted");
-  m.mem[sym("th_halt")] = 0xff;
-  m.mem[sym("th_halt") + 1] = 0xff;
+  m.mem[sym("th_halt", image)] = 0xff;
+  m.mem[sym("th_halt", image) + 1] = 0xff;
   base = m.cpu.cycles;
   let steps = 0;
   while (m.cpu.pc !== 0x0303 && steps < 500_000) { m.cpu.step(); steps += 1; }
@@ -293,22 +293,27 @@ function ackDelay(image, phase) {
   return m.state.writes19At[0] - (base + 3 * 63 - phase);
 }
 
-knowledgeTest(["GDEV-596"], "the acknowledge in th_tick ends at most 49 + 21 = 70 cycles after the start of the halt line (advancing raster, every phase), within the next line", () => {
-  // Registry derivation: 49 cycles from the end of the first $D012 read that sees the line to the end of the $D019 write
-  // (cmp 4, sta 4, bcs 3, cmp 4, bne 2, lda 4, eor 4, bmi 2, lda 4, cmp 4, bne 2, lda # 2, bit 4, bne 2, sta 4), plus up to
-  // 21 cycles until a pass of the 22-cycle th_sync loop reads the new line. One PAL line is 63 cycles: the write lands in
-  // the line after the halt line, and a bad line in between (up to 43 cycles) still keeps it before the second line (126).
-  const delays = Array.from({ length: 63 }, (_, phase) => ackDelay(assembled, phase));
-  const worst = Math.max(...delays);
-  assert.equal(worst, 49 + 21, `worst delay ${worst} cycles`);
-  assert.equal(Math.min(...delays), 49, `best delay ${Math.min(...delays)} cycles`);
-  assert.ok(worst > 63 && worst + 43 < 2 * 63, "after the halt line, before the second line after it");
-  // Negative control: four NOPs (8 cycles) before the write of $D019 break the bound.
-  const slower = include.replace(/^(\s+sta \$d019)/m, "         nop\n         nop\n         nop\n         nop\n$1");
-  assert.notEqual(slower, include, "the include writes $D019");
-  const slowImage = assemblyToPrgDetailed(`* = $${ORIGIN.toString(16)}\n${slower}`);
-  const slowWorst = Math.max(...Array.from({ length: 63 }, (_, phase) => ackDelay(slowImage, phase)));
-  assert.equal(slowWorst, 49 + 21 + 8, `slower variant worst ${slowWorst} cycles`);
+knowledgeTest(["GDEV-596"], "the halt-line acknowledgement bound includes low-byte wraps and taken branches crossing a page", () => {
+  const line = doc.split("\n").find((text) => text.includes("A:GDEV-596"));
+  const bound = Number(/at most (\d+) cycles/.exec(line)?.[1]);
+  assert.ok(Number.isInteger(bound), "the document gives the no-bad-line cycle bound");
+
+  // PAL: 63 cycles per line. The matching read to the acknowledgement is 49 cycles
+  // (at most 50 with a taken branch crossing a page), or 56 if the wrap path runs.
+  // A preceding nonmatching sample can take 22 cycles, plus at most two branch-page
+  // penalties and seven for its own wrap. A matching wrap follows an ordinary line.
+  const cycleBound = Math.max(50 + (22 + 2 + 7 - 1), 56 + (22 + 2 - 1));
+  const relocated = assemblyToPrgDetailed(`* = $C0A0\n${include}`);
+  for (const [image, label] of [[assembled, "$C000"], [relocated, "$C0A0"]]) {
+    for (const haltLine of [0, 1, 100, 255, 256, 257]) {
+      const delays = Array.from({ length: 63 }, (_, phase) => ackDelay(image, haltLine, phase));
+      const worst = Math.max(...delays);
+      assert.ok(worst <= bound, `${label}, line ${haltLine}: worst delay ${worst} exceeds the documented ${bound}`);
+      assert.ok(worst <= cycleBound, `${label}, line ${haltLine}: worst delay ${worst} exceeds the derived ${cycleBound}`);
+    }
+  }
+  assert.equal(bound, cycleBound, "documented bound follows the instruction paths");
+  assert.ok(bound + 43 < 2 * 63, "even a bad line keeps the acknowledge before the second line after the halt");
 });
 
 /**

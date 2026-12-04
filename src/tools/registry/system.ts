@@ -61,7 +61,7 @@ const systemOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "poweroff",
       ensureDescriptor(machineDescriptorIndex, "poweroff").inputSchema,
-      { description: "Shut down C64U/U64 or quit VICE; not U2. Power returns only at the outlet; then it starts only if \"Power On After Power Loss\" is On, not Last State (U64-II builds; default Off)." },
+      { description: "Shut down C64U/U64 or quit VICE; not U2. Restart by power button or outlet; outlet power starts it only if \"Power On After Power Loss\" is On, not Last State (U64-II builds; default Off)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(machineControlModule, "poweroff", rawArgs, ctx),
   },

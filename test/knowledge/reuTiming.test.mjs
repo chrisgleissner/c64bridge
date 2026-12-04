@@ -59,14 +59,17 @@ knowledgeTest(["REU-065", "REU-066"], "the rate check fails for a wrong top-spee
   assert.ok(!REU.replace("1 MHz 0.99 / 0.99", "1 MHz 1.00 / 0.99").includes(frags[0]));
 });
 
-knowledgeTest(["REU-064", "REU-067"], "1 byte per PHI2 cycle holds at 1 to 3 MHz and the rate is not monotonic in the CPU speed", () => {
+knowledgeTest(["REU-064", "REU-067"], "the REU fetch starts at one byte per tick and the rate is not monotonic", () => {
   assert.ok(Math.abs(u.at(1).stash / u.perUs - 1) < 0.001, "1 byte per PHI2 tick at 1 MHz");
   assert.ok(u.at(3).stash / u.perUs > 2.95 && u.at(3).stash / u.perUs < 3.0, "about 3 bytes per tick at 3 MHz");
   assert.ok(u.at(6).stash < u.at(5).stash, "U64: 6 MHz stash is slower than 5 MHz");
   assert.ok(u.at(4).fetch < u.at(3).fetch + 0.0 || u.at(4).fetch < 2.1, "U64: 4 MHz fetch is about 2");
   assert.ok(c.at(10).stash < c.at(8).stash, "C64U: 10 MHz stash is slower than 8 MHz");
   assert.ok(u.at(1).stash < 1, "0.985 bytes per microsecond is below 1");
-  assert.match(REU, /1 byte per PHI2 cycle \(0\.985 bytes per microsecond on PAL\)/);
+  for (const r of [u, c]) {
+    const perTick = [1, 2, 3].map((mhz) => (r.at(mhz).fetch / r.perUs).toFixed(2));
+    assert.ok(REU.includes(`screen-blanked fetches at 1, 2 and 3 MHz move about ${perTick[0]}, ${perTick[1]} and ${perTick[2]} bytes per PHI2 tick`));
+  }
   assert.equal(f2(u.perUs), "0.99");
 });
 

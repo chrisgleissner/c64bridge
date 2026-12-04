@@ -231,6 +231,15 @@ knowledgeTest(["SWV-266"], "the changed settings are restored when playback stop
 knowledgeTest(["SWV-268", "SWV-269"], "the ultisid8 layouts split both UltiSIDs with 1/4 (A7,A8) at $D400/$D420, disable mirroring and enable the sockets at $D440 and $D460", async () => {
   // Oracle: 1541ultimate u64_config.cc at 8094c1661: sid_split[] :269 ("1/4 (A7,A8)" splits on A7 and A8, so four windows
   // 0x80 apart), items :406-424 (setting names; en_dis enum "Disabled"/"Enabled").
+  const ultimateBases = ["$D400", "$D420"];
+  const socketBases = ["$D440", "$D460"];
+  const lines = read("data/sound/sidwave.md").split("\n");
+  const assertions = ["SWV-268", "SWV-269"].map((id) => lines.find((line) => line.includes(`A:${id}`)));
+  const addresses = (line) => [...line.matchAll(/\$[0-9A-F]{4}/g)].map(([address]) => address);
+  assert.deepEqual(addresses(assertions[0]), ultimateBases, "documented UltiSID bases");
+  assert.match(assertions[0], /disable mirroring and split both UltiSIDs with `1\/4 \(A7,A8\)`/);
+  assert.deepEqual(addresses(assertions[1]), socketBases, "documented socket addresses");
+  assert.match(assertions[1], /map and enable the required sockets/);
   for (const [layout, socket1, socket2] of [["ultisid8", false, false], ["ultisid8+socket1", true, false], ["ultisid8+sockets", true, true]]) {
     const d = device();
     readyBasic(d.memory);

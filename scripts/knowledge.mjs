@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -194,129 +195,151 @@ export function blankComments(text) {
   return out;
 }
 
-/**
- * Index of the bracket that closes the one at `open` in comment-blanked source, or the source length. String and template
- * literals are skipped, and a backslash escapes the next character (regular expression literals such as /\(/).
- */
-function closingBracket(code, open) {
-  const pairs = { "(": ")", "[": "]", "{": "}" };
-  const stack = [];
-  let prev = "";
-  for (let i = open; i < code.length; i++) {
-    const c = code[i];
-    if (c === "\\") { i++; continue; }
-    if (!/\s/.test(c)) { const p = prev; prev = c; if (c === "/" && /^$|[(,=:[!&|?{};+\-*%<>~^]$/.test(p)) {
-      // A regular expression literal (review cycle 5, m7: a quote in /\?UNDEF'D/ ended the body of a test early).
-      let j = i + 1, inClass = false;
-      while (j < code.length && code[j] !== "\n") {
-        const x = code[j];
-        if (x === "\\") { j += 2; continue; }
-        if (x === "[") inClass = true; else if (x === "]") inClass = false; else if (x === "/" && !inClass) break;
-        j++;
-      }
-      i = j; prev = "/";
-      continue;
-    } }
-    if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < code.length && code[j] !== c && (c === "`" || code[j] !== "\n")) j += code[j] === "\\" ? 2 : 1;
-      i = j;
-      continue;
+// Load the parser only for coverage scans. The ledger append-only check runs before CI installs packages.
+const require = createRequire(import.meta.url);
+
+function testOracleScan(ts, source) {
+  const bindings = new WeakMap();
+  const bind = (scope, name, initializer) => {
+    if (!bindings.has(scope)) bindings.set(scope, new Map());
+    bindings.get(scope).set(name.text, initializer);
+  };
+  const index = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ts.isVariableDeclarationList(node.parent)) {
+      const blockScoped = node.parent.flags & ts.NodeFlags.BlockScoped;
+      let scope = node.parent;
+      while (!ts.isSourceFile(scope) && !ts.isFunctionLike(scope) &&
+        !(blockScoped && (ts.isBlock(scope) || ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)))) scope = scope.parent;
+      bind(scope, node.name, node.initializer);
     }
-    if (pairs[c]) stack.push(pairs[c]);
-    else if (c === stack[stack.length - 1]) { stack.pop(); if (!stack.length) return i; }
-  }
-  return code.length;
+    if (ts.isParameter(node) && ts.isIdentifier(node.name)) bind(node.parent, node.name);
+    ts.forEachChild(node, index);
+  };
+  index(source);
+
+  const callName = (node) => {
+    if (!node || !ts.isCallExpression(node)) return "";
+    const fn = node.expression;
+    if (ts.isIdentifier(fn)) return fn.text;
+    return ts.isPropertyAccessExpression(fn) ? fn.name.text : "";
+  };
+  const isGate = (node) => /^(?:gateVice|gateRom|skipOrFail\w*)$/.test(callName(node));
+  const unwrap = (node) => {
+    while (node && (ts.isParenthesizedExpression(node) || ts.isAwaitExpression(node))) node = node.expression;
+    return node;
+  };
+  const leftOfAnd = (node) => {
+    node = unwrap(node);
+    while (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) node = unwrap(node.left);
+    return node;
+  };
+  const missing = (node) => node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === "undefined");
+  const oracle = (node, seen = new Set()) => {
+    node = unwrap(node);
+    if (!node || seen.has(node)) return;
+    seen.add(node);
+    if (isGate(node)) return "gated";
+    if (/^(?:findRomDir|existsSync)$/.test(callName(node))) return "optional";
+    if (ts.isConditionalExpression(node) && missing(unwrap(node.whenFalse))) return oracle(leftOfAnd(node.condition), seen);
+    if (!ts.isIdentifier(node)) return;
+    for (let scope = node.parent; scope; scope = scope.parent) {
+      const vars = bindings.get(scope);
+      if (vars?.has(node.text)) return oracle(vars.get(node.text), seen);
+    }
+  };
+  const missingOperand = (node) => {
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) return unwrap(node.operand);
+    if (!ts.isBinaryExpression(node) || ![ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken].includes(node.operatorToken.kind)) return;
+    const left = unwrap(node.left), right = unwrap(node.right);
+    if (missing(right)) return left;
+    if (missing(left)) return right;
+    if (ts.isTypeOfExpression(left) && ts.isStringLiteral(right) && right.text === "undefined") return unwrap(left.expression);
+  };
+  const firstStatement = (node) => ts.isBlock(node) ? node.statements[0] : node;
+  return (callback) => {
+    let skips = false, gated = false;
+    const visit = (node) => {
+      if (isGate(node)) gated = true;
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "skip" && ts.isIdentifier(node.expression.expression) &&
+        !["test", "it", "describe"].includes(node.expression.expression.text)) skips = true;
+      if (ts.isIfStatement(node)) {
+        const condition = unwrap(node.expression);
+        const then = firstStatement(node.thenStatement);
+        const operand = missingOperand(condition);
+        if (operand && then && ts.isReturnStatement(then) && !then.expression) {
+          if (oracle(operand) === "gated") gated = true;
+          else skips = true;
+        }
+        const kind = oracle(leftOfAnd(condition));
+        if (kind === "optional") skips = true;
+        if (kind === "gated") gated = true;
+      }
+      ts.forEachChild(node, visit);
+    };
+    if (callback && ts.isFunctionLike(callback) && callback.body) visit(callback.body);
+    return { skips, gated };
+  };
 }
 
 /**
- * Assertion IDs that a test source protects: `A:<ID>` tokens in the title (first string argument) of a test, it or
- * describe call, and the IDs of a `knowledgeTest(<ids>, ...)` first argument: [{id,line,title,skips?}]. Tokens in comments
- * and other strings do not count (review cycle 2, finding 8d). The source is scanned with its comments blanked, so a
- * commented-out test protects nothing. A skipped test is not evidence (review cycle 3, M1; review cycle 4, finding 1), so
- * these are not counted: `test.skip`/`test.todo` calls, a call whose options object sets `skip` or `todo` (other than
- * `false`), a call inside a `describe.skip`/`describe.todo` block, and a `.test(` method call such as `/re/.test(...)`.
- * A test whose body calls a bare `<context>.skip(...)` gets `skips: true`: it can pass by skipping, so runCheck does not
- * count it as CI protection (skipOrFail, gateVice and gateRom are the helpers that fail under KNOWLEDGE_VICE=1).
+ * Assertion IDs in executable test titles and knowledgeTest ID arguments: [{id,line,title,skips?,gated?,vice?}].
+ * Skip/todo calls, their suites and tests with unknown options do not count. A callback that can skip its oracle is
+ * marked separately so the checker can explain why it does not count.
  */
 export function scanTestSource(text) {
-  const out = [];
+  const ts = require("typescript");
+  const source = ts.createSourceFile("tests.mjs", text, ts.ScriptTarget.Latest, true);
+  const scanOracle = testOracleScan(ts, source);
+  const out = [], loopCalls = [];
   const lines = text.split(/\r?\n/);
-  const code = blankComments(text);
-  const codeLines = code.split(/\r?\n/);
-  const title = (i) => lines[i].trim().slice(0, 120);
-  const lineAt = (idx) => text.slice(0, idx).split("\n").length;
-  const NAME = "(?<![\\w$.])(test|it|describe|knowledgeTest|viceKnowledgeTest)";
-  const skippedBlocks = [...code.matchAll(/(?<![\w$.])describe\.(?:skip|todo)\s*\(/g)].map((m) => [m.index, closingBracket(code, m.index + m[0].length - 1)]);
-  const inSkippedBlock = (i) => skippedBlocks.some(([a, b]) => i > a && i < b);
-  // A bare t.skip() skips in every CI step. So does an early `if (!x) return;` whose x is not the result of a gate helper
-  // (gateVice, gateRom, skipOrFail*, which fail under KNOWLEDGE_VICE=1): the test then passes without its oracle (review
-  // cycle 5, m7).
-  // Review cycle 7, finding 4: the early return also in the forms `if (!x) { return; }`, `if (x === undefined) return;`
-  // and `== null`, and the optional oracle: a test that only checks inside `if (x)` (or returns on `!x`) where x is
-  // assigned from findRomDir, fs.existsSync or a conditional that yields null or undefined, so the check is skipped
-  // when the oracle is absent.
-  const esc = (v) => v.replace(/\$/g, "\\$");
-  const gated = (body, v) => new RegExp(`\\b${esc(v)}\\s*=\\s*(?:await\\s+)?(?:gateVice|gateRom|skipOrFail\\w*)\\s*\\(`).test(body);
-  const MISSING = "\\s*===?\\s*(?:undefined|null)\\s*";
-  const earlyReturn = (body) => [...body.matchAll(new RegExp(`\\bif\\s*\\(\\s*(?:!\\s*([A-Za-z_$][\\w$]*)|([A-Za-z_$][\\w$]*)${MISSING}|typeof\\s+([A-Za-z_$][\\w$]*)\\s*===?\\s*["']undefined["']\\s*)\\)\\s*(?:\\{\\s*)?return\\s*(?:;|\\})`, "g"))]
-    .some((m) => !gated(body, m[1] ?? m[2] ?? m[3]));
-  const optionalOracle = (body) => {
-    // Seeds: values assigned from findRomDir(...) or fs.existsSync(...); then values derived from a seed by a conditional
-    // that yields null or undefined (`const rom = dir ? read(dir) : null`).
-    const decl = [...body.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]*)/g)].map((m) => [m[1], m[2].trim()]);
-    const opt = new Set(decl.filter(([v, rhs]) => !gated(body, v) && /\b(?:findRomDir|existsSync)\s*\(/.test(rhs)).map(([v]) => v));
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const [v, rhs] of decl) {
-        if (opt.has(v) || !/\?[^:]*:\s*(?:null|undefined)$/.test(rhs) || ![...opt].some((o) => new RegExp(`\\b${esc(o)}\\b`).test(rhs))) continue;
-        opt.add(v); grew = true;
+  const lineAt = (pos) => source.getLineAndCharacterOfPosition(pos).line;
+  const literal = (node) => node && (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node));
+  const push = (id, line, extra) => out.push({ id, line: line + 1, title: lines[line].trim().slice(0, 120), ...extra });
+  const visit = (node) => {
+    if (ts.isCallExpression(node)) {
+      const fn = node.expression;
+      const member = ts.isPropertyAccessExpression(fn) ? fn.name.text : "";
+      const base = ts.isPropertyAccessExpression(fn) ? fn.expression : fn;
+      const name = ts.isIdentifier(base) ? base.text : "";
+      if (/^(?:test|it|describe|knowledgeTest|viceKnowledgeTest)$/.test(name) && (!member || /^(?:only|skip|todo)$/.test(member))) {
+        const knowledge = name.endsWith("KnowledgeTest") || name === "knowledgeTest";
+        const [title, options, callback] = node.arguments.slice(knowledge ? 1 : 0);
+        const opts = ts.isObjectLiteralExpression(options ?? title ?? node) ? options.properties : undefined;
+        const skipped = member === "skip" || member === "todo" || opts?.some((p) =>
+          /^(?:skip|todo)$/.test(p.name?.text ?? "") && p.initializer?.kind !== ts.SyntaxKind.FalseKeyword);
+        if (skipped && name === "describe") return;
+        if (!skipped && name !== "describe" && (!callback || opts)) {
+          const { skips, gated } = scanOracle(callback ?? options);
+          const extra = { ...(name === "viceKnowledgeTest" ? { vice: true } : {}), ...(skips ? { skips: true } : {}), ...(gated ? { gated: true } : {}) };
+          const line = lineAt(node.getStart(source));
+          if (literal(title)) for (const m of title.getText(source).matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) push(m[1], line, extra);
+          if (knowledge && node.arguments[0]) {
+            const ids = node.arguments[0];
+            if (ts.isIdentifier(ids)) loopCalls.push(extra);
+            const values = ts.isArrayLiteralExpression(ids) ? ids.elements : [ids];
+            for (const value of values) if (ts.isStringLiteralLike(value) && ID_RE.test(value.text)) push(value.text, line, extra);
+          }
+        }
       }
     }
-    // Only a positive guard (`if (rom) {...}`, `if (rom && ...)`): `if (!dir) return skipOrFail(...)` fails in CI.
-    return [...opt].some((v) => new RegExp(`\\bif\\s*\\(\\s*${esc(v)}\\s*(?:\\)|&&)`).test(body));
+    ts.forEachChild(node, visit);
   };
-  const bareSkip = (body) => [...body.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\.skip\s*\(/g)].some((m) => !["test", "it", "describe"].includes(m[1]))
-    || earlyReturn(body) || optionalOracle(body);
-  // Every call: its IDs (title tokens and the knowledgeTest ID argument), and whether it counts and can skip.
-  const calls = [];
-  for (const m of code.matchAll(new RegExp(`${NAME}(\\.(?:only|skip|todo))?\\s*\\(`, "g"))) {
-    const open = m.index + m[0].length - 1;
-    const end = closingBracket(code, open);
-    const args = code.slice(open + 1, end);
-    const knowledge = /knowledgeTest$/i.test(m[1]);
-    const idArg = knowledge ? /^\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/.exec(args) : null;
-    const rest = idArg ? args.slice(idArg[0].length).replace(/^\s*,/, "") : args;
-    const t = /^\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)/.exec(rest);
-    const afterTitle = t ? rest.slice(t[0].length) : rest;
-    const options = /^\s*,\s*\{([^{}]*)\}/.exec(afterTitle)?.[1] ?? "";
-    // Options passed as a variable (test("[A:X] t", opts, fn)) can hold skip: true; they cannot be read here, so the call
-    // does not count (review cycle 5, m7).
-    const variableOptions = /^\s*,\s*[A-Za-z_$][\w$.]*\s*,/.test(afterTitle);
-    const excluded = (m[2] && m[2] !== ".only") || /\b(?:skip|todo)\b(?!\s*:\s*false\b)/.test(options) || variableOptions || inSkippedBlock(m.index);
-    calls.push({ index: m.index, name: m[1], titleText: t?.[1] ?? "", idText: idArg?.[1] ?? "", variableIds: knowledge && !idArg && /^\s*[A-Za-z_$]/.test(args), excluded, skips: bareSkip(args), gated: /\b(?:gateRom|skipOrFail\w*)\s*\(/.test(args) });
+  visit(source);
+  // A table row that feeds a knowledgeTest loop names its IDs as strings and repeats them in a trailing comment.
+  if (loopCalls.length) {
+    const codeLines = blankComments(text).split(/\r?\n/);
+    const extra = {
+      ...(loopCalls.some((c) => c.vice) ? { vice: true } : {}),
+      ...(loopCalls.every((c) => c.skips) ? { skips: true } : {}),
+      ...(loopCalls.some((c) => c.gated) ? { gated: true } : {}),
+    };
+    lines.forEach((l, i) => {
+      const c = l.indexOf("//");
+      if (c < 0 || !/^\s*\[/.test(codeLines[i])) return;
+      for (const m of l.slice(c).matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) if (codeLines[i].slice(0, c).includes(`"${m[1]}"`)) push(m[1], i, extra);
+    });
   }
-  const push = (id, line, extra) => out.push({ id, line, title: title(line - 1), ...extra });
-  for (const c of calls) {
-    // A describe title does not count: the tests inside it may be skipped (review cycle 5, m7).
-    if (c.excluded || c.name === "describe") continue;
-    const line = lineAt(c.index);
-    const extra = { ...(c.name === "viceKnowledgeTest" ? { vice: true } : {}), ...(c.skips ? { skips: true } : {}), ...(c.gated ? { gated: true } : {}) };
-    for (const idm of c.titleText.matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) push(idm[1], line, extra);
-    for (const idm of c.idText.matchAll(/[A-Z]+-\d{3}[a-z]?/g)) push(idm[0], line, extra);
-  }
-  // A table row that feeds a knowledgeTest loop names its IDs as strings and repeats them as A: tokens in a comment on the
-  // same line: the token counts there, because the quoted ID is the data the loop passes to knowledgeTest. Only a row of
-  // an array literal counts (the code of the line starts with "["), and only in a file whose knowledgeTest call takes
-  // its IDs from a variable (review cycle 3, m1); a commented-out row has no code and does not count.
-  const loopCalls = calls.filter((c) => c.variableIds && !c.excluded);
-  const loopExtra = { ...(loopCalls.some((c) => c.name === "viceKnowledgeTest") ? { vice: true } : {}), ...(loopCalls.length && loopCalls.every((c) => c.skips) ? { skips: true } : {}), ...(loopCalls.some((c) => c.gated) ? { gated: true } : {}) };
-  lines.forEach((l, i) => {
-    const c = l.indexOf("//");
-    const codePart = codeLines[i] ?? "";
-    if (c < 0 || !loopCalls.length || !/^\s*\[/.test(codePart)) return;
-    for (const idm of l.slice(c).matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) if (codePart.slice(0, c).includes(`"${idm[1]}"`)) push(idm[1], i + 1, loopExtra);
-  });
   return out;
 }
 
@@ -333,79 +356,120 @@ export function caseAssertionIds(text) {
   return m ? [...m[1].matchAll(/[A-Z]+-\d{3}[a-z]?/g)].map((x) => x[0]) : [];
 }
 
-/**
- * Test files that the CI VICE step runs with KNOWLEDGE_VICE=1: the test/*.test.mjs paths in the `run:` command of the
- * step of .github/workflows/build-and-test.yaml whose env sets KNOWLEDGE_VICE "1". Every other step runs with
- * KNOWLEDGE_VICE=0, where VICE experiments skip.
- */
-// An `if:` that never skips the step or job: always(), success() (the default) or true, with or without ${{ }}.
-const ALWAYS_IF = /^\s*if:\s*(?:\$\{\{\s*)?(?:always\(\)|success\(\)|true)(?:\s*\}\})?\s*$/;
-const uncommented = (text) => text.split("\n").filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/\s+#.*$/, ""));
-/** The jobs of a workflow as { header, body }: the lines of the job before `steps:`, and the steps. Without `jobs:` the
- * whole text is one job without a header (a step list). */
-function workflowJobs(yaml) {
-  const lines = yaml.split("\n");
-  const start = lines.findIndex((l) => /^jobs:\s*$/.test(l));
-  if (start < 0) return [{ header: [], body: yaml }];
-  const jobs = [];
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^\S/.test(lines[i])) break;
-    if (/^ {2}[\w-]+:\s*$/.test(lines[i])) jobs.push([]);
-    else if (jobs.length) jobs.at(-1).push(lines[i]);
+/** Read words and && boundaries in the simple shell command lists used by the VICE workflow. */
+function shellCommands(run) {
+  const piece = /'[^']*'|"(?:\\[\s\S]|[^"\\`$]|\$(?![({]))*"|\\[^\n]|(?:[^\s'"\\`$&|;()<>{}]|\$(?![({]))+/y;
+  const commands = [[]];
+  for (let i = 0; i < run.length;) {
+    const c = run[i];
+    if (/[ \t\r]/.test(c) || (c === "\n" && !commands.at(-1).length)) { i++; continue; }
+    if (c === "#") { i = run.indexOf("\n", i); if (i < 0) break; continue; }
+    if (run.startsWith("&&", i) && commands.at(-1).length) { commands.push([]); i += 2; continue; }
+    const start = i;
+    let value = "", dynamic = false;
+    while (i < run.length) {
+      piece.lastIndex = i;
+      const part = piece.exec(run)?.[0];
+      if (!part) break;
+      if (part.startsWith("'")) value += part.slice(1, -1);
+      else if (part.startsWith('"')) {
+        const content = part.slice(1, -1);
+        dynamic ||= /(^|[^\\])(?:\\\\)*\$/.test(content);
+        value += content.replace(/\\([\\`"$\n])/g, (_, ch) => ch === "\n" ? "" : ch);
+      } else if (part.startsWith("\\")) value += part[1];
+      else { value += part; dynamic ||= part.includes("$"); }
+      i = piece.lastIndex;
+    }
+    if (i === start) return []; // Unsupported syntax, including pipelines and lists that can mask a test failure.
+    const assignment = /^([A-Za-z_][\w]*)=/.exec(run.slice(start, i))?.[1];
+    commands.at(-1).push({ value, dynamic, assignment });
   }
-  return jobs.map((jl) => {
-    const s = jl.findIndex((l) => /^\s*steps:\s*$/.test(l));
-    return { header: s < 0 ? jl : jl.slice(0, s), body: s < 0 ? "" : jl.slice(s + 1).join("\n") };
-  });
+  return commands.at(-1).length ? commands : [];
 }
 
-/**
- * The test files that a shell command passes to scripts/run-tests.mjs in a command whose exit status decides the step:
- * one followed by `&&` or by nothing, not by `;`, `||` or `|`, which would let a later command decide the status (review
- * cycle 7, finding 5). A test path elsewhere, for example in an `echo`, is not run.
- */
-export function runTestsArguments(run) {
-  const out = [];
-  const parts = String(run).split(/(&&|\|\||;|\|)/);
-  for (let i = 0; i < parts.length; i += 2) {
-    const cmd = parts[i];
-    const m = /(?:^|[\s'"])node\s+(?:\S*\/)?scripts\/run-tests\.mjs\s+([^'"]*)/.exec(cmd);
-    if (!m) continue;
-    if (parts[i + 1] !== undefined && parts[i + 1] !== "&&") continue;
-    for (const a of m[1].trim().split(/\s+/)) if (/^test\/[\w./-]+\.test\.mjs$/.test(a)) out.push(a);
+const VICE_GATE = "KNOWLEDGE_VICE";
+const gateAssignment = (word) => word.dynamic ? undefined : word.value.slice(VICE_GATE.length + 1);
+
+function dockerTests(words, gate) {
+  let innerGate;
+  let i = 0;
+  while (words[i]?.value.startsWith("-")) {
+    const [option] = words[i].value.split("=", 1);
+    if (option === "--rm") { i++; continue; }
+    if (!["-e", "--env", "-v", "--volume", "-w", "--workdir"].includes(option)) return [];
+    const inline = words[i].value.startsWith(option + "=");
+    const arg = inline ? { ...words[i], value: words[i].value.slice(option.length + 1) } : words[++i];
+    if (!arg) return [];
+    if (option === "-e" || option === "--env") {
+      if (arg.dynamic) return [];
+      if (arg.value === VICE_GATE) innerGate = gate;
+      else if (arg.value.startsWith(VICE_GATE + "=")) innerGate = gateAssignment(arg);
+    }
+    i++;
   }
-  return out;
+  if (!words[i]) return [];
+  return commandTests(words.slice(i + 1), innerGate);
+}
+
+function commandTests(words, gate) {
+  const [exe, script, ...args] = words;
+  if (!exe || exe.dynamic || !script || script.dynamic) return [];
+  if (exe.value === "docker" && script.value === "run") return dockerTests(args, gate);
+  if (["sh", "bash"].includes(exe.value) && script.value === "-c" && args[0] && !args[0].dynamic) {
+    return runTestsArguments(args[0].value, gate);
+  }
+  if (gate !== "1" || exe.value !== "node" || !/^(?:\S*\/)?scripts\/run-tests\.mjs$/.test(script.value)) return [];
+  return args.filter((arg) => !arg.dynamic && /^test\/[\w./-]+\.test\.mjs$/.test(arg.value)).map((arg) => arg.value);
+}
+
+export function runTestsArguments(run, gate = "1") {
+  const tests = [];
+  let exportedGate = gate, shellGate = gate, exported = gate !== undefined;
+  for (const words of shellCommands(String(run).trim().replace(/\\\r?\n/g, ""))) {
+    const first = words.findIndex((word) => !word.assignment);
+    const assignments = first < 0 ? words : words.slice(0, first);
+    const override = assignments.findLast((word) => word.assignment === VICE_GATE);
+    if (first < 0) {
+      if (override) {
+        shellGate = gateAssignment(override);
+        if (exported) exportedGate = shellGate;
+      }
+      continue;
+    }
+    const command = words.slice(first);
+    const [exe, ...args] = command;
+    if (exe.value === "export") {
+      for (const arg of args) {
+        if (arg.value.startsWith(VICE_GATE + "=")) shellGate = gateAssignment(arg);
+        else if (arg.value !== VICE_GATE) continue;
+        exported = true;
+        exportedGate = shellGate;
+      }
+    } else if (exe.value === "unset" && args.some((arg) => arg.value === VICE_GATE || arg.dynamic)) {
+      exported = false;
+      exportedGate = shellGate = undefined;
+    } else {
+      tests.push(...commandTests(command, override ? gateAssignment(override) : exportedGate));
+    }
+  }
+  return tests;
 }
 
 export function ciViceTestsFromWorkflow(yaml) {
+  const doc = require("yaml").parseDocument(yaml);
   const out = new Set();
-  // Review cycle 6, m7: a job that may be skipped (`if:` other than always-true) or may fail without failing the workflow
-  // (job-level `continue-on-error`) does not protect its tests, nor does a step with such an `if:`.
-  const steps = [];
-  for (const job of workflowJobs(yaml)) {
-    const header = uncommented(job.header.join("\n"));
-    if (header.some((l) => /^\s*if:/.test(l) && !ALWAYS_IF.test(l)) || header.some((l) => /^\s*continue-on-error:\s*(?!false\b)\S/.test(l))) continue;
-    steps.push(...job.body.split(/\n(?=\s*- name:)/));
-  }
-  for (const step of steps) {
-    // Only an uncommented `KNOWLEDGE_VICE: "1"` line of the step's env counts, and not in a step that may fail without
-    // failing the job (`continue-on-error`, or a run command that swallows its status with `|| true`) (review cycle 4,
-    // finding 16).
-    const lines = step.split("\n").filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/\s+#.*$/, ""));
-    const env = lines.findIndex((l) => /^\s*env:\s*$/.test(l));
-    const indent = env >= 0 ? /^\s*/.exec(lines[env])[0].length : -1;
-    const envLines = [];
-    for (let i = env + 1; env >= 0 && i < lines.length && (lines[i].trim() === "" || /^\s*/.exec(lines[i])[0].length > indent); i++) envLines.push(lines[i]);
-    if (!envLines.some((l) => /^\s*KNOWLEDGE_VICE:\s*["']?1["']?\s*$/.test(l))) continue;
-    if (lines.some((l) => /^\s*continue-on-error:\s*(?!false\b)\S/.test(l))) continue;
-    if (lines.some((l) => /^\s*if:/.test(l) && !ALWAYS_IF.test(l))) continue;
-    const run = lines.map((l) => /^\s*run:\s*(.*)$/.exec(l)?.[1]).find((x) => x !== undefined) ?? "";
-    // Review cycle 7, finding 5: `|| :` (a `\b` after `:` never matched), `; true`, `; exit 0`.
-    if (/\|\|\s*(?:true|:|exit 0)(?=\s|$|;|'|")/.test(run) || /;\s*(?:true|:|exit 0)(?=\s|$|;|'|")/.test(run)) continue;
-    // `docker run` passes the step env into the container only with -e KNOWLEDGE_VICE (review cycle 5, m7); without it the
-    // experiments run in auto mode and skip.
-    if (/\bdocker\s+run\b/.test(run) && !/(?:^|\s)(?:-e|--env)[\s=]KNOWLEDGE_VICE(?:\s|=1\b)/.test(run)) continue;
-    for (const f of runTestsArguments(run)) out.add(f);
+  if (doc.errors.length) return out;
+  const workflow = doc.toJS();
+  // Synthetic workflows can supply just the step list.
+  const jobs = Array.isArray(workflow) ? [{ steps: workflow }] : Object.values(workflow?.jobs ?? {});
+  const required = (item) => (item["continue-on-error"] === undefined || item["continue-on-error"] === false) &&
+    (item.if === undefined || /^(?:\$\{\{\s*)?(?:always\(\)|success\(\)|true)(?:\s*\}\})?$/.test(String(item.if).trim()));
+  for (const job of jobs) {
+    if (!required(job)) continue;
+    for (const step of job.steps ?? []) {
+      if (!required(step) || String(step.env?.[VICE_GATE]) !== "1" || typeof step.run !== "string") continue;
+      for (const file of runTestsArguments(step.run)) out.add(file);
+    }
   }
   return out;
 }
@@ -646,23 +710,26 @@ export function unexplainedFlips(id, passRows, ledgerRows, note, { includeNamed 
   return out;
 }
 
-/**
- * Why ledger row `lrow` cannot be cited as ledger:<ts> for `id`, or "" (review cycle 2, finding 1; cycle 3, M5; cycle 4,
- * findings 7 and 9; cycle 5, M4). Shared by the ledger: check and the legacy: check (review cycle 7, finding 2).
- */
-export function ledgerCitationProblem(lrow, id, ctx) {
-  const legacyForm = `legacy:${String(lrow.ts).slice(0, 10)}@${lrow.ts}`;
-  if (!(lrow.assertions ?? []).includes(id)) return `that ledger row does not list ${id} in its assertions`;
-  // A row without per-ID verdicts identifies device and build, but holds no verdict for the ID (review cycle 2, finding 1).
-  if (!lrow.verdicts) return `that ledger row has no per-ID verdicts; cite it as ${legacyForm} and rerun the case`;
-  if (lrow.verdicts[id] !== "pass") return `the verdict of that ledger row for ${id} is "${lrow.verdicts[id] ?? "absent"}", not "pass"`;
+function wholeCaseProblem(lrow) {
   if (lrow.configDiffers?.length) return `the configuration differed after that run (${lrow.configDiffers[0]}); rerun the case`;
   // A case that ended with an error, or whose restore failed, proves nothing for the IDs whose checks ran before the
   // error (review cycle 3, M5).
   if (lrow.result === "error" || /restore failed/.test(String(lrow.error ?? ""))) return `that run ended with an error (${String(lrow.error ?? "result error").trim().split("\n")[0].slice(0, 120)}); rerun the case`;
   // A failed run in which no ID failed failed in a check without an ID, a precondition of the whole case; the runner
   // now records no pass then, and older rows are refused here (review cycle 4, finding 9).
-  if (lrow.result && lrow.result !== "pass" && !Object.values(lrow.verdicts).includes("fail")) return `that run has result "${lrow.result}" although no ID failed, so a check without an ID (a precondition) failed; rerun the case`;
+  if (lrow.verdicts && lrow.result && lrow.result !== "pass" && !Object.values(lrow.verdicts).includes("fail")) return `that run has result "${lrow.result}" although no ID failed, so a check without an ID (a precondition) failed; rerun the case`;
+  return "";
+}
+
+/** Why a ledger row cannot be cited as ledger:<ts> for this ID, or "". */
+export function ledgerCitationProblem(lrow, id, ctx) {
+  const legacyForm = `legacy:${String(lrow.ts).slice(0, 10)}@${lrow.ts}`;
+  if (!(lrow.assertions ?? []).includes(id)) return `that ledger row does not list ${id} in its assertions`;
+  // A row without per-ID verdicts identifies device and build, but holds no verdict for the ID (review cycle 2, finding 1).
+  if (!lrow.verdicts) return `that ledger row has no per-ID verdicts; cite it as ${legacyForm} and rerun the case`;
+  if (lrow.verdicts[id] !== "pass") return `the verdict of that ledger row for ${id} is "${lrow.verdicts[id] ?? "absent"}", not "pass"`;
+  const wholeCase = wholeCaseProblem(lrow);
+  if (wholeCase) return wholeCase;
   // Code provenance (review cycle 4, finding 7): a row that names no code, or code that git does not hold, does not say
   // which case and runner measured; cite it as legacy:DATE@ts.
   if (!lrow.code || typeof lrow.code !== "object" || !Object.keys(lrow.code).length) return `that ledger row records no code provenance (code); cite it as ${legacyForm} or rerun the case`;
@@ -684,8 +751,8 @@ export function legacyCitationProblem(lrow, id, ctx) {
   const base = id.replace(/[a-z]$/, "");
   const bad = [id, base].find((x) => lrow.verdicts?.[x] !== undefined && lrow.verdicts[x] !== "pass");
   if (bad) return `the verdict of that ledger row for ${bad} is "${lrow.verdicts[bad]}", so it records no observation that supports ${id}`;
-  if (lrow.configDiffers?.length) return `the configuration differed after that run (${lrow.configDiffers[0]}); rerun the case`;
-  if (lrow.result === "error" || /restore failed/.test(String(lrow.error ?? ""))) return "that run ended with an error; rerun the case";
+  const wholeCase = wholeCaseProblem(lrow);
+  if (wholeCase) return wholeCase;
   if (lrow.verdicts?.[id] === "pass" && !ledgerCitationProblem(lrow, id, ctx)) return `that ledger row has a citable pass verdict for ${id}; cite it as ledger:${lrow.ts}`;
   return "";
 }
@@ -768,7 +835,11 @@ export function checkRegistryRow(row, file, ctx) {
     // row of the target recorded its build commit, `checked` names that build: a commit label, or a release label whose
     // registered commit is the recorded one.
     const commits = [...new Set(ofTarget.map((r) => String(r.git_commit_hash ?? "")).filter(Boolean))];
-    if (where === "checked" && version && commits.length && !commits.some((h) => sameCommit(h, ctx.sources?.fwCommit?.get(`${t}@${l}`)))) e(`checked names ${t} firmware ${l}, a version string, but the cited ledger row(s) of ${t} recorded build ${commits.join(", ")}; write the build label (${t}@${commits[0].slice(0, 8)}) or a release label whose commit in sources.md is that build`);
+    if (where === "checked" && version && commits.length) {
+      const releaseCommit = ctx.sources?.fwCommit?.get(`${t}@${l}`);
+      if (!commits.some((h) => sameCommit(h, releaseCommit))) e(`checked names ${t} firmware ${l}, a version string, but the cited ledger row(s) of ${t} recorded build ${commits.join(", ")}; write the build label (${t}@${commits[0].slice(0, 8)}) or a release label whose commit in sources.md is that build`);
+      else if (ofTarget.some(sameBuild) && !ofTarget.some((r) => sameBuild(r) && sameCommit(r.git_commit_hash, releaseCommit))) e(`checked names ${t} firmware ${l}${core ? ` core ${core}` : ""}, but no cited ledger row matches the firmware, release commit ${releaseCommit}${core ? " and core" : ""}`);
+    }
     if (ofTarget.length && COMMIT_RE.test(l) && core && ofTarget.some((r) => sameCommit(r.git_commit_hash, l)) && !ofTarget.some(sameBuild)) e(`${where} names core ${core} of ${t}@${l}, but no cited ledger row of that build recorded core ${core}`);
     if (!COMMIT_RE.test(l)) continue;
     if (row.method === "physical" && ctx.ledgerByTs && !cited.some((r) => productTarget(r.product) === t && sameCommit(r.git_commit_hash, l)))
@@ -845,9 +916,12 @@ export function checkRegistryRow(row, file, ctx) {
         else if (!c64uCovered()) e(`target any includes c64u, which has no evidence: ${c64uGeneral}`);
         continue;
       }
-      if (t === "c64u" && !c64uCovered()) { e(`target c64u has no evidence: ${c64uGeneral}`); continue; }
-      if (general || built.has(t) || t === "bridge" || observed(t)) continue;
-      e(`target ${t} has no evidence: no cited ledger row of ${t}, no issue:<n>@${t} code, ${t} is not the checked target with a ledger row or legacy:<date> of the same date, and there is no rom: or ref: code and no src: or git: code of a source that builds ${t} (sources.md); narrow the targets or cite evidence of ${t}`);
+      if (t === "c64u") {
+        if (!c64uCovered()) e(`target c64u has no evidence: ${c64uGeneral}`);
+        continue;
+      }
+      if (general || built.has(t) || t === "bridge" || observed(t) || inferred(t)) continue;
+      e(`target ${t} has no evidence: cite a ledger row, a measurement in an issue, a ROM, a publication, or a source that builds ${t}; narrow the targets or say "${t} inferred from <basis>, not measured" in the note`);
     }
   }
   // An emulator row observes VICE (review cycle 4, finding 12): another target, `any` included, needs evidence of its own
@@ -856,7 +930,11 @@ export function checkRegistryRow(row, file, ctx) {
   if (row.method === "emulator" && ctx.ledgerByTs) {
     for (const t of new Set(targets)) {
       if (t === "vice" || t === "bridge" || inferred(t)) continue;
-      if ((t === "c64u" || t === "any") && !c64uCovered()) { e(`target ${t} of an emulator row${t === "any" ? " includes c64u, which" : ""} has no evidence: ${c64uGeneral}`); continue; }
+      if (t === "c64u") {
+        if (!c64uCovered()) e(`target c64u of an emulator row has no evidence: ${c64uGeneral}`);
+        continue;
+      }
+      if (t === "any" && !c64uCovered()) { e(`target any of an emulator row includes c64u, which has no evidence: ${c64uGeneral}`); continue; }
       if (general || built.has(t) || observed(t)) continue;
       e(`target ${t} of an emulator row has no evidence: VICE observes vice; cite a rom:, ref: or src: code or an observation of ${t}, narrow the targets, or say "${t} inferred from <basis>, not measured" in the note`);
     }

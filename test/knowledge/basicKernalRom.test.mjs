@@ -4,6 +4,8 @@
 // The checks are pure functions of the Markdown text so that a negative case can corrupt a row and expect a failure.
 import fs from "node:fs";
 import assert from "#test/assert";
+import { Cpu6502 } from "6502-toolkit/cpu6502";
+import { basicToPrgDetailed } from "../../src/tools/translation/basicTokenizer.js";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { skipOrFail } from "../helpers/knowledgeVice.mjs";
 
@@ -412,7 +414,7 @@ export function unknownErrorTexts(text) {
   });
   return bad;
 }
-knowledgeTest(["BAS-016", "BAS-024"].slice(0, 1), "error messages named in the BASIC documents exist in the ROM error table (30 entries, pointer table $A328)", () => {
+knowledgeTest(["BAS-016"], "error messages named in the BASIC documents exist in the ROM error table (30 entries, pointer table $A328)", () => {
   assert.equal(facts.basic.errors.length, 30);
   assert.equal(facts.basic.errors[0].pointer, "$A19E");
   assert.equal(facts.basic.errors[29].text, "BREAK");
@@ -498,6 +500,10 @@ knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requi
   assert.deepEqual([...bas.subarray(0xa65e - 0xa000, 0xa65e - 0xa000 + 5)], [0xd0, 0x2d, 0x20, 0xe7, 0xff], "CLR starts with BNE $A68D / JSR CLALL");
   assert.equal(bas[0xa68d - 0xa000], 0x60, "$A68D is an RTS: CLR does nothing when Z=0 on entry");
   assert.equal(bas[0xa660 - 0xa000], 0x20, "$A660 is the JSR CLALL after the test");
+  assert.match(row, /JSR \$A660|LDA #0.*, `JSR \$A65E`/, "the install recipe must use an unconditional CLR call");
+  const api = addressRows(read(DOCS.basicApi)).find((r) => r.addr === 0xa65e);
+  assert.match(api.cells[6], /Z=1/, "$A65E requires Z=1");
+  assert.match(api.cells.at(-1), /\$A660/, "the API gives the unconditional CLR entry");
   for (const rowStart of ["| `$A65E`", "| `$9C` | CLR", "| Reserve high RAM"]) {
     const r = doc.split(/\r?\n/).find((l) => l.startsWith(rowStart));
     assert.ok(r && /\$A660|LDA #0|Z=/.test(r), `${rowStart} row must state the Z precondition of CLR`);
@@ -508,6 +514,62 @@ knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requi
   assert.ok(ld.includes([0x86, 0x2d, 0x84, 0x2e].join()), "KERNAL LOAD stores X/Y to VARTAB");
   // negative: a recipe without VARTAB is rejected by the first check
   assert.ok(!/VARTAB/.test("Write at `TXTTAB`, final next pointer `$0000`, `JSR $A533`, `JSR $A65E`."));
+});
+
+// KERNAL-03 UDTIM advances the clock exactly once per TI read after T0. Execute the documented
+// wait on the BASIC ROM with a fresh workspace for every scenario, without a host clock or VICE.
+knowledgeTest(["BAS-071"], "BASIC pacing waits for two KERNAL jiffies, including across midnight", async (t) => {
+  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+  const dir = findRomDir();
+  if (!dir) return skipOrFail(t, "the BASIC and KERNAL ROM images are not installed");
+  const bas = fs.readFileSync(`${dir}/basic-901226-01.bin`);
+  const kernal = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const spec = read(DOCS.basicSpec);
+  const blocking = spec.split("### 11.9 ")[1].split("```")[1].split("\n").filter((line) => /^(10|4[0-9]) /.test(line));
+  const gate = spec.split("### 11.4 ")[1].split("```")[1].replace(/^basic\n/, "").trim().split("\n").map((line, i) => `${40 + i} ${line.trim()}`);
+  const cases = [
+    ["blocking", [...blocking, "50 POKE 49152,1"]],
+    ["nonblocking", ["5 N=2", "10 T0=TI", ...gate, "50 GOTO 40", "1000 POKE 49152,1:RETURN"]],
+  ];
+  for (const [mode, lines] of cases) {
+    const text = basicToPrgDetailed(lines.join("\n")).prg.subarray(2);
+    for (const start of [0x100, 0x4f1a00, 0x4f19ff]) {
+      const label = `${mode} from $${start.toString(16)}`;
+      const mem = new Uint8Array(65536);
+      mem.set(bas, 0xa000);
+      mem.set(kernal, 0xe000);
+      mem.set([0, 8, 0, 0xa0], 0x281); // MEMBOT and MEMTOP
+      mem[0x91] = 0xff; // STOP released
+      const cpu = new Cpu6502(mem);
+      cpu.call(0xff8a); // RESTOR: install default KERNAL RAM vectors
+      cpu.sp = 0xff;
+      cpu.pc = 0xe394; // BASIC cold entry
+      for (let i = 0; i < 1500 && cpu.pc !== 0xe39a; i++) cpu.step();
+      assert.equal(cpu.pc, 0xe39a, "BASIC vectors and workspace initialised");
+      mem.set(text, 0x801);
+      const end = 0x801 + text.length;
+      mem.set([end & 0xff, end >> 8], 0x2d); // VARTAB
+      mem.set([0x20, 0x71, 0xa8, 0x4c, 0xae, 0xa7], 0xc100); // JSR RUN then JMP NEWSTT
+      cpu.pc = 0xc100;
+      cpu.z = 1; // RUN with no argument
+
+      const clock = new Cpu6502(mem.slice());
+      clock.mem.set([start >> 16, (start >> 8) & 0xff, start & 0xff], 0xa0);
+      const ticks = [];
+      for (let i = 0; i < 100_000 && mem[0xc000] === 0 && !cpu.jammed; i++) {
+        if (cpu.pc === 0xffde) { // RDTIM
+          if (ticks.length) clock.call(0xffea, {}, 1000); // UDTIM
+          const [hi, mid, lo] = clock.mem.subarray(0xa0, 0xa3);
+          ticks.push((hi << 16) | (mid << 8) | lo);
+          mem.set([hi, mid, lo], 0xa0);
+        }
+        cpu.step();
+      }
+      assert.equal(mem[0xc000], 1, `${label}: the wait must complete`);
+      const expectedTicks = start === 0x4f1a00 ? [start, 0, 1] : start === 0x4f19ff ? [start, 0x4f1a00, 0] : [start, start + 1, start + 2];
+      assert.deepEqual(ticks, expectedTicks, label);
+    }
+  }
 });
 
 // Oracle: KERNAL-03 CLALL at $F32F: it zeroes the open-file count ($98) and resets the channels; it never reaches CLOSE ($F642).

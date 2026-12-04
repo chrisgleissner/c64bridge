@@ -23,7 +23,7 @@ What stays on 1 MHz timing in turbo:
   The `$D031` write works only when `Turbo Control` is the registers mode (`C64U Turbo Registers`, `U64 Turbo Registers`) or `TurboEnable Bit`, set by hand. The machine profile of the game-development skill (step 9) sets `Manual`, where `CPU Speed` applies, `$D031` reads `$FF` and no program can force 1 MHz: a game with cycle-counted code does not use that profile's turbo. <!-- A:GDEV-638 A:ULT-029 A:ULT-030 A:ULT-031 -->
 - `$D031` bit 7 removes the bad-line and sprite stalls, so code that counts on those stalls changes its timing with that bit set. <!-- A:ULT-047 -->
 - After a start the core keeps 1 MHz for a few seconds (`c64://ultimate/hardware`). <!-- A:ULT-060 -->
-- An REU transfer halts the CPU, and an interrupt due during it runs after its end. At 1-3 MHz it moves 1 byte per PHI2 cycle, so 1,000 bytes hold the CPU for about 16 raster lines: start a transfer where no raster IRQ is due for that long (for example in the lower border before the frame-start IRQ), or split it. <!-- A:REU-060 A:REU-061 A:REU-064 A:GDEV-788 -->
+- An REU transfer halts the CPU, and an interrupt due during it runs after its end. With the screen blanked, a 1,000-byte fetch holds the CPU for about 16, 8 and 5 PAL raster lines at 1, 2 and 3 MHz (1, 2 and about 3 bytes per PHI2 tick, before setup overhead); with the screen on it is slower (`c64://ultimate/reu`). Start a transfer where no raster IRQ is due for that long (for example in the lower border before the frame-start IRQ), or split it. <!-- A:REU-060 A:REU-061 A:REU-064 A:GDEV-788 -->
 
 ## 2. Budget terms (PAL, 1 MHz) <!-- A:GDEV-711 -->
 | Term | Cycles | Basis |

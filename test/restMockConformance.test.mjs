@@ -203,18 +203,51 @@ function recordingRow(fx, rows) {
 // are annotations that the runner copies from the committed fixture; the only later edit of them is listed here with the
 // exclusions the file had when it was written: the U64 recording of 11:38:15Z copied the configs-dotdot-category entry,
 // which review cycle 6 (commit 7148ee98) removed after the case was recorded through the raw-socket runner.
-const EXCLUSIONS_AT_RECORDING = {
-  "u64-ea0ec543.json": { "configs-dotdot-category": "Recorded through fetch, which sent GET /v1/ instead of /v1/configs/%2E%2E; the recording does not show the U64 answer for category '..' (see note). Remove this exclusion after the U64 is re-recorded with the raw-socket runner." },
+const U64_EXCLUSION_REMOVAL = {
+  file: "u64-ea0ec543.json",
+  ledgerTimestamp: "2026-12-04T11:38:15.142Z",
+  atRecording: { "configs-dotdot-category": "Recorded through fetch, which sent GET /v1/ instead of /v1/configs/%2E%2E; the recording does not show the U64 answer for category '..' (see note). Remove this exclusion after the U64 is re-recorded with the raw-socket runner." },
+  current: {},
 };
 function recordingContentProblems(fx, row) {
   const { file, ...content } = fx;
   const problems = [];
   const statuses = Object.fromEntries(Object.entries(content.cases).map(([k, v]) => [k, v.map((x) => x.status).join(",")]));
   if (!isDeepStrictEqual(statuses, row.observed?.statuses)) problems.push(`${file}: the status sequences differ from observed.statuses of row ${row.ts}`);
-  const written = `${JSON.stringify({ ...content, exclusions: EXCLUSIONS_AT_RECORDING[file] ?? content.exclusions }, null, 2)}\n`;
+  if (file === U64_EXCLUSION_REMOVAL.file && row.ts === U64_EXCLUSION_REMOVAL.ledgerTimestamp) {
+    if (isDeepStrictEqual(content.exclusions, U64_EXCLUSION_REMOVAL.current)) {
+      content.exclusions = U64_EXCLUSION_REMOVAL.atRecording;
+    } else {
+      problems.push(`${file}: the exclusions differ from the recorded review correction for row ${row.ts}`);
+    }
+  }
+  const written = `${JSON.stringify(content, null, 2)}\n`;
   if (createHash("sha256").update(written).digest("hex") !== row.observed?.fixtureSha256) problems.push(`${file}: the content differs from the file that row ${row.ts} wrote (fixtureSha256)`);
   return problems;
 }
+
+test("REST fixtures: the historical U64 exclusion change applies only to the original ledger row", () => {
+  const file = "u64-ea0ec543.json";
+  const cases = { sample: [{ status: 200 }] };
+  const fx = { file, recorded: "2026-12-04T11:38:15Z", cases, exclusions: {} };
+  const row = (ts, fixtureSha256) => ({ ts, observed: { statuses: { sample: "200" }, fixtureSha256 } });
+  // SHA-256 of the synthetic fixture with the original configs-dotdot-category annotation.
+  const original = row("2026-12-04T11:38:15.142Z", "0c844e5fa864477640a626672a0436efdbb22952718d7279e6cfd2b175defb64");
+  assert.deepEqual(recordingContentProblems(fx, original), []);
+  assert.match(recordingContentProblems({ ...fx, exclusions: { sample: "hand edit" } }, original).join("\n"), /exclusions/);
+  assert.match(recordingContentProblems({ ...fx, exclusions: undefined }, original).join("\n"), /exclusions/);
+});
+
+test("REST fixtures: a later U64 recording hashes its exclusions as written", () => {
+  const fx = { file: "u64-ea0ec543.json", recorded: "2026-12-05T11:38:15Z", cases: { sample: [{ status: 200 }] }, exclusions: {} };
+  const later = { ts: "2026-12-05T11:38:15.142Z", observed: {
+    statuses: { sample: "200" },
+    fixtureSha256: "563b3ead213426de8360772361055cdc919d65444e9f04096c2cbd384546c006",
+  } };
+  assert.deepEqual(recordingContentProblems(fx, later), []);
+  assert.match(recordingContentProblems({ ...fx, exclusions: { sample: "hand edit" } }, later).join("\n"), /fixtureSha256/);
+});
+
 test("REST fixtures: each device recording is the recording of a passing rest-conformance ledger row", () => {
   const rows = fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   for (const fx of fixtures) {

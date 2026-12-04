@@ -1,5 +1,6 @@
 // data/io/cia-spec.md and io-spec.md against the KERNAL (IOINIT writes, keyboard scan run in the CPU emulator) and VICE 3.10 (cia.h bits).
 import assert from "#test/assert";
+import { readRepo } from "../helpers/knowledgeDocs.mjs";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { fx, md, tableRows } from "./vicIoSupport.mjs";
 import { loadKernal, scanWithPortBLow } from "../helpers/kernalRun.mjs";
@@ -26,7 +27,7 @@ knowledgeTest(["CIA-006", "CIA-009", "CIA-010", "CIA-026", "CIA-027", "CIA-024"]
   void row;
 });
 
-knowledgeTest(["CIA-021", "CIA-022", "CIA-020"], "control register bits: CRA bit 5 = CNT when 1, CRB bit 7 = alarm when 1, start/PB/one-shot/force-load bits equal VICE 3.10 cia.h", () => {
+knowledgeTest(["CIA-021", "CIA-022"], "control register bits: CRA bit 5 = CNT when 1, CRB bit 7 = alarm when 1, start/PB/one-shot/force-load bits equal VICE 3.10 cia.h", () => {
   const c = vice.cia;
   assert.equal(c.CRA_INMODE_CNT, 0x20); assert.equal(c.CRB_ALARM_ALARM, 0x80);
   assert.deepEqual([c.CR_START, c.CR_PBON, c.CR_OUTMODE_TOGGLE, c.CR_RUNMODE_ONE_SHOT, c.CR_FORCE_LOAD], [1, 2, 4, 8, 16]);
@@ -46,6 +47,29 @@ knowledgeTest(["CIA-021", "CIA-022", "CIA-020"], "control register bits: CRA bit
   assert.ok(cra.includes(`(1=${c.CRA_TODIN_50HZ === 0x80 ? "50 Hz / 0=60 Hz" : "60 Hz / 0=50 Hz"})`));
   assert.ok(crb.includes(`\`${modes[0]}\`=Φ2, \`${modes[1]}\`=CNT, \`${modes[2]}\`=TA underflow, \`${modes[3]}\`=TA underflow while CNT is high`));
   assert.ok(!/1=Φ2/.test(cra), "the inverted Mapping the C64 reading is not used");
+});
+
+knowledgeTest(["CIA-020", "CIA-054"], "the CIA ICR description matches the recorded Timer A flag and mask observations and the VICE IRQ latch", () => {
+  const rows = readRepo("evidence/ledger.jsonl").trim().split("\n").map((line) => JSON.parse(line));
+  const icr = tableRows(cia).find((r) => r[0] === "`$DC0D`")[3];
+  for (const ts of ["2026-12-04T11:49:14.569Z", "2026-12-04T11:52:46.340Z"]) {
+    const ob = rows.find((r) => r.ts === ts).observed.cia;
+    const bit = (key) => Math.log2(parseInt(ob[key].slice(1), 16));
+    assert.match(icr, new RegExp(`b${bit("icrNoMask")} TA UF`));
+    assert.match(icr, new RegExp(`b${bit("icrMaskRemoved")} TA UF`));
+    assert.equal(ob.icrSecond, "$00");
+    assert.equal(ob.icrMaskSecond, "$00");
+    assert.match(icr, /A read clears/);
+    const irqBit = Math.log2(parseInt(ob.icrMask.slice(1), 16) ^ parseInt(ob.icrNoMask.slice(1), 16));
+    assert.match(icr, new RegExp(`b${irqBit}.*latched IRQ`));
+    assert.match(icr, new RegExp(`b${irqBit}=1 sets mask bits.*b${irqBit}=0 clears them`));
+  }
+  // VICE 3.10 ciacore.c: the IRQ event sets irqflags (402–423), a mask write changes c_cia[CIA_ICR]
+  // without clearing an active IRQ (950–983), and the read acknowledges irqflags (1330–1348).
+  const status = cia.split("\n").find((line) => line.includes("A:CIA-054"));
+  assert.match(status, /bit 7.*latched IRQ indication/);
+  assert.match(status, /Clearing a mask bit leaves an already latched IRQ pending/);
+  assert.match(status, /reading ICR acknowledges it/);
 });
 
 knowledgeTest(["IO-019"], "KERNAL keyboard scan with a Port 1 joystick: Right is read as the 2 key, Fire as SPACE, Down as the left-arrow key", (t) => {

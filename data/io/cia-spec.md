@@ -32,7 +32,7 @@
 | `$DC0A` | 56330 | **TODMIN** | TOD minutes BCD. | <!-- A:CIA-017 -->
 | `$DC0B` | 56331 | **TODHR** | TOD hours BCD; **b7 AM/PM** (1=PM). **Write** (time writes only, CRB7=0) stops the clock until tenths (`$DC08`) is written; **read** latches the registers until tenths is read. | <!-- A:CIA-018 -->
 | `$DC0C` | 56332 | **SDR** | Serial shift data. **CRA6:** 0=input (SP→SDR on CNT↑); 1=output (SDR→SP, CNT strobes). | <!-- A:CIA-019 -->
-| `$DC0D` | 56333 | **ICR** | **R:** b0 TA UF, b1 TB UF, b2 TOD=ALARM, b3 serial byte, b4 FLAG; **b7**=an enabled source caused an interrupt. **W:** b7=1 sets mask bits 0–4 that are written as 1; b7=0 clears them. **A read clears** the status bits. Measured on the C64U: Timer A flag, bit 7, read-clear and the `$81/$01` mask writes; Timer B, TOD alarm, serial and FLAG bits are specified by the 6526 data sheet and not measured on the C64U. | <!-- A:CIA-020 -->
+| `$DC0D` | 56333 | **ICR** | **R:** b0 TA UF, b1 TB UF, b2 TOD=ALARM, b3 serial byte, b4 FLAG; **b7**=latched IRQ indication: set when a source whose mask bit is set raises its flag, kept until ICR is read (not a live AND of status and mask). **W:** b7=1 sets mask bits 0–4 that are written as 1; b7=0 clears them. **A read clears** the status bits and the latched IRQ. Measured on the C64U: Timer A flag, bit 7, read-clear and the `$81/$01` mask writes; Timer B, TOD alarm, serial and FLAG bits are specified by the 6526 data sheet and not measured on the C64U. | <!-- A:CIA-020 -->
 | `$DC0E` | 56334 | **CRA** | **Timer A ctrl**/**serial/TOD**: **b0** start; **b1** PB6 enable; **b2** PB6 mode (1 toggle / 0 pulse); **b3** one‑shot; **b4** force load (strobe); **b5** count source (1=CNT / 0=Φ2); **b6** SDR dir (1 out); **b7** TOD input frequency (1=50 Hz / 0=60 Hz). | <!-- A:CIA-021 -->
 | `$DC0F` | 56335 | **CRB** | **Timer B ctrl/TOD select**: **b0** start; **b1** PB7 enable; **b2** PB7 mode; **b3** one‑shot; **b4** force load (strobe); **b6..b5** mode: `00`=Φ2, `01`=CNT, `10`=TA underflow, `11`=TA underflow while CNT is high; **b7** TOD write target (1=ALARM/0=TIME). | <!-- A:CIA-022 -->
 
@@ -86,7 +86,7 @@
 
 ## Interrupts (ICR) — Mask/Status
 
-- **Status read (clears):** b0 TA UF, b1 TB UF, b2 TOD alarm, b3 serial, b4 FLAG; **b7** is set when at least one status bit is set whose mask bit is set. Measured on the C64U: the Timer A bit, bit 7 and the read-clear; the other bits are not measured on the C64U. <!-- A:CIA-054 -->
+- **Status read (clears):** b0 TA UF, b1 TB UF, b2 TOD alarm, b3 serial, b4 FLAG; **bit 7** is the latched IRQ indication: it is set when a status bit becomes set while its mask bit is set. Clearing a mask bit leaves an already latched IRQ pending (VICE 3.10 source, not run on the C64U); only reading ICR acknowledges it. A status bit that is set while its mask bit is clear gives b7=0 (C64U: `$01`; with the mask set `$81`). Measured on the C64U: the Timer A bit, bit 7 and the read-clear; the other bits are not measured on the C64U. <!-- A:CIA-054 -->
 - **Mask write:** **b7=1** sets the mask bits written as 1; **b7=0** clears them; bits written as 0 are unchanged. <!-- A:CIA-055 -->
 - **Wiring:** CIA1 ICR → **/IRQ**; CIA2 ICR → **/NMI** (not maskable by SEI). <!-- A:CIA-056 -->
 

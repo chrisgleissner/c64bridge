@@ -185,7 +185,7 @@
       "default": "0"
     },
     "DISABLE_XVFB": {
-      "description": "Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only",
+      "description": "Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only; `FORCE_XVFB=1` still starts Xvfb",
       "default": "0"
     },
     "VICE_HEADLESS": {

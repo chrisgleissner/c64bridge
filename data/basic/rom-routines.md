@@ -258,7 +258,7 @@ The operator table at `$A080` has ten 3-byte entries: the precedence, then the r
 | Numeric result as text | `FOUT` | FAC1 ready, `JSR $BDDD`, copy A/Y string immediately. |
 | Parse byte/address syntax | `GETBYT`/`GETADR`/`GETNUM` | Use BASIC-compatible expression text and controlled `TXTPTR`. |
 | Read/write numeric scalar | `PTRGET` + `MOVFM`/`MOVMF` | Set `TXTPTR` to var name; use returned `VARPNT`. |
-| Install tokenized program | Raw write + `LNKPRG` + `CLR` | Write at `TXTTAB`, final next pointer `$0000`, set `VARTAB` (`$2D/$2E`) to the address after that `$0000`, `JSR $A533`, `JSR $A65E`. `LNKPRG` does not set `VARTAB`; `CLR` copies it to `ARYTAB` and `STREND`. | <!-- A:BAS-067 -->
+| Install tokenized program | Raw write + `LNKPRG` + `CLR` | Write at `TXTTAB`, final next pointer `$0000`, set `VARTAB` (`$2D/$2E`) to the address after that `$0000`, `JSR $A533`, `JSR $A660` (the unconditional CLR entry; `JSR $A65E` needs Z=1 first, `LDA #0`). `LNKPRG` does not set `VARTAB`; `CLR` copies it to `ARYTAB` and `STREND`. | <!-- A:BAS-067 -->
 | Execute BASIC statement | Dynamic keyboard or normal interpreter | Avoid direct statement entries unless runtime/error context is controlled. |
 | Reserve high RAM | Lower `MEMSIZ`, then `CLR` | Update `$37/$38`, `LDA #0`, `JSR $A65E` (or `JSR $A660`; `$A65E` returns at once when Z=0, which leaves FRETOP at the old top); keep ML/sprites above new top. |
 

@@ -67,7 +67,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   An interrupt request raised during a transfer is handled after it: a CIA timer interrupt due 200 cycles into a 32 KB stash ran once, after the transfer (measured on a C64 Ultimate 1.2.1 and U64 `ea0ec543`, 2026-12-04: 34,596 and 34,473 cycles after the start). <!-- A:REU-061 -->
   Opening the Ultimate menu pauses a running transfer between bytes (`inhibit`, `reu.vhd:34,322,374`). <!-- A:REU-062 -->
 - Measured 2026-11-13 on Ultimate 64 Elite (fw reported as 3.15a) and C64U fw 1.2.1, PAL, 16 MB REU; rerun: c64://ultimate/hardware#rerun or c64://ultimate/bench. <!-- A:REU-063 -->
-  The rate depends on the CPU turbo setting: 1 byte per PHI2 cycle (0.985 bytes per microsecond on PAL) holds only at 1-3 MHz. <!-- A:REU-064 -->
+  The rate per PHI2 tick depends on the CPU turbo setting. At 1 MHz it is 1 byte per tick (0.985 bytes per microsecond on PAL). U64 screen-blanked fetches at 1, 2 and 3 MHz move about 1.00, 2.00 and 2.98 bytes per PHI2 tick, and C64U screen-blanked fetches at 1, 2 and 3 MHz move about 1.00, 2.00 and 2.97 bytes per PHI2 tick (bench JSON). <!-- A:REU-064 -->
   Bytes per microsecond, stash / fetch, screen blanked: 1 MHz 0.99 / 0.99, 2 MHz 1.97 / 1.97, 3 MHz 2.95 / 2.93 (U64) and 2.96 / 2.93 (C64U). <!-- A:REU-065 -->
   Top speed: U64 48 MHz 5.1 / 3.6, C64U 64 MHz 7.8 / 4.3. <!-- A:REU-066 -->
   Not monotonic: U64 4 MHz fetch 2.0 and 6 MHz stash 3.0; C64U 10 MHz stash 4.9 against 7.7 at 8 MHz. <!-- A:REU-067 -->

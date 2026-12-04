@@ -265,7 +265,7 @@ hardware test comes in addition.
 | The feature targets | Test it on |
 | --- | --- |
 | C64 Ultimate or Ultimate 64 (for example streaming, `machine:input`, power control, Ultimate configuration or storage) | an Ultimate 64 (any model) or a Commodore 64 Ultimate |
-| U2-family cartridges | an Ultimate-II+L (or II, II+) plugged into a real C64. On a C64 Ultimate or Ultimate 64 host, set "C64 and Cartridge Settings" / "Cartridge Preference" to External at runtime (never save it to flash) and restore it afterwards; with Auto the runners fail with HTTP 500 |
+| U2-family cartridges | an Ultimate-II+L (or II, II+) plugged into a real C64. On a C64 Ultimate or Ultimate 64 host, set "C64 and Cartridge Settings" / "Cartridge Preference" to External at runtime (never save it to flash) and restore it afterwards; with Auto the runners were reported to fail with HTTP 500 when the host does not detect the cartridge (not verified here), so External is the test setup |
 | Both | one device of each kind |
 
 **If you don't have the device,** say so in the issue before you start. The

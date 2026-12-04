@@ -1290,3 +1290,71 @@ test("check: a rom: or ref: code covers neither c64u nor any in physical and emu
 test("check: an untracked Markdown file is reported, not scanned (review cycle 7, finding 12)", () => {
   expectError(repo({ untrackedMd: ["data/new.md"] }), /^data\/new\.md:1: not tracked by git, so CI does not check it/);
 });
+
+test("the CI VICE step counts commands only when their effective gate is enabled", () => {
+  const files = (run) => [...ciViceTestsFromWorkflow(`      - name: Run\n        env:\n          KNOWLEDGE_VICE: "1"\n        run: ${run}\n`)];
+  const run = "node scripts/run-tests.mjs test/a.test.mjs";
+  for (const command of [
+    `echo '${run}'`,
+    `KNOWLEDGE_VICE=0 ${run}`,
+    `KNOWLEDGE_VICE="0" sh -c '${run}'`,
+    `export KNOWLEDGE_VICE=0 && ${run}`,
+    `unset KNOWLEDGE_VICE && ${run}`,
+    `docker run -e KNOWLEDGE_VICE -e KNOWLEDGE_VICE=0 "$IMAGE" sh -c '${run}'`,
+    `docker run -e KNOWLEDGE_VICE "$IMAGE" sh -c 'KNOWLEDGE_VICE=0 ${run}'`,
+    `sh -c '${run}' || echo ignored`,
+    `echo "a && ${run}"`,
+  ]) assert.deepEqual(files(command), [], command);
+  assert.deepEqual(files(`echo "literal || true" && ${run}`), ["test/a.test.mjs"]);
+  assert.deepEqual(files(`KNOWLEDGE_VICE=0 docker run --env=KNOWLEDGE_VICE=1 "$IMAGE" sh -c '${run}'`), ["test/a.test.mjs"]);
+  assert.deepEqual(files(`docker run -v "$GITHUB_WORKSPACE:/w" -w /w -e KNOWLEDGE_VICE "$IMAGE" sh -c 'VICE_AVAILABLE=1 ${run}'`), ["test/a.test.mjs"]);
+});
+
+test("scanTestSource: a bare return at a line break can pass without the oracle", () => {
+  const code = 'test("[A:UCI-001] ROM", () => {\nconst p = findRomDir();\nif (!p) return\nassert.ok(read(p));\n});';
+  assert.equal(scanTestSource(code)[0]?.skips, true);
+  const gated = code.replace("findRomDir()", "gateRom(t)");
+  assert.equal(Boolean(scanTestSource(gated)[0]?.skips), false);
+  assert.equal(scanTestSource(gated)[0]?.gated, true);
+});
+
+test("scanTestSource: optional oracle bindings follow their enclosing scope", () => {
+  const scan = (code) => scanTestSource(code).map(({ id, skips }) => [id, Boolean(skips)]);
+  assert.deepEqual(scan(`
+    const p = findRomDir();
+    test("[A:UCI-001] ROM", () => { if (p) assert.ok(read(p)); });
+    test("[A:UCI-002] fixture", () => { const p = requiredFixture(); if (p) assert.ok(p); });
+    describe("ROMs", () => {
+      const rom = p ? read(p) : null;
+      test("[A:UCI-003] KERNAL", () => { if (rom) assert.equal(rom[0], 1); });
+    });
+    test("[A:UCI-004] fixture", () => { const rom = requiredFixture(); if (rom) assert.ok(rom); });
+  `), [["UCI-001", true], ["UCI-002", false], ["UCI-003", true], ["UCI-004", false]]);
+});
+
+test("check: both citation forms reject a failed whole-case precondition", () => {
+  const failed = { ...LEDGER_C64U, result: "fail", code: undefined };
+  const row = (r, citation) => withLedger([r], [`UCI-001\tphysical\tc64u\t${citation}\t2026-12-03 c64u 1.2.1/1.50\t`]);
+  const legacy = `legacy:2026-12-03@${failed.ts}`;
+  expectError(row(failed, `ledger:${failed.ts}`), /a check without an ID \(a precondition\) failed/);
+  expectError(row(failed, legacy), /a check without an ID \(a precondition\) failed/);
+  const mixed = { ...failed, assertions: ["UCI-001", "UCI-002"], verdicts: { "UCI-001": "pass", "UCI-002": "fail" } };
+  assert.deepEqual(messages(row(mixed, legacy)), []);
+});
+
+test("check: the release version, commit and core in checked must match one cited row", () => {
+  const release = { ...LEDGER_C64U, core: "1.49" };
+  const development = { ...LEDGER_C64U, ts: "2026-12-03T17:11:00Z", git_commit_hash: "deadbeef" };
+  const row = (checked, rows) => withLedger(rows, [`UCI-001\tphysical\tc64u@1.2.1\t${rows.map((r) => `ledger:${r.ts}`).join(" ; ")}\t2026-12-03 c64u ${checked}\t`]);
+  expectError(row("1.2.1/1.50", [release, development]), /checked names c64u firmware 1\.2\.1 core 1\.50.*no cited ledger row.*release commit/);
+  assert.deepEqual(messages(row("1.2.1/1.49", [release, development])), []);
+});
+
+test("check: a U2 measurement and an explicit C64U inference cover a physical row", () => {
+  const u2 = { ...LEDGER_U64, product: "Ultimate II+L", git_commit_hash: "bc1e47f85", core: undefined };
+  const row = (note) => withLedger([u2], [`UCI-001\tphysical\tu2,c64u\tledger:${u2.ts}\t2026-12-03 u2 bc1e47f8\t${note}`], {
+    sourcesText: SOURCES + "\n| `u2@bc1e47f8` | U2 | build |",
+  });
+  assert.deepEqual(messages(row("c64u inferred from the shared REST contract, not measured")), []);
+  expectError(row(""), /target c64u has no evidence/);
+});

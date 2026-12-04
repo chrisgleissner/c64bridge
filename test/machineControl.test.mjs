@@ -407,7 +407,7 @@ test("c64_system poweroff operation description states the power restoration req
   const { systemModuleGroup } = await import("../src/tools/registry/system.js");
   const description = systemModuleGroup.describeTools()[0].inputSchema.description;
   const line = description.split("\n").find((entry) => entry.startsWith("- poweroff "));
-  assert.match(line, /Power returns only at the outlet/);
+  assert.match(line, /Restart by power button or outlet; outlet power starts it only if/);
   assert.match(line, /only if "Power On After Power Loss" is On\b/);
   assert.match(line, /not Last State/);
   assert.ok(!/On or Last State/.test(line));

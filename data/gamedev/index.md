@@ -71,7 +71,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://gamedev/genres` | genre entry: stock and modern tracks, 1 MHz timing under turbo, budget terms, genre router | 8.9 |
 | `c64://gamedev/genres-action` | arcade, platformer, shoot-'em-up, run-and-gun, fighting, sports, racing, rhythm | 18.9 |
 | `c64://gamedev/genres-world` | puzzle, action-adventure, RPG, adventure, strategy, 3D, multiplayer | 16.8 |
-| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 46.6 |
+| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 49.2 |
 | `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 18.1 |
 | `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 11.6 |
 | `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 17.0 |
@@ -82,7 +82,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 21.8 |
 | `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.1 |
 | `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map, free zero page | 14.9, 13.9 |
-| `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 11.8, 6.9 |
+| `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 12.7, 6.9 |
 | `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.7, 8.2, 10.3 |
 | `c64://assembly/6510-spec` | opcodes, cycles, addressing | 26.5 |
 | `c64://vice/binary-monitor-spec` | VICE debugger protocol (read before c64_debug) | 37.9 |

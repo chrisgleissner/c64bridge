@@ -414,7 +414,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 - Heap grows downward; garbage collection runs when it is exhausted and on `FRE()`.
 - Avoid `A$=A$+B$` in loops; prefer `PRINT A$;B$`.
 - BASIC V2 has no `MID$(A$,p,n)=...` assignment (that is BASIC 4 and 7); to change part of a string, build a new string with `LEFT$`, `MID$` and `RIGHT$`. <!-- A:BAS-064 -->
-- `CLR` deletes every variable and array, forgets all open files without closing them (CLALL only zeroes the file count and resets the channels, no CLOSE is sent, so data written to a drive file is not flushed; `CLOSE` files first) and resets the stack and the `DATA` pointer; <!-- A:BAS-072 --> use it only at the start of a program or before reserving memory. `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
+- `CLR` deletes every variable and array, forgets all open files without closing them (CLALL zeroes the file count and resets the channels (CLRCHN sends UNLISTEN or UNTALK to a serial channel), but no CLOSE is sent, so data written to a drive file is not flushed; `CLOSE` files first) and resets the stack and the `DATA` pointer; <!-- A:BAS-072 --> use it only at the start of a program or before reserving memory. `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
 
 ### 10.6 Control Flow
 
@@ -482,10 +482,11 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 - Implement fixed-step gating, not busy-waits:
 
   ```basic
-  IF TI-T0>=N THEN T0=TI:GOSUB 1000
+  T=TI:D=T-T0:IF D<0 THEN D=D+5184001
+  IF D>=N THEN T0=T:GOSUB 1000
   ```
 
-  → limits maximum update rate without freezing input.
+  → limits maximum update rate without freezing input. `TI` is read once per pass. The `D<0` correction handles the midnight rollover: the KERNAL clock counts $000000 to $4F1A00 (5,184,000) and then returns to 0, a period of 5,184,001 jiffies, so after the rollover `TI-T0` is negative and, without the correction, would stay below `N` until the clock catches up with `T0`.
 - Avoid `FOR T=1 TO N:NEXT` and tight wait loops; they waste CPU.
 - If the game already runs slower than `N`, no wait occurs.
 
@@ -535,13 +536,14 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 10 T0=TI:GETK$
 20 GOSUB1000:REM LOGIC
 30 GOSUB2000:REM DRAW
-40 IF TI-T0<2 THEN GOTO40:REM WAITS FOR THE 2ND JIFFY TICK AFTER LINE 10
+40 T=TI-T0:IF T<0 THEN T=T+5184001
+41 IF T<2 THEN 40:REM WAITS FOR THE 2ND JIFFY TICK AFTER LINE 10
 50 GOTO10
 ```
 
-→ The loop leaves line 40 right after a jiffy tick, so line 10 of the next pass reads `T0` just after that tick and the wait ends 2 jiffies later, provided the statements between the exit of line 40 and the read of `T0` take less than one jiffy (16.7 ms). Then a pass lasts 2 jiffies (33.3 ms, at most 30 passes per second); only the first pass starts at an arbitrary phase. When that part of the pass exceeds one jiffy, the next `T0` is read after the following tick and the pass lasts 3 jiffies. Measured in VICE 3.10 (PAL): the five-line skeleton with a counter took 68 jiffies for 30 passes (mostly 2, some 3 jiffies per pass), and with an additional array store in line 50 every pass took 3 jiffies. The KERNAL jiffy clock runs at about 60 Hz on PAL and NTSC machines alike (it is not the 50 Hz PAL frame rate). The skeleton therefore runs at no more than 30 passes per second on both standards, and slower when the body is long, and does not run the logic in between. <!-- A:BAS-071 -->
-For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate `IF TI-T0>=N` in section 11.4 runs N-1 to N jiffies after `T0` was set at an arbitrary time; when `T0=TI` is set in the same statement that detects the gate, the period is close to N jiffies. <!-- A:BAS-071 -->
-For gating without blocking, use `IF TI-T0>=2 THEN T0=TI:GOSUB 1000` from section 11.4. Use the blocking form only when motion needs slowing.
+→ Line 40 reads `TI` once per pass and adds 5,184,001 when the clock has rolled over since line 10 (a plain `TI-T0<2` would never end across the rollover, because `TI` stays below `T0` for the next 24 hours). The wait ends at the second jiffy tick after `T0` was read. The loop leaves line 41 right after a tick, so if the statements between line 41 and the read of `T0` in line 10 take less than one jiffy (16.7 ms), the next `T0` is read just after that tick and a pass lasts 2 jiffies (33.3 ms, at most 30 passes per second); only the first pass starts at an arbitrary phase. If those statements take longer than one jiffy, the next `T0` is read after the following tick and the pass lasts 3 jiffies, so the period depends on the elapsed time and the cost of the logic and drawing. The KERNAL jiffy clock runs at about 60 Hz on PAL and NTSC machines alike (it is not the 50 Hz PAL frame rate). The skeleton therefore runs at no more than 30 passes per second on both standards, and slower when the body is long. <!-- A:BAS-071 -->
+For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate in section 11.4 (`D>=N`) runs N-1 to N jiffies after `T0` was set at an arbitrary time; when `T0` is set in the same statement that detects the gate, the period is close to N jiffies. <!-- A:BAS-071 -->
+For gating without blocking, use the gate from section 11.4 with `N=2`. Use the blocking form only when motion needs slowing.
 
 ### 11.10 Summary
 
