@@ -1,12 +1,14 @@
 # Agent Integration Guide
 
-LLM-facing reference for using this MCP server. Keep it simple: start the server, discover tools safely, and route execution through `.github/skills`.
+Instructions for an LLM agent that uses the c64bridge MCP server to drive a C64 Ultimate, Ultimate 64, Ultimate II-family cartridge or VICE. Execution steps live in the skills under `.github/skills/`; this file covers setup, calling rules, routing and safety.
 
-**Changing this repository?** Read [CONTRIBUTING.md](https://github.com/chrisgleissner/c64bridge/blob/main/CONTRIBUTING.md) before you write code, open an issue or open a pull request. It sets the rules for the tool surface (MCP server practices), test-first development, issues and pull requests, and AI-assisted contributions. Use the issue forms in `.github/ISSUE_TEMPLATE/`. A changed technical fact in `data/`, a skill or this file follows [doc/knowledge/conventions.md](https://github.com/chrisgleissner/c64bridge/blob/main/doc/knowledge/conventions.md): an ID marker, a registry row with real evidence and, where practical, a test.
+**Changing this repository?** Read [CONTRIBUTING.md](https://github.com/chrisgleissner/c64bridge/blob/main/CONTRIBUTING.md) first. It sets the rules for the tool surface (MCP server practices), test-first development, issues and pull requests, and AI-assisted contributions. Use the issue forms in `.github/ISSUE_TEMPLATE/`. A changed technical fact in `data/`, a skill or this file follows [doc/knowledge/conventions.md](https://github.com/chrisgleissner/c64bridge/blob/main/doc/knowledge/conventions.md): an ID marker, a registry row with real evidence and, where practical, a test.
+
+`AGENTS.md` is the canonical cross-tool contract; `CLAUDE.md` imports it for Claude Code. Prompt files under `.github/prompts/` and MCP prompts from `src/prompts/registry.ts` are routing-only. If a workflow description lists tool calls outside `.github/skills`, treat it as stale and move it into the matching skill.
 
 ## Quick Start
 
-1) Install and run
+### Install and run
 
 ```bash
 npm install
@@ -17,7 +19,7 @@ On startup the server probes an Ultimate backend with `GET /v1/info` and a one-b
 A failed probe is logged to stderr and does not stop the server. <!-- A:TOOL-002 -->
 A VICE backend is not probed at startup: it starts on first use, or at startup with `VICE_PREWARM=1`. <!-- A:TOOL-003 -->
 
-2) Configure target (optional)
+### Configure the target (optional)
 
 The server resolves config in this order: `C64BRIDGE_CONFIG` → `./.c64bridge.json` → `~/.c64bridge.json` → a `.c64bridge.json` next to the package (source checkouts) → defaults (`host=c64u`, `port=80`). <!-- A:TOOL-004 -->
 With no configuration at all, the server probes `c64u:80` at startup and falls back to VICE when nothing answers. <!-- A:TOOL-074 -->
@@ -44,7 +46,7 @@ Reported symptoms with Auto (not verified on hardware by this repository): the C
 
 When Ultimate firmware network protection is enabled, `networkPassword` is sent as the `X-Password` header on every REST request. <!-- A:TOOL-010 -->
 
-3) VS Code (GitHub Copilot Chat, MCP)
+### VS Code (GitHub Copilot Chat)
 
 Add to `.vscode/mcp.json` (top-level key `servers`, `type` is required):
 
@@ -58,20 +60,64 @@ Add to `.vscode/mcp.json` (top-level key `servers`, `type` is required):
 
 Tools are discovered automatically in the chat session.
 
-4) Shared instructions and skills
+## Calling Rules
 
-`AGENTS.md` is the canonical cross-tool contract for this repository. `CLAUDE.md` imports it for Claude Code, and Copilot/Codex-style agents can read it directly.
-Execution logic lives only in `.github/skills/*/SKILL.md`. Prompt files under `.github/prompts/` and MCP prompts from `src/prompts/registry.ts` are routing-only.
-If a workflow description lists tool calls outside `.github/skills`, treat it as stale and move it into the matching skill.
+- Discover tools with ListTools, and resources and prompts with ListResources and ListPrompts.
+- Use the matching skill in `.github/skills/` (see Skill Routing) to decide the tool sequence, validation and safety behaviour; do not duplicate its tool steps in prompts or ad hoc instructions.
+- When the prompt is already specific and backend-pinned, run the matching skill at once instead of re-reading documentation; for example `vice: write a small BASIC program that clears the screen and prints HELLO VICE` goes straight to `.github/skills/hello-world/SKILL.md`, without screenshots or Binary Monitor checks unless the user asks.
+- If the current agent cannot see `c64bridge` MCP tools such as `c64_program`, hand the request to the `C64` agent instead of inspecting repository files or MCP manifests.
+- Once the server is connected, do not spend turns on README sections or tool manifests for routine `c64_select_backend`, `c64_program` or `c64_memory` calls.
+- When the request targets the `vice` backend and goes beyond the hello-world fast path, read `c64://vice/binary-monitor-spec` before executing so Binary Monitor framing, single-client limits, and trap/resume side effects are in scope.
+- Treat `c64_program`, `c64_memory`, `c64_graphics`, `c64_sound`, `c64_system`, `c64_config`, `c64_rag`, `c64_extract`, and similar grouped MCP tools as discriminated unions: every direct call must include `op`. <!-- A:TOOL-028 -->
+- Never call a grouped tool with `{}` or with only secondary arguments. Choose the sub-operation first, then send `{ op: "...", ... }`. Only `c64_batch` takes no `op`; each of its commands names a `tool` and `args`. <!-- A:TOOL-029 -->
+- When a skill tells you to execute a grouped tool, copy the exact `op` string from the skill instead of inferring it from the tool name.
+- Prefer the stdio transport end to end.
 
-### Host File Access
+## Skill Routing
+
+| Intent | Skill |
+| --- | --- |
+| One-line text greeting on the active backend, no screenshot or verification | `.github/skills/hello-world/SKILL.md` |
+| Greeting or smoke test on more than one backend, or with screenshot or verification | `.github/skills/cross-platform-demo/SKILL.md` |
+| Custom BASIC program | `.github/skills/basic-program/SKILL.md` |
+| Custom assembly routine | `.github/skills/assembly-program/SKILL.md` |
+| SID demo, composition, conversion, reconstruction or game music | `.github/skills/sid-music/SKILL.md` |
+| Graphics workflow | `.github/skills/graphics-demo/SKILL.md` |
+| Memory inspection or patching | `.github/skills/memory-debug/SKILL.md` |
+| Disk and drive management | `.github/skills/drive-manager/SKILL.md` |
+| Game development (modern Ultimate by default, or stock C64) | `.github/skills/game-development/SKILL.md` |
+| Existing software launch | `.github/skills/software-launch/SKILL.md` |
+| Printer workflow | `.github/skills/printer-job/SKILL.md` |
+| Streaming workflow | `.github/skills/stream-control/SKILL.md` |
+| Machine or config control | `.github/skills/system-control/SKILL.md` |
+
+## Safety Notes
+
+- Some tools affect device state (power, reboot, drive operations). Call them only when the task asks for that effect.
+- Every operation has an effect (`read`, `write`, `destructive`). `C64BRIDGE_ACCESS=full|no-destructive|read-only` (default `full`) limits what may be called; a blocked call returns a validation error naming the operation, effect and mode. Do not try to work around a block; ask the user to change the variable. `c64://platform/status` shows the active mode. <!-- A:TOOL-068 -->
+- `poweroff` does not restore power by software. The machine returns through its power button, on the Ultimate 64 Elite II through a Wake-on-LAN magic packet over Wi-Fi when `Wake On Wi-Fi` (U64 Specific Settings, default `Disabled`) is `Enabled` (source-based; the C64 Ultimate firmware is separate and this path is not verified there), or when power is restored at the outlet. After an outlet restart the C64 Ultimate and Ultimate 64 Elite II start by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; its default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
+  The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
+- Logs emit to stderr; stdout is reserved for the MCP protocol.
+
+## Backends
+
+When any combination of `c64u`, `u2`, and `vice` is configured, the server can keep the configured backends live at the same time. <!-- A:TOOL-024 -->
+Use `c64_select_backend` (`{ op: "select", backend }`) to switch the active backend without restarting the MCP server; it is allowed in read-only mode. <!-- A:TOOL-025 -->
+The `c64://platform/status` resource always reports the currently active backend and the configured backend set.
+Before using physical `machine:input`, `machine:menu_screen`, or C64U/U64E2 `power_cycle`, read it for native endpoint availability. <!-- A:TOOL-026 -->
+If `machine:input` is unavailable or unknown, use `key` or `write_text` for ordinary C64 input; do not attempt physical matrix injection.
+`machine:menu_screen` answers only while an Ultimate menu is visible (the firmware answers 404 otherwise). <!-- A:TOOL-027 -->
+State the desired backend directly in the prompt when you want to pin execution, for example: `use vice`, `vice: load this PRG`, `use c64u`, or `run this on hardware`.
+When using the VS Code `C64` agent, keep the backend request in the same prompt so tool routing can call `c64_select_backend` before backend-specific operations.
+
+## Host File Access
 
 Tool arguments that become host file paths (memory dumps, config snapshots, sprite/charset exports, run artifacts, `symbolsFile`, VICE PRG and disk image paths) must lie inside the working directory (not when it is `~` or `/`), `~/.c64bridge`, the state directory (`C64BRIDGE_STATE_DIR`) or the system temp directory. <!-- A:TOOL-011 -->
 Other locations are rejected with an error that lists the allowed roots; use a path inside one of them rather than retrying elsewhere. <!-- A:TOOL-012 -->
 Path components that start with `.` below a root, and the server's own configuration and task-state files, are also rejected. <!-- A:TOOL-013 -->
 The operator can add roots with `C64BRIDGE_ALLOWED_DIRS`. <!-- A:TOOL-014 -->
 
-### Environment Variables
+## Environment Variables
 
 The full list with defaults is in the README ("Runtime environment variable reference"). The ones that change what an agent can do:
 
@@ -88,34 +134,6 @@ The full list with defaults is in the README ("Runtime environment variable refe
 | `C64BRIDGE_TASK_TTL_MS` | Milliseconds a finished task and its result are kept (0-86400000, default 600000). | <!-- A:TOOL-021 -->
 | `C64BRIDGE_SKILLS_PAGE_SIZE` | Skills per `skills/list` page (default 100). | <!-- A:TOOL-022 -->
 | `C64BRIDGE_POLL_MAX_MS` | Longest screen poll of `verify: true` runs (default 2000; 100 under `NODE_ENV=test` or `C64_TEST_TARGET=mock`). | <!-- A:TOOL-023 -->
-
-### Runtime Backend Switching
-
-When any combination of `c64u`, `u2`, and `vice` is configured, the server can keep the configured backends live at the same time. <!-- A:TOOL-024 -->
-Use `c64_select_backend` (`{ op: "select", backend }`) to switch the active backend without restarting the MCP server; it is allowed in read-only mode. <!-- A:TOOL-025 -->
-The `c64://platform/status` resource always reports the currently active backend and the configured backend set.
-Before using physical `machine:input`, `machine:menu_screen`, or C64U/U64E2 `power_cycle`, read it for native endpoint availability. <!-- A:TOOL-026 -->
-If `machine:input` is unavailable or unknown, use `key` or `write_text` for ordinary C64 input; do not attempt physical matrix injection.
-`machine:menu_screen` answers only while an Ultimate menu is visible (the firmware answers 404 otherwise). <!-- A:TOOL-027 -->
-State the desired backend directly in the prompt when you want to pin execution, for example: `use vice`, `vice: load this PRG`, `use c64u`, or `run this on hardware`.
-When using the VS Code `C64` agent, keep the backend request in the same prompt so tool routing can call `c64_select_backend` before backend-specific operations.
-
-### Fast Discovery Rules
-
-When the prompt is already specific and backend-pinned, run the matching skill at once instead of re-reading documentation; for example `vice: write a small BASIC program that clears the screen and prints HELLO VICE` goes straight to `.github/skills/hello-world/SKILL.md`, without screenshots or Binary Monitor checks unless the user asks.
-If the current agent cannot see `c64bridge` MCP tools such as `c64_program`, hand the request to the `C64` agent instead of inspecting repository files or MCP manifests.
-Once the server is connected, do not spend turns on README sections or tool manifests for routine `c64_select_backend`, `c64_program` or `c64_memory` calls.
-
-## MCP Discovery & Calling
-
-- Discover tools with the client’s ListTools.
-- Discover resources and prompts with ListResources and ListPrompts.
-- Use the matching skill in `.github/skills/` to decide the actual tool sequence, validation, and safety behavior.
-- After discovery has already happened for the active session, prefer execution over repeated rediscovery for unambiguous requests.
-- When the request targets the `vice` backend and goes beyond the hello-world fast path, read `c64://vice/binary-monitor-spec` before executing so Binary Monitor framing, single-client limits, and trap/resume side effects are in scope.
-- Treat `c64_program`, `c64_memory`, `c64_graphics`, `c64_sound`, `c64_system`, `c64_config`, `c64_rag`, `c64_extract`, and similar grouped MCP tools as discriminated unions: every direct call must include `op`. <!-- A:TOOL-028 -->
-- Never call a grouped tool with `{}` or with only secondary arguments. Choose the sub-operation first, then send `{ op: "...", ... }`. Only `c64_batch` takes no `op`; each of its commands names a `tool` and `args`. <!-- A:TOOL-029 -->
-- When a skill tells you to execute a grouped tool, copy the exact `op` string from the skill instead of inferring it from the tool name.
 
 ## Capabilities
 
@@ -158,7 +176,7 @@ Support per backend (`c64u`, `u2`, `vice`) is declared per tool and per operatio
 - Knowledge & RAG: `c64_rag` (`basic`, `asm`, `docs`; queries at most 500 characters). <!-- A:TOOL-062 -->
 - Backend selection: `c64_select_backend`.
 
-Tools and parameters are listed dynamically via ListTools. The [hardening behavior guide](doc/hardening-behavior.md) describes host path restrictions, bounded arguments, task retention, cancellation and verification semantics.
+Tools and parameters are listed by ListTools. The [hardening behavior guide](doc/hardening-behavior.md) describes host path restrictions, bounded arguments, task retention, cancellation and verification semantics.
 
 ### Configuration and menu navigation
 
@@ -186,27 +204,9 @@ Any other client calls `c64_system` `start_task` with `operation` set to the key
 `start_task` is checked against the access mode with the effect of the operation it starts. <!-- A:TOOL-067 -->
 Native task handles live in memory only and do not survive a restart. Every task started with `start_task`, interval or allowlisted one-shot, is recorded in `tasks.json`; one that was working at a restart is marked cancelled. <!-- A:TOOL-084 --> Details: [hardening behavior guide](doc/hardening-behavior.md).
 
-## Skill Routing
-
-| Intent | Skill |
-| --- | --- |
-| One-line text greeting on the active backend, no screenshot or verification | `.github/skills/hello-world/SKILL.md` |
-| Greeting or smoke test on more than one backend, or with screenshot or verification | `.github/skills/cross-platform-demo/SKILL.md` |
-| Custom BASIC program | `.github/skills/basic-program/SKILL.md` |
-| Custom assembly routine | `.github/skills/assembly-program/SKILL.md` |
-| SID demo, composition, conversion, reconstruction or game music | `.github/skills/sid-music/SKILL.md` |
-| Graphics workflow | `.github/skills/graphics-demo/SKILL.md` |
-| Memory inspection or patching | `.github/skills/memory-debug/SKILL.md` |
-| Disk and drive management | `.github/skills/drive-manager/SKILL.md` |
-| Game development (modern Ultimate by default, or stock C64) | `.github/skills/game-development/SKILL.md` |
-| Existing software launch | `.github/skills/software-launch/SKILL.md` |
-| Printer workflow | `.github/skills/printer-job/SKILL.md` |
-| Streaming workflow | `.github/skills/stream-control/SKILL.md` |
-| Machine or config control | `.github/skills/system-control/SKILL.md` |
-
 ## Knowledge Resources
 
-Use ListResources to discover built-in knowledge, then read specific URIs to enrich context before coding:
+Use ListResources to discover built-in knowledge, then read specific URIs before coding. Use `c64_rag` for targeted examples.
 
 - `c64://gamedev/index` — start here for any C64 game request (modern Ultimate by default, or stock C64); it lists which of `c64://gamedev/{genres,architecture,techniques,toolchain}` and `c64://ultimate/{hardware,uci,reu,upic,networking,streaming}` to read
 - `c64://gamedev/test-hook` — test-hook contract and include for `c64_test` scenarios
@@ -217,29 +217,12 @@ Use ListResources to discover built-in knowledge, then read specific URIs to enr
 - `c64://sound/sid/spec` — SID registers, waveforms, ADSR
 - `c64://memory/map` — full 64 KB address map
 - `c64://memory/zero-page-and-workspace` — zero page, stack, page-2 buffers, page-3 vectors
-- `c64://vice/binary-monitor-spec` — mandatory reference when targeting VICE; covers Binary Monitor transport, command framing, and debugger side effects
+- `c64://vice/binary-monitor-spec` — read before VICE work beyond the hello-world fast path; covers Binary Monitor transport, command framing, and debugger side effects
 - `c64://basic/pitfalls` — quoting, line length, token pitfalls
 - `c64://kernal/rom-routines` — KERNAL ROM routines, jump table, vectors, serial/tape/screen services
 - `c64://io/spec` — memory-mapped VIC-II, SID, CIA, colour RAM, and expansion I/O registers
 - `c64://io/cia/spec` — CIA timers, keyboard matrix, serial bus, TOD, IRQ/NMI details
 - `c64://graphics/petscii/style-guide` — readable PETSCII, colour/dither guidance
-
-Every skill is also readable as the resource `c64://skills/<name>` (use it when `.github/skills` is not available to the client).
-
-Pull RAG snippets via `c64_rag` (ops `basic`/`asm`/`docs`) for targeted examples.
-
-## Operating Rule
-
-Prefer stdio transport end to end.
-For execution details, follow the matching skill rather than duplicating tool steps in prompts, agent files, or ad hoc instructions.
-
-## Safety Notes
-
-- Some tools affect device state (power, reboot, drive ops). Use deliberately.
-- Every operation has an effect (`read`, `write`, `destructive`). `C64BRIDGE_ACCESS=full|no-destructive|read-only` (default `full`) limits what may be called; a blocked call returns a validation error naming the operation, effect and mode. Do not try to work around a block; ask the user to change the variable. `c64://platform/status` shows the active mode. <!-- A:TOOL-068 -->
-- `poweroff` does not restore power by software. The machine returns through its power button, on the Ultimate 64 Elite II through a Wake-on-LAN magic packet over Wi-Fi when `Wake On Wi-Fi` (U64 Specific Settings, default `Disabled`) is `Enabled` (source-based; the C64 Ultimate firmware is separate and this path is not verified there), or when power is restored at the outlet. After an outlet restart the C64 Ultimate and Ultimate 64 Elite II start by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; its default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
-The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
-- Logs emit to stderr; stdout is reserved for the MCP protocol.
 
 ## Personas
 
