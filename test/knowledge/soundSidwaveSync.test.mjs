@@ -30,8 +30,9 @@ export function withoutAdditions(text, additions) {
 }
 
 test("the sidwave package is the version that sources.md pins", () => {
-  assert.equal(pkgVersion, "0.10.0");
-  assert.match(read("doc/knowledge/sources.md"), /\| `SIDWAVE` \|[^\n]*\| 0\.10\.0 \|/);
+  const pinned = /\| `SIDWAVE` \|[^\n]*\| (\d+\.\d+\.\d+) \|/.exec(read("doc/knowledge/sources.md"))?.[1];
+  assert.ok(pinned, "sources.md pins a sidwave version");
+  assert.equal(pkgVersion, pinned, "after a sidwave update, re-anchor the src:SIDWAVE line ranges and update the pin");
 });
 
 test("data/sound/sidwave.md is the package specification plus the additions, the c64bridge schema URL and the example links", () => {
