@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { assert, sleep } from "../lib.mjs";
+import { waitForPrinterJob } from "../printer-completion.mjs";
 
 const J = (v) => JSON.stringify(v);
 
@@ -39,10 +40,7 @@ async function withPrinter(c, fn) {
 /** The printer ops generate a BASIC job: the tool reports its bounded device check, and the screen must show no error. */
 async function noPrinterError(c, r) {
   if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", J(r.val).slice(0, 300));
-  // The job runs after the tool returns: wait until the program has ended (a second READY. after RUN).
-  await c.must("c64_memory", { op: "wait_for_text", pattern: "RUN[\\s\\S]*READY\\.", isRegex: true, timeoutMs: 20000 });
-  const screen = (await c.must("c64_memory", { op: "read_screen" })).val.screen;
-  assert.doesNotMatch(screen, /\?[A-Z ]*ERROR/, screen);
+  await waitForPrinterJob(c, "printer job");
 }
 
 async function drives(c) {
