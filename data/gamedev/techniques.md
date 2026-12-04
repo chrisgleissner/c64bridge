@@ -275,7 +275,7 @@ l:      inc cnt
 full:   lda #$ff
         rts
 ```
-4. UCI: `lda $df1d / and #$7f / cmp #$49`: the command interface returns `$C9`, or `$49` while its IRQ is active, only when `Command Interface` is enabled (`fpga/io/command_interface/vhdl_source/command_protocol.vhd:99`). REU: presence, size probe and level load in `c64://ultimate/reu`. SIDs: `c64://ultimate/multisid`. <!-- A:UCI-019 A:UCI-009 -->
+4. UCI: `lda $df1d / and #$7f / cmp #$49`: the command interface returns `$C9`, or `$49` while its IRQ is active, only when `Command Interface` is enabled (`fpga/io/command_interface/vhdl_source/command_protocol.vhd:99`; not measured on the U64E2). REU: presence, size probe and level load in `c64://ultimate/reu`. SIDs: `c64://ultimate/multisid`. <!-- A:UCI-019 A:UCI-009 -->
 5. Optional devices, checked the same way and reported by setting name: Ultimate Audio sampler (`Map Ultimate Audio $DF20-DFFF`; probe and use: `c64://ultimate/streaming`) and ACIA modem (`ACIA (6551) Mapping`; address, IRQ or NMI choice and the `SEI` pitfall: `c64://ultimate/networking`). <!-- A:GDEV-098 -->
 
 ## 11. Bitmap and multicolour modes

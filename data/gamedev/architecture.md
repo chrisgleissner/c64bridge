@@ -151,6 +151,6 @@ Resident engine `$0900-$4FFF`; text and data banks loaded on demand from disk in
 1. Target stated; features detected with a fallback message (MODERN) or absent (AUTHENTIC).
 2. Memory map in one include file, build asserts on overlaps; VIC bank, `$01` play state, vectors and NMI decided.
 3. IRQ list: lines, order, who acknowledges `$D019`, music line, no entry closer than the worst-case handler time; double-buffered hand-over to the main loop.
-4. State machine with init/update/exit; hi-score and settings persistence designed up front (disk file or UCI file write; on a USB drive keep each UCI `WRITE_DATA` to 508 data bytes or fewer, see `c64://ultimate/uci`). <!-- A:UCI-118 -->
+4. State machine with init/update/exit; hi-score and settings persistence designed up front (disk file or UCI file write; on a USB drive keep each UCI `WRITE_DATA` to 508 data bytes or fewer, see `c64://ultimate/uci`; not measured on the U64E2). <!-- A:UCI-118 -->
 5. Frame budget measured on NTSC timing (authentic) or independent of CPU speed (modern); PAL and NTSC both tested (VICE: set the machine model).
 6. Loader/packer plan (single PRG, multipart, cartridge, REU preload), golden checksum per build; logic tested in VICE, then a hardware gate with a captured frame per milestone.

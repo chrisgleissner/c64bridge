@@ -120,6 +120,8 @@ Recipe, address map, mixer and detection: c64://ultimate/multisid.
 
 ## Detecting an Ultimate and its model
 
+Steps 1, 3 and 4 were measured on the C64U, the U64 and the U2+L, not on the Ultimate 64 Elite II.
+
 1. UCI: `lda $DF1D / and #$7F / cmp #$49`. Needs `Command Interface` = `Enabled` (default `Disabled`); with it off the C64 sees no Ultimate there. An EasyFlash or C128 std-IO subtype 1 or 2 `.crt` switches UCI on by itself (EasyFlash subtypes other than 1: master since 2026-09-29 only; section I/O area). <!-- A:ULT-063 -->
    With UCI off `$DF1D` is open bus and one read can match by chance: read it many times in a row and confirm with an IDENTIFY with a deadline (c64://ultimate/uci, "Detection"). <!-- A:UCI-238 -->
 2. Turbo: `$D031` not `$FF` = turbo registers enabled; `$FF` does not exclude an Ultimate. <!-- A:ULT-064 -->
@@ -246,7 +248,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   No REST call turns the machine back on after `machine:poweroff`. <!-- A:REST-074 -->
   On the U64E2 the power switch turns it on again (public source; not verified on the C64U). <!-- A:ULT-184 -->
   `Wake On Wi-Fi` (store `U64 Specific Settings`; `Disabled`, `Enabled`; default `Disabled`; U64-II builds only): when `Enabled`, the control module switches the machine on when a Wake-on-LAN magic packet for the `wifi_mac` address arrives over Wi-Fi; the wired interface does not wake it (U64E2 public source; not verified on the C64U). <!-- A:ULT-185 -->
-  A cut and restore of outlet power starts the C64U and the U64E2 only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured). The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 -->
+  A cut and restore of outlet power starts the C64U and the U64E2 only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured; U64E2: source only, not measured). The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 A:TOOL-903 -->
 - `GET machine:readmem`: `length` 1-65536, default 256; length 0 or 65537 gives 400 `Invalid length`; a range past `$FFFF` gives 400 `Memory read exceeds location $FFFF` (measured U64). <!-- A:ULT-085 -->
   The read is a DMA read in the current bank configuration: `$A000` and `$E000` return ROM when ROM is banked in, and a read of `$DD0D` clears the CIA2 interrupt flags as a CPU read does (measured U64). <!-- A:ULT-086 -->
 - `PUT machine:writemem?address=<hex>&data=<hex>`: 1-128 bytes; 129 bytes give 400 `Maximum length of 128 bytes exceeded...` and write nothing. <!-- A:ULT-087 -->

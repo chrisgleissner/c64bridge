@@ -104,6 +104,23 @@ test("check: a new physical assertion needs a passing ledger citation and its kn
   assert.deepEqual(messages(check(`ledger:${timestamp} ; hil:knowledge/x`)), []);
 });
 
+test("check: a physical row needs a passing ledger row of each of its targets", () => {
+  const timestamp = "2026-12-03T14:05Z";
+  const u64Row = { ts: timestamp, assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "Ultimate 64 Elite", firmware: "3.15a", ...PROV };
+  const viceRow = { ...u64Row, ts: "2026-12-03T14:06Z", product: "VICE", firmware: "3.10", target: "vice" };
+  const check = (targets, rows) => repo({
+    registry: reg([`UCI-001\tphysical\t${targets}\t${rows.map((r) => `ledger:${r.ts}`).join(" ; ")} ; hil:knowledge/x\t2026-12-03 u64 3.15a\t`]),
+    physicalEvidenceBacklog: new Map(),
+    hilCases: new Set(["x"]),
+    ledgerRows: rows,
+  });
+  assert.deepEqual(messages(check("u64", [u64Row])), []);
+  // A C64U target cited with a ledger row of another target (here the U64, or VICE) is not measured.
+  expectError(check("u64,c64u", [u64Row]), /UCI-001: no cited passing ledger row of c64u/);
+  expectError(check("c64u", [viceRow]), /UCI-001: no cited passing ledger row of c64u/);
+  expectError(check("u64,u64e2", [u64Row]), /UCI-001: no cited passing ledger row of u64e2/);
+});
+
 test("check: the physical evidence backlog only loses IDs of the frozen list", () => {
   const legacy = "UCI-001\tphysical\tu64\tlegacy:2026-11-01\t2026-11-01 u64 3.15a-reported\t";
   const row = parseTsv(HEADER + legacy + "\n").rows[0];

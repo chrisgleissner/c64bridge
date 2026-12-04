@@ -838,11 +838,16 @@ export function checkRegistryRow(row, file, ctx) {
     }
   }
   if (row.method === "physical" && ctx.physicalEvidenceBacklog) {
-    const checked = codes.some((c) => {
-      if (!c.startsWith("ledger:")) return false;
-      const observation = ctx.ledgerByTs?.get(c.slice(7));
-      return codes.includes(observation?.case) && !ledgerCitationProblem(observation, row.id, ctx);
-    });
+    const passing = codes.filter((c) => c.startsWith("ledger:")).map((c) => ctx.ledgerByTs?.get(c.slice(7)))
+      .filter((observation) => observation && codes.includes(observation.case) && !ledgerCitationProblem(observation, row.id, ctx));
+    const checked = passing.length > 0;
+    if (checked) {
+      // B2 (#272): each target is measured by a cited passing ledger row of that target; a row of another device or of
+      // VICE does not cover it. Narrow the targets to the measured ones and say in the text which device was not measured.
+      const measured = new Set(passing.map(ledgerTarget));
+      const wanted = [...new Set(targets.flatMap((t) => (t === "any" ? ANY_TARGETS : [t])))];
+      for (const t of wanted) if (!measured.has(t)) e(`no cited passing ledger row of ${t}; narrow targets to the measured devices (${[...measured].sort().join(", ")}) and say in the text that ${t} was not measured`);
+    }
     if (!checked) {
       const fingerprint = physicalBacklogFingerprint(row, ctx.statementsById?.get(row.id) ?? []);
       if (ctx.physicalEvidenceBacklog.get(row.id) === fingerprint) ctx.remainingPhysicalBacklog?.delete(row.id);

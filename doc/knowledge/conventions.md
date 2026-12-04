@@ -177,7 +177,10 @@ unlike `rom-facts.json`, which CI re-derives from the ROM images.
 ## 6. Physical verification
 
 New and updated physical evidence must cite a passing ledger row and its
-matching `hil:knowledge/` case. The open entries in
+matching `hil:knowledge/` case, for each target (each of the six for `any`):
+a ledger row of another device or of VICE does not cover a target. A device
+that was not measured is not a target, and the text says that it was not
+measured. The open entries in
 [physical-evidence-backlog.tsv](physical-evidence-backlog.tsv) temporarily
 preserve existing registry rows that need new measurements. Each entry is
 the SHA-256 of the row's targets, evidence and checked fields and of the
