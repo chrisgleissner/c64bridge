@@ -85,6 +85,10 @@ export default {
       const r = await c.must("c64_graphics", { op: "capture_frame", format: "png" }, { timeoutMs: 60000 });
       const d = frameDims(c, r);
       assert.ok(d.width >= 320 && d.height >= 200, `PNG ${d.width}x${d.height}`);
+      // area "displayed" crops the VICE canvas to the displayed area (PAL 384x272 of 504x312); Ultimate frames are unchanged.
+      const shown = frameDims(c, await c.must("c64_graphics", { op: "capture_frame", format: "png", area: "displayed" }, { timeoutMs: 60000 }));
+      if (c.isVice) assert.ok(shown.width < d.width && shown.height < d.height && shown.width >= 320 && shown.height >= 200, `displayed ${shown.width}x${shown.height}, canvas ${d.width}x${d.height}`);
+      else assert.ok(shown.width >= 320 && shown.height >= 200, `displayed ${shown.width}x${shown.height}`);
       const two = await c.must("c64_graphics", { op: "capture_frame", count: 2, format: "png" }, { timeoutMs: 60000 });
       assert.equal(two.images.length, 2);
       const px = await c.must("c64_graphics", { op: "capture_frame", count: 1, includePixels: true }, { timeoutMs: 60000 });
