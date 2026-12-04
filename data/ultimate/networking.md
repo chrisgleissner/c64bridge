@@ -83,7 +83,7 @@ Other commands exist in the source; they are not meant for programs and are not 
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
   C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.2 s (1,005 to 1,216 ms from the connect, two cases in each of four runs; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
-  A frame of 888 bytes was cut by the UCI limit, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
+  An `FF06` frame with 888 data bytes (a UCI command of 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
   With a password the client sends `FF1F` first; any other first command closes the connection. <!-- A:NET-073 -->
   Recommend setting it for any networked game. <!-- A:NET-074 -->

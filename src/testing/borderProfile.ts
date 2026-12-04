@@ -57,8 +57,8 @@ export function standardFromHeight(height: number): VideoStandard {
 }
 
 /**
- * VICE returns the whole raster, with black blanking around the picture (measured with x64sc 3.10:
- * 504 x 312 PAL and 520 x 263 NTSC canvas). The video stream returns the picture only.
+ * VICE returns the whole raster, with black blanking around the picture (504 x 312 PAL canvas, measured with x64sc 3.10;
+ * the 520 x 263 NTSC canvas is assumed, not recorded). The video stream returns the picture only.
  */
 const VICE_CANVAS_MIN_WIDTH = 480;
 const VICE_PICTURE = { x: 104, width: 384, pal: { y: 15, height: 272 }, ntsc: { y: 8, height: 247 } } as const;

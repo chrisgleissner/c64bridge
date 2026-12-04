@@ -118,7 +118,7 @@ Entry addresses are verified against the ROM. The Args/Input, Output and Notes c
 | `$BF71` | 49009 | SQR | FAC1 >= 0 | FAC1 | A/B | Uses LOG/EXP path. |
 | `$BFB4` | 49076 | NEGOP | FAC1 | -FAC1 | A | Unary negation. |
 | `$BFED` | 49133 | EXP | FAC1 | FAC1 | A/B | Continues at `$E000`; overflow possible. |
-| `$E097` | 57495 | RND | FAC1 argument | FAC1 | A/B | Positive advances, negative seeds, zero seeds from the CIA 1 timers and time-of-day clock (not from `TI`). |
+| `$E097` | 57495 | RND | FAC1 argument | FAC1 | A/B | Positive advances, negative seeds, zero seeds from CIA 1 timer A and the time-of-day tenths and seconds (not from `TI`). |
 | `$E264` | 57956 | COS | FAC1 radians | FAC1 | A/B | Adds PI/2, uses SIN. |
 | `$E26B` | 57963 | SIN | FAC1 radians | FAC1 | A/B | Dispatch entry. |
 | `$E2B4` | 58036 | TAN | FAC1 radians | FAC1 | A/B | SIN/COS division. |

@@ -241,7 +241,7 @@ Without a `u2` section, the U2 backend can use C64U settings. If you supply a se
 
 `C64_MODE` pins the initial target. <!-- A:TOOL-072 -->
 Without it, the server prefers configured backends in this order: `c64u`, `u2`, `vice`. <!-- A:TOOL-073 -->
-With none configured, it probes the default Ultimate endpoint at `c64u:80` (1.5 s) and selects VICE if the probe fails. <!-- A:TOOL-074 -->
+With none configured, it probes the default Ultimate endpoint at `c64u:80` (1.5 s, `GET /v1/version`; any HTTP answer counts as reachable) and selects VICE if the probe fails. A non-empty `C64U_HOST`, `C64U_PORT`, `C64U_PASSWORD` or `U2_*` variable counts as configuration, so no probe runs and an unreachable device is reported as unreachable. <!-- A:TOOL-074 -->
 
 Use `c64_select_backend` to switch among the available backends without restarting. Include the target in each prompt when switching, for example `u2: list drives` or `c64u: run this PRG`. The `c64://platform/status` resource shows which backend is active and which are available.
 
@@ -292,7 +292,7 @@ Host paths refer to files on the machine running C64 Bridge. Tools can use the s
 - Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
 After `poweroff` on C64U/U64, restore power at the outlet. <!-- A:TOOL-069 -->
-The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On` or `Last State`; the default is `Off`. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
+The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first; if it is missing or cannot be set to `On`, do not rely on an outlet restart. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
 
 ## Protocol support, skills and tasks
 
@@ -306,7 +306,7 @@ The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on
   Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
 - Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` (0-60000) to collect the result. <!-- A:TOOL-066 -->
 
-Tasks are held in memory only. They are not resumed after a restart. <!-- A:TOOL-084 --> See [hardening behavior](doc/hardening-behavior.md).
+Call tasks (the allowlisted operations above) are held in memory only and are not resumed after a restart. Interval tasks started with `start_task` keep their state in `tasks.json`; a task that was working is marked cancelled on restart. <!-- A:TOOL-084 --> See [hardening behavior](doc/hardening-behavior.md).
 
 **Waiting for a condition.** `c64_memory` `wait_until` waits for a memory value, a screen text change or a VICE checkpoint, with a mandatory `timeoutMs`. Use it instead of polling `read` in a loop.
 

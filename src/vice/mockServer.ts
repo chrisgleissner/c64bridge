@@ -777,6 +777,8 @@ export class ViceMockServer {
           if (valueLen !== 1 && valueLen !== 2 && valueLen !== 4) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
           // An unknown integer resource fails resources_set_int, which the monitor reports as CMD_FAILURE.
           if (!this.resources.has(name)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
+          // resources_set_int refuses a string resource (resources.c:557-567).
+          if (typeof this.resources.get(name) === "string") return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
           const padded = Buffer.alloc(4);
           valueBytes.copy(padded);
           const value = padded.readInt32LE(0);
@@ -1019,7 +1021,7 @@ export class ViceMockServer {
       ["SidEngine", 1],
       ["JoyPort1Device", 1],
       ["JoyPort2Device", 1],
-      ["Drive8Type", 1541],
+      ["Drive8Type", 1542], // DRIVE_TYPE_1541II, the x64sc 3.10 default (c64drive.c:44-49)
       ["Drive9Type", 0],
       ["Drive10Type", 0],
       ["Drive11Type", 0],

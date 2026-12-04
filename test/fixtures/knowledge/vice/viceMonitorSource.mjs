@@ -35,6 +35,32 @@ function functionBodies(text) {
   return bodies;
 }
 
+/**
+ * Request layout read by one handler: the fixed fields at their body offsets ("offset:width" in bytes) up to the first
+ * variable-length field, and the offset at which that variable part starts (`tail`, -1 when there is none). `item` lists
+ * the fields read through `body_cursor` (the per-item layout of Registers Set).
+ */
+export function requestLayout(fnText) {
+  const reads = new Set();
+  let rest = fnText.replace(/little_endian_to_uint(16|32)\(\s*&?(?:command->)?body(?:\[(\d+)\])?\s*\)/g, (_m, bits, off) => {
+    reads.add(`${off ?? 0}:${Number(bits) / 8}`);
+    return "";
+  });
+  const item = new Set();
+  rest = rest.replace(/little_endian_to_uint16\(&body_cursor\[(\d+)\]\)/g, (_m, off) => { item.add(`${off}:2`); return ""; });
+  for (const m of rest.matchAll(/\bbody_cursor\[(\d+)\]/g)) item.add(`${m[1]}:1`);
+  let tail = -1;
+  for (const m of rest.matchAll(/(&?)\s*(?:command->)?\bbody\[(\d+)\]/g)) {
+    if (m[1] === "&") tail = Number(m[2]);
+    else reads.add(`${m[2]}:1`);
+  }
+  const header = /const int header_size = (\d+);/.exec(rest);
+  if (header && /body\[header_size \+ i\]/.test(rest)) tail = Number(header[1]);
+  if (header && /body_cursor \+= header_size;/.test(rest)) tail = Number(header[1]); // the items start after the header
+  const order = (a, b) => Number(a.split(":")[0]) - Number(b.split(":")[0]);
+  return { fields: [...reads].sort(order), tail, item: [...item].sort(order) };
+}
+
 /** The protocol facts of one monitor_binary.c revision. */
 export function extractMonitorDefinitions(text) {
   const commands = enumBody(text, "t_binary_command");
@@ -58,6 +84,7 @@ export function extractMonitorDefinitions(text) {
         ...(fn === "monitor_binary_process_cpuhistory" ? [["e_MON_RESPONSE_CPUHISTORY_GET"]] : []),
       ].map((r) => r[0]))].sort(),
       errors: [...new Set([...body.matchAll(/e_MON_ERR_[A-Z0-9_]+/g)].map((r) => r[0]).filter((r) => r !== "e_MON_ERR_OK"))].sort(),
+      request: requestLayout(body),
     };
   }
   const memspaces = {};

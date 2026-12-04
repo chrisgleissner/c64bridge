@@ -94,7 +94,7 @@ knowledgeTest(["BAS-019", "BAS-040", "BAS-001"], "power-up banner shows 38911 by
   assert.equal(0xa000 - 0x0801, 38911, "free bytes = MEMSIZ - TXTTAB");
   const out = joined(await s.run("PRINT FRE(0)"));
   const value = Number(/^\s*(-\d+)\s*$/m.exec(out)?.[1]);
-  assert.ok(value < 0 && value + 65536 === 38909, `FRE(0) printed ${out}; power-up value is 38911 minus the 2-byte program end and the 2-byte link`);
+  assert.ok(value < 0 && value + 65536 === 38909, `FRE(0) printed ${out}; power-up value is 38911 minus the 2-byte empty-program end marker`);
   const zp = await s.peek(0x2b, 14);
   await s.resume();
   assert.deepEqual([zp[0] | (zp[1] << 8), zp[0x37 - 0x2b] | (zp[0x38 - 0x2b] << 8)], [0x0801, 0xa000], "TXTTAB, MEMSIZ");
@@ -145,7 +145,7 @@ knowledgeTest(["BAS-004", "BAS-018"], "keyboard abbreviations ? , pO and goS are
   assert.deepEqual(tokens.map((t) => names[t]), ["PRINT", "POKE", "GOSUB"]);
 }));
 
-knowledgeTest(["BAS-006", "BAS-010", "BAS-011"], "variable table entries are 7 bytes (name and type in the high bits), two characters are significant, keywords in names fail (VICE 3.10)", vice(async (s) => {
+knowledgeTest(["BAS-006", "BAS-010", "BAS-011", "BAS-069", "BAS-070"], "variable table entries are 7 bytes (name and type in the high bits), two characters are significant, keywords in names fail (VICE 3.10)", vice(async (s) => {
   await s.type("NEW\r");
   await s.type("CLR\r");
   await s.type("A%=5:B=1:C$=\"X\"\r");
@@ -164,7 +164,16 @@ knowledgeTest(["BAS-006", "BAS-010", "BAS-011"], "variable table entries are 7 b
   await s.type("NEW\r");
   assert.match(joined(await s.run("LETTER=1:PRINT TER")), /^\s1$/m, "LETTER=1 is LET TER=1");
   assert.doesNotMatch(joined(await s.run("REMAINING=5")), /\?/, "REMAINING=5 is a comment");
-  assert.match(joined(await s.run("PRINT 7:ENDING=1:PRINT 8")), /^\s7$/m, "ENDING=1 is END: the second PRINT does not run");
+  // END and NEW do nothing when text follows, so the rest is a syntax error; RUN with text clears variables and jumps to line 0
+  assert.match(joined(await s.run("PRINT 7:ENDING=1:PRINT 8")), /\?SYNTAX\s+ERROR/, "ENDING=1 is END then garbage");
+  assert.match(joined(await s.run("NEWS=1")), /\?SYNTAX\s+ERROR/, "NEWS=1 is NEW then garbage");
+  assert.match(joined(await s.run("X=5:RUNNER=1")), /\?UNDEF'D STATEMENT\s+ERROR/, "RUNNER=1 is RUN then a GOTO to line 0");
+  assert.match(joined(await s.run("PRINT X")), /^\s0$/m, "RUN cleared X");
+  assert.match(joined(await s.run("AEND=1")), /\?SYNTAX\s+ERROR/, "a keyword in mid-name is not a statement");
+  // BAS-069/070
+  assert.match(joined(await s.run("PRINT INT(-3.7);INT(3.7)")), /-4\s+3/, "INT floors");
+  assert.match(joined(await s.run("GO SUB 10")), /\?SYNTAX\s+ERROR/, "GO is accepted only before TO");
+  assert.match(joined(await s.run("GO TO 10")), /\?UNDEF'D STATEMENT\s+ERROR/, "GO TO is GOTO");
   // BAS-006: a new scalar created after an array exists moves ARYTAB up by 7 bytes
   await s.type("CLR\r");
   await s.type("DIM Q(3)\r");

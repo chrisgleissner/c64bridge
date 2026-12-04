@@ -26,15 +26,15 @@ VIC-024	reference	c64	ref:VIC-AUG:3.7.3.1 ; ref:VIC-AUG:3.7.3.2	2026-12-03
 VIC-025	reference	c64	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:2.4.2	2026-12-03	
 VIC-026	reference	c64	ref:VIC-AUG:3.6.2 ; ref:VIC-AUG:2.4.2	2026-12-03	
 VIC-027	source	c64	src:VICE:src/c64/c64meminit.c:45-79 ; ref:MAP64:location 1	2026-12-03	
-VIC-028	reference	c64	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
+VIC-028	reference	c64	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165,735-770	2026-12-04	cycle counts checked against the VICE cycle tables; phase split read from the table builder: sprite pointer in phase 1 and DMA0 in phase 2, DMA1 in phase 1 and DMA2 in phase 2, c-access in phase 2, g-access, refresh and idle in phase 1
 VIC-029	test	c64,vice	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
 VIC-030	test	c64,vice	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
 VIC-031	reference	c64	ref:VIC-AUG:2.4.3 ; src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	cycle counts checked against the VICE cycle tables
 VIC-032	test	c64,vice	ref:VIC-AUG:3.2	2026-12-03	
-VIC-033	test	c64,vice,c64u@1.2.1	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
-VIC-034	test	c64,vice,c64u@1.2.1	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
-VIC-035	test	c64,vice,c64u@1.2.1	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
-VIC-036	test	c64,vice,c64u@1.2.1	src:VICE:src/vicii/vicii-mem.c:60-77 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
+VIC-033	test	c64,vice,c64u@1.2.1	src:VICE:src/viciisc/vicii-mem.c:49-66 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03); the unused-bits table of src/viciisc/vicii-mem.c (used by x64sc) is identical to that of src/vicii/vicii-mem.c (x64)
+VIC-034	test	c64,vice,c64u@1.2.1	src:VICE:src/viciisc/vicii-mem.c:49-66 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03); the unused-bits table of src/viciisc/vicii-mem.c (used by x64sc) is identical to that of src/vicii/vicii-mem.c (x64)
+VIC-035	test	c64,vice,c64u@1.2.1	src:VICE:src/viciisc/vicii-mem.c:49-66 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03); the unused-bits table of src/viciisc/vicii-mem.c (used by x64sc) is identical to that of src/vicii/vicii-mem.c (x64)
+VIC-036	test	c64,vice,c64u@1.2.1	src:VICE:src/viciisc/vicii-mem.c:49-66 ; ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03); the unused-bits table of src/viciisc/vicii-mem.c (used by x64sc) is identical to that of src/vicii/vicii-mem.c (x64)
 VIC-037	test	c64,vice,c64u@1.2.1	ref:VIC-AUG:3.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
 VIC-038	rom	c64	rom:KERNAL-03:$ECB9-$ECE7	2026-12-03	table at $ECB9: $D011=$9B, $D016=$08, $D018=$14, $D020=$0E, $D021=$06
 VIC-039	reference	c64	ref:VIC-AUG:3.3	2026-12-03	names only; the document also notes the Pink/Purple naming
@@ -132,7 +132,7 @@ VIC-130	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03
 VIC-131	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03	
 VIC-132	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03	
 VIC-133	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03	
-VIC-134	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03	
+VIC-134	reference	c64	ref:VIC-AUG:3.8.1	2026-12-04	line Y+22 or later: the sprite is still drawn in line Y+21 (VIC-132); the VIC-AUG text says Y+21 for the interrupt, which is read here as the line in which the last sprite line was drawn
 VIC-135	unverified	c64		2026-12-03	a typical multiplexer count was not checked
 VIC-136	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03	
 VIC-137	reference	c64	ref:VIC-AUG:3.8.1	2026-12-03	
@@ -158,3 +158,4 @@ VIC-156	retired	bridge		2026-12-03	moved to TOOL-891
 VIC-157	retired	bridge		2026-12-03	moved to TOOL-892
 VIC-158	retired	bridge		2026-12-03	moved to TOOL-893
 VIC-159	retired	bridge		2026-12-03	moved to TOOL-894
+VIC-160	calc	c64	calc:BAS-040	2026-12-04	$2000 - $0801 = 6143 bytes: BASIC program text starts at $0801 and variables follow it (BAS-040); the sprite and charset blocks of this guide start at $2000; lowering MEMSIZ ($37/$38) and CLR as protection; recommendation

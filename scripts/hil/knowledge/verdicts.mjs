@@ -6,8 +6,9 @@
 // per case run with `verdicts: { <ID>: "pass" | "fail" | "not-checked" | "not-applicable" }`:
 //   pass            every check tagged with the ID on this target held
 //   fail            at least one check tagged with the ID failed
-//   not-checked     no check tagged with the ID ran on this target, or the case ended with an error or its restore failed
-//                   (settleVerdicts: a check that held before the error proves nothing about the state the case left)
+//   not-checked     no check tagged with the ID ran on this target, a check without an ID (a precondition) failed, or the
+//                   case ended with an error or its restore failed (settleVerdicts: a check that held before the error
+//                   proves nothing about the state the case left)
 //   not-applicable  the case recorded that the ID does not apply to this target (ctx.notApplicable)
 // knowledge:check accepts a `ledger:` citation only when the row's verdict for the ID is "pass".
 
@@ -37,16 +38,19 @@ export function idsWithoutCheck(source, assertions) {
 /**
  * Verdict per case ID. checks: [{ ids, ok }]; notApplicable: [{ ids }].
  * Returns { verdicts, unknown } where unknown lists IDs used by checks but absent from `assertions`.
+ * A failed check without an ID is a precondition of the whole case (the device state, a loaded program): when one fails,
+ * no ID can pass, so a "pass" becomes "not-checked" (review cycle 4, finding 9).
  */
 export function computeVerdicts(assertions, { checks = [], notApplicable = [] } = {}) {
   const ids = assertions.map((id) => id.replace(/^A:/, ""));
   const known = new Set(ids);
   const unknown = new Set();
   const verdicts = {};
+  const preconditionFailed = checks.some((c) => !c.ids.length && !c.ok);
   for (const id of ids) {
     const mine = checks.filter((c) => c.ids.includes(id));
     if (mine.some((c) => !c.ok)) verdicts[id] = "fail";
-    else if (mine.length) verdicts[id] = "pass";
+    else if (mine.length) verdicts[id] = preconditionFailed ? "not-checked" : "pass";
     else if (notApplicable.some((n) => n.ids.includes(id))) verdicts[id] = "not-applicable";
     else verdicts[id] = "not-checked";
   }

@@ -14,7 +14,7 @@ evidence stays reproducible.
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `1541U-ea0ec543` | same repository, the master merge of pull request 1041 (2026-11-09); the build that the bench Ultimate 64 Elite ran for the physical runs of 2026-12-03 (section "Firmware builds") | `ea0ec5432cf8f097561a3134c03c03903bbf4426` |
 | `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
-| `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`) | 0.11.0 |
+| `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`); paths and lines are those of the package files (`node_modules/sidwave/...`), not of the generated copy in this repository, which adds the C64 Bridge addendum | 0.11.0 |
 | `LSPF` | libsidplayfp 3.1.1 (the engine of libsidplayfp-wasm 1.1.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc` |
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
 | `ACME` | meonwax/acme, GitHub mirror of the ACME cross-assembler (release 0.96 series; `src/symbol.c`, `src/acme.c`, `docs/QuickRef.txt`); the maintained upstream is on SourceForge | `99fae48b1fc44a3fc25b84d51857d36c1d6967e1` (2019-02-19) |

@@ -22,7 +22,7 @@ info:
     firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
 servers:
   - url: http://u64
-    description: Ultimate 64 Elite on the local network
+    description: An Ultimate of the U64 family or a C64 Ultimate reachable under the host name u64
   - url: http://{host}
     description: Custom Ultimate host or IP address
     variables:
@@ -175,8 +175,8 @@ components:
               example: "122"
             core_version:
               type: string
-              description: Present on Ultimate 64-class firmware builds.
-              example: 1.4B
+              description: Present on Ultimate 64-class firmware builds; formatted as 1.%02x (lower-case hex).
+              example: "1.50"
             hostname:
               type: string
             unique_id:
@@ -1078,7 +1078,7 @@ paths:
     get:
       tags: [Machine]
       operationId: readDebugRegister
-      summary: Read the Ultimate 64 debug register.
+      summary: Read the debug register ($D7FF) of the U64 family and the C64 Ultimate.
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
@@ -1087,7 +1087,7 @@ paths:
     put:
       tags: [Machine]
       operationId: writeDebugRegister
-      summary: Write the Ultimate 64 debug register.
+      summary: Write the debug register ($D7FF) of the U64 family and the C64 Ultimate.
       parameters:
         - name: value
           in: query

@@ -1,6 +1,7 @@
 # Epson FX-80 (ESC/P) — Text Controls
 
 **Protocol:** ASCII with ESC sequences (`ESC` = `CHR$(27)`). <!-- A:PRN-078 -->
+The emulation receives the bytes of `PRINT#` unchanged. BASIC string literals are PETSCII, so only upper-case letters typed in the upper-case/graphics set (`$41-$5A`), digits and punctuation agree with ASCII; convert mixed-case text to ASCII in the program, and send line ends as `CHR$(10)`. How the Epson character tables treat PETSCII codes `$C1-$DA` is not verified.
 
 ## Controls (concise)
 

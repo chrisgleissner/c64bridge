@@ -4,26 +4,26 @@ Colour presets and character codes for C64 PETSCII art. Target: LLM optimization
 
 ## C64 Colour Palette (0-15) <!-- A:PET-001 -->
 
-The luminance level (0 darkest, 8 brightest) is the level VICE 3.10 uses in its default palette for chips from the 6569R3 and 6567R8 on. The original 6569R1 and 6567R56A have only five levels, and measured values differ between chip revisions.
+The luminance (0 darkest, 8 brightest, white = 8) is the luma of the built-in VICE 3.10 palette (measured values of Tobias, `vicii_colors_6569r5` and `vicii_colors_8565r2` in `src/viciisc/vicii-color.c`) that x64sc uses by default for the models 6567, 6569, 6572, 8562 and 8565. The original 6569R1 and 6567R56A palette has only five levels. VICE palette files such as `pepto-pal` or `colodore` give other values and apply only when the external palette is enabled; real chips differ between revisions, so treat the values as a model, not a measurement of your machine.
 
-| Index | Name | Luminance level (0-8) | Common Use |
+| Index | Name | Luminance (0-8) | Common Use |
 |-------|------|-----------------------|------------|
-| 0 | Black | 0 | Background, shadows |
-| 1 | White | 8 | Text, highlights |
-| 2 | Red | 2 | Accents |
-| 3 | Cyan | 6 | Water, sky |
-| 4 | Purple (pink in VIC-AUG) | 3 | Decorative |
-| 5 | Green | 5 | Nature |
-| 6 | Blue | 1 | Sky, UI |
-| 7 | Yellow | 7 | Highlights |
-| 8 | Orange | 3 | Warm tones |
-| 9 | Brown | 1 | Earth |
-| 10 | Light Red | 5 | Soft accents |
-| 11 | Dark Grey | 2 | Depth |
-| 12 | Grey | 4 | Neutral |
-| 13 | Light Green | 7 | Nature highlights |
-| 14 | Light Blue | 4 | UI |
-| 15 | Light Grey | 6 | Borders |
+| 0 | Black | 0.0 | Background, shadows |
+| 1 | White | 8.0 | Text, highlights |
+| 2 | Red | 2.4 | Accents |
+| 3 | Cyan | 5.1 | Water, sky |
+| 4 | Purple (pink in VIC-AUG) | 2.9 | Decorative |
+| 5 | Green | 4.0 | Nature |
+| 6 | Blue | 1.9 | Sky, UI |
+| 7 | Yellow | 6.1 | Highlights |
+| 8 | Orange | 2.9 | Warm tones |
+| 9 | Brown | 1.9 | Earth |
+| 10 | Light Red | 4.0 | Soft accents |
+| 11 | Dark Grey | 2.4 | Depth |
+| 12 | Grey | 3.7 | Neutral |
+| 13 | Light Green | 6.1 | Nature highlights |
+| 14 | Light Blue | 3.7 | UI |
+| 15 | Light Grey | 5.1 | Borders |
 
 ## Recommended Colour Presets <!-- A:PET-002 -->
 
@@ -40,21 +40,21 @@ These presets are recommendations of this guide (border, background and foregrou
 
 ## Contrast Guidelines
 
-The classes below use the difference of the luminance levels in the palette table (0-8). The thresholds are a recommendation of this guide: 4 or more is readable, 3 is marginal, 2 or less is hard to read. <!-- A:PET-003 -->
+The classes below use the difference of the luminances in the palette table (0-8). The thresholds are a recommendation of this guide: a difference of 4 or more is readable, from 3 up to 4 is marginal, below 3 is hard to read. <!-- A:PET-003 -->
 
 **Readable combinations** (luminance difference 4 or more): <!-- A:PET-004 -->
 
 - 0/1 (Black/White), 0/7 (Black/Yellow), 0/13 (Black/Lt.Green), 0/3 (Black/Cyan)
 - 6/1 (Blue/White), 6/7 (Blue/Yellow), 11/1 (Dk.Grey/White), 12/1 (Grey/White)
 
-**Marginal** (luminance difference 3):
+**Marginal** (luminance difference from 3 up to 4):
 
-- 6/14 (Blue/Lt.Blue)
+- 0/12 (Black/Grey), 3/6 (Cyan/Blue)
 
-**Unreadable** (luminance difference 2 or less):
+**Unreadable** (luminance difference below 3):
 
 - 12/15 (Grey/Lt.Grey), 11/12 (Dk.Grey/Grey), 2/4 (Red/Purple)
-- 6/11 (Blue/Dk.Grey), 9/11 (Brown/Dk.Grey)
+- 6/11 (Blue/Dk.Grey), 9/11 (Brown/Dk.Grey), 6/14 (Blue/Lt.Blue)
 
 Border matching: Set border=background for seamless look.
 
@@ -114,14 +114,14 @@ The glyphs are those of the character ROM; the characters shown are the closest 
 ```javascript
 await callTool("c64_graphics", {
   op: "render_petscii_art",
-  prompt: "cat",
+  prompt: "heart",
   borderColor: 0,
   backgroundColor: 6,
   foregroundColor: 1
 })
 ```
 
-Returns: `petsciiCodes[]`, `rowHex` (the rendered bitmap as hex rows), `program`, `width`, `height`, `charColumns`, `charRows` (C64 Bridge behaviour). <!-- A:PET-036 -->
+Without a bitmap the tool draws three shapes only, chosen by a keyword in the prompt (`heart` or `love`; `face`, `smile`, `smiley` or `happy`; `star` or `sparkle`); a prompt with quoted text, a `text` argument, or any other prompt renders text instead. Returns: `petsciiCodes[]`, `rowHex` (the rendered bitmap as hex rows), `program`, `width`, `height`, `charColumns`, `charRows` (C64 Bridge behaviour). <!-- A:PET-036 -->
 
 ## Related Resources
 

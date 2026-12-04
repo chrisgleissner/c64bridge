@@ -30,4 +30,4 @@ for (const file of files) {
   }
 }
 routes.sort((a, b) => `${a.route}:${a.command}${a.method}`.localeCompare(`${b.route}:${b.command}${b.method}`));
-process.stdout.write(JSON.stringify({ source: "GideonZ/1541ultimate", revision: git("rev-parse", rev).trim(), label, routes }, null, 1) + "\n");
+process.stdout.write(JSON.stringify({ source: "GideonZ/1541ultimate", revision: git("rev-parse", `${rev}^{commit}`).trim(), label, routes }, null, 1) + "\n");

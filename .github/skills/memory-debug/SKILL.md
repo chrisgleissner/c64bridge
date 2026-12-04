@@ -26,7 +26,9 @@ Use this skill for RAM inspection, screen reads, polling for output, and careful
    The Ultimate REST API has no CPU register read (the only register endpoint is the U64 debug register), so on a C64U/U64 or U2 `diagnose` pauses the machine, reads memory, decodes the program's `crash_record` block (label `crash_record`, or pass `crashRecord`) and resumes. Verdict `recorded_crash` names the reason (BRK, NMI, watchdog) and the PC; `no_record` means the block is missing or holds reason 0. Read `c64://gamedev/crash-record` for the block layout and a fixture to include in the game. <!-- A:TOOL-101 -->
 6. To measure raster time, make the routine write a marker colour to `$D020` at entry and the idle colour at exit, then use `c64_debug` with `op: "profile_border"`, `markers: [{"name": "music", "color": 2}]` and `idleColor` (VICE with a running CPU, or the video stream on `c64u`). `lines` is the longest contiguous run of picture rows in the marker colour (`splitFrames` counts frames with further runs) and `approxCycles` multiplies it by 63 (PAL) or 65 (NTSC) without subtracting bad lines. `overrun: true` means the colour reached the first or last visible row, so the real duration can be longer than reported. Time spent outside the visible picture is not measured. <!-- A:TOOL-100 -->
 
-Artifact memory snapshots are limited to 256 ranges and 2 MiB aggregate raw data. Explicit address strings such as `0400` are hexadecimal. Host exports follow the [host path restrictions](../../../doc/hardening-behavior.md). <!-- A:TOOL-104 -->
+Artifact memory snapshots are limited to 256 ranges and 2 MiB aggregate raw data. <!-- A:TOOL-104 -->
+Write addresses as `$0400` or `0x0400`; a bare `0400` or `C000` is rejected as ambiguous. <!-- A:TOOL-678 -->
+Host exports follow the [host path restrictions](../../../doc/hardening-behavior.md).
 
 ## Validation
 

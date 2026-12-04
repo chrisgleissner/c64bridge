@@ -7,7 +7,7 @@ On VICE, `diagnose` reads the registers directly and does not need the block. <!
 ## Block
 
 The game exports the label `crash_record`. The block must be in RAM below `$D000` or above `$DFFF`, and all 16 bytes on one side of that range; `diagnose` rejects an address that touches `$D000-$DFFF` or that leaves fewer than 16 bytes below `$10000`. <!-- A:GDEV-554 -->
-Place it where a reset does not clear it, for example `$CFF0`: the KERNAL RAM test at reset clears `$0002-$0101` and `$0200-$03FF` and restores the bytes it tests above them. <!-- A:GDEV-555 -->
+Place it where a reset does not clear it, for example `$CFF0` (not inside a character set or screen of the game: template A of `c64://gamedev/architecture` keeps its charset at `$C800-$CFFF`, so reserve a block such as `$9FF0` at the end of its level data window): the KERNAL RAM test at reset clears `$0002-$0101` and `$0200-$03FF` and restores the bytes it tests above them. <!-- A:GDEV-555 -->
 Whether `machine:reset` clears RAM on an Ultimate is not verified. The Ultimate 64 firmware overwrites all 64 KB when it starts and for the menu item Clear Memory, and the code path of a C64 reset does not call that function (source). <!-- A:GDEV-556 -->
 
 | Offset | Content |
@@ -24,6 +24,7 @@ Whether `machine:reset` clears RAM on an Ultimate is not verified. The Ultimate 
 
 ## Handlers
 
+- Prerequisite: the three handlers below and the fixture assume the KERNAL ROM is banked in (`$01` = `$36` or `$37`): BRK and the frame interrupt enter through `$0314`/`$0316` and NMI through `$0318`. With HIRAM = 0 (`$01` = `$35` or `$34`, as in template A of `c64://gamedev/architecture`) the CPU enters BRK and IRQ through the RAM vector `$FFFE` and NMI through `$FFFA`, and those three vectors are never read, so the fixture would record nothing and `diagnose` returns `no_record`. A KERNAL-off game installs its own `$FFFE` and `$FFFA` handlers. The fixture does not cover them. On those vectors the stack holds only P, PC low, PC high (A, X and Y are live, nothing is pushed for them), a BRK is told from an IRQ by bit 4 of the pushed P, and the pushed PC of a BRK is its address plus 2. The block layout stays the same. <!-- A:GDEV-707 -->
 - BRK: the KERNAL IRQ routine pushes A, X and Y and jumps through `$0316` when the break flag is set in the pushed P (KERNAL-03 and KERNAL-02 at `$FF48`). The stack from the top is Y, X, A, P, PC low, PC high. The pushed PC is the BRK address plus 2. <!-- A:GDEV-566 -->
 - NMI: the KERNAL jumps through `$0318` with A, X and Y live. The stack from the top is P, PC low, PC high. <!-- A:GDEV-567 -->
 - Watchdog: the frame interrupt compares the label `cr_heartbeat` with its value at the previous frame. The main loop increments it. After 100 frames without a change the interrupt stores the interrupted PC with reason 3. <!-- A:GDEV-568 -->

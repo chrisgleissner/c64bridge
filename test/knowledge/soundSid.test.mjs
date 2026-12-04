@@ -137,7 +137,7 @@ export function checkNoteRows(rows) {
     if (Math.abs(hz - equal) > 0.01) problems.push(`${note}: ${hz} Hz, equal temperament gives ${equal.toFixed(2)}`);
     for (const [col, clock] of [[2, PAL], [3, NTSC]]) {
       const m = /^0x([0-9A-F]+) \((\d+)\)$/.exec(row[col]);
-      const expected = Math.round((hz * FN) / clock);
+      const expected = Math.round((equal * FN) / clock);
       if (!m || parseInt(m[1], 16) !== expected || Number(m[2]) !== expected) problems.push(`${note}: ${row[col]}, expected ${expected} (0x${expected.toString(16).toUpperCase()})`);
     }
   }

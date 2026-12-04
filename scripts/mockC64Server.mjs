@@ -73,12 +73,15 @@ function writtenRange(address, length) {
 
 function createDefaultConfigs() {
   return {
+    // "Audio" and "Video" are not firmware categories; tests of the facade use them as neutral names. Since the configs
+    // PUT answers 404 for an unknown item, every item such a test sets has to exist here.
     Audio: {
       Volume: "6",
       Balance: "center",
     },
     Video: {
       Mode: "PAL",
+      Palette: "default",
     },
     // Item names and values as in data/gamedev/toolchain.md section 7 and data/ultimate/reu.md.
     "U64 Specific Settings": {
@@ -183,17 +186,25 @@ function sendJson(res, payload = {}, statusCode = 200) {
   res.end(JSON.stringify(body));
 }
 
+// The firmware's pattern_match (1541ultimate software/components/pattern.cc): `*` matches any run of characters,
+// including none, `?` any one character, and letters match without regard to case. Configuration categories and
+// items (route_configs.cc) and path elements of file names (file_system.cc) are matched this way.
+export function firmwarePatternMatch(pattern, name) {
+  const source = [...pattern].map((ch) => (ch === "*" ? "[\\s\\S]*" : ch === "?" ? "[\\s\\S]" : ch.replace(/[.+^${}()|[\]\\/-]/g, "\\$&"))).join("");
+  return new RegExp(`^${source}$`, "i").test(name);
+}
+
 // Files the mock firmware holds for GET /v1/files/<pattern>:info. Like the firmware, the route answers with
-// one file: the first file in the pattern's directory whose name matches its `*` wildcards.
+// one file: the first file in the pattern's directory whose name matches its `*` and `?` wildcards.
 const MOCK_FIRMWARE_FILES = ["/games/demo.prg", "/games/other.crt", "/music/demo.sid", "/tmp/demo.d64"];
 
 function firmwareFileMatch(pattern) {
   const slash = pattern.lastIndexOf("/");
   const dir = pattern.slice(0, slash);
-  const leafPattern = new RegExp(`^${pattern.slice(slash + 1).split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i");
+  const leaf = pattern.slice(slash + 1);
   return MOCK_FIRMWARE_FILES.find((file) => {
     const fileSlash = file.lastIndexOf("/");
-    return file.slice(0, fileSlash) === dir && leafPattern.test(file.slice(fileSlash + 1));
+    return file.slice(0, fileSlash) === dir && firmwarePatternMatch(leaf, file.slice(fileSlash + 1));
   });
 }
 
@@ -428,6 +439,24 @@ export async function startMockC64Server(options = {}) {
     state.configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
     itemMeta["U64 Specific Settings"]["Power On After Power Loss"] = { values: ["Off", "On", "Last State"], default: "Off" };
   }
+  // set_item of route_configs.cc: an enumeration takes a choice apart from case, a number is read like strtol(value,
+  // NULL, 0) and must lie in range, anything else is stored as text. Returns the error text, or null when the item was set.
+  const setConfigItem = (category, item, valueText) => {
+    const meta = itemMeta[category]?.[item];
+    let value = valueText;
+    if (meta?.values) {
+      const choice = meta.values.find((v) => v.toLowerCase() === valueText.toLowerCase());
+      if (choice === undefined) return `Value '${valueText}' is not a valid choice for item ${item}`;
+      value = choice;
+    } else if (meta && meta.min !== undefined) {
+      const m = /^\s*([+-]?)(0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)/i.exec(valueText);
+      const n = m ? (m[1] === "-" ? -1 : 1) * Number.parseInt(m[2], /^0x/i.test(m[2]) ? 16 : /^0./.test(m[2]) ? 8 : 10) : 0;
+      if (n < meta.min || n > meta.max) return `Value ${n} is outside of the allowable range (${meta.min}-${meta.max})`;
+      value = n;
+    }
+    state.configs[category][item] = value;
+    return null;
+  };
   const streamRuntime = createStreamRuntime();
   state.configWrites = [];
   state.faults = options.faults ?? null;
@@ -1134,6 +1163,8 @@ export async function startMockC64Server(options = {}) {
         sendJson(res, { errors: [`Forbidden: ${refused}`] }, 403);
         return;
       }
+      // Not modelled yet: the firmware (apply_config, route_configs.cc) answers an unknown category or item with 400
+      // and a per-name error, and applies the rest; this mock creates them (hand-off in fix-c4-ultimate.md).
       if (payload && typeof payload === "object") {
         for (const [category, items] of Object.entries(payload)) {
           if (!state.configs[category]) {
@@ -1209,20 +1240,23 @@ export async function startMockC64Server(options = {}) {
       const routeUrl = new URL(url, "http://mock.local");
       const segments = url.split("?")[0].split("/").filter(Boolean).slice(2).map((segment) => decodeURIComponent(segment)); // remove v1 + configs
 
-      // Category names match without regard to case, like the firmware's lookup.
-      const findCategory = (name) => Object.keys(state.configs).find((c) => c.toLowerCase() === name.toLowerCase());
+      // Category and item names are patterns (firmwarePatternMatch, route_configs.cc). GET answers for every matching
+      // category; PUT takes the first matching category and its first matching item and answers 404 when either is
+      // missing, without creating state. Measured on the C64U 1.2.1 (rest-conformance definitions configs-wildcard-*
+      // and configs-put-unknown-*).
+      const matchingCategories = (pattern) => Object.keys(state.configs).filter((c) => firmwarePatternMatch(pattern, c));
       const noCategory = (name) => sendJson(res, { errors: [`No configuration category matches '${name}'.`] }, 404);
 
       if (segments.length === 1) {
         const [requested] = segments;
 
         if (method === "GET") {
-          const category = findCategory(requested);
-          if (!category) {
+          const categories = matchingCategories(requested);
+          if (categories.length === 0) {
             noCategory(requested);
             return;
           }
-          sendJson(res, { [category]: { ...state.configs[category] } });
+          sendJson(res, Object.fromEntries(categories.map((c) => [c, { ...state.configs[c] }])));
           return;
         }
       }
@@ -1230,49 +1264,39 @@ export async function startMockC64Server(options = {}) {
       if (segments.length === 2) {
         const [requested, item] = segments;
         if (method === "GET") {
-          const category = findCategory(requested);
-          if (!category) {
+          const categories = matchingCategories(requested);
+          if (categories.length === 0) {
             noCategory(requested);
             return;
           }
-          // Firmware: { "<category>": { "<item>": { current, values | min, max, format, default } } }; an unknown
-          // item gives an empty category object with status 200.
-          const categoryData = state.configs[category];
-          if (!Object.hasOwn(categoryData, item)) {
-            sendJson(res, { [category]: {} });
-            return;
-          }
-          sendJson(res, { [category]: { [item]: { current: categoryData[item], ...(itemMeta[category]?.[item] ?? {}) } } });
+          // Firmware: { "<category>": { "<item>": { current, values | min, max, format, default } } } for every matching
+          // item; a matching category without a matching item gives an empty object, with status 200.
+          sendJson(res, Object.fromEntries(categories.map((c) => [c, Object.fromEntries(Object.keys(state.configs[c])
+            .filter((name) => firmwarePatternMatch(item, name))
+            .map((name) => [name, { current: state.configs[c][name], ...(itemMeta[c]?.[name] ?? {}) }]))])));
           return;
         }
 
         if (method === "PUT") {
           const queryValue = routeUrl.searchParams.get("value");
           const body = await readJson(req);
-          let value = String(queryValue ?? body?.value ?? "");
-          const category = findCategory(requested) ?? requested;
-          const meta = itemMeta[category]?.[item];
-          // Firmware checks (route_configs.cc): an enum value must match a choice apart from case; a number must lie in range.
-          if (meta?.values) {
-            const choice = meta.values.find((v) => v.toLowerCase() === value.toLowerCase());
-            if (choice === undefined) {
-              sendJson(res, { errors: [`Value '${value}' is not a valid choice for item ${item}`] }, 400);
-              return;
-            }
-            value = choice;
-          } else if (meta && meta.min !== undefined) {
-            const n = Number.parseInt(value, 10);
-            if (!(n >= meta.min && n <= meta.max)) {
-              sendJson(res, { errors: [`Value ${value} is outside of the allowable range (${meta.min}-${meta.max})`] }, 400);
-              return;
-            }
-            value = n;
+          const value = String(queryValue ?? body?.value ?? "");
+          const [category] = matchingCategories(requested);
+          if (category === undefined) {
+            sendJson(res, { errors: [`There is no config category that matches '${requested}'`] }, 404);
+            return;
           }
-          if (!state.configs[category]) {
-            state.configs[category] = {};
+          const itemName = Object.keys(state.configs[category]).find((name) => firmwarePatternMatch(item, name));
+          if (itemName === undefined) {
+            sendJson(res, { errors: [`Item '${item}' not found in this configuration category [${category}].`] }, 404);
+            return;
           }
-          state.configs[category][item] = typeof value === "number" ? value : String(value);
-          state.lastConfigAction = { action: "set", category, item, value: String(value) };
+          const error = setConfigItem(category, itemName, value);
+          if (error) {
+            sendJson(res, { errors: [error] }, 400);
+            return;
+          }
+          state.lastConfigAction = { action: "set", category, item: itemName, value: String(state.configs[category][itemName]) };
           sendJson(res, {});
           return;
         }

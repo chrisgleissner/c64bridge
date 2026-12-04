@@ -94,7 +94,7 @@ Its columns are `screen_code` and `screen_code_dec`, `petscii_code` and `petscii
 
 ## Bus Arbitration
 
-- The VIC reads memory in every phase 1 (c-, g-, p-, s-, refresh and idle accesses are the access types). <!-- A:VIC-028 -->
+- Every cycle has a phase 1 access (g-, p-, s-, refresh or idle access); the c-accesses and the first and third s-access of a sprite (DMA0 and DMA2) use phase 2. <!-- A:VIC-028 -->
 - On a bad line the character pointer (c-) accesses cost 40 extra phase-2 cycles; each sprite with DMA on costs 2 phase-2 cycles per line. <!-- A:VIC-029 -->
 - BA goes low three cycles before the VIC takes over phase 2; AEC follows three cycles later, so the CPU can finish up to three write cycles. <!-- A:VIC-030 -->
 - The CPU stops only on read cycles; write cycles continue until RDY low is seen on the next read. <!-- A:VIC-031 -->

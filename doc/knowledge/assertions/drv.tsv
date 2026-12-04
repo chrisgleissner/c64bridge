@@ -18,7 +18,7 @@ DRV-093	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sec
 DRV-012	unverified	any		2026-12-03	not checked against a drive or the manual
 DRV-013	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
 DRV-014	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-015	emulator	any	test:test/knowledge/driveSpec.test.mjs	2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
+DRV-015	emulator	any	test:test/knowledge/driveSpec.test.mjs	2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the D64 layout that the VICE vdrive writes, not measured on a 1541
 DRV-016	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
 DRV-017	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
 DRV-018	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
@@ -29,11 +29,11 @@ DRV-022	test	any		2026-12-03	layout observed on a disk written by the VICE c1541
 DRV-023	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
 DRV-024	unverified	any		2026-12-03	command not exercised in this audit
 DRV-025	unverified	any		2026-12-03	command not exercised in this audit
-DRV-026	test	any		2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE
-DRV-027	test	any		2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE
+DRV-026	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives
+DRV-027	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives
 DRV-028	unverified	any		2026-12-03	command not exercised in this audit
 DRV-029	unverified	any		2026-12-03	command not exercised in this audit
-DRV-030	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; S0 with a missing file; the document warns that S0:* scratches every file
+DRV-030	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; S0 with a missing file; the document warns that S0:* scratches every file; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives; S0:* (every file scratched) is not exercised by the test
 DRV-031	unverified	any		2026-12-03	command not exercised in this audit
 DRV-032	unverified	any		2026-12-03	save-with-replace defect reported, not reproduced
 DRV-033	unverified	any		2026-12-03	command not exercised in this audit

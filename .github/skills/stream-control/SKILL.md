@@ -23,7 +23,7 @@ Use this skill when the user wants a live audio or video stream forwarded to ano
 5. Streams leave the device through the wired Ethernet port only and are available on U64-class devices (the c64bridge tool is C64U/U64 only). <!-- A:TOOL-087 -->
    Starting video stops debug first. <!-- A:TOOL-088 -->
    Default ports without an explicit port: 11000 video, 11001 audio, 11002 debug. <!-- A:TOOL-089 -->
-   A video start with `palette=1` adds palette packets on firmware that has the parameter: public master since PR 871 (2026-10-23). C64 Ultimate 1.2.1 answers 400 (`c64://ultimate/hardware`, Data streams). <!-- A:TOOL-090 -->
+   The REST parameter `palette=1` (not exposed by `c64_stream`, which never requests palette packets) adds palette packets on firmware that has the parameter: public master since PR 871 (2026-10-23). C64 Ultimate 1.2.1 answers 400 (`c64://ultimate/hardware`, Data streams). <!-- A:TOOL-090 -->
    These UDP streams only leave the device. To send data into a running program (port 64 DMA service, REST `writemem`) see `c64://ultimate/networking`; this skill does not cover it.
 
 ## Validation
@@ -34,5 +34,5 @@ Use this skill when the user wants a live audio or video stream forwarded to ano
 ## Safety
 
 - Remind the user to stop streams explicitly when capture is finished.
-- Never start a multicast stream unasked: video runs at about 21 Mbit/s PAL and 22 Mbit/s NTSC including the 12-byte packet headers (about 20 Mbit/s of payload) and can flood a network without IGMP snooping. Starting one is an explicit `start` toward `239.0.1.64:11000`. <!-- A:TOOL-091 -->
+- Never start a multicast stream unasked: video runs at about 21 Mbit/s PAL and 22 Mbit/s NTSC including the 12-byte packet headers (payload alone 20.9 and 22.0 Mbit/s) and can flood a network without IGMP snooping. Starting one is an explicit `start` toward `239.0.1.64:11000`. <!-- A:TOOL-091 -->
 - WSL2 in NAT mode, Docker on a bridge network and macOS without the Local Network permission often cannot receive LAN multicast (not verified here); `status` then reports no stream even when one runs, and capture falls back to starting its own stream. <!-- A:TOOL-092 -->

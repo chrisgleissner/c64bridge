@@ -104,9 +104,10 @@ jobs:
         # One container: install the ROM images (checked against sources.md), re-derive test/fixtures/knowledge/rom-facts.json
         # from the ROM bytes, then run the experiments. KNOWLEDGE_VICE=1: a test that gates through gateVice, gateRom or
         # skipOrFail (test/helpers/knowledgeVice.mjs) fails instead of skipping when x64sc, a ROM image, a display or a
-        # tool (c1541, 64tass) is missing, or x64sc is older than 3.10; a bare t.skip() still skips. scripts/knowledge.mjs
-        # reads the test list of this line: a `test` registry row whose only test is a VICE experiment outside it fails
-        # knowledge:check.
+        # tool (c1541, 64tass) is missing, or x64sc is older than 3.10; a bare t.skip() still skips, so knowledge:check does
+        # not count a test that calls one. scripts/knowledge.mjs reads the test list of this line (only from an uncommented
+        # KNOWLEDGE_VICE line of the env, in a step without continue-on-error or `|| true`): a `test` registry row whose
+        # only test is a VICE experiment outside it fails knowledge:check.
         env:
           CI: "1"
           KNOWLEDGE_VICE: "1"

@@ -12,6 +12,7 @@ import { root } from "./vicIoSupport.mjs";
 const romFacts = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/rom-facts.json"), "utf8"));
 const kernal = fx("kernal-petscii-keyboard.json");
 const vice = fx("vice-3.10-vic-cia.json");
+const palette = fx("vice-3.10-palette.json");
 const csvText = md("data/graphics/character-set.csv");
 const guide = md("data/graphics/petscii-style-guide.md");
 const sha = (b) => crypto.createHash("sha256").update(Buffer.from(b)).digest("hex");
@@ -138,21 +139,62 @@ knowledgeTest(["PET-017", "PET-018", "PET-019", "PET-020", "PET-021", "PET-022",
   assert.notEqual(csvByScreen(plain.get(115).plainScreen).char, "♦", "115 is the heart, 122 the diamond");
 });
 
-knowledgeTest(["PET-001", "PET-003", "PET-004"], "palette luminance levels equal the VICE 3.10 table; contrast classes follow the level difference (4+ readable, 3 marginal, 2 or less unreadable)", () => {
-  const lvl = vice.luminance.newChips.map((c) => c.level);
-  const pal = tableRows(guide).filter((r) => /^\d+$/.test(r[0]) && r.length === 4 && Number(r[0]) <= 15 && /^\d$/.test(r[2]));
+knowledgeTest(["PET-001", "PET-003", "PET-004"], "palette luminances equal the luma table compiled into VICE 3.10 (6569R5/8565R2); contrast classes follow the luminance difference (4+ readable, 3 up to 4 marginal, below 3 unreadable)", () => {
+  // Oracle: vice-3.10-palette.json (extract-vice-palette.mjs from src/viciisc/vicii-color.c, only TOBIAS_COLORS compiled, ExternalPalette factory value 0).
+  assert.deepEqual(palette.colorTableDefines, { PEPTO_COLORS: false, COLODORE_COLORS: false, TOBIAS_COLORS: true });
+  assert.equal(palette.externalPaletteFactoryValue, 0, "the built-in palette is the default");
+  assert.equal(palette.paletteByModel["6569"], "vicii_palette_6569r5");
+  for (const m of ["6567", "6572", "8562", "8565"]) assert.equal(palette.paletteByModel[m].replace(/6569r5|8565r2/, "x"), "vicii_palette_x", m);
+  assert.equal(new Set(palette.luma6569r1.map((c) => c.luma)).size, 5, "the 6569R1 palette has five levels");
+  const exact = palette.luma6569r5.map((c) => c.luma * 8);
+  const pal = tableRows(guide).filter((r) => /^\d+$/.test(r[0]) && r.length === 4 && Number(r[0]) <= 15 && /^\d(\.\d)?$/.test(r[2]));
   assert.equal(pal.length, 16);
-  pal.forEach((r) => assert.equal(Number(r[2]), lvl[Number(r[0])], r[1]));
-  assert.equal(vice.luminance.newChips[4].name, "Purple");
+  pal.forEach((r) => {
+    assert.equal(r[2], exact[Number(r[0])].toFixed(1), r[1]);
+    assert.equal(r[1].replace(/ \(.*\)/, ""), palette.luma6569r5[Number(r[0])].name.replace("Medium Grey", "Grey"), "colour name");
+  });
   const section = guide.split("## Contrast Guidelines")[1].split("Border matching")[0];
   let cls = null;
+  let pairs = 0;
   for (const line of section.split("\n")) {
     if (/Readable combinations/.test(line)) cls = "readable"; else if (/\*\*Marginal/.test(line)) cls = "marginal"; else if (/\*\*Unreadable/.test(line)) cls = "unreadable";
     for (const m of line.matchAll(/\b(\d+)\/(\d+) \(/g)) {
-      const d = Math.abs(lvl[+m[1]] - lvl[+m[2]]);
-      const actual = d >= 4 ? "readable" : d === 3 ? "marginal" : "unreadable";
-      assert.equal(actual, cls, `${m[1]}/${m[2]} level difference ${d}`);
+      const d = Math.abs(exact[+m[1]] - exact[+m[2]]);
+      const actual = d >= 4 ? "readable" : d >= 3 ? "marginal" : "unreadable";
+      assert.equal(actual, cls, `${m[1]}/${m[2]} luminance difference ${d.toFixed(2)}`);
+      pairs += 1;
     }
   }
-  assert.equal(Math.abs(lvl[0] - lvl[3]), 6, "black/cyan is not marginal");
+  assert.equal(pairs, 16);
+  // Negative checks: the former idealised table (Colodore model) is not the compiled table, and 6/14 is no longer marginal.
+  assert.notEqual(exact[3].toFixed(1), "6.0");
+  assert.ok(Math.abs(exact[6] - exact[14]) < 3);
+});
+
+knowledgeTest(["PET-019", "PET-020", "VIC-015", "VIC-016"], "served resource c64://graphics/character-set: letter and graphics ranges per set and the reverse-video column follow the KERNAL conversion and the CHARGEN glyphs", async () => {
+  const { generateCharsetQuickref } = await import("../../src/rag/knowledgeIndex.js");
+  const text = generateCharsetQuickref();
+  // Oracle: KERNAL PETSCII -> screen code conversion (kernal fixture) and the glyph hashes of both character sets (CHARGEN).
+  const { set1, set2 } = romFacts.chargen;
+  const screen = (p) => plain.get(p).plainScreen;
+  for (let p = 0x41; p <= 0x5a; p++) { // set 1 prints A-Z, set 2 prints a-z (the glyph differs between the sets)
+    assert.equal(screen(p), p - 0x40);
+    assert.notEqual(set2[screen(p)], set1[screen(p)], `PETSCII $${p.toString(16)} differs between the sets`);
+  }
+  for (const first of [0x61, 0xc1]) {
+    for (let p = first; p <= first + 25; p++) { // graphics in set 1, upper case letters in set 2
+      const s = p >= 0xc0 ? p - 0x80 : screen(p);
+      assert.equal(s, p - (p >= 0xc0 ? 0x80 : 0x20), `screen code of $${p.toString(16)}`);
+      assert.notEqual(set1[s], set1[s - 0x40], `$${p.toString(16)} is no letter in set 1`);
+      assert.equal(set2[s], set1[s - 0x40], `$${p.toString(16)} is an upper case letter in set 2`);
+    }
+  }
+  assert.ok(text.includes("PETSCII $41-$5A print A-Z, PETSCII $61-$7A and $C1-$DA print graphics"));
+  assert.ok(text.includes("PETSCII $41-$5A print a-z, PETSCII $61-$7A and $C1-$DA print A-Z"));
+  assert.ok(!/Lowercase letters: PETSCII \$61-\$7A/.test(text), "$61-$7A are not lower case letters in either set");
+  assert.ok(text.includes("Graphics characters of set 1: screen codes $40-$7F and $C0-$FF"));
+  assert.ok(text.includes("reverse video on (CHR$(18))"), "the PETSCII column of rows $80-$FF is explained");
+  assert.ok(text.includes("Glyph of the upper case/graphics set (set 1") || text.includes("glyph of the upper case/graphics set (set 1"), "the glyph column is named as set 1");
+  // the character-set rows $40-$7F show no ASCII letter, which matches "graphics"
+  for (let s = 0x40; s <= 0x7f; s++) assert.ok(!/^[A-Za-z]$/.test(rows[s].char), `row $${s.toString(16)}`);
 });

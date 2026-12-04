@@ -1,7 +1,7 @@
 {
  "comment": "Expected REST availability on Ultimate II/II+/II+L cartridges at firmware 3.15a, derived by reading the firmware source, not recorded on a device and not taken from the mock. The mock profile u2-3.15a is tested against this table.",
  "source": "GideonZ/1541ultimate",
- "revision": "5362e0dc67b331459761412181a619d86af36d0a",
+ "revision": "dddd29b25d64c79d3a8cab95d8b86e1f8cafb816",
  "label": "3.15a",
  "derivation": {
   "machine:input": "software/api/route_input.cc registers API_CALL(GET|POST, machine, input) outside any #if U64; the #else branch of both handlers sets INPUT_CAPABILITY_ERROR and answers HTTP_NOT_IMPLEMENTED. route_input.cc is listed in target/u2/riscv, target/u2plus/nios and target/u2plus_L/riscv ultimate/Makefile.",

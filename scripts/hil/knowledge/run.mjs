@@ -70,8 +70,9 @@ export function codeProvenance(files, git = runGit) {
 
 /**
  * The repository files a case run depends on: the entry files and, transitively, every relative static import (`import
- * ... from "./x"`, `export ... from`, `import("./x")` with a literal). A TypeScript import written with ".js" resolves to
- * the ".ts" source. Package imports are not followed (package-lock.json pins them). Review cycle 3, M6: the blob ids
+ * ... from "./x"`, `export ... from`, `import("./x")` with a literal) and every module path written as
+ * `path.join(REPO, "src/...ts")` (loaded with tsImport). A TypeScript import written with ".js" resolves to the ".ts"
+ * source. Package imports are not followed (package-lock.json pins them). Review cycle 3, M6: the blob ids
  * must cover the request tables and programs a case imports and the assembler it uses, not only the case file.
  */
 export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8")) {
@@ -83,8 +84,11 @@ export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8"
     seen.add(f);
     let text;
     try { text = read(f); } catch { continue; }
-    for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
-      let dep = path.resolve(path.dirname(f), m[1]);
+    // Relative imports, and repository paths that a module loads at run time with path.join(REPO, "<path>") (review cycle
+    // 4, finding 8: device.mjs loads the VICE monitor client src/vice/*.ts and the assembler through tsImport).
+    const deps = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)].map((m) => path.resolve(path.dirname(f), m[1]))
+      .concat([...text.matchAll(/\bpath\.join\(\s*REPO\s*,\s*["']((?:src|scripts|test)\/[^"']+\.(?:[cm]?js|ts))["']\s*\)/g)].map((m) => path.join(REPO, m[1])));
+    for (let dep of deps) {
       if (!fs.existsSync(dep) && /\.js$/.test(dep) && fs.existsSync(dep.replace(/\.js$/, ".ts"))) dep = dep.replace(/\.js$/, ".ts");
       if (dep.startsWith(REPO + path.sep) && fs.existsSync(dep)) todo.push(dep);
     }

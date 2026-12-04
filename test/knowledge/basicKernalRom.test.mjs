@@ -522,14 +522,21 @@ export function crunchName(text) {
   }
   return out;
 }
-/** Names the documents claim: [name, first token]. A statement token at the start means the line runs without a syntax error. */
-const SILENT = [["LETTER", "LET"], ["REMAINING", "REM"], ["DATAX", "DATA"], ["ENDING", "END"], ["RUNNER", "RUN"], ["NEWS", "NEW"]];
+/** Names the documents claim as silent at the start of a statement: [name, first token]. LET, REM and DATA accept the rest of the line. */
+const SILENT = [["LETTER", "LET"], ["REMAINING", "REM"], ["DATAX", "DATA"]];
+/** Names that tokenize at a statement keyword but fail: END ($A831) and NEW ($A642) return at once when text follows, so NEWSTT gives ?SYNTAX ERROR; RUN with text is CLR plus GOTO. */
+const FAILING = [["ENDING", "END"], ["RUNNER", "RUN"], ["NEWS", "NEW"]];
 export function checkKeywordNames(pitfalls, spec, rom) {
   const problems = [];
   for (const [name, first] of SILENT) {
     if (crunchName(name)[0] !== first) problems.push(`${name} does not start with ${first} in the ROM keyword table`);
     if (!pitfalls.includes(`\`${name}`)) problems.push(`pitfalls does not name ${name}`);
   }
+  for (const [name, first] of FAILING) {
+    if (crunchName(name)[0] !== first) problems.push(`${name} does not start with ${first} in the ROM keyword table`);
+    if (!pitfalls.includes(`\`${name}=1\``)) problems.push(`pitfalls does not name ${name}`);
+  }
+  if (/ending=1`[^.]*ends the program|restarts it|runs `NEW`/i.test(pitfalls)) problems.push("pitfalls claims that ENDING, RUNNER or NEWS run END, RUN or NEW");
   for (const [name, kw] of [["TOTAL", "TO"], ["SCORE", "OR"]]) {
     if (!crunchName(name).includes(kw)) problems.push(`${name} does not contain ${kw}`);
     if (!pitfalls.includes(`\`${name}\``)) problems.push(`pitfalls does not name ${name}`);
@@ -539,10 +546,14 @@ export function checkKeywordNames(pitfalls, spec, rom) {
     const r = [...rom.subarray(0xa5c9 - 0xa000, 0xa600 - 0xa000)].join();
     if (!r.includes([0x38, 0xe9, 0x3a, 0xf0, 0x04, 0xc9, 0x49, 0xd0, 0x02, 0x85, 0x0f].join())) problems.push("CRUNCH DATA flag test (SBC #$3A, CMP #$49, STA $0F) not at $A5C9-$A5FF");
     if (!r.includes([0x38, 0xe9, 0x55, 0xd0].join())) problems.push("CRUNCH REM test (SBC #$55) not at $A5C9-$A5FF");
+    const at = (a, bytes) => [...rom.subarray(a - 0xa000, a - 0xa000 + bytes.length)].join() === bytes.join();
+    if (!at(0xa831, [0x18, 0xd0, 0x3c]) || !at(0xa870, [0x60])) problems.push("END entry is not CLC / BNE $A870 (RTS) at $A831");
+    if (!at(0xa642, [0xd0, 0xfd]) || !at(0xa641, [0x60])) problems.push("NEW entry is not BNE $A641 (RTS) at $A642");
+    if (!at(0xa871, [0x08, 0xa9, 0x00, 0x20, 0x90, 0xff, 0x28, 0xd0, 0x03]) || !at(0xa87d, [0x20, 0x60, 0xa6, 0x4c, 0x97, 0xa8])) problems.push("RUN entry is not PHP.. BNE $A87D: JSR CLR, JMP $A897");
   }
   return problems;
 }
-knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; LET, REM, DATA, END, RUN and NEW inside a name run without an error", async () => {
+knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; only LET, REM and DATA run silently; END, NEW and RUN fail", async () => {
   const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const dir = findRomDir();
   const rom = dir ? fs.readFileSync(`${dir}/basic-901226-01.bin`) : null;
@@ -553,6 +564,8 @@ knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the ke
   assert.ok(checkKeywordNames(pitfalls.replace("`ENDING=1`", "`ENDINGS=1`").replaceAll("`ENDING", "`XENDING"), spec, rom).length > 0, "a name the document drops");
   assert.ok(checkKeywordNames(pitfalls, spec.replace("It usually gives `?SYNTAX ERROR`", "It gives `?SYNTAX ERROR`"), rom).length > 0, "the old blanket claim");
   assert.ok(crunchName("RUNNING")[0] === "RUN", "RUNNING also starts with RUN");
+  assert.ok(checkKeywordNames(pitfalls.replace("`ENDING=1` and `NEWS=1` give", "`ENDING=1` ends the program, `NEWS=1` gives"), spec, rom).length > 0, "the old ENDING claim");
+  if (rom) { const bad = Buffer.from(rom); bad[0xa831 - 0xa000 + 1] = 0xea; assert.ok(checkKeywordNames(pitfalls, spec, bad).length > 0, "a changed END entry"); }
   assert.ok(checkKeywordNames(pitfalls.replaceAll("`NEWS", "`SNEW"), spec, rom).length > 0, "a wrong name claim");
 });
 

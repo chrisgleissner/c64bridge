@@ -23,8 +23,13 @@ export function section(text, heading) {
   return lines.slice(start, end).join("\n");
 }
 
-/** Cells of the Markdown table rows (lines starting with `|`) in `text`, without header and separator rows. */
+/**
+ * Cells of the Markdown table rows (lines starting with `|`) in `text`, without the separator rows and without the header
+ * row of each table (the row directly above a separator row).
+ */
 export function tableRows(text) {
-  return text.split("\n").filter((l) => l.startsWith("|") && !/^\|\s*-/.test(l)).map((l) => l.replace(/^\||\|\s*$/g, "").split("|").map((c) => c.trim()))
-    .filter((cells, i) => i > 0 || true);
+  const lines = text.split("\n");
+  const separator = (l) => /^\|\s*:?-/.test(l ?? "");
+  return lines.filter((l, i) => l.startsWith("|") && !separator(l) && !separator(lines[i + 1]))
+    .map((l) => l.replace(/^\||\|\s*$/g, "").split("|").map((c) => c.trim()));
 }

@@ -64,7 +64,7 @@ The first two bytes encode the name and type; the remaining five bytes store the
 - Letters A–Z, digits 0–9; must start with a letter.
 - Case-insensitive; stored uppercase.
 - The type suffix distinguishes variants (`A`, `A%`, `A$`).
-- `ST`, `TI` and `TI$` are reserved. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but a name that starts with or contains `REM`, `DATA`, `LET`, `END`, `RUN` or `NEW` is executed or hidden without an error; avoid keyword substrings. <!-- A:BAS-011 -->
+- `ST`, `TI` and `TI$` are reserved. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but at the start of a statement a name that starts with `LET`, `REM` or `DATA` is executed or hidden without an error (`LETTER=1` is `LET TER=1`). A name that starts with `END`, `NEW` or `RUN` gives `?SYNTAX ERROR` or `?UNDEF'D STATEMENT ERROR`, and a keyword in the middle of a name gives `?SYNTAX ERROR`; avoid keyword substrings. <!-- A:BAS-011 -->
 - When typed at the keyboard, a name can be as long as the 80-character line allows.
 
 **Example collision:**
@@ -277,7 +277,7 @@ Constants: `π`, `TI`, `TI$`.
 
 ## 7. Keywords and Abbreviations (BASIC V2) <!-- A:BAS-018 -->
 
-The table lists the 68 word tokens in token order; the 8 symbol operator tokens (`+ - * / ^ > = <`) are listed in section 2.2. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no abbreviation. `?` is accepted as `PRINT`.
+The table lists the 68 word tokens in token order; the 8 symbol operator tokens (`+ - * / ^ > = <`) are listed in section 2.2. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no shorter abbreviation (the keyword itself with a shifted last letter is also accepted, but saves nothing). `?` is accepted as `PRINT`.
 Abbreviations are a property of keyboard input (typed into the screen editor, such as the keyboard feed of VICE). `c64_input` `write_text` sends letters as unshifted PETSCII, so it cannot type the SHIFT letter of an abbreviation except as a `{$xx}` code or raw byte (not verified). `upload_run_basic` tokenizes on the host and expands only `?`; `gO20` becomes the keyword `GO` (token `$CB`) followed by 20, which is a syntax error at run time because GO needs TO, and `sT` becomes the variable `ST`. In programs sent to `upload_run_basic`, write every keyword in full. <!-- A:BAS-063 -->
 
 | Hex | Keyword | Abbrev. | Keystroke | Description |
@@ -327,7 +327,7 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 | AF | AND | aN | A + Shift-N | Logical AND |
 | B0 | OR | — | — | Logical OR |
 | B4 | SGN | sG | S + Shift-G | Sign |
-| B5 | INT | — | — | Integer truncation |
+| B5 | INT | — | — | Floor: the largest integer not above the argument (`INT(-3.7)` is -4) | <!-- A:BAS-069 -->
 | B6 | ABS | aB | A + Shift-B | Absolute |
 | B7 | USR | uS | U + Shift-S | User routine |
 | B8 | FRE | fR | F + Shift-R | Free memory |
@@ -349,7 +349,7 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 | C8 | LEFT$ | leF | L,E + Shift-F | Left substring |
 | C9 | RIGHT$ | rI | R + Shift-I | Right substring |
 | CA | MID$ | mI | M + Shift-I | Middle substring |
-| CB | GO | — | — | Used for GOTO/GOSUB |
+| CB | GO | — | — | Only valid as `GO TO` (same as GOTO); `GO SUB` gives `?SYNTAX ERROR` | <!-- A:BAS-070 -->
 
 ---
 
@@ -375,7 +375,7 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 - Array redefinition → `?REDIM'D ARRAY ERROR`. <!-- A:BAS-012 -->
 - Division by zero → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
 - Out of memory → `?OUT OF MEMORY ERROR`; a string longer than 255 characters → `?STRING TOO LONG ERROR`. <!-- A:BAS-009 A:BAS-016 -->
-- A keyword inside a variable name is tokenized: usually `?SYNTAX ERROR`, but `REM`, `DATA`, `LET`, `END`, `RUN` or `NEW` inside a name is executed without an error. <!-- A:BAS-011 -->
+- A keyword inside a variable name is tokenized: usually `?SYNTAX ERROR`; only a name at the start of a statement that begins with `LET`, `REM` or `DATA` is executed or hidden without an error. <!-- A:BAS-011 -->
 
 ---
 
@@ -406,7 +406,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 ### 10.4 Arithmetic
 
 - Replace `^` with multiplication; pre-compute constants and function results.
-- `INT(X)` faster than truncation math; avoid mixing ints/floats.
+- `INT(X)` (floor) is faster than arithmetic rounding; avoid mixing ints/floats.
 - Keep loops tight; each iteration re-parses expressions.
 
 ### 10.5 Strings
@@ -535,11 +535,13 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 10 T0=TI:GETK$
 20 GOSUB1000:REM LOGIC
 30 GOSUB2000:REM DRAW
-40 IF TI-T0<2 THEN GOTO40:REM BLOCKS UNTIL 2 JIFFIES HAVE PASSED
+40 IF TI-T0<2 THEN GOTO40:REM WAITS FOR THE 2ND JIFFY TICK AFTER LINE 10
 50 GOTO10
 ```
 
-→ this skeleton waits in line 40 until two jiffies (about 33 ms) have passed since line 10, so it caps the loop at 30 passes per second and does not run the logic in between. For gating without blocking, use `IF TI-T0>=2 THEN T0=TI:GOSUB 1000` from section 11.4. Use the blocking form only when motion needs slowing.
+→ `TI` is read at an arbitrary phase of the jiffy clock, so `TI-T0>=2` becomes true at the second tick after line 10, that is 1 to 2 jiffies later (17 to 33 ms at 60 Hz NTSC, 20 to 40 ms at 50 Hz PAL). The skeleton therefore caps the loop at 60 passes per second on NTSC, 50 on PAL (about 40 and 33 on average with a short body) and does not run the logic in between. <!-- A:BAS-071 -->
+For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate `IF TI-T0>=N` in section 11.4 runs N-1 to N jiffies after `T0` was set. <!-- A:BAS-071 -->
+For gating without blocking, use `IF TI-T0>=2 THEN T0=TI:GOSUB 1000` from section 11.4. Use the blocking form only when motion needs slowing.
 
 ### 11.10 Summary
 

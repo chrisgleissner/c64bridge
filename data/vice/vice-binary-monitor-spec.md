@@ -42,7 +42,7 @@ Recommended C64 Bridge entry points:
 ### Emulation state and events
 
 - Commands may cause asynchronous monitor-entry events before the direct command response. <!-- A:MON-014 -->
-- A command that arrives while the machine runs stops the CPU. Before the direct response the server sends two events: `0x31 Register Info` (memspace 0) and `0x62 Stopped` with the current PC. <!-- A:MON-014 -->
+- A command that arrives while the machine runs stops the CPU. Before the direct response the server sends two events: `0x31 Register Info` (memspace 0) and `0x62 Stopped` with the current PC. This applies to every command, including the read-only `0x81 Ping` and `0x85 VICE Info`: the CPU then stays stopped until `0xaa Exit` or until the client disconnects, so a polling loop stops the emulator. <!-- A:MON-014 -->
 - While the machine runs, the monitor checks for incoming data once per frame, so a command is handled at the next frame boundary. <!-- A:MON-015 -->
 - While the CPU is stopped it does not advance, and further commands are answered without new events. <!-- A:MON-016 -->
 - `0xaa Exit`: the direct response comes first, then a `0x63 Resumed` event; the CPU runs until the next stop. <!-- A:MON-017 -->
@@ -551,7 +551,7 @@ An integer value must have `VL` of 1, 2 or 4; other lengths, and `NL` or `VL` of
 
 An `RT` other than 0 or 1 is rejected with `0x81`. <!-- A:MON-078 -->
 
-An unknown resource is rejected with `0x01` when `RT` is `0x00` and with `0x8f` when `RT` is `0x01`. A value the resource refuses is rejected with `0x8f`. <!-- A:MON-079 -->
+An unknown resource is rejected with `0x01` when `RT` is `0x00` and with `0x8f` when `RT` is `0x01`. A value the resource refuses is rejected with `0x8f`. An integer value (`RT` `0x01`) for a string resource is also rejected with `0x8f`. <!-- A:MON-079 -->
 
 A string value sent to an integer resource is converted. <!-- A:MON-080 -->
 
@@ -772,7 +772,7 @@ Wire layout as shown. <!-- A:MON-099 -->
 
 `CL` is CPU clock. `IB` is instruction bytes. <!-- A:MON-100 -->
 
-In VICE 3.10 every item holds 8 registers in the order of the Registers Available (`0x83`) list: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
+In VICE 3.10 every item holds 8 registers: `PC`, `A`, `X`, `Y`, `SP`, `FL`, `LIN`, `CYC`. This is the order of the Registers Available (`0x83`) list without the CPU port bytes `00` and `01`; match them by register ID. `LIN` and `CYC` are `0xffff`. <!-- A:MON-101 -->
 
 `IL` is 4: opcode, two operand bytes and `0xff`. <!-- A:MON-102 -->
 

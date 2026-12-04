@@ -90,7 +90,7 @@ doc/developer.md	contributor-doc	packaged	audited
 doc/hardening-behavior.md	user-doc	packaged	audited	
 doc/knowledge/README.md	knowledge-rules	no	rules	process rules; no device facts
 doc/knowledge/conventions.md	knowledge-rules	no	rules	process rules; no device facts
-doc/knowledge/sources.md	knowledge-rules	no	rules	source register; hashes checked by tests
+doc/knowledge/sources.md	knowledge-rules	no	rules	source register; the ROM, VICE and 64tass hashes are checked by tests, the publication hashes are not
 doc/plans/bun/baseline-metrics.md	plan	no	historical	
 doc/plans/bun/migration-checklist.md	plan	no	historical	
 doc/plans/bun/migration.md	plan	no	historical	

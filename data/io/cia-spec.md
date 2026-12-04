@@ -2,7 +2,7 @@
 
 > Purpose: Single source of truth for CIA hardware on the C64 (LLM/MCP).  
 > Companion specs: `io-spec.md` (system I/O topology, IEC/tape/ports), `data/printer/printer-spec.md` (printers).  
-> Notes: Do **not** duplicate I/O details here—refer to `io-spec.md`. This file defines *exact CIA semantics*. Where sources disagree, this spec follows the MOS 6526 data sheet and the VICE 3.10 CIA emulation. Mapping the C64 inverts the meaning of CRA bit 5 and, in its register summary for `$DC0F`, of CRB bit 7; Programmer's Reference Guide and Mapping the C64 are otherwise used as listed in the provenance.
+> Notes: Do **not** duplicate I/O details here—refer to `io-spec.md`. This file defines *exact CIA semantics*. Where sources disagree, this spec follows the MOS 6526 data sheet and the VICE 3.10 CIA emulation. Mapping the C64 gives the opposite paddle select assignment at `$DC00` (VICE and its own `$D419` entry agree with this table) and inverts the meaning of CRA bit 5 and, in its register summary for `$DC0F`, of CRB bit 7; Programmer's Reference Guide and Mapping the C64 are otherwise used as listed in the provenance.
 
 ## Overview
 
@@ -73,7 +73,8 @@
 
 - **Regs:** `$xx08–$xx0B` (10th, sec, min, hr). **Hours b7**=AM/PM. <!-- A:CIA-046 -->
 - **Write target:** **CRB7=0** write **time**; **CRB7=1** write **alarm**. <!-- A:CIA-047 -->
-- **Halt rule:** Writing **TODHR** stops the clock until **TOD10TH** is written. Reading **TODHR** freezes the register contents (the clock keeps running) until **TOD10TH** is read. <!-- A:CIA-048 -->
+- **Halt rule:** Writing **TODHR** stops the clock until **TOD10TH** is written (per Mapping the C64; not verified on VICE or the C64U). <!-- A:CIA-048b -->
+- **Read latch:** Reading **TODHR** freezes the register contents (the clock keeps running) until **TOD10TH** is read. <!-- A:CIA-048 -->
 - **Tick source:** **CRA7** selects 60 Hz/50 Hz for the TOD input. **Alarm match** sets ICR bit2 (IRQ/NMI by CIA). <!-- A:CIA-049 -->
 
 ## Serial Shift (SDR) — SP/CNT

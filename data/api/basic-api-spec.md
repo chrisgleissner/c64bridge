@@ -16,11 +16,11 @@ BASIC uses the [low memory area](../memory/low-memory-map.md) for program manage
 | `$0031–$0038` | Free-space and string pool boundaries | STREND, FREETOP, MEMSIZ |
 | `$0039–$0042` | Current/previous line context and DATA pointer | CURLIN, OLDLIN, DATPTR |
 | `$0061–$006E` | Floating point accumulators (FAC1/FAC2) | FP math workspace |
-| `$0073–$007A` | Inline copy of CHRGET/CHRGOT tokenizer entry | BASIC text reader |
+| `$0073–$008A` | Inline copy of CHRGET/CHRGOT tokenizer entry | BASIC text reader |
 | `$0099–$009A` | Default I/O device numbers | DFLTN (input), DFLTO (output) |
 | `$0200–$0258` | Input buffer for keyboard and direct statements | INBUF |
-| `$0281–$0284` | BASIC start and end addresses after memory test | BASBOT, BASTOP |
-| `$0300–$030B` | **BASIC RAM vectors** (redirectable entry points) | e.g. LIST, NEW, RUN |
+| `$0281–$0284` | BASIC start and end addresses after memory test | MEMSTR, MEMSIZ |
+| `$0300–$030B` | **BASIC RAM vectors** (redirectable entry points) | Error handler, main loop, tokenizer, LIST token expansion, statement dispatch, expression evaluation (no NEW or RUN vector) | <!-- A:MEM-016 -->
 | `$033C–$03FB` | Cassette buffer reused by BASIC LOAD/SAVE | TBUFFER |
 
 BASIC and KERNAL share portions of this map; modifying these variables directly  

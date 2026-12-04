@@ -209,3 +209,12 @@ knowledgeTest(["CPU-043"], "sprite_mover.asm example: stub SYS address is the fi
   assert.equal(mem[0xd001], 0x80);
   assert.ok(mem[0xd000] >= 0x18 && mem[0xd000] <= 0xf0);
 });
+
+knowledgeTest(["CPU-020"], "grammar: the bin production derives every digit string, including the documented %00101010 and %0101 (concatenation binds tighter than alternation)", () => {
+  const m = /^bin\s*=\s*(.+?)\s*;\s*$/m.exec(spec);
+  assert.ok(m, "bin production present");
+  // EBNF operators here: "|" alternation, "," concatenation, { } repetition; translate to a regular expression
+  const re = new RegExp("^(?:" + m[1].replace(/\s+/g, "").replace(/"/g, "").replace(/,/g, "").replace(/\{([^}]*)\}/g, "(?:$1)*") + ")$");
+  for (const digits of ["0", "1", "0101", "00101010", "1111"]) assert.match(digits, re, digits);
+  assert.ok(!re.test("2"));
+});

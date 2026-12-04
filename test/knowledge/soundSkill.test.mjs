@@ -202,6 +202,13 @@ knowledgeTest(["SWV-255", "SWV-258", "SWV-260"], "the styles, tempos and express
   assert.match(generator, /EXPRESSION_MS = \[250, 180, 180, 400\]/);
   assert.match(addendum, /250, 180, 180 and 400 ms/);
   assert.match(addendum, /`op: generate` uses composer 1\. `op: compose` writes a composer 2 score/);
+  // Behaviour, not wording: composer 2 returns sections, the default composer does not, and the two ops call it that way.
+  assert.equal("sections" in generateSidwave({ style: "chiptune", seed: 1, system: "PAL" }), false);
+  assert.equal("sections" in generateSidwave({ composer: 2, style: "chiptune", seed: 1, system: "PAL" }), true);
+  const audioSrc = read("src/tools/audio.ts");
+  const call = audioSrc.slice(audioSrc.indexOf("= generateSidwave({"), audioSrc.indexOf("= generateSidwave({") + 400).split("})")[0];
+  assert.ok(call.length > 20 && !/composer/.test(call), "op generate must not pass composer");
+  assert.match(read("src/tools/sidwaveOperations.ts"), /generateSidwave\(\{\s*composer: 2,/);
 });
 
 knowledgeTest(["SWV-268", "SWV-269"], "the ultisid8 map named in the additions equals OWNER_WINDOWS of the playback configuration", () => {

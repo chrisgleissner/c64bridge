@@ -43,7 +43,7 @@ Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (l
 | SquareDoom, https://github.com/Kweepa/SquareDoom | none stated | per-kilobyte memory map, `$01=$34` play state, IRQ trampolines, disk streaming, ACME |
 | Cadaver sprite multiplexer, https://github.com/AlanPBourke/CadaverSpriteMultiplexer ; https://cadaver.github.io/rants/sprite.html | GPL-3.0 | 24-sprite multiplexer, insertion sort, double-buffered table |
 | Gridrunner (llamaSource), https://github.com/mwenge/gridrunner | none stated | classic arcade loop, 64tass rebuild checked by md5 |
-| CROSS-LIB, https://github.com/Fabrizio-Caruso/CROSS-LIB | README: zlib-style terms, non-commercial use only | portable game logic over platform shims, cc65 |
+| CROSS-LIB, https://github.com/Fabrizio-Caruso/CROSS-LIB | README: "Permission is granted to anyone to use this software for non-commercial applications, subject to the following restrictions" (a zlib-derived wording that adds a non-commercial limit) | portable game logic over platform shims, cc65 |
 - Also: Maniac Mansion script engine (https://github.com/pditincho/mm-explained), Lode Runner (https://github.com/Piddewitt/Loderunner).
 - Cadaver's articles (https://cadaver.github.io/rants.html): `rants/sprite.html` sprite multiplexing, `rants/scroll.html` multidirectional scrolling and the game world, `rants/interp.html` frameskipping, interpolation and re-entrant IRQ code, `rants/mw4trick.html` Metal Warrior 4 tricks, `rants/sprcache.html` sprite caching, `rants/relocation.html` runtime code relocation, `rants/tilemap.html` tilemap compression.
 
@@ -64,7 +64,7 @@ Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (l
 
 ### What modern Ultimate games do differently
 - World in REU, fetched on demand (Doom C64U, ReadyOS); load by UCI or preload, not by disk.
-- Turbo is detected and measured against the raster counter; the code accepts a 48 MHz maximum (Ultimate 64 MK1) and waits out the forced 1 MHz window after the `run_prg` reset (about 2.6 s after `run_prg`, 3.9 s after an `upload_run_asm` start (load, then a typed `SYS`), 4.17 s after a reset; `c64://gamedev/techniques` section 10 gives the devices and dates; registered for the Ultimate 64 Elite only). <!-- A:ULT-060 -->
+- Turbo is detected and measured against the raster counter; the code accepts a 48 MHz maximum (Ultimate 64 MK1) and waits out the forced 1 MHz window after the `run_prg` reset (about 2.6 s after `run_prg`, 3.9 s after an `upload_run_asm` start (load, then a typed `SYS`), 4.17 s after a reset; `c64://gamedev/techniques` section 10 gives the devices and dates; registered for the Ultimate 64 Elite; the C64 Ultimate `run_prg` figure is ULT-060b, legacy). <!-- A:ULT-060 -->
 - Turbo headroom buys software rendering and rich music engines (Doom, Heartbeat), not hardware tricks.
 - Upic (border colour changed per pixel) is used for still pictures (Order: Omega, mandelbrot-upic); it needs turbo registers and the UCI palette commands `04 53`/`04 54` (measured on Ultimate 64 Elite, firmware reported as 3.15a). Requirements and limits: `c64://ultimate/upic`. <!-- A:UCI-185 -->
 - PCM from REU through Ultimate Audio next to several SIDs.
@@ -73,7 +73,7 @@ Open-source projects used as "Seen in" examples in `c64://gamedev/techniques` (l
 - Timing verified on hardware (frame hash, positive controls, tests at 1/16/64 MHz); VICE only for function.
 
 ## 4. Ultimate releases 2026 (survey) <!-- A:GDEV-143 -->
-Links only. Licences read 2026-11-30 from the repository or the CSDb page; "none stated" means all rights reserved. Read for technique, never copy: GPL-3.0, AGPL-3.0, "none" and unknown licences are incompatible with c64bridge's GPL-2.0-only. The technique column repeats what the author publishes. Programs with no licence were not decompiled or analysed.
+Links only. Licences compared on 2026-12-03 from the repository or the CSDb page; "none stated" means all rights reserved. Read for technique, never copy: GPL-3.0, AGPL-3.0, "none" and unknown licences are incompatible with c64bridge's GPL-2.0-only. The technique column repeats what the author publishes. Programs with no licence were not decompiled or analysed.
 
 | Release | Author, date | Licence | Technique (as published) | Link |
 |---|---|---|---|---|

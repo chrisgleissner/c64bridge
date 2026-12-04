@@ -115,7 +115,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | `$0801` | BASIC stub `SYS` to start; code from `$0810` |
 | `$0900-$8FFF` | code, tables, page-aligned hot data (34,560 bytes) | <!-- A:GDEV-533 -->
 | `$9000-$9FFF` | level data window / decompression buffer |
-| `$A000-$BFFF` | music + player, or more code/data (needs BASIC off: LORAM = 0 or HIRAM = 0, `$01` = `$36`, `$35` or `$34`) |
+| `$A000-$BFFF` | music + player, or more code/data (needs BASIC off: LORAM = 0 or HIRAM = 0, `$01` = `$36` or `$35` when the code writes SID or VIC registers; `$34` hides I/O) |
 | `$C000-$C3FF` / `$C400-$C7FF` | screen 0 (pointers `$C3F8`) / screen 1 |
 | `$C800-$CFFF` | game charset |
 | `$D000-$DFFF` | RAM under I/O: sprite shapes (up to 64) and/or second charset |

@@ -89,6 +89,7 @@ Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,
 ## Detection
 
 - `$DF1D & $7F = $49`: UCI on (at `$DE1D` instead when running as an EasyFlash CRT). <!-- A:UCI-062 -->
+  One read is not enough: with UCI off the read returns whatever was last on the bus (UCI-063b), so it can match by chance. Read `$DF1D` many times in a row (for example 256 reads, every one `$49` after `and #$7F`) and then send IDENTIFY with a deadline before relying on UCI. <!-- A:UCI-238 -->
   Anything else: absent or off. With UCI off the Ultimate does not drive `$DF1D`, so the value read is open bus (the Ultimate's own REU does not drive `$DF18-$DF1F` either). Tell the user to enable `Command Interface`. <!-- A:UCI-063 -->
   Measured with UCI off (4096 reads each): `$DF1D` was never `$C9` or `$49`; the values are whatever was last on the bus, so their distribution depends on the run (VICE 3.10: 87 % `$00`, 11 % `$FF`; one C64U 1.2.1 run: 44 % `$44`, 32 % `$00`); `$DF1B` and `$DF1C` are not driven either: 256 reads of each returned several values on the C64U 1.2.1 (`$11`, `$12`, `$20`, `$44`, `$55` and others) and `$00`, `$FF` (once also `$FD`) in VICE 3.10, so no value is guaranteed (on U64 `ea0ec543` a single read of each gave `$00`; not checked). <!-- A:UCI-063b -->
 - Then IDENTIFY (`<target> 01`) once per target used; `NO TARGET` = absent. <!-- A:UCI-064 -->

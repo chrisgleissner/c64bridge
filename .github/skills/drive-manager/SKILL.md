@@ -16,7 +16,7 @@ Use this skill for disk image mounts, blank media creation, drive resets, power 
 ## Execution
 
 1. Call `c64_disk` with `op: "list_drives"` before any mutation.
-2. For image mounts or unmounts, use `c64_disk` with `op: "mount"` or `op: "unmount"`.
+2. For image mounts or unmounts, use `c64_disk` with `op: "mount"` or `op: "unmount"`. On VICE, `mount` autostarts the image (the machine power-cycles and the running program is lost), is limited to drive 8, takes no `type` or `mode`, and accepts disk-image extensions only; `unmount`, `create_image`, `file_info`, `find_paths`, `find_and_run` and `upload` need an Ultimate backend. <!-- A:TOOL-898 -->
 3. For new media, use `c64_disk` with `op: "create_image"` and then verify the result.
 4. For drive hardware state, use `c64_drive` with `op: "reset"`, `op: "power_on"`, `op: "power_off"`, or `op: "set_mode"`.
 5. To locate files by name on the device, use `c64_disk` with `op: "find_paths"` (`nameContains`, optional `root`, `extensions`, `maxResults`); it searches one directory (`root`, no recursion) and returns at most one match per extension pattern (at most 16 patterns); `truncated` only means that more patterns matched than `maxResults`, and `false` does not mean no other file matches. <!-- A:TOOL-094 -->

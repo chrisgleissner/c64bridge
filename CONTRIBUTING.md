@@ -240,7 +240,7 @@ The automated suite needs no hardware:
 - **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock, with the <!-- A:TOOL-884 -->
   client in the `u2` profile (`C64_MODE=u2`), which leaves out what the
   cartridge firmware lacks: `machine:input`, debug registers, power-off and <!-- A:TOOL-007 -->
-  streaming. The mock answers HTTP 501 for those routes. Its `u2-3.15a`
+  streaming. The mock answers HTTP 501 for `machine:input` and power-off and 404 for debug registers and streams. Its `u2-3.15a`
   fixture is modelled from the 3.15a source, not recorded from a cartridge,
   and the fidelity test checks only values from a real Ultimate 64.
 - **VICE:** `src/vice/mockServer.ts` simulates the Binary Monitor protocol. The <!-- A:TOOL-885 -->
@@ -374,9 +374,13 @@ evidence. The rules are in
   Each ID a case lists needs a named check
   (`ctx.check(key, ok, detail, ids)`) or a `ctx.notApplicable(ids, reason)`
   record. The ledger row stores a verdict per ID, and a `ledger:` citation
-  counts only when that row has a `pass` verdict for the ID and no
-  `configDiffers`. A row without verdicts is cited as `legacy:<date>@<ts>`,
-  which `knowledge:status` lists until the case is run again.
+  counts only when that row has a `pass` verdict for the ID, no
+  `configDiffers`, no error, and code provenance (`code`) whose blobs git
+  holds. A row without verdicts or without `code` is cited as
+  `legacy:<date>@<ts>` (with `#<observed key>` when the row does not list the
+  ID), which `knowledge:status` lists until the case is run again. A failed
+  check without an ID leaves no `pass` verdict in its run. A `physical` row
+  names a measurement: a `ledger:`, `legacy:` or `issue:<n>@<target>` code.
 - VICE experiments (files that call `viceKnowledgeTest` or `gateVice`) run
   locally with `KNOWLEDGE_VICE=1`. They need x64sc 3.10, the ROM images
   (`node scripts/fetch-vice-roms.mjs`) and, for the gamedev tests, 64tass
@@ -387,9 +391,11 @@ evidence. The rules are in
   title or the first argument of `knowledgeTest`. A comment protects nothing,
   with one exception: in a table of rows that a `knowledgeTest` loop iterates,
   the `A:` token in the comment of a row counts when that row's code holds the
-  quoted ID. A skipped, todo or commented-out test protects nothing; in these
-  files, use `skipOrFail` (`test/helpers/knowledgeVice.mjs`) instead of a bare
-  `t.skip`, so that CI fails when a tool is missing.
+  quoted ID. A skipped, todo or commented-out test protects nothing: this
+  includes `{ skip }` and `{ todo }` options, a `describe.skip` block and a
+  test whose body calls a bare `t.skip`. Use `skipOrFail`
+  (`test/helpers/knowledgeVice.mjs`) instead of a bare `t.skip`, so that CI
+  fails when a tool is missing.
 - A change to hardware-facing code, a mock or a firmware assumption runs
   `npm run knowledge:trace -- <ID>` for the affected assertions and updates
   the documents and evidence it invalidates. Don't change a document or a mock
@@ -398,15 +404,19 @@ evidence. The rules are in
   unverified assertions, stale hardware evidence (`--device <host>` compares
   the device's product, firmware, build commit, core and FPGA version with
   the evidence recorded for that product only), rows with `legacy:` evidence
-  of any method, assertions without a test that CI runs, and targets that a
-  row infers rather than observes.
+  of any method, newer runs that fail for an ID with a cited `pass` row,
+  assertions without a test that CI runs, `test:` codes whose file has no
+  test tagged with the ID, and targets that a row infers rather than
+  observes.
 - No public source builds the C64U firmware. A `source` or `test` row covers
-  `c64u` only with a C64U observation (a ledger row, `issue:<n>@c64u`, the
-  checked label) or with the note "c64u inferred from <basis>, not measured".
+  `c64u` only with a C64U observation (a cited ledger row or
+  `issue:<n>@c64u`) or with the note "c64u inferred from <basis>, not
+  measured". An `emulator` row observes VICE; any other target, `any`
+  included, needs its own evidence or such a note.
 - Historical records (disposition `historical` in
-  `doc/knowledge/inventory.tsv`) are not indexed for RAG and not packaged;
-  `knowledge:check` compares the inventory `served` column with the RAG index
-  and the `files` list of `package.json`.
+  `doc/knowledge/inventory.tsv`) have served `no`: they are not indexed for
+  RAG and not packaged; `knowledge:check` compares the inventory `served`
+  column with the RAG index and the `files` list of `package.json`.
 - Maintenance after a change:
   - Changed Markdown in `data/`: run `npm run rag:rebuild` and commit the
     `data/embeddings_*.json` files. `knowledge:check` fails while an indexed

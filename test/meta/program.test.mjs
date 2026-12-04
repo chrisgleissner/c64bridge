@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs/promises";
 import { metaModule } from "../../src/tools/meta/index.js";
+import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { createLogger, tmpPath } from "./helpers.mjs";
 
 test("cross_platform_greeting switches backends, captures screenshots, and restores the starting backend", async () => {
@@ -83,7 +84,7 @@ test("cross_platform_greeting switches backends, captures screenshots, and resto
   await fs.stat(data.reportPath);
 });
 
-test("cross_platform_greeting uses the visible VICE fast path by default for a single backend", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting uses the visible VICE fast path by default for a single backend", async () => {
   const originalVisible = process.env.VICE_VISIBLE;
   const originalForceXvfb = process.env.FORCE_XVFB;
   const originalDisableXvfb = process.env.DISABLE_XVFB;
@@ -155,7 +156,7 @@ test("cross_platform_greeting uses the visible VICE fast path by default for a s
   }
 });
 
-test("cross_platform_greeting takes the no-probe fast path with no graphical session; verify and captureScreenshot turn it off (documented in bootstrap.md and fast-paths.md)", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting takes the no-probe fast path with no graphical session; verify and captureScreenshot turn it off (documented in bootstrap.md and fast-paths.md)", async () => {
   const keys = ["VICE_VISIBLE", "FORCE_XVFB", "DISABLE_XVFB", "DISPLAY", "WAYLAND_DISPLAY"];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   for (const k of keys) delete process.env[k];
@@ -749,7 +750,7 @@ test("cross_platform_greeting throws when no backends are available", async () =
   assert.equal(res.metadata?.error?.kind, "execution");
 });
 
-test("cross_platform_greeting disables fast path when FORCE_XVFB=1 is set", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting disables fast path when FORCE_XVFB=1 is set", async () => {
   const originalForceXvfb = process.env.FORCE_XVFB;
   const originalVisible = process.env.VICE_VISIBLE;
   process.env.FORCE_XVFB = "1";
@@ -794,7 +795,7 @@ test("cross_platform_greeting disables fast path when FORCE_XVFB=1 is set", asyn
   }
 });
 
-test("cross_platform_greeting disables fast path when DISABLE_XVFB=1 and VICE_VISIBLE=false", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting disables fast path when DISABLE_XVFB=1 and VICE_VISIBLE=false", async () => {
   const originalDisableXvfb = process.env.DISABLE_XVFB;
   const originalVisible = process.env.VICE_VISIBLE;
   process.env.DISABLE_XVFB = "1";

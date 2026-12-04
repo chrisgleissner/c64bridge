@@ -38,7 +38,7 @@ MEM-042	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03
 MEM-043	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-044	design	bridge	src:BRIDGE:mcp/tools.json:1-1	2026-12-03	not tested beyond MEM-043
 MEM-045	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
-MEM-047	design	bridge	src:BRIDGE:.github/skills/hello-world/SKILL.md:1-40	2026-12-03	workflow description not tested; single-backend VICE greeting without screenshot per SKILL.md step 4
+MEM-047	test	bridge	src:BRIDGE:src/tools/meta/program.ts:44-77 ; test:test/meta/program.test.mjs	2026-12-04	fast path when one VICE backend, VICE_VISIBLE not false, FORCE_XVFB not set and no verify/captureScreenshot/outputPath key
 MEM-048	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-050	design	bridge	src:BRIDGE:src/vice/viceClient.ts:244	2026-12-03	op names tested; trap behaviour of the binary monitor not tested
 MEM-051	design	bridge	src:BRIDGE:src/c64Client.ts:1-1	2026-12-03	backend overview, not tested
@@ -93,8 +93,8 @@ MEM-110	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03
 MEM-111	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-112	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-113	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
-MEM-114	design	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:65-93	2026-12-03	source text check only: the test reads src/tools/meta/audio.ts as text and does not execute the preset resolver
-MEM-115	design	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:210	2026-12-03	source text check only: the test reads src/tools/meta/audio.ts as text and does not execute the preset resolver
+MEM-114	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:65-93	2026-12-03	test calls resolveMusicPreset: default, alias and unknown preset
+MEM-115	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:src/tools/meta/audio.ts:210	2026-12-03	test calls resolveMusicPreset: default, alias and unknown preset
 MEM-116	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:AGENTS.md:191-195	2026-12-03	the hello-world intent routes to .github/skills/hello-world/SKILL.md, as in the AGENTS.md routing table; the skill file exists
 MEM-117	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-118	test	c64,vice	rom:KERNAL-03:$FDA3 ; rom:KERNAL-03:$FF6E ; test:test/knowledge/memBanking.test.mjs	2026-12-03	IOINIT enables CIA1 timer A with its interrupt; not observed in VICE

@@ -4,7 +4,7 @@
 //   src/vicii/vicii-mem.c           unused_bits_in_registers[]  (bits that read as 1)
 //   src/c64/c64.h                   cycles per second / line / frame per video standard
 //   src/viciisc/vicii-chip-model.c  per-cycle tables of the cycle-exact VIC-II (x64sc): accesses, BA, internal operations
-//   src/vicii/vicii-color.c         luminance levels (Colodore palette) per colour
+//   src/vicii/vicii-color.c         luminance levels of a Colodore table that is not compiled into 3.10 (no longer used; see extract-vice-palette.mjs)
 //   src/cia.h                       control register bit definitions
 // Usage: node extract-vice-vic.mjs [--vice-src /path/to/vice-3.10]   (writes next to this script)
 import fs from "node:fs";

@@ -22,8 +22,9 @@ Findings.
   short at the top entries (U64 idx 14/15: 38.99 and 47.00 for 40 and 48 MHz; C64U idx 14/15: 47.00 and 63.00 for 48 and
   64 MHz; C64U 40 MHz: 39.99). <!-- A:ULT-053 A:ULT-053b -->
 * Screen on at 1 MHz loses 1081 cycles per PAL frame (25 badlines x 43.2); at higher speed the loss scales with the speed
-  (about 5.5 percent at every index). Eight double-height sprites on a blanked screen cost another 802 cycles at 1 MHz,
-  also scaling (4.1 percent). <!-- A:ULT-055 A:ULT-055b -->
+  (5.4 to 5.5 percent of the blanked figure at every index). Eight double-height sprites on a blanked screen cost another
+  802 cycles at 1 MHz, also scaling (4.0 to 4.1 percent of the blanked figure; with the screen on, 4.2 to 4.3 percent of
+  the screen-on figure). <!-- A:ULT-055 A:ULT-055b -->
 * `$D031` bit 7 set removes all of that: screen on and blanked, with and without sprites, give the same multiple at 1, 12/14 and
   top speed (a loss of at most 0.2 percent remains at top speed). Bit 7 set means badline (and sprite) stalls are
   suppressed. The `Badline Timing` configuration item had no effect on results while Turbo Control was in registers mode

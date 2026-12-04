@@ -162,3 +162,25 @@ knowledgeTest(["GDEV-695"], "the effect voices and the song tempi named in the P
   assert.match(pulseReadme, /Driving, 150 BPM, A minor/);
   assert.match(pulseReadme, /Boss fight, 7\/8 at 150 BPM, E Phrygian/);
 });
+
+knowledgeTest(["GDEV-662", "GDEV-678"], "the barrier lines of rows 9-10 and the main-loop headroom of the Starfall README follow from the screen geometry and the cycle table", () => {
+  // Text screen with Y scroll 3: row r covers lines 51 + 8r .. 58 + 8r (first display line of the 25-row window is 51).
+  const rowLines = (r) => [51 + 8 * r, 58 + 8 * r];
+  assert.deepEqual([rowLines(9)[0], rowLines(10)[1]], [123, 138]);
+  // A hidden sprite with Y 109-135 and 12 used lines shows in lines Y+1 .. Y+12: 110-147; the barrier covers 16 of those 38 lines.
+  const band = [109 + 1, 135 + 12];
+  assert.deepEqual(band, [110, 147]);
+  assert.equal(band[1] - band[0] + 1, 38);
+  assert.match(starfallReadme, /\(lines 123-138\)/);
+  assert.match(starfallReadme, /lines 110-147, and the barrier covers 16 of those 38 lines/);
+  // Headroom of the main loop = frame cycles - wall time with irq_a and irq_b - irq_c, from the table's measured maxima.
+  const frame = { pal: 63 * 312, ntsc: 65 * 263 };
+  const wall = { pal: 9951, ntsc: 12845 };
+  const irqC = 566;
+  const head = (k) => frame[k] - wall[k] - irqC;
+  assert.deepEqual([head("pal"), head("ntsc")], [9139, 3684]);
+  assert.equal(Math.round(head("pal") / 100) * 100, 9100);
+  assert.equal(Math.round(head("ntsc") / 100) * 100, 3700);
+  assert.ok(starfallReadme.includes("about 9,100 / 3,700 cycles"));
+  for (const [k, v] of [["pal", "9,951"], ["ntsc", "12,845"]]) assert.ok(starfallReadme.includes(v), `${k} wall time ${v} in the table`);
+});

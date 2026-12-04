@@ -1,5 +1,5 @@
 id	method	targets	evidence	checked	note
-MSID-001	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:269,416-424	2026-12-03	10 SIDs measured on C64U 1.2.1 2026-11-13; 12 not verified; c64u inferred from the 1541U base, not measured
+MSID-001	physical	u64,u64e2,c64u@1.2.1	src:1541U:software/u64/u64_config.cc:269,416-424 ; legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	10 SIDs measured on C64U 1.2.1 2026-11-13 (legacy, no retained record); 12 with dual-SID chips not verified
 MSID-002	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:416-426	2026-12-03	c64u inferred from the 1541U base, not measured
 MSID-003	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:221-229	2026-12-03	c64u inferred from the 1541U base, not measured
 MSID-004	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:439-461	2026-12-03	c64u inferred from the 1541U base, not measured

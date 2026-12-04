@@ -275,6 +275,21 @@ test("mock models Resource Get with an empty name and the checks of Resource Set
     assert.equal(await get(), 65535);
     assert.equal((await m.call(0x52, [1, name.length, ...name, 4, 0xff, 0xff, 0xff, 0xff])).err, 0);
     assert.equal(await get(), -1);
+    // resources.c:557-567: resources_set_int returns -1 for a string resource, which the monitor reports as CMD_FAILURE; the value stays
+    const str = text("KernalName");
+    const before = (await m.call(0x51, [str.length, ...str])).body;
+    assert.equal(before[0], 0, "KernalName is a string resource");
+    assert.equal((await m.call(0x52, [1, str.length, ...str, 1, 0x31])).err, ERR("CMD_FAILURE"), "an integer value for a string resource");
+    assert.deepEqual([...(await m.call(0x51, [str.length, ...str])).body], [...before]);
+  });
+});
+
+test("mock default of Drive8Type is DRIVE_TYPE_1541II (1542), the default registered by machine_drive_resources_init in c64drive.c:44-49", async () => {
+  await withMock(async (m) => {
+    const name = text("Drive8Type");
+    const body = (await m.call(0x51, [name.length, ...name])).body;
+    assert.deepEqual([...body.subarray(0, 2)], [1, 4]);
+    assert.equal(body.readInt32LE(2), 1542);
   });
 });
 

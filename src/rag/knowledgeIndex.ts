@@ -71,13 +71,14 @@ export function generateCharsetQuickref(): string {
 
   markdown += "\n## Usage Notes\n\n";
   markdown += "- **Screen Code**: Value used in screen memory ($0400-$07E7)\n";
-  markdown += "- **PETSCII Code**: Value used in BASIC strings and CHR$() function\n";
+  markdown += "- **PETSCII Code**: Value used in BASIC strings and CHR$() function. For screen codes $80-$FF it is the code that gives that screen code with reverse video on (CHR$(18))\n";
+  markdown += "- **Char**: Glyph of the upper case/graphics set (set 1, the power-up set); the lower/upper case set (set 2) shows other glyphs for the same screen codes\n";
   markdown += "- **Keyboard**: Key combination to type the character\n";
   markdown += "\n## Common Patterns\n\n";
-  markdown += "- Uppercase letters: PETSCII $41-$5A (A-Z)\n";
-  markdown += "- Lowercase letters: PETSCII $61-$7A (a-z) in graphics mode\n";
-  markdown += "- Digits: PETSCII $30-$39 (0-9)\n";
-  markdown += "- Graphics characters: Screen codes $60-$7F and $E0-$FF\n";
+  markdown += "- Upper case/graphics set (set 1): PETSCII $41-$5A print A-Z, PETSCII $61-$7A and $C1-$DA print graphics\n";
+  markdown += "- Lower/upper case set (set 2): PETSCII $41-$5A print a-z, PETSCII $61-$7A and $C1-$DA print A-Z\n";
+  markdown += "- Digits: PETSCII $30-$39 (0-9) in both sets\n";
+  markdown += "- Graphics characters of set 1: screen codes $40-$7F and $C0-$FF\n";
   
   charsetQuickrefCache = markdown;
   return markdown;

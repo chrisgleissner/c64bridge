@@ -94,6 +94,22 @@ const ASSERTION_CHECKS = [
         && itemWild.status === 200 && "CPU Speed" in (itemWild.json?.["U64 Specific Settings"] ?? {});
       return [ok, `all ${all.status} (${cats.length} categories); category ${category.status}; U64* ${categoryWild.status} ${Object.keys(categoryWild.json ?? {}).filter((k) => k !== "errors").join("|")}; item CPU* ${itemWild.status} ${Object.keys(itemWild.json?.["U64 Specific Settings"] ?? {}).join("|")}`];
     } },
+  // ULT-092, ULT-182 (data/ultimate/hardware.md): PUT matches category and item as patterns without regard to case and takes the
+  // first match; an unknown category or item answers 404; POST matches names exactly apart from case, without patterns.
+  // Every write here is refused (a value out of range or not a choice), so no setting changes. "Saved only by
+  // save_to_flash" is not checked (it needs a reboot) and stays from the source.
+  { ids: ["ULT-092", "ULT-182"], defs: [], what: "configs PUT: patterns, case-insensitive, first match, 404 for an unknown category or item; POST: exact names apart from case, no patterns",
+    check: (target, raw, { extra }) => {
+      const { category, putUnknownCategory: uc, putUnknownItem: ui, putFirstMatch: fm, postPattern: pp, postLowerCase: pl } = extra.configs;
+      const errs = (r) => json(r).errors ?? [];
+      const firstMouse = Object.keys(category.json?.["U64 Specific Settings"] ?? {}).find((k) => /^mouse/i.test(k));
+      const ok = uc.status === 404 && errs(uc).includes("There is no config category that matches 'NoSuchCategory'")
+        && ui.status === 404 && errs(ui).includes("Item 'NoSuchItem' not found in this configuration category [U64 Specific Settings].")
+        && firstMouse !== undefined && fm.status === 400 && errs(fm).some((e) => e.endsWith(`for item ${firstMouse}`))
+        && pp.status === 400 && errs(pp).includes("'U64*' is not a valid configuration category name.")
+        && pl.status === 400 && errs(pl).includes("Value 99 is outside of the allowable range (1-16)");
+      return [ok, [uc, ui, fm, pp, pl].map((r) => `${r.status} ${JSON.stringify(errs(r))}`).join("; ") + `; first Mouse* item ${firstMouse}`];
+    } },
   // TOOL-726: runRestCase sends each path unchanged (rawRequest over node:net), so the recorded definition configs-dotdot-category is
   // the configs route's answer for category '..'. A fetch-based recording held the unknown-route answer for GET /v1/
   // instead (fetch removes %2E%2E as a dot segment). %3A in a route name (machine%3Areadmem) is checked with a raw call (extra.raw).
@@ -109,7 +125,7 @@ const ASSERTION_CHECKS = [
 export default {
   assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-726",
     "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
-    "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021"],
+    "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021", "A:ULT-092", "A:ULT-182"],
   targets: ["u64", "c64u"],
   description: "REST interface: status codes, error texts and state changes of the shared definitions in test/conformance/rest-cases.mjs, recorded as a mock fixture",
   noReset: true,
@@ -135,7 +151,11 @@ export default {
       ctx.check("scratch cleanup", left.length === 0, `left in /Temp/_kc-scratch: ${left.join(", ")}`);
     }
     // Calls of this case only (not recorded in the fixture): help with two command values, configuration reads.
-    const get = async (p) => { const r = await ctx.rest("GET", p); return { status: r.status, contentType: r.contentType ?? "", text: r.text ?? "", json: r.json }; };
+    const send = async (method, p, body) => {
+      const r = await ctx.rest(method, p, body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+      return { status: r.status, contentType: r.contentType ?? "", text: r.text ?? "", json: r.json };
+    };
+    const get = (p) => send("GET", p);
     const extra = {
       help: [await get("/v1/help?command=machine:readmem"), await get("/v1/help?command=runners:run_prg")],
       raw: {
@@ -146,6 +166,12 @@ export default {
         category: await get("/v1/configs/U64%20Specific%20Settings"),
         categoryWild: await get("/v1/configs/U64*"),
         itemWild: await get("/v1/configs/U64%20Specific%20Settings/CPU*"),
+        // ULT-092: writes that the firmware refuses, so no setting changes.
+        putUnknownCategory: await send("PUT", "/v1/configs/NoSuchCategory/Foo?value=1"),
+        putUnknownItem: await send("PUT", "/v1/configs/U64%20Specific%20Settings/NoSuchItem?value=1"),
+        putFirstMatch: await send("PUT", "/v1/configs/u64*/MOUSE*?value=99"),
+        postPattern: await send("POST", "/v1/configs", { "U64*": { "Mouse Sensitivity": 99 } }),
+        postLowerCase: await send("POST", "/v1/configs", { "u64 specific settings": { "mouse sensitivity": 99 } }),
       },
     };
     ctx.observe("rawCalls", Object.fromEntries(Object.entries(extra.raw).map(([k, v]) => [k, `${v.status} ${v.contentType} ${JSON.stringify(v.json?.errors ?? v.text.slice(0, 40))}`])));

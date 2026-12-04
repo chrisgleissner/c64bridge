@@ -301,3 +301,22 @@ knowledgeTest(["GDEV-577"], "the fixture assembles with 64tass to the same bytes
   const tass = assemble64tass(source);
   assert.equal(Buffer.compare(Buffer.from(tass.prg), Buffer.from(prg)), 0, "64tass and built-in assembler outputs differ");
 });
+
+knowledgeTest(["GDEV-707"], "a BRK entered through the hardware vector $FFFE (KERNAL off) pushes only P, PC low, PC high with bit 4 set, leaves A, X, Y live, and returns PC + 2 (6502 model); the document states the KERNAL-on prerequisite", () => {
+  const mem = new Uint8Array(0x10000);
+  // lda #$11, ldx #$22, ldy #$33, brk (at $C006), nop; handler at $C100 only stops (jmp itself)
+  mem.set([0xa9, 0x11, 0xa2, 0x22, 0xa0, 0x33, 0x00, 0xea], 0xc000);
+  mem.set([0x4c, 0x00, 0xc1], 0xc100);
+  mem[0xfffe] = 0x00; mem[0xffff] = 0xc1;
+  const cpu = new Cpu6502(mem, { read: () => undefined, write: () => {} });
+  cpu.pc = 0xc000; cpu.sp = 0xff;
+  for (let i = 0; i < 4; i += 1) cpu.step();
+  assert.equal(cpu.pc, 0xc100, "BRK enters through $FFFE");
+  assert.equal(cpu.sp, 0xfc, "three bytes pushed");
+  assert.equal(mem[0x1ff], 0xc0, "PC high");
+  assert.equal(mem[0x1fe], 0x08, "PC low = BRK address $C006 + 2");
+  assert.ok((mem[0x1fd] & 0x10) !== 0, "bit 4 (B) of the pushed P is set for BRK");
+  assert.deepEqual([cpu.a, cpu.x, cpu.y], [0x11, 0x22, 0x33], "A, X, Y are live");
+  const doc = read("data/gamedev/crash-record.md");
+  for (const text of ["assume the KERNAL ROM is banked in", "`$01` = `$36` or `$37`", "`$FFFE`", "`$FFFA`", "returns `no_record`", "bit 4 of the pushed P"]) assert.ok(doc.includes(text), text);
+});

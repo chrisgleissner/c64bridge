@@ -3,6 +3,7 @@
 // numbers are recomputed from independent inputs. Tests that need 64tass or the ROM images skip honestly.
 import assert from "#test/assert";
 import fs from "node:fs";
+import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { findRomImage, gateRom } from "../helpers/knowledgeVice.mjs";
 import { assemble64tass, blockWith, codeBlocks, cpuWithPrg, have64tass, readDoc, skipOrFail64tass } from "./gdevSupport.mjs";
@@ -459,6 +460,13 @@ knowledgeTest(["GDEV-113", "GDEV-028"], "register values of the bitmap and open-
 
 knowledgeTest(["GDEV-024", "GDEV-025", "GDEV-026"], "vertical border compare lines of VICE 3.10 give the document's open-border windows", () => {
   const vice = JSON.parse(fs.readFileSync(new URL("../fixtures/knowledge/gamedev-1/vice-3.10-vic.json", import.meta.url), "utf8"));
+  // When the VICE 3.10 source is present the compare lines are parsed from viciitypes.h and must match the fixture.
+  const header = path.join(process.env.VICE_SOURCE_DIR ?? "/home/chris/dev/c64/vice-src/vice-3.10", "src/viciisc/viciitypes.h");
+  if (fs.existsSync(header)) {
+    const text = fs.readFileSync(header, "utf8");
+    const line = (name) => Number(new RegExp(`#define\\s+${name}\\s+(0x[0-9a-fA-F]+|\\d+)`).exec(text)?.[1]);
+    assert.deepEqual([line("VICII_25ROW_START_LINE"), line("VICII_25ROW_STOP_LINE"), line("VICII_24ROW_START_LINE"), line("VICII_24ROW_STOP_LINE")], [51, 251, 55, 247], "viciitypes.h");
+  }
   const { rsel1, rsel0 } = vice.verticalBorder;
   assert.deepEqual([rsel1.top, rsel1.bottom, rsel0.top, rsel0.bottom], [51, 251, 55, 247]);
   // switching to RSEL=0 after line 247 and before line 251 skips both bottom compares
@@ -467,4 +475,15 @@ knowledgeTest(["GDEV-024", "GDEV-025", "GDEV-026"], "vertical border compare lin
   // RSEL 0 -> 1 between the two top compares leaves the border on
   assert.deepEqual([rsel1.top + 1, rsel0.top - 1], [52, 54]);
   assert.ok(doc.includes("lines 248-250") && doc.includes("lines 52-54") && doc.includes("line 251") && doc.includes("line 247"));
+});
+
+knowledgeTest(["GDEV-708"], "6567R56A tune speed and the one-in-six skip rate (calculation from the 64 x 262 frame)", () => {
+  const fps = CLOCK.ntsc / FRAME.ntscOld;
+  const palFps = CLOCK.pal / FRAME.pal;
+  assert.equal(fps.toFixed(2), "60.99");
+  assert.equal(((fps / palFps - 1) * 100).toFixed(1), "21.7");
+  const skipped = (fps * 5) / 6;
+  assert.equal(skipped.toFixed(1), "50.8");
+  assert.equal(((skipped / palFps - 1) * 100).toFixed(1), "1.4");
+  for (const text of ["6567R56A", "60.99 frames per second", "21.7 % fast", "50.8 calls per second", "1.4 % fast"]) assert.ok(doc.includes(text), text);
 });

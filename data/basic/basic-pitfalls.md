@@ -67,7 +67,7 @@ The limit applies to typed input only. A program sent to `upload_run_basic` is t
 
 **Problem:** Only the first two characters are significant. `SPEED` and `SPECIAL` both resolve to `SP`. <!-- A:BAS-010 -->
 A name that contains a keyword is tokenized at the keyword, wherever it appears. `TOTAL` (contains `TO`) and `SCORE` (contains `OR`) give `?SYNTAX ERROR`. <!-- A:BAS-011 -->
-Some names do not fail but change meaning: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, `ENDING=1` ends the program, `RUNNER=1` restarts it and `NEWS=1` runs `NEW`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
+Some names do not fail but change meaning: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, each only at the start of a statement. `ENDING=1` and `NEWS=1` give `?SYNTAX ERROR`, because `END` and `NEW` do nothing when more text follows them on the statement. `RUNNER=1` clears all variables and then gives `?UNDEF'D STATEMENT ERROR`, because `RUN` followed by text is a `GOTO` to a line number that does not exist. A keyword in the middle of a name (`AEND=1`, `XREM=1`) gives `?SYNTAX ERROR`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
 
 ```basic
 10 SPEED=10
@@ -118,7 +118,7 @@ Some names do not fail but change meaning: `LETTER=1` is `LET TER=1`, `REMAINING
 30 PRINT A=1  :REM PRINTS 0 (FALSE), THOUGH A PRINTS AS 1
 ```
 
-A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additions happen to give exactly the stored value of 0.3. The comparison itself is exact (exponent and all four mantissa bytes), not tolerant.
+A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additions happen to give exactly the stored value of 0.3. The comparison itself is exact (exponent and all four mantissa bytes), not tolerant. <!-- A:BAS-038 -->
 
 **Solution:** Use integer arithmetic when exact values are required, or compare against a small tolerance.
 

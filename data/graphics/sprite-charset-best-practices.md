@@ -125,7 +125,7 @@ You don't need to redefine all 256 characters:
 - VIC-II reads the sprite data during raster lines Y to Y+20 (21 lines), one display line ahead <!-- A:VIC-131 -->
 - The sprite is drawn up to line Y+21; the X position and colour used in that line are the ones set at that time, so change them after line Y+21 <!-- A:VIC-132 -->
 - The next instance needs its Y register (and, if it differs, the pointer, X position and colour) set before the Y comparison of the line before its first line (cycles 55-56 on the 6569) <!-- A:VIC-133 -->
-- A raster IRQ in line Y+21 or later can run the repositioning code <!-- A:VIC-134 -->
+- A raster IRQ in line Y+22 or later can run the repositioning code; code that runs in line Y+21 changes the X position and colour of that last drawn line <!-- A:VIC-134 -->
 - The number of multiplexed sprites depends on the free raster time; a typical figure is not verified <!-- A:VIC-135 -->
 
 **Requirements**:
@@ -258,7 +258,7 @@ await callTool("c64_graphics", {
 The tool (this is C64 Bridge behaviour; the tool belongs to the TOOL domain):
 
 - Accepts exactly 63 sprite bytes (base64, hex or array) and pads them to a 64-byte block <!-- A:TOOL-891 -->
-- Reads `$DD00`, `$D010-$D01C` and `$D018` to find the active screen and VIC bank, writes the block into RAM (default: bank base + $2000 + 64 × index, falling back to $3000 and then $0800 when that overlaps screen, charset or bitmap; the `dataAddress` argument overrides it) and writes the pointer at screen + $03F8 + index <!-- A:TOOL-892 -->
+- Reads `$DD00`, `$D010-$D01C` and `$D018` to find the active screen and VIC bank, writes the block into RAM (default: bank base + $2000 + 64 × index, falling back to $3000 and then $0800 when that overlaps screen, charset or bitmap, and failing with "No free sprite block" when all three overlap; the `dataAddress` argument overrides it) and writes the pointer at screen + $03F8 + index <!-- A:TOOL-892 -->
 - Sets X, Y, the X MSB in `$D010`, the enable bit in `$D015`, the multicolour bit in `$D01C` and the colour in `$D027 + index` <!-- A:TOOL-893 -->
 - Returns structured metadata (addresses, register values) for follow-up operations <!-- A:TOOL-894 -->
 
@@ -268,7 +268,7 @@ The tool (this is C64 Bridge behaviour; the tool belongs to the TOOL domain):
 When working with sprites and charsets:
 
 1. Use memory ranges documented in c64://memory/map
-2. Avoid BASIC program area ($0801-$9FFF) unless controlling it
+2. Avoid BASIC program area ($0801-$9FFF) unless controlling it. The $2000-$3FFF blocks recommended in this guide lie inside that area: the program text starts at $0801 and the variables follow it, so a program with its variables that grows to $2000 (about 6 KB) overwrites sprite and charset data there. Keep the program small, or lower the top of BASIC memory (MEMSIZ, $37/$38) below the data and run CLR <!-- A:VIC-160 -->
 3. Preserve zero page ($0000-$00FF) and stack ($0100-$01FF)
 4. Use `c64_memory` with `op: "read"` and `op: "write"` for safe access
 
@@ -287,7 +287,7 @@ When working with sprites and charsets:
 1. Design character set (full or partial)
 2. Encode to 8-byte-per-char format
 3. Use `c64_memory` with `op: "write"` to copy the charset to $2000
-4. POKE $D018 to point VIC-II at new charset
+4. POKE 53272 ($D018) to point VIC-II at the new charset (BASIC V2 reads no hex in POKE)
 5. Use `c64_program` with `op: "upload_run_basic"` to test character display
 6. Verify the characters with `c64_memory` and `op: "read_screen"` (it shows which characters are on screen, not their shapes) and the shapes with `c64_graphics` and `op: "capture_frame"`
 

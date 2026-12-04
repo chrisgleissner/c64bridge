@@ -10,7 +10,7 @@ This document captures the successful approach for creating pleasant, musical SI
 
 ```basic
 10 POKE 54296,15:REM VOLUME
-20 POKE 54277,17:POKE 54278,240:REM FAST ATTACK, SLOW RELEASE
+20 POKE 54277,17:POKE 54278,240:REM FAST ATTACK, SHORT RELEASE
 30 REM MAJOR SCALE (STARTING NEAR A4) WITH TRIANGLE WAVE
 40 POKE 54273,30:POKE 54274,0:POKE 54276,17:FOR I=1 TO 3000:NEXT I:POKE 54276,16:FOR I=1 TO 500:NEXT I
 50 POKE 54273,34:POKE 54274,0:POKE 54276,17:FOR I=1 TO 3000:NEXT I:POKE 54276,16:FOR I=1 TO 500:NEXT I
@@ -105,7 +105,7 @@ Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
 ### 3. Inadequate ADSR Settings
 
 - Without proper envelope, notes sound like short clicks
-- Fast attack + slow decay + high sustain = musical notes
+- Fast attack + high sustain = musical notes
 
 ### 4. Poor GATE Timing
 

@@ -145,6 +145,46 @@ export function checkCommandSections(lines, fx) {
   return problems;
 }
 
+/** Fixed fields ("offset:width") up to the first variable-length field, and the offset of that field (-1 when none), from a `cmd:` or `item:` layout. */
+export function parseLayout(layout) {
+  const widths = { u8: 1, u16: 2, u32: 4 };
+  const fields = [];
+  let offset = 0;
+  let tail = -1;
+  if (layout.trim() === "empty") return { fields, tail };
+  for (const f of layout.split("|").map((x) => x.trim())) {
+    const m = /^[A-Z]+\??:(u8|u16|u32)$/.exec(f);
+    if (!m) { tail = offset; break; } // str[..], bytes[..], ITEM[..]: the variable part starts here
+    fields.push(`${offset}:${widths[m[1]]}`);
+    offset += widths[m[1]];
+  }
+  return { fields, tail };
+}
+
+/** `cmd:` lines of "# Commands": field order and widths against the body offsets read by the handler (and `item:` of Registers Set). */
+export function checkRequestLayouts(lines, fx) {
+  const problems = [];
+  const body = section(lines, /^# Commands$/, /^# Shared and Event Responses$/);
+  for (const [name, value] of Object.entries(fx.commands).filter(([, v]) => v !== 0)) {
+    const at = body.findIndex((l) => l.startsWith(`## \`0x${value.toString(16).padStart(2, "0")}\` - `));
+    if (at < 0) { problems.push(`${name}: no section`); continue; }
+    const rest = body.slice(at + 1);
+    const sec = rest.slice(0, Math.max(0, rest.findIndex((l) => l.startsWith("## "))) || rest.length);
+    const cmdLine = sec.find((l) => l.startsWith("cmd:"));
+    if (!cmdLine) { problems.push(`${name}: no cmd: line`); continue; }
+    const doc = parseLayout(cmdLine.slice(4));
+    const src = fx.handlers[name].request;
+    if (JSON.stringify(doc.fields) !== JSON.stringify(src.fields)) problems.push(`${name}: cmd fields ${JSON.stringify(doc.fields)}, source reads ${JSON.stringify(src.fields)}`);
+    if (doc.tail !== src.tail) problems.push(`${name}: variable part at ${doc.tail}, source ${src.tail}`);
+    if (src.item.length) {
+      const itemLine = sec.find((l) => l.startsWith("item:"));
+      const item = itemLine ? parseLayout(itemLine.slice(5)).fields : [];
+      if (JSON.stringify(item) !== JSON.stringify(src.item)) problems.push(`${name}: item fields ${JSON.stringify(item)}, source reads ${JSON.stringify(src.item)}`);
+    }
+  }
+  return problems;
+}
+
 // ---------- always-run tests ----------
 test("fixture monitor-binary-3.10.json equals the extract of monitor_binary.c when the VICE 3.10 source is installed", (t) => {
   const candidates = [process.env.VICE_SOURCE_DIR, "/home/chris/dev/c64/vice-src/vice-3.10"].filter(Boolean).map((d) => path.join(d, "src/monitor/monitor_binary.c"));
@@ -191,8 +231,17 @@ knowledgeTest([
   "MON-042", "MON-047", "MON-050", "MON-052", "MON-056", "MON-057", "MON-058", "MON-059", "MON-063", "MON-065", "MON-068", "MON-070",
   "MON-072", "MON-076", "MON-081", "MON-082", "MON-086", "MON-087", "MON-089", "MON-091", "MON-092", "MON-097", "MON-099", "MON-104",
   "MON-107", "MON-112", "MON-113", "MON-114", "MON-116", "MON-118",
-], "command sections: heading byte and rsp: byte match the command and the direct response of VICE 3.10", () => {
+], "command sections: heading byte, rsp: byte and cmd: layout match the command, the direct response and the request fields read by VICE 3.10", () => {
   assert.deepEqual(checkCommandSections(docLines, fixture), []);
+  assert.deepEqual(checkRequestLayouts(docLines, fixture), []);
+  // negative cases: swapped, resized, missing and extra request fields
+  const mutate = (from, to) => docLines.map((l) => (l === from ? to : l));
+  assert.ok(checkRequestLayouts(mutate("cmd: MS:u8 | RC:u16 | ITEM[RC]", "cmd: MS:u8 | RC:u32 | ITEM[RC]"), fixture).some((p) => /REGISTERS_SET/.test(p)));
+  assert.ok(checkRequestLayouts(mutate("cmd: FX:u8 | SA:u16 | EA:u16 | MS:u8 | BI:u16", "cmd: FX:u8 | EA:u16 | SA:u16 | MS:u16 | BI:u8"), fixture).some((p) => /MEM_GET/.test(p)));
+  assert.ok(checkRequestLayouts(mutate("cmd: SO:u8 | IC:u16", "cmd: IC:u16 | SO:u8"), fixture).some((p) => /ADVANCE/.test(p)));
+  assert.ok(checkRequestLayouts(mutate("cmd: CN:u32 | EL:u8 | ES:str[EL]", "cmd: CN:u32 | EL:u8"), fixture).some((p) => /CONDITION_SET/.test(p)));
+  assert.ok(checkRequestLayouts(mutate("cmd: empty", "cmd: MS:u8"), fixture).length > 0);
+  assert.ok(checkRequestLayouts(mutate("item: IS:u8 | RI:u8 | RV:u16", "item: IS:u8 | RV:u16 | RI:u8"), fixture).some((p) => /REGISTERS_SET/.test(p)));
   const wrongHeading = docLines.map((l) => (l === "## `0x15` - Checkpoint Toggle" ? "## `0x16` - Checkpoint Toggle" : l));
   assert.ok(checkCommandSections(wrongHeading, fixture).length > 0);
   const wrongRsp = docLines.map((l) => (l === "rsp: 0x42 | PC:u16" ? "rsp: 0x43 | PC:u16" : l));
@@ -426,6 +475,7 @@ viceKnowledgeTest([
         assert.equal((await m.call(0x52, [1, ...name("JAMAction"), 3, 1, 0, 0])).err, ERR("CMD_INVALID_LENGTH"), "3-byte integer");
         assert.equal((await m.call(0x52, [1, ...name("NoSuchResource"), 1, 1])).err, ERR("CMD_FAILURE"), "unknown integer resource through the integer path");
         assert.equal((await m.call(0x52, [0, ...name("NoSuchResource"), 1, 0x31])).err, ERR("OBJECT_MISSING"), "unknown resource through the string path");
+        assert.equal((await m.call(0x52, [1, ...name("SoundDeviceName"), 1, 0x31])).err, ERR("CMD_FAILURE"), "an integer value for a string resource (resources.c:557-567)");
         assert.equal((await m.call(0x52, [0, ...name("JAMAction"), 1, 0x31])).err, 0, "string value for an integer resource");
         assert.equal((await m.call(0x51, name("JAMAction"))).body.readUInt32LE(2), 1);
         // MON-130: strtol with base 0, the whole text must be a number
@@ -658,7 +708,7 @@ viceKnowledgeTest([
           assert.ok(!frameTypes(m, mark).slice(2).includes(0x62), `no Stopped event after a PRG autostart: the monitor is not entered by itself (frames since the call: ${m.frames.slice(mark).map((f) => f.type.toString(16)+"/"+f.id.toString(16)+"/"+f.body.toString("hex").slice(0, 8)).join(" ")})`);
           const border = (await m.call(0x01, memGet(0xd020, 0xd020))).body[2];
           assert.equal(border & 0x0f, 5, "the program ran and set the border colour");
-          assert.notDeepEqual([...(await m.call(0x01, memGet(0xc100, 0xc103))).body.subarray(2)], marker, "MON-140: the autostart power-cycled the machine, so RAM is not as it was");
+          assert.notEqual(JSON.stringify([...(await m.call(0x01, memGet(0xc100, 0xc103))).body.subarray(2)]), JSON.stringify(marker), "MON-140: the autostart power-cycled the machine, so RAM is not as it was");
           assert.equal((await m.call(0xdd, [1, ...u16(0), 4, ...text("/nop")])).err, ERR("CMD_FAILURE"), "a file that cannot be autostarted");
         } finally {
           fs.rmSync(dir, { recursive: true, force: true });

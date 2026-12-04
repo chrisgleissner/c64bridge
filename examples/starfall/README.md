@@ -49,7 +49,7 @@ The build needs no external tool. It writes `build/starfall.prg` (8.6 KB; start 
 | `screen_b` | `$3000-$33FF` | 0 (run time) | second screen of the star field | <!-- A:GDEV-657 -->
 | `charset` | `$3800-$3FFF` | 0 (run time) | character set with the star glyphs | <!-- A:GDEV-657 -->
 
-Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 210 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sound` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`; the interrupts use none of it, and the music player saves and restores `$FB-$FE`. <!-- A:GDEV-658 -->
+Not in the PRG: screen A at `$0400`, screen B at `$3000`, the character set at `$3800` (start-up copies the ROM characters 0-63 there and adds the star glyphs 64-71 at `$3A00`), the crash record at `$CFF0`. The code segment has 210 bytes free before the music at `$1900`; more code needs the music moved up (rebuild `music/starfall.inc` with `c64_sound` `compile`, `output: "game"`, a new `origin` and `assembler: "acme"`, then change the segments). VIC bank 0; the sprite shapes are below `$1000`, outside the character ROM image at `$1000-$1FFF`. The main program uses zero page `$F5-$FA`, which the KERNAL keyboard scan would also use (`$F5/$F6` is its decode pointer); that is safe here only because the CIA interrupts are off and no keyboard scan runs. The interrupts use none of it, and the music player saves and restores `$FB-$FE`. <!-- A:GDEV-658 -->
 
 ## Raster plan
 
@@ -63,7 +63,7 @@ Three raster interrupts per frame, chained through the KERNAL vector `$0314`; ea
 
 - Each interrupt first acknowledges the raster interrupt (`$D019`), clears the decimal flag with `CLD` (the score code runs with `SED`, and the KERNAL entry does not clear it), and programs the next line and vector. Then it does its work. An interrupt that runs late therefore delays the next one instead of losing it. <!-- A:GDEV-660 -->
 - All three lines are below 256, so bit 7 of `$D011` stays 0, and all exist on PAL (312 lines) and NTSC (263 or 262 lines). <!-- A:GDEV-661 -->
-- Zones: an object with Y up to 108 is in zone 1, an object with Y 136 or more is in zone 2. Every sprite shape uses only its first 12 lines; lines 13 to 21 of each 64-byte shape block are empty (`main.asm`, segment `sprites`). A sprite at Y 108 keeps its DMA on until cycle 16 of line 129 (Y + 21, the rule of `c64://gamedev/techniques` section 2), so its registers are rewritten at line 121 while DMA is still on. This is safe only because the lines of the old shape that are still fetched after line 121 are empty and the new pointer's remaining lines show nothing. A shape with content below its line 12 would break this reuse. An object with Y 109-135 is invisible but active: it moves and collides; the barrier on screen rows 9 and 10 covers that band. <!-- A:GDEV-662 -->
+- Zones: an object with Y up to 108 is in zone 1, an object with Y 136 or more is in zone 2. Every sprite shape uses only its first 12 lines; lines 13 to 21 of each 64-byte shape block are empty (`main.asm`, segment `sprites`). A sprite at Y 108 keeps its DMA on until cycle 16 of line 129 (Y + 21, the rule of `c64://gamedev/techniques` section 2), so its registers are rewritten at line 121 while DMA is still on. This is safe only because the lines of the old shape that are still fetched after line 121 are empty and the new pointer's remaining lines show nothing. A shape with content below its line 12 would break this reuse. An object with Y 109-135 is invisible but active: it moves and collides; the barrier on screen rows 9 and 10 (lines 123-138) covers only part of the band: a sprite with Y 109-135 would show in lines 110-147, and the barrier covers 16 of those 38 lines. <!-- A:GDEV-662 -->
 - A zone holds at most 8 sprites. `build_zones` fills the zones from object 15 down to object 0, so the enemies (objects 6-11) get a sprite before the bombs (4-5) and bullets (1-3). The player is object 0. <!-- A:GDEV-663 -->
 - The sprite loads are unrolled, with no loop, so they are short.
 - No register changes in the middle of a line, so the interrupts need no stable-raster code. The measured entry jitter is 7 to 9 cycles. <!-- A:GDEV-664 -->
@@ -84,7 +84,7 @@ The star field: each star is a character 64-71 whose single dot moves down one p
 ## Test hook, crash record, watchdog
 
 - `th_tick` runs once per frame in `irq_c`, after `irq_c` has programmed the next interrupt (`irq_a` at line 30, far from line 251 as the test hook requires). `th_poll` reads `$DC00`/`$DC01`, or the input tape when the host sets `th_mode`. The game reads only `th_joy`. Start-up writes `$FF` to `$DC00`, so no keyboard column is pulled low while the joystick is read. <!-- A:GDEV-668 -->
-- When a host halts the game at `th_halt` (exact mode on hardware), `th_tick` spins inside `irq_c`; after the release it waits for the raster line of the halt and acknowledges the raster interrupt that latched meanwhile, so the chain goes on with `irq_a`. <!-- A:GDEV-669 -->
+- When a host halts the game at `th_halt` (exact mode on hardware, not run on a device), `th_tick` spins inside `irq_c`; after the release it waits for the raster line of the halt and acknowledges the raster interrupt that latched meanwhile, so the chain goes on with `irq_a`. <!-- A:GDEV-669 -->
 - `$0316` (BRK) and `$0318` (NMI) point to the crash handlers, which start with `CLD`. The RESTORE key causes an NMI, <!-- A:GDEV-670 --> so it stops the game with reason 2. <!-- A:GDEV-706 -->
 - Watchdog: the main loop increments `cr_heartbeat` once per frame. When `irq_c` sees no change for 100 frames, it writes reason 3 with the interrupted PC and halts. <!-- A:GDEV-671 -->
 - Start-up does not write the test-hook variables (`th_frame`, `th_mode`, `th_joy`, ...): in exact mode the host sets them after loading the program and before starting it. <!-- A:GDEV-672 -->
@@ -104,7 +104,7 @@ Run each timeline with frame clock `{ label: "frame_tick" }` and `program: { pro
 
 Every scenario except the picture-hash ones also asserts `race_count` = 0. The scenarios use the labels `frame_tick`, `state`, `lives`, `level`, `ox_lo`, `ox_hi`, `bullet1`, `n1`, `n2`, `front`, `sc1`, `cr_stall` and `race_count`. Screen text is compared in lower case: the character set at `$3800` sets bit 1 of `$D018`, which `screenText` reads as the lower-case set. <!-- A:GDEV-676 -->
 
-Results on VICE 3.10 (`x64sc`), PAL and NTSC: all pass. Changes checked to make them fail: with `th_poll` reading `#$FF` instead of `$DC00`, `play` fails at frame 30 (state 0, title text still shown); with a `BRK` before `new_wave`, `soak` fails at frame 370 because the frame clock stops; with `build_zones` after the game logic, `soak` on NTSC fails on `race_count` (44 at frame 1000). <!-- A:GDEV-677 -->
+Results on VICE 3.10 (`x64sc`), PAL and NTSC: all six scenarios pass in the run of 2026-12-04 (`test/gd2Exemplar.test.mjs` with `VICE_TEST_TARGET=vice`, which CI does not run). The following mutation results are from the author's run of 2026-12-01 and were not repeated: changes checked to make the scenarios fail: with `th_poll` reading `#$FF` instead of `$DC00`, `play` fails at frame 30 (state 0, title text still shown); with a `BRK` before `new_wave`, `soak` fails at frame 370 because the frame clock stops; with `build_zones` after the game logic, `soak` on NTSC fails on `race_count` (44 at frame 1000). <!-- A:GDEV-677 -->
 
 ## Measured raster headroom
 
@@ -118,7 +118,7 @@ Results on VICE 3.10 (`x64sc`), PAL and NTSC: all pass. Changes checked to make 
 | `irq_c` | 566 | 566 | 260.7 / 260.4 | line 30 of the next frame | 81 / 33 lines | <!-- A:GDEV-678 -->
 | main loop to `zones_done` (`build_zones`) | 865 | 865 | 274.4 / 10.7 of the next frame (273.7 counted from the start of the frame with `irq_c`) | line 30 of the next frame | 68 / 19 lines | <!-- A:GDEV-678 -->
 | main loop to `logic_done` | 1,717 | 1,717 | | next `irq_c` | | <!-- A:GDEV-678 -->
-| main loop, frame with a shift part (wall time with `irq_a` and `irq_b`) | 9,951 | 12,845 | | next `irq_c` | about 9,100 / 3,600 cycles | <!-- A:GDEV-678 -->
+| main loop, frame with a shift part (wall time with `irq_a` and `irq_b`) | 9,951 | 12,845 | | next `irq_c` | about 9,100 / 3,700 cycles | <!-- A:GDEV-678 -->
 
 The music player's worst case measured by SIDWave is 2,258 cycles per call; its estimated upper bound is 3,595. With the music in `irq_b`, even the upper bound ends near line 187 on PAL and 185 on NTSC, well before line 251. <!-- A:GDEV-679 -->
 
@@ -127,4 +127,4 @@ The music player's worst case measured by SIDWave is 2,258 cycles per call; its 
 - The tightest deadline is the zone 2 load (about 6.5 lines). <!-- A:GDEV-680 -->
 - A zone with more than 8 objects drops the lowest-numbered ones for that frame. <!-- A:GDEV-681 -->
 - The sprites show the input one frame after the game state (see Frame loop).
-- Scenario runs are not verified in this audit; exact-mode runs on the U64 are pending. <!-- A:GDEV-682 -->
+- The VICE scenario runs are described under Scenarios; no exact-mode run exists on a U64 or C64U yet (not verified). <!-- A:GDEV-682 -->
