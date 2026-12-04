@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { BACKENDS, HIL_HOME, REPO, Session, USED_ARGS, WORK_ROOT, parseCompat } from "./session.mjs";
 import * as lib from "./lib.mjs";
 import { writeReport } from "./report.mjs";
-import { checkU2Rig, enterU2Rig, leaveU2Rig } from "./u2rig.mjs";
+import { checkU2Rig, enterU2Rig, leaveU2Rig, rigAdapter } from "./u2rig.mjs";
 import { ultimateBackend } from "./knowledge/device.mjs";
 
 const argv = process.argv.slice(2);
@@ -58,42 +58,13 @@ function withTimeout(p, ms, label) {
 async function runBackend(backend, cases, report) {
   const res = (report.backends[backend] = { label: BACKENDS[backend].label, results: {}, notes: [] });
   const started = Date.now();
-  const session = await new Session(backend, { viceMonitorPort: VICE_PORT }).start();
+  const extraEnv = backend === "u2" ? { U2_HOST: BACKENDS.u2.host, U2_PORT: "80" } : undefined;
+  const session = await new Session(backend, { viceMonitorPort: VICE_PORT, extraEnv }).start();
   // Rig prerequisite for the U2 (it sits in the C64U's cartridge port): with "Cartridge Preference" = Auto the C64U is reported
   // to keep the internal bus, so that the U2's DMA load fails (TOOL-009, reported in PR 261, not verified: this harness has no
   // run with Auto). u2rig.mjs sets it to External at runtime (not saved to flash) and puts it back afterwards.
   let rig;
   try {
-    if (backend === "u2") {
-      const host = await new Session("c64u", { viceMonitorPort: VICE_PORT + 5 }).start();
-      const snap = path.join(HIL_HOME, "snapshots", `c64u-run${runNo}-u2rig.json`);
-      fs.mkdirSync(path.dirname(snap), { recursive: true });
-      const must = async (args) => { const r = await host.call("c64_config", args); if (!r.ok) throw new Error(r.text.slice(0, 200)); return r; };
-      const adapter = {
-        async get(category, item) { const g = await must({ op: "get", category, item }); return g.data?.value?.[category]?.[item]?.current ?? g.data?.value?.[item]?.current; },
-        async set(category, item, value) { await must({ op: "set", category, item, value }); },
-        async snapshot() { await must({ op: "snapshot", path: snap }); return snap; },
-        async diff(p) {
-          const d = await must({ op: "diff", path: p });
-          if (!d.data?.diff || typeof d.data.diff !== "object") throw new Error(`no diff in ${JSON.stringify(d.data ?? d.text).slice(0, 200)}`);
-          return [...Object.entries(d.data.diff).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), ...(d.data.unreadableCategories ?? []).map((c) => `${c}: unreadable`)];
-        },
-      };
-      try {
-        const state = await enterU2Rig(adapter);
-        rig = { host, adapter, state };
-        if (state.setError) throw new Error(`U2 rig: could not set Cartridge Preference to External on the C64U: ${state.setError}`);
-        const cartridge = await ultimateBackend("u2", { host: BACKENDS.u2.host, password: process.env.U2_PASSWORD });
-        try { await checkU2Rig(cartridge, { workDir: WORK_ROOT, artifactDir: HIL_HOME }); }
-        finally { await cartridge.close(); }
-        res.notes.push(`U2 rig: C64U Cartridge Preference External for this run (was ${state.original}); restored at the end`);
-      } catch (e) {
-        res.notes.push(`U2 rig: ${e.message}`);
-        res.results["(harness).u2-rig-preflight"] = { status: "fail", kind: "case", detail: `U2 rig not set up: ${e.message}`.slice(0, 400) };
-        if (!rig) await host.close();
-        return;
-      }
-    }
     const ops = session.operations();
     // Every argument of every operation this backend supports, for the argument coverage check of the gate.
     res.allArgs = [];
@@ -131,6 +102,26 @@ async function runBackend(backend, cases, report) {
     }
     for (const key of Object.keys(cases)) if (!key.startsWith("(") && !ops.has(key) && !only?.length) res.notes.push(`stale case ${key}: operation no longer exists`);
     if (coverageOnly) return;
+
+    if (backend === "u2") {
+      let cartridge, host;
+      try {
+        cartridge = await ultimateBackend("u2", { host: BACKENDS.u2.host, password: process.env.U2_PASSWORD });
+        host = await ultimateBackend("c64u", { host: BACKENDS.c64u.host, password: process.env.C64U_PASSWORD });
+        const adapter = rigAdapter(host);
+        const state = await enterU2Rig(adapter);
+        rig = { host, adapter, state };
+        if (state.setError) throw new Error(state.setError);
+        await checkU2Rig(cartridge, { workDir: work, artifactDir: HIL_HOME });
+        res.notes.push(`U2 rig: verified command-interface isolation with C64U Cartridge Preference External (was ${state.original})`);
+      } catch (e) {
+        res.results["(harness).u2-rig-preflight"] = { status: "fail", kind: "case", detail: e.message.slice(0, 400) };
+        if (!rig) await host?.close();
+        return;
+      } finally {
+        await cartridge?.close();
+      }
+    }
 
     const shared = {};
     const ctx = makeCtx(session, backend, work, shared);

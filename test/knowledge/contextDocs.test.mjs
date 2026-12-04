@@ -144,9 +144,14 @@ knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=fals
     reset(saved);
   }
   assert.match(read("src/device.ts"), /this\.visible = visibleEnv \?\? configuredBoolean\(config\.visible\) \?\? true;/); // VICE_VISIBLE, then the key `visible`
-  const text = read("data/context/bootstrap.md") + read("data/context/fast-paths.md");
-  assert.match(text, /`DISABLE_XVFB=1` suppresses Xvfb in the last two cases, but not with `FORCE_XVFB=1`/);
-  assert.match(text, /or the configuration key `visible` set to false/);
+  assert.match(read("src/vice/process.ts"), /const useHeadless = options\.headless === true \|\| process\.env\.VICE_HEADLESS === "1";/);
+  for (const file of ["data/context/bootstrap.md", "data/context/fast-paths.md"]) {
+    const display = read(file).split("\n").find((line) => line.includes("A:TOOL-099")) ?? "";
+    assert.match(display, /`VICE_HEADLESS=1` bypasses the display choice/);
+    assert.match(display, /`FORCE_XVFB=1` takes precedence, even over `DISABLE_XVFB=1`/);
+    assert.match(display, /`VICE_VISIBLE` environment variable overrides the profile’s `visible` setting/);
+    assert.match(display, /effective visibility is false or there is no graphical session, VICE uses Xvfb unless `DISABLE_XVFB=1`/);
+  }
 });
 
 // Routing oracle: the "Skill Routing" list of the C64 agent, .github/agents/c64.agent.md (intent -> skill). The expected

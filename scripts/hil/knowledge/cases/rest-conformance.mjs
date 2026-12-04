@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { REPO } from "../../session.mjs";
-import { HOSTS } from "../device.mjs";
+import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { makeScratch, removeScratch } from "../ftp.mjs";
 import { CREATED_FILES, REST_CASES, rawRequest, recordable, runRestCase } from "../../../../test/conformance/rest-cases.mjs";
 
@@ -122,6 +122,31 @@ const ASSERTION_CHECKS = [
     } },
 ];
 
+// Changing LORAM can hide BASIC ROM. Keep the CPU in RAM with interrupts disabled during the external writes.
+const CPU_PORT_READY = 0xcfff;
+const cpuPortIdle = `${BASIC_STUB}
+start: sei
+ lda #$7f
+ sta $dd0d
+ lda $dd0d
+ lda #$a5
+ sta $cfff
+idle: jmp idle
+`;
+
+async function runDefinition(ctx, host, def) {
+  const run = () => runRestCase(`http://${host}`, def);
+  if (!def.id.startsWith("writemem-cpu-port")) return run();
+  try {
+    await ctx.writemem(CPU_PORT_READY, [0]);
+    await ctx.runPrg(cpuPortIdle);
+    await ctx.waitByte(CPU_PORT_READY, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
+    return await run();
+  } finally {
+    await ctx.reset();
+  }
+}
+
 /** Hash the exact definitions that produced this fixture, including the case-local requests. */
 export function restInputsSha256(inputs = [
   fs.readFileSync(new URL(import.meta.url)),
@@ -157,7 +182,7 @@ export default {
     try {
       for (const def of REST_CASES) {
         let res;
-        try { res = await runRestCase(`http://${host}`, def); }
+        try { res = await runDefinition(ctx, host, def); }
         catch (e) { ctx.check(def.id, false, `request failed: ${e.message}`); continue; }
         cases[def.id] = recordable(res);
         if (def.check) {

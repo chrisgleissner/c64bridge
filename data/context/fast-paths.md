@@ -11,7 +11,7 @@ Use these routing shortcuts when the user wants a quick visible or audible resul
 
 - Route a one-line text greeting or smoke test on the active backend, with no screenshot or verification wanted, to `.github/skills/hello-world/SKILL.md`. <!-- A:MEM-116 -->
 - The single-backend VICE greeting skips screenshot and verification only when `VICE_VISIBLE` is not `0`, `false` or `no` and `FORCE_XVFB` is not `1`, `true` or `yes`; other spellings such as `off` are not recognised there although the VICE launcher reads `off` as false, and `FORCE_XVFB=true` counts there but starts no Xvfb (the launcher accepts only `1`). The configuration key `visible` and a missing display are not considered there, so in those cases VICE can run without a visible window; pass `verify: true` and `captureScreenshot: true`. The path is not taken either when the call has a `verify`, `captureScreenshot` or `outputPath` key, whatever its value (`verify: false` included). <!-- A:MEM-047 -->
-- `VICE_HEADLESS=1` bypasses the display choice. Otherwise `FORCE_XVFB=1` takes precedence, even over `DISABLE_XVFB=1`. The `VICE_VISIBLE` environment variable overrides the profile’s `visible` setting. An invisible profile or no graphical session selects Xvfb unless `DISABLE_XVFB=1`. <!-- A:TOOL-099 -->
+- `VICE_HEADLESS=1` bypasses the display choice. Otherwise `FORCE_XVFB=1` takes precedence, even over `DISABLE_XVFB=1`. The `VICE_VISIBLE` environment variable overrides the profile’s `visible` setting. If effective visibility is false or there is no graphical session, VICE uses Xvfb unless `DISABLE_XVFB=1`. <!-- A:TOOL-099 -->
 
 ## Backend-Pinned BASIC Fast Path
 

@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { MOCK_FIRMWARE_PROFILES, startMockC64Server } from "../scripts/mockC64Server.mjs";
-import { REST_CASES, recordable, runRestCase } from "./conformance/rest-cases.mjs";
+import { REST_CASES, rawRequest, recordable, runRestCase } from "./conformance/rest-cases.mjs";
 
 // Replays the shared REST definitions (test/conformance/rest-cases.mjs) against the mock and compares the answers with
 // the responses recorded on devices (test/fixtures/knowledge/rest/<target>-<firmware>.json, written by
@@ -23,9 +23,12 @@ const fixtures = fs.readdirSync(FIXTURE_DIR)
 
 // Definitions added after a recording was made, which the device of that recording has not answered yet. Each entry
 // is a case missing from the fixture, with a reason; the coverage test below fails for any other missing case, and for
-// an entry that the fixture has recorded since (review cycle 5, m5). Empty: every fixture records every definition
-// (the U64 fixture since the recording of 2026-12-04, review cycle 6 finding 1).
-const NOT_RECORDED = {};
+// an entry that the fixture has recorded since (review cycle 5, m5).
+const NEW_PROBES = {
+  "configs-wake-on-wifi": "Added after the fixture was recorded (knowledge coverage review H2).",
+  "writemem-cpu-port-visibility": "Added after the fixture was recorded (knowledge coverage review H3).",
+};
+const NOT_RECORDED = { "c64u-1.2.1.json": NEW_PROBES, "u64-ea0ec543.json": NEW_PROBES };
 
 /** Coverage problems of one fixture: definitions neither recorded, excluded nor listed in `notRecorded`, and
  * `notRecorded` entries that are recorded, name no definition or give no reason. */
@@ -50,17 +53,18 @@ test("the coverage check reports a missing recording and a stale NOT_RECORDED en
   const fx = fixtures.find((f) => f.file === "u64-ea0ec543.json");
   assert.ok(fx, "u64 fixture missing");
   // A fixture copy that lacks one recorded definition, without an exclusion or an entry: reported.
+  const known = NOT_RECORDED[fx.file];
   const missing = structuredClone(fx);
   delete missing.cases["configs-wildcard-item"];
-  assert.deepEqual(coverageProblems(missing, {}), ["u64-ea0ec543.json: configs-wildcard-item has no recording, exclusion or NOT_RECORDED entry"]);
+  assert.deepEqual(coverageProblems(missing, known), ["u64-ea0ec543.json: configs-wildcard-item has no recording, exclusion or NOT_RECORDED entry"]);
   // The same copy with an entry and a reason: accepted.
-  assert.deepEqual(coverageProblems(missing, { "configs-wildcard-item": "not answered by the device of this recording yet" }), []);
+  assert.deepEqual(coverageProblems(missing, { ...known, "configs-wildcard-item": "not answered by the device of this recording yet" }), []);
   // An entry for a definition that the fixture records: reported as stale (the failure of review cycle 6 finding 1).
-  assert.deepEqual(coverageProblems(fx, { "configs-wildcard-item": "not answered by the device of this recording yet" }),
+  assert.deepEqual(coverageProblems(fx, { ...known, "configs-wildcard-item": "not answered by the device of this recording yet" }),
     ["u64-ea0ec543.json: configs-wildcard-item is recorded now; remove its NOT_RECORDED entry"]);
   // An entry without a reason, and one that names no definition: reported.
-  assert.equal(coverageProblems(missing, { "configs-wildcard-item": "" }).length, 1);
-  assert.equal(coverageProblems(fx, { "no-such-case": "a reason that is long enough to count" }).length, 1);
+  assert.equal(coverageProblems(missing, { ...known, "configs-wildcard-item": "" }).length, 1);
+  assert.equal(coverageProblems(fx, { ...known, "no-such-case": "a reason that is long enough to count" }).length, 1);
 });
 
 test("REST fixtures: every recorded case exists in the shared definitions and every exclusion has a reason", () => {
@@ -264,4 +268,39 @@ test("REST fixtures: each device recording is the recording of a passing rest-co
   }
   // Negative case: a recording time without a row (a --no-ledger re-recording) is reported.
   assert.equal(recordingRow({ ...fixtures[0], recorded: "2026-12-04T12:16:56Z" }, rows), undefined);
+});
+
+test("wake configuration and CPU port visibility have explicit REST probes", async (t) => {
+  const mock = await startMockC64Server({ profile: "u64-ea0ec543" });
+  t.after(() => mock.close());
+  const wake = REST_CASES.find((def) => def.id === "configs-wake-on-wifi");
+  const port = REST_CASES.find((def) => def.id === "writemem-cpu-port-visibility");
+  assert.ok(wake && port);
+  const [wakeResult] = await runRestCase(mock.baseUrl, wake);
+  assert.equal(wakeResult.status, 200);
+  assert.deepEqual(wakeResult.body.json["U64 Specific Settings"], {});
+  const result = recordable(await runRestCase(mock.baseUrl, port));
+  const readback = (address) => result.filter((step) => step.request.path.includes(`address=${address}&length=`));
+  assert.equal(readback("A000").length, 2);
+  const portReads = readback("0000");
+  assert.equal(portReads.length, 3);
+  assert.equal(portReads[2].hex, portReads[0].hex);
+  assert.equal(portReads[1].hex.slice(2), (parseInt(portReads[0].hex.slice(2), 16) ^ 1).toString(16).padStart(2, "0"));
+  const restored = await rawRequest(mock.baseUrl, "GET", "/v1/machine:readmem?address=0000&length=2");
+  assert.equal(restored.bytes.toString("hex"), portReads[0].hex);
+});
+
+test("a failed observation after writing the CPU port still restores it", async (t) => {
+  const mock = await startMockC64Server({ profile: "u64-ea0ec543" });
+  t.after(() => mock.close());
+  const read = () => rawRequest(mock.baseUrl, "GET", "/v1/machine:readmem?address=0000&length=2");
+  const original = (await read()).bytes;
+  const probe = REST_CASES.find((def) => def.id === "writemem-cpu-port-visibility");
+  assert.ok(probe);
+  const interrupted = {
+    ...probe,
+    steps: [...probe.steps.slice(0, 3), { method: "GET", path: () => { throw new Error("observation interrupted"); } }],
+  };
+  await assert.rejects(runRestCase(mock.baseUrl, interrupted), /observation interrupted/);
+  assert.deepEqual((await read()).bytes, original);
 });

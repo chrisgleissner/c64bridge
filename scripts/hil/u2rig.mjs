@@ -30,6 +30,8 @@ export async function enterU2Rig(host) {
   try {
     rig.changed = true;
     await host.set(category, item, value);
+    const configured = await host.get(category, item);
+    if (configured !== value) throw new Error(`expected ${item} ${value}, got ${JSON.stringify(configured)}`);
     if (host.reset) await host.reset();
   } catch (e) { rig.setError = String(e?.message ?? e); }
   return rig;
@@ -55,6 +57,27 @@ export async function leaveU2Rig(host, rig) {
   return { clean: !problems.length && !diff.length, diff, problems };
 }
 
+
+export function diffSnapshots(a, b) {
+  const d = [];
+  for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    for (const k of new Set([...Object.keys(a[c] ?? {}), ...Object.keys(b[c] ?? {})])) {
+      if (JSON.stringify(a[c]?.[k]) !== JSON.stringify(b[c]?.[k])) d.push(`${c}/${k}: ${JSON.stringify(a[c]?.[k])} -> ${JSON.stringify(b[c]?.[k])}`);
+    }
+  }
+  return d;
+}
+
+/** Adapt the verified C64U backend to the rig configuration lifecycle. */
+export function rigAdapter(hostBe) {
+  return {
+    get: (category, item) => hostBe.configGet(category, item),
+    set: (category, item, value) => hostBe.configPut(category, item, value),
+    reset: () => hostBe.reset(),
+    snapshot: () => hostBe.snapshot(),
+    diff: async (snap) => diffSnapshots(snap, await hostBe.snapshot()),
+  };
+}
 
 const UCI = "Command Interface";
 const DONE = 0xcfff;
@@ -83,18 +106,24 @@ export async function verifyU2Rig(ctx) {
     if (bytes.length !== length) throw new Error(`U2 rig: short command-interface probe read (${bytes.length}/${length})`);
     return bytes;
   };
+  const setInterface = async (value) => {
+    const current = await ctx.configGet(category, UCI);
+    if (current !== value) await ctx.configSet(category, UCI, value);
+    const observed = await ctx.configGet(category, UCI);
+    if (observed !== value) throw new Error(`U2 rig: expected ${value} for ${UCI}, got ${JSON.stringify(observed)}`);
+  };
   try {
-    await ctx.configSet(category, UCI, "Disabled");
+    await setInterface("Disabled");
     const [disabled] = await probe(uciProgram([], { stub: BASIC_STUB, recover: false, pre: detectDisabled }), 1);
     if (disabled !== 0) throw new Error("U2 rig: another command interface answers with the U2 disabled");
 
-    await ctx.configSet(category, UCI, "Enabled");
+    await setInterface("Enabled");
     const slot = parseSlot(await probe(uciProgram([[0x04, 0x28, 0]], { stub: BASIC_STUB, recover: true }), 128));
     if (slot.timeout || !slot.status.startsWith("00") || productTarget(slot.resp) !== "u2") {
       throw new Error(`U2 rig: GET_HWINFO did not identify the cartridge (${JSON.stringify({ response: slot.resp, status: slot.status, timeout: slot.timeout })})`);
     }
   } finally {
-    await ctx.configSet(category, UCI, original);
+    await setInterface(original);
   }
 }
 

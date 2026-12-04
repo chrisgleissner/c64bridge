@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { parseTsv } from "../../knowledge.mjs";
-import { checkU2Rig, enterU2Rig, leaveU2Rig } from "../u2rig.mjs";
+import { checkU2Rig, diffSnapshots, enterU2Rig, leaveU2Rig, rigAdapter } from "../u2rig.mjs";
 import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
 import { computeVerdicts, idsWithoutCheck, settleVerdicts } from "./verdicts.mjs";
 
@@ -230,27 +230,6 @@ export function underLock(target, { lockDir = LOCK_DIR, child, stdio = "inherit"
   const r = spawnSync(cmd, rest, { stdio, env: { ...process.env, HIL_KNOWLEDGE_LOCK: target } });
   if (r.status === 75) { console.error(`${locks.join(" or ")} is held by another session; ${target} not used.`); return 75; }
   return r.status ?? 1;
-}
-
-function diffSnapshots(a, b) {
-  const d = [];
-  for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    for (const k of new Set([...Object.keys(a[c] ?? {}), ...Object.keys(b[c] ?? {})])) {
-      if (JSON.stringify(a[c]?.[k]) !== JSON.stringify(b[c]?.[k])) d.push(`${c}/${k}: ${JSON.stringify(a[c]?.[k])} -> ${JSON.stringify(b[c]?.[k])}`);
-    }
-  }
-  return d;
-}
-
-/** Adapter of ../u2rig.mjs over the backend of the C64U that holds the U2 (configuration through REST, never flash). */
-export function rigAdapter(hostBe) {
-  return {
-    get: (category, item) => hostBe.configGet(category, item),
-    set: (category, item, value) => hostBe.configPut(category, item, value),
-    reset: () => hostBe.reset(),
-    snapshot: () => hostBe.snapshot(),
-    diff: async (snap) => diffSnapshots(snap, await hostBe.snapshot()),
-  };
 }
 
 /**

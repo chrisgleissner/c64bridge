@@ -249,3 +249,18 @@ test("u2 rig preflight rejects another command interface answering with the U2 d
   await assert.rejects(verifyU2Rig(adapter), /another command interface/);
   assert.equal(commandInterface, "Enabled", "restore the U2 setting after a failed preflight");
 });
+
+test("u2 rig preflight stops before loading a program if configuration writes are ignored", async () => {
+  const { verifyU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  let loads = 0;
+  const adapter = {
+    configGet: async () => "Enabled",
+    configSet: async () => {},
+    writemem: async () => {},
+    runPrg: async () => { loads++; },
+    waitByte: async () => 0xa5,
+    readmem: async () => Uint8Array.of(0xc9),
+  };
+  await assert.rejects(verifyU2Rig(adapter), /expected Disabled/);
+  assert.equal(loads, 0);
+});
