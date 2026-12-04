@@ -39,8 +39,8 @@ async function withPrinter(c, fn) {
 
 /** The printer ops generate a BASIC job: the tool reports its bounded device check, and the screen must show no error. */
 async function noPrinterError(c, r) {
-  if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", J(r.val).slice(0, 300));
   await waitForPrinterJob(c, "printer job");
+  if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", J(r.val).slice(0, 300));
 }
 
 async function drives(c) {
