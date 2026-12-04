@@ -5,7 +5,7 @@
 // can use a stream somebody else already started without redirecting it.
 import { Buffer } from "node:buffer";
 import { createSocket } from "node:dgram";
-import { VideoFrameAssembler, parseVideoPacket, type CapturedFrame } from "./streamCapture.js";
+import { VideoFrameAssembler, enlargeReceiveBuffer, parseVideoPacket, type CapturedFrame } from "./streamCapture.js";
 
 export const DEFAULT_VIDEO_GROUP = "239.0.1.64";
 export const DEFAULT_VIDEO_PORT = 11000;
@@ -64,6 +64,7 @@ export const openMulticastSource: OpenDatagramSource = async (request) => {
         resolve();
       });
     });
+    enlargeReceiveBuffer(socket);
     socket.addMembership(request.group, request.interfaceAddress);
   } catch (error) {
     try { socket.close(); } catch { /* already closed */ }
@@ -93,6 +94,7 @@ export function openUnicastSource(bindAddress: string, onBound: (port: number) =
       try { socket.close(); } catch { /* already closed */ }
       throw error;
     }
+    enlargeReceiveBuffer(socket);
     onBound(socket.address().port);
     return { close: () => { try { socket.close(); } catch { /* already closed */ } } };
   };

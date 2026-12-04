@@ -334,3 +334,31 @@ function unpack4BitPixelsToRow(
     }
   }
 }
+
+/**
+ * Receive buffer requested for a socket that takes the video or audio stream. The stream is about
+ * 3,400 packets per second, so the Linux default (net.core.rmem_default, often 208 KiB to 2 MiB)
+ * holds well under a second of it. A host that is busy for longer than that (a test run, a nice'd
+ * server process) overflows the buffer, the kernel drops packets, and frames arrive incomplete or
+ * missing. The kernel caps the request at net.core.rmem_max, so a request above it is safe.
+ */
+export const STREAM_RECEIVE_BUFFER_BYTES = 16 * 1024 * 1024;
+
+export interface ReceiveBufferSocket {
+  getRecvBufferSize(): number;
+  setRecvBufferSize(size: number): void;
+}
+
+/**
+ * Raises the receive buffer of a bound datagram socket to `STREAM_RECEIVE_BUFFER_BYTES`, never
+ * lowers it, and returns the size in effect. A failure leaves the default buffer in place.
+ */
+export function enlargeReceiveBuffer(socket: ReceiveBufferSocket, wanted: number = STREAM_RECEIVE_BUFFER_BYTES): number | null {
+  try {
+    const before = socket.getRecvBufferSize();
+    if (before < wanted) socket.setRecvBufferSize(wanted);
+    return socket.getRecvBufferSize();
+  } catch {
+    return null;
+  }
+}

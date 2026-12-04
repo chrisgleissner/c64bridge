@@ -79,6 +79,7 @@ import {
   parseAudioPacket,
   parseVideoPacket,
   type CapturedFrame,
+  enlargeReceiveBuffer,
 } from "./streamCapture.js";
 import {
   buildVicBitmapRegisters,
@@ -3101,6 +3102,7 @@ export class C64Client {
         resolve();
       });
     });
+    enlargeReceiveBuffer(socket);
   }
 
   private socketEndpoint(socket: Socket, bindAddress: string): string {
