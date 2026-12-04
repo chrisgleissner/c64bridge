@@ -38,7 +38,7 @@ Legend: 🟢 green light (full support or best option), 🟡 amber light (partia
 
 | Capability | VICE Binary Monitor | Ultimate REST API | Notes |
 | --- | --- | --- | --- |
-| Exit monitor | 🟢 `0xAA` Exit — releases control back to emulator loop. | 🟡 Not required. | Only `machine:pause` holds the CPU until `machine:resume`; every `readmem`/`writemem` request stalls it for the DMA (c64://ultimate/hardware). | <!-- A:MON-113 A:VICE-015 A:ULT-111 -->
+| Exit monitor | 🟢 `0xAA` Exit — releases control back to emulator loop. | 🟡 Not required. | Only `machine:pause` holds the CPU until `machine:resume`; every `readmem`/`writemem` request stalls it for the DMA (c64://ultimate/hardware). | <!-- A:MON-113 A:VICE-015 A:ULT-183 -->
 | Quit emulator/device | 🟡 `0xBB` Quit — terminates VICE. | 🟡 `PUT /v1/machine:poweroff` (Ultimate 64 family only), `PUT /v1/machine:reboot`. | Monitor quit terminates VICE. REST poweroff turns an Ultimate 64 off and cannot turn it on again; a cartridge answers `501`. REST reboot restarts the C64. | <!-- A:MON-114 A:VICE-016 -->
 | Reset | 🟢 `0xCC` Reset — `[reset_type]` (1 power cycle, 8–11 drive IDs; any other value a soft reset). | 🟢 `PUT /v1/machine:reset` (system), `PUT /v1/drives/{drive}:reset` (per-drive). | Monitor supports fine-grained drive resets via type codes; REST splits drive resets per endpoint. | <!-- A:MON-116 A:MON-117 A:VICE-017 -->
 | Pause/resume | 🟡 Resume controlled by exiting monitor; stop state signaled with `0x62/0x63`. | 🟢 `PUT /v1/machine:pause` / `PUT /v1/machine:resume`. | REST offers explicit pause control without entering a monitor. | <!-- A:MON-025 A:VICE-015 -->
@@ -81,5 +81,5 @@ Legend: 🟢 green light (full support or best option), 🟡 amber light (partia
 
 - The VICE Binary Monitor is the only interface that exposes low-level debugger primitives (breakpoints, register manipulation, single-stepping, single-frame display dumps, userport control). <!-- A:VICE-012 -->
 - The Ultimate REST API focuses on machine orchestration and firmware-level services (DMA loading, media playback, drive management, persistent configuration, streaming, keyboard and joystick injection through `machine:input`). The binary monitor has no equivalent for media playback, persistent configuration, drive image creation or streaming. <!-- A:VICE-025 A:VICE-023 A:VICE-027 A:VICE-019 A:VICE-014 -->
-- Memory access and reset operations overlap; however, the monitor supports banked address spaces and fine-grained CPU control, while the REST DMA endpoints operate on the flattened Ultimate memory view, stall the CPU for each request and offer coarse pause/resume semantics. <!-- A:MON-031 A:VICE-009 A:ULT-111 -->
+- Memory access and reset operations overlap; however, the monitor supports banked address spaces and fine-grained CPU control, while the REST DMA endpoints operate on the flattened Ultimate memory view, stall the CPU for each request and offer coarse pause/resume semantics. <!-- A:MON-031 A:VICE-009 A:ULT-183 -->
 - Integrations needing both precise debugging and system management typically combine the monitor for CPU/memory inspection with REST calls for device control and file management.

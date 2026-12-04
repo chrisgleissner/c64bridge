@@ -29,7 +29,7 @@ MEM-027	reference	c64	ref:MAP64:p.193-210 ; ref:6526-DS:data sheet	2026-12-03
 MEM-028	reference	c64,u2,u64,u64e2,c64u	ref:MAP64:p.211 ; ref:U-DOCS:UCI	2026-12-03	I/O1 and I/O2 ranges; UCI at $DF1C-$DF1F is registered as UCI-xxx
 MEM-029	test	c64,vice	src:VICE:src/c64/c64meminit.c:55-125 ; test:test/knowledge/memBanking.test.mjs	2026-12-03	region summary
 MEM-030	reference	c64	ref:MAP64:p.55-60	2026-12-03	
-MEM-031	reference	c64	rom:KERNAL-03:$FF48	2026-12-03	IRQ vector is in the KERNAL ROM; recommendation
+MEM-031	rom	c64	rom:KERNAL-03:$FF48	2026-12-03	IRQ vector is in the KERNAL ROM; recommendation
 MEM-032	reference	c64	ref:MAP64:p.55-60	2026-12-03	keyboard buffer $0277, count $C6
 MEM-034	test	c64,vice	rom:KERNAL-03:$FF48 ; rom:KERNAL-03:$EA7E ; test:test/knowledge/memBanking.test.mjs	2026-12-03	corrects the earlier RTI advice
 MEM-040	test	bridge	test:test/knowledge/contextDocs.test.mjs ; src:BRIDGE:mcp/tools.json:1-1	2026-12-03	

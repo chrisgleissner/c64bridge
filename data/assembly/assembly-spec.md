@@ -54,6 +54,7 @@ The copy of `P` pushed by an IRQ or NMI has `B`=0. <!-- A:CPU-005b -->
 - **Stack/Flags/Xfer:** `PHA/PLA`, `PHP/PLP`, `TAX/TAY/TXA/TYA`, `TSX/TXS`, `CLC/SEC/CLI/SEI/CLD/SED/CLV`, `NOP`. <!-- A:CPU-029 -->
 - **Decimal mode:** `SED` makes `ADC` and `SBC` work on packed BCD. The KERNAL reset code executes `CLD`, and the 6510 does not clear `D` when it takes an interrupt or `BRK`, so code that may run with `D=1` must execute `CLD` itself. <!-- A:CPU-013 -->
   In decimal mode `A` and `C` hold the BCD result. `Z` follows the binary sum. On the emulated NMOS 6510 (VICE 3.10) `N` and `V` are taken from the intermediate result after the low-nibble correction and before the high-nibble correction, so they can differ from the binary sum: `$79+$01` gives `A=$80`, `C=0`, `Z=0`, `N=1`, `V=1` (the binary sum `$7A` would give `N=0`, `V=0`), and `$99+$01` gives `A=$00`, `C=1`, `Z=0`, `N=1`, `V=0`. For `SBC` all flags follow the binary result. Behaviour of the Ultimate's CPU core in decimal mode is not verified. <!-- A:CPU-014 -->
+  Other opcodes also depend on `D` in VICE 3.10: `ARR` has its own decimal path (BCD correction of both nibbles, `C` from the high-nibble correction, `V` from the pre-correction result), and `RRA` and `ISC` use the decimal `ADC` and `SBC`. The semantics column of those rows in the opcode table below describes binary mode (`D=0`). <!-- A:CPU-014 -->
 
 ## EBNF (assembly source) <!-- A:CPU-020 -->
 

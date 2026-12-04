@@ -176,6 +176,14 @@ knowledgeTest(["BAS-006", "BAS-010", "BAS-011", "BAS-069", "BAS-070"], "variable
   assert.match(joined(await s.run("PRINT TIMER>=0")), /^-1$/m, "reading a name starting with TI returns the jiffy clock TI, not an error");
   assert.match(joined(await s.run("STATE=3")), /\?SYNTAX\s+ERROR/, "assigning to a name starting with ST is a syntax error");
   assert.match(joined(await s.run("PRINT STATE;START+ST")), /^\s0\s+0$/m, "reading such a name returns the ST status byte (0)");
+  // BAS-011: integer and ST-prefixed string names are ordinary variables, TI-prefixed string names alias TI$, other statement keywords run on the rest
+  assert.match(joined(await s.run("STATE%=3:PRINT STATE%")), /^\s3$/m, "integer names starting with ST are ordinary variables");
+  assert.match(joined(await s.run("TIME%=4:PRINT TIME%")), /^\s4$/m, "integer names starting with TI are ordinary variables");
+  assert.match(joined(await s.run("STATE$=\"A\":PRINT STATE$")), /^A$/m, "string names starting with ST are ordinary variables");
+  assert.match(joined(await s.run("TIMER$=\"120000\":PRINT LEFT$(TI$,4)")), /^1200$/m, "TIMER$ assigns TI$: the 6-character string sets the jiffy clock");
+  assert.match(joined(await s.run("TIMER$=\"1\"")), /\?ILLEGAL QUANTITY\s+ERROR/, "any other length is an illegal quantity");
+  assert.match(joined(await s.run("PRINTER=1")), /^\s0$/m, "PRINTER=1 is PRINT ER=1 and prints 0, without an error");
+  assert.match(joined(await s.run("PRINT 5:STOPWATCH=1:PRINT 6")), /\?SYNTAX\s+ERROR/, "STOPWATCH=1 is STOP then text: STOP returns when text follows, as END does");
   // BAS-069/070
   assert.match(joined(await s.run("PRINT INT(-3.7);INT(3.7)")), /-4\s+3/, "INT floors");
   assert.match(joined(await s.run("GO SUB 10")), /\?SYNTAX\s+ERROR/, "GO is accepted only before TO");

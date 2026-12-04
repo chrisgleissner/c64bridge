@@ -6,11 +6,9 @@
   "gitCommitHash": "ea0ec5432",
   "core": "1.50",
   "fpga": "126",
-  "recorded": "2026-12-04T11:08:22Z",
+  "recorded": "2026-12-04T11:38:15Z",
   "normaliser": "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
-  "exclusions": {
-    "configs-dotdot-category": "Recorded through fetch, which sent GET /v1/ instead of /v1/configs/%2E%2E; the recording does not show the U64 answer for category '..' (see note). Remove this exclusion after the U64 is re-recorded with the raw-socket runner."
-  },
+  "exclusions": {},
   "cases": {
     "info": [
       {

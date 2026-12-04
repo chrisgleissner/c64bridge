@@ -35,7 +35,7 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
    Pick a style from `c64://sound/examples` and read its score.
    Use `acid_line` for a resonant bass, `arp_ballad` for a lyrical PWM lead, `drum_and_bass` for a wavetable break kit at speed 2, `digi_groove` for samples, `metal_sync` for sync and ring, `chamber_waltz` for 3/4, and `title_fanfare` for brass. <!-- A:SWV-013 -->
    Use `stereo_echo` and `ultisid_orchestra` for multiple SIDs. <!-- A:SWV-014 -->
-   `wall_of_sid` needs `configure: true` and a fitted socket SID. <!-- A:SWV-015 -->
+   `wall_of_sid` has nine SIDs: it needs an Ultimate, `configure: true` and a fitted socket SID, and does not play on VICE. <!-- A:SWV-015 -->
    Use the `drums` pattern with `lib:kick`, `lib:snare` and `lib:hat` for breaks. Share that voice with `lib:filter_bass` in grooves. Use `lib:chip_arp_major` or `lib:chip_arp_minor` for harmony on one voice. <!-- A:SWV-016 -->
 4. Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.
    A pitched ring instrument needs a harmonic source oscillator: an octave (`+12`) source keeps the carrier's harmonics aligned, while an off-key source can create a strong difference tone (for example, a B4 carrier with an A#5 source produces an A4 sideband). <!-- A:SWV-017 -->
@@ -84,7 +84,7 @@ Writing SID Factory II or CheeseCutter needs a driver file of the user: pass it 
 5. Capture and verify:
    - Ultimate (`c64u`): `c64_sound` `op: "record_analyze"` with `durationSeconds` and `expectedSidwave` records the audio stream. <!-- A:SWV-034 -->
    - VICE: `record_analyze` records the host microphone, not the emulator; it needs a host microphone and naudiodon, otherwise the result is `measured: false` and you report that nothing was measured. <!-- A:SWV-035 -->
-   - To capture the emulator, the operator starts the server with `VICE_ARGS="-soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` (use `-sounddev dump` for register writes). VICE completes the file when it ends. In VICE 3.10 `wav` is a sound recording device, so it belongs to `-soundrecdev`, not `-sounddev`. <!-- A:SWV-036 -->
+   - To capture the emulator, the operator starts the server with `VICE_ARGS="-soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` (use `-sounddev dump -soundarg <file>.dump` for register writes; without `-soundarg` VICE writes `vicesnd.sid` in its working directory). VICE completes the file when it ends. In VICE 3.10 `wav` is a sound recording device, so it belongs to `-soundrecdev`, not `-sounddev`. <!-- A:SWV-036 -->
    - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
    - Without a capture, say that playback was started and not verified.
 

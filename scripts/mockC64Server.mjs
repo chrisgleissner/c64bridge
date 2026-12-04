@@ -71,8 +71,9 @@ function writtenRange(address, length) {
   return `${h(address)}-${h(address + Math.max(length, 1) - 1)}`;
 }
 
-function createDefaultConfigs() {
-  return {
+// `profile` (MOCK_FIRMWARE_PROFILES) adds and removes the stores that differ between devices.
+function createDefaultConfigs(profile = {}) {
+  const configs = {
     // "Audio" and "Video" are not firmware categories; tests of the facade use them as neutral names. Since the configs
     // PUT answers 404 for an unknown item, every item such a test sets has to exist here.
     Audio: {
@@ -99,6 +100,12 @@ function createDefaultConfigs() {
       "REU Size": "2 MB",
     },
   };
+  // A U2-family cartridge has no U64 store (GET /v1/configs of the U2+L bc1e47f8, HIL config snapshot 2026-12-04).
+  if (profile.cartridge) delete configs["U64 Specific Settings"];
+  // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
+  if (profile.powerOnAfterPowerLoss) configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
+  for (const [category, items] of Object.entries(profile.ledCategories ?? {})) configs[category] = { ...items };
+  return configs;
 }
 
 // Firmware the mock answers as. `info` is GET /v1/info of the device named in
@@ -114,6 +121,11 @@ export const MOCK_FIRMWARE_PROFILES = {
     turboControlValues: ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"],
     cpuSpeedValues: U64_CPU_SPEEDS,
     streamParameters: ["ip", "palette"],
+    // GET /v1/configs of the device before the HIL run of 2026-12-04T11:35:51Z (led-registers ledger row
+    // 2026-12-04T11:37:28.672Z: LED Strip Settings 200, Keyboard Lighting 404). Current values, not defaults.
+    ledCategories: {
+      "LED Strip Settings": { "LedStrip Type": "APA102", "LedStrip Length": 24, "LedStrip Mode": "Fixed Color", "LedStrip Pattern": "SingleColor", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 8, "Fixed Color": "Royal Blue", "Color tint": "Pure" },
+    },
   },
   "c64u-1.2.1": {
     info: { product: "C64 Ultimate", firmware_version: "1.2.1", git_commit_hash: "3811a3e2", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
@@ -122,9 +134,16 @@ export const MOCK_FIRMWARE_PROFILES = {
     streamParameters: ["ip"],
     // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
     powerOnAfterPowerLoss: true,
+    // GET /v1/configs of the device before the HIL run of 2026-12-04T11:42:24Z (led-registers ledger row
+    // 2026-12-04T11:54:20.490Z: both categories 200). Current values, not defaults.
+    ledCategories: {
+      "LED Strip Settings": { "LedStrip Mode": "Fixed Color", "LedStrip Auto SID Mode": "Enabled", "LedStrip Pattern": "Serpentine", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 1, "Fixed Color": "Scarlet", "Color tint": "Pure" },
+      "Keyboard Lighting": { "LedStrip Mode": "Rainbow", "LedStrip Auto SID Mode": "Disabled", "LedStrip Pattern": "Left to Right", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 2, "Fixed Color": "Orange", "Color tint": "Pure" },
+    },
   },
   // Ultimate II+L cartridge, modelled from the 3.15a source (route_machine.cc `#if U64`, route_input.cc `#else` 501, poweroff 501), not recorded:
-  // only the route set is modelled; the identity fields of `info` are placeholders.
+  // only the route set is modelled; the identity fields of `info` are placeholders. The menu screen is the one recorded
+  // on the U2+L bc1e47f8 (test/fixtures/knowledge/menu-screen/manifest.json).
   "u2-3.15a": {
     info: { product: "Ultimate II+L", firmware_version: "3.15a", git_commit_hash: "ea0ec5432", fpga_version: "121", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00" },
     turboControlValues: [],
@@ -432,11 +451,12 @@ export async function startMockC64Server(options = {}) {
   // The device answers machine:menu_screen with 2000 bytes (1000 characters, 1000 colours; REST-127). Serve the main
   // menu recorded on the device of that profile, so that menu decoding is exercised; keep the short placeholder only
   // when the fixture is not shipped.
-  const menuFixture = new URL(`../test/fixtures/knowledge/menu-screen/${profileName.startsWith("c64u") ? "c64u-1.2.1" : "u64-ea0ec543"}-main-menu.bin`, import.meta.url);
+  const menuRecording = { "c64u-1.2.1": "c64u-1.2.1", "u2-3.15a": "u2-bc1e47f8" }[profileName] ?? "u64-ea0ec543";
+  const menuFixture = new URL(`../test/fixtures/knowledge/menu-screen/${menuRecording}-main-menu.bin`, import.meta.url);
   if (existsSync(menuFixture)) state.menuScreen = readFileSync(menuFixture);
   const itemMeta = configItemMeta(profile);
+  state.configs = createDefaultConfigs(profile);
   if (profile.powerOnAfterPowerLoss) {
-    state.configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
     itemMeta["U64 Specific Settings"]["Power On After Power Loss"] = { values: ["Off", "On", "Last State"], default: "Off" };
   }
   // set_item of route_configs.cc: an enumeration takes a choice apart from case, a number is read like strtol(value,
@@ -1228,7 +1248,7 @@ export async function startMockC64Server(options = {}) {
       }
 
       if (method === "PUT" && action === "reset_to_default") {
-        state.configs = createDefaultConfigs();
+        state.configs = createDefaultConfigs(profile);
         state.lastConfigAction = { action: "reset_to_default" };
         sendJson(res, { result: "reset" });
         return;
@@ -1251,7 +1271,7 @@ export async function startMockC64Server(options = {}) {
         state.flashSnapshot = state.flashSnapshot ?? {};
         state.flashSnapshot[category] = clone(state.configs[category]);
       } else {
-        state.configs[category] = clone(createDefaultConfigs()[category] ?? {});
+        state.configs[category] = clone(createDefaultConfigs(profile)[category] ?? {});
       }
       state.lastConfigAction = { action, category };
       sendJson(res, { result: action, category });

@@ -21,7 +21,7 @@ These are software renderings of the resolved score and mixer settings; sidplayf
 `digi_groove` is recorded from its compiled standalone PRG in VICE so its CIA2 NMI volume-register samples play along with both SID chips. <!-- A:SWV-210 -->
 Both chips in that score are centered 8580s, so the VICE stereo output is folded to mono and duplicated to both channels. <!-- A:SWV-211 -->
 VICE's ALSA `null` output discards host playback while allowing the recorder to drain; the rendered signal still comes from VICE's SID emulation and PRG execution. <!-- A:SWV-212 -->
-Its MP3 receives a fixed 10 dB gain to match the saved U64 capture's integrated level without compression or clipping; the manifest records this gain. <!-- A:SWV-213 -->
+Its MP3 receives a fixed 10 dB gain (chosen by comparing levels with a U64 capture that is not kept in the repository) without compression or clipping; the manifest records this gain. <!-- A:SWV-213 -->
 This does not claim hardware capture fidelity.
 A VICE run that drops audio, misses the requested cycle limit, or produces no samples fails the job. <!-- A:SWV-214 -->
 

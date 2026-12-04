@@ -18,7 +18,7 @@ Sources. Firmware and FPGA: public GideonZ/1541ultimate master and release 3.15a
 | Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U; not in the public source) | <!-- A:ULT-008 -->
 | `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 A:ULT-009b -->
 | `Speaker Enable` / `Speaker Volume (SpkDat)` in store `U64 Specific Settings` | yes | no; `Speaker Enable` is in store `Speaker Mixer` | as Elite II in the public source; not verified | <!-- A:ULT-010 -->
-| LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); separately, after a program writes `$11` to `$D037`, `$D200-$D3FF` stop mirroring the VIC and read `$FF`, measured with `LedStrip Mode` = `Fixed Color` (U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` after a program writes `$11` to `$D037`; the read-back switch was measured with the strip modes `Fixed Color` and `Rainbow`, and `Programmatic` keeps the firmware from animating a group (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
+| LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); separately, after a program writes `$11` to `$D037`, the bytes read at `$D200-$D203` and `$D300-$D303` stop mirroring the VIC and read `$FF`, measured with `LedStrip Mode` = `Fixed Color` (U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` after a program writes `$11` to `$D037`; the read-back switch was measured with the strip modes `Fixed Color` and `Rainbow`, and `Programmatic` keeps the firmware from animating a group (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
 
 `System Mode` (store `U64 Specific Settings`, default `NTSC`; flags from `software/u64/color_timings.cc:6-11,20-27`): <!-- A:ULT-012 -->
 
@@ -83,7 +83,7 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 | `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured on the U64 and the C64 Ultimate 1.2.1) | <!-- A:ULT-048 -->
 | `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte, present when `SuperCPU Detect (D0BC)` = `Enabled`. Measured: C64U 1.2.1 with it `Enabled`: `$01` in `Manual`, `$FF` in `Off`, `C64U Turbo Registers` and `TurboEnable Bit`; U64 `ea0ec543`: `$FF` in every mode, with the setting not recorded (the runs that measured it did not read it; `Disabled` is the default) | <!-- A:ULT-050 -->
+| `$D0BC` | read-only SuperCPU detection byte, present when `SuperCPU Detect (D0BC)` = `Enabled`. Measured: C64U 1.2.1 with it `Enabled`: `$01` in `Manual`, `$FF` in `Off`, `C64U Turbo Registers` and `TurboEnable Bit`; U64 `ea0ec543` with it `Disabled`: `$FF` in every mode; with it `Enabled` not measured | <!-- A:ULT-050 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model): <!-- A:ULT-051 -->
 
@@ -201,7 +201,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 
 | Target | FPGA clock | k | 8-bit period | 16-bit period | Evidence |
 |---|---|---|---|---|---|
-| C64U | not public | 1/2 | divider + 1.5 | divider + 2 | measured: NTSC C64U, firmware 1.2.1 and 1.1.0 (issue 265: 130.0000 ticks at divider 128, 16-bit; 392.5001 at divider 391, 8-bit; 8-bit fit divider + 1.5 from divider 100 to 1776 within 0.02 %); PAL C64U 1.2.1: both formulas within 0.04 tick (0.004 %) at dividers 128, 141, 283, 391, 567 and 1000 | <!-- A:SMP-029 -->
+| C64U | not public | 1/2 | divider + 1.5 | divider + 2 | measured: NTSC C64U, firmware 1.2.1 and 1.1.0 (issue 265: 130.0000 ticks at divider 128, 16-bit; 392.5001 at divider 391, 8-bit; 8-bit fit divider + 1.5 from divider 100 to 1776 within 0.02 %); PAL C64U 1.2.1: both formulas within 0.02 tick (at most 0.004 %) at dividers 128, 141, 283, 391, 567 and 1000 | <!-- A:SMP-029 -->
 | U64 Elite II | 100 MHz (source comment; top level not public) | 1/2 | divider + 1.5 | divider + 2 | not verified | <!-- A:SMP-030 -->
 | U64, U64 Elite (MK1) | 66.67 MHz (source comment; top level not public) | 3/4 | divider + 1.75 | divider + 2.5 | measured: U64 `ea0ec543`, PAL: both formulas within 0.02 tick (0.003 %) at dividers 128, 141, 283, 391, 567 and 1000 (21,949 Hz at divider 283, 8-bit) | <!-- A:SMP-031 -->
 | U2+ | 62.5 MHz | 4/5 | divider + 1.8 | divider + 2.6 | source; not verified | <!-- A:SMP-032 -->
@@ -243,7 +243,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - `X-Password` header: when `Network Password` (store `Network Settings`) is not empty, every REST request needs it; a wrong or missing header gives 403 `Forbidden.`. <!-- A:ULT-082 -->
 - U64 family only: `PUT machine:poweroff` and `machine:input` (U2 family: 501); `machine:debugreg` (read/write the FPGA debug register `$D7FF`) and the `streams` routes (U2 family: route absent, 404). <!-- A:ULT-083 -->
   All products: `machine:reset|reboot|pause|resume|menu_button|menu_screen|readmem|writemem|heap`, `runners:*`, `drives`, `configs`, `files/{path}:info|create_d64|create_d71|create_d81|create_dnp`, `GET /v1/help?command=`, `GET /v1/version` (returns `0.1`), `GET /v1/info`; `machine:measure` answers 501 when the FPGA build has no bus-measure unit (`CAPAB_BUS_MEASURE`); the C64U 1.2.1 and the U64 `ea0ec543` answered 501 (measured). <!-- A:ULT-084 -->
-  After `machine:poweroff` power returns only at the outlet. The C64U and the U64E2 then start by themselves only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off. The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 -->
+  After `machine:poweroff` power returns only at the outlet. The C64U and the U64E2 then start by themselves only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured). The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 -->
 - `GET machine:readmem`: `length` 1-65536, default 256; length 0 or 65537 gives 400 `Invalid length`; a range past `$FFFF` gives 400 `Memory read exceeds location $FFFF` (measured U64). <!-- A:ULT-085 -->
   The read is a DMA read in the current bank configuration: `$A000` and `$E000` return ROM when ROM is banked in, and a read of `$DD0D` clears the CIA2 interrupt flags as a CPU read does (measured U64). <!-- A:ULT-086 -->
 - `PUT machine:writemem?address=<hex>&data=<hex>`: 1-128 bytes; 129 bytes give 400 `Maximum length of 128 bytes exceeded...` and write nothing. <!-- A:ULT-087 -->
@@ -278,7 +278,7 @@ Settings change at once through `c64_config` and are lost at power-off unless sa
 ### Writing LEDs
 
 1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated. <!-- A:ULT-104 -->
-2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. The read-back switch was measured with `LedStrip Mode` = `Fixed Color` (case light) and `Rainbow` (keyboard), so it does not need step 1. <!-- A:ULT-105 -->
+2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. The read-back switch was measured at `$D200-$D203` and `$D300-$D303` (C64U 1.2.1) with `LedStrip Mode` = `Fixed Color` (case light) and `Rainbow` (keyboard), so it does not need step 1. <!-- A:ULT-105 -->
    Without this write the LED writes have no effect (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-181 -->
    `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1; the reads behave the same on U64 `ea0ec543`). <!-- A:ULT-180 -->
 3. LED n uses 3 bytes at window offset 3n (address column below). <!-- A:ULT-106 -->
@@ -306,7 +306,7 @@ Light the `A` key (LED 34) red, from a program and over REST: <!-- A:ULT-110 -->
 A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
 Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies. <!-- A:ULT-112 -->
 The colours stay until overwritten, also after the program ends or the C64 resets. <!-- A:ULT-113 -->
-UCI and the config API have no per-LED control and no LED read-back; reading `$D200-$D3FF` after `$D037` = `$11` returns `$FF`. <!-- A:ULT-114 -->
+UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 
 ### Keyboard: LED to key <!-- A:ULT-115 -->
 
@@ -437,7 +437,7 @@ Observed on the case light of the C64U: <!-- A:ULT-121 -->
 | `Sparkle`, `Rainbow Sparkle` | Amber, or a rainbow, with brief bright spots. |
 | Patterns | A new colour enters at the left, the right or the centre and takes about 1 s to travel. |
 
-Keyboard hazard (one C64U, firmware 1.2.1): after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. Mode changes also had no effect after a REST power-off and 60 s without power. What ends this state is not known. <!-- A:ULT-122 -->
+Keyboard hazard (one C64U, firmware 1.2.1): after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. Mode changes also had no effect after the machine had been without power for 60 s. What ends this state is not known. <!-- A:ULT-122 -->
 Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours only if the program keeps control until the user restores the lighting. <!-- A:ULT-123 -->
 
 ## VICE versus an Ultimate
@@ -462,7 +462,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 
 1. Turbo is optional: check `$D031` and keep a 1 MHz path.
 2. `$D030-$D03F` and `$D07A-$D0BC` are not free RAM. Only speed indexes 0-3 mean the same MHz on every model. <!-- A:ULT-051 -->
-3. REST memory access (`c64_memory`) stalls the CPU and disturbs timing-critical code. <!-- A:ULT-111 -->
+3. REST memory access (`c64_memory`) stalls the CPU and disturbs timing-critical code. <!-- A:ULT-183 -->
 4. Fastloaders under turbo: KERNAL IEC LOAD worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
 5. Code that matches product strings accepts unknown names.
 

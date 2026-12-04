@@ -280,6 +280,30 @@ knowledgeTest(["BAS-018"], "BASIC keyword table negative cases: a wrong token, k
   assert.ok(checkKeywordTable(spec.replace("| 8C | RESTORE | reS | R,E + Shift-S |", "| 8C | RESTORE | reS | R + Shift-E |")).length > 0, "keystroke");
   assert.ok(checkKeywordTable(spec.replace(/\| CA \| MID\$ .*\n/, "")).length > 0, "missing row");
 });
+/** First keyword (table order) accepted for typed letters: lower-case letters are unshifted, an upper-case letter is shifted.
+ * CRUNCH ($A5B8): typed minus table byte is 0 for an equal letter and $80 for the same letter shifted, which ends the match at once. */
+export function crunchTyped(typed) {
+  for (const kw of keywords) {
+    if (!/^[A-Z]/.test(kw.name)) continue;
+    for (let i = 0; i < typed.length && i < kw.name.length; i++) {
+      const t = typed[i], shifted = t >= "A" && t <= "Z", up = t.toUpperCase();
+      if (up !== kw.name[i]) break;
+      if (shifted && i === typed.length - 1) return kw.name; // a shifted last typed letter accepts the keyword
+      if (!shifted && i === kw.name.length - 1 && i === typed.length - 1) return kw.name; // the keyword spelt out in full
+    }
+  }
+  return null;
+}
+knowledgeTest(["BAS-018"], "a keyword typed in full with a shifted last letter: inpuT and prinT are INPUT# and PRINT#, so the document must not call that harmless", () => {
+  assert.equal(crunchTyped("inpuT"), "INPUT#", "INPUT# precedes INPUT in the table");
+  assert.equal(crunchTyped("prinT"), "PRINT#", "PRINT# precedes PRINT");
+  assert.equal(crunchTyped("iN"), "INPUT#");
+  assert.equal(crunchTyped("gotO"), "GOTO");
+  const spec = read(DOCS.basicSpec);
+  assert.match(spec, /`inpuT` and `prinT` match `INPUT#` and `PRINT#` first/);
+  assert.ok(!/also accepted, but saves nothing/.test(spec));
+  assert.ok(!/`inpuT`/.test(spec.replace("`inpuT` and `prinT` match `INPUT#` and `PRINT#` first", "")));
+});
 knowledgeTest(["BAS-004"], "token ranges in the BASIC specification: $80-$CB, operator tokens $AA-$AE and $B1-$B3, and the keywords named in section 6", () => {
   assert.deepEqual([keywords[0].token, keywords[75].token], ["$80", "$CB"]);
   assert.deepEqual(keywords.slice(0x2a, 0x2f).map((k) => k.name), ["+", "-", "*", "/", "^"]);
@@ -523,8 +547,8 @@ export function crunchName(text) {
   }
   return out;
 }
-/** Names the documents claim as silent at the start of a statement: [name, first token]. LET, REM and DATA accept the rest of the line. */
-const SILENT = [["LETTER", "LET"], ["REMAINING", "REM"], ["DATAX", "DATA"]];
+/** Names the documents claim as silent at the start of a statement: [name, first token]. LET, REM and DATA accept the rest of the line; PRINT evaluates any expression. */
+const SILENT = [["LETTER", "LET"], ["REMAINING", "REM"], ["DATAX", "DATA"], ["PRINTER", "PRINT"]];
 /** Names that tokenize at a statement keyword but fail: END ($A831) and NEW ($A642) return at once when text follows, so NEWSTT gives ?SYNTAX ERROR; RUN with text is CLR plus GOTO. */
 const FAILING = [["ENDING", "END"], ["RUNNER", "RUN"], ["NEWS", "NEW"]];
 export function checkKeywordNames(pitfalls, spec, rom) {
@@ -543,6 +567,9 @@ export function checkKeywordNames(pitfalls, spec, rom) {
     if (!pitfalls.includes(`\`${name}\``)) problems.push(`pitfalls does not name ${name}`);
   }
   if (!/usually gives `\?SYNTAX ERROR`/.test(spec) || /A name that contains a keyword[^.]*gives `\?SYNTAX ERROR`\. /.test(spec)) problems.push("spec must not claim that every keyword in a name gives ?SYNTAX ERROR");
+  if (/\bonly a name at the start of a statement\b/.test(spec)) problems.push("spec claims that only LET, REM and DATA names run silently; PRINTER=1 prints 0");
+  if (!/`PRINTER=1` is `PRINT ER=1`, which prints 0/.test(spec)) problems.push("spec must name PRINTER=1");
+  if (!/Integer names \(`TIME%`, `STATE%`\)[^.]*string names starting with `ST`[^.]*ordinary variables/.test(spec)) problems.push("spec must say that % and ST-prefixed $ names are not reserved");
   if (rom) {
     const r = [...rom.subarray(0xa5c9 - 0xa000, 0xa600 - 0xa000)].join();
     if (!r.includes([0x38, 0xe9, 0x3a, 0xf0, 0x04, 0xc9, 0x49, 0xd0, 0x02, 0x85, 0x0f].join())) problems.push("CRUNCH DATA flag test (SBC #$3A, CMP #$49, STA $0F) not at $A5C9-$A5FF");
@@ -554,7 +581,7 @@ export function checkKeywordNames(pitfalls, spec, rom) {
   }
   return problems;
 }
-knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; only LET, REM and DATA run silently; END, NEW and RUN fail", async () => {
+knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; LET, REM and DATA run silently, PRINT too; END, NEW and RUN fail", async () => {
   const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const dir = findRomDir();
   const rom = dir ? fs.readFileSync(`${dir}/basic-901226-01.bin`) : null;

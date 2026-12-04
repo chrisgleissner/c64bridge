@@ -2,13 +2,13 @@
 
 **Scope:** C64 → Printer via serial device **4**. Two protocols: <!-- A:PRN-001 -->
 
-- **Commodore MPS** (PETSCII + MPS-801 control codes; the MPS-803 uses the same codes) <!-- A:PRN-002 -->
+- **Commodore MPS** (PETSCII + MPS-801 style control codes as implemented by the Ultimate printer emulation) <!-- A:PRN-002 -->
 - **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible) <!-- A:PRN-003 -->
 
-**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in the public 1541ultimate source, which builds the U2, U64 and U64E2 firmware; the C64U firmware is not public and these facts are not verified on a C64U) and follow the MPS-801 and Epson FX-80 conventions. A comparison with the MPS-801, MPS-803 and FX-80 manuals was made in an earlier fact check (2026-11-20); it is not kept as registered evidence. Behaviour of real printers is not verified.  
+**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in the public 1541ultimate source, which builds the U2, U64 and U64E2 firmware; the C64U firmware is not public and these facts are not verified on a C64U) and are intended to follow the MPS-801 and Epson FX-80 conventions; that is not verified against the manuals (an earlier comparison is not kept as registered evidence). Behaviour of real printers, including the MPS-803, is not verified.  
 **Prerequisites (Ultimate firmware settings):** the IEC printer is disabled by default (`IEC printer` = Disabled), so device 4 does not answer until it is enabled. <!-- A:PRN-107 -->  
 `Bus ID` is 4 (default) or 5; the examples use 4. <!-- A:PRN-108 -->  
-`Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. <!-- A:PRN-109 -->  
+`Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not auto-detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. The data stream can switch the interpreter explicitly with `ESC ~ 5 n` (n = 0 Epson FX-80, 1 Commodore, 2 IBM Proprinter, 3 IBM Graphics Printer; the characters `0` to `3` are accepted too), so an earlier job may have changed the active emulation. <!-- A:PRN-109 -->  
 `Output type` must be PNG B&W (default) or PNG COLOR for the emulation to interpret the codes (the choices are RAW, ASCII, PNG B&W, PNG COLOR); the page is written to the file named by `Output file` (default `printer`). <!-- A:PRN-117 -->  
 **Defaults & Routing:** the factory setting of `Emulation` is **Commodore MPS**, so if the user does not name a printer, write MPS output and tell the user that the emulation setting must match. <!-- A:PRN-004 -->  
 See `printer-prompts.md` for routing logic and prompt templates.

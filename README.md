@@ -80,7 +80,7 @@ Copy the command matching your client and target:
 | [Codex CLI](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | `codex mcp add c64bridge --env C64_MODE=c64u -- npx -y c64bridge@latest` | `codex mcp add c64bridge --env C64_MODE=u2 --env U2_HOST=u2 -- npx -y c64bridge@latest` | `codex mcp add c64bridge --env C64_MODE=vice -- npx -y c64bridge@latest` |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | `copilot mcp add c64bridge --env C64_MODE=c64u -- npx -y c64bridge@latest` | `copilot mcp add c64bridge --env C64_MODE=u2 --env U2_HOST=u2 -- npx -y c64bridge@latest` | `copilot mcp add c64bridge --env C64_MODE=vice -- npx -y c64bridge@latest` |
 
-Verify with `claude mcp list`, `codex mcp list`, or `copilot mcp list`.
+Verify with `claude mcp list`, `codex mcp list`, or `copilot mcp list`. The `copilot mcp add` syntax and the precedence statement below come from the client documentation links, which were not re-read for this release (not verified).
 
 Claude Code commands use `--scope user` for availability across projects. Omit it for the current project only.
 
@@ -190,7 +190,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 
 - **Listen:** [in-game music](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3), [MIDI before and after](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-midi-before-after.mp3) and a [video](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) of [Pulse Guard](#pulse-guard-a-game-built-by-an-agent).
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
-- **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux).
+- **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
 - **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27, and its raw data was not kept. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
@@ -259,11 +259,11 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | Window mode | Environment settings |
 | --- | --- |
 | Desktop window | `VICE_VISIBLE=true`. Warp defaults to off. |
-| Minimized desktop window | `VICE_VISIBLE=true` and `VICE_ARGS=-minimized`. Restore the window whenever you want to inspect it. |
-| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). `VICE_HEADLESS=1` (VICE 3.5 or later) instead passes `-headless` and starts no Xvfb. Warp defaults to on. |
+| Minimized desktop window | `VICE_VISIBLE=true` and `VICE_ARGS=-minimized`. Restore the window whenever you want to inspect it. | <!-- A:TOOL-902 -->
+| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). Warp defaults to on. |
 
 `VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and takes precedence over `DISABLE_XVFB=1`, which disables the Xvfb launch for `VICE_VISIBLE=false` and the Xvfb fallback when no graphical session exists. <!-- A:TOOL-099 -->
-`VICE_HEADLESS` is read by the launcher but is not listed in `mcp.json` or the table below.
+`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option makes it report the option and exit; read from the VICE 3.10 source). <!-- A:TOOL-899 -->
 
 ### Ultimate firmware support
 
@@ -293,7 +293,8 @@ Host paths refer to files on the machine running C64 Bridge. Tools can use the s
 - Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
 After `poweroff` on C64U/U64, restore power at the outlet. <!-- A:TOOL-069 -->
-The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first; if it is missing or cannot be set to `On`, do not rely on an outlet restart. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
+The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first; if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
+The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
 
 ## Protocol support, skills and tasks
 
@@ -307,7 +308,7 @@ The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on
   Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
 - Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` (0-60000) to collect the result. <!-- A:TOOL-066 -->
 
-Call tasks (the allowlisted operations above) are held in memory only and are not resumed after a restart. Interval tasks started with `start_task` keep their state in `tasks.json`; a task that was working is marked cancelled on restart. <!-- A:TOOL-084 --> See [hardening behavior](doc/hardening-behavior.md).
+Native task handles are held in memory only and are not resumed after a restart. Every task started with `start_task`, whether interval or allowlisted one-shot, is recorded in `tasks.json`; one that was working at a restart is marked cancelled. <!-- A:TOOL-084 --> See [hardening behavior](doc/hardening-behavior.md).
 
 **Waiting for a condition.** `c64_memory` `wait_until` waits for a memory value, a screen text change or a VICE checkpoint, with a mandatory `timeoutMs`. Use it instead of polling `read` in a loop.
 

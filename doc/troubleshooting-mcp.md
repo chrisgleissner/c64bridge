@@ -31,4 +31,4 @@ The server writes newline-delimited JSON diagnostics to the `diagnostics/` folde
 
 ## Check a source checkout
 
-Run `./build --skip-tests` to install and compile, then `./build test` to run against the mock backend. For transport debugging, the optional local HTTP listener accepts MCP JSON-RPC POSTs to `/mcp`. [HTTP invocation](../README.md#http-invocation) · [Developer guide](developer.md) <!-- A:TOOL-852 -->
+Run `./build --skip-tests` to install and compile, then `./build test` to run against the mock backend. For transport debugging, the optional local HTTP listener accepts MCP JSON-RPC POSTs to `/mcp`. Only POST is accepted (other methods get 405), the `Host` and `Origin` headers must name loopback (else 403), and `Authorization: Bearer <C64BRIDGE_HTTP_TOKEN>` is required when that variable is set (else 401). [HTTP invocation](../README.md#http-invocation) · [Developer guide](developer.md) <!-- A:TOOL-852 -->

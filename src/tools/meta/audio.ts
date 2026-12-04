@@ -335,9 +335,6 @@ export const tools: ToolDefinition[] = [
         const parsed = musicPlayPresetArgsSchema.parse(args ?? {});
         const resolvedPreset = resolveMusicPreset(parsed.preset);
         const preset = resolvedPreset.definition;
-        if (preset.key === "wall_of_sid" && !parsed.configure) {
-          throw new ToolExecutionError("wall_of_sid requires configure: true and a fitted SID in socket 1.");
-        }
         const startingBackend = await context.client.getActiveBackendType();
         const availableBackends = uniquePresetBackends(
           canonicalPresetBackends().filter((backend) => context.client.getAvailableBackends().includes(backend)),
@@ -357,6 +354,15 @@ export const tools: ToolDefinition[] = [
               missingBackends,
             },
           });
+        }
+
+        if (preset.key === "wall_of_sid") {
+          if (requestedBackends.includes("vice")) {
+            throw new ToolExecutionError("wall_of_sid has nine SIDs and VICE supports at most 8; play it on an Ultimate with configure: true and a fitted SID in socket 1.");
+          }
+          if (!parsed.configure) {
+            throw new ToolExecutionError("wall_of_sid requires configure: true and a fitted SID in socket 1.");
+          }
         }
 
         const document = parseSidwave(preset.sidwave, hostSidwaveReadOptions);

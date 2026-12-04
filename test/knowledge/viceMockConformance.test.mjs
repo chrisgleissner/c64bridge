@@ -293,6 +293,27 @@ test("mock default of Drive8Type is DRIVE_TYPE_1541II (1542), the default regist
   });
 });
 
+test("mock defaults of Sid2AddressStart..Sid8AddressStart are those registered in vice-3.10 src/c64/c64-resources.c:402-414", async () => {
+  // oracle: the source table, { "SidNAddressStart", value } for N = 2..8
+  const source = { 2: 0xde00, 3: 0xdf00, 4: 0xdf80, 5: 0xde80, 6: 0xdf40, 7: 0xde40, 8: 0xdfc0 };
+  await withMock(async (m) => {
+    for (const [n, value] of Object.entries(source)) {
+      const name = text(`Sid${n}AddressStart`);
+      const body = (await m.call(0x51, [name.length, ...name])).body;
+      assert.equal(body.readInt32LE(2), value, `Sid${n}AddressStart`);
+    }
+  });
+});
+
+test("mock condition parser follows the lexer of mon_lex.l: spaced and unspaced binary + and -, @bank:(expression), but +digits is a number", async () => {
+  await withMock(async (m) => {
+    const cp = (await m.call(0x12, [...u16(0x2000), ...u16(0x2000), 1, 1, 4, 0])).body.readUInt32LE(0);
+    const set = async (expression) => (await m.call(0x22, [...u32(cp), expression.length, ...text(expression)])).err;
+    for (const expression of ["A + 1 == 2", "A-1 == 2", "@cpu:(pc) < $80"]) assert.equal(await set(expression), 0, `accepted: ${expression}`);
+    for (const expression of ["A+1 == 2", "-1", "A == -1"]) assert.notEqual(await set(expression), 0, `rejected: ${expression}`);
+  });
+});
+
 test("mock sets the hit flag of Checkpoint Info only in the hit event, as monitor_binary.c 3.10 does", async () => {
   await withMock(async (m, server) => {
     // :556, :597, :630 Get, Set and List pass hit = 0; only the event of a hit has CH = 1

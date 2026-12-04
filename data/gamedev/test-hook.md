@@ -191,3 +191,5 @@ th_end   lda #$ff         ; tape end: no input, back to live mode
          dec th_mode
          rts
 ```
+
+The include starts with data, so place it where execution never falls through, for example after the main loop's `jmp`, as Starfall does; at the start of a segment the data would run as code.

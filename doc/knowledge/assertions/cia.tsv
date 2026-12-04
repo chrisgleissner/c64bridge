@@ -5,8 +5,8 @@ CIA-003	reference	c64	ref:MAP64:locations 56320-56335 ; ref:MAP64:CIA #2 registe
 CIA-004	reference	c64	ref:MAP64:locations 56320-56335 ; ref:MAP64:CIA #2 registers	2026-12-03	
 CIA-005	reference	c64	ref:MAP64:location 56333	2026-12-03	
 CIA-006	test	c64	rom:KERNAL-03:$FDA3-$FDF3 ; rom:KERNAL-03:$FF6E-$FF80	2026-12-03	IOINIT executed in the 6502 emulator; the interrupt timer is KRN-001
-CIA-007	source	c64	src:VICE:src/c64/c64cia1.c:136-175 ; src:VICE:src/joyport/joyport.c:123-130 ; ref:MAP64:locations 54297-54298	2026-12-03	paddle select %01 = Port 1: VICE and the $D419 entry of Mapping the C64 agree; the $DC00 entry of Mapping the C64 states the opposite
-CIA-008	source	c64	src:VICE:src/c64/c64cia1.c:136-175 ; src:VICE:src/joyport/joyport.c:123-130 ; ref:MAP64:locations 54297-54298	2026-12-03	paddle select %01 = Port 1: VICE and the $D419 entry of Mapping the C64 agree; the $DC00 entry of Mapping the C64 states the opposite
+CIA-007	source	c64	src:VICE:src/c64/c64cia1.c:136-175 ; src:VICE:src/joyport/joyport.c:123-130 ; ref:MAP64:locations 54297-54298	2026-12-03	paddle select %01 = Port 1: VICE and the $D419 entry of Mapping the C64 agree; the $DC00 entry of Mapping the C64 states the opposite; VICE model only, not measured on hardware
+CIA-008	source	c64	src:VICE:src/c64/c64cia1.c:136-175 ; src:VICE:src/joyport/joyport.c:123-130 ; ref:MAP64:locations 54297-54298	2026-12-03	paddle select %01 = Port 1: VICE and the $D419 entry of Mapping the C64 agree; the $DC00 entry of Mapping the C64 states the opposite; VICE model only, not measured on hardware
 CIA-009	test	c64	rom:KERNAL-03:$FDA3-$FDC6	2026-12-03	
 CIA-010	test	c64	rom:KERNAL-03:$FDA3-$FDC6	2026-12-03	
 CIA-011	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
@@ -58,7 +58,7 @@ CIA-055	test	c64,vice,c64u@1.2.1	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64
 CIA-056	source	c64	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56333	2026-12-03	
 CIA-057	unverified	c64		2026-12-03	pinout summary not checked
 CIA-058	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
-CIA-059	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
+CIA-059	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	Mapping the C64 $DC00 and $D419 entries conflict on the paddle select; see CIA-007
 CIA-060	reference	c64	ref:MAP64:locations 56336-56575	2026-12-03	
 CIA-061	reference	c64	ref:VIC-AUG:2.4.2	2026-12-03	
 CIA-062	reference	c64	ref:MAP64:location 56333 ; ref:MAP64:location 1	2026-12-03	

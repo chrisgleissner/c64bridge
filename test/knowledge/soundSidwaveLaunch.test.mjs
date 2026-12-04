@@ -126,6 +126,15 @@ knowledgeTest(["SWV-261", "SWV-263"], "an Ultimate starts a SIDWAVE PRG without 
     const other = await start(prepare);
     assert.deepEqual(other.events.map(([op]) => op), ["run"], label);
   }
+  // after an explicit pause the PRG runner is used although BASIC is at an idle READY. prompt
+  {
+    const d = device();
+    readyBasic(d.memory);
+    const client = clientFor(d.facade);
+    client.pauseStates.set(d.facade, { explicit: true });
+    await client.playSidwave(doc, compiled);
+    assert.deepEqual(d.events.map(([op]) => op), ["run"], "explicit pause");
+  }
 });
 
 knowledgeTest(["SWV-262"], "the DMA launch detaches the previous player, clears the SID registers, writes the PRG body and queues SYS in the keyboard buffer", async () => {
@@ -283,4 +292,21 @@ knowledgeTest(["SWV-283"], "play_preset refuses wall_of_sid without configure: t
   assert.equal(result.isError, true);
   assert.match(JSON.stringify(result), /wall_of_sid requires configure: true and a fitted SID in socket 1/);
   assert.ok(!d.events.some(([op]) => ["run", "cfg", "mem", "reset"].includes(op)), "the device is not touched");
+});
+
+knowledgeTest(["SWV-283"], "play_preset refuses wall_of_sid (nine SIDs) on VICE, with and without configure: true", async () => {
+  const stages = [];
+  const client = {
+    getActiveBackendType: async () => "vice", getAvailableBackends: () => ["vice"],
+    switchBackend() { stages.push("switch"); }, sidSilenceAll: async () => { stages.push("silence"); return { success: true }; },
+    playSidwave: async () => { stages.push("play"); return { success: true }; },
+  };
+  for (const args of [{ preset: "wall_of_sid" }, { preset: "wall_of_sid", configure: true }]) {
+    const result = await metaModule.invoke("music_play_preset", args, { client, logger, setPlatform() {}, platform: { id: "vice" } });
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match(JSON.stringify(result), /wall_of_sid has nine SIDs and VICE supports at most 8/);
+  }
+  assert.deepEqual(stages, [], "the backend is not touched");
+  // the nine SIDs are the reason: the example declares nine and the VICE limit is 8
+  assert.equal(parseSidwave(read("data/sound/examples/wall_of_sid.yaml")).sids.length, 9);
 });

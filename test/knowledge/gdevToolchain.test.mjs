@@ -143,7 +143,7 @@ knowledgeTest(["GDEV-123", "GDEV-124", "GDEV-125", "GDEV-126"], "Ultimate .cfg v
   assert.equal(mk1Turbo, sourceLabels);
   assert.ok(iiTurbo.startsWith("same as MK1"), "Elite II offers the labels of the source array");
   assert.ok(!iiTurbo.includes("C64U Turbo Registers") && !mk1Turbo.includes("C64U Turbo Registers"));
-  assert.equal(c64uTurbo, "not applicable");
+  assert.equal(c64uTurbo, "no public source");
   const measured = cells(/^\| `Turbo Control` \(measured\)/);
   assert.ok(measured[3].includes("`C64U Turbo Registers`") && !measured[1].includes("C64U Turbo Registers") && !measured[2].includes("C64U Turbo Registers"));
   assert.ok(section.split("\n")[0].includes("C64 Ultimate"));

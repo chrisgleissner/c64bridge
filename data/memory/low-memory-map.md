@@ -82,7 +82,7 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$00AE–$00AF` | 174–175 | **EAL** | Load end | — | — | — | Also SAVE limit. |
 | `$00B0–$00B3` | 176–179 | CMP0/**TAPE1** | Tape timing / **tape buffer start ptr** | — | — | — | TAPE1→$033C. |
 | `$00B4–$00B7` | 180–183 | BITTS/NXTBIT/RODATA/FNLEN | RS‑232/tape/fname len | — | — | — | Tape names up to 187 bytes. |
-| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device numbers: 0 keyboard, 1 cassette, 2 RS-232, 3 screen, 4 and up serial bus (printers 4-7 by convention, the Ultimate printer emulation accepts bus ID 4 or 5; disk drives usually 8-11). |
+| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device numbers: 0 keyboard, 1 cassette, 2 RS-232, 3 screen, 4 and up serial bus (printers 4-7 by convention; disk drives usually 8-11; the Ultimate printer emulation accepts bus ID 4 or 5). | <!-- A:PRN-108 -->
 | `$00BD–$00C2` | 189–194 | ROPRTY/FSBLK/MYCH/**STAL** | RS‑232/tape start | — | — | — | STAL used by LOAD/SAVE. |
 | `$00C5` | 197 | LSTX | Last key matrix code | — | — | — | 64 if none. |
 | `$00C6` | 198 | NDX | Keyboard buffer count | — | — | — | Set to 0 to flush. |

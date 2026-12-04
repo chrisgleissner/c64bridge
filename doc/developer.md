@@ -30,7 +30,7 @@ Most day-to-day tasks are run through the [`./build`](../build) helper at the pr
 | Launch MCP server (TS-aware) | `npm start` | <!-- A:TOOL-813 -->
 | Run TypeScript entry directly | `npm run mcp` (Bun) · `npm run mcp:node` (dist only) | <!-- A:TOOL-814 -->
 | Build + refresh generated docs | `./build build` | <!-- A:TOOL-815 -->
-| Tests (mock backend) | `./build test` | <!-- A:TOOL-816 -->
+| Tests (c64u mock leg only without flags) | `./build test` | <!-- A:TOOL-816 -->
 | Tests against hardware | `./build test --real [--base-url http://host]` | <!-- A:TOOL-817 -->
 | Full test matrix | `./build test:matrix` | <!-- A:TOOL-818 -->
 | Coverage report | `./build coverage` (merged matrix LCOV in `coverage/lcov.info`) | <!-- A:TOOL-819 -->
@@ -113,14 +113,14 @@ Environment knobs: `RAG_EMBEDDINGS_DIR`, `RAG_BUILD_ON_START`, `RAG_REINDEX_INTE
 
 ## 7. Optional Services
 
-- **HTTP bridge**: Disabled by default; enable with `npm start -- --http [port]` for manual curl experiments (the MCP server start is not managed by `./build`). Details in [`doc/troubleshooting-mcp.md`](troubleshooting-mcp.md). <!-- A:TOOL-833 -->
+- **HTTP bridge**: Disabled by default; enable with `npm start -- --http [port]` for manual curl experiments: POST only, `Host` and `Origin` must be loopback, and `Authorization: Bearer <C64BRIDGE_HTTP_TOKEN>` is required when that variable is set (the MCP server start is not managed by `./build`). Details in [`doc/troubleshooting-mcp.md`](troubleshooting-mcp.md). <!-- A:TOOL-833 -->
 - **Docker image**: [`Dockerfile`](../Dockerfile) builds Ubuntu 24.04 + Node 24 + Bun for reproducible environments. <!-- A:TOOL-834 -->
 - **Audio pipeline**: SID analysis uses [`naudiodon`](https://www.npmjs.com/package/naudiodon); see [`src/audio/`](../src/audio/) and tests like [`test/audioAnalysis.test.mjs`](../test/audioAnalysis.test.mjs).
 - **Ultimate turbo benchmark**: `npm run bench:turbo -- --host <ip> --suite quick|full --out <dir>` assembles the programs in [`data/ultimate/bench/`](../data/ultimate/bench/), runs them on an Ultimate 64 or C64U over REST, decodes the result block and restores every configuration item it changed (it reports `RESTORE VERIFIED` or `RESTORE DIFF`). It needs `npm run build` first. Use `--probe` to list the Turbo Control, CPU Speed and Badline Timing values the device offers, and `--collect` to merge a run directory into `data/ultimate/bench/results/`. It never writes flash or power-cycles a device. Method, result layout and the MCP-only rerun recipe are in [`data/ultimate/bench/README.md`](../data/ultimate/bench/README.md); measured values are in [`data/ultimate/bench/results/summary.md`](../data/ultimate/bench/results/summary.md). <!-- A:TOOL-835 -->
 
 ## 8. Release & Packaging
 
-- `./build check` — build + test matrix in one pass
+- `./build check` — builds, then runs the c64u mock leg only (`npm run check` is `npm run build && npm test`); use `./build test:matrix` for the three legs c64u/mock, vice/mock and vice/device
 - `./build changelog` — update CHANGELOG draft
 - `./build release --version <version>` — bump version, refresh [`mcp.json`](../mcp.json) and [`server.json`](../server.json), prepend changelog notes <!-- A:TOOL-837 -->
 - The published package contains the paths listed in the `files` field of [`package.json`](../package.json): `dist/`, `data/`, `mcp/`, `generated/**/*.js`, `.github/skills/` and the prompts under `.github/prompts/` (without the developer-only `steer` and `pr-converge` prompts and the `pr-converge` skill), `examples/starfall/`, `mcp.json`, `server.json`, `AGENTS.md`, `README.md`, `LICENSE`, the documents `doc/developer.md`, `doc/troubleshooting-mcp.md`, `doc/hardening-behavior.md`, `doc/sidwave-cookbook.md` and `doc/{c64u,u2,vice}/`, and a fixed list of files under `scripts/` <!-- A:TOOL-836 -->

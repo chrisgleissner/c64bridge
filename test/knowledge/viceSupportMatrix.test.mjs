@@ -36,4 +36,6 @@ knowledgeTest(["VICE-005"], "firmware file searches, flash configuration, stream
 knowledgeTest(["VICE-003"], "an operation outside the VICE list is refused with unsupported_platform", async () => {
   const context = { client: {}, platform: { id: "vice", features: [], limitedFeatures: [] }, rag: {}, logger: createLogger(), setPlatform() {} };
   await assert.rejects(() => toolRegistry.invoke("c64_stream", { op: "stop" }, context), (error) => error.code === "unsupported_platform" && error.details.platform === "vice");
+  // operation level: the tool exists on VICE, the operation does not
+  await assert.rejects(() => toolRegistry.invoke("c64_input", { op: "keyboard", inputs: ["a"] }, context), (error) => error.code === "unsupported_platform" && error.details.platform === "vice");
 });

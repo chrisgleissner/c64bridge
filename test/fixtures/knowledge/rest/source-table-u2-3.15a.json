@@ -6,7 +6,8 @@
  "derivation": {
   "machine:input": "software/api/route_input.cc registers API_CALL(GET|POST, machine, input) outside any #if U64; the #else branch of both handlers sets INPUT_CAPABILITY_ERROR and answers HTTP_NOT_IMPLEMENTED. route_input.cc is listed in target/u2/riscv, target/u2plus/nios and target/u2plus_L/riscv ultimate/Makefile.",
   "machine:debugreg": "software/api/route_machine.cc declares both debugreg calls inside #if U64 (lines 447-494), so cartridges do not register the route.",
-  "streams": "software/api/route_streams.cc is listed in none of the three U2 ultimate/Makefile files, so the route is not registered."
+  "streams": "software/api/route_streams.cc is listed in none of the three U2 ultimate/Makefile files, so the route is not registered.",
+  "configs U64 Specific Settings": "software/u64/u64_config.cc registers the store 'U64 Specific Settings' (register_store); it is listed in none of the three U2 ultimate/Makefile files, so GET /v1/configs/<store> takes the not-found branch of route_configs.cc:218 ('No configuration category matches '%s'.', 404)."
  },
  "inputCapabilityError": "Keyboard and joystick injection require Ultimate 64-class hardware.",
  "expected": [
@@ -14,6 +15,7 @@
   { "method": "POST", "path": "/v1/machine:input", "status": 501, "errors": ["Keyboard and joystick injection require Ultimate 64-class hardware."] },
   { "method": "GET", "path": "/v1/machine:debugreg", "status": 404 },
   { "method": "PUT", "path": "/v1/streams/video:start?ip=127.0.0.1", "status": 404 },
-  { "method": "PUT", "path": "/v1/machine:poweroff", "status": 501, "errors": ["This command is not supported on this architecture"] }
+  { "method": "PUT", "path": "/v1/machine:poweroff", "status": 501, "errors": ["This command is not supported on this architecture"] },
+  { "method": "GET", "path": "/v1/configs/U64%20Specific%20Settings", "status": 404, "errors": ["No configuration category matches 'U64 Specific Settings'."] }
  ]
 }

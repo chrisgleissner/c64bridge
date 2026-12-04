@@ -6,7 +6,7 @@ On VICE, `diagnose` reads the registers directly and does not need the block. <!
 
 ## Block
 
-The game exports the label `crash_record`. The block must be in RAM below `$D000` or above `$DFFF`, and all 16 bytes on one side of that range; `diagnose` rejects an address that touches `$D000-$DFFF` or that leaves fewer than 16 bytes below `$10000`. <!-- A:GDEV-554 -->
+The game exports the label `crash_record`. The block must be in RAM below `$D000` or above `$DFFF`, and all 16 bytes on one side of that range; `diagnose` rejects an address that touches `$D000-$DFFF` or that leaves fewer than 16 bytes below `$10000`, but it does not check the bank. It reads the block over REST `machine:readmem`, a DMA read of the current bank configuration, which returns ROM where ROM is banked in (`c64://ultimate/hardware`). Place the block in `$0002-$9FFF` or `$C000-$CFFF`. `$A000-$BFFF` works only with BASIC banked out, and `$E000-$FFFF` only with the KERNAL banked out; the fixture keeps the KERNAL in, so a block there is read as ROM, the magic is missing and `diagnose` returns `no_record`. <!-- A:GDEV-554 -->
 Place it where a reset does not clear it, for example `$CFF0` (not inside a character set or screen of the game: template A of `c64://gamedev/architecture` keeps its charset at `$C800-$CFFF`, so reserve a block such as `$9FF0` at the end of its level data window): the KERNAL RAM test at reset clears `$0002-$0101` and `$0200-$03FF` and restores the bytes it tests above them. <!-- A:GDEV-555 -->
 Whether `machine:reset` clears RAM on an Ultimate is not verified. The Ultimate 64 firmware overwrites all 64 KB when it starts and for the menu item Clear Memory, and the code path of a C64 reset does not call that function (source). <!-- A:GDEV-556 -->
 
@@ -19,7 +19,7 @@ Whether `machine:reset` clears RAM on an Ultimate is not verified. The Ultimate 
 | 7 | P (processor status) | <!-- A:GDEV-561 -->
 | 8, 9 | PC, low and high byte. BRK: the address of the BRK opcode. NMI and watchdog: the interrupted address. | <!-- A:GDEV-562 -->
 | 10 | `$01` | <!-- A:GDEV-563 -->
-| 11, 12 | `th_frame`, low and high byte (frame counter) | <!-- A:GDEV-564 -->
+| 11, 12 | `th_frame`, low and high byte (whatever frame counter the game keeps; the fixture counts its timer interrupts) | <!-- A:GDEV-564 -->
 | 13-15 | Reserved, 0 | <!-- A:GDEV-565 -->
 
 ## Handlers
@@ -27,7 +27,7 @@ Whether `machine:reset` clears RAM on an Ultimate is not verified. The Ultimate 
 - Prerequisite: the three handlers below and the fixture assume the KERNAL ROM is banked in (`$01` = `$36` or `$37`): BRK and the frame interrupt enter through `$0314`/`$0316` and NMI through `$0318`. With HIRAM = 0 (`$01` = `$35` or `$34`, as in template A of `c64://gamedev/architecture`) the CPU enters BRK and IRQ through the RAM vector `$FFFE` and NMI through `$FFFA`, and those three vectors are never read, so the fixture would record nothing and `diagnose` returns `no_record`. A KERNAL-off game installs its own `$FFFE` and `$FFFA` handlers. The fixture does not cover them. On those vectors the stack holds only P, PC low, PC high (A, X and Y are live, nothing is pushed for them), a BRK is told from an IRQ by bit 4 of the pushed P, and the pushed PC of a BRK is its address plus 2. The block layout stays the same. <!-- A:GDEV-707 -->
 - BRK: the KERNAL IRQ routine pushes A, X and Y and jumps through `$0316` when the break flag is set in the pushed P (KERNAL-03 and KERNAL-02 at `$FF48`). The stack from the top is Y, X, A, P, PC low, PC high. The pushed PC is the BRK address plus 2. <!-- A:GDEV-566 -->
 - NMI: the KERNAL jumps through `$0318` with A, X and Y live. The stack from the top is P, PC low, PC high. <!-- A:GDEV-567 -->
-- Watchdog: the frame interrupt compares the label `cr_heartbeat` with its value at the previous frame. The main loop increments it. After 100 frames without a change the interrupt stores the interrupted PC with reason 3. <!-- A:GDEV-568 -->
+- Watchdog: the timer interrupt (the KERNAL CIA 1 interrupt; it counts ticks, not displayed frames) compares the label `cr_heartbeat` with its value at the previous frame. The main loop increments it. After 100 timer interrupts without a change the interrupt stores the interrupted PC with reason 3. <!-- A:GDEV-568 -->
 - After recording, each handler halts (`sei`, then a jump to itself), so the block and the machine state stay as they were. `sei` does not mask an NMI: an NMI that arrives afterwards (for example the RESTORE key) runs the NMI handler again and overwrites the record with reason 2. <!-- A:GDEV-569 -->
 
 The block is not cleared at start, so that it can be read after a reset. Write 16 zero bytes to `crash_record` before a new run, or an old record is reported. <!-- A:GDEV-570 -->

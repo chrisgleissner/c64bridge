@@ -35,7 +35,7 @@
 
 Registers $D400–$D418 are write-only. <!-- A:SID-024 -->
 A read of a write-only register returns the last value that was on the SID data bus, which fades to $00 after a while. reSID models this: the value is kept for about 7,400 cycles on a 6581 and about 660,000 cycles on an 8580; real chips vary. <!-- A:SID-025 -->
-U64 `ea0ec543` UltiSID: $D400 read after writing $FF to $D404 fades ($FE, ..., $3E) to $00 within about 7,000 cycles, close to reSID 6581. In a headless VICE 3.10 run with default SID settings, `$D400` stayed `$FF` for 2.7 M cycles; sound output state and engine were not recorded, and this has not been verified with an audible sound device. <!-- A:SID-025b -->
+U64 `ea0ec543` UltiSID: $D400 read after writing $FF to $D404 fades ($FE, ..., $3E) to $00 within about 7,000 to 8,000 cycles, close to reSID 6581. In a headless VICE 3.10 run with default SID settings, `$D400` stayed `$FF` for 2.7 M cycles; sound output state and engine were not recorded, and this has not been verified with an audible sound device. <!-- A:SID-025b -->
 Writing to $D419–$D41C has no effect. <!-- A:SID-026 -->
 Reads of the unused addresses $D41D–$D41F return $FF according to Mapping the C64 (not verified on a real 6581 or 8580) and the last bus value in reSID. U64 `ea0ec543` UltiSID returns the last bus value, not $FF: after a write of $0F to $D418 they read $0F, $0E after 2 ms and $00 after 2 s. In the VICE 3.10 run (x64sc, default settings) they stayed `$0F`. <!-- A:SID-027 -->
 
@@ -78,7 +78,7 @@ FREQ16 = round( (note_hz * 16777216) / 985248 )
 - Selecting more than one waveform gives a combined waveform. It is not an exact logical AND of the single waveforms, and it differs between the 6581 and the 8580. <!-- A:SID-052 -->
 - Combined waveforms are generally louder on an 8580; some combinations that are audible on an 8580 are silent on a 6581. <!-- A:SID-053 -->
 - A combination with noise can write zeros into the noise shift register, which then stays stuck until TEST is set. Avoid noise combined with another waveform. <!-- A:SID-054 -->
-  Measured 2026-12-03: OSC3 with noise plus triangle stays $00 on U64 `ea0ec543` (UltiSID, sockets disabled) and on C64U 1.2.1. After TEST is set and cleared, noise gives 163 distinct OSC3 values on the U64 and 121 to 130 on the C64U (121, 123 and 130 in three runs; a random-noise count that varies per run). On the C64U four chips (two UltiSIDs and two ARMSID sockets) were decoded at $D400, so its readback is of an unidentified chip. VICE 3.10 (x64sc, default settings) does not reproduce the lock-up: OSC3 stayed at the constant `$54` before TEST and `$FE` after it (one distinct value) in the measured run. <!-- A:SID-054b -->
+  Measured 2026-12-03: OSC3 with noise plus triangle stays $00 on U64 `ea0ec543` (UltiSID, sockets disabled) and on C64U 1.2.1. After TEST is set and cleared, noise gives about 160 distinct OSC3 values on the U64 (158, 162 and 163 in three runs) and 117 to 130 on the C64U (117, 121, 123 and 130 in four runs); the count of a random noise sequence varies per run. On the C64U four chips (two UltiSIDs and two ARMSID sockets) were decoded at $D400, so its readback is of an unidentified chip. VICE 3.10 (x64sc, default settings) does not reproduce the lock-up: OSC3 stayed at the constant `$54` before TEST and `$FE` after it (one distinct value) in the measured run. <!-- A:SID-054b -->
 - PWM = vary pulse-width in real time.
 
 **Test, sync and ring modulation:**

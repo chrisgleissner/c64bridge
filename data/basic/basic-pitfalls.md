@@ -67,8 +67,8 @@ The limit applies to typed input only. A program sent to `upload_run_basic` is t
 
 **Problem:** Only the first two characters are significant. `SPEED` and `SPECIAL` both resolve to `SP`. <!-- A:BAS-010 -->
 A name that contains a keyword is tokenized at the keyword, wherever it appears. `TOTAL` (contains `TO`) and `SCORE` (contains `OR`) give `?SYNTAX ERROR`. <!-- A:BAS-011 -->
-Some names do not fail but change meaning: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, each only at the start of a statement. `ENDING=1` and `NEWS=1` give `?SYNTAX ERROR`, because `END` and `NEW` do nothing when more text follows them on the statement. `RUNNER=1` clears all variables and then gives `?UNDEF'D STATEMENT ERROR`, because `RUN` followed by text is a `GOTO` to a line number that does not exist. A keyword in the middle of a name (`AEND=1`, `XREM=1`) gives `?SYNTAX ERROR`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
-Every name whose first two characters are `TI` or `ST` collides with `TI`, `TI$` or `ST`: `TIMER=5` and `TIME=5` give `?SYNTAX ERROR`, `STATE=3` and `STATUS=1` give `?SYNTAX ERROR`, and reading `STATE` returns the status byte `ST` (0 unless an I/O error occurred), reading `TIMER` returns the jiffy clock. Use other first letters, for example `CT` or `TM`. <!-- A:BAS-011 -->
+Some names do not fail but change meaning. A name that starts with any statement keyword runs that statement on the rest of the text, so `PRINTER=1` is `PRINT ER=1` and prints 0, and `SYSTEM=1` is `SYS TEM=1`, which is `SYS 0` (`PRINTER=1` checked in VICE; `SYSTEM=1` derived from the ROM and not run, because it would jump to address 0). `STOPWATCH=1` gives `?SYNTAX ERROR`, because `STOP` returns when text follows, as `END` does. Further cases: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, each only at the start of a statement. `ENDING=1` and `NEWS=1` give `?SYNTAX ERROR`, because `END` and `NEW` do nothing when more text follows them on the statement. `RUNNER=1` clears all variables and then gives `?UNDEF'D STATEMENT ERROR`, because `RUN` followed by text is a `GOTO` to a line number that does not exist. A keyword in the middle of a name (`AEND=1`, `XREM=1`) gives `?SYNTAX ERROR`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
+Every floating-point name whose first two characters are `TI` or `ST` collides with `TI` or `ST` (`TI%`-style integer names and `ST`-prefixed string names such as `STATE$` are ordinary variables; `TIMER$` is an alias of `TI$`): `TIMER=5` and `TIME=5` give `?SYNTAX ERROR`, `STATE=3` and `STATUS=1` give `?SYNTAX ERROR`, and reading `STATE` returns the status byte `ST` (0 unless an I/O error occurred), reading `TIMER` returns the jiffy clock. Use other first letters, for example `CT` or `TM`. <!-- A:BAS-011 -->
 
 ```basic
 10 SPEED=10
@@ -131,7 +131,7 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additio
 
 ## Device Numbers
 
-**Problem:** A device number with no device behind it gives `?DEVICE NOT PRESENT ERROR` (or a missing-file error from the drive). <!-- A:BAS-039 -->
+**Problem:** A serial-bus device number (4 to 30) with no device behind it gives `?DEVICE NOT PRESENT ERROR` when `OPEN` sends a file name (or a missing-file error from the drive). <!-- A:BAS-039 -->
 
 - Device 0: Keyboard
 - Device 1: Cassette
@@ -221,7 +221,7 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additio
 50 POKE 55296,14  :REM SET ITS COLOUR
 ```
 
-**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour (measured with text colour 2 and background 5: colour RAM 2 after `PRINT CHR$(147)` on a C64 Ultimate 1.2.1, an Ultimate 64 Elite build `ea0ec543` and VICE 3.10, all with KERNAL 901227-03, 2026-12-03). <!-- A:BAS-045 -->
+**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour (measured with text colour 2 and background 5: colour RAM 2 after `PRINT CHR$(147)` on a C64 Ultimate 1.2.1, an Ultimate 64 Elite build `ea0ec543` and VICE 3.10, all with KERNAL 901227-03, 2026-12-04). <!-- A:BAS-045 -->
 
 ## RESTORE Statement
 

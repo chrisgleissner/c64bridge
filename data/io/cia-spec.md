@@ -19,7 +19,7 @@
 
 | Address | Decimal | Name | Function / Bits (compact) |
 |:-------:|:-------:|:-----|:---------------------------|
-| `$DC00` | 56320 | **PRA** | Keyboard **column select** (write), **joy2** read, paddle select/fire. **b7..b0** column select (0 selects the column); **b7/b6** paddle port select for the SID (write `%01xxxxxx` = value 64 selects Port 1, `%10xxxxxx` = value 128 selects Port 2); **b4** joy2 fire (0=pressed); **b3..b0** joy2 right, left, down, up (0=pressed); **b3..b2** paddle fires of Port 2. | <!-- A:CIA-007 -->
+| `$DC00` | 56320 | **PRA** | Keyboard **column select** (write), **joy2** read, paddle select/fire. **b7..b0** column select (0 selects the column); **b7/b6** paddle port select for the SID (write `%01xxxxxx` = value 64 selects Port 1, `%10xxxxxx` = value 128 selects Port 2; VICE 3.10 model, Mapping the C64 gives the opposite for `$DC00`, not measured on hardware); **b4** joy2 fire (0=pressed); **b3..b0** joy2 right, left, down, up (0=pressed); **b3..b2** paddle fires of Port 2. | <!-- A:CIA-007 -->
 | `$DC01` | 56321 | **PRB** | Keyboard **row read**, **joy1** read, timer outputs. **b7..b0** rows (0=pressed); **b7** Timer B out (when enabled); **b6** Timer A out (when enabled); **b4** joy1 fire (0=pressed); **b3..b0** joy1 right, left, down, up (0=pressed); **b3..b2** paddle fires of Port 1. | <!-- A:CIA-008 -->
 | `$DC02` | 56322 | **DDRA** | Port A direction (0=in, 1=out). KERNAL value `$FF`. | <!-- A:CIA-009 -->
 | `$DC03` | 56323 | **DDRB** | Port B direction (0=in, 1=out). KERNAL value `$00`. | <!-- A:CIA-010 -->

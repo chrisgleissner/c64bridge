@@ -23,11 +23,11 @@ FMT-023	test	any	src:LSPF:src/sidtune/PSID.cpp:214-247 ; ref:HVSC-SID:+04	2026-1
 FMT-024	test	any	ref:HVSC-SID:+06 ; src:LSPF:src/sidtune/PSID.cpp:183	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
 FMT-025	test	any	ref:HVSC-SID:+08 ; src:LSPF:src/sidtune/PSID.cpp:97	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
 FMT-026	test	any	ref:HVSC-SID:+0A	2026-12-03	libsidplayfp reports the effective load address as init address when init is 0; any inferred from the file format definition (a file, not a machine), not measured on a target
-FMT-027	source	any	src:LSPF:src/psiddrv.cpp:249-250 ; ref:HVSC-SID:+0A ; ref:HVSC-SID:RSID BASIC flag text	2026-12-03	for RSID with the BASIC flag the song number goes to $030C (psiddrv.cpp:230)
+FMT-027	source	any	src:LSPF:src/psiddrv.cpp:249-250 ; ref:HVSC-SID:+0A ; ref:HVSC-SID:RSID BASIC flag text	2026-12-03	for RSID with the BASIC flag the song number goes to $030C (psiddrv.cpp:230); any inferred from the file format (HVSC description) and the libsidplayfp loader, which no target changes, not measured on a device
 FMT-028	reference	any	ref:HVSC-SID:+0C	2026-12-03	
 FMT-029	reference	any	ref:HVSC-SID:+0E ; ref:HVSC-SID:+10	2026-12-03	
 FMT-030	test	any	src:LSPF:src/sidtune/SidTuneBase.cpp:412-431 ; ref:HVSC-SID:+12	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
-FMT-031	source	any	src:LSPF:src/sidtune/SidTuneBase.cpp:125-136 ; src:LSPF:src/sidtune/SidTuneBase.cpp:412-431 ; ref:HVSC-SID:+12	2026-12-03	HVSC also applies the cyclic rule to version 2; libsidplayfp does not
+FMT-031	source	any	src:LSPF:src/sidtune/SidTuneBase.cpp:125-136 ; src:LSPF:src/sidtune/SidTuneBase.cpp:412-431 ; ref:HVSC-SID:+12	2026-12-03	HVSC also applies the cyclic rule to version 2; libsidplayfp does not; any inferred from the file format (HVSC description) and the libsidplayfp loader, which no target changes, not measured on a device
 FMT-032	reference	any	ref:HVSC-SID:+16 strings	2026-12-03	
 FMT-033	test	any	ref:HVSC-SID:+76 ; src:LSPF:src/sidtune/PSID.cpp:195-208	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
 FMT-040	test	any	ref:HVSC-SID:+76 ; src:LSPF:src/sidtune/PSID.cpp:203	2026-12-03	flags are 16-bit big endian; any inferred from the file format definition (a file, not a machine), not measured on a target

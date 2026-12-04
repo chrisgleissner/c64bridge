@@ -75,18 +75,20 @@ const JAM_OPCODES = new Set([0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x9
 /**
  * Condition expressions that the monitor of x64sc 3.10 accepts, as recorded: operands are registers
  * (A X Y PC SP FL RL CY, any case), numbers ($hex, %binary, decimal) and @bank:address memory
- * references; binary operators are == != > < >= <= && || & | * /; parentheses nest. Unary operators,
- * "+", "-" and "%" operators, "0x" numbers and other register names are rejected.
+ * references (@bank:address or @bank:(expression)); binary operators are == != > < >= <= && || & | * / and, as in
+ * mon_lex.l:485-486, "+" and "-" when not directly followed by a digit; parentheses nest. Recorded as rejected:
+ * "A+1 == 2" ("+1" lexes as a number, mon_lex.l:628), "-1", "A == -1", "A % 2", "0x" numbers and other register
+ * names. Spaced "A + 1 == 2", "A-1 == 2" and "@cpu:(pc) < $80" follow the source and are not recorded on a live VICE.
  */
 function conditionParses(text: string): boolean {
-  const tokens = text.trim().match(/\s*(@[a-z]+:\$?[0-9a-f]+|\$[0-9a-f]+|%[01]+|\d+|[a-z][a-z0-9]*|==|!=|>=|<=|&&|\|\||[<>&|*/()])/giy);
+  const tokens = text.trim().match(/\s*(@[a-z]+:\(|@[a-z]+:\$?[0-9a-f]+|\$[0-9a-f]+|%[01]+|\d+|\+\d+|[a-z][a-z0-9]*|==|!=|>=|<=|&&|\|\||[<>&|*/()+-])/giy);
   if (!tokens || tokens.join("").length !== text.trim().length) return false;
   const list = tokens.map((token) => token.trim());
   let at = 0;
   const operand = (): boolean => {
     const token = list[at];
     if (token === undefined) return false;
-    if (token === "(") {
+    if (token === "(" || /^@[a-z]+:\($/i.test(token)) {
       at += 1;
       if (!expression()) return false;
       if (list[at] !== ")") return false;
@@ -101,7 +103,7 @@ function conditionParses(text: string): boolean {
   };
   const expression = (): boolean => {
     if (!operand()) return false;
-    while (list[at] !== undefined && /^(==|!=|>=|<=|&&|\|\||[<>&|*/])$/.test(list[at]!)) {
+    while (list[at] !== undefined && /^(==|!=|>=|<=|&&|\|\||[<>&|*/+-])$/.test(list[at]!)) {
       at += 1;
       if (!operand()) return false;
     }
@@ -1034,13 +1036,13 @@ export class ViceMockServer {
       ["REU", 0],
       ["REUsize", 512],
       ["SidStereo", 0],
-      ["Sid2AddressStart", 54304],
-      ["Sid3AddressStart", 54336],
-      ["Sid4AddressStart", 54368],
-      ["Sid5AddressStart", 54400],
-      ["Sid6AddressStart", 54432],
-      ["Sid7AddressStart", 54464],
-      ["Sid8AddressStart", 54496],
+      ["Sid2AddressStart", 56832],
+      ["Sid3AddressStart", 57088],
+      ["Sid4AddressStart", 57216],
+      ["Sid5AddressStart", 56960],
+      ["Sid6AddressStart", 57152],
+      ["Sid7AddressStart", 56896],
+      ["Sid8AddressStart", 57280],
       ["JAMAction", 1],
       ["KernalName", "kernal-901227-03.bin"],
     ]);

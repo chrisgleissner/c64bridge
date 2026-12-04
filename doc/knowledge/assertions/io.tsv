@@ -22,7 +22,7 @@ IO-020	rom	c64	rom:KERNAL-03:$EA87-$EB5E ; rom:KERNAL-03:$EB81-$EC77 ; rom:KERNA
 IO-021	rom	c64	rom:KERNAL-03:$EA87-$EB5E ; rom:KERNAL-03:$EB81-$EC77 ; rom:KERNAL-03:$FF9F	2026-12-03	
 IO-022	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
 IO-023	source	c64	src:VICE:src/c64/c64cia1.c:136-155 ; ref:VIC-AUG:3.11	2026-12-03	
-IO-024	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	
+IO-024	reference	c64	ref:MAP64:locations 56320-56321 ; ref:MAP64:locations 54297-54298	2026-12-03	Mapping the C64 $DC00 and $D419 entries conflict on the paddle select; see CIA-007
 IO-025	reference	c64	ref:MAP64:CIA #2 registers	2026-12-03	
 IO-026	reference	c64	ref:MAP64:CIA #2 registers	2026-12-03	
 IO-027	unverified	c64		2026-12-03	expansion port signals not checked

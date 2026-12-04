@@ -52,7 +52,7 @@ Recommended C64 Bridge entry points:
 - `0xdd Autostart` resumes the CPU: response, then `0x63 Resumed`. The monitor is not entered again by itself after a PRG or disk autostart. <!-- A:MON-021 -->
 - A checkpoint with the stop flag, when hit: `0x11 Checkpoint Info` with `hit = 1`, then `0x31` and `0x62`. A temporary checkpoint is deleted by its first hit. <!-- A:MON-022 -->
 - A checkpoint without the stop flag sends `0x11` with `hit = 1` on every hit and does not stop the CPU, so a frequently executed address floods the connection with events. <!-- A:MON-023 -->
-- CPU JAM: `0x61 Jam` is sent with an empty body (no PC), followed by `0x31` and `0x62`. It is sent only when the resource `JAMAction` is `0` (ask). The default is `1` (continue), which sends no event. <!-- A:MON-024 -->
+- CPU JAM: `0x61 Jam` is sent with an empty body (no PC), followed by `0x31` and `0x62`. It is sent only when the resource `JAMAction` is `0` (ask). The default is `1` (continue), which sends no event. Per the source, `2` enters the monitor without a `0x61` event (`0x31` and `0x62` only), `3` resets the CPU, `4` power-cycles and `5` quits VICE; values 2 to 5 are not tested and the mock does not model them. <!-- A:MON-024 -->
 - Only the first JAM since the last reset or power cycle is reported, whatever `JAMAction` was at that time. After a JAM with `JAMAction` `1`, setting `JAMAction` to `0` gives no event until the machine is reset; the CPU keeps executing the JAM opcode. <!-- A:MON-133 -->
 - `0x62 Stopped` and `0x63 Resumed` carry the PC as `u16`. <!-- A:MON-025 -->
 - Closing the connection leaves the monitor and lets the CPU run. <!-- A:MON-026 -->
@@ -460,6 +460,8 @@ Register IDs are machine-dependent. Query `0x83 REGISTERS_AVAILABLE`.
 Wire layout as shown. <!-- A:MON-065 -->
 
 An item size below 3 or a body shorter than `3 + 4 * RC` is rejected with `0x80`; an unknown register ID with `0x01`. <!-- A:MON-066 -->
+
+`0x83` lists the CPU port bytes `00` (`0x37`) and `01` (`0x38`), but `0x32` rejects them with `0x01` like an unknown ID. Write $00 and $01 with Memory Set. `LIN` and `CYC` are accepted. <!-- A:MON-142 -->
 
 The response is the register list after the write. <!-- A:MON-067 -->
 

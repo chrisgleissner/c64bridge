@@ -16,7 +16,7 @@ export const MAX_EXTENSIONS = 16;
 const findPathsByNameArgsSchema = objectSchema({
   description: "Find device paths in one directory whose names contain a substring; the firmware returns one match per extension.",
   properties: {
-    root: optionalSchema(stringSchema({ description: "Root path to search (host)" }), "/"),
+    root: optionalSchema(stringSchema({ description: "Device directory to search" }), "/"),
     nameContains: stringSchema({ description: "Substring to match", minLength: 1 }),
     extensions: optionalSchema(arraySchema(stringSchema({ description: "Extension filter without dot", minLength: 1 }), { maxItems: MAX_EXTENSIONS })),
     maxResults: optionalSchema(numberSchema({ description: "Maximum results", integer: true, minimum: 1, maximum: 1000, default: 100 }), 100),
@@ -280,7 +280,7 @@ export const tools: ToolDefinition[] = [
   {
     name: "find_paths_by_name",
     description: "Return device paths whose names contain a substring; supports simple extension filters and wildcard-aware firmware search.",
-    summary: "Container-aware discovery wrapper using firmware file wildcard search.",
+    summary: "One-directory discovery using firmware file wildcard search (one match per extension).",
     inputSchema: findPathsByNameArgsSchema.jsonSchema,
     tags: ["files", "discover"],
     async execute(args, ctx) {
@@ -323,7 +323,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: "filesystem_stats_by_extension",
-    description: "Walk the filesystem (and container contents) under a root and compute counts plus size statistics grouped by extension.",
+    description: "Count files and sizes per extension in one directory (no recursion; one firmware match per extension pattern).",
     summary: "Aggregates file counts/bytes per extension with folder and container rollups.",
     inputSchema: filesystemStatsArgsSchema.jsonSchema,
     tags: ["files", "discover", "stats"],

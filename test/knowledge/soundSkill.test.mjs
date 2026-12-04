@@ -137,6 +137,7 @@ const QUALITY_ROWS = [
   ["| repetition (score) |", ["more than 75 % of bars above 0.95", "more than 90 %"], (t) => t.repeatSimilarity === 0.95 && t.repeatWarn === 0.75 && t.repeatFail === 0.9],
   ["| stereo |", ["loss above 3 dB", "above 6 dB"], (t) => t.monoLossWarnDb === 3 && t.monoLossFailDb === 6],
   ["| pitch stability (score) |", ["notes of 0.3 s or more", "above 15 cents", "above 30 cents"], (t) => t.longNoteSeconds === 0.3 && t.detuneWarnCents === 15 && t.detuneFailCents === 30],
+  ["| pre-roll |", ["up to 50 ms before the offset", "| above -60 dBFS | above -50 dBFS |"], (t) => t.preRollWarnDb === -60 && t.preRollFailDb === -50],
 ];
 
 /** Problems of the quality table rows against the thresholds. */
@@ -151,8 +152,16 @@ export function checkQualityTable(markdown, thresholds) {
   return problems;
 }
 
-knowledgeTest(["SWV-181", "SWV-182", "SWV-183", "SWV-184", "SWV-185", "SWV-186", "SWV-187", "SWV-188", "SWV-189"], "the quality gate table equals DEFAULT_QUALITY_THRESHOLDS of sidwave/quality", () => {
+knowledgeTest(["SWV-181", "SWV-182", "SWV-183", "SWV-184", "SWV-185", "SWV-186", "SWV-187", "SWV-188", "SWV-189", "SWV-284"], "the quality gate table equals DEFAULT_QUALITY_THRESHOLDS of sidwave/quality", () => {
   assert.deepEqual(checkQualityTable(hil, DEFAULT_QUALITY_THRESHOLDS), []);
+});
+
+knowledgeTest(["SWV-284"], "the quality gate table has one row for every check that sidwave/quality produces", () => {
+  const source = fs.readFileSync(path.resolve("node_modules/sidwave/dist/audio/sidwaveQuality.js"), "utf8");
+  const checks = new Set([...source.matchAll(/checks\.(\w+) =/g)].map((m) => m[1]));
+  assert.equal(checks.size, 10, [...checks].join(", "));
+  assert.equal(QUALITY_ROWS.length, checks.size, "a check without a table row, or a row without a check");
+  assert.ok(checks.has("preRoll"));
 });
 
 knowledgeTest(["SWV-181", "SWV-185"], "a changed threshold in the quality gate table or in the constants is reported", () => {

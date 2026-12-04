@@ -64,7 +64,7 @@ The first two bytes encode the name and type; the remaining five bytes store the
 - Letters A–Z, digits 0–9; must start with a letter.
 - Case-insensitive; stored uppercase.
 - The type suffix distinguishes variants (`A`, `A%`, `A$`).
-- `ST`, `TI` and `TI$` are reserved, and so is every name whose first two characters are `ST` or `TI` (`TIME`, `TIMER`, `START`, `STATE`, `STATUS`): reading such a name returns the status byte `ST` or the jiffy clock `TI` (a `TI`-name used as a number returns `TI`), and assigning to it gives `?SYNTAX ERROR`. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but at the start of a statement a name that starts with `LET`, `REM` or `DATA` is executed or hidden without an error (`LETTER=1` is `LET TER=1`). A name that starts with `END`, `NEW` or `RUN` gives `?SYNTAX ERROR` or `?UNDEF'D STATEMENT ERROR`, and a keyword in the middle of a name gives `?SYNTAX ERROR`; avoid keyword substrings. <!-- A:BAS-011 -->
+- `ST`, `TI` and `TI$` are reserved, and so is every floating-point name whose first two characters are `ST` or `TI` (`TIME`, `TIMER`, `START`, `STATE`, `STATUS`): reading such a name returns the status byte `ST` or the jiffy clock `TI` (a `TI`-name used as a number returns `TI`), and assigning to it gives `?SYNTAX ERROR`. Integer names (`TIME%`, `STATE%`) and string names starting with `ST` (`STATE$`) are ordinary variables; string names starting with `TI` (`TIMER$`) are aliases of `TI$`, so assigning a 6-character string sets the jiffy clock and any other length gives `?ILLEGAL QUANTITY ERROR`. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but at the start of a statement a name that starts with a statement keyword runs that statement on the rest of the text. `LET`, `REM` and `DATA` run or hide it without an error (`LETTER=1` is `LET TER=1`), and `PRINTER=1` is `PRINT ER=1`, which prints 0; `SYS` and other keywords that evaluate an expression or ignore trailing text behave the same way (`SYSTEM=1` is `SYS 0`, derived from the ROM, not run). `STOPWATCH=1` gives `?SYNTAX ERROR`, because `STOP` returns when text follows, as `END` does. A name that starts with `END`, `NEW` or `RUN` gives `?SYNTAX ERROR` or `?UNDEF'D STATEMENT ERROR`, and a keyword in the middle of a name gives `?SYNTAX ERROR`; avoid keyword substrings. <!-- A:BAS-011 -->
 - When typed at the keyboard, a name can be as long as the 80-character line allows.
 
 **Example collision:**
@@ -191,7 +191,7 @@ Division by 0 → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
 
 ## 5. Syntax Definition (EBNF)
 
-Informal summary for program analysis; not verified against the ROM parser (`GET#`, `INPUT#`, `PRINT#` and the print-only `TAB(` and `SPC(` are simplified). <!-- A:BAS-017 -->
+Informal summary for program analysis; not verified against the ROM parser (valid programs may be rejected, for example `A+NOT B`; `GET#`, `INPUT#`, `PRINT#` and the print-only `TAB(` and `SPC(` are simplified). <!-- A:BAS-017 -->
 
 ```
 program      = { line }, endmarker ;
@@ -207,7 +207,7 @@ statement =
   "GOSUB" , lineno | "RETURN" |
   "ON" , expr , ( "GOTO" | "GOSUB" ) , lineno , { "," , lineno } |
   "DEF" , "FN" , fnname , "(" , var , ")" , "=" , expr |
-  "INPUT" , [ prompt ] , varlist | "INPUT#" , expr , "," , varlist |
+  "INPUT" , [ string , ";" ] , varlist | "INPUT#" , expr , "," , varlist |
   "GET" , var | "GET#" , expr , "," , var |
   "PRINT" , [ printlist ] | "PRINT#" , expr , [ "," , printlist ] |
   "OPEN" , expr , [ "," , expr , [ "," , expr , [ "," , expr ] ] ] |
@@ -232,7 +232,7 @@ relation = sum , { ( "=" | "<" | ">" | "<=" | ">=" | "<>" ) , sum } ;
 sum   = product , { ( "+" | "-" ) , product } ;
 product = unary , { ( "*" | "/" ) , unary } ;
 unary = [ "+" | "-" ] , power ;
-power = primary , { "^" , primary } ;
+power = primary , { "^" , unary } ;
 primary = number | string | var | fncall | "FN" , fnname , "(" , expr , ")" | "(" , expr , ")" ;
 
 fncall = ( "SGN" | "INT" | "ABS" | "USR" | "FRE" | "POS" | "SQR" | "RND" |
@@ -277,7 +277,7 @@ Constants: `π`, `TI`, `TI$`.
 
 ## 7. Keywords and Abbreviations (BASIC V2) <!-- A:BAS-018 -->
 
-The table lists the 68 word tokens in token order; the 8 symbol operator tokens (`+ - * / ^ > = <`) are listed in section 2.2. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no shorter abbreviation (the keyword itself with a shifted last letter is also accepted, but saves nothing). `?` is accepted as `PRINT`.
+The table lists the 68 word tokens in token order; the 8 symbol operator tokens (`+ - * / ^ > = <`) are listed in section 2.2. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no shorter abbreviation. Typing the keyword with a shifted last letter does not always give the keyword: `inpuT` and `prinT` match `INPUT#` and `PRINT#` first, because those precede `INPUT` and `PRINT` in the table. Write `INPUT` and `PRINT` in full. `?` is accepted as `PRINT`.
 Abbreviations are a property of keyboard input (typed into the screen editor, such as the keyboard feed of VICE). `c64_input` `write_text` sends letters as unshifted PETSCII, so it cannot type the SHIFT letter of an abbreviation except as a `{$xx}` code or raw byte (not verified). `upload_run_basic` tokenizes on the host and expands only `?`; `gO20` becomes the keyword `GO` (token `$CB`) followed by 20, which is a syntax error at run time because GO needs TO, and `sT` becomes the variable `ST`. In programs sent to `upload_run_basic`, write every keyword in full. <!-- A:BAS-063 -->
 
 | Hex | Keyword | Abbrev. | Keystroke | Description |
@@ -375,7 +375,7 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 - Array redefinition → `?REDIM'D ARRAY ERROR`. <!-- A:BAS-012 -->
 - Division by zero → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
 - Out of memory → `?OUT OF MEMORY ERROR`; a string longer than 255 characters → `?STRING TOO LONG ERROR`. <!-- A:BAS-009 A:BAS-016 -->
-- A keyword inside a variable name is tokenized: usually `?SYNTAX ERROR`; only a name at the start of a statement that begins with `LET`, `REM` or `DATA` is executed or hidden without an error. <!-- A:BAS-011 -->
+- A keyword inside a variable name is tokenized: usually `?SYNTAX ERROR`; for example a name at the start of a statement that begins with `LET`, `REM`, `DATA` or `PRINT` is executed or hidden without an error. <!-- A:BAS-011 -->
 
 ---
 

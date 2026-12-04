@@ -39,7 +39,7 @@ Use `C64_MODE=u2` to select that profile. <!-- A:TOOL-006 -->
 U2-family cartridges support the shared REST operations, including configuration and `machine:menu_screen`, but not `machine:input`, debug-register access, power-off (the firmware answers HTTP 501), or streaming. <!-- A:TOOL-007 -->
 
 For a U2 plugged into a C64 Ultimate or Ultimate 64, set the host's "C64 and Cartridge Settings" > "Cartridge Preference" to External (with Auto the runners are reported to fail, not verified); c64bridge does not change the host's settings. <!-- A:TOOL-008 -->
-The user changes this host setting. If an agent changes it with `c64_config` `set`, it must not call `save_flash` and must set the original value back afterwards.
+The user changes this host setting. If an agent changes it with `c64_config` `set`, it must not call `save_flash` and must set the original value back afterwards. Reset the C64U after each change so the bus change takes effect; the harness does (`scripts/hil/u2rig.mjs`), and whether a reset is required is not verified.
 Reported symptoms with Auto (not verified on hardware by this repository): the C64 never starts the U2's boot cartridge, `run_prg` and `load_prg` fail with HTTP 500 "Internal Error" (c64bridge reports the cause and the fix), and `run_crt` returns 200 but does nothing. <!-- A:TOOL-009 -->
 
 When Ultimate firmware network protection is enabled, `networkPassword` is sent as the `X-Password` header on every REST request. <!-- A:TOOL-010 -->
@@ -184,7 +184,7 @@ These operations can run as tasks: <!-- A:TOOL-064 -->
 A client that declares the Tasks extension gets a task handle after the inline window and uses `tasks/get` and `tasks/cancel`. <!-- A:TOOL-065 -->
 Any other client calls `c64_system` `start_task` with `operation` set to the key (for example `c64_memory.wait_until`) and `arguments`, then `task_result` with `waitMs` (0-60000). <!-- A:TOOL-066 -->
 `start_task` is checked against the access mode with the effect of the operation it starts. <!-- A:TOOL-067 -->
-Call tasks live in memory only and do not survive a restart. Interval tasks keep their state in `tasks.json`; a task that was working is marked cancelled on restart. Details: [hardening behavior guide](doc/hardening-behavior.md).
+Native task handles live in memory only and do not survive a restart. Every task started with `start_task`, interval or allowlisted one-shot, is recorded in `tasks.json`; one that was working at a restart is marked cancelled. <!-- A:TOOL-084 --> Details: [hardening behavior guide](doc/hardening-behavior.md).
 
 ## Skill Routing
 
@@ -237,7 +237,8 @@ For execution details, follow the matching skill rather than duplicating tool st
 
 - Some tools affect device state (power, reboot, drive ops). Use deliberately.
 - Every operation has an effect (`read`, `write`, `destructive`). `C64BRIDGE_ACCESS=full|no-destructive|read-only` (default `full`) limits what may be called; a blocked call returns a validation error naming the operation, effect and mode. Do not try to work around a block; ask the user to change the variable. `c64://platform/status` shows the active mode. <!-- A:TOOL-068 -->
-- `poweroff` does not restore power by software. The machine returns only when power is restored at the outlet. On the C64 Ultimate and Ultimate 64 Elite II it then starts by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; its default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first; if it is missing or cannot be set to `On`, do not rely on an outlet restart. The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-069 -->
+- `poweroff` does not restore power by software. The machine returns only when power is restored at the outlet. On the C64 Ultimate and Ultimate 64 Elite II it then starts by itself only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; its default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first; if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
+The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
 - Logs emit to stderr; stdout is reserved for the MCP protocol.
 
 ## Personas

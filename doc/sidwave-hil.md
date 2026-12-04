@@ -4,11 +4,11 @@ The harness compares a SIDWAVE PRG running on a real Ultimate with offline SID s
 
 Run: `npm run test:sidwave-hil -- --host <ip> --song <file.yaml|preset:chiptune> [--seconds N] [--out dir] [--latency-ms 4000] [--pan sid1=left,sid2=right] [--model 6581|8580]`. <!-- A:SWV-150 -->
 `--replay capture.wav` re-analyses an earlier capture without contacting the device. <!-- A:SWV-151 -->
-`--model` defaults to 8580 (`scripts/sidwave-hil.mjs`) and decides the calibration reading. `--password` sends the network password as `X-Password` (default: the `C64U_PASSWORD` environment variable). <!-- A:SWV-150b -->
+`--model` defaults to 8580 (`scripts/sidwave-hil.mjs`) and selects the SID model of the sidplayfp reference rendering. `--password` sends the network password as `X-Password` (default: the `C64U_PASSWORD` environment variable). <!-- A:SWV-150b -->
 `--host` has no default and is required even with `--replay` (with `--replay` it is only recorded in report.json). <!-- A:SWV-152 -->
 The script starts the audio stream to this host, starts the PRG with the launcher that `compile_play` uses (`C64Client.playSidwave`), records, stops the stream, and writes `capture.wav` and `report.json`. <!-- A:SWV-153 -->
 It exits 1 when the reference comparison below fails. The schedule-based report (next section) is a diagnostic and does not set the exit status. <!-- A:SWV-154 -->
-`--configure` only prints the `SID Addressing` settings the song needs (owner layouts in `data/ultimate/multisid.md`); device configuration is not changed. <!-- A:SWV-155 -->
+`--configure` only prints the `SID Addressing` settings the song needs (owner layouts in `data/ultimate/multisid.md`) with socket, mixer pan and range-split advice; device configuration is not changed. <!-- A:SWV-155 -->
 The Audio Mixer pan must be set by the operator and declared with `--pan`. <!-- A:SWV-156 -->
 
 ## Primary method: comparison with a sidplayfp reference (`sidwave/reference` and `sidwave/similarity` in the sidwave package)
@@ -22,7 +22,7 @@ The schedule-based presence test depends on SID model and filter: a faithful sid
 
 Calibration. First U64 hardware run (chiptune seed 65, UltiSID against the 8580 sidplayfp rendering, capture about 10 dB louder with more bass and denser harmonics): chroma median 0.96 (99 % of frames above 0.7), onset 0.79; controls: +1 semitone 0.05, half bar 0.07 chroma and 0.25 onset. A 6581 against an 8580 rendering: 0.96 / 0.76, controls -0.00 and 0.37 / 0.37. Synthetic square against low-passed saw: 0.91 / 0.94, controls up to 0.37 / 0.12. The previous 100 ms peak-picking chroma scored the same pair at 0.11 because of the wrong-bar alignment and its dependence on timbre. A 5 s reference excerpt and a 5.5 s capture excerpt of the hardware pair (mono, 8 kHz, `test/fixtures/sidwave-hil/`) is a regression test (`test/sidwaveHilFixture.test.mjs`). <!-- A:SWV-164 -->
 
-Limits: a whole capture shifted in time is indistinguishable from latency and passes (the offset is reported). One voice played half a bar late lowers the chroma median by about 0.17 and is not a pass/fail case. Per-SID filters and volumes are not in the reference. The output files are `reference.wav`, `capture.wav`, `spectrograms.png` (reference, aligned capture, difference; needs ffmpeg) and `report.json`. <!-- A:SWV-165 -->
+Limits: a whole capture shifted in time is indistinguishable from latency and passes (the offset is reported). One voice played half a bar late lowers the chroma median by about 0.17 and is not a pass/fail case. Per-SID filters and volumes are not in the reference. The output files are `reference.wav`, `capture.wav` (not written with `--replay`), `spectrograms.png` (reference, aligned capture, difference; needs ffmpeg) and `report.json`. <!-- A:SWV-165 -->
 
 ## Diagnostic: schedule-based presence
 
@@ -59,6 +59,7 @@ In a built `sidwave` checkout, `node sidwave/scripts/sidwave-review.mjs --wav <r
 | repetition (score) | per bar chroma sequence similarity with earlier bars | more than 75 % of bars above 0.95 | more than 90 % | <!-- A:SWV-187 -->
 | stereo | mono sum energy against the average channel energy; side/mid width per section | loss above 3 dB | above 6 dB | <!-- A:SWV-188 -->
 | pitch stability (score) | notes of 0.3 s or more, 100 Hz or more, without vibrato, slide, portamento, arpeggio or wavetable: Goertzel peak in 150 ms windows (2 cent resolution, windows with a peak within 100 cents only, first and last window of a note dropped), worst deviation from the global tuning offset, 95th percentile over notes | above 15 cents | above 30 cents | <!-- A:SWV-189 -->
+| pre-roll | peak level of the samples before the song start (up to 50 ms before the offset); SKIP when less than 50 ms of audio precede it | above -60 dBFS | above -50 dBFS | <!-- A:SWV-284 -->
 
 Calibration on the sidplayfp renders and live U64 captures of the three presets (seed 65, C3): <!-- A:SWV-190 -->
 

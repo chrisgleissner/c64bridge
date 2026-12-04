@@ -12,7 +12,7 @@ export interface ViceProcessOptions {
   visible?: boolean;
   display?: string;
   extraArgs?: string[];
-  /** When true, pass -headless to VICE and skip Xvfb. Requires VICE 3.5+. */
+  /** When true, skip Xvfb: for a VICE built with the headless UI (configure --enable-headlessui), which needs no display. */
   headless?: boolean;
 }
 
@@ -249,7 +249,7 @@ export async function assertMonitorPortFree(host: string, port: number): Promise
 export async function startViceProcess(options: ViceProcessOptions): Promise<ViceProcessHandle> {
   await assertMonitorPortFree(options.host, options.port);
   const debugEnabled = process.env.VICE_DEVICE_TEST_DEBUG === "1";
-  // When headless=true, skip Xvfb entirely and rely on VICE's own -headless flag (VICE 3.5+).
+  // headless: skip Xvfb for a VICE built with the headless UI. VICE has no -headless command-line option, so none is passed.
   const useHeadless = options.headless === true || process.env.VICE_HEADLESS === "1";
   let useXvfb: boolean;
   let display: string;
@@ -308,7 +308,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
       xvfb!.once("error", (err: NodeJS.ErrnoException) => {
         reject(new Error(
           err.code === "ENOENT"
-            ? "Cannot start Xvfb: the Xvfb binary was not found on PATH. Install Xvfb, or set DISPLAY to a running X server (or VICE_HEADLESS=1 for VICE 3.5+)."
+            ? "Cannot start Xvfb: the Xvfb binary was not found on PATH. Install Xvfb, or set DISPLAY to a running X server (or VICE_HEADLESS=1 with a VICE built with --enable-headlessui)."
             : `Cannot start Xvfb: ${err.message}. Install Xvfb or set DISPLAY to a running X server.`,
         ));
       });
@@ -329,7 +329,6 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     "-binarymonitoraddress", `${options.host}:${options.port}`,
     "-sounddev", "dummy",
     "-config", "/dev/null",
-    ...(useHeadless ? ["-headless"] : []),
     ...(options.directory ? ["-directory", options.directory] : []),
     ...(options.extraArgs ?? []),
   ];

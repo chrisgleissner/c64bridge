@@ -268,10 +268,16 @@ knowledgeTest(["TOOL-011", "TOOL-012", "TOOL-013", "TOOL-013b", "TOOL-014", "TOO
       assert.throws(() => resolveHostPath(path.join(cwd, ".secret", "a.bin"), { purpose: "write" }), /hidden component/);
       // configuration files are refused even inside a root
       fs.writeFileSync(path.join(cwd, ".c64bridge.json"), "{}");
-      assert.throws(() => resolveHostPath(path.join(cwd, ".c64bridge.json"), { purpose: "read" }), /hidden|configuration/);
+      assert.throws(() => resolveHostPath(path.join(cwd, ".c64bridge.json"), { purpose: "read" }), /server configuration or state file/);
     });
-    await withEnv({ HOME: home, C64BRIDGE_STATE_DIR: state, C64BRIDGE_ALLOW_HIDDEN_PATHS: "1" }, () => {
+    await withEnv({ HOME: home, C64BRIDGE_STATE_DIR: state, C64BRIDGE_ALLOW_HIDDEN_PATHS: "1", C64_TASK_STATE_FILE: undefined, C64BRIDGE_CONFIG: undefined }, () => {
       assert.ok(resolveHostPath(path.join(cwd, ".secret", "a.bin"), { purpose: "write" }));
+      // the override does not unprotect server configuration and state files (the check precedes the hidden rule)
+      fs.writeFileSync(path.join(home, ".c64bridge.json"), "{}");
+      fs.writeFileSync(path.join(state, "tasks.json"), "{}");
+      for (const file of [path.join(cwd, ".c64bridge.json"), path.join(home, ".c64bridge.json"), path.join(state, "tasks.json")]) {
+        assert.throws(() => resolveHostPath(file, { purpose: "read" }), /server configuration or state file/, file);
+      }
     });
     await withEnv({ HOME: home, C64BRIDGE_STATE_DIR: state, C64BRIDGE_ALLOWED_DIRS: extra }, () => {
       assert.ok(allowedHostRoots().includes(extra));
@@ -321,6 +327,16 @@ knowledgeTest(["TOOL-004", "TOOL-005"], "configuration file order: C64BRIDGE_CON
     await withEnv({ ...clean, HOME: home, C64BRIDGE_CONFIG: path.join(base, "missing.json") }, () => {
       assert.throws(() => loadConfig(), /does not exist/);
     });
+    // a named file that exists but does not parse is an error; the parser message is not quoted
+    const broken = path.join(base, "broken.json");
+    fs.writeFileSync(broken, "{ not json");
+    await withEnv({ ...clean, HOME: home, C64BRIDGE_CONFIG: broken }, () => {
+      assert.throws(() => loadConfig(), /cannot be parsed/);
+    });
+    // an unparseable candidate elsewhere is skipped and the next parseable one is used
+    fs.writeFileSync(path.join(cwd, ".c64bridge.json"), "{ not json");
+    await withEnv({ ...clean, HOME: home, C64BRIDGE_CONFIG: undefined }, () => assert.equal(loadConfig().c64_host, "from-home:81"));
+    write(path.join(cwd, ".c64bridge.json"), "from-cwd");
     // fourth: a .c64bridge.json next to the package. Checked through the candidate list rather than by writing a file
     // into the repository root, which other test processes (cwd = repository root) would read as their ./ config.
     fs.rmSync(path.join(cwd, ".c64bridge.json"));

@@ -39,7 +39,7 @@ Source: <https://www.zimmers.net/cbmpics/cbm/c64/vic-ii.txt> (Christian Bauer, t
 | $0002-$9FFF | RAM | |
 | $A000-$BFFF | BASIC ROM or RAM | Selected by LORAM and HIRAM. A write always reaches the RAM under a ROM. |
 | $C000-$CFFF | RAM | |
-| $D000-$D3FF | VIC registers (repeated every $40) | Visible when I/O is mapped (CHAREN=1). |
+| $D000-$D3FF | VIC registers (repeated every $40) | Visible when I/O is mapped (CHAREN=1 and LORAM or HIRAM = 1, no cartridge override). |
 | $D400-$D7FF | SID | |
 | $D800-$DBFF | Colour RAM (4-bit; the upper nybble reads as unpredictable values) | |
 | $DC00-$DCFF | CIA1 | |

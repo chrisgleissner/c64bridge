@@ -357,7 +357,7 @@ viceKnowledgeTest([
   "MON-066", "MON-067", "MON-124", "MON-051", "MON-055", "MON-054", "MON-057", "MON-123", "MON-062", "MON-069", "MON-071",
   "MON-109", "MON-108", "MON-101", "MON-102", "MON-103", "MON-024", "MON-122", "MON-041",
   "MON-025", "MON-125", "MON-126", "MON-127", "MON-053", "MON-014", "MON-019", "MON-016", "MON-017", "MON-018", "MON-020", "MON-117", "MON-022", "MON-023", "MON-021", "MON-120", "MON-119",
-  "MON-130", "MON-132", "MON-133", "MON-135", "MON-136", "MON-138", "MON-140", "MON-039",
+  "MON-130", "MON-132", "MON-142", "MON-133", "MON-135", "MON-136", "MON-138", "MON-140", "MON-039",
 ], "x64sc experiment: framing, errors, tables, stop and resume behaviour as documented", { display: true, tools: ["Xvfb"] }, async (t, vice) => {
   await withVice(vice, async (port) => {
     const m = await Monitor.connect(port);
@@ -489,6 +489,9 @@ viceKnowledgeTest([
       });
       await step("registers set", async () => {
         assert.equal((await m.call(0x32, [0, ...u16(1), 3, 0xee, 0, 0])).err, ERR("OBJECT_MISSING"), "unknown register id");
+        // MON-142: the CPU port bytes are listed by 0x83 but refused by 0x32
+        assert.equal((await m.call(0x32, [0, ...u16(1), 3, 0x37, 0, 0])).err, ERR("OBJECT_MISSING"), "register 00");
+        assert.equal((await m.call(0x32, [0, ...u16(1), 3, 0x38, 0, 0])).err, ERR("OBJECT_MISSING"), "register 01");
         assert.equal((await m.call(0x32, [0, ...u16(2), 3, 0, 0, 0])).err, ERR("CMD_INVALID_LENGTH"), "count larger than the body");
         assert.equal((await m.call(0x32, [0, ...u16(1), 2, 0, 0, 0])).err, ERR("CMD_INVALID_LENGTH"), "item size below 3");
         const set = await m.call(0x32, [0, ...u16(1), 3, 0, 0x42, 0]);

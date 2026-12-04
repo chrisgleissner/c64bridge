@@ -58,7 +58,7 @@ SWV-071	design	bridge	src:BRIDGE:src/tools/sidwaveArchive.ts:135-191	2026-12-03
 SWV-072	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-80	2026-12-03	
 SWV-073	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:51-62 ; src:BRIDGE:src/tools/sidwavePlay.ts:131	2026-12-03	
 SWV-074	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:300-330	2026-12-03	
-SWV-080	reference	bridge	src:SIDWAVE:data/sound/sidwave.md:572	2026-12-04	the chapter exists in the package specification
+SWV-080	source	bridge	src:SIDWAVE:data/sound/sidwave.md:572	2026-12-04	the chapter exists in the package specification
 SWV-081	calc	bridge	src:SIDWAVE:data/sound/sidwave.md:1 ; calc:SID-022	2026-12-03	digis write the volume nibble at $D418 (SID-022)
 SWV-082	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:68-100	2026-12-03	
 SWV-100	design	bridge	src:BRIDGE:src/hostPaths.ts:80-88	2026-12-03	allowed root is the working directory of the server process; not tested here
@@ -134,7 +134,7 @@ SWV-209	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:172-200	202
 SWV-210	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
 SWV-211	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:67-88	2026-12-03	
 SWV-212	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
-SWV-213	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
+SWV-213	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	the 10 dB gain is applied by the script (tested); the reason (level comparison with a U64 capture) is not kept in the repository
 SWV-214	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
 SWV-215	design	bridge	src:BRIDGE:Dockerfile.sidwave-render:9-15	2026-12-03	
 SWV-216	design	bridge	src:BRIDGE:Dockerfile.sidwave-render:16-17 ; src:BRIDGE:scripts/render-sidwave-examples.mjs:210	2026-12-03	
@@ -149,7 +149,7 @@ SWV-257	design	bridge	src:BRIDGE:src/tools/audio.ts:251-252	2026-12-03	steps and
 SWV-258	test	bridge	src:SIDWAVE:dist/audio/generateSidwave.js:24 ; src:BRIDGE:src/tools/audio.ts:254	2026-12-03	expression timing cycle read from the package generator
 SWV-259	design	bridge	src:BRIDGE:src/tools/audio.ts:253 ; src:BRIDGE:src/tools/audio.ts:255	2026-12-03	waveform and system arguments; not tested
 SWV-260	test	bridge	src:SIDWAVE:dist/audio/generateSidwave.js:68 ; src:BRIDGE:src/tools/sidwaveOperations.ts:425-427	2026-12-03	composer numbers as stated by the package generator; the composer 2 behaviour is asserted from the generator output and the call sites (src/tools/audio.ts, sidwaveOperations.ts)
-SWV-261	test	bridge	src:BRIDGE:src/c64Client.ts:643-715 ; src:BRIDGE:src/sidwaveUltimateStart.ts:15-52	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs (in-memory device; KERNAL and screen-code oracles)
+SWV-261	test	bridge	src:BRIDGE:src/c64Client.ts:643-715 ; src:BRIDGE:src/sidwaveUltimateStart.ts:15-52	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs (in-memory device; KERNAL and screen-code oracles); explicit pause selects the PRG runner (c64Client.ts:713), tested in the same file
 SWV-262	test	bridge	src:BRIDGE:src/c64Client.ts:655-690 ; src:BRIDGE:src/sidwaveUltimateStart.ts:46-52	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs; SYS number read from the BASIC stub of the PRG
 SWV-263	test	bridge	src:BRIDGE:src/c64Client.ts:643-715 ; src:BRIDGE:src/sidwaveUltimateStart.ts:15-52	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs (in-memory device; KERNAL and screen-code oracles)
 SWV-264	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:146-226	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs; stores read once, before the first write; "in memory" is not tested separately
@@ -157,12 +157,12 @@ SWV-265	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:134-145 ; src:BRIDGE
 SWV-266	test	bridge	src:BRIDGE:src/c64Client.ts:1469-1500 ; src:BRIDGE:src/sidwavePlaybackConfig.ts:245	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: stop, replace, reset, backend switch
 SWV-267	test	bridge	src:BRIDGE:src/tools/audio.ts:1085-1099	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: compile_play with dryRun touches no client method
 SWV-268	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:19-47	2026-12-03	ultisid8 layout map; the setting names and the split value are those of 1541U u64_config.cc:269,419-424
-SWV-269	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:19-47	2026-12-03	
+SWV-269	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:19-47	2026-12-03	behaviour (SID Socket 1 Enabled written and restored) checked by test/sidwavePlaybackConfig.test.mjs:91, an untagged test; the tagged test checks the layout text
 SWV-270	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:28-41	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs; setting names from src:1541U:software/u64/u64_config.cc:417-424
 SWV-271	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:172-200	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs; labels advertised by the device, 1541U speed_regs at u64_config.cc:328
 SWV-272	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:65-88 ; src:BRIDGE:src/tools/audio.ts:1098-1099	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs
 SWV-273	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:258-282	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: resources set through a monitor double and restored
-SWV-274	source	vice	src:VICE:src/sid/sid-cmdline-options.c:290-293	2026-12-03	-sidextra sets SidStereo, -sid2address sets Sid2AddressStart
+SWV-274	source	vice	src:VICE:src/sid/sid-cmdline-options.c:290-312	2026-12-03	-sidextra sets SidStereo, -sid2address sets Sid2AddressStart; -sid3address through -sid8address at lines 296-312; the -sidextra help text says (0..3) but the resource accepts up to SOUND_SIDS_MAX - 1 (sid-resources.c:180)
 SWV-275	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:45	2026-12-03	advice; the server limits only the size of a response (2 MiB for capture_samples), not tool arguments
 SWV-276	design	bridge	src:BRIDGE:src/sidwaveHost.ts:12-16	2026-12-03	the file: reader resolves host paths with resolveHostPath
 SWV-277	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:71-90	2026-12-03	
@@ -170,5 +170,6 @@ SWV-278	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:71-90	2026-12-03
 SWV-279	design	bridge	src:BRIDGE:src/tools/audio.ts:1222-1226	2026-12-03	analyze reads wavPath without recording; not tested
 SWV-280	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:325-330	2026-12-03	play_preset takes the example names; not tested
 SWV-281	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:91 ; src:BRIDGE:src/tools/meta/audio.ts:460	2026-12-03	includeScore; not tested
-SWV-282	design	bridge	src:BRIDGE:data/sound/examples/wall_of_sid.yaml:1-12	2026-12-03	every example except fuer_elise has Techniques and Learn header comments; ten of fifteen have a Form outline (counted by grep); not tested
-SWV-283	test	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: play_preset refuses wall_of_sid without configure; the fitted socket chip is checked by the playback setup (sidwavePlaybackConfig.ts:163-170)
+SWV-282	design	bridge	src:BRIDGE:data/sound/examples/wall_of_sid.yaml:1-12	2026-12-03	every example except fuer_elise has Techniques and Learn header comments; ten of the 14 original examples have a Form outline (the 15th file, fuer_elise, has none) (counted by grep); not tested
+SWV-283	test	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339 ; src:BRIDGE:src/sidwavePlaybackConfig.ts:249-252	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: play_preset refuses wall_of_sid without configure and on VICE (nine SIDs, limit 8); the fitted socket chip is checked by the playback setup (sidwavePlaybackConfig.ts:163-170)
+SWV-284	test	bridge	src:SIDWAVE:dist/audio/sidwaveQuality.js:6-18 ; src:SIDWAVE:dist/audio/sidwaveQuality.js:92-108	2026-12-04	thresholds equal DEFAULT_QUALITY_THRESHOLDS (preRollWarnDb, preRollFailDb) of sidwave 0.11.0

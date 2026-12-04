@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document captures the successful approach for creating pleasant, musical SID sounds on the Commodore 64, discovered through a development session on a C64 Ultimate (firmware not recorded, December 2024; results not re-measured).
+This document captures the successful approach for creating pleasant, musical SID sounds on the Commodore 64, discovered through a development session on an Ultimate device (model, firmware and exact date not recorded; results not re-measured).
 
 ## Sample Programs
 
@@ -116,7 +116,7 @@ Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
 
 This solution was developed through:
 
-1. **Real Hardware Testing**: Development session on a C64 Ultimate (firmware not recorded, December 2024)
+1. **Real Hardware Testing**: Development session on an Ultimate device (model, firmware and exact date not recorded)
 2. **Iterative Refinement**: Multiple attempts with frequency adjustments
 3. **Audio Feedback**: Human verification of pleasant vs. harsh sounds
 4. **Systematic Debugging**: Isolated individual notes before building full scale
@@ -188,5 +188,5 @@ This methodology can be applied to create more complex musical compositions whil
 
 ---
 
-*Document created: December 2024*  
-*Based on a December 2024 development session on a C64 Ultimate with the MCP server; firmware not recorded, not re-measured.*
+*Document created: date not recorded*  
+*Based on a development session on an Ultimate device with the MCP server; model, firmware and date not recorded, not re-measured.*

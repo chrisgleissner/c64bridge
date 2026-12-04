@@ -20,35 +20,46 @@ const fixtures = fs.readdirSync(FIXTURE_DIR)
   .filter((f) => /^(u64|c64u|u64e2|u2)-[^/]+\.json$/.test(f))
   .map((f) => ({ file: f, ...JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), "utf8")) }));
 
-// Definitions added after a recording was made, which the device of that recording could not answer since (the U64 is
-// offline since 2026-12-03). Each entry is a case missing from the fixture; the coverage test below fails for any other
-// missing case, and for an entry that the fixture has recorded since (review cycle 5, m5).
-const NOT_RECORDED = {
-  "u64-ea0ec543.json": {
-    "configs-wildcard-item": "added in review cycle 4 (ULT-092) after the U64 recording of 2026-12-03; the U64 has been offline since, so its answer is not recorded",
-    "configs-put-unknown-category": "added in review cycle 4 (ULT-092) after the U64 recording of 2026-12-03; the U64 has been offline since, so its answer is not recorded",
-    "configs-put-unknown-item": "added in review cycle 4 (ULT-092) after the U64 recording of 2026-12-03; the U64 has been offline since, so its answer is not recorded",
-  },
-};
+// Definitions added after a recording was made, which the device of that recording has not answered yet. Each entry
+// is a case missing from the fixture, with a reason; the coverage test below fails for any other missing case, and for
+// an entry that the fixture has recorded since (review cycle 5, m5). Empty: every fixture records every definition
+// (the U64 fixture since the recording of 2026-12-04, review cycle 6 finding 1).
+const NOT_RECORDED = {};
 
-/** Definitions of REST_CASES that a fixture neither recorded nor excludes and that NOT_RECORDED does not name. */
-function uncoveredDefinitions(fx, defs = REST_CASES, notRecorded = NOT_RECORDED[fx.file] ?? {}) {
-  return defs.map((d) => d.id).filter((id) => !(id in fx.cases) && !fx.exclusions?.[id] && !notRecorded[id]);
+/** Coverage problems of one fixture: definitions neither recorded, excluded nor listed in `notRecorded`, and
+ * `notRecorded` entries that are recorded, name no definition or give no reason. */
+function coverageProblems(fx, notRecorded = NOT_RECORDED[fx.file] ?? {}, defs = REST_CASES) {
+  const problems = defs.map((d) => d.id)
+    .filter((id) => !(id in fx.cases) && !fx.exclusions?.[id] && !(id in notRecorded))
+    .map((id) => `${fx.file}: ${id} has no recording, exclusion or NOT_RECORDED entry`);
+  for (const [id, reason] of Object.entries(notRecorded)) {
+    if (id in fx.cases) problems.push(`${fx.file}: ${id} is recorded now; remove its NOT_RECORDED entry`);
+    if (!defs.some((c) => c.id === id)) problems.push(`NOT_RECORDED ${fx.file}: ${id} names no definition`);
+    if (!(typeof reason === "string" && reason.length > 20)) problems.push(`NOT_RECORDED ${fx.file}: ${id} needs a reason`);
+  }
+  return problems;
 }
 
 test("REST fixtures: every shared definition is recorded, excluded or listed as not recorded, with a reason", () => {
-  for (const fx of fixtures) {
-    assert.deepEqual(uncoveredDefinitions(fx), [], `${fx.file}: definitions without a recording, an exclusion or a NOT_RECORDED entry`);
-    for (const [id, reason] of Object.entries(NOT_RECORDED[fx.file] ?? {})) {
-      assert.ok(!(id in fx.cases), `${fx.file}: ${id} is recorded now; remove its NOT_RECORDED entry`);
-      assert.ok(REST_CASES.some((c) => c.id === id), `NOT_RECORDED ${fx.file}: ${id} names no definition`);
-      assert.ok(reason.length > 20, `NOT_RECORDED ${fx.file}: ${id} needs a reason`);
-    }
-  }
+  for (const fx of fixtures) assert.deepEqual(coverageProblems(fx), []);
   for (const file of Object.keys(NOT_RECORDED)) assert.ok(fixtures.some((f) => f.file === file), `NOT_RECORDED names ${file}, which is not a fixture`);
-  // The check fails for a fixture that lacks a definition without an entry (the u64 fixture before the entries above).
-  const u64 = fixtures.find((f) => f.file === "u64-ea0ec543.json");
-  assert.deepEqual(uncoveredDefinitions(u64, REST_CASES, {}), ["configs-wildcard-item", "configs-put-unknown-category", "configs-put-unknown-item"]);
+});
+
+test("the coverage check reports a missing recording and a stale NOT_RECORDED entry (negative cases)", () => {
+  const fx = fixtures.find((f) => f.file === "u64-ea0ec543.json");
+  assert.ok(fx, "u64 fixture missing");
+  // A fixture copy that lacks one recorded definition, without an exclusion or an entry: reported.
+  const missing = structuredClone(fx);
+  delete missing.cases["configs-wildcard-item"];
+  assert.deepEqual(coverageProblems(missing, {}), ["u64-ea0ec543.json: configs-wildcard-item has no recording, exclusion or NOT_RECORDED entry"]);
+  // The same copy with an entry and a reason: accepted.
+  assert.deepEqual(coverageProblems(missing, { "configs-wildcard-item": "not answered by the device of this recording yet" }), []);
+  // An entry for a definition that the fixture records: reported as stale (the failure of review cycle 6 finding 1).
+  assert.deepEqual(coverageProblems(fx, { "configs-wildcard-item": "not answered by the device of this recording yet" }),
+    ["u64-ea0ec543.json: configs-wildcard-item is recorded now; remove its NOT_RECORDED entry"]);
+  // An entry without a reason, and one that names no definition: reported.
+  assert.equal(coverageProblems(missing, { "configs-wildcard-item": "" }).length, 1);
+  assert.equal(coverageProblems(fx, { "no-such-case": "a reason that is long enough to count" }).length, 1);
 });
 
 test("REST fixtures: every recorded case exists in the shared definitions and every exclusion has a reason", () => {
@@ -138,8 +149,61 @@ const firmwareAvailable = fs.existsSync(path.join(FIRMWARE_REPO, ".git"));
     const make = show(`${mk}/ultimate/Makefile`);
     assert.ok(make.includes("route_input.cc"), `${mk} builds route_input.cc`);
     assert.ok(!make.includes("route_streams.cc"), `${mk} does not build route_streams.cc`);
+    assert.ok(!make.includes("u64_config.cc"), `${mk} does not build u64_config.cc`);
   }
+  assert.ok(show("software/u64/u64_config.cc").includes('register_store(STORE_PAGE_ID, "U64 Specific Settings"'), "u64_config.cc registers the U64 store");
+  assert.ok(show("software/api/route_configs.cc").includes(`resp->error("No configuration category matches '%s'.", args.get_path(0));`), "configs not-found text");
   const machine = show("software/api/route_machine.cc");
   const dbg = machine.indexOf("API_CALL(GET, machine, debugreg");
   assert.ok(dbg > 0 && machine.lastIndexOf("#if U64", dbg) > machine.lastIndexOf("#endif", dbg), "debugreg is inside #if U64");
+});
+
+// Review cycle 6 finding 8. Oracles: the 2000-byte menu recorded on the U2+L bc1e47f8 (test/fixtures/knowledge/menu-screen,
+// ledger 2026-12-04T11:49:24.619Z) and the LED categories that the led-registers case read on the devices (ledger rows
+// 2026-12-04T11:54:20.490Z, C64U 1.2.1, and 2026-12-04T11:37:28.672Z, U64 ea0ec543: observed.ledStripMode).
+test("mock profile u2-3.15a serves the menu recorded on the U2+L, which has no line with a background colour (REST-135)", async (t) => {
+  const dir = path.join(path.dirname(FIXTURE_DIR), "menu-screen");
+  const recorded = fs.readFileSync(path.join(dir, "u2-bc1e47f8-main-menu.bin"));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")).files["u2-bc1e47f8-main-menu.bin"].ledger, "2026-12-04T11:49:24.619Z");
+  const mock = await startMockC64Server({ profile: "u2-3.15a" });
+  t.after(() => mock.close());
+  await fetch(`${mock.baseUrl}/v1/machine:menu_button`, { method: "PUT" });
+  const body = Buffer.from(await (await fetch(`${mock.baseUrl}/v1/machine:menu_screen`)).arrayBuffer());
+  assert.deepEqual(body, recorded);
+  const backgroundRows = [...Array(25).keys()].filter((row) => [...body.subarray(1000 + row * 40, 1040 + row * 40)].some((c) => c >> 4));
+  assert.deepEqual(backgroundRows, []);
+});
+
+const LEDGER = path.join(path.dirname(fileURLToPath(import.meta.url)), "../evidence/ledger.jsonl");
+const ledgerRow = (ts) => fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((r) => r.ts === ts);
+for (const [profile, ts] of [["c64u-1.2.1", "2026-12-04T11:54:20.490Z"], ["u64-ea0ec543", "2026-12-04T11:37:28.672Z"]]) {
+  test(`mock profile ${profile} answers the LED categories as the device did (led-registers ${ts})`, async (t) => {
+    const row = ledgerRow(ts);
+    assert.equal(`${row.target}-${row.firmware === "1.2.1" ? "1.2.1" : row.git_commit_hash.slice(0, 8)}`, profile);
+    const mock = await startMockC64Server({ profile });
+    t.after(() => mock.close());
+    for (const [category, observed] of Object.entries(row.observed.ledStripMode)) {
+      const res = await fetch(`${mock.baseUrl}/v1/configs/${encodeURIComponent(category)}`);
+      const answer = res.status === 200 ? (await res.json())[category]?.["LedStrip Mode"] : `HTTP ${res.status}`;
+      assert.equal(answer, observed, `${profile} GET configs/${category}`);
+    }
+  });
+}
+
+// Review cycle 6 finding 5: a device fixture is the recording of a rest-conformance ledger row (the registry cites those
+// rows). A re-recording without a ledger row (for example a run with --no-ledger) changes `recorded` and fails here.
+function recordingRow(fx, rows) {
+  const t = Date.parse(fx.recorded);
+  return rows.find((r) => r.case === "hil:knowledge/rest-conformance" && r.target === fx.target && r.result === "pass"
+    && r.observed?.fixture === `test/fixtures/knowledge/rest/${fx.file}` && Date.parse(r.ts) >= t && Date.parse(r.ts) - t < 5000);
+}
+test("REST fixtures: each device recording is the recording of a passing rest-conformance ledger row", () => {
+  const rows = fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  for (const fx of fixtures) {
+    const row = recordingRow(fx, rows);
+    assert.ok(row, `${fx.file}: recorded ${fx.recorded} names no rest-conformance ledger row; re-record with the ledger or restore the cited recording`);
+    assert.equal(row.git_commit_hash, fx.gitCommitHash, `${fx.file}: build of row ${row.ts}`);
+  }
+  // Negative case: a recording time without a row (a --no-ledger re-recording) is reported.
+  assert.equal(recordingRow({ ...fixtures[0], recorded: "2026-12-04T12:16:56Z" }, rows), undefined);
 });

@@ -27,7 +27,7 @@ test("the published specification keeps the c64bridge guidance, schema URL and r
     "Never send raw PCM through tool arguments",
     "[host path and size rules](../../doc/hardening-behavior.md)",
     "[composition index](c64://sound/examples)",
-    "`wall_of_sid` needs `configure: true`",
+    "`wall_of_sid` has nine SIDs: it plays on an Ultimate with `configure: true`",
   ]) assert.ok(spec.includes(guidance), guidance);
 
   assert.equal(spec.split(SCHEMA_URL).length - 1, 2, "yaml-language-server line and yaml.schemas setting");

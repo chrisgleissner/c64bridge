@@ -944,3 +944,18 @@ test("HARD06 META-9 extension lists are bounded and a cancelled search stops iss
   assert.equal(lookups, 2);
   assert.equal(dup.isError, undefined);
 });
+
+test("inner file-discovery descriptions state the one-directory behaviour they have", async () => {
+  // Behaviour: a file below the root directory is not found, so the descriptions must not promise a walk.
+  const ctx = { client: { filesInfo: firmwareInfo(["/games/sub/deep.prg"]) }, logger: createLogger() };
+  const res = await metaModule.invoke("find_paths_by_name", { root: "/games", nameContains: "deep", extensions: ["prg"] }, ctx);
+  assert.deepEqual(res.structuredContent?.data?.results, []);
+  const tools = new Map(metaModule.describeTools().map((tool) => [tool.name, tool]));
+  const find = tools.get("find_paths_by_name");
+  const stats = tools.get("filesystem_stats_by_extension");
+  for (const tool of [find, stats]) assert.ok(tool, "tool is registered");
+  assert.ok(!/container-aware|walk/i.test(`${find.description} ${find.summary}`));
+  assert.ok(!/walk/i.test(stats.description));
+  assert.match(stats.description, /one directory/i);
+  assert.ok(!/\(host\)/.test(JSON.stringify(find.inputSchema)));
+});

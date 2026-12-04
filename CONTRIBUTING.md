@@ -419,11 +419,24 @@ evidence. The rules are in
   `legacy:<date>` code whose date is that of a C64U record: a ledger row of
   `c64u` or a result file in `data/ultimate/bench/results/` that records a
   C64 Ultimate) or with the note "c64u inferred from <basis>, not measured".
-  `any` means every target (`c64`, `c64u`, `u64`, `u64e2`, `u2`, `vice`), so
-  it needs evidence of each, a `rom:` or `ref:` code (not for `c64u` in a
-  `test` row), or the note "any inferred from <basis>, not measured". An
-  `emulator` row observes VICE; any other target, `any` included, needs its
-  own evidence or such a note.
+  `any` means every target (`c64`, `c64u`, `u64`, `u64e2`, `u2`, `vice`). In
+  a `source` or `test` row it is treated as that list: `c64u` needs the C64U
+  observation or the note above, whatever `rom:` or `ref:` codes the row has,
+  and in a `source` row each other target needs a source that builds it, a
+  `rom:` or `ref:` code or an observation; the note "any inferred from
+  <basis>, not measured" covers all of them. An `emulator` row observes VICE;
+  any other target, `any` included, needs its own evidence or such a note.
+  Rows with method `reference`, `design` or `calc` are not checked for
+  targets.
+- The method names the kind of evidence: a `reference` row needs a `ref:`
+  code, a `source` row a `src:` or `git:` code, a `rom` row a `rom:` code.
+  A `git:<commit>..<ref>` code is checked for containment where a local clone
+  of the source is present. `checked` is not older than the newest cited
+  ledger row (of the checked target, for a `physical` row).
+- A run that failed for an ID with the same case code and on the same build
+  as a cited `pass` row is named in the note with its cause
+  (`<ts> (not cited): <cause>`); `knowledge:check` fails otherwise, so a case
+  is not rerun until it passes.
 - Historical records (disposition `historical` in
   `doc/knowledge/inventory.tsv`) have served `no`: they are not indexed for
   RAG and not packaged; `knowledge:check` compares the inventory `served`

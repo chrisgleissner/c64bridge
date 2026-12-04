@@ -1,5 +1,5 @@
 id	method	targets	evidence	checked	note
-UPIC-001	source	u64,u64e2,c64u	ref:VIC-AUG:3.9,3.10	2026-12-03	there is no mode register or second VIC; Upic is a program; c64u inferred, not measured on a C64U
+UPIC-001	reference	u64,u64e2,c64u	ref:VIC-AUG:3.9,3.10	2026-12-03	there is no mode register or second VIC; Upic is a program; c64u inferred, not measured on a C64U
 UPIC-002	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	DEN=0 keeps the vertical border flip-flop set; the per-pixel $D020 store is Upic design
 UPIC-003	design	u64,u64e2,c64u		2026-12-03	result figures follow from the renderer; see Limits table
 UPIC-004	design	u64,u64e2,c64u		2026-12-03	summary of UPIC-010 to UPIC-013

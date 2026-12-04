@@ -101,4 +101,5 @@ ship no ROM images.
 | `EXO` | Exomizer 2.0 manual `exo20info.txt` and `exodecrs/exodecrunch.s`, read from the unofficial GitHub mirror thesodadev/exomizer (the same mirror has `exo31info.txt`, release notes for 3.1 only) | mirror commit `d748ae4c4248b8c5a055394f5d1af1742c874ab0` |
 | `CC1541` | cc1541 README (D64/D71/D81 image tool, MIT licence), read from the GitHub mirror TrantorHF/cc1541 (the author's repository is on Bitbucket) | GitHub API `license.spdx_id` = MIT and README read 2026-12-03 |
 | `GH-REPOS` | GitHub REST API `repos/<owner>/<repo>` (`license.spdx_id`, existence) and the repositories' LICENSE/README files, for the licences and URLs in `data/gamedev/references.md` | read 2026-12-03 |
+| `1541U-ISSUES` | GitHub issues of GideonZ/1541ultimate (title, state, body), cited only for what an issue reports or requests, not for firmware behaviour | `<issue number>`, read 2026-12-04 |
 | `CSDB` | CSDb release pages `https://csdb.dk/release/?id=<n>` (page title: name, author, year), for the surveyed Ultimate releases | read 2026-12-03 |

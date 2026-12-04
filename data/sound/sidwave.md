@@ -435,6 +435,7 @@ temporarily write their raw four-bit values to the volume register on their SID.
 ### Playback setup
 
 **c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset when BASIC is idle at `READY.` or the SIDWave player owns the IRQ and the keyboard queue is idle. <!-- A:SWV-261 -->
+After an explicit `pause` they always use the normal PRG runner. <!-- A:SWV-261 -->
 The server detaches the previous player, clears the SID registers, DMA-writes the PRG body, and queues a BASIC `SYS` command. <!-- A:SWV-262 -->
 Other machine states use the normal PRG runner. <!-- A:SWV-263 -->
 
@@ -1988,7 +1989,7 @@ note that selects it (test/sidwave16Compile).
 **c64bridge.** Open the [composition index](c64://sound/examples) and use the names with `c64_sound` `play_preset`. <!-- A:SWV-280 -->
 The result includes the resource URI and a short summary. Set `includeScore: true` to include the YAML in the result. <!-- A:SWV-281 -->
 Each original YAML except `fuer_elise` (a legacy arrangement) has `Techniques` and `Learn` header comments, and most also have a `Form` outline. <!-- A:SWV-282 -->
-`wall_of_sid` needs `configure: true` and a fitted SID in socket 1. <!-- A:SWV-283 -->
+`wall_of_sid` has nine SIDs: it plays on an Ultimate with `configure: true` and a fitted SID in socket 1, and not on VICE (8 SIDs at most). <!-- A:SWV-283 -->
 
 The `sidwave examples` command below is the command line equivalent.
 

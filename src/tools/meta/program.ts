@@ -288,7 +288,7 @@ function parseDiscoveredPaths(info: unknown, searchDir: string, pattern: string)
 }
 
 const programShuffleArgsSchema = objectSchema({
-  description: "Discover PRG/CRT files under root path, run each for a duration, capture screen, then reset.",
+  description: "Discover PRG/CRT files in one directory (not recursive), run each for a duration, capture screen, then reset.",
   properties: {
     root: optionalSchema(stringSchema({ description: "Directory to search for programs (not recursive; the firmware lookup returns one match per extension)", minLength: 1 }), "/"),
     extensions: optionalSchema(arraySchema(stringSchema({ description: "File extensions to include (without dot)", minLength: 1 }), { maxItems: 8 }), ["prg", "crt"] as any),
