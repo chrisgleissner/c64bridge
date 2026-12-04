@@ -25,7 +25,7 @@ The MCP schemas are the authority for each operation's accepted arguments and pl
 
 - `C64BRIDGE_STATE_DIR` selects the state root (default `~/.c64bridge`) and is read on every call. <!-- A:TOOL-517 -->
 - Default batch, shuffle, compile-cycle, scenario and profile artifacts use unique directories under `runs/`. Startup keeps at most 200 of them and removes those older than 30 days. Explicit output directories and runs owned by another live server process are not pruned. <!-- A:TOOL-518 -->
-- Task registry, task folders and their limits: [agent state specification](agent-state-spec.md).
+- Task registry, task folders and their limits: [agent state specification](https://github.com/chrisgleissner/c64bridge/blob/main/doc/agent-state-spec.md) (in the repository, not in the npm package).
 
 ## Tasks
 

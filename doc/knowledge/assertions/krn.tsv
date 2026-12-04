@@ -13,7 +13,7 @@ KRN-018	test	c64	rom:KERNAL-03:$FF80 ; rom:KERNAL-02:$FF80 ; test:test/knowledge
 KRN-020	test	c64	rom:KERNAL-03:$E000-$E4D2 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	entries are code entries; names are the standard disassembly names and $E0F9 is the BASIC KERNAL-error handler, not verified individually
 KRN-021	test	c64	rom:KERNAL-03:$E4D3-$E4FF ; rom:KERNAL-02:$E4D3-$E4DC ; test:test/knowledge/basicKernalRom.test.mjs ; legacy:2026-12-03@2026-12-03T17:14:45Z ; legacy:2026-12-03@2026-12-03T17:11:57Z ; legacy:2026-12-03@2026-12-03T17:15:22Z	2026-12-03	$E4DA reads $0286 in -03 and $D021 in -02; $E4B7 is 28 $AA bytes in -03 and 35 in -02; $E4D3 is patch code in -03
 KRN-022	test	c64	rom:KERNAL-03:$E500-$EA30 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	addresses are entries; names not verified individually
-KRN-023	test	c64	rom:KERNAL-03:$EA31-$ECF0 ; test:test/knowledge/basicKernalRom.test.mjs ; test:test/knowledge/basicVice.test.mjs	2026-12-03	addresses are entries or data; the IRQ rate is KRN-001
+KRN-023	test	c64	rom:KERNAL-03:$EA31-$ECF0 ; test:test/knowledge/basicKernalRom.test.mjs ; see:test/knowledge/basicVice.test.mjs	2026-12-03	addresses are entries or data; the IRQ rate is KRN-001
 KRN-024	test	c64	rom:KERNAL-03:$ED09-$EEB3 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	addresses are entries
 KRN-025	test	c64	rom:KERNAL-03:$EEBB-$F086 ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	addresses are entries; names not verified individually
 KRN-026	test	c64	rom:KERNAL-03:$F0BD-$F34A ; test:test/knowledge/basicKernalRom.test.mjs	2026-12-03	addresses are entries or data

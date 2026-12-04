@@ -395,7 +395,11 @@ testC64uOnly("poweroff result and description state that power must be restored 
 
   const descriptor = machineControlModule.describeTools().find((tool) => tool.name === "poweroff");
   assert.match(descriptor.description, /power must be restored at the outlet/);
-  assert.match(descriptor.description, /Power On After Power Loss.*On or Last State/);
+  // Only On restarts after poweroff: the control module records poweroff as "off", so Last State keeps it off
+  // (1541ultimate software/u64ctrl/main/button_handler.c BUTTON_OFF -> power_store_last_state(0), TOOL-069).
+  assert.match(descriptor.description, /Power On After Power Loss.*is On\b/);
+  assert.match(descriptor.description, /Last State keeps it off/);
+  assert.ok(!/On or Last State/.test(descriptor.description));
   assert.match(descriptor.description, /not on the Ultimate 64 Elite MK1/);
 });
 
@@ -404,8 +408,9 @@ test("c64_system poweroff operation description states the power restoration req
   const description = systemModuleGroup.describeTools()[0].inputSchema.description;
   const line = description.split("\n").find((entry) => entry.startsWith("- poweroff "));
   assert.match(line, /Power returns only at the outlet/);
-  assert.match(line, /only if "Power On After Power Loss"/);
-  assert.match(line, /On or Last State/);
+  assert.match(line, /only if "Power On After Power Loss" is On\b/);
+  assert.match(line, /not Last State/);
+  assert.ok(!/On or Last State/.test(line));
   assert.match(line, /U64-II builds/);
   assert.match(line, /not U2/);
   assert.ok(!/automatic startup on power restoration/.test(line));

@@ -87,3 +87,20 @@ viceKnowledgeTest(["DRV-035", "DRV-036", "DRV-037", "DRV-042", "DRV-043", "DRV-0
     assert.equal(Buffer.from(nodisk.slice(40, 80)).toString("latin1").split("\0")[0], `21,${dos.messages["21"]},18,00`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// Oracles: the file count written with c1541 (three files) and c1541's directory listing of the image after the run.
+viceKnowledgeTest(["DRV-030"], "VICE true drive with the 1541 ROM: S0:* scratches every file on the disk (status 01 with the count 3, the directory is empty afterwards)", { tools: ["c1541"] }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drv-vice-"));
+  try {
+    const d64 = path.join(dir, "t.d64");
+    const src = path.join(dir, "f.bin");
+    fs.writeFileSync(src, Buffer.from([0x01, 0x08, 0x00]));
+    spawnSync("c1541", ["-format", "test,01", "d64", d64, "-write", src, "one", "-write", src, "two", "-write", src, "three"]);
+    const files = () => spawnSync("c1541", ["-attach", d64, "-list"], { encoding: "latin1" }).stdout.split("\n").filter((l) => /^\d+\s+".*"\s+(prg|seq|usr|rel|del)\b/i.test(l.trim()));
+    assert.equal(files().length, 3, "precondition: three files on the image");
+    const base = ["-drive8type", "1541", "-drive8truedrive", "-autostartprgmode", "1"];
+    const out = runViceProgram({ source: P.driveStatusProgram(["S0:*"]), resultAddress: "$c000", resultLength: 80, extraArgs: [...base, "-8", d64], limitCycles: 120_000_000 }).result;
+    assert.equal(Buffer.from(out.slice(40, 80)).toString("latin1").split("\0")[0], `01,${dos.messages["01"]},03,00`);
+    assert.deepEqual(files(), [], "no file left in the directory");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

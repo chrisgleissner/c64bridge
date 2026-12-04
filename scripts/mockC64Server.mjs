@@ -457,6 +457,9 @@ export async function startMockC64Server(options = {}) {
     state.configs[category][item] = value;
     return null;
   };
+  // ConfigManager::find_store and ConfigStore::find_item: exact names apart from case, no patterns (POST /v1/configs).
+  const findCategoryExact = (name) => Object.keys(state.configs).find((c) => c.toLowerCase() === name.toLowerCase());
+  const findItemExact = (category, name) => Object.keys(state.configs[category]).find((i) => i.toLowerCase() === name.toLowerCase());
   const streamRuntime = createStreamRuntime();
   state.configWrites = [];
   state.faults = options.faults ?? null;
@@ -1163,21 +1166,43 @@ export async function startMockC64Server(options = {}) {
         sendJson(res, { errors: [`Forbidden: ${refused}`] }, 403);
         return;
       }
-      // Not modelled yet: the firmware (apply_config, route_configs.cc) answers an unknown category or item with 400
-      // and a per-name error, and applies the rest; this mock creates them (hand-off in fix-c4-ultimate.md).
-      if (payload && typeof payload === "object") {
-        for (const [category, items] of Object.entries(payload)) {
-          if (!state.configs[category]) {
-            state.configs[category] = {};
-          }
-          if (items && typeof items === "object") {
-            for (const [item, value] of Object.entries(items)) {
-              state.configs[category][item] = String(value);
-            }
+      // apply_config of route_configs.cc: every category and item is tried; an unknown name, a value that is not a
+      // literal or a rejected value adds an error and the rest is still applied; any error makes the answer 400.
+      // Measured on the C64U 1.2.1 (rest-conformance ULT-092 check).
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        sendJson(res, { errors: ["Root is not an object."] }, 400);
+        return;
+      }
+      const errors = [];
+      for (const [requested, items] of Object.entries(payload)) {
+        const category = findCategoryExact(requested);
+        if (category === undefined) {
+          errors.push(`'${requested}' is not a valid configuration category name.`);
+          continue;
+        }
+        if (!items || typeof items !== "object" || Array.isArray(items)) {
+          errors.push(`Element '${requested}' should be an object.`);
+          continue;
+        }
+        for (const [requestedItem, value] of Object.entries(items)) {
+          const item = findItemExact(category, requestedItem);
+          if (item === undefined) {
+            errors.push(`'${requestedItem}' is not a valid item name in category '${category}'.`);
+          } else if (value !== null && typeof value === "object") {
+            errors.push(`Value given for '${requestedItem}' should be a literal.`);
+          } else if (typeof value === "boolean") {
+            errors.push(`Value given for '${requestedItem}' cannot be of type boolean.`);
+          } else {
+            const error = setConfigItem(category, item, String(value));
+            if (error) errors.push(error);
           }
         }
       }
       state.lastConfigAction = { action: "batch_update", payload };
+      if (errors.length > 0) {
+        sendJson(res, { errors }, 400);
+        return;
+      }
       sendJson(res, { result: "batch_update", categories: Object.keys(payload ?? {}) });
       return;
     }

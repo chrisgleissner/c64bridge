@@ -103,7 +103,8 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `ref:<DOC>:<locator>` | `ref:PRG:p.322` | page or section of a registered publication |
 | `ledger:<ts>` | `ledger:2026-12-03T14:05Z` | row in `evidence/ledger.jsonl` that lists the ID in `assertions` with verdict `pass` in `verdicts`, no `configDiffers`, result `pass` (or `fail` when another ID failed), and code provenance (`code`) whose blob ids git holds; a row without `verdicts` or `code` is cited as `legacy:<date>@<ts>`; a ts shared by several rows cannot be cited |
 | `hil:<case>` | `hil:knowledge/uci-identify` | HIL case whose `assertions` list the ID; its ledger rows hold the observation |
-| `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional pointer to a file whose tests are tagged with the ID; tests are found from their ID tags, and `knowledge:status` lists a `test:` code whose file has no test tagged with the ID |
+| `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional pointer to a file with a test tagged with the ID that CI runs; tests are found from their ID tags, and `knowledge:check` refuses a `test:` code whose file has no such test |
+| `see:<file>` | `see:test/machineControl.test.mjs` | a related file (a test without an ID tag, or tagged tests that CI does not run); not coverage: `knowledge:check` verifies only that the file exists, not that it exercises the statement |
 | `issue:<n>[@<target>]` | `issue:238@c64u` | GitHub issue that holds the report; with `@<target>`, the issue holds a measurement of that target, which covers the target of a `physical` row. An issue is not a ledger row: `knowledge:status` lists the row until a cited ledger row with verdict `pass` exists for each target |
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit |
 | `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; each must be registered and neither `retired` nor `unverified`; the note gives the formula |
@@ -202,14 +203,15 @@ run, every row of the run carries `configDiffers` and cannot be cited:
 |---|---|
 | `pass` | every check tagged with the ID held on this target |
 | `fail` | at least one check tagged with the ID failed |
-| `not-checked` | no check tagged with the ID ran, a check without an ID (a precondition of the case) failed, or the run ended with result `error` (the case threw or timed out, or its restore failed): the runner then turns every `pass` into `not-checked`, and `knowledge:check` refuses to cite a row with result `error`, or with result `fail` where no ID failed |
+| `not-checked` | no check tagged with the ID ran, the run both checked the ID and recorded it as not applicable, a check without an ID (a precondition of the case) failed, or the run ended with result `error` (the case threw or timed out, or its restore failed): the runner then turns every `pass` into `not-checked`, and `knowledge:check` refuses to cite a row with result `error`, or with result `fail` where no ID failed |
 | `not-applicable` | the case recorded that the ID does not apply to this target |
 
 A check names its IDs: `ctx.check(key, ok, detail, ids)` (IDs in the key count
 too), and `ctx.notApplicable(ids, reason)` records an ID that does not apply
 to the target. The runner refuses a case that lists an ID which no check or
 notApplicable record names, and fails a run whose check names an ID that the
-case does not list. A `ledger:` citation counts only for a `pass` verdict.
+case does not list, or an ID that the same run recorded as not applicable (that
+ID gets `not-checked`). A `ledger:` citation counts only for a `pass` verdict.
 
 - A device is used only after the operator has confirmed it is free. A BASIC
   prompt, a static screen or network silence do not show that it is free.

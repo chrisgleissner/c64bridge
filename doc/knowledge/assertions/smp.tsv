@@ -38,22 +38,22 @@ SMP-036	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:445-446,455-4
 SMP-037	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_runners.cc:222-276	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-038	test	u64,u64e2,c64u	calc:SMP-025,SMP-029,SMP-031	2026-12-03	c64u inferred, not measured on a C64U
 SMP-039	test	u64,u64e2,c64u	legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	
-SMP-040	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-040	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
 SMP-041	test	u64,u64e2,c64u	calc:SMP-025,SMP-029,SMP-031	2026-12-03	c64u inferred, not measured on a C64U
 SMP-042	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_pkg.vhd:31-34	2026-12-03	c64u inferred from the 1541U base, not measured
-SMP-043	design	bridge	src:BRIDGE:src/assets/sampler.ts:50-60 ; test:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-043	design	bridge	src:BRIDGE:src/assets/sampler.ts:50-60 ; see:test/gd2UltimateConverters.test.mjs	2026-12-03	
 SMP-044	test	bridge,u64,c64u	legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; issue:265 ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	
-SMP-045	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-046	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-047	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-048	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-049	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-050	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-051	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-052	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-053	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-054	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-055	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-045	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-046	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-047	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-048	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-049	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-050	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-051	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-052	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-053	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-054	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+SMP-055	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
 SMP-056	unverified	u64,bridge		2026-12-03	converted sample spectrum on hardware
 SMP-057	unverified	u64,bridge		2026-12-03	two-voice stereo on hardware
 SMP-058	calc	u64,c64u	calc:SMP-025	2026-12-03	error of 6.25 MHz / (divider + 1) against the rate formula, defined as for SMP-027: (f x k) / (divider + 1 + f x k); U64 16-bit divider 128: 1.5 / 130.5 = 1.15 %; the error falls with the divider, so smaller dividers give larger errors on every target (sweep-2 M1)

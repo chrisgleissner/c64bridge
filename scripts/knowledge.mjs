@@ -431,9 +431,10 @@ export function checkEvidenceCode(code, ctx) {
       const name = code.slice(4).replace(/^knowledge\//, "");
       return name && hilCases.has(name) ? null : `no HIL case "${name}" under scripts/hil/knowledge/cases/`;
     }
-    case "test": {
-      const f = code.slice(5);
-      return f && fileExists(f) ? null : `test file "${f}" does not exist`;
+    case "test":
+    case "see": {
+      const f = code.slice(kind.length + 1);
+      return f && fileExists(f) ? null : `${kind === "test" ? "test " : ""}file "${f}" does not exist`;
     }
     case "issue": {
       // issue:<n>@<target>: the issue holds a measurement of that target (review cycle 3, M3); plain issue:<n> is a report.
@@ -477,7 +478,7 @@ export function checkRegistryRow(row, file, ctx) {
   const codes = row.evidence ? row.evidence.split(" ; ").map((c) => c.trim()).filter(Boolean) : [];
   if (["source", "rom", "reference", "physical", "emulator"].includes(row.method) && codes.length === 0) e(`method ${row.method} needs evidence`);
   // A hil: code names the case; the observation is in a ledger row, which the registry cites (review cycle 2, finding 8c).
-  if (row.method === "physical" && codes.length && codes.every((c) => /^(hil|test):/.test(c))) e("a hil: case is not a measurement; cite its ledger row (ledger:<ts>, or legacy:DATE@<ts> for a row without verdicts)");
+  if (row.method === "physical" && codes.length && codes.every((c) => /^(hil|test|see):/.test(c))) e("a hil: case is not a measurement; cite its ledger row (ledger:<ts>, or legacy:DATE@<ts> for a row without verdicts)");
   const cited = [];
   for (const c of codes) {
     const m = checkEvidenceCode(c, ctx);
@@ -759,6 +760,17 @@ export function runCheck(ctx) {
       else if (reg.row.method === "retired") errors.push(err(p, t.line, `test references retired assertion ID A:${t.id}`));
     }
   }
+  // A test: code is read as coverage, so it must name a file with a test tagged with the ID that CI runs; a file that only
+  // exercises the behaviour, or whose tagged tests CI does not run, is cited as see:<file> (review cycle 4, infra finding 12).
+  for (const { file, row } of rows) {
+    if (row.method === "retired") continue;
+    for (const c of (row.evidence ?? "").split(" ; ").map((x) => x.trim()).filter((x) => x.startsWith("test:"))) {
+      const f = c.slice(5);
+      const inFile = (testRefs.get(row.id) ?? []).filter((r) => r.file === f);
+      if (!inFile.length) errors.push(err(file, row._line, `${row.id}: ${c} names a file without a test tagged with A:${row.id}; tag a test there or cite see:${f}`));
+      else if (!inFile.some((r) => r.ci)) errors.push(err(file, row._line, `${row.id}: ${c} names a file whose tests tagged with A:${row.id} CI does not run (${[...new Set(inFile.map((r) => r.notCi))].join("; ")}); cite see:${f}`));
+    }
+  }
   for (const { file, row } of rows) {
     if (row.method !== "test") continue;
     const refs = testRefs.get(row.id);
@@ -838,7 +850,7 @@ export function computeStatus(ctx, model, opts = {}) {
   const ledger = ctx.ledgerRows ?? [];
   const byTs = new Map(ledger.map((r) => [r.ts, r]));
   const perDomain = {};
-  const unverified = [], stale = [], unprotected = [], inferred = [], untaggedTestCodes = [];
+  const unverified = [], stale = [], unprotected = [], inferred = [];
   const dev = opts.deviceInfo;
   const devTarget = dev ? productTarget(dev.product) : undefined;
   for (const { row } of model.rows) {
@@ -852,10 +864,6 @@ export function computeStatus(ctx, model, opts = {}) {
     const inf = [...new Set(row.targets.split(",").map((t) => t.trim().split("@")[0]))].filter((t) => new RegExp(`\\b${t} inferred\\b`, "i").test(row.note ?? ""));
     if (inf.length) inferred.push({ id: row.id, targets: inf });
     const codes = (row.evidence ?? "").split(" ; ").map((c) => c.trim()).filter(Boolean);
-    // A test: code names a file that a reader takes as coverage; it is one only when the file tags the ID (review cycle 4,
-    // finding 12). Listed here until the codes are corrected; knowledge:check does not count them either way.
-    const untagged = codes.filter((c) => c.startsWith("test:") && !(model.testRefs.get(row.id) ?? []).some((r) => r.file === c.slice(5)));
-    if (untagged.length) untaggedTestCodes.push({ id: row.id, method: row.method, files: untagged.map((c) => c.slice(5)) });
     // Retained evidence of a target: a cited ledger row of that target with verdict pass for the ID (review cycle 2,
     // finding 2). An uncited row, a row without verdicts and a legacy:DATE@ts row are not.
     const citedPass = codes.filter((c) => c.startsWith("ledger:")).map((c) => byTs.get(c.slice(7)))
@@ -908,7 +916,7 @@ export function computeStatus(ctx, model, opts = {}) {
     if (reasons.length) stale.push({ id: row.id, target, reasons });
   }
   const pendingInventory = model.inventory.filter((r) => r.disposition === "pending").map((r) => r.path);
-  return { perDomain, unverified, stale, unprotected, inferred, untaggedTestCodes, pendingInventory };
+  return { perDomain, unverified, stale, unprotected, inferred, pendingInventory };
 }
 
 export async function fetchDeviceInfo(host, password) {
@@ -1328,7 +1336,6 @@ function printStatus(s) {
   list("Stale physical evidence", s.stale.map((x) => `${x.id} (${x.target}): ${x.reasons.join("; ")}`));
   list("Not protected by a test", s.unprotected.map((x) => `${x.id} [${x.method}]`));
   list("Targets inferred, not observed", s.inferred.map((x) => `${x.id} (${x.targets.join(", ")})`));
-  list("test: codes naming a file without a test tagged with the ID", s.untaggedTestCodes.map((x) => `${x.id} [${x.method}]: ${x.files.join(", ")}`));
   list("Inventory rows pending review", s.pendingInventory);
 }
 

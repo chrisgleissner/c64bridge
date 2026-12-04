@@ -107,10 +107,11 @@ jobs:
         # tool (c1541, 64tass) is missing, or x64sc is older than 3.10; a bare t.skip() still skips, so knowledge:check does
         # not count a test that calls one. scripts/knowledge.mjs reads the test list of this line (only from an uncommented
         # KNOWLEDGE_VICE line of the env, in a step without continue-on-error or `|| true`): a `test` registry row whose
-        # only test is a VICE experiment outside it fails knowledge:check.
+        # only test is a VICE experiment outside it fails knowledge:check. test/gd2Exemplar.test.mjs runs the exemplar
+        # scenarios on real VICE (PAL and NTSC); VICE_TEST_TARGET and VICE_AVAILABLE are set for that file only.
         env:
           CI: "1"
           KNOWLEDGE_VICE: "1"
           FORCE_XVFB: "1"
           VICE_VISIBLE: "false"
-        run: docker run --rm -e CI -e KNOWLEDGE_VICE -e FORCE_XVFB -e VICE_VISIBLE -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" sh -c 'node scripts/fetch-vice-roms.mjs && node scripts/knowledge.mjs fixtures --verify && node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs test/knowledge/gdevTechniquesCode.test.mjs test/knowledge/gdevToolchain.test.mjs test/knowledge/driveSpec.test.mjs test/knowledge/gdevArchitecture.test.mjs'
+        run: docker run --rm -e CI -e KNOWLEDGE_VICE -e FORCE_XVFB -e VICE_VISIBLE -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" sh -c 'node scripts/fetch-vice-roms.mjs && node scripts/knowledge.mjs fixtures --verify && node scripts/run-tests.mjs test/knowledge/basicVice.test.mjs test/knowledge/memVice.test.mjs test/knowledge/vicCiaVice.test.mjs test/knowledge/viceMonitorProtocol.test.mjs test/knowledge/reuVice.test.mjs test/knowledge/gdevTechniquesVice.test.mjs test/knowledge/gdevTechniquesCode.test.mjs test/knowledge/gdevToolchain.test.mjs test/knowledge/driveSpec.test.mjs test/knowledge/gdevArchitecture.test.mjs && VICE_TEST_TARGET=vice VICE_AVAILABLE=1 node scripts/run-tests.mjs test/gd2Exemplar.test.mjs'

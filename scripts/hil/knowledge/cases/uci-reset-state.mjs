@@ -63,8 +63,8 @@ export default {
       ctx.observe("programB", rb.map(brief));
       ctx.expect("afterReset", "3.15a: READ_DATA returns the 16 bytes (file kept open) and HEADER_CREATE answers 507; master: 85,NO FILE OPEN and 000 OK");
       ctx.check("16 header slots, the 17th HEADER_CREATE answers 507", ra.slice(5, -1).every((r) => r.status.startsWith("000")) && ra.at(-1).status.startsWith("507"), ra.slice(5).map((r) => r.status.slice(0, 3)).join(" "), "UCI-213");
-      // UCI-214 only where it applies (C64U): a check outweighs notApplicable in computeVerdicts, so tagging it on the U64
-      // would record a pass for an ID the case calls not applicable there (review cycle 4, finding 2).
+      // UCI-214 only where it applies (C64U): the case records it as not applicable on the U64, and computeVerdicts turns an
+      // ID with both a check and a notApplicable record into an error run (review cycle 4, finding 2).
       ctx.check("HEADER_CREATE works after FREE_ALL", rb[4].status.startsWith("000"), rb[4].status, ctx.target === "c64u" ? ["UCI-213", "UCI-214"] : ["UCI-213"]);
       ctx.check("READ_DATA after a reset without a new OPEN returns the file's bytes", rb[0].respCount === 16 && rb[0].respHex.startsWith("30313233"), brief(rb[0]), "UCI-060b");
       if (ctx.target === "c64u") ctx.check("C64U: header slots stay allocated across a reset (507)", rb[2].status.startsWith("507"), rb[2].status, ["UCI-059", "UCI-214"]);

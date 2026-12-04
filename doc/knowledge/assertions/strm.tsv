@@ -17,7 +17,7 @@ STRM-015	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50
 STRM-016	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
 STRM-017	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
 STRM-018	source	u64,u64e2,c64u,u2	src:1541U:target/u64/nios2/ultimate/Makefile:257 ; src:1541U:target/u64ii/riscv/ultimate/Makefile:252	2026-12-03	makefile source lists: route_streams.cc only in U64-family targets; c64u inferred from the 1541U base, not measured
-STRM-019	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
+STRM-019	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
 STRM-020	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-021	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-022	design	u64,u64e2,c64u		2026-12-03	design rule of this document

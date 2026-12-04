@@ -121,10 +121,16 @@ knowledgeTest(["MEM-009", "MEM-010"], "VIC bank = (~$DD00) & 3; the VIC sees the
   assert.deepEqual(romBanks.map((b) => b * 0x4000 + 0x1000), [0x1000, 0x9000]);
 });
 
-knowledgeTest(["MEM-010", "MEM-122"], "VIC: ROMH at VIC $3000-$3FFF in Ultimax mode (VICE 3.10 fetch_phi1); the document qualifies the character ROM and 'never sees' statements", (t) => {
-  // Local-only check of a `source` row (MEM-122): the CI image carries the VICE binaries but not the VICE source tree,
-  // so requiring it under KNOWLEDGE_VICE=1 would fail CI for a reason unrelated to the document. The skip is therefore
-  // allowed in every mode; the cited line range is checked separately by `knowledge:check` against a local clone.
+knowledgeTest(["MEM-010"], "the document qualifies the character ROM and 'never sees' statements with Ultimax cartridge mode", () => {
+  assert.match(memoryMap, /Outside Ultimax cartridge mode, the VIC sees the character ROM/);
+  assert.match(memoryMap, /Outside Ultimax cartridge mode, VIC accesses never see BASIC, KERNAL or I\/O/);
+  assert.match(memoryMap, /In Ultimax cartridge mode \(VICE 3\.10 emulation, not tested on hardware\) the VIC reads cartridge ROMH at VIC addresses `\$3000-\$3FFF`/);
+});
+
+knowledgeTest(["MEM-122"], "VIC: ROMH at VIC $3000-$3FFF in Ultimax mode (VICE 3.10 fetch_phi1), read from a local VICE source tree", (t) => {
+  // Local-only check of the `source` row MEM-122 (the row says so): the CI image carries the VICE binaries but not the
+  // VICE source tree, so requiring it under KNOWLEDGE_VICE=1 would fail CI for a reason unrelated to the document. The
+  // skip is therefore allowed in every mode, and knowledge:check does not count this test as CI protection (bare t.skip).
   const file = path.join(process.env.VICE_SOURCE_DIR ?? "/home/chris/dev/c64/vice-src/vice-3.10", "src/viciisc/vicii-fetch.c");
   if (!fs.existsSync(file)) { t.skip(`${file} not available (set VICE_SOURCE_DIR to a VICE 3.10 source tree)`); return; }
   const src = fs.readFileSync(file, "utf8");
@@ -135,9 +141,6 @@ knowledgeTest(["MEM-010", "MEM-122"], "VIC: ROMH at VIC $3000-$3FFF in Ultimax m
   assert.match(fetch, /\(addr & 0x3fff\) >= 0x3000/);
   // the character ROM test comes after that branch, so the Ultimax return precedes it
   assert.ok(fetch.indexOf("ultimax_romh_phi1_read") < fetch.indexOf("vaddr_chargen_mask_phi1"));
-  assert.match(memoryMap, /Outside Ultimax cartridge mode, the VIC sees the character ROM/);
-  assert.match(memoryMap, /Outside Ultimax cartridge mode, VIC accesses never see BASIC, KERNAL or I\/O/);
-  assert.match(memoryMap, /In Ultimax cartridge mode \(VICE 3\.10 emulation, not tested on hardware\) the VIC reads cartridge ROMH at VIC addresses `\$3000-\$3FFF`/);
 });
 
 knowledgeTest(["MEM-022", "MEM-023"], "hardware vectors and the IRQ, BRK, NMI RAM vector defaults match the KERNAL ROM facts", () => {

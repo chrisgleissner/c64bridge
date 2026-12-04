@@ -87,7 +87,7 @@ ULT-079	source	u64,u64e2,c64u,u2	src:1541U:software/io/acia/modem.cc:47	2026-12-
 ULT-080	physical	u64	legacy:2026-11-30 ; src:1541U:software/io/acia/modem.cc:71,296-300,605-615	2026-11-30 u64 3.15a-reported/1.50	
 ULT-081	source	u64,u64e2,c64u,u2	src:1541U:software/filemanager/dos.cc:508	2026-12-03	c64u inferred from the 1541U base, not measured
 ULT-082	source	u64,u64e2,u2	src:1541U:software/api/routes.cc:116-121 ; src:1541U:software/api/routes.h:326-339 ; test:test/knowledge/restMockPassword.test.mjs	2026-12-03	the password is compared only when a route matched (routes.h:338), so an unknown route answers 404 without the header; the mock follows this since review c2 finding 8 (restMockPassword test, oracle: source extract in test/fixtures/knowledge/rest/password-8094c166.json); C64U not verified (no C64U observation), c64u removed from the targets
-ULT-083	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_machine.cc:183-217 ; src:1541U:software/api/route_input.cc:701-764 ; test:test/restMockConformance.test.mjs ; hil:knowledge/rest-conformance ; legacy:2026-12-03 ; ledger:2026-12-04T00:36:04.983Z	2026-12-04	U2 availability from source (test/fixtures/knowledge/rest/source-table-u2-3.15a.json); recorded on C64U 1.2.1 and U64 ea0ec543: machine:input and debugreg answer 200; ledger row(s) 2026-12-03T17:06:31Z (c64u) and 2026-12-03T17:14:13Z (u64): machine:input and machine:debugreg answered 200 recorded before per-ID verdicts; re-run case on the U64 to restore its ledger evidence (the U64 cannot be rerun; offline); the rows cover only the U64-family part; the U2-family part is from source
+ULT-083	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_machine.cc:183-217 ; src:1541U:software/api/route_input.cc:701-764 ; see:test/restMockConformance.test.mjs ; hil:knowledge/rest-conformance ; legacy:2026-12-03 ; ledger:2026-12-04T00:36:04.983Z	2026-12-04	U2 availability from source (test/fixtures/knowledge/rest/source-table-u2-3.15a.json); recorded on C64U 1.2.1 and U64 ea0ec543: machine:input and debugreg answer 200; ledger row(s) 2026-12-03T17:06:31Z (c64u) and 2026-12-03T17:14:13Z (u64): machine:input and machine:debugreg answered 200 recorded before per-ID verdicts; re-run case on the U64 to restore its ledger evidence (the U64 cannot be rerun; offline); the rows cover only the U64-family part; the U2-family part is from source
 ULT-084	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_machine.cc:584-601 ; hil:knowledge/rest-conformance ; legacy:2026-12-03 ; ledger:2026-12-04T00:36:04.983Z	2026-12-04	recorded on C64U 1.2.1 and U64 ea0ec543: machine:measure 501, heap 200; ledger row(s) 2026-12-03T17:06:31Z (c64u) and 2026-12-03T17:14:13Z (u64): /v1/version 200, machine:measure 501, machine:heap 200 recorded before per-ID verdicts; re-run case on the U64 to restore its ledger evidence (the U64 cannot be rerun; offline); the rows cover only /v1/version and machine:measure
 ULT-085	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
 ULT-086	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	
@@ -128,39 +128,39 @@ ULT-120	source	u64,u64e2	src:1541U:software/u64/led_strip.cc:53-54	2026-12-03
 ULT-121	physical	c64u	legacy:2026-11-30	2026-11-30 c64u 1.2.1/1.50	
 ULT-122	physical	c64u	legacy:2026-11-30	2026-11-30 c64u 1.2.1/1.50	
 ULT-123	calc	c64u	calc:ULT-122	2026-12-03	recommendation from the hazard
-ULT-124	emulator	vice	legacy:2026-12-03 ; test:test/gd2UltimateFixtureVice.test.mjs	2026-12-03	the UCI fixture ends with res_code 2 (no UCI) in VICE 3.10; observed by the test, which runs only with a real VICE and is not in the CI VICE step; legacy: lists the row in knowledge:status
+ULT-124	emulator	vice	legacy:2026-12-03 ; see:test/gd2UltimateFixtureVice.test.mjs	2026-12-03	the UCI fixture ends with res_code 2 (no UCI) in VICE 3.10; observed by the test, which runs only with a real VICE and is not in the CI VICE step; legacy: lists the row in knowledge:status
 ULT-125	source	vice	src:VICE:src/c64/cart/reu.c:391-431	2026-12-03	1 byte per cycle measured in VICE 3.10 (c64://ultimate/reu)
 ULT-126	source	vice	src:VICE:src/c64/cart/c64acia1.c:115	2026-12-03	
 ULT-127	source	vice	src:VICE:src/sound.h:119	2026-12-03	
 ULT-128	source	vice	src:VICE:src/cartridge.h:149-278	2026-12-03	no Ultimate Audio or LED device in the VICE cartridge list
 ULT-129	design	bridge		2026-12-03	bench programs in data/ultimate/bench/
 ULT-130	unverified	c64u		2026-12-03	keyboard behaviour of Rainbow, SID Music and sparkle modes
-ULT-131	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-132	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-133	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-134	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-135	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-136	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-137	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-138	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	LED output not run on a device
-ULT-139	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	LED output not run on a device
-ULT-140	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-141	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-142	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-ULT-143	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	LED output not run on a device
-ULT-144	design	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-145	design	bridge	test:test/gd2UltimateTestServer.test.mjs ; test:test/gd2UltimateFixtureVice.test.mjs	2026-12-03	fixture not run on hardware
-ULT-146	design	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-147	design	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-148	design	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-149	design	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-150	test	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-151	test	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-152	test	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-153	test	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-154	design	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-155	test	bridge	test:test/gd2UltimateTestServer.test.mjs	2026-12-03	
-ULT-156	emulator	vice	legacy:2026-12-03 ; test:test/gd2UltimateFixtureVice.test.mjs	2026-12-03	observed by the test, which runs only with a real VICE and is not in the CI VICE step; legacy: lists the row in knowledge:status
+ULT-131	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-132	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-133	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-134	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-135	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-136	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-137	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-138	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	LED output not run on a device
+ULT-139	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	LED output not run on a device
+ULT-140	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-141	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-142	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	
+ULT-143	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03	LED output not run on a device
+ULT-144	design	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-145	design	bridge	see:test/gd2UltimateTestServer.test.mjs ; see:test/gd2UltimateFixtureVice.test.mjs	2026-12-03	fixture not run on hardware
+ULT-146	design	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-147	design	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-148	design	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-149	design	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-150	test	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-151	test	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-152	test	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-153	test	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-154	design	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-155	test	bridge	see:test/gd2UltimateTestServer.test.mjs	2026-12-03	
+ULT-156	emulator	vice	legacy:2026-12-03 ; see:test/gd2UltimateFixtureVice.test.mjs	2026-12-03	observed by the test, which runs only with a real VICE and is not in the CI VICE step; legacy: lists the row in knowledge:status
 ULT-157	physical	u64@3.15a-reported	legacy:2026-11-13	2026-11-13 u64 3.15a-reported	frame record median 19657 in every run of the raw JSON, single records of 19650 in 5 of 13 U64 and 7 of 13 C64U runs, the reset-window run has none; measured 2026-11-13 with scripts/turbo-bench.mjs, raw ticks in data/ultimate/bench/results/ultimate-64-2026-11-13.json (legacy: not a ledger row; knowledge:status lists it for re-measurement); the C64U 1.2.1 results (c64u-2026-11-13.json) are registered as ULT-157b, and u64e2 was not measured; the arithmetic test is a consistency check, not evidence of the values
 ULT-157b	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	raw CIA ticks in data/ultimate/bench/results/c64u-2026-11-13.json (C64 Ultimate 1.2.1, core 1.50, FPGA 126; legacy: not a ledger row, knowledge:status lists it for re-measurement); C64U part of ULT-157: the C64U rows and sections of summary.md (sweep-2 m1)
 ULT-158	physical	u64@3.15a-reported	legacy:2026-11-13	2026-11-13 u64 3.15a-reported	measured 2026-11-13 with scripts/turbo-bench.mjs, raw ticks in data/ultimate/bench/results/ultimate-64-2026-11-13.json (legacy: not a ledger row; knowledge:status lists it for re-measurement); the C64U 1.2.1 results (c64u-2026-11-13.json) are registered as ULT-158b, and u64e2 was not measured; the arithmetic test is a consistency check, not evidence of the values

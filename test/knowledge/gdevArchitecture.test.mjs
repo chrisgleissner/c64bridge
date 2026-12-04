@@ -155,8 +155,8 @@ knowledgeTest(["GDEV-515"], "the frame length is 19,657 CIA timer ticks at every
   assert.match(architecture, /19,657 CIA timer ticks/);
 });
 
-knowledgeTest(["GDEV-517", "GDEV-518"], "bad lines cost 5.4 to 5.5 %, eight sprites a further 4.0 to 4.1 %, bit 7 leaves at most 0.2 %; 48 and 64 MHz are 47 and 63 times PHI2", () => {
-  const stats = { bad: [], sprites: [], remaining: [] };
+knowledgeTest(["GDEV-517", "GDEV-518"], "bad lines cost 5.4 to 5.5 %, eight sprites with the screen on a further 4.0 to 4.1 % (4.2 to 4.4 % of the screen-on figure), bit 7 leaves at most 0.2 %; 48 and 64 MHz are 47 and 63 times PHI2", () => {
+  const stats = { bad: [], sprites: [], spritesOfOn: [], remaining: [] };
   for (const device of ["u64", "c64u"]) {
     const points = bench[device].runs["cpu-regs-all"].points.filter((p) => p.load === "RAM lda");
     for (const mhz of [...new Set(points.map((p) => p.mhz))]) {
@@ -165,6 +165,7 @@ knowledgeTest(["GDEV-517", "GDEV-518"], "bad lines cost 5.4 to 5.5 %, eight spri
       const sprites = cyclesPerFrame(device, "cpu-regs-all", mhz, "on+8 sprites");
       stats.bad.push(((blank - on) / blank) * 100);
       stats.sprites.push(((on - sprites) / blank) * 100);
+      stats.spritesOfOn.push(((on - sprites) / on) * 100);
     }
     for (const p of bench[device].runs["cpu-regs-badbit80"].points.filter((q) => q.load === "RAM lda" && q.cond === "on+8 sprites")) {
       const blank = cyclesPerFrame(device, "cpu-regs-badbit80", p.mhz, "screen blank");
@@ -179,7 +180,9 @@ knowledgeTest(["GDEV-517", "GDEV-518"], "bad lines cost 5.4 to 5.5 %, eight spri
   assert.equal(Math.round(cyclesPerFrame("u64", "cpu-regs-all", 48, "screen blank") / 19_656), 47);
   assert.equal(Math.round(cyclesPerFrame("c64u", "cpu-regs-all", 64, "screen blank") / 19_656), 63);
   assert.match(architecture, /5\.4 to 5\.5 % of the blanked-screen figure/);
-  assert.match(architecture, /a further 4\.0 to 4\.1 % of it/);
+  // Sprites with the screen on, on top of the bad lines: as a share of the blanked figure (above) and of the screen-on one.
+  assert.deepEqual(range(stats.spritesOfOn), [4.2, 4.4]);
+  assert.match(architecture, /eight double-height sprites with the screen on a further 4\.0 to 4\.1 % of the blanked-screen figure, on top of the bad lines \(4\.2 to 4\.4 % of the screen-on figure\)/);
 });
 
 // ---------------------------------------------------------------------------------------------- the frame loop

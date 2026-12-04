@@ -241,7 +241,7 @@ const powerCycleArgsSchema = createWaitSchema("Power cycle the active system. Op
 const menuButtonArgsSchema = createNoArgsSchema("No arguments required to toggle the Ultimate menu button.");
 const readMenuScreenArgsSchema = createNoArgsSchema("No arguments required to read the active Ultimate menu screen matrix.");
 
-const POWER_RESTORE_NOTE = "The machine cannot be restarted by software afterwards: power must be restored at the outlet, and the machine then starts by itself only if \"Power On After Power Loss\" (U64 Specific Settings) is On or Last State. That item exists on U64-II builds (C64 Ultimate, Ultimate 64 Elite II; default Off), not on the Ultimate 64 Elite MK1.";
+const POWER_RESTORE_NOTE = "The machine cannot be restarted by software afterwards: power must be restored at the outlet, and the machine then starts by itself only if \"Power On After Power Loss\" (U64 Specific Settings) is On; Last State keeps it off, as poweroff is recorded as off. That item exists on U64-II builds (C64 Ultimate, Ultimate 64 Elite II; default Off), not on the Ultimate 64 Elite MK1.";
 
 export const machineControlModule = defineToolModule({
   domain: "machine",

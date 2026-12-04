@@ -76,7 +76,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | C64U 14 MHz | 275,197 | 260,057 | 249,001 | 275,197 | <!-- A:GDEV-705 -->
 | C64U 64 MHz | 1,238,387 | 1,170,907 | 1,121,520 | 1,236,708 | <!-- A:GDEV-705 -->
 
-- In these measurements bad lines cost 5.4 to 5.5 % of the blanked-screen figure at every setting and eight double-height sprites a further 4.0 to 4.1 % of it; `$D031` bit 7 set removes both (at most 0.2 % remains, measured at 1 MHz, 12 or 14 MHz and the top setting only). <!-- A:GDEV-517 -->
+- In these measurements bad lines cost 5.4 to 5.5 % of the blanked-screen figure at every setting and eight double-height sprites with the screen on a further 4.0 to 4.1 % of the blanked-screen figure, on top of the bad lines (4.2 to 4.4 % of the screen-on figure); `$D031` bit 7 set removes both (at most 0.2 % remains, measured at 1 MHz, 12 or 14 MHz and the top setting only). <!-- A:GDEV-517 -->
 - The 48 MHz setting (Ultimate 64) and the 64 MHz setting (C64 Ultimate) deliver 47 and 63 CPU cycles per PHI2 cycle with the screen blanked. <!-- A:GDEV-518 A:GDEV-705 -->
 - I/O access speed and REU DMA rates at turbo: `c64://ultimate/hardware`, `c64://ultimate/reu`; Upic frame budgets: `c64://ultimate/upic`.
 - Design rule: game speed follows the frame count, never the instruction count, so the game plays the same at 1 MHz and at turbo. Turbo is headroom for effects, larger worlds and software rendering; it is a requirement only for a Upic design.

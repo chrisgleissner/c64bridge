@@ -57,8 +57,9 @@ async function runBackend(backend, cases, report) {
   const res = (report.backends[backend] = { label: BACKENDS[backend].label, results: {}, notes: [] });
   const started = Date.now();
   const session = await new Session(backend, { viceMonitorPort: VICE_PORT }).start();
-  // Rig prerequisite for the U2 (it sits in the C64U's cartridge port): with "Cartridge Preference" = Auto the C64U keeps the
-  // internal bus and the U2's DMA load times out. Set it to External at runtime (not saved to flash) and put it back afterwards.
+  // Rig prerequisite for the U2 (it sits in the C64U's cartridge port): with "Cartridge Preference" = Auto the C64U is reported
+  // to keep the internal bus, so that the U2's DMA load fails (TOOL-009, reported in PR 261, not verified: this harness has no
+  // run with Auto). Set it to External at runtime (not saved to flash) and put it back afterwards.
   let rig;
   if (backend === "u2") {
     const host = await new Session("c64u", { viceMonitorPort: VICE_PORT + 5 }).start();

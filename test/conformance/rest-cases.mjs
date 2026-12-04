@@ -110,6 +110,11 @@ export const REST_CASES = [
   { id: "configs-dotdot-category", steps: [{ method: "GET", path: "/v1/configs/%2E%2E" }], check: ([r], a) => a.ok(r.status >= 400) },
   { id: "configs-power-on-after-power-loss", doc: ["TOOL-069"],
     steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Power%20On%20After%20Power%20Loss", dropKeys: ["current"] }] },
+  // configs name patterns (ULT-092): category and item as patterns without regard to case; PUT to an unknown category or
+  // item answers 404 and changes nothing (the mock used to answer 200 and create the entry, review cycle 4 finding 1).
+  { id: "configs-wildcard-item", doc: ["ULT-092"], steps: [{ method: "GET", path: "/v1/configs/c64*/command%20int*", dropKeys: ["current"] }] },
+  { id: "configs-put-unknown-category", doc: ["ULT-092"], steps: [{ method: "PUT", path: "/v1/configs/NoSuchCategory/Foo?value=1" }], check: ([r], a) => a.equal(r.status, 404) },
+  { id: "configs-put-unknown-item", doc: ["ULT-092"], steps: [{ method: "PUT", path: "/v1/configs/U64%20Specific%20Settings/NoSuchItem?value=1" }], check: ([r], a) => a.equal(r.status, 404) },
 
   // Disk image creation (route_files.cc create_*): track ranges. Files go to /Temp/_kc-scratch, which the device
   // recorder creates and removes; the failing requests create nothing.

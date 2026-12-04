@@ -12,7 +12,7 @@ CPU-009	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	measure
 CPU-010	test	c64,vice	src:VICE:src/monitor/asm6502.c:60-340 ; test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	mnemonic, mode, length of 256 opcodes from VICE source table; fixture test/fixtures/knowledge/cpu-mem/opcodes-vice-3.10.json; also cross-checked against the assembler package
 CPU-011	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	cycles and page-cross penalties measured on x64sc 3.10 (generator in fixture directory); Ultimate FPGA core timing not verified
 CPU-012	test	c64,vice	src:VICE:src/monitor/asm6502.c:60-340 ; test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	matrix of the 151 documented opcodes
-CPU-013	test	c64,vice	rom:KERNAL-03:$FCE2 ; test:test/knowledge/cpuOpcodes.test.mjs ; test:test/knowledge/memBanking.test.mjs	2026-12-03	KERNAL reset executes CLD (ROM); BRK keeps D (VICE observation); Ultimate core not verified
+CPU-013	test	c64,vice	rom:KERNAL-03:$FCE2 ; test:test/knowledge/cpuOpcodes.test.mjs ; see:test/knowledge/memBanking.test.mjs	2026-12-03	KERNAL reset executes CLD (ROM); BRK keeps D (VICE observation); Ultimate core not verified
 CPU-014	test	vice	test:test/knowledge/cpuOpcodes.test.mjs ; src:VICE:src/6510core.c:766-782 ; src:VICE:src/6510core.c:1704-1733	2026-12-03	decimal flags as emulated by VICE 3.10: Z from the binary sum, N and V from the BCD intermediate (ADC), all from the binary result (SBC); expected values calculated by hand; the recorded x64sc 3.10 run of $79+$01 (opcodes-vice-3.10.json, regenerated 2026-12-03) gives A=$80, P=$EC, as calculated; real 6510 and Ultimate core not verified
 CPU-015	test	bridge	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	legend O/U/H/S
 CPU-016	test	bridge,vice	test:test/knowledge/cpuOpcodes.test.mjs ; test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	name variants KIL/JAM etc. from VICE asm6502.c and the assembler
@@ -29,7 +29,7 @@ CPU-026	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	shift f
 CPU-027	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	compare sets N,Z,C; unsigned meaning of C from data sheet
 CPU-028	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	JSR pushes address of last byte, RTS adds 1, RTI does not
 CPU-029	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	56 documented mnemonics
-CPU-030	rom	c64	rom:KERNAL-03:$FFFA ; rom:KERNAL-02:$FFFA ; test:test/knowledge/memBanking.test.mjs	2026-12-03	vectors and reset routine from rom-facts.json
+CPU-030	rom	c64	rom:KERNAL-03:$FFFA ; rom:KERNAL-02:$FFFA ; see:test/knowledge/memBanking.test.mjs	2026-12-03	vectors and reset routine from rom-facts.json
 CPU-031	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-032	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-033	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
@@ -42,6 +42,6 @@ CPU-039	test	c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03
 CPU-040	rom	c64	rom:KERNAL-03:$FFD2	2026-12-03	CHROUT jump table entry; KERNAL domain owns the details
 CPU-041	test	c64,vice	test:test/knowledge/cpuAssembler.test.mjs ; ref:MAP64:p.127-157	2026-12-03	hello_world example writes $0400; colour RAM needs I/O visible (MEM-004)
 CPU-042	test	c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	letters $41-$5A map to screen codes $01-$1A in the upper-case set
-CPU-043	design	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	file paths exist
+CPU-043	design	bridge	see:test/knowledge/contextDocs.test.mjs	2026-12-03	file paths exist
 CPU-044	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags grid on VICE 3.10 for all opcodes except BRK, PLP, RTI, JAM
 CPU-045	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	

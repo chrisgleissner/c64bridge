@@ -179,6 +179,27 @@ knowledgeTest(["ULT-157", "ULT-158", "ULT-161", "ULT-053", "ULT-055"], "bench su
   const loss = (a, b) => (100 * (a - b)) / a;
   assert.equal(loss(u64.get(0, "screen blank").cycles, u64.get(0, "screen on").cycles).toFixed(1), "5.5");
   assert.equal(loss(u64.get(0, "screen blank").cycles, u64.get(0, "blank+8 sprites").cycles).toFixed(1), "4.1");
+  // ULT-055 ranges over all 16 indexes of both bench files: badlines and sprites on a blanked screen as a share of the
+  // blanked figure; sprites with the screen on (on top of the badlines) as a share of the screen-on figure and of the
+  // blanked figure. Each range is rounded to one decimal and must appear in hardware.md and summary.md.
+  const ranges = { bad: [], spritesBlank: [], spritesOn: [], spritesOnOfBlank: [] };
+  for (const d of [u64, c64u]) {
+    for (let i = 0; i < 16; i++) {
+      const blank = d.get(i, "screen blank").cycles, on = d.get(i, "screen on").cycles;
+      const onSprites = d.get(i, "on+8 sprites").cycles, blankSprites = d.get(i, "blank+8 sprites").cycles;
+      ranges.bad.push(loss(blank, on));
+      ranges.spritesBlank.push(loss(blank, blankSprites));
+      ranges.spritesOn.push(loss(on, onSprites));
+      ranges.spritesOnOfBlank.push((100 * (on - onSprites)) / blank);
+    }
+  }
+  const span = (xs) => `${Math.min(...xs).toFixed(1)} to ${Math.max(...xs).toFixed(1)}`;
+  assert.deepEqual(Object.fromEntries(Object.entries(ranges).map(([k, xs]) => [k, span(xs)])),
+    { bad: "5.4 to 5.5", spritesBlank: "4.0 to 4.1", spritesOn: "4.2 to 4.4", spritesOnOfBlank: "4.0 to 4.1" });
+  assert.ok(hardware.includes(`Badlines cost ${span(ranges.bad)} % of the blanked-screen figure at every speed. 8 double-height sprites cost ${span(ranges.spritesBlank)} % of it on a blanked screen; with the screen on they cost, on top of the badlines, ${span(ranges.spritesOn)} % of the screen-on figure (${span(ranges.spritesOnOfBlank)} % of the blanked-screen figure).`), "hardware.md ULT-055 ranges");
+  const flat = summary.replace(/\s+/g, " ");
+  assert.ok(flat.includes(`(${span(ranges.bad)} percent of the blanked figure at every index)`), "summary.md badline range");
+  assert.ok(flat.includes(`(${span(ranges.spritesBlank)} percent of the blanked figure; with the screen on, on top of the badlines, ${span(ranges.spritesOn)} percent of the screen-on figure)`), "summary.md sprite ranges");
 });
 
 knowledgeTest(["ULT-060", "ULT-164"], "run_prg 1 MHz window figures equal the raw turbo-window attempts", () => {

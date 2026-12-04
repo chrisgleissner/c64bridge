@@ -787,28 +787,44 @@ test("HIL: a failed check without an ID leaves no pass verdict, and an older row
   assert.deepEqual(messages(withLedger([mixed], [`UCI-001\tphysical\tc64u\tledger:${mixed.ts}\t2026-12-03 c64u 1.2.1/1.50\t`])), []);
 });
 
+test("HIL verdicts: an ID with both a check and a notApplicable record in one run is flagged (review cycle 4, ultimate F2 class)", () => {
+  const both = computeVerdicts(["X-001", "X-002"], { checks: [{ ids: ["X-001"], ok: true }, { ids: ["X-002"], ok: true }], notApplicable: [{ ids: ["X-001"] }] });
+  assert.deepEqual(both.conflicting, ["X-001"]);
+  // The verdict of a flagged ID is not a pass: a check outweighs notApplicable only by accident of the order.
+  assert.equal(both.verdicts["X-001"], "not-checked");
+  assert.equal(both.verdicts["X-002"], "pass");
+  assert.deepEqual(computeVerdicts(["X-001"], { checks: [{ ids: ["X-001"], ok: false }], notApplicable: [{ ids: ["X-001"] }] }).conflicting, ["X-001"]);
+  assert.deepEqual(computeVerdicts(["X-001"], { checks: [{ ids: ["X-001"], ok: true }] }).conflicting, []);
+});
+
 test("HIL runner: the code provenance follows modules that device.mjs loads by repository path (review cycle 4, finding 8)", async () => {
   const { dependencyFiles } = await import("../scripts/hil/knowledge/run.mjs");
   const deps = dependencyFiles([path.join(REPO, "scripts/hil/knowledge/cases/uci-off-detection.mjs")]).map((f) => path.relative(REPO, f).split(path.sep).join("/"));
   for (const f of ["scripts/hil/knowledge/device.mjs", "src/vice/process.ts", "src/vice/viceClient.ts", "src/tools/translation/assembler.ts"]) assert.ok(deps.includes(f), `${f} in ${deps.join(", ")}`);
 });
 
-test("check: a historical file has served no; emulator targets need evidence; status lists test: codes without a tagged test (review cycle 4, findings 11 and 12)", () => {
+test("check: a historical file has served no; emulator targets need evidence; a test: code needs a CI-run test tagged with the ID in its file (review cycle 4, findings 11 and 12)", () => {
   const inv = (rows) => ({ path: "doc/knowledge/inventory.tsv", text: INV_HEADER + rows.join("\n") + "\n" });
   const files = { ...repo().mdFiles, "doc/plans/x.md": "> Historical record (2025-11-01); not active guidance.\n" };
   const rows = ["data/a.md\tknowledge\tresource\tpending\t", "data/b.md\tknowledge\tno\tpending\t"];
   expectError(repo({ mdFiles: files, inventory: inv([...rows, "doc/plans/x.md\tplan\tpackaged\thistorical\t"]) }), /doc\/plans\/x.md: disposition historical, but served "packaged"/);
   assert.deepEqual(messages(repo({ mdFiles: files, inventory: inv([...rows, "doc/plans/x.md\tplan\tno\thistorical\t"]) })), []);
   // DRV-015/DRV-030: a VICE observation extended to `any`.
-  const emu = (targets, note = "") => withLedger([], [`UCI-001\temulator\t${targets}\ttest:test/knowledge/x.test.mjs\t2026-12-03\t${note}`], { fileExists: (p) => ["data/a.md", "data/b.md", "test/knowledge/x.test.mjs"].includes(p) });
+  const emu = (targets, note = "", code = "see:test/knowledge/x.test.mjs") => withLedger([], [`UCI-001\temulator\t${targets}\t${code}\t2026-12-03\t${note}`], { fileExists: (p) => ["data/a.md", "data/b.md", "test/knowledge/x.test.mjs"].includes(p) });
   expectError(emu("any"), /target any of an emulator row has no evidence/);
   expectError(emu("vice,c64"), /target c64 of an emulator row has no evidence/);
   assert.deepEqual(messages(emu("vice")), []);
   assert.deepEqual(messages(emu("any", "any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured")), []);
-  const ctx = emu("vice");
-  assert.deepEqual(computeStatus(ctx, runCheck(ctx).model, { today: "2026-12-04" }).untaggedTestCodes, [{ id: "UCI-001", method: "emulator", files: ["test/knowledge/x.test.mjs"] }]);
-  const tagged = { ...ctx, testFiles: { "test/knowledge/x.test.mjs": 'test("[A:UCI-001] t", f);' } };
-  assert.deepEqual(computeStatus(tagged, runCheck(tagged).model, { today: "2026-12-04" }).untaggedTestCodes, []);
+  // test: is read as coverage: refused for a file without a test tagged with the ID, or whose tagged tests CI does not run.
+  const ctx = emu("vice", "", "test:test/knowledge/x.test.mjs");
+  expectError(ctx, /UCI-001: test:test\/knowledge\/x.test.mjs names a file without a test tagged with A:UCI-001; tag a test there or cite see:/);
+  const tagged = { ...ctx, testFiles: { ...ctx.testFiles, "test/knowledge/x.test.mjs": 'test("[A:UCI-001] t", f);' } };
+  assert.deepEqual(messages(tagged), []);
+  const skipped = { ...ctx, testFiles: { ...ctx.testFiles, "test/knowledge/x.test.mjs": 'test("[A:UCI-001] t", (t) => { t.skip(); });' } };
+  expectError(skipped, /UCI-001: test:test\/knowledge\/x.test.mjs names a file whose tests tagged with A:UCI-001 CI does not run \(the test calls a bare t.skip\(\)/);
+  // see: is a pointer only; the file must exist.
+  assert.deepEqual(messages(emu("vice")), []);
+  expectError(emu("vice", "", "see:test/knowledge/missing.test.mjs"), /file "test\/knowledge\/missing.test.mjs" does not exist/);
 });
 
 test("the CI VICE step list ignores a commented KNOWLEDGE_VICE line and steps that cannot fail (review cycle 4, finding 16)", () => {

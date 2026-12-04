@@ -33,7 +33,7 @@ DRV-026	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 
 DRV-027	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives
 DRV-028	unverified	any		2026-12-03	command not exercised in this audit
 DRV-029	unverified	any		2026-12-03	command not exercised in this audit
-DRV-030	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; S0 with a missing file; the document warns that S0:* scratches every file; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives; S0:* (every file scratched) is not exercised by the test
+DRV-030	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-04	S0:* on a D64 with three files (written with c1541) in a true-drive VICE with the 1541 ROM: status 01, FILES SCRATCHED,03,00 and an empty directory (c1541 -list); I0, UI0 and S0 with a missing file exercised in the status test; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives
 DRV-031	unverified	any		2026-12-03	command not exercised in this audit
 DRV-032	unverified	any		2026-12-03	save-with-replace defect reported, not reproduced
 DRV-033	unverified	any		2026-12-03	command not exercised in this audit

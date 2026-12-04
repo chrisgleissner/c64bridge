@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { assemble64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 import { spawnSync } from "node:child_process";
-import { romSearchDirectories } from "../helpers/knowledgeVice.mjs";
+import { gateRom } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { CRASH_RECORD_SIZE, decodeCrashRecord, diagnoseRecordedCrash } from "../../src/testing/crashDiagnosis.js";
@@ -79,19 +79,17 @@ function started(options) {
   return m;
 }
 
-knowledgeTest(["GDEV-566", "GDEV-567"], "the KERNAL IRQ entry sends BRK through $0316 and the NMI entry jumps through $0318 (KERNAL-03 and KERNAL-02 bytes)", () => {
+knowledgeTest(["GDEV-566", "GDEV-567"], "the KERNAL IRQ entry sends BRK through $0316 and the NMI entry jumps through $0318 (KERNAL-03 and KERNAL-02 bytes)", (t) => {
   const facts = JSON.parse(read("test/fixtures/knowledge/rom-facts.json"));
-  const dirs = romSearchDirectories().map((d) => path.join(d, "C64"));
-  let checked = 0;
   for (const code of ["KERNAL-03", "KERNAL-02"]) {
-    const file = dirs.map((d) => path.join(d, facts.sources[code].file)).find((f) => fs.existsSync(f));
-    if (!file) continue;
+    // gateRom: a missing image skips the test (fails under KNOWLEDGE_VICE=1) instead of passing on the fixture alone.
+    const file = gateRom(t, `C64/${facts.sources[code].file}`);
+    if (!file) return;
     const rom = fs.readFileSync(file);
     assert.equal(crypto.createHash("sha256").update(rom).digest("hex"), facts.sources[code].sha256);
     const at = (a, n) => [...rom.subarray(a - 0xe000, a - 0xe000 + n)];
     assert.deepEqual(at(0xff48, KERNAL_IRQ.length), KERNAL_IRQ, `${code} $FF48`);
     assert.deepEqual(at(0xfe43, KERNAL_NMI.length), KERNAL_NMI, `${code} $FE43`);
-    checked += 1;
   }
   // The hardware vectors of both images point at these entries (fixture extracted from the images).
   for (const code of ["KERNAL-03", "KERNAL-02"]) {
@@ -103,7 +101,6 @@ knowledgeTest(["GDEV-566", "GDEV-567"], "the KERNAL IRQ entry sends BRK through 
   assert.deepEqual(KERNAL_IRQ.slice(13, 16), [0x6c, 0x16, 0x03], "B flag set: through $0316");
   assert.deepEqual(KERNAL_IRQ.slice(16), [0x6c, 0x14, 0x03], "otherwise through $0314");
   assert.deepEqual(KERNAL_NMI.slice(1), [0x6c, 0x18, 0x03], "NMI through $0318");
-  if (checked === 0) assert.ok(true, "no KERNAL image installed: only the fixture vectors were compared");
 });
 
 knowledgeTest(["GDEV-578", "GDEV-577"], "the fixture exports crash_record $CFF0, th_frame $CFE0, cr_heartbeat $CFE2, demo_mode $CFE5 and starts at $C000", () => {
@@ -281,8 +278,9 @@ knowledgeTest(["GDEV-552", "GDEV-576"], "diagnose on c64u reads memory in two pa
 
 knowledgeTest(["GDEV-555"], "the KERNAL RAM test at reset clears $0002-$0101 and $0200-$03FF and restores the bytes it tests above them", (t) => {
   const facts = JSON.parse(read("test/fixtures/knowledge/rom-facts.json"));
-  const file = romSearchDirectories().map((d) => path.join(d, "C64")).map((d) => path.join(d, facts.sources["KERNAL-03"].file)).find((f) => fs.existsSync(f));
-  if (!file) return t.skip("the KERNAL-03 image is not installed");
+  // gateRom checks the registered SHA-256 and fails under KNOWLEDGE_VICE=1 instead of skipping.
+  const file = gateRom(t, `C64/${facts.sources["KERNAL-03"].file}`);
+  if (!file) return;
   const rom = fs.readFileSync(file);
   const bytes = [...rom.subarray(0xfd50 - 0xe000, 0xfd50 - 0xe000 + 0x4b)];
   // RAMTAS: LDA #0 TAY; loop: STA $0002,Y STA $0200,Y STA $0300,Y INY BNE loop

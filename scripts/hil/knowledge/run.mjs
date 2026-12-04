@@ -193,6 +193,7 @@ async function runTarget(target, cases, args) {
         const computed = computeVerdicts(c.assertions, { checks: run.checks, notApplicable: run.notApplicable });
         const { unknown } = computed;
         if (unknown.length) { result = "error"; error = `${error ?? ""}\nchecks name IDs that the case does not list: ${unknown.join(", ")}`.trim(); }
+        if (computed.conflicting.length) { result = "error"; error = `${error ?? ""}\nIDs both checked and recorded as not applicable on this target: ${computed.conflicting.join(", ")}`.trim(); }
         let restored = [];
         try { restored = await run.restore(); if (target !== "vice" && !c.noReset) await be.reset(); }
         catch (e) { result = "error"; error = `${error ?? ""}\nrestore failed: ${e}`; }

@@ -194,7 +194,7 @@ export default {
     ctx.check("P3 stuck state reached", (s[3] & 0x30) === 0x30, p3.stuckStateAfterWait);
     // Recorded, not judged: on C64U 1.2.1 the documented sequence left STATE busy ($16) while the next command worked.
     ctx.check("P3 recovery: ERROR clear", (s[4] & 0x08) === 0, p3.afterRecovery, "UCI-054");
-    // UCI-054c only on the C64U: a check outweighs notApplicable, so tagging it on the U64 would record a pass there.
+    // UCI-054c only on the C64U: a check and a notApplicable record for one ID in one run make the run an error.
     ctx.check("P3 IDENTIFY after recovery", id.resp === "ULTIMATE-II DOS V1.2", JSON.stringify(p3.identify), ctx.target === "c64u" ? ["UCI-054", "UCI-054c"] : ["UCI-054"]);
     if (ctx.target === "c64u") ctx.check("C64U: $DF1C $16 after the sequence, $00 after the next IDENTIFY", s[4] === 0x16 && s[5] === 0x00, `${p3.afterRecovery} -> ${p3.afterIdentify}`, "UCI-054c");
     else ctx.notApplicable("UCI-054c", "stated for the C64 Ultimate 1.2.1 only; the U64 values are recorded (p3)");

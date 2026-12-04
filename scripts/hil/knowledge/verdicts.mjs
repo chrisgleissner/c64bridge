@@ -37,7 +37,10 @@ export function idsWithoutCheck(source, assertions) {
 
 /**
  * Verdict per case ID. checks: [{ ids, ok }]; notApplicable: [{ ids }].
- * Returns { verdicts, unknown } where unknown lists IDs used by checks but absent from `assertions`.
+ * Returns { verdicts, unknown, conflicting } where unknown lists IDs used by checks but absent from `assertions`, and
+ * conflicting lists IDs that have both a check and a notApplicable record in this run: the case says the ID does not apply
+ * to the target and still checks it, so neither verdict can be trusted; such an ID is "not-checked" and the runner
+ * records the run as an error (review cycle 4, ultimate finding 2).
  * A failed check without an ID is a precondition of the whole case (the device state, a loaded program): when one fails,
  * no ID can pass, so a "pass" becomes "not-checked" (review cycle 4, finding 9).
  */
@@ -46,16 +49,19 @@ export function computeVerdicts(assertions, { checks = [], notApplicable = [] } 
   const known = new Set(ids);
   const unknown = new Set();
   const verdicts = {};
+  const conflicting = [];
   const preconditionFailed = checks.some((c) => !c.ids.length && !c.ok);
   for (const id of ids) {
     const mine = checks.filter((c) => c.ids.includes(id));
-    if (mine.some((c) => !c.ok)) verdicts[id] = "fail";
+    const notApplies = notApplicable.some((n) => n.ids.includes(id));
+    if (mine.length && notApplies) { conflicting.push(id); verdicts[id] = "not-checked"; }
+    else if (mine.some((c) => !c.ok)) verdicts[id] = "fail";
     else if (mine.length) verdicts[id] = preconditionFailed ? "not-checked" : "pass";
-    else if (notApplicable.some((n) => n.ids.includes(id))) verdicts[id] = "not-applicable";
+    else if (notApplies) verdicts[id] = "not-applicable";
     else verdicts[id] = "not-checked";
   }
   for (const c of [...checks, ...notApplicable]) for (const id of c.ids) if (!known.has(id)) unknown.add(id);
-  return { verdicts, unknown: [...unknown] };
+  return { verdicts, unknown: [...unknown], conflicting };
 }
 
 /**

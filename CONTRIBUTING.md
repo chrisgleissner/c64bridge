@@ -405,9 +405,10 @@ evidence. The rules are in
   the device's product, firmware, build commit, core and FPGA version with
   the evidence recorded for that product only), rows with `legacy:` evidence
   of any method, newer runs that fail for an ID with a cited `pass` row,
-  assertions without a test that CI runs, `test:` codes whose file has no
-  test tagged with the ID, and targets that a row infers rather than
-  observes.
+  assertions without a test that CI runs, and targets that a row infers
+  rather than observes. `knowledge:check` refuses a `test:` code whose file
+  has no test tagged with the ID that CI runs; cite such a file as
+  `see:<file>`, which is a pointer and not coverage.
 - No public source builds the C64U firmware. A `source` or `test` row covers
   `c64u` only with a C64U observation (a cited ledger row or
   `issue:<n>@c64u`) or with the note "c64u inferred from <basis>, not
