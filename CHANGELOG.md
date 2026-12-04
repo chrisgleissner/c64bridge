@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.7.0 - 2026-12-04
+
+### Features
+
+- resource `c64://gamedev/genres` (with `genres-action` and `genres-world`): guidance for 15 game types (arcade and maze, platformers, shoot-'em-ups, run-and-gun, puzzle, racing, sports, beat-'em-ups and fighting, action-adventure, RPG, adventure, strategy and simulation, 3D, rhythm and music, multiplayer), each with a stock-C64 track and a modern C64U/U64 track, frame budgets in cycles, and named classic and recent games where a public source documents the technique; the game-development prompt adds it when a genre is given
+- knowledge assertion registry: every factual statement in the served Markdown carries an ID (`<!-- A:DOMAIN-nnn -->`) with a registry row in `doc/knowledge/assertions/*.tsv` (verification method, targets, evidence, date checked); `npm run knowledge:check`, `knowledge:status` and `knowledge:trace` (3,134 assertions)
+- `npm run hil:knowledge`: hardware-in-the-loop runner for the knowledge assertions on the C64 Ultimate, the Ultimate 64, an Ultimate II+L in the C64 Ultimate's cartridge port and VICE 3.10, with per-assertion verdicts, configuration snapshot and restore, and provenance-stamped rows in `evidence/ledger.jsonl`
+
+### Bug Fixes
+
+- REST: a TCP connect that does not complete within 2.5 s is abandoned and retried from a new local port (at most 3 attempts), so a request no longer hangs for its whole timeout when the host reuses a local port the device still holds in TIME_WAIT (#273)
+- video and audio stream capture: the UDP receive buffer is enlarged (up to the kernel limit), so a busy host no longer drops stream packets that a capture reports as lost frames
+- `c64_debug` `diagnose` on the U64: a large memory read that gets no answer is bounded by a watchdog and retried (#269)
+- VICE: `VICE_HEADLESS=1` no longer passes `-headless`, which VICE 3.10 does not have; it only skips Xvfb
+- VICE monitor mock: snapshots stay in memory instead of overwriting host files; an unknown snapshot name returns an error
+- dependency `cross-spawn` 7.1.2 (Dependabot alert 113, GHSA-ghv9-86vm-4v8m)
+
+### Documentation
+
+- corrections from measurement and eight review cycles across the served knowledge, among them: sampler period on the C64U, U64 and U2+L (#265), undecoded `$D400-$D7FF` accesses (#266), the U2 menu-screen selection rule, socket DMA keep-alive, CIA ICR bit 7, the SID voice 3 filter path, the callable CLR entry, the jiffy wait across midnight, REU rates at 1 to 3 MHz, and the `poweroff` restart paths
+
+### Other
+
+- AGENTS.md is a contributor guide (commands, repository map, binding rules, hardware safety); usage guidance stays in the tool descriptions, server instructions, skills and README, and AGENTS.md is no longer in the npm package (#276)
+- the Docker image builds VICE with `--disable-arch`, so a cached image runs on every CI runner
+- the `knowledge-vice` CI job runs the VICE experiments in an image built from the commit's Dockerfile (VICE 3.10 and 64tass 1.60 from pinned sources)
+- test: the `upload_run_basic` `verify: true` metadata test no longer depends on a 30 ms poll window (#270)
+- package size budget 2.6 MB packed and 11 MB unpacked (the knowledge embeddings grew)
+- dependency `sidwave` ^0.11.0
+
 ## 1.6.0 - 2026-12-01
 
 ### Features
