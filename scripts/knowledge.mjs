@@ -757,6 +757,35 @@ export function legacyCitationProblem(lrow, id, ctx) {
   return "";
 }
 
+/**
+ * The fingerprint of a backlogged physical row (#272): the SHA-256 of its targets, evidence and checked fields and of the
+ * SHA-256 of its marked statements (each marked line without its comments, trimmed, sorted), separated by tabs. A change
+ * of any of them, a rewritten served sentence included, ends the exception: the row then needs a passing ledger row.
+ */
+export function physicalBacklogFingerprint(row, statements) {
+  return sha([row.targets, row.evidence, row.checked, sha([...statements].sort().join("\n"))].join("\t"));
+}
+
+/** The marked statements of each ID in the active Markdown: the marked line without its comments, trimmed. */
+export function markedStatements(mdFiles, paths) {
+  const out = new Map();
+  for (const p of paths) {
+    const lines = mdFiles[p].split("\n");
+    for (const m of scanMarkdown(mdFiles[p]).markers) {
+      (out.get(m.id) ?? out.set(m.id, []).get(m.id)).push(lines[m.line - 1].replace(/<!--[\s\S]*?-->/g, "").trim());
+    }
+  }
+  return out;
+}
+
+/**
+ * The IDs of the physical evidence backlog are frozen at the physical rows of f0904457 that had no passing ledger row
+ * (#272): the backlog may lose IDs, never gain them. Changing the frozen list changes this hash, which a reviewer sees.
+ */
+export const PHYSICAL_BACKLOG_FROZEN_SHA256 = "d04065300dafd189fd102b9be53c4e9101a4911f18d7cb4bcfe8e42443be707a";
+export const PHYSICAL_BACKLOG_FROZEN_FILE = "doc/knowledge/physical-evidence-backlog-frozen.txt";
+export const frozenBacklogHash = (ids) => sha([...ids].sort().join("\n") + "\n");
+
 export function checkRegistryRow(row, file, ctx) {
   const errors = [];
   const e = (m) => errors.push(err(file, row._line, `${row.id || "(no id)"}: ${m}`));
@@ -815,7 +844,7 @@ export function checkRegistryRow(row, file, ctx) {
       return codes.includes(observation?.case) && !ledgerCitationProblem(observation, row.id, ctx);
     });
     if (!checked) {
-      const fingerprint = sha([row.targets, row.evidence, row.checked].join("\t"));
+      const fingerprint = physicalBacklogFingerprint(row, ctx.statementsById?.get(row.id) ?? []);
       if (ctx.physicalEvidenceBacklog.get(row.id) === fingerprint) ctx.remainingPhysicalBacklog?.delete(row.id);
       else e("a physical row needs a passing ledger citation and its matching knowledge case");
     }
@@ -1021,6 +1050,11 @@ export function runCheck(ctx) {
   const ledgerByTs = ctx.ledgerRows ? new Map(ctx.ledgerRows.map((r) => [r.ts, r])) : undefined;
   const remainingPhysicalBacklog = new Set(ctx.physicalEvidenceBacklog?.keys());
   const full = { ...ctx, sources, ledgerByTs, remainingPhysicalBacklog };
+  if (ctx.physicalEvidenceBacklog) {
+    const invRows = ctx.inventory ? parseTsv(ctx.inventory.text).rows : [];
+    const historical = new Set(invRows.filter((r) => r.disposition === "historical").map((r) => r.path));
+    full.statementsById = markedStatements(ctx.mdFiles, Object.keys(ctx.mdFiles).filter((p) => !historical.has(p)).sort());
+  }
   for (const m of ctx.gitErrors ?? []) errors.push(err("evidence/ledger.jsonl", 1, m));
   for (const p of ctx.untrackedMd ?? []) errors.push(err(p, 1, "not tracked by git, so CI does not check it; git add it (and list it in the inventory) or remove it"));
   const inv = ctx.inventory ? parseTsv(ctx.inventory.text) : { header: [], rows: [] };
@@ -1095,6 +1129,12 @@ export function runCheck(ctx) {
       rows.push({ file: f.path, row: r });
       errors.push(...checkRegistryRow(r, f.path, full));
     }
+  }
+  if (ctx.physicalEvidenceBacklog && ctx.physicalEvidenceBacklogFrozen) {
+    const frozen = ctx.physicalEvidenceBacklogFrozen;
+    const where = "doc/knowledge/physical-evidence-backlog.tsv";
+    if (frozenBacklogHash(frozen) !== PHYSICAL_BACKLOG_FROZEN_SHA256) errors.push(err(where, 1, `the frozen backlog list ${PHYSICAL_BACKLOG_FROZEN_FILE} changed; it is fixed at the IDs of f0904457 and may not grow`));
+    else for (const id of ctx.physicalEvidenceBacklog.keys()) if (!frozen.has(id)) errors.push(err(where, 1, `${id} is not in the frozen backlog list; the backlog may only lose IDs, so a new physical row needs a passing ledger row`));
   }
   for (const id of remainingPhysicalBacklog) {
     errors.push(err("doc/knowledge/physical-evidence-backlog.tsv", 1, `${id}: remove the stale physical evidence exception`));
@@ -1800,6 +1840,7 @@ export async function loadContext({ withUris = true, withRag = true } = {}) {
     registry: walk(regDir).filter((p) => p.endsWith(".tsv")).sort().map((p) => ({ path: p, text: rd(p) })),
     sourcesText: rd("doc/knowledge/sources.md"),
     physicalEvidenceBacklog: new Map(parseTsv(rd("doc/knowledge/physical-evidence-backlog.tsv")).rows.map(({ id, sha256 }) => [id, sha256])),
+    physicalEvidenceBacklogFrozen: new Set(fs.existsSync(path.join(REPO, PHYSICAL_BACKLOG_FROZEN_FILE)) ? rd(PHYSICAL_BACKLOG_FROZEN_FILE).split("\n").filter(Boolean) : []),
     ledgerRows, ledgerTs: new Set(ledgerRows.map((r) => r.ts)), missingBlobs, ledgerCode, gitErrors, deviceRecords: benchRecords(), hilCaseBlobs: headCaseBlobs(),
     hilCases: new Set(walk("scripts/hil/knowledge/cases").map((p) => path.basename(p).replace(/\.[^.]+$/, ""))),
     hilCaseAssertions: new Map(walk("scripts/hil/knowledge/cases").filter((p) => p.endsWith(".mjs")).map((p) => [path.basename(p, ".mjs"), caseAssertionIds(rd(p))])),

@@ -180,8 +180,15 @@ New and updated physical evidence must cite a passing ledger row and its
 matching `hil:knowledge/` case. The open entries in
 [physical-evidence-backlog.tsv](physical-evidence-backlog.tsv) temporarily
 preserve existing registry rows that need new measurements. Each entry is
-the SHA-256 of the row's targets, evidence and checked fields separated by
-tabs. Remove the entry when the row gains qualifying evidence or is retired.
+the SHA-256 of the row's targets, evidence and checked fields and of the
+SHA-256 of its marked statements (each marked line without its comments,
+trimmed, sorted, joined by line feeds), separated by tabs: a changed row or a
+rewritten statement needs a passing ledger row, or the method `unverified`.
+The backlog only shrinks: its IDs must be in
+[physical-evidence-backlog-frozen.txt](physical-evidence-backlog-frozen.txt),
+the physical rows of `f0904457` without a passing ledger row, whose hash
+`knowledge:check` pins. Remove the entry when the row gains qualifying
+evidence or is retired.
 Historical benchmark files can preserve the original figures and methods.
 
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:

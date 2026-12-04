@@ -57,7 +57,7 @@ A C64 program cannot write them directly; the host uses `c64_config`, or a progr
 
 The value columns are source; the effects come from the FPGA, whose top level is not public, so they are measurements. <!-- A:ULT-032 -->
 Measured C64U 1.2.1 with `CPU Speed` = 8 MHz: the effect column holds for all four modes. In registers mode a write to `$D07B` makes `$D031` read the `CPU Speed` index (`$05`). In `TurboEnable Bit` mode `$D030` reads `$FE` after a reset; a write of `$0F` to `$D031` also sets `$D030` bit 0 and runs at the top speed; a write of `$00` to `$D030` sets `$D031` to `$00` (1 MHz), and a write of `$01` selects `CPU Speed` (`$D031` reads `$05`). <!-- A:ULT-179 -->
-In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after a reset window (4.17 s measured on the U64, ULT-060); a reset in `Manual` mode does not clear a `$D031` value written earlier in a registers mode (the value reappears when a registers mode is selected without a reset) (measured C64U, 2026-11-20, no retained record). <!-- A:ULT-033 -->
+In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after a reset window (4.17 s measured on the U64, ULT-060); a reset in `Manual` mode does not clear a `$D031` value written earlier in a registers mode (the value reappears when a registers mode is selected without a reset); not verified on any device. <!-- A:ULT-033 -->
 `SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the turbo enable value in every mode except `Off`. <!-- A:ULT-034 -->
 The firmware writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled` while `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
 

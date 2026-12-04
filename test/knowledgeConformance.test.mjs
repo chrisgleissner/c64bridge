@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkGitCodes, codeProvenanceProblem, gitMissingObjects, ledgerCodeFacts, localGitContains, squashUnsafeRows } from "../scripts/knowledge.mjs";
+import { checkGitCodes, codeProvenanceProblem, gitMissingObjects, ledgerCodeFacts, localGitContains, frozenBacklogHash, physicalBacklogFingerprint, PHYSICAL_BACKLOG_FROZEN_SHA256, squashUnsafeRows } from "../scripts/knowledge.mjs";
 import { loadContext, parseTsv, runCheck, scanMarkdown, scanTestSource, findUris, findRelativeLinks, computeStatus, caseAssertionIds, checkRagIndex, checkSourceRanges, ciViceTestsFromWorkflow, ledgerAppendOnly, localSourceReader, packageMatches, pinnedSidwaveVersion, sourceRevisions, REPO } from "../scripts/knowledge.mjs";
 import { tableRows } from "./helpers/knowledgeDocs.mjs";
 import { computeVerdicts, idsOf, idsWithoutCheck, settleVerdicts } from "../scripts/hil/knowledge/verdicts.mjs";
@@ -102,6 +102,32 @@ test("check: a new physical assertion needs a passing ledger citation and its kn
   });
   expectError(check(`ledger:${timestamp} ; hil:knowledge/y`), /matching knowledge case/);
   assert.deepEqual(messages(check(`ledger:${timestamp} ; hil:knowledge/x`)), []);
+});
+
+test("check: the physical evidence backlog only loses IDs of the frozen list", () => {
+  const legacy = "UCI-001\tphysical\tu64\tlegacy:2026-11-01\t2026-11-01 u64 3.15a-reported\t";
+  const row = parseTsv(HEADER + legacy + "\n").rows[0];
+  const backlog = new Map([["UCI-001", physicalBacklogFingerprint(row, ["Fact one."])]]);
+  const ctx = (frozen) => repo({ registry: reg([legacy]), physicalEvidenceBacklog: backlog, physicalEvidenceBacklogFrozen: frozen });
+  // Only the committed frozen list has the hash of the checker's constant.
+  expectError(ctx(new Set(["UCI-001"])), /frozen backlog list .* changed/);
+  // A backlog ID outside the frozen list is a new exception: the backlog may not grow.
+  const real = new Set(fs.readFileSync(path.join(REPO, "doc/knowledge/physical-evidence-backlog-frozen.txt"), "utf8").split("\n").filter(Boolean));
+  assert.ok(!real.has("UCI-001") && real.has("ULT-033"));
+  assert.equal(frozenBacklogHash(real), PHYSICAL_BACKLOG_FROZEN_SHA256);
+  expectError(ctx(real), /UCI-001 is not in the frozen backlog list/);
+  assert.deepEqual(messages(ctx(new Set([...real, "UCI-001"]))).filter((m) => /frozen/.test(m)), [`doc/knowledge/physical-evidence-backlog.tsv:1: the frozen backlog list doc/knowledge/physical-evidence-backlog-frozen.txt changed; it is fixed at the IDs of f0904457 and may not grow`]);
+});
+
+test("check: a backlogged physical row whose marked statement changed needs new evidence", () => {
+  const legacy = "UCI-001\tphysical\tu64\tlegacy:2026-11-01\t2026-11-01 u64 3.15a-reported\t";
+  const row = parseTsv(HEADER + legacy + "\n").rows[0];
+  const backlog = new Map([["UCI-001", physicalBacklogFingerprint(row, ["Fact one."])]]);
+  const ctx = (md) => repo({ mdFiles: { "data/a.md": md, "data/b.md": "b\n" }, registry: reg([legacy]), physicalEvidenceBacklog: backlog });
+  assert.deepEqual(messages(ctx("Fact one. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n")), []);
+  expectError(ctx("Fact one, measured. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n"), /UCI-001: a physical row needs a passing ledger citation/);
+  // A second occurrence is part of the statement too.
+  expectError(ctx("Fact one. <!-- A:UCI-001 -->\nFact two. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n"), /UCI-001: a physical row needs a passing ledger citation/);
 });
 
 test("check: physical row without firmware", () => {
