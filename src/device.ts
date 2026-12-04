@@ -1947,17 +1947,29 @@ export class ViceBackend implements C64Facade {
       // This VICE resource controls drive 8 rather than a single image, and changing it makes
       // VICE re-attach the current image. Only an explicit readonly or readwrite request changes it;
       // otherwise the monitor cannot identify the attached image, and clearing the resource
-      // would silently reopen whichever disk is attached for writing.
+      // would silently reopen whichever disk is attached for writing. Setting readwrite therefore
+      // briefly re-attaches the old protected image writable until autostart replaces it; nothing
+      // writes to the drive in that interval.
       if (requested !== undefined) {
         const wanted = requested === "readonly" ? 1 : 0;
         try {
           await client.resourceSet("AttachDevice8d0Readonly", wanted);
         } catch (error) {
           // For a deleted attached image the re-attach fails after VICE has stored the value.
-          if (Number((await client.resourceGet("AttachDevice8d0Readonly")).value) !== wanted) throw error;
+          let actual: number | undefined;
+          try {
+            actual = Number((await client.resourceGet("AttachDevice8d0Readonly")).value);
+          } catch {
+            // Keep the original error below.
+          }
+          if (actual !== wanted) throw error;
         }
       }
-      readonly = Number((await client.resourceGet("AttachDevice8d0Readonly")).value) === 1;
+      try {
+        readonly = Number((await client.resourceGet("AttachDevice8d0Readonly")).value) === 1;
+      } catch {
+        // The mode is only reported when it can be read.
+      }
       await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
       await client.autostart(imagePath, { run: false });
       // Autoload power-cycles the machine after this call returns. Wait until it finishes

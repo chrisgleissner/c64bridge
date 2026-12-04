@@ -156,6 +156,29 @@ test("[A:TOOL-898b] a failed read-only resource set that leaves the flag at 0 fa
   assert.equal(calls.length, 0);
 });
 
+test("[A:TOOL-898b] a mount succeeds without a mode field when the resource cannot be read back", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  client.resourceGet = async (name) => { if (name === READONLY_RESOURCE) throw new Error("resource get failed"); return { type: "int", value: 1541 }; };
+  backend.withClient = async (fn) => fn(client);
+  const result = await backend.driveMount("drive8", image);
+  assert.equal(calls.length, 1);
+  assert.equal(result.success, true);
+  assert.equal(result.details.mode, undefined);
+});
+
+test("[A:TOOL-898b] a failed resource set reports its own error when the read-back also fails", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  client.resourceSet = async () => { throw new Error("original set error"); };
+  client.resourceGet = async (name) => { if (name === READONLY_RESOURCE) throw new Error("read-back error"); return { type: "int", value: 1541 }; };
+  backend.withClient = async (fn) => fn(client);
+  await assert.rejects(() => backend.driveMount("drive8", image, { mode: "readonly" }), /original set error/);
+  assert.equal(calls.length, 0);
+});
+
 test("[A:TOOL-898b] a plain mount reports read-only mode while drive 8 is write-protected", async (t) => {
   const first = diskImage(t);
   const next = diskImage(t);
