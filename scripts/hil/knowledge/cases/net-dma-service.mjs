@@ -49,9 +49,21 @@ export default {
     await ctx.reset();
     await ctx.sleep(2500);
     const peek = async (a) => (await ctx.readmem(a, 1))[0];
+    // ms from the call until a REST read sees `v`. resolutionMs is the time between the end of the last read that did not
+    // see it and the end of the read that did: about 35 ms (20 ms pause plus a read), but a read delayed by a TCP
+    // reconnect (device.mjs retryingConnector, 2.5 s per attempt) widens it, and then the time says nothing.
+    let resolutionMs = null;
     const waitValue = async (a, v, maxMs) => {
       const t = Date.now();
-      while (Date.now() - t < maxMs) { if ((await peek(a)) === v) return Date.now() - t; await ctx.sleep(20); }
+      let prev = t;
+      while (Date.now() - t < maxMs) {
+        const seen = (await peek(a)) === v;
+        const now = Date.now();
+        if (seen) { resolutionMs = now - prev; return now - t; }
+        prev = now;
+        await ctx.sleep(20);
+      }
+      resolutionMs = null;
       return null;
     };
     await ctx.writemem(0xc000, new Array(16).fill(0));
@@ -76,13 +88,18 @@ export default {
       const variants = [["len0", [], 0, 0xc004, 0x50], ["len200-nopayload", [], 200, 0xc000, 0x5a], ["len200-200filler", new Array(200).fill(0xee), 200, 0xc005, 0x55]];
       const res = {};
       for (const [name, payload, len, addr, val] of variants) {
-        const t0 = Date.now();
-        const c = client(host, t0); await c.ready;
-        await c.send(Buffer.concat([frame(0xff05, payload, len), frame(0xff06, [addr & 255, addr >> 8, val])]));
-        const ms = await waitValue(addr, val, 4000);
-        res[name] = { msFromSendToVisible: ms, deviceClosedAtMs: c.ev.closedAt };
-        c.end();
-        await ctx.sleep(300);
+        // A time whose resolution is above 200 ms (a delayed REST read, see waitValue) is measured again, at most 3 times.
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          if (attempt > 1) await ctx.writemem(addr, [0]);
+          const t0 = Date.now();
+          const c = client(host, t0); await c.ready;
+          await c.send(Buffer.concat([frame(0xff05, payload, len), frame(0xff06, [addr & 255, addr >> 8, val])]));
+          const ms = await waitValue(addr, val, 4000);
+          res[name] = { msFromSendToVisible: ms, resolutionMs, deviceClosedAtMs: c.ev.closedAt, ...(attempt > 1 ? { attempt } : {}) };
+          c.end();
+          await ctx.sleep(300);
+          if (ms === null || resolutionMs <= 200) break;
+        }
       }
       ctx.observe("ff05", res);
       ctx.expect("ff05", "NET-035: the length is a delay in 200 Hz ticks and no payload follows: len200-nopayload visible after about 1.0 s");

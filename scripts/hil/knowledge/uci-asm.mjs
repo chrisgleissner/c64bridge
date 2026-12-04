@@ -220,11 +220,29 @@ ${tag}d: lda #$04
  sta $df1c`;
 
 /**
+ * Wait until the firmware has handled an ABORT written to $DF1C: ABORT_P (bit 2) clears together with the reset of
+ * STATE and of the command buffer. Bounded by 65536 polls (about 0.85 s at 1 MHz); `tag` makes the labels unique.
+ */
+export const UCI_ABORT_DONE = (tag) => ` ldx #0
+ ldy #0
+${tag}: lda $df1c
+ and #$04
+ beq ${tag}d
+ dex
+ bne ${tag}
+ dey
+ bne ${tag}
+${tag}d:`;
+
+/**
  * Program that sends each command of `cmds` (arrays of bytes) and stores slot i at $C000 + 128 i, then writes $A5 to
  * $CFFF. `pre` is assembler code run first (after SEI), `post` after the commands. With `recover` (default) the
  * program first waits 50 frames (about 1 s, counted on raster line 0, so independent of the CPU speed), stores $DF1C
- * at $CFFD, runs UCI_RECOVER and stores $DF1C at $CFFE. On Ultimate 64 Elite 3.15a the first commands sent right
- * after a run_prg start were sometimes answered with no status and not executed (2026-12-03), which the wait avoids.
+ * at $CFFD, runs UCI_RECOVER, waits until ABORT_P ($DF1C bit 2) is clear (UCI_ABORT_DONE) and stores $DF1C at $CFFE.
+ * On Ultimate 64 Elite 3.15a the first commands sent right after a run_prg start were sometimes answered with no status
+ * and not executed (2026-12-03), which the frame wait avoids. The firmware handles the ABORT of UCI_RECOVER later, with
+ * a reset of STATE and of the command buffer; a command pushed before that is lost and desynchronises the next ones
+ * (U64 ea0ec543, 2026-12-04: the first command was lost in 9 of 1000 repeats of this start, in 0 of 1000 with the wait).
  */
 export function uciProgram(commands, { pre = "", post = "", stub, timed = false, recover = true }) {
   if (commands.length > 24) throw new Error("at most 24 commands");
@@ -281,7 +299,7 @@ ${timerStop}${after[i]}`).join("\n");
 start: sei
  lda #0
  sta $cfff
-${recover ? `${FRAMES_50}\n lda $df1c\n sta $cffd\n${UCI_RECOVER("rcv")}\n lda $df1c\n sta $cffe` : ""}
+${recover ? `${FRAMES_50}\n lda $df1c\n sta $cffd\n${UCI_RECOVER("rcv")}\n${UCI_ABORT_DONE("rcw")}\n lda $df1c\n sta $cffe` : ""}
 ${pre}
 ${calls}
 ${post}

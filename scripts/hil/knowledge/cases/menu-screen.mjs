@@ -15,9 +15,25 @@ export default {
     const before = await ctx.rest("GET", "/v1/machine:menu_screen");
     ctx.check("menu closed at start", before.status === 404, `HTTP ${before.status}`, "REST-076");
     if (before.status !== 404) return;
+    // Poll machine:menu_screen instead of a fixed wait: until `want` (200 after opening, 404 after closing) or 5 s. With
+    // the menu open, also until two reads 100 ms apart return the same bytes, so the screen is read after it was drawn.
+    const waits = {};
+    const waitMenu = async (label, want) => {
+      const t = Date.now();
+      let r, prev, reads = 0;
+      for (;;) {
+        r = await ctx.rest("GET", "/v1/machine:menu_screen");
+        reads++;
+        const done = r.status === want && (want !== 200 || (prev?.status === 200 && Buffer.compare(prev.bytes, r.bytes) === 0));
+        if (done || Date.now() - t >= 5000) break;
+        prev = r;
+        await ctx.sleep(100);
+      }
+      waits[label] = { status: r.status, ms: Date.now() - t, reads };
+      return r;
+    };
     const press = await ctx.rest("PUT", "/v1/machine:menu_button");
-    await ctx.sleep(1500);
-    const open = await ctx.rest("GET", "/v1/machine:menu_screen");
+    const open = await waitMenu("open", 200);
     const b = Buffer.from(open.bytes ?? []);
     ctx.artifact("menu_screen.bin", b);
     const sc = (c) => {
@@ -42,9 +58,9 @@ export default {
       reverseLetterRows: [...new Set([...chars].map((c, i) => (c >= 0x80 && /[A-Za-z]/.test(String.fromCharCode(c & 0x7f)) ? Math.floor(i / cols) : -1)).filter((r) => r >= 0))],
     };
     const close = await ctx.rest("PUT", "/v1/machine:menu_button");
-    await ctx.sleep(1500);
-    let after = await ctx.rest("GET", "/v1/machine:menu_screen");
+    let after = await waitMenu("close", 404);
     ctx.observe("menuButton", { open: press.status, close: close.status });
+    ctx.observe("menuScreenWaits", waits);
     ctx.observe("menuScreen", { status: open.status, ...stats, asciiLines: lines(ascii), screenCodeLines: lines(screen) });
     ctx.observe("menuScreenAfterClose", { status: after.status, text: after.text?.slice(0, 80) });
     const mixedAscii = ascii.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
@@ -78,8 +94,7 @@ export default {
     if (after.status !== 404) {
       // Still open: one more press, and report it.
       await ctx.rest("PUT", "/v1/machine:menu_button");
-      await ctx.sleep(1500);
-      after = await ctx.rest("GET", "/v1/machine:menu_screen");
+      after = await waitMenu("secondClose", 404);
       ctx.check("menu closed after one press", false, `needed a second press; now HTTP ${after.status}`);
     }
     ctx.check("404 after closing", after.status === 404, `HTTP ${after.status}`, "REST-076");

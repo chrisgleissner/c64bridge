@@ -7,7 +7,7 @@
 //   P11 (UCI-204, UCI-206): SoftwareIEC OPEN "$" on channel 2, CHKIN, CLOSE: status bytes of OPEN and CHKIN.
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { SCRATCH_DIR, ftp, makeScratch, removeScratch } from "../ftp.mjs";
-import { UCI_RECOVER, UCI_ROUTINE, UCI_ZP, ascii, commandBytes, parseSlot, uciProgram } from "../uci-asm.mjs";
+import { UCI_ABORT_DONE, UCI_RECOVER, UCI_ROUTINE, UCI_ZP, ascii, commandBytes, parseSlot, uciProgram } from "../uci-asm.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -99,7 +99,8 @@ echo:
 ${commandBytes([0x01, 0xf0, ...Array.from({ length: 800 }, (_, i) => 0x41 + (i % 26))])}
 `;
 
-// P3 post code: manual READ_DIR, stop after the first block, record, recover, IDENTIFY into slot $C780.
+// P3 post code: manual READ_DIR, stop after the first block, record, recover, wait until the firmware has handled the
+// ABORT (ABORT_P clear; without it IDENTIFY failed in 10 of 600 runs on U64 ea0ec543, 2026-12-04), IDENTIFY into slot $C780.
 const p3Post = ` lda #$01
  sta $df1d
  lda #$14
@@ -138,6 +139,9 @@ p3z: dex
 ${UCI_RECOVER("p3c")}
  lda $df1c
  sta $c704
+${UCI_ABORT_DONE("p3a")}
+ lda $df1c
+ sta $c706
  lda #<idcmd
  sta cmdptr
  lda #>idcmd
@@ -198,9 +202,9 @@ export default {
       const m3 = await ctx.readmem(0xc000, 0x800);
       const cd = parseSlot(m3.subarray(0, 128)), od = parseSlot(m3.subarray(128, 256)), id = parseSlot(m3.subarray(0x780, 0x800));
       const s = m3.subarray(0x700, 0x706);
-      const p3 = { dir: BIGDIR[ctx.target], changeDir: cd.status, openDir: od.status, readDirFirstState: h(s[0]), firstBlockBytes: s[1], afterBlockState: h(s[2]), stuckStateAfterWait: h(s[3]), afterRecovery: h(s[4]), identify: { resp: id.resp, status: id.status, timeout: id.timeout }, afterIdentify: h(s[5]) };
+      const p3 = { dir: BIGDIR[ctx.target], changeDir: cd.status, openDir: od.status, readDirFirstState: h(s[0]), firstBlockBytes: s[1], afterBlockState: h(s[2]), stuckStateAfterWait: h(s[3]), afterRecovery: h(s[4]), afterAbortHandled: h(m3[0x706]), identify: { resp: id.resp, status: id.status, timeout: id.timeout }, afterIdentify: h(s[5]) };
       ctx.observe("p3", p3);
-      ctx.expect("p3", "UCI-054: after $02.., $04, $08 STATE idle and ERROR clear; IDENTIFY returns ULTIMATE-II DOS V1.2");
+      ctx.expect("p3", "UCI-054: after $02.., $04, $08 and the wait for ABORT_P clear, STATE idle and ERROR clear; IDENTIFY returns ULTIMATE-II DOS V1.2");
       ctx.check("P3 stuck state reached", (s[3] & 0x30) === 0x30, p3.stuckStateAfterWait);
       // Recorded, not judged: on C64U 1.2.1 the documented sequence left STATE busy ($16) while the next command worked.
       ctx.check("P3 recovery: ERROR clear", (s[4] & 0x08) === 0, p3.afterRecovery, "UCI-054");

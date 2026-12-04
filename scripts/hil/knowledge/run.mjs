@@ -308,7 +308,7 @@ export async function runTarget(target, cases, args, deps = {}) {
       if (prov.dirty && args.ledger && !args.allowDirty) throw new Error(`the code of case ${c.name} differs from HEAD (${Object.keys(prov.code).join(", ")}); commit it, or pass --allow-dirty to record its blob ids with dirty: true`);
       for (let rep = 1; rep <= args.repeat; rep++) {
         const artifactDir = path.join(outDir, `${c.name}${args.repeat > 1 ? `-${rep}` : ""}`);
-        const run = makeContext(target, be, { workDir, artifactDir });
+        const run = makeContext(target, be, { workDir, artifactDir, recordFixtures: args.ledger });
         const started = Date.now();
         let result = "pass", error, timer;
         try {

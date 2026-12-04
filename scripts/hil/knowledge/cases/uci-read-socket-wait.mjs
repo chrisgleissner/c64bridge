@@ -56,9 +56,13 @@ export default {
       const mem = await ctx.readmem(0xc000, cmds.length * 128);
       const rows = cmds.map((c, k) => {
         const s = parseSlot(mem.subarray(k * 128, k * 128 + 128));
-        return { label: c.label, status: s.status, respHex: s.respHex.slice(0, 16), timeout: s.timeout, cycles: s.cycles, ms: +(s.cycles / phi2 * 1000).toFixed(2) };
+        const h = (b) => b.toString(16).padStart(2, "0");
+        return { label: c.label, status: s.status, respHex: s.respHex.slice(0, 16), timeout: s.timeout, cycles: s.cycles, ms: +(s.cycles / phi2 * 1000).toFixed(2), df1c: [s.before, s.afterPush, s.afterBusy, s.end].map(h).join(" "), respCount: s.respCount, statCount: s.statCount, blocks: s.blocks };
       });
-      ctx.artifact("read-socket.json", { hostIp, port, connections, phi2, rows });
+      // $DF1C before the recovery and after it (uciProgram waits until the firmware has handled the ABORT).
+      const rec = await ctx.readmem(0xcffd, 2);
+      ctx.artifact("read-socket.json", { hostIp, port, connections, phi2, recoverDf1c: [rec[0], rec[1]].map((b) => b.toString(16)), rows });
+      ctx.check("UCI idle with ABORT_P clear before the first command", (rec[1] & 0x34) === 0, `$DF1C $${rec[1].toString(16)} after the recovery`);
       ctx.observe("rows", rows.map((r) => `${r.label}: ${r.ms} ms ${JSON.stringify(r.status)} ${r.respHex}`));
       ctx.observe("tcpConnectionsAccepted", connections);
       const ms = (label) => rows.filter((r) => r.label === label).map((r) => r.ms);

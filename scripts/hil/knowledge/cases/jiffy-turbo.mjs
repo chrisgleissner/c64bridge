@@ -41,7 +41,19 @@ export default {
     const top = ctx.info.product === "C64 Ultimate" ? "64" : "48";
     const speeds = [" 1", top];
     const rates = {};
-    const counter = async () => (await ctx.readmem(0xc000, 4)).readUInt32LE(0);
+    // Each value is timed by the host clock at the midpoint of its REST read. A read that a TCP reconnect delayed
+    // (device.mjs retryingConnector, 2.5 s per attempt) has its midpoint far from the moment the device read the memory,
+    // which on 2026-12-04 gave 53.4 and 66.6 jiffies per second. A read is therefore made again when it took longer than
+    // SAMPLE_MS (normally 12-30 ms); half of SAMPLE_MS per end is at most 0.5 % of the 10 s interval.
+    const SAMPLE_MS = 50;
+    const slowReads = [];
+    const timedRead = async (addr, len) => {
+      for (let i = 1; ; i++) {
+        const t = performance.now(); const b = await ctx.readmem(addr, len); const te = performance.now();
+        if (te - t <= SAMPLE_MS || i === 5) return { b, at: (t + te) / 2 };
+        slowReads.push(Math.round(te - t));
+      }
+    };
     for (const speed of speeds) {
       await ctx.configSet("U64 Specific Settings", "Turbo Control", "Manual");
       await ctx.configSet("U64 Specific Settings", "CPU Speed", speed);
@@ -50,14 +62,16 @@ export default {
       await ctx.sleep(5000);
       rates[speed] = [];
       for (let rep = 0; rep < 3; rep++) {
-        const t0 = performance.now(); const a = jiffies(await ctx.readmem(0xa0, 3)); const ca = await counter(); const t0e = performance.now();
+        const j0 = await timedRead(0xa0, 3), c0 = await timedRead(0xc000, 4);
         await ctx.sleep(10000);
-        const t1 = performance.now(); const b = jiffies(await ctx.readmem(0xa0, 3)); const cb = await counter(); const t1e = performance.now();
-        const seconds = ((t1 + t1e) - (t0 + t0e)) / 2000;
-        rates[speed].push({ delta: b - a, seconds: +seconds.toFixed(3), perSecond: +((b - a) / seconds).toFixed(2), countsPerSecond: Math.round(((cb - ca) >>> 0) / seconds) });
+        const j1 = await timedRead(0xa0, 3), c1 = await timedRead(0xc000, 4);
+        const seconds = (j1.at - j0.at) / 1000, delta = jiffies(j1.b) - jiffies(j0.b);
+        const counts = (c1.b.readUInt32LE(0) - c0.b.readUInt32LE(0)) >>> 0;
+        rates[speed].push({ delta, seconds: +seconds.toFixed(3), perSecond: +(delta / seconds).toFixed(2), countsPerSecond: Math.round(counts / ((c1.at - c0.at) / 1000)) });
       }
     }
     ctx.observe("rates", rates);
+    if (slowReads.length) ctx.observe("slowReadsMadeAgainMs", slowReads);
     ctx.expect("rate", "60 jiffies per second (600 +/- 3 in 10 s) at every CPU speed");
     for (const [speed, list] of Object.entries(rates)) {
       for (const r of list) ctx.check(`speed ${speed}`, Math.abs(r.perSecond - 60) < 0.5, JSON.stringify(r), "ULT-001");

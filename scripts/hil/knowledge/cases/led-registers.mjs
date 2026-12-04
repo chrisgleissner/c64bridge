@@ -67,7 +67,7 @@ export default {
     ctx.expect("cpu", "before $D037=$11: $D200-$D3FF mirror the VIC ($D200 = $12 marker); after: reads $FF (hardware.md, measured C64U 2026-11-20)");
     // ULT-011: after a program writes $11 to $D037, $D200-$D3FF stop mirroring the VIC and read $FF (U64 and C64U).
     const ffIds = ctx.target === "c64u" ? ["ULT-011", "ULT-105", "ULT-114"] : ["ULT-011"];
-    ctx.check("mirror before", cpu.before.d200.startsWith("1234"), cpu.before.d200, ctx.target === "c64u" ? ["ULT-011", "ULT-105"] : "ULT-011");
+    ctx.check("mirror before", cpu.before.d200.startsWith("1234") && cpu.before.d300.startsWith("1234"), `${cpu.before.d200} ${cpu.before.d300}`, ctx.target === "c64u" ? ["ULT-011", "ULT-105"] : "ULT-011");
     // The LedStrip Mode of each group goes into the detail: the documents state which modes the switch was measured in.
     const modes = Object.entries(cfg).map(([k, v]) => `${k} ${v}`).join(", ");
     ctx.check("$FF after $D037=$11", /^(ff)+$/.test(cpu.d037is11.d200 + cpu.d037is11.d300), `${cpu.d037is11.d200} ${cpu.d037is11.d300} (LedStrip Mode: ${modes})`, ffIds);

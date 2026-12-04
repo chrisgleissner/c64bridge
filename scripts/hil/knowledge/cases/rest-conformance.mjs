@@ -122,6 +122,12 @@ const ASSERTION_CHECKS = [
     } },
 ];
 
+/** Where a run writes the recorded fixture: the committed fixture only for a run that writes ledger rows. */
+export function fixtureFile(ctx, fw) {
+  const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/rest");
+  return path.join(dir, `${ctx.target}-${fw}.json`);
+}
+
 export default {
   assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-726",
     "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
@@ -190,8 +196,11 @@ export default {
     const hash = String(ctx.info.git_commit_hash ?? "");
     const released = RELEASE_COMMITS[ctx.info.firmware_version];
     const fw = released && hash.startsWith(released) ? ctx.info.firmware_version : hash.slice(0, 8) || ctx.info.firmware_version;
-    const file = path.join(REPO, "test/fixtures/knowledge/rest", `${ctx.target}-${fw}.json`);
-    const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    // A run without a ledger row (--no-ledger) must not replace a committed fixture: the fixture names the ledger row
+    // of its recording (test/restMockConformance.test.mjs), so it goes into the artifact directory instead.
+    const file = fixtureFile(ctx, fw);
+    const committed = path.join(REPO, "test/fixtures/knowledge/rest", `${ctx.target}-${fw}.json`);
+    const old = fs.existsSync(committed) ? JSON.parse(fs.readFileSync(committed, "utf8")) : {};
     const fixture = {
       target: ctx.target, product: ctx.info.product, firmware: fw, reportedFirmware: ctx.info.firmware_version, gitCommitHash: hash, core: ctx.info.core_version, fpga: ctx.info.fpga_version,
       recorded: new Date().toISOString().replace(/\.\d+Z$/, "Z"),

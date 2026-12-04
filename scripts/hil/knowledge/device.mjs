@@ -1,6 +1,7 @@
 // Device access for knowledge cases: REST on an Ultimate, binary monitor on VICE. Used by run.mjs.
 // Every wait is bounded; nothing here powers off, reboots through the outlet or saves to flash.
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
@@ -43,13 +44,97 @@ export async function assemble(src) {
 /** BASIC stub `10 SYS 2061` followed by code at $080D; prepend to a case program. */
 export const BASIC_STUB = `* = $0801\n.word $080b, 10\n.byte $9e\n.text "2061"\n.byte 0, 0, 0\n`;
 
+/**
+ * undici connector for the REST servers of the devices. The firmware closes every HTTP connection itself, so its lwIP
+ * stack keeps the connection in TIME_WAIT (2 MSL, 120 s, or until one of its 30 TCP PCBs is needed again). A SYN from a
+ * local port that is still in TIME_WAIT on the device is answered with a bare ACK (lwIP tcp_timewait_input); Linux answers
+ * that ACK with a RST, which lwIP ignores in TIME_WAIT, so the connect does not complete before the TIME_WAIT ends. Linux
+ * sometimes picks such a port again: on the C64U a REST request then hung for 10 s (2026-12-04: 1 of 40 runs of
+ * kernal-colour + led-registers, and the full c64u run of 11:42Z); a reconnect from the same local port did not complete
+ * in 131 s. A connect that has not completed after `attemptMs` (on the bench network a connect takes 2-8 ms, and Linux
+ * resends a lost SYN after 1 s) is therefore abandoned, before any byte of the request is sent, and made again, at most
+ * `attempts` times. Linux gives the next connect the next free port, which after such a hit is often in TIME_WAIT on the
+ * device as well (2026-12-04: ports 33636 and 33646 in a row), so a new attempt binds a random local port of the
+ * ephemeral range instead (another one when that port is in use here). `connect` (tests) replaces net.connect; `onRetry`
+ * is told of each abandoned attempt.
+ */
+export function retryingConnector({ attemptMs = 2500, attempts = 3, connect = net.connect, onRetry, randomPort = randomEphemeralPort } = {}) {
+  return (opts, callback) => {
+    const port = Number(opts.port) || 80;
+    const abandoned = [];
+    let inUse = 0;
+    const attempt = () => {
+      const t0 = Date.now();
+      const localPort = abandoned.length ? randomPort() : undefined;
+      const socket = connect({ host: opts.hostname, port, ...(opts.localAddress ? { localAddress: opts.localAddress } : {}), ...(localPort ? { localPort } : {}) });
+      const settle = () => { clearTimeout(timer); socket.removeListener("connect", onConnect); socket.removeListener("error", onError); };
+      // As undici's own connector: no Nagle delay, TCP keep-alive.
+      const onConnect = () => { settle(); socket.setNoDelay(true); socket.setKeepAlive(true, 60000); callback(null, socket); };
+      const onError = (e) => {
+        settle();
+        socket.destroy();
+        if (localPort && e?.code === "EADDRINUSE" && ++inUse < 20) attempt();
+        else callback(e);
+      };
+      const timer = setTimeout(() => {
+        settle();
+        const a = { host: opts.hostname, port, localPort: socket.localPort, ms: Date.now() - t0, attempt: abandoned.length + 1, of: attempts };
+        socket.destroy();
+        abandoned.push(a);
+        onRetry?.(a);
+        if (abandoned.length < attempts) attempt();
+        else callback(Object.assign(new Error(`TCP connect to ${opts.hostname}:${port} did not complete (${abandoned.map((x) => `local port ${x.localPort ?? "?"}: ${x.ms} ms`).join(", ")})`), { code: "UND_ERR_CONNECT_TIMEOUT" }));
+      }, attemptMs);
+      socket.once("connect", onConnect);
+      socket.once("error", onError);
+    };
+    attempt();
+  };
+}
+
+/** A random even port of Linux's default ephemeral range (32768-60999), where connect() takes its ports from. */
+function randomEphemeralPort() {
+  return 32768 + 2 * Math.floor(Math.random() * 14116);
+}
+
+const nativeFetch = globalThis.fetch;
+let deviceAgent;
+/**
+ * The dispatcher for device requests: an undici Agent with retryingConnector. Node's fetch has no public option for the
+ * connect phase; its dispatcher class is that of the global dispatcher, which a data: URL fetch creates without network
+ * access. Without that class (another runtime) the requests use fetch's default dispatcher, with a warning.
+ */
+async function deviceDispatcher() {
+  if (deviceAgent !== undefined) return deviceAgent;
+  const key = Symbol.for("undici.globalDispatcher.1");
+  if (!globalThis[key] && nativeFetch) await nativeFetch("data:,").catch(() => {});
+  const Agent = globalThis[key]?.constructor;
+  deviceAgent = typeof Agent === "function" ? new Agent({
+    connect: retryingConnector({
+      onRetry: (a) => console.error(`# ${a.host}:${a.port}: TCP connect from local port ${a.localPort ?? "?"} not complete after ${a.ms} ms (attempt ${a.attempt} of ${a.of}); the port is probably still in TIME_WAIT on the device${a.attempt < a.of ? ", connecting again" : ""}`),
+    }),
+  }) : null;
+  if (!deviceAgent) console.error("# no undici Agent class found: REST requests use fetch's default dispatcher, without the connect retry");
+  return deviceAgent;
+}
+
 /** REST client of one Ultimate. Returns { status, contentType, text, json, bytes }. */
 export function restClient(host, { password } = {}) {
   return async function rest(method, p, { body, headers = {}, timeoutMs = 10000 } = {}) {
     const h = { ...headers };
     if (password) h["X-Password"] = password;
-    const res = await fetch(`http://${host}${p}`, { method, headers: h, body, signal: AbortSignal.timeout(timeoutMs) });
-    const bytes = Buffer.from(await res.arrayBuffer());
+    // A failed request names its method, path, elapsed time and cause: a bare "TimeoutError" or "fetch failed" does not
+    // say which request failed or whether it ever reached the device.
+    const t0 = Date.now();
+    const dispatcher = await deviceDispatcher();
+    let res, bytes;
+    try {
+      res = await fetch(`http://${host}${p}`, { method, headers: h, body, signal: AbortSignal.timeout(timeoutMs), ...(dispatcher ? { dispatcher } : {}) });
+      bytes = Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+      const cause = e?.cause ? ` (${[e.cause.code, e.cause.message].filter(Boolean).join(": ")})` : "";
+      throw new Error(`${method} ${p}: ${e?.name ?? "Error"}: ${e?.message ?? e}${cause} after ${Date.now() - t0} ms (limit ${timeoutMs} ms)`, { cause: e });
+    }
     const contentType = res.headers.get("content-type") ?? "";
     const text = bytes.toString("latin1");
     let json;
@@ -128,7 +213,7 @@ export async function viceBackend({ workDir, port = 6595 }) {
 }
 
 /** Case context: backend helpers plus observation recording and restore bookkeeping. */
-export function makeContext(target, be, { workDir, artifactDir }) {
+export function makeContext(target, be, { workDir, artifactDir, recordFixtures = true }) {
   const observed = {}, expected = {}, failures = [], changed = [], checks = [], notApplicable = [];
   // After abort() (case timeout) every device call of the case fails, so a case that keeps running cannot touch the
   // device while the runner restores and resets it or runs the next case (review cycle 2, finding 9).
@@ -140,6 +225,8 @@ export function makeContext(target, be, { workDir, artifactDir }) {
   const dev = Object.fromEntries(["readmem", "writemem", "reset", "configGet", "configPut", "runPrg", "rest"].map((k) => [k, be[k] ? guard(be[k]) : be[k]]));
   const ctx = {
     target, hw: target !== "vice", info: be.info, rest: dev.rest, sleep, workDir, artifactDir, signal: controller.signal,
+    // false under --no-ledger: a case writes its fixture into the run's artifact directory, never over a committed fixture.
+    recordFixtures,
     readmem: dev.readmem, writemem: dev.writemem, reset: dev.reset, configGet: dev.configGet,
     assemble,
     async runPrg(src) { const { prg } = typeof src === "string" ? await assemble(src) : { prg: src }; await dev.runPrg(prg); },
