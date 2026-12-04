@@ -20,3 +20,10 @@ test("a ledger run writes the committed REST fixture", () => {
   const ctx = makeContext("c64u", be, { workDir: "/w", artifactDir: "/tmp/artifacts/rest-conformance" }).ctx;
   assert.equal(fixtureFile(ctx, "1.2.1"), path.join(repo, "test/fixtures/knowledge/rest/c64u-1.2.1.json"));
 });
+
+test("REST fixture inputs include the case and request definitions", async () => {
+  const { restInputsSha256 } = await import("../scripts/hil/knowledge/cases/rest-conformance.mjs");
+  assert.match(restInputsSha256(), /^[0-9a-f]{64}$/);
+  assert.notEqual(restInputsSha256([Buffer.from("a"), Buffer.from("bc")]), restInputsSha256([Buffer.from("ab"), Buffer.from("c")]));
+  assert.notEqual(restInputsSha256([Buffer.from("a"), Buffer.from("b")]), restInputsSha256([Buffer.from("a"), Buffer.from("c")]));
+});

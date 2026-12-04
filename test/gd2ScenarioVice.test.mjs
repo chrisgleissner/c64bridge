@@ -7,9 +7,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
+import { withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "gd2");
 const RUNS = Number(process.env.GD2_SCENARIO_RUNS ?? 20);
+
+const scenarioSession = (fn) => withViceLock(() => realViceSession({ port: 6540, display: ":140" }, fn));
 
 /** Assembles the sprite program with the test hook and writes the PRG and a VICE label file. */
 function buildSpriteProgram(dir) {
@@ -44,7 +47,7 @@ test("real VICE: exact sprite X at frames 50, 150 and 300 in 20 identical runs; 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-scenario-"));
   try {
     const program = buildSpriteProgram(dir);
-    await realViceSession({ port: 6520, display: ":120" }, async (call) => {
+    await scenarioSession(async (call) => {
       const request = (secondPress, hash) => ({
         op: "run_scenario", program, frameClock: { label: "frame_tick" }, maxFrames: 301, timeline: timeline(secondPress, hash), verbose: true,
       });
@@ -78,7 +81,7 @@ test("real VICE: a recorded timeline replays to the same final state in 20 runs;
   try {
     const program = buildSpriteProgram(dir);
     const frameClock = { label: "frame_tick" };
-    await realViceSession({ port: 6520, display: ":120" }, async (call) => {
+    await scenarioSession(async (call) => {
       const outputPath = path.join(dir, "recorded.json");
       // The recording is stimulated through joyportSet and sampled back from th_joy, so the recorded input is what the program saw.
       const stimulus = [{ frame: 10, input: { joy2: ["fire"] } }, { frame: 100, input: { joy2: [] } }, { frame: 120, input: { joy2: ["fire"] } }];
@@ -138,7 +141,7 @@ const AUDIO_TIMELINE = [
 test("real VICE: an audio assertion sees the SFX voice and fails when the SFX call is removed", { skip: !realVice }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gd2-audio-"));
   try {
-    await realViceSession({ port: 6550, display: ":150" }, async (call) => {
+    await scenarioSession(async (call) => {
       const run = (program) => call("c64_test", { op: "run_scenario", program, frameClock: { label: "frame_tick" }, maxFrames: 61, timeline: AUDIO_TIMELINE });
       const withSfx = await run(buildSfxProgram(dir, { callSfx: true }));
       assert.equal(withSfx.passed, true, JSON.stringify(withSfx.failed));
@@ -157,7 +160,7 @@ test("real VICE: matrix over PAL/NTSC x 6581/8580 passes the sprite scenario in 
     const program = buildSpriteProgram(dir);
     const scenarioPath = path.join(dir, "scenario.json");
     fs.writeFileSync(scenarioPath, JSON.stringify(timeline(120, "00000000").slice(0, 2)));
-    await realViceSession({ port: 6540, display: ":140" }, async (call) => {
+    await scenarioSession(async (call) => {
       const result = await call("c64_test", {
         op: "matrix", program, scenarioPath, frameClock: { label: "frame_tick" }, maxFrames: 60,
         axes: { videoStandard: ["PAL", "NTSC"], sidModel: ["6581", "8580"] },

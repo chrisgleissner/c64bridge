@@ -30,7 +30,7 @@ const ASSERTION_CHECKS = [
   // so the checks require 501 with the recorded error text; a 200 would contradict the measured clause.
   { ids: ["REST-012"], defs: ["machine-measure"], what: "a call the product cannot perform is registered and answers 501 (machine:measure on the measured C64U and U64)",
     check: (target, { "machine-measure": [m] }) => [measure501(m), `machine:measure HTTP ${m.status} ${JSON.stringify(json(m).errors)}`] },
-  { ids: ["REST-113"], defs: ["stream-video-palette-1"], targets: ["c64u"], what: "C64U 1.2.1 refuses palette=1 with 400 'Function start does not have parameter palette'",
+  { ids: ["REST-113", "TOOL-090"], defs: ["stream-video-palette-1"], targets: ["c64u"], what: "C64U 1.2.1 refuses palette=1 with 400 'Function start does not have parameter palette'",
     check: (target, { "stream-video-palette-1": [r] }) => [r.status === 400 && (json(r).errors ?? []).some((e) => /does not have parameter palette/.test(e)), `HTTP ${r.status} ${JSON.stringify(json(r).errors)}`] },
   { ids: ["REST-113b", "STRM-011"], defs: ["stream-video-palette-1", "stream-video-palette-2", "stream-audio-palette-0"], targets: ["u64"],
     what: "U64 ea0ec543 accepts palette=1 for video and answers 400 'Palette must be 0 or 1 and is only valid for the video stream' for palette=2 and for audio",
@@ -122,6 +122,16 @@ const ASSERTION_CHECKS = [
     } },
 ];
 
+/** Hash the exact definitions that produced this fixture, including the case-local requests. */
+export function restInputsSha256(inputs = [
+  fs.readFileSync(new URL(import.meta.url)),
+  fs.readFileSync(new URL("../../../../test/conformance/rest-cases.mjs", import.meta.url)),
+]) {
+  const hash = crypto.createHash("sha256");
+  for (const input of inputs) hash.update(String(input.length)).update("\0").update(input);
+  return hash.digest("hex");
+}
+
 /** Where a run writes the recorded fixture: the committed fixture only for a run that writes ledger rows. */
 export function fixtureFile(ctx, fw) {
   const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/rest");
@@ -129,7 +139,7 @@ export function fixtureFile(ctx, fw) {
 }
 
 export default {
-  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-726",
+  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-090", "A:TOOL-726",
     "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
     "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021", "A:ULT-092", "A:ULT-182"],
   targets: ["u64", "c64u"],
@@ -138,6 +148,7 @@ export default {
   noReset: true,
   timeoutMs: 300000,
   async run(ctx) {
+    const inputsSha256 = restInputsSha256();
     const cases = {};
     const host = HOSTS[ctx.target];
     const leftover = makeScratch(host, "/Temp");
@@ -205,6 +216,7 @@ export default {
       target: ctx.target, product: ctx.info.product, firmware: fw, reportedFirmware: ctx.info.firmware_version, gitCommitHash: hash, core: ctx.info.core_version, fpga: ctx.info.fpga_version,
       recorded: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
       normaliser: "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
+      inputsSha256,
       exclusions: old.exclusions ?? {},
       cases,
     };
@@ -212,6 +224,7 @@ export default {
     const text = `${JSON.stringify(fixture, null, 2)}\n`;
     fs.writeFileSync(file, text);
     ctx.observe("fixture", path.relative(REPO, file));
+    ctx.observe("inputsSha256", inputsSha256);
     // The ledger row names the exact bytes it recorded: a later re-recording or hand edit of the fixture changes the hash.
     ctx.observe("fixtureSha256", crypto.createHash("sha256").update(text).digest("hex"));
     ctx.observe("statuses", Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v.map((s) => s.status).join(",")])));

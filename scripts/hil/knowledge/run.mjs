@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { parseTsv } from "../../knowledge.mjs";
-import { enterU2Rig, leaveU2Rig } from "../u2rig.mjs";
+import { checkU2Rig, enterU2Rig, leaveU2Rig } from "../u2rig.mjs";
 import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
 import { computeVerdicts, idsWithoutCheck, settleVerdicts } from "./verdicts.mjs";
 
@@ -300,6 +300,7 @@ export async function runTarget(target, cases, args, deps = {}) {
     if (rig) {
       rig.state = await enterU2Rig(rig.adapter);
       if (rig.state.setError) throw new Error(`u2 rig: setting the C64U Cartridge Preference to External failed: ${rig.state.setError}`);
+      await checkU2Rig(be, { workDir, artifactDir: outDir });
       rigRecord.cartridgePreference = `${rig.state.original} -> External${rig.state.changed ? " (RAM only, C64U reset)" : " (already External)"}`;
       console.log(`# u2 rig: ${rig.info.product} firmware ${rig.info.firmware_version} (git ${rig.info.git_commit_hash}) core ${rig.info.core_version}; Cartridge Preference ${rigRecord.cartridgePreference}`);
     }

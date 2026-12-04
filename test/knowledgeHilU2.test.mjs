@@ -63,6 +63,19 @@ function fakeU2() {
     info: U2_INFO, host: "fake-u2", calls: [],
     async configGet(cat, item) { return config[cat]?.[item]; },
     async configPut(cat, item, value) { config[cat][item] = value; },
+    async runPrg() {},
+    async writemem() {},
+    async readmem(addr, length) {
+      if (addr === 0xcfff) return Buffer.from([0xa5]);
+      if (config[CAT]["Command Interface"] === "Disabled") return Buffer.alloc(length);
+      const slot = Buffer.alloc(length);
+      const product = Buffer.from(U2_INFO.product);
+      slot[3] = product.length;
+      slot[5] = 5;
+      product.copy(slot, 16);
+      slot.write("00,OK", 80);
+      return slot;
+    },
     async reset() { this.calls.push("reset"); },
     async snapshot() { return JSON.parse(JSON.stringify(config)); },
     async close() {},
@@ -220,4 +233,19 @@ test("u2 cases: sampler-period waits 50 frames before its first sampler access",
   const body = src.slice(src.indexOf("start: sei"));
   const wait = body.indexOf(" ldx #50\nfw1: lda $d012");
   assert.ok(wait > 0 && wait < body.search(/\$df[0-9a-f]{2}/), "the 50-frame wait comes before the first $DFxx access");
+});
+
+test("u2 rig preflight rejects another command interface answering with the U2 disabled", async () => {
+  const { verifyU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  let commandInterface = "Enabled";
+  const adapter = {
+    configGet: async () => commandInterface,
+    configSet: async (_category, _key, value) => { commandInterface = value; },
+    writemem: async () => {},
+    runPrg: async () => {},
+    waitByte: async () => 0xa5,
+    readmem: async () => Uint8Array.of(0xc9),
+  };
+  await assert.rejects(verifyU2Rig(adapter), /another command interface/);
+  assert.equal(commandInterface, "Enabled", "restore the U2 setting after a failed preflight");
 });
