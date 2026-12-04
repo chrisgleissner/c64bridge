@@ -106,6 +106,8 @@ function probe() {
   // KNOWLEDGE_VICE_ROM_DIR the launches therefore get a private XDG_DATA_HOME whose vice/ directory links to the entries of that directory.
   // The user's VICE configuration (~/.config/vice/vicerc) would change the experiments, so launches get an empty private XDG_CONFIG_HOME.
   const env = { ...process.env, XDG_CONFIG_HOME: privateDirectory("knowledge-vice-config-") };
+  env.XDG_STATE_HOME = privateDirectory("knowledge-vice-state-");
+  fs.mkdirSync(path.join(env.XDG_STATE_HOME, "vice"));
   if (override) env.XDG_DATA_HOME = privateDataHome(override);
   return { ...base, romDir: dir, env };
 }
