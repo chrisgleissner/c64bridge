@@ -1921,9 +1921,9 @@ export class ViceBackend implements C64Facade {
   }
 
   async driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> {
-    const readonly = options?.mode === "readonly";
-    if (options?.type !== undefined || (options?.mode !== undefined && !readonly)) {
-      throw unsupported("driveMount type override or this attachment mode; omit these options on VICE or use readonly");
+    const requested = options?.mode;
+    if (options?.type !== undefined || (requested !== undefined && requested !== "readonly" && requested !== "readwrite")) {
+      throw unsupported("driveMount type override or this attachment mode; omit these options on VICE or use readonly or readwrite");
     }
     const n = parseDriveNumber(drive);
     if (n !== 8) {
@@ -1939,14 +1939,25 @@ export class ViceBackend implements C64Facade {
     if (!fs.existsSync(imagePath)) {
       throw new Error(`Disk image not found on the VICE host: ${imagePath}`);
     }
+    let readonly = false;
     const outcome = await this.withClient(async (client) => {
       // Sync after withClient has started VICE, or a start here would clear this mount's record.
       this.syncTrackedState();
       await this.ensureDriveOn(client, n);
-      // This VICE resource controls drive 8 rather than a single image. Leave it
-      // enabled: the monitor cannot identify the attached image, and disabling
-      // the resource silently reopens whichever disk is attached for writing.
-      if (readonly) await client.resourceSet("AttachDevice8d0Readonly", 1);
+      // This VICE resource controls drive 8 rather than a single image, and changing it makes
+      // VICE re-attach the current image. Only an explicit readonly or readwrite request changes it;
+      // otherwise the monitor cannot identify the attached image, and clearing the resource
+      // would silently reopen whichever disk is attached for writing.
+      if (requested !== undefined) {
+        const wanted = requested === "readonly" ? 1 : 0;
+        try {
+          await client.resourceSet("AttachDevice8d0Readonly", wanted);
+        } catch (error) {
+          // For a deleted attached image the re-attach fails after VICE has stored the value.
+          if (Number((await client.resourceGet("AttachDevice8d0Readonly")).value) !== wanted) throw error;
+        }
+      }
+      readonly = Number((await client.resourceGet("AttachDevice8d0Readonly")).value) === 1;
       await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
       await client.autostart(imagePath, { run: false });
       // Autoload power-cycles the machine after this call returns. Wait until it finishes
@@ -1970,7 +1981,7 @@ export class ViceBackend implements C64Facade {
         ...(readonly ? { mode: "readonly" } : {}),
         loadedFirstProgram: outcome.loaded,
         ...(outcome.stopped ? { stopped: true, ...(outcome.pc !== undefined ? { pc: `$${outcome.pc.toString(16).toUpperCase().padStart(4, "0")}` } : {}) } : {}),
-        note: readonly ? `${note} Drive 8 stays write-protected on later mounts until AttachDevice8d0Readonly is cleared.` : note,
+        note: readonly ? `${note} Drive 8 is write-protected and stays so on later mounts until a readwrite mount (or a managed VICE restart) clears it.` : note,
       },
     };
   }

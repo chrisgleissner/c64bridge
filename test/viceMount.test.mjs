@@ -128,6 +128,59 @@ test("[A:TOOL-898b] VICE mounts read-only and never reopens the old image for wr
   assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 1);
 });
 
+test("[A:TOOL-898b] a failed read-only resource set that leaves the flag at 1 still mounts read-only", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  // VICE re-attaches the drive 8 image when the resource changes; for a deleted file that fails after the flag is set.
+  client.resourceSet = async (name, value) => {
+    if (name !== READONLY_RESOURCE) return;
+    client.flag = value;
+    throw new Error("BM error 0x8f resource set 0x52");
+  };
+  client.resourceGet = async (name) => ({ type: "int", value: name === READONLY_RESOURCE ? (client.flag ?? 0) : 1541 });
+  client.autostart = async (filename) => { calls.push({ filename, readonly: client.flag }); };
+  backend.withClient = async (fn) => fn(client);
+  const result = await backend.driveMount("drive8", image, { mode: "readonly" });
+  assert.equal(result.details.mode, "readonly");
+  assert.deepEqual(calls, [{ filename: image, readonly: 1 }]);
+});
+
+test("[A:TOOL-898b] a failed read-only resource set that leaves the flag at 0 fails the mount", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  client.resourceSet = async () => { throw new Error("BM error 0x8f"); };
+  backend.withClient = async (fn) => fn(client);
+  await assert.rejects(() => backend.driveMount("drive8", image, { mode: "readonly" }), /BM error/);
+  assert.equal(calls.length, 0);
+});
+
+test("[A:TOOL-898b] a plain mount reports read-only mode while drive 8 is write-protected", async (t) => {
+  const first = diskImage(t);
+  const next = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client } = createAutoloadClient([loadedOverScreen]);
+  backend.withClient = async (fn) => fn(client);
+  await backend.driveMount("drive8", first, { mode: "readonly" });
+  const result = await backend.driveMount("drive8", next);
+  assert.equal(result.details.mode, "readonly");
+  assert.match(result.details.note, /managed VICE restart/);
+});
+
+test("[A:TOOL-898c] readwrite clears write protection before the new image is attached", async (t) => {
+  const first = diskImage(t);
+  const next = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  backend.withClient = async (fn) => fn(client);
+  await backend.driveMount("drive8", first, { mode: "readonly" });
+  const result = await backend.driveMount("drive8", next, { mode: "readwrite" });
+  assert.deepEqual(calls[1], { filename: next, readonly: 0 });
+  assert.equal(result.details.mode, undefined);
+  assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 0);
+});
+
 viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the host image intact", { display: true, tools: ["c1541"] }, async (t) => {
   const host = "127.0.0.1";
   const port = await new Promise((resolve, reject) => {
@@ -195,6 +248,18 @@ viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the 
       execFileSync("c1541", ["-format", "test,id", "d64", replacement]);
       await backend.driveMount("drive8", replacement);
       assert.equal(await save(), 26);
+      assert.deepEqual(fs.readFileSync(protectedImage), original);
+
+      // A readwrite mount through the tool clears the protection for the new image.
+      const writable = diskImage(t);
+      execFileSync("c1541", ["-format", "test,id", "d64", writable]);
+      const cleared = await toolRegistry.invoke("c64_disk", {
+        op: "mount", drive: "drive8", image: writable, attachmentMode: "readwrite",
+      }, ctx);
+      assert.equal(cleared.isError, undefined);
+      assert.notEqual(cleared.structuredContent.data.mode, "readonly");
+      assert.equal(await save(), 0);
+      assert.match(execFileSync("c1541", [writable, "-list"], { encoding: "utf8" }), /"probe"\s+\*?prg/i);
       assert.deepEqual(fs.readFileSync(protectedImage), original);
     } finally {
       await backend.poweroff();
