@@ -1,5 +1,7 @@
 # Meta Tools Documentation
 
+> Historical record (2025-11-01); not active guidance.
+
 This folder contains documentation for c64bridge meta tools — high-level orchestration tools that compose multiple MCP operations into single, stateful workflows.
 
 ## Documents

@@ -1,5 +1,7 @@
 # Release 0.9.2 Preparation Plan
 
+> Historical record (2026-11-12); not active guidance.
+
 ## Status
 Release preparation is complete pending human review of the remaining validation risks noted below. No tag was created and nothing was published.
 

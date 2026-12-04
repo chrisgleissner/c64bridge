@@ -1,5 +1,7 @@
 # Hardening 03 - work log
 
+> Historical record (2026-11-19); not active guidance.
+
 Branch: `fix/hardening-3` (from `main` at `5161677`, baseline `6756495`). Brief: `prompt.md`. Findings: `review.md`.
 This file is the resume point: the task table is the source of truth for what is done.
 

@@ -1,0 +1,61 @@
+id	method	targets	evidence	checked	note
+FMT-001	test	any	src:LSPF:src/sidtune/PSID.cpp:214-247 ; ref:HVSC-SID:+04	2026-12-03	libsidplayfp 3.1.1 accepts PSID 1-4 and RSID 2-4; any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-002	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:206-212	2026-12-03	
+FMT-003	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-316	2026-12-03	
+FMT-004	design	bridge	src:BRIDGE:src/tools/audio.ts:220-232 ; src:BRIDGE:src/tools/audio.ts:889	2026-12-03	example path style /Usb0/ as in the tool example and the text; not verified on a device
+FMT-005	design	bridge	src:BRIDGE:src/tools/audio.ts:881-882 ; src:BRIDGE:src/tools/sidwavePlay.ts:51-62 ; src:BRIDGE:src/tools/sidwavePlay.ts:79-80	2026-12-03	
+FMT-006	design	bridge	src:BRIDGE:src/tools/audio.ts:224-228 ; src:LSPF:src/sidtune/SidTuneBase.cpp:114	2026-12-03	u64 and u2 firmware source (route_runners.cc:20-24 at 8094c1661 and v3.15a) agree; c64u 1.2.1 firmware is not public, so for the C64U this is not verified; see also REST-040
+FMT-007	test	any	src:LSPF:src/sidtune/PSID.cpp:181-193 ; ref:HVSC-SID:legend	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-010	test	any	src:LSPF:src/sidtune/PSID.cpp:181 ; ref:HVSC-SID:+00	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-011	test	any	src:LSPF:src/sidtune/PSID.cpp:182 ; ref:HVSC-SID:+04	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-012	test	any	src:LSPF:src/sidtune/PSID.cpp:183 ; ref:HVSC-SID:+06	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-013	test	any	src:LSPF:src/sidtune/PSID.cpp:184 ; ref:HVSC-SID:+08	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-014	test	any	src:LSPF:src/sidtune/PSID.cpp:185 ; ref:HVSC-SID:+0A	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-015	test	any	src:LSPF:src/sidtune/PSID.cpp:186 ; ref:HVSC-SID:+0C	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-016	test	any	src:LSPF:src/sidtune/PSID.cpp:187 ; ref:HVSC-SID:+0E	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-017	test	any	src:LSPF:src/sidtune/PSID.cpp:188 ; ref:HVSC-SID:+10	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-018	test	any	src:LSPF:src/sidtune/PSID.cpp:189 ; ref:HVSC-SID:+12	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-019	test	any	src:LSPF:src/sidtune/PSID.cpp:191 ; ref:HVSC-SID:+16	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-020	test	any	src:LSPF:src/sidtune/PSID.cpp:192 ; ref:HVSC-SID:+36	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-021	test	any	src:LSPF:src/sidtune/PSID.cpp:193 ; ref:HVSC-SID:+56	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-022	reference	any	ref:HVSC-SID:+00 magicID and RSID section	2026-12-03	
+FMT-023	test	any	src:LSPF:src/sidtune/PSID.cpp:214-247 ; ref:HVSC-SID:+04	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-024	test	any	ref:HVSC-SID:+06 ; src:LSPF:src/sidtune/PSID.cpp:183	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-025	test	any	ref:HVSC-SID:+08 ; src:LSPF:src/sidtune/PSID.cpp:97	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-026	test	any	ref:HVSC-SID:+0A	2026-12-03	libsidplayfp reports the effective load address as init address when init is 0; any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-027	source	any	src:LSPF:src/psiddrv.cpp:249-250 ; ref:HVSC-SID:+0A ; ref:HVSC-SID:RSID BASIC flag text	2026-12-03	for RSID with the BASIC flag the song number goes to $030C (psiddrv.cpp:230); any inferred from the file format (HVSC description) and the libsidplayfp loader, which no target changes, not measured on a device
+FMT-028	reference	any	ref:HVSC-SID:+0C	2026-12-03	
+FMT-029	reference	any	ref:HVSC-SID:+0E ; ref:HVSC-SID:+10	2026-12-03	
+FMT-030	test	any	src:LSPF:src/sidtune/SidTuneBase.cpp:412-431 ; ref:HVSC-SID:+12	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-031	source	any	src:LSPF:src/sidtune/SidTuneBase.cpp:125-136 ; src:LSPF:src/sidtune/SidTuneBase.cpp:412-431 ; ref:HVSC-SID:+12	2026-12-03	HVSC also applies the cyclic rule to version 2; libsidplayfp does not; any inferred from the file format (HVSC description) and the libsidplayfp loader, which no target changes, not measured on a device
+FMT-032	reference	any	ref:HVSC-SID:+16 strings	2026-12-03	
+FMT-033	test	any	ref:HVSC-SID:+76 ; src:LSPF:src/sidtune/PSID.cpp:195-208	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-040	test	any	ref:HVSC-SID:+76 ; src:LSPF:src/sidtune/PSID.cpp:203	2026-12-03	flags are 16-bit big endian; any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-041	test	any	ref:HVSC-SID:+78 ; src:LSPF:src/sidtune/PSID.cpp:204	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-042	test	any	ref:HVSC-SID:+79 ; src:LSPF:src/sidtune/PSID.cpp:205	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-043	test	any	ref:HVSC-SID:+7A ; src:LSPF:src/sidtune/PSID.cpp:206	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-044	test	any	ref:HVSC-SID:+7B ; src:LSPF:src/sidtune/PSID.cpp:207	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-045	test	any	ref:HVSC-SID:+7C ; src:LSPF:src/sidtune/PSID.cpp:195-208	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-050	test	any	ref:HVSC-SID:flags bit 0 ; src:LSPF:src/sidtune/PSID.cpp:267-270 ; src:LSPF:src/sidtune/PSID.cpp:358-359	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-051	test	any	ref:HVSC-SID:flags bit 1 ; src:LSPF:src/sidtune/PSID.cpp:293-301	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-052	test	any	ref:HVSC-SID:flags bits 2-3 ; src:LSPF:src/sidtune/PSID.cpp:265-291	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-053	test	any	ref:HVSC-SID:flags bits 4-5 ; src:LSPF:src/sidtune/PSID.cpp:308	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-054	test	any	ref:HVSC-SID:flags bits 6-7 ; src:LSPF:src/sidtune/PSID.cpp:315-320	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-055	test	any	ref:HVSC-SID:flags bits 8-9 ; src:LSPF:src/sidtune/PSID.cpp:322-331	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-056	reference	any	ref:HVSC-SID:flags bits 10-15	2026-12-03	
+FMT-057	reference	any	ref:HVSC-SID:flags bits 6-9 text	2026-12-03	
+FMT-060	reference	any	ref:HVSC-SID:+78	2026-12-03	
+FMT-061	reference	any	ref:HVSC-SID:+79	2026-12-03	
+FMT-062	test	any	ref:HVSC-SID:+7A ; src:LSPF:src/sidtune/PSID.cpp:313-331	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-063	test	any	ref:HVSC-SID:+7A ; src:LSPF:src/sidtune/PSID.cpp:131-144	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-064	test	any	ref:HVSC-SID:+7B ; src:LSPF:src/sidtune/PSID.cpp:322-331	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-065	test	any	ref:HVSC-SID:version field ; src:LSPF:src/sidtune/PSID.cpp:313-331	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-066	unverified	any		2026-12-04	version 5 is mentioned by the online HVSC text read on 2026-11-19 (doc/reviews/hardening/06-fable/fact-check.md A9d); no local copy of that text; libsidplayfp 3.1.1 and sidwave 0.11.0 reject version 5
+FMT-070	test	any	ref:HVSC-SID:RSID modifications ; src:LSPF:src/sidtune/PSID.cpp:333-345	2026-12-03	any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-071	reference	any	ref:HVSC-SID:+08 and +0A, RSID	2026-12-03	
+FMT-072	reference	any	ref:HVSC-SID:+0A, flags bit 1, last section	2026-12-03	
+FMT-080	reference	any	ref:HVSC-SID:The SID file environment, PSID files	2026-12-03	
+FMT-081	reference	any	ref:HVSC-SID:The SID file environment, RSID files	2026-12-03	
+FMT-082	reference	any	ref:HVSC-SID:The SID file environment, RSID and PSID files	2026-12-03	
+FMT-090	test	any	ref:HVSC-SL:THE NEW FORMAT	2026-12-03	the head of Songlengths.md5 in HVSC (an INI file with [Database] and ; comment lines) has the same shape; any inferred from the file format definition (a file, not a machine), not measured on a target
+FMT-091	reference	any	ref:HVSC-SL:THE NEW FORMAT	2026-12-03	

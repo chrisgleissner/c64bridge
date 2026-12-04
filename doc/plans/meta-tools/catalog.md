@@ -1,5 +1,7 @@
 ## Meta Tools Catalog for c64bridge (Research Draft)
 
+> Historical record (2025-11-01); not active guidance.
+
 Purpose: Reduce round-trips and keep richer agent-side state by bundling multiple REST calls into single, stateful meta tools. Each entry lists its intent, agent-managed state, and the underlying Ultimate 64 REST endpoints it composes.
 
 Conventions:

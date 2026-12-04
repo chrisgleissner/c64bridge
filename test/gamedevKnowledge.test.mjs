@@ -10,6 +10,7 @@ import { LocalMiniHashEmbedding } from "../src/rag/embeddings.js";
 import { LocalRagRetriever } from "../src/rag/retriever.js";
 import { loadIndexes } from "../src/rag/indexer.js";
 import { ragModule } from "../src/tools/rag.js";
+import { stripAssertionMarkers } from "../src/assertionMarkers.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -61,7 +62,9 @@ test("game development resources return their file content", () => {
     const resource = listKnowledgeResources().find((entry) => entry.uri === uri);
     const result = readKnowledgeResource(uri, projectRoot);
     assert.ok(result, `${uri} should be readable`);
-    assert.equal(result.text, fs.readFileSync(path.join(projectRoot, resource.relativePath), "utf8"));
+    // Served text is the file without assertion markers (doc/knowledge/conventions.md).
+    assert.equal(result.text, stripAssertionMarkers(fs.readFileSync(path.join(projectRoot, resource.relativePath), "utf8")));
+    assert.ok(!/<!-- A:/.test(result.text), `${uri} must not serve assertion markers`);
     assert.ok(result.text.length > 1000, `${uri} should not be empty`);
   }
 });

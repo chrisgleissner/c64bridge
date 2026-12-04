@@ -9,7 +9,7 @@ Each program consists of linked line records beginning at `$0801`, and executes 
 
 ## 2. Memory and Program Layout
 
-### 2.1 System Pointers (Zero Page)
+### 2.1 System Pointers (Zero Page) <!-- A:BAS-001 -->
 
 | Name | Address | Meaning |
 |------|----------|----------|
@@ -18,10 +18,10 @@ Each program consists of linked line records beginning at `$0801`, and executes 
 | **ARYTAB** | `$002F–0030` | Start of array storage |
 | **STREND** | `$0031–0032` | End of arrays (+1) |
 | **FRETOP** | `$0033–0034` | Bottom of string storage |
-| **MEMSIZ** | `$0037–0038` | Highest BASIC RAM address |
+| **MEMSIZ** | `$0037–0038` | Address above the highest BASIC RAM byte (`$A000` after power-up) |
 
-Variables grow upward from `TXTTAB`; strings grow downward from `MEMSIZ`.  
-`ARYTAB` always follows `VARTAB`; defining new scalars after arrays shifts array memory upward by 7 bytes per variable.
+Scalar variables start at `VARTAB`, directly after the program text, and arrays start at `ARYTAB`. Both grow upward. Strings grow downward from `MEMSIZ`, which holds `$A000` after power-up. <!-- A:BAS-040 -->
+`ARYTAB` follows the scalar variables. Creating a new scalar after arrays exist moves the arrays up by 7 bytes. <!-- A:BAS-006 -->
 
 ---
 
@@ -31,14 +31,16 @@ Each BASIC program in memory (and on disk/tape) is a contiguous block:
 
 | Field | Size | Description |
 |--------|------|-------------|
-| Load address | 2 bytes | `$0801` little-endian |
-| Next line pointer | 2 bytes | Absolute address of next line |
-| Line number | 2 bytes | 0–63999 (the ROM rejects larger values) |
-| Tokenised PETSCII text | variable | Zero-terminated statement list |
-| Terminator | 2 bytes | Final `$0000` sentinel |
+| Load address | 2 bytes | `$0801` little-endian; PRG file only, not in memory | <!-- A:BAS-002 -->
+| Next line pointer | 2 bytes | Absolute address of next line | <!-- A:BAS-002 -->
+| Line number | 2 bytes | 0–63999 (a larger number gives `?SYNTAX ERROR`) | <!-- A:BAS-003 -->
+| Tokenised PETSCII text | variable | Zero-terminated statement list | <!-- A:BAS-002 -->
+| Terminator | 2 bytes | Final `$0000` sentinel | <!-- A:BAS-002 -->
 
-Pointers increase monotonically. The final record’s pointer references the terminator.  
-Tokenisation replaces keywords by single-byte codes (`$80–$CB`, including the operator tokens `$AA–$AE` for `+ - * / ↑` and `$B1–$B3` for `> = <`; π is `$FF`), ignoring quoted strings and `REM` comments. Empty lines are stored as a single `$20` (space).
+Pointers increase monotonically. The final record’s pointer references the terminator. <!-- A:BAS-002 -->
+Tokenisation replaces keywords by single-byte codes (`$80–$CB`, including the operator tokens `$AA–$AE` for `+ - * / ↑` and `$B1–$B3` for `> = <`; π is `$FF`). <!-- A:BAS-004 -->
+The tokenizer does not replace keywords inside quoted strings or after `REM`, and not in the data items of a `DATA` statement. <!-- A:BAS-034 -->
+A line number alone, with nothing or only spaces after it, deletes that line instead of storing an empty line. A line that holds only `:` is stored. <!-- A:BAS-005 -->
 
 ---
 
@@ -46,24 +48,24 @@ Tokenisation replaces keywords by single-byte codes (`$80–$CB`, including the 
 
 ### 3.1 Variable Types
 
-All variables occupy **7 bytes** in the variable table.  
-The first two bytes encode the name and type; the remaining bytes store the data or descriptor.
+Each scalar variable occupies **7 bytes** in the variable table. <!-- A:BAS-006 -->
+The first two bytes encode the name and type; the remaining five bytes store the data or descriptor. <!-- A:BAS-006 -->
 
 | Type | Suffix | Range | Storage | Notes |
 |------|---------|--------|----------|-------|
-| **Real (Float)** | none | ±2.94×10⁻³⁹ … ±1.70×10³⁸ | 1-byte exponent + 4-byte mantissa | Default numeric type, ≈9.6-digit precision. |
-| **Integer** | `%` | −32768 … 32767 | 2 bytes (hi-lo) | High bit set on both name bytes; slower than float due to conversion. |
-| **String** | `$` | 0–255 chars | 1-byte length + 2-byte pointer | High bit set on second name byte; pointer references PETSCII data. |
-| **Boolean** | — | `0` (FALSE), `−1` or any non-zero (TRUE) | Numeric representation | Implemented via integers. |
+| **Real (Float)** | none | ±2.93873588×10⁻³⁹ … ±1.70141183×10³⁸ | 1-byte exponent + 4-byte mantissa | Default numeric type. A smaller magnitude becomes 0 without an error; a larger one gives `?OVERFLOW ERROR`. The 32-bit mantissa gives about 9.6 decimal digits, and `PRINT` shows 9. | <!-- A:BAS-007 A:BAS-026 -->
+| **Integer** | `%` | −32768 … 32767 | 2 bytes (hi-lo) | High bit set on both name bytes; slower than float due to conversion. A value outside the range gives `?ILLEGAL QUANTITY ERROR`. | <!-- A:BAS-008 A:BAS-006 -->
+| **String** | `$` | 0–255 chars | 1-byte length + 2-byte pointer | High bit set on second name byte; pointer references PETSCII data. A longer result gives `?STRING TOO LONG ERROR`. | <!-- A:BAS-009 A:BAS-006 -->
+| **Boolean** | — | No separate type | Numeric | Comparisons give `0` (false) or `−1` (true). `IF` treats any non-zero value as true. | <!-- A:BAS-021 -->
 
 #### Name Encoding
 
-- Only first two letters significant (`CO`, `COCOS` → same variable).  
-- Letters A–Z, digits 0–9; must start with a letter.  
-- Case-insensitive; stored uppercase.  
-- Type suffix distinguishes variants (`A`, `A%`, `A$`).  
-- Reserved names: `ST`, `TI`, `TI$`, `FN`, and all keywords.  
-- Max name length ≈ 80 characters (logical line length).
+- Only the first two characters are significant (`CO` and `COUNT` are the same variable). <!-- A:BAS-010 -->
+- Letters A–Z, digits 0–9; must start with a letter.
+- Case-insensitive; stored uppercase.
+- The type suffix distinguishes variants (`A`, `A%`, `A$`).
+- `ST`, `TI` and `TI$` are reserved, and so is every floating-point name whose first two characters are `ST` or `TI` (`TIME`, `TIMER`, `START`, `STATE`, `STATUS`): reading such a name returns the status byte `ST` or the jiffy clock `TI` (a `TI`-name used as a number returns `TI`), and assigning to it gives `?SYNTAX ERROR`. Integer names (`TIME%`, `STATE%`) and string names starting with `ST` (`STATE$`) are ordinary variables; string names starting with `TI` (`TIMER$`) are aliases of `TI$`, so assigning a 6-character string sets the jiffy clock and any other length gives `?ILLEGAL QUANTITY ERROR`. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but at the start of a statement a name that starts with a statement keyword runs that statement on the rest of the text. `LET`, `REM` and `DATA` run or hide it without an error (`LETTER=1` is `LET TER=1`), and `PRINTER=1` is `PRINT ER=1`, which prints 0; `SYS` and other keywords that evaluate an expression or ignore trailing text behave the same way (`SYSTEM=1` is `SYS 0`, derived from the ROM, not run). `STOPWATCH=1` gives `?SYNTAX ERROR`, because `STOP` returns when text follows, as `END` does. A name that starts with `END`, `NEW` or `RUN` gives `?SYNTAX ERROR` or `?UNDEF'D STATEMENT ERROR`, and a keyword in the middle of a name gives `?SYNTAX ERROR`; avoid keyword substrings. <!-- A:BAS-011 -->
+- When typed at the keyboard, a name can be as long as the 80-character line allows.
 
 **Example collision:**
 
@@ -71,6 +73,7 @@ The first two bytes encode the name and type; the remaining bytes store the data
 10 A$="1":AA$="2":AAA$="3":PRINT A$,AA$,AAA$
 → 1 3 3
 ```
+<!-- A:BAS-010 -->
 
 ---
 
@@ -98,9 +101,9 @@ The first two bytes encode the name and type; the remaining bytes store the data
 ### 3.3 Arrays
 
 Declared via `DIM`, e.g. `DIM A(7)` (indices 0–7).  
-If a program uses an array without prior `DIM`, BASIC auto-DIMs it to 11 elements per dimension (0–10).  
-Re-DIMing → `?REDIM'D ARRAY ERROR`.  
-Index < 0 or > 32767 → `?ILLEGAL QUANTITY ERROR`.
+If a program uses an array without prior `DIM`, BASIC auto-DIMs it to 11 elements per dimension (0–10). <!-- A:BAS-012 -->
+Re-DIMing → `?REDIM'D ARRAY ERROR`. <!-- A:BAS-012 -->
+An index that is negative or above 32767 gives `?ILLEGAL QUANTITY ERROR`; an index above the dimension gives `?BAD SUBSCRIPT ERROR`. <!-- A:BAS-012 -->
 
 #### Internal Layout
 
@@ -109,10 +112,11 @@ name(2) , offset_to_next(2) , dimensions(1) ,
 length1(2) [, length2(2)...] , data...
 ```
 
-- Offset is relative to next array (for relocation).  
-- `dimensions` = number of axes (1–255 theoretical).  
-- Each element stored in ascending index order; leftmost index varies fastest.  
-- Element sizes: Real 5 B, Integer 2 B, String 3 B descriptor.
+- `offset_to_next` is the size in bytes of this array including its header (the distance to the next array). <!-- A:BAS-013 -->
+- `dimensions` is the number of axes; its upper limit is not verified. <!-- A:BAS-013 -->
+- Each `length` is the number of elements of that axis (dimension + 1), high byte first. The lengths are stored last axis first (`DIM A%(1,2)` stores 3, then 2). <!-- A:BAS-013 -->
+- Elements are stored with the leftmost index varying fastest. <!-- A:BAS-013 -->
+- Element sizes: Real 5 B, Integer 2 B (high byte first), String 3 B descriptor. <!-- A:BAS-013 -->
 
 **Examples:**
 
@@ -137,16 +141,17 @@ New strings are created whenever:
 - substring (`LEFT$`, `MID$`, `RIGHT$`),
 - or runtime expression evaluation occurs.
 
-Garbage collection exists (`$B526`): it runs when string space is exhausted and on every `FRE()` call, and can pause the program noticeably. `CLR` or `NEW` frees all strings.
+Garbage collection exists (`$B526`): it runs when string space is exhausted and on every `FRE()` call, and can pause the program noticeably. <!-- A:BAS-022 -->
+`CLR` or `NEW` frees all strings.
 
 **Efficiency notes**
 
 - Prefer `PRINT A$;B$` instead of `PRINT A$+B$` (no new allocation).  
 - Define and reuse variables to prevent heap growth.  
-- Direct-mode string operations always allocate temporary strings.
+- String operations in direct mode create temporary strings in the same way.
 
 **Advanced manipulation:**  
-By modifying the descriptor at `VARTAB` (length and pointer), one can create scrolling or “windowed” text effects without copying data.
+Changing the length and pointer of the 7-byte entry of a string variable (found through `PTRGET`; the first created scalar variable is at `VARTAB`) can create scrolling or “windowed” text effects without copying data. Not verified; a pointer into program text is not protected from garbage collection.
 
 ---
 
@@ -156,7 +161,7 @@ By modifying the descriptor at `VARTAB` (length and pointer), one can create scr
 - Use short two-character names for speed.  
 - Avoid redundant `LET`.  
 - Keep string operations minimal in loops.  
-- Use `FRE(0)` to inspect available memory (16-bit signed).  
+- Use `FRE(0)` to inspect available memory. It returns a signed 16-bit value, so a result above 32767 is shown as a negative number: add 65536. <!-- A:BAS-019 -->  
 - To locate start of variable table:
 
   ```
@@ -165,7 +170,7 @@ By modifying the descriptor at `VARTAB` (length and pointer), one can create scr
 
 ---
 
-## 4. Operators
+## 4. Operators <!-- A:BAS-014 -->
 
 | Rank | Operators | Description |
 |------|------------|-------------|
@@ -178,15 +183,15 @@ By modifying the descriptor at `VARTAB` (length and pointer), one can create scr
 | 7 | `AND` | Logical AND / bitwise AND |
 | 8 | `OR` | Logical OR / bitwise OR |
 
-Parentheses nest ≤ 10 levels.  
-Division by 0 → `?DIVISION BY ZERO`.  
-Logical ops on integers act bitwise on 16-bit values.
+Parentheses can nest at least 30 levels (measured on VICE 3.10); the limit was not determined above 30 (probably stack depth), and it is not 10. <!-- A:BAS-015 -->
+Division by 0 → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
+`AND`, `OR` and `NOT` convert their operands to signed 16-bit integers and act bitwise on them (`NOT 5` is −6). <!-- A:BAS-029 -->
 
 ---
 
 ## 5. Syntax Definition (EBNF)
 
-*(Complete grammar retained for program analysis)*
+Informal summary for program analysis; not verified against the ROM parser (valid programs may be rejected, for example `A+NOT B`; `GET#`, `INPUT#`, `PRINT#` and the print-only `TAB(` and `SPC(` are simplified). <!-- A:BAS-017 -->
 
 ```
 program      = { line }, endmarker ;
@@ -196,46 +201,50 @@ stmtlist     = statement , { ":" , statement } ;
 statement =
   "REM" , { <any PETSCII except CR> } |
   "FOR" , var , "=" , expr , "TO" , expr , [ "STEP" , expr ] |
-  "NEXT" , [ var ] |
-  "IF" , expr , "THEN" , ( stmtlist | lineno ) |
-  ( "GOTO" | "GO" , "TO" ) , lineno |
+  "NEXT" , [ var , { "," , var } ] |
+  "IF" , expr , ( "THEN" , ( stmtlist | lineno ) | "GOTO" , lineno ) |
+  ( "GOTO" | ( "GO" , "TO" ) ) , lineno |
   "GOSUB" , lineno | "RETURN" |
   "ON" , expr , ( "GOTO" | "GOSUB" ) , lineno , { "," , lineno } |
   "DEF" , "FN" , fnname , "(" , var , ")" , "=" , expr |
-  "INPUT" , [ prompt ] , varlist | "GET" , var | "PRINT" , [ printlist ] |
-  "OPEN" , expr , "," , expr , [ "," , expr , [ "," , fnameMode ] ] |
-  "CLOSE" , expr | "CMD" , expr , [ "," , exprlist ] |
-  "LOAD" , fname [ "," , dev [ "," , secdev ] ] |
-  "SAVE" , fname [ "," , dev [ "," , secdev ] ] |
-  "VERIFY" , fname [ "," , dev [ "," , secdev ] ] |
+  "INPUT" , [ string , ";" ] , varlist | "INPUT#" , expr , "," , varlist |
+  "GET" , varlist | "GET#" , expr , "," , var |
+  "PRINT" , [ printlist ] | "PRINT#" , expr , [ "," , printlist ] |
+  "OPEN" , expr , [ "," , expr , [ "," , expr , [ "," , expr ] ] ] |
+  "CLOSE" , expr | "CMD" , expr , [ "," , printlist ] |
+  "LOAD" , [ fname [ "," , dev [ "," , secdev ] ] ] |
+  "SAVE" , [ fname [ "," , dev [ "," , secdev ] ] ] |
+  "VERIFY" , [ fname [ "," , dev [ "," , secdev ] ] ] |
   "READ" , varlist | "RESTORE" | "DATA" , datalist |
-  "POKE" , expr , "," , expr | "PEEK" , "(" , expr , ")" |
+  "POKE" , expr , "," , expr |
   "WAIT" , expr , "," , expr , [ "," , expr ] |
-  "SYS" , expr , { "," , expr } | var , "=" , expr |
-  "USR" , "(" , expr , ")" |
+  "SYS" , expr | [ "LET" ] , var , "=" , expr |
+  "DIM" , var , "(" , expr , { "," , expr } , ")" , { "," , var , "(" , expr , { "," , expr } , ")" } |
   "RUN" , [ lineno ] | "STOP" | "END" | "CONT" |
-  "LIST" , [ listRange ] | "NEW" | "CLR" |
-  "FRE" , "(" , expr , ")" ;
+  "LIST" , [ listRange ] | "NEW" | "CLR" ;
+
+printlist = { expr | "TAB(" , expr , ")" | "SPC(" , expr , ")" | ";" | "," } ;
 
 expr  = term , { "OR" , term } ;
 term  = factor , { "AND" , factor } ;
 factor= [ "NOT" ] , relation ;
 relation = sum , { ( "=" | "<" | ">" | "<=" | ">=" | "<>" ) , sum } ;
 sum   = product , { ( "+" | "-" ) , product } ;
-product = power , { ( "*" | "/" ) , power } ;
-power = unary , { "^" , unary } ;
-unary = [ "+" | "-" ] , primary ;
-primary = number | string | var | fncall | "(" , expr , ")" ;
+product = unary , { ( "*" | "/" ) , unary } ;
+unary = [ "+" | "-" ] , power ;
+power = primary , { "^" , unary } ;
+primary = number | string | var | fncall | "FN" , fnname , "(" , expr , ")" | "(" , expr , ")" ;
 
 fncall = ( "SGN" | "INT" | "ABS" | "USR" | "FRE" | "POS" | "SQR" | "RND" |
            "LOG" | "EXP" | "COS" | "SIN" | "TAN" | "ATN" | "PEEK" | "LEN" |
-           "STR$" | "VAL" | "ASC" | "CHR$" | "LEFT$" | "RIGHT$" | "MID$" |
-           "TAB" | "SPC" ), "(" , [ expr , { "," , expr } ] , ")" ;
+           "STR$" | "VAL" | "ASC" | "CHR$" ), "(" , expr , ")" |
+         ( "LEFT$" | "RIGHT$" ) , "(" , expr , "," , expr , ")" |
+         "MID$" , "(" , expr , "," , expr , [ "," , expr ] , ")" ;
 ```
 
 ---
 
-## 6. Commands and Functions
+## 6. Commands and Functions <!-- A:BAS-004 -->
 
 **Flow Control**  
 `FOR–TO–STEP–NEXT`, `IF–THEN`, `GOTO`, `GOSUB`, `RETURN`, `ON–GOTO/GOSUB`, `DEF FN`.
@@ -266,7 +275,10 @@ Constants: `π`, `TI`, `TI$`.
 
 ---
 
-## 7. Keywords and Abbreviations (BASIC V2)
+## 7. Keywords and Abbreviations (BASIC V2) <!-- A:BAS-018 -->
+
+The table lists the 68 word tokens in token order; the 8 symbol operator tokens (`+ - * / ^ > = <`) are listed in section 2.2. In `Abbrev.`, lower-case letters are typed unshifted and the last letter is typed with SHIFT; the tokenizer takes the first keyword in this order that matches. `—` means the keyword has no shorter abbreviation. Typing the keyword with a shifted last letter does not always give the keyword: `inpuT` and `prinT` match `INPUT#` and `PRINT#` first, because those precede `INPUT` and `PRINT` in the table. Write `INPUT` and `PRINT` in full. `?` is accepted as `PRINT`.
+Abbreviations are a property of keyboard input (typed into the screen editor, such as the keyboard feed of VICE). `c64_input` `write_text` sends letters as unshifted PETSCII, so it cannot type the SHIFT letter of an abbreviation except as a `{$xx}` code or raw byte (not verified). `upload_run_basic` tokenizes on the host and expands only `?`; `gO20` becomes the keyword `GO` (token `$CB`) followed by 20, which is a syntax error at run time because GO needs TO, and `sT` becomes the variable `ST`. In programs sent to `upload_run_basic`, write every keyword in full. <!-- A:BAS-063 -->
 
 | Hex | Keyword | Abbrev. | Keystroke | Description |
 |------|----------|----------|------------|-------------|
@@ -315,7 +327,7 @@ Constants: `π`, `TI`, `TI$`.
 | AF | AND | aN | A + Shift-N | Logical AND |
 | B0 | OR | — | — | Logical OR |
 | B4 | SGN | sG | S + Shift-G | Sign |
-| B5 | INT | — | — | Integer truncation |
+| B5 | INT | — | — | Floor: the largest integer not above the argument (`INT(-3.7)` is -4) | <!-- A:BAS-069 -->
 | B6 | ABS | aB | A + Shift-B | Absolute |
 | B7 | USR | uS | U + Shift-S | User routine |
 | B8 | FRE | fR | F + Shift-R | Free memory |
@@ -337,7 +349,7 @@ Constants: `π`, `TI`, `TI$`.
 | C8 | LEFT$ | leF | L,E + Shift-F | Left substring |
 | C9 | RIGHT$ | rI | R + Shift-I | Right substring |
 | CA | MID$ | mI | M + Shift-I | Middle substring |
-| CB | GO | — | — | Used for GOTO/GOSUB |
+| CB | GO | — | — | Only valid as `GO TO` (same as GOTO); `GO SUB` gives `?SYNTAX ERROR` | <!-- A:BAS-070 -->
 
 ---
 
@@ -345,25 +357,25 @@ Constants: `π`, `TI`, `TI$`.
 
 | Name | Meaning | Typical Range |
 |------|----------|----------------|
-| `PI` | 3.14159265 | Constant (π character, token `$FF`) |
-| `ST` | Device status byte | Bit6=EOF, Bit7=No device |
-| `TI` | System tick counter | 1/60s resolution |
-| `TI$` | Time string | "hhmmss" |
-| `FRE(0)` | Free memory in bytes, as a signed 16-bit value (negative above 32767; add 65536) | 0–38911 |
-| `TRUE` | −1 ($FFFF) | Boolean |
-| `FALSE` | 0 | Boolean |
+| `π` | 3.14159265 | Constant (π character, token `$FF`) | <!-- A:BAS-020 -->
+| `ST` | I/O status byte | Serial bus: bit 6 = end of file, bit 7 = device not present; other devices use other bits | <!-- A:BAS-020 -->
+| `TI` | System tick counter | 1/60 s resolution (about 60 ticks per second) | <!-- A:BAS-020 A:KRN-001 -->
+| `TI$` | Time string | "hhmmss" | <!-- A:BAS-020 -->
+| `FRE(0)` | Free memory in bytes, as a signed 16-bit value (negative above 32767; add 65536) | 0–38909 at power-up (the banner shows 38911) | <!-- A:BAS-019 -->
+| `TRUE` | −1 ($FFFF) | Result of a true comparison (no keyword) | <!-- A:BAS-021 -->
+| `FALSE` | 0 | Result of a false comparison (no keyword) | <!-- A:BAS-021 -->
 
 ---
 
 ## 9. Validation Rules
 
-- Line numbers: 0–63999.  
-- Each program ends with `$0000` sentinel.  
-- Parentheses depth ≤10.  
-- Array redefinition prohibited.  
-- Division by zero → runtime error.  
-- Out-of-memory or string overflow → `?OUT OF MEMORY`.  
-- Keyword collision in variable name → `?SYNTAX ERROR`.
+- Line numbers: 0–63999. <!-- A:BAS-003 -->
+- Each program ends with `$0000` sentinel. <!-- A:BAS-002 -->
+- Parentheses can nest at least 30 levels (section 4). <!-- A:BAS-015 -->
+- Array redefinition → `?REDIM'D ARRAY ERROR`. <!-- A:BAS-012 -->
+- Division by zero → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
+- Out of memory → `?OUT OF MEMORY ERROR`; a string longer than 255 characters → `?STRING TOO LONG ERROR`. <!-- A:BAS-009 A:BAS-016 -->
+- A keyword inside a variable name is tokenized: usually `?SYNTAX ERROR`; for example a name at the start of a statement that begins with `LET`, `REM`, `DATA` or `PRINT` is executed or hidden without an error. <!-- A:BAS-011 -->
 
 ---
 
@@ -373,7 +385,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 ### 10.1 Execution Model
 
-- Each line is linked; `GOTO`, `GOSUB`, `IF` search from start. Keep hot loops in low line numbers.
+- Each line is linked. `GOTO`, `GOSUB` and `IF…THEN <line>` search forward from the current line when the target line number is higher, and from the start of the program otherwise, so a backward jump costs more the later the target is in the program. <!-- A:BAS-023 -->
 - Keywords are tokenised; variables and literals parsed at runtime.
 - Numeric work is float unless explicitly integer; type conversions are slow.
 
@@ -381,7 +393,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 - Only first two name letters count—use short names.
 - Define scalars before arrays; new scalars shift arrays by 7 B each.
-- Floats faster than integers; mixed arithmetic incurs conversion.
+- Floats are faster than integers; mixed arithmetic incurs conversion. Integer arrays are for saving memory (2 bytes per element instead of 5), not for speed.
 - `FRE(0)` scans all variables—use sparingly.
 - Use 0 and −1 for Boolean logic.
 
@@ -394,22 +406,21 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 ### 10.4 Arithmetic
 
 - Replace `^` with multiplication; pre-compute constants and function results.
-- `INT(X)` faster than truncation math; avoid mixing ints/floats.
-- Keep loops tight; each iteration re-parses expressions.
+- Avoid mixing integers and floats (not measured).
+- Keep loops tight; the interpreter re-parses the statement text on every iteration (not measured).
 
 ### 10.5 Strings
 
 - Heap grows downward; garbage collection runs when it is exhausted and on `FRE()`.
 - Avoid `A$=A$+B$` in loops; prefer `PRINT A$;B$`.
-- Reuse string vars; overwrite via `MID$` instead of reallocating.
-- Use `CLR` to reclaim heap; `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
+- BASIC V2 has no `MID$(A$,p,n)=...` assignment (that is BASIC 4 and 7); to change part of a string, build a new string with `LEFT$`, `MID$` and `RIGHT$`. <!-- A:BAS-064 -->
+- `CLR` deletes every variable and array, forgets all open files without closing them (CLALL zeroes the file count and resets the channels (CLRCHN sends UNLISTEN or UNTALK to a serial channel), but no CLOSE is sent, so data written to a drive file is not flushed; `CLOSE` files first) and resets the stack and the `DATA` pointer; <!-- A:BAS-072 --> use it only at the start of a program or before reserving memory. `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
 
 ### 10.6 Control Flow
 
 - Prefer `FOR…NEXT` to manual `GOTO` loops.
-- Keep `IF` expressions short; parser re-evaluates every branch.
-- Combine short statements with `:` (< 80 chars per line).
-- Limit nesting depth (< 5) for readability and speed.
+- Keep `IF` expressions short (not measured).
+- Combine short statements with `:`. A line typed at the keyboard is limited to 80 characters; a program sent to `upload_run_basic` has no such limit. <!-- A:BAS-063 -->
 
 ### 10.7 Program Structure & I/O
 
@@ -422,17 +433,15 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 ### 10.8 Memory Use
 
-- Each scalar = 7 B; arrays store only element data.
+- Each scalar = 7 B; an array stores a header of 5 + 2 bytes per dimension followed by its elements. <!-- A:BAS-013 -->
 - Pack short related statements on one line.
-- Use abbreviations (`?`, `gO`, `sT`) to stay within 80 chars.
-- Maintain ≥ 50 % free RAM for string heap stability.
-- Call `CLR` to drop unused variables.
+- Write keywords in full. Abbreviations save characters only when typed at the keyboard (see section 7); `upload_run_basic` expands only `?` and has no 80-character limit. <!-- A:BAS-063 -->
+- `CLR` deletes every variable and array; it cannot drop only unused ones.
 
 ### 10.9 Summary
 
 Fast BASIC = minimal parsing, fixed data, short names, reused strings, few allocations.  
 Define vars early, pre-DIM arrays, keep loops shallow, and avoid heap churn.  
-Typical speed gain: 2–5× over unoptimised code.
 
 ---
 
@@ -448,17 +457,17 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 
 ### 11.2 Screen Handling
 
-- Screen RAM $0400 (1024 dec); Colour RAM $D800 (55296 dec).
+- Screen RAM $0400 (1024 dec); Colour RAM $D800 (55296 dec). <!-- A:BAS-025 -->
 - `PRINT` is slow; use direct writes:
 
   ```basic
   POKE1024+X+40*Y,CHR
-  POKE55296+X+40*Y,COLOR
+  POKE55296+X+40*Y,CL
   ```
 
 - Redraw only modified cells; update deltas, not full screen.
 - For static backgrounds, draw once, then update moving parts.
-- To clear screen, loop over $0400/$D800 ranges.
+- Clear the screen with `PRINT CHR$(147)` once; loop over a memory range only for a sub-area that must be cleared without moving the cursor.
 
 ### 11.3 Delta Updates
 
@@ -473,10 +482,11 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 - Implement fixed-step gating, not busy-waits:
 
   ```basic
-  IF TI-T0>=N THEN T0=TI:GOSUB UPDATE
+  T=TI:D=T-T0:IF D<0 THEN D=D+5184001
+  IF D>=N THEN T0=T:GOSUB 1000
   ```
 
-  → limits maximum update rate without freezing input.
+  → limits maximum update rate without freezing input. `TI` is read once per pass. The `D<0` correction handles the midnight rollover: the KERNAL clock counts $000000 to $4F1A00 (5,184,000) and then returns to 0, a period of 5,184,001 jiffies, so after the rollover `TI-T0` is negative and, without the correction, would stay below `N` until the clock catches up with `T0`.
 - Avoid `FOR T=1 TO N:NEXT` and tight wait loops; they waste CPU.
 - If the game already runs slower than `N`, no wait occurs.
 
@@ -489,7 +499,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
   GETK$:IFK$<>""THEN...
   ```
 
-- Joystick port 2 @ $DC00 (56320):
+- Joystick port 2 @ $DC00 (56320); a bit reads 0 while the direction or fire button is active: <!-- A:BAS-024 -->
 
   | Bit | Function | Mask |
   |------|-----------|------|
@@ -503,19 +513,19 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 
 ### 11.6 Sprites & Graphics
 
-- VIC sprite enable $D015; positions $D000–$D00F; colours $D027–$D02E.
+- VIC sprite enable $D015; positions $D000–$D00F; colours $D027–$D02E. <!-- A:BAS-025 -->
 - Pre-load sprite data; update only X/Y each frame via `POKE`.
 - VIC renders asynchronously—BASIC handles motion logic only.
 
 ### 11.7 Sound
 
-- SID base $D400.  
+- SID base $D400. <!-- A:BAS-025 -->  
 - Store freq/envelope tables in DATA or arrays; `POKE` directly each frame.
 
 ### 11.8 Memory & Performance
 
-- Use integer arrays for coordinates/counters.  
-- Keep < 26 variables for faster lookup.  
+- Use integer arrays for coordinates/counters to save memory (2 bytes per element instead of 5); arithmetic on integers is not faster.  
+- Variable lookup is a linear search of the variable table, so variables created first are found fastest.
 - Avoid `PRINT` during play; write HUD directly to screen RAM.  
 - For scrolling, shift indices or viewport pointers instead of copying memory.  
 - Reuse data structures; avoid new strings inside loop.
@@ -526,14 +536,22 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 10 T0=TI:GETK$
 20 GOSUB1000:REM LOGIC
 30 GOSUB2000:REM DRAW
-40 IF TI-T0<2 THEN GOTO40
+40 T=TI-T0:IF T<0 THEN T=T+5184001
+41 IF T<2 THEN 40:REM WAITS FOR THE 2ND JIFFY TICK AFTER LINE 10
 50 GOTO10
 ```
 
-→ adds frame pacing only if motion needs slowing.
+→ Line 40 reads `TI` once per pass and adds 5,184,001 when the clock has rolled over since line 10 (a plain `TI-T0<2` would never end across the rollover, because `TI` stays below `T0` for the next 24 hours). The wait ends at the second jiffy tick after `T0` was read. The loop leaves line 41 right after a tick, so if the statements between line 41 and the read of `T0` in line 10 take less than one jiffy (16.7 ms), the next `T0` is read just after that tick and a pass lasts 2 jiffies (33.3 ms, at most 30 passes per second); only the first pass starts at an arbitrary phase. If those statements take longer than one jiffy, the next `T0` is read after the following tick and the pass lasts 3 jiffies, so the period depends on the elapsed time and the cost of the logic and drawing. The KERNAL jiffy clock runs at about 60 Hz on PAL and NTSC machines alike (it is not the 50 Hz PAL frame rate). The skeleton therefore runs at no more than 30 passes per second on both standards, and slower when the body is long. <!-- A:BAS-071 -->
+For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate in section 11.4 (`D>=N`) runs N-1 to N jiffies after `T0` was set at an arbitrary time; when `T0` is set in the same statement that detects the gate, the period is close to N jiffies. <!-- A:BAS-071 -->
+For gating without blocking, use the gate from section 11.4 with `N=2`. Use the blocking form only when motion needs slowing.
 
 ### 11.10 Summary
 
 Efficient BASIC games minimise interpreter overhead.  
 Use `POKE/PEEK` for graphics and input, delta redraw for movement, fixed-step gating only when required, and pre-allocated variables for state.  
 Result: smooth, responsive gameplay within BASIC’s limits.
+
+### 11.11 Bundled Examples
+
+`data/basic/examples/audio/*.bas` use register values for the PAL clock (985248 Hz; NTSC plays about 4 % higher, and the notes are timed by `FOR` loops that run about 4 % faster on NTSC, so the tempo rises too; the loops are for demonstration only): frequency = value * 985248 / 2^24, low byte at `$D400` (54272) and high byte at `$D401` (54273). <!-- A:BAS-065 -->
+`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 23 rows. The carriage return after `PRINT CHR$(147)` leaves the cursor on row 1, so the 23 stars are printed on rows 1 to 23, the cursor ends on row 24 and the screen does not scroll (measured in VICE 3.10). <!-- A:BAS-066 -->

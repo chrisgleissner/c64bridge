@@ -61,7 +61,7 @@ const systemOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "poweroff",
       ensureDescriptor(machineDescriptorIndex, "poweroff").inputSchema,
-      { description: "Shut down C64U/U64 or quit VICE. U2-family cannot power off. On C64U/U64 power must be restored at the outlet; it starts by itself only if automatic startup on power restoration is enabled." },
+      { description: "Shut down C64U/U64 or quit VICE; not U2. Restart by power button or outlet; outlet power starts it only if \"Power On After Power Loss\" is On, not Last State (U64-II builds; default Off)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(machineControlModule, "poweroff", rawArgs, ctx),
   },
@@ -70,7 +70,7 @@ const systemOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "power_cycle",
       ensureDescriptor(machineDescriptorIndex, "power_cycle").inputSchema,
-      { description: "Return the backend to a fresh state. C64U/U64 Tool Menu verification needs machine:menu_screen (U64 3.15+ or supporting C64U firmware); U2-family reboots through REST." },
+      { description: "Return to a fresh state. C64U and Elite II use the Tool Menu (machine:menu_screen); Elite MK1 has no Power Cycle item; U2 reboots via REST." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(machineControlModule, "power_cycle", rawArgs, ctx),
   },

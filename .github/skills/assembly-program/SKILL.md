@@ -16,10 +16,10 @@ Use this skill for custom assembly routines, register work, IRQ handlers, and ha
 ## Execution
 
 1. Clarify which hardware blocks and memory ranges the routine may touch.
-2. Consult `c64://assembly/6510-spec`, `c64://memory/map`, and any hardware-specific resource that applies.
+2. Consult `c64://assembly/6510-spec`, `c64://memory/map`, and any hardware-specific resource that applies. For Ultimate-only features (Ultimate Command Interface, REU, turbo, sampler) also read `c64://ultimate/hardware` and the matching `c64://ultimate/*` resource first; `c64_program` `run_prg` takes a `machine` profile (turbo, REU, Command Interface, SIDs, video standard) that sets them for the run on an Ultimate backend. <!-- A:TOOL-105 -->
 3. Use `c64_rag` with `op: "asm"` when targeted timing tables or code examples are needed.
 4. Generate assembly source with explicit labels and memory usage.
-5. Execute with `c64_program` using `op: "upload_run_asm"`.
+5. Execute with `c64_program` using `op: "upload_run_asm"`. `upload_run_asm` takes no `machine` profile: to run with one, assemble to a PRG file and start it with `run_prg` and `machine`.
 
 ## Validation
 

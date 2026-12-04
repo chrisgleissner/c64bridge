@@ -1,5 +1,7 @@
 # Hardening 05 - work log
 
+> Historical record (2026-11-19); not active guidance.
+
 Branch: `feat/hardening-5` (stacked on `feat/hardening-4` at `38fb7071`). Findings and decisions D1 to D6: `review.md`. Knowledge fact check: `ultimate-fact-check.md`.
 A Sonnet agent implemented HARD05-001 to 009 from per-finding briefs. The lead reviewed each fix against the reproduction from the bug hunt, made the corrections listed below, fixed HARD05-011 and 012, and ran the verification.
 "Fails when reverted" means: the production files of the finding commit were restored from that commit's parent, the finding's test was run under `node --import tsx/esm --test` and failed, and then the files were restored from HEAD.

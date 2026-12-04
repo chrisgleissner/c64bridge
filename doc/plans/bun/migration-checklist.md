@@ -1,5 +1,7 @@
 # Bun Migration Checklist
 
+> Historical record (2025-11-01); not active guidance.
+
 > Track the incremental migration from Node.js/npm tooling to Bun.  
 > Update each item as it is completed and keep a short note/date beside the checkbox.
 > Before doing any work, ensure you understand the [Bun Migration Strategy](./migration.md).

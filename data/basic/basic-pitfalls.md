@@ -4,19 +4,21 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Quotation Handling
 
-**Problem:** Strings with unmatched quotes cause parsing errors.
+**Problem:** An opening quote without a closing quote extends the string to the end of the line. At the end of a line this is accepted (`PRINT "HELLO` prints `HELLO`), but any `:` and further statements after the quote become part of the string. <!-- A:BAS-030 -->
 
 ```basic
-10 PRINT "HELLO WORLD
+10 PRINT "HELLO:PRINT 2
 ```
 
-**Solution:** Always close string literals with matching double quotes.
+This line prints `HELLO:PRINT 2`; the second `PRINT` is never run.
+
+**Solution:** Close string literals with a matching double quote.
 
 ```basic
 10 PRINT "HELLO WORLD"
 ```
 
-**Escaping quotes:** BASIC v2 has no escape sequence. Use `CHR$(34)` for embedded quotes.
+**Escaping quotes:** BASIC v2 has no escape sequence. Use `CHR$(34)` for embedded quotes. <!-- A:BAS-031 -->
 
 ```basic
 10 PRINT "HE SAID " + CHR$(34) + "HELLO" + CHR$(34)
@@ -24,7 +26,8 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Line Length Limits
 
-**Problem:** BASIC lines are limited to 80 characters (2 physical screen lines). Longer lines are truncated or cause errors.
+**Problem:** The screen editor takes one logical line of at most 80 characters (2 physical screen lines). Characters typed beyond the 80th start a new logical line, so the part before the 80th character is not stored, and only the overflow is entered as a line and gives an error such as `?SYNTAX ERROR`. <!-- A:BAS-032 -->
+The limit applies to typed input only. A program sent to `upload_run_basic` is tokenized on the host and stored directly, so the 80-character limit is not enforced there; the tool also does not expand keyword abbreviations (only `?`). <!-- A:BAS-063 -->
 
 **Solution:** Break long statements across multiple numbered lines.
 
@@ -37,7 +40,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Line Numbers
 
-**Problem:** Line numbers must be 0-63999. Reordering requires renumbering.
+**Problem:** Line numbers must be 0-63999; a larger number gives `?SYNTAX ERROR`. BASIC V2 has no renumber command; leave gaps between line numbers. <!-- A:BAS-003 -->
 
 **Best practice:** Use increments of 10 (e.g., 10, 20, 30) to leave room for insertions.
 
@@ -52,7 +55,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 **Problem:** BASIC tokenizes keywords in program lines, which affects string matching.
 
-**DATA is not affected:** the tokenizer leaves the rest of a `DATA` statement untokenized, so keywords in `DATA` read back as text.
+**DATA is not affected:** the tokenizer leaves the rest of a `DATA` statement untokenized, so keywords in `DATA` read back as text. Quoted strings and text after `REM` are also left untokenized. <!-- A:BAS-034 -->
 
 ```basic
 10 DATA PRINT,GOTO,END
@@ -62,7 +65,10 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Variable Names
 
-**Problem:** Only the first two characters are significant. `SPEED` and `SPECIAL` both resolve to `SP`.
+**Problem:** Only the first two characters are significant. `SPEED` and `SPECIAL` both resolve to `SP`. <!-- A:BAS-010 -->
+A name that contains a keyword is tokenized at the keyword, wherever it appears. `TOTAL` (contains `TO`) and `SCORE` (contains `OR`) give `?SYNTAX ERROR`. <!-- A:BAS-011 -->
+Some names do not fail but change meaning. A name that starts with any statement keyword runs that statement on the rest of the text, so `PRINTER=1` is `PRINT ER=1` and prints 0, and `SYSTEM=1` is `SYS TEM=1`, which is `SYS 0` (`PRINTER=1` checked in VICE; `SYSTEM=1` derived from the ROM and not run, because it would jump to address 0). `STOPWATCH=1` gives `?SYNTAX ERROR`, because `STOP` returns when text follows, as `END` does. Further cases: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, each only at the start of a statement. `ENDING=1` and `NEWS=1` give `?SYNTAX ERROR`, because `END` and `NEW` do nothing when more text follows them on the statement. `RUNNER=1` clears all variables and then gives `?UNDEF'D STATEMENT ERROR`, because `RUN` followed by text is a `GOTO` to a line number that does not exist. A keyword in the middle of a name (`AEND=1`, `XREM=1`) gives `?SYNTAX ERROR`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
+Every floating-point name whose first two characters are `TI` or `ST` collides with `TI` or `ST` (`TI%`-style integer names and `ST`-prefixed string names such as `STATE$` are ordinary variables; `TIMER$` is an alias of `TI$`): `TIMER=5` and `TIME=5` give `?SYNTAX ERROR`, `STATE=3` and `STATUS=1` give `?SYNTAX ERROR`, and reading `STATE` returns the status byte `ST` (0 unless an I/O error occurred), reading `TIMER` returns the jiffy clock. Use other first letters, for example `CT` or `TM`. <!-- A:BAS-011 -->
 
 ```basic
 10 SPEED=10
@@ -79,7 +85,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Array Dimensions
 
-**Problem:** Arrays default to dimension 10 (indices 0-10, 11 elements). Using `DIM A(10)` also creates 11 elements (0-10).
+**Problem:** An array used without `DIM` gets dimension 10 (indices 0-10, 11 elements). `DIM A(10)` also creates 11 elements (0-10). <!-- A:BAS-012 -->
 
 **Solution:** Explicitly dimension arrays to the exact size needed and remember the 0 index.
 
@@ -92,7 +98,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## String Concatenation
 
-**Problem:** String concatenation without spaces can be ambiguous.
+**Problem:** Two string variables written next to each other are not concatenated. <!-- A:BAS-037 -->
 
 ```basic
 10 A$="HELLO"
@@ -101,18 +107,21 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 40 D$=A$B$   :REM SYNTAX ERROR
 ```
 
-**Solution:** Always use `+` for concatenation.
+**Solution:** Use `+` for concatenation.
 
 ## Floating Point Precision
 
-**Problem:** BASIC uses 5-byte floating point with limited precision (~9 digits). Rounding errors accumulate.
+**Problem:** BASIC uses 5-byte floating point with limited precision (about 9 digits). Rounding errors accumulate. <!-- A:BAS-038 -->
 
 ```basic
-10 A=0.1+0.1+0.1
-20 PRINT A=0.3  :REM MAY PRINT 0 (FALSE)
+10 A=0
+20 FOR I=1 TO 10:A=A+0.1:NEXT I
+30 PRINT A=1  :REM PRINTS 0 (FALSE), THOUGH A PRINTS AS 1
 ```
 
-**Solution:** Use integer arithmetic when exact values are required, or add small epsilon for comparisons.
+A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additions happen to give exactly the stored value of 0.3. The comparison itself is exact (exponent and all four mantissa bytes), not tolerant. <!-- A:BAS-038 -->
+
+**Solution:** Use integer arithmetic when exact values are required, or compare against a small tolerance.
 
 ```basic
 10 A=1+1+1
@@ -122,35 +131,40 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Device Numbers
 
-**Problem:** Using wrong device numbers causes `FILE NOT FOUND` or hangs.
+**Problem:** A serial-bus device number (4 to 30) with no device behind it gives `?DEVICE NOT PRESENT ERROR` when `OPEN` sends a file name (or a missing-file error from the drive). <!-- A:BAS-039 -->
 
 - Device 0: Keyboard
 - Device 1: Cassette
+- Device 2: RS-232
 - Device 3: Screen
 - Device 4-7: Printers
 - Device 8-11: Disk drives
 
-**Solution:** Always verify device numbers before `OPEN` statements.
+`OPEN` with a file name on a serial device that is absent ends the program with `?DEVICE NOT PRESENT ERROR`; BASIC V2 has no `ON ERROR`, so a program cannot test for the failure and carry on. <!-- A:BAS-068 -->
+`OPEN` without a file name (for example `OPEN 1,8,15`) does not touch the serial bus, so `ST` stays 0 and an absent device is not detected either. <!-- A:BAS-068 -->
+
+**Solution:** BASIC V2 has no device probe that survives a missing device. Check that the drive is present before running the program (for example with `c64_drive` or the REST API), or accept that the program halts.
 
 ```basic
-10 OPEN 1,8,15,"I0":REM OPEN COMMAND CHANNEL ON DRIVE 8
+10 OPEN 1,8,15,"I0":REM HALTS WITH ?DEVICE NOT PRESENT ERROR IF DRIVE 8 IS ABSENT
 ```
 
 ## Memory Conflicts
 
-**Problem:** The BASIC program, then variables and then arrays grow upward from `$0801`. Strings grow downward from the top of BASIC memory (MEMSIZ; the highest BASIC RAM byte is `$9FFF` by default). They can collide.
+**Problem:** The BASIC program, then variables and then arrays grow upward from `$0801`. Strings grow downward from MEMSIZ, which points to `$A000` by default (the highest BASIC RAM byte is `$9FFF`). The two areas can collide. <!-- A:BAS-040 -->
 
 **Symptoms:** `OUT OF MEMORY` errors or system crashes.
 
-**Solution:** Monitor free memory with `FRE(0)` and keep programs compact.
+**Solution:** Monitor free memory with `FRE(0)` and keep programs compact. `FRE(0)` is a signed 16-bit value, so with more than 32767 bytes free it prints a negative number (for example -26627 for 38909 bytes): add 65536. <!-- A:BAS-019 -->
 
 ```basic
-10 PRINT FRE(0)  :REM PRINT FREE BYTES
+10 F=FRE(0):IF F<0 THEN F=F+65536
+20 PRINT F  :REM FREE BYTES
 ```
 
 ## GOTO/GOSUB Loops
 
-**Problem:** Excessive `GOSUB` without matching `RETURN` exhausts the stack (limited to ~50 nested calls).
+**Problem:** `GOSUB` without a matching `RETURN` fills the 6510 stack. A program that nests `GOSUB` calls endlessly stops with `?OUT OF MEMORY ERROR` (measured on VICE 3.10 for `10 N=N+1:GOSUB 10` started by `RUN`: N reaches 24, so 23 nested `GOSUB` calls complete and the 24th fails). The depth available depends on other stack use such as active `FOR` loops. <!-- A:BAS-041 -->
 
 **Solution:** Structure programs with main loops and balanced subroutine calls.
 
@@ -165,7 +179,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Timing and Speed
 
-**Problem:** BASIC is interpreted and slow (~1000 statements/sec). Tight loops with many operations lag.
+**Problem:** BASIC is interpreted and slow compared with machine code. Tight loops with many operations lag.
 
 **Solution:** Optimize hot loops, minimize array access, and consider assembly for performance-critical code.
 
@@ -183,7 +197,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Input Quirks
 
-**Problem:** `INPUT` statements can be aborted with `STOP` or `RUN/STOP-RESTORE`, leaving variables unchanged or partially set.
+**Problem:** An `INPUT` that is aborted with `RUN/STOP` or `RUN/STOP-RESTORE` can leave variables unchanged or partially set (not verified).
 
 **Solution:** Validate inputs and handle empty/invalid responses.
 
@@ -194,7 +208,7 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Screen Codes vs. PETSCII
 
-**Problem:** `PRINT` uses PETSCII codes, but `POKE` to screen memory requires screen codes (different mappings).
+**Problem:** `PRINT` uses PETSCII codes, but `POKE` to screen memory requires screen codes (different mappings). <!-- A:BAS-044 -->
 
 **Solution:** Use conversion routines or lookup tables when directly writing to screen RAM ($0400-$07E7).
 
@@ -204,12 +218,14 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 30 REM POKE TO SCREEN USES SCREEN CODES
 40 POKE 1024,1  :REM SCREEN CODE 1 = 'A'
-50 POKE 55296,14  :REM SET ITS COLOUR: AFTER A CLEAR, COLOUR RAM HOLDS THE BACKGROUND COLOUR
+50 POKE 55296,14  :REM SET ITS COLOUR
 ```
+
+**Colour RAM after a clear:** with KERNAL 901227-03 (the default in VICE and the usual KERNAL), clearing the screen or a line fills colour RAM with the current text colour (`$0286`), not with the background colour. KERNAL 901227-02 uses the background colour (`$D021`). A character that is POKEd into a cleared screen is therefore shown in the current text colour (measured with text colour 2 and background 5: colour RAM 2 after `PRINT CHR$(147)` on a C64 Ultimate 1.2.1, an Ultimate 64 Elite build `ea0ec543` and VICE 3.10, all with KERNAL 901227-03, 2026-12-04). <!-- A:BAS-045 -->
 
 ## RESTORE Statement
 
-**Problem:** In BASIC V2, `RESTORE` takes no line number. It always resets the `READ` pointer to the start of the program, so the next `READ` uses the first `DATA` statement. To reach later data, `READ` and discard the values before it.
+**Problem:** In BASIC V2, `RESTORE` takes no line number. It resets the `READ` pointer to the start of the program, so the next `READ` uses the first `DATA` statement. To reach later data, `READ` and discard the values before it. <!-- A:BAS-046 -->
 
 ```basic
 10 DATA 1,2,3
@@ -222,11 +238,11 @@ Common mistakes and gotchas when writing Commodore BASIC v2 programs.
 
 ## Summary
 
-- **Always close quotes** and watch line lengths (80 chars).
+- **Close quotes** and watch line lengths (80 characters when typed at the keyboard).
 - **Use unique variable prefixes** (first 2 chars matter).
 - **Dimension arrays explicitly** and remember 0-indexing.
 - **DATA contents are not tokenized**; keywords in DATA read back as text.
 - **Check device numbers** before OPEN.
-- **Balance GOSUB/RETURN** to avoid stack overflow.
+- **Balance GOSUB/RETURN** to avoid running out of stack.
 - **Validate INPUT** to handle user errors gracefully.
 - **Convert between PETSCII and screen codes** when needed.

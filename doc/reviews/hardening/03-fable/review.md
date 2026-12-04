@@ -1,5 +1,7 @@
 # Hardening 03 - Adversarial review of the C64 Bridge MCP server
 
+> Historical record (2026-11-14); not active guidance.
+
 ## Summary
 
 This is the third hardening review of the C64 Bridge MCP server. It was run against version 1.2.0

@@ -165,6 +165,7 @@
 
 - add SIDWAVE 1.2: up to 10 SIDs and 30 voices, the layouts ultisid8, ultisid8+socket1 and ultisid8+sockets, and configure: true to set SID addressing and mixer pans on Ultimates and VICE and restore them afterwards
 - refuse a 1.2 score above the 1 MHz CPU budget unless it declares cpu: turbo, switch turbo through the U64 Turbo Registers and wait for the end of the 1 MHz hold with a raster probe
+  - Correction (2026-12-03): on a C64 Ultimate the Turbo Control value is named `C64U Turbo Registers`; the tool selects whichever value contains `Turbo Registers` (`c64://ultimate/hardware`).
 - add echo, unison, centre placement, chord arpeggios, pitch bends across ties, slide_to in tables, hard-restart variants and legato defaults
 - add PCM digis played through CIA2 NMIs: samples described with synth:, loaded with file: or given as packed 4-bit b64:, scheduled with kit keys in drum patterns
 - add sections and sequences, levels and slewed chip-volume ramps, filter ownership and section filter offsets, cutoffs in Hz, table timing in frames, swing, an end release tail and stream subroutines
@@ -254,6 +255,7 @@
 - make c64_rag rank with BM25, reject blank queries and leave developer documents out of the index
 - keep unchanged modules when an incremental build moves dist/src into dist
 - correct the REU decode (no Ultimate product has $DF0C-$DF0F), the UCI TCP connect timeout, the turbo speed probe at 48 MHz and $D031 bit 7 after a reset
+  - Correction (2026-12-03): `$DF0C-$DF0F` are absent in the public U2-family top levels (source) and measured absent on the Ultimate 64 Elite (core 1.50) and the C64 Ultimate 1.2.1; the Ultimate 64 Elite II is not verified (`c64://ultimate/reu`).
 - run the GitHub Actions workflows on the Node 24 releases of their actions
 
 ### Breaking or behaviour changes

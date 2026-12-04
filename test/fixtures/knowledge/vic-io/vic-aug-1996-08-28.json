@@ -1,0 +1,855 @@
+{
+ "schema": 1,
+ "generator": "test/fixtures/knowledge/vic-io/extract-vic-aug.mjs",
+ "source": "VIC-AUG: Christian Bauer, The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64, text revision 1996-08-28",
+ "articleSha256": "073fc5cd3572878edb9c7756809f7159d548fa76f9c27d054a58c9623af566e3",
+ "sections": {
+  "registers": "3.2",
+  "chips": "3.4",
+  "windows": "3.4",
+  "border": "3.9",
+  "interrupts": "3.12",
+  "statements": "various"
+ },
+ "registers": [
+  {
+   "index": 0,
+   "address": "$d000",
+   "bits": [
+    "M0X",
+    "M0X",
+    "M0X",
+    "M0X",
+    "M0X",
+    "M0X",
+    "M0X",
+    "M0X"
+   ],
+   "function": "X coordinate sprite 0"
+  },
+  {
+   "index": 1,
+   "address": "$d001",
+   "bits": [
+    "M0Y",
+    "M0Y",
+    "M0Y",
+    "M0Y",
+    "M0Y",
+    "M0Y",
+    "M0Y",
+    "M0Y"
+   ],
+   "function": "Y coordinate sprite 0"
+  },
+  {
+   "index": 2,
+   "address": "$d002",
+   "bits": [
+    "M1X",
+    "M1X",
+    "M1X",
+    "M1X",
+    "M1X",
+    "M1X",
+    "M1X",
+    "M1X"
+   ],
+   "function": "X coordinate sprite 1"
+  },
+  {
+   "index": 3,
+   "address": "$d003",
+   "bits": [
+    "M1Y",
+    "M1Y",
+    "M1Y",
+    "M1Y",
+    "M1Y",
+    "M1Y",
+    "M1Y",
+    "M1Y"
+   ],
+   "function": "Y coordinate sprite 1"
+  },
+  {
+   "index": 4,
+   "address": "$d004",
+   "bits": [
+    "M2X",
+    "M2X",
+    "M2X",
+    "M2X",
+    "M2X",
+    "M2X",
+    "M2X",
+    "M2X"
+   ],
+   "function": "X coordinate sprite 2"
+  },
+  {
+   "index": 5,
+   "address": "$d005",
+   "bits": [
+    "M2Y",
+    "M2Y",
+    "M2Y",
+    "M2Y",
+    "M2Y",
+    "M2Y",
+    "M2Y",
+    "M2Y"
+   ],
+   "function": "Y coordinate sprite 2"
+  },
+  {
+   "index": 6,
+   "address": "$d006",
+   "bits": [
+    "M3X",
+    "M3X",
+    "M3X",
+    "M3X",
+    "M3X",
+    "M3X",
+    "M3X",
+    "M3X"
+   ],
+   "function": "X coordinate sprite 3"
+  },
+  {
+   "index": 7,
+   "address": "$d007",
+   "bits": [
+    "M3Y",
+    "M3Y",
+    "M3Y",
+    "M3Y",
+    "M3Y",
+    "M3Y",
+    "M3Y",
+    "M3Y"
+   ],
+   "function": "Y coordinate sprite 3"
+  },
+  {
+   "index": 8,
+   "address": "$d008",
+   "bits": [
+    "M4X",
+    "M4X",
+    "M4X",
+    "M4X",
+    "M4X",
+    "M4X",
+    "M4X",
+    "M4X"
+   ],
+   "function": "X coordinate sprite 4"
+  },
+  {
+   "index": 9,
+   "address": "$d009",
+   "bits": [
+    "M4Y",
+    "M4Y",
+    "M4Y",
+    "M4Y",
+    "M4Y",
+    "M4Y",
+    "M4Y",
+    "M4Y"
+   ],
+   "function": "Y coordinate sprite 4"
+  },
+  {
+   "index": 10,
+   "address": "$d00a",
+   "bits": [
+    "M5X",
+    "M5X",
+    "M5X",
+    "M5X",
+    "M5X",
+    "M5X",
+    "M5X",
+    "M5X"
+   ],
+   "function": "X coordinate sprite 5"
+  },
+  {
+   "index": 11,
+   "address": "$d00b",
+   "bits": [
+    "M5Y",
+    "M5Y",
+    "M5Y",
+    "M5Y",
+    "M5Y",
+    "M5Y",
+    "M5Y",
+    "M5Y"
+   ],
+   "function": "Y coordinate sprite 5"
+  },
+  {
+   "index": 12,
+   "address": "$d00c",
+   "bits": [
+    "M6X",
+    "M6X",
+    "M6X",
+    "M6X",
+    "M6X",
+    "M6X",
+    "M6X",
+    "M6X"
+   ],
+   "function": "X coordinate sprite 6"
+  },
+  {
+   "index": 13,
+   "address": "$d00d",
+   "bits": [
+    "M6Y",
+    "M6Y",
+    "M6Y",
+    "M6Y",
+    "M6Y",
+    "M6Y",
+    "M6Y",
+    "M6Y"
+   ],
+   "function": "Y coordinate sprite 6"
+  },
+  {
+   "index": 14,
+   "address": "$d00e",
+   "bits": [
+    "M7X",
+    "M7X",
+    "M7X",
+    "M7X",
+    "M7X",
+    "M7X",
+    "M7X",
+    "M7X"
+   ],
+   "function": "X coordinate sprite 7"
+  },
+  {
+   "index": 15,
+   "address": "$d00f",
+   "bits": [
+    "M7Y",
+    "M7Y",
+    "M7Y",
+    "M7Y",
+    "M7Y",
+    "M7Y",
+    "M7Y",
+    "M7Y"
+   ],
+   "function": "Y coordinate sprite 7"
+  },
+  {
+   "index": 16,
+   "address": "$d010",
+   "bits": [
+    "M7X8",
+    "M6X8",
+    "M5X8",
+    "M4X8",
+    "M3X8",
+    "M2X8",
+    "M1X8",
+    "M0X8"
+   ],
+   "function": "MSBs of X coordinates"
+  },
+  {
+   "index": 17,
+   "address": "$d011",
+   "bits": [
+    "RST8",
+    "ECM",
+    "BMM",
+    "DEN",
+    "RSEL",
+    "YSCROLL",
+    "YSCROLL",
+    "YSCROLL"
+   ],
+   "function": "Control register 1"
+  },
+  {
+   "index": 18,
+   "address": "$d012",
+   "bits": [
+    "RASTER",
+    "RASTER",
+    "RASTER",
+    "RASTER",
+    "RASTER",
+    "RASTER",
+    "RASTER",
+    "RASTER"
+   ],
+   "function": "Raster counter"
+  },
+  {
+   "index": 19,
+   "address": "$d013",
+   "bits": [
+    "LPX",
+    "LPX",
+    "LPX",
+    "LPX",
+    "LPX",
+    "LPX",
+    "LPX",
+    "LPX"
+   ],
+   "function": "Light pen X"
+  },
+  {
+   "index": 20,
+   "address": "$d014",
+   "bits": [
+    "LPY",
+    "LPY",
+    "LPY",
+    "LPY",
+    "LPY",
+    "LPY",
+    "LPY",
+    "LPY"
+   ],
+   "function": "Light pen Y"
+  },
+  {
+   "index": 21,
+   "address": "$d015",
+   "bits": [
+    "M7E",
+    "M6E",
+    "M5E",
+    "M4E",
+    "M3E",
+    "M2E",
+    "M1E",
+    "M0E"
+   ],
+   "function": "Sprite enabled"
+  },
+  {
+   "index": 22,
+   "address": "$d016",
+   "bits": [
+    "-",
+    "-",
+    "RES",
+    "MCM",
+    "CSEL",
+    "XSCROLL",
+    "XSCROLL",
+    "XSCROLL"
+   ],
+   "function": "Control register 2"
+  },
+  {
+   "index": 23,
+   "address": "$d017",
+   "bits": [
+    "M7YE",
+    "M6YE",
+    "M5YE",
+    "M4YE",
+    "M3YE",
+    "M2YE",
+    "M1YE",
+    "M0YE"
+   ],
+   "function": "Sprite Y expansion"
+  },
+  {
+   "index": 24,
+   "address": "$d018",
+   "bits": [
+    "VM13",
+    "VM12",
+    "VM11",
+    "VM10",
+    "CB13",
+    "CB12",
+    "CB11",
+    "-"
+   ],
+   "function": "Memory pointers"
+  },
+  {
+   "index": 25,
+   "address": "$d019",
+   "bits": [
+    "IRQ",
+    "-",
+    "-",
+    "-",
+    "ILP",
+    "IMMC",
+    "IMBC",
+    "IRST"
+   ],
+   "function": "Interrupt register"
+  },
+  {
+   "index": 26,
+   "address": "$d01a",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "ELP",
+    "EMMC",
+    "EMBC",
+    "ERST"
+   ],
+   "function": "Interrupt enabled"
+  },
+  {
+   "index": 27,
+   "address": "$d01b",
+   "bits": [
+    "M7DP",
+    "M6DP",
+    "M5DP",
+    "M4DP",
+    "M3DP",
+    "M2DP",
+    "M1DP",
+    "M0DP"
+   ],
+   "function": "Sprite data priority"
+  },
+  {
+   "index": 28,
+   "address": "$d01c",
+   "bits": [
+    "M7MC",
+    "M6MC",
+    "M5MC",
+    "M4MC",
+    "M3MC",
+    "M2MC",
+    "M1MC",
+    "M0MC"
+   ],
+   "function": "Sprite multicolor"
+  },
+  {
+   "index": 29,
+   "address": "$d01d",
+   "bits": [
+    "M7XE",
+    "M6XE",
+    "M5XE",
+    "M4XE",
+    "M3XE",
+    "M2XE",
+    "M1XE",
+    "M0XE"
+   ],
+   "function": "Sprite X expansion"
+  },
+  {
+   "index": 30,
+   "address": "$d01e",
+   "bits": [
+    "M7M",
+    "M6M",
+    "M5M",
+    "M4M",
+    "M3M",
+    "M2M",
+    "M1M",
+    "M0M"
+   ],
+   "function": "Sprite-sprite collision"
+  },
+  {
+   "index": 31,
+   "address": "$d01f",
+   "bits": [
+    "M7D",
+    "M6D",
+    "M5D",
+    "M4D",
+    "M3D",
+    "M2D",
+    "M1D",
+    "M0D"
+   ],
+   "function": "Sprite-data collision"
+  },
+  {
+   "index": 32,
+   "address": "$d020",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "EC",
+    "EC",
+    "EC",
+    "EC"
+   ],
+   "function": "Border color"
+  },
+  {
+   "index": 33,
+   "address": "$d021",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "B0C",
+    "B0C",
+    "B0C",
+    "B0C"
+   ],
+   "function": "Background color 0"
+  },
+  {
+   "index": 34,
+   "address": "$d022",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "B1C",
+    "B1C",
+    "B1C",
+    "B1C"
+   ],
+   "function": "Background color 1"
+  },
+  {
+   "index": 35,
+   "address": "$d023",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "B2C",
+    "B2C",
+    "B2C",
+    "B2C"
+   ],
+   "function": "Background color 2"
+  },
+  {
+   "index": 36,
+   "address": "$d024",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "B3C",
+    "B3C",
+    "B3C",
+    "B3C"
+   ],
+   "function": "Background color 3"
+  },
+  {
+   "index": 37,
+   "address": "$d025",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "MM0",
+    "MM0",
+    "MM0",
+    "MM0"
+   ],
+   "function": "Sprite multicolor 0"
+  },
+  {
+   "index": 38,
+   "address": "$d026",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "MM1",
+    "MM1",
+    "MM1",
+    "MM1"
+   ],
+   "function": "Sprite multicolor 1"
+  },
+  {
+   "index": 39,
+   "address": "$d027",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M0C",
+    "M0C",
+    "M0C",
+    "M0C"
+   ],
+   "function": "Color sprite 0"
+  },
+  {
+   "index": 40,
+   "address": "$d028",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M1C",
+    "M1C",
+    "M1C",
+    "M1C"
+   ],
+   "function": "Color sprite 1"
+  },
+  {
+   "index": 41,
+   "address": "$d029",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M2C",
+    "M2C",
+    "M2C",
+    "M2C"
+   ],
+   "function": "Color sprite 2"
+  },
+  {
+   "index": 42,
+   "address": "$d02a",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M3C",
+    "M3C",
+    "M3C",
+    "M3C"
+   ],
+   "function": "Color sprite 3"
+  },
+  {
+   "index": 43,
+   "address": "$d02b",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M4C",
+    "M4C",
+    "M4C",
+    "M4C"
+   ],
+   "function": "Color sprite 4"
+  },
+  {
+   "index": 44,
+   "address": "$d02c",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M5C",
+    "M5C",
+    "M5C",
+    "M5C"
+   ],
+   "function": "Color sprite 5"
+  },
+  {
+   "index": 45,
+   "address": "$d02d",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M6C",
+    "M6C",
+    "M6C",
+    "M6C"
+   ],
+   "function": "Color sprite 6"
+  },
+  {
+   "index": 46,
+   "address": "$d02e",
+   "bits": [
+    "-",
+    "-",
+    "-",
+    "-",
+    "M7C",
+    "M7C",
+    "M7C",
+    "M7C"
+   ],
+   "function": "Color sprite 7"
+  }
+ ],
+ "chips": {
+  "6569": {
+   "rasterLines": 312,
+   "visibleLines": 284,
+   "cyclesPerLine": 63,
+   "visiblePixelsPerLine": 403,
+   "firstVblankLine": 300,
+   "lastVblankLine": 15,
+   "firstXOfLine": 404,
+   "firstVisibleX": 480,
+   "lastVisibleX": 380
+  },
+  "6567R56A": {
+   "rasterLines": 262,
+   "visibleLines": 234,
+   "cyclesPerLine": 64,
+   "visiblePixelsPerLine": 411,
+   "firstVblankLine": 13,
+   "lastVblankLine": 40,
+   "firstXOfLine": 412,
+   "firstVisibleX": 488,
+   "lastVisibleX": 388
+  },
+  "6567R8": {
+   "rasterLines": 263,
+   "visibleLines": 235,
+   "cyclesPerLine": 65,
+   "visiblePixelsPerLine": 418,
+   "firstVblankLine": 13,
+   "lastVblankLine": 40,
+   "firstXOfLine": 412,
+   "firstVisibleX": 489,
+   "lastVisibleX": 396
+  }
+ },
+ "windowRows": [
+  {
+   "rsel": 0,
+   "rows": 24,
+   "pixels": 192,
+   "firstLine": 55,
+   "lastLine": 246
+  },
+  {
+   "rsel": 1,
+   "rows": 25,
+   "pixels": 200,
+   "firstLine": 51,
+   "lastLine": 250
+  }
+ ],
+ "windowColumns": [
+  {
+   "csel": 0,
+   "columns": 38,
+   "pixels": 304,
+   "firstX": 31,
+   "lastX": 334
+  },
+  {
+   "csel": 1,
+   "columns": 40,
+   "pixels": 320,
+   "firstX": 24,
+   "lastX": 343
+  }
+ ],
+ "border": {
+  "horizontal": {
+   "csel0": {
+    "left": 31,
+    "right": 335
+   },
+   "csel1": {
+    "left": 24,
+    "right": 344
+   }
+  },
+  "vertical": {
+   "rsel0": {
+    "top": 55,
+    "bottom": 247
+   },
+   "rsel1": {
+    "top": 51,
+    "bottom": 251
+   }
+  }
+ },
+ "interruptSources": [
+  {
+   "bit": 0,
+   "name": "RST"
+  },
+  {
+   "bit": 1,
+   "name": "MBC"
+  },
+  {
+   "bit": 2,
+   "name": "MMC"
+  },
+  {
+   "bit": 3,
+   "name": "LP"
+  }
+ ],
+ "statements": {
+  "unusedBitsReadOne": true,
+  "mirroredEvery64": true,
+  "unusedAddressesReadFF": true,
+  "collisionRegistersClearedOnRead": true,
+  "rasterCompareCycle": true,
+  "irqBit7": true,
+  "badLineCondition": true,
+  "badLineStuns40to43": true,
+  "cAccessCycles15to54": true,
+  "baFromCycle12": true,
+  "sprite2CyclesPerSprite": true,
+  "cycleNumbersOnly6569": true,
+  "refresh5PerLine": true,
+  "refreshResetFFLine0": true,
+  "pollutedColorRamUpper": true,
+  "de00ReadsVicFetchOnSome": true,
+  "lightPenOneEdgePerFrame": true,
+  "lightPenCiaPortBBit4": true,
+  "colourRamAddressedBy10Bits": true,
+  "charRomVicAddress1000InBanks0And2": true,
+  "firstCollisionOnlyIrq": true,
+  "videoMatrixIs1000": true,
+  "rcIncrementedInDisplayState": true,
+  "spriteRule3Cycles55And56": true,
+  "spriteRule4Cycle58": true
+ }
+}

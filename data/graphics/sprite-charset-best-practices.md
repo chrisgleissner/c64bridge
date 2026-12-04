@@ -4,46 +4,46 @@ This guide provides proven workflows and best practices for creating, managing, 
 
 ## Sprite Workflow Overview
 
-Sprites are hardware-accelerated movable graphics objects. Each sprite is 24×21 pixels with support for multicolour or hires modes.
+Sprites are hardware-accelerated movable graphics objects. Each sprite is 24×21 pixels with support for multicolour or hires modes. <!-- A:VIC-110 -->
 
 ### Basic Sprite Workflow
 
 1. **Design**: Create 24×21 pixel bitmap (monochrome or multicolour)
 2. **Encode**: Convert to 63-byte sprite data format
-3. **Upload**: Place sprite data in memory ($0340-$03FF, sprite blocks 13-15, when tape is unused; $0400-$07FF is screen RAM)
+3. **Upload**: Place sprite data in memory ($0340-$03FF, sprite blocks 13-15, when tape is unused; $0400-$07FF is screen RAM) <!-- A:VIC-111 -->
 4. **Configure**: Set sprite pointer, position, colour, and enable flags
-5. **Verify**: Read screen or sprite registers to confirm appearance
+5. **Verify**: Read the sprite registers (`c64_memory` `read`) or capture a frame (`c64_graphics` `capture_frame`); `read_screen` shows only the text screen, not sprites
 
 ### Sprite Memory Layout
 
-Each sprite requires 63 bytes (24×21 pixels / 8 bits per byte):
+Each sprite requires 63 bytes (24×21 pixels / 8 bits per byte); the pointer addresses 64-byte blocks, so the data starts on a 64-byte boundary: <!-- A:VIC-112 -->
 
 - 21 rows of 3 bytes each
-- Bit 1 = pixel on, Bit 0 = pixel off (hires mode)
-- In multicolour mode, 2 bits per pixel define 4 colours
+- Bit 1 = pixel on, Bit 0 = pixel off (hires mode) <!-- A:VIC-113 -->
+- In multicolour mode, 2 bits per pixel define 4 colours (`00` transparent, `01` `$D025`, `10` sprite colour `$D027 + n`, `11` `$D026`) <!-- A:VIC-114 -->
 
 ### Sprite Pointer Configuration
 
-Sprites are enabled via VIC-II registers:
+Sprites are enabled and positioned with VIC-II registers: <!-- A:VIC-115 -->
 
 - `$D015` - Sprite enable (bits 0-7 for sprites 0-7)
 - `$D010` - Sprite X MSB for horizontal positioning beyond 255
 - `$D000-$D00F` - X/Y coordinates for sprites 0-7
-- `$07F8-$07FF` - Sprite data pointers (screen memory + $03F8)
+- `$07F8-$07FF` - Sprite data pointers (screen memory + $03F8; these addresses assume the default screen at $0400). The pointer value times 64 is the data address inside the current VIC bank. <!-- A:VIC-116 -->
 
 ### Safe Sprite Data Locations
 
 Use these memory ranges to avoid conflicts:
 
-- `$0340-$03FF` - Cassette buffer (192 bytes, safe when not using tape)
-- `$C000-$CFFF` - 4KB free RAM, not under any ROM (no bank switching needed); the VIC sees it only in bank 3
-- `$2000-$3FFF` - Screen/bitmap alternatives (8KB when not displaying there)
+- `$0340-$03FF` - Sprite blocks 13-15; `$033C-$03FB` is the cassette buffer, safe when not using tape (192 bytes) <!-- A:VIC-117 -->
+- `$C000-$CFFF` - 4KB free RAM, not under any ROM (no bank switching needed); the VIC sees it only in bank 3 <!-- A:VIC-118 -->
+- `$2000-$3FFF` - Screen/bitmap alternatives (8KB when not displaying there); the VIC sees it in bank 0 <!-- A:VIC-119 -->
 
 ### Sprite Colour Selection
 
-- Individual sprite colour: `$D027-$D02E` (one per sprite)
-- Multicolour shared colours: `$D025` (shared 1), `$D026` (shared 2)
-- Background colour: `$D021`
+- Individual sprite colour: `$D027-$D02E` (one per sprite) <!-- A:VIC-120 -->
+- Multicolour shared colours: `$D025` (sprite multicolour 0, bit pair `01`), `$D026` (sprite multicolour 1, bit pair `11`) <!-- A:VIC-121 -->
+- Background colour: `$D021` <!-- A:VIC-122 -->
 
 Choose high-contrast colours for visibility:
 
@@ -53,19 +53,19 @@ Choose high-contrast colours for visibility:
 
 ## Character Set (Charset) Workflow Overview
 
-Custom charsets allow you to redefine the 256 character glyphs displayed on screen.
+Custom charsets allow you to redefine the 256 character glyphs displayed on screen. <!-- A:VIC-123 -->
 
 ### Basic Charset Workflow
 
 1. **Design**: Create 8×8 pixel bitmaps for each character
 2. **Encode**: Convert to 8-byte character definitions
-3. **Upload**: Place charset in 2KB memory block ($2000, $2800, $3000, or $3800)
+3. **Upload**: Place charset in a 2KB memory block ($2000, $2800, $3000, or $3800 in bank 0; $1000 and $1800 show the character ROM to the VIC)
 4. **Configure**: Point VIC-II to custom charset via `$D018`
 5. **Test**: POKE characters to screen and verify appearance
 
 ### Character Definition Format
 
-Each character uses 8 bytes (8 rows × 8 pixels):
+Each character uses 8 bytes (8 rows × 8 pixels): <!-- A:VIC-124 -->
 
 ```text
 Byte 0: Row 0 bitmap (MSB = leftmost pixel)
@@ -74,11 +74,11 @@ Byte 1: Row 1 bitmap
 Byte 7: Row 7 bitmap
 ```
 
-Example: 'A' character
+Example: 'A' character (the glyph of screen code 1 in the character ROM, set 1) <!-- A:VIC-125 -->
 
 ```text
-00111100  ($3C) - Row 0
-01100110  ($66) - Row 1
+00011000  ($18) - Row 0
+00111100  ($3C) - Row 1
 01100110  ($66) - Row 2
 01111110  ($7E) - Row 3
 01100110  ($66) - Row 4
@@ -89,7 +89,7 @@ Example: 'A' character
 
 ### Charset Memory Alignment
 
-Custom charsets must be aligned to 2KB boundaries:
+Custom charsets must be aligned to 2KB boundaries: <!-- A:VIC-126 -->
 
 - `$2000` (8192) - VIC bank 0, offset $2000
 - `$2800` (10240) - VIC bank 0, offset $2800
@@ -102,9 +102,9 @@ In bank 0 the offset equals the address.
 
 Configure VIC-II register `$D018`:
 
-- Bits 1-3 control charset pointer
-- Formula: (charset offset in the VIC bank / 2048) * 2
-- Example: For charset at $2000, `POKE 53272,(PEEK(53272)AND240)OR8` (BASIC V2 has no `<<` operator)
+- Bits 1-3 control charset pointer <!-- A:VIC-127 -->
+- Formula: (charset offset in the VIC bank / 2048) * 2 <!-- A:VIC-128 -->
+- Example: For charset at $2000, `POKE 53272,(PEEK(53272)AND240)OR8` (BASIC V2 has no `<<` operator) <!-- A:VIC-129 -->
 
 ### Partial Charset Updates
 
@@ -112,42 +112,42 @@ You don't need to redefine all 256 characters:
 
 - Only redefine characters you actually use
 - Leave standard characters (A-Z, 0-9) unchanged for debugging
-- Focus on block graphics (160-255) for custom effects
+- Focus on the characters you need for custom effects, for example the block graphics
 
 ## Advanced Techniques
 
 ### Sprite Multiplexing
 
-**Technical implementation**: Once VIC-II completes drawing a sprite (after scanline Y+21), the same physical sprite can be repositioned and redrawn. This maps one physical sprite definition to multiple logical sprite instances across different scanlines.
+**Technical implementation**: A sprite whose Y register is Y is displayed in raster lines Y+1 to Y+21. Once the VIC-II has drawn it, the same physical sprite can be repositioned and drawn again lower on the screen, which maps one hardware sprite to several logical sprites. <!-- A:VIC-130 -->
 
 **Mechanism**:
 
-- VIC-II fetches sprite data during raster lines Y to Y+20 (21 lines)
-- After line Y+20 completes, sprite registers ($D000-$D00F, $D015, $D027-$D02E) can be modified
-- Same sprite pointer ($07F8-$07FF) reused by updating position/colour for next instance
-- Raster IRQ at Y+21 triggers repositioning code
-- Typical: 20-24 multiplexed sprites achievable with careful timing
+- VIC-II reads the sprite data during raster lines Y to Y+20 (21 lines), one display line ahead <!-- A:VIC-131 -->
+- The sprite is drawn up to line Y+21; the X position and colour used in that line are the ones set at that time, so change them after line Y+21 <!-- A:VIC-132 -->
+- The next instance needs its Y register (and, if it differs, the pointer, X position and colour) set before the Y comparison of the line before its first line (cycles 55-56 on the 6569) <!-- A:VIC-133 -->
+- A raster IRQ in line Y+22 or later can run the repositioning code; code that runs in line Y+21 changes the X position and colour of that last drawn line <!-- A:VIC-134 -->
+- The number of multiplexed sprites depends on the free raster time; a typical figure is not verified <!-- A:VIC-135 -->
 
 **Requirements**:
 
 - Precise raster interrupt timing (see c64://graphics/vic/spec)
-- Fast register updates (< 63 cycles between sprite positions)
+- Register writes that fit into the cycles left after bad lines and sprite DMA (63 cycles per line on the 6569)
 - Pre-calculated Y-coordinate tables for performance
 
 ### Multicolour vs Hires Sprites
 
 **Hires (default)**:
 
-- 24×21 pixels, one colour per sprite
+- 24×21 pixels, one colour per sprite <!-- A:VIC-136 -->
 - Better detail and sharpness
 - Ideal for detailed characters or objects
 
 **Multicolour**:
 
-- 12×21 effective resolution (2 bits per pixel)
-- 4 colours: background, sprite colour, shared 1, shared 2
+- 12×21 effective resolution (2 bits per pixel) <!-- A:VIC-137 -->
+- 4 colours by bit pair: `00` transparent, `01` `$D025` (multicolour 0), `10` the sprite's own colour `$D027 + n`, `11` `$D026` (multicolour 1) <!-- A:VIC-138 -->
 - Better for colourful, less detailed objects
-- Enable via bit in `$D01C`
+- Enable via the sprite's bit in `$D01C` <!-- A:VIC-139 -->
 
 ### Character Animation
 
@@ -169,37 +169,36 @@ Combine text and graphics:
 
 ### Sprite Priorities
 
-- Sprites 0-7 have priority order (0 = front, 7 = back)
-- Sprite-to-background priority controlled by `$D01B`
-- Sprite-to-sprite collisions detected via `$D01E`
-- Sprite-to-background collisions via `$D01F`
+- Sprites 0-7 have priority order (0 = front, 7 = back) <!-- A:VIC-140 -->
+- Sprite-to-background priority controlled by `$D01B` <!-- A:VIC-141 -->
+- Sprite-to-sprite collisions detected via `$D01E` <!-- A:VIC-142 -->
+- Sprite-to-background collisions via `$D01F` <!-- A:VIC-143 -->
 
 ### Memory Bandwidth and VIC-II Cycles
 
-**VIC-II "bad lines"** (every 8th raster, lines $30-$F7):
+**VIC-II "bad lines"** (every 8th raster line of the display window, lines $30-$F7):
 
-- VIC-II fetches 40 bytes of screen data + 40 bytes of character data
-- CPU halted for ~40-43 cycles (exact depends on sprite activity)
-- Bad lines occur when lower 3 bits of $D011 match lower 3 bits of raster counter
+- The VIC-II reads the 40 video matrix and colour entries (c-accesses) in phase 2; the character or bitmap bytes (g-accesses) are read in phase 1 and cost the CPU nothing <!-- A:VIC-144 -->
+- The CPU is stopped for 40-43 cycles (40 c-accesses plus up to three cycles in which BA is low and only writes proceed) <!-- A:VIC-145 -->
+- A bad line occurs when the lower 3 bits of the raster counter equal YSCROLL (the lower 3 bits of $D011), within lines $30-$F7, with DEN set in line $30 <!-- A:VIC-146 -->
 
 **Sprite DMA cycles**:
 
-- Each active sprite costs 2 cycles per raster line for data fetch
-- The sprite X coordinate has no effect on DMA; the fetch cycles are fixed per sprite
-- 8 sprites active: CPU loses 16 DMA cycles per line, plus up to 3 cycles while BA is low before the first fetch
-- Sprite display starts at cycle 11-12 of raster line
+- Each sprite with DMA on costs 2 cycles per raster line for data fetch <!-- A:VIC-147 -->
+- The sprite X coordinate has no effect on DMA; the fetch cycles are fixed per sprite <!-- A:VIC-148 -->
+- 8 sprites active: CPU loses 16 DMA cycles per line, plus up to 3 cycles while BA is low before the first fetch (writes only) <!-- A:VIC-149 -->
 
 **Border timing and precision**:
 
-- Upper/lower border: set RSEL ($D011 bit 3=1) earlier in the frame, clear RSEL while the raster is in lines 248-250, then set RSEL again after line 251
-- Side borders: $D016 bit 3 controls, must write at precise X-coordinate
+- Upper/lower border: set RSEL ($D011 bit 3=1) earlier in the frame, clear RSEL while the raster is in lines 248-250, then set RSEL again after line 251 <!-- A:VIC-150 -->
+- Side borders: $D016 bit 3 (CSEL) controls them; the right border comparison happens in cycle 56 for CSEL=0 and cycle 57 for CSEL=1 (6569); CSEL must be 1 in cycle 56 and 0 in cycle 57 to keep the border open <!-- A:VIC-151 -->
 - **NOP instruction** ($EA): Used for cycle-exact timing delays in border opening routines
 
 **CPU availability**:
 
-- Normal line: ~63 cycles available
-- Bad line + 8 sprites (PAL): at most 7 cycles (63 - 40 - 16), 6 of them during the BA lead, usable for writes only
-- Critical code: Use raster lines outside $30-$F7 range or disable screen ($D011 bit 4=0)
+- Normal line: 63 cycles per line on the 6569 (64 on the 6567R56A, 65 on the 6567R8) <!-- A:VIC-152 -->
+- Bad line + 8 sprites (6569): at most 7 cycles (63 - 40 - 16), 6 of them during the BA lead, usable for writes only <!-- A:VIC-153 -->
+- Critical code: Use raster lines outside $30-$F7 range or disable screen ($D011 bit 4=0) <!-- A:VIC-154 -->
 
 ### Charset Performance
 
@@ -216,7 +215,7 @@ Custom charsets have minimal performance impact:
 1. Check sprite enable bit in `$D015`
 2. Verify sprite pointer at `$07F8-$07FF`
 3. Confirm sprite data is in correct memory location
-4. Check X/Y coordinates are inside the visible window (X 24-343, Y 50-249 with 40 columns and 25 rows)
+4. Check X/Y coordinates are inside the visible window: with 40 columns and 25 rows the top-left pixel of the sprite is in the window for X register values 24-343 (X MSB in $D010) and Y register values 50-249, because the first sprite line appears in raster line Y+1 <!-- A:VIC-155 -->
 5. Verify sprite colour is different from background
 
 ### Charset Not Displaying
@@ -249,19 +248,19 @@ Custom charsets have minimal performance impact:
 await callTool("c64_graphics", {
   op: "render_sprite",
   sprite: "base64-encoded-63-bytes",
-  x: 160,           // Center horizontally
-  y: 100,           // Center vertically  
+  x: 160,           // X register value (the display window starts at 24)
+  y: 100,           // Y register value (the first line appears in raster line 101)
   color: 1,         // White
   multicolour: false
 })
 ```
 
-The tool:
+The tool (this is C64 Bridge behaviour; the tool belongs to the TOOL domain):
 
-- Validates 63-byte sprite format
-- Writes sprite data directly into RAM
-- Handles sprite pointer and VIC-II register setup
-- Returns structured metadata for follow-up operations
+- Accepts exactly 63 sprite bytes (base64, hex or array) and pads them to a 64-byte block <!-- A:TOOL-891 -->
+- Reads `$DD00`, `$D010-$D01C` and `$D018` to find the active screen and VIC bank, writes the block into RAM (default: bank base + $2000 + 64 × index, falling back to $3000 and then $0800 when that overlaps screen, charset or bitmap, and failing with "No free sprite block" when all three overlap; the `dataAddress` argument overrides it) and writes the pointer at screen + $03F8 + index <!-- A:TOOL-892 -->
+- Sets X, Y, the X MSB in `$D010`, the enable bit in `$D015`, the multicolour bit in `$D01C` and the colour in `$D027 + index` <!-- A:TOOL-893 -->
+- Returns structured metadata (addresses, register values) for follow-up operations <!-- A:TOOL-894 -->
 
 ### Memory Safety
 
@@ -269,7 +268,7 @@ The tool:
 When working with sprites and charsets:
 
 1. Use memory ranges documented in c64://memory/map
-2. Avoid BASIC program area ($0801-$9FFF) unless controlling it
+2. Avoid BASIC program area ($0801-$9FFF) unless controlling it. The $2000-$3FFF blocks recommended in this guide lie inside that area: the program text starts at $0801 and the variables follow it, so a program with its variables that grows to $2000 (about 6 KB) overwrites sprite and charset data there. Keep the program small, or lower the top of BASIC memory (MEMSIZ, $37/$38) below the data and run CLR <!-- A:VIC-160 -->
 3. Preserve zero page ($0000-$00FF) and stack ($0100-$01FF)
 4. Use `c64_memory` with `op: "read"` and `op: "write"` for safe access
 
@@ -280,7 +279,7 @@ When working with sprites and charsets:
 1. Prepare 24×21 sprite bitmap
 2. Call `c64_graphics` with `op: "render_sprite"` and sprite data
 3. Tool writes sprite data and patches VIC-II state automatically
-4. Use `c64_memory` with `op: "read_screen"` to verify appearance
+4. Use `c64_graphics` with `op: "capture_frame"` to verify appearance
 5. Optionally call `c64_memory` with `op: "write"` to adjust position/colour
 
 ### Custom Charset Installation
@@ -288,9 +287,9 @@ When working with sprites and charsets:
 1. Design character set (full or partial)
 2. Encode to 8-byte-per-char format
 3. Use `c64_memory` with `op: "write"` to copy the charset to $2000
-4. POKE $D018 to point VIC-II at new charset
+4. POKE 53272 ($D018) to point VIC-II at the new charset (BASIC V2 reads no hex in POKE)
 5. Use `c64_program` with `op: "upload_run_basic"` to test character display
-6. Verify with `c64_memory` and `op: "read_screen"`
+6. Verify the characters with `c64_memory` and `op: "read_screen"` (it shows which characters are on screen, not their shapes) and the shapes with `c64_graphics` and `op: "capture_frame"`
 
 ### Animated Sprite Sequence
 
@@ -298,7 +297,7 @@ When working with sprites and charsets:
 2. Upload all frames to consecutive memory locations
 3. Generate BASIC program that cycles sprite pointer
 4. Use raster timing for smooth animation
-5. Verify frame timing with `c64_memory` and `op: "read"` checks
+5. Verify the pointer values with `c64_memory` and `op: "read"` and the animation with `c64_graphics` and `op: "capture_frame"`
 
 ## Best Practices Summary
 

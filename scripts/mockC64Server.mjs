@@ -1,11 +1,35 @@
 import { createServer } from "node:http";
 import dgram from "node:dgram";
 import { once } from "node:events";
+import { lookup as dnsLookup } from "node:dns/promises";
 import { Buffer } from "node:buffer";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const moduleDir = new URL(".", import.meta.url);
+
+// Firmware route table (1541ultimate `software/api`, recorded by test/fixtures/knowledge/rest/extract-route-table.mjs).
+// The firmware checks `X-Password` only for a request that matches a route (`routes.h` ParseReqHeader:
+// `if(call && *password && ...)`), so an unknown route answers 404 also without the header.
+const ROUTE_TABLE_URL = new URL("../test/fixtures/knowledge/rest/route-table-8094c166.json", moduleDir);
+const FIRMWARE_ROUTES = existsSync(fileURLToPath(ROUTE_TABLE_URL))
+  ? new Set(JSON.parse(readFileSync(fileURLToPath(ROUTE_TABLE_URL), "utf8")).routes.map((r) => `${r.method} ${r.route} ${r.command}`))
+  : null;
+
+/** Route and command of a /v1 URL as the firmware splits it: /v1/<route>[/<path>][:<command>][?<query>]. */
+export function firmwareRouteKey(method, url) {
+  const m = /^\/v1\/([^/:?]+)([^?]*)/.exec(url);
+  if (!m) return null;
+  const colon = m[2].lastIndexOf(":");
+  return `${method} ${m[1]} ${colon >= 0 ? m[2].slice(colon + 1) : ""}`;
+}
+
+/** True when the request names a firmware route (a password is checked only then). Without the table every request counts. */
+function matchesFirmwareRoute(method, url) {
+  const key = firmwareRouteKey(method, url);
+  if (key === null) return false;
+  return FIRMWARE_ROUTES ? FIRMWARE_ROUTES.has(key) : true;
+}
 const distUrl = new URL("../dist/chargen.js", moduleDir);
 const srcUrl = new URL("../src/chargen.js", moduleDir);
 const chargenModuleUrl = existsSync(fileURLToPath(distUrl)) ? distUrl : srcUrl;
@@ -35,25 +59,115 @@ function normaliseHexString(input) {
   return input.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
 }
 
-function createDefaultConfigs() {
-  return {
+// Address parameter of readmem and writemem: hex digits only, at most $FFFF (the firmware's strict hex parser).
+function parseFirmwareAddress(value) {
+  if (!/^[0-9a-f]{1,4}$/i.test(value.trim())) return null;
+  return Number.parseInt(value.trim(), 16);
+}
+
+// Answer of machine:writemem: the written range as "033C-0343".
+function writtenRange(address, length) {
+  const h = (n) => n.toString(16).toUpperCase().padStart(4, "0");
+  return `${h(address)}-${h(address + Math.max(length, 1) - 1)}`;
+}
+
+// `profile` (MOCK_FIRMWARE_PROFILES) adds and removes the stores that differ between devices.
+function createDefaultConfigs(profile = {}) {
+  const configs = {
+    // "Audio" and "Video" are not firmware categories; tests of the facade use them as neutral names. Since the configs
+    // PUT answers 404 for an unknown item, every item such a test sets has to exist here.
     Audio: {
       Volume: "6",
       Balance: "center",
     },
     Video: {
       Mode: "PAL",
+      Palette: "default",
     },
     // Item names and values as in data/gamedev/toolchain.md section 7 and data/ultimate/reu.md.
     "U64 Specific Settings": {
       "System Mode": "PAL",
       "Turbo Control": "Off",
-      "CPU Speed": "1",
+      "CPU Speed": " 1",
+      "Mouse Sensitivity": 8,
+    },
+    "Audio Mixer": {
+      "Vol UltiSid 1": " 0 dB",
     },
     "C64 and Cartridge Settings": {
       "Command Interface": "Disabled",
       "RAM Expansion Unit": "Disabled",
       "REU Size": "2 MB",
+    },
+  };
+  // A U2-family cartridge has no U64 store (GET /v1/configs of the U2+L bc1e47f8, HIL config snapshot 2026-12-04).
+  if (profile.cartridge) delete configs["U64 Specific Settings"];
+  // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
+  if (profile.powerOnAfterPowerLoss) configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
+  for (const [category, items] of Object.entries(profile.ledCategories ?? {})) configs[category] = { ...items };
+  return configs;
+}
+
+// Firmware the mock answers as. `info` is GET /v1/info of the device named in
+// test/fixtures/knowledge/rest/<profile>.json without the per-unit fields; `streamParameters` are the query
+// parameters that streams/<name>:start accepts (route_streams.cc API_CALL; `palette` only in master after 3.15a).
+const U64_CPU_SPEEDS = [" 1", " 2", " 3", " 4", " 5", " 6", " 8", "10", "12", "14", "16", "20", "24", "32", "40", "48"];
+const C64U_CPU_SPEEDS = [" 1", " 2", " 3", " 4", " 6", " 8", "10", "12", "14", "16", "20", "24", "32", "40", "48", "64"];
+export const MOCK_FIRMWARE_PROFILES = {
+  // The bench Ultimate 64 Elite reports 3.15a but runs master ea0ec5432 (2026-11-09), which has the stream `palette`
+  // parameter (route_streams.cc of that commit).
+  "u64-ea0ec543": {
+    info: { product: "Ultimate 64 Elite", firmware_version: "3.15a", git_commit_hash: "ea0ec5432", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
+    turboControlValues: ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"],
+    cpuSpeedValues: U64_CPU_SPEEDS,
+    streamParameters: ["ip", "palette"],
+    // GET /v1/configs of the device before the HIL run of 2026-12-04T11:35:51Z (led-registers ledger row
+    // 2026-12-04T11:37:28.672Z: LED Strip Settings 200, Keyboard Lighting 404). Current values, not defaults.
+    ledCategories: {
+      "LED Strip Settings": { "LedStrip Type": "APA102", "LedStrip Length": 24, "LedStrip Mode": "Fixed Color", "LedStrip Pattern": "SingleColor", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 8, "Fixed Color": "Royal Blue", "Color tint": "Pure" },
+    },
+  },
+  "c64u-1.2.1": {
+    info: { product: "C64 Ultimate", firmware_version: "1.2.1", git_commit_hash: "3811a3e2", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
+    turboControlValues: ["Off", "Manual", "C64U Turbo Registers", "TurboEnable Bit"],
+    cpuSpeedValues: C64U_CPU_SPEEDS,
+    streamParameters: ["ip"],
+    // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
+    powerOnAfterPowerLoss: true,
+    // GET /v1/configs of the device before the HIL run of 2026-12-04T11:42:24Z (led-registers ledger row
+    // 2026-12-04T11:54:20.490Z: both categories 200). Current values, not defaults.
+    ledCategories: {
+      "LED Strip Settings": { "LedStrip Mode": "Fixed Color", "LedStrip Auto SID Mode": "Enabled", "LedStrip Pattern": "Serpentine", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 1, "Fixed Color": "Scarlet", "Color tint": "Pure" },
+      "Keyboard Lighting": { "LedStrip Mode": "Rainbow", "LedStrip Auto SID Mode": "Disabled", "LedStrip Pattern": "Left to Right", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 2, "Fixed Color": "Orange", "Color tint": "Pure" },
+    },
+  },
+  // Ultimate II+L cartridge, modelled from the 3.15a source (route_machine.cc `#if U64`, route_input.cc `#else` 501, poweroff 501), not recorded:
+  // only the route set is modelled; the identity fields of `info` are placeholders. The menu screen is the one recorded
+  // on the U2+L bc1e47f8 (test/fixtures/knowledge/menu-screen/manifest.json).
+  "u2-3.15a": {
+    info: { product: "Ultimate II+L", firmware_version: "3.15a", git_commit_hash: "ea0ec5432", fpga_version: "121", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00" },
+    turboControlValues: [],
+    cpuSpeedValues: [],
+    streamParameters: [],
+    cartridge: true,
+  },
+};
+export const DEFAULT_MOCK_PROFILE = "u64-ea0ec543";
+
+// Choices, ranges and defaults of the modelled items, as GET /v1/configs/<category>/<item> reports them.
+function configItemMeta(profile) {
+  return {
+    "U64 Specific Settings": {
+      // Default index 1 = NTSC (u64_config.cc u64_cfg[] CFG_SYSTEM_MODE ... 0, 5, 1 @8094c166); the current value stays PAL.
+      "System Mode": { values: ["PAL", "NTSC", "PAL-60", "NTSC-50", "PAL-60/L", "NTSC-50/L"], default: "NTSC" },
+      "Turbo Control": { values: profile.turboControlValues, default: "Off" },
+      "CPU Speed": { values: profile.cpuSpeedValues, default: " 1" },
+      "Mouse Sensitivity": { min: 1, max: 16, format: "%d", default: 8 },
+    },
+    "C64 and Cartridge Settings": {
+      "Command Interface": { values: ["Disabled", "Enabled"], default: "Disabled" },
+      "RAM Expansion Unit": { values: ["Disabled", "Enabled", "GeoRAM Mode"], default: "Disabled" },
+      "REU Size": { values: ["128 KB", "256 KB", "512 KB", "1 MB", "2 MB", "4 MB", "8 MB", "16 MB"], default: "2 MB" },
     },
   };
 }
@@ -91,17 +205,25 @@ function sendJson(res, payload = {}, statusCode = 200) {
   res.end(JSON.stringify(body));
 }
 
+// The firmware's pattern_match (1541ultimate software/components/pattern.cc): `*` matches any run of characters,
+// including none, `?` any one character, and letters match without regard to case. Configuration categories and
+// items (route_configs.cc) and path elements of file names (file_system.cc) are matched this way.
+export function firmwarePatternMatch(pattern, name) {
+  const source = [...pattern].map((ch) => (ch === "*" ? "[\\s\\S]*" : ch === "?" ? "[\\s\\S]" : ch.replace(/[.+^${}()|[\]\\/-]/g, "\\$&"))).join("");
+  return new RegExp(`^${source}$`, "i").test(name);
+}
+
 // Files the mock firmware holds for GET /v1/files/<pattern>:info. Like the firmware, the route answers with
-// one file: the first file in the pattern's directory whose name matches its `*` wildcards.
+// one file: the first file in the pattern's directory whose name matches its `*` and `?` wildcards.
 const MOCK_FIRMWARE_FILES = ["/games/demo.prg", "/games/other.crt", "/music/demo.sid", "/tmp/demo.d64"];
 
 function firmwareFileMatch(pattern) {
   const slash = pattern.lastIndexOf("/");
   const dir = pattern.slice(0, slash);
-  const leafPattern = new RegExp(`^${pattern.slice(slash + 1).split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i");
+  const leaf = pattern.slice(slash + 1);
   return MOCK_FIRMWARE_FILES.find((file) => {
     const fileSlash = file.lastIndexOf("/");
-    return file.slice(0, fileSlash) === dir && leafPattern.test(file.slice(fileSlash + 1));
+    return file.slice(0, fileSlash) === dir && firmwarePatternMatch(leaf, file.slice(fileSlash + 1));
   });
 }
 
@@ -123,7 +245,8 @@ function createInitialState() {
     runCount: 0,
     resets: 0,
     reboots: 0,
-  poweroffs: 0,
+    poweroffs: 0,
+    heap: { free: 18874368, minEverFree: 16777216, total: 33554432 },
     memory: new Uint8Array(0x10000),
     heartbeat: null,
     lastWrite: null,
@@ -133,6 +256,8 @@ function createInitialState() {
     lastDriveOperation: null,
     createdImages: [],
     lastFileInfo: null,
+    // Files on the mock device's storage (runners with `file`, files:info); tests may add paths.
+    deviceFiles: [...MOCK_FIRMWARE_FILES],
     sidplayCount: 0,
     lastSidplay: null,
     sidAttachmentCount: 0,
@@ -150,7 +275,9 @@ function createInitialState() {
   menuToggleCount: 0,
   lastMenuTarget: null,
     menuScreen: Buffer.from([0x41, 0x01, 0x42, 0x02]),
-    inputState: { keyboard: { inputs: [] }, joysticks: [{ port: 1, inputs: [] }, { port: 2, inputs: [] }] },
+    menuVisible: false,
+    // GET machine:input as C64U 1.2.1 answers it (test/fixtures/knowledge/rest): keyboard, both joysticks, mouse.
+    inputState: { keyboard: { inputs: [] }, joysticks: [{ port: 1, inputs: [] }, { port: 2, inputs: [] }], mouse: { attached: false, inputs: [], pending: 0 } },
     streams: {
       video: { active: false, target: null, packetsSent: 0 },
       audio: { active: false, target: null, packetsSent: 0 },
@@ -317,6 +444,42 @@ function relinkBasicProgram(memory) {
 
 export async function startMockC64Server(options = {}) {
   const state = createInitialState();
+  const profileName = options.profile ?? DEFAULT_MOCK_PROFILE;
+  const profile = MOCK_FIRMWARE_PROFILES[profileName];
+  if (!profile) throw new Error(`unknown mock profile ${profileName}`);
+  state.profile = profileName;
+  // The device answers machine:menu_screen with 2000 bytes (1000 characters, 1000 colours; REST-127). Serve the main
+  // menu recorded on the device of that profile, so that menu decoding is exercised; keep the short placeholder only
+  // when the fixture is not shipped.
+  const menuRecording = { "c64u-1.2.1": "c64u-1.2.1", "u2-3.15a": "u2-bc1e47f8" }[profileName] ?? "u64-ea0ec543";
+  const menuFixture = new URL(`../test/fixtures/knowledge/menu-screen/${menuRecording}-main-menu.bin`, import.meta.url);
+  if (existsSync(menuFixture)) state.menuScreen = readFileSync(menuFixture);
+  const itemMeta = configItemMeta(profile);
+  state.configs = createDefaultConfigs(profile);
+  if (profile.powerOnAfterPowerLoss) {
+    itemMeta["U64 Specific Settings"]["Power On After Power Loss"] = { values: ["Off", "On", "Last State"], default: "Off" };
+  }
+  // set_item of route_configs.cc: an enumeration takes a choice apart from case, a number is read like strtol(value,
+  // NULL, 0) and must lie in range, anything else is stored as text. Returns the error text, or null when the item was set.
+  const setConfigItem = (category, item, valueText) => {
+    const meta = itemMeta[category]?.[item];
+    let value = valueText;
+    if (meta?.values) {
+      const choice = meta.values.find((v) => v.toLowerCase() === valueText.toLowerCase());
+      if (choice === undefined) return `Value '${valueText}' is not a valid choice for item ${item}`;
+      value = choice;
+    } else if (meta && meta.min !== undefined) {
+      const m = /^\s*([+-]?)(0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)/i.exec(valueText);
+      const n = m ? (m[1] === "-" ? -1 : 1) * Number.parseInt(m[2], /^0x/i.test(m[2]) ? 16 : /^0./.test(m[2]) ? 8 : 10) : 0;
+      if (n < meta.min || n > meta.max) return `Value ${n} is outside of the allowable range (${meta.min}-${meta.max})`;
+      value = n;
+    }
+    state.configs[category][item] = value;
+    return null;
+  };
+  // ConfigManager::find_store and ConfigStore::find_item: exact names apart from case, no patterns (POST /v1/configs).
+  const findCategoryExact = (name) => Object.keys(state.configs).find((c) => c.toLowerCase() === name.toLowerCase());
+  const findItemExact = (category, name) => Object.keys(state.configs[category]).find((i) => i.toLowerCase() === name.toLowerCase());
   const streamRuntime = createStreamRuntime();
   state.configWrites = [];
   state.faults = options.faults ?? null;
@@ -393,6 +556,8 @@ export async function startMockC64Server(options = {}) {
     const runtime = streamRuntime[stream];
     const { host, port } = parseStreamTarget(target, stream === "video" ? 11000 : 11001);
     const socket = dgram.createSocket("udp4");
+    // A send to an address that fails must not end the process: the firmware just drops the packet.
+    socket.on("error", () => {});
     runtime.socket = socket;
 
     if (stream === "video") {
@@ -492,8 +657,10 @@ export async function startMockC64Server(options = {}) {
       }
     }
 
-    if (state.networkPassword && req.headers["x-password"] !== state.networkPassword) {
-      sendJson(res, { message: "Forbidden", errors: ["invalid network password"] }, 403);
+    // Firmware (routes.cc execute_api_v1): a matched route with a missing or wrong password answers 403
+    // {"errors":["Forbidden."]}; an unmatched request is not checked and falls through to 404.
+    if (state.networkPassword && req.headers["x-password"] !== state.networkPassword && matchesFirmwareRoute(method, url)) {
+      sendJson(res, { errors: ["Forbidden."] }, 403);
       return;
     }
 
@@ -517,12 +684,12 @@ export async function startMockC64Server(options = {}) {
     }
 
     if (method === "GET" && url === "/v1/version") {
-      sendJson(res, { version: "0.1-mock" });
+      sendJson(res, { version: "0.1" });
       return;
     }
 
     if (method === "GET" && url === "/v1/info") {
-      sendJson(res, { product: "U64-MOCK", firmware_version: "3.12-mock", hostname: "mockc64" });
+      sendJson(res, { ...profile.info });
       return;
     }
 
@@ -571,15 +738,60 @@ export async function startMockC64Server(options = {}) {
       return;
     }
 
+    // machine:input is registered on every product (route_input.cc, listed in the U2 Makefiles); the `#else` branches
+    // of both handlers answer 501 on cartridges, so that a client is not told "unknown route".
+    if (profile.cartridge && /^\/v1\/machine:input(\?|$)/.test(url)) {
+      sendJson(res, { errors: ["Keyboard and joystick injection require Ultimate 64-class hardware."] }, 501);
+      return;
+    }
+
+    // Routes that exist only on the Ultimate 64 family: machine:debugreg (`#if U64` in route_machine.cc) and the
+    // stream routes (route_streams.cc is not in the U2 Makefiles). A cartridge profile answers them as unknown routes.
+    if (profile.cartridge && (/^\/v1\/machine:debugreg(\?|$)/.test(url) || url.startsWith("/v1/streams/"))) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+
+    // GET /v1/help (routes.cc): every command gets the same placeholder page; `command` is required, and the
+    // parameter check names the function "none" (C64U 1.2.1).
+    if (method === "GET" && (url === "/v1/help" || url.startsWith("/v1/help?"))) {
+      if (!new URL(url, "http://mock.local").searchParams.has("command")) {
+        sendJson(res, { errors: ["Function none requires parameter command"] }, 400);
+        return;
+      }
+      res.setHeader("Content-Type", "text/html");
+      res.end("<html><body><h1>This function provides some help!</h1>\n<p>Help text.</p></body></html>\r\n");
+      return;
+    }
+
+    // GET machine:heap: free, lowest free and total heap bytes of the Ultimate's CPU.
+    if (method === "GET" && url === "/v1/machine:heap") {
+      sendJson(res, { free: state.heap.free, min_ever_free: state.heap.minEverFree, total: state.heap.total });
+      return;
+    }
+
+    // GET machine:measure: the bus measurement block is not in the FPGA builds of the modelled firmware.
+    if (method === "GET" && url === "/v1/machine:measure") {
+      sendJson(res, { errors: ["The current FPGA build does not support timing measurement of the cartridge bus."] }, 501);
+      return;
+    }
+
     if (method === "PUT" && url === "/v1/machine:poweroff") {
+      // route_machine.cc poweroff: a cartridge has no power switch and answers 501 (SSRET_NOT_IMPLEMENTED).
+      if (profile.cartridge) {
+        sendJson(res, { errors: ["This command is not supported on this architecture"] }, 501);
+        return;
+      }
       state.poweroffs += 1;
       state.lastPoweroff = Date.now();
-      sendJson(res, { result: "poweroff" });
+      sendJson(res, {});
       return;
     }
 
     if (method === "PUT" && url === "/v1/machine:menu_button") {
       state.menuToggleCount += 1;
+      state.menuVisible = !state.menuVisible;
       const target = req.headers["x-target"] ?? null;
       state.lastMenuTarget = target;
       sendJson(res, { result: "menu", target });
@@ -587,6 +799,11 @@ export async function startMockC64Server(options = {}) {
     }
 
     if (method === "GET" && url === "/v1/machine:menu_screen") {
+      // The firmware answers 404 while no Ultimate menu is shown (C64U 1.2.1, recorded in test/fixtures/knowledge/rest).
+      if (!state.menuVisible) {
+        sendJson(res, { errors: ["Menu screen unavailable."] }, 404);
+        return;
+      }
       res.setHeader("Content-Type", "application/octet-stream");
       res.end(state.menuScreen);
       return;
@@ -642,6 +859,24 @@ export async function startMockC64Server(options = {}) {
       return;
     }
 
+    // PUT runners with `file` open the file on the device first; a missing file is 404 "Cannot open file"
+    // (C64U 1.2.1, recorded in test/fixtures/knowledge/rest). Files that exist: state.deviceFiles.
+    const runnerFileRoute = /^\/v1\/runners:(run_prg|load_prg|run_crt|sidplay|modplay)\?/.exec(url);
+    if (method === "PUT" && runnerFileRoute) {
+      const file = new URL(url, "http://mock.local").searchParams.get("file");
+      if (file !== null && !state.deviceFiles.some((f) => f.toLowerCase() === file.toLowerCase())) {
+        sendJson(res, { errors: ["Cannot open file"] }, 404);
+        return;
+      }
+      if (runnerFileRoute[1] === "run_prg" || runnerFileRoute[1] === "load_prg") {
+        state.lastPrgFile = { action: runnerFileRoute[1], file };
+        if (runnerFileRoute[1] === "run_prg") state.runCount += 1;
+        else state.loadCount += 1;
+        sendJson(res, {});
+        return;
+      }
+    }
+
     if (method === "POST" && url === "/v1/runners:run_prg") {
       const chunks = [];
       for await (const chunk of req) {
@@ -695,10 +930,8 @@ export async function startMockC64Server(options = {}) {
       state.lastLoadedPrg = prg;
       state.loadCount += 1;
 
-      // Mirror Ultimate 64 firmware 3.15: the PRG body is placed at its
-      // embedded load address without starting it, and, as after a BASIC
-      // LOAD, VARTAB/ARYTAB/STREND are set to the end address and the BASIC
-      // program at $0801 is relinked (which rewrites raw code at $0801).
+      // Mirror Ultimate 64 firmware (c64_subsys.cc load_file_dma @8094c1661): the PRG body is placed at its
+      // embedded load address without starting it, and VARTAB/ARYTAB/STREND are set to the end address.
       if (prg.length >= 2) {
         const loadAddress = prg.readUInt16LE(0);
         const body = prg.subarray(2);
@@ -708,6 +941,14 @@ export async function startMockC64Server(options = {}) {
           state.memory[pointer] = endAddress & 0xff;
           state.memory[pointer + 1] = endAddress >> 8;
         }
+        // Also from load_file_dma: end address in $AE/$AF, load status $40, FRESPC $35/$36 = $A000.
+        state.memory[0xae] = endAddress & 0xff;
+        state.memory[0xaf] = endAddress >> 8;
+        state.memory[0x90] = 0x40;
+        state.memory[0x35] = 0x00;
+        state.memory[0x36] = 0xa0;
+        // The relink is not part of the DMA load: the boot-cart runner does it (`jsr $a533`, bootcrt.tas:598) because
+        // load_prg runs RUNCODE_DMALOAD; only the exit-to-BASIC runner skips it (patched to BIT through $2C).
         relinkBasicProgram(state.memory);
       }
 
@@ -797,12 +1038,20 @@ export async function startMockC64Server(options = {}) {
 
     if (method === "GET" && url.startsWith("/v1/machine:readmem")) {
       const routeUrl = new URL(url, "http://mock.local");
-      const addressValue = routeUrl.searchParams.get("address") ?? "0";
+      const addressValue = routeUrl.searchParams.get("address");
       const lengthValue = routeUrl.searchParams.get("length") ?? "256";
-      const address = parseNumeric(addressValue);
+      // Same checks and texts as the firmware (route_machine.cc readmem; recorded in test/fixtures/knowledge/rest).
+      if (addressValue === null) {
+        sendJson(res, { errors: ["Function readmem requires parameter address"] }, 400);
+        return;
+      }
+      const address = parseFirmwareAddress(addressValue) ?? Number.NaN;
+      if (!Number.isFinite(address)) {
+        sendJson(res, { errors: ["Invalid address"] }, 400);
+        return;
+      }
       const length = Math.max(0, parseNumeric(lengthValue, 10));
-      // Same checks as the firmware (route_machine.cc readmem).
-      if (length < 1 || length > 65536) {
+      if (!(length >= 1 && length <= 65536)) {
         sendJson(res, { errors: ["Invalid length"] }, 400);
         return;
       }
@@ -811,20 +1060,16 @@ export async function startMockC64Server(options = {}) {
         return;
       }
       const bytes = Uint8Array.from(readMemoryWithHeartbeat(state, address, length));
-      // SID registers $D400-$D418 are write-only; the Ultimate 64 reads them as $00.
+      // SID registers $D400-$D418 are write-only; the Ultimate 64 reads them as $00. The unused VIC registers
+      // $D02F-$D03F read $FF (U64 3.15a and C64U 1.2.1, recorded in test/fixtures/knowledge/rest).
       for (let i = 0; i < bytes.length; i += 1) {
         const target = address + i;
         if (target >= 0xd400 && target <= 0xd418) bytes[i] = 0;
+        if (target >= 0xd02f && target <= 0xd03f) bytes[i] = 0xff;
       }
-
-      const accept = String(req.headers["accept"] || "");
-      if (accept.includes("application/octet-stream")) {
-        res.setHeader("Content-Type", "application/octet-stream");
-        res.end(Buffer.from(bytes));
-      } else {
-        const payload = Buffer.from(bytes).toString("base64");
-        sendJson(res, { data: payload });
-      }
+      // The firmware answers with the raw bytes whatever the Accept header says.
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.end(Buffer.from(bytes));
       return;
     }
 
@@ -842,13 +1087,34 @@ export async function startMockC64Server(options = {}) {
 
     if (method === "PUT" && url.startsWith("/v1/machine:writemem")) {
       const routeUrl = new URL(url, "http://mock.local");
-      const addressValue = routeUrl.searchParams.get("address") ?? "0";
-      const dataValue = normaliseHexString(routeUrl.searchParams.get("data") ?? "");
-      const address = parseNumeric(addressValue);
-      const bytes = Buffer.from(dataValue, "hex");
+      // Firmware order (route_machine.cc writemem, texts recorded on C64U 1.2.1): required parameters, the address
+      // (hex digits only), then the data.
+      const addressValue = routeUrl.searchParams.get("address");
+      const dataValue = routeUrl.searchParams.get("data");
+      if (addressValue === null || dataValue === null) {
+        sendJson(res, { errors: [`Function writemem requires parameter ${addressValue === null ? "address" : "data"}`] }, 400);
+        return;
+      }
+      const address = parseFirmwareAddress(addressValue);
+      if (address === null) {
+        sendJson(res, { errors: ["Invalid address"] }, 400);
+        return;
+      }
+      const rawData = dataValue.trim();
+      if (rawData === "") {
+        sendJson(res, { errors: ["Use this API call to write at least one byte!"] }, 400);
+        return;
+      }
+      // Like the firmware: the first character that is not a hex digit is reported by position.
+      const badChar = rawData.search(/[^0-9a-fA-F]/);
+      if (badChar >= 0) {
+        sendJson(res, { errors: [`Invalid char '${rawData[badChar]}' at position ${badChar}.`] }, 400);
+        return;
+      }
+      const bytes = Buffer.from(normaliseHexString(rawData), "hex");
       // Firmware 3.15a (Ultimate 64 Elite, 2026-11-20): PUT takes at most 128 bytes and writes nothing beyond that.
       if (bytes.length > 128) {
-        sendJson(res, { errors: ["Maximum length of 128 bytes exceeded"] }, 400);
+        sendJson(res, { errors: ["Maximum length of 128 bytes exceeded. Consider using POST method with attachment."] }, 400);
         return;
       }
       if (address + bytes.length > 0x10000) {
@@ -862,14 +1128,22 @@ export async function startMockC64Server(options = {}) {
       cancelHeartbeatOnWrite(state, address, bytes.length);
       simulateKeyboardDrain(state, address);
 
-      sendJson(res, { result: "wrote", address, length: bytes.length });
+      sendJson(res, { address: writtenRange(address, bytes.length) });
       return;
     }
 
     if (method === "POST" && url.startsWith("/v1/machine:writemem")) {
       const routeUrl = new URL(url, "http://mock.local");
-      const addressValue = routeUrl.searchParams.get("address") ?? "0";
-      const address = parseNumeric(addressValue);
+      const addressValue = routeUrl.searchParams.get("address");
+      if (addressValue === null) {
+        sendJson(res, { errors: ["Function writemem requires parameter address"] }, 400);
+        return;
+      }
+      const address = parseFirmwareAddress(addressValue);
+      if (address === null) {
+        sendJson(res, { errors: ["Invalid address"] }, 400);
+        return;
+      }
 
       const chunks = [];
       for await (const chunk of req) {
@@ -892,7 +1166,7 @@ export async function startMockC64Server(options = {}) {
       cancelHeartbeatOnWrite(state, address, bytes.length);
       simulateKeyboardDrain(state, address);
 
-      sendJson(res, { result: "wrote", address, length: bytes.length });
+      sendJson(res, { address: writtenRange(address, bytes.length) });
       return;
     }
 
@@ -912,19 +1186,43 @@ export async function startMockC64Server(options = {}) {
         sendJson(res, { errors: [`Forbidden: ${refused}`] }, 403);
         return;
       }
-      if (payload && typeof payload === "object") {
-        for (const [category, items] of Object.entries(payload)) {
-          if (!state.configs[category]) {
-            state.configs[category] = {};
-          }
-          if (items && typeof items === "object") {
-            for (const [item, value] of Object.entries(items)) {
-              state.configs[category][item] = String(value);
-            }
+      // apply_config of route_configs.cc: every category and item is tried; an unknown name, a value that is not a
+      // literal or a rejected value adds an error and the rest is still applied; any error makes the answer 400.
+      // Measured on the C64U 1.2.1 (rest-conformance ULT-092 check).
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        sendJson(res, { errors: ["Root is not an object."] }, 400);
+        return;
+      }
+      const errors = [];
+      for (const [requested, items] of Object.entries(payload)) {
+        const category = findCategoryExact(requested);
+        if (category === undefined) {
+          errors.push(`'${requested}' is not a valid configuration category name.`);
+          continue;
+        }
+        if (!items || typeof items !== "object" || Array.isArray(items)) {
+          errors.push(`Element '${requested}' should be an object.`);
+          continue;
+        }
+        for (const [requestedItem, value] of Object.entries(items)) {
+          const item = findItemExact(category, requestedItem);
+          if (item === undefined) {
+            errors.push(`'${requestedItem}' is not a valid item name in category '${category}'.`);
+          } else if (value !== null && typeof value === "object") {
+            errors.push(`Value given for '${requestedItem}' should be a literal.`);
+          } else if (typeof value === "boolean") {
+            errors.push(`Value given for '${requestedItem}' cannot be of type boolean.`);
+          } else {
+            const error = setConfigItem(category, item, String(value));
+            if (error) errors.push(error);
           }
         }
       }
       state.lastConfigAction = { action: "batch_update", payload };
+      if (errors.length > 0) {
+        sendJson(res, { errors }, 400);
+        return;
+      }
       sendJson(res, { result: "batch_update", categories: Object.keys(payload ?? {}) });
       return;
     }
@@ -950,7 +1248,7 @@ export async function startMockC64Server(options = {}) {
       }
 
       if (method === "PUT" && action === "reset_to_default") {
-        state.configs = createDefaultConfigs();
+        state.configs = createDefaultConfigs(profile);
         state.lastConfigAction = { action: "reset_to_default" };
         sendJson(res, { result: "reset" });
         return;
@@ -973,7 +1271,7 @@ export async function startMockC64Server(options = {}) {
         state.flashSnapshot = state.flashSnapshot ?? {};
         state.flashSnapshot[category] = clone(state.configs[category]);
       } else {
-        state.configs[category] = clone(createDefaultConfigs()[category] ?? {});
+        state.configs[category] = clone(createDefaultConfigs(profile)[category] ?? {});
       }
       state.lastConfigAction = { action, category };
       sendJson(res, { result: action, category });
@@ -981,39 +1279,70 @@ export async function startMockC64Server(options = {}) {
     }
 
     if (url.startsWith("/v1/configs/")) {
+      // Segments of the raw request path: new URL() would remove "." and ".." (also as %2E%2E), which the firmware does
+      // not do. "configs/%2E%2E" is the category ".." and answers 404 "No configuration category matches '..'."
+      // (C64U 1.2.1, raw request 2026-12-04; U64 measured 2026-11-20, data/ultimate/hardware.md ULT-089).
       const routeUrl = new URL(url, "http://mock.local");
-      const segments = routeUrl.pathname.split("/").filter(Boolean).slice(2).map((segment) => decodeURIComponent(segment)); // remove v1 + configs
+      const segments = url.split("?")[0].split("/").filter(Boolean).slice(2).map((segment) => decodeURIComponent(segment)); // remove v1 + configs
+
+      // Category and item names are patterns (firmwarePatternMatch, route_configs.cc). GET answers for every matching
+      // category; PUT takes the first matching category and its first matching item and answers 404 when either is
+      // missing, without creating state. Measured on the C64U 1.2.1 (rest-conformance definitions configs-wildcard-*
+      // and configs-put-unknown-*).
+      const matchingCategories = (pattern) => Object.keys(state.configs).filter((c) => firmwarePatternMatch(pattern, c));
+      const noCategory = (name) => sendJson(res, { errors: [`No configuration category matches '${name}'.`] }, 404);
 
       if (segments.length === 1) {
-        const [category] = segments;
+        const [requested] = segments;
 
         if (method === "GET") {
-          const categoryData = state.configs[category] ?? {};
-          sendJson(res, { ...categoryData });
+          const categories = matchingCategories(requested);
+          if (categories.length === 0) {
+            noCategory(requested);
+            return;
+          }
+          sendJson(res, Object.fromEntries(categories.map((c) => [c, { ...state.configs[c] }])));
           return;
         }
       }
 
       if (segments.length === 2) {
-        const [category, item] = segments;
+        const [requested, item] = segments;
         if (method === "GET") {
-          const categoryData = state.configs[category] ?? {};
-          const value = categoryData[item];
-          // Firmware nests the item as { "<category>": { "<item>": { current } } }; `value` is kept for older callers.
-          sendJson(res, { value, [category]: { [item]: { current: value } } });
+          const categories = matchingCategories(requested);
+          if (categories.length === 0) {
+            noCategory(requested);
+            return;
+          }
+          // Firmware: { "<category>": { "<item>": { current, values | min, max, format, default } } } for every matching
+          // item; a matching category without a matching item gives an empty object, with status 200.
+          sendJson(res, Object.fromEntries(categories.map((c) => [c, Object.fromEntries(Object.keys(state.configs[c])
+            .filter((name) => firmwarePatternMatch(item, name))
+            .map((name) => [name, { current: state.configs[c][name], ...(itemMeta[c]?.[name] ?? {}) }]))])));
           return;
         }
 
         if (method === "PUT") {
           const queryValue = routeUrl.searchParams.get("value");
           const body = await readJson(req);
-          const value = queryValue ?? body?.value ?? "";
-          if (!state.configs[category]) {
-            state.configs[category] = {};
+          const value = String(queryValue ?? body?.value ?? "");
+          const [category] = matchingCategories(requested);
+          if (category === undefined) {
+            sendJson(res, { errors: [`There is no config category that matches '${requested}'`] }, 404);
+            return;
           }
-          state.configs[category][item] = String(value);
-          state.lastConfigAction = { action: "set", category, item, value: String(value) };
-          sendJson(res, { result: "updated", category, item, value: String(value) });
+          const itemName = Object.keys(state.configs[category]).find((name) => firmwarePatternMatch(item, name));
+          if (itemName === undefined) {
+            sendJson(res, { errors: [`Item '${item}' not found in this configuration category [${category}].`] }, 404);
+            return;
+          }
+          const error = setConfigItem(category, itemName, value);
+          if (error) {
+            sendJson(res, { errors: [error] }, 400);
+            return;
+          }
+          state.lastConfigAction = { action: "set", category, item: itemName, value: String(state.configs[category][itemName]) };
+          sendJson(res, {});
           return;
         }
       }
@@ -1030,8 +1359,37 @@ export async function startMockC64Server(options = {}) {
         }
 
         if (action === "start" && method === "PUT") {
-          const body = await readJson(req);
-          const target = routeUrl.searchParams.get("ip") ?? routeUrl.searchParams.get("target") ?? body?.ip ?? body?.target ?? null;
+          // Firmware order (route_streams.cc, API_CALL parameter list): unknown parameters, the required `ip`,
+          // then the stream name; texts recorded in test/fixtures/knowledge/rest.
+          const unknownParameter = [...routeUrl.searchParams.keys()].find((k) => !profile.streamParameters.includes(k));
+          if (unknownParameter !== undefined) {
+            sendJson(res, { errors: [`Function start does not have parameter ${unknownParameter}`] }, 400);
+            return;
+          }
+          const target = routeUrl.searchParams.get("ip");
+          if (target === null) {
+            sendJson(res, { errors: ["Function start requires parameter ip"] }, 400);
+            return;
+          }
+          if (!["video", "audio", "debug"].includes(stream.toLowerCase())) {
+            sendJson(res, { errors: [`Unrecognized stream name '${stream}'`] }, 404);
+            return;
+          }
+          // Where the firmware has `palette`: 0 or 1, video only, checked before the host is resolved.
+          const palette = routeUrl.searchParams.get("palette");
+          if (palette !== null && (stream.toLowerCase() !== "video" || !["0", "1"].includes(palette))) {
+            sendJson(res, { errors: ["Palette must be 0 or 1 and is only valid for the video stream"] }, 400);
+            return;
+          }
+          // The firmware resolves a host name before it starts the stream; a name that does not resolve is 404.
+          const host = parseStreamTarget(target, 0).host;
+          if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+            const resolved = await dnsLookup(host).then(() => true, () => false);
+            if (!resolved) {
+              sendJson(res, { errors: ["Network Host Resolve Error"] }, 404);
+              return;
+            }
+          }
           const neighborReady = typeof state.streamNeighborReady === "function" ? state.streamNeighborReady(target) : state.streamNeighborReady;
           if (!neighborReady || state.streamHostResolveFailures > 0) {
             if (state.streamHostResolveFailures > 0) state.streamHostResolveFailures -= 1;
@@ -1185,9 +1543,18 @@ export async function startMockC64Server(options = {}) {
 
           if (action === "info" && method === "GET") {
             state.lastFileInfo = decodedPath;
+            const created = state.createdImages.find((image) => image.path.toLowerCase() === decodedPath.toLowerCase() && image.size !== undefined);
+            if (created) {
+              const filename = created.path.slice(created.path.lastIndexOf("/") + 1);
+              respond({ files: { path: created.path.replace(/^\/+/, ""), filename, size: created.size, extension: filename.split(".").pop().toUpperCase() } });
+              return;
+            }
             const hit = firmwareFileMatch(decodedPath);
             if (!hit) {
-              sendJson(res, { errors: ["NOT FOUND"] }, 404);
+              // A directory that does not exist is reported as such (C64U 1.2.1); a missing file in an existing one as NOT FOUND.
+              const dir = decodedPath.slice(0, decodedPath.lastIndexOf("/"));
+              const dirExists = MOCK_FIRMWARE_FILES.some((f) => f.slice(0, f.lastIndexOf("/")).toLowerCase() === dir.toLowerCase());
+              sendJson(res, { errors: [dirExists ? "NOT FOUND" : "PATH DOESN'T EXIST"] }, 404);
               return;
             }
             const filename = hit.slice(hit.lastIndexOf("/") + 1);
@@ -1202,33 +1569,35 @@ export async function startMockC64Server(options = {}) {
             return;
           }
 
-          if (action === "create_d64" && method === "PUT") {
-            const tracks = Number.parseInt(routeUrl.searchParams.get("tracks") ?? "35", 10);
-            const diskname = routeUrl.searchParams.get("diskname") ?? null;
-            state.createdImages.push({ type: "d64", path: decodedPath, tracks, diskname });
-            respond({ result: "created", type: "d64", path: decodedPath, tracks, diskname });
-            return;
-          }
-
-          if (action === "create_d71" && method === "PUT") {
-            const diskname = routeUrl.searchParams.get("diskname") ?? null;
-            state.createdImages.push({ type: "d71", path: decodedPath, diskname });
-            respond({ result: "created", type: "d71", path: decodedPath, diskname });
-            return;
-          }
-
-          if (action === "create_d81" && method === "PUT") {
-            const diskname = routeUrl.searchParams.get("diskname") ?? null;
-            state.createdImages.push({ type: "d81", path: decodedPath, diskname });
-            respond({ result: "created", type: "d81", path: decodedPath, diskname });
-            return;
-          }
-
-          if (action === "create_dnp" && method === "PUT") {
-            const tracks = Number.parseInt(routeUrl.searchParams.get("tracks") ?? "0", 10);
-            const diskname = routeUrl.searchParams.get("diskname") ?? null;
-            state.createdImages.push({ type: "dnp", path: decodedPath, tracks, diskname });
-            respond({ result: "created", type: "dnp", path: decodedPath, tracks, diskname });
+          // route_files.cc create_*: the answer carries path (as given, without the leading slash), tracks where the
+          // format has a choice, diskname (default: the file name without its extension) and bytes_written; the track
+          // range is checked before the file is created. Texts recorded on C64U 1.2.1 (test/fixtures/knowledge/rest).
+          if (action.startsWith("create_") && method === "PUT") {
+            const type = action.slice("create_".length);
+            const params = routeUrl.searchParams;
+            if (type === "dnp" && !params.has("tracks")) {
+              sendJson(res, { errors: ["Function create_dnp requires parameter tracks"] }, 400);
+              return;
+            }
+            const out = { path: decodedPath.replace(/^\/+/, "") };
+            const tracks = type === "d64" ? Number.parseInt(params.get("tracks") ?? "35", 10) : type === "d71" ? 70 : type === "dnp" ? Number.parseInt(params.get("tracks") ?? "0", 10) : null;
+            if (tracks !== null) out.tracks = tracks;
+            const filename = decodedPath.slice(decodedPath.lastIndexOf("/") + 1);
+            const diskname = params.get("diskname") ?? filename.replace(/\.[^.]*$/, "");
+            if (type !== "dnp") out.diskname = diskname;
+            if (type === "d64" && !(tracks >= 35 && tracks <= 41)) {
+              sendJson(res, { ...out, errors: ["Track count should be between 35 and 41."] }, 400);
+              return;
+            }
+            if (type === "dnp" && !(tracks >= 1 && tracks <= 255)) {
+              sendJson(res, { ...out, errors: ["Invalid number of tracks (1-255)."] }, 400);
+              return;
+            }
+            if (type === "dnp") out.diskname = diskname;
+            const size = type === "d64" ? (17 * (tracks - 35) + 683) * 256 : type === "d71" ? 683 * 2 * 256 : type === "d81" ? 3200 * 256 : tracks * 65536;
+            out.bytes_written = size;
+            state.createdImages.push({ type, path: decodedPath, tracks: tracks ?? undefined, diskname, size });
+            respond(out);
             return;
           }
         }

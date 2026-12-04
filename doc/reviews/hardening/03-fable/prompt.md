@@ -1,5 +1,7 @@
 # Hardening 03 - implementation brief
 
+> Historical record (2026-11-14); not active guidance.
+
 Repository: `/home/chris/dev/c64/c64bridge` (C64 Bridge MCP server, version 1.2.0)
 Baseline commit: `6756495` on `main`
 This file: `doc/reviews/hardening/03-fable/prompt.md`

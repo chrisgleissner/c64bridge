@@ -653,8 +653,12 @@ test("C64Client against mock server", async (t) => {
   });
 
   await t.test("menu matrix and REST input endpoints work", async () => {
+    // The firmware serves machine:menu_screen only while the Ultimate menu is shown.
+    mock.state.menuVisible = true;
     const matrix = await client.readMenuScreen();
-    assert.deepEqual(Array.from(matrix), [0x41, 0x01, 0x42, 0x02]);
+    mock.state.menuVisible = false;
+    // The default mock profile serves the main menu recorded on the Ultimate 64 Elite (REST-127): 2000 bytes.
+    assert.deepEqual(Buffer.from(matrix), fs.readFileSync(new URL("./fixtures/knowledge/menu-screen/u64-ea0ec543-main-menu.bin", import.meta.url)));
     const pressed = await client.sendInputEvents({
       events: [{ kind: "keyboard", inputs: ["left_shift", "a"], transition: "press" }],
     });

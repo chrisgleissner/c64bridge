@@ -1,7 +1,8 @@
 ARG BUILDER_IMAGE
 FROM ${BUILDER_IMAGE}
 
-# Reuse the project builder's VICE installation (including its ROM packages) and install only the offline renderers.
+# Reuse the project builder's VICE installation (x64sc 3.10 built from the release source, see Dockerfile) and install
+# only the offline renderers.
 USER root
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg sidplayfp && \

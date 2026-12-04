@@ -1,5 +1,7 @@
 # Meta Tools Implementation Notes
 
+> Historical record (2025-11-01); not active guidance.
+
 This document tracks observations, decisions, and learnings from the meta tools rollout.
 
 ## Overview

@@ -42,7 +42,7 @@ Your agent can:
 
 ## Quick start
 
-You need Node.js 24 or later with npm, an MCP client, and either VICE or a reachable Ultimate device. [Node.js downloads](https://nodejs.org/en/download)
+You need Node.js 24 or later <!-- A:TOOL-082 --> with npm, an MCP client, and either VICE or a reachable Ultimate device. [Node.js downloads](https://nodejs.org/en/download)
 
 Install C64 Bridge by registering it with your client. The client launches `npx -y c64bridge@latest`, which fetches the npm package as needed and starts the local server over stdio.
 
@@ -80,7 +80,7 @@ Copy the command matching your client and target:
 | [Codex CLI](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | `codex mcp add c64bridge --env C64_MODE=c64u -- npx -y c64bridge@latest` | `codex mcp add c64bridge --env C64_MODE=u2 --env U2_HOST=u2 -- npx -y c64bridge@latest` | `codex mcp add c64bridge --env C64_MODE=vice -- npx -y c64bridge@latest` |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | `copilot mcp add c64bridge --env C64_MODE=c64u -- npx -y c64bridge@latest` | `copilot mcp add c64bridge --env C64_MODE=u2 --env U2_HOST=u2 -- npx -y c64bridge@latest` | `copilot mcp add c64bridge --env C64_MODE=vice -- npx -y c64bridge@latest` |
 
-Verify with `claude mcp list`, `codex mcp list`, or `copilot mcp list`.
+Verify with `claude mcp list`, `codex mcp list`, or `copilot mcp list`. The `copilot mcp add` syntax and the precedence statement below come from the client documentation links, which were not re-read for this release (not verified).
 
 Claude Code commands use `--scope user` for availability across projects. Omit it for the current project only.
 
@@ -190,9 +190,9 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 
 - **Listen:** [in-game music](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3), [MIDI before and after](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-midi-before-after.mp3) and a [video](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) of [Pulse Guard](#pulse-guard-a-game-built-by-an-agent).
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
-- **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux).
+- **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27, and its raw data was not kept. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -212,14 +212,14 @@ You can also upload PRGs, launch CRTs, mount disks, and capture video or stereo 
 
 ### Configuration files and overrides
 
-The bridge uses the first readable, parseable JSON configuration in this order:
+The bridge uses the first readable, parseable JSON configuration in this order: <!-- A:TOOL-004 -->
 
 1. The file named by `C64BRIDGE_CONFIG`.
 2. `.c64bridge.json` in the server process's working directory.
 3. `~/.c64bridge.json`.
 4. A legacy `.c64bridge.json` next to the package or source checkout.
 
-Keep all JSON backend profiles in the same file. An explicitly named file must exist and parse, or startup fails.
+Keep all JSON backend profiles in the same file. An explicitly named file must exist and parse, or startup fails. <!-- A:TOOL-005 -->
 
 Environment variables override their corresponding JSON settings, with built-in defaults filling in the rest. See the [runtime environment variable reference](#runtime-environment-variable-reference) for the available settings.
 
@@ -239,13 +239,16 @@ Without a `u2` section, the U2 backend can use C64U settings. If you supply a se
 
 ### Initial target and runtime switching
 
-`C64_MODE` pins the initial target. Without it, the server prefers configured backends in this order: `c64u`, `u2`, `vice`. With none configured, it probes the default Ultimate endpoint at `c64u:80` and selects VICE if the probe fails.
+`C64_MODE` pins the initial target. <!-- A:TOOL-072 -->
+Without it, the server prefers configured backends in this order: `c64u`, `u2`, `vice`. <!-- A:TOOL-073 -->
+With none configured, it probes the default Ultimate endpoint at `c64u:80` (1.5 s, `GET /v1/version`; any HTTP answer counts as reachable) and selects VICE if the probe fails. A non-empty `C64U_HOST`, `C64U_PORT`, `C64U_PASSWORD` or `U2_*` variable counts as configuration, so no probe runs and an unreachable device is reported as unreachable. <!-- A:TOOL-074 -->
 
 Use `c64_select_backend` to switch among the available backends without restarting. Include the target in each prompt when switching, for example `u2: list drives` or `c64u: run this PRG`. The `c64://platform/status` resource shows which backend is active and which are available.
 
 ### VICE setup
 
-C64 Bridge reuses a running Binary Monitor at the configured endpoint if one is available. For a local endpoint, it can launch VICE itself. The default Binary Monitor address is `127.0.0.1:6502`. VICE starts or connects on first use by default. Set `VICE_PREWARM=1` to do that in the background during startup.
+C64 Bridge reuses a running Binary Monitor at the configured endpoint if one is available. For a local endpoint, it can launch VICE itself. The default Binary Monitor address is `127.0.0.1:6502`. <!-- A:TOOL-075 -->
+VICE starts or connects on first use by default. <!-- A:TOOL-003 --> Set `VICE_PREWARM=1` to do that in the background during startup.
 
 For managed launches, the bridge looks for `x64sc` or `x64` and tries to discover the resource directory.
 
@@ -256,49 +259,56 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | Window mode | Environment settings |
 | --- | --- |
 | Desktop window | `VICE_VISIBLE=true`. Warp defaults to off. |
-| Minimized desktop window | `VICE_VISIBLE=true` and `VICE_ARGS=-minimized`. Restore the window whenever you want to inspect it. |
-| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch uses Xvfb when available. Warp defaults to on. |
+| Minimized desktop window | `VICE_VISIBLE=true` and `VICE_ARGS=-minimized`. Restore the window whenever you want to inspect it. | <!-- A:TOOL-902 -->
+| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). Warp defaults to on. |
 
-`VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and `DISABLE_XVFB=1` disables the Xvfb fallback.
+`VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and takes precedence over `DISABLE_XVFB=1`, which disables the Xvfb launch for `VICE_VISIBLE=false` and the Xvfb fallback when no graphical session exists. <!-- A:TOOL-099 -->
+`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option makes it report the option and exit; read from the VICE 3.10 source). <!-- A:TOOL-899 -->
 
 ### Ultimate firmware support
 
 Read `c64://platform/status` before relying on a native firmware endpoint. The server can probe `machine:input` safely. It can confirm `machine:menu_screen` while the Ultimate menu is visible.
 
-- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware or U64 firmware 3.15+. For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
-- **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware or U64/U2 firmware 3.15+. C64U/U64 `power_cycle` uses this endpoint to verify Tool Menu navigation. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
-- **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2.
+- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware (the first version that has it is not verified) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
+  For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
+- **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware (the first version that has it is not verified) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
+  C64U and Ultimate 64 Elite II `power_cycle` uses this endpoint to verify Tool Menu navigation; the Ultimate 64 Elite (MK1) has no Power Cycle menu item, so the operation stops with an error there. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
+- **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2. <!-- A:TOOL-007 -->
 
 ### Operation and file access
 
 Set `C64BRIDGE_ACCESS` to control which operations a client can call.
 
-- `full` (default) allows every operation.
-- `no-destructive` allows regular writes and blocks destructive operations.
-- `read-only` limits calls to read operations. Unknown values fall back to this mode.
+- `full` (default) allows every operation. <!-- A:TOOL-016 -->
+- `no-destructive` allows regular writes and blocks destructive operations. <!-- A:TOOL-016 -->
+- `read-only` limits calls to read operations. Unknown values fall back to this mode. <!-- A:TOOL-016 -->
 
-The server checks each batch command and checks a background task’s operation when it starts. The active mode appears in `c64://platform/status`.
+The server checks each batch command and checks a background task’s operation when it starts. <!-- A:TOOL-067 -->
+The active mode appears in `c64://platform/status`.
 
-Host paths refer to files on the machine running C64 Bridge. Tools can use the server working directory (except the home or filesystem root), `~/.c64bridge`, the configured state directory, and the system temporary directory.
+Host paths refer to files on the machine running C64 Bridge. Tools can use the server working directory (except the home or filesystem root), `~/.c64bridge`, the configured state directory, and the system temporary directory. <!-- A:TOOL-011 -->
 
-- Most reads are capped at 16 MiB, with 64 MiB for disk images.
-- The server resolves symlinks, blocks hidden path components by default, and protects internal configuration and state files.
-- Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. [Hardening behavior](doc/hardening-behavior.md)
+- Most reads are capped at 16 MiB, with 64 MiB for disk images. <!-- A:TOOL-079 -->
+- The server resolves symlinks, blocks hidden path components by default, and protects internal configuration and state files. <!-- A:TOOL-013 -->
+- Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
-After `poweroff` on C64U/U64, restore power at the outlet. The machine starts automatically only if its power-restoration setting allows it.
+After `poweroff` on C64U/U64, the machine returns through the power button; on the Ultimate 64 Elite II also through a Wi-Fi magic packet when `Wake On Wi-Fi` is `Enabled` (source-based, not verified on the C64U); or at the outlet, where restoring power starts the C64U only when `Power On After Power Loss` is `On`. <!-- A:TOOL-069 -->
+The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
+The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
 
 ## Protocol support, skills and tasks
 
-The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on stdio and on the stateless HTTP transport. Each request is served according to the protocol version it carries. Pre-2026 clients receive the same tools, resources and results as before.
+The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on stdio and on the stateless HTTP transport. <!-- A:TOOL-080 --> Each request is served according to the protocol version it carries. Pre-2026 clients receive the same tools, resources and results as before.
 
-**Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them.
+**Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
 
-**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`) or `c64_program` (`batch_run`, `bundle_run`) that does not finish within one second can run as a task.
+**Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
 
-- With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them.
-- Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` to collect the result.
+- With native Tasks support (the `io.modelcontextprotocol/tasks` extension, which a client declares on each request), the server returns a task handle and the client polls `tasks/get` or cancels with `tasks/cancel`. <!-- A:TOOL-065 -->
+  Claude Code documents MCP 2026-07-28 and tasks; Codex CLI and VS Code Copilot do not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
+- Any client can use the fallback: `c64_system` `start_task` with `operation: "c64_memory.wait_until"` (or another allowlisted `tool.op`) and `arguments`, then `task_result` with `waitMs` (0-60000) to collect the result. <!-- A:TOOL-066 -->
 
-Tasks are held in memory only. They are not resumed after a restart. See [hardening behavior](doc/hardening-behavior.md).
+Native task handles are held in memory only and are not resumed after a restart. Every task started with `start_task`, whether interval or allowlisted one-shot, is recorded in `tasks.json`; one that was working at a restart is marked cancelled. <!-- A:TOOL-084 --> See [hardening behavior](doc/hardening-behavior.md).
 
 **Waiting for a condition.** `c64_memory` `wait_until` waits for a memory value, a screen text change or a VICE checkpoint, with a mandatory `timeoutMs`. Use it instead of polling `read` in a loop.
 
@@ -306,9 +316,9 @@ Tasks are held in memory only. They are not resumed after a restart. See [harden
 
 Use the optional loopback HTTP transport for manual inspection. Start it with `npx -y c64bridge@latest --http 3000` or `npm start -- --http 3000` from a checkout.
 
-The default HTTP port is 3000, and the bridge listens on `127.0.0.1` with loopback-only Host and Origin checks.
+The default HTTP port is 3000, and the bridge listens on `127.0.0.1` with loopback-only Host and Origin checks. <!-- A:TOOL-017 -->
 
-Set `C64BRIDGE_HTTP_TOKEN` and send `Authorization: Bearer <token>` to require authentication. Without a token, local processes that can reach the port can call the tools allowed by the access mode.
+Set `C64BRIDGE_HTTP_TOKEN` and send `Authorization: Bearer <token>` to require authentication. Without a token, local processes that can reach the port can call the tools allowed by the access mode. <!-- A:TOOL-017 -->
 
 Send MCP JSON-RPC requests to `/mcp`. Pass the operation as `params.arguments.op` in a `tools/call` request. Responses arrive as server-sent events.
 
@@ -319,11 +329,11 @@ curl -s http://127.0.0.1:3000/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"c64_memory","arguments":{"op":"read_screen"}}}'
 ```
 
-To discover tools, send `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` with the same headers. Set `C64BRIDGE_VERBOSE_SCHEMA=1` to include the full per-operation schemas.
+To discover tools, send `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` with the same headers. Set `C64BRIDGE_VERBOSE_SCHEMA=1` to include the full per-operation schemas. <!-- A:TOOL-019 -->
 
 ## Build and test
 
-From a checkout with Bun 1.3 or later, use the build wrapper to install dependencies, compile, and run the test suite.
+From a checkout with Bun 1.3 or later <!-- A:TOOL-086 -->, use the build wrapper to install dependencies, compile, and run the test suite.
 
 ```bash
 ./build --skip-tests  # install and build
@@ -400,8 +410,8 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 | `C64BRIDGE_DIAGNOSTICS_KEEP` | 200 | — | Number of diagnostics files kept at startup; files older than 30 days are always removed |
 | `C64BRIDGE_DISABLE_DIAGNOSTICS` | 0 | — | Set to 1 to disable persistent diagnostics logging |
 | `C64BRIDGE_HTTP_TOKEN` |  | — | Bearer token required by the optional HTTP transport (--http) |
-| `C64BRIDGE_POLL_INTERVAL_MS` | 200 | — | Interval between screen polls during program-output validation in normal runtime mode |
-| `C64BRIDGE_POLL_MAX_MS` | 2000 | — | Maximum time to poll for program-output validation before timing out in normal runtime mode |
+| `C64BRIDGE_POLL_INTERVAL_MS` | 200 | — | Interval between screen polls during program-output validation in normal runtime mode (30 under NODE_ENV=test or C64_TEST_TARGET=mock) |
+| `C64BRIDGE_POLL_MAX_MS` | 2000 | — | Maximum time to poll for program-output validation before timing out in normal runtime mode (100 under NODE_ENV=test or C64_TEST_TARGET=mock) |
 | `C64BRIDGE_POLL_STABILIZE_MS` | 100 | — | Extra settle time after a successful poll match before considering output stable |
 | `C64BRIDGE_SKILLS_PAGE_SIZE` | 100 | — | Skills returned per skills/list page (integer, 1 or more) |
 | `C64BRIDGE_STATE_DIR` | ~/.c64bridge | — | Root directory for task state, run artifacts and diagnostics |
@@ -430,25 +440,18 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 | Variable | Default | JSON Config Key | Description |
 | --- | --- | --- | --- |
-| `DISABLE_XVFB` | 0 | — | Set to 1 to disable Xvfb fallback and use the current display only |
+| `DISABLE_XVFB` | 0 | — | Set to 1 to disable the Xvfb launch for VICE_VISIBLE=false and the Xvfb fallback when no graphical session exists; the current display is used only; `FORCE_XVFB=1` still starts Xvfb |
 | `FORCE_XVFB` | 0 | — | Set to 1 to force managed VICE launches to use Xvfb even when a graphical session is detected |
 | `VICE_ARGS` |  | vice.args | Extra command-line arguments forwarded to managed VICE launches, such as -minimized for a visible window that starts iconified |
 | `VICE_BINARY` | x64sc | vice.exe | VICE executable for managed sessions and audio capture. A missing executable at an explicit setting prevents a managed launch |
 | `VICE_DIRECTORY` | auto-detect | vice.directory | Override the VICE resource directory used for ROM and UI asset discovery; automatic search is used only when this override is missing or invalid |
+| `VICE_HEADLESS` | 0 | — | Set to 1 to skip Xvfb and pass no extra option; only for a VICE built with the headless UI (configure --enable-headlessui) |
 | `VICE_HOST` | 127.0.0.1 | vice.host | Override the VICE Binary Monitor host |
 | `VICE_PORT` | 6502 | vice.port | Override the VICE Binary Monitor port |
 | `VICE_PREWARM` | 0 | vice.prewarm | Set to 1 to start/connect VICE in the background during MCP startup; disabled by default so VICE starts lazily on first use |
 | `VICE_VISIBLE` | true | vice.visible | Launch VICE as a desktop window when true; use headless/Xvfb managed launch when false |
 | `VICE_WARP` | false when visible, true when headless | vice.warp | Enable warp mode for managed VICE sessions |
 | `VICE_XVFB_DISPLAY` | :99 | — | Display number to use when managed VICE launches under Xvfb |
-
-#### VICE Audio Capture
-
-| Variable | Default | JSON Config Key | Description |
-| --- | --- | --- | --- |
-| `VICE_LIMIT_CYCLES` | 120000000 | — | Maximum CPU cycles to render when VICE generates audio |
-| `VICE_MODE` | ntsc | — | Default video standard for VICE audio capture (ntsc\|pal) |
-| `VICE_RUN_TIMEOUT_MS` | 10000 | — | Timeout for headless VICE runs in milliseconds |
 
 #### SID Playback
 
@@ -482,7 +485,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **59 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **63 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -591,7 +594,7 @@ PNG screenshots (capture_frame with format png, count defaults to 1) on C64U/U64
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze_motion` | Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. | `sequenceDir` | `sprites`, `scroll`, `detail` | ✅ | ✅ | ✅ |
-| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"` | ✅ |  | ✅ |
+| `capture_frame` | Capture frames; reuses a running stream, else starts one (write). | — | `count=1`, `includePixels=false`, `format`, `encoding="base64"`, `area="canvas"` | ✅ |  | ✅ |
 | `capture_sequence` | Capture frames to numbered PNGs. Task-capable. | `frames`, `outputDir` | `contactSheet`, `gif`, `overwrite` | ✅ |  | ✅ |
 | `compare_frames` | Compare frame with golden image. | `goldenPath` | `framePath`, `capture`, `maskPath`, `tolerance` | ✅ | ✅ | ✅ |
 | `convert_font` | 8x8 glyph image to charset, screen-code order. Offline. | `inputPath`, `outputDir`, `name` | `overwrite`, `background` | ✅ | ✅ | ✅ |
@@ -613,7 +616,7 @@ Cross-platform PETSCII typing plus native Ultimate keyboard and joystick events.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `joystick` | Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up instead of $7E. Prefer port 2 on VICE and test bits 0-4. | `port`, `controls`, `action` | `durationMs=80` | ✅ |  | ✅ |
+| `joystick` | Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up. Prefer port 2 on VICE and test bits 0-4. | `port`, `controls`, `action` | `durationMs=80` | ✅ |  | ✅ |
 | `key` | Press one key one or more times, optionally with a delay. | `key` | `durationMs=0`, `count=1` | ✅ | ✅ | ✅ |
 | `keyboard` | Send physical C64 keyboard matrix events through machine:input (needs firmware support; U64 3.15+). | `inputs`, `transition` | — | ✅ |  |  |
 | `release_all` | Release every key and joystick control injected through machine:input. | — | — | ✅ |  |  |
@@ -744,7 +747,7 @@ Grouped entry point for starting and stopping Ultimate streaming sessions.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `start` | Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). | `stream`, `target` | — | ✅ |  |  |
-| `status` | Report whether a video stream runs on the default multicast group (listens, changes nothing; newest packet older than 200 ms = stopped). | — | `listenMs=500` | ✅ |  |  |
+| `status` | Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). | — | `listenMs=500` | ✅ |  |  |
 | `stop` | Stop an active Ultimate streaming session. | `stream` | — | ✅ |  |  |
 
 #### c64_system
@@ -758,8 +761,8 @@ Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the
 | `menu` | Toggle the Ultimate menu button. | — | — | ✅ | ✅ |  |
 | `pause` | Pause the machine until resumed. | — | — | ✅ | ✅ | ✅ |
 | `performance_report` | Summarize diagnostics spans and tool latencies of the current or latest session. | — | `scope="current"`, `includeTimeline=true`, `maxEntries=25` | ✅ | ✅ | ✅ |
-| `power_cycle` | Return the backend to a fresh state. C64U/U64 Tool Menu verification needs machine:menu_screen (U64 3.15+ or supporting C64U firmware); U2-family reboots through REST. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
-| `poweroff` | Shut down C64U/U64 or quit VICE. U2-family cannot power off. On C64U/U64 power must be restored at the outlet; it starts by itself only if automatic startup on power restoration is enabled. | — | — | ✅ |  | ✅ |
+| `power_cycle` | Return to a fresh state. C64U and Elite II use the Tool Menu (machine:menu_screen); Elite MK1 has no Power Cycle item; U2 reboots via REST. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
+| `poweroff` | Shut down C64U/U64 or quit VICE; not U2. Restart by power button or outlet; outlet power starts it only if "Power On After Power Loss" is On, not Last State (U64-II builds; default Off). | — | — | ✅ |  | ✅ |
 | `read_menu_screen` | Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+). | — | — | ✅ | ✅ |  |
 | `reboot` | Trigger a firmware reboot to recover from faults. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
 | `reset` | Issue a soft reset without cutting power. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
@@ -771,7 +774,7 @@ Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the
 
 #### c64_test
 
-Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.
+Test scenarios; mode: auto|exact|tolerance.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -798,6 +801,7 @@ VICE resources, snapshots.
 
 | Name | Summary |
 | --- | --- |
+| `c64://platform/status` | Active backend, configured backends, access mode and which tools and operations each backend supports. |
 | `c64://guide/index` | Explains how to approach each knowledge bundle and when to consult it. |
 | `c64://guide/bootstrap` | Step-by-step rules for safe automation, verification, and rollback on the C64. |
 | `c64://guide/fast-paths` | Condensed routing guide for one-call demos, backend switching, and when to prefer orchestration over manual tool composition. |
@@ -809,6 +813,9 @@ VICE resources, snapshots.
 | `c64://gamedev/crash-record` | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
 | `c64://gamedev/test-hook` | Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
 | `c64://gamedev/exemplar` | Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>. |
+| `c64://gamedev/genres` | Two tracks per genre (modern Ultimate default, stock C64), 1 MHz timing that turbo keeps, budget terms with formulas, and a router to the genre sections. |
+| `c64://gamedev/genres-action` | Per-genre design of real-time sprite and scroll games with sourced reference games and PAL cycle budgets. |
+| `c64://gamedev/genres-world` | Per-genre design of data-heavy, turn-based, 3D and multiplayer games with sourced reference games and PAL cycle budgets. |
 | `c64://ultimate/hardware` | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
 | `c64://ultimate/uci` | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
 | `c64://ultimate/reu` | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |

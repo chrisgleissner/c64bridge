@@ -15,7 +15,6 @@
     "src/index.ts",
     "src/context.ts",
     "src/mcp-server.ts",
-    "src/viceRunner.ts",
     "src/bootstrap/**",
     "src/rag/externalFetcher.ts",
     "src/rag/discover.ts",

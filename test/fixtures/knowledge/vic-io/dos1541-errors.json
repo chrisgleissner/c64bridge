@@ -1,0 +1,43 @@
+{
+ "rom": {
+  "name": "DOS1541",
+  "sha256": "d1d45afb46fd4e2b48d93ca367b889d75654a3b7acf73044e51f6d880c09369e"
+ },
+ "note": "keys are BCD error numbers; texts as the ROM routine builds them (a token inserts a space before its text)",
+ "messages": {
+  "20": "READ ERROR",
+  "21": "READ ERROR",
+  "22": "READ ERROR",
+  "23": "READ ERROR",
+  "24": "READ ERROR",
+  "25": " WRITE ERROR",
+  "26": " WRITE PROTECT ON",
+  "27": "READ ERROR",
+  "28": " WRITE ERROR",
+  "29": " DISK ID MISMATCH",
+  "30": "SYNTAX ERROR",
+  "31": "SYNTAX ERROR",
+  "32": "SYNTAX ERROR",
+  "33": "SYNTAX ERROR",
+  "34": "SYNTAX ERROR",
+  "39": " FILE NOT FOUND",
+  "50": " RECORD NOT PRESENT",
+  "51": "OVERFLOW IN RECORD",
+  "52": " FILE TOO LARGE",
+  "60": " WRITE FILE OPEN",
+  "61": " FILE NOT OPEN",
+  "62": " FILE NOT FOUND",
+  "63": " FILE EXISTS",
+  "64": " FILE TYPE MISMATCH",
+  "65": "NO BLOCK",
+  "66": "ILLEGAL TRACK OR SECTOR",
+  "67": "ILLEGAL TRACK OR SECTOR",
+  "70": "NO CHANNEL",
+  "71": "DIR ERROR",
+  "72": " DISK FULL",
+  "73": "CBM DOS V2.6 1541",
+  "74": "DRIVE NOT READY",
+  "00": " OK",
+  "01": " FILES SCRATCHED"
+ }
+}

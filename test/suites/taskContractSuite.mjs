@@ -161,6 +161,8 @@ export const SCENARIOS = [
   },
   {
     name: "resource conflict with an exclusive task",
+    // The mock answers a runner PUT for a file it does not hold with 404 "Cannot open file" (C64U 1.2.1).
+    prepare: (server) => { server.mock.state.deviceFiles.push("/x.crt"); },
     request: { tool: "c64_program", args: { op: "batch_run", programs: [{ path: "/x.crt" }], durationMs: 30_000, outputPath: path.join(os.tmpdir(), "c64bridge-contract-out") } },
     whileRunning: async ({ session, handle, results }) => {
       const conflict = await session.call("c64_memory", { op: "write", address: "$C100", bytes: "$01" });

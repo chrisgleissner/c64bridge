@@ -111,6 +111,39 @@
       }
     },
     {
+      "name": "Game Genres",
+      "uri": "c64://gamedev/genres",
+      "description": "Read when the game type is known (arcade, platformer, shooter, racing, RPG, adventure, strategy, 3D, multiplayer and more): what the stock C64 and modern Ultimate tracks change, cycle-budget terms, and which genre section to read.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 8
+      }
+    },
+    {
+      "name": "Game Genres: Action",
+      "uri": "c64://gamedev/genres-action",
+      "description": "Read the section of your genre for a single-screen arcade or maze game, platformer, shoot-'em-up, run-and-gun, beat-'em-up or fighting game, sports, racing or rhythm game: reference games, screen, sprites, collision, data, budget, stock and modern tracks, pitfalls.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 9
+      }
+    },
+    {
+      "name": "Game Genres: Worlds and Systems",
+      "uri": "c64://gamedev/genres-world",
+      "description": "Read the section of your genre for a puzzle, action-adventure or metroidvania, RPG, text or graphic adventure, strategy or simulation, 3D or multiplayer game: reference games, data layout, budget, stock and modern tracks, pitfalls.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 10
+      }
+    },
+    {
       "name": "Ultimate Hardware Features",
       "uri": "c64://ultimate/hardware",
       "description": "Read for modern C64U/Ultimate 64 features (CPU turbo via D031, multiple SIDs, video, config, detection); not applicable to a stock C64.",
@@ -664,7 +697,7 @@
     {
       "name": "Skill: cross-platform-demo",
       "uri": "c64://skills/cross-platform-demo",
-      "description": "Use when the user wants a quick visible greeting or smoke test on VICE and/or C64U with screenshot or text verification.",
+      "description": "Use when the user wants a greeting or smoke test on more than one backend, or with screenshot or text verification, on VICE, C64U or U2.",
       "mimeType": "text/markdown"
     },
     {
@@ -688,7 +721,7 @@
     {
       "name": "Skill: hello-world",
       "uri": "c64://skills/hello-world",
-      "description": "Use when the user asks for the fastest hello-world, greeting or smoke test, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.",
+      "description": "Use when the user asks for a one-line text greeting or smoke test on VICE, without screenshot or verification, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.",
       "mimeType": "text/markdown"
     },
     {

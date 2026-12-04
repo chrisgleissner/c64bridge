@@ -1,5 +1,7 @@
 # VICE Backend Switch 2
 
+> Historical record (2026-03-26); not active guidance.
+
 ## Goal
 
 Make backend switching feel instantaneous in normal LLM-driven use, keep both backends available in one MCP session, and make visible VICE execution match what the MCP server reads programmatically.

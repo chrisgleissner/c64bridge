@@ -1,0 +1,51 @@
+id	method	targets	evidence	checked	note
+MSID-001	physical	u64,u64e2,c64u@1.2.1	src:1541U:software/u64/u64_config.cc:269,416-424 ; legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	10 SIDs measured on C64U 1.2.1 2026-11-13 (legacy, no retained record); 12 with dual-SID chips not verified
+MSID-002	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:416-426	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-003	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:221-229	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-004	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:439-461	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-005	source	u64,u64e2,c64u	src:1541U:software/io/command_interface/control_target.cc:384-482	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-006	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:269,416-424	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-007	reference	u64,u64e2,c64u	ref:U-DOCS:config/multi_sid.rst:56	2026-12-03	
+MSID-008	physical	u64,u64e2,c64u	legacy:2026-11-13 ; src:1541U:software/u64/u64_config.cc:1236-1260	2026-11-13 c64u 1.2.1/1.50	ENV3 identity over ten windows with two ARMSID
+MSID-009	unverified	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:268,1236-1260	2026-12-03	needs two dual-SID chips
+MSID-010	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-011	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-012	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-013	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-014	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:417-424	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-015	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:221-229	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-016	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:269,1254-1260	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-017	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:268,1248-1249	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-018	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-019	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:2489-2548	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-020	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-021	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:1404-1406 ; src:1541U:software/io/c64/c64.h:178-180	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-022	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-023	calc	u64,u64e2,c64u	calc:MSID-021	2026-12-03	the split keeps $D500 decoded for the menu-return writes (MSID-021); the stall clause is MSID-030 (maintainer report, unverified) and is marked with that ID and 'not verified' in the text, so it is not a calc input
+MSID-024	reference	any	ref:6581-DS:register map	2026-12-03	
+MSID-025	design	u64,u64e2,c64u		2026-12-03	recipe of this document
+MSID-026	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:451-452	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-027	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-028	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:295-302,439-461	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-029	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-030	unverified	u64@3.15		2026-12-03	maintainer report for U64 Elite firmware 3.15, no data kept; not reproduced on another build: U64 Elite ea0ec543 (MSID-050, 2026-12-04) and C64U 1.2.1 (MSID-031) show neither effect; no 3.15 device was run
+MSID-031	physical	c64u@1.2.1	hil:knowledge/sid-undecoded-d400 ; issue:266 ; ledger:2026-12-04T17:02:47.073Z	2026-12-04 c64u 1.2.1/1.50	RunStopRestored 2026-12-01 (issue 266) and HIL sid-undecoded-d400 2026-12-03, both layouts; socket SIDs (ARMSID) fitted but Unmapped; SID addressing restored, snapshot diff empty
+MSID-032	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-033	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-034	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-035	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-036	source	u64,u64e2,c64u	src:1541U:software/io/command_interface/control_target.cc:121-560	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-037	source	u64,u64e2,c64u	src:1541U:software/filetypes/filetype_prg.cc:165-188 ; src:1541U:software/filetypes/filetype_crt.cc:72 ; src:1541U:software/filetypes/filetype_tap.cc:246 ; src:1541U:software/filetypes/filetype_d64.cc:118 ; src:1541U:software/filetypes/filetype_g64.cc:87	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-038	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-039	physical	c64u	legacy:2026-11-13 ; src:1541U:software/io/command_interface/control_target.cc:384-482	2026-11-13 c64u 1.2.1/1.50	
+MSID-040	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:283,408-409	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-041	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-042	physical	c64u@1.2.1	legacy:2026-11-30 ; issue:266	2026-11-30 c64u 1.2.1	C64U 1.2.1 and 1.1.0 measured by RunStopRestored; U64 Elite (firmware reported as 3.15a) 2026-11-30; issue 266 holds the C64U measurement; the Ultimate 64 Elite measurement (firmware reported as 3.15a, 2026-11-30) has no retained record, so u64 is not registered; u64e2 not measured
+MSID-043	design	u64,u64e2,c64u		2026-12-03	fallback recommendation
+MSID-044	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-045	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:273,286-288,429-437	2026-12-03	c64u inferred from the 1541U base, not measured
+MSID-046	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-047	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-048	physical	c64u	legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	
+MSID-049	unverified	u64		2026-12-03	split-part ADSR and filter range
+MSID-050	physical	u64@ea0ec543	hil:knowledge/sid-undecoded-d400 ; issue:266 ; ledger:2026-12-04T17:02:42.252Z	2026-12-04 u64 ea0ec543/1.50	HIL sid-undecoded-d400 2026-12-04, both layouts, no stall and no hang; recorded before the case checked MSID-050, so cited as legacy until the case is rerun; sockets Unmapped (whether socket SIDs are fitted was not recorded); firmware 3.15 of MSID-030 is another build

@@ -8,7 +8,7 @@ th_halt  .word $ffff      ; th_tick spins while th_frame == th_halt; $ffff = nev
 th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
 th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
 th_line  .byte 0,0,0      ; at the halt: raster line (low byte, $D011) and $D019
-th_wait  .word 0          ; bound of the raster wait after the halt
+th_wait  .byte 0,0        ; raster wait after the halt: previous $D012, raster wraps left
 th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host sees frame th_frame
          cmp th_halt
          bne th_go
@@ -33,14 +33,17 @@ th_spin  lda th_frame     ; spin until the host writes another th_halt
          lda th_frame+1
          cmp th_halt+1
          beq th_spin
-th_rel   lda #12          ; released: wait at most about three frames
+th_rel   lda $d012        ; released: wait for the raster line of the halt, at most six raster wraps
+         sta th_wait      ; th_wait: previous $D012; th_wait+1: wraps left (two per frame at any CPU speed)
+         lda #6
          sta th_wait+1
-th_sync  dec th_wait      ; wait for the raster line of the halt (bit 8 in $D011 bit 7)
-         bne th_look
+th_sync  lda $d012
+         cmp th_wait
+         sta th_wait
+         bcs th_look      ; not lower than before: no wrap
          dec th_wait+1
-         beq th_go        ; line not seen: go on without the acknowledge
-th_look  lda $d012
-         cmp th_line
+         beq th_go        ; about three frames gone, line not seen: go on without the acknowledge
+th_look  cmp th_line      ; the line of the halt (bit 8 in $D011 bit 7)
          bne th_sync
          lda $d011
          eor th_line+1

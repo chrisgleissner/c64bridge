@@ -20,7 +20,7 @@ wave. Later waves are harder; the difficulty stops rising at wave 6. Joystick in
 
 ## Build and run
 
-The scripts use the `sidwave` and `6502-toolkit` packages that C64 Bridge depends on. In a checkout of this
+The scripts use the `sidwave` and `6502-toolkit` packages that C64 Bridge depends on. In a checkout of this <!-- A:GDEV-690 -->
 repository, with Node.js 24 or later:
 
 ```sh
@@ -43,7 +43,7 @@ The build places the player at `$4000` and writes its symbols for the assembler 
 
 - One raster interrupt per frame calls `sidwave_play`. When the main program has asked for another song, the same
   interrupt calls `sidwave_init` with the song number instead, so the two calls never overlap.
-- The main program starts effects with `lda #sidwave_fx_shot : ldy #$ff : jsr sidwave_sfx`.
+- The main program starts effects with `lda #sidwave_fx_shot : ldy #$ff : jsr sidwave_sfx`. <!-- A:GDEV-697 -->
 - The score lists the voices each effect may use, and the player picks one of them: the lowest-numbered free one.
   Shots, hits, bombs and pickups use the chord voice (2). Explosions and damage use the bass voice (1) or the chord
   voice, the boss alarm the chord or the lead voice, the start sound the lead voice (3), and the final blast any of the
@@ -56,30 +56,30 @@ Measured for the committed score (PAL, one call per frame, 19656 cycles per fram
 
 | Measurement | Cycles per play call |
 | --- | ---: |
-| Average, SIDWave emulator, all songs | 2245 |
-| Worst, SIDWave emulator, music only | 5392 (27 % of a frame) |
-| Worst, SIDWave emulator, with an effect started on every call | 5507 |
-| Static upper bound reported by the compiler | 7729 |
-| Longest call seen in VICE over 191 s of play (CIA 2 timer, includes video DMA) | 5383 |
+| Average, SIDWave emulator, all songs | 2245 | <!-- A:GDEV-691 -->
+| Worst, SIDWave emulator, music only | 5392 (27 % of a frame) | <!-- A:GDEV-691 -->
+| Worst, SIDWave emulator, with an effect started on every call | 5507 | <!-- A:GDEV-691 -->
+| Static upper bound reported by the compiler | 7729 | <!-- A:GDEV-691 -->
+| Longest call seen in VICE over 191 s of play (CIA 2 timer, includes video DMA) | 5383 | <!-- A:GDEV-692 -->
 
-A `sidwave_sfx` call costs at most 395 cycles. The player and the data of all five songs and nine effects take 14 925
+A `sidwave_sfx` call costs at most 395 cycles. The player and the data of all five songs and nine effects take 14 925 <!-- A:GDEV-693 -->
 bytes at `$4000`-`$7A4C`, plus 413 bytes of RAM behind them. The game code and its data take 4746 bytes, and the whole
 PRG is 29 262 bytes.
 
 ## Verification
 
-`verify.mjs` plays 9600 frames (191 s) in VICE 3.10 through the emulated joystick. In the last run:
+`verify.mjs` plays 9600 frames (191 s) in VICE 3.10 through the emulated joystick. In the last run: <!-- A:GDEV-692 -->
 
-- every state was reached (title, wave, warning, boss, boss destroyed, wave cleared, ship destroyed, game over), and a
+- every state was reached (title, wave, warning, boss, boss destroyed, wave cleared, ship destroyed, game over), and a <!-- A:GDEV-692 -->
   second game started from the title;
-- the frame interrupt ran in every frame (a CIA 1 timer started by the script counted as many frames as interrupts);
+- the frame interrupt ran in every frame (a CIA 1 timer started by the script counted as many frames as interrupts); <!-- A:GDEV-692 -->
   the main loop took longer than one frame 3 times;
-- the sound recording was audible in every state (-26 to -20 dBFS RMS) with no clipped sample;
-- in a second run with silent songs, the game requested all nine effects, and for each effect the median level in the
+- the sound recording was audible in every state (-26 to -20 dBFS RMS) with no clipped sample; <!-- A:GDEV-692 -->
+- in a second run with silent songs, the game requested all nine effects, and for each effect the median level in the <!-- A:GDEV-692 -->
   100 ms after a request was above -40 dBFS (the quietest, the start sound, -38 dBFS).
 
 The script's player dodges and shoots without pause, which is not how a person plays. The difficulty has not been
-tested with people. The game is written for PAL. `verify.mjs` runs in VICE only. On an Ultimate 64 Elite (firmware 3.15a,
+tested with people. The game is written for PAL. `verify.mjs` runs in VICE only. On an Ultimate 64 Elite (firmware reported as 3.15a, <!-- A:GDEV-694 -->
 2026-11-27) the title screen, the title song and the start of a game by injected joystick fire were checked by reading
 memory; the game was not played further, its sound effects were not checked and nobody listened to it.
 
@@ -87,21 +87,21 @@ memory; the game was not played further, its sound effects were not checked and 
 
 | Song | Title | Style |
 | ---: | --- | --- |
-| 0 | Deep Field | Atmospheric, 94 BPM, E minor: filtered bass swells, broken chords, a singing lead; three eight-bar parts |
-| 1 | Pulse Guard | Driving, 150 BPM, A minor: bass and drums on one voice, chord arpeggios, theme, variation, bridge, break |
-| 2 | Iron Moth | Boss fight, 7/8 at 150 BPM, E Phrygian: saw bass riff, drum break, sixteenth-note variation |
-| 3, 4 | jingles | Wave cleared, game over |
+| 0 | Deep Field | Atmospheric, 94 BPM, E minor: filtered bass swells, broken chords, a singing lead; three eight-bar parts | <!-- A:GDEV-695 -->
+| 1 | Pulse Guard | Driving, 150 BPM, A minor: bass and drums on one voice, chord arpeggios, theme, variation, bridge, break | <!-- A:GDEV-695 -->
+| 2 | Iron Moth | Boss fight, 7/8 at 150 BPM, E Phrygian: saw bass riff, drum break, sixteenth-note variation | <!-- A:GDEV-695 -->
+| 3, 4 | jingles | Wave cleared, game over | <!-- A:GDEV-695 -->
 
 ## Conversion demo
 
 `convert/harbour_lights.mid` (flute, plucked bass arpeggio, drums) and `convert/tin_robot.mod` (four channels) are
 original pieces written by `convert/make-sources.mjs`. `render.mjs` converts both with `sidwave convert` and renders
-the source and the result. Every conversion reports what it lost:
+the source and the result. Every conversion reports what it lost (these losses were not re-run for this documentation: not verified):
 
 | Source | Reported by `sidwave convert` |
 | --- | --- |
-| MIDI | 1 drum hit dropped (a simultaneous hit has priority); drum velocity is not imported |
-| MOD | channel 4 (72 notes) dropped because one SID has three voices; 52 set-volume effects approximated; samples replaced by SID waveforms and envelopes |
+| MIDI | 1 drum hit dropped (a simultaneous hit has priority); drum velocity is not imported (not verified) | <!-- A:GDEV-696 -->
+| MOD | channel 4 (72 notes) dropped because one SID has three voices; 52 set-volume effects approximated; samples replaced by SID waveforms and envelopes (not verified) | <!-- A:GDEV-696 -->
 
 ## Licence
 

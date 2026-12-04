@@ -107,7 +107,7 @@
         "number",
         "null"
       ],
-      "description": "Override capture duration in seconds. Limits depend on op.",
+      "description": "Override capture duration in seconds (0.5 - 30). Limits depend on op.",
       "minimum": 0.5,
       "maximum": 600
     },
@@ -262,7 +262,7 @@
     },
     "path": {
       "type": "string",
-      "description": "File path (host or Ultimate).",
+      "description": "File path on the Ultimate.",
       "minLength": 1
     },
     "songnr": {

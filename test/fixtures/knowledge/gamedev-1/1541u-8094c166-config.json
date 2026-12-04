@@ -1,0 +1,77 @@
+{
+ "source": "1541U 8094c1661e492b82603607576c771bbf354ca039 (sources.md)",
+ "u64/u64_config.cc": [
+  "278: static const char *color_sel[] = { \"PAL\", \"NTSC\", \"PAL-60\", \"NTSC-50\", \"PAL-60/L\", \"NTSC-50/L\" };",
+  "324: static const char *speeds_u64[]   = { \" 1\", \" 2\", \" 3\", \" 4\", \" 5\", \" 6\", \" 8\", \"10\", \"12\", \"14\", \"16\", \"20\", \"24\", \"32\", \"40\", \"48\" };",
+  "325: static const char *speeds_u64ii[] = { \" 1\", \" 2\", \" 3\", \" 4\", \" 6\", \" 8\", \"10\", \"12\", \"14\", \"16\", \"20\", \"24\", \"32\", \"40\", \"48\", \"64\" };",
+  "328: static const char *speed_regs[] = { \"Off\", \"Manual\", \"U64 Turbo Registers\", \"TurboEnable Bit\", \"a\", \"b\" };",
+  "351: { CFG_SYSTEM_MODE,          CFG_TYPE_ENUM, \"System Mode\",                  \"%s\", color_sel,    0,  5, 1 },",
+  "390: { CFG_SPEED_REGS,           CFG_TYPE_ENUM, \"Turbo Control\",                \"%s\", speed_regs,   0,  3, 0 },",
+  "392: { CFG_SPEED_PREF,           CFG_TYPE_ENUM, \"CPU Speed\",                \"%s MHz\", speeds_u64ii, 0, 15, 0 },",
+  "394: { CFG_SPEED_PREF,           CFG_TYPE_ENUM, \"CPU Speed\",                \"%s MHz\", speeds_u64,   0, 15, 0 },",
+  "484: register_store(STORE_PAGE_ID, \"Audio Mixer\", u64_mixer_cfg);",
+  "506: register_store(STORE_PAGE_ID+1, \"Speaker Mixer\", u64_speaker_mixer_cfg);",
+  "527: register_store(STORE_PAGE_ID, \"SID Sockets Configuration\", u64_sid_detection_cfg);",
+  "828: register_store(STORE_PAGE_ID, \"UltiSID Configuration\", u64_ultisid_cfg);",
+  "857: register_store(STORE_PAGE_ID, \"SID Addressing\", u64_sid_addressing_cfg);",
+  "910: register_store(STORE_PAGE_ID, \"U64 Specific Settings\", def);",
+  "948: cfg->set_alt_name(\"C64U Specific Settings\");"
+ ],
+ "io/c64/c64.cc": [
+  "137: static const char *reu_size[] = { \"128 KB\", \"256 KB\", \"512 KB\", \"1 MB\", \"2 MB\", \"4 MB\", \"8 MB\", \"16 MB\" };",
+  "147: static const char *en_dis_geo[] = { \"Disabled\", \"Enabled\", \"GeoRAM Mode\" };",
+  "167: { CFG_C64_REU_EN,   CFG_TYPE_ENUM,   \"RAM Expansion Unit\",           \"%s\", en_dis_geo, 0,  2, 0 },",
+  "168: { CFG_C64_REU_SIZE, CFG_TYPE_ENUM,   \"REU Size\",                     \"%s\", reu_size,   0,  7, 4 },",
+  "169: { CFG_C64_REU_PRE,  CFG_TYPE_ENUM,   \"REU Preload\",                  \"%s\", en_dis,     0,  1, 0 },",
+  "170: { CFG_C64_REU_IMG,  CFG_TYPE_STRING, \"REU Preload Image\",            \"%s\", NULL,       0, 31, (int)\"/Usb0/preload.reu\" },",
+  "171: { CFG_C64_REU_OFFS, CFG_TYPE_ENUM,   \"REU Preload Offset\",           \"%s\", reu_offset, 0,  8, 0 },"
+ ],
+ "sidecar callsites": {
+  "filetypes/filetype_prg.cc": [
+   "165: SubsysResultCode_e ret = ConfigIO :: S_load_associated_config(cmd);",
+   "167: ret = ConfigIO :: S_load_associated_config_usr(cmd);",
+   "188: if (ConfigIO :: S_load_associated_config(c64_command) == SSRET_CANNOT_OPEN_FILE) {",
+   "189: ConfigIO :: S_load_associated_config_usr(c64_command);"
+  ],
+  "filetypes/filetype_crt.cc": [
+   "72: ConfigIO :: S_load_associated_config(cmd);"
+  ],
+  "filetypes/filetype_tap.cc": [
+   "246: ConfigIO :: S_load_associated_config(cmd);"
+  ],
+  "filetypes/filetype_d64.cc": [
+   "118: ConfigIO :: S_load_associated_config(cmd);"
+  ],
+  "filetypes/filetype_g64.cc": [
+   "87: ConfigIO :: S_load_associated_config(cmd);"
+  ]
+ },
+ "userinterface/configio.cc": [
+  "276: if ((line[0] == '#') || (line[0] == ';')) {",
+  "436: SubsysResultCode_e ConfigIO :: S_load_and_effectuate(SubsysCommand *cmd)",
+  "480: SubsysResultCode_e ConfigIO :: S_load_associated_config(SubsysCommand *cmd)",
+  "488: SubsysResultCode_e res = S_load_and_effectuate(temp);",
+  "494: SubsysResultCode_e ConfigIO :: S_load_associated_config_usr(SubsysCommand *cmd)",
+  "502: SubsysResultCode_e res = S_load_and_effectuate(temp);"
+ ],
+ "io/command_interface/control_target.cc": [
+  "35: static Message c_status_cannot_open_config  = { 26, true, (uint8_t *)\"88,CANNOT OPEN CONFIG FILE\" };",
+  "36: static Message c_status_config_had_errors   = { 25, true, (uint8_t *)\"89,CONFIG FILE HAD ERRORS\" };",
+  "514: case CTRL_CMD_LOAD_CONFIG: {",
+  "576: *status = &c_status_cannot_open_config;",
+  "612: *status = ok ? &c_status_ok : &c_status_config_had_errors;"
+ ],
+ "io/c64/reu_preloader.cc": [
+  "12: static const uint32_t reu_sizes[] = { 0x20000, 0x40000, 0x80000, 0x100000, 0x200000, 0x400000, 0x800000, 0x1000000 };",
+  "20: if (cfg->get_value(CFG_C64_REU_PRE)) {",
+  "23: path->cd(cfg->get_string(CFG_C64_REU_IMG));",
+  "90: const char *fullpath = cfg->get_string(CFG_C64_REU_IMG);",
+  "101: if (cfg->get_value(CFG_C64_REU_OFFS)) {",
+  "102: offset = reu_sizes[cfg->get_value(CFG_C64_REU_OFFS) - 1]; // 1 = 128K, so we need to shift by one",
+  "106: uint32_t size = reu_sizes[cfg->get_value(CFG_C64_REU_SIZE)];",
+  "132: if (cfg->get_value(CFG_C64_REU_OFFS)) {",
+  "133: offset = reu_sizes[cfg->get_value(CFG_C64_REU_OFFS) - 1]; // 1 = 128K, so we need to shift by one",
+  "137: uint32_t size = reu_sizes[cfg->get_value(CFG_C64_REU_SIZE)];",
+  "146: const char *fullpath = cfg->get_string(CFG_C64_REU_IMG);"
+ ]
+}

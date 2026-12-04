@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { EmbeddingIndexFile, EmbeddingRecord, RagLanguage } from "./types.js";
 import fsSync from "node:fs";
 import { EmbeddingModel } from "./embeddings.js";
+import { stripAssertionMarkers } from "../assertionMarkers.js";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ASSET_ROOT = process.env.C64BRIDGE_ASSET_ROOT ? path.resolve(process.env.C64BRIDGE_ASSET_ROOT) : PACKAGE_ROOT;
@@ -47,11 +48,20 @@ const DEVELOPER_ONLY_FILES = new Set([
   "doc/hardening-behavior.md",
 ]);
 
+// Historical records outside doc/plans and doc/reviews (disposition historical in doc/knowledge/inventory.tsv): dated
+// notes that are not active guidance. knowledge:check fails while the index holds a chunk of a historical file.
+const HISTORICAL_FILES = new Set([
+  "doc/sidwave-1.3-handover.md",
+]);
+
 function isDeveloperOnlyFile(file: string): boolean {
   const relative = path.relative(ASSET_ROOT, path.resolve(file)).split(path.sep).join("/");
   return DEVELOPER_ONLY_FILES.has(relative) ||
+    HISTORICAL_FILES.has(relative) ||
     relative.startsWith(".github/skills/pr-converge/") ||
-    relative.startsWith("doc/audit/");
+    relative.startsWith("doc/audit/") ||
+    // Rules and registers of the knowledge conformance process, not C64 reference material.
+    relative.startsWith("doc/knowledge/");
 }
 
 function shouldExcludeDocFile(file: string): boolean {
@@ -73,6 +83,25 @@ function isCuratedDataDoc(file: string): boolean {
     return false;
   }
   return ![...DATA_DOC_EXCLUDE_DIRS].some((dir) => relative === dir || relative.startsWith(`${dir}/`));
+}
+
+/**
+ * Whether the default index build (buildAllIndexes without docFiles and without RAG_DOC_FILES) includes the Markdown
+ * file `file` (absolute, or relative to the asset root): doc/** except plans and reviews, curated data/** documents,
+ * Markdown in data/assembly/examples, the bootstrap and chat context files and the .github/prompts/*.prompt.md files, minus developer-only and historical files.
+ * knowledge:check compares this selection with the committed index, so a new document that the index lacks is found.
+ */
+export function isIndexedMarkdownFile(file: string): boolean {
+  const absolute = path.resolve(ASSET_ROOT, file);
+  if (path.extname(absolute).toLowerCase() !== ".md" || isDeveloperOnlyFile(absolute)) return false;
+  const inDoc = toPosixRelative(DOC_ROOT, absolute);
+  if (!inDoc.startsWith("..") && !path.isAbsolute(inDoc)) return !shouldExcludeDocFile(absolute);
+  if (isCuratedDataDoc(absolute)) return true;
+  // Example directories are indexed with their source files (ASM_EXTS includes .md).
+  const inAsm = toPosixRelative(ASM_DIR, absolute);
+  if (!inAsm.startsWith("..") && !path.isAbsolute(inAsm)) return true;
+  if (absolute === path.resolve(BOOTSTRAP_PATH) || absolute === path.resolve(CHAT_PATH)) return true;
+  return path.dirname(absolute) === path.resolve(PROMPTS_DIR) && absolute.endsWith(".prompt.md");
 }
 
 function resolveEmbeddingsDir(override?: string): string {
@@ -674,6 +703,8 @@ export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basic
     let text: string;
     try {
       text = await loadText(source.file);
+      // Assertion markers are audit metadata, stripped from every served Markdown text (src/assertionMarkers.ts).
+      if (path.extname(source.file).toLowerCase() === ".md") text = stripAssertionMarkers(text);
     } catch {
       continue;
     }
@@ -698,7 +729,7 @@ export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basic
       absoluteFile.startsWith(SIDWAVE_EXAMPLES_DIR + path.sep);
 
     if (isDocFile) {
-      const chunks = chunkMarkdownSections(text, source.file);
+      const chunks = chunkMarkdownSections(stripAssertionMarkers(text), source.file);
       for (const chunk of chunks) {
         const analysis = analyzeText(chunk.text);
         const category = decideCategory(analysis, path.extname(source.file), source.root);

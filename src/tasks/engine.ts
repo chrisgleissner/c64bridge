@@ -38,6 +38,16 @@ export class WorkingTaskLimitError extends ToolExecutionError {
 }
 export const MAX_FINISHED_CALL_TASKS = 64;
 export const DEFAULT_TASK_TTL_MS = 600_000;
+/** Environment variable that sets the retention of every finished call task (native and start_task). */
+export const TASK_TTL_ENV = "C64BRIDGE_TASK_TTL_MS";
+
+/** The retention from C64BRIDGE_TASK_TTL_MS (integer 0..86400000), or undefined when unset or invalid. */
+export function taskTtlFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env[TASK_TTL_ENV]?.trim();
+  if (raw === undefined || raw === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 && value <= 86_400_000 ? value : undefined;
+}
 export const DEFAULT_POLL_INTERVAL_MS = 1_000;
 export const DEFAULT_INLINE_MS = 1_000;
 export const MAX_INLINE_MS = 600_000;
@@ -294,7 +304,7 @@ export async function submitCall(spec: CallSpec): Promise<CallTask> {
   if (!entry) {
     throw new ToolExecutionError(`${key} is not an operation that can run as a background task`, { code: "task_not_allowed" });
   }
-  const ttlMs = checkOptionalInt(spec.ttlMs, "ttlMs", 0, 86_400_000) ?? DEFAULT_TASK_TTL_MS;
+  const ttlMs = checkOptionalInt(spec.ttlMs, "ttlMs", 0, 86_400_000) ?? taskTtlFromEnv() ?? DEFAULT_TASK_TTL_MS;
   const pollIntervalMs = checkOptionalInt(spec.pollIntervalMs, "pollIntervalMs", 1, 3_600_000) ?? DEFAULT_POLL_INTERVAL_MS;
   const client = spec.ctx.client;
   const backendId = spec.backendId ?? await resolveBackendId(client);

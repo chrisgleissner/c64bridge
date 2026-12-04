@@ -1,0 +1,188 @@
+{
+ "schema": 1,
+ "generator": "test/fixtures/knowledge/vic-io/extract-vice-palette.mjs",
+ "source": "VICE 3.10 (registered as VICE in doc/knowledge/sources.md)",
+ "files": {
+  "src/viciisc/vicii-color.c": "f880c95f5e074e0810c3cec16543c8a5983acdfa339d7e67b12b083b00b8b28c",
+  "src/video/video-resources.c": "30bbde8d89a96d0b04fa6482b40e634d755ebccb8596c313b80223b8c33b98b4"
+ },
+ "colorTableDefines": {
+  "PEPTO_COLORS": false,
+  "COLODORE_COLORS": false,
+  "TOBIAS_COLORS": true
+ },
+ "externalPaletteFactoryValue": 0,
+ "paletteByModel": {
+  "6567": "vicii_palette_6569r5",
+  "6569": "vicii_palette_6569r5",
+  "6572": "vicii_palette_6569r5",
+  "8562": "vicii_palette_8565r2",
+  "8565": "vicii_palette_8565r2",
+  "6567R56A": "vicii_palette_6569r1",
+  "6569R1": "vicii_palette_6569r1"
+ },
+ "luma6569r5": [
+  {
+   "colour": 0,
+   "name": "Black",
+   "luma": 0
+  },
+  {
+   "colour": 1,
+   "name": "White",
+   "luma": 1
+  },
+  {
+   "colour": 2,
+   "name": "Red",
+   "luma": 0.306
+  },
+  {
+   "colour": 3,
+   "name": "Cyan",
+   "luma": 0.639
+  },
+  {
+   "colour": 4,
+   "name": "Purple",
+   "luma": 0.363
+  },
+  {
+   "colour": 5,
+   "name": "Green",
+   "luma": 0.5
+  },
+  {
+   "colour": 6,
+   "name": "Blue",
+   "luma": 0.237
+  },
+  {
+   "colour": 7,
+   "name": "Yellow",
+   "luma": 0.763
+  },
+  {
+   "colour": 8,
+   "name": "Orange",
+   "luma": 0.363
+  },
+  {
+   "colour": 9,
+   "name": "Brown",
+   "luma": 0.237
+  },
+  {
+   "colour": 10,
+   "name": "Light Red",
+   "luma": 0.5
+  },
+  {
+   "colour": 11,
+   "name": "Dark Grey",
+   "luma": 0.306
+  },
+  {
+   "colour": 12,
+   "name": "Medium Grey",
+   "luma": 0.461
+  },
+  {
+   "colour": 13,
+   "name": "Light Green",
+   "luma": 0.763
+  },
+  {
+   "colour": 14,
+   "name": "Light Blue",
+   "luma": 0.461
+  },
+  {
+   "colour": 15,
+   "name": "Light Grey",
+   "luma": 0.639
+  }
+ ],
+ "luma6569r1": [
+  {
+   "colour": 0,
+   "name": "Black",
+   "luma": 0
+  },
+  {
+   "colour": 1,
+   "name": "White",
+   "luma": 1
+  },
+  {
+   "colour": 2,
+   "name": "Red",
+   "luma": 0.237
+  },
+  {
+   "colour": 3,
+   "name": "Cyan",
+   "luma": 0.763
+  },
+  {
+   "colour": 4,
+   "name": "Purple",
+   "luma": 0.5
+  },
+  {
+   "colour": 5,
+   "name": "Green",
+   "luma": 0.5
+  },
+  {
+   "colour": 6,
+   "name": "Blue",
+   "luma": 0.237
+  },
+  {
+   "colour": 7,
+   "name": "Yellow",
+   "luma": 0.763
+  },
+  {
+   "colour": 8,
+   "name": "Orange",
+   "luma": 0.5
+  },
+  {
+   "colour": 9,
+   "name": "Brown",
+   "luma": 0.237
+  },
+  {
+   "colour": 10,
+   "name": "Light Red",
+   "luma": 0.5
+  },
+  {
+   "colour": 11,
+   "name": "Dark Grey",
+   "luma": 0.237
+  },
+  {
+   "colour": 12,
+   "name": "Medium Grey",
+   "luma": 0.5
+  },
+  {
+   "colour": 13,
+   "name": "Light Green",
+   "luma": 0.763
+  },
+  {
+   "colour": 14,
+   "name": "Light Blue",
+   "luma": 0.5
+  },
+  {
+   "colour": 15,
+   "name": "Light Grey",
+   "luma": 0.763
+  }
+ ]
+}

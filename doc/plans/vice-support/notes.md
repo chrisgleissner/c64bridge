@@ -1,5 +1,7 @@
 # Vice Support — Working Notes
 
+> Historical record (2025-11-01); not active guidance.
+
 These notes summarize the current state of VICE support in the MCP server, gaps vs. C64U REST, and design constraints for a robust Binary Monitor (BM) integration.
 
 ## Current State (as of this branch)

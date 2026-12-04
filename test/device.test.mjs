@@ -624,6 +624,8 @@ test("device: createFacade with config file", async (t) => {
 
   await t.test("c64u facade operations stay covered behind networkPassword", async () => {
     const mock = await startMockC64Server({ networkPassword: "open-sesame" });
+    // The firmware runners answer 404 "Cannot open file" for a file that is not on the device.
+    mock.state.deviceFiles.push("/tmp/test.sid", "/tmp/test.mod");
     t.after(async () => {
       await mock.close();
     });

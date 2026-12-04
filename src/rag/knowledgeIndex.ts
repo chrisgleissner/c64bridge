@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CANONICAL_KNOWLEDGE_RESOURCE_URIS, PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./resourceUris.js";
+import { stripAssertionMarkers } from "../assertionMarkers.js";
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -70,13 +71,14 @@ export function generateCharsetQuickref(): string {
 
   markdown += "\n## Usage Notes\n\n";
   markdown += "- **Screen Code**: Value used in screen memory ($0400-$07E7)\n";
-  markdown += "- **PETSCII Code**: Value used in BASIC strings and CHR$() function\n";
+  markdown += "- **PETSCII Code**: Value used in BASIC strings and CHR$() function. For screen codes $80-$FF it is the code that gives that screen code with reverse video on (CHR$(18))\n";
+  markdown += "- **Char**: Glyph of the upper case/graphics set (set 1, the power-up set); the lower/upper case set (set 2) shows other glyphs for the same screen codes\n";
   markdown += "- **Keyboard**: Key combination to type the character\n";
   markdown += "\n## Common Patterns\n\n";
-  markdown += "- Uppercase letters: PETSCII $41-$5A (A-Z)\n";
-  markdown += "- Lowercase letters: PETSCII $61-$7A (a-z) in graphics mode\n";
-  markdown += "- Digits: PETSCII $30-$39 (0-9)\n";
-  markdown += "- Graphics characters: Screen codes $60-$7F and $E0-$FF\n";
+  markdown += "- Upper case/graphics set (set 1): PETSCII $41-$5A print A-Z, PETSCII $61-$7A and $C1-$DA print graphics\n";
+  markdown += "- Lower/upper case set (set 2): PETSCII $41-$5A print a-z, PETSCII $61-$7A and $C1-$DA print A-Z\n";
+  markdown += "- Digits: PETSCII $30-$39 (0-9) in both sets\n";
+  markdown += "- Graphics characters of set 1: screen codes $40-$7F and $C0-$FF\n";
   
   charsetQuickrefCache = markdown;
   return markdown;
@@ -269,6 +271,42 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tools: ["c64_project", "c64_test", "c64_debug", "c64_sound"],
         relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.testHook, RESOURCE_URIS.gamedev.crashRecord],
         tags: ["game", "example", "raster", "scenario"],
+      },
+      {
+        uri: RESOURCE_URIS.gamedev.genres,
+        name: "Game Genres",
+        description: "Read when the game type is known (arcade, platformer, shooter, racing, RPG, adventure, strategy, 3D, multiplayer and more): what the stock C64 and modern Ultimate tracks change, cycle-budget terms, and which genre section to read.",
+        relativePath: "data/gamedev/genres.md",
+        priority: "reference",
+        summary: "Two tracks per genre (modern Ultimate default, stock C64), 1 MHz timing that turbo keeps, budget terms with formulas, and a router to the genre sections.",
+        prompts: ["game-development"],
+        tools: ["c64_program", "c64_debug"],
+        relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.genresAction, RESOURCE_URIS.gamedev.genresWorld, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.gamedev.techniques],
+        tags: ["game", "genre", "budget", "modern", "authentic"],
+      },
+      {
+        uri: RESOURCE_URIS.gamedev.genresAction,
+        name: "Game Genres: Action",
+        description: "Read the section of your genre for a single-screen arcade or maze game, platformer, shoot-'em-up, run-and-gun, beat-'em-up or fighting game, sports, racing or rhythm game: reference games, screen, sprites, collision, data, budget, stock and modern tracks, pitfalls.",
+        relativePath: "data/gamedev/genres-action.md",
+        priority: "reference",
+        summary: "Per-genre design of real-time sprite and scroll games with sourced reference games and PAL cycle budgets.",
+        prompts: ["game-development"],
+        tools: ["c64_program", "c64_debug"],
+        relatedResources: [RESOURCE_URIS.gamedev.genres, RESOURCE_URIS.gamedev.techniques, RESOURCE_URIS.gamedev.architecture],
+        tags: ["game", "genre", "platformer", "shooter", "racing"],
+      },
+      {
+        uri: RESOURCE_URIS.gamedev.genresWorld,
+        name: "Game Genres: Worlds and Systems",
+        description: "Read the section of your genre for a puzzle, action-adventure or metroidvania, RPG, text or graphic adventure, strategy or simulation, 3D or multiplayer game: reference games, data layout, budget, stock and modern tracks, pitfalls.",
+        relativePath: "data/gamedev/genres-world.md",
+        priority: "reference",
+        summary: "Per-genre design of data-heavy, turn-based, 3D and multiplayer games with sourced reference games and PAL cycle budgets.",
+        prompts: ["game-development"],
+        tools: ["c64_program", "c64_debug"],
+        relatedResources: [RESOURCE_URIS.gamedev.genres, RESOURCE_URIS.gamedev.architecture, RESOURCE_URIS.ultimate.reu, RESOURCE_URIS.ultimate.networking],
+        tags: ["game", "genre", "rpg", "adventure", "multiplayer"],
       },
     ],
   },
@@ -1002,7 +1040,7 @@ export function readKnowledgeResource(
   }
 
   const fullPath = join(projectRoot, resource.relativePath);
-  const text = readFileSync(fullPath, "utf-8");
+  const text = stripAssertionMarkers(readFileSync(fullPath, "utf-8"));
 
   return {
     uri,

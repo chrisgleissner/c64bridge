@@ -1,0 +1,609 @@
+{
+  "source": "VICE",
+  "viceVersion": "3.10",
+  "file": "src/monitor/monitor_binary.c",
+  "sha256": "c70aa68399b1d31ff6dcb882e069ecf297a98b622f0d40784384a7533f2b0c4f",
+  "lines": 2168,
+  "note": "Extracted by test/fixtures/knowledge/vice/viceMonitorSource.mjs from the VICE 3.10 release source (SHA-256 of vice-3.10.tar.gz is in doc/knowledge/sources.md).",
+  "apiVersion": 2,
+  "apiAccepted": [
+    1,
+    2
+  ],
+  "commandHeaderBytes": 11,
+  "eventId": 4294967295,
+  "defaultAddress": "ip4://127.0.0.1:6502",
+  "stx": 2,
+  "registerItemSize": 3,
+  "responseHeaderBytes": 12,
+  "checkpointInfoBytes": 23,
+  "displayInfoLength": 13,
+  "viceInfoBytes": 10,
+  "cpuHistoryInstructionBytes": 4,
+  "commands": {
+    "e_MON_CMD_INVALID": 0,
+    "e_MON_CMD_MEM_GET": 1,
+    "e_MON_CMD_MEM_SET": 2,
+    "e_MON_CMD_CHECKPOINT_GET": 17,
+    "e_MON_CMD_CHECKPOINT_SET": 18,
+    "e_MON_CMD_CHECKPOINT_DELETE": 19,
+    "e_MON_CMD_CHECKPOINT_LIST": 20,
+    "e_MON_CMD_CHECKPOINT_TOGGLE": 21,
+    "e_MON_CMD_CONDITION_SET": 34,
+    "e_MON_CMD_REGISTERS_GET": 49,
+    "e_MON_CMD_REGISTERS_SET": 50,
+    "e_MON_CMD_DUMP": 65,
+    "e_MON_CMD_UNDUMP": 66,
+    "e_MON_CMD_RESOURCE_GET": 81,
+    "e_MON_CMD_RESOURCE_SET": 82,
+    "e_MON_CMD_ADVANCE_INSTRUCTIONS": 113,
+    "e_MON_CMD_KEYBOARD_FEED": 114,
+    "e_MON_CMD_EXECUTE_UNTIL_RETURN": 115,
+    "e_MON_CMD_PING": 129,
+    "e_MON_CMD_BANKS_AVAILABLE": 130,
+    "e_MON_CMD_REGISTERS_AVAILABLE": 131,
+    "e_MON_CMD_DISPLAY_GET": 132,
+    "e_MON_CMD_VICE_INFO": 133,
+    "e_MON_CMD_CPUHISTORY_GET": 134,
+    "e_MON_CMD_PALETTE_GET": 145,
+    "e_MON_CMD_JOYPORT_SET": 162,
+    "e_MON_CMD_USERPORT_SET": 178,
+    "e_MON_CMD_EXIT": 170,
+    "e_MON_CMD_QUIT": 187,
+    "e_MON_CMD_RESET": 204,
+    "e_MON_CMD_AUTOSTART": 221
+  },
+  "responses": {
+    "e_MON_RESPONSE_INVALID": 0,
+    "e_MON_RESPONSE_MEM_GET": 1,
+    "e_MON_RESPONSE_MEM_SET": 2,
+    "e_MON_RESPONSE_CHECKPOINT_INFO": 17,
+    "e_MON_RESPONSE_CHECKPOINT_DELETE": 19,
+    "e_MON_RESPONSE_CHECKPOINT_LIST": 20,
+    "e_MON_RESPONSE_CHECKPOINT_TOGGLE": 21,
+    "e_MON_RESPONSE_CONDITION_SET": 34,
+    "e_MON_RESPONSE_REGISTER_INFO": 49,
+    "e_MON_RESPONSE_DUMP": 65,
+    "e_MON_RESPONSE_UNDUMP": 66,
+    "e_MON_RESPONSE_RESOURCE_GET": 81,
+    "e_MON_RESPONSE_RESOURCE_SET": 82,
+    "e_MON_RESPONSE_JAM": 97,
+    "e_MON_RESPONSE_STOPPED": 98,
+    "e_MON_RESPONSE_RESUMED": 99,
+    "e_MON_RESPONSE_ADVANCE_INSTRUCTIONS": 113,
+    "e_MON_RESPONSE_KEYBOARD_FEED": 114,
+    "e_MON_RESPONSE_EXECUTE_UNTIL_RETURN": 115,
+    "e_MON_RESPONSE_PING": 129,
+    "e_MON_RESPONSE_BANKS_AVAILABLE": 130,
+    "e_MON_RESPONSE_REGISTERS_AVAILABLE": 131,
+    "e_MON_RESPONSE_DISPLAY_GET": 132,
+    "e_MON_RESPONSE_VICE_INFO": 133,
+    "e_MON_RESPONSE_CPUHISTORY_GET": 134,
+    "e_MON_RESPONSE_PALETTE_GET": 145,
+    "e_MON_RESPONSE_JOYPORT_SET": 162,
+    "e_MON_RESPONSE_USERPORT_SET": 178,
+    "e_MON_RESPONSE_EXIT": 170,
+    "e_MON_RESPONSE_QUIT": 187,
+    "e_MON_RESPONSE_RESET": 204,
+    "e_MON_RESPONSE_AUTOSTART": 221
+  },
+  "errors": {
+    "e_MON_ERR_OK": 0,
+    "e_MON_ERR_OBJECT_MISSING": 1,
+    "e_MON_ERR_INVALID_MEMSPACE": 2,
+    "e_MON_ERR_CMD_INVALID_LENGTH": 128,
+    "e_MON_ERR_INVALID_PARAMETER": 129,
+    "e_MON_ERR_CMD_INVALID_API_VERSION": 130,
+    "e_MON_ERR_CMD_INVALID_TYPE": 131,
+    "e_MON_ERR_CMD_FAILURE": 143
+  },
+  "resourceTypes": {
+    "e_MON_RESOURCE_TYPE_STRING": 0,
+    "e_MON_RESOURCE_TYPE_INT": 1
+  },
+  "displayModes": {
+    "e_DISPLAY_GET_MODE_INDEXED8": 0
+  },
+  "memspaces": {
+    "0": "e_comp_space",
+    "1": "e_disk8_space",
+    "2": "e_disk9_space",
+    "3": "e_disk10_space",
+    "4": "e_disk11_space"
+  },
+  "handlers": {
+    "e_MON_CMD_PING": {
+      "responses": [
+        "e_MON_RESPONSE_PING"
+      ],
+      "errors": [],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_MEM_GET": {
+      "responses": [
+        "e_MON_RESPONSE_MEM_GET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:2",
+          "3:2",
+          "5:1",
+          "6:2"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_MEM_SET": {
+      "responses": [
+        "e_MON_RESPONSE_MEM_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:2",
+          "3:2",
+          "5:1",
+          "6:2"
+        ],
+        "tail": 8,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CHECKPOINT_GET": {
+      "responses": [
+        "e_MON_RESPONSE_CHECKPOINT_INFO"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:4"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CHECKPOINT_SET": {
+      "responses": [
+        "e_MON_RESPONSE_CHECKPOINT_INFO"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE"
+      ],
+      "request": {
+        "fields": [
+          "0:2",
+          "2:2",
+          "4:1",
+          "5:1",
+          "6:1",
+          "7:1",
+          "8:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CHECKPOINT_DELETE": {
+      "responses": [
+        "e_MON_RESPONSE_CHECKPOINT_DELETE"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:4"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CHECKPOINT_LIST": {
+      "responses": [
+        "e_MON_RESPONSE_CHECKPOINT_INFO",
+        "e_MON_RESPONSE_CHECKPOINT_LIST"
+      ],
+      "errors": [],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CHECKPOINT_TOGGLE": {
+      "responses": [
+        "e_MON_RESPONSE_CHECKPOINT_TOGGLE"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:4",
+          "4:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CONDITION_SET": {
+      "responses": [
+        "e_MON_RESPONSE_CONDITION_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:4",
+          "4:1"
+        ],
+        "tail": 5,
+        "item": []
+      }
+    },
+    "e_MON_CMD_REGISTERS_GET": {
+      "responses": [
+        "e_MON_RESPONSE_REGISTER_INFO"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_REGISTERS_SET": {
+      "responses": [
+        "e_MON_RESPONSE_REGISTER_INFO"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:2"
+        ],
+        "tail": 3,
+        "item": [
+          "0:1",
+          "1:1",
+          "2:2"
+        ]
+      }
+    },
+    "e_MON_CMD_DUMP": {
+      "responses": [
+        "e_MON_RESPONSE_DUMP"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:1",
+          "2:1"
+        ],
+        "tail": 3,
+        "item": []
+      }
+    },
+    "e_MON_CMD_UNDUMP": {
+      "responses": [
+        "e_MON_RESPONSE_UNDUMP"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": 1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_RESOURCE_GET": {
+      "responses": [
+        "e_MON_RESPONSE_RESOURCE_GET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": 1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_RESOURCE_SET": {
+      "responses": [
+        "e_MON_RESPONSE_RESOURCE_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_PARAMETER",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:1"
+        ],
+        "tail": 2,
+        "item": []
+      }
+    },
+    "e_MON_CMD_ADVANCE_INSTRUCTIONS": {
+      "responses": [
+        "e_MON_RESPONSE_ADVANCE_INSTRUCTIONS"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:2"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_KEYBOARD_FEED": {
+      "responses": [
+        "e_MON_RESPONSE_KEYBOARD_FEED"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_API_VERSION",
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": 1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_EXECUTE_UNTIL_RETURN": {
+      "responses": [
+        "e_MON_RESPONSE_EXECUTE_UNTIL_RETURN"
+      ],
+      "errors": [],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_PALETTE_GET": {
+      "responses": [
+        "e_MON_RESPONSE_PALETTE_GET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_JOYPORT_SET": {
+      "responses": [
+        "e_MON_RESPONSE_JOYPORT_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_PARAMETER",
+        "e_MON_ERR_OBJECT_MISSING"
+      ],
+      "request": {
+        "fields": [
+          "0:2",
+          "2:2"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_USERPORT_SET": {
+      "responses": [
+        "e_MON_RESPONSE_USERPORT_SET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:2"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_BANKS_AVAILABLE": {
+      "responses": [
+        "e_MON_RESPONSE_BANKS_AVAILABLE"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE"
+      ],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_REGISTERS_AVAILABLE": {
+      "responses": [
+        "e_MON_RESPONSE_REGISTERS_AVAILABLE"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_DISPLAY_GET": {
+      "responses": [
+        "e_MON_RESPONSE_DISPLAY_GET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_API_VERSION",
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_VICE_INFO": {
+      "responses": [
+        "e_MON_RESPONSE_VICE_INFO"
+      ],
+      "errors": [],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_CPUHISTORY_GET": {
+      "responses": [
+        "e_MON_RESPONSE_CPUHISTORY_GET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH",
+        "e_MON_ERR_INVALID_MEMSPACE",
+        "e_MON_ERR_INVALID_PARAMETER"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:4"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_EXIT": {
+      "responses": [
+        "e_MON_RESPONSE_EXIT"
+      ],
+      "errors": [],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_QUIT": {
+      "responses": [
+        "e_MON_RESPONSE_QUIT"
+      ],
+      "errors": [],
+      "request": {
+        "fields": [],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_RESET": {
+      "responses": [
+        "e_MON_RESPONSE_RESET"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1"
+        ],
+        "tail": -1,
+        "item": []
+      }
+    },
+    "e_MON_CMD_AUTOSTART": {
+      "responses": [
+        "e_MON_RESPONSE_AUTOSTART"
+      ],
+      "errors": [
+        "e_MON_ERR_CMD_FAILURE",
+        "e_MON_ERR_CMD_INVALID_LENGTH"
+      ],
+      "request": {
+        "fields": [
+          "0:1",
+          "1:2",
+          "3:1"
+        ],
+        "tail": 4,
+        "item": []
+      }
+    }
+  },
+  "registersPerRow": 8,
+  "api2OnlyCommands": [
+    "e_MON_CMD_DISPLAY_GET",
+    "e_MON_CMD_KEYBOARD_FEED"
+  ]
+}

@@ -213,7 +213,7 @@ const sidSilenceArgsSchema = objectSchema({
 });
 
 const sidFileSchema = stringSchema({
-  description: "File path (host or Ultimate).",
+  description: "File path on the Ultimate.",
   minLength: 1,
 });
 
@@ -331,7 +331,7 @@ const analyzeAudioArgsSchema = objectSchema({
       minLength: 1,
     }), "analyze the SID output"),
     durationSeconds: optionalSchema(numberSchema({
-      description: "Override capture duration in seconds.",
+      description: "Override capture duration in seconds (0.5 - 30).",
       minimum: 0.5,
       maximum: 30,
     })),

@@ -1,0 +1,876 @@
+{
+ "schema": 1,
+ "generator": "test/fixtures/knowledge/cpu-mem/generate-map64-labels.mjs",
+ "source": {
+  "code": "MAP64",
+  "pdfSha256": "879aa5ea7a3629f53b2184f902bd0d9c98e009566556934c1ba98f2b89d3b92f"
+ },
+ "note": "label headings of MAP64 entries at $0000-$03FF; MAP64 has typos in some ranges (for example JMPER 84-85 $54-$56, MEMSIZ $282-$284)",
+ "entries": [
+  {
+   "start": 0,
+   "end": 0,
+   "label": "D6510"
+  },
+  {
+   "start": 1,
+   "end": 1,
+   "label": "R6510"
+  },
+  {
+   "start": 3,
+   "end": 4,
+   "label": "ADRAY1"
+  },
+  {
+   "start": 5,
+   "end": 6,
+   "label": "ADRAY2"
+  },
+  {
+   "start": 7,
+   "end": 7,
+   "label": "CHARAC"
+  },
+  {
+   "start": 8,
+   "end": 8,
+   "label": "ENDCHR"
+  },
+  {
+   "start": 9,
+   "end": 9,
+   "label": "TRMPOS"
+  },
+  {
+   "start": 10,
+   "end": 10,
+   "label": "VERCK"
+  },
+  {
+   "start": 11,
+   "end": 11,
+   "label": "COUNT"
+  },
+  {
+   "start": 12,
+   "end": 12,
+   "label": "DIMFLG"
+  },
+  {
+   "start": 13,
+   "end": 13,
+   "label": "VALTYP"
+  },
+  {
+   "start": 14,
+   "end": 14,
+   "label": "INTFLG"
+  },
+  {
+   "start": 15,
+   "end": 15,
+   "label": "GARBFL"
+  },
+  {
+   "start": 16,
+   "end": 16,
+   "label": "SUBFLG"
+  },
+  {
+   "start": 17,
+   "end": 17,
+   "label": "INPFLG"
+  },
+  {
+   "start": 18,
+   "end": 18,
+   "label": "TANSGN"
+  },
+  {
+   "start": 19,
+   "end": 19,
+   "label": "CHANNL"
+  },
+  {
+   "start": 20,
+   "end": 21,
+   "label": "LINNUM"
+  },
+  {
+   "start": 22,
+   "end": 22,
+   "label": "TEMPPT"
+  },
+  {
+   "start": 23,
+   "end": 24,
+   "label": "LASTPT"
+  },
+  {
+   "start": 25,
+   "end": 33,
+   "label": "TEMPST"
+  },
+  {
+   "start": 34,
+   "end": 37,
+   "label": "INDEX"
+  },
+  {
+   "start": 38,
+   "end": 42,
+   "label": "RESHO"
+  },
+  {
+   "start": 43,
+   "end": 44,
+   "label": "TXTTAB"
+  },
+  {
+   "start": 45,
+   "end": 46,
+   "label": "VARTAB"
+  },
+  {
+   "start": 47,
+   "end": 48,
+   "label": "ARYTAB"
+  },
+  {
+   "start": 49,
+   "end": 50,
+   "label": "STREND"
+  },
+  {
+   "start": 51,
+   "end": 52,
+   "label": "FRETOP"
+  },
+  {
+   "start": 53,
+   "end": 54,
+   "label": "FRESPC"
+  },
+  {
+   "start": 55,
+   "end": 56,
+   "label": "MEMSIZ"
+  },
+  {
+   "start": 57,
+   "end": 58,
+   "label": "CURLIN"
+  },
+  {
+   "start": 59,
+   "end": 60,
+   "label": "OLDLIN"
+  },
+  {
+   "start": 61,
+   "end": 62,
+   "label": "OLDTXT"
+  },
+  {
+   "start": 63,
+   "end": 64,
+   "label": "DATLIN"
+  },
+  {
+   "start": 65,
+   "end": 66,
+   "label": "DATPTR"
+  },
+  {
+   "start": 67,
+   "end": 68,
+   "label": "INPPTR"
+  },
+  {
+   "start": 69,
+   "end": 70,
+   "label": "VARNAM"
+  },
+  {
+   "start": 71,
+   "end": 72,
+   "label": "VARPNT"
+  },
+  {
+   "start": 73,
+   "end": 74,
+   "label": "FORPNT"
+  },
+  {
+   "start": 75,
+   "end": 76,
+   "label": "OPPTR"
+  },
+  {
+   "start": 77,
+   "end": 77,
+   "label": "OPMASK"
+  },
+  {
+   "start": 78,
+   "end": 79,
+   "label": "DEFPNT"
+  },
+  {
+   "start": 80,
+   "end": 82,
+   "label": "DSCPNT"
+  },
+  {
+   "start": 83,
+   "end": 83,
+   "label": "FOUR6"
+  },
+  {
+   "start": 84,
+   "end": 86,
+   "label": "JMPER"
+  },
+  {
+   "start": 97,
+   "end": 102,
+   "label": "FAC1"
+  },
+  {
+   "start": 97,
+   "end": 97,
+   "label": "FACEXP"
+  },
+  {
+   "start": 98,
+   "end": 101,
+   "label": "FACHO"
+  },
+  {
+   "start": 102,
+   "end": 102,
+   "label": "FACSGN"
+  },
+  {
+   "start": 103,
+   "end": 103,
+   "label": "SGNFLG"
+  },
+  {
+   "start": 104,
+   "end": 104,
+   "label": "BITS"
+  },
+  {
+   "start": 105,
+   "end": 110,
+   "label": "FAC2"
+  },
+  {
+   "start": 105,
+   "end": 105,
+   "label": "ARGEXP"
+  },
+  {
+   "start": 106,
+   "end": 109,
+   "label": "ARGHO"
+  },
+  {
+   "start": 110,
+   "end": 110,
+   "label": "ARGSGN"
+  },
+  {
+   "start": 111,
+   "end": 111,
+   "label": "ARISGN"
+  },
+  {
+   "start": 112,
+   "end": 112,
+   "label": "FACOV"
+  },
+  {
+   "start": 113,
+   "end": 114,
+   "label": "FBUFPT"
+  },
+  {
+   "start": 115,
+   "end": 138,
+   "label": "CHRGET"
+  },
+  {
+   "start": 121,
+   "end": 121,
+   "label": "CHRGOT"
+  },
+  {
+   "start": 122,
+   "end": 122,
+   "label": "TXTPTR"
+  },
+  {
+   "start": 139,
+   "end": 143,
+   "label": "RNDX"
+  },
+  {
+   "start": 144,
+   "end": 144,
+   "label": "STATUS"
+  },
+  {
+   "start": 145,
+   "end": 145,
+   "label": "STKEY"
+  },
+  {
+   "start": 146,
+   "end": 146,
+   "label": "SVXT"
+  },
+  {
+   "start": 147,
+   "end": 147,
+   "label": "VERCK"
+  },
+  {
+   "start": 148,
+   "end": 148,
+   "label": "C3PO"
+  },
+  {
+   "start": 149,
+   "end": 149,
+   "label": "BSOUR"
+  },
+  {
+   "start": 150,
+   "end": 150,
+   "label": "SYNO"
+  },
+  {
+   "start": 151,
+   "end": 151,
+   "label": "XSAV"
+  },
+  {
+   "start": 154,
+   "end": 154,
+   "label": "DFLTO"
+  },
+  {
+   "start": 155,
+   "end": 155,
+   "label": "PRTY"
+  },
+  {
+   "start": 156,
+   "end": 156,
+   "label": "DPSW"
+  },
+  {
+   "start": 157,
+   "end": 157,
+   "label": "MSGFLG"
+  },
+  {
+   "start": 158,
+   "end": 158,
+   "label": "PTR1"
+  },
+  {
+   "start": 159,
+   "end": 159,
+   "label": "PTR2"
+  },
+  {
+   "start": 163,
+   "end": 163,
+   "label": "TSFCNT"
+  },
+  {
+   "start": 164,
+   "end": 164,
+   "label": "TBTCNT"
+  },
+  {
+   "start": 165,
+   "end": 165,
+   "label": "CNTDN"
+  },
+  {
+   "start": 166,
+   "end": 166,
+   "label": "BUFPNT"
+  },
+  {
+   "start": 167,
+   "end": 167,
+   "label": "INBIT"
+  },
+  {
+   "start": 168,
+   "end": 168,
+   "label": "BITCI"
+  },
+  {
+   "start": 169,
+   "end": 169,
+   "label": "RINONE"
+  },
+  {
+   "start": 170,
+   "end": 170,
+   "label": "RIDATA"
+  },
+  {
+   "start": 171,
+   "end": 171,
+   "label": "RIPRTY"
+  },
+  {
+   "start": 172,
+   "end": 173,
+   "label": "SAL"
+  },
+  {
+   "start": 174,
+   "end": 175,
+   "label": "EAL"
+  },
+  {
+   "start": 176,
+   "end": 177,
+   "label": "CMP0"
+  },
+  {
+   "start": 178,
+   "end": 179,
+   "label": "TAPE1"
+  },
+  {
+   "start": 180,
+   "end": 180,
+   "label": "BITTS"
+  },
+  {
+   "start": 181,
+   "end": 181,
+   "label": "NXTBIT"
+  },
+  {
+   "start": 182,
+   "end": 182,
+   "label": "RODATA"
+  },
+  {
+   "start": 183,
+   "end": 183,
+   "label": "FNLEN"
+  },
+  {
+   "start": 184,
+   "end": 184,
+   "label": "LA"
+  },
+  {
+   "start": 185,
+   "end": 185,
+   "label": "SA"
+  },
+  {
+   "start": 186,
+   "end": 186,
+   "label": "FA"
+  },
+  {
+   "start": 187,
+   "end": 188,
+   "label": "FNADR"
+  },
+  {
+   "start": 189,
+   "end": 189,
+   "label": "ROPRTY"
+  },
+  {
+   "start": 190,
+   "end": 190,
+   "label": "FSBLK"
+  },
+  {
+   "start": 191,
+   "end": 191,
+   "label": "MYCH"
+  },
+  {
+   "start": 192,
+   "end": 192,
+   "label": "CAS1"
+  },
+  {
+   "start": 193,
+   "end": 194,
+   "label": "STAL"
+  },
+  {
+   "start": 195,
+   "end": 196,
+   "label": "MEMUSS"
+  },
+  {
+   "start": 197,
+   "end": 197,
+   "label": "LSTX"
+  },
+  {
+   "start": 198,
+   "end": 198,
+   "label": "NDX"
+  },
+  {
+   "start": 199,
+   "end": 199,
+   "label": "RVS"
+  },
+  {
+   "start": 200,
+   "end": 200,
+   "label": "INDX"
+  },
+  {
+   "start": 201,
+   "end": 202,
+   "label": "LXSP"
+  },
+  {
+   "start": 203,
+   "end": 203,
+   "label": "SFDX"
+  },
+  {
+   "start": 204,
+   "end": 204,
+   "label": "BLNSW"
+  },
+  {
+   "start": 205,
+   "end": 205,
+   "label": "BLNCT"
+  },
+  {
+   "start": 206,
+   "end": 206,
+   "label": "GDBLN"
+  },
+  {
+   "start": 207,
+   "end": 207,
+   "label": "BLNON"
+  },
+  {
+   "start": 208,
+   "end": 208,
+   "label": "CRSW"
+  },
+  {
+   "start": 209,
+   "end": 210,
+   "label": "PNT"
+  },
+  {
+   "start": 211,
+   "end": 211,
+   "label": "PNTR"
+  },
+  {
+   "start": 212,
+   "end": 212,
+   "label": "CITSW"
+  },
+  {
+   "start": 213,
+   "end": 213,
+   "label": "LNMX"
+  },
+  {
+   "start": 214,
+   "end": 214,
+   "label": "TBLX"
+  },
+  {
+   "start": 216,
+   "end": 216,
+   "label": "INSRT"
+  },
+  {
+   "start": 217,
+   "end": 242,
+   "label": "LDTB1"
+  },
+  {
+   "start": 243,
+   "end": 244,
+   "label": "USER"
+  },
+  {
+   "start": 245,
+   "end": 246,
+   "label": "KEYTAB"
+  },
+  {
+   "start": 247,
+   "end": 248,
+   "label": "RIBUF"
+  },
+  {
+   "start": 249,
+   "end": 250,
+   "label": "ROBUF"
+  },
+  {
+   "start": 251,
+   "end": 254,
+   "label": "FREKZP"
+  },
+  {
+   "start": 255,
+   "end": 255,
+   "label": "BASZPT"
+  },
+  {
+   "start": 256,
+   "end": 318,
+   "label": "BAD"
+  },
+  {
+   "start": 601,
+   "end": 610,
+   "label": "LAT"
+  },
+  {
+   "start": 611,
+   "end": 620,
+   "label": "FAT"
+  },
+  {
+   "start": 621,
+   "end": 630,
+   "label": "SAT"
+  },
+  {
+   "start": 631,
+   "end": 640,
+   "label": "KEYD"
+  },
+  {
+   "start": 641,
+   "end": 642,
+   "label": "MEMSTR"
+  },
+  {
+   "start": 643,
+   "end": 644,
+   "label": "MEMSIZ"
+  },
+  {
+   "start": 645,
+   "end": 645,
+   "label": "TIMOUT"
+  },
+  {
+   "start": 646,
+   "end": 646,
+   "label": "COLOR"
+  },
+  {
+   "start": 647,
+   "end": 647,
+   "label": "GDCOL"
+  },
+  {
+   "start": 648,
+   "end": 648,
+   "label": "HIBASE"
+  },
+  {
+   "start": 649,
+   "end": 649,
+   "label": "XMAX"
+  },
+  {
+   "start": 650,
+   "end": 650,
+   "label": "RPTFLG"
+  },
+  {
+   "start": 651,
+   "end": 651,
+   "label": "KOUNT"
+  },
+  {
+   "start": 652,
+   "end": 652,
+   "label": "DELAY"
+  },
+  {
+   "start": 653,
+   "end": 653,
+   "label": "SHFLAG"
+  },
+  {
+   "start": 657,
+   "end": 657,
+   "label": "MODE"
+  },
+  {
+   "start": 658,
+   "end": 658,
+   "label": "AUTODN"
+  },
+  {
+   "start": 659,
+   "end": 659,
+   "label": "M51CTR"
+  },
+  {
+   "start": 660,
+   "end": 660,
+   "label": "M51CDR"
+  },
+  {
+   "start": 661,
+   "end": 662,
+   "label": "M51AJB"
+  },
+  {
+   "start": 663,
+   "end": 663,
+   "label": "RSSTAT"
+  },
+  {
+   "start": 664,
+   "end": 664,
+   "label": "BITNUM"
+  },
+  {
+   "start": 665,
+   "end": 666,
+   "label": "BAUDOF"
+  },
+  {
+   "start": 667,
+   "end": 667,
+   "label": "RIDBE"
+  },
+  {
+   "start": 668,
+   "end": 668,
+   "label": "RIDBS"
+  },
+  {
+   "start": 669,
+   "end": 669,
+   "label": "RODBS"
+  },
+  {
+   "start": 670,
+   "end": 670,
+   "label": "RODBE"
+  },
+  {
+   "start": 671,
+   "end": 672,
+   "label": "IRCLTMP"
+  },
+  {
+   "start": 673,
+   "end": 673,
+   "label": "ENABL"
+  },
+  {
+   "start": 776,
+   "end": 777,
+   "label": "IGONE"
+  },
+  {
+   "start": 780,
+   "end": 780,
+   "label": "SAREG"
+  },
+  {
+   "start": 781,
+   "end": 781,
+   "label": "SXREG"
+  },
+  {
+   "start": 782,
+   "end": 782,
+   "label": "SYREG"
+  },
+  {
+   "start": 783,
+   "end": 783,
+   "label": "SPREG"
+  },
+  {
+   "start": 784,
+   "end": 784,
+   "label": "USRPOK"
+  },
+  {
+   "start": 785,
+   "end": 786,
+   "label": "USRADD"
+  },
+  {
+   "start": 788,
+   "end": 789,
+   "label": "CINV"
+  },
+  {
+   "start": 790,
+   "end": 791,
+   "label": "CBINV"
+  },
+  {
+   "start": 792,
+   "end": 793,
+   "label": "NMINV"
+  },
+  {
+   "start": 810,
+   "end": 811,
+   "label": "IGETIN"
+  },
+  {
+   "start": 812,
+   "end": 813,
+   "label": "ICLALL"
+  },
+  {
+   "start": 814,
+   "end": 815,
+   "label": "USRCMD"
+  },
+  {
+   "start": 816,
+   "end": 817,
+   "label": "ILOAD"
+  },
+  {
+   "start": 818,
+   "end": 819,
+   "label": "ISAVE"
+  },
+  {
+   "start": 828,
+   "end": 1019,
+   "label": "TBUFFER"
+  }
+ ]
+}

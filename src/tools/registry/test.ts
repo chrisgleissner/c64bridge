@@ -83,7 +83,7 @@ const programSchema = listed(
     },
     additionalProperties: false,
   }),
-  { type: "object", properties: { prgPath: {}, symbolsFile: {} } },
+  { type: "object", properties: { prgPath: {}, symbolsFile: {}, project: {}, tapeAddress: {} } },
 );
 
 export type FrameClockArg = { label?: string; rasterLine?: number };
@@ -801,7 +801,7 @@ export const testModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_test",
-      description: "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
+      description: "Test scenarios; mode: auto|exact|tolerance.",
       summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
         description: "Scenario format: skill game-development.",

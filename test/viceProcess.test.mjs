@@ -66,3 +66,30 @@ net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
   assert.equal(env.C64U_PASSWORD, undefined);
   assert.equal(env.C64BRIDGE_ACCESS, undefined);
 });
+
+// Oracle: VICE 3.10 registers no -headless command-line option (src/cmdline.c:231 rejects an unknown option), so a
+// headless start must not pass one; it only skips Xvfb.
+test("TOOL-899 a headless start passes no -headless argument to VICE", async (t) => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-headless-"));
+  const out = path.join(dir, "argv.json");
+  const fake = path.join(dir, "fake-vice.mjs");
+  fs.writeFileSync(fake, `#!/usr/bin/env node
+import fs from "node:fs";
+import net from "node:net";
+fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2)));
+const port = Number(process.argv[process.argv.indexOf("-binarymonitoraddress") + 1].split(":")[1]);
+net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
+`, { mode: 0o755 });
+  const port = await closedLoopbackPort();
+  const handle = await startViceProcess({ binary: fake, host: "127.0.0.1", port, headless: true, warp: false });
+  t.after(async () => {
+    await handle.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const argv = JSON.parse(fs.readFileSync(out, "utf8"));
+  assert.ok(argv.includes("-binarymonitoraddress"), `argv recorded: ${argv.join(" ")}`);
+  assert.ok(!argv.includes("-headless"), `argv: ${argv.join(" ")}`);
+});

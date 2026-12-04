@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { BACKENDS, HIL_HOME, REPO, Session, USED_ARGS, WORK_ROOT, parseCompat } from "./session.mjs";
 import * as lib from "./lib.mjs";
 import { writeReport } from "./report.mjs";
+import { enterU2Rig, leaveU2Rig } from "./u2rig.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def; };
@@ -57,21 +58,35 @@ async function runBackend(backend, cases, report) {
   const res = (report.backends[backend] = { label: BACKENDS[backend].label, results: {}, notes: [] });
   const started = Date.now();
   const session = await new Session(backend, { viceMonitorPort: VICE_PORT }).start();
-  // Rig prerequisite for the U2 (it sits in the C64U's cartridge port): with "Cartridge Preference" = Auto the C64U keeps the
-  // internal bus and the U2's DMA load times out. Set it to External at runtime (not saved to flash) and put it back afterwards.
+  // Rig prerequisite for the U2 (it sits in the C64U's cartridge port): with "Cartridge Preference" = Auto the C64U is reported
+  // to keep the internal bus, so that the U2's DMA load fails (TOOL-009, reported in PR 261, not verified: this harness has no
+  // run with Auto). u2rig.mjs sets it to External at runtime (not saved to flash) and puts it back afterwards.
   let rig;
   if (backend === "u2") {
     const host = await new Session("c64u", { viceMonitorPort: VICE_PORT + 5 }).start();
-    const cat = "C64 and Cartridge Settings", item = "Cartridge Preference";
     const snap = path.join(HIL_HOME, "snapshots", `c64u-run${runNo}-u2rig.json`);
     fs.mkdirSync(path.dirname(snap), { recursive: true });
-    await host.call("c64_config", { op: "snapshot", path: snap });
-    const g = await host.call("c64_config", { op: "get", category: cat, item });
-    const orig = g.data?.value?.[cat]?.[item]?.current ?? g.data?.value?.[item]?.current ?? "Auto";
-    rig = { host, cat, item, snap, orig };
-    const st = await host.call("c64_config", { op: "set", category: cat, item, value: "External" });
-    if (!st.ok) res.notes.push(`U2 rig: could not set ${item} to External on the C64U: ${st.text.slice(0, 200)}`);
-    else res.notes.push(`U2 rig: C64U ${item} set to External for this run (was ${orig}); restored at the end`);
+    const must = async (args) => { const r = await host.call("c64_config", args); if (!r.ok) throw new Error(r.text.slice(0, 200)); return r; };
+    const adapter = {
+      async get(category, item) { const g = await must({ op: "get", category, item }); return g.data?.value?.[category]?.[item]?.current ?? g.data?.value?.[item]?.current; },
+      async set(category, item, value) { await must({ op: "set", category, item, value }); },
+      async snapshot() { await must({ op: "snapshot", path: snap }); return snap; },
+      async diff(p) {
+        const d = await must({ op: "diff", path: p });
+        if (!d.data?.diff || typeof d.data.diff !== "object") throw new Error(`no diff in ${JSON.stringify(d.data ?? d.text).slice(0, 200)}`);
+        return [...Object.entries(d.data.diff).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), ...(d.data.unreadableCategories ?? []).map((c) => `${c}: unreadable`)];
+      },
+    };
+    try {
+      const state = await enterU2Rig(adapter);
+      rig = { host, adapter, state };
+      if (state.setError) res.notes.push(`U2 rig: could not set Cartridge Preference to External on the C64U: ${state.setError}`);
+      else res.notes.push(`U2 rig: C64U Cartridge Preference External for this run (was ${state.original}); restored at the end`);
+    } catch (e) {
+      res.notes.push(`U2 rig: ${e.message}`);
+      res.results["(harness).u2-rig-restore"] = { status: "fail", kind: "case", detail: `U2 rig not set up: ${e.message}`.slice(0, 400) };
+      await host.close();
+    }
   }
   try {
     const ops = session.operations();
@@ -172,10 +187,8 @@ async function runBackend(backend, cases, report) {
     await ctx.teardown().catch((e) => res.notes.push(`teardown: ${e.message}`));
   } finally {
     if (rig) {
-      const r = await rig.host.call("c64_config", { op: "set", category: rig.cat, item: rig.item, value: rig.orig });
-      const d = await rig.host.call("c64_config", { op: "diff", path: rig.snap });
-      const clean = r.ok && d.ok && JSON.stringify(d.data?.diff) === "{}";
-      res.results["(harness).u2-rig-restore"] = clean ? { status: "pass" } : { status: "fail", kind: "case", detail: `C64U ${rig.item} not restored to ${rig.orig}: ${(r.ok ? JSON.stringify(d.data ?? d.text) : r.text).slice(0, 400)}` };
+      const left = await leaveU2Rig(rig.adapter, rig.state);
+      res.results["(harness).u2-rig-restore"] = left.clean ? { status: "pass" } : { status: "fail", kind: "case", detail: `C64U Cartridge Preference not restored to ${rig.state.original}: ${[...left.problems, ...left.diff].join("; ").slice(0, 400)}` };
       await rig.host.close();
     }
     res.usedArgs = [...USED_ARGS];

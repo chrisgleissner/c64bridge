@@ -1,5 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { readFileSync } from "node:fs";
 import { machineControlModule } from "../src/tools/machineControl.js";
 import { getPlatformStatus, setPlatform } from "../src/platform.js";
 
@@ -25,13 +26,35 @@ const platform = (process.env.C64_MODE ?? "").toLowerCase() === "vice" ? "vice" 
 const isVice = platform === "vice";
 const testC64uOnly = isVice ? test.skip : test;
 
-testC64uOnly("read_menu_screen returns the firmware matrix without guessing its layout", async () => {
+testC64uOnly("read_menu_screen returns the raw matrix as base64 and no rows for a short matrix", async () => {
   const ctx = { client: createMockClient(), logger: createLogger() };
   const res = await machineControlModule.invoke("read_menu_screen", {}, ctx);
   assert.equal(res.isError, undefined);
   assert.equal(res.structuredContent?.data.encoding, "base64");
   assert.equal(res.structuredContent?.data.byteLength, 4);
   assert.equal(res.structuredContent?.data.matrix, "QQFCAg==");
+});
+
+testC64uOnly("read_menu_screen decodes a recorded C64U menu into 25 text rows and the selected row", async () => {
+  // Fixture recorded from a C64 Ultimate 1.2.1 (test/fixtures/knowledge/menu-screen/manifest.json): ASCII characters, not screen codes.
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/knowledge/menu-screen/c64u-1.2.1-main-menu.bin", import.meta.url)));
+  const ctx = { client: createMockClient({ async readMenuScreen() { return bytes; } }), logger: createLogger() };
+  const res = await machineControlModule.invoke("read_menu_screen", {}, ctx);
+  const data = res.structuredContent?.data;
+  assert.equal(data.byteLength, 2000);
+  assert.equal(data.rows.length, 25);
+  assert.ok(data.rows.every((row) => row.length === 40));
+  assert.match(data.rows.join("\n"), /Disk File Browser/i);
+  assert.equal(data.selectedRow, 3);
+  assert.match(data.rows[3], /DISK FILE BROWSER/i);
+});
+
+testC64uOnly("read_menu_screen finds the selected row of a recorded U64 menu", async () => {
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/knowledge/menu-screen/u64-ea0ec543-main-menu.bin", import.meta.url)));
+  const ctx = { client: createMockClient({ async readMenuScreen() { return bytes; } }), logger: createLogger() };
+  const data = (await machineControlModule.invoke("read_menu_screen", {}, ctx)).structuredContent?.data;
+  assert.equal(data.selectedRow, 2);
+  assert.match(data.rows[2], /Temp\s+RAM Disk/);
 });
 
 testC64uOnly("read_menu_screen returns fallback guidance when no matrix endpoint is available", async () => {
@@ -367,19 +390,30 @@ testC64uOnly("poweroff result and description state that power must be restored 
   const res = await machineControlModule.invoke("poweroff", {}, ctx);
   const text = res.content[0].text;
   assert.match(text, /power must be restored at the outlet/);
-  assert.match(text, /automatic startup on power restoration/);
+  assert.match(text, /Power On After Power Loss/);
+  assert.ok(!/automatic startup on power restoration/.test(text));
 
   const descriptor = machineControlModule.describeTools().find((tool) => tool.name === "poweroff");
   assert.match(descriptor.description, /power must be restored at the outlet/);
-  assert.match(descriptor.description, /automatic startup on power restoration/);
+  // Only On restarts after poweroff: the control module records poweroff as "off", so Last State keeps it off
+  // (1541ultimate software/u64ctrl/main/button_handler.c BUTTON_OFF -> power_store_last_state(0), TOOL-069).
+  assert.match(descriptor.description, /Power On After Power Loss.*is On\b/);
+  assert.match(descriptor.description, /Last State keeps it off/);
+  assert.ok(!/On or Last State/.test(descriptor.description));
+  assert.match(descriptor.description, /not on the Ultimate 64 Elite MK1/);
 });
 
 test("c64_system poweroff operation description states the power restoration requirement", async () => {
   const { systemModuleGroup } = await import("../src/tools/registry/system.js");
   const description = systemModuleGroup.describeTools()[0].inputSchema.description;
   const line = description.split("\n").find((entry) => entry.startsWith("- poweroff "));
-  assert.match(line, /power must be restored at the outlet/);
-  assert.match(line, /automatic startup on power restoration/);
+  assert.match(line, /Restart by power button or outlet; outlet power starts it only if/);
+  assert.match(line, /only if "Power On After Power Loss" is On\b/);
+  assert.match(line, /not Last State/);
+  assert.ok(!/On or Last State/.test(line));
+  assert.match(line, /U64-II builds/);
+  assert.match(line, /not U2/);
+  assert.ok(!/automatic startup on power restoration/.test(line));
 });
 
 // --- F-01: waitForReady ---------------------------------------------------

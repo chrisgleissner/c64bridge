@@ -26,3 +26,9 @@ test("the hardening behaviour document does not claim that 0400 means $0400", ()
   assert.equal(text.includes("mean `$0400`"), false);
   assert.ok(/`0400`[^.]*rejected as ambiguous/.test(text));
 });
+
+test("the memory-debug skill says that a bare 0400 is rejected, not hexadecimal", () => {
+  const text = fs.readFileSync(new URL("../.github/skills/memory-debug/SKILL.md", import.meta.url), "utf8");
+  assert.equal(/`0400`\s+are hexadecimal/.test(text), false);
+  assert.ok(/bare `0400`[^.]*rejected as ambiguous/.test(text));
+});

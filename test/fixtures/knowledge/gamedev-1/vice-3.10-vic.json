@@ -1,0 +1,17 @@
+{
+  "source": "VICE 3.10 release source (sources.md code VICE)",
+  "files": {
+    "src/viciisc/viciitypes.h:50-53": "VICII_25ROW_START_LINE 0x33, VICII_25ROW_STOP_LINE 0xfb, VICII_24ROW_START_LINE 0x37, VICII_24ROW_STOP_LINE 0xf7",
+    "src/c64/c64.h:35-57": "PAL 985248 Hz, 63 cycles x 312 lines; NTSC 1022730 Hz, 65 x 263; NTSC old 1022730 Hz, 64 x 262; PAL-N 1023440 Hz, 65 x 312",
+    "src/viciisc/vicii-cycle.c:81-92": "sprite_mcbase_update: mcbase = mc, DMA off when mcbase == 63 (cycle 16)",
+    "src/viciisc/vicii-cycle.c:115-127": "check_sprite_dma: DMA on when enabled, Y matches the low 8 bits of the raster line and DMA is off (cycle 55/56)",
+    "src/6510core.c:978-995": "BRANCH: a taken branch without page crossing calls OPCODE_DELAYS_INTERRUPT"
+  },
+  "verticalBorder": {
+    "rsel1": { "top": 51, "bottom": 251 },
+    "rsel0": { "top": 55, "bottom": 247 }
+  },
+  "cyclesPerLine": { "pal": 63, "ntsc": 65, "ntscOld": 64, "palN": 65 },
+  "linesPerFrame": { "pal": 312, "ntsc": 263, "ntscOld": 262, "palN": 312 },
+  "cpuHz": { "pal": 985248, "ntsc": 1022730, "ntscOld": 1022730, "palN": 1023440 }
+}

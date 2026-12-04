@@ -1,0 +1,227 @@
+{
+ "source": "GideonZ/1541ultimate",
+ "revision": "8094c1661e492b82603607576c771bbf354ca039",
+ "comparedTag": "v3.15a",
+ "note": "facts read from software/network/socket_dma.cc, socket_dma.h, network_config.cc and software/io/acia/modem.cc by extract-facts.mjs",
+ "socketCommands": {
+  "DMA": "FF01",
+  "DMARUN": "FF02",
+  "KEYB": "FF03",
+  "RESET": "FF04",
+  "WAIT": "FF05",
+  "DMAWRITE": "FF06",
+  "REUWRITE": "FF07",
+  "KERNALWRITE": "FF08",
+  "DMAJUMP": "FF09",
+  "MOUNT_IMG": "FF0A",
+  "RUN_IMG": "FF0B",
+  "POWEROFF": "FF0C",
+  "RUN_CRT": "FF0D",
+  "IDENTIFY": "FF0E",
+  "AUTHENTICATE": "FF1F",
+  "VICSTREAM_ON": "FF20",
+  "AUDIOSTREAM_ON": "FF21",
+  "DEBUGSTREAM_ON": "FF22",
+  "VICSTREAM_OFF": "FF30",
+  "AUDIOSTREAM_OFF": "FF31",
+  "DEBUGSTREAM_OFF": "FF32",
+  "LOADSIDCRT": "FF71",
+  "LOADBOOTCRT": "FF72",
+  "READFLASH": "FF75",
+  "DEBUG_REG": "FF76"
+ },
+ "u64OnlyCommands": [
+  "VICSTREAM_ON",
+  "AUDIOSTREAM_ON",
+  "DEBUGSTREAM_ON",
+  "VICSTREAM_OFF",
+  "AUDIOSTREAM_OFF",
+  "DEBUGSTREAM_OFF"
+ ],
+ "port": 64,
+ "bufferSizeBytes": 200000,
+ "stallMs": 30000,
+ "dmaServiceDefaultEnabled": true,
+ "masterKeepsAuthenticatedClientIdle": true,
+ "v315ClosesIdleClientAfterReceiveTimeout": true,
+ "v315ReceiveTimeoutSeconds": 1,
+ "v315OversizePayloadIsTruncated": true,
+ "masterSkipsOversizePayload": true,
+ "reuWriteOffsetMask": "0xffffff",
+ "waitCommandUsesLengthAsTicks": true,
+ "keyboardWriteAt0277WithoutLimit": true,
+ "modem": {
+  "items": [
+   {
+    "id": "INTF",
+    "type": "ENUM",
+    "label": "Modem Interface",
+    "list": "interfaces",
+    "min": 0,
+    "max": 0,
+    "default": "0"
+   },
+   {
+    "id": "ACIA",
+    "type": "ENUM",
+    "label": "ACIA (6551) Mapping",
+    "list": "acia_mode",
+    "min": 0,
+    "max": 6,
+    "default": "0"
+   },
+   {
+    "id": "HARDWARE",
+    "type": "ENUM",
+    "label": "Hardware Mode",
+    "list": "hw_mode",
+    "min": 0,
+    "max": 1,
+    "default": "0"
+   },
+   {
+    "id": "LISTEN_PORT",
+    "type": "STRING",
+    "label": "Listening Port",
+    "list": "NULL",
+    "min": 2,
+    "max": 8,
+    "default": "\"3000\""
+   },
+   {
+    "id": "LISTEN_RING",
+    "type": "ENUM",
+    "label": "Do RING sequence (incoming)",
+    "list": "en_dis",
+    "min": 0,
+    "max": 1,
+    "default": "1"
+   },
+   {
+    "id": "DTRDROP",
+    "type": "ENUM",
+    "label": "Drop connection on DTR low",
+    "list": "en_dis",
+    "min": 0,
+    "max": 1,
+    "default": "1"
+   },
+   {
+    "id": "RTS",
+    "type": "ENUM",
+    "label": "RTS Handshake (Rx)",
+    "list": "en_dis",
+    "min": 0,
+    "max": 1,
+    "default": "1"
+   },
+   {
+    "id": "CTS",
+    "type": "ENUM",
+    "label": "CTS Behavior",
+    "list": "dcd_dsr",
+    "min": 0,
+    "max": 5,
+    "default": "0"
+   },
+   {
+    "id": "DCD",
+    "type": "ENUM",
+    "label": "DCD Behavior",
+    "list": "dcd_dsr",
+    "min": 0,
+    "max": 5,
+    "default": "0"
+   },
+   {
+    "id": "DSR",
+    "type": "ENUM",
+    "label": "DSR Behavior",
+    "list": "dcd_dsr",
+    "min": 0,
+    "max": 5,
+    "default": "1"
+   },
+   {
+    "id": "RXPB",
+    "type": "ENUM",
+    "label": "Automatic Rx Pushback",
+    "list": "en_dis",
+    "min": 0,
+    "max": 1,
+    "default": "0"
+   },
+   {
+    "id": "OFFLINEFILE",
+    "type": "STRING",
+    "label": "Modem Offline Text",
+    "list": "NULL",
+    "min": 0,
+    "max": 30,
+    "default": "\"/flash/offline.txt\""
+   },
+   {
+    "id": "CONNFILE",
+    "type": "STRING",
+    "label": "Modem Connect Text",
+    "list": "NULL",
+    "min": 0,
+    "max": 30,
+    "default": "\"/flash/welcome.txt\""
+   },
+   {
+    "id": "BUSYFILE",
+    "type": "STRING",
+    "label": "Modem Busy Text",
+    "list": "NULL",
+    "min": 0,
+    "max": 30,
+    "default": "\"/flash/busy.txt\""
+   },
+   {
+    "id": "TCPNODELAY",
+    "type": "ENUM",
+    "label": "Set Socket Opt TCP_NODELAY",
+    "list": "en_dis",
+    "min": 0,
+    "max": 1,
+    "default": "0"
+   },
+   {
+    "id": "LOOPDELAY",
+    "type": "VALUE",
+    "label": "Loop Delay",
+    "list": "NULL",
+    "min": 1,
+    "max": 20,
+    "default": "2"
+   }
+  ],
+  "aciaMapping": [
+   "Off",
+   "DE00/IRQ",
+   "DE00/NMI",
+   "DF00/IRQ",
+   "DF00/NMI",
+   "DF80/IRQ",
+   "DF80/NMI"
+  ],
+  "hardwareMode": [
+   "SwiftLink",
+   "Turbo232"
+  ],
+  "aciaBase": [
+   "0",
+   "0xDE00",
+   "0xDE01",
+   "0xDF00",
+   "0xDF01",
+   "0xDF80",
+   "0xDF81"
+  ],
+  "dialDefaultPort": 80,
+  "ringMax": 10,
+  "ringWaitTicks": 600,
+  "dialSkipsTwoCharacters": true
+ }
+}

@@ -1,17 +1,17 @@
-# SID Programming Best Practices - Perfect Scale Generation
+# SID Programming Best Practices - Major Scale from BASIC
 
 ## Overview
 
-This document captures the successful approach for creating pleasant, musical SID sounds on the Commodore 64, discovered through iterative testing with the MCP server and real hardware feedback.
+This document captures the successful approach for creating pleasant, musical SID sounds on the Commodore 64, discovered through a development session on an Ultimate device (model, firmware and exact date not recorded; results not re-measured).
 
 ## Sample Programs
 
-### Play C Major Scale with Basic
+### Play a major scale starting near A4 with BASIC (high byte only)
 
 ```basic
 10 POKE 54296,15:REM VOLUME
-20 POKE 54277,17:POKE 54278,240:REM FAST ATTACK, SLOW RELEASE
-30 REM LOWER C MAJOR SCALE WITH TRIANGLE WAVE
+20 POKE 54277,17:POKE 54278,240:REM FAST ATTACK, SHORT RELEASE
+30 REM MAJOR SCALE (STARTING NEAR A4) WITH TRIANGLE WAVE
 40 POKE 54273,30:POKE 54274,0:POKE 54276,17:FOR I=1 TO 3000:NEXT I:POKE 54276,16:FOR I=1 TO 500:NEXT I
 50 POKE 54273,34:POKE 54274,0:POKE 54276,17:FOR I=1 TO 3000:NEXT I:POKE 54276,16:FOR I=1 TO 500:NEXT I
 60 POKE 54273,38:POKE 54274,0:POKE 54276,17:FOR I=1 TO 3000:NEXT I:POKE 54276,16:FOR I=1 TO 500:NEXT I
@@ -27,25 +27,29 @@ This document captures the successful approach for creating pleasant, musical SI
 
 ### 1. Frequency Register Bytes
 
-- **Register layout**: 54272 ($D400) is the frequency LOW byte and 54273 ($D401) the frequency HIGH byte. 54274 ($D402) is the pulse width LOW byte and has no effect on a triangle wave.
-- **What the program does**: it writes 30-60 to the frequency HIGH byte and leaves the low byte alone. With the low byte at 0 that is register value 7680-15360, which is about 451-902 Hz on PAL (468-936 Hz NTSC). These are not low frequencies.
-- **Pitch from a table**: the standard frequency table gives correct pitches (C4 = $1167 on PAL); see `sid-spec.md`. The scale above is not tuned to it.
+- **Register layout**: 54272 ($D400) is the frequency LOW byte and 54273 ($D401) the frequency HIGH byte. 54274 ($D402) is the pulse width LOW byte and has no effect on a triangle wave. <!-- A:SID-100 -->
+- **What the program does**: it writes 30-60 to the frequency HIGH byte and leaves the low byte alone. With the low byte at 0 that is register value 7680-15360, which is about 451-902 Hz on PAL (468-936 Hz NTSC). These are not low frequencies. <!-- A:SID-101 -->
+- **Which notes**: the eight values form a major scale whose first note is about 451 Hz on PAL, which is 42 cents above A4 (440 Hz) and not a C major scale. With only the high byte the steps are coarse: the intervals are within about 0.2 semitone of 2, 2, 1, 2, 2, 2, 1. <!-- A:SID-102 -->
+- **Pitch from a table**: the standard frequency table gives correct pitches (C4 = $1167 on PAL); see `sid-spec.md`. The scale above is not tuned to it. <!-- A:SID-103 -->
 
 ### 2. Triangle Wave Instead of Pulse
 
-- **Register 54276**: Use value `17` (triangle wave + GATE) instead of `33` (pulse wave + GATE)
+- **Register 54276**: Use value `17` (triangle wave + GATE) instead of `65` (pulse wave + GATE) or `33` (sawtooth wave + GATE) <!-- A:SID-104 -->
 - **Benefit**: Triangle waves are much smoother and more musical than pulse waves
-- **Off State**: Use `16` (triangle wave, no GATE) to properly release notes
+- **Off State**: Use `16` (triangle wave, no GATE) to start the release phase. <!-- A:SID-105 -->
 
 ### 3. Proper ADSR Envelope
 
-- **Attack/Decay (54277)**: `17` = $11 = attack 1 (8 ms), decay 1 (24 ms)
-- **Sustain/Release (54278)**: `240` = high sustain (15), no release (0)
+- **Attack/Decay (54277)**: `17` = $11 = attack 1 (8 ms), decay 1 (24 ms) <!-- A:SID-106 -->
+- **Sustain/Release (54278)**: `240` = $F0 = sustain 15 (the peak level), release 0 (the shortest release, 6 ms) <!-- A:SID-107 -->
 - **Effect**: Creates natural-sounding note onset and sustain
 
 ### 4. Timing is Everything
 
-- **Note Duration**: a `FOR I=1 TO 3000:NEXT I` loop (3000 BASIC loop iterations, not CPU cycles). At 1 MHz one iteration takes 1.36 to 1.37 ms, and the loop time is linear in the count within the 1/60 s jiffy resolution (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20): 245 to 247 jiffies for 3000 iterations, 41 to 42 for 500, 22 to 23 for 250 (T1/T2 = 6.0, T1/T3 = 11.2). `NEXT` without the variable name takes 22 % less time than `NEXT I` (191 to 192 jiffies for 3000 iterations, 1.07 ms per iteration).
+- **Note Duration**: a `FOR I=1 TO 3000:NEXT I` loop (3000 BASIC loop iterations, not CPU cycles).
+  - Measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, at 1 MHz (video standard not recorded, PAL assumed; an NTSC machine runs about 3 percent faster with the screen on: the clock ratio 1022727/985248 is 3.8 percent, badlines cost 5.5 percent of a PAL frame and 6.3 percent of an NTSC frame, which leaves 2.9 percent; screen state of the measurement not recorded): one iteration takes 1.36 to 1.37 ms, and the loop time grows about linearly with the count; a line through the 3000 and 500 iteration points of the next item predicts about 21 jiffies for 250 iterations, 1 to 2 jiffies less than measured (loop startup). <!-- A:SID-109 -->
+  - Measured on the same device: 245 to 247 jiffies for 3000 iterations, 41 to 42 for 500, 22 to 23 for 250 (T1/T2 = 6.0, T1/T3 = 11.2). <!-- A:SID-110 -->
+  - Measured on the same device: `NEXT` without the variable name takes 22 % less time than `NEXT I` (191 to 192 jiffies for 3000 iterations, 1.07 ms per iteration). <!-- A:SID-111 -->
 - **Pause Duration**: a 500-iteration loop between notes for clear separation
 - **GATE Control**: Keep GATE on during entire note, then turn off cleanly
 
@@ -60,19 +64,19 @@ This document captures the successful approach for creating pleasant, musical SI
 
 ## Technical Analysis
 
-### Frequency Values Used
+### Frequency Values Used <!-- A:SID-112 -->
 
 ```text
-Note | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
------|-------------------|---------------------|---------------------
-C    | 30                | 451                 | 468
-D    | 34                | 511                 | 531
-E    | 38                | 571                 | 593
-F    | 40                | 601                 | 624
-G    | 45                | 677                 | 702
-A    | 51                | 767                 | 796
-B    | 57                | 857                 | 890
-C    | 60                | 902                 | 936
+Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
+-------|-------------------|---------------------|---------------------
+1      | 30                | 451                 | 468
+2      | 34                | 511                 | 531
+3      | 38                | 571                 | 593
+4      | 40                | 601                 | 624
+5      | 45                | 677                 | 702
+6      | 51                | 767                 | 796
+7      | 57                | 857                 | 890
+8      | 60                | 902                 | 936
 ```
 
 ### Register Settings
@@ -80,7 +84,7 @@ C    | 60                | 902                 | 936
 ```text
 54296 (Volume): 15 (maximum)
 54277 (AD): 17 = $11 (attack=1, decay=1)
-54278 (SR): 240 (sustain=15, release=0)
+54278 (SR): 240 = $F0 (sustain=15, release=0)
 54273 (Freq Hi): Variable per note
 54274 (Pulse Width Lo): 0 (always; no effect on a triangle wave)
 54276 (Control): 17 (triangle+gate) / 16 (triangle only)
@@ -90,18 +94,18 @@ C    | 60                | 902                 | 936
 
 ### 1. Using Documentation Frequencies Directly
 
-- The standard frequency table gives the correct pitch (C4 = 261.63 Hz = $1167 on PAL, $10C4 on NTSC)
-- Write both bytes: low byte to 54272 ($D400), high byte to 54273 ($D401)
+- The standard frequency table gives the correct pitch (C4 = 261.63 Hz = $1167 on PAL, $10C4 on NTSC) <!-- A:SID-113 -->
+- Write both bytes: low byte to 54272 ($D400), high byte to 54273 ($D401) <!-- A:SID-114 -->
 
 ### 2. Pulse Wave Without Proper Setup
 
-- Pulse waves require careful pulse width settings
+- Pulse waves need a pulse width: at pulse width 0 and at 4095 the output is almost constant, so the voice is nearly silent. <!-- A:SID-115 -->
 - Triangle waves are much more forgiving and musical
 
 ### 3. Inadequate ADSR Settings
 
 - Without proper envelope, notes sound like short clicks
-- Fast attack + slow decay + high sustain = musical notes
+- Fast attack + high sustain = musical notes
 
 ### 4. Poor GATE Timing
 
@@ -112,7 +116,7 @@ C    | 60                | 902                 | 936
 
 This solution was developed through:
 
-1. **Real Hardware Testing**: Used actual C64 Ultimate with MCP server
+1. **Real Hardware Testing**: Development session on an Ultimate device (model, firmware and exact date not recorded)
 2. **Iterative Refinement**: Multiple attempts with frequency adjustments
 3. **Audio Feedback**: Human verification of pleasant vs. harsh sounds
 4. **Systematic Debugging**: Isolated individual notes before building full scale
@@ -121,24 +125,12 @@ This solution was developed through:
 
 ### Upload Command
 
-> [!NOTE]
-> These curl commands require the optional legacy HTTP bridge. Start it manually before using them; the day-to-day workflow runs over MCP stdio.
+Upload and run the BASIC program with the MCP tool `c64_program`: `{ "op": "upload_run_basic", "program": "... BASIC program ..." }`. <!-- A:SID-116 -->
+The server speaks MCP over stdio by default; its optional HTTP transport (`--http`) serves MCP at `/mcp` only. <!-- A:SID-117 -->
 
-```bash
-curl -X POST -H 'Content-Type: application/json' \
-  -d '{"op": "upload_run_basic", "program": "... BASIC program ..."}' \
-  http://localhost:8000/tools/c64_program
-```
+### Audio Analysis
 
-### Future Audio Analysis
-
-The working scale can now be used with `c64_sound` and `op: "analyze"`:
-
-```bash
-curl -X POST -H 'Content-Type: application/json' \
-  -d '{"op": "analyze", "request": "verify the scale sounds correct"}' \
-  http://localhost:8000/tools/c64_sound
-```
+The working scale can be checked with `c64_sound`: `{ "op": "analyze", "request": "verify the scale sounds correct" }`. <!-- A:SID-118 -->
 
 ## Musical Expression Example: "Alle meine Entchen"
 
@@ -171,7 +163,7 @@ REM ... continued with varied timing for musical expression
 
 ### Timing Patterns for Different Musical Effects
 
-Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.36 to 1.37 ms at 1 MHz (measured on Ultimate 64 Elite, firmware 3.15a, 2026-11-20).
+Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.36 to 1.37 ms at 1 MHz (measured on one Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, PAL assumed; about 3 percent faster on NTSC with the screen on). Treat it as a planning figure. <!-- A:SID-109 -->
 
 - **Emphasis/Importance**: 250-400+ iterations
 - **Normal melody notes**: 180-200 iterations  
@@ -196,5 +188,5 @@ This methodology can be applied to create more complex musical compositions whil
 
 ---
 
-*Document created: December 2024*  
-*Based on successful MCP server + C64 Ultimate testing session*
+*Document created: date not recorded*  
+*Based on a development session on an Ultimate device with the MCP server; model, firmware and date not recorded, not re-measured.*

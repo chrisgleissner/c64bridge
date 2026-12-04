@@ -55,7 +55,7 @@ test("MCP-1 restore with unchanged network items still runs in no-destructive mo
   const env = await setup();
   try {
     const snapshot = JSON.parse(fs.readFileSync(env.file, "utf8"));
-    snapshot.categories.Audio.Volume = "3";
+    snapshot.categories.Audio.Audio.Volume = "3"; // inside the firmware wrapper { Audio: { Audio: {...}, errors } }
     fs.writeFileSync(env.file, JSON.stringify(snapshot));
     await withAccess("no-destructive", async () => {
       const result = await toolRegistry.invoke("c64_config", { op: "restore", path: env.file }, env.ctx);

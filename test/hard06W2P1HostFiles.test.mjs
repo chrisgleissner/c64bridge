@@ -31,7 +31,8 @@ test("DEVICE-6 run_crt with location host uploads the file to the Ultimate", asy
     assert.match(result.content[0].text, /^CRT .* \(21 bytes uploaded from the host\) started\./);
     assert.equal(mock.state.lastCrt.name, "upload.crt");
     assert.deepEqual([...mock.state.lastCrt.crt], [...crt]);
-    // Without location the path is sent to the device as before.
+    // Without location the path is sent to the device as before; the file must exist on the device.
+    mock.state.deviceFiles.push("//USB0/game.crt");
     const device = await programRunnersModule.invoke("run_crt", { path: "//USB0/game.crt" }, { client, logger, platform: platform("c64u") });
     assert.equal(device.structuredContent.data.location, "device");
     assert.equal(mock.state.lastCrtFile, "//USB0/game.crt");

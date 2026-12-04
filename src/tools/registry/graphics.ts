@@ -45,25 +45,29 @@ const captureFrameArgsSchema = objectSchema({
   properties: {
     op: literalSchema("capture_frame"),
     count: optionalSchema(numberSchema({
-      description: "Number of frames to capture.",
+      description: "Frames.",
       integer: true,
       minimum: 1,
       maximum: 32,
       default: 1,
     }), 1),
     includePixels: optionalSchema(booleanSchema({
-      description: "Include raw pixel bytes (about 100 KB per frame; responses above 2 MiB are rejected).",
+      description: "Raw pixels (2 MiB cap).",
       default: false,
     }), false),
     format: optionalSchema(stringSchema({
-      description: "png returns each frame as an MCP image block (max 4 frames per call).",
+      description: "png: MCP image blocks, at most 4 frames.",
       enum: ["png"],
     })),
     encoding: optionalSchema(stringSchema({
-      description: "Encoding used for the pixel payload when included.",
       enum: ["base64", "hex"],
       default: "base64",
     }), "base64"),
+    area: optionalSchema(stringSchema({
+      description: "VICE PAL: canvas 504x312, displayed 384x272",
+      enum: ["canvas", "displayed"],
+      default: "canvas",
+    }), "canvas"),
   },
   required: ["op"],
   additionalProperties: false,
@@ -301,8 +305,8 @@ const graphicsOperations: GroupedOperationConfig[] = [
           });
         }
 
-        // VICE's default inner-area crop hides border effects; retain its full display canvas.
-        const capture = await ctx.client.captureFrames({ count: parsed.count, includeBorder: true });
+        // VICE's default inner-area crop hides border effects; return its full display canvas unless the displayed area is requested.
+        const capture = await ctx.client.captureFrames({ count: parsed.count, area: parsed.area === "displayed" ? "displayed" : "canvas" });
         const includePixels = parsed.includePixels === true;
         const encoding = parsed.encoding ?? "base64";
         if (includePixels) {

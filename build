@@ -42,7 +42,7 @@ Primary actions:
   install               Install npm dependencies
   build                 Compile TypeScript, run prebuild/postbuild hooks,
                         regenerate MCP interface files and README tables
-  test                  Run tests (default: all mock-backend legs; use
+  test                  Run tests (default: the c64u mock leg; use
                         --platform / --target to restrict to one leg)
   test:matrix           Run the full test matrix:
                           c64u/mock · vice/mock · vice/device
@@ -50,7 +50,7 @@ Primary actions:
                         (emits coverage/lcov.info)
   coverage:single       Single-leg Bun coverage report
                         (requires --platform and --target)
-  check                 build + test:matrix (no install step)
+  check                 build + test of the c64u mock leg (no install step)
   check:package         Validate the published package layout
   check:node-compat     Node.js compatibility self-test
   check:run-local       MCP end-to-end smoke test using the local binary
@@ -88,13 +88,13 @@ Examples:
   ./build --skip-tests                           # install + build only
   ./build --skip-install --skip-tests            # build only
   ./build build                                  # TypeScript compile + doc gen
-  ./build test                                   # all mock-backend legs
+  ./build test                                   # c64u mock leg
   ./build test --platform vice --target mock     # single test leg
   ./build test --real --base-url http://c64u     # test against real hardware
   ./build test:matrix                            # explicit full matrix
   ./build coverage                               # full coverage report
   ./build coverage:single --platform c64u --target mock
-  ./build check                                  # build + test:matrix
+  ./build check                                  # build + c64u mock leg
   ./build check:run-local                        # local MCP smoke
   ./build mcp:generate                           # regenerate MCP JSON files
   ./build rag:rebuild                            # rebuild RAG embeddings
@@ -195,7 +195,7 @@ do_test() {
     log "Running tests (${flags[*]})"
     npm_run test -- "${flags[@]}"
   else
-    log "Running tests (all mock-backend legs)"
+    log "Running tests (c64u mock leg)"
     npm_run test
   fi
 }
@@ -216,7 +216,7 @@ do_coverage_single() {
 }
 
 do_check() {
-  log "Running check (build + test:matrix)"
+  log "Running check (build + c64u mock leg)"
   npm_run check
 }
 

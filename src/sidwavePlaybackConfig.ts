@@ -160,7 +160,7 @@ async function prepareUltimate(facade: C64Facade, doc: ParsedSidwave): Promise<S
     if (categories.includes(category) || plan[category]) await read(category);
   }
   // A socket decoder only sounds with a chip fitted. The firmware reports the detected chip per socket
-  // (Ultimate 64 Elite 3.15a: "SID Detected Socket 1" = "6581" or "None").
+  // (Ultimate 64 Elite, firmware reported as 3.15a: "SID Detected Socket 1" = "6581" or "None").
   for (const index of [1, 2]) {
     if (plan[SOCKETS]?.[`SID Socket ${index}`] !== "Enabled") continue;
     const detected = (await read(SOCKETS))[`SID Detected Socket ${index}`];

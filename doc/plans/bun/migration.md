@@ -1,5 +1,7 @@
 # Bun Migration Strategy
 
+> Historical record (2025-11-01); not active guidance.
+
 Our goal is to adopt Bun everywhere it improves speed (local dev, CI, container builds) **without sacrificing Node compatibility** for downstream consumers.
 
 ---

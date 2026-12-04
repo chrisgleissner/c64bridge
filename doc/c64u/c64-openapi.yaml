@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Ultimate 64 Elite REST API
-  version: 3.15-alpha
-  summary: REST API exposed by the Ultimate 64 Elite 3.15 alpha firmware.
+  title: Ultimate REST API (U64 family and C64 Ultimate)
+  version: 3.15a
+  summary: REST API of the 1541ultimate firmware, written for 3.15 alpha and compared with the routes of tag v3.15a and master 8094c166.
   description: |
     Source-derived OpenAPI description for the HTTP API implemented in
     `/software/api` of the 1541ultimate firmware tree.
@@ -14,9 +14,23 @@ info:
     If a network password is configured on the device, every API request must
     include the `X-Password` header. If no network password is configured, the
     same endpoints are available without the header.
+
+    This description omits `machine:heap` (present in tag v3.15a and in
+    master 8094c166) and the stream `palette` parameter (master only, not in
+    v3.15a). A call the product cannot perform answers
+    501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
+    `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
+    firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
+
+    The response lists are not complete. They include the statuses that the
+    C64 Ultimate 1.2.1 and the Ultimate 64 build ea0ec543 returned for the
+    recorded requests to the paths listed here, for example 404 for an
+    unknown configuration category and 400 for an invalid drive, but not every
+    error that the firmware source can return. `doc/c64u/c64-rest-api.md`
+    lists the measured error statuses and texts.
 servers:
   - url: http://u64
-    description: Ultimate 64 Elite on the local network
+    description: An Ultimate of the U64 family or a C64 Ultimate reachable under the host name u64
   - url: http://{host}
     description: Custom Ultimate host or IP address
     variables:
@@ -93,7 +107,7 @@ components:
       required: false
       schema:
         type: integer
-        minimum: 0
+        minimum: 1
         maximum: 65536
         default: 256
     FileQuery:
@@ -169,8 +183,8 @@ components:
               example: "122"
             core_version:
               type: string
-              description: Present on Ultimate 64-class firmware builds.
-              example: 1.4B
+              description: Present on Ultimate 64-class firmware builds; formatted as 1.%02x (lower-case hex).
+              example: "1.50"
             hostname:
               type: string
             unique_id:
@@ -789,6 +803,8 @@ paths:
                 $ref: "#/components/schemas/ConfigCategoryResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/configs/{category}/{item}:
     get:
       tags: [Configuration]
@@ -806,6 +822,8 @@ paths:
                 $ref: "#/components/schemas/ConfigCategoryResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     put:
       tags: [Configuration]
       operationId: updateConfigItem
@@ -869,6 +887,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/configs:save_to_flash:
@@ -899,6 +919,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/configs:reset_to_default:
@@ -925,6 +947,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/machine:reset:
@@ -977,6 +1001,8 @@ paths:
           $ref: "#/components/responses/JsonOk"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
   /v1/machine:menu_button:
     put:
       tags: [Machine]
@@ -1070,7 +1096,7 @@ paths:
     get:
       tags: [Machine]
       operationId: readDebugRegister
-      summary: Read the Ultimate 64 debug register.
+      summary: Read the debug register ($D7FF) of the U64 family and the C64 Ultimate.
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
@@ -1079,7 +1105,7 @@ paths:
     put:
       tags: [Machine]
       operationId: writeDebugRegister
-      summary: Write the Ultimate 64 debug register.
+      summary: Write the debug register ($D7FF) of the U64 family and the C64 Ultimate.
       parameters:
         - name: value
           in: query
@@ -1238,6 +1264,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:remove:
@@ -1250,6 +1278,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:on:
@@ -1262,6 +1292,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:off:
@@ -1274,6 +1306,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:unlink:
@@ -1286,6 +1320,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
   /v1/drives/{drive}:load_rom:
@@ -1299,6 +1335,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
     post:
@@ -1312,6 +1350,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
         "412":
@@ -1353,14 +1393,18 @@ paths:
           required: true
           schema:
             type: string
-          description: Destination IPv4 address, optionally with port.
+          description: Destination IPv4 address, host name or multicast group, optionally with :port (default 11000 video, 11001 audio, 11002 debug).
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /v1/streams/{stream}:stop:
     put:
       tags: [Streams]

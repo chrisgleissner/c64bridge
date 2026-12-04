@@ -1,5 +1,8 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { ViceClient, describeMonitorError } from "../src/vice/viceClient.js";
 import { startViceMockServer } from "../src/vice/mockServer.js";
 
@@ -371,10 +374,16 @@ test("DEVICE-4 a keyboard feed that nothing consumes stops waiting after the buf
   });
 });
 
-test("VICE-10 client methods: version, banks, bank read, snapshot dump and undump against the mock", async () => {
+test("VICE-10 client methods: version, banks, bank read, snapshot dump and undump against the mock", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-client-snapshot-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const snapshotPath = path.join(dir, "level1.vsf");
+  const snapshotName = Buffer.from(snapshotPath, "utf8");
+
   await withMock(async (client) => {
     assert.deepEqual(await client.versionInfo(), { version: "3.10.0.0", svnRevision: 0 });
-    assert.deepEqual(await client.banksAvailable(), [{ id: 0, name: "default" }, { id: 1, name: "ram" }]);
+    // The bank list of x64sc 3.10 (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json); "default" and "cpu" share ID 0.
+    assert.deepEqual(await client.banksAvailable(), [{ id: 0, name: "default" }, { id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 2, name: "rom" }, { id: 3, name: "io" }, { id: 4, name: "cart" }]);
     await client.memSet(0xa000, Buffer.from([1, 2, 3]));
     const sent = [];
     const send = client.send.bind(client);
@@ -383,13 +392,14 @@ test("VICE-10 client methods: version, banks, bank read, snapshot dump and undum
     // The specification's memory get layout: FX | SA:u16 | EA:u16 | MS | BI:u16, with the bank id at offset 6.
     assert.deepEqual(sent.at(-1), [0x01, Buffer.from([0x00, 0x00, 0xa0, 0x02, 0xa0, 0x00, 0x01, 0x00])]);
     await client.registersSet([{ name: "PC", value: 0x1234 }]);
-    await client.dumpSnapshot("level1.vsf", { saveRoms: true });
-    assert.deepEqual(sent.at(-1), [0x41, Buffer.concat([Buffer.from([1, 0, 10]), Buffer.from("level1.vsf")])]);
+    await client.dumpSnapshot(snapshotPath, { saveRoms: true });
+    assert.deepEqual(sent.at(-1), [0x41, Buffer.concat([Buffer.from([1, 0, snapshotName.length]), snapshotName])]);
+    assert.equal(fs.existsSync(snapshotPath), false, "mock Dump must not create a host file");
     await client.memSet(0xa000, Buffer.from([9, 9, 9]));
     await client.registersSet([{ name: "PC", value: 0x4321 }]);
-    assert.equal(await client.undumpSnapshot("level1.vsf"), 0x1234, "undump returns the restored program counter");
+    assert.equal(await client.undumpSnapshot(snapshotPath), 0x1234, "undump returns the restored program counter");
     assert.deepEqual([...await client.memGet(0xa000, 0xa002)], [1, 2, 3]);
-    await assert.rejects(() => client.undumpSnapshot("missing.vsf"), /general failure.*snapshot|general failure.*0xdd|in undump 0x42/);
+    await assert.rejects(() => client.undumpSnapshot(path.join(dir, "missing.vsf")), /BM error 0x8f .* in undump 0x42/);
     await assert.rejects(() => client.dumpSnapshot(""), /1-255 bytes/);
   });
 });

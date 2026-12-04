@@ -455,3 +455,114 @@ test("HARD03-006 a value in the query string of a configuration write is not log
   });
   assert.equal(JSON.stringify([logger.logs.info, logger.logs.debug]).includes("hunter3"), false);
 });
+
+/**
+ * Issue #269. A raw TCP server whose behaviour is chosen per connection, in arrival order:
+ * "silent" reads the request and never answers, "stall" sends the headers and part of the body and
+ * then stops, "ok" answers in full and closes (as the Ultimate firmware does, `Connection: close`).
+ */
+async function startScriptedServer(script) {
+  const net = await import("node:net");
+  const sockets = new Set();
+  const requests = [];
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on("error", () => {});
+    const behaviour = script[Math.min(requests.length, script.length - 1)];
+    let buffered = "";
+    socket.on("data", (chunk) => {
+      buffered += chunk.toString("latin1");
+      const end = buffered.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      requests.push(buffered.slice(0, buffered.indexOf("\r\n")));
+      buffered = "";
+      if (behaviour === "stall") socket.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 4\r\n\r\n\x01\x02");
+      if (behaviour === "ok") socket.end("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 4\r\nConnection: close\r\n\r\n\x01\x02\x03\x04");
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    baseURL: `http://127.0.0.1:${server.address().port}`,
+    requests,
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+const READMEM = { url: "/v1/machine:readmem?address=0000&length=4", method: "GET", responseType: "arraybuffer" };
+
+test("#269 a response body that stops arriving fails after the idle timeout, not the total deadline", async () => {
+  const { RequestQueue } = await import("../src/loggingHttpClient.js");
+  const server = await startScriptedServer(["stall"]);
+  try {
+    const client = createLoggingHttpClient({ baseURL: server.baseURL, timeout: 300 }, createMockLogger(), new RequestQueue(), { totalDeadlineMs: 1_500 });
+    const startedAt = Date.now();
+    await assert.rejects(
+      () => client.instance.request({ url: "/v1/version", method: "GET" }),
+      (error) => error.code === "ECONNABORTED" && !/total deadline/.test(error.message),
+    );
+    const elapsed = Date.now() - startedAt;
+    assert.ok(elapsed < 1_000, `the stalled body was waited on for ${elapsed} ms; the idle timeout is 300 ms`);
+  } finally {
+    await server.close();
+  }
+});
+
+test("#269 a memory read that gets no response is sent once more on a new connection", async () => {
+  const { RequestQueue } = await import("../src/loggingHttpClient.js");
+  const server = await startScriptedServer(["silent", "ok"]);
+  try {
+    const client = createLoggingHttpClient({ baseURL: server.baseURL, timeout: 300 }, createMockLogger(), new RequestQueue(), { totalDeadlineMs: 1_500 });
+    const startedAt = Date.now();
+    const response = await client.instance.request(READMEM);
+    assert.deepEqual([...new Uint8Array(response.data)], [1, 2, 3, 4]);
+    assert.equal(server.requests.length, 2, "one retry on a second connection");
+    assert.ok(Date.now() - startedAt < 1_000);
+  } finally {
+    await server.close();
+  }
+});
+
+test("#269 a memory read whose body stalls is sent once more on a new connection", async () => {
+  const { RequestQueue } = await import("../src/loggingHttpClient.js");
+  const server = await startScriptedServer(["stall", "ok"]);
+  try {
+    const client = createLoggingHttpClient({ baseURL: server.baseURL, timeout: 300 }, createMockLogger(), new RequestQueue(), { totalDeadlineMs: 1_500 });
+    const startedAt = Date.now();
+    const response = await client.instance.request(READMEM);
+    assert.deepEqual([...new Uint8Array(response.data)], [1, 2, 3, 4]);
+    assert.equal(server.requests.length, 2, "one retry on a second connection");
+    assert.ok(Date.now() - startedAt < 1_000);
+  } finally {
+    await server.close();
+  }
+});
+
+test("#269 a memory read is retried only once", async () => {
+  const { RequestQueue } = await import("../src/loggingHttpClient.js");
+  const server = await startScriptedServer(["silent"]);
+  try {
+    const client = createLoggingHttpClient({ baseURL: server.baseURL, timeout: 300 }, createMockLogger(), new RequestQueue(), { totalDeadlineMs: 1_500 });
+    const startedAt = Date.now();
+    await assert.rejects(() => client.instance.request(READMEM), (error) => error.code === "ECONNABORTED" && !/total deadline/.test(error.message));
+    assert.equal(server.requests.length, 2);
+    assert.ok(Date.now() - startedAt < 1_200);
+  } finally {
+    await server.close();
+  }
+});
+
+test("#269 a request that changes the machine is not retried after a timeout", async () => {
+  const { RequestQueue } = await import("../src/loggingHttpClient.js");
+  const server = await startScriptedServer(["silent", "ok"]);
+  try {
+    const client = createLoggingHttpClient({ baseURL: server.baseURL, timeout: 300 }, createMockLogger(), new RequestQueue(), { totalDeadlineMs: 1_500 });
+    await assert.rejects(() => client.instance.request({ url: "/v1/machine:writemem?address=C000&data=01", method: "PUT" }), (error) => error.code === "ECONNABORTED");
+    await assert.rejects(() => client.instance.request({ url: "/v1/machine:reset", method: "PUT" }), (error) => error.code === "ECONNABORTED" || error.name === "DeviceUnreachableError");
+    assert.equal(server.requests.length, 1, "the write is sent once; the reset is refused while the device is marked down");
+  } finally {
+    await server.close();
+  }
+});

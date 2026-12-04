@@ -1,5 +1,7 @@
 # Knowledge Improvement Rollout Plan
 
+> Historical record (2025-11-01); not active guidance.
+
 Purpose: Execute the prioritized improvements captured in `doc/improve-knowledge/plan.md` so the MCP server delivers better grounding, creative defaults, and structured outputs. This rollout is written for an LLM operator; all tasks must be completed strictly in order with checkboxes ticked sequentially.
 
 ## Required Reading (complete before any checkbox work)

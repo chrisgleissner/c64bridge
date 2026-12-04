@@ -1,5 +1,7 @@
 # Prompt Taxonomy and Context Plan
 
+> Historical record (2025-11-01); not active guidance.
+
 This document captures the design work for **Phase 5 / Step 4.1** of the MCP migration: defining the prompt
 families, required context, and reusable prompt segments. These notes do **not** contain the final prompt
 strings; they specify the structure so that `promptRegistry` can assemble concrete prompts and the test

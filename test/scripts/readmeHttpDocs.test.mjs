@@ -25,11 +25,9 @@ test("PACKAGE-10 developer guide states that Bun is required to build and test",
 });
 
 test("PACKAGE-11/12 client setup snippets use the documented formats and no Linux-only paths", () => {
-  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
-  const agents = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
-  assert.ok(!agents.includes("github.copilot.chat.experimental.mcp"));
-  assert.ok(agents.includes(".vscode/mcp.json"));
-  assert.ok(!/node_modules\/c64bridge\/dist\/index\.js/.test(agents));
+  assert.ok(!readme.includes("github.copilot.chat.experimental.mcp"));
+  assert.ok(readme.includes(".vscode/mcp.json"));
+  assert.ok(!/node_modules\/c64bridge\/dist\/index\.js/.test(readme));
   const examples = [...readme.matchAll(/^```json\r?\n([\s\S]*?)^```/gm)]
     .map((match) => JSON.parse(match[1]));
   const desktopConfig = examples.find((example) => example.mcpServers?.c64bridge)?.mcpServers.c64bridge;

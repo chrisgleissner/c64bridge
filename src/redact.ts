@@ -180,8 +180,13 @@ function scrubHeaders(headers: unknown): void {
 
 function scrubRequestHolder(holder: unknown): void {
   if (!holder || typeof holder !== "object") return;
-  const target = holder as { config?: { headers?: unknown }; request?: unknown };
+  const target = holder as { config?: { headers?: unknown; httpAgent?: unknown; httpsAgent?: unknown }; request?: unknown };
   scrubHeaders(target.config?.headers);
+  // An HTTP agent reaches the requests on its sockets, and with them the serialized header block.
+  if (target.config) {
+    target.config.httpAgent = undefined;
+    target.config.httpsAgent = undefined;
+  }
   // The raw ClientRequest keeps the serialized header block, including X-Password.
   if (target.request !== undefined) {
     target.request = undefined;

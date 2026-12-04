@@ -1,5 +1,7 @@
 # Hardening 06 - work log
 
+> Historical record (2026-11-20); not active guidance.
+
 Branch: `feat/hardening-6` (stacked on `feat/hardening-5` at `44822528`), documented at `6f788ac0`. The range holds 241 commits, 219 of them non-merge. Findings and decisions D1 to D10: `review.md`. Handover: `HANDOVER.md`. Knowledge fact check: `fact-check.md`.
 
 ## Summary

@@ -1,0 +1,60 @@
+{
+ "source": "CC65 cc3c40c54e51b2d9a22b63c85c418a2b11763377 (sources.md)",
+ "cfg/c64.cfg": [
+  "2:     STARTADDRESS: default = $0801;",
+  "7:     __STACKSIZE__: type = weak, value = $0800; # 2k stack",
+  "8:     __HIMEM__:     type = weak, value = $D000;",
+  "11:     ZP:       file = \"\", define = yes, start = $0002,           size = $001A;",
+  "13:     HEADER:   file = %O, define = yes, start = %S,              size = $000D;",
+  "14:     MAIN:     file = %O, define = yes, start = __HEADER_LAST__, size = __HIMEM__ - __HEADER_LAST__;",
+  "15:     BSS:      file = \"\",               start = __ONCE_RUN__,    size = __HIMEM__ - __STACKSIZE__ - __ONCE_RUN__;",
+  "28:     BSS:      load = BSS,      type = bss, define   = yes;"
+ ],
+ "cfg/c64-asm.cfg": [
+  "2:     STARTADDRESS: default = $0801;",
+  "8:     ZP:       file = \"\", start = $0002,  size = $00FE,      define = yes;",
+  "10:     MAIN:     file = %O, start = %S,     size = $D000 - %S;",
+  "15:     EXEHDR:   load = MAIN,     type = ro,  optional = yes;"
+ ],
+ "libsrc/runtime/zeropage.s": [
+  "11: .zeropage",
+  "13: c_sp:           .res    2       ; Stack pointer",
+  "14: sreg:           .res    2       ; Secondary register/high 16 bit for longs",
+  "15: regsave:        .res    4       ; Slot to save/restore (E)AX into",
+  "16: ptr1:           .res    2",
+  "17: ptr2:           .res    2",
+  "18: ptr3:           .res    2",
+  "19: ptr4:           .res    2",
+  "20: tmp1:           .res    1",
+  "21: tmp2:           .res    1",
+  "22: tmp3:           .res    1",
+  "23: tmp4:           .res    1",
+  "24: regbank:        .res    regbanksize     ; Register bank"
+ ],
+ "libsrc/c64/crt0.s": [
+  "29:         and     #$F8",
+  "30:         ora     #$06            ; Enable Kernal+I/O, disable BASIC",
+  "39:         jsr     init",
+  "43:         jsr     zerobss",
+  "47:         jsr     callmain",
+  "56:         ldx     #zpspace-1",
+  "65:         sta     STATUS",
+  "87:         ldx     #zpspace-1",
+  "102:         lda     #14",
+  "107:         jmp     initlib",
+  "117: zpsave: .res    zpspace"
+ ],
+ "libsrc/c64/zeropage.inc?": "zpspace is defined in asminc/zeropage.inc",
+ "asminc/zeropage.inc": [
+  "31: regbanksize     = 6",
+  "34: zpspace         = 26",
+  "39: zpsavespace     = zpspace - regbanksize"
+ ],
+ "doc/cl65.sgml": [
+  "56: -Ln name                      Create a VICE label file",
+  "117: --start-addr addr             Set the default start address"
+ ],
+ "src/ld65/exports.c": [
+  "1019: fprintf (F, \"al %06lX .\", Val);"
+ ]
+}

@@ -2,6 +2,11 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { C64Client } from "../src/c64Client.js";
 import { ViceBackend } from "../src/device.js";
+import fs from "node:fs";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
+
+// Observed Display Get of x64sc 3.10 PAL (the READY screen): header values and the rectangles in the buffer.
+const recorded = JSON.parse(fs.readFileSync(new URL("./fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json", import.meta.url), "utf8")).display;
 
 // HARD06 VICE-6: a VICE frame is cropped to the inner area VICE reports, so its size does not
 // depend on what the screen shows (a black border used to change it). VICE-8: only an empty frame
@@ -90,4 +95,50 @@ test("a backend switch during the capture does not change the backend it reads",
   assert.equal(backend, "vice");
   assert.equal(frames[0].width, 4);
   assert.equal(calls(), 1);
+});
+
+/** A canvas laid out like the recorded Display Get: border colour in the displayed area, background colour in its rectangle, 0 elsewhere. */
+function recordedSnapshot() {
+  const { DW, DH, XO, YO, IW, IH, BP, displayedArea: area, backgroundRect: bg, borderColor, backgroundColor } = recorded;
+  const pixels = new Uint8Array(DW * DH);
+  const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  for (let y = 0; y < DH; y += 1) for (let x = 0; x < DW; x += 1) pixels[y * DW + x] = inside(bg, x, y) ? backgroundColor : inside(area, x, y) ? borderColor : 0;
+  return { debugWidth: DW, debugHeight: DH, offsetX: XO, offsetY: YO, innerWidth: IW, innerHeight: IH, bitsPerPixel: BP, pixels };
+}
+
+knowledgeTest(["MON-136"], "the default crop of an x64sc PAL frame is the 320 x 200 background rectangle, which starts one row above YO", async () => {
+  const { client } = viceClient(() => recordedSnapshot());
+  const { frames, warnings } = await client.captureFrames({ count: 1 });
+  assert.deepEqual([frames[0].width, frames[0].height], [recorded.IW, recorded.IH]);
+  assert.ok(frames[0].pixels.every((p) => p === recorded.backgroundColor), "no border row and no row of the background is missing");
+  assert.equal(warnings, undefined);
+});
+
+knowledgeTest(["MON-137"], "area displayed returns the 384 x 272 displayed area, the size of the C64U stream", async () => {
+  const { client } = viceClient(() => recordedSnapshot());
+  const { frames, warnings } = await client.captureFrames({ count: 1, area: "displayed" });
+  const { w, h } = recorded.displayedArea;
+  assert.deepEqual([frames[0].width, frames[0].height], [w, h]);
+  const px = (x, y) => frames[0].pixels[y * w + x];
+  assert.equal(px(0, 0), recorded.borderColor);
+  assert.equal(px(w - 1, h - 1), recorded.borderColor);
+  assert.equal(px(recorded.backgroundRect.x - recorded.displayedArea.x, recorded.backgroundRect.y - recorded.displayedArea.y), recorded.backgroundColor);
+  assert.equal(px(recorded.backgroundRect.x - recorded.displayedArea.x - 1, recorded.backgroundRect.y - recorded.displayedArea.y), recorded.borderColor);
+  assert.ok(!frames[0].pixels.includes(0) || recorded.borderColor === 0, "no pixel outside the displayed area");
+  assert.equal(warnings, undefined);
+});
+
+knowledgeTest(["MON-137"], "area canvas returns the whole 504 x 312 canvas, and includeBorder is the same as area canvas", async () => {
+  const { client } = viceClient(() => recordedSnapshot());
+  for (const options of [{ area: "canvas" }, { includeBorder: true }]) {
+    const { frames } = await client.captureFrames({ count: 1, ...options });
+    assert.deepEqual([frames[0].width, frames[0].height], [recorded.DW, recorded.DH]);
+  }
+});
+
+knowledgeTest(["MON-137"], "area displayed on a canvas of another size returns the whole canvas with a warning", async () => {
+  const { client } = viceClient(() => snapshot(1));
+  const { frames, warnings } = await client.captureFrames({ count: 1, area: "displayed" });
+  assert.deepEqual([frames[0].width, frames[0].height], [10, 6]);
+  assert.match(warnings[0], /displayed area is known only for a 504 x 312 canvas/);
 });

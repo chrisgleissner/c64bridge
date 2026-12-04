@@ -1,5 +1,7 @@
 # Vice Support Rollout Plan
 
+> Historical record (2025-11-01); not active guidance.
+
 Purpose: Deliver practical, high‑value VICE support quickly, with clear platform semantics and safe fallbacks. Each phase targets what can be completed in a single focused LLM session, avoiding fragmentation.
 
 ## Required Reading (before starting)

@@ -1,0 +1,47 @@
+id	method	targets	evidence	checked	note
+CPU-001	physical	c64u@1.2.1,u64@ea0ec543,vice	hil:knowledge/cpu-dummy-read ; ledger:2026-12-04T16:58:49.780Z ; ledger:2026-12-04T16:58:50.118Z ; ledger:2026-12-04T17:05:33.165Z	2026-12-04 c64u 1.2.1/1.50	sta $dc00,x (X=$0D) cleared the pending ICR flag, sta $dbff,x (page crossing) did not; measured on C64U 1.2.1, U64 build ea0ec543 and VICE 3.10; a stock C64 and the U64E2 not measured
+CPU-002	reference	c64	ref:6510-DS:data sheet ; ref:MAP64:p.3-4	2026-12-03	6510 is an NMOS 6502 core with a 6-bit port; the Ultimate's CPU core is not verified
+CPU-003	reference	c64,vice	ref:6510-DS:data sheet	2026-12-03	register set and P layout
+CPU-004	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	observed on VICE 3.10: PHA stores at $0100+SP then decrements SP
+CPU-005	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs ; src:VICE:src/6510core.c:1477	2026-12-03	BRK and PHP push B=1 observed on VICE 3.10; bit 5 read as 1 from VICE LOCAL_STATUS
+CPU-005b	source	c64,vice	src:VICE:src/6510core.c:456-460	2026-12-03	IRQ/NMI push P without B in VICE; not observed by an experiment, not verified on hardware; c64 inferred from the VICE emulation, not measured
+CPU-006	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler of 6502-toolkit; lower-case identifiers and an optional label colon are tested
+CPU-007	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler of 6502-toolkit; lower-case identifiers and an optional label colon are tested
+CPU-008	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs ; src:VICE:src/monitor/asm6502.c:60-340	2026-12-03	observed on VICE 3.10 x64sc; Ultimate CPU core not verified
+CPU-009	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	measured on VICE 3.10 x64sc: taken +1, taken across page +2
+CPU-010	test	c64,vice	src:VICE:src/monitor/asm6502.c:60-340 ; test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	mnemonic, mode, length of 256 opcodes from VICE source table; fixture test/fixtures/knowledge/cpu-mem/opcodes-vice-3.10.json; also cross-checked against the assembler package
+CPU-011	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	cycles and page-cross penalties measured on x64sc 3.10 (generator in fixture directory); Ultimate FPGA core timing not verified
+CPU-012	test	c64,vice	src:VICE:src/monitor/asm6502.c:60-340 ; test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	matrix of the 151 documented opcodes
+CPU-013	test	c64,vice	rom:KERNAL-03:$FCE2 ; test:test/knowledge/cpuOpcodes.test.mjs ; see:test/knowledge/memBanking.test.mjs	2026-12-03	KERNAL reset executes CLD (ROM); BRK keeps D (VICE observation); Ultimate core not verified
+CPU-014	test	vice	test:test/knowledge/cpuOpcodes.test.mjs ; src:VICE:src/6510core.c:766-782 ; src:VICE:src/6510core.c:1704-1733 ; src:VICE:src/6510core.c:896-927 ; src:VICE:src/6510core.c:1204-1218 ; src:VICE:src/6510core.c:1606-1625	2026-12-03	decimal flags as emulated by VICE 3.10: Z from the binary sum, N and V from the BCD intermediate (ADC), all from the binary result (SBC); expected values calculated by hand; the recorded x64sc 3.10 run of $79+$01 (opcodes-vice-3.10.json, regenerated 2026-12-03) gives A=$80, P=$EC, as calculated; real 6510 and Ultimate core not verified
+CPU-015	test	bridge	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	legend O/U/H/S
+CPU-016	test	bridge,vice	test:test/knowledge/cpuOpcodes.test.mjs ; test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	name variants KIL/JAM etc. from VICE asm6502.c and the assembler
+CPU-017	source	vice	src:VICE:src/6510core.c:847-848 ; src:VICE:src/6510core.c:1389	2026-12-03	magic constants $EF (ANE) and $EE (LXA); instability on real chips and the Ultimate core not verified (document says so)
+CPU-018	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler emits documented or lowest opcode
+CPU-019	reference	c64	ref:6510-DS:data sheet	2026-12-03	mode names; operand syntax accepted by the assembler is covered by CPU-016 test
+CPU-020	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	expression precedence, mnemonic list, identifier, label, directive productions of the grammar
+CPU-021	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	operators, byte selectors, precedence
+CPU-022	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-023	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	directive set of this assembler
+CPU-024	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags of loads/stores from VICE grid
+CPU-025	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags of ALU opcodes
+CPU-026	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	shift flags; carry-in from bit shifted out only via flag set
+CPU-027	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	compare sets N,Z,C; unsigned meaning of C from data sheet
+CPU-028	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	JSR pushes address of last byte, RTS adds 1, RTI does not
+CPU-029	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	56 documented mnemonics
+CPU-030	rom	c64	rom:KERNAL-03:$FFFA ; rom:KERNAL-02:$FFFA ; see:test/knowledge/memBanking.test.mjs	2026-12-03	vectors and reset routine from rom-facts.json
+CPU-031	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-032	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-033	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-034	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	ds also accepted
+CPU-035	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-036	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler's own PETSCII rule
+CPU-037	test	bridge,c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-038	test	c64	rom:BASIC:$A09E ; test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	SYS token $9E from rom-facts.json
+CPU-039	test	c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-040	rom	c64	rom:KERNAL-03:$FFD2	2026-12-03	CHROUT jump table entry; KERNAL domain owns the details
+CPU-041	test	c64,vice	test:test/knowledge/cpuAssembler.test.mjs ; ref:MAP64:p.127-157	2026-12-03	hello_world example writes $0400; colour RAM needs I/O visible (MEM-004)
+CPU-042	test	c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	letters $41-$5A map to screen codes $01-$1A in the upper-case set
+CPU-043	design	bridge	see:test/knowledge/contextDocs.test.mjs	2026-12-03	file paths exist
+CPU-044	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags grid on VICE 3.10 for all opcodes except BRK, PLP, RTI, JAM
+CPU-045	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	

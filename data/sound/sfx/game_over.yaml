@@ -1,4 +1,4 @@
-# SFX preset: game_over. Four falling pulse notes with a long release. About 70 play calls.
+# SFX preset: game_over. Four falling pulse notes with a long release. About 71 play calls.
 effects:
   game_over:
     priority: 15

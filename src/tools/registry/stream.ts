@@ -21,7 +21,7 @@ import {
 const streamingDescriptorIndex = buildDescriptorIndex(streamingModule);
 
 const statusArgsSchema = objectSchema({
-  description: "Report whether a video stream runs on the default multicast group (listens, changes nothing; newest packet older than 200 ms = stopped).",
+  description: "Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped).",
   properties: {
     op: literalSchema("status"),
     listenMs: optionalSchema(numberSchema({ description: "Listening time.", integer: true, minimum: 100, maximum: 2000, default: 500 }), 500),
@@ -92,8 +92,8 @@ export const streamModule = defineToolModule({
       examples: [
         {
           name: "Start audio stream",
-          description: "Send audio to localhost",
-          arguments: { op: "start", stream: "audio", target: "127.0.0.1:9000" },
+          description: "Send audio to the receiving host",
+          arguments: { op: "start", stream: "audio", target: "192.168.1.10:11001" },
         },
         {
           name: "Stop audio stream",

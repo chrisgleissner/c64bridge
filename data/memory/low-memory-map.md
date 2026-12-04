@@ -4,17 +4,19 @@
 
 > Style: Same compact table schema used in your KERNAL/BASIC specs. **Hex + decimal** addresses. **Bold** = key/callable vectors.  
 
-> Hints: Zero page gives **1‑byte addressing** → faster code; keep ML temporaries in $FB–$FE. If **tape is unused**, the **cassette buffer $033C–$03FB (828–1019)** is ideal for **small ML helpers** or even **sprite/char data** (e.g., sprite blocks 13 @ $0340–$037F, 14 @ $0380–$03BF). Keyboard buffering enables **“dynamic keyboard”** input injection. Adjust **LORAM/HIRAM/CHAREN** via $0001 for ROM/RAM banking.
+> Hints: Zero page gives **1‑byte addressing** → faster code; keep ML temporaries in $FB–$FE. If **tape is unused**, the **cassette buffer $033C–$03FB (828–1019)** is ideal for **small ML helpers** or even **sprite data** (e.g., sprite blocks 13 @ $0340–$037F, 14 @ $0380–$03BF). Keyboard buffering enables **“dynamic keyboard”** input injection. Adjust **LORAM/HIRAM/CHAREN** via $0001 for ROM/RAM banking. <!-- A:MEM-018 -->
 > Related memory maps: `memory-map.md`, `../basic/rom-routines.md`, `../kernal/rom-routines.md`, `../io/io-spec.md`.
 
 ## Legend
 
 A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are little‑endian unless noted.
 
+## Zero Page <!-- A:MEM-011 -->
+
 | Address | Decimal | Name | Function | Args | Input | Output | Notes |
 |:--|:--|:--|:--|:--|:--|:--|:--|
-| `$0000` | 0 | **D6510** | 6510 on‑chip I/O **Data Direction** | bitmask | — | — | Bits0–5 valid; default `$2F` (set by the KERNAL at reset; Mapping gives `$EF`, which differs only in the unused bits 6–7). Configure port at $0001. |
-| `$0001` | 1 | **R6510** | 6510 on‑chip **I/O Port** (banking + cassette) | bitmask | — | — | Bit0=LORAM,1=HIRAM,2=CHAREN; 3=data out; 4=switch sense; 5=motor. |
+| `$0000` | 0 | **D6510** | 6510 on‑chip I/O **Data Direction** | bitmask | — | — | Bits 0–5 valid (1 = output). 0 after reset; the KERNAL then writes `$2F` (Mapping gives `$EF`, which differs only in the unused bits 6–7). Configure port at $0001. |
+| `$0001` | 1 | **R6510** | 6510 on‑chip **I/O Port** (banking + cassette) | bitmask | — | — | Bit0=LORAM,1=HIRAM,2=CHAREN (banking, see `memory-map.md`); 3=cassette write line; 4=cassette switch sense (0 = key pressed); 5=cassette motor (0 = on). |
 | `$0002` | 2 | — | Unused | — | — | — | Free (zero page). |
 | `$0003–$0004` | 3–4 | **ADRAY1** | Vector: FP→signed **int** | — | FAC1 | A,Y or $64/65 | Points to `$B1AA`. |
 | `$0005–$0006` | 5–6 | **ADRAY2** | Vector: **int→FP** | — | A,Y or $64/65 | FAC1 | Points to `$B391`. |
@@ -41,20 +43,20 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$002D–$002E` | 45–46 | **VARTAB** | Ptr: start of variables | — | — | — | 7‑byte descriptors; type via high bit(s). |
 | `$002F–$0030` | 47–48 | **ARYTAB** | Ptr: start of arrays | — | — | — | Array header + dims + data. |
 | `$0031–$0032` | 49–50 | **STREND** | Ptr: end of arrays (=start free RAM) | — | — | — | Moves up as vars grow. |
-| `$0033–$0034` | 51–52 | **FREETOP** | Ptr: bottom of string text | — | — | — | CLR sets to MEMSIZ; strings grow downward. |
+| `$0033–$0034` | 51–52 | **FRETOP** | Ptr: bottom of string text | — | — | — | CLR sets to MEMSIZ; strings grow downward. |
 | `$0035–$0036` | 53–54 | FRESPC | Temp string ptr | — | — | — | Recent string. |
 | `$0037–$0038` | 55–56 | **MEMSIZ** | Ptr: BASIC top (limit) | — | — | — | User‑lowerable to reserve safe area. |
 | `$0039–$003A` | 57–58 | **CURLIN** | Current BASIC line # | — | — | — | $FF in $3A = immediate mode. |
 | `$003B–$003C` | 59–60 | OLDLIN | Previous line # | — | — | — | For CONT. |
 | `$003D–$003E` | 61–62 | OLDTXT | Ptr: current stmt text | — | — | — | Saved/restored by STOP/CONT. |
 | `$003F–$0040` | 63–64 | DATLIN | DATA line # | — | — | — | Error context. |
-| `$0041–$0042` | 65–66 | **DATPTR** | Ptr: current DATA item | — | — | — | RESTORE resets to TXTTAB. |
+| `$0041–$0042` | 65–66 | **DATPTR** | Ptr: current DATA item | — | — | — | RESTORE sets it to TXTTAB-1. |
 | `$0043–$0044` | 67–68 | INPPTR | Ptr: GET/READ/INPUT source | — | — | — | DATA or $0200 buffer. |
 | `$0045–$0046` | 69–70 | VARNAM | Current var name (2 bytes) | — | — | — | High‑bit type tagging. |
 | `$0047–$0048` | 71–72 | VARPNT | Ptr: current var value | — | — | — | Points past name bytes. |
 | `$0049–$004A` | 73–74 | FORPNT | Temp FOR var ptr | — | — | — | Pushed to stack. |
 | `$004B–$004C` | 75–76 | OPPTR | Operator table offset | — | — | — | Also text save. |
-| `$004D` | 77 | OPMASK | Compare mask | — | — | — | 1/2/4 for </=/>. |
+| `$004D` | 77 | OPMASK | Compare mask | — | — | — | 1 = `>`, 2 = `=`, 4 = `<` (BASIC ROM `$ADB4`). | <!-- A:MEM-120 -->
 | `$004E–$004F` | 78–79 | DEFPNT | Ptr: current FN descriptor | — | — | — | DEF/FN. |
 | `$0050–$0052` | 80–82 | DSCPNT | Temp string desc ptr/len | — | — | — | — |
 | `$0053` | 83 | FOUR6 | GC format constant | — | — | — | 3 vs 7‑byte desc. |
@@ -75,12 +77,12 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$0098` | 152 | LDTND | Open files count / table end | — | OPEN/CLOSE | — | Drives LAT/FAT/SAT mgmt. |
 | `$0099` | 153 | DFLTN | Default input device | — | — | — | 0=keyboard; set by CHKIN. |
 | `$009A` | 154 | DFLTO | Default output (CMD) | — | — | — | 3=screen; set by CHKOUT. |
-| `$009B–$00A2` | 155–162 | Tape/serial state + **TIME** | — | IRQ | TIME ticks | TI/TI$ use RDTIM/SETTIM. |
+| `$009B–$00A2` | 155–162 | Tape/serial state + **TIME** | Tape parity/state bytes, jiffy clock | — | IRQ | TIME ticks | TI/TI$ use RDTIM/SETTIM. |
 | `$00A3–$00AD` | 163–173 | Temp + **SAL** | Load start (work) | — | — | — | Screen routines reuse. |
 | `$00AE–$00AF` | 174–175 | **EAL** | Load end | — | — | — | Also SAVE limit. |
 | `$00B0–$00B3` | 176–179 | CMP0/**TAPE1** | Tape timing / **tape buffer start ptr** | — | — | — | TAPE1→$033C. |
 | `$00B4–$00B7` | 180–183 | BITTS/NXTBIT/RODATA/FNLEN | RS‑232/tape/fname len | — | — | — | Tape names up to 187 bytes. |
-| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device ids: 0,1,2,3,4–5,8–11. |
+| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device numbers: 0 keyboard, 1 cassette, 2 RS-232, 3 screen, 4 and up serial bus (printers 4-7 by convention; disk drives usually 8-11; the Ultimate printer emulation accepts bus ID 4 or 5 in the 1541ultimate source; not verified on a C64U). | <!-- A:PRN-108 -->
 | `$00BD–$00C2` | 189–194 | ROPRTY/FSBLK/MYCH/**STAL** | RS‑232/tape start | — | — | — | STAL used by LOAD/SAVE. |
 | `$00C5` | 197 | LSTX | Last key matrix code | — | — | — | 64 if none. |
 | `$00C6` | 198 | NDX | Keyboard buffer count | — | — | — | Set to 0 to flush. |
@@ -88,21 +90,21 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$00C8–$00CA` | 200–202 | INDX/LXSP | Input line end / start X,Y | — | — | — | Logical lines. |
 | `$00CB` | 203 | SFDX | Current key matrix code | — | keyboard | — | Used with KEYTAB tables. |
 | `$00D1` | 209 | — | Ptr: current screen line | — | — | — | USER ($F3) follows color RAM. |
-| `$00D9` | 217 | SCRLLN | **Screen line link table index** | — | — | — | Logical line topology (hi‑bit marks head). |
+| `$00D9–$00F2` | 217–242 | LDTB1 | **Screen line link table** | — | — | — | 26 bytes: 25 line entries at `$D9-$F1` plus a 26th entry at `$F2` that no screen line uses; the high bit marks the first line of a logical line. |
 | `$00F3–$00F6` | 243–246 | **USER/KEYTAB** | Color RAM ptr / keyboard table vector | — | — | — | KEYTAB→tables at $EB81/$EBC2/$EC03/$EC78. |
 | `$00F7–$00FA` | 247–250 | **RIBUF/ROBUF** | RS‑232 input/output buffer ptrs | — | — | — | 256‑byte rings at top of RAM. |
-| `$00FB–$00FE` | 251–254 | **FREEZP** | **Free zero‑page bytes** | — | — | — | Safe for ML use. |
+| `$00FB–$00FE` | 251–254 | **FREKZP** | **Free zero‑page bytes** | — | — | — | Safe for ML use. |
 | `$00FF` | 255 | BASZPT | FP→ASCII temp | — | — | — | — |
 
-### Page 1 — Stack / Tape Log
+### Page 1 — Stack / Tape Log <!-- A:MEM-013 -->
 
 | Address | Decimal | Name | Function | Args | Input | Output | Notes |
 |:--|:--|:--|:--|:--|:--|:--|:--|
 | `$0100–$01FF` | 256–511 | **STACK** | 6510 **hardware stack** | pushes/pulls | JSR/IRQ | return addr/reg saves | BASIC also uses as work area; keep ≥62 bytes free; FOR frame = 18 bytes. |
 | `$0100–$010A` | 256–266 | — | FP→string and scan work | — | — | — | — |
-| `$0100–$013E` | 256–318 | **BAD** | Tape input error log | — | tape pass 1 | — | 62 bytes. |
+| `$0100–$013D` | 256–317 | **BAD** | Tape input error log | — | tape pass 1 | — | 62 bytes: KERNAL ROM `$FAEF` stores two bytes per error at `$0100,X` with `X` = 0, 2, 4, ... while `X` is at most `$3D`, so the last byte is `$013D`. MAP64 gives `$0100-$013E` and also calls it 62 bytes. | <!-- A:MEM-121 -->
 
-### Page 2 — Input Buffer, File Tables, Keyboard Queue
+### Page 2 — Input Buffer, File Tables, Keyboard Queue <!-- A:MEM-014 -->
 
 | Address | Decimal | Name | Function | Args | Input | Output | Notes |
 |:--|:--|:--|:--|:--|:--|:--|:--|
@@ -111,16 +113,18 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$0263–$026C` | 611–620 | **FAT** | Table: device # per LFN | — | — | — | 10 entries. |
 | `$026D–$0276` | 621–630 | **SAT** | Table: secondary address per LFN | — | — | — | 10 entries. |
 | `$0277–$0280` | 631–640 | **KEYD** | **Keyboard buffer (FIFO)** | — | IRQ keyboard | dequeued chars | Max length set by $0289 (649). Supports “dynamic keyboard”. |
-| `$0281–$0284` | 641–644 | **BASBOT/BASTOP** | BASIC bottom/top pointers | — | RAMTAS | — | Set by RAM test; RS‑232 lowers by 512 for buffers. |
-| `$0288–$0289` | 648–649 | SCRNPAGE/KEYMAX | Screen page base / max KEYD size | — | — | — | Screen base page used with $ECF0 low‑byte table. |
+| `$0281–$0284` | 641–644 | **MEMSTR/MEMSIZ** | OS bottom/top of memory pointers | — | RAMTAS | — | Set by RAM test; RS‑232 OPEN lowers the top by 512 for buffers. |
+| `$0288–$0289` | 648–649 | HIBASE/XMAX | Screen page base / max KEYD size | — | — | — | Screen base page used with $ECF0 low‑byte table. |
 
-### Page 3 — KERNAL/BASIC Vectors & **Cassette Buffer**
+### Page 3 — KERNAL/BASIC Vectors & **Cassette Buffer** <!-- A:MEM-016 -->
 
 | Address | Decimal | Name | Function | Args | Input | Output | Notes |
 |:--|:--|:--|:--|:--|:--|:--|:--|
 | `$0300–$030B` | 768–779 | **BASIC RAM vectors** | Pointers to BASIC core routines (editable) | — | — | — | Copied from ROM @ $E447; used for wedges/overrides. |
+| `$030C–$030F` | 780–783 | SAREG/SXREG/SYREG/SPREG | A, X, Y, P loaded before and saved after `SYS` | — | — | — | — |
+| `$0310–$0312` | 784–786 | USRPOK/USRADD | `JMP` opcode + address called by `USR` | — | — | — | Default address `$B248` (ILLEGAL QUANTITY). |
 | `$0314–$0333` | 788–819 | **KERNAL RAM vectors** | CHRIN/CHROUT/STOP/GETIN/etc. | — | — | — | IOPEN/ICLOSE/ICHKIN/ICKOUT/ICLRCH/IBASIN/IBSOUT/ISTOP/IGETIN/ICLALL/USRCMD/ILOAD/ISAVE. |
-| `$0334–$033B` | 820–827 | — | Free vector slots | — | — | — | 8 bytes free. |
+| `$0334–$033B` | 820–827 | — | Unused | — | — | — | 8 bytes free. |
 | `$033C–$03FB` | 828–1019 | **TBUFFER** | **Cassette buffer** (192 bytes) | — | tape I/O | — | Reusable if **no tape**: ML stash or VIC‑II data (sprites **13** @ $0340–$037F, **14** @ $0380–$03BF). Header/data block formats; id byte at $033C. |
 | `$03FC–$03FF` | 1020–1023 | — | Unused | — | — | — | 4 free bytes. |
 
@@ -128,7 +132,7 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 
 ## Practical Tips (LLM prompts → actions)
 
-- **Reserve safe RAM** above BASIC: lower `MEMSIZ` ($37/$38) then `CLR` to keep ML/sprite/charset. RS‑232 OPEN auto‑lowers top by 512 for 2×256‑byte buffers.  
-- **Dynamic keyboard**: preload KEYD ($0277–$0280), set NDX ($00C6), characters are consumed in order; handy for quoted INPUT.  
-- **ROM banking** via $0001: temporarily map out BASIC/KERNAL/CHAR for patching or ROM reads; remember to **disable IRQs** before switching out KERNAL.  
-- **Cassette buffer reuse**: if device 1 not active, use $033C–$03FB for short ML stubs or graphics data; keep header semantics in mind; **do not** run tape I/O concurrently.
+- **Reserve safe RAM** above BASIC: lower `MEMSIZ` ($37/$38) then `CLR` to keep ML/sprite/charset. RS‑232 OPEN auto‑lowers top by 512 for 2×256‑byte buffers. <!-- A:MEM-030 -->
+- **Dynamic keyboard**: preload KEYD ($0277–$0280), set NDX ($00C6), characters are consumed in order; handy for quoted INPUT. <!-- A:MEM-032 -->
+- **ROM banking** via $0001: temporarily map out BASIC/KERNAL/CHAR for patching or ROM reads; remember to **disable IRQs** before switching out KERNAL. <!-- A:MEM-031 -->
+- **Cassette buffer reuse**: if device 1 not active, use $033C–$03FB for short ML stubs or graphics data; keep header semantics in mind; **do not** run tape I/O concurrently. <!-- A:MEM-017 -->

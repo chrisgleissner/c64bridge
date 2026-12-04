@@ -167,7 +167,10 @@ test("convert_sample compensates the divider per platform and reports the expect
   assert.equal(c64u.data.divider, 282, "283.504 ticks - 1 - 2 x 0.5 rounds up");
   assert.equal(c64u.data.platform, "c64u");
   assert.equal(u64.data.expectedRate, Math.round((6250000 / 283.5) * 10) / 10);
-  assert.ok(u64.data.warnings.some((w) => /not verified/i.test(w)) || c64u.data.warnings.some((w) => /not verified/i.test(w)));
+  assert.equal(c64u.data.expectedRate, Math.round((6250000 / 284) * 10) / 10, "C64U 16-bit period divider + 2 (issue 265)");
+  // The C64U fetch-tick factor 1/2 is measured (issue 265), so neither platform warns that the divider is unverified.
+  assert.equal((c64u.data.warnings ?? []).some((w) => /prescale|not verified/i.test(w)), false);
+  assert.equal((u64.data.warnings ?? []).some((w) => /prescale|not verified/i.test(w)), false);
   const bad = await sound({ ...base, outputDir: path.join(dir, "c"), name: "c", sampleRate: 50 });
   assert.equal(bad.result.isError, true);
   assert.match(bad.result.content[0].text, /sampleRate/);

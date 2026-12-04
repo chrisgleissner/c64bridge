@@ -6,6 +6,7 @@ import { toolRegistry } from "../../src/tools/registry/index.js";
 import { C64Client } from "../../src/c64Client.js";
 import { startMockC64Server } from "../../scripts/mockC64Server.mjs";
 import { metaModule } from "../../src/tools/meta/index.js";
+import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { createLogger, tmpPath } from "./helpers.mjs";
 
 // Answers GET /v1/files/<pattern>:info like the firmware: the first file in the pattern's directory whose
@@ -724,7 +725,7 @@ test("c64_disk find_paths searches without running and builds a root pattern wit
   assert.ok(patterns.length > 0 && patterns.every((p) => p.startsWith("/games/*demo*.")), `unexpected patterns ${patterns.join(",")}`);
 });
 
-test("find_paths caps results at maxResults and reports truncated", async () => {
+knowledgeTest(["TOOL-094"], "find_paths caps results at maxResults, reports truncated and accepts at most 16 extension patterns", async () => {
   // One firmware match per extension pattern: three extensions give three candidates.
   const ctx = { client: { filesInfo: firmwareInfo(["/a/demo.prg", "/a/demo.sid", "/a/demo.crt"]) }, logger: createLogger() };
   const capped = await metaModule.invoke("find_paths_by_name", { root: "/a", nameContains: "demo", extensions: ["prg", "sid", "crt"], maxResults: 2 }, ctx);
@@ -735,6 +736,11 @@ test("find_paths caps results at maxResults and reports truncated", async () => 
   assert.equal(exact.structuredContent.data.truncated, false);
   const tooMany = await metaModule.invoke("find_paths_by_name", { nameContains: "demo", maxResults: 1001 }, ctx);
   assert.equal(tooMany.isError, true);
+  const sixteen = Array.from({ length: 16 }, (_, i) => `e${i}`);
+  const ok16 = await metaModule.invoke("find_paths_by_name", { root: "/a", nameContains: "demo", extensions: sixteen }, ctx);
+  assert.notEqual(ok16.isError, true);
+  const bad17 = await metaModule.invoke("find_paths_by_name", { root: "/a", nameContains: "demo", extensions: [...sixteen, "e16"] }, ctx);
+  assert.equal(bad17.isError, true);
   assert.match(JSON.stringify(tooMany), /maxResults/);
 });
 
@@ -937,4 +943,19 @@ test("HARD06 META-9 extension lists are bounded and a cancelled search stops iss
   const dup = await metaModule.invoke("find_paths_by_name", { nameContains: "x", extensions: ["prg", "PRG", ".prg"] }, { client, logger: createLogger() });
   assert.equal(lookups, 2);
   assert.equal(dup.isError, undefined);
+});
+
+test("inner file-discovery descriptions state the one-directory behaviour they have", async () => {
+  // Behaviour: a file below the root directory is not found, so the descriptions must not promise a walk.
+  const ctx = { client: { filesInfo: firmwareInfo(["/games/sub/deep.prg"]) }, logger: createLogger() };
+  const res = await metaModule.invoke("find_paths_by_name", { root: "/games", nameContains: "deep", extensions: ["prg"] }, ctx);
+  assert.deepEqual(res.structuredContent?.data?.results, []);
+  const tools = new Map(metaModule.describeTools().map((tool) => [tool.name, tool]));
+  const find = tools.get("find_paths_by_name");
+  const stats = tools.get("filesystem_stats_by_extension");
+  for (const tool of [find, stats]) assert.ok(tool, "tool is registered");
+  assert.ok(!/container-aware|walk/i.test(`${find.description} ${find.summary}`));
+  assert.ok(!/walk/i.test(stats.description));
+  assert.match(stats.description, /one directory/i);
+  assert.ok(!/\(host\)/.test(JSON.stringify(find.inputSchema)));
 });

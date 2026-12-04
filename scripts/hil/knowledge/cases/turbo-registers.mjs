@@ -1,0 +1,225 @@
+// Turbo registers per `Turbo Control` mode (data/ultimate/hardware.md "Turbo (CPU speed)", tables of modes and
+// registers; "VICE versus an Ultimate"). For each mode a program reads $D030, $D031, $D07A, $D0BC right after the
+// run_prg reset, waits 5.5 s (past the forced 1 MHz window), then writes the registers and measures the CPU speed
+// with a fixed-cycle loop timed by CIA 2 (screen blanked, so no badline stalls).
+import { BASIC_STUB } from "../device.mjs";
+
+const LOOP_CYCLES = 4 * (256 * (255 * 5 + 4 + 5) - 1 + 8) - 1; // nested dey/bne, dex/bne, dec/bne loop below
+const PHI2 = { 1: 985248.4, 0: 1022727.1 };
+
+// Steps after the wait: [label, assembler code before the measurement]
+const STEPS = [
+  ["initial", ""],
+  ["d031=$0F", " lda #$0f\n sta $d031"],
+  ["d031=$8F", " lda #$8f\n sta $d031"],
+  ["d031=$00", " lda #$00\n sta $d031"],
+  ["d031=$0F,d030=$00", " lda #$0f\n sta $d031\n lda #$00\n sta $d030"],
+  ["d031=$0F,d030=$01", " lda #$01\n sta $d030"],
+  ["write d07b", " lda #$00\n sta $d07b"],
+  ["write d07a", " lda #$00\n sta $d07a"],
+];
+
+const program = () => `${BASIC_STUB}
+start: sei
+ lda #$7f
+ sta $dd0d
+ lda #0
+ sta $c0ff
+ lda $d030
+ sta $c000
+ lda $d031
+ sta $c001
+ lda $d07a
+ sta $c002
+ lda $d0bc
+ sta $c003
+ lda $02a6
+ sta $c004
+ lda $d011
+ and #$ef
+ sta $d011
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ lda #$ff
+ sta $dd04
+ sta $dd05
+ sta $dd06
+ sta $dd07
+ lda #$51
+ sta $dd0f
+ lda #$11
+ sta $dd0e
+wt: lda $dd06
+ cmp #$ab
+ bcs wt
+${STEPS.map(([, code], i) => `${code}
+ lda $d030
+ sta $c010+${i * 2}
+ lda $d031
+ sta $c011+${i * 2}
+ ldx #<($c040+${i * 4})
+ jsr measure`).join("\n")}
+ lda #0
+ sta $d031
+ lda $d011
+ ora #$10
+ sta $d011
+ lda #$a5
+ sta $c0ff
+hang: jmp hang
+
+measure: stx $fb
+ lda #$c0
+ sta $fc
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ lda #$ff
+ sta $dd04
+ sta $dd05
+ sta $dd06
+ sta $dd07
+ lda #$51
+ sta $dd0f
+ lda #4
+ sta $fd
+ ldx #0
+ ldy #0
+ lda #$11
+ sta $dd0e
+l1: dey
+ bne l1
+ dex
+ bne l1
+ dec $fd
+ bne l1
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ ldy #0
+ lda $dd07
+ sta ($fb),y
+ iny
+ lda $dd06
+ sta ($fb),y
+ iny
+ lda $dd05
+ sta ($fb),y
+ iny
+ lda $dd04
+ sta ($fb),y
+ rts
+`;
+
+const MODES = {
+  u64: ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"],
+  c64u: ["Off", "Manual", "C64U Turbo Registers", "TurboEnable Bit"],
+  vice: [null],
+};
+const TOP = { u64: 48, c64u: 64 };
+const MANUAL_SPEED = " 8";
+
+export default {
+  assertions: ["A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-050", "A:ULT-056", "A:ULT-179"],
+  targets: ["u64", "c64u", "vice"],
+  needs: ["config:U64 Specific Settings"],
+  description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
+  timeoutMs: 240000,
+  async run(ctx) {
+    const h = (b) => `$${b.toString(16).toUpperCase().padStart(2, "0")}`;
+    const results = {};
+    // ULT-050 depends on this setting; the case does not change it.
+    let superCpu;
+    if (ctx.hw) { try { superCpu = await ctx.configGet("U64 Specific Settings", "SuperCPU Detect (D0BC)"); } catch (e) { superCpu = undefined; ctx.observe("superCpuDetectError", String(e.message ?? e)); } }
+    ctx.observe("superCpuDetect", superCpu ?? null);
+    // ULT-047/ULT-056 depend on `Badline Timing`: the four mode runs use the device's setting (recorded); one more
+    // registers-mode run uses the other value, so the event that loads $D031 bit 7 is observed for both values.
+    let badline;
+    if (ctx.hw) { try { badline = await ctx.configGet("U64 Specific Settings", "Badline Timing"); } catch (e) { ctx.observe("badlineTimingError", String(e.message ?? e)); } }
+    ctx.observe("badlineTiming", badline ?? null);
+    const otherBadline = badline === "Enabled" ? "Disabled" : badline === "Disabled" ? "Enabled" : undefined;
+    const runs = MODES[ctx.target].map((mode) => [mode, mode]);
+    if (ctx.hw && otherBadline) runs.push([`${MODES[ctx.target][2]}, Badline Timing ${otherBadline}`, MODES[ctx.target][2], otherBadline]);
+    for (const [key, mode, badlineValue] of runs) {
+      if (mode) {
+        await ctx.configSet("U64 Specific Settings", "Turbo Control", mode);
+        await ctx.configSet("U64 Specific Settings", "CPU Speed", MANUAL_SPEED);
+        if (badline) await ctx.configSet("U64 Specific Settings", "Badline Timing", badlineValue ?? badline);
+      }
+      await ctx.runPrg(program());
+      await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 9000, timeoutMs: 60000, intervalMs: 1000 });
+      const m = await ctx.readmem(0xc000, 0x80);
+      const phi2 = PHI2[m[4]] ?? PHI2[1];
+      const steps = {};
+      STEPS.forEach(([label], i) => {
+        const o = 0x40 + i * 4;
+        const cia = (0xffff - m.readUInt16BE(o)) * 65536 + (0xffff - m.readUInt16BE(o + 2));
+        steps[label] = { d030: h(m[0x10 + i * 2]), d031: h(m[0x11 + i * 2]), mhz: +((LOOP_CYCLES / cia) * (phi2 / 1e6)).toFixed(3), ratio: +(LOOP_CYCLES / cia).toFixed(4) };
+      });
+      results[key ?? "vice"] = { afterReset: { d030: h(m[0]), d031: h(m[1]), d07a: h(m[2]), d0bc: h(m[3]) }, steps };
+    }
+    ctx.artifact("turbo.json", results);
+    ctx.observe("modes", results);
+    // Speeds compare the CPU cycles per phi2 cycle (`ratio`) with the MHz label of the speed index (hardware.md table).
+    const near = (a, b) => Math.abs(a / b - 1) < 0.03;
+    if (!ctx.hw) {
+      const r = results.vice;
+      ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
+      ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
+      ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
+      ctx.notApplicable(["ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-050", "ULT-056", "ULT-179"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
+      return;
+    }
+    const [off, manual, regs, enableBit] = MODES[ctx.target];
+    const top = TOP[ctx.target];
+    ctx.expect("Off", "1 MHz; $D030/$D031 read $FF");
+    ctx.check("Off reads $FF", results[off].afterReset.d030 === "$FF" && results[off].afterReset.d031 === "$FF", JSON.stringify(results[off].afterReset), "ULT-028");
+    ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps), "ULT-028");
+    ctx.expect("Manual", `CPU Speed (${MANUAL_SPEED.trim()} MHz) applies; $D031 reads $FF; $D07A/$D07B no effect`);
+    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, "ULT-029");
+    // Every step of the Manual run includes the writes to $D031, $D07A and $D07B: none changes the speed.
+    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-049"]);
+    ctx.expect(regs, `after reset $D031 $00 and 1 MHz; $0F/$8F top speed ${top} MHz; $00 1 MHz; $D07B -> CPU Speed; $D07A -> 1 MHz, $D031 $00`);
+    const r = results[regs].steps;
+    ctx.check(`${regs} after reset`, results[regs].afterReset.d031 === "$00" && near(r.initial.ratio, 1), `${results[regs].afterReset.d031}, ${r.initial.mhz} MHz`, "ULT-030");
+    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`, "ULT-030");
+    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`, "ULT-030");
+    ctx.check(`${regs} $00`, near(r["d031=$00"].ratio, 1), `${r["d031=$00"].mhz} MHz`, "ULT-030");
+    ctx.check(`${regs} $D07B`, near(r["write d07b"].ratio, 8), `${r["write d07b"].mhz} MHz, $D031 ${r["write d07b"].d031}`, ["ULT-030", "ULT-049"]);
+    ctx.check(`${regs} $D07A`, near(r["write d07a"].ratio, 1) && r["write d07a"].d031 === "$00", `${r["write d07a"].mhz} MHz, $D031 ${r["write d07a"].d031}`, ["ULT-030", "ULT-049"]);
+    ctx.check("$D07A reads $FF in every mode", MODES[ctx.target].every((mode) => results[mode].afterReset.d07a === "$FF"), MODES[ctx.target].map((mode) => results[mode].afterReset.d07a).join(" "), "ULT-049");
+    ctx.expect("TurboEnable Bit", "as registers mode plus $D030 bit 0 (0 = 1 MHz, 1 = selected speed)");
+    const e = results[enableBit].steps;
+    ctx.check("TurboEnable $D030=0", near(e["d031=$0F,d030=$00"].ratio, 1), `${e["d031=$0F,d030=$00"].mhz} MHz`, ["ULT-031", "ULT-048"]);
+    ctx.check("TurboEnable $D030=1 selects CPU Speed", near(e["d031=$0F,d030=$01"].ratio, 8), `${e["d031=$0F,d030=$01"].ratio}x, $D031 ${e["d031=$0F,d030=$01"].d031}`, ["ULT-031", "ULT-048"]);
+    // ULT-049: $D07B and $D07A act in TurboEnable Bit mode as well (the step before them left $D030 bit 0 = 1).
+    ctx.check(`${enableBit} $D07B`, near(e["write d07b"].ratio, 8), `${e["write d07b"].mhz} MHz, $D031 ${e["write d07b"].d031}`, "ULT-049");
+    ctx.check(`${enableBit} $D07A`, near(e["write d07a"].ratio, 1) && e["write d07a"].d031 === "$00", `${e["write d07a"].mhz} MHz, $D031 ${e["write d07a"].d031}`, "ULT-049");
+    // ULT-048: $D030 bit 0 acts only in TurboEnable Bit mode; in the registers mode its reads stay $FF.
+    ctx.check("$D030 reads $FF outside TurboEnable Bit mode", [off, manual, regs].every((mode) => results[mode].afterReset.d030 === "$FF"), [off, manual, regs].map((mode) => results[mode].afterReset.d030).join(" "), "ULT-048");
+    // ULT-050: $D0BC per mode, by the SuperCPU Detect setting found on the device.
+    const d0bc = Object.fromEntries(MODES[ctx.target].map((mode) => [mode, results[mode].afterReset.d0bc]));
+    if (superCpu === "Enabled") ctx.check("$D0BC with SuperCPU Detect Enabled: $01 in Manual, $FF otherwise", Object.entries(d0bc).every(([mode, v]) => v === (mode === manual ? "$01" : "$FF")), JSON.stringify(d0bc), "ULT-050");
+    else if (superCpu === "Disabled") ctx.check("$D0BC with SuperCPU Detect Disabled: $FF in every mode", Object.values(d0bc).every((v) => v === "$FF"), JSON.stringify(d0bc), "ULT-050");
+    // (setting unreadable: ULT-050 stays not-checked)
+    if (ctx.target === "c64u") {
+      ctx.check("C64U: $D031 reads the CPU Speed index ($05) after a write to $D07B", r["write d07b"].d031 === "$05", r["write d07b"].d031, "ULT-179");
+      ctx.check("C64U: $D030 reads $FE after a reset in TurboEnable Bit mode", results[enableBit].afterReset.d030 === "$FE", results[enableBit].afterReset.d030, "ULT-179");
+      const s0f = e["d031=$0F"];
+      ctx.check("C64U TurboEnable: $0F to $D031 sets $D030 bit 0 and runs at the top speed", (parseInt(s0f.d030.slice(1), 16) & 1) === 1 && near(s0f.ratio, top - 1), `$D030 ${s0f.d030}, ${s0f.ratio}x`, "ULT-179");
+      const s00 = e["d031=$0F,d030=$00"];
+      ctx.check("C64U TurboEnable: $00 to $D030 sets $D031 to $00 and 1 MHz", s00.d031 === "$00" && near(s00.ratio, 1), `$D031 ${s00.d031}, ${s00.ratio}x`, "ULT-179");
+      const s01 = e["d031=$0F,d030=$01"];
+      ctx.check("C64U TurboEnable: $01 to $D030 selects CPU Speed ($D031 $05)", s01.d031 === "$05" && near(s01.ratio, 8), `$D031 ${s01.d031}, ${s01.ratio}x`, "ULT-179");
+      // ULT-056: the value a $D07B write loads into $D031 carries bit 7 = 1 with Badline Timing Disabled and 0 with
+      // Enabled; after the reset $D031 reads $00 with either value. CPU Speed is 8 MHz (index 5).
+      const other = results[`${regs}, Badline Timing ${otherBadline}`];
+      if (other) {
+        const byValue = { [badline]: results[regs], [otherBadline]: other };
+        ctx.check("C64U registers mode: a $D07B write loads $D031 = $05 (Badline Timing Enabled) or $85 (Disabled)", byValue.Enabled.steps["write d07b"].d031 === "$05" && byValue.Disabled.steps["write d07b"].d031 === "$85", `Enabled ${byValue.Enabled.steps["write d07b"].d031}, Disabled ${byValue.Disabled.steps["write d07b"].d031}`, "ULT-056");
+        ctx.check("C64U registers mode: $D031 reads $00 after the reset with either Badline Timing value", byValue.Enabled.afterReset.d031 === "$00" && byValue.Disabled.afterReset.d031 === "$00", `Enabled ${byValue.Enabled.afterReset.d031}, Disabled ${byValue.Disabled.afterReset.d031}`, "ULT-056");
+      }
+    } else ctx.notApplicable(["ULT-056", "ULT-179"], "stated for the C64 Ultimate 1.2.1 only");
+  },
+};

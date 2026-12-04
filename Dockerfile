@@ -1,4 +1,54 @@
+# VICE and 64tass are built from pinned release sources: Ubuntu 24.04 ships VICE 3.7.1 and 64tass 1.59, while the
+# knowledge registry names VICE 3.10 (doc/knowledge/sources.md, code VICE) and the gamedev tests need 64tass 1.60.
+# The build stage keeps compilers and generators out of the final image. This image build is verified only by
+# .github/workflows/docker-build.yaml and by the knowledge-vice job of build-and-test.yaml, which builds it from the
+# checked-out commit (it has not been built locally).
+FROM ubuntu:24.04 AS tools
+
+ARG VICE_VERSION=3.10
+ARG VICE_SHA256=8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1
+ARG TASS_VERSION=1.60.3243
+ARG TASS_SHA256=9d83be3d23a2c55e085b7c7a7856c2f96080447ea120a6a8c21a217ed76427f0
+
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential pkg-config flex bison texinfo dos2unix xa65 zlib1g-dev libpng-dev \
+      ca-certificates curl unzip file && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+# VICE: headless UI (no X, GTK or SDL, so no display is needed), no sound backends (only the dummy and file drivers),
+# no documentation, no libcurl. The whole tree is built, because VICE 3.10 does not support building single
+# emulator targets: several targets in one parallel make build the shared libraries twice at the same time
+# ("mv: cannot stat '.deps/archdep_access.Tpo'"), and x64sc alone does not build liblinenoiseng.a. Only x64sc and
+# the tools the tests use (c1541, cartconv, petcat) are installed.
+# --disable-arch: VICE's configure otherwise adds -march=native, and the image is cached and reused on CI runners with
+# other CPUs, where x64sc then stops with "Illegal instruction".
+# The release tarball's data directory includes the C64 and 1541 ROM images that scripts/fetch-vice-roms.mjs checks.
+RUN curl -fsSL -o vice.tar.gz "https://sourceforge.net/projects/vice-emu/files/releases/vice-${VICE_VERSION}.tar.gz/download" && \
+    echo "${VICE_SHA256}  vice.tar.gz" | sha256sum -c - && \
+    tar xzf vice.tar.gz && cd "vice-${VICE_VERSION}" && \
+    ./configure --prefix=/usr/local --enable-headlessui --disable-arch --disable-html-docs --disable-pdf-docs \
+      --without-pulse --without-alsa --without-oss --without-libcurl && \
+    make -j"$(nproc)" && \
+    install -m 755 src/x64sc src/c1541 src/tools/cartconv/cartconv src/tools/petcat/petcat /usr/local/bin/ && \
+    make -C data install && \
+    /usr/local/bin/x64sc -version
+
+# 64tass from the release source (a plain Makefile).
+RUN curl -fsSL -o 64tass.zip "https://sourceforge.net/projects/tass64/files/source/64tass-${TASS_VERSION}-src.zip/download" && \
+    echo "${TASS_SHA256}  64tass.zip" | sha256sum -c - && \
+    unzip -q 64tass.zip && cd "64tass-${TASS_VERSION}-src" && \
+    make -j"$(nproc)" && \
+    install -m 755 64tass /usr/local/bin/ && \
+    /usr/local/bin/64tass --version
+
 FROM ubuntu:24.04
+
+# x64sc, c1541, cartconv, petcat, 64tass and the VICE data directory (/usr/local/share/vice).
+COPY --from=tools /usr/local/bin/x64sc /usr/local/bin/c1541 /usr/local/bin/cartconv /usr/local/bin/petcat /usr/local/bin/64tass /usr/local/bin/
+COPY --from=tools /usr/local/share/vice /usr/local/share/vice
 
 # Copy dependency list into image
 COPY apt-packages.txt /tmp/apt-packages.txt
@@ -7,6 +57,10 @@ COPY apt-packages.txt /tmp/apt-packages.txt
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive xargs -a /tmp/apt-packages.txt apt-get install -y && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Fails the image build when a shared library of the copied binaries is missing at run time, or when python3 (used by
+# the REU image builder test of test/knowledge/gdevToolchain.test.mjs in the knowledge VICE step) is absent.
+RUN x64sc -version && 64tass --version && python3 --version
 
 # Install Node.js 24 using n version manager
 RUN npm install -g n && \

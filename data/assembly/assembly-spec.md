@@ -2,17 +2,21 @@
 
 ## Overview
 
-MOS 6510 (C64 CPU) is a NMOS 6502 core with an 8‑bit data path and a 16‑bit address space (64 KiB). Registers: `A`, `X`, `Y` (8‑bit), `PC` (16‑bit), `SP` (8‑bit, stack at `$0100..$01FF`), `P` status `[N V - B D I Z C]`. The stack grows downward; pushes write to `$0100+SP` then decrement `SP`.
+MOS 6510 (C64 CPU) is a NMOS 6502 core with an 8‑bit data path, a 16‑bit address space (64 KiB) and a 6‑bit on‑chip I/O port at `$0000/$0001` (see `c64://memory/map`). <!-- A:CPU-002 -->
+Registers: `A`, `X`, `Y` (8‑bit), `PC` (16‑bit), `SP` (8‑bit, stack at `$0100..$01FF`), `P` status `[N V - B D I Z C]`. <!-- A:CPU-003 -->
+The stack grows downward; a push writes to `$0100+SP` and then decrements `SP`. <!-- A:CPU-004 -->
+Bit 5 of `P` has no storage and reads as 1. `B` is not a stored flag: the copy of `P` pushed by `BRK` and `PHP` has `B`=1. <!-- A:CPU-005 -->
+The copy of `P` pushed by an IRQ or NMI has `B`=0. <!-- A:CPU-005b -->
 
 ## Lexical Conventions
 
 - **Numbers:** decimal `42`, hexadecimal `$2A`, binary `%00101010`. Immediate prefix `#`.
-- **Identifiers:** `[A–Z_][A–Z0–9_]*` (case‑insensitive).  
-- **Labels:** an identifier followed by `:` defines the current address. Reference with the bare identifier (optionally signed offsets in expressions).
+- **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`; symbol names are case‑sensitive (`loop` and `Loop` differ), mnemonics are not. <!-- A:CPU-006 -->
+- **Labels:** an identifier defines the current address, with or without a trailing `:`. Reference with the bare identifier (optionally signed offsets in expressions). <!-- A:CPU-007 -->
 - **Comments:** `;` to end of line. Whitespace is insignificant except as separator.
-- **Expressions:** integers with `+ - * / & | ^ ~ << >>` and parentheses (assembler‑dependent), may refer to labels and the current location counter `*`.
+- **Expressions:** integers with `+ - * / & | ^ ~ << >>`, the byte selectors `<` (low byte) and `>` (high byte) and parentheses; precedence from high to low is unary, `* /`, `+ -`, `<< >>`, `&`, `^`, `|`. They may refer to labels and the current location counter `*`. <!-- A:CPU-021 -->
 
-## Addressing Modes (names and syntax)
+## Addressing Modes (names and syntax) <!-- A:CPU-019 -->
 
 | Abbrev | Name | Operand Syntax | Example |
 |---|---|---|---|
@@ -30,34 +34,39 @@ MOS 6510 (C64 CPU) is a NMOS 6502 core with an 8‑bit data path and a 16‑bi
 | `REL` | Relative | label | `BEQ done` |
 | `IMP` | Implied | — | `CLC` |
 
-*6510 `JMP (addr)` has the classic page‑wrap bug at `$xxFF → $xx00`.*
+`JMP ($xxFF)` reads the low byte of the target from `$xxFF` and the high byte from `$xx00` of the same page, not from the next page. <!-- A:CPU-008 -->
 
 ## Labels and Symbol Rules
 
 - **Definition:** `label:` binds `label` to the current address (`*`). Multiple labels may precede an instruction.
 - **Use:** Any place an absolute/relative/address expression is expected (`LDA label`, `BEQ loop`).
-- **Forward refs:** allowed; assembler resolves in a second pass.
-- **Constants:** `name = expr` or `.equ name, expr` (assembler‑specific). Location counter may be set with `.org expr`. Data directives: `.byte`, `.word`, `.fill`, `.align` (names may vary).
+- **Forward refs:** allowed; assembler resolves in a second pass. <!-- A:CPU-022 -->
+- **Constants:** `name = expr` or `.equ name, expr`. Location counter may be set with `.org expr`. Data directives: `.byte`, `.word`, `.fill`, `.align`. These are the directives of this server's assembler; other assemblers name them differently. <!-- A:CPU-023 -->
 
 ## Instruction Semantics (brief)
 
-- **Load/Store:** `LDA/LDX/LDY` load; `STA/STX/STY` store. Affect `N,Z` (stores don’t).
-- **ALU:** `ADC/SBC` (use `CLC`/`SEC` before add/sub), `AND/ORA/EOR`, `INC/DEC` (memory), `INX/INY/DEX/DEY` (registers). Flags as per 6502.
-- **Shifts/Rotates:** `ASL/LSR/ROL/ROR` on `A` or memory. Shifted‑out bit enters `C`.
-- **Compare:** `CMP/CPX/CPY` set `C` for ≥, `Z` for =, `N` for sign of result (no writeback).
-- **Branch:** `BPL/BMI/BVC/BVS/BCC/BCS/BNE/BEQ` use signed 8‑bit `REL` offset (−128..+127 from `PC+2`). Taken branch +1 cycle; +1 more if page crosses.
-- **Jumps/Calls:** `JMP` `ABS|IND`, `JSR ABS`, `RTS`, `BRK`/`RTI`.
-- **Stack/Flags/Xfer:** `PHA/PLA`, `PHP/PLP`, `TAX/TAY/TXA/TYA`, `TSX/TXS`, `CLC/SEC/CLI/SEI/CLD/SED/CLV`, `NOP`.
-- **Decimal mode:** C64 typically keeps `D=0` (`CLD`). Use BCD only if intentional.
+- **Load/Store:** `LDA/LDX/LDY` load; `STA/STX/STY` store. Loads affect `N,Z`; stores do not affect any flag. <!-- A:CPU-024 -->
+- **ALU:** `ADC/SBC` (use `CLC`/`SEC` before add/sub), `AND/ORA/EOR`, `INC/DEC` (memory), `INX/INY/DEX/DEY` (registers). Flags per the `set(...)` lists of the opcode table. <!-- A:CPU-025 -->
+- **Shifts/Rotates:** `ASL/LSR/ROL/ROR` on `A` or memory. The shifted‑out bit enters `C`. <!-- A:CPU-026 -->
+- **Compare:** `CMP/CPX/CPY` set `C` when the register is ≥ the operand (unsigned), `Z` when equal, `N` from bit 7 of the difference; the register is not changed. <!-- A:CPU-027 -->
+- **Branch:** `BPL/BMI/BVC/BVS/BCC/BCS/BNE/BEQ` use a signed 8‑bit `REL` offset (−128..+127 from `PC+2`). A taken branch takes 1 more cycle than a branch not taken, and 1 more again when the target is on another page than `PC+2`. <!-- A:CPU-009 -->
+- **Jumps/Calls:** `JMP` `ABS|IND`, `JSR ABS`, `RTS`, `BRK`/`RTI`. `JSR` pushes the address of its last byte, `RTS` returns to that address plus 1. <!-- A:CPU-028 -->
+- **Stack/Flags/Xfer:** `PHA/PLA`, `PHP/PLP`, `TAX/TAY/TXA/TYA`, `TSX/TXS`, `CLC/SEC/CLI/SEI/CLD/SED/CLV`, `NOP`. <!-- A:CPU-029 -->
+- **Decimal mode:** `SED` makes `ADC` and `SBC` work on packed BCD. The KERNAL reset code executes `CLD`, and the 6510 does not clear `D` when it takes an interrupt or `BRK`, so code that may run with `D=1` must execute `CLD` itself. <!-- A:CPU-013 -->
+  In decimal mode `A` and `C` hold the BCD result. `Z` follows the binary sum. On the emulated NMOS 6510 (VICE 3.10) `N` and `V` are taken from the intermediate result after the low-nibble correction and before the high-nibble correction, so they can differ from the binary sum: `$79+$01` gives `A=$80`, `C=0`, `Z=0`, `N=1`, `V=1` (the binary sum `$7A` would give `N=0`, `V=0`), and `$99+$01` gives `A=$00`, `C=1`, `Z=0`, `N=1`, `V=0`. For `SBC` all flags follow the binary result. Behaviour of the Ultimate's CPU core in decimal mode is not verified. <!-- A:CPU-014 -->
+  Other opcodes also depend on `D` in VICE 3.10: `ARR` has its own decimal path (BCD correction of both nibbles, `C` from the high-nibble correction, `V` from the pre-correction result), and `RRA` and `ISC` use the decimal `ADC` and `SBC`. The semantics column of those rows in the opcode table below describes binary mode (`D=0`). <!-- A:CPU-014 -->
 
-## EBNF (assembly source)
+## EBNF (assembly source) <!-- A:CPU-020 -->
 
 ```ebnf
 program     = { line } ;
 line        = [ label ] , [ instruction | directive ] , [ comment ] , EOL ;
-label       = identifier , ":" ;
+label       = identifier , [ ":" ] ;                    (* the colon is optional *)
 instruction = mnemonic , [ operand ] ;
-directive   = "." , ident , [ operandlist ] ;
+directive   = "." , identifier , [ operandlist ]        (* .org .byte .word .fill .align .equ .text .ascii *)
+            | "*" , "=" , expr                          (* location counter, same as .org *)
+            | identifier , "=" , expr                   (* constant *)
+            | "ds" , expr ;                             (* reserve zero bytes *)
 
 operand     = expr
             | "#" , byte
@@ -67,12 +76,17 @@ operand     = expr
             | expr , "," , "X"                          (* ABSX or ZPX *)
             | expr , "," , "Y"                          (* ABSY or ZPY *)
             ;
-operandlist = expr , { "," , expr } ;
+operandlist = item , { "," , item } ;
+item        = expr | string ;                           (* string only for .byte, .text, .ascii *)
 
-expr        = term , { ("+"|"-"|"|"|"^") , term } ;
-term        = factor , { ("*"|"/"|"&") , factor } ;
-factor      = ["+"|"-"|"~"] , primary ;
-primary     = number | identifier | "(" , expr , ")" | "*" ;
+expr        = xor , { "|" , xor } ;                     (* lowest precedence *)
+xor         = and , { "^" , and } ;
+and         = shift , { "&" , shift } ;
+shift       = sum , { ("<<"|">>") , sum } ;
+sum         = term , { ("+"|"-") , term } ;
+term        = factor , { ("*"|"/") , factor } ;
+factor      = ["+"|"-"|"~"|"<"|">"] , primary ;         (* < low byte, > high byte *)
+primary     = number | charlit | identifier | "(" , expr , ")" | "*" ;
 
 mnemonic    = "ADC"|"AND"|"ASL"|"BCC"|"BCS"|"BEQ"|"BIT"|"BMI"|"BNE"|"BPL"|
               "BRK"|"BVC"|"BVS"|"CLC"|"CLD"|"CLI"|"CLV"|"CMP"|"CPX"|"CPY"|
@@ -81,11 +95,13 @@ mnemonic    = "ADC"|"AND"|"ASL"|"BCC"|"BCS"|"BEQ"|"BIT"|"BMI"|"BNE"|"BPL"|
               "ROR"|"RTI"|"RTS"|"SBC"|"SEC"|"SED"|"SEI"|"STA"|"STX"|"STY"|
               "TAX"|"TAY"|"TSX"|"TXA"|"TXS"|"TYA" ;
 
-identifier  = ( "A".."Z" | "_" ) , { "A".."Z" | "0".."9" | "_" } ;
+identifier  = ( "A".."Z" | "a".."z" | "_" ) , { "A".."Z" | "a".."z" | "0".."9" | "_" } ;
 number      = dec | "$" hex | "%" bin ;
+string      = '"' , { any-char-except-quote } , '"' ;
+charlit     = "'" , any-char , "'" ;                   (* the character code, as in .byte 'H' *)
 dec         = "0".."9" , { "0".."9" } ;
 hex         = hexDigit , { hexDigit } ;
-bin         = "0"|"1" , { "0"|"1" } ;
+bin         = ( "0" | "1" ) , { "0" | "1" } ;
 hexDigit    = "0".."9" | "A".."F" ;
 byte        = number ;      (* assembler validates range *)
 zp          = number ;      (* assembler may restrict to 0..255 for ZP *)
@@ -95,15 +111,18 @@ EOL         = "\n" ;
 
 ---
 
-## Tokenization
+## Cycle and opcode tables
 
-### Addressing‑Mode Profiles (bytes/cycles)
+The tables below give the 6502 instruction cycle counts: the bytes and base cycles of each instruction by addressing mode, and which opcodes exist. Page crossing (`ABSX`, `ABSY`, `IZY`) and a taken branch add cycles as stated with the tables. <!-- A:CPU-010 A:CPU-011 -->
+
+### Addressing‑Mode Profiles (bytes/cycles) <!-- A:CPU-010 A:CPU-011 -->
 
 Unless noted, page cross on `ABSX/ABSY/IZY` adds **+1** cycle.
 
 | Group | Mode → bytes/cycles | Notes |
 |---|---|---|
 | **ALU (ADC,AND,CMP,EOR,LDA,ORA,SBC)** | `#` 2/2 · `ZP` 2/3 · `ZPX` 2/4 · `ABS` 3/4 · `ABSX` 3/4+ · `ABSY` 3/4+ · `IZX` 2/6 · `IZY` 2/5+ | CMP shares counts; LDA as listed. |
+| **CPX/CPY** | `#` 2/2 · `ZP` 2/3 · `ABS` 3/4 | Compare X or Y; no writeback. |
 | **STA** | `ZP` 2/3 · `ZPX` 2/4 · `ABS` 3/4 · `ABSX` 3/5 · `ABSY` 3/5 · `IZX` 2/6 · `IZY` 2/6 | Store does **not** set `N,Z`. |
 | **STX** | `ZP` 2/3 · `ZPY` 2/4 · `ABS` 3/4 | |
 | **STY** | `ZP` 2/3 · `ZPX` 2/4 · `ABS` 3/4 | |
@@ -121,7 +140,7 @@ Unless noted, page cross on `ABSX/ABSY/IZY` adds **+1** cycle.
 | **Transfers** | `TAX,TAY,TXA,TYA,TSX,TXS` 1/2 | |
 | **NOP** | `IMP` 1/2 | Documented form only. |
 
-### Opcode × Addressing‑Mode Matrix (✓ = supported on 6510)
+### Opcode × Addressing‑Mode Matrix (✓ = supported on 6510) <!-- A:CPU-012 -->
 
 Modes (columns): `A  #  ZP ZPX ZPY ABS ABSX ABSY IND IZX IZY REL IMP`
 
@@ -212,7 +231,16 @@ Modes (columns): `A  #  ZP ZPX ZPY ABS ABSX ABSY IND IZX IZY REL IMP`
 opcode mnemonic mode flags cycles page_cross_penalty semantics
 ```
 
+- `flags`: `O` documented opcode, `U` undocumented, `H` halts the CPU, `S` store that ANDs with the high byte of the address plus one. <!-- A:CPU-015 -->
+- `KIL` is the name used here for the opcodes that jam the CPU; VICE and the assembler of this server call them `JAM`. <!-- A:CPU-016 -->
+- VICE 3.10 names for other undocumented opcodes: `ISC`=`ISB`, `ALR`=`ASR`, `XAA`=`ANE`, `AHX`=`SHA`, `TAS`=`SHS`, `AXS`=`SBX`, `LAX #imm`=`LXA`, `SBC #imm` at `$EB`=`USBC`; the extra `NOP` opcodes are `NOOP`. <!-- A:CPU-016 -->
+- The cycle counts and page-cross penalties of all 256 rows are the ones measured on VICE 3.10 `x64sc` (display off). <!-- A:CPU-010 A:CPU-011 -->
+- Undocumented opcodes behave as VICE 3.10 emulates them; their behaviour on the Ultimate's CPU core and on real 6510 chips is not verified, and the ones marked `unstable` differ between chips. `magic` is a chip-dependent constant (VICE 3.10 uses `$EF` for `XAA` and `$EE` for `LAX #imm`). <!-- A:CPU-017 -->
+- The assembler of this server accepts the mnemonics of the table (`JAM` instead of `KIL`); for an opcode with duplicates it emits the documented one (`NOP` `$EA`, `SBC #imm` `$E9`) or, without a documented one, the lowest (`ANC #imm` `$0B`), so write the other duplicates with `.byte`. <!-- A:CPU-018 -->
+
 #### Table
+
+The `set(...)` lists and flag assignments of the semantics column name the flags an opcode changes. <!-- A:CPU-044 -->
 
 ```text
 00 BRK IMP O 7 - interrupt; push(PC+2,P|B); I←1; PC←[FFFE]
@@ -354,7 +382,7 @@ opcode mnemonic mode flags cycles page_cross_penalty semantics
 88 DEY IMP O 2 - Y←Y-1; set(Z,N)
 89 NOP IMM U 2 - no-op
 8A TXA IMP O 2 - A←X; set(Z,N)
-8B XAA IMM U 2 - unstable; A←X&#; set(Z,N)
+8B XAA IMM U 2 - unstable; A←(A|magic)&X&#; set(Z,N)
 8C STY ABS O 4 - [EA]←Y
 8D STA ABS O 4 - [EA]←A
 8E STX ABS O 4 - [EA]←X
@@ -386,7 +414,7 @@ A7 LAX ZP U 3 - A←M; X←M; set(Z,N)
 A8 TAY IMP O 2 - Y←A; set(Z,N)
 A9 LDA IMM O 2 - A←#; set(Z,N)
 AA TAX IMP O 2 - X←A; set(Z,N)
-AB LAX IMM U 2 - A←#; X←#; set(Z,N)
+AB LAX IMM U 2 - unstable; A←X←(A|magic)&#; set(Z,N)
 AC LDY ABS O 4 - Y←M; set(Z,N)
 AD LDA ABS O 4 - A←M; set(Z,N)
 AE LDX ABS O 4 - X←M; set(Z,N)
@@ -475,37 +503,37 @@ FF ISC ABSX U 7 - M←M+1; A←A-M-(1-C); set(C,Z,N,V)
 
 ### Vector Entry Points (C64)
 
-- NMI `$FFFA/B`, RESET `$FFFC/D`, IRQ/BRK `$FFFE/F`. After RESET, execution starts at vector `$FFFC` (KERNAL init).
+- NMI `$FFFA/B`, RESET `$FFFC/D`, IRQ/BRK `$FFFE/F`. After RESET, execution starts at the address in `$FFFC/D`, which is the KERNAL reset routine at `$FCE2` in KERNAL 901227-02 and -03. <!-- A:CPU-030 -->
 
 ### Minimal Directives (common)
 
-- Location: `.org addr` / `* = addr`  
-- Data: `.byte expr[,…]`, `.word expr[,…]`  
-- Symbols: `name = expr` / `.equ name, expr`  
-- Alignment/fill (assembler‑specific): `.align n`, `.fill count, value`
-- Text: `.text "str"` / `.ascii "str"` convert ASCII to PETSCII for the default upper-case/graphics set: `a`-`z` and `A`-`Z` both become codes `$41`-`$5A`, `\n` becomes RETURN (`$0D`), other ASCII characters (digits, punctuation, space) are unchanged, and characters above `$7F` are an error.
-- `.equ` accepts both `name .equ expr` and `.equ name, expr`; `.fill count[, value]` and `.align n[, fill]` default the fill byte to 0.
+- Location: `.org addr` / `* = addr` <!-- A:CPU-031 -->
+- Data: `.byte expr[,…]`, `.word expr[,…]` <!-- A:CPU-032 -->
+- Symbols: `name = expr` / `.equ name, expr` <!-- A:CPU-033 -->
+- Alignment and fill: `.align n` pads to a multiple of `n`, `.fill count, value` emits `count` bytes; `ds count` is accepted as well. <!-- A:CPU-034 -->
+- Text: `.text "str"` / `.ascii "str"` convert ASCII to PETSCII for the default upper-case/graphics set: `a`-`z` and `A`-`Z` both become codes `$41`-`$5A`, `\n` becomes RETURN (`$0D`), other ASCII characters (digits, punctuation, space) are unchanged, and characters above `$7F` are an error. The conversion applies to `.text` and `.ascii` only: a string or character literal in `.byte` is stored as its ASCII code (`.byte "a"` stores `$61`). <!-- A:CPU-036 -->
+- `.equ` accepts both `name .equ expr` and `.equ name, expr`; `.fill count[, value]` and `.align n[, fill]` default the fill byte to 0. <!-- A:CPU-035 -->
 
 ## Tips and Tricks
 
 ### Basic Start Header
 
-- PRG file = 2-byte little-endian load address + bytes
-- Place a tokenized BASIC line at $0801, e.g. `10 SYS 4096` (token SYS = $9E) to jump to $1000
-- Ensure load-address at PRG start matches where BASIC was placed (e.g. $01 $08)
+- PRG file = 2-byte little-endian load address + bytes <!-- A:CPU-037 -->
+- Place a tokenized BASIC line at $0801, e.g. `10 SYS 4096` (token SYS = $9E) to jump to $1000 <!-- A:CPU-038 -->
+- Ensure load-address at PRG start matches where BASIC was placed (e.g. $01 $08) <!-- A:CPU-039 -->
 - Machine code may live at $1000 or directly after BASIC; adjust SYS target accordingly
 
 ### Display Text on Screen
 
 1) KERNAL CHROUT (portable)
-   - Put PETSCII byte in A; JSR $FFD2 to print at cursor. Handles charset mapping.
+   - Put PETSCII byte in A; JSR $FFD2 to print at cursor. Handles charset mapping. <!-- A:CPU-040 -->
    - Use for portability and when charset may vary.
 2) Direct screen writes (fast)
-   - STA $0400,X writes VIC-II screen codes directly. Use when you control charset and need speed.
-   - Color via STA $D800,X (4-bit color index).
+   - STA $0400,X writes VIC-II screen codes directly into the default screen RAM. Use when you control charset and need speed. <!-- A:CPU-041 -->
+   - Color via STA $D800,X (4-bit color index); colour RAM is visible at `$D800` only while I/O is mapped in (`$01` bit 2 = 1 and not all-RAM). <!-- A:CPU-041 -->
 
 Screen-code conversion
 
-- If input is ASCII uppercase 'A'..'Z', convert: screen = PETSCII - $40 (e.g. $41→$01). Implement in a small loop if needed.
+- A PETSCII letter code `$41`-`$5A` (upper-case ASCII has the same codes) becomes the screen code `$01`-`$1A`: screen = PETSCII - $40 (e.g. $41→$01). Implement in a small loop if needed. <!-- A:CPU-042 -->
 
-This file is intentionally minimal: use `src/tools/basicTokenizer.ts` / `src/tools/assembler.ts` for tokenization/PRG building and `data/graphics/character-set.csv` for exact screen-code mappings.
+This file is intentionally minimal: use `src/tools/translation/basicTokenizer.ts` / `src/tools/translation/assembler.ts` for tokenization/PRG building and `data/graphics/character-set.csv` for exact screen-code mappings. <!-- A:CPU-043 -->

@@ -242,8 +242,9 @@ function summarize(res) {
   }
   const w = res.runs.window;
   if (w) {
+    // sinceStartMs is the wall clock read after the probe of an attempt; the attempt writes $D031 at the stamp of the one before.
     const fast = w.points.find((p) => p.fast);
-    out.push("### Reset window (speed request ignored after the reset done by run_prg)", "", `Attempts: ${w.header.attempts}; first attempt that ran faster than 1 MHz: ${w.header.firstFast ?? "never"}${fast ? `, ${fast.sinceStartMs} ms after program start` : ""}.`, "");
+    out.push("### Reset window (speed request ignored after the reset done by run_prg)", "", `Attempts: ${w.header.attempts}; first attempt that ran faster than 1 MHz: ${w.header.firstFast ?? "never"}${fast ? `, ${fast.sinceStartMs} ms after program start (end of its probe; the request was written at ${w.points[w.points.indexOf(fast) - 1]?.sinceStartMs ?? 0} ms)` : ""}.`, "");
   }
   return out.join("\n");
 }

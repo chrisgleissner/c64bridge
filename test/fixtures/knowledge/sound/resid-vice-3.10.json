@@ -1,0 +1,77 @@
+{
+  "source": "VICE 3.10 (vice-3.10.tar.gz, SHA-256 8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1): src/resid/{envelope.cc,sid.cc,wave.cc} and src/c64/c64.h",
+  "note": "Extracted by extractResid() in test/knowledge/soundOracles.mjs; the sound test re-extracts it when the VICE source is installed.",
+  "ratePeriods": [
+    8,
+    31,
+    62,
+    94,
+    148,
+    219,
+    266,
+    312,
+    391,
+    976,
+    1953,
+    3125,
+    3906,
+    11719,
+    19531,
+    31250
+  ],
+  "readbackOffsets": [
+    25,
+    26,
+    27,
+    28
+  ],
+  "voiceRegisterOffsets": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "globalRegisterExpressions": [
+    "filter.fc & 0x007",
+    "filter.fc >> 3",
+    "(filter.res << 4) | filter.filt",
+    "filter.mode | filter.vol"
+  ],
+  "databusTtl": {
+    "mos6581": 7424,
+    "mos8580": 663552
+  },
+  "syncChain": [
+    [
+      0,
+      2
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      2,
+      1
+    ]
+  ],
+  "pulseWidthHighMask": "0xf00",
+  "viceClocks": {
+    "pal": 985248,
+    "ntsc": 1022730
+  },
+  "libsidplayfpClocks": {
+    "source": "libsidplayfp 3.1.1 732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc src/c64/c64.cpp:55-56",
+    "pal": {
+      "colorBurst": 4433618.75,
+      "divider": 18
+    },
+    "ntsc": {
+      "colorBurst": 3579545.455,
+      "divider": 14
+    }
+  }
+}

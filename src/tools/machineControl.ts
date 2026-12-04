@@ -6,6 +6,7 @@ import { waitForScreenText, MAX_WAIT_TIMEOUT_MS } from "./meta/screen.js";
 import type { ToolExecutionContext } from "./types.js";
 import { jsonResult, textResult } from "./responses.js";
 import { Buffer } from "node:buffer";
+import { decodeMenuScreen } from "../menuScreen.js";
 import {
   ToolError,
   ToolExecutionError,
@@ -240,7 +241,7 @@ const powerCycleArgsSchema = createWaitSchema("Power cycle the active system. Op
 const menuButtonArgsSchema = createNoArgsSchema("No arguments required to toggle the Ultimate menu button.");
 const readMenuScreenArgsSchema = createNoArgsSchema("No arguments required to read the active Ultimate menu screen matrix.");
 
-const POWER_RESTORE_NOTE = "The machine cannot be restarted by software afterwards: power must be restored at the outlet, and the machine starts by itself only if automatic startup on power restoration is enabled.";
+const POWER_RESTORE_NOTE = "The machine cannot be restarted by software afterwards: power must be restored at the outlet, and the machine then starts by itself only if \"Power On After Power Loss\" (U64 Specific Settings) is On; Last State keeps it off, as poweroff is recorded as off. That item exists on U64-II builds (C64 Ultimate, Ultimate 64 Elite II; default Off), not on the Ultimate 64 Elite MK1.";
 
 export const machineControlModule = defineToolModule({
   domain: "machine",
@@ -432,7 +433,7 @@ export const machineControlModule = defineToolModule({
         { name: "Power off", description: "Shut down", arguments: {} },
       ],
       workflowHints: [
-        "Use when the user explicitly requests power off; remind them to power on manually or via drive controls afterwards.",
+        "Use when the user explicitly requests power off; remind them that power must be restored at the outlet afterwards.",
       ],
       supportedPlatforms: ["c64u", "vice"],
       async execute(args, ctx) {
@@ -550,7 +551,7 @@ export const machineControlModule = defineToolModule({
     {
       name: "read_menu_screen",
       description: "Read the raw character and colour matrix for the currently visible Ultimate menu screen.",
-      summary: "Returns the firmware-defined menu matrix bytes, including text and colour information.",
+      summary: "Returns the menu as 25 text rows, the highlighted row and the raw character and colour bytes.",
       inputSchema: readMenuScreenArgsSchema.jsonSchema,
       tags: ["menu", "screen", "diagnostic"],
       prerequisites: ["menu_button"],
@@ -559,17 +560,19 @@ export const machineControlModule = defineToolModule({
       ],
       workflowHints: [
         "Read c64://platform/status first. Call after opening the Ultimate menu; if the endpoint is unavailable or no menu is active, the tool returns fallback guidance instead of a transport error.",
-        "The firmware returns an opaque character-and-colour matrix, preserved as base64 without guessing a layout.",
+        "The matrix is 1000 ASCII character bytes (40 x 25, bit 7 = reverse) followed by 1000 colour bytes; rows gives the text and selectedRow the first highlighted row. The raw bytes stay in matrix as base64.",
       ],
       supportedPlatforms: ["c64u", "u2"],
       async execute(args, ctx) {
         try {
           readMenuScreenArgsSchema.parse(args ?? {});
           const bytes = await ctx.client.readMenuScreen();
+          const decoded = decodeMenuScreen(bytes);
           return jsonResult({
             encoding: "base64",
             byteLength: bytes.length,
             matrix: Buffer.from(bytes).toString("base64"),
+            ...(decoded ?? {}),
           });
         } catch (error) {
           if (error instanceof ToolError) return toolErrorResult(error);

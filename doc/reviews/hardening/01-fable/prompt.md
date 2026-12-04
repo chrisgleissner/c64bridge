@@ -1,5 +1,7 @@
 # Hardening 01 implementation
 
+> Historical record (2026-07-20); not active guidance.
+
 Repository: `/home/chris/dev/c64/c64bridge`
 
 Implement every confirmed finding in [review.md](./review.md): **HARD01-001 through HARD01-035**. This is an implementation task, not a second review. The review's executive-summary/count prose is stale in places; the findings index and detailed findings are authoritative. Do not omit a finding because it is P3, Medium confidence, or shares a file with another finding.

@@ -1,0 +1,248 @@
+{
+  "revision": "dddd29b25d64c79d3a8cab95d8b86e1f8cafb816",
+  "ref": "v3.15a",
+  "cpuSpeeds": {
+    "u64": {
+      "file": "software/u64/u64_config.cc",
+      "line": 321,
+      "values": [
+        " 1",
+        " 2",
+        " 3",
+        " 4",
+        " 5",
+        " 6",
+        " 8",
+        "10",
+        "12",
+        "14",
+        "16",
+        "20",
+        "24",
+        "32",
+        "40",
+        "48"
+      ]
+    },
+    "u64ii": {
+      "file": "software/u64/u64_config.cc",
+      "line": 322,
+      "values": [
+        " 1",
+        " 2",
+        " 3",
+        " 4",
+        " 6",
+        " 8",
+        "10",
+        "12",
+        "14",
+        "16",
+        "20",
+        "24",
+        "32",
+        "40",
+        "48",
+        "64"
+      ]
+    }
+  },
+  "turboControl": {
+    "file": "software/u64/u64_config.cc",
+    "line": 325,
+    "values": [
+      "Off",
+      "Manual",
+      "U64 Turbo Registers",
+      "TurboEnable Bit",
+      "a",
+      "b"
+    ]
+  },
+  "turboRegValues": {
+    "file": "software/u64/u64_config.cc",
+    "line": 326,
+    "values": [
+      0,
+      0,
+      1,
+      5,
+      0,
+      0
+    ]
+  },
+  "systemMode": {
+    "file": "software/u64/u64_config.cc",
+    "line": 275,
+    "values": [
+      "PAL",
+      "NTSC",
+      "PAL-60",
+      "NTSC-50",
+      "PAL-60/L",
+      "NTSC-50/L"
+    ],
+    "defaultIndex": 1,
+    "itemLine": 348
+  },
+  "colorTimings": {
+    "file": "software/u64/color_timings.cc",
+    "entries": {
+      "c_pal_50_283_5": {
+        "line": 6,
+        "flags": [
+          "VIDEO_FMT_CYCLES_63"
+        ],
+        "last": 81247
+      },
+      "c_ntsc_60_227_5": {
+        "line": 7,
+        "flags": [
+          "VIDEO_FMT_CYCLES_65",
+          "VIDEO_FMT_NTSC_ENCODING",
+          "VIDEO_FMT_NTSC_FREQ",
+          "VIDEO_FMT_60_HZ"
+        ],
+        "last": 84338
+      },
+      "c_pal_60_free": {
+        "line": 8,
+        "flags": [
+          "VIDEO_FMT_CYCLES_65",
+          "VIDEO_FMT_NTSC_FREQ",
+          "VIDEO_FMT_60_HZ"
+        ],
+        "last": 84372
+      },
+      "c_pal_60_281_5": {
+        "line": 9,
+        "flags": [
+          "VIDEO_FMT_CYCLES_65",
+          "VIDEO_FMT_NTSC_FREQ",
+          "VIDEO_FMT_60_HZ"
+        ],
+        "last": 84422
+      },
+      "c_ntsc_50_free": {
+        "line": 10,
+        "flags": [
+          "VIDEO_FMT_CYCLES_63",
+          "VIDEO_FMT_NTSC_ENCODING"
+        ],
+        "last": 81300
+      },
+      "c_ntsc_50_228_5": {
+        "line": 11,
+        "flags": [
+          "VIDEO_FMT_CYCLES_63",
+          "VIDEO_FMT_NTSC_ENCODING"
+        ],
+        "last": 81385
+      }
+    },
+    "order": [
+      "c_pal_50_283_5",
+      "c_ntsc_60_227_5",
+      "c_pal_60_free",
+      "c_ntsc_50_free",
+      "c_pal_60_281_5",
+      "c_ntsc_50_228_5"
+    ]
+  },
+  "videoFmt": {
+    "file": "software/system/u64.h",
+    "values": {
+      "VIDEO_FMT_NTSC_ENCODING": 1,
+      "VIDEO_FMT_60_HZ": 2,
+      "VIDEO_FMT_RGB_OUTPUT": 4,
+      "VIDEO_FMT_NTSC_FREQ": 8,
+      "VIDEO_FMT_CYCLES_63": 0,
+      "VIDEO_FMT_CYCLES_64": 16,
+      "VIDEO_FMT_CYCLES_65": 32,
+      "VIDEO_FMT_RESET_BURST": 64
+    }
+  },
+  "sampler": {
+    "file": "fpga/io/sampler/vhdl_source/sampler2.vhd",
+    "fractions": [
+      {
+        "clockHz": 50000000,
+        "numerator": 1,
+        "denominator": 1
+      },
+      {
+        "clockHz": 62500000,
+        "numerator": 4,
+        "denominator": 5
+      },
+      {
+        "clockHz": 66666666,
+        "numerator": 3,
+        "denominator": 4
+      },
+      {
+        "clockHz": 66666667,
+        "numerator": 3,
+        "denominator": 4
+      },
+      {
+        "clockHz": 100000000,
+        "numerator": 1,
+        "denominator": 2
+      },
+      {
+        "clockHz": 125000000,
+        "numerator": 2,
+        "denominator": 5
+      }
+    ],
+    "clockComments": [
+      {
+        "product": "Ultimate-II",
+        "mhz": 50
+      },
+      {
+        "product": "Ultimate-II+",
+        "mhz": 62.5
+      },
+      {
+        "product": "Ultimate-64",
+        "mhz": 66.66
+      },
+      {
+        "product": "Ultimate-64-II",
+        "mhz": 100
+      }
+    ],
+    "u2Tops": {
+      "u2p_riscv": {
+        "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv.vhd",
+        "clockHz": 62500000,
+        "clockLine": 498,
+        "sampler": "true",
+        "samplerLine": 526
+      },
+      "u2p_riscv_lattice": {
+        "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv_lattice.vhd",
+        "clockHz": 50000000,
+        "clockLine": 583,
+        "sampler": "g_sampler",
+        "samplerLine": 615
+      },
+      "ultimate_riscv_700a": {
+        "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_riscv_700a.vhd",
+        "clockHz": 50000000,
+        "clockLine": 219,
+        "sampler": "g_audio",
+        "samplerLine": 244
+      },
+      "ultimate_mb_700a": {
+        "file": "fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_mb_700a.vhd",
+        "clockHz": 50000000,
+        "clockLine": 255,
+        "sampler": "not g_dual_drive",
+        "samplerLine": 281
+      }
+    }
+  }
+}

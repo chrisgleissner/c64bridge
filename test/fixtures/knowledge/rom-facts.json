@@ -1,0 +1,3793 @@
+{
+ "schema": 1,
+ "generator": "scripts/knowledge.mjs fixtures",
+ "sources": {
+  "BASIC": {
+   "file": "basic-901226-01.bin",
+   "size": 8192,
+   "sha256": "89878cea0a268734696de11c4bae593eaaa506465d2029d619c0e0cbccdfa62d"
+  },
+  "KERNAL-03": {
+   "file": "kernal-901227-03.bin",
+   "size": 8192,
+   "sha256": "83c60d47047d7beab8e5b7bf6f67f80daa088b7a6a27de0d7e016f6484042721"
+  },
+  "KERNAL-02": {
+   "file": "kernal-901227-02.bin",
+   "size": 8192,
+   "sha256": "675cf19a3e04bf68e41cc7a9010b353e51845ed9069db65496c52b79f1e1385f"
+  },
+  "CHARGEN": {
+   "file": "chargen-901225-01.bin",
+   "size": 4096,
+   "sha256": "fd0d53b8480e86163ac98998976c72cc58d5dd8eb824ed7b829774e74213b420"
+  }
+ },
+ "kernal": {
+  "KERNAL-03": {
+   "versionByte": "$03",
+   "jumpTable": [
+    {
+     "addr": "$FF81",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FF5B"
+    },
+    {
+     "addr": "$FF84",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FDA3"
+    },
+    {
+     "addr": "$FF87",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FD50"
+    },
+    {
+     "addr": "$FF8A",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FD15"
+    },
+    {
+     "addr": "$FF8D",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FD1A"
+    },
+    {
+     "addr": "$FF90",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE18"
+    },
+    {
+     "addr": "$FF93",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDB9"
+    },
+    {
+     "addr": "$FF96",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDC7"
+    },
+    {
+     "addr": "$FF99",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE25"
+    },
+    {
+     "addr": "$FF9C",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE34"
+    },
+    {
+     "addr": "$FF9F",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EA87"
+    },
+    {
+     "addr": "$FFA2",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE21"
+    },
+    {
+     "addr": "$FFA5",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EE13"
+    },
+    {
+     "addr": "$FFA8",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDDD"
+    },
+    {
+     "addr": "$FFAB",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDEF"
+    },
+    {
+     "addr": "$FFAE",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDFE"
+    },
+    {
+     "addr": "$FFB1",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$ED0C"
+    },
+    {
+     "addr": "$FFB4",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$ED09"
+    },
+    {
+     "addr": "$FFB7",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE07"
+    },
+    {
+     "addr": "$FFBA",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE00"
+    },
+    {
+     "addr": "$FFBD",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FDF9"
+    },
+    {
+     "addr": "$FFC0",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$031A"
+    },
+    {
+     "addr": "$FFC3",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$031C"
+    },
+    {
+     "addr": "$FFC6",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$031E"
+    },
+    {
+     "addr": "$FFC9",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0320"
+    },
+    {
+     "addr": "$FFCC",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0322"
+    },
+    {
+     "addr": "$FFCF",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0324"
+    },
+    {
+     "addr": "$FFD2",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0326"
+    },
+    {
+     "addr": "$FFD5",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F49E"
+    },
+    {
+     "addr": "$FFD8",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F5DD"
+    },
+    {
+     "addr": "$FFDB",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F6E4"
+    },
+    {
+     "addr": "$FFDE",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F6DD"
+    },
+    {
+     "addr": "$FFE1",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0328"
+    },
+    {
+     "addr": "$FFE4",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$032A"
+    },
+    {
+     "addr": "$FFE7",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$032C"
+    },
+    {
+     "addr": "$FFEA",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F69B"
+    },
+    {
+     "addr": "$FFED",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$E505"
+    },
+    {
+     "addr": "$FFF0",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$E50A"
+    },
+    {
+     "addr": "$FFF3",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$E500"
+    }
+   ],
+   "hardwareVectors": {
+    "nmi": "$FE43",
+    "reset": "$FCE2",
+    "irq": "$FF48"
+   },
+   "ramVectors": {
+    "found": true,
+    "method": "RESTOR at $FD15: LDX #<t / LDY #>t / CLC, then VECTOR copies 32 bytes from t to $0314",
+    "tableAddr": "$FD30",
+    "entries": [
+     {
+      "ram": "$0314",
+      "value": "$EA31"
+     },
+     {
+      "ram": "$0316",
+      "value": "$FE66"
+     },
+     {
+      "ram": "$0318",
+      "value": "$FE47"
+     },
+     {
+      "ram": "$031A",
+      "value": "$F34A"
+     },
+     {
+      "ram": "$031C",
+      "value": "$F291"
+     },
+     {
+      "ram": "$031E",
+      "value": "$F20E"
+     },
+     {
+      "ram": "$0320",
+      "value": "$F250"
+     },
+     {
+      "ram": "$0322",
+      "value": "$F333"
+     },
+     {
+      "ram": "$0324",
+      "value": "$F157"
+     },
+     {
+      "ram": "$0326",
+      "value": "$F1CA"
+     },
+     {
+      "ram": "$0328",
+      "value": "$F6ED"
+     },
+     {
+      "ram": "$032A",
+      "value": "$F13E"
+     },
+     {
+      "ram": "$032C",
+      "value": "$F32F"
+     },
+     {
+      "ram": "$032E",
+      "value": "$FE66"
+     },
+     {
+      "ram": "$0330",
+      "value": "$F4A5"
+     },
+     {
+      "ram": "$0332",
+      "value": "$F5ED"
+     }
+    ]
+   },
+   "basicVectors": [
+    {
+     "ram": "$0300",
+     "value": "$E38B"
+    },
+    {
+     "ram": "$0302",
+     "value": "$A483"
+    },
+    {
+     "ram": "$0304",
+     "value": "$A57C"
+    },
+    {
+     "ram": "$0306",
+     "value": "$A71A"
+    },
+    {
+     "ram": "$0308",
+     "value": "$A7E4"
+    },
+    {
+     "ram": "$030A",
+     "value": "$AE86"
+    }
+   ],
+   "errorCodes": [
+    {
+     "entry": "$F6FB",
+     "code": 1
+    },
+    {
+     "entry": "$F6FE",
+     "code": 2
+    },
+    {
+     "entry": "$F701",
+     "code": 3
+    },
+    {
+     "entry": "$F704",
+     "code": 4
+    },
+    {
+     "entry": "$F707",
+     "code": 5
+    },
+    {
+     "entry": "$F70A",
+     "code": 6
+    },
+    {
+     "entry": "$F70D",
+     "code": 7
+    },
+    {
+     "entry": "$F710",
+     "code": 8
+    },
+    {
+     "entry": "$F713",
+     "code": 9
+    }
+   ]
+  },
+  "KERNAL-02": {
+   "versionByte": "$00",
+   "jumpTable": [
+    {
+     "addr": "$FF81",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FF5B"
+    },
+    {
+     "addr": "$FF84",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FDA3"
+    },
+    {
+     "addr": "$FF87",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FD50"
+    },
+    {
+     "addr": "$FF8A",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FD15"
+    },
+    {
+     "addr": "$FF8D",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FD1A"
+    },
+    {
+     "addr": "$FF90",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE18"
+    },
+    {
+     "addr": "$FF93",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDB9"
+    },
+    {
+     "addr": "$FF96",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDC7"
+    },
+    {
+     "addr": "$FF99",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE25"
+    },
+    {
+     "addr": "$FF9C",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE34"
+    },
+    {
+     "addr": "$FF9F",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EA87"
+    },
+    {
+     "addr": "$FFA2",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE21"
+    },
+    {
+     "addr": "$FFA5",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EE13"
+    },
+    {
+     "addr": "$FFA8",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDDD"
+    },
+    {
+     "addr": "$FFAB",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDEF"
+    },
+    {
+     "addr": "$FFAE",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$EDFE"
+    },
+    {
+     "addr": "$FFB1",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$ED0C"
+    },
+    {
+     "addr": "$FFB4",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$ED09"
+    },
+    {
+     "addr": "$FFB7",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE07"
+    },
+    {
+     "addr": "$FFBA",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FE00"
+    },
+    {
+     "addr": "$FFBD",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$FDF9"
+    },
+    {
+     "addr": "$FFC0",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$031A"
+    },
+    {
+     "addr": "$FFC3",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$031C"
+    },
+    {
+     "addr": "$FFC6",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$031E"
+    },
+    {
+     "addr": "$FFC9",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0320"
+    },
+    {
+     "addr": "$FFCC",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0322"
+    },
+    {
+     "addr": "$FFCF",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0324"
+    },
+    {
+     "addr": "$FFD2",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0326"
+    },
+    {
+     "addr": "$FFD5",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F49E"
+    },
+    {
+     "addr": "$FFD8",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F5DD"
+    },
+    {
+     "addr": "$FFDB",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F6E4"
+    },
+    {
+     "addr": "$FFDE",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F6DD"
+    },
+    {
+     "addr": "$FFE1",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$0328"
+    },
+    {
+     "addr": "$FFE4",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$032A"
+    },
+    {
+     "addr": "$FFE7",
+     "opcode": "$6C",
+     "kind": "JMP (ind)",
+     "target": "$032C"
+    },
+    {
+     "addr": "$FFEA",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$F69B"
+    },
+    {
+     "addr": "$FFED",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$E505"
+    },
+    {
+     "addr": "$FFF0",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$E50A"
+    },
+    {
+     "addr": "$FFF3",
+     "opcode": "$4C",
+     "kind": "JMP",
+     "target": "$E500"
+    }
+   ],
+   "hardwareVectors": {
+    "nmi": "$FE43",
+    "reset": "$FCE2",
+    "irq": "$FF48"
+   },
+   "ramVectors": {
+    "found": true,
+    "method": "RESTOR at $FD15: LDX #<t / LDY #>t / CLC, then VECTOR copies 32 bytes from t to $0314",
+    "tableAddr": "$FD30",
+    "entries": [
+     {
+      "ram": "$0314",
+      "value": "$EA31"
+     },
+     {
+      "ram": "$0316",
+      "value": "$FE66"
+     },
+     {
+      "ram": "$0318",
+      "value": "$FE47"
+     },
+     {
+      "ram": "$031A",
+      "value": "$F34A"
+     },
+     {
+      "ram": "$031C",
+      "value": "$F291"
+     },
+     {
+      "ram": "$031E",
+      "value": "$F20E"
+     },
+     {
+      "ram": "$0320",
+      "value": "$F250"
+     },
+     {
+      "ram": "$0322",
+      "value": "$F333"
+     },
+     {
+      "ram": "$0324",
+      "value": "$F157"
+     },
+     {
+      "ram": "$0326",
+      "value": "$F1CA"
+     },
+     {
+      "ram": "$0328",
+      "value": "$F6ED"
+     },
+     {
+      "ram": "$032A",
+      "value": "$F13E"
+     },
+     {
+      "ram": "$032C",
+      "value": "$F32F"
+     },
+     {
+      "ram": "$032E",
+      "value": "$FE66"
+     },
+     {
+      "ram": "$0330",
+      "value": "$F4A5"
+     },
+     {
+      "ram": "$0332",
+      "value": "$F5ED"
+     }
+    ]
+   },
+   "basicVectors": [
+    {
+     "ram": "$0300",
+     "value": "$E38B"
+    },
+    {
+     "ram": "$0302",
+     "value": "$A483"
+    },
+    {
+     "ram": "$0304",
+     "value": "$A57C"
+    },
+    {
+     "ram": "$0306",
+     "value": "$A71A"
+    },
+    {
+     "ram": "$0308",
+     "value": "$A7E4"
+    },
+    {
+     "ram": "$030A",
+     "value": "$AE86"
+    }
+   ],
+   "errorCodes": [
+    {
+     "entry": "$F6FB",
+     "code": 1
+    },
+    {
+     "entry": "$F6FE",
+     "code": 2
+    },
+    {
+     "entry": "$F701",
+     "code": 3
+    },
+    {
+     "entry": "$F704",
+     "code": 4
+    },
+    {
+     "entry": "$F707",
+     "code": 5
+    },
+    {
+     "entry": "$F70A",
+     "code": 6
+    },
+    {
+     "entry": "$F70D",
+     "code": 7
+    },
+    {
+     "entry": "$F710",
+     "code": 8
+    },
+    {
+     "entry": "$F713",
+     "code": 9
+    }
+   ]
+  },
+  "differences03vs02": [
+   [
+    "$E4AC",
+    "$E4AC"
+   ],
+   [
+    "$E4D3",
+    "$E4DC"
+   ],
+   [
+    "$E57C",
+    "$E599"
+   ],
+   [
+    "$E622",
+    "$E623"
+   ],
+   [
+    "$EA07",
+    "$EA12"
+   ],
+   [
+    "$EF94",
+    "$EF96"
+   ],
+   [
+    "$FF80",
+    "$FF80"
+   ]
+  ]
+ },
+ "basic": {
+  "keywords": [
+   {
+    "token": "$80",
+    "name": "END",
+    "addr": "$A09E"
+   },
+   {
+    "token": "$81",
+    "name": "FOR",
+    "addr": "$A0A1"
+   },
+   {
+    "token": "$82",
+    "name": "NEXT",
+    "addr": "$A0A4"
+   },
+   {
+    "token": "$83",
+    "name": "DATA",
+    "addr": "$A0A8"
+   },
+   {
+    "token": "$84",
+    "name": "INPUT#",
+    "addr": "$A0AC"
+   },
+   {
+    "token": "$85",
+    "name": "INPUT",
+    "addr": "$A0B2"
+   },
+   {
+    "token": "$86",
+    "name": "DIM",
+    "addr": "$A0B7"
+   },
+   {
+    "token": "$87",
+    "name": "READ",
+    "addr": "$A0BA"
+   },
+   {
+    "token": "$88",
+    "name": "LET",
+    "addr": "$A0BE"
+   },
+   {
+    "token": "$89",
+    "name": "GOTO",
+    "addr": "$A0C1"
+   },
+   {
+    "token": "$8A",
+    "name": "RUN",
+    "addr": "$A0C5"
+   },
+   {
+    "token": "$8B",
+    "name": "IF",
+    "addr": "$A0C8"
+   },
+   {
+    "token": "$8C",
+    "name": "RESTORE",
+    "addr": "$A0CA"
+   },
+   {
+    "token": "$8D",
+    "name": "GOSUB",
+    "addr": "$A0D1"
+   },
+   {
+    "token": "$8E",
+    "name": "RETURN",
+    "addr": "$A0D6"
+   },
+   {
+    "token": "$8F",
+    "name": "REM",
+    "addr": "$A0DC"
+   },
+   {
+    "token": "$90",
+    "name": "STOP",
+    "addr": "$A0DF"
+   },
+   {
+    "token": "$91",
+    "name": "ON",
+    "addr": "$A0E3"
+   },
+   {
+    "token": "$92",
+    "name": "WAIT",
+    "addr": "$A0E5"
+   },
+   {
+    "token": "$93",
+    "name": "LOAD",
+    "addr": "$A0E9"
+   },
+   {
+    "token": "$94",
+    "name": "SAVE",
+    "addr": "$A0ED"
+   },
+   {
+    "token": "$95",
+    "name": "VERIFY",
+    "addr": "$A0F1"
+   },
+   {
+    "token": "$96",
+    "name": "DEF",
+    "addr": "$A0F7"
+   },
+   {
+    "token": "$97",
+    "name": "POKE",
+    "addr": "$A0FA"
+   },
+   {
+    "token": "$98",
+    "name": "PRINT#",
+    "addr": "$A0FE"
+   },
+   {
+    "token": "$99",
+    "name": "PRINT",
+    "addr": "$A104"
+   },
+   {
+    "token": "$9A",
+    "name": "CONT",
+    "addr": "$A109"
+   },
+   {
+    "token": "$9B",
+    "name": "LIST",
+    "addr": "$A10D"
+   },
+   {
+    "token": "$9C",
+    "name": "CLR",
+    "addr": "$A111"
+   },
+   {
+    "token": "$9D",
+    "name": "CMD",
+    "addr": "$A114"
+   },
+   {
+    "token": "$9E",
+    "name": "SYS",
+    "addr": "$A117"
+   },
+   {
+    "token": "$9F",
+    "name": "OPEN",
+    "addr": "$A11A"
+   },
+   {
+    "token": "$A0",
+    "name": "CLOSE",
+    "addr": "$A11E"
+   },
+   {
+    "token": "$A1",
+    "name": "GET",
+    "addr": "$A123"
+   },
+   {
+    "token": "$A2",
+    "name": "NEW",
+    "addr": "$A126"
+   },
+   {
+    "token": "$A3",
+    "name": "TAB(",
+    "addr": "$A129"
+   },
+   {
+    "token": "$A4",
+    "name": "TO",
+    "addr": "$A12D"
+   },
+   {
+    "token": "$A5",
+    "name": "FN",
+    "addr": "$A12F"
+   },
+   {
+    "token": "$A6",
+    "name": "SPC(",
+    "addr": "$A131"
+   },
+   {
+    "token": "$A7",
+    "name": "THEN",
+    "addr": "$A135"
+   },
+   {
+    "token": "$A8",
+    "name": "NOT",
+    "addr": "$A139"
+   },
+   {
+    "token": "$A9",
+    "name": "STEP",
+    "addr": "$A13C"
+   },
+   {
+    "token": "$AA",
+    "name": "+",
+    "addr": "$A140"
+   },
+   {
+    "token": "$AB",
+    "name": "-",
+    "addr": "$A141"
+   },
+   {
+    "token": "$AC",
+    "name": "*",
+    "addr": "$A142"
+   },
+   {
+    "token": "$AD",
+    "name": "/",
+    "addr": "$A143"
+   },
+   {
+    "token": "$AE",
+    "name": "^",
+    "addr": "$A144"
+   },
+   {
+    "token": "$AF",
+    "name": "AND",
+    "addr": "$A145"
+   },
+   {
+    "token": "$B0",
+    "name": "OR",
+    "addr": "$A148"
+   },
+   {
+    "token": "$B1",
+    "name": ">",
+    "addr": "$A14A"
+   },
+   {
+    "token": "$B2",
+    "name": "=",
+    "addr": "$A14B"
+   },
+   {
+    "token": "$B3",
+    "name": "<",
+    "addr": "$A14C"
+   },
+   {
+    "token": "$B4",
+    "name": "SGN",
+    "addr": "$A14D"
+   },
+   {
+    "token": "$B5",
+    "name": "INT",
+    "addr": "$A150"
+   },
+   {
+    "token": "$B6",
+    "name": "ABS",
+    "addr": "$A153"
+   },
+   {
+    "token": "$B7",
+    "name": "USR",
+    "addr": "$A156"
+   },
+   {
+    "token": "$B8",
+    "name": "FRE",
+    "addr": "$A159"
+   },
+   {
+    "token": "$B9",
+    "name": "POS",
+    "addr": "$A15C"
+   },
+   {
+    "token": "$BA",
+    "name": "SQR",
+    "addr": "$A15F"
+   },
+   {
+    "token": "$BB",
+    "name": "RND",
+    "addr": "$A162"
+   },
+   {
+    "token": "$BC",
+    "name": "LOG",
+    "addr": "$A165"
+   },
+   {
+    "token": "$BD",
+    "name": "EXP",
+    "addr": "$A168"
+   },
+   {
+    "token": "$BE",
+    "name": "COS",
+    "addr": "$A16B"
+   },
+   {
+    "token": "$BF",
+    "name": "SIN",
+    "addr": "$A16E"
+   },
+   {
+    "token": "$C0",
+    "name": "TAN",
+    "addr": "$A171"
+   },
+   {
+    "token": "$C1",
+    "name": "ATN",
+    "addr": "$A174"
+   },
+   {
+    "token": "$C2",
+    "name": "PEEK",
+    "addr": "$A177"
+   },
+   {
+    "token": "$C3",
+    "name": "LEN",
+    "addr": "$A17B"
+   },
+   {
+    "token": "$C4",
+    "name": "STR$",
+    "addr": "$A17E"
+   },
+   {
+    "token": "$C5",
+    "name": "VAL",
+    "addr": "$A182"
+   },
+   {
+    "token": "$C6",
+    "name": "ASC",
+    "addr": "$A185"
+   },
+   {
+    "token": "$C7",
+    "name": "CHR$",
+    "addr": "$A188"
+   },
+   {
+    "token": "$C8",
+    "name": "LEFT$",
+    "addr": "$A18C"
+   },
+   {
+    "token": "$C9",
+    "name": "RIGHT$",
+    "addr": "$A191"
+   },
+   {
+    "token": "$CA",
+    "name": "MID$",
+    "addr": "$A197"
+   },
+   {
+    "token": "$CB",
+    "name": "GO",
+    "addr": "$A19B"
+   }
+  ],
+  "keywordTable": {
+   "addr": "$A09E",
+   "method": "high-bit-terminated strings, 76 tokens $80-$CB"
+  },
+  "dispatchVerified": true,
+  "dispatchMethod": "fixed ROM layout of 901226-01: STMDSP $A00C (35 words, tokens $80-$A2, stored value is routine-1 because statements are entered by RTS), FUNDSP $A052 (23 words, tokens $B4-$CA, stored value is the routine address because functions are entered by JMP); verified by END = $A831, SGN = $BC39, all routines in ROM ($A000-$FFFF; USR is the JMP at RAM $0310) and the two tables abutting at $A052/$A080",
+  "statementDispatch": [
+   {
+    "token": "$80",
+    "name": "END",
+    "tableValue": "$A830",
+    "routine": "$A831"
+   },
+   {
+    "token": "$81",
+    "name": "FOR",
+    "tableValue": "$A741",
+    "routine": "$A742"
+   },
+   {
+    "token": "$82",
+    "name": "NEXT",
+    "tableValue": "$AD1D",
+    "routine": "$AD1E"
+   },
+   {
+    "token": "$83",
+    "name": "DATA",
+    "tableValue": "$A8F7",
+    "routine": "$A8F8"
+   },
+   {
+    "token": "$84",
+    "name": "INPUT#",
+    "tableValue": "$ABA4",
+    "routine": "$ABA5"
+   },
+   {
+    "token": "$85",
+    "name": "INPUT",
+    "tableValue": "$ABBE",
+    "routine": "$ABBF"
+   },
+   {
+    "token": "$86",
+    "name": "DIM",
+    "tableValue": "$B080",
+    "routine": "$B081"
+   },
+   {
+    "token": "$87",
+    "name": "READ",
+    "tableValue": "$AC05",
+    "routine": "$AC06"
+   },
+   {
+    "token": "$88",
+    "name": "LET",
+    "tableValue": "$A9A4",
+    "routine": "$A9A5"
+   },
+   {
+    "token": "$89",
+    "name": "GOTO",
+    "tableValue": "$A89F",
+    "routine": "$A8A0"
+   },
+   {
+    "token": "$8A",
+    "name": "RUN",
+    "tableValue": "$A870",
+    "routine": "$A871"
+   },
+   {
+    "token": "$8B",
+    "name": "IF",
+    "tableValue": "$A927",
+    "routine": "$A928"
+   },
+   {
+    "token": "$8C",
+    "name": "RESTORE",
+    "tableValue": "$A81C",
+    "routine": "$A81D"
+   },
+   {
+    "token": "$8D",
+    "name": "GOSUB",
+    "tableValue": "$A882",
+    "routine": "$A883"
+   },
+   {
+    "token": "$8E",
+    "name": "RETURN",
+    "tableValue": "$A8D1",
+    "routine": "$A8D2"
+   },
+   {
+    "token": "$8F",
+    "name": "REM",
+    "tableValue": "$A93A",
+    "routine": "$A93B"
+   },
+   {
+    "token": "$90",
+    "name": "STOP",
+    "tableValue": "$A82E",
+    "routine": "$A82F"
+   },
+   {
+    "token": "$91",
+    "name": "ON",
+    "tableValue": "$A94A",
+    "routine": "$A94B"
+   },
+   {
+    "token": "$92",
+    "name": "WAIT",
+    "tableValue": "$B82C",
+    "routine": "$B82D"
+   },
+   {
+    "token": "$93",
+    "name": "LOAD",
+    "tableValue": "$E167",
+    "routine": "$E168"
+   },
+   {
+    "token": "$94",
+    "name": "SAVE",
+    "tableValue": "$E155",
+    "routine": "$E156"
+   },
+   {
+    "token": "$95",
+    "name": "VERIFY",
+    "tableValue": "$E164",
+    "routine": "$E165"
+   },
+   {
+    "token": "$96",
+    "name": "DEF",
+    "tableValue": "$B3B2",
+    "routine": "$B3B3"
+   },
+   {
+    "token": "$97",
+    "name": "POKE",
+    "tableValue": "$B823",
+    "routine": "$B824"
+   },
+   {
+    "token": "$98",
+    "name": "PRINT#",
+    "tableValue": "$AA7F",
+    "routine": "$AA80"
+   },
+   {
+    "token": "$99",
+    "name": "PRINT",
+    "tableValue": "$AA9F",
+    "routine": "$AAA0"
+   },
+   {
+    "token": "$9A",
+    "name": "CONT",
+    "tableValue": "$A856",
+    "routine": "$A857"
+   },
+   {
+    "token": "$9B",
+    "name": "LIST",
+    "tableValue": "$A69B",
+    "routine": "$A69C"
+   },
+   {
+    "token": "$9C",
+    "name": "CLR",
+    "tableValue": "$A65D",
+    "routine": "$A65E"
+   },
+   {
+    "token": "$9D",
+    "name": "CMD",
+    "tableValue": "$AA85",
+    "routine": "$AA86"
+   },
+   {
+    "token": "$9E",
+    "name": "SYS",
+    "tableValue": "$E129",
+    "routine": "$E12A"
+   },
+   {
+    "token": "$9F",
+    "name": "OPEN",
+    "tableValue": "$E1BD",
+    "routine": "$E1BE"
+   },
+   {
+    "token": "$A0",
+    "name": "CLOSE",
+    "tableValue": "$E1C6",
+    "routine": "$E1C7"
+   },
+   {
+    "token": "$A1",
+    "name": "GET",
+    "tableValue": "$AB7A",
+    "routine": "$AB7B"
+   },
+   {
+    "token": "$A2",
+    "name": "NEW",
+    "tableValue": "$A641",
+    "routine": "$A642"
+   }
+  ],
+  "functionDispatch": [
+   {
+    "token": "$B4",
+    "name": "SGN",
+    "tableValue": "$BC39",
+    "routine": "$BC39"
+   },
+   {
+    "token": "$B5",
+    "name": "INT",
+    "tableValue": "$BCCC",
+    "routine": "$BCCC"
+   },
+   {
+    "token": "$B6",
+    "name": "ABS",
+    "tableValue": "$BC58",
+    "routine": "$BC58"
+   },
+   {
+    "token": "$B7",
+    "name": "USR",
+    "tableValue": "$0310",
+    "routine": "$0310"
+   },
+   {
+    "token": "$B8",
+    "name": "FRE",
+    "tableValue": "$B37D",
+    "routine": "$B37D"
+   },
+   {
+    "token": "$B9",
+    "name": "POS",
+    "tableValue": "$B39E",
+    "routine": "$B39E"
+   },
+   {
+    "token": "$BA",
+    "name": "SQR",
+    "tableValue": "$BF71",
+    "routine": "$BF71"
+   },
+   {
+    "token": "$BB",
+    "name": "RND",
+    "tableValue": "$E097",
+    "routine": "$E097"
+   },
+   {
+    "token": "$BC",
+    "name": "LOG",
+    "tableValue": "$B9EA",
+    "routine": "$B9EA"
+   },
+   {
+    "token": "$BD",
+    "name": "EXP",
+    "tableValue": "$BFED",
+    "routine": "$BFED"
+   },
+   {
+    "token": "$BE",
+    "name": "COS",
+    "tableValue": "$E264",
+    "routine": "$E264"
+   },
+   {
+    "token": "$BF",
+    "name": "SIN",
+    "tableValue": "$E26B",
+    "routine": "$E26B"
+   },
+   {
+    "token": "$C0",
+    "name": "TAN",
+    "tableValue": "$E2B4",
+    "routine": "$E2B4"
+   },
+   {
+    "token": "$C1",
+    "name": "ATN",
+    "tableValue": "$E30E",
+    "routine": "$E30E"
+   },
+   {
+    "token": "$C2",
+    "name": "PEEK",
+    "tableValue": "$B80D",
+    "routine": "$B80D"
+   },
+   {
+    "token": "$C3",
+    "name": "LEN",
+    "tableValue": "$B77C",
+    "routine": "$B77C"
+   },
+   {
+    "token": "$C4",
+    "name": "STR$",
+    "tableValue": "$B465",
+    "routine": "$B465"
+   },
+   {
+    "token": "$C5",
+    "name": "VAL",
+    "tableValue": "$B7AD",
+    "routine": "$B7AD"
+   },
+   {
+    "token": "$C6",
+    "name": "ASC",
+    "tableValue": "$B78B",
+    "routine": "$B78B"
+   },
+   {
+    "token": "$C7",
+    "name": "CHR$",
+    "tableValue": "$B6EC",
+    "routine": "$B6EC"
+   },
+   {
+    "token": "$C8",
+    "name": "LEFT$",
+    "tableValue": "$B700",
+    "routine": "$B700"
+   },
+   {
+    "token": "$C9",
+    "name": "RIGHT$",
+    "tableValue": "$B72C",
+    "routine": "$B72C"
+   },
+   {
+    "token": "$CA",
+    "name": "MID$",
+    "tableValue": "$B737",
+    "routine": "$B737"
+   }
+  ],
+  "errors": [
+   {
+    "number": 1,
+    "pointer": "$A19E",
+    "text": "TOO MANY FILES"
+   },
+   {
+    "number": 2,
+    "pointer": "$A1AC",
+    "text": "FILE OPEN"
+   },
+   {
+    "number": 3,
+    "pointer": "$A1B5",
+    "text": "FILE NOT OPEN"
+   },
+   {
+    "number": 4,
+    "pointer": "$A1C2",
+    "text": "FILE NOT FOUND"
+   },
+   {
+    "number": 5,
+    "pointer": "$A1D0",
+    "text": "DEVICE NOT PRESENT"
+   },
+   {
+    "number": 6,
+    "pointer": "$A1E2",
+    "text": "NOT INPUT FILE"
+   },
+   {
+    "number": 7,
+    "pointer": "$A1F0",
+    "text": "NOT OUTPUT FILE"
+   },
+   {
+    "number": 8,
+    "pointer": "$A1FF",
+    "text": "MISSING FILE NAME"
+   },
+   {
+    "number": 9,
+    "pointer": "$A210",
+    "text": "ILLEGAL DEVICE NUMBER"
+   },
+   {
+    "number": 10,
+    "pointer": "$A225",
+    "text": "NEXT WITHOUT FOR"
+   },
+   {
+    "number": 11,
+    "pointer": "$A235",
+    "text": "SYNTAX"
+   },
+   {
+    "number": 12,
+    "pointer": "$A23B",
+    "text": "RETURN WITHOUT GOSUB"
+   },
+   {
+    "number": 13,
+    "pointer": "$A24F",
+    "text": "OUT OF DATA"
+   },
+   {
+    "number": 14,
+    "pointer": "$A25A",
+    "text": "ILLEGAL QUANTITY"
+   },
+   {
+    "number": 15,
+    "pointer": "$A26A",
+    "text": "OVERFLOW"
+   },
+   {
+    "number": 16,
+    "pointer": "$A272",
+    "text": "OUT OF MEMORY"
+   },
+   {
+    "number": 17,
+    "pointer": "$A27F",
+    "text": "UNDEF'D STATEMENT"
+   },
+   {
+    "number": 18,
+    "pointer": "$A290",
+    "text": "BAD SUBSCRIPT"
+   },
+   {
+    "number": 19,
+    "pointer": "$A29D",
+    "text": "REDIM'D ARRAY"
+   },
+   {
+    "number": 20,
+    "pointer": "$A2AA",
+    "text": "DIVISION BY ZERO"
+   },
+   {
+    "number": 21,
+    "pointer": "$A2BA",
+    "text": "ILLEGAL DIRECT"
+   },
+   {
+    "number": 22,
+    "pointer": "$A2C8",
+    "text": "TYPE MISMATCH"
+   },
+   {
+    "number": 23,
+    "pointer": "$A2D5",
+    "text": "STRING TOO LONG"
+   },
+   {
+    "number": 24,
+    "pointer": "$A2E4",
+    "text": "FILE DATA"
+   },
+   {
+    "number": 25,
+    "pointer": "$A2ED",
+    "text": "FORMULA TOO COMPLEX"
+   },
+   {
+    "number": 26,
+    "pointer": "$A300",
+    "text": "CAN'T CONTINUE"
+   },
+   {
+    "number": 27,
+    "pointer": "$A30E",
+    "text": "UNDEF'D FUNCTION"
+   },
+   {
+    "number": 28,
+    "pointer": "$A31E",
+    "text": "VERIFY"
+   },
+   {
+    "number": 29,
+    "pointer": "$A324",
+    "text": "LOAD"
+   },
+   {
+    "number": 30,
+    "pointer": "$A383",
+    "text": "BREAK"
+   }
+  ],
+  "miscMessages": [
+   {
+    "addr": "$A364",
+    "text": "\rOK\r"
+   },
+   {
+    "addr": "$A369",
+    "text": "  ERROR"
+   },
+   {
+    "addr": "$A371",
+    "text": " IN "
+   },
+   {
+    "addr": "$A376",
+    "text": "\r\nREADY.\r\n"
+   },
+   {
+    "addr": "$A383",
+    "text": "BREAK"
+   }
+  ],
+  "operators": [
+   {
+    "index": 0,
+    "precedence": "$79",
+    "routine": "$B86A"
+   },
+   {
+    "index": 1,
+    "precedence": "$79",
+    "routine": "$B853"
+   },
+   {
+    "index": 2,
+    "precedence": "$7B",
+    "routine": "$BA2B"
+   },
+   {
+    "index": 3,
+    "precedence": "$7B",
+    "routine": "$BB12"
+   },
+   {
+    "index": 4,
+    "precedence": "$7F",
+    "routine": "$BF7B"
+   },
+   {
+    "index": 5,
+    "precedence": "$50",
+    "routine": "$AFE9"
+   },
+   {
+    "index": 6,
+    "precedence": "$46",
+    "routine": "$AFE6"
+   },
+   {
+    "index": 7,
+    "precedence": "$7D",
+    "routine": "$BFB4"
+   },
+   {
+    "index": 8,
+    "precedence": "$5A",
+    "routine": "$AED4"
+   },
+   {
+    "index": 9,
+    "precedence": "$64",
+    "routine": "$B016"
+   }
+  ],
+  "landmarks": {
+   "coldVector": "$E394",
+   "warmVector": "$E37B",
+   "signatureAt": "$A004",
+   "signatureBytes": "$43 $42 $4D $42 $41 $53 $49 $43",
+   "signatureText": "CBMBASIC"
+  }
+ },
+ "code": {
+  "method": "recursive descent over the documented NMOS opcodes from the KERNAL jump table targets, hardware vectors, RAM vector defaults ($FD30, $E447), IRQ routine table ($FD9B), BASIC cold/warm vectors, statement, function and operator dispatch tables; JSR/JMP/branch targets are entries; indirect jumps end a trace",
+  "entries": [
+   "$A38A",
+   "$A38F",
+   "$A3A4",
+   "$A3B0",
+   "$A3B7",
+   "$A3B8",
+   "$A3BF",
+   "$A3DC",
+   "$A3E8",
+   "$A3EC",
+   "$A3F3",
+   "$A3FB",
+   "$A408",
+   "$A412",
+   "$A416",
+   "$A421",
+   "$A434",
+   "$A435",
+   "$A437",
+   "$A43A",
+   "$A456",
+   "$A469",
+   "$A474",
+   "$A480",
+   "$A483",
+   "$A49C",
+   "$A4D7",
+   "$A4DF",
+   "$A4ED",
+   "$A508",
+   "$A522",
+   "$A52A",
+   "$A533",
+   "$A53C",
+   "$A544",
+   "$A55F",
+   "$A560",
+   "$A562",
+   "$A576",
+   "$A579",
+   "$A57C",
+   "$A582",
+   "$A58E",
+   "$A5A4",
+   "$A5AC",
+   "$A5B6",
+   "$A5B8",
+   "$A5C7",
+   "$A5C9",
+   "$A5DC",
+   "$A5DE",
+   "$A5E5",
+   "$A5EE",
+   "$A5F5",
+   "$A5F9",
+   "$A609",
+   "$A613",
+   "$A617",
+   "$A62E",
+   "$A637",
+   "$A640",
+   "$A641",
+   "$A642",
+   "$A644",
+   "$A659",
+   "$A65E",
+   "$A660",
+   "$A663",
+   "$A677",
+   "$A67A",
+   "$A68D",
+   "$A68E",
+   "$A69C",
+   "$A6A4",
+   "$A6BB",
+   "$A6C9",
+   "$A6E6",
+   "$A6E8",
+   "$A6EF",
+   "$A6F3",
+   "$A700",
+   "$A714",
+   "$A717",
+   "$A71A",
+   "$A72C",
+   "$A72F",
+   "$A737",
+   "$A742",
+   "$A753",
+   "$A7AE",
+   "$A7BE",
+   "$A7CE",
+   "$A7E1",
+   "$A7E4",
+   "$A7ED",
+   "$A7EF",
+   "$A804",
+   "$A807",
+   "$A80B",
+   "$A80E",
+   "$A81D",
+   "$A827",
+   "$A82B",
+   "$A82C",
+   "$A82F",
+   "$A831",
+   "$A832",
+   "$A849",
+   "$A84B",
+   "$A854",
+   "$A857",
+   "$A862",
+   "$A870",
+   "$A871",
+   "$A87D",
+   "$A883",
+   "$A897",
+   "$A8A0",
+   "$A8BC",
+   "$A8C0",
+   "$A8D1",
+   "$A8D2",
+   "$A8E3",
+   "$A8E8",
+   "$A8EB",
+   "$A8F8",
+   "$A8FB",
+   "$A905",
+   "$A906",
+   "$A909",
+   "$A911",
+   "$A919",
+   "$A928",
+   "$A937",
+   "$A93B",
+   "$A940",
+   "$A948",
+   "$A94B",
+   "$A953",
+   "$A957",
+   "$A95F",
+   "$A96A",
+   "$A96B",
+   "$A971",
+   "$A99F",
+   "$A9A5",
+   "$A9C2",
+   "$A9D6",
+   "$A9D9",
+   "$A9DA",
+   "$A9ED",
+   "$AA07",
+   "$AA1D",
+   "$AA24",
+   "$AA27",
+   "$AA2C",
+   "$AA3D",
+   "$AA4B",
+   "$AA52",
+   "$AA68",
+   "$AA80",
+   "$AA86",
+   "$AA90",
+   "$AA9A",
+   "$AA9D",
+   "$AAA0",
+   "$AAA2",
+   "$AACA",
+   "$AAD7",
+   "$AAE5",
+   "$AAE7",
+   "$AAE8",
+   "$AAEE",
+   "$AAF8",
+   "$AB0E",
+   "$AB0F",
+   "$AB10",
+   "$AB13",
+   "$AB19",
+   "$AB1E",
+   "$AB21",
+   "$AB28",
+   "$AB3B",
+   "$AB42",
+   "$AB45",
+   "$AB47",
+   "$AB4D",
+   "$AB57",
+   "$AB5B",
+   "$AB5F",
+   "$AB62",
+   "$AB6B",
+   "$AB7B",
+   "$AB92",
+   "$ABA5",
+   "$ABB5",
+   "$ABB7",
+   "$ABBF",
+   "$ABCE",
+   "$ABD6",
+   "$ABEA",
+   "$ABF9",
+   "$AC03",
+   "$AC06",
+   "$AC0D",
+   "$AC0F",
+   "$AC15",
+   "$AC41",
+   "$AC4A",
+   "$AC4D",
+   "$AC51",
+   "$AC65",
+   "$AC71",
+   "$AC72",
+   "$AC7D",
+   "$AC89",
+   "$AC91",
+   "$AC9D",
+   "$ACB8",
+   "$ACD1",
+   "$ACDF",
+   "$ACEA",
+   "$ACFB",
+   "$AD1E",
+   "$AD24",
+   "$AD27",
+   "$AD32",
+   "$AD35",
+   "$AD75",
+   "$AD78",
+   "$AD8A",
+   "$AD8D",
+   "$AD8F",
+   "$AD90",
+   "$AD96",
+   "$AD97",
+   "$AD99",
+   "$AD9E",
+   "$ADA4",
+   "$ADA9",
+   "$ADB8",
+   "$ADBB",
+   "$ADD7",
+   "$ADE8",
+   "$ADF0",
+   "$ADF9",
+   "$ADFA",
+   "$AE07",
+   "$AE11",
+   "$AE19",
+   "$AE20",
+   "$AE30",
+   "$AE33",
+   "$AE43",
+   "$AE58",
+   "$AE5B",
+   "$AE5D",
+   "$AE64",
+   "$AE66",
+   "$AE80",
+   "$AE83",
+   "$AE86",
+   "$AE8A",
+   "$AE8F",
+   "$AE92",
+   "$AE9A",
+   "$AEAD",
+   "$AEBD",
+   "$AEC6",
+   "$AECC",
+   "$AED4",
+   "$AEE3",
+   "$AEEA",
+   "$AEF1",
+   "$AEF7",
+   "$AEFA",
+   "$AEFD",
+   "$AEFF",
+   "$AF08",
+   "$AF0D",
+   "$AF0F",
+   "$AF14",
+   "$AF27",
+   "$AF28",
+   "$AF5C",
+   "$AF5D",
+   "$AF6E",
+   "$AF84",
+   "$AF92",
+   "$AFA0",
+   "$AFA7",
+   "$AFD1",
+   "$AFD6",
+   "$AFE6",
+   "$AFE9",
+   "$B016",
+   "$B02E",
+   "$B056",
+   "$B05B",
+   "$B061",
+   "$B066",
+   "$B072",
+   "$B07B",
+   "$B07E",
+   "$B081",
+   "$B08B",
+   "$B090",
+   "$B092",
+   "$B09C",
+   "$B09F",
+   "$B0AF",
+   "$B0B0",
+   "$B0BA",
+   "$B0C4",
+   "$B0D4",
+   "$B0DB",
+   "$B0E7",
+   "$B0EF",
+   "$B0F1",
+   "$B0FB",
+   "$B109",
+   "$B113",
+   "$B11C",
+   "$B11D",
+   "$B123",
+   "$B128",
+   "$B138",
+   "$B13B",
+   "$B143",
+   "$B159",
+   "$B185",
+   "$B18F",
+   "$B194",
+   "$B1A0",
+   "$B1AA",
+   "$B1B2",
+   "$B1B8",
+   "$B1BF",
+   "$B1CC",
+   "$B1CE",
+   "$B1D1",
+   "$B1DB",
+   "$B21C",
+   "$B228",
+   "$B237",
+   "$B245",
+   "$B248",
+   "$B24A",
+   "$B24D",
+   "$B261",
+   "$B274",
+   "$B27D",
+   "$B286",
+   "$B296",
+   "$B2B9",
+   "$B2C8",
+   "$B2CD",
+   "$B2EA",
+   "$B2F2",
+   "$B308",
+   "$B30B",
+   "$B30E",
+   "$B30F",
+   "$B320",
+   "$B331",
+   "$B337",
+   "$B34B",
+   "$B34C",
+   "$B355",
+   "$B35F",
+   "$B378",
+   "$B37D",
+   "$B384",
+   "$B391",
+   "$B39E",
+   "$B3A2",
+   "$B3A6",
+   "$B3AE",
+   "$B3B3",
+   "$B3E1",
+   "$B3F4",
+   "$B418",
+   "$B449",
+   "$B44F",
+   "$B465",
+   "$B46F",
+   "$B475",
+   "$B47D",
+   "$B487",
+   "$B48D",
+   "$B497",
+   "$B4A4",
+   "$B4A8",
+   "$B4A9",
+   "$B4B5",
+   "$B4BF",
+   "$B4CA",
+   "$B4D2",
+   "$B4D5",
+   "$B4F4",
+   "$B4F6",
+   "$B501",
+   "$B50B",
+   "$B516",
+   "$B526",
+   "$B52A",
+   "$B544",
+   "$B54D",
+   "$B559",
+   "$B561",
+   "$B566",
+   "$B56E",
+   "$B572",
+   "$B57D",
+   "$B5AE",
+   "$B5B0",
+   "$B5B8",
+   "$B5BD",
+   "$B5C7",
+   "$B5DC",
+   "$B5E6",
+   "$B5F6",
+   "$B601",
+   "$B606",
+   "$B63D",
+   "$B65D",
+   "$B67A",
+   "$B688",
+   "$B68C",
+   "$B690",
+   "$B699",
+   "$B6A2",
+   "$B6A3",
+   "$B6A6",
+   "$B6AA",
+   "$B6D5",
+   "$B6D6",
+   "$B6DB",
+   "$B6EB",
+   "$B6EC",
+   "$B700",
+   "$B706",
+   "$B70C",
+   "$B70D",
+   "$B70E",
+   "$B725",
+   "$B72C",
+   "$B737",
+   "$B748",
+   "$B761",
+   "$B77C",
+   "$B782",
+   "$B78B",
+   "$B798",
+   "$B79B",
+   "$B79E",
+   "$B7A1",
+   "$B7AD",
+   "$B7B5",
+   "$B7CD",
+   "$B7E2",
+   "$B7EB",
+   "$B7F1",
+   "$B7F7",
+   "$B80D",
+   "$B824",
+   "$B82D",
+   "$B83C",
+   "$B840",
+   "$B848",
+   "$B849",
+   "$B850",
+   "$B853",
+   "$B862",
+   "$B867",
+   "$B86A",
+   "$B86F",
+   "$B877",
+   "$B893",
+   "$B897",
+   "$B8A3",
+   "$B8AF",
+   "$B8D2",
+   "$B8D7",
+   "$B8DB",
+   "$B8F7",
+   "$B8F9",
+   "$B8FB",
+   "$B8FE",
+   "$B91D",
+   "$B929",
+   "$B936",
+   "$B938",
+   "$B946",
+   "$B947",
+   "$B94D",
+   "$B96F",
+   "$B97D",
+   "$B97E",
+   "$B983",
+   "$B985",
+   "$B999",
+   "$B9A6",
+   "$B9AC",
+   "$B9B0",
+   "$B9BA",
+   "$B9EA",
+   "$B9F1",
+   "$B9F4",
+   "$BA28",
+   "$BA2B",
+   "$BA30",
+   "$BA59",
+   "$BA5E",
+   "$BA61",
+   "$BA7D",
+   "$BA8B",
+   "$BA8C",
+   "$BAB7",
+   "$BAB9",
+   "$BAC4",
+   "$BACF",
+   "$BAD4",
+   "$BADA",
+   "$BADF",
+   "$BAE2",
+   "$BAED",
+   "$BAF8",
+   "$BAFE",
+   "$BB07",
+   "$BB0F",
+   "$BB12",
+   "$BB29",
+   "$BB3F",
+   "$BB4C",
+   "$BB4F",
+   "$BB5D",
+   "$BB7A",
+   "$BB7E",
+   "$BB8A",
+   "$BB8F",
+   "$BBA2",
+   "$BBC7",
+   "$BBCA",
+   "$BBD0",
+   "$BBD4",
+   "$BBFC",
+   "$BBFE",
+   "$BC02",
+   "$BC0C",
+   "$BC0F",
+   "$BC11",
+   "$BC1A",
+   "$BC1B",
+   "$BC23",
+   "$BC2B",
+   "$BC2F",
+   "$BC31",
+   "$BC38",
+   "$BC39",
+   "$BC3C",
+   "$BC44",
+   "$BC49",
+   "$BC4F",
+   "$BC58",
+   "$BC5B",
+   "$BC5D",
+   "$BC92",
+   "$BC98",
+   "$BC9B",
+   "$BCAF",
+   "$BCBA",
+   "$BCBB",
+   "$BCCC",
+   "$BCE9",
+   "$BCF2",
+   "$BCF3",
+   "$BCF7",
+   "$BD06",
+   "$BD0A",
+   "$BD0D",
+   "$BD0F",
+   "$BD2E",
+   "$BD30",
+   "$BD33",
+   "$BD35",
+   "$BD41",
+   "$BD47",
+   "$BD49",
+   "$BD52",
+   "$BD5B",
+   "$BD62",
+   "$BD67",
+   "$BD6A",
+   "$BD71",
+   "$BD7E",
+   "$BD91",
+   "$BDA0",
+   "$BDAE",
+   "$BDC2",
+   "$BDCD",
+   "$BDDA",
+   "$BDDD",
+   "$BDDF",
+   "$BDE7",
+   "$BDF8",
+   "$BE00",
+   "$BE09",
+   "$BE0B",
+   "$BE16",
+   "$BE21",
+   "$BE28",
+   "$BE2F",
+   "$BE32",
+   "$BE47",
+   "$BE48",
+   "$BE53",
+   "$BE64",
+   "$BE66",
+   "$BE68",
+   "$BE6A",
+   "$BE8E",
+   "$BE90",
+   "$BE97",
+   "$BEB2",
+   "$BEC4",
+   "$BEC6",
+   "$BED3",
+   "$BEE3",
+   "$BEEF",
+   "$BF04",
+   "$BF07",
+   "$BF0C",
+   "$BF71",
+   "$BF7B",
+   "$BF84",
+   "$BF9E",
+   "$BFB4",
+   "$BFBE",
+   "$BFED",
+   "$BFFD",
+   "$E000",
+   "$E00B",
+   "$E00E",
+   "$E01E",
+   "$E043",
+   "$E059",
+   "$E05D",
+   "$E06C",
+   "$E070",
+   "$E07D",
+   "$E097",
+   "$E0BE",
+   "$E0D3",
+   "$E0E3",
+   "$E0F6",
+   "$E0F9",
+   "$E104",
+   "$E109",
+   "$E10C",
+   "$E112",
+   "$E118",
+   "$E11E",
+   "$E124",
+   "$E12A",
+   "$E156",
+   "$E165",
+   "$E168",
+   "$E194",
+   "$E195",
+   "$E19E",
+   "$E1A1",
+   "$E1B5",
+   "$E1BE",
+   "$E1C7",
+   "$E1D1",
+   "$E1D4",
+   "$E200",
+   "$E206",
+   "$E20D",
+   "$E20E",
+   "$E211",
+   "$E219",
+   "$E23F",
+   "$E257",
+   "$E264",
+   "$E26B",
+   "$E29D",
+   "$E2A0",
+   "$E2AD",
+   "$E2B4",
+   "$E2DC",
+   "$E30E",
+   "$E316",
+   "$E324",
+   "$E337",
+   "$E33D",
+   "$E37B",
+   "$E386",
+   "$E38B",
+   "$E391",
+   "$E394",
+   "$E3A2",
+   "$E3A8",
+   "$E3B9",
+   "$E3BF",
+   "$E3E2",
+   "$E421",
+   "$E422",
+   "$E453",
+   "$E455",
+   "$E4AD",
+   "$E4B6",
+   "$E4D3",
+   "$E4DA",
+   "$E4E0",
+   "$E4E2",
+   "$E4EB",
+   "$E500",
+   "$E505",
+   "$E50A",
+   "$E513",
+   "$E518",
+   "$E544",
+   "$E54D",
+   "$E555",
+   "$E560",
+   "$E566",
+   "$E56C",
+   "$E570",
+   "$E57C",
+   "$E582",
+   "$E58C",
+   "$E591",
+   "$E598",
+   "$E5A0",
+   "$E5AA",
+   "$E5B4",
+   "$E5B9",
+   "$E5CA",
+   "$E5CD",
+   "$E5E7",
+   "$E5F3",
+   "$E5FE",
+   "$E606",
+   "$E60F",
+   "$E632",
+   "$E63A",
+   "$E64A",
+   "$E650",
+   "$E654",
+   "$E65D",
+   "$E66F",
+   "$E672",
+   "$E674",
+   "$E682",
+   "$E684",
+   "$E690",
+   "$E691",
+   "$E693",
+   "$E697",
+   "$E699",
+   "$E69F",
+   "$E6A8",
+   "$E6B0",
+   "$E6B6",
+   "$E6CD",
+   "$E6DA",
+   "$E6ED",
+   "$E6F4",
+   "$E6F7",
+   "$E700",
+   "$E701",
+   "$E70B",
+   "$E716",
+   "$E72A",
+   "$E731",
+   "$E73D",
+   "$E73F",
+   "$E745",
+   "$E74C",
+   "$E759",
+   "$E762",
+   "$E773",
+   "$E77E",
+   "$E785",
+   "$E78B",
+   "$E792",
+   "$E7A8",
+   "$E7AA",
+   "$E7AD",
+   "$E7C0",
+   "$E7C8",
+   "$E7CB",
+   "$E7CE",
+   "$E7D4",
+   "$E7DC",
+   "$E7E3",
+   "$E7EA",
+   "$E7FE",
+   "$E805",
+   "$E80A",
+   "$E826",
+   "$E829",
+   "$E82D",
+   "$E832",
+   "$E847",
+   "$E84C",
+   "$E854",
+   "$E864",
+   "$E86A",
+   "$E871",
+   "$E874",
+   "$E87C",
+   "$E880",
+   "$E888",
+   "$E891",
+   "$E8A1",
+   "$E8A5",
+   "$E8B0",
+   "$E8B3",
+   "$E8B7",
+   "$E8C2",
+   "$E8CA",
+   "$E8CB",
+   "$E8CD",
+   "$E8D6",
+   "$E8EA",
+   "$E8F6",
+   "$E8FF",
+   "$E913",
+   "$E918",
+   "$E922",
+   "$E94D",
+   "$E956",
+   "$E958",
+   "$E965",
+   "$E967",
+   "$E981",
+   "$E98F",
+   "$E9A6",
+   "$E9AB",
+   "$E9BA",
+   "$E9BF",
+   "$E9C8",
+   "$E9D4",
+   "$E9E0",
+   "$E9F0",
+   "$E9FF",
+   "$EA07",
+   "$EA13",
+   "$EA1C",
+   "$EA24",
+   "$EA31",
+   "$EA5C",
+   "$EA61",
+   "$EA71",
+   "$EA79",
+   "$EA7B",
+   "$EA87",
+   "$EAA8",
+   "$EAAB",
+   "$EAB3",
+   "$EAC9",
+   "$EACB",
+   "$EACC",
+   "$EADC",
+   "$EAE0",
+   "$EAF0",
+   "$EAFB",
+   "$EB0D",
+   "$EB17",
+   "$EB26",
+   "$EB42",
+   "$EB48",
+   "$EB64",
+   "$EB6B",
+   "$EB76",
+   "$EC44",
+   "$EC4F",
+   "$EC58",
+   "$EC5B",
+   "$EC5E",
+   "$EC69",
+   "$EC72",
+   "$ED09",
+   "$ED0C",
+   "$ED11",
+   "$ED20",
+   "$ED2E",
+   "$ED36",
+   "$ED40",
+   "$ED50",
+   "$ED55",
+   "$ED5A",
+   "$ED66",
+   "$ED7A",
+   "$ED7D",
+   "$ED9F",
+   "$EDAD",
+   "$EDB0",
+   "$EDB2",
+   "$EDB9",
+   "$EDBE",
+   "$EDC7",
+   "$EDCC",
+   "$EDD6",
+   "$EDDD",
+   "$EDE6",
+   "$EDEB",
+   "$EDEF",
+   "$EDFE",
+   "$EE03",
+   "$EE06",
+   "$EE09",
+   "$EE13",
+   "$EE1B",
+   "$EE20",
+   "$EE30",
+   "$EE3E",
+   "$EE47",
+   "$EE56",
+   "$EE5A",
+   "$EE67",
+   "$EE80",
+   "$EE85",
+   "$EE8E",
+   "$EE97",
+   "$EEA0",
+   "$EEA9",
+   "$EEB3",
+   "$EEB6",
+   "$EEBB",
+   "$EEC8",
+   "$EED1",
+   "$EED7",
+   "$EEE6",
+   "$EEE7",
+   "$EEF2",
+   "$EEF6",
+   "$EEFC",
+   "$EF00",
+   "$EF06",
+   "$EF13",
+   "$EF2E",
+   "$EF31",
+   "$EF39",
+   "$EF3B",
+   "$EF4A",
+   "$EF54",
+   "$EF58",
+   "$EF59",
+   "$EF6D",
+   "$EF6E",
+   "$EF70",
+   "$EF7E",
+   "$EF90",
+   "$EF97",
+   "$EFA9",
+   "$EFB1",
+   "$EFC5",
+   "$EFCA",
+   "$EFCD",
+   "$EFD0",
+   "$EFDB",
+   "$EFE1",
+   "$EFF2",
+   "$EFF9",
+   "$F006",
+   "$F00D",
+   "$F012",
+   "$F014",
+   "$F017",
+   "$F028",
+   "$F04C",
+   "$F04D",
+   "$F062",
+   "$F070",
+   "$F077",
+   "$F07D",
+   "$F084",
+   "$F086",
+   "$F09C",
+   "$F0A4",
+   "$F0AA",
+   "$F0BB",
+   "$F12B",
+   "$F12F",
+   "$F13C",
+   "$F13E",
+   "$F14A",
+   "$F14E",
+   "$F155",
+   "$F157",
+   "$F166",
+   "$F173",
+   "$F18D",
+   "$F193",
+   "$F196",
+   "$F199",
+   "$F1A9",
+   "$F1AD",
+   "$F1B1",
+   "$F1B3",
+   "$F1B4",
+   "$F1B5",
+   "$F1B8",
+   "$F1CA",
+   "$F1D5",
+   "$F1DB",
+   "$F1DD",
+   "$F1F8",
+   "$F1FC",
+   "$F1FD",
+   "$F207",
+   "$F208",
+   "$F20E",
+   "$F216",
+   "$F22A",
+   "$F233",
+   "$F237",
+   "$F245",
+   "$F248",
+   "$F250",
+   "$F258",
+   "$F25F",
+   "$F262",
+   "$F26F",
+   "$F275",
+   "$F279",
+   "$F286",
+   "$F289",
+   "$F291",
+   "$F298",
+   "$F2BA",
+   "$F2BF",
+   "$F2C8",
+   "$F2E0",
+   "$F2EE",
+   "$F2F1",
+   "$F2F2",
+   "$F30D",
+   "$F30F",
+   "$F314",
+   "$F316",
+   "$F31F",
+   "$F32E",
+   "$F32F",
+   "$F333",
+   "$F33C",
+   "$F343",
+   "$F34A",
+   "$F351",
+   "$F359",
+   "$F362",
+   "$F384",
+   "$F38B",
+   "$F393",
+   "$F3AC",
+   "$F3AF",
+   "$F3B8",
+   "$F3C2",
+   "$F3D1",
+   "$F3D3",
+   "$F3D4",
+   "$F3D5",
+   "$F3F6",
+   "$F3FC",
+   "$F406",
+   "$F409",
+   "$F40F",
+   "$F41D",
+   "$F43A",
+   "$F440",
+   "$F446",
+   "$F45C",
+   "$F474",
+   "$F47D",
+   "$F483",
+   "$F49E",
+   "$F4A5",
+   "$F4AF",
+   "$F4B2",
+   "$F4BF",
+   "$F4F0",
+   "$F4F3",
+   "$F501",
+   "$F51C",
+   "$F51E",
+   "$F524",
+   "$F530",
+   "$F533",
+   "$F539",
+   "$F541",
+   "$F549",
+   "$F556",
+   "$F55D",
+   "$F56C",
+   "$F579",
+   "$F57D",
+   "$F5A9",
+   "$F5AE",
+   "$F5AF",
+   "$F5C1",
+   "$F5C7",
+   "$F5D1",
+   "$F5D2",
+   "$F5DA",
+   "$F5DD",
+   "$F5ED",
+   "$F5F1",
+   "$F5F4",
+   "$F605",
+   "$F624",
+   "$F633",
+   "$F63A",
+   "$F63F",
+   "$F642",
+   "$F654",
+   "$F657",
+   "$F659",
+   "$F65F",
+   "$F676",
+   "$F68D",
+   "$F68E",
+   "$F68F",
+   "$F69B",
+   "$F6A7",
+   "$F6BC",
+   "$F6CC",
+   "$F6DA",
+   "$F6DC",
+   "$F6DD",
+   "$F6E4",
+   "$F6ED",
+   "$F6FA",
+   "$F6FB",
+   "$F6FE",
+   "$F701",
+   "$F704",
+   "$F707",
+   "$F70A",
+   "$F70D",
+   "$F710",
+   "$F713",
+   "$F729",
+   "$F72C",
+   "$F74B",
+   "$F757",
+   "$F767",
+   "$F769",
+   "$F76A",
+   "$F781",
+   "$F7A5",
+   "$F7B7",
+   "$F7CF",
+   "$F7D0",
+   "$F7D7",
+   "$F7EA",
+   "$F7F7",
+   "$F80B",
+   "$F80C",
+   "$F80D",
+   "$F817",
+   "$F81E",
+   "$F821",
+   "$F82E",
+   "$F836",
+   "$F838",
+   "$F841",
+   "$F84A",
+   "$F864",
+   "$F867",
+   "$F86B",
+   "$F86E",
+   "$F875",
+   "$F8B5",
+   "$F8B7",
+   "$F8BE",
+   "$F8D0",
+   "$F8DC",
+   "$F8E1",
+   "$F8E2",
+   "$F8F7",
+   "$F8FE",
+   "$F92A",
+   "$F92C",
+   "$F969",
+   "$F988",
+   "$F98B",
+   "$F993",
+   "$F997",
+   "$F999",
+   "$F9AC",
+   "$F9BC",
+   "$F9C9",
+   "$F9D2",
+   "$F9D5",
+   "$F9DE",
+   "$F9E0",
+   "$F9F7",
+   "$FA10",
+   "$FA18",
+   "$FA1F",
+   "$FA44",
+   "$FA53",
+   "$FA5D",
+   "$FA60",
+   "$FA70",
+   "$FA86",
+   "$FA8A",
+   "$FA8D",
+   "$FAA3",
+   "$FAA9",
+   "$FABA",
+   "$FAC0",
+   "$FACE",
+   "$FAD6",
+   "$FAEB",
+   "$FB08",
+   "$FB2F",
+   "$FB33",
+   "$FB3A",
+   "$FB43",
+   "$FB48",
+   "$FB4A",
+   "$FB5C",
+   "$FB68",
+   "$FB72",
+   "$FB8B",
+   "$FB8E",
+   "$FB97",
+   "$FBA6",
+   "$FBAD",
+   "$FBAF",
+   "$FBB1",
+   "$FBC8",
+   "$FBCD",
+   "$FBE3",
+   "$FBF0",
+   "$FC09",
+   "$FC0C",
+   "$FC16",
+   "$FC2C",
+   "$FC30",
+   "$FC3F",
+   "$FC4E",
+   "$FC54",
+   "$FC57",
+   "$FC5E",
+   "$FC6A",
+   "$FC93",
+   "$FCB6",
+   "$FCB8",
+   "$FCBD",
+   "$FCCA",
+   "$FCD1",
+   "$FCDB",
+   "$FCE1",
+   "$FCE2",
+   "$FCEF",
+   "$FD02",
+   "$FD04",
+   "$FD0F",
+   "$FD15",
+   "$FD1A",
+   "$FD20",
+   "$FD27",
+   "$FD50",
+   "$FD53",
+   "$FD6C",
+   "$FD6E",
+   "$FD88",
+   "$FDA3",
+   "$FDDD",
+   "$FDEC",
+   "$FDF3",
+   "$FDF9",
+   "$FE00",
+   "$FE07",
+   "$FE18",
+   "$FE1A",
+   "$FE1C",
+   "$FE21",
+   "$FE25",
+   "$FE27",
+   "$FE2D",
+   "$FE34",
+   "$FE3C",
+   "$FE43",
+   "$FE47",
+   "$FE5E",
+   "$FE66",
+   "$FE72",
+   "$FE9A",
+   "$FE9D",
+   "$FEA3",
+   "$FEAE",
+   "$FEB6",
+   "$FEBC",
+   "$FED6",
+   "$FF07",
+   "$FF2E",
+   "$FF43",
+   "$FF48",
+   "$FF58",
+   "$FF5B",
+   "$FF5E",
+   "$FF6E",
+   "$FF81",
+   "$FF84",
+   "$FF87",
+   "$FF8A",
+   "$FF8D",
+   "$FF90",
+   "$FF93",
+   "$FF96",
+   "$FF99",
+   "$FF9C",
+   "$FF9F",
+   "$FFA2",
+   "$FFA5",
+   "$FFA8",
+   "$FFAB",
+   "$FFAE",
+   "$FFB1",
+   "$FFB4",
+   "$FFB7",
+   "$FFBA",
+   "$FFBD",
+   "$FFC0",
+   "$FFC3",
+   "$FFC6",
+   "$FFC9",
+   "$FFCC",
+   "$FFCF",
+   "$FFD2",
+   "$FFD5",
+   "$FFD8",
+   "$FFDB",
+   "$FFDE",
+   "$FFE1",
+   "$FFE4",
+   "$FFE7",
+   "$FFEA",
+   "$FFED",
+   "$FFF0",
+   "$FFF3"
+  ],
+  "ranges": [
+   [
+    "$A38A",
+    "$A78B"
+   ],
+   [
+    "$A7AE",
+    "$ACFC"
+   ],
+   [
+    "$AD1E",
+    "$AEA8"
+   ],
+   [
+    "$AEAD",
+    "$B1A5"
+   ],
+   [
+    "$B1AA",
+    "$B9BC"
+   ],
+   [
+    "$B9EA",
+    "$BAF9"
+   ],
+   [
+    "$BAFE",
+    "$BDB3"
+   ],
+   [
+    "$BDC2",
+    "$BF11"
+   ],
+   [
+    "$BF71",
+    "$BFBF"
+   ],
+   [
+    "$BFED",
+    "$C000"
+   ],
+   [
+    "$E000",
+    "$E08D"
+   ],
+   [
+    "$E097",
+    "$E147"
+   ],
+   [
+    "$E156",
+    "$E2E0"
+   ],
+   [
+    "$E30E",
+    "$E33E"
+   ],
+   [
+    "$E37B",
+    "$E3BA"
+   ],
+   [
+    "$E3BF",
+    "$E447"
+   ],
+   [
+    "$E453",
+    "$E45F"
+   ],
+   [
+    "$E4AD",
+    "$E4B7"
+   ],
+   [
+    "$E4D3",
+    "$E4EC"
+   ],
+   [
+    "$E500",
+    "$E599"
+   ],
+   [
+    "$E5A0",
+    "$E8DA"
+   ],
+   [
+    "$E8EA",
+    "$EA12"
+   ],
+   [
+    "$EA13",
+    "$EB79"
+   ],
+   [
+    "$EC44",
+    "$EC78"
+   ],
+   [
+    "$ED09",
+    "$F0BD"
+   ],
+   [
+    "$F12B",
+    "$FD10"
+   ],
+   [
+    "$FD15",
+    "$FD30"
+   ],
+   [
+    "$FD50",
+    "$FD9B"
+   ],
+   [
+    "$FDA3",
+    "$FEC2"
+   ],
+   [
+    "$FED6",
+    "$FF41"
+   ],
+   [
+    "$FF43",
+    "$FF80"
+   ],
+   [
+    "$FF81",
+    "$FFF6"
+   ]
+  ]
+ },
+ "chargen": {
+  "note": "SHA-256 of each 8-byte glyph by screen code; set1 = uppercase/graphics (offset 0), set2 = lowercase/uppercase (offset $800); codes 128-255 are the reversed glyphs",
+  "set1": [
+   "f05d907e157aeba36073d3b1ed54d78e6114841654f459150c3f0396c3d928ab",
+   "8c0f74fdb2fe7637ac490d6c8948527c21d26cf1a410bc47bcddf3f8fdf68c82",
+   "a19c7e71b94779a399c503a6d06c4af028896cbfd36899ba435b4d58cb406499",
+   "62f13f52a72cdbfac47963b1a344454a81ee7ce3b59aa2cf419ca3e5d4db808d",
+   "3b463449701a1d28fd54e050b07a21802da764b86077ad5d35d1d31d17cd400a",
+   "2c58b95f7795a5a6d749b5d7c2fab186be7a7c104214d6612012c8831617520a",
+   "e0cf5c6a9654c7c78f3f66344b521498cf2db86a7fc2f3f22192e45ff67fd252",
+   "cdecbfc31de5ac67570d0a65466afa376727babfff9997440f4a0740af5d67bf",
+   "ea6ec4dcaf163cac3a020fbed07dab1b19510871835e649f257c5c95e271c92d",
+   "2899e1c41ec71e03f0682c03bf4590bb324f72fa27478522cb80abeeca6ebd34",
+   "e6c76e2503bc927691f90f1c4d9df6b916124b0bd9453470d3f60ad92a84e64f",
+   "762a1c1c77df3a9019301265535e7d98394892055d834b04f6c8211402cde63f",
+   "a5a9abe9042674e60216096d25a41928f5258bbf102511d72918500be61010bb",
+   "a115fcb61aa41adb2abfb1a42deee0f507cad089c702763db5bf5ca1248270b6",
+   "ea5edaa5b3a2a9a2bac474ab08957f9464d697a2eb197356f702c064b56ed18f",
+   "fa495ae573dbe4f40f5cb2a24a5f2c42c5aa1ffe2b7a9e7d767372ed1e3af548",
+   "2fedf946845efe5f7af2935525f73c4d4d04ed8166dd54f40a3c304fa7ee0b20",
+   "a1152aa5f6650565454adec12336ccc236c2709a40a8e4c0299924483b1bf7f2",
+   "397aa89fe06c5aa987984c2eacdc28cdc3fe77e62195254f05b16ce86143e44c",
+   "d36698412c5fc3b3165c58450cb8eb1363f6f738837659ba69a6a4b4291b0b94",
+   "e6dcdb0290247da2a36ee9f057e8c2f1cc0f6701009a173944032ab9d8efb3b0",
+   "dfb60017bf6a0c10ba8d3888868da89df986d97d11e65239870626ec80e4d3d3",
+   "203e49cd246c342ec43f1c993521e21187c1c9011bafce5dcbaaa2fa79fc88a4",
+   "738e05910f7536c424e4ed965bae3901b9aad2f43216c7f456c5cf9f96533ab4",
+   "b993f76fdda5a2849014a37f2263ddde709761d24d303fcc66a735df354840fe",
+   "285e839dc8ecf123e196087edcf9e6de7b6d8d7f57ebef8d03614f687a6b18e9",
+   "04c8ef650e62b2a155f699331f3c3fc2592d3bc8b135dbd12bf6f3817a5a5dea",
+   "7ae79732a63b5d9fe0bd6409aa9f76345c651b3842af4cb546776cea0e4840d5",
+   "7573bba329c935077a1a824c872b694344f20ec826743e63c22df7056e2b4380",
+   "e15d991008d9de4f38a401c35eb14c71dbb14143a3a2802900ce661e052d5bb3",
+   "17077c04b7bcc225485979f23dac66113250cf72b6d4d6a9b2fdbbf4798786eb",
+   "e51e4eae28e486c316b25b7d4923ec5b199e253f23518c002bc02621e86ae072",
+   "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+   "c43a9b0228e2f4703bd997462d9aab973e2970213724977167d5ccae96ced309",
+   "7e1cf6b14d315348052f8550bc0663d9012583845bd33fb0944f91385dd7130b",
+   "b887841087f539f6130ca3fa5416b665d241453136df4b37946417b6914c21af",
+   "ad2d49ddf5ab23a236bf5bf0a6d10fa15e494ef86d5b2e30f4d77284f031e0db",
+   "63afb99b491af89fbf9b454a38fea3e92e8f923f3d72ec66b15d2ac0e7bb3ead",
+   "a38dbd8ae77ef32af237a7160cdbd31b9815c380ba808c459f33b40396f1a835",
+   "57d07335352f6017ffe6e3848ae47cf51b5bb72e0d0e374c233d48f149067869",
+   "b746ade01c11c621b168a149c168485030a3bbee29d18d70339d676d413805e4",
+   "9afd7ff8dd2fe81e3c7c12134abd950da776d9e161802a9e86f00a21bd122d09",
+   "31e48050528a085604869d7d9d339a259e0c2401878ccccff6788922796f3e2e",
+   "55d88fb6deab45ac24fe5d379833d232c3cb1793fcb2c19bf60d98b841913d86",
+   "ef614126305ce2f8458b96eff7821be2a5bb94235287dd89a0e333de87bfe0fd",
+   "2ade7c03c2acc98be3594d74e74f796b3523ff82cedf5f7642362adbe02fa9fe",
+   "9bd40a1c1db775481b78a1e1fc05a57093a2dba3b0ddd173c2aa22c48eca24fd",
+   "2d84d9c7543c946721642cca56d72be02bb05735992a1606475c37ad7def15a1",
+   "3b8caa347c6926caf5de85d46c062d3d779bf392edfa345bcc2954faa9d3f713",
+   "4519e97edf86f68ec8e1b361ec4eca8ceb266ec5c3e438d71850f97fc0ed7d26",
+   "6777677a9bcee0fb812ae78afb2b481a7cc1ed7f1903ab041d299b3ab81746cf",
+   "e81662162d3c264a0d0d0bda150b4b2c39a5638fab177a3c839f062865dc3062",
+   "2dd6bef2505991eb5eb372d5fb0a53961a64bcfd5147d8bed415c435f2e89286",
+   "43c8d53e049db972a964bc83ab743a8b0c972720b594089c69d1a0336e6a0f12",
+   "eb46d55693f05872b5ae595bfabc7d99739750609f40edafd1f722f1d73f500c",
+   "24c0024a08fefad8416eea4463e731294d4f90edca8e0fbf9ecccfa937fd7e99",
+   "cca21d8be7f79d37b6a1f39fb0f3c29f9e8c2450968cd8a8a34567d24bd9e6b8",
+   "4869baec4250fbbb659f40779d4a6d855081cacf17df27384c1ef5f69f8b5ee9",
+   "4124e724b1b3a8d75b1b9a5df3918bc458dfaceb780aaef5ea5786f673fcec05",
+   "77a1f537a281b768d60a0de9bda1e8e2afb8ad20c568dd31014a1c6378fc8331",
+   "4099c6e7f930f65a0f8b6f3f7c6942f854b6f1ddab8a1e1a3fb623e47eba66f2",
+   "ad74eaaa406e9492612e3f07ae11ea188b88de474b42b33a799848e098d8619d",
+   "7992b73ff15d2c90c00d3c0a205548d197f93ac134dfbd1fbbedb7e79e7a8a0f",
+   "c593094875ed485cff460e561652d6980192c10be5dd87ace4b6a85663791554",
+   "4d5d663b44342f9c91e76907475292bd48e0884edfa15625fbf58de1e820d63a",
+   "07f04517a38422a0fe36b579672d6620c1ff58823ccccf4f3c5a1a70e66de646",
+   "7c36ddd8a80912081295908c657bed8ab2fa55211f70db560788597366e57c8e",
+   "4d5d663b44342f9c91e76907475292bd48e0884edfa15625fbf58de1e820d63a",
+   "3c223234f0cd306912cd6ab0cbc54c62a344228f4b97a4953824f1531a8a83e7",
+   "8a211b79eaef76d0aa364f34b2485cfc6b69f7cea75f7bed87565580b46c1ad7",
+   "c186199b7e6af5713d2050de8ee119c13fdf6da617e8288a3e143e9ba40df5bf",
+   "7e071fd9b023ed8f18458a73613a0834f6220bd5cc50357ba3493c6040a9ea8c",
+   "a61f149fa51d21a7666743f05977a61c858db20e63ecc70834dd3885b3062550",
+   "45d2992d694c6c35dbecb19cf595f42163da1f2bb59e1e2be65075c19bfc8125",
+   "f901727f957c7c690b27953b0f55592d2f4608a1ed52e459163717d143f29bd7",
+   "9e68038686cae0c9cbb638576bdcbe3cedc51d79400e9992f02ecde709b32ebf",
+   "10f5ba7929ba05306ca63da70f1966ff11e97192dd20076ff7d23d8a564329f1",
+   "a2ebbe1a0951d4063e59ad7d11fc8a41a19c861ddedb20ee85b56a7192cb29eb",
+   "8e77e461e46f386350170a95a75c8c722daf547d4409a91afb4b3ea21cc22506",
+   "2d1ad899d18c3549c72f4ee9e00abd9452ca7ce32f384bed2450e3b6ac1fe61e",
+   "c424880e5694e56cef2c68801926a747046a16ee7d7a4c6dc3e7b6ae8e2bcc9b",
+   "8c1a83242d13060f6615791a7160120ec11d7fd9f33743ef6ff6c9197bffea3b",
+   "ba264ebc5f057e21e4a02162da74899bb96f1ff9ee43b001b5578639ffbf9b7f",
+   "3294d42b2372148111472821a89e6b3dd45686f004dcf2f4b7b14cbc11c8250f",
+   "e551ee52510c2c80f213a1b5e8d01786397429f6539d4b00c2b73f9ff5aef320",
+   "de56f8627b46d0e7a34fab4ba3fb837441bfc71e826b7ecab345045bc63bf59a",
+   "d6fb4c9e9f997f8bd2370b7abb7bd282642eef7a14e4931fc38eab0a1e2ff778",
+   "9bfabe59b301304ec53e8ea34f7d456e37abfbe3dd496271e95073a2830d8388",
+   "8105c61b4033d88352a60341d14a5d391e0c469125e89a971897f355732d7c63",
+   "2b2454f6ebe558c7a5e45b47f98b37f25c2cb20fe3b251d0477023605a4d115d",
+   "420c2ac1fff071e4d53b9d84fc924aae3cdc6079cb3ec8b3e2c182b608c0e51a",
+   "75c9c9cc7cb563da65217bd6070b2407abe9abb55de179e963790e06d2d1f5ef",
+   "6c516ee52e335bfdcf0a59aa2bc17524b86df0bc90f4a830302b4e9aa8a40780",
+   "7c36ddd8a80912081295908c657bed8ab2fa55211f70db560788597366e57c8e",
+   "2464f18b3da0422fb3f86b83c7c5d50eab1ec324f5ca68e103366de1dc6b71be",
+   "60b301b19672a86b125adf0cd12f9d8e60877480f7de798971b163090fc61b85",
+   "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+   "2ab289414a53f361efb38c1dd93a1e66cdb3ede69ba0c8dde601d53f2e58af92",
+   "5981693c8df83eea16da42a0f748facb299546688544a0c2887ed5ffbf086e86",
+   "159754eeb1b8e153388279fd7cdf7c3224b6052d1b93d07e03beb4375a3a59f7",
+   "b8862208a16d307a1e2b3a5df2b44a63126bba7cd20c985c436135ad88d2c735",
+   "396b3458d59a3f431d8b5e1477f912a820f214f93a1446674254061054325ba5",
+   "ad5ea0250fe1f0d3d7918213b5643982b9a769600a5890ad456573be54d4691a",
+   "d155d4b4a5d82abdc42ce8dcc31a7339a003b872ec0332c856f69d6ccc59c967",
+   "f8d7d885cd21128ee132f9413b9e8769ac6ade7a58ab09e82ec9d058913926b2",
+   "c1e147459eeb2c963b7a41345c19d2e291cea1ae5d7aa386a8f3e085b95efd2e",
+   "d155d4b4a5d82abdc42ce8dcc31a7339a003b872ec0332c856f69d6ccc59c967",
+   "e6be64630bae211982ef89d32870c83d6977cfe19d9933a12b910e8a0df1fef4",
+   "ec3225287567bc71d5f081d852bfcf978d91f3f8fdce8c6ff7e26b889276f0f3",
+   "a96056d2ed76631496499352540bbbc6345066e2df233958214032e76f551a56",
+   "2f4516516dcc06c6dcaf1508d47d99fa98d739a9ca2f788b6dc2ffdfbb8d9f4d",
+   "6186530e872ac29959a0c223aed23944f12c6b609e64a0a8bd1be20b5006a8b2",
+   "9d93dc7e8ef847decb276bdeea02816da8b070f955ab4448a933217f2be8b45d",
+   "ecf8acf63216bfb7f3d0ab6ce132b7fbefbefcffc95bb440cfb629f0857ca35d",
+   "185faf9598fbfb36892781dc92a933a5e4b18a9579ec733b5cd9e3515b9c582f",
+   "033d6f3d3cd2bc37229c6a289faf2831d23e10bd13a7ab5a7712dde15a0abeb2",
+   "396b3458d59a3f431d8b5e1477f912a820f214f93a1446674254061054325ba5",
+   "f2e23df4196e20b1f39a56f02cd77c44c210d3a5187ea9dd6b8315e69fe36842",
+   "81dcbecf88d35d828096dfd9f9b24b252f90ea14529d6198734f562b5c56c705",
+   "3d73c71ad63f39a8a47bee131c1705f2b8c446a26c36ce5a9b6e6e4162fc9f86",
+   "90a2249a9949ea6b3d54de3b91b6c223b0236b0149f853affc38fe6279c77a68",
+   "87361904a32defc1e118677018362480867284269635d5104ea1996f75fa3d11",
+   "620559e64630110448b49dfb9bb556eda2fe5d8b936492470079ad8ba90acba7",
+   "67e688dbdcefba02bac02acdcfc8466ffef6cf6aa8ff1129bf460c20360f8e66",
+   "37a08e7c9f475763e2b7b176e444a5417e30ad781d997a2ccc0e8e7a19bbdef0",
+   "e016e9bc1b3c48225349bf77b7ccc9ae99930ee091952a7e452d16af0792a423",
+   "22bc8d7e01d7b7f922b6411f53cdd7212123a19b7d6c3b379e8f7ef814754b85",
+   "d72baed3caae260094b34ebb230c2ea7e305cfe9a4f84771fe5c6ada00f6af91",
+   "762491c72219d1683d3fa9be9546d432f821821f94101f52af83e6bd1a6d1aa9",
+   "01bd50dfe88a8782ab7323d36b6b43f970f9fd4b9eae41bf0082c2fae562cd96",
+   "6b9f90c0e9ea2f3e37624600a0e8a6a6b4137f87dcc63d93759120bebf1e15e3",
+   "696287fd0b8b0170804cafbac6e727a211733a0e6947a532f283c40b7408c8b1",
+   "4065c722c3e6271be14ce5e9002c44dcaefb0b432b3dc7df12c6f0faf5328f9c",
+   "2da71788c98bb960f61633bc5a04064d323f589f35a92aedc7753ebb141d43d5",
+   "27f293eabdaae7a62f85b8fefc6fb19d5cec790b6b8e03d8b4d8182b54e01213",
+   "7f4a9f301e0625462b7752193dddd3356a504d70d7b28825b88a8ae9236d0426",
+   "3dcf549e56acc89f44570524d82610f579263d173189a4811b71dfa7e70c8744",
+   "0f4fbcf2abab5f90b18f0ff612af0533fe9990db63fcfeca92c3eb0647192db2",
+   "8d65ee2d59d1f64c1aa75676c747cc0ce2f5f1b424e37550d4b5868ac099464a",
+   "fe219f693a60b7e4143029c39d2771b194d12fa221adad953dbcdae2cb782e2a",
+   "fc6c037b1864b448d20d31d1ce8b23f8c678248538a66ac727db5ad01f0b5589",
+   "60bcc62ae0da92f878a1e77e3e4b0ba43065bded8e49e94900dab516ada9802f",
+   "7a29849358df614916aabcc36dd90e9f0ab91f782804e9ed109b6b81b6a49703",
+   "2630bcffa317c4e22db6b42ed1c542c1eecce4b68106aa573551260ec1c8e29a",
+   "5c611676964d0959cae387be9374ebe950624e79ac3b11545efc66b11b902d59",
+   "9deb8775e99d78bcfd9a197cc57db610ead4352282ec45f8047c41fff8da68b4",
+   "e047aaada6b2fb3b5870f208724da8b458c623a93eea05073fad5dfa9d2e3011",
+   "8b530430a18f3ee5e28b12de2ee31b32535653daf37686328e1043562dcdf84b",
+   "427ad6e3c6150c24926df526c99c795f629f08606cd2cf360d7a8a9b69a00829",
+   "db889644777dd958b968c1fa827ee156df649fd8f6c654784fec2d5112fb95f6",
+   "2bf3664df8fd5d6d4a6b3542489259d3b791fe0896fe911907ff30c8aebec4c7",
+   "1cdbebd0ecf4ad978423d8b9c0b5c76edc0e8d997811c0a12a97098daf7ce3dd",
+   "4887d0a0fd5d8936afc55f50125a0bec5bc5e24bcbbe6f4252ae4c9474447e00",
+   "924242e7b4aa8d81bea68bd941edcfdee44218bdb6d78602cd6bed211544c035",
+   "0b5f84d727cbd6f9ceabf007366e0a3278ff55cddd67cbb1a1a6951f0c084922",
+   "32a757417e3670d868ea64726cae3c1914860aa6e0c25a66585ccd9a78664600",
+   "076ca654cace2a77457dc71e06ff037ea8fa0cda55af923caba4ac0779d96fb2",
+   "7f3659dbefbb2061def0ea4c172c765115a6ea7f69de5a5e5dce6cb132b39ff9",
+   "1c4b8bc633f776a7c6501a7baec12bc171fb37c5928759ccdecc5bb2e0523cda",
+   "6ff0c4b2bd59d65488357db84cfa685abd0ce58efaab0c85d94bdbcdfac93d2b",
+   "12a3ae445661ce5dee78d0650d33362dec29c4f82af05e7e57fb595bbbacf0ca",
+   "213855084566cdd30cb39c8afde3853207df4b31af5f6b7ce24c7b0402881f23",
+   "01b658ddcc6b8a8a2d409535a2eb208a112ccf9daefd06dc811449600d23de66",
+   "d6da56323686b3fa5a0a5ecb6e957c57c76642a89560745a166ad761f1110d3a",
+   "f0020e702c1ba6e260751b3a9d95dfe02c8d26c655478eead5c7e43ab447d093",
+   "f971bfa8880c26e4078601097700239bb8eb2b00c70a95deb0cc91a1c9b419b2",
+   "714381f61a913ab9d90a21d72893b498367e7e4a1cf007581a84989c6985b77f",
+   "86d3529da18af9630f974660a87773a4ff87504c4729047d56b960b2a432e3f9",
+   "cc4f299d33a66efbcf90d699b4a6a89d3a6a949768113f6f630a08465c5ef6a5",
+   "b442af196d3e99aa04cd2831c01790e80059e2207098cb19528aba9d46f0b05f",
+   "f326696fe844663751f1ec0ab76cbaaf64b2628a048d2c9fa5ca3f8863e6971a",
+   "40a1264ace38b71aa0b6cd1c62c113ad55b24d2218f3c75bc493942c9a62a55f",
+   "ce788fc311cf4ba0bfada5ebb18890797bbc6db03766f59ca80e0a439065c912",
+   "aa87eb1ea1e425e3441f6cd875390d8a7bde0a36b9c1520299e84fecf9cb6a9d",
+   "49435f6cae3e6e34c4458ccd673a48172d3ddd25fac291e434772509cf064669",
+   "68ebcd3647f247654d8060df73e356f6ad46bbced7c9d2378161204566c53090",
+   "e7345ee365ac50326ee95347562eed76a7f322d68a134813490ec61a0e5f8b62",
+   "22584f5c5ab64f70c981f37fffb6f35ede58400d323f33d6cdf256933fe4da55",
+   "a4ba673851d4ca4c1099d04793ac3ee1201848c20235697ca2ee90af152ca1e9",
+   "d2085ef7958aff2af5dbef1aa07429ab3cdf354563b456c8bd37d3100db32c47",
+   "866a6531b78b0af40cfea9ca90427fe493328073a9bd042e01772a6804976fbd",
+   "d457dcf3623c16f0d22d7d2e316680d3b4cfb34c01aaffc0b60ba589a3bc52f8",
+   "5ae1eeda7723812cb29695df4c8c403719ad7955329b4607e8426ed9f20b8f41",
+   "39d7c9b40ce1f182d3c61e97b21576225eca1437305b2e342fe09bc4cef87edd",
+   "9acf0c109c3d71ec2dbeeb5c6ae84ed665b88624c514ab5f0461a03db25dd910",
+   "c479c6c5964ef16ca7fa0eb6b5ed552c6ed80435ba084516694f8caae050e87a",
+   "7f324db6b16afeaf09f64546d0c0c24ea12d84f69a596c69cb9f9716fc02c395",
+   "7ad68d3c1d70df011a7fcb3d97acc235f5cf4cb1a89bbe548077498af56642e4",
+   "78171befca60fe477452bb922e68706b9802a8596dfebba9d2c1f7a3399bf1e2",
+   "fb4bf09b860e4500a28251d174c9d3d23d4f8e5f34113a0aa413a667c521b18b",
+   "1ba68ad4b989bcaa71e35c965c6bde84309ca8bea11d8dd65a7a6b04bb7bf5ab",
+   "61d89a6ced06160983e0d64d98041ac9b6257638e502db8c1a07f5fcb81d825c",
+   "9be1969372a850b33dac8ce4f139cd1652567fdfee1b4b4f57c3f9015a91b3e6",
+   "99e3fded85a02efc0cd5cec8d90a5a2a3bcd918d1f672f8e67ca7d799c02404e",
+   "ee4884b4011d812ec93a857d422cba70f80a687254a8f445c50b26bbbe6bb9e7",
+   "9be1969372a850b33dac8ce4f139cd1652567fdfee1b4b4f57c3f9015a91b3e6",
+   "872422d78d660f9cc436ce534e7a0843f23f53942711e500c79301286f084230",
+   "6e4c5ff42e7eef55f8565586ae4cf8afd7dc1c76964350001209f36f7c9f5b26",
+   "1ba25c4719a6c15901f29304dca0d7cf9ba27eefcf3c6ac913d9e2d0e083943e",
+   "f3fda1a1119c2e79745e2e4c2ba0121ce10d7d7588186dea31ca3e5863d309c6",
+   "e135e61ac6e0e9e5a5c3394668c56c81e56b1e38307cdaf7baeb3a92ec3a5b6b",
+   "506737a70a453644c5d62877de875b5d6b4d2b451746a18a85b3ef5591551565",
+   "dbaa6db7499684dd0639457109498a98c54d18b4d10b5e1c3199be16c98019b5",
+   "e7f076ad95af1f466f114b494ff0281887e5cfa426bf976ded3e342d64d08758",
+   "36911e3e4f82df50836cb037e84b4e114563cef2b3b4cf63b3442bb31eb23742",
+   "92d8b7cbd1dfb885af769c4c8de97bbe68d8a6865c9745370de558ea67dd637e",
+   "281c7410884ad3cab0330fbe37bfb866faa91eeabad66e729e54d531b379613d",
+   "c21d4aaec7ce09115a1a59e022d988969a6a67ee7c4a30074a77d17d9a1bf3f2",
+   "d62c7f56bf171e81298118d1b949a601cbaaadd914a0956aaf6b9fa04484b7d3",
+   "e758f70b12c5b03efd8c76f1544166ca169f2f6ae94fe58d6a044a08dccba0ab",
+   "f0f8d91020616e3ef361a399fe758c697deaead95523db290f17e735ceff53ed",
+   "823fcd7efa43c3b6e84d48e627f69275f5d195094e484e12699464fd3b037150",
+   "f2bbfce54293fc2b6d423fcd205d7fea0d644a8230e67ea9d4ec22995de92b4a",
+   "4e944301f98b3e4d0c0aa0b11ff8660b485fc38f3fc07e5e888effbac59aa595",
+   "e8f41153aca38a6198c3852bc3d12ab9543ce03ae10331571338326044635acc",
+   "7d65b7280a7548df276cdfe79f1f626d0ea36686698f19e428d326b81f3b268f",
+   "d4cf0fbb94efd9101c1a569a62d1d33810d1be087eb2abed54adf408deb33e96",
+   "032b961c367ef1df68ebdc502ba511d6710ddfd55cc3552584cf5a3def64482a",
+   "1dda57f7e89139caa29e89a700ee4c018f6ccad057c277cf803c1e5ba0d7d387",
+   "5d234d15cf43f69a4c4b1cee1e009a7d8c6f71733acae087a165edeb736c6a17",
+   "f59384092b0d5ad54652a2a219a23e2c8a93851dce0f3d0d5b5f7d251f6e8e83",
+   "ee4884b4011d812ec93a857d422cba70f80a687254a8f445c50b26bbbe6bb9e7",
+   "7faf7d1860a37fe50e113f2d7eacd69019aeaaec3aebf003c3e15649a0db24d0",
+   "8f72b04012a4e5202adcf52e73cb12da84207744ff926b5b0c04c2240dd9dbc4",
+   "12a3ae445661ce5dee78d0650d33362dec29c4f82af05e7e57fb595bbbacf0ca",
+   "38ddd8441c2c8c203bf21e2c44979e384ed233687636c4c6ccd99edd88d9a2ed",
+   "72a4fa3544e43a836ffcb268ce06ccdbc55d44d5e6b1b1c19216a53ea98301fd",
+   "67e33075aaaf3e212e0cf9f573e842cd307bf781ab9529bb24fb2204b3cc26d3",
+   "237c43c775527e314eac5d1e874a8b74cffe9789f112e343d8a8643730435851",
+   "e079b5c8da7c98ad0b93984550aa9cbe921d34d1a3d7e25d1410d9c74f5dad83",
+   "f3d4fd2f28c46eee4ef656545793bff28b380892f3f288858ad9ed15f1d7c759",
+   "b5ee19722c1e8aaaad0f7a72d2182a4c904e3f8ff7aa226953f968477f3a6908",
+   "d0ad0df7778504b24b58476613a324eac530cecf70f606b12efac5a1194e3182",
+   "a6b029534dc1e8b33df18fb487c9f486afb41eb1fd1da09d16cc1a4a1f0e3582",
+   "b5ee19722c1e8aaaad0f7a72d2182a4c904e3f8ff7aa226953f968477f3a6908",
+   "669ec01db1bd431977a64bd9903e8af9b10b749e1f8cf0b5863308ac0fd0565d",
+   "eaa4dc412ce58e79a775060912c8bf2c35829db940ef1519c7d5af7afd32f4a7",
+   "6a7b21d32b881e4dd63788427690b6ccb3eb35c62cca1667f8287481bda3d138",
+   "009c3cd839b577e537a2584a513422ff9407dc49d5295e2f37f520380db45f57",
+   "9422d75f4c893cff48178846da5fc100408998080b8abd8a7056e6c110acb712",
+   "fff470a3e90904fa097bed0510a07a159c097e0a491d824888fa78713d7d6ea0",
+   "2357e2b6597880c99627a393ed463a241bc7aa3f0e2dd6938855ef2e045384e2",
+   "53909f0f0f7612e313877589dee3b1052015b78e4decb244dc37e3cabd6fd409",
+   "9d845f086589349b08cd91ad8229edccc81974d49b61ae3241117b2bec0f0b8d",
+   "e079b5c8da7c98ad0b93984550aa9cbe921d34d1a3d7e25d1410d9c74f5dad83",
+   "05703de649599f03d6fee1ffe52f4448ca7960d4365fc69df7d1fa706c6891e2",
+   "2410c8136dff068d5f701bd53334ed92d5b843f1975da79c308c41b4a2a7540b",
+   "0df26faa23256f168ca98f8fcb1f0d0723b1a73df3dae97bbbc336753b62b0f6",
+   "8e333fba21f15ddb741ed10958ab5828420eaeb8b24f25a873de6d410f45d146",
+   "52ebaeb54c3dec39cb571057e5ab3989515df62f9f36fcf76b74ae0302e38245",
+   "770047b194d8e536aa90ffeacd8e79d45aefb72b25a00f37a2816fff330a88f5",
+   "3758b077c3e087e26a5af1783344d270f2e4a69e8c1fe222c40e2ff96ab4ef5d",
+   "19f1c2ea8b183651ed78ca7869ad4294dc18df53d9ffa56fb25909c2abd31d63",
+   "caf66869356033fab13e525288ae4726f59d4b87f3c8e076853662a689d68649",
+   "bfa8f8d838ff92962181388b6a96ac5da6bf6db62e76087f7f3f101d8a2fa5ff",
+   "b8fe025aa5822f69a09e14f0fceee5edf762ef23b8e1adcf5582c07a05e9465d"
+  ],
+  "set2": [
+   "f05d907e157aeba36073d3b1ed54d78e6114841654f459150c3f0396c3d928ab",
+   "78bb4025d25f0fe0f4fca5fface6520e83df279b3b7aa900b05a4baabfce007e",
+   "01e32593289b93bedfa809cd708192c6434cc4749453527b5dfaf9788b2ef683",
+   "b7d71d69e7400e45e9b3690a7e8783ad8974a163cd232d241925dbdd0b279401",
+   "3a452f13326e1f028a06c7ae7230ad9d78914bc99a3b7d56e4f806ba1f0a0fbf",
+   "1cd58eb7015a94218b5c3a2803cfb09f691b2ec5fb7f45c84cce496c3b266910",
+   "1c15d98cd92dc453267fc086b6cd21f4948486d798d05e945ddb4adf36483809",
+   "e43cd2a0fc538f2d8dc8cf66b51654a9c3b89fa13f8d6ab66912060940a5f0d8",
+   "db2094830dc6affbc3cc9b8040582bf3d2840aa1e22e3dcb7c17de33f8f06bd0",
+   "26ef17ef2fcaee7ed9e751f05de25a5e7b873b8050bb7208fa6a294ceff77ad0",
+   "bf09ca2f502b2d9a4771532dde2b6d2642c974f8b2a0e5263ad4219dd375eece",
+   "4c74a73989f821d5ac0200cc9c53ed3aed9b0b45928da4ac3f086d47f67a3a3a",
+   "c68cd46e316b870b75e0d8d55f4368c2516187f15bfead4977d8f855eb4d9094",
+   "fefab5bd3d4f8612dddcf756cd8d73be43add257aa3deb416833201c546a541a",
+   "47f12edfb8b8be52ca5616e2599406f0715d1c707c6553bc93ca8fb065879ac3",
+   "5dd79bb2f3071ef757e9d3605f600cdd4b284172d2cb9148d5a430403bd589ef",
+   "af46dcc93578330f90ed47306849cff3b2c0c61a34ca82d6f5800ffae8217d60",
+   "1480f9a9084d0e367f13280b098248dc528424abd9c8410b1b253145284e1cb7",
+   "b098c1deda1673b3a86c8896ca5bfd1cf30cb0ccb4813b1c552d6f08cfaa391a",
+   "0170dbfeb7d320e23eb03ddbc94b18a590f66efd54a10cc58afb53162c2b52eb",
+   "1923deec4f89e87f53e60d4d62de3caa4ef6a5566f8da4603afab69f8f1e4169",
+   "8d8f66c570f8600cfaf8632eebe6c19481157d57bd42d342490a2c949a2dd8d6",
+   "3fd4188b34c9c54ef7b8a4ce30fbb343fb2c7e5488ffbe4c7d64fdb5a95983ca",
+   "e11573891166086ef605f0c6f8621e7cc37d4eea0ea02a9321d8e45ffe170173",
+   "9273bb3194f90b69c32a42176131dbf8a6f8858fb58a2ae15a3c8bc572921dfa",
+   "48082989aefcbf4402801ab103fd3bd2e1d488cc96d95ea615e5d1c5545db4b7",
+   "541f61fd261a8c2ddf38f5e734d07659e109eda61bfe5f0662925f7ee53f494c",
+   "7ae79732a63b5d9fe0bd6409aa9f76345c651b3842af4cb546776cea0e4840d5",
+   "7573bba329c935077a1a824c872b694344f20ec826743e63c22df7056e2b4380",
+   "e15d991008d9de4f38a401c35eb14c71dbb14143a3a2802900ce661e052d5bb3",
+   "17077c04b7bcc225485979f23dac66113250cf72b6d4d6a9b2fdbbf4798786eb",
+   "e51e4eae28e486c316b25b7d4923ec5b199e253f23518c002bc02621e86ae072",
+   "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+   "c43a9b0228e2f4703bd997462d9aab973e2970213724977167d5ccae96ced309",
+   "7e1cf6b14d315348052f8550bc0663d9012583845bd33fb0944f91385dd7130b",
+   "b887841087f539f6130ca3fa5416b665d241453136df4b37946417b6914c21af",
+   "ad2d49ddf5ab23a236bf5bf0a6d10fa15e494ef86d5b2e30f4d77284f031e0db",
+   "63afb99b491af89fbf9b454a38fea3e92e8f923f3d72ec66b15d2ac0e7bb3ead",
+   "a38dbd8ae77ef32af237a7160cdbd31b9815c380ba808c459f33b40396f1a835",
+   "57d07335352f6017ffe6e3848ae47cf51b5bb72e0d0e374c233d48f149067869",
+   "b746ade01c11c621b168a149c168485030a3bbee29d18d70339d676d413805e4",
+   "9afd7ff8dd2fe81e3c7c12134abd950da776d9e161802a9e86f00a21bd122d09",
+   "31e48050528a085604869d7d9d339a259e0c2401878ccccff6788922796f3e2e",
+   "55d88fb6deab45ac24fe5d379833d232c3cb1793fcb2c19bf60d98b841913d86",
+   "ef614126305ce2f8458b96eff7821be2a5bb94235287dd89a0e333de87bfe0fd",
+   "2ade7c03c2acc98be3594d74e74f796b3523ff82cedf5f7642362adbe02fa9fe",
+   "9bd40a1c1db775481b78a1e1fc05a57093a2dba3b0ddd173c2aa22c48eca24fd",
+   "2d84d9c7543c946721642cca56d72be02bb05735992a1606475c37ad7def15a1",
+   "3b8caa347c6926caf5de85d46c062d3d779bf392edfa345bcc2954faa9d3f713",
+   "4519e97edf86f68ec8e1b361ec4eca8ceb266ec5c3e438d71850f97fc0ed7d26",
+   "6777677a9bcee0fb812ae78afb2b481a7cc1ed7f1903ab041d299b3ab81746cf",
+   "e81662162d3c264a0d0d0bda150b4b2c39a5638fab177a3c839f062865dc3062",
+   "2dd6bef2505991eb5eb372d5fb0a53961a64bcfd5147d8bed415c435f2e89286",
+   "43c8d53e049db972a964bc83ab743a8b0c972720b594089c69d1a0336e6a0f12",
+   "eb46d55693f05872b5ae595bfabc7d99739750609f40edafd1f722f1d73f500c",
+   "24c0024a08fefad8416eea4463e731294d4f90edca8e0fbf9ecccfa937fd7e99",
+   "cca21d8be7f79d37b6a1f39fb0f3c29f9e8c2450968cd8a8a34567d24bd9e6b8",
+   "4869baec4250fbbb659f40779d4a6d855081cacf17df27384c1ef5f69f8b5ee9",
+   "4124e724b1b3a8d75b1b9a5df3918bc458dfaceb780aaef5ea5786f673fcec05",
+   "77a1f537a281b768d60a0de9bda1e8e2afb8ad20c568dd31014a1c6378fc8331",
+   "4099c6e7f930f65a0f8b6f3f7c6942f854b6f1ddab8a1e1a3fb623e47eba66f2",
+   "ad74eaaa406e9492612e3f07ae11ea188b88de474b42b33a799848e098d8619d",
+   "7992b73ff15d2c90c00d3c0a205548d197f93ac134dfbd1fbbedb7e79e7a8a0f",
+   "c593094875ed485cff460e561652d6980192c10be5dd87ace4b6a85663791554",
+   "4d5d663b44342f9c91e76907475292bd48e0884edfa15625fbf58de1e820d63a",
+   "8c0f74fdb2fe7637ac490d6c8948527c21d26cf1a410bc47bcddf3f8fdf68c82",
+   "a19c7e71b94779a399c503a6d06c4af028896cbfd36899ba435b4d58cb406499",
+   "62f13f52a72cdbfac47963b1a344454a81ee7ce3b59aa2cf419ca3e5d4db808d",
+   "3b463449701a1d28fd54e050b07a21802da764b86077ad5d35d1d31d17cd400a",
+   "2c58b95f7795a5a6d749b5d7c2fab186be7a7c104214d6612012c8831617520a",
+   "e0cf5c6a9654c7c78f3f66344b521498cf2db86a7fc2f3f22192e45ff67fd252",
+   "cdecbfc31de5ac67570d0a65466afa376727babfff9997440f4a0740af5d67bf",
+   "ea6ec4dcaf163cac3a020fbed07dab1b19510871835e649f257c5c95e271c92d",
+   "2899e1c41ec71e03f0682c03bf4590bb324f72fa27478522cb80abeeca6ebd34",
+   "e6c76e2503bc927691f90f1c4d9df6b916124b0bd9453470d3f60ad92a84e64f",
+   "762a1c1c77df3a9019301265535e7d98394892055d834b04f6c8211402cde63f",
+   "a5a9abe9042674e60216096d25a41928f5258bbf102511d72918500be61010bb",
+   "a115fcb61aa41adb2abfb1a42deee0f507cad089c702763db5bf5ca1248270b6",
+   "ea5edaa5b3a2a9a2bac474ab08957f9464d697a2eb197356f702c064b56ed18f",
+   "fa495ae573dbe4f40f5cb2a24a5f2c42c5aa1ffe2b7a9e7d767372ed1e3af548",
+   "2fedf946845efe5f7af2935525f73c4d4d04ed8166dd54f40a3c304fa7ee0b20",
+   "a1152aa5f6650565454adec12336ccc236c2709a40a8e4c0299924483b1bf7f2",
+   "397aa89fe06c5aa987984c2eacdc28cdc3fe77e62195254f05b16ce86143e44c",
+   "d36698412c5fc3b3165c58450cb8eb1363f6f738837659ba69a6a4b4291b0b94",
+   "e6dcdb0290247da2a36ee9f057e8c2f1cc0f6701009a173944032ab9d8efb3b0",
+   "dfb60017bf6a0c10ba8d3888868da89df986d97d11e65239870626ec80e4d3d3",
+   "203e49cd246c342ec43f1c993521e21187c1c9011bafce5dcbaaa2fa79fc88a4",
+   "738e05910f7536c424e4ed965bae3901b9aad2f43216c7f456c5cf9f96533ab4",
+   "b993f76fdda5a2849014a37f2263ddde709761d24d303fcc66a735df354840fe",
+   "285e839dc8ecf123e196087edcf9e6de7b6d8d7f57ebef8d03614f687a6b18e9",
+   "04c8ef650e62b2a155f699331f3c3fc2592d3bc8b135dbd12bf6f3817a5a5dea",
+   "75c9c9cc7cb563da65217bd6070b2407abe9abb55de179e963790e06d2d1f5ef",
+   "6c516ee52e335bfdcf0a59aa2bc17524b86df0bc90f4a830302b4e9aa8a40780",
+   "7c36ddd8a80912081295908c657bed8ab2fa55211f70db560788597366e57c8e",
+   "f3d4fd2f28c46eee4ef656545793bff28b380892f3f288858ad9ed15f1d7c759",
+   "7d77f13d00814dde00a350cba1463030bbfa2dbc7f93ece5b3f313bb9b55dd6d",
+   "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc",
+   "2ab289414a53f361efb38c1dd93a1e66cdb3ede69ba0c8dde601d53f2e58af92",
+   "5981693c8df83eea16da42a0f748facb299546688544a0c2887ed5ffbf086e86",
+   "159754eeb1b8e153388279fd7cdf7c3224b6052d1b93d07e03beb4375a3a59f7",
+   "b8862208a16d307a1e2b3a5df2b44a63126bba7cd20c985c436135ad88d2c735",
+   "396b3458d59a3f431d8b5e1477f912a820f214f93a1446674254061054325ba5",
+   "ad5ea0250fe1f0d3d7918213b5643982b9a769600a5890ad456573be54d4691a",
+   "d155d4b4a5d82abdc42ce8dcc31a7339a003b872ec0332c856f69d6ccc59c967",
+   "f8d7d885cd21128ee132f9413b9e8769ac6ade7a58ab09e82ec9d058913926b2",
+   "b65627eab8824e9c62621a8b64f21d80903802e75d3915243575fd094afa66e1",
+   "d155d4b4a5d82abdc42ce8dcc31a7339a003b872ec0332c856f69d6ccc59c967",
+   "e6be64630bae211982ef89d32870c83d6977cfe19d9933a12b910e8a0df1fef4",
+   "ec3225287567bc71d5f081d852bfcf978d91f3f8fdce8c6ff7e26b889276f0f3",
+   "a96056d2ed76631496499352540bbbc6345066e2df233958214032e76f551a56",
+   "2f4516516dcc06c6dcaf1508d47d99fa98d739a9ca2f788b6dc2ffdfbb8d9f4d",
+   "6186530e872ac29959a0c223aed23944f12c6b609e64a0a8bd1be20b5006a8b2",
+   "9d93dc7e8ef847decb276bdeea02816da8b070f955ab4448a933217f2be8b45d",
+   "ecf8acf63216bfb7f3d0ab6ce132b7fbefbefcffc95bb440cfb629f0857ca35d",
+   "185faf9598fbfb36892781dc92a933a5e4b18a9579ec733b5cd9e3515b9c582f",
+   "033d6f3d3cd2bc37229c6a289faf2831d23e10bd13a7ab5a7712dde15a0abeb2",
+   "396b3458d59a3f431d8b5e1477f912a820f214f93a1446674254061054325ba5",
+   "f2e23df4196e20b1f39a56f02cd77c44c210d3a5187ea9dd6b8315e69fe36842",
+   "81dcbecf88d35d828096dfd9f9b24b252f90ea14529d6198734f562b5c56c705",
+   "3d73c71ad63f39a8a47bee131c1705f2b8c446a26c36ce5a9b6e6e4162fc9f86",
+   "90a2249a9949ea6b3d54de3b91b6c223b0236b0149f853affc38fe6279c77a68",
+   "87361904a32defc1e118677018362480867284269635d5104ea1996f75fa3d11",
+   "e936a8fe190be89f6db1e32cda8b62021dde574a7b8c11f29a84232523ec0cce",
+   "67e688dbdcefba02bac02acdcfc8466ffef6cf6aa8ff1129bf460c20360f8e66",
+   "37a08e7c9f475763e2b7b176e444a5417e30ad781d997a2ccc0e8e7a19bbdef0",
+   "e016e9bc1b3c48225349bf77b7ccc9ae99930ee091952a7e452d16af0792a423",
+   "22bc8d7e01d7b7f922b6411f53cdd7212123a19b7d6c3b379e8f7ef814754b85",
+   "d72baed3caae260094b34ebb230c2ea7e305cfe9a4f84771fe5c6ada00f6af91",
+   "762491c72219d1683d3fa9be9546d432f821821f94101f52af83e6bd1a6d1aa9",
+   "d819bd4a9e963b3a3d164a69a6cbd28549877b3cc18aabf110bb46a10ecef758",
+   "35700f9b7d5dc87e3c82ee93faeb33a2f68db8dab24739048eb967e8125df09f",
+   "14ae3103d32d5e2a94e2666864f8673c239075f9d20e3cda03101c641be9a868",
+   "9c1d82cfb4eab87d09bd0f56f734f067fbed55076d61dd3d372cd46bbdcbb04d",
+   "604b3a1ccc2335ac546eaf019098530b4f98d4b8847fe3b3e60501fc74608366",
+   "d478def58c09d2bade6b40f6579eec96bd8bae83610cfded7970fba752e41b8e",
+   "29d33cf9c40a28a4846eb8c7c44e350a0ce9c54a5dc676ebda6225e9daa931f2",
+   "e3b34bbf80e06111e55205e03174d51131ba9656678df04b53d1179bcbf6dc78",
+   "4580f7cdf564c86790b3f18be6f58af049810f4d2c2bd93cc2e764a217a9d94e",
+   "319c72d6e3ecc5bc895369a10aaf450e93ef4b597a062aecafa196cd09988abe",
+   "13240c4d26947e7141435f293ab3030a757cd6c68d3dceedc0303458ed6c7a29",
+   "0d3abcbf792b37f6b9e61c377de72b23564b327c2cbd51b96f1caa2a5348ad09",
+   "df23cad844c4881f483018e82b17891ce35d93b5e31274f6a5b1a0b71812fe8d",
+   "90d3f765c1fd02e74cfb97f27fdfb299766ed93b1634e3665ae31dc0525fa0c3",
+   "43c435cd7cdbf8e0a9787879c18473ce9d04c6adfaa4bbb87f29fba574c2e529",
+   "94d1a3c5d06abeccb20921b6ebe90ef80c16315b473bbe5ad40c35851a618e3e",
+   "2d9d37314c30bf6865ab0e1dcd6d1b19a8d36f9b89a73732bdcb97b910c1c66f",
+   "1ff0f83b289cb2f2b7bcebbb61cac3bdc52f65e7ab2d99dd85655672e5a303ee",
+   "68f2a4a49f637175fc212781426d595fe16c053c6a96db2c6f67dde1e8796340",
+   "7306c4d4b52dbfd71ef23f7ce9e76575c8b7ca5558991c8931250a25955c9722",
+   "cb3949cea8cdde8b2db44ccef51868fc336b61843512b2cbe840cb8365fc653c",
+   "9687c654a04de777120987d7a6a36da3fa64708c1af77dd567c1938fb00feb6b",
+   "3cec99c8112949497b6155a411f36880f07987d194f2375b4de56b1577768385",
+   "14874aab0ac047b83ba7ac48646e2f5c60d1a0a29f83f167bbd81610be882def",
+   "9b949c9ea52fd90eb73f8702eb009417998e43f09db6e436a6246c01e542d813",
+   "c61d331a15c9019dc62ff38325ea666e6ff4a577f2a09c9561003029f3e32c3b",
+   "32a757417e3670d868ea64726cae3c1914860aa6e0c25a66585ccd9a78664600",
+   "076ca654cace2a77457dc71e06ff037ea8fa0cda55af923caba4ac0779d96fb2",
+   "7f3659dbefbb2061def0ea4c172c765115a6ea7f69de5a5e5dce6cb132b39ff9",
+   "1c4b8bc633f776a7c6501a7baec12bc171fb37c5928759ccdecc5bb2e0523cda",
+   "6ff0c4b2bd59d65488357db84cfa685abd0ce58efaab0c85d94bdbcdfac93d2b",
+   "12a3ae445661ce5dee78d0650d33362dec29c4f82af05e7e57fb595bbbacf0ca",
+   "213855084566cdd30cb39c8afde3853207df4b31af5f6b7ce24c7b0402881f23",
+   "01b658ddcc6b8a8a2d409535a2eb208a112ccf9daefd06dc811449600d23de66",
+   "d6da56323686b3fa5a0a5ecb6e957c57c76642a89560745a166ad761f1110d3a",
+   "f0020e702c1ba6e260751b3a9d95dfe02c8d26c655478eead5c7e43ab447d093",
+   "f971bfa8880c26e4078601097700239bb8eb2b00c70a95deb0cc91a1c9b419b2",
+   "714381f61a913ab9d90a21d72893b498367e7e4a1cf007581a84989c6985b77f",
+   "86d3529da18af9630f974660a87773a4ff87504c4729047d56b960b2a432e3f9",
+   "cc4f299d33a66efbcf90d699b4a6a89d3a6a949768113f6f630a08465c5ef6a5",
+   "b442af196d3e99aa04cd2831c01790e80059e2207098cb19528aba9d46f0b05f",
+   "f326696fe844663751f1ec0ab76cbaaf64b2628a048d2c9fa5ca3f8863e6971a",
+   "40a1264ace38b71aa0b6cd1c62c113ad55b24d2218f3c75bc493942c9a62a55f",
+   "ce788fc311cf4ba0bfada5ebb18890797bbc6db03766f59ca80e0a439065c912",
+   "aa87eb1ea1e425e3441f6cd875390d8a7bde0a36b9c1520299e84fecf9cb6a9d",
+   "49435f6cae3e6e34c4458ccd673a48172d3ddd25fac291e434772509cf064669",
+   "68ebcd3647f247654d8060df73e356f6ad46bbced7c9d2378161204566c53090",
+   "e7345ee365ac50326ee95347562eed76a7f322d68a134813490ec61a0e5f8b62",
+   "22584f5c5ab64f70c981f37fffb6f35ede58400d323f33d6cdf256933fe4da55",
+   "a4ba673851d4ca4c1099d04793ac3ee1201848c20235697ca2ee90af152ca1e9",
+   "d2085ef7958aff2af5dbef1aa07429ab3cdf354563b456c8bd37d3100db32c47",
+   "866a6531b78b0af40cfea9ca90427fe493328073a9bd042e01772a6804976fbd",
+   "d457dcf3623c16f0d22d7d2e316680d3b4cfb34c01aaffc0b60ba589a3bc52f8",
+   "5ae1eeda7723812cb29695df4c8c403719ad7955329b4607e8426ed9f20b8f41",
+   "39d7c9b40ce1f182d3c61e97b21576225eca1437305b2e342fe09bc4cef87edd",
+   "9acf0c109c3d71ec2dbeeb5c6ae84ed665b88624c514ab5f0461a03db25dd910",
+   "c479c6c5964ef16ca7fa0eb6b5ed552c6ed80435ba084516694f8caae050e87a",
+   "7f324db6b16afeaf09f64546d0c0c24ea12d84f69a596c69cb9f9716fc02c395",
+   "7ad68d3c1d70df011a7fcb3d97acc235f5cf4cb1a89bbe548077498af56642e4",
+   "78171befca60fe477452bb922e68706b9802a8596dfebba9d2c1f7a3399bf1e2",
+   "fb4bf09b860e4500a28251d174c9d3d23d4f8e5f34113a0aa413a667c521b18b",
+   "1ba68ad4b989bcaa71e35c965c6bde84309ca8bea11d8dd65a7a6b04bb7bf5ab",
+   "61d89a6ced06160983e0d64d98041ac9b6257638e502db8c1a07f5fcb81d825c",
+   "9be1969372a850b33dac8ce4f139cd1652567fdfee1b4b4f57c3f9015a91b3e6",
+   "01bd50dfe88a8782ab7323d36b6b43f970f9fd4b9eae41bf0082c2fae562cd96",
+   "6b9f90c0e9ea2f3e37624600a0e8a6a6b4137f87dcc63d93759120bebf1e15e3",
+   "696287fd0b8b0170804cafbac6e727a211733a0e6947a532f283c40b7408c8b1",
+   "4065c722c3e6271be14ce5e9002c44dcaefb0b432b3dc7df12c6f0faf5328f9c",
+   "2da71788c98bb960f61633bc5a04064d323f589f35a92aedc7753ebb141d43d5",
+   "27f293eabdaae7a62f85b8fefc6fb19d5cec790b6b8e03d8b4d8182b54e01213",
+   "7f4a9f301e0625462b7752193dddd3356a504d70d7b28825b88a8ae9236d0426",
+   "3dcf549e56acc89f44570524d82610f579263d173189a4811b71dfa7e70c8744",
+   "0f4fbcf2abab5f90b18f0ff612af0533fe9990db63fcfeca92c3eb0647192db2",
+   "8d65ee2d59d1f64c1aa75676c747cc0ce2f5f1b424e37550d4b5868ac099464a",
+   "fe219f693a60b7e4143029c39d2771b194d12fa221adad953dbcdae2cb782e2a",
+   "fc6c037b1864b448d20d31d1ce8b23f8c678248538a66ac727db5ad01f0b5589",
+   "60bcc62ae0da92f878a1e77e3e4b0ba43065bded8e49e94900dab516ada9802f",
+   "7a29849358df614916aabcc36dd90e9f0ab91f782804e9ed109b6b81b6a49703",
+   "2630bcffa317c4e22db6b42ed1c542c1eecce4b68106aa573551260ec1c8e29a",
+   "5c611676964d0959cae387be9374ebe950624e79ac3b11545efc66b11b902d59",
+   "9deb8775e99d78bcfd9a197cc57db610ead4352282ec45f8047c41fff8da68b4",
+   "e047aaada6b2fb3b5870f208724da8b458c623a93eea05073fad5dfa9d2e3011",
+   "8b530430a18f3ee5e28b12de2ee31b32535653daf37686328e1043562dcdf84b",
+   "427ad6e3c6150c24926df526c99c795f629f08606cd2cf360d7a8a9b69a00829",
+   "db889644777dd958b968c1fa827ee156df649fd8f6c654784fec2d5112fb95f6",
+   "2bf3664df8fd5d6d4a6b3542489259d3b791fe0896fe911907ff30c8aebec4c7",
+   "1cdbebd0ecf4ad978423d8b9c0b5c76edc0e8d997811c0a12a97098daf7ce3dd",
+   "4887d0a0fd5d8936afc55f50125a0bec5bc5e24bcbbe6f4252ae4c9474447e00",
+   "924242e7b4aa8d81bea68bd941edcfdee44218bdb6d78602cd6bed211544c035",
+   "0b5f84d727cbd6f9ceabf007366e0a3278ff55cddd67cbb1a1a6951f0c084922",
+   "5d234d15cf43f69a4c4b1cee1e009a7d8c6f71733acae087a165edeb736c6a17",
+   "f59384092b0d5ad54652a2a219a23e2c8a93851dce0f3d0d5b5f7d251f6e8e83",
+   "ee4884b4011d812ec93a857d422cba70f80a687254a8f445c50b26bbbe6bb9e7",
+   "ad5ea0250fe1f0d3d7918213b5643982b9a769600a5890ad456573be54d4691a",
+   "216f41921cde08f789eda0be0199f3b11b4ae21bf140a2c980c9d25c2686a16b",
+   "12a3ae445661ce5dee78d0650d33362dec29c4f82af05e7e57fb595bbbacf0ca",
+   "38ddd8441c2c8c203bf21e2c44979e384ed233687636c4c6ccd99edd88d9a2ed",
+   "72a4fa3544e43a836ffcb268ce06ccdbc55d44d5e6b1b1c19216a53ea98301fd",
+   "67e33075aaaf3e212e0cf9f573e842cd307bf781ab9529bb24fb2204b3cc26d3",
+   "237c43c775527e314eac5d1e874a8b74cffe9789f112e343d8a8643730435851",
+   "e079b5c8da7c98ad0b93984550aa9cbe921d34d1a3d7e25d1410d9c74f5dad83",
+   "f3d4fd2f28c46eee4ef656545793bff28b380892f3f288858ad9ed15f1d7c759",
+   "b5ee19722c1e8aaaad0f7a72d2182a4c904e3f8ff7aa226953f968477f3a6908",
+   "d0ad0df7778504b24b58476613a324eac530cecf70f606b12efac5a1194e3182",
+   "f2e384c1de3a4e2e80b5c0f9930f95e13bd80e5831ada7d2b7b6ed7e99e24c16",
+   "b5ee19722c1e8aaaad0f7a72d2182a4c904e3f8ff7aa226953f968477f3a6908",
+   "669ec01db1bd431977a64bd9903e8af9b10b749e1f8cf0b5863308ac0fd0565d",
+   "eaa4dc412ce58e79a775060912c8bf2c35829db940ef1519c7d5af7afd32f4a7",
+   "6a7b21d32b881e4dd63788427690b6ccb3eb35c62cca1667f8287481bda3d138",
+   "009c3cd839b577e537a2584a513422ff9407dc49d5295e2f37f520380db45f57",
+   "9422d75f4c893cff48178846da5fc100408998080b8abd8a7056e6c110acb712",
+   "fff470a3e90904fa097bed0510a07a159c097e0a491d824888fa78713d7d6ea0",
+   "2357e2b6597880c99627a393ed463a241bc7aa3f0e2dd6938855ef2e045384e2",
+   "53909f0f0f7612e313877589dee3b1052015b78e4decb244dc37e3cabd6fd409",
+   "9d845f086589349b08cd91ad8229edccc81974d49b61ae3241117b2bec0f0b8d",
+   "e079b5c8da7c98ad0b93984550aa9cbe921d34d1a3d7e25d1410d9c74f5dad83",
+   "05703de649599f03d6fee1ffe52f4448ca7960d4365fc69df7d1fa706c6891e2",
+   "2410c8136dff068d5f701bd53334ed92d5b843f1975da79c308c41b4a2a7540b",
+   "0df26faa23256f168ca98f8fcb1f0d0723b1a73df3dae97bbbc336753b62b0f6",
+   "8e333fba21f15ddb741ed10958ab5828420eaeb8b24f25a873de6d410f45d146",
+   "52ebaeb54c3dec39cb571057e5ab3989515df62f9f36fcf76b74ae0302e38245",
+   "72a06241a9f7b364dbfdd88c6f8581b8fea53677d8ec2bc293ac399be161244f",
+   "3758b077c3e087e26a5af1783344d270f2e4a69e8c1fe222c40e2ff96ab4ef5d",
+   "19f1c2ea8b183651ed78ca7869ad4294dc18df53d9ffa56fb25909c2abd31d63",
+   "caf66869356033fab13e525288ae4726f59d4b87f3c8e076853662a689d68649",
+   "bfa8f8d838ff92962181388b6a96ac5da6bf6db62e76087f7f3f101d8a2fa5ff",
+   "b8fe025aa5822f69a09e14f0fceee5edf762ef23b8e1adcf5582c07a05e9465d"
+  ]
+ }
+}

@@ -1,5 +1,7 @@
 # SIDWAVE: standalone music language, compiler and music-engineering toolkit
 
+> Historical record (2026-11-26); not active guidance.
+
 ## 1. Goal
 
 Turn SIDWAVE, which today lives inside c64bridge, into an independent open-source music language, compiler and toolkit for the Commodore SID, and make c64bridge a downstream consumer of it. Then extend it, in the order of section 7, into a toolkit that is useful to SID musicians, game and demo developers, preservationists, researchers and tool authors who have no interest in AI.

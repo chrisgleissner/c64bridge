@@ -501,8 +501,8 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
 
       if (ctx.platform === "vice") {
         assert.equal(result.structuredContent?.data?.backend, "vice");
-        assert.equal(frame.width, 320); // VICE returns debugWidth (320), not UDP stream width
-        assert.equal(frame.height, 200); // VICE mock encodeDisplay() sets debugHeight = 200
+        assert.equal(frame.width, 504); // VICE returns debugWidth, the whole display buffer of x64sc 3.10 PAL, not the UDP stream width
+        assert.equal(frame.height, 312);
       } else {
         assert.equal(result.structuredContent?.data?.backend, "c64u");
         assert.equal(frame.width, 384);

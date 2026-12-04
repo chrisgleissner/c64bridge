@@ -351,8 +351,8 @@ export class HttpClient<SecurityDataType = unknown> {
 }
 
 /**
- * @title Ultimate 64 Elite REST API
- * @version 3.15-alpha
+ * @title Ultimate REST API (U64 family and C64 Ultimate)
+ * @version 3.15a
  * @baseUrl http://u64
  *
  * Source-derived OpenAPI description for the HTTP API implemented in
@@ -365,6 +365,12 @@ export class HttpClient<SecurityDataType = unknown> {
  * If a network password is configured on the device, every API request must
  * include the `X-Password` header. If no network password is configured, the
  * same endpoints are available without the header.
+ *
+ * Known differences from master 8094c166: `machine:heap` and the stream
+ * `palette` parameter are missing. A call the product cannot perform answers
+ * 501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
+ * `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
+ * firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
  */
 export class Api<SecurityDataType extends unknown> {
   http: HttpClient<SecurityDataType>;
@@ -1109,7 +1115,7 @@ export class Api<SecurityDataType extends unknown> {
          */
         address: string;
         /**
-         * @min 0
+         * @min 1
          * @max 65536
          * @default 256
          */
@@ -1492,7 +1498,7 @@ export class Api<SecurityDataType extends unknown> {
       stream: "video" | "audio" | "debug",
       start: string,
       query: {
-        /** Destination IPv4 address, optionally with port. */
+        /** Destination IPv4 address, host name or multicast group, optionally with :port (default 11000 video, 11001 audio, 11002 debug). */
         ip: string;
       },
       params: RequestParams = {},

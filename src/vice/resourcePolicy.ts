@@ -15,7 +15,7 @@ export const SAFE_RESOURCE_PREFIXES = [
   "CIA",
   "Joy",
   "Sound",
-  "Warp", // WarpMode: a plain on/off switch
+  "Warp", // InitialWarpMode (VICE 3.10): a plain on/off switch
 ] as const;
 
 /** Exact resource names that are allowed without a safe prefix: the REU switch and size. REUfilename and REUImageWrite stay refused. */

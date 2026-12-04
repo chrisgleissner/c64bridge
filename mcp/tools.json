@@ -717,7 +717,7 @@
               "number",
               "null"
             ],
-            "description": "Override capture duration in seconds. Limits depend on op.",
+            "description": "Override capture duration in seconds (0.5 - 30). Limits depend on op.",
             "minimum": 0.5,
             "maximum": 600
           },
@@ -872,7 +872,7 @@
           },
           "path": {
             "type": "string",
-            "description": "File path (host or Ultimate).",
+            "description": "File path on the Ultimate.",
             "minLength": 1
           },
           "songnr": {
@@ -1831,7 +1831,7 @@
         "required": [
           "op"
         ],
-        "description": "System operations.\n\nOperations:\n- pause [write]: Pause the machine until resumed.\n- resume [write]: Resume CPU execution after a pause.\n- reset [write]: Issue a soft reset without cutting power. Optional: waitForReady, readyTimeoutMs.\n- reboot [destructive]: Trigger a firmware reboot to recover from faults. Optional: waitForReady, readyTimeoutMs.\n- poweroff [c64u, vice] [destructive]: Shut down C64U/U64 or quit VICE. U2-family cannot power off. On C64U/U64 power must be restored at the outlet; it starts by itself only if automatic startup on power restoration is enabled.\n- power_cycle [destructive]: Return the backend to a fresh state. C64U/U64 Tool Menu verification needs machine:menu_screen (U64 3.15+ or supporting C64U firmware); U2-family reboots through REST. Optional: waitForReady, readyTimeoutMs.\n- menu [c64u, u2] [write]: Toggle the Ultimate menu button.\n- read_menu_screen [c64u, u2]: Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+).\n- start_task [write]: Start a named interval or one-shot task. Required: name, operation. Optional: arguments, intervalMs, maxIterations.\n- stop_task: Stop a background task. Required: name.\n- stop_all_tasks: Stop all running tasks and persist state.\n- delete_task [write]: Delete a finished task and its artifacts; stop running tasks first. Required: name.\n- list_tasks: List background tasks with status.\n- task_result: Status and result of a task. Required: name. Optional: waitMs.\n- performance_report: Summarize diagnostics spans and tool latencies of the current or latest session. Optional: scope, includeTimeline, maxEntries.",
+        "description": "System operations.\n\nOperations:\n- pause [write]: Pause the machine until resumed.\n- resume [write]: Resume CPU execution after a pause.\n- reset [write]: Issue a soft reset without cutting power. Optional: waitForReady, readyTimeoutMs.\n- reboot [destructive]: Trigger a firmware reboot to recover from faults. Optional: waitForReady, readyTimeoutMs.\n- poweroff [c64u, vice] [destructive]: Shut down C64U/U64 or quit VICE; not U2. Restart by power button or outlet; outlet power starts it only if \"Power On After Power Loss\" is On, not Last State (U64-II builds; default Off).\n- power_cycle [destructive]: Return to a fresh state. C64U and Elite II use the Tool Menu (machine:menu_screen); Elite MK1 has no Power Cycle item; U2 reboots via REST. Optional: waitForReady, readyTimeoutMs.\n- menu [c64u, u2] [write]: Toggle the Ultimate menu button.\n- read_menu_screen [c64u, u2]: Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+).\n- start_task [write]: Start a named interval or one-shot task. Required: name, operation. Optional: arguments, intervalMs, maxIterations.\n- stop_task: Stop a background task. Required: name.\n- stop_all_tasks: Stop all running tasks and persist state.\n- delete_task [write]: Delete a finished task and its artifacts; stop running tasks first. Required: name.\n- list_tasks: List background tasks with status.\n- task_result: Status and result of a task. Required: name. Optional: waitMs.\n- performance_report: Summarize diagnostics spans and tool latencies of the current or latest session. Optional: scope, includeTimeline, maxEntries.",
         "additionalProperties": false
       },
       "annotations": {
@@ -1994,7 +1994,7 @@
               "integer",
               "null"
             ],
-            "description": "Number of frames to capture.",
+            "description": "Frames.",
             "minimum": 1,
             "maximum": 32,
             "default": 1
@@ -2004,7 +2004,7 @@
               "boolean",
               "null"
             ],
-            "description": "Include raw pixel bytes (about 100 KB per frame; responses above 2 MiB are rejected).",
+            "description": "Raw pixels (2 MiB cap).",
             "default": false
           },
           "format": {
@@ -2012,7 +2012,7 @@
               "string",
               "null"
             ],
-            "description": "png returns each frame as an MCP image block (max 4 frames per call). Limits depend on op.",
+            "description": "png: MCP image blocks, at most 4 frames. Limits depend on op.",
             "enum": [
               "png",
               "hires",
@@ -2024,12 +2024,23 @@
               "string",
               "null"
             ],
-            "description": "Encoding used for the pixel payload when included.",
             "enum": [
               "base64",
               "hex"
             ],
             "default": "base64"
+          },
+          "area": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "VICE PAL: canvas 504x312, displayed 384x272",
+            "enum": [
+              "canvas",
+              "displayed"
+            ],
+            "default": "canvas"
           },
           "prompt": {
             "type": [
@@ -2452,7 +2463,7 @@
         "required": [
           "op"
         ],
-        "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_upic [write]: Image to Upic data. Offline. Required: inputPath, outputDir, name. Optional: overwrite, padColor.\n- convert_led [write]: C64U LED table. Offline; unverified. Required: outputDir, name, target, effect. Optional: overwrite, colors, frames.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.\n- capture_sequence [c64u, vice] [write]: Capture frames to numbered PNGs. Task-capable. Required: frames, outputDir. Optional: contactSheet, gif, overwrite.\n- compare_frames: Compare frame with golden image. Required: goldenPath. Optional: framePath, capture, maskPath, tolerance.\n- analyze_motion: Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. Required: sequenceDir. Optional: sprites, scroll, detail.",
+        "description": "Graphics operations.\n\nOperations:\n- record [c64u] [write]: Record a GIF (max 30 s, 25 fps, 300 frames); reuses a running stream, else starts one. Optional: durationMs, fps, outputPath, overwrite.\n- capture_frame [c64u, vice]: Capture frames; reuses a running stream, else starts one (write). Optional: count, includePixels, format, encoding, area.\n- render_petscii_art [write]: Create PETSCII art from a prompt, text or bitmap, optionally displaying it. Optional: prompt, text, maxWidth, maxHeight, borderColor, backgroundColor, foregroundColor, dryRun, bitmap.\n- render_petscii_text [write]: Display PETSCII text with optional border and background colours. Required: text. Optional: borderColor, backgroundColor.\n- render_sprite [write]: Display 63-byte sprite data at a position and colour (writes memory and VIC-II registers). Required: sprite. Optional: index, x, y, color, multicolour, dataAddress.\n- render_bitmap [write]: Convert an image to VIC-II bitmap, write it to RAM and display it. Required: imagePath, format. Optional: bitmapAddress, screenAddress, borderColor, backgroundColor, preserveAspect, outputPath, fileFormat, display, dither, overwrite.\n- get_display_state: Read VIC-II and CIA2 registers to determine the current graphics mode and memory layout.\n- convert_sprites [write]: Sprite sheet to files. Required: inputPath, outputDir, name, mode. Optional: overwrite, cellWidth, cellHeight, sharedColors, overlay, editor.\n- convert_font [write]: 8x8 glyph image to charset, screen-code order. Offline. Required: inputPath, outputDir, name. Optional: overwrite, background.\n- convert_upic [write]: Image to Upic data. Offline. Required: inputPath, outputDir, name. Optional: overwrite, padColor.\n- convert_led [write]: C64U LED table. Offline; unverified. Required: outputDir, name, target, effect. Optional: overwrite, colors, frames.\n- convert_tiles [write]: Image to charset, tiles, map. Offline. Required: inputPath, outputDir, name, colorMode. Optional: overwrite, tileWidth, tileHeight, editor.\n- import [write]: Editor file to the asset files, offline: SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio. Maps and screens give a PNG. Checked against public format docs and Spritemate, not against files from the editors. Required: inputPath, outputDir, name. Optional: overwrite.\n- capture_sequence [c64u, vice] [write]: Capture frames to numbered PNGs. Task-capable. Required: frames, outputDir. Optional: contactSheet, gif, overwrite.\n- compare_frames: Compare frame with golden image. Required: goldenPath. Optional: framePath, capture, maskPath, tolerance.\n- analyze_motion: Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}. Required: sequenceDir. Optional: sprites, scroll, detail.",
         "additionalProperties": false
       },
       "annotations": {
@@ -3636,7 +3647,7 @@
         "required": [
           "op"
         ],
-        "description": "Streaming operations.\n\nOperations:\n- status: Report whether a video stream runs on the default multicast group (listens, changes nothing; newest packet older than 200 ms = stopped). Optional: listenMs.\n- start [write]: Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). Required: stream, target.\n- stop [write]: Stop an active Ultimate streaming session. Required: stream.",
+        "description": "Streaming operations.\n\nOperations:\n- status: Whether a video stream runs on the Stream VIC to group (listens only; newest packet older than 200 ms = stopped). Optional: listenMs.\n- start [write]: Start an Ultimate streaming session. The device sends an unencrypted UDP stream to the target (IPv4 address or hostname, optional :port). Required: stream, target.\n- stop [write]: Stop an active Ultimate streaming session. Required: stream.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4273,7 +4284,7 @@
         "required": [
           "op"
         ],
-        "description": "Input operations: write_text, key, keyboard, joystick, release_all, state.\n\nOperations:\n- write_text [write]: Send a text string to the keyboard buffer, with PETSCII token expansion. Required: text. Optional: delayMs.\n- key [write]: Press one key one or more times, optionally with a delay. Required: key. Optional: durationMs, count.\n- joystick [c64u, vice] [write]: Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up instead of $7E. Prefer port 2 on VICE and test bits 0-4. Required: port, controls, action. Optional: durationMs.\n- keyboard [c64u] [write]: Send physical C64 keyboard matrix events through machine:input (needs firmware support; U64 3.15+). Required: inputs, transition.\n- release_all [c64u] [write]: Release every key and joystick control injected through machine:input.\n- state [c64u]: Read the keys and joystick controls held through machine:input.",
+        "description": "Input operations: write_text, key, keyboard, joystick, release_all, state.\n\nOperations:\n- write_text [write]: Send a text string to the keyboard buffer, with PETSCII token expansion. Required: text. Optional: delayMs.\n- key [write]: Press one key one or more times, optionally with a delay. Required: key. Optional: durationMs, count.\n- joystick [c64u, vice] [write]: Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up. Prefer port 2 on VICE and test bits 0-4. Required: port, controls, action. Optional: durationMs.\n- keyboard [c64u] [write]: Send physical C64 keyboard matrix events through machine:input (needs firmware support; U64 3.15+). Required: inputs, transition.\n- release_all [c64u] [write]: Release every key and joystick control injected through machine:input.\n- state [c64u]: Read the keys and joystick controls held through machine:input.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4393,7 +4404,7 @@
     {
       "name": "c64_test",
       "title": "Run, record, replay and fuzz frame-synced tests.",
-      "description": "Grouped entry point for test scenarios. run_scenario mode: auto|exact|tolerance.",
+      "description": "Test scenarios; mode: auto|exact|tolerance.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4413,7 +4424,9 @@
             "type": "object",
             "properties": {
               "prgPath": {},
-              "symbolsFile": {}
+              "symbolsFile": {},
+              "project": {},
+              "tapeAddress": {}
             }
           },
           "frameClock": {

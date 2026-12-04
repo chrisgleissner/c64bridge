@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs/promises";
 import { metaModule } from "../../src/tools/meta/index.js";
+import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { createLogger, tmpPath } from "./helpers.mjs";
 
 test("cross_platform_greeting switches backends, captures screenshots, and restores the starting backend", async () => {
@@ -83,7 +84,7 @@ test("cross_platform_greeting switches backends, captures screenshots, and resto
   await fs.stat(data.reportPath);
 });
 
-test("cross_platform_greeting uses the visible VICE fast path by default for a single backend", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting uses the visible VICE fast path by default for a single backend", async () => {
   const originalVisible = process.env.VICE_VISIBLE;
   const originalForceXvfb = process.env.FORCE_XVFB;
   const originalDisableXvfb = process.env.DISABLE_XVFB;
@@ -152,6 +153,37 @@ test("cross_platform_greeting uses the visible VICE fast path by default for a s
     } else {
       process.env.DISABLE_XVFB = originalDisableXvfb;
     }
+  }
+});
+
+knowledgeTest(["MEM-047"], "cross_platform_greeting takes the no-probe fast path with no graphical session; verify and captureScreenshot turn it off (documented in bootstrap.md and fast-paths.md)", async () => {
+  const keys = ["VICE_VISIBLE", "FORCE_XVFB", "DISABLE_XVFB", "DISPLAY", "WAYLAND_DISPLAY"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  let active = "vice";
+  let reads = 0;
+  let captures = 0;
+  const ctx = {
+    client: {
+      getAvailableBackends() { return ["vice"]; },
+      async getActiveBackendType() { return active; },
+      switchBackend(b) { active = b; },
+      async renderGreetingScreen() { return { success: true }; },
+      async readScreen() { reads += 1; return "READY.\nHELLO VICE"; },
+      async captureFrames() { captures += 1; return { backend: active, frames: [] }; },
+    },
+    logger: createLogger(),
+    setPlatform(t) { active = t; return { id: t, features: [], limitedFeatures: [] }; },
+  };
+  try {
+    const fast = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: "HELLO VICE" }, ctx);
+    assert.equal(fast.structuredContent?.data?.fastPath, "visible_vice_no_probe");
+    assert.equal(reads + captures, 0);
+    const checked = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: "HELLO VICE", verify: true, captureScreenshot: true }, ctx);
+    assert.notEqual(checked.structuredContent?.data?.fastPath, "visible_vice_no_probe");
+    assert.ok(reads > 0);
+  } finally {
+    for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 });
 
@@ -718,7 +750,7 @@ test("cross_platform_greeting throws when no backends are available", async () =
   assert.equal(res.metadata?.error?.kind, "execution");
 });
 
-test("cross_platform_greeting disables fast path when FORCE_XVFB=1 is set", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting disables fast path when FORCE_XVFB=1 is set", async () => {
   const originalForceXvfb = process.env.FORCE_XVFB;
   const originalVisible = process.env.VICE_VISIBLE;
   process.env.FORCE_XVFB = "1";
@@ -763,7 +795,7 @@ test("cross_platform_greeting disables fast path when FORCE_XVFB=1 is set", asyn
   }
 });
 
-test("cross_platform_greeting disables fast path when DISABLE_XVFB=1 and VICE_VISIBLE=false", async () => {
+knowledgeTest(["MEM-047"], "cross_platform_greeting disables fast path when DISABLE_XVFB=1 and VICE_VISIBLE=false", async () => {
   const originalDisableXvfb = process.env.DISABLE_XVFB;
   const originalVisible = process.env.VICE_VISIBLE;
   process.env.DISABLE_XVFB = "1";
@@ -1072,4 +1104,43 @@ test("HARD06 META-19 greeting verification survives a line wrap inside a word", 
   };
   const res = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: message, captureScreenshot: false, verify: true, timeoutMs: 100 }, ctx);
   assert.equal(res.structuredContent.data.results[0].verification.screenContainsExpectedText, true, JSON.stringify(res.structuredContent.data.results[0]));
+});
+
+knowledgeTest(["MEM-047"], "cross_platform_greeting fast path follows the exact FORCE_XVFB and VICE_VISIBLE spellings the code reads", async () => {
+  const keys = ["VICE_VISIBLE", "FORCE_XVFB", "DISABLE_XVFB"];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const fastPathFor = async (env) => {
+    for (const key of keys) delete process.env[key];
+    Object.assign(process.env, env);
+    let activeBackend = "vice";
+    const ctx = {
+      client: {
+        getAvailableBackends() { return ["vice"]; },
+        async getActiveBackendType() { return activeBackend; },
+        switchBackend(backend) { activeBackend = backend; },
+        async renderGreetingScreen() { return { success: true }; },
+        async readScreen() { return "READY.\nHELLO VICE"; },
+        async captureFrames() { return { backend: activeBackend, frames: [] }; },
+      },
+      logger: createLogger(),
+      platform: { id: "vice", features: [], limitedFeatures: [] },
+      rag: {},
+      setPlatform(target) { return { id: target, features: [], limitedFeatures: [] }; },
+    };
+    const res = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: "HELLO VICE", timeoutMs: 100, pollIntervalMs: 50 }, ctx);
+    return res.structuredContent?.data?.fastPath;
+  };
+  try {
+    assert.equal(await fastPathFor({}), "visible_vice_no_probe");
+    assert.equal(await fastPathFor({ FORCE_XVFB: "0" }), "visible_vice_no_probe");
+    assert.equal(await fastPathFor({ DISABLE_XVFB: "1" }), "visible_vice_no_probe");
+    for (const value of ["1", "true", "yes"]) assert.equal(await fastPathFor({ FORCE_XVFB: value }), null, `FORCE_XVFB=${value}`);
+    for (const value of ["0", "false", "no"]) assert.equal(await fastPathFor({ VICE_VISIBLE: value }), null, `VICE_VISIBLE=${value}`);
+    assert.equal(await fastPathFor({ VICE_VISIBLE: "off" }), "visible_vice_no_probe", "off is not recognised there");
+  } finally {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
 });

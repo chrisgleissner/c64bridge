@@ -1,21 +1,21 @@
 # Copilot Instructions for c64bridge
 
-This repository contains a Model Context Protocol (MCP) server that drives Commodore 64 Ultimate hardware (C64 Ultimate, Ultimate 64) over its REST API. Keep these guidelines in mind for any changes.
+This repository contains a Model Context Protocol (MCP) server that drives Commodore 64 Ultimate hardware (C64 Ultimate, Ultimate 64) and U2-family cartridges over their REST API, and the VICE emulator over its Binary Monitor. Keep these guidelines in mind for any changes.
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the repository, opening an issue or opening a pull request. It is the authoritative contribution guide: where it differs from this file, CONTRIBUTING.md applies.
 
 ## Project Snapshot
 
-- Language & runtime: TypeScript (ESM) targeting Node.js 24+, with Bun 1.3+ for build and test tooling.
+- Language & runtime: TypeScript (ESM) targeting Node.js 24+ <!-- A:TOOL-082 -->, with Bun 1.3+ for build and test tooling. <!-- A:TOOL-086 -->
 - Entry points:
-  - Development: `npm start` (runs via Node for MCP stdio server compatibility, loads `src/mcp-server.ts`).
+  - Development: `npm start` (the launcher `scripts/start.mjs` runs `src/index.ts` with Bun when available, otherwise `dist/index.js`).
   - Published CLI: `c64bridge` (imports `dist/index.js`).
-- Build pipeline: `npm run build` invokes TypeScript compiler and Bun scripts to emit JavaScript into `dist/`, normalize the layout, and refresh README tool/resource tables. No client manifest is required for MCP; `mcp.json` is human-maintained metadata used by packaging.
+- Build pipeline: `npm run build` invokes TypeScript compiler and Bun scripts to emit JavaScript into `dist/`, normalize the layout, and refresh README tool/resource tables. No client manifest is required for MCP; `mcp.json` is edited by hand except for the version, which `release:prepare` sets.
 - Test pipeline: `npm run test:matrix` runs the full mock and VICE suites via Bun. Use `npm run coverage` for coverage reports.
 - Key domains:
   - C64 hardware control (BASIC/ASM upload, screen & memory access, SID, VIC-II).
   - Local RAG over `data/` with embeddings.
-  - Transports: MCP over stdio (default) and an optional loopback HTTP transport (`--http`).
+  - Transports: MCP over stdio (default) and an optional loopback HTTP transport (`--http`). <!-- A:TOOL-017 -->
 - Documentation sources: `README.md`, `doc/` (including SID/BASIC references), `AGENTS.md`, `CLAUDE.md`, `.github/prompts/*.prompt.md`, and `data/context/*.md`.
 
 ## Coding Standards
@@ -96,8 +96,8 @@ Use these rules to ensure Copilot reliably engages the `c64bridge` server when t
 - When such signals appear, route to the matching skill in `.github/skills/` instead of describing ad hoc execution steps.
 - If the stdio server is not yet connected, bring it online before executing the chosen skill.
 - Avoid destructive actions such as reset, reboot, poweroff, or drive-state mutations without explicit confirmation.
-- For backend-prefixed, low-ambiguity hello-world requests such as `vice: write a small BASIC program that clears the screen and prints HELLO VICE`, route immediately to `.github/skills/hello-world/SKILL.md` and execute the skill's fast path.
+- For backend-prefixed, low-ambiguity hello-world requests such as `vice: print HELLO VICE on the screen`, route immediately to `.github/skills/hello-world/SKILL.md` and execute the skill's fast path. A request for a BASIC program (even one that only prints a greeting) goes to `.github/skills/basic-program/SKILL.md`, because the greeting is a direct screen write and not a program.
 - If the current chat tool set does not expose the required `c64bridge` MCP tools, immediately invoke the `C64` agent with the same backend-pinned request instead of exploring the repository or re-reading manifests.
 - For a single visible VICE greeting, do not spend time on screenshots, extra probes, or manual verification unless the user asks for them or the fast path fails.
 - When the MCP server is already connected in the current chat session, do not re-read README sections or MCP tool manifests before routine BASIC/ASM/demo runs unless the request is ambiguous or a tool call fails.
-- Assume local VICE runs should be visible by default. Only expect Xvfb or other headless fallback in CI or when no framebuffer/display session exists.
+- Assume local VICE runs are visible by default (`VICE_VISIBLE` defaults to true). VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` (the launcher accepts only the exact value `1`; `true` and `yes` switch off the greeting fast path but do not move VICE to Xvfb) or when no graphical session is detected (`DISABLE_XVFB=1` suppresses Xvfb in the last two cases). The no-probe greeting fast path needs `VICE_VISIBLE` not `0`, `false` or `no` and `FORCE_XVFB` not `1`, `true` or `yes`. <!-- A:TOOL-099 -->

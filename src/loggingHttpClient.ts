@@ -2,6 +2,7 @@ import axios, { type AxiosError, type AxiosRequestConfig, type AxiosResponse } f
 import { HttpClient, type ApiConfig } from "../generated/c64/index.js";
 import { isSensitiveConfigItem, REDACTED_PLACEHOLDER, redactConfigValue, redactText, registerSecret, scrubRequestError } from "./redact.js";
 import { formatErrorMessage, formatPayloadForDebug, loggerFor, payloadByteLength, type PrefixedLogger } from "./logger.js";
+import { CONNECT_TIMEOUT_NAME, deviceHttpAgent, freshConnectionAgent } from "./restConnectAgent.js";
 
 type RequestMeta = {
   startedAt: number;
@@ -203,6 +204,58 @@ export const REST_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
  */
 export const REST_TOTAL_DEADLINE_MS = 120_000;
 
+type RequestTimers = {
+  readonly deadline: { readonly signal: AbortSignal; readonly ms: number };
+  readonly idle?: { readonly signal: AbortSignal; readonly ms: number; readonly stop: () => void };
+};
+type TimedRequestConfig = AxiosRequestConfig & { __c64Timers?: RequestTimers };
+
+/** Marks an error raised by the idle watchdog: the device sent no response data for the request timeout. */
+const IDLE_TIMEOUT = Symbol("c64IdleTimeout");
+
+/**
+ * Idle watchdog for one request: it aborts when no response data has arrived for `ms`, and every
+ * received chunk restarts it. Axios times out the wait for the response headers itself on every
+ * runtime, but its socket timeout for the body does not fire under Bun once the headers are in, so
+ * without this a body that stops arriving waits for the total deadline (issue #269).
+ */
+function startIdleWatchdog(request: AxiosRequestConfig, ms: number): NonNullable<RequestTimers["idle"]> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  const arm = () => {
+    stop();
+    if (controller.signal.aborted) return;
+    timer = setTimeout(() => controller.abort(new Error(`no response data for ${ms} ms`)), ms);
+    (timer as { unref?: () => void }).unref?.();
+  };
+  const previous = request.onDownloadProgress;
+  request.onDownloadProgress = (event) => {
+    arm();
+    previous?.(event);
+  };
+  arm();
+  return { signal: controller.signal, ms, stop };
+}
+
+/**
+ * True for a memory read (GET machine:readmem) that failed with a timeout before a complete response.
+ * Reading memory does not change the machine, so it is the one request sent a second time; writes,
+ * runners and machine control are never repeated, because the first attempt may have taken effect.
+ * A request that ran into its total deadline or was cancelled by the caller is not repeated either.
+ */
+function isRetryableReadTimeout(requestConfig: AxiosRequestConfig, error: unknown): boolean {
+  const method = (requestConfig.method ?? "get").toUpperCase();
+  const url = typeof requestConfig.url === "string" ? requestConfig.url : "";
+  if (method !== "GET" || !/machine:readmem(\?|$)/.test(url)) return false;
+  if (!axios.isAxiosError(error) || error.response) return false;
+  if ((requestConfig.signal as AbortSignal | undefined)?.aborted) return false;
+  return (error as { [IDLE_TIMEOUT]?: boolean })[IDLE_TIMEOUT] === true || (error.code === "ECONNABORTED" && /^timeout of /.test(error.message));
+}
+
 export function createLoggingHttpClient<SecurityDataType = unknown>(
   config?: ApiConfig<SecurityDataType>,
   logger: PrefixedLogger = loggerFor("c64u"),
@@ -211,7 +264,8 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
 ): HttpClient<SecurityDataType> {
   // Device requests go straight to the LAN address; HTTP_PROXY must not apply. The firmware never
   // redirects, and a redirect would carry X-Password and request bodies to another host: none is followed.
-  const http = new HttpClient<SecurityDataType>({ proxy: false, maxContentLength: REST_MAX_RESPONSE_BYTES, ...config, maxRedirects: 0 } as ApiConfig<SecurityDataType>);
+  // The agent abandons a TCP connect that does not complete and connects again from another local port (issue #273).
+  const http = new HttpClient<SecurityDataType>({ proxy: false, maxContentLength: REST_MAX_RESPONSE_BYTES, httpAgent: deviceHttpAgent(), ...config, maxRedirects: 0 } as ApiConfig<SecurityDataType>);
   const totalDeadlineMs = limits?.totalDeadlineMs ?? REST_TOTAL_DEADLINE_MS;
   registerSecret(readPasswordHeader(config?.headers));
 
@@ -232,10 +286,29 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
     // Total deadline per request (runs after the queue wait); the axios timeout only covers idle time.
     const deadlineMs = limits?.totalDeadlineMs !== undefined ? totalDeadlineMs : Math.max(totalDeadlineMs, Number(request.timeout) || 0);
     const deadline = AbortSignal.timeout(deadlineMs);
-    request.signal = request.signal ? AbortSignal.any([request.signal as AbortSignal, deadline]) : deadline;
-    (request as AxiosRequestConfig & { __c64Deadline?: { signal: AbortSignal; ms: number } }).__c64Deadline = { signal: deadline, ms: deadlineMs };
+    const idleMs = Number(request.timeout) || 0;
+    const idle = idleMs > 0 && request.responseType !== "stream" ? startIdleWatchdog(request, idleMs) : undefined;
+    const signals = [request.signal as AbortSignal | undefined, deadline, idle?.signal].filter((signal): signal is AbortSignal => signal !== undefined);
+    request.signal = signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+    (request as TimedRequestConfig).__c64Timers = { deadline: { signal: deadline, ms: deadlineMs }, idle };
     return request;
   });
+
+  // A memory read that times out without a complete response is sent once more, on a connection of
+  // its own (issue #269: on a U64 a 53,248-byte readmem after a pause sometimes got no complete
+  // response). The retry runs inside the same queue slot, before the device is marked down.
+  const instance = http.instance;
+  const sendOnce = instance.request.bind(instance);
+  const send = (async (requestConfig: AxiosRequestConfig) => {
+    try {
+      return await sendOnce(requestConfig);
+    } catch (error) {
+      if (!isRetryableReadTimeout(requestConfig, error)) throw error;
+      logger.warn(`${(requestConfig.method ?? "get").toUpperCase()} ${resolvePath(requestConfig)}: no complete response (${formatErrorMessage(error)}); sending it once more on a new connection`);
+      return await sendOnce({ ...requestConfig, httpAgent: freshConnectionAgent() });
+    }
+  }) as typeof instance.request;
+  instance.request = send;
 
   if (queue) {
     // The generated client sends every request through `instance.request`, so
@@ -245,8 +318,7 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
     // and the gate is released however the request settles, including a
     // failure before the adapter is called (for example a body that cannot be
     // serialised).
-    const instance = http.instance;
-    const sendRequest = instance.request.bind(instance);
+    const sendRequest = send;
     //
     // After a transport failure the device is marked down for a short back-off
     // period. Requests that reach the front of the queue in that period fail at
@@ -272,15 +344,23 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
 
   http.instance.interceptors.response.use(
     (response) => {
+      (response.config as TimedRequestConfig).__c64Timers?.idle?.stop();
       handleResponse(response, logger);
       return response;
     },
     (error: AxiosError) => {
-      const deadline = (error.config as (AxiosRequestConfig & { __c64Deadline?: { signal: AbortSignal; ms: number } }) | undefined)?.__c64Deadline;
+      const timers = (error.config as TimedRequestConfig | undefined)?.__c64Timers;
+      timers?.idle?.stop();
+      const deadline = timers?.deadline;
       if (error.code === "ERR_CANCELED" && deadline?.signal.aborted && (deadline.signal.reason as Error | undefined)?.name === "TimeoutError") {
         error.code = "ECONNABORTED";
         error.message = `Request exceeded the total deadline of ${deadline.ms} ms`;
+      } else if (error.code === "ERR_CANCELED" && timers?.idle?.signal.aborted) {
+        error.code = "ECONNABORTED";
+        error.message = `timeout of ${timers.idle.ms}ms exceeded: no response data for ${timers.idle.ms} ms`;
+        (error as AxiosError & { [IDLE_TIMEOUT]?: boolean })[IDLE_TIMEOUT] = true;
       }
+      nameFailedConnect(error);
       appendFirmwareErrors(error);
       handleError(error, logger);
       return Promise.reject(scrubRequestError(error));
@@ -288,6 +368,20 @@ export function createLoggingHttpClient<SecurityDataType = unknown>(
   );
 
   return http;
+}
+
+/**
+ * A request whose TCP connect never completed names its method, path and elapsed time: the connect error alone does
+ * not say which request failed. No byte of the request reached the device.
+ */
+function nameFailedConnect(error: AxiosError): void {
+  if (error.response || (error.cause as Error | undefined)?.name !== CONNECT_TIMEOUT_NAME) return;
+  const config = error.config as (AxiosRequestConfig & { __c64Meta?: RequestMeta }) | undefined;
+  const meta = config?.__c64Meta;
+  const method = meta?.method ?? (config?.method ?? "get").toUpperCase();
+  const path = redactConfigPath(method, meta?.path ?? (config ? resolvePath(config) : "UNKNOWN"));
+  const elapsed = meta ? ` after ${Date.now() - meta.startedAt} ms` : "";
+  error.message = `${method} ${path}: ${error.message}; nothing was sent${elapsed}`;
 }
 
 /** Longest firmware error text appended to an error message. */

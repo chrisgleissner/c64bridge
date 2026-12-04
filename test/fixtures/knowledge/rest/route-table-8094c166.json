@@ -1,0 +1,572 @@
+{
+ "source": "GideonZ/1541ultimate",
+ "revision": "8094c1661e492b82603607576c771bbf354ca039",
+ "label": "master",
+ "routes": [
+  {
+   "method": "GET",
+   "route": "configs",
+   "command": "",
+   "body": "",
+   "params": [],
+   "file": "route_configs.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "configs",
+   "command": "load_from_flash",
+   "body": "",
+   "params": [],
+   "file": "route_configs.cc"
+  },
+  {
+   "method": "POST",
+   "route": "configs",
+   "command": "",
+   "body": "attachment_writer",
+   "params": [],
+   "file": "route_configs.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "configs",
+   "command": "",
+   "body": "",
+   "params": [
+    {
+     "name": "value",
+     "required": false
+    }
+   ],
+   "file": "route_configs.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "configs",
+   "command": "reset_to_default",
+   "body": "",
+   "params": [],
+   "file": "route_configs.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "configs",
+   "command": "save_to_flash",
+   "body": "",
+   "params": [],
+   "file": "route_configs.cc"
+  },
+  {
+   "method": "GET",
+   "route": "drives",
+   "command": "",
+   "body": "",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "POST",
+   "route": "drives",
+   "command": "load_rom",
+   "body": "attachment_writer",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "load_rom",
+   "body": "",
+   "params": [
+    {
+     "name": "file",
+     "required": true
+    }
+   ],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "POST",
+   "route": "drives",
+   "command": "mount",
+   "body": "attachment_writer",
+   "params": [
+    {
+     "name": "type",
+     "required": false
+    },
+    {
+     "name": "mode",
+     "required": false
+    }
+   ],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "mount",
+   "body": "",
+   "params": [
+    {
+     "name": "image",
+     "required": true
+    },
+    {
+     "name": "type",
+     "required": false
+    },
+    {
+     "name": "mode",
+     "required": false
+    }
+   ],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "off",
+   "body": "",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "on",
+   "body": "",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "remove",
+   "body": "",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "reset",
+   "body": "",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "set_mode",
+   "body": "",
+   "params": [
+    {
+     "name": "mode",
+     "required": true
+    }
+   ],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "drives",
+   "command": "unlink",
+   "body": "",
+   "params": [],
+   "file": "route_drives.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "files",
+   "command": "create_d64",
+   "body": "",
+   "params": [
+    {
+     "name": "tracks",
+     "required": false
+    },
+    {
+     "name": "diskname",
+     "required": false
+    }
+   ],
+   "file": "route_files.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "files",
+   "command": "create_d71",
+   "body": "",
+   "params": [
+    {
+     "name": "diskname",
+     "required": false
+    }
+   ],
+   "file": "route_files.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "files",
+   "command": "create_d81",
+   "body": "",
+   "params": [
+    {
+     "name": "diskname",
+     "required": false
+    }
+   ],
+   "file": "route_files.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "files",
+   "command": "create_dnp",
+   "body": "",
+   "params": [
+    {
+     "name": "tracks",
+     "required": true
+    },
+    {
+     "name": "diskname",
+     "required": false
+    }
+   ],
+   "file": "route_files.cc"
+  },
+  {
+   "method": "GET",
+   "route": "files",
+   "command": "info",
+   "body": "",
+   "params": [],
+   "file": "route_files.cc"
+  },
+  {
+   "method": "GET",
+   "route": "help",
+   "command": "",
+   "body": "",
+   "params": [
+    {
+     "name": "command",
+     "required": true
+    }
+   ],
+   "file": "routes.cc"
+  },
+  {
+   "method": "GET",
+   "route": "info",
+   "command": "",
+   "body": "",
+   "params": [],
+   "file": "routes.cc"
+  },
+  {
+   "method": "GET",
+   "route": "machine",
+   "command": "debugreg",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "debugreg",
+   "body": "",
+   "params": [
+    {
+     "name": "value",
+     "required": true
+    }
+   ],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "GET",
+   "route": "machine",
+   "command": "heap",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "GET",
+   "route": "machine",
+   "command": "input",
+   "body": "",
+   "params": [],
+   "file": "route_input.cc"
+  },
+  {
+   "method": "POST",
+   "route": "machine",
+   "command": "input",
+   "body": "input_json_writer",
+   "params": [],
+   "file": "route_input.cc"
+  },
+  {
+   "method": "GET",
+   "route": "machine",
+   "command": "measure",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "menu_button",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "GET",
+   "route": "machine",
+   "command": "menu_screen",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "pause",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "poweroff",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "GET",
+   "route": "machine",
+   "command": "readmem",
+   "body": "",
+   "params": [
+    {
+     "name": "address",
+     "required": true
+    },
+    {
+     "name": "length",
+     "required": false
+    }
+   ],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "reboot",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "reset",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "resume",
+   "body": "",
+   "params": [],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "POST",
+   "route": "machine",
+   "command": "writemem",
+   "body": "attachment_writer",
+   "params": [
+    {
+     "name": "address",
+     "required": true
+    }
+   ],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "machine",
+   "command": "writemem",
+   "body": "",
+   "params": [
+    {
+     "name": "address",
+     "required": true
+    },
+    {
+     "name": "data",
+     "required": true
+    }
+   ],
+   "file": "route_machine.cc"
+  },
+  {
+   "method": "POST",
+   "route": "runners",
+   "command": "load_prg",
+   "body": "attachment_writer",
+   "params": [],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "runners",
+   "command": "load_prg",
+   "body": "",
+   "params": [
+    {
+     "name": "file",
+     "required": true
+    }
+   ],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "POST",
+   "route": "runners",
+   "command": "modplay",
+   "body": "attachment_reu",
+   "params": [],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "runners",
+   "command": "modplay",
+   "body": "",
+   "params": [
+    {
+     "name": "file",
+     "required": true
+    }
+   ],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "POST",
+   "route": "runners",
+   "command": "run_crt",
+   "body": "attachment_writer",
+   "params": [],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "runners",
+   "command": "run_crt",
+   "body": "",
+   "params": [
+    {
+     "name": "file",
+     "required": true
+    }
+   ],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "POST",
+   "route": "runners",
+   "command": "run_prg",
+   "body": "attachment_writer",
+   "params": [],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "runners",
+   "command": "run_prg",
+   "body": "",
+   "params": [
+    {
+     "name": "file",
+     "required": true
+    }
+   ],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "POST",
+   "route": "runners",
+   "command": "sidplay",
+   "body": "attachment_writer",
+   "params": [
+    {
+     "name": "songnr",
+     "required": false
+    }
+   ],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "runners",
+   "command": "sidplay",
+   "body": "",
+   "params": [
+    {
+     "name": "file",
+     "required": true
+    },
+    {
+     "name": "songnr",
+     "required": false
+    }
+   ],
+   "file": "route_runners.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "streams",
+   "command": "start",
+   "body": "",
+   "params": [
+    {
+     "name": "ip",
+     "required": true
+    },
+    {
+     "name": "palette",
+     "required": false
+    }
+   ],
+   "file": "route_streams.cc"
+  },
+  {
+   "method": "PUT",
+   "route": "streams",
+   "command": "stop",
+   "body": "",
+   "params": [],
+   "file": "route_streams.cc"
+  },
+  {
+   "method": "GET",
+   "route": "version",
+   "command": "",
+   "body": "",
+   "params": [],
+   "file": "routes.cc"
+  }
+ ]
+}

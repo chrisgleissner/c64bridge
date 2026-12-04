@@ -20,7 +20,8 @@ import { SIDWAVE_PLAYER, isSidwaveIrqHandler, type CompileResult } from "sidwave
 import type { ParsedSidwave } from "sidwave/sidwave";
 import { BASIC_IRQ, basicReady, dmaStartSidwave, irqVector, isSidwaveIrq, keyboardIdle } from "./sidwaveUltimateStart.js";
 import { clearUltimateSidWindows, readUltimateSidWindows, prepareSidwaveSetup, sidwaveNeedsMap, type SidwaveSetup } from "./sidwavePlaybackConfig.js";
-import { petsciiToAscii, screenCodesToAscii } from "./petscii.js";
+import { screenCodesToAscii } from "./petscii.js";
+import { menuMatrixIncludes, selectedMenuRowIncludes } from "./menuScreen.js";
 import { resolveAddressSymbol } from "./knowledge.js";
 import { assertNotBareHex, parseNumericLiteral } from "./numericArg.js";
 import { ToolValidationError } from "./tools/errors.js";
@@ -78,6 +79,7 @@ import {
   parseAudioPacket,
   parseVideoPacket,
   type CapturedFrame,
+  enlargeReceiveBuffer,
 } from "./streamCapture.js";
 import {
   buildVicBitmapRegisters,
@@ -313,44 +315,6 @@ function neighborPrimeArgs(host: string): string[] {
   }
 }
 
-function menuMatrixIncludes(matrix: Uint8Array, expected: string): boolean {
-  // Firmware supplies the character matrix followed by its colour matrix. The
-  // documented wire format is raw bytes, so only inspect the first 40×25
-  // character cells when that complete layout is present.
-  const characters = matrix.length >= 2_000 ? matrix.subarray(0, 1_000) : matrix;
-  const normalizedExpected = expected.replace(/\s+/g, " ").toUpperCase();
-  return [screenCodesToAscii(characters), petsciiToAscii(characters)]
-    .some((text) => text.replace(/\s+/g, " ").toUpperCase().includes(normalizedExpected));
-}
-
-function selectedMenuRow(matrix: Uint8Array): number | null {
-  // The firmware contract exposes a 40x25 character matrix followed by its
-  // colour matrix. A selected menu row is rendered with one uniform colour
-  // distinct from the normal rows. Reject malformed/ambiguous matrices.
-  if (matrix.length < 2_000) return null;
-  const colours = matrix.subarray(1_000, 2_000);
-  const rows: number[] = [];
-  for (let row = 0; row < 25; row += 1) {
-    const cells = colours.subarray(row * 40, row * 40 + 40);
-    if (cells.length === 40 && cells.every((value) => value === cells[0])) rows.push(row);
-  }
-  if (rows.length === 0) return null;
-  const normal = new Map<number, number>();
-  for (const row of rows) normal.set(colours[row * 40]!, (normal.get(colours[row * 40]!) ?? 0) + 1);
-  const [colour, count] = [...normal.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
-  if (colour === undefined || count === undefined) return null;
-  const selected = rows.filter((row) => colours[row * 40] !== colour);
-  return selected.length === 1 ? selected[0]! : null;
-}
-
-function selectedMenuRowIncludes(matrix: Uint8Array, expected: string): boolean {
-  const row = selectedMenuRow(matrix);
-  if (row === null) return false;
-  const text = [screenCodesToAscii(matrix.subarray(row * 40, row * 40 + 40)), petsciiToAscii(matrix.subarray(row * 40, row * 40 + 40))]
-    .map((value) => value.replace(/\s+/g, " ").toUpperCase());
-  return text.some((value) => value.includes(expected.replace(/\s+/g, " ").toUpperCase()));
-}
-
 function isMissingEndpoint(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 404;
 }
@@ -468,6 +432,18 @@ interface SidwaveSession {
   stopped: boolean;
   needsMute?: boolean;
 }
+
+/**
+ * Part of the VICE canvas that a frame covers: the inner area (320 x 200 on a C64, the default), the displayed area (the size
+ * of the C64U video stream) or the whole canvas.
+ */
+export type ViceFrameArea = "inner" | "displayed" | "canvas";
+
+// x64sc 3.10 PAL Display Get (test/fixtures/knowledge/vice/monitor-recorded-x64sc-3.10.json): a 504 x 312 canvas, the displayed
+// area (384 x 272) at (104, 15). VICE reports the inner area at YO 51, but its first row is buffer row 50 (monitor_binary.c:1192 and :1270).
+const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
+const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
+const VICE_PAL_INNER_ROW_SHIFT = 1;
 
 export class C64Client {
   private readonly baseUrl: string;
@@ -2073,15 +2049,17 @@ export class C64Client {
   }
 
   /**
-   * Captures video frames. On VICE a frame is cropped to the inner screen area VICE reports
-   * (offset and size from Display Get); `includeBorder: true` returns the whole canvas VICE renders.
+   * Captures video frames. On VICE a frame is by default cropped to the inner screen area VICE reports
+   * (offset and size from Display Get). `area: "canvas"` (or `includeBorder: true`) returns the whole canvas VICE renders;
+   * `area: "displayed"` returns the displayed area, which has the size of the C64U video stream.
    */
-  async captureFrames(options?: { readonly count?: number; readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly includeBorder?: boolean; readonly sequence?: boolean; readonly signal?: AbortSignal }): Promise<FrameCaptureResult> {
+  async captureFrames(options?: { readonly count?: number; readonly reuseSession?: boolean; readonly keepAliveMs?: number; readonly includeBorder?: boolean; readonly area?: ViceFrameArea; readonly sequence?: boolean; readonly signal?: AbortSignal }): Promise<FrameCaptureResult> {
     return withDiagnosticSpan("client", "capture_frames", { count: options?.count ?? 1, reuseSession: options?.reuseSession === true }, async () => {
       const requestedCount = Math.max(1, Math.min(options?.sequence === true ? 2000 : 32, Math.trunc(options?.count ?? 1)));
       const facade = await this.facadePromise;
       if (facade.type === "vice") {
-        return this.captureViceFrames(facade as ViceBackend, requestedCount, options?.includeBorder === true, options?.signal);
+        const area: ViceFrameArea = options?.area ?? (options?.includeBorder === true ? "canvas" : "inner");
+        return this.captureViceFrames(facade as ViceBackend, requestedCount, area, options?.signal);
       }
 
       if (facade.type !== "c64u") {
@@ -2865,13 +2843,13 @@ export class C64Client {
     }
   }
 
-  private async captureViceFrames(viceFacade: ViceBackend, count: number, includeBorder: boolean, signal?: AbortSignal): Promise<FrameCaptureResult> {
+  private async captureViceFrames(viceFacade: ViceBackend, count: number, area: ViceFrameArea, signal?: AbortSignal): Promise<FrameCaptureResult> {
     const frames: CapturedFrame[] = [];
     const warnings = new Set<string>();
     for (let index = 0; index < count; index += 1) {
       signal?.throwIfAborted();
       const snapshot = await this.captureViceDisplaySnapshot(viceFacade);
-      const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, includeBorder);
+      const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, area);
       frames.push(frame);
       if (warning) warnings.add(warning);
     }
@@ -3124,6 +3102,7 @@ export class C64Client {
         resolve();
       });
     });
+    enlargeReceiveBuffer(socket);
   }
 
   private socketEndpoint(socket: Socket, bindAddress: string): string {
@@ -3240,8 +3219,10 @@ export class C64Client {
 
   /**
    * Crops a VICE display snapshot to the inner area VICE reports (XO, YO, IW, IH of Display Get),
-   * so the geometry does not depend on what the screen shows. With `includeBorder`, or when the
+   * so the geometry does not depend on what the screen shows. With `area` "canvas", or when the
    * snapshot cannot be cropped, the whole canvas is returned; an unusable inner area is reported.
+   * On the x64sc PAL canvas (504 x 312) the inner area starts one row above the reported YO, see `VICE_PAL_*`.
+   * `area` "displayed" returns the 384 x 272 displayed area, which is known only for that canvas.
    */
   private normaliseViceDisplaySnapshot(snapshot: {
     readonly debugWidth: number;
@@ -3252,7 +3233,7 @@ export class C64Client {
     readonly innerHeight?: number;
     readonly bitsPerPixel: number;
     readonly pixels: Uint8Array | Buffer;
-  }, includeBorder = false): { frame: CapturedFrame; warning?: string } {
+  }, area: ViceFrameArea = "inner"): { frame: CapturedFrame; warning?: string } {
     const bytesPerPixel = snapshot.bitsPerPixel > 0 && snapshot.bitsPerPixel % 8 === 0
       ? snapshot.bitsPerPixel / 8
       : 0;
@@ -3269,14 +3250,26 @@ export class C64Client {
       && snapshot.debugWidth > 0
       && snapshot.debugHeight > 0
       && pixels.length >= snapshot.debugWidth * snapshot.debugHeight * bytesPerPixel;
-    if (includeBorder || !canCrop) {
+    if (area === "canvas" || !canCrop) {
       return { frame: whole };
     }
 
-    const left = snapshot.offsetX ?? 0;
-    const top = snapshot.offsetY ?? 0;
-    const width = snapshot.innerWidth ?? 0;
-    const height = snapshot.innerHeight ?? 0;
+    let left = snapshot.offsetX ?? 0;
+    let top = snapshot.offsetY ?? 0;
+    let width = snapshot.innerWidth ?? 0;
+    let height = snapshot.innerHeight ?? 0;
+    const pal = snapshot.debugWidth === VICE_PAL_CANVAS.width && snapshot.debugHeight === VICE_PAL_CANVAS.height;
+    if (area === "displayed") {
+      if (!pal) {
+        return {
+          frame: whole,
+          warning: `The displayed area is known only for a ${VICE_PAL_CANVAS.width} x ${VICE_PAL_CANVAS.height} canvas (x64sc PAL); VICE rendered ${snapshot.debugWidth} x ${snapshot.debugHeight}, so the whole canvas was returned.`,
+        };
+      }
+      ({ x: left, y: top, width, height } = VICE_PAL_DISPLAYED_AREA);
+    } else if (pal && top > 0) {
+      top -= VICE_PAL_INNER_ROW_SHIFT;
+    }
     if (width <= 0 || height <= 0 || left + width > snapshot.debugWidth || top + height > snapshot.debugHeight) {
       return {
         frame: whole,

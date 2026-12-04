@@ -1,29 +1,30 @@
 ---
 name: cross-platform-demo
-description: Use when the user wants a quick visible greeting or smoke test on VICE and/or C64U with screenshot or text verification.
+description: Use when the user wants a greeting or smoke test on more than one backend, or with screenshot or text verification, on VICE, C64U or U2.
 ---
 
 ## Intent
 
-Use this skill for quick greetings, smoke tests, and visible confirmation that one or more backends are responding.
+Use this skill for greetings and smoke tests on more than one backend, or when a screenshot or verification is wanted. A one-line text greeting on the active backend without either goes to `.github/skills/hello-world/SKILL.md`.
 
 ## Inputs
 
-- Target backends: `vice`, `c64u`, or both.
+- Target backends: `vice`, `c64u`, `u2` or a combination; with `platforms` omitted the greeting runs on every configured backend (`u2` gives no screenshot, and an explicit `captureScreenshot: true` is refused when `u2` is among the requested backends: pass `platforms` without `u2`, or keep `verify: true` and omit `captureScreenshot`).
 - Optional message template when the default greeting is not sufficient.
 
 ## Execution
 
 0. Grouped MCP tools always require `op`. Do not call `c64_program` without it.
 1. Execute `c64_program` with `op: "cross_platform_greeting"`.
-2. Pass `platforms` only when the user wants a subset of the configured backends.
-3. Pass `messageTemplate` only when the user explicitly wants custom text.
-4. On local machines with a graphical session, assume VICE should render in a real visible emulator window by default. Only expect Xvfb or other headless behavior in CI or when no framebuffer/display session exists.
+2. Pass `verify: true` and `captureScreenshot: true` when the user wants confirmation: a single-backend VICE request otherwise takes the no-probe fast path (`fastPath: "visible_vice_no_probe"`, used when `VICE_VISIBLE` is not `0`, `false` or `no`, `FORCE_XVFB` is not `1`, `true` or `yes` and the call has none of the keys `verify`, `captureScreenshot` and `outputPath`, even with a false value; the configuration key `visible` and a missing display are not considered) and returns no text match or screenshot. On every other path `verify` and `captureScreenshot` default to true, so a greeting on `c64u` also writes an output directory and starts a video stream when none runs; read-only mode refuses `cross_platform_greeting` altogether, because it is a write operation; `verify: false` with `captureScreenshot: false` avoids that. The greeting is a direct screen write, not a BASIC program. <!-- A:MEM-047 -->
+3. Without `platforms` the greeting runs on every configured backend (not only the active one) and switches backends between them; pass `platforms` when the user wants a subset or pins one backend.
+4. Pass `messageTemplate` only when the user explicitly wants custom text.
+5. On local machines with a graphical session, assume VICE renders in a real visible emulator window by default (`VICE_VISIBLE` defaults to true). VICE runs under Xvfb only with `VICE_VISIBLE=false`, `visible: false` in the `vice` profile, `FORCE_XVFB=1` (the launcher accepts only the exact value `1`; `true` and `yes` switch off the greeting fast path but do not move VICE to Xvfb) or when no graphical session is detected. Precedence: `FORCE_XVFB=1` wins over everything else (also over `DISABLE_XVFB=1`); `DISABLE_XVFB=1` removes only the Xvfb launch for `visible: false` and for a missing graphical session; `VICE_VISIBLE` in the environment overrides `visible` in the profile (`VICE_VISIBLE=true` makes a profile `visible: false` visible); `VICE_HEADLESS=1` bypasses this choice. <!-- A:TOOL-099 -->
 
 ## Validation
 
 1. Trust the workflow's structured verification first.
-2. Summarize the reported text match results and screenshot paths.
+2. Summarize the reported text match results and screenshot paths, if the call returned any.
 3. Fall back to `.github/skills/basic-program/SKILL.md` only when the user needs custom program flow beyond a simple greeting, not merely because they want to see VICE render live.
 
 ## Safety
