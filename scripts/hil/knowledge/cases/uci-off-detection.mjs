@@ -16,7 +16,17 @@ n${base}: dey
  dec $fd
  bne h${base}`;
 
-const program = `${BASIC_STUB}
+// The PRG unlock sequence of UCI-067. On the u2 target the C64 is the core of the C64U that holds the U2, so these
+// writes unlock the C64U's own command interface although its Cartridge Preference is External: from then on the C64U
+// answers at $DF1C-$DF1F next to the U2 (GET_HWINFO 0 "C64 Ultimate"; DOS paths, sockets and HTTP slots of the C64U)
+// until the rig is left, also across a REST machine:reset of the U2 (2026-12-04). The case therefore does not write
+// it on u2, where UCI-067 is not applicable.
+const UNLOCK = ` lda #$ab
+ sta $d038
+ lda #$cd
+ sta $d036
+`;
+const program = (unlock) => `${BASIC_STUB}
 start: sei
  lda #$7f
  sta $dd0d
@@ -60,11 +70,7 @@ smp: lda $df1b
  inx
  bne smp
 ${HIST("c0")}
- lda #$ab
- sta $d038
- lda #$cd
- sta $d036
- ldx #0
+${unlock ? UNLOCK : ""} ldx #0
  ldy #0
 ul: dex
  bne ul
@@ -105,7 +111,8 @@ export default {
       ctx.observe("info", { product: info.product, firmware: info.firmware_version, core: info.core_version, fpga: info.fpga_version });
       await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Disabled");
     }
-    await ctx.runPrg(program);
+    const unlock = ctx.target !== "u2";
+    await ctx.runPrg(program(unlock));
     await ctx.waitByte(0xc7ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 40000 });
     const m = await ctx.readmem(0xc000, 0x700);
     ctx.artifact("uci-off.bin", m);
@@ -113,7 +120,8 @@ export default {
     const h = (b) => `$${b.toString(16).toUpperCase().padStart(2, "0")}`;
     ctx.observe("df1dHistogram4096", before);
     ctx.observe("registersUciOff", { df1b: h(m[0x200]), df1c: h(m[0x201]), df1e: h(m[0x202]), df1f: h(m[0x203]) });
-    ctx.observe("afterUnlock", { df1dAfter0_3s: h(m[0x210]), df1dAfter0_6s: h(m[0x211]), histogram: after });
+    if (unlock) ctx.observe("afterUnlock", { df1dAfter0_3s: h(m[0x210]), df1dAfter0_6s: h(m[0x211]), histogram: after });
+    else ctx.observe("afterUnlock", "not run on u2: the unlock writes would unlock the command interface of the C64U that holds the U2");
     const settingAfter = ctx.hw ? await ctx.configGet("C64 and Cartridge Settings", "Command Interface") : undefined;
     if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", settingAfter);
     ctx.expect("df1dHistogram4096", "no $C9 or $49 (UCI-063: open bus when off)");
@@ -131,7 +139,7 @@ export default {
       ctx.check("C64U: the Command Interface setting still reads Disabled after the unlock", settingAfter === "Disabled", JSON.stringify(settingAfter), "UCI-067");
     }
     else if (ctx.target === "u64") ctx.check("U64: the PRG unlock has no effect", !after.$C9 && !after.$49, JSON.stringify(after), "UCI-067");
-    else if (ctx.target === "u2") ctx.notApplicable(["UCI-063b", "UCI-067"], "stated for the C64U, the U64 and VICE; the U2 reads are recorded (df1bDf1cValues256, afterUnlock: the unlock writes reach the C64U core, whose own I/O is switched off)");
+    else if (ctx.target === "u2") ctx.notApplicable(["UCI-063b", "UCI-067"], "stated for the C64U, the U64 and VICE; the U2 reads are recorded (df1bDf1cValues256); the unlock is not written on u2, because it would unlock the C64U's own command interface");
     else ctx.notApplicable(["UCI-062", "UCI-063", "UCI-067"], "Ultimate command interface; VICE has none (the VICE reads are recorded)");
   },
 };

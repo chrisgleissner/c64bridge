@@ -15,6 +15,22 @@ const TICK = 6.25e6;
 const configs = [];
 for (const bits of [8, 16]) for (const div of DIVIDERS) configs.push({ bits, div, n: Math.round((0.5 * TICK) / (div + 2)) });
 
+// Wait for 50 frames (raster line 0 once per frame, about 1 s) before the sampler is used. A run_prg start goes through
+// the boot cartridge; once the program runs, the firmware polls every 10 ms until that cartridge is off and then restores
+// the cartridge settings (1541ultimate C64_Subsys::restoreCart -> set_cartridge -> set_emulation_flags), which writes
+// C64_SAMPLER_ENABLE = 0 and then 1 again. While that happens $DF20 reads $FF and a playing voice stops. On the U2+L
+// (3.15a bc1e47f85) this fell into the first 8-bit measurements in 8 of 12 runs on 2026-12-04, about 15 ms after the
+// start; with the detection loop below alone the case passed only when it fell into that loop.
+const FRAMES_50 = ` ldx #50
+fw1: lda $d012
+ bne fw1
+ lda $d011
+ bmi fw1
+fw2: lda $d012
+ beq fw2
+ dex
+ bne fw1`;
+
 const program = () => `${BASIC_STUB}
 res = $c000
 ptr = $fb
@@ -22,6 +38,7 @@ tix = $fd
 cnt = $fe
 pre = $fa
 start: sei
+${FRAMES_50}
  lda #$7f
  sta $dd0d
  lda $dd0d

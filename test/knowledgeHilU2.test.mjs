@@ -190,3 +190,34 @@ test("u2 runner: a case applies to u2 only when it lists u2 and needs nothing th
     await assert.rejects(loadCases(dirs[1]), /needs unknown features machine:inptu/);
   } finally { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+/** The PRG source that a case passes to its first ctx.runPrg on `target`; the case stops there. */
+async function firstProgram(name, target) {
+  const c = (await loadCases()).get(name);
+  const stop = new Error("stop after the first program");
+  let src;
+  const ctx = {
+    target, hw: target !== "vice", info: target === "u2" ? U2_INFO : C64U_INFO,
+    rest: async () => ({ status: 200, json: target === "u2" ? U2_INFO : C64U_INFO }),
+    configSet: async () => {}, configGet: async () => "Enabled", observe() {}, expect() {}, check() {}, notApplicable() {},
+    runPrg: async (s) => { src = s; throw stop; },
+  };
+  await assert.rejects(c.run(ctx), (e) => e === stop);
+  return src;
+}
+
+test("u2 cases: uci-off-detection does not write the PRG unlock that would unlock the C64U's own command interface", async () => {
+  // In the rig the C64 is the C64U's core; $D038=$AB, $D036=$CD unlocked the C64U's interface next to the U2's
+  // (GET_HWINFO 0 then answered "C64 Ultimate", and later UCI cases failed). Other targets keep the unlock (UCI-067).
+  assert.doesNotMatch(await firstProgram("uci-off-detection", "u2"), /sta \$d03[68]/);
+  for (const target of ["c64u", "u64"]) assert.match(await firstProgram("uci-off-detection", target), /lda #\$ab\n sta \$d038\n lda #\$cd\n sta \$d036/);
+});
+
+test("u2 cases: sampler-period waits 50 frames before its first sampler access", async () => {
+  // The firmware restores the cartridge settings about 10-20 ms after a run_prg start and switches the sampler mapping
+  // off and on (C64_Subsys::restoreCart); a measurement in that window read $DF20 = $FF.
+  const src = await firstProgram("sampler-period", "u2");
+  const body = src.slice(src.indexOf("start: sei"));
+  const wait = body.indexOf(" ldx #50\nfw1: lda $d012");
+  assert.ok(wait > 0 && wait < body.search(/\$df[0-9a-f]{2}/), "the 50-frame wait comes before the first $DFxx access");
+});
