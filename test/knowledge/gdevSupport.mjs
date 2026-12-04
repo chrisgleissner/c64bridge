@@ -97,14 +97,20 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
     const vice = viceAvailability();
     if (!vice.ok) throw new Error(`VICE is not available: ${vice.reason}`);
     const launch = viceCommand(vice, viceArgs);
-    const child = spawn(launch.command, launch.args, { stdio: ["ignore", "ignore", "ignore"], detached: true, env: launch.env });
+    const child = spawn(launch.command, launch.args, { stdio: ["ignore", "pipe", "pipe"], detached: true, env: launch.env });
+    // A VICE that exits early (crash, refused argument, missing ROM) ends both waits at once and its output names the cause.
+    let exited = null, output = "";
+    const keep = (d) => { output = (output + d).slice(-3000); };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    child.on("exit", (code, signal) => { exited = { code, signal }; });
     const killGroup = () => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ } };
     // The lock can be held by another run for a long time: the time limit starts when VICE has begun.
     const lockDeadline = Date.now() + 20 * 60 * 1000;
-    while (!fs.existsSync(path.join(dir, "started.bin")) && Date.now() < lockDeadline) await new Promise((r) => setTimeout(r, 200));
+    while (!exited && !fs.existsSync(path.join(dir, "started.bin")) && Date.now() < lockDeadline) await new Promise((r) => setTimeout(r, 200));
     const deadline = Date.now() + timeoutMs;
     let result = null;
-    while (Date.now() < deadline && !result) {
+    while (Date.now() < deadline && !result && !exited) {
       if (fs.existsSync(marker)) {
         // VICE saves one byte more than `length` (the end address is inclusive).
         const reads = outs.map((f) => new Uint8Array(fs.readFileSync(f)));
@@ -113,7 +119,8 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
       if (!result) await new Promise((r) => setTimeout(r, 100));
     }
     killGroup();
-    if (!result) throw new Error("VICE did not reach the done label within the time limit");
+    if (!result && exited) throw new Error(`VICE exited (code ${exited.code}, signal ${exited.signal}) before the done label; args ${viceArgs.join(" ")}; output: ${output.trim().slice(-1500)}`);
+    if (!result) throw new Error(`VICE did not reach the done label within the time limit; output: ${output.trim().slice(-1500)}`);
     return result;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
