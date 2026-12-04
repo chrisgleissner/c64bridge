@@ -1838,6 +1838,11 @@ function printStatus(s) {
   list("Inventory rows pending review", s.pendingInventory);
 }
 
+/** Contents of `file` at revision `rev`; `git show` output is not limited to execFileSync's default 1 MiB buffer. */
+export function readGitFile(rev, file, cwd = REPO) {
+  return execFileSync("git", ["show", `${rev}:${file}`], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 << 20 });
+}
+
 export async function main(argv) {
   const [cmd, ...args] = argv;
   if (cmd === "fixtures") return cmdFixtures(args);
@@ -1846,7 +1851,7 @@ export async function main(argv) {
     const base = bi >= 0 ? args[bi + 1] : "origin/main";
     const parse = (t) => t.split("\n").filter(Boolean).map((l) => JSON.parse(l));
     let baseText;
-    try { baseText = execFileSync("git", ["show", `${base}:evidence/ledger.jsonl`], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
+    try { baseText = readGitFile(base, "evidence/ledger.jsonl"); }
     catch (e) { console.error(`cannot read evidence/ledger.jsonl at ${base}: ${String(e.stderr ?? e.message).trim()}`); return 1; }
     const headRows = parse(rd("evidence/ledger.jsonl"));
     const errs = ledgerAppendOnly(parse(baseText), headRows);
