@@ -271,4 +271,15 @@ export function gateRom(t, relative = "C64/kernal-901227-03.bin") {
   return null;
 }
 
+/**
+ * For a test of the CI VICE step that needs a host tool, file or source besides the emulator: skips `t` with the reason,
+ * except under KNOWLEDGE_VICE=1, where it throws, so CI fails instead of counting a skipped test as protection (review
+ * cycle 3, M1). Use `return skipOrFail(t, reason)` in place of a bare `t.skip(reason)`. Returns null.
+ */
+export function skipOrFail(t, reason) {
+  if (knowledgeVicePolicy() === "require") throw new Error(`KNOWLEDGE_VICE=1 but ${reason}`);
+  t.skip(reason);
+  return null;
+}
+
 export const repoRoot = root;

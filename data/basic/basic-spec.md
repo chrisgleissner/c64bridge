@@ -64,7 +64,7 @@ The first two bytes encode the name and type; the remaining five bytes store the
 - Letters A–Z, digits 0–9; must start with a letter.
 - Case-insensitive; stored uppercase.
 - The type suffix distinguishes variants (`A`, `A%`, `A$`).
-- `ST`, `TI` and `TI$` are reserved. A name that contains a keyword (for example `TOTAL`, which contains `TO`) gives `?SYNTAX ERROR`. <!-- A:BAS-011 -->
+- `ST`, `TI` and `TI$` are reserved. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but a name that starts with or contains `REM`, `DATA`, `LET`, `END`, `RUN` or `NEW` is executed or hidden without an error; avoid keyword substrings. <!-- A:BAS-011 -->
 - When typed at the keyboard, a name can be as long as the 80-character line allows.
 
 **Example collision:**
@@ -361,7 +361,7 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 | `ST` | I/O status byte | Serial bus: bit 6 = end of file, bit 7 = device not present; other devices use other bits | <!-- A:BAS-020 -->
 | `TI` | System tick counter | 1/60 s resolution (about 60 ticks per second) | <!-- A:BAS-020 A:KRN-001 -->
 | `TI$` | Time string | "hhmmss" | <!-- A:BAS-020 -->
-| `FRE(0)` | Free memory in bytes, as a signed 16-bit value (negative above 32767; add 65536) | 0–38911 | <!-- A:BAS-019 -->
+| `FRE(0)` | Free memory in bytes, as a signed 16-bit value (negative above 32767; add 65536) | 0–38909 at power-up (the banner shows 38911) | <!-- A:BAS-019 -->
 | `TRUE` | −1 ($FFFF) | Result of a true comparison (no keyword) | <!-- A:BAS-021 -->
 | `FALSE` | 0 | Result of a false comparison (no keyword) | <!-- A:BAS-021 -->
 
@@ -375,7 +375,7 @@ Abbreviations are a property of keyboard input (typed into the screen editor, su
 - Array redefinition → `?REDIM'D ARRAY ERROR`. <!-- A:BAS-012 -->
 - Division by zero → `?DIVISION BY ZERO ERROR`. <!-- A:BAS-016 -->
 - Out of memory → `?OUT OF MEMORY ERROR`; a string longer than 255 characters → `?STRING TOO LONG ERROR`. <!-- A:BAS-009 A:BAS-016 -->
-- A keyword inside a variable name → `?SYNTAX ERROR`. <!-- A:BAS-011 -->
+- A keyword inside a variable name is tokenized: usually `?SYNTAX ERROR`, but `REM`, `DATA`, `LET`, `END`, `RUN` or `NEW` inside a name is executed without an error. <!-- A:BAS-011 -->
 
 ---
 
@@ -393,7 +393,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 
 - Only first two name letters count—use short names.
 - Define scalars before arrays; new scalars shift arrays by 7 B each.
-- Floats faster than integers; mixed arithmetic incurs conversion.
+- Floats are faster than integers; mixed arithmetic incurs conversion. Integer arrays are for saving memory (2 bytes per element instead of 5), not for speed.
 - `FRE(0)` scans all variables—use sparingly.
 - Use 0 and −1 for Boolean logic.
 
@@ -414,7 +414,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 - Heap grows downward; garbage collection runs when it is exhausted and on `FRE()`.
 - Avoid `A$=A$+B$` in loops; prefer `PRINT A$;B$`.
 - BASIC V2 has no `MID$(A$,p,n)=...` assignment (that is BASIC 4 and 7); to change part of a string, build a new string with `LEFT$`, `MID$` and `RIGHT$`. <!-- A:BAS-064 -->
-- Use `CLR` to reclaim heap; `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
+- `CLR` deletes every variable and array, closes files and resets the stack and the `DATA` pointer; use it only at the start of a program or before reserving memory. `LEFT$/RIGHT$/MID$` create new descriptors—use sparingly.
 
 ### 10.6 Control Flow
 
@@ -436,7 +436,7 @@ C64 BASIC V2 is fully interpreted and float-based. Optimise by reducing parsing,
 - Each scalar = 7 B; an array stores a header of 5 + 2 bytes per dimension followed by its elements. <!-- A:BAS-013 -->
 - Pack short related statements on one line.
 - Write keywords in full. Abbreviations save characters only when typed at the keyboard (see section 7); `upload_run_basic` expands only `?` and has no 80-character limit. <!-- A:BAS-063 -->
-- Call `CLR` to drop unused variables.
+- `CLR` deletes every variable and array; it cannot drop only unused ones.
 
 ### 10.9 Summary
 
@@ -467,7 +467,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 
 - Redraw only modified cells; update deltas, not full screen.
 - For static backgrounds, draw once, then update moving parts.
-- To clear screen, loop over $0400/$D800 ranges.
+- Clear the screen with `PRINT CHR$(147)` once; loop over a memory range only for a sub-area that must be cleared without moving the cursor.
 
 ### 11.3 Delta Updates
 
@@ -523,7 +523,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 
 ### 11.8 Memory & Performance
 
-- Use integer arrays for coordinates/counters.  
+- Use integer arrays for coordinates/counters to save memory (2 bytes per element instead of 5); arithmetic on integers is not faster.  
 - Variable lookup is a linear search of the variable table, so variables created first are found fastest.
 - Avoid `PRINT` during play; write HUD directly to screen RAM.  
 - For scrolling, shift indices or viewport pointers instead of copying memory.  
@@ -550,4 +550,4 @@ Result: smooth, responsive gameplay within BASIC’s limits.
 ### 11.11 Bundled Examples
 
 `data/basic/examples/audio/*.bas` use register values for the PAL clock (985248 Hz; NTSC plays about 4 % higher): frequency = value * 985248 / 2^24, low byte at `$D400` (54272) and high byte at `$D401` (54273). <!-- A:BAS-065 -->
-`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 24 rows, so the screen does not scroll. <!-- A:BAS-066 -->
+`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 23 rows. The carriage return after `PRINT CHR$(147)` leaves the cursor on row 1, so the 23 star rows end on row 23 and the cursor stays on the screen without scrolling. <!-- A:BAS-066 -->

@@ -433,7 +433,7 @@ export const machineControlModule = defineToolModule({
         { name: "Power off", description: "Shut down", arguments: {} },
       ],
       workflowHints: [
-        "Use when the user explicitly requests power off; remind them to power on manually or via drive controls afterwards.",
+        "Use when the user explicitly requests power off; remind them that power must be restored at the outlet afterwards.",
       ],
       supportedPlatforms: ["c64u", "vice"],
       async execute(args, ctx) {

@@ -42,7 +42,7 @@ CIA-040	unverified	c64		2026-12-03	/PC2 pulse not checked
 CIA-041	source	c64,vice	src:VICE:src/core/ciatimer.h:392-404 ; ref:MAP64:locations 56324-56327	2026-12-03	
 CIA-042	reference	c64	ref:MAP64:location 56335 ; rom:KERNAL-03:$FDDD-$FDF3	2026-12-03	KERNAL timer values: KRN-001
 CIA-043	test	c64,vice,c64u@1.2.1	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56334 ; legacy:2026-12-03@2026-12-03T17:41:59Z ; hil:knowledge/vic-cia-hw	2026-12-03	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
-CIA-044	source	c64,vice	src:VICE:src/core/ciacore.c:1222-1228	2026-12-03	reads return the running counter; no latch exists in the emulation
+CIA-044	source	vice	src:VICE:src/core/ciacore.c:1222-1228	2026-12-03	reads return the running counter; no latch exists in the emulation
 CIA-045	reference	c64	ref:MAP64:location 56335 ; rom:KERNAL-03:$FDDD-$FDF3 ; rom:KERNAL-03:$ED94 ; rom:KERNAL-03:$EE22	2026-12-03	KERNAL timer values: KRN-001; IEC use of CIA1 Timer B (sta $DC07 at $ED94 and $EE22) read from ROM bytes, not tested
 CIA-046	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
 CIA-047	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	

@@ -116,7 +116,7 @@ Results on VICE 3.10 (`x64sc`), PAL and NTSC: all pass. Changes checked to make 
 | `irq_b` zone 2 load | 489 | 488 | 129.5 / 129.2 | line 136 (first zone 2 Y) | 6.5 / 6.8 lines | <!-- A:GDEV-678 -->
 | `irq_b` with music | 2,462 | 2,462 | 160.8 / 159.6 | line 251 (`irq_c`) | 90 / 91 lines | <!-- A:GDEV-678 -->
 | `irq_c` | 566 | 566 | 260.7 / 260.4 | line 30 of the next frame | 81 / 33 lines | <!-- A:GDEV-678 -->
-| main loop to `zones_done` (`build_zones`) | 865 | 865 | 274.4 / 273.7 | line 30 of the next frame | 68 / 19 lines | <!-- A:GDEV-678 -->
+| main loop to `zones_done` (`build_zones`) | 865 | 865 | 274.4 / 10.7 of the next frame (273.7 counted from the start of the frame with `irq_c`) | line 30 of the next frame | 68 / 19 lines | <!-- A:GDEV-678 -->
 | main loop to `logic_done` | 1,717 | 1,717 | | next `irq_c` | | <!-- A:GDEV-678 -->
 | main loop, frame with a shift part (wall time with `irq_a` and `irq_b`) | 9,951 | 12,845 | | next `irq_c` | about 9,100 / 3,600 cycles | <!-- A:GDEV-678 -->
 
@@ -127,4 +127,4 @@ The music player's worst case measured by SIDWave is 2,258 cycles per call; its 
 - The tightest deadline is the zone 2 load (about 6.5 lines). <!-- A:GDEV-680 -->
 - A zone with more than 8 objects drops the lowest-numbered ones for that frame. <!-- A:GDEV-681 -->
 - The sprites show the input one frame after the game state (see Frame loop).
-- Scenarios pass on VICE. Exact-mode runs on the U64 are pending. <!-- A:GDEV-682 -->
+- Scenario runs are not verified in this audit; exact-mode runs on the U64 are pending. <!-- A:GDEV-682 -->

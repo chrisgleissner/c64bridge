@@ -57,7 +57,7 @@ Recommended C64 Bridge entry points:
 - `0x62 Stopped` and `0x63 Resumed` carry the PC as `u16`. <!-- A:MON-025 -->
 - Closing the connection leaves the monitor and lets the CPU run. <!-- A:MON-026 -->
 - Only one client is served at a time. A second TCP connection is accepted by the operating system but receives nothing until the first client has disconnected. <!-- A:MON-027 -->
-- Keyboard text fed while the CPU is stopped is typed only after the CPU runs again. <!-- A:MON-028 -->
+- Keyboard text fed while the CPU is stopped is typed only after the CPU runs again; `kbdbuf_feed` writes the first 10 characters into the KERNAL keyboard buffer ($0277, count at $C6) at once, the rest follows at the next frames, and nothing is written before the KERNAL has run its start-up cycles. <!-- A:MON-028 -->
 
 ### x64sc 3.10 register and bank IDs
 
@@ -905,7 +905,7 @@ C64 Bridge mapping: <!-- A:MON-046 -->
 
 Loads a program and, when `RL` is set, runs it. The monitor exits so that the autostart can proceed.
 
-VICE power-cycles the machine before it loads, with `RL` 0 as well as with `RL` 1, so RAM is cleared. A disk image is attached to drive 8, whatever drive the caller has in mind, and the first program is loaded. When the image does not work in the current drive type, VICE also changes the resource `Drive8Type` (autostart.c:1792-1815); the change stays after the autostart. <!-- A:MON-140 -->
+VICE power-cycles the machine before it loads, with `RL` 0 as well as with `RL` 1, so RAM gets the power-up pattern (blocks of $FF and $00), not zeros. A disk image is attached to drive 8, whatever drive the caller has in mind, and the first program is loaded. When the image does not work in the current drive type, VICE also changes the resource `Drive8Type` (autostart.c:1792-1815); the change stays after the autostart. <!-- A:MON-140 -->
 
 ```text
 cmd: RL:u8 | FI:u16 | FL:u8 | FN:str[FL]

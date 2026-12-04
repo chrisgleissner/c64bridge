@@ -411,6 +411,10 @@ export function renderResourcesSection(): string[] {
     `\`${resource.uri}\``,
     escapeCell(resource.metadata.summary || resource.description),
   ]);
+  rows.unshift([
+    "`c64://platform/status`",
+    "Active backend, configured backends, access mode and which tools and operations each backend supports.",
+  ]);
 
   return [
     "### Resources",
@@ -451,7 +455,7 @@ export function renderSummarySection(): string[] {
   const promptCount = prompts.length;
 
   return [
-    `This MCP server exposes **${toolCount} tools**, **${resourceCount} resources**, and **${promptCount} prompts** for controlling your Commodore 64.`,
+    `This MCP server exposes **${toolCount} tools**, **${resourceCount + 1} resources** (plus one \`c64://skills/<name>\` resource per skill), and **${promptCount} prompts** for controlling your Commodore 64.`,
     "",
   ];
 }

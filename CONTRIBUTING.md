@@ -101,7 +101,7 @@ tools; new work keeps it that way.
   enum entry and properties no other operation uses), and the whole listing
   stays below 96,000 bytes. A tool's remainder (shared properties, tool
   description, annotations, `_meta`) may grow by at most 450 bytes over its
-  baseline. `mcpServerToolsSuite.mjs` enforces this against
+  baseline; a new tool's remainder is limited to 900 bytes. `mcpServerToolsSuite.mjs` enforces this against
   `test/fixtures/tools-list-operation-bytes.json`; shorten a description
   instead of editing that file. After `npm run build`,
   `node scripts/update-tools-list-baseline.mjs` records new operations and tools
@@ -132,7 +132,8 @@ tools; new work keeps it that way.
   - `write`: changes machine or emulator state that a reset undoes, or writes <!-- A:TOOL-873 -->
     a host file
   - `destructive`: survives a reset or interrupts availability, for example <!-- A:TOOL-874 -->
-    power off, power cycle, reboot, flash save or reset, disk image creation,
+    power off, power cycle, reboot, flash save, load or reset, drive ROM load,
+    disk image creation,
     debug register writes, or files written to device storage
 - **Safe defaults over settings.** Don't add an environment variable where a
   parameter or a safe default works. Replace existing files only with
@@ -239,7 +240,9 @@ The automated suite needs no hardware:
 - **U2-family cartridges (Ultimate-II, II+, II+L):** the same mock, with the <!-- A:TOOL-884 -->
   client in the `u2` profile (`C64_MODE=u2`), which leaves out what the
   cartridge firmware lacks: `machine:input`, debug registers, power-off and <!-- A:TOOL-007 -->
-  streaming.
+  streaming. The mock answers HTTP 501 for those routes. Its `u2-3.15a`
+  fixture is modelled from the 3.15a source, not recorded from a cartridge,
+  and the fidelity test checks only values from a real Ultimate 64.
 - **VICE:** `src/vice/mockServer.ts` simulates the Binary Monitor protocol. The <!-- A:TOOL-885 -->
   VICE legs also run against a real VICE
   (`./build test --platform vice --target device`).
@@ -381,7 +384,12 @@ evidence. The rules are in
   `knowledge-vice` job in `.github/workflows/build-and-test.yaml`, which runs
   in an image built from the `Dockerfile` of the same commit;
   `knowledge:check` reads that list. A test protects an ID only through its
-  title or the first argument of `knowledgeTest`, not through a comment.
+  title or the first argument of `knowledgeTest`. A comment protects nothing,
+  with one exception: in a table of rows that a `knowledgeTest` loop iterates,
+  the `A:` token in the comment of a row counts when that row's code holds the
+  quoted ID. A skipped, todo or commented-out test protects nothing; in these
+  files, use `skipOrFail` (`test/helpers/knowledgeVice.mjs`) instead of a bare
+  `t.skip`, so that CI fails when a tool is missing.
 - A change to hardware-facing code, a mock or a firmware assumption runs
   `npm run knowledge:trace -- <ID>` for the affected assertions and updates
   the documents and evidence it invalidates. Don't change a document or a mock
@@ -390,7 +398,11 @@ evidence. The rules are in
   unverified assertions, stale hardware evidence (`--device <host>` compares
   the device's product, firmware, build commit, core and FPGA version with
   the evidence recorded for that product only), rows with `legacy:` evidence
-  of any method, and assertions without a test that CI runs.
+  of any method, assertions without a test that CI runs, and targets that a
+  row infers rather than observes.
+- No public source builds the C64U firmware. A `source` or `test` row covers
+  `c64u` only with a C64U observation (a ledger row, `issue:<n>@c64u`, the
+  checked label) or with the note "c64u inferred from <basis>, not measured".
 - Historical records (disposition `historical` in
   `doc/knowledge/inventory.tsv`) are not indexed for RAG and not packaged;
   `knowledge:check` compares the inventory `served` column with the RAG index

@@ -39,28 +39,28 @@ DRV-032	unverified	any		2026-12-03	save-with-replace defect reported, not reprod
 DRV-033	unverified	any		2026-12-03	command not exercised in this audit
 DRV-034	source	any	src:SD2IEC:src/doscmd.c:1401-1420	2026-12-03	sd2iec parses the channel as byte & $0F; 1541 DOS ROM not checked; the document says so
 DRV-035	test	any		2026-12-03	status line format and texts observed on the 1541 ROM in VICE; only I0, UI0, S0 (and error cases of R0 and C0 on missing files) were run; the other commands are marked "not verified" in the document
-DRV-036	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-037	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-038	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-039	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-040	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-041	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-042	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-043	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-044	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-045	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-046	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-047	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-048	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-049	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-050	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-051	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-052	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-053	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-054	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-055	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-056	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
-DRV-057	test	c64,u64,c64u	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-036	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-037	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-038	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-039	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-040	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-041	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-042	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-043	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-044	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-045	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-046	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-047	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-048	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-049	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-050	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-051	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-052	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-053	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-054	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-055	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-056	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
+DRV-057	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
 DRV-058	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$FFF3	2026-12-03	names and addresses of the jump table; KRN domain document data/kernal/rom-routines.md owns the same facts
 DRV-059	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$FFF3	2026-12-03	names and addresses of the jump table; KRN domain document data/kernal/rom-routines.md owns the same facts
 DRV-060	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$FFF3	2026-12-03	names and addresses of the jump table; KRN domain document data/kernal/rom-routines.md owns the same facts
@@ -70,7 +70,7 @@ DRV-063	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$F
 DRV-064	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$FFF3	2026-12-03	names and addresses of the jump table; KRN domain document data/kernal/rom-routines.md owns the same facts
 DRV-065	rom	c64	rom:KERNAL-03:$FDF9-$FE06 ; rom:KERNAL-03:$F5DD-$F63F ; rom:KERNAL-03:$FCD1-$FCDA	2026-12-03	SETNAM/SETLFS register use; SAVE end address is exclusive (loop stops when the pointer reaches it)
 DRV-066	test	any	calc:DRV-089	2026-12-03	
-DRV-067	test	any	calc:DRV-089	2026-12-03	
+DRV-067	unverified	any		2026-12-04	349696 = 2 x 174848 assumes the same zones on side 2 (DRV-073, unverified); 1571 DOS ROM not read
 DRV-068	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-069	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-070	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)

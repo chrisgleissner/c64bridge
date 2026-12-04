@@ -205,7 +205,8 @@ function uniquePresetBackends(backends: readonly PresetBackend[]): PresetBackend
   return backends.filter((backend, index) => backends.indexOf(backend) === index);
 }
 
-function resolveMusicPreset(preset?: string): ResolvedMusicPreset {
+/** Exported for the knowledge tests. */
+export function resolveMusicPreset(preset?: string): ResolvedMusicPreset {
   const requestedKey = preset?.trim().toLowerCase() || "chiptune_drive";
   const normalizedKey = requestedKey === LEGACY_PRESET_ALIAS ? "fuer_elise" : requestedKey;
   const example = EXAMPLE_PRESETS.get(normalizedKey);

@@ -1,4 +1,4 @@
-# SFX preset: pickup. Two rising triangle notes. About 12 play calls.
+# SFX preset: pickup. Two rising triangle notes. About 13 play calls.
 effects:
   pickup:
     priority: 6

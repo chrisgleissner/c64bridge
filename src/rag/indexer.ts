@@ -85,6 +85,25 @@ function isCuratedDataDoc(file: string): boolean {
   return ![...DATA_DOC_EXCLUDE_DIRS].some((dir) => relative === dir || relative.startsWith(`${dir}/`));
 }
 
+/**
+ * Whether the default index build (buildAllIndexes without docFiles and without RAG_DOC_FILES) includes the Markdown
+ * file `file` (absolute, or relative to the asset root): doc/** except plans and reviews, curated data/** documents,
+ * Markdown in data/assembly/examples, the bootstrap and chat context files and the .github/prompts/*.prompt.md files, minus developer-only and historical files.
+ * knowledge:check compares this selection with the committed index, so a new document that the index lacks is found.
+ */
+export function isIndexedMarkdownFile(file: string): boolean {
+  const absolute = path.resolve(ASSET_ROOT, file);
+  if (path.extname(absolute).toLowerCase() !== ".md" || isDeveloperOnlyFile(absolute)) return false;
+  const inDoc = toPosixRelative(DOC_ROOT, absolute);
+  if (!inDoc.startsWith("..") && !path.isAbsolute(inDoc)) return !shouldExcludeDocFile(absolute);
+  if (isCuratedDataDoc(absolute)) return true;
+  // Example directories are indexed with their source files (ASM_EXTS includes .md).
+  const inAsm = toPosixRelative(ASM_DIR, absolute);
+  if (!inAsm.startsWith("..") && !path.isAbsolute(inAsm)) return true;
+  if (absolute === path.resolve(BOOTSTRAP_PATH) || absolute === path.resolve(CHAT_PATH)) return true;
+  return path.dirname(absolute) === path.resolve(PROMPTS_DIR) && absolute.endsWith(".prompt.md");
+}
+
 function resolveEmbeddingsDir(override?: string): string {
   return path.resolve(override ?? process.env.RAG_EMBEDDINGS_DIR ?? path.join(ASSET_ROOT, "data"));
 }

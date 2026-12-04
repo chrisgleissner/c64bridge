@@ -63,7 +63,7 @@ knowledgeTest(["GDEV-505", "GDEV-506", "GDEV-507", "GDEV-508"], "PAL and NTSC cl
   assert.ok(budgetProblems(architecture.replace("| 985,248 Hz |", "| 985,000 Hz |")).length > 0);
 });
 
-knowledgeTest(["GDEV-509", "GDEV-513"], "25 bad lines in lines $30-$F7 at Y scroll 3, and 112 PAL lines outside the 200 display lines", () => {
+knowledgeTest(["GDEV-049", "GDEV-513"], "25 bad lines in lines $30-$F7 at Y scroll 3, and 112 PAL lines outside the 200 display lines", () => {
   const badLines = [];
   for (let line = 0x30; line <= 0xf7; line += 1) if ((line & 7) === 3) badLines.push(line);
   assert.equal(badLines.length, 25);
@@ -118,7 +118,7 @@ export function benchTableProblems(markdown) {
   return problems;
 }
 
-knowledgeTest(["GDEV-516"], "the MODERN budget table equals the committed raw benchmark data", () => {
+knowledgeTest(["GDEV-516", "GDEV-705"], "the MODERN budget table equals the committed raw benchmark data", () => {
   assert.deepEqual(benchTableProblems(architecture), []);
   assert.equal(rawRow("c64u", 1).join(), rawRow("u64", 1).join(), "the 1 MHz row is the same on both devices");
   // Negative case: one changed digit is reported.

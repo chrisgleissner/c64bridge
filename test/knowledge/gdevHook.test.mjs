@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { skipOrFail64tass } from "./gdevSupport.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
 import { defaultTapeAddress, HOOK_LABELS } from "../../src/testing/scenarioRunnerHardware.js";
@@ -79,7 +80,7 @@ knowledgeTest(["GDEV-579", "GDEV-580", "GDEV-581", "GDEV-582", "GDEV-583", "GDEV
   assert.match(doc, /A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th_halt`/);
   // The same bytes from 64tass.
   const probe = spawnSync("64tass", ["--version"], { encoding: "utf8" });
-  if (probe.error) return t.skip("64tass is not installed (built-in assembler checks passed)");
+  if (probe.error) return skipOrFail64tass(t, "64tass is not installed (built-in assembler checks passed)");
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "gdev-hook-"));
   try {
     fs.writeFileSync(path.join(dir, "h.asm"), `* = $${ORIGIN.toString(16)}\n${include}`);

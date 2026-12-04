@@ -97,7 +97,7 @@ Notes:
 
 - `RSID` requires version 2 to 4, loadAddress 0, playAddress 0 and speed 0. A player must reject a file that differs. <!-- A:FMT-070 -->
 - The load address in the data must not be below `$07E8`. initAddress must not lie in `$A000`–`$BFFF` or `$D000`–`$FFFF`, and must not be below `$07E8`. initAddress must lie inside the load image. <!-- A:FMT-071 -->
-- With the C64 BASIC flag set, initAddress must be 0 and the file starts through its BASIC program. The song number is passed in `$030C`. <!-- A:FMT-072 -->
+- With the C64 BASIC flag set, initAddress must be 0 and the file starts through its BASIC program. The song number minus one is passed in `$030C` (`$00` is song 1). <!-- A:FMT-072 -->
 
 ## Timing and interrupts
 

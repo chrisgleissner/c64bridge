@@ -248,7 +248,7 @@ Graphics mode is selected by the following bits in $d011 and $d016:
 
 ## Sprites
 
-- A sprite has 63 bytes (21 rows of 3 bytes). The pointer table is the last 8 bytes of the video matrix (video matrix base + $3f8; $03f8-$03ff for the default screen at $0400); the pointer value times 64 is the sprite data address inside the VIC bank. <!-- A:VIC-077 -->
+- A sprite has 63 bytes (21 rows of 3 bytes). The pointer table is the last 8 bytes of the video matrix (video matrix base + $3f8; $07f8-$07ff for the default screen at $0400); the pointer value times 64 is the sprite data address inside the VIC bank. <!-- A:VIC-077 -->
 - Each sprite has counters `MC` (6-bit) and `MCBASE` and a Y expansion flip-flop. <!-- A:VIC-078 -->
 - DMA enable: in the DMA check cycles the VIC tests `MxE` and `Y == RASTER[7:0]`; if both are true and DMA is off, DMA is switched on, `MCBASE` is cleared and, when `MxYE` is set, the Y expansion flip-flop is cleared. The check cycles are 55 and 56 on the 6569 and 56 and 57 on the 6567R56A and 6567R8. <!-- A:VIC-079 -->
 - Display start: in the display check cycle `MC` is loaded from `MCBASE`, and the sprite is displayed from this line if DMA is on and Y matches. This is cycle 58 on the 6569 and 6567R56A and cycle 59 on the 6567R8 (VICE cycle table). <!-- A:VIC-080 -->

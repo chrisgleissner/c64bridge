@@ -9,7 +9,7 @@ Use this skill when the user wants the shortest hello-world, greeting, or smoke-
 
 ## Inputs
 
-- Target backends: `vice`, `c64u`, or both.
+- Target backends: `vice`, `c64u`, `u2` or a combination; with `platforms` omitted the greeting runs on every configured backend (`u2` gives no screenshot).
 - Optional greeting text or message template. Treat explicitly requested on-screen text such as `HELLO WORLD` as literal output to preserve.
 
 ## Execution
@@ -27,7 +27,7 @@ Use this skill when the user wants the shortest hello-world, greeting, or smoke-
 ## Validation
 
 1. Trust the workflow's structured verification first.
-2. For local visible VICE runs, treat the emulator window as the primary confirmation and summarize any reported text matches or screenshot artifacts.
+2. For local visible VICE runs (not when no graphical session exists: VICE then runs under Xvfb, the fast path still skips verification, so pass `verify: true`), treat the emulator window as the primary confirmation and summarize any reported text matches or screenshot artifacts.
 3. Fall back to manual `read_screen` checks only when the user asks for explicit verification or the workflow fails.
 
 ## Safety

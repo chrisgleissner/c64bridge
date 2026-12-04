@@ -9,9 +9,9 @@ path	category	served	disposition	note
 .github/prompts/hello-world-session.prompt.md	prompt	packaged	audited	
 .github/prompts/petscii-art-session.prompt.md	prompt	packaged	audited	
 .github/prompts/play-classic-game.prompt.md	prompt	packaged	audited	
-.github/prompts/pr-converge.prompt.md	prompt	resource	audited	
+.github/prompts/pr-converge.prompt.md	prompt	no	audited	
 .github/prompts/sid-music-session.prompt.md	prompt	packaged	audited	
-.github/prompts/steer.prompt.md	prompt	resource	audited	
+.github/prompts/steer.prompt.md	prompt	no	audited	
 .github/skills/assembly-program/SKILL.md	skill	skill-resource	audited	
 .github/skills/basic-program/SKILL.md	skill	skill-resource	audited	
 .github/skills/cross-platform-demo/SKILL.md	skill	skill-resource	audited	
@@ -20,18 +20,18 @@ path	category	served	disposition	note
 .github/skills/graphics-demo/SKILL.md	skill	skill-resource	audited	
 .github/skills/hello-world/SKILL.md	skill	skill-resource	audited	
 .github/skills/memory-debug/SKILL.md	skill	skill-resource	audited	
-.github/skills/pr-converge/SKILL.md	skill	skill-resource	audited	
+.github/skills/pr-converge/SKILL.md	skill	no	audited	
 .github/skills/printer-job/SKILL.md	skill	skill-resource	audited	
 .github/skills/sid-music/SKILL.md	skill	skill-resource	audited	
 .github/skills/software-launch/SKILL.md	skill	skill-resource	audited	
 .github/skills/stream-control/SKILL.md	skill	skill-resource	audited	
 .github/skills/system-control/SKILL.md	skill	skill-resource	audited	
 .trail/learnings/2026-11-21-use-harmonic-sources-for-pitched-ring-christian.md	other	no	historical	dated session learning note, not served
-AGENTS.md	agent-instructions	resource	audited	
+AGENTS.md	agent-instructions	packaged	audited	
 CHANGELOG.md	changelog	no	historical	
-CLAUDE.md	agent-instructions	resource	audited	
+CLAUDE.md	agent-instructions	no	audited	
 CONTRIBUTING.md	contributor-doc	no	audited	
-README.md	user-doc	resource	audited	AUTO-GENERATED regions come from src/tools registry and are checked at their source
+README.md	user-doc	packaged	audited	AUTO-GENERATED regions come from src/tools registry and are checked at their source
 SECURITY.md	user-doc	no	audited	
 data/README.md	knowledge	packaged	audited	
 data/api/basic-api-spec.md	knowledge	packaged	audited	
@@ -83,11 +83,11 @@ data/ultimate/testserver.md	knowledge	packaged	audited
 data/ultimate/uci.md	knowledge	resource	audited	
 data/ultimate/upic.md	knowledge	resource	audited	
 data/vice/vice-binary-monitor-spec.md	knowledge	resource	audited	
-doc/agent-state-spec.md	other	resource	audited	
+doc/agent-state-spec.md	other	no	audited	
 doc/audit/secret-handling.md	review-history	no	historical	
 doc/c64u/c64-rest-api.md	user-doc	packaged	audited	
-doc/developer.md	contributor-doc	resource	audited	
-doc/hardening-behavior.md	user-doc	resource	audited	
+doc/developer.md	contributor-doc	packaged	audited	
+doc/hardening-behavior.md	user-doc	packaged	audited	
 doc/knowledge/README.md	knowledge-rules	no	rules	process rules; no device facts
 doc/knowledge/conventions.md	knowledge-rules	no	rules	process rules; no device facts
 doc/knowledge/sources.md	knowledge-rules	no	rules	source register; hashes checked by tests
@@ -145,7 +145,7 @@ doc/sidwave-1.3-handover.md	other	no	historical	handover for an unmerged 1.3.3 b
 doc/sidwave-ci-rendering.md	contributor-doc	rag	audited	
 doc/sidwave-cookbook.md	user-doc	packaged	audited	
 doc/sidwave-hil.md	contributor-doc	rag	audited	
-doc/troubleshooting-mcp.md	user-doc	resource	audited	
+doc/troubleshooting-mcp.md	user-doc	packaged	audited	
 doc/vice/support-matrix.md	user-doc	packaged	audited	
 doc/vice/vice-binary-monitor-spec.md	user-doc	packaged	audited	
 doc/vice/vice-bm-vs-c64u-rest.md	user-doc	packaged	audited	
@@ -154,7 +154,7 @@ examples/pulse-guard/README.md	example	no	audited
 examples/starfall/README.md	example	resource	audited	
 scripts/hil/README.md	contributor-doc	no	audited	
 scripts/sidwave-spec-mcp.md	other	no	audited	
-video/README.md	video	no	historical	
-video/SCRIPT.md	video	no	historical	
+video/README.md	video	no	rules	overview of the active showcase video generator; no device facts asserted
+video/SCRIPT.md	video	no	rules	tool calls of the active showcase video shots; no device facts asserted
 video/SPEC.md	video	no	rules	specification of the showcase video generator (active); no device facts asserted
-video/web/components/README.md	video	no	historical	
+video/web/components/README.md	video	no	rules	renderer components of the active showcase video generator; no device facts asserted

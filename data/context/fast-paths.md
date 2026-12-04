@@ -4,13 +4,14 @@ Use these routing shortcuts when the user wants a quick visible or audible resul
 
 ## Quick Visible Demo
 
-- Route quick greetings, smoke tests, and visible backend confirmation to `.github/skills/cross-platform-demo/SKILL.md`. <!-- A:MEM-126 -->
+- Route greetings and smoke tests that need more than one backend, a screenshot or verification to `.github/skills/cross-platform-demo/SKILL.md`. <!-- A:MEM-126 -->
 - Use the custom BASIC path only when the user needs logic beyond a simple demo.
 
 ## Ultra-Fast Hello World
 
-- Route trivial hello-world, greeting, and smoke-test requests to `.github/skills/hello-world/SKILL.md`. <!-- A:MEM-116 -->
+- Route a one-line text greeting or smoke test on the active backend, with no screenshot or verification wanted, to `.github/skills/hello-world/SKILL.md`. <!-- A:MEM-116 -->
 - On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). <!-- A:TOOL-099 -->
+- The single-backend VICE greeting skips screenshot and verification only when `VICE_VISIBLE` is not false and `FORCE_XVFB` is not set. The configuration key `visible` and a missing display are not considered there, so in those cases VICE runs under Xvfb without a visible window: pass `verify: true` and `captureScreenshot: true`. <!-- A:MEM-047 -->
 - VICE runs under Xvfb only with `FORCE_XVFB=1`, with `VICE_VISIBLE=false` (or the configuration key `visible` set to false), or when no graphical session is detected; `DISABLE_XVFB=1` suppresses Xvfb in the last two cases, but not with `FORCE_XVFB=1`. <!-- A:TOOL-099 -->
 
 ## Backend-Pinned BASIC Fast Path

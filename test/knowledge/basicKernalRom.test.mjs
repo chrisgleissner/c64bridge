@@ -507,3 +507,86 @@ knowledgeTest(["BAS-058"], "basic/rom-routines.md describes $E0F9 as the KERNAL-
   const broken = doc.replace("| `$E0F9` | 57593 | BASIC KERNAL-error handler", "| `$E0F9` | 57593 | BASIC/KERNAL I/O bridge");
   assert.ok(checkIoWrapperRows(broken, rom).length > 0, "the old bridge wording must fail");
 });
+
+// ---------------- Variable names that contain keywords (BAS-011) ----------------
+// Oracle: the ROM CRUNCH routine ($A5C9-$A5FF) tokenizes at the first keyword found at any position, with no word boundary
+// test, and copies the rest of the line raw after DATA ($83) or REM ($8F). The keyword list is the one extracted from the ROM.
+export function crunchName(text) {
+  const out = [];
+  for (let i = 0; i < text.length; ) {
+    const kw = keywords.find((k) => text.startsWith(k.name, i)); // table order, first match wins
+    if (!kw) { out.push(text[i++]); continue; }
+    out.push(kw.name);
+    i += kw.name.length;
+    if (kw.name === "DATA" || kw.name === "REM") { out.push(`raw:${text.slice(i)}`); break; }
+  }
+  return out;
+}
+/** Names the documents claim: [name, first token]. A statement token at the start means the line runs without a syntax error. */
+const SILENT = [["LETTER", "LET"], ["REMAINING", "REM"], ["DATAX", "DATA"], ["ENDING", "END"], ["RUNNER", "RUN"], ["NEWS", "NEW"]];
+export function checkKeywordNames(pitfalls, spec, rom) {
+  const problems = [];
+  for (const [name, first] of SILENT) {
+    if (crunchName(name)[0] !== first) problems.push(`${name} does not start with ${first} in the ROM keyword table`);
+    if (!pitfalls.includes(`\`${name}`)) problems.push(`pitfalls does not name ${name}`);
+  }
+  for (const [name, kw] of [["TOTAL", "TO"], ["SCORE", "OR"]]) {
+    if (!crunchName(name).includes(kw)) problems.push(`${name} does not contain ${kw}`);
+    if (!pitfalls.includes(`\`${name}\``)) problems.push(`pitfalls does not name ${name}`);
+  }
+  if (!/usually gives `\?SYNTAX ERROR`/.test(spec) || /A name that contains a keyword[^.]*gives `\?SYNTAX ERROR`\. /.test(spec)) problems.push("spec must not claim that every keyword in a name gives ?SYNTAX ERROR");
+  if (rom) {
+    const r = [...rom.subarray(0xa5c9 - 0xa000, 0xa600 - 0xa000)].join();
+    if (!r.includes([0x38, 0xe9, 0x3a, 0xf0, 0x04, 0xc9, 0x49, 0xd0, 0x02, 0x85, 0x0f].join())) problems.push("CRUNCH DATA flag test (SBC #$3A, CMP #$49, STA $0F) not at $A5C9-$A5FF");
+    if (!r.includes([0x38, 0xe9, 0x55, 0xd0].join())) problems.push("CRUNCH REM test (SBC #$55) not at $A5C9-$A5FF");
+  }
+  return problems;
+}
+knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; LET, REM, DATA, END, RUN and NEW inside a name run without an error", async () => {
+  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+  const dir = findRomDir();
+  const rom = dir ? fs.readFileSync(`${dir}/basic-901226-01.bin`) : null;
+  const pitfalls = read(DOCS.pitfalls), spec = read(DOCS.basicSpec);
+  assert.deepEqual(checkKeywordNames(pitfalls, spec, rom), []);
+  assert.deepEqual(crunchName("REMAINING"), ["REM", "raw:AINING"]);
+  // negative cases
+  assert.ok(checkKeywordNames(pitfalls.replace("`ENDING=1`", "`ENDINGS=1`").replaceAll("`ENDING", "`XENDING"), spec, rom).length > 0, "a name the document drops");
+  assert.ok(checkKeywordNames(pitfalls, spec.replace("It usually gives `?SYNTAX ERROR`", "It gives `?SYNTAX ERROR`"), rom).length > 0, "the old blanket claim");
+  assert.ok(crunchName("RUNNING")[0] === "RUN", "RUNNING also starts with RUN");
+  assert.ok(checkKeywordNames(pitfalls.replaceAll("`NEWS", "`SNEW"), spec, rom).length > 0, "a wrong name claim");
+});
+
+// ---------------- OPEN on an absent serial device (BAS-068) ----------------
+// Oracle: KERNAL-03 OPEN ($F3D5) skips the bus when the file name length ($B7) is 0; otherwise it calls LISTEN ($ED0C) and
+// SECOND ($EDB9), then tests ST ($90) and on a negative value jumps to the device-not-present exit ($F707, error 5).
+// BASIC OPEN ($E1BE) = JSR $E219 / JSR $FFC0 / BCS to the BASIC error handler $E0F9, so the program stops.
+export function checkOpenAbsentDevice(text, kernal, basic) {
+  const problems = [];
+  if (!/`OPEN` with a file name on a serial device that is absent ends the program with `\?DEVICE NOT PRESENT ERROR`/.test(text)) problems.push("pitfalls must say that OPEN with a name on an absent device ends the program");
+  if (!/`OPEN` without a file name[^.]*does not touch the serial bus/.test(text)) problems.push("pitfalls must say that OPEN without a name does not touch the bus");
+  if (/test `ST` afterwards/.test(text)) problems.push("pitfalls still advises testing ST after OPEN");
+  if (kernal) {
+    const at = [...kernal.subarray(0xf3d5 - 0xe000, 0xf3d5 - 0xe000 + 33)].join();
+    const want = [0xa5, 0xb9, 0x30, 0xfa, 0xa4, 0xb7, 0xf0, 0xf6, 0xa9, 0x00, 0x85, 0x90, 0xa5, 0xba, 0x20, 0x0c, 0xed, 0xa5, 0xb9, 0x09, 0xf0, 0x20, 0xb9, 0xed, 0xa5, 0x90, 0x10, 0x05, 0x68, 0x68, 0x4c, 0x07, 0xf7].join();
+    if (at !== want) problems.push("KERNAL OPEN serial path at $F3D5 differs from the documented sequence");
+  }
+  if (basic) {
+    const at = [...basic.subarray(0xe1be - 0xe000, 0xe1be - 0xe000 + 9)].join();
+    if (!at.startsWith([0x20, 0x19, 0xe2, 0x20, 0xc0, 0xff, 0xb0].join())) problems.push("BASIC OPEN at $E1BE is not JSR $E219 / JSR $FFC0 / BCS");
+  }
+  return problems;
+}
+knowledgeTest(["BAS-068"], "OPEN with a file name on an absent serial device ends the program; OPEN without a name never touches the bus (ROM bytes)", async () => {
+  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+  const dir = findRomDir();
+  const kernal = dir ? fs.readFileSync(`${dir}/kernal-901227-03.bin`) : null;
+  const basic = dir ? fs.readFileSync(`${dir}/kernal-901227-03.bin`) : null; // $E000-$FFFF holds BASIC OPEN ($E1BE) and the KERNAL
+  const text = read(DOCS.pitfalls);
+  assert.deepEqual(checkOpenAbsentDevice(text, kernal, basic), []);
+  assert.ok(checkOpenAbsentDevice(text.replace("ends the program with", "sets ST and continues with"), kernal, basic).length > 0, "wrong behaviour claim");
+  assert.ok(checkOpenAbsentDevice(`${text}\nOpen the command channel and test \`ST\` afterwards.`, kernal, basic).length > 0, "the old ST advice");
+  if (kernal) {
+    const broken = Buffer.from(kernal); broken[0xf3d5 - 0xe000 + 7] = 0xd0; // BEQ -> BNE on the file-name-length test
+    assert.ok(checkOpenAbsentDevice(text, broken, basic).length > 0, "a changed ROM byte");
+  }
+});

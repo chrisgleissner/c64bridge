@@ -1,30 +1,30 @@
 id	method	targets	evidence	checked	note
-SMP-001	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:110-233 ; src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:19	2026-12-03	
-SMP-002	source	u64,u64e2,c64u,u2	src:1541U:software/io/c64/c64.cc:172	2026-12-03	
-SMP-003	source	u64,u64e2,c64u,u2	src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv.vhd:526 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv_lattice.vhd:615 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_riscv_700a.vhd:244 ; legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; issue:265 ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	present on U64 Elite (firmware reported as 3.15a) and C64U 1.2.1 (HIL 2026-12-03, issue 265)
-SMP-004	source	u64,u64e2,c64u,u2	src:1541U:fpga/cart_slot/vhdl_source/slot_server_v4.vhd:953-957 ; src:1541U:fpga/ip/busses/vhdl_source/slot_to_io_bridge.vhd:61-74	2026-12-03	
-SMP-005	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:90-163	2026-12-03	
-SMP-006	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	
-SMP-007	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	
+SMP-001	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:110-233 ; src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:19	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-002	source	u64,u64e2,c64u,u2	src:1541U:software/io/c64/c64.cc:172	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-003	source	u64,u64e2,c64u,u2	src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv.vhd:526 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv_lattice.vhd:615 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/ultimate_riscv_700a.vhd:244 ; legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; issue:265 ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	present on U64 Elite (firmware reported as 3.15a) and C64U 1.2.1 (HIL 2026-12-03, issue 265); c64u inferred from the 1541U base, not measured
+SMP-004	source	u64,u64e2,c64u,u2	src:1541U:fpga/cart_slot/vhdl_source/slot_server_v4.vhd:953-957 ; src:1541U:fpga/ip/busses/vhdl_source/slot_to_io_bridge.vhd:61-74	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-005	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:90-163	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-006	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-007	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-008	calc	u64,u64e2,c64u,u2	calc:SMP-009,SMP-010	2026-12-03	formula: with the mapping off, p($10 per read) = 34..58 / 65536, about 1 in 1,500 (SMP-010), and never twice in a row (SMP-009, SMP-010); with the mapping on p = 1. One $10 therefore occurs in both states, while two consecutive $10 reads are not seen with the mapping off in 65,536 reads
 SMP-009	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
 SMP-010	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
 SMP-011	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
-SMP-012	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
+SMP-012	design	c64u	issue:242	2026-12-04	recommendation; issue 242 (C64U 1.2.1, reporter) measured that 256 consecutive $10 reads separated mapping on and off; the even-offset IRQ-status check is not measured
 SMP-013	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
-SMP-014	physical	c64u	issue:242	2026-11-30 c64u 1.2.1/1.50	measured by RunStopRestored (issue 242)
+SMP-014	design	c64u	issue:242	2026-12-04	recommendation derived from the open-bus behaviour in issue 242; a constant VIC fetch of $10 was not measured
 SMP-015	unverified	u64,u64e2,c64u,u2	src:1541U:fpga/ip/busses/vhdl_source/slot_to_io_bridge.vhd:35,51	2026-12-03	IRQ line from source; physical candidate
-SMP-016	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:172-198,218-227 ; src:1541U:fpga/io/sampler/vhdl_source/sampler_pkg.vhd:31-34	2026-12-03	
-SMP-017	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	
+SMP-016	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:172-198,218-227 ; src:1541U:fpga/io/sampler/vhdl_source/sampler_pkg.vhd:31-34	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-017	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:81-87	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-018	unverified	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:172-198	2026-12-03	interleave step from source; physical candidate
 SMP-019	unverified	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:145-154	2026-12-03	from source; not run on hardware
-SMP-020	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:33-54	2026-12-03	
-SMP-021	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:229-233 ; src:1541U:software/io/audio/sampler.h:35-42 ; src:1541U:software/io/command_interface/command_intf.cc:130	2026-12-03	
+SMP-020	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:33-54	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-021	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:229-233 ; src:1541U:software/io/audio/sampler.h:35-42 ; src:1541U:software/io/command_interface/command_intf.cc:130	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-022	source	u64,u64e2,u2	git:1541U:0ee71eeb5 ; src:1541U-3.15a:software/io/audio/sampler.h:35-40	2026-12-03	C64U firmware not public; physical candidate
-SMP-023	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:33-54 ; src:1541U:software/io/audio/sampler.h:35-42	2026-12-03	
-SMP-024	source	u64,u64e2,c64u,u2	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:19	2026-12-03	
+SMP-023	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_regs.vhd:33-54 ; src:1541U:software/io/audio/sampler.h:35-42	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-024	source	u64,u64e2,c64u,u2	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:19	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-025	test	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:44-63,110-198 ; legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; issue:265 ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	
-SMP-026	test	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:44-63,110-198	2026-12-03	
+SMP-026	test	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:44-63,110-198	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-027	test	c64u	issue:265 ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; hil:knowledge/sampler-period	2026-12-03	percentages from the documented formula, checked by test
 SMP-028	unverified	u64e2,bridge		2026-12-03	Elite II k = 1/2 from the 100 MHz source comment only
 SMP-029	test	c64u	issue:265 ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; hil:knowledge/sampler-period	2026-12-03	NTSC 1.2.1 and 1.1.0 (issue 265); PAL 1.2.1 2026-12-03 (HIL)
@@ -34,13 +34,13 @@ SMP-032	source	u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:44-63 ; src
 SMP-033	source	u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:44-63 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv_lattice.vhd:583,615	2026-12-03	not verified on hardware
 SMP-034	test	u64	legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; legacy:2026-11-20 ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	the 2026-11-20 values at dividers 141 and 567 are refuted
 SMP-035	unverified	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler2.vhd:163-170	2026-12-03	stop semantics from source
-SMP-036	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:445-446,455-456	2026-12-03	
-SMP-037	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_runners.cc:222-276	2026-12-03	
-SMP-038	test	u64,u64e2,c64u	calc:SMP-025,SMP-029,SMP-031	2026-12-03	
+SMP-036	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:445-446,455-456	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-037	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_runners.cc:222-276	2026-12-03	c64u inferred from the 1541U base, not measured
+SMP-038	test	u64,u64e2,c64u	calc:SMP-025,SMP-029,SMP-031	2026-12-03	c64u inferred, not measured on a C64U
 SMP-039	test	u64,u64e2,c64u	legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	
 SMP-040	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	
-SMP-041	test	u64,u64e2,c64u	calc:SMP-025,SMP-029,SMP-031	2026-12-03	
-SMP-042	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_pkg.vhd:31-34	2026-12-03	
+SMP-041	test	u64,u64e2,c64u	calc:SMP-025,SMP-029,SMP-031	2026-12-03	c64u inferred, not measured on a C64U
+SMP-042	source	u64,u64e2,c64u,u2	src:1541U:fpga/io/sampler/vhdl_source/sampler_pkg.vhd:31-34	2026-12-03	c64u inferred from the 1541U base, not measured
 SMP-043	design	bridge	src:BRIDGE:src/assets/sampler.ts:50-60 ; test:test/gd2UltimateConverters.test.mjs	2026-12-03	
 SMP-044	test	bridge,u64,c64u	legacy:2026-12-03@2026-12-03T12:37:10Z ; legacy:2026-12-03@2026-12-03T12:38:28Z ; hil:knowledge/sampler-period ; legacy:2026-12-03@2026-12-03T12:39:09Z ; legacy:2026-12-03@2026-12-03T12:39:49Z ; legacy:2026-12-03@2026-12-03T12:40:28Z ; issue:265 ; legacy:2026-12-03@2026-12-03T17:05:28Z ; legacy:2026-12-03@2026-12-03T17:06:07Z ; legacy:2026-12-03@2026-12-03T17:06:46Z	2026-12-03	
 SMP-045	design	bridge	test:test/gd2UltimateConverters.test.mjs	2026-12-03	

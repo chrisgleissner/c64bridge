@@ -22,14 +22,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hex = (n, w = 4) => n.toString(16).toUpperCase().padStart(w, "0");
 
 let assemblerModule;
+/**
+ * The server's assembler, always from src/ (never dist/, which can be older than the source): run.mjs records the blob
+ * ids of src/tools/translation/assembler.ts and its imports in every ledger row (review cycle 3, M6).
+ */
 async function assembler() {
   if (assemblerModule) return assemblerModule;
-  const dist = path.join(REPO, "dist/tools/translation/assembler.js");
-  if (fs.existsSync(dist)) assemblerModule = await import(pathToFileURL(dist).href);
-  else {
-    const { tsImport } = await import("tsx/esm/api");
-    assemblerModule = await tsImport(pathToFileURL(path.join(REPO, "src/tools/translation/assembler.ts")).href, import.meta.url);
-  }
+  const { tsImport } = await import("tsx/esm/api");
+  assemblerModule = await tsImport(pathToFileURL(path.join(REPO, "src/tools/translation/assembler.ts")).href, import.meta.url);
   return assemblerModule;
 }
 

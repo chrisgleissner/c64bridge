@@ -1,4 +1,4 @@
-# SFX preset: jump. A pulse tone that glides upward. About 14 play calls.
+# SFX preset: jump. A pulse tone that glides upward. About 12 play calls.
 effects:
   jump:
     priority: 5

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Ultimate 64 Elite REST API
-  version: 3.15-alpha
-  summary: REST API exposed by the Ultimate 64 Elite 3.15 alpha firmware.
+  title: Ultimate REST API (U64 family and C64 Ultimate)
+  version: 3.15a
+  summary: REST API of the 1541ultimate firmware, written for 3.15 alpha and compared with the routes of tag v3.15a and master 8094c166.
   description: |
     Source-derived OpenAPI description for the HTTP API implemented in
     `/software/api` of the 1541ultimate firmware tree.
@@ -14,6 +14,12 @@ info:
     If a network password is configured on the device, every API request must
     include the `X-Password` header. If no network password is configured, the
     same endpoints are available without the header.
+
+    Known differences from master 8094c166: `machine:heap` and the stream
+    `palette` parameter are missing. A call the product cannot perform answers
+    501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
+    `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
+    firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
 servers:
   - url: http://u64
     description: Ultimate 64 Elite on the local network
@@ -977,6 +983,8 @@ paths:
           $ref: "#/components/responses/JsonOk"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
   /v1/machine:menu_button:
     put:
       tags: [Machine]
@@ -1353,14 +1361,18 @@ paths:
           required: true
           schema:
             type: string
-          description: Destination IPv4 address, optionally with port.
+          description: Destination IPv4 address, host name or multicast group, optionally with :port (default 11000 video, 11001 audio, 11002 debug).
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /v1/streams/{stream}:stop:
     put:
       tags: [Streams]

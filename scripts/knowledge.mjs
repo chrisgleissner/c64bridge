@@ -146,27 +146,77 @@ export function findRelativeLinks(text) {
 }
 
 /**
+ * JavaScript source with comments replaced by spaces (newlines kept), so offsets and line numbers stay the same. Strings,
+ * template literals and regular expression literals are kept; a regular expression is recognised after an operator or
+ * an opening bracket, which is enough for the test sources.
+ */
+export function blankComments(text) {
+  let out = "", i = 0, prev = "";
+  const n = text.length;
+  while (i < n) {
+    const c = text[i], d = text[i + 1];
+    if (c === "/" && d === "/") { while (i < n && text[i] !== "\n") { out += " "; i++; } continue; }
+    if (c === "/" && d === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const stop = end < 0 ? n : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      i = stop;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`" || (c === "/" && /^$|[(,=:[!&|?{};+\-*%<>~^]$/.test(prev))) {
+      let j = i + 1, inClass = false;
+      while (j < n) {
+        const x = text[j];
+        if (x === "\\") { j += 2; continue; }
+        if (c === "/" && x === "[") inClass = true;
+        else if (c === "/" && x === "]") inClass = false;
+        else if (x === c && !inClass) break;
+        else if (x === "\n" && c !== "`") break;
+        j++;
+      }
+      out += text.slice(i, j + 1);
+      i = j + 1;
+      prev = c;
+      continue;
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  return out;
+}
+
+/**
  * Assertion IDs that a test source protects: `A:<ID>` tokens in the title (first string argument) of a test, it or
  * describe call, and the IDs of a `knowledgeTest(<ids>, ...)` first argument: [{id,line,title}]. Tokens in comments and
- * other strings do not count (review cycle 2, finding 8d).
+ * other strings do not count (review cycle 2, finding 8d). The source is scanned with its comments blanked, so a
+ * commented-out test protects nothing, and `test.skip`/`test.todo` calls are not counted (a skipped test is not
+ * evidence; review cycle 3, M1).
  */
 export function scanTestSource(text) {
   const out = [];
   const lines = text.split(/\r?\n/);
+  const code = blankComments(text);
+  const codeLines = code.split(/\r?\n/);
   const title = (i) => lines[i].trim().slice(0, 120);
   const lineAt = (idx) => text.slice(0, idx).split("\n").length;
-  for (const m of text.matchAll(/\b(?:test|it|describe|knowledgeTest|viceKnowledgeTest)(?:\.(?:only|skip|todo))?\(\s*(?:\[[^\]]*\]\s*,\s*|"[A-Z]+-\d{3}[a-z]?"\s*,\s*)?("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)/g)) {
+  for (const m of code.matchAll(/\b(?:test|it|describe|knowledgeTest|viceKnowledgeTest)(\.(?:only|skip|todo))?\(\s*(?:\[[^\]]*\]\s*,\s*|"[A-Z]+-\d{3}[a-z]?"\s*,\s*)?("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)/g)) {
+    if (m[1] && m[1] !== ".only") continue;
     const line = lineAt(m.index);
-    for (const idm of m[1].matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) out.push({ id: idm[1], line, title: title(line - 1) });
+    for (const idm of m[2].matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) out.push({ id: idm[1], line, title: title(line - 1) });
   }
   // A table row that feeds a knowledgeTest loop names its IDs as strings and repeats them as A: tokens in a comment on the
-  // same line: the token counts there, because the quoted ID is the data the loop passes to knowledgeTest.
+  // same line: the token counts there, because the quoted ID is the data the loop passes to knowledgeTest. Only a row of
+  // an array literal counts (the code of the line starts with "["), and only in a file whose knowledgeTest call takes
+  // its IDs from a variable (review cycle 3, m1); a commented-out row has no code and does not count.
+  const loops = /\b(?:knowledgeTest|viceKnowledgeTest)\(\s*[A-Za-z_$]/.test(code);
   lines.forEach((l, i) => {
     const c = l.indexOf("//");
-    if (c < 0) return;
-    for (const idm of l.slice(c).matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) if (l.slice(0, c).includes(`"${idm[1]}"`)) out.push({ id: idm[1], line: i + 1, title: title(i) });
+    const codePart = codeLines[i] ?? "";
+    if (c < 0 || !loops || !/^\s*\[/.test(codePart)) return;
+    for (const idm of l.slice(c).matchAll(/\bA:([A-Z]+-\d{3}[a-z]?)\b/g)) if (codePart.slice(0, c).includes(`"${idm[1]}"`)) out.push({ id: idm[1], line: i + 1, title: title(i) });
   });
-  for (const m of text.matchAll(/\b(knowledgeTest|viceKnowledgeTest)\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/g)) {
+  for (const m of code.matchAll(/\b(knowledgeTest|viceKnowledgeTest)\(\s*(\[[^\]]*\]|"[^"]*"|'[^']*')/g)) {
     const line = text.slice(0, m.index).split("\n").length;
     const vice = m[1] === "viceKnowledgeTest";
     for (const idm of m[2].matchAll(/[A-Z]+-\d{3}[a-z]?/g)) out.push({ id: idm[0], line, title: title(line - 1), ...(vice ? { vice } : {}) });
@@ -210,9 +260,18 @@ const sameCommit = (a, b) => { a = String(a ?? "").toLowerCase(); b = String(b ?
  * rag: { records: [{ index, sourcePath, text }], read(path) -> text | null, chunk(text, path) -> [{ text, origin }], strip(text) -> text }.
  * A Markdown source is indexed either as marker-stripped sections (served documents) or as one whole-file record
  * (context and prompt files); a group of records matches when its texts equal either form. Other sources are not compared.
+ * With rag.selects(path) (the indexer's selection) and rag.files (the tracked Markdown paths), the set of indexed
+ * documents is compared with the selection too.
  */
 export function checkRagIndex(rag) {
   const errors = [];
+  // The selection of src/rag/indexer.ts against the index (review cycle 3, m6): a document that the build would index
+  // but the index lacks, and an indexed document that the build no longer selects.
+  if (rag.selects && rag.files) {
+    const indexed = new Set(rag.records.map((r) => r.sourcePath));
+    for (const p of [...rag.files].sort()) if (/\.md$/.test(p) && rag.selects(p) && !indexed.has(p)) errors.push(err(p, 1, `${p} is selected by src/rag/indexer.ts, but the RAG index has no chunk of it; run npm run rag:rebuild`));
+    for (const p of [...indexed].filter((x) => /\.md$/.test(x ?? "")).sort()) if (!rag.selects(p) && rag.read(p) !== null) errors.push(err(p, 1, `the RAG index holds ${p}, which src/rag/indexer.ts no longer selects; run npm run rag:rebuild`));
+  }
   const groups = new Map();
   for (const r of rag.records) if (/\.md$/.test(r.sourcePath ?? "")) (groups.get(r.sourcePath) ?? groups.set(r.sourcePath, []).get(r.sourcePath)).push(r);
   const withOrigin = (text, origin) => (origin ? `<!-- Source: ${origin} -->\n${text}` : text);
@@ -229,6 +288,43 @@ export function checkRagIndex(rag) {
     const fresh = new Set([...sections, ...whole, ...raw]);
     const stale = have.filter((t) => !fresh.has(t)).length;
     errors.push(err(file, 1, `RAG index is out of date for ${p}: ${stale} of ${have.length} indexed chunk(s) differ from the current file (${sections.length} chunk(s) now); run npm run rag:rebuild`));
+  }
+  return errors;
+}
+
+/** Revision per source code from the "Source code" table of sources.md: the first 40-hex value of the row, or null. */
+export function sourceRevisions(text) {
+  const out = new Map();
+  let inSrc = false;
+  for (const l of text.split(/\r?\n/)) {
+    if (/^##\s/.test(l)) inSrc = /source code/i.test(l);
+    const m = inSrc && /^\|\s*`([^`]+)`\s*\|/.exec(l);
+    if (m) out.set(m[1], /`([0-9a-f]{40})`/.exec(l)?.[1] ?? null);
+  }
+  return out;
+}
+
+/**
+ * Path and line range of every src: code against the pinned source (review cycle 3, m2). readSource(code, path) returns
+ * the file text, null when the file does not exist at that revision, or undefined when the source is not available here
+ * (then the code is not checked; CI does not fetch the sources).
+ */
+export function checkSourceRanges(rows, readSource) {
+  const errors = [];
+  for (const { file, row } of rows) {
+    if (row.method === "retired") continue;
+    for (const c of (row.evidence ?? "").split(" ; ").map((x) => x.trim())) {
+      const m = /^src:([^:]+):([^:]+):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)$/.exec(c);
+      if (!m) continue;
+      const text = readSource(m[1], m[2]);
+      if (text === undefined) continue;
+      if (text === null) { errors.push(err(file, row._line, `${row.id}: evidence "${c}": ${m[2]} does not exist in ${m[1]}`)); continue; }
+      const count = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+      for (const part of m[3].split(",")) {
+        const [a, b = a] = part.split("-").map(Number);
+        if (a < 1 || b < a || b > count) errors.push(err(file, row._line, `${row.id}: evidence "${c}": lines ${part} are not a range inside ${m[2]} (${count} lines in ${m[1]})`));
+      }
+    }
   }
   return errors;
 }
@@ -280,8 +376,12 @@ export function checkEvidenceCode(code, ctx) {
       const f = code.slice(5);
       return f && fileExists(f) ? null : `test file "${f}" does not exist`;
     }
-    case "issue":
-      return /^issue:\d+$/.test(code) ? null : "issue: code must be issue:<number>";
+    case "issue": {
+      // issue:<n>@<target>: the issue holds a measurement of that target (review cycle 3, M3); plain issue:<n> is a report.
+      const m = /^issue:\d+(?:@([a-z0-9]+))?$/.exec(code);
+      if (!m) return "issue: code must be issue:<number> or issue:<number>@<target>";
+      return !m[1] || TARGETS.includes(m[1]) ? null : `issue target "${m[1]}" is not one of ${TARGETS.join(", ")}`;
+    }
     case "git": {
       const m = /^git:([^:]+):([0-9a-f]{7,40})(?:\.\.([^\s:]+))?$/.exec(code);
       if (!m) return "git: code must be git:<SOURCE>:<commit>[..<tag or commit>]";
@@ -332,6 +432,9 @@ export function checkRegistryRow(row, file, ctx) {
       else if (!lrow.verdicts) e(`evidence "${c}": that ledger row has no per-ID verdicts; cite it as legacy:${lrow.ts.slice(0, 10)}@${lrow.ts} and rerun the case`);
       else if (lrow.verdicts[row.id] !== "pass") e(`evidence "${c}": the verdict of that ledger row for ${row.id} is "${lrow.verdicts[row.id] ?? "absent"}", not "pass"`);
       else if (lrow.configDiffers?.length) e(`evidence "${c}": the configuration differed after that run (${lrow.configDiffers[0]}); rerun the case`);
+      // A case that ended with an error, or whose restore failed, proves nothing for the IDs whose checks ran before the
+      // error (review cycle 3, M5).
+      else if (lrow.result === "error" || /restore failed/.test(String(lrow.error ?? ""))) e(`evidence "${c}": that run ended with an error (${String(lrow.error ?? "result error").trim().split("\n")[0].slice(0, 120)}); rerun the case`);
     }
     // A legacy code naming a ledger row: that row identifies the device and build for the target and label rules only.
     const legacyRow = /^legacy:\d{4}-\d{2}-\d{2}@(\S+)$/.exec(c);
@@ -361,15 +464,40 @@ export function checkRegistryRow(row, file, ctx) {
     e("method test with only legacy: evidence; record the measurement as physical so knowledge:status lists it");
   // Each target of a measurement needs evidence of that target: a cited ledger row of it, the target in `checked`, or
   // a code that is not a measurement (source, ROM, publication, commit). A measurement is not generalised (section 4).
+  // rom: and ref: codes are not tied to one device; src: and git: cover only the targets their source builds; issue:N@t
+  // covers t.
+  const general = codes.some((c) => /^(rom|ref):/.test(c));
+  const built = new Set(codes.flatMap((c) => { const m = /^(?:src|git):([^:]+):/.exec(c); return m ? SOURCE_BUILDS[m[1]] ?? [] : []; }));
+  const observed = (t) => (chk && chk[2] === t) || cited.some((r) => r && ledgerTarget(r) === t) || codes.some((c) => c.startsWith("issue:") && c.endsWith(`@${t}`));
   if (row.method === "physical" && ctx.ledgerByTs) {
-    // rom: and ref: codes are not tied to one device; src: and git: cover only the targets their source builds.
-    const general = codes.some((c) => /^(rom|ref):/.test(c));
-    const built = new Set(codes.flatMap((c) => { const m = /^(?:src|git):([^:]+):/.exec(c); return m ? SOURCE_BUILDS[m[1]] ?? [] : []; }));
     for (const t of new Set(targets)) {
-      if (general || built.has(t) || ["any", "bridge"].includes(t) || (chk && chk[2] === t) || cited.some((r) => r && ledgerTarget(r) === t)) continue;
-      e(`target ${t} has no evidence: no cited ledger row of ${t}, ${t} is not the checked target, and there is no rom: or ref: code and no src: or git: code of a source that builds ${t} (sources.md); narrow the targets or cite evidence of ${t}`);
+      if (general || built.has(t) || ["any", "bridge"].includes(t) || observed(t)) continue;
+      e(`target ${t} has no evidence: no cited ledger row of ${t}, ${t} is not the checked target, no issue:<n>@${t} code, and there is no rom: or ref: code and no src: or git: code of a source that builds ${t} (sources.md); narrow the targets or cite evidence of ${t}`);
     }
   }
+  // Review cycle 3, M2: no public source builds the C64U firmware, so a source row, or a test row (whose oracle is a
+  // source extract, a ROM or a calculation), covers c64u only with an observation of c64u or with the note "c64u inferred"
+  // (from the 1541U base or the C64 hardware, not measured); knowledge:status lists the inferred rows. The other targets
+  // of a source row need a source that builds them, a ROM or a publication.
+  if (["source", "test"].includes(row.method) && ctx.ledgerByTs) {
+    const inferred = (t) => new RegExp(`\\b${t} inferred\\b`, "i").test(row.note ?? "");
+    for (const t of new Set(targets)) {
+      if (inferred(t)) continue;
+      // A test row whose oracle is a recorded measurement without a ledger row names the measured firmware in its target
+      // label and carries legacy:<date>; knowledge:status lists it until a ledger row exists.
+      const recorded = row.method === "test" && codes.some((c) => c.startsWith("legacy:")) && row.targets.split(",").some((x) => x.trim().startsWith(`${t}@`));
+      if (t === "c64u") {
+        if (!observed(t) && !recorded) e(`target c64u has no evidence: no public source builds the C64U firmware, and there is no cited ledger row, issue:<n>@c64u code, checked label of c64u or (test rows) legacy:<date> with a c64u@<firmware> target; narrow the targets, cite a C64U observation, or say "c64u inferred from <basis>, not measured" in the note`);
+        continue;
+      }
+      if (row.method === "test" || general || built.has(t) || ["any", "bridge"].includes(t) || observed(t)) continue;
+      e(`target ${t} has no evidence: no src: or git: code of a source that builds ${t}, no rom: or ref: code and no observation of ${t}; narrow the targets, cite evidence of ${t}, or say "${t} inferred from <basis>, not measured" in the note`);
+    }
+  }
+  // Review cycle 3, M4: the label @3.15a names what tag v3.15a does, so it needs source read in that tag (src:1541U-3.15a)
+  // or a commit contained in it (git:1541U:<commit>..v3.15a); master source (src:1541U) does not show what 3.15a does.
+  if (!["unverified", "calc", "design"].includes(row.method) && labels.some(({ l, where }) => where === "targets" && l === "3.15a") && !codes.some((c) => /^src:1541U-3\.15a:/.test(c) || /^git:1541U[^:]*:[0-9a-f]+\.\.v3\.15a$/.test(c)))
+    e("a target labelled @3.15a needs a src:1541U-3.15a code or a git:1541U:<commit>..v3.15a code (tag v3.15a, sources.md)");
   if (row.method === "unverified" && row.checked === "") return errors;
   if (row.method === "physical") {
     if (!chk || !validDate(chk[1]) || !TARGETS.includes(chk[2])) e(`physical rows need checked "YYYY-MM-DD <target> <firmware>", got "${row.checked}"`);
@@ -424,6 +552,19 @@ export function runCheck(ctx) {
       else if (r.served === "no") errors.push(err(invFile, r._line, `${p} is indexed for RAG, but its inventory row says served "no"`));
     }
     for (const r of inv.rows) if (r.served === "rag" && !ctx.ragSources.has(r.path)) errors.push(err(invFile, r._line, `${r.path}: served "rag", but the RAG index has no chunk of it`));
+  }
+  // resource and skill-resource against what the server serves (review cycle 3, m5): ctx.servedFiles = { resources: Set of
+  // the relativePath of listKnowledgeResources(), skills: Set of the served skill directory names }.
+  if (ctx.servedFiles) {
+    const skillOf = (p) => /^\.github\/skills\/([^/]+)\//.exec(p)?.[1];
+    for (const r of inv.rows) {
+      const isResource = ctx.servedFiles.resources.has(r.path);
+      const isSkill = Boolean(skillOf(r.path) && ctx.servedFiles.skills.has(skillOf(r.path)));
+      if (r.served === "resource" && !isResource) errors.push(err(invFile, r._line, `${r.path}: served "resource", but no c64:// resource serves it (listKnowledgeResources)`));
+      else if (r.served === "skill-resource" && !isSkill) errors.push(err(invFile, r._line, `${r.path}: served "skill-resource", but it is not in a served skill (src/mcp/skills.ts)`));
+      else if (isResource && r.served !== "resource") errors.push(err(invFile, r._line, `${r.path} is served as a c64:// resource, but its inventory row says served "${r.served}"`));
+      else if (isSkill && !isResource && r.served !== "skill-resource") errors.push(err(invFile, r._line, `${r.path} is part of a served skill, but its inventory row says served "${r.served}"`));
+    }
   }
   if (ctx.packageFiles) {
     for (const r of inv.rows) if (r.served === "no" && packageMatches(ctx.packageFiles, r.path)) errors.push(err(invFile, r._line, `${r.path} is in the npm package (package.json files), but its inventory row says served "no"`));
@@ -515,7 +656,8 @@ export function runCheck(ctx) {
     else if (!refs.some((r) => r.ci)) errors.push(err(file, row._line, `${row.id}: method test, but every reference is outside CI (${[...new Set(refs.map((r) => `${r.file}: ${r.notCi}`))].join("; ")})`));
   }
 
-  if (ctx.rag) errors.push(...checkRagIndex(ctx.rag));
+  if (ctx.rag) errors.push(...checkRagIndex({ files: Object.keys(ctx.mdFiles), ...ctx.rag }));
+  if (ctx.readSource) errors.push(...checkSourceRanges(rows, ctx.readSource));
 
   // served Markdown: resource URIs and relative links
   const known = [...ctx.servedUris];
@@ -536,6 +678,28 @@ export function runCheck(ctx) {
   return { errors, model: { registry, rows, occ, testRefs, inventory: inv.rows, active } };
 }
 
+// ---------- ledger integrity ----------
+/**
+ * evidence/ledger.jsonl only grows (review cycle 3, m3): every row of the base version is still there, in the same
+ * position and with the same content, except a field F that the new row annotates with F_source (a disclosed
+ * correction, conventions.md section 6). Returns error strings.
+ */
+export function ledgerAppendOnly(baseRows, headRows) {
+  const errors = [];
+  if (headRows.length < baseRows.length) errors.push(`the ledger has ${headRows.length} rows, the base has ${baseRows.length}: rows were removed`);
+  baseRows.forEach((b, i) => {
+    const h = headRows[i];
+    if (!h) return;
+    for (const k of new Set([...Object.keys(b), ...Object.keys(h)])) {
+      if (JSON.stringify(b[k]) === JSON.stringify(h[k])) continue;
+      if (k.endsWith("_source") && !(k in b)) continue;
+      if (`${k}_source` in h && !(`${k}_source` in b)) continue;
+      errors.push(`row ${i + 1} (ts ${b.ts}): field ${k} differs from the base without a ${k}_source annotation`);
+    }
+  });
+  return errors;
+}
+
 // ---------- status ----------
 const parseDay = (s) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
 
@@ -551,7 +715,7 @@ export function computeStatus(ctx, model, opts = {}) {
   const ledger = ctx.ledgerRows ?? [];
   const byTs = new Map(ledger.map((r) => [r.ts, r]));
   const perDomain = {};
-  const unverified = [], stale = [], unprotected = [];
+  const unverified = [], stale = [], unprotected = [], inferred = [];
   const dev = opts.deviceInfo;
   const devTarget = dev ? productTarget(dev.product) : undefined;
   for (const { row } of model.rows) {
@@ -561,6 +725,9 @@ export function computeStatus(ctx, model, opts = {}) {
     if (row.method === "unverified") unverified.push(row.id);
     if (row.method !== "retired" && !(model.testRefs.get(row.id) ?? []).some((r) => r.ci !== false)) unprotected.push({ id: row.id, method: row.method });
     if (row.method === "retired") continue;
+    // Targets that a row claims without an observation (review cycle 3, M2): "<target> inferred ..." in the note.
+    const inf = [...new Set(row.targets.split(",").map((t) => t.trim().split("@")[0]))].filter((t) => new RegExp(`\\b${t} inferred\\b`, "i").test(row.note ?? ""));
+    if (inf.length) inferred.push({ id: row.id, targets: inf });
     const codes = (row.evidence ?? "").split(" ; ").map((c) => c.trim()).filter(Boolean);
     // Retained evidence of a target: a cited ledger row of that target with verdict pass for the ID (review cycle 2,
     // finding 2). An uncited row, a row without verdicts and a legacy:DATE@ts row are not.
@@ -575,12 +742,15 @@ export function computeStatus(ctx, model, opts = {}) {
       continue;
     }
     const [date, target, fw] = row.checked.split(" ");
-    const rowsForId = ledger.filter((r) => (r.assertions ?? []).includes(row.id));
+    // Only a run whose verdict for the ID is pass, with the configuration restored, dates the evidence and is compared
+    // with a device (review cycle 3, m9): a failing rerun does not refresh the check.
+    const rowsForId = ledger.filter((r) => (r.assertions ?? []).includes(row.id) && r.verdicts?.[row.id] === "pass" && !r.configDiffers?.length);
     const newest = rowsForId[rowsForId.length - 1];
     const day = newest?.ts ?? date;
     const reasons = [];
     if (legacyReason) reasons.push(legacyReason);
-    else if (!passTargets.size && !codes.some((c) => c.startsWith("issue:"))) reasons.push("measurement has no retained evidence (no cited ledger row with verdict pass); re-measure and record a ledger row");
+    // An issue holds a report, not a ledger row: a target observed only in an issue is listed too (review cycle 3, M3).
+    else if (open.length) reasons.push(`no cited ledger row with verdict pass for ${open.join(", ")}${codes.some((c) => c.startsWith("issue:")) ? " (an issue report is not a ledger row)" : ""}; re-measure and record a ledger row`);
     if (day && (parseDay(today) - parseDay(day)) / 86400000 > staleDays) reasons.push(`checked ${day}, older than ${staleDays} days`);
     if (devTarget && (rowTargets.includes(devTarget) || target === devTarget)) {
       const same = rowsForId.filter((r) => productTarget(r.product) === devTarget);
@@ -604,7 +774,7 @@ export function computeStatus(ctx, model, opts = {}) {
     if (reasons.length) stale.push({ id: row.id, target, reasons });
   }
   const pendingInventory = model.inventory.filter((r) => r.disposition === "pending").map((r) => r.path);
-  return { perDomain, unverified, stale, unprotected, pendingInventory };
+  return { perDomain, unverified, stale, unprotected, inferred, pendingInventory };
 }
 
 export async function fetchDeviceInfo(host, password) {
@@ -857,6 +1027,7 @@ function walk(dir) {
   return fs.readdirSync(abs, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(path.posix.join(dir, d.name)) : [path.posix.join(dir, d.name)]));
 }
 
+let servedFilesCache;
 export async function loadServedUris() {
   let mod;
   try {
@@ -865,6 +1036,10 @@ export async function loadServedUris() {
   } catch {
     mod = { idx: await import("../src/rag/knowledgeIndex.ts"), uris: await import("../src/rag/resourceUris.ts") };
   }
+  servedFilesCache = {
+    resources: new Set(mod.idx.listKnowledgeResources().map((r) => r.relativePath).filter(Boolean)),
+    skills: new Set((fs.existsSync(path.join(REPO, ".github/skills")) ? fs.readdirSync(path.join(REPO, ".github/skills")) : []).filter((d) => d !== "pr-converge" && fs.existsSync(path.join(REPO, ".github/skills", d, "SKILL.md")))),
+  };
   const set = new Set([...mod.uris.CANONICAL_KNOWLEDGE_RESOURCE_URIS, mod.uris.PLATFORM_RESOURCE_URI, ...mod.idx.listKnowledgeResources().map((r) => r.uri)]);
   for (const f of Object.keys(mod.idx.EXEMPLAR_FILES)) set.add(`${mod.uris.RESOURCE_URIS.gamedev.exemplar}/${f}`);
   for (const d of fs.existsSync(path.join(REPO, ".github/skills")) ? fs.readdirSync(path.join(REPO, ".github/skills")) : []) {
@@ -893,7 +1068,40 @@ export async function loadRagIndex() {
     records,
     read: (p) => (fs.existsSync(path.join(REPO, p)) ? fs.readFileSync(path.join(REPO, p), "utf8") : null),
     chunk: (text, p) => ix.chunkMarkdownSections(text, p),
+    selects: (p) => ix.isIndexedMarkdownFile(p),
     strip: (text) => am.stripAssertionMarkers(text),
+  };
+}
+
+/**
+ * readSource for checkSourceRanges: 1541U* codes from a local clone of 1541ultimate (FIRMWARE_REPO, else
+ * ~/dev/c64/1541ultimate) at the pinned revision, VICE from the extracted 3.10 release (VICE_SOURCE_DIR, else
+ * ~/dev/c64/vice-src/vice-3.10). Other sources, and these when absent, are not checked. KNOWLEDGE_SOURCES=0 disables it.
+ */
+export function localSourceReader(sourcesText) {
+  if (process.env.KNOWLEDGE_SOURCES === "0") return undefined;
+  const revs = sourceRevisions(sourcesText);
+  const fw = process.env.FIRMWARE_REPO ?? path.join(os.homedir(), "dev/c64/1541ultimate");
+  const vice = process.env.VICE_SOURCE_DIR ?? path.join(os.homedir(), "dev/c64/vice-src/vice-3.10");
+  const haveRev = new Map();
+  const cache = new Map();
+  const hasRev = (rev) => {
+    if (!haveRev.has(rev)) {
+      try { execFileSync("git", ["-C", fw, "cat-file", "-e", `${rev}^{commit}`], { stdio: "ignore" }); haveRev.set(rev, true); } catch { haveRev.set(rev, false); }
+    }
+    return haveRev.get(rev);
+  };
+  return (code, p) => {
+    const key = `${code}:${p}`;
+    if (cache.has(key)) return cache.get(key);
+    let out;
+    if (/^1541U/.test(code) && revs.get(code) && fs.existsSync(path.join(fw, ".git")) && hasRev(revs.get(code))) {
+      try { out = execFileSync("git", ["-C", fw, "show", `${revs.get(code)}:${p}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 }); } catch { out = null; }
+    } else if (code === "VICE" && fs.existsSync(path.join(vice, "src"))) {
+      out = fs.existsSync(path.join(vice, p)) ? fs.readFileSync(path.join(vice, p), "utf8") : null;
+    }
+    cache.set(key, out);
+    return out;
   };
 }
 
@@ -919,7 +1127,9 @@ export async function loadContext({ withUris = true, withRag = true } = {}) {
     ragSources: ragFiles.length ? ragSources : undefined,
     testFiles: Object.fromEntries(testPaths.map((p) => [p, rd(p)])),
     servedUris: withUris ? await loadServedUris() : new Set(),
+    servedFiles: withUris ? servedFilesCache : undefined,
     fileExists: (p) => fs.existsSync(path.join(REPO, p)),
+    readSource: localSourceReader(rd("doc/knowledge/sources.md")),
   };
 }
 
@@ -958,13 +1168,26 @@ function printStatus(s) {
   list("Unverified", s.unverified);
   list("Stale physical evidence", s.stale.map((x) => `${x.id} (${x.target}): ${x.reasons.join("; ")}`));
   list("Not protected by a test", s.unprotected.map((x) => `${x.id} [${x.method}]`));
+  list("Targets inferred, not observed", s.inferred.map((x) => `${x.id} (${x.targets.join(", ")})`));
   list("Inventory rows pending review", s.pendingInventory);
 }
 
 export async function main(argv) {
   const [cmd, ...args] = argv;
   if (cmd === "fixtures") return cmdFixtures(args);
-  if (!["check", "status", "trace"].includes(cmd)) { console.error("usage: knowledge.mjs check | status [--json] [--device <host>] | trace <ID...> | fixtures [--verify]"); return 2; }
+  if (cmd === "ledger") {
+    const bi = args.indexOf("--base");
+    const base = bi >= 0 ? args[bi + 1] : "origin/main";
+    const parse = (t) => t.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    let baseText;
+    try { baseText = execFileSync("git", ["show", `${base}:evidence/ledger.jsonl`], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
+    catch (e) { console.error(`cannot read evidence/ledger.jsonl at ${base}: ${String(e.stderr ?? e.message).trim()}`); return 1; }
+    const errs = ledgerAppendOnly(parse(baseText), parse(rd("evidence/ledger.jsonl")));
+    for (const e of errs) console.error(`evidence/ledger.jsonl: ${e}`);
+    console.log(errs.length ? `ledger check found ${errs.length} problem(s) against ${base}` : `evidence/ledger.jsonl only appends to ${base}`);
+    return errs.length ? 1 : 0;
+  }
+  if (!["check", "status", "trace"].includes(cmd)) { console.error("usage: knowledge.mjs check | status [--json] [--device <host>] | trace <ID...> | fixtures [--verify] | ledger [--base <ref>]"); return 2; }
   const ctx = await loadContext();
   const { errors, model } = runCheck(ctx);
   if (cmd === "check") {

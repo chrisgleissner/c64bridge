@@ -7,7 +7,7 @@ TCH-005	test	bridge	test:test/knowledge/gdevToolchain.test.mjs ; src:ACME:src/sy
 TCH-006	test	bridge	test:test/knowledge/gdevToolchain.test.mjs ; ref:KICKASS:12.6 ; ref:KICKASS:12.7	2026-12-03	KickAssembler -symbolfile writes '.label name = $addr' inside .namespace blocks to <source>.sym; -vicesymbols writes a .vs file for VICE; the bridge parser reads the .label form
 TCH-007	test	bridge	test:test/knowledge/gdevToolchain.test.mjs ; src:CC65:src/ld65/exports.c:1019	2026-12-03	cl65/ld65 -Ln writes VICE label lines 'al %06lX .name'
 TCH-008	test	bridge	test:test/knowledge/gdevToolchain.test.mjs ; src:OSCAR64:oscar64/Linker.cpp:2075	2026-12-03	Oscar64 writes <name>.lbl with lines 'al %04x .name'
-TCH-009	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevToolchain.test.mjs ; rom:BASIC:$A09E	2026-12-03	BASIC start stub 10 SYS 2064 = 0B 08 0A 00 9E 32 30 36 34 00 00 00; SYS is token $9E; 2064 = $0810
+TCH-009	test	c64,vice,u64,u64e2,c64u	test:test/knowledge/gdevToolchain.test.mjs ; rom:BASIC:$A09E	2026-12-03	BASIC start stub 10 SYS 2064 = 0B 08 0A 00 9E 32 30 36 34 00 00 00; SYS is token $9E; 2064 = $0810; c64u inferred, not measured on a C64U
 TCH-010	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	c1541 -format name,id d64 image -write file name writes a PRG into a D64 (VICE 3.10)
 TCH-011	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	cartconv -t <type> -i <bin> -o <crt> converts; --types lists the types, including Magic Desk and EasyFlash (VICE 3.10)
 TCH-012	test	any	test:test/knowledge/gdevToolchain.test.mjs ; src:CC65:cfg/c64.cfg:2-15	2026-12-03	cc65 c64.cfg: start $0801, 13-byte HEADER (BASIC SYS stub), MAIN up to __HIMEM__ $D000, C stack __STACKSIZE__ $0800 below it

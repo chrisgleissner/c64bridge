@@ -67,8 +67,9 @@ export default {
       ctx.check("GET_HWINFO 0 product", obs.hwinfo0.resp.toLowerCase().includes("ultimate"), obs.hwinfo0.resp, ["ULT-065", "UCI-170"]);
       ctx.check("GET_HWINFO 2 = 81", obs.hwinfo2.status.startsWith("81"), obs.hwinfo2.status, "UCI-170");
       ctx.check("GET_HWINFO 1 length", obs.hwinfo1.respCount === 1 + 5 * parseInt(obs.hwinfo1.respHex.slice(0, 2), 16), `${obs.hwinfo1.respCount} bytes, ${obs.hwinfo1.respHex}`, "UCI-170");
-      // ULT-066: the /v1/info fields every Ultimate returns (unique_id and the MAC fields are conditional), and core_version on the U64 family.
-      const need = ["product", "firmware_version", "git_commit_hash", "fpga_version", "hostname", ...(ctx.target === "c64u" ? [] : ["core_version"])];
+      // ULT-066: the /v1/info fields every Ultimate returns (unique_id and the MAC fields are conditional), and core_version on
+      // the U64 family, which includes the C64U (both targets of this case are U64 family; U2 is not a target).
+      const need = ["product", "firmware_version", "git_commit_hash", "fpga_version", "hostname", "core_version"];
       ctx.check("GET /v1/info fields", need.every((k) => obs.infoFields.includes(k)), `missing ${need.filter((k) => !obs.infoFields.includes(k)).join(", ") || "none"}`, "ULT-066");
     }
   },

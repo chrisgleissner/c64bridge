@@ -84,7 +84,7 @@ function createDefaultConfigs() {
     "U64 Specific Settings": {
       "System Mode": "PAL",
       "Turbo Control": "Off",
-      "CPU Speed": "1",
+      "CPU Speed": " 1",
       "Mouse Sensitivity": 8,
     },
     "Audio Mixer": {
@@ -136,7 +136,8 @@ export const DEFAULT_MOCK_PROFILE = "u64-ea0ec543";
 function configItemMeta(profile) {
   return {
     "U64 Specific Settings": {
-      "System Mode": { values: ["PAL", "NTSC", "PAL-60", "NTSC-50", "PAL-60/L", "NTSC-50/L"], default: "PAL" },
+      // Default index 1 = NTSC (u64_config.cc u64_cfg[] CFG_SYSTEM_MODE ... 0, 5, 1 @8094c166); the current value stays PAL.
+      "System Mode": { values: ["PAL", "NTSC", "PAL-60", "NTSC-50", "PAL-60/L", "NTSC-50/L"], default: "NTSC" },
       "Turbo Control": { values: profile.turboControlValues, default: "Off" },
       "CPU Speed": { values: profile.cpuSpeedValues, default: " 1" },
       "Mouse Sensitivity": { min: 1, max: 16, format: "%d", default: 8 },
@@ -1202,16 +1203,13 @@ export async function startMockC64Server(options = {}) {
     }
 
     if (url.startsWith("/v1/configs/")) {
+      // Segments of the raw request path: new URL() would remove "." and ".." (also as %2E%2E), which the firmware does
+      // not do. "configs/%2E%2E" is the category ".." and answers 404 "No configuration category matches '..'."
+      // (C64U 1.2.1, raw request 2026-12-04; U64 measured 2026-11-20, data/ultimate/hardware.md ULT-089).
       const routeUrl = new URL(url, "http://mock.local");
-      const segments = routeUrl.pathname.split("/").filter(Boolean).slice(2).map((segment) => decodeURIComponent(segment)); // remove v1 + configs
+      const segments = url.split("?")[0].split("/").filter(Boolean).slice(2).map((segment) => decodeURIComponent(segment)); // remove v1 + configs
 
       // Category names match without regard to case, like the firmware's lookup.
-      // A "." or ".." segment is not routed by the firmware's HTTP server: 404 without a body (C64U 1.2.1).
-      if (segments.some((segment) => segment === "." || segment === "..")) {
-        res.statusCode = 404;
-        res.end();
-        return;
-      }
       const findCategory = (name) => Object.keys(state.configs).find((c) => c.toLowerCase() === name.toLowerCase());
       const noCategory = (name) => sendJson(res, { errors: [`No configuration category matches '${name}'.`] }, 404);
 

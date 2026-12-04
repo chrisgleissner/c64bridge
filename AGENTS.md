@@ -79,7 +79,7 @@ The full list with defaults is in the README ("Runtime environment variable refe
 | `C64BRIDGE_ALLOW_HIDDEN_PATHS` | `1` allows host path components that start with `.`. | <!-- A:TOOL-013b -->
 | `C64BRIDGE_STATE_DIR` | Root of task state, run artifacts and diagnostics (default `~/.c64bridge`). | <!-- A:TOOL-015 -->
 | `C64BRIDGE_ACCESS` | `full` (default), `no-destructive` or `read-only`. Limits which operations may be called; read on every call; an unknown value is treated as `read-only`. | <!-- A:TOOL-016 -->
-| `C64BRIDGE_HTTP_TOKEN` | Bearer token required (`Authorization: Bearer <token>`) by the optional HTTP transport (`--http [port]`, default port 3000, `POST /mcp` only), which also accepts only loopback Host and Origin headers. Without a token, any local process that can reach 127.0.0.1 on the port can call every tool. | <!-- A:TOOL-017 -->
+| `C64BRIDGE_HTTP_TOKEN` | Bearer token required (`Authorization: Bearer <token>`) by the optional HTTP transport (`--http [port]`, default port 3000, `POST /mcp` only), which also accepts only loopback Host and Origin headers. Without a token, any local process that can reach 127.0.0.1 on the port can call the tools allowed by the access mode. | <!-- A:TOOL-017 -->
 | `C64BRIDGE_DIAGNOSTICS_KEEP` | Number of diagnostics files kept at startup (default 200; files older than 30 days are always removed). | <!-- A:TOOL-018 -->
 | `C64BRIDGE_VERBOSE_SCHEMA` | Set to `1` to include the full per-operation schemas in `tools/list` (omitted by default to keep it small). | <!-- A:TOOL-019 -->
 | `C64BRIDGE_TASK_INLINE_MS` | Milliseconds a task-capable call waits for its result before moving to the background (0-600000, default 1000). | <!-- A:TOOL-020 -->
@@ -92,7 +92,7 @@ The full list with defaults is in the README ("Runtime environment variable refe
 When any combination of `c64u`, `u2`, and `vice` is configured, the server can keep the configured backends live at the same time. <!-- A:TOOL-024 -->
 Use `c64_select_backend` (`{ op: "select", backend }`) to switch the active backend without restarting the MCP server; it is allowed in read-only mode. <!-- A:TOOL-025 -->
 The `c64://platform/status` resource always reports the currently active backend and the configured backend set.
-Before using physical `machine:input`, `machine:menu_screen`, or C64U/U64 `power_cycle`, read it for native endpoint availability. <!-- A:TOOL-026 -->
+Before using physical `machine:input`, `machine:menu_screen`, or C64U/U64E2 `power_cycle`, read it for native endpoint availability. <!-- A:TOOL-026 -->
 If `machine:input` is unavailable or unknown, use `key` or `write_text` for ordinary C64 input; do not attempt physical matrix injection.
 `machine:menu_screen` answers only while an Ultimate menu is visible (the firmware answers 404 otherwise). <!-- A:TOOL-027 -->
 State the desired backend directly in the prompt when you want to pin execution, for example: `use vice`, `vice: load this PRG`, `use c64u`, or `run this on hardware`.
@@ -139,7 +139,7 @@ Support per backend (`c64u`, `u2`, `vice`) is declared per tool and per operatio
   Each takes `inputPath` or inline `sidwave`, writes a new file below `artifacts/sidwave/` (a score with `imports`: next to its input file) unless `outputPath` is given, and replaces a file only with `overwrite: true`. Report losses, the `reconstruct` verdict and `approximate: true` (SID and register trace recovery, ABC, JCH, SID Factory II and CheeseCutter) unchanged. `convert` writes SID Factory II and CheeseCutter files only with `driverPath`, a driver file of the user. `forDevice: true` (`compile`, `retarget`) uses the machine's clock and, on Ultimate hardware with a socket chip at `$D400`, its SID model; it does not read the SID count, so pass `sids` to `retarget`. <!-- A:TOOL-071 -->
 - Graphics: `c64_graphics` (PETSCII, sprites, `capture_frame`). <!-- A:TOOL-048 -->
   `capture_frame` omits raw pixels unless `includePixels: true`; `format: "png"` returns viewable images (at most 4 frames; raw output is capped at 2 MiB, as for `capture_samples`). <!-- A:TOOL-049 -->
-  On C64U/U64 `capture_frame` first listens for a running stream on `239.0.1.64:11000` and uses it without touching the device (the group is the `Stream VIC to` setting in `Data Streams`, firmware default `239.0.1.64:11000`; `source: "stream", `ageMs` per frame); only if none arrives does it start one (`source: "started"`), which read-only mode refuses. `profile_border` and the `cross_platform_greeting` screenshot follow the same rule. <!-- A:TOOL-050 -->
+  On C64U/U64 `capture_frame` first listens for a running stream on `239.0.1.64:11000` and uses it without touching the device (the group is the `Stream VIC to` setting in `Data Streams`, firmware default `239.0.1.64:11000`; `source: "stream"`, `ageMs` per frame); only if none arrives does it start one (`source: "started"`), which read-only mode refuses. `profile_border` and the screenshot of the cross-platform greeting follow the same rule. <!-- A:TOOL-050 -->
   `capture_frame` and `capture_sequence` run on C64U/U64 and VICE, not on U2; `record` runs on C64U/U64 only. <!-- A:TOOL-106 -->
   Audio capture (`capture_samples`, `analyze`, `record_analyze`) always starts the audio stream, so on C64U/U64 it needs `full` or `no-destructive`, although those operations are declared `read`. <!-- A:TOOL-051 -->
   Start a stream explicitly with `c64_stream` `start` to `239.0.1.64:11000` or to the group in the device setting `Stream VIC to`. <!-- A:TOOL-052 -->
@@ -163,7 +163,7 @@ Tools and parameters are listed dynamically via ListTools. The [hardening behavi
 Change C64U/U64/U2 configuration through `c64_config` REST operations; do not navigate configuration menus with injected keyboard input.
 `c64_input` `key` is PETSCII/KERNAL-queue input, while `keyboard` sends physical key combinations through Ultimate REST input.
 Keyboard menu navigation is reserved for device features with no REST equivalent, for example the machine code monitor, visual SID editor, or Tool Menu.
-`power_cycle` is the deliberate Tool Menu exception on C64U/U64: it reads `machine:menu_screen` after every navigation step and stops rather than blindly selecting an unverified item. It uses REST reboot on U2-family cartridges and a fresh VICE start on VICE. <!-- A:TOOL-063 -->
+`power_cycle` is the deliberate Tool Menu exception on the C64 Ultimate and Ultimate 64 Elite II: it reads `machine:menu_screen` after every navigation step and stops rather than blindly selecting an unverified item. The Ultimate 64 Elite (MK1) firmware has no Power Cycle menu item, so `power_cycle` stops there with an error. It uses REST reboot on U2-family cartridges and a fresh VICE start on VICE. <!-- A:TOOL-063 -->
 
 ## Skills and Tasks
 

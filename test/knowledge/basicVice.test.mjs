@@ -94,7 +94,7 @@ knowledgeTest(["BAS-019", "BAS-040", "BAS-001"], "power-up banner shows 38911 by
   assert.equal(0xa000 - 0x0801, 38911, "free bytes = MEMSIZ - TXTTAB");
   const out = joined(await s.run("PRINT FRE(0)"));
   const value = Number(/^\s*(-\d+)\s*$/m.exec(out)?.[1]);
-  assert.ok(value < 0 && value + 65536 > 38000 && value + 65536 <= 38911, `FRE(0) printed ${out}`);
+  assert.ok(value < 0 && value + 65536 === 38909, `FRE(0) printed ${out}; power-up value is 38911 minus the 2-byte program end and the 2-byte link`);
   const zp = await s.peek(0x2b, 14);
   await s.resume();
   assert.deepEqual([zp[0] | (zp[1] << 8), zp[0x37 - 0x2b] | (zp[0x38 - 0x2b] << 8)], [0x0801, 0xa000], "TXTTAB, MEMSIZ");
@@ -160,6 +160,18 @@ knowledgeTest(["BAS-006", "BAS-010", "BAS-011"], "variable table entries are 7 b
   assert.match(joined(await s.run("SPEED=10:SPECIAL=20:PRINT SPEED")), /^\s20$/m);
   assert.match(joined(await s.run("TOTAL=1")), /\?SYNTAX\s+ERROR/);
   assert.match(joined(await s.run("SCORE=1")), /\?SYNTAX\s+ERROR/);
+  // keywords inside names are tokenized wherever they occur: these do not give a syntax error
+  await s.type("NEW\r");
+  assert.match(joined(await s.run("LETTER=1:PRINT TER")), /^\s1$/m, "LETTER=1 is LET TER=1");
+  assert.doesNotMatch(joined(await s.run("REMAINING=5")), /\?/, "REMAINING=5 is a comment");
+  assert.match(joined(await s.run("PRINT 7:ENDING=1:PRINT 8")), /^\s7$/m, "ENDING=1 is END: the second PRINT does not run");
+  // BAS-006: a new scalar created after an array exists moves ARYTAB up by 7 bytes
+  await s.type("CLR\r");
+  await s.type("DIM Q(3)\r");
+  const arytabNow = async () => { const z = await s.peek(0x2f, 2); await s.resume(); return z[0] | (z[1] << 8); };
+  const a0 = await arytabNow();
+  await s.type("ZZ=1\r");
+  assert.equal((await arytabNow()) - a0, 7, "a new scalar moves the arrays up by 7 bytes");
 }));
 
 knowledgeTest(["BAS-007", "BAS-008", "BAS-009", "BAS-016", "BAS-021", "BAS-029"], "numeric limits, string limit, error messages, truth values and logical operators (VICE 3.10)", vice(async (s) => {
@@ -176,6 +188,9 @@ knowledgeTest(["BAS-007", "BAS-008", "BAS-009", "BAS-016", "BAS-021", "BAS-029"]
   assert.match(joined(await s.run("PRINT 1/0")), /\?DIVISION BY ZERO\s+ERROR/);
   assert.match(joined(await s.run("PRINT 1=1;2=1")), /-1\s+0/);
   assert.match(joined(await s.run("PRINT NOT 5;12 AND 10;12 OR 3")), /-6\s+8\s+15/);
+  assert.match(joined(await s.run("PRINT 40000 AND 1")), /\?ILLEGAL QUANTITY\s+ERROR/, "operands convert to signed 16 bit: 40000 is out of range");
+  assert.match(joined(await s.run("PRINT NOT 32768")), /\?ILLEGAL QUANTITY\s+ERROR/, "32768 is out of the signed 16-bit range");
+  assert.match(joined(await s.run("PRINT -32768 AND 255")), /^\s0$/m, "-32768 is accepted");
   assert.match(joined(await s.run("PRINT -2^2;2^3^2")), /-4\s+64/, "unary minus binds weaker than ^; ^ is left associative");
 }));
 

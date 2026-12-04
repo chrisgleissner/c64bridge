@@ -227,6 +227,11 @@ test("mock Memory Set and Memory Get check their parameters in the order of moni
       assert.equal((await m.call(command, [...memGet(0x3000, 0x3000, { memspace: 5, bank: 99 }), ...tail])).err, ERR("INVALID_MEMSPACE"), `${command}: memspace before bank`);
     }
     assert.equal((await m.call(0x02, [...memGet(0x3000, 0x3001, { memspace: 5 }), 1])).err, ERR("CMD_INVALID_LENGTH"), "length before memspace");
+    // monitor_binary.c:1636-1648 and 1706-1714: SA > EA is tested before the body length (a body of 5 to 7 bytes with SA > EA gets INVALID_PARAMETER)
+    for (const command of [0x01, 0x02]) {
+      assert.equal((await m.call(command, [0, ...u16(0x3005), ...u16(0x3000)])).err, ERR("INVALID_PARAMETER"), `${command}: start after end before length`);
+      assert.equal((await m.call(command, [0, ...u16(0x3000), ...u16(0x3005)])).err, ERR("CMD_INVALID_LENGTH"), `${command}: short body, valid range`);
+    }
     // Joyport Set (monitor.c:1406): the value is checked before the port
     assert.equal((await m.call(0xa2, [...u16(5), ...u16(0x1ff)])).err, ERR("INVALID_PARAMETER"));
     assert.equal((await m.call(0xa2, [...u16(5), ...u16(0)])).err, ERR("OBJECT_MISSING"));
@@ -364,6 +369,10 @@ test("mock CPU History validates its parameters like monitor_binary.c 3.10 (:146
   await withMock(async (m, server) => {
     // no history configured: a build without FEATURE_CPUMEMHISTORY answers CMD_FAILURE-class 0x8f, not "unknown command"
     assert.equal((await m.call(0x86, [0, ...u32(1)])).err, 0x8f);
+    // monitor_binary.c:1609-1613: the #else branch answers 0x8f without looking at the arguments, also for HC 0, a bad memspace or a short body
+    assert.equal((await m.call(0x86, [0, ...u32(0)])).err, 0x8f, "no history: HC 0");
+    assert.equal((await m.call(0x86, [9, ...u32(1)])).err, 0x8f, "no history: bad memspace");
+    assert.equal((await m.call(0x86, [0])).err, 0x8f, "no history: short body");
     server.cpuHistory = [{ pc: 0xc000, bytes: [0xea] }];
     assert.equal((await m.call(0x86, [0, ...u32(0)])).err, 0x81, "HC 0");
     assert.equal((await m.call(0x86, [0, ...u32(65536)])).err, 0x81, "HC is a uint16_t, 65536 becomes 0 (MON-138)");

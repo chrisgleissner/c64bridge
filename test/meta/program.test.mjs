@@ -155,6 +155,37 @@ test("cross_platform_greeting uses the visible VICE fast path by default for a s
   }
 });
 
+test("cross_platform_greeting takes the no-probe fast path with no graphical session; verify and captureScreenshot turn it off (documented in bootstrap.md and fast-paths.md)", async () => {
+  const keys = ["VICE_VISIBLE", "FORCE_XVFB", "DISABLE_XVFB", "DISPLAY", "WAYLAND_DISPLAY"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  let active = "vice";
+  let reads = 0;
+  let captures = 0;
+  const ctx = {
+    client: {
+      getAvailableBackends() { return ["vice"]; },
+      async getActiveBackendType() { return active; },
+      switchBackend(b) { active = b; },
+      async renderGreetingScreen() { return { success: true }; },
+      async readScreen() { reads += 1; return "READY.\nHELLO VICE"; },
+      async captureFrames() { captures += 1; return { backend: active, frames: [] }; },
+    },
+    logger: createLogger(),
+    setPlatform(t) { active = t; return { id: t, features: [], limitedFeatures: [] }; },
+  };
+  try {
+    const fast = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: "HELLO VICE" }, ctx);
+    assert.equal(fast.structuredContent?.data?.fastPath, "visible_vice_no_probe");
+    assert.equal(reads + captures, 0);
+    const checked = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: "HELLO VICE", verify: true, captureScreenshot: true }, ctx);
+    assert.notEqual(checked.structuredContent?.data?.fastPath, "visible_vice_no_probe");
+    assert.ok(reads > 0);
+  } finally {
+    for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
+
 test("cross_platform_greeting falls back to BASIC upload when direct greeting rendering is unavailable", async () => {
   const runs = [];
   let activeBackend = "vice";

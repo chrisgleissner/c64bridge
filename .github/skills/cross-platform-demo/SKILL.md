@@ -9,7 +9,7 @@ Use this skill for quick greetings, smoke tests, and visible confirmation that o
 
 ## Inputs
 
-- Target backends: `vice`, `c64u`, or both.
+- Target backends: `vice`, `c64u`, `u2` or a combination; with `platforms` omitted the greeting runs on every configured backend (`u2` gives no screenshot).
 - Optional message template when the default greeting is not sufficient.
 
 ## Execution

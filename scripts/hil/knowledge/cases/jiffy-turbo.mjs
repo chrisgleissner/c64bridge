@@ -8,8 +8,10 @@ import { BASIC_STUB } from "../device.mjs";
 
 const jiffies = (b) => (b[0] << 16) | (b[1] << 8) | b[2];
 
-// 9 CPU cycles per count (inc abs 6 + taken bne 3) apart from carries, KERNAL IRQ and badlines; these cost the same
-// share of time at every speed, so the ratio of the counter rates is the speed ratio.
+// 9 CPU cycles per count (inc abs 6 + taken bne 3) apart from carries, KERNAL IRQ and badlines. The KERNAL IRQ costs a
+// fixed number of CPU cycles per jiffy, so its share of time falls as the speed rises; the ratio of the counter rates is
+// therefore a little above the cycle ratio (C64U 1.2.1: 63.84 against 63 cycles per phi2). The check (>= 0.9 x the
+// cycle ratio) only shows that the speed took effect.
 const program = `${BASIC_STUB}
 start: lda #0
  sta $c000

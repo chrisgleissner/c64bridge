@@ -42,7 +42,7 @@ SID-060	source	any	src:VICE:src/resid/sid.cc:375-376 ; ref:MAP64:p.166	2026-12-0
 SID-061	reference	any	ref:MAP64:p.166 ; src:VICE:src/resid/filter.cc:445-452	2026-12-03	30 Hz to about 12 kHz; chip bias adjustable in reSID
 SID-061b	reference	any	ref:MAP64:p.166	2026-12-03	MAP64 gives the linear formula FREQUENCY = REGISTER x 5.8 + 30 Hz; SID-061 follows the reSID shape
 SID-062	source	any	src:VICE:src/resid/filter.cc:547-549	2026-12-03	reSID approximation (marked FIXME), not a measurement
-SID-062b	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:286	2026-12-03	curve choices 8580 Lo, 8580 Hi, 6581, 6581 Alt, U2 Low/Mid/High; combined-waveform tables are a separate setting
+SID-062b	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:286	2026-12-03	curve choices 8580 Lo, 8580 Hi, 6581, 6581 Alt, U2 Low/Mid/High; combined-waveform tables are a separate setting; c64u inferred from the 1541U base, not measured
 SID-063	reference	any	ref:MAP64:p.167	2026-12-03	
 SID-070	test	any	src:VICE:src/resid/envelope.cc:72-89 ; ref:MAP64:p.162-164	2026-12-03	attack time = rate period x 256 cycles at 1 MHz; decay and release are 3 x attack
 SID-071	reference	any	ref:MAP64:p.163-164	2026-12-03	

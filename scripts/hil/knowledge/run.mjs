@@ -11,10 +11,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
-import { computeVerdicts, idsWithoutCheck } from "./verdicts.mjs";
+import { computeVerdicts, idsWithoutCheck, settleVerdicts } from "./verdicts.mjs";
 
 const CASES_DIR = path.join(REPO, "scripts/hil/knowledge/cases");
 const LOCK_DIR = "/tmp/1541ultimate-device-locks";
@@ -68,10 +68,37 @@ export function codeProvenance(files, git = runGit) {
   return { code, dirty };
 }
 
+/**
+ * The repository files a case run depends on: the entry files and, transitively, every relative static import (`import
+ * ... from "./x"`, `export ... from`, `import("./x")` with a literal). A TypeScript import written with ".js" resolves to
+ * the ".ts" source. Package imports are not followed (package-lock.json pins them). Review cycle 3, M6: the blob ids
+ * must cover the request tables and programs a case imports and the assembler it uses, not only the case file.
+ */
+export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8")) {
+  const seen = new Set();
+  const todo = entries.map((f) => path.resolve(f));
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    let text;
+    try { text = read(f); } catch { continue; }
+    for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      let dep = path.resolve(path.dirname(f), m[1]);
+      if (!fs.existsSync(dep) && /\.js$/.test(dep) && fs.existsSync(dep.replace(/\.js$/, ".ts"))) dep = dep.replace(/\.js$/, ".ts");
+      if (dep.startsWith(REPO + path.sep) && fs.existsSync(dep)) todo.push(dep);
+    }
+  }
+  return [...seen].filter((f) => fs.existsSync(f)).sort();
+}
+
 /** Marks the buffered rows of a run whose configuration differed afterwards; they are appended only after this. */
 export function markConfigDiff(rows, diff) {
   if (!diff.length) return rows;
-  return rows.map((r) => ({ ...r, result: r.result === "pass" ? "error" : r.result, configDiffers: diff }));
+  return rows.map((r) => {
+    const result = r.result === "pass" ? "error" : r.result;
+    return { ...r, result, ...(r.verdicts ? { verdicts: settleVerdicts(r.verdicts, result) } : {}), configDiffers: diff };
+  });
 }
 
 export async function loadCases() {
@@ -140,10 +167,11 @@ async function runTarget(target, cases, args) {
   fs.writeFileSync(path.join(outDir, "config-before.json"), JSON.stringify(before, null, 2));
   let failed = 0;
   const rows = [];
-  const common = ["run.mjs", "device.mjs", "verdicts.mjs", "uci-asm.mjs", "ftp.mjs"].map((f) => path.join(REPO, "scripts/hil/knowledge", f)).filter((f) => fs.existsSync(f));
+  // The runner itself, the case and everything they import, and the assembler that device.mjs loads from src/.
+  const common = [fileURLToPath(import.meta.url), path.join(REPO, "src/tools/translation/assembler.ts")];
   try {
     for (const c of cases) {
-      const prov = codeProvenance([path.join(CASES_DIR, `${c.name}.mjs`), ...common]);
+      const prov = codeProvenance(dependencyFiles([path.join(CASES_DIR, `${c.name}.mjs`), ...common]));
       if (prov.dirty && args.ledger && !args.allowDirty) throw new Error(`the code of case ${c.name} differs from HEAD (${Object.keys(prov.code).join(", ")}); commit it, or pass --allow-dirty to record its blob ids with dirty: true`);
       for (let rep = 1; rep <= args.repeat; rep++) {
         const artifactDir = path.join(outDir, `${c.name}${args.repeat > 1 ? `-${rep}` : ""}`);
@@ -158,11 +186,13 @@ async function runTarget(target, cases, args) {
           if (run.failures.length) result = "fail";
         } catch (e) { result = "error"; error = String(e?.stack ?? e); }
         finally { clearTimeout(timer); run.abort("case ended"); }
-        const { verdicts, unknown } = computeVerdicts(c.assertions, { checks: run.checks, notApplicable: run.notApplicable });
+        const computed = computeVerdicts(c.assertions, { checks: run.checks, notApplicable: run.notApplicable });
+        const { unknown } = computed;
         if (unknown.length) { result = "error"; error = `${error ?? ""}\nchecks name IDs that the case does not list: ${unknown.join(", ")}`.trim(); }
         let restored = [];
         try { restored = await run.restore(); if (target !== "vice" && !c.noReset) await be.reset(); }
         catch (e) { result = "error"; error = `${error ?? ""}\nrestore failed: ${e}`; }
+        const verdicts = settleVerdicts(computed.verdicts, result);
         const row = {
           ts: uniqueTs(), stage: "knowledge", claim: c.description, assertions: c.assertions, verdicts, case: `hil:knowledge/${c.name}`,
           target, product, firmware, git_commit_hash: gitCommitHash, core, fpga, revision, code: prov.code, dirty: prov.dirty,

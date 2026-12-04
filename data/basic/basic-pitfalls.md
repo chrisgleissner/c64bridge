@@ -66,7 +66,8 @@ The limit applies to typed input only. A program sent to `upload_run_basic` is t
 ## Variable Names
 
 **Problem:** Only the first two characters are significant. `SPEED` and `SPECIAL` both resolve to `SP`. <!-- A:BAS-010 -->
-A name that contains a keyword, such as `TOTAL` (contains `TO`) or `SCORE` (contains `OR`), gives `?SYNTAX ERROR`. <!-- A:BAS-011 -->
+A name that contains a keyword is tokenized at the keyword, wherever it appears. `TOTAL` (contains `TO`) and `SCORE` (contains `OR`) give `?SYNTAX ERROR`. <!-- A:BAS-011 -->
+Some names do not fail but change meaning: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, `ENDING=1` ends the program, `RUNNER=1` restarts it and `NEWS=1` runs `NEW`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
 
 ```basic
 10 SPEED=10
@@ -138,10 +139,13 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additio
 - Device 4-7: Printers
 - Device 8-11: Disk drives
 
-**Solution:** BASIC V2 has no device probe. Open the command channel (secondary address 15) and test `ST` afterwards; a non-zero `ST` means the device did not answer.
+`OPEN` with a file name on a serial device that is absent ends the program with `?DEVICE NOT PRESENT ERROR`; BASIC V2 has no `ON ERROR`, so a program cannot test for the failure and carry on. <!-- A:BAS-068 -->
+`OPEN` without a file name (for example `OPEN 1,8,15`) does not touch the serial bus, so `ST` stays 0 and an absent device is not detected either. <!-- A:BAS-068 -->
+
+**Solution:** BASIC V2 has no device probe that survives a missing device. Check that the drive is present before running the program (for example with `c64_drive` or the REST API), or accept that the program halts.
 
 ```basic
-10 OPEN 1,8,15,"I0":REM OPEN COMMAND CHANNEL ON DRIVE 8
+10 OPEN 1,8,15,"I0":REM HALTS WITH ?DEVICE NOT PRESENT ERROR IF DRIVE 8 IS ABSENT
 ```
 
 ## Memory Conflicts

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { chunkMarkdownSections } from "../../src/rag/indexer.ts";
+import { resolveMusicPreset } from "../../src/tools/meta/audio.ts";
 import { shouldUseXvfb } from "../../src/vice/process.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -107,11 +108,17 @@ knowledgeTest(["MEM-110", "MEM-111", "MEM-112", "MEM-113"], "data/README.md: emb
   assert.match(read("README.md"), /RAG_EMBEDDINGS_DIR/);
 });
 
-knowledgeTest(["MEM-114", "MEM-115"], "play_preset: the source text names chiptune_drive as default and the alias normalisation to fuer_elise (source text only, the code is not executed)", () => {
-  const src = read("src/tools/meta/audio.ts");
-  assert.match(src, /optionalSchema\(presetSchema, "chiptune_drive"\)/);
-  assert.match(src, /requestedKey === LEGACY_PRESET_ALIAS \? "fuer_elise"/);
-  assert.match(src, /"fuer_elise"\] as const/);
+knowledgeTest(["MEM-114", "MEM-115"], "play_preset: the preset resolver returns chiptune_drive without a preset and fuer_elise for the legacy alias", () => {
+  // expected keys come from fast-paths.md; the alias is spelled from its character codes as in test/meta/audio.test.mjs
+  const legacyAlias = String.fromCharCode(103, 101, 114, 109, 97, 110, 95, 97, 110, 116, 104, 101, 109);
+  const none = resolveMusicPreset(undefined);
+  assert.equal(none.definition.key, "chiptune_drive");
+  assert.equal(none.aliasUsed, false);
+  assert.equal(resolveMusicPreset("fuer_elise").definition.key, "fuer_elise");
+  const legacy = resolveMusicPreset(legacyAlias);
+  assert.equal(legacy.definition.key, "fuer_elise");
+  assert.equal(legacy.aliasUsed, true);
+  assert.throws(() => resolveMusicPreset("no_such_preset"), /Unknown music preset/);
 });
 
 knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=false and with no graphical session; DISABLE_XVFB=1 suppresses it in the last two cases but not with FORCE_XVFB=1", () => {

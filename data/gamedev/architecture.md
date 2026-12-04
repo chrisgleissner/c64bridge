@@ -55,9 +55,9 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | Cycles per line x lines | 63 x 312 | 65 x 263 | <!-- A:GDEV-506 -->
 | Cycles per frame | 19,656 | 17,095 | <!-- A:GDEV-507 -->
 | Frame rate | 50.125 Hz | 59.826 Hz | <!-- A:GDEV-508 -->
-| Visible text rows | 25 badlines in lines `$30`-`$F7` | same | <!-- A:GDEV-509 -->
+| Visible text rows | 25 badlines in lines `$30`-`$F7` | same | <!-- A:GDEV-049 -->
 - Older NTSC 6567R56A: 64 x 262 = 16,768 cycles (rare). PAL-N machines (65 x 312) are not covered here. Detect machine type at runtime (see techniques). <!-- A:GDEV-510 -->
-- A bad line stops the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-511 -->
+- A bad line stops the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-017 -->
 - Measured on a PAL U64 (3.15a-reported) and C64U 1.2.1 at 1 MHz: 25 bad lines cost 1,081 cycles per frame. That is 43.2 per bad line, above the 43-cycle maximum of one bad line: the figure is a whole-frame throughput difference of a timed loop, and the bench does not separate the extra 6 cycles per frame, so do not use 43.2 as a per-line cost. Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
 - With Y scroll 3 (the default) all 25 bad lines lie in lines 51-243, so the 112 PAL lines outside the 200 display lines (312 - 200) have none; other Y scroll values move them (Y scroll 0 puts one on line 48). Sprite DMA still stalls the CPU outside the display lines. <!-- A:GDEV-513 -->
 - Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench); NTSC 15,219 (measured U64 3.15a-reported; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 -->
@@ -73,11 +73,11 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 | 1 MHz | 19,656 | 18,575 | 17,783 | 19,656 |
 | U64 12 MHz | 235,883 | 222,906 | 213,429 | 235,883 |
 | U64 48 MHz | 923,875 | 873,784 | 836,375 | 922,207 |
-| C64U 14 MHz | 275,197 | 260,057 | 249,001 | 275,197 |
-| C64U 64 MHz | 1,238,387 | 1,170,907 | 1,121,520 | 1,236,708 |
+| C64U 14 MHz | 275,197 | 260,057 | 249,001 | 275,197 | <!-- A:GDEV-705 -->
+| C64U 64 MHz | 1,238,387 | 1,170,907 | 1,121,520 | 1,236,708 | <!-- A:GDEV-705 -->
 
 - In these measurements bad lines cost 5.4 to 5.5 % of the blanked-screen figure at every setting and eight double-height sprites a further 4.0 to 4.1 % of it; `$D031` bit 7 set removes both (at most 0.2 % remains, measured at 1 MHz, 12 or 14 MHz and the top setting only). <!-- A:GDEV-517 -->
-- The 48 MHz setting (Ultimate 64) and the 64 MHz setting (C64 Ultimate) deliver 47 and 63 CPU cycles per PHI2 cycle with the screen blanked. <!-- A:GDEV-518 -->
+- The 48 MHz setting (Ultimate 64) and the 64 MHz setting (C64 Ultimate) deliver 47 and 63 CPU cycles per PHI2 cycle with the screen blanked. <!-- A:GDEV-518 A:GDEV-705 -->
 - I/O access speed and REU DMA rates at turbo: `c64://ultimate/hardware`, `c64://ultimate/reu`; Upic frame budgets: `c64://ultimate/upic`.
 - Design rule: game speed follows the frame count, never the instruction count, so the game plays the same at 1 MHz and at turbo. Turbo is headroom for effects, larger worlds and software rendering; it is a requirement only for a Upic design.
 - UCI calls block until the firmware answers; run them as a state machine, one step per frame (`c64://ultimate/uci`).

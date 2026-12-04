@@ -52,17 +52,17 @@ A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17
 | Explaining a crash on hardware (`c64_debug diagnose`) | `c64://gamedev/crash-record` |
 | A complete working game to copy from: project manifest, two-zone sprite split, frame loop, music, scenarios | `c64://gamedev/exemplar` |
 
-## Resource table (KB, bytes/1000 of the served text, approximate; measured 2026-12-03)
+## Resource table (KB, bytes/1000 of the served text, approximate, rounded up; check with the resource itself)
 | URI | Content | KB |
 |---|---|---|
 | `c64://gamedev/index` | this page | 9.9 |
-| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 16.5 |
-| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 31.3 |
-| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 19.8 |
-| `c64://gamedev/references` | projects and games to learn from, licences | 13.6 |
+| `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 16.9 |
+| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 31.6 |
+| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 20.6 |
+| `c64://gamedev/references` | projects and games to learn from, licences | 13.7 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 7.8 |
-| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 12.2 |
-| `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 13.3 |
+| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 12.8 |
+| `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 13.8 |
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 45.0 |
 | `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 17.8 |
 | `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 11.3 |

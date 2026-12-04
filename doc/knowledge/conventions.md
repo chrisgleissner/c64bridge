@@ -74,11 +74,11 @@ Methods, strongest first. Record the strongest method actually used.
 
 | Method | Meaning |
 |---|---|
-| `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count |
-| `physical` | measured on a named device and firmware; the ledger row is the evidence (a `hil:` code alone is not). Each target needs evidence of its own: a cited ledger row of that target, the target in `checked`, a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`) |
+| `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count. A `c64u` target needs a C64U observation (as for `physical`, or a recorded measurement: a `c64u@<firmware>` target with a `legacy:<date>` code) or the note "c64u inferred from <basis>, not measured" |
+| `physical` | measured on a named device and firmware; the ledger row is the evidence (a `hil:` code alone is not). Each target needs evidence of its own: a cited ledger row of that target, the target in `checked`, an `issue:<n>@<target>` code, a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`) |
 | `emulator` | observed in VICE by an experiment, not by reading VICE source; needs evidence (the test file, ledger row or `legacy:` date) |
 | `rom` | read from the ROM image bytes (hash in `sources.md`) |
-| `source` | read in pinned firmware, gateware, emulator or toolchain source |
+| `source` | read in pinned firmware, gateware, emulator or toolchain source; each target needs a source that builds it, a `rom:` or `ref:` code or an observation of it, or the note "<target> inferred from <basis>, not measured" (for example `c64u` from the 1541U base) |
 | `calc` | derived by a formula from other registered assertions; the note gives the formula (`knowledge:check` requires a note and resolves the `calc:` inputs, but does not evaluate the formula) |
 | `reference` | stated by a primary publication (Commodore manuals, data sheets, Mapping the C64, official Ultimate docs) |
 | `design` | C64 Bridge behaviour defined by its own code; verified only when a `test` covers it |
@@ -104,7 +104,7 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `ledger:<ts>` | `ledger:2026-12-03T14:05Z` | row in `evidence/ledger.jsonl` that lists the ID in `assertions` with verdict `pass` in `verdicts`, and no `configDiffers`; a row without `verdicts` is cited as `legacy:<date>@<ts>`; a ts shared by several rows cannot be cited |
 | `hil:<case>` | `hil:knowledge/uci-identify` | HIL case whose `assertions` list the ID; its ledger rows hold the observation |
 | `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional; tests are found from their ID tags |
-| `issue:<n>` | `issue:265` | GitHub issue that holds the measurement or report |
+| `issue:<n>[@<target>]` | `issue:238@c64u` | GitHub issue that holds the report; with `@<target>`, the issue holds a measurement of that target, which covers the target of a `physical` row. An issue is not a ledger row: `knowledge:status` lists the row until a cited ledger row with verdict `pass` exists for each target |
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit |
 | `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; each must be registered and neither `retired` nor `unverified`; the note gives the formula |
 | `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists the row, whatever its method, until a cited ledger row with verdict `pass` exists for each target |
@@ -146,9 +146,13 @@ A test that verifies assertions puts their IDs in its title:
 `knowledgeTest(ids, title, fn)` from `test/helpers/knowledge.mjs` does this and
 adds the Markdown occurrences to the failure message. `knowledge:check` counts
 only IDs in a test title, in the first argument of `knowledgeTest`, and in a
-comment on a table row that holds the same ID as a string (a row that a
-`knowledgeTest` loop passes on); an ID in another comment or string protects
-nothing.
+comment on a table row whose code (the line starts with `[`) holds the same ID
+as a string, in a file whose `knowledgeTest` call takes its IDs from a
+variable (a row that a loop passes on); an ID in another comment or string
+protects nothing. The scan ignores comments, so a commented-out test protects
+nothing, and it ignores `test.skip` and `test.todo`. A test of the CI VICE step
+that needs a host tool calls `skipOrFail` (`test/helpers/knowledgeVice.mjs`),
+which fails under `KNOWLEDGE_VICE=1`, never a bare `t.skip`.
 
 The expected values come from an independent oracle: ROM bytes, a pinned
 source extract with its revision, a formula, a recorded physical observation
@@ -174,9 +178,15 @@ state it changed and writes one ledger row per case run with the device's
 product, firmware version, build commit (`git_commit_hash`), core and FPGA
 version, the observations, the git blob ids of the case, runner, device and
 verdict code (`code`) with a `dirty` flag, and a verdict per listed ID in
-`verdicts`. The runner refuses to write the ledger while that code differs from
-HEAD unless `--allow-dirty` is given; a blob id still names the exact code
-(`git log --all --find-object=<id>` once it is committed). A case that times
+`verdicts`. The code is every repository file that the case and the runner
+import, followed transitively (request tables, test programs, the assembler,
+which is always loaded from `src/`). The runner refuses to write the ledger
+while that code differs from HEAD unless `--allow-dirty` is given; a blob id
+still names the exact code (`git log --all --find-object=<id>` once it is
+committed). Rows are only appended: the knowledge-vice CI job runs
+`node scripts/knowledge.mjs ledger --base <main>`, which fails when a row of
+main was removed or changed, except a field `F` that the row annotates with
+`F_source`. A case that times
 out loses device access at once (its later calls fail). Rows are appended after
 the configuration snapshot comparison; when the configuration differs after the
 run, every row of the run carries `configDiffers` and cannot be cited:
@@ -185,7 +195,7 @@ run, every row of the run carries `configDiffers` and cannot be cited:
 |---|---|
 | `pass` | every check tagged with the ID held on this target |
 | `fail` | at least one check tagged with the ID failed |
-| `not-checked` | no check tagged with the ID ran (also when the case stopped with an error first) |
+| `not-checked` | no check tagged with the ID ran, or the run ended with result `error` (the case threw or timed out, or its restore failed): the runner then turns every `pass` into `not-checked`, and `knowledge:check` refuses to cite a row with result `error` |
 | `not-applicable` | the case recorded that the ID does not apply to this target |
 
 A check names its IDs: `ctx.check(key, ok, detail, ids)` (IDs in the key count

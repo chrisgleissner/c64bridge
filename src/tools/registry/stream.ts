@@ -92,8 +92,8 @@ export const streamModule = defineToolModule({
       examples: [
         {
           name: "Start audio stream",
-          description: "Send audio to localhost",
-          arguments: { op: "start", stream: "audio", target: "127.0.0.1:9000" },
+          description: "Send audio to the receiving host",
+          arguments: { op: "start", stream: "audio", target: "192.168.1.10:11001" },
         },
         {
           name: "Stop audio stream",

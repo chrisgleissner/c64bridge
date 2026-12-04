@@ -125,6 +125,15 @@ knowledgeTest(["CPU-036"], ".text and .ascii turn a-z and A-Z into $41-$5A, \\n 
   assert.throws(() => bytes('* = $c000\n .text "é"\n'), /not ASCII/);
 });
 
+knowledgeTest(["CPU-020", "CPU-036"], "the grammar has string and character literals: .byte stores ASCII codes unchanged, only .text and .ascii convert", () => {
+  assert.match(spec, /^string\s+=/m);
+  assert.match(spec, /^charlit\s+=/m);
+  // expected codes are the ASCII codes of the characters, taken from charCodeAt
+  const codes = (t) => [...t].map((c) => c.charCodeAt(0));
+  assert.deepEqual(body('* = $c000\n .byte "aB",\'h\',27\n'), [...codes("aB"), ...codes("h"), 27]);
+  assert.deepEqual(body('* = $c000\n .text "aB"\n'), [0x41, 0x42]);
+});
+
 knowledgeTest(["CPU-020", "CPU-029", "CPU-045"], "the 56 documented mnemonics of bootstrap.md and the grammar of assembly-spec.md are the mnemonics of the 151 documented opcodes", () => {
   const official = new Set(parseOpcodeTable(spec).filter((r) => r.flags.startsWith("O")).map((r) => r.mnemonic));
   assert.equal(official.size, 56);

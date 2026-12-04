@@ -105,8 +105,10 @@ A "raw timer record" is 4 bytes: A low, A high, B low, B high of the CIA2 counte
 * Cycles lost compared with a blanked screen at the same speed: `(multiple_blank - multiple_on) x frame_ticks`.
 * REU: `bytes per PHI2 tick = (32768 - 16384) / (ticks_32K - ticks_16K)` (removes start-up overhead); the 1-byte
   transfer shows that overhead (14 ticks on VICE). 1.0 means one byte per 1 MHz cycle.
-* Window: the first attempt with `probe_ticks < 65536` marks the speed taking effect; its wall-clock stamp is the time
-  after program start (convert ticks to ms with 985.248 PAL, 1022.7 NTSC). <!-- A:ULT-178 -->
+* Window: the first attempt with `probe_ticks < 65536` marks the speed taking effect; its wall-clock stamp is read after
+  the probe, so it is the end of that probe. The speed request was written at the stamp of the attempt before; the switch
+  came during the probe, `(probe_ticks x M - P) / (M - 1)` ticks after the write (M the multiple, P the 1 MHz probe length
+  of the attempt before). Convert ticks to ms with 985.248 PAL, 1022.7 NTSC. <!-- A:ULT-178 -->
 
 `scripts/turbo-bench.mjs --decode <file>` implements exactly this for a raw 3840-byte block.
 
@@ -142,7 +144,7 @@ Never call `c64_config` ops `save_flash`, `load_flash` or `reset_defaults`, and 
    then `get` the category again and compare it with the saved reply. The measurement program restores `$D031`, `$D030`,
    `$D011`, `$D015` and the border itself.
 
-Interpretation checks: the frame-length records must read 19656 or 19657 (PAL) or 17095 or 17096 (NTSC). At 1 MHz with the
+Interpretation checks: the median of the frame-length records must read 19656 or 19657 (PAL) or 17095 or 17096 (NTSC). At 1 MHz with the
 screen blanked every load must give multiple 1.0000. With the screen on at 1 MHz and `$D031` bit 7 clear, 25 badlines
 x 43.2 cycles are lost (1,081 per PAL frame, measured). <!-- A:ULT-055 --> A point with an interference flag, a spread above 0.5 percent or status
 `$FF` is rerun once and reported, not dropped.

@@ -113,7 +113,8 @@ export default {
     ctx.observe("df1dHistogram4096", before);
     ctx.observe("registersUciOff", { df1b: h(m[0x200]), df1c: h(m[0x201]), df1e: h(m[0x202]), df1f: h(m[0x203]) });
     ctx.observe("afterUnlock", { df1dAfter0_3s: h(m[0x210]), df1dAfter0_6s: h(m[0x211]), histogram: after });
-    if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", await ctx.configGet("C64 and Cartridge Settings", "Command Interface"));
+    const settingAfter = ctx.hw ? await ctx.configGet("C64 and Cartridge Settings", "Command Interface") : undefined;
+    if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", settingAfter);
     ctx.expect("df1dHistogram4096", "no $C9 or $49 (UCI-063: open bus when off)");
     ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before), ctx.hw ? ["UCI-062", "UCI-063", "UCI-063b"] : ["UCI-063b"]);
     // UCI-063b: $DF1B and $DF1C are not driven while the interface is off, so 256 reads of each return more than one
@@ -124,7 +125,10 @@ export default {
     if (ctx.target !== "u64") ctx.check("UCI off: 256 reads each of $DF1B and $DF1C are not one constant value", df1b.length > 1 && df1c.length > 1, `$DF1B ${df1b.join(" ")}; $DF1C ${df1c.join(" ")}`, "UCI-063b");
     ctx.expect("afterUnlock", "UCI-067: the PRG unlock enables UCI on the C64U 1.2.1 and has no effect on U64 ea0ec543");
     const unlocked = Object.keys(after).every((k) => k === "$C9" || k === "$49") && (after.$C9 ?? 0) + (after.$49 ?? 0) === 4096;
-    if (ctx.target === "c64u") ctx.check("C64U: the PRG unlock makes $DF1D read $C9", unlocked && m[0x210] === 0xc9, `${h(m[0x210])} ${JSON.stringify(after)}`, "UCI-067");
+    if (ctx.target === "c64u") {
+      ctx.check("C64U: the PRG unlock makes $DF1D read $C9", unlocked && m[0x210] === 0xc9, `${h(m[0x210])} ${JSON.stringify(after)}`, "UCI-067");
+      ctx.check("C64U: the Command Interface setting still reads Disabled after the unlock", settingAfter === "Disabled", JSON.stringify(settingAfter), "UCI-067");
+    }
     else if (ctx.target === "u64") ctx.check("U64: the PRG unlock has no effect", !after.$C9 && !after.$49, JSON.stringify(after), "UCI-067");
     else ctx.notApplicable(["UCI-062", "UCI-063", "UCI-067"], "Ultimate command interface; VICE has none (the VICE reads are recorded)");
   },

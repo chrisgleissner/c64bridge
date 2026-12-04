@@ -192,7 +192,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux).
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. <!-- A:SWV-102 A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27, and its raw data was not kept. <!-- A:SWV-102 A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -271,7 +271,7 @@ Read `c64://platform/status` before relying on a native firmware endpoint. The s
 - **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware (the first version that has it is not verified) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
   For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
 - **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware (the first version that has it is not verified) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
-  C64U/U64 `power_cycle` uses this endpoint to verify Tool Menu navigation. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
+  C64U and Ultimate 64 Elite II `power_cycle` uses this endpoint to verify Tool Menu navigation; the Ultimate 64 Elite (MK1) has no Power Cycle menu item, so the operation stops with an error there. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
 - **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2. <!-- A:TOOL-007 -->
 
 ### Operation and file access
@@ -489,7 +489,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **59 resources**, and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **60 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -805,6 +805,7 @@ VICE resources, snapshots.
 
 | Name | Summary |
 | --- | --- |
+| `c64://platform/status` | Active backend, configured backends, access mode and which tools and operations each backend supports. |
 | `c64://guide/index` | Explains how to approach each knowledge bundle and when to consult it. |
 | `c64://guide/bootstrap` | Step-by-step rules for safe automation, verification, and rollback on the C64. |
 | `c64://guide/fast-paths` | Condensed routing guide for one-call demos, backend switching, and when to prefer orchestration over manual tool composition. |

@@ -40,6 +40,8 @@ knowledgeTest(["TOOL-895"], "capture_frame area: the statements match the schema
   assert.match(bullet, new RegExp(`${w} x ${h} displayed area at \\(${recorded.displayedArea.x}, ${recorded.displayedArea.y}\\)`));
   assert.match(skill, new RegExp(`${recorded.DW}x${recorded.DH} canvas`));
   assert.match(skill, new RegExp(`${w}x${h} displayed area at \\(${recorded.displayedArea.x},${recorded.displayedArea.y}\\)`));
+  // No NTSC VICE geometry is registered or implemented: the skill must not state one.
+  assert.ok(!/520x263|384x247|\(104,8\)/.test(skill), "NTSC VICE geometry stated without evidence");
   // Schema: enum and default as documented.
   const tool = toolRegistry.list().find((t) => t.name === "c64_graphics");
   const variant = JSON.stringify(tool.inputSchema);

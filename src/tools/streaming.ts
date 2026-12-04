@@ -107,7 +107,7 @@ export const streamingModule = defineToolModule({
       tags: ["stream", "start"],
       prerequisites: [],
       examples: [
-        { name: "Start audio", description: "Send audio to localhost:9000", arguments: { stream: "audio", target: "127.0.0.1:9000" } },
+        { name: "Start audio", description: "Send audio to the receiving host 192.168.1.10:11001", arguments: { stream: "audio", target: "192.168.1.10:11001" } },
       ],
       workflowHints: [
         "Use when the user wants to begin audio/video capture; restate the destination target so they know where to listen.",

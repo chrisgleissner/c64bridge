@@ -24,8 +24,8 @@ A case that needs the device REST API to start a PRG sets `needsRunner`. If a pr
 - The U2 sits in the C64U's cartridge port. The C64U setting `C64 and Cartridge Settings / Cartridge Preference` is set to `External` while the U2 cases run, because with `Auto` the U2 runners are reported to fail (TOOL-009, not verified on hardware; the harness has no run with `Auto`). The harness sets it to `External` at runtime (not saved to flash) before the U2 phase and sets the original value back afterwards, then checks the C64U configuration against a snapshot (`(harness).u2-rig-restore`). <!-- A:TOOL-865 A:TOOL-009 -->
 - The C64U and the U2 share one machine, so their phases never run at the same time. <!-- A:TOOL-866 -->
 - Upload folder: `/USB2/_hil-c64bridge` (U64, C64U) and `/USB0/_hil-c64bridge` (U2). It is removed through FTP at the end of a run. Nothing else on the devices is touched. <!-- A:TOOL-867 -->
-- `c64_system poweroff` and `power_cycle` are not run on the U64 and C64U (they leave the machine off until its outlet is switched). <!-- A:TOOL-868 -->
-- At the start of each backend run the configuration is snapshotted; at the end it is restored and the diff must be empty. <!-- A:TOOL-869 -->
+- `c64_system poweroff` is not run on the U64 and C64U (it leaves the machine off until its outlet is switched). `power_cycle` is not run either: it drives the Ultimate Tool Menu and is not automated. <!-- A:TOOL-868 -->
+- At the start of each backend run the configuration is snapshotted; at the end it is restored and the diff must be empty. This does not apply with `--only`: the harness then neither restores nor diffs, so take a `c64_config` snapshot before and restore it after. <!-- A:TOOL-869 -->
 
 ## Argument coverage
 

@@ -3,6 +3,7 @@
 // the mock. The fixture's `exclusions` (mock differences kept on purpose, with reasons) survive a re-recording.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
@@ -14,9 +15,31 @@ import { CREATED_FILES, REST_CASES, recordable, runRestCase } from "../../../../
 // REST-077 ("writing to 6510 I/O registers is not possible") is not listed: the definition writemem-cpu-port writes the
 // value $37 that $0001 already holds and reads back RAM, so it cannot distinguish a write to the CPU port.
 const json = (r) => r?.json ?? {};
+const measure501 = (m) => m.status === 501 && (json(m).errors ?? []).some((e) => /does not support timing measurement/.test(e));
+
+// GET with node:http and the path sent byte for byte (fetch and the WHATWG URL parser remove dot segments such as %2E%2E).
+function rawGet(host, p, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host, port: 80, method: "GET", path: p, timeout: timeoutMs }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("latin1");
+        let body;
+        try { body = /json/.test(res.headers["content-type"] ?? "") ? JSON.parse(text) : undefined; } catch { /* not JSON */ }
+        resolve({ status: res.statusCode, contentType: res.headers["content-type"] ?? "", text, json: body });
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error(`timeout ${p}`)));
+    req.on("error", reject);
+    req.end();
+  });
+}
 const ASSERTION_CHECKS = [
-  { ids: ["REST-012"], defs: ["machine-measure"], what: "a call the product cannot perform is registered and answers 501",
-    check: (target, { "machine-measure": [m] }) => [m.status === 200 || m.status === 501, `machine:measure HTTP ${m.status}`] },
+  // machine:measure: the documents state 501 as measured on the C64U 1.2.1 and the U64 ea0ec543 (both targets of this case),
+  // so the checks require 501 with the recorded error text; a 200 would contradict the measured clause.
+  { ids: ["REST-012"], defs: ["machine-measure"], what: "a call the product cannot perform is registered and answers 501 (machine:measure on the measured C64U and U64)",
+    check: (target, { "machine-measure": [m] }) => [measure501(m), `machine:measure HTTP ${m.status} ${JSON.stringify(json(m).errors)}`] },
   { ids: ["REST-113"], defs: ["stream-video-palette-1"], targets: ["c64u"], what: "C64U 1.2.1 refuses palette=1 with 400 'Function start does not have parameter palette'",
     check: (target, { "stream-video-palette-1": [r] }) => [r.status === 400 && (json(r).errors ?? []).some((e) => /does not have parameter palette/.test(e)), `HTTP ${r.status} ${JSON.stringify(json(r).errors)}`] },
   { ids: ["REST-113b", "STRM-011"], defs: ["stream-video-palette-1", "stream-video-palette-2", "stream-audio-palette-0"], targets: ["u64"],
@@ -27,8 +50,8 @@ const ASSERTION_CHECKS = [
       const p1ok = !(json(p1).errors ?? []).some((e) => /palette/i.test(e));
       return [p1ok && palErr(p2) && palErr(a0), `palette=1 HTTP ${p1.status} ${JSON.stringify(json(p1).errors)}; palette=2 HTTP ${p2.status}; audio HTTP ${a0.status} ${JSON.stringify(json(a0).errors)}`];
     } },
-  { ids: ["ULT-084"], defs: ["version", "machine-measure"], what: "GET /v1/version returns 0.1; machine:measure is registered (200, or 501 without bus measurement)",
-    check: (target, { version: [v], "machine-measure": [m] }) => [v.status === 200 && json(v).version === "0.1" && (m.status === 200 || m.status === 501), `version HTTP ${v.status} ${JSON.stringify(json(v).version)}, measure HTTP ${m.status}`] },
+  { ids: ["ULT-084"], defs: ["version", "machine-measure"], what: "GET /v1/version returns 0.1; machine:measure answers 501 without a bus-measure unit (measured C64U and U64)",
+    check: (target, { version: [v], "machine-measure": [m] }) => [v.status === 200 && json(v).version === "0.1" && measure501(m), `version HTTP ${v.status} ${JSON.stringify(json(v).version)}, measure HTTP ${m.status}`] },
   { ids: ["ULT-083"], defs: ["machine-input-get", "machine-debugreg-get"], targets: ["u64", "c64u"], what: "U64 family: machine:input and machine:debugreg are registered (the U2 part of the statement is not measured)",
     check: (target, { "machine-input-get": [i], "machine-debugreg-get": [d] }) => [i.status === 200 && d.status === 200, `input HTTP ${i.status}, debugreg HTTP ${d.status}`] },
   { ids: ["REST-121"], defs: ["create-d64-tracks-41"], what: "create_d64 accepts tracks=41 (41-track image of 200960 bytes)",
@@ -65,8 +88,8 @@ const ASSERTION_CHECKS = [
       [d.status === 200 && d.length === 256 && f.status === 200 && f.length === 65536 && z.status === 400 && o.status === 400 && p.status === 400, `default ${d.status}/${d.length}, 65536 ${f.status}/${f.length}, 0 ${z.status}, 65537 ${o.status}, past $FFFF ${p.status}`] },
   { ids: ["REST-080"], defs: ["machine-debugreg-get"], targets: ["u64", "c64u"], what: "GET machine:debugreg answers 200 with a two-digit hexadecimal value",
     check: (target, { "machine-debugreg-get": [r] }) => [r.status === 200 && /^[0-9A-F]{2}$/i.test(json(r).value ?? ""), `HTTP ${r.status} ${JSON.stringify(json(r))}`] },
-  { ids: ["REST-083"], defs: ["machine-measure"], what: "machine:measure returns a capture (200) or 501 when the FPGA build does not support it",
-    check: (target, { "machine-measure": [m] }) => [m.status === 200 || (m.status === 501 && (json(m).errors ?? []).some((e) => /does not support timing measurement/.test(e))), `HTTP ${m.status} ${JSON.stringify(json(m).errors)}`] },
+  { ids: ["REST-083"], defs: ["machine-measure"], what: "machine:measure answers 501 'does not support timing measurement' on the measured C64U 1.2.1 and U64 ea0ec543",
+    check: (target, { "machine-measure": [m] }) => [measure501(m), `HTTP ${m.status} ${JSON.stringify(json(m).errors)}`] },
   { ids: ["REST-084"], defs: ["machine-heap"], what: "machine:heap returns free, min_ever_free and total",
     check: (target, { "machine-heap": [r] }) => [r.status === 200 && ["free", "min_ever_free", "total"].every((k) => json(r)[k] === "number" || typeof json(r)[k] === "number"), `HTTP ${r.status} ${JSON.stringify(json(r))}`] },
   { ids: ["REST-022"], defs: [], what: "GET /v1/help returns the same fixed HTML page whatever command names",
@@ -81,8 +104,16 @@ const ASSERTION_CHECKS = [
         && itemWild.status === 200 && "CPU Speed" in (itemWild.json?.["U64 Specific Settings"] ?? {});
       return [ok, `all ${all.status} (${cats.length} categories); category ${category.status}; U64* ${categoryWild.status} ${Object.keys(categoryWild.json ?? {}).filter((k) => k !== "errors").join("|")}; item CPU* ${itemWild.status} ${Object.keys(itemWild.json?.["U64 Specific Settings"] ?? {}).join("|")}`];
     } },
-  { ids: ["TOOL-726"], defs: ["configs-colon-category", "configs-dotdot-category"], what: "%3A in a category is not a route (404); '..' is not normalised into another route",
-    check: (target, { "configs-colon-category": [c], "configs-dotdot-category": [d] }) => [c.status === 404 && d.status >= 400, `colon HTTP ${c.status}, dotdot HTTP ${d.status}`] },
+  // TOOL-726 (review cycle 3, finding 1): fetch normalises %2E%2E as a dot segment and sends GET /v1/, so the recorded
+  // definition configs-dotdot-category holds the unknown-route answer. The '..' and '%3A' parts are therefore checked
+  // with raw requests (extra.raw, node:http, path sent unchanged): the configs route must answer for category '..'.
+  { ids: ["TOOL-726"], defs: ["configs-colon-category"], what: "%3A in a route name answers 404; '..' is not normalised (configs/%2E%2E = category '..'); an escape inside a category segment is decoded",
+    check: (target, { "configs-colon-category": [c] }, { extra }) => {
+      const { dotdot, colonRoute } = extra.raw;
+      const catErr = (r, name) => r.status === 404 && (r.json?.errors ?? []).includes(`No configuration category matches '${name}'.`);
+      return [catErr(dotdot, "..") && colonRoute.status === 404 && !colonRoute.json && (json(c).errors ?? []).includes("No configuration category matches 'Foo:Bar'.") && c.status === 404,
+        `configs/%2E%2E HTTP ${dotdot.status} ${JSON.stringify(dotdot.json?.errors)}; machine%3Areadmem HTTP ${colonRoute.status} ${colonRoute.text.length} bytes; configs/Foo%3ABar HTTP ${c.status} ${JSON.stringify(json(c).errors)}`];
+    } },
 ];
 
 export default {
@@ -117,6 +148,10 @@ export default {
     const get = async (p) => { const r = await ctx.rest("GET", p); return { status: r.status, contentType: r.contentType ?? "", text: r.text ?? "", json: r.json }; };
     const extra = {
       help: [await get("/v1/help?command=machine:readmem"), await get("/v1/help?command=runners:run_prg")],
+      raw: {
+        dotdot: await rawGet(host, "/v1/configs/%2E%2E"),
+        colonRoute: await rawGet(host, "/v1/machine%3Areadmem?address=0400&length=1"),
+      },
       configs: {
         all: await get("/v1/configs"),
         category: await get("/v1/configs/U64%20Specific%20Settings"),
@@ -124,6 +159,7 @@ export default {
         itemWild: await get("/v1/configs/U64%20Specific%20Settings/CPU*"),
       },
     };
+    ctx.observe("rawCalls", Object.fromEntries(Object.entries(extra.raw).map(([k, v]) => [k, `${v.status} ${v.contentType} ${JSON.stringify(v.json?.errors ?? v.text.slice(0, 40))}`])));
     ctx.observe("extraCalls", { help: extra.help.map((h) => `${h.status} ${h.contentType} ${h.text.length}`), configs: Object.fromEntries(Object.entries(extra.configs).map(([k, v]) => [k, `${v.status} ${Object.keys(v.json ?? {}).filter((x) => x !== "errors").slice(0, 4).join("|")}`])) });
     for (const a of ASSERTION_CHECKS) {
       if (a.targets && !a.targets.includes(ctx.target)) { ctx.notApplicable(a.ids, `${a.what}: stated for ${a.targets.join(", ")} only`); continue; }

@@ -84,6 +84,10 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      - name: Ledger rows are only appended
+        # evidence/ledger.jsonl against main: a removed or changed row fails unless the new row discloses the change in a
+        # <field>_source annotation (doc/knowledge/conventions.md section 6). scripts/knowledge.mjs needs no npm packages.
+        run: git fetch --no-tags --depth=1 origin main && node scripts/knowledge.mjs ledger --base FETCH_HEAD
       - uses: docker/setup-buildx-action@v3
       - name: Build the image from this commit's Dockerfile
         uses: docker/build-push-action@v6
@@ -98,8 +102,9 @@ jobs:
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" -w /w "$IMAGE" npm ci --omit=optional
       - name: Run knowledge VICE experiments
         # One container: install the ROM images (checked against sources.md), re-derive test/fixtures/knowledge/rom-facts.json
-        # from the ROM bytes, then run the experiments. KNOWLEDGE_VICE=1: a missing x64sc, ROM image, display or tool
-        # (c1541, 64tass), or an x64sc older than 3.10, fails these tests instead of skipping them. scripts/knowledge.mjs
+        # from the ROM bytes, then run the experiments. KNOWLEDGE_VICE=1: a test that gates through gateVice, gateRom or
+        # skipOrFail (test/helpers/knowledgeVice.mjs) fails instead of skipping when x64sc, a ROM image, a display or a
+        # tool (c1541, 64tass) is missing, or x64sc is older than 3.10; a bare t.skip() still skips. scripts/knowledge.mjs
         # reads the test list of this line: a `test` registry row whose only test is a VICE experiment outside it fails
         # knowledge:check.
         env:

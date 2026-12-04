@@ -68,6 +68,8 @@ Class: A=safe helper, B=usable with guardrails, C=interpreter-coupled, D=non-ret
 
 ## Core Reusable Entries <!-- A:BAS-055 A:BAS-056 -->
 
+Entry addresses are verified against the ROM. The Args/Input, Output and Notes columns follow Mapping the C64 and the standard disassembly and are not verified row by row. <!-- A:BAS-062 -->
+
 | Address | Decimal | Name | Function | Args/Input | Output | Class | Notes |
 |:--|:--|:--|:--|:--|:--|:--|:--|
 | `$A533` | 42291 | **LNKPRG** | Relink tokenized BASIC program | Program at `TXTTAB` | Forward links rebuilt | B | Use after raw program writes. |

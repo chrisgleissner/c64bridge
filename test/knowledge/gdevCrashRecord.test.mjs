@@ -7,6 +7,8 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { assemble64tass, skipOrFail64tass } from "./gdevSupport.mjs";
+import { spawnSync } from "node:child_process";
 import { romSearchDirectories } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
@@ -292,4 +294,10 @@ knowledgeTest(["GDEV-555"], "the KERNAL RAM test at reset clears $0002-$0101 and
   // The $0002,Y store covers $0002-$0101 (Y = 0..255), $0200,Y and $0300,Y cover $0200-$03FF.
   assert.equal(0x0002 + 255, 0x0101);
   assert.equal(0x0300 + 255, 0x03ff);
+});
+
+knowledgeTest(["GDEV-577"], "the fixture assembles with 64tass to the same bytes as the built-in assembler", (t) => {
+  if (spawnSync("64tass", ["--version"], { encoding: "utf8" }).error) return skipOrFail64tass(t, "64tass is not installed");
+  const tass = assemble64tass(source);
+  assert.equal(Buffer.compare(Buffer.from(tass.prg), Buffer.from(prg)), 0, "64tass and built-in assembler outputs differ");
 });

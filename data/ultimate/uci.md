@@ -77,7 +77,7 @@ Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,
   After an abandoned multi-block READ_DIR (107 entries, STATE data-more) the sequence left `$DF1C` at `$16` (STATE busy, ERROR clear); the next IDENTIFY answered normally and `$DF1C` then read `$00` (measured C64U 1.2.1). A loop that waits for idle after the sequence needs a deadline. <!-- A:UCI-054c -->
 - The firmware sets no timeout that the C64 can see. Network and HTTP commands wait for the remote side. <!-- A:UCI-055 -->
   Bound every poll loop with a deadline from the jiffy clock (`$A0-$A2`, advanced 60 times per second by the KERNAL IRQ from CIA 1). <!-- A:KRN-001 -->
-  The jiffy clock keeps its rate under turbo: 600 to 603 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (measured C64U 1.2.1, where a loop counter ran 63.8 times as fast at 64 MHz as at 1 MHz; U64 `ea0ec543` measured without a check that the speed took effect). <!-- A:ULT-001 -->
+  The jiffy clock keeps its rate under turbo: 600 to 603 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (measured C64U 1.2.1, where a loop counter ran 63.84 times as fast at 64 MHz as at 1 MHz: 63 cycles per phi2 plus the smaller share of the fixed-cycle KERNAL IRQ; U64 `ea0ec543` measured without a check that the speed took effect). <!-- A:ULT-001 -->
 - One command in flight; an IRQ handler may run but must not use UCI. <!-- A:UCI-056 -->
   During SoftwareIEC loads and U64_SAVEMEM the machine is halted (music and raster IRQs stop). <!-- A:UCI-057 -->
 - A C64 reset aborts the command in flight and closes all network sockets (`command_intf.cc:46-53,185-190`; sockets closed since 2026-08-29). <!-- A:UCI-058 -->
@@ -251,7 +251,7 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only, `#ifdef U64` in `control_target.cc:254-305`; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-A palette command takes about 0.25 ms (64 MHz) to 2 ms (1 MHz, including sending the 50 bytes) on C64U 1.2.1 (RunStopRestored); the U64 (3.15a-reported) figures, 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz, up to about 10 ms while a host sends 65 to 70 REST requests per second, are a maintainer report without a retained record (not verified). <!-- A:UCI-186 -->
+A palette command takes 0.19 to 1.27 ms at 64 MHz (about 92 % within 0.25 ms) and, at 1 MHz, 1.97 to 2.13 ms for SET_PALETTE (including sending the 50 bytes) and 3.75 to 4.36 ms for GET_PALETTE on C64U 1.2.1 (RunStopRestored, issue 243); the U64 (3.15a-reported) figures, 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz, up to about 10 ms while a host sends 65 to 70 REST requests per second, are a maintainer report without a retained record (not verified). <!-- A:UCI-186 -->
 The command is blocking, so a program still issues it as a non-blocking step (push the command, check the status once per frame, one command in flight) or under a fade, and never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 

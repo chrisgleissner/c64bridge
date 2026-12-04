@@ -14,7 +14,7 @@ Paragraphs introduced by **c64bridge** describe the server.
 LLM → SIDWave (YAML) → MCP compiler → PRG or PSID → C64 / Ultimate / VICE playback
 
 <!-- after: ## Generated pieces -->
-**c64bridge.** `c64_sound` with `op: generate` plays a seeded eight-bar piece once and returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-252 -->
+**c64bridge.** `c64_sound` with `op: generate` plays a seeded eight-bar piece once (longer or shorter when `steps`, `pattern` or `tempoMs` set the lead length, and the style speed can be raised for short `tempoMs`) and returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-252 -->
 Set `includeScore: true` to receive the generated SIDWave source and lead timeline. <!-- A:SWV-253 -->
 Like `play_preset`, it loads the song as a PRG with its own player, which replaces the program in memory. <!-- A:SWV-254 -->
 The styles are `chiptune` (130 BPM, speed 2), `ambient` (80 BPM) and `funk` (105 BPM). Use `seed` to reproduce the harmony and melody. <!-- A:SWV-255 -->
@@ -68,7 +68,7 @@ Pass its returned `outputPath` as `wavPath` to `c64_sound` with `op: analyze` to
 <!-- after: ## Playable examples -->
 **c64bridge.** Open the [composition index](c64://sound/examples) and use the names with `c64_sound` `play_preset`. <!-- A:SWV-280 -->
 The result includes the resource URI and a short summary. Set `includeScore: true` to include the YAML in the result. <!-- A:SWV-281 -->
-Each original YAML has `Techniques` and `Learn` header comments, and most also have a `Form` outline. <!-- A:SWV-282 -->
+Each original YAML except `fuer_elise` (a legacy arrangement) has `Techniques` and `Learn` header comments, and most also have a `Form` outline. <!-- A:SWV-282 -->
 `wall_of_sid` needs `configure: true` and a fitted SID in socket 1. <!-- A:SWV-283 -->
 
 The `sidwave examples` command below is the command line equivalent.

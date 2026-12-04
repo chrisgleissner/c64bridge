@@ -53,8 +53,9 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive xargs -a /tmp/apt-packages.txt apt-get install -y && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Fails the image build when a shared library of the copied binaries is missing at run time.
-RUN x64sc -version && 64tass --version
+# Fails the image build when a shared library of the copied binaries is missing at run time, or when python3 (used by
+# the REU image builder test of test/knowledge/gdevToolchain.test.mjs in the knowledge VICE step) is absent.
+RUN x64sc -version && 64tass --version && python3 --version
 
 # Install Node.js 24 using n version manager
 RUN npm install -g n && \

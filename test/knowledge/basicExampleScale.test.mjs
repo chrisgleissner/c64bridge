@@ -39,9 +39,15 @@ test("the previous expressive example (high byte only, low byte 0) is detected a
 });
 
 // Oracle: BASIC V2 TAB(n) (ROM $AAF8-$AB13) prints n - column spaces and nothing when n <= column; it never moves left.
-// The cursor starts in column 0 after CHR$(147) and each PRINT without a trailing ';' ends the row.
-knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column, within the 25-row screen", () => {
+// The cursor starts in column 0 after CHR$(147), on row 1: PRINT CHR$(147) itself ends with a carriage return (ROM $AAD7),
+// and so does each PRINT without a trailing ';'. The screen has rows 0-24 and scrolls when the cursor leaves row 24.
+/** Row the cursor is on after `rows` star rows printed below a PRINT CHR$(147); a value above 24 means the screen scrolled. */
+export const cursorRowAfter = (rows) => 1 + rows;
+knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column, and the cursor stays on the 25-row screen (no scroll)", () => {
   const src = readFileSync(new URL("../../data/basic/examples/video/wave.bas", import.meta.url), "utf8");
+  assert.ok(/\n\d+ PRINT CHR\$\(147\)\n/.test(src), "line with PRINT CHR$(147) before the loop");
+  assert.equal(cursorRowAfter(23), 24, "23 rows: cursor ends on row 24");
+  assert.ok(cursorRowAfter(24) > 24, "negative case: 24 rows scroll the screen once");
   const range = /FOR X=(\d+) TO (\d+)/.exec(src);
   const yExpr = /\n\d+ Y=([^\n]*)/.exec(src);
   const y = yExpr[1].replace(/INT/g, "Math.floor").replace(/SIN/g, "Math.sin");
@@ -49,7 +55,7 @@ knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column, 
   assert.ok(printLine, "PRINT line with TAB terms");
   const tabs = [...printLine[1].matchAll(/TAB\(([^)]*)\)/g)].map((m) => m[1]);
   const rows = Number(range[2]) - Number(range[1]) + 1;
-  assert.ok(rows <= 24, `${rows} lines of output plus the cursor row must fit the 25-row screen without scrolling`);
+  assert.ok(cursorRowAfter(rows) <= 24, `${rows} star rows after the CR of CHR$(147) leave the cursor on row ${cursorRowAfter(rows)}; the screen scrolls above row 24`);
   const columns = [];
   for (let X = Number(range[1]); X <= Number(range[2]); X++) {
     const Y = new Function("X", `return ${y};`)(X);

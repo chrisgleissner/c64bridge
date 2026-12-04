@@ -212,7 +212,7 @@ end = $c100
 ## 1571 — Double‑Sided Drive (DOS 3.0)
 
 **Medium:** 5¼″ double-sided DD, 70 tracks (35 × 2). <!-- A:DRV-066 -->  
-**Capacity:** 349 696 B (1366 blocks). **DOS:** 3.0. <!-- A:DRV-067 -->  
+**Capacity:** 349 696 B (1366 blocks); the capacity and DOS version are not verified here (the doubled 1541 zone layout of DRV-073 is not verified). <!-- A:DRV-067 -->  
 Reads/writes 1541 disks (side A only); auto-flips heads; supports burst mode with C128 (not verified here). <!-- A:DRV-068 -->
 
 ### Key Differences
@@ -245,7 +245,7 @@ Supports partitions; a partition that meets the size rules can be used as a sub-
 
 ### Notes
 
-- The 1581 has no `MD`/`CD` commands. A sub-directory is a partition of at least 120 sectors that starts at sector 0, ends on a multiple of 40 sectors and does not contain track 40; select it with `/0:NAME`, then format it with `N`. This partition description is not verified here. <!-- A:DRV-083 -->
+- Not verified here: the 1581 has no `MD`/`CD` commands. A sub-directory is a partition of at least 120 sectors that starts at sector 0, ends on a multiple of 40 sectors and does not contain track 40; select it with `/0:NAME`, then format it with `N`. The partition description is not verified here either. <!-- A:DRV-083 -->
 - Only one level is selected per command; return to the root with `/`. Sub-directory file and BAM information is stored inside the partition. (Not verified here.) <!-- A:DRV-084 -->
 - Geometry: logical 80 × 40 × 256 B = 819 200 B (physically 80 tracks × 2 sides × 10 × 512 B). <!-- A:DRV-085 -->
 

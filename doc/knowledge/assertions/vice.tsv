@@ -3,7 +3,7 @@ VICE-001	design	bridge	src:BRIDGE:scripts/update-readme.ts:1-546 ; src:BRIDGE:sr
 VICE-002	design	bridge	src:BRIDGE:src/platform.ts:70-139 ; src:BRIDGE:src/tools/registry/platform.ts:15-27	2026-12-03	describePlatformCapabilities lists the operations a platform lacks
 VICE-003	test	bridge	src:BRIDGE:src/tools/errors.ts:93-120 ; src:BRIDGE:src/tools/types.ts:640-660 ; test:test/backendCapabilities.test.mjs ; test:test/knowledge/viceSupportMatrix.test.mjs	2026-12-03	
 VICE-004	test	bridge	src:BRIDGE:src/platform.ts:70-139 ; test:test/knowledge/viceSupportMatrix.test.mjs	2026-12-03	the tools and operations named in the sentence are supported on VICE; c64_input keyboard, release_all and state are not
-VICE-005	test	bridge	src:BRIDGE:src/platform.ts:70-139 ; test:test/knowledge/viceSupportMatrix.test.mjs	2026-12-03	c64_disk find_paths, c64_config load_flash and save_flash, c64_stream and c64_printer are unsupported on VICE
+VICE-005	test	bridge	src:BRIDGE:src/platform.ts:70-139 ; test:test/knowledge/viceSupportMatrix.test.mjs	2026-12-03	c64_disk find_paths (file system search on the device), c64_config load_flash and save_flash, c64_stream and c64_printer are unsupported on VICE
 VICE-006	design	bridge	src:BRIDGE:scripts/update-readme.ts:1-546 ; src:BRIDGE:scripts/generate-mcp-interface.ts:1-289	2026-12-03	
 VICE-007	design	bridge	src:BRIDGE:.github/workflows/package-check.yaml:63-70 ; src:BRIDGE:package.json:25	2026-12-03	
 VICE-008	design	bridge	src:BRIDGE:doc/developer.md:103	2026-12-03	

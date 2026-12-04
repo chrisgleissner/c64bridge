@@ -75,7 +75,8 @@ operand     = expr
             | expr , "," , "X"                          (* ABSX or ZPX *)
             | expr , "," , "Y"                          (* ABSY or ZPY *)
             ;
-operandlist = expr , { "," , expr } ;
+operandlist = item , { "," , item } ;
+item        = expr | string ;                           (* string only for .byte, .text, .ascii *)
 
 expr        = xor , { "|" , xor } ;                     (* lowest precedence *)
 xor         = and , { "^" , and } ;
@@ -84,7 +85,7 @@ shift       = sum , { ("<<"|">>") , sum } ;
 sum         = term , { ("+"|"-") , term } ;
 term        = factor , { ("*"|"/") , factor } ;
 factor      = ["+"|"-"|"~"|"<"|">"] , primary ;         (* < low byte, > high byte *)
-primary     = number | identifier | "(" , expr , ")" | "*" ;
+primary     = number | charlit | identifier | "(" , expr , ")" | "*" ;
 
 mnemonic    = "ADC"|"AND"|"ASL"|"BCC"|"BCS"|"BEQ"|"BIT"|"BMI"|"BNE"|"BPL"|
               "BRK"|"BVC"|"BVS"|"CLC"|"CLD"|"CLI"|"CLV"|"CMP"|"CPX"|"CPY"|
@@ -95,6 +96,8 @@ mnemonic    = "ADC"|"AND"|"ASL"|"BCC"|"BCS"|"BEQ"|"BIT"|"BMI"|"BNE"|"BPL"|
 
 identifier  = ( "A".."Z" | "a".."z" | "_" ) , { "A".."Z" | "a".."z" | "0".."9" | "_" } ;
 number      = dec | "$" hex | "%" bin ;
+string      = '"' , { any-char-except-quote } , '"' ;
+charlit     = "'" , any-char , "'" ;                   (* the character code, as in .byte 'H' *)
 dec         = "0".."9" , { "0".."9" } ;
 hex         = hexDigit , { hexDigit } ;
 bin         = "0"|"1" , { "0"|"1" } ;
@@ -507,7 +510,7 @@ FF ISC ABSX U 7 - M←M+1; A←A-M-(1-C); set(C,Z,N,V)
 - Data: `.byte expr[,…]`, `.word expr[,…]` <!-- A:CPU-032 -->
 - Symbols: `name = expr` / `.equ name, expr` <!-- A:CPU-033 -->
 - Alignment and fill: `.align n` pads to a multiple of `n`, `.fill count, value` emits `count` bytes; `ds count` is accepted as well. <!-- A:CPU-034 -->
-- Text: `.text "str"` / `.ascii "str"` convert ASCII to PETSCII for the default upper-case/graphics set: `a`-`z` and `A`-`Z` both become codes `$41`-`$5A`, `\n` becomes RETURN (`$0D`), other ASCII characters (digits, punctuation, space) are unchanged, and characters above `$7F` are an error. <!-- A:CPU-036 -->
+- Text: `.text "str"` / `.ascii "str"` convert ASCII to PETSCII for the default upper-case/graphics set: `a`-`z` and `A`-`Z` both become codes `$41`-`$5A`, `\n` becomes RETURN (`$0D`), other ASCII characters (digits, punctuation, space) are unchanged, and characters above `$7F` are an error. The conversion applies to `.text` and `.ascii` only: a string or character literal in `.byte` is stored as its ASCII code (`.byte "a"` stores `$61`). <!-- A:CPU-036 -->
 - `.equ` accepts both `name .equ expr` and `.equ name, expr`; `.fill count[, value]` and `.align n[, fill]` default the fill byte to 0. <!-- A:CPU-035 -->
 
 ## Tips and Tricks

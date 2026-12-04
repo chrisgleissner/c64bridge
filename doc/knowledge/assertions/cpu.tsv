@@ -4,7 +4,7 @@ CPU-002	reference	c64	ref:6510-DS:data sheet ; ref:MAP64:p.3-4	2026-12-03	6510 i
 CPU-003	reference	c64,vice	ref:6510-DS:data sheet	2026-12-03	register set and P layout
 CPU-004	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	observed on VICE 3.10: PHA stores at $0100+SP then decrements SP
 CPU-005	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs ; src:VICE:src/6510core.c:1477	2026-12-03	BRK and PHP push B=1 observed on VICE 3.10; bit 5 read as 1 from VICE LOCAL_STATUS
-CPU-005b	source	c64,vice	src:VICE:src/6510core.c:456-460	2026-12-03	IRQ/NMI push P without B in VICE; not observed by an experiment, not verified on hardware
+CPU-005b	source	c64,vice	src:VICE:src/6510core.c:456-460	2026-12-03	IRQ/NMI push P without B in VICE; not observed by an experiment, not verified on hardware; c64 inferred from the VICE emulation, not measured
 CPU-006	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler of 6502-toolkit; lower-case identifiers and an optional label colon are tested
 CPU-007	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	assembler of 6502-toolkit; lower-case identifiers and an optional label colon are tested
 CPU-008	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs ; src:VICE:src/monitor/asm6502.c:60-340	2026-12-03	observed on VICE 3.10 x64sc; Ultimate CPU core not verified

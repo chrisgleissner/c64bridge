@@ -117,7 +117,7 @@ knowledgeTest(["SWV-163"], "the pass thresholds and frame sizes of the reference
   assert.match(hil, /Similarity on 300 ms frames every 50 ms/);
   assert.match(hil, /\(default 4000, the PRG start-up takes about 1\.9 s\)/);
   assert.match(hil, /fraction of frames above 0\.7/);
-  assert.match(hil, /The best 8 are ranked by the mean chroma similarity of 48 frames/);
+  assert.match(hil, /the best 8 are ranked by the mean chroma similarity of 48 frames/);
   assert.ok(num("0.6") !== DEFAULT_THRESHOLDS.onset, "a wrong threshold would differ");
 });
 
@@ -238,4 +238,20 @@ knowledgeTest(["SWV-022"], "render with action stems refuses a SID file, as the 
 test("the cookbook names input files that exist", () => {
   for (const f of ["harbour_lights.mid", "tin_robot.mod"]) assert.ok(fs.existsSync(path.join(root, "examples/pulse-guard/convert", f)), f);
   for (const name of ["harbour_lights.mid", "tin_robot.mod"]) assert.ok(cookbook.includes(name));
+});
+
+// ---- play-call counts in the sfx preset headers ----
+knowledgeTest(["SWV-064"], "the 'About N play calls' header of each sfx preset equals the sum of its step waits (wait defaults to 1)", () => {
+  const dir = path.join(root, "data/sound/sfx");
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".yaml"))) {
+    const text = fs.readFileSync(path.join(dir, f), "utf8");
+    const claimed = Number(/About (\d+) play calls/.exec(text.split("\n")[0])?.[1]);
+    let sum = 0;
+    for (const line of text.split("\n")) {
+      if (!/^\s+- \{/.test(line)) continue;
+      const w = /wait: (\d+)/.exec(line);
+      sum += Math.max(1, w ? Number(w[1]) : 1);
+    }
+    assert.equal(claimed, sum, `${f}: header says ${claimed}, steps sum to ${sum}`);
+  }
 });

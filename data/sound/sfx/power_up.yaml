@@ -1,4 +1,4 @@
-# SFX preset: power_up. A rising pulse arpeggio of four notes, repeated higher. About 26 play calls.
+# SFX preset: power_up. A rising pulse arpeggio, one climbing line of seven notes from C5 to C7. About 25 play calls.
 effects:
   power_up:
     priority: 9

@@ -476,6 +476,10 @@ export class ViceMockServer {
       this.running = false;
       this.emitStopped(socket);
     }
+    // VICE tests start > end before the body length for Memory Get and Set (monitor_binary.c:1636-1648, 1706-1714), and a build without
+    // FEATURE_CPUMEMHISTORY answers every CPU History command with 0x8f without validating it (:1609-1613).
+    if ((cmd === 0x01 || cmd === 0x02) && body.length >= 5 && body.readUInt16LE(1) > body.readUInt16LE(3)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x81);
+    if (cmd === 0x86 && !this.cpuHistory) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
     const required = requiredBodyLength(cmd, body, apiVersion);
     if (required !== null && body.length < required) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
     switch (cmd) {

@@ -5,7 +5,7 @@
 - **Commodore MPS** (PETSCII + MPS-801 control codes; the MPS-803 uses the same codes) <!-- A:PRN-002 -->
 - **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible) <!-- A:PRN-003 -->
 
-**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in its source) and follow the MPS-801 and Epson FX-80 conventions. A comparison with the MPS-801, MPS-803 and FX-80 manuals was made in an earlier fact check (2026-11-20); it is not kept as registered evidence. Behaviour of real printers is not verified.  
+**Scope of the facts:** the control codes and limits below are those implemented by the Ultimate printer emulation (checked in the public 1541ultimate source, which builds the U2, U64 and U64E2 firmware; the C64U firmware is not public and these facts are not verified on a C64U) and follow the MPS-801 and Epson FX-80 conventions. A comparison with the MPS-801, MPS-803 and FX-80 manuals was made in an earlier fact check (2026-11-20); it is not kept as registered evidence. Behaviour of real printers is not verified.  
 **Prerequisites (Ultimate firmware settings):** the IEC printer is disabled by default (`IEC printer` = Disabled), so device 4 does not answer until it is enabled. <!-- A:PRN-107 -->  
 `Bus ID` is 4 (default) or 5; the examples use 4. <!-- A:PRN-108 -->  
 `Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. <!-- A:PRN-109 -->  

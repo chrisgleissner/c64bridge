@@ -6,7 +6,8 @@
 // per case run with `verdicts: { <ID>: "pass" | "fail" | "not-checked" | "not-applicable" }`:
 //   pass            every check tagged with the ID on this target held
 //   fail            at least one check tagged with the ID failed
-//   not-checked     no check tagged with the ID ran on this target (also when the case ended with an error first)
+//   not-checked     no check tagged with the ID ran on this target, or the case ended with an error or its restore failed
+//                   (settleVerdicts: a check that held before the error proves nothing about the state the case left)
 //   not-applicable  the case recorded that the ID does not apply to this target (ctx.notApplicable)
 // knowledge:check accepts a `ledger:` citation only when the row's verdict for the ID is "pass".
 
@@ -51,4 +52,14 @@ export function computeVerdicts(assertions, { checks = [], notApplicable = [] } 
   }
   for (const c of [...checks, ...notApplicable]) for (const id of c.ids) if (!known.has(id)) unknown.add(id);
   return { verdicts, unknown: [...unknown] };
+}
+
+/**
+ * Verdicts of a finished case run: when the run ended with result "error" (the case threw, timed out, named unknown IDs
+ * or its restore failed), every "pass" becomes "not-checked", so no ledger row of an errored run can be cited (review
+ * cycle 3, M5). "fail" and "not-applicable" stay.
+ */
+export function settleVerdicts(verdicts, result) {
+  if (result !== "error") return verdicts;
+  return Object.fromEntries(Object.entries(verdicts).map(([id, v]) => [id, v === "pass" ? "not-checked" : v]));
 }
