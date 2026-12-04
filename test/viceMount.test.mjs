@@ -145,7 +145,24 @@ viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the 
 
   await withViceLock(async () => {
     const { toolRegistry } = await import("../src/tools/registry/index.js");
+    // The regular backend gives environment settings precedence over its config.
+    // Keep this destructive test on the private loopback emulator it starts.
+    const overridden = ["VICE_HOST", "VICE_PORT", "VICE_ARGS", "VICE_TEST_TARGET"];
+    const previous = Object.fromEntries(overridden.map((key) => [key, process.env[key]]));
+    process.env.VICE_HOST = host;
+    process.env.VICE_PORT = String(port);
+    delete process.env.VICE_ARGS;
+    delete process.env.VICE_TEST_TARGET;
+    t.after(() => {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
     const backend = new ViceBackend({ host, port, args: [...VICE_DRIVE_ARGS] });
+    assert.equal(backend.host, host);
+    assert.equal(backend.port, port);
+    assert.deepEqual(backend.extraArgs, VICE_DRIVE_ARGS);
     const ctx = { client: backend, platform: { id: "vice" }, rag: {}, logger: createLogger() };
     const save = async () => {
       await backend.feedKeyboard(Buffer.from('10 OPEN15,8,15:INPUT#15,E:PRINT"STATUS";E:CLOSE15\rSAVE"PROBE",8\rRUN\r'));
