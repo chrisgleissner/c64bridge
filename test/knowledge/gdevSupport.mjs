@@ -73,7 +73,7 @@ export function cpuWithPrg(prg, hooks) {
  * then returns the bytes of each requested memory range. Wrapped in flock so auditors do not run two VICE
  * instances at once. The result is read from a file that a monitor checkpoint command writes.
  */
-export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges, args = [], timeoutMs = 60000 }) {
+export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges, args = [], timeoutMs = 120000 }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gdevvice-"));
   try {
     fs.writeFileSync(path.join(dir, "p.prg"), prg);
@@ -84,6 +84,13 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
       if (i > 0) lines.push(`break ${done.toString(16)}`);
       lines.push(`command ${i + 1} "save \\"${outs[i]}\\" 0 ${r.from.toString(16)} ${(r.from + r.length).toString(16)}"`);
     });
+    // The checkpoints at `done` fire again after every instruction of the `jmp done` loop, so VICE would rewrite
+    // (truncate, then write) the result files continuously and a read could see an empty file. Two more checkpoints at
+    // the same address run after the saves: the first writes the marker file, the second deletes all checkpoints, so
+    // the files are final once the marker exists.
+    const marker = path.join(dir, "complete.bin");
+    lines.push(`break ${done.toString(16)}`, `command ${ranges.length + 1} "save \\"${marker}\\" 0 0 1"`);
+    lines.push(`break ${done.toString(16)}`, `command ${ranges.length + 2} "delete"`);
     lines.push(`g ${start.toString(16)}`);
     fs.writeFileSync(path.join(dir, "m.mon"), lines.join("\n") + "\n");
     const viceArgs = ["-console", "-sounddev", "dummy", "-warp", "-default", ...VICE_DRIVE_ARGS, "-initbreak", "ready", "-moncommands", path.join(dir, "m.mon"), ...args];
@@ -96,22 +103,14 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
     const lockDeadline = Date.now() + 20 * 60 * 1000;
     while (!fs.existsSync(path.join(dir, "started.bin")) && Date.now() < lockDeadline) await new Promise((r) => setTimeout(r, 200));
     const deadline = Date.now() + timeoutMs;
-    // The checkpoint at `done` fires again after every instruction of the `jmp done` loop, so VICE truncates and
-    // rewrites each result file continuously, and a read can see an empty or partial file. The data is final once
-    // `done` is reached. When every file has its full size, the process group is stopped (SIGSTOP) so that no write
-    // is in progress (VICE saves one byte more than `length`: the end address is inclusive), the files are read, and VICE is resumed if a file turned out short.
     let result = null;
-    const sizeOk = () => outs.every((f, i) => { try { return fs.statSync(f).size >= ranges[i].length + 2; } catch { return false; } });
     while (Date.now() < deadline && !result) {
-      if (sizeOk()) {
-        try { process.kill(-child.pid, "SIGSTOP"); } catch { /* already gone */ }
-        try {
-          const reads = outs.map((f) => new Uint8Array(fs.readFileSync(f)));
-          if (reads.every((b, i) => b.length >= ranges[i].length + 2)) result = reads.map((b, i) => b.subarray(2, 2 + ranges[i].length));
-        } catch { /* file missing: retry */ }
-        if (!result) { try { process.kill(-child.pid, "SIGCONT"); } catch { /* already gone */ } }
+      if (fs.existsSync(marker)) {
+        // VICE saves one byte more than `length` (the end address is inclusive).
+        const reads = outs.map((f) => new Uint8Array(fs.readFileSync(f)));
+        if (reads.every((b, i) => b.length >= ranges[i].length + 2)) result = reads.map((b, i) => b.subarray(2, 2 + ranges[i].length));
       }
-      if (!result) await new Promise((r) => setTimeout(r, 50));
+      if (!result) await new Promise((r) => setTimeout(r, 100));
     }
     killGroup();
     if (!result) throw new Error("VICE did not reach the done label within the time limit");
