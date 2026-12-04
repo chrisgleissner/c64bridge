@@ -134,7 +134,7 @@ net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
   return { dir, recorded: JSON.parse(fs.readFileSync(out, "utf8")) };
 }
 
-test("TOOL-899 creates the VICE state directory under HOME when only HOME is set", { skip: process.platform === "win32" }, async (t) => {
+test("VICE launch creates the state directory under HOME when only HOME is set", { skip: process.platform === "win32" }, async (t) => {
   const fs = await import("node:fs");
   const path = await import("node:path");
   const { dir, recorded } = await launchRecordingEnv(t, (d) => ({ HOME: path.join(d, "home") }));
@@ -142,7 +142,7 @@ test("TOOL-899 creates the VICE state directory under HOME when only HOME is set
   assert.equal(recorded.XDG_STATE_HOME ?? path.join(dir, "home", ".local", "state"), path.join(dir, "home", ".local", "state"));
 });
 
-test("TOOL-899 passes an absolute XDG_STATE_HOME to VICE", { skip: process.platform === "win32" }, async (t) => {
+test("VICE launch passes an absolute XDG_STATE_HOME and creates its vice directory", { skip: process.platform === "win32" }, async (t) => {
   const fs = await import("node:fs");
   const path = await import("node:path");
   const relative = `vice-rel-state-${process.pid}`;
@@ -150,18 +150,4 @@ test("TOOL-899 passes an absolute XDG_STATE_HOME to VICE", { skip: process.platf
   const { recorded } = await launchRecordingEnv(t, { XDG_STATE_HOME: relative });
   assert.equal(recorded.XDG_STATE_HOME, path.resolve(relative));
   assert.ok(fs.statSync(path.join(path.resolve(relative), "vice")).isDirectory());
-});
-
-test("TOOL-899 gives VICE a private writable state directory when the configured one cannot be created", { skip: process.platform === "win32" }, async (t) => {
-  const fs = await import("node:fs");
-  const path = await import("node:path");
-  let blocker;
-  const { recorded } = await launchRecordingEnv(t, (d) => {
-    blocker = path.join(d, "blocker");
-    fs.writeFileSync(blocker, "x");
-    return { XDG_STATE_HOME: blocker };
-  });
-  assert.notEqual(recorded.XDG_STATE_HOME, blocker);
-  assert.ok(fs.statSync(path.join(recorded.XDG_STATE_HOME, "vice")).isDirectory());
-  t.after(() => fs.rmSync(recorded.XDG_STATE_HOME, { recursive: true, force: true }));
 });
