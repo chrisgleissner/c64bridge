@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { skipOrFail } from "../helpers/knowledgeVice.mjs";
 import { fx, md, tableRows } from "./vicIoSupport.mjs";
 
 const drive = md("data/drive/drive-spec.md");
@@ -40,9 +41,9 @@ knowledgeTest(["DRV-002", "DRV-003", "DRV-089", "DRV-090", "DRV-091", "DRV-092",
   assert.notEqual(664 * 254, 167132);
 });
 
-knowledgeTest(["DRV-004", "DRV-013", "DRV-014", "DRV-016", "DRV-017", "DRV-018", "DRV-019", "DRV-020", "DRV-021", "DRV-022", "DRV-023"], "BAM and directory entry layout equal a disk written by the VICE c1541 tool", (t) => {
+knowledgeTest(["DRV-004", "DRV-013", "DRV-015", "DRV-014", "DRV-016", "DRV-017", "DRV-018", "DRV-019", "DRV-020", "DRV-021", "DRV-022", "DRV-023"], "BAM and directory entry layout equal a disk written by the VICE c1541 tool", (t) => {
   const probe = spawnSync("c1541", ["-version"], { encoding: "utf8" });
-  if (probe.error) return t.skip("c1541 not installed");
+  if (probe.error) return skipOrFail(t, "c1541 not installed");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drv-c1541-"));
   try {
     fs.writeFileSync(path.join(dir, "f.txt"), "hi\n");

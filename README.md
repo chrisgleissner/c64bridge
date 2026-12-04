@@ -765,7 +765,7 @@ Power, reset, pause, and background tasks. Ultimate menu: toggle it, or read the
 | `menu` | Toggle the Ultimate menu button. | — | — | ✅ | ✅ |  |
 | `pause` | Pause the machine until resumed. | — | — | ✅ | ✅ | ✅ |
 | `performance_report` | Summarize diagnostics spans and tool latencies of the current or latest session. | — | `scope="current"`, `includeTimeline=true`, `maxEntries=25` | ✅ | ✅ | ✅ |
-| `power_cycle` | Return the backend to a fresh state. C64U/U64 Tool Menu verification needs machine:menu_screen (U64 3.15+ or supporting C64U firmware); U2-family reboots through REST. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
+| `power_cycle` | Return to a fresh state. C64U and Elite II use the Tool Menu (machine:menu_screen); Elite MK1 has no Power Cycle item; U2 reboots via REST. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |
 | `poweroff` | Shut down C64U/U64 or quit VICE; not U2. Power returns only at the outlet; then it starts only if "Power On After Power Loss" is On or Last State (U64-II builds; default Off). | — | — | ✅ |  | ✅ |
 | `read_menu_screen` | Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+). | — | — | ✅ | ✅ |  |
 | `reboot` | Trigger a firmware reboot to recover from faults. | — | `waitForReady=false`, `readyTimeoutMs=15000` | ✅ | ✅ | ✅ |

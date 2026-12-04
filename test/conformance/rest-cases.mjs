@@ -10,6 +10,8 @@
 // (such as the current value of a setting) from its JSON body; `keysOnly` keeps only the structure (keys and value
 // types) of a body whose values change from call to call. Status codes and error texts are kept verbatim.
 
+import net from "node:net";
+
 export const VOLATILE_KEYS = ["unique_id", "ethernet_mac", "wifi_mac", "hostname"];
 export const SCRATCH = 0x033c; // cassette buffer; restored by the case that writes it
 const UNRESOLVABLE = "nohost.invalid"; // RFC 2606 name: the stream start fails before anything is sent
@@ -150,15 +152,76 @@ export function normaliseResponse(status, contentType, bytes, { keepBytes = fals
   return { status, contentType: ct, length: bytes.length, text: text.slice(0, 80) };
 }
 
-/** Run one case against `baseUrl` with fetch. Returns [{ request, status, body }] for every step. */
+/**
+ * One HTTP/1.1 request written to a node:net socket, so the path is sent byte for byte. fetch and the WHATWG URL parser
+ * remove dot segments (/v1/configs/%2E%2E becomes /v1/), and so does Bun's node:http client; Node's node:http does not.
+ * The response ends at its Content-Length or last chunk, or else when the connection closes; a chunked body is decoded.
+ */
+export function rawRequest(baseUrl, method, requestPath, { headers = {}, body, timeoutMs = 15000 } = {}) {
+  const base = new URL(baseUrl);
+  const port = Number(base.port || 80);
+  const payload = body === undefined ? undefined : Buffer.from(body);
+  // Content-Length 0 on a PUT or POST without a body, as fetch sends it.
+  const all = { Host: base.port ? `${base.hostname}:${base.port}` : base.hostname, ...headers, Connection: "close",
+    ...(payload ? { "Content-Length": String(payload.length) } : method === "GET" ? {} : { "Content-Length": "0" }) };
+  const head = `${method} ${requestPath} HTTP/1.1\r\n${Object.entries(all).map(([k, v]) => `${k}: ${v}\r\n`).join("")}\r\n`;
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let done = false;
+    const finish = (raw) => { done = true; sock.destroy(); try { resolve(parseHttpResponse(raw)); } catch (e) { reject(e); } };
+    // write, not end: Bun's node:http server drops a request whose connection the client half-closed.
+    const sock = net.connect({ host: base.hostname, port }, () => sock.write(payload ? Buffer.concat([Buffer.from(head, "latin1"), payload]) : Buffer.from(head, "latin1")));
+    sock.setTimeout(timeoutMs, () => sock.destroy(new Error(`timeout after ${timeoutMs} ms: ${method} ${requestPath}`)));
+    // Bun's node:http server keeps the connection open after an asynchronous response despite Connection: close, so
+    // the response ends when its Content-Length or the last chunk has arrived, or else when the connection closes.
+    sock.on("data", (c) => { chunks.push(c); const raw = Buffer.concat(chunks); if (!done && responseComplete(raw)) finish(raw); });
+    sock.on("error", (e) => { if (!done) reject(e); });
+    sock.on("close", () => { if (!done) finish(Buffer.concat(chunks)); });
+  });
+}
+
+/** True when `raw` holds a whole response whose end is marked by Content-Length or the final chunk. */
+function responseComplete(raw) {
+  const end = raw.indexOf("\r\n\r\n");
+  if (end < 0) return false;
+  const head = raw.subarray(0, end).toString("latin1");
+  const len = /\r\ncontent-length:\s*(\d+)/i.exec(head);
+  if (len) return raw.length - end - 4 >= Number(len[1]);
+  if (/\r\ntransfer-encoding:\s*chunked/i.test(head)) return raw.subarray(end + 4).toString("latin1").endsWith("0\r\n\r\n"); // last chunk, no trailers
+  return false;
+}
+
+/** Status, content type and body of a complete HTTP/1.x response (Content-Length, chunked, or read to the end). */
+export function parseHttpResponse(raw) {
+  const end = raw.indexOf("\r\n\r\n");
+  if (end < 0) throw new Error(`incomplete HTTP response (${raw.length} bytes)`);
+  const lines = raw.subarray(0, end).toString("latin1").split("\r\n");
+  const m = /^HTTP\/1\.[01] (\d{3})/.exec(lines[0]);
+  if (!m) throw new Error(`not an HTTP response: ${lines[0]}`);
+  const h = Object.fromEntries(lines.slice(1).map((l) => { const i = l.indexOf(":"); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()]; }));
+  let bytes = raw.subarray(end + 4);
+  if (/chunked/i.test(h["transfer-encoding"] ?? "")) {
+    const parts = [];
+    for (let at = 0; ;) {
+      const eol = bytes.indexOf("\r\n", at);
+      const size = parseInt(bytes.subarray(at, eol).toString("latin1"), 16);
+      if (!(size > 0)) break;
+      parts.push(bytes.subarray(eol + 2, eol + 2 + size));
+      at = eol + 2 + size + 2;
+    }
+    bytes = Buffer.concat(parts);
+  } else if (h["content-length"] !== undefined) bytes = bytes.subarray(0, Number(h["content-length"]));
+  return { status: Number(m[1]), contentType: h["content-type"] ?? null, bytes: Buffer.from(bytes) };
+}
+
+/** Run one case against `baseUrl` with rawRequest (path sent unchanged). Returns [{ request, status, body }] for every step. */
 export async function runRestCase(baseUrl, def, { headers = {}, timeoutMs = 15000 } = {}) {
   const out = [];
   for (const step of def.steps) {
     const path = typeof step.path === "function" ? step.path(out) : step.path;
     const body = typeof step.body === "function" ? step.body(out) : step.body;
-    const res = await fetch(`${baseUrl}${path}`, { method: step.method, headers: { ...headers, ...(step.headers ?? {}) }, body, signal: AbortSignal.timeout(timeoutMs) });
-    const bytes = Buffer.from(await res.arrayBuffer());
-    const norm = normaliseResponse(res.status, res.headers.get("content-type"), bytes, step);
+    const res = await rawRequest(baseUrl, step.method, path, { headers: { ...headers, ...(step.headers ?? {}) }, body, timeoutMs });
+    const norm = normaliseResponse(res.status, res.contentType, res.bytes, step);
     // A computed path depends on the device state (for example the value to restore), so it is not recorded.
     out.push({ request: { method: step.method, path: typeof step.path === "function" ? "(computed)" : path }, record: step.record !== false, status: res.status, body: norm });
   }

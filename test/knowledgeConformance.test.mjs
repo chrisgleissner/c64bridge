@@ -116,7 +116,7 @@ test("check: inventory must list exactly the tracked Markdown files", () => {
 });
 
 test("check: historical files are not scanned", () => {
-  const ctx = repo({ mdFiles: { ...repo().mdFiles, "data/b.md": "old <!-- A:UCI-099 --> [x](gone.md)\n" }, inventory: { path: "x", text: INV_HEADER + "data/a.md\tknowledge\tresource\tpending\t\ndata/b.md\tplan\tno\thistorical\t\n" } });
+  const ctx = repo({ mdFiles: { ...repo().mdFiles, "data/b.md": "> Historical record (2025-11-01); not active guidance.\nold <!-- A:UCI-099 --> [x](gone.md)\n" }, inventory: { path: "x", text: INV_HEADER + "data/a.md\tknowledge\tresource\tpending\t\ndata/b.md\tplan\tno\thistorical\t\n" } });
   assert.deepEqual(messages(ctx), []);
 });
 
@@ -388,7 +388,7 @@ test("status: every row with legacy: evidence is listed, whatever its method, un
 
 test("check: the inventory served column agrees with the RAG sources and the npm package files", () => {
   const inv = (rows) => ({ path: "doc/knowledge/inventory.tsv", text: INV_HEADER + rows.join("\n") + "\n" });
-  const files = { "data/a.md": "Fact one. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n", "data/b.md": "b\n", "doc/h.md": "old\n" };
+  const files = { "data/a.md": "Fact one. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n", "data/b.md": "b\n", "doc/h.md": "old 2025-11-01\n" };
   const base = { mdFiles: files, ragSources: new Set(["data/a.md"]), packageFiles: ["data/**"] };
   const ok = ["data/a.md\tknowledge\tresource\tpending\t", "data/b.md\tknowledge\tpackaged\tpending\t", "doc/h.md\tother\tno\thistorical\t"];
   assert.deepEqual(messages(repo({ ...base, inventory: inv(ok) })), []);
@@ -607,6 +607,19 @@ test("check: resource and skill-resource rows agree with what the server serves 
   expectError(repo({ ...base, inventory: inv([ok[0], ok[1], ok[2], "CLAUDE.md\ta\tresource\trules\t"]) }), /CLAUDE.md: served "resource", but no c64:\/\/ resource serves it/);
   expectError(repo({ ...base, inventory: inv([ok[0], ok[1], ".github/skills/pr-converge/SKILL.md\ts\tskill-resource\trules\t", ok[3]]) }), /pr-converge\/SKILL.md: served "skill-resource", but it is not in a served skill/);
   expectError(repo({ ...base, inventory: inv(["data/a.md\tk\tpackaged\tpending\t", ok[1], ok[2], ok[3]]) }), /data\/a.md is served as a c64:\/\/ resource, but its inventory row says served "packaged"/);
+});
+
+test("check: a historical Markdown file opens with a dating line (review cycle 3, m4)", () => {
+  const inv = (rows) => ({ path: "doc/knowledge/inventory.tsv", text: INV_HEADER + rows.join("\n") + "\n" });
+  const row = ["data/a.md\tknowledge\tresource\tpending\t", "data/b.md\tknowledge\tpackaged\tpending\t", "doc/plans/x.md\tplan\tno\thistorical\t"];
+  const withBase = (extra) => ({ ...repo().mdFiles, ...extra });
+  const dated = { "doc/plans/x.md": "# Plan\n\n> Historical record (2025-11-01); not active guidance.\n\nBody\n" };
+  assert.deepEqual(messages(repo({ mdFiles: withBase(dated), inventory: inv(row) })), []);
+  assert.deepEqual(messages(repo({ mdFiles: withBase({ "doc/plans/x.md": "# Plan\n\nStatus 2026-03-08, done.\n" }), inventory: inv(row) })), []);
+  expectError(repo({ mdFiles: withBase({ "doc/plans/x.md": "# Plan\n\nBody\n\nMore\n\nMore\n\nMore\n\n> Historical record (2025-11-01); not active guidance.\n" }), inventory: inv(row) }), /doc\/plans\/x.md: disposition historical, but its first 6 lines have neither/);
+  expectError(repo({ mdFiles: withBase({ "doc/plans/x.md": "# Plan\n\nBody\n" }), inventory: inv(row) }), /disposition historical/);
+  // an active file needs no such line, and CHANGELOG.md is exempt
+  assert.deepEqual(messages(repo({ mdFiles: withBase({ "doc/plans/x.md": "# Plan\n\nBody\n" }), inventory: inv([...row.slice(0, 2), "doc/plans/x.md\tplan\tno\trules\t"]) })), []);
 });
 
 test("check: the RAG index holds every Markdown file that the indexer selects, and no other (review cycle 3, m6)", () => {

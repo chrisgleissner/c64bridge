@@ -520,6 +520,11 @@ export function packageMatches(patterns, file) {
   return hit;
 }
 
+export const HISTORICAL_DATING_LINES = 6;
+export function hasDatingLine(text) {
+  return text.split("\n").slice(0, HISTORICAL_DATING_LINES).some((l) => /historical|\d{4}-\d{2}-\d{2}/i.test(l));
+}
+
 // ---------- the check ----------
 /**
  * ctx: { mdFiles: {path: text}, inventory: {path,text}|null, registry: [{file,text}], sourcesText,
@@ -565,6 +570,12 @@ export function runCheck(ctx) {
       else if (isResource && r.served !== "resource") errors.push(err(invFile, r._line, `${r.path} is served as a c64:// resource, but its inventory row says served "${r.served}"`));
       else if (isSkill && !isResource && r.served !== "skill-resource") errors.push(err(invFile, r._line, `${r.path} is part of a served skill, but its inventory row says served "${r.served}"`));
     }
+  }
+  // A historical file opens with a line that dates it (conventions.md intro; review cycle 3, m4): "historical" or an ISO
+  // date in its first HISTORICAL_DATING_LINES lines. CHANGELOG.md is exempt because every entry carries version and date.
+  for (const r of inv.rows) {
+    if (r.disposition !== "historical" || !/\.md$/.test(r.path) || r.path === "CHANGELOG.md" || !(r.path in ctx.mdFiles)) continue;
+    if (!hasDatingLine(ctx.mdFiles[r.path])) errors.push(err(invFile, r._line, `${r.path}: disposition historical, but its first ${HISTORICAL_DATING_LINES} lines have neither "historical" nor a YYYY-MM-DD date; add a line such as "> Historical record (YYYY-MM-DD); not active guidance."`));
   }
   if (ctx.packageFiles) {
     for (const r of inv.rows) if (r.served === "no" && packageMatches(ctx.packageFiles, r.path)) errors.push(err(invFile, r._line, `${r.path} is in the npm package (package.json files), but its inventory row says served "no"`));

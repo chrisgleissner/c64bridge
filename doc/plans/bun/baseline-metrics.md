@@ -1,5 +1,7 @@
 # Bun Migration Baseline (Node.js)
 
+> Historical record (2025-11-01); not active guidance.
+
 Captured before introducing Bun tooling. All commands executed on the `bun-migration` branch using Node.js 18 (system default).
 
 | Command | Notes | Duration |

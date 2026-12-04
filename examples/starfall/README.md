@@ -85,7 +85,7 @@ The star field: each star is a character 64-71 whose single dot moves down one p
 
 - `th_tick` runs once per frame in `irq_c`, after `irq_c` has programmed the next interrupt (`irq_a` at line 30, far from line 251 as the test hook requires). `th_poll` reads `$DC00`/`$DC01`, or the input tape when the host sets `th_mode`. The game reads only `th_joy`. Start-up writes `$FF` to `$DC00`, so no keyboard column is pulled low while the joystick is read. <!-- A:GDEV-668 -->
 - When a host halts the game at `th_halt` (exact mode on hardware), `th_tick` spins inside `irq_c`; after the release it waits for the raster line of the halt and acknowledges the raster interrupt that latched meanwhile, so the chain goes on with `irq_a`. <!-- A:GDEV-669 -->
-- `$0316` (BRK) and `$0318` (NMI) point to the crash handlers, which start with `CLD`. The RESTORE key also causes an NMI, so it stops the game with reason 2. <!-- A:GDEV-670 -->
+- `$0316` (BRK) and `$0318` (NMI) point to the crash handlers, which start with `CLD`. The RESTORE key causes an NMI, <!-- A:GDEV-670 --> so it stops the game with reason 2. <!-- A:GDEV-706 -->
 - Watchdog: the main loop increments `cr_heartbeat` once per frame. When `irq_c` sees no change for 100 frames, it writes reason 3 with the interrupted PC and halts. <!-- A:GDEV-671 -->
 - Start-up does not write the test-hook variables (`th_frame`, `th_mode`, `th_joy`, ...): in exact mode the host sets them after loading the program and before starting it. <!-- A:GDEV-672 -->
 - Start-up does not clear the crash record, so `c64_debug diagnose` can read a record written before a reset. In a scenario a crash stops the frame clock, so the run fails at that frame. <!-- A:GDEV-673 -->

@@ -63,6 +63,22 @@ test("the comparison detects a device answer that the mock does not give (palett
   assert.equal(isDeepStrictEqual(got, tampered), false);
 });
 
+// TOOL-726. A raw GET /v1/configs/%2E%2E on the C64U 1.2.1 answered 404 with JSON errors
+// ["No configuration category matches '..'."] (fix-c3-ultimate finding 1). fetch removes %2E%2E as a dot segment and
+// sends GET /v1/, which answers 404 with an empty body, so a fetch-based runner records the wrong route's answer.
+test("runRestCase sends configs/%2E%2E unchanged and the mock answers for category '..' (TOOL-726)", async (t) => {
+  const mock = await startMockC64Server({ profile: "c64u-1.2.1" });
+  t.after(() => mock.close());
+  const [r] = await runRestCase(mock.baseUrl, REST_CASES.find((c) => c.id === "configs-dotdot-category"));
+  assert.equal(r.request.path, "/v1/configs/%2E%2E");
+  assert.equal(r.status, 404);
+  assert.equal(r.body.contentType, "application/json");
+  assert.deepEqual(r.body.json?.errors, ["No configuration category matches '..'."]);
+  // The same request through fetch reaches a different route; this is the difference the raw runner removes.
+  const viaFetch = await fetch(`${mock.baseUrl}/v1/configs/%2E%2E`);
+  assert.equal(await viaFetch.text(), "");
+});
+
 test("mock profile u2-3.15a answers like the firmware source table (source-derived, no recording)", async (t) => {
   const table = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, "source-table-u2-3.15a.json"), "utf8"));
   const mock = await startMockC64Server({ profile: "u2-3.15a" });

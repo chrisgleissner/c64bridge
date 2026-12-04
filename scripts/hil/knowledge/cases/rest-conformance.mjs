@@ -2,13 +2,13 @@
 // test/fixtures/knowledge/rest/<target>-<firmware>.json, which test/restMockConformance.test.mjs replays against
 // the mock. The fixture's `exclusions` (mock differences kept on purpose, with reasons) survive a re-recording.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
 import { makeScratch, removeScratch } from "../ftp.mjs";
-import { CREATED_FILES, REST_CASES, recordable, runRestCase } from "../../../../test/conformance/rest-cases.mjs";
+import { CREATED_FILES, REST_CASES, rawRequest, recordable, runRestCase } from "../../../../test/conformance/rest-cases.mjs";
 
 // The assertion checks of this case: each ID names the recorded definitions it reads and a check of the claim in the
 // documents (marker text quoted). The definitions' own `check` (firmware-independent status codes) is a separate check.
@@ -17,23 +17,13 @@ import { CREATED_FILES, REST_CASES, recordable, runRestCase } from "../../../../
 const json = (r) => r?.json ?? {};
 const measure501 = (m) => m.status === 501 && (json(m).errors ?? []).some((e) => /does not support timing measurement/.test(e));
 
-// GET with node:http and the path sent byte for byte (fetch and the WHATWG URL parser remove dot segments such as %2E%2E).
-function rawGet(host, p, timeoutMs = 10000) {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host, port: 80, method: "GET", path: p, timeout: timeoutMs }, (res) => {
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => {
-        const text = Buffer.concat(chunks).toString("latin1");
-        let body;
-        try { body = /json/.test(res.headers["content-type"] ?? "") ? JSON.parse(text) : undefined; } catch { /* not JSON */ }
-        resolve({ status: res.statusCode, contentType: res.headers["content-type"] ?? "", text, json: body });
-      });
-    });
-    req.on("timeout", () => req.destroy(new Error(`timeout ${p}`)));
-    req.on("error", reject);
-    req.end();
-  });
+// GET with the path sent byte for byte (rawRequest over node:net; fetch would remove dot segments such as %2E%2E).
+async function rawGet(host, p) {
+  const r = await rawRequest(`http://${host}`, "GET", p, { timeoutMs: 10000 });
+  const text = r.bytes.toString("latin1");
+  let body;
+  try { body = /json/.test(r.contentType ?? "") ? JSON.parse(text) : undefined; } catch { /* not JSON */ }
+  return { status: r.status, contentType: r.contentType ?? "", text, json: body };
 }
 const ASSERTION_CHECKS = [
   // machine:measure: the documents state 501 as measured on the C64U 1.2.1 and the U64 ea0ec543 (both targets of this case),
@@ -104,15 +94,15 @@ const ASSERTION_CHECKS = [
         && itemWild.status === 200 && "CPU Speed" in (itemWild.json?.["U64 Specific Settings"] ?? {});
       return [ok, `all ${all.status} (${cats.length} categories); category ${category.status}; U64* ${categoryWild.status} ${Object.keys(categoryWild.json ?? {}).filter((k) => k !== "errors").join("|")}; item CPU* ${itemWild.status} ${Object.keys(itemWild.json?.["U64 Specific Settings"] ?? {}).join("|")}`];
     } },
-  // TOOL-726 (review cycle 3, finding 1): fetch normalises %2E%2E as a dot segment and sends GET /v1/, so the recorded
-  // definition configs-dotdot-category holds the unknown-route answer. The '..' and '%3A' parts are therefore checked
-  // with raw requests (extra.raw, node:http, path sent unchanged): the configs route must answer for category '..'.
-  { ids: ["TOOL-726"], defs: ["configs-colon-category"], what: "%3A in a route name answers 404; '..' is not normalised (configs/%2E%2E = category '..'); an escape inside a category segment is decoded",
-    check: (target, { "configs-colon-category": [c] }, { extra }) => {
-      const { dotdot, colonRoute } = extra.raw;
-      const catErr = (r, name) => r.status === 404 && (r.json?.errors ?? []).includes(`No configuration category matches '${name}'.`);
-      return [catErr(dotdot, "..") && colonRoute.status === 404 && !colonRoute.json && (json(c).errors ?? []).includes("No configuration category matches 'Foo:Bar'.") && c.status === 404,
-        `configs/%2E%2E HTTP ${dotdot.status} ${JSON.stringify(dotdot.json?.errors)}; machine%3Areadmem HTTP ${colonRoute.status} ${colonRoute.text.length} bytes; configs/Foo%3ABar HTTP ${c.status} ${JSON.stringify(json(c).errors)}`];
+  // TOOL-726: runRestCase sends each path unchanged (rawRequest over node:net), so the recorded definition configs-dotdot-category is
+  // the configs route's answer for category '..'. A fetch-based recording held the unknown-route answer for GET /v1/
+  // instead (fetch removes %2E%2E as a dot segment). %3A in a route name (machine%3Areadmem) is checked with a raw call (extra.raw).
+  { ids: ["TOOL-726"], defs: ["configs-colon-category", "configs-dotdot-category"], what: "%3A in a route name answers 404; '..' is not normalised (configs/%2E%2E = category '..'); an escape inside a category segment is decoded",
+    check: (target, { "configs-colon-category": [c], "configs-dotdot-category": [dotdot] }, { extra }) => {
+      const { colonRoute } = extra.raw;
+      const catErr = (r, name) => r.status === 404 && (json(r).errors ?? []).includes(`No configuration category matches '${name}'.`);
+      return [catErr(dotdot, "..") && colonRoute.status === 404 && !colonRoute.json && catErr(c, "Foo:Bar"),
+        `configs/%2E%2E HTTP ${dotdot.status} ${JSON.stringify(json(dotdot).errors)}; machine%3Areadmem HTTP ${colonRoute.status} ${colonRoute.text.length} bytes; configs/Foo%3ABar HTTP ${c.status} ${JSON.stringify(json(c).errors)}`];
     } },
 ];
 
@@ -149,7 +139,6 @@ export default {
     const extra = {
       help: [await get("/v1/help?command=machine:readmem"), await get("/v1/help?command=runners:run_prg")],
       raw: {
-        dotdot: await rawGet(host, "/v1/configs/%2E%2E"),
         colonRoute: await rawGet(host, "/v1/machine%3Areadmem?address=0400&length=1"),
       },
       configs: {
@@ -184,8 +173,11 @@ export default {
       cases,
     };
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `${JSON.stringify(fixture, null, 2)}\n`);
+    const text = `${JSON.stringify(fixture, null, 2)}\n`;
+    fs.writeFileSync(file, text);
     ctx.observe("fixture", path.relative(REPO, file));
+    // The ledger row names the exact bytes it recorded: a later re-recording or hand edit of the fixture changes the hash.
+    ctx.observe("fixtureSha256", crypto.createHash("sha256").update(text).digest("hex"));
     ctx.observe("statuses", Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v.map((s) => s.status).join(",")])));
   },
 };

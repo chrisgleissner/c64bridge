@@ -186,9 +186,16 @@ knowledgeTest(["ULT-060", "ULT-164"], "run_prg 1 MHz window figures equal the ra
     const pts = JSON.parse(read(`data/ultimate/bench/results/${file}`)).runs.window.points;
     const k = pts.findIndex((p) => p.fast);
     assert.ok(k > 0, `${file}: a fast attempt after a slow one`);
-    return { fast: pts[k].sinceStartMs, slow: pts[k - 1].sinceStartMs, attempt: pts[k].attempt };
+    // Switch time after the write (bench README, ULT-178): (probe_ticks x M - P) / (M - 1) ticks, M the measured multiple
+    // at the requested index 15 with the screen on (turbo-window.asm does not blank it), P the 1 MHz probe before.
+    const raw = JSON.parse(read(`data/ultimate/bench/results/${file}`));
+    const M = decode(raw).get(15, "screen on").mult; // index 15: TARGET_IDX=15 of the window run (scripts/turbo-bench.mjs)
+    const switchMs = (pts[k].probeTicks * M - pts[k - 1].probeTicks) / (M - 1) / (PHI2_MHZ * 1000);
+    return { fast: pts[k].sinceStartMs, slow: pts[k - 1].sinceStartMs, attempt: pts[k].attempt, switchMs, probe: pts[k].probeTicks };
   };
   const u64 = w("ultimate-64-2026-11-13.json"), c64u = w("c64u-2026-11-13.json");
+  for (const text of [hardware, summary]) assert.ok(text.includes(`about ${Math.round(u64.switchMs)} ms (U64) and ${Math.round(c64u.switchMs)} ms (C64U) after the write`), `switch ${u64.switchMs} / ${c64u.switchMs} ms`);
+  assert.ok(summary.includes(`${u64.probe.toLocaleString("en-US")} and ${c64u.probe.toLocaleString("en-US")} ticks`), "probe lengths");
   const s = (ms) => (ms / 1000).toFixed(3);
   assert.equal(s(u64.slow), s(c64u.slow));
   for (const text of [hardware, summary]) {

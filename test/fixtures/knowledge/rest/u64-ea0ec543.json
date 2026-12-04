@@ -8,7 +8,10 @@
   "fpga": "126",
   "recorded": "2026-12-03T17:14:13Z",
   "normaliser": "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
-  "exclusions": {},
+  "note": "Recorded 2026-12-03 with the fetch-based runRestCase, which removes dot segments: configs-dotdot-category holds the answer for GET /v1/ (404, empty body), not for /v1/configs/%2E%2E. The U64 is offline; re-record with the raw-socket runner (npm run hil:knowledge -- --target u64 --case rest-conformance) when it is back. The other cases send no dot segment, so fetch sent them unchanged.",
+  "exclusions": {
+    "configs-dotdot-category": "Recorded through fetch, which sent GET /v1/ instead of /v1/configs/%2E%2E; the recording does not show the U64 answer for category '..' (see note). Remove this exclusion after the U64 is re-recorded with the raw-socket runner."
+  },
   "cases": {
     "info": [
       {

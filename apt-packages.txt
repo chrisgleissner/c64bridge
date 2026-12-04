@@ -3,6 +3,7 @@ curl
 git
 nodejs
 npm
+python3
 unzip
 libpng16-16t64
 xvfb

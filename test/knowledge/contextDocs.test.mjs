@@ -151,7 +151,7 @@ knowledgeTest(["TOOL-099"], "VICE uses Xvfb with FORCE_XVFB=1, with visible=fals
 
 // Routing oracle: the "Skill Routing" table of AGENTS.md (intent -> skill). The expected pairs below come from that
 // table, not from the context documents under test.
-const ROUTES = { "MEM-116": ["Ultra-fast hello world", "hello-world"], "MEM-126": ["Quick visible greeting", "cross-platform-demo"], "MEM-127": ["Custom BASIC program", "basic-program"], "MEM-128": ["SID demo", "sid-music"] };
+const ROUTES = { "MEM-116": ["One-line text greeting", "hello-world"], "MEM-126": ["Greeting or smoke test on more than one backend", "cross-platform-demo"], "MEM-127": ["Custom BASIC program", "basic-program"], "MEM-128": ["SID demo", "sid-music"] };
 const agentsRoutes = () => [...read("AGENTS.md").matchAll(/^\| (.+?) \| `\.github\/skills\/([a-z-]+)\/SKILL\.md` \|$/gm)].map((m) => [m[1], m[2]]);
 function skillsNamedOnIdLines(id, text) {
   const skills = new Set();

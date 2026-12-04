@@ -1,5 +1,7 @@
 # Tool Consolidation Rollout Plan
 
+> Historical record (2025-11-01); not active guidance.
+
 Purpose: Execute the grouped-tool refactor captured in `doc/tool-consolidation/plan.md`, reducing 88 single-purpose tools to 12 discriminated `c64.*` tools without disrupting the running MCP server. Follow this rollout sequentially; each checkbox item must succeed (code + docs + tests) before moving to the next.
 
 ## Required Reading (complete before any checkbox work)

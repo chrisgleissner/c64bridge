@@ -1,5 +1,7 @@
 # PSID / RSID header (source: /home/chris/dev/c64/C64Music/DOCUMENTS/SID_file_format.txt)
 
+> Historical record (2026-11-26); not active guidance.
+
 All multi-byte fields are BIG endian. Strings are Windows-1252, 32 bytes, zero-terminated if shorter (not necessarily terminated at 32).
 Header size: v1 = 0x76 bytes, v2/v3/v4 = 0x7C bytes. The C64 data (payload) starts at dataOffset.
 

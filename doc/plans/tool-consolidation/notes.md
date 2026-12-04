@@ -1,5 +1,7 @@
 # Tool Consolidation Working Notes
 
+> Historical record (2025-11-01); not active guidance.
+
 ## Required Reading Confirmation
 
 - `doc/tool-consolidation/plan.md` — Consolidation objectives, grouped tool mapping, and implementation checklist.

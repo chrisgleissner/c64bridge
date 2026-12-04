@@ -1,5 +1,7 @@
 # Knowledge Improvement Plan
 
+> Historical record (2025-11-01); not active guidance.
+
 This plan aims to identify and prioritize improvements to the C64 Bridge MCP server.
 
 The main goal is to enhance the server's effectiveness when used with LLMs for code generation, music creation, graphics, and general C64 programming tasks.

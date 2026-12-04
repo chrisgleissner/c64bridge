@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
-import { romSearchDirectories } from "../helpers/knowledgeVice.mjs";
+import { romSearchDirectories, skipOrFail } from "../helpers/knowledgeVice.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { Cpu6502 } from "../../node_modules/sidwave/dist/sidwaveEmulator.js";
 
@@ -285,7 +285,7 @@ knowledgeTest(["GDEV-503"], "reading frame once loses no frame when the IRQ incr
 
 knowledgeTest(["GDEV-502"], "the frame loop listing assembles with 64tass to the same bytes as the built-in assembler (named labels)", (t) => {
   const probe = spawnSync("64tass", ["--version"], { encoding: "utf8" });
-  if (probe.error) return t.skip("64tass is not installed");
+  if (probe.error) return skipOrFail(t, "64tass is not installed");
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "gdev-loop-"));
   try {
     const anonymous = LOOP_HEADER + frameLoopSource(architecture, { named: false }) + LOOP_FOOTER;
@@ -420,7 +420,7 @@ export function kernalZeroPageAccesses(rom, ranges = sources.code.ranges) {
 
 knowledgeTest(["GDEV-530", "GDEV-529"], "KERNAL-03 code from $E4D3 touches $02-$8F and $FF only in the RAM clear ($FD53) and two BIT skips; $FB-$FE never; $F7-$FA only near RS-232 variables", (t) => {
   const rom = loadRom("KERNAL-03");
-  if (!rom) return t.skip("the KERNAL-03 image is not installed");
+  if (!rom) return skipOrFail(t, "the KERNAL-03 image is not installed");
   const hits = kernalZeroPageAccesses(rom);
   const basic = hits.filter((h) => (h.zp >= 0x02 && h.zp <= 0x8f) || h.zp === 0xff);
   assert.deepEqual(basic.map((h) => [h.pc.toString(16), h.mnemonic, h.zp]), [
@@ -450,7 +450,7 @@ knowledgeTest(["GDEV-530", "GDEV-529"], "KERNAL-03 code from $E4D3 touches $02-$
 
 knowledgeTest(["GDEV-537"], "$EA81 restores Y, X, A and executes RTI; $EA31 is the KERNAL IRQ routine that ends there", (t) => {
   const rom = loadRom("KERNAL-03");
-  if (!rom) return t.skip("the KERNAL-03 image is not installed");
+  if (!rom) return skipOrFail(t, "the KERNAL-03 image is not installed");
   const at = (address, n) => [...rom.subarray(address - 0xe000, address - 0xe000 + n)];
   assert.deepEqual(at(0xea81, 6), [0x68, 0xa8, 0x68, 0xaa, 0x68, 0x40], "PLA TAY PLA TAX PLA RTI");
   assert.equal(at(0xea31, 3).join(), [0x20, 0xea, 0xff].join(), "JSR $FFEA (UDTIM)");

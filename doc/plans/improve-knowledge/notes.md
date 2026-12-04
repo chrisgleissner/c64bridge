@@ -1,5 +1,7 @@
 # Knowledge Improvement Rollout Working Notes
 
+> Historical record (2025-11-01); not active guidance.
+
 ## Required Reading Confirmation
 
 - `doc/improve-knowledge/plan.md` — Reviewed priorities and scoped improvements.

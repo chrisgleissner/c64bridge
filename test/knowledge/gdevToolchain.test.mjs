@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { skipOrFail } from "../helpers/knowledgeVice.mjs";
 import { parseSymbolFile } from "../../src/tools/translation/symbolRegistry.js";
 import { assembleWithDiagnostics } from "../../src/tools/translation/assembler.js";
 import { assemble64tass, blockWith, codeBlocks, have64tass, haveTool, readDoc, skipOrFail64tass } from "./gdevSupport.mjs";
@@ -66,7 +67,7 @@ knowledgeTest(["TCH-009"], "BASIC start stub: 10 SYS 2064 is the bytes 0B 08 0A 
 });
 
 knowledgeTest(["TCH-010", "TCH-011"], "c1541 writes a PRG into a D64 and cartconv lists Magic Desk and EasyFlash cartridge types", (t) => {
-  if (!haveTool("c1541") || !haveTool("cartconv")) return t.skip("VICE c1541 and cartconv are required");
+  if (!haveTool("c1541") || !haveTool("cartconv")) return skipOrFail(t, "VICE c1541 and cartconv are required");
   const dir = tmp();
   try {
     fs.writeFileSync(path.join(dir, "game.prg"), Buffer.from([0x01, 0x08, 0x60]));
@@ -166,7 +167,7 @@ knowledgeTest(["GDEV-127", "GDEV-128"], "sidecar .cfg: the file types that load 
 });
 
 knowledgeTest(["GDEV-129"], "the REU image builder of the document: 256-byte header with up to 20 rows, offsets on page boundaries, CRC32 of each block", (t) => {
-  if (!haveTool("python3")) return t.skip("python3 is required");
+  if (!haveTool("python3")) return skipOrFail(t, "python3 is required");
   const code = blockWith(doc, "preload.reu");
   const dir = tmp();
   try {

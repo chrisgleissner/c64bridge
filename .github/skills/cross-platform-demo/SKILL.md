@@ -1,11 +1,11 @@
 ---
 name: cross-platform-demo
-description: Use when the user wants a quick visible greeting or smoke test on VICE and/or C64U with screenshot or text verification.
+description: Use when the user wants a greeting or smoke test on more than one backend, or with screenshot or text verification, on VICE, C64U or U2.
 ---
 
 ## Intent
 
-Use this skill for quick greetings, smoke tests, and visible confirmation that one or more backends are responding.
+Use this skill for greetings and smoke tests on more than one backend, or when a screenshot or verification is wanted. A one-line text greeting on the active backend without either goes to `.github/skills/hello-world/SKILL.md`.
 
 ## Inputs
 
@@ -16,7 +16,7 @@ Use this skill for quick greetings, smoke tests, and visible confirmation that o
 
 0. Grouped MCP tools always require `op`. Do not call `c64_program` without it.
 1. Execute `c64_program` with `op: "cross_platform_greeting"`.
-2. Pass `verify: true` and `captureScreenshot: true` when the user wants confirmation: a single visible VICE request otherwise takes the no-probe fast path (`fastPath: "visible_vice_no_probe"`) and returns no text match or screenshot.
+2. Pass `verify: true` and `captureScreenshot: true` when the user wants confirmation: a single-backend VICE request otherwise takes the no-probe fast path (`fastPath: "visible_vice_no_probe"`, used when `VICE_VISIBLE` is not false and `FORCE_XVFB` is not set; the configuration key `visible` and a missing display are not considered) and returns no text match or screenshot. <!-- A:MEM-047 -->
 3. Pass `platforms` only when the user wants a subset of the configured backends.
 4. Pass `messageTemplate` only when the user explicitly wants custom text.
 5. On local machines with a graphical session, assume VICE renders in a real visible emulator window by default (`VICE_VISIBLE` defaults to true). VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->

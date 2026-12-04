@@ -1,5 +1,7 @@
 # LLM Prompt: C64 Bridge MCP Tool Surface Consolidation
 
+> Historical record (2025-11-01); not active guidance.
+
 You are refactoring the **C64 Bridge MCP server** (TypeScript, using `@modelcontextprotocol/sdk`) to reduce the exposed tool count from ~88 to a clean, discoverable set of **12 grouped multi-operation tools**, while preserving full functionality, LLM discoverability, and TypeScript type safety.
 
 This plan incorporates the latest refinements: **splitting storage tools, dissolving meta workflows, adding verification flags, tightening schema discrimination, and renaming all prefixes to `c64.*`**.

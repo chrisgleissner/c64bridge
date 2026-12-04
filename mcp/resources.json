@@ -664,7 +664,7 @@
     {
       "name": "Skill: cross-platform-demo",
       "uri": "c64://skills/cross-platform-demo",
-      "description": "Use when the user wants a quick visible greeting or smoke test on VICE and/or C64U with screenshot or text verification.",
+      "description": "Use when the user wants a greeting or smoke test on more than one backend, or with screenshot or text verification, on VICE, C64U or U2.",
       "mimeType": "text/markdown"
     },
     {
@@ -688,7 +688,7 @@
     {
       "name": "Skill: hello-world",
       "uri": "c64://skills/hello-world",
-      "description": "Use when the user asks for the fastest hello-world, greeting or smoke test, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.",
+      "description": "Use when the user asks for a one-line text greeting or smoke test on the active backend, without screenshot or verification, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.",
       "mimeType": "text/markdown"
     },
     {

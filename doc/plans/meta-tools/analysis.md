@@ -1,5 +1,7 @@
 # Meta Tools Impact Analysis
 
+> Historical record (2025-11-01); not active guidance.
+
 Purpose: Analyze unimplemented meta tools to identify high-impact, low-effort candidates that will most improve agent capabilities for BASIC/ASM coding, graphics generation, SID music composition, and C64 filesystem navigation.
 
 ## Current Implementation Status

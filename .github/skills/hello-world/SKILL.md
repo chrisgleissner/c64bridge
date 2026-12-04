@@ -1,11 +1,11 @@
 ---
 name: hello-world
-description: Use when the user asks for the fastest hello-world, greeting or smoke test, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.
+description: Use when the user asks for a one-line text greeting or smoke test on the active backend, without screenshot or verification, for example 'print HELLO WORLD on VICE' or 'run this on hardware'.
 ---
 
 ## Intent
 
-Use this skill when the user wants the shortest hello-world, greeting, or smoke-test workflow.
+Use this skill when the user wants a one-line text greeting or smoke test on the active backend, with no screenshot or verification. For more than one backend, or when a screenshot or verification is wanted, use `.github/skills/cross-platform-demo/SKILL.md`.
 
 ## Inputs
 
@@ -18,7 +18,7 @@ Use this skill when the user wants the shortest hello-world, greeting, or smoke-
 1. If `c64_program` is exposed in the current tool set, execute it immediately with `op: "cross_platform_greeting"`.
 2. If the current tool set does not expose `c64_program`, immediately delegate the same request to the `C64` agent instead of inspecting repository files, README sections, or MCP manifests.
 3. Pass `platforms` only when the user pins a backend or wants a subset of the configured backends.
-4. For a single visible VICE greeting, prefer the no-probe fast path: do not request screenshots or monitor-based verification unless the user explicitly asks for them (then pass `verify: true` and `captureScreenshot: true`).
+4. A single-backend VICE greeting takes the no-probe fast path (no screenshot, no verification) whenever `VICE_VISIBLE` is not false and `FORCE_XVFB` is not set; the configuration key `visible` and a missing display are not considered there. Do not request screenshots or monitor-based verification unless the user explicitly asks for them (then pass `verify: true` and `captureScreenshot: true`, or use the cross-platform-demo skill). <!-- A:MEM-047 -->
 5. Pass `messageTemplate` whenever the user specifies the exact text that should appear on screen, including simple phrases such as `HELLO WORLD`. Do not substitute the workflow's default greeting when the prompt implies literal output.
 6. On local machines with a graphical session, assume VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` or when no graphical session is detected. <!-- A:TOOL-099 -->
 7. Do not re-read README sections, MCP manifests, or BASIC references before executing unless the request is ambiguous or the workflow fails.
@@ -27,7 +27,7 @@ Use this skill when the user wants the shortest hello-world, greeting, or smoke-
 ## Validation
 
 1. Trust the workflow's structured verification first.
-2. For local visible VICE runs (not when no graphical session exists: VICE then runs under Xvfb, the fast path still skips verification, so pass `verify: true`), treat the emulator window as the primary confirmation and summarize any reported text matches or screenshot artifacts.
+2. For local visible VICE runs (with `visible: false` or no graphical session VICE runs under Xvfb while the fast path still skips verification, so pass `verify: true`), treat the emulator window as the primary confirmation and summarize any reported text matches or screenshot artifacts.
 3. Fall back to manual `read_screen` checks only when the user asks for explicit verification or the workflow fails.
 
 ## Safety

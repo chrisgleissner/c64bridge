@@ -122,8 +122,11 @@ knowledgeTest(["MEM-009", "MEM-010"], "VIC bank = (~$DD00) & 3; the VIC sees the
 });
 
 knowledgeTest(["MEM-010", "MEM-122"], "VIC: ROMH at VIC $3000-$3FFF in Ultimax mode (VICE 3.10 fetch_phi1); the document qualifies the character ROM and 'never sees' statements", (t) => {
+  // Local-only check of a `source` row (MEM-122): the CI image carries the VICE binaries but not the VICE source tree,
+  // so requiring it under KNOWLEDGE_VICE=1 would fail CI for a reason unrelated to the document. The skip is therefore
+  // allowed in every mode; the cited line range is checked separately by `knowledge:check` against a local clone.
   const file = path.join(process.env.VICE_SOURCE_DIR ?? "/home/chris/dev/c64/vice-src/vice-3.10", "src/viciisc/vicii-fetch.c");
-  if (!fs.existsSync(file)) { t.skip(`${file} not available`); return; }
+  if (!fs.existsSync(file)) { t.skip(`${file} not available (set VICE_SOURCE_DIR to a VICE 3.10 source tree)`); return; }
   const src = fs.readFileSync(file, "utf8");
   const fetch = src.slice(src.indexOf("fetch_phi1(int addr)"), src.indexOf("fetch_phi2(int addr)"));
   // with export.ultimax_phi1 and a ROMH hit: addresses with (addr & 0x3fff) >= 0x3000 return the ROMH byte read at 0x1000 + (addr & 0xfff), others RAM

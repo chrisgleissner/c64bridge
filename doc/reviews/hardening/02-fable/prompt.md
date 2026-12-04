@@ -1,5 +1,7 @@
 # Hardening 02 — implementation brief for the lead (Opus 5.5) with Sonnet 5.5 workers
 
+> Historical record (2026-11-12); not active guidance.
+
 Repository: `/home/chris/dev/c64/c64bridge` (C64 Bridge MCP server, version 1.0.7)
 Baseline commit: `781b040` on `main`
 This file: `doc/reviews/hardening/02-fable/prompt.md`
