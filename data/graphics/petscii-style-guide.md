@@ -27,16 +27,16 @@ The luminance (0 darkest, 8 brightest, white = 8) is the luma of the built-in VI
 
 ## Recommended Colour Presets <!-- A:PET-002 -->
 
-These presets are recommendations of this guide (border, background and foreground colour indexes), not hardware facts.
+These presets are recommendations of this guide (border, background and foreground colour indexes), not hardware facts. Presets marked marginal have a luminance difference from 3 up to 4; the other presets are readable.
 
 | Preset | Border | Background | Foreground | Use Case |
 |--------|--------|------------|------------|----------|
 | High Contrast | 0 | 0 | 1 | Text, menus, maximum readability |
 | Green Terminal | 0 | 0 | 5 | Retro terminal aesthetic |
-| Ocean | 6 | 6 | 3 | Water scenes |
-| Sunset | 2 | 8 | 7 | Warm scenes |
+| Ocean | 6 | 6 | 3 | Water scenes (marginal contrast, 3.2) |
+| Sunset | 2 | 8 | 7 | Warm scenes (marginal contrast, 3.2) |
 | Nature | 5 | 0 | 13 | Outdoor, forest |
-| Professional UI | 6 | 0 | 14 | Applications, tools |
+| Professional UI | 6 | 0 | 14 | Applications, tools (marginal contrast, 3.7) |
 
 ## Contrast Guidelines
 

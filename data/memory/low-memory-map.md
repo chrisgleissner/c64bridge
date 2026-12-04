@@ -77,12 +77,12 @@ A=Accumulator, X,Y=index, C=Carry; “—” = not applicable. Pointers are litt
 | `$0098` | 152 | LDTND | Open files count / table end | — | OPEN/CLOSE | — | Drives LAT/FAT/SAT mgmt. |
 | `$0099` | 153 | DFLTN | Default input device | — | — | — | 0=keyboard; set by CHKIN. |
 | `$009A` | 154 | DFLTO | Default output (CMD) | — | — | — | 3=screen; set by CHKOUT. |
-| `$009B–$00A2` | 155–162 | Tape/serial state + **TIME** | — | IRQ | TIME ticks | TI/TI$ use RDTIM/SETTIM. |
+| `$009B–$00A2` | 155–162 | Tape/serial state + **TIME** | Tape parity/state bytes, jiffy clock | — | IRQ | TIME ticks | TI/TI$ use RDTIM/SETTIM. |
 | `$00A3–$00AD` | 163–173 | Temp + **SAL** | Load start (work) | — | — | — | Screen routines reuse. |
 | `$00AE–$00AF` | 174–175 | **EAL** | Load end | — | — | — | Also SAVE limit. |
 | `$00B0–$00B3` | 176–179 | CMP0/**TAPE1** | Tape timing / **tape buffer start ptr** | — | — | — | TAPE1→$033C. |
 | `$00B4–$00B7` | 180–183 | BITTS/NXTBIT/RODATA/FNLEN | RS‑232/tape/fname len | — | — | — | Tape names up to 187 bytes. |
-| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device numbers: 0 keyboard, 1 cassette, 2 RS-232, 3 screen, 4 and up serial bus (printers 4-5, disk drives usually 8-11). |
+| `$00B8–$00BC` | 184–188 | **LA/SA/FA/FNADR** | LFN/SA/device/fname ptr | — | — | — | Device numbers: 0 keyboard, 1 cassette, 2 RS-232, 3 screen, 4 and up serial bus (printers 4-7 by convention, the Ultimate printer emulation accepts bus ID 4 or 5; disk drives usually 8-11). |
 | `$00BD–$00C2` | 189–194 | ROPRTY/FSBLK/MYCH/**STAL** | RS‑232/tape start | — | — | — | STAL used by LOAD/SAVE. |
 | `$00C5` | 197 | LSTX | Last key matrix code | — | — | — | 64 if none. |
 | `$00C6` | 198 | NDX | Keyboard buffer count | — | — | — | Set to 0 to flush. |

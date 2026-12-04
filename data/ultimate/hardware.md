@@ -18,7 +18,7 @@ Sources. Firmware and FPGA: public GideonZ/1541ultimate master and release 3.15a
 | Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U; not in the public source) | <!-- A:ULT-008 -->
 | `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 A:ULT-009b -->
 | `Speaker Enable` / `Speaker Volume (SpkDat)` in store `U64 Specific Settings` | yes | no; `Speaker Enable` is in store `Speaker Mixer` | as Elite II in the public source; not verified | <!-- A:ULT-010 -->
-| LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); after a program writes `$11` to `$D037`, `$D200-$D3FF` stop mirroring the VIC and read `$FF` (measured U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` with `LedStrip Mode` = `Programmatic` and after a program writes `$11` to `$D037` (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
+| LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); separately, after a program writes `$11` to `$D037`, `$D200-$D3FF` stop mirroring the VIC and read `$FF`, measured with `LedStrip Mode` = `Fixed Color` (U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` after a program writes `$11` to `$D037`; the read-back switch was measured with the strip modes `Fixed Color` and `Rainbow`, and `Programmatic` keeps the firmware from animating a group (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
 
 `System Mode` (store `U64 Specific Settings`, default `NTSC`; flags from `software/u64/color_timings.cc:6-11,20-27`): <!-- A:ULT-012 -->
 
@@ -197,7 +197,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 - The start address is an SDRAM address; the REU begins at `$1000000`, so REU offset X is start address `$1000000 + X`. <!-- A:SMP-024 -->
 - Sample period, in ticks of 6.25 MHz: divider + 1 + f x k, and the rate is 6,250,000 / period; f = 1 for 8-bit and 2 for 16-bit data. <!-- A:SMP-025 -->
   `sampler2.vhd` visits each of the 8 voices once every 8 FPGA clocks, counts the divider on the fraction of the visits that makes it advance at 6.25 MHz on every listed clock, and spends one further visit per fetched byte; k is the length of that visit in 6.25 MHz ticks. <!-- A:SMP-026 -->
-  6.25 MHz / (divider + 1) is not the playback rate: it leaves out the fetch and is 0.13 % (8-bit, divider 391) to 0.77 % (16-bit, divider 128) too high on the C64U (issue 265). <!-- A:SMP-027 -->
+  6.25 MHz / (divider + 1) is not the playback rate: it leaves out the fetch and is 0.13 % (8-bit, divider 391) to 0.78 % (16-bit, divider 128) too high on the C64U (issue 265). <!-- A:SMP-027 -->
 
 | Target | FPGA clock | k | 8-bit period | 16-bit period | Evidence |
 |---|---|---|---|---|---|
@@ -278,7 +278,7 @@ Settings change at once through `c64_config` and are lost at power-off unless sa
 ### Writing LEDs
 
 1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated. <!-- A:ULT-104 -->
-2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. <!-- A:ULT-105 -->
+2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. The read-back switch was measured with `LedStrip Mode` = `Fixed Color` (case light) and `Rainbow` (keyboard), so it does not need step 1. <!-- A:ULT-105 -->
    Without this write the LED writes have no effect (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-181 -->
    `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1; the reads behave the same on U64 `ea0ec543`). <!-- A:ULT-180 -->
 3. LED n uses 3 bytes at window offset 3n (address column below). <!-- A:ULT-106 -->

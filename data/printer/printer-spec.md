@@ -9,6 +9,7 @@
 **Prerequisites (Ultimate firmware settings):** the IEC printer is disabled by default (`IEC printer` = Disabled), so device 4 does not answer until it is enabled. <!-- A:PRN-107 -->  
 `Bus ID` is 4 (default) or 5; the examples use 4. <!-- A:PRN-108 -->  
 `Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. <!-- A:PRN-109 -->  
+`Output type` must be PNG B&W (default) or PNG COLOR for the emulation to interpret the codes (the choices are RAW, ASCII, PNG B&W, PNG COLOR); the page is written to the file named by `Output file` (default `printer`). <!-- A:PRN-117 -->  
 **Defaults & Routing:** the factory setting of `Emulation` is **Commodore MPS**, so if the user does not name a printer, write MPS output and tell the user that the emulation setting must match. <!-- A:PRN-004 -->  
 See `printer-prompts.md` for routing logic and prompt templates.
 

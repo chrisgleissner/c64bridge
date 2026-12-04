@@ -25,7 +25,7 @@
 
 ## 2. Device Addressing & KERNAL I/O
 
-- **Device numbers:** Keyboard=0, Tape=1, RS‑232=2, Screen=3; device numbers 4–30 are on the IEC bus. By convention printers use **4–7** (usually 4) and storage devices **8–30** (usually the first disk is **8**). Secondary addresses distinguish channels on the same device. (The convention is not verified here.) <!-- A:IO-007 -->
+- **Device numbers:** Keyboard=0, Tape=1, RS‑232=2, Screen=3; device numbers 4–30 are on the IEC bus. By convention printers use **4–7** (usually 4; the Ultimate printer emulation accepts bus ID 4 or 5) and storage devices **8–30** (usually the first disk is **8**). Secondary addresses distinguish channels on the same device. (The convention is not verified here.) <!-- A:IO-007 -->
 - **Bus role:** C64 is IEC **master**; commands: **LISTEN**, **TALK**, **UNLISTEN**, **UNTALK**, **OPEN/CLOSE channel**, with **ATN** controlling command vs data phases. <!-- A:IO-008 -->
 - **Key KERNAL entry points:** `OPEN`, `CLOSE`, `CHKIN`, `CHKOUT`, `CLRCHN`, `CHRIN`, `CHROUT`, `LOAD`, `SAVE` (see pagetable KERNAL reference for exact call vectors/regs).
 

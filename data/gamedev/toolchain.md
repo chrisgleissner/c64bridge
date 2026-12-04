@@ -89,6 +89,7 @@ A sidecar `.cfg` has the program's file name with the extension `.cfg`, in the s
 | File browser Run or Load of a PRG; `.usr` of the same name when there is no `.cfg` | yes | `filetypes/filetype_prg.cc:164-168` | <!-- A:GDEV-127 -->
 | REST `PUT runners:run_prg` / `load_prg` with `file=` (c64_program `run_prg`, `location: "device"`) | yes | `filetype_prg.cc:188-190`; measured | <!-- A:GDEV-127 A:GDEV-128 -->
 | File browser CRT start; TAP Run; D64/D81/G64 "Run Disk" | yes | `filetype_crt.cc:72`, `filetype_tap.cc:246`, `filetype_d64.cc:118`, `filetype_g64.cc:87` | <!-- A:GDEV-127 -->
+| File browser `DMA`, `Mount & Run` and `Real Run` of a PRG | no | `filetype_prg.cc:154-171`: the sidecar is loaded only in the `else if (run_code)` branch (`Run`, `Load`), not in the mount branch or the raw DMA branch | <!-- A:GDEV-127 -->
 | "Mount Disk"; REST `run_crt`; any host upload (POST, `location: "host"`, stored as `upload.prg`) | no | measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20 | <!-- A:GDEV-128 -->
 
 `c64_config` `op: "write_cfg"` with `machine` and `prgPath` writes this file from a machine profile (items valid on every product; warnings for speeds that one product lacks). <!-- A:GDEV-137 -->

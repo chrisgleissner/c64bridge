@@ -211,7 +211,7 @@ end = $c100
 
 ## 1571 — Double‑Sided Drive (DOS 3.0)
 
-**Medium:** 5¼″ double-sided DD, 70 tracks (35 × 2). <!-- A:DRV-066 -->  
+**Medium:** 5¼″ double-sided DD, 70 tracks (35 × 2; not verified here). <!-- A:DRV-066 -->  
 **Capacity:** 349 696 B (1366 blocks); the capacity and DOS version are not verified here (the doubled 1541 zone layout of DRV-073 is not verified). <!-- A:DRV-067 -->  
 Reads/writes 1541 disks (side A only); auto-flips heads; supports burst mode with C128 (not verified here). <!-- A:DRV-068 -->
 
@@ -256,7 +256,7 @@ Supports partitions; a partition that meets the size rules can be used as a sub-
 | Drive | DOS | Sides | Tracks | Sectors/Track | Capacity (bytes) | Notes |
 |:--|:--|:--|:--|:--|:--|:--|
 | **1541** | 2.6 | 1 | 35 | 17–21 | 174 848 (664 free blocks) | Standard C64 drive | <!-- A:DRV-086 -->
-| **1571** | 3.0 | 2 | 70 | 17–21 per side | 349 696 | Burst mode, dual BAM (not verified here) | <!-- A:DRV-087 -->
+| **1571** | 3.0 | 2 | 70 | 17–21 per side | 349 696 (not verified here) | Burst mode, dual BAM (not verified here) | <!-- A:DRV-087 -->
 | **1581** | 10.0 | 2 (3½″) | 80 | 40 × 256 B (logical) | 819 200 (3160 free blocks) | Partitions, sub-directories (not verified here) | <!-- A:DRV-088 -->
 
 ---

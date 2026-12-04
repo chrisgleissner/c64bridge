@@ -2500,6 +2500,11 @@ function resolveViceArgs(config: ViceConfig): string[] {
   return [];
 }
 
+/** The extra VICE arguments a managed launch uses: `VICE_ARGS` when set, else the `args` of the `vice` profile. */
+export function effectiveViceArgs(config: { args?: unknown } = {}): string[] {
+  return resolveViceArgs(config as ViceConfig);
+}
+
 function resolveViceDirectory(value?: string): string | undefined {
   const input = configuredString(value);
   if (!input) {

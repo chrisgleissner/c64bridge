@@ -1105,3 +1105,42 @@ test("HARD06 META-19 greeting verification survives a line wrap inside a word", 
   const res = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: message, captureScreenshot: false, verify: true, timeoutMs: 100 }, ctx);
   assert.equal(res.structuredContent.data.results[0].verification.screenContainsExpectedText, true, JSON.stringify(res.structuredContent.data.results[0]));
 });
+
+knowledgeTest(["MEM-047"], "cross_platform_greeting fast path follows the exact FORCE_XVFB and VICE_VISIBLE spellings the code reads", async () => {
+  const keys = ["VICE_VISIBLE", "FORCE_XVFB", "DISABLE_XVFB"];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const fastPathFor = async (env) => {
+    for (const key of keys) delete process.env[key];
+    Object.assign(process.env, env);
+    let activeBackend = "vice";
+    const ctx = {
+      client: {
+        getAvailableBackends() { return ["vice"]; },
+        async getActiveBackendType() { return activeBackend; },
+        switchBackend(backend) { activeBackend = backend; },
+        async renderGreetingScreen() { return { success: true }; },
+        async readScreen() { return "READY.\nHELLO VICE"; },
+        async captureFrames() { return { backend: activeBackend, frames: [] }; },
+      },
+      logger: createLogger(),
+      platform: { id: "vice", features: [], limitedFeatures: [] },
+      rag: {},
+      setPlatform(target) { return { id: target, features: [], limitedFeatures: [] }; },
+    };
+    const res = await metaModule.invoke("cross_platform_greeting", { platforms: ["vice"], messageTemplate: "HELLO VICE", timeoutMs: 100, pollIntervalMs: 50 }, ctx);
+    return res.structuredContent?.data?.fastPath;
+  };
+  try {
+    assert.equal(await fastPathFor({}), "visible_vice_no_probe");
+    assert.equal(await fastPathFor({ FORCE_XVFB: "0" }), "visible_vice_no_probe");
+    assert.equal(await fastPathFor({ DISABLE_XVFB: "1" }), "visible_vice_no_probe");
+    for (const value of ["1", "true", "yes"]) assert.equal(await fastPathFor({ FORCE_XVFB: value }), null, `FORCE_XVFB=${value}`);
+    for (const value of ["0", "false", "no"]) assert.equal(await fastPathFor({ VICE_VISIBLE: value }), null, `VICE_VISIBLE=${value}`);
+    assert.equal(await fastPathFor({ VICE_VISIBLE: "off" }), "visible_vice_no_probe", "off is not recognised there");
+  } finally {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+});

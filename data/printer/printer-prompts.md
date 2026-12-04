@@ -15,8 +15,8 @@
 **Bitmap (Commodore/Epson)** <!-- A:PRN-101 -->
 > Print this bitmap at [density]. Provide columns as bytes and desired repeats/line spacing.
 
-**Custom chars (Epson mode only)** <!-- A:PRN-102 -->
-> Define user characters with `ESC &` and print <text>. The Commodore mode of the Ultimate emulation parses and ignores downloadable characters (`ESC =`).
+**Custom chars (Epson mode only)** <!-- A:PRN-118 -->
+> Define user characters with `ESC &` and print <text>. The Commodore mode of the Ultimate emulation parses and ignores downloadable characters (`ESC =`). <!-- A:PRN-102 -->
 
 ## Tooling guidance
 

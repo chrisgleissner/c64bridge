@@ -16,7 +16,7 @@ CIA-014	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03
 CIA-015	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
 CIA-016	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
 CIA-017	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
-CIA-018	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
+CIA-018	source	c64,vice	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335 ; src:VICE:src/core/ciacore.c:886-895	2026-12-04	TODHR write halt applies to time writes only (CRB7=0) in VICE 3.10 source; not measured on VICE or C64U
 CIA-019	reference	c64	ref:MAP64:locations 56320-56335	2026-12-03	
 CIA-020	test	c64,vice,c64u@1.2.1	src:VICE:src/core/ciacore.c:933-960 ; ref:MAP64:location 56333 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	verified on VICE and on C64U 1.2.1 (HIL vic-cia-hw, 2026-12-03): ICR read-clear and the $81/$01 mask writes of Timer A only; Timer B, TOD alarm, serial and FLAG bits, PB6/PB7 pulse versus toggle and auto-reload are not measured and rest on the cited reference and VICE source
 CIA-021	test	c64	src:VICE:src/cia.h:62-92 ; ref:MAP64:locations 56334-56335	2026-12-03	Mapping the C64 inverts CRA bit 5 and, in its register summary, CRB bit 7; VICE and its own text agree with the document
@@ -47,7 +47,7 @@ CIA-045	reference	c64	ref:MAP64:location 56335 ; rom:KERNAL-03:$FDDD-$FDF3 ; rom
 CIA-046	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
 CIA-047	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
 CIA-048	test	c64,vice,c64u@1.2.1	ref:MAP64:locations 56328-56331 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	read latch only: TODHR read freezes registers until tenths are read (VICE and C64U 1.2.1, HIL vic-cia-hw, 2026-12-03); the write halt is CIA-048b
-CIA-048b	reference	c64	ref:MAP64:locations 56328-56331	2026-12-04	write halt (TODHR write stops the clock until tenths are written): not measured on VICE or C64U
+CIA-048b	source	c64,vice	ref:MAP64:locations 56328-56331 ; src:VICE:src/core/ciacore.c:886-895	2026-12-04	write halt (TODHR write in time mode, CRB7=0, stops the clock until tenths are written; an alarm write does not halt): source of VICE 3.10 only, not measured on VICE or C64U
 CIA-049	reference	c64	ref:MAP64:locations 56328-56331 ; ref:MAP64:location 56335	2026-12-03	
 CIA-050	reference	c64	ref:MAP64:location 56332	2026-12-03	
 CIA-051	reference	c64	ref:MAP64:location 56332	2026-12-03	

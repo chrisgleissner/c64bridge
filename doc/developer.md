@@ -123,7 +123,7 @@ Environment knobs: `RAG_EMBEDDINGS_DIR`, `RAG_BUILD_ON_START`, `RAG_REINDEX_INTE
 - `./build check` — build + test matrix in one pass
 - `./build changelog` — update CHANGELOG draft
 - `./build release --version <version>` — bump version, refresh [`mcp.json`](../mcp.json) and [`server.json`](../server.json), prepend changelog notes <!-- A:TOOL-837 -->
-- The published package contains the paths listed in the `files` field of [`package.json`](../package.json): `dist/`, `data/`, `mcp/`, `generated/**/*.js`, `.github/skills/` and the prompts under `.github/prompts/` (without the developer-only `steer` and `pr-converge` files), `examples/starfall/`, `mcp.json`, `server.json`, `AGENTS.md`, `README.md`, `LICENSE`, the documents `doc/developer.md`, `doc/troubleshooting-mcp.md`, `doc/hardening-behavior.md`, `doc/sidwave-cookbook.md` and `doc/{c64u,u2,vice}/`, and a fixed list of files under `scripts/` <!-- A:TOOL-836 -->
+- The published package contains the paths listed in the `files` field of [`package.json`](../package.json): `dist/`, `data/`, `mcp/`, `generated/**/*.js`, `.github/skills/` and the prompts under `.github/prompts/` (without the developer-only `steer` and `pr-converge` prompts and the `pr-converge` skill), `examples/starfall/`, `mcp.json`, `server.json`, `AGENTS.md`, `README.md`, `LICENSE`, the documents `doc/developer.md`, `doc/troubleshooting-mcp.md`, `doc/hardening-behavior.md`, `doc/sidwave-cookbook.md` and `doc/{c64u,u2,vice}/`, and a fixed list of files under `scripts/` <!-- A:TOOL-836 -->
 
 Tagging a release through the GitHub release UI triggers [`.github/workflows/release.yaml`](../.github/workflows/release.yaml), which publishes the npm package and then publishes the same version to the MCP Registry.
 

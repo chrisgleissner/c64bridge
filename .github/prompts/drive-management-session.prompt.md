@@ -4,7 +4,7 @@ tools: ["c64bridge/*"]
 description: "Route disk-image and drive requests to the canonical drive-management skill."
 ---
 
-Your goal is to help the user mount, create, or remove disk images on the Ultimate hardware without disrupting active programs.
+Your goal is to help the user mount, create, or remove disk images on the active backend without disrupting active programs.
 
 Use the skill defined in `../skills/drive-manager/SKILL.md` as the single source of truth for execution.
 

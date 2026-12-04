@@ -64,7 +64,7 @@ The first two bytes encode the name and type; the remaining five bytes store the
 - Letters A–Z, digits 0–9; must start with a letter.
 - Case-insensitive; stored uppercase.
 - The type suffix distinguishes variants (`A`, `A%`, `A$`).
-- `ST`, `TI` and `TI$` are reserved. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but at the start of a statement a name that starts with `LET`, `REM` or `DATA` is executed or hidden without an error (`LETTER=1` is `LET TER=1`). A name that starts with `END`, `NEW` or `RUN` gives `?SYNTAX ERROR` or `?UNDEF'D STATEMENT ERROR`, and a keyword in the middle of a name gives `?SYNTAX ERROR`; avoid keyword substrings. <!-- A:BAS-011 -->
+- `ST`, `TI` and `TI$` are reserved, and so is every name whose first two characters are `ST` or `TI` (`TIME`, `TIMER`, `START`, `STATE`, `STATUS`): reading such a name returns the status byte `ST` or the jiffy clock `TI` (a `TI`-name used as a number returns `TI`), and assigning to it gives `?SYNTAX ERROR`. A name that contains a keyword is tokenized at the keyword. It usually gives `?SYNTAX ERROR` (for example `TOTAL`, which contains `TO`), but at the start of a statement a name that starts with `LET`, `REM` or `DATA` is executed or hidden without an error (`LETTER=1` is `LET TER=1`). A name that starts with `END`, `NEW` or `RUN` gives `?SYNTAX ERROR` or `?UNDEF'D STATEMENT ERROR`, and a keyword in the middle of a name gives `?SYNTAX ERROR`; avoid keyword substrings. <!-- A:BAS-011 -->
 - When typed at the keyboard, a name can be as long as the 80-character line allows.
 
 **Example collision:**
@@ -539,7 +539,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 50 GOTO10
 ```
 
-→ `TI` is read at an arbitrary phase of the jiffy clock, so `TI-T0>=2` becomes true at the second tick after line 10, that is 1 to 2 jiffies later (17 to 33 ms at 60 Hz NTSC, 20 to 40 ms at 50 Hz PAL). The skeleton therefore caps the loop at 60 passes per second on NTSC, 50 on PAL (about 40 and 33 on average with a short body) and does not run the logic in between. <!-- A:BAS-071 -->
+→ `TI` is read at an arbitrary phase of the jiffy clock, so `TI-T0>=2` becomes true at the second tick after line 10, that is 1 to 2 jiffies later (16.7 to 33.3 ms). The KERNAL jiffy clock runs at about 60 Hz on PAL and NTSC machines alike (it is not the 50 Hz PAL frame rate). The skeleton therefore caps the loop at 60 passes per second (about 40 on average with a short body) on both standards and does not run the logic in between. <!-- A:BAS-071 -->
 For exact pacing wait for a `TI` edge (`10 T=TI` then `20 IF T=TI THEN 20`), which takes up to one jiffy. The gate `IF TI-T0>=N` in section 11.4 runs N-1 to N jiffies after `T0` was set. <!-- A:BAS-071 -->
 For gating without blocking, use `IF TI-T0>=2 THEN T0=TI:GOSUB 1000` from section 11.4. Use the blocking form only when motion needs slowing.
 
@@ -551,5 +551,5 @@ Result: smooth, responsive gameplay within BASIC’s limits.
 
 ### 11.11 Bundled Examples
 
-`data/basic/examples/audio/*.bas` use register values for the PAL clock (985248 Hz; NTSC plays about 4 % higher): frequency = value * 985248 / 2^24, low byte at `$D400` (54272) and high byte at `$D401` (54273). <!-- A:BAS-065 -->
-`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 23 rows. The carriage return after `PRINT CHR$(147)` leaves the cursor on row 1, so the 23 star rows end on row 23 and the cursor stays on the screen without scrolling. <!-- A:BAS-066 -->
+`data/basic/examples/audio/*.bas` use register values for the PAL clock (985248 Hz; NTSC plays about 4 % higher, and the notes are timed by `FOR` loops that run about 4 % faster on NTSC, so the tempo rises too; the loops are for demonstration only): frequency = value * 985248 / 2^24, low byte at `$D400` (54272) and high byte at `$D401` (54273). <!-- A:BAS-065 -->
+`TAB(n)` moves the cursor only to the right: it prints n minus the current column spaces and nothing when n is not larger than the column. `data/basic/examples/video/wave.bas` therefore uses one `TAB` per row and 23 rows. The carriage return after `PRINT CHR$(147)` leaves the cursor on row 1, so the 23 stars are printed on rows 1 to 23, the cursor ends on row 24 and the screen does not scroll (measured in VICE 3.10). <!-- A:BAS-066 -->

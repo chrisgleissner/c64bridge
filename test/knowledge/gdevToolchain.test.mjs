@@ -163,7 +163,8 @@ knowledgeTest(["GDEV-127", "GDEV-128"], "sidecar .cfg: the file types that load 
   const line = (file) => sites[file].map((l) => parseInt(l, 10));
   assert.deepEqual(line("filetypes/filetype_prg.cc"), [165, 167, 188, 189]);
   assert.deepEqual([line("filetypes/filetype_crt.cc"), line("filetypes/filetype_tap.cc"), line("filetypes/filetype_d64.cc"), line("filetypes/filetype_g64.cc")], [[72], [246], [118], [87]]);
-  for (const cite of ["`filetypes/filetype_prg.cc:164-168`", "`filetype_prg.cc:188-190`", "`filetype_crt.cc:72`", "`filetype_tap.cc:246`", "`filetype_d64.cc:118`", "`filetype_g64.cc:87`"]) assert.ok(doc.includes(cite), cite);
+  for (const cite of ["`filetypes/filetype_prg.cc:164-168`", "`filetype_prg.cc:188-190`", "`filetype_crt.cc:72`", "`filetype_tap.cc:246`", "`filetype_d64.cc:118`", "`filetype_g64.cc:87`", "`filetype_prg.cc:154-171`"]) assert.ok(doc.includes(cite), cite);
+  assert.ok(doc.includes("`DMA`, `Mount & Run` and `Real Run` of a PRG | no"));
 });
 
 knowledgeTest(["GDEV-129"], "the REU image builder of the document: 256-byte header with up to 20 rows, offsets on page boundaries, CRC32 of each block", (t) => {

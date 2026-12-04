@@ -29,13 +29,15 @@ Findings.
   top speed (a loss of at most 0.2 percent remains at top speed). Bit 7 set means badline (and sprite) stalls are
   suppressed. The `Badline Timing` configuration item had no effect on results while Turbo Control was in registers mode
   (the program writes bit 7 through `$D031`); it was not tested separately in the other modes. <!-- A:ULT-055 A:ULT-055b -->
-* Reading `$D012` falls behind RAM from 24 MHz and clearly from 32 MHz (U64 at 48 MHz: 42.1 against 47.0 multiples of PHI2;
+* Reading `$D012` falls behind RAM from 24 MHz on the U64 and from 32 MHz on the C64U (U64 at 48 MHz: 42.1 against 47.0 multiples of PHI2;
   C64U at 64 MHz: 56.5 against 63.0). Writes to `$D020` run at RAM speed. A loop that reads a CIA register saturates: about
   4.0 multiples at 5-6 MHz, 7.5 at 8-12 MHz and 8.8 from 14 MHz up (the CPU waits for the CIA). <!-- A:ULT-057 A:ULT-057b -->
 * REU DMA is not proportional to the CPU speed and is not monotonic. At 1, 2 and 3 MHz it is 1, 2 and 3 bytes per PHI2
   tick. The U64 stash is 3.0 to 5.1 B/us from 6 MHz up and the fetch 2.6 to 3.6 B/us (index 3 fetch equals index 1, index 5
   stash equals index 2); the C64U stash reaches 7.8 B/us and the fetch 4.3 B/us (stash at 10 MHz and 20 MHz is lower than at the
-  neighbouring settings). With the screen on and badlines the rate is about 5 percent lower. <!-- A:ULT-159 A:ULT-159b -->
+  neighbouring settings). With the screen on and badlines the rate is lower (from the tables below): on the U64 by 2 to 6
+  percent; on the C64U by 3 to 5 percent up to 4 MHz and, from 6 MHz up, by 5 to 9 percent for the stash and 2 to 5 percent
+  for the fetch. <!-- A:ULT-159 A:ULT-159b -->
 * After the reset done by `run_prg`, the `$D031` speed request written 2.546 s after program start (both devices) took effect during the probe that followed it, about 3 ms (U64) and 23 ms (C64U) after the write (from the probe length: 4,695 and 23,892 ticks against about 86,300 at 1 MHz); that probe ended 2.551 s (U64) and 2.571 s (C64U) after program start. The request written about 88 ms earlier still ran at 1 MHz (`turbo-window.asm`). A start by `load_prg` and a typed `SYS` was measured separately on 2026-11-20 (3.9 s, c64://ultimate/hardware); no source specifies the window. <!-- A:ULT-060 A:ULT-060b -->
 
 Flagged points. In the `Manual` and `TurboEnable Bit` runs the first point (screen on, RAM load, repetition 1) carries the

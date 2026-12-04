@@ -4,6 +4,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { compileSidwaveToPrg, convert, parseSidFile, parseSidwave, type ConvertResult } from "sidwave";
+import { loadConfig } from "../config.js";
+import { effectiveViceArgs } from "../device.js";
 import { defaultHostOutputDir, resolveHostPath } from "../hostPaths.js";
 import { hostSidwaveReadOptions } from "../sidwaveHost.js";
 import { cancelGeneratedSidPlayback, playbackSetupWarnings, resolveSidSystem, startCompiledSidwave } from "./audio.js";
@@ -21,8 +23,17 @@ type Facade = Parameters<typeof resolveSidSystem>[2];
 const SID_HORIZON_SECONDS = 30;
 
 /** Managed VICE launches use the dummy sound device, which is right for tests and wrong for a listener. */
-const SILENT_VICE_NOTE = "A VICE that c64bridge starts has no audio output unless VICE_ARGS names a sound device "
+const SILENT_VICE_NOTE = "A VICE that c64bridge starts has no audio output unless VICE_ARGS or the args of the vice profile name a sound device "
   + "(Linux: -sounddev pulse). op render writes the music to a WAV file.";
+
+/** True when the arguments a managed VICE launch gets (`VICE_ARGS`, else the `vice` profile `args`) include a sound device. */
+function viceNamesSoundDevice(): boolean {
+  try {
+    return effectiveViceArgs(loadConfig().backendConfig.vice).some((arg) => arg.includes("-sounddev"));
+  } catch {
+    return (process.env.VICE_ARGS ?? "").includes("-sounddev");
+  }
+}
 
 /** Stops generated playback, starts the new program and fails with the saved files when the machine refuses it. */
 async function deploy(ctx: ToolExecutionContext, start: () => Promise<{ success: boolean; details?: unknown }>, files: Record<string, unknown>) {
@@ -126,7 +137,7 @@ export const playDefinition: Definition = {
       warnings.push(`The score is ${document.song.mode} but the machine is ${machine.system}; use op retarget to adapt it.`);
     }
     if (label.approximateNote) warnings.push(label.approximateNote);
-    if (backend === "vice" && !(process.env.VICE_ARGS ?? "").includes("-sounddev")) warnings.push(SILENT_VICE_NOTE);
+    if (backend === "vice" && !viceNamesSoundDevice()) warnings.push(SILENT_VICE_NOTE);
     if (format.id === "sid") {
       warnings.push(`VICE cannot start a SID file, so an approximate score was reconstructed from the first ${report?.horizon?.seconds} s and played (durationSeconds sets the length). On c64u or u2 the original SID plays unchanged.`);
     }

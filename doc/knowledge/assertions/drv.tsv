@@ -1,32 +1,32 @@
 id	method	targets	evidence	checked	note
 DRV-001	rom	any	rom:DOS1541:$C000-$FFFF	2026-12-03	the 1541 has its own DOS ROM (16 KB image)
-DRV-002	test	any	calc:DRV-089	2026-12-03	
-DRV-003	test	any	calc:DRV-089,DRV-093	2026-12-03	
-DRV-004	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-005	test	any	calc:DRV-004	2026-12-03	18 sectors x 8 entries
+DRV-002	test	any	calc:DRV-089	2026-12-03	any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-003	test	any	calc:DRV-089,DRV-093	2026-12-03	any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-004	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-005	test	any	calc:DRV-004	2026-12-03	18 sectors x 8 entries; any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-006	calc	any	calc:DRV-003	2026-12-03	664 blocks; the memory limit is a statement about the C64
-DRV-007	test	any	calc:DRV-003	2026-12-03	664 x 254; (664 - 6) x 254 with 6 side sectors
+DRV-007	test	any	calc:DRV-003	2026-12-03	664 x 254; (664 - 6) x 254 with 6 side sectors; any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-008	calc	any	calc:DRV-007	2026-12-03	same limit as SEQ
-DRV-009	test	any	calc:DRV-003	2026-12-03	664 x 254; (664 - 6) x 254 with 6 side sectors
+DRV-009	test	any	calc:DRV-003	2026-12-03	664 x 254; (664 - 6) x 254 with 6 side sectors; any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-010	unverified	any		2026-12-03	not checked against a drive or the manual
 DRV-011	unverified	any		2026-12-03	not checked against a drive or the manual
-DRV-089	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671
-DRV-090	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671
-DRV-091	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671
-DRV-092	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671
-DRV-093	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671
+DRV-089	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-090	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-091	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-092	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-093	test	any		2026-12-03	zones 1-17: 21, 18-24: 19, 25-30: 18, 31-35: 17 sectors (sum 683) equal the VICE c1541 layout; the former rows summed to 671; any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-012	unverified	any		2026-12-03	not checked against a drive or the manual
-DRV-013	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-014	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
+DRV-013	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-014	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-015	emulator	any	test:test/knowledge/driveSpec.test.mjs	2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the D64 layout that the VICE vdrive writes, not measured on a 1541
-DRV-016	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-017	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-018	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-019	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-020	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-021	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-022	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
-DRV-023	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment
+DRV-016	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-017	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-018	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-019	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-020	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-021	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-022	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-023	test	any		2026-12-03	layout observed on a disk written by the VICE c1541 tool (a D64 per VICE vdrive, not the 1541 ROM); the test needs c1541 and fails under KNOWLEDGE_VICE=1 when it is missing; it skips elsewhere, so the row is not verified in such an environment; any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-024	unverified	any		2026-12-03	command not exercised in this audit
 DRV-025	unverified	any		2026-12-03	command not exercised in this audit
 DRV-026	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-03	I0, UI0 and S0 exercised on the 1541 ROM in a true-drive VICE; any inferred from the 1541 DOS ROM that true-drive VICE runs, not measured on other drives
@@ -37,8 +37,8 @@ DRV-030	emulator	any	test:test/knowledge/vicCiaVice.test.mjs	2026-12-04	S0:* on 
 DRV-031	unverified	any		2026-12-03	command not exercised in this audit
 DRV-032	unverified	any		2026-12-03	save-with-replace defect reported, not reproduced
 DRV-033	unverified	any		2026-12-03	command not exercised in this audit
-DRV-034	source	any	src:SD2IEC:src/doscmd.c:1401-1420	2026-12-03	sd2iec parses the channel as byte & $0F; 1541 DOS ROM not checked; the document says so
-DRV-035	test	any		2026-12-03	status line format and texts observed on the 1541 ROM in VICE; only I0, UI0, S0 (and error cases of R0 and C0 on missing files) were run; the other commands are marked "not verified" in the document
+DRV-034	source	any	src:SD2IEC:src/doscmd.c:1401-1420	2026-12-03	sd2iec parses the channel as byte & $0F; 1541 DOS ROM not checked; the document says so; any inferred from the sd2iec source, not measured on a target
+DRV-035	test	any		2026-12-03	status line format and texts observed on the 1541 ROM in VICE; only I0, UI0, S0 (and error cases of R0 and C0 on missing files) were run; the other commands are marked "not verified" in the document; any inferred from the 1541 DOS ROM run in VICE, not measured on another target
 DRV-036	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
 DRV-037	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
 DRV-038	test	c64	rom:DOS1541:$E4FC-$E60A ; rom:DOS1541:$E706-$E77F	2026-12-03	decoded as the routine at $E706 does; Ultimate drive emulation texts not compared
@@ -69,7 +69,7 @@ DRV-062	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$F
 DRV-063	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$FFF3	2026-12-03	names and addresses of the jump table; KRN domain document data/kernal/rom-routines.md owns the same facts
 DRV-064	test	c64	src:CC65:asminc/cbm_kernal.inc:160-188 ; rom:KERNAL-03:$FF81-$FFF3	2026-12-03	names and addresses of the jump table; KRN domain document data/kernal/rom-routines.md owns the same facts
 DRV-065	rom	c64	rom:KERNAL-03:$FDF9-$FE06 ; rom:KERNAL-03:$F5DD-$F63F ; rom:KERNAL-03:$FCD1-$FCDA	2026-12-03	SETNAM/SETLFS register use; SAVE end address is exclusive (loop stops when the pointer reaches it)
-DRV-066	test	any	calc:DRV-089	2026-12-03	
+DRV-066	unverified	any		2026-12-04	double-sided 70-track (35 x 2) medium: no source, ROM or manual checked; the 683-block zone layout (DRV-089) covers one side only
 DRV-067	unverified	any		2026-12-04	349696 = 2 x 174848 assumes the same zones on side 2 (DRV-073, unverified); 1571 DOS ROM not read
 DRV-068	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-069	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
@@ -77,8 +77,8 @@ DRV-070	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or
 DRV-071	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-072	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-073	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
-DRV-074	test	any	calc:DRV-089	2026-12-03	80 tracks x 40 sectors x 256 bytes
-DRV-075	test	any	calc:DRV-074	2026-12-03	80 x 40 x 256; track 40 holds directory and BAM (not verified)
+DRV-074	test	any	calc:DRV-089	2026-12-03	80 tracks x 40 sectors x 256 bytes; any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-075	test	any	calc:DRV-074	2026-12-03	80 x 40 x 256; track 40 holds directory and BAM (not verified); any inferred from the disk image format (a file, not a machine), not measured on a target
 DRV-076	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-077	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-078	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
@@ -88,7 +88,7 @@ DRV-081	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or
 DRV-082	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-083	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
 DRV-084	unverified	any		2026-12-03	1571/1581 behaviour not checked (no manual or ROM exercise)
-DRV-085	test	any	calc:DRV-074	2026-12-03	80 x 40 x 256; track 40 holds directory and BAM (not verified)
-DRV-086	test	any	calc:DRV-003	2026-12-03	
-DRV-087	test	any	calc:DRV-003	2026-12-03	capacity column only (calc:DRV-003); the notes cell is unverified (see DRV-069/071 and DRV-076/083) and says so
-DRV-088	test	any	calc:DRV-003	2026-12-03	capacity column only (calc:DRV-003); the notes cell is unverified (see DRV-069/071 and DRV-076/083) and says so
+DRV-085	test	any	calc:DRV-074	2026-12-03	80 x 40 x 256; track 40 holds directory and BAM (not verified); any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-086	test	any	calc:DRV-003	2026-12-03	any inferred from the disk image format (a file, not a machine), not measured on a target
+DRV-087	unverified	any		2026-12-04	1571 row: capacity 349 696 = 2 x 174 848 assumes the 1541 zone layout on side 2 (DRV-067, DRV-073); the 1571 DOS ROM was not read; the notes cell is unverified (see DRV-069/071 and DRV-076/083)
+DRV-088	test	any	calc:DRV-074	2026-12-04	1581 capacity column only: arithmetic on the stated 80 x 40 x 256 geometry (calc:DRV-074), the geometry itself is not checked against a 1581 source; the notes cell is unverified (see DRV-069/071 and DRV-076/083) and says so; any inferred from the disk image format (a file, not a machine), not measured on a target

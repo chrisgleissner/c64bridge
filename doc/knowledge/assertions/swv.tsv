@@ -13,7 +13,7 @@ SWV-013	test	bridge	src:BRIDGE:data/sound/examples/drum_and_bass.yaml:2 ; src:BR
 SWV-014	test	bridge	src:BRIDGE:data/sound/examples/stereo_echo.yaml:1 ; src:BRIDGE:data/sound/examples/ultisid_orchestra.yaml:1	2026-12-03	
 SWV-015	design	bridge	src:BRIDGE:src/tools/meta/audio.ts:337-339	2026-12-03	
 SWV-016	test	bridge	src:SIDWAVE:data/sound/sidwave.md:285-292	2026-12-04	each lib name occurs in the sidwave 0.11.0 specification
-SWV-017	test	any	calc:SID-030	2026-12-03	ring modulation produces the sum and difference frequencies; the difference of A#5 and B4 is 438.4 Hz, 6 cents below A4
+SWV-017	test	any	calc:SID-030	2026-12-03	ring modulation produces the sum and difference frequencies; the difference of A#5 and B4 is 438.4 Hz, 6 cents below A4; any inferred from the SID register map and clock arithmetic, not measured on a target
 SWV-018	test	bridge	src:BRIDGE:mcp/tools.json:1	2026-12-03	operations compile_play, generate and pipeline exist in the c64_sound schema
 SWV-020	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-30 ; src:BRIDGE:src/tools/sidwaveOperations.ts:112-113	2026-12-03	
 SWV-021	design	bridge	src:BRIDGE:src/tools/sidwaveShared.ts:184-210	2026-12-03	
@@ -31,7 +31,7 @@ SWV-034	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-318	2026-12-03
 SWV-035	design	bridge	src:BRIDGE:src/audio/record_and_analyze_audio.ts:40-76 ; src:BRIDGE:src/audio/record_and_analyze_audio.ts:140	2026-12-03	
 SWV-036	source	vice	src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-03	`wav` is a SOUND_RECORD_DEVICE in VICE 3.10, so it is selected with -soundrecdev/-soundrecarg; the CI renderer uses the same spelling
 SWV-037	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:113-128	2026-12-03	
-SWV-038	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-25 ; src:BRIDGE:src/tools/sidwavePlay.ts:129	2026-12-03	
+SWV-038	test	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-40,140 ; src:BRIDGE:src/device.ts:2492-2510 ; test:test/sidwavePlay.test.mjs	2026-12-03	the warning is given unless VICE_ARGS, or the args of the vice profile when VICE_ARGS is unset, contain -sounddev; managed launch passes -sounddev dummy first (src/vice/process.ts:330) so a later -sounddev wins (not tested against a real VICE)
 SWV-040	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:63-64 ; src:BRIDGE:src/tools/sidwaveOperations.ts:85-86	2026-12-03	op names formats and inspect; the op-name existence is tested by test/knowledge/soundSkill.test.mjs
 SWV-041	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:153 ; src:BRIDGE:src/tools/sidwaveOperations.ts:166 ; src:BRIDGE:src/tools/sidwaveOperations.ts:173	2026-12-03	op names validate, lint and format
 SWV-042	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:425-470	2026-12-03	
@@ -54,23 +54,23 @@ SWV-065	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:195-225	2026-12-03	samp
 SWV-066	design	bridge	src:BRIDGE:mcp/schemas/c64_input.schema.json:85-87	2026-12-03	
 SWV-067	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-110	2026-12-03	
 SWV-070	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:391-392	2026-12-03	sid_info with hvscDir
-SWV-071	design	bridge	src:BRIDGE:src/tools/sidwaveArchive.ts:139-200	2026-12-03	
+SWV-071	design	bridge	src:BRIDGE:src/tools/sidwaveArchive.ts:135-191	2026-12-03	
 SWV-072	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-80	2026-12-03	
 SWV-073	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:51-62 ; src:BRIDGE:src/tools/sidwavePlay.ts:131	2026-12-03	
 SWV-074	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:300-330	2026-12-03	
 SWV-080	reference	bridge	src:SIDWAVE:data/sound/sidwave.md:572	2026-12-04	the chapter exists in the package specification
 SWV-081	calc	bridge	src:SIDWAVE:data/sound/sidwave.md:1 ; calc:SID-022	2026-12-03	digis write the volume nibble at $D418 (SID-022)
 SWV-082	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:68-100	2026-12-03	
-SWV-100	design	bridge	src:BRIDGE:src/hostPaths.ts:1	2026-12-03	
+SWV-100	design	bridge	src:BRIDGE:src/hostPaths.ts:80-88	2026-12-03	allowed root is the working directory of the server process; not tested here
 SWV-101	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-25 ; src:BRIDGE:src/tools/sidwavePlay.ts:129	2026-12-03	
 SWV-102	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-318	2026-12-03	
 SWV-103	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:46-60	2026-12-03	rendering time not measured here
-SWV-104	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140	2026-12-03	
-SWV-105	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140	2026-12-03	
-SWV-106	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140	2026-12-03	
-SWV-107	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140	2026-12-03	
-SWV-108	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140	2026-12-03	
-SWV-109	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140	2026-12-03	
+SWV-104	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:112-140 ; src:BRIDGE:src/tools/sidwavePlay.ts:119-131	2026-12-03	outcome of the prompt; not run end to end here
+SWV-105	design	bridge	src:SIDWAVE:dist/interchange/modImport.js:149-158	2026-12-03	loss text names the dropped channels and their note counts; not run end to end here
+SWV-106	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:47-52	2026-12-03	entry point labels of the game include; not run end to end here
+SWV-107	design	bridge	src:SIDWAVE:dist/sidwaveGame.js:238-241	2026-12-03	SidwaveGameCycleLimitError when the measured worst case (the estimate if none was measured) exceeds maxCycles; not run end to end here
+SWV-108	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:260-264	2026-12-03	the statement that the audio check does not separate voices is a limitation of the prompt outcome, not verified in code here
+SWV-109	design	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:21 ; src:BRIDGE:src/tools/sidwavePlay.ts:129-131 ; src:BRIDGE:src/tools/sidwaveArchive.ts:171-184	2026-12-03	VICE reconstructs the first 30 s (SID_HORIZON_SECONDS), the Ultimate plays the original (warning text); bundle contents not verified here
 SWV-120	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
 SWV-121	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
 SWV-122	emulator	vice	legacy:2026-11-27	2026-12-03	observed once with VICE 3.10 PAL on 2026-11-27; the raw data are not kept
@@ -103,7 +103,7 @@ SWV-165	design	bridge	src:SIDWAVE:dist/audio/sidwaveSimilarity.js:215-323	2026-1
 SWV-166	physical	u64	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	
 SWV-170	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
 SWV-171	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
-SWV-172	test	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	the 6 dB threshold equals DEFAULT_THRESHOLD_DB; the other steps are not tested here
+SWV-172	test	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	the 6 dB threshold equals DEFAULT_THRESHOLD_DB; the other steps are not tested here; the 20 to 60 dB and 0 to 3 dB ranges in the document were observed during development and are not retained
 SWV-173	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
 SWV-174	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-269	2026-12-03	
 SWV-175	design	bridge	src:SIDWAVE:dist/audio/sidwaveFidelity.js:234-461	2026-12-03	
@@ -132,7 +132,7 @@ SWV-207	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:128 ; src:B
 SWV-208	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:172-200	2026-12-03	
 SWV-209	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:172-200	2026-12-03	
 SWV-210	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
-SWV-211	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
+SWV-211	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:67-88	2026-12-03	
 SWV-212	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
 SWV-213	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	
 SWV-214	design	bridge	src:BRIDGE:scripts/render-sidwave-examples.mjs:205-250	2026-12-03	

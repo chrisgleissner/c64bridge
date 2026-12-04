@@ -88,7 +88,7 @@ Writing SID Factory II or CheeseCutter needs a driver file of the user: pass it 
    - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
    - Without a capture, say that playback was started and not verified.
 
-A VICE that c64bridge starts has no audio output unless `VICE_ARGS` names a sound device (Linux: `-sounddev pulse`). Say so when the user expects to hear it, and offer `op: "render"`. <!-- A:SWV-038 -->
+A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args` of the `vice` profile name a sound device (Linux: `-sounddev pulse`). Say so when the user expects to hear it, and offer `op: "render"`. <!-- A:SWV-038 -->
 
 ## Walkthrough: musician (bring a song, hear it on the SID)
 

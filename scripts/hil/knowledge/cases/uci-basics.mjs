@@ -128,9 +128,13 @@ export default {
     const special = { df1dStart: h(sp[0]), df1b: sp[1], df1cStart: h(sp[2]), afterPush: h(sp[3]), afterSecondPush: h(sp[4]), afterClrErr: h(sp[5]), afterRecovery: h(sp[6]), df1dEnd: h(sp[7]),
       immediatelyAfterStart: { df1d: h(sp[8]), df1b: sp[9], df1c: h(sp[10]) }, afterStartupRecovery: h(sp[11]) };
     ctx.observe("registers", { ...special, iecDrive: iec, softDriveBusId: busId });
-    ctx.expect("registers", { df1dStart: "$C9", df1b: iec === "Enabled" ? Number(busId) : 31, afterStartupRecovery: "$00", afterSecondPush: "bit 3 set", afterClrErr: "bit 3 clear" });
+    // UCI-017 states the $DF1B value for IEC Drive = Enabled only. With UCI Only or Disabled the value depends on the
+    // firmware (master: bus ID or 31, UCI-239; 3.15a: bus ID, UCI-240), so the read is recorded and not checked.
+    const iecEnabled = iec === "Enabled";
+    ctx.expect("registers", { df1dStart: "$C9", df1b: iecEnabled ? Number(busId) : "not checked", afterStartupRecovery: "$00", afterSecondPush: "bit 3 set", afterClrErr: "bit 3 clear" });
     ctx.check("$DF1D", sp[0] === 0xc9 && sp[7] === 0xc9, `${special.df1dStart} / ${special.df1dEnd}`, ["UCI-019", "UCI-062"]);
-    ctx.check("$DF1B", sp[1] === (iec === "Enabled" ? Number(busId) : 31), `read ${sp[1]}, IEC Drive ${iec}, bus ID ${busId}`, "UCI-017");
+    if (iecEnabled) ctx.check("$DF1B", sp[1] === Number(busId), `read ${sp[1]}, IEC Drive ${iec}, bus ID ${busId}`, "UCI-017");
+    else ctx.notApplicable(["UCI-017"], `IEC Drive ${iec}: UCI-017 states the value for Enabled only; $DF1B read ${sp[1]} is recorded`);
     // UCI-054 recovery ($02 until STATE < data-last, $04, $08): STATE idle and ERROR clear; ABORT_P (bit 2) is recorded.
     ctx.check("idle after start-up recovery", (sp[11] & 0x38) === 0, special.afterStartupRecovery, ["UCI-054", "UCI-035"]);
     ctx.check("ERROR after PUSH_CMD while not idle", (sp[4] & 0x08) !== 0, special.afterSecondPush, "UCI-034");

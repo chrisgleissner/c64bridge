@@ -152,3 +152,16 @@ knowledgeTest(["PRN-013", "PRN-023", "PRN-028", "PRN-029", "PRN-096"], "Epson ES
   at(541, /case 0x5E:\s+\/\/ ESC \^/);
   at(868, /case 0x5E:\s+\/\/ ESC \^/);
 });
+
+knowledgeTest(["PRN-117", "PRN-118"], "Output type setting and Epson ESC & are present in the pinned source; the Commodore interpreter has no ESC &", () => {
+  const src = show("software/io/printer/iec_printer.cc");
+  assert.match(src, /pr_typ\[\] = \{ "RAW", "ASCII", "PNG B&W", "PNG COLOR" \}/);
+  assert.match(src, /CFG_PRINTER_TYPE,\s+CFG_TYPE_ENUM,\s+"Output type",\s+"%s", pr_typ, 0,\s+3, 2 \}/);
+  assert.match(src, /CFG_PRINTER_FILENAME,\s+CFG_TYPE_STRING,\s+"Output file",[^\n]*"printer"/);
+  assert.match(lineAt(EPSON, 345), /case 0x26:\s+\/\/ ESC &/);
+  assert.match(lineAt(EPSON, 611), /case 0x26:\s+\/\/ ESC &/);
+  assert.ok(!/case 0x26:/.test(show(CBM)), "Commodore interpreter has no ESC &");
+  const spec = read("data/printer/printer-spec.md");
+  assert.match(spec, /`Output type` must be PNG B&W \(default\) or PNG COLOR/);
+  assert.match(spec, /`Output file` \(default `printer`\)/);
+});

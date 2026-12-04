@@ -70,8 +70,8 @@ export function codeProvenance(files, git = runGit) {
 
 /**
  * The repository files a case run depends on: the entry files and, transitively, every relative static import (`import
- * ... from "./x"`, `export ... from`, `import("./x")` with a literal) and every module path written as
- * `path.join(REPO, "src/...ts")` (loaded with tsImport). A TypeScript import written with ".js" resolves to the ".ts"
+ * ... from "./x"`, `export ... from`, `import("./x")` with a literal) and every repository file written as one literal
+ * `path.join(REPO, "<path>")` (a module loaded with tsImport, or a data file the case reads). A TypeScript import written with ".js" resolves to the ".ts"
  * source. Package imports are not followed (package-lock.json pins them). Review cycle 3, M6: the blob ids
  * must cover the request tables and programs a case imports and the assembler it uses, not only the case file.
  */
@@ -87,7 +87,9 @@ export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8"
     // Relative imports, and repository paths that a module loads at run time with path.join(REPO, "<path>") (review cycle
     // 4, finding 8: device.mjs loads the VICE monitor client src/vice/*.ts and the assembler through tsImport).
     const deps = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)].map((m) => path.resolve(path.dirname(f), m[1]))
-      .concat([...text.matchAll(/\bpath\.join\(\s*REPO\s*,\s*["']((?:src|scripts|test)\/[^"']+\.(?:[cm]?js|ts))["']\s*\)/g)].map((m) => path.join(REPO, m[1])));
+      // Any extension (review cycle 5, m3): a data file that a case reads at run time, such as the VICE oracle of
+      // vic-cia-hw, is part of the code that measured.
+      .concat([...text.matchAll(/\bpath\.join\(\s*REPO\s*,\s*["']([\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z0-9]+)["']\s*\)/g)].map((m) => path.join(REPO, m[1])));
     for (let dep of deps) {
       // A ".js" import of a TypeScript module names the ".ts" source, also when a build left an ignored ".js" beside it.
       if (/\.js$/.test(dep) && fs.existsSync(dep.replace(/\.js$/, ".ts"))) dep = dep.replace(/\.js$/, ".ts");
@@ -152,15 +154,20 @@ function diffSnapshots(a, b) {
   return d;
 }
 
-async function runTarget(target, cases, args) {
+/**
+ * Runs the cases on one target and returns the number of failed runs. deps (tests): { backend, outRoot } replace the
+ * device backend and the output root ~/.c64bridge/knowledge.
+ */
+export async function runTarget(target, cases, args, deps = {}) {
+  const outRoot = deps.outRoot ?? OUT_ROOT;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const outDir = path.join(OUT_ROOT, target, stamp);
-  const workDir = path.join(OUT_ROOT, "work");
+  const outDir = path.join(outRoot, target, stamp);
+  const workDir = path.join(outRoot, "work");
   fs.mkdirSync(workDir, { recursive: true });
   const cfg = bridgeConfig();
   const host = args.host ?? cfg.host ?? HOSTS[target];
   if (target !== "vice") console.log(`# ${target}: host ${host}${args.host ? "" : cfg.host ? " (C64 Bridge configuration)" : " (bench default; give --host)"}`);
-  const be = target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword });
+  const be = deps.backend ?? (target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword }));
   const revision = gitHead();
   const product = be.info.product, firmware = be.info.firmware_version, core = be.info.core_version, fpga = be.info.fpga_version;
   // The firmware version string alone does not identify a build: a development build can report a release
@@ -174,8 +181,12 @@ async function runTarget(target, cases, args) {
   const rows = [];
   // The runner itself, the case and everything they import, and the assembler that device.mjs loads from src/.
   const common = [fileURLToPath(import.meta.url), path.join(REPO, "src/tools/translation/assembler.ts")];
+  // A case reaches the device not only through the guarded ctx helpers but also through its own REST, FTP and socket
+  // requests, which abort() cannot stop. After a timeout the run therefore ends: no further case or repetition runs, and
+  // the process exits once the rows are written, which ends the case (review cycle 5, M5).
+  let timedOut = "";
   try {
-    for (const c of cases) {
+    cases: for (const c of cases) {
       const prov = codeProvenance(dependencyFiles([path.join(CASES_DIR, `${c.name}.mjs`), ...common]));
       if (prov.dirty && args.ledger && !args.allowDirty) throw new Error(`the code of case ${c.name} differs from HEAD (${Object.keys(prov.code).join(", ")}); commit it, or pass --allow-dirty to record its blob ids with dirty: true`);
       for (let rep = 1; rep <= args.repeat; rep++) {
@@ -186,7 +197,7 @@ async function runTarget(target, cases, args) {
         try {
           await Promise.race([
             c.run(run.ctx),
-            new Promise((_, rej) => { timer = setTimeout(() => { run.abort(`case timeout ${c.timeoutMs ?? 300000} ms`); rej(new Error(`case timeout ${c.timeoutMs ?? 300000} ms`)); }, c.timeoutMs ?? 300000); timer.unref(); }),
+            new Promise((_, rej) => { timer = setTimeout(() => { timedOut = c.name; run.abort(`case timeout ${c.timeoutMs ?? 300000} ms`); rej(new Error(`case timeout ${c.timeoutMs ?? 300000} ms`)); }, c.timeoutMs ?? 300000); timer.unref(); }),
           ]);
           if (run.failures.length) result = "fail";
         } catch (e) { result = "error"; error = String(e?.stack ?? e); }
@@ -213,6 +224,12 @@ async function runTarget(target, cases, args) {
         if (result !== "pass") failed++;
         const notPass = Object.entries(verdicts).filter(([, v]) => v !== "pass").map(([id, v]) => `${id}=${v}`);
         console.log(`${result.padEnd(5)} ${c.name} (${row.ms} ms)${notPass.length ? ` [${notPass.join(" ")}]` : ""}${run.failures.length ? `\n  ${run.failures.join("\n  ")}` : ""}${error ? `\n  ${error.split("\n")[0]}` : ""}`);
+        if (timedOut) {
+          const rest = cases.slice(cases.indexOf(c) + 1).map((x) => x.name);
+          console.error(`case ${c.name} timed out; it may still be reaching the device, so the run ends here${rest.length || rep < args.repeat ? ` (not run: ${[...(rep < args.repeat ? [`${c.name} repetitions ${rep + 1}-${args.repeat}`] : []), ...rest].join(", ")})` : ""}`);
+          failed++;
+          break cases;
+        }
       }
     }
   } finally {

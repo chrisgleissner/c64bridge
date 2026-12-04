@@ -126,9 +126,14 @@ knowledgeTest(["SMP-029", "SMP-031", "SMP-027", "SMP-034", "SMP-039", "SMP-044"]
   // SMP-027: the stated error of divider + 1 on the C64U.
   const m027 = /is 0\.(\d+) % \(8-bit, divider (\d+)\) to 0\.(\d+) % \(16-bit, divider (\d+)\) too high on the C64U/.exec(hardware);
   assert.ok(m027, "SMP-027 sentence not found");
-  const err = (bits, d) => (100 * (period(d, bits, kOf.c64u()) - (d + 1))) / period(d, bits, kOf.c64u());
-  assert.equal(err(8, Number(m027[2])).toFixed(2), `0.${m027[1]}`);
-  assert.equal(err(16, Number(m027[4])).toFixed(2), `0.${m027[3]}`);
+  // "x % too high": 6.25 MHz / (divider + 1) over the true rate 6.25 MHz / period, minus 1 (review c5 finding 4).
+  const err = (bits, d, k) => 100 * (period(d, bits, k) / (d + 1) - 1);
+  assert.equal(err(8, Number(m027[2]), kOf.c64u()).toFixed(2), `0.${m027[1]}`);
+  assert.equal(err(16, Number(m027[4]), kOf.c64u()).toFixed(2), `0.${m027[3]}`);
+  // The copy in streaming.md states the same values.
+  const s027 = /On the C64U 6\.25 MHz \/ \(divider \+ 1\) is 0\.(\d+) % \(8-bit, divider (\d+)\) to 0\.(\d+) % \(16-bit, divider (\d+)\) too high/.exec(streaming);
+  assert.ok(s027, "SMP-027 sentence of streaming.md not found");
+  assert.deepEqual(s027.slice(1), m027.slice(1));
   // The 2026-11-20 U64 values: 283 agrees, 141 and 567 are refuted (more than 0.5 % off the formula).
   for (const r of measured.u64.rows) {
     const rate = SAMPLER_CLOCK / period(r.divider, r.bits, kOf.u64());
@@ -136,6 +141,15 @@ knowledgeTest(["SMP-029", "SMP-031", "SMP-027", "SMP-034", "SMP-039", "SMP-044"]
     if (r.refuted) assert.ok(off > 5e-3, `divider ${r.divider} was expected to be refuted`);
     else assert.ok(off < 1e-4, `divider ${r.divider}: ${r.rateHz} vs ${rate}`);
   }
+});
+
+knowledgeTest(["SMP-058"], "the U64 error of 6.25 MHz / (divider + 1) follows from the measured period", () => {
+  const m = /On the U64 the error is larger \(16-bit, divider (\d+): (\d+\.\d+) %\)/.exec(streaming);
+  assert.ok(m, "SMP-058 sentence not found");
+  const d = Number(m[1]);
+  assert.equal((100 * (period(d, 16, kOf.u64()) / (d + 1) - 1)).toFixed(2), m[2]);
+  // The C64U error at the same divider is smaller, as the sentence states.
+  assert.ok(period(d, 16, kOf.u64()) > period(d, 16, kOf.c64u()));
 });
 
 knowledgeTest(["SMP-038", "SMP-041"], "streaming.md divider table and byte rates follow the formula", () => {

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { lookupAllowlist } from "../src/tasks/allowlist.js";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -115,7 +116,7 @@ for (const [label, target, pattern] of [
   ["a path inside a .dnp image", "/USB2/x.dnp", /disk image/],
   ["the device root", "/", /device root/],
 ]) {
-  test(`upload refuses ${label} without touching the device`, async () => {
+  knowledgeTest(["TOOL-097"], `upload refuses ${label} without touching the device`, async () => {
     const device = fakeDevice();
     const dir = scratch({ "a.prg": "abc" });
     const res = await upload(device, { inputPath: path.join(dir, "a.prg"), path: target });
@@ -143,7 +144,7 @@ test("upload refuses the vice backend", async () => {
   assert.deepEqual(device.log, []);
 });
 
-test("upload checks every target before writing: one clash means no STOR and no MKD", async () => {
+knowledgeTest(["TOOL-097"], "upload checks every target before writing: one clash means no STOR and no MKD", async () => {
   const device = fakeDevice({ "/USB2/game/B.PRG": 9 });
   const dir = scratch({ "game/a.prg": "11", "game/b.prg": "222", "game/new/c.prg": "3" });
   const res = await upload(device, { inputPath: path.join(dir, "game"), path: "/USB2" });
@@ -180,7 +181,7 @@ test("upload refuses a destination folder component that is a file", async () =>
   assert.deepEqual(writes(device), []);
 });
 
-test("upload refuses empty files up front, naming them, before any FTP command", async () => {
+knowledgeTest(["TOOL-097"], "upload refuses empty files up front, naming them, before any FTP command", async () => {
   const device = fakeDevice();
   const dir = scratch({ "game/a.prg": "11", "game/empty.prg": "" });
   const res = await upload(device, { inputPath: path.join(dir, "game"), path: "/USB2" });

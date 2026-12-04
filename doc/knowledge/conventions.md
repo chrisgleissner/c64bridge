@@ -65,16 +65,16 @@ toolchains, `SWV` SIDWAVE.
 |---|---|
 | `id` | `UCI-011` (without `A:`) |
 | `method` | how the assertion is verified (table below) |
-| `targets` | comma-separated: `c64` (stock C64/C64C), `c64u`, `u64` (U64 and Elite MK1), `u64e2`, `u2` (U2, U2+, U2+L), `vice`, `bridge` (C64 Bridge behaviour), `any`; a target may name the firmware the fact is limited to: `u64@3.15a`, `c64u@1.2.1`, `u64@master` (public master after 3.15a), or a build: `u64@ea0ec543` (labels in `sources.md`, "Firmware builds") |
+| `targets` | comma-separated: `c64` (stock C64/C64C), `c64u`, `u64` (U64 and Elite MK1), `u64e2`, `u2` (U2, U2+, U2+L), `vice`, `bridge` (C64 Bridge behaviour), `any` (every one of `c64`, `c64u`, `u64`, `u64e2`, `u2` and `vice`: the evidence rules apply to each, so `any` needs a `rom:` or `ref:` code, evidence of each of them, or the note "any inferred from <basis>, not measured"; a file format, a host tool or arithmetic says so in that note); a target may name the firmware the fact is limited to: `u64@3.15a`, `c64u@1.2.1`, `u64@master` (public master after 3.15a), or a build: `u64@ea0ec543` (labels in `sources.md`, "Firmware builds") |
 | `evidence` | evidence codes separated by ` ; ` (section 3) |
 | `checked` | date of the last check, `YYYY-MM-DD`; for `physical` also the target and firmware label (`sources.md`, "Firmware builds") and core: `2026-12-03 u64 ea0ec543/1.50` |
-| `note` | limitation or scope, empty when none |
+| `note` | limitation or scope, empty when none; a note that names a ledger row by its timestamp names a row the evidence cites, or marks an older row as history with "not cited" |
 
 Methods, strongest first. Record the strongest method actually used.
 
 | Method | Meaning |
 |---|---|
-| `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count. A `c64u` target needs a C64U observation (as for `physical`, or a recorded measurement: a `c64u@<firmware>` target with a `legacy:<date>` code) or the note "c64u inferred from <basis>, not measured" |
+| `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count. A `c64u` target, and `any`, which includes it, needs a C64U observation (as for `physical`, or a recorded measurement: a `c64u@<firmware>` target with a `legacy:<date>` code whose date is that of a C64U record, a ledger row of `c64u` or a result file in `data/ultimate/bench/results/` that records a C64 Ultimate) or the note "c64u inferred from <basis>, not measured" ("any inferred ..." for `any`) |
 | `physical` | measured on a named device and firmware; the row names the measurement with a `ledger:`, `legacy:` or `issue:<n>@<target>` code (a `hil:` code alone is not one). Each target needs evidence of its own: a cited ledger row of that target, an `issue:<n>@<target>` code, the target in `checked` when a cited ledger row of it or a `legacy:<date>` code has the date of `checked`, a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`) |
 | `emulator` | observed in VICE by an experiment, not by reading VICE source; needs evidence (the test file, ledger row or `legacy:` date). The experiment observes `vice`; any other target, `any` included, needs evidence as for `physical` or the note "<target> inferred from <basis>, not measured" |
 | `rom` | read from the ROM image bytes (hash in `sources.md`) |
@@ -152,9 +152,13 @@ as a string, in a file whose `knowledgeTest` call takes its IDs from a
 variable (a row that a loop passes on); an ID in another comment or string
 protects nothing. The scan ignores comments, so a commented-out test protects
 nothing, and it ignores `test.skip` and `test.todo`, a test whose options set
-`skip` or `todo`, and a test inside `describe.skip` or `describe.todo`. A test
-whose body calls a bare `t.skip` can pass by skipping and protects nothing,
-in any CI step. A test that needs a host tool or file calls `skipOrFail`
+`skip` or `todo` or are passed as a variable, a test inside `describe.skip` or
+`describe.todo`, and the title of a `describe` block. A test whose body calls
+a bare `t.skip`, or returns early with `if (!x) return;` where `x` is not the
+result of a gate helper, can pass without its oracle and protects nothing, in
+any CI step. The CI VICE step counts only while its `docker run` passes
+`-e KNOWLEDGE_VICE`, and `KNOWLEDGE_VICE=1` fails for an x64sc whose
+major.minor version is not the VICE release of `sources.md`. A test that needs a host tool or file calls `skipOrFail`
 (`test/helpers/knowledgeVice.mjs`), which fails under `KNOWLEDGE_VICE=1`.
 
 The expected values come from an independent oracle: ROM bytes, a pinned
@@ -185,17 +189,21 @@ verdict code (`code`) with a `dirty` flag, and a verdict per listed ID in
 import, followed transitively (request tables, test programs, the assembler,
 which is always loaded from `src/`), including modules loaded at run time by a
 `path.join(REPO, "<path>")` literal (the VICE monitor client of the `vice`
-target). The runner refuses to write the ledger
+target, and data files a case reads, such as an oracle fixture). The runner refuses to write the ledger
 while that code differs from HEAD unless `--allow-dirty` is given; a blob id
 still names the exact code (`git log --all --find-object=<id>` once it is
 committed). Rows are only appended: the knowledge-vice CI job runs
 `node scripts/knowledge.mjs ledger --base <main>`, which fails when a row of
 main was removed or changed. Only identity recorded after the run may be
 corrected in place, with an `F_source` annotation that says where the value
-comes from: `git_commit_hash`, and `assertions` of a row without `verdicts`.
+comes from: a `git_commit_hash` that is empty or absent (a hash recorded at
+run time is never rewritten), and `assertions` of a row without `verdicts`.
 A verdict, result, timestamp or observation is never changed: a correction is
 a new row that names the old one. A case that times
-out loses device access at once (its later calls fail). Rows are appended after
+out loses device access through the `ctx` helpers at once (their later calls
+fail); its own REST, FTP or socket requests are not cut off, so the run ends
+after a timeout: no further case or repetition runs, and the process exits
+once the rows are written. Rows are appended after
 the configuration snapshot comparison; when the configuration differs after the
 run, every row of the run carries `configDiffers` and cannot be cited:
 
@@ -211,7 +219,14 @@ too), and `ctx.notApplicable(ids, reason)` records an ID that does not apply
 to the target. The runner refuses a case that lists an ID which no check or
 notApplicable record names, and fails a run whose check names an ID that the
 case does not list, or an ID that the same run recorded as not applicable (that
-ID gets `not-checked`). A `ledger:` citation counts only for a `pass` verdict.
+ID gets `not-checked`). A `ledger:` citation counts only for a `pass` verdict,
+and only when the row's `code` names the case of its `case` field,
+`run.mjs` and `verdicts.mjs`, every blob is reachable from HEAD (a shallow
+clone or a squash merge loses them; merge a branch that adds ledger rows with
+a merge commit), the blobs are those of `revision` when `dirty` is false, and
+the row's `assertions` are those of the case file at its recorded blob. A
+version label in `targets` or `checked` names the `firmware` of a cited
+ledger row of that target, and the core in `checked` the `core` of that row.
 
 - A device is used only after the operator has confirmed it is free. A BASIC
   prompt, a static screen or network silence do not show that it is free.

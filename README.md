@@ -192,7 +192,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux).
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27, and its raw data was not kept. <!-- A:SWV-102 A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27, and its raw data was not kept. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -260,9 +260,10 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | --- | --- |
 | Desktop window | `VICE_VISIBLE=true`. Warp defaults to off. |
 | Minimized desktop window | `VICE_VISIBLE=true` and `VICE_ARGS=-minimized`. Restore the window whenever you want to inspect it. |
-| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch uses Xvfb when available. Warp defaults to on. |
+| Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). `VICE_HEADLESS=1` (VICE 3.5 or later) instead passes `-headless` and starts no Xvfb. Warp defaults to on. |
 
-`VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and `DISABLE_XVFB=1` disables the Xvfb fallback.
+`VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and takes precedence over `DISABLE_XVFB=1`, which disables the Xvfb launch for `VICE_VISIBLE=false` and the Xvfb fallback when no graphical session exists. <!-- A:TOOL-099 -->
+`VICE_HEADLESS` is read by the launcher but is not listed in `mcp.json` or the table below.
 
 ### Ultimate firmware support
 
@@ -298,7 +299,7 @@ The C64 Ultimate and Ultimate 64 Elite II start automatically only if the settin
 
 The server speaks MCP 2026-07-28 and earlier revisions (2025-11-25 and older) on stdio and on the stateless HTTP transport. <!-- A:TOOL-080 --> Each request is served according to the protocol version it carries. Pre-2026 clients receive the same tools, resources and results as before.
 
-**Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them.
+**Skills.** The packaged skills are served through the MCP Skills extension (`skills/list`, `skills/get`, `skill://<name>/SKILL.md`) and as the resources `c64://skills/<name>`, from one catalogue. Clients that do not implement the extension read the resources. Claude Code documents MCP skills; VS Code Copilot documents them as an experimental setting without naming the wire protocol; Codex CLI does not document them (client documentation not verified for this release). <!-- A:TOOL-083 -->
 
 **Long operations.** A call to `c64_memory` (`wait_until`, `wait_for_text`), `c64_debug` (`wait_for_state`, `profile_frame`), `c64_sound` (`capture_samples`, `pipeline`, `convert`, `reconstruct`, `render`, `analyze_music`, `compare`), `c64_graphics` (`capture_frame`, `record`, `capture_sequence`, `analyze_motion`), `c64_program` (`batch_run`, `bundle_run`), `c64_test` (`run_scenario`, `replay`, `record`, `fuzz`, `matrix`) or `c64_disk` (`upload`) that does not finish within the inline window (`C64BRIDGE_TASK_INLINE_MS`, default one second) can run as a task. <!-- A:TOOL-064 -->
 
@@ -620,7 +621,7 @@ Cross-platform PETSCII typing plus native Ultimate keyboard and joystick events.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `joystick` | Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up instead of $7E. Prefer port 2 on VICE and test bits 0-4. | `port`, `controls`, `action` | `durationMs=80` | ✅ |  | ✅ |
+| `joystick` | Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up. Prefer port 2 on VICE and test bits 0-4. | `port`, `controls`, `action` | `durationMs=80` | ✅ |  | ✅ |
 | `key` | Press one key one or more times, optionally with a delay. | `key` | `durationMs=0`, `count=1` | ✅ | ✅ | ✅ |
 | `keyboard` | Send physical C64 keyboard matrix events through machine:input (needs firmware support; U64 3.15+). | `inputs`, `transition` | — | ✅ |  |  |
 | `release_all` | Release every key and joystick control injected through machine:input. | — | — | ✅ |  |  |

@@ -8,6 +8,7 @@ import { parseSidwave } from "sidwave";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 import { midiFile, modFile, SCORE, sidFile } from "./helpers/musicFixtures.mjs";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-sidwave-play-"));
 process.on("exit", () => fs.rmSync(work, { recursive: true, force: true }));
@@ -124,7 +125,7 @@ test("play says whether the music loops and takes a PRG only from a file", async
   await refused({ sidwave: SCORE, from: "prg" }, /pass inputPath/);
 });
 
-test("play says when a VICE started by c64bridge is silent", async () => {
+knowledgeTest(["SWV-038"], "play says when a VICE started by c64bridge is silent", async () => {
   const previous = process.env.VICE_ARGS;
   const silent = async (value) => {
     if (value === undefined) delete process.env.VICE_ARGS;
@@ -137,6 +138,27 @@ test("play says when a VICE started by c64bridge is silent", async () => {
   } finally {
     if (previous === undefined) delete process.env.VICE_ARGS;
     else process.env.VICE_ARGS = previous;
+  }
+});
+
+knowledgeTest(["SWV-038"], "play does not call a VICE silent when the vice profile of the configuration names a sound device", async () => {
+  const keys = ["VICE_ARGS", "C64BRIDGE_CONFIG"];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const silent = async (profile) => {
+    delete process.env.VICE_ARGS;
+    process.env.C64BRIDGE_CONFIG = write("vice-profile.json", JSON.stringify({ vice: profile }));
+    return (await playing({ sidwave: SCORE })).data.warnings.some((warning) => /no audio output/.test(warning));
+  };
+  try {
+    assert.equal(await silent({ args: ["-sounddev", "pulse"] }), false);
+    assert.equal(await silent({ args: "-sounddev pulse" }), false);
+    assert.equal(await silent({ args: ["-warp"] }), true);
+    assert.equal(await silent({}), true);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
   }
 });
 

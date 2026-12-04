@@ -38,7 +38,7 @@ MEM-042	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03
 MEM-043	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-044	design	bridge	src:BRIDGE:mcp/tools.json:1-1	2026-12-03	not tested beyond MEM-043
 MEM-045	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
-MEM-047	test	bridge	src:BRIDGE:src/tools/meta/program.ts:44-77 ; test:test/meta/program.test.mjs	2026-12-04	fast path when one VICE backend, VICE_VISIBLE not false, FORCE_XVFB not set and no verify/captureScreenshot/outputPath key
+MEM-047	test	bridge	src:BRIDGE:src/tools/meta/program.ts:44-77 ; test:test/meta/program.test.mjs	2026-12-04	fast path when one VICE backend, VICE_VISIBLE not 0, false or no, FORCE_XVFB not 1, true or yes and no verify/captureScreenshot/outputPath key
 MEM-048	test	bridge	test:test/knowledge/contextDocs.test.mjs	2026-12-03	
 MEM-050	design	bridge	src:BRIDGE:src/vice/viceClient.ts:244	2026-12-03	op names tested; trap behaviour of the binary monitor not tested
 MEM-051	design	bridge	src:BRIDGE:src/c64Client.ts:1-1	2026-12-03	backend overview, not tested

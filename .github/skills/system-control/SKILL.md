@@ -15,7 +15,7 @@ Use this skill for pause/resume, reset, reboot, power, menu actions, background 
 
 ## Execution
 
-1. Use `c64_system` with `op: "pause"`, `op: "resume"`, `op: "reset"`, `op: "reboot"`, `op: "poweroff"`, `op: "power_cycle"`, or `op: "menu"` as needed. `power_cycle` verifies Tool Menu screens between injected keys on the C64U and Elite II (the Elite MK1 has no Power Cycle item and returns an error) <!-- A:TOOL-063 -->
+1. Use `c64_system` with `op: "pause"`, `op: "resume"`, `op: "reset"`, `op: "reboot"`, `op: "poweroff"`, `op: "power_cycle"`, or `op: "menu"` as needed (`menu` and `read_menu_screen` are c64u and u2 only). Further operations: `read_menu_screen`, `performance_report` and `stop_all_tasks`. `power_cycle` verifies Tool Menu screens between injected keys on the C64U and Elite II (the Elite MK1 has no Power Cycle item and returns an error) <!-- A:TOOL-063 -->
    `power_cycle` uses REST reboot on U2-family cartridges and a fresh VICE start on VICE.
    `reset`, `reboot` and `power_cycle` accept `waitForReady: true` (with `readyTimeoutMs`, default 15000) to wait for the BASIC READY. prompt; a timeout is reported as `ready=false`, not as an error. `pause` and `resume` also work on VICE: `pause` holds the binary monitor connection open, which stops the CPU, until `resume`. `reset`, `reboot`, `power_cycle` and `poweroff` end the pause.
 2. Use `c64_system` task operations for background task lifecycle management. Stop running tasks before `op: "delete_task"`; deletion removes a finished task and its artifacts. Default state lives under `C64BRIDGE_STATE_DIR` (otherwise `~/.c64bridge`); concurrent server sessions own their tasks separately.

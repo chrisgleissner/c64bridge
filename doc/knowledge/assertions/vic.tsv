@@ -8,7 +8,7 @@ VIC-006	reference	c64	ref:VIC-AUG:2.3	2026-12-03
 VIC-007	source	c64	src:VICE:src/c64/c64meminit.c:45-79 ; ref:VIC-AUG:2.4.1 ; ref:MAP64:location 1	2026-12-03	stock C64 memory configuration; Ultimate cores follow the same banking (not separately checked)
 VIC-008	unverified	c64		2026-12-03	stock C64 behaviour from VIC-AUG section 4; not checked on Ultimate cores
 VIC-009	reference	c64	ref:VIC-AUG:2.4.2	2026-12-03	
-VIC-010	test	c64,vice,c64u@1.2.1	rom:KERNAL-03:$FDA3-$FDB5 ; ref:VIC-AUG:2.4.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	IOINIT writes $07 to $DD00; VICE read-back of %11 in the experiment; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
+VIC-010	test	c64,vice,c64u@1.2.1	rom:KERNAL-03:$FDA3-$FDD0 ; ref:VIC-AUG:2.4.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	IOINIT writes $07 to $DD00; VICE read-back of %11 in the experiment; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
 VIC-011	reference	c64	ref:VIC-AUG:2.4.2 ; ref:VIC-AUG:3.7.3	2026-12-03	
 VIC-012	source	c64	src:VICE:src/c64/c64meminit.c:45-79 ; ref:VIC-AUG:2.4.2 ; ref:MAP64:location 1	2026-12-03	
 VIC-013	test	c64	rom:CHARGEN:$0000-$0FFF	2026-12-03	set 2 starts at offset $800
@@ -17,7 +17,7 @@ VIC-015	test	c64,vice	rom:CHARGEN:$0000-$07FF ; rom:KERNAL-03:$E716-$E73F ; rom:
 VIC-016	test	c64,vice	rom:CHARGEN:$0000-$07FF ; rom:KERNAL-03:$E716-$E73F ; rom:KERNAL-03:$EB81-$EC77	2026-12-03	CSV bytes equal CHARGEN set 1; PETSCII codes equal the KERNAL conversion; key combinations equal the KERNAL decode tables; Unicode names are approximate (glyph shapes were compared by eye)
 VIC-017	test	c64,vice,c64u@1.2.1	rom:KERNAL-03:$EC44-$EC5B ; rom:KERNAL-03:$E716-$E72F ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	CHROUT $0E ORs 2 into $D018, $8E clears it; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
 VIC-018	test	c64,vice,c64u@1.2.1	ref:VIC-AUG:3.2 ; ref:VIC-AUG:3.6.2 ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
-VIC-019	test	c64,vice,c64u@1.2.1	rom:KERNAL-03:$ECB9-$ECD0 ; rom:KERNAL-03:$EC44-$EC5B ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	VIC init table holds $14 for $D018; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
+VIC-019	test	c64,vice,c64u@1.2.1	rom:KERNAL-03:$ECB9-$ECD1 ; rom:KERNAL-03:$EC44-$EC5B ; hil:knowledge/vic-cia-hw ; ledger:2026-12-04T00:36:25.590Z	2026-12-04	VIC init table holds $14 for $D018; same result on C64U 1.2.1 with the VICE experiment program (HIL vic-cia-hw, 2026-12-03)
 VIC-020	rom	c64	rom:KERNAL-03:$EB48-$EB5E ; rom:KERNAL-03:$EC5E-$EC72	2026-12-03	
 VIC-021	reference	c64	ref:VIC-AUG:3.7.3.1 ; ref:VIC-AUG:3.7.3.2	2026-12-03	
 VIC-022	test	c64	rom:CHARGEN:$0000-$0FFF	2026-12-03	glyph 128 differs from the inverse of glyph 0 in its sixth byte ($99 instead of $9D), in both sets
@@ -149,7 +149,7 @@ VIC-147	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3
 VIC-148	source	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	
 VIC-149	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165 ; ref:VIC-AUG:3.8.1	2026-12-03	
 VIC-150	reference	c64	ref:VIC-AUG:3.14.1	2026-12-03	right border cycle 56 is for the 6569
-VIC-151	reference	c64	ref:VIC-AUG:3.14.1	2026-12-03	right border cycle 56 is for the 6569
+VIC-151	reference	c64,vice	ref:VIC-AUG:3.14.1 ; src:VICE:src/viciisc/vicii-cycle.c:196	2026-12-04	right border starts at cycle 56 (CSEL=0) or 57 (CSEL=1) on PAL
 VIC-152	calc	c64	ref:VIC-AUG:3.4 ; src:VICE:src/c64/c64.h:35-52	2026-12-03	formula: cycles per line = cycles per frame / lines = 19656/312 = 63 (6569), 16768/262 = 64 (6567R56A), 17095/263 = 65 (6567R8)
 VIC-153	test	c64	src:VICE:src/viciisc/vicii-chip-model.c:111-165	2026-12-03	1 free cycle (cycle 11) plus 6 write-only cycles counted from the PAL cycle table
 VIC-154	reference	c64	ref:VIC-AUG:3.5 ; ref:VIC-AUG:3.10	2026-12-03	

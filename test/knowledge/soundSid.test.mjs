@@ -303,7 +303,7 @@ knowledgeTest(["SID-102", "SID-103"], "the scale is a major scale that starts ne
   const cents = (a, b) => 1200 * Math.log2(a / b);
   assert.ok(Math.abs(cents(hz[0], 440)) < 50, "first note within 50 cents of A4");
   assert.ok(Math.abs(cents(hz[0], 261.63)) > 100 && Math.abs(cents(hz[0], 523.25)) > 100, "first note is not C");
-  assert.match(practice, /first note is about 451 Hz on PAL, which is close to A4 \(440 Hz\), not C/);
+  assert.match(practice, /first note is about 451 Hz on PAL, which is 42 cents above A4 \(440 Hz\) and not a C major scale/);
   assert.match(practice, /within about 0\.2 semitone/);
   // C4 of the standard table
   assert.match(practice, /C4 = \$1167 on PAL/);
@@ -327,6 +327,11 @@ test("the measured BASIC loop timings quoted in the document are consistent with
   assert.ok(Math.abs((191.5 / 60 / 3000) * 1000 - 1.07) < 0.01);
   assert.match(practice, /1\.36 to 1\.37 ms/);
   assert.match(practice, /22 % less time/);
+  // NTSC speed-up from the clock ratio and the badline share (1075 badline cycles per frame): 2.9 percent, not 3 to 4
+  const speedup = (1022727 / 985248) * (1 - 1075 / 17095) / (1 - 1075 / 19656);
+  assert.ok(Math.abs(speedup - 1.029) < 0.001, `speedup ${speedup}`);
+  assert.match(practice, /which leaves 2\.9 percent/);
+  assert.ok(!/3 to 4 percent/.test(practice));
 });
 
 knowledgeTest(["SID-117", "SID-116", "SID-118"], "the best practices document no longer shows the REST-style /tools/ calls", () => {

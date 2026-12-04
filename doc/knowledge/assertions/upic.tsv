@@ -29,7 +29,7 @@ UPIC-041	source	u64,u64e2,c64u	src:1541U:software/io/command_interface/control_t
 UPIC-050	design	u64,u64e2,c64u		2026-12-03	renderer structure
 UPIC-051	design	u64,u64e2,c64u		2026-12-03	renderer detail from the implementations
 UPIC-052	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	63 x 63 = 3969; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
-UPIC-053	test	any	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	8 dots per phi2 (VIC-AUG); 63 / 8 = 7.875; 2 pixels = 15.75
+UPIC-053	test	any	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	8 dots per phi2 (VIC-AUG); 63 / 8 = 7.875; 2 pixels = 15.75; any inferred from the VIC-II dot clock (VIC-AUG) and the measured top speed, not measured
 UPIC-054	test	u64@3.15a-reported	test:test/knowledge/reuTiming.test.mjs	2026-12-03	47 x 63 = 2961; ratio 0.746
 UPIC-055	physical	u64@3.15a-reported	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	no retained raw data
 UPIC-056	unverified	u64@3.15a		2026-12-03	see Not verified in the document
@@ -43,7 +43,7 @@ UPIC-063	design	u64,u64e2,c64u		2026-12-03	follows from the technique
 UPIC-064	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-065	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	16 x 3969 = 63,504 against the measured 63,500; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
 UPIC-066	design	u64,u64e2,c64u		2026-12-03	cycle counts of library code, no device measurement
-UPIC-067	test	any	test:test/knowledge/reuTiming.test.mjs	2026-12-03	49,152 x 4 and x 5
+UPIC-067	test	any	test:test/knowledge/reuTiming.test.mjs	2026-12-03	49,152 x 4 and x 5; any inferred from the 6502 cycle counts of sta abs and sta abs,y, not measured
 UPIC-068	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-070	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	border overlays text, bitmap and sprites; DEN=0 never resets the vertical border flip-flop
 UPIC-071	unverified	u64,u64e2,c64u		2026-12-03	not verified: earlier observation without device, firmware or date; VIC-AUG says the border has the highest priority, so the result is expected

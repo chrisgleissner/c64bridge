@@ -158,4 +158,4 @@ One device listens through the modem emulation and the other dials `ATDT<ip>:300
 | Two-way 50 Hz loop through port 64 between two devices over five minutes: one-way latency and jitter | frame counter comparison on both sides |
 | Turbo232 throughput; UCI completion interrupt (`$21` written to `$DF1C`) for socket reads | measure on U64 |
 | Cause of the 2.5 % UDP loss on the U64 send side | longer runs, packet capture on the host |
-| Whether newer firmware (post 3.15a) changes the READ_SOCKET wait or the port 64 idle behaviour | rerun the READ_SOCKET timing and the idle test |
+| READ_SOCKET wait and port 64 idle behaviour on a build that contains the master changes: the source removes the 40 ms wait (commit `338dc7793`) and keeps an idle authenticated client open; neither is measured on hardware | rerun the READ_SOCKET timing (`uci-read-socket-wait`) and the idle test on such a build |

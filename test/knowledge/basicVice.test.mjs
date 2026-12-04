@@ -170,6 +170,12 @@ knowledgeTest(["BAS-006", "BAS-010", "BAS-011", "BAS-069", "BAS-070"], "variable
   assert.match(joined(await s.run("X=5:RUNNER=1")), /\?UNDEF'D STATEMENT\s+ERROR/, "RUNNER=1 is RUN then a GOTO to line 0");
   assert.match(joined(await s.run("PRINT X")), /^\s0$/m, "RUN cleared X");
   assert.match(joined(await s.run("AEND=1")), /\?SYNTAX\s+ERROR/, "a keyword in mid-name is not a statement");
+  // BAS-011: the variable lookup compares two characters, and PTRGET handles the names ST, TI and TI$ before it creates a variable
+  assert.match(joined(await s.run("TIMER=5")), /\?SYNTAX\s+ERROR/, "a numeric name starting with TI is a syntax error");
+  assert.match(joined(await s.run("TIME=5")), /\?SYNTAX\s+ERROR/, "TIME starts with TI");
+  assert.match(joined(await s.run("PRINT TIMER>=0")), /^-1$/m, "reading a name starting with TI returns the jiffy clock TI, not an error");
+  assert.match(joined(await s.run("STATE=3")), /\?SYNTAX\s+ERROR/, "assigning to a name starting with ST is a syntax error");
+  assert.match(joined(await s.run("PRINT STATE;START+ST")), /^\s0\s+0$/m, "reading such a name returns the ST status byte (0)");
   // BAS-069/070
   assert.match(joined(await s.run("PRINT INT(-3.7);INT(3.7)")), /-4\s+3/, "INT floors");
   assert.match(joined(await s.run("GO SUB 10")), /\?SYNTAX\s+ERROR/, "GO is accepted only before TO");
@@ -264,6 +270,34 @@ knowledgeTest(["BAS-030", "BAS-031", "BAS-032", "BAS-034", "BAS-037", "BAS-038",
   await s.resume();
   assert.equal((await s.rows())[0][0], "A", "POKE 1024,1 shows A");
   await s.resume();
+}));
+
+knowledgeTest(["BAS-066"], "wave.bas: cursor on row 1 after PRINT CHR$(147), stars on rows 1-23, cursor on row 24 and no scroll (VICE 3.10)", vice(async (s) => {
+  // wave.bas lines 20-60 with probes that copy the screen and the cursor row to $C000 before READY. can scroll it.
+  await s.type("NEW\r");
+  const src = (await import("node:fs")).readFileSync(new URL("../../data/basic/examples/video/wave.bas", import.meta.url), "utf8").split("\n");
+  const body = src.filter((l) => /^(20|30|40|50|60) /.test(l));
+  assert.equal(body.length, 5, "lines 20-60 of wave.bas");
+  await s.type(`${body[0]}\r`);
+  await s.type("25 POKE 49152,PEEK(214)\r"); // row after PRINT CHR$(147)
+  for (const l of body.slice(1)) await s.type(`${l}\r`);
+  await s.type("65 POKE 49153,PEEK(214):FOR I=0 TO 999:POKE 49154+I,PEEK(1024+I):NEXT\r"); // row after the last star row, then the screen
+  await s.type("66 POKE 50160,7\r"); // done flag (a BASIC line is at most 80 characters)
+  await s.type("RUN\r");
+  let mem;
+  for (let i = 0; i < 100; i++) { // the copy loop may still be running when the screen has settled
+    mem = await s.peek(0xc000, 1002); const [done] = await s.peek(50160); await s.resume();
+    if (done === 7) break;
+    await sleep(300);
+  }
+  const m = mem;
+  const scr = mem.slice(2);
+  assert.equal(m[0], 1, "cursor row after PRINT CHR$(147) is 1");
+  assert.equal(m[1], 24, "cursor row after 23 star rows is 24");
+  assert.equal(scr[40 + 20], 0x2a, "X=0: the star is on row 1, column 20");
+  assert.equal(scr[23 * 40 + 12], 0x2a, "X=22: the star is on row 23, column 12");
+  assert.ok(scr.slice(24 * 40, 25 * 40).every((b) => b === 0x20), "row 24 is empty: nothing scrolled");
+  await s.type("NEW\r");
 }));
 
 test("shut down the shared VICE", async () => {

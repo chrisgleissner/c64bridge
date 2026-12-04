@@ -1,4 +1,4 @@
-# SID Programming Best Practices - Perfect Scale Generation
+# SID Programming Best Practices - Major Scale from BASIC
 
 ## Overview
 
@@ -6,7 +6,7 @@ This document captures the successful approach for creating pleasant, musical SI
 
 ## Sample Programs
 
-### Play C Major Scale with Basic
+### Play a major scale starting near A4 with BASIC (high byte only)
 
 ```basic
 10 POKE 54296,15:REM VOLUME
@@ -29,7 +29,7 @@ This document captures the successful approach for creating pleasant, musical SI
 
 - **Register layout**: 54272 ($D400) is the frequency LOW byte and 54273 ($D401) the frequency HIGH byte. 54274 ($D402) is the pulse width LOW byte and has no effect on a triangle wave. <!-- A:SID-100 -->
 - **What the program does**: it writes 30-60 to the frequency HIGH byte and leaves the low byte alone. With the low byte at 0 that is register value 7680-15360, which is about 451-902 Hz on PAL (468-936 Hz NTSC). These are not low frequencies. <!-- A:SID-101 -->
-- **Which notes**: the eight values form a major scale whose first note is about 451 Hz on PAL, which is close to A4 (440 Hz), not C. With only the high byte the steps are coarse: the intervals are within about 0.2 semitone of 2, 2, 1, 2, 2, 2, 1. <!-- A:SID-102 -->
+- **Which notes**: the eight values form a major scale whose first note is about 451 Hz on PAL, which is 42 cents above A4 (440 Hz) and not a C major scale. With only the high byte the steps are coarse: the intervals are within about 0.2 semitone of 2, 2, 1, 2, 2, 2, 1. <!-- A:SID-102 -->
 - **Pitch from a table**: the standard frequency table gives correct pitches (C4 = $1167 on PAL); see `sid-spec.md`. The scale above is not tuned to it. <!-- A:SID-103 -->
 
 ### 2. Triangle Wave Instead of Pulse
@@ -47,7 +47,7 @@ This document captures the successful approach for creating pleasant, musical SI
 ### 4. Timing is Everything
 
 - **Note Duration**: a `FOR I=1 TO 3000:NEXT I` loop (3000 BASIC loop iterations, not CPU cycles).
-  - Measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, at 1 MHz (video standard not recorded, PAL assumed; an NTSC machine runs about 3 to 4 percent faster with the screen on: the clock ratio 1022727/985248 is 3.8 percent, and badlines cost 5.5 percent of a PAL frame and 6.3 percent of an NTSC frame; screen state of the measurement not recorded): one iteration takes 1.36 to 1.37 ms, and the loop time grows about linearly with the count; a line through the 3000 and 500 iteration points of the next item predicts about 21 jiffies for 250 iterations, 1 to 2 jiffies less than measured (loop startup). <!-- A:SID-109 -->
+  - Measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, at 1 MHz (video standard not recorded, PAL assumed; an NTSC machine runs about 3 percent faster with the screen on: the clock ratio 1022727/985248 is 3.8 percent, badlines cost 5.5 percent of a PAL frame and 6.3 percent of an NTSC frame, which leaves 2.9 percent; screen state of the measurement not recorded): one iteration takes 1.36 to 1.37 ms, and the loop time grows about linearly with the count; a line through the 3000 and 500 iteration points of the next item predicts about 21 jiffies for 250 iterations, 1 to 2 jiffies less than measured (loop startup). <!-- A:SID-109 -->
   - Measured on the same device: 245 to 247 jiffies for 3000 iterations, 41 to 42 for 500, 22 to 23 for 250 (T1/T2 = 6.0, T1/T3 = 11.2). <!-- A:SID-110 -->
   - Measured on the same device: `NEXT` without the variable name takes 22 % less time than `NEXT I` (191 to 192 jiffies for 3000 iterations, 1.07 ms per iteration). <!-- A:SID-111 -->
 - **Pause Duration**: a 500-iteration loop between notes for clear separation
@@ -163,7 +163,7 @@ REM ... continued with varied timing for musical expression
 
 ### Timing Patterns for Different Musical Effects
 
-Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.36 to 1.37 ms at 1 MHz (measured on one Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, PAL assumed; about 3 to 4 percent faster on NTSC with the screen on). Treat it as a planning figure. <!-- A:SID-109 -->
+Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.36 to 1.37 ms at 1 MHz (measured on one Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20, PAL assumed; about 3 percent faster on NTSC with the screen on). Treat it as a planning figure. <!-- A:SID-109 -->
 
 - **Emphasis/Importance**: 250-400+ iterations
 - **Normal melody notes**: 180-200 iterations  

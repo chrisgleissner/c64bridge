@@ -220,8 +220,10 @@ export default {
       const terminated = [10, 11, 12, 13, 14].map((k) => sl(k).status || `(no status) ${JSON.stringify(sl(k).resp)}`);
       ctx.observe("p6", { file: `/Temp/${SCRATCH_DIR}/${cfgName}`, content: "[C64 and Cartridge Settings] Command Interface=Enabled", unterminated, terminated });
       ctx.expect("p6", "UCI-051/052: 88,CANNOT OPEN CONFIG FILE without $00 after stale bytes; 00,OK with $00");
-      ctx.check("LOAD_CONFIG: with $00 every call answers 00,OK; without $00 after stale bytes not every call does", terminated.every((x) => x === "00,OK") && unterminated.some((x) => !x.startsWith("00")), JSON.stringify({ unterminated, terminated }), "UCI-051");
-      ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE", unterminated.some((x) => x.startsWith("88")), JSON.stringify(unterminated), "UCI-052");
+      // uci.md states 5 of 5 for both, so every call is checked (review c5 finding 8): the stale ECHO bytes follow the
+      // unterminated name in each call, so no call may open the file.
+      ctx.check("LOAD_CONFIG: with $00 every call answers 00,OK; without $00 after stale bytes no call does", terminated.every((x) => x === "00,OK") && unterminated.every((x) => !x.startsWith("00")), JSON.stringify({ unterminated, terminated }), "UCI-051");
+      ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE in every call", unterminated.every((x) => x.startsWith("88")), JSON.stringify(unterminated), "UCI-052");
     } finally {
       const left = removeScratch(host, "/Temp", [cfgName], leftover || []);
       ctx.check("cleanup", left.length === 0, `left: ${left.join(", ")}`);

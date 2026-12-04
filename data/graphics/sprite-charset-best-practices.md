@@ -20,7 +20,7 @@ Each sprite requires 63 bytes (24×21 pixels / 8 bits per byte); the pointer add
 
 - 21 rows of 3 bytes each
 - Bit 1 = pixel on, Bit 0 = pixel off (hires mode) <!-- A:VIC-113 -->
-- In multicolour mode, 2 bits per pixel define 4 colours (00 is transparent) <!-- A:VIC-114 -->
+- In multicolour mode, 2 bits per pixel define 4 colours (`00` transparent, `01` `$D025`, `10` sprite colour `$D027 + n`, `11` `$D026`) <!-- A:VIC-114 -->
 
 ### Sprite Pointer Configuration
 
@@ -42,7 +42,7 @@ Use these memory ranges to avoid conflicts:
 ### Sprite Colour Selection
 
 - Individual sprite colour: `$D027-$D02E` (one per sprite) <!-- A:VIC-120 -->
-- Multicolour shared colours: `$D025` (shared 1), `$D026` (shared 2) <!-- A:VIC-121 -->
+- Multicolour shared colours: `$D025` (sprite multicolour 0, bit pair `01`), `$D026` (sprite multicolour 1, bit pair `11`) <!-- A:VIC-121 -->
 - Background colour: `$D021` <!-- A:VIC-122 -->
 
 Choose high-contrast colours for visibility:
@@ -145,7 +145,7 @@ You don't need to redefine all 256 characters:
 **Multicolour**:
 
 - 12×21 effective resolution (2 bits per pixel) <!-- A:VIC-137 -->
-- 4 colours: transparent, sprite colour, shared 1, shared 2 <!-- A:VIC-138 -->
+- 4 colours by bit pair: `00` transparent, `01` `$D025` (multicolour 0), `10` the sprite's own colour `$D027 + n`, `11` `$D026` (multicolour 1) <!-- A:VIC-138 -->
 - Better for colourful, less detailed objects
 - Enable via the sprite's bit in `$D01C` <!-- A:VIC-139 -->
 
@@ -191,7 +191,7 @@ Combine text and graphics:
 **Border timing and precision**:
 
 - Upper/lower border: set RSEL ($D011 bit 3=1) earlier in the frame, clear RSEL while the raster is in lines 248-250, then set RSEL again after line 251 <!-- A:VIC-150 -->
-- Side borders: $D016 bit 3 (CSEL) controls them; the write must land in a specific cycle (cycle 56 for the right border on the 6569) <!-- A:VIC-151 -->
+- Side borders: $D016 bit 3 (CSEL) controls them; the right border comparison happens in cycle 56 for CSEL=0 and cycle 57 for CSEL=1 (6569); CSEL must be 1 in cycle 56 and 0 in cycle 57 to keep the border open <!-- A:VIC-151 -->
 - **NOP instruction** ($EA): Used for cycle-exact timing delays in border opening routines
 
 **CPU availability**:

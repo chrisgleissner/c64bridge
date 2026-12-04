@@ -25,11 +25,14 @@ The firmware slot base values are `$47` = `$DF1C`, `$07` = `$DE1C`, `$7F` = `$DF
 
 | Addr | Read | Write |
 |---|---|---|
-| `$DF1B` | KERNAL device number of the SoftwareIEC drive: `Soft Drive Bus ID` (8-30, default 11), or 31 when `IEC Drive` = `Disabled` | - | <!-- A:UCI-017 -->
+| `$DF1B` | KERNAL device number of the SoftwareIEC drive: `Soft Drive Bus ID` (8-30, default 11) while `IEC Drive` = `Enabled` | - | <!-- A:UCI-017 -->
 | `$DF1C` | Status | Control (bits are commands) | <!-- A:UCI-018 -->
 | `$DF1D` | Identification `$C9` (`$49` while UCI interrupt pending) | Command byte | <!-- A:UCI-019 -->
 | `$DF1E` | Response data byte | - | <!-- A:UCI-020 -->
 | `$DF1F` | Status data byte | - | <!-- A:UCI-021 -->
+
+Firmware 3.15a reports the bus ID at `$DF1B` also when `IEC Drive` = `Disabled`. <!-- A:UCI-240 -->
+Public 1541ultimate master since 2026-09-23 (not in 3.15a; in the bench U64 build `ea0ec543`) has `IEC Drive` = `UCI Only`, `Enabled`, `Disabled`: `UCI Only` keeps the bus ID at `$DF1B`, `Disabled` sets it to 31. Not verified on the C64U, whose firmware is not public. <!-- A:UCI-239 -->
 
 Control (write, literal values only):
 - `$01` PUSH_CMD. <!-- A:UCI-022 -->

@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import assert from "#test/assert";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
+import { skipOrFail } from "../helpers/knowledgeVice.mjs";
 
 const facts = JSON.parse(fs.readFileSync(new URL("../fixtures/knowledge/rom-facts.json", import.meta.url), "utf8"));
 const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -456,14 +457,14 @@ knowledgeTest(["BAS-064"], "BASIC V2 has no MID$ assignment statement: MID$ is a
 
 // Oracle: the BASIC ROM bytes. LNKPRG ($A533-$A55F) never stores to VARTAB ($2D/$2E); CLR ($A65E) copies VARTAB into
 // ARYTAB and STREND; KERNAL LOAD sets VARTAB itself ($E1A5, STX $2D / STY $2E). So an installed program needs VARTAB set.
-knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requires setting VARTAB first", async () => {
+knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requires setting VARTAB first", async (t) => {
   const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const doc = read(DOCS.basicRom);
   const row = doc.split(/\r?\n/).find((l) => l.startsWith("| Install tokenized program"));
   assert.ok(/VARTAB/.test(row) && row.indexOf("VARTAB") < row.indexOf("$A533"), "the recipe sets VARTAB before JSR $A533");
   assert.ok(!/VARTAB/.test(row.replace(/set `VARTAB`[^`]*`[^,]*,/, "")) || /does not set `VARTAB`/.test(row));
   const dir = findRomDir();
-  if (!dir) return; // doc check only; CI fetches the ROM images
+  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
   const bas = fs.readFileSync(`${dir}/basic-901226-01.bin`), k3rom = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
   const lnk = [...bas.subarray(0xa533 - 0xa000, 0xa560 - 0xa000)];
   for (let i = 0; i < lnk.length - 1; i++) assert.ok(!([0x85, 0x86, 0x84].includes(lnk[i]) && (lnk[i + 1] === 0x2d || lnk[i + 1] === 0x2e)), `LNKPRG stores to VARTAB at +${i}`);

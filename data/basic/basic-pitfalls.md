@@ -68,6 +68,7 @@ The limit applies to typed input only. A program sent to `upload_run_basic` is t
 **Problem:** Only the first two characters are significant. `SPEED` and `SPECIAL` both resolve to `SP`. <!-- A:BAS-010 -->
 A name that contains a keyword is tokenized at the keyword, wherever it appears. `TOTAL` (contains `TO`) and `SCORE` (contains `OR`) give `?SYNTAX ERROR`. <!-- A:BAS-011 -->
 Some names do not fail but change meaning: `LETTER=1` is `LET TER=1`, `REMAINING=5` becomes a comment, `DATAX=1` becomes a `DATA` statement, each only at the start of a statement. `ENDING=1` and `NEWS=1` give `?SYNTAX ERROR`, because `END` and `NEW` do nothing when more text follows them on the statement. `RUNNER=1` clears all variables and then gives `?UNDEF'D STATEMENT ERROR`, because `RUN` followed by text is a `GOTO` to a line number that does not exist. A keyword in the middle of a name (`AEND=1`, `XREM=1`) gives `?SYNTAX ERROR`. Avoid keyword substrings in names entirely. <!-- A:BAS-011 -->
+Every name whose first two characters are `TI` or `ST` collides with `TI`, `TI$` or `ST`: `TIMER=5` and `TIME=5` give `?SYNTAX ERROR`, `STATE=3` and `STATUS=1` give `?SYNTAX ERROR`, and reading `STATE` returns the status byte `ST` (0 unless an I/O error occurred), reading `TIMER` returns the jiffy clock. Use other first letters, for example `CT` or `TM`. <!-- A:BAS-011 -->
 
 ```basic
 10 SPEED=10

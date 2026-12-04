@@ -375,8 +375,10 @@ evidence. The rules are in
   (`ctx.check(key, ok, detail, ids)`) or a `ctx.notApplicable(ids, reason)`
   record. The ledger row stores a verdict per ID, and a `ledger:` citation
   counts only when that row has a `pass` verdict for the ID, no
-  `configDiffers`, no error, and code provenance (`code`) whose blobs git
-  holds. A row without verdicts or without `code` is cited as
+  `configDiffers`, no error, and code provenance (`code`) that names the case
+  and the runner and whose blobs are reachable from HEAD. Merge a pull request
+  that adds ledger rows with a merge commit: a squash merge drops the commits
+  that hold those blobs, and the citations then fail in every clone of `main`. A row without verdicts or without `code` is cited as
   `legacy:<date>@<ts>` (with `#<observed key>` when the row does not list the
   ID), which `knowledge:status` lists until the case is run again. A failed
   check without an ID leaves no `pass` verdict in its run. A `physical` row
@@ -392,8 +394,10 @@ evidence. The rules are in
   with one exception: in a table of rows that a `knowledgeTest` loop iterates,
   the `A:` token in the comment of a row counts when that row's code holds the
   quoted ID. A skipped, todo or commented-out test protects nothing: this
-  includes `{ skip }` and `{ todo }` options, a `describe.skip` block and a
-  test whose body calls a bare `t.skip`. Use `skipOrFail`
+  includes `{ skip }` and `{ todo }` options or options passed as a variable,
+  a `describe.skip` block, the title of any `describe` block, and a test whose
+  body calls a bare `t.skip` or returns early with `if (!x) return;` without a
+  gate helper. Use `skipOrFail`
   (`test/helpers/knowledgeVice.mjs`) instead of a bare `t.skip`, so that CI
   fails when a tool is missing.
 - A change to hardware-facing code, a mock or a firmware assumption runs
@@ -411,9 +415,15 @@ evidence. The rules are in
   `see:<file>`, which is a pointer and not coverage.
 - No public source builds the C64U firmware. A `source` or `test` row covers
   `c64u` only with a C64U observation (a cited ledger row or
-  `issue:<n>@c64u`) or with the note "c64u inferred from <basis>, not
-  measured". An `emulator` row observes VICE; any other target, `any`
-  included, needs its own evidence or such a note.
+  `issue:<n>@c64u`; for a `test` row also a `c64u@<firmware>` target with a
+  `legacy:<date>` code whose date is that of a C64U record: a ledger row of
+  `c64u` or a result file in `data/ultimate/bench/results/` that records a
+  C64 Ultimate) or with the note "c64u inferred from <basis>, not measured".
+  `any` means every target (`c64`, `c64u`, `u64`, `u64e2`, `u2`, `vice`), so
+  it needs evidence of each, a `rom:` or `ref:` code (not for `c64u` in a
+  `test` row), or the note "any inferred from <basis>, not measured". An
+  `emulator` row observes VICE; any other target, `any` included, needs its
+  own evidence or such a note.
 - Historical records (disposition `historical` in
   `doc/knowledge/inventory.tsv`) have served `no`: they are not indexed for
   RAG and not packaged; `knowledge:check` compares the inventory `served`

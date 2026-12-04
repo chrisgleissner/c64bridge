@@ -30,7 +30,7 @@
 | `$DC08` | 56328 | **TOD10TH** | TOD tenths BCD (0–9). **CRB7=0:** writes set **time**; **=1:** set **alarm**. | <!-- A:CIA-015 -->
 | `$DC09` | 56329 | **TODSEC** | TOD seconds BCD. | <!-- A:CIA-016 -->
 | `$DC0A` | 56330 | **TODMIN** | TOD minutes BCD. | <!-- A:CIA-017 -->
-| `$DC0B` | 56331 | **TODHR** | TOD hours BCD; **b7 AM/PM** (1=PM). **Write** stops the clock until tenths (`$DC08`) is written; **read** latches the registers until tenths is read. | <!-- A:CIA-018 -->
+| `$DC0B` | 56331 | **TODHR** | TOD hours BCD; **b7 AM/PM** (1=PM). **Write** (time writes only, CRB7=0) stops the clock until tenths (`$DC08`) is written; **read** latches the registers until tenths is read. | <!-- A:CIA-018 -->
 | `$DC0C` | 56332 | **SDR** | Serial shift data. **CRA6:** 0=input (SP→SDR on CNT↑); 1=output (SDR→SP, CNT strobes). | <!-- A:CIA-019 -->
 | `$DC0D` | 56333 | **ICR** | **R:** b0 TA UF, b1 TB UF, b2 TOD=ALARM, b3 serial byte, b4 FLAG; **b7**=an enabled source caused an interrupt. **W:** b7=1 sets mask bits 0–4 that are written as 1; b7=0 clears them. **A read clears** the status bits. | <!-- A:CIA-020 -->
 | `$DC0E` | 56334 | **CRA** | **Timer A ctrl**/**serial/TOD**: **b0** start; **b1** PB6 enable; **b2** PB6 mode (1 toggle / 0 pulse); **b3** one‑shot; **b4** force load (strobe); **b5** count source (1=CNT / 0=Φ2); **b6** SDR dir (1 out); **b7** TOD input frequency (1=50 Hz / 0=60 Hz). | <!-- A:CIA-021 -->
@@ -73,7 +73,7 @@
 
 - **Regs:** `$xx08–$xx0B` (10th, sec, min, hr). **Hours b7**=AM/PM. <!-- A:CIA-046 -->
 - **Write target:** **CRB7=0** write **time**; **CRB7=1** write **alarm**. <!-- A:CIA-047 -->
-- **Halt rule:** Writing **TODHR** stops the clock until **TOD10TH** is written (per Mapping the C64; not verified on VICE or the C64U). <!-- A:CIA-048b -->
+- **Halt rule:** Writing **TODHR** in time mode (CRB7=0) stops the clock until **TOD10TH** is written (per Mapping the C64; VICE 3.10 source `ciacore.c:886-895` implements it for time writes only, an alarm write does not halt; not measured on VICE or the C64U). <!-- A:CIA-048b -->
 - **Read latch:** Reading **TODHR** freezes the register contents (the clock keeps running) until **TOD10TH** is read. <!-- A:CIA-048 -->
 - **Tick source:** **CRA7** selects 60 Hz/50 Hz for the TOD input. **Alarm match** sets ICR bit2 (IRQ/NMI by CIA). <!-- A:CIA-049 -->
 

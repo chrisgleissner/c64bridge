@@ -20,6 +20,7 @@ A VICE backend is not probed at startup: it starts on first use, or at startup w
 2) Configure target (optional)
 
 The server resolves config in this order: `C64BRIDGE_CONFIG` → `./.c64bridge.json` → `~/.c64bridge.json` → a `.c64bridge.json` next to the package (source checkouts) → defaults (`host=c64u`, `port=80`). <!-- A:TOOL-004 -->
+With no configuration at all, the server probes `c64u:80` at startup and falls back to VICE when nothing answers. <!-- A:TOOL-074 -->
 A `C64BRIDGE_CONFIG` file that does not exist is an error, not a fallback. <!-- A:TOOL-005 -->
 
 Example C64U/U64 configuration:
@@ -38,6 +39,7 @@ Use `C64_MODE=u2` to select that profile. <!-- A:TOOL-006 -->
 U2-family cartridges support the shared REST operations, including configuration and `machine:menu_screen`, but not `machine:input`, debug-register access, power-off (the firmware answers HTTP 501), or streaming. <!-- A:TOOL-007 -->
 
 For a U2 plugged into a C64 Ultimate or Ultimate 64, set the host's "C64 and Cartridge Settings" > "Cartridge Preference" to External (with Auto the runners are reported to fail, not verified); c64bridge does not change the host's settings. <!-- A:TOOL-008 -->
+The user changes this host setting. If an agent changes it with `c64_config` `set`, it must not call `save_flash` and must set the original value back afterwards.
 Reported symptoms with Auto (not verified on hardware by this repository): the C64 never starts the U2's boot cartridge, `run_prg` and `load_prg` fail with HTTP 500 "Internal Error" (c64bridge reports the cause and the fix), and `run_crt` returns 200 but does nothing. <!-- A:TOOL-009 -->
 
 When Ultimate firmware network protection is enabled, `networkPassword` is sent as the `X-Password` header on every REST request. <!-- A:TOOL-010 -->

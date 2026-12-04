@@ -40,7 +40,7 @@ test("the previous expressive example (high byte only, low byte 0) is detected a
 
 // Oracle: BASIC V2 TAB(n) (ROM $AAF8-$AB13) prints n - column spaces and nothing when n <= column; it never moves left.
 // The cursor starts in column 0 after CHR$(147), on row 1: PRINT CHR$(147) itself ends with a carriage return (ROM $AAD7),
-// and so does each PRINT without a trailing ';'. The screen has rows 0-24 and scrolls when the cursor leaves row 24.
+// and so does each PRINT without a trailing ';'. The cursor-row arithmetic below is only a model of the program; the measured rows ($D6 in VICE) are in basicVice.test.mjs. The screen has rows 0-24 and scrolls when the cursor leaves row 24.
 /** Row the cursor is on after `rows` star rows printed below a PRINT CHR$(147); a value above 24 means the screen scrolled. */
 export const cursorRowAfter = (rows) => 1 + rows;
 knowledgeTest(["BAS-066"], "wave.bas draws one star per row at the sine column, and the cursor stays on the 25-row screen (no scroll)", () => {

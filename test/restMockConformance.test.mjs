@@ -20,6 +20,37 @@ const fixtures = fs.readdirSync(FIXTURE_DIR)
   .filter((f) => /^(u64|c64u|u64e2|u2)-[^/]+\.json$/.test(f))
   .map((f) => ({ file: f, ...JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), "utf8")) }));
 
+// Definitions added after a recording was made, which the device of that recording could not answer since (the U64 is
+// offline since 2026-12-03). Each entry is a case missing from the fixture; the coverage test below fails for any other
+// missing case, and for an entry that the fixture has recorded since (review cycle 5, m5).
+const NOT_RECORDED = {
+  "u64-ea0ec543.json": {
+    "configs-wildcard-item": "added in review cycle 4 (ULT-092) after the U64 recording of 2026-12-03; the U64 has been offline since, so its answer is not recorded",
+    "configs-put-unknown-category": "added in review cycle 4 (ULT-092) after the U64 recording of 2026-12-03; the U64 has been offline since, so its answer is not recorded",
+    "configs-put-unknown-item": "added in review cycle 4 (ULT-092) after the U64 recording of 2026-12-03; the U64 has been offline since, so its answer is not recorded",
+  },
+};
+
+/** Definitions of REST_CASES that a fixture neither recorded nor excludes and that NOT_RECORDED does not name. */
+function uncoveredDefinitions(fx, defs = REST_CASES, notRecorded = NOT_RECORDED[fx.file] ?? {}) {
+  return defs.map((d) => d.id).filter((id) => !(id in fx.cases) && !fx.exclusions?.[id] && !notRecorded[id]);
+}
+
+test("REST fixtures: every shared definition is recorded, excluded or listed as not recorded, with a reason", () => {
+  for (const fx of fixtures) {
+    assert.deepEqual(uncoveredDefinitions(fx), [], `${fx.file}: definitions without a recording, an exclusion or a NOT_RECORDED entry`);
+    for (const [id, reason] of Object.entries(NOT_RECORDED[fx.file] ?? {})) {
+      assert.ok(!(id in fx.cases), `${fx.file}: ${id} is recorded now; remove its NOT_RECORDED entry`);
+      assert.ok(REST_CASES.some((c) => c.id === id), `NOT_RECORDED ${fx.file}: ${id} names no definition`);
+      assert.ok(reason.length > 20, `NOT_RECORDED ${fx.file}: ${id} needs a reason`);
+    }
+  }
+  for (const file of Object.keys(NOT_RECORDED)) assert.ok(fixtures.some((f) => f.file === file), `NOT_RECORDED names ${file}, which is not a fixture`);
+  // The check fails for a fixture that lacks a definition without an entry (the u64 fixture before the entries above).
+  const u64 = fixtures.find((f) => f.file === "u64-ea0ec543.json");
+  assert.deepEqual(uncoveredDefinitions(u64, REST_CASES, {}), ["configs-wildcard-item", "configs-put-unknown-category", "configs-put-unknown-item"]);
+});
+
 test("REST fixtures: every recorded case exists in the shared definitions and every exclusion has a reason", () => {
   assert.ok(fixtures.length > 0, "no device fixture recorded");
   const ids = new Set(REST_CASES.map((c) => c.id));

@@ -2,8 +2,9 @@
 // policy, the lock that serialises emulator runs, the display, and the command line of a launch.
 //
 // Gating policy (environment variable KNOWLEDGE_VICE):
-//   1      the experiments MUST run: a missing x64sc, ROM image, display or tool, or an x64sc older than the version the
-//          registry names (KNOWLEDGE_VICE_MIN, default 3.10), is a test failure, not a skip (CI sets it). whenViceAtLeast
+//   1      the experiments MUST run: a missing x64sc, ROM image, display or tool, or an x64sc of another major.minor version
+//          than the one doc/knowledge/sources.md names (KNOWLEDGE_VICE_MIN overrides it), is a test failure, not a skip (CI
+//          sets it). whenViceAtLeast
 //          then throws instead of skipping one assertion.
 //   0      the experiments are skipped
 //   unset  run when x64sc, its ROM images (with the SHA-256 registered in doc/knowledge/sources.md) and, for tests that
@@ -40,18 +41,29 @@ export function useXvfb() {
   return process.env.FORCE_XVFB === "1" || !process.env.DISPLAY;
 }
 
-/** The VICE version the registry names (doc/knowledge/sources.md, `VICE`); KNOWLEDGE_VICE_MIN overrides it. */
-export function requiredViceVersion() {
-  return (process.env.KNOWLEDGE_VICE_MIN ?? "").trim() || "3.10";
+/**
+ * The VICE version the registry names: the release in the `VICE` row of the "Source code" table of
+ * doc/knowledge/sources.md ("VICE 3.10 release source" gives "3.10"). KNOWLEDGE_VICE_MIN overrides it.
+ */
+export function requiredViceVersion(sourcesText = fs.readFileSync(path.join(root, "doc/knowledge/sources.md"), "utf8")) {
+  const override = (process.env.KNOWLEDGE_VICE_MIN ?? "").trim();
+  if (override) return override;
+  const row = sourcesText.split(/\r?\n/).find((l) => l.startsWith("| `VICE` |")) ?? "";
+  const version = /\bVICE (\d+\.\d+(?:\.\d+)?) release\b/.exec(row)?.[1];
+  if (!version) throw new Error("doc/knowledge/sources.md has no `VICE` row that names a release (\"VICE <x.y> release source\")");
+  return version;
 }
 
 /**
- * Under KNOWLEDGE_VICE=1 ("require"), the failure message for an emulator older than requiredViceVersion(), else "".
- * An older emulator fails there because its behaviour would otherwise count as evidence for the VICE 3.10 facts.
+ * Under KNOWLEDGE_VICE=1 ("require"), the failure message for an emulator whose major.minor version is not the one
+ * requiredViceVersion() names, else "". Another version fails there in both directions (review cycle 5, m8): its
+ * behaviour would otherwise count as evidence for the facts pinned to the VICE 3.10 source.
  */
-export function viceVersionProblem(vice, policy = knowledgeVicePolicy()) {
-  if (policy !== "require" || viceAtLeast(vice, requiredViceVersion())) return "";
-  return `KNOWLEDGE_VICE=1 but ${vice?.binary ?? "x64sc"} is VICE ${vice?.version ?? "of unknown version"}; the registry names VICE ${requiredViceVersion()} (set KNOWLEDGE_VICE_MIN to override)`;
+export function viceVersionProblem(vice, policy = knowledgeVicePolicy(), required = requiredViceVersion()) {
+  if (policy !== "require") return "";
+  const have = versionTuple(vice?.version), want = versionTuple(required);
+  if (have && want && have[0] === want[0] && have[1] === want[1]) return "";
+  return `KNOWLEDGE_VICE=1 but ${vice?.binary ?? "x64sc"} is VICE ${vice?.version ?? "of unknown version"}; the registry names VICE ${required} (set KNOWLEDGE_VICE_MIN to override)`;
 }
 
 /** "3.10" -> [3, 10]. */
