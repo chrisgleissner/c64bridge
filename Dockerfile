@@ -19,14 +19,17 @@ RUN apt-get update && \
 WORKDIR /build
 
 # VICE: headless UI (no X, GTK or SDL, so no display is needed), no sound backends (only the dummy and file drivers),
-# no documentation, no libcurl. Only x64sc and the tools the tests use (c1541, cartconv, petcat) are built.
+# no documentation, no libcurl. The whole tree is built, because VICE 3.10 does not support building single
+# emulator targets: several targets in one parallel make build the shared libraries twice at the same time
+# ("mv: cannot stat '.deps/archdep_access.Tpo'"), and x64sc alone does not build liblinenoiseng.a. Only x64sc and
+# the tools the tests use (c1541, cartconv, petcat) are installed.
 # The release tarball's data directory includes the C64 and 1541 ROM images that scripts/fetch-vice-roms.mjs checks.
 RUN curl -fsSL -o vice.tar.gz "https://sourceforge.net/projects/vice-emu/files/releases/vice-${VICE_VERSION}.tar.gz/download" && \
     echo "${VICE_SHA256}  vice.tar.gz" | sha256sum -c - && \
     tar xzf vice.tar.gz && cd "vice-${VICE_VERSION}" && \
     ./configure --prefix=/usr/local --enable-headlessui --disable-html-docs --disable-pdf-docs \
       --without-pulse --without-alsa --without-oss --without-libcurl && \
-    make -j"$(nproc)" x64sc c1541 cartconv petcat && \
+    make -j"$(nproc)" && \
     install -m 755 src/x64sc src/c1541 src/tools/cartconv/cartconv src/tools/petcat/petcat /usr/local/bin/ && \
     make -C data install && \
     /usr/local/bin/x64sc -version
