@@ -125,7 +125,7 @@ const U64_SETTINGS = "U64 Specific Settings";
 const DETECT = "SuperCPU Detect (D0BC)";
 
 export default {
-  assertions: ["A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-050", "A:ULT-056", "A:ULT-179"],
+  assertions: ["A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186"],
   targets: ["u64", "c64u", "vice"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
@@ -173,7 +173,7 @@ export default {
       ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
       ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
       ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
-      ctx.notApplicable(["ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-050", "ULT-056", "ULT-179"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
+      ctx.notApplicable(["ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
       return;
     }
     const [off, manual, regs, enableBit] = MODES[ctx.target];
@@ -206,10 +206,11 @@ export default {
     for (const [key, mode, , detect] of runs) {
       const { afterReset, steps } = results[key];
       const expectedAtStart = detect === "Enabled" && mode === manual ? "$01" : "$FF";
-      ctx.check(`${key}: $D0BC at PRG entry`, afterReset.d0bc === expectedAtStart, afterReset.d0bc, "ULT-050");
+      ctx.check(`${key}: $D0BC at PRG entry`, afterReset.d0bc === expectedAtStart, afterReset.d0bc, "ULT-186");
       for (const [step, { d0bc, ratio }] of Object.entries(steps)) {
-        const expected = detect === "Enabled" && !near(ratio, 1) ? "$01" : "$FF";
-        ctx.check(`${key}: $D0BC after ${step} is ${expected}`, d0bc === expected, `${ratio}x, ${d0bc}`, "ULT-050");
+        if (detect === "Disabled") ctx.check(`${key}: CPU speed after ${step}`, near(ratio, results[mode].steps[step].ratio), `${ratio}x`, "ULT-186");
+        const expected = detect === "Enabled" && ratio > 1.03 ? "$01" : "$FF";
+        ctx.check(`${key}: $D0BC after ${step} is ${expected}`, d0bc === expected, `${ratio}x, ${d0bc}`, "ULT-186");
       }
     }
     ctx.check("Registers: writes to $D030 do not change speed",
