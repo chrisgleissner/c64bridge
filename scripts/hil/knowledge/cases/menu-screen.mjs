@@ -6,8 +6,9 @@
 // decoding ($61-$7A) means ASCII; in screen codes those letters would be $01-$1A. The control range $00-$1F also
 // holds the menu's frame graphics, so its byte count alone proves nothing.
 export default {
-  assertions: ["A:REST-076", "A:REST-127"],
-  targets: ["u64", "c64u"],
+  assertions: ["A:REST-076", "A:REST-127", "A:REST-134", "A:REST-135"],
+  // u2: the U2's own menu, opened with the U2's REST menu button and shown on the C64U's screen.
+  targets: ["u64", "c64u", "u2"],
   description: "machine:menu_screen with the menu open: 2000 bytes, ASCII characters (not screen codes), and 404 after closing",
   timeoutMs: 60000,
   async run(ctx) {
@@ -60,7 +61,19 @@ export default {
     ctx.check("frame graphics in $00-$1F (REST-127)", stats.charsControlRange >= 40, `${stats.charsControlRange} bytes in $00-$1F`);
     const sel = stats.rowsWithBackground;
     const selText = sel.length === 1 ? ascii.slice(sel[0] * cols, sel[0] * cols + cols) : "";
-    ctx.check("one line with a non-zero background, a text line (REST-127)", sel.length === 1 && /[A-Za-z]{3}/.test(selText), `rows ${JSON.stringify(sel)}: ${selText.replace(/\d+\.\d+\.\d+\.\d+/g, "<ip>")}`);
+    if (ctx.target === "u2") {
+      ctx.notApplicable("REST-134", "the U2 menu has no background colours (REST-135)");
+      // REST-135: no background anywhere; among the list rows (between the title row 0 and the status row 24) exactly one
+      // text line has a white foreground (1): the selected entry.
+      const fgRows = (fg) => [...new Set([...colours].map((c, i) => ((c & 15) === fg ? Math.floor(i / cols) : -1)).filter((r) => r > 0 && r < 24))];
+      const white = fgRows(1);
+      const whiteText = white.length === 1 ? ascii.slice(white[0] * cols, white[0] * cols + cols) : "";
+      ctx.check("U2: no line with a background colour (REST-135)", sel.length === 0, `rows with a background: ${JSON.stringify(sel)}`);
+      ctx.check("U2: one list line with a white foreground, a text line (REST-135)", white.length === 1 && /[A-Za-z]{3}/.test(whiteText), `rows ${JSON.stringify(white)}: ${whiteText.replace(/\d+\.\d+\.\d+\.\d+/g, "<ip>")}`);
+    } else {
+      ctx.notApplicable("REST-135", "stated for the Ultimate II+L");
+      ctx.check("one line with a non-zero background, a text line (REST-134)", sel.length === 1 && /[A-Za-z]{3}/.test(selText), `rows ${JSON.stringify(sel)}: ${selText.replace(/\d+\.\d+\.\d+\.\d+/g, "<ip>")}`);
+    }
     if (ctx.target === "c64u") ctx.check("C64U: reverse letters have bit 7 set (REST-127)", stats.reverseLetterRows.length > 0, `rows ${JSON.stringify(stats.reverseLetterRows)}, ${stats.charsHighBit} bytes $80-$FF`);
     if (after.status !== 404) {
       // Still open: one more press, and report it.

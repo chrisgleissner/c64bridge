@@ -43,7 +43,8 @@ function commands(root, withP1) {
 export default {
   // UCI-117 (SD cards are not affected) is a source statement; neither bench device has an SD card, so it is not listed.
   assertions: ["A:UCI-118", "A:UCI-115b", "A:UCI-116", "A:UCI-120", "A:UCI-121"],
-  targets: ["u64", "c64u"],
+  // u2: UCI-115b and UCI-116 name the C64U and the U64 only; the U2 storages are tested for UCI-118, UCI-120, UCI-121.
+  targets: ["u64", "c64u", "u2"],
   description: "UCI DOS: OPEN $06/$0E/$0A on new and existing files, FILE_STAT size, and WRITE_DATA 600 bytes vs 2 x 508 bytes per storage, read back over FTP (#238)",
   timeoutMs: 180000,
   async run(ctx) {
@@ -111,11 +112,12 @@ export default {
       ctx.check(`${root}: one 600-byte WRITE_DATA is not stored intact (the reason for the 508-byte limit)`, !/identical$/.test(results[root].w600), results[root].w600, "UCI-118");
       // UCI-115b: only bytes 0-511 (the first sector) are wrong; 512-599 are correct.
       const last = /differ \(first \d+, last (\d+)\)/.exec(results[root].w600);
-      ctx.check(`${root}: the 600-byte write is wrong only in bytes 0-511`, last !== null && Number(last[1]) < 512, results[root].w600, "UCI-115b");
+      if (ctx.target !== "u2") ctx.check(`${root}: the 600-byte write is wrong only in bytes 0-511`, last !== null && Number(last[1]) < 512, results[root].w600, "UCI-115b");
     }
     const temp = usable.find((r) => /^\/?temp$/i.test(r));
-    if (temp) ctx.check(`${temp}: the RAM disk stores the 600-byte and 2 x 508-byte writes intact`, /identical$/.test(results[temp].w600) && /identical$/.test(results[temp].w508), `${results[temp].w600}; ${results[temp].w508}`, "UCI-116");
+    if (ctx.target === "u2") ctx.notApplicable(["UCI-115b", "UCI-116"], "stated for the C64U and the U64; the U2 results are recorded (results)");
+    else if (temp) ctx.check(`${temp}: the RAM disk stores the 600-byte and 2 x 508-byte writes intact`, /identical$/.test(results[temp].w600) && /identical$/.test(results[temp].w508), `${results[temp].w600}; ${results[temp].w508}`, "UCI-116");
     else ctx.check("the RAM disk /Temp is writable", false, `writable: ${usable.join(", ") || "none"}`, "UCI-116");
-    if (!usb.length) ctx.check("a USB drive is writable", false, `writable: ${usable.join(", ") || "none"}`, ["UCI-118", "UCI-115b"]);
+    if (!usb.length) ctx.check("a USB drive is writable", false, `writable: ${usable.join(", ") || "none"}`, ctx.target === "u2" ? ["UCI-118"] : ["UCI-118", "UCI-115b"]);
   },
 };

@@ -95,7 +95,8 @@ const histogram = (buf) => {
 export default {
   // UCI-065 (cartridge software can unlock UCI) is not listed: this case runs the unlock from a PRG, which is UCI-067.
   assertions: ["A:UCI-062", "A:UCI-063", "A:UCI-063b", "A:UCI-067"],
-  targets: ["u64", "c64u", "vice"],
+  // u2: UCI-063b and UCI-067 name other targets; the U2 check is UCI-062/UCI-063 with the U2's interface off.
+  targets: ["u64", "c64u", "vice", "u2"],
   description: "$DF1D, $DF1B, $DF1C with Command Interface Disabled (4096-read histogram of $DF1D), and $DF1D after the $D038/$D036 unlock sequence written by a PRG",
   timeoutMs: 60000,
   async run(ctx) {
@@ -116,13 +117,13 @@ export default {
     const settingAfter = ctx.hw ? await ctx.configGet("C64 and Cartridge Settings", "Command Interface") : undefined;
     if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", settingAfter);
     ctx.expect("df1dHistogram4096", "no $C9 or $49 (UCI-063: open bus when off)");
-    ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before), ctx.hw ? ["UCI-062", "UCI-063", "UCI-063b"] : ["UCI-063b"]);
+    ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before), ctx.target === "u2" ? ["UCI-062", "UCI-063"] : ctx.hw ? ["UCI-062", "UCI-063", "UCI-063b"] : ["UCI-063b"]);
     // UCI-063b: $DF1B and $DF1C are not driven while the interface is off, so 256 reads of each return more than one
     // value (C64U 1.2.1: bus values such as $11, $44, $55; VICE 3.10: $00 and $FF). Not checked on the U64.
     const values = (buf) => [...new Set(buf)].sort((a, b) => a - b).map(h);
     const df1b = values(m.subarray(0x500, 0x600)), df1c = values(m.subarray(0x600, 0x700));
     ctx.observe("df1bDf1cValues256", { df1b, df1c });
-    if (ctx.target !== "u64") ctx.check("UCI off: 256 reads each of $DF1B and $DF1C are not one constant value", df1b.length > 1 && df1c.length > 1, `$DF1B ${df1b.join(" ")}; $DF1C ${df1c.join(" ")}`, "UCI-063b");
+    if (ctx.target === "c64u" || ctx.target === "vice") ctx.check("UCI off: 256 reads each of $DF1B and $DF1C are not one constant value", df1b.length > 1 && df1c.length > 1, `$DF1B ${df1b.join(" ")}; $DF1C ${df1c.join(" ")}`, "UCI-063b");
     ctx.expect("afterUnlock", "UCI-067: the PRG unlock enables UCI on the C64U 1.2.1 and has no effect on U64 ea0ec543");
     const unlocked = Object.keys(after).every((k) => k === "$C9" || k === "$49") && (after.$C9 ?? 0) + (after.$49 ?? 0) === 4096;
     if (ctx.target === "c64u") {
@@ -130,6 +131,7 @@ export default {
       ctx.check("C64U: the Command Interface setting still reads Disabled after the unlock", settingAfter === "Disabled", JSON.stringify(settingAfter), "UCI-067");
     }
     else if (ctx.target === "u64") ctx.check("U64: the PRG unlock has no effect", !after.$C9 && !after.$49, JSON.stringify(after), "UCI-067");
+    else if (ctx.target === "u2") ctx.notApplicable(["UCI-063b", "UCI-067"], "stated for the C64U, the U64 and VICE; the U2 reads are recorded (df1bDf1cValues256, afterUnlock: the unlock writes reach the C64U core, whose own I/O is switched off)");
     else ctx.notApplicable(["UCI-062", "UCI-063", "UCI-067"], "Ultimate command interface; VICE has none (the VICE reads are recorded)");
   },
 };

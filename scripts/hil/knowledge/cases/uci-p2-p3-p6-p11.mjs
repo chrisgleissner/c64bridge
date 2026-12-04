@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const RUN = Date.now().toString(36).slice(-4);
+// A directory with more than 100 entries per target; the bench U2's storage has none, so P3 does not run on u2.
 const BIGDIR = { c64u: "/USB2/Printer", u64: "/USB2" };
 const FRAMES_50 = ` ldx #50
 fw1: lda $d012
@@ -159,7 +160,9 @@ p3end:`;
 export default {
   // UCI-054b is checked by uci-basics. UCI-206 (CHKIN block sizes and status bytes) is recorded in p11 but not checked.
   assertions: ["A:UCI-032", "A:UCI-054", "A:UCI-054c", "A:UCI-051", "A:UCI-052", "A:UCI-204"],
-  targets: ["u64", "c64u"],
+  // u2: UCI-032, UCI-052 and UCI-054c name the C64U (and U64); P2 is recorded, P3 needs a directory of the U2 with more
+  // than 100 entries (none on the bench U2, so UCI-054 is not checked there), P6 checks UCI-051, P11 UCI-204.
+  targets: ["u64", "c64u", "u2"],
   description: "UCI: DMA flag $81 against $01 for ECHO timing (P2), recovery from an abandoned READ_DIR (P3), LOAD_CONFIG without $00 (P6), SoftwareIEC OPEN/CHKIN status bytes (P11)",
   timeoutMs: 240000,
   async run(ctx) {
@@ -178,26 +181,34 @@ export default {
     p2.ratio81to01 = Number((m81 / m01).toFixed(4));
     ctx.observe("p2", p2);
     ctx.expect("p2", "UCI-032: $80 DMA is no speed-up: means differ by less than 5 %");
-    ctx.check("P2 replies complete", Object.values(p2).filter((v) => typeof v === "object").every((v) => !v.timeout && v.lastRespCount === 802), JSON.stringify(p2), "UCI-032");
-    ctx.check("PUSH_CMD $81 is no speed-up: ECHO time within 5 % of $01", Math.abs(p2.ratio81to01 - 1) < 0.05, `ratio ${p2.ratio81to01}`, "UCI-032");
+    if (ctx.target === "u2") ctx.notApplicable("UCI-032", "stated for the C64U 1.2.1; the U2 timings are recorded (p2)");
+    else {
+      ctx.check("P2 replies complete", Object.values(p2).filter((v) => typeof v === "object").every((v) => !v.timeout && v.lastRespCount === 802), JSON.stringify(p2), "UCI-032");
+      ctx.check("PUSH_CMD $81 is no speed-up: ECHO time within 5 % of $01", Math.abs(p2.ratio81to01 - 1) < 0.05, `ratio ${p2.ratio81to01}`, "UCI-032");
+    }
 
     // P3
-    const dir = [...ascii(BIGDIR[ctx.target]), 0];
-    await ctx.runPrg(uciProgram([[0x01, 0x11, ...dir], [0x01, 0x13]], { stub: BASIC_STUB, post: p3Post }));
-    await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2000, timeoutMs: 30000 });
-    const m3 = await ctx.readmem(0xc000, 0x800);
-    const cd = parseSlot(m3.subarray(0, 128)), od = parseSlot(m3.subarray(128, 256)), id = parseSlot(m3.subarray(0x780, 0x800));
-    const s = m3.subarray(0x700, 0x706);
-    const p3 = { dir: BIGDIR[ctx.target], changeDir: cd.status, openDir: od.status, readDirFirstState: h(s[0]), firstBlockBytes: s[1], afterBlockState: h(s[2]), stuckStateAfterWait: h(s[3]), afterRecovery: h(s[4]), identify: { resp: id.resp, status: id.status, timeout: id.timeout }, afterIdentify: h(s[5]) };
-    ctx.observe("p3", p3);
-    ctx.expect("p3", "UCI-054: after $02.., $04, $08 STATE idle and ERROR clear; IDENTIFY returns ULTIMATE-II DOS V1.2");
-    ctx.check("P3 stuck state reached", (s[3] & 0x30) === 0x30, p3.stuckStateAfterWait);
-    // Recorded, not judged: on C64U 1.2.1 the documented sequence left STATE busy ($16) while the next command worked.
-    ctx.check("P3 recovery: ERROR clear", (s[4] & 0x08) === 0, p3.afterRecovery, "UCI-054");
-    // UCI-054c only on the C64U: a check and a notApplicable record for one ID in one run make the run an error.
-    ctx.check("P3 IDENTIFY after recovery", id.resp === "ULTIMATE-II DOS V1.2", JSON.stringify(p3.identify), ctx.target === "c64u" ? ["UCI-054", "UCI-054c"] : ["UCI-054"]);
-    if (ctx.target === "c64u") ctx.check("C64U: $DF1C $16 after the sequence, $00 after the next IDENTIFY", s[4] === 0x16 && s[5] === 0x00, `${p3.afterRecovery} -> ${p3.afterIdentify}`, "UCI-054c");
-    else ctx.notApplicable("UCI-054c", "stated for the C64 Ultimate 1.2.1 only; the U64 values are recorded (p3)");
+    if (!BIGDIR[ctx.target]) {
+      ctx.observe("p3", `not run: no directory with more than 100 entries is known on ${ctx.target}`);
+      if (ctx.target === "u2") ctx.notApplicable("UCI-054c", "stated for the C64 Ultimate 1.2.1 only");
+    } else {
+      const dir = [...ascii(BIGDIR[ctx.target]), 0];
+      await ctx.runPrg(uciProgram([[0x01, 0x11, ...dir], [0x01, 0x13]], { stub: BASIC_STUB, post: p3Post }));
+      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2000, timeoutMs: 30000 });
+      const m3 = await ctx.readmem(0xc000, 0x800);
+      const cd = parseSlot(m3.subarray(0, 128)), od = parseSlot(m3.subarray(128, 256)), id = parseSlot(m3.subarray(0x780, 0x800));
+      const s = m3.subarray(0x700, 0x706);
+      const p3 = { dir: BIGDIR[ctx.target], changeDir: cd.status, openDir: od.status, readDirFirstState: h(s[0]), firstBlockBytes: s[1], afterBlockState: h(s[2]), stuckStateAfterWait: h(s[3]), afterRecovery: h(s[4]), identify: { resp: id.resp, status: id.status, timeout: id.timeout }, afterIdentify: h(s[5]) };
+      ctx.observe("p3", p3);
+      ctx.expect("p3", "UCI-054: after $02.., $04, $08 STATE idle and ERROR clear; IDENTIFY returns ULTIMATE-II DOS V1.2");
+      ctx.check("P3 stuck state reached", (s[3] & 0x30) === 0x30, p3.stuckStateAfterWait);
+      // Recorded, not judged: on C64U 1.2.1 the documented sequence left STATE busy ($16) while the next command worked.
+      ctx.check("P3 recovery: ERROR clear", (s[4] & 0x08) === 0, p3.afterRecovery, "UCI-054");
+      // UCI-054c only on the C64U: a check and a notApplicable record for one ID in one run make the run an error.
+      ctx.check("P3 IDENTIFY after recovery", id.resp === "ULTIMATE-II DOS V1.2", JSON.stringify(p3.identify), ctx.target === "c64u" ? ["UCI-054", "UCI-054c"] : ["UCI-054"]);
+      if (ctx.target === "c64u") ctx.check("C64U: $DF1C $16 after the sequence, $00 after the next IDENTIFY", s[4] === 0x16 && s[5] === 0x00, `${p3.afterRecovery} -> ${p3.afterIdentify}`, "UCI-054c");
+      else ctx.notApplicable("UCI-054c", "stated for the C64 Ultimate 1.2.1 only; the U64 values are recorded (p3)");
+    }
 
     // P6
     const leftover = makeScratch(host, "/Temp");
@@ -223,7 +234,8 @@ export default {
       // uci.md states 5 of 5 for both, so every call is checked (review c5 finding 8): the stale ECHO bytes follow the
       // unterminated name in each call, so no call may open the file.
       ctx.check("LOAD_CONFIG: with $00 every call answers 00,OK; without $00 after stale bytes no call does", terminated.every((x) => x === "00,OK") && unterminated.every((x) => !x.startsWith("00")), JSON.stringify({ unterminated, terminated }), "UCI-051");
-      ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE in every call", unterminated.every((x) => x.startsWith("88")), JSON.stringify(unterminated), "UCI-052");
+      if (ctx.target === "u2") ctx.notApplicable("UCI-052", "the 88 counts are stated for the C64U and the U64; the U2 statuses are recorded (p6)");
+      else ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE in every call", unterminated.every((x) => x.startsWith("88")), JSON.stringify(unterminated), "UCI-052");
     } finally {
       const left = removeScratch(host, "/Temp", [cfgName], leftover || []);
       ctx.check("cleanup", left.length === 0, `left: ${left.join(", ")}`);

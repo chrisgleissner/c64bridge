@@ -37,6 +37,7 @@ evidence therefore names the build by the commit the device reports in
 |---|---|---|
 | `c64u@1.2.1` | C64 Ultimate | firmware 1.2.1 as released by Commodore, `git_commit_hash` `3811a3e2`, core 1.50, FPGA 126; the C64U firmware source is not public |
 | `u64@ea0ec543` | Ultimate 64 Elite (MK1) at the bench | reports `firmware_version` 3.15a, but `git_commit_hash` is `ea0ec5432`, source code `1541U-ea0ec543`. That commit is 1541ultimate master of 2026-11-09: it contains tag `v3.15a` and is contained in `1541U` (`8094c1661`). It has master-only behaviour that 3.15a lacks, for example the stream `palette` parameter and HTTP handles freed at a C64 reset. Core 1.50, FPGA 126. |
+| `u2@bc1e47f8` | Ultimate II+L at the bench, in the C64 Ultimate's cartridge port | reports `firmware_version` 3.15a, `git_commit_hash` `bc1e47f85`: a 1541ultimate test build of 2026-11-28 that contains tag `v3.15a` and is not on master; FPGA 126. |
 | `u64@3.15a-reported` | Ultimate 64 Elite at the bench | a measurement made before 2026-12-03 on a device that reported 3.15a; the build commit was not recorded. The bench device has run development builds, so the measurement is not necessarily of the 3.15a release. Such rows keep `legacy:` evidence. |
 | `u64@3.15a` | any Ultimate 64 | the 3.15a release as built from tag `v3.15a` (`1541U-3.15a`); used for facts read in that source, not for measurements of the bench device |
 | `u64e2@3.15a` | any Ultimate 64 Elite II | the 3.15a release, read in tag `v3.15a` (`1541U-3.15a`); not measured |

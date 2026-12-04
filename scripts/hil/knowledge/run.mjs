@@ -134,10 +134,15 @@ export function codeProvenance(files, git = runGit) {
 /**
  * The repository files a case run depends on: the entry files and, transitively, every relative static import (`import
  * ... from "./x"`, `export ... from`, `import("./x")` with a literal) and every repository file written as one literal
- * `path.join(REPO, "<path>")` (a module loaded with tsImport, or a data file the case reads). A TypeScript import written with ".js" resolves to the ".ts"
+ * `path.join(REPO, "<path>")` (a module loaded with tsImport, or a data file that a case file reads). A TypeScript import written with ".js" resolves to the ".ts"
  * source. Package imports are not followed (package-lock.json pins them). Review cycle 3, M6: the blob ids
  * must cover the request tables and programs a case imports and the assembler it uses, not only the case file.
+ * Only code files (CODE_FILE) are recorded, except a data file named by a literal in a case file itself (the VICE oracle
+ * of vic-cia-hw): the data files that imported modules read (scripts/knowledge.mjs reads evidence/ledger.jsonl,
+ * doc/knowledge/inventory.tsv and the CI workflow) change with every run that appends a ledger row and would make the
+ * next run dirty.
  */
+const CODE_FILE = /\.(?:mjs|js|cjs|ts)$/;
 export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8")) {
   const seen = new Set();
   const todo = entries.map((f) => path.resolve(f));
@@ -150,9 +155,10 @@ export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8"
     // Relative imports, and repository paths that a module loads at run time with path.join(REPO, "<path>") (review cycle
     // 4, finding 8: device.mjs loads the VICE monitor client src/vice/*.ts and the assembler through tsImport).
     const deps = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)].map((m) => path.resolve(path.dirname(f), m[1]))
-      // Any extension (review cycle 5, m3): a data file that a case reads at run time, such as the VICE oracle of
-      // vic-cia-hw, is part of the code that measured.
-      .concat([...text.matchAll(/\bpath\.join\(\s*REPO\s*,\s*["']([\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z0-9]+)["']\s*\)/g)].map((m) => path.join(REPO, m[1])));
+      // A data file that a case file reads at run time, such as the VICE oracle of vic-cia-hw, is part of the code that
+      // measured (review cycle 5, m3); a data file that another module reads is not (CODE_FILE).
+      .concat([...text.matchAll(/\bpath\.join\(\s*REPO\s*,\s*["']([\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z0-9]+)["']\s*\)/g)].map((m) => path.join(REPO, m[1]))
+        .filter((dep) => CODE_FILE.test(dep) || path.dirname(f) === CASES_DIR));
     for (let dep of deps) {
       // A ".js" import of a TypeScript module names the ".ts" source, also when a build left an ignored ".js" beside it.
       if (/\.js$/.test(dep) && fs.existsSync(dep.replace(/\.js$/, ".ts"))) dep = dep.replace(/\.js$/, ".ts");

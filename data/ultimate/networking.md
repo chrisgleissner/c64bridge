@@ -72,16 +72,17 @@ Other commands exist in the source; they are not meant for programs and are not 
   The payload of `FF06` starts with a 2-byte address and the payload of `FF07` with a 3-byte offset, so one frame carries at most 65,533 data bytes for `FF06` and 65,532 for `FF07`. <!-- A:NET-051 -->
   A transfer larger than that needs several frames. <!-- A:NET-052 -->
   A C64 program is further limited by the UCI command size (below). <!-- A:NET-053 -->
-  The receive buffer holds 200,000 bytes (`socket_dma.h:16`): master skips a larger payload, 3.15a truncates it and then parses the rest as commands (`socket_dma.cc:542-556`, 3.15a `socket_dma.cc:505`). <!-- A:NET-054 -->
-  Master gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a has no such limit and acts on a partial payload (commit `bb4d0eddc`, 2026-11-06). <!-- A:NET-055 -->
+  The receive buffer holds 200,000 bytes (`socket_dma.h:16`): master since commit `bb4d0eddc` (2026-11-06) skips a larger payload; 3.15a and earlier master builds such as `ea0ec543` truncate it and then parse the rest as commands (`socket_dma.cc:542-556`, 3.15a `socket_dma.cc:505`). <!-- A:NET-054 -->
+  Master since commit `bb4d0eddc` (2026-11-06) gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a and earlier master builds such as `ea0ec543` have no such limit and act on a partial payload. <!-- A:NET-055 -->
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next (`socket_dma.cc:468-565`). <!-- A:NET-060 -->
   A second client's write appeared only after the first connection went idle (measured on a C64 Ultimate 1.2.1 on 2026-12-03; a U64 run of 2026-11-30 has no retained record and is not verified). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
   The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). <!-- A:NET-063 -->
-  Master keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). <!-- A:NET-064 -->
-  On master one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. <!-- A:NET-065 -->
+  Master since commit `bb4d0eddc` (2026-11-06) keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). No release contains that commit yet. <!-- A:NET-064 -->
+  On such a build one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
   C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.2 s (1,005 to 1,216 ms from the connect, two cases in each of four runs; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
+  The Ultimate 64 Elite at build `ea0ec543` (master of 2026-11-09, which does not contain `bb4d0eddc`) also closes an idle connection after about 1 s: 1,019 ms and 1,001 ms from the connect in the two cases of one run (measured 2026-12-04). <!-- A:NET-068 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
   An `FF06` frame with 888 data bytes (a UCI command of 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
@@ -139,8 +140,8 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 
 ## Recipe: a host feeds a running program
 
-- Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a and C64U 1.2.1 or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
-  On master close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
+- Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a, C64U 1.2.1 and master builds before `bb4d0eddc`, or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
+  On master since `bb4d0eddc` close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
 - REST: `POST /v1/machine:writemem` with a binary body costs 12 to 20 ms per call on the U64 (`c64_memory` `write` does this). <!-- A:NET-132 -->
   REST cannot write arbitrary REU data. <!-- A:REU-116 -->
 - Pull model: the program opens a UCI TCP socket to the host and reads blocks, or uses the HTTP target for small documents. <!-- A:NET-133 -->

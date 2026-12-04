@@ -978,6 +978,47 @@ test("HIL runner: the code provenance includes data files a case reads by a repo
   assert.ok(deps.includes("test/fixtures/knowledge/vic-io/vice-3.10-vic-cia.json"), deps.join(", "));
 });
 
+test("HIL runner: the code provenance records code, not the data files that code reads, so an appended ledger row does not make the next run dirty", async () => {
+  const { dependencyFiles } = await import("../scripts/hil/knowledge/run.mjs");
+  const rel = (files) => files.map((f) => path.relative(REPO, f).split(path.sep).join("/"));
+  // run.mjs imports scripts/knowledge.mjs, which reads evidence/ledger.jsonl, doc/knowledge/inventory.tsv and the CI workflow
+  // by repository path literals. Those are data of the checker, not code of the case run.
+  const deps = rel(dependencyFiles([path.join(REPO, "scripts/hil/knowledge/cases/detection.mjs"), path.join(REPO, "scripts/hil/knowledge/run.mjs"), path.join(REPO, "src/tools/translation/assembler.ts")]));
+  assert.ok(deps.includes("scripts/knowledge.mjs"), deps.join(", "));
+  for (const f of ["evidence/ledger.jsonl", "doc/knowledge/inventory.tsv", ".github/workflows/build-and-test.yaml"]) assert.ok(!deps.includes(f), `${f} is not code: ${deps.join(", ")}`);
+  assert.deepEqual(deps.filter((f) => !/\.(mjs|js|cjs|ts)$/.test(f)), []);
+  // A module outside the case files that reads a data file by a path literal records only its code.
+  const dir = fs.mkdtempSync(path.join(REPO, ".scratch-deps-"));
+  try {
+    const relDir = path.relative(REPO, dir).split(path.sep).join("/");
+    fs.writeFileSync(path.join(dir, "data.json"), "{}");
+    fs.writeFileSync(path.join(dir, "a.mjs"), `const x = path.join(REPO, "${relDir}/data.json");\nconst y = path.join(REPO, "${relDir}/m.mjs");`);
+    fs.writeFileSync(path.join(dir, "m.mjs"), "");
+    assert.deepEqual(rel(dependencyFiles([path.join(dir, "a.mjs")])).map((f) => path.basename(f)), ["a.mjs", "m.mjs"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("HIL builds: whether a device build contains a 1541ultimate commit, from the clone, else the case's list, else unknown", async () => {
+  const { buildContains } = await import("../scripts/hil/knowledge/builds.mjs");
+  // Fake clone: commits a (bb4d0eddc), b (contains a), c (does not contain a). Exit status 0 = yes, 1 = no.
+  const commits = new Set(["bb4d0eddc", "bbbbbbbbb", "ccccccccc"]);
+  const git = (repo, args) => {
+    if (args[0] === "cat-file") return commits.has(args[2].replace("^{commit}", "")) ? 0 : 128;
+    if (args[0] === "merge-base") return args[3] === "bbbbbbbbb" ? 0 : 1;
+    return 128;
+  };
+  assert.equal(buildContains("bbbbbbbbb", "bb4d0eddc", { git, repo: "/r" }).contains, true);
+  assert.equal(buildContains("ccccccccc", "bb4d0eddc", { git, repo: "/r" }).contains, false);
+  // A build the clone does not hold: the list decides, by prefix in either direction; without an entry it is unknown.
+  assert.equal(buildContains("ea0ec5432", "bb4d0eddc", { git, repo: "/r", known: { ea0ec543: false } }).contains, false);
+  assert.equal(buildContains("bc1e47f85", "bb4d0eddc", { git, repo: "/r", known: { bc1e47f854c8: true } }).contains, true);
+  assert.equal(buildContains("3811a3e2", "bb4d0eddc", { git, repo: "/r", known: { ea0ec543: false } }).contains, null);
+  assert.equal(buildContains("", "bb4d0eddc", { git, repo: "/r" }).contains, null);
+  assert.match(buildContains(undefined, "bb4d0eddc", { git, repo: "/r" }).how, /reports no git_commit_hash/);
+});
+
 test("check: a note names only cited ledger rows, or marks an older row as not cited (review cycle 5, m4)", () => {
   const older = { ...LEDGER_C64U, ts: "2026-12-02T10:00:00.000Z" };
   const row = (note) => withLedger([LEDGER_C64U, older], [`UCI-001\tphysical\tc64u\tledger:${LEDGER_C64U.ts}\t2026-12-03 c64u 1.2.1/1.50\t${note}`]);

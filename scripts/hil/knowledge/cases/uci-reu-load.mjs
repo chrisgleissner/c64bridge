@@ -42,7 +42,8 @@ hang: jmp hang
 export default {
   // UCI-126 (address bits and truncation above 16 MB) is not exercised by this transfer, so it is not listed.
   assertions: ["A:UCI-127", "A:UCI-095"],
-  targets: ["u64", "c64u"],
+  // u2: the U2's REU and command interface in the C64U's cartridge port.
+  targets: ["u64", "c64u", "u2"],
   description: "DOS LOAD_REU to $080000 with REU Size 512 KB: where the 16 bytes land (C64 view under 512 KB and 16 MB)",
   timeoutMs: 120000,
   async run(ctx) {

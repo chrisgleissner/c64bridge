@@ -71,7 +71,7 @@ knowledgeTest(["NET-030", "NET-050", "NET-051", "NET-054", "NET-055", "NET-070",
   assert.match(DOC, /after 30 s without progress/);
   assert.equal(NET.v315OversizePayloadIsTruncated, true);
   assert.equal(NET.masterSkipsOversizePayload, true);
-  assert.match(DOC, /master skips a larger payload, 3\.15a truncates it/);
+  assert.match(DOC, /master since commit `bb4d0eddc` \(2026-11-06\) skips a larger payload; 3\.15a and earlier master builds such as `ea0ec543` truncate it/);
 });
 
 knowledgeTest(["NET-054"], "the limit check fails for a wrong buffer size", () => {

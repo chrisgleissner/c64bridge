@@ -189,7 +189,9 @@ verdict code (`code`) with a `dirty` flag, and a verdict per listed ID in
 import, followed transitively (request tables, test programs, the assembler,
 which is always loaded from `src/`), including modules loaded at run time by a
 `path.join(REPO, "<path>")` literal (the VICE monitor client of the `vice`
-target, and data files a case reads, such as an oracle fixture). The runner refuses to write the ledger
+target, and data files that a case file itself reads, such as an oracle fixture).
+Other data files are not recorded: the ledger, the inventory and the CI workflow that
+`scripts/knowledge.mjs` reads change when a run appends a row. The runner refuses to write the ledger
 while that code differs from HEAD unless `--allow-dirty` is given; a blob id
 still names the exact code (`git log --all --find-object=<id>` once it is
 committed). Rows are only appended: the knowledge-vice CI job runs

@@ -20,8 +20,9 @@ export default {
   // UCI-142 (3.15a release) and UCI-143 (master after 2026-12-03) name builds that neither bench device runs; the bench
   // measurement is UCI-142b.
   assertions: ["A:UCI-142b", "A:UCI-135", "A:UCI-136", "A:UCI-138"],
-  targets: ["u64", "c64u"],
-  needs: ["config:U64 Specific Settings"],
+  // u2: UCI-135, UCI-136 and UCI-138; UCI-142b names the C64U and the U64 (the U2 times are recorded). The U2 has no
+  // U64 Specific Settings, so the video standard comes from the KERNAL flag $02A6 there.
+  targets: ["u64", "c64u", "u2"],
   description: "UCI network: time of READ_SOCKET on an empty TCP and UDP socket (40 ms on 3.15a), IDENTIFY as baseline",
   timeoutMs: 120000,
   async run(ctx) {
@@ -33,7 +34,7 @@ export default {
     server.on("connection", () => { connections += 1; });
     try {
       await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
-      const mode = await ctx.configGet("U64 Specific Settings", "System Mode");
+      const mode = ctx.target === "u2" ? ((await ctx.readmem(0x02a6, 1))[0] === 0 ? "NTSC ($02A6 = 0)" : "PAL ($02A6 = 1)") : await ctx.configGet("U64 Specific Settings", "System Mode");
       const phi2 = /^NTSC/.test(mode ?? "") ? 1022727 : 985248;
       const addr = [port & 255, port >> 8, ...ascii(hostIp), 0];
       // Commands 2.. use the TCP handle at byte 2, those after the UDP open the UDP handle: patched in at run time.
@@ -67,9 +68,10 @@ export default {
       ctx.check("OPEN_TCP connects and returns a handle", connections === 1 && one("OPEN_TCP").status === "00,OK" && one("OPEN_TCP").respHex.length >= 2, `${connections} connections, ${JSON.stringify(one("OPEN_TCP"))}`, "UCI-135");
       ctx.check("OPEN_UDP returns a handle", one("OPEN_UDP").status === "00,OK" && one("OPEN_UDP").respHex.length >= 2, JSON.stringify(one("OPEN_UDP")), "UCI-136");
       for (const r of rows.filter((x) => x.label.startsWith("READ_SOCKET"))) {
-        ctx.check(`${r.label} status`, r.status.startsWith("02,NO DATA"), r.status, ["UCI-138", "UCI-142b"]);
-        ctx.check(`${r.label} waits about 40 ms`, r.ms >= 35 && r.ms <= 45, `${r.ms} ms`, "UCI-142b");
+        ctx.check(`${r.label} status`, r.status.startsWith("02,NO DATA"), r.status, ctx.target === "u2" ? ["UCI-138"] : ["UCI-138", "UCI-142b"]);
+        if (ctx.target !== "u2") ctx.check(`${r.label} waits about 40 ms`, r.ms >= 35 && r.ms <= 45, `${r.ms} ms`, "UCI-142b");
       }
+      if (ctx.target === "u2") ctx.notApplicable("UCI-142b", "stated for the C64U 1.2.1 and the U64 ea0ec543; the U2 times are recorded (readSocketMs)");
     } finally {
       server.close();
     }

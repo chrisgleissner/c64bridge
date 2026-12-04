@@ -112,11 +112,16 @@ ${RECOVER("e")}
 export default {
   // UCI-033 (CMD_BUSY, DATA_ACC, ABORT_P) and UCI-036 (STAT_AV, DATA_AV) are recorded in the status bytes but not checked.
   assertions: ["A:UCI-019", "A:UCI-017", "A:UCI-034", "A:UCI-035", "A:UCI-042", "A:UCI-046", "A:UCI-047", "A:UCI-054", "A:UCI-054b", "A:UCI-062", "A:UCI-073", "A:UCI-080", "A:UCI-131", "A:UCI-133", "A:UCI-164", "A:UCI-172", "A:UCI-200", "A:UCI-218"],
-  targets: ["u64", "c64u"],
+  // On u2 the U2 cartridge answers in the C64U's cartridge port; UCI-054b names the C64U and the U64 only.
+  targets: ["u64", "c64u", "u2"],
   description: "UCI registers and replies with Command Interface enabled: $DF1D, $DF1B, status bits, IDENTIFY of targets 1-7, unknown commands, ERROR bit, zero-length command, 900-byte ECHO",
   timeoutMs: 120000,
   async run(ctx) {
     await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
+    // With IEC Drive Disabled every SoftwareIEC command answers $05 (UCI-212), so UCI-200 and the SoftwareIEC row of UCI-073
+    // need the drive on: a Disabled drive is enabled for the case (restored by the runner). The bench U2 has it Disabled.
+    const iecFound = await ctx.configGet("SoftIEC Drive Settings", "IEC Drive");
+    if (iecFound === "Disabled") await ctx.configSet("SoftIEC Drive Settings", "IEC Drive", "Enabled");
     const iec = await ctx.configGet("SoftIEC Drive Settings", "IEC Drive");
     const busId = await ctx.configGet("SoftIEC Drive Settings", "Soft Drive Bus ID");
     await ctx.runPrg(uciProgram(COMMANDS.map((c) => c[1]), { pre: PRE, post: POST, stub: BASIC_STUB, recover: false }));
@@ -127,7 +132,7 @@ export default {
     const sp = mem.subarray(0x900, 0x90c);
     const special = { df1dStart: h(sp[0]), df1b: sp[1], df1cStart: h(sp[2]), afterPush: h(sp[3]), afterSecondPush: h(sp[4]), afterClrErr: h(sp[5]), afterRecovery: h(sp[6]), df1dEnd: h(sp[7]),
       immediatelyAfterStart: { df1d: h(sp[8]), df1b: sp[9], df1c: h(sp[10]) }, afterStartupRecovery: h(sp[11]) };
-    ctx.observe("registers", { ...special, iecDrive: iec, softDriveBusId: busId });
+    ctx.observe("registers", { ...special, iecDrive: iec, iecDriveFound: iecFound, softDriveBusId: busId });
     // UCI-017 states the $DF1B value for IEC Drive = Enabled only. With UCI Only or Disabled the value depends on the
     // firmware (master: bus ID or 31, UCI-239; 3.15a: bus ID, UCI-240), so the read is recorded and not checked.
     const iecEnabled = iec === "Enabled";
@@ -141,7 +146,8 @@ export default {
     ctx.check("CLR_ERR clears ERROR", (sp[5] & 0x08) === 0, special.afterClrErr, "UCI-034");
     ctx.check("recovery leaves idle without error", (sp[6] & 0x38) === 0, special.afterRecovery, ["UCI-054", "UCI-035"]);
     // UCI-054b: after the sequence $DF1C reads $04 (ABORT_P set, STATE idle, ERROR clear); the commands below must still work.
-    ctx.check("$DF1C reads $04 after the recovery sequence", sp[6] === 0x04 && sp[11] === 0x04, `${special.afterRecovery} / start-up ${special.afterStartupRecovery}`, "UCI-054b");
+    if (ctx.target === "u2") ctx.notApplicable("UCI-054b", `stated for the C64U and the U64; the U2 values are recorded (registers: ${special.afterRecovery} / start-up ${special.afterStartupRecovery})`);
+    else ctx.check("$DF1C reads $04 after the recovery sequence", sp[6] === 0x04 && sp[11] === 0x04, `${special.afterRecovery} / start-up ${special.afterStartupRecovery}`, "UCI-054b");
     const replies = {};
     COMMANDS.forEach(([name, , exp], i) => {
       const s = parseSlot(mem.subarray(i * 128, i * 128 + 128));

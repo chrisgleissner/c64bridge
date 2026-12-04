@@ -7,6 +7,11 @@
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { SCRATCH_DIR, makeScratch, removeScratch } from "../ftp.mjs";
 import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
+import { buildContains } from "../builds.mjs";
+
+/** Master commit that frees the HTTP handles at a C64 reset (UCI-059); builds decided in the 1541ultimate clone on 2026-12-04. */
+const HTTP_RESET = "e041c0c46";
+const KNOWN = { ea0ec5432: true, bc1e47f85: true };
 
 const URL = ascii("http://a.invalid/");
 const DATA = Array.from({ length: 20 }, (_, i) => 0x30 + i);
@@ -22,7 +27,8 @@ export default {
   // UCI-060 (master after 2026-11-22 closes the file at a reset) names a build that neither bench device runs; the bench
   // measurement is UCI-060b.
   assertions: ["A:UCI-059", "A:UCI-060b", "A:UCI-214", "A:UCI-213"],
-  targets: ["u64", "c64u"],
+  // u2: UCI-213, and UCI-059 when the build contains e041c0c46; UCI-060b and UCI-214 name other builds (recorded only).
+  targets: ["u64", "c64u", "u2"],
   description: "UCI state across a C64 reset: DOS file left open (READ_DATA without OPEN) and 16 HTTP header slots left allocated",
   timeoutMs: 120000,
   async run(ctx) {
@@ -66,11 +72,19 @@ export default {
       // UCI-214 only where it applies (C64U): the case records it as not applicable on the U64, and computeVerdicts turns an
       // ID with both a check and a notApplicable record into an error run (review cycle 4, finding 2).
       ctx.check("HEADER_CREATE works after FREE_ALL", rb[4].status.startsWith("000"), rb[4].status, ctx.target === "c64u" ? ["UCI-213", "UCI-214"] : ["UCI-213"]);
-      ctx.check("READ_DATA after a reset without a new OPEN returns the file's bytes", rb[0].respCount === 16 && rb[0].respHex.startsWith("30313233"), brief(rb[0]), "UCI-060b");
-      if (ctx.target === "c64u") ctx.check("C64U: header slots stay allocated across a reset (507)", rb[2].status.startsWith("507"), rb[2].status, ["UCI-059", "UCI-214"]);
-      else {
-        ctx.check("U64 ea0ec543: a reset frees the header slots", rb[2].status.startsWith("000"), rb[2].status, "UCI-059");
-        ctx.notApplicable("UCI-214", "stated for 3.15a (source) and the C64U 1.2.1; the bench U64 runs ea0ec543");
+      if (ctx.target === "u2") {
+        const http = buildContains(ctx.info?.git_commit_hash, HTTP_RESET, { known: KNOWN });
+        ctx.observe("httpResetBuild", http);
+        ctx.notApplicable(["UCI-060b", "UCI-214"], "stated for the C64U 1.2.1, the U64 ea0ec543 and the 3.15a release; the U2 replies are recorded (programB)");
+        if (http.contains === true) ctx.check(`U2 build with ${HTTP_RESET}: a reset frees the header slots`, rb[2].status.startsWith("000"), rb[2].status, "UCI-059");
+        else ctx.notApplicable("UCI-059", `stated for master builds since ${HTTP_RESET}; ${http.how}`);
+      } else {
+        ctx.check("READ_DATA after a reset without a new OPEN returns the file's bytes", rb[0].respCount === 16 && rb[0].respHex.startsWith("30313233"), brief(rb[0]), "UCI-060b");
+        if (ctx.target === "c64u") ctx.check("C64U: header slots stay allocated across a reset (507)", rb[2].status.startsWith("507"), rb[2].status, ["UCI-059", "UCI-214"]);
+        else {
+          ctx.check("U64 ea0ec543: a reset frees the header slots", rb[2].status.startsWith("000"), rb[2].status, "UCI-059");
+          ctx.notApplicable("UCI-214", "stated for 3.15a (source) and the C64U 1.2.1; the bench U64 runs ea0ec543");
+        }
       }
     } finally {
       const left = removeScratch(host, "/Temp", ["r.bin"], leftover || []);

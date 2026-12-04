@@ -169,7 +169,8 @@ done:`);
 
 export default {
   assertions: ["A:REU-044", "A:REU-045", "A:REU-092", "A:REU-093", "A:REU-003", "A:REU-024", "A:REU-054", "A:REU-055", "A:REU-022", "A:REU-090", "A:REU-072", "A:REU-061"],
-  targets: ["u64", "c64u"],
+  // u2: the U2's REU in the C64U's cartridge port. REU-024 (U64 family), REU-054 and REU-061 (C64U) are recorded only.
+  targets: ["u64", "c64u", "u2"],
   description: "REU: registers after a verify mismatch, contents across machine:reset and run_prg, $DF0C-$DF0F, address aliasing at 256 KB / 128 KB, 512 KB wrap at 2 MB, CIA IRQ during a DMA",
   timeoutMs: 180000,
   async run(ctx) {
@@ -200,13 +201,15 @@ export default {
     await ctx.sleep(1500);
     const m = await go(markFetch, 0xc300, 8);
     ctx.observe("markerAfterResetAndRunPrg", { written: h(MARK), read: h(m) });
-    ctx.check("REU contents survive machine:reset and run_prg", h(m) === h(MARK), h(m), ["REU-003", "REU-024"]);
+    const u2 = ctx.target === "u2";
+    if (u2) ctx.notApplicable(["REU-024", "REU-054", "REU-061"], "stated for the U64 family or the C64U; the U2 values are recorded");
+    ctx.check("REU contents survive machine:reset and run_prg", h(m) === h(MARK), h(m), u2 ? ["REU-003"] : ["REU-003", "REU-024"]);
 
     // P-REU-3
     const e = await go(extProgram, 0xc400, 8);
     ctx.observe("df0c_df0f", { before: h(e.subarray(0, 4)), afterWrite55: h(e.subarray(4, 8)) });
     ctx.expect("df0c_df0f", "REU-054/055: read $FF, writes ignored (no g_extended)");
-    ctx.check("$DF0C-$DF0F read $FF before and after a write of $55", h(e) === "ff".repeat(8), h(e), ["REU-054", "REU-055"]);
+    ctx.check("$DF0C-$DF0F read $FF before and after a write of $55", h(e) === "ff".repeat(8), h(e), u2 ? ["REU-055"] : ["REU-054", "REU-055"]);
 
     // P-REU-4: 256 KB, MARK at $040010 -> read at $000010; 128 KB, MARK at $020010 -> read at $000010.
     const alias = {};
@@ -234,7 +237,9 @@ export default {
     const irq = { irqCount: q[2], cyclesStartToIrq: tStart - tIrq, cyclesStartToAfterDma: tStart - tAfter, note: "CIA 2 TA counts down from $FFFF; the timer was armed for 200 cycles before the 32,768-byte stash" };
     ctx.observe("irqDuringDma", irq);
     ctx.expect("irqDuringDma", "REU-061: the IRQ is handled after the transfer (cyclesStartToIrq >= about 32,768), and it is not lost");
-    ctx.check("IRQ handled once (REU-061)", q[2] === 1, `count ${q[2]}`);
-    ctx.check("IRQ handled after the 32,768-byte transfer (REU-061)", irq.cyclesStartToIrq >= 32768, `${irq.cyclesStartToIrq} cycles`);
+    if (!u2) {
+      ctx.check("IRQ handled once (REU-061)", q[2] === 1, `count ${q[2]}`);
+      ctx.check("IRQ handled after the 32,768-byte transfer (REU-061)", irq.cyclesStartToIrq >= 32768, `${irq.cyclesStartToIrq} cycles`);
+    }
   },
 };

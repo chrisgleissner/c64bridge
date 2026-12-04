@@ -7,7 +7,8 @@ import { BASIC_STUB } from "../device.mjs";
 
 const DIVIDERS = [128, 141, 283, 391, 567, 1000];
 const REPS = 5;
-const PRESCALE = { u64: 3 / 4, c64u: 1 / 2 };
+// k per target: measured on the U64 and the C64U (SMP-031, SMP-029); U2 and U2+L from the source (SMP-033, 50 MHz).
+const PRESCALE = { u64: 3 / 4, c64u: 1 / 2, u2: 1 };
 const PHI2 = { 1: 985248.4, 0: 1022727.1 }; // $02A6 = 1 PAL, 0 NTSC (nominal crystal / 18 or / 14)
 const TICK = 6.25e6;
 
@@ -172,11 +173,15 @@ function fit(points) {
 }
 
 export default {
-  assertions: ["A:SMP-003", "A:SMP-025", "A:SMP-027", "A:SMP-029", "A:SMP-031", "A:SMP-034", "A:SMP-039", "A:SMP-044"],
-  targets: ["u64", "c64u"],
+  assertions: ["A:SMP-003", "A:SMP-025", "A:SMP-027", "A:SMP-029", "A:SMP-031", "A:SMP-033", "A:SMP-034", "A:SMP-039", "A:SMP-044"],
+  // u2: the U2's sampler in the C64U's cartridge port; SMP-033 gives k = 1 for the U2 and U2+L. SMP-039 and SMP-044 (the
+  // U64 and C64U table and converter values) do not apply there.
+  targets: ["u64", "c64u", "u2"],
   description: "Ultimate Audio sampler: time per sample for 8-bit and 16-bit data at several dividers, measured with CIA 2 from enable to the end-of-sample IRQ status bit",
   timeoutMs: 180000,
   async run(ctx) {
+    // SMP-033 (k = 1) covers the U2 and the U2+L; the U2+ has k = 4/5 (SMP-032), which this case does not state.
+    if (ctx.target === "u2" && /II\+$/.test(ctx.info?.product ?? "")) { ctx.check("product is a U2 or U2+L (k = 1, SMP-033)", false, `${ctx.info.product}: k = 4/5 (SMP-032) is not checked by this case`); return; }
     await ctx.configSet("C64 and Cartridge Settings", "Map Ultimate Audio $DF20-DFFF", "Enabled");
     await ctx.runPrg(program());
     const expectedMs = configs.reduce((s, c) => s + (REPS * c.n * (c.div + 2)) / TICK, 0) * 1000;
@@ -213,8 +218,9 @@ export default {
     ctx.observe("rows", rows.map((r) => `${r.bits}-bit div ${r.divider}: ${r.ticksNominalPhi2} ticks (spread ${r.spreadTicks}, n=${r.reps}), ${r.rateHz} Hz`));
     // Assertion IDs of the formula checks: SMP-025 (period formula), SMP-039 (table), SMP-044 (converter platform values),
     // and the measured row of the target's table line (SMP-029 C64U, SMP-031 U64).
-    const formulaIds = ["SMP-025", "SMP-039", "SMP-044", ctx.target === "c64u" ? "SMP-029" : "SMP-031"];
-    ctx.notApplicable(ctx.target === "c64u" ? ["SMP-031", "SMP-034"] : ["SMP-029", "SMP-027"], `stated for the ${ctx.target === "c64u" ? "U64" : "C64U"} only`);
+    const formulaIds = ctx.target === "u2" ? ["SMP-025", "SMP-033"] : ["SMP-025", "SMP-039", "SMP-044", ctx.target === "c64u" ? "SMP-029" : "SMP-031"];
+    const others = { c64u: ["SMP-031", "SMP-033", "SMP-034"], u64: ["SMP-029", "SMP-027", "SMP-033"], u2: ["SMP-027", "SMP-029", "SMP-031", "SMP-034", "SMP-039", "SMP-044"] }[ctx.target];
+    ctx.notApplicable(others, `stated for other targets than ${ctx.target}`);
     ctx.check("sampler present: every configuration has valid runs (IRQ status $01)", rows.every((r) => r.reps > 0), rows.map((r) => `${r.bits}/${r.divider}: ${r.reps}`).join(", "), "SMP-003");
     // Fit cycles per sample = k (divider + 1 + c): c is the fetch offset in divider ticks, k the phi2 cycles per tick.
     for (const bits of [8, 16]) {
@@ -227,7 +233,7 @@ export default {
     ctx.expect("hardware.md", "rate = 6.25 MHz / (divider + 1), measured up to 1.2 % below");
     for (const r of rows) ctx.check(`${r.bits}-bit div ${r.divider}`, Math.abs(r.deviationFromConverterPct) < 0.05, `${r.ticksNominalPhi2} ticks vs converter ${r.converterTicks} (${r.deviationFromConverterPct} %)`, formulaIds);
     if (ctx.target === "c64u") ctx.check("6.25 MHz / (divider + 1) is above the measured rate at every divider", rows.every((r) => r.deviationFromDividerPlus1Pct > 0), rows.map((r) => r.deviationFromDividerPlus1Pct).join(", "), "SMP-027");
-    else {
+    else if (ctx.target === "u64") {
       const rate = (div) => rows.find((r) => r.bits === 8 && r.divider === div)?.rateHz;
       ctx.check("U64 8-bit: 43,782 Hz at divider 141 and 10,989 Hz at 567, not 43,517 and 10,909", Math.abs(rate(141) - 43782) < 5 && Math.abs(rate(567) - 10989) < 2, `${rate(141)} Hz, ${rate(567)} Hz`, "SMP-034");
     }
