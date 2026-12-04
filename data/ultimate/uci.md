@@ -75,7 +75,8 @@ Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,
   Without `$00` LOAD_CONFIG answered `88,CANNOT OPEN CONFIG FILE` for an existing file in 5 of 5 calls (after an ECHO of 600 bytes) and `00,OK` in 5 of 5 calls with it, measured on the C64U 1.2.1 and on the U64 `ea0ec543`, 2026-12-04. <!-- A:UCI-052 -->
   Names and URLs are ASCII: convert from PETSCII. <!-- A:UCI-053 -->
   cc65 string literals arrive case-swapped (not verified). <!-- A:TCH-001 -->
-- Stuck interface (data-more after an abandoned read): write `$02` until STATE < data-last, then `$04`, then `$08`. Poll `$DF1C` bit 2 (ABORT_P) with a deadline before sending the next command. If the bit stays set, report recovery failure. Do this at startup too (a crashed program can leave half-written command bytes). <!-- A:UCI-054 -->
+- Stuck interface (data-more after an abandoned read): write `$02` until STATE < data-last, then `$04`, then `$08`. Do this at startup too (a crashed program can leave half-written command bytes). <!-- A:UCI-054 -->
+  Then poll `$DF1C` bit 2 (ABORT_P) until it clears, for at most 50 frames (1 s PAL), before sending the next command; if it stays set, report a recovery failure (not verified). <!-- A:UCI-054d -->
   Immediately after the sequence STATE can be idle and ERROR clear while `$DF1C` still reads `$04` (ABORT_P set) (measured C64U 1.2.1 and U64 `ea0ec543`). <!-- A:UCI-054b -->
   After an abandoned multi-block READ_DIR (107 entries, STATE data-more) the sequence left `$DF1C` at `$16` (STATE busy, ERROR clear); the next IDENTIFY answered normally and `$DF1C` then read `$00` (measured C64U 1.2.1). A loop that waits for idle after the sequence needs a deadline. <!-- A:UCI-054c -->
 - The firmware sets no timeout that the C64 can see. Network and HTTP commands wait for the remote side. <!-- A:UCI-055 -->
