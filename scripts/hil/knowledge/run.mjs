@@ -89,7 +89,8 @@ export function dependencyFiles(entries, read = (f) => fs.readFileSync(f, "utf8"
     const deps = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)].map((m) => path.resolve(path.dirname(f), m[1]))
       .concat([...text.matchAll(/\bpath\.join\(\s*REPO\s*,\s*["']((?:src|scripts|test)\/[^"']+\.(?:[cm]?js|ts))["']\s*\)/g)].map((m) => path.join(REPO, m[1])));
     for (let dep of deps) {
-      if (!fs.existsSync(dep) && /\.js$/.test(dep) && fs.existsSync(dep.replace(/\.js$/, ".ts"))) dep = dep.replace(/\.js$/, ".ts");
+      // A ".js" import of a TypeScript module names the ".ts" source, also when a build left an ignored ".js" beside it.
+      if (/\.js$/.test(dep) && fs.existsSync(dep.replace(/\.js$/, ".ts"))) dep = dep.replace(/\.js$/, ".ts");
       if (dep.startsWith(REPO + path.sep) && fs.existsSync(dep)) todo.push(dep);
     }
   }

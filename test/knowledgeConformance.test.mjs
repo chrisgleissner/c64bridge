@@ -589,6 +589,16 @@ test("HIL runner: the code provenance covers every repository file a case import
   // In-memory sources: imports in comments of other forms are followed too, packages are not.
   const files = { "/r/a.mjs": 'import x from "./b.mjs";\nimport fs from "node:fs";\nexport { y } from "../r/c.mjs";', "/r/b.mjs": "", "/r/c.mjs": "" };
   assert.equal(dependencyFiles(["/r/a.mjs"], (f) => files[f]).length, 0, "files outside the repository are not recorded");
+  // A ".js" import of a TypeScript module records the tracked ".ts" source even when a build left an ignored ".js" beside it.
+  const dir = fs.mkdtempSync(path.join(REPO, ".scratch-deps-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.mjs"), 'import x from "./m.js";');
+    fs.writeFileSync(path.join(dir, "m.ts"), "");
+    fs.writeFileSync(path.join(dir, "m.js"), "");
+    assert.deepEqual(rel(dependencyFiles([path.join(dir, "a.mjs")])).map((f) => path.basename(f)), ["a.mjs", "m.ts"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("check: src: line ranges must lie inside the file at the pinned revision (review cycle 3, m2)", () => {
