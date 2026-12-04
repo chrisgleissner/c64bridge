@@ -38,6 +38,10 @@ start: sei
  lda $d011
  and #$ef
  sta $d011
+ ldx #$60
+ jsr measure
+ lda $d0bc
+ sta $c005
  lda #0
  sta $dd0e
  sta $dd0f
@@ -153,7 +157,7 @@ export default {
       }
       await ctx.writemem(0xc0ff, [0]);
       await ctx.runPrg(program());
-      await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 9000, timeoutMs: 60000, intervalMs: 1000 });
+      await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 19000, timeoutMs: 60000, intervalMs: 1000 });
       const m = await ctx.readmem(0xc000, 0x80);
       const phi2 = PHI2[m[4]] ?? PHI2[1];
       const steps = {};
@@ -162,7 +166,9 @@ export default {
         const cia = (0xffff - m.readUInt16BE(o)) * 65536 + (0xffff - m.readUInt16BE(o + 2));
         steps[label] = { d030: h(m[0x10 + i * 2]), d031: h(m[0x11 + i * 2]), d0bc: h(m[0x20 + i]), mhz: +((LOOP_CYCLES / cia) * (phi2 / 1e6)).toFixed(3), ratio: +(LOOP_CYCLES / cia).toFixed(4) };
       });
-      results[key ?? "vice"] = { afterReset: { d030: h(m[0]), d031: h(m[1]), d07a: h(m[2]), d0bc: h(m[3]) }, steps };
+      const startCia = (0xffff - m.readUInt16BE(0x60)) * 65536 + (0xffff - m.readUInt16BE(0x62));
+      const start = { ratio: +(LOOP_CYCLES / startCia).toFixed(4), mhz: +((LOOP_CYCLES / startCia) * (phi2 / 1e6)).toFixed(3), d0bcAfter: h(m[5]) };
+      results[key ?? "vice"] = { afterReset: { d030: h(m[0]), d031: h(m[1]), d07a: h(m[2]), d0bc: h(m[3]) }, start, steps };
     }
     ctx.artifact("turbo.json", results);
     ctx.observe("modes", results);
@@ -180,24 +186,24 @@ export default {
     const top = TOP[ctx.target];
     ctx.expect("Off", "1 MHz; $D030/$D031 read $FF");
     ctx.check("Off reads $FF", results[off].afterReset.d030 === "$FF" && results[off].afterReset.d031 === "$FF", JSON.stringify(results[off].afterReset), "ULT-028");
-    ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps), "ULT-028");
+    ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps), ["ULT-028", "ULT-186"]);
     ctx.expect("Manual", `CPU Speed (${MANUAL_SPEED.trim()} MHz) applies; $D031 reads $FF; $D07A/$D07B no effect`);
     ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, "ULT-029");
     // Every step of the Manual run includes the writes to $D031, $D07A and $D07B: none changes the speed.
-    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-049"]);
+    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-049", "ULT-186"]);
     ctx.expect(regs, `after reset $D031 $00 and 1 MHz; $0F/$8F top speed ${top} MHz; $00 1 MHz; $D07B -> CPU Speed; $D07A -> 1 MHz, $D031 $00`);
     const r = results[regs].steps;
     ctx.check(`${regs} after reset`, results[regs].afterReset.d031 === "$00" && near(r.initial.ratio, 1), `${results[regs].afterReset.d031}, ${r.initial.mhz} MHz`, "ULT-030");
-    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`, "ULT-030");
-    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`, "ULT-030");
-    ctx.check(`${regs} $00`, near(r["d031=$00"].ratio, 1), `${r["d031=$00"].mhz} MHz`, "ULT-030");
+    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`, ["ULT-030", "ULT-186"]);
+    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`, ["ULT-030", "ULT-186"]);
+    ctx.check(`${regs} $00`, near(r["d031=$00"].ratio, 1), `${r["d031=$00"].mhz} MHz`, ["ULT-030", "ULT-186"]);
     ctx.check(`${regs} $D07B`, near(r["write d07b"].ratio, 8), `${r["write d07b"].mhz} MHz, $D031 ${r["write d07b"].d031}`, ["ULT-030", "ULT-049"]);
     ctx.check(`${regs} $D07A`, near(r["write d07a"].ratio, 1) && r["write d07a"].d031 === "$00", `${r["write d07a"].mhz} MHz, $D031 ${r["write d07a"].d031}`, ["ULT-030", "ULT-049"]);
     ctx.check("$D07A reads $FF in every mode", MODES[ctx.target].every((mode) => results[mode].afterReset.d07a === "$FF"), MODES[ctx.target].map((mode) => results[mode].afterReset.d07a).join(" "), "ULT-049");
     ctx.expect("TurboEnable Bit", "as registers mode plus $D030 bit 0 (0 = 1 MHz, 1 = selected speed)");
     const e = results[enableBit].steps;
-    ctx.check("TurboEnable $D030=0", near(e["d031=$0F,d030=$00"].ratio, 1), `${e["d031=$0F,d030=$00"].mhz} MHz`, ["ULT-031", "ULT-048"]);
-    ctx.check("TurboEnable $D030=1 selects CPU Speed", near(e["d031=$0F,d030=$01"].ratio, 8), `${e["d031=$0F,d030=$01"].ratio}x, $D031 ${e["d031=$0F,d030=$01"].d031}`, ["ULT-031", "ULT-048"]);
+    ctx.check("TurboEnable $D030=0", near(e["d031=$0F,d030=$00"].ratio, 1), `${e["d031=$0F,d030=$00"].mhz} MHz`, ["ULT-031", "ULT-048", "ULT-186"]);
+    ctx.check("TurboEnable $D030=1 selects CPU Speed", near(e["d031=$0F,d030=$01"].ratio, 8), `${e["d031=$0F,d030=$01"].ratio}x, $D031 ${e["d031=$0F,d030=$01"].d031}`, ["ULT-031", "ULT-048", "ULT-186"]);
     // ULT-049: $D07B and $D07A act in TurboEnable Bit mode as well (the step before them left $D030 bit 0 = 1).
     ctx.check(`${enableBit} $D07B`, near(e["write d07b"].ratio, 8), `${e["write d07b"].mhz} MHz, $D031 ${e["write d07b"].d031}`, "ULT-049");
     ctx.check(`${enableBit} $D07A`, near(e["write d07a"].ratio, 1) && e["write d07a"].d031 === "$00", `${e["write d07a"].mhz} MHz, $D031 ${e["write d07a"].d031}`, "ULT-049");
@@ -205,8 +211,11 @@ export default {
     ctx.check("$D030 reads $FF outside TurboEnable Bit mode", [off, manual, regs].every((mode) => results[mode].afterReset.d030 === "$FF"), [off, manual, regs].map((mode) => results[mode].afterReset.d030).join(" "), "ULT-048");
     for (const [key, mode, , detect] of runs) {
       const { afterReset, steps } = results[key];
-      const expectedAtStart = detect === "Enabled" && mode === manual ? "$01" : "$FF";
-      ctx.check(`${key}: $D0BC at PRG entry`, afterReset.d0bc === expectedAtStart, afterReset.d0bc, "ULT-186");
+      // The first measurement runs right after the run_prg reset, inside the window in which the core may hold
+      // 1 MHz (ULT-060); $D0BC is read right after it, so the read and the measured speed belong together.
+      const { start } = results[key];
+      const expectedAtStart = detect === "Enabled" && start.ratio > 1.03 ? "$01" : "$FF";
+      ctx.check(`${key}: $D0BC after the start measurement is ${expectedAtStart}`, start.d0bcAfter === expectedAtStart, `${start.ratio}x, ${start.d0bcAfter} (entry read ${afterReset.d0bc})`, "ULT-186");
       for (const [step, { d0bc, ratio }] of Object.entries(steps)) {
         if (detect === "Disabled") ctx.check(`${key}: CPU speed after ${step}`, near(ratio, results[mode].steps[step].ratio), `${ratio}x`, "ULT-186");
         const expected = detect === "Enabled" && ratio > 1.03 ? "$01" : "$FF";
