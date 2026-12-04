@@ -96,15 +96,26 @@ export async function runVice({ prg, load = 0x0810, start = 0x0810, done, ranges
     const lockDeadline = Date.now() + 20 * 60 * 1000;
     while (!fs.existsSync(path.join(dir, "started.bin")) && Date.now() < lockDeadline) await new Promise((r) => setTimeout(r, 200));
     const deadline = Date.now() + timeoutMs;
-    const last = outs[outs.length - 1];
-    let ready = false;
-    while (Date.now() < deadline) {
-      if (fs.existsSync(last) && fs.statSync(last).size >= ranges[ranges.length - 1].length + 2) { ready = true; break; }
-      await new Promise((r) => setTimeout(r, 100));
+    // The checkpoint at `done` fires again after every instruction of the `jmp done` loop, so VICE truncates and
+    // rewrites each result file continuously, and a read can see an empty or partial file. The data is final once
+    // `done` is reached. When every file has its full size, the process group is stopped (SIGSTOP) so that no write
+    // is in progress (VICE saves one byte more than `length`: the end address is inclusive), the files are read, and VICE is resumed if a file turned out short.
+    let result = null;
+    const sizeOk = () => outs.every((f, i) => { try { return fs.statSync(f).size >= ranges[i].length + 2; } catch { return false; } });
+    while (Date.now() < deadline && !result) {
+      if (sizeOk()) {
+        try { process.kill(-child.pid, "SIGSTOP"); } catch { /* already gone */ }
+        try {
+          const reads = outs.map((f) => new Uint8Array(fs.readFileSync(f)));
+          if (reads.every((b, i) => b.length >= ranges[i].length + 2)) result = reads.map((b, i) => b.subarray(2, 2 + ranges[i].length));
+        } catch { /* file missing: retry */ }
+        if (!result) { try { process.kill(-child.pid, "SIGCONT"); } catch { /* already gone */ } }
+      }
+      if (!result) await new Promise((r) => setTimeout(r, 50));
     }
     killGroup();
-    if (!ready) throw new Error("VICE did not reach the done label within the time limit");
-    return outs.map((f) => new Uint8Array(fs.readFileSync(f)).subarray(2));
+    if (!result) throw new Error("VICE did not reach the done label within the time limit");
+    return result;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
