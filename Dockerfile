@@ -23,11 +23,13 @@ WORKDIR /build
 # emulator targets: several targets in one parallel make build the shared libraries twice at the same time
 # ("mv: cannot stat '.deps/archdep_access.Tpo'"), and x64sc alone does not build liblinenoiseng.a. Only x64sc and
 # the tools the tests use (c1541, cartconv, petcat) are installed.
+# --disable-arch: VICE's configure otherwise adds -march=native, and the image is cached and reused on CI runners with
+# other CPUs, where x64sc then stops with "Illegal instruction".
 # The release tarball's data directory includes the C64 and 1541 ROM images that scripts/fetch-vice-roms.mjs checks.
 RUN curl -fsSL -o vice.tar.gz "https://sourceforge.net/projects/vice-emu/files/releases/vice-${VICE_VERSION}.tar.gz/download" && \
     echo "${VICE_SHA256}  vice.tar.gz" | sha256sum -c - && \
     tar xzf vice.tar.gz && cd "vice-${VICE_VERSION}" && \
-    ./configure --prefix=/usr/local --enable-headlessui --disable-html-docs --disable-pdf-docs \
+    ./configure --prefix=/usr/local --enable-headlessui --disable-arch --disable-html-docs --disable-pdf-docs \
       --without-pulse --without-alsa --without-oss --without-libcurl && \
     make -j"$(nproc)" && \
     install -m 755 src/x64sc src/c1541 src/tools/cartconv/cartconv src/tools/petcat/petcat /usr/local/bin/ && \
