@@ -16,6 +16,7 @@ export function badTurboClockPoints(points, target) {
     const [point] = matching;
     const expected = mhz - Number(idx >= 14);
     if (matching.length === 1 && point.mhz === mhz && point.status !== 255 &&
+        point.cond === "screen blank" && point.load === "RAM lda" &&
         point.interference === 0 && Math.abs(point.multiple - expected) < 0.2) return [];
     return [{ idx, mhz, expected, observed: matching }];
   });
@@ -46,7 +47,12 @@ export default {
     const raw = await ctx.readmem(0xc000, 3840);
     if (raw.length !== 3840 || raw[5] !== 0xa5) throw new Error("Turbo clock benchmark did not finish before the capture");
     const file = ctx.artifact("turbo-clock.bin", raw);
-    const decoded = JSON.parse(execFileSync(process.execPath, [DECODER, "--decode", file, "--json"], { encoding: "utf8" }));
+    const decoded = JSON.parse(execFileSync(process.execPath, [DECODER, "--decode", file, "--json", "--out", ctx.artifactDir], { encoding: "utf8" }));
+    const { header } = decoded;
+    const expectedHeader = { version: 1, done: true, program: 1, idxMask: 0xffff, condMask: 2, varMask: 1, nrep: 3, useD031: 1, badbit: 0, speedTable: Number(settings.SPEED_TABLE) };
+    if (Object.entries(expectedHeader).some(([key, value]) => header[key] !== value) || decoded.points.length !== 16) {
+      throw new Error(`Unexpected turbo clock benchmark header: ${JSON.stringify(header)}`);
+    }
     ctx.observe("points", decoded.points);
     ctx.expect("clock ratios", SPEEDS[ctx.target].map((mhz, idx) => mhz - Number(idx >= 14)));
     const bad = badTurboClockPoints(decoded.points, ctx.target);
