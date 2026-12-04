@@ -72,7 +72,8 @@ ENV BUN_INSTALL=/usr/local
 RUN curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.1"
 
 # Create non-root user for running the application
-RUN useradd -m -d /app c64bridge
+RUN useradd -m -d /app c64bridge && \
+    install -d -o c64bridge -g c64bridge /app/.local/state/vice
 
 # Set working directory
 WORKDIR /app
@@ -88,6 +89,11 @@ COPY --chown=c64bridge:c64bridge . .
 
 # Switch to non-root user
 USER c64bridge
+
+# A cycle-limit exit is status 1 with a diagnostic. VICE 3.10 can instead
+# exit with a segmentation fault and lose the diagnostic if it cannot log.
+RUN status=0; output=$(x64sc -console -default -sounddev dummy -warp -limitcycles 2000000 2>&1) || status=$?; \
+    printf '%s\n' "$output"; test "$status" -eq 1 && printf '%s\n' "$output" | grep -F 'cycle limit reached'
 
 # Start the MCP server
 CMD ["npm", "start"]

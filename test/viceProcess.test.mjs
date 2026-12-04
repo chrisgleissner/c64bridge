@@ -31,7 +31,7 @@ test("HARD03-013 startViceProcess rejects when Xvfb is not installed instead of 
   );
 });
 
-test("VICE-17 the emulator child does not inherit the bridge token, passwords or C64BRIDGE_* settings", async (t) => {
+test("VICE-17 the emulator child gets a prepared state directory and no bridge credentials", { skip: process.platform === "win32" }, async (t) => {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
@@ -45,12 +45,14 @@ fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.env));
 const port = Number(process.argv[process.argv.indexOf("-binarymonitoraddress") + 1].split(":")[1]);
 net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
 `, { mode: 0o755 });
-  const names = ["C64BRIDGE_HTTP_TOKEN", "C64U_PASSWORD", "C64BRIDGE_ACCESS", "SOME_KEEP_ME", "VICE_HEADLESS"];
+  const names = ["C64BRIDGE_HTTP_TOKEN", "C64U_PASSWORD", "C64BRIDGE_ACCESS", "SOME_KEEP_ME", "VICE_HEADLESS", "XDG_STATE_HOME"];
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
   process.env.C64BRIDGE_HTTP_TOKEN = "t0ken";
   process.env.C64U_PASSWORD = "pw";
   process.env.C64BRIDGE_ACCESS = "full";
   process.env.SOME_KEEP_ME = "kept";
+  const stateHome = path.join(dir, "fresh-state");
+  process.env.XDG_STATE_HOME = stateHome;
   const port = await closedLoopbackPort();
   const handle = await startViceProcess({ binary: fake, host: "127.0.0.1", port, headless: true, warp: false });
   t.after(async () => {
@@ -62,6 +64,8 @@ net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
   });
   const env = JSON.parse(fs.readFileSync(out, "utf8"));
   assert.equal(env.SOME_KEEP_ME, "kept");
+  assert.equal(env.XDG_STATE_HOME, stateHome);
+  assert.ok(fs.statSync(path.join(stateHome, "vice")).isDirectory());
   assert.equal(env.C64BRIDGE_HTTP_TOKEN, undefined);
   assert.equal(env.C64U_PASSWORD, undefined);
   assert.equal(env.C64BRIDGE_ACCESS, undefined);
