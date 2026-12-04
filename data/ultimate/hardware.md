@@ -205,7 +205,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 | U64 Elite II | 100 MHz (source comment; top level not public) | 1/2 | divider + 1.5 | divider + 2 | not verified | <!-- A:SMP-030 -->
 | U64, U64 Elite (MK1) | 66.67 MHz (source comment; top level not public) | 3/4 | divider + 1.75 | divider + 2.5 | measured: U64 `ea0ec543`, PAL: both formulas within 0.02 tick (0.003 %) at dividers 128, 141, 283, 391, 567 and 1000 (21,949 Hz at divider 283, 8-bit) | <!-- A:SMP-031 -->
 | U2+ | 62.5 MHz | 4/5 | divider + 1.8 | divider + 2.6 | source; not verified | <!-- A:SMP-032 -->
-| U2, U2+L | 50 MHz | 1 | divider + 2 | divider + 3 | source; not verified | <!-- A:SMP-033 -->
+| U2, U2+L | 50 MHz | 1 | divider + 2 | divider + 3 | measured: U2+L `bc1e47f8` in a C64U, PAL: both formulas within 0.02 tick at dividers 128, 141, 283, 391, 567 and 1000; U2 from the same source, not measured | <!-- A:SMP-033 -->
 
   Earlier U64 values of 43,517 Hz at divider 141 and 10,909 Hz at divider 567 (method not kept) were not reproduced: the later measurement gave 43,782 Hz and 10,989 Hz, as the formula predicts. <!-- A:SMP-034 -->
 - Writing control 0 (enable and repeat clear) stops a voice; with repeat set, clearing only the enable bit lets the voice play on to its length. A stopped voice keeps its last sample as a constant output level (`sampler2.vhd`, states `idle` and `finished` keep `sample_out`); write volume 0 as well to silence it. Not verified on hardware. <!-- A:SMP-035 -->

@@ -84,7 +84,7 @@ Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,
 - One command in flight; an IRQ handler may run but must not use UCI. <!-- A:UCI-056 -->
   During SoftwareIEC loads and U64_SAVEMEM the machine is halted (music and raster IRQs stop). <!-- A:UCI-057 -->
 - A C64 reset aborts the command in flight and closes all network sockets (`command_intf.cc:46-53,185-190`; sockets closed since 2026-08-29). <!-- A:UCI-058 -->
-  A C64 reset frees all HTTP header and body handles (`http_target.cc:1141-1144`; master since 2026-10-04, not in 3.15a, and the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543`, kept on C64U 1.2.1 (Target 6). <!-- A:UCI-059 -->
+  A C64 reset frees all HTTP header and body handles (`http_target.cc:1141-1144`; master since 2026-10-04, not in 3.15a, and the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543` and U2+L `bc1e47f8`, kept on C64U 1.2.1 (Target 6). <!-- A:UCI-059 -->
   The DOS targets keep their current directory; master since 2026-11-22 also closes the open file at a C64 reset, 3.15a keeps it open. <!-- A:UCI-060 -->
   Measured: after a REST reset, READ_DATA without a new OPEN still returned the file's bytes on C64U 1.2.1 and on U64 `ea0ec543`, which predates that change. <!-- A:UCI-060b -->
   At startup send DOS CLOSE_FILE (`84` = nothing open is fine). <!-- A:UCI-061 -->

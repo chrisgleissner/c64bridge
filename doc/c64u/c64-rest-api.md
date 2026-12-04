@@ -184,8 +184,8 @@ Example for `/v1/configs/drive%20a*/*bus*`:
 | GET | `/v1/machine:heap` | – | Returns the firmware heap figures `free`, `min_ever_free` and `total`. | <!-- A:REST-084 -->
 
 The 1000 character bytes of `machine:menu_screen` are the menu's own characters in ASCII order, not C64 screen codes: a cell holds the byte the menu printed, with bit 7 set for reverse text (on the C64U the title `ULTIMATE`), and frame graphics use `$00-$1F`. Each colour byte is the foreground in bits 0-3 and the background in bits 4-7 (`software/io/c64/screen.cc:291-297`). Measured on the C64 Ultimate 1.2.1, the Ultimate 64 Elite build `ea0ec543` and the Ultimate II+L build `bc1e47f8` with the main menu open; the firmware's own API description says "screen codes". <!-- A:REST-127 -->
-On the C64 Ultimate and the Ultimate 64 the selected menu line is the only line with a non-zero background (for example `$61`; not verified under this ID yet, rerun pending). <!-- A:REST-134 -->
-On the Ultimate II+L no line has a background colour; the selected entry is the only list line with a white foreground (colour 1), the other entries are grey (12) (not verified under this ID yet, rerun pending). <!-- A:REST-135 -->
+On the C64 Ultimate and the Ultimate 64 the selected menu line is the only line with a non-zero background (for example `$61`). Measured on the C64U 1.2.1 and the U64 `ea0ec543`, 2026-12-04. <!-- A:REST-134 -->
+On the Ultimate II+L no line has a background colour; the selected entry is the only list line with a white foreground (colour 1), the other entries are grey (12). Measured on the U2+L `bc1e47f8` in a C64U, 2026-12-04. <!-- A:REST-135 -->
 
 A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): with it `Swapped`, fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1), with it `Normal` on `$DC00` bit 4 (C64 port 2); a keyboard tap of `a` put screen code `$01` at the cursor and left no key held (measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REST-129 -->
 
