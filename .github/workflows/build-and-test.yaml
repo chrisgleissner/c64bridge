@@ -75,6 +75,8 @@ jobs:
     # the checked-out commit, so a pull request that changes the Dockerfile is tested with its own image and not with the
     # published mcp-builder:latest (review cycle 2, finding 4). The layer cache keeps the VICE build out of most runs.
     runs-on: ubuntu-latest
+    # Image build (cached) plus about 10 minutes of experiments; a hang fails the job instead of running for 6 hours.
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
