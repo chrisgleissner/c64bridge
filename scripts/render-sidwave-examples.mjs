@@ -213,7 +213,9 @@ try {
       for (const romPath of [romArgs[1], romArgs[3], romArgs[5]]) {
         if (!fs.existsSync(romPath)) throw new Error(`VICE ROM is missing: ${romPath}`);
       }
-      const viceArgs = ["-default", ...romArgs, "-pal", "-console", "-sound", "-sounddev", "alsa", "-soundarg", "null", "-soundrecdev", "wav", "-soundrecarg", rawWav,
+      // The wav sound device writes every sample to rawWav. The image's VICE 3.10 is built without ALSA, so the former
+      // "-sounddev alsa -soundarg null" with a recording device produced no sound at all.
+      const viceArgs = ["-default", ...romArgs, "-pal", "-console", "-sound", "-sounddev", "wav", "-soundarg", rawWav,
         "-soundrate", "48000", "-soundoutput", "2", "-soundfragsize", "0", "+autostart-warp",
         "-sidextra", "1", "-sid2address", `0x${doc.sids[1].address.toString(16)}`, ...sidModelArgs,
         "-autostartprgmode", "1", "-autostart-delay", "0", "-autostart", prgPath,
@@ -226,7 +228,11 @@ try {
       const logFd = fs.openSync(viceLogPath, "w");
       let captured;
       try {
-        captured = spawnSync(executable, args, { stdio: ["inherit", logFd, logFd], timeout: 10 * 60 * 1000 });
+        // VICE 3.10 writes its log to $XDG_STATE_HOME/vice/vice.log. When that directory does not exist it logs
+        // nothing (not even "cycle limit reached") and crashes with SIGSEGV at exit, so give it one in workDir.
+        const stateHome = path.join(workDir, `${name}-state`);
+        fs.mkdirSync(path.join(stateHome, "vice"), { recursive: true });
+        captured = spawnSync(executable, args, { stdio: ["inherit", logFd, logFd], timeout: 10 * 60 * 1000, env: { ...process.env, XDG_STATE_HOME: stateHome } });
       } finally {
         fs.closeSync(logFd);
       }
