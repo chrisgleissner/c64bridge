@@ -5,6 +5,10 @@
 // runners are reported to fail (TOOL-009). The value is set at runtime only (a REST PUT, never saved to flash) and set
 // back afterwards; the host's configuration is then compared with a snapshot taken before the change.
 
+import { productTarget } from "../knowledge.mjs";
+import { BASIC_STUB, makeContext } from "./knowledge/device.mjs";
+import { FRAMES_50, parseSlot, uciProgram } from "./knowledge/uci-asm.mjs";
+
 export const CARTRIDGE_PREFERENCE = Object.freeze({ category: "C64 and Cartridge Settings", item: "Cartridge Preference", value: "External" });
 
 /**
@@ -49,4 +53,52 @@ export async function leaveU2Rig(host, rig) {
   try { diff = await host.diff(rig.snapshot); }
   catch (e) { problems.push(`comparing the host configuration with the snapshot failed: ${e?.message ?? e}`); }
   return { clean: !problems.length && !diff.length, diff, problems };
+}
+
+
+const UCI = "Command Interface";
+const DONE = 0xcfff;
+const detectDisabled = `${FRAMES_50}
+ ldx #0
+nextProbe: lda $df1d
+ and #$7f
+ cmp #$49
+ beq probeResult
+ inx
+ bne nextProbe
+ lda #0
+probeResult: sta $c000
+`;
+
+/** Require an open UCI bus with the U2 disabled and a U2 response with it enabled. */
+export async function verifyU2Rig(ctx) {
+  const { category } = CARTRIDGE_PREFERENCE;
+  const original = await ctx.configGet(category, UCI);
+  if (!["Disabled", "Enabled"].includes(original)) throw new Error(`cannot read the U2's ${UCI} setting (got ${JSON.stringify(original)})`);
+  const probe = async (src, length) => {
+    await ctx.writemem(DONE, [0]);
+    await ctx.runPrg(src);
+    await ctx.waitByte(DONE, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
+    const bytes = await ctx.readmem(0xc000, length);
+    if (bytes.length !== length) throw new Error(`U2 rig: short command-interface probe read (${bytes.length}/${length})`);
+    return bytes;
+  };
+  try {
+    await ctx.configSet(category, UCI, "Disabled");
+    const [disabled] = await probe(uciProgram([], { stub: BASIC_STUB, recover: false, pre: detectDisabled }), 1);
+    if (disabled !== 0) throw new Error("U2 rig: another command interface answers with the U2 disabled");
+
+    await ctx.configSet(category, UCI, "Enabled");
+    const slot = parseSlot(await probe(uciProgram([[0x04, 0x28, 0]], { stub: BASIC_STUB, recover: true }), 128));
+    if (slot.timeout || !slot.status.startsWith("00") || productTarget(slot.resp) !== "u2") {
+      throw new Error(`U2 rig: GET_HWINFO did not identify the cartridge (${JSON.stringify({ response: slot.resp, status: slot.status, timeout: slot.timeout })})`);
+    }
+  } finally {
+    await ctx.configSet(category, UCI, original);
+  }
+}
+
+/** Run the U2 bus probe through the same REST-backed program and memory helpers as the knowledge cases. */
+export async function checkU2Rig(backend, paths) {
+  await verifyU2Rig(makeContext("u2", backend, paths).ctx);
 }

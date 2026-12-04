@@ -23,8 +23,8 @@ Files: `turbo-cpu.asm`, `turbo-reu.asm`, `turbo-window.asm` (this directory), ho
 
 Display conditions (`COND_MASK` bit): 0 screen on with badlines, 1 screen blanked (`$D011` bit 4 clear), 2 screen on plus
 8 double-height sprites, 3 blanked plus 8 sprites. Loads (`VAR_MASK` bit): 0 RAM reads, 1 `sta $D020`, 2 `lda $D012`,
-3 `lda $DC05` (CIA). Each loop pass is 48 cycles at 1 MHz: six times (one 4-cycle access plus two NOPs), so half of
-the cycles are the chosen access. The unrolled loop is aligned to a page (a taken branch across a page costs one extra
+3 `lda $DC05` (CIA). The six accesses and their NOPs cost 48 cycles at 1 MHz. DEX and a taken BNE bring the pass to 53 cycles
+(52 on the final pass). The unrolled loop is aligned to a page (a taken branch across a page costs one extra
 cycle; this showed up as a 1.85 percent error in the first VICE validation run and is the reason for `.align 256`). <!-- A:ULT-167 -->
 
 ## Method

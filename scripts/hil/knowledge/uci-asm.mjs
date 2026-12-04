@@ -183,7 +183,7 @@ export function commandBytes(bytes) {
 export const ascii = (s) => [...Buffer.from(s, "latin1")];
 
 // Wait for 50 frames: raster line 0 ($D012 = 0 with $D011 bit 7 clear) once per frame.
-const FRAMES_50 = ` ldx #50
+export const FRAMES_50 = ` ldx #50
 fw1: lda $d012
  bne fw1
  lda $d011

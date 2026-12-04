@@ -255,8 +255,8 @@ export const viceLockHeldByThisProcess = () => held > 0;
 
 /** VICE data directories (parents of C64/ and DRIVES/) that may hold the ROM images, best first. */
 export function romSearchDirectories() {
-  const legacy = process.env.VICE_ROM_DIR ? [path.dirname(process.env.VICE_ROM_DIR)] : []; // VICE_ROM_DIR names the C64/ directory
-  return [process.env.KNOWLEDGE_VICE_ROM_DIR, ...legacy, "/usr/local/share/vice", "/usr/share/vice", "/usr/lib/vice"].filter(Boolean);
+  const c64Directories = [process.env.KNOWLEDGE_ROM_DIR, process.env.VICE_ROM_DIR].filter(Boolean);
+  return [process.env.KNOWLEDGE_VICE_ROM_DIR, ...c64Directories.map((dir) => path.dirname(dir)), "/usr/local/share/vice", "/usr/share/vice", "/usr/lib/vice"].filter(Boolean);
 }
 
 /** Full path of a ROM image ("C64/kernal-901227-03.bin") that is installed with the registered SHA-256, else null. For tests that read the ROM bytes without starting VICE. */

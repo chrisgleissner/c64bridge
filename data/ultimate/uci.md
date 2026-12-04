@@ -72,11 +72,11 @@ Status (read; `fpga/io/command_interface/vhdl_source/command_protocol.vhd:54-61,
   Response block 895 bytes, status 255 bytes. Bound every read loop by these sizes. <!-- A:UCI-049 -->
 - Strings in network commands need no terminator: the firmware appends one. <!-- A:UCI-050 -->
   The file name of LOAD_CONFIG (`04 50`) and of U64_SAVEMEM (`04 0F`) must end with `$00`: the firmware does not append a terminator, so the name is followed by whatever the previous command left in the command buffer. <!-- A:UCI-051 -->
-  Without `$00` LOAD_CONFIG answered `88,CANNOT OPEN CONFIG FILE` for an existing file in 5 of 5 calls (after an ECHO of 600 bytes) and `00,OK` in 5 of 5 calls with it, measured on the C64U 1.2.1 and on the U64 `ea0ec543`, 2026-12-04. Earlier sessions without `$00` got `88` in 7 of 8 calls on the C64U 1.2.1, and `00` and `89` in one U64 session (no retained record). <!-- A:UCI-052 -->
+  Without `$00` LOAD_CONFIG answered `88,CANNOT OPEN CONFIG FILE` for an existing file in 5 of 5 calls (after an ECHO of 600 bytes) and `00,OK` in 5 of 5 calls with it, measured on the C64U 1.2.1 and on the U64 `ea0ec543`, 2026-12-04. <!-- A:UCI-052 -->
   Names and URLs are ASCII: convert from PETSCII. <!-- A:UCI-053 -->
   cc65 string literals arrive case-swapped (not verified). <!-- A:TCH-001 -->
-- Stuck interface (data-more after an abandoned read): write `$02` until STATE < data-last, then `$04`, then `$08`. Do this at startup too (a crashed program can leave half-written command bytes). <!-- A:UCI-054 -->
-  After the sequence STATE is idle and ERROR is clear, but `$DF1C` still reads `$04` (ABORT_P set); the next commands work (measured C64U 1.2.1 and U64 `ea0ec543`). <!-- A:UCI-054b -->
+- Stuck interface (data-more after an abandoned read): write `$02` until STATE < data-last, then `$04`, then `$08`. Poll `$DF1C` bit 2 (ABORT_P) with a deadline before sending the next command. If the bit stays set, report recovery failure. Do this at startup too (a crashed program can leave half-written command bytes). <!-- A:UCI-054 -->
+  Immediately after the sequence STATE can be idle and ERROR clear while `$DF1C` still reads `$04` (ABORT_P set) (measured C64U 1.2.1 and U64 `ea0ec543`). <!-- A:UCI-054b -->
   After an abandoned multi-block READ_DIR (107 entries, STATE data-more) the sequence left `$DF1C` at `$16` (STATE busy, ERROR clear); the next IDENTIFY answered normally and `$DF1C` then read `$00` (measured C64U 1.2.1). A loop that waits for idle after the sequence needs a deadline. <!-- A:UCI-054c -->
 - The firmware sets no timeout that the C64 can see. Network and HTTP commands wait for the remote side. <!-- A:UCI-055 -->
   Bound every poll loop with a deadline from the jiffy clock (`$A0-$A2`, advanced 60 times per second by the KERNAL IRQ from CIA 1). <!-- A:KRN-001 -->
