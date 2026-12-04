@@ -14,6 +14,8 @@ Pipeline:
 
 SIDWave (YAML) → sidwave compiler → PRG or PSID → C64 / Ultimate / VICE playback
 
+Paths in this document that start with `src/`, `test/` or `scripts/` name files of the sidwave source repository and are not part of the npm package. Paths that start with `data/` are relative to the package root.
+
 ---
 
 ## File and Schema Conventions
@@ -230,9 +232,9 @@ Every pattern is a list of **entries**. Each entry lasts `length` beats (default
 - **motif** — `motif: "..."` with tokens separated by spaces or commas:
   - note names (`C4`, `Eb3`, `F#2`),
   - integers: semitones above `root` (default `C3`), e.g. `"0 4 7 12"`,
-  - chord symbols, expanded to their chord tones in the octave of `root`: `C`, `Cm`/`Cmin`, `Cdim`, `Caug`, `Csus2`, `Csus4`, `C6`, `Cm6`, `C7`, `Cmaj7`, `Cm7`, `Cdim7`, `Cm7b5`, `C9`, `Cmaj9`, `Cm9`/`Cmin9`, `Cadd9`,
+  - chord symbols, expanded to their chord tones in the octave of `root`: `C`, `Cm`/`Cmin`, `Cdim`, `Caug`, `Csus2`, `Csus4`, `Cm6`, `Cmaj7`, `Cm7`, `Cdim7`, `Cm7b5`, `Cmaj9`, `Cm9`/`Cmin9`, `Cadd9`. A digit directly after the root letter is an octave number, so `C6` and `C7` are the notes C6 and C7 and `C9` is rejected as outside the note range; write a sixth or dominant seventh chord as semitone offsets (`0 4 7 10`).
   - `-` rests and `~` ties.
-  Words that are not notes or chord symbols (such as `pad` or `motif`) are ignored. `"Cmin9 pad motif"` therefore plays C3, Eb3, G3, Bb3, D4, one per entry.
+  In `sidwave: 1.0` and `1.1`, purely alphabetic words that are not notes or chord symbols (such as `pad` or `motif`) are ignored, so `"Cmin9 pad motif"` plays C3, Eb3, G3, Bb3, D4, one per entry. From `sidwave: 1.2` on, such a word is rejected as an unrecognised motif token.
 
 `transpositions: [0, 5, 7]` transposes successive repetitions of the pattern within a section by the given semitones, cycling; the cycle restarts at each section.
 
@@ -371,7 +373,7 @@ The compiler arranges the timeline into per-voice note events and encodes them a
 - **Hard restart:** two calls before a new attack the player clears the voice's gate bit and writes 0 to its attack/decay and sustain/release registers. Release 0 takes the envelope from any level to zero in 6 ms (Mapping the Commodore 64, `$D406`), well inside the 2 calls at normal speed (40 ms PAL, 33 ms NTSC). Rate 0 also sets the shortest envelope rate period (9 cycles), so at the next gate-on the SID's rate counter is below the new attack period. A rate counter above the new period would count on to 32768 and wrap before the envelope moves, delaying the attack by up to 32768 cycles (33 ms at the PAL clock) (the ADSR delay bug, reSID `envelope.h`, measured by Dag Lem by sampling ENV3 on a MOS SID). A note therefore sounds with the gate on until two calls before the next attack, so every note needs at least 3 calls (one sounding frame plus the hard restart). Entries shorter than 3 calls are rejected, which limits very short entries at fast tempos (for example 1/16 notes are fine at 220 BPM, 1/32 notes are not). This per-entry limit applies to scores before 1.2; see "Articulation and hard restart" for 1.2 and later. A note that is cut to fewer than 3 calls by the end of a section is dropped.
 - **Gate:** a rest releases the gate at its start, so the note decays with its release rate.
 - **Instruments:** each voice/pattern/effect combination becomes an instrument with its own ADSR, waveform, pulse settings, vibrato, arpeggio table, slide and filter routing (up to 63; 255 in SIDWave 1.6, see "More than 63 instruments").
-- **Memory:** the program loads at $0801 and must end below $D000 (about 50 KB). Very long, dense songs are rejected with a validation error rather than truncated. The player uses zero-page bytes $FB/$FC and restores them after every call.
+- **Memory:** the program loads at $0801 and must end below $D000 (about 50 KB). Very long, dense songs are rejected with a validation error rather than truncated. The player uses zero-page bytes $FB/$FC, and $FD/$FE as well for a score with several SIDs, and restores them after every call.
 - **CPU time:** typical songs take 20–65 raster lines per frame (about 1,300–4,100 cycles at 63 cycles per PAL line). The worst case, all three voices starting notes with vibrato, slide, arpeggio, pulse sweep and filter ramp in the same frame, takes about 9,800 cycles (155 raster lines, half a PAL frame), mostly for the arithmetic that scales vibrato and slide to each note's pitch (an 8×8 multiply from a 1 KB table of squares).
 
 ### Output formats
@@ -480,7 +482,7 @@ Ultimate mixer pan and turbo settings apply to Ultimate hardware.
 Declare a destination voice with `echo: { voice: 1, delay: 6, volume: 0.4, detune: -7 }` or `unison: { voice: 1, detune: 8 }`. The destination takes its notes and instruments from the named source voice. Put the source in the timeline. The copy follows that source automatically.
 
 - Echo shifts note onsets and releases by `delay` player calls and scales sustain by `volume` (0–1). The initial attack still uses the source attack and decay. Echoes that run beyond the end of the song are clipped, except after the last notes of a score with `end: { release: true }`, whose tail waits for them. Place the echo on another SID and pan it separately on the mixer to spread it in stereo.
-- Unison starts on the same call on another SID, but the player writes the copy's registers later in that call. On an Ultimate 64 at 1 MHz, the copy in stereo_echo sounded 3.17 ms after its source; under `cpu: turbo` the lag is 0.2–1.3 ms. With zero detune a 1 MHz unison is therefore a width effect, not a centre placement; `center: true` writes both copies together. Detune is in cents (±100), defaults to +5 for unison and 0 for echo, and also applies to arpeggios, wavetable pitch changes and glides. Doubling an oscillator at the same pitch does not produce a predictable increase in level. To tune a separately scored voice, give it `detune` in cents (±100). Two independently programmed oscillators can be detuned on the same SID. [Ultimate multi-SID measurements](https://github.com/chrisgleissner/c64bridge/blob/main/data/ultimate/multisid.md)
+- Unison starts on the same call on another SID, but the player writes the copy's registers later in that call. The length of that lag has not been measured. With zero detune a unison can therefore be a width effect, not a centre placement; `center: true` writes both copies together. Detune is in cents (±100), defaults to +5 for unison and 0 for echo, and also applies to arpeggios, wavetable pitch changes and glides. Doubling an oscillator at the same pitch does not produce a predictable increase in level. To tune a separately scored voice, give it `detune` in cents (±100). Two independently programmed oscillators can be detuned on the same SID. [Ultimate multi-SID measurements](https://github.com/chrisgleissner/c64bridge/blob/main/data/ultimate/multisid.md)
 
 ### Chord arpeggios and pitch bends
 
@@ -568,8 +570,8 @@ reaches the end of its pass.
 **CPU and memory.** Use a base rate from 16 to 8,000 Hz. The player enters through
 the KERNAL NMI vector at `$0318`, temporarily banks BASIC ROM out to read sample
 RAM, and keeps I/O and the KERNAL mapped. The single SID path switches between
-high and low nibble code by patching a jump target. The measured common paths
-take 100 and 92 cycles respectively, with a worst path of 116 cycles including
+high and low nibble code by patching a jump target. On the bundled 6502 emulator (not on hardware) the common paths
+take 100 and 92 cycles respectively, with a worst path of 116 cycles, each including
 the 7-cycle hardware entry and the KERNAL jump. PAL has a 123-cycle period at
 8 kHz, leaving 7 cycles on the longest path. Additional SID tracks, loops, very long samples, and positive pitch can
 lower the maximum base rate. The compiler gives that maximum
@@ -1000,7 +1002,7 @@ share. A `songs` list states the sharing.
   volume out as it does for a 1.2 piece that plays once), a section name, or a 1-based timeline position. The last
   two repeat from that entry, as the top-level `loop_to` does. A song cannot hold an `end` block: for a release
   tail, end the timeline with a bar of rests.
-- `tempo` (30 to 220) and `speed` (1 to 4) default to the document values. A song plays at its own frame rate, so
+- `tempo` (30 to 220) and `speed` (1 to 4) default to the document values; the limits of the document apply, so a song can use `speed` up to 8 in `sidwave: 1.5` and `tempo` up to 900 in `sidwave: 1.6`. A song plays at its own frame rate, so
   a song with `speed: 2` makes two play calls per video frame.
 - With `songs`, the document has no top-level `timeline`, `loop_to`, `end` or `length_bars` (each is rejected and
   the message names the song field to use instead), and `samples.voices` and `samples.triggers` are rejected because
@@ -1117,7 +1119,7 @@ is separate from the streams.
   error.
 - A step has `freq`, `wave`, `pulse`, `adsr`, `gate`, `filter` and `wait`, all optional except that the first step needs a
   `freq`.
-  - `freq` is a note name (C0 to B7, such as `C5` or `F#2`) or an exact frequency in Hz (1 to 3848) as a number or as
+  - `freq` is a note name (C0 to A#7 on PAL and C0 to B7 on NTSC, such as `C5` or `F#2`; B7 on PAL is accepted but its register value is clamped, so it sounds at about 3848 Hz) or an exact frequency in Hz (1 to 3848) as a number or as
     text such as `"880Hz"`. The player stores the frequency register for the PAL and for the NTSC clock and uses the one
     of the clock that `init` was given.
   - `wave` is `pulse`, `sawtooth`, `triangle`, `noise` or one of the combinations `tri+saw`, `tri+pulse`, `saw+pulse`
@@ -1230,7 +1232,7 @@ pass plus one loop of every song, with the given number of effects started on ev
 | --- | --- | --- | --- | --- |
 | `game_songs` without effects | 3191 | 1878 | - | - |
 | 1 effect of 3 steps | 3832 | 1946 | 2181 | 2651 |
-| 3 effects of 6 steps | 3873 | 1946 | 2181 | 2643 |
+| 3 effects of 2 steps (6 steps in total) | 3873 | 1946 | 2181 | 2643 |
 
 The first effect costs 604 bytes of engine code and tables, each further effect 4 bytes, each step 11 bytes, and `filter: off`
 74 bytes; the effect RAM is 45 bytes. Against the plain run at the same play call, the engine adds
@@ -1292,7 +1294,7 @@ off. A rest or a silent note still writes the frequency.
 **Design.** `player: { idle_writes: false }` makes the player skip the frequency registers of a voice until it has an
 instrument, that is, until the voice has played its first note. The default is `true`, which keeps the 1.4 bytes. Recovery
 emits `false` when a voice's registers stay unwritten until its first note. The field belongs to the `player` object, which
-accepts only `soft_start`, `idle_writes` and `start`; any other key is an error.
+accepts only `soft_start`, `idle_writes`, `start` and `init`; any other key is an error.
 
 **Rejected alternative.** Initialising the registers of idle voices from the score. That adds a start-up write per voice for
 no musical content, and a tune that never writes them still differs.
@@ -1416,7 +1418,7 @@ of its loop. With a `global_table` that loops, the run is extended until every a
 that needs more than 100,000 calls, or the table keeps looping after an explicit `end`, 170 cycles are added for the table
 instead. When the worst measured call plus 50
 cycles fits the budget, the score compiles without `cpu: turbo` and a
-warning gives both numbers. Documents with several songs, effects or samples keep the estimate, as do older versions.
+warning gives both numbers. Documents with several songs, effects, samples or `tracks`, and songs of more than 100,000 calls, keep the estimate, as do older versions.
 
 #### Global registers: `global_table`
 
@@ -1466,8 +1468,8 @@ plays no note, and it cannot describe `$D418` at all.
 `hard_restart` accepts `wave: none` too: the restart calls then hold no waveform bits (`$08` with `test`).
 
 A wavetable step with `wave: none` writes a control register without waveform bits, with the `test`, `gate`, `ring` and
-`sync` flags of the step. Many players start a note with the test bit alone (`$09`); earlier versions require a waveform
-(`$41`). The construct requires `sidwave: 1.5`.
+`sync` flags of the step. Many players start a note with a control value that has no waveform bit (`$09`: test and gate); earlier versions require a waveform
+(`$41`: pulse and gate). The construct requires `sidwave: 1.5`.
 
 ## SIDWave 1.6
 
@@ -1991,9 +1993,9 @@ Each original YAML except `fuer_elise` (a legacy arrangement) has `Techniques` a
 The `sidwave examples` command below is the command line equivalent.
 
 `sidwave examples` lists the bundled scores. `sidwave examples <name>` prints one, and `-o <dir>` writes it to a file.
-Each original score has a technique and form guide in its header.
+Each original score has `Techniques` and `Learn` lines in its header, and most also have a `Form` outline.
 
-- Start with chiptune ([`chiptune_drive`](c64://sound/examples/chiptune_drive)), ambient ([`ambient_filter`](c64://sound/examples/ambient_filter)), or funk ([`funk_bass`](c64://sound/examples/funk_bass)). They were rewritten in SIDWave 1.2 for 1.3.2; their 1.3.1 (SIDWave 1.1) texts are kept as test fixtures that pin the 1.1 compiler output.
+- Start with chiptune ([`chiptune_drive`](c64://sound/examples/chiptune_drive)), ambient ([`ambient_filter`](c64://sound/examples/ambient_filter)), or funk ([`funk_bass`](c64://sound/examples/funk_bass)). They use the SIDWave 1.2 time-unit style (declared as `sidwave: 1.3`); their earlier SIDWave 1.1 texts are kept as test fixtures in the sidwave repository that pin the 1.1 compiler output.
 - Use acid bass ([`acid_line`](c64://sound/examples/acid_line)) for filter accents, the ballad ([`arp_ballad`](c64://sound/examples/arp_ballad)) for chord arps and PWM, drum and bass ([`drum_and_bass`](c64://sound/examples/drum_and_bass)) for multispeed breakbeats, and the digi groove ([`digi_groove`](c64://sound/examples/digi_groove)) for CIA2 samples.
 - Use metal ([`metal_sync`](c64://sound/examples/metal_sync)) for sync, ring and bends, the chamber waltz ([`chamber_waltz`](c64://sound/examples/chamber_waltz)) for 3/4 counterpoint, and the fanfare ([`title_fanfare`](c64://sound/examples/title_fanfare)) for filtered brass and a held cadence.
 - Use the game songs ([`game_songs`](c64://sound/examples/game_songs)) for three songs (title, in-game loop, game-over jingle) in one player.
@@ -2001,7 +2003,7 @@ Each original score has a technique and form guide in its header.
 
 ## Asset libraries (SIDWave 1.4)
 
-A `sidwave: 1.4` (or 1.5) score may import libraries of instruments, patterns and effects. Resolution happens before the score is
+A `sidwave: 1.4` (or later) score may import libraries of instruments, patterns and effects. Resolution happens before the score is
 parsed, so a score that uses libraries compiles to the bytes of the equivalent score with the library items written out.
 
 **Observed need.** A drum kit, a bass instrument or a sound effect set that several scores share is copied into each
@@ -2015,9 +2017,9 @@ built-in `lib:` instruments, a fixed list that ships with the compiler (see "Bui
 aliases work inside one file only. There is no way to name another file, to say which version of it is meant, or to
 check that its content is what the author tested.
 
-**Design.** A library is a SIDWave file with `sidwave: 1.4` or `1.5`, a `library` block, and the maps `instruments`, `patterns`
+**Design.** A library is a SIDWave file with `sidwave: 1.4`, `1.5` or `1.6`, a `library` block, and the maps `instruments`, `patterns`
 and `effects`. It has no voices, timeline or SID map. A library may import other libraries. A
-1.5 construct inside a library item needs a `sidwave: 1.5` score: the check applies to the score that imports the item.
+1.5 or 1.6 construct inside a library item needs a score of at least that version: the check applies to the score that imports the item.
 
 ```yaml
 sidwave: 1.4
@@ -2106,7 +2108,7 @@ bytes of the flattened score"). Only the items a score refers to are included, s
 
 **Older documents are unchanged.** A score without `imports` takes the same path as before: the hash fixture
 `test/fixtures/sidwave-s4a/example-hashes.json` passes with a library resolver supplied ("keep their recorded bytes").
-`imports` in a document that is neither `sidwave: 1.4` nor `1.5` is rejected with `imports require sidwave: 1.4 or later`.
+`imports` in a document older than `sidwave: 1.4` is rejected with `imports require sidwave: 1.4 or later`.
 
 **Tests.** `test/sidwave14Libs.test.mjs`: resolution, namespaces and nested libraries, collisions, cycles, the depth,
 size and count caps, path traversal (`../`, absolute, URLs, symbolic links to files and directories, `pkg:` escapes),
@@ -2139,7 +2141,7 @@ syncopation, density, phrase length, harmonic rhythm and the key of the contrast
   repairs.
 
 `sidwave complete <score> --op continue|harmonise|accompany|fill-section` (library: `completeScore`) adds to an existing
-score of any version: a continuation in the key, tempo and instruments of the score with the motif of its last section,
+score of any version that has a `timeline` list (not `tracks`) and no `songs`: a continuation in the key, tempo and instruments of the score with the motif of its last section,
 a harmony voice (chord arpeggio or counter line) under a melody voice, a bass line and percussion on free voices, or a
 named missing section. The operations add patterns, voices and timeline entries and never rewrite one that plays. A target
 voice that plays is refused. Unless `--no-verify` is given, the original and the completed score are run on a register-write

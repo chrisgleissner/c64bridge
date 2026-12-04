@@ -195,6 +195,7 @@ knowledgeTest(["BAS-007", "BAS-008", "BAS-009", "BAS-016", "BAS-021", "BAS-029"]
 }));
 
 knowledgeTest(["BAS-012", "BAS-013"], "arrays: default size 11, REDIM, BAD SUBSCRIPT, ILLEGAL QUANTITY, memory layout with the leftmost index varying fastest (VICE 3.10)", vice(async (s) => {
+  await s.run("CLR"); // the shared session keeps variables of earlier tests (Q(3) is dimensioned above)
   assert.match(joined(await s.run("DIM Q(7):Q(8)=1")), /\?BAD SUBSCRIPT\s+ERROR/);
   assert.match(joined(await s.run("Q(-1)=1")), /\?ILLEGAL QUANTITY\s+ERROR/);
   assert.match(joined(await s.run("R(32768)=1")), /\?ILLEGAL QUANTITY\s+ERROR/);
