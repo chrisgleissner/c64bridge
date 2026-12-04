@@ -1,7 +1,7 @@
-import { performance } from "node:perf_hooks";
 import { sleep } from "./lib.mjs";
 
-const WAIT_MS = 20_000;
+const FIRST_READ_MS = 3_000;
+const LABEL_READ_MS = 8_000;
 
 export function printerJobState(screen) {
   const lines = screen.split("\n").map((line) => line.trim()).filter(Boolean);
@@ -21,17 +21,18 @@ export function printerJobState(screen) {
   return "waiting for the boot LOAD command";
 }
 
-export async function waitForPrinterJob(c, label) {
-  // Leave the boot cartridge time to finish before the first screen read.
-  const deadline = performance.now() + WAIT_MS;
-  await sleep(3_000);
-  for (;;) {
-    const screen = (await c.must("c64_memory", { op: "read_screen" })).val.screen;
-    const state = printerJobState(screen);
-    if (state === "complete") return;
-    if (state === "BASIC error" || performance.now() >= deadline) {
-      throw new Error(`${label}: ${state}\n${screen}`);
-    }
-    await sleep(500);
-  }
+export async function waitForPrinterJob(c, label, { wait = sleep } = {}) {
+  // One screen read at 3 s decides the result, as before the diagnostics were added: every read is a DMA access
+  // that stops the C64 while the IEC side keeps running, so polling could itself disturb the job. A job that is
+  // not complete then gets one more read only to label the phase it is in; it fails either way.
+  await wait(FIRST_READ_MS);
+  const read = async () => (await c.must("c64_memory", { op: "read_screen" })).val.screen;
+  const first = await read();
+  const state = printerJobState(first);
+  if (state === "complete") return;
+  if (state !== "BASIC error") await wait(LABEL_READ_MS - FIRST_READ_MS);
+  const later = state === "BASIC error" ? first : await read();
+  const laterState = printerJobState(later);
+  const phase = laterState === state ? state : `${state} at 3 s; ${laterState} at ${LABEL_READ_MS / 1000} s`;
+  throw new Error(`${label}: ${phase}\n${later}`);
 }
