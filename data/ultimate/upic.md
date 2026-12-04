@@ -77,7 +77,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 | Limit | Origin | Basis |
 |---|---|---|
 | The screen is border while DEN = 0; the border overlays text, bitmap and sprites | Hardware (VIC-II) | Bauer 3.9, 3.10; Mapping the C64 p.130 | <!-- A:UPIC-070 -->
-| Hardware sprites are invisible during Upic | Technique, following from the line above | Not verified on a device here: an earlier observation on a C64U ("tested on hardware") has no recorded device, firmware or date | <!-- A:UPIC-071 -->
+| Hardware sprites are invisible during Upic | Technique, following from the line above | Not verified on hardware | <!-- A:UPIC-071 -->
 | Text mode, bitmap and multicolour modes, colour RAM do not show | Hardware (DEN = 0 stops all graphics fetches) | Bauer 3.10 | <!-- A:UPIC-072 -->
 | 16 colours | Hardware: `$D020` holds a 4-bit colour; the RGB values come from the Ultimate palette (firmware) | Mapping the C64; UCI `04 51-54` | <!-- A:UPIC-073 -->
 | No colour clash | Technique: the colour is chosen per pixel by the CPU | Design of Upic | <!-- A:UPIC-074 -->

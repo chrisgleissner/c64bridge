@@ -176,6 +176,14 @@ unlike `rom-facts.json`, which CI re-derives from the ROM images.
 
 ## 6. Physical verification
 
+New and updated physical evidence must cite a passing ledger row and its
+matching `hil:knowledge/` case. The open entries in
+[physical-evidence-backlog.tsv](physical-evidence-backlog.tsv) temporarily
+preserve existing registry rows that need new measurements. Each entry is
+the SHA-256 of the row's targets, evidence and checked fields separated by
+tabs. Remove the entry when the row gains qualifying evidence or is retired.
+Historical benchmark files can preserve the original figures and methods.
+
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
 `npm run hil:knowledge -- --target u64|c64u|u2|vice --host <address> [--case <name>]`. The
 runner reads `/v1/info` first and stops before any write unless the product is

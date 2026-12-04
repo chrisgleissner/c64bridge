@@ -808,6 +808,18 @@ export function checkRegistryRow(row, file, ctx) {
       if (!(ctx.hilCaseAssertions.get(name) ?? []).includes(row.id)) e(`evidence "${c}": case ${name} does not list ${row.id} in its assertions`);
     }
   }
+  if (row.method === "physical" && ctx.physicalEvidenceBacklog) {
+    const checked = codes.some((c) => {
+      if (!c.startsWith("ledger:")) return false;
+      const observation = ctx.ledgerByTs?.get(c.slice(7));
+      return codes.includes(observation?.case) && !ledgerCitationProblem(observation, row.id, ctx);
+    });
+    if (!checked) {
+      const fingerprint = sha([row.targets, row.evidence, row.checked].join("\t"));
+      if (ctx.physicalEvidenceBacklog.get(row.id) === fingerprint) ctx.remainingPhysicalBacklog?.delete(row.id);
+      else e("a physical row needs a passing ledger citation and its matching knowledge case");
+    }
+  }
   // Review cycle 7, finding 7: a cited vice row is evidence of the VICE release that sources.md registers only when its
   // emulator reported that major.minor version (the test path enforces the same under KNOWLEDGE_VICE=1).
   const viceWant = ctx.sources?.viceVersion;
@@ -1007,7 +1019,8 @@ export function runCheck(ctx) {
   const errors = [];
   const sources = parseSources(ctx.sourcesText ?? "");
   const ledgerByTs = ctx.ledgerRows ? new Map(ctx.ledgerRows.map((r) => [r.ts, r])) : undefined;
-  const full = { ...ctx, sources, ledgerByTs };
+  const remainingPhysicalBacklog = new Set(ctx.physicalEvidenceBacklog?.keys());
+  const full = { ...ctx, sources, ledgerByTs, remainingPhysicalBacklog };
   for (const m of ctx.gitErrors ?? []) errors.push(err("evidence/ledger.jsonl", 1, m));
   for (const p of ctx.untrackedMd ?? []) errors.push(err(p, 1, "not tracked by git, so CI does not check it; git add it (and list it in the inventory) or remove it"));
   const inv = ctx.inventory ? parseTsv(ctx.inventory.text) : { header: [], rows: [] };
@@ -1082,6 +1095,9 @@ export function runCheck(ctx) {
       rows.push({ file: f.path, row: r });
       errors.push(...checkRegistryRow(r, f.path, full));
     }
+  }
+  for (const id of remainingPhysicalBacklog) {
+    errors.push(err("doc/knowledge/physical-evidence-backlog.tsv", 1, `${id}: remove the stale physical evidence exception`));
   }
   // calc: inputs resolve against the registry; a retired or unverified input cannot support a derived value.
   for (const { file, row } of rows) {
@@ -1783,6 +1799,7 @@ export async function loadContext({ withUris = true, withRag = true } = {}) {
     inventory: fs.existsSync(path.join(REPO, "doc/knowledge/inventory.tsv")) ? { path: "doc/knowledge/inventory.tsv", text: rd("doc/knowledge/inventory.tsv") } : null,
     registry: walk(regDir).filter((p) => p.endsWith(".tsv")).sort().map((p) => ({ path: p, text: rd(p) })),
     sourcesText: rd("doc/knowledge/sources.md"),
+    physicalEvidenceBacklog: new Map(parseTsv(rd("doc/knowledge/physical-evidence-backlog.tsv")).rows.map(({ id, sha256 }) => [id, sha256])),
     ledgerRows, ledgerTs: new Set(ledgerRows.map((r) => r.ts)), missingBlobs, ledgerCode, gitErrors, deviceRecords: benchRecords(), hilCaseBlobs: headCaseBlobs(),
     hilCases: new Set(walk("scripts/hil/knowledge/cases").map((p) => path.basename(p).replace(/\.[^.]+$/, ""))),
     hilCaseAssertions: new Map(walk("scripts/hil/knowledge/cases").filter((p) => p.endsWith(".mjs")).map((p) => [path.basename(p, ".mjs"), caseAssertionIds(rd(p))])),

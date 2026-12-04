@@ -89,6 +89,21 @@ test("check: ledger and hil evidence must exist", () => {
   assert.deepEqual(messages(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2026-12-03T14:05Z ; hil:knowledge/x\t2026-12-03 u64 3.15a/1.50\t"]), hilCases: new Set(["x"]), ledgerRows: [{ ts: "2026-12-03T14:05Z", assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "Ultimate 64 Elite", firmware: "3.15a", core: "1.50", ...PROV }] })), []);
 });
 
+test("check: a new physical assertion needs a passing ledger citation and its knowledge case", () => {
+  const legacy = "UCI-001\tphysical\tu64\tlegacy:2026-11-01\t2026-11-01 u64 3.15a-reported\t";
+  expectError(repo({ registry: reg([legacy]), physicalEvidenceBacklog: new Map(), hilCases: new Set(["x"]) }), /physical row needs a passing ledger citation and its matching knowledge case/);
+  const timestamp = "2026-12-03T14:05Z";
+  const row = { ts: timestamp, assertions: ["UCI-001"], verdicts: { "UCI-001": "pass" }, product: "Ultimate 64 Elite", firmware: "3.15a", ...PROV };
+  const check = (evidence) => repo({
+    registry: reg([`UCI-001\tphysical\tu64\t${evidence}\t2026-12-03 u64 3.15a\t`]),
+    physicalEvidenceBacklog: new Map(),
+    hilCases: new Set(["x", "y"]),
+    ledgerRows: [row],
+  });
+  expectError(check(`ledger:${timestamp} ; hil:knowledge/y`), /matching knowledge case/);
+  assert.deepEqual(messages(check(`ledger:${timestamp} ; hil:knowledge/x`)), []);
+});
+
 test("check: physical row without firmware", () => {
   expectError(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2026-12-03T14:05Z\t2026-12-03\t"]) }), /physical rows need checked/);
 });
