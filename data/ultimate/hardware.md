@@ -231,7 +231,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
 - `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a. <!-- A:STRM-011 -->
   C64U 1.2.1 answers 400 `Function start does not have parameter palette` to video `palette=1` (measured). <!-- A:REST-113 -->
-  `palette=0` was reported to give the same answer (not verified). <!-- A:REST-138 -->
+  `palette=0` gets the same answer (measured). <!-- A:REST-138 -->
   U64 `ea0ec543` accepts `palette=1` for video (measured). <!-- A:REST-113b -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
