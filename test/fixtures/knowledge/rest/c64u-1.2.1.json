@@ -6,9 +6,9 @@
   "gitCommitHash": "3811a3e2",
   "core": "1.50",
   "fpga": "126",
-  "recorded": "2026-12-05T09:43:56Z",
+  "recorded": "2026-12-05T11:31:01Z",
   "normaliser": "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
-  "inputsSha256": "0553c4f48f8762b0e68050aa33fd3b14076f340efe7f138fae4762a7556318e4",
+  "inputsSha256": "f631e193103fa0268001260a38aa209ee76fd32abe060eaeab3186bbe769a7c5",
   "exclusions": {},
   "cases": {
     "info": [
@@ -435,6 +435,21 @@
         "request": {
           "method": "PUT",
           "path": "/v1/streams/video:start?ip=nohost.invalid&palette=1"
+        },
+        "status": 400,
+        "contentType": "application/json",
+        "json": {
+          "errors": [
+            "Function start does not have parameter palette"
+          ]
+        }
+      }
+    ],
+    "stream-video-palette-0": [
+      {
+        "request": {
+          "method": "PUT",
+          "path": "/v1/streams/video:start?ip=nohost.invalid&palette=0"
         },
         "status": 400,
         "contentType": "application/json",
