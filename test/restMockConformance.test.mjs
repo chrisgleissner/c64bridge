@@ -28,7 +28,12 @@ const NEW_PROBES = {
   "configs-wake-on-wifi": "Added after the fixture was recorded (knowledge coverage review H2).",
   "writemem-cpu-port-visibility": "Added after the fixture was recorded (knowledge coverage review H3).",
 };
-const NOT_RECORDED = { "u64-ea0ec543.json": NEW_PROBES };
+const PALETTE_0 = { "stream-video-palette-0": "Added after the fixture was recorded (#274, REST-138)." };
+const NOT_RECORDED = {
+  "u64-ea0ec543.json": { ...NEW_PROBES, ...PALETTE_0 },
+  "u64-ae97834c.json": PALETTE_0,
+  "c64u-1.2.1.json": PALETTE_0,
+};
 
 // Definitions whose recording depends on a program that rest-conformance runs on the 6510 first (runDefinition): the
 // mock runs no 6510 program and has no ROM images, so it cannot give the CPU-side bytes or the ROM bytes at $A000.

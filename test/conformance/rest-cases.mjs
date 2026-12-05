@@ -111,6 +111,7 @@ export const REST_CASES = [
   { id: "stream-start-without-ip", steps: [{ method: "PUT", path: "/v1/streams/video:start" }], check: ([r], a) => a.equal(r.status, 400) },
   { id: "stream-unknown-name", steps: [{ method: "PUT", path: `/v1/streams/screen:start?ip=${UNRESOLVABLE}` }], check: ([r], a) => a.equal(r.status, 404) },
   { id: "stream-video-palette-1", doc: ["data/ultimate/hardware.md palette=1 (#240)"], steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&palette=1` }], check: ([r], a) => a.ok(r.status >= 400) },
+  { id: "stream-video-palette-0", doc: ["data/ultimate/hardware.md palette=0 (#240)"], steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&palette=0` }], check: ([r], a) => a.ok(r.status >= 400) },
   { id: "stream-video-palette-2", steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&palette=2` }], check: ([r], a) => a.equal(r.status, 400) },
   { id: "stream-audio-palette-0", steps: [{ method: "PUT", path: `/v1/streams/audio:start?ip=${UNRESOLVABLE}&palette=0` }], check: ([r], a) => a.equal(r.status, 400) },
   { id: "stream-unknown-parameter", steps: [{ method: "PUT", path: `/v1/streams/video:start?ip=${UNRESOLVABLE}&bogus=1` }], check: ([r], a) => a.equal(r.status, 400) },
