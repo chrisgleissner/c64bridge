@@ -33,7 +33,7 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 - A command holds at most 895 bytes. <!-- A:UCI-047 -->
   WRITE_SOCKET `03 11 <h>` leaves 892 payload bytes. A longer command is cut to 895 bytes without an error. <!-- A:UCI-048 -->
 - OPEN_TCP to an address that does not answer blocks for about 18 s (see c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
-  A TCP open to a peer on the LAN took 6 to 17 ms (measured U64). <!-- A:NET-024 -->
+  A TCP open to a peer on the LAN took a median of 3.2 ms (measured U64 `ea0ec543`). <!-- A:NET-024 -->
 - Connecting to the device's own address depends on the firmware: see c64://ultimate/uci (issue 239).
 - Network commands run on their own firmware task since master commit `19d521876` (2026-11-07), which 3.15a does not contain; older firmware may hang when a C64 reset aborts a command in flight. Not verified on hardware. <!-- A:NET-025 -->
 
@@ -142,7 +142,7 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 
 - Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a, C64U 1.2.1 and master builds before `bb4d0eddc`, or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
   On master since `bb4d0eddc` close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
-- REST: `POST /v1/machine:writemem` with a binary body costs 12 to 20 ms per call on the U64 (`c64_memory` `write` does this). <!-- A:NET-132 -->
+- REST: a `machine:writemem` call costs about 13 ms as `PUT` with `data=` (up to 128 bytes; `c64_memory` `write` sends small writes this way) and about 54 ms as `POST` with a binary body, which the firmware first stores in a temporary file (measured U64 `ea0ec543`). <!-- A:NET-132 -->
   REST cannot write arbitrary REU data. <!-- A:REU-116 -->
 - Pull model: the program opens a UCI TCP socket to the host and reads blocks, or uses the HTTP target for small documents. <!-- A:NET-133 -->
 - Port 64 writes and the program race: use the flag byte, double buffers, and write only memory the program is not using. <!-- A:NET-134 -->

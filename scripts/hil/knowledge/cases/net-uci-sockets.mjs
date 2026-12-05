@@ -180,7 +180,7 @@ fastnormal: lda cmdptr\n sta upt+1`;
       const openMedian = median(tcpOpen.map((r) => r.ms));
       ctx.observe("tcpOpenMs", { mode, phi2, median: openMedian, samples: tcpOpen, closes: tcpClose });
       ctx.check("TCP timing sockets closed", tcpClose.every((s) => s === "00,OK"), JSON.stringify(tcpClose));
-      ctx.check("TCP LAN open median within documented range", tcpOpen.every((r) => r.status === "00,OK") && inNetworkRange(openMedian, 6, 17), `${openMedian.toFixed(2)} ms`, "NET-024");
+      ctx.check("TCP LAN open median within documented range", tcpOpen.every((r) => r.status === "00,OK") && inNetworkRange(openMedian, 3.2, 3.3), `${openMedian.toFixed(2)} ms`, "NET-024");
       const lossStatus = [];
       for (let batch = 0; batch < 12; batch++) {
         const port = udp.address().port;
@@ -347,14 +347,22 @@ fastnormal: lda cmdptr\n sta upt+1`;
         idle.destroy();
       }
     }
-    const samples = [];
-    for (let i = 0; i < 50; i++) {
-      const start = process.hrtime.bigint();
-      await ctx.writemem(0xc000, [i]);
-      samples.push(Number(process.hrtime.bigint() - start) / 1e6);
-    }
-    const ms = median(samples);
-    ctx.observe("writememMs", { median: ms, samples });
-    ctx.check("REST writemem median within documented range", inNetworkRange(ms, 12, 20), `${ms.toFixed(2)} ms`, "NET-132");
+    // c64_memory write sends PUT with data= up to 128 bytes and a binary POST above that (src/device.ts writeMemory).
+    const timed = async (call) => {
+      const samples = [];
+      for (let i = 0; i < 50; i++) {
+        const start = process.hrtime.bigint();
+        await call(i);
+        samples.push(Number(process.hrtime.bigint() - start) / 1e6);
+      }
+      return { median: median(samples), samples };
+    };
+    const put = await timed(async (i) => {
+      const r = await ctx.rest("PUT", `/v1/machine:writemem?address=C000&data=${i.toString(16).padStart(2, "0")}`);
+      if (r.status !== 200) throw new Error(`PUT writemem: HTTP ${r.status}`);
+    });
+    const post = await timed((i) => ctx.writemem(0xc000, [i]));
+    ctx.observe("writememMs", { put, post });
+    ctx.check("REST writemem medians for PUT data and POST body", inNetworkRange(put.median, 13, 13) && inNetworkRange(post.median, 54, 54), `PUT ${put.median.toFixed(2)} ms, POST ${post.median.toFixed(2)} ms`, "NET-132");
   },
 };
