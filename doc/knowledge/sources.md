@@ -13,6 +13,11 @@ evidence stays reproducible.
 | `1541U-700C` | same repository, revision cited by documents written before 2026-12-03 | `700c7f2fab0b7d52da418d21f0c2e65e99725805` (2026-11-13) |
 | `1541U-3.15a` | same repository, tag `v3.15a` (firmware 3.15a, 2026-09-12); read only to state what released firmware does or lacks | `dddd29b25d64c79d3a8cab95d8b86e1f8cafb816` |
 | `1541U-ea0ec543` | same repository, the master merge of pull request 1041 (2026-11-09); the build that the bench Ultimate 64 Elite ran for the physical runs of 2026-12-03 (section "Firmware builds") | `ea0ec5432cf8f097561a3134c03c03903bbf4426` |
+| `1541U-125B` | same repository, the master merge of pull request 1016 (2026-12-04), read for `OPEN_UDP_LOCAL` and the READ_SOCKET code after it | `125b90bdc051c6bc43073eb40affdef809e69308` |
+| `1541U-3.11` | same repository, tag `v3.11`; read only for the READ_SOCKET receive timeout of older firmware (lwIP 1.4.1 in `software/lwip-1.4.1`) | `f283e1ec2c18b4d684f9d595767f089b8fa26f37` |
+| `1541U-3.12` | same repository, tag `v3.12`; as above | `2a97c79e91258826e1b85cb3ec57ffa7ffba3284` |
+| `1541U-3.12a` | same repository, tag `v3.12a`; as above | `c8bf2f826fb47c6d7caec4395e1218855dea6b58` |
+| `LWIP-FBD` | GideonZ/lwip, the `software/lwip` submodule of tag `v3.12` | `fbd597e4500bbd51c8872f1ab11e50dba075f291` |
 | `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
 | `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`); paths and lines are those of the package files (`node_modules/sidwave/...`), not of the generated copy in this repository, which adds the C64 Bridge addendum | 0.11.0 |
 | `LSPF` | libsidplayfp 3.1.1 (the engine of libsidplayfp-wasm 1.1.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc` |
