@@ -1622,12 +1622,16 @@ export async function startMockC64Server(options = {}) {
     res.end();
   });
 
-  server.listen(0, "127.0.0.1");
+  server.listen(options.port ?? 0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") {
     throw new Error("Unable to determine mock server address");
   }
+
+  // A new server may get a port that an earlier, stopped server had. Clients keep a per-URL back-off after a
+  // request without a response (src/loggingHttpClient.ts, RequestQueue), so the URL starts without one.
+  globalThis[Symbol.for("c64bridge.requestQueues")]?.delete(`http://127.0.0.1:${address.port}`);
 
   return {
     baseUrl: `http://127.0.0.1:${address.port}`,

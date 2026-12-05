@@ -130,7 +130,12 @@ export function isTransportFailure(error: unknown): boolean {
  * successful one, so the queue cannot deadlock.
  */
 export class RequestQueue {
-  private static readonly byDevice = new Map<string, RequestQueue>();
+  /**
+   * One registry per process, also when the module is loaded twice (dist/ and src/ in tests), so every
+   * copy shares the queue and the back-off state of a device.
+   */
+  private static readonly byDevice: Map<string, RequestQueue> =
+    ((globalThis as Record<symbol, unknown>)[Symbol.for("c64bridge.requestQueues")] ??= new Map()) as Map<string, RequestQueue>;
 
   /** The shared queue for one device base URL, so every client of that device (backends, fallback clients) waits in the same line. */
   static forDevice(baseUrl: string): RequestQueue {
