@@ -1,0 +1,78 @@
+import { BASIC_STUB } from '../device.mjs';
+import { parseSlot, uciProgram } from '../uci-asm.mjs';
+
+export function colorChanged(before, after, index, rgb) {
+  if (before.length !== 48 || after.length !== 48 || rgb.length !== 3) return false;
+  return after.every((v, i) => v === (i >= index * 3 && i < index * 3 + 3 ? rgb[i - index * 3] : before[i]));
+}
+
+export default {
+  assertions: ['A:UCI-185', 'A:UPIC-110', 'A:UPIC-112', 'A:UPIC-113'],
+  targets: ['u64'],
+  description: 'UCI palette: set one RGB colour, reset and read back',
+  timeoutMs: 180000,
+  async run(ctx) {
+    await ctx.configSet('C64 and Cartridge Settings', 'Command Interface', 'Enabled');
+    await ctx.configSet('U64 Specific Settings', 'Turbo Control', 'U64 Turbo Registers');
+    const go = async (cmds) => {
+      await ctx.runPrg(uciProgram(cmds, { stub: BASIC_STUB }));
+      await ctx.waitByte(0xcfff, (v) => v === 0xa5, { firstDelayMs: 1500 });
+      const memory = await ctx.readmem(0xc000, cmds.length * 128);
+      return cmds.map((_, i) => parseSlot(memory.subarray(i * 128, (i + 1) * 128)));
+    };
+    const get = (slot) => Buffer.from(slot.respHex, 'hex');
+    const originalSlot = (await go([[4, 0x51]]))[0];
+    const original = get(originalSlot);
+    if (original.length !== 48 || originalSlot.timeout) throw new Error('cannot capture original palette');
+    let baseline, changed, reset;
+    try {
+      const slots = await go([[4, 0x54], [4, 0x51], [4, 0x53, 2, 1, 2, 3], [4, 0x51], [4, 0x54], [4, 0x51]]);
+      baseline = get(slots[1]); changed = get(slots[3]); reset = get(slots[5]);
+      ctx.observe('palette', { baseline: baseline.toString('hex'), changed: changed.toString('hex'), reset: reset.toString('hex'), statuses: slots.map((s) => s.status) });
+      ctx.check('set palette colour and reset it', slots.every((s) => !s.timeout && s.status === '00,OK') && colorChanged(baseline, changed, 2, [1, 2, 3]) && reset.equals(baseline), JSON.stringify(slots), 'UCI-185');
+      const timings = {};
+      for (const speed of [1, 48]) for (const load of [false, true]) {
+        const commands = Array.from({ length: 20 }, () => [4, 0x52, ...baseline]);
+        // Five seconds of raster frames outlast the forced 1 MHz window after run_prg.
+        const pre = ` lda #5\n sta $cffe\ntframe1: lda $d012\n bne tframe1\n lda $d011\n bmi tframe1\ntframe2: lda $d012\n beq tframe2\n ldx #50\ntframe3: lda $d012\n bne tframe3\n lda $d011\n bmi tframe3\ntframe4: lda $d012\n beq tframe4\n dex\n bne tframe3\n dec $cffe\n bne tframe1\n lda #$${speed === 48 ? '0f' : '00'}\n sta $d031\n lda #0\n sta $dd0e\n lda #$ff\n sta $dd04\n sta $dd05\n lda #$11\n sta $dd0e\n ldy #2\n ldx #0\ntprobe: dex\n bne tprobe\n dey\n bne tprobe\n lda #0\n sta $dd0e\n lda $dd04\n sta $cfe0\n lda $dd05\n sta $cfe1`;
+        await ctx.runPrg(uciProgram(commands, { stub: BASIC_STUB, pre, timed: true }));
+        let requests = 0;
+        const started = Date.now();
+        if (load) {
+          while (Date.now() - started < 6500) {
+            const due = started + requests * 15;
+            if (due > Date.now()) await ctx.sleep(due - Date.now());
+            const r = await ctx.rest('GET', '/v1/info', { timeoutMs: 5000 });
+            if (r.status !== 200) throw new Error(`load request HTTP ${r.status}`);
+            requests++;
+          }
+        }
+        const loadMs = Date.now() - started;
+        await ctx.waitByte(0xcfff, (v) => v === 0xa5, { firstDelayMs: load ? 0 : 6500, timeoutMs: 30000 });
+        const mem = await ctx.readmem(0xc000, commands.length * 128);
+        const probe = await ctx.readmem(0xcfe0, 2);
+        const ticks = 65535 - probe.readUInt16LE();
+        // The 2574-cycle probe is below 100 PHI2 ticks at 48 MHz and above 2000 at 1 MHz.
+        ctx.check(`${speed} MHz speed probe`, speed === 48 ? ticks < 100 : ticks > 2000, `${ticks} PHI2 ticks`, ['UPIC-110', 'UPIC-112', 'UPIC-113']);
+        const samples = commands.map((_, i) => parseSlot(mem.subarray(i * 128, (i + 1) * 128)));
+        ctx.check(`${speed} MHz ${load ? 'loaded' : 'idle'} exchanges completed`, samples.every((s) => !s.timeout && s.status === '00,OK'), JSON.stringify(samples.map((s) => ({ status: s.status, timeout: s.timeout }))), ['UPIC-110', 'UPIC-112', 'UPIC-113']);
+        const ms = samples.map((s) => s.cycles / 985.248);
+        timings[`${speed}-${load ? 'load' : 'idle'}`] = { ms, ticks, requests, loadMs, statuses: samples.map((s) => s.status), timeouts: samples.filter((s) => s.timeout).length };
+      }
+      ctx.observe('timings', timings);
+      const values = (key) => timings[key].ms;
+      const extrema = (key) => [Math.min(...values(key)), Math.max(...values(key))];
+      const [a,b] = extrema('48-idle'), [c,d] = extrema('1-idle');
+      const mean = values('1-idle').reduce((x,y) => x+y, 0) / 20;
+      // The 0.005 ms tolerance is solely the rounding interval of the reported two-decimal mean.
+      ctx.check('idle palette timing', a >= 0.15 && b <= 1.3 && c >= 1.3 && d <= 5 && Math.abs(mean - 1.75) <= 0.005 && Object.values(timings).every((t) => t.timeouts === 0 && t.statuses.every((s) => s === '00,OK')), JSON.stringify({a,b,c,d,mean}), 'UPIC-110');
+      const loaded = ['1-load', '48-load'].map((key) => timings[key]);
+      ctx.check('loaded palette timing at 65–70 requests per second', loaded.every((t) => t.requests / (t.loadMs / 1000) >= 65 && t.requests / (t.loadMs / 1000) <= 70) && Math.max(...loaded[0].ms) <= 9.9 && Math.max(...loaded[1].ms) <= 7.1, JSON.stringify(loaded), 'UPIC-112');
+      ctx.check('12–58 ms not observed in sampled conditions', Object.values(timings).every((t) => t.ms.every((n) => n < 12 || n > 58)), JSON.stringify(timings), 'UPIC-113');
+    } finally {
+      const slots = await go([[4, 0x52, ...original], [4, 0x51]]);
+      const restored = get(slots[1]);
+      ctx.check('original palette restored', slots.every((s) => !s.timeout && s.status === '00,OK') && restored.equals(original), restored.toString('hex'));
+    }
+  },
+};
