@@ -27,6 +27,7 @@ path	category	served	disposition	note
 .github/skills/stream-control/SKILL.md	skill	skill-resource	audited	
 .github/skills/system-control/SKILL.md	skill	skill-resource	audited	
 .trail/learnings/2026-11-21-use-harmonic-sources-for-pitched-ring-christian.md	other	no	historical	dated session learning note, not served
+.trail/learnings/2026-12-05-close-each-socket-during-the-udp-christian.md	other	no	historical	dated session learning note, not served
 AGENTS.md	agent-instructions	packaged	audited	
 CHANGELOG.md	changelog	no	historical	
 CLAUDE.md	agent-instructions	no	audited	
