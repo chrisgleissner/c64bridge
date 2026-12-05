@@ -20,6 +20,152 @@ const STEPS = [
   ["write d07a", " lda #$00\n sta $d07a"],
 ];
 
+const MEASURE = `measure: stx $fb
+ lda #$c0
+ sta $fc
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ lda #$ff
+ sta $dd04
+ sta $dd05
+ sta $dd06
+ sta $dd07
+ lda #$51
+ sta $dd0f
+ lda #4
+ sta $fd
+ ldx #0
+ ldy #0
+ lda #$11
+ sta $dd0e
+l1: dey
+ bne l1
+ dex
+ bne l1
+ dec $fd
+ bne l1
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ ldy #0
+ lda $dd07
+ sta ($fb),y
+ iny
+ lda $dd06
+ sta ($fb),y
+ iny
+ lda $dd05
+ sta ($fb),y
+ iny
+ lda $dd04
+ sta ($fb),y
+ rts
+`;
+
+// ULT-047: `$D031` bit 7 at 1 MHz (speed index 0), screen blanked, screen on, and screen on with eight double-height
+// sprites; and the value a `$D07B` write loads at CPU Speed index 3. Each loop lasts about 1.3 s (some 66 frames).
+export const BIT7_LOOPS = ["blank", "screen on", "sprites"].flatMap((display) => [0x00, 0x80].map((d031) => ({ display, d031 })));
+const bit7Program = () => `${BASIC_STUB}
+start: sei
+ lda #$7f
+ sta $dd0d
+ lda #0
+ sta $c0ff
+ sta $d015
+ lda $d031
+ sta $c000
+ ldx #$60
+ jsr measure
+ ldx #16
+ lda #100
+sp: sta $d000,x
+ dex
+ bpl sp
+ lda #0
+ sta $d010
+ lda #$ff
+ sta $d017
+ lda #0
+ sta $dd0e
+ sta $dd0f
+ lda #$ff
+ sta $dd04
+ sta $dd05
+ sta $dd06
+ sta $dd07
+ lda #$51
+ sta $dd0f
+ lda #$11
+ sta $dd0e
+wt: lda $dd06
+ cmp #$ab
+ bcs wt
+ sta $d07b
+ lda $d031
+ sta $c001
+ lda #$03
+ sta $d031
+ lda $d031
+ sta $c002
+ lda #$83
+ sta $d031
+ lda $d031
+ sta $c003
+${BIT7_LOOPS.map(({ display, d031 }, i) => ` lda $d011
+ ${display === "blank" ? "and #$ef" : "ora #$10"}
+ sta $d011
+ lda #${display === "sprites" ? 255 : 0}
+ sta $d015
+ lda #${d031}
+ sta $d031
+ ldx #<($c040+${i * 4})
+ jsr measure`).join("\n")}
+ lda #0
+ sta $d031
+ sta $d015
+ lda $d011
+ ora #$10
+ sta $d011
+ lda #$a5
+ sta $c0ff
+hang: jmp hang
+
+${MEASURE}`;
+
+/** Cycles per phi2 of the six loops of bit7Program, from the $C000 block. */
+export function decodeBit7(m) {
+  const ratios = BIT7_LOOPS.map((l, i) => {
+    const o = 0x40 + i * 4;
+    return { ...l, ratio: +(LOOP_CYCLES / ((0xffff - m.readUInt16BE(o)) * 65536 + (0xffff - m.readUInt16BE(o + 2)))).toFixed(5) };
+  });
+  return { afterReset: m[0], afterD07b: m[1], read03: m[2], read83: m[3], ratios };
+}
+
+/**
+ * Failures of ULT-047; `runs` maps each `Badline Timing` value to a decoded block. Tolerances: with bit 7 set every
+ * display keeps the blanked figure within 0.2 percent (the bound of hardware.md "Timing"); with bit 7 clear bad lines
+ * take 5.4 to 5.5 percent (bench), widened by 0.2 for the frame phase of a 66-frame loop, and the sprites a further
+ * 4.2 to 4.4 percent of the screen-on figure, of which at least 3.5 is required.
+ */
+export function bit7Failures(runs) {
+  const f = [];
+  for (const [badline, loaded] of [["Enabled", 0x03], ["Disabled", 0x83]]) {
+    const r = runs[badline];
+    if (!r) { f.push(`no run with Badline Timing ${badline}`); continue; }
+    if (r.afterD07b !== loaded) f.push(`${badline}: $D031 after a $D07B write ${r.afterD07b}`);
+    if (r.read03 !== 0x03 || r.read83 !== 0x83) f.push(`${badline}: $D031 reads ${r.read03}, ${r.read83} after writing $03, $83`);
+    const at = (display, d031) => r.ratios.find((x) => x.display === display && x.d031 === d031).ratio;
+    const loss = (a, b) => 100 * (1 - b / a);
+    for (const d031 of [0, 0x80]) if (Math.abs(at("blank", d031) - 1) > 0.002) f.push(`${badline}: blanked loop ${at("blank", d031)} cycles per phi2`);
+    for (const display of ["screen on", "sprites"]) if (!(Math.abs(loss(at("blank", 0x80), at(display, 0x80))) < 0.2)) f.push(`${badline}: bit 7 set, ${display} ${at(display, 0x80)}`);
+    const bad = loss(at("blank", 0), at("screen on", 0)), sprites = loss(at("screen on", 0), at("sprites", 0));
+    if (!(bad > 5.2 && bad < 5.7)) f.push(`${badline}: bit 7 clear, bad-line loss ${bad.toFixed(2)} %`);
+    if (!(sprites > 3.5)) f.push(`${badline}: bit 7 clear, sprite loss ${sprites.toFixed(2)} %`);
+  }
+  return f;
+}
+
 const program = () => `${BASIC_STUB}
 start: sei
  lda #$7f
@@ -76,48 +222,7 @@ ${STEPS.map(([, code], i) => `${code}
  sta $c0ff
 hang: jmp hang
 
-measure: stx $fb
- lda #$c0
- sta $fc
- lda #0
- sta $dd0e
- sta $dd0f
- lda #$ff
- sta $dd04
- sta $dd05
- sta $dd06
- sta $dd07
- lda #$51
- sta $dd0f
- lda #4
- sta $fd
- ldx #0
- ldy #0
- lda #$11
- sta $dd0e
-l1: dey
- bne l1
- dex
- bne l1
- dec $fd
- bne l1
- lda #0
- sta $dd0e
- sta $dd0f
- ldy #0
- lda $dd07
- sta ($fb),y
- iny
- lda $dd06
- sta ($fb),y
- iny
- lda $dd05
- sta ($fb),y
- iny
- lda $dd04
- sta ($fb),y
- rts
-`;
+${MEASURE}`;
 
 const MODES = {
   u64: ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"],
@@ -130,11 +235,11 @@ const U64_SETTINGS = "U64 Specific Settings";
 const DETECT = "SuperCPU Detect (D0BC)";
 
 export default {
-  assertions: ["A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186"],
+  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186"],
   targets: ["u64", "c64u", "vice"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
-  timeoutMs: 360000,
+  timeoutMs: 420000,
   async run(ctx) {
     const h = (b) => `$${b.toString(16).toUpperCase().padStart(2, "0")}`;
     const results = {};
@@ -171,6 +276,21 @@ export default {
       const start = { ratio: +(LOOP_CYCLES / startCia).toFixed(4), mhz: +((LOOP_CYCLES / startCia) * (phi2 / 1e6)).toFixed(3), d0bcAfter: h(m[5]) };
       results[key ?? "vice"] = { afterReset: { d030: h(m[0]), d031: h(m[1]), d07a: h(m[2]), d0bc: h(m[3]) }, start, steps };
     }
+    if (ctx.target === "u64") {
+      const bit7 = {};
+      await ctx.configSet(U64_SETTINGS, "Turbo Control", MODES.u64[2]);
+      await ctx.configSet(U64_SETTINGS, "CPU Speed", " 4");
+      for (const value of ["Enabled", "Disabled"]) {
+        await ctx.configSet(U64_SETTINGS, "Badline Timing", value);
+        await ctx.writemem(0xc0ff, [0]);
+        await ctx.runPrg(bit7Program());
+        await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 17000, timeoutMs: 40000, intervalMs: 1000 });
+        bit7[value] = decodeBit7(await ctx.readmem(0xc000, 0x80));
+      }
+      ctx.observe("bit7", bit7);
+      const f = bit7Failures(bit7);
+      ctx.check("ULT-047 $D031 bit 7 at 1 MHz and the $D07B load per Badline Timing", f.length === 0, f.length ? f.join("; ") : JSON.stringify(bit7), "ULT-047");
+    } else ctx.notApplicable(["ULT-047"], "measured on the U64");
     ctx.artifact("turbo.json", results);
     ctx.observe("modes", results);
     // Speeds compare the CPU cycles per phi2 cycle (`ratio`) with the MHz label of the speed index (hardware.md table).
@@ -180,7 +300,7 @@ export default {
       ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
       ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
       ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
-      ctx.notApplicable(["ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
+      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
       return;
     }
     const [off, manual, regs, enableBit] = MODES[ctx.target];
