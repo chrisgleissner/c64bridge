@@ -660,20 +660,20 @@ test("R-05 log.txt is capped, only changed tasks are rewritten and no temporary 
     const bigFolder = `${dir}/${started.structuredContent.data.task.folder}`;
     await fs.writeFile(`${bigFolder}/log.txt`, line.repeat(5000)); // about 520 KB
     await waitForTaskCompletion({ invoke: (name, args, c) => tool(name).execute(args, c) }, "big", ctx);
-    // The task is marked completed before its final log line and task.json are written.
-    // The last file written is task.json (after the log line and tasks.json), so its
-    // completed status on disk means every write, including the rename, has finished.
+    // The task is marked completed before its final log line and its files are written.
+    // persistTasks writes tasks.json, then task.json, then result.json (background.ts), so a
+    // completed status in result.json on disk means every write, including its rename, has finished.
     const tmpFiles = async () => (await fs.readdir(bigFolder)).concat(await fs.readdir(dir)).filter((name) => name.endsWith(".tmp"));
-    const taskJsonCompleted = async () => {
+    const completedOnDisk = async (file) => {
       try {
-        return JSON.parse(await fs.readFile(`${bigFolder}/task.json`, "utf8")).status === "completed";
+        return JSON.parse(await fs.readFile(`${bigFolder}/${file}`, "utf8")).status === "completed";
       } catch {
         return false; // not written yet
       }
     };
     const deadline = Date.now() + 10_000;
-    while (!(await taskJsonCompleted())) {
-      assert.ok(Date.now() < deadline, "task.json never reached the completed state");
+    while (!(await completedOnDisk("task.json") && await completedOnDisk("result.json"))) {
+      assert.ok(Date.now() < deadline, "task.json and result.json never reached the completed state");
       await new Promise((resolve) => setImmediate(resolve));
     }
 
