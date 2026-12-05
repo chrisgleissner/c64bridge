@@ -180,7 +180,7 @@ export const printerModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_printer",
-      description: "Grouped entry point for Commodore and Epson printing helpers.",
+      description: "Grouped entry point for Commodore and Epson printing helpers. Jobs run unwatched; a memory or screen read while one prints can hang it.",
       summary: "Print text or bitmaps and define custom characters for Commodore or Epson printers.",
       inputSchema: discriminatedUnionSchema({
         description: "Printer operations.",

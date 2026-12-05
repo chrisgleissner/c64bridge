@@ -151,7 +151,7 @@ export default {
           await c.must("c64_system", { op: "reset", waitForReady: true, readyTimeoutMs: 20000 });
           const r = await c.must("c64_printer", j, { timeoutMs: 60000 });
           await waitForPrinterJob(c, j.op + " " + (j.target ?? j.printer ?? ""));
-          if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", `${j.op}: ${J(r.val).slice(0, 200)}`);
+          if (r.val.printerCheck !== undefined) assert.equal(r.val.printerCheck, "enabled", `${j.op}: ${J(r.val).slice(0, 200)}`);
         }
       } finally {
         for (const [k, v] of Object.entries(orig)) await c.call("c64_config", { op: "set", category: cat, item: k, value: v });
