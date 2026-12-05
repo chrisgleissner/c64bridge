@@ -8,7 +8,7 @@ NET-013	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-repor
 NET-014	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit; C64U not verified by evidence of its own
 NET-015	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit; C64U not verified by evidence of its own
 NET-016	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	row measured 2026-11-30 by own test programs; no ledger row; the figures are quoted from the document before this audit; C64U not verified by evidence of its own
-NET-020	physical	u64@ea0ec543	src:1541U-ea0ec543:software/io/network/network_target.h:13-25 ; hil:knowledge/net-uci-sockets ; ledger:2026-12-05T11:50:01.833Z	2026-12-05 u64 ea0ec543/1.50	Eight UDP opens used ports 62724-62731 with a TCP open between, each socket closed before the next open; no local-port command in the network target (source); the rendezvous consequence is derived.
+NET-020	physical	u64@ea0ec543	src:1541U-ea0ec543:software/io/network/network_target.h:13-25 ; hil:knowledge/net-uci-sockets ; ledger:2026-12-05T11:50:01.833Z	2026-12-05 u64 ea0ec543/1.50	Eight UDP opens used ports 62724-62731 with a TCP open between, each socket closed before the next open; no local-port command in the network target of ea0ec543 (source; 3.15a: UCI-247; master adds one: UCI-243); the rendezvous consequence is derived.
 NET-021	source	u2,u64,u64e2,c64u	src:1541U:software/io/command_interface/command_intf.cc:241-281	2026-12-03	one command in flight; frames lost is a derived estimate from the 40 ms wait (UCI-142); c64u inferred from the 1541U base, not measured
 NET-022	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
 NET-023	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
@@ -77,7 +77,7 @@ NET-101	unverified	u64,u64e2,c64u		2026-12-03
 NET-110	unverified	u64@ea0ec543,c64u@1.2.1		2026-12-03	the U64 rows are NET-010 to NET-016 (u64@3.15a-reported, 2026-11-30, legacy); host-to-C64U port 64 is NET-060, NET-061, NET-067 (ledger); the two-way loop and C64-to-C64 on the C64U or ea0ec543 were not run
 NET-120	design	any		2026-12-03	recipe
 NET-121	calc	any	calc:NET-022,NET-023	2026-12-03	cycle cost per byte and 1.1 ms per command
-NET-122	design	any		2026-12-03	recommendation following UCI-142
+NET-122	design	any		2026-12-05	recommendation following UCI-142b
 NET-123	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	loss in one run
 NET-124	design	any		2026-12-03	recipe
 NET-125	design	any		2026-12-03	pointer to c64://gamedev/references
@@ -87,3 +87,10 @@ NET-132	physical	u64@ea0ec543	src:1541U-ea0ec543:software/api/route_machine.cc:2
 NET-133	design	any		2026-12-03	recipe
 NET-134	design	any		2026-12-03	recommendation
 NET-140	unverified	u64,u64e2,c64u		2026-12-03	not verified between two Ultimates; measured against a host peer only
+NET-150	source	u2,u64	src:1541U-3.15a:software/io/network/network_target.cc:284-325 ; src:1541U-125B:software/io/network/network_target.cc:593-640	2026-12-05	3.15a and master; older tags build the same 02 status; C64U 1.2.1 empty reply measured in UCI-142b
+NET-151	source	u2,u64	src:1541U-3.15a:software/io/network/network_target.cc:284-325 ; src:1541U-125B:software/io/network/network_target.cc:593-640	2026-12-05	3.15a and master; not measured
+NET-152	design	any	calc:UCI-242,UCI-143	2026-12-05	recommendation following UCI-242 and UCI-143
+NET-153	design	any	calc:UCI-242,UCI-142b	2026-12-05	jiffy thresholds derived from 40 ms and 1/60 s; detection not run on hardware
+NET-154	test	u2,u64,u64e2,c64u	test:test/knowledge/netReadWait.test.mjs	2026-12-05	the routine runs on a CPU emulator against a model of uci_cmd; c64u inferred from the 1541U base, not measured; not run on hardware
+NET-155	source	u2,u64	src:1541U-3.15a:software/network/config/lwipopts.h:195-197 ; src:1541U-125B:software/network/config/lwipopts.h:196-205 ; git:1541U-125B:7143b5d17..125b90bdc	2026-12-05	pool sizes read in source; how many opens succeed depends on the enabled services and is not stated; not measured on master
+NET-156	design	any	calc:NET-155	2026-12-05	recommendation following NET-155

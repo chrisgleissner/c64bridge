@@ -198,15 +198,16 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 | 07 | OPEN_TCP | `<port:16> <host or IP>` | socket handle | <!-- A:UCI-135 -->
 | 08 | OPEN_UDP | `<port:16> <host or IP>` | handle (connected socket) | <!-- A:UCI-136 -->
 | 09 | CLOSE_SOCKET | `<h>` | status | <!-- A:UCI-137 -->
+| 0A | OPEN_UDP_LOCAL (master since 2026-12-04) | `<remote port:16> <local port:16> <host or IP> [$00]` | handle, bound local port:16 | <!-- A:UCI-243 -->
 | 10 | READ_SOCKET | `<h> <len:16>` | `<count:16>` then payload | <!-- A:UCI-138 -->
 | 11 | WRITE_SOCKET | `<h> <data>` | 2-byte count sent | <!-- A:UCI-139 -->
 
 - OPEN_TCP and OPEN_UDP resolve host names themselves. <!-- A:UCI-140 -->
   Interfaces are numbered from 0; query each with GET_IPADDR and use one whose IP is not `0.0.0.0`. <!-- A:UCI-141 -->
-- READ_SOCKET on a socket with nothing waiting: firmware 3.15a does not answer at once. It waits 40 ms (socket receive timeout set in `open_socket`) and then returns `02,NO DATA: 11` (measured 40.2 to 40.4 ms for TCP and UDP on U64 (3.15a-reported)). <!-- A:UCI-142 -->
+- READ_SOCKET on a socket with nothing waiting, by source: v3.11 does not wait, v3.12 waits about 4 s, v3.12a to 3.15a wait 40 ms; each then returns `02,NO DATA: <errno>`. <!-- A:UCI-242 -->
   The C64U 1.2.1 waits as well: TCP 39.6 to 40.4 ms, UDP 37.6 to 40.1 ms, status `02,NO DATA: 11` with the count bytes `$FFFF`; U64 `ea0ec543` gave TCP 39.7 to 41.6 ms and UDP 37.7 to 39.9 ms (five runs each). <!-- A:UCI-142b -->
   Master since 2026-12-03 (not in 3.15a or C64U 1.2.1) answers at once with the same status. <!-- A:UCI-143 -->
-  Do not issue READ_SOCKET inside the frame loop unless data is known to be waiting: push the command and poll the status register once per frame, or read every few frames. Details and other measured times: c64://ultimate/networking. <!-- A:UCI-144 -->
+  Do not issue READ_SOCKET inside the frame loop unless data is known to be waiting: push the command and poll the status register once per frame, or read every few frames. How to wait so that one program works with and without the 40 ms wait: c64://ultimate/networking, "Waiting for socket data". <!-- A:UCI-144 -->
   The source (since 2026-08-27, in 3.15a) accepts up to 1472 bytes per read and returns them in several reply blocks; a longer request gives `82`; a UDP datagram longer than the request gives `04,DATAGRAM TRUNCATED: <n>`. <!-- A:UCI-145 -->
   Request at most 512 bytes so that older firmware answers in one block. <!-- A:UCI-146 -->
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
@@ -223,10 +224,20 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   UCI has no inbound listener: a UCI socket cannot accept a connection. <!-- A:UCI-158 -->
   OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (0 of about 490 delivered; measured U64 3.15a-reported). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
-  Multiplayer through UCI alone needs a relay or a peer that writes through port 64. <!-- A:UCI-160 -->
-- `03 0A` (OPEN_UDP_LOCAL, proposed in GideonZ/1541ultimate issue 962 and pull request 1016) is not in release firmware or in master: U64 (3.15a-reported) answers `21,UNKNOWN COMMAND` (measured); C64U 1.2.1 was reported to answer the same (not verified). <!-- A:UCI-161 -->
+  With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can send UDP to each other directly. <!-- A:UCI-248 -->
+- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc` of pull request 1016), not in 3.15a, which answers `21,UNKNOWN COMMAND`; C64U 1.2.1 does not have it either. Not measured on a master build. <!-- A:UCI-247 -->
   A TCP listen command is requested in issue 1136 and not implemented. <!-- A:UCI-162 -->
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512. <!-- A:UCI-163 -->
+
+### OPEN_UDP_LOCAL (`$0A`, public master since 2026-12-04)
+
+- Message: `03 0A <remote lo> <remote hi> <local lo> <local hi> <host> [00]`; the host is an IPv4 address or a name of 1 to 253 bytes, with at most one trailing `$00` and nothing after it. <!-- A:UCI-243 -->
+- Local port 0 takes any free port. The reply is 3 bytes: socket handle, bound local port low, high. READ, WRITE and CLOSE work on the handle as on an OPEN_UDP socket, and a C64 reset closes it and frees the port. <!-- A:UCI-243 -->
+- The socket is bound and then connected, so it receives only from the given remote address and port. <!-- A:UCI-243 -->
+- Checks in this order: no-reply bit or malformed command `81,INVALID PARAMS`; remote port 0 `82,PARAMETER(S) OUT OF RANGE`; local port 64, 68 or 53248 `89,PORT IN USE` (reserved for firmware services, whether they run or not); unresolved host `84`; no socket `85`; local port taken `89,PORT IN USE`, other bind failure `85`; connect failure `11,ERROR ON CONNECT: <errno>`; bound port not readable `86`. A refused open returns no data. <!-- A:UCI-244 -->
+- Support probe without side effects: `03 0A 00 00 00 00 30` (remote port 0, host `0`) answers `82` where the command exists and `21,UNKNOWN COMMAND` where it does not. An empty host answers `81` instead. <!-- A:UCI-245 -->
+- Host `0.0.0.0` (with a non-zero remote port) gives a receive-only socket: it accepts datagrams from any address whose source port is that remote port, including broadcasts; WRITE answers `12,SEND ERROR: <errno>` with reply `FF FF` and sends nothing. <!-- A:UCI-246 -->
+- The same change raises the lwIP UDP control block pool from 8 to 12; firmware services use some of them, and an open without a free one fails, so close sockets you no longer need. <!-- A:UCI-249 -->
 
 ## Target 4: Control
 
