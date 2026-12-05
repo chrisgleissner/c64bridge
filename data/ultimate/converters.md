@@ -67,8 +67,8 @@ Arguments: `outputDir`, `name`, `target` (`case` or `keyboard`), `effect` (`fixe
 
 | Target | LEDs | Window | Byte order of one LED |
 |---|---|---|---|
-| `case` | 84 | `$D200` | R, G, B | <!-- A:ULT-103 -->
-| `keyboard` | 71 | `$D300` | G, R, B | <!-- A:ULT-102 -->
+| `case` | 84 | `$D200` | R, G, B (camera, C64U 1.2.1, 2026-11-30; not verified) | <!-- A:ULT-103 -->
+| `keyboard` | 71 | `$D300` | G, R, B (camera, C64U 1.2.1, 2026-11-30; not verified) | <!-- A:ULT-102 -->
 
 Effects (integer arithmetic, deterministic): <!-- A:ULT-140 -->
 
@@ -88,7 +88,7 @@ Files:
 Showing a frame (from c64://ultimate/hardware): the category's `LedStrip Mode` must be `Programmatic`; write `$11` to `$D037`; copy the frame bytes to the window; write the intensity to window + `$FE`; write 0 to the start-offset register window + `$FD`; write any value to window + `$FF`, which latches the colours. <!-- A:ULT-143 -->
 The `$FD` write follows the public U64 LED-strip code, whose start offset rotates the strip; the C64U steps worked without it (c64://ultimate/hardware). <!-- A:ULT-109 -->
 The public firmware writes the 0 to 31 `Strip Intensity` value shifted left by 2, at most `$7C` (`$30` is 12); on the C64U a program may write up to `$FF`. <!-- A:ULT-108 -->
-The keyboard in `Programmatic` mode has a recorded hazard: on one C64U with firmware 1.2.1 the firmware stopped updating the keyboard LEDs, and neither a C64 reset nor 60 s without power ended it; games use `Fixed Color` or `Rainbow` for the keyboard. <!-- A:ULT-122 -->
+The keyboard in `Programmatic` mode has a recorded hazard: on one C64U with firmware 1.2.1 the firmware stopped updating the keyboard LEDs, and neither a C64 reset nor 60 s without power ended it; games use `Fixed Color` or `Rainbow` for the keyboard (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-122 -->
 
 ## Not verified
 
