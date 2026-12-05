@@ -8,6 +8,9 @@
 //    the frame routine of the bench (turbo-cpu.asm framecal, same instructions between start and stop); at 1 and 48 MHz the voice 3 oscillator of the SID at
 //    $D400 timed by CIA 2; at 48 MHz a screen-on loop against the same loop with the screen blanked (bad-line stalls).
 // Each speed is confirmed first by a fixed-cycle loop timed by CIA 2.
+import fs from "node:fs";
+import path from "node:path";
+import { REPO } from "../../session.mjs";
 import { BASIC_STUB } from "../device.mjs";
 
 const U64 = "U64 Specific Settings";
@@ -42,8 +45,8 @@ hang: jmp hang
 
 // Per speed index: write $D031, time the fixed loop ($C010 + 4 idx), take three frame records ($C200 + 6 idx), and at
 // the probe speeds run the probe 20 times ($C100 + 20 k).
-const speedSteps = () => U64_MHZ.map((_, idx) => {
-  const k = PROBE_SPEEDS.findIndex((s) => s.idx === idx);
+const speedSteps = (speeds = U64_MHZ, probes = PROBE_SPEEDS) => speeds.map((_, idx) => {
+  const k = probes.findIndex((s) => s.idx === idx);
   return `
  lda #${idx}
  sta $d031
@@ -71,7 +74,7 @@ p${idx}: sty $fa
  bne p${idx}`}`;
 }).join("\n");
 
-export const fullProgram = () => `${BASIC_STUB}
+export const fullProgram = (speeds = U64_MHZ, probes = PROBE_SPEEDS) => `${BASIC_STUB}
 start:${ENTRY}
  lda #$7f
  sta $dc0d
@@ -107,7 +110,7 @@ wt: lda $dd06
  jsr sid
  sta $c090
  stx $c091
-${speedSteps()}
+${speedSteps(speeds, probes)}
 ; 48 MHz (index 15 is still selected): SID, screen on against blanked
  jsr sid
  sta $c082
@@ -258,11 +261,11 @@ const cia32 = (m, o) => (0xffff - m.readUInt16BE(o)) * 65536 + (0xffff - m.readU
 const median = (a) => [...a].sort((x, y) => x - y)[(a.length - 1) >> 1];
 
 /** Decode the result block ($C000-$C27F) of the full program. */
-export function decodeProbe(m) {
+export function decodeProbe(m, speeds = U64_MHZ, probes = PROBE_SPEEDS) {
   return {
-    speeds: U64_MHZ.map((mhz, idx) => ({ idx, mhz, ratio: +(LOOP(1) / cia32(m, 0x10 + 4 * idx)).toFixed(3), frames: [0, 1, 2].map((r) => m.readUInt16LE(0x200 + idx * 6 + 2 * r)) })),
-    probes: PROBE_SPEEDS.map((s, k) => ({ ...s, samples: [...m.subarray(0x100 + k * SAMPLES, 0x100 + (k + 1) * SAMPLES)] })),
-    sid: { "1": m.readUInt16LE(0x90), "48": m.readUInt16LE(0x82) },
+    speeds: speeds.map((mhz, idx) => ({ idx, mhz, ratio: +(LOOP(1) / cia32(m, 0x10 + 4 * idx)).toFixed(3), frames: [0, 1, 2].map((r) => m.readUInt16LE(0x200 + idx * 6 + 2 * r)) })),
+    probes: probes.map((s, k) => ({ ...s, samples: [...m.subarray(0x100 + k * SAMPLES, 0x100 + (k + 1) * SAMPLES)] })),
+    sid: { "1": m.readUInt16LE(0x90), [String(speeds.at(-1))]: m.readUInt16LE(0x82) },
     top: { onRatio: +(LOOP(16) / cia32(m, 0x84)).toFixed(3), blankRatio: +(LOOP(16) / cia32(m, 0x88)).toFixed(3) },
   };
 }
@@ -319,13 +322,82 @@ export function entryFailures(runs) {
 
 export const ENTRY_RUNS = [["Off"], ["Manual"], ["U64 Turbo Registers", "Enabled"], ["U64 Turbo Registers", "Disabled"], ["TurboEnable Bit", "Enabled"], ["TurboEnable Bit", "Disabled"]];
 
+// The C64U speed probe values are taken from the served sentence, including the saturated byte.
+export function c64uProbeSpeeds(text) {
+  const line = text.split("\n").find((s) => s.includes("A:GDEV-092"));
+  const m = /it returned (\d+), (\d+) or (\d+), (\d+) or (\d+), (\d+) at 48 MHz and `\$([0-9A-F]+)`/.exec(line ?? "");
+  if (!m) throw new Error("C64U speed probe values missing from served text");
+  const n = m.slice(1, 7).map(Number);
+  const model32 = /C64U (\d+) \/ (\d+)/.exec(line);
+  if (!model32) throw new Error("C64U 32 MHz probe value missing");
+  return [[0, 1, [n[0]]], [1, 2, n.slice(1, 3)], [3, 4, n.slice(3, 5)], [12, 32, [Number(model32[1])]], [14, 48, [n[5]]], [15, 64, [parseInt(m[7], 16)]]].map(([idx, mhz, allowed]) => ({ idx, mhz, allowed }));
+}
+export function c64uSampleCount(text) {
+  const line = text.split("\n").find((s) => s.includes("A:GDEV-092"));
+  const match = /\((\d+) samples per speed\)/.exec(line ?? "");
+  if (!match) throw new Error("C64U sample count missing");
+  return Number(match[1]);
+}
+export function c64uProbeFailures(probes, count = SAMPLES) {
+  return probes.flatMap((p) => p.samples.length !== count || p.samples.some((v) => !p.allowed.includes(v)) ? [`${p.mhz} MHz: ${p.samples.join(",")}`] : []);
+}
+const TECHNIQUES = path.join(REPO, "data/gamedev/techniques.md");
+const HARDWARE = path.join(REPO, "data/ultimate/hardware.md");
+const ARCHITECTURE = path.join(REPO, "data/gamedev/architecture.md");
+export function c64uFrameTicks(text) {
+  const line = text.split("\n").find((s) => s.includes("A:GDEV-515"));
+  const m = /\((\d+) x (\d+)\)/.exec(line ?? "");
+  if (!m) throw new Error("PAL raster dimensions missing from served text");
+  return Number(m[1]) * Number(m[2]);
+}
+function c64uSpeeds(text) {
+  const line = text.split("\n").find((s) => s.startsWith("| Elite II / C64U |"));
+  if (!line) throw new Error("C64U speed table missing");
+  return line.split("|").slice(2, -1).map((s) => Number(s.trim()));
+}
+
 export default {
-  assertions: ["A:GDEV-084", "A:GDEV-085", "A:GDEV-091", "A:GDEV-094", "A:GDEV-515", "A:ULT-054"],
-  targets: ["u64"],
+  assertions: ["A:GDEV-084", "A:GDEV-085", "A:GDEV-091", "A:GDEV-094", "A:GDEV-515", "A:ULT-054", "A:GDEV-092", "A:ULT-054b"],
+  targets: ["u64", "c64u"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers after the reset per mode; speed probe, frame length at every speed index and SID timing, timed by CIA 2",
   timeoutMs: 240_000,
   async run(ctx) {
+    if (ctx.target === "c64u") {
+      const speeds = c64uSpeeds(fs.readFileSync(HARDWARE, "utf8"));
+      const text = fs.readFileSync(TECHNIQUES, "utf8");
+      const probes = c64uProbeSpeeds(text);
+      const count = c64uSampleCount(text);
+      const frameTicks = c64uFrameTicks(fs.readFileSync(ARCHITECTURE, "utf8"));
+      if (count < SAMPLES || count % SAMPLES) throw new Error(`unsupported C64U sample count ${count}`);
+      await ctx.configSet(U64, "Turbo Control", "C64U Turbo Registers");
+      await ctx.configSet(U64, "Badline Timing", "Enabled");
+      const measurements = [];
+      for (let repeat = 0; repeat < count / SAMPLES; repeat++) {
+        await ctx.writemem(0xc0ff, [0]);
+        await ctx.runPrg(fullProgram(speeds, probes));
+        await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 25000, timeoutMs: 60000, intervalMs: 2000 });
+        const m = await ctx.readmem(0xc000, 0x280);
+        ctx.artifact(`probe-${repeat + 1}.bin`, m);
+        measurements.push(decodeProbe(m, speeds, probes));
+      }
+      ctx.observe("probe", measurements);
+      // Same three percent precondition as the U64: catches an untaken index before checking samples.
+      const speedsOk = measurements.every((d) => d.speeds.every((s) => Math.abs(s.ratio / (s.mhz - Number(s.idx >= 14)) - 1) <= 0.03));
+      ctx.check("each speed index took effect", speedsOk, JSON.stringify(measurements.map((d) => d.speeds)));
+      const combined = probes.map((p, i) => ({ ...p, samples: measurements.flatMap((d) => d.probes[i].samples) }));
+      const failures = c64uProbeFailures(combined, count);
+      ctx.check("GDEV-092 speed probe", failures.length === 0, failures.join("; "), "GDEV-092");
+      // As for U64: frame polling is at most seven CPU cycles late; SID polling allows one 256-tick step;
+      // the screen-on loop loses at least 3 percent because its phase shifts at most a sixth of a frame's stalls.
+      const timing = measurements.flatMap((d) => d.speeds.filter((s) => Math.abs(median(s.frames) - frameTicks) > Math.ceil(7 / (s.mhz - Number(s.idx >= 14))) + 1));
+      const sidOk = measurements.every((d) => Object.values(d.sid).every((ticks) => Math.abs(ticks - SID_STEPS * 256) <= 256));
+      const priority = measurements.every((d) => d.top.onRatio < d.top.blankRatio * 0.97);
+      ctx.check("ULT-054b C64 time and VIC priority", timing.length === 0 && sidOk && priority, JSON.stringify({ timing, measurements: measurements.map((d) => ({ sid: d.sid, top: d.top })) }), "ULT-054b");
+      ctx.notApplicable(["GDEV-084", "GDEV-085", "GDEV-091", "GDEV-094", "GDEV-515", "ULT-054"], "U64 assertions");
+      return;
+    }
+    ctx.notApplicable(["GDEV-092", "ULT-054b"], "C64U assertions");
     const runs = {};
     for (const [mode, badline] of ENTRY_RUNS) {
       await ctx.configSet(U64, "Turbo Control", mode);
