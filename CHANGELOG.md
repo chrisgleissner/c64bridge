@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.7.1 - 2026-12-05
+
+### Features
+
+- `c64_disk` `mount` on VICE accepts `attachmentMode: "readonly"` (write-protects drive 8, so a BASIC `SAVE` returns DOS error 26 and the image stays unchanged) and `attachmentMode: "readwrite"` (clears the protection); every VICE mount reports `mode: "readonly"` while the protection is set (#280)
+- `c64_printer`: every operation reports the Ultimate's printer settings as `printerCheck` (`enabled`, `disabled`, `other_bus_id` or `unavailable`) and warns when the emulated printer is off or not on bus ID 4
+
+### Bug Fixes
+
+- printer jobs no longer hang the C64: `print_text` no longer reads the screen while a job prints. A REST memory read during the transfer can make the KERNAL miss the printer's EOI acknowledgement and wait at `$ED55` forever (#275; firmware side GideonZ/1541ultimate#1120)
+- VICE: the launcher and the Docker image create VICE's state directory, without which VICE 3.10 crashed at exit and logged nothing (#278)
+- VICE: a mount whose autoload stays at `SEARCHING FOR` for 10 s starts the autostart again (at most 3 attempts) instead of failing after 30 s
+- `hardware.md`: `$D0BC` reads `$01` whenever a speed above 1 MHz is selected, in every Turbo Control mode, while SuperCPU detection is enabled; with detection disabled it reads `$FF`. The docs previously tied the `$01` to Manual mode only (#279)
+
+### Documentation
+
+- `knowledge:check` requires a passing ledger row for each target of a measured statement; the legacy backlog can only shrink, and served text carries no provenance remarks (#272, #274)
+- new U64 measurements with ledger rows: printer EOI hang (ULT-187), CPU port under REST (REST-136/137), turbo speed at all 16 indices (ULT-053), `$D0BC` (ULT-186) and 18 turbo-timing statements (`turbo-bench`, `turbo-probe`); GDEV-515 corrected to 19,656 ticks per frame at turbo
+
+### Other
+
+- test: MCP-6 counts progress notifications at the client transport (the MCP SDK client drops a notification that arrives in the same chunk as the result)
+- HIL: the knowledge runner loads the assembler source directly under Bun
+
 ## 1.7.0 - 2026-12-04
 
 ### Features
