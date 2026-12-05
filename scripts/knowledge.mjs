@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DOMAINS = ["CPU", "MEM", "VIC", "SID", "CIA", "IO", "KRN", "BAS", "PET", "DRV", "PRN", "FMT", "ULT", "UCI", "REU", "SMP", "MSID", "NET", "STRM", "UPIC", "REST", "VICE", "MON", "TOOL", "GDEV", "TCH", "SWV"];
-export const METHODS = ["test", "physical", "emulator", "rom", "source", "calc", "reference", "design", "unverified", "retired"];
+export const METHODS = ["test", "physical", "manual", "emulator", "rom", "source", "calc", "reference", "design", "unverified", "retired"];
 export const TARGETS = ["c64", "c64u", "u64", "u64e2", "u2", "vice", "bridge", "any"];
 export const REGISTRY_COLUMNS = ["id", "method", "targets", "evidence", "checked", "note"];
 /** audited: assertions marked and verified; historical: dated record, not active guidance; rules: process text without device facts; pending: not yet reviewed (listed by status). */
@@ -29,7 +29,7 @@ export const SERVED = ["resource", "skill-resource", "packaged", "rag", "no"];
  */
 /** The concrete targets that `any` stands for (review cycle 5, M3). */
 export const ANY_TARGETS = ["c64", "c64u", "u64", "u64e2", "u2", "vice"];
-export const SOURCE_BUILDS = { "1541U": ["u2", "u64", "u64e2"], "1541U-700C": ["u2", "u64", "u64e2"], "1541U-3.15a": ["u2", "u64", "u64e2"], "1541U-ea0ec543": ["u2", "u64", "u64e2"], VICE: ["vice"] };
+export const SOURCE_BUILDS = { "1541U": ["u2", "u64", "u64e2"], "1541U-700C": ["u2", "u64", "u64e2"], "1541U-3.15a": ["u2", "u64", "u64e2"], "1541U-ea0ec543": ["u2", "u64", "u64e2"], "1541U-125B": ["u2", "u64", "u64e2"], "1541U-3.11": ["u2", "u64"], "1541U-3.12": ["u2", "u64"], "1541U-3.12a": ["u2", "u64"], VICE: ["vice"] };
 const ID_RE = /^([A-Z]+)-(\d{3})([a-z])?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ROM_FILES = { BASIC: "basic-901226-01.bin", "KERNAL-03": "kernal-901227-03.bin", "KERNAL-02": "kernal-901227-02.bin", CHARGEN: "chargen-901225-01.bin" };
@@ -1121,6 +1121,8 @@ export function checkRegistryRow(row, file, ctx) {
   // or a commit contained in it (git:1541U:<commit>..v3.15a); master source (src:1541U) does not show what 3.15a does.
   if (!["unverified", "calc", "design"].includes(row.method) && labels.some(({ l, where }) => where === "targets" && l === "3.15a") && !codes.some((c) => /^src:1541U-3\.15a:/.test(c) || /^git:1541U[^:]*:[0-9a-f]+\.\.v3\.15a$/.test(c)))
     e("a target labelled @3.15a needs a src:1541U-3.15a code or a git:1541U:<commit>..v3.15a code (tag v3.15a, sources.md)");
+  if (row.method === "manual" && (!/(?:^|;)\s*legacy:\d{4}-\d{2}-\d{2}/.test(row.evidence) || row.note.trim() === ""))
+    e("manual needs a legacy:<date> code and a note");
   if (row.method === "unverified" && row.checked === "") return errors;
   if (row.method === "physical") {
     if (!chk || !validDate(chk[1]) || !TARGETS.includes(chk[2])) e(`physical rows need checked "YYYY-MM-DD <target> <firmware>", got "${row.checked}"`);
@@ -1282,6 +1284,8 @@ export function runCheck(ctx) {
     if (row.method === "retired" || !ID_RE.test(row.id)) continue;
     const o = occ.get(row.id);
     if (!o) errors.push(err(file, row._line, `${row.id}: registered but no marker in any Markdown file`));
+    else if (row.method === "manual" && !o.some((x) => /\b(?:camera|by eye)\b/i.test(contextOf(ctx.mdFiles[x.file], x.line))))
+      errors.push(err(file, row._line, `${row.id}: manual, but no occurrence says how it was observed ("camera" or "by eye") (${o.map((x) => `${x.file}:${x.line}`).join(", ")})`));
     else if (row.method === "unverified" && !o.some((x) => /not verified/i.test(contextOf(ctx.mdFiles[x.file], x.line))))
       errors.push(err(file, row._line, `${row.id}: unverified, but no occurrence says "not verified" (${o.map((x) => `${x.file}:${x.line}`).join(", ")})`));
   }

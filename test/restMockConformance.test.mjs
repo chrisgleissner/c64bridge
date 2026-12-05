@@ -24,13 +24,8 @@ const fixtures = fs.readdirSync(FIXTURE_DIR)
 // Definitions added after a recording was made, which the device of that recording has not answered yet. Each entry
 // is a case missing from the fixture, with a reason; the coverage test below fails for any other missing case, and for
 // an entry that the fixture has recorded since (review cycle 5, m5).
-const NEW_PROBES = {
-  "configs-wake-on-wifi": "Added after the fixture was recorded (knowledge coverage review H2).",
-  "writemem-cpu-port-visibility": "Added after the fixture was recorded (knowledge coverage review H3).",
-};
 const PALETTE_0 = { "stream-video-palette-0": "Added after the fixture was recorded (#274, REST-138)." };
 const NOT_RECORDED = {
-  "u64-ea0ec543.json": { ...NEW_PROBES, ...PALETTE_0 },
   "u64-ae97834c.json": PALETTE_0,
 };
 

@@ -98,8 +98,10 @@ knowledgeTest(["SWV-017"], "an octave source keeps the ring modulation products 
   // octave source: difference equals the carrier and the sum is its third harmonic
   assert.ok(Math.abs(b5 - b4 - b4) < 1e-9);
   assert.ok(Math.abs((b5 + b4) / b4 - 3) < 1e-9);
-  assert.match(skill, /a B4 carrier with an A#5 source produces an A4 sideband/);
-  assert.match(skill, /an octave \(`\+12`\) source keeps the carrier's harmonics aligned/);
+  const doc = fs.readFileSync(path.join(root, "data/sound/sid-programming-best-practices.md"), "utf8");
+  assert.match(doc, /a B4 carrier and an A#5 source produce an A4 sideband/);
+  assert.match(doc, /An octave source keeps the carrier's harmonics aligned/);
+  assert.match(skill, /read "Pitched Ring Modulation" in `c64:\/\/sound\/sid\/best-practices`/);
   // a wrong sideband claim would be caught: the difference of B4 and A#5 is not G4
   assert.ok(Math.abs(1200 * Math.log2(difference / hz(-2))) > 100);
 });

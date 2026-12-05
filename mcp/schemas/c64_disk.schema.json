@@ -44,7 +44,7 @@
         "string",
         "null"
       ],
-      "description": "Attachment. VICE: readonly, readwrite.",
+      "description": "unlinked: writes not saved; not on VICE.",
       "enum": [
         "readwrite",
         "readonly",

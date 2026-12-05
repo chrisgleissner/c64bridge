@@ -57,7 +57,7 @@ Turbo Control values in the firmware: Off,
 Manual, "U64 Turbo Registers", "TurboEnable Bit" (`software/u64/u64_config.cc:328,390`; the four values were read
 from the Ultimate 64 Elite, firmware reported as 3.15a); on the C64 Ultimate 1.2.1 the third value is `C64U Turbo Registers` (measured 2026-11-20). <!-- A:ULT-023 -->
 `$D031` bit 7 = 1 suppresses badline and sprite
-stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20; c64://ultimate/hardware). <!-- A:ULT-047 -->
+stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, build ea0ec543, 2026-12-05; c64://ultimate/hardware). <!-- A:ULT-047 -->
 
 ## Result block (one `c64_memory` read: address `$C000`, length 3840, `format` hex)
 

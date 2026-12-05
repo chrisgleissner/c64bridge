@@ -80,7 +80,7 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 
 | Address | Use |
 |---|---|
-| `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
+| `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured on an Ultimate 64 Elite (build ea0ec543, 2026-12-05) in `U64 Turbo Registers` mode at `CPU Speed` index 3: a `$D07B` write loads `$03` with `Badline Timing` `Enabled` and `$83` with `Disabled`; a CIA-timed loop at 1 MHz with bit 7 clear ran at 94.6 % of its blanked-screen speed with the screen on and 90.5 % with 8 double-height sprites added, and at 100.0 % in both cases with bit 7 set. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured on the U64 and the C64 Ultimate 1.2.1) | <!-- A:ULT-048 -->
 | `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
 | `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected (`Off` mode, or 1 MHz chosen through the registers), in every mode. With detection disabled it reads `$FF` at every speed. U64: it follows the selected speed, not the running one, so in Manual mode it reads `$01` already during the 1 MHz hold after a reset. C64U 1.2.1: the same rule, measured with the same case. | <!-- A:ULT-186 -->
@@ -104,7 +104,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
 - The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64, 2026-11-20 (C64U figures of that day are not verified): 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the `$D031` write made at 2.546 s after program start (both devices) took effect during the probe that followed it, about 3 ms (U64) and 23 ms (C64U) after the write (derived from the probe length); that probe ended 2.551 s (U64) and 2.571 s (C64U) after program start, and the attempt written about 88 ms earlier still ran at 1 MHz on both (bench of 2026-11-13, c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
-  In these measurements a `$D031` write made after the window took effect once; a write made inside the window is not shown to persist; repeating writes did not shorten the wait, and a program started later than 4.2 s after the last reset saw the speed at once. The window is not specified by any source and can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
+  Measured on an Ultimate 64 Elite (build ea0ec543, 2026-12-05, `U64 Turbo Registers`, one run of each case): in a PRG started by `run_prg`, a single `$D031` write at program start and a write repeated before every speed probe both took effect when the window ended (first fast probe ended 2.61 s after program start in both), so repeating did not shorten the wait; a single write 5.5 s after program start was in effect at the first probe, and so was the write in a program loaded by DMA and started with a typed `RUN` 6 s after a REST `machine:reset`. The window is not specified by any source and can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
 - Measuring the speed: no register reports MHz. Disable interrupts, time a fixed-cycle loop against `$D012` or a CIA2 timer, accept when two consecutive results agree, else rewrite `$D031` and retry a bounded number of times. The benchmark programs (c64://ultimate/bench) do this. <!-- A:ULT-062 -->
 - A program that uses turbo also has a 1 MHz path and prints the setting that enables turbo.
 
@@ -256,7 +256,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   `POST machine:writemem?address=<hex>` with the bytes as body: a start plus length past `$FFFF` gives 400, but a 65,537-byte body at `$0000` returned 200 `0000-FFFF` and dropped the last byte (measured U64). Writes go through the current bank configuration, so `$D020` reaches the VIC while I/O is mapped. <!-- A:ULT-088 -->
 - Route names are matched before percent-decoding: `machine%3Areadmem` and `inf%6F` answer 404. Escapes inside a parameter segment are decoded (`files/%2FTemp:info` = path `/Temp`), and `..` is not normalised (`configs/%2E%2E` = category `..`) (measured U64). <!-- A:ULT-089 -->
   C64 Bridge rejects dot segments before sending. <!-- A:ULT-090 -->
-- `files/{path}:info` with a wildcard returns the first match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST` (measured U64). <!-- A:ULT-091 -->
+- `files/{path}:info` with a wildcard returns one match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST` (measured U64). <!-- A:ULT-091 -->
 - `configs` GET and PUT accept `*` and `?` in category and item, case-insensitive; PUT changes the first match; POST `/v1/configs` takes no wildcards (names still case-insensitive). REST changes live in RAM until `PUT configs:save_to_flash`. <!-- A:ULT-092 -->
 - A `configs` PUT to a category or item that nothing matches answers 404 (`There is no config category that matches '<name>'`, `Item '<name>' not found in this configuration category [<category>].`) and changes nothing. In a URL, `?` is sent as `%3F`; a bare `?` starts the query. <!-- A:ULT-182 -->
 - `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (measured U64). <!-- A:ULT-093 -->
@@ -273,27 +273,27 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 
 ## Case light and keyboard LEDs (C64U) {#leds}
 
-The statements in this section are measured C64U 1.2.1 (camera stills and video, single LEDs) unless a line names the public source; the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
+The single-LED facts in this section were checked manually, with camera stills and video of a C64U 1.2.1 on 2026-11-30; the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
 Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing. <!-- A:ULT-101 -->
 
 | Group | Category | Window | LEDs | Bytes per LED |
 |---|---|---|---|---|
-| Keyboard | `Keyboard Lighting` | `$D300-$D3D4` | 71 (0-70), one per key and five under the space bar | green, red, blue | <!-- A:ULT-102 -->
-| Case light | `LED Strip Settings` | `$D200-$D2FB` | 84 (0-83), three strips | red, green, blue | <!-- A:ULT-103 -->
+| Keyboard | `Keyboard Lighting` | `$D300-$D3D4` | 71 (0-70), one per key and five under the space bar | green, red, blue (camera, C64U 1.2.1, 2026-11-30) | <!-- A:ULT-102 -->
+| Case light | `LED Strip Settings` | `$D200-$D2FB` | 84 (0-83), three strips | red, green, blue (camera, C64U 1.2.1, 2026-11-30) | <!-- A:ULT-103 -->
 
 ### Writing LEDs
 
-1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated. <!-- A:ULT-104 -->
+1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-104 -->
 2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. The read-back switch was measured at `$D200-$D203` and `$D300-$D303` (C64U 1.2.1) with `LedStrip Mode` = `Fixed Color` (case light) and `Rainbow` (keyboard), so it does not need step 1. <!-- A:ULT-105 -->
    Without this write the LED writes have no effect (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-181 -->
    `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1; the reads behave the same on U64 `ea0ec543`). <!-- A:ULT-180 -->
-3. LED n uses 3 bytes at window offset 3n (address column below). <!-- A:ULT-106 -->
-4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last. <!-- A:ULT-107 -->
+3. LED n uses 3 bytes at window offset 3n (address column below; camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-106 -->
+4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-107 -->
 
 The public LED-strip code of the U64 family has four control registers at the end of the window: `$xxFC` map enable (while 1, data writes fill a LED order map), `$xxFD` start offset (the strip shows the data rotated by it), `$xxFE` intensity (the firmware writes the 0-31 setting shifted left by 2, at most `$7C`) and `$xxFF` start. <!-- A:ULT-108 -->
 Its `SID Music` mode leaves a non-zero start offset behind, so a program writes `$00` to `$xxFD` before the latch; on the C64U the steps above worked without it, and whether the C64U controller has the same registers is not verified. <!-- A:ULT-109 -->
 
-Light the `A` key (LED 34) red, from a program and over REST: <!-- A:ULT-110 -->
+Light the `A` key (LED 34) red, from a program and over REST (camera, C64U 1.2.1, 2026-11-30): <!-- A:ULT-110 -->
 
 ```asm
     lda #$11
@@ -311,12 +311,12 @@ Light the `A` key (LED 34) red, from a program and over REST: <!-- A:ULT-110 -->
 
 A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
 Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies. <!-- A:ULT-112 -->
-The colours stay until overwritten, also after the program ends or the C64 resets. <!-- A:ULT-113 -->
+The colours stay until overwritten, also after the program ends or the C64 resets (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-113 -->
 UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 
-### Keyboard: LED to key <!-- A:ULT-115 -->
+### Keyboard: LED to key (camera, C64U 1.2.1, 2026-11-30) <!-- A:ULT-115 -->
 
-The wiring runs along the space bar from right to left (0-4), then through the rows from bottom to top, alternating in direction: 5-20 left to right, 21-36 right to left, 37-52 left to right, 53-69 right to left. Each row includes its function key. <!-- A:ULT-116 -->
+The wiring runs along the space bar from right to left (0-4), then through the rows from bottom to top, alternating in direction: 5-20 left to right, 21-36 right to left, 37-52 left to right, 53-69 right to left. Each row includes its function key (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-116 -->
 
 | LED | Address | Key |
 |---|---|---|
@@ -392,9 +392,9 @@ The wiring runs along the space bar from right to left (0-4), then through the r
 | 69 | `$D3CF` | `← (left arrow)` |
 | 70 | `$D3D2` | no key: back of the case, above the gap between the key block and the function keys |
 
-### Case light: LED to position <!-- A:ULT-117 -->
+### Case light: LED to position (camera, C64U 1.2.1, 2026-11-30) <!-- A:ULT-117 -->
 
-LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, both left to right (the lower strip also lights the table surface). LEDs 60-83 run left to right inside the case under the keys, from the left edge of the key block to its right end, short of the function keys; their light spreads over several keys. Columns of the two front strips are evenly spaced over the case width; the column given for 60-83 is its order, and that strip ends about four columns short of the right end. <!-- A:ULT-118 -->
+LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, both left to right (the lower strip also lights the table surface). LEDs 60-83 run left to right inside the case under the keys, from the left edge of the key block to its right end, short of the function keys; their light spreads over several keys. Columns of the two front strips are evenly spaced over the case width; the column given for 60-83 is its order, and that strip ends about four columns short of the right end (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-118 -->
 
 | Column (left to right) | Lower front edge | Upper front edge | Under the keys |
 |---|---|---|---|
@@ -433,7 +433,7 @@ LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, b
 
 Items in both categories on the C64U 1.2.1: `LedStrip Mode` (`Off`, `Fixed Color`, `SID Music`, `Rainbow`, `Rainbow Sparkle`, `Sparkle` (case light only), `Default`, `Programmatic`), `LedStrip Pattern` (case: `SingleColor`, `Left to Right`, `Right to Left`, `Serpentine`, `Outward`; keyboard: `Single Color`, `Left to Right`, `Right to Left`, `Outward`, `Circular`), `Strip Intensity` 0-31, `Fixed Color` (25 hues `Red` to `White`), `Color tint`, `LedStrip SID Select`, `LedStrip Auto SID Mode`. <!-- A:ULT-119 -->
 The public firmware for the U64 family has one category, `LED Strip Settings`, with the modes `Off`, `Fixed Color`, `SID Music`, `Rainbow` and `Programmatic` and the patterns `SingleColor`, `Left to Right` and `Right to Left`. <!-- A:ULT-120 -->
-Observed on the case light of the C64U: <!-- A:ULT-121 -->
+Observed on the case light by camera on the C64U 1.2.1, 2026-11-30: <!-- A:ULT-121 -->
 
 | Setting | Observation |
 |---|---|
@@ -443,8 +443,8 @@ Observed on the case light of the C64U: <!-- A:ULT-121 -->
 | `Sparkle`, `Rainbow Sparkle` | Amber, or a rainbow, with brief bright spots. |
 | Patterns | A new colour enters at the left, the right or the centre and takes about 1 s to travel. |
 
-Keyboard hazard (one C64U, firmware 1.2.1): after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. Mode changes also had no effect after the machine had been without power for 60 s. What ends this state is not known. <!-- A:ULT-122 -->
-Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours only if the program keeps control until the user restores the lighting. <!-- A:ULT-123 -->
+Keyboard hazard (one C64U, firmware 1.2.1): after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. Mode changes also had no effect after the machine had been without power for 60 s. What ends this state is not known (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-122 -->
+Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours only if the program keeps control until the user restores the lighting (based on the camera observation on C64U 1.2.1, 2026-11-30). <!-- A:ULT-123 -->
 
 ## VICE versus an Ultimate
 
@@ -479,7 +479,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 |---|---|
 | A C64 Ultimate firmware other than 1.2.1 offers a `Turbo Control` label other than `C64U Turbo Registers` | `GET /v1/configs/U64%20Specific%20Settings/Turbo%20Control` on each C64U firmware | <!-- A:ULT-023 -->
 | Elite II and MK1 `Programmatic` LED mapping and byte layout in `$D200-$D2FF` | camera test as in the C64U section on an Elite II and an MK1 | <!-- A:ULT-011 -->
-| What ends the keyboard LED hazard | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal | <!-- A:ULT-122 -->
+| What ends the keyboard LED hazard (camera, C64U 1.2.1, 2026-11-30) | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal | <!-- A:ULT-122 -->
 | `$D2xx`/`$D3xx` behaviour of `Rainbow`, `SID Music` and the sparkle modes on the keyboard (not verified) | camera test on a unit whose keyboard follows the firmware modes | <!-- A:ULT-130 -->
 | Lines per frame in `NTSC`, `PAL-60`, `NTSC-50` and the `/L` modes | read the highest raster line (`$D012` plus `$D011` bit 7) in each `System Mode` | <!-- A:ULT-019 -->
 | Socket SIDs and the cartridge port run at 1 MHz under turbo | time a loop of `sta` to a socket SID window and to `$DE00` at 48/64 MHz | <!-- A:ULT-058 -->
