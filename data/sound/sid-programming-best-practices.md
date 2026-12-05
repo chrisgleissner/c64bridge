@@ -112,6 +112,11 @@ Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
 - GATE must stay on during the entire note duration
 - Turning GATE off too early creates click-like sounds
 
+## Pitched Ring Modulation (bells)
+
+A pitched ring-modulated note needs a modulating (source) oscillator that is harmonic with the played note, usually one octave above. An octave source keeps the carrier's harmonics aligned. An off-key source can create a strong difference tone that overpowers the intended pitch: with a source a major seventh (11 semitones) above, a B4 carrier and an A#5 source produce an A4 sideband. <!-- A:SWV-017 -->
+The source is the preceding voice on the same chip (voice 3 for voice 1), so plan what that voice plays and judge pitch and harmony on the rendered sound and its spectrum. If no voice is free to hold a harmonic source, use a pitched instrument without ring modulation, such as a triangle bell with an octave attack. Keep inharmonic ring settings for deliberately metallic sounds. In SIDWave scores, set the source pitch with `source_note: "+12"` (c64://sound/sidwave/spec, "Sync and ring source").
+
 ## Testing Methodology
 
 This solution was developed through:
