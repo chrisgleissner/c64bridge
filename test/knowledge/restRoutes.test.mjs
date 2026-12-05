@@ -111,10 +111,9 @@ knowledgeTest(["REST-110"], "OpenAPI file and firmware table differ only in the 
   const paramDiffs = [...yaml.keys()].filter((k) => fw.has(k) && names(yaml.get(k)) !== names(fw.get(k))).map((k) => `${k} yaml=${names(yaml.get(k)) || "none"} firmware=${names(fw.get(k)) || "none"}`).sort();
   // Known differences, listed in the audit report: the file describes firmware 3.15-alpha and was written by hand.
   assert.deepEqual(onlyYaml, []);
-  assert.deepEqual(onlyFw, ["GET machine:heap"], "machine:heap is not in the OpenAPI file");
+  assert.deepEqual(onlyFw, []);
   assert.deepEqual(paramDiffs, [
     // the file lists the two- and the three-element PUT form as separate paths that share one route
     "PUT configs: yaml=none firmware=value?",
-    "PUT streams:start yaml=ip! firmware=ip!,palette?",
   ]);
 });

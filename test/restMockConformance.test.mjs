@@ -24,17 +24,16 @@ const fixtures = fs.readdirSync(FIXTURE_DIR)
 // Definitions added after a recording was made, which the device of that recording has not answered yet. Each entry
 // is a case missing from the fixture, with a reason; the coverage test below fails for any other missing case, and for
 // an entry that the fixture has recorded since (review cycle 5, m5).
-const OPENAPI_PENDING = { "openapi-yaml": "Added after this device fixture was recorded; needs a fresh hardware run." };
+const OPENAPI_PENDING = { "openapi-yaml": "Added after the fixture was recorded; that build is no longer on a bench device." };
 const PALETTE_0 = { "stream-video-palette-0": "Added after the fixture was recorded (#274, REST-138)." };
 const NOT_RECORDED = {
   "u64-ae97834c.json": { ...PALETTE_0, ...OPENAPI_PENDING },
-  "u64-ea0ec543.json": OPENAPI_PENDING,
-  "c64u-1.2.1.json": OPENAPI_PENDING,
 };
 
 // Definitions whose recording depends on a program that rest-conformance runs on the 6510 first (runDefinition): the
 // mock runs no 6510 program and has no ROM images, so it cannot give the CPU-side bytes or the ROM bytes at $A000.
 const MOCK_CANNOT_REPLAY = {
+  "openapi-yaml": "The body is the specification each firmware generates for itself; the mock serves a minimal document, which the definition's own check covers.",
   "writemem-cpu-port-visibility": "The parked 6510 program stores its own reads at $CFF0, and REST reads BASIC ROM bytes at $A000; the mock has neither.",
 };
 
