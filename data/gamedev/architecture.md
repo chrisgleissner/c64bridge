@@ -60,7 +60,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 - A bad line stops the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-017 -->
 - Measured on a PAL U64 (3.15a-reported) and C64U 1.2.1 at 1 MHz: 25 bad lines cost 1,081 cycles per frame. That is 43.2 per bad line, above the 43-cycle maximum of one bad line: the figure is a whole-frame throughput difference of a timed loop, and the bench does not separate the extra 6 cycles per frame, so do not use 43.2 as a per-line cost. Eight double-height sprites (42 lines each) cost a further 802 cycles on a blanked screen and 792 with the screen on (bench). <!-- A:GDEV-512 -->
 - With Y scroll 3 (the default) all 25 bad lines lie in lines 51-243, so the 112 PAL lines outside the 200 display lines (312 - 200) have none; other Y scroll values move them (Y scroll 0 puts one on line 48). Sprite DMA still stalls the CPU outside the display lines. <!-- A:GDEV-513 -->
-- Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench); NTSC 15,219 (measured U64 3.15a-reported; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 -->
+- Free CPU cycles per frame at 1 MHz with a text screen and eight double-height sprites: PAL 17,783 (19,656 - 1,081 - 792, bench; not verified); NTSC 15,219 (not verified; the value 15,212 derived from 17,095 - 1,081 - 802 differs by 7 cycles). Budget for NTSC and let PAL idle, or scale movement by frame count. <!-- A:GDEV-514 A:GDEV-789 -->
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
 ### MODERN budget
@@ -151,6 +151,6 @@ Resident engine `$0900-$4FFF`; text and data banks loaded on demand from disk in
 1. Target stated; features detected with a fallback message (MODERN) or absent (AUTHENTIC).
 2. Memory map in one include file, build asserts on overlaps; VIC bank, `$01` play state, vectors and NMI decided.
 3. IRQ list: lines, order, who acknowledges `$D019`, music line, no entry closer than the worst-case handler time; double-buffered hand-over to the main loop.
-4. State machine with init/update/exit; hi-score and settings persistence designed up front (disk file or UCI file write; on a USB drive keep each UCI `WRITE_DATA` to 508 data bytes or fewer, see `c64://ultimate/uci`). <!-- A:UCI-118 -->
+4. State machine with init/update/exit; hi-score and settings persistence designed up front (disk file or UCI file write; on a USB drive keep each UCI `WRITE_DATA` to 508 data bytes or fewer, see `c64://ultimate/uci`; not measured on the U64E2). <!-- A:UCI-118 -->
 5. Frame budget measured on NTSC timing (authentic) or independent of CPU speed (modern); PAL and NTSC both tested (VICE: set the machine model).
 6. Loader/packer plan (single PRG, multipart, cartridge, REU preload), golden checksum per build; logic tested in VICE, then a hardware gate with a captured frame per milestone.

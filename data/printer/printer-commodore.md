@@ -2,7 +2,7 @@
 
 **Device:** `4`  | **Secondary address (sa):** `0`=upper/graphics (default), `7`=lower/upper. <!-- A:PRN-057 -->  
 **Open/Print/Close:** `OPEN ch,4[,sa]` → `PRINT#ch, ...` → `CLOSE ch` (or `CMD ch` to route `PRINT`/`LIST`). <!-- A:PRN-058 -->
-The codes are those handled by the Ultimate printer emulation (an MPS-1230); they follow the MPS-801 manual, and the MPS-803 uses the same set. Rows marked *Ultimate* are not in those manuals. A comparison with the manuals (2026-11-20) is not kept as registered evidence; real printers are not verified.
+The codes are those handled by the Ultimate printer emulation (an MPS-1230); they follow the MPS-801 manual, and the MPS-803 uses the same set. Rows marked *Ultimate* are not in those manuals. That they match the manuals and real printers is not verified.
 
 ## Controls (concise)
 

@@ -3,11 +3,12 @@
 // BASIC keyword/token/abbreviation table, dispatch tables, operator precedence, error texts, routine entry points.
 // The checks are pure functions of the Markdown text so that a negative case can corrupt a row and expect a failure.
 import fs from "node:fs";
+import test from "#test/runner";
 import assert from "#test/assert";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { basicToPrgDetailed } from "../../src/tools/translation/basicTokenizer.js";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
-import { skipOrFail } from "../helpers/knowledgeVice.mjs";
+import { gateRom } from "../helpers/knowledgeVice.mjs";
 
 const facts = JSON.parse(fs.readFileSync(new URL("../fixtures/knowledge/rom-facts.json", import.meta.url), "utf8"));
 const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -486,14 +487,15 @@ knowledgeTest(["BAS-064"], "BASIC V2 has no MID$ assignment statement: MID$ is a
 // Oracle: the BASIC ROM bytes. LNKPRG ($A533-$A55F) never stores to VARTAB ($2D/$2E); CLR ($A65E) copies VARTAB into
 // ARYTAB and STREND; KERNAL LOAD sets VARTAB itself ($E1A5, STX $2D / STY $2E). So an installed program needs VARTAB set.
 knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requires setting VARTAB first, and CLR returns at once when Z=0", async (t) => {
-  const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const doc = read(DOCS.basicRom);
   const row = doc.split(/\r?\n/).find((l) => l.startsWith("| Install tokenized program"));
   assert.ok(/VARTAB/.test(row) && row.indexOf("VARTAB") < row.indexOf("$A533"), "the recipe sets VARTAB before JSR $A533");
   assert.ok(!/VARTAB/.test(row.replace(/set `VARTAB`[^`]*`[^,]*,/, "")) || /does not set `VARTAB`/.test(row));
-  const dir = findRomDir();
-  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
-  const bas = fs.readFileSync(`${dir}/basic-901226-01.bin`), k3rom = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const basicPath = gateRom(t, "C64/basic-901226-01.bin");
+  if (!basicPath) return;
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const bas = fs.readFileSync(basicPath), k3rom = fs.readFileSync(kernalPath);
   const lnk = [...bas.subarray(0xa533 - 0xa000, 0xa560 - 0xa000)];
   for (let i = 0; i < lnk.length - 1; i++) assert.ok(!([0x85, 0x86, 0x84].includes(lnk[i]) && (lnk[i + 1] === 0x2d || lnk[i + 1] === 0x2e)), `LNKPRG stores to VARTAB at +${i}`);
   assert.equal(lnk[lnk.length - 1], 0x60, "LNKPRG ends with RTS at $A55F");
@@ -519,11 +521,12 @@ knowledgeTest(["BAS-067"], "installing a tokenized program by LNKPRG + CLR requi
 // KERNAL-03 UDTIM advances the clock exactly once per TI read after T0. Execute the documented
 // wait on the BASIC ROM with a fresh workspace for every scenario, without a host clock or VICE.
 knowledgeTest(["BAS-071"], "BASIC pacing waits for two KERNAL jiffies, including across midnight", async (t) => {
-  const { findRomDir } = await import("../../scripts/knowledge.mjs");
-  const dir = findRomDir();
-  if (!dir) return skipOrFail(t, "the BASIC and KERNAL ROM images are not installed");
-  const bas = fs.readFileSync(`${dir}/basic-901226-01.bin`);
-  const kernal = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const basicPath = gateRom(t, "C64/basic-901226-01.bin");
+  if (!basicPath) return;
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const bas = fs.readFileSync(basicPath);
+  const kernal = fs.readFileSync(kernalPath);
   const spec = read(DOCS.basicSpec);
   const blocking = spec.split("### 11.9 ")[1].split("```")[1].split("\n").filter((line) => /^(10|4[0-9]) /.test(line));
   const gate = spec.split("### 11.4 ")[1].split("```")[1].replace(/^basic\n/, "").trim().split("\n").map((line, i) => `${40 + i} ${line.trim()}`);
@@ -574,13 +577,12 @@ knowledgeTest(["BAS-071"], "BASIC pacing waits for two KERNAL jiffies, including
 
 // Oracle: KERNAL-03 CLALL at $F32F: it zeroes the open-file count ($98) and resets the channels; it never reaches CLOSE ($F642).
 knowledgeTest(["BAS-072"], "CLR forgets open files without closing them (CLALL ROM bytes)", async (t) => {
-  const { findRomDir } = await import("../../scripts/knowledge.mjs");
   const spec = read(DOCS.basicSpec);
   const line = spec.split(/\r?\n/).find((l) => l.includes("A:BAS-072")) ?? "";
   assert.ok(/forgets all open files without closing them/.test(line) && !/, closes files/.test(line), "the CLR sentence says CLR does not close files");
-  const dir = findRomDir();
-  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
-  const k3 = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const k3 = fs.readFileSync(kernalPath);
   const clall = [...k3.subarray(0xf32f - 0xe000, 0xf32f - 0xe000 + 27)];
   assert.deepEqual(clall, [0xa9, 0x00, 0x85, 0x98, 0xa2, 0x03, 0xe4, 0x9a, 0xb0, 0x03, 0x20, 0xfe, 0xed, 0xe4, 0x99, 0xb0, 0x03, 0x20, 0xef, 0xed, 0x86, 0x9a, 0xa9, 0x00, 0x85, 0x99, 0x60]);
   // no JSR to CLOSE ($F642) or to UNLISTEN/UNTALK of a file inside CLALL; only the channel UNLISTEN/UNTALK ($EDFE, $EDEF) of CLRCHN
@@ -613,14 +615,22 @@ export function checkIoWrapperRows(text, rom) {
   }
   return problems;
 }
-knowledgeTest(["BAS-058"], "basic/rom-routines.md describes $E0F9 as the KERNAL-error handler and lists the five I/O wrappers", async () => {
-  const { findRomDir } = await import("../../scripts/knowledge.mjs");
+// The wording needs no ROM, so it is checked in every run; only the comparison with the ROM bytes is behind the ROM gate.
+test("basic/rom-routines.md describes $E0F9 as the KERNAL-error handler and lists the five I/O wrappers (wording)", () => {
   const doc = read(DOCS.basicRom);
-  const dir = findRomDir();
-  const rom = dir ? fs.readFileSync(`${dir}/kernal-901227-03.bin`) : null;
-  assert.deepEqual(checkIoWrapperRows(doc, rom), []);
+  assert.deepEqual(checkIoWrapperRows(doc), []);
   const broken = doc.replace("| `$E0F9` | 57593 | BASIC KERNAL-error handler", "| `$E0F9` | 57593 | BASIC/KERNAL I/O bridge");
-  assert.ok(checkIoWrapperRows(broken, rom).length > 0, "the old bridge wording must fail");
+  assert.ok(checkIoWrapperRows(broken).length > 0, "the old bridge wording must fail");
+});
+knowledgeTest(["BAS-058"], "the $E0F9 handler and the five I/O wrappers of basic/rom-routines.md match the KERNAL ROM bytes", (t) => {
+  const kernalPath = gateRom(t);
+  if (!kernalPath) return;
+  const rom = fs.readFileSync(kernalPath);
+  assert.deepEqual(checkIoWrapperRows(read(DOCS.basicRom), rom), []);
+  // A wrong byte at $E0F9 fails.
+  const wrong = Buffer.from(rom);
+  wrong[0xe0f9 - 0xe000] = 0xea;
+  assert.ok(checkIoWrapperRows(read(DOCS.basicRom), wrong).length > 0, "a changed ROM byte must fail");
 });
 
 // ---------------- Variable names that contain keywords (BAS-011) ----------------
@@ -672,10 +682,9 @@ export function checkKeywordNames(pitfalls, spec, rom) {
   return problems;
 }
 knowledgeTest(["BAS-011"], "names that contain a keyword are tokenized at the keyword; LET, REM and DATA run silently, PRINT too; END, NEW and RUN fail", async (t) => {
-  const { findRomDir } = await import("../../scripts/knowledge.mjs");
-  const dir = findRomDir();
-  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
-  const rom = fs.readFileSync(`${dir}/basic-901226-01.bin`);
+  const basicPath = gateRom(t, "C64/basic-901226-01.bin");
+  if (!basicPath) return;
+  const rom = fs.readFileSync(basicPath);
   const pitfalls = read(DOCS.pitfalls), spec = read(DOCS.basicSpec);
   assert.deepEqual(checkKeywordNames(pitfalls, spec, rom), []);
   assert.deepEqual(crunchName("REMAINING"), ["REM", "raw:AINING"]);
@@ -709,10 +718,9 @@ export function checkOpenAbsentDevice(text, kernal, basic) {
   return problems;
 }
 knowledgeTest(["BAS-068"], "OPEN with a file name on an absent serial device ends the program; OPEN without a name never touches the bus (ROM bytes)", async (t) => {
-  const { findRomDir } = await import("../../scripts/knowledge.mjs");
-  const dir = findRomDir();
-  if (!dir) return skipOrFail(t, "the ROM images are not installed (node scripts/fetch-vice-roms.mjs)");
-  const kernal = fs.readFileSync(`${dir}/kernal-901227-03.bin`);
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const kernal = fs.readFileSync(kernalPath);
   const basic = kernal; // $E000-$FFFF holds BASIC OPEN ($E1BE) and the KERNAL
   const text = read(DOCS.pitfalls);
   assert.deepEqual(checkOpenAbsentDevice(text, kernal, basic), []);

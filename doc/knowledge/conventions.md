@@ -127,6 +127,10 @@ statement recognisable:
 | Firmware defect | "firmware <x> ...", with the affected versions known so far |
 | Restriction | scope, cause (hardware, firmware, renderer, tool) and evidence |
 
+Whether a record of a measurement exists belongs in the registry row, not in
+the served text: `knowledge:check` refuses remarks such as "no retained record"
+in Markdown under `data/`, the README and the skills.
+
 Support status words: **supported**, **not supported** (absent by design),
 **optional** (needs extra hardware), **depends on <setting>**, **not
 verified**, **not applicable**. Do not write "always", "never", "all" or
@@ -175,6 +179,26 @@ sources. In CI such a fixture is a recorded oracle that nothing re-derives,
 unlike `rom-facts.json`, which CI re-derives from the ROM images.
 
 ## 6. Physical verification
+
+New and updated physical evidence must cite a passing ledger row and its
+matching `hil:knowledge/` case, for each target (each of the six for `any`):
+a ledger row of another device or of VICE does not cover a target. A device
+that was not measured is not a target, and the text says that it was not
+measured. The open entries in
+[physical-evidence-backlog.tsv](physical-evidence-backlog.tsv) temporarily
+preserve existing registry rows that need new measurements. `knowledge:check`
+reads commit `f0904457` (release 1.7.0) with git, so a clone needs the full
+history: a backlog ID must be a physical row of that commit whose evidence has
+no `ledger:` code, and the row's targets, evidence and checked fields and its
+marked statements must be those of that commit. A statement is the marked
+line with the unmarked lines of its paragraph or list item above it, or, for
+a marker on a heading, the heading and the block below it. The only change
+allowed is the removal of a remark about a missing record (such as "no
+retained record"), together with the parenthesis, `;` clause or sentence that
+holds it. Any other change needs a passing ledger row, or the method
+`unverified`. Remove the entry when the row gains qualifying evidence or is
+retired.
+Historical benchmark files can preserve the original figures and methods.
 
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
 `npm run hil:knowledge -- --target u64|c64u|u2|vice --host <address> [--case <name>]`. The

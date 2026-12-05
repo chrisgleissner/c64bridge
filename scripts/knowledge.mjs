@@ -757,6 +757,138 @@ export function legacyCitationProblem(lrow, id, ctx) {
   return "";
 }
 
+/**
+ * The statement of each marker in the active Markdown (#272): the marked line and the unmarked lines of its paragraph or
+ * list item above and below it (up to a blank line, a heading, a table row, a line with a marker of its own, or the line
+ * that starts the list item; below, the next list item); for a marker on a heading, the heading and the block below it up to the next blank line. Comments
+ * are removed and each line is trimmed at its end.
+ */
+export function markedStatements(mdFiles, paths) {
+  const out = new Map();
+  const clean = (l) => l.replace(/<!--[\s\S]*?-->/g, "").trimEnd();
+  for (const p of paths) {
+    const lines = mdFiles[p].split(/\r?\n/);
+    const marked = new Set(scanMarkdown(mdFiles[p]).markers.map((m) => m.line - 1));
+    for (const m of scanMarkdown(mdFiles[p]).markers) {
+      const i = m.line - 1;
+      const block = [clean(lines[i])];
+      if (/^#{1,6}\s/.test(lines[i])) {
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim() === "") j++;
+        for (; j < lines.length && lines[j].trim() !== ""; j++) block.push(clean(lines[j]));
+      } else if (!/^\s*\|/.test(lines[i])) {
+        for (let j = i - 1; j >= 0; j--) {
+          const l = lines[j];
+          if (l.trim() === "" || /^#{1,6}\s/.test(l) || /^\s*\|/.test(l) || marked.has(j)) break;
+          block.unshift(clean(l));
+          if (/^\s*(?:[-*+]|\d+\.)\s/.test(l)) break;
+        }
+        // and the unmarked lines below it, up to a blank line, a heading, a table row, a marked line or the next list item
+        for (let j = i + 1; j < lines.length; j++) {
+          const l = lines[j];
+          if (l.trim() === "" || /^#{1,6}\s/.test(l) || /^\s*\|/.test(l) || marked.has(j) || /^\s*(?:[-*+]|\d+\.)\s/.test(l)) break;
+          block.push(clean(l));
+        }
+      }
+      (out.get(m.id) ?? out.set(m.id, []).get(m.id)).push(block.join("\n").trim());
+    }
+  }
+  return out;
+}
+
+/** The commit that fixes the physical evidence backlog (#272): release 1.7.0. */
+export const PHYSICAL_BASELINE_COMMIT = "f0904457";
+
+/**
+ * The physical rows of PHYSICAL_BASELINE_COMMIT whose evidence has no ledger: code, with their targets, evidence and checked
+ * fields and their marked statements at that commit: { ids: Map(id -> { row, statements }) }, or { error } when git cannot
+ * read the commit (a shallow clone).
+ */
+export function physicalBaseline(rev = PHYSICAL_BASELINE_COMMIT, cwd = REPO) {
+  const run = (args, input) => execFileSync("git", args, { cwd, input, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"] });
+  try {
+    const files = run(["ls-tree", "-r", "--name-only", rev]).toString("utf8").split("\n").filter(Boolean);
+    // One git cat-file --batch reads every file: header "<sha> blob <size>", the content and a newline.
+    const read = (paths) => {
+      const out = run(["cat-file", "--batch"], paths.map((f) => `${rev}:${f}\n`).join(""));
+      const texts = {};
+      let at = 0;
+      for (const f of paths) {
+        const nl = out.indexOf(10, at);
+        const head = out.subarray(at, nl).toString("utf8");
+        const m = / blob (\d+)$/.exec(head);
+        if (!m) throw new Error(`git cat-file: ${head}`);
+        texts[f] = out.subarray(nl + 1, nl + 1 + Number(m[1])).toString("utf8");
+        at = nl + 1 + Number(m[1]) + 1;
+      }
+      return texts;
+    };
+    const tsv = files.filter((x) => x.startsWith("doc/knowledge/assertions/") && x.endsWith(".tsv"));
+    const inventory = "doc/knowledge/inventory.tsv";
+    const meta = read([...tsv, inventory]);
+    const ids = new Map();
+    for (const f of tsv) {
+      for (const r of parseTsv(meta[f]).rows) {
+        if (r.method === "physical" && !/\bledger:/.test(r.evidence ?? "")) ids.set(r.id, { row: { targets: r.targets, evidence: r.evidence, checked: r.checked }, statements: [] });
+      }
+    }
+    const historical = new Set(parseTsv(meta[inventory]).rows.filter((r) => r.disposition === "historical").map((r) => r.path));
+    const md = read(files.filter((x) => x.endsWith(".md") && !historical.has(x)));
+    for (const [id, st] of markedStatements(md, Object.keys(md).sort())) if (ids.has(id)) ids.get(id).statements = st;
+    return { ids };
+  } catch (e) {
+    return { error: String(e?.stderr || e?.message || e).trim().split("\n")[0] };
+  }
+}
+
+const collapse = (t) => t.replace(/\s+/g, " ").trim();
+/**
+ * Words that limit a claim: device and model names, a firmware version, a date, a video standard, a clock, a count of runs
+ * and "only", "not measured", "not verified". A remark removal that would also remove one of them widens the claim (#272).
+ */
+export const SCOPE_TERM = /\b(?:Ultimate|Elite|U64|U2|U2\+L?|C64U|C64|C128|VICE|x64sc|1541|1571|1581|SuperCPU|stock|firmware|core|FPGA|PAL|NTSC|MHz|once|twice|only|not measured|not verified|unverified|measured|checked|tested)\b|\b\d{4}-\d{2}-\d{2}\b|\b\d+\.\d+[a-z]?\b|\b[0-9a-f]{7,40}\b/i;
+/**
+ * Forms of a statement with remarks about a missing record removed: a parenthesis, a ;-clause, a ,-clause to the end of the
+ * sentence or a sentence that holds one. A unit is removed only when nothing in it but the remark limits the claim
+ * (SCOPE_TERM), so a removal cannot drop a device, a firmware, a date or a "not measured".
+ */
+export function remarkRemovals(text) {
+  const R = PROVENANCE_REMARK.source;
+  const NP = String.raw`(?:[^;|()\n]|\([^()\n]*\))*?`;
+  const safe = (unit) => !SCOPE_TERM.test(unit.replace(new RegExp(R, "gi"), " "));
+  const drop = (re) => (t) => t.replace(re, (unit) => (safe(unit) ? "" : unit));
+  const units = [
+    drop(new RegExp(String.raw`\s*\((?:[^()]|\([^()]*\))*?(?:${R})(?:[^()]|\([^()]*\))*\)`, "gi")),
+    drop(new RegExp(String.raw`\s*;${NP}(?:${R})${NP}(?=\.?\s*(?:[;|)]|$))`, "gim")),
+    drop(new RegExp(String.raw`,[^,;.!?()|\n]*?(?:${R})[^,;.!?()|\n]*(?=[.!?;)|]|$)`, "gim")),
+    (t) => t.split(/(?<=[.!?])[ \t]+(?=[A-Z`$(\[])/).filter((x) => !(PROVENANCE_REMARK.test(x) && safe(x))).join(" "),
+    // The remark phrase alone, with its verb, a separator before it and a following "and" before a verb; then an
+    // empty parenthesis.
+    (t) => t.replace(new RegExp(String.raw`\s*[,;:]?\s*(?:\b(?:has|have|had|is|are|was|were)\s+)?(?:${R})(?:\s+and(?=\s+(?:is|are|was|were)\b))?`, "gi"), "").replace(/\s*\(\s*[;,]?\s*\)/g, "").replace(/\(\s*[;,]?\s*/g, "("),
+  ];
+  const out = new Set();
+  const orders = (ks) => (ks.length < 2 ? [ks] : ks.flatMap((k, i) => orders([...ks.slice(0, i), ...ks.slice(i + 1)]).map((o) => [k, ...o])));
+  for (const order of orders(units.map((_, k) => k))) {
+    let t = text;
+    for (const k of order) { t = units[k](t); out.add(collapse(t)); }
+  }
+  return out;
+}
+
+/** Whether a backlogged row is as it was at the baseline, except for removed remarks about a missing record. */
+export function backlogRowUnchanged(row, base, statements) {
+  if (row.targets !== base.row.targets || row.evidence !== base.row.evidence || row.checked !== base.row.checked) return false;
+  if (statements.length !== base.statements.length) return false;
+  const left = [...base.statements];
+  for (const st of statements) {
+    const now = collapse(st);
+    const k = left.findIndex((b) => collapse(b) === now || remarkRemovals(b).has(now));
+    if (k < 0) return false;
+    left.splice(k, 1);
+  }
+  return true;
+}
+
 export function checkRegistryRow(row, file, ctx) {
   const errors = [];
   const e = (m) => errors.push(err(file, row._line, `${row.id || "(no id)"}: ${m}`));
@@ -806,6 +938,25 @@ export function checkRegistryRow(row, file, ctx) {
     if (c.startsWith("hil:") && ctx.hilCaseAssertions) {
       const name = c.slice(4).replace(/^knowledge\//, "");
       if (!(ctx.hilCaseAssertions.get(name) ?? []).includes(row.id)) e(`evidence "${c}": case ${name} does not list ${row.id} in its assertions`);
+    }
+  }
+  if (row.method === "physical" && ctx.physicalEvidenceBacklog) {
+    const passing = codes.filter((c) => c.startsWith("ledger:")).map((c) => ctx.ledgerByTs?.get(c.slice(7)))
+      .filter((observation) => observation && codes.includes(observation.case) && !ledgerCitationProblem(observation, row.id, ctx));
+    const checked = passing.length > 0;
+    if (checked) {
+      // B2 (#272): each target is measured by a cited passing ledger row of that target; a row of another device or of
+      // VICE does not cover it. Narrow the targets to the measured ones and say in the text which device was not measured.
+      const measured = new Set(passing.map(ledgerTarget));
+      const wanted = [...new Set(targets.flatMap((t) => (t === "any" ? ANY_TARGETS : [t])))];
+      for (const t of wanted) if (!measured.has(t)) e(`no cited passing ledger row of ${t}; narrow targets to the measured devices (${[...measured].sort().join(", ")}) and say in the text that ${t} was not measured`);
+    }
+    if (!checked) {
+      const base = ctx.physicalBaseline?.ids?.get(row.id);
+      // Without the reference commit (a shallow clone) a backlogged row cannot be compared; runCheck reports that once.
+      if (ctx.physicalEvidenceBacklog.has(row.id) && ctx.physicalBaseline?.error) ctx.remainingPhysicalBacklog?.delete(row.id);
+      else if (ctx.physicalEvidenceBacklog.has(row.id) && base && backlogRowUnchanged(row, base, ctx.statementsById?.get(row.id) ?? [])) ctx.remainingPhysicalBacklog?.delete(row.id);
+      else e("a physical row needs a passing ledger citation and its matching knowledge case");
     }
   }
   // Review cycle 7, finding 7: a cited vice row is evidence of the VICE release that sources.md registers only when its
@@ -1003,11 +1154,22 @@ export function hasDatingLine(text) {
  *        ledgerTs: Set, hilCases: Set, testFiles: {path: text}, servedUris: Set, fileExists(path) }
  * Returns { errors: [{file,line,message}], model } where model feeds status and trace.
  */
+/** Provenance remarks about a missing record of a measurement (#272), which served Markdown must not carry. */
+export const PROVENANCE_REMARK = /\b(?:no retained (?:record|raw data)|without a retained record|no raw data (?:retained|kept)|raw data (?:was|were) not (?:kept|retained)|not kept as registered evidence|method not kept|not registered(?: for (?:that|this) (?:target|device))?|\bregistered:|\bregistered for the\b|, legacy\b)/i;
+/** The served Markdown that must carry no provenance remark: data/, the README and the skills. */
+const servedProse = (p) => p.startsWith("data/") || p === "README.md" || /^\.github\/skills\//.test(p);
+
 export function runCheck(ctx) {
   const errors = [];
   const sources = parseSources(ctx.sourcesText ?? "");
   const ledgerByTs = ctx.ledgerRows ? new Map(ctx.ledgerRows.map((r) => [r.ts, r])) : undefined;
-  const full = { ...ctx, sources, ledgerByTs };
+  const remainingPhysicalBacklog = new Set(ctx.physicalEvidenceBacklog?.keys());
+  const full = { ...ctx, sources, ledgerByTs, remainingPhysicalBacklog };
+  if (ctx.physicalEvidenceBacklog) {
+    const invRows = ctx.inventory ? parseTsv(ctx.inventory.text).rows : [];
+    const historical = new Set(invRows.filter((r) => r.disposition === "historical").map((r) => r.path));
+    full.statementsById = markedStatements(ctx.mdFiles, Object.keys(ctx.mdFiles).filter((p) => !historical.has(p)).sort());
+  }
   for (const m of ctx.gitErrors ?? []) errors.push(err("evidence/ledger.jsonl", 1, m));
   for (const p of ctx.untrackedMd ?? []) errors.push(err(p, 1, "not tracked by git, so CI does not check it; git add it (and list it in the inventory) or remove it"));
   const inv = ctx.inventory ? parseTsv(ctx.inventory.text) : { header: [], rows: [] };
@@ -1082,6 +1244,14 @@ export function runCheck(ctx) {
       rows.push({ file: f.path, row: r });
       errors.push(...checkRegistryRow(r, f.path, full));
     }
+  }
+  if (ctx.physicalEvidenceBacklog && ctx.physicalBaseline) {
+    const where = "doc/knowledge/physical-evidence-backlog.tsv";
+    if (ctx.physicalBaseline.error) errors.push(err(where, 1, `cannot read the reference commit ${PHYSICAL_BASELINE_COMMIT} (${ctx.physicalBaseline.error}); the backlog is checked against it, so fetch the full history (git fetch --unshallow, or actions/checkout with fetch-depth: 0)`));
+    else for (const id of ctx.physicalEvidenceBacklog) if (!ctx.physicalBaseline.ids.has(id)) errors.push(err(where, 1, `${id} was not a physical row without ledger evidence at ${PHYSICAL_BASELINE_COMMIT}; the backlog may only lose IDs, so a new physical row needs a passing ledger row`));
+  }
+  for (const id of remainingPhysicalBacklog) {
+    errors.push(err("doc/knowledge/physical-evidence-backlog.tsv", 1, `${id}: remove the stale physical evidence exception`));
   }
   // calc: inputs resolve against the registry; a retired or unverified input cannot support a derived value.
   for (const { file, row } of rows) {
@@ -1163,6 +1333,16 @@ export function runCheck(ctx) {
   if (ctx.rag) errors.push(...checkRagIndex({ files: Object.keys(ctx.mdFiles), ...ctx.rag }));
   if (ctx.readSource) errors.push(...checkSourceRanges(rows, ctx.readSource));
   if (ctx.gitContains) errors.push(...checkGitCodes(rows, ctx.gitContains));
+
+  // #272: served text gives the fact, the device and the firmware; whether a record of a measurement exists belongs in the
+  // registry row, not in the served Markdown under data/, the README or the skills.
+  for (const p of active) {
+    if (!servedProse(p)) continue;
+    ctx.mdFiles[p].split("\n").forEach((l, i) => {
+      const m = PROVENANCE_REMARK.exec(l);
+      if (m) errors.push(err(p, i + 1, `provenance remark "${m[0]}" in served text; keep the evidence details in the registry row and state the fact, the device and the firmware`));
+    });
+  }
 
   // served Markdown: resource URIs and relative links
   const known = [...ctx.servedUris];
@@ -1783,6 +1963,8 @@ export async function loadContext({ withUris = true, withRag = true } = {}) {
     inventory: fs.existsSync(path.join(REPO, "doc/knowledge/inventory.tsv")) ? { path: "doc/knowledge/inventory.tsv", text: rd("doc/knowledge/inventory.tsv") } : null,
     registry: walk(regDir).filter((p) => p.endsWith(".tsv")).sort().map((p) => ({ path: p, text: rd(p) })),
     sourcesText: rd("doc/knowledge/sources.md"),
+    physicalEvidenceBacklog: new Set(parseTsv(rd("doc/knowledge/physical-evidence-backlog.tsv")).rows.map(({ id }) => id)),
+    physicalBaseline: physicalBaseline(),
     ledgerRows, ledgerTs: new Set(ledgerRows.map((r) => r.ts)), missingBlobs, ledgerCode, gitErrors, deviceRecords: benchRecords(), hilCaseBlobs: headCaseBlobs(),
     hilCases: new Set(walk("scripts/hil/knowledge/cases").map((p) => path.basename(p).replace(/\.[^.]+$/, ""))),
     hilCaseAssertions: new Map(walk("scripts/hil/knowledge/cases").filter((p) => p.endsWith(".mjs")).map((p) => [path.basename(p, ".mjs"), caseAssertionIds(rd(p))])),

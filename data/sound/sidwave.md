@@ -434,7 +434,7 @@ temporarily write their raw four-bit values to the volume register on their SID.
 
 ### Playback setup
 
-**c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset when BASIC is idle at `READY.` the SIDWave player owns the IRQ and the keyboard queue is idle, or an unmanaged SIDWAVE IRQ stub of an earlier player is installed with the default NMI vector `$FE47` and the keyboard queue is idle. <!-- A:SWV-261 -->
+**c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset in three cases: BASIC is idle at `READY.`; the SIDWave player owns the IRQ and the keyboard queue is idle; or an unmanaged SIDWave IRQ stub is installed, the NMI vector is `$FE47`, and the keyboard queue is idle. <!-- A:SWV-261 -->
 After an explicit `pause` they always use the normal PRG runner. <!-- A:SWV-261 -->
 The server detaches the previous player, clears the SID registers, DMA-writes the PRG body, and queues a BASIC `SYS` command. <!-- A:SWV-262 -->
 Other machine states use the normal PRG runner. <!-- A:SWV-263 -->

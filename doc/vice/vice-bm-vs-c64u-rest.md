@@ -38,10 +38,10 @@ Legend: 🟢 green light (full support or best option), 🟡 amber light (partia
 
 | Capability | VICE Binary Monitor | Ultimate REST API | Notes |
 | --- | --- | --- | --- |
-| Exit monitor | 🟢 `0xAA` Exit — releases control back to emulator loop. | 🟡 Not required. | Only `machine:pause` holds the CPU until `machine:resume`; every `readmem`/`writemem` request stalls it for the DMA (c64://ultimate/hardware). | <!-- A:MON-113 A:VICE-015 A:ULT-183 -->
+| Exit monitor | 🟢 `0xAA` Exit — releases control back to emulator loop. | 🟡 Not required. | Only `machine:pause` holds the CPU until `machine:resume` (measured on the C64U and the U64, not on the U2 or the U64E2); every `readmem`/`writemem` request stalls it for the DMA (c64://ultimate/hardware). | <!-- A:MON-113 A:VICE-015 A:ULT-183 -->
 | Quit emulator/device | 🟡 `0xBB` Quit — terminates VICE. | 🟡 `PUT /v1/machine:poweroff` (Ultimate 64 family only), `PUT /v1/machine:reboot`. | Monitor quit terminates VICE. REST poweroff turns an Ultimate 64 off and cannot turn it on again; a cartridge answers `501`. REST reboot restarts the C64. | <!-- A:MON-114 A:VICE-016 -->
 | Reset | 🟢 `0xCC` Reset — `[reset_type]` (1 power cycle, 8–11 drive IDs; any other value a soft reset). | 🟢 `PUT /v1/machine:reset` (system), `PUT /v1/drives/{drive}:reset` (per-drive). | Monitor supports fine-grained drive resets via type codes; REST splits drive resets per endpoint. | <!-- A:MON-116 A:MON-117 A:VICE-017 -->
-| Pause/resume | 🟡 Resume controlled by exiting monitor; stop state signaled with `0x62/0x63`. | 🟢 `PUT /v1/machine:pause` / `PUT /v1/machine:resume`. | REST offers explicit pause control without entering a monitor. | <!-- A:MON-025 A:VICE-015 -->
+| Pause/resume | 🟡 Resume controlled by exiting monitor; stop state signaled with `0x62/0x63`. | 🟢 `PUT /v1/machine:pause` / `PUT /v1/machine:resume`. | REST offers explicit pause control without entering a monitor (measured on the C64U and the U64, not on the U2 or the U64E2). | <!-- A:MON-025 A:VICE-015 -->
 | Autostart/run program | 🟡 `0xDD` Autostart — `[run_flag,file_index,name_len,name_bytes]`. | 🟢 `PUT/POST /v1/runners:run_prg` (DMA load + run) or `...:load_prg` (load only). | Monitor autostart exits the monitor after queuing the autostart; the REST runners take the machine over, so whatever it was running stops. | <!-- A:MON-118 A:MON-021 A:VICE-018 -->
 
 ## Snapshots, Display, and Peripherals
