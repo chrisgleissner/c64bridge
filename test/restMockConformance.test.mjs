@@ -32,7 +32,6 @@ const PALETTE_0 = { "stream-video-palette-0": "Added after the fixture was recor
 const NOT_RECORDED = {
   "u64-ea0ec543.json": { ...NEW_PROBES, ...PALETTE_0 },
   "u64-ae97834c.json": PALETTE_0,
-  "c64u-1.2.1.json": PALETTE_0,
 };
 
 // Definitions whose recording depends on a program that rest-conformance runs on the 6510 first (runDefinition): the
