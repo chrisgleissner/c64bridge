@@ -83,6 +83,17 @@ export function relSpread(p) {
   const t = p.interference ? p.ticks.slice(1) : p.ticks;
   return (Math.max(...t) - Math.min(...t)) / Math.min(...t);
 }
+/**
+ * Agreement of a served REU rate (B/us) with the rates of the repetitions of a new run: the median of three
+ * repetitions lies within their range, and the rate also has an offset per run. The three repetitions of one run agree
+ * within 0.3 percent, but the same device and firmware gave 3.57 on 2026-11-13 and 3.54-3.55 on 2026-12-05 (fetch,
+ * index 15, bit 7 set), and 4.44-4.52 against 4.53 (stash, index 9): runs differ by up to 0.6 percent. One percent of
+ * the rate plus one printed unit (0.01) covers that; the findings of the text (one decimal, 2 to 6 percent) are coarser.
+ */
+export function reuAgrees(served, rates) {
+  const m = median(rates);
+  return Math.abs(served - m) <= Math.max(Math.max(...rates) - Math.min(...rates), 0.01 * m) + 0.01;
+}
 const near = (served, measured, rel, unit) => Math.abs(served - measured) <= Math.abs(measured) * rel + unit;
 
 /** Rows of the markdown table that follows `heading` (a line starting with it) in `text`, as arrays of cells. */
@@ -220,10 +231,9 @@ export function turboBenchFailures(res, summary) {
     const idx = Number(row[0]);
     const pts = (cond) => reu.points.filter((p) => p.idx === idx && p.cond === cond);
     [["screen blank", "stashBperTick"], ["screen blank", "fetchBperTick"], ["screen on", "stashBperTick"], ["screen on", "fetchBperTick"]].forEach(([cond, key], k) => {
-      // The median of three repetitions lies within their range: a served value agrees within that range plus one unit.
       const v = pts(cond).map((p) => p[key] * PHI2_MHZ);
       const m = median(v);
-      if (!(Math.abs(Number(row[2 + k]) - m) <= Math.max(...v) - Math.min(...v) + 0.01)) fail("ULT-162", `index ${idx} ${cond} ${key}: served ${row[2 + k]}, measured ${m.toFixed(2)} (${v.map((x) => x.toFixed(2)).join(" ")})`);
+      if (!reuAgrees(Number(row[2 + k]), v)) fail("ULT-162", `index ${idx} ${cond} ${key}: served ${row[2 + k]}, measured ${m.toFixed(2)} (${v.map((x) => x.toFixed(2)).join(" ")})`);
     });
     for (const [k, key] of [[6, "stash 1B"], [7, "fetch 1B"]]) {
       const v = pts("screen blank").map((p) => p.ticks[key]);
@@ -250,7 +260,7 @@ export function turboBenchFailures(res, summary) {
       const [s, fch] = row[5].split("/").map((x) => Number(x.trim()));
       for (const [served, key] of [[s, "stashBperTick"], [fch, "fetchBperTick"]]) {
         const v = r.points.filter((p) => p.idx === idx && p.cond === "screen blank").map((p) => p[key] * PHI2_MHZ);
-        if (!v.length || !(Math.abs(served - median(v)) <= Math.max(...v) - Math.min(...v) + 0.01)) fail("ULT-163", `${row[0]} index ${idx} ${key}: served ${served}, measured ${v.map((x) => x.toFixed(2)).join(" ")}`);
+        if (!v.length || !reuAgrees(served, v)) fail("ULT-163", `${row[0]} index ${idx} ${key}: served ${served}, measured ${v.map((x) => x.toFixed(2)).join(" ")}`);
       }
     }
   }
