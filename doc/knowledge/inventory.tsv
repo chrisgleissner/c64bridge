@@ -160,3 +160,4 @@ video/README.md	video	no	rules	overview of the active showcase video generator; 
 video/SCRIPT.md	video	no	rules	tool calls of the active showcase video shots; no device facts asserted
 video/SPEC.md	video	no	rules	specification of the showcase video generator (active); no device facts asserted
 video/web/components/README.md	video	no	rules	renderer components of the active showcase video generator; no device facts asserted
+doc/c64u/served/README.md	user-doc	packaged	audited	Snapshot provenance and comparison.
