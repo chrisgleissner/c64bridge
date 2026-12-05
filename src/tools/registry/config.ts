@@ -137,7 +137,7 @@ const configOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "get",
       ensureDescriptor(developerDescriptorIndex, "config_get").inputSchema,
-      { description: "Read a configuration category or specific item." },
+      { description: "Read a category or item (Ultimate: choices)." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(developerModule, "config_get", rawArgs, ctx),
   },
