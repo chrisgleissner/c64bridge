@@ -21,7 +21,40 @@ const json = (r) => r.body?.json;
 const errors = (r) => json(r)?.errors ?? [];
 
 /** @typedef {{ method: string, path: string | ((prior: any[]) => string), body?: Buffer | ((prior: any[]) => Buffer), headers?: Record<string,string>, keepBytes?: boolean, record?: boolean }} Step */
-/** @type {{ id: string, doc?: string[], steps: Step[], check?: (res: any[], assert: any) => void }[]} */
+const cpuPort = (responses) => {
+  const read = responses[0];
+  if (read.status !== 200 || !/^[0-9a-f]{4}$/.test(read.body.hex)) throw new Error("cannot determine the original value at $0001");
+  return read.body.hex.slice(2);
+};
+const cpuPortRead = { method: "GET", path: "/v1/machine:readmem?address=0000&length=2", keepBytes: true };
+const basicAreaRead = { method: "GET", path: "/v1/machine:readmem?address=A000&length=4", keepBytes: true };
+// The parked CPU program of rest-conformance (cpuPortIdle) copies what the 6510 reads at $00, $01 and $A000-$A003 to
+// CPU_VIEW-CPU_VIEW+5 in a loop, so REST reads the CPU's own view next to its DMA view (REST-137). Without that
+// program (the mock) the bytes are whatever RAM holds.
+export const CPU_VIEW = 0xcff0;
+const cpuViewRead = { method: "GET", path: "/v1/machine:readmem?address=CFF0&length=6", keepBytes: true };
+
+/**
+ * The comparison of the CPU port probe (writemem-cpu-port-visibility) from its recorded steps: the REST (DMA) and the
+ * CPU view of $00/$01 and $A000-$A003 before and after REST wrote $0001 with bit 0 (LORAM) flipped.
+ */
+export function cpuPortComparison(steps) {
+  const read = (addr) => steps.filter((s) => String(s.request?.path).includes(`address=${addr}&`)).map((s) => s.hex);
+  const [zpB, zpA] = read("0000"), [aB, aA] = read("A000"), [cB, cA] = read("CFF0");
+  const cpu = (h) => (h ? { zp: h.slice(0, 4), a000: h.slice(4, 12) } : undefined);
+  const out = {
+    rest: { before: { zp: zpB, a000: aB }, after: { zp: zpA, a000: aA } },
+    cpu: { before: cpu(cB), after: cpu(cA) },
+  };
+  // REST-137: the written value is $0001 before the write with bit 0 flipped.
+  const written = zpB ? (parseInt(zpB.slice(2), 16) ^ 1).toString(16).padStart(2, "0") : undefined;
+  out.restShowsWrite = Boolean(zpA && written) && zpA.slice(2) === written;
+  out.cpuPortUnchanged = Boolean(cB && cA) && out.cpu.before.zp.slice(2) === out.cpu.after.zp.slice(2);
+  out.cpuA000Unchanged = Boolean(cB && cA) && out.cpu.before.a000 === out.cpu.after.a000;
+  return out;
+}
+
+/** @type {{ id: string, doc?: string[], steps: Step[], restore?: { step: Step, verify: Step, check: (prior: any[], read: any) => boolean }, check?: (res: any[], assert: any) => void }[]} */
 export const REST_CASES = [
   { id: "info", doc: ["src/mcp-server.ts (startup probe)"], steps: [{ method: "GET", path: "/v1/info" }],
     check: ([r], a) => { a.equal(r.status, 200); for (const k of ["product", "firmware_version", "core_version", "fpga_version"]) a.equal(typeof json(r)[k], "string", k); a.deepEqual(errors(r), []); } },
@@ -98,16 +131,47 @@ export const REST_CASES = [
   { id: "help-without-command", steps: [{ method: "GET", path: "/v1/help" }] },
   { id: "help-readmem", steps: [{ method: "GET", path: "/v1/help?command=machine:readmem" }] },
 
-  // writemem parameter checks (audit ultimate-b) and the CPU port (REST-077).
+  // writemem parameter checks and the REST-visible byte at $0001.
   { id: "writemem-missing-address", steps: [{ method: "PUT", path: "/v1/machine:writemem?data=00" }], check: ([r], a) => a.equal(r.status, 400) },
   { id: "writemem-empty-data", steps: [{ method: "PUT", path: "/v1/machine:writemem?address=33c&data=" }], check: ([r], a) => a.equal(r.status, 400) },
   { id: "writemem-invalid-address", steps: [{ method: "PUT", path: "/v1/machine:writemem?address=zz&data=00" }], check: ([r], a) => a.equal(r.status, 400) },
-  { id: "writemem-cpu-port", doc: ["doc/c64u/c64-rest-api.md REST-077"],
+  { id: "writemem-cpu-port", doc: ["REST-136"],
     steps: [{ method: "PUT", path: "/v1/machine:writemem?address=0001&data=37" }, { method: "GET", path: "/v1/machine:readmem?address=0000&length=2", keepBytes: true }] },
+
+  // The ROM-area read records what REST observes. A program running on the 6510 is needed to prove a banking change.
+  // REST-136 and REST-137 (knowledge coverage review H3): REST and CPU view of $00/$01 and $A000 before and after REST
+  // flips LORAM; rest-conformance compares them (cpuPortComparison).
+  { id: "writemem-cpu-port-visibility", doc: ["REST-136", "REST-137"], steps: [
+    cpuPortRead, basicAreaRead, cpuViewRead,
+    { method: "PUT", path: (prior) => `/v1/machine:writemem?address=0001&data=${(parseInt(cpuPort(prior), 16) ^ 1).toString(16).padStart(2, "0")}` },
+    cpuPortRead, basicAreaRead, cpuViewRead,
+  ], restore: {
+    step: { method: "PUT", path: (prior) => `/v1/machine:writemem?address=0001&data=${cpuPort(prior)}` },
+    verify: cpuPortRead,
+    check: (prior, restored) => restored.body.hex === prior[0].body.hex,
+  },
+    check: ([before, beforeBasic, beforeCpu, write, after, afterBasic, afterCpu], a) => {
+      a.equal(before.status, 200);
+      a.equal(write.status, 200);
+      a.equal(write.body.json.address, "0001-0001");
+      a.equal(after.status, 200);
+      a.match(after.body.hex, /^[0-9a-f]{4}$/);
+      for (const read of [beforeBasic, afterBasic]) {
+        a.equal(read.status, 200);
+        a.match(read.body.hex, /^[0-9a-f]{8}$/);
+      }
+      for (const read of [beforeCpu, afterCpu]) {
+        a.equal(read.status, 200);
+        a.match(read.body.hex, /^[0-9a-f]{12}$/);
+      }
+    } },
 
   // configs names with a colon or a parent reference (TOOL-726), and an item only the C64U has (TOOL-069).
   { id: "configs-colon-category", steps: [{ method: "GET", path: "/v1/configs/Foo%3ABar" }], check: ([r], a) => a.ok(r.status >= 400) },
   { id: "configs-dotdot-category", steps: [{ method: "GET", path: "/v1/configs/%2E%2E" }], check: ([r], a) => a.ok(r.status >= 400) },
+  // Recorded only: rest-conformance checks the C64U answer under ULT-185, so a different answer fails only that ID.
+  { id: "configs-wake-on-wifi", doc: ["ULT-185"],
+    steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Wake%20On%20Wi-Fi", dropKeys: ["current"] }] },
   { id: "configs-power-on-after-power-loss", doc: ["TOOL-069"],
     steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Power%20On%20After%20Power%20Loss", dropKeys: ["current"] }] },
   // configs name patterns (ULT-092): category and item as patterns without regard to case; PUT to an unknown category or
@@ -222,13 +286,30 @@ export function parseHttpResponse(raw) {
 /** Run one case against `baseUrl` with rawRequest (path sent unchanged). Returns [{ request, status, body }] for every step. */
 export async function runRestCase(baseUrl, def, { headers = {}, timeoutMs = 15000 } = {}) {
   const out = [];
-  for (const step of def.steps) {
+  const send = async (step, onSend) => {
     const path = typeof step.path === "function" ? step.path(out) : step.path;
     const body = typeof step.body === "function" ? step.body(out) : step.body;
+    onSend?.();
     const res = await rawRequest(baseUrl, step.method, path, { headers: { ...headers, ...(step.headers ?? {}) }, body, timeoutMs });
     const norm = normaliseResponse(res.status, res.contentType, res.bytes, step);
     // A computed path depends on the device state (for example the value to restore), so it is not recorded.
     out.push({ request: { method: step.method, path: typeof step.path === "function" ? "(computed)" : path }, record: step.record !== false, status: res.status, body: norm });
+  };
+  let needsRestore = false;
+  try {
+    for (const step of def.steps) await send(step, () => { if (def.restore && step.method !== "GET") needsRestore = true; });
+  } finally {
+    if (needsRestore) {
+      await send(def.restore.step);
+      const restored = out.at(-1);
+      if (restored.status !== 200 || (restored.body.json?.errors ?? []).length) {
+        throw new Error(`REST case ${def.id} failed to restore its original value (HTTP ${restored.status})`);
+      }
+      await send(def.restore.verify);
+      if (out.at(-1).status !== 200 || !def.restore.check(out, out.at(-1))) {
+        throw new Error(`REST case ${def.id} did not read back the original value after restoring it`);
+      }
+    }
   }
   return out;
 }

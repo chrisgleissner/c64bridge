@@ -6,7 +6,8 @@ import assert from "#test/assert";
 import dma from "../scripts/hil/knowledge/cases/net-dma-service.mjs";
 import jiffy from "../scripts/hil/knowledge/cases/jiffy-turbo.mjs";
 import menu from "../scripts/hil/knowledge/cases/menu-screen.mjs";
-import { makeContext } from "../scripts/hil/knowledge/device.mjs";
+import uciBasics from "../scripts/hil/knowledge/cases/uci-basics.mjs";
+import { assemble, makeContext } from "../scripts/hil/knowledge/device.mjs";
 import { computeVerdicts, idsOf } from "../scripts/hil/knowledge/verdicts.mjs";
 
 function recorder() {
@@ -224,4 +225,33 @@ test("menu: a failed close request or unknown status cannot justify reopening th
   assert.equal(unknownStatus.open, false);
   assert.equal(unknownStatus.toggles, 2);
   assert.equal(unknownStatus.verdicts(menu)["REST-076"], "fail");
+});
+
+// UCI-054d: after the recovery sequence the program polls $DF1C bit 2 (ABORT_P) for at most 50 frames and stores the
+// frames left at $C90C and $DF1C at $C90D; the check passes only when ABORT_P cleared before the deadline.
+async function runUciBasics({ framesLeft, df1c }) {
+  const record = recorder();
+  const mem = Buffer.alloc(0xa00);
+  mem[0x900] = 0xc9; mem[0x907] = 0xc9; mem[0x906] = 0x04; mem[0x90b] = 0x04;
+  mem[0x90c] = framesLeft; mem[0x90d] = df1c;
+  let source = "";
+  await uciBasics.run({
+    ...record.ctx,
+    configSet: async () => {},
+    configGet: async (_, item) => (item === "Soft Drive Bus ID" ? "11" : "Enabled"),
+    runPrg: async (src) => { source = src; },
+    waitByte: async () => 0xa5,
+    readmem: async () => mem,
+  });
+  return { verdict: record.verdicts(uciBasics)["UCI-054d"], source };
+}
+
+test("uci-basics: ABORT_P must clear within the 50-frame deadline after the recovery sequence", async () => {
+  const cleared = await runUciBasics({ framesLeft: 49, df1c: 0x00 });
+  assert.equal(cleared.verdict, "pass");
+  assert.match(cleared.source, /ldx #50\nab1: lda \$df1c\n and #\$04\n beq abd/);
+  if (typeof globalThis.Bun === "undefined") await assemble(cleared.source);
+  assert.equal((await runUciBasics({ framesLeft: 0, df1c: 0x04 })).verdict, "fail");
+  // A deadline left but $DF1C still showing ABORT_P is no clearing either.
+  assert.equal((await runUciBasics({ framesLeft: 3, df1c: 0x04 })).verdict, "fail");
 });

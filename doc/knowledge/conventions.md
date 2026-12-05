@@ -75,7 +75,7 @@ Methods, strongest first. Record the strongest method actually used.
 | Method | Meaning |
 |---|---|
 | `test` | an executable test in `test/` that CI runs checks the assertion against an independent oracle; the test names the ID. A HIL case, or a VICE experiment that the `KNOWLEDGE_VICE: "1"` step of `.github/workflows/build-and-test.yaml` does not run, does not count. A `c64u` target, and `any`, which includes it, needs a C64U observation (as for `physical`, or a recorded measurement: a `c64u@<firmware>` target with a `legacy:<date>` code whose date is that of a C64U record, a ledger row of `c64u` or a result file in `data/ultimate/bench/results/` that records a C64 Ultimate) or the note "c64u inferred from <basis>, not measured" ("any inferred ..." for `any`) |
-| `physical` | measured on a named device and firmware; the row names the measurement with a `ledger:`, `legacy:` or `issue:<n>@<target>` code (a `hil:` code alone is not one). Each target needs evidence of its own: a cited ledger row of that target, an `issue:<n>@<target>` code, the target in `checked` when a cited ledger row of it has the date of `checked`, or a `legacy:<date>` code has that date and a record of that target exists (a ledger row or a result file in `data/ultimate/bench/results/`, of any date: a device that was never recorded, such as a U64E2, is not covered by its label), a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`). A `rom:` or `ref:` code does not cover `c64u`, nor `any`, which includes it: these need a C64U observation or the note "c64u inferred from <basis>, not measured" (or "any inferred ..."), as in every method |
+| `physical` | measured on a named device and firmware; the row names the measurement with a `ledger:`, `legacy:` or `issue:<n>@<target>` code (a `hil:` code alone is not one). A `physical` row that is not in `physical-evidence-backlog.tsv` (the physical rows of `f0904457` without a ledger row; the list can only shrink) needs, for each target, a cited `ledger:` row with verdict `pass` of that target, recorded by a case the row also cites; `knowledge:check` refuses the row otherwise. For backlog rows, each target needs evidence of its own: a cited ledger row of that target, an `issue:<n>@<target>` code, the target in `checked` when a cited ledger row of it has the date of `checked`, or a `legacy:<date>` code has that date and a record of that target exists (a ledger row or a result file in `data/ultimate/bench/results/`, of any date: a device that was never recorded, such as a U64E2, is not covered by its label), a `rom:` or `ref:` code, or a `src:` or `git:` code of a source that builds that target (`1541U*`: `u2`, `u64`, `u64e2`; `VICE`: `vice`; `BRIDGE` and toolchains: none; the C64U firmware is not public, so no source covers `c64u`). A `rom:` or `ref:` code does not cover `c64u`, nor `any`, which includes it: these need a C64U observation or the note "c64u inferred from <basis>, not measured" (or "any inferred ..."), as in every method |
 | `emulator` | observed in VICE by an experiment, not by reading VICE source; needs evidence (the test file, ledger row or `legacy:` date). The experiment observes `vice`; any other target, `any` included, needs evidence as for `physical` (so `c64u` and `any` need a C64U observation) or the note "<target> inferred from <basis>, not measured" |
 | `rom` | read from the ROM image bytes (hash in `sources.md`), cited with a `rom:` code |
 | `source` | read in pinned firmware, gateware, emulator or toolchain source (a `src:` or `git:` code); each target needs a source that builds it, a `rom:` or `ref:` code or an observation of it, or the note "<target> inferred from <basis>, not measured" (for example `c64u` from the 1541U base). `c64u`, also as part of `any`, needs an observation or that note whatever `rom:` or `ref:` codes the row has: no public source builds the C64U firmware, and a publication about the C64 or the U64 does not show what the C64U does |
@@ -105,7 +105,7 @@ without a check of its effect, a skipped test, AI-generated text, a forum post
 | `hil:<case>` | `hil:knowledge/uci-identify` | HIL case whose `assertions` list the ID; its ledger rows hold the observation |
 | `test:<file>` | `test:test/knowledge/kernalRom.test.mjs` | optional pointer to a file with a test tagged with the ID that CI runs; tests are found from their ID tags, and `knowledge:check` refuses a `test:` code whose file has no such test |
 | `see:<file>` | `see:test/machineControl.test.mjs` | a related file (a test without an ID tag, or tagged tests that CI does not run); not coverage: `knowledge:check` verifies only that the file exists, not that it exercises the statement |
-| `issue:<n>[@<target>]` | `issue:238@c64u` | GitHub issue that holds the report; with `@<target>`, the issue holds a measurement of that target, which covers the target of a `physical` row. An issue is not a ledger row: `knowledge:status` lists the row until a cited ledger row with verdict `pass` exists for each target |
+| `issue:<n>[@<target>]` | `issue:238@c64u` | GitHub issue that holds the report; with `@<target>`, the issue holds a measurement of that target, which covers the target of a `physical` row. An issue is not a ledger row: it covers a target only in a backlog row, and `knowledge:status` lists the row until a cited ledger row with verdict `pass` exists for each target |
 | `git:<SOURCE>:<commit>[..<ref>]` | `git:1541U:8596576fc..v3.15a` | a commit of a registered source; with `..<ref>`: the commit is contained in that tag or commit (`knowledge:check` verifies both in a local 1541ultimate clone, `FIRMWARE_REPO`, when one is present) |
 | `calc:<ID>[,<ID>...]` | `calc:SMP-004,SMP-007` | the registered inputs of a derived value; each must be registered and neither `retired` nor `unverified`; the note gives the formula |
 | `legacy:<date>` | `legacy:2026-11-20` | a measurement stated in the document before the ledger existed, with no retained raw data; `knowledge:status` lists the row, whatever its method, until a cited ledger row with verdict `pass` exists for each target |
@@ -126,6 +126,10 @@ statement recognisable:
 | Implementation choice of C64 Bridge | "C64 Bridge ..." or "the tool ..." |
 | Firmware defect | "firmware <x> ...", with the affected versions known so far |
 | Restriction | scope, cause (hardware, firmware, renderer, tool) and evidence |
+
+Whether a record of a measurement exists belongs in the registry row, not in
+the served text: `knowledge:check` refuses remarks such as "no retained record"
+in Markdown under `data/`, the README and the skills.
 
 Support status words: **supported**, **not supported** (absent by design),
 **optional** (needs extra hardware), **depends on <setting>**, **not
@@ -175,6 +179,26 @@ sources. In CI such a fixture is a recorded oracle that nothing re-derives,
 unlike `rom-facts.json`, which CI re-derives from the ROM images.
 
 ## 6. Physical verification
+
+New and updated physical evidence must cite a passing ledger row and its
+matching `hil:knowledge/` case, for each target (each of the six for `any`):
+a ledger row of another device or of VICE does not cover a target. A device
+that was not measured is not a target, and the text says that it was not
+measured. The open entries in
+[physical-evidence-backlog.tsv](physical-evidence-backlog.tsv) temporarily
+preserve existing registry rows that need new measurements. `knowledge:check`
+reads commit `f0904457` (release 1.7.0) with git, so a clone needs the full
+history: a backlog ID must be a physical row of that commit whose evidence has
+no `ledger:` code, and the row's targets, evidence and checked fields and its
+marked statements must be those of that commit. A statement is the marked
+line with the unmarked lines of its paragraph or list item above it, or, for
+a marker on a heading, the heading and the block below it. The only change
+allowed is the removal of a remark about a missing record (such as "no
+retained record"), together with the parenthesis, `;` clause or sentence that
+holds it. Any other change needs a passing ledger row, or the method
+`unverified`. Remove the entry when the row gains qualifying evidence or is
+retired.
+Historical benchmark files can preserve the original figures and methods.
 
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
 `npm run hil:knowledge -- --target u64|c64u|u2|vice --host <address> [--case <name>]`. The

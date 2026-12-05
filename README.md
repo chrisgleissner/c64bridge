@@ -192,7 +192,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27, and its raw data was not kept. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -292,8 +292,8 @@ Host paths refer to files on the machine running C64 Bridge. Tools can use the s
 - The server resolves symlinks, blocks hidden path components by default, and protects internal configuration and state files. <!-- A:TOOL-013 -->
 - Add roots with `C64BRIDGE_ALLOWED_DIRS`. Separate entries with `:` on Linux/macOS or `;` on Windows. A lone `*` disables the root restriction. <!-- A:TOOL-014 --> [Hardening behavior](doc/hardening-behavior.md)
 
-After `poweroff` on C64U/U64, the machine returns through the power button; on the Ultimate 64 Elite II also through a Wi-Fi magic packet when `Wake On Wi-Fi` is `Enabled` (source-based, not verified on the C64U); or at the outlet, where restoring power starts the C64U only when `Power On After Power Loss` is `On`. <!-- A:TOOL-069 -->
-The C64 Ultimate and Ultimate 64 Elite II start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 -->
+After `poweroff` on C64U/U64, the machine returns through the power button; on the Ultimate 64 Elite II also through a Wi-Fi magic packet when `Wake On Wi-Fi` is `Enabled` (source-based, not verified on the C64U); or at the outlet, where restoring power starts the C64U only when `Power On After Power Loss` is `On`. <!-- A:TOOL-069 A:TOOL-903 -->
+The C64 Ultimate and the Ultimate 64 Elite II (source only, not measured) start automatically only if the setting "Power On After Power Loss" (U64 Specific Settings) is `On`; the default is `Off`. `Last State` restarts only a machine that was on when power was lost, and `poweroff` counts as off (source-based from the Ultimate 64 Elite II control module, not measured on the C64U), so do not rely on it after `poweroff`. Read the item back first (`c64_config` `get`, category "U64 Specific Settings", item "Power On After Power Loss"; the control module can refuse a set, which restores the previous value); if it is missing or cannot be set to `On`, do not rely on an outlet restart. <!-- A:TOOL-069 A:TOOL-903 -->
 The Ultimate 64 Elite (MK1) has no such setting, and its behaviour after `poweroff` is not verified. <!-- A:TOOL-900 -->
 
 ## Protocol support, skills and tasks
@@ -644,7 +644,7 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 
 #### c64_printer
 
-Grouped entry point for Commodore and Epson printing helpers.
+Grouped entry point for Commodore and Epson printing helpers. Jobs run unwatched; a memory or screen read while one prints can hang it.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |

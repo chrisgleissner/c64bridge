@@ -29,8 +29,14 @@ let assemblerModule;
  */
 async function assembler() {
   if (assemblerModule) return assemblerModule;
-  const { tsImport } = await import("tsx/esm/api");
-  assemblerModule = await tsImport(pathToFileURL(path.join(REPO, "src/tools/translation/assembler.ts")).href, import.meta.url);
+  const url = pathToFileURL(path.join(REPO, "src/tools/translation/assembler.ts")).href;
+  // Bun loads TypeScript itself and cannot resolve tsx's loader URLs; Node needs tsx.
+  if (globalThis.Bun) {
+    assemblerModule = await import(url);
+  } else {
+    const { tsImport } = await import("tsx/esm/api");
+    assemblerModule = await tsImport(url, import.meta.url);
+  }
   return assemblerModule;
 }
 

@@ -138,7 +138,7 @@ Firmware 3.15a, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are rela
 
 ### Reset window (speed request ignored after the reset done by run_prg)
 
-Attempts: 30; first attempt that ran faster than 1 MHz: 30, 2551 ms after program start (end of its probe; the request was written at 2546 ms). <!-- A:ULT-164 -->
+Attempts: 30; first attempt that ran faster than 1 MHz: 30, its probe ended 2.55 s after program start (the request was written at 2546 ms). <!-- A:ULT-164 -->
 
 
 ## C64U, 2026-11-13

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { assert, sleep } from "../lib.mjs";
+import { waitForPrinterJob } from "../printer-completion.mjs";
 
 const J = (v) => JSON.stringify(v);
 
@@ -21,7 +22,7 @@ const did = (c, id) => (c.isVice ? { a: "drive8", b: "drive9" }[id] : id);
 async function withPrinter(c, fn) {
   await ensureDeviceDir(c);
   const cat = "Printer Settings";
-  const items = { "IEC printer": "Enabled", "Output type": "ASCII", "Output file": `${c.deviceDir.replace(/^\/(USB\d|SD)/i, (m) => "/" + m.slice(1, 2).toUpperCase() + m.slice(2).toLowerCase())}/printer` };
+  const items = { "IEC printer": "Enabled", "Bus ID": "4", "Output type": "ASCII", "Output file": `${c.deviceDir.replace(/^\/(USB\d|SD)/i, (m) => "/" + m.slice(1, 2).toUpperCase() + m.slice(2).toLowerCase())}/printer` };
   const cur = async (item) => {
     const v = (await c.must("c64_config", { op: "get", category: cat, item })).val.value[cat][item].current;
     return v;
@@ -36,13 +37,10 @@ async function withPrinter(c, fn) {
   }
 }
 
-/** The printer ops generate a BASIC job: the tool reports its bounded device check, and the screen must show no error. */
+/** The printer ops check the printer settings and start a BASIC job unwatched; the screen must then show READY. without error. */
 async function noPrinterError(c, r) {
-  if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", J(r.val).slice(0, 300));
-  // The job runs after the tool returns: wait until the program has ended (a second READY. after RUN).
-  await c.must("c64_memory", { op: "wait_for_text", pattern: "RUN[\\s\\S]*READY\\.", isRegex: true, timeoutMs: 20000 });
-  const screen = (await c.must("c64_memory", { op: "read_screen" })).val.screen;
-  assert.doesNotMatch(screen, /\?[A-Z ]*ERROR/, screen);
+  assert.equal(r.val.printerCheck, "enabled", J(r.val).slice(0, 300));
+  await waitForPrinterJob(c, "printer job");
 }
 
 async function drives(c) {
@@ -244,7 +242,7 @@ export default {
 
   // ---- c64_printer
   "c64_printer.print_text": {
-    weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the device error check and screen are",
+    weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the printer settings check and the screen at 3 s are",
     needsRunner: true,
     async run(c) {
       await withPrinter(c, async () => {
@@ -254,7 +252,7 @@ export default {
     },
   },
   "c64_printer.print_bitmap": {
-    weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the device error check and screen are",
+    weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the printer settings check and the screen at 3 s are",
     needsRunner: true,
     async run(c) {
       await withPrinter(c, async () => {
@@ -264,7 +262,7 @@ export default {
     },
   },
   "c64_printer.define_chars": {
-    weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the device error check and screen are",
+    weak: "the printer output itself is not checked (the file was not produced on the U64 with the printer enabled); the printer settings check and the screen at 3 s are",
     needsRunner: true,
     async run(c) {
       await withPrinter(c, async () => {

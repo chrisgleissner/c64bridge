@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { parseTsv } from "../../knowledge.mjs";
-import { enterU2Rig, leaveU2Rig } from "../u2rig.mjs";
+import { checkU2Rig, diffSnapshots, enterU2Rig, leaveU2Rig, preflightU2Rig, rigAdapter } from "../u2rig.mjs";
 import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
 import { computeVerdicts, idsWithoutCheck, settleVerdicts } from "./verdicts.mjs";
 
@@ -232,27 +232,6 @@ export function underLock(target, { lockDir = LOCK_DIR, child, stdio = "inherit"
   return r.status ?? 1;
 }
 
-function diffSnapshots(a, b) {
-  const d = [];
-  for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    for (const k of new Set([...Object.keys(a[c] ?? {}), ...Object.keys(b[c] ?? {})])) {
-      if (JSON.stringify(a[c]?.[k]) !== JSON.stringify(b[c]?.[k])) d.push(`${c}/${k}: ${JSON.stringify(a[c]?.[k])} -> ${JSON.stringify(b[c]?.[k])}`);
-    }
-  }
-  return d;
-}
-
-/** Adapter of ../u2rig.mjs over the backend of the C64U that holds the U2 (configuration through REST, never flash). */
-export function rigAdapter(hostBe) {
-  return {
-    get: (category, item) => hostBe.configGet(category, item),
-    set: (category, item, value) => hostBe.configPut(category, item, value),
-    reset: () => hostBe.reset(),
-    snapshot: () => hostBe.snapshot(),
-    diff: async (snap) => diffSnapshots(snap, await hostBe.snapshot()),
-  };
-}
-
 /**
  * Runs the cases on one target and returns the number of failed runs. deps (tests): { backend, rigBackend, outRoot,
  * ledgerPath } replace the device backend, the backend of the C64U that holds the U2 (target u2), the output root
@@ -300,6 +279,7 @@ export async function runTarget(target, cases, args, deps = {}) {
     if (rig) {
       rig.state = await enterU2Rig(rig.adapter);
       if (rig.state.setError) throw new Error(`u2 rig: setting the C64U Cartridge Preference to External failed: ${rig.state.setError}`);
+      await preflightU2Rig(rig.state, () => checkU2Rig(be, { workDir, artifactDir: outDir }));
       rigRecord.cartridgePreference = `${rig.state.original} -> External${rig.state.changed ? " (RAM only, C64U reset)" : " (already External)"}`;
       console.log(`# u2 rig: ${rig.info.product} firmware ${rig.info.firmware_version} (git ${rig.info.git_commit_hash}) core ${rig.info.core_version}; Cartridge Preference ${rigRecord.cartridgePreference}`);
     }

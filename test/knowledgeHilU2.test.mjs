@@ -63,6 +63,19 @@ function fakeU2() {
     info: U2_INFO, host: "fake-u2", calls: [],
     async configGet(cat, item) { return config[cat]?.[item]; },
     async configPut(cat, item, value) { config[cat][item] = value; },
+    async runPrg() {},
+    async writemem() {},
+    async readmem(addr, length) {
+      if (addr === 0xcfff) return Buffer.from([0xa5]);
+      if (config[CAT]["Command Interface"] === "Disabled") return Buffer.alloc(length);
+      const slot = Buffer.alloc(length);
+      const product = Buffer.from(U2_INFO.product);
+      slot[3] = product.length;
+      slot[5] = 5;
+      product.copy(slot, 16);
+      slot.write("00,OK", 80);
+      return slot;
+    },
     async reset() { this.calls.push("reset"); },
     async snapshot() { return JSON.parse(JSON.stringify(config)); },
     async close() {},
@@ -220,4 +233,117 @@ test("u2 cases: sampler-period waits 50 frames before its first sampler access",
   const body = src.slice(src.indexOf("start: sei"));
   const wait = body.indexOf(" ldx #50\nfw1: lda $d012");
   assert.ok(wait > 0 && wait < body.search(/\$df[0-9a-f]{2}/), "the 50-frame wait comes before the first $DFxx access");
+});
+
+test("u2 rig preflight rejects another command interface answering with the U2 disabled", async () => {
+  const { verifyU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  let commandInterface = "Enabled";
+  const adapter = {
+    configGet: async () => commandInterface,
+    configSet: async (_category, _key, value) => { commandInterface = value; },
+    writemem: async () => {},
+    runPrg: async () => {},
+    waitByte: async () => 0xa5,
+    readmem: async () => Uint8Array.of(0xc9),
+  };
+  await assert.rejects(verifyU2Rig(adapter), /another command interface/);
+  assert.equal(commandInterface, "Enabled", "restore the U2 setting after a failed preflight");
+});
+
+test("u2 rig preflight stops before loading a program if configuration writes are ignored", async () => {
+  const { verifyU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  let loads = 0;
+  const adapter = {
+    configGet: async () => "Enabled",
+    configSet: async () => {},
+    writemem: async () => {},
+    runPrg: async () => { loads++; },
+    waitByte: async () => 0xa5,
+    readmem: async () => Uint8Array.of(0xc9),
+  };
+  await assert.rejects(verifyU2Rig(adapter), /expected Disabled/);
+  assert.equal(loads, 0);
+});
+
+test("u2 runner: the command-interface preflight runs before the first case, and a failed one runs no case", async () => {
+  for (const isolated of [true, false]) {
+    const outRoot = tmp("knowledge-u2-");
+    try {
+      const host = fakeHost("Auto"), u2 = fakeU2();
+      const events = [];
+      const runPrg = u2.runPrg, readmem = u2.readmem;
+      u2.runPrg = async (...a) => { events.push("preflight program"); return runPrg.apply(u2, a); };
+      // Without isolation another command interface answers $C9 at $DF1D while the U2's is disabled.
+      if (!isolated) u2.readmem = async (addr, length) => (addr === 0xc000 && length === 1 ? Buffer.from([0xc9]) : readmem.call(u2, addr, length));
+      const c = { name: "x", assertions: ["X-001"], targets: ["u2"], run: async (ctx) => { events.push("case"); ctx.check("X-001 ok", true, "", ["X-001"]); } };
+      const run = quiet(() => runTarget("u2", [c], { ledger: false, repeat: 1 }, { backend: u2, rigBackend: host, outRoot }));
+      if (isolated) {
+        assert.equal(await run, 0);
+        assert.deepEqual(events, ["preflight program", "preflight program", "case"]);
+      } else {
+        await assert.rejects(run, /another command interface/);
+        assert.deepEqual(events, ["preflight program"]);
+      }
+      // The C64U gets its Cartridge Preference back either way.
+      assert.equal(host.config[CAT][ITEM], "Auto");
+    } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
+  }
+});
+
+test("u2 rig preflight: a failed restore of the U2 setting does not hide the preflight error", async () => {
+  const { verifyU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  let commandInterface = "Enabled", writes = 0;
+  const adapter = {
+    configGet: async () => commandInterface,
+    // The first write (Disabled) works; the restore to Enabled fails.
+    configSet: async (_category, _key, value) => { if (writes++) throw new Error("HTTP 500 on restore"); commandInterface = value; },
+    writemem: async () => {},
+    runPrg: async () => {},
+    waitByte: async () => 0xa5,
+    readmem: async () => Uint8Array.of(0xc9),
+  };
+  await assert.rejects(verifyU2Rig(adapter), (e) => /another command interface/.test(e.message) && /HTTP 500 on restore/.test(e.message));
+});
+
+test("u2 rig: after a failed preflight the C64U is reset on leave, also when its preference was already External", async () => {
+  const { preflightU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  const host = fakeHost("External");
+  const state = await enterU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] });
+  assert.equal(state.changed, false);
+  await assert.rejects(preflightU2Rig(state, async () => { throw new Error("U2 rig: another command interface answers"); }), /another command interface/);
+  const left = await leaveU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] }, state);
+  assert.equal(left.clean, true);
+  assert.deepEqual(host.calls, ["reset"]);
+  // A passing preflight leaves the reset to the cases: nothing is written on leave.
+  const ok = await enterU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] });
+  await preflightU2Rig(ok, async () => {});
+  host.calls.length = 0;
+  await leaveU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] }, ok);
+  assert.deepEqual(host.calls, []);
+});
+
+test("HIL gate: the u2 rig preflight runs before the cases of the u2 backend", () => {
+  // scripts/hil/run.mjs runs main() on import, so its order is checked in the source: the preflight helper is called
+  // before the case context is set up, and its failure returns before any case runs.
+  const src = fs.readFileSync(path.join(REPO, "scripts/hil/run.mjs"), "utf8");
+  const preflight = src.indexOf("await preflightU2Rig(");
+  assert.ok(preflight > 0, "the gate calls preflightU2Rig");
+  assert.ok(preflight < src.indexOf("await ctx.setup();") && src.indexOf("await ctx.setup();") < src.indexOf("for (const [key, c] of queue)"));
+  const failure = src.indexOf('res.results["(harness).u2-rig-preflight"]');
+  assert.ok(failure > preflight && src.indexOf("return;", failure) < src.indexOf("await ctx.setup();"));
+});
+
+test("u2 runner: a failed preflight resets the C64U on leave when its preference was already External", async () => {
+  const outRoot = tmp("knowledge-u2-");
+  try {
+    const host = fakeHost("External"), u2 = fakeU2();
+    const readmem = u2.readmem;
+    // Another command interface answers $C9 at $DF1D while the U2's is disabled: the preflight fails.
+    u2.readmem = async (addr, length) => (addr === 0xc000 && length === 1 ? Buffer.from([0xc9]) : readmem.call(u2, addr, length));
+    const c = { name: "x", assertions: ["X-001"], targets: ["u2"], run: async () => { throw new Error("the case must not run"); } };
+    await assert.rejects(quiet(() => runTarget("u2", [c], { ledger: false, repeat: 1 }, { backend: u2, rigBackend: host, outRoot })), /another command interface/);
+    // Nothing was written to the preference; the C64U is reset so that the probe program does not keep running.
+    assert.deepEqual(host.calls, ["reset", "close"]);
+    assert.equal(host.config[CAT][ITEM], "External");
+  } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
 });

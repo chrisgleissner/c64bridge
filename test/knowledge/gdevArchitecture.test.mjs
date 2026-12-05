@@ -136,7 +136,7 @@ knowledgeTest(["GDEV-512", "GDEV-514"], "bad lines cost 1,081 cycles (43.2 each)
   assert.equal(on - sprites, 792);
   assert.equal(sprites, 17_783);
   assert.equal(17_095 - 1081 - 802, 15_212, "the derived NTSC value named in the document");
-  assert.match(architecture, /PAL 17,783 \(19,656 - 1,081 - 792, bench\)/);
+  assert.match(architecture, /PAL 17,783 \(19,656 - 1,081 - 792, bench; not verified\)/);
   assert.match(architecture, /NTSC 15,219 .*the value 15,212 derived from 17,095 - 1,081 - 802/);
   // The index quotes the same two figures.
   assert.match(index, /budget 17,783 cycles per PAL frame/);
@@ -145,14 +145,16 @@ knowledgeTest(["GDEV-512", "GDEV-514"], "bad lines cost 1,081 cycles (43.2 each)
   assert.notEqual(blank - 1081 - 802, 17_783);
 });
 
-knowledgeTest(["GDEV-515"], "the frame length is 19,657 CIA timer ticks at every turbo setting in the raw data", () => {
+// The bench takes its frame records at program start, at 1 MHz, where they read one tick above 63 x 312 (bench README,
+// counting convention); the turbo figure of the document comes from the turbo-probe case (frames at all 16 indices).
+knowledgeTest(["GDEV-515"], "the frame length is 63 x 312 = 19,656 CIA timer ticks; the 1 MHz bench records read 19,657", () => {
   for (const device of ["u64", "c64u"]) {
     for (const [name, run] of Object.entries(bench[device].runs)) {
       if (!name.startsWith("cpu-")) continue;
-      assert.equal(run.frameTicksMedian, 19_657, `${device} ${name}`);
+      assert.equal(run.frameTicksMedian, 63 * 312 + 1, `${device} ${name}`);
     }
   }
-  assert.match(architecture, /19,657 CIA timer ticks/);
+  assert.match(architecture, /a frame lasts 19,656 CIA timer ticks \(63 x 312\), within the few ticks of delay of the polling loop that times it/);
 });
 
 knowledgeTest(["GDEV-517", "GDEV-518"], "bad lines cost 5.4 to 5.5 %, eight sprites with the screen on a further 4.0 to 4.1 % (4.2 to 4.4 % of the screen-on figure), bit 7 leaves at most 0.2 %; 48 and 64 MHz are 47 and 63 times PHI2", () => {

@@ -57,8 +57,8 @@ A C64 program cannot write them directly; the host uses `c64_config`, or a progr
 
 The value columns are source; the effects come from the FPGA, whose top level is not public, so they are measurements. <!-- A:ULT-032 -->
 Measured C64U 1.2.1 with `CPU Speed` = 8 MHz: the effect column holds for all four modes. In registers mode a write to `$D07B` makes `$D031` read the `CPU Speed` index (`$05`). In `TurboEnable Bit` mode `$D030` reads `$FE` after a reset; a write of `$0F` to `$D031` also sets `$D030` bit 0 and runs at the top speed; a write of `$00` to `$D030` sets `$D031` to `$00` (1 MHz), and a write of `$01` selects `CPU Speed` (`$D031` reads `$05`). <!-- A:ULT-179 -->
-In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after a reset window (4.17 s measured on the U64, ULT-060; the C64U figure of 2026-11-20 has no retained record and is not verified); a reset in `Manual` mode does not clear a `$D031` value written earlier in a registers mode (the value reappears when a registers mode is selected without a reset) (measured C64U, 2026-11-20, no retained record). <!-- A:ULT-033 -->
-`SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the turbo enable value in every mode except `Off`. <!-- A:ULT-034 -->
+Not verified on any device: in `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below), and a reset in `Manual` mode does not clear a `$D031` value written earlier in a registers mode (the value reappears when a registers mode is selected without a reset). <!-- A:ULT-033 -->
+In 1541ultimate firmware, `SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the value the firmware writes to the core in every mode except `Off`. <!-- A:ULT-034 -->
 The firmware writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled` while `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
 
 **Rule for a `.cfg` file (UCI LOAD_CONFIG, file-browser load, sidecar `.cfg`).** Write exactly one `Turbo Control` line and one `CPU Speed` line, each with a value from the table above for the target model. <!-- A:ULT-036 -->
@@ -83,7 +83,7 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 | `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured on the U64 and the C64 Ultimate 1.2.1) | <!-- A:ULT-048 -->
 | `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte. Measured: C64U 1.2.1 with `SuperCPU Detect (D0BC)` = `Enabled`: `$01` only in `Manual`, `$FF` in `Off` and in both register modes (`C64U Turbo Registers`, `TurboEnable Bit`), so a `$FF` there does not show that the item is `Disabled`; U64 `ea0ec543` with it `Disabled`: `$FF` in every mode; with it `Enabled` not measured | <!-- A:ULT-050 -->
+| `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected (`Off` mode, or 1 MHz chosen through the registers), in every mode. With detection disabled it reads `$FF` at every speed. U64: it follows the selected speed, not the running one, so in Manual mode it reads `$01` already during the 1 MHz hold after a reset. C64U 1.2.1 (issue 279): the same rule with detection enabled in the three turbo modes and with detection disabled in the registers mode; not measured with the bench case. | <!-- A:ULT-186 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model): <!-- A:ULT-051 -->
 
@@ -103,7 +103,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
   `sta abs,x` to I/O does a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` (page crossing) did not (measured C64U 1.2.1, U64 `ea0ec543` and VICE 3.10; a stock C64 and the U64E2 not measured). <!-- A:CPU-001 -->
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
-- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64, 2026-11-20 (C64U figures of that day have no retained record and are not verified): 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the `$D031` write made at 2.546 s after program start (both devices) took effect during the probe that followed it, about 3 ms (U64) and 23 ms (C64U) after the write (derived from the probe length); that probe ended 2.551 s (U64) and 2.571 s (C64U) after program start, and the attempt written about 88 ms earlier still ran at 1 MHz on both (bench of 2026-11-13, c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
+- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64, 2026-11-20 (C64U figures of that day are not verified): 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the `$D031` write made at 2.546 s after program start (both devices) took effect during the probe that followed it, about 3 ms (U64) and 23 ms (C64U) after the write (derived from the probe length); that probe ended 2.551 s (U64) and 2.571 s (C64U) after program start, and the attempt written about 88 ms earlier still ran at 1 MHz on both (bench of 2026-11-13, c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
   In these measurements a `$D031` write made after the window took effect once; a write made inside the window is not shown to persist; repeating writes did not shorten the wait, and a program started later than 4.2 s after the last reset saw the speed at once. The window is not specified by any source and can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
 - Measuring the speed: no register reports MHz. Disable interrupts, time a fixed-cycle loop against `$D012` or a CIA2 timer, accept when two consecutive results agree, else rewrite `$D031` and retry a bounded number of times. The benchmark programs (c64://ultimate/bench) do this. <!-- A:ULT-062 -->
 - A program that uses turbo also has a 1 MHz path and prints the setting that enables turbo.
@@ -119,6 +119,8 @@ Recipe, address map, mixer and detection: c64://ultimate/multisid.
 - Run-time setup from the C64: UCI LOAD_CONFIG. Detection: UCI `GET_HWINFO` sub 1 lists the two UltiSIDs and each enabled socket (not split parts); test each mapped window with ENV3 at 1 MHz (see c64://ultimate/multisid). <!-- A:MSID-005 -->
 
 ## Detecting an Ultimate and its model
+
+None of these steps was measured on the Ultimate 64 Elite II.
 
 1. UCI: `lda $DF1D / and #$7F / cmp #$49`. Needs `Command Interface` = `Enabled` (default `Disabled`); with it off the C64 sees no Ultimate there. An EasyFlash or C128 std-IO subtype 1 or 2 `.crt` switches UCI on by itself (EasyFlash subtypes other than 1: master since 2026-09-29 only; section I/O area). <!-- A:ULT-063 -->
    With UCI off `$DF1D` is open bus and one read can match by chance: read it many times in a row and confirm with an IDENTIFY with a deadline (c64://ultimate/uci, "Detection"). <!-- A:UCI-238 -->
@@ -207,7 +209,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 | U2+ | 62.5 MHz | 4/5 | divider + 1.8 | divider + 2.6 | source; not verified | <!-- A:SMP-032 -->
 | U2, U2+L | 50 MHz | 1 | divider + 2 | divider + 3 | measured: U2+L `bc1e47f8` in a C64U, PAL: both formulas within 0.02 tick at dividers 128, 141, 283, 391, 567 and 1000; U2 from the same source, not measured | <!-- A:SMP-033 -->
 
-  Earlier U64 values of 43,517 Hz at divider 141 and 10,909 Hz at divider 567 (method not kept) were not reproduced: the later measurement gave 43,782 Hz and 10,989 Hz, as the formula predicts. <!-- A:SMP-034 -->
+  On the U64 `ea0ec543` in 8-bit mode, divider 141 gave 43,782 Hz and divider 567 gave 10,989 Hz. <!-- A:SMP-034 -->
 - Writing control 0 (enable and repeat clear) stops a voice; with repeat set, clearing only the enable bit lets the voice play on to its length. A stopped voice keeps its last sample as a constant output level (`sampler2.vhd`, states `idle` and `finished` keep `sample_out`); write volume 0 as well to silence it. Not verified on hardware. <!-- A:SMP-035 -->
 - Mixer items `Vol Sampler L`, `Vol Sampler R`, `Pan Sampler L`, `Pan Sampler R` (c64://ultimate/multisid). <!-- A:SMP-036 -->
 - REST `runners:modplay` loads a MOD into REU offset 0 and plays it through this sampler; it answers 501 when the FPGA has no sampler. <!-- A:SMP-037 -->
@@ -228,7 +230,8 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - The streams leave through the wired Ethernet port even when WiFi carried the request (public source; not verified on the C64U, which also has WiFi). <!-- A:STRM-009 -->
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
 - `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a. <!-- A:STRM-011 -->
-  C64U 1.2.1 answers 400 `Function start does not have parameter palette` to `palette=0` and `palette=1` (issue 240; on the bench C64U on 2026-12-03 video `palette=1` and `palette=2` gave the same 400, video `palette=0` was not repeated). <!-- A:REST-113 -->
+  C64U 1.2.1 answers 400 `Function start does not have parameter palette` to video `palette=1` (measured). <!-- A:REST-113 -->
+  `palette=0` was reported to give the same answer (not verified). <!-- A:REST-138 -->
   U64 `ea0ec543` accepts `palette=1` for video (measured). <!-- A:REST-113b -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
@@ -246,7 +249,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   No REST call turns the machine back on after `machine:poweroff`. <!-- A:REST-074 -->
   On the U64E2 the power switch turns it on again (public source; not verified on the C64U). <!-- A:ULT-184 -->
   `Wake On Wi-Fi` (store `U64 Specific Settings`; `Disabled`, `Enabled`; default `Disabled`; U64-II builds only): when `Enabled`, the control module switches the machine on when a Wake-on-LAN magic packet for the `wifi_mac` address arrives over Wi-Fi; the wired interface does not wake it (U64E2 public source; not verified on the C64U). <!-- A:ULT-185 -->
-  A cut and restore of outlet power starts the C64U and the U64E2 only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured). The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 -->
+  A cut and restore of outlet power starts the C64U and the U64E2 only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured; U64E2: source only, not measured). The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 A:TOOL-903 -->
 - `GET machine:readmem`: `length` 1-65536, default 256; length 0 or 65537 gives 400 `Invalid length`; a range past `$FFFF` gives 400 `Memory read exceeds location $FFFF` (measured U64). <!-- A:ULT-085 -->
   The read is a DMA read in the current bank configuration: `$A000` and `$E000` return ROM when ROM is banked in, and a read of `$DD0D` clears the CIA2 interrupt flags as a CPU read does (measured U64). <!-- A:ULT-086 -->
 - `PUT machine:writemem?address=<hex>&data=<hex>`: 1-128 bytes; 129 bytes give 400 `Maximum length of 128 bytes exceeded...` and write nothing. <!-- A:ULT-087 -->
@@ -458,7 +461,7 @@ Test program logic in VICE; test timing, turbo, REU rates and palette on hardwar
 
 ## Rerun the benchmark {#rerun}
 
-The benchmark figures of the turbo timing (ULT-053 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says. <!-- A:ULT-129 -->
+The benchmark figures of the turbo timing (ULT-054 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says; the U64 per-index speeds (ULT-053) come from the HIL case `turbo-clock`. <!-- A:ULT-129 -->
 With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `c64_program` `upload_run_asm` with the edited program, wait, one `c64_memory` `read` of `$C000` length 3840, decode, restore the settings. From a shell: `npm run bench:turbo -- --host <ip> --suite full`.
 
 ## Pitfalls
@@ -466,6 +469,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 1. Turbo is optional: check `$D031` and keep a 1 MHz path.
 2. `$D030-$D03F` and `$D07A-$D0BC` are not free RAM. Only speed indexes 0-3 mean the same MHz on every model. <!-- A:ULT-051 -->
 3. REST memory access (`c64_memory`) stalls the CPU and disturbs timing-critical code. <!-- A:ULT-183 -->
+   A read while a program sends to the IEC printer can hang that program for good: it stops in the KERNAL loop at `$ED55`, which waits without a timeout for the printer's end-of-data (EOI) acknowledgement, a short DATA pulse. REST requests that do not access C64 memory did not cause it. The likely cause is a CPU stop that covers the pulse. Read C64 memory or the screen only after a print job has ended (measured U64; not measured on the C64U or U2). <!-- A:ULT-187 -->
 4. Fastloaders under turbo: KERNAL IEC LOAD worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
 5. Code that matches product strings accepts unknown names.
 

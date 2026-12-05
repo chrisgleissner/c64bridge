@@ -16,7 +16,47 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 import { ToolError } from "./errors.js";
-import { sleepUnlessAborted } from "./meta/util.js";
+
+/** Bus ID the generated programs open (`OPEN1,4`). */
+const PRINTER_DEVICE = 4;
+
+/** Said in every printer result: a REST read of C64 memory while a job sends to the printer can hang the job. */
+const UNOBSERVED_NOTE =
+  "The job is not observed: a memory or screen read while it prints can hang it, because the KERNAL waits without a timeout for the printer's end-of-data acknowledgement and a REST (DMA) read can make the C64 miss it. Read the screen only after the job has had time to finish.";
+
+type PrinterCheck = "enabled" | "disabled" | "other_bus_id" | "unavailable";
+
+/**
+ * Reads the Ultimate's printer settings through the REST configuration, which does not touch C64 memory. The job still
+ * runs when the emulated printer is disabled or at another bus ID, because a real printer may answer at device 4; the
+ * result then says that the program stops with ?DEVICE NOT PRESENT if nothing does.
+ */
+async function checkPrinterSettings(client: unknown): Promise<{ printerCheck: PrinterCheck; note: string }> {
+  const configGet = (client as { configGet?: (category: string) => Promise<unknown> }).configGet;
+  const unavailable = { printerCheck: "unavailable" as const, note: "the printer settings could not be read" };
+  if (typeof configGet !== "function") return unavailable;
+  let settings: Record<string, unknown> | undefined;
+  try {
+    const reply = await configGet.call(client, "Printer Settings");
+    const category = (reply as Record<string, unknown> | null)?.["Printer Settings"];
+    if (category && typeof category === "object") settings = category as Record<string, unknown>;
+  } catch {
+    return unavailable;
+  }
+  const enabled = typeof settings?.["IEC printer"] === "string" ? String(settings["IEC printer"]).trim().toLowerCase() : undefined;
+  const busId = settings?.["Bus ID"] === undefined || settings["Bus ID"] === "" ? Number.NaN : Number(settings["Bus ID"]);
+  const noAnswer = `unless a real printer answers at device ${PRINTER_DEVICE}, the program stops with ?DEVICE NOT PRESENT`;
+  if (enabled === "disabled") {
+    return { printerCheck: "disabled", note: `the Ultimate's IEC printer is disabled (c64_config "Printer Settings" "IEC printer"); ${noAnswer}` };
+  }
+  if (enabled === "enabled" && Number.isFinite(busId) && busId !== PRINTER_DEVICE) {
+    return { printerCheck: "other_bus_id", note: `the Ultimate's IEC printer is at bus ID ${busId}, the program prints to device ${PRINTER_DEVICE}; ${noAnswer}` };
+  }
+  if (enabled === "enabled" && busId === PRINTER_DEVICE) {
+    return { printerCheck: "enabled", note: `the IEC printer is enabled at bus ID ${PRINTER_DEVICE}` };
+  }
+  return unavailable;
+}
 
 interface PrintTextArgs extends Record<string, unknown> {
   text: string;
@@ -342,6 +382,7 @@ export const printerModule = defineToolModule({
             formFeed: parsed.formFeed,
           });
 
+          const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printTextOnPrinterAndRun({
           text: parsed.text,
           target: parsed.target,
@@ -355,43 +396,15 @@ export const printerModule = defineToolModule({
           });
         }
 
-        // Firmware run acknowledges launch before BASIC reaches OPEN 4. Observe a
-        // short bounded window, rather than accepting a stale READY prompt.
-        let deviceCheck: "no_error" | "unavailable" = "unavailable";
-        let sawRunning = false;
-        const deadline = Date.now() + 500;
-        try {
-          do {
-            if (ctx.signal?.aborted) return cancelledResult("Printer job started; device-error observation cancelled.");
-            const screen = await ctx.client.readScreen();
-            if (/\?DEVICE NOT PRESENT/.test(screen)) {
-              throw new ToolExecutionError("Printer job failed: the C64 reported ?DEVICE NOT PRESENT", {
-                details: { screen: screen.trimEnd() },
-              });
-            }
-            deviceCheck = "no_error";
-            const ready = /(?:^|\n)READY\./.test(screen);
-            if (ready && sawRunning) break;
-            sawRunning ||= !ready;
-            await sleepUnlessAborted(Math.min(50, Math.max(0, deadline - Date.now())), ctx.signal);
-          } while (Date.now() < deadline);
-        } catch (error) {
-          if (error instanceof ToolError) throw error;
-          deviceCheck = "unavailable";
-        }
-        if (ctx.signal?.aborted) return cancelledResult("Printer job started; device-error observation cancelled.");
-
         return textResult(
-          deviceCheck === "no_error"
-            ? "Printer job started; no device error was observed during the bounded screen check."
-            : "Printer job started; the screen could not be read, so device errors were not checked.",
+          `Printer job started; ${printerNote}. ${UNOBSERVED_NOTE}`,
           {
             success: true,
             target: parsed.target,
             textLength: parsed.text.length,
             secondaryAddress: parsed.secondaryAddress ?? null,
             formFeed: parsed.formFeed,
-            deviceCheck,
+            printerCheck,
             details: toRecord(result.details) ?? null,
           },
         );
@@ -434,6 +447,7 @@ export const printerModule = defineToolModule({
             ensureMsb: parsed.ensureMsb,
           });
 
+          const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printBitmapOnCommodoreAndRun({
           columns: Array.from(parsed.columns, (value) => value & 0xff),
           repeats: parsed.repeats,
@@ -448,8 +462,9 @@ export const printerModule = defineToolModule({
           });
         }
 
-        return textResult("Commodore bitmap program started on the C64; printer output was not checked (a missing printer would show ?DEVICE NOT PRESENT on screen).", {
+        return textResult(`Commodore bitmap program started on the C64; ${printerNote}; the printer output was not checked. ${UNOBSERVED_NOTE}`, {
           success: true,
+          printerCheck,
           columnCount: parsed.columns.length,
           repeats: parsed.repeats ?? 1,
           useSubRepeat: parsed.useSubRepeat ?? null,
@@ -497,6 +512,7 @@ export const printerModule = defineToolModule({
             timesPerLine: parsed.timesPerLine,
           });
 
+          const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printBitmapOnEpsonAndRun({
           columns: Array.from(parsed.columns, (value) => value & 0xff),
           mode: parsed.mode,
@@ -511,8 +527,9 @@ export const printerModule = defineToolModule({
           });
         }
 
-        return textResult("Epson bitmap program started on the C64; printer output was not checked (a missing printer would show ?DEVICE NOT PRESENT on screen).", {
+        return textResult(`Epson bitmap program started on the C64; ${printerNote}; the printer output was not checked. ${UNOBSERVED_NOTE}`, {
           success: true,
+          printerCheck,
           columnCount: parsed.columns.length,
           mode: parsed.mode,
           density: parsed.density ?? null,
@@ -562,6 +579,7 @@ export const printerModule = defineToolModule({
             columns: Array.from(char.columns, (value) => value & 0xff),
           }));
 
+        const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
         const result = await ctx.client.defineCustomCharsOnCommodoreAndRun({
           firstChar: parsed.firstChar,
           chars,
@@ -574,8 +592,9 @@ export const printerModule = defineToolModule({
           });
         }
 
-        return textResult("Printer character-definition program started on the C64; printer output was not checked (a missing printer would show ?DEVICE NOT PRESENT on screen).", {
+        return textResult(`Printer character-definition program started on the C64; ${printerNote}; the printer output was not checked. ${UNOBSERVED_NOTE}`, {
           success: true,
+          printerCheck,
           firstChar: parsed.firstChar,
           count: parsed.chars.length,
           secondaryAddress: parsed.secondaryAddress ?? null,

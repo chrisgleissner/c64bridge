@@ -127,6 +127,18 @@ export const MOCK_FIRMWARE_PROFILES = {
       "LED Strip Settings": { "LedStrip Type": "APA102", "LedStrip Length": 24, "LedStrip Mode": "Fixed Color", "LedStrip Pattern": "SingleColor", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 8, "Fixed Color": "Royal Blue", "Color tint": "Pure" },
     },
   },
+  // The bench Ultimate 64 Elite on master ae97834cc (reports 3.15a), recorded 2026-12-05T00:45:06Z: the same REST surface as
+  // ea0ec543; REST readmem of $0000-$0001 returns the RAM below the 6510 port, which read $2F $37 after the reset.
+  "u64-ae97834c": {
+    info: { product: "Ultimate 64 Elite", firmware_version: "3.15a", git_commit_hash: "ae97834cc", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
+    turboControlValues: ["Off", "Manual", "U64 Turbo Registers", "TurboEnable Bit"],
+    cpuSpeedValues: U64_CPU_SPEEDS,
+    streamParameters: ["ip", "palette"],
+    zeroPageRam: [0x2f, 0x37],
+    ledCategories: {
+      "LED Strip Settings": { "LedStrip Type": "APA102", "LedStrip Length": 24, "LedStrip Mode": "Fixed Color", "LedStrip Pattern": "SingleColor", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 8, "Fixed Color": "Royal Blue", "Color tint": "Pure" },
+    },
+  },
   "c64u-1.2.1": {
     info: { product: "C64 Ultimate", firmware_version: "1.2.1", git_commit_hash: "3811a3e2", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
     turboControlValues: ["Off", "Manual", "C64U Turbo Registers", "TurboEnable Bit"],
@@ -448,6 +460,8 @@ export async function startMockC64Server(options = {}) {
   const profile = MOCK_FIRMWARE_PROFILES[profileName];
   if (!profile) throw new Error(`unknown mock profile ${profileName}`);
   state.profile = profileName;
+  // REST readmem/writemem of $0000-$0001 address the RAM below the 6510 port on the recorded U64 build (zeroPageRam).
+  if (profile.zeroPageRam) state.memory.set(profile.zeroPageRam, 0);
   // The device answers machine:menu_screen with 2000 bytes (1000 characters, 1000 colours; REST-127). Serve the main
   // menu recorded on the device of that profile, so that menu decoding is exercised; keep the short placeholder only
   // when the fixture is not shipped.
