@@ -65,7 +65,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 
 ### MODERN budget
 - A UCI command costs about 1.1 ms of waiting plus the copy loop, and a network READ on an empty socket blocks about 40 ms on the C64 Ultimate 1.2.1 and on the Ultimate 64 3.15a (measured; master answers at once since 2026-12-03 by source, not yet measured): never read the network inside the frame loop (`c64://ultimate/networking`). <!-- A:UCI-142 A:UCI-142b A:UCI-143 -->
-- Turbo raises the CPU clock. Measured on the PAL U64 (3.15a-reported) and C64U 1.2.1: the frame length stays 19,657 CIA timer ticks (19,656 plus the timer counting convention) at every speed, so the VIC-II raster and the CIA timers keep C64 timing. SID timing at turbo is not verified. Settings and registers: `c64://ultimate/hardware`. <!-- A:GDEV-515 -->
+- Turbo raises the CPU clock. Measured on the PAL U64 at all 16 speed settings: a frame lasts 19,656 CIA timer ticks (63 x 312) at every speed, so the VIC-II raster and the CIA timers keep C64 timing; the SID oscillator keeps its 1 MHz rate at 48 MHz. The C64U was not measured at turbo. Settings and registers: `c64://ultimate/hardware`. <!-- A:GDEV-515 -->
 - CPU cycles per PAL frame, RAM-only loop (`Turbo Control` = `U64 Turbo Registers` on the Ultimate 64, `C64U Turbo Registers` on the C64 Ultimate; the program writes `$D031`; bench, measured). The 1 MHz row is the same on both devices. <!-- A:GDEV-516 -->
 
 | Setting | Screen blanked | Screen on | On + 8 dbl-height sprites | On + sprites, `$D031` bit 7 set |
