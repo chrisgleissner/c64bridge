@@ -3,6 +3,7 @@
 // BASIC keyword/token/abbreviation table, dispatch tables, operator precedence, error texts, routine entry points.
 // The checks are pure functions of the Markdown text so that a negative case can corrupt a row and expect a failure.
 import fs from "node:fs";
+import test from "#test/runner";
 import assert from "#test/assert";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { basicToPrgDetailed } from "../../src/tools/translation/basicTokenizer.js";
@@ -614,14 +615,22 @@ export function checkIoWrapperRows(text, rom) {
   }
   return problems;
 }
-knowledgeTest(["BAS-058"], "basic/rom-routines.md describes $E0F9 as the KERNAL-error handler and lists the five I/O wrappers", (t) => {
+// The wording needs no ROM, so it is checked in every run; only the comparison with the ROM bytes is behind the ROM gate.
+test("basic/rom-routines.md describes $E0F9 as the KERNAL-error handler and lists the five I/O wrappers (wording)", () => {
   const doc = read(DOCS.basicRom);
+  assert.deepEqual(checkIoWrapperRows(doc), []);
+  const broken = doc.replace("| `$E0F9` | 57593 | BASIC KERNAL-error handler", "| `$E0F9` | 57593 | BASIC/KERNAL I/O bridge");
+  assert.ok(checkIoWrapperRows(broken).length > 0, "the old bridge wording must fail");
+});
+knowledgeTest(["BAS-058"], "the $E0F9 handler and the five I/O wrappers of basic/rom-routines.md match the KERNAL ROM bytes", (t) => {
   const kernalPath = gateRom(t);
   if (!kernalPath) return;
   const rom = fs.readFileSync(kernalPath);
-  assert.deepEqual(checkIoWrapperRows(doc, rom), []);
-  const broken = doc.replace("| `$E0F9` | 57593 | BASIC KERNAL-error handler", "| `$E0F9` | 57593 | BASIC/KERNAL I/O bridge");
-  assert.ok(checkIoWrapperRows(broken, rom).length > 0, "the old bridge wording must fail");
+  assert.deepEqual(checkIoWrapperRows(read(DOCS.basicRom), rom), []);
+  // A wrong byte at $E0F9 fails.
+  const wrong = Buffer.from(rom);
+  wrong[0xe0f9 - 0xe000] = 0xea;
+  assert.ok(checkIoWrapperRows(read(DOCS.basicRom), wrong).length > 0, "a changed ROM byte must fail");
 });
 
 // ---------------- Variable names that contain keywords (BAS-011) ----------------
