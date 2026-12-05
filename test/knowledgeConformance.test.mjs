@@ -219,6 +219,16 @@ test("check: physical row without firmware", () => {
   expectError(repo({ registry: reg(["UCI-001\tphysical\tu64\tledger:2026-12-03T14:05Z\t2026-12-03\t"]) }), /physical rows need checked/);
 });
 
+test("check: a manual row needs a dated legacy code, a note and Markdown that names how it was observed", () => {
+  const row = (evidence, note) => reg([`UCI-001\tmanual\tany\t${evidence}\t2026-12-05\t${note}`]);
+  const md = (text) => ({ ...repo().mdFiles, "data/a.md": `${text} <!-- A:UCI-001 -->\n` });
+  expectError(repo({ registry: row("legacy:2026-11-30", "seen on camera"), mdFiles: md("Fact one.") }), /manual, but no occurrence says how it was observed/);
+  expectError(repo({ registry: row("", "seen on camera"), mdFiles: md("Fact one (camera).") }), /manual needs a legacy:<date> code and a note/);
+  expectError(repo({ registry: row("legacy:2026-11-30", ""), mdFiles: md("Fact one (camera).") }), /manual needs a legacy:<date> code and a note/);
+  const ok = repo({ registry: row("legacy:2026-11-30", "seen on camera"), mdFiles: md("Fact one (camera).") });
+  assert.deepEqual(messages(ok).filter((e) => /manual/.test(String(e))), []);
+});
+
 test("check: unverified row whose Markdown does not say not verified", () => {
   expectError(repo({ registry: reg(["UCI-001\tunverified\tany\t\t\t"]) }), /unverified, but no occurrence says "not verified"/);
   const ok = repo({ registry: reg(["UCI-001\tunverified\tany\t\t\t"]), mdFiles: { ...repo().mdFiles, "data/a.md": "Fact one, Not verified. <!-- A:UCI-001 -->\nc64://ultimate/uci\n" } });
