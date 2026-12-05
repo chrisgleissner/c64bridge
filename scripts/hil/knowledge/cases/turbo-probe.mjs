@@ -305,6 +305,23 @@ export function probeFailures(d) {
   return f;
 }
 
+/**
+ * GDEV-032: the fixed-cycle loop (an exact CPU cycle count) timed in phi2 cycles at every speed index. At 1 MHz it
+ * takes its cycle count (within 3 percent, as above); at every other index fewer phi2 cycles, so it spans fewer
+ * raster lines (63 phi2 each); the frame wait on raster line $F8 still measures one PAL frame (line accuracy), within
+ * the frame tolerance of probeFailures.
+ */
+export function rasterTimingFailures(speeds) {
+  const f = [];
+  if (speeds.length !== 16) f.push(`${speeds.length} speed indices`);
+  for (const s of speeds) {
+    if (s.idx === 0 && Math.abs(s.ratio - 1) > 0.03) f.push(`1 MHz: ${s.ratio} cycles per phi2`);
+    if (s.idx > 0 && !(s.ratio > 1.9)) f.push(`index ${s.idx}: ${s.ratio} cycles per phi2`);
+    if (Math.abs(median(s.frames) - 19656) > Math.ceil(7 / expectedRatio(s.idx)) + 1) f.push(`index ${s.idx}: frames ${s.frames.join(",")}`);
+  }
+  return f;
+}
+
 /** GDEV-084/085 for the reads at the first instruction; runs = { key: { mode, badline, d030, d031 } }. */
 export function entryFailures(runs) {
   const f = { "GDEV-084": [], "GDEV-085": [] };
@@ -357,7 +374,7 @@ function c64uSpeeds(text) {
 }
 
 export default {
-  assertions: ["A:GDEV-084", "A:GDEV-085", "A:GDEV-091", "A:GDEV-094", "A:GDEV-515", "A:ULT-054", "A:GDEV-092", "A:ULT-054b"],
+  assertions: ["A:GDEV-084", "A:GDEV-085", "A:GDEV-091", "A:GDEV-094", "A:GDEV-515", "A:ULT-054", "A:GDEV-092", "A:ULT-054b", "A:GDEV-032"],
   targets: ["u64", "c64u"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers after the reset per mode; speed probe, frame length at every speed index and SID timing, timed by CIA 2",
@@ -394,7 +411,7 @@ export default {
       const sidOk = measurements.every((d) => Object.values(d.sid).every((ticks) => Math.abs(ticks - SID_STEPS * 256) <= 256));
       const priority = measurements.every((d) => d.top.onRatio < d.top.blankRatio * 0.97);
       ctx.check("ULT-054b C64 time and VIC priority", timing.length === 0 && sidOk && priority, JSON.stringify({ timing, measurements: measurements.map((d) => ({ sid: d.sid, top: d.top })) }), "ULT-054b");
-      ctx.notApplicable(["GDEV-084", "GDEV-085", "GDEV-091", "GDEV-094", "GDEV-515", "ULT-054"], "U64 assertions");
+      ctx.notApplicable(["GDEV-084", "GDEV-085", "GDEV-091", "GDEV-094", "GDEV-515", "ULT-054", "GDEV-032"], "U64 assertions");
       return;
     }
     ctx.notApplicable(["GDEV-092", "ULT-054b"], "C64U assertions");
@@ -428,6 +445,8 @@ export default {
     ctx.expect("C64 time", "frame median 19,656 ticks (+1, + poll latency 7 / speed) at every index; 100 $D41B steps in 25,600 +-256 ticks at 1 and 48 MHz; screen-on loop at least 3 % slower than blanked at 48 MHz");
     ctx.check("each speed index took effect (CIA-timed loop)", p.speed.length === 0, p.speed.join("; "));
     for (const id of ["GDEV-084", "GDEV-085"]) ctx.check(`${id} register reads after the reset`, e[id].length === 0, e[id].join("; "), id);
+    const raster = rasterTimingFailures(d.speeds);
+    ctx.check("GDEV-032 a fixed-cycle loop in phi2 time per speed", raster.length === 0, raster.length ? raster.join("; ") : d.speeds.map((s) => `${s.mhz} MHz ${s.ratio}`).join(", "), "GDEV-032");
     for (const id of ["GDEV-091", "GDEV-094", "GDEV-515", "ULT-054"]) ctx.check(`${id} probe and timing`, p[id].length === 0, p[id].join("; "), id);
   },
 };
