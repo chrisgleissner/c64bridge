@@ -281,7 +281,8 @@ export function turboBenchFailures(res, summary) {
 export const IDS = ["ULT-055", "ULT-057", "ULT-158", "ULT-159", "ULT-161", "ULT-162", "ULT-163", "ULT-164", "GDEV-088", "GDEV-512", "GDEV-516", "GDEV-517", "GDEV-518"];
 
 export default {
-  assertions: IDS.map((id) => `A:${id}`),
+  // A literal list: knowledge:check reads it from the file (equal to IDS, test/knowledgeTurboBench.test.mjs).
+  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-158", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518"],
   targets: ["u64"],
   needs: ["config:U64 Specific Settings"],
   description: "Full turbo benchmark (CPU, I/O, REU DMA, reset window, Turbo Control modes) timed by CIA 2",

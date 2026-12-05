@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { IDS, fullSuite, relSpread, reuAgrees, turboBenchFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+import turboBench, { IDS, fullSuite, relSpread, reuAgrees, turboBenchFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
 import { ENTRY_RUNS, PROBE_SPEEDS, U64_MHZ, entryFailures, probeFailures } from "../scripts/hil/knowledge/cases/turbo-probe.mjs";
 import { dependencyFiles } from "../scripts/hil/knowledge/run.mjs";
 
@@ -16,6 +16,7 @@ const point = (res, run, idx, cond, load = "RAM lda") => res.runs[run].points.fi
 test("turbo bench checks accept the recorded U64 capture and cover every listed ID", () => {
   const f = turboBenchFailures(recorded(), summary);
   assert.deepEqual(Object.keys(f).sort(), [...IDS].sort());
+  assert.deepEqual(turboBench.assertions, IDS.map((id) => `A:${id}`));
   assert.deepEqual(failing(f), []);
 });
 
