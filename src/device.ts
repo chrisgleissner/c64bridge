@@ -754,6 +754,8 @@ export class ViceBackend implements C64Facade {
   private readonly warp: boolean;
   private readonly visible: boolean;
   private readonly extraArgs: string[];
+  /** How long an autoload may sit at SEARCHING FOR before it is started again; tests shorten it. */
+  private autoloadStallMs = 10_000;
   private static readonly supervisors = new Map<string, ViceProcessHandle>();
   private static cleanupRegistered = false;
 
@@ -1970,13 +1972,24 @@ export class ViceBackend implements C64Facade {
       } catch {
         // The mode is only reported when it can be read.
       }
-      await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
-      await client.autostart(imagePath, { run: false });
-      // Autoload power-cycles the machine after this call returns. Wait until it finishes
+      // Autoload power-cycles the machine after the autostart call returns. Wait until it finishes
       // or a checkpoint stops the CPU, so callers never write into a pending reset.
       const s = this.session;
       const stopsBefore = s?.stopEvents ?? 0;
-      const outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined);
+      let outcome: { loaded: boolean; stopped?: boolean; pc?: number } | undefined;
+      // VICE 3.10 occasionally leaves the LOAD at SEARCHING FOR for good: the autostart's reset is
+      // followed by a drive that never answers, and a drive reset does not help. Starting the
+      // autostart again does, so a stalled attempt is repeated.
+      for (let attempt = 1; outcome === undefined; attempt += 1) {
+        await client.memSet(AUTOLOAD_MARKER_ADDRESS, AUTOLOAD_MARKER);
+        await client.autostart(imagePath, { run: false });
+        try {
+          outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
+        } catch (error) {
+          if (!(error instanceof AutoloadStalledError) || attempt >= AUTOLOAD_ATTEMPTS) throw error;
+          console.error(`[vice-backend] VICE autoload stalled at SEARCHING FOR; starting it again (attempt ${attempt + 1} of ${AUTOLOAD_ATTEMPTS})`);
+        }
+      }
       this.attachedImages.set(n, imagePath);
       return outcome;
     });
@@ -2173,6 +2186,12 @@ const VICE_DISK_IMAGE_EXTENSIONS = new Set([".d64", ".g64", ".d71", ".g71", ".d8
 const AUTOLOAD_MARKER_ADDRESS = 0x02a7;
 const AUTOLOAD_MARKER = Buffer.from([0xc6, 0x4b, 0x1d, 0x9e]);
 
+/** The autoload's LOAD sat at SEARCHING FOR without the drive answering. */
+class AutoloadStalledError extends Error {
+  constructor() { super("VICE autoload stalled: the drive did not answer the LOAD"); }
+}
+const AUTOLOAD_ATTEMPTS = 3;
+
 /**
  * Wait until VICE's autoload has reset the machine and its LOAD has finished.
  * Completion is the LOAD"/READY. text on screen, or, when the loaded program
@@ -2183,8 +2202,10 @@ async function waitForAutoloadFinished(
   client: ViceClient,
   timeoutMs: number,
   stopped?: () => boolean,
+  searchStallMs: number = Infinity,
 ): Promise<{ loaded: boolean; stopped?: boolean; pc?: number }> {
   const deadline = Date.now() + timeoutMs;
+  let searchingSince: number | null = null;
   let loadedEnd: number | null = null;
   // A checkpoint hit leaves the CPU stopped: end the wait without resuming it, and report where it stopped.
   const stoppedOutcome = async (): Promise<{ loaded: boolean; stopped: true; pc?: number }> => {
@@ -2215,6 +2236,15 @@ async function waitForAutoloadFinished(
       const error = /\?([A-Z ]+ERROR|DEVICE NOT PRESENT)/.exec(after);
       if (error) throw new Error(`VICE autoload failed: ?${error[1]}`);
       if (after.includes("READY.")) return { loaded: true };
+      // The drive found a file once the KERNAL prints LOADING; SEARCHING FOR alone means it has not answered yet.
+      if (/SEARCHING FOR/.test(after) && !/LOADING/.test(after)) {
+        searchingSince ??= Date.now();
+        if (Date.now() - searchingSince >= searchStallMs) throw new AutoloadStalledError();
+      } else {
+        searchingSince = null;
+      }
+    } else {
+      searchingSince = null;
     }
     // TXTTAB = $0801 shows BASIC has initialised (right after the power cycle RAM
     // holds VICE's init pattern); VARTAB off $0803 then shows the LOAD has ended.

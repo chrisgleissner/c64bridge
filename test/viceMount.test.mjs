@@ -31,6 +31,7 @@ function createAutoloadClient(phases) {
     async memGet(start, end) { return Buffer.from(memory.subarray(start, end + 1)); },
     async autostart(filename) { calls.push({ filename, readonly }); },
   };
+  client.__memory = memory;
   return { client, calls, polls: () => polls };
 }
 
@@ -288,4 +289,50 @@ viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the 
       await backend.poweroff();
     }
   });
+});
+
+// VICE 3.10 sometimes leaves the autoload's LOAD at SEARCHING FOR for good (about 1 mount in 100 on x64sc 3.10).
+// The fake machine below shows that screen after the first autostart and a finished load after the second.
+function searchingForScreen(memory) {
+  powerCycled(memory);
+  const text = 'LOAD"*",8,1 SEARCHING FOR *';
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    memory[0x0400 + 80 + i] = c >= 0x41 && c <= 0x5a ? c - 0x40 : c;
+  }
+}
+
+function stallingClient(stallsBeforeSuccess) {
+  const base = createAutoloadClient([loadedOverScreen]);
+  const { client } = base;
+  let autostarts = 0;
+  const exitMonitor = client.exitMonitor;
+  client.autostart = async (filename) => { autostarts += 1; base.calls.push({ filename }); };
+  client.exitMonitor = async () => {
+    await exitMonitor();
+    if (autostarts <= stallsBeforeSuccess) searchingForScreen(client.__memory);
+  };
+  return { ...base, autostarts: () => autostarts };
+}
+
+test("VICE mount starts the autoload again when the drive never answers the LOAD", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  backend.autoloadStallMs = 300;
+  const { client, autostarts } = stallingClient(1);
+  backend.withClient = async (fn) => fn(client);
+  const result = await backend.driveMount("drive8", image);
+  assert.equal(result.success, true);
+  assert.equal(result.details.loadedFirstProgram, true);
+  assert.equal(autostarts(), 2);
+});
+
+test("VICE mount reports an autoload that stalls on every attempt", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  backend.autoloadStallMs = 100;
+  const { client, autostarts } = stallingClient(99);
+  backend.withClient = async (fn) => fn(client);
+  await assert.rejects(backend.driveMount("drive8", image), /stalled/);
+  assert.equal(autostarts(), 3);
 });
