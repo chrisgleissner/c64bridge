@@ -289,3 +289,46 @@ test("u2 runner: the command-interface preflight runs before the first case, and
     } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
   }
 });
+
+test("u2 rig preflight: a failed restore of the U2 setting does not hide the preflight error", async () => {
+  const { verifyU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  let commandInterface = "Enabled", writes = 0;
+  const adapter = {
+    configGet: async () => commandInterface,
+    // The first write (Disabled) works; the restore to Enabled fails.
+    configSet: async (_category, _key, value) => { if (writes++) throw new Error("HTTP 500 on restore"); commandInterface = value; },
+    writemem: async () => {},
+    runPrg: async () => {},
+    waitByte: async () => 0xa5,
+    readmem: async () => Uint8Array.of(0xc9),
+  };
+  await assert.rejects(verifyU2Rig(adapter), (e) => /another command interface/.test(e.message) && /HTTP 500 on restore/.test(e.message));
+});
+
+test("u2 rig: after a failed preflight the C64U is reset on leave, also when its preference was already External", async () => {
+  const { preflightU2Rig } = await import("../scripts/hil/u2rig.mjs");
+  const host = fakeHost("External");
+  const state = await enterU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] });
+  assert.equal(state.changed, false);
+  await assert.rejects(preflightU2Rig(state, async () => { throw new Error("U2 rig: another command interface answers"); }), /another command interface/);
+  const left = await leaveU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] }, state);
+  assert.equal(left.clean, true);
+  assert.deepEqual(host.calls, ["reset"]);
+  // A passing preflight leaves the reset to the cases: nothing is written on leave.
+  const ok = await enterU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] });
+  await preflightU2Rig(ok, async () => {});
+  host.calls.length = 0;
+  await leaveU2Rig({ get: host.configGet, set: host.configPut, reset: () => host.reset(), snapshot: () => host.snapshot(), diff: async () => [] }, ok);
+  assert.deepEqual(host.calls, []);
+});
+
+test("HIL gate: the u2 rig preflight runs before the cases of the u2 backend", () => {
+  // scripts/hil/run.mjs runs main() on import, so its order is checked in the source: the preflight helper is called
+  // before the case context is set up, and its failure returns before any case runs.
+  const src = fs.readFileSync(path.join(REPO, "scripts/hil/run.mjs"), "utf8");
+  const preflight = src.indexOf("await preflightU2Rig(");
+  assert.ok(preflight > 0, "the gate calls preflightU2Rig");
+  assert.ok(preflight < src.indexOf("await ctx.setup();") && src.indexOf("await ctx.setup();") < src.indexOf("for (const [key, c] of queue)"));
+  const failure = src.indexOf('res.results["(harness).u2-rig-preflight"]');
+  assert.ok(failure > preflight && src.indexOf("return;", failure) < src.indexOf("await ctx.setup();"));
+});

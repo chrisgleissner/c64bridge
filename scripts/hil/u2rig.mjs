@@ -50,6 +50,9 @@ export async function leaveU2Rig(host, rig) {
       await host.set(category, item, rig.original);
       if (host.reset) await host.reset();
     } catch (e) { problems.push(`setting ${item} back to ${rig.original} failed: ${e?.message ?? e}`); }
+  } else if (rig.resetOnLeave && host.reset) {
+    // A failed preflight leaves its probe program in its end loop and no case resets the machine afterwards.
+    try { await host.reset(); } catch (e) { problems.push(`resetting the host after the failed preflight failed: ${e?.message ?? e}`); }
   }
   let diff = [];
   try { diff = await host.diff(rig.snapshot); }
@@ -112,6 +115,7 @@ export async function verifyU2Rig(ctx) {
     const observed = await ctx.configGet(category, UCI);
     if (observed !== value) throw new Error(`U2 rig: expected ${value} for ${UCI}, got ${JSON.stringify(observed)}`);
   };
+  let failure;
   try {
     await setInterface("Disabled");
     const [disabled] = await probe(uciProgram([], { stub: BASIC_STUB, recover: false, pre: detectDisabled }), 1);
@@ -122,9 +126,25 @@ export async function verifyU2Rig(ctx) {
     if (slot.timeout || !slot.status.startsWith("00") || productTarget(slot.resp) !== "u2") {
       throw new Error(`U2 rig: GET_HWINFO did not identify the cartridge (${JSON.stringify({ response: slot.resp, status: slot.status, timeout: slot.timeout })})`);
     }
-  } finally {
-    await setInterface(original);
+  } catch (e) {
+    failure = e;
   }
+  // A failed restore is reported together with the preflight error, which it must not replace.
+  try { await setInterface(original); }
+  catch (e) {
+    if (!failure) throw e;
+    failure = new Error(`${failure.message}; restoring ${UCI} to ${original} also failed: ${e?.message ?? e}`, { cause: failure });
+  }
+  if (failure) throw failure;
+}
+
+/**
+ * Runs the command-interface preflight `check` of an entered rig before any case. On failure the rig state is marked so
+ * that leaveU2Rig resets the C64U, also when its Cartridge Preference was already External, and the error is rethrown.
+ */
+export async function preflightU2Rig(state, check) {
+  try { await check(); }
+  catch (e) { state.resetOnLeave = true; throw e; }
 }
 
 /** Run the U2 bus probe through the same REST-backed program and memory helpers as the knowledge cases. */

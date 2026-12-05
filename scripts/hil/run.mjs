@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { BACKENDS, HIL_HOME, REPO, Session, USED_ARGS, WORK_ROOT, parseCompat } from "./session.mjs";
 import * as lib from "./lib.mjs";
 import { writeReport } from "./report.mjs";
-import { checkU2Rig, enterU2Rig, leaveU2Rig, rigAdapter } from "./u2rig.mjs";
+import { checkU2Rig, enterU2Rig, leaveU2Rig, preflightU2Rig, rigAdapter } from "./u2rig.mjs";
 import { ultimateBackend } from "./knowledge/device.mjs";
 
 const argv = process.argv.slice(2);
@@ -112,7 +112,7 @@ async function runBackend(backend, cases, report) {
         const state = await enterU2Rig(adapter);
         rig = { host, adapter, state };
         if (state.setError) throw new Error(state.setError);
-        await checkU2Rig(cartridge, { workDir: work, artifactDir: HIL_HOME });
+        await preflightU2Rig(state, () => checkU2Rig(cartridge, { workDir: work, artifactDir: HIL_HOME }));
         res.notes.push(`U2 rig: verified command-interface isolation with C64U Cartridge Preference External (was ${state.original})`);
       } catch (e) {
         res.results["(harness).u2-rig-preflight"] = { status: "fail", kind: "case", detail: e.message.slice(0, 400) };
