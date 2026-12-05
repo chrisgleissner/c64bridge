@@ -644,7 +644,7 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 
 #### c64_printer
 
-Grouped entry point for Commodore and Epson printing helpers.
+Grouped entry point for Commodore and Epson printing helpers. Jobs run unwatched; a memory or screen read while one prints can hang it.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
