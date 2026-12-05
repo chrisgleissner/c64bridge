@@ -332,3 +332,18 @@ test("HIL gate: the u2 rig preflight runs before the cases of the u2 backend", (
   const failure = src.indexOf('res.results["(harness).u2-rig-preflight"]');
   assert.ok(failure > preflight && src.indexOf("return;", failure) < src.indexOf("await ctx.setup();"));
 });
+
+test("u2 runner: a failed preflight resets the C64U on leave when its preference was already External", async () => {
+  const outRoot = tmp("knowledge-u2-");
+  try {
+    const host = fakeHost("External"), u2 = fakeU2();
+    const readmem = u2.readmem;
+    // Another command interface answers $C9 at $DF1D while the U2's is disabled: the preflight fails.
+    u2.readmem = async (addr, length) => (addr === 0xc000 && length === 1 ? Buffer.from([0xc9]) : readmem.call(u2, addr, length));
+    const c = { name: "x", assertions: ["X-001"], targets: ["u2"], run: async () => { throw new Error("the case must not run"); } };
+    await assert.rejects(quiet(() => runTarget("u2", [c], { ledger: false, repeat: 1 }, { backend: u2, rigBackend: host, outRoot })), /another command interface/);
+    // Nothing was written to the preference; the C64U is reset so that the probe program does not keep running.
+    assert.deepEqual(host.calls, ["reset", "close"]);
+    assert.equal(host.config[CAT][ITEM], "External");
+  } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
+});
