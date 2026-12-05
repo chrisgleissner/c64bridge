@@ -805,19 +805,35 @@ export const PHYSICAL_BASELINE_COMMIT = "f0904457";
  * read the commit (a shallow clone).
  */
 export function physicalBaseline(rev = PHYSICAL_BASELINE_COMMIT, cwd = REPO) {
-  const run = (args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  const run = (args, input) => execFileSync("git", args, { cwd, input, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"] });
   try {
-    const ls = (dir) => run(["ls-tree", "-r", "--name-only", rev, "--", dir]).split("\n").filter(Boolean);
-    const show = (f) => run(["show", `${rev}:${f}`]);
+    const files = run(["ls-tree", "-r", "--name-only", rev]).toString("utf8").split("\n").filter(Boolean);
+    // One git cat-file --batch reads every file: header "<sha> blob <size>", the content and a newline.
+    const read = (paths) => {
+      const out = run(["cat-file", "--batch"], paths.map((f) => `${rev}:${f}\n`).join(""));
+      const texts = {};
+      let at = 0;
+      for (const f of paths) {
+        const nl = out.indexOf(10, at);
+        const head = out.subarray(at, nl).toString("utf8");
+        const m = / blob (\d+)$/.exec(head);
+        if (!m) throw new Error(`git cat-file: ${head}`);
+        texts[f] = out.subarray(nl + 1, nl + 1 + Number(m[1])).toString("utf8");
+        at = nl + 1 + Number(m[1]) + 1;
+      }
+      return texts;
+    };
+    const tsv = files.filter((x) => x.startsWith("doc/knowledge/assertions/") && x.endsWith(".tsv"));
+    const inventory = "doc/knowledge/inventory.tsv";
+    const meta = read([...tsv, inventory]);
     const ids = new Map();
-    for (const f of ls("doc/knowledge/assertions").filter((x) => x.endsWith(".tsv"))) {
-      for (const r of parseTsv(show(f)).rows) {
+    for (const f of tsv) {
+      for (const r of parseTsv(meta[f]).rows) {
         if (r.method === "physical" && !/\bledger:/.test(r.evidence ?? "")) ids.set(r.id, { row: { targets: r.targets, evidence: r.evidence, checked: r.checked }, statements: [] });
       }
     }
-    const historical = new Set(parseTsv(show("doc/knowledge/inventory.tsv")).rows.filter((r) => r.disposition === "historical").map((r) => r.path));
-    const md = {};
-    for (const f of run(["ls-tree", "-r", "--name-only", rev]).split("\n").filter((x) => x.endsWith(".md") && !historical.has(x))) md[f] = show(f);
+    const historical = new Set(parseTsv(meta[inventory]).rows.filter((r) => r.disposition === "historical").map((r) => r.path));
+    const md = read(files.filter((x) => x.endsWith(".md") && !historical.has(x)));
     for (const [id, st] of markedStatements(md, Object.keys(md).sort())) if (ids.has(id)) ids.get(id).statements = st;
     return { ids };
   } catch (e) {
@@ -937,7 +953,9 @@ export function checkRegistryRow(row, file, ctx) {
     }
     if (!checked) {
       const base = ctx.physicalBaseline?.ids?.get(row.id);
-      if (ctx.physicalEvidenceBacklog.has(row.id) && base && backlogRowUnchanged(row, base, ctx.statementsById?.get(row.id) ?? [])) ctx.remainingPhysicalBacklog?.delete(row.id);
+      // Without the reference commit (a shallow clone) a backlogged row cannot be compared; runCheck reports that once.
+      if (ctx.physicalEvidenceBacklog.has(row.id) && ctx.physicalBaseline?.error) ctx.remainingPhysicalBacklog?.delete(row.id);
+      else if (ctx.physicalEvidenceBacklog.has(row.id) && base && backlogRowUnchanged(row, base, ctx.statementsById?.get(row.id) ?? [])) ctx.remainingPhysicalBacklog?.delete(row.id);
       else e("a physical row needs a passing ledger citation and its matching knowledge case");
     }
   }

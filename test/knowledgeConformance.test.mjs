@@ -135,6 +135,9 @@ test("check: the physical evidence backlog only holds physical rows of f0904457 
   expectError(backlogRepo({ baseline: { ids: new Map() } }), /UCI-001 was not a physical row without ledger evidence at f0904457; the backlog may only lose IDs/);
   // Without the reference commit the check cannot verify the backlog and says how to get it.
   expectError(backlogRepo({ baseline: { error: "fatal: bad object f0904457" } }), /reference commit f0904457 .*fetch the full history/);
+  // That one error is all: the rows of the backlog are not reported as well, since they cannot be compared (shallow clone).
+  const shallow = messages(backlogRepo({ md: "Fact two. <!-- A:UCI-001 -->\n", baseline: { error: "fatal: bad object f0904457" } }));
+  assert.equal(shallow.length, 1, shallow.join("\n"));
 });
 
 test("check: the real backlog is a subset of the physical rows of f0904457 without ledger evidence", async () => {
