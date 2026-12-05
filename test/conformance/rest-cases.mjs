@@ -28,6 +28,30 @@ const cpuPort = (responses) => {
 };
 const cpuPortRead = { method: "GET", path: "/v1/machine:readmem?address=0000&length=2", keepBytes: true };
 const basicAreaRead = { method: "GET", path: "/v1/machine:readmem?address=A000&length=4", keepBytes: true };
+// The parked CPU program of rest-conformance (cpuPortIdle) copies what the 6510 reads at $00, $01 and $A000-$A003 to
+// CPU_VIEW-CPU_VIEW+5 in a loop, so REST reads the CPU's own view next to its DMA view (REST-137). Without that
+// program (the mock) the bytes are whatever RAM holds.
+export const CPU_VIEW = 0xcff0;
+const cpuViewRead = { method: "GET", path: "/v1/machine:readmem?address=CFF0&length=6", keepBytes: true };
+
+/**
+ * The comparison of the CPU port probe (writemem-cpu-port-visibility) from its recorded steps: the REST (DMA) and the
+ * CPU view of $00/$01 and $A000-$A003 before and after REST wrote $0001 with bit 0 (LORAM) flipped.
+ */
+export function cpuPortComparison(steps) {
+  const read = (addr) => steps.filter((s) => String(s.request?.path).includes(`address=${addr}&`)).map((s) => s.hex);
+  const [zpB, zpA] = read("0000"), [aB, aA] = read("A000"), [cB, cA] = read("CFF0");
+  const cpu = (h) => (h ? { zp: h.slice(0, 4), a000: h.slice(4, 12) } : undefined);
+  const out = {
+    rest: { before: { zp: zpB, a000: aB }, after: { zp: zpA, a000: aA } },
+    cpu: { before: cpu(cB), after: cpu(cA) },
+  };
+  out.a000ChangedForRest = aB !== aA;
+  out.a000ChangedForCpu = Boolean(cB && cA) && out.cpu.before.a000 !== out.cpu.after.a000;
+  out.cpuSawWrite = Boolean(cA && zpB) && parseInt(out.cpu.after.zp.slice(2), 16) === (parseInt(zpB.slice(2), 16) ^ 1);
+  out.restZeroIsCpuDdr = Boolean(cB && zpB) && zpB.slice(0, 2) === out.cpu.before.zp.slice(0, 2);
+  return out;
+}
 
 /** @type {{ id: string, doc?: string[], steps: Step[], restore?: { step: Step, verify: Step, check: (prior: any[], read: any) => boolean }, check?: (res: any[], assert: any) => void }[]} */
 export const REST_CASES = [
@@ -114,16 +138,18 @@ export const REST_CASES = [
     steps: [{ method: "PUT", path: "/v1/machine:writemem?address=0001&data=37" }, { method: "GET", path: "/v1/machine:readmem?address=0000&length=2", keepBytes: true }] },
 
   // The ROM-area read records what REST observes. A program running on the 6510 is needed to prove a banking change.
-  { id: "writemem-cpu-port-visibility", steps: [
-    cpuPortRead, basicAreaRead,
+  // REST-136 and REST-137 (knowledge coverage review H3): REST and CPU view of $00/$01 and $A000 before and after REST
+  // flips LORAM; rest-conformance compares them (cpuPortComparison).
+  { id: "writemem-cpu-port-visibility", doc: ["REST-136", "REST-137"], steps: [
+    cpuPortRead, basicAreaRead, cpuViewRead,
     { method: "PUT", path: (prior) => `/v1/machine:writemem?address=0001&data=${(parseInt(cpuPort(prior), 16) ^ 1).toString(16).padStart(2, "0")}` },
-    cpuPortRead, basicAreaRead,
+    cpuPortRead, basicAreaRead, cpuViewRead,
   ], restore: {
     step: { method: "PUT", path: (prior) => `/v1/machine:writemem?address=0001&data=${cpuPort(prior)}` },
     verify: cpuPortRead,
     check: (prior, restored) => restored.body.hex === prior[0].body.hex,
   },
-    check: ([before, beforeBasic, write, after, afterBasic], a) => {
+    check: ([before, beforeBasic, beforeCpu, write, after, afterBasic, afterCpu], a) => {
       a.equal(before.status, 200);
       a.equal(write.status, 200);
       a.equal(write.body.json.address, "0001-0001");
@@ -133,23 +159,18 @@ export const REST_CASES = [
         a.equal(read.status, 200);
         a.match(read.body.hex, /^[0-9a-f]{8}$/);
       }
+      for (const read of [beforeCpu, afterCpu]) {
+        a.equal(read.status, 200);
+        a.match(read.body.hex, /^[0-9a-f]{12}$/);
+      }
     } },
 
   // configs names with a colon or a parent reference (TOOL-726), and an item only the C64U has (TOOL-069).
   { id: "configs-colon-category", steps: [{ method: "GET", path: "/v1/configs/Foo%3ABar" }], check: ([r], a) => a.ok(r.status >= 400) },
   { id: "configs-dotdot-category", steps: [{ method: "GET", path: "/v1/configs/%2E%2E" }], check: ([r], a) => a.ok(r.status >= 400) },
+  // Recorded only: rest-conformance checks the C64U answer under ULT-185, so a different answer fails only that ID.
   { id: "configs-wake-on-wifi", doc: ["ULT-185"],
-    steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Wake%20On%20Wi-Fi", dropKeys: ["current"] }],
-    check: ([r], a) => {
-      a.equal(r.status, 200);
-      const settings = json(r)["U64 Specific Settings"];
-      a.ok(settings);
-      const item = settings["Wake On Wi-Fi"];
-      if (item) {
-        a.deepEqual(item.values, ["Disabled", "Enabled"]);
-        a.equal(item.default, "Disabled");
-      } else a.deepEqual(settings, {});
-    } },
+    steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Wake%20On%20Wi-Fi", dropKeys: ["current"] }] },
   { id: "configs-power-on-after-power-loss", doc: ["TOOL-069"],
     steps: [{ method: "GET", path: "/v1/configs/U64%20Specific%20Settings/Power%20On%20After%20Power%20Loss", dropKeys: ["current"] }] },
   // configs name patterns (ULT-092): category and item as patterns without regard to case; PUT to an unknown category or

@@ -8,7 +8,7 @@ import path from "node:path";
 import { REPO } from "../../session.mjs";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { makeScratch, removeScratch } from "../ftp.mjs";
-import { CREATED_FILES, REST_CASES, rawRequest, recordable, runRestCase } from "../../../../test/conformance/rest-cases.mjs";
+import { CPU_VIEW, CREATED_FILES, REST_CASES, cpuPortComparison, rawRequest, recordable, runRestCase } from "../../../../test/conformance/rest-cases.mjs";
 
 // The assertion checks of this case: each ID names the recorded definitions it reads and a check of the claim in the
 // documents (marker text quoted). The definitions' own `check` (firmware-independent status codes) is a separate check.
@@ -25,7 +25,7 @@ async function rawGet(host, p) {
   try { body = /json/.test(r.contentType ?? "") ? JSON.parse(text) : undefined; } catch { /* not JSON */ }
   return { status: r.status, contentType: r.contentType ?? "", text, json: body };
 }
-const ASSERTION_CHECKS = [
+export const ASSERTION_CHECKS = [
   // machine:measure: the documents state 501 as measured on the C64U 1.2.1 and the U64 ea0ec543 (both targets of this case),
   // so the checks require 501 with the recorded error text; a 200 would contradict the measured clause.
   { ids: ["REST-012"], defs: ["machine-measure"], what: "a call the product cannot perform is registered and answers 501 (machine:measure on the measured C64U and U64)",
@@ -46,6 +46,24 @@ const ASSERTION_CHECKS = [
     check: (target, { "machine-input-get": [i], "machine-debugreg-get": [d] }) => [i.status === 200 && d.status === 200, `input HTTP ${i.status}, debugreg HTTP ${d.status}`] },
   { ids: ["REST-121"], defs: ["create-d64-tracks-41"], what: "create_d64 accepts tracks=41 (41-track image of 200960 bytes)",
     check: (target, { "create-d64-tracks-41": [c] }) => [c.status === 200 && json(c).tracks === 41 && json(c).bytes_written === 200960, `HTTP ${c.status} ${JSON.stringify(json(c))}`] },
+  // H2: the C64U is a U64-II build; ULT-185 states the item from the Elite II source and is not verified on the C64U.
+  { ids: ["ULT-185"], defs: ["configs-wake-on-wifi"], targets: ["c64u"], what: "C64U has 'Wake On Wi-Fi' with Disabled/Enabled, default Disabled",
+    check: (target, { "configs-wake-on-wifi": [r] }) => {
+      const it = json(r)["U64 Specific Settings"]?.["Wake On Wi-Fi"];
+      return [r.status === 200 && JSON.stringify(it?.values) === JSON.stringify(["Disabled", "Enabled"]) && it?.default === "Disabled", `HTTP ${r.status} ${JSON.stringify(it)}`];
+    } },
+  // H3: REST-136 is the answer to the write of $0001; REST-137 that readmem of $0000 returns RAM, not the direction register
+  // that the 6510 reads (the parked program stores its own reads at CPU_VIEW).
+  { ids: ["REST-136"], defs: ["writemem-cpu-port-visibility"], what: "PUT machine:writemem to $0001 answers 200 with address 0001-0001",
+    check: (target, { "writemem-cpu-port-visibility": steps }) => {
+      const w = steps.find((s) => s.request?.method === "PUT");
+      return [w?.status === 200 && json(w).address === "0001-0001", `HTTP ${w?.status} ${JSON.stringify(json(w))}; ${JSON.stringify(cpuPortComparison(steps))}`];
+    } },
+  { ids: ["REST-137"], defs: ["writemem-cpu-port-visibility"], what: "readmem of $0000 returns RAM: its byte differs from the direction register that the 6510 reads at $00",
+    check: (target, { "writemem-cpu-port-visibility": steps }) => {
+      const c = cpuPortComparison(steps);
+      return [Boolean(c.cpu.before) && !c.restZeroIsCpuDdr, JSON.stringify(c)];
+    } },
   { ids: ["TOOL-069"], defs: ["configs-power-on-after-power-loss"], targets: ["c64u"], what: "C64U has 'Power On After Power Loss' with Off/On/Last State, default Off",
     check: (target, { "configs-power-on-after-power-loss": [r] }) => {
       const it = json(r)["U64 Specific Settings"]?.["Power On After Power Loss"];
@@ -124,6 +142,7 @@ const ASSERTION_CHECKS = [
 
 // Changing LORAM can hide BASIC ROM. Keep the CPU in RAM with interrupts disabled during the external writes.
 const CPU_PORT_READY = 0xcfff;
+// The loop copies what the 6510 reads at $00, $01 and $A000-$A003 to CPU_VIEW (REST-137): REST reads the CPU's view.
 const cpuPortIdle = `${BASIC_STUB}
 start: sei
  lda #$7f
@@ -131,10 +150,19 @@ start: sei
  lda $dd0d
  lda #$a5
  sta $cfff
-idle: jmp idle
+idle: lda $00
+ sta $${CPU_VIEW.toString(16)}
+ lda $01
+ sta $${(CPU_VIEW + 1).toString(16)}
+ ldx #3
+cp: lda $a000,x
+ sta $${(CPU_VIEW + 2).toString(16)},x
+ dex
+ bpl cp
+ jmp idle
 `;
 
-async function runDefinition(ctx, host, def) {
+export async function runDefinition(ctx, host, def) {
   const run = () => runRestCase(`http://${host}`, def);
   if (!def.id.startsWith("writemem-cpu-port")) return run();
   try {
@@ -164,7 +192,7 @@ export function fixtureFile(ctx, fw) {
 }
 
 export default {
-  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-090", "A:TOOL-726",
+  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:REST-136", "A:REST-137", "A:ULT-185", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-090", "A:TOOL-726",
     "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
     "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021", "A:ULT-092", "A:ULT-182"],
   targets: ["u64", "c64u"],

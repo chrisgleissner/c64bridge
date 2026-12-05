@@ -264,3 +264,28 @@ test("u2 rig preflight stops before loading a program if configuration writes ar
   await assert.rejects(verifyU2Rig(adapter), /expected Disabled/);
   assert.equal(loads, 0);
 });
+
+test("u2 runner: the command-interface preflight runs before the first case, and a failed one runs no case", async () => {
+  for (const isolated of [true, false]) {
+    const outRoot = tmp("knowledge-u2-");
+    try {
+      const host = fakeHost("Auto"), u2 = fakeU2();
+      const events = [];
+      const runPrg = u2.runPrg, readmem = u2.readmem;
+      u2.runPrg = async (...a) => { events.push("preflight program"); return runPrg.apply(u2, a); };
+      // Without isolation another command interface answers $C9 at $DF1D while the U2's is disabled.
+      if (!isolated) u2.readmem = async (addr, length) => (addr === 0xc000 && length === 1 ? Buffer.from([0xc9]) : readmem.call(u2, addr, length));
+      const c = { name: "x", assertions: ["X-001"], targets: ["u2"], run: async (ctx) => { events.push("case"); ctx.check("X-001 ok", true, "", ["X-001"]); } };
+      const run = quiet(() => runTarget("u2", [c], { ledger: false, repeat: 1 }, { backend: u2, rigBackend: host, outRoot }));
+      if (isolated) {
+        assert.equal(await run, 0);
+        assert.deepEqual(events, ["preflight program", "preflight program", "case"]);
+      } else {
+        await assert.rejects(run, /another command interface/);
+        assert.deepEqual(events, ["preflight program"]);
+      }
+      // The C64U gets its Cartridge Preference back either way.
+      assert.equal(host.config[CAT][ITEM], "Auto");
+    } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
+  }
+});

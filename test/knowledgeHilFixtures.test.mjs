@@ -27,3 +27,104 @@ test("REST fixture inputs include the case and request definitions", async () =>
   assert.notEqual(restInputsSha256([Buffer.from("a"), Buffer.from("bc")]), restInputsSha256([Buffer.from("ab"), Buffer.from("c")]));
   assert.notEqual(restInputsSha256([Buffer.from("a"), Buffer.from("b")]), restInputsSha256([Buffer.from("a"), Buffer.from("c")]));
 });
+
+// The CPU port probe of rest-conformance (knowledge coverage review H3, #274). The CPU-side reads come from the parked
+// program, which copies what the 6510 reads at $00, $01 and $A000-$A003 to CPU_VIEW in a loop.
+const bytes = (hex) => ({ status: 200, contentType: "application/octet-stream", hex });
+const visibility = ({ restZp = "0037", restZpAfter = "0036", restA000 = "94e37be3", restA000After = "94e37be3", cpu = "2f3794e37be3", cpuAfter = "2f3600000000" } = {}) => [
+  { request: { path: "/v1/machine:readmem?address=0000&length=2" }, ...bytes(restZp) },
+  { request: { path: "/v1/machine:readmem?address=A000&length=4" }, ...bytes(restA000) },
+  { request: { path: "/v1/machine:readmem?address=CFF0&length=6" }, ...bytes(cpu) },
+  { request: { method: "PUT", path: "(computed)" }, status: 200, contentType: "application/json", json: { address: "0001-0001", errors: [] } },
+  { request: { path: "/v1/machine:readmem?address=0000&length=2" }, ...bytes(restZpAfter) },
+  { request: { path: "/v1/machine:readmem?address=A000&length=4" }, ...bytes(restA000After) },
+  { request: { path: "/v1/machine:readmem?address=CFF0&length=6" }, ...bytes(cpuAfter) },
+];
+
+test("CPU port probe: the comparison names the REST and the CPU view of $00, $01 and $A000 before and after the write", async () => {
+  const { cpuPortComparison } = await import("./conformance/rest-cases.mjs");
+  assert.deepEqual(cpuPortComparison(visibility()), {
+    rest: { before: { zp: "0037", a000: "94e37be3" }, after: { zp: "0036", a000: "94e37be3" } },
+    cpu: { before: { zp: "2f37", a000: "94e37be3" }, after: { zp: "2f36", a000: "00000000" } },
+    a000ChangedForRest: false, a000ChangedForCpu: true, cpuSawWrite: true, restZeroIsCpuDdr: false,
+  });
+});
+
+test("rest-conformance checks REST-136 and REST-137 from the CPU port probe", async () => {
+  const { ASSERTION_CHECKS } = await import("../scripts/hil/knowledge/cases/rest-conformance.mjs");
+  const run = (id, raw) => {
+    const a = ASSERTION_CHECKS.find((x) => x.ids.includes(id));
+    assert.deepEqual(a.defs, ["writemem-cpu-port-visibility"]);
+    return a.check("c64u", { "writemem-cpu-port-visibility": raw })[0];
+  };
+  assert.equal(run("REST-136", visibility()), true);
+  assert.equal(run("REST-136", visibility().map((s, i) => (i === 3 ? { ...s, json: { address: "0000-0000", errors: [] } } : s))), false);
+  // REST-137: readmem of $0000 returns RAM, not the direction register the 6510 reads ($2F after the KERNAL reset).
+  assert.equal(run("REST-137", visibility()), true);
+  assert.equal(run("REST-137", visibility({ restZp: "2f37" })), false);
+  // The CPU-side read must exist: a probe without it checks nothing.
+  assert.equal(run("REST-137", visibility().filter((s) => !s.request.path.includes("CFF0"))), false);
+});
+
+test("rest-conformance: Wake On Wi-Fi is recorded by its definition and checked only under ULT-185", async () => {
+  const { REST_CASES } = await import("./conformance/rest-cases.mjs");
+  const { ASSERTION_CHECKS } = await import("../scripts/hil/knowledge/cases/rest-conformance.mjs");
+  // A definition's own check carries no ID, so its failure would make every verdict of the run not-checked.
+  assert.equal(REST_CASES.find((d) => d.id === "configs-wake-on-wifi").check, undefined);
+  const a = ASSERTION_CHECKS.find((x) => x.ids.includes("ULT-185"));
+  assert.deepEqual([a.defs, a.targets], [["configs-wake-on-wifi"], ["c64u"]]);
+  const answer = (item) => ({ "configs-wake-on-wifi": [{ status: 200, json: { "U64 Specific Settings": item ? { "Wake On Wi-Fi": item } : {}, errors: [] } }] });
+  assert.equal(a.check("c64u", answer({ values: ["Disabled", "Enabled"], default: "Disabled" }))[0], true);
+  assert.equal(a.check("c64u", answer({ values: ["Disabled", "Enabled"], default: "Enabled" }))[0], false);
+  assert.equal(a.check("c64u", answer(undefined))[0], false);
+});
+
+// HIL safety ordering (#274): the CPU port probe parks the 6510 in a RAM loop (runPrg, then waitByte for its ready
+// byte) before REST writes $0001, and resets the machine after the probe, also when a request fails.
+async function cpuPortServer(events, { failAfterWrite = false } = {}) {
+  const http = await import("node:http");
+  const mem = { "0000": "0037", A000: "94e37be3", CFF0: "2f3794e37be3" };
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://x");
+    const address = u.searchParams.get("address");
+    if (req.method === "PUT") {
+      events.push(`PUT ${address}=${u.searchParams.get("data")}`);
+      if (address === "0001") mem["0000"] = `00${u.searchParams.get("data")}`;
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ address: "0001-0001", errors: [] }));
+      return;
+    }
+    events.push(`GET ${address}`);
+    if (failAfterWrite && events.some((e) => e.startsWith("PUT ")) && address === "A000") { req.socket.destroy(); return; }
+    res.writeHead(200, { "Content-Type": "application/octet-stream" }).end(Buffer.from(mem[address], "hex"));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { server, host: `127.0.0.1:${server.address().port}` };
+}
+
+test("rest-conformance parks the CPU before it writes $0001 and resets after the probe", async () => {
+  const { runDefinition } = await import("../scripts/hil/knowledge/cases/rest-conformance.mjs");
+  const { REST_CASES } = await import("./conformance/rest-cases.mjs");
+  const def = REST_CASES.find((d) => d.id === "writemem-cpu-port-visibility");
+  for (const failAfterWrite of [false, true]) {
+    const events = [];
+    const { server, host } = await cpuPortServer(events, { failAfterWrite });
+    let program = "";
+    const ctx = {
+      writemem: async (addr, bytes) => { events.push(`writemem ${addr.toString(16)}=${bytes}`); },
+      runPrg: async (src) => { program = src; events.push("runPrg"); },
+      waitByte: async (addr) => { events.push(`waitByte ${addr.toString(16)}`); return 0xa5; },
+      reset: async () => { events.push("reset"); },
+    };
+    try {
+      const run = runDefinition(ctx, host, def);
+      if (failAfterWrite) await assert.rejects(run); else await run;
+    } finally { server.close(); }
+    const at = (e) => events.indexOf(e);
+    assert.ok(at("writemem cfff=0") < at("runPrg") && at("runPrg") < at("waitByte cfff"), events.join(", "));
+    assert.ok(at("waitByte cfff") < at("PUT 0001=36"), events.join(", "));
+    assert.equal(events.at(-1), "reset", events.join(", "));
+    assert.ok(at("PUT 0001=36") < at("reset"));
+    // The parked program copies the CPU's reads of $00, $01 and $A000-$A003 to $CFF0-$CFF5.
+    assert.match(program, /lda \$00\n sta \$cff0\n lda \$01\n sta \$cff1\n ldx #3\ncp: lda \$a000,x\n sta \$cff2,x/);
+  }
+});
