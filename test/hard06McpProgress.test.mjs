@@ -58,17 +58,33 @@ test("MCP-6 c64_batch reports one progress step per command through the context 
 
 test("MCP-6 the server sends notifications/progress when the request carries a progress token", async () => {
   await withSharedMcpClient(async ({ client }) => {
+    // Count the notifications as they arrive at the transport. The SDK client (1.32.1) runs notification
+    // handlers one microtask after it reads a message but handles a response at once, removing the progress
+    // handler: a notification that arrives in the same stdout chunk as the result never reaches onprogress.
+    const transport = client.transport;
+    const deliver = transport.onmessage;
     const seen = [];
-    const result = await client.request(
-      { method: "tools/call", params: { name: "c64_batch", arguments: { commands: [
-        { tool: "c64_memory", args: { op: "read", address: "$0400", length: 1 } },
-        { tool: "c64_memory", args: { op: "read", address: "$0401", length: 1 } },
-      ] } } },
-      CallToolResultSchema,
-      { onprogress: (progress) => seen.push(progress) },
-    );
-    assert.notEqual(result.isError, true);
+    let resultSeen = false;
+    transport.onmessage = (message, extra) => {
+      if (message.method === "notifications/progress") seen.push({ ...message.params, afterResult: resultSeen });
+      else if ("result" in message || "error" in message) resultSeen = true;
+      return deliver(message, extra);
+    };
+    try {
+      const result = await client.request(
+        { method: "tools/call", params: { name: "c64_batch", arguments: { commands: [
+          { tool: "c64_memory", args: { op: "read", address: "$0400", length: 1 } },
+          { tool: "c64_memory", args: { op: "read", address: "$0401", length: 1 } },
+        ] } } },
+        CallToolResultSchema,
+        { onprogress: () => {} },
+      );
+      assert.notEqual(result.isError, true);
+    } finally {
+      transport.onmessage = deliver;
+    }
     assert.ok(seen.length >= 3, `${seen.length} progress notifications`);
     assert.equal(seen.at(-1).total, 2);
+    assert.ok(seen.every((entry) => !entry.afterResult), "every progress notification arrives before the result");
   });
 });
