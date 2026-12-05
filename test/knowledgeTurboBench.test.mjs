@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import turboBench, { IDS, fullSuite, relSpread, reuAgrees, turboBenchFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+import turboBench, { C64U_IDS, IDS, fullSuite, relSpread, reuAgrees, turboBenchFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
 import { ENTRY_RUNS, PROBE_SPEEDS, U64_MHZ, entryFailures, probeFailures } from "../scripts/hil/knowledge/cases/turbo-probe.mjs";
 import { dependencyFiles } from "../scripts/hil/knowledge/run.mjs";
 
@@ -16,7 +16,7 @@ const point = (res, run, idx, cond, load = "RAM lda") => res.runs[run].points.fi
 test("turbo bench checks accept the recorded U64 capture and cover every listed ID", () => {
   const f = turboBenchFailures(recorded(), summary);
   assert.deepEqual(Object.keys(f).sort(), [...IDS].sort());
-  assert.deepEqual(turboBench.assertions, IDS.map((id) => `A:${id}`));
+  assert.deepEqual([...turboBench.assertions].sort(), [...IDS, ...C64U_IDS].map((id) => `A:${id}`).sort());
   assert.deepEqual(failing(f), []);
 });
 
@@ -129,4 +129,111 @@ test("turbo bench evidence depends on the benchmark programs, the decoder and th
   for (const dep of ["data/ultimate/bench/turbo-cpu.asm", "data/ultimate/bench/turbo-reu.asm", "data/ultimate/bench/turbo-window.asm", "scripts/turbo-bench.mjs", "data/ultimate/bench/results/summary.md"]) {
     assert.ok(paths.includes(file(dep)), dep);
   }
+});
+
+test("C64U benchmark compares the served tables against recorded measurements", async () => {
+  const { c64uBenchFailures } = await import("../scripts/hil/knowledge/cases/turbo-bench.mjs");
+  const res = JSON.parse(fs.readFileSync(file("data/ultimate/bench/results/c64u-2026-11-13.json"), "utf8"));
+  const f = c64uBenchFailures(res, summary);
+  assert.deepEqual(failing(f), []);
+  point(res, "cpu-regs-all", 15, "screen blank").multiple = 50;
+  assert.ok(["ULT-161b", "ULT-053b"].every((id) => failing(c64uBenchFailures(res, summary)).includes(id)));
+});
+
+test("C64U probe accepts its documented speed samples and rejects the wrong top sample", async () => {
+  const { c64uProbeFailures, c64uProbeSpeeds } = await import("../scripts/hil/knowledge/cases/turbo-probe.mjs");
+  const doc = fs.readFileSync(file("data/gamedev/techniques.md"), "utf8");
+  const samples = c64uProbeSpeeds(doc).map((s) => ({ ...s, samples: Array(20).fill(s.allowed[0]) }));
+  assert.deepEqual(c64uProbeFailures(samples), []);
+  samples.at(-1).samples[0] = 200;
+  assert.notDeepEqual(c64uProbeFailures(samples), []);
+});
+
+test("C64U architecture and top-speed statements are checked against measured points", async () => {
+  const { c64uSupplementFailures } = await import("../scripts/hil/knowledge/cases/turbo-bench.mjs");
+  const res = JSON.parse(fs.readFileSync(file("data/ultimate/bench/results/c64u-2026-11-13.json"), "utf8"));
+  const architecture = fs.readFileSync(file("data/gamedev/architecture.md"), "utf8");
+  const hardware = fs.readFileSync(file("data/ultimate/hardware.md"), "utf8");
+  assert.deepEqual(failing(c64uSupplementFailures(res, architecture, hardware, " 64")), []);
+  assert.ok(failing(c64uSupplementFailures(res, architecture, hardware.replace("2,961 and 3,969 cycles per PAL line", "2,961 and 3,900 cycles per PAL line"), " 64")).includes("ULT-053b"));
+  point(res, "cpu-regs-all", 15, "on+8 sprites").cyclesPerFrame -= 20000;
+  assert.ok(failing(c64uSupplementFailures(res, architecture, hardware, " 64")).includes("GDEV-705"));
+  assert.ok(failing(c64uSupplementFailures(res, architecture, hardware, " 48")).includes("ULT-009b"));
+});
+
+test("C64U timing findings detect altered CPU, I/O and REU measurements", async () => {
+  const { c64uFindingFailures } = await import("../scripts/hil/knowledge/cases/turbo-bench.mjs");
+  const res = JSON.parse(fs.readFileSync(file("data/ultimate/bench/results/c64u-2026-11-13.json"), "utf8"));
+  const hardware = fs.readFileSync(file("data/ultimate/hardware.md"), "utf8");
+  assert.deepEqual(failing(c64uFindingFailures(res, hardware, summary)), []);
+  const bit = point(res, "cpu-regs-badbit80", 15, "on+8 sprites");
+  const oldBit = bit.multiple;
+  bit.multiple = 40;
+  assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-055b"));
+  bit.multiple = oldBit;
+  point(res, "cpu-regs-all", 15, "screen on").cyclesPerFrame -= 40000;
+  assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-055b"));
+  point(res, "cpu-regs-all", 15, "screen blank", "VIC lda $D012").multiple = 30;
+  assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-057b"));
+  for (const p of res.runs["reu-regs-all"].points.filter((p) => p.idx === 15 && p.cond === "screen blank")) p.fetchBperTick = 20;
+  assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-159b"));
+});
+
+test("C64U other-run table rejects altered measurements", async () => {
+  const { c64uOtherFailures } = await import("../scripts/hil/knowledge/cases/turbo-bench.mjs");
+  const res = JSON.parse(fs.readFileSync(file("data/ultimate/bench/results/c64u-2026-11-13.json"), "utf8"));
+  assert.deepEqual(failing(c64uOtherFailures(res, summary)), []);
+  point(res, "cpu-manual-14MHz", 0, "screen blank").cyclesPerFrame = 100;
+  assert.ok(failing(c64uOtherFailures(res, summary)).includes("ULT-163b"));
+});
+
+test("C64U derived frame and line values use the measured frame", async () => {
+  const { c64uDefinitionFailures } = await import("../scripts/hil/knowledge/cases/turbo-bench.mjs");
+  const res = JSON.parse(fs.readFileSync(file("data/ultimate/bench/results/c64u-2026-11-13.json"), "utf8"));
+  assert.deepEqual(c64uDefinitionFailures(res, summary), []);
+  point(res, "cpu-regs-all", 15, "screen blank").cyclesPerLine = 10;
+  assert.notDeepEqual(c64uDefinitionFailures(res, summary), []);
+});
+
+test("C64U sample count comes from the served statement", async () => {
+  const { c64uSampleCount } = await import("../scripts/hil/knowledge/cases/turbo-probe.mjs");
+  const doc = fs.readFileSync(file("data/gamedev/techniques.md"), "utf8");
+  assert.equal(c64uSampleCount(doc), 80);
+  assert.equal(c64uSampleCount(doc.replace("80 samples per speed", "40 samples per speed")), 40);
+});
+
+test("C64U full suite selects the C64U speed table and registers mode", () => {
+  const runs = fullSuite([1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48, 64].map(String), ["Enabled", "Disabled"], "Enabled", "c64u");
+  assert.equal(runs.find((r) => r.label === "cpu-regs-all").params.SPEED_TABLE, "2");
+  assert.equal(runs.find((r) => r.label === "reu-regs-all").params.SPEED_TABLE, "2");
+  assert.equal(runs.find((r) => r.label === "cpu-regs-all").cfg["Turbo Control"], "C64U Turbo Registers");
+  assert.ok(runs.some((r) => r.label === "cpu-manual-64MHz"));
+});
+
+test("C64U frame expectation comes from the served PAL raster dimensions", async () => {
+  const { c64uFrameTicks } = await import("../scripts/hil/knowledge/cases/turbo-probe.mjs");
+  const architecture = fs.readFileSync(file("data/gamedev/architecture.md"), "utf8");
+  assert.equal(c64uFrameTicks(architecture), 19656);
+  assert.notEqual(c64uFrameTicks(architecture.replace("19,656 CIA timer ticks (63 x 312)", "19,656 CIA timer ticks (65 x 312)")), 19656);
+});
+
+test('C64U frame definition rejects a wrong measured frame and index zero multiple', async () => {
+  const { c64uDefinitionFailures } = await import('../scripts/hil/knowledge/cases/turbo-bench.mjs');
+  const capture = () => JSON.parse(fs.readFileSync(file('data/ultimate/bench/results/c64u-2026-11-13.json'), 'utf8'));
+  const res = capture();
+  const run = res.runs['cpu-regs-all'];
+  run.frameTicksMedian = 19000;
+  for (const p of run.points) {
+    p.cyclesPerFrame = p.multiple * run.frameTicksMedian;
+    p.cyclesPerLine = p.cyclesPerFrame / 312;
+  }
+  assert.ok(c64uDefinitionFailures(res, summary).some(s => s.includes('served frame 19657, measured 19000')));
+  const altered = capture();
+  const base = point(altered, 'cpu-regs-all', 0, 'screen blank');
+  base.multiple = 0.9;
+  base.cyclesPerFrame = base.multiple * altered.runs['cpu-regs-all'].frameTicksMedian;
+  base.cyclesPerLine = base.cyclesPerFrame / 312;
+  assert.ok(c64uDefinitionFailures(altered, summary).some(s => s.includes('served index 0 multiple')));
+  assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('frame-length records read 19657 ticks', 'frame-length records read 19000 ticks')), []);
+  assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('index 0 is 1.0000', 'index 0 is 0.9000')), []);
 });

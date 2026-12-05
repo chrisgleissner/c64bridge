@@ -63,9 +63,9 @@ REU-078	design	any		2026-12-03	program pattern
 REU-079	test	vice	src:VICE:src/c64/cart/reu.c:363-430 ; test:test/knowledge/reuVice.test.mjs	2026-12-03	with 256 KB in VICE a write at 512 KB aliases to 0 and a write at 256 KB is dropped
 REU-080	design	any		2026-12-03	recommendation
 REU-081	source	u2,u64,u64e2,c64u,vice	src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:272-285 ; src:VICE:src/c64/cart/reu.c:1492-1522	2026-12-03	command.ff00 = 0 waits for write_ff00; c64u inferred from the 1541U base, not measured
-REU-082	physical	u64@3.15a-reported	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	no retained raw data
+REU-082	physical	u64@ae97834cc	hil:knowledge/reu-overlay ; ledger:2026-12-05T10:07:06.165Z	2026-12-05 u64 ae97834cc/1.50	256 fetched bytes matched the pattern.
 REU-083	physical	u64@3.15a-reported	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	no retained raw data
-REU-084	physical	u64@3.15a-reported	legacy:2026-11-20	2026-11-20 u64 3.15a-reported/1.50	no retained raw data
+REU-084	physical	u64@ae97834cc	hil:knowledge/reu-overlay ; ledger:2026-12-05T10:07:06.165Z	2026-12-05 u64 ae97834cc/1.50	The stable VIC register bits matched before and after.
 REU-085	design	any		2026-12-03	recommendation
 REU-086	reference	c64	ref:MAP64:p.130	2026-12-03	MAP64 p.130 only states that blanking removes VIC DMA stalls; that colour RAM needs I/O mapped in is the C64 memory map (c64://memory/map)
 REU-087	source	u64,u64e2	git:1541U:59594060b..v3.15a ; src:1541U:fpga/cart_slot/vhdl_source/reu.vhd:286-300	2026-12-03	commit 59594060b (2026-08-28) is in v3.15a
