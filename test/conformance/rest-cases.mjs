@@ -46,7 +46,11 @@ export function cpuPortComparison(steps) {
     rest: { before: { zp: zpB, a000: aB }, after: { zp: zpA, a000: aA } },
     cpu: { before: cpu(cB), after: cpu(cA) },
   };
-  out.restZeroIsCpuDdr = Boolean(cB && zpB) && zpB.slice(0, 2) === out.cpu.before.zp.slice(0, 2);
+  // REST-137: the written value is $0001 before the write with bit 0 flipped.
+  const written = zpB ? (parseInt(zpB.slice(2), 16) ^ 1).toString(16).padStart(2, "0") : undefined;
+  out.restShowsWrite = Boolean(zpA && written) && zpA.slice(2) === written;
+  out.cpuPortUnchanged = Boolean(cB && cA) && out.cpu.before.zp.slice(2) === out.cpu.after.zp.slice(2);
+  out.cpuA000Unchanged = Boolean(cB && cA) && out.cpu.before.a000 === out.cpu.after.a000;
   return out;
 }
 

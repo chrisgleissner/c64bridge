@@ -54,17 +54,16 @@ export const ASSERTION_CHECKS = [
     } },
   // H3: REST-136 is the answer to the write of $0001; REST-137 that readmem of $0000 returns RAM, not the direction register
   // that the 6510 reads (the parked program stores its own reads at CPU_VIEW).
-  // REST-136 states the answers to the request of writemem-cpu-port: PUT address=0001 data=37 answers 200 0001-0001 and
-  // readmem 0000 length 2 returns 00 37.
-  { ids: ["REST-136"], defs: ["writemem-cpu-port"], what: "PUT writemem address=0001 data=37 answers 200 0001-0001 and readmem 0000 length 2 returns 00 37",
-    check: (target, { "writemem-cpu-port": [w, r] }) => [w?.status === 200 && json(w).address === "0001-0001" && r?.status === 200 && r.hex === "0037", `PUT HTTP ${w?.status} ${JSON.stringify(json(w))}; readmem HTTP ${r?.status} ${r?.hex}`] },
-  // REST-137: readmem of $0000 returns RAM, not the direction register that the 6510 reads (the parked program stores its
-  // own reads at CPU_VIEW). When the RAM there holds the register's value the two cannot be told apart: not checked.
-  { ids: ["REST-137"], defs: ["writemem-cpu-port-visibility"], what: "readmem of $0000 returns RAM: its byte differs from the direction register that the 6510 reads at $00",
+  // REST-136: PUT address=0001 data=37 answers 200 0001-0001 and readmem 0000 length 2 returns $37 at $0001. $0000 is the
+  // RAM below the port: the KERNAL reset left $2F there on the U64 ae97834cc, so its byte is recorded, not checked.
+  { ids: ["REST-136"], defs: ["writemem-cpu-port"], what: "PUT writemem address=0001 data=37 answers 200 0001-0001 and readmem returns $37 at $0001",
+    check: (target, { "writemem-cpu-port": [w, r] }) => [w?.status === 200 && json(w).address === "0001-0001" && r?.status === 200 && /^[0-9a-f]{2}37$/.test(r.hex ?? ""), `PUT HTTP ${w?.status} ${JSON.stringify(json(w))}; readmem HTTP ${r?.status} ${r?.hex}`] },
+  // REST-137: after REST writes $0001 with LORAM flipped, REST reads the written value while the parked 6510 reads its
+  // unchanged port value and BASIC ROM at $A000 (its own reads at CPU_VIEW): REST addresses the RAM below the port.
+  { ids: ["REST-137"], defs: ["writemem-cpu-port-visibility"], what: "REST writemem/readmem of $0001 address the RAM below the 6510 port: REST shows the written value, the CPU keeps its port value and BASIC ROM",
     check: (target, { "writemem-cpu-port-visibility": steps }) => {
       const c = cpuPortComparison(steps);
-      if (c.cpu.before && c.restZeroIsCpuDdr) return null;
-      return [Boolean(c.cpu.before) && !c.restZeroIsCpuDdr, JSON.stringify(c)];
+      return [c.restShowsWrite && c.cpuPortUnchanged && c.cpuA000Unchanged, JSON.stringify(c)];
     } },
   { ids: ["TOOL-069"], defs: ["configs-power-on-after-power-loss"], targets: ["c64u"], what: "C64U has 'Power On After Power Loss' with Off/On/Last State, default Off",
     check: (target, { "configs-power-on-after-power-loss": [r] }) => {

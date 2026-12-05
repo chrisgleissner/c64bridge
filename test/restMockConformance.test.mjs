@@ -30,6 +30,12 @@ const NEW_PROBES = {
 };
 const NOT_RECORDED = { "c64u-1.2.1.json": NEW_PROBES, "u64-ea0ec543.json": NEW_PROBES };
 
+// Definitions whose recording depends on a program that rest-conformance runs on the 6510 first (runDefinition): the
+// mock runs no 6510 program and has no ROM images, so it cannot give the CPU-side bytes or the ROM bytes at $A000.
+const MOCK_CANNOT_REPLAY = {
+  "writemem-cpu-port-visibility": "The parked 6510 program stores its own reads at $CFF0, and REST reads BASIC ROM bytes at $A000; the mock has neither.",
+};
+
 /** Coverage problems of one fixture: definitions neither recorded, excluded nor listed in `notRecorded`, and
  * `notRecorded` entries that are recorded, name no definition or give no reason. */
 function coverageProblems(fx, notRecorded = NOT_RECORDED[fx.file] ?? {}, defs = REST_CASES) {
@@ -90,7 +96,7 @@ for (const fx of fixtures) {
     for (const def of REST_CASES) {
       const res = await runRestCase(mock.baseUrl, def);
       if (def.check) def.check(res, assert);
-      if (fx.exclusions?.[def.id] || !fx.cases[def.id]) continue;
+      if (fx.exclusions?.[def.id] || !fx.cases[def.id] || MOCK_CANNOT_REPLAY[def.id]) continue;
       const got = recordable(res);
       if (!isDeepStrictEqual(got, fx.cases[def.id])) mismatches.push(`${def.id}\n  mock:   ${JSON.stringify(got)}\n  device: ${JSON.stringify(fx.cases[def.id])}`);
     }
@@ -199,7 +205,9 @@ for (const [profile, ts] of [["c64u-1.2.1", "2026-12-04T11:54:20.490Z"], ["u64-e
 // rows). A re-recording without a ledger row (for example a run with --no-ledger) changes `recorded` and fails here.
 function recordingRow(fx, rows) {
   const t = Date.parse(fx.recorded);
-  return rows.find((r) => r.case === "hil:knowledge/rest-conformance" && r.target === fx.target && r.result === "pass"
+  // A run whose result is fail because an ID failed (not a precondition) still recorded every answer, as for a ledger: citation.
+  const citable = (r) => r.result === "pass" || (r.result === "fail" && Object.values(r.verdicts ?? {}).includes("fail"));
+  return rows.find((r) => r.case === "hil:knowledge/rest-conformance" && r.target === fx.target && citable(r)
     && r.observed?.fixture === `test/fixtures/knowledge/rest/${fx.file}` && Date.parse(r.ts) >= t && Date.parse(r.ts) - t < 5000);
 }
 // Review cycle 7, finding 6: the row also records what was written. `statuses` holds every case's status sequence and
