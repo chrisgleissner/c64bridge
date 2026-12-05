@@ -12,7 +12,7 @@ NET-020	physical	u64@ea0ec543	hil:knowledge/net-uci-sockets ; ledger:2026-12-05T
 NET-021	source	u2,u64,u64e2,c64u	src:1541U:software/io/command_interface/command_intf.cc:241-281	2026-12-03	one command in flight; frames lost is a derived estimate from the 40 ms wait (UCI-142); c64u inferred from the 1541U base, not measured
 NET-022	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
 NET-023	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
-NET-024	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
+NET-024	physical	u64@ea0ec543	hil:knowledge/net-uci-sockets ; ledger:2026-12-05T11:57:37.350Z	2026-12-05 u64 ea0ec543/1.50	TCP LAN open median 3.2 ms (net-uci-sockets); the earlier 6-17 ms did not reproduce on this build
 NET-025	unverified	u64,u64e2,c64u		2026-12-03	commit 19d521876 is in master and not in v3.15a (git ancestry); the hang risk before it is not verified on hardware
 NET-030	test	u2,u64,u64e2,c64u	src:1541U:software/network/network_config.cc:22 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	default index 1 = Enabled; c64u inferred from the 1541U base, not measured
 NET-031	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:28-57,515-540 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	command codes and field layout read from the source; c64u inferred from the 1541U base, not measured
@@ -83,7 +83,7 @@ NET-124	design	any		2026-12-03	recipe
 NET-125	design	any		2026-12-03	pointer to c64://gamedev/references
 NET-130	calc	u64@3.15a,u64@ea0ec543,c64u@1.2.1	calc:NET-062,NET-067,NET-068	2026-12-03	keep-alive period below the idle close: 3.15a closes after about 1 s without data (NET-062, SO_RCVTIMEO 1 s), C64U 1.2.1 after 1,006 ms at the earliest (NET-067), U64 ea0ec543 after 1,001 ms (NET-068); 0.5 s leaves about half of that as margin, as NET-066 and the recipe step 3 say; was 'every second' (sweep-2 M2)
 NET-131	design	any		2026-12-03	recommendation following NET-065
-NET-132	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
+NET-132	physical	u64@ea0ec543	hil:knowledge/net-uci-sockets ; ledger:2026-12-05T11:57:37.350Z	2026-12-05 u64 ea0ec543/1.50	writemem medians over 50 calls: PUT data= 13.4 ms, binary POST 57.4 ms (net-uci-sockets); the POST handler stores the body in a temporary file (route_machine.cc, TempfileWriter)
 NET-133	design	any		2026-12-03	recipe
 NET-134	design	any		2026-12-03	recommendation
 NET-140	unverified	u64,u64e2,c64u		2026-12-03	not verified between two Ultimates; measured against a host peer only
