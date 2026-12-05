@@ -17,7 +17,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "Drive identifier (for example drive8). Limits depend on op.",
+      "description": "Drive (e.g. drive8). Limits depend on op.",
       "minLength": 1
     },
     "image": {
@@ -44,7 +44,7 @@
         "string",
         "null"
       ],
-      "description": "How the firmware attaches the mounted image.",
+      "description": "Attachment. VICE: readonly, readwrite.",
       "enum": [
         "readwrite",
         "readonly",
@@ -56,7 +56,7 @@
         "string",
         "null"
       ],
-      "description": "device (default): Ultimate path. host: upload the image from the host (needs verify false; type from the extension).",
+      "description": "Ultimate path by default. host uploads with verify=false and infers type from extension.",
       "enum": [
         "device",
         "host"
@@ -67,7 +67,7 @@
         "string",
         "null"
       ],
-      "description": "Drive emulation mode to switch to during verification.",
+      "description": "Drive emulation mode for verification.",
       "enum": [
         "1541",
         "1571",
@@ -226,6 +226,6 @@
   "required": [
     "op"
   ],
-  "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount a disk image, optionally verifying. Required: drive, image. Optional: type, attachmentMode, location, driveMode, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- upload [c64u, u2] [destructive]: Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file Required: inputPath, path. Optional: overwrite.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
+  "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Required: drive, image. Optional: type, attachmentMode, location, driveMode, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- upload [c64u, u2] [destructive]: Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file Required: inputPath, path. Optional: overwrite.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
   "additionalProperties": false
 }

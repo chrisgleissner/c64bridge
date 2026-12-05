@@ -243,7 +243,7 @@ test("managed VICE power cycle shuts down then starts and propagates shutdown er
   assert.deepEqual(events, ["stop", "start"]);
 });
 
-for (const options of [{ type: "d64" }, { mode: "readonly" }, { mode: "unlinked" }]) {
+for (const options of [{ type: "d64" }, { mode: "unlinked" }]) {
   test(`VICE disk mount refuses unsupported ${JSON.stringify(options)} before modifying resources`, async () => {
     const backend = Object.create(ViceBackend.prototype);
     let effects = 0;

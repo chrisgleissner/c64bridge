@@ -1,18 +1,27 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { execFileSync } from "node:child_process";
+import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ViceBackend } from "../src/device.js";
+import { screenCodesToAscii } from "../src/petscii.js";
+import { delay } from "../src/vice/process.js";
+import { viceKnowledgeTest, VICE_DRIVE_ARGS, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { createLogger } from "./meta/helpers.mjs";
+
+const READONLY_RESOURCE = "AttachDevice8d0Readonly";
 
 // A fake Binary Monitor client whose machine state follows a script of autoload phases.
 function createAutoloadClient(phases) {
   const memory = new Uint8Array(0x10000);
   let polls = 0;
+  let readonly = 0;
   const calls = [];
   const client = {
-    async resourceGet() { return { type: "int", value: 1541 }; },
-    async resourceSet() {},
+    async resourceGet(name) { return { type: "int", value: name === READONLY_RESOURCE ? readonly : 1541 }; },
+    async resourceSet(name, value) { if (name === READONLY_RESOURCE) readonly = value; },
     async exitMonitor() {
       polls += 1;
       const phase = phases[Math.min(polls - 1, phases.length - 1)];
@@ -20,8 +29,9 @@ function createAutoloadClient(phases) {
     },
     async memSet(start, payload) { memory.set(payload, start); },
     async memGet(start, end) { return Buffer.from(memory.subarray(start, end + 1)); },
-    async autostart(filename) { calls.push(filename); },
+    async autostart(filename) { calls.push({ filename, readonly }); },
   };
+  client.__memory = memory;
   return { client, calls, polls: () => polls };
 }
 
@@ -101,4 +111,228 @@ test("VICE mount of an empty disk succeeds and says there was nothing to load", 
   assert.equal(result.success, true);
   assert.equal(result.details.loadedFirstProgram, false);
   assert.match(result.details.note, /no program to load/);
+});
+
+test("[A:TOOL-898b] VICE mounts read-only and never reopens the old image for writes on a later mount", async (t) => {
+  const first = diskImage(t);
+  const next = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  backend.withClient = async (fn) => fn(client);
+
+  const result = await backend.driveMount("drive8", first, { mode: "readonly" });
+  assert.equal(result.details.mode, "readonly");
+  assert.deepEqual(calls[0], { filename: first, readonly: 1 });
+  assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 1);
+  await backend.driveMount("drive8", next);
+  assert.deepEqual(calls[1], { filename: next, readonly: 1 });
+  assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 1);
+});
+
+test("[A:TOOL-898b] a failed read-only resource set that leaves the flag at 1 still mounts read-only", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  // VICE re-attaches the drive 8 image when the resource changes; for a deleted file that fails after the flag is set.
+  client.resourceSet = async (name, value) => {
+    if (name !== READONLY_RESOURCE) return;
+    client.flag = value;
+    throw new Error("BM error 0x8f resource set 0x52");
+  };
+  client.resourceGet = async (name) => ({ type: "int", value: name === READONLY_RESOURCE ? (client.flag ?? 0) : 1541 });
+  client.autostart = async (filename) => { calls.push({ filename, readonly: client.flag }); };
+  backend.withClient = async (fn) => fn(client);
+  const result = await backend.driveMount("drive8", image, { mode: "readonly" });
+  assert.equal(result.details.mode, "readonly");
+  assert.deepEqual(calls, [{ filename: image, readonly: 1 }]);
+});
+
+test("[A:TOOL-898b] a failed read-only resource set that leaves the flag at 0 fails the mount", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  client.resourceSet = async () => { throw new Error("BM error 0x8f"); };
+  backend.withClient = async (fn) => fn(client);
+  await assert.rejects(() => backend.driveMount("drive8", image, { mode: "readonly" }), /BM error/);
+  assert.equal(calls.length, 0);
+});
+
+test("[A:TOOL-898b] a mount succeeds without a mode field when the resource cannot be read back", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  client.resourceGet = async (name) => { if (name === READONLY_RESOURCE) throw new Error("resource get failed"); return { type: "int", value: 1541 }; };
+  backend.withClient = async (fn) => fn(client);
+  const result = await backend.driveMount("drive8", image);
+  assert.equal(calls.length, 1);
+  assert.equal(result.success, true);
+  assert.equal(result.details.mode, undefined);
+});
+
+test("[A:TOOL-898b] a failed resource set reports its own error when the read-back also fails", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  client.resourceSet = async () => { throw new Error("original set error"); };
+  client.resourceGet = async (name) => { if (name === READONLY_RESOURCE) throw new Error("read-back error"); return { type: "int", value: 1541 }; };
+  backend.withClient = async (fn) => fn(client);
+  await assert.rejects(() => backend.driveMount("drive8", image, { mode: "readonly" }), /original set error/);
+  assert.equal(calls.length, 0);
+});
+
+test("[A:TOOL-898b] a plain mount reports read-only mode while drive 8 is write-protected", async (t) => {
+  const first = diskImage(t);
+  const next = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client } = createAutoloadClient([loadedOverScreen]);
+  backend.withClient = async (fn) => fn(client);
+  await backend.driveMount("drive8", first, { mode: "readonly" });
+  const result = await backend.driveMount("drive8", next);
+  assert.equal(result.details.mode, "readonly");
+  assert.match(result.details.note, /managed VICE restart/);
+});
+
+test("[A:TOOL-898c] readwrite clears write protection before the new image is attached", async (t) => {
+  const first = diskImage(t);
+  const next = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  const { client, calls } = createAutoloadClient([loadedOverScreen]);
+  backend.withClient = async (fn) => fn(client);
+  await backend.driveMount("drive8", first, { mode: "readonly" });
+  const result = await backend.driveMount("drive8", next, { mode: "readwrite" });
+  assert.deepEqual(calls[1], { filename: next, readonly: 0 });
+  assert.equal(result.details.mode, undefined);
+  assert.equal((await client.resourceGet(READONLY_RESOURCE)).value, 0);
+});
+
+viceKnowledgeTest("TOOL-898b", "BASIC SAVE on a read-only VICE mount leaves the host image intact", { display: true, tools: ["c1541"] }, async (t) => {
+  const host = "127.0.0.1";
+  const port = await new Promise((resolve, reject) => {
+    const socket = net.createServer().once("error", reject);
+    socket.listen(0, host, () => {
+      const { port } = socket.address();
+      socket.close(() => resolve(port));
+    });
+  });
+  const protectedImage = diskImage(t);
+  const writableImage = diskImage(t);
+  for (const image of [protectedImage, writableImage]) {
+    execFileSync("c1541", ["-format", "test,id", "d64", image]);
+  }
+
+  await withViceLock(async () => {
+    const { toolRegistry } = await import("../src/tools/registry/index.js");
+    // The regular backend gives environment settings precedence over its config.
+    // Keep this destructive test on the private loopback emulator it starts.
+    const overridden = ["VICE_HOST", "VICE_PORT", "VICE_ARGS", "VICE_TEST_TARGET"];
+    const previous = Object.fromEntries(overridden.map((key) => [key, process.env[key]]));
+    process.env.VICE_HOST = host;
+    process.env.VICE_PORT = String(port);
+    delete process.env.VICE_ARGS;
+    delete process.env.VICE_TEST_TARGET;
+    t.after(() => {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+    const backend = new ViceBackend({ host, port, args: [...VICE_DRIVE_ARGS] });
+    assert.equal(backend.host, host);
+    assert.equal(backend.port, port);
+    assert.deepEqual(backend.extraArgs, VICE_DRIVE_ARGS);
+    const ctx = { client: backend, platform: { id: "vice" }, rag: {}, logger: createLogger() };
+    const save = async () => {
+      await backend.feedKeyboard(Buffer.from('10 OPEN15,8,15:INPUT#15,E:PRINT"STATUS";E:CLOSE15\rSAVE"PROBE",8\rRUN\r'));
+      const deadline = Date.now() + 8000;
+      let screen;
+      do {
+        screen = screenCodesToAscii((await backend.readScreenState()).bytes);
+        const status = /STATUS\s+(\d+)/.exec(screen)?.[1];
+        if (status !== undefined) return Number(status);
+        await delay(50);
+      } while (Date.now() < deadline);
+      assert.fail(`BASIC did not print the drive status after SAVE: ${screen}`);
+    };
+    try {
+      await backend.driveMount("drive8", writableImage);
+      assert.equal(await save(), 0);
+
+      const original = fs.readFileSync(protectedImage);
+      // Replacing the image flushes the emulated drive's buffered track writes.
+      const mounted = await toolRegistry.invoke("c64_disk", {
+        op: "mount", drive: "drive8", image: protectedImage, attachmentMode: "readonly",
+      }, ctx);
+      assert.equal(mounted.isError, undefined);
+      assert.equal(mounted.structuredContent.data.mode, "readonly");
+      assert.equal(await save(), 26); // WRITE PROTECT ON
+      assert.deepEqual(fs.readFileSync(protectedImage), original);
+      assert.match(execFileSync("c1541", [writableImage, "-list"], { encoding: "utf8" }), /"probe"\s+\*?prg/i);
+
+      const replacement = diskImage(t);
+      execFileSync("c1541", ["-format", "test,id", "d64", replacement]);
+      await backend.driveMount("drive8", replacement);
+      assert.equal(await save(), 26);
+      assert.deepEqual(fs.readFileSync(protectedImage), original);
+
+      // A readwrite mount through the tool clears the protection for the new image.
+      const writable = diskImage(t);
+      execFileSync("c1541", ["-format", "test,id", "d64", writable]);
+      const cleared = await toolRegistry.invoke("c64_disk", {
+        op: "mount", drive: "drive8", image: writable, attachmentMode: "readwrite",
+      }, ctx);
+      assert.equal(cleared.isError, undefined);
+      assert.notEqual(cleared.structuredContent.data.mode, "readonly");
+      assert.equal(await save(), 0);
+      assert.match(execFileSync("c1541", [writable, "-list"], { encoding: "utf8" }), /"probe"\s+\*?prg/i);
+      assert.deepEqual(fs.readFileSync(protectedImage), original);
+    } finally {
+      await backend.poweroff();
+    }
+  });
+});
+
+// VICE 3.10 sometimes leaves the autoload's LOAD at SEARCHING FOR for good (about 1 mount in 100 on x64sc 3.10).
+// The fake machine below shows that screen after the first autostart and a finished load after the second.
+function searchingForScreen(memory) {
+  powerCycled(memory);
+  const text = 'LOAD"*",8,1 SEARCHING FOR *';
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    memory[0x0400 + 80 + i] = c >= 0x41 && c <= 0x5a ? c - 0x40 : c;
+  }
+}
+
+function stallingClient(stallsBeforeSuccess) {
+  const base = createAutoloadClient([loadedOverScreen]);
+  const { client } = base;
+  let autostarts = 0;
+  const exitMonitor = client.exitMonitor;
+  client.autostart = async (filename) => { autostarts += 1; base.calls.push({ filename }); };
+  client.exitMonitor = async () => {
+    await exitMonitor();
+    if (autostarts <= stallsBeforeSuccess) searchingForScreen(client.__memory);
+  };
+  return { ...base, autostarts: () => autostarts };
+}
+
+test("VICE mount starts the autoload again when the drive never answers the LOAD", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  backend.autoloadStallMs = 300;
+  const { client, autostarts } = stallingClient(1);
+  backend.withClient = async (fn) => fn(client);
+  const result = await backend.driveMount("drive8", image);
+  assert.equal(result.success, true);
+  assert.equal(result.details.loadedFirstProgram, true);
+  assert.equal(autostarts(), 2);
+});
+
+test("VICE mount reports an autoload that stalls on every attempt", async (t) => {
+  const image = diskImage(t);
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  backend.autoloadStallMs = 100;
+  const { client, autostarts } = stallingClient(99);
+  backend.withClient = async (fn) => fn(client);
+  await assert.rejects(backend.driveMount("drive8", image), /stalled/);
+  assert.equal(autostarts(), 3);
 });

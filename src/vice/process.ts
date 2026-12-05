@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import path from "node:path";
+import { homeDirectory } from "../hostPaths.js";
 import { createOutputTailCapture, getDiagnosticsSessionInfo, writeDiagnosticEvent } from "../diagnostics.js";
 
 export interface ViceProcessOptions {
@@ -262,6 +264,18 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     display = useXvfb ? resolveXvfbDisplayForLaunch(probe.display) : probe.display;
   }
   const viceEnv: NodeJS.ProcessEnv = viceChildEnvironment(process.env);
+  // VICE 3.10 exits with signal 11 at shutdown, logging nothing, when its state directory is missing and its
+  // output is inherited; creating the directory is cheap insurance. VICE on Windows does not use APPDATA for it.
+  if (process.platform !== "win32") {
+    const configuredHome = viceEnv.XDG_STATE_HOME?.trim();
+    const stateHome = configuredHome ? path.resolve(configuredHome) : path.join(homeDirectory(), ".local", "state");
+    if (configuredHome) viceEnv.XDG_STATE_HOME = stateHome;
+    try {
+      await fs.promises.mkdir(path.join(stateHome, "vice"), { recursive: true });
+    } catch (error) {
+      writeDiagnosticEvent("vice_state_directory_unavailable", { stateHome, error: String(error) });
+    }
+  }
   let xvfb: ChildProcess | null = null;
   const xvfbOutput = createOutputTailCapture("xvfb");
   const viceOutput = createOutputTailCapture("vice");
