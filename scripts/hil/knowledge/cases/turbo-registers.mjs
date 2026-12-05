@@ -1,7 +1,8 @@
 // Turbo registers per `Turbo Control` mode (data/ultimate/hardware.md "Turbo (CPU speed)", tables of modes and
 // registers; "VICE versus an Ultimate"). For each mode a program reads $D030, $D031, $D07A, $D0BC right after the
-// run_prg reset, waits 5.5 s (past the forced 1 MHz window), then writes the registers and measures the CPU speed
-// with a fixed-cycle loop timed by CIA 2 (screen blanked, so no badline stalls).
+// run_prg reset, measures the CPU speed once and reads $D0BC again (inside the forced 1 MHz window), waits 5.5 s,
+// then writes the registers and measures the CPU speed after each write with a fixed-cycle loop timed by CIA 2
+// (screen blanked, so no badline stalls).
 import { BASIC_STUB } from "../device.mjs";
 
 const LOOP_CYCLES = 4 * (256 * (255 * 5 + 4 + 5) - 1 + 8) - 1; // nested dey/bne, dex/bne, dec/bne loop below
@@ -218,7 +219,9 @@ export default {
       const { start } = results[key];
       const expectedAtStart = detect === "Enabled" && mode === manual ? "$01" : "$FF";
       ctx.check(`${key}: $D0BC after the start measurement is ${expectedAtStart}`, start.d0bcAfter === expectedAtStart, `${start.ratio}x, ${start.d0bcAfter} (entry read ${afterReset.d0bc})`, "ULT-186");
-      if (mode === manual) ctx.check(`${key}: the CPU runs at 1 MHz right after the reset although 8 MHz is selected`, near(start.ratio, 1), `${start.ratio}x`, "ULT-186");
+      // The 1 MHz hold in Manual mode is a U64 measurement; issue 279 reports 8 MHz from the first instruction on the C64U,
+      // so there the start speed is recorded only.
+      if (mode === manual && ctx.target === "u64") ctx.check(`${key}: the CPU runs at 1 MHz right after the reset although 8 MHz is selected`, near(start.ratio, 1), `${start.ratio}x`, "ULT-186");
       for (const [step, { d0bc, ratio }] of Object.entries(steps)) {
         if (detect === "Disabled") ctx.check(`${key}: CPU speed after ${step}`, near(ratio, results[mode].steps[step].ratio), `${ratio}x`, "ULT-186");
         const expected = detect === "Enabled" && ratio > 1.03 ? "$01" : "$FF";

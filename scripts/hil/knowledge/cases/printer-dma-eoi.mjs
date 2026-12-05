@@ -6,7 +6,7 @@
 // A machine-code loop prints "A" and CR to the Ultimate's IEC printer (device 4, secondary address 7) and ends every
 // pass with CLRCHN, so every pass sends one byte with EOI. It counts passes at $C100-$C102 and copies the jiffy clock
 // ($A1/$A2) to $C103/$C104 in every pass (recorded only).
-// Control: 10 s without reads; the loop must still run at the end. Stimulus: 4 KB reads 30 ms apart; the loop must
+// Controls: 10 s without reads, then 100 GET /v1/info requests 30 ms apart; the loop must still run after each. Stimulus: 4 KB reads 30 ms apart; the loop must
 // stop, with the C64 in the EOI wait ($A3 bit 7 set, CLK and DATA released, $ED57 on the stack).
 // The printer writes ASCII into a scratch folder on /Temp, removed at the end.
 import { BASIC_STUB, HOSTS } from "../device.mjs";
@@ -88,21 +88,32 @@ export default {
       ctx.expect("control", "without reads the loop keeps sending (one EOI per pass) for 10 s");
       ctx.check("no reads for 10 s: the printing loop still runs", later.passes > after.passes && rate > 20, JSON.stringify({ after, later, rate }), "ULT-187");
 
+      // Second control: REST requests that do not access C64 memory (GET /v1/info), at the pace of the stimulus.
+      let infos = 0;
+      for (let round = 0; round < 10; round++) {
+        for (let i = 0; i < 10; i++, infos++) { await ctx.rest("GET", "/v1/info"); await ctx.sleep(30); }
+      }
+      await ctx.sleep(1000);
+      const s1 = await state();
+      await ctx.sleep(1000);
+      const s2 = await state();
+      ctx.observe("restWithoutMemoryAccess", { requests: infos, s1, s2 });
+      ctx.check(`${infos} REST requests without memory access: the printing loop still runs`, s2.passes > s1.passes && s1.passes > later.passes, JSON.stringify({ later, s1, s2 }), "ULT-187");
+
       // Reads with gaps, so the CPU runs between them (back-to-back 4 KB reads keep it stopped nearly all the time);
       // after every ten reads, one second without reads shows whether the loop still runs.
       const end = Date.now() + STIMULUS_MS;
-      let reads = 0, stopped = null, last = later;
+      let reads = 0, stopped = null;
       while (Date.now() < end) {
         for (let i = 0; i < 10; i++, reads++) { await ctx.readmem(0x0400, 4096); await ctx.sleep(30); }
         const s = await state();
         await ctx.sleep(1000);
         const t = await state();
         if (t.passes === s.passes) { stopped = t; break; }
-        last = t;
       }
       ctx.observe("stimulus", { reads, stopped, ms: STIMULUS_MS - Math.max(0, end - Date.now()) });
       ctx.expect("stimulus", "4 KB REST reads 30 ms apart stop the loop in the KERNAL EOI wait at $ED55");
-      ctx.check("REST reads while printing: the loop stops", stopped !== null, `${reads} reads, last ${JSON.stringify(last)}`, "ULT-187");
+      ctx.check("REST reads while printing: the loop stops", stopped !== null, `${reads} reads`, "ULT-187");
       if (stopped) {
         const [a3] = await ctx.readmem(0xa3, 1);
         const [dd00] = await ctx.readmem(0xdd00, 1);
