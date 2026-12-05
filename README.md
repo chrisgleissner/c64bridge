@@ -508,7 +508,7 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 | `apply_profile` | Apply a machine profile (turbo, REU, UCI, SIDs, video); returns the snapshot to restore and the unsupported entries. | `machine` | — | ✅ | ✅ | ✅ |
 | `batch_update` | Apply several configuration updates at once. Pass `updates` as {category: {item: value}}. | — | `updates` | ✅ | ✅ | ✅ |
 | `diff` | Compare configuration with a snapshot. | `path` | — | ✅ | ✅ | ✅ |
-| `get` | Read a configuration category or specific item. | `category` | `item`, `includeSecretValues=false` | ✅ | ✅ | ✅ |
+| `get` | Read a category or item (Ultimate: choices). | `category` | `item`, `includeSecretValues=false` | ✅ | ✅ | ✅ |
 | `info` | Retrieve Ultimate hardware information and status. | — | — | ✅ | ✅ | ✅ |
 | `list` | List configuration categories reported by the firmware. | — | — | ✅ | ✅ | ✅ |
 | `load_flash` | Load configuration from flash. | — | `category` | ✅ | ✅ |  |
