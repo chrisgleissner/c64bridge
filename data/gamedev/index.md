@@ -77,7 +77,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 11.6 |
 | `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 17.0 |
 | `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 22.2 |
-| `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 37.3 |
+| `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 39.9 |
 | `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 17.6 |
 | `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 14.2 |
 | `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 21.8 |
