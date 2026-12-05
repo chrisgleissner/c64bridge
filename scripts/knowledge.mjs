@@ -759,8 +759,8 @@ export function legacyCitationProblem(lrow, id, ctx) {
 
 /**
  * The statement of each marker in the active Markdown (#272): the marked line and the unmarked lines of its paragraph or
- * list item above it (up to a blank line, a heading, a table row, a line with a marker of its own, or the line that
- * starts the list item); for a marker on a heading, the heading and the block below it up to the next blank line. Comments
+ * list item above and below it (up to a blank line, a heading, a table row, a line with a marker of its own, or the line
+ * that starts the list item; below, the next list item); for a marker on a heading, the heading and the block below it up to the next blank line. Comments
  * are removed and each line is trimmed at its end.
  */
 export function markedStatements(mdFiles, paths) {
@@ -782,6 +782,12 @@ export function markedStatements(mdFiles, paths) {
           if (l.trim() === "" || /^#{1,6}\s/.test(l) || /^\s*\|/.test(l) || marked.has(j)) break;
           block.unshift(clean(l));
           if (/^\s*(?:[-*+]|\d+\.)\s/.test(l)) break;
+        }
+        // and the unmarked lines below it, up to a blank line, a heading, a table row, a marked line or the next list item
+        for (let j = i + 1; j < lines.length; j++) {
+          const l = lines[j];
+          if (l.trim() === "" || /^#{1,6}\s/.test(l) || /^\s*\|/.test(l) || marked.has(j) || /^\s*(?:[-*+]|\d+\.)\s/.test(l)) break;
+          block.push(clean(l));
         }
       }
       (out.get(m.id) ?? out.set(m.id, []).get(m.id)).push(block.join("\n").trim());
@@ -820,17 +826,33 @@ export function physicalBaseline(rev = PHYSICAL_BASELINE_COMMIT, cwd = REPO) {
 }
 
 const collapse = (t) => t.replace(/\s+/g, " ").trim();
-/** Forms of a statement with remarks about a missing record removed: a parenthesis, a ;-clause or a sentence that holds one. */
+/**
+ * Words that limit a claim: device and model names, a firmware version, a date, a video standard, a clock, a count of runs
+ * and "only", "not measured", "not verified". A remark removal that would also remove one of them widens the claim (#272).
+ */
+export const SCOPE_TERM = /\b(?:Ultimate|Elite|U64|U2|U2\+L?|C64U|C64|C128|VICE|x64sc|1541|1571|1581|SuperCPU|stock|firmware|core|FPGA|PAL|NTSC|MHz|once|twice|only|not measured|not verified|unverified|measured|checked|tested)\b|\b\d{4}-\d{2}-\d{2}\b|\b\d+\.\d+[a-z]?\b|\b[0-9a-f]{7,40}\b/i;
+/**
+ * Forms of a statement with remarks about a missing record removed: a parenthesis, a ;-clause, a ,-clause to the end of the
+ * sentence or a sentence that holds one. A unit is removed only when nothing in it but the remark limits the claim
+ * (SCOPE_TERM), so a removal cannot drop a device, a firmware, a date or a "not measured".
+ */
 export function remarkRemovals(text) {
   const R = PROVENANCE_REMARK.source;
   const NP = String.raw`(?:[^;|()\n]|\([^()\n]*\))*?`;
+  const safe = (unit) => !SCOPE_TERM.test(unit.replace(new RegExp(R, "gi"), " "));
+  const drop = (re) => (t) => t.replace(re, (unit) => (safe(unit) ? "" : unit));
   const units = [
-    (t) => t.replace(new RegExp(String.raw`\s*\((?:[^()]|\([^()]*\))*?(?:${R})(?:[^()]|\([^()]*\))*\)`, "gi"), ""),
-    (t) => t.replace(new RegExp(String.raw`\s*;${NP}(?:${R})${NP}(?=\.?\s*(?:[;|)]|$))`, "gim"), ""),
-    (t) => t.split(/(?<=[.!?])[ \t]+(?=[A-Z`$(\[])/).filter((x) => !PROVENANCE_REMARK.test(x)).join(" "),
+    drop(new RegExp(String.raw`\s*\((?:[^()]|\([^()]*\))*?(?:${R})(?:[^()]|\([^()]*\))*\)`, "gi")),
+    drop(new RegExp(String.raw`\s*;${NP}(?:${R})${NP}(?=\.?\s*(?:[;|)]|$))`, "gim")),
+    drop(new RegExp(String.raw`,[^,;.!?()|\n]*?(?:${R})[^,;.!?()|\n]*(?=[.!?;)|]|$)`, "gim")),
+    (t) => t.split(/(?<=[.!?])[ \t]+(?=[A-Z`$(\[])/).filter((x) => !(PROVENANCE_REMARK.test(x) && safe(x))).join(" "),
+    // The remark phrase alone, with its verb, a separator before it and a following "and" before a verb; then an
+    // empty parenthesis.
+    (t) => t.replace(new RegExp(String.raw`\s*[,;:]?\s*(?:\b(?:has|have|had|is|are|was|were)\s+)?(?:${R})(?:\s+and(?=\s+(?:is|are|was|were)\b))?`, "gi"), "").replace(/\s*\(\s*[;,]?\s*\)/g, "").replace(/\(\s*[;,]?\s*/g, "("),
   ];
   const out = new Set();
-  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+  const orders = (ks) => (ks.length < 2 ? [ks] : ks.flatMap((k, i) => orders([...ks.slice(0, i), ...ks.slice(i + 1)]).map((o) => [k, ...o])));
+  for (const order of orders(units.map((_, k) => k))) {
     let t = text;
     for (const k of order) { t = units[k](t); out.add(collapse(t)); }
   }
@@ -1115,7 +1137,7 @@ export function hasDatingLine(text) {
  * Returns { errors: [{file,line,message}], model } where model feeds status and trace.
  */
 /** Provenance remarks about a missing record of a measurement (#272), which served Markdown must not carry. */
-export const PROVENANCE_REMARK = /\b(?:no retained (?:record|raw data)|without a retained record|no raw data (?:retained|kept)|raw data (?:was|were) not (?:kept|retained)|not kept as registered evidence|method not kept|not registered|, legacy\b)/i;
+export const PROVENANCE_REMARK = /\b(?:no retained (?:record|raw data)|without a retained record|no raw data (?:retained|kept)|raw data (?:was|were) not (?:kept|retained)|not kept as registered evidence|method not kept|not registered(?: for (?:that|this) (?:target|device))?|\bregistered:|\bregistered for the\b|, legacy\b)/i;
 /** The served Markdown that must carry no provenance remark: data/, the README and the skills. */
 const servedProse = (p) => p.startsWith("data/") || p === "README.md" || /^\.github\/skills\//.test(p);
 

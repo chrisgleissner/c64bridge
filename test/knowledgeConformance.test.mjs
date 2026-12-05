@@ -127,7 +127,7 @@ test("check: a physical row needs a passing ledger row of each of its targets", 
 const LEGACY = "UCI-001\tphysical\tu64\tlegacy:2026-11-01\t2026-11-01 u64 3.15a-reported\t";
 const BASE_ROW = { targets: "u64", evidence: "legacy:2026-11-01", checked: "2026-11-01 u64 3.15a-reported" };
 const backlogRepo = ({ md = "Fact one. <!-- A:UCI-001 -->\n", row = LEGACY, backlog = ["UCI-001"], baseline = { ids: new Map([["UCI-001", { row: BASE_ROW, statements: ["Fact one."] }]]) } } = {}) =>
-  repo({ mdFiles: { "data/a.md": `${md}See c64://ultimate/uci and [b](b.md).\n`, "data/b.md": "b\n" }, registry: reg([row]), physicalEvidenceBacklog: new Set(backlog), physicalBaseline: baseline });
+  repo({ mdFiles: { "data/a.md": `${md}\nSee c64://ultimate/uci and [b](b.md).\n`, "data/b.md": "b\n" }, registry: reg([row]), physicalEvidenceBacklog: new Set(backlog), physicalBaseline: baseline });
 
 test("check: the physical evidence backlog only holds physical rows of f0904457 without ledger evidence", () => {
   assert.deepEqual(messages(backlogRepo()), []);
@@ -156,14 +156,27 @@ test("check: a backlogged row may only lose a remark about a missing record", ()
   expectError(backlogRepo({ row: LEGACY.replace("u64\tlegacy", "u64,c64u\tlegacy") }), /UCI-001: a physical row needs a passing ledger citation/);
   // A second occurrence is a new statement.
   expectError(backlogRepo({ md: "Fact one. <!-- A:UCI-001 -->\nFact one. <!-- A:UCI-001 -->\n" }), /UCI-001: a physical row needs a passing ledger citation/);
-  // Removing a remark (a parenthesis, a clause or a sentence that holds it) keeps the exception; nothing else may go.
+  // Removing a remark keeps the exception: the remark phrase with its separator, or a parenthesis, clause or sentence that
+  // holds nothing else that limits the claim. Nothing else may go.
   const was = (statement) => ({ ids: new Map([["UCI-001", { row: BASE_ROW, statements: [statement] }]]) });
-  assert.deepEqual(messages(backlogRepo({ baseline: was("Fact one (C64U figures have no retained record and are not verified).") })), []);
-  assert.deepEqual(messages(backlogRepo({ baseline: was("Fact one. A U64 run has no retained record; not verified.") })), []);
-  assert.deepEqual(messages(backlogRepo({ md: "Fact one | x | <!-- A:UCI-001 -->\n", baseline: was("Fact one; a 240 ms figure has no retained record (not verified) | x |") })), []);
-  expectError(backlogRepo({ baseline: was("Fact one, measured twice (no retained record).") }), /UCI-001: a physical row needs a passing ledger citation/);
+  const kept = (md, statement) => assert.deepEqual(messages(backlogRepo({ md: `${md} <!-- A:UCI-001 -->\n`, baseline: was(statement) })), [], md);
+  const refused = (md, statement) => expectError(backlogRepo({ md: `${md} <!-- A:UCI-001 -->\n`, baseline: was(statement) }), /UCI-001: a physical row needs a passing ledger citation/);
+  kept("Fact one.", "Fact one (no retained record).");
+  kept("Fact one.", "Fact one. The raw data was not kept.");
+  kept("Fact one (2026-11-30; not verified).", "Fact one (2026-11-30, no retained record; not verified).");
+  kept("Fact one (C64U figures are not verified).", "Fact one (C64U figures have no retained record and are not verified).");
+  kept("Fact one; a 240 ms figure with a C64U (not verified) | x |", "Fact one; a 240 ms figure with a C64U has no retained record (not verified) | x |");
+  kept("Fact one. The check ran once, on 2026-11-27.", "Fact one. The check ran once, on 2026-11-27, and its raw data was not kept.");
+  refused("Fact one.", "Fact one, measured twice (no retained record).");
+  // A removal that also drops a device, a firmware, a date, a video standard or "not measured" widens the claim (#272).
+  const GDEV514 = "budget 17,783 cycles per PAL frame and 15,219 on NTSC (both measured at 1 MHz on an Ultimate 64 Elite, firmware reported as 3.15a; the NTSC figure has no retained raw data; a stock C64 was not measured), one SID.";
+  refused("budget 17,783 cycles per PAL frame and 15,219 on NTSC, one SID.", GDEV514);
+  refused("budget 17,783 cycles per PAL frame and 15,219 on NTSC (both measured at 1 MHz on an Ultimate 64 Elite, firmware reported as 3.15a), one SID.", GDEV514);
+  refused("Fact one.", "Fact one (C64U figures have no retained record and are not verified).");
+  refused("Fact one.", "Fact one. A U64 run has no retained record; not verified.");
+  refused("Fact one.", "Fact one. The check ran once, on 2026-11-27, and its raw data was not kept.");
   // A sentence followed by a link on the same line: only the sentence goes.
-  assert.deepEqual(messages(backlogRepo({ md: "Fact one. <!-- A:UCI-001 --> [Details](b.md)\n", baseline: was("Fact one. The check ran once and its raw data was not kept. [Details](b.md)") })), []);
+  assert.deepEqual(messages(backlogRepo({ md: "Fact one. <!-- A:UCI-001 --> [Details](b.md)\n", baseline: was("Fact one. Its raw data was not kept. [Details](b.md)") })), []);
 });
 
 test("check: the statement of a marker includes the unmarked lines of its paragraph or list item", () => {
@@ -171,6 +184,13 @@ test("check: the statement of a marker includes the unmarked lines of its paragr
   assert.deepEqual(messages(backlogRepo({ md: "- Start of the item\n  Fact one. <!-- A:UCI-001 -->\n", baseline: was })), []);
   // A changed first line of the item changes the statement.
   expectError(backlogRepo({ md: "- Start of another item\n  Fact one. <!-- A:UCI-001 -->\n", baseline: was }), /UCI-001: a physical row needs a passing ledger citation/);
+  // The unmarked lines below the marker, up to a blank line, a marked line or the next list item, belong to it too
+  // (examples/pulse-guard/README.md GDEV-694: a changed line 84 below the marker on line 82).
+  const below = { ids: new Map([["UCI-001", { row: BASE_ROW, statements: ["Fact one. On an Ultimate 64 Elite\n2026-11-27) the title screen was checked;\nnobody listened to it."] }]]) };
+  assert.deepEqual(messages(backlogRepo({ md: "Fact one. On an Ultimate 64 Elite <!-- A:UCI-001 -->\n2026-11-27) the title screen was checked;\nnobody listened to it.\n", baseline: below })), []);
+  expectError(backlogRepo({ md: "Fact one. On an Ultimate 64 Elite <!-- A:UCI-001 -->\n2026-11-27) the title screen was checked;\nthe game was played to the end.\n", baseline: below }), /UCI-001: a physical row needs a passing ledger citation/);
+  assert.deepEqual(markedStatements({ "a.md": "- A <!-- A:UCI-001 -->\n  b\n- C\n  d <!-- A:UCI-002 -->\n  e\n\nf\n" }, ["a.md"]).get("UCI-001"), ["- A\n  b"]);
+  assert.deepEqual(markedStatements({ "a.md": "A <!-- A:UCI-001 -->\nb\nC <!-- A:UCI-002 -->\n" }, ["a.md"]).get("UCI-001"), ["A\nb"]);
   // A line with its own marker is not part of the next statement.
   assert.deepEqual(markedStatements({ "a.md": "Other. <!-- A:UCI-002 -->\nFact one. <!-- A:UCI-001 -->\n" }, ["a.md"]).get("UCI-001"), ["Fact one."]);
   // A heading marker covers the table below it.
@@ -185,7 +205,7 @@ test("check: served Markdown under data/ carries no provenance remarks about mis
   for (const file of ["README.md", ".github/skills/demo/SKILL.md"]) {
     expectError(repo({ mdFiles: { ...repo().mdFiles, [file]: "The check ran once, and its raw data was not kept.\n" } }), new RegExp(`${file.replace(/\./g, "\\.")}:1: provenance remark`));
   }
-  for (const remark of ["also seen on the C64U, not registered for that target", "the C64U figure is ULT-060b, legacy)"]) {
+  for (const remark of ["also seen on the C64U, not registered for that target", "the C64U figure is ULT-060b, legacy)", "registered: Ultimate 64 Elite, 2026-11-20)", "2026-11-20; registered for the Ultimate 64 Elite)"]) {
     expectError(repo({ mdFiles: { ...repo().mdFiles, "data/c.md": `Fact (${remark}.\n` } }), /data\/c\.md:1: provenance remark/);
   }
   // A sentence about records that is not a provenance remark of a measurement stays.
