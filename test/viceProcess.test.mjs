@@ -102,3 +102,52 @@ net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
   assert.ok(argv.includes("-binarymonitoraddress"), `argv recorded: ${argv.join(" ")}`);
   assert.ok(!argv.includes("-headless"), `argv: ${argv.join(" ")}`);
 });
+
+async function launchRecordingEnv(t, env) {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-state-"));
+  const out = path.join(dir, "env.json");
+  const fake = path.join(dir, "fake-vice.mjs");
+  fs.writeFileSync(fake, `#!/usr/bin/env node
+import fs from "node:fs";
+import net from "node:net";
+fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.env));
+const port = Number(process.argv[process.argv.indexOf("-binarymonitoraddress") + 1].split(":")[1]);
+net.createServer((s) => s.on("data", () => {})).listen(port, "127.0.0.1");
+`, { mode: 0o755 });
+  const names = ["HOME", "XDG_STATE_HOME", "VICE_HEADLESS"];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  for (const n of names) delete process.env[n];
+  const resolved = typeof env === "function" ? env(dir) : env;
+  for (const [k, v] of Object.entries(resolved)) process.env[k] = v;
+  const port = await closedLoopbackPort();
+  const handle = await startViceProcess({ binary: fake, host: "127.0.0.1", port, headless: true, warp: false });
+  t.after(async () => {
+    await handle.stop();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return { dir, recorded: JSON.parse(fs.readFileSync(out, "utf8")) };
+}
+
+test("VICE launch creates the state directory under HOME when only HOME is set", { skip: process.platform === "win32" }, async (t) => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { dir, recorded } = await launchRecordingEnv(t, (d) => ({ HOME: path.join(d, "home") }));
+  assert.ok(fs.statSync(path.join(dir, "home", ".local", "state", "vice")).isDirectory());
+  assert.equal(recorded.XDG_STATE_HOME ?? path.join(dir, "home", ".local", "state"), path.join(dir, "home", ".local", "state"));
+});
+
+test("VICE launch passes an absolute XDG_STATE_HOME and creates its vice directory", { skip: process.platform === "win32" }, async (t) => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const relative = `vice-rel-state-${process.pid}`;
+  t.after(() => fs.rmSync(path.resolve(relative), { recursive: true, force: true }));
+  const { recorded } = await launchRecordingEnv(t, { XDG_STATE_HOME: relative });
+  assert.equal(recorded.XDG_STATE_HOME, path.resolve(relative));
+  assert.ok(fs.statSync(path.join(path.resolve(relative), "vice")).isDirectory());
+});
