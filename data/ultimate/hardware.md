@@ -83,7 +83,7 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 | `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured on the U64 and the C64 Ultimate 1.2.1) | <!-- A:ULT-048 -->
 | `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected (`Off` mode, or 1 MHz chosen through the registers), in every mode. With detection disabled it reads `$FF` at every speed. U64: it follows the selected speed, not the running one, so in Manual mode it reads `$01` already during the 1 MHz hold after a reset. C64U 1.2.1 (issue 279): the same rule with detection enabled in the three turbo modes and with detection disabled in the registers mode; not measured with the bench case. | <!-- A:ULT-186 -->
+| `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected (`Off` mode, or 1 MHz chosen through the registers), in every mode. With detection disabled it reads `$FF` at every speed. U64: it follows the selected speed, not the running one, so in Manual mode it reads `$01` already during the 1 MHz hold after a reset. C64U 1.2.1: the same rule, measured with the same case. | <!-- A:ULT-186 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model): <!-- A:ULT-051 -->
 
@@ -231,7 +231,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
 - `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a. <!-- A:STRM-011 -->
   C64U 1.2.1 answers 400 `Function start does not have parameter palette` to video `palette=1` (measured). <!-- A:REST-113 -->
-  `palette=0` was reported to give the same answer (not verified). <!-- A:REST-138 -->
+  `palette=0` gets the same answer (measured). <!-- A:REST-138 -->
   U64 `ea0ec543` accepts `palette=1` for video (measured). <!-- A:REST-113b -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->

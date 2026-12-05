@@ -85,7 +85,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   This finds the configured size on an Ultimate; VICE with 256 KB reports 512 KB (see the table of differences). <!-- A:REU-079 -->
   Also verify a magic header and block checksums after loading: a missing or stale REU returns valid-looking stale data without error. <!-- A:REU-080 -->
 - **`$FF00` trigger** (b4 = 0): set the command, change `$01` (e.g. to `$34` for RAM under I/O), then store to `$FF00`. <!-- A:REU-081 -->
-  With `$01` = `$34` the trigger fetched 256 bytes into RAM under I/O (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20). <!-- A:REU-082 -->
+  With `$01` = `$34` the trigger fetched 256 bytes into RAM under I/O (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-12-05). <!-- A:REU-082 -->
   A CPU copy of `$D000-$D0FF`, taken with `$01` = `$34`, matched the stashed bytes; the last byte was `$00` because the test had cleared that source byte before the stash. <!-- A:REU-083 -->
   The VIC registers `$D000-$D02E` kept their values except the raster, light pen and collision registers, which the VIC updates itself (same measurement). <!-- A:REU-084 -->
   A bounce buffer in normal RAM, copied with the CPU, does not depend on the trigger. <!-- A:REU-085 -->

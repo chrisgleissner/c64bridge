@@ -33,10 +33,11 @@ export function estimateSeconds(prog, p) {
 }
 
 /** The runs of `--suite full` on the Ultimate 64 (scripts/turbo-bench.mjs main()). */
-export function fullSuite(speedLabels, badlineValues, badlineCurrent) {
+export function fullSuite(speedLabels, badlineValues, badlineCurrent, target = "u64") {
   const cpu = { COND_MASK: "$0F", VAR_MASK: "$0F", NREP: "3", USE_D031: "1", BADBIT: "$00", D030_WRITE: "0", D030_VALUE: "$01", SPEED_TABLE: "1", NOMINAL_M: "1" };
   const reu = { COND_MASK: "$03", NREP: "3", USE_D031: "1", BADBIT: "$00", D030_WRITE: "0", D030_VALUE: "$01", SPEED_TABLE: "1", NOMINAL_M: "1" };
-  const regs = { "Turbo Control": "U64 Turbo Registers" };
+  if (target === "c64u") { cpu.SPEED_TABLE = "2"; reu.SPEED_TABLE = "2"; }
+  const regs = { "Turbo Control": target === "c64u" ? "C64U Turbo Registers" : "U64 Turbo Registers" };
   const runs = [
     { label: "cpu-regs-all", prog: "cpu", cfg: regs, params: { ...cpu, ...idxMask(...ALL) } },
     { label: "cpu-regs-badbit80", prog: "cpu", cfg: regs, params: { ...cpu, ...idxMask(0, MID, TOP), BADBIT: "$80", VAR_MASK: "5" } },
@@ -278,12 +279,229 @@ export function turboBenchFailures(res, summary) {
   return f;
 }
 
+// C64U table comparisons use the same repetition-spread and printed-unit tolerances as the U64 checks above.
+export function c64uBenchFailures(res, summary) {
+  const ids = ["ULT-053b", "ULT-161b", "ULT-162b"];
+  const f = Object.fromEntries(ids.map((id) => [id, []]));
+  const sec = summary.slice(summary.indexOf("## C64U"));
+  const cpu = res.runs["cpu-regs-all"], reu = res.runs["reu-regs-all"];
+  if (!cpu || !reu) { for (const id of ids) f[id].push("missing benchmark run"); return f; }
+  const rows = tableAfter(sec, "### CPU");
+  if (rows.length !== 16) for (const id of ["ULT-161b", "ULT-053b"]) f[id].push(`CPU table has ${rows.length} rows`);
+  for (const row of rows) {
+    const idx = Number(row[0]);
+    const point = (cond, load = "RAM lda") => cpu.points.find((p) => p.idx === idx && p.cond === cond && p.load === load);
+    const blank = point("screen blank");
+    if (!blank) { f["ULT-161b"].push(`missing index ${idx}`); f["ULT-053b"].push(`missing index ${idx}`); continue; }
+    if (blank.mhz !== Number(row[1])) f["ULT-161b"].push(`index ${idx}: nominal ${blank.mhz} vs ${row[1]}`);
+    const cells = [[2, "screen blank", "RAM lda", "multiple"], [3, "screen blank", "RAM lda", "mhz"], [4, "screen on", "RAM lda", "mhz"], [5, "screen blank", "VIC sta $D020", "mhz"], [6, "screen blank", "VIC lda $D012", "mhz"], [7, "screen blank", "CIA lda $DC05", "mhz"], [8, "screen blank", "RAM lda", "cyclesPerFrame"], [9, "screen on", "RAM lda", "cyclesPerFrame"], [10, "on+8 sprites", "RAM lda", "cyclesPerFrame"], [11, "blank+8 sprites", "RAM lda", "cyclesPerFrame"], [12, "screen on", "RAM lda", "cyclesPerLine"]];
+    for (const [col, cond, load, kind] of cells) {
+      const p = point(cond, load);
+      if (!p) { f["ULT-161b"].push(`missing index ${idx} ${cond} ${load}`); continue; }
+      const v = kind === "mhz" ? +(p.multiple * PHI2_MHZ).toFixed(2) : p[kind];
+      const unit = kind === "multiple" ? 0.0001 : kind === "cyclesPerFrame" ? 1 : 0.01;
+      if (!near(Number(row[col]), v, relSpread(p), unit)) f["ULT-161b"].push(`index ${idx} column ${col}: served ${row[col]}, measured ${v}`);
+    }
+    // The table prints four decimals; one printed unit covers rounding of the measured multiple.
+    if (!near(Number(row[2]), blank.multiple, relSpread(blank), 0.0001)) f["ULT-053b"].push(`index ${idx}: served ${row[2]}, multiple ${blank.multiple}`);
+  }
+  const reuRows = tableAfter(sec, "### REU DMA");
+  if (reuRows.length !== 16) f["ULT-162b"].push(`REU table has ${reuRows.length} rows`);
+  for (const row of reuRows) {
+    const idx = Number(row[0]);
+    const pts = (cond) => reu.points.filter((p) => p.idx === idx && p.cond === cond);
+    [["screen blank", "stashBperTick"], ["screen blank", "fetchBperTick"], ["screen on", "stashBperTick"], ["screen on", "fetchBperTick"]].forEach(([cond, key], k) => {
+      const v = pts(cond).map((p) => p[key] * PHI2_MHZ);
+      if (!v.length || !reuAgrees(Number(row[2 + k]), v)) f["ULT-162b"].push(`index ${idx} ${cond} ${key}: served ${row[2 + k]}, measured ${v.join(" ")}`);
+    });
+    for (const [k, key] of [[6, "stash 1B"], [7, "fetch 1B"]]) {
+      const v = pts("screen blank").map((p) => p.ticks[key]);
+      if (!v.length || Number(row[k]) < Math.min(...v) || Number(row[k]) > Math.max(...v)) f["ULT-162b"].push(`index ${idx} ${key}: served ${row[k]}, measured ${v.join(" ")}`);
+    }
+  }
+  return f;
+}
+const ARCHITECTURE = path.join(REPO, "data/gamedev/architecture.md");
+const HARDWARE = path.join(REPO, "data/ultimate/hardware.md");
+export function c64uSupplementFailures(res, architecture, hardware, topLabel) {
+  const f = { "ULT-009b": [], "GDEV-705": [], "ULT-053b": [] };
+  const table = hardware.split("\n").find((l) => l.includes("A:ULT-009b"));
+  const top = /\|\s*(\d+) MHz \(measured C64U\)/.exec(table ?? "");
+  const cpu = res.runs["cpu-regs-all"], bit = res.runs["cpu-regs-badbit80"];
+  if (!top || !cpu || !bit) { f["ULT-009b"].push("missing top speed or run"); f["GDEV-705"].push("missing run"); return f; }
+  const rows = architecture.split("\n").filter((l) => l.startsWith("| C64U ") && l.includes("A:GDEV-705"));
+  if (rows.length !== 2) f["GDEV-705"].push(`expected two C64U rows, got ${rows.length}`);
+  for (const line of rows) {
+    const cells = line.split("|").slice(1, -1).map((x) => x.trim());
+    const mhz = Number(/C64U (\d+)/.exec(cells[0])[1]);
+    const idx = cpu.points.find((p) => p.mhz === mhz)?.idx;
+    for (const [col, cond, r] of [[1, "screen blank", cpu], [2, "screen on", cpu], [3, "on+8 sprites", cpu], [4, "on+8 sprites", bit]]) {
+      const p = r.points.find((q) => q.idx === idx && q.cond === cond && q.load === "RAM lda");
+      const served = Number(cells[col].replaceAll(",", ""));
+      if (!p || !near(served, p.cyclesPerFrame, relSpread(p), 1)) f["GDEV-705"].push(`${mhz} MHz ${cond}: served ${served}, measured ${p?.cyclesPerFrame}`);
+    }
+  }
+  const speedLine = hardware.split("\n").find((l) => l.includes("A:ULT-053b"));
+  const timing = /(\d+) and (\d+) at (\d+) and (\d+) MHz on the C64U \(([\d,]+) and ([\d,]+) cycles per PAL line/.exec(speedLine ?? "");
+  const raster = /(\d+) x (\d+)\), within the few ticks/.exec(architecture);
+  if (!timing || !raster) f["ULT-053b"].push("missing C64U raster timing statement");
+  else for (let i = 0; i < 2; i++) {
+    const p = cpu.points.find((q) => q.mhz === Number(timing[3 + i]) && q.cond === "screen blank" && q.load === "RAM lda");
+    const cycles = Number(timing[5 + i].replaceAll(",", ""));
+    // One cycle covers rounding the CIA-measured multiple to the printed integer cycles per raster line.
+    if (!p || Math.abs(p.multiple - Number(timing[1 + i])) > 0.01 || Math.abs(p.multiple * Number(raster[1]) - cycles) > 1) f["ULT-053b"].push(`${timing[3 + i]} MHz: served ${timing[1 + i]} / ${cycles}, measured ${p?.multiple}`);
+  }
+  const p = cpu.points.find((q) => q.idx === 15 && q.cond === "screen blank" && q.load === "RAM lda");
+  const multiplier = /\d+ MHz setting \(C64 Ultimate\) deliver \d+ and (\d+) CPU cycles/.exec(architecture);
+  if (!p || !multiplier || Math.round(p.multiple) !== Number(multiplier[1])) f["GDEV-705"].push(`top multiple ${p?.multiple}`);
+  if (Number(String(topLabel).trim()) !== Number(top[1]) || !p || p.mhz !== Number(top[1]) || (!multiplier || !near(Number(multiplier[1]), p.multiple, relSpread(p), 0.01))) f["ULT-009b"].push(`served ${top[1]}, configured ${topLabel}, measured index ${p?.mhz}`);
+  return f;
+}
+export function c64uFindingFailures(res, hardware, summary) {
+  const f = { "ULT-055b": [], "ULT-057b": [], "ULT-159b": [] };
+  const line = (id) => hardware.split("\n").find((s) => s.includes(`A:${id}`)) ?? "";
+  const display = /screen blanked ([\d,]+) \/ ([\d,]+); screen on ([\d,]+) \/ ([\d,]+); screen on plus 8 double-height sprites ([\d,]+) \/ ([\d,]+)\. At 1 MHz: ([\d,]+) \/ ([\d,]+) \/ ([\d,]+)/.exec(line("ULT-055b"));
+  const ranges = [...line("ULT-055b").matchAll(/([\d.]+) to ([\d.]+) %/g)].map((m) => m.slice(1).map(Number));
+  const io = /and ([\d.]+) of (\d+) at \d+ MHz/.exec(line("ULT-057b"));
+  const reuText = /C64U stash reaches ([\d.]+) B\/us and the fetch ([\d.]+) B\/us \(stash at (\d+) MHz and (\d+) MHz/.exec(summary);
+  const cpu = res.runs["cpu-regs-all"], bit = res.runs["cpu-regs-badbit80"], reu = res.runs["reu-regs-all"];
+  if (!display || ranges.length < 3 || !cpu || !bit) f["ULT-055b"].push("missing display statement or benchmark");
+  else {
+    const nums = display.slice(1).map((v) => Number(v.replaceAll(",", "")));
+    for (const [idx, values] of [[15, [nums[1], nums[3], nums[5]]], [0, nums.slice(6, 9)]]) {
+      for (const [i, cond] of ["screen blank", "screen on", "on+8 sprites"].entries()) {
+        const p = cpu.points.find((p) => p.idx === idx && p.cond === cond && p.load === "RAM lda");
+        if (!p || !near(values[i], p.cyclesPerFrame, relSpread(p), 1)) f["ULT-055b"].push(`index ${idx} ${cond}: served ${values[i]}, measured ${p?.cyclesPerFrame}`);
+      }
+    }
+    const pct = (a,b) => 100 * (a-b) / a;
+    for (let idx = 0; idx < 16; idx++) {
+      const p = (cond) => cpu.points.find((q) => q.idx === idx && q.cond === cond && q.load === "RAM lda")?.multiple;
+      const [b,o,os,bs] = ["screen blank", "screen on", "on+8 sprites", "blank+8 sprites"].map(p);
+      for (const [v, range] of [[pct(b,o), ranges[0]], [pct(b,bs), ranges[1]], [pct(o,os), ranges[2]], [100*(o-os)/b, ranges[1]]]) {
+        if (!Number.isFinite(v) || r1(v) < range[0] || r1(v) > range[1]) f["ULT-055b"].push(`index ${idx}: loss ${v}`);
+      }
+    }
+    const threshold = /screen-on loss is below ([\d.]+) %/.exec(line("ULT-055b"));
+    for (const idx of [0, 8, 15]) {
+      const p = (cond) => bit.points.find((q) => q.idx === idx && q.cond === cond && q.load === "RAM lda")?.multiple;
+      for (const cond of ["screen on", "on+8 sprites", "blank+8 sprites"]) if (!threshold || !(pct(p("screen blank"), p(cond)) < Number(threshold[1]))) f["ULT-055b"].push(`index ${idx} ${cond}: bit 7 loss`);
+    }
+    const cfgRuns = Object.keys(res.runs).filter((k) => k.startsWith("cpu-badlinecfg-"));
+    if (cfgRuns.length < 2) f["ULT-055b"].push("fewer than two Badline Timing runs");
+    for (const k of cfgRuns) for (const idx of [0, 8, 15]) for (const cond of ["screen on", "screen blank"]) {
+      const a = res.runs[k].points.find((p) => p.idx === idx && p.cond === cond && p.load === "RAM lda");
+      const b = cpu.points.find((p) => p.idx === idx && p.cond === cond && p.load === "RAM lda");
+      // As for U64, the sum of both repetition spreads plus one printed unit covers the median comparison.
+      if (!a || !b || !near(a.multiple, b.multiple, relSpread(a) + relSpread(b), 0.0001)) f["ULT-055b"].push(`${k} index ${idx} ${cond}: ${a?.multiple} against ${b?.multiple}`);
+    }
+  }
+  if (!io || !cpu) f["ULT-057b"].push("missing I/O statement or run");
+  else {
+    const point = (idx, load) => cpu.points.find((p) => p.idx === idx && p.cond === "screen blank" && p.load === load)?.multiple;
+    if (r1(point(15, "VIC lda $D012")) !== Number(io[1]) || r1(point(15, "RAM lda")) !== Number(io[2])) f["ULT-057b"].push(`top I/O ${point(15, "VIC lda $D012")} RAM ${point(15, "RAM lda")}`);
+    // Same 0.01 MHz printed-unit tolerance as the U64 table comparison.
+    const find = /from (\d+) MHz on the C64U/.exec(summary);
+    const rows = tableAfter(summary.slice(summary.indexOf("## C64U")), "### CPU");
+    if (!find || rows.length !== 16) f["ULT-057b"].push("missing I/O findings or table");
+    for (let idx = 0; idx < 16; idx++) {
+      const ram = point(idx, "RAM lda"), vic = point(idx, "VIC lda $D012"), sta = point(idx, "VIC sta $D020");
+      if (Math.abs(ram * PHI2_MHZ - sta * PHI2_MHZ) > 0.01) f["ULT-057b"].push(`index ${idx}: write differs from RAM`);
+      const row = rows[idx];
+      if (row && !near(Number(row[7]), point(idx, "CIA lda $DC05") * PHI2_MHZ, relSpread(cpu.points.find((p) => p.idx === idx && p.cond === "screen blank" && p.load === "CIA lda $DC05")), 0.01)) f["ULT-057b"].push(`index ${idx}: CIA value differs from table`);
+      if (row && find && (Number(row[1]) >= Number(find[1]) ? !(vic < ram - 0.01) : Math.abs(vic - ram) > 0.01)) f["ULT-057b"].push(`index ${idx}: VIC ${vic} RAM ${ram}`);
+    }
+  }
+  if (!reuText || !reu) f["ULT-159b"].push("missing REU findings or run");
+  else {
+    const med = (idx, key) => median(reu.points.filter((p) => p.idx === idx && p.cond === "screen blank").map((p) => p[key])) * PHI2_MHZ;
+    for (const [i, key] of [[1, "stashBperTick"], [2, "fetchBperTick"]]) {
+      const maximum = Math.max(...Array.from({ length: 16 }, (_, idx) => med(idx, key)));
+      if (r1(maximum) !== Number(reuText[i])) f["ULT-159b"].push(`${key}: served ${reuText[i]}, measured ${maximum}`);
+    }
+    const idxFor = (mhz) => cpu.points.find((p) => p.mhz === mhz)?.idx;
+    const low = /At (\d+), (\d+) and (\d+) MHz it is (\d+), (\d+) and (\d+) bytes per PHI2/.exec(summary);
+    const losses = /on the C64U by (\d+) to (\d+) percent up to (\d+) MHz and, from (\d+) MHz up, by (\d+) to (\d+) percent for the stash and (\d+) to (\d+) percent\s+for the fetch/.exec(summary);
+    if (!low || !losses) f["ULT-159b"].push("missing REU speed and screen-loss findings");
+    else {
+      for (let j = 1; j <= 3; j++) for (const key of ["stashBperTick", "fetchBperTick"]) {
+        const i = idxFor(Number(low[j]));
+        // One twentieth of a byte per tick covers the printed whole-number rates, as in the U64 check.
+        if (i === undefined || Math.abs(med(i, key) / PHI2_MHZ - Number(low[j + 3])) > 0.05) f["ULT-159b"].push(`${low[j]} MHz ${key}: ${med(i, key) / PHI2_MHZ}`);
+      }
+      for (let i = 0; i < 16; i++) for (const key of ["stashBperTick", "fetchBperTick"]) {
+        const mhz = cpu.points.find((p) => p.idx === i)?.mhz;
+        const b = +med(i, key).toFixed(2);
+        const on = +((median(reu.points.filter((p) => p.idx === i && p.cond === "screen on").map((p) => p[key]))) * PHI2_MHZ).toFixed(2);
+        const pct = Math.round(100 * (b - on) / b);
+        const limits = mhz <= Number(losses[3]) ? losses.slice(1, 3) : mhz >= Number(losses[4]) ? (key === "stashBperTick" ? losses.slice(5, 7) : losses.slice(7, 9)) : null;
+        if (limits && !(pct >= Number(limits[0]) && pct <= Number(limits[1]))) f["ULT-159b"].push(`${mhz} MHz ${key}: screen loss ${pct}%`);
+      }
+    }
+    for (const mhz of reuText.slice(3, 5).map(Number)) {
+      const i = idxFor(mhz);
+      if (i === undefined || !(med(i, "stashBperTick") < med(i - 1, "stashBperTick") && med(i, "stashBperTick") < med(i + 1, "stashBperTick"))) f["ULT-159b"].push(`${mhz} MHz stash not below neighbours`);
+    }
+  }
+  return f;
+}
+export function c64uOtherFailures(res, summary) {
+  const f = { "ULT-163b": [] };
+  const fail = (id, msg) => f[id].push(msg);
+  const run = (k) => res.runs[k];
+  const sec = summary.slice(summary.indexOf("## C64U"));
+  const otherRows = tableAfter(sec, "### Other runs");
+  const others = Object.keys(res.runs).filter((k) => !["cpu-regs-all", "reu-regs-all", "window"].includes(k));
+  for (const k of others) if (!otherRows.some((row) => row[0] === k)) fail("ULT-163b", `run ${k} not in the table`);
+  for (const row of otherRows) {
+    const r = run(row[0]);
+    if (!r) { fail("ULT-163b", `row ${row[0]}: no such run`); continue; }
+    if (row[4] === "RAM lda") {
+      const p = r.points.find((q) => q.idx === Number(row[1]) && q.cond === row[3] && q.load === "RAM lda");
+      if (!p || p.mhz !== Number(row[2])) { fail("ULT-163b", `row ${row.slice(0, 4).join(" ")}: no point`); continue; }
+      if (!near(Number(row[5]), p.multiple, relSpread(p), 0.0001) || !near(Number(row[6]), p.cyclesPerFrame, relSpread(p), 1)) fail("ULT-163b", `${row.slice(0, 4).join(" ")}: served ${row[5]} / ${row[6]}, measured ${p.multiple} / ${p.cyclesPerFrame}`);
+      // The interference flag must match. The spread of a flagged point measures how much of repetition 1 fell into
+      // the 1 MHz hold after the reset; the served value is only required to exceed the 0.78 percent flag threshold.
+      const flagged = /INTERFERENCE/.test(row[8] ?? "");
+      if (flagged !== Boolean(p.interference)) fail("ULT-163b", `${row.slice(0, 4).join(" ")}: flag served ${flagged}, measured ${p.interference}`);
+      else if (flagged ? !(Number(row[7]) > 0.78 && p.spreadPct > 0.78) : Math.abs(Number(row[7]) - p.spreadPct) > 0.02) fail("ULT-163b", `${row.slice(0, 4).join(" ")}: spread served ${row[7]}, measured ${p.spreadPct}`);
+    } else {
+      const idx = Number(row[1]);
+      const [s, fch] = row[5].split("/").map((x) => Number(x.trim()));
+      for (const [served, key] of [[s, "stashBperTick"], [fch, "fetchBperTick"]]) {
+        const v = r.points.filter((p) => p.idx === idx && p.cond === "screen blank").map((p) => p[key] * PHI2_MHZ);
+        if (!v.length || !reuAgrees(served, v)) fail("ULT-163b", `${row[0]} index ${idx} ${key}: served ${served}, measured ${v.map((x) => x.toFixed(2)).join(" ")}`);
+      }
+    }
+  }
+  if (!otherRows.length) fail("ULT-163b", "missing other runs table");
+  return f;
+}
+export function c64uDefinitionFailures(res, summary) {
+  const f = [];
+  const r = res.runs["cpu-regs-all"];
+  const mult = /"(\d+) MHz" setting is (\d+(?:\.\d+)?)/.exec(summary);
+  const lines = /"cycles\/line" divides that by (\d+)/.exec(summary);
+  const frame = /frame-length records read (\d+) ticks/.exec(summary);
+  const index0 = /index 0 is (\d+\.\d+)/.exec(summary);
+  if (!r || !mult || !lines || !frame || !index0) return ["missing run or served definitions"];
+  const p = r.points.find((p) => p.mhz === Number(mult[1]) && p.cond === "screen blank" && p.load === "RAM lda");
+  if (!p || p.multiple.toFixed(2) !== Number(mult[2]).toFixed(2)) f.push(`served multiple ${mult[2]}, measured ${p?.multiple}`);
+  const base = r.points.find((p) => p.idx === 0 && p.cond === "screen blank" && p.load === "RAM lda");
+  if (!base || base.multiple !== Number(index0[1])) f.push(`served index 0 multiple ${index0[1]}, measured ${base?.multiple}`);
+  if (r.frameTicksMedian !== Number(frame[1])) f.push(`served frame ${frame[1]}, measured ${r.frameTicksMedian}`);
+  // The same two-cycle and 0.01-cycle tolerances as the U64 definition check allow printed rounding.
+  for (const q of r.points) if (Math.abs(q.cyclesPerFrame - q.multiple * Number(frame[1])) > 2 || Math.abs(q.cyclesPerLine - q.cyclesPerFrame / Number(lines[1])) > 0.01) f.push(`index ${q.idx} ${q.cond} ${q.load}: ${q.cyclesPerFrame} / ${q.cyclesPerLine}`);
+  return f;
+}
+export const C64U_IDS = ["ULT-053b", "ULT-161b", "ULT-162b", "ULT-009b", "GDEV-705", "ULT-055b", "ULT-057b", "ULT-159b", "ULT-163b", "ULT-158b"];
+
 export const IDS = ["ULT-055", "ULT-057", "ULT-158", "ULT-159", "ULT-161", "ULT-162", "ULT-163", "ULT-164", "GDEV-088", "GDEV-512", "GDEV-516", "GDEV-517", "GDEV-518"];
 
 export default {
-  // A literal list: knowledge:check reads it from the file (equal to IDS, test/knowledgeTurboBench.test.mjs).
-  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-158", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518"],
-  targets: ["u64"],
+  // A literal list: knowledge:check reads it from the file (the U64 and C64U ID lists above).
+  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-158", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518", "A:ULT-053b", "A:ULT-161b", "A:ULT-162b", "A:ULT-009b", "A:GDEV-705", "A:ULT-055b", "A:ULT-057b", "A:ULT-159b", "A:ULT-163b", "A:ULT-158b"],
+  targets: ["u64", "c64u"],
   needs: ["config:U64 Specific Settings"],
   description: "Full turbo benchmark (CPU, I/O, REU DMA, reset window, Turbo Control modes) timed by CIA 2",
   timeoutMs: 1_500_000,
@@ -302,7 +520,7 @@ export default {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "device-info.json"), JSON.stringify(ctx.info ?? {}, null, 1));
     const flags = {};
-    for (const run of fullSuite(speedLabels, badlineValues, badlineInfo?.current)) {
+    for (const run of fullSuite(speedLabels, badlineValues, badlineInfo?.current, ctx.target)) {
       for (const [item, value] of Object.entries(run.cfg)) await ctx.configSet(U64, item, value);
       const src = applyParams(fs.readFileSync(ASM[run.prog], "utf8"), run.params);
       await ctx.writemem(0xc005, [0]);
@@ -321,11 +539,19 @@ export default {
     }
     ctx.observe("earlyReads", flags);
     const resultsFile = path.join(ctx.artifactDir, "results.json");
-    const summary = execFileSync(process.execPath, [DECODER, "--collect", dir, "--device", "Ultimate 64", "--date", new Date().toISOString().slice(0, 10), "--results-out", resultsFile, "--out", dir], { encoding: "utf8", env: { ...process.env, TURBO_BENCH_DIR: BENCH } });
+    const summary = execFileSync(process.execPath, [DECODER, "--collect", dir, "--device", ctx.target === "c64u" ? "C64U" : "Ultimate 64", "--date", new Date().toISOString().slice(0, 10), "--results-out", resultsFile, "--out", dir], { encoding: "utf8", env: { ...process.env, TURBO_BENCH_DIR: BENCH } });
     ctx.artifact("summary.md", summary);
     const res = JSON.parse(fs.readFileSync(resultsFile, "utf8"));
-    const failures = turboBenchFailures(res, fs.readFileSync(SUMMARY, "utf8"));
+    const failures = ctx.target === "c64u" ? c64uBenchFailures(res, fs.readFileSync(SUMMARY, "utf8")) : turboBenchFailures(res, fs.readFileSync(SUMMARY, "utf8"));
+    ctx.notApplicable(ctx.target === "c64u" ? IDS : C64U_IDS, "assertions for the other device");
+    if (ctx.target === "c64u") {
+      const extra = c64uSupplementFailures(res, fs.readFileSync(ARCHITECTURE, "utf8"), fs.readFileSync(HARDWARE, "utf8"), speedLabels.at(-1));
+      for (const [id, problems] of Object.entries(extra)) failures[id] = [...(failures[id] ?? []), ...problems];
+    }
+    if (ctx.target === "c64u") Object.assign(failures, c64uFindingFailures(res, fs.readFileSync(HARDWARE, "utf8"), fs.readFileSync(SUMMARY, "utf8")));
+    if (ctx.target === "c64u") Object.assign(failures, c64uOtherFailures(res, fs.readFileSync(SUMMARY, "utf8")));
+    if (ctx.target === "c64u") failures["ULT-158b"] = c64uDefinitionFailures(res, fs.readFileSync(SUMMARY, "utf8"));
     ctx.observe("failures", failures);
-    for (const id of IDS) ctx.check(`${id} matches the benchmark`, (failures[id] ?? ["no check"]).length === 0, (failures[id] ?? []).join("; "), id);
+    for (const id of ctx.target === "c64u" ? C64U_IDS : IDS) ctx.check(`${id} matches the benchmark`, (failures[id] ?? ["no check"]).length === 0, (failures[id] ?? []).join("; "), id);
   },
 };

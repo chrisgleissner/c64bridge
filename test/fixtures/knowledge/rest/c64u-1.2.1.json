@@ -6,8 +6,9 @@
   "gitCommitHash": "3811a3e2",
   "core": "1.50",
   "fpga": "126",
-  "recorded": "2026-12-04T11:44:57Z",
+  "recorded": "2026-12-05T11:31:01Z",
   "normaliser": "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
+  "inputsSha256": "f631e193103fa0268001260a38aa209ee76fd32abe060eaeab3186bbe769a7c5",
   "exclusions": {},
   "cases": {
     "info": [
@@ -444,6 +445,21 @@
         }
       }
     ],
+    "stream-video-palette-0": [
+      {
+        "request": {
+          "method": "PUT",
+          "path": "/v1/streams/video:start?ip=nohost.invalid&palette=0"
+        },
+        "status": 400,
+        "contentType": "application/json",
+        "json": {
+          "errors": [
+            "Function start does not have parameter palette"
+          ]
+        }
+      }
+    ],
     "stream-video-palette-2": [
       {
         "request": {
@@ -751,6 +767,102 @@
         "hex": "0037"
       }
     ],
+    "writemem-cpu-port-visibility": [
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=0000&length=2"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 2,
+        "hex": "0037"
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=A000&length=4"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 4,
+        "hex": "94e37be3"
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=CFF0&length=6"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 6,
+        "hex": "2f3794e37be3"
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "path": "(computed)"
+        },
+        "status": 200,
+        "contentType": "application/json",
+        "json": {
+          "address": "0001-0001",
+          "errors": []
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=0000&length=2"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 2,
+        "hex": "0036"
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=A000&length=4"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 4,
+        "hex": "94e37be3"
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=CFF0&length=6"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 6,
+        "hex": "2f3794e37be3"
+      },
+      {
+        "request": {
+          "method": "PUT",
+          "path": "(computed)"
+        },
+        "status": 200,
+        "contentType": "application/json",
+        "json": {
+          "address": "0001-0001",
+          "errors": []
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/machine:readmem?address=0000&length=2"
+        },
+        "status": 200,
+        "contentType": "application/octet-stream",
+        "length": 2,
+        "hex": "0037"
+      }
+    ],
     "configs-colon-category": [
       {
         "request": {
@@ -778,6 +890,28 @@
           "errors": [
             "No configuration category matches '..'."
           ]
+        }
+      }
+    ],
+    "configs-wake-on-wifi": [
+      {
+        "request": {
+          "method": "GET",
+          "path": "/v1/configs/U64%20Specific%20Settings/Wake%20On%20Wi-Fi"
+        },
+        "status": 200,
+        "contentType": "application/json",
+        "json": {
+          "U64 Specific Settings": {
+            "Wake On Wi-Fi": {
+              "values": [
+                "Disabled",
+                "Enabled"
+              ],
+              "default": "Disabled"
+            }
+          },
+          "errors": []
         }
       }
     ],

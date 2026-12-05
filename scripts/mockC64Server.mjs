@@ -104,6 +104,7 @@ function createDefaultConfigs(profile = {}) {
   if (profile.cartridge) delete configs["U64 Specific Settings"];
   // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
   if (profile.powerOnAfterPowerLoss) configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
+  if (profile.wakeOnWifi) configs["U64 Specific Settings"]["Wake On Wi-Fi"] = "Disabled";
   for (const [category, items] of Object.entries(profile.ledCategories ?? {})) configs[category] = { ...items };
   return configs;
 }
@@ -146,6 +147,8 @@ export const MOCK_FIRMWARE_PROFILES = {
     streamParameters: ["ip"],
     // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
     powerOnAfterPowerLoss: true,
+    // Recorded on C64U 1.2.1 (rest-conformance ledger row 2026-12-05T09:43:56.797Z): the item exists; the Ultimate 64 Elite has none.
+    wakeOnWifi: true,
     // GET /v1/configs of the device before the HIL run of 2026-12-04T11:42:24Z (led-registers ledger row
     // 2026-12-04T11:54:20.490Z: both categories 200). Current values, not defaults.
     ledCategories: {
@@ -472,6 +475,9 @@ export async function startMockC64Server(options = {}) {
   state.configs = createDefaultConfigs(profile);
   if (profile.powerOnAfterPowerLoss) {
     itemMeta["U64 Specific Settings"]["Power On After Power Loss"] = { values: ["Off", "On", "Last State"], default: "Off" };
+  }
+  if (profile.wakeOnWifi) {
+    itemMeta["U64 Specific Settings"]["Wake On Wi-Fi"] = { values: ["Disabled", "Enabled"], default: "Disabled" };
   }
   // set_item of route_configs.cc: an enumeration takes a choice apart from case, a number is read like strtol(value,
   // NULL, 0) and must lie in range, anything else is stored as text. Returns the error text, or null when the item was set.
