@@ -58,7 +58,7 @@ A C64 program cannot write them directly; the host uses `c64_config`, or a progr
 The value columns are source; the effects come from the FPGA, whose top level is not public, so they are measurements. <!-- A:ULT-032 -->
 Measured C64U 1.2.1 with `CPU Speed` = 8 MHz: the effect column holds for all four modes. In registers mode a write to `$D07B` makes `$D031` read the `CPU Speed` index (`$05`). In `TurboEnable Bit` mode `$D030` reads `$FE` after a reset; a write of `$0F` to `$D031` also sets `$D030` bit 0 and runs at the top speed; a write of `$00` to `$D030` sets `$D031` to `$00` (1 MHz), and a write of `$01` selects `CPU Speed` (`$D031` reads `$05`). <!-- A:ULT-179 -->
 Not verified on any device: in `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below), and a reset in `Manual` mode does not clear a `$D031` value written earlier in a registers mode (the value reappears when a registers mode is selected without a reset). <!-- A:ULT-033 -->
-`SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the turbo enable value in every mode except `Off`. <!-- A:ULT-034 -->
+In 1541ultimate firmware, `SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the value the firmware writes to the core in every mode except `Off`. <!-- A:ULT-034 -->
 The firmware writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled` while `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
 
 **Rule for a `.cfg` file (UCI LOAD_CONFIG, file-browser load, sidecar `.cfg`).** Write exactly one `Turbo Control` line and one `CPU Speed` line, each with a value from the table above for the target model. <!-- A:ULT-036 -->
@@ -83,7 +83,7 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 | `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured on the U64 and the C64 Ultimate 1.2.1) | <!-- A:ULT-048 -->
 | `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte. Measured: C64U 1.2.1 with `SuperCPU Detect (D0BC)` = `Enabled`: `$01` only in `Manual`, `$FF` in `Off` and in both register modes (`C64U Turbo Registers`, `TurboEnable Bit`), so a `$FF` there does not show that the item is `Disabled`; U64 `ea0ec543` with it `Disabled`: `$FF` in every mode; with it `Enabled` not measured | <!-- A:ULT-050 -->
+| `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected (`Off` mode, or 1 MHz chosen through the registers), in every mode. With detection disabled it reads `$FF` at every speed. U64: it follows the selected speed, not the running one, so in Manual mode it reads `$01` already during the 1 MHz hold after a reset. C64U 1.2.1 (issue 279): the same rule with detection enabled in the three turbo modes and with detection disabled in the registers mode; not measured with the bench case. | <!-- A:ULT-186 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model): <!-- A:ULT-051 -->
 
@@ -461,7 +461,7 @@ Test program logic in VICE; test timing, turbo, REU rates and palette on hardwar
 
 ## Rerun the benchmark {#rerun}
 
-The benchmark figures of the turbo timing (ULT-053 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says. <!-- A:ULT-129 -->
+The benchmark figures of the turbo timing (ULT-054 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says; the U64 per-index speeds (ULT-053) come from the HIL case `turbo-clock`. <!-- A:ULT-129 -->
 With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `c64_program` `upload_run_asm` with the edited program, wait, one `c64_memory` `read` of `$C000` length 3840, decode, restore the settings. From a shell: `npm run bench:turbo -- --host <ip> --suite full`.
 
 ## Pitfalls
@@ -469,6 +469,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 1. Turbo is optional: check `$D031` and keep a 1 MHz path.
 2. `$D030-$D03F` and `$D07A-$D0BC` are not free RAM. Only speed indexes 0-3 mean the same MHz on every model. <!-- A:ULT-051 -->
 3. REST memory access (`c64_memory`) stalls the CPU and disturbs timing-critical code. <!-- A:ULT-183 -->
+   A read while a program sends to the IEC printer can hang that program for good: it stops in the KERNAL loop at `$ED55`, which waits without a timeout for the printer's end-of-data (EOI) acknowledgement, a short DATA pulse. REST requests that do not access C64 memory did not cause it. The likely cause is a CPU stop that covers the pulse. Read C64 memory or the screen only after a print job has ended (measured U64; not measured on the C64U or U2). <!-- A:ULT-187 -->
 4. Fastloaders under turbo: KERNAL IEC LOAD worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
 5. Code that matches product strings accepts unknown names.
 

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { assemble, assert, repoFile, sleep } from "../lib.mjs";
+import { waitForPrinterJob } from "../printer-completion.mjs";
 
 const J = (v) => JSON.stringify(v);
 const hexOf = (v) => String(v.hexData ?? "").replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
@@ -135,16 +136,11 @@ export default {
       await ensureDir(c);
       const cat = "Printer Settings";
       const orig = {};
-      for (const k of ["IEC printer", "Output type", "Output file"]) orig[k] = (await c.must("c64_config", { op: "get", category: cat, item: k })).val.value[cat][k].current;
+      for (const k of ["IEC printer", "Bus ID", "Output type", "Output file"]) orig[k] = (await c.must("c64_config", { op: "get", category: cat, item: k })).val.value[cat][k].current;
       try {
         await c.must("c64_config", { op: "set", category: cat, item: "IEC printer", value: "Enabled" });
+        await c.must("c64_config", { op: "set", category: cat, item: "Bus ID", value: "4" });
         await c.must("c64_config", { op: "set", category: cat, item: "Output type", value: "ASCII" });
-        const done = async (label) => {
-          await sleep(3000);
-          const s = await screenText(c);
-          assert.doesNotMatch(s, /\?[A-Z ]*ERROR/, `${label}: ${s}`);
-          assert.match(s, /READY\.\s*$/, `${label}: the job did not end at READY.: ${s}`);
-        };
         const jobs = [
           { op: "print_text", text: "SA7 LOWER", target: "commodore", secondaryAddress: 7, formFeed: true },
           { op: "print_text", text: "EPSON TEXT", target: "epson", secondaryAddress: 0 },
@@ -155,8 +151,8 @@ export default {
         for (const j of jobs) {
           await c.must("c64_system", { op: "reset", waitForReady: true, readyTimeoutMs: 20000 });
           const r = await c.must("c64_printer", j, { timeoutMs: 60000 });
-          if (r.val.deviceCheck !== undefined) assert.equal(r.val.deviceCheck, "no_error", `${j.op}: ${J(r.val).slice(0, 200)}`);
-          await done(j.op + " " + (j.target ?? j.printer ?? ""));
+          await waitForPrinterJob(c, j.op + " " + (j.target ?? j.printer ?? ""));
+          assert.equal(r.val.printerCheck, "enabled", `${j.op}: ${J(r.val).slice(0, 200)}`);
         }
       } finally {
         for (const [k, v] of Object.entries(orig)) await c.call("c64_config", { op: "set", category: cat, item: k, value: v });

@@ -2937,7 +2937,7 @@
     {
       "name": "c64_printer",
       "title": "Print text or bitmaps and define custom characters for Commodore or Epson printers.",
-      "description": "Grouped entry point for Commodore and Epson printing helpers.",
+      "description": "Grouped entry point for Commodore and Epson printing helpers. Jobs run unwatched; a memory or screen read while one prints can hang it.",
       "inputSchema": {
         "type": "object",
         "properties": {

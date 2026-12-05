@@ -173,51 +173,72 @@ test("HARD03-037 print_text generates literal <, : and { through CHR$ so no cont
   assert.ok(program.includes("CHR$(123)"), program);
 });
 
-test("HARD03-037 print_text reports a device error found on the screen after the run", async () => {
-  const ctx = {
-    client: {
-      async printTextOnPrinterAndRun() {
-        return { success: true, details: {} };
-      },
-      async readScreen() {
-        return "?DEVICE NOT PRESENT ERROR\nREADY.";
-      },
+function printerClient(settings, extra = {}) {
+  const calls = { started: 0, reads: 0 };
+  const client = {
+    async configGet(category) {
+      assert.equal(category, "Printer Settings");
+      if (settings instanceof Error) throw settings;
+      return { "Printer Settings": settings };
     },
-    logger: createLogger(),
+    async printTextOnPrinterAndRun() { calls.started += 1; return { success: true, details: {} }; },
+    async printBitmapOnCommodoreAndRun() { calls.started += 1; return { success: true }; },
+    async printBitmapOnEpsonAndRun() { calls.started += 1; return { success: true }; },
+    async defineCustomCharsOnCommodoreAndRun() { calls.started += 1; return { success: true }; },
+    // A valid screen, so that a read is counted rather than failing quietly.
+    async readScreen() { calls.reads += 1; return "READY.\n"; },
+    async readMemory() { calls.reads += 1; return new Uint8Array(1); },
+    ...extra,
   };
+  return { ctx: { client, logger: createLogger() }, calls };
+}
 
-  const result = await printerModule.invoke("print_text", { text: "HELLO" }, ctx);
-  assert.equal(result.isError, true, JSON.stringify(result.content));
-  assert.equal(result.metadata.error.kind, "execution");
-  assert.match(String(result.content[0].text), /DEVICE NOT PRESENT/);
+const PRINTER_JOBS = [
+  ["print_text", { text: "HELLO" }],
+  ["print_bitmap_commodore", { columns: [1] }],
+  ["print_bitmap_epson", { columns: [1] }],
+  ["define_printer_chars", { firstChar: 66, chars: [{ columns: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }] }],
+];
+
+test("PRINT-275 printer jobs start without reading C64 memory or the screen", async () => {
+  for (const [tool, args] of PRINTER_JOBS) {
+    const { ctx, calls } = printerClient({ "IEC printer": "Enabled", "Bus ID": 4 });
+    const result = await printerModule.invoke(tool, args, ctx);
+    assert.equal(result.isError, undefined, `${tool}: ${JSON.stringify(result.content)}`);
+    assert.equal(calls.started, 1, tool);
+    assert.equal(calls.reads, 0, `${tool} read the C64 while the job could be printing`);
+    assert.equal(result.metadata.printerCheck, "enabled", tool);
+    assert.match(result.content[0].text, /not observed/, tool);
+    assert.match(result.content[0].text, /hang/, tool);
+    assert.equal(/completed/.test(result.content[0].text), false, tool);
+  }
 });
 
-test("I7 print_text detects a delayed device error instead of treating initial READY as completion", async () => {
-  let reads = 0;
-  const ctx = {
-    client: {
-      async printTextOnPrinterAndRun() { return { success: true }; },
-      async readScreen() { return ++reads === 1 ? "READY." : "?DEVICE NOT PRESENT ERROR\nREADY."; },
-    },
-    logger: createLogger(),
-  };
+test("PRINT-275 a disabled IEC printer is reported, and the job still runs for a real printer", async () => {
+  const { ctx, calls } = printerClient({ "IEC printer": "Disabled", "Bus ID": 4 });
   const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
-  assert.equal(result.isError, true);
+  assert.equal(result.isError, undefined);
+  assert.equal(calls.started, 1);
+  assert.equal(result.metadata.printerCheck, "disabled");
+  assert.match(result.content[0].text, /IEC printer is disabled/);
   assert.match(result.content[0].text, /DEVICE NOT PRESENT/);
-  assert.equal(reads, 2);
 });
 
-test("I7 print_text reports launch rather than completion when its observation window expires", async () => {
-  const ctx = {
-    client: {
-      async printTextOnPrinterAndRun() { return { success: true }; },
-      async readScreen() { return "PRINTING"; },
-    },
-    logger: createLogger(),
-  };
-  const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
-  assert.equal(result.metadata.success, true);
-  assert.equal(/completed/.test(result.content[0].text), false);
+test("PRINT-275 a printer at another bus ID is reported", async () => {
+  const { ctx, calls } = printerClient({ "IEC printer": "Enabled", "Bus ID": 5 });
+  const result = await printerModule.invoke("print_bitmap_commodore", { columns: [1] }, ctx);
+  assert.equal(calls.started, 1);
+  assert.equal(result.metadata.printerCheck, "other_bus_id");
+  assert.match(result.content[0].text, /bus ID 5/);
+});
+
+test("PRINT-275 unreadable or incomplete printer settings are reported as unavailable", async () => {
+  for (const settings of [new Error("HTTP 500"), { "IEC printer": "Enabled" }, { "Bus ID": 4 }]) {
+    const { ctx, calls } = printerClient(settings);
+    const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
+    assert.equal(calls.started, 1);
+    assert.equal(result.metadata.printerCheck, "unavailable", JSON.stringify(settings));
+  }
 });
 
 testC64uOnly("MEDIA-18: bitmap results say the program was started, not that it printed", async () => {

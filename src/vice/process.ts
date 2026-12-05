@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import path from "node:path";
+import { homeDirectory } from "../hostPaths.js";
 import { createOutputTailCapture, getDiagnosticsSessionInfo, writeDiagnosticEvent } from "../diagnostics.js";
 
 export interface ViceProcessOptions {
@@ -262,6 +264,18 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     display = useXvfb ? resolveXvfbDisplayForLaunch(probe.display) : probe.display;
   }
   const viceEnv: NodeJS.ProcessEnv = viceChildEnvironment(process.env);
+  // VICE 3.10 can crash on exit if the directory for its log is missing.
+  const stateHome = process.platform === "win32"
+    ? viceEnv.APPDATA
+    : viceEnv.XDG_STATE_HOME || path.join(homeDirectory(), ".local", "state");
+  if (stateHome) {
+    try {
+      await fs.promises.mkdir(path.join(stateHome, "vice"), { recursive: true });
+    } catch (error) {
+      // Older VICE builds and launches with -logfile may work without this directory.
+      writeDiagnosticEvent("vice_state_directory_unavailable", { stateHome, error: String(error) });
+    }
+  }
   let xvfb: ChildProcess | null = null;
   const xvfbOutput = createOutputTailCapture("xvfb");
   const viceOutput = createOutputTailCapture("vice");
