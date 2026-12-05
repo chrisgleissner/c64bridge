@@ -186,16 +186,18 @@ a ledger row of another device or of VICE does not cover a target. A device
 that was not measured is not a target, and the text says that it was not
 measured. The open entries in
 [physical-evidence-backlog.tsv](physical-evidence-backlog.tsv) temporarily
-preserve existing registry rows that need new measurements. Each entry is
-the SHA-256 of the row's targets, evidence and checked fields and of the
-SHA-256 of its marked statements (each marked line without its comments,
-trimmed, sorted, joined by line feeds), separated by tabs: a changed row or a
-rewritten statement needs a passing ledger row, or the method `unverified`.
-The backlog only shrinks: its IDs must be in
-[physical-evidence-backlog-frozen.txt](physical-evidence-backlog-frozen.txt),
-the physical rows of `f0904457` without a passing ledger row, whose hash
-`knowledge:check` pins. Remove the entry when the row gains qualifying
-evidence or is retired.
+preserve existing registry rows that need new measurements. `knowledge:check`
+reads commit `f0904457` (release 1.7.0) with git, so a clone needs the full
+history: a backlog ID must be a physical row of that commit whose evidence has
+no `ledger:` code, and the row's targets, evidence and checked fields and its
+marked statements must be those of that commit. A statement is the marked
+line with the unmarked lines of its paragraph or list item above it, or, for
+a marker on a heading, the heading and the block below it. The only change
+allowed is the removal of a remark about a missing record (such as "no
+retained record"), together with the parenthesis, `;` clause or sentence that
+holds it. Any other change needs a passing ledger row, or the method
+`unverified`. Remove the entry when the row gains qualifying evidence or is
+retired.
 Historical benchmark files can preserve the original figures and methods.
 
 Physical cases live in `scripts/hil/knowledge/` and run only by hand:
