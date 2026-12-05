@@ -109,6 +109,8 @@ export default {
     const leftover = makeScratch(host, '/Temp');
     ctx.check('scratch folder on /Temp', leftover !== false, 'cannot create /Temp scratch folder');
     const obs = { files: Object.fromEntries(Object.entries(files).map(([n, t]) => [n, t.split('\n').length - 1 + ' lines'])) };
+    // Recorded by reference before the first phase, so that a run that fails part-way keeps what it measured.
+    ctx.observe('phases', obs);
     try {
       for (const [n, text] of Object.entries(files)) {
         const local = path.join(ctx.workDir, n);
@@ -158,7 +160,6 @@ export default {
       const left = removeScratch(host, '/Temp', Object.keys(files), leftover || []);
       ctx.check('cleanup /Temp scratch folder', left.length === 0, `left: ${left.join(', ')}`);
     }
-    ctx.observe('phases', obs);
     ctx.artifact('loadconfig.json', obs);
 
     const present = (t) => Math.max(t.left, t.right) > TONE_RMS;
