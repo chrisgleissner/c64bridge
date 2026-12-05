@@ -20,6 +20,7 @@ State the chosen target in your first reply.
 A U2 family cartridge (U2, U2+, U2+L) is not a MODERN target: it has no `Turbo Control` item and no U64 palette or SID settings, because the firmware code for them (`u64_config.cc`) is built only for the U64 family. <!-- A:GDEV-549 -->
 The firmware code for UCI and the REU is built for the U2 family and the U64 family alike; whether a given cartridge has the hardware for a REU is not verified here, so check `c64://ultimate/hardware` and `c64://ultimate/uci` for the device before using them. <!-- A:GDEV-550 -->
 A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17,783 cycles per PAL frame with a text screen and eight double-height sprites (`c64://gamedev/architecture` section 3; fewer with more or taller sprites) and 15,219 on NTSC (both measured at 1 MHz on an Ultimate 64 Elite, firmware reported as 3.15a; a stock C64 was not measured), one SID, no REU (levels from disk or RAM, `c64://gamedev/architecture` template A or D), 1 MHz timing, test in VICE. <!-- A:GDEV-514 -->
+The NTSC figure of 15,219 cycles is not verified. <!-- A:GDEV-789 -->
 
 ## Reading plan (in order; stop when you have enough)
 First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, router), then only the section of that genre in `c64://gamedev/genres-action` or `c64://gamedev/genres-world`. Each section has a stock C64 track and a modern track; use the modern one unless the target decision above chose AUTHENTIC.

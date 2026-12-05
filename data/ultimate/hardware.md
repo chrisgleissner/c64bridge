@@ -120,7 +120,7 @@ Recipe, address map, mixer and detection: c64://ultimate/multisid.
 
 ## Detecting an Ultimate and its model
 
-Steps 1, 3 and 4 were measured on the C64U, the U64 and the U2+L, not on the Ultimate 64 Elite II.
+None of these steps was measured on the Ultimate 64 Elite II.
 
 1. UCI: `lda $DF1D / and #$7F / cmp #$49`. Needs `Command Interface` = `Enabled` (default `Disabled`); with it off the C64 sees no Ultimate there. An EasyFlash or C128 std-IO subtype 1 or 2 `.crt` switches UCI on by itself (EasyFlash subtypes other than 1: master since 2026-09-29 only; section I/O area). <!-- A:ULT-063 -->
    With UCI off `$DF1D` is open bus and one read can match by chance: read it many times in a row and confirm with an IDENTIFY with a deadline (c64://ultimate/uci, "Detection"). <!-- A:UCI-238 -->
