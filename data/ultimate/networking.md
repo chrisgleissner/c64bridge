@@ -20,11 +20,14 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 
 ## UCI socket semantics and limits
 
-- Client only: the network target has no listen, bind, accept or DNS command; names are resolved inside OPEN_TCP and OPEN_UDP (`software/io/network/network_target.h:16-58`). <!-- A:UCI-140 A:UCI-158 -->
+- Client only: the network target has no listen, accept or DNS command; names are resolved inside the open commands (`software/io/network/network_target.h:16-58`). <!-- A:UCI-140 A:UCI-158 -->
+  Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a local port the program chooses; 3.15a and C64U 1.2.1 do not have it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
 - 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
+  Close UDP sockets you no longer need: fewer than 16 can be UDP sockets, because each takes one lwIP UDP control block from a pool of 8 in 3.15a (12 in public master since 2026-12-04) that the firmware services also use. <!-- A:NET-155 -->
+  Check the status of every open and close; a failed open is not packet loss. <!-- A:NET-156 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of about 490 delivered, measured U64). <!-- A:UCI-159 -->
-  Local UDP ports are allocated one after the other (62520, 62521, ... in eight successive opens, a TCP open in between did not take one) and cannot be read back through UCI, so two devices cannot arrange a UDP rendezvous without a third party (measured U64). <!-- A:NET-020 -->
-- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (measured 37.6 to 41.6 ms, TCP and UDP, on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543`, 2026-12-03; in 3.15a by source; master since 2026-12-03 answers at once). <!-- A:UCI-142 A:UCI-142b A:UCI-143 -->
+  Local UDP ports are allocated one after the other (62724, 62725, ... in eight successive opens, a TCP open in between did not take one) (measured on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so with them two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
+- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (measured 37.6 to 41.6 ms, TCP and UDP, on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543`, 2026-12-03; master since 2026-12-03 answers at once; see "Waiting for socket data"). <!-- A:UCI-142b A:UCI-143 -->
   One command is in flight at a time, so a blocking READ in the frame loop costs two to three frames. <!-- A:NET-021 -->
   Either push the READ and poll the status register once per frame, or read only after data is expected. <!-- A:UCI-144 -->
   A READ returns at most 1472 bytes; request at most 512 for older firmware (see c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
@@ -33,9 +36,82 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 - A command holds at most 895 bytes. <!-- A:UCI-047 -->
   WRITE_SOCKET `03 11 <h>` leaves 892 payload bytes. A longer command is cut to 895 bytes without an error. <!-- A:UCI-048 -->
 - OPEN_TCP to an address that does not answer blocks for about 18 s (see c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
-  A TCP open to a peer on the LAN took 6 to 17 ms (measured U64). <!-- A:NET-024 -->
+  A TCP open to a peer on the LAN took a median of 3.2 to 3.4 ms, timed on the C64 (20 opens in each of three runs, measured on an Ultimate 64 Elite, build `ea0ec543`, PAL, 2026-12-05). <!-- A:NET-024 -->
 - Connecting to the device's own address depends on the firmware: see c64://ultimate/uci (issue 239).
 - Network commands run on their own firmware task since master commit `19d521876` (2026-11-07), which 3.15a does not contain; older firmware may hang when a C64 reset aborts a command in flight. Not verified on hardware. <!-- A:NET-025 -->
+
+## Waiting for socket data (one program for old and new firmware)
+
+The time READ_SOCKET takes on an empty socket depends on the firmware (source): no wait in v3.11, about 4 s in v3.12, 40 ms from v3.12a to 3.15a. <!-- A:UCI-242 -->
+Public master since 2026-12-03 does not wait. <!-- A:UCI-143 -->
+In each case the reply of an empty socket is the count `$FFFF` with status `02,NO DATA: 11`; a TCP connection closed by the peer answers `01,CONNECTION CLOSED BY HOST`. <!-- A:NET-150 -->
+In 3.15a and master another number after `02,NO DATA:` is a socket error that more waiting does not clear, for example `9` for a handle the network target does not own. <!-- A:NET-151 -->
+
+Rules for a program that has to work on both:
+
+- Do not use a number of READs as a timeout: 500 empty reads are about 20 s at 40 ms each and far less without the wait. <!-- A:NET-152 -->
+- Bound each wait by time: frames, the CIA time-of-day clock or the KERNAL jiffy clock. <!-- A:NET-152 -->
+- Treat status `02` (count `$FFFF`) as "nothing yet" and `01` as closed; do not use the count as a length before checking the status. <!-- A:NET-152 -->
+- Do not poll in a tight loop: READ once per frame or jiffy, or a fixed small number of times per frame. <!-- A:NET-152 -->
+- Do not rely on the 40 ms wait to collect segments that arrive apart: append what each READ returns until the protocol unit (length, terminator, option sequence) is complete. <!-- A:NET-152 -->
+- A single READ right after a request is not enough for a reply: retry until the time limit. <!-- A:NET-152 -->
+- Optional runtime detection: time one READ on a socket that cannot have data yet (a UDP socket before the first WRITE) and check that it answered `02`. Two or more jiffies mean that this firmware waits; 0 or 1 means that it answers at once. The program above the detection must not need the result to be correct. <!-- A:NET-153 -->
+
+Pattern (uses `uci_cmd`, `cmdp`, `rbuf` and `sbuf` of the minimal routine in c64://ultimate/uci). It READs at most once per jiffy and needs the KERNAL interrupt for the jiffy clock at `$A2`. <!-- A:NET-154 -->
+A READ that waits delays the return by up to its own length (40 ms, or about 4 s on v3.12). <!-- A:UCI-242 -->
+
+```
+; in:  wd_cmd+2 = socket handle, X = time limit in jiffies (1..200, 1/60 s)
+; out: C=0 data: count in rbuf, rbuf+1; bytes from rbuf+2 (at most 253)
+;      C=1: A=0 time limit reached, A=1 closed by the peer, A=2 other status
+JIFFY = $a2
+wait_data:
+        stx wd_limit
+        lda JIFFY
+        sta wd_start
+wd_try: lda #<wd_cmd
+        sta cmdp
+        lda #>wd_cmd
+        sta cmdp+1
+        ldx #5
+        jsr uci_cmd
+        lda sbuf        ; status "0n,..."
+        cmp #$30
+        bne wd_err
+        lda sbuf+1
+        cmp #$30        ; 00,OK
+        beq wd_data
+        cmp #$34        ; 04,DATAGRAM TRUNCATED
+        beq wd_data
+        cmp #$31        ; 01,CONNECTION CLOSED BY HOST
+        beq wd_closed
+        cmp #$32        ; 02,NO DATA
+        bne wd_err
+        lda JIFFY
+wd_tick: cmp JIFFY      ; next READ in the next jiffy
+        beq wd_tick
+        lda JIFFY
+        sec
+        sbc wd_start
+        cmp wd_limit
+        bcc wd_try
+        lda #0
+        sec
+        rts
+wd_data: clc
+        rts
+wd_closed: lda #1
+        sec
+        rts
+wd_err: lda #2
+        sec
+        rts
+wd_cmd: .byte $03, $10, 0, 253, 0       ; READ_SOCKET, handle, length 253
+wd_limit: .byte 0
+wd_start: .byte 0
+```
+
+A game does not call this in its frame loop: it pushes one READ, checks the status register once per frame and counts frames for the time limit. <!-- A:UCI-144 A:NET-152 -->
 
 ## Port 64: the Ultimate DMA Service
 
@@ -84,11 +160,11 @@ Other commands exist in the source; they are not meant for programs and are not 
   C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.2 s (1,005 to 1,216 ms from the connect, two cases in each of four runs; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
   The Ultimate 64 Elite at build `ea0ec543` (master of 2026-11-09, which does not contain `bb4d0eddc`) also closes an idle connection after about 1 s: 1,019 ms and 1,001 ms from the connect in the two cases of one run (measured 2026-12-04). <!-- A:NET-068 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
-  An `FF06` frame with 888 data bytes (a UCI command of 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes, the target RAM did not change and the stream stayed out of step (measured U64). <!-- A:NET-071 -->
+  An `FF06` frame with 888 data bytes (a UCI command of 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes, the target RAM had not changed before the next frame was sent, and that next frame was not executed, so the stream was out of step (measured through a host relay to port 64 on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). By source, the service waits for the 2 missing bytes and takes them from the next frame. <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
   With a password the client sends `FF1F` first; any other first command closes the connection. <!-- A:NET-073 -->
   Recommend setting it for any networked game. <!-- A:NET-074 -->
-- Host side: a 1-byte `FF06` was visible through REST `readmem` after 18.9 ms median, of which one REST read takes at least 12.6 ms (host-timed, measured U64). <!-- A:NET-075 -->
+- Host side: a 1-byte `FF06` was visible through REST `readmem` after 19.43 ms median over 50 writes, and the fastest of the 50 REST reads took 13.68 ms (host-timed in one run, measured on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). <!-- A:NET-075 -->
 
 ## Modem emulation (ACIA, SwiftLink)
 
@@ -133,7 +209,7 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 
 1. The relay listens on one TCP or UDP port; each Ultimate dials out through a UCI socket. A UDP relay must answer from the port the device sent to. <!-- A:NET-120 -->
 2. Expect 7 to 12 ms round trip on a LAN for small packets. Keep packets small: the copy loop costs 14 to 40 cycles per byte plus 1.1 ms per command. <!-- A:NET-121 -->
-3. Never block on READ in the frame loop (40 ms when empty on 3.15a). <!-- A:NET-122 -->
+3. Never block on READ in the frame loop (40 ms when empty on 3.15a); bound waits by time as in "Waiting for socket data". <!-- A:NET-122 -->
 4. On UDP, number the packets and resend inputs, since loss occurred (2.5 % in one run). On TCP nothing was lost, but a lost segment delays everything behind it. <!-- A:NET-123 -->
 5. Variant without C64 network code: the relay writes each client's state into the other device's RAM through port 64. <!-- A:NET-124 -->
 6. Public READMEs of existing games describe the common design as a lobby plus a relay of joystick input (see c64://gamedev/references, Ultimate releases survey, for links). <!-- A:NET-125 -->
@@ -142,7 +218,7 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 
 - Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a, C64U 1.2.1 and master builds before `bb4d0eddc`, or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
   On master since `bb4d0eddc` close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
-- REST: `POST /v1/machine:writemem` with a binary body costs 12 to 20 ms per call on the U64 (`c64_memory` `write` does this). <!-- A:NET-132 -->
+- REST: a `machine:writemem` call costs about 13 ms as `PUT` with `data=` (up to 128 bytes; `c64_memory` `write` sends small writes this way) and about 55 ms as `POST` with a binary body, which the firmware first stores in a temporary file (by source); both times are host-timed medians of 50 one-byte writes (measured U64 `ea0ec543`, 2026-12-05). <!-- A:NET-132 -->
   REST cannot write arbitrary REU data. <!-- A:REU-116 -->
 - Pull model: the program opens a UCI TCP socket to the host and reads blocks, or uses the HTTP target for small documents. <!-- A:NET-133 -->
 - Port 64 writes and the program race: use the flag byte, double buffers, and write only memory the program is not using. <!-- A:NET-134 -->
@@ -159,4 +235,4 @@ One device listens through the modem emulation and the other dials `ATDT<ip>:300
 | Two-way 50 Hz loop through port 64 between two devices over five minutes: one-way latency and jitter | frame counter comparison on both sides |
 | Turbo232 throughput; UCI completion interrupt (`$21` written to `$DF1C`) for socket reads | measure on U64 |
 | Cause of the 2.5 % UDP loss on the U64 send side | longer runs, packet capture on the host |
-| READ_SOCKET wait and port 64 idle behaviour on a build that contains the master changes: the source removes the 40 ms wait (commit `338dc7793`) and keeps an idle authenticated client open; neither is measured on hardware | rerun the READ_SOCKET timing (`uci-read-socket-wait`) and the idle test on such a build |
+| READ_SOCKET wait, `OPEN_UDP_LOCAL` and port 64 idle behaviour on a build that contains the master changes: the source removes the 40 ms wait (commit `338dc7793`), adds command `$0A` and keeps an idle authenticated client open; none is measured on hardware | rerun the READ_SOCKET timing (`uci-read-socket-wait`), open a fixed-port socket and run the idle test on such a build |
