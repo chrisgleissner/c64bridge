@@ -86,7 +86,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       enum: ["d64", "g64", "d71", "g71", "d81"],
     })),
     attachmentMode: optionalSchema(stringSchema({
-      description: "Attachment. VICE: readonly, readwrite.",
+      description: "unlinked: writes not saved; not on VICE.",
       enum: ["readwrite", "readonly", "unlinked"],
     })),
     location: optionalSchema(stringSchema({
