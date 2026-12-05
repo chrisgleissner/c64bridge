@@ -197,9 +197,9 @@ PUT /v1/machine:writemem?address=D020&data=0504
 
 This sequence writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
 `address` and `data` are hexadecimal, two characters per byte; the write is decoded through the bank configuration in force, so a write to `$D020` reaches the VIC register only while I/O is mapped in. <!-- A:REST-086 -->
-`PUT machine:writemem?address=0001&data=37` answers 200 `0001-0001`, and `GET machine:readmem?address=0000&length=2` then returns `$37` at `$0001` (C64U 1.2.1, U64 builds `ea0ec543` and `ae97834cc`); not verified. <!-- A:REST-136 -->
+`PUT machine:writemem?address=0001&data=37` answers 200 `0001-0001`, and `GET machine:readmem?address=0000&length=2` then returns `$37` at `$0001` (measured U64; not measured on the C64U). <!-- A:REST-136 -->
 The KERNAL reset writes `$2F` to the direction register at `$0000`. <!-- A:MEM-001 -->
-On the U64 build `ae97834cc` REST `writemem` and `readmem` of `$0000-$0001` address the RAM below the 6510 port, not the port: after REST wrote `$36` to `$0001`, REST read `$36` there, while a program on the 6510 still read `$37` at `$01` and BASIC ROM at `$A000`; at `$0000` REST read `$2F` after the reset. The C64U was not measured this way. Not verified. <!-- A:REST-137 -->
+On the U64 build `ae97834cc` REST `writemem` and `readmem` of `$0000-$0001` address the RAM below the 6510 port, not the port: after REST wrote `$36` to `$0001`, REST read `$36` there, while a program on the 6510 still read `$37` at `$01` and BASIC ROM at `$A000`; at `$0000` REST read `$2F` after the reset. The C64U was not measured this way. <!-- A:REST-137 -->
 
 ### Floppy Drives
 
