@@ -154,7 +154,7 @@ knowledgeTest(["GDEV-515"], "the frame length is 63 x 312 = 19,656 CIA timer tic
       assert.equal(run.frameTicksMedian, 63 * 312 + 1, `${device} ${name}`);
     }
   }
-  assert.match(architecture, /a frame lasts 19,656 CIA timer ticks \(63 x 312\) at every speed/);
+  assert.match(architecture, /a frame lasts 19,656 CIA timer ticks \(63 x 312\), within the few ticks of delay of the polling loop that times it/);
 });
 
 knowledgeTest(["GDEV-517", "GDEV-518"], "bad lines cost 5.4 to 5.5 %, eight sprites with the screen on a further 4.0 to 4.1 % (4.2 to 4.4 % of the screen-on figure), bit 7 leaves at most 0.2 %; 48 and 64 MHz are 47 and 63 times PHI2", () => {
