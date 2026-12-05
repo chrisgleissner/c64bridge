@@ -778,6 +778,25 @@ paths:
                 $ref: "#/components/schemas/ConfigStoreListResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/machine:heap:
+    get:
+      tags: [Machine]
+      operationId: getHeapStatistics
+      summary: Read firmware heap statistics.
+      responses:
+        "200":
+          description: Free, minimum ever free, and total heap bytes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  free: { type: integer }
+                  min_ever_free: { type: integer }
+                  total: { type: integer }
+                  errors: { type: array, items: { type: string } }
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/machine:reset:
     put:
       tags: [Machine]
