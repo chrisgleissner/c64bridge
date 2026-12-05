@@ -211,11 +211,14 @@ export default {
     ctx.check("$D030 reads $FF outside TurboEnable Bit mode", [off, manual, regs].every((mode) => results[mode].afterReset.d030 === "$FF"), [off, manual, regs].map((mode) => results[mode].afterReset.d030).join(" "), "ULT-048");
     for (const [key, mode, , detect] of runs) {
       const { afterReset, steps } = results[key];
-      // The first measurement runs right after the run_prg reset, inside the window in which the core may hold
-      // 1 MHz (ULT-060); $D0BC is read right after it, so the read and the measured speed belong together.
+      // The first measurement runs right after the run_prg reset, inside the window in which the core holds 1 MHz
+      // (ULT-060); $D0BC is read right after it. $D0BC follows the selected speed, not the running one: in Manual mode
+      // (CPU Speed 8 MHz selected) it reads $01 while the CPU still runs at 1 MHz; after a reset the other modes select
+      // 1 MHz ($D031 $00, $D030 bit 0 clear), so it reads $FF.
       const { start } = results[key];
-      const expectedAtStart = detect === "Enabled" && start.ratio > 1.03 ? "$01" : "$FF";
+      const expectedAtStart = detect === "Enabled" && mode === manual ? "$01" : "$FF";
       ctx.check(`${key}: $D0BC after the start measurement is ${expectedAtStart}`, start.d0bcAfter === expectedAtStart, `${start.ratio}x, ${start.d0bcAfter} (entry read ${afterReset.d0bc})`, "ULT-186");
+      if (mode === manual) ctx.check(`${key}: the CPU runs at 1 MHz right after the reset although 8 MHz is selected`, near(start.ratio, 1), `${start.ratio}x`, "ULT-186");
       for (const [step, { d0bc, ratio }] of Object.entries(steps)) {
         if (detect === "Disabled") ctx.check(`${key}: CPU speed after ${step}`, near(ratio, results[mode].steps[step].ratio), `${ratio}x`, "ULT-186");
         const expected = detect === "Enabled" && ratio > 1.03 ? "$01" : "$FF";
