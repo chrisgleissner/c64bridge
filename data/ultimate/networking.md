@@ -23,7 +23,7 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 - Client only: the network target has no listen, bind, accept or DNS command; names are resolved inside OPEN_TCP and OPEN_UDP (`software/io/network/network_target.h:16-58`). <!-- A:UCI-140 A:UCI-158 -->
 - 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of about 490 delivered, measured U64). <!-- A:UCI-159 -->
-  Local UDP ports are allocated one after the other (62724, 62725, ... in eight successive opens, a TCP open in between did not take one) and cannot be read back through UCI, so two devices cannot arrange a UDP rendezvous without a third party (measured on an Ultimate 64 Elite, firmware 3.15a). <!-- A:NET-020 -->
+  Local UDP ports are allocated one after the other (62724, 62725, ... in eight successive opens, a TCP open in between did not take one) (measured on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). By source, UCI has no command that returns the local port, so two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
 - READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (measured 37.6 to 41.6 ms, TCP and UDP, on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543`, 2026-12-03; in 3.15a by source; master since 2026-12-03 answers at once). <!-- A:UCI-142 A:UCI-142b A:UCI-143 -->
   One command is in flight at a time, so a blocking READ in the frame loop costs two to three frames. <!-- A:NET-021 -->
   Either push the READ and poll the status register once per frame, or read only after data is expected. <!-- A:UCI-144 -->
@@ -33,7 +33,7 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 - A command holds at most 895 bytes. <!-- A:UCI-047 -->
   WRITE_SOCKET `03 11 <h>` leaves 892 payload bytes. A longer command is cut to 895 bytes without an error. <!-- A:UCI-048 -->
 - OPEN_TCP to an address that does not answer blocks for about 18 s (see c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
-  A TCP open to a peer on the LAN took a median of 3.2 ms (measured U64 `ea0ec543`). <!-- A:NET-024 -->
+  A TCP open to a peer on the LAN took a median of 3.2 to 3.4 ms, timed on the C64 (20 opens in each of three runs, measured on an Ultimate 64 Elite, build `ea0ec543`, PAL, 2026-12-05). <!-- A:NET-024 -->
 - Connecting to the device's own address depends on the firmware: see c64://ultimate/uci (issue 239).
 - Network commands run on their own firmware task since master commit `19d521876` (2026-11-07), which 3.15a does not contain; older firmware may hang when a C64 reset aborts a command in flight. Not verified on hardware. <!-- A:NET-025 -->
 
@@ -77,18 +77,18 @@ Other commands exist in the source; they are not meant for programs and are not 
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next (`socket_dma.cc:468-565`). <!-- A:NET-060 -->
   A second client's write appeared only after the first connection went idle (measured on a C64 Ultimate 1.2.1 on 2026-12-03). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
-  The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (host path measured on an Ultimate 64 Elite, firmware 3.15a; C64-side status not remeasured). <!-- A:NET-063 -->
+  The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). <!-- A:NET-063 -->
   Master since commit `bb4d0eddc` (2026-11-06) keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). No release contains that commit yet. <!-- A:NET-064 -->
   On such a build one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. Measured on the U2+L test build `bc1e47f8`, which contains the commit, 2026-12-04; not measured on a U64. <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
   C64 Ultimate 1.2.1 closes an idle connection as well, after about 1.0 to 1.2 s (1,005 to 1,216 ms from the connect, two cases in each of four runs; a second client's frame took effect only after that; measured 2026-12-03). <!-- A:NET-067 -->
   The Ultimate 64 Elite at build `ea0ec543` (master of 2026-11-09, which does not contain `bb4d0eddc`) also closes an idle connection after about 1 s: 1,019 ms and 1,001 ms from the connect in the two cases of one run (measured 2026-12-04). <!-- A:NET-068 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
-  An `FF06` frame with 888 data bytes (a UCI command of 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes, the target RAM did not change and the stream stayed out of step (measured on an Ultimate 64 Elite, firmware 3.15a). <!-- A:NET-071 -->
+  An `FF06` frame with 888 data bytes (a UCI command of 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes, the target RAM had not changed before the next frame was sent, and that next frame was not executed, so the stream was out of step (measured through a host relay to port 64 on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). By source, the service waits for the 2 missing bytes and takes them from the next frame. <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
   With a password the client sends `FF1F` first; any other first command closes the connection. <!-- A:NET-073 -->
   Recommend setting it for any networked game. <!-- A:NET-074 -->
-- Host side: a 1-byte `FF06` was visible through REST `readmem` after 19.43 ms median, and the fastest of 50 REST reads took 13.68 ms (host-timed, measured on an Ultimate 64 Elite, firmware 3.15a). <!-- A:NET-075 -->
+- Host side: a 1-byte `FF06` was visible through REST `readmem` after 19.43 ms median over 50 writes, and the fastest of the 50 REST reads took 13.68 ms (host-timed in one run, measured on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). <!-- A:NET-075 -->
 
 ## Modem emulation (ACIA, SwiftLink)
 
@@ -142,7 +142,7 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 
 - Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a, C64U 1.2.1 and master builds before `bb4d0eddc`, or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
   On master since `bb4d0eddc` close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
-- REST: a `machine:writemem` call costs about 13 ms as `PUT` with `data=` (up to 128 bytes; `c64_memory` `write` sends small writes this way) and about 55 ms as `POST` with a binary body, which the firmware first stores in a temporary file (measured U64 `ea0ec543`). <!-- A:NET-132 -->
+- REST: a `machine:writemem` call costs about 13 ms as `PUT` with `data=` (up to 128 bytes; `c64_memory` `write` sends small writes this way) and about 55 ms as `POST` with a binary body, which the firmware first stores in a temporary file (by source); both times are host-timed medians of 50 one-byte writes (measured U64 `ea0ec543`, 2026-12-05). <!-- A:NET-132 -->
   REST cannot write arbitrary REU data. <!-- A:REU-116 -->
 - Pull model: the program opens a UCI TCP socket to the host and reads blocks, or uses the HTTP target for small documents. <!-- A:NET-133 -->
 - Port 64 writes and the program race: use the flag byte, double buffers, and write only memory the program is not using. <!-- A:NET-134 -->
