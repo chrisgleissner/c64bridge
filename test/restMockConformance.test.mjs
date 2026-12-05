@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { MOCK_FIRMWARE_PROFILES, startMockC64Server } from "../scripts/mockC64Server.mjs";
-import { REST_CASES, rawRequest, recordable, runRestCase } from "./conformance/rest-cases.mjs";
+import { REST_CASES, normaliseResponse, rawRequest, recordable, runRestCase } from "./conformance/rest-cases.mjs";
 
 // Replays the shared REST definitions (test/conformance/rest-cases.mjs) against the mock and compares the answers with
 // the responses recorded on devices (test/fixtures/knowledge/rest/<target>-<firmware>.json, written by
@@ -24,9 +24,12 @@ const fixtures = fs.readdirSync(FIXTURE_DIR)
 // Definitions added after a recording was made, which the device of that recording has not answered yet. Each entry
 // is a case missing from the fixture, with a reason; the coverage test below fails for any other missing case, and for
 // an entry that the fixture has recorded since (review cycle 5, m5).
+const OPENAPI_PENDING = { "openapi-yaml": "Added after this device fixture was recorded; needs a fresh hardware run." };
 const PALETTE_0 = { "stream-video-palette-0": "Added after the fixture was recorded (#274, REST-138)." };
 const NOT_RECORDED = {
-  "u64-ae97834c.json": PALETTE_0,
+  "u64-ae97834c.json": { ...PALETTE_0, ...OPENAPI_PENDING },
+  "u64-ea0ec543.json": OPENAPI_PENDING,
+  "c64u-1.2.1.json": OPENAPI_PENDING,
 };
 
 // Definitions whose recording depends on a program that rest-conformance runs on the 6510 first (runDefinition): the
@@ -336,4 +339,20 @@ test("a failed observation after writing the CPU port still restores it", async 
   };
   await assert.rejects(runRestCase(mock.baseUrl, interrupted), /observation interrupted/);
   assert.deepEqual((await read()).bytes, original);
+});
+
+test("U2+L mock does not expose the Ultimate 64 audio mixer", async (t) => {
+  const mock = await startMockC64Server({ profile: "u2-3.15a" });
+  t.after(() => mock.close());
+  const response = await fetch(`${mock.baseUrl}/v1/configs/Audio%20Mixer`);
+  assert.equal(response.status, 404);
+});
+
+
+test("OpenAPI probe recognizes the served snapshot header and rejects other documents", () => {
+  const probe = REST_CASES.find((def) => def.id === "openapi-yaml");
+  const response = (text) => ({ status: 200, body: normaliseResponse(200, "application/yaml", Buffer.from(text), probe.steps[0]) });
+  const snapshot = fs.readFileSync(new URL("../doc/c64u/served/c64u-1.2.1-openapi.yaml", import.meta.url), "utf8");
+  probe.check([response(snapshot)], assert);
+  assert.throws(() => probe.check([response("# comment\nnot-openapi: 3.1.0\n")], assert));
 });

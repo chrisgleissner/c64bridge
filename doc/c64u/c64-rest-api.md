@@ -1,5 +1,8 @@
 # C64 REST API Reference
 
+
+Use the c64bridge tools; they cover this API. Only when writing your own REST client, fetch `http://<device>/openapi.yaml` with `GET` (send `X-Password` if set) for that firmware's specification. This was supplied for C64 Ultimate 1.2.1, Ultimate 64 build ea0ec5432 and Ultimate II+L build bc1e47f85 on 2026-12-05; independent verification by the conformance case is pending (not verified). Older firmware may not serve it; use the committed specification in that case. <!-- A:REST-139 -->
+
 This document is a concise version of the official [Ultimate REST API guide](https://1541u-documentation.readthedocs.io/en/latest/api/api_calls.html), checked against the route declarations in GideonZ/1541ultimate `software/api/` at `8094c166` (2026-12-03) and at tag `v3.15a`. The machine-readable table of those routes is `test/fixtures/knowledge/rest/route-table-8094c166.json`. The C64 Ultimate runs closed firmware (1.2.1 when this was checked) that was built from an older source base: for it, a route or parameter is listed as present only where the entry says it was measured.
 
 ## HTTP Basics

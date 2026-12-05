@@ -101,7 +101,10 @@ function createDefaultConfigs(profile = {}) {
     },
   };
   // A U2-family cartridge has no U64 store (GET /v1/configs of the U2+L bc1e47f8, HIL config snapshot 2026-12-04).
-  if (profile.cartridge) delete configs["U64 Specific Settings"];
+  if (profile.cartridge) {
+    delete configs["U64 Specific Settings"];
+    delete configs["Audio Mixer"];
+  }
   // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
   if (profile.powerOnAfterPowerLoss) configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
   if (profile.wakeOnWifi) configs["U64 Specific Settings"]["Wake On Wi-Fi"] = "Disabled";
@@ -675,6 +678,16 @@ export async function startMockC64Server(options = {}) {
         // Never answer; the client must time out. The socket closes when the client gives up.
         return;
       }
+    }
+
+    if (method === "GET" && url === "/openapi.yaml") {
+      if (state.networkPassword && req.headers["x-password"] !== state.networkPassword) {
+        sendJson(res, { errors: ["Forbidden."] }, 403);
+      } else {
+        res.writeHead(200, { "Content-Type": "application/yaml" });
+        res.end("# Mock specification\nopenapi: '3.1.0'\ninfo:\n  title: Mock API\n  version: 0.1\npaths: {}\n");
+      }
+      return;
     }
 
     // Firmware (routes.cc execute_api_v1): a matched route with a missing or wrong password answers 403
