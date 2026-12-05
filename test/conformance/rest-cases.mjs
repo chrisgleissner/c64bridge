@@ -56,6 +56,8 @@ export function cpuPortComparison(steps) {
 
 /** @type {{ id: string, doc?: string[], steps: Step[], restore?: { step: Step, verify: Step, check: (prior: any[], read: any) => boolean }, check?: (res: any[], assert: any) => void }[]} */
 export const REST_CASES = [
+  { id: "openapi-yaml", steps: [{ method: "GET", path: "/openapi.yaml", textLimit: 512 }],
+    check: ([r], a) => { a.equal(r.status, 200); a.match(r.body.text, /^(?:[ \t]*#[^\n]*\r?\n)*[ \t]*openapi:\s*['"]?3\./); } },
   { id: "info", doc: ["src/mcp-server.ts (startup probe)"], steps: [{ method: "GET", path: "/v1/info" }],
     check: ([r], a) => { a.equal(r.status, 200); for (const k of ["product", "firmware_version", "core_version", "fpga_version"]) a.equal(typeof json(r)[k], "string", k); a.deepEqual(errors(r), []); } },
   { id: "version", steps: [{ method: "GET", path: "/v1/version" }], check: ([r], a) => { a.equal(r.status, 200); a.equal(typeof json(r).version, "string"); } },
@@ -209,7 +211,7 @@ function stripVolatile(v, drop = VOLATILE_KEYS) {
 }
 
 /** Normalised form of one response (see the header comment). */
-export function normaliseResponse(status, contentType, bytes, { keepBytes = false, dropKeys = [], keysOnly = false } = {}) {
+export function normaliseResponse(status, contentType, bytes, { keepBytes = false, dropKeys = [], keysOnly = false, textLimit = 80 } = {}) {
   const ct = (contentType ?? "").split(";")[0].trim();
   const text = Buffer.from(bytes).toString("latin1");
   if (ct === "application/json" || /^\s*\{/.test(text)) {
@@ -219,7 +221,7 @@ export function normaliseResponse(status, contentType, bytes, { keepBytes = fals
     } catch { /* fall through */ }
   }
   if (ct === "application/octet-stream") return { status, contentType: ct, length: bytes.length, ...(keepBytes ? { hex: hex(bytes) } : {}) };
-  return { status, contentType: ct, length: bytes.length, text: text.slice(0, 80) };
+  return { status, contentType: ct, length: bytes.length, text: text.slice(0, textLimit) };
 }
 
 /**

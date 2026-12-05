@@ -249,6 +249,8 @@ async function rawGet(host, p) {
   return { status: r.status, contentType: r.contentType ?? "", text, json: body };
 }
 export const ASSERTION_CHECKS = [
+  { ids: ["REST-139"], defs: ["openapi-yaml"], targets: ["u64", "c64u"], what: "GET /openapi.yaml serves an OpenAPI document",
+    check: (target, { "openapi-yaml": [r] }) => [r.status === 200 && /^(?:[ \t]*#[^\n]*\r?\n)*[ \t]*openapi:\s*['"]?3\./.test(r.text ?? ""), `HTTP ${r.status} ${r.text ?? ""}`] },
   // machine:measure: the documents state 501 as measured on the C64U 1.2.1 and the U64 ea0ec543 (both targets of this case),
   // so the checks require 501 with the recorded error text; a 200 would contradict the measured clause.
   { ids: ["REST-012"], defs: ["machine-measure"], what: "a call the product cannot perform is registered and answers 501 (machine:measure on the measured C64U and U64)",
@@ -419,7 +421,7 @@ export function fixtureFile(ctx, fw) {
 }
 
 export default {
-  assertions: ["A:REST-012", "A:REST-113", "A:REST-113b", "A:REST-136", "A:REST-137", "A:REST-138", "A:ULT-185", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-090", "A:TOOL-726",
+  assertions: ["A:REST-139", "A:REST-012", "A:REST-113", "A:REST-113b", "A:REST-136", "A:REST-137", "A:REST-138", "A:ULT-185", "A:STRM-011", "A:ULT-083", "A:ULT-084", "A:REST-121", "A:TOOL-069", "A:TOOL-090", "A:TOOL-726",
     "A:REST-004", "A:REST-005", "A:REST-010", "A:REST-011", "A:REST-020", "A:VICE-013", "A:REST-132", "A:REST-023", "A:REST-079", "A:VICE-009",
     "A:ULT-085", "A:ULT-086", "A:ULT-087", "A:ULT-088", "A:ULT-089", "A:ULT-091", "A:TOOL-900",
     "A:REST-080", "A:REST-083", "A:REST-084", "A:REST-133", "A:REST-022", "A:REST-050", "A:REST-051", "A:REST-052", "A:VICE-021", "A:ULT-092", "A:ULT-182"],
