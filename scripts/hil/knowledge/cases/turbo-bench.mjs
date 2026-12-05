@@ -482,11 +482,16 @@ export function c64uDefinitionFailures(res, summary) {
   const r = res.runs["cpu-regs-all"];
   const mult = /"(\d+) MHz" setting is (\d+(?:\.\d+)?)/.exec(summary);
   const lines = /"cycles\/line" divides that by (\d+)/.exec(summary);
-  if (!r || !mult || !lines) return ["missing run or served definitions"];
+  const frame = /frame-length records read (\d+) ticks/.exec(summary);
+  const index0 = /index 0 is (\d+\.\d+)/.exec(summary);
+  if (!r || !mult || !lines || !frame || !index0) return ["missing run or served definitions"];
   const p = r.points.find((p) => p.mhz === Number(mult[1]) && p.cond === "screen blank" && p.load === "RAM lda");
   if (!p || p.multiple.toFixed(2) !== Number(mult[2]).toFixed(2)) f.push(`served multiple ${mult[2]}, measured ${p?.multiple}`);
+  const base = r.points.find((p) => p.idx === 0 && p.cond === "screen blank" && p.load === "RAM lda");
+  if (!base || base.multiple !== Number(index0[1])) f.push(`served index 0 multiple ${index0[1]}, measured ${base?.multiple}`);
+  if (r.frameTicksMedian !== Number(frame[1])) f.push(`served frame ${frame[1]}, measured ${r.frameTicksMedian}`);
   // The same two-cycle and 0.01-cycle tolerances as the U64 definition check allow printed rounding.
-  for (const q of r.points) if (Math.abs(q.cyclesPerFrame - q.multiple * r.frameTicksMedian) > 2 || Math.abs(q.cyclesPerLine - q.cyclesPerFrame / Number(lines[1])) > 0.01) f.push(`index ${q.idx} ${q.cond} ${q.load}: ${q.cyclesPerFrame} / ${q.cyclesPerLine}`);
+  for (const q of r.points) if (Math.abs(q.cyclesPerFrame - q.multiple * Number(frame[1])) > 2 || Math.abs(q.cyclesPerLine - q.cyclesPerFrame / Number(lines[1])) > 0.01) f.push(`index ${q.idx} ${q.cond} ${q.load}: ${q.cyclesPerFrame} / ${q.cyclesPerLine}`);
   return f;
 }
 export const C64U_IDS = ["ULT-053b", "ULT-161b", "ULT-162b", "ULT-009b", "GDEV-705", "ULT-055b", "ULT-057b", "ULT-159b", "ULT-163b", "ULT-158b"];

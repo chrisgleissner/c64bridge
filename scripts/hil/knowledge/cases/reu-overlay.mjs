@@ -9,6 +9,7 @@ export function vicDifferences(a, b) {
   return Array.from(a.keys()).filter(i => ![0x12, 0x13, 0x14, 0x1e, 0x1f].includes(i) && ((a[i] ^ b[i]) & (i === 0x11 ? 0x7f : 0xff)) !== 0);
 }
 const hx = (n, width = 2) => n.toString(16).padStart(width, '0');
+const prefill = 0x5a;
 const dma = (cmd, addr, reu, length) => ` lda #$${hx(addr & 255)}
  sta $df02
  lda #$${hx(addr >> 8)}
@@ -66,6 +67,12 @@ copy: lda $d000,x
  sta $d0ff
  lda #$37
  sta $01
+ lda #$${hx(prefill)}
+ ldx #0
+prefill: sta $c500,x
+ inx
+ bne prefill
+${dma(0x90, 0xc500, 0x200, 256)}
 ${dma(0x80, 0xd000, 0x200, 256)}
  lda #$34
  sta $01
@@ -95,8 +102,8 @@ start: sei
  sta $c010
  sta $c011
  lda #$a5
- sta $c000
-${dma(0x90, 0xc000, 0, 1)}
+ sta $c020
+${dma(0x90, 0xc020, 0, 1)}
  lda #0
  sta $d07b
  lda $d031
@@ -150,12 +157,15 @@ export default {
     await go(overlay);
     const v = await ctx.readmem(0xc000, 0x45f);
     const pattern = Buffer.from(Array.from({ length: 256 }, (_, i) => i ^ 0xa5));
+    const stashExpected = Buffer.from(pattern);
+    stashExpected[255] = 0;
+    if (stashExpected.includes(prefill)) throw new Error('REU stash prefill occurs in expected data');
     const fetchDiff = byteDifferences(pattern, v.subarray(0x100, 0x200));
     const stashDiff = byteDifferences(v.subarray(0x200, 0x300), v.subarray(0x300, 0x400));
     const vicDiff = vicDifferences(v.subarray(0x400, 0x42f), v.subarray(0x430, 0x45f));
     ctx.observe('overlay', { fetchDiff, stashDiff, lastCpu: v[0x2ff], lastStash: v[0x3ff], vicDiff });
     ctx.check('256-byte fetch to underlying RAM', fetchDiff.length === 0, JSON.stringify(fetchDiff), 'REU-082');
-    ctx.check('stashed underlying RAM matches CPU copy, last byte zero', stashDiff.length === 0 && v[0x2ff] === 0 && v[0x3ff] === 0, JSON.stringify({ stashDiff, last: v[0x3ff] }), 'REU-083');
+    ctx.check('stashed underlying RAM matches CPU copy, last byte zero', stashDiff.length === 0 && !v.subarray(0x200, 0x300).includes(prefill) && v[0x2ff] === 0 && v[0x3ff] === 0, JSON.stringify({ stashDiff, last: v[0x3ff] }), 'REU-083');
     ctx.check('VIC registers retained their values', vicDiff.length === 0, JSON.stringify(vicDiff), 'REU-084');
     const category = 'U64 Specific Settings';
     const settings = (await ctx.rest('GET', `/v1/configs/${encodeURIComponent(category)}`)).json?.[category];
@@ -166,9 +176,10 @@ export default {
     for (let i = 0; i < 3; i++) {
       await go(turbo);
       const result = await ctx.readmem(0xc010, 5);
-      counts.push({ mismatches: result[0] | result[1] << 8, speedRegister: result[2] });
+      const fetched = (await ctx.readmem(0xc000, 1))[0];
+      counts.push({ mismatches: result[0] | result[1] << 8, speedRegister: result[2], fetched });
     }
     ctx.observe('turboRuns', counts);
-    ctx.check('three 1000-iteration turbo runs have no mismatches', counts.every(c => c.mismatches === 0 && (c.speedRegister & 15) === 15), JSON.stringify(counts), 'REU-089');
+    ctx.check('three 1000-iteration turbo runs have no mismatches and deliver $a5', counts.every(c => c.mismatches === 0 && (c.speedRegister & 15) === 15 && c.fetched === 0xa5), JSON.stringify(counts), 'REU-089');
   },
 };

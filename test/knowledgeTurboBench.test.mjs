@@ -216,3 +216,24 @@ test("C64U frame expectation comes from the served PAL raster dimensions", async
   assert.equal(c64uFrameTicks(architecture), 19656);
   assert.notEqual(c64uFrameTicks(architecture.replace("19,656 CIA timer ticks (63 x 312)", "19,656 CIA timer ticks (65 x 312)")), 19656);
 });
+
+test('C64U frame definition rejects a wrong measured frame and index zero multiple', async () => {
+  const { c64uDefinitionFailures } = await import('../scripts/hil/knowledge/cases/turbo-bench.mjs');
+  const capture = () => JSON.parse(fs.readFileSync(file('data/ultimate/bench/results/c64u-2026-11-13.json'), 'utf8'));
+  const res = capture();
+  const run = res.runs['cpu-regs-all'];
+  run.frameTicksMedian = 19000;
+  for (const p of run.points) {
+    p.cyclesPerFrame = p.multiple * run.frameTicksMedian;
+    p.cyclesPerLine = p.cyclesPerFrame / 312;
+  }
+  assert.ok(c64uDefinitionFailures(res, summary).some(s => s.includes('served frame 19657, measured 19000')));
+  const altered = capture();
+  const base = point(altered, 'cpu-regs-all', 0, 'screen blank');
+  base.multiple = 0.9;
+  base.cyclesPerFrame = base.multiple * altered.runs['cpu-regs-all'].frameTicksMedian;
+  base.cyclesPerLine = base.cyclesPerFrame / 312;
+  assert.ok(c64uDefinitionFailures(altered, summary).some(s => s.includes('served index 0 multiple')));
+  assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('frame-length records read 19657 ticks', 'frame-length records read 19000 ticks')), []);
+  assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('index 0 is 1.0000', 'index 0 is 0.9000')), []);
+});
