@@ -86,13 +86,13 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   Also verify a magic header and block checksums after loading: a missing or stale REU returns valid-looking stale data without error. <!-- A:REU-080 -->
 - **`$FF00` trigger** (b4 = 0): set the command, change `$01` (e.g. to `$34` for RAM under I/O), then store to `$FF00`. <!-- A:REU-081 -->
   With `$01` = `$34` the trigger fetched 256 bytes into RAM under I/O (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-12-05). <!-- A:REU-082 -->
-  A CPU copy of `$D000-$D0FF`, taken with `$01` = `$34`, matched the stashed bytes; the last byte was `$00` because the test had cleared that source byte before the stash. <!-- A:REU-083 -->
+  A CPU copy of `$D000-$D0FF`, taken with `$01` = `$34`, matched the stashed bytes (measured on build `ea0ec543`, 2026-12-05); the last byte was `$00` because the test had cleared that source byte before the stash. <!-- A:REU-083 -->
   The VIC registers `$D000-$D02E` kept their values except the raster, light pen and collision registers, which the VIC updates itself (same measurement). <!-- A:REU-084 -->
   A bounce buffer in normal RAM, copied with the CPU, does not depend on the trigger. <!-- A:REU-085 -->
   DMA writes to colour RAM (`$D800`) need I/O mapped in. <!-- A:REU-086 -->
 - Turbo: the REU gateware of 2026-08-28 (`g_no_dma_delay`, "no initial delay on U64/U64E2, because of Turbo Mode", commit 59594060b) stops the CPU in the cycle of the `$DF01` write; the earlier gateware inserted one cycle in which the CPU ran on at turbo speed. <!-- A:REU-087 -->
   Rule for every core: disable interrupts from the first register write to the trigger, follow `sta $DF01` with `nop nop`, and put no instruction there that depends on the transfer. <!-- A:REU-088 -->
-  Core 1.50 contains this change (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20): with `U64 Turbo Registers` and CPU Speed 48, a 1-byte fetch followed directly by `lda $C000 / sta $C001` left `$C001` different from `$C000` in 0 of 3000 runs (3 runs of 1000). <!-- A:REU-089 -->
+  Core 1.50 contains this change (measured on Ultimate 64 Elite, build `ea0ec543`, 2026-12-05): with `U64 Turbo Registers` and CPU Speed 48, a 1-byte fetch followed directly by `lda $C000 / sta $C001` left `$C001` different from `$C000` in 0 of 3000 runs (3 runs of 1000). <!-- A:REU-089 -->
 
 ## Differences between the Ultimate REU, real REUs and VICE
 
