@@ -276,7 +276,12 @@ export function makeContext(target, be, { workDir, artifactDir, recordFixtures =
     ctx, observed, expected, failures, checks, notApplicable,
     abort(reason) { controller.abort(reason); },
     async restore() {
-      for (const c of changed.reverse()) await be.configPut(c.cat, c.item, c.value);
+      const failed = [];
+      // One failed request must not leave the remaining items changed.
+      for (const c of changed.reverse()) {
+        try { await be.configPut(c.cat, c.item, c.value); } catch (e) { failed.push(`${c.cat}/${c.item}=${c.value}: ${e?.message ?? e}`); }
+      }
+      if (failed.length) throw new Error(`not restored: ${failed.join("; ")}`);
       return changed.map((c) => `${c.cat}/${c.item}=${c.value}`);
     },
   };
