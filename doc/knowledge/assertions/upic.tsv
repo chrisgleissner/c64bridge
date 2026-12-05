@@ -75,8 +75,8 @@ UPIC-108	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public im
 UPIC-109	design	u64,u64e2,c64u		2026-12-03	pattern
 UPIC-110	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
 UPIC-111	physical	c64u@1.2.1	legacy:2026-11-30	2026-11-30 c64u 1.2.1	RunStopRestored measurement
-UPIC-112	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
-UPIC-113	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
+UPIC-112	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-05T16:11:18.619Z	2026-12-05 u64 ea0ec543/1.50	At 66.7 requests/s maxima were 7.08 ms at 1 MHz and 4.00 ms at 48 MHz.
+UPIC-113	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-05T16:11:18.619Z	2026-12-05 u64 ea0ec543/1.50	No 12–58 ms sample in 20 exchanges per speed and load condition.
 UPIC-114	design	u64,u64e2,c64u		2026-12-03	status is checked once per frame
 UPIC-115	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-116	design	u64,u64e2,c64u		2026-12-03	pattern
