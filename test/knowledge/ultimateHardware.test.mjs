@@ -223,7 +223,8 @@ knowledgeTest(["ULT-060", "ULT-164"], "run_prg 1 MHz window figures equal the ra
     assert.ok(text.includes(`${s(u64.fast)} s (U64) and ${s(c64u.fast)} s (C64U)`), "fast attempt times");
     assert.ok(text.includes(`${s(u64.slow)} s`), "previous slow attempt");
   }
-  assert.ok(summary.includes(`first attempt that ran faster than 1 MHz: ${u64.attempt}, ${u64.fast} ms`));
+  // The U64 line gives the end of the fast probe to 10 ms (it moves with the switch delay; ULT-164, turbo-bench case).
+  assert.ok(summary.includes(`first attempt that ran faster than 1 MHz: ${u64.attempt}, its probe ended ${(u64.fast / 1000).toFixed(2)} s after program start (the request was written at ${Math.round(u64.slow)} ms)`));
   assert.ok(summary.includes(`first attempt that ran faster than 1 MHz: ${c64u.attempt}, ${c64u.fast} ms`));
 });
 
