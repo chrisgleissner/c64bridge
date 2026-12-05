@@ -78,12 +78,14 @@ export default {
     const passes = { at1MHz: mem[0x100] | (mem[0x101] << 8), atD031_0F: mem[0x102] | (mem[0x103] << 8) };
     for (const a of W8) await ctx.writemem(a + 0x12, Buffer.from([0]));
     ctx.observe('matrix', { windows: W8.map(a => a.toString(16)), slow, fast, loopPassesIn10Lines: passes });
-    ctx.expect('matrix', '1 MHz: identity; $D031=$0F: not the identity (served: all windows $FF on the $D4A0 row, $00 on the others)');
+    ctx.expect('matrix', '1 MHz: identity; $D031=$0F: not the identity (served: one chip answers at every address)');
     // Precondition: the second phase ran at a turbo speed (served: 1,867 passes against 31).
     ctx.check('turbo engaged: more than ten times the 1 MHz loop passes', passes.atD031_0F > 10 * passes.at1MHz && passes.at1MHz > 0, JSON.stringify(passes));
     ctx.check('1 MHz: ENV3 identity over the eight windows', identityMatrix(slow), JSON.stringify(slow), 'MSID-042');
     ctx.check('turbo: the ENV3 test gives wrong results (not the identity)', !identityMatrix(fast), JSON.stringify(fast), 'MSID-042');
-    const d4a0 = W8.indexOf(0xd4a0);
-    ctx.check('turbo: $D4A0 row reads $FF in all eight windows, every other row $00 in all', fast.every((row, i) => row.every(v => v === (i === d4a0 ? 255 : 0))), JSON.stringify(fast), 'MSID-042');
+    // Which chip answers differed between units (reporter: $D4A0; bench C64U 2026-12-05: $D5A0), so only the shape is checked.
+    const full = fast.filter(row => row.every(v => v === 255)).length;
+    ctx.observe('turboAnsweringWindow', W8.filter((_, i) => fast[i].every(v => v === 255)).map(a => a.toString(16)));
+    ctx.check('turbo: one chip answers at every address (one row all $FF, the others all $00)', full === 1 && fast.every(row => row.every(v => v === row[0] && (v === 0 || v === 255))), JSON.stringify(fast), 'MSID-042');
   },
 };
