@@ -46,9 +46,6 @@ export function cpuPortComparison(steps) {
     rest: { before: { zp: zpB, a000: aB }, after: { zp: zpA, a000: aA } },
     cpu: { before: cpu(cB), after: cpu(cA) },
   };
-  out.a000ChangedForRest = aB !== aA;
-  out.a000ChangedForCpu = Boolean(cB && cA) && out.cpu.before.a000 !== out.cpu.after.a000;
-  out.cpuSawWrite = Boolean(cA && zpB) && parseInt(out.cpu.after.zp.slice(2), 16) === (parseInt(zpB.slice(2), 16) ^ 1);
   out.restZeroIsCpuDdr = Boolean(cB && zpB) && zpB.slice(0, 2) === out.cpu.before.zp.slice(0, 2);
   return out;
 }

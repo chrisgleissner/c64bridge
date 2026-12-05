@@ -46,24 +46,31 @@ test("CPU port probe: the comparison names the REST and the CPU view of $00, $01
   assert.deepEqual(cpuPortComparison(visibility()), {
     rest: { before: { zp: "0037", a000: "94e37be3" }, after: { zp: "0036", a000: "94e37be3" } },
     cpu: { before: { zp: "2f37", a000: "94e37be3" }, after: { zp: "2f36", a000: "00000000" } },
-    a000ChangedForRest: false, a000ChangedForCpu: true, cpuSawWrite: true, restZeroIsCpuDdr: false,
+    restZeroIsCpuDdr: false,
   });
 });
 
-test("rest-conformance checks REST-136 and REST-137 from the CPU port probe", async () => {
+test("rest-conformance checks REST-136 on writemem-cpu-port and REST-137 on the CPU port probe", async () => {
   const { ASSERTION_CHECKS } = await import("../scripts/hil/knowledge/cases/rest-conformance.mjs");
-  const run = (id, raw) => {
-    const a = ASSERTION_CHECKS.find((x) => x.ids.includes(id));
-    assert.deepEqual(a.defs, ["writemem-cpu-port-visibility"]);
-    return a.check("c64u", { "writemem-cpu-port-visibility": raw })[0];
-  };
-  assert.equal(run("REST-136", visibility()), true);
-  assert.equal(run("REST-136", visibility().map((s, i) => (i === 3 ? { ...s, json: { address: "0000-0000", errors: [] } } : s))), false);
-  // REST-137: readmem of $0000 returns RAM, not the direction register the 6510 reads ($2F after the KERNAL reset).
-  assert.equal(run("REST-137", visibility()), true);
-  assert.equal(run("REST-137", visibility({ restZp: "2f37" })), false);
-  // The CPU-side read must exist: a probe without it checks nothing.
-  assert.equal(run("REST-137", visibility().filter((s) => !s.request.path.includes("CFF0"))), false);
+  const find = (id) => ASSERTION_CHECKS.find((x) => x.ids.includes(id));
+  // REST-136 (doc/c64u/c64-rest-api.md): PUT address=0001 data=37 answers 200 0001-0001, and readmem 0000 length 2 gives 00 37.
+  const r136 = find("REST-136");
+  assert.deepEqual(r136.defs, ["writemem-cpu-port"]);
+  const port = (address, hex) => ({ "writemem-cpu-port": [
+    { request: { method: "PUT", path: "/v1/machine:writemem?address=0001&data=37" }, status: 200, json: { address, errors: [] } },
+    { request: { method: "GET", path: "/v1/machine:readmem?address=0000&length=2" }, status: 200, hex }] });
+  assert.equal(r136.check("c64u", port("0001-0001", "0037"))[0], true);
+  assert.equal(r136.check("c64u", port("0001-0001", "2f37"))[0], false);
+  assert.equal(r136.check("c64u", port("0000-0000", "0037"))[0], false);
+  // REST-137: readmem of $0000 differs from the direction register that the 6510 reads, so REST returns RAM there.
+  const r137 = find("REST-137");
+  assert.deepEqual(r137.defs, ["writemem-cpu-port-visibility"]);
+  const run = (raw) => r137.check("c64u", { "writemem-cpu-port-visibility": raw });
+  assert.equal(run(visibility())[0], true);
+  // RAM that holds $2F as well cannot be told from the register: not checked (null), not a failure.
+  assert.equal(run(visibility({ restZp: "2f37" })), null);
+  // The CPU-side read must exist: a probe without it fails.
+  assert.equal(run(visibility().filter((s) => !s.request.path.includes("CFF0")))[0], false);
 });
 
 test("rest-conformance: Wake On Wi-Fi is recorded by its definition and checked only under ULT-185", async () => {

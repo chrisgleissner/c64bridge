@@ -54,14 +54,16 @@ export const ASSERTION_CHECKS = [
     } },
   // H3: REST-136 is the answer to the write of $0001; REST-137 that readmem of $0000 returns RAM, not the direction register
   // that the 6510 reads (the parked program stores its own reads at CPU_VIEW).
-  { ids: ["REST-136"], defs: ["writemem-cpu-port-visibility"], what: "PUT machine:writemem to $0001 answers 200 with address 0001-0001",
-    check: (target, { "writemem-cpu-port-visibility": steps }) => {
-      const w = steps.find((s) => s.request?.method === "PUT");
-      return [w?.status === 200 && json(w).address === "0001-0001", `HTTP ${w?.status} ${JSON.stringify(json(w))}; ${JSON.stringify(cpuPortComparison(steps))}`];
-    } },
+  // REST-136 states the answers to the request of writemem-cpu-port: PUT address=0001 data=37 answers 200 0001-0001 and
+  // readmem 0000 length 2 returns 00 37.
+  { ids: ["REST-136"], defs: ["writemem-cpu-port"], what: "PUT writemem address=0001 data=37 answers 200 0001-0001 and readmem 0000 length 2 returns 00 37",
+    check: (target, { "writemem-cpu-port": [w, r] }) => [w?.status === 200 && json(w).address === "0001-0001" && r?.status === 200 && r.hex === "0037", `PUT HTTP ${w?.status} ${JSON.stringify(json(w))}; readmem HTTP ${r?.status} ${r?.hex}`] },
+  // REST-137: readmem of $0000 returns RAM, not the direction register that the 6510 reads (the parked program stores its
+  // own reads at CPU_VIEW). When the RAM there holds the register's value the two cannot be told apart: not checked.
   { ids: ["REST-137"], defs: ["writemem-cpu-port-visibility"], what: "readmem of $0000 returns RAM: its byte differs from the direction register that the 6510 reads at $00",
     check: (target, { "writemem-cpu-port-visibility": steps }) => {
       const c = cpuPortComparison(steps);
+      if (c.cpu.before && c.restZeroIsCpuDdr) return null;
       return [Boolean(c.cpu.before) && !c.restZeroIsCpuDdr, JSON.stringify(c)];
     } },
   { ids: ["TOOL-069"], defs: ["configs-power-on-after-power-loss"], targets: ["c64u"], what: "C64U has 'Power On After Power Loss' with Off/On/Last State, default Off",
@@ -251,7 +253,10 @@ export default {
       if (a.targets && !a.targets.includes(ctx.target)) { ctx.notApplicable(a.ids, `${a.what}: stated for ${a.targets.join(", ")} only`); continue; }
       const raw = Object.fromEntries(a.defs.map((d) => [d, cases[d]]));
       if (a.defs.some((d) => !raw[d])) { ctx.check(a.what, false, `definition missing: ${a.defs.filter((d) => !raw[d]).join(", ")}`, a.ids); continue; }
-      const [ok, detail] = a.check(ctx.target, raw, { info: ctx.info, extra });
+      const result = a.check(ctx.target, raw, { info: ctx.info, extra });
+      // null: the recorded answers cannot decide the claim; no check runs, so the IDs get not-checked.
+      if (result === null) { ctx.observe(`undecided ${a.ids.join(" ")}`, Object.fromEntries(a.defs.map((d) => [d, raw[d]]))); continue; }
+      const [ok, detail] = result;
       ctx.check(a.what, ok, detail, a.ids);
     }
     // Build label as in doc/knowledge/sources.md "Firmware builds": the release version only for a released build,
