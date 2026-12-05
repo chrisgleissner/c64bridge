@@ -155,11 +155,11 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 When one write covers a complete, 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
 On USB, `UsbScsi::write` calls `exec_command`, which reaches `UsbBase::bulk_out`; that function gives the pointer to a DMA engine that reads SDRAM, not the command interface RAM. The sector is then written from other memory. <!-- A:UCI-105 -->
 Parts of a write that fall inside a sector are copied by the CPU first and are correct. <!-- A:UCI-106 -->
-The status is `00,OK`, so the program cannot see the error. Measured on a U64 (firmware reported as 3.15a) on 2026-11-30 with a file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (2026-11-30, same method) covers 508, 512 and 891 data bytes only: 508 correct, 512 and 891 with bytes 0-511 wrong and the rest correct (no count of wrong bytes given). The table gives the U64 figures: <!-- A:UCI-107 -->
+The status is `00,OK`, so the program cannot see the error. Measured on a U64 (firmware reported as 3.15a) on 2026-11-30 with a file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (2026-11-30, same method) covers 508, 512 and 891 data bytes only: 508 correct, 512 and 891 with bytes 0-511 wrong and the rest correct (no count of wrong bytes given). The C64 Ultimate was not measured in the 2026-12-05 run. The table gives the U64 figures: <!-- A:UCI-107 -->
 
 | Writes | Wrong bytes | Where |
 |---|---|---|
-| 100, 508 or 511 data bytes | 0 | - | <!-- A:UCI-108 -->
+| 100, 508 or 511 data bytes | 0 | C64 Ultimate not measured in this run | <!-- A:UCI-108 -->
 | 512 data bytes (516-byte command) | 510 of 512 | offsets 0-511 | <!-- A:UCI-109 -->
 | 600 or 891 data bytes in one command | 510 | offsets 0-511; the rest is correct | <!-- A:UCI-110 -->
 | 300 + 300, or 508 + 508, in two commands | 0 | no write covers a whole sector | <!-- A:UCI-111 -->
