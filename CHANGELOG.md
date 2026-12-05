@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.2 - 2026-12-05
+
+### Documentation
+
+- UCI sockets: the networking guide shows how to wait for data, since firmware master answers `READ_SOCKET` on an empty socket at once while older releases wait first; it also documents `OPEN_UDP_LOCAL` ($0A). Both firmware changes are described from source, not measured
+- REST: the specifications served by a C64 Ultimate 1.2.1 and an Ultimate II+L are committed under `doc/c64u/served/` and `doc/u2/served/`; the curated specifications add `GET /v1/machine:heap` and the stream `palette` parameter; the REST resource says how to fetch a device's `openapi.yaml` for a client of one's own
+- sound: guidance on pitched ring modulation (bell timbres) in the SID programming best practices
+- tool descriptions: `c64_disk mount` names the `unlinked` mode (writes are not saved; not on VICE); `c64_config get` says that an Ultimate returns the allowed choices
+- LED behaviour of the C64 Ultimate that was checked by camera is labelled as such (new registry method `manual`)
+- new measurements with ledger rows on the Ultimate 64, the C64 Ultimate and the Ultimate II+L: REU, turbo, REST memory routes, video palette (#274), network sockets, MultiSID addressing, UCI file commands and palette timing; the legacy backlog fell from 167 to 99 statements (#272)
+- corrections from these measurements, among them REST memory write timing (`PUT` with `data` is much faster than a binary `POST`), the turbo start window and the maximum palette round trip under REST load
+
+### Other
+
+- the mock REST server serves `/openapi.yaml`; its U2 profile no longer offers the Ultimate 64 audio mixer
+- HIL: new knowledge cases; the runner restores changed settings when a case fails partway
+- tests: two timing races removed (mock server back-off, background task persistence)
+
 ## 1.7.1 - 2026-12-05
 
 ### Features
