@@ -273,27 +273,27 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 
 ## Case light and keyboard LEDs (C64U) {#leds}
 
-The statements in this section are measured C64U 1.2.1 (camera stills and video, single LEDs) unless a line names the public source; the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
+The single-LED observations in this section are from camera stills and video of a C64U 1.2.1 on 2026-11-30 (not verified); the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
 Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing. <!-- A:ULT-101 -->
 
 | Group | Category | Window | LEDs | Bytes per LED |
 |---|---|---|---|---|
-| Keyboard | `Keyboard Lighting` | `$D300-$D3D4` | 71 (0-70), one per key and five under the space bar | green, red, blue | <!-- A:ULT-102 -->
-| Case light | `LED Strip Settings` | `$D200-$D2FB` | 84 (0-83), three strips | red, green, blue | <!-- A:ULT-103 -->
+| Keyboard | `Keyboard Lighting` | `$D300-$D3D4` | 71 (0-70), one per key and five under the space bar | green, red, blue (camera, C64U 1.2.1, 2026-11-30; not verified) | <!-- A:ULT-102 -->
+| Case light | `LED Strip Settings` | `$D200-$D2FB` | 84 (0-83), three strips | red, green, blue (camera, C64U 1.2.1, 2026-11-30; not verified) | <!-- A:ULT-103 -->
 
 ### Writing LEDs
 
-1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated. <!-- A:ULT-104 -->
+1. Set `LedStrip Mode` of the group to `Programmatic`. Groups in `Programmatic` are not animated (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-104 -->
 2. Write `$11` to `$D037`: `$D200-$D3FF` switch from VIC mirrors to the LED controllers; a C64 reset clears it. The read-back switch was measured at `$D200-$D203` and `$D300-$D303` (C64U 1.2.1) with `LedStrip Mode` = `Fixed Color` (case light) and `Rainbow` (keyboard), so it does not need step 1. <!-- A:ULT-105 -->
-   Without this write the LED writes have no effect (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-181 -->
+   Without this write the LED writes have no effect (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-181 -->
    `$D037` reads `$FF` before and after the write; a write of `$00` (also over REST) maps the VIC mirrors back (measured C64U 1.2.1; the reads behave the same on U64 `ea0ec543`). <!-- A:ULT-180 -->
-3. LED n uses 3 bytes at window offset 3n (address column below). <!-- A:ULT-106 -->
-4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last. <!-- A:ULT-107 -->
+3. LED n uses 3 bytes at window offset 3n (address column below; camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-106 -->
+4. Write the intensity to `$xxFE` (`$FF` was the brightest value written; the camera saturates from `$40`, `$00` is dark), then any value to `$xxFF`, which latches and shows the colours. Write it last (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-107 -->
 
 The public LED-strip code of the U64 family has four control registers at the end of the window: `$xxFC` map enable (while 1, data writes fill a LED order map), `$xxFD` start offset (the strip shows the data rotated by it), `$xxFE` intensity (the firmware writes the 0-31 setting shifted left by 2, at most `$7C`) and `$xxFF` start. <!-- A:ULT-108 -->
 Its `SID Music` mode leaves a non-zero start offset behind, so a program writes `$00` to `$xxFD` before the latch; on the C64U the steps above worked without it, and whether the C64U controller has the same registers is not verified. <!-- A:ULT-109 -->
 
-Light the `A` key (LED 34) red, from a program and over REST: <!-- A:ULT-110 -->
+Light the `A` key (LED 34) red, from a program and over REST (camera, C64U 1.2.1, 2026-11-30; not verified): <!-- A:ULT-110 -->
 
 ```asm
     lda #$11
@@ -311,12 +311,12 @@ Light the `A` key (LED 34) red, from a program and over REST: <!-- A:ULT-110 -->
 
 A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
 Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies. <!-- A:ULT-112 -->
-The colours stay until overwritten, also after the program ends or the C64 resets. <!-- A:ULT-113 -->
+The colours stay until overwritten, also after the program ends or the C64 resets (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-113 -->
 UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 
-### Keyboard: LED to key <!-- A:ULT-115 -->
+### Keyboard: LED to key (camera, C64U 1.2.1, 2026-11-30; not verified) <!-- A:ULT-115 -->
 
-The wiring runs along the space bar from right to left (0-4), then through the rows from bottom to top, alternating in direction: 5-20 left to right, 21-36 right to left, 37-52 left to right, 53-69 right to left. Each row includes its function key. <!-- A:ULT-116 -->
+The wiring runs along the space bar from right to left (0-4), then through the rows from bottom to top, alternating in direction: 5-20 left to right, 21-36 right to left, 37-52 left to right, 53-69 right to left. Each row includes its function key (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-116 -->
 
 | LED | Address | Key |
 |---|---|---|
@@ -392,9 +392,9 @@ The wiring runs along the space bar from right to left (0-4), then through the r
 | 69 | `$D3CF` | `← (left arrow)` |
 | 70 | `$D3D2` | no key: back of the case, above the gap between the key block and the function keys |
 
-### Case light: LED to position <!-- A:ULT-117 -->
+### Case light: LED to position (camera, C64U 1.2.1, 2026-11-30; not verified) <!-- A:ULT-117 -->
 
-LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, both left to right (the lower strip also lights the table surface). LEDs 60-83 run left to right inside the case under the keys, from the left edge of the key block to its right end, short of the function keys; their light spreads over several keys. Columns of the two front strips are evenly spaced over the case width; the column given for 60-83 is its order, and that strip ends about four columns short of the right end. <!-- A:ULT-118 -->
+LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, both left to right (the lower strip also lights the table surface). LEDs 60-83 run left to right inside the case under the keys, from the left edge of the key block to its right end, short of the function keys; their light spreads over several keys. Columns of the two front strips are evenly spaced over the case width; the column given for 60-83 is its order, and that strip ends about four columns short of the right end (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-118 -->
 
 | Column (left to right) | Lower front edge | Upper front edge | Under the keys |
 |---|---|---|---|
@@ -433,7 +433,7 @@ LEDs 0-29 run along the lower front edge and 30-59 along the upper front edge, b
 
 Items in both categories on the C64U 1.2.1: `LedStrip Mode` (`Off`, `Fixed Color`, `SID Music`, `Rainbow`, `Rainbow Sparkle`, `Sparkle` (case light only), `Default`, `Programmatic`), `LedStrip Pattern` (case: `SingleColor`, `Left to Right`, `Right to Left`, `Serpentine`, `Outward`; keyboard: `Single Color`, `Left to Right`, `Right to Left`, `Outward`, `Circular`), `Strip Intensity` 0-31, `Fixed Color` (25 hues `Red` to `White`), `Color tint`, `LedStrip SID Select`, `LedStrip Auto SID Mode`. <!-- A:ULT-119 -->
 The public firmware for the U64 family has one category, `LED Strip Settings`, with the modes `Off`, `Fixed Color`, `SID Music`, `Rainbow` and `Programmatic` and the patterns `SingleColor`, `Left to Right` and `Right to Left`. <!-- A:ULT-120 -->
-Observed on the case light of the C64U: <!-- A:ULT-121 -->
+Observed on the case light by camera on the C64U 1.2.1, 2026-11-30 (not verified): <!-- A:ULT-121 -->
 
 | Setting | Observation |
 |---|---|
@@ -443,8 +443,8 @@ Observed on the case light of the C64U: <!-- A:ULT-121 -->
 | `Sparkle`, `Rainbow Sparkle` | Amber, or a rainbow, with brief bright spots. |
 | Patterns | A new colour enters at the left, the right or the centre and takes about 1 s to travel. |
 
-Keyboard hazard (one C64U, firmware 1.2.1): after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. Mode changes also had no effect after the machine had been without power for 60 s. What ends this state is not known. <!-- A:ULT-122 -->
-Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours only if the program keeps control until the user restores the lighting. <!-- A:ULT-123 -->
+Keyboard hazard (one C64U, firmware 1.2.1): after a session with the keyboard in `Programmatic`, the firmware stopped updating the keyboard LEDs; mode, pattern, colour and intensity changes, a C64 reset and clearing `$D037` had no effect, while direct register writes still worked. Mode changes also had no effect after the machine had been without power for 60 s. What ends this state is not known (camera, C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-122 -->
+Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours only if the program keeps control until the user restores the lighting (based on the camera observation on C64U 1.2.1, 2026-11-30; not verified). <!-- A:ULT-123 -->
 
 ## VICE versus an Ultimate
 
@@ -479,7 +479,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 |---|---|
 | A C64 Ultimate firmware other than 1.2.1 offers a `Turbo Control` label other than `C64U Turbo Registers` | `GET /v1/configs/U64%20Specific%20Settings/Turbo%20Control` on each C64U firmware | <!-- A:ULT-023 -->
 | Elite II and MK1 `Programmatic` LED mapping and byte layout in `$D200-$D2FF` | camera test as in the C64U section on an Elite II and an MK1 | <!-- A:ULT-011 -->
-| What ends the keyboard LED hazard | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal | <!-- A:ULT-122 -->
+| What ends the keyboard LED hazard (camera, C64U 1.2.1, 2026-11-30; not verified) | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal | <!-- A:ULT-122 -->
 | `$D2xx`/`$D3xx` behaviour of `Rainbow`, `SID Music` and the sparkle modes on the keyboard (not verified) | camera test on a unit whose keyboard follows the firmware modes | <!-- A:ULT-130 -->
 | Lines per frame in `NTSC`, `PAL-60`, `NTSC-50` and the `/L` modes | read the highest raster line (`$D012` plus `$D011` bit 7) in each `System Mode` | <!-- A:ULT-019 -->
 | Socket SIDs and the cartridge port run at 1 MHz under turbo | time a loop of `sta` to a socket SID window and to `$DE00` at 48/64 MHz | <!-- A:ULT-058 -->
