@@ -528,3 +528,18 @@ test("c64_disk create_image on an existing path reports that the file exists", a
   assert.match(text, /does not overwrite/);
   assert.equal(mock.state.createdImages.length, 0);
 });
+
+test("R-13 a mock server on a port that an earlier client marked down answers at once", async (t) => {
+  const { RequestQueue } = await import("../src/loggingHttpClient.js");
+  const first = await startMockC64Server();
+  const port = Number(new URL(first.baseUrl).port);
+  await first.close();
+  // An earlier test whose device stopped answering leaves this URL in the shared back-off.
+  RequestQueue.forDevice(first.baseUrl).markDown(first.baseUrl);
+  const mock = await startMockC64Server({ port });
+  t.after(() => mock.close());
+  assert.equal(mock.baseUrl, first.baseUrl);
+  const client = new C64Client(mock.baseUrl);
+  const result = await client.readMemory("$0400", "1");
+  assert.equal(result.success, true, JSON.stringify(result));
+});
