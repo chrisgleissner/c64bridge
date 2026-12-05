@@ -86,7 +86,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   Also verify a magic header and block checksums after loading: a missing or stale REU returns valid-looking stale data without error. <!-- A:REU-080 -->
 - **`$FF00` trigger** (b4 = 0): set the command, change `$01` (e.g. to `$34` for RAM under I/O), then store to `$FF00`. <!-- A:REU-081 -->
   With `$01` = `$34` the trigger fetched 256 bytes into RAM under I/O (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-12-05). <!-- A:REU-082 -->
-  A CPU copy of `$D000-$D0FF`, taken with `$01` = `$34`, matched the stashed bytes (measured on build `ea0ec543`, 2026-12-05); the last byte was `$00` because the test had cleared that source byte before the stash. <!-- A:REU-083 -->
+  A CPU copy of `$D000-$D0FF`, taken with `$01` = `$34`, matched the stashed bytes (measured on Ultimate 64 Elite, build `ea0ec543`, 2026-12-05); the last byte was `$00` because the test had cleared that source byte before the stash. <!-- A:REU-083 -->
   The VIC registers `$D000-$D02E` kept their values except the raster, light pen and collision registers, which the VIC updates itself (same measurement). <!-- A:REU-084 -->
   A bounce buffer in normal RAM, copied with the CPU, does not depend on the trigger. <!-- A:REU-085 -->
   DMA writes to colour RAM (`$D800`) need I/O mapped in. <!-- A:REU-086 -->
