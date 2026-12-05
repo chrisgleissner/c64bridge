@@ -129,7 +129,7 @@ statement recognisable:
 
 Whether a record of a measurement exists belongs in the registry row, not in
 the served text: `knowledge:check` refuses remarks such as "no retained record"
-in Markdown under `data/`.
+in Markdown under `data/`, the README and the skills.
 
 Support status words: **supported**, **not supported** (absent by design),
 **optional** (needs extra hardware), **depends on <setting>**, **not

@@ -827,7 +827,7 @@ export function remarkRemovals(text) {
   const units = [
     (t) => t.replace(new RegExp(String.raw`\s*\((?:[^()]|\([^()]*\))*?(?:${R})(?:[^()]|\([^()]*\))*\)`, "gi"), ""),
     (t) => t.replace(new RegExp(String.raw`\s*;${NP}(?:${R})${NP}(?=\.?\s*(?:[;|)]|$))`, "gim"), ""),
-    (t) => t.split(/(?<=[.!?])[ \t]+(?=[A-Z`$(])/).filter((x) => !PROVENANCE_REMARK.test(x)).join(" "),
+    (t) => t.split(/(?<=[.!?])[ \t]+(?=[A-Z`$(\[])/).filter((x) => !PROVENANCE_REMARK.test(x)).join(" "),
   ];
   const out = new Set();
   for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
@@ -1115,7 +1115,9 @@ export function hasDatingLine(text) {
  * Returns { errors: [{file,line,message}], model } where model feeds status and trace.
  */
 /** Provenance remarks about a missing record of a measurement (#272), which served Markdown must not carry. */
-export const PROVENANCE_REMARK = /\b(?:no retained (?:record|raw data)|without a retained record|no raw data (?:retained|kept)|raw data (?:was|were) not (?:kept|retained)|not kept as registered evidence|method not kept)\b/i;
+export const PROVENANCE_REMARK = /\b(?:no retained (?:record|raw data)|without a retained record|no raw data (?:retained|kept)|raw data (?:was|were) not (?:kept|retained)|not kept as registered evidence|method not kept|not registered|, legacy\b)/i;
+/** The served Markdown that must carry no provenance remark: data/, the README and the skills. */
+const servedProse = (p) => p.startsWith("data/") || p === "README.md" || /^\.github\/skills\//.test(p);
 
 export function runCheck(ctx) {
   const errors = [];
@@ -1293,9 +1295,9 @@ export function runCheck(ctx) {
   if (ctx.gitContains) errors.push(...checkGitCodes(rows, ctx.gitContains));
 
   // #272: served text gives the fact, the device and the firmware; whether a record of a measurement exists belongs in the
-  // registry row, not in the served Markdown under data/.
+  // registry row, not in the served Markdown under data/, the README or the skills.
   for (const p of active) {
-    if (!p.startsWith("data/")) continue;
+    if (!servedProse(p)) continue;
     ctx.mdFiles[p].split("\n").forEach((l, i) => {
       const m = PROVENANCE_REMARK.exec(l);
       if (m) errors.push(err(p, i + 1, `provenance remark "${m[0]}" in served text; keep the evidence details in the registry row and state the fact, the device and the firmware`));

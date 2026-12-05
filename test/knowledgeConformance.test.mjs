@@ -162,6 +162,8 @@ test("check: a backlogged row may only lose a remark about a missing record", ()
   assert.deepEqual(messages(backlogRepo({ baseline: was("Fact one. A U64 run has no retained record; not verified.") })), []);
   assert.deepEqual(messages(backlogRepo({ md: "Fact one | x | <!-- A:UCI-001 -->\n", baseline: was("Fact one; a 240 ms figure has no retained record (not verified) | x |") })), []);
   expectError(backlogRepo({ baseline: was("Fact one, measured twice (no retained record).") }), /UCI-001: a physical row needs a passing ledger citation/);
+  // A sentence followed by a link on the same line: only the sentence goes.
+  assert.deepEqual(messages(backlogRepo({ md: "Fact one. <!-- A:UCI-001 --> [Details](b.md)\n", baseline: was("Fact one. The check ran once and its raw data was not kept. [Details](b.md)") })), []);
 });
 
 test("check: the statement of a marker includes the unmarked lines of its paragraph or list item", () => {
@@ -178,6 +180,13 @@ test("check: the statement of a marker includes the unmarked lines of its paragr
 test("check: served Markdown under data/ carries no provenance remarks about missing records", () => {
   for (const remark of ["(measured C64U, 2026-11-20, no retained record)", "reported, without a retained record (not verified)", "free-cycle table: no raw data retained", "the NTSC figure has no retained raw data", "an earlier comparison is not kept as registered evidence"]) {
     expectError(repo({ mdFiles: { "data/a.md": `Fact one ${remark}. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n`, "data/b.md": "b\n" } }), /provenance remark/);
+  }
+  // The README and the skills are served too.
+  for (const file of ["README.md", ".github/skills/demo/SKILL.md"]) {
+    expectError(repo({ mdFiles: { ...repo().mdFiles, [file]: "The check ran once, and its raw data was not kept.\n" } }), new RegExp(`${file.replace(/\./g, "\\.")}:1: provenance remark`));
+  }
+  for (const remark of ["also seen on the C64U, not registered for that target", "the C64U figure is ULT-060b, legacy)"]) {
+    expectError(repo({ mdFiles: { ...repo().mdFiles, "data/c.md": `Fact (${remark}.\n` } }), /data\/c\.md:1: provenance remark/);
   }
   // A sentence about records that is not a provenance remark of a measurement stays.
   assert.deepEqual(messages(repo({ mdFiles: { "data/a.md": "Fact one; a copy has no record of where it came from. <!-- A:UCI-001 -->\nSee c64://ultimate/uci and [b](b.md).\n", "data/b.md": "b\n" } })), []);
