@@ -24,37 +24,38 @@ const PRINTER_DEVICE = 4;
 const UNOBSERVED_NOTE =
   "The job is not observed: a memory or screen read while it prints can hang it, because the KERNAL waits without a timeout for the printer's end-of-data acknowledgement and a REST (DMA) read can make the C64 miss it. Read the screen only after the job has had time to finish.";
 
+type PrinterCheck = "enabled" | "disabled" | "other_bus_id" | "unavailable";
+
 /**
- * Checks the Ultimate's printer settings through the REST configuration, which does not touch C64 memory, so that a
- * disabled printer or one at another bus ID is reported before a program runs instead of as ?DEVICE NOT PRESENT.
+ * Reads the Ultimate's printer settings through the REST configuration, which does not touch C64 memory. The job still
+ * runs when the emulated printer is disabled or at another bus ID, because a real printer may answer at device 4; the
+ * result then says that the program stops with ?DEVICE NOT PRESENT if nothing does.
  */
-async function checkPrinterSettings(client: unknown): Promise<"enabled" | "unavailable"> {
+async function checkPrinterSettings(client: unknown): Promise<{ printerCheck: PrinterCheck; note: string }> {
   const configGet = (client as { configGet?: (category: string) => Promise<unknown> }).configGet;
-  if (typeof configGet !== "function") return "unavailable";
+  const unavailable = { printerCheck: "unavailable" as const, note: "the printer settings could not be read" };
+  if (typeof configGet !== "function") return unavailable;
   let settings: Record<string, unknown> | undefined;
   try {
     const reply = await configGet.call(client, "Printer Settings");
     const category = (reply as Record<string, unknown> | null)?.["Printer Settings"];
     if (category && typeof category === "object") settings = category as Record<string, unknown>;
   } catch {
-    return "unavailable";
+    return unavailable;
   }
-  if (!settings) return "unavailable";
-  const enabled = settings["IEC printer"];
-  if (typeof enabled === "string" && enabled.trim().toLowerCase() === "disabled") {
-    throw new ToolExecutionError(
-      "The Ultimate's IEC printer is disabled; enable it with c64_config set category \"Printer Settings\" item \"IEC printer\" value \"Enabled\". No program was run.",
-      { details: { printerSettings: settings } },
-    );
+  const enabled = typeof settings?.["IEC printer"] === "string" ? String(settings["IEC printer"]).trim().toLowerCase() : undefined;
+  const busId = settings?.["Bus ID"] === undefined || settings["Bus ID"] === "" ? Number.NaN : Number(settings["Bus ID"]);
+  const noAnswer = `unless a real printer answers at device ${PRINTER_DEVICE}, the program stops with ?DEVICE NOT PRESENT`;
+  if (enabled === "disabled") {
+    return { printerCheck: "disabled", note: `the Ultimate's IEC printer is disabled (c64_config "Printer Settings" "IEC printer"); ${noAnswer}` };
   }
-  const busId = Number(settings["Bus ID"]);
-  if (Number.isFinite(busId) && busId !== PRINTER_DEVICE) {
-    throw new ToolExecutionError(
-      `The Ultimate's IEC printer is at bus ID ${busId}, but the generated program prints to device ${PRINTER_DEVICE}; set \"Printer Settings\" \"Bus ID\" to ${PRINTER_DEVICE}. No program was run.`,
-      { details: { printerSettings: settings } },
-    );
+  if (enabled === "enabled" && Number.isFinite(busId) && busId !== PRINTER_DEVICE) {
+    return { printerCheck: "other_bus_id", note: `the Ultimate's IEC printer is at bus ID ${busId}, the program prints to device ${PRINTER_DEVICE}; ${noAnswer}` };
   }
-  return typeof enabled === "string" ? "enabled" : "unavailable";
+  if (enabled === "enabled" && busId === PRINTER_DEVICE) {
+    return { printerCheck: "enabled", note: `the IEC printer is enabled at bus ID ${PRINTER_DEVICE}` };
+  }
+  return unavailable;
 }
 
 interface PrintTextArgs extends Record<string, unknown> {
@@ -381,7 +382,7 @@ export const printerModule = defineToolModule({
             formFeed: parsed.formFeed,
           });
 
-          const printerCheck = await checkPrinterSettings(ctx.client);
+          const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printTextOnPrinterAndRun({
           text: parsed.text,
           target: parsed.target,
@@ -396,7 +397,7 @@ export const printerModule = defineToolModule({
         }
 
         return textResult(
-          `Printer job started; ${printerCheck === "enabled" ? `the IEC printer is enabled at bus ID ${PRINTER_DEVICE}` : "the printer settings could not be read"}. ${UNOBSERVED_NOTE}`,
+          `Printer job started; ${printerNote}. ${UNOBSERVED_NOTE}`,
           {
             success: true,
             target: parsed.target,
@@ -446,7 +447,7 @@ export const printerModule = defineToolModule({
             ensureMsb: parsed.ensureMsb,
           });
 
-          const printerCheck = await checkPrinterSettings(ctx.client);
+          const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printBitmapOnCommodoreAndRun({
           columns: Array.from(parsed.columns, (value) => value & 0xff),
           repeats: parsed.repeats,
@@ -461,7 +462,7 @@ export const printerModule = defineToolModule({
           });
         }
 
-        return textResult("Commodore bitmap program started on the C64; printer output was not checked. " + UNOBSERVED_NOTE, {
+        return textResult(`Commodore bitmap program started on the C64; ${printerNote}; the printer output was not checked. ${UNOBSERVED_NOTE}`, {
           success: true,
           printerCheck,
           columnCount: parsed.columns.length,
@@ -511,7 +512,7 @@ export const printerModule = defineToolModule({
             timesPerLine: parsed.timesPerLine,
           });
 
-          const printerCheck = await checkPrinterSettings(ctx.client);
+          const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printBitmapOnEpsonAndRun({
           columns: Array.from(parsed.columns, (value) => value & 0xff),
           mode: parsed.mode,
@@ -526,7 +527,7 @@ export const printerModule = defineToolModule({
           });
         }
 
-        return textResult("Epson bitmap program started on the C64; printer output was not checked. " + UNOBSERVED_NOTE, {
+        return textResult(`Epson bitmap program started on the C64; ${printerNote}; the printer output was not checked. ${UNOBSERVED_NOTE}`, {
           success: true,
           printerCheck,
           columnCount: parsed.columns.length,
@@ -578,7 +579,7 @@ export const printerModule = defineToolModule({
             columns: Array.from(char.columns, (value) => value & 0xff),
           }));
 
-        const printerCheck = await checkPrinterSettings(ctx.client);
+        const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
         const result = await ctx.client.defineCustomCharsOnCommodoreAndRun({
           firstChar: parsed.firstChar,
           chars,
@@ -591,7 +592,7 @@ export const printerModule = defineToolModule({
           });
         }
 
-        return textResult("Printer character-definition program started on the C64; printer output was not checked. " + UNOBSERVED_NOTE, {
+        return textResult(`Printer character-definition program started on the C64; ${printerNote}; the printer output was not checked. ${UNOBSERVED_NOTE}`, {
           success: true,
           printerCheck,
           firstChar: parsed.firstChar,

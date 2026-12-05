@@ -173,88 +173,71 @@ test("HARD03-037 print_text generates literal <, : and { through CHR$ so no cont
   assert.ok(program.includes("CHR$(123)"), program);
 });
 
-const printerSettings = (settings) => async (category) => {
-  assert.equal(category, "Printer Settings");
-  return { "Printer Settings": settings };
-};
-
-test("PRINT-275 print_text starts the job without reading the screen while it prints", async () => {
-  let started = 0;
-  const ctx = {
-    client: {
-      configGet: printerSettings({ "IEC printer": "Enabled", "Bus ID": 4 }),
-      async printTextOnPrinterAndRun() { started += 1; return { success: true, details: {} }; },
-      async readScreen() { throw new Error("a screen read while the job prints can hang it"); },
-      async readMemory() { throw new Error("a memory read while the job prints can hang it"); },
+function printerClient(settings, extra = {}) {
+  const calls = { started: 0, reads: 0 };
+  const client = {
+    async configGet(category) {
+      assert.equal(category, "Printer Settings");
+      if (settings instanceof Error) throw settings;
+      return { "Printer Settings": settings };
     },
-    logger: createLogger(),
+    async printTextOnPrinterAndRun() { calls.started += 1; return { success: true, details: {} }; },
+    async printBitmapOnCommodoreAndRun() { calls.started += 1; return { success: true }; },
+    async printBitmapOnEpsonAndRun() { calls.started += 1; return { success: true }; },
+    async defineCustomCharsOnCommodoreAndRun() { calls.started += 1; return { success: true }; },
+    // A valid screen, so that a read is counted rather than failing quietly.
+    async readScreen() { calls.reads += 1; return "READY.\n"; },
+    async readMemory() { calls.reads += 1; return new Uint8Array(1); },
+    ...extra,
   };
-  const result = await printerModule.invoke("print_text", { text: "HELLO" }, ctx);
-  assert.equal(result.isError, undefined, JSON.stringify(result.content));
-  assert.equal(started, 1);
-  assert.equal(result.metadata.printerCheck, "enabled");
-  assert.match(result.content[0].text, /not observed/);
-  assert.match(result.content[0].text, /hang/);
-  assert.equal(/completed/.test(result.content[0].text), false);
+  return { ctx: { client, logger: createLogger() }, calls };
+}
+
+const PRINTER_JOBS = [
+  ["print_text", { text: "HELLO" }],
+  ["print_bitmap_commodore", { columns: [1] }],
+  ["print_bitmap_epson", { columns: [1] }],
+  ["define_printer_chars", { firstChar: 66, chars: [{ columns: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }] }],
+];
+
+test("PRINT-275 printer jobs start without reading C64 memory or the screen", async () => {
+  for (const [tool, args] of PRINTER_JOBS) {
+    const { ctx, calls } = printerClient({ "IEC printer": "Enabled", "Bus ID": 4 });
+    const result = await printerModule.invoke(tool, args, ctx);
+    assert.equal(result.isError, undefined, `${tool}: ${JSON.stringify(result.content)}`);
+    assert.equal(calls.started, 1, tool);
+    assert.equal(calls.reads, 0, `${tool} read the C64 while the job could be printing`);
+    assert.equal(result.metadata.printerCheck, "enabled", tool);
+    assert.match(result.content[0].text, /not observed/, tool);
+    assert.match(result.content[0].text, /hang/, tool);
+    assert.equal(/completed/.test(result.content[0].text), false, tool);
+  }
 });
 
-test("PRINT-275 print_text refuses before running when the IEC printer is disabled", async () => {
-  let started = 0;
-  const ctx = {
-    client: {
-      configGet: printerSettings({ "IEC printer": "Disabled", "Bus ID": 4 }),
-      async printTextOnPrinterAndRun() { started += 1; return { success: true }; },
-    },
-    logger: createLogger(),
-  };
+test("PRINT-275 a disabled IEC printer is reported, and the job still runs for a real printer", async () => {
+  const { ctx, calls } = printerClient({ "IEC printer": "Disabled", "Bus ID": 4 });
   const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
-  assert.equal(result.isError, true);
-  assert.equal(started, 0);
-  assert.match(result.content[0].text, /IEC printer.*disabled/i);
+  assert.equal(result.isError, undefined);
+  assert.equal(calls.started, 1);
+  assert.equal(result.metadata.printerCheck, "disabled");
+  assert.match(result.content[0].text, /IEC printer is disabled/);
+  assert.match(result.content[0].text, /DEVICE NOT PRESENT/);
 });
 
-test("PRINT-275 print_text refuses before running when the printer is not at bus ID 4", async () => {
-  let started = 0;
-  const ctx = {
-    client: {
-      configGet: printerSettings({ "IEC printer": "Enabled", "Bus ID": 5 }),
-      async printTextOnPrinterAndRun() { started += 1; return { success: true }; },
-    },
-    logger: createLogger(),
-  };
-  const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
-  assert.equal(result.isError, true);
-  assert.equal(started, 0);
+test("PRINT-275 a printer at another bus ID is reported", async () => {
+  const { ctx, calls } = printerClient({ "IEC printer": "Enabled", "Bus ID": 5 });
+  const result = await printerModule.invoke("print_bitmap_commodore", { columns: [1] }, ctx);
+  assert.equal(calls.started, 1);
+  assert.equal(result.metadata.printerCheck, "other_bus_id");
   assert.match(result.content[0].text, /bus ID 5/);
 });
 
-test("PRINT-275 print_text still starts the job when the printer settings cannot be read", async () => {
-  const ctx = {
-    client: {
-      async configGet() { throw new Error("HTTP 500"); },
-      async printTextOnPrinterAndRun() { return { success: true }; },
-    },
-    logger: createLogger(),
-  };
-  const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
-  assert.equal(result.metadata.success, true);
-  assert.equal(result.metadata.printerCheck, "unavailable");
-});
-
-test("PRINT-275 bitmap and character jobs check the printer settings before running", async () => {
-  for (const [tool, method, args] of [
-    ["print_bitmap_commodore", "printBitmapOnCommodoreAndRun", { columns: [1] }],
-    ["print_bitmap_epson", "printBitmapOnEpsonAndRun", { columns: [1] }],
-    ["define_printer_chars", "defineCustomCharsOnCommodoreAndRun", { firstChar: 66, chars: [{ columns: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }] }],
-  ]) {
-    let started = 0;
-    const ctx = {
-      client: { configGet: printerSettings({ "IEC printer": "Disabled", "Bus ID": 4 }), async [method]() { started += 1; return { success: true }; } },
-      logger: createLogger(),
-    };
-    const result = await printerModule.invoke(tool, args, ctx);
-    assert.equal(result.isError, true, tool);
-    assert.equal(started, 0, tool);
+test("PRINT-275 unreadable or incomplete printer settings are reported as unavailable", async () => {
+  for (const settings of [new Error("HTTP 500"), { "IEC printer": "Enabled" }, { "Bus ID": 4 }]) {
+    const { ctx, calls } = printerClient(settings);
+    const result = await printerModule.invoke("print_text", { text: "HI" }, ctx);
+    assert.equal(calls.started, 1);
+    assert.equal(result.metadata.printerCheck, "unavailable", JSON.stringify(settings));
   }
 });
 
