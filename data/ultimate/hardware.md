@@ -83,7 +83,7 @@ Registers in the VIC-II area. They read `$FF` when the mode does not enable them
 | `$D031` | read/write. Bits 3-0 = speed index (table below). Bit 7 = 1 removes badline and sprite CPU stalls; 0 = stock stall timing. Write bits 6-4 as 0. Measured U64: `Badline Timing` `Enabled` reads `$03` at index 3, `Disabled` reads `$83` (the event that loaded the value was not recorded; on the C64U it is a `$D07B` write, below); a 1 MHz loop with bit 7 set ran 1151 iterations against 1088 with bit 7 clear. | <!-- A:ULT-047 -->
 | `$D030` | bit 0 = turbo enable, only in `TurboEnable Bit` mode (measured on the U64 and the C64 Ultimate 1.2.1) | <!-- A:ULT-048 -->
 | `$D07A` / `$D07B` | write-only. A write to `$D07A` selects 1 MHz (`$D031` then reads `$00`), a write to `$D07B` selects `CPU Speed`; reads of `$D07A` return `$FF`. They act only in the registers mode (`U64 Turbo Registers` on U64, `C64U Turbo Registers` on C64U) and `TurboEnable Bit` mode (measured U64 and C64U 1.2.1). | <!-- A:ULT-049 -->
-| `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected, in every mode. It follows the selected speed, not the running one: in Manual mode it reads `$01` already during the 1 MHz hold after a reset. With detection disabled it reads `$FF` at every speed. Measured on the U64; not measured on the C64U. | <!-- A:ULT-186 -->
+| `$D0BC` | read-only SuperCPU detection byte. With `SuperCPU Detect (D0BC)` enabled it reads `$01` while a speed above 1 MHz is selected and `$FF` while 1 MHz is selected (`Off` mode, or 1 MHz chosen through the registers), in every mode. With detection disabled it reads `$FF` at every speed. U64: it follows the selected speed, not the running one, so in Manual mode it reads `$01` already during the 1 MHz hold after a reset. C64U 1.2.1 (issue 279): the same rule with detection enabled in the three turbo modes and with detection disabled in the registers mode; not measured with the bench case. | <!-- A:ULT-186 -->
 
 Speed index to MHz (index 15 = top speed of the model; the register does not report the model): <!-- A:ULT-051 -->
 
@@ -458,7 +458,7 @@ Test program logic in VICE; test timing, turbo, REU rates and palette on hardwar
 
 ## Rerun the benchmark {#rerun}
 
-The benchmark figures of the turbo timing (ULT-054 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says; the per-index speeds (ULT-053) come from the HIL case `turbo-clock`. <!-- A:ULT-129 -->
+The benchmark figures of the turbo timing (ULT-054 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says; the U64 per-index speeds (ULT-053) come from the HIL case `turbo-clock`. <!-- A:ULT-129 -->
 With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `c64_program` `upload_run_asm` with the edited program, wait, one `c64_memory` `read` of `$C000` length 3840, decode, restore the settings. From a shell: `npm run bench:turbo -- --host <ip> --suite full`.
 
 ## Pitfalls
@@ -466,7 +466,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 1. Turbo is optional: check `$D031` and keep a 1 MHz path.
 2. `$D030-$D03F` and `$D07A-$D0BC` are not free RAM. Only speed indexes 0-3 mean the same MHz on every model. <!-- A:ULT-051 -->
 3. REST memory access (`c64_memory`) stalls the CPU and disturbs timing-critical code. <!-- A:ULT-183 -->
-   A read while a program sends to the IEC printer can hang that program for good: the KERNAL ends each transfer with an EOI byte and waits at `$ED55`, without a timeout, for the device's short acknowledgement pulse, and a stall across that pulse makes the C64 miss it. Read C64 memory or the screen only after a print job has ended (measured U64; not measured on the C64U or U2). <!-- A:ULT-187 -->
+   A read while a program sends to the IEC printer can hang that program for good: it stops in the KERNAL loop at `$ED55`, which waits without a timeout for the printer's end-of-data (EOI) acknowledgement, a short DATA pulse. REST requests that do not access C64 memory did not cause it. The likely cause is a CPU stop that covers the pulse. Read C64 memory or the screen only after a print job has ended (measured U64; not measured on the C64U or U2). <!-- A:ULT-187 -->
 4. Fastloaders under turbo: KERNAL IEC LOAD worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->
 5. Code that matches product strings accepts unknown names.
 

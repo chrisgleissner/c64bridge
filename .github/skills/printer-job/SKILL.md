@@ -23,8 +23,8 @@ Use this skill for printer text output, bitmap output, and custom character defi
 
 ## Validation
 
-- The operations check the Ultimate's printer settings first (IEC printer enabled, bus ID 4) and then start the job without watching it.
-- Do not read C64 memory or the screen while the job prints: a REST read can make the KERNAL miss the printer's end-of-data acknowledgement, and the program then waits for ever. Read the screen once after the job had time to finish; a short text takes a few seconds. <!-- A:ULT-187 -->
+- The operations report the Ultimate's printer settings (`printerCheck`: IEC printer enabled at bus ID 4, disabled, at another bus ID, or unreadable) and then start the job without watching it.
+- Do not read C64 memory or the screen while the job prints: a REST read can leave the program waiting for ever in the KERNAL for the printer's end-of-data acknowledgement. Read the screen once after the job has had time to finish. <!-- A:ULT-187 -->
 
 1. Confirm which printer family and operation ran.
 2. Summarize any generated program text or printer control assumptions.
