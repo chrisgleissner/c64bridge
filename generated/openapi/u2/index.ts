@@ -809,6 +809,32 @@ export class Api<SecurityDataType extends unknown> {
      * No description
      *
      * @tags Machine
+     * @name GetHeapStatistics
+     * @summary Read firmware heap statistics.
+     * @request GET:/v1/machine:heap
+     * @secure
+     */
+    getHeapStatistics: (heap: string, params: RequestParams = {}) =>
+      this.http.request<
+        {
+          free?: number;
+          min_ever_free?: number;
+          total?: number;
+          errors?: string[];
+        },
+        ErrorList
+      >({
+        path: `/v1/machine${heap}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Machine
      * @name ResetMachine
      * @summary Reset the C64.
      * @request PUT:/v1/machine:reset

@@ -15,9 +15,7 @@ info:
     include the `X-Password` header. If no network password is configured, the
     same endpoints are available without the header.
 
-    This description omits `machine:heap` (present in tag v3.15a and in
-    master 8094c166) and the stream `palette` parameter (master only, not in
-    v3.15a). A call the product cannot perform answers
+    A call the product cannot perform answers
     501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
     `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
     firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
@@ -951,6 +949,25 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /v1/machine:heap:
+    get:
+      tags: [Machine]
+      operationId: getHeapStatistics
+      summary: Read firmware heap statistics.
+      responses:
+        "200":
+          description: Free, minimum ever free, and total heap bytes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  free: { type: integer }
+                  min_ever_free: { type: integer }
+                  total: { type: integer }
+                  errors: { type: array, items: { type: string } }
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/machine:reset:
     put:
       tags: [Machine]
@@ -1394,6 +1411,13 @@ paths:
           schema:
             type: string
           description: Destination IPv4 address, host name or multicast group, optionally with :port (default 11000 video, 11001 audio, 11002 debug).
+        - name: palette
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [0, 1]
+          description: Ultimate 64 master builds only; C64 Ultimate 1.2.1 answers 400. Valid for video streams only.
       responses:
         "200":
           $ref: "#/components/responses/JsonOk"

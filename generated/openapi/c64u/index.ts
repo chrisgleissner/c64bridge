@@ -26,8 +26,8 @@ export type InfoResponse = ErrorList & {
   /** @example "122" */
   fpga_version: string;
   /**
-   * Present on Ultimate 64-class firmware builds.
-   * @example "1.4B"
+   * Present on Ultimate 64-class firmware builds; formatted as 1.%02x (lower-case hex).
+   * @example "1.50"
    */
   core_version?: string;
   hostname: string;
@@ -366,11 +366,17 @@ export class HttpClient<SecurityDataType = unknown> {
  * include the `X-Password` header. If no network password is configured, the
  * same endpoints are available without the header.
  *
- * Known differences from master 8094c166: `machine:heap` and the stream
- * `palette` parameter are missing. A call the product cannot perform answers
+ * A call the product cannot perform answers
  * 501 (`machine:poweroff` and `machine:input` on U2-family cartridges,
  * `machine:measure` without a bus-measure unit). The C64 Ultimate runs closed
  * firmware; `doc/c64u/c64-rest-api.md` states what was measured on it.
+ *
+ * The response lists are not complete. They include the statuses that the
+ * C64 Ultimate 1.2.1 and the Ultimate 64 build ea0ec543 returned for the
+ * recorded requests to the paths listed here, for example 404 for an
+ * unknown configuration category and 400 for an invalid drive, but not every
+ * error that the firmware source can return. `doc/c64u/c64-rest-api.md`
+ * lists the measured error statuses and texts.
  */
 export class Api<SecurityDataType extends unknown> {
   http: HttpClient<SecurityDataType>;
@@ -935,6 +941,32 @@ export class Api<SecurityDataType extends unknown> {
      * No description
      *
      * @tags Machine
+     * @name GetHeapStatistics
+     * @summary Read firmware heap statistics.
+     * @request GET:/v1/machine:heap
+     * @secure
+     */
+    getHeapStatistics: (heap: string, params: RequestParams = {}) =>
+      this.http.request<
+        {
+          free?: number;
+          min_ever_free?: number;
+          total?: number;
+          errors?: string[];
+        },
+        ErrorList
+      >({
+        path: `/v1/machine${heap}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Machine
      * @name ResetMachine
      * @summary Reset the C64.
      * @request PUT:/v1/machine:reset
@@ -1153,7 +1185,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Machine
      * @name ReadDebugRegister
-     * @summary Read the Ultimate 64 debug register.
+     * @summary Read the debug register ($D7FF) of the U64 family and the C64 Ultimate.
      * @request GET:/v1/machine:debugreg
      * @secure
      */
@@ -1170,7 +1202,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Machine
      * @name WriteDebugRegister
-     * @summary Write the Ultimate 64 debug register.
+     * @summary Write the debug register ($D7FF) of the U64 family and the C64 Ultimate.
      * @request PUT:/v1/machine:debugreg
      * @secure
      */
@@ -1500,6 +1532,8 @@ export class Api<SecurityDataType extends unknown> {
       query: {
         /** Destination IPv4 address, host name or multicast group, optionally with :port (default 11000 video, 11001 audio, 11002 debug). */
         ip: string;
+        /** Ultimate 64 master builds only; C64 Ultimate 1.2.1 answers 400. Valid for video streams only. */
+        palette?: 0 | 1;
       },
       params: RequestParams = {},
     ) =>
