@@ -13,3 +13,10 @@ test('sampler counters decode little-endian including 65536 hits', () => {
 test('sampler programs assemble for both documented odd registers', async () => {
   for (const address of [0xdf21, 0xdf23]) assert.ok((await assemble(trialProgram(address))).prg.length > 2);
 });
+
+test('the SMP-010 rate interval is the 99.9 % Poisson interval and holds the reported counts', async () => {
+  const { poissonInterval, RATE_INTERVAL } = await import('../scripts/hil/knowledge/cases/sampler-open-bus.mjs');
+  assert.deepEqual(poissonInterval(2, 0.1), [0, 5]);
+  assert.deepEqual(RATE_INTERVAL, [24, 67]);
+  for (const n of [34, 43, 37, 58, 37, 36]) assert.ok(n >= RATE_INTERVAL[0] && n <= RATE_INTERVAL[1]);
+});

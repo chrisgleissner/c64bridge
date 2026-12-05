@@ -6,6 +6,25 @@ export function decodeTrial(raw) {
   return { hits: raw[0] + 256 * raw[1] + 65536 * raw[2], adjacent: raw[3] + 256 * raw[4] + 65536 * raw[5] };
 }
 
+/**
+ * Smallest [lo, hi] with P(X < lo) <= alpha/2 and P(X > hi) <= alpha/2 for X ~ Poisson(mean): the counts a run can
+ * give at the stated rate without being rejected at level alpha.
+ */
+export function poissonInterval(mean, alpha) {
+  let p = Math.exp(-mean), cdf = 0, lo = null;
+  for (let k = 0; ; k++) {
+    if (k > 0) p *= mean / k;
+    cdf += p;
+    if (lo === null && cdf > alpha / 2) lo = k;
+    if (1 - cdf <= alpha / 2) return [lo, k];
+  }
+}
+
+// SMP-010: "about 1 read in 1,500"; 65,536 reads per run. Per run, counts outside the 99.9 % Poisson interval of that
+// rate reject it (the reporter's six counts, 34 to 58, lie inside: 24 to 67).
+export const STATED_RATE = 1 / 1500;
+export const RATE_INTERVAL = poissonInterval(65536 * STATED_RATE, 0.001);
+
 export function trialProgram(address) {
   return `${BASIC_STUB}
 start: sei
@@ -90,8 +109,9 @@ export default {
     ctx.observe('trials', trials);
     const off = Object.values(trials.Disabled).flat(), on = Object.values(trials.Enabled).flat();
     ctx.check('mapping off: both $10 and other values occur', off.every(r => r.hits > 0 && r.hits < 65536), JSON.stringify(off), 'SMP-009');
-    // 10..100 hits bounds a random rate near 1/1500 conservatively for 65536 samples; VIC bus timing can change it.
-    ctx.check('mapping off: occasional $10 with no consecutive hits', off.every(r => r.hits >= 10 && r.hits <= 100 && r.adjacent === 0), JSON.stringify(off), 'SMP-010');
+    const [lo, hi] = RATE_INTERVAL;
+    ctx.expect('mapping off', `per run ${lo}..${hi} hits (Poisson 99.9 % at 1 in 1,500), never two in a row`);
+    ctx.check('mapping off: about 1 read in 1,500 is $10, never twice in a row', off.every(r => r.hits >= lo && r.hits <= hi && r.adjacent === 0), JSON.stringify(off), 'SMP-010');
     ctx.check('mapping on: all 65536 reads are $10', on.every(r => r.hits === 65536 && r.adjacent === 65535), JSON.stringify(on), 'SMP-010');
   },
 };
