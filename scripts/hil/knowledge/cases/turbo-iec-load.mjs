@@ -2,6 +2,7 @@
 // "Fastloaders under turbo", data/gamedev/genres.md, genres-world.md; ULT-059), on the Ultimate 64 in "U64 Turbo Registers" mode.
 // An empty D64 is created in a scratch folder on /Temp and mounted in drive A (1541, bus 8). One program, started by run_prg:
 //  1. waits 5.5 s on CIA 2 (the 1 MHz hold after the start, ULT-060), fills $4000-$43FF with a pattern and SAVEs it as TEST;
+//  (the first timed loop after a $D031 write is discarded: the speed takes effect a few ms after the write, ULT-060; the second is kept)
 //  2. at the speeds the served text names for LOAD (and at 1 MHz as the control): writes the speed index to $D031, times a fixed-cycle
 //     loop with CIA 2 (phi2 ticks, independent of the CPU speed), clears the buffer, LOADs TEST with the KERNAL and compares
 //     the buffer with the pattern.
@@ -39,6 +40,8 @@ export function loadProgram(speedIdx) {
   const blocks = speedIdx.map((idx, k) => `
  lda #${idx}
  sta $d031
+ lda #<($c108+${16 * k})
+ jsr measure
  lda #<($c108+${16 * k})
  jsr measure
  jsr clear
@@ -181,7 +184,8 @@ doload: lda #4
  jsr $ffd5
  rts
 ; fixed-cycle loop timed by CIA 2 timers A and B chained (32 bits), big-endian result at $C0xx (A = low byte of the address)
-measure: sta $fb
+measure: sei
+ sta $fb
  lda #$c1
  sta $fc
  lda $d011
@@ -197,13 +201,17 @@ measure: sta $fb
  sta $dd07
  lda #$51
  sta $dd0f
- ldx #1
+ lda #1
+ sta $fd
+ ldx #0
  ldy #0
  lda #$11
  sta $dd0e
 m1: dey
  bne m1
  dex
+ bne m1
+ dec $fd
  bne m1
  lda #0
  sta $dd0e
@@ -223,6 +231,7 @@ m1: dey
  lda $d011
  ora #$10
  sta $d011
+ cli
  rts
 `;
 }
