@@ -89,12 +89,52 @@ export function relSpread(p) {
  * repetitions lies within their range, and the rate also has an offset per run. The three repetitions of one run agree
  * within 0.3 percent, but the same device and firmware gave 3.57 on 2026-11-13 and 3.54-3.55 on 2026-12-05 (fetch,
  * index 15, bit 7 set), and 4.44-4.52 against 4.53 (stash, index 9): runs differ by up to 0.6 percent. One percent of
- * the rate plus one printed unit (0.01) covers that; the findings of the text (one decimal, 2 to 6 percent) are coarser.
+ * the rate plus one printed unit (0.01) covers that; the findings of the text (one decimal, up to 8.6 percent) are coarser.
  */
 export function reuAgrees(served, rates) {
   const m = median(rates);
   return Math.abs(served - m) <= Math.max(Math.max(...rates) - Math.min(...rates), 0.01 * m) + 0.01;
 }
+/**
+ * C64U REU rates (B/us) against a new run, from the transfer times of the repetitions (ticks of PHI2 = 1 us).
+ * Mechanism (C64U 31687dbd, 2026-12-10; 12 starts of reu-regs-badbit80 at indices 5, 9 and 15, 6 starts of reu-regs-all and 2
+ * full benchmark runs; 3 repetitions each): the rate is 16384 B divided by the slope t(32 KB) - t(16 KB). A transfer
+ * takes a floor time plus an excursion that only adds time (stalls on the stash path, 0 to 194 ticks; fetch 0 to 124 ticks:
+ * the largest excess over the floor of the same index among the 384 transfers of each size and kind on a blanked screen).
+ * A median slope therefore lies within +-E of the stall-free slope, and the floor slope (minimum of the repetitions of
+ * each transfer) is the stable statistic of a new run, so the served slope agrees when |served - floor| <= E. E = 200 ticks
+ * (stash) and 130 ticks (fetch), plus one printed unit of the rate. Run-level basis: the check fails only when a
+ * transfer is delayed by more than E, a larger excursion than any of the 384 + 384 observed, or when the floor itself
+ * moves; differences between the median of one run and the floor of another were -4.9 to +6.9 percent (stash) and -1.1 to
+ * +1.7 percent (fetch) of the slope over 56 pairs of runs and 16 indices, against E/slope of 9 percent and 3 percent at
+ * index 5 (smaller at the other indices).
+ * A screen-on rate also depends on the phase of the badlines at the start raster of each repetition (16 KB stash at 4 MHz:
+ * 4102 and 4471 ticks in repetitions with different start rasters, the same in every run), so only an envelope is
+ * checked for it (c64uReuOnAgrees).
+ */
+export const C64U_REU_EXCESS_TICKS = { stash: 200, fetch: 130 };
+const REU_BYTES = 16384;
+const slopeOf = (served) => (REU_BYTES * PHI2_MHZ) / served;
+/** Floor slope (ticks) of a point list (the repetitions of one index and condition) for "stash" or "fetch". */
+export function reuFloorSlope(points, kind) {
+  return Math.min(...points.map((p) => p.ticks[`${kind} 32K`])) - Math.min(...points.map((p) => p.ticks[`${kind} 16K`]));
+}
+/** A served blank-screen rate (B/us, `unit` = printed unit) agrees with the floor slope of the repetitions. */
+export function c64uReuAgrees(served, points, kind, unit = 0.01) {
+  const floor = reuFloorSlope(points, kind), e = C64U_REU_EXCESS_TICKS[kind];
+  return served >= slopeOf(floor + e) - unit && served <= slopeOf(Math.max(floor - e, 1)) + unit;
+}
+/**
+ * A served screen-on rate against the served blank-screen rate of the same row: at most the badline share lower plus the
+ * stall excursions of both medians and the phase swing of the start rasters (400 ticks of one transfer, 370 seen at 4 MHz),
+ * and not higher than the blank rate plus the stall excursions.
+ */
+export function c64uReuOnAgrees(servedOn, servedBlank, kind) {
+  const e = C64U_REU_EXCESS_TICKS[kind], blank = slopeOf(servedBlank), on = slopeOf(servedOn);
+  return on >= blank - 2 * e - 0.01 * blank && on <= blank / (1 - BADLINE_SHARE) + 2 * e + 400;
+}
+/** One bad line of 43.2 cycles in every 8 lines of 63 (the same limit as ULT-159 for the U64). */
+export const BADLINE_SHARE = 0.086;
 const near = (served, measured, rel, unit) => Math.abs(served - measured) <= Math.abs(measured) * rel + unit;
 
 /** Rows of the markdown table that follows `heading` (a line starting with it) in `text`, as arrays of cells. */
@@ -110,6 +150,97 @@ export function tableAfter(text, heading) {
 
 /** The Ultimate 64 section of results/summary.md (its tables, ULT-161 to ULT-164). */
 export const u64Section = (text) => text.slice(text.indexOf("## Ultimate 64"), text.indexOf("## C64U"));
+
+/**
+ * ULT-157: the frame-length records (header.frameTicks, three per run) of every run except the reset-window run, against
+ * the served statement ("read 19657 ticks as the median of the three records ... single records of 19650"). Every record is
+ * the median value or the single lower value, so a run holds at most one lower record. The statement says that single
+ * records occur in some runs: the benchmark must show at least one. Over the 13 runs of a benchmark run (39 records) the
+ * lower value was seen in 5 to 9 runs on 2026-12-05 and in 5 runs on 2026-11-13, about one record in five; a run without
+ * any lower record has the probability 0.8^39, below 0.001.
+ */
+export function frameRecordFailures(res, summary) {
+  const f = [];
+  const med = /read (\d+) ticks\s+as the median of the three records/.exec(summary)?.[1];
+  const low = /single records of (\d+) occur/.exec(summary)?.[1];
+  if (!med || !low) return ["served frame record values missing"];
+  const runs = Object.entries(res.runs).filter(([k]) => k !== "window");
+  let lowRecords = 0;
+  for (const [k, r] of runs) {
+    const t = r.header.frameTicks;
+    if (t.length !== 3 || t.some((x) => x !== Number(med) && x !== Number(low))) f.push(`${k}: records ${t.join(", ")}, served ${med} or ${low}`);
+    if (r.frameTicksMedian !== Number(med)) f.push(`${k}: median ${r.frameTicksMedian}, served ${med}`);
+    lowRecords += t.filter((x) => x === Number(low)).length;
+  }
+  if (runs.length < 10) f.push(`${runs.length} runs with records`);
+  if (lowRecords === 0) f.push(`no record of ${low} in ${runs.length} runs`);
+  return f;
+}
+
+/**
+ * ULT-160 (summary.md "Flagged points"): in the Manual and TurboEnable Bit runs above 1 MHz the first point (screen on,
+ * RAM load) carries the interference flag, its repetition 1 is several times as long as repetitions 2 and 3, and its median
+ * equals the registers-mode value of the same speed; the cpu-regs-all runs have no flag and spreads below the served
+ * percentage. Tolerances: repetitions 2 and 3 of the flagged point agree within 0.3 percent (the largest spread of an
+ * unflagged point of the same runs is 0.26 percent on 2026-12-05); the served repetition 1 (about 2.5 million ticks) within
+ * 0.1 million (it ended 2.55 s after the program start in all runs of 2026-12-05 and 2026-11-13: 2.536 to 2.551 million at
+ * 12 MHz).
+ */
+export function flaggedPointFailures(res, summary, device = "U64") {
+  const f = [];
+  const e = new RegExp(`${device} manual (\\d+) MHz: repetition 1 about (\\d\\.\\d) million ticks, repetitions 2 and 3 ([\\d,]+) ticks each`).exec(summary);
+  const lim = /spreads \(below (\d\.\d) percent\)/.exec(summary);
+  if (!e || !lim) return ["served flagged-point values missing"];
+  const servedMhz = Number(e[1]), rep1 = Number(e[2]) * 1e6, later = Number(e[3].replace(/,/g, ""));
+  const first = (r) => r?.points.find((p) => p.idx === 0 && p.cond === "screen on" && p.load === "RAM lda");
+  const regs = res.runs["cpu-regs-all"];
+  const at = (idx) => regs?.points.find((p) => p.idx === idx && p.cond === "screen on" && p.load === "RAM lda");
+  // The middle and top speeds of the Manual and TurboEnable Bit runs: 12 and 48 MHz on the U64, 14 and 64 MHz on the C64U.
+  const speeds = device === "U64" ? [[12, 8], [48, 15]] : [[14, 8], [64, 15]];
+  for (const [tag, mhz, idx] of ["manual", "enablebit"].flatMap((t) => speeds.map(([m, i]) => [t, m, i]))) {
+    const k = `cpu-${tag}-${mhz}MHz`, p = first(res.runs[k]);
+    if (!p) { f.push(`${k} missing`); continue; }
+    const flagged = res.runs[k].points.filter((q) => q.interference);
+    if (flagged.length !== 1 || flagged[0] !== p) f.push(`${k}: ${flagged.length} flagged points, the first one ${p.interference ? "is" : "is not"} flagged`);
+    const [a, b, c] = p.ticks;
+    if (!(a > 5 * Math.max(b, c))) f.push(`${k}: repetition 1 ${a} against ${b}, ${c}`);
+    if (Math.abs(b - c) > 0.003 * Math.min(b, c)) f.push(`${k}: repetitions 2 and 3 ${b}, ${c}`);
+    const r = at(idx);
+    if (!r || !near(p.multiple, r.multiple, relSpread(p) + relSpread(r), 0.0001)) f.push(`${k}: multiple ${p.multiple} against registers mode ${r?.multiple}`);
+    if (mhz === servedMhz && tag === "manual") {
+      if (Math.abs(a - rep1) > 1e5) f.push(`${k}: repetition 1 ${a}, served about ${rep1}`);
+      if (Math.abs(median([b, c]) - later) > 0.003 * later) f.push(`${k}: repetitions 2 and 3 ${b}, ${c}, served ${later}`);
+    }
+  }
+  for (const tag of ["manual", "enablebit"]) {
+    const k = `cpu-${tag}-1MHz`;
+    if (!res.runs[k]) f.push(`${k} missing`);
+    else if (res.runs[k].points.some((q) => q.interference)) f.push(`${k}: flagged points at 1 MHz`);
+  }
+  if (!regs) return [...f, "cpu-regs-all missing"];
+  const bad = regs.points.filter((p) => p.interference || p.spreadPct >= Number(lim[1]));
+  if (bad.length) f.push(`cpu-regs-all: ${bad.length} points flagged or with a spread of ${lim[1]} percent or more, for example idx ${bad[0].idx} ${bad[0].cond} ${bad[0].load} ${bad[0].spreadPct}`);
+  return f;
+}
+
+/**
+ * ULT-164 and ULT-164b: the reset-window run against the served "Attempts" line of the device's section (sec).
+ * The stamps are CIA wall-clock readings since the program start. The request time follows from the 1 MHz attempts before
+ * the first fast one and is served to 1 ms. The end of the fast probe also depends on how long the core took to switch
+ * after the write, which no source specifies, so it is served to 10 ms.
+ */
+export function windowFailures(win, sec, { requestToleranceMs = 1, endToleranceMs, timesObserved = false } = {}) {
+  const m = /Attempts: (\d+); first attempt (?:that ran|whose probe ran entirely) faster than 1 MHz: (\d+), its probe ended ([\d.]+) s after program start \(the request was written at ([\d.]+) ms\)/.exec(sec);
+  const fast = win.points.find((p) => p.fast);
+  const before = win.points[win.points.indexOf(fast) - 1];
+  if (!m || !fast) return [`served ${m?.[0]}, measured first fast ${fast?.attempt}`];
+  const f = [];
+  if (Number(m[1]) !== win.header.attempts || Number(m[2]) !== fast.attempt) f.push(`attempts ${win.header.attempts}, first fast ${fast.attempt}; served ${m[1]}, ${m[2]}`);
+  if (timesObserved) return f;
+  const endOk = endToleranceMs === undefined ? (fast.sinceStartMs / 1000).toFixed(2) === m[3] : Math.abs(fast.sinceStartMs - Number(m[3]) * 1000) <= endToleranceMs;
+  if (Math.abs(Number(m[4]) - before.sinceStartMs) > requestToleranceMs || !endOk) f.push(`stamps ${fast.sinceStartMs} and ${before.sinceStartMs} ms; served ${m[3]} s and ${m[4]} ms`);
+  return f;
+}
 
 /**
  * Failures per assertion ID for a result in the format of data/ultimate/bench/results/*.json, against the Ultimate 64
@@ -187,8 +318,8 @@ export function turboBenchFailures(res, summary) {
   }
   if (r1(Math.max(...IDX.map((i) => mult(i, "screen blank", "CIA lda $DC05")))) !== 8.8) fail("ULT-057", "CIA maximum is not 8.8");
 
-  // ULT-157 (frame records: median 19,657 in every run, single 19,650 records in 5 of 13 runs) is not checked: the count
-  // of runs with a 19,650 record is not reproducible (9 of 13 on 2026-12-05), and the statement also holds the C64U count.
+  for (const m of frameRecordFailures(res, summary)) fail("ULT-157", m);
+  for (const m of flaggedPointFailures(res, summary)) fail("ULT-160", m);
 
   // ULT-159: REU findings for the U64 (B/us at the paragraph's precision, one decimal; ratios as printed).
   const reuMed = (idx, cond, key) => median(reu.points.filter((p) => p.idx === idx && p.cond === cond).map((p) => p[key])) * PHI2_MHZ;
@@ -206,7 +337,14 @@ export function turboBenchFailures(res, summary) {
   for (const idx of IDX) for (const key of ["stashBperTick", "fetchBperTick"]) {
     // The table prints two decimals; the percentages come from those printed values.
     const b = +reuMed(idx, "screen blank", key).toFixed(2), o = +reuMed(idx, "screen on", key).toFixed(2);
-    if (!inRange(Math.round(pct(b, o)), 2, 6)) fail("ULT-159", `index ${idx} ${key}: screen on ${o} against ${b} B/us`);
+    // The REU loss with the screen on depends on where the transfer lies against the bad lines (the three repetitions of one point
+    // differ by up to 6 percent, so the median differs between runs: index 13 fetch 4 percent in five runs, 7 percent on 2026-12-10).
+    // The limit follows from the mechanism: a bad line costs `perBad` cycles (the 1 MHz loss of the run divided by its 25 bad lines)
+    // and comes once in 8 lines of 63 cycles, so a transfer inside the bad line band loses at most perBad / 504 of its ticks (8.6
+    // percent with 43.2 cycles). A transfer that lies outside the band loses nothing, so the lower limit is 0. The tolerance of 0.5 percent on both
+    // limits is the rounding of the printed rates (two decimals of 3 to 5 B/us).
+    const worst = (100 * (loss.badlines / 25)) / (8 * 63);
+    if (!(pct(b, o) >= -0.5 && pct(b, o) <= worst + 0.5)) fail("ULT-159", `index ${idx} ${key}: screen on ${o} against ${b} B/us (limit ${worst.toFixed(1)} percent)`);
   }
 
   // ULT-161 to ULT-164: the Ultimate 64 tables of results/summary.md.
@@ -265,17 +403,7 @@ export function turboBenchFailures(res, summary) {
       }
     }
   }
-  const m = /Attempts: (\d+); first attempt that ran faster than 1 MHz: (\d+), its probe ended ([\d.]+) s after program start \(the request was written at ([\d.]+) ms\)/.exec(sec);
-  const fast = win.points.find((p) => p.fast);
-  const before = win.points[win.points.indexOf(fast) - 1];
-  if (!m || !fast) fail("ULT-164", `served ${m?.[0]}, measured first fast ${fast?.attempt}`);
-  else {
-    // The stamps are CIA wall-clock readings since the program start. The request time follows from the 1 MHz attempts
-    // before it and is served to 1 ms. The end of the fast probe also depends on how long the core took to switch after
-    // the write, which no source specifies (3 ms on 2026-11-13, 7 ms on 2026-12-05), so it is served to 10 ms (2.55 s).
-    if (Number(m[1]) !== win.header.attempts || Number(m[2]) !== fast.attempt) fail("ULT-164", `attempts ${win.header.attempts}, first fast ${fast.attempt}; served ${m[1]}, ${m[2]}`);
-    if (Math.abs(Number(m[4]) - before.sinceStartMs) > 1 || (fast.sinceStartMs / 1000).toFixed(2) !== m[3]) fail("ULT-164", `stamps ${fast.sinceStartMs} and ${before.sinceStartMs} ms; served ${m[3]} s and ${m[4]} ms`);
-  }
+  for (const m of windowFailures(win, sec)) fail("ULT-164", m);
   return f;
 }
 
@@ -310,13 +438,17 @@ export function c64uBenchFailures(res, summary) {
   for (const row of reuRows) {
     const idx = Number(row[0]);
     const pts = (cond) => reu.points.filter((p) => p.idx === idx && p.cond === cond);
-    [["screen blank", "stashBperTick"], ["screen blank", "fetchBperTick"], ["screen on", "stashBperTick"], ["screen on", "fetchBperTick"]].forEach(([cond, key], k) => {
-      const v = pts(cond).map((p) => p[key] * PHI2_MHZ);
-      if (!v.length || !reuAgrees(Number(row[2 + k]), v)) f["ULT-162b"].push(`index ${idx} ${cond} ${key}: served ${row[2 + k]}, measured ${v.join(" ")}`);
+    [["screen blank", "stash", 2], ["screen blank", "fetch", 3]].forEach(([cond, kind, col]) => {
+      const v = pts(cond);
+      if (!v.length || !c64uReuAgrees(Number(row[col]), v, kind)) f["ULT-162b"].push(`index ${idx} ${cond} ${kind}: served ${row[col]}, floor slope ${v.length ? reuFloorSlope(v, kind) : "none"} ticks`);
+    });
+    [["stash", 4, 2], ["fetch", 5, 3]].forEach(([kind, col, blankCol]) => {
+      if (!c64uReuOnAgrees(Number(row[col]), Number(row[blankCol]), kind)) f["ULT-162b"].push(`index ${idx} screen on ${kind}: served ${row[col]} against blank ${row[blankCol]}`);
     });
     for (const [k, key] of [[6, "stash 1B"], [7, "fetch 1B"]]) {
       const v = pts("screen blank").map((p) => p.ticks[key]);
-      if (!v.length || Number(row[k]) < Math.min(...v) || Number(row[k]) > Math.max(...v)) f["ULT-162b"].push(`index ${idx} ${key}: served ${row[k]}, measured ${v.join(" ")}`);
+      // +-1 tick: the CIA timer resolution (the repetitions of one run are equal; the table of another build of the same version shows 5 where 31687dbd gives 4 at index 5 fetch).
+      if (!v.length || Number(row[k]) < Math.min(...v) - 1 || Number(row[k]) > Math.max(...v) + 1) f["ULT-162b"].push(`index ${idx} ${key}: served ${row[k]}, measured ${v.join(" ")}`);
     }
   }
   return f;
@@ -415,27 +547,33 @@ export function c64uFindingFailures(res, hardware, summary) {
   if (!reuText || !reu) f["ULT-159b"].push("missing REU findings or run");
   else {
     const med = (idx, key) => median(reu.points.filter((p) => p.idx === idx && p.cond === "screen blank").map((p) => p[key])) * PHI2_MHZ;
-    for (const [i, key] of [[1, "stashBperTick"], [2, "fetchBperTick"]]) {
-      const maximum = Math.max(...Array.from({ length: 16 }, (_, idx) => med(idx, key)));
-      if (r1(maximum) !== Number(reuText[i])) f["ULT-159b"].push(`${key}: served ${reuText[i]}, measured ${maximum}`);
+    const at = (idx, cond) => reu.points.filter((p) => p.idx === idx && p.cond === cond);
+    // "Reaches": the index with the largest floor rate (the stable statistic, see c64uReuAgrees) agrees with the served rate.
+    for (const [i, kind] of [[1, "stash"], [2, "fetch"]]) {
+      const best = Array.from({ length: 16 }, (_, idx) => idx).reduce((a, idx) => (reuFloorSlope(at(idx, "screen blank"), kind) < reuFloorSlope(at(a, "screen blank"), kind) ? idx : a), 0);
+      if (!c64uReuAgrees(Number(reuText[i]), at(best, "screen blank"), kind, 0.05)) f["ULT-159b"].push(`${kind}: served ${reuText[i]}, index ${best} floor slope ${reuFloorSlope(at(best, "screen blank"), kind)} ticks`);
     }
     const idxFor = (mhz) => cpu.points.find((p) => p.mhz === mhz)?.idx;
     const low = /At (\d+), (\d+) and (\d+) MHz it is (\d+), (\d+) and (\d+) bytes per PHI2/.exec(summary);
-    const losses = /on the C64U by (\d+) to (\d+) percent up to (\d+) MHz and, from (\d+) MHz up, by (\d+) to (\d+) percent for the stash and (\d+) to (\d+) percent\s+for the fetch/.exec(summary);
-    if (!low || !losses) f["ULT-159b"].push("missing REU speed and screen-loss findings");
+    const share = /on both devices by up to ([\d.]+) percent \(one bad line/.exec(summary);
+    if (!low || !share) f["ULT-159b"].push("missing REU speed and screen-loss findings");
     else {
       for (let j = 1; j <= 3; j++) for (const key of ["stashBperTick", "fetchBperTick"]) {
         const i = idxFor(Number(low[j]));
         // One twentieth of a byte per tick covers the printed whole-number rates, as in the U64 check.
         if (i === undefined || Math.abs(med(i, key) / PHI2_MHZ - Number(low[j + 3])) > 0.05) f["ULT-159b"].push(`${low[j]} MHz ${key}: ${med(i, key) / PHI2_MHZ}`);
       }
-      for (let i = 0; i < 16; i++) for (const key of ["stashBperTick", "fetchBperTick"]) {
-        const mhz = cpu.points.find((p) => p.idx === i)?.mhz;
-        const b = +med(i, key).toFixed(2);
-        const on = +((median(reu.points.filter((p) => p.idx === i && p.cond === "screen on").map((p) => p[key]))) * PHI2_MHZ).toFixed(2);
-        const pct = Math.round(100 * (b - on) / b);
-        const limits = mhz <= Number(losses[3]) ? losses.slice(1, 3) : mhz >= Number(losses[4]) ? (key === "stashBperTick" ? losses.slice(5, 7) : losses.slice(7, 9)) : null;
-        if (limits && !(pct >= Number(limits[0]) && pct <= Number(limits[1]))) f["ULT-159b"].push(`${mhz} MHz ${key}: screen loss ${pct}%`);
+      // The screen-on loss is at most the badline share of the DMA window (served: one bad line of 43.2 cycles in 8 lines
+      // of 63 = 8.6 percent). It is measured between floor slopes, which stalls only lengthen: a stalled on-screen floor
+      // raises the loss by at most E/slope, so the limit of an index is the share plus E (stash 200, fetch 130 ticks) as a
+      // fraction of its on-screen floor slope. Across 8 runs the largest floor loss was 7.8 percent (indices 0 and 1, at
+      // 1 and 2 MHz); the limit never fails for noise alone
+      // unless a transfer is delayed by more than E.
+      for (let i = 0; i < 16; i++) for (const kind of ["stash", "fetch"]) {
+        const onSlope = reuFloorSlope(at(i, "screen on"), kind), blankSlope = reuFloorSlope(at(i, "screen blank"), kind);
+        const lossPct = (100 * (onSlope - blankSlope)) / onSlope;
+        const limit = Number(share[1]) + (100 * C64U_REU_EXCESS_TICKS[kind]) / onSlope;
+        if (lossPct > limit) f["ULT-159b"].push(`index ${i} ${kind}: floor loss ${lossPct.toFixed(1)}%, limit ${limit.toFixed(1)}%`);
       }
     }
     for (const mhz of reuText.slice(3, 5).map(Number)) {
@@ -468,14 +606,83 @@ export function c64uOtherFailures(res, summary) {
     } else {
       const idx = Number(row[1]);
       const [s, fch] = row[5].split("/").map((x) => Number(x.trim()));
-      for (const [served, key] of [[s, "stashBperTick"], [fch, "fetchBperTick"]]) {
-        const v = r.points.filter((p) => p.idx === idx && p.cond === "screen blank").map((p) => p[key] * PHI2_MHZ);
-        if (!v.length || !reuAgrees(served, v)) fail("ULT-163b", `${row[0]} index ${idx} ${key}: served ${served}, measured ${v.map((x) => x.toFixed(2)).join(" ")}`);
+      for (const [served, kind] of [[s, "stash"], [fch, "fetch"]]) {
+        const v = r.points.filter((p) => p.idx === idx && p.cond === "screen blank");
+        if (!v.length || !c64uReuAgrees(served, v, kind)) fail("ULT-163b", `${row[0]} index ${idx} ${kind}: served ${served}, floor slope ${v.length ? reuFloorSlope(v, kind) : "none"} ticks`);
       }
     }
   }
   if (!otherRows.length) fail("ULT-163b", "missing other runs table");
   return f;
+}
+/**
+ * C64U reset window on build 31687dbd. Each attempt of the window program is a 1 MHz probe loop of 6 x 256 x 53 = 81,408
+ * cycles (turbo-window.asm, var_ram), timed by CIA 2 in ticks of PHI2. Two mechanisms bound the probe lengths:
+ *  - The VIC steals at most 43.2 cycles from a bad line, and a bad line comes at most every 8 lines of 63 cycles, so a probe
+ *    that ran at 1 MHz lasts at most 81,408 / (1 - 43.2 / 504) = 89,040 ticks, and at least the 81,408 cycles of the loop.
+ *    The probes seen lasted 85,762 to 86,450 ticks (25 bad lines per frame, about 109 bad lines per probe).
+ *  - At 64 MHz the same work takes 81,408 / 63 = 1,292 ticks, plus the bad lines inside it, so a fully fast probe lasts
+ *    1,292 ticks or more (1,294, 1,380, 1,423, ... seen: steps of one bad line, about 43 ticks). A probe in which the
+ *    switch comes late lasts longer; the decoder calls a probe fast when it lasted less than 65,536 ticks (CIA 2 timer A
+ *    did not underflow), so that is the largest fast probe. The delays seen were 0 to 25 ms in five starts of one run (0.5
+ *    ms at most in 33 earlier starts); no source says what sets them, so the check does not bound the delay below 66 ms.
+ * The text claims: attempts 1 to 28 ran at 1 MHz, and attempt 30 is the first whose probe ran entirely fast (under 65,536 ticks). Attempt 29 is not gated: the switch fell inside it in some starts (its probe is then
+ * shorter, down to 81,411 ticks), so its length depends on when the switch came. The times of the request and the end of
+ * the fast probe are observations of the cited run (written to the ledger), not gated values: they follow the start of the
+ * program and the switch time, which no source specifies.
+ */
+export const C64U_WINDOW = { timesObserved: true, loopCycles: 81408, stallShare: 43.2 / 504, fastLimitTicks: 65535 };
+export function c64uWindowProbeBounds() {
+  const T = C64U_WINDOW;
+  const fully = T.loopCycles / 63;
+  return { slow: [T.loopCycles, T.loopCycles / (1 - T.stallShare)], fast: [fully, T.fastLimitTicks], fully };
+}
+/** ULT-060b: the C64U figures of the reset-window finding (summary.md bullet "After the reset done by `run_prg`", hardware.md). `starts` are decoded window runs. */
+export function c64uWindowFailures(starts, summary) {
+  const bullet = summary.split("\n").find((l) => l.includes("A:ULT-060 A:ULT-060b")) ?? "";
+  const num = (x) => Number(x.replace(/,/g, ""));
+  const m = /1 MHz probes ([\d,]+) to ([\d,]+) ticks.*?fast probe of attempt 30 lasted ([\d,]+) to ([\d,]+) ticks against ([\d,]+) when fully fast/.exec(bullet);
+  if (!m || !starts.length || starts.some((w) => !w.points.some((p) => p.fast))) return ["served C64U window figures missing"];
+  const f = [];
+  const B = c64uWindowProbeBounds();
+  const [slowLo, slowHi, fastLo, fastHi, full] = [m[1], m[2], m[3], m[4], m[5]].map(num);
+  if (!(slowLo >= B.slow[0] && slowHi <= B.slow[1] && fastLo >= B.fast[0] - 2 && fastHi <= B.fast[1] && Math.abs(full - B.fully) <= 1)) f.push(`served probes ${m[0]} outside the bounds ${JSON.stringify(B)}`);
+  starts.forEach((win, k) => {
+    const fast = win.points.find((p) => p.fast);
+    if (fast.attempt !== 30) f.push(`start ${k}: first fast attempt ${fast.attempt}`);
+    for (const p of win.points.filter((q) => q.attempt <= 28)) if (p.fast || p.probeTicks < B.slow[0] || p.probeTicks > B.slow[1]) f.push(`start ${k}: attempt ${p.attempt} lasted ${p.probeTicks} ticks, a 1 MHz probe lasts ${B.slow[0]} to ${Math.round(B.slow[1])}`);
+    const a29 = win.points.find((p) => p.attempt === 29);
+    if (!a29 || a29.fast || a29.probeTicks > B.slow[1]) f.push(`start ${k}: attempt 29 ${a29?.probeTicks}`);
+    // The two-cycle margin allows the few cycles of loop set-up that the 1,292 ticks of the loop alone do not contain.
+    if (fast.probeTicks < B.fast[0] - 2 || fast.probeTicks > B.fast[1]) f.push(`start ${k}: fast probe ${fast.probeTicks} ticks, expected ${Math.round(B.fast[0])} to ${B.fast[1]}`);
+  });
+  return f;
+}
+
+/** The figures of a C64U run that the served text quotes (written to the ledger row's observed object). */
+export function c64uObserved(res, starts) {
+  const r1p = (x) => Math.round(x * 100) / 100;
+  const reu = res.runs["reu-regs-all"], manual = res.runs["cpu-manual-64MHz"];
+  const at = (idx, cond) => reu.points.filter((p) => p.idx === idx && p.cond === cond);
+  const idxs = [...Array(16).keys()];
+  const medRate = (idx, key) => median(at(idx, "screen blank").map((p) => p[key])) * PHI2_MHZ;
+  const best = (kind) => idxs.reduce((a, i) => (reuFloorSlope(at(i, "screen blank"), kind) < reuFloorSlope(at(a, "screen blank"), kind) ? i : a), 0);
+  const loss = (kind) => Math.max(...idxs.map((i) => (100 * (reuFloorSlope(at(i, "screen on"), kind) - reuFloorSlope(at(i, "screen blank"), kind))) / reuFloorSlope(at(i, "screen on"), kind)));
+  const flagged = manual.points.find((p) => p.interference);
+  return {
+    windowStarts: starts.map((w) => {
+      const fast = w.points.find((p) => p.fast), before = w.points[w.points.indexOf(fast) - 1];
+      const slow = w.points.filter((p) => p.attempt <= 28).map((p) => p.probeTicks);
+      const a29 = w.points.find((p) => p.attempt === 29);
+      return { fastProbeTicks: fast.probeTicks, attempt29ProbeTicks: a29.probeTicks, requestMs: before.sinceStartMs, endMs: fast.sinceStartMs, slowProbeMin: Math.min(...slow), slowProbeMax: Math.max(...slow) };
+    }),
+    reuMaxMedianBperUs: { stash: r1p(Math.max(...idxs.map((i) => medRate(i, "stashBperTick")))), fetch: r1p(Math.max(...idxs.map((i) => medRate(i, "fetchBperTick")))) },
+    reuMaxFloorBperUs: { stash: r1p(REU_BYTES * PHI2_MHZ / reuFloorSlope(at(best("stash"), "screen blank"), "stash")), fetch: r1p(REU_BYTES * PHI2_MHZ / reuFloorSlope(at(best("fetch"), "screen blank"), "fetch")) },
+    reuMaxFloorLossPercent: { stash: r1p(loss("stash")), fetch: r1p(loss("fetch")) },
+    manual64FlaggedTicks: flagged?.ticks ?? null,
+    index5: { stashMedianBperUs: r1p(medRate(5, "stashBperTick")), fetch1BTicks: at(5, "screen blank").map((p) => p.ticks["fetch 1B"]) },
+    frameRecordsWith19650: Object.values(res.runs).filter((r) => r.header.frameTicks.includes(19650) && r.header.program !== 3).length,
+  };
 }
 export function c64uDefinitionFailures(res, summary) {
   const f = [];
@@ -494,13 +701,13 @@ export function c64uDefinitionFailures(res, summary) {
   for (const q of r.points) if (Math.abs(q.cyclesPerFrame - q.multiple * Number(frame[1])) > 2 || Math.abs(q.cyclesPerLine - q.cyclesPerFrame / Number(lines[1])) > 0.01) f.push(`index ${q.idx} ${q.cond} ${q.load}: ${q.cyclesPerFrame} / ${q.cyclesPerLine}`);
   return f;
 }
-export const C64U_IDS = ["ULT-053b", "ULT-161b", "ULT-162b", "ULT-009b", "GDEV-705", "ULT-055b", "ULT-057b", "ULT-159b", "ULT-163b", "ULT-158b"];
+export const C64U_IDS = ["ULT-053b", "ULT-161b", "ULT-162b", "ULT-009b", "GDEV-705", "ULT-055b", "ULT-057b", "ULT-159b", "ULT-163b", "ULT-158b", "ULT-157b", "ULT-160b", "ULT-164b", "ULT-060b"];
 
-export const IDS = ["ULT-055", "ULT-057", "ULT-158", "ULT-159", "ULT-161", "ULT-162", "ULT-163", "ULT-164", "GDEV-088", "GDEV-512", "GDEV-516", "GDEV-517", "GDEV-518"];
+export const IDS = ["ULT-055", "ULT-057", "ULT-157", "ULT-158", "ULT-160", "ULT-159", "ULT-161", "ULT-162", "ULT-163", "ULT-164", "GDEV-088", "GDEV-512", "GDEV-516", "GDEV-517", "GDEV-518"];
 
 export default {
   // A literal list: knowledge:check reads it from the file (the U64 and C64U ID lists above).
-  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-158", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518", "A:ULT-053b", "A:ULT-161b", "A:ULT-162b", "A:ULT-009b", "A:GDEV-705", "A:ULT-055b", "A:ULT-057b", "A:ULT-159b", "A:ULT-163b", "A:ULT-158b"],
+  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-157", "A:ULT-158", "A:ULT-160", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518", "A:ULT-053b", "A:ULT-161b", "A:ULT-162b", "A:ULT-009b", "A:GDEV-705", "A:ULT-055b", "A:ULT-057b", "A:ULT-159b", "A:ULT-163b", "A:ULT-158b", "A:ULT-157b", "A:ULT-160b", "A:ULT-164b", "A:ULT-060b"],
   targets: ["u64", "c64u"],
   needs: ["config:U64 Specific Settings"],
   description: "Full turbo benchmark (CPU, I/O, REU DMA, reset window, Turbo Control modes) timed by CIA 2",
@@ -520,7 +727,8 @@ export default {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "device-info.json"), JSON.stringify(ctx.info ?? {}, null, 1));
     const flags = {};
-    for (const run of fullSuite(speedLabels, badlineValues, badlineInfo?.current, ctx.target)) {
+    // One benchmark run: write the parameters, start the program, wait, read the result area and decode it (JSON text).
+    const execute = async (run, label, outDir) => {
       for (const [item, value] of Object.entries(run.cfg)) await ctx.configSet(U64, item, value);
       const src = applyParams(fs.readFileSync(ASM[run.prog], "utf8"), run.params);
       await ctx.writemem(0xc005, [0]);
@@ -530,12 +738,23 @@ export default {
       const waitMs = Math.round((estimateSeconds(run.prog, run.params) * 1.15 + 5) * 1000);
       await ctx.sleep(waitMs);
       let raw = await ctx.readmem(0xc000, 3840);
-      for (let tries = 0; raw[5] !== 0xa5 && tries < 6; tries++) { await ctx.sleep(20_000); raw = await ctx.readmem(0xc000, 3840); flags[run.label] = "read early"; }
-      if (raw.length !== 3840 || raw[5] !== 0xa5) throw new Error(`${run.label}: the benchmark did not finish`);
-      const bin = path.join(dir, `${run.label}.bin`);
+      for (let tries = 0; raw[5] !== 0xa5 && tries < 6; tries++) { await ctx.sleep(20_000); raw = await ctx.readmem(0xc000, 3840); flags[label] = "read early"; }
+      if (raw.length !== 3840 || raw[5] !== 0xa5) throw new Error(`${label}: the benchmark did not finish`);
+      const bin = path.join(outDir, `${label}.bin`);
       fs.writeFileSync(bin, raw);
-      const decoded = execFileSync(process.execPath, [DECODER, "--decode", bin, "--json", "--out", dir], { encoding: "utf8" });
-      fs.writeFileSync(path.join(dir, `${run.label}.json`), decoded);
+      const decoded = execFileSync(process.execPath, [DECODER, "--decode", bin, "--json", "--out", outDir], { encoding: "utf8" });
+      fs.writeFileSync(path.join(outDir, `${label}.json`), decoded);
+      return decoded;
+    };
+    const suite = fullSuite(speedLabels, badlineValues, badlineInfo?.current, ctx.target);
+    for (const run of suite) await execute(run, run.label, dir);
+    // C64U: four more starts of the reset-window run (the registry serves ranges over five starts; ULT-060b, ULT-164b).
+    const windowStarts = [];
+    if (ctx.target === "c64u") {
+      const extraDir = path.join(ctx.artifactDir, "window-starts");
+      fs.mkdirSync(extraDir, { recursive: true });
+      for (let k = 2; k <= 5; k++) windowStarts.push(JSON.parse(await execute(suite.find((r) => r.label === "window"), `window-${k}`, extraDir)));
+      ctx.observe("windowStarts", [windowStarts.length + 1]);
     }
     ctx.observe("earlyReads", flags);
     const resultsFile = path.join(ctx.artifactDir, "results.json");
@@ -550,7 +769,16 @@ export default {
     }
     if (ctx.target === "c64u") Object.assign(failures, c64uFindingFailures(res, fs.readFileSync(HARDWARE, "utf8"), fs.readFileSync(SUMMARY, "utf8")));
     if (ctx.target === "c64u") Object.assign(failures, c64uOtherFailures(res, fs.readFileSync(SUMMARY, "utf8")));
-    if (ctx.target === "c64u") failures["ULT-158b"] = c64uDefinitionFailures(res, fs.readFileSync(SUMMARY, "utf8"));
+    if (ctx.target === "c64u") {
+      const served = fs.readFileSync(SUMMARY, "utf8");
+      const c64uSection = served.slice(served.indexOf("## C64U"));
+      failures["ULT-158b"] = c64uDefinitionFailures(res, served);
+      failures["ULT-157b"] = frameRecordFailures(res, served);
+      failures["ULT-160b"] = flaggedPointFailures(res, served, "C64U");
+      failures["ULT-164b"] = windowFailures(res.runs.window, c64uSection, C64U_WINDOW);
+      failures["ULT-060b"] = c64uWindowFailures([res.runs.window, ...windowStarts], served);
+    }
+    if (ctx.target === "c64u") ctx.observe("c64uFigures", c64uObserved(res, [res.runs.window, ...windowStarts]));
     ctx.observe("failures", failures);
     for (const id of ctx.target === "c64u" ? C64U_IDS : IDS) ctx.check(`${id} matches the benchmark`, (failures[id] ?? ["no check"]).length === 0, (failures[id] ?? []).join("; "), id);
   },

@@ -175,7 +175,7 @@ test("C64U timing findings detect altered CPU, I/O and REU measurements", async 
   assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-055b"));
   point(res, "cpu-regs-all", 15, "screen blank", "VIC lda $D012").multiple = 30;
   assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-057b"));
-  for (const p of res.runs["reu-regs-all"].points.filter((p) => p.idx === 15 && p.cond === "screen blank")) p.fetchBperTick = 20;
+  for (const p of res.runs["reu-regs-all"].points.filter((p) => p.cond === "screen blank")) p.ticks["fetch 32K"] += 30000;
   assert.ok(failing(c64uFindingFailures(res, hardware, summary)).includes("ULT-159b"));
 });
 
@@ -236,4 +236,144 @@ test('C64U frame definition rejects a wrong measured frame and index zero multip
   assert.ok(c64uDefinitionFailures(altered, summary).some(s => s.includes('served index 0 multiple')));
   assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('frame-length records read 19657 ticks', 'frame-length records read 19000 ticks')), []);
   assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('index 0 is 1.0000', 'index 0 is 0.9000')), []);
+});
+
+// ---------------------------------------------------------------- ULT-157 and ULT-160 (frame records, flagged points)
+
+import { flaggedPointFailures, frameRecordFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+
+const u64Results = () => JSON.parse(fs.readFileSync(new URL("../data/ultimate/bench/results/ultimate-64-2026-11-13.json", import.meta.url), "utf8"));
+const summaryText = () => fs.readFileSync(new URL("../data/ultimate/bench/results/summary.md", import.meta.url), "utf8");
+
+test("[ULT-157 ULT-160] the committed Ultimate 64 benchmark satisfies the frame record and flagged point checks of the served text", () => {
+  assert.deepEqual(frameRecordFailures(u64Results(), summaryText()), []);
+  assert.deepEqual(flaggedPointFailures(u64Results(), summaryText()), []);
+});
+
+test("frameRecordFailures rejects a record other than the two served values, a wrong median and a benchmark without a lower record", () => {
+  let r = u64Results();
+  r.runs["cpu-off"].header.frameTicks = [19657, 19600, 19657];
+  assert.equal(frameRecordFailures(r, summaryText()).length, 1);
+  r = u64Results();
+  r.runs["cpu-off"].frameTicksMedian = 19656;
+  assert.equal(frameRecordFailures(r, summaryText()).length, 1);
+  r = u64Results();
+  for (const run of Object.values(r.runs)) run.header.frameTicks = run.header.frameTicks.map(() => 19657);
+  assert.match(frameRecordFailures(r, summaryText()).join(), /no record of 19650/);
+});
+
+test("flaggedPointFailures rejects a missing flag, a long repetition 2, a different median, a flag at 1 MHz and a flag in cpu-regs-all", () => {
+  const first = (r, k) => r.runs[k].points.find((p) => p.idx === 0 && p.cond === "screen on" && p.load === "RAM lda");
+  let r = u64Results();
+  first(r, "cpu-manual-12MHz").interference = 0;
+  assert.ok(flaggedPointFailures(r, summaryText()).length >= 1);
+  r = u64Results();
+  first(r, "cpu-enablebit-48MHz").ticks = [3000000, 2000000, 425101];
+  assert.ok(flaggedPointFailures(r, summaryText()).length >= 1);
+  r = u64Results();
+  first(r, "cpu-manual-48MHz").multiple *= 1.01;
+  assert.match(flaggedPointFailures(r, summaryText()).join(), /against registers mode/);
+  r = u64Results();
+  first(r, "cpu-manual-1MHz").interference = 1;
+  assert.match(flaggedPointFailures(r, summaryText()).join(), /flagged points at 1 MHz/);
+  r = u64Results();
+  r.runs["cpu-regs-all"].points[3].spreadPct = 0.41;
+  assert.match(flaggedPointFailures(r, summaryText()).join(), /cpu-regs-all/);
+  assert.match(flaggedPointFailures(u64Results(), summaryText().replace("2.5 million", "3.5 million")).join(), /repetition 1/);
+});
+
+// ---------------------------------------------------------------- C64U: ULT-157b, ULT-160b, ULT-164b, ULT-060b, REU tolerances
+
+import { BADLINE_SHARE, C64U_REU_EXCESS_TICKS, c64uReuAgrees, c64uReuOnAgrees, C64U_WINDOW, c64uWindowFailures, c64uWindowProbeBounds, reuFloorSlope, windowFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+
+const c64uResults = () => JSON.parse(fs.readFileSync(new URL("../data/ultimate/bench/results/c64u-2026-11-13.json", import.meta.url), "utf8"));
+const hardwareText = () => fs.readFileSync(new URL("../data/ultimate/hardware.md", import.meta.url), "utf8");
+// A reset-window run of build 31687dbd (attempts 1 to 28 at 1 MHz; attempt 29 ends at requestEnd; attempt 30 is the first fast one).
+const windowRun = (fastTicks = 1380, fastEnd = 2546.5, requestEnd = 2545.0, slow = 86000, outlier = slow) => ({
+  header: { attempts: 30, firstFast: 30 },
+  points: [...Array.from({ length: 28 }, (_, i) => ({ attempt: i + 1, probeTicks: i === 4 ? outlier : slow, sinceStartMs: 88 * (i + 1), fast: false })),
+    { attempt: 29, probeTicks: slow, sinceStartMs: requestEnd, fast: false }, { attempt: 30, probeTicks: fastTicks, sinceStartMs: fastEnd, fast: true }],
+});
+const c64uSection = () => { const t = summaryText(); return t.slice(t.indexOf("## C64U")); };
+
+test("[ULT-157b ULT-160b] the committed C64U benchmark satisfies the frame record and flagged point checks", () => {
+  assert.deepEqual(frameRecordFailures(c64uResults(), summaryText()), []);
+  assert.deepEqual(flaggedPointFailures(c64uResults(), summaryText(), "C64U"), []);
+  // The C64U statement is read from its own sentence: a changed C64U figure fails, a changed U64 figure does not touch it.
+  assert.match(flaggedPointFailures(c64uResults(), summaryText().replace("2.7 million", "3.7 million"), "C64U").join(), /repetition 1/);
+  assert.match(flaggedPointFailures(c64uResults(), summaryText().replace("423,000 ticks each", "450,000 ticks each"), "C64U").join(), /repetitions 2 and 3/);
+  const r = c64uResults();
+  r.runs["cpu-manual-64MHz"].points[0].interference = 0;
+  assert.ok(flaggedPointFailures(r, summaryText(), "C64U").length >= 1);
+});
+
+test("[ULT-164b] windowFailures reads the C64U attempts line and leaves the times as observations", () => {
+  assert.deepEqual(windowFailures(windowRun(), c64uSection(), C64U_WINDOW), []);
+  // The request and end times are observations on the C64U: a start with other times passes, a wrong attempt number does not.
+  assert.deepEqual(windowFailures(windowRun(1294, 2542.7, 2541.3), c64uSection(), C64U_WINDOW), []);
+  assert.deepEqual(windowFailures(windowRun(1294, 2565, 2538), c64uSection(), C64U_WINDOW), []);
+  const slowRun = windowRun(); slowRun.header.attempts = 29;
+  assert.match(windowFailures(slowRun, c64uSection(), C64U_WINDOW).join(), /attempts 29/);
+  // The U64 default keeps the 1 ms request tolerance.
+  assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2543.6), c64uSection(), { requestToleranceMs: 1 }), []);
+});
+
+test("[ULT-060b] c64uWindowFailures bounds the probes by the loop length, the bad line share and the fast limit", () => {
+  const ok = (starts, text = summaryText()) => c64uWindowFailures(starts, text);
+  // Attempt 29 may be short (the switch fell inside it) or full length; the fast probe quantises in bad lines.
+  assert.deepEqual(ok([windowRun(), windowRun(1553, 2547.7, 2545.9), windowRun(1294, 2542.7, 2541.3, 86000, 81411)]), []);
+  const bounds = c64uWindowProbeBounds();
+  assert.equal(Math.round(bounds.slow[1]), 89040);
+  assert.equal(Math.round(bounds.fully), 1292);
+  assert.equal(bounds.fast[1], 65535);
+  // A late switch (25,116 ticks seen) is still a fast probe; a probe of 70,000 ticks is not fast, and 1,294 (seen) passes.
+  assert.deepEqual(ok([windowRun(25116), windowRun(1294)]), []);
+  assert.match(ok([windowRun(70000)]).join(), /fast probe 70000/);
+  // A fast probe shorter than the 64 MHz loop (1,292 ticks) is impossible.
+  assert.match(ok([windowRun(1280)]).join(), /fast probe 1280/);
+  // A 1 MHz probe below the loop length (turbo before the window) or above the bad line bound fails; attempt 29 is not bounded below.
+  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 86000, 81000)]).join(), /attempt 5 lasted 81000/);
+  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 86000, 90000)]).join(), /attempt 5 lasted 90000/);
+  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 90000)]).join(), /attempt 29 90000/);
+  assert.deepEqual(ok([windowRun(1380, 2546.5, 2545.0, 86000)]), []);
+  // The first fast attempt must be 30.
+  const early = windowRun(); early.points[28].fast = true;
+  assert.ok(ok([early]).length > 0);
+  // Served ranges outside the bounds fail.
+  assert.match(ok([windowRun()], summaryText().replace("85,805 to 86,450", "85,805 to 91,450")).join(), /outside the bounds/);
+  assert.match(ok([windowRun()], summaryText().replace("1,294 to 25,019", "1,100 to 25,019")).join(), /outside the bounds/);
+  assert.match(ok([]).join(), /missing/);
+});
+
+// Repetitions of one point: 16 KB and 32 KB transfer times in ticks of PHI2.
+const reps = (kind, pairs) => pairs.map(([t16, t32]) => ({ ticks: { [`${kind} 16K`]: t16, [`${kind} 32K`]: t32 } }));
+
+test("[ULT-162b ULT-163b] c64uReuAgrees compares a served rate with the floor slope within the stall bound", () => {
+  assert.deepEqual(C64U_REU_EXCESS_TICKS, { stash: 200, fetch: 130 });
+  // Stash at index 5: floor 2104 and 4236 ticks, slope 2132 = 7.57 B/us. Stalls only add time: the median of another run may be
+  // up to 200 ticks off the floor slope in either direction (6.92 to 8.35 B/us), nothing beyond.
+  const pts = reps("stash", [[2108, 4260], [2220, 4239], [2104, 4236]]);
+  assert.equal(reuFloorSlope(pts, "stash"), 2132);
+  assert.ok(c64uReuAgrees(7.57, pts, "stash"));
+  assert.ok(c64uReuAgrees(7.19, pts, "stash"));
+  assert.ok(c64uReuAgrees(7.71, pts, "stash"));
+  assert.ok(!c64uReuAgrees(6.9, pts, "stash"));
+  assert.ok(c64uReuAgrees(6.95, pts, "stash"));
+  assert.ok(!c64uReuAgrees(8.6, pts, "stash"));
+  // Fetch at index 5: floor slope 4398; the bound is 130 ticks.
+  const f = reps("fetch", [[4404, 8802], [4410, 8806], [4408, 8812]]);
+  assert.equal(reuFloorSlope(f, "fetch"), 4398);
+  assert.ok(c64uReuAgrees(3.67, f, "fetch"));
+  assert.ok(!c64uReuAgrees(3.9, f, "fetch"));
+  assert.ok(!c64uReuAgrees(3.4, f, "fetch"));
+});
+
+test("[ULT-162b] c64uReuOnAgrees bounds a screen-on rate by the badline share, the stall bounds and the phase swing", () => {
+  assert.equal(BADLINE_SHARE, 0.086);
+  assert.ok(c64uReuOnAgrees(7.04, 7.71, "stash"));
+  assert.ok(c64uReuOnAgrees(7.71, 7.71, "stash"));
+  assert.ok(!c64uReuOnAgrees(5.0, 7.71, "stash"));
+  assert.ok(!c64uReuOnAgrees(10.0, 7.71, "stash"));
+  assert.ok(c64uReuOnAgrees(3.53, 3.66, "fetch"));
+  assert.ok(!c64uReuOnAgrees(2.8, 3.66, "fetch"));
 });

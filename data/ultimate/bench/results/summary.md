@@ -4,9 +4,10 @@
 **Read when:** you need an exact figure behind c64://gamedev/architecture, c64://ultimate/hardware or c64://ultimate/reu.
 
 Measured 2026-11-13 with `scripts/turbo-bench.mjs --suite full` (programs and method: `data/ultimate/bench/README.md`).
+Checks (HIL case turbo-bench): U64 ea0ec543 (2026-12-10) and ae97834cc (2026-12-05), C64U 1.2.1 build 31687dbd (2026-12-10). The tables are of 2026-11-13; figures marked 31687dbd are from the C64U check.
 Raw decoded data, including every repetition's CIA tick count, is in `ultimate-64-2026-11-13.json` and `c64u-2026-11-13.json`.
 Both machines were PAL, with the REU enabled (16 MB), interrupts off, `$01 = $35`. The frame-length records read 19657 ticks
-as the median of the three records (nominal 19656 plus the timer counting convention) in every run that records them (all but the reset-window run); single records of 19650 occur in 7 of 13 C64U runs and 5 of 13 U64 runs. This confirms the timebase and raster synchronisation. <!-- A:ULT-157 A:ULT-157b -->
+as the median of the three records (nominal 19656 plus the timer counting convention) in every run that records them (all but the reset-window run); single records of 19650 occur in some runs (at most one of the three). This confirms the timebase and raster synchronisation. <!-- A:ULT-157 A:ULT-157b -->
 
 Definitions. "Multiple" is the delivered CPU rate as a multiple of PHI2 (0.985248 MHz PAL), so index 0 is 1.0000 and a
 "48 MHz" setting is 47.00. "MHz" columns are multiple x 0.985248. "Cycles/frame" is the number of CPU cycles the program
@@ -38,17 +39,13 @@ Findings.
 * REU DMA is not proportional to the CPU speed and is not monotonic. At 1, 2 and 3 MHz it is 1, 2 and 3 bytes per PHI2
   tick. The U64 stash is 3.0 to 5.1 B/us from 6 MHz up and the fetch 2.6 to 3.6 B/us (index 3 fetch equals index 1, index 5
   stash equals index 2); the C64U stash reaches 7.8 B/us and the fetch 4.3 B/us (stash at 10 MHz and 20 MHz is lower than at the
-  neighbouring settings). With the screen on and badlines the rate is lower (from the tables below): on the U64 by 2 to 6
-  percent; on the C64U by 3 to 5 percent up to 4 MHz and, from 6 MHz up, by 5 to 9 percent for the stash and 2 to 5 percent
-  for the fetch. <!-- A:ULT-159 A:ULT-159b -->
-* After the reset done by `run_prg`, the `$D031` speed request written 2.546 s after program start (both devices) took effect during the probe that followed it, about 3 ms (U64) and 23 ms (C64U) after the write (from the probe length: 4,695 and 23,892 ticks against about 86,300 at 1 MHz); that probe ended 2.551 s (U64) and 2.571 s (C64U) after program start. The request written about 88 ms earlier still ran at 1 MHz (`turbo-window.asm`). A start by `load_prg` and a typed `SYS` was measured separately on 2026-11-20 (3.9 s, c64://ultimate/hardware); no source specifies the window. <!-- A:ULT-060 A:ULT-060b -->
+  neighbouring settings). With the screen on and badlines the rate is lower (from the tables below): on both devices by up to 8.6 percent (one bad line of 43.2 cycles in every 8 lines of 63). C64U stash rates scatter by 1 to 2 percent between repetitions (fetch 0.2 percent). <!-- A:ULT-159 A:ULT-159b -->
+* After the reset done by `run_prg`, the `$D031` speed request written 2.546 s after program start (U64) took effect during the probe that followed it, about 3 ms (U64) after the write (from the probe length: 4,695 ticks against about 86,300 at 1 MHz); that probe ended 2.551 s after program start. On the C64U (31687dbd) attempts 1 to 28 ran at 1 MHz (1 MHz probes 85,805 to 86,450 ticks; the loop needs 81,408 cycles and bad lines add the rest), attempt 29 lasted 83,958 to 86,407 ticks, and the fast probe of attempt 30 lasted 1,294 to 25,019 ticks against 1,292 when fully fast at 64 MHz, so turbo came in 1 to 25 ms after the write of attempt 30 (5 starts: 1 to 2 ms or about 24 ms; the cause of the spread is not known); that write was made at 2543.9 to 2546.1 ms and the probe ended 2545.3 to 2571.7 ms. On the U64 the request written about 88 ms earlier still ran at 1 MHz (`turbo-window.asm`). A start by `load_prg` and a typed `SYS` was measured separately on 2026-11-20 (3.9 s, c64://ultimate/hardware); no source specifies the window. <!-- A:ULT-060 A:ULT-060b -->
 
-Flagged points. In the `Manual` and `TurboEnable Bit` runs the first point (screen on, RAM load, repetition 1) carries the
-interference flag on both devices (for example U64 manual 12 MHz repetitions 2536245, 416596, 416596 ticks; C64U manual
-64 MHz 2699263, 423317, 422973). In those modes the program does not probe for the speed, so repetition 1 ran during the
+Flagged points. In the `Manual` and `TurboEnable Bit` runs above 1 MHz the first point (screen on, RAM load, repetition 1) carries the
+interference flag on both devices (U64 manual 12 MHz: repetition 1 about 2.5 million ticks, repetitions 2 and 3 416,596 ticks each; C64U manual 64 MHz: repetition 1 about 2.7 million ticks, repetitions 2 and 3 423,000 ticks each). In those modes the program does not probe for the speed, so repetition 1 ran during the
 post-reset 1 MHz window. The reported median of the three repetitions is unaffected and equals the registers-mode value. The
-cpu-regs-all runs were read four times early by the host script (its time estimate of 350 s was too short; the script now
-uses 442 s for the full run), and the flags and spreads (below 0.4 percent) show no disturbance. <!-- A:ULT-160 A:ULT-160b -->
+cpu-regs-all runs have no flags, and their spreads (below 0.4 percent) show no disturbance. <!-- A:ULT-160 A:ULT-160b -->
 
 ## Ultimate 64, 2026-11-13
 
@@ -227,7 +224,7 @@ Firmware 1.2.1 (build 3811a3e2), FPGA 126, core 1.50. PAL (frame 19657 ticks). M
 | reu-regs-badbit80 | 8 | 14 | screen blank | REU stash/fetch B/us | 6.76 / 3.85 | - | - | |
 | reu-regs-badbit80 | 15 | 64 | screen blank | REU stash/fetch B/us | 7.67 / 4.27 | - | - | |
 
-### Reset window (speed request ignored after the reset done by run_prg)
+### Reset window, build 31687dbd (speed request ignored after the reset done by run_prg)
 
-Attempts: 30; first attempt that ran faster than 1 MHz: 30, 2570.8 ms after program start (end of its probe; the request was written at 2546.3 ms). <!-- A:ULT-164b -->
+Attempts: 30; first attempt whose probe ran entirely faster than 1 MHz: 30, its probe ended 2.55 s after program start (the request was written at 2546 ms). <!-- A:ULT-164b -->
 
