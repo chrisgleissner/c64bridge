@@ -55,6 +55,7 @@ export default {
     ctx.expect("selfConnect", "OPEN_TCP to the own IP, 127.0.0.1 and localhost returns a handle; port 80 answers HTTP/1.1 200 OK to GET /v1/info, port 21 the FTP greeting 220");
     results.forEach((r, i) => {
       const web = plan[i][2] === 80;
+      ctx.check(`${r.target}: CLOSE_SOCKET answers ${web ? "12,ERROR ON CLOSE: 9 (the handle was released when the peer closed)" : "00,OK"}`, r.close === (web ? "12,ERROR ON CLOSE: 9" : "00,OK"), r.close, "UCI-150");
       ctx.check(`${r.target}: handle, then ${web ? "HTTP/1.1 200 OK" : "220"} greeting`, r.open === "00,OK" && r.handle.length === 2 && (web ? r.read.startsWith("HTTP/1.1 200 OK") : r.read.startsWith("220")), JSON.stringify(r), "UCI-150");
     });
   },

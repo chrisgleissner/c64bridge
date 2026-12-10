@@ -276,7 +276,7 @@ const U64_SETTINGS = "U64 Specific Settings";
 const DETECT = "SuperCPU Detect (D0BC)";
 
 export default {
-  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186", "A:UPIC-012", "A:UPIC-013", "A:UPIC-019"],
+  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186", "A:UPIC-012", "A:UPIC-013", "A:UPIC-019", "A:UPIC-052"],
   targets: ["u64", "c64u", "vice"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
@@ -347,7 +347,7 @@ export default {
       ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
       ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
       ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
-      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186", "UPIC-012", "UPIC-013", "UPIC-019"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
+      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186", "UPIC-012", "UPIC-013", "UPIC-019", "UPIC-052"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
       return;
     }
     const [off, manual, regs, enableBit] = MODES[ctx.target];
@@ -412,9 +412,11 @@ export default {
       ctx.check("the top CPU Speed entry is 64", parseInt(topEntry, 10) === 64, JSON.stringify(speedItem?.values), "UPIC-012");
       const t = results[TOP_KEY]?.steps;
       ctx.check("registers mode with CPU Speed at its top entry: $D031 = $8F and a $D07B write run at 64 MHz", t && near(t["d031=$8F"].ratio, 64) && near(t["write d07b"].ratio, 64), JSON.stringify(t && { d8f: t["d031=$8F"], d07b: t["write d07b"] }), "UPIC-012");
+      // UPIC-052: 63 CPU cycles per phi2 at 64 MHz (3,969 per PAL line); the loop count is exact to 0.01 percent, so 0.05 is a wide bound.
+      ctx.check("index 15 runs 63 cycles per phi2", Math.abs(r["d031=$8F"].ratio - 63) < 0.05 && Math.abs(t["d031=$8F"].ratio - 63) < 0.05, `${r["d031=$8F"].ratio}, ${t["d031=$8F"].ratio}`, "UPIC-052");
       // UPIC-013: index 15 is 64 MHz and index 14 is 48 MHz (47 cycles per phi2); near() is 3 percent, far below the 34 percent between them.
       ctx.check("index 15 runs at 64 MHz and index 14 at 48 MHz", near(r["d031=$8F"].ratio, 64) && near(r["d031=$8E"].ratio, 47) && !near(r["d031=$8E"].ratio, 64), JSON.stringify({ i15: r["d031=$8F"].ratio, i14: r["d031=$8E"].ratio }), "UPIC-013");
-    } else ctx.notApplicable(["UPIC-012", "UPIC-013"], "stated for the C64 Ultimate; the U64 table is from the public source");
+    } else ctx.notApplicable(["UPIC-012", "UPIC-013", "UPIC-052"], "stated for the C64 Ultimate; the U64 table is from the public source");
     ctx.check("Registers: writes to $D030 do not change speed",
       ["d031=$0F,d030=$00", "d031=$0F,d030=$01"].every((step) => near(r[step].ratio, r["d031=$0F"].ratio)),
       JSON.stringify(r), "ULT-048");

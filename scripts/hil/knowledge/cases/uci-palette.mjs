@@ -69,14 +69,15 @@ export default {
       const extrema = (key) => [Math.min(...values(key)), Math.max(...values(key))];
       const stat = (key) => ({ min: Math.min(...values(key)), max: Math.max(...values(key)), mean: values(key).reduce((x, y) => x + y, 0) / values(key).length });
       if (c64u) {
-        // Mean windows around the means of one run (24 exchanges per condition, spread below 0.1 ms at 64 MHz and 0.7 ms at
-        // 1 MHz): +-0.08 ms at 64 MHz (two runs: means 0.35 and 0.37, 0.29 and 0.30) and +-0.3 ms (SET) or +-0.5 ms (GET) at 1 MHz. The time is dominated by the CPU pushing
-        // the bytes (it scales with the CPU clock), so it does not depend on the load of the device. Every exchange stays below 8 ms (largest of two runs: 5.9 ms, GET at 1 MHz).
+        // Mean windows: the means of three runs of 24 exchanges differed by at most 0.02 ms (64 MHz) and 0.03 ms (1 MHz). Each
+        // window is the served mean +-0.09 ms (64 MHz), +-0.15 ms (1 MHz SET) or +-0.2 ms (1 MHz GET): three times that spread
+        // plus the rounding of the served figure. The centres are the means of the cited run. Every exchange must also finish
+        // within one PAL frame (19.7 ms): a command in flight has to complete within the frame that issued it (UPIC-115, UPIC-116).
         const mean = (key) => timings[key].ms.reduce((x, y) => x + y, 0) / timings[key].ms.length;
         const means = { set64: mean('64-idle-set'), get64: mean('64-idle-get'), set1: mean('1-idle-set'), get1: mean('1-idle-get') };
         const within = (v, c, d) => Math.abs(v - c) <= d;
-        const ok = within(means.set64, 0.35, 0.08) && within(means.get64, 0.29, 0.08) && within(means.set1, 2.6, 0.3) && within(means.get1, 5.3, 0.5)
-          && Object.values(timings).every((t) => t.timeouts === 0 && t.statuses.every((s) => s === '00,OK') && Math.max(...t.ms) < 8);
+        const ok = within(means.set64, 0.37, 0.09) && within(means.get64, 0.28, 0.09) && within(means.set1, 2.5, 0.15 + 0.05) && within(means.get1, 5.3, 0.2)
+          && Object.values(timings).every((t) => t.timeouts === 0 && t.statuses.every((s) => s === '00,OK') && Math.max(...t.ms) < 19.7);
         ctx.check('idle palette round trips at 64 and 1 MHz', ok, JSON.stringify(means), ['UPIC-111', 'UCI-186']);
         ctx.notApplicable(['UPIC-110', 'UPIC-112', 'UPIC-113'], 'measured on the U64');
       } else {
