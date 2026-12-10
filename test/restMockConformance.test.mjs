@@ -188,10 +188,10 @@ test("mock profile u2-3.15a serves the menu recorded on the U2+L, which has no l
 
 const LEDGER = path.join(path.dirname(fileURLToPath(import.meta.url)), "../evidence/ledger.jsonl");
 const ledgerRow = (ts) => fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((r) => r.ts === ts);
-for (const [profile, ts] of [["c64u-3811a3e2", "2026-12-04T11:54:20.490Z"], ["u64-ea0ec543", "2026-12-04T11:37:28.672Z"]]) {
+for (const [profile, ts] of [["c64u-1.2.1", "2026-12-10T15:18:10.237Z"], ["c64u-3811a3e2", "2026-12-04T11:54:20.490Z"], ["u64-ea0ec543", "2026-12-04T11:37:28.672Z"]]) {
   test(`mock profile ${profile} answers the LED categories as the device did (led-registers ${ts})`, async (t) => {
     const row = ledgerRow(ts);
-    assert.equal(`${row.target}-${row.git_commit_hash.slice(0, 8)}`, profile);
+    assert.equal(`${row.target}-${row.git_commit_hash.slice(0, 8)}`, profile === "c64u-1.2.1" ? "c64u-31687dbd" : profile);
     const mock = await startMockC64Server({ profile });
     t.after(() => mock.close());
     for (const [category, observed] of Object.entries(row.observed.ledStripMode)) {

@@ -20,15 +20,21 @@ export function poissonInterval(mean, alpha) {
   }
 }
 
-// SMP-010: "about 1 read in 2,200"; 65,536 reads per run. Per run, counts outside the Poisson interval of that rate at
-// level 1e-6 reject it, so six runs of a true rate fail with a probability below 6e-6. The six counts of the first
-// measurement on this device, 25 to 35, lie well inside; so would the earlier reporter's 34 to 58.
+// SMP-010: "about 1 read in 2,200"; 65,536 reads per run, six runs (two registers, three runs each).
+// Per run, counts outside the Poisson interval of that rate at level 1e-6 reject it. The six runs together (393,216
+// reads) are also tested against the Poisson interval at level 1e-6 of the pooled mean 178.7, which is [117, 248] and
+// is the interval the served text states as rates (1 in 3,361 to 1 in 1,585). A true rate of 1 in 2,200 fails the
+// seven tests with a probability below 7e-6. The earlier reporter's 1 in 1,500 (mean 262) passes the pooled test with
+// a probability of only about 0.2 and fails the per-run tests (43.7 expected, upper bound 60) rarely, so the pooled
+// test is the one that separates the two rates.
 export const STATED_RATE = 1 / 2200;
 export const RATE_INTERVAL = poissonInterval(65536 * STATED_RATE, 1e-6);
+export const POOLED_RUNS = 6;
+export const POOLED_INTERVAL = poissonInterval(POOLED_RUNS * 65536 * STATED_RATE, 1e-6);
 
 /**
  * The REST reads of $DF20-$DF27 with the mapping off while the 6510 loops in `jmp hold` (bytes 4c lo hi): offsets 1-3 and
- * 5-7 hold one byte of that instruction, the same in the whole read; offsets 0 and 4 hold any value ($00 and $FF most often; $01 $0D $18 $66 $7E $C0 also occurred on C64U 31687dbd).
+ * 5-7 hold one byte of that instruction, the same in the whole read; offsets 0 and 4 are not constrained here (the case checks that they vary).
  */
 export function openBusReadOk(hex, hold) {
   const b = Buffer.from(hex, 'hex');
@@ -113,12 +119,15 @@ export default {
       }
       if (mode === 'Disabled') {
         const reads = [];
-        for (let i = 0; i < 16; i++) reads.push((await ctx.readmem(0xdf20, 8)).toString('hex'));
+        for (let i = 0; i < 32; i++) reads.push((await ctx.readmem(0xdf20, 8)).toString('hex'));
         ctx.observe('restOpenBus', reads);
         const hold = (await ctx.assemble(trialProgram(0xdf23))).symbols.get('hold');
         const bytes = new Set(reads.flatMap(x => [Buffer.from(x, 'hex')[1]]));
-        // 16 reads show more than one of the three bytes; if each read took one of them with equal probability, all 16 equal has a probability of 7e-8.
-        ctx.check('REST open-bus reads hold the bytes of the running jmp loop (offsets 1-3, 5-7: one byte; 0 and 4: any value), and the byte changes between reads', reads.every(x => openBusReadOk(x, hold)) && bytes.size > 1, JSON.stringify({ hold, reads }), 'SMP-013');
+        // 32 reads. Offset 1 shows more than one of the three bytes; if each read took one of them with equal probability, all 32 equal has a probability of 1e-15.
+        // Offsets 0 and 4 vary: of 128 such bytes in four earlier runs, 37.5 percent were not $00 (and so differed from the common $00);
+        // if that rate held, 64 bytes all equal $00 would have a probability of 0.625^64 = 9e-14.
+        const edge = new Set(reads.flatMap(x => [Buffer.from(x, 'hex')[0], Buffer.from(x, 'hex')[4]]));
+        ctx.check('REST open-bus reads hold one byte of the running jmp loop at offsets 1-3 and 5-7 (the byte changes between reads), and offsets 0 and 4 vary', reads.every(x => openBusReadOk(x, hold)) && bytes.size > 1 && edge.size > 1, JSON.stringify({ hold, reads }), 'SMP-013');
       }
     }
     ctx.observe('trials', trials);
@@ -127,6 +136,8 @@ export default {
     const [lo, hi] = RATE_INTERVAL;
     ctx.expect('mapping off', `per run ${lo}..${hi} hits (Poisson, level 1e-6, 1 in 2,200), never two in a row`);
     ctx.check('mapping off: about 1 read in 2,200 is $10, never twice in a row', off.every(r => r.hits >= lo && r.hits <= hi && r.adjacent === 0), JSON.stringify(off), 'SMP-010');
+    const pooled = off.reduce((n, r) => n + r.hits, 0);
+    ctx.check('mapping off: the pooled count of all runs lies in the Poisson interval of 1 read in 2,200', off.length === POOLED_RUNS && pooled >= POOLED_INTERVAL[0] && pooled <= POOLED_INTERVAL[1], JSON.stringify({ pooled, interval: POOLED_INTERVAL }), 'SMP-010');
     ctx.check('mapping on: all 65536 reads are $10', on.every(r => r.hits === 65536 && r.adjacent === 65535), JSON.stringify(on), 'SMP-010');
   },
 };

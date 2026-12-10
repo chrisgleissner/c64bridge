@@ -4,11 +4,19 @@ import dgram from "node:dgram";
 import { localAddressFor } from "../../lib/ultimateAudioStream.mjs";
 
 /** Records about `ms` milliseconds of interleaved stereo samples, counted from the first audio datagram. */
+/** Sequence numbers (16 bit, wrapping) between the first and the last datagram: lost datagrams count, so a loss does not change a rate computed from them. */
+export function sequenceSteps(seqs) {
+  let steps = 0;
+  for (let i = 1; i < seqs.length; i++) steps += (seqs[i] - seqs[i - 1]) & 0xffff;
+  return steps;
+}
+
 export async function captureAudio(ctx, host, ms = 500, { during, afterMs = 300 } = {}) {
   const local = await localAddressFor(host);
   const socket = dgram.createSocket("udp4");
   await new Promise((res, rej) => { socket.once("error", rej); socket.bind(0, "0.0.0.0", res); });
   const chunks = [];
+  const seqs = [];
   let action = null, lost = 0, last = null, first = 0, firstAt = 0, lastAt = 0, packets = 0, datagramBytes = 0, done;
   const finished = new Promise((r) => { done = r; });
   socket.on("message", (msg) => {
@@ -16,6 +24,7 @@ export async function captureAudio(ctx, host, ms = 500, { during, afterMs = 300 
     const seq = msg.readUInt16LE(0);
     if (last !== null) lost += (seq - last - 1) & 0xffff;
     last = seq;
+    seqs.push(seq);
     chunks.push(new Int16Array(msg.buffer.slice(msg.byteOffset + 2, msg.byteOffset + 2 + ((msg.length - 2) & ~1))));
     packets++;
     datagramBytes = msg.length;
@@ -42,9 +51,9 @@ export async function captureAudio(ctx, host, ms = 500, { during, afterMs = 300 
   const pcm = new Int16Array(chunks.reduce((n, c) => n + c.length, 0));
   let o = 0;
   for (const c of chunks) { pcm.set(c, o); o += c.length; }
-  // Frames per second between the first and the last datagram (the first datagram's own frames are not counted).
+  // Frames per second between the first and the last datagram, counted by sequence number (the first datagram's own frames are not counted).
   const seconds = Number(lastAt - firstAt) / 1e9;
-  const frameRate = packets > 1 ? (packets - 1) * ((datagramBytes - 2) / 4) / seconds : 0;
+  const frameRate = packets > 1 ? sequenceSteps(seqs) * ((datagramBytes - 2) / 4) / seconds : 0;
   return { pcm, lost, packets, datagramBytes, frameRate };
 }
 

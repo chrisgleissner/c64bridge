@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attenuationDb, stereoLevels } from '../scripts/hil/knowledge/audio.mjs';
+import { attenuationDb, sequenceSteps, stereoLevels } from '../scripts/hil/knowledge/audio.mjs';
 
 test('stereo levels are per-channel RMS with the mean removed', () => {
   // Left: +-1000 square around an offset of 500; right: constant 300 (DC only).
@@ -26,4 +26,11 @@ test('amplitude at a frequency recovers a sine and ignores DC and another freque
   const s = levelStats(Float64Array.from([1, -3, 5]));
   assert.deepEqual(s, { mean: 1, min: -3, max: 5, peak: 5, p2p: 8 });
   assert.deepEqual([...channel(new Int16Array([1, 2, 3, 4]), 1)], [2, 4]);
+});
+
+test('sequence steps count lost datagrams and the 16-bit wrap', () => {
+  assert.equal(sequenceSteps([5, 6, 7, 8]), 3);
+  assert.equal(sequenceSteps([5, 6, 9, 10]), 5, 'two datagrams lost');
+  assert.equal(sequenceSteps([65534, 65535, 0, 1]), 3);
+  assert.equal(sequenceSteps([7]), 0);
 });

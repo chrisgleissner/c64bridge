@@ -2,7 +2,7 @@
 
 **Summary:** Ultimate devices emulate a REU with the register set of the Commodore 1700, 1764 and 1750 (128 KB to 16 MB) in SDRAM, with the registers at `$DF00-$DF0A`. <!-- A:REU-001 -->
 DMA stalls the CPU. <!-- A:REU-002 -->
-REU contents survive C64 resets (a marker survived a REST `machine:reset` and a new `run_prg`, measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REU-003 -->
+REU contents survive C64 resets (a marker survived a REST `machine:reset` and a new `run_prg`, measured on a C64 Ultimate 1.2.1, 2026-12-10). <!-- A:REU-003 -->
 The REU is disabled by default. <!-- A:REU-004 -->
 No REST endpoint writes REU data under the caller's control: data gets in through boot-time preload, UCI LOAD_REU from game code (DOS `21`, or Control `04 08` for the configured preload image), or a stash stub. <!-- A:REU-005 -->
 Games use it for level data, charset/sprite/bitmap streaming and sample storage.
@@ -26,7 +26,7 @@ Category "C64 and Cartridge Settings" (`software/io/c64/c64.cc:137-138,167-171`;
 - A cartridge that requires `CART_MAXREU` forces the size to 16 MB whatever `REU Size` says; `runners:modplay` uses such a cartridge. <!-- A:REU-021 -->
 - REU addresses wrap at the configured size: an address value written with bits above `REU Size` is masked (`reu.vhd:127-140`), so it aliases to the start (the size detection below relies on this). A transfer that starts inside the REU and runs across its end does not wrap at the configured size: without the extended registers it wraps inside the current 512 KB block (see the 512 KB wrap rule). <!-- A:REU-022 -->
   A program measures the size at startup and, if the REU is missing or too small, prints a message naming `RAM Expansion Unit` and `REU Size` instead of starting. <!-- A:REU-023 -->
-- REU contents survive a C64 reset, `machine:reset` and `run_prg`: the firmware has no code that clears the SDRAM area on those paths; a marker at `$123450` survived a REST `machine:reset` and a new `run_prg` (measured on a C64 Ultimate 1.2.1 and U64 `ea0ec543`, 2026-12-04; `reboot` not tested). <!-- A:REU-024 -->
+- REU contents survive a C64 reset, `machine:reset` and `run_prg`: the firmware has no code that clears the SDRAM area on those paths; a marker at `$123450` survived a REST `machine:reset` and a new `run_prg` (measured on a C64 Ultimate 1.2.1, 2026-12-10, and U64 `ea0ec543`, 2026-12-04; `reboot` not tested). <!-- A:REU-024 -->
   They are lost at power-off (SDRAM). <!-- A:REU-025 -->
 
 ## Registers (`$DF00-$DF0A`)
@@ -46,7 +46,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   With autoload the base values are restored (repeat the same transfer with only `$DF01`). <!-- A:REU-042 -->
 - Swap: both memories read, then both written. <!-- A:REU-043 -->
   Verify stops at the first mismatch: FAULT is set and END OF BLOCK is not. <!-- A:REU-044 -->
-  On a mismatch the Ultimate REU leaves the C64 and REU address registers at the mismatching byte, leaves the length at the bytes not yet verified including the mismatching one, and does not apply autoload (`reu.vhd:171-178,349-354`; measured on a C64 Ultimate 1.2.1, 2026-12-03: a mismatch at byte 3 of 8 left status `$30`, C64 address `$C103`, REU address `$000103` and length 5, with and without autoload). <!-- A:REU-045 -->
+  On a mismatch the Ultimate REU leaves the C64 and REU address registers at the mismatching byte, leaves the length at the bytes not yet verified including the mismatching one, and does not apply autoload (`reu.vhd:171-178,349-354`; measured on a C64 Ultimate 1.2.1, 2026-12-10: a mismatch at byte 3 of 8 left status `$30`, C64 address `$C103`, REU address `$0103` (bank register `$F8`) and length 5, with and without autoload). <!-- A:REU-045 -->
   A real REU and VICE 3.10 point one byte past the mismatching byte and apply autoload; a program must not depend on either behaviour (experiment below the table of differences). <!-- A:REU-046 -->
   Clear FAULT first by reading `$DF00`. <!-- A:REU-047 -->
 - C64 address wraps at `$FFFF`. <!-- A:REU-048 -->
@@ -55,7 +55,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 - The extended registers `$DF0C-$DF0F` (size mask, start delay, rate divider, and length bits 23-16 for a DMA transfer above 64 KB) exist only in a gateware build with the option `g_extended` set (`reu.vhd:253-266,469-471`). <!-- A:REU-051 -->
   The public top levels of the U2, U2+ and U2+L images set the option to false (`g_extended_reu => false`), and the top-level default is false. <!-- A:REU-052 -->
   The U64, U64 Elite II and C64 Ultimate top levels are not public. <!-- A:REU-053 -->
-  On the Ultimate 64 Elite build `ea0ec543` (core 1.50) and the C64 Ultimate 1.2.1 the registers read `$FF` before and after a write of `$55` (measured 2026-12-04); no Ultimate image is known to have them. <!-- A:REU-054 -->
+  On the Ultimate 64 Elite build `ea0ec543` (core 1.50) and the C64 Ultimate 1.2.1 the registers read `$FF` before and after a write of `$55` (measured 2026-12-10 on the C64 Ultimate, 2026-12-04 on the U64); no Ultimate image is known to have them. <!-- A:REU-054 -->
 - While the REU is idle it drives reads of `$DF00-$DF17`; `$DF0B` and `$DF0F-$DF17` read `$FF`. `$DF0C-$DF0E` read `$FF` in a build without `g_extended` (every public U2-family top level) and return the size mask, start delay and rate divider in a build with it (`reu.vhd:427-473,483-486`). <!-- A:REU-055 -->
   Writes change only `$DF01-$DF0A` (`reu.vhd:208-266,429-487`). <!-- A:REU-056 -->
   `$DF18-$DF1F` belong to UCI. <!-- A:REU-057 -->
@@ -64,7 +64,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 ## Timing, stall, size, wrap
 
 - The CPU is halted for the whole transfer: the REU holds the DMA line from the start of a transfer until its last byte, so no wait loop is needed and the status is valid on the next instruction. <!-- A:REU-060 -->
-  An interrupt request raised during a transfer is handled after it: a CIA timer interrupt due 200 cycles into a 32 KB stash ran once, after the transfer (measured on a C64 Ultimate 1.2.1 and U64 `ea0ec543`, 2026-12-04: 34,596 and 34,473 cycles after the start). <!-- A:REU-061 -->
+  An interrupt request raised during a transfer is handled after it: a CIA timer interrupt due 200 cycles into a 32 KB stash ran once, after the transfer (measured on a C64 Ultimate 1.2.1, 2026-12-10, and U64 `ea0ec543`, 2026-12-04: 34,760 and 34,473 cycles after the start). <!-- A:REU-061 -->
   Opening the Ultimate menu pauses a running transfer between bytes (`inhibit`, `reu.vhd:34,322,374`). <!-- A:REU-062 -->
 - Measured 2026-11-13 on Ultimate 64 Elite (fw reported as 3.15a) and C64U fw 1.2.1, PAL, 16 MB REU; rerun: c64://ultimate/hardware#rerun or c64://ultimate/bench. <!-- A:REU-063 -->
   The rate per PHI2 tick depends on the CPU turbo setting. At 1 MHz it is 1 byte per tick (0.985 bytes per microsecond on PAL). U64 screen-blanked fetches at 1, 2 and 3 MHz move about 1.00, 2.00 and 2.98 bytes per PHI2 tick, and C64U screen-blanked fetches at 1, 2 and 3 MHz move about 1.00, 2.00 and 2.97 bytes per PHI2 tick (bench JSON). <!-- A:REU-064 -->
@@ -75,7 +75,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 - With the screen on and badlines the measured rate is 2 to 9 % lower depending on speed and device (5 % at 1 MHz); with `$D031` bit 7 set the difference is under 1 % (measured at 1 MHz, 12 or 14 MHz and top speed). <!-- A:REU-069 -->
   Each transfer has a fixed overhead of 3 to 15 PHI2 ticks (1-byte transfers: 15 at 1 MHz, 3 at top speed). <!-- A:REU-070 -->
 - At 64 MHz an unrolled `sta abs` fill (4 cycles per byte at 63 CPU cycles per microsecond) stores 15.75 bytes per microsecond, twice the REU stash rate of 7.8: fill memory with the CPU at top speed. <!-- A:REU-071 -->
-- **512 KB wrap:** without the extended registers the REU address bits 23-19 stay at the value written to `$DF06` for the whole transfer while bits 18-0 count (`reu.vhd:137-140`), so a transfer that crosses a 512 KB boundary (`$080000` multiple) wraps inside that block (with `REU Size` 2 MB an 8-byte stash at `$07FFFC` put bytes 5-8 at `$000000` and left `$080000` unchanged, measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REU-072 -->
+- **512 KB wrap:** without the extended registers the REU address bits 23-19 stay at the value written to `$DF06` for the whole transfer while bits 18-0 count (`reu.vhd:137-140`), so a transfer that crosses a 512 KB boundary (`$080000` multiple) wraps inside that block (with `REU Size` 2 MB an 8-byte stash at `$07FFFC` put bytes 5-8 at `$000000` and left `$080000` unchanged, measured on a C64 Ultimate 1.2.1, 2026-12-10). <!-- A:REU-072 -->
   VICE 3.10 does the same (experiment below). <!-- A:REU-073 -->
   Rule: split every DMA so `(addr & $07FFFF) + len <= $080000`; length 0 means 64 KB. <!-- A:REU-074 -->
   Extended builds count all 24 bits and mask them to the configured size. <!-- A:REU-075 -->

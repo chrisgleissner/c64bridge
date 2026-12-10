@@ -20,6 +20,12 @@ test('the SMP-010 rate interval is the Poisson interval at 1e-6 for 1 read in 2,
   assert.deepEqual(RATE_INTERVAL, [7, 60]);
   for (const n of [25, 35, 27, 31, 27, 31, 34, 43, 37, 58]) assert.ok(n >= RATE_INTERVAL[0] && n <= RATE_INTERVAL[1]);
   assert.ok(0 < RATE_INTERVAL[0], 'a run without any $10 is rejected');
+  const { POOLED_INTERVAL, POOLED_RUNS, STATED_RATE } = await import('../scripts/hil/knowledge/cases/sampler-open-bus.mjs');
+  assert.deepEqual(POOLED_INTERVAL, [117, 248]);
+  assert.equal(POOLED_RUNS, 6);
+  assert.ok(27 + 31 + 27 + 33 + 29 + 31 >= POOLED_INTERVAL[0] && 27 + 31 + 27 + 33 + 29 + 31 <= POOLED_INTERVAL[1], 'the pooled counts of the cited run');
+  assert.ok(65536 * POOLED_RUNS / 1500 > POOLED_INTERVAL[1], 'the mean count at 1 read in 1,500 lies above the pooled interval');
+  assert.ok(65536 * POOLED_RUNS * STATED_RATE > POOLED_INTERVAL[0]);
 });
 
 test('an open-bus REST read holds one byte of the jmp loop at offsets 1-3 and 5-7', async () => {
