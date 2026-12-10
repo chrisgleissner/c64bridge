@@ -236,9 +236,9 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
 - Video header (12 bytes, little-endian): sequence u16, frame u16, line u16 (bit 15 = last packet of the frame), pixels per line u16, lines per packet u8, bits per pixel u8, encoding u16. <!-- A:STRM-014 -->
-  Measured U64: 384x272 pixels, 4 bpp, 68 packets of 4 lines (780 bytes), 50 frames per second, encoding 0. <!-- A:STRM-015 -->
-- Audio packet: 2-byte sequence, then 192 stereo frames of signed 16-bit samples, 47,982.89 Hz on PAL (measured U64). <!-- A:STRM-016 -->
-- After each video or audio start the device sends one 2-byte datagram `00 00` from another source port (measured U64); a receiver ignores datagrams shorter than a header. <!-- A:STRM-017 -->
+  Measured U64: 384x272 pixels, 4 bpp, 68 packets of 4 lines (780 bytes), 50.12 frames per second, encoding 0 (firmware 3.15a, 2026-12-10). <!-- A:STRM-015 -->
+- Audio packet: 2-byte sequence, then 192 stereo frames of signed 16-bit samples, 47,982 Hz on PAL (measured U64, firmware 3.15a, 2026-12-10, to within 0.02 percent). <!-- A:STRM-016 -->
+- After a video or audio start the device sends one 2-byte datagram `00 00` from another source port, after at least 90 percent of starts (measured U64, firmware 3.15a, 2026-12-10); a receiver ignores datagrams shorter than a header. <!-- A:STRM-017 -->
 - The U2 family builds do not contain the stream routes (`target/u64/nios2/ultimate/Makefile` and `target/u64ii/riscv/ultimate/Makefile` list `route_streams.cc`; the U2 makefiles do not), so they answer 404. <!-- A:STRM-018 -->
 
 ## Host REST and network
