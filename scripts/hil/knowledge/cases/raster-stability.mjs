@@ -198,15 +198,19 @@ export function edgeSpread(framesEdges, rows = LINES) {
 /** The values that the served text gives: double-IRQ spread and frame minimum, single-IRQ control loop and spread. */
 export function parseRasterText(text) {
   const l = text.split("\n").find((s) => s.includes("A:GDEV-023 ")) ?? "";
-  const a = /spread (\d+) pixels over at least (\d+) frames of 24 lines/.exec(l);
+  const a = /Of (\d+) delay settings, (\d+) gave a measurable edge over at least (\d+) frames of 24 lines: the best kept it at the same x \(spread (\d+) pixels\)/.exec(l);
+  const o = /one more also had spread 0, its reads never differing; the other (\d+) spread (\d+) to (\d+) pixels/.exec(l);
   const b = /control program \(main loop `([^`]+)`\) spread (\d+) pixels \((\d+) cycles\)/.exec(l);
-  if (!a || !b) throw new Error("raster statement values missing from the served text");
-  return { spread: Number(a[1]), minFrames: Number(a[2]), loop: b[1], control: Number(b[2]), controlCycles: Number(b[3]) };
+  if (!a || !o || !b) throw new Error("raster statement values missing from the served text");
+  return { settings: Number(a[1]), measurable: Number(a[2]), minFrames: Number(a[3]), spread: Number(a[4]), others: Number(o[1]), low: Number(o[2]), high: Number(o[3]), loop: b[1], control: Number(b[2]), controlCycles: Number(b[3]) };
 }
 
 /**
  * GDEV-023 / GDEV-027 verdicts from the measured results.
  * doubles: per combination { label, spread, frames (counter), different (counter), complete }; controls: { mainLoop, spread, complete }.
+ * Every setting is checked against the served statement: the number of settings, the number with a measurable edge, the two
+ * settings with spread 0 (one whose second read differs in some but not all frames, one whose reads never differ) and the
+ * spread of each other setting (low to high pixels).
  */
 export function rasterFailures(doubles, controls, served) {
   const out = [];
@@ -215,10 +219,12 @@ export function rasterFailures(doubles, controls, served) {
   if (best !== served.spread) out.push(["GDEV-027", `best double-IRQ spread ${best} px over >= ${served.minFrames} frames, served ${served.spread}`]);
   const c = controls.find((x) => x.mainLoop === served.loop);
   if (!c || c.spread !== served.control || served.control !== served.controlCycles * 8) out.push(["GDEV-027", `control ${served.loop} spread ${c?.spread}, served ${served.control} px = ${served.controlCycles} cycles at 8 px per cycle`]);
-  const partial = good.filter((d) => d.different > 0 && d.different < d.frames);
-  if (!partial.some((d) => d.spread === 0)) out.push(["GDEV-023", "no calibrated combination (second $D012 read differs in some but not all frames) with spread 0"]);
-  const all = good.filter((d) => d.different === d.frames);
-  if (!all.length || all.some((d) => d.spread < 8)) out.push(["GDEV-023", `combinations whose reads always differ must show jitter of at least 1 cycle (8 px): ${all.map((d) => d.spread).join(",") || "none"}`]);
+  if (doubles.length !== served.settings || good.length !== served.measurable) out.push(["GDEV-023", `${doubles.length} settings, ${good.length} with a measurable edge; served ${served.settings} and ${served.measurable}`]);
+  const zero = good.filter((d) => d.spread === 0);
+  const partial = zero.filter((d) => d.different > 0 && d.different < d.frames), never = zero.filter((d) => d.different === 0);
+  if (zero.length !== 2 || partial.length !== 1 || never.length !== 1) out.push(["GDEV-023", `settings with spread 0: ${zero.map((d) => `${d.label} (${d.different} of ${d.frames} differ)`).join(", ") || "none"}; served one with partial reads and one with reads that never differ`]);
+  const rest = good.filter((d) => d.spread !== 0);
+  if (rest.length !== served.others || rest.some((d) => d.spread < served.low || d.spread > served.high)) out.push(["GDEV-023", `other settings: ${rest.length} (served ${served.others}), spreads ${rest.map((d) => d.spread).join(",")} px, served ${served.low} to ${served.high}`]);
   return out;
 }
 

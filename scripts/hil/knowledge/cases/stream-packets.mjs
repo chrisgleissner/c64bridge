@@ -23,8 +23,8 @@ const DOC = path.join(REPO, "data/ultimate/hardware.md");
 export function parseStreamText(text) {
   const line = (id) => text.split("\n").find((s) => s.includes(`A:${id} `)) ?? "";
   const need = (m, what) => { if (!m) throw new Error(`${what} missing from the served text`); return m; };
-  const g = need(/Measured U64: (\d+)x(\d+) pixels, (\d+) bpp, (\d+) packets of (\d+) lines \((\d+) bytes\), (\d+(?:\.\d+)?) frames per second, encoding (\d+)/.exec(line("STRM-015")), "STRM-015 geometry");
-  const a = need(/Audio packet: (\d+)-byte sequence, then (\d+) stereo frames of signed (\d+)-bit samples, ([\d,]+(?:\.\d+)?) Hz on PAL \(measured U64/.exec(line("STRM-016")), "STRM-016 audio");
+  const g = need(/Measured U64: (\d+)x(\d+) pixels, (\d+) bpp, (\d+) packets of (\d+) lines \((\d+) bytes\), (\d+(?:\.\d+)?) frames per second \(to within 0\.02 percent\), encoding (\d+)/.exec(line("STRM-015")), "STRM-015 geometry");
+  const a = need(/Audio packet: (\d+)-byte sequence, then (\d+) stereo frames of signed (\d+)-bit samples, ([\d,]+(?:\.\d+)?) Hz on PAL \(to within 0\.02 percent\)/.exec(line("STRM-016")), "STRM-016 audio");
   const h = need(/Video header \((\d+) bytes/.exec(line("STRM-014")), "STRM-014 header");
   const d = need(/sends one (\d+)-byte datagram `([0-9a-f ]+)` from another source port/.exec(line("STRM-017")), "STRM-017 datagram");
   return {
@@ -68,12 +68,25 @@ export default {
       const r = await ctx.rest("PUT", `/v1/streams/${kind}:${verb}${verb === "start" ? `?ip=${me}:${port}` : ""}`);
       if (r.status !== 200) throw new Error(`${kind}:${verb}: HTTP ${r.status} ${r.text.slice(0, 200)}`);
     };
+    // The device sends the 2-byte datagram first. If its ARP entry for this host has expired, lwIP sends an ARP request and
+    // drops that datagram (STRM-017). A start and stop of the stream before each group renews the entry (ARP entries last
+    // minutes; a group lasts about a minute), so the measured starts see a warm entry.
+    const warmUp = async (kind) => {
+      const L = await listen(); socks.push(L.s);
+      started.add(kind);
+      await put("start", kind, L.port);
+      await ctx.sleep(1500);
+      await put("stop", kind); started.delete(kind);
+      await ctx.sleep(500);
+      L.s.close(); socks.pop();
+    };
     try {
       await ctx.runPrg(TONE);
       await ctx.sleep(1500);
 
       // ---- video: three captures of 8 s for the layout, eight of 1.2 s for the datagram after the start
       const videoRuns = [];
+      await warmUp("video");
       for (let k = 0; k < 11; k++) {
         const L = await listen(); socks.push(L.s);
         started.add("video");
@@ -88,6 +101,7 @@ export default {
       }
       // ---- audio: one 40 s capture for the rate, two of 3 s, eight of 1.2 s for the datagram after the start
       const audioRuns = [];
+      await warmUp("audio");
       for (const ms of [40_000, 3000, 3000, ...Array(8).fill(1200)]) {
         const L = await listen(); socks.push(L.s);
         started.add("audio");
@@ -141,10 +155,11 @@ export default {
       const vLong = videoStats.slice(0, 3), aLong = audioStats.slice(0, 3);
       ctx.check("STRM-014 video datagrams follow the documented 12-byte header in every capture", vLong.every((v) => v.whole >= 300 && v.failures.length === 0 && v.consecutive && v.complete === v.whole), JSON.stringify(vLong.map((v) => ({ whole: v.whole, complete: v.complete, consecutive: v.consecutive, first: v.failures[0] }))), "STRM-014");
       ctx.check("STRM-014 the header length of the text is 12", doc.header === 12 && vLong.every((v) => v.sizes.every((n) => n === V.bytes)), `served ${doc.header}, sizes ${vLong.map((v) => v.sizes)}`, "STRM-014");
-      // STRM-015: geometry as served; the frame rate is the slope of the frame number over arrival time. The device clock and
-      // the host clock differ by well under 0.01 percent, and a capture of 8 s holds 400 frames: 0.1 percent covers both.
+      // STRM-015: geometry as served; the frame rate is the slope of the frame number over arrival time. A capture of 8 s holds
+      // 400 frames, so the slope is known to 0.005 percent (as the audio rate over 40 s); the device clock and the host clock
+      // differ by far less. 0.02 percent, the same as the audio rate.
       ctx.check("STRM-015 geometry of the served text: pixels, lines, bits per pixel, packets, bytes, encoding", vLong.every((v) => v.whole >= 300 && v.failures.length === 0) && V.pixels * V.bpp / 8 * V.lpp + 12 === V.bytes && V.packets * V.lpp === V.height, JSON.stringify(V), "STRM-015");
-      ctx.check("STRM-015 frame rate of the served text", vLong.every((v) => Math.abs(v.fps / doc.fps - 1) <= 0.001), `measured ${vLong.map((v) => v.fps.toFixed(3))}, served ${doc.fps}`, "STRM-015");
+      ctx.check("STRM-015 frame rate of the served text", vLong.every((v) => Math.abs(v.fps / doc.fps - 1) <= 0.0002), `measured ${vLong.map((v) => v.fps.toFixed(3))}, served ${doc.fps}`, "STRM-015");
       // STRM-016
       const a0 = audioStats[0];
       ctx.check("STRM-016 audio datagrams: 2-byte sequence and 192 stereo frames of 16-bit samples, consecutive sequence numbers", aLong.every((a) => a.packets > 100 && a.wrongSize === 0 && a.consecutive && a.lost === 0) && doc.audio.bits === 16, JSON.stringify(aLong.map((a) => ({ packets: a.packets, wrongSize: a.wrongSize, lost: a.lost }))), "STRM-016");
@@ -152,11 +167,11 @@ export default {
       // A capture of 40 s holds 10,000 packets: the slope is known to 0.005 percent; the clocks differ by far less. 0.02 percent.
       ctx.check("STRM-016 sample rate of the served text", Math.abs(a0.rate / doc.audio.hz - 1) <= 0.0002, `measured ${a0.rate.toFixed(2)} Hz, served ${doc.audio.hz}`, "STRM-016");
       // STRM-017
-      // A datagram can be lost on the network: in the first trial one of 3 audio starts showed none, and 40 further starts of
-      // another probe and 22 of the second trial all showed one. Rule: every start that shows one 2-byte datagram shows exactly one,
-      // `00 00`, from a port other than the data port, and at least 90 % of the starts show it (11 starts per stream: a loss rate of
-      // 1 percent gives a failure probability below 0.0002).
-      const helloRule = (runs) => runs.every((r) => r.hello.length <= 1 && r.dataPorts.size === 1 && r.hello.every((h) => h.msg.length === doc.hello.bytes && [...h.msg].every((b, i) => b === doc.hello.payload[i]) && !r.dataPorts.has(h.port))) && runs.filter((r) => r.hello.length === 1).length >= 0.9 * runs.length;
+      // The datagram is the first packet that the device sends to the host. With a warm ARP entry it arrives (80 of 80 starts
+      // of the probe of 2026-12-10, 40 per stream, none lost); with an expired entry the first packet after the idle period
+      // is dropped while lwIP resolves the address (see the served text). The case renews the entry before each group, so the
+      // rule is exact: every start shows one 2-byte datagram `00 00` from a port other than the data port.
+      const helloRule = (runs) => runs.every((r) => r.hello.length === 1 && r.dataPorts.size === 1 && r.hello.every((h) => h.msg.length === doc.hello.bytes && [...h.msg].every((b, i) => b === doc.hello.payload[i]) && !r.dataPorts.has(h.port)));
       const helloCount = (runs) => `${runs.filter((r) => r.hello.length === 1).length} of ${runs.length}`;
       ctx.observe("helloStarts", { video: helloCount(videoStats), audio: helloCount(audioStats) });
       ctx.check("STRM-017 one 2-byte datagram 00 00 from another source port after a video start", helloRule(videoStats), `${helloCount(videoStats)}: ${JSON.stringify(videoStats.map((v) => v.hello.map((d) => [d.port, d.msg.toString("hex")])))}`, "STRM-017");

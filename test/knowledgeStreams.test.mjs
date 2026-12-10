@@ -45,8 +45,8 @@ test("groupFrames splits datagrams at a change of the frame number; slope and un
 test("parseStreamText reads the stream statements of the served text", () => {
   const text = [
     "- Video header (12 bytes, little-endian): sequence u16. <!-- A:STRM-014 -->",
-    "  Measured U64: 384x272 pixels, 4 bpp, 68 packets of 4 lines (780 bytes), 50.1 frames per second, encoding 0. <!-- A:STRM-015 -->",
-    "- Audio packet: 2-byte sequence, then 192 stereo frames of signed 16-bit samples, 47,983 Hz on PAL (measured U64). <!-- A:STRM-016 -->",
+    "  Measured U64: 384x272 pixels, 4 bpp, 68 packets of 4 lines (780 bytes), 50.1 frames per second (to within 0.02 percent), encoding 0. <!-- A:STRM-015 -->",
+    "- Audio packet: 2-byte sequence, then 192 stereo frames of signed 16-bit samples, 47,983 Hz on PAL (to within 0.02 percent). <!-- A:STRM-016 -->",
     "- After each video or audio start the device sends one 2-byte datagram `00 00` from another source port (measured U64). <!-- A:STRM-017 -->",
   ].join("\n");
   const d = parseStreamText(text);
