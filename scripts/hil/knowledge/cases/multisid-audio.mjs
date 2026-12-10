@@ -187,9 +187,10 @@ export default {
     ctx.check('one voice peaks at 0.23 of full scale', close(onePeak, 0.23, 0.01), JSON.stringify(obs.voices), 'MSID-034');
     ctx.check('10 and 12 voices peak at 0.95 to 1.00 of full scale in 5 frequency sets', range([...peaks(10), ...peaks(12)]).min >= 0.95, JSON.stringify([peaks(10), peaks(12)]), 'MSID-034');
     ctx.check('24 voices clip (peak at full scale) in every set', range(peaks(24)).min >= 32767 / 32768, JSON.stringify(peaks(24)), 'MSID-034');
-    // Uncorrelated voices add in power: rms of n voices = sqrt(n) times one voice; 10 voices do not clip, so the rms is not limited.
+    // Voices with unrelated phases add in power: rms of n voices = sqrt(n) times one voice, with the random cross terms of the phases:
+    // 15 sets of 10 voices gave 0.94 to 1.04 of sqrt(10) (standard deviation 0.03), so 15 % is five standard deviations (below 1e-5 for 5 sets).
     const rmsRatio = obs.voices.sets.map((r) => r[10].rms / oneRms);
-    ctx.check('rms of 10 voices is sqrt(10) times that of one voice (within 5 %)', rmsRatio.every((r) => close(r / Math.sqrt(10), 1, 0.05)), JSON.stringify(rmsRatio), 'MSID-034');
+    ctx.check('rms of 10 voices is sqrt(10) times that of one voice (within 15 %)', rmsRatio.every((r) => close(r / Math.sqrt(10), 1, 0.15)), JSON.stringify(rmsRatio), 'MSID-034');
 
     if (!fitted) { await silence(); return; }
 
