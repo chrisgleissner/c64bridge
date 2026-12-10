@@ -79,6 +79,7 @@ export const ULTIMATE_CONFIG_DEPENDENCIES: readonly ConfigDependency[] = [
   // Video stream target and printer check.
   dependency("Data Streams", "Stream VIC to", HOST_PRODUCTS, [{ file: "src/c64Client.ts", text: "\"Stream VIC to\"" }]),
   dependency("Printer Settings", "IEC printer", ALL_PRODUCTS, [{ file: "src/tools/printer.ts", text: "\"IEC printer\"" }], { values: ["Enabled", "Disabled"] }),
+  dependency("Printer Settings", "Bus ID", ALL_PRODUCTS, [{ file: "src/tools/printer.ts", text: "\"Bus ID\"" }]),
 ];
 
 export const CONFIG_DEPENDENCY_CATEGORIES: readonly string[] = [...new Set(ULTIMATE_CONFIG_DEPENDENCIES.map((entry) => entry.category))];
@@ -128,16 +129,17 @@ export function dependencyProblems(product: UltimateProduct, observed: ObservedC
   const problems: string[] = [];
   for (const d of ULTIMATE_CONFIG_DEPENDENCIES) {
     const label = d.item === undefined ? d.category : `${d.category} / ${d.item}`;
-    const hasCategory = observed.categories.includes(d.category);
+    // The device may name the category by an alias; its items are then keyed by that name.
+    const actual = [d.category, ...(CATEGORY_ALIASES[d.category] ?? [])].find((name) => observed.categories.includes(name));
+    const item = d.item === undefined || actual === undefined ? undefined : observed.items[`${actual}/${d.item}`];
     if (!d.products.includes(product)) {
       const wanted = ULTIMATE_CONFIG_DEPENDENCIES.some((other) => other.category === d.category && other.products.includes(product));
-      if (hasCategory && !wanted) problems.push(`${d.category} exists, the list says ${product} has none`);
-      else if (hasCategory && d.item !== undefined && observed.items[`${d.category}/${d.item}`]) problems.push(`${label} exists, the list says ${product} has none`);
+      if (actual !== undefined && !wanted) problems.push(`${d.category} exists, the list says ${product} has none`);
+      else if (item) problems.push(`${label} exists, the list says ${product} has none`);
       continue;
     }
-    if (!hasCategory) { problems.push(`${d.category} is missing`); continue; }
+    if (actual === undefined) { problems.push(`${d.category} is missing`); continue; }
     if (d.item === undefined) continue;
-    const item = observed.items[`${d.category}/${d.item}`];
     if (!item) { problems.push(`${label} is missing`); continue; }
     for (const value of d.values ?? []) {
       if (!item.values?.includes(value)) problems.push(`${label}: allowed values ${JSON.stringify(item.values ?? null)} lack "${value}"`);

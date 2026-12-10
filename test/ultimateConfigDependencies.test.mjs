@@ -11,6 +11,7 @@ import {
   CATEGORY_ALIASES, ULTIMATE_CONFIG_DEPENDENCIES, categoryProducts, dependencyProblems, missingCategoriesMessage,
 } from "../src/ultimateConfigDependencies.js";
 import { prepareSidwaveSetup } from "../src/sidwavePlaybackConfig.js";
+import { scanAll } from "./helpers/configUseScan.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sources = (dir = path.join(repo, "src")) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -18,10 +19,6 @@ const sources = (dir = path.join(repo, "src")) => fs.readdirSync(dir, { withFile
 const read = (file) => fs.readFileSync(path.join(repo, file), "utf8");
 const categories = new Set(ULTIMATE_CONFIG_DEPENDENCIES.map((d) => d.category));
 const aliases = new Set(Object.values(CATEGORY_ALIASES).flat());
-const items = new Set(ULTIMATE_CONFIG_DEPENDENCIES.flatMap((d) => d.item === undefined ? [] : [d.item]));
-// "SID Socket 1" and "SID Socket ${n}" are the same item for the comparison.
-const norm = (name) => name.replace(/\$\{[^}]*\}/g, "N").replace(/\b[12]\b/g, "N");
-const normalisedItems = new Set([...items].map(norm));
 
 test("every dependency names the source text that uses it", () => {
   for (const d of ULTIMATE_CONFIG_DEPENDENCIES) {
@@ -32,34 +29,34 @@ test("every dependency names the source text that uses it", () => {
   }
 });
 
-test("category and item names passed to config calls in src are in the list", () => {
-  const callPattern = /\b(?:configGet\.call\(\s*\w+,|configGet\(|settings\()\s*"([^"]+)"(?:\s*,\s*"([^"]+)")?/g;
-  const found = [];
-  for (const file of sources()) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const m of text.matchAll(callPattern)) found.push([path.relative(repo, file), m[1], m[2]]);
-  }
-  assert.ok(found.length >= 4, "the scan finds the known config calls");
-  for (const [file, category, item] of found) {
-    assert.ok(categories.has(category) || aliases.has(category), `${file}: category "${category}" is not in the dependency list`);
-    if (item !== undefined) assert.ok(items.has(item), `${file}: item "${item}" is not in the dependency list`);
-  }
-});
+// Names in a configuration context that are not Ultimate categories or items: the VICE store, an HTTP header, a VICE resource
+// template and a template that joins two parts.
+const NOT_ULTIMATE = [/^VICE$/, /^content-type$/, /^\$\{\}\$\{\}$/, /^Sid\$\{\}AddressStart$/];
+const escapeRegExp = (text) => text.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+/** A name from the source, with "${}" for a template expression, as a pattern over list names. */
+const matcher = (name) => new RegExp(`^${escapeRegExp(name).replace(/\\\$\{\}|\$\{\}/g, ".+")}$`);
+const itemsOf = (category) => ULTIMATE_CONFIG_DEPENDENCIES.filter((d) => d.item !== undefined && (category === undefined || d.category === category)).map((d) => d.item);
+const canonical = (category) => Object.entries(CATEGORY_ALIASES).find(([, names]) => names.includes(category))?.[0] ?? category;
 
-test("string literals in src that look like Ultimate configuration names are in the list", () => {
-  const categoryLike = /^(SID (Addressing|Sockets Configuration)|UltiSID Configuration|Audio Mixer|.* Specific Settings|C64 and Cartridge Settings|Data Streams|Printer Settings)$/;
-  const itemLike = /^(UltiSID (\d|\$\{[^}]*\}) (Address|Filter)|SID (Socket|Detected)|Vol (Socket|UltiSid)|Pan |Auto Address|Ext DualSID|Turbo Control|CPU Speed|System Mode|REU Size|RAM Expansion|Command Interface|Cartridge Preference|IEC printer|Stream (VIC|Audio|Debug))/;
-  for (const file of sources().filter((name) => !name.endsWith("ultimateConfigDependencies.ts"))) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const m of text.matchAll(/"([^"\n]{3,60})"|`([^`\n]{3,60})`/g)) {
-      const literal = m[1] ?? m[2];
-      if (categoryLike.test(literal)) {
-        assert.ok(categories.has(literal) || aliases.has(literal), `${path.relative(repo, file)}: "${literal}" looks like a configuration category but is not in the list`);
-      } else if (itemLike.test(literal)) {
-        assert.ok(normalisedItems.has(norm(literal)), `${path.relative(repo, file)}: "${literal}" looks like a configuration item but is not in the list`);
-      }
+test("every configuration name that src uses in a config call, batch payload or settings key is in the list", () => {
+  const uses = scanAll();
+  assert.ok(uses.length > 40 && uses.some((u) => u.kind === "key") && uses.some((u) => u.kind === "call" && u.cat === undefined), "the scan finds the known uses");
+  const failures = [];
+  const known = (name, pool) => { const m = matcher(name); return pool.some((candidate) => m.test(candidate)); };
+  for (const { kind, cat, item, file, line } of uses) {
+    const where = `${file}:${line}`;
+    const category = cat === undefined ? undefined : canonical(cat);
+    if (category !== undefined && !NOT_ULTIMATE.some((re) => re.test(category)) && !categories.has(category)) failures.push(`${where}: category "${cat}" is not in the list`);
+    if (item === undefined) continue;
+    if (NOT_ULTIMATE.some((re) => re.test(item))) continue;
+    if (kind === "access" && (categories.has(canonical(item)) || aliases.has(item))) continue; // an access by category name
+    if (category !== undefined && categories.has(category)) {
+      if (!known(item, itemsOf(category))) failures.push(`${where}: "${item}" is not an item of "${category}" in the list`);
+    } else if (!known(item, itemsOf())) {
+      failures.push(`${where}: item "${item}" is not in the list`);
     }
   }
+  assert.deepEqual(failures, []);
 });
 
 const PRODUCT_OF_PROFILE = { "u64-ea0ec543": "u64", "c64u-1.2.1": "c64u", "u2-3.15a": "u2" };
@@ -161,4 +158,17 @@ test("dependencyProblems reports a missing category, a missing item, a missing v
   assert.match(dependencyProblems("c64u", { ...base, items: { ...base.items, "REU Size/x": null, "C64 and Cartridge Settings/REU Size": { values: ["1 MB"] } } }).join("\n"), /REU Size: allowed values \["1 MB"\] lack "16 MB"/);
   assert.match(dependencyProblems("c64u", { ...base, items: { ...base.items, "U64 Specific Settings/Turbo Control": { values: ["Off", "Manual"] } } }).join("\n"), /no allowed value matches/);
   assert.match(dependencyProblems("u2", { ...observed("u2"), categories: [...observed("u2").categories, "SID Addressing"] }).join("\n"), /SID Addressing exists, the list says u2 has none/);
+});
+
+test("dependencyProblems accepts the alias of a category and reports an item that the list denies to the product", () => {
+  const base = observed("c64u");
+  const aliased = {
+    categories: base.categories.map((c) => (c === "U64 Specific Settings" ? "C64U Specific Settings" : c)),
+    items: Object.fromEntries(Object.entries(base.items).map(([key, value]) => [key.replace(/^U64 Specific Settings\//, "C64U Specific Settings/"), value])),
+  };
+  assert.deepEqual(dependencyProblems("c64u", aliased), []);
+  assert.deepEqual(dependencyProblems("c64u", { ...aliased, categories: aliased.categories.filter((c) => c !== "C64U Specific Settings") }).filter((p) => /Specific/.test(p)), ["U64 Specific Settings is missing"]);
+  const u2 = observed("u2");
+  assert.match(dependencyProblems("u2", { ...u2, items: { ...u2.items, "C64 and Cartridge Settings/Cartridge Preference": { values: ["Auto"] } } }).join("\n"),
+    /C64 and Cartridge Settings \/ Cartridge Preference exists, the list says u2 has none/);
 });

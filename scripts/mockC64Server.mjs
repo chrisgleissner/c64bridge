@@ -93,6 +93,7 @@ function createDefaultConfigs(profile = {}) {
     },
     "Audio Mixer": {
       "Vol UltiSid 1": " 0 dB",
+      "Vol UltiSid 2": " 0 dB",
       "Vol Socket 1": " 0 dB",
       "Vol Socket 2": " 0 dB",
       "Pan UltiSID 1": "Center",
@@ -131,6 +132,7 @@ function createDefaultConfigs(profile = {}) {
     },
     "Printer Settings": {
       "IEC printer": "Disabled",
+      "Bus ID": 4,
     },
   };
   // A U2-family cartridge has no U64 store (GET /v1/configs of the U2+L bc1e47f8, HIL config snapshot 2026-12-04).
@@ -251,6 +253,7 @@ function configItemMeta(profile) {
     },
     "Printer Settings": {
       "IEC printer": { values: ["Disabled", "Enabled"], default: "Disabled" },
+      "Bus ID": { min: 4, max: 5, format: "%d", default: 4 },
     },
     "C64 and Cartridge Settings": {
       "Cartridge Preference": { values: ["Auto", "Internal", "External", "Manual"], default: "Auto" },

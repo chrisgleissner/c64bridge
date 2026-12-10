@@ -488,13 +488,16 @@ export default {
     // Configuration dependencies of src/ (src/ultimateConfigDependencies.ts): each category and item that the code uses exists
     // with the allowed values the code writes or compares. Reads only; one GET per item of this product.
     {
-      const { ULTIMATE_CONFIG_DEPENDENCIES, dependencyProblems } = await import("../../../../dist/ultimateConfigDependencies.js");
+      const { ULTIMATE_CONFIG_DEPENDENCIES, CATEGORY_ALIASES, dependencyProblems } = await import("../../../../dist/ultimateConfigDependencies.js");
       const categories = extra.configs.all.json?.categories ?? [];
       const items = {};
+      // Every listed item of a category that the device has, also an item that the list denies to this product (the check
+      // then reports it); a category can be reported under an alias.
       for (const d of ULTIMATE_CONFIG_DEPENDENCIES) {
-        if (d.item === undefined || !d.products.includes(ctx.target) || !categories.includes(d.category)) continue;
-        const r = await get(`/v1/configs/${encodeURIComponent(d.category)}/${encodeURIComponent(d.item)}`);
-        items[`${d.category}/${d.item}`] = r.status === 200 ? r.json?.[d.category]?.[d.item] ?? null : null;
+        const actual = [d.category, ...(CATEGORY_ALIASES[d.category] ?? [])].find((name) => categories.includes(name));
+        if (d.item === undefined || actual === undefined) continue;
+        const r = await get(`/v1/configs/${encodeURIComponent(actual)}/${encodeURIComponent(d.item)}`);
+        items[`${actual}/${d.item}`] = r.status === 200 ? r.json?.[actual]?.[d.item] ?? null : null;
       }
       const problems = dependencyProblems(ctx.target, { categories, items });
       ctx.check("configuration dependencies", problems.length === 0, problems.join("; "));
