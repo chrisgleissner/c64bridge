@@ -360,15 +360,15 @@ export default {
     } finally { for (const s of sockets) s.destroy(); }
     ctx.check("device answers after the answer trials", await info(), "no /v1/info");
     const near = (v, x) => inNetworkRange(v, x, x);
-    // Answering: the first ATA is sometimes ignored and the next RING (about 3 s later) is answered, so each call must be
-    // answered within 5 s and at least one of five within 150 ms (all five are late with probability under 1e-3 at the
-    // observed 3 of 20 late calls). Round trips: 30 percent around the served 20 ms (default) and 10 ms (tuned).
+    // Answering: a call is answered at the first RING (about 30 ms after the connect, 21 ms tuned, 30 percent tolerance) or,
+    // when the first ATA is ignored (0 to 3 of 5 calls in a run), at the next RING 3 s later (2.5 to 3.6 s).
+    // Round trips: 30 percent around the served 20 ms (default) and 10 ms (tuned).
     // 8 KiB echo: intact, between 1.5 s and 10 s (2.3 to 7.5 s measured, which depends on the 20 ms or 10 ms loop).
-    for (const [name, rt] of [["default", 20], ["tuned", 10]]) {
+    for (const [name, rt, first] of [["default", 20, 30], ["tuned", 10, 21]]) {
       const r = results[name];
-      const ok = r.answered.every((t) => t < 5000) && r.answered.some((t) => t < 150) && near(median(r.roundTrips), rt) && r.bulk.every((b) => b.intact && b.seconds > 1.5 && b.seconds < 10);
+      const ok = r.answered.every((t) => near(t, first) || (t > 2500 && t < 3600)) && near(median(r.roundTrips), rt) && r.bulk.every((b) => b.intact && b.seconds > 1.5 && b.seconds < 10);
       const detail = JSON.stringify({ answered: r.answered, rt: median(r.roundTrips), bulk: r.bulk });
-      ctx.check(`${name} settings: the call is answered, the one-byte round trip is about ${rt} ms, 8 KiB come back intact in 1.5 to 10 s`, ok, detail, ["NET-014", "NET-090"]);
+      ctx.check(`${name} settings: the call is answered at the first or the next RING, the one-byte round trip is about ${rt} ms, 8 KiB come back intact in 1.5 to 10 s`, ok, detail, ["NET-014", "NET-090"]);
     }
 
     // Dialling out.
