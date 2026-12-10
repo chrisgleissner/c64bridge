@@ -93,17 +93,52 @@ function createDefaultConfigs(profile = {}) {
     },
     "Audio Mixer": {
       "Vol UltiSid 1": " 0 dB",
+      "Vol UltiSid 2": " 0 dB",
+      "Vol Socket 1": " 0 dB",
+      "Vol Socket 2": " 0 dB",
+      "Pan UltiSID 1": "Center",
+      "Pan UltiSID 2": "Center",
+      "Pan Socket 1": "Center",
+      "Pan Socket 2": "Center",
+    },
+    // Items that src/ultimateConfigDependencies.ts lists, with the current values of the bench devices.
+    "SID Addressing": {
+      "Auto Address Mirroring": "Enabled",
+      "UltiSID Range Split": "Off",
+      "Ext DualSID Range Split": "Off",
+      "UltiSID 1 Address": "$D400",
+      "UltiSID 2 Address": "$D420",
+      "SID Socket 1 Address": "$D400",
+      "SID Socket 2 Address": "$D420",
+    },
+    "SID Sockets Configuration": {
+      "SID Socket 1": "Disabled",
+      "SID Socket 2": "Disabled",
+      "SID Detected Socket 1": "None",
+      "SID Detected Socket 2": "None",
+    },
+    "UltiSID Configuration": {
+      "UltiSID 1 Filter Curve": "8580 Lo",
+      "UltiSID 2 Filter Curve": "8580 Lo",
+    },
+    "Data Streams": {
+      "Stream VIC to": "239.0.1.64:11000",
     },
     "C64 and Cartridge Settings": {
       "Command Interface": "Disabled",
       "RAM Expansion Unit": "Disabled",
       "REU Size": "2 MB",
+      "Cartridge Preference": "Auto",
+    },
+    "Printer Settings": {
+      "IEC printer": "Disabled",
+      "Bus ID": 4,
     },
   };
   // A U2-family cartridge has no U64 store (GET /v1/configs of the U2+L bc1e47f8, HIL config snapshot 2026-12-04).
   if (profile.cartridge) {
-    delete configs["U64 Specific Settings"];
-    delete configs["Audio Mixer"];
+    for (const category of ["U64 Specific Settings", "Audio Mixer", "SID Addressing", "SID Sockets Configuration", "UltiSID Configuration", "Data Streams"]) delete configs[category];
+    delete configs["C64 and Cartridge Settings"]["Cartridge Preference"];
   }
   // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
   if (profile.powerOnAfterPowerLoss) configs["U64 Specific Settings"]["Power On After Power Loss"] = "Off";
@@ -189,6 +224,13 @@ export const MOCK_FIRMWARE_PROFILES = {
 };
 export const DEFAULT_MOCK_PROFILE = "u64-ea0ec543";
 
+// Allowed values of items that GET /v1/configs reports identically on the Ultimate 64 Elite (ea0ec5432) and the C64 Ultimate (1.2.1).
+const SID_ADDRESS_VALUES = ["Unmapped", ...Array.from({ length: 32 }, (_, i) => 0xd400 + i * 0x20), ...Array.from({ length: 16 }, (_, i) => 0xde00 + i * 0x20)]
+  .map((v) => (typeof v === "string" ? v : `$${v.toString(16).toUpperCase()}`));
+const SID_CHIP_VALUES = ["None", "6581", "8580", "FPGASID", "SwinSID Ultimate", "ARMSID", "ARM2SID", "SidFx", "FPGASID Dukestah", "PDsid", "SIDKick (Teensy)", "SIDKick Pico"];
+const MIXER_VOLUME_VALUES = ["OFF", "-42 dB", "-36 dB", "-30 dB", "-27 dB", "-24 dB", "-18 dB", "-17 dB", "-16 dB", "-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", " 0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB"];
+const MIXER_PAN_VALUES = ["Left 5", "Left 4", "Left 3", "Left 2", "Left 1", "Center", "Right 1", "Right 2", "Right 3", "Right 4", "Right 5"];
+
 // Choices, ranges and defaults of the modelled items, as GET /v1/configs/<category>/<item> reports them.
 function configItemMeta(profile) {
   return {
@@ -199,7 +241,39 @@ function configItemMeta(profile) {
       "CPU Speed": { values: profile.cpuSpeedValues, default: " 1" },
       "Mouse Sensitivity": { min: 1, max: 16, format: "%d", default: 8 },
     },
+    "SID Addressing": {
+      "Auto Address Mirroring": { values: ["Disabled", "Enabled"], default: "Enabled" },
+      "UltiSID Range Split": { values: ["Off", "1/2 (A5)", "1/2 (A6)", "1/2 (A7)", "1/2 (A8)", "1/4 (A5,A6)", "1/4 (A5,A8)", "1/4 (A7,A8)"], default: "Off" },
+      "Ext DualSID Range Split": { values: ["Off", "A5", "A6", "A7", "A8", "A9"], default: "Off" },
+      "UltiSID 1 Address": { values: SID_ADDRESS_VALUES, default: "$D400" },
+      "UltiSID 2 Address": { values: SID_ADDRESS_VALUES, default: "$D420" },
+      "SID Socket 1 Address": { values: SID_ADDRESS_VALUES, default: "$D400" },
+      "SID Socket 2 Address": { values: SID_ADDRESS_VALUES, default: "$D420" },
+    },
+    "SID Sockets Configuration": {
+      "SID Socket 1": { values: ["Disabled", "Enabled"], default: "Disabled" },
+      "SID Socket 2": { values: ["Disabled", "Enabled"], default: "Disabled" },
+      "SID Detected Socket 1": { values: SID_CHIP_VALUES, default: "None" },
+      "SID Detected Socket 2": { values: SID_CHIP_VALUES, default: "None" },
+    },
+    "Audio Mixer": {
+      "Vol Socket 1": { values: MIXER_VOLUME_VALUES, default: " 0 dB" },
+      "Vol Socket 2": { values: MIXER_VOLUME_VALUES, default: " 0 dB" },
+      "Pan UltiSID 1": { values: MIXER_PAN_VALUES, default: "Center" },
+      "Pan UltiSID 2": { values: MIXER_PAN_VALUES, default: "Center" },
+      "Pan Socket 1": { values: MIXER_PAN_VALUES, default: "Center" },
+      "Pan Socket 2": { values: MIXER_PAN_VALUES, default: "Center" },
+    },
+    "UltiSID Configuration": {
+      "UltiSID 1 Filter Curve": { values: ["8580 Lo", "8580 Hi", "6581", "6581 Alt", "U2 Low", "U2 Mid", "U2 High"], default: "8580 Lo" },
+      "UltiSID 2 Filter Curve": { values: ["8580 Lo", "8580 Hi", "6581", "6581 Alt", "U2 Low", "U2 Mid", "U2 High"], default: "8580 Lo" },
+    },
+    "Printer Settings": {
+      "IEC printer": { values: ["Disabled", "Enabled"], default: "Disabled" },
+      "Bus ID": { min: 4, max: 5, format: "%d", default: 4 },
+    },
     "C64 and Cartridge Settings": {
+      "Cartridge Preference": { values: ["Auto", "Internal", "External", "Manual"], default: "Auto" },
       "Command Interface": { values: ["Disabled", "Enabled"], default: "Disabled" },
       "RAM Expansion Unit": { values: ["Disabled", "Enabled", "GeoRAM Mode"], default: "Disabled" },
       "REU Size": { values: ["128 KB", "256 KB", "512 KB", "1 MB", "2 MB", "4 MB", "8 MB", "16 MB"], default: "2 MB" },

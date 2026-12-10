@@ -1,6 +1,7 @@
 // Records the device's answers to the shared REST definitions (test/conformance/rest-cases.mjs) into
 // test/fixtures/knowledge/rest/<target>-<firmware>.json, which test/restMockConformance.test.mjs replays against
 // the mock. The fixture's `exclusions` (mock differences kept on purpose, with reasons) survive a re-recording.
+import { checkConfigDependencies } from "../configDependencies.mjs";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -485,6 +486,9 @@ export default {
     }
     ctx.observe("rawCalls", Object.fromEntries(Object.entries(extra.raw).map(([k, v]) => [k, `${v.status} ${v.contentType} ${JSON.stringify(v.json?.errors ?? v.text.slice(0, 40))}`])));
     ctx.observe("extraCalls", { help: extra.help.map((h) => `${h.status} ${h.contentType} ${h.text.length}`), configs: Object.fromEntries(Object.entries(extra.configs).map(([k, v]) => [k, `${v.status} ${Object.keys(v.json ?? {}).filter((x) => x !== "errors").slice(0, 4).join("|")}`])) });
+    // Configuration dependencies of src/ (src/ultimateConfigDependencies.ts); the case config-dependencies runs the same
+    // check on every target, the U2 family included.
+    await checkConfigDependencies(ctx, extra.configs.all.json?.categories ?? []);
     for (const a of ASSERTION_CHECKS) {
       if (a.targets && !a.targets.includes(ctx.target)) { ctx.notApplicable(a.ids, `${a.what}: stated for ${a.targets.join(", ")} only`); continue; }
       const raw = Object.fromEntries(a.defs.map((d) => [d, cases[d]]));
