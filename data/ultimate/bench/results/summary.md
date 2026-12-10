@@ -143,7 +143,7 @@ Attempts: 30; first attempt that ran faster than 1 MHz: 30, its probe ended 2.55
 
 ## C64U, 2026-11-13
 
-Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are relative to PHI2 (0.985248 MHz).
+Firmware 1.2.1 (build 3811a3e2), FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are relative to PHI2 (0.985248 MHz).
 
 ### CPU, Turbo Control = C64U Turbo Registers, Badline Timing as configured, `$D031` bit 7 clear <!-- A:ULT-161b -->
 

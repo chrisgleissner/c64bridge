@@ -11,7 +11,7 @@ import { menuMatrixIncludes, selectedMenuRowIncludes } from "../src/menuScreen.j
 // selected line is the one whose colour bytes have a non-zero background nibble ($61, $6D), framed by cells
 // of other colours, so no menu line has one colour across all 40 cells.
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/knowledge/menu-screen");
-const c64u = new Uint8Array(fs.readFileSync(path.join(DIR, "c64u-1.2.1-main-menu.bin")));
+const c64u = new Uint8Array(fs.readFileSync(path.join(DIR, "c64u-3811a3e2-main-menu.bin")));
 const u64 = new Uint8Array(fs.readFileSync(path.join(DIR, "u64-ea0ec543-main-menu.bin")));
 
 /** A 2000-byte menu matrix: character bytes per row, colour 12 everywhere, and the given rows highlighted. */

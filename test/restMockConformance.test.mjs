@@ -87,7 +87,7 @@ test("REST fixtures: every recorded case exists in the shared definitions and ev
 });
 
 for (const fx of fixtures) {
-  const profile = `${fx.target}-${fx.firmware}`;
+  const profile = fx.file.replace(/\.json$/, "");
   // A recording without a matching mock profile fails: skipping it would leave a new device recording unchecked.
   test(`mock profile ${profile} answers the shared REST definitions as ${fx.product} ${fx.firmware} did (${fx.recorded})`, async (t) => {
     assert.ok(MOCK_FIRMWARE_PROFILES[profile], `${fx.file}: no mock profile "${profile}" in scripts/mockC64Server.mjs (MOCK_FIRMWARE_PROFILES); add one that models this device and firmware`);
@@ -106,9 +106,9 @@ for (const fx of fixtures) {
 }
 
 test("the comparison detects a device answer that the mock does not give (palette=1 recorded as 200)", async (t) => {
-  const fx = fixtures.find((f) => MOCK_FIRMWARE_PROFILES[`${f.target}-${f.firmware}`]);
+  const fx = fixtures.find((f) => MOCK_FIRMWARE_PROFILES[f.file.replace(/\.json$/, "")]);
   assert.ok(fx, "no fixture with a mock profile");
-  const mock = await startMockC64Server({ profile: `${fx.target}-${fx.firmware}` });
+  const mock = await startMockC64Server({ profile: fx.file.replace(/\.json$/, "") });
   t.after(() => mock.close());
   // The old mock accepted any stream parameter with 200; the device refuses palette with 400 (#240).
   const tampered = structuredClone(fx.cases["stream-video-palette-1"]);
@@ -188,10 +188,10 @@ test("mock profile u2-3.15a serves the menu recorded on the U2+L, which has no l
 
 const LEDGER = path.join(path.dirname(fileURLToPath(import.meta.url)), "../evidence/ledger.jsonl");
 const ledgerRow = (ts) => fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((r) => r.ts === ts);
-for (const [profile, ts] of [["c64u-1.2.1", "2026-12-04T11:54:20.490Z"], ["u64-ea0ec543", "2026-12-04T11:37:28.672Z"]]) {
+for (const [profile, ts] of [["c64u-1.2.1", "2026-12-10T15:18:10.237Z"], ["c64u-3811a3e2", "2026-12-04T11:54:20.490Z"], ["u64-ea0ec543", "2026-12-04T11:37:28.672Z"]]) {
   test(`mock profile ${profile} answers the LED categories as the device did (led-registers ${ts})`, async (t) => {
     const row = ledgerRow(ts);
-    assert.equal(`${row.target}-${row.firmware === "1.2.1" ? "1.2.1" : row.git_commit_hash.slice(0, 8)}`, profile);
+    assert.equal(`${row.target}-${row.git_commit_hash.slice(0, 8)}`, profile === "c64u-1.2.1" ? "c64u-31687dbd" : profile);
     const mock = await startMockC64Server({ profile });
     t.after(() => mock.close());
     for (const [category, observed] of Object.entries(row.observed.ledStripMode)) {
@@ -204,12 +204,14 @@ for (const [profile, ts] of [["c64u-1.2.1", "2026-12-04T11:54:20.490Z"], ["u64-e
 
 // Review cycle 6 finding 5: a device fixture is the recording of a rest-conformance ledger row (the registry cites those
 // rows). A re-recording without a ledger row (for example a run with --no-ledger) changes `recorded` and fails here.
+// c64u-3811a3e2.json was recorded as c64u-1.2.1.json, before the build that reports 1.2.1 was told apart from the published one.
+const FIXTURE_RENAMED = { "c64u-3811a3e2.json": "c64u-1.2.1.json" };
 function recordingRow(fx, rows) {
   const t = Date.parse(fx.recorded);
   // A run whose result is fail because an ID failed (not a precondition) still recorded every answer, as for a ledger: citation.
   const citable = (r) => r.result === "pass" || (r.result === "fail" && Object.values(r.verdicts ?? {}).includes("fail"));
   return rows.find((r) => r.case === "hil:knowledge/rest-conformance" && r.target === fx.target && citable(r)
-    && r.observed?.fixture === `test/fixtures/knowledge/rest/${fx.file}` && Date.parse(r.ts) >= t && Date.parse(r.ts) - t < 5000);
+    && (r.observed?.fixture === `test/fixtures/knowledge/rest/${fx.file}` || r.observed?.fixture === `test/fixtures/knowledge/rest/${FIXTURE_RENAMED[fx.file]}`) && Date.parse(r.ts) >= t && Date.parse(r.ts) - t < 5000);
 }
 // Review cycle 7, finding 6: the row also records what was written. `statuses` holds every case's status sequence and
 // `fixtureSha256` the SHA-256 of the written file, so a hand edit of a recorded status or body fails here. `exclusions`
@@ -242,7 +244,7 @@ function recordingContentProblems(fx, row) {
 // #274: a fixture names the inputs of the case version that recorded it (restInputsSha256), and the ledger row of the
 // recording observed the same hash. The two recordings below were made before the case recorded inputsSha256; they are
 // excepted only for that recording time, so a re-recording without the hash fails.
-const RECORDED_BEFORE_INPUTS_SHA256 = { "c64u-1.2.1.json": "2026-12-04T11:44:57Z", "u64-ea0ec543.json": "2026-12-04T11:38:15Z" };
+const RECORDED_BEFORE_INPUTS_SHA256 = { "c64u-3811a3e2.json": "2026-12-04T11:44:57Z", "u64-ea0ec543.json": "2026-12-04T11:38:15Z" };
 function inputsProblems(fx, row) {
   const recorded = fx.inputsSha256, observed = row.observed?.inputsSha256;
   if (RECORDED_BEFORE_INPUTS_SHA256[fx.file] === fx.recorded) {
@@ -259,8 +261,8 @@ test("REST fixtures: the fixture inputs hash is the one that its ledger row obse
   assert.match(inputsProblems(fx, row("b".repeat(64))).join(), /differs from observed.inputsSha256/);
   assert.match(inputsProblems({ ...fx, inputsSha256: undefined }, row(undefined)).join(), /\(none\)/);
   // The exception holds only for the listed recording time.
-  assert.deepEqual(inputsProblems({ file: "c64u-1.2.1.json", recorded: "2026-12-04T11:44:57Z" }, row(undefined)), []);
-  assert.match(inputsProblems({ file: "c64u-1.2.1.json", recorded: "2026-12-04T11:44:57Z" }, row("a".repeat(64))).join(), /listed as recorded before/);
+  assert.deepEqual(inputsProblems({ file: "c64u-3811a3e2.json", recorded: "2026-12-04T11:44:57Z" }, row(undefined)), []);
+  assert.match(inputsProblems({ file: "c64u-3811a3e2.json", recorded: "2026-12-04T11:44:57Z" }, row("a".repeat(64))).join(), /listed as recorded before/);
   const rows = fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   for (const f of fixtures) assert.deepEqual(inputsProblems(f, recordingRow(f, rows)), []);
 });

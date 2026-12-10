@@ -40,7 +40,8 @@ evidence therefore names the build by the commit the device reports in
 
 | Label | Device | Meaning |
 |---|---|---|
-| `c64u@1.2.1` | C64 Ultimate | firmware 1.2.1 as released by Commodore, `git_commit_hash` `3811a3e2`, core 1.50, FPGA 126; the C64U firmware source is not public |
+| `c64u@1.2.1` | C64 Ultimate | firmware 1.2.1 as published by Commodore (https://downloads.commodore.net/firmware/c64u_v1.2.1.zip, SHA-256 `032930b7113976f1072bb76c997eaa2046db1e0ba00688b5c31e6031a98c5ff5`), `git_commit_hash` `31687dbd`, core 1.50, FPGA 126; the C64U firmware source is not public |
+| `c64u@3811a3e2` | C64 Ultimate | a build that reports firmware 1.2.1 but is not the published release (`git_commit_hash` `3811a3e2`); the bench C64U ran it from 2026-12-03 to 2026-12-05 |
 | `u64@ea0ec543` | Ultimate 64 Elite (MK1) at the bench | reports `firmware_version` 3.15a, but `git_commit_hash` is `ea0ec5432`, source code `1541U-ea0ec543`. That commit is 1541ultimate master of 2026-11-09: it contains tag `v3.15a` and is contained in `1541U` (`8094c1661`). It has master-only behaviour that 3.15a lacks, for example the stream `palette` parameter and HTTP handles freed at a C64 reset. Core 1.50, FPGA 126. |
 | `u64@ae97834cc` | Ultimate 64 Elite (MK1) at the bench | reports `firmware_version` 3.15a, but `git_commit_hash` `ae97834cc` is a local test merge of 1541ultimate master `125b90bdc` (2026-12-04) with PR #1161 (UCI filename fix). It is on no branch and cannot be fetched from GitHub; the printer, IEC and turbo code it runs is the code of master `125b90bdc`. Core 1.50, FPGA 126. Used for the 2026-12-04 SuperCPU detection, turbo clock and printer runs. |
 | `u2@bc1e47f8` | Ultimate II+L at the bench, in the C64 Ultimate's cartridge port | reports `firmware_version` 3.15a, `git_commit_hash` `bc1e47f85`: a 1541ultimate test build of 2026-11-28 that contains tag `v3.15a` and is not on master; FPGA 126. |
@@ -53,7 +54,7 @@ evidence therefore names the build by the commit the device reports in
 | `c64u@1.1.0` | C64 Ultimate | firmware 1.1.0 of a reporter's device (issue 239); build commit not recorded |
 
 The build identity of the 45 ledger rows of 2026-12-03 written before the
-runner recorded `git_commit_hash` (U64 `ea0ec5432`, C64U `3811a3e2`) was added
+runner recorded `git_commit_hash` (U64 `ea0ec5432`, C64U `3811a3e2`, not the published 1.2.1 build) was added
 to those rows after the run, from `/v1/info` of the same devices read during
 the same session; each such row says so in `git_commit_hash_source`. The
 `/v1/info` output itself was not kept in this repository. Later rows record
