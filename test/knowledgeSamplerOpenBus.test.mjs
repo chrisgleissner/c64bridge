@@ -14,17 +14,17 @@ test('sampler programs assemble for both documented odd registers', async () => 
   for (const address of [0xdf21, 0xdf23]) assert.ok((await assemble(trialProgram(address))).prg.length > 2);
 });
 
-test('the SMP-010 rate interval is the Poisson interval at 1e-6 for 1 read in 2,200 and holds the measured counts', async () => {
+test('the SMP-010 rate interval is the Poisson interval at 1e-6 for 1 read in 1,900 and holds the measured counts', async () => {
   const { poissonInterval, RATE_INTERVAL } = await import('../scripts/hil/knowledge/cases/sampler-open-bus.mjs');
   assert.deepEqual(poissonInterval(2, 0.1), [0, 5]);
-  assert.deepEqual(RATE_INTERVAL, [7, 60]);
-  for (const n of [25, 35, 27, 31, 27, 31, 34, 43, 37, 58]) assert.ok(n >= RATE_INTERVAL[0] && n <= RATE_INTERVAL[1]);
+  assert.deepEqual(RATE_INTERVAL, [10, 67]);
+  for (const n of [25, 35, 27, 31, 27, 31, 34, 43, 37, 48, 36, 41, 58]) assert.ok(n >= RATE_INTERVAL[0] && n <= RATE_INTERVAL[1]);
   assert.ok(0 < RATE_INTERVAL[0], 'a run without any $10 is rejected');
   const { POOLED_INTERVAL, POOLED_RUNS, STATED_RATE } = await import('../scripts/hil/knowledge/cases/sampler-open-bus.mjs');
-  assert.deepEqual(POOLED_INTERVAL, [117, 248]);
+  assert.deepEqual(POOLED_INTERVAL, [141, 281]);
   assert.equal(POOLED_RUNS, 6);
-  assert.ok(27 + 31 + 27 + 33 + 29 + 31 >= POOLED_INTERVAL[0] && 27 + 31 + 27 + 33 + 29 + 31 <= POOLED_INTERVAL[1], 'the pooled counts of the cited run');
-  assert.ok(65536 * POOLED_RUNS / 1500 > POOLED_INTERVAL[1], 'the mean count at 1 read in 1,500 lies above the pooled interval');
+  for (const pooled of [27 + 31 + 27 + 33 + 29 + 31, 38 + 48 + 41 + 36 + 41 + 41]) assert.ok(pooled >= POOLED_INTERVAL[0] && pooled <= POOLED_INTERVAL[1], `pooled ${pooled}`);
+  assert.ok(65536 * POOLED_RUNS / 1300 > POOLED_INTERVAL[1], 'a rate of 1 in 1,300 gives a mean above the pooled interval');
   assert.ok(65536 * POOLED_RUNS * STATED_RATE > POOLED_INTERVAL[0]);
 });
 

@@ -20,14 +20,13 @@ export function poissonInterval(mean, alpha) {
   }
 }
 
-// SMP-010: "about 1 read in 2,200"; 65,536 reads per run, six runs (two registers, three runs each).
-// Per run, counts outside the Poisson interval of that rate at level 1e-6 reject it. The six runs together (393,216
-// reads) are also tested against the Poisson interval at level 1e-6 of the pooled mean 178.7, which is [117, 248] and
-// is the interval the served text states as rates (1 in 3,361 to 1 in 1,585). A true rate of 1 in 2,200 fails the
-// seven tests with a probability below 7e-6. The earlier reporter's 1 in 1,500 (mean 262) passes the pooled test with
-// a probability of only about 0.2 and fails the per-run tests (43.7 expected, upper bound 60) rarely, so the pooled
-// test is the one that separates the two rates.
-export const STATED_RATE = 1 / 2200;
+// SMP-010: "about 1 read in 1,900"; 65,536 reads per run, six runs (two registers, three runs each). The rate differs
+// between runs of one build: 27 to 33 hits per run in one run, 36 to 48 in another (1 in 2,200 and 1 in 1,600 pooled).
+// Per run, counts outside the Poisson interval [10, 67] of that rate at level 1e-6 reject it. The six runs together
+// (393,216 reads) are also tested against the Poisson interval [141, 281] of the pooled mean 207 at level 1e-6, which
+// the served text states as rates (1 in 2,790 to 1 in 1,400). A true rate of 1 in 1,900 fails the seven tests with a
+// probability below 7e-6. The test rejects a pooled count of 300 or more, i.e. a rate of 1 in 1,300 or higher.
+export const STATED_RATE = 1 / 1900;
 export const RATE_INTERVAL = poissonInterval(65536 * STATED_RATE, 1e-6);
 export const POOLED_RUNS = 6;
 export const POOLED_INTERVAL = poissonInterval(POOLED_RUNS * 65536 * STATED_RATE, 1e-6);
@@ -134,10 +133,10 @@ export default {
     const off = Object.values(trials.Disabled).flat(), on = Object.values(trials.Enabled).flat();
     ctx.check('mapping off: both $10 and other values occur', off.every(r => r.hits > 0 && r.hits < 65536), JSON.stringify(off), 'SMP-009');
     const [lo, hi] = RATE_INTERVAL;
-    ctx.expect('mapping off', `per run ${lo}..${hi} hits (Poisson, level 1e-6, 1 in 2,200), never two in a row`);
-    ctx.check('mapping off: about 1 read in 2,200 is $10, never twice in a row', off.every(r => r.hits >= lo && r.hits <= hi && r.adjacent === 0), JSON.stringify(off), 'SMP-010');
+    ctx.expect('mapping off', `per run ${lo}..${hi} hits (Poisson, level 1e-6, 1 in 1,900), never two in a row`);
+    ctx.check('mapping off: about 1 read in 1,900 is $10, never twice in a row', off.every(r => r.hits >= lo && r.hits <= hi && r.adjacent === 0), JSON.stringify(off), 'SMP-010');
     const pooled = off.reduce((n, r) => n + r.hits, 0);
-    ctx.check('mapping off: the pooled count of all runs lies in the Poisson interval of 1 read in 2,200', off.length === POOLED_RUNS && pooled >= POOLED_INTERVAL[0] && pooled <= POOLED_INTERVAL[1], JSON.stringify({ pooled, interval: POOLED_INTERVAL }), 'SMP-010');
+    ctx.check('mapping off: the pooled count of all runs lies in the Poisson interval of 1 read in 1,900', off.length === POOLED_RUNS && pooled >= POOLED_INTERVAL[0] && pooled <= POOLED_INTERVAL[1], JSON.stringify({ pooled, interval: POOLED_INTERVAL }), 'SMP-010');
     ctx.check('mapping on: all 65536 reads are $10', on.every(r => r.hits === 65536 && r.adjacent === 65535), JSON.stringify(on), 'SMP-010');
   },
 };
