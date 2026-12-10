@@ -214,18 +214,18 @@ knowledgeTest(["ULT-060", "ULT-164"], "run_prg 1 MHz window figures equal the ra
     const switchMs = (pts[k].probeTicks * M - pts[k - 1].probeTicks) / (M - 1) / (PHI2_MHZ * 1000);
     return { fast: pts[k].sinceStartMs, slow: pts[k - 1].sinceStartMs, attempt: pts[k].attempt, switchMs, probe: pts[k].probeTicks };
   };
-  const u64 = w("ultimate-64-2026-11-13.json"), c64u = w("c64u-2026-11-13.json");
-  for (const text of [hardware, summary]) assert.ok(text.includes(`about ${Math.round(u64.switchMs)} ms (U64) and ${Math.round(c64u.switchMs)} ms (C64U) after the write`), `switch ${u64.switchMs} / ${c64u.switchMs} ms`);
-  assert.ok(summary.includes(`${u64.probe.toLocaleString("en-US")} and ${c64u.probe.toLocaleString("en-US")} ticks`), "probe lengths");
+  // U64 only. The C64U window statement (ULT-060b, ULT-164b) comes from build 31687dbd, for which no raw results JSON is
+  // committed (c64u-2026-11-13.json is build 3811a3e2); the HIL case turbo-bench checks it against the device (ledger).
+  const u64 = w("ultimate-64-2026-11-13.json");
+  for (const text of [hardware, summary]) assert.ok(text.includes(`about ${Math.round(u64.switchMs)} ms (U64)`), `switch ${u64.switchMs} ms`);
+  assert.ok(summary.includes(`${u64.probe.toLocaleString("en-US")} ticks against about`), "probe length");
   const s = (ms) => (ms / 1000).toFixed(3);
-  assert.equal(s(u64.slow), s(c64u.slow));
   for (const text of [hardware, summary]) {
-    assert.ok(text.includes(`${s(u64.fast)} s (U64) and ${s(c64u.fast)} s (C64U)`), "fast attempt times");
-    assert.ok(text.includes(`${s(u64.slow)} s`), "previous slow attempt");
+    assert.ok(text.includes(`${s(u64.slow)} s after program start (U64)`) || text.includes(`${s(u64.slow)} s`), "previous slow attempt");
+    assert.ok(text.includes(`${s(u64.fast)} s`), "fast attempt time");
   }
   // The U64 line gives the end of the fast probe to 10 ms (it moves with the switch delay; ULT-164, turbo-bench case).
   assert.ok(summary.includes(`first attempt that ran faster than 1 MHz: ${u64.attempt}, its probe ended ${(u64.fast / 1000).toFixed(2)} s after program start (the request was written at ${Math.round(u64.slow)} ms)`));
-  assert.ok(summary.includes(`first attempt that ran faster than 1 MHz: ${c64u.attempt}, ${c64u.fast} ms`));
 });
 
 knowledgeTest(["ULT-171", "ULT-175", "ULT-176", "ULT-177"], "bench README constants: loop pass, frame length and an example multiple", () => {
