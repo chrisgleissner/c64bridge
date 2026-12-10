@@ -147,9 +147,9 @@ test("check: the real backlog is a subset of the physical rows of f0904457 witho
   for (const id of ctx.physicalEvidenceBacklog) assert.ok(ctx.physicalBaseline.ids.has(id), id);
   // The attack of the re-review: a changed served value with a re-pinned backlog entry is refused (a row still in the backlog).
   // The attacked row is taken from the backlog as it is, so the test does not depend on the text of one assertion: the
-  // first backlogged row whose marked line holds a number gets that number changed.
+  // first backlogged row (in sorted order) whose marked line holds a number gets that number changed.
   let attacked;
-  for (const id of ctx.physicalEvidenceBacklog) {
+  for (const id of [...ctx.physicalEvidenceBacklog].sort()) {
     for (const [file, text] of Object.entries(ctx.mdFiles)) {
       const lines = text.split("\n");
       const at = lines.findIndex((l) => l.includes(`A:${id} -->`) && /\d/.test(l.replace(/<!--.*?-->/g, "")));
@@ -160,7 +160,11 @@ test("check: the real backlog is a subset of the physical rows of f0904457 witho
     }
     if (attacked) break;
   }
-  assert.ok(attacked, "the backlog holds no row whose marked line has a number");
+  if (!attacked) {
+    // Empty backlog (or no backlogged row with a number): the same attack on a fixture registry with one backlogged row.
+    expectError(backlogRepo({ md: "Fact 27. <!-- A:UCI-001 -->\n", baseline: { ids: new Map([["UCI-001", { row: BASE_ROW, statements: ["Fact 2."] }]]) } }), /UCI-001: a physical row needs a passing ledger citation/);
+    return;
+  }
   const attackErrors = runCheck({ ...ctx, mdFiles: attacked.md }).errors;
   assert.ok(attackErrors.some((e) => e.message.startsWith(`${attacked.id}: a physical row needs a passing ledger citation`)), attacked.id);
 });
