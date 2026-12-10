@@ -44,7 +44,7 @@ ${DELAY}`;
 }
 
 export default {
-  assertions: ['A:MSID-010', 'A:MSID-011', 'A:MSID-012', 'A:MSID-013', 'A:MSID-018', 'A:MSID-041'],
+  assertions: ['A:MSID-001', 'A:MSID-008', 'A:MSID-010', 'A:MSID-011', 'A:MSID-012', 'A:MSID-013', 'A:MSID-018', 'A:MSID-041'],
   targets: ['c64u'],
   needs: ['config:SID Addressing'],
   description: 'Eight, nine and ten SID ENV3 identity matrices with CPU and REST reads',
@@ -59,7 +59,7 @@ export default {
     const detected = [await ctx.configGet('SID Sockets Configuration', 'SID Detected Socket 1'), await ctx.configGet('SID Sockets Configuration', 'SID Detected Socket 2')];
     ctx.observe('socketsDetected', detected);
     const fitted = detected.every(d => d && d !== 'None');
-    if (!fitted) ctx.notApplicable(['MSID-011', 'MSID-012', 'MSID-013', 'MSID-041'], `needs a SID in both sockets; detected ${detected.join(', ')}`);
+    if (!fitted) ctx.notApplicable(['MSID-001', 'MSID-008', 'MSID-011', 'MSID-012', 'MSID-013', 'MSID-041'], `needs a SID in both sockets; detected ${detected.join(', ')}`);
     for (const n of fitted ? [8, 9, 10] : [8]) {
       if (n === 9) await ctx.configSet('SID Addressing', 'SID Socket 1 Address', '$D440');
       if (n === 10) await ctx.configSet('SID Addressing', 'SID Socket 2 Address', '$D460');
@@ -77,7 +77,7 @@ export default {
       ctx.observe(`matrix${n}`, { addresses: addresses.map(hex), cpu, rest });
       // The owner table: n listed windows that are n independent SIDs (3 voices each) with these settings.
       const owner = { 8: 'MSID-010', 9: 'MSID-011', 10: 'MSID-012' }[n];
-      ctx.check(`${n} SIDs: CPU ENV3 identity over the ${n} listed windows`, identityMatrix(cpu), JSON.stringify(cpu), n === 10 ? [owner, 'MSID-013', 'MSID-041'] : owner);
+      ctx.check(`${n} SIDs: CPU ENV3 identity over the ${n} listed windows`, identityMatrix(cpu), JSON.stringify(cpu), n === 10 ? [owner, 'MSID-001', 'MSID-008', 'MSID-013', 'MSID-041'] : n === 8 ? [owner, 'MSID-001'] : owner);
       if (n === 10) ctx.check('ten mapped windows: REST ENV3 identity', identityMatrix(rest), JSON.stringify(rest), 'MSID-041');
     }
     // Overlap the two UltiSID decoders, gate through the shared window, then separate

@@ -53,7 +53,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 - 64 MHz: 63 CPU cycles per phi2 (VIC takes one of 64 sub-slots), 3,969 per PAL line. <!-- A:UPIC-052 -->
   The VIC-II draws 8 dots per phi2 cycle, so one dot is 7.875 CPU cycles at 64 MHz; the renderer spends 16 cycles on two pixels (a rounding of 15.75) and all 384 pixels are one dot wide. <!-- A:UPIC-053 -->
 - 48 MHz: 47 cycles per phi2, 2,961 per line; free CPU time 0.75 of the 64 MHz figure (2,961 against 3,969 cycles per PAL line, screen blanked, measured 2026-11-13). <!-- A:UPIC-054 -->
-  The mandelbrot-upic picture is shown at 48 MHz (measured on Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-20). <!-- A:UPIC-055 -->
+  The mandelbrot-upic picture is shown at 48 MHz (not verified here; the mandelbrot-upic repository's end-to-end test reports it). <!-- A:UPIC-055 -->
   The number of pixels shown per line at 48 MHz is in Not verified. <!-- A:UPIC-056 -->
 - Never use indexed stores to I/O in the renderer (extra dummy read changes timing); a VIC register read costs one extra sub-slot, a write none. <!-- A:UPIC-057 -->
 - Free CPU cycles per 64 MHz frame (1,238,387 cycles: 19,657 PHI2 ticks measured against 19,656 nominal), measured C64U (50 samples, status marker row on); at 256 rows the renderer takes 83.5 % of the frame: <!-- A:UPIC-058 -->
@@ -87,7 +87,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 | Top turbo speed needed | Technique: the renderer spends 16 CPU cycles on two pixels, that is a CPU clock of about 8 times the dot clock (7.88 MHz on PAL), which is 64 MHz; at 48 MHz a dot lasts 5.875 CPU cycles | Calculation from the cycle counts above; the 48 MHz result is in Not verified | <!-- A:UPIC-078 -->
 | Interrupts, KERNAL or CIA IRQs, DMA stalls inside the picture | Technique: any stall moves the stores against the beam | Design of Upic | <!-- A:UPIC-079 -->
 | Host REST access stalls the CPU through DMA | Hardware and firmware: REST `readmem` and `writemem` use the cartridge DMA line | Measured C64U: 29 REST reads over 1500 frames produced 19 glitched frames, none without | <!-- A:UPIC-080 -->
-| Per-line palette changes | Firmware: a UCI palette command takes 0.15 ms or more, a PAL line lasts 63 cycles (about 64 microseconds) | Calculation from the measurements in item 6 below | <!-- A:UPIC-081 -->
+| Per-line palette changes | Firmware: a UCI palette command takes 0.4 ms or more, a PAL line lasts 63 cycles (about 64 microseconds) | Calculation from the measurements in item 6 below | <!-- A:UPIC-081 -->
 | A second raster interrupt | Technique: an IRQ inside the picture destroys its timing; one IRQ before the first displayed row is used | Design of Upic | <!-- A:UPIC-082 -->
 | Free cycles per frame, scroll and clear costs | Measured and calculated | Tables above | <!-- A:UPIC-083 -->
 
@@ -108,16 +108,16 @@ How to read the limits in this file: each restriction says where it comes from. 
    Shapes: data plus mask (a nybble of `$F` = transparent), save-under buffers, a cap on shapes per frame. <!-- A:UPIC-107 -->
    Horizontal positions move in whole byte columns (2 pixels); an odd x needs a second copy of the shape shifted by one nybble. <!-- A:UPIC-108 -->
 5. **Palette animation.** Reserve palette slots by role (ink, rotating water shimmer, sky, accent...) and animate by rewriting RGB, no pixel redraw: day/night keyframes, shimmer, flash. Never signal gameplay state by colour alone. <!-- A:UPIC-109 -->
-6. **Non-blocking palette writes.** Measured: a UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes) took 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz (mean 1.75 ms) round trip on an Ultimate 64 Elite, firmware reported as 3.15a, 2026-11-30, <!-- A:UPIC-110 -->
+6. **Non-blocking palette writes.** A UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) took on an Ultimate 64 Elite (3.15a, build ea0ec543) a mean of 0.5 ms at 48 MHz (at least 0.4 ms) and of 2.7 ms at 1 MHz, none above 5 ms, round trip, <!-- A:UPIC-110 -->
    and 0.19 to 1.27 ms at 64 MHz (about 92 % within 4 raster lines, 0.25 ms) and 1.97 to 2.13 ms at 1 MHz on a C64 Ultimate, firmware 1.2.1 (RunStopRestored). <!-- A:UPIC-111 -->
-   While a host sent about 66.7 REST requests per second to the same device, 20 U64 exchanges at each speed reached 7.08 ms at 1 MHz and 4.00 ms at 48 MHz (build ea0ec543, 2026-12-05). <!-- A:UPIC-112 -->
-   An earlier figure of 12 to 58 ms was not reproduced in 20 exchanges at each speed, both idle and under that REST load, in the 2026-12-05 run. <!-- A:UPIC-113 -->
+   While a host sent about 66.7 REST requests per second to the same device, 20 U64 exchanges at each speed stayed below 12 ms (build ea0ec543). <!-- A:UPIC-112 -->
+   No exchange took 12 to 58 ms in 20 exchanges at each speed, idle or under that REST load (U64 build ea0ec543). <!-- A:UPIC-113 -->
    A program that checks the status once per frame sees whole frames, not these times. <!-- A:UPIC-114 -->
    Issue the command as a non-blocking step anyway, because the time varies with network load. <!-- A:UPIC-115 -->
    Use a small state machine: queue one command, advance it once per frame (2k cycles per step in the budget above), at most one command in flight, timeout in frames, prefer one-slot updates. <!-- A:UPIC-116 -->
    Never wait on UCI inside the displayed part of a frame; use absolute addressing for UCI registers. <!-- A:UPIC-117 -->
 7. **REU-fed data.** Map chunks, tiles, pictures, overlays and level data live in the REU and are fetched into hidden columns in the free time (c64://ultimate/reu). <!-- A:UPIC-118 -->
-   One 256-byte fetch per frame ran 500 frames without glitches (measured C64U). <!-- A:REU-131 -->
+   One 256-byte fetch per frame ran 500 frames without glitches (C64 Ultimate 1.2.1, 64 MHz; c64://ultimate/reu). <!-- A:REU-131 -->
    A 49,152-byte fetch stalls the CPU for 11.4 ms at 64 MHz (4.3 B/us) and 13.7 ms at 48 MHz (3.6 B/us), over half a 20 ms frame, and 49.6 ms at 1 MHz (0.99 B/us): only under a fade or in the free part of the frame. <!-- A:UPIC-119 -->
 8. **Overlays.** With the resident layout above, put code in REU overlays copied through a bounce buffer into a RAM window (including RAM under I/O run with `$01 = $34`); verify checksums on load; overlays call resident services rather than each other. <!-- A:UPIC-120 -->
 9. **Audio.** Compose the SID register image in the main loop, copy it in the frame IRQ hook (very short). Digis and CIA-driven music are not compatible with the display IRQ. Several SIDs: `c64://ultimate/multisid` (one register image per window). <!-- A:UPIC-121 -->

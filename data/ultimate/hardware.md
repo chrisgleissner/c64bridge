@@ -70,7 +70,7 @@ A value outside the list makes that line invalid: `CPU Speed=64` on a U64 / Elit
 | UCI LOAD_CONFIG (`04 50`) | status `89,CONFIG FILE HAD ERRORS`; reply data = log line `Line N: Value '...' is not a valid choice for item ...` (log cut at 511 bytes) | values are stored in RAM but no store is applied to the hardware; they take effect at the next apply of that store (a later successful LOAD_CONFIG, which applies every store with pending changes, or a menu configuration change) | <!-- A:ULT-039 -->
 | File browser "Load Settings", sidecar `.cfg` of `run_prg`/`load_prg` | skipped | applied | <!-- A:ULT-040 -->
 
-Measured U64: a LOAD_CONFIG file with one invalid line returned `89` and the log line, and REST then showed the valid line's value. <!-- A:ULT-041 -->
+U64 (3.15a, build ea0ec543): a LOAD_CONFIG file with one invalid line returned `89` and the log line, and REST then showed the valid line's value. <!-- A:ULT-041 -->
 A line naming an unknown item or a `[store]` that the device lacks is skipped with a log line and does not cause `89`; an item line before any `[store]` line is an error. <!-- A:ULT-042 -->
 REST `PUT /v1/configs/...` matches the value exactly apart from case, so it needs the leading space: `value=%204`. <!-- A:ULT-043 -->
 The store name `[C64U Specific Settings]` is accepted as an alias in a `.cfg` (measured C64U); the public source sets this alias in every U64-family build, MK1 included. <!-- A:ULT-044 -->
@@ -112,7 +112,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
 
 Recipe, address map, mixer and detection: c64://ultimate/multisid.
 
-- Two UltiSIDs (in the FPGA) and two SID sockets. `UltiSID Range Split` = `1/4 (A7,A8)` gives 8 UltiSID windows (24 voices); each socket adds one SID (10 SIDs), or two with a dual-SID chip (12, not verified). <!-- A:MSID-001 -->
+- Two UltiSIDs (in the FPGA) and two SID sockets. `UltiSID Range Split` = `1/4 (A7,A8)` gives 8 UltiSID windows (24 voices); each socket adds one SID (10 SIDs, measured on a C64 Ultimate 1.2.1), or two with a dual-SID chip (12, not verified). <!-- A:MSID-001 -->
   Items in store `SID Addressing`: `SID Socket 1 Address`, `SID Socket 2 Address`, `Ext DualSID Range Split`, `UltiSID 1 Address`, `UltiSID 2 Address`, `UltiSID Range Split`, `Paddle Override`, `Auto Address Mirroring` (default `Enabled`). <!-- A:MSID-002 -->
 - Addresses: `Unmapped`, `$D400` to `$D7E0` and `$DE00` to `$DFE0` in steps of `$20`. SIDs in `$DE00-$DFFF` collide with the REU and UCI. <!-- A:MSID-003 -->
 - Mixer store `Audio Mixer`: `Vol`/`Pan` for UltiSID 1, UltiSID 2, Socket 1, Socket 2; split parts share their UltiSID's pan. The UDP audio stream carries the mixer output. <!-- A:MSID-004 -->
@@ -154,7 +154,7 @@ A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
 An ACIA counts as "at `$DF00`" or "at `$DE00`" only when its mapping is exactly that base; an ACIA at `$DF80` stays on. <!-- A:ULT-077 -->
 "Forced on" applies even when `Command Interface` is `Disabled`. A CRT game uses the REU, sampler or ACIA only if its type leaves them on. <!-- A:ULT-078 -->
 - The ACIA's Turbo232 register sets the modem baud rate, not the CPU speed. <!-- A:ULT-079 -->
-- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING and CONNECT (measured U64). See c64://ultimate/networking. <!-- A:ULT-080 -->
+- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING, and CONNECT after `ATA` (U64 3.15a, build ea0ec543). See c64://ultimate/networking. <!-- A:ULT-080 -->
 - Real-time clock: UCI DOS `GET_TIME`; there are no memory-mapped RTC registers. <!-- A:ULT-081 -->
 
 ## Ultimate Audio sampler (`$DF20-$DFFF`)
@@ -181,10 +181,10 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
   The voice registers are write-only, so there is no read-back check. <!-- A:SMP-007 -->
 - Detecting the sampler: one read of `$10` proves nothing. <!-- A:SMP-008 -->
   With `Map Ultimate Audio $DF20-DFFF` = `Disabled` the area is open bus: the value read is whatever the C64 bus carries, and it is `$10` now and then. <!-- A:SMP-009 -->
-  Measured by RunStopRestored on C64U 1.2.1, mapping off: 65,536 reads of `$DF21` returned `$10` 34, 43 and 37 times in three runs, 65,536 reads of `$DF23` 58, 37 and 36 times (about 1 read in 1,500), never twice in a row; with the mapping on, all 65,536 reads returned `$10`. <!-- A:SMP-010 -->
-  A start-up check that waited for one `$10` passed in about one start in two with the mapping off (reporter's program on the same C64U), and the program then played silently. <!-- A:SMP-011 -->
+  Measured with a 6510 loop on a C64U 1.2.1 (build `31687dbd`), mapping off: `$10` came 27 to 48 times per 65,536 reads of `$DF21` or `$DF23` (about 1 read in 1,400 to 1 in 2,400; the rate differs between runs), never twice in a row; with the mapping on, all 65,536 reads returned `$10`. <!-- A:SMP-010 -->
+  A start-up check that waited for one `$10` passed in about one start in two with the mapping off (reporter's program on the same C64U, issue 242; not verified), and the program then played silently. <!-- A:SMP-011 -->
   Require many reads in a row, for example 256 reads of `$DF21` and `$DF23`, all `$10`, and also require the even-offset reads (`$DF20`, `$DF22`) to return the IRQ status (`$00` when idle); in the reporter's runs the 256-read check separated the two cases every time. <!-- A:SMP-012 -->
-  Open bus can be constant: REST `machine:readmem` of `$DF20-$DF27` with the mapping off returned `8d 8d 8d 8d 00 8d 8d 8d`, all `00`, and `85 85 85 85 00 85 85 85` (same C64U). <!-- A:SMP-013 -->
+  Open bus follows the instruction the 6510 runs: REST `machine:readmem` of `$DF20-$DF27` with the mapping off, while the 6510 looped in `jmp $0870`, returned one byte of that instruction (`4c`, `70` or `08`) at offsets 1-3 and 5-7, the same within one read and changing between reads, and a changing value at offsets 0 and 4. <!-- A:SMP-013 -->
   If the VIC fetches `$10` constantly at that moment (for example from a screen filled with `$10`), a run of 256 reads of `$10` is a false positive; the even-offset check does not have that weakness as long as the open-bus value is not `$00`, so both checks are needed. Run the check with the screen contents and VIC fetches that the program will use. <!-- A:SMP-014 -->
 - The end-of-sample interrupt (control bit 2) drives the C64 IRQ line while the mapping is enabled; clear it at `+$1F`. Not verified on hardware. <!-- A:SMP-015 -->
 - Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits and the length 24 bits. <!-- A:SMP-016 -->
@@ -259,7 +259,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - `files/{path}:info` with a wildcard returns one match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST` (measured U64). <!-- A:ULT-091 -->
 - `configs` GET and PUT accept `*` and `?` in category and item, case-insensitive; PUT changes the first match; POST `/v1/configs` takes no wildcards (names still case-insensitive). REST changes live in RAM until `PUT configs:save_to_flash`. <!-- A:ULT-092 -->
 - A `configs` PUT to a category or item that nothing matches answers 404 (`There is no config category that matches '<name>'`, `Item '<name>' not found in this configuration category [<category>].`) and changes nothing. In a URL, `?` is sent as `%3F`; a bare `?` starts the query. <!-- A:ULT-182 -->
-- `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (measured U64). <!-- A:ULT-093 -->
+- `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (U64 3.15a, build ea0ec543). A PRG upload is stored as `temp<hex>` without extension, and only a `.cfg` named like it without its last character matches. <!-- A:ULT-093 -->
 - TCP port 64 is the Ultimate DMA Service (item `Ultimate DMA Service` in `Network Settings`, default `Enabled`, optional `Network Password`): a host, or a C64 program on another Ultimate, can write C64 RAM and the REU while the machine runs. Frame format, limits and the security consequence: c64://ultimate/networking. <!-- A:ULT-094 -->
 - UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (`software/network/socket_dma.cc:608,630-695`; measured U64 with unicast datagrams, the two extra fields and the long `product` read in source). <!-- A:ULT-095 -->
 
