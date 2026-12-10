@@ -14,6 +14,23 @@ const TIMER_START = ` lda #0\n sta $dd0e\n sta $dd0f\n lda #$ff\n sta $dd04\n st
 // Stop the timer and store TA lo/hi, TB lo/hi at (ptr),y .. y+3 style absolute address `at`.
 const TIMER_STOP = (at) => ` lda #0\n sta $dd0e\n lda $dd04\n sta ${hex(at)}\n lda $dd05\n sta ${hex(at + 1)}\n lda $dd06\n sta ${hex(at + 2)}\n lda $dd07\n sta ${hex(at + 3)}\n`;
 const wait = (tag, frames) => FRAMES_50.replace("#50", `#${frames}`).replaceAll("fw1", `${tag}a`).replaceAll("fw2", `${tag}b`);
+// Transmit while discarding what the modem echoes back (its command echo would otherwise overrun the receive register).
+const TXD = `txd: sta $c126
+txdw: lda $de01
+ tay
+ and #$08
+ beq txdn
+ lda $de00
+txdn: tya
+ and #$10
+ beq txdw
+ lda $c126
+ sta $de00
+ rts
+`;
+// A lone CR returns the modem's AT parser to its idle state (a pending 'A' from earlier text would swallow the next
+// command); its echo and any ERROR are discarded, then the receive register is emptied.
+const LONE_CR = (tag) => ` lda #$0d\n jsr txd\n${wait(tag, 3)}\n${tag}d: lda $de01\n and #$08\n beq ${tag}e\n lda $de00\n jmp ${tag}d\n${tag}e:\n`;
 
 /** Cycles from the four timer bytes TA lo, TA hi, TB lo, TB hi that TIMER_STOP stores (latch $FFFF, B counts A underflows). */
 export function timerCycles(b) {
@@ -41,8 +58,26 @@ ${ACIA_INIT}
  sta $c111
  sta $c103
  sta $c104
+ sta $c115
+${LONE_CR("ac")}
 ${irq ? " lda #<irqh\n sta $0314\n lda #>irqh\n sta $0315\n cli\n" : ""}
 main: lda $de01
+ tay
+ bpl nb
+ ldx $c115
+ cpx #32
+ bcs nb
+ sta $c240,x
+ inc $c115
+nb: ldx state
+ cpx #3
+ bne mchk
+ tya
+ and #$40
+ beq mchk
+ lda #4
+ sta state
+mchk: tya
  and #$08
  beq main
  lda $de00
@@ -55,19 +90,18 @@ main: lda $de01
  beq st1
  cpx #2
  beq st2
+ cpx #4
+ beq main
  jsr tx
  jmp main
 st0: cmp #$47
  bne main
+ inc $c104
  jsr ans
  lda #1
  sta state
  jmp main
-st1: cmp #$47
- bne s1x
- jsr ans
- jmp main
-s1x: ldx prev
+st1: ldx prev
  cpx #$43
  bne s1n
  cmp #$54
@@ -86,32 +120,25 @@ st2: cmp #$0d
  jsr tx
  jmp main
 ata: .byte $41, $54, $41, $0d
-ans: inc $c104
- ldx #0
+ans: ldx #0
 sl: lda ata,x
  jsr txd
  inx
  cpx #4
  bne sl
  rts
-irqh: inc $c110
+irqh: lda $de01
+ bpl irq0
+ ldx $c115
+ cpx #32
+ bcs irq0
+ sta $c240,x
+ inc $c115
+irq0: inc $c110
  bne irq1
  inc $c111
 irq1: jmp $ea31
-; transmit while discarding what the modem echoes back
-txd: sta $c126
-txdw: lda $de01
- tay
- and #$08
- beq txdn
- lda $de00
-txdn: tya
- and #$10
- beq txdw
- lda $c126
- sta $de00
- rts
-${TX}`;
+${TXD}${TX}`;
 }
 
 /**
@@ -129,13 +156,13 @@ lost = $c122
 start: sei
 ${wait("dl", 50)}
 ${ACIA_INIT}
+${LONE_CR("dc")}
  lda #0
  sta prev
  sta idx
  sta lost
  sta $c123
- sta $c127
-${drain ? `resend: ldx #0
+${drain ? `ldx #0
 cl: stx $c125
 ${backToBack ? "" : wait("cp", 1)}
 cw: lda $de01
@@ -156,7 +183,7 @@ cn: tya
  inx
  cpx #${cmd.length}
  bne cl
-` : `resend: ldx #0
+` : `ldx #0
 cl: lda dial,x
  jsr tx
  inx
@@ -166,17 +193,8 @@ cl: lda dial,x
 ${TIMER_START}
 rx: lda $de01
  and #$08
- bne rxg
- lda $dd07
- cmp #$f0
- bcs rx
- inc $c127
- lda $c127
- cmp #5
- bcs rxgiveup
- jmp resend
-rxgiveup: jmp fin
-rxg: lda $de00
+ beq rx
+ lda $de00
  ldy idx
  sta $c200,y
  inc idx
@@ -268,16 +286,15 @@ ppe:
  sta $c123
 fin: jmp fin
 dial: .byte ${cmd.map((b) => `$${b.toString(16)}`).join(", ")}
-${TX}`;
+${TXD}${TX}`;
 }
 
 /**
- * A call is answered at the first RING (within 20 percent of `first` ms: the 2026-12-10 runs took 28 to 33 ms by default
- * and 19 to 23 ms tuned, a spread of about 10 percent) or, when the first ATA is ignored, at the next RING 2.5 to 3.6 s
- * after the connect (3,025 to 3,027 ms measured).
+ * A call is answered at the first RING: within 20 percent of `first` ms (the 2026-12-10 runs took 28 to 33 ms by default
+ * and 19 to 23 ms tuned, a spread of about 10 percent). An answer at the next RING (3 s) counts as a failure.
  */
 export function answerWindowOk(times, first) {
-  return times.every((t) => withinPercent(t, first, 20) || (t > 2500 && t < 3600));
+  return times.length > 0 && times.every((t) => withinPercent(t, first, 20));
 }
 
 /**
@@ -287,6 +304,15 @@ export function answerWindowOk(times, first) {
  */
 export function bulkOk(runs, limitSeconds) {
   return runs.length > 0 && runs.every((b) => b.intact && b.seconds < limitSeconds);
+}
+
+/**
+ * Status values with bit 7 (IRQ) set that the program saw while a call was made and ended: one at CONNECT with the
+ * DSR bit (bit 6) clear (DSR active) and one at hang-up with it set. A status read in the main loop can clear the flag
+ * before the handler sees it, so 2 to 4 entries are accepted; the first must be the CONNECT one and the last the hang-up one.
+ */
+export function aciaIrqLogOk(log) {
+  return log.length >= 2 && log.length <= 4 && log.every((v) => (v & 0x80) !== 0) && (log[0] & 0xc0) === 0x80 && (log.at(-1) & 0xc0) === 0xc0;
 }
 
 /** Decode the ping-pong table of the dial program: four timer bytes per round trip, all $FF for no echo; times in ms. */
@@ -335,7 +361,7 @@ function localAddress(host) {
 }
 
 export default {
-  assertions: ["A:NET-014", "A:NET-015", "A:NET-090", "A:NET-091", "A:NET-098"],
+  assertions: ["A:NET-014", "A:NET-015", "A:NET-090", "A:NET-091", "A:NET-095", "A:NET-098"],
   targets: ["u64"],
   description: "ACIA modem with the host as peer: answer and dial timing, round trips, bulk echo, interrupt line, back-to-back commands",
   timeoutMs: 540000,
@@ -348,13 +374,6 @@ export default {
     const set = async (tuned) => {
       await ctx.configSet("Modem Settings", "Loop Delay", tuned ? 1 : 2);
       await ctx.configSet("Modem Settings", "Set Socket Opt TCP_NODELAY", tuned ? "Enabled" : "Disabled");
-      await ctx.sleep(3000);
-    };
-    // Restart the modem layer: a hung-up call from an earlier program left the next program's dial unanswered.
-    const restartModem = async () => {
-      await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", "Off");
-      await ctx.sleep(1500);
-      await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", "DE00/IRQ");
       await ctx.sleep(3000);
     };
     const mem = async (a, n) => [...(await ctx.readmem(a, n))];
@@ -433,14 +452,13 @@ export default {
       const r = results[name];
       const ok = answerWindowOk(r.answered, first) && withinPercent(median(r.roundTrips), rt, 15) && bulkOk(r.bulk, limit);
       const detail = JSON.stringify({ answered: r.answered, rt: median(r.roundTrips), bulk: r.bulk });
-      ctx.check(`${name} settings: the call is answered at the first or the next RING, the one-byte round trip is about ${rt} ms, 8 KiB come back intact in under ${limit} s`, ok, detail, ["NET-014", "NET-090"]);
+      ctx.check(`${name} settings: the call is answered at the first RING, the one-byte round trip is about ${rt} ms, 8 KiB come back intact in under ${limit} s`, ok, detail, ["NET-014", "NET-090"]);
     }
 
     // Dialling out.
     const dialResults = {};
     for (const [name, tuned, backToBack, runs] of [["default", false, false, 5], ["tuned", true, false, 3], ["b2b", false, true, 1], ["nodrain", false, false, 1]]) {
       await set(tuned);
-      await restartModem();
       dialResults[name] = [];
       for (let k = 0; k < runs; k++) {
         ctx.check("device answers before the trial", await info(), "no /v1/info");
@@ -457,12 +475,12 @@ export default {
           const table = await mem(0xc400, 400);
           // The back-to-back run has no ping-pong: its table is the previous run's, so it is not decoded.
           const pings = backToBack ? [] : decodePings(table, 985248);
-          dialResults[name].push({ retries: (await mem(0xc127, 1))[0], finished, connectMs: cycles / 985248 * 1000, text, lost, pings });
+          dialResults[name].push({ finished, connectMs: cycles / 985248 * 1000, text, lost, pings });
         } finally { for (const s of sockets) s.destroy(); server.close(); }
       }
       ctx.observe(`dial-${name}`, dialResults[name].map((r) => {
         const ok = r.pings.filter((x) => x !== null);
-        return { redials: r.retries, connectMs: r.connectMs, text: r.text, lost: r.lost, median: ok.length ? median(ok) : null, min: ok.length ? Math.min(...ok) : null, max: ok.length ? Math.max(...ok) : null };
+        return { connectMs: r.connectMs, text: r.text, lost: r.lost, median: ok.length ? median(ok) : null, min: ok.length ? Math.min(...ok) : null, max: ok.length ? Math.max(...ok) : null };
       }));
     }
     ctx.check("device answers after the dial trials", await info(), "no /v1/info");
@@ -479,30 +497,29 @@ export default {
     ctx.check("the command echo is complete for a program that reads while it sends and at most 8 characters for one that does not; CONNECT follows in every case",
       [paced, fast, deaf].every((r) => r.text.includes("CONNECT")) && echoLength(paced.text) === commandLength(paced.text) && echoLength(fast.text) === commandLength(fast.text) && echoLength(deaf.text) <= 8, JSON.stringify({ paced: paced.text, fast: fast.text, deaf: deaf.text }), "NET-098");
 
-    // Interrupt rate with the DE00/IRQ mapping and interrupts enabled.
+    // NET-095: with the ACIA mapped to IRQ, DSR changes (CONNECT, hang-up) set status bit 7 although the command register
+    // disables the receive and transmit interrupts. The handler reads $DE01 on every entry, so the interrupt rate stays at the
+    // KERNAL's 60 per second (observed 58.6 to 59.8; 50 to 70 allows for the sampling error of the 1 to 1.5 s windows).
     await set(false);
-    await restartModem();
     await ctx.runPrg(answerProgram({ irq: true }));
     await ctx.sleep(2500);
-    ctx.observe("irqStart", await mem(0xc100, 4));
     const count = async () => { const b = await mem(0xc110, 2); return b[0] | (b[1] << 8); };
     const rate = async (ms) => { const t0 = hr(), c0 = await count(); await ctx.sleep(ms); const c1 = await count(); return ((c1 - c0 + 65536) & 65535) / ((hr() - t0) / 1000); };
     const before = await rate(1500);
     const q = await connect(3000, HOSTS.u64);
+    let after, afterHangup;
     try {
-      // NET-095 is not verified: the interrupt rate is only recorded. In 2 of 3 trials it stayed at the KERNAL's 60 per second;
-      // in one the C64 took interrupts continuously (60,977 counted) and lost most of the modem text.
-      let answeredCall = true;
-      try { await until(q, (b) => b.includes(CONNECTED), 15000); } catch (e) {
-        answeredCall = false;
-        ctx.observe("irqDebug", { state: await mem(0xc100, 4), rx: Buffer.from(await mem(0xc300, 64)).toString("latin1"), count: await count() });
-      }
-      if (answeredCall) {
-        await ctx.sleep(500);
-        const after = await rate(1000);
-        ctx.observe("irq", { before, after });
-      }
+      await until(q, (b) => b.includes(CONNECTED), 15000);
+      await ctx.sleep(500);
+      after = await rate(1000);
     } finally { q.socket.destroy(); }
+    await ctx.sleep(1000);
+    afterHangup = await rate(1500);
+    const n = (await mem(0xc115, 1))[0];
+    const log = n ? await mem(0xc240, Math.min(n, 32)) : [];
+    ctx.observe("irq", { before, after, afterHangup, statusWithIrq: log.map((v) => v.toString(16)) });
+    ctx.check("with DE00/IRQ the ACIA sets status bit 7 at CONNECT (DSR active) and at hang-up (DSR inactive) and an IRQ handler that reads $DE01 keeps the interrupt rate near 60 per second",
+      aciaIrqLogOk(log) && [before, after, afterHangup].every((r) => r > 50 && r < 70), JSON.stringify({ before, after, afterHangup, log }), "NET-095");
     ctx.check("device answers after the interrupt trial", await info(), "no /v1/info");
   },
 };

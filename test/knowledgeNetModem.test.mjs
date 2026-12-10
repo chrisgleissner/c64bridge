@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerProgram, dialProgram, timerCycles } from '../scripts/hil/knowledge/cases/net-modem.mjs';
+import { aciaIrqLogOk, answerProgram, dialProgram, timerCycles } from '../scripts/hil/knowledge/cases/net-modem.mjs';
 
 test('timer bytes give elapsed cycles of the cascaded CIA 2 timers', () => {
   assert.equal(timerCycles([0xff, 0xff, 0xff, 0xff]), 0);
@@ -25,12 +25,31 @@ test('the dial program contains the command and reads the echo only in drain mod
 
 import { answerWindowOk, bulkOk, commandLength, decodePings, echoLength, pingRunOk, pooledMedianIn } from '../scripts/hil/knowledge/cases/net-modem.mjs';
 
-test('an answer is accepted at the first RING (20 percent) or at the next one (2.5 to 3.6 s) and nowhere between', () => {
-  assert.equal(answerWindowOk([28, 33, 3025], 30), true);
+test('an answer is accepted only at the first RING, within 20 percent of the expected time', () => {
+  assert.equal(answerWindowOk([28, 33, 35.9], 30), true);
   assert.equal(answerWindowOk([36.1], 30), false);
   assert.equal(answerWindowOk([23.9], 30), false);
-  assert.equal(answerWindowOk([1500], 30), false);
-  assert.equal(answerWindowOk([3700], 30), false);
+  assert.equal(answerWindowOk([3025], 30), false);
+  assert.equal(answerWindowOk([], 30), false);
+});
+
+test('the ACIA interrupt log needs the CONNECT status first and the hang-up status last', () => {
+  assert.equal(aciaIrqLogOk([0x90, 0xd0]), true);
+  assert.equal(aciaIrqLogOk([0x98, 0x90, 0xd0]), true);
+  assert.equal(aciaIrqLogOk([0x90]), false);
+  assert.equal(aciaIrqLogOk([0xd0, 0x90]), false);
+  assert.equal(aciaIrqLogOk([0x10, 0xd0]), false);
+  assert.equal(aciaIrqLogOk([0x90, 0x90, 0x90, 0x90, 0xd0]), false);
+});
+
+test('both programs start with a lone CR, the answering program stops echoing at DSR loss and every handler reads $DE01', () => {
+  const answer = answerProgram({ irq: true });
+  assert.match(answer, /lda #\$0d\n jsr txd/);
+  assert.match(answer, /irqh: lda \$de01/);
+  assert.match(answer, /and #\$40/);
+  assert.match(answer, /cpx #4\n beq main/);
+  assert.match(dialProgram('10.0.0.1', 99), /lda #\$0d\n jsr txd/);
+  assert.doesNotMatch(dialProgram('10.0.0.1', 99), /resend|inc \$c127/);
 });
 
 test('bulk echo needs every transfer intact and under the limit', () => {
