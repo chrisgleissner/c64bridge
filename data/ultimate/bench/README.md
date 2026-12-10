@@ -23,7 +23,7 @@ Display conditions (`COND_MASK` bit): 0 screen on with badlines, 1 screen blanke
 * Clock: CIA2 timer A (PHI2 ticks) chained to timer B, 32 bits. PHI2 does not change with CPU speed, so ticks are wall time in 1 MHz cycles. <!-- A:ULT-168 -->
 * Each run synchronises to a raster line, starts the timers, executes `N = 29 x speed in MHz` passes (about 20 PAL frames, 0.4 s), stops the timers. Speed is written through `$D031` (index | `BADBIT`). The start line differs per repetition (`$F8`, `$60`, `$A0`), so a phase effect against the badline pattern shows as spread. <!-- A:ULT-169 -->
 * `$D031` is written repeatedly until a probe loop runs faster than 1 MHz (the firmware ignores the register for a while after a reset). Attempts per index are in the header (`$FF` = never took effect). <!-- A:ULT-170 -->
-* Three frame-length measurements (raster line `$F8` to `$F8`) are stored; they must read 19656 (PAL, 63 x 312) or 17095 (NTSC, 65 x 263) plus or minus 7, proving timebase and synchronisation. <!-- A:ULT-171 -->
+* Three frame-length measurements (raster line `$F8` to `$F8`) are stored. They must read 19656 (PAL, 63 x 312) or 17095 (NTSC, 65 x 263) plus or minus 7 and prove timebase and synchronisation. <!-- A:ULT-171 -->
 * Interference check: repetitions of a point differing by more than 0.78 percent set flag 1 (a REST memory read pauses the CPU, so a read during a run shows up here). The reported value is the median of the repetitions. <!-- A:ULT-172 -->
 
 ## Parameters (top of each `.asm`; change the `.equ` values, then upload the whole file)
@@ -74,7 +74,7 @@ A raw timer record is 4 bytes (A low, A high, B low, B high of the CIA2 counters
 
 ### Formulas
 
-* CPU, per point: `multiple = N x 13575 / ticks`, N = 29 x MHz. `13575` = CPU cycles (nominal timing) of one outer pass: `256 x (48 + 2 + 3) - 1 + 5 + 3`. Take the median over the repetitions. <!-- A:ULT-176 -->
+* CPU, per point: `multiple = N x 13575 / ticks`, N = 29 x MHz. `13575` is the number of CPU cycles (nominal timing) of one outer pass: `256 x (48 + 2 + 3) - 1 + 5 + 3`. Take the median over the repetitions. <!-- A:ULT-176 -->
 * `effective 1 MHz-equivalent cycles per frame = multiple x frame_ticks`, with frame_ticks the measured header median (19657 in the 2026-11-13 PAL runs; nominal 19656 PAL, 17095 NTSC). Per raster line: divide by 312 (PAL) or 263 (NTSC). `multiple` is the delivered speed as a multiple of PHI2, for example 47.00 for the 48 MHz setting on the U64. <!-- A:ULT-177 -->
 * Cycles lost compared with a blanked screen at the same speed: `(multiple_blank - multiple_on) x frame_ticks`.
 * REU: `bytes per PHI2 tick = (32768 - 16384) / (ticks_32K - ticks_16K)` (removes start-up overhead); the 1-byte
