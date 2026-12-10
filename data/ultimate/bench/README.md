@@ -1,6 +1,6 @@
 # Ultimate turbo benchmark (CPU budget, badlines, sprites, I/O, REU DMA)
 
-**Summary:** Three c64bridge-assembler programs measure CPU cycles per frame, badline and sprite cost, I/O speed and REU DMA rate at every turbo index. Results (2026-11-13, Ultimate 64 Elite with fw reported as 3.15a, build not recorded, and C64U fw 1.2.1) are in `results/summary.md`; game budgets derived from them are in c64://gamedev/architecture. <!-- A:ULT-165 -->
+**Summary:** Three c64bridge-assembler programs measure CPU cycles per frame, badline and sprite cost, I/O speed and REU DMA rate per turbo index. Results (2026-11-13, Ultimate 64 Elite with fw reported as 3.15a, build not recorded, and C64U fw 1.2.1) are in `results/summary.md`; game budgets derived from them are in c64://gamedev/architecture. <!-- A:ULT-165 -->
 **Read when:** you need a measured figure's source, want to rerun or extend the benchmark, or must decode a result block. For game budgets read architecture, not this file.
 
 The programs measure game CPU cycles per frame at each turbo setting, and REU DMA speed. They are written for the c64bridge assembler (`c64_program` op `upload_run_asm`): one call, no toolchain. Results: `results/summary.md` and one JSON file per device and date; c64://ultimate/hardware, c64://ultimate/reu, c64://ultimate/upic and c64://gamedev/architecture quote them. Raw per-point JSON is only in the GitHub repository (data/ultimate/bench/results/); the npm package ships only results/summary.md.
@@ -35,9 +35,9 @@ TurboEnable-bit mode), `SPEED_TABLE` (1 = Ultimate 64 table up to 48 MHz, 2 = C6
 `NOMINAL_M` (speed in MHz assumed when `USE_D031 = 0`; only scales run length and cycle conversion).
 `turbo-window.asm`: `TARGET_IDX`, `BADBIT`, `MAX_ATTEMPTS`. <!-- A:ULT-173 -->
 
-Speed index to MHz (from `software/u64/u64_config.cc:324-325`): Ultimate 64 (Elite): 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48.
+Speed index to MHz: Ultimate 64 (Elite): 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48.
 C64U / Ultimate 64 Elite II: 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64. <!-- A:ULT-051 -->
-Turbo Control values: Off, Manual, "U64 Turbo Registers", "TurboEnable Bit" (`software/u64/u64_config.cc:328,390`; read from the Ultimate 64 Elite, firmware reported as 3.15a); on the C64 Ultimate 1.2.1 the third value is `C64U Turbo Registers` (measured 2026-11-20). <!-- A:ULT-023 -->
+Turbo Control values: Off, Manual, "U64 Turbo Registers", "TurboEnable Bit" (read from the Ultimate 64 Elite, firmware reported as 3.15a); on the C64 Ultimate 1.2.1 the third value is `C64U Turbo Registers` (measured 2026-11-20). <!-- A:ULT-023 -->
 `$D031` bit 7 = 1 suppresses badline and sprite stalls, 0 keeps stock timing (measured on Ultimate 64 Elite, build ea0ec543, 2026-12-05; c64://ultimate/hardware). <!-- A:ULT-047 -->
 
 ## Result block (one `c64_memory` read: address `$C000`, length 3840, `format` hex)
@@ -122,6 +122,6 @@ node scripts/turbo-bench.mjs --collect out/dev --device "Ultimate 64" --date YYY
 node scripts/turbo-bench.mjs --decode out/dev/cpu-regs-all.bin          # decode one raw result block
 ```
 
-The script reads the category before changing anything, sets Turbo Control (and enables the REU if off), runs the programs, restores every changed item in a `finally` block and compares the categories before and after (`RESTORE VERIFIED` or `RESTORE DIFF`). It never writes flash, resets power or reboots, and reads C64 memory once per run, after the computed time. On a shared device run one invocation for the whole sequence, with no overlapping program or flash of another user. Set `C64U_PASSWORD` when network protection is enabled. Options:
+The script saves the category, sets Turbo Control (enables the REU if off), runs the programs, restores every changed item in a `finally` block and compares the categories (`RESTORE VERIFIED` or `RESTORE DIFF`). It never writes flash, resets power or reboots, and reads C64 memory once per run, after the computed time. On a shared device run one invocation for the whole sequence, with no overlapping program or flash of another user. Set `C64U_PASSWORD` when network protection is enabled. Options:
 `--set NAME=VALUE` (parameter override), `--cfg Item=Value`, `--program cpu|reu|window`, `--assemble-only`, `--no-restore`.
 

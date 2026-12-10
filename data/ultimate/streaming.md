@@ -18,7 +18,7 @@ Ship a sidecar `.cfg` with the program for these items (rules and limits: c64://
 
 ## Sampler data format
 
-- Signed PCM, no header; 8-bit centre at 0, 16-bit little-endian (`fpga/io/sampler/vhdl_source/sampler2.vhd:172-198,218-227`). <!-- A:SMP-016 -->
+- Signed PCM, no header; 8-bit centre at 0, 16-bit little-endian. <!-- A:SMP-016 -->
   Mono, or left and right interleaved sample by sample (interleaving not verified on hardware, c64://ultimate/hardware). <!-- A:SMP-018 -->
 - Rate = 6,250,000 / (divider + 1 + f x k) Hz; f = 1 (8-bit) or 2 (16-bit); k = 3/4 on the U64, 1/2 on the C64U (other targets and evidence: c64://ultimate/hardware, sampler). <!-- A:SMP-025 -->
   On the C64U 6.25 MHz / (divider + 1) is 0.13 % (8-bit, divider 391) to 0.78 % (16-bit, divider 128) too high (issue 265). <!-- A:SMP-027 -->
@@ -42,7 +42,7 @@ The C64 never reads the samples: LOAD_REU moves file bytes into the REU unchange
 
 Pad each file with silence to a multiple of 65,536 bytes, because:
 
-- LOAD_REU in firmware master since the merge of 2026-11-10 (commit `4ba445001`, PR 1069, dated 2026-11-07; not in release 3.15a or bench build `ea0ec543` of 2026-11-09) moves data in 64 KB slices (`software/filemanager/dos.cc:259-294`, `software/components/sliced_transfer.h:27-61`); release 3.15a reads the whole length in one call. <!-- A:STRM-023 -->
+- LOAD_REU in firmware master since the merge of 2026-11-10 (commit `4ba445001`, PR 1069, dated 2026-11-07; not in release 3.15a or bench build `ea0ec543` of 2026-11-09) moves data in 64 KB slices; release 3.15a reads the whole length in one call. <!-- A:STRM-023 -->
 - An REU DMA length of 0 means 64 KB (c64://ultimate/reu).
 - A ring of whole 64 KB banks makes every refill one command with no partial tail; slice k is at offset `k x $10000`. <!-- A:STRM-024 -->
 
@@ -54,7 +54,7 @@ Design from source; the recipe is not verified on hardware. <!-- A:STRM-025 -->
 2. Reserve a ring of N x 64 KB in the REU (N at least 4 so a refill can finish).
 3. Preload the ring, start a voice (or an interleaved voice pair) with repeat A at the ring start and repeat B at the ring end.
 4. While it plays, refill the part already played with one LOAD_REU of the next slice (`02 21 <addr:32> <len:32>`, length `$10000`). <!-- A:STRM-026 -->
-   LOAD_REU reads from the file's current position, no seek; length 0 loads 0 bytes; a range past the 16 MB REU is cut and answers `02,REQUEST TRUNCATED` (`software/filemanager/dos.cc:18,259-294` in master, `254-285` in `v3.15a`). To restart a file, issue FILE_SEEK `02 06 <pos:32>` first. <!-- A:STRM-027 -->
+   LOAD_REU reads from the file's current position, no seek; length 0 loads 0 bytes; a range past the 16 MB REU is cut and answers `02,REQUEST TRUNCATED`. To restart a file, issue FILE_SEEK `02 06 <pos:32>` first. <!-- A:STRM-027 -->
 5. The sampler has no position register; the program must track how far the voice has read:
    - time-based: count time from the sample rate with a CIA timer or the frame counter and refill one full slice later than strictly needed; or
    - interrupt-based: two non-repeating voices (or voice pairs) in turn, each raising its end-of-sample interrupt (control bit 2, clear at `+$1F`); the handler refills the buffer that just ended and restarts it after the other. No position read-back needed. That the interrupt reaches the 6510 is read from the VHDL; not verified on hardware. <!-- A:SMP-015 -->

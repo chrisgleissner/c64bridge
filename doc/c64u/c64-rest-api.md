@@ -22,9 +22,9 @@ Condensed from the official [Ultimate REST API guide](https://1541u-documentatio
   When it is set, include `X-Password: {your-password}` in every request. <!-- A:REST-007 -->
   Missing or incorrect header: `403 Forbidden`. <!-- A:REST-008 -->
   On an unsecured unit the header is accepted and ignored. <!-- A:REST-009 -->
-- An undeclared argument is answered `400` with the text `Function <command> does not have parameter <name>` (`software/api/routes.h:389`). <!-- A:REST-010 -->
+- An undeclared argument is answered `400` with the text `Function <command> does not have parameter <name>`. <!-- A:REST-010 -->
   A missing required argument is also `400`. <!-- A:REST-011 -->
-- A call a product cannot perform is registered and answers 501 (`machine:poweroff`, `machine:input`, `machine:measure` where the hardware lacks them; `runners:modplay` without a sampler); measured C64U 1.2.1 and U64 `ea0ec543` answer 501 to `machine:measure`. <!-- A:REST-012 -->
+- A call a product cannot perform is registered and answers 501 (`machine:poweroff`, `machine:input`, `machine:measure` where the hardware lacks them; `runners:modplay` without a sampler). <!-- A:REST-012 -->
 
 ## Routes
 
@@ -39,27 +39,14 @@ Condensed from the official [Ultimate REST API guide](https://1541u-documentatio
 `/v1/info` carries `product`, `firmware_version`, `git_commit_hash`, `fpga_version`, `core_version` (Ultimate 64 class only), `hostname`, `unique_id` (omitted when the device has none), `ethernet_mac` and `wifi_mac` (each omitted when the device has no such interface or the interface has not started and its address still reads zero, so a missing `wifi_mac` does not show that the device has no Wi-Fi). <!-- A:REST-023 -->
 `git_commit_hash`, `ethernet_mac` and `wifi_mac` are present in tag `v3.15a`; earlier releases were not checked. <!-- A:REST-024 -->
 
-Example for `/v1/version`:
-
 ```json
-{
-  "version": "0.1",
-  "errors": []
-}
+{"version": "0.1", "errors": []}
 ```
 
-Example for `/v1/info` from the official guide (pre-release format: firmware 3.12 already formats `core_version` as `1.%02x` and `fpga_version` as `1%02x`, for example `1.50` and `126` on the C64U 1.2.1; later firmware adds the fields above; `routes.cc:198-202`): <!-- A:REST-133 -->
+Example for `/v1/info` from the official guide (pre-release format: firmware 3.12 already formats `core_version` as `1.%02x` and `fpga_version` as `1%02x`, for example `1.50` and `126` on the C64U 1.2.1; later firmware adds the fields above): <!-- A:REST-133 -->
 
 ```json
-{
-  "product": "Ultimate 64",
-  "firmware_version": "3.12",
-  "fpga_version": "11F",
-  "core_version": "143",
-  "hostname": "Terakura",
-  "unique_id": "8D927F",
-  "errors": []
-}
+{"product": "Ultimate 64", "firmware_version": "3.12", "fpga_version": "11F", "core_version": "143", "hostname": "Terakura", "unique_id": "8D927F", "errors": []}
 ```
 
 ### Runners
@@ -79,7 +66,7 @@ Example for `/v1/info` from the official guide (pre-release format: firmware 3.1
 
 `songnr` counts from 1; omitted or 0 plays the start song named by the file. <!-- A:REST-040 -->
 After a `load_prg` the DMA load has set `$2D-$32` and `$AE/$AF` to the end address, `$90` to `$40` and `$35/$36` to `$A000`. <!-- A:REST-130 -->
-The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner does it afterwards, in `load_prg` as well as `run_prg`, and skips it only in its exit-to-BASIC mode. Read in the source, not measured. <!-- A:REST-131 -->
+The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner does it afterwards, in `load_prg` and `run_prg`, skipping it only in exit-to-BASIC mode. Source reading, not measured. <!-- A:REST-131 -->
 
 ### Configuration
 
@@ -97,70 +84,22 @@ The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner
 A PUT or POST change takes effect at once and lives only in memory until `configs:save_to_flash`. <!-- A:REST-058 -->
 The three `configs:` commands also accept one category (`/v1/configs/{category}:save_to_flash`); a deeper path answers 400 `Path depth exceeds 1.` <!-- A:REST-059 -->
 
-Example for `/v1/configs` (the categories differ between products and firmware versions):
+`/v1/configs` (categories differ between products and firmware versions):
 
 ```json
-{
-  "categories": [
-    "Audio Mixer",
-    "SID Sockets Configuration",
-    "UltiSID Configuration",
-    "SID Addressing",
-    "C64 and Cartridge Settings",
-    "U64 Specific Settings",
-    "Clock Settings",
-    "Network settings",
-    "WiFi settings",
-    "Modem Settings",
-    "LED Strip Settings",
-    "Data Streams",
-    "Software IEC Settings",
-    "User Interface Settings",
-    "Tape Settings",
-    "Drive A Settings",
-    "Drive B Settings"
-  ],
-  "errors": []
-}
+{"categories": ["Audio Mixer", "SID Sockets Configuration", "UltiSID Configuration", "SID Addressing", "C64 and Cartridge Settings", "U64 Specific Settings", "Clock Settings", "Network settings", "WiFi settings", "Modem Settings", "LED Strip Settings", "Data Streams", "Software IEC Settings", "User Interface Settings", "Tape Settings", "Drive A Settings", "Drive B Settings"], "errors": []}
 ```
 
-Example for `/v1/configs/drive%20a%20settings`:
+`/v1/configs/drive%20a%20settings`:
 
 ```json
-{
-  "Drive A Settings": {
-    "Drive": "Enabled",
-    "Drive Type": "1541",
-    "Drive Bus ID": 8,
-    "ROM for 1541 mode": "1541.rom",
-    "ROM for 1571 mode": "1571.rom",
-    "ROM for 1581 mode": "1581.rom",
-    "Extra RAM": "Disabled",
-    "Disk swap delay": 1,
-    "Resets when C64 resets": "Yes",
-    "Freezes in menu": "Yes",
-    "GCR Save Align Tracks": "Yes",
-    "Leave Menu on Mount": "Yes"
-  },
-  "errors": []
-}
+{"Drive A Settings": {"Drive": "Enabled", "Drive Type": "1541", "Drive Bus ID": 8, "ROM for 1541 mode": "1541.rom", "ROM for 1571 mode": "1571.rom", "ROM for 1581 mode": "1581.rom", "Extra RAM": "Disabled", "Disk swap delay": 1, "Resets when C64 resets": "Yes", "Freezes in menu": "Yes", "GCR Save Align Tracks": "Yes", "Leave Menu on Mount": "Yes"}, "errors": []}
 ```
 
-Example for `/v1/configs/drive%20a*/*bus*`:
+`/v1/configs/drive%20a*/*bus*`:
 
 ```json
-{
-  "Drive A Settings": {
-    "Drive Bus ID": {
-      "current": 8,
-      "min": 8,
-      "max": 11,
-      "format": "%d",
-      "default": 8
-    }
-  },
-  "errors": []
-}
+{"Drive A Settings": {"Drive Bus ID": {"current": 8, "min": 8, "max": 11, "format": "%d", "default": 8}}, "errors": []}
 ```
 
 ### Machine
@@ -171,7 +110,7 @@ Example for `/v1/configs/drive%20a*/*bus*`:
 | PUT | `/v1/machine:reboot` | – | Restarts the machine, re-initialising the cartridge configuration. | <!-- A:REST-071 -->
 | PUT | `/v1/machine:pause` | – | Pulls DMA low at a safe moment: CPU stops, timers continue. | <!-- A:REST-072 -->
 | PUT | `/v1/machine:resume` | – | Releases DMA, CPU resumes. Not an error when not paused. | <!-- A:REST-073 -->
-| PUT | `/v1/machine:poweroff` | – | Powers off. Ultimate 64 class only (a cartridge answers 501). Responses are not guaranteed; no REST call turns the machine back on. Not verified on the C64 Ultimate. On the Ultimate 64 Elite II the power switch turns the machine on again, and so does a Wake-on-LAN magic packet for `wifi_mac` when `Wake On Wi-Fi` (U64 Specific Settings, default `Disabled`) is `Enabled` (public source; not verified on the C64 Ultimate). A cut and restore of outlet power starts the C64 Ultimate and the Ultimate 64 Elite II only when `Power On After Power Loss` (U64 Specific Settings, default `Off`) is `On`, because `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured; Ultimate 64 Elite II: source only, not measured). | <!-- A:REST-074 A:ULT-184 A:ULT-185 A:TOOL-069 A:TOOL-903 -->
+| PUT | `/v1/machine:poweroff` | – | Powers off. Ultimate 64 class only (a cartridge answers 501). Responses are not guaranteed; no REST call turns the machine back on. Not verified on the C64 Ultimate. On the Ultimate 64 Elite II the power switch turns the machine on again, as does a Wake-on-LAN magic packet for `wifi_mac` when `Wake On Wi-Fi` (U64 Specific Settings, default `Disabled`) is `Enabled` (public source; not verified on the C64 Ultimate). Cutting and restoring outlet power starts the C64 Ultimate and Ultimate 64 Elite II only when `Power On After Power Loss` (U64 Specific Settings, default `Off`) is `On`, because `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured; Elite II: source only, not measured). | <!-- A:REST-074 A:ULT-184 A:ULT-185 A:TOOL-069 A:TOOL-903 -->
 | PUT | `/v1/machine:menu_button` | – | Toggles the Ultimate menu like the physical button. | <!-- A:REST-075 -->
 | GET | `/v1/machine:menu_screen` | – | Menu screen as exactly 2000 bytes (1000 character bytes for 40 x 25 cells, then 1000 colour bytes) while a menu is on screen, else 404. | <!-- A:REST-076 -->
 | PUT | `/v1/machine:writemem` | `address`, `data` | Writes to C64 memory through DMA using the selected memory map. The official guide says a write to the 6510 I/O registers (`$0000`, `$0001`) is not possible; whether it reaches the CPU port is not verified. Up to 128 bytes; may not pass `$FFFF`. | <!-- A:REST-077 -->
@@ -183,23 +122,17 @@ Example for `/v1/configs/drive%20a*/*bus*`:
 | GET | `/v1/machine:measure` | – | VCD capture of cartridge bus timing; 501 when the FPGA build lacks `CAPAB_BUS_MEASURE` (C64U 1.2.1 and U64 `ea0ec543` answered 501, measured). | <!-- A:REST-083 -->
 | GET | `/v1/machine:heap` | – | Firmware heap figures `free`, `min_ever_free`, `total`. | <!-- A:REST-084 -->
 
-The 1000 character bytes of `machine:menu_screen` are the menu's own characters in ASCII order, not C64 screen codes: a cell holds the byte the menu printed, bit 7 set for reverse text (on the C64U the title `ULTIMATE`), frame graphics `$00-$1F`. Colour byte: foreground bits 0-3, background bits 4-7 (`software/io/c64/screen.cc:291-297`). Measured on the C64 Ultimate 1.2.1, Ultimate 64 Elite build `ea0ec543` and Ultimate II+L build `bc1e47f8` with the main menu open; the firmware's own API description says "screen codes". <!-- A:REST-127 -->
+The 1000 character bytes of `machine:menu_screen` are the menu's own characters in ASCII order, not C64 screen codes: a cell holds the byte the menu printed, bit 7 set for reverse text (on the C64U the title `ULTIMATE`), frame graphics `$00-$1F`. Colour byte: foreground bits 0-3, background bits 4-7. Measured on C64 Ultimate 1.2.1, Ultimate 64 Elite `ea0ec543` and Ultimate II+L `bc1e47f8`, main menu open; the firmware's API description says "screen codes". <!-- A:REST-127 -->
 C64 Ultimate and Ultimate 64: the selected menu line is the only line with a non-zero background (for example `$61`). Measured on the C64U 1.2.1 and U64 `ea0ec543`, 2026-12-04. <!-- A:REST-134 -->
 Ultimate II+L: no line has a background colour; the selected entry is the only list line with a white foreground (colour 1), the others are grey (12). Measured on the U2+L `bc1e47f8` in a C64U, 2026-12-04. <!-- A:REST-135 -->
 
 A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): `Swapped`: fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1); `Normal`: on `$DC00` bit 4 (C64 port 2). A keyboard tap of `a` put screen code `$01` at the cursor and left no key held (measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REST-129 -->
 
-Example for `/v1/machine:writemem`:
-
-```text
-PUT /v1/machine:writemem?address=D020&data=0504
-```
-
-Writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
+`PUT /v1/machine:writemem?address=D020&data=0504` writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
 `address` and `data` are hexadecimal, two characters per byte; the write is decoded through the bank configuration in force, so `$D020` reaches the VIC register only while I/O is mapped in. <!-- A:REST-086 -->
-`PUT machine:writemem?address=0001&data=37` answers 200 `0001-0001`, and `GET machine:readmem?address=0000&length=2` then returns `$37` at `$0001` (measured on the U64 and the C64 Ultimate 1.2.1). <!-- A:REST-136 -->
+`PUT machine:writemem?address=0001&data=37` answers 200 `0001-0001`; `GET machine:readmem?address=0000&length=2` then returns `$37` at `$0001` (measured on the U64 and C64 Ultimate 1.2.1). <!-- A:REST-136 -->
 The KERNAL reset writes `$2F` to the direction register at `$0000`. <!-- A:MEM-001 -->
-On the U64 build `ae97834cc` and the C64 Ultimate 1.2.1, REST `writemem` and `readmem` of `$0000-$0001` address the RAM below the 6510 port, not the port: after REST wrote `$36` to `$0001`, REST read `$36` there, while a program on the 6510 still read `$37` at `$01` and BASIC ROM at `$A000`; at `$0000` REST read `$2F` after the reset on the U64 and `$00` on the C64 Ultimate. <!-- A:REST-137 -->
+U64 build `ae97834cc` and C64 Ultimate 1.2.1: REST `writemem`/`readmem` of `$0000-$0001` address the RAM below the 6510 port, not the port. After REST wrote `$36` to `$0001`, REST read `$36` there while a 6510 program still read `$37` at `$01` and BASIC ROM at `$A000`; at `$0000` REST read `$2F` after reset on the U64 and `$00` on the C64 Ultimate. <!-- A:REST-137 -->
 
 ### Floppy Drives
 
@@ -219,48 +152,10 @@ On the U64 build `ae97834cc` and the C64 Ultimate 1.2.1, REST `writemem` and `re
 | POST | `/v1/drives/{drive}:load_rom` | – | Loads an attached 16K or 32K ROM into the drive; temporary. | <!-- A:REST-100 -->
 | PUT | `/v1/drives/{drive}:set_mode` | `mode` | Sets drive mode `1541`, `1571` or `1581` and loads the corresponding ROM. Hardware that only has the 1541 answers 405. | <!-- A:REST-101 -->
 
-Example for `/v1/drives`:
+`/v1/drives`:
 
 ```json
-{
-  "drives": [
-    {
-      "a": {
-        "enabled": true,
-        "bus_id": 8,
-        "type": "1581",
-        "rom": "1581.rom",
-        "image_file": "",
-        "image_path": ""
-      }
-    },
-    {
-      "b": {
-        "enabled": false,
-        "bus_id": 9,
-        "type": "1541",
-        "rom": "1541.rom",
-        "image_file": "",
-        "image_path": ""
-      }
-    },
-    {
-      "softiec": {
-        "enabled": false,
-        "bus_id": 11,
-        "type": "DOS emulation",
-        "last_error": "73,U64IEC ULTIMATE DOS V1.1,00,00",
-        "partitions": [
-          {
-            "id": 0,
-            "path": "/Temp/"
-          }
-        ]
-      }
-    }
-  ],
-  "errors": []
-}
+{"drives": [{"a": {"enabled": true, "bus_id": 8, "type": "1581", "rom": "1581.rom", "image_file": "", "image_path": ""}}, {"b": {"enabled": false, "bus_id": 9, "type": "1541", "rom": "1541.rom", "image_file": "", "image_path": ""}}, {"softiec": {"enabled": false, "bus_id": 11, "type": "DOS emulation", "last_error": "73,U64IEC ULTIMATE DOS V1.1,00,00", "partitions": [{"id": 0, "path": "/Temp/"}]}}], "errors": []}
 ```
 
 ### Data Streams (Ultimate 64)
@@ -272,9 +167,9 @@ Example for `/v1/drives`:
 
 `palette=1` (video only) asks for runtime VIC palette packets; `palette` is accepted by public master (pull request 871, merged 2026-10-23) and not by tag `v3.15a`. <!-- A:REST-112 -->
 C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for video `palette=1` (measured 2026-12-04). <!-- A:REST-113 -->
-`palette=0` was reported to give the same answer (issue 240; not verified). <!-- A:REST-138 -->
-The Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, which reports firmware 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream (measured 2026-12-03). <!-- A:REST-113b -->
-`ip` is an address, a host name or a multicast group; the route help names 232.0.0.0-239.255.255.255, and the streamer sends to any address from 224.0.0.0 to 239.255.255.255 as multicast and to 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
+`palette=0` reportedly gives the same answer (issue 240; not verified). <!-- A:REST-138 -->
+Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream (measured 2026-12-03). <!-- A:REST-113b -->
+`ip` is an address, host name or multicast group; the route help names 232.0.0.0-239.255.255.255; the streamer sends 224.0.0.0-239.255.255.255 as multicast and 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
 The streams leave through the wired Ethernet port only (public source; not verified on the C64 Ultimate, which also has WiFi). <!-- A:REST-114 -->
 
 ### File Manipulation

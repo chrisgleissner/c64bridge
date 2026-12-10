@@ -57,7 +57,7 @@ Files:
 
 Header of `<name>.upic` (Upic v1.3, layout of the public Upic manual and Upic library; not checked against the Upic viewer): `Upic1.3` and `$AE` at 0; 16-bit little-endian width 384, height 256, colour count 16, bitmap size 49,152 at `$08`, `$0A`, `$0C`, `$0E` (always 384 x 256: the bitmap is always a full picture); option bytes at `$10`-`$15` (show text, slideshow delay, SPACE action, `<-` flag, sound, UI colours), written as zero; `$16`-`$17` reserved, zero; 24-byte time stamp at `$18`, zero; 160 bytes of text at `$30`, four lines of 40 ASCII characters, space-filled, picture name in line 1; 48-byte palette at `$D0`; bitmap at `$100`. The result carries `verifiedOnHardware: false`. <!-- A:ULT-136 -->
 
-The compact `<name>_bitmap` in the include differs from the `.bin`: only the used columns, `<name>_columns` columns of `<name>_height` bytes back to back, no 256-byte stride. Pixel address: `<name>_bitmap + (x >> 1) x <name>_height + y` (`upic.asm`). The converter produces no renderer; the border-racing renderer needs turbo and cycle-exact code (c64://ultimate/upic) and belongs to the engine library. <!-- A:ULT-137 -->
+The compact `<name>_bitmap` in the include differs from the `.bin`: only the used columns, `<name>_columns` columns of `<name>_height` bytes back to back, no 256-byte stride. Pixel address: `<name>_bitmap + (x >> 1) x <name>_height + y` (`upic.asm`). No renderer is produced; the border-racing renderer (turbo, cycle-exact code, c64://ultimate/upic) belongs to the engine library. <!-- A:ULT-137 -->
 
 ## convert_led
 
@@ -86,7 +86,7 @@ Files:
 | `<name>.inc` | `<name>_window`, `<name>_leds`, `<name>_frames`, `<name>_frame_bytes`, `<name>_intensity`, `<name>_data` | <!-- A:ULT-142 -->
 
 Showing a frame (c64://ultimate/hardware): category `LedStrip Mode` must be `Programmatic`; write `$11` to `$D037`; copy the frame bytes to the window; intensity to window + `$FE`; 0 to the start-offset register window + `$FD`; any value to window + `$FF`, which latches the colours. <!-- A:ULT-143 -->
-The `$FD` write follows the public U64 LED-strip code, where the start offset rotates the strip; the C64U steps worked without it (c64://ultimate/hardware). <!-- A:ULT-109 -->
+The `$FD` write follows the public U64 LED-strip code (start offset rotates the strip); the C64U steps worked without it (c64://ultimate/hardware). <!-- A:ULT-109 -->
 Public firmware writes the 0-31 `Strip Intensity` value shifted left by 2, at most `$7C` (`$30` = 12); on the C64U a program may write up to `$FF`. <!-- A:ULT-108 -->
 Hazard, keyboard in `Programmatic` mode: on one C64U, firmware 1.2.1, the firmware stopped updating the keyboard LEDs, and neither a C64 reset nor 60 s without power ended it; games use `Fixed Color` or `Rainbow` for the keyboard (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-122 -->
 
