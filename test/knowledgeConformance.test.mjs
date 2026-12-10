@@ -146,11 +146,23 @@ test("check: the real backlog is a subset of the physical rows of f0904457 witho
   assert.equal(ctx.physicalBaseline.ids.size, 190);
   for (const id of ctx.physicalEvidenceBacklog) assert.ok(ctx.physicalBaseline.ids.has(id), id);
   // The attack of the re-review: a changed served value with a re-pinned backlog entry is refused (a row still in the backlog).
-  const md = { ...ctx.mdFiles };
-  const sid = "data/sound/sid-programming-best-practices.md";
-  assert.ok(md[sid].includes("191 to 192 jiffies"));
-  md[sid] = md[sid].replace("191 to 192 jiffies", "1.9 to 1.2 jiffies");
-  assert.ok(runCheck({ ...ctx, mdFiles: md }).errors.some((e) => /SID-111: a physical row needs a passing ledger citation/.test(e.message)));
+  // The attacked row is taken from the backlog as it is, so the test does not depend on the text of one assertion: the
+  // first backlogged row whose marked line holds a number gets that number changed.
+  let attacked;
+  for (const id of ctx.physicalEvidenceBacklog) {
+    for (const [file, text] of Object.entries(ctx.mdFiles)) {
+      const lines = text.split("\n");
+      const at = lines.findIndex((l) => l.includes(`A:${id} -->`) && /\d/.test(l.replace(/<!--.*?-->/g, "")));
+      if (at < 0) continue;
+      lines[at] = lines[at].replace(/\d+/, (n) => `${n}7`);
+      attacked = { id, md: { ...ctx.mdFiles, [file]: lines.join("\n") } };
+      break;
+    }
+    if (attacked) break;
+  }
+  assert.ok(attacked, "the backlog holds no row whose marked line has a number");
+  const attackErrors = runCheck({ ...ctx, mdFiles: attacked.md }).errors;
+  assert.ok(attackErrors.some((e) => e.message.startsWith(`${attacked.id}: a physical row needs a passing ledger citation`)), attacked.id);
 });
 
 test("check: a backlogged row may only lose a remark about a missing record", () => {
