@@ -134,7 +134,8 @@ ${ACIA_INIT}
  sta idx
  sta lost
  sta $c123
-${drain ? ` ldx #0
+ sta $c127
+${drain ? `resend: ldx #0
 cl: stx $c125
 ${backToBack ? "" : wait("cp", 1)}
 cw: lda $de01
@@ -155,7 +156,7 @@ cn: tya
  inx
  cpx #${cmd.length}
  bne cl
-` : ` ldx #0
+` : `resend: ldx #0
 cl: lda dial,x
  jsr tx
  inx
@@ -165,8 +166,17 @@ cl: lda dial,x
 ${TIMER_START}
 rx: lda $de01
  and #$08
- beq rx
- lda $de00
+ bne rxg
+ lda $dd07
+ cmp #$f0
+ bcs rx
+ inc $c127
+ lda $c127
+ cmp #5
+ bcs rxgiveup
+ jmp resend
+rxgiveup: jmp fin
+rxg: lda $de00
  ldy idx
  sta $c200,y
  inc idx
@@ -392,7 +402,7 @@ export default {
           const table = await mem(0xc400, 400);
           const pings = [];
           for (let i = 0; i < 100; i++) { const b = table.slice(i * 4, i * 4 + 4); pings.push(b.every((x) => x === 255) ? null : timerCycles(b) / 985248 * 1000); }
-          dialResults[name].push({ finished, connectMs: cycles / 985248 * 1000, text, lost, pings });
+          dialResults[name].push({ retries: (await mem(0xc127, 1))[0], finished, connectMs: cycles / 985248 * 1000, text, lost, pings });
         } finally { for (const s of sockets) s.destroy(); server.close(); }
       }
       ctx.observe(`dial-${name}`, dialResults[name].map((r) => ({ connectMs: r.connectMs, text: r.text, lost: r.lost, median: median(r.pings.filter((x) => x !== null)), min: Math.min(...r.pings.filter((x) => x !== null)), max: Math.max(...r.pings.filter((x) => x !== null)) })));
