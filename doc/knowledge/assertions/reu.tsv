@@ -105,7 +105,7 @@ REU-126	source	u2,u64,u64e2,c64u	src:1541U:software/io/c64/c64_subsys.cc:354-380
 REU-127	source	u2,u64,u64e2,c64u	src:1541U:software/io/c64/c64_subsys.cc:354-380	2026-12-03	size from reu_sizes[REU Size]; c64u inferred from the 1541U base, not measured
 REU-128	design	any		2026-12-03	convention of the game tooling
 REU-130	design	any		2026-12-03	pattern
-REU-131	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	no retained raw data for this test; 500 frames
+REU-131	physical	c64u@1.2.1	hil:knowledge/reu-frame-fetch ; ledger:2026-12-10T14:49:41.097Z	2026-12-10 c64u 1.2.1	500 frames at 64 MHz: all 499 frame periods 19,656 cycles, no wrong byte, every fetch complete; build 31687dbd
 REU-132	design	any		2026-12-03	pattern
 REU-133	test	u64@3.15a-reported,c64u@1.2.1	legacy:2026-11-13 ; calc:REU-065,REU-066 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	bytes / rate; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
 REU-134	test	u64@3.15a-reported,c64u@1.2.1	legacy:2026-11-13 ; calc:REU-065,REU-066 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	bytes / rate; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)

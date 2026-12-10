@@ -112,7 +112,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
 
 Recipe, address map, mixer and detection: c64://ultimate/multisid.
 
-- Two UltiSIDs (in the FPGA) and two SID sockets. `UltiSID Range Split` = `1/4 (A7,A8)` gives 8 UltiSID windows (24 voices); each socket adds one SID (10 SIDs), or two with a dual-SID chip (12, not verified). <!-- A:MSID-001 -->
+- Two UltiSIDs (in the FPGA) and two SID sockets. `UltiSID Range Split` = `1/4 (A7,A8)` gives 8 UltiSID windows (24 voices); each socket adds one SID (10 SIDs, measured on a C64 Ultimate 1.2.1), or two with a dual-SID chip (12, not verified). <!-- A:MSID-001 -->
   Items in store `SID Addressing`: `SID Socket 1 Address`, `SID Socket 2 Address`, `Ext DualSID Range Split`, `UltiSID 1 Address`, `UltiSID 2 Address`, `UltiSID Range Split`, `Paddle Override`, `Auto Address Mirroring` (default `Enabled`). <!-- A:MSID-002 -->
 - Addresses: `Unmapped`, `$D400` to `$D7E0` and `$DE00` to `$DFE0` in steps of `$20`. SIDs in `$DE00-$DFFF` collide with the REU and UCI. <!-- A:MSID-003 -->
 - Mixer store `Audio Mixer`: `Vol`/`Pan` for UltiSID 1, UltiSID 2, Socket 1, Socket 2; split parts share their UltiSID's pan. The UDP audio stream carries the mixer output. <!-- A:MSID-004 -->
@@ -181,10 +181,10 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
   The voice registers are write-only, so there is no read-back check. <!-- A:SMP-007 -->
 - Detecting the sampler: one read of `$10` proves nothing. <!-- A:SMP-008 -->
   With `Map Ultimate Audio $DF20-DFFF` = `Disabled` the area is open bus: the value read is whatever the C64 bus carries, and it is `$10` now and then. <!-- A:SMP-009 -->
-  Measured by RunStopRestored on C64U 1.2.1, mapping off: 65,536 reads of `$DF21` returned `$10` 34, 43 and 37 times in three runs, 65,536 reads of `$DF23` 58, 37 and 36 times (about 1 read in 1,500), never twice in a row; with the mapping on, all 65,536 reads returned `$10`. <!-- A:SMP-010 -->
-  A start-up check that waited for one `$10` passed in about one start in two with the mapping off (reporter's program on the same C64U), and the program then played silently. <!-- A:SMP-011 -->
+  Measured with a 6510 loop on a C64U 1.2.1 (build `31687dbd`), mapping off: 65,536 reads of `$DF21` returned `$10` 25, 32 and 28 times in three runs, 65,536 reads of `$DF23` 29, 33 and 33 times (about 1 read in 2,200), never twice in a row; with the mapping on, all 65,536 reads returned `$10`. <!-- A:SMP-010 -->
+  A start-up check that waited for one `$10` passed in about one start in two with the mapping off (reporter's program on the same C64U, issue 242; not verified), and the program then played silently. <!-- A:SMP-011 -->
   Require many reads in a row, for example 256 reads of `$DF21` and `$DF23`, all `$10`, and also require the even-offset reads (`$DF20`, `$DF22`) to return the IRQ status (`$00` when idle); in the reporter's runs the 256-read check separated the two cases every time. <!-- A:SMP-012 -->
-  Open bus can be constant: REST `machine:readmem` of `$DF20-$DF27` with the mapping off returned `8d 8d 8d 8d 00 8d 8d 8d`, all `00`, and `85 85 85 85 00 85 85 85` (same C64U). <!-- A:SMP-013 -->
+  Open bus follows the instruction the 6510 runs: REST `machine:readmem` of `$DF20-$DF27` with the mapping off, while the 6510 looped in `jmp $0870`, returned one byte of that instruction (`4c`, `70` or `08`) at offsets 1-3 and 5-7, the same within one read and changing between reads, and `00`, `ff` or that byte at offsets 0 and 4 (same C64U). <!-- A:SMP-013 -->
   If the VIC fetches `$10` constantly at that moment (for example from a screen filled with `$10`), a run of 256 reads of `$10` is a false positive; the even-offset check does not have that weakness as long as the open-bus value is not `$00`, so both checks are needed. Run the check with the screen contents and VIC fetches that the program will use. <!-- A:SMP-014 -->
 - The end-of-sample interrupt (control bit 2) drives the C64 IRQ line while the mapping is enabled; clear it at `+$1F`. Not verified on hardware. <!-- A:SMP-015 -->
 - Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits and the length 24 bits. <!-- A:SMP-016 -->

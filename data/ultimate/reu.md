@@ -223,7 +223,7 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 ## Patterns for games
 
 - **Level/map streaming:** keep tile maps in the REU page-aligned; once per frame, after the raster IRQ passed the visible area, fetch one 256-byte column or row into an off-screen buffer. <!-- A:REU-130 -->
-  Measured on a C64U at 64 MHz: one 256-byte fetch per frame for 500 frames, no glitches. <!-- A:REU-131 -->
+  C64 Ultimate 1.2.1 at 64 MHz: one 256-byte fetch per frame at raster line 248 for 500 frames: every fetch complete, all 256 bytes right, every frame 19,656 cycles. <!-- A:REU-131 -->
 - **Charset/sprite swap into a VIC bank** between frames: fetch the new 2 KB charset or sprite blocks into the inactive part of the VIC bank, then flip `$D018`/`$DD00` in the next IRQ. <!-- A:REU-132 -->
   Fetching 2,048 bytes takes 2.07 ms at 1 MHz (0.99 B/us), 0.57 ms at 48 MHz and 0.48 ms at 64 MHz (measured fetch rates above). <!-- A:REU-133 -->
 - **Bitmap/screen swap:** 8000 + 1000 + 1000 bytes take 10.1 ms at 1 MHz (half a PAL frame), 2.8 ms at 48 MHz, 2.3 ms at 64 MHz: start after the bottom IRQ, flip in the next top IRQ, or hide it under a fade. <!-- A:REU-134 -->
