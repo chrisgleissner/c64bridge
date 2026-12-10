@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assemblyToPrgDetailed } from '6502-toolkit/assembler';
 import { Cpu6502 } from '6502-toolkit/cpu6502';
 import { imageOf } from '../scripts/hil/knowledge/sidwavePlayer.mjs';
-import { COUNTERS, FIRE_LOG, PAL_HZ, coinProgram, locateSnapshots, rateInterval, readRow, rowOf } from '../scripts/hil/knowledge/cases/sidwave-playback.mjs';
+import { COUNTERS, FIRE_LOG, PAL_HZ, coinProgram, frameAdvanceWithin, locateSnapshots, rateInterval, readRow, rowOf } from '../scripts/hil/knowledge/cases/sidwave-playback.mjs';
 
 // A stand-in for the SIDWAVE game build: init and play return at once, sfx stores its effect number in $7e00 and returns carry clear.
 const symbols = `sidwave_init = $8000
@@ -84,4 +84,13 @@ test('the rate interval widens by the slack of the located counts', () => {
   const plain = rateInterval(a, b, 400), slack = rateInterval(a, b, 400, 2);
   assert.ok(Math.abs(slack.low - 398 / 8.2) < 1e-9 && Math.abs(slack.high - 402 / 8) < 1e-9);
   assert.ok(slack.low < plain.low && slack.high > plain.high);
+});
+
+test('a frame counter advances by the frames of the time between two reads, modulo 256', () => {
+  const t0 = { sent: 0, received: 20 }, t1 = { sent: 140, received: 160 };
+  // 120 to 160 ms at 50.12 frames per second: 6.0 to 8.0 frames, widened by one frame.
+  assert.equal(frameAdvanceWithin(10, 17, t0, t1, 50.12), true);
+  assert.equal(frameAdvanceWithin(10, 24, t0, t1, 50.12), false, 'too many frames (a stall would give this)');
+  assert.equal(frameAdvanceWithin(10, 12, t0, t1, 50.12), false, 'too few frames');
+  assert.equal(frameAdvanceWithin(253, 4, t0, t1, 50.12), true, 'wraps modulo 256');
 });

@@ -36,6 +36,18 @@ export function rateInterval(first, last, calls, slack = 0) {
 }
 
 /**
+ * True when a one-byte frame counter that read `before` in a request from `t0.sent` to `t0.received` (ms) and `after` in a
+ * request from `t1.sent` to `t1.received` advanced by the frames of the time between the reads at `hz` frames per second:
+ * between hz x (t1.sent - t0.received) and hz x (t1.received - t0.sent), each widened by one frame for the frame under way,
+ * modulo 256 (unambiguous while the upper bound is below 255).
+ */
+export function frameAdvanceWithin(before, after, t0, t1, hz) {
+  const lo = hz * (t1.sent - t0.received) / 1000 - 1, hi = hz * (t1.received - t0.sent) / 1000 + 1;
+  const advance = (after - before) & 255;
+  return hi < 255 && advance >= lo && advance <= hi;
+}
+
+/**
  * For each snapshot (bytes of [spec.from, spec.to)), the number of play calls completed in the emulation when it equals the
  * snapshot: after a whole number of calls (`inside` false) or, when none does, after some store inside the next call (`inside`
  * true). Each search starts at the previous result, because the music only moves forward. null when nothing matches.
@@ -219,8 +231,12 @@ function checkAgainstDocument(ctx, doc, runs) {
   const text = (screen) => screen.join('\n').toUpperCase();
   ctx.check('title screen text', r137.title && text(g.titleScreen).includes(r137.title[0].toUpperCase()), `${r137.title} in ${g.titleScreen.slice(0, 3)}`, 'SWV-137');
   ctx.check('the game interrupt is installed', g.irq.installed === g.irq.expected, JSON.stringify(g.irq), 'SWV-137');
-  // 120 ms sleep plus a read of up to 0.1 s: 3 to 14 frames at 50 per second.
-  ctx.check('the frame counter advances', g.frames.every((f, i) => i === 0 || (((f - g.frames[i - 1]) & 255) >= 3 && ((f - g.frames[i - 1]) & 255) <= 14)), `${g.frames}`, 'SWV-137');
+  // The frame counter (one byte, one count per frame at 50.12 per second) advances between two reads by the frames of the time
+  // between them: at least rate x (time from the end of the first request to the start of the second), at most rate x (time from
+  // the start of the first to the end of the second), each with one frame of margin for the frame under way; modulo 256, which
+  // is unambiguous below 5.1 s between the reads.
+  const within = (i) => frameAdvanceWithin(g.frames[i - 1], g.frames[i], g.frameTimes[i - 1], g.frameTimes[i], PAL_HZ);
+  ctx.check('the frame counter advances by the frames of the time between the reads', g.frames.length === 6 && [1, 2, 3, 4, 5].every(within), `${g.frames} at ${g.frameTimes.map((t) => t.sent % 100000)}`, 'SWV-137');
   ctx.check('the title song player state matches in every snapshot; the count is not unique', located(g) && g.statesEqualToFirst > 1, `${g.calls} ${g.staticEqual}; ${g.statesEqualToFirst} counts give the first state`, 'SWV-137');
   ctx.check('fire changes the game from the title to play and draws the status lines', g.state === 0 && g.stateAfterFire === 1 && r137.hud && r137.hud.every((w) => text(g.playScreen).includes(w.toUpperCase())), `${g.state} -> ${g.stateAfterFire}; ${r137.hud}`, 'SWV-137');
   ctx.check('voice 3 plays in the title song and in the flight song', active(g) && g.voice3.expected === 'sounds' && voice3Ok(g.flight) && g.flight.expected === 'sounds' && g.stateAtEnd === 1, `title ${JSON.stringify(g.voice3)}; flight ${JSON.stringify(g.flight)}`, 'SWV-137');
@@ -447,8 +463,10 @@ export default {
         async extra(o) {
           o.titleScreen = lines(await client.readScreen());
           const frames = [];
-          for (let i = 0; i < 6; i++) { frames.push((await ctx.readmem(L.frame, 1))[0]); await sleep(120); }
+          const times = [];
+          for (let i = 0; i < 6; i++) { const sent = Date.now(); frames.push((await ctx.readmem(L.frame, 1))[0]); times.push({ sent, received: Date.now() }); await sleep(120); }
           o.frames = frames;
+          o.frameTimes = times;
           o.state = (await ctx.readmem(L.state, 1))[0];
           const pressedAt = Date.now();
           await press(600);
