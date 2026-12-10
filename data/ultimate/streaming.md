@@ -59,7 +59,7 @@ Design from source; the recipe is not verified on hardware. <!-- A:STRM-025 -->
    - time-based: count time from the sample rate with a CIA timer or the frame counter and refill one full slice later than strictly needed; or
    - interrupt-based: two non-repeating voices (or voice pairs) in turn, each raising its end-of-sample interrupt (control bit 2, clear at `+$1F`); the handler refills the buffer that just ended and restarts it after the other. No position read-back needed. That the interrupt reaches the 6510 is read from the VHDL; not verified on hardware. <!-- A:SMP-015 -->
 6. Budget: 16-bit stereo at divider 120 on the C64U (51,230 Hz) = 204.9 KB/s, about 3.1 slices of 64 KB per second. <!-- A:SMP-041 -->
-   Each refill costs one UCI command (about 1.1 ms fixed, c64://ultimate/networking) plus the firmware's file read time. Not verified on hardware: the sustained USB and SD rate while the sampler plays, and whether the C64 is halted during LOAD_REU on firmware 3.15a and C64 Ultimate 1.2.1. <!-- A:STRM-028 -->
+   Each refill costs one UCI command (a small command about 1.7 ms, c64://ultimate/networking) plus the firmware's file read time. Not verified on hardware: the sustained USB and SD rate while the sampler plays, and whether the C64 is halted during LOAD_REU on firmware 3.15a and C64 Ultimate 1.2.1. <!-- A:STRM-028 -->
 7. Files that fit in the free REU (16 MB minus other REU data) need no ring: load once at a scene change. <!-- A:STRM-029 -->
 
 Network alternative: a host writes into the same ring with port 64 `FF07` frames (at most 65,532 data bytes per frame, so a 64 KB slice needs two; c64://ultimate/networking). The host paces the data; the program guards the race with a flag byte.

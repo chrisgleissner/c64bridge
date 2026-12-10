@@ -89,7 +89,7 @@ REU-110	source	u2,u64,u64e2,c64u	src:1541U:software/filemanager/dos.cc:259-328	2
 REU-111	source	u2,u64,u64e2,c64u	src:1541U:software/filetypes/filetype_reu.cc:117-127	2026-12-03	c64u inferred from the 1541U base, not measured
 REU-112	source	u2,u64,u64e2,c64u	src:1541U:software/io/c64/reu_preloader.cc:14-35	2026-12-03	c64u inferred from the 1541U base, not measured
 REU-113	design	any		2026-12-03	a pattern, see REU-123 to REU-125
-REU-114	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:177-181 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	mask 0xffffff pinned in the net fixture; 65,532 = 65,535 - 3; the 23.5 KiB/s figure is a legacy measurement of 2026-11-30 (not re-measured); c64u inferred from the 1541U base, not measured
+REU-114	test	u2,u64,u64e2,c64u	src:1541U:software/network/socket_dma.cc:177-181 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	mask 0xffffff pinned in the net fixture; 65,532 = 65,535 - 3; throughput figures are NET-013; c64u inferred from the 1541U base, not measured
 REU-115	source	u64,u64e2,c64u	src:1541U:software/api/route_runners.cc:225-266	2026-12-03	c64u inferred from the 1541U base, not measured
 REU-116	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:240-376 ; src:1541U:software/api/route_runners.cc:225-266	2026-12-03	complete list of routes: route-table fixture; c64u inferred from the 1541U base, not measured
 REU-117	source	u2,u64,u64e2,c64u	src:1541U:software/api/route_machine.cc:240-376	2026-12-03	addresses 0000-FFFF only; DMA on the cartridge bus; c64u inferred from the 1541U base, not measured
