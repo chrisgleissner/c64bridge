@@ -48,8 +48,8 @@ test("edgeSpread is the span of the first edge over all rows of the frames that 
 import { rasterFailures } from "../scripts/hil/knowledge/cases/raster-stability.mjs";
 
 test("rasterFailures accepts the measured pattern and rejects each deviation", () => {
-  const served = { spread: 0, minFrames: 150, loop: "jmp", control: 16, controlCycles: 2 };
-  const d = (spread, different, frames = 178, complete = 99 * 2) => ({ spread, different, frames, complete });
+  const served = { spread: 0, minFrames: 90, loop: "jmp", control: 16, controlCycles: 2 };
+  const d = (spread, different, frames = 178, complete = 99) => ({ spread, different, frames, complete });
   const doubles = [d(8, 0), d(0, 48), d(8, 178), d(8, 178)];
   const controls = [{ mainLoop: "jmp", spread: 16 }, { mainLoop: "inc", spread: 40 }];
   assert.deepEqual(rasterFailures(doubles, controls, served), []);
