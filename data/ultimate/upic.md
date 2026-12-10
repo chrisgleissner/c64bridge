@@ -7,16 +7,16 @@ It needs an Elite II or C64U at 64 MHz, PAL; a U64 / Elite at its top speed of 4
 At 64 MHz game code gets 17.7 % (256 rows) to 27.9 % (224 rows) of the CPU cycles of a frame (measured C64U). <!-- A:UPIC-005 -->
 **Read when:** a request mentions Upic, a full-screen 16-colour bitmap without attribute clash on an Ultimate, or a game that scrolls and animates by palette cycling.
 
-Sources: the public implementations below (renderer, file format, layout); turbo and palette rules from c64://ultimate/hardware and c64://ultimate/uci (GideonZ/1541ultimate `8094c166`); VIC-II behaviour from Bauer's VIC-II article (sections 3.9 and 3.10) and Mapping the C64 p.130. "Measured C64U" = C64 Ultimate, firmware 1.2.1, PAL, 2026-11-13 (CPU and REU figures: `data/ultimate/bench/results/c64u-2026-11-13.json`; free-cycle table: Upic test program, not verified); "measured U64" = Ultimate 64 Elite, firmware reported as 3.15a (build not recorded). Credit: Upic by Aleksi Eeben (https://csdb.dk/release/?id=263889). Public implementations: https://github.com/xahmol/mandelbrot-upic (Xander Mol, Christian Gleissner; Oscar64, GPL-3.0) and https://github.com/xahmol/ultimate-uci-oscar64 (library with Upic renderer, GPL-3: read for reference, do not paste its code into other-licensed projects). Cross-references: c64://ultimate/hardware (turbo), c64://ultimate/uci (palette commands), c64://ultimate/reu (REU data), c64://graphics/vic/spec.
+Sources: public implementations (renderer, file format, layout); turbo and palette rules from c64://ultimate/hardware and c64://ultimate/uci (GideonZ/1541ultimate `8094c166`); VIC-II from Bauer's VIC-II article (3.9, 3.10) and Mapping the C64 p.130. "Measured C64U" = C64 Ultimate, firmware 1.2.1, PAL, 2026-11-13 (free-cycle table: Upic test program, not verified); "measured U64" = Ultimate 64 Elite, firmware reported as 3.15a (build not recorded). Credit: Upic by Aleksi Eeben (https://csdb.dk/release/?id=263889). Implementations: https://github.com/xahmol/mandelbrot-upic (Xander Mol, Christian Gleissner; Oscar64, GPL-3.0) and https://github.com/xahmol/ultimate-uci-oscar64 (library with Upic renderer, GPL-3: reference only, do not paste its code into other-licensed projects). See also c64://ultimate/hardware (turbo), c64://ultimate/uci (palette commands), c64://ultimate/reu, c64://graphics/vic/spec.
 
-How to read the limits in this file: each restriction says where it comes from. **Hardware** is a property of the VIC-II, the 6510 or the Ultimate gateware that any program meets. **Firmware** is a property of Ultimate firmware or its command set. **Renderer** is a choice of the public Upic renderer that another renderer could make differently. **Technique** follows from racing the beam with CPU stores. **Measured** is a number from a named device and firmware. **Not verified** has no recorded evidence yet.
+Limit origins: **Hardware** (VIC-II, 6510, Ultimate gateware; any program meets it), **Firmware** (Ultimate firmware or command set), **Renderer** (choice of the public renderer; another could differ), **Technique** (follows from racing the beam with CPU stores), **Measured** (named device and firmware), **Not verified** (no recorded evidence).
 
 ## Requirements
 
 | Need | Detail |
 |---|---|
-| Machine | Elite II and C64U (64 MHz); Ultimate 64 and Elite (48 MHz) show a picture that is not verified to be correct (see the limits table). Not U2 cartridges, not a stock C64, not VICE (logic and buffers can be tested in VICE; the picture cannot). | <!-- A:UPIC-010 -->
-| Video | PAL (the renderer timing assumes 63 cycles per line and 312 lines) | <!-- A:UPIC-011 -->
+| Machine | Elite II and C64U (64 MHz); Ultimate 64 and Elite (48 MHz) show a picture that is not verified to be correct (see Limits). Not U2 cartridges, not a stock C64, not VICE (logic and buffers can be tested in VICE; the picture cannot). | <!-- A:UPIC-010 -->
+| Video | PAL (renderer assumes 63 cycles per line, 312 lines) | <!-- A:UPIC-011 -->
 | Turbo | `Turbo Control` = the registers mode (`U64 Turbo Registers` on U64, from the public source; `C64U Turbo Registers` on C64U, measured) and `CPU Speed` = top entry (`48` or `64`); the program then writes `$D031` = `$8F` (index 15). | <!-- A:UPIC-012 -->
 | | Index 15 is 64 MHz on the C64U (measured on C64 Ultimate, firmware 1.2.1, 2026-12-10), so a program that must run at 48 MHz there writes `$8E` (index 14: 47 cycles per PHI2 measured); on U64 index 15 is 48 MHz. | <!-- A:UPIC-013 -->
 | | Set them with `c64_config` or with a `.cfg` named like the PRG (same folder, started from the Ultimate file browser; c64://gamedev/toolchain). | <!-- A:UPIC-014 -->
@@ -48,15 +48,15 @@ How to read the limits in this file: each restriction says where it comes from. 
 
 ## Renderer and CPU budget
 
-- Per picture line: wait for the raster line, resync turbo by writing `$D031` = `$80` then `$8F` (so the CPU resumes at the same sub-slot on every line), then call a generated, page-aligned routine: patch-list loads, a delay loop, then per byte column: load byte, store to `$D020` (low nybble), table lookup `nyb[i] = i >> 4`, store to `$D020` (high nybble). <!-- A:UPIC-050 -->
+- Per picture line: wait for the raster line, resync turbo by writing `$D031` = `$80` then `$8F` (same sub-slot on every line), then call a generated page-aligned routine: patch-list loads, delay loop, then per byte column: load byte, store to `$D020` (low nybble), lookup `nyb[i] = i >> 4`, store to `$D020` (high nybble). <!-- A:UPIC-050 -->
   End with two NOPs (without them pixel 383 is lost) and `$D020` = 0. <!-- A:UPIC-051 -->
 - 64 MHz: 63 CPU cycles per phi2 (VIC takes one of 64 sub-slots), 3,969 per PAL line. <!-- A:UPIC-052 -->
   The VIC-II draws 8 dots per phi2 cycle, so one dot is 7.875 CPU cycles at 64 MHz; the renderer spends 16 cycles on two pixels (a rounding of 15.75) and all 384 pixels are one dot wide. <!-- A:UPIC-053 -->
 - 48 MHz: 47 cycles per phi2, 2,961 per line; free CPU time 0.75 of the 64 MHz figure (2,961 against 3,969 cycles per PAL line, screen blanked, measured 2026-11-13). <!-- A:UPIC-054 -->
-  The mandelbrot-upic picture is shown at 48 MHz (not verified here; the mandelbrot-upic repository's end-to-end test reports it). <!-- A:UPIC-055 -->
+  The mandelbrot-upic picture is shown at 48 MHz (not verified here; reported by the mandelbrot-upic end-to-end test). <!-- A:UPIC-055 -->
   The number of pixels shown per line at 48 MHz is in Not verified. <!-- A:UPIC-056 -->
 - Never use indexed stores to I/O in the renderer (extra dummy read changes timing); a VIC register read costs one extra sub-slot, a write none. <!-- A:UPIC-057 -->
-- Free CPU cycles per 64 MHz frame (1,238,387 cycles: 19,657 PHI2 ticks measured against 19,656 nominal); the table is the free time beside a display IRQ that spends one raster line per displayed row (screen off, no status row; test program on a C64U 1.2.1, 50 frames per height, 2026-12-10); at 256 rows the renderer takes 82.3 % of the frame: <!-- A:UPIC-058 -->
+- Free CPU cycles per 64 MHz frame (1,238,387 cycles: 19,657 PHI2 ticks measured against 19,656 nominal), beside a display IRQ that spends one raster line per displayed row (screen off, no status row; C64U 1.2.1, 50 frames per height, 2026-12-10). At 256 rows the renderer takes 82.3 % of the frame: <!-- A:UPIC-058 -->
 
 | Visible rows | Free cycles / frame |
 |---|---|
@@ -84,10 +84,10 @@ How to read the limits in this file: each restriction says where it comes from. 
 | 384x256 size | Renderer: the PAL VIC-II shows up to 403 x 284 pixels per frame, so the hardware allows more | Bauer, table of video systems (403 x 284 on 6569); renderer layout | <!-- A:UPIC-075 -->
 | 240 and 224 row variants | Renderer choice that trades rows for CPU time | Table above | <!-- A:UPIC-076 -->
 | PAL only | Renderer: it counts 63 cycles and 312 lines; an NTSC renderer would count 64 or 65 cycles and 262 or 263 lines | Not verified for NTSC | <!-- A:UPIC-077 -->
-| Top turbo speed needed | Technique: the renderer spends 16 CPU cycles on two pixels, that is a CPU clock of about 8 times the dot clock (7.88 MHz on PAL), which is 64 MHz; at 48 MHz a dot lasts 5.875 CPU cycles | Calculation from the cycle counts above; the 48 MHz result is in Not verified | <!-- A:UPIC-078 -->
+| Top turbo speed needed | Technique: 16 CPU cycles per two pixels needs a CPU clock of about 8 times the dot clock (7.88 MHz on PAL), i.e. 64 MHz; at 48 MHz a dot lasts 5.875 CPU cycles | Calculation from the cycle counts above; 48 MHz result: Not verified | <!-- A:UPIC-078 -->
 | Interrupts, KERNAL or CIA IRQs, DMA stalls inside the picture | Technique: any stall moves the stores against the beam | Design of Upic | <!-- A:UPIC-079 -->
-| Host REST access stalls the CPU through DMA | Hardware and firmware: REST `readmem` and `writemem` use the cartridge DMA line | Measured C64U 1.2.1 (2026-12-10): each of 25 REST reads stalled the CPU for 16 to 19 us (once also a gap of 566 us), none without REST (longest gap 8 us); a stall glitches a frame only while rows are displayed | <!-- A:UPIC-080 -->
-| Per-line palette changes | Firmware: a UCI palette command takes 0.25 ms or more (U64 at 48 MHz, C64U at 64 MHz; four PAL lines), a PAL line lasts 63 cycles (about 64 microseconds) | Calculation from the measurements in item 6 below | <!-- A:UPIC-081 -->
+| Host REST access stalls the CPU through DMA | Hardware and firmware: REST `readmem` and `writemem` use the cartridge DMA line | Measured C64U 1.2.1 (2026-12-10): each of 25 REST reads stalled the CPU 16 to 19 us (once also 566 us); none without REST (longest gap 8 us); a stall glitches a frame only while rows are displayed | <!-- A:UPIC-080 -->
+| Per-line palette changes | Firmware: a UCI palette command takes 0.25 ms or more (U64 at 48 MHz, C64U at 64 MHz; four PAL lines); a PAL line lasts 63 cycles (about 64 microseconds) | Calculation from the measurements in item 6 below | <!-- A:UPIC-081 -->
 | A second raster interrupt | Technique: an IRQ inside the picture destroys its timing; one IRQ before the first displayed row is used | Design of Upic | <!-- A:UPIC-082 -->
 | Free cycles per frame, scroll and clear costs | Measured and calculated | Tables above | <!-- A:UPIC-083 -->
 
@@ -108,10 +108,10 @@ How to read the limits in this file: each restriction says where it comes from. 
    Shapes: data plus mask (a nybble of `$F` = transparent), save-under buffers, a cap on shapes per frame. <!-- A:UPIC-107 -->
    Horizontal positions move in whole byte columns (2 pixels); an odd x needs a second copy of the shape shifted by one nybble. <!-- A:UPIC-108 -->
 5. **Palette animation.** Reserve palette slots by role (ink, rotating water shimmer, sky, accent...) and animate by rewriting RGB, no pixel redraw: day/night keyframes, shimmer, flash. Never signal gameplay state by colour alone. <!-- A:UPIC-109 -->
-6. **Non-blocking palette writes.** A UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) took on an Ultimate 64 Elite (3.15a, build ea0ec543) a mean of 0.5 ms at 48 MHz (at least 0.4 ms) and of 2.7 ms at 1 MHz, none above 5 ms, round trip, <!-- A:UPIC-110 -->
-   and, on a C64 Ultimate (firmware 1.2.1, build 31687dbd, 2026-12-10), an idle mean of 0.37 ms at 64 MHz and 2.54 ms at 1 MHz (GET_PALETTE 0.29 and 5.3 ms), longest 5.7 ms. <!-- A:UPIC-111 -->
-   While a host sent about 66.7 REST requests per second to the same device, 20 U64 exchanges at each speed stayed below 12 ms (build ea0ec543). <!-- A:UPIC-112 -->
-   No exchange took 12 to 58 ms in 20 exchanges at each speed, idle or under that REST load (U64 build ea0ec543). <!-- A:UPIC-113 -->
+6. **Non-blocking palette writes.** Round trips of idle-device UCI palette commands; U64 = Ultimate 64 Elite 3.15a build ea0ec543, C64U = firmware 1.2.1 build 31687dbd, 2026-12-10. `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) on the U64: mean 0.5 ms at 48 MHz (at least 0.4 ms) and 2.7 ms at 1 MHz, none above 5 ms. <!-- A:UPIC-110 -->
+   C64U: idle mean 0.37 ms at 64 MHz and 2.54 ms at 1 MHz (GET_PALETTE 0.29 and 5.3 ms), longest 5.7 ms. <!-- A:UPIC-111 -->
+   U64 with a host sending about 66.7 REST requests per second: 20 exchanges at each speed stayed below 12 ms. <!-- A:UPIC-112 -->
+   U64, 20 exchanges at each speed, idle or under that REST load: none took 12 to 58 ms. <!-- A:UPIC-113 -->
    A program that checks the status once per frame sees whole frames, not these times. <!-- A:UPIC-114 -->
    Issue the command as a non-blocking step anyway, because the time varies with network load. <!-- A:UPIC-115 -->
    Use a small state machine: queue one command, advance it once per frame (2k cycles per step in the budget above), at most one command in flight, timeout in frames, prefer one-slot updates. <!-- A:UPIC-116 -->
