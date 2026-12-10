@@ -5,7 +5,7 @@
 // the spread of the first (black to white) edge over all lines of all complete frames is the measurement.
 //  - double IRQ: IRQ 1 on line 100 installs IRQ 2 for line 101, saves SP, runs `cli` and a NOP sled; IRQ 2 restores SP, runs a
 //    delay loop of `cnt` passes (5 cycles each) plus `pad` cycles, reads $D012 twice (lda/cmp) and branches with `beq` to the next
-//    instruction. The sweep covers 25 consecutive values of the total delay, 5 * cnt + pad. IRQ 2 stores whether the two reads
+//    instruction. The sweep covers 20 consecutive values of the total delay, 5 * cnt + pad. IRQ 2 stores whether the two reads
 //    saw different lines; the program counts frames and "different" frames at $C000/$C002.
 //  - control: one raster IRQ on line 100 whose handler runs the same 24 lines after a fixed delay, with two main loops
 //    (`jmp *`, and `inc` + `jmp`).
@@ -74,7 +74,16 @@ nmi: rti
 `;
 
 // Frame counter and "different lines" counter at the end of every handler.
-const COUNT = (withDiff) => ` inc $c000
+// A delay of 5 * (r + 1) - 1 cycles, r = the low 3 bits of CIA 1 timer A (free-running at 16421 cycles, unrelated to the 19656-cycle
+// frame), ends every handler: the main loop's phase against the next interrupt then changes unpredictably from frame to frame,
+// so the interrupt latency of IRQ 1 varies (with a fixed or cycling delay the phase can repeat and a run shows no jitter).
+const COUNT = (withDiff) => ` lda $dc04
+ and #7
+ tax
+ inx
+rd: dex
+ bne rd
+ inc $c000
  bne c1
  inc $c001
 c1:${withDiff ? ` lda $fb
@@ -186,13 +195,31 @@ export function edgeSpread(framesEdges, rows = LINES) {
   return { frames: rowsWith.length, ofFrames: framesEdges.length, spread: Math.max(...x0) - Math.min(...x0), spread1: Math.max(...x1) - Math.min(...x1), min: Math.min(...x0), max: Math.max(...x0), min1: Math.min(...x1), max1: Math.max(...x1) };
 }
 
-/** The spread values that the served text gives: double IRQ and single-IRQ control, in pixels. */
+/** The values that the served text gives: double-IRQ spread and frame minimum, single-IRQ control loop and spread. */
 export function parseRasterText(text) {
   const l = text.split("\n").find((s) => s.includes("A:GDEV-023 ")) ?? "";
-  const a = /same x on all (\d+) lines in all (\d+) frames \(spread (\d+) pixels\)/.exec(l);
+  const a = /spread (\d+) pixels over at least (\d+) frames of 24 lines/.exec(l);
   const b = /control program \(main loop `([^`]+)`\) spread (\d+) pixels \((\d+) cycles\)/.exec(l);
   if (!a || !b) throw new Error("raster statement values missing from the served text");
-  return { lines: Number(a[1]), frames: Number(a[2]), spread: Number(a[3]), loop: b[1], control: Number(b[2]), controlCycles: Number(b[3]) };
+  return { spread: Number(a[1]), minFrames: Number(a[2]), loop: b[1], control: Number(b[2]), controlCycles: Number(b[3]) };
+}
+
+/**
+ * GDEV-023 / GDEV-027 verdicts from the measured results.
+ * doubles: per combination { label, spread, frames (counter), different (counter), complete }; controls: { mainLoop, spread, complete }.
+ */
+export function rasterFailures(doubles, controls, served) {
+  const out = [];
+  const good = doubles.filter((d) => d.complete >= served.minFrames && Number.isFinite(d.spread));
+  const best = good.length ? Math.min(...good.map((d) => d.spread)) : NaN;
+  if (best !== served.spread) out.push(["GDEV-027", `best double-IRQ spread ${best} px over >= ${served.minFrames} frames, served ${served.spread}`]);
+  const c = controls.find((x) => x.mainLoop === served.loop);
+  if (!c || c.spread !== served.control || served.control !== served.controlCycles * 8) out.push(["GDEV-027", `control ${served.loop} spread ${c?.spread}, served ${served.control} px = ${served.controlCycles} cycles at 8 px per cycle`]);
+  const partial = good.filter((d) => d.different > 0 && d.different < d.frames);
+  if (!partial.some((d) => d.spread === 0)) out.push(["GDEV-023", "no calibrated combination (second $D012 read differs in some but not all frames) with spread 0"]);
+  const all = good.filter((d) => d.different === d.frames);
+  if (!all.length || all.some((d) => d.spread < 8)) out.push(["GDEV-023", `combinations whose reads always differ must show jitter of at least 1 cycle (8 px): ${all.map((d) => d.spread).join(",") || "none"}`]);
+  return out;
 }
 
 const FRAME_W = 384, FRAME_H = 272;
@@ -233,7 +260,7 @@ export default {
       const lead = Number(process.env.RASTER_LEAD ?? 12);
       const combos = [];
       const only = process.env.RASTER_K ? process.env.RASTER_K.split(",").map(Number) : null; // exploration only
-      for (let k = 0; k < 25; k++) if (!only || only.includes(k)) combos.push({ k, cnt: 6 + Math.floor(k / 5), pad: 2 + (k % 5) });
+      for (let k = 0; k < 20; k++) if (!only || only.includes(k)) combos.push({ k, cnt: 6 + Math.floor(k / 5), pad: 2 + (k % 5) });
       const doubles = [];
       for (const c of combos) doubles.push({ ...c, ...(await measure(`double cnt=${c.cnt} pad=${c.pad}`, (await ctx.assemble(doubleProgram({ ...c, lead }))).prg)) });
       const controls = [];
@@ -241,8 +268,12 @@ export default {
       ctx.observe("double", doubles);
       ctx.observe("control", controls);
       ctx.artifact("raster.json", { doubles, controls });
-      ctx.check("exploration GDEV-023", true, "", "GDEV-023");
-      ctx.check("exploration GDEV-027", true, "", "GDEV-027");
+      const served = parseRasterText(fs.readFileSync(DOC, "utf8"));
+      const fails = rasterFailures(doubles, controls, served);
+      for (const id of ["GDEV-023", "GDEV-027"]) {
+        const f = fails.filter((x) => x[0] === id).map((x) => x[1]);
+        ctx.check(`${id}: raster edge spreads match the served text`, f.length === 0, f.join("; ") || `best ${served.spread}, control ${served.control} px`, id);
+      }
     } finally {
       try { L.s.close(); } catch { /* closed */ }
       if (streaming) { try { await ctx.rest("PUT", "/v1/streams/video:stop"); } catch { /* checked below */ } }

@@ -44,3 +44,17 @@ test("edgeSpread is the span of the first edge over all rows of the frames that 
   assert.equal(edgeSpread([full(100), full(116).slice(1)]).spread, 0);
   assert.ok(Number.isNaN(edgeSpread([full(100).slice(2)]).spread));
 });
+
+import { rasterFailures } from "../scripts/hil/knowledge/cases/raster-stability.mjs";
+
+test("rasterFailures accepts the measured pattern and rejects each deviation", () => {
+  const served = { spread: 0, minFrames: 150, loop: "jmp", control: 16, controlCycles: 2 };
+  const d = (spread, different, frames = 178, complete = 99 * 2) => ({ spread, different, frames, complete });
+  const doubles = [d(8, 0), d(0, 48), d(8, 178), d(8, 178)];
+  const controls = [{ mainLoop: "jmp", spread: 16 }, { mainLoop: "inc", spread: 40 }];
+  assert.deepEqual(rasterFailures(doubles, controls, served), []);
+  assert.deepEqual(rasterFailures([d(8, 0), d(8, 48), d(8, 178)], controls, served).map((x) => x[0]).sort(), ["GDEV-023", "GDEV-027"]);
+  assert.equal(rasterFailures([d(0, 48), d(0, 178)], controls, served)[0][0], "GDEV-023");
+  assert.equal(rasterFailures(doubles, [{ mainLoop: "jmp", spread: 8 }], served)[0][0], "GDEV-027");
+  assert.equal(rasterFailures(doubles.map((x) => ({ ...x, complete: 20 })), controls, served)[0][0], "GDEV-027");
+});
