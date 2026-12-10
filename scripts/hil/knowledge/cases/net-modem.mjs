@@ -405,7 +405,7 @@ export default {
           dialResults[name].push({ retries: (await mem(0xc127, 1))[0], finished, connectMs: cycles / 985248 * 1000, text, lost, pings });
         } finally { for (const s of sockets) s.destroy(); server.close(); }
       }
-      ctx.observe(`dial-${name}`, dialResults[name].map((r) => ({ connectMs: r.connectMs, text: r.text, lost: r.lost, median: median(r.pings.filter((x) => x !== null)), min: Math.min(...r.pings.filter((x) => x !== null)), max: Math.max(...r.pings.filter((x) => x !== null)) })));
+      ctx.observe(`dial-${name}`, dialResults[name].map((r) => ({ redials: r.retries, connectMs: r.connectMs, text: r.text, lost: r.lost, median: median(r.pings.filter((x) => x !== null)), min: Math.min(...r.pings.filter((x) => x !== null)), max: Math.max(...r.pings.filter((x) => x !== null)) })));
     }
     ctx.check("device answers after the dial trials", await info(), "no /v1/info");
     const pings = (name) => dialResults[name].filter((r) => r.pings && r.finished && name !== "b2b" && name !== "nodrain").map((r) => r.pings.filter((x) => x !== null));
