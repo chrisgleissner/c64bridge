@@ -18,12 +18,13 @@ const LOOP = (n) => n * (256 * (255 * 5 + 4 + 5) - 1 + 8) - 1; // cycles of `mea
 // U64 speed table (data/ultimate/hardware.md); the two top entries deliver one cycle per phi2 less (ULT-053).
 export const U64_MHZ = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48];
 export const expectedRatio = (idx) => U64_MHZ[idx] - Number(idx >= 14);
-// Speed index and the probe values that data/gamedev/techniques.md gives for the Ultimate 64 Elite.
+// Speed index and the probe values that data/gamedev/techniques.md gives for the Ultimate 64 Elite (the 32 MHz values are
+// replaced by those of the served text, u64Probe32Values).
 export const PROBE_SPEEDS = [
   { idx: 0, mhz: 1, allowed: [4], id: "GDEV-091" },
   { idx: 1, mhz: 2, allowed: [8, 9], id: "GDEV-091" },
   { idx: 3, mhz: 4, allowed: [17, 18], id: "GDEV-091" },
-  { idx: 13, mhz: 32, allowed: [142], id: "GDEV-094" },
+  { idx: 13, mhz: 32, allowed: [141, 142], id: "GDEV-094" },
   { idx: 15, mhz: 48, allowed: [196, 197], id: "GDEV-091" },
 ];
 const SAMPLES = 20;
@@ -339,6 +340,19 @@ export function entryFailures(runs) {
 
 export const ENTRY_RUNS = [["Off"], ["Manual"], ["U64 Turbo Registers", "Enabled"], ["U64 Turbo Registers", "Disabled"], ["TurboEnable Bit", "Enabled"], ["TurboEnable Bit", "Disabled"]];
 
+/**
+ * The two U64 probe values at 32 MHz that the served sentence gives ("141 or 142 at 32 MHz") and the range of its model
+ * comparison ("U64 141-142 / 196-197"); both must name the same values.
+ */
+export function u64Probe32Values(text) {
+  const line = text.split("\n").find((s) => s.includes("A:GDEV-094"));
+  const a = /(\d+) or (\d+) at 32 MHz/.exec(line ?? "");
+  const b = /U64 (\d+)-(\d+) \//.exec(line ?? "");
+  if (!a || !b) throw new Error("U64 32 MHz probe values missing from served text");
+  if (a[1] !== b[1] || a[2] !== b[2]) throw new Error(`U64 32 MHz probe values differ within the served text: ${a[1]} or ${a[2]} against ${b[1]}-${b[2]}`);
+  return [Number(a[1]), Number(a[2])];
+}
+
 // The C64U speed probe values are taken from the served sentence, including the saturated byte.
 export function c64uProbeSpeeds(text) {
   const line = text.split("\n").find((s) => s.includes("A:GDEV-092"));
@@ -415,6 +429,9 @@ export default {
       return;
     }
     ctx.notApplicable(["GDEV-092", "ULT-054b"], "C64U assertions");
+    // The 32 MHz values come from the served text, so a change of the text is checked against this run.
+    const served32 = u64Probe32Values(fs.readFileSync(TECHNIQUES, "utf8"));
+    const probes = PROBE_SPEEDS.map((s) => (s.mhz === 32 ? { ...s, allowed: served32 } : s));
     const runs = {};
     for (const [mode, badline] of ENTRY_RUNS) {
       await ctx.configSet(U64, "Turbo Control", mode);
@@ -431,17 +448,18 @@ export default {
     await ctx.configSet(U64, "Turbo Control", "U64 Turbo Registers");
     await ctx.configSet(U64, "Badline Timing", "Enabled");
     await ctx.writemem(0xc0ff, [0]);
-    await ctx.runPrg(fullProgram());
+    await ctx.runPrg(fullProgram(U64_MHZ, probes));
     // No reads while the program runs (a REST read pauses the CPU): 5.5 s hold, about 6 s of loops and frames at 1-4 MHz.
     await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 25000, timeoutMs: 60000, intervalMs: 2000 });
     const m = await ctx.readmem(0xc000, 0x280);
     ctx.artifact("probe.bin", m);
-    const d = decodeProbe(m);
+    const d = decodeProbe(m, U64_MHZ, probes);
     ctx.observe("probe", d);
+    ctx.observe("probe32Histogram", Object.fromEntries(d.probes.map((p) => [`${p.mhz} MHz`, p.samples.reduce((h, v) => ({ ...h, [v]: (h[v] ?? 0) + 1 }), {})])));
     const e = entryFailures(runs);
     const p = probeFailures(d);
     ctx.expect("after reset", "$D031 $00 in U64 Turbo Registers and TurboEnable Bit (both Badline Timing values), $FF in Off and Manual; $D030 $FF in the registers mode, $FE in TurboEnable Bit");
-    ctx.expect("probe", PROBE_SPEEDS.map((s) => `${s.mhz} MHz: ${s.allowed.join(" or ")}`).join("; "));
+    ctx.expect("probe", probes.map((s) => `${s.mhz} MHz: ${s.allowed.join(" or ")}`).join("; "));
     ctx.expect("C64 time", "frame median 19,656 ticks (+1, + poll latency 7 / speed) at every index; 100 $D41B steps in 25,600 +-256 ticks at 1 and 48 MHz; screen-on loop at least 3 % slower than blanked at 48 MHz");
     ctx.check("each speed index took effect (CIA-timed loop)", p.speed.length === 0, p.speed.join("; "));
     for (const id of ["GDEV-084", "GDEV-085"]) ctx.check(`${id} register reads after the reset`, e[id].length === 0, e[id].join("; "), id);
