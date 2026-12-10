@@ -213,7 +213,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
 - OPEN_TCP blocks until the connection is made or fails; open sockets before the game loop, behind a status screen. <!-- A:UCI-148 -->
   Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`; RunStopRestored, issue 239, not verified: no 1.1.0 device). <!-- A:UCI-149 -->
-  C64U 1.2.1 (build 31687dbd, 2026-12-10) accepts both: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting `220`). <!-- A:UCI-150 -->
+  C64U 1.2.1 (build 31687dbd, 2026-12-10) accepts both: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting `220`). After the HTTP response CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released); on port 21 it answers `00,OK`. <!-- A:UCI-150 -->
   The next READ_SOCKET answers `01,CONNECTION CLOSED BY HOST` and CLOSE_SOCKET then answers `12,ERROR ON CLOSE: 9`, because the handle is already released (U64 build `ea0ec543`). <!-- A:UCI-151 -->
   The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (about 54 ms median, 53 to 63 ms, on the U64 build `ea0ec543`). <!-- A:UCI-152 -->
   The public source builds lwIP with `LWIP_NETIF_LOOPBACK` set, which loops a packet addressed to the interface's own IP back into the stack. <!-- A:UCI-153 -->
@@ -267,7 +267,7 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only, `#ifdef U64` in `control_target.cc:254-305`; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-On C64U 1.2.1 (build 31687dbd, 2026-12-10) a palette command takes a mean of 0.35 ms (SET_PALETTE, including sending the 50 bytes) and 0.29 ms (GET_PALETTE) at 64 MHz, and 2.6 and 5.3 ms at 1 MHz, none above 8 ms. U64 figures: c64://ultimate/upic. <!-- A:UCI-186 -->
+On an idle C64U 1.2.1 (build 31687dbd, 2026-12-10) a palette command takes a mean of 0.36 ms (SET_PALETTE, including sending the 50 bytes) and 0.29 ms (GET_PALETTE) at 64 MHz, and 2.55 and 5.3 ms at 1 MHz; not measured under REST load. U64 (3.15a-reported) under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64 figures: c64://ultimate/upic. <!-- A:UCI-186 -->
 The command is blocking, so a program still issues it as a non-blocking step (push the command, check the status once per frame, one command in flight) or under a fade, and never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 
