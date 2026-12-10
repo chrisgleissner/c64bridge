@@ -102,7 +102,7 @@ test("the list says that the Ultimate II+L lacks the SID mapping and mixer categ
 
 test("missingCategoriesMessage names the product only when the list says the product lacks the category", () => {
   assert.match(missingCategoriesMessage(["SID Addressing"], "u2", "This SID map"), /Ultimate II\+L does not have/);
-  assert.doesNotMatch(missingCategoriesMessage(["SID Addressing"], "c64u", "This SID map"), /does not have/);
+  assert.ok(!/does not have/.test(missingCategoriesMessage(["SID Addressing"], "c64u", "This SID map")));
 });
 
 /** A device facade that reports only the given categories. */
