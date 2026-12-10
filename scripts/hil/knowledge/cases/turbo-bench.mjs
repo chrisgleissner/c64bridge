@@ -112,6 +112,76 @@ export function tableAfter(text, heading) {
 export const u64Section = (text) => text.slice(text.indexOf("## Ultimate 64"), text.indexOf("## C64U"));
 
 /**
+ * ULT-157: the frame-length records (header.frameTicks, three per run) of every run except the reset-window run, against
+ * the served statement ("read 19657 ticks as the median of the three records ... single records of 19650"). Every record is
+ * the median value or the single lower value, so a run holds at most one lower record. The statement says that single
+ * records occur in some runs: the benchmark must show at least one. Over the 13 runs of a benchmark run (39 records) the
+ * lower value was seen in 5 to 9 runs on 2026-12-05 and in 5 runs on 2026-11-13, about one record in five; a run without
+ * any lower record has the probability 0.8^39, below 0.001.
+ */
+export function frameRecordFailures(res, summary) {
+  const f = [];
+  const med = /read (\d+) ticks\s+as the median of the three records/.exec(summary)?.[1];
+  const low = /single records of (\d+) occur/.exec(summary)?.[1];
+  if (!med || !low) return ["served frame record values missing"];
+  const runs = Object.entries(res.runs).filter(([k]) => k !== "window");
+  let lowRecords = 0;
+  for (const [k, r] of runs) {
+    const t = r.header.frameTicks;
+    if (t.length !== 3 || t.some((x) => x !== Number(med) && x !== Number(low))) f.push(`${k}: records ${t.join(", ")}, served ${med} or ${low}`);
+    if (r.frameTicksMedian !== Number(med)) f.push(`${k}: median ${r.frameTicksMedian}, served ${med}`);
+    lowRecords += t.filter((x) => x === Number(low)).length;
+  }
+  if (runs.length < 10) f.push(`${runs.length} runs with records`);
+  if (lowRecords === 0) f.push(`no record of ${low} in ${runs.length} runs`);
+  return f;
+}
+
+/**
+ * ULT-160 (summary.md "Flagged points"): in the Manual and TurboEnable Bit runs above 1 MHz the first point (screen on,
+ * RAM load) carries the interference flag, its repetition 1 is several times as long as repetitions 2 and 3, and its median
+ * equals the registers-mode value of the same speed; the cpu-regs-all runs have no flag and spreads below the served
+ * percentage. Tolerances: repetitions 2 and 3 of the flagged point agree within 0.3 percent (the largest spread of an
+ * unflagged point of the same runs is 0.26 percent on 2026-12-05); the served repetition 1 (about 2.5 million ticks) within
+ * 0.1 million (it ended 2.55 s after the program start in all runs of 2026-12-05 and 2026-11-13: 2.536 to 2.551 million at
+ * 12 MHz).
+ */
+export function flaggedPointFailures(res, summary) {
+  const f = [];
+  const e = /U64 manual 12 MHz: repetition 1 about (\d\.\d) million ticks, repetitions 2 and 3 ([\d,]+) ticks each/.exec(summary);
+  const lim = /spreads \(below (\d\.\d) percent\)/.exec(summary);
+  if (!e || !lim) return ["served flagged-point values missing"];
+  const rep1 = Number(e[1]) * 1e6, later = Number(e[2].replace(/,/g, ""));
+  const first = (r) => r?.points.find((p) => p.idx === 0 && p.cond === "screen on" && p.load === "RAM lda");
+  const regs = res.runs["cpu-regs-all"];
+  const at = (idx) => regs?.points.find((p) => p.idx === idx && p.cond === "screen on" && p.load === "RAM lda");
+  for (const [tag, mhz, idx] of [["manual", 12, 8], ["manual", 48, 15], ["enablebit", 12, 8], ["enablebit", 48, 15]]) {
+    const k = `cpu-${tag}-${mhz}MHz`, p = first(res.runs[k]);
+    if (!p) { f.push(`${k} missing`); continue; }
+    const flagged = res.runs[k].points.filter((q) => q.interference);
+    if (flagged.length !== 1 || flagged[0] !== p) f.push(`${k}: ${flagged.length} flagged points, the first one ${p.interference ? "is" : "is not"} flagged`);
+    const [a, b, c] = p.ticks;
+    if (!(a > 5 * Math.max(b, c))) f.push(`${k}: repetition 1 ${a} against ${b}, ${c}`);
+    if (Math.abs(b - c) > 0.003 * Math.min(b, c)) f.push(`${k}: repetitions 2 and 3 ${b}, ${c}`);
+    const r = at(idx);
+    if (!r || !near(p.multiple, r.multiple, relSpread(p) + relSpread(r), 0.0001)) f.push(`${k}: multiple ${p.multiple} against registers mode ${r?.multiple}`);
+    if (mhz === 12 && tag === "manual") {
+      if (Math.abs(a - rep1) > 1e5) f.push(`${k}: repetition 1 ${a}, served about ${rep1}`);
+      if (Math.abs(median([b, c]) - later) > 0.003 * later) f.push(`${k}: repetitions 2 and 3 ${b}, ${c}, served ${later}`);
+    }
+  }
+  for (const tag of ["manual", "enablebit"]) {
+    const k = `cpu-${tag}-1MHz`;
+    if (!res.runs[k]) f.push(`${k} missing`);
+    else if (res.runs[k].points.some((q) => q.interference)) f.push(`${k}: flagged points at 1 MHz`);
+  }
+  if (!regs) return [...f, "cpu-regs-all missing"];
+  const bad = regs.points.filter((p) => p.interference || p.spreadPct >= Number(lim[1]));
+  if (bad.length) f.push(`cpu-regs-all: ${bad.length} points flagged or with a spread of ${lim[1]} percent or more, for example idx ${bad[0].idx} ${bad[0].cond} ${bad[0].load} ${bad[0].spreadPct}`);
+  return f;
+}
+
+/**
  * Failures per assertion ID for a result in the format of data/ultimate/bench/results/*.json, against the Ultimate 64
  * statements of the served text (summary = results/summary.md). An ID without failures maps to [].
  */
@@ -187,8 +257,8 @@ export function turboBenchFailures(res, summary) {
   }
   if (r1(Math.max(...IDX.map((i) => mult(i, "screen blank", "CIA lda $DC05")))) !== 8.8) fail("ULT-057", "CIA maximum is not 8.8");
 
-  // ULT-157 (frame records: median 19,657 in every run, single 19,650 records in 5 of 13 runs) is not checked: the count
-  // of runs with a 19,650 record is not reproducible (9 of 13 on 2026-12-05), and the statement also holds the C64U count.
+  for (const m of frameRecordFailures(res, summary)) fail("ULT-157", m);
+  for (const m of flaggedPointFailures(res, summary)) fail("ULT-160", m);
 
   // ULT-159: REU findings for the U64 (B/us at the paragraph's precision, one decimal; ratios as printed).
   const reuMed = (idx, cond, key) => median(reu.points.filter((p) => p.idx === idx && p.cond === cond).map((p) => p[key])) * PHI2_MHZ;
@@ -496,11 +566,11 @@ export function c64uDefinitionFailures(res, summary) {
 }
 export const C64U_IDS = ["ULT-053b", "ULT-161b", "ULT-162b", "ULT-009b", "GDEV-705", "ULT-055b", "ULT-057b", "ULT-159b", "ULT-163b", "ULT-158b"];
 
-export const IDS = ["ULT-055", "ULT-057", "ULT-158", "ULT-159", "ULT-161", "ULT-162", "ULT-163", "ULT-164", "GDEV-088", "GDEV-512", "GDEV-516", "GDEV-517", "GDEV-518"];
+export const IDS = ["ULT-055", "ULT-057", "ULT-157", "ULT-158", "ULT-160", "ULT-159", "ULT-161", "ULT-162", "ULT-163", "ULT-164", "GDEV-088", "GDEV-512", "GDEV-516", "GDEV-517", "GDEV-518"];
 
 export default {
   // A literal list: knowledge:check reads it from the file (the U64 and C64U ID lists above).
-  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-158", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518", "A:ULT-053b", "A:ULT-161b", "A:ULT-162b", "A:ULT-009b", "A:GDEV-705", "A:ULT-055b", "A:ULT-057b", "A:ULT-159b", "A:ULT-163b", "A:ULT-158b"],
+  assertions: ["A:ULT-055", "A:ULT-057", "A:ULT-157", "A:ULT-158", "A:ULT-160", "A:ULT-159", "A:ULT-161", "A:ULT-162", "A:ULT-163", "A:ULT-164", "A:GDEV-088", "A:GDEV-512", "A:GDEV-516", "A:GDEV-517", "A:GDEV-518", "A:ULT-053b", "A:ULT-161b", "A:ULT-162b", "A:ULT-009b", "A:GDEV-705", "A:ULT-055b", "A:ULT-057b", "A:ULT-159b", "A:ULT-163b", "A:ULT-158b"],
   targets: ["u64", "c64u"],
   needs: ["config:U64 Specific Settings"],
   description: "Full turbo benchmark (CPU, I/O, REU DMA, reset window, Turbo Control modes) timed by CIA 2",

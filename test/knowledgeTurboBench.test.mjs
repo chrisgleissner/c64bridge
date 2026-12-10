@@ -237,3 +237,47 @@ test('C64U frame definition rejects a wrong measured frame and index zero multip
   assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('frame-length records read 19657 ticks', 'frame-length records read 19000 ticks')), []);
   assert.notDeepEqual(c64uDefinitionFailures(capture(), summary.replace('index 0 is 1.0000', 'index 0 is 0.9000')), []);
 });
+
+// ---------------------------------------------------------------- ULT-157 and ULT-160 (frame records, flagged points)
+
+import { flaggedPointFailures, frameRecordFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+
+const u64Results = () => JSON.parse(fs.readFileSync(new URL("../data/ultimate/bench/results/ultimate-64-2026-11-13.json", import.meta.url), "utf8"));
+const summaryText = () => fs.readFileSync(new URL("../data/ultimate/bench/results/summary.md", import.meta.url), "utf8");
+
+test("[ULT-157 ULT-160] the committed Ultimate 64 benchmark satisfies the frame record and flagged point checks of the served text", () => {
+  assert.deepEqual(frameRecordFailures(u64Results(), summaryText()), []);
+  assert.deepEqual(flaggedPointFailures(u64Results(), summaryText()), []);
+});
+
+test("frameRecordFailures rejects a record other than the two served values, a wrong median and a benchmark without a lower record", () => {
+  let r = u64Results();
+  r.runs["cpu-off"].header.frameTicks = [19657, 19600, 19657];
+  assert.equal(frameRecordFailures(r, summaryText()).length, 1);
+  r = u64Results();
+  r.runs["cpu-off"].frameTicksMedian = 19656;
+  assert.equal(frameRecordFailures(r, summaryText()).length, 1);
+  r = u64Results();
+  for (const run of Object.values(r.runs)) run.header.frameTicks = run.header.frameTicks.map(() => 19657);
+  assert.match(frameRecordFailures(r, summaryText()).join(), /no record of 19650/);
+});
+
+test("flaggedPointFailures rejects a missing flag, a long repetition 2, a different median, a flag at 1 MHz and a flag in cpu-regs-all", () => {
+  const first = (r, k) => r.runs[k].points.find((p) => p.idx === 0 && p.cond === "screen on" && p.load === "RAM lda");
+  let r = u64Results();
+  first(r, "cpu-manual-12MHz").interference = 0;
+  assert.ok(flaggedPointFailures(r, summaryText()).length >= 1);
+  r = u64Results();
+  first(r, "cpu-enablebit-48MHz").ticks = [3000000, 2000000, 425101];
+  assert.ok(flaggedPointFailures(r, summaryText()).length >= 1);
+  r = u64Results();
+  first(r, "cpu-manual-48MHz").multiple *= 1.01;
+  assert.match(flaggedPointFailures(r, summaryText()).join(), /against registers mode/);
+  r = u64Results();
+  first(r, "cpu-manual-1MHz").interference = 1;
+  assert.match(flaggedPointFailures(r, summaryText()).join(), /flagged points at 1 MHz/);
+  r = u64Results();
+  r.runs["cpu-regs-all"].points[3].spreadPct = 0.41;
+  assert.match(flaggedPointFailures(r, summaryText()).join(), /cpu-regs-all/);
+  assert.match(flaggedPointFailures(u64Results(), summaryText().replace("2.5 million", "3.5 million")).join(), /repetition 1/);
+});

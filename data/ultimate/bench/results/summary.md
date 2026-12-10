@@ -6,7 +6,7 @@
 Measured 2026-11-13 with `scripts/turbo-bench.mjs --suite full` (programs and method: `data/ultimate/bench/README.md`).
 Raw decoded data, including every repetition's CIA tick count, is in `ultimate-64-2026-11-13.json` and `c64u-2026-11-13.json`.
 Both machines were PAL, with the REU enabled (16 MB), interrupts off, `$01 = $35`. The frame-length records read 19657 ticks
-as the median of the three records (nominal 19656 plus the timer counting convention) in every run that records them (all but the reset-window run); single records of 19650 occur in 7 of 13 C64U runs and 5 of 13 U64 runs. This confirms the timebase and raster synchronisation. <!-- A:ULT-157 A:ULT-157b -->
+as the median of the three records (nominal 19656 plus the timer counting convention) in every run that records them (all but the reset-window run); single records of 19650 occur in some runs (at most one of the three; the C64U in 7 of 13 runs on 2026-11-13). This confirms the timebase and raster synchronisation. <!-- A:ULT-157 A:ULT-157b -->
 
 Definitions. "Multiple" is the delivered CPU rate as a multiple of PHI2 (0.985248 MHz PAL), so index 0 is 1.0000 and a
 "48 MHz" setting is 47.00. "MHz" columns are multiple x 0.985248. "Cycles/frame" is the number of CPU cycles the program
@@ -43,12 +43,11 @@ Findings.
   for the fetch. <!-- A:ULT-159 A:ULT-159b -->
 * After the reset done by `run_prg`, the `$D031` speed request written 2.546 s after program start (both devices) took effect during the probe that followed it, about 3 ms (U64) and 23 ms (C64U) after the write (from the probe length: 4,695 and 23,892 ticks against about 86,300 at 1 MHz); that probe ended 2.551 s (U64) and 2.571 s (C64U) after program start. The request written about 88 ms earlier still ran at 1 MHz (`turbo-window.asm`). A start by `load_prg` and a typed `SYS` was measured separately on 2026-11-20 (3.9 s, c64://ultimate/hardware); no source specifies the window. <!-- A:ULT-060 A:ULT-060b -->
 
-Flagged points. In the `Manual` and `TurboEnable Bit` runs the first point (screen on, RAM load, repetition 1) carries the
-interference flag on both devices (for example U64 manual 12 MHz repetitions 2536245, 416596, 416596 ticks; C64U manual
-64 MHz 2699263, 423317, 422973). In those modes the program does not probe for the speed, so repetition 1 ran during the
+Flagged points. In the `Manual` and `TurboEnable Bit` runs above 1 MHz the first point (screen on, RAM load, repetition 1) carries the
+interference flag on both devices (U64 manual 12 MHz: repetition 1 about 2.5 million ticks, repetitions 2 and 3 416,596 ticks each; C64U manual 64 MHz
+2699263, 423317, 422973). In those modes the program does not probe for the speed, so repetition 1 ran during the
 post-reset 1 MHz window. The reported median of the three repetitions is unaffected and equals the registers-mode value. The
-cpu-regs-all runs were read four times early by the host script (its time estimate of 350 s was too short; the script now
-uses 442 s for the full run), and the flags and spreads (below 0.4 percent) show no disturbance. <!-- A:ULT-160 A:ULT-160b -->
+cpu-regs-all runs have no flags, and their spreads (below 0.4 percent) show no disturbance. <!-- A:ULT-160 A:ULT-160b -->
 
 ## Ultimate 64, 2026-11-13
 
