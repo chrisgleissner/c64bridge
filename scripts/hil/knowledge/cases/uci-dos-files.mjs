@@ -8,7 +8,7 @@ import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
 
 // File names carry a per-run suffix: a file locked by a leaked handle (3.15a) cannot be deleted until the next power cycle.
 const RUN = `${Date.now().toString(36)}${process.pid.toString(36)}`;
-const pattern = (n, from = 0) => Array.from({ length: n }, (_, i) => ((i + from) * 7 + 3) & 255);
+const pattern = (n, from = 0, alt = false) => Array.from({ length: n }, (_, i) => (alt ? (i + from) * 13 + 5 : (i + from) * 7 + 3) & 255);
 const name = (p) => [...ascii(p), 0];
 
 export function compareBytes(got, expected) {
@@ -81,38 +81,59 @@ export default {
         ctx.check("UCI root reports USB2", dir.resp.toUpperCase().includes("USB2"), JSON.stringify(dir), "UCI-079");
         const root = usable.find((r) => /usb/i.test(r));
         if (!root) throw new Error("no writable USB drive");
-        const scenarios = [[100], [508], [511], [512], [600], [891], [300,300], [508,508], [891,891], [512,100], [100,512]];
+        // "512x" sends 512 bytes of another pattern: the replaced sector must not depend on the data sent.
+        const scenarios = [[100], [508], [511], [512], [600], [891], [300,300], [508,508], [891,891], [512,100], [100,512], [512, "x"]];
         const measured = {};
-        for (const [i, sizes] of scenarios.entries()) {
+        for (const [i, spec] of scenarios.entries()) {
+          const alt = spec[1] === "x";
+          const sizes = alt ? [spec[0]] : spec;
           const file = `e${RUN}${i}.bin`;
           extraNames.push(file);
           let offset = 0;
           const cmds = [[1, 3], [1, 2, 6, ...name(`${root}/${DIR}/${file}`)]];
-          for (const size of sizes) { cmds.push([1, 5, 0, 0, ...pattern(size, offset)]); offset += size; }
+          for (const size of sizes) { cmds.push([1, 5, 0, 0, ...pattern(size, offset, alt)]); offset += size; }
           cmds.push([1, 3]);
           await ctx.runPrg(uciProgram(cmds, { stub: BASIC_STUB }));
           await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 60000 });
           const mem = await ctx.readmem(0xc000, cmds.length * 128);
           const statuses = cmds.slice(2, -1).map((_, j) => parseSlot(mem.subarray((j + 2) * 128, (j + 3) * 128)).status);
-          const comparison = compareBytes(ftpGet(host, `${root}/${DIR}/${file}`), pattern(offset));
-          measured[sizes.join('+')] = { statuses, comparison };
+          const stored = ftpGet(host, `${root}/${DIR}/${file}`);
+          const comparison = compareBytes(stored, pattern(offset, 0, alt));
+          measured[alt ? `${sizes[0]}x` : sizes.join('+')] = { statuses, comparison, stored };
         }
-        ctx.observe("writeScenarios", measured);
-        const check = (id, keys, count, ranges) => {
+        // Bytes that equal the data sent by chance are not "wrong" bytes, so the claim "the sector is replaced" is checked
+        // against the stored content: sector 0 must hold the same 512 bytes in every corrupted file, also in the file
+        // written with another data pattern, and no byte outside the replaced sectors may differ.
+        const sector = (key, at) => measured[key]?.stored?.subarray(at, at + 512);
+        const reference = sector("512", 0);
+        ctx.observe("writeScenarios", Object.fromEntries(Object.entries(measured).map(([k, v]) => [k, { statuses: v.statuses, differing: v.comparison?.wrong.length, differingBeyond511: v.comparison?.wrong.filter((n) => n > 511).length, sector0: v.stored?.subarray(0, 8).toString("hex"), sector2: v.stored?.length > 1535 ? v.stored.subarray(1024, 1032).toString("hex") : undefined }])));
+        const check = (id, keys, ranges) => {
           const ok = keys.every((key) => {
             const v = measured[key]?.comparison;
-            return v && v.wrong.length === count && (!ranges || v.wrong.every((n) => ranges.some(([a,b]) => n >= a && n <= b)));
+            if (!v) return false;
+            if (!ranges) return v.wrong.length === 0;
+            const inRanges = v.wrong.every((n) => ranges.some(([a,b]) => n >= a && n <= b));
+            // Sector 0 holds the same 512 bytes in every file (also with another data pattern), so it is replaced, not
+            // corrupted by the data. Bytes of the replaced sector that equal the data sent are not counted as differing:
+            // random content matches about 2 of 512 bytes (P(more than 7 of 512) = 0.001), so each replaced sector
+            // must differ from the data sent in at least 505 bytes.
+            const replaced = ranges.every(([a, b]) => {
+              const differing = v.wrong.filter((n) => n >= a && n <= b).length;
+              const same = a !== 0 || (sector(key, 0) && reference && sector(key, 0).equals(reference));
+              return differing >= 505 && same;
+            });
+            return inRanges && replaced;
           });
-          ctx.check(`${id} write corruption`, ok, JSON.stringify(Object.fromEntries(keys.map((k) => [k, measured[k]]))), id);
+          ctx.check(`${id} write corruption`, ok, JSON.stringify(Object.fromEntries(keys.map((k) => [k, { statuses: measured[k]?.statuses, wrong: measured[k]?.comparison?.wrong.length, beyond511: measured[k]?.comparison?.wrong.filter((n) => n > 511).length }]))), id);
         };
-        ctx.check("writes report 00,OK", Object.values(measured).every((v) => v.statuses.every((s) => s === "00,OK")), JSON.stringify(measured), "UCI-107");
-        check("UCI-108", ["100", "508", "511"], 0);
-        check("UCI-109", ["512"], 510, [[0,511]]);
-        check("UCI-110", ["600", "891"], 510, [[0,511]]);
-        check("UCI-111", ["300+300", "508+508"], 0);
-        check("UCI-112", ["891+891"], 1020, [[0,511],[1024,1535]]);
-        check("UCI-113", ["512+100"], 510, [[0,511]]);
-        check("UCI-114", ["100+512"], 0);
+        ctx.check("writes report 00,OK", Object.values(measured).every((v) => v.statuses.every((s) => s === "00,OK")), JSON.stringify(Object.fromEntries(Object.entries(measured).map(([k, v]) => [k, v.statuses]))), "UCI-107");
+        check("UCI-108", ["100", "508", "511"]);
+        check("UCI-109", ["512", "512x"], [[0,511]]);
+        check("UCI-110", ["600", "891"], [[0,511]]);
+        check("UCI-111", ["300+300", "508+508"]);
+        check("UCI-112", ["891+891"], [[0,511],[1024,1535]]);
+        check("UCI-113", ["512+100"], [[0,511]]);
+        check("UCI-114", ["100+512"]);
       } else {
         ctx.notApplicable(["UCI-079", "UCI-107", "UCI-108", "UCI-109", "UCI-110", "UCI-111", "UCI-112", "UCI-113", "UCI-114"], "measured only on U64");
       }

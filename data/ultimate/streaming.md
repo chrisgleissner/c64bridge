@@ -70,7 +70,7 @@ Buffer (c64://ultimate/upic): 384x256 pixels, 192 byte columns of 256 bytes, low
 
 - Prefer the public `.upic` v1.3 layout (c64://ultimate/upic: 256-byte header, palette at `$D0`, bitmap at `$100`). The bitmap starts on a page boundary: FILE_SEEK to `$100`, move the bitmap with one LOAD_REU into the REU or one READ_DATA into hidden columns, then read the 48 palette bytes separately.
 - Slide show: concatenate fixed-size pictures on the host into one container file; picture k starts at `k x file size`, so no index table and every load is one command of known length. The container is a project convention, not a `.upic` feature. <!-- A:STRM-030 -->
-- Apply the palette after the bitmap is in place, under a fade or a black frame: UCI `04 52` takes the whole palette (message length 50). A blocking write takes about 0.15 to 5 ms on an idle device, up to about 10 ms under a REST load of about 65-70 requests per second (c64://ultimate/upic); on exit send `04 54`.
+- Apply the palette after the bitmap is in place, under a fade or a black frame: UCI `04 52` takes the whole palette (message length 50). A blocking write takes about 0.5 ms (48 MHz) to 2.7 ms (1 MHz) on an idle U64, under 12 ms with a REST load of about 65-70 requests per second (c64://ultimate/upic); on exit send `04 54`.
 - Older firmware answers `21,UNKNOWN COMMAND` to `04 51`-`04 54` (c64://ultimate/uci). Store with the picture a 16-entry map from palette index to nearest standard C64 colour and remap the nibbles once at load, so the picture still shows. Host-side design; not verified on hardware. <!-- A:STRM-031 -->
 
 ## Animation files

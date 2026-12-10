@@ -1,5 +1,6 @@
 // REU DMA rates and the numbers derived from them (data/ultimate/reu.md, data/ultimate/upic.md) against the raw benchmark
 // results recorded on the devices (data/ultimate/bench/results/*.json, 2026-11-13) and against formulas.
+import fs from "node:fs";
 import assert from "#test/assert";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { readDoc, readJson } from "../helpers/knowledgeDocs.mjs";
@@ -182,6 +183,17 @@ knowledgeTest(["UPIC-067"], "a full-screen clear costs 49,152 stores of 4 or 5 c
 knowledgeTest(["UPIC-081"], "a UCI palette command is slower than one PAL raster line", () => {
   const lineMicroseconds = 63 / (U64.phi2KHz / 1000);
   assert.ok(lineMicroseconds > 63 && lineMicroseconds < 65, `${lineMicroseconds} us per line`);
-  assert.ok(0.15 * 1000 > lineMicroseconds, "the fastest recorded palette command (0.15 ms) exceeds one line");
-  assert.match(UPIC, /a UCI palette command takes 0\.15 ms or more/);
+  // The served minimum is compared with the fastest sample of the idle 48 MHz runs in the committed ledger.
+  const served = Number(/a UCI palette command takes (\d+(?:\.\d+)?) ms or more/.exec(UPIC)?.[1]);
+  assert.ok(served > 0, "the document states the minimum");
+  const rows = fs.readFileSync(new URL("../../evidence/ledger.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+    .filter((r) => r.case === "hil:knowledge/uci-palette" && r.verdicts?.["UPIC-110"] === "pass");
+  assert.ok(rows.length > 0, "a passing uci-palette ledger row exists");
+  for (const r of rows) {
+    const fastest = Math.min(...r.observed.timings["48-idle"].ms);
+    assert.ok(fastest >= served, `fastest idle 48 MHz sample ${fastest} ms is below the served ${served} ms`);
+  }
+  assert.ok(served * 1000 > lineMicroseconds, "the served minimum exceeds one raster line");
+  assert.match(UPIC, /a UCI palette command takes 0\.4 ms or more/);
 });
+
