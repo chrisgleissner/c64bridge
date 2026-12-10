@@ -35,13 +35,13 @@ UPIC-055	unverified	u64@3.15a-reported		2026-12-10	not verified here: the mandel
 UPIC-056	unverified	u64@3.15a		2026-12-03	see Not verified in the document
 UPIC-057	design	u64,u64e2,c64u		2026-12-03	renderer rule from the implementations
 UPIC-058	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	frame ticks and cycles per tick from data/ultimate/bench/results/c64u-2026-11-13.json; 83.5 % is 1 - 204,800 / frame
-UPIC-059	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:TBD	2026-12-10 c64u 1.2.1/1.50	256 rows: 218,964 cycles per frame in all 50 frames; test program with a display IRQ that spends one raster line per displayed row, screen off, no status row
-UPIC-060	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:TBD	2026-12-10 c64u 1.2.1/1.50	240 rows: 282,456 in all 50 frames
-UPIC-061	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:TBD	2026-12-10 c64u 1.2.1/1.50	224 rows: 345,936 in all 50 frames
+UPIC-059	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:2026-12-10T20:41:46.083Z	2026-12-10 c64u 1.2.1/1.50	256 rows: 218,964 cycles per frame in all 50 frames; test program with a display IRQ that spends one raster line per displayed row, screen off, no status row
+UPIC-060	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:2026-12-10T20:41:46.083Z	2026-12-10 c64u 1.2.1/1.50	240 rows: 282,456 in all 50 frames
+UPIC-061	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:2026-12-10T20:41:46.083Z	2026-12-10 c64u 1.2.1/1.50	224 rows: 345,936 in all 50 frames
 UPIC-062	design	u64,u64e2,c64u		2026-12-03	follows from the technique
 UPIC-063	design	u64,u64e2,c64u		2026-12-03	follows from the technique
 UPIC-064	design	u64,u64e2,c64u		2026-12-03	recommendation
-UPIC-065	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:TBD	2026-12-10 c64u 1.2.1/1.50	16 hidden rows return 63,492 and 63,480 cycles (3,968 and 3,967.5 per row against the line of 3,969, 0.02 and 0.04 %); case bound 0.2 %
+UPIC-065	physical	c64u@1.2.1	hil:knowledge/upic-free-cycles ; ledger:2026-12-10T20:41:46.083Z	2026-12-10 c64u 1.2.1/1.50	16 hidden rows return 63,492 and 63,480 cycles (3,968 and 3,967.5 per row against the line of 3,969, 0.02 and 0.04 %); case bound 0.2 %
 UPIC-066	design	u64,u64e2,c64u		2026-12-03	cycle counts of library code, no device measurement
 UPIC-067	test	any	test:test/knowledge/reuTiming.test.mjs	2026-12-03	49,152 x 4 and x 5; any inferred from the 6502 cycle counts of sta abs and sta abs,y, not measured
 UPIC-068	design	u64,u64e2,c64u		2026-12-03	recommendation
