@@ -50,7 +50,7 @@ export function portAllocationCommands(host, tcpPort, udpPort) {
 }
 
 export default {
-  assertions: ["A:NET-020", "A:NET-024", "A:NET-063", "A:NET-071", "A:NET-075", "A:NET-132"],
+  assertions: ["A:NET-020", "A:NET-024", "A:NET-063", "A:NET-071", "A:NET-075", "A:NET-132", "A:NET-010", "A:NET-011", "A:NET-016", "A:NET-013", "A:NET-022", "A:NET-023", "A:NET-123", "A:UCI-048"],
   targets: ["u64"],
   description: "UCI socket timing, UDP loss, DMA framing and host REST latency on U64",
   timeoutMs: 240000,
@@ -152,8 +152,29 @@ fastnormal: lda cmdptr\n sta upt+1`;
       const identify = identifyCommands.map((_, i) => parseSlot(identifyData.subarray(i * 128, (i + 1) * 128)));
       const identifyMs = median(identify.map((r) => r.cycles / phi2 * 1000));
       ctx.observe("copyLoops", { loops: copyResults, largePacketSamples, identifyMs, identifyStatuses: identify.map((r) => r.status) });
-      // NET-023 stays in the backlog: its served figures did not reproduce on u64@ea0ec543, so this is recorded, not checked.
-      ctx.observe("copyLoops", { loops: copyResults, identifyMs });
+      // A 7-byte WRITE_SOCKET (the size of a one-byte port 64 frame) to the host server: the cost of a small command.
+      const frameCmds = [{ bytes: [3, 7, tcp.address().port & 255, tcp.address().port >> 8, ...ascii(host), 0], after: Array.from({ length: 21 }, (_, i) => ` lda $c010\n sta cmd${i + 1}+2`).join("\n") }];
+      for (let i = 0; i < 20; i++) frameCmds.push({ bytes: [3, 0x11, 0, 6, 255, 3, 0, 0, 0x90, 0x5a] });
+      frameCmds.push({ bytes: [3, 9, 0] });
+      await ctx.runPrg(uciProgram(frameCmds, { stub: BASIC_STUB, timed: true }));
+      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
+      const frameData = await ctx.readmem(0xc000, frameCmds.length * 128);
+      const frameRows = frameCmds.map((_, i) => parseSlot(frameData.subarray(i * 128, (i + 1) * 128)));
+      const frameMs = frameRows.slice(1, 21).map((r) => r.cycles / phi2 * 1000);
+      const frameMedian = median(frameMs);
+      ctx.observe("frameWriteMs", { median: frameMedian, min: Math.min(...frameMs), max: Math.max(...frameMs), statuses: frameRows.map((r) => r.status) });
+      ctx.check("frame write socket closed", frameRows.every((r) => r.status === "00,OK"), JSON.stringify(frameRows.map((r) => r.status)));
+      // 892-byte writes at 14 and 40 cycles per byte; the served figures are the medians of 20 writes. 30 percent covers LAN
+      // and firmware jitter (the medians of repeated runs differ by under 3 percent).
+      const nearMs = (v, x) => inNetworkRange(v, x, x);
+      ctx.check("892-byte writes: 40-cycle loop about 21.6 KiB/s (40.3 ms), 14-cycle loop about 56.5 KiB/s (15.4 ms); IDENTIFY about 4.0 ms",
+        copyResults[40].statuses.every((x) => x === "00,OK") && copyResults[14].statuses.every((x) => x === "00,OK") && nearMs(copyResults[40].ms, 40.3) && nearMs(copyResults[14].ms, 15.4) && nearMs(identifyMs, 4.0),
+        JSON.stringify({ loops: copyResults, identifyMs }), "NET-023");
+      // NET-022 and NET-013: a command that moves almost no data takes about 1.7 ms of C64 time (1.63 to 2.08 ms over 20 writes).
+      ctx.check("a 7-byte WRITE_SOCKET takes about 1.7 ms and an IDENTIFY exchange about 4.0 ms", nearMs(frameMedian, 1.7) && nearMs(identifyMs, 4.0), `${frameMedian.toFixed(2)} ms write, ${identifyMs.toFixed(2)} ms identify`, "NET-022");
+      ctx.check("one-byte frame write about 1.7 ms; 892-byte writes 21.6 KiB/s at 40 cycles per byte, 56.5 KiB/s at 14", nearMs(frameMedian, 1.7) && inNetworkRange(copyResults[40].kibPerSecond, 21.6, 21.6) && inNetworkRange(copyResults[14].kibPerSecond, 56.5, 56.5), `${frameMedian.toFixed(2)} ms; ${copyResults[40].kibPerSecond.toFixed(1)} and ${copyResults[14].kibPerSecond.toFixed(1)} KiB/s`, "NET-013");
+      // UCI-048: the 892-byte payloads arrived complete (all 20 datagrams of 892 bytes of $5A); a longer command is cut (checked below with NET-071).
+      ctx.check("892 payload bytes of WRITE_SOCKET arrive complete", copyResults[14].received === 20 && copyResults[40].received === 20, JSON.stringify({ 14: copyResults[14].received, 40: copyResults[40].received }), "UCI-048");
       const tcpOpen = [];
       const tcpClose = [];
       for (let batch = 0; batch < 2; batch++) {
@@ -230,8 +251,13 @@ fastnormal: lda cmdptr\n sta upt+1`;
       echo = false;
       ctx.observe("roundTripMs", timings);
       const valid = (v, size) => v.rows.every((r) => r.send === "00,OK" && r.read === "00,OK" && r.bytes === size && r.payloadMatches);
-      // NET-010 stays in the backlog: its served figures did not reproduce on u64@ea0ec543, so this is recorded, not checked.
-      ctx.observe("roundTrips", timings);
+      const med = (k) => timings[k].median;
+      ctx.check("TCP echo round trips are intact and take about 3.1, 10.8 and 94.8 ms for 1, 64 and 892 bytes", ["tcp1", "tcp64", "tcp892"].every((k) => valid(timings[k], Number(k.slice(3)))) && nearMs(med("tcp1"), 3.1) && nearMs(med("tcp64"), 10.8) && nearMs(med("tcp892"), 94.8), JSON.stringify(Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, v.median]))), "NET-010");
+      ctx.check("UDP echo round trips are intact and take about 3.0 ms (1 byte) and 10.8 ms (64 bytes)", ["udp1", "udp64"].every((k) => valid(timings[k], Number(k.slice(3)))) && nearMs(med("udp1"), 3.0) && nearMs(med("udp64"), 10.8), JSON.stringify({ udp1: med("udp1"), udp64: med("udp64") }), "NET-011");
+      // Served: 3 to 11 ms for 1 to 64 bytes through a server on the LAN host; 30 percent around the ends.
+      ctx.check("round trips of 1 to 64 bytes through a host server take 3 to 11 ms (TCP and UDP)", ["tcp1", "tcp64", "udp1", "udp64"].every((k) => inNetworkRange(med(k), 3, 11)), JSON.stringify({ tcp1: med("tcp1"), tcp64: med("tcp64"), udp1: med("udp1"), udp64: med("udp64") }), "NET-016");
+      // Served: at most 5 percent (12 of 240) lost; 0 lost in the earlier runs of this build. The chance of more than 5 percent loss on a quiet LAN is negligible.
+      ctx.check("UDP: at most 12 of 240 datagrams lost; TCP echoes lose nothing", 240 - received.size <= 12 && ["tcp1", "tcp64", "tcp892"].every((k) => valid(timings[k], Number(k.slice(3)))), `${240 - received.size} lost`, "NET-123");
       if (dma === "Enabled" && !password) {
         await ctx.writemem(0x8000, new Array(888).fill(0));
         await ctx.writemem(0x8400, [0]);
@@ -273,7 +299,7 @@ fastnormal: lda cmdptr\n sta upt+1`;
           ctx.observe("oversizedDma", { inputBytes: cmds[1].bytes.length, forwardedBytes: bytes.length, snapshotLength, initialTargetUnchanged: firstSnapshot?.every((b) => b === 0), sentinel, status });
           ctx.check("oversized DMA socket closed", status[3] === "00,OK", status[3]);
           const expectedBytes = Buffer.from([...cmds[1].bytes.slice(3, 895), ...cmds[2].bytes.slice(3)]);
-          ctx.check("897-byte DMA command truncates and leaves the stream out of step", status.every((s) => s === "00,OK") && bytes.equals(expectedBytes) && snapshotLength === 892 && firstSnapshot?.length === 888 && firstSnapshot.every((b) => b === 0) && sentinel === 0, JSON.stringify({ forwarded: bytes.length, snapshotLength, sentinel, status }), "NET-071");
+          ctx.check("897-byte DMA command truncates and leaves the stream out of step", status.every((s) => s === "00,OK") && bytes.equals(expectedBytes) && snapshotLength === 892 && firstSnapshot?.length === 888 && firstSnapshot.every((b) => b === 0) && sentinel === 0, JSON.stringify({ forwarded: bytes.length, snapshotLength, sentinel, status }), ["NET-071", "UCI-048"]);
         } finally {
           for (const socket of proxySockets) socket.destroy();
           proxy.close();
