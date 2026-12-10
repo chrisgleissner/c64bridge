@@ -77,9 +77,11 @@ export default {
       const { prg } = await ctx.assemble("* = $c000\n sei\nloop: jmp loop\n");
       put("sc.prg", prg); files.push("sc.prg");
       put("sc.cfg", cfgText); files.push("sc.cfg");
-      // Control for the uploads, whose stored names have no extension: a PRG without extension finds its `.cfg` by name.
+      // Control for the uploads, whose stored names have no extension. The firmware builds the sidecar name with
+      // set_extension(name, ".cfg") into a buffer of length(name) + 4: without an extension the last character of the name
+      // is cut off, so the sidecar of "scnoext" is "scnoex.cfg" (and that of an upload "temp0484" is "temp048.cfg").
       put("scnoext", prg); files.push("scnoext");
-      put("scnoext.cfg", cfgText); files.push("scnoext.cfg");
+      put("scnoex.cfg", cfgText); files.push("scnoex.cfg");
       put("sc.crt", minimalCrt()); files.push("sc.crt");
       put("sc.d64", minimalD64()); files.push("sc.d64");
       const q = encodeURIComponent(`${dir}/sc.prg`);
@@ -107,13 +109,17 @@ export default {
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
       const created = [];
       const post = async (key, path, body) => {
-        // Sidecars for the next generated names, written before the upload.
+        // Sidecars for the next generated names, written before the upload: <name>.cfg and, as the firmware derives the
+        // name of an extensionless file, <name without its last character>.cfg.
         const seeded = [];
         if (lastSeq !== null) {
+          const cfgs = new Set();
           for (let n = lastSeq + 1; n <= lastSeq + 4; n++) {
             const nm = `temp${n.toString(16).padStart(4, "0")}`;
-            put(`${nm}.cfg`, cfgText, `${uploadDir}/${nm}.cfg`); uploads.push(`${uploadDir}/${nm}.cfg`); seeded.push(nm);
+            seeded.push(nm);
+            cfgs.add(nm); cfgs.add(nm.slice(0, -1));
           }
+          for (const c of cfgs) { put(`${c}.cfg`, cfgText, `${uploadDir}/${c}.cfg`); uploads.push(`${uploadDir}/${c}.cfg`); }
         }
         const before = new Set(names());
         await trial(key, () => ctx.rest("POST", path, { body, headers: octet, timeoutMs: 20000 }));
@@ -123,7 +129,7 @@ export default {
         if (seqs.length) lastSeq = Math.max(...seqs);
         results[key].generatedNames = generated;
         results[key].sidecarsPlacedFor = seeded;
-        results[key].uploadMatchedASidecar = seeded.length > 0 && generated.some((n) => seeded.includes(n.replace(/_\d+$/, "")));
+        results[key].uploadMatchedASidecar = seeded.length > 0 && generated.some((n) => seeded.includes(n.toLowerCase().replace(/_\d+$/, "")));
       };
       await post("POST run_prg (probe)", "/v1/runners:run_prg", prg);
       await post("POST run_prg", "/v1/runners:run_prg", prg);
