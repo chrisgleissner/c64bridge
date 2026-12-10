@@ -117,7 +117,7 @@ How to read the limits in this file: each restriction says where it comes from. 
    Use a small state machine: queue one command, advance it once per frame (2k cycles per step in the budget above), at most one command in flight, timeout in frames, prefer one-slot updates. <!-- A:UPIC-116 -->
    Never wait on UCI inside the displayed part of a frame; use absolute addressing for UCI registers. <!-- A:UPIC-117 -->
 7. **REU-fed data.** Map chunks, tiles, pictures, overlays and level data live in the REU and are fetched into hidden columns in the free time (c64://ultimate/reu). <!-- A:UPIC-118 -->
-   One 256-byte fetch per frame ran 500 frames without glitches (measured C64U). <!-- A:REU-131 -->
+   One 256-byte fetch per frame ran 500 frames without glitches (C64 Ultimate 1.2.1, 64 MHz; c64://ultimate/reu). <!-- A:REU-131 -->
    A 49,152-byte fetch stalls the CPU for 11.4 ms at 64 MHz (4.3 B/us) and 13.7 ms at 48 MHz (3.6 B/us), over half a 20 ms frame, and 49.6 ms at 1 MHz (0.99 B/us): only under a fade or in the free part of the frame. <!-- A:UPIC-119 -->
 8. **Overlays.** With the resident layout above, put code in REU overlays copied through a bounce buffer into a RAM window (including RAM under I/O run with `$01 = $34`); verify checksums on load; overlays call resident services rather than each other. <!-- A:UPIC-120 -->
 9. **Audio.** Compose the SID register image in the main loop, copy it in the frame IRQ hook (very short). Digis and CIA-driven music are not compatible with the display IRQ. Several SIDs: `c64://ultimate/multisid` (one register image per window). <!-- A:UPIC-121 -->
