@@ -1,5 +1,6 @@
 // REU DMA rates and the numbers derived from them (data/ultimate/reu.md, data/ultimate/upic.md) against the raw benchmark
 // results recorded on the devices (data/ultimate/bench/results/*.json, 2026-11-13) and against formulas.
+import fs from "node:fs";
 import assert from "#test/assert";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { readDoc, readJson } from "../helpers/knowledgeDocs.mjs";
@@ -155,33 +156,45 @@ knowledgeTest(["UPIC-005", "UPIC-058", "UPIC-059", "UPIC-060", "UPIC-061", "UPIC
   const frame = Math.round(frameTicks * cyclesPerTick);
   assert.equal(frame, 1238387);
   assert.ok(UPIC.includes("1,238,387 cycles: 19,657 PHI2 ticks measured against 19,656 nominal"));
-  assert.equal(f1(100 * 204800 / frame), "16.5");
-  assert.equal(f1(100 * 331000 / frame), "26.7");
-  assert.equal(f1(100 * (1 - 204800 / frame)), "83.5");
-  assert.match(UPIC, /16\.5 % \(256 rows\) to 26\.7 % \(224 rows\)/);
-  assert.match(UPIC, /renderer takes 83\.5 % of the frame/);
+  assert.equal(f1(100 * 218964 / frame), "17.7");
+  assert.equal(f1(100 * 345936 / frame), "27.9");
+  assert.equal(f1(100 * (1 - 218964 / frame)), "82.3");
+  assert.match(UPIC, /17\.7 % \(256 rows\) to 27\.9 % \(224 rows\)/);
+  assert.match(UPIC, /renderer takes 82\.3 % of the frame/);
   assert.equal(16 * 3969, 63504);
-  assert.ok(Math.abs(268300 - 204800 - 63500) === 0, "240 rows return 16 lines");
-  assert.ok(Math.abs(331000 - 268300 - 62700) === 0);
-  assert.ok(Math.abs((331000 - 204800) / (32 * 3969) - 1) < 0.01, "224 rows return 32 lines within 1 percent");
-  assert.equal(f2(268300 / 204800), "1.31");
-  assert.match(UPIC, /31 % more free time \(268,300 against 204,800 cycles\)/);
-  assert.match(UPIC, /\| 256 \| 204,800 \|/);
-  assert.match(UPIC, /\| 240 \| 268,300 \|/);
-  assert.match(UPIC, /\| 224 \| 331,000 \|/);
+  assert.equal(282456 - 218964, 63492, "240 rows return 16 lines");
+  assert.equal(345936 - 282456, 63480);
+  assert.ok(Math.abs((345936 - 218964) / (32 * 3969) - 1) < 0.01, "224 rows return 32 lines within 1 percent");
+  assert.equal(f2(282456 / 218964), "1.29");
+  assert.match(UPIC, /29 % more free time \(282,456 against 218,964 cycles\)/);
+  assert.match(UPIC, /\| 256 \| 218,964 \|/);
+  assert.match(UPIC, /\| 240 \| 282,456 \|/);
+  assert.match(UPIC, /\| 224 \| 345,936 \|/);
 });
 
 knowledgeTest(["UPIC-067"], "a full-screen clear costs 49,152 stores of 4 or 5 cycles", () => {
   assert.equal(192 * 256, 49152);
   assert.equal(49152 * 4, 196608);
   assert.equal(49152 * 5, 245760);
-  assert.ok(196608 < 204800, "less than the free time of a 256-row frame");
+  assert.ok(196608 < 218964, "less than the free time of a 256-row frame");
   assert.match(UPIC, /196,608 cycles with unrolled `sta abs` \(4 cycles\) and 245,760 with `sta abs,y` \(5 cycles\)/);
 });
 
 knowledgeTest(["UPIC-081"], "a UCI palette command is slower than one PAL raster line", () => {
   const lineMicroseconds = 63 / (U64.phi2KHz / 1000);
   assert.ok(lineMicroseconds > 63 && lineMicroseconds < 65, `${lineMicroseconds} us per line`);
-  assert.ok(0.15 * 1000 > lineMicroseconds, "the fastest recorded palette command (0.15 ms) exceeds one line");
-  assert.match(UPIC, /a UCI palette command takes 0\.15 ms or more/);
+  // The served minimum is compared with the fastest idle sample of every passing uci-palette ledger row (U64 48 MHz, C64U 64 MHz).
+  const served = Number(/a UCI palette command takes (\d+(?:\.\d+)?) ms or more/.exec(UPIC)?.[1]);
+  assert.ok(served > 0, "the document states the minimum");
+  const rows = fs.readFileSync(new URL("../../evidence/ledger.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+    .filter((r) => r.case === "hil:knowledge/uci-palette" && (r.verdicts?.["UPIC-110"] === "pass" || r.verdicts?.["UPIC-111"] === "pass"));
+  assert.ok(rows.some((r) => r.target === "u64") && rows.some((r) => r.target === "c64u"), "a passing uci-palette ledger row of each target exists");
+  for (const r of rows) {
+    const fast = Object.entries(r.observed.timings).filter(([k]) => /^(48|64)-idle/.test(k)).map(([k, v]) => [k, Math.min(...v.ms)]);
+    assert.ok(fast.length > 0);
+    for (const [k, v] of fast) assert.ok(v >= served, `fastest ${k} sample ${v} ms of ${r.ts} is below the served ${served} ms`);
+  }
+  assert.ok(served * 1000 > lineMicroseconds, "the served minimum exceeds one raster line");
+  assert.match(UPIC, /a UCI palette command takes 0\.25 ms or more/);
 });
+

@@ -37,7 +37,7 @@ testC64uOnly("read_menu_screen returns the raw matrix as base64 and no rows for 
 
 testC64uOnly("read_menu_screen decodes a recorded C64U menu into 25 text rows and the selected row", async () => {
   // Fixture recorded from a C64 Ultimate 1.2.1 (test/fixtures/knowledge/menu-screen/manifest.json): ASCII characters, not screen codes.
-  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/knowledge/menu-screen/c64u-1.2.1-main-menu.bin", import.meta.url)));
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/knowledge/menu-screen/c64u-3811a3e2-main-menu.bin", import.meta.url)));
   const ctx = { client: createMockClient({ async readMenuScreen() { return bytes; } }), logger: createLogger() };
   const res = await machineControlModule.invoke("read_menu_screen", {}, ctx);
   const data = res.structuredContent?.data;

@@ -37,7 +37,7 @@ w1c: lda $d011
 
 export default {
   // ULT-064 ($D031 not $FF = turbo registers enabled) is only observed here (d031), not checked; turbo-registers checks it.
-  assertions: ["A:ULT-063", "A:ULT-065", "A:ULT-066", "A:UCI-170"],
+  assertions: ["A:ULT-063", "A:ULT-065", "A:ULT-066", "A:UCI-170", "A:ULT-008"],
   targets: ["u64", "c64u", "vice", "u2"],
   description: "Program-side detection: $DF1D, $D031, $02A6, highest raster line, $DF0B-$DF17, UCI GET_HWINFO sub 0/1/2, and /v1/info fields",
   timeoutMs: 120000,
@@ -66,11 +66,15 @@ export default {
     ctx.observe("detection", obs);
     ctx.expect("detection", "UCI on: $DF1D & $7F = $49; GET_HWINFO 0 = product string, 1 = SID list (count, 5 bytes each), 2 = status 81; PAL 312 lines (highest $137); $DF0B-$DF17 read $FF");
     if (ctx.target === "u2") ctx.check("GET_HWINFO 0 is answered by the U2", productTarget(obs.hwinfo0.resp) === "u2", `${obs.hwinfo0.resp} (/v1/info ${ctx.info?.product})`);
+    if (!ctx.hw) ctx.notApplicable(["ULT-008"], "no Ultimate");
     if (ctx.hw) {
       ctx.check("$DF1D & $7F = $49", (sp[0] & 0x7f) === 0x49, obs.df1d, "ULT-063");
       ctx.check("GET_HWINFO 0 product", obs.hwinfo0.resp.toLowerCase().includes("ultimate"), obs.hwinfo0.resp, ["ULT-065", "UCI-170"]);
       ctx.check("GET_HWINFO 2 = 81", obs.hwinfo2.status.startsWith("81"), obs.hwinfo2.status, "UCI-170");
       ctx.check("GET_HWINFO 1 length", obs.hwinfo1.respCount === 1 + 5 * parseInt(obs.hwinfo1.respHex.slice(0, 2), 16), `${obs.hwinfo1.respCount} bytes, ${obs.hwinfo1.respHex}`, "UCI-170");
+      // ULT-008: the product string of the C64 Ultimate, from the UCI and from /v1/info; the U64-family strings come from the source.
+      if (ctx.target === "c64u") ctx.check("product string is C64 Ultimate over UCI and REST", obs.hwinfo0.resp.includes("C64 Ultimate") && ctx.info?.product === "C64 Ultimate", `${obs.hwinfo0.resp} / ${ctx.info?.product}`, "ULT-008");
+      else ctx.notApplicable(["ULT-008"], "the U64-family strings are from the public source; the row is measured on the C64 Ultimate");
       // ULT-066: the /v1/info fields every Ultimate returns (unique_id and the MAC fields are conditional), and core_version on
       // the U64 family, which includes the C64U; the U2 family is not stated to have core_version, so it is not required there.
       const need = ["product", "firmware_version", "git_commit_hash", "fpga_version", "hostname", ...(ctx.target === "u2" ? [] : ["core_version"])];
