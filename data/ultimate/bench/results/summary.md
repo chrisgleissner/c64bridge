@@ -143,7 +143,7 @@ Attempts: 30; first attempt that ran faster than 1 MHz: 30, its probe ended 2.55
 
 ## C64U, 2026-11-13
 
-Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are relative to PHI2 (0.985248 MHz).
+Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are relative to PHI2 (0.985248 MHz). The tables of this section agree with a run of 2026-12-10 on build 31687dbd (the official 1.2.1).
 
 ### CPU, Turbo Control = C64U Turbo Registers, Badline Timing as configured, `$D031` bit 7 clear <!-- A:ULT-161b -->
 
@@ -225,7 +225,7 @@ Firmware 1.2.1, FPGA 126, core 1.50. PAL (frame 19657 ticks). Multiples are rela
 | cpu-regs-badbit80 | 15 | 64 | screen blank | RAM lda | 62.9998 | 1238387 | 0 |  |
 | reu-regs-badbit80 | 0 | 1 | screen blank | REU stash/fetch B/us | 0.99 / 0.99 | - | - | |
 | reu-regs-badbit80 | 8 | 14 | screen blank | REU stash/fetch B/us | 6.76 / 3.85 | - | - | |
-| reu-regs-badbit80 | 15 | 64 | screen blank | REU stash/fetch B/us | 7.67 / 4.27 | - | - | |
+| reu-regs-badbit80 | 15 | 64 | screen blank | REU stash/fetch B/us | 7.79 / 4.27 | - | - | |
 
 ### Reset window (speed request ignored after the reset done by run_prg)
 
