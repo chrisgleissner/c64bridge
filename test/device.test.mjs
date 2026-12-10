@@ -1885,3 +1885,102 @@ test("ViceBackend PRG file readers enforce the size limit on the opened file, no
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Issue #298: VICE writes a buffered disk track and the BAM only while it exits after the monitor quit command
+// (x64sc 3.10: quit then left to exit, image complete 3 of 3; quit then killed at once, unclosed *prg 3 of 3).
+// The fake emulator proxies the monitor to the mock, and after a quit frame it "flushes" 300 ms later and exits;
+// a signal before that leaves the file unflushed, like a killed VICE.
+async function startQuitFlushingVice(t, { ignoreQuit = false } = {}) {
+  const { startViceProcess } = await import("../src/vice/process.js");
+  const mock = await startViceMockServer({ host: "127.0.0.1", port: 0 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-quit-"));
+  const marker = path.join(dir, "image-state");
+  const fake = path.join(dir, "fake-vice.mjs");
+  fs.writeFileSync(fake, `#!/usr/bin/env node
+import fs from "node:fs";
+import net from "node:net";
+const marker = ${JSON.stringify(marker)};
+process.on("SIGTERM", () => { fs.writeFileSync(marker, "killed"); process.exit(143); });
+const port = Number(process.argv[process.argv.indexOf("-binarymonitoraddress") + 1].split(":")[1]);
+const monitor = net.createServer((client) => {
+  const upstream = net.connect(${mock.port}, "127.0.0.1");
+  upstream.on("data", (d) => client.write(d));
+  upstream.on("close", () => client.destroy());
+  client.on("close", () => upstream.destroy());
+  client.on("error", () => {});
+  upstream.on("error", () => {});
+  let pending = Buffer.alloc(0);
+  client.on("data", (d) => {
+    upstream.write(d);
+    pending = Buffer.concat([pending, d]);
+    while (pending.length >= 11) {
+      const length = pending.readUInt32LE(2);
+      if (pending.length < 11 + length) break;
+      if (pending[10] === 0xbb && !${JSON.stringify(ignoreQuit)}) monitor.close(), setTimeout(() => { fs.writeFileSync(marker, "flushed"); process.exit(0); }, 300);
+      pending = pending.subarray(11 + length);
+    }
+  });
+}).listen(port, "127.0.0.1");
+`, { mode: 0o755 });
+  const port = await reserveLoopbackPort();
+  const handle = await startViceProcess({ binary: fake, host: "127.0.0.1", port, headless: true, warp: false });
+  const key = `127.0.0.1:${port}`;
+  t.after(async () => {
+    await handle.stop();
+    ViceBackend.supervisors.delete(key);
+    await mock.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return { port, key, handle, marker };
+}
+
+test("device: VICE poweroff lets the emulator exit by itself after quit before terminating it (#298)", { skip: process.platform === "win32" }, async (t) => {
+  const { port, key, handle, marker } = await startQuitFlushingVice(t);
+  await withEnv({ VICE_TEST_TARGET: undefined, VICE_HOST: undefined, VICE_PORT: undefined }, async () => {
+    const backend = new ViceBackend({ host: "127.0.0.1", port });
+    ViceBackend.supervisors.set(key, handle);
+    const result = await backend.poweroff();
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.equal(fs.readFileSync(marker, "utf8"), "flushed");
+    assert.equal(ViceBackend.supervisors.has(key), false);
+  });
+});
+
+test("device: server shutdown quits a managed VICE and lets it write back before killing it (#298)", { skip: process.platform === "win32" }, async (t) => {
+  const { quitManagedViceProcesses } = await import("../src/device.js");
+  const { port, key, handle, marker } = await startQuitFlushingVice(t);
+  await withEnv({ VICE_TEST_TARGET: undefined, VICE_HOST: undefined, VICE_PORT: undefined }, async () => {
+    new ViceBackend({ host: "127.0.0.1", port });
+    ViceBackend.supervisors.set(key, handle);
+    await quitManagedViceProcesses(2_000);
+    assert.equal(fs.readFileSync(marker, "utf8"), "flushed");
+    assert.equal(ViceBackend.supervisors.has(key), false);
+  });
+});
+
+test("device: VICE poweroff and server shutdown at once share one graceful stop (#298)", { skip: process.platform === "win32" }, async (t) => {
+  const { quitManagedViceProcesses } = await import("../src/device.js");
+  const { port, key, handle, marker } = await startQuitFlushingVice(t);
+  await withEnv({ VICE_TEST_TARGET: undefined, VICE_HOST: undefined, VICE_PORT: undefined }, async () => {
+    const backend = new ViceBackend({ host: "127.0.0.1", port });
+    ViceBackend.supervisors.set(key, handle);
+    const [result] = await Promise.all([backend.poweroff(), quitManagedViceProcesses(2_000)]);
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.equal(fs.readFileSync(marker, "utf8"), "flushed");
+    assert.equal(ViceBackend.supervisors.has(key), false);
+  });
+});
+
+test("device: VICE poweroff warns when the emulator ignores quit and has to be terminated (#298)", { skip: process.platform === "win32" }, async (t) => {
+  const { port, key, handle, marker } = await startQuitFlushingVice(t, { ignoreQuit: true });
+  await withEnv({ VICE_TEST_TARGET: undefined, VICE_HOST: undefined, VICE_PORT: undefined }, async () => {
+    const backend = new ViceBackend({ host: "127.0.0.1", port });
+    backend.quitExitGraceMs = 300;
+    ViceBackend.supervisors.set(key, handle);
+    const result = await backend.poweroff();
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.match(String(result.details?.warning), /did not exit within 0\.3 s of the quit command/);
+    assert.equal(fs.readFileSync(marker, "utf8"), "killed");
+    assert.equal(ViceBackend.supervisors.has(key), false);
+  });
+});
