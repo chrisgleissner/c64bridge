@@ -284,7 +284,7 @@ test("flaggedPointFailures rejects a missing flag, a long repetition 2, a differ
 
 // ---------------------------------------------------------------- C64U: ULT-157b, ULT-160b, ULT-164b, ULT-060b, REU tolerances
 
-import { BADLINE_SHARE, C64U_REU_EXCESS_TICKS, c64uReuAgrees, c64uReuOnAgrees, c64uWindowFailures, reuFloorSlope, windowFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+import { BADLINE_SHARE, C64U_REU_EXCESS_TICKS, c64uReuAgrees, c64uReuOnAgrees, C64U_WINDOW, c64uWindowFailures, c64uWindowProbeBounds, reuFloorSlope, windowFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
 
 const c64uResults = () => JSON.parse(fs.readFileSync(new URL("../data/ultimate/bench/results/c64u-2026-11-13.json", import.meta.url), "utf8"));
 const hardwareText = () => fs.readFileSync(new URL("../data/ultimate/hardware.md", import.meta.url), "utf8");
@@ -295,7 +295,6 @@ const windowRun = (fastTicks = 1380, fastEnd = 2546.5, requestEnd = 2545.0, slow
     { attempt: 29, probeTicks: slow, sinceStartMs: requestEnd, fast: false }, { attempt: 30, probeTicks: fastTicks, sinceStartMs: fastEnd, fast: true }],
 });
 const c64uSection = () => { const t = summaryText(); return t.slice(t.indexOf("## C64U")); };
-const C64U_WINDOW_OPTIONS = { requestToleranceMs: 6.5, endToleranceMs: 11 };
 
 test("[ULT-157b ULT-160b] the committed C64U benchmark satisfies the frame record and flagged point checks", () => {
   assert.deepEqual(frameRecordFailures(c64uResults(), summaryText()), []);
@@ -308,31 +307,42 @@ test("[ULT-157b ULT-160b] the committed C64U benchmark satisfies the frame recor
   assert.ok(flaggedPointFailures(r, summaryText(), "C64U").length >= 1);
 });
 
-test("[ULT-164b] windowFailures reads the C64U attempts line with the C64U tolerances", () => {
-  assert.deepEqual(windowFailures(windowRun(), c64uSection(), C64U_WINDOW_OPTIONS), []);
-  // Request time 2541.3 ms (the lowest seen) passes, 2538 ms does not; the end of the probe 2542.7 passes, 2561 ms does not.
-  assert.deepEqual(windowFailures(windowRun(1294, 2542.7, 2541.3), c64uSection(), C64U_WINDOW_OPTIONS), []);
-  assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2538), c64uSection(), C64U_WINDOW_OPTIONS), []);
-  assert.notDeepEqual(windowFailures(windowRun(1294, 2565, 2546), c64uSection(), C64U_WINDOW_OPTIONS), []);
+test("[ULT-164b] windowFailures reads the C64U attempts line and leaves the times as observations", () => {
+  assert.deepEqual(windowFailures(windowRun(), c64uSection(), C64U_WINDOW), []);
+  // The request and end times are observations on the C64U: a start with other times passes, a wrong attempt number does not.
+  assert.deepEqual(windowFailures(windowRun(1294, 2542.7, 2541.3), c64uSection(), C64U_WINDOW), []);
+  assert.deepEqual(windowFailures(windowRun(1294, 2565, 2538), c64uSection(), C64U_WINDOW), []);
   const slowRun = windowRun(); slowRun.header.attempts = 29;
-  assert.match(windowFailures(slowRun, c64uSection(), C64U_WINDOW_OPTIONS).join(), /attempts 29/);
-  // The U64 default tolerance stays at 1 ms for the request.
-  assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2543.6), c64uSection(), { ...C64U_WINDOW_OPTIONS, requestToleranceMs: 1 }), []);
+  assert.match(windowFailures(slowRun, c64uSection(), C64U_WINDOW).join(), /attempts 29/);
+  // The U64 default keeps the 1 ms request tolerance.
+  assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2543.6), c64uSection(), { requestToleranceMs: 1 }), []);
 });
 
-test("[ULT-060b] c64uWindowFailures derives the delay from the probe length minus the fully fast probe", () => {
-  const ok = (starts, hw = hardwareText()) => c64uWindowFailures(starts, summaryText(), hw);
+test("[ULT-060b] c64uWindowFailures bounds the probes by the loop length, the bad line share and the 1 ms claim", () => {
+  const ok = (starts, text = summaryText()) => c64uWindowFailures(starts, text);
+  // Attempt 29 may be short (the switch fell inside it) or full length; the fast probe quantises in bad lines.
   assert.deepEqual(ok([windowRun(), windowRun(1553, 2547.7, 2545.9), windowRun(1294, 2542.7, 2541.3, 86000, 81411)]), []);
-  // A delay of 1.2 ms (probe 2,570 ticks against 1,365 fully fast) exceeds the served 1 ms; the old 23,892 ticks of another build too.
-  assert.match(ok([windowRun(2570)]).join(), /switch delay 1205 ticks/);
-  assert.match(ok([windowRun(23892, 2570.8)]).join(), /switch delay/);
-  // A probe more than 100 ticks shorter than the fully fast time fails as well; 1,294 (seen on the C64U) does not.
-  assert.deepEqual(ok([windowRun(1294)]), []);
-  assert.match(ok([windowRun(1200)]).join(), /switch delay -165/);
-  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 70000)]).join(), /1 MHz probe|fully fast/);
-  assert.match(ok([windowRun(1380, 2570.8, 2545.0)]).join(), /probe ended at 2570.8/);
-  assert.match(ok([windowRun(1380, 2546.5, 2560)]).join(), /request written at 2560/);
-  assert.match(ok([windowRun()], hardwareText().replace(/(\d\.\d+) to (\d\.\d+) s \(C64U\)/, "2.57 to 2.58 s (C64U)")).join(), /hardware.md/);
+  const bounds = c64uWindowProbeBounds();
+  assert.equal(Math.round(bounds.slow[1]), 89040);
+  assert.equal(Math.round(bounds.fully), 1292);
+  assert.equal(Math.round(bounds.fast[1]), 2492);
+  // A fast probe of 2,570 ticks (delay above 1 ms) and the 23,892 ticks of another build fail; 1,294 (seen) and 2,490 do not.
+  assert.match(ok([windowRun(2570)]).join(), /fast probe 2570/);
+  assert.match(ok([windowRun(23892, 2570.8)]).join(), /fast probe 23892/);
+  assert.deepEqual(ok([windowRun(1294), windowRun(2490)]), []);
+  // A fast probe shorter than the 64 MHz loop (1,292 ticks) is impossible.
+  assert.match(ok([windowRun(1280)]).join(), /fast probe 1280/);
+  // A 1 MHz probe below the loop length (turbo before the window) or above the bad line bound fails; attempt 29 is not bounded below.
+  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 86000, 81000)]).join(), /attempt 5 lasted 81000/);
+  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 86000, 90000)]).join(), /attempt 5 lasted 90000/);
+  assert.match(ok([windowRun(1380, 2546.5, 2545.0, 90000)]).join(), /attempt 29 90000/);
+  assert.deepEqual(ok([windowRun(1380, 2546.5, 2545.0, 86000)]), []);
+  // The first fast attempt must be 30.
+  const early = windowRun(); early.points[28].fast = true;
+  assert.ok(ok([early]).length > 0);
+  // Served ranges outside the bounds fail.
+  assert.match(ok([windowRun()], summaryText().replace("85,805 to 86,450", "85,805 to 91,450")).join(), /outside the bounds/);
+  assert.match(ok([windowRun()], summaryText().replace("1,294 to 1,553", "1,100 to 1,553")).join(), /outside the bounds/);
   assert.match(ok([]).join(), /missing/);
 });
 

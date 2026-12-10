@@ -229,13 +229,14 @@ export function flaggedPointFailures(res, summary, device = "U64") {
  * the first fast one and is served to 1 ms. The end of the fast probe also depends on how long the core took to switch
  * after the write, which no source specifies, so it is served to 10 ms.
  */
-export function windowFailures(win, sec, { requestToleranceMs = 1, endToleranceMs } = {}) {
-  const m = /Attempts: (\d+); first attempt that ran faster than 1 MHz: (\d+), its probe ended ([\d.]+) s after program start \(the request was written at ([\d.]+) ms\)/.exec(sec);
+export function windowFailures(win, sec, { requestToleranceMs = 1, endToleranceMs, timesObserved = false } = {}) {
+  const m = /Attempts: (\d+); first attempt (?:that ran|whose probe ran entirely) faster than 1 MHz: (\d+), its probe ended ([\d.]+) s after program start \(the request was written at ([\d.]+) ms\)/.exec(sec);
   const fast = win.points.find((p) => p.fast);
   const before = win.points[win.points.indexOf(fast) - 1];
   if (!m || !fast) return [`served ${m?.[0]}, measured first fast ${fast?.attempt}`];
   const f = [];
   if (Number(m[1]) !== win.header.attempts || Number(m[2]) !== fast.attempt) f.push(`attempts ${win.header.attempts}, first fast ${fast.attempt}; served ${m[1]}, ${m[2]}`);
+  if (timesObserved) return f;
   const endOk = endToleranceMs === undefined ? (fast.sinceStartMs / 1000).toFixed(2) === m[3] : Math.abs(fast.sinceStartMs - Number(m[3]) * 1000) <= endToleranceMs;
   if (Math.abs(Number(m[4]) - before.sinceStartMs) > requestToleranceMs || !endOk) f.push(`stamps ${fast.sinceStartMs} and ${before.sinceStartMs} ms; served ${m[3]} s and ${m[4]} ms`);
   return f;
@@ -615,43 +616,46 @@ export function c64uOtherFailures(res, summary) {
   return f;
 }
 /**
- * C64U reset window on build 31687dbd (6 starts of the reset-window run, 2026-12-10): the first fast attempt is attempt 30
- * in every start. The probe of that attempt is an upper bound of the switch delay: a fully fast probe at 64 MHz takes the
- * 1 MHz probe time divided by the top multiple (86,000 / 63 = 1,367 ticks), so delay = probe - fully fast probe, 15 to
- * 186 ticks (0.19 ms at most) in the starts seen. The probe length is quantised (1,294, 1,380, 1,423, 1,498, 1,543 and
- * 1,553 ticks were seen: steps of about 43 ticks), so an estimate of the delay has a
- * resolution of two steps and may be negative down to 100 ticks (1,294 against a fully fast 1,367 is -73). The served bound is 1 ms.
- * The request time (end of attempt 29) and the end of the fast probe follow the wall-clock schedule of the attempts, so
- * they move with the length of the previous 1 MHz probes. These probes lasted 81,411 to 86,450 ticks (up to 5.8 percent
- * short of the usual 86,450; the cause is not known), which moves the request by at most 5.8 percent of 86 ms = 5 ms
- * (seen: 2541.3 to 2546.2 ms; probe end 2542.7 to 2548.3 ms). A start therefore agrees with the served range within 6
- * ms, the 1 MHz probes within 7 percent.
+ * C64U reset window on build 31687dbd. Each attempt of the window program is a 1 MHz probe loop of 6 x 256 x 53 = 81,408
+ * cycles (turbo-window.asm, var_ram), timed by CIA 2 in ticks of PHI2. Two mechanisms bound the probe lengths:
+ *  - The VIC steals at most 43.2 cycles from a bad line, and a bad line comes at most every 8 lines of 63 cycles, so a probe
+ *    that ran at 1 MHz lasts at most 81,408 / (1 - 43.2 / 504) = 89,040 ticks, and at least the 81,408 cycles of the loop.
+ *    The probes seen lasted 85,762 to 86,450 ticks (25 bad lines per frame, about 109 bad lines per probe).
+ *  - At 64 MHz the same work takes 81,408 / 63 = 1,292 ticks, plus the bad lines inside it, so a fully fast probe lasts
+ *    1,292 ticks or more (1,294, 1,380, 1,423, ... seen: steps of one bad line, about 43 ticks), and the bad lines raise it
+ *    to at most (1,292 + 986) / (1 - 0.0857) = 2,492 ticks when the switch is delayed by 1 ms (986 ticks) after the start
+ * of the attempt.
+ * The text claims: attempts 1 to 28 ran at 1 MHz, attempt 30 is the first whose probe ran entirely fast, and turbo was in
+ * effect within 1 ms after its write. Attempt 29 is not gated: the switch fell inside it in some starts (its probe is then
+ * shorter, down to 81,411 ticks), so its length depends on when the switch came. The times of the request and the end of
+ * the fast probe are observations of the cited run (written to the ledger), not gated values: they follow the start of the
+ * program and the switch time, which no source specifies.
  */
-// requestToleranceMs: schedule 6 ms + 0.5 ms (served to 1 ms); endToleranceMs: schedule 6 ms + 5 ms (served to 10 ms).
-export const C64U_WINDOW = { requestToleranceMs: 6.5, endToleranceMs: 11, scheduleToleranceMs: 6, boundTicks: 1000, negativeTicks: 100, probeToleranceRel: 0.07 };
+export const C64U_WINDOW = { timesObserved: true, loopCycles: 81408, stallShare: 43.2 / 504, delayTicks: 986 };
+export function c64uWindowProbeBounds() {
+  const T = C64U_WINDOW;
+  const fully = T.loopCycles / 63;
+  return { slow: [T.loopCycles, T.loopCycles / (1 - T.stallShare)], fast: [fully, (fully + T.delayTicks) / (1 - T.stallShare)], fully };
+}
 /** ULT-060b: the C64U figures of the reset-window finding (summary.md bullet "After the reset done by `run_prg`", hardware.md). `starts` are decoded window runs. */
-export function c64uWindowFailures(starts, summary, hardware) {
+export function c64uWindowFailures(starts, summary) {
   const bullet = summary.split("\n").find((l) => l.includes("A:ULT-060 A:ULT-060b")) ?? "";
   const num = (x) => Number(x.replace(/,/g, ""));
-  const m = /took effect within (\d+) ms after the write \(probe ([\d,]+) to ([\d,]+) ticks against ([\d,]+) when fully fast at 64 MHz; 1 MHz probes ([\d,]+) to ([\d,]+) ticks\); the request was written at ([\d.]+) to ([\d.]+) ms and the probe ended ([\d.]+) to ([\d.]+) ms/.exec(bullet);
+  const m = /1 MHz probes ([\d,]+) to ([\d,]+) ticks.*?fast probe of attempt 30 lasted ([\d,]+) to ([\d,]+) ticks against ([\d,]+) when fully fast/.exec(bullet);
   if (!m || !starts.length || starts.some((w) => !w.points.some((p) => p.fast))) return ["served C64U window figures missing"];
   const f = [];
-  const T = C64U_WINDOW;
-  const bound = Number(m[1]) * 1000, full = num(m[4]);
+  const B = c64uWindowProbeBounds();
+  const [slowLo, slowHi, fastLo, fastHi, full] = [m[1], m[2], m[3], m[4], m[5]].map(num);
+  if (!(slowLo >= B.slow[0] && slowHi <= B.slow[1] && fastLo >= B.fast[0] - 2 && fastHi <= B.fast[1] && Math.abs(full - B.fully) <= 1)) f.push(`served probes ${m[0]} outside the bounds ${JSON.stringify(B)}`);
   starts.forEach((win, k) => {
-    const fast = win.points.find((p) => p.fast), before = win.points[win.points.indexOf(fast) - 1];
-    const slow = win.points.filter((p) => !p.fast).map((p) => p.probeTicks);
-    const fullNow = median(slow) / 63, delay = fast.probeTicks - fullNow;
+    const fast = win.points.find((p) => p.fast);
     if (fast.attempt !== 30) f.push(`start ${k}: first fast attempt ${fast.attempt}`);
-    if (!(delay <= bound && delay >= -T.negativeTicks)) f.push(`start ${k}: switch delay ${delay.toFixed(0)} ticks (probe ${fast.probeTicks}, fully fast ${fullNow.toFixed(0)}), served within ${bound} and not below -${T.negativeTicks}`);
-    if (Math.abs(fullNow - full) > 0.02 * full) f.push(`start ${k}: fully fast probe ${fullNow.toFixed(0)} ticks, served ${full}`);
-    for (const p of slow) if (p < num(m[5]) * (1 - T.probeToleranceRel) || p > num(m[6]) * (1 + T.probeToleranceRel)) f.push(`start ${k}: 1 MHz probe ${p} ticks, served ${m[5]} to ${m[6]}`);
-    if (before.sinceStartMs < Number(m[7]) - T.scheduleToleranceMs || before.sinceStartMs > Number(m[8]) + T.scheduleToleranceMs) f.push(`start ${k}: request written at ${before.sinceStartMs} ms, served ${m[7]} to ${m[8]}`);
-    if (fast.sinceStartMs < Number(m[9]) - T.scheduleToleranceMs || fast.sinceStartMs > Number(m[10]) + T.scheduleToleranceMs) f.push(`start ${k}: probe ended at ${fast.sinceStartMs} ms, served ${m[9]} to ${m[10]}`);
+    for (const p of win.points.filter((q) => q.attempt <= 28)) if (p.fast || p.probeTicks < B.slow[0] || p.probeTicks > B.slow[1]) f.push(`start ${k}: attempt ${p.attempt} lasted ${p.probeTicks} ticks, a 1 MHz probe lasts ${B.slow[0]} to ${Math.round(B.slow[1])}`);
+    const a29 = win.points.find((p) => p.attempt === 29);
+    if (!a29 || a29.fast || a29.probeTicks > B.slow[1]) f.push(`start ${k}: attempt 29 ${a29?.probeTicks}`);
+    // The two-cycle margin allows the few cycles of loop set-up that the 1,292 ticks of the loop alone do not contain.
+    if (fast.probeTicks < B.fast[0] - 2 || fast.probeTicks > B.fast[1]) f.push(`start ${k}: fast probe ${fast.probeTicks} ticks, expected ${Math.round(B.fast[0])} to ${Math.round(B.fast[1])} (switch within 1 ms after the write)`);
   });
-  const h = /(\d\.\d+) to (\d\.\d+) s \(C64U\)/.exec(hardware);
-  const ends = starts.map((w) => w.points.find((p) => p.fast).sinceStartMs);
-  if (!h || ends.some((e) => e < Number(h[1]) * 1000 - T.scheduleToleranceMs || e > Number(h[2]) * 1000 + T.scheduleToleranceMs)) f.push(`hardware.md: served ${h?.[0]}, measured ${ends.join(", ")} ms`);
   return f;
 }
 
@@ -668,8 +672,9 @@ export function c64uObserved(res, starts) {
   return {
     windowStarts: starts.map((w) => {
       const fast = w.points.find((p) => p.fast), before = w.points[w.points.indexOf(fast) - 1];
-      const slow = w.points.filter((p) => !p.fast).map((p) => p.probeTicks);
-      return { fastProbeTicks: fast.probeTicks, fullyFastTicks: Math.round(median(slow) / 63), requestMs: before.sinceStartMs, endMs: fast.sinceStartMs, slowProbeMin: Math.min(...slow), slowProbeMax: Math.max(...slow) };
+      const slow = w.points.filter((p) => p.attempt <= 28).map((p) => p.probeTicks);
+      const a29 = w.points.find((p) => p.attempt === 29);
+      return { fastProbeTicks: fast.probeTicks, attempt29ProbeTicks: a29.probeTicks, requestMs: before.sinceStartMs, endMs: fast.sinceStartMs, slowProbeMin: Math.min(...slow), slowProbeMax: Math.max(...slow) };
     }),
     reuMaxMedianBperUs: { stash: r1p(Math.max(...idxs.map((i) => medRate(i, "stashBperTick")))), fetch: r1p(Math.max(...idxs.map((i) => medRate(i, "fetchBperTick")))) },
     reuMaxFloorBperUs: { stash: r1p(REU_BYTES * PHI2_MHZ / reuFloorSlope(at(best("stash"), "screen blank"), "stash")), fetch: r1p(REU_BYTES * PHI2_MHZ / reuFloorSlope(at(best("fetch"), "screen blank"), "fetch")) },
@@ -771,7 +776,7 @@ export default {
       failures["ULT-157b"] = frameRecordFailures(res, served);
       failures["ULT-160b"] = flaggedPointFailures(res, served, "C64U");
       failures["ULT-164b"] = windowFailures(res.runs.window, c64uSection, C64U_WINDOW);
-      failures["ULT-060b"] = c64uWindowFailures([res.runs.window, ...windowStarts], served, fs.readFileSync(HARDWARE, "utf8"));
+      failures["ULT-060b"] = c64uWindowFailures([res.runs.window, ...windowStarts], served);
     }
     if (ctx.target === "c64u") ctx.observe("c64uFigures", c64uObserved(res, [res.runs.window, ...windowStarts]));
     ctx.observe("failures", failures);
