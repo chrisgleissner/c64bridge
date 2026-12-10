@@ -1,6 +1,8 @@
 // Sidecar `.cfg` of a PRG (data/gamedev/toolchain.md "MODERN packaging", data/ultimate/hardware.md "Runners"):
 // REST run_prg and load_prg with file= apply the `.cfg` of the same name in the same folder; run_crt, a drive mount and the
-// upload variants (POST, stored by the firmware under a generated name temp<hex> without extension) do not.
+// upload variants (POST, stored by the firmware under a generated name temp<hex> without extension) do not. The firmware cuts
+// the last character off an extensionless name when it appends ".cfg", so a PRG upload applies a sidecar named like the stored
+// file without its last character, and none named like the stored file.
 // Method: the item "Audio Mixer / Vol Drive 1" is set to value A. The sidecar sets it to value B. After each start the
 // item is read back over REST: B means the sidecar was applied, A means it was not. Value A is restored before each trial.
 // Every file lives in /Temp/_kc-scratch, removed at the end. For the POST uploads the firmware keeps the temp file under a
@@ -108,16 +110,16 @@ export default {
       const uploadDir = String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/).includes("upload") ? "/Temp/cache/upload" : "/Temp";
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
       const created = [];
-      const post = async (key, path, body) => {
-        // Sidecars for the next generated names, written before the upload: <name>.cfg and, as the firmware derives the
-        // name of an extensionless file, <name without its last character>.cfg.
+      // `seed`: "full" writes <name>.cfg, "derived" writes <name without its last character>.cfg, "both" writes both.
+      const post = async (key, path, body, seed) => {
         const seeded = [];
         if (lastSeq !== null) {
           const cfgs = new Set();
           for (let n = lastSeq + 1; n <= lastSeq + 4; n++) {
             const nm = `temp${n.toString(16).padStart(4, "0")}`;
             seeded.push(nm);
-            cfgs.add(nm); cfgs.add(nm.slice(0, -1));
+            if (seed !== "derived") cfgs.add(nm);
+            if (seed !== "full") cfgs.add(nm.slice(0, -1));
           }
           for (const c of cfgs) { put(`${c}.cfg`, cfgText, `${uploadDir}/${c}.cfg`); uploads.push(`${uploadDir}/${c}.cfg`); }
         }
@@ -127,25 +129,33 @@ export default {
         for (const n of generated) { created.push(`${uploadDir}/${n}`); uploads.push(`${uploadDir}/${n}`); }
         const seqs = generated.map((n) => parseInt(n.slice(4, 8), 16));
         if (seqs.length) lastSeq = Math.max(...seqs);
+        results[key].seed = seed;
         results[key].generatedNames = generated;
         results[key].sidecarsPlacedFor = seeded;
         results[key].uploadMatchedASidecar = seeded.length > 0 && generated.some((n) => seeded.includes(n.toLowerCase().replace(/_\d+$/, "")));
+        // The seeded cfgs of this trial are removed before the next one: a derived name covers 16 stored names.
+        for (const c of [...uploads].filter((u) => u.endsWith(".cfg") && u.startsWith(uploadDir))) { ftpQuote(host, `DELE ${c}`); }
+        uploads.length = 0;
+        for (const n of created) uploads.push(n);
       };
-      await post("POST run_prg (probe)", "/v1/runners:run_prg", prg);
-      await post("POST run_prg", "/v1/runners:run_prg", prg);
-      await post("POST load_prg", "/v1/runners:load_prg", prg);
-      await post("POST run_crt", "/v1/runners:run_crt", minimalCrt());
+      await post("POST run_prg (probe)", "/v1/runners:run_prg", prg, "none");
+      await post("POST run_prg", "/v1/runners:run_prg", prg, "full");
+      await post("POST load_prg", "/v1/runners:load_prg", prg, "full");
+      await post("POST run_crt", "/v1/runners:run_crt", minimalCrt(), "both");
+      await post("POST run_prg (derived name)", "/v1/runners:run_prg", prg, "derived");
+      await post("POST load_prg (derived name)", "/v1/runners:load_prg", prg, "derived");
       ctx.observe("sidecar", { applied: B, notApplied: A, results });
-      ctx.expect("sidecar", `${CAT}/${ITEM} reads ${B} after run_prg/load_prg with file= (GDEV-128, ULT-093) and ${A} after run_crt, drive mount and the POST uploads`);
+      ctx.expect("sidecar", `${CAT}/${ITEM} reads ${B} after run_prg/load_prg with file= (GDEV-128, ULT-093) and ${A} after run_crt, drive mount and the POST uploads (a PRG upload: unless the sidecar is named like the stored file without its last character)`);
       const applied = (k) => results[k]?.after === B;
       const notApplied = (k) => results[k]?.after === A && results[k]?.before === A;
       ctx.check("run_prg and load_prg with file= apply the sidecar, also for a file name without extension", applied("PUT run_prg file=") && applied("PUT load_prg file=") && applied("PUT run_prg file= (no extension)"), JSON.stringify(results), ["GDEV-128", "ULT-093"]);
       ctx.check("run_crt with file= does not apply the sidecar", notApplied("PUT run_crt file="), JSON.stringify(results["PUT run_crt file="]), ["GDEV-128", "ULT-093"]);
       ctx.check("a REST drive mount does not apply the sidecar", notApplied("drive a mount"), JSON.stringify(results["drive a mount"]), "GDEV-128");
       const uploadKeys = ["POST run_prg", "POST load_prg", "POST run_crt"];
-      // The sidecar is read by the name of the file that is started; the check holds only if the upload was stored under a
-      // name for which a sidecar existed (the listing caught the name during the upload).
-      ctx.check("the POST uploads do not apply a sidecar that exists for the stored file name", uploadKeys.every((k) => notApplied(k) && results[k].uploadMatchedASidecar), JSON.stringify(Object.fromEntries(uploadKeys.map((k) => [k, results[k]]))), ["GDEV-128", "ULT-093"]);
+      // The sidecar is read by the name derived from the stored file name; a check counts only if the upload was stored
+      // under a name for which a sidecar was placed (the folder listing gives the name).
+      ctx.check("a POST upload applies no sidecar named like the stored file; run_crt applies none at all", uploadKeys.every((k) => notApplied(k) && results[k].uploadMatchedASidecar), JSON.stringify(Object.fromEntries(uploadKeys.map((k) => [k, results[k]]))), ["GDEV-128", "ULT-093"]);
+      ctx.check("a POST upload of a PRG applies only the sidecar named like the stored file without its last character", ["POST run_prg (derived name)", "POST load_prg (derived name)"].every((k) => applied(k) && results[k].uploadMatchedASidecar), JSON.stringify(["POST run_prg (derived name)", "POST load_prg (derived name)"].map((k) => results[k])), ["GDEV-128", "ULT-093"]);
     } finally {
       await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
       const left = removeScratch(host, "/Temp", files, leftover || []);
