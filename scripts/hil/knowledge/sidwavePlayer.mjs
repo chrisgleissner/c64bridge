@@ -111,3 +111,38 @@ export function countMatches(spec, snapshot, dynamic, highest) {
   });
   return n;
 }
+
+/** The gate bit of SID voice 3 (`$D412` bit 0, written into the emulated image) after init (index 0) and after each play call. */
+export function voice3Gates(spec, maxCalls) {
+  const gates = [];
+  runPlayer({ ...spec, maxCalls, visit(calls, mem) { gates[calls] = mem[0xd412] & 1; return false; } });
+  return Uint8Array.from(gates);
+}
+
+/**
+ * How long a poll of the voice 3 envelope (`$D41C`) has to run, in play calls, when it starts at some call in [lo, hi]
+ * (the start is known only to that interval): the longest time from a start to the end of the first gate-on run of at least
+ * `minRun` calls that begins at or after it, with `minRun` calls of margin. null when some start is followed by no such run
+ * within `gates` (the voice 3 is then not known to sound).
+ */
+export function pollCalls(gates, lo, hi, minRun) {
+  const runs = [];
+  for (let i = 0; i < gates.length;) {
+    if (!gates[i]) { i++; continue; }
+    let j = i;
+    while (j < gates.length && gates[j]) j++;
+    if (j < gates.length && j - i >= minRun) runs.push([i, j]);
+    i = j;
+  }
+  if (!runs.length || hi >= gates.length) return null;
+  let worst = 0;
+  for (let p = lo; p <= hi; p++) {
+    const next = runs.find(([a, b]) => b - Math.max(a, p) >= minRun);
+    if (!next) return null;
+    worst = Math.max(worst, Math.max(next[0], p) + minRun - p);
+  }
+  return worst + minRun;
+}
+
+/** True when the voice 3 gate is never on from call `lo` to the end of `gates`. */
+export const voice3Silent = (gates, lo) => !gates.slice(lo).some(Boolean);

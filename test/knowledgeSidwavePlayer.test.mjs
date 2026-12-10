@@ -63,3 +63,23 @@ test('the number of call counts with the same state is counted', () => {
   // Restricted to the byte at $1002, which the player never changes, every count 0..20 matches.
   assert.equal(countMatches({ ...spec }, Uint8Array.of(0, 0, 0x77, 0), [0x1002], 20), 21);
 });
+
+import { pollCalls, voice3Gates, voice3Silent } from '../scripts/hil/knowledge/sidwavePlayer.mjs';
+
+test('voice 3 gates come from the emulated image and the poll length from the runs of the gate', () => {
+  // play: $D412 = (counter & 4) >> 2 ... a gate that is on for 4 calls and off for 4 calls.
+  const code = new Uint8Array(0x40);
+  code.set([0xa9, 0x00, 0x8d, 0x00, 0x10, 0x60], 0); // init: counter = 0
+  code.set([0xee, 0x00, 0x10, 0xad, 0x00, 0x10, 0x29, 0x04, 0x4a, 0x4a, 0x8d, 0x12, 0xd4, 0x60], 0x10); // play
+  const spec = { image: imageOf(code, 0x0900), init: 0x0900, play: 0x0910, from: 0x1000, to: 0x1001 };
+  const gates = voice3Gates(spec, 40);
+  assert.equal(gates.length, 41);
+  assert.equal(gates[0], 0);
+  assert.deepEqual([...gates.slice(1, 13)], [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1]);
+  // Runs of 4 calls start at 4, 12, ... From a start in [2, 6]: start 6 leaves only 2 calls of the first run, so the poll
+  // reaches the run at 12 plus 3 calls of margin (12 + 3 - 6 = 9), and 3 more calls of margin in total: 12.
+  assert.equal(pollCalls(gates, 2, 6, 3), 12);
+  assert.equal(voice3Silent(Uint8Array.of(0, 0, 0), 1), true);
+  assert.equal(voice3Silent(Uint8Array.of(0, 0, 1), 1), false);
+  assert.equal(pollCalls(Uint8Array.of(0, 0, 0, 0), 0, 1, 2), null);
+});

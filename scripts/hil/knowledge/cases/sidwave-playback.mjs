@@ -11,7 +11,7 @@ import YAML from 'yaml';
 import { REPO } from '../../session.mjs';
 import { BASIC_STUB, HOSTS } from '../device.mjs';
 import { loadModules } from '../../../lib/ultimateAudioStream.mjs';
-import { countMatches, dynamicAddresses, imageOf, matchCalls, matchInsideCall } from '../sidwavePlayer.mjs';
+import { countMatches, dynamicAddresses, imageOf, matchCalls, matchInsideCall, pollCalls, voice3Gates, voice3Silent } from '../sidwavePlayer.mjs';
 
 const DOC = path.join(REPO, 'doc/sidwave-cookbook.md');
 const MIDI = path.join(REPO, 'examples/pulse-guard/convert/harbour_lights.mid');
@@ -158,8 +158,10 @@ function checkAgainstDocument(ctx, doc, runs) {
   const located = (r) => r.calls.length === SNAPSHOTS && r.calls.every((c) => c !== null) && r.staticEqual.every(Boolean);
   const names = ['midi', 'mod', 'score', 'twoVoices', 'harbour', 'sid', 'fiveSongs'];
   const bad = (list, test) => list.filter((n) => !test(runs[n])).join(' ') || 'none';
-  // Without voice 3 activity the two registers took 1 or 2 values in 1.5 s; with it 8 or more.
-  const active = (r) => r.voice3Values >= 5;
+  // Voice 3 as the emulated player gates it: nonzero envelope readings when it sounds, none when its gate stays off; every
+  // poll request took at most 50 ms (the premise of the poll length, see voice3Poll).
+  const voice3Ok = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0) && v.maxGapMs <= 50;
+  const active = (r) => voice3Ok(r.voice3);
 
   // SWV-130: the call rate of two snapshots 8 s apart lies in the interval that the request times allow.
   const r130 = readRow(rowOf(doc, 'SWV-130'), { tolerance: /within ±([\d.]+) calls per second/, rate: /frame rate of ([\d.]+) per second/ });
@@ -175,7 +177,7 @@ function checkAgainstDocument(ctx, doc, runs) {
   const prg = ['midi', 'mod', 'score', 'twoVoices'];
   ctx.check('RAM equals the emulation in every snapshot (MIDI, module, score, two-voice control)', prg.every((n) => located(runs[n])), `not matched: ${bad(prg, located)}`, 'SWV-132');
   ctx.check('$0314 points to the SIDWAVE interrupt handler', prg.every((n) => runs[n].irq.installed === runs[n].irq.expected), JSON.stringify(prg.map((n) => runs[n].irq)), 'SWV-132');
-  ctx.check('voice 3 readback changes exactly when the score plays voice 3', prg.every((n) => active(runs[n]) === runs[n].voice3Expected), prg.map((n) => `${n} ${runs[n].voice3Values} values, expected ${runs[n].voice3Expected}`).join('; '), 'SWV-132');
+  ctx.check('voice 3 envelope readback agrees with the emulated gate of voice 3 (the two-voice control has none)', prg.every((n) => active(runs[n])) && runs.twoVoices.voice3.expected === 'silent' && ['midi', 'mod', 'score'].every((n) => runs[n].voice3.expected === 'sounds'), prg.map((n) => `${n} ${JSON.stringify(runs[n].voice3)}`).join('; '), 'SWV-132');
 
   // SWV-133: the SID file played by the firmware.
   const sid = runs.sid;
@@ -186,20 +188,20 @@ function checkAgainstDocument(ctx, doc, runs) {
   ctx.check('SID player shows title, author and song 1 of 1', letters(field(sid.screen, 'TITLE')) === letters(sid.header.name) && letters(field(sid.screen, 'AUTHOR')) === letters(sid.header.author) && /SONG\s*:\s*1 \/ 1/.test(sid.screen.join('\n')), sid.screen.join('|'), 'SWV-133');
   // Two reads 2 s apart: the display counts whole seconds and a read takes up to 0.1 s, so the difference is 1 to 4.
   ctx.check('SID player shows a play time that advances', t1 && t2 && t2.elapsed - t1.elapsed >= 1 && t2.elapsed - t1.elapsed <= 4 && /\d\d:\d\d/.test(t1.total), `${JSON.stringify(t1)} ${JSON.stringify(t2)}`, 'SWV-133');
-  ctx.check('the file data is in RAM and the player state matches in every snapshot; voice 3 plays', located(sid) && active(sid) === sid.voice3Expected, `${sid.calls} ${sid.staticEqual} voice3 ${sid.voice3Values}`, 'SWV-133');
+  ctx.check('the file data is in RAM and the player state matches in every snapshot; voice 3 plays', located(sid) && active(sid) && sid.voice3.expected === 'sounds', `${sid.calls} ${sid.staticEqual} voice3 ${JSON.stringify(sid.voice3)}`, 'SWV-133');
 
   // SWV-134: song 3 of 5.
   const five = runs.fiveSongs;
   ctx.check('SID player shows song 3 of 5', five.header.songs === 5 && /SONG\s*:\s*3 \/ 5/.test(five.screen.join('\n')), five.screen.join('|'), 'SWV-134');
   ctx.check('player state matches song 3 and does not match song 4', located(five) && five.nextSongCalls.every((c) => c === null), `song 3 ${five.calls}, song 4 ${five.nextSongCalls}`, 'SWV-134');
-  ctx.check('voice 3 plays in song 3', active(five), `${five.voice3Values} values`, 'SWV-134');
+  ctx.check('voice 3 plays in song 3', active(five) && five.voice3.expected === 'sounds', JSON.stringify(five.voice3), 'SWV-134');
 
   // SWV-135: prompt 1.
   const h = runs.harbour;
   const r135 = readRow(rowOf(doc, 'SWV-135'), { loop: /([\d.]+) s loop/, voices: /(\d+) voices/, loss: /(\d+) loss/ });
   const lossCount = h.losses.reduce((n, l) => n + Number(l.split(' ').at(-1)), 0);
   ctx.check('loop length, voices and losses of the document', Number(r135.loop?.[0]) === h.compiled.seconds && Number(r135.voices?.[0]) === h.compiled.voices && Number(r135.loss?.[0]) === lossCount, `${JSON.stringify(r135)} against ${JSON.stringify(h.compiled)} and ${h.losses}`, 'SWV-135');
-  ctx.check('PRG, interrupt vector and player state of prompt 1; voice 3 plays', located(h) && h.irq.installed === h.irq.expected && active(h), `${h.calls} ${JSON.stringify(h.irq)} voice3 ${h.voice3Values}`, 'SWV-135');
+  ctx.check('PRG, interrupt vector and player state of prompt 1; voice 3 plays', located(h) && h.irq.installed === h.irq.expected && active(h) && h.voice3.expected === 'sounds', `${h.calls} ${JSON.stringify(h.irq)} voice3 ${JSON.stringify(h.voice3)}`, 'SWV-135');
 
   // SWV-136: the chiptune score with two effects.
   const c = runs.coin;
@@ -213,7 +215,7 @@ function checkAgainstDocument(ctx, doc, runs) {
 
   // SWV-137: Pulse Guard.
   const g = runs.pulseGuard;
-  const r137 = readRow(rowOf(doc, 'SWV-137'), { title: /itle screen text `([^`]+)`/, flight: /within (\d+) s of the press/, hud: /status lines `([^`]+)` and `([^`]+)`/ });
+  const r137 = readRow(rowOf(doc, 'SWV-137'), { title: /itle screen text `([^`]+)`/, hud: /status lines `([^`]+)` and `([^`]+)`/ });
   const text = (screen) => screen.join('\n').toUpperCase();
   ctx.check('title screen text', r137.title && text(g.titleScreen).includes(r137.title[0].toUpperCase()), `${r137.title} in ${g.titleScreen.slice(0, 3)}`, 'SWV-137');
   ctx.check('the game interrupt is installed', g.irq.installed === g.irq.expected, JSON.stringify(g.irq), 'SWV-137');
@@ -221,7 +223,7 @@ function checkAgainstDocument(ctx, doc, runs) {
   ctx.check('the frame counter advances', g.frames.every((f, i) => i === 0 || (((f - g.frames[i - 1]) & 255) >= 3 && ((f - g.frames[i - 1]) & 255) <= 14)), `${g.frames}`, 'SWV-137');
   ctx.check('the title song player state matches in every snapshot; the count is not unique', located(g) && g.statesEqualToFirst > 1, `${g.calls} ${g.staticEqual}; ${g.statesEqualToFirst} counts give the first state`, 'SWV-137');
   ctx.check('fire changes the game from the title to play and draws the status lines', g.state === 0 && g.stateAfterFire === 1 && r137.hud && r137.hud.every((w) => text(g.playScreen).includes(w.toUpperCase())), `${g.state} -> ${g.stateAfterFire}; ${r137.hud}`, 'SWV-137');
-  ctx.check('voice 3 plays in the title song and in the flight song', active(g) && g.flightVoice3 && g.stateAtEnd === 1, `${g.voice3Values} values; flight ${g.flightVoice3}`, 'SWV-137');
+  ctx.check('voice 3 plays in the title song and in the flight song', active(g) && g.voice3.expected === 'sounds' && voice3Ok(g.flight) && g.flight.expected === 'sounds' && g.stateAtEnd === 1, `title ${JSON.stringify(g.voice3)}; flight ${JSON.stringify(g.flight)}`, 'SWV-137');
 }
 
 export default {
@@ -236,17 +238,38 @@ export default {
     const sidFile = await import('sidwave/sid-file');
     const doc = fs.readFileSync(DOC, 'utf8');
     const client = new m.C64Client(`http://${host}`);
-    const flightWindow = Number(/within (\d+) s of the press/.exec(rowOf(doc, 'SWV-137'))?.[1]);
-    if (!(flightWindow > 0)) throw new Error('SWV-137 row: no "within N s of the press"');
     const results = {};
     const kept = {};
     ctx.observe('runs', results);
 
-    const voice3Seen = async (ms) => {
-      const seen = new Set();
-      const end = Date.now() + ms;
-      do { seen.add(Buffer.from(await ctx.readmem(0xd41b, 2)).toString('hex')); await sleep(10); } while (Date.now() < end);
-      return seen.size;
+    /**
+     * Polls the voice 3 envelope readback ($D41C, one byte per request) and compares it with the emulated player. The gate of
+     * voice 3 ($D412 bit 0) after each play call comes from the emulation; the song position when the poll starts lies between
+     * calls `lo` and `hi`. A run of at least `minRun` calls (100 ms) with the gate on lasts at least 2 poll gaps of 50 ms, so a
+     * poll that runs until the first nonzero reading and is long enough for the next such run from any start in [lo, hi] must
+     * find one. The poll stops at the first nonzero reading. The envelope is 0 without a gate, so a score whose gate stays off
+     * is polled for 1.5 s and must give no nonzero reading. The mechanism fails only if a request takes longer than 50 ms
+     * (recorded as maxGapMs and checked) or the song position is outside [lo, hi].
+     */
+    const voice3Poll = async (spec, hz, lo, hi) => {
+      const minRun = Math.ceil(hz * 0.1);
+      const gates = voice3Gates(spec, hi + Math.ceil(hz * 40));
+      const calls = pollCalls(gates, lo, hi, minRun);
+      const silent = voice3Silent(gates, lo);
+      const out = { expected: silent ? 'silent' : calls === null ? 'undecided' : 'sounds', pollCalls: calls, lo, hi };
+      if (out.expected === 'undecided') return out;
+      const seconds = silent ? 1.5 : 1.1 * calls / hz + 0.5;
+      out.pollSeconds = Number(seconds.toFixed(1));
+      const end = Date.now() + seconds * 1000;
+      let last = Date.now(), maxGap = 0, nonzero = 0;
+      while (Date.now() < end) {
+        const value = (await ctx.readmem(0xd41c, 1))[0];
+        const now = Date.now();
+        maxGap = Math.max(maxGap, now - last);
+        last = now;
+        if (value) { nonzero++; if (!silent) break; }
+      }
+      return { ...out, nonzero, maxGapMs: maxGap };
     };
     const press = async (ms) => {
       await client.sendInputEvents({ events: [{ kind: 'joystick', port: 2, inputs: ['fire'], transition: 'press' }] });
@@ -259,6 +282,7 @@ export default {
       await ctx.sleep(3000);
       const t0 = Date.now();
       await start();
+      const startedAt = Date.now();
       const out = { name };
       results[name] = out;
       await sleep(1500);
@@ -285,7 +309,8 @@ export default {
       // How many call counts give the state of the first snapshot: 1 when the state identifies the count.
       out.statesEqualToFirst = countMatches(spec, snaps[0].bytes, dynamicAddresses(spec, highest), highest);
       out.vector = [...await ctx.readmem(0x0314, 2)];
-      out.voice3Values = await voice3Seen(1500);
+      const now = Date.now();
+      out.voice3 = await voice3Poll(spec, hz, Math.max(0, Math.floor(hz * 0.97 * ((now - startedAt) / 1000))), Math.ceil(hz * 1.03 * ((now - t0) / 1000)));
       kept[name] = { snaps: snaps.map((x) => x.bytes), spec, highest };
       if (extra) await extra(out);
       return out;
@@ -295,10 +320,6 @@ export default {
       image: imageOf(compiled.prg.subarray(2), compiled.loadAddress), init: compiled.initAddress, initA: 0, play: compiled.playAddress,
       from: compiled.loadAddress, to: compiled.endAddress,
     });
-    const usesVoice3 = (parsed) => {
-      const schedule = m.expectedSchedule(parsed, {});
-      return schedule.notes.some((n) => n.voice === 2) || schedule.percussion.some((p) => p.voice === 2);
-    };
     const playScore = async (name, scoreText) => {
       const parsed = m.parseSidwave(scoreText);
       const compiled = m.compileSidwaveToPrg(parsed, {});
@@ -306,7 +327,6 @@ export default {
         start: async () => { const r = await client.playSidwave(parsed, compiled); if (!r.success) throw new Error(`${name}: playback did not start`); },
         spec: prgSpec(compiled), hz: compiled.framesPerSecond,
       });
-      out.voice3Expected = usesVoice3(parsed);
       out.irq = { expected: compiled.irqAddress, installed: out.vector[0] | (out.vector[1] << 8) };
       out.prg = { from: compiled.loadAddress, to: compiled.endAddress, bytes: compiled.prg.length - 2 };
       out.compiled = { seconds: Number(compiled.durationSeconds.toFixed(1)), voices: parsed.voices?.length, framesPerSecond: Number(compiled.framesPerSecond.toFixed(2)) };
@@ -348,7 +368,6 @@ export default {
         },
       });
       out.header = { name: file.name, author: file.author, songs: file.songs, startSong: file.startSong, song };
-      out.voice3Expected = usesVoice3(parsed);
       // The same snapshots against the next song number: they must not match.
       const next = locateSnapshots({ ...spec, initA: song }, kept[name].snaps, kept[name].highest);
       out.nextSongCalls = next.map((f) => f?.calls ?? null);
@@ -420,9 +439,10 @@ export default {
       for (const f of ['pulse_guard.prg', 'pulse_guard.labels.json', 'pulse_guard.build.json']) fs.rmSync(path.join(ctx.workDir, f), { force: true });
       const L = game.labels;
       const end = game.info.player.end + 1;
+      const pgSpec = { image: imageOf(game.prg.subarray(2), 0x0801), init: L.sidwave_init, initA: L.SONG_TITLE ?? 0, initX: 0, play: L.sidwave_play, from: L.sidwave_init, to: end };
       const out = await verify('pulseGuard', {
         start: () => ctx.runPrg(Buffer.from(game.prg)),
-        spec: { image: imageOf(game.prg.subarray(2), 0x0801), init: L.sidwave_init, initA: L.SONG_TITLE, initX: 0, play: L.sidwave_play, from: L.sidwave_init, to: end },
+        spec: pgSpec,
         hz: PAL_HZ,
         async extra(o) {
           o.titleScreen = lines(await client.readScreen());
@@ -430,20 +450,15 @@ export default {
           for (let i = 0; i < 6; i++) { frames.push((await ctx.readmem(L.frame, 1))[0]); await sleep(120); }
           o.frames = frames;
           o.state = (await ctx.readmem(L.state, 1))[0];
+          const pressedAt = Date.now();
           await press(600);
           const until = Date.now() + 4000;
           while (Date.now() < until && (await ctx.readmem(L.state, 1))[0] === 0) await sleep(150);
           await sleep(500);
           o.stateAfterFire = (await ctx.readmem(L.state, 1))[0];
           o.playScreen = lines(await client.readScreen());
-          // The flight song starts with two intro sections without the lead (voice 3).
-          const first = Buffer.from(await ctx.readmem(0xd41b, 2)).toString('hex');
-          const limit = Date.now() + flightWindow * 1000;
-          o.flightVoice3 = false;
-          while (Date.now() < limit && !o.flightVoice3) {
-            if (Buffer.from(await ctx.readmem(0xd41b, 2)).toString('hex') !== first) o.flightVoice3 = true;
-            else await sleep(30);
-          }
+          // The flight song (song 1) starts when the game leaves the title, between the press and the state change.
+          o.flight = await voice3Poll({ ...pgSpec, initA: L.SONG_FLIGHT ?? 1 }, PAL_HZ, 0, Math.ceil(PAL_HZ * 1.03 * ((Date.now() - pressedAt) / 1000)));
           o.stateAtEnd = (await ctx.readmem(L.state, 1))[0];
         },
       });

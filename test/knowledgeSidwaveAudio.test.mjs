@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { limitsOf, median, medianVerdict, num, rangeOf, tableRows } from '../scripts/hil/knowledge/cases/sidwave-audio.mjs';
+import { figureOf, median, medianVerdict, num, rmsDb, spreadOf, tableRows, verdictOf } from '../scripts/hil/knowledge/cases/sidwave-audio.mjs';
 
 const text = `intro
 
@@ -27,7 +27,6 @@ test('numbers are read from cells, percentages as fractions in limits', () => {
   assert.equal(num('+8.6'), 8.6);
   assert.equal(num('-23.8'), -23.8);
   assert.equal(num('n/a'), null);
-  assert.deepEqual(limitsOf(text), { 'chroma median': 0.9, 'frames with chroma above 0.7': 0.9, 'control +1 semitone, chroma median': 0.2 });
 });
 
 test('median is the middle value of an odd count and the upper one of an even count', () => {
@@ -37,9 +36,26 @@ test('median is the middle value of an odd count and the upper one of an even co
   assert.equal(medianVerdict(['PASS', 'FAIL', 'FAIL']), 'FAIL');
 });
 
-test('a range cell gives its two numbers and nothing else does', () => {
-  assert.deepEqual(rangeOf('+3 to +11.5'), [3, 11.5]);
-  assert.deepEqual(rangeOf('-18 to -12'), [-18, -12]);
-  assert.equal(rangeOf('+8.5'), null);
-  assert.equal(rangeOf('n/a'), null);
+test('a figure has its stated tolerance or half a unit of its last digit', () => {
+  assert.deepEqual(figureOf('-12.7 ±1.5'), { value: -12.7, tolerance: 1.5 });
+  assert.deepEqual(figureOf('+8.5'), { value: 8.5, tolerance: 0.05 });
+  assert.deepEqual(figureOf('483'), { value: 483, tolerance: 0.5 });
+  assert.equal(figureOf('n/a'), null);
+  assert.equal(figureOf('3 to 11'), null);
+});
+
+test('RMS level and spread', () => {
+  // A full-scale square wave has an RMS of 0 dBFS, half scale -6.02 dBFS; the first 40 % of the samples are not used.
+  const square = Int16Array.from({ length: 1000 }, (_, i) => (i % 2 ? 32768 : -32768));
+  assert.ok(Math.abs(rmsDb(square)) < 1e-9);
+  const half = Int16Array.from({ length: 1000 }, (_, i) => (i < 400 ? 32767 : i % 2 ? 16384 : -16384));
+  assert.ok(Math.abs(rmsDb(half) + 6.0206) < 1e-3);
+  assert.equal(spreadOf([-15.8, -21.8, -17]), 6);
+});
+
+test('the verdict is the worst status without the ignored checks', () => {
+  const statuses = { clipping: 'PASS', dynamics: 'WARN', pitchStability: 'FAIL', stereo: 'SKIP' };
+  assert.equal(verdictOf(statuses), 'FAIL');
+  assert.equal(verdictOf(statuses, ['pitchStability']), 'WARN');
+  assert.equal(verdictOf({ stereo: 'SKIP' }), 'PASS');
 });
