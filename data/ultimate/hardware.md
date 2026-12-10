@@ -38,7 +38,7 @@ A program detects line timing from the raster counter (63 or 65 cycles per line;
 
 Items in store `U64 Specific Settings`. <!-- A:ULT-021 -->
 A C64 program cannot write them directly; the host uses `c64_config`, or a program sends UCI LOAD_CONFIG with a `.cfg` file (rule below). <!-- A:ULT-022 -->
-Scope: effects below were measured on the U64 and the C64U 1.2.1 (PAL) unless a statement says source only, not verified, or names one device.
+Scope: effects in the Turbo Control table, the `$D0xx` register table and Timing were measured on the U64 and the C64U 1.2.1 (PAL) unless a statement says source only, not verified, or names one device; the `.cfg` rule, the loader table and the `$FF` read rule are from source, measured only where a statement says so (U64), and inferred for the C64U.
 
 | Item | Accepted values | Default |
 |---|---|---|
@@ -275,7 +275,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 ## Case light and keyboard LEDs (C64U) {#leds}
 
 The single-LED facts in this section were checked manually, with camera stills and video of a C64U 1.2.1 on 2026-11-30; the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
-Scope: camera observation, C64U 1.2.1, 2026-11-30, unless a statement names another source. Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing. <!-- A:ULT-101 -->
+Scope: statements marked (camera) and those without another source were observed by camera on C64U 1.2.1, 2026-11-30; `$D037` read-back, rates and `led-config` results: HIL, C64U 1.2.1, 2026-12-10. Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing. <!-- A:ULT-101 -->
 
 | Group | Category | Window | LEDs | Bytes per LED |
 |---|---|---|---|---|
@@ -311,7 +311,7 @@ Light the `A` key (LED 34) red, from a program and over REST (camera): <!-- A:UL
 `PUT /v1/machine:writemem?address=D037&data=11`, `...?address=D366&data=00ff00`, `...?address=D3FE&data=ff00`.
 
 Measured from the host on C64U 1.2.1 (2026-12-10, writes to RAM): a PUT took about 15 ms; a POST with a body took 195 to 205 ms regardless of size (6, 252 and 1000 bytes). Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
-Two PUT requests (6 bytes plus latch, as for one LED) ran 28 to 30 times per second; a 252-byte frame in 3 requests, 12 times per second. A 6502 loop at 1 MHz wrote 600 sequences of three colour bytes plus a latch byte to RAM in 14.9 ms (0.76 jiffy) (LED registers not written). <!-- A:ULT-112 -->
+Two PUT requests (6 bytes plus latch, as for one LED) ran 28 to 30 times per second; a 252-byte frame in 3 requests, 12 times per second (host-measured, as above). A 6502 loop at 1 MHz wrote 600 sequences of three colour bytes plus a latch byte to RAM in 14.9 ms (0.76 jiffy) (LED registers not written). <!-- A:ULT-112 -->
 The colours stay until overwritten, also after the program ends or the C64 resets (camera). <!-- A:ULT-113 -->
 UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 
@@ -480,7 +480,7 @@ With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `
 |---|---|
 | A C64 Ultimate firmware other than 1.2.1 offers a `Turbo Control` label other than `C64U Turbo Registers` | `GET /v1/configs/U64%20Specific%20Settings/Turbo%20Control` on each C64U firmware | <!-- A:ULT-023 -->
 | Elite II and MK1 `Programmatic` LED mapping and byte layout in `$D200-$D2FF` | camera test as in the C64U section on an Elite II and an MK1 | <!-- A:ULT-011 -->
-| What ends the keyboard LED hazard | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal | <!-- A:ULT-122 -->
+| What ends the keyboard LED hazard (camera, C64U 1.2.1, 2026-11-30) | C64U: on a unit whose keyboard follows `Fixed Color`, reproduce the hazard and try longer power removal | <!-- A:ULT-122 -->
 | `$D2xx`/`$D3xx` behaviour of `Rainbow`, `SID Music` and the sparkle modes on the keyboard (not verified) | camera test on a unit whose keyboard follows the firmware modes | <!-- A:ULT-130 -->
 | Lines per frame in `NTSC`, `PAL-60`, `NTSC-50` and the `/L` modes | read the highest raster line (`$D012` plus `$D011` bit 7) in each `System Mode` | <!-- A:ULT-019 -->
 | Socket SIDs and the cartridge port run at 1 MHz under turbo | time a loop of `sta` to a socket SID window and to `$DE00` at 48/64 MHz | <!-- A:ULT-058 -->
