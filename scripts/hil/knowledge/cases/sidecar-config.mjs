@@ -1,0 +1,150 @@
+// Sidecar `.cfg` of a PRG (data/gamedev/toolchain.md "MODERN packaging", data/ultimate/hardware.md "Runners"):
+// REST run_prg and load_prg with file= apply the `.cfg` of the same name in the same folder; run_crt, a drive mount and the
+// upload variants (POST, stored by the firmware under a generated name temp<hex> without extension) do not.
+// Method: the item "Audio Mixer / Vol Drive 1" is set to value A. The sidecar sets it to value B. After each start the
+// item is read back over REST: B means the sidecar was applied, A means it was not. Value A is restored before each trial.
+// Every file lives in /Temp/_kc-scratch, removed at the end. For the POST uploads the firmware keeps the temp file under a
+// generated name in /Temp/cache/upload: the name of an upload is the new entry of that folder, sidecars for the next four
+// names are written before the next upload, and the upload must have been stored under one of them. The upload files and
+// sidecars of this case are deleted at the end.
+import fs from "node:fs";
+import path from "node:path";
+import { HOSTS } from "../device.mjs";
+import { SCRATCH_DIR, ftp, ftpList, ftpQuote, makeScratch, removeScratch } from "../ftp.mjs";
+
+const CAT = "Audio Mixer", ITEM = "Vol Drive 1";
+const A = "-13 dB", B = "-6 dB";
+
+/** Minimal 8 KB cartridge image (CBM80 signature, cold start that loops); `run_crt` accepts it. */
+export function minimalCrt() {
+  const header = Buffer.alloc(64);
+  header.write("C64 CARTRIDGE   ", 0, "latin1");
+  header.writeUInt32BE(0x40, 16);
+  header.writeUInt16BE(0x0100, 20);
+  header.writeUInt16BE(0, 22); // normal cartridge
+  header[24] = 0; // EXROM active
+  header[25] = 1; // GAME inactive: 8 KB
+  header.write("KC SIDECAR", 32, "latin1");
+  const chip = Buffer.alloc(16 + 0x2000);
+  chip.write("CHIP", 0, "latin1");
+  chip.writeUInt32BE(16 + 0x2000, 4);
+  chip.writeUInt16BE(0, 8);
+  chip.writeUInt16BE(0, 10);
+  chip.writeUInt16BE(0x8000, 12);
+  chip.writeUInt16BE(0x2000, 14);
+  const rom = Buffer.alloc(0x2000, 0xff);
+  Buffer.from([0x09, 0x80, 0x09, 0x80, 0xc3, 0xc2, 0xcd, 0x38, 0x30, 0x78, 0x4c, 0x0a, 0x80]).copy(rom, 0); // SEI, JMP $800A
+  rom.copy(chip, 16);
+  return Buffer.concat([header, chip]);
+}
+
+/** Valid-looking empty 1541 image: 683 sectors, BAM header at track 18 sector 0. */
+export function minimalD64() {
+  const d64 = Buffer.alloc(174848);
+  d64[91392] = 18; d64[91393] = 1; d64[91394] = 0x41;
+  return d64;
+}
+
+// The firmware keeps REST upload temp files in /Temp/cache/upload (firmware ea0ec543, temp cache folder on); /Temp otherwise.
+
+/** Generated upload names of a directory listing: temp followed by four hex digits. */
+export function uploadNames(listing) {
+  return listing.filter((n) => /^temp[0-9a-f]{4}(_\d+)?$/i.test(n));
+}
+
+export default {
+  assertions: ["A:GDEV-128", "A:ULT-093"],
+  targets: ["u64"],
+  description: "Sidecar .cfg: applied by REST run_prg/load_prg with file=, not by run_crt, drive mount or the POST uploads",
+  timeoutMs: 240000,
+  async run(ctx) {
+    const host = HOSTS[ctx.target];
+    const leftover = makeScratch(host, "/Temp");
+    ctx.check("scratch folder", leftover, "cannot create /Temp scratch folder");
+    const dir = `/Temp/${SCRATCH_DIR}`;
+    const files = [];
+    const put = (name, bytes, remote = `${dir}/${name}`) => {
+      const local = path.join(ctx.workDir, `sc-${name}`);
+      fs.writeFileSync(local, bytes);
+      ftp(host, ["-T", local, `ftp://${host}${remote}`]);
+      fs.rmSync(local, { force: true });
+    };
+    const cfgText = `[${CAT}]\r\n${ITEM}=${B}\r\n`;
+    const uploads = [];
+    const octet = { "Content-Type": "application/octet-stream" };
+    try {
+      await ctx.configSet(CAT, ITEM, A);
+      const { prg } = await ctx.assemble("* = $c000\n sei\nloop: jmp loop\n");
+      put("sc.prg", prg); files.push("sc.prg");
+      put("sc.cfg", cfgText); files.push("sc.cfg");
+      // Control for the uploads, whose stored names have no extension: a PRG without extension finds its `.cfg` by name.
+      put("scnoext", prg); files.push("scnoext");
+      put("scnoext.cfg", cfgText); files.push("scnoext.cfg");
+      put("sc.crt", minimalCrt()); files.push("sc.crt");
+      put("sc.d64", minimalD64()); files.push("sc.d64");
+      const q = encodeURIComponent(`${dir}/sc.prg`);
+      const results = {};
+      const trial = async (key, start) => {
+        await ctx.configSet(CAT, ITEM, A);
+        const before = await ctx.configGet(CAT, ITEM);
+        const r = await start();
+        if (r.status >= 300) throw new Error(`${key}: HTTP ${r.status} ${r.text.slice(0, 120)}`);
+        // The sidecar is read while the start command runs; three seconds are far longer than the start itself.
+        await ctx.sleep(3000);
+        results[key] = { before, after: await ctx.configGet(CAT, ITEM), http: r.status };
+      };
+      await trial("PUT run_prg file=", () => ctx.rest("PUT", `/v1/runners:run_prg?file=${q}`));
+      await trial("PUT run_prg file= (no extension)", () => ctx.rest("PUT", `/v1/runners:run_prg?file=${encodeURIComponent(`${dir}/scnoext`)}`));
+      await trial("PUT load_prg file=", () => ctx.rest("PUT", `/v1/runners:load_prg?file=${q}`));
+      await trial("PUT run_crt file=", () => ctx.rest("PUT", `/v1/runners:run_crt?file=${encodeURIComponent(`${dir}/sc.crt`)}`));
+      await trial("drive a mount", async () => {
+        const r = await ctx.rest("PUT", `/v1/drives/a:mount?image=${encodeURIComponent(`${dir}/sc.d64`)}`);
+        return r;
+      });
+      await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
+      let lastSeq = null;
+      const uploadDir = String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/).includes("upload") ? "/Temp/cache/upload" : "/Temp";
+      const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
+      const created = [];
+      const post = async (key, path, body) => {
+        // Sidecars for the next generated names, written before the upload.
+        const seeded = [];
+        if (lastSeq !== null) {
+          for (let n = lastSeq + 1; n <= lastSeq + 4; n++) {
+            const nm = `temp${n.toString(16).padStart(4, "0")}`;
+            put(`${nm}.cfg`, cfgText, `${uploadDir}/${nm}.cfg`); uploads.push(`${uploadDir}/${nm}.cfg`); seeded.push(nm);
+          }
+        }
+        const before = new Set(names());
+        await trial(key, () => ctx.rest("POST", path, { body, headers: octet, timeoutMs: 20000 }));
+        const generated = names().filter((n) => !before.has(n));
+        for (const n of generated) { created.push(`${uploadDir}/${n}`); uploads.push(`${uploadDir}/${n}`); }
+        const seqs = generated.map((n) => parseInt(n.slice(4, 8), 16));
+        if (seqs.length) lastSeq = Math.max(...seqs);
+        results[key].generatedNames = generated;
+        results[key].sidecarsPlacedFor = seeded;
+        results[key].uploadMatchedASidecar = seeded.length > 0 && generated.some((n) => seeded.includes(n.replace(/_\d+$/, "")));
+      };
+      await post("POST run_prg (probe)", "/v1/runners:run_prg", prg);
+      await post("POST run_prg", "/v1/runners:run_prg", prg);
+      await post("POST load_prg", "/v1/runners:load_prg", prg);
+      await post("POST run_crt", "/v1/runners:run_crt", minimalCrt());
+      ctx.observe("sidecar", { applied: B, notApplied: A, results });
+      ctx.expect("sidecar", `${CAT}/${ITEM} reads ${B} after run_prg/load_prg with file= (GDEV-128, ULT-093) and ${A} after run_crt, drive mount and the POST uploads`);
+      const applied = (k) => results[k]?.after === B;
+      const notApplied = (k) => results[k]?.after === A && results[k]?.before === A;
+      ctx.check("run_prg and load_prg with file= apply the sidecar, also for a file name without extension", applied("PUT run_prg file=") && applied("PUT load_prg file=") && applied("PUT run_prg file= (no extension)"), JSON.stringify(results), ["GDEV-128", "ULT-093"]);
+      ctx.check("run_crt with file= does not apply the sidecar", notApplied("PUT run_crt file="), JSON.stringify(results["PUT run_crt file="]), ["GDEV-128", "ULT-093"]);
+      ctx.check("a REST drive mount does not apply the sidecar", notApplied("drive a mount"), JSON.stringify(results["drive a mount"]), "GDEV-128");
+      const uploadKeys = ["POST run_prg", "POST load_prg", "POST run_crt"];
+      // The sidecar is read by the name of the file that is started; the check holds only if the upload was stored under a
+      // name for which a sidecar existed (the listing caught the name during the upload).
+      ctx.check("the POST uploads do not apply a sidecar that exists for the stored file name", uploadKeys.every((k) => notApplied(k) && results[k].uploadMatchedASidecar), JSON.stringify(Object.fromEntries(uploadKeys.map((k) => [k, results[k]]))), ["GDEV-128", "ULT-093"]);
+    } finally {
+      await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
+      const left = removeScratch(host, "/Temp", files, leftover || []);
+      for (const n of [...new Set(uploads)]) ftpQuote(host, `DELE ${n.startsWith("/") ? n : `/Temp/${n}`}`);
+      ctx.check("cleanup", left.length === 0, `left: ${left.join(", ")}`);
+    }
+  },
+};

@@ -5,6 +5,8 @@
 //   P6 (UCI-051, UCI-052): LOAD_CONFIG of an existing .cfg without a terminating $00 after an ECHO of 600 'A' (5 times),
 //      and with $00 (5 times). The file sets an item to the value it already has, so nothing is effectuated.
 //   P11 (UCI-204, UCI-206): SoftwareIEC OPEN "$" on channel 2, CHKIN, CLOSE: status bytes of OPEN and CHKIN.
+//   P12 (UCI-195, ULT-041): LOAD_CONFIG of a file with one valid and one invalid line: status 89, the log line, and the
+//      valid line's value over REST. P13 (UCI-197): LOAD_CONFIG of a missing file: 88. P14 (UCI-209): SoftwareIEC CHKIN of channel 15.
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { SCRATCH_DIR, ftp, makeScratch, removeScratch } from "../ftp.mjs";
 import { UCI_ABORT_DONE, UCI_RECOVER, UCI_ROUTINE, UCI_ZP, ascii, commandBytes, parseSlot, uciProgram } from "../uci-asm.mjs";
@@ -163,7 +165,7 @@ p3end:`;
 
 export default {
   // UCI-054b is checked by uci-basics. UCI-206 (CHKIN block sizes and status bytes) is recorded in p11 but not checked.
-  assertions: ["A:UCI-032", "A:UCI-054", "A:UCI-054c", "A:UCI-051", "A:UCI-052", "A:UCI-204"],
+  assertions: ["A:UCI-032", "A:UCI-054", "A:UCI-054c", "A:UCI-051", "A:UCI-052", "A:UCI-204", "A:UCI-195", "A:UCI-197", "A:UCI-209", "A:ULT-041"],
   // u2: UCI-032, UCI-052 and UCI-054c name the C64U (and U64); P2 is recorded, P3 needs a directory of the U2 with more
   // than 100 entries (none on the bench U2, so UCI-054 is not checked there), P6 checks UCI-051, P11 UCI-204.
   targets: ["u64", "c64u", "u2"],
@@ -256,5 +258,50 @@ export default {
     ctx.observe("p11", r11);
     ctx.expect("p11", "UCI-204: OPEN has no status bytes; UCI-206: CHKIN first block 32 bytes, no status bytes, then $00 at the end of the continuation");
     ctx.check("SoftwareIEC OPEN returns no status bytes", r11[0].statCount === 0 && !r11[0].timeout, JSON.stringify(r11[0]), "UCI-204");
+
+    // P12-P14: UCI-195, ULT-041, UCI-197 and UCI-209 are stated for the U64.
+    if (ctx.target !== "u64") {
+      ctx.notApplicable(["UCI-195", "UCI-197", "UCI-209", "ULT-041"], "stated for the U64 only");
+      return;
+    }
+    // P12 and P13: one LOAD_CONFIG with a valid line (Vol Drive 1) and an invalid line (Vol Drive 2, line 3), one of a missing file.
+    const itemCat = "Audio Mixer";
+    const wanted = "-6 dB";
+    await ctx.configSet(itemCat, "Vol Drive 1", "-13 dB");
+    const left12 = makeScratch(host, "/Temp");
+    ctx.check("scratch folder (P12)", left12, "cannot create /Temp scratch folder");
+    const bad = `bad${RUN}.cfg`;
+    const badLocal = path.join(ctx.workDir, bad);
+    fs.writeFileSync(badLocal, `[${itemCat}]\r\nVol Drive 1=${wanted}\r\nVol Drive 2=BOGUS\r\n`);
+    try {
+      ftp(host, ["-T", badLocal, `ftp://${host}/Temp/${SCRATCH_DIR}/${bad}`]);
+      const lc = (name) => [0x04, 0x50, ...ascii(`/Temp/${SCRATCH_DIR}/${name}`), 0];
+      const c12 = [lc(bad), lc(`missing${RUN}.cfg`)];
+      await ctx.runPrg(uciProgram(c12, { stub: BASIC_STUB }));
+      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2000, timeoutMs: 30000 });
+      const m12 = await ctx.readmem(0xc000, c12.length * 128);
+      const [withError, missing] = c12.map((_, k) => parseSlot(m12.subarray(k * 128, k * 128 + 128)));
+      const vol1 = await ctx.configGet(itemCat, "Vol Drive 1");
+      ctx.observe("p12", { withError: { status: withError.status, resp: withError.resp }, missing: { status: missing.status, resp: missing.resp }, vol1 });
+      ctx.expect("p12", "UCI-195: 89,CONFIG FILE HAD ERRORS, reply \"Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2\", REST shows the valid line; UCI-197: 88,CANNOT OPEN CONFIG FILE");
+      ctx.check("LOAD_CONFIG with an invalid line: status 89 and the log line", withError.status.startsWith("89") && withError.resp.includes("Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2"), JSON.stringify(withError), ["UCI-195", "ULT-041"]);
+      ctx.check("REST shows the value of the valid line", vol1 === wanted, `Vol Drive 1 = ${vol1}`, ["UCI-195", "ULT-041"]);
+      ctx.check("LOAD_CONFIG of a missing file: 88,CANNOT OPEN CONFIG FILE", missing.status.startsWith("88,CANNOT OPEN CONFIG FILE"), JSON.stringify(missing), "UCI-197");
+    } finally {
+      const left = removeScratch(host, "/Temp", [bad], left12 || []);
+      ctx.check("cleanup (P12)", left.length === 0, `left: ${left.join(", ")}`);
+      fs.rmSync(badLocal, { force: true });
+    }
+
+    // P14: SoftwareIEC command channel 15: CHKOUT of "UI" (sec $6F, the DOS reset command), then CHKIN of channel 15. Without a
+    // command channel 15 reads "00, OK,00,00" (probe 2026-12-10), so the message of UCI-209 needs the UI command.
+    const c14 = [[0x05, 0x16, 0x6f, 0x00, 0x55, 0x49], [0x05, 0x15, 0x0f, 0x00]];
+    await ctx.runPrg(uciProgram(c14, { stub: BASIC_STUB }));
+    await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2000, timeoutMs: 30000 });
+    const m14 = await ctx.readmem(0xc000, 2 * 128);
+    const r14 = ["chkout UI", "chkin 15"].map((n, k) => { const x = parseSlot(m14.subarray(k * 128, k * 128 + 128)); return { cmd: n, statCount: x.statCount, status: x.status, respCount: x.respCount, blocks: x.blocks, resp: x.resp, timeout: x.timeout }; });
+    ctx.observe("p14", r14);
+    ctx.expect("p14", "UCI-209: CHKIN 15 after UI returns 73,U64HD ULTIMATE DOS V2.0,00,00 + CR, 33 bytes in 2 exchanges");
+    ctx.check("CHKIN of channel 15 returns the DOS message in two exchanges", r14[1].resp === "73,U64HD ULTIMATE DOS V2.0,00,00\r" && r14[1].respCount === 33 && r14[1].blocks === 2, JSON.stringify(r14[1]), "UCI-209");
   },
 };

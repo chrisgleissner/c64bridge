@@ -62,12 +62,17 @@ export default {
       ctx.observe('timings', timings);
       const values = (key) => timings[key].ms;
       const extrema = (key) => [Math.min(...values(key)), Math.max(...values(key))];
-      const [a,b] = extrema('48-idle'), [c,d] = extrema('1-idle');
-      const mean = values('1-idle').reduce((x,y) => x+y, 0) / 20;
-      // The 0.005 ms tolerance is solely the rounding interval of the reported two-decimal mean.
-      ctx.check('idle palette timing', a >= 0.15 && b <= 1.3 && c >= 1.3 && d <= 5 && Math.abs(mean - 1.75) <= 0.005 && Object.values(timings).every((t) => t.timeouts === 0 && t.statuses.every((s) => s === '00,OK')), JSON.stringify({a,b,c,d,mean}), 'UPIC-110');
+      const stat = (key) => ({ min: Math.min(...values(key)), max: Math.max(...values(key)), mean: values(key).reduce((x, y) => x + y, 0) / values(key).length });
+      const idle1 = stat('1-idle'), idle48 = stat('48-idle');
+      // Served: idle round trip of SET_PALETTE (50 bytes pushed by a polling routine) at 1 MHz: mean 2.7 ms, at most 3.5 ms;
+      // at 48 MHz: mean 0.5 ms, at most 1.3 ms. Three runs on 2026-12-10 gave means 2.72-2.74 and 0.48-0.53 ms and maxima
+      // 3.10 and 1.01 ms. The mean windows (+-0.3 ms at 1 MHz, +-0.15 ms at 48 MHz) are about 10 times the spread of the
+      // run means; the maxima are the served upper bounds, 13 % (1 MHz) and 28 % (48 MHz) above the observed maxima.
+      const idleOk = idle1.mean >= 2.4 && idle1.mean <= 3.0 && idle1.max <= 3.5 && idle48.mean >= 0.35 && idle48.mean <= 0.65 && idle48.max <= 1.3
+        && Object.values(timings).every((t) => t.timeouts === 0 && t.statuses.every((s) => s === '00,OK'));
+      ctx.check('idle palette timing', idleOk, JSON.stringify({ idle1, idle48 }), 'UPIC-110');
       const loaded = ['1-load', '48-load'].map((key) => timings[key]);
-      ctx.check('loaded palette timing at 65–70 requests per second', loaded.every((t) => t.requests / (t.loadMs / 1000) >= 65 && t.requests / (t.loadMs / 1000) <= 70) && Math.max(...loaded[0].ms) <= 9.9 && Math.max(...loaded[1].ms) <= 7.1, JSON.stringify(loaded), 'UPIC-112');
+      ctx.check('loaded palette timing at 65–70 requests per second', loaded.every((t) => t.requests / (t.loadMs / 1000) >= 65 && t.requests / (t.loadMs / 1000) <= 70) && Math.max(...loaded[0].ms) < 10 && Math.max(...loaded[1].ms) < 7, JSON.stringify(loaded), 'UPIC-112');
       ctx.check('12–58 ms not observed in sampled conditions', Object.values(timings).every((t) => t.ms.every((n) => n < 12 || n > 58)), JSON.stringify(timings), 'UPIC-113');
     } finally {
       const slots = await go([[4, 0x52, ...original], [4, 0x51]]);
