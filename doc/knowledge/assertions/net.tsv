@@ -67,7 +67,7 @@ NET-091	physical	u64@ea0ec543	hil:knowledge/net-modem ; ledger:2026-12-10T16:02:
 NET-092	source	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:617	2026-12-03	text in the source; c64u inferred from the 1541U base, not measured
 NET-093	test	u2,u64,u64e2,c64u	src:1541U:software/io/acia/modem.cc:605-610 ; test:test/knowledge/netFacts.test.mjs	2026-12-03	the loop starts at i+2; also observed on U64; c64u inferred from the 1541U base, not measured
 NET-094	design	any		2026-12-03	recommendation
-NET-095	physical	u64@ea0ec543	hil:knowledge/net-modem ; ledger:2026-12-10T16:02:12.382Z	2026-12-10 u64 ea0ec543/1.50	With DE00/IRQ and ACIA interrupts disabled the C64 took 59.1 per second before and 58.7 per second after CONNECT; the earlier report of about 4,400 per second did not reproduce.
+NET-095	unverified	u64		2026-12-10	intermittent: seen once on 2026-11-30 (about 4,400 interrupts per second) and in 1 of 3 trials on u64 ea0ec543 on 2026-12-10 (60,977 interrupts counted), absent in the other trials, so no case can check it; recorded as an observation of hil:knowledge/net-modem
 NET-096	design	any		2026-12-03	recommendation
 NET-097	unverified	u64,u64e2,c64u		2026-12-03	NMI mappings
 NET-098	physical	u64@ea0ec543	hil:knowledge/net-modem ; ledger:2026-12-10T16:02:12.382Z	2026-12-10 u64 ea0ec543/1.50	Echo of a 25-character command: complete when the program reads while sending (one character per frame, or as fast as TDRE allows), 2 to 5 characters when it does not; CONNECT followed in every case.

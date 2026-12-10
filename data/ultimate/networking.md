@@ -186,7 +186,7 @@ From `software/io/acia/modem.cc:60-95,144-330,462-535,604-720` and `listener_soc
 - Pitfalls found on hardware (measured U64):
   - `ATD<ip>:<port>` without `T` or `P` dials the address without its first digit, because the parser skips one character after `D` (`modem.cc:605-610`). <!-- A:NET-093 -->
     Always write `ATDT` or `ATDP`. <!-- A:NET-094 -->
-  - With the mapping `DE00/IRQ` and the ACIA interrupts disabled in its command register, the C64 took about 60 interrupts per second, the same before and after `CONNECT`. <!-- A:NET-095 -->
+  - With the mapping `DE00/IRQ` the C64 can take an interrupt continuously after `CONNECT`, although the program disabled the ACIA interrupts in its command register (about 4,400 per second, 2026-11-30; on 2026-12-10 in 1 of 3 trials, otherwise 60 per second); not verified as a rule. <!-- A:NET-095 -->
     A polling program must run with `SEI`, or acknowledge the ACIA in its handler. <!-- A:NET-096 -->
     With an `/NMI` mapping `SEI` does not mask the interrupt, so use a handler that reads the status register (not verified on hardware for the NMI mappings). <!-- A:NET-097 -->
   - A program that reads the modem while it sends receives the whole local echo of a command; one that does not read while sending sees only its last few characters (at most 8 of 25), and the command still runs. <!-- A:NET-098 -->
