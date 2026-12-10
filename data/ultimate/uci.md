@@ -298,7 +298,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 | 16 | CHKOUT | `<sec> <unused> <data>` | sends `<data>` to the channel; with `sec` = `$Fx` the data is a file name to open, with `$Ex` the channel is closed; status `00,OK` | <!-- A:UCI-207 -->
 | 20-23 | ADD_PARTITION / DEL_PARTITION / GET_FATNAME / GET_IECNAME | | partition and name mapping (not for games) | <!-- A:UCI-208 -->
 
-U64 (3.15a, build ea0ec543): after the command `UI` (CHKOUT with `sec` `$6F`), CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00` and CR, 33 bytes in two exchanges; without a command it returns `00, OK,00,00`. <!-- A:UCI-209 -->
+U64 (3.15a, build ea0ec543): after the command `UI` (CHKOUT with `sec` `$6F`), CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00` and CR, 33 bytes in two exchanges; before any command it returned `00, OK,00,00`. <!-- A:UCI-209 -->
 Binary status: `00` OK, `01` not found, `02` save error, `03` no input channel, `04` unknown command, `05` IEC drive not available, `06` invalid params, `07` invalid name, `08` invalid partition, `09` invalid dir, `80` verify error. <!-- A:UCI-210 -->
 The firmware stops the C64 during the copy, writes into the flat RAM view (RAM under I/O and ROM), and stops at 64 KB. <!-- A:UCI-211 -->
 - `IEC Drive` (store `SoftIEC Drive Settings`, since 2026-09-23, master only): `UCI Only` (default), `Enabled` or `Disabled`; `Disabled` makes every command of this target answer `05`. Fall back to DOS OPEN/READ/CLOSE. <!-- A:UCI-212 -->

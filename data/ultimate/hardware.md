@@ -154,7 +154,7 @@ A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
 An ACIA counts as "at `$DF00`" or "at `$DE00`" only when its mapping is exactly that base; an ACIA at `$DF80` stays on. <!-- A:ULT-077 -->
 "Forced on" applies even when `Command Interface` is `Disabled`. A CRT game uses the REU, sampler or ACIA only if its type leaves them on. <!-- A:ULT-078 -->
 - The ACIA's Turbo232 register sets the modem baud rate, not the CPU speed. <!-- A:ULT-079 -->
-- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING and CONNECT (U64 3.15a, build ea0ec543). See c64://ultimate/networking. <!-- A:ULT-080 -->
+- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING, and CONNECT after `ATA` (U64 3.15a, build ea0ec543). See c64://ultimate/networking. <!-- A:ULT-080 -->
 - Real-time clock: UCI DOS `GET_TIME`; there are no memory-mapped RTC registers. <!-- A:ULT-081 -->
 
 ## Ultimate Audio sampler (`$DF20-$DFFF`)

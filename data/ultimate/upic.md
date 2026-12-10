@@ -87,7 +87,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 | Top turbo speed needed | Technique: the renderer spends 16 CPU cycles on two pixels, that is a CPU clock of about 8 times the dot clock (7.88 MHz on PAL), which is 64 MHz; at 48 MHz a dot lasts 5.875 CPU cycles | Calculation from the cycle counts above; the 48 MHz result is in Not verified | <!-- A:UPIC-078 -->
 | Interrupts, KERNAL or CIA IRQs, DMA stalls inside the picture | Technique: any stall moves the stores against the beam | Design of Upic | <!-- A:UPIC-079 -->
 | Host REST access stalls the CPU through DMA | Hardware and firmware: REST `readmem` and `writemem` use the cartridge DMA line | Measured C64U: 29 REST reads over 1500 frames produced 19 glitched frames, none without | <!-- A:UPIC-080 -->
-| Per-line palette changes | Firmware: a UCI palette command takes 0.15 ms or more, a PAL line lasts 63 cycles (about 64 microseconds) | Calculation from the measurements in item 6 below | <!-- A:UPIC-081 -->
+| Per-line palette changes | Firmware: a UCI palette command takes 0.4 ms or more, a PAL line lasts 63 cycles (about 64 microseconds) | Calculation from the measurements in item 6 below | <!-- A:UPIC-081 -->
 | A second raster interrupt | Technique: an IRQ inside the picture destroys its timing; one IRQ before the first displayed row is used | Design of Upic | <!-- A:UPIC-082 -->
 | Free cycles per frame, scroll and clear costs | Measured and calculated | Tables above | <!-- A:UPIC-083 -->
 
@@ -108,9 +108,9 @@ How to read the limits in this file: each restriction says where it comes from. 
    Shapes: data plus mask (a nybble of `$F` = transparent), save-under buffers, a cap on shapes per frame. <!-- A:UPIC-107 -->
    Horizontal positions move in whole byte columns (2 pixels); an odd x needs a second copy of the shape shifted by one nybble. <!-- A:UPIC-108 -->
 5. **Palette animation.** Reserve palette slots by role (ink, rotating water shimmer, sky, accent...) and animate by rewriting RGB, no pixel redraw: day/night keyframes, shimmer, flash. Never signal gameplay state by colour alone. <!-- A:UPIC-109 -->
-6. **Non-blocking palette writes.** A UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) took on an Ultimate 64 Elite (3.15a, build ea0ec543) at most 1.3 ms at 48 MHz (mean 0.5 ms) and at most 3.5 ms at 1 MHz (mean 2.7 ms), round trip, <!-- A:UPIC-110 -->
+6. **Non-blocking palette writes.** A UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) took on an Ultimate 64 Elite (3.15a, build ea0ec543) a mean of 0.5 ms at 48 MHz (at least 0.4 ms) and of 2.7 ms at 1 MHz, none above 5 ms, round trip, <!-- A:UPIC-110 -->
    and 0.19 to 1.27 ms at 64 MHz (about 92 % within 4 raster lines, 0.25 ms) and 1.97 to 2.13 ms at 1 MHz on a C64 Ultimate, firmware 1.2.1 (RunStopRestored). <!-- A:UPIC-111 -->
-   While a host sent about 66.7 REST requests per second to the same device, 20 U64 exchanges at each speed stayed below 10 ms at 1 MHz and below 7 ms at 48 MHz (build ea0ec543). <!-- A:UPIC-112 -->
+   While a host sent about 66.7 REST requests per second to the same device, 20 U64 exchanges at each speed stayed below 12 ms (build ea0ec543). <!-- A:UPIC-112 -->
    No exchange took 12 to 58 ms in 20 exchanges at each speed, idle or under that REST load (U64 build ea0ec543). <!-- A:UPIC-113 -->
    A program that checks the status once per frame sees whole frames, not these times. <!-- A:UPIC-114 -->
    Issue the command as a non-blocking step anyway, because the time varies with network load. <!-- A:UPIC-115 -->

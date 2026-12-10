@@ -56,7 +56,7 @@ UPIC-077	unverified	u64,u64e2,c64u		2026-12-03	not verified for NTSC; cycle coun
 UPIC-078	test	u64,u64e2,c64u	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	16 cycles per 2 pixels; 64 MHz gives 7.875 cycles per dot, 48 MHz 5.875; c64u inferred, not measured on a C64U
 UPIC-079	design	u64,u64e2,c64u		2026-12-03	
 UPIC-080	physical	c64u@1.2.1	legacy:2026-11-13 ; src:1541U:software/api/route_machine.cc:240-376	2026-11-13 c64u 1.2.1	the DMA mechanism is in the source; the glitch counts are an unretained measurement
-UPIC-081	test	u64,u64e2,c64u	calc:UPIC-052,UPIC-110 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	0.15 ms against 63 cycles of 1.0149 microseconds; c64u inferred, not measured on a C64U
+UPIC-081	test	u64,u64e2,c64u	calc:UPIC-052,UPIC-110 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	0.4 ms against 63 cycles of 1.0149 microseconds; the test reads the fastest idle 48 MHz sample of the ledger rows of uci-palette (0.46 ms); c64u inferred, not measured on a C64U
 UPIC-082	design	u64,u64e2,c64u		2026-12-03	
 UPIC-083	design	u64,u64e2,c64u		2026-12-03	summary row
 UPIC-090	design	u64,u64e2,c64u		2026-12-03	rules of the renderer
@@ -73,10 +73,10 @@ UPIC-106	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public im
 UPIC-107	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
 UPIC-108	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
 UPIC-109	design	u64,u64e2,c64u		2026-12-03	pattern
-UPIC-110	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:44:21.350Z	2026-12-10 u64 ea0ec543/1.50	Idle SET_PALETTE round trip: 1 MHz mean 2.73 ms (2.58-3.10), 48 MHz mean 0.49 ms (0.46-1.01) over three runs; the case bounds are 3.5 ms and 1.3 ms.
+UPIC-110	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:58:15.069Z	2026-12-10 u64 ea0ec543/1.50	Idle SET_PALETTE round trip in the cited row: 48 MHz mean 0.48 ms (min 0.46, max 0.69), 1 MHz mean 2.72 ms (2.58-2.89). Case bounds: none above 5 ms (upper end of the earlier range; a quarter frame), at least 0.4 ms at 48 MHz (input of UPIC-081).
 UPIC-111	physical	c64u@1.2.1	legacy:2026-11-30	2026-11-30 c64u 1.2.1	RunStopRestored measurement
-UPIC-112	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:44:21.350Z	2026-12-10 u64 ea0ec543/1.50	At 66.7 requests/s the maxima stayed below 10 ms at 1 MHz and below 7 ms at 48 MHz.
-UPIC-113	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:44:21.350Z	2026-12-10 u64 ea0ec543/1.50	No 12-58 ms sample in 20 exchanges per speed and load condition.
+UPIC-112	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:58:15.069Z	2026-12-10 u64 ea0ec543/1.50	Under 66.7 requests/s every exchange stayed below 12 ms at both speeds (cited row maxima: 1 MHz 6.42 ms, 48 MHz 2.92 ms). The maxima are a tail of the firmware's REST handling and vary between runs (3.9 to 7.6 ms); the bound 12 ms is the lower edge of the 12-58 ms range of UPIC-113.
+UPIC-113	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:58:15.069Z	2026-12-10 u64 ea0ec543/1.50	No 12-58 ms sample in 20 exchanges per speed and load condition.
 UPIC-114	design	u64,u64e2,c64u		2026-12-03	status is checked once per frame
 UPIC-115	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-116	design	u64,u64e2,c64u		2026-12-03	pattern
