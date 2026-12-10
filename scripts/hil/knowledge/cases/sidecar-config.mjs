@@ -11,7 +11,9 @@
 // sidecars of this case are deleted at the end.
 import fs from "node:fs";
 import path from "node:path";
-import { HOSTS } from "../device.mjs";
+import { BASIC_STUB, HOSTS } from "../device.mjs";
+import { readItem } from "../config-item.mjs";
+import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
 import { SCRATCH_DIR, ftp, ftpList, ftpQuote, makeScratch, removeScratch } from "../ftp.mjs";
 
 const CAT = "Audio Mixer", ITEM = "Vol Drive 1";
@@ -55,8 +57,8 @@ export function uploadNames(listing) {
 }
 
 export default {
-  assertions: ["A:GDEV-128", "A:ULT-093"],
-  targets: ["u64"],
+  assertions: ["A:GDEV-128", "A:ULT-093", "A:GDEV-130", "A:ULT-044"],
+  targets: ["u64", "c64u"],
   description: "Sidecar .cfg: applied by REST run_prg/load_prg with file=, not by run_crt, drive mount or the POST uploads",
   timeoutMs: 240000,
   async run(ctx) {
@@ -159,6 +161,53 @@ export default {
       // under a name for which a sidecar was placed (the folder listing gives the name).
       ctx.check("a POST upload applies no sidecar named like the stored file; run_crt applies none at all", uploadKeys.every((k) => notApplied(k) && results[k].uploadMatchedASidecar), JSON.stringify(Object.fromEntries(uploadKeys.map((k) => [k, results[k]]))), ["GDEV-128", "ULT-093"]);
       ctx.check("a POST upload of a PRG applies only the sidecar named like the stored file without its last character", ["POST run_prg (derived name)", "POST load_prg (derived name)"].every((k) => applied(k) && results[k].uploadMatchedASidecar), JSON.stringify(["POST run_prg (derived name)", "POST load_prg (derived name)"].map((k) => results[k])), ["GDEV-128", "ULT-093"]);
+      if (ctx.target === "c64u") {
+        // GDEV-130 and ULT-044 (C64 Ultimate): the .cfg of the sidecar path and of UCI LOAD_CONFIG. `Badline Timing` is the
+        // item the files change besides `Turbo Control`; it has two values without leading blanks.
+        const TURBO = "U64 Specific Settings";
+        await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
+        const turbo = await readItem(ctx, TURBO, "Turbo Control");
+        const badline = await readItem(ctx, TURBO, "Badline Timing");
+        ctx.observe("turboControlValues", turbo.values);
+        ctx.check("Turbo Control lists Off, Manual, C64U Turbo Registers, TurboEnable Bit", JSON.stringify(turbo.values) === JSON.stringify(["Off", "Manual", "C64U Turbo Registers", "TurboEnable Bit"]), JSON.stringify(turbo.values), "GDEV-130");
+        const wrong = await ctx.rest("GET", "/v1/configs/C64U%20Specific%20Settings/Turbo%20Control");
+        ctx.check("GET /v1/configs/C64U Specific Settings/Turbo Control answers 404", wrong.status === 404, `HTTP ${wrong.status}`, "GDEV-130");
+        const initial = await ctx.configGet(TURBO, "Badline Timing");
+        const other = badline.values?.find((v) => v !== initial);
+        ctx.check("Badline Timing has a second value", Boolean(other), JSON.stringify(badline.values));
+        const dirq = (n) => encodeURIComponent(`${dir}/${n}`);
+        put("tc.prg", prg); files.push("tc.prg");
+        put("tc.cfg", `[${TURBO}]\r\nTurbo Control=U64 Turbo Registers\r\nTurbo Control=C64U Turbo Registers\r\nBadline Timing=${other}\r\n`); files.push("tc.cfg");
+        put("tw.cfg", `[${TURBO}]\r\nTurbo Control=U64 Turbo Registers\r\nBadline Timing=${other}\r\n`); files.push("tw.cfg");
+        put("al.prg", prg); files.push("al.prg");
+        put("al.cfg", `[C64U Specific Settings]\r\nBadline Timing=${other}\r\n`); files.push("al.cfg");
+        const reset = async () => { await ctx.configSet(TURBO, "Turbo Control", "Off"); await ctx.configSet(TURBO, "Badline Timing", initial); };
+        const state = async () => ({ turbo: await ctx.configGet(TURBO, "Turbo Control"), badline: await ctx.configGet(TURBO, "Badline Timing") });
+        const loadConfig = async (name) => {
+          await ctx.runPrg(uciProgram([[0x04, 0x50, ...ascii(`${dir}/${name}`), 0]], { stub: BASIC_STUB }));
+          await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
+          return parseSlot(await ctx.readmem(0xc000, 128)).status;
+        };
+        await reset();
+        const r1 = await ctx.rest("PUT", `/v1/runners:run_prg?file=${dirq("tc.prg")}`);
+        await ctx.sleep(3000);
+        const sidecar = { http: r1.status, ...(await state()) };
+        await reset();
+        const lc = await loadConfig("tc.cfg");
+        const loaded = { status: lc, ...(await state()) };
+        await reset();
+        const wrongOnly = { status: await loadConfig("tw.cfg"), ...(await state()) };
+        await reset();
+        const r2 = await ctx.rest("PUT", `/v1/runners:run_prg?file=${dirq("al.prg")}`);
+        await ctx.sleep(3000);
+        const aliasSidecar = { http: r2.status, ...(await state()) };
+        await reset();
+        const aliasLoad = { status: await loadConfig("al.cfg"), ...(await state()) };
+        ctx.observe("c64uCfg", { initial, other, sidecar, loaded, wrongOnly, aliasSidecar, aliasLoad });
+        ctx.check("sidecar with two Turbo Control lines: the wrong label is skipped, the valid line and the rest of the store apply", sidecar.turbo === "C64U Turbo Registers" && sidecar.badline === other, JSON.stringify(sidecar), "GDEV-130");
+        ctx.check("LOAD_CONFIG answers 89 (CONFIG FILE HAD ERRORS) for a Turbo Control line with the other product's label: that line is not applied, the valid lines of the file are", wrongOnly.status.startsWith("89") && wrongOnly.turbo === "Off" && wrongOnly.badline === other && loaded.status.startsWith("89") && loaded.turbo === "C64U Turbo Registers" && loaded.badline === other, JSON.stringify({ wrongOnly, loaded }), "GDEV-130");
+        ctx.check("[C64U Specific Settings] is accepted as the store name by the sidecar path and by LOAD_CONFIG", aliasSidecar.badline === other && aliasLoad.status === "00,OK" && aliasLoad.badline === other, JSON.stringify({ aliasSidecar, aliasLoad }), "ULT-044");
+      } else ctx.notApplicable(["GDEV-130", "ULT-044"], "measured on the C64 Ultimate");
     } finally {
       // Stop the loop of sc.prg, then remove every seeded sidecar and every upload this run created.
       await ctx.reset().catch(() => {});

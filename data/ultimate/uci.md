@@ -167,7 +167,7 @@ The status is `00,OK`, so the program cannot see the error. Measured on a U64 (3
 | 512, then 100 in a second command | 509 | offsets 0-511 (the first command covers sector 0) | <!-- A:UCI-113 -->
 | 100, then 512 in a second command | 0 | the second write starts at offset 100, so it covers no whole aligned sector | <!-- A:UCI-114 -->
 
-The wrong content was the same in every file (on the U64 it starts `3a e8 3e 10 17 00 80 80`) and is not the data sent. Measured U64 3.15a-reported, and by RunStopRestored on C64U 1.2.1 (command sizes 512, 516 and 895 bytes) and 1.1.0. <!-- A:UCI-115 -->
+The wrong content was the same in every file and is not the data sent. It starts `3a e8 3e 10 17 00 80 80` on the U64 (reported, issue 238) and `13 05 09 00 83 a7 07 07` on the C64U 1.2.1 (build 31687dbd, 2026-12-10; data sizes 512, 600 and 891). <!-- A:UCI-115 -->
 Measured again on USB with one `WRITE_DATA` of 600 bytes: bytes 0-511 of the file were wrong (508 of 512 on C64U 1.2.1, 509 on U64 `ea0ec543`) and bytes 512-599 correct; two writes of 508 bytes were correct on both. <!-- A:UCI-115b -->
 The RAM disk `/Temp` is not affected (100 to 891 data bytes were all correct; a 600-byte write was correct on both devices): its block device (`BlockDevice_Ram::write`) copies the sector with `memcpy`, which the CPU can read from the command interface buffer. <!-- A:UCI-116 -->
 SD cards should not be affected either: `sdio_write_block` sends each sector to the SPI data register in a CPU loop, without DMA. This follows from the source; no SD card was available to measure it (none was fitted in either device). <!-- A:UCI-117 -->
@@ -212,8 +212,8 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   Request at most 512 bytes so that older firmware answers in one block. <!-- A:UCI-146 -->
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
 - OPEN_TCP blocks until the connection is made or fails; open sockets before the game loop, behind a status screen. <!-- A:UCI-148 -->
-  Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`, measured by RunStopRestored). <!-- A:UCI-149 -->
-  C64U 1.2.1 (RunStopRestored, issue 239) accepts both (the U64 (3.15a-reported) was reported to as well; not verified): OPEN_TCP to the device's own IP or `127.x`, port 80 (`127.0.0.1` and `localhost` were tried), returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting). <!-- A:UCI-150 -->
+  Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`; RunStopRestored, issue 239, not verified: no 1.1.0 device). <!-- A:UCI-149 -->
+  C64U 1.2.1 (build 31687dbd, 2026-12-10) accepts both: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting `220`). After the HTTP response CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released); on port 21 it answers `00,OK`. <!-- A:UCI-150 -->
   The next READ_SOCKET answers `01,CONNECTION CLOSED BY HOST` and CLOSE_SOCKET then answers `12,ERROR ON CLOSE: 9`, because the handle is already released (U64 build `ea0ec543`). <!-- A:UCI-151 -->
   The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (about 54 ms median, 53 to 63 ms, on the U64 build `ea0ec543`). <!-- A:UCI-152 -->
   The public source builds lwIP with `LWIP_NETIF_LOOPBACK` set, which loops a packet addressed to the interface's own IP back into the stack. <!-- A:UCI-153 -->
@@ -267,7 +267,7 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only, `#ifdef U64` in `control_target.cc:254-305`; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-A palette command takes 0.19 to 1.27 ms at 64 MHz (about 92 % within 0.25 ms) and, at 1 MHz, 1.97 to 2.13 ms for SET_PALETTE (including sending the 50 bytes) and 3.75 to 4.36 ms for GET_PALETTE on C64U 1.2.1 (RunStopRestored, issue 243); the U64 (3.15a-reported) figures, 0.15 to 1.3 ms at 48 MHz and 1.3 to 5.0 ms at 1 MHz, up to about 10 ms while a host sends 65 to 70 REST requests per second, are a maintainer report (not verified). <!-- A:UCI-186 -->
+On an idle C64U 1.2.1 (build 31687dbd, 2026-12-10) a palette command takes a mean of 0.37 ms (SET_PALETTE, including sending the 50 bytes) and 0.29 ms (GET_PALETTE) at 64 MHz, and 2.54 and 5.3 ms at 1 MHz; not measured under REST load. U64 (3.15a-reported) under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64 figures: c64://ultimate/upic. <!-- A:UCI-186 -->
 The command is blocking, so a program still issues it as a non-blocking step (push the command, check the status once per frame, one command in flight) or under a fade, and never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 
