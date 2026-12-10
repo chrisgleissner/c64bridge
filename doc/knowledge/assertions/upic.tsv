@@ -31,7 +31,7 @@ UPIC-051	design	u64,u64e2,c64u		2026-12-03	renderer detail from the implementati
 UPIC-052	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	63 x 63 = 3969; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
 UPIC-053	test	any	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	8 dots per phi2 (VIC-AUG); 63 / 8 = 7.875; 2 pixels = 15.75; any inferred from the VIC-II dot clock (VIC-AUG) and the measured top speed, not measured
 UPIC-054	test	u64@3.15a-reported	test:test/knowledge/reuTiming.test.mjs	2026-12-03	47 x 63 = 2961; ratio 0.746
-UPIC-055	physical	u64@3.15a-reported	legacy:2026-11-20	2026-11-20 u64 3.15a-reported	no retained raw data
+UPIC-055	unverified	u64@3.15a-reported		2026-12-10	not verified here: the mandelbrot-upic repository's end-to-end test (video stream against golden images, README v1.2.0) is outside this repository; earlier observation 2026-11-20 had no retained data
 UPIC-056	unverified	u64@3.15a		2026-12-03	see Not verified in the document
 UPIC-057	design	u64,u64e2,c64u		2026-12-03	renderer rule from the implementations
 UPIC-058	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	frame ticks and cycles per tick from data/ultimate/bench/results/c64u-2026-11-13.json; 83.5 % is 1 - 204,800 / frame
@@ -73,10 +73,10 @@ UPIC-106	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public im
 UPIC-107	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
 UPIC-108	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
 UPIC-109	design	u64,u64e2,c64u		2026-12-03	pattern
-UPIC-110	physical	u64@3.15a-reported	legacy:2026-11-30	2026-11-30 u64 3.15a-reported	
+UPIC-110	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:44:21.350Z	2026-12-10 u64 ea0ec543/1.50	Idle SET_PALETTE round trip: 1 MHz mean 2.73 ms (2.58-3.10), 48 MHz mean 0.49 ms (0.46-1.01) over three runs; the case bounds are 3.5 ms and 1.3 ms.
 UPIC-111	physical	c64u@1.2.1	legacy:2026-11-30	2026-11-30 c64u 1.2.1	RunStopRestored measurement
-UPIC-112	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-05T16:11:18.619Z	2026-12-05 u64 ea0ec543/1.50	At 66.7 requests/s maxima were 7.08 ms at 1 MHz and 4.00 ms at 48 MHz.
-UPIC-113	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-05T16:11:18.619Z	2026-12-05 u64 ea0ec543/1.50	No 12–58 ms sample in 20 exchanges per speed and load condition.
+UPIC-112	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:44:21.350Z	2026-12-10 u64 ea0ec543/1.50	At 66.7 requests/s the maxima stayed below 10 ms at 1 MHz and below 7 ms at 48 MHz.
+UPIC-113	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:44:21.350Z	2026-12-10 u64 ea0ec543/1.50	No 12-58 ms sample in 20 exchanges per speed and load condition.
 UPIC-114	design	u64,u64e2,c64u		2026-12-03	status is checked once per frame
 UPIC-115	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-116	design	u64,u64e2,c64u		2026-12-03	pattern

@@ -155,16 +155,16 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 When one write covers a complete, 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
 On USB, `UsbScsi::write` calls `exec_command`, which reaches `UsbBase::bulk_out`; that function gives the pointer to a DMA engine that reads SDRAM, not the command interface RAM. The sector is then written from other memory. <!-- A:UCI-105 -->
 Parts of a write that fall inside a sector are copied by the CPU first and are correct. <!-- A:UCI-106 -->
-The status is `00,OK`, so the program cannot see the error. Measured on a U64 (firmware reported as 3.15a) on 2026-11-30 with a file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (2026-11-30, same method) covers 508, 512 and 891 data bytes only: 508 correct, 512 and 891 with bytes 0-511 wrong and the rest correct (no count of wrong bytes given). The table gives the U64 figures: <!-- A:UCI-107 -->
+The status is `00,OK`, so the program cannot see the error. Measured on a U64 (3.15a, build ea0ec543) with a file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (2026-11-30, same method) covers 508, 512 and 891 data bytes only: 508 correct, 512 and 891 with bytes 0-511 wrong and the rest correct (no count of wrong bytes given). The table gives the U64 figures; a wrong byte is one that differs from the data sent, and 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
 
 | Writes | Wrong bytes | Where |
 |---|---|---|
 | 100, 508 or 511 data bytes | 0 | - | <!-- A:UCI-108 -->
-| 512 data bytes (516-byte command) | 510 of 512 | offsets 0-511 | <!-- A:UCI-109 -->
-| 600 or 891 data bytes in one command | 510 | offsets 0-511; the rest is correct | <!-- A:UCI-110 -->
+| 512 data bytes (516-byte command) | 509 of 512 | offsets 0-511 | <!-- A:UCI-109 -->
+| 600 or 891 data bytes in one command | 509 | offsets 0-511; the rest is correct | <!-- A:UCI-110 -->
 | 300 + 300, or 508 + 508, in two commands | 0 | no write covers a whole sector | <!-- A:UCI-111 -->
 | 891 + 891 | 1,020 | the sectors at file offsets 0 and 1024 | <!-- A:UCI-112 -->
-| 512, then 100 in a second command | 510 | offsets 0-511 (the first command covers sector 0) | <!-- A:UCI-113 -->
+| 512, then 100 in a second command | 509 | offsets 0-511 (the first command covers sector 0) | <!-- A:UCI-113 -->
 | 100, then 512 in a second command | 0 | the second write starts at offset 100, so it covers no whole aligned sector | <!-- A:UCI-114 -->
 
 The wrong content was the same in every file (on the U64 it starts `3a e8 3e 10 17 00 80 80`) and is not the data sent. Measured U64 3.15a-reported, and by RunStopRestored on C64U 1.2.1 (command sizes 512, 516 and 895 bytes) and 1.1.0. <!-- A:UCI-115 -->
@@ -277,9 +277,9 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
   Stores: `[C64 and Cartridge Settings]` (`Command Interface`, REU items), `[U64 Specific Settings]` (`Turbo Control`, `CPU Speed`, `Badline Timing`, `System Mode`, `Palette Definition`), `[Audio Mixer]`, `[SID Addressing]`. A `.cfg` saved from the menu is a correct template. <!-- A:UCI-192 -->
 - Status `00,OK`: every line applied and the changed stores effectuated. An unknown `[store]` or item is skipped, logged and still gives `00`. <!-- A:UCI-193 -->
 - Status `89,CONFIG FILE HAD ERRORS` when any line has an invalid enum value, a non-number for a number item, no `=`, an empty item name, more than 319 characters, or stands outside a store section. Then no store is effectuated: the values of the valid lines are stored in RAM and take effect at the next apply of their store (a later successful LOAD_CONFIG or a menu change). <!-- A:UCI-194 -->
-  Measured U64: one invalid line returned `89` with reply `Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2`, and REST showed the valid line's new value. <!-- A:UCI-195 -->
+  U64 (3.15a, build ea0ec543): one invalid line returned `89` with reply `Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2`, and REST showed the valid line's new value. <!-- A:UCI-195 -->
   Fix the file and send it again. Turbo example: `CPU Speed=64` is invalid on a U64 / Elite MK1 and `CPU Speed=5` on an Elite II / C64U. <!-- A:UCI-196 -->
-- Status `88,CANNOT OPEN CONFIG FILE` when the file is missing (measured U64) or when the name is not terminated by `$00`. <!-- A:UCI-197 -->
+- Status `88,CANNOT OPEN CONFIG FILE` when the file is missing (U64 3.15a, build ea0ec543) or when the name is not terminated by `$00`. <!-- A:UCI-197 -->
 - Reply data = the parse log, at most 511 bytes. <!-- A:UCI-198 -->
 - The file-browser load and the `run_prg` sidecar `.cfg` apply the valid lines even when other lines fail (c64://gamedev/toolchain). <!-- A:UCI-199 -->
 - Changes stay in RAM: lost at power-off unless saved from the menu or with REST `configs:save_to_flash`. Example and SID use: c64://ultimate/multisid. <!-- A:REST-001 -->
@@ -298,7 +298,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 | 16 | CHKOUT | `<sec> <unused> <data>` | sends `<data>` to the channel; with `sec` = `$Fx` the data is a file name to open, with `$Ex` the channel is closed; status `00,OK` | <!-- A:UCI-207 -->
 | 20-23 | ADD_PARTITION / DEL_PARTITION / GET_FATNAME / GET_IECNAME | | partition and name mapping (not for games) | <!-- A:UCI-208 -->
 
-Measured U64: CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00`; the bytes arrive over several exchanges. <!-- A:UCI-209 -->
+U64 (3.15a, build ea0ec543): after the command `UI` (CHKOUT with `sec` `$6F`), CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00` and CR, 33 bytes in two exchanges; without a command it returns `00, OK,00,00`. <!-- A:UCI-209 -->
 Binary status: `00` OK, `01` not found, `02` save error, `03` no input channel, `04` unknown command, `05` IEC drive not available, `06` invalid params, `07` invalid name, `08` invalid partition, `09` invalid dir, `80` verify error. <!-- A:UCI-210 -->
 The firmware stops the C64 during the copy, writes into the flat RAM view (RAM under I/O and ROM), and stops at 64 KB. <!-- A:UCI-211 -->
 - `IEC Drive` (store `SoftIEC Drive Settings`, since 2026-09-23, master only): `UCI Only` (default), `Enabled` or `Disabled`; `Disabled` makes every command of this target answer `05`. Fall back to DOS OPEN/READ/CLOSE. <!-- A:UCI-212 -->
