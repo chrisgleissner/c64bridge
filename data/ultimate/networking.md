@@ -10,13 +10,13 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 
 | Path | Direction | Configured on | Latency | Throughput | Notes |
 |---|---|---|---|---|---|
-| UCI TCP client to a host | both | the host runs a server | 1-byte round trip 7.4 ms, 64 bytes 12.4 ms, 892 bytes 89.6 ms (measured U64) | limited by the C64 copy loop | works without any setting except `Command Interface` | <!-- A:NET-010 -->
-| UCI UDP client to a host | both, replies only from the opened address and port | the host | 7 to 11 ms for 1 to 64 bytes (measured U64) | as above | 6 of 240 datagrams from the U64 never reached the host in one run (2.5 %); cause not established | <!-- A:NET-011 -->
-| UCI HTTP target to a peer's REST | C64 reads or writes the peer | peer REST enabled | `readmem` 33.5 to 40.3 ms (measured U64, 2026-11-30); a `PUT writemem` figure of 240 ms with a C64U (not verified) | small | outside the frame loop | <!-- A:NET-012 -->
-| Port 64 from a C64 program | C64 writes the peer's RAM or REU | peer `Ultimate DMA Service` (default Enabled) | 1-byte frame costs the sender 1.37 to 1.41 ms | 23.3 to 23.6 KiB/s with 880-byte frames, both directions (measured U64; C64U not verified) | no network read needed on the receiving side | <!-- A:NET-013 -->
-| ACIA modem listener | host or peer connects in | `ACIA (6551) Mapping`, `Listening Port` | `RING` after 30 to 90 ms; 1-byte round trip 20 ms (default), 10 ms (tuned) (measured U64, host as peer) | 2.5 KiB/s default, 3.7 KiB/s tuned at 38400 baud | one connection at a time | <!-- A:NET-014 -->
-| ACIA modem dialer | C64 connects out | as above | `CONNECT` in 20 to 50 ms | as above | `ATDT host:port` | <!-- A:NET-015 -->
-| Host relay | both | a server both devices dial | 7 to 12 ms for small packets on a LAN | as the client sockets | the usual design for more than two players | <!-- A:NET-016 -->
+| UCI TCP client to a host | both | the host runs a server | round trip 3.1 ms (1 byte), 10.8 ms (64 bytes), 95 ms (892 bytes) (median of 20, measured U64 build `ea0ec543`, 2026-12-10) | limited by the C64 copy loop | works without any setting except `Command Interface` | <!-- A:NET-010 -->
+| UCI UDP client to a host | both, replies only from the opened address and port | the host | 3.0 ms (1 byte), 10.8 ms (64 bytes) (same build) | as above | delivery is not guaranteed (0 of 240 datagrams lost in one run) | <!-- A:NET-011 -->
+| UCI HTTP target to a peer's REST | C64 reads or writes the peer | peer REST enabled | `readmem` 29 ms median (27 to 36 ms over 21 calls; U64 build `ea0ec543` reading its own REST, 2026-12-10) | small | outside the frame loop | <!-- A:NET-012 -->
+| Port 64 from a C64 program | C64 writes the peer's RAM or REU | peer `Ultimate DMA Service` (default Enabled) | 1-byte frame costs the sender about 1.7 ms (7-byte WRITE_SOCKET to a host server, median of 20) | 892-byte writes: 21.6 KiB/s with a 40-cycle copy loop, 56 KiB/s with 14 cycles (measured U64 build `ea0ec543`) | no network read needed on the receiving side | <!-- A:NET-013 -->
+| ACIA modem listener | host or peer connects in | `ACIA (6551) Mapping`, `Listening Port` | call answered (`RING`, `ATA`, `CONNECT`) 30 ms after the host connects (21 ms tuned); 1-byte round trip 20 ms (default), 10 ms (tuned) (measured U64 build `ea0ec543`, host as peer, 2026-12-10) | 8 KiB echoed in 3 to 8 s (default), 2 to 4 s (tuned) | one connection at a time | <!-- A:NET-014 -->
+| ACIA modem dialer | C64 connects out | as above | `CONNECT` about 5.5 ms after the last command character | as above | `ATDT host:port` | <!-- A:NET-015 -->
+| Host relay | both | a server both devices dial | 3 to 11 ms per client for 1 to 64 bytes (U64 build `ea0ec543`); two devices through one relay not measured | as the client sockets | the usual design for more than two players | <!-- A:NET-016 -->
 
 ## UCI socket semantics and limits
 
@@ -25,14 +25,14 @@ Sources: public firmware GideonZ/1541ultimate at `8094c166` (2026-12-03; paths b
 - 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
   Close UDP sockets you no longer need: fewer than 16 can be UDP sockets, because each takes one lwIP UDP control block from a pool of 8 in 3.15a (12 in public master since 2026-12-04) that the firmware services also use. <!-- A:NET-155 -->
   Check the status of every open and close; a failed open is not packet loss. <!-- A:NET-156 -->
-  UDP sockets are connected: datagrams from any other address or port are dropped (0 of about 490 delivered, measured U64). <!-- A:UCI-159 -->
+  UDP sockets are connected: datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the host delivered, measured U64 build `ea0ec543`). <!-- A:UCI-159 -->
   Local UDP ports are allocated one after the other (62724, 62725, ... in eight successive opens, a TCP open in between did not take one) (measured on an Ultimate 64 Elite, build `ea0ec543`, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so with them two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
 - READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (measured 37.6 to 41.6 ms, TCP and UDP, on the C64 Ultimate 1.2.1 and the Ultimate 64 Elite build `ea0ec543`, 2026-12-03; master since 2026-12-03 answers at once; see "Waiting for socket data"). <!-- A:UCI-142b A:UCI-143 -->
   One command is in flight at a time, so a blocking READ in the frame loop costs two to three frames. <!-- A:NET-021 -->
   Either push the READ and poll the status register once per frame, or read only after data is expected. <!-- A:UCI-144 -->
   A READ returns at most 1472 bytes; request at most 512 for older firmware (see c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
-- Each command costs about 1.1 to 1.2 ms before any data moves; the rest is the C64's own copy loop through `$DF1D/$DF1E`. <!-- A:NET-022 -->
-  For 892-byte writes a loop of 40 cycles per byte gave 23.9 KiB/s (36.4 ms) and a loop of 14 cycles per byte gave 57.1 KiB/s (15.3 ms); IDENTIFY took 2.1 ms (measured U64). <!-- A:NET-023 -->
+- A small command costs about 1.7 ms before any data moves (a 7-byte WRITE_SOCKET; an IDENTIFY exchange with its response copy 4.0 ms); the rest is the C64's own copy loop through `$DF1D/$DF1E`. <!-- A:NET-022 -->
+  For 892-byte writes a loop of 40 cycles per byte gave 21.6 KiB/s (40.3 ms) and a loop of 14 cycles per byte gave 56.4 KiB/s (15.5 ms); IDENTIFY took 4.0 ms (medians of 20, measured U64 build `ea0ec543`, 2026-12-10). <!-- A:NET-023 -->
 - A command holds at most 895 bytes. <!-- A:UCI-047 -->
   WRITE_SOCKET `03 11 <h>` leaves 892 payload bytes. A longer command is cut to 895 bytes without an error. <!-- A:UCI-048 -->
 - OPEN_TCP to an address that does not answer blocks for about 18 s (see c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
@@ -153,7 +153,7 @@ Other commands exist in the source; they are not meant for programs and are not 
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next (`socket_dma.cc:468-565`). <!-- A:NET-060 -->
   A second client's write appeared only after the first connection went idle (measured on a C64 Ultimate 1.2.1 on 2026-12-03). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
-  The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64). <!-- A:NET-063 -->
+  The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host (measured U64 build `ea0ec543`, 2026-12-10). <!-- A:NET-063 -->
   Master since commit `bb4d0eddc` (2026-11-06) keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers (`socket_dma.cc:363-396,493`, `socket_keepalive.h`). No release contains that commit yet. <!-- A:NET-064 -->
   On such a build one idle client therefore blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. Measured on the U2+L test build `bc1e47f8`, which contains the commit, 2026-12-04; not measured on a U64. <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
@@ -180,16 +180,16 @@ From `software/io/acia/modem.cc:60-95,144-330,462-535,604-720` and `listener_soc
   One connection at a time. <!-- A:NET-087 -->
 - Outbound: `ATDT host:port` (default port 80). <!-- A:NET-088 -->
   The baud rate selected on the ACIA limits only the C64 side of the link. <!-- A:NET-089 -->
-- Measured U64 with the host as peer: `RING` after 0.03 to 0.09 s; `CONNECT` within 0.04 s of `ATA`; 1-byte round trip 20.3 ms median (16.4 to 69.3) with default settings and 10.0 ms median (6.6 to 29.0) with `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled; 8 KiB echoed intact in 3.22 s (2.48 KiB/s each way) and in 2.18 s (3.67 KiB/s). <!-- A:NET-090 -->
-  Outbound `CONNECT` in 0.02 to 0.05 s; C64-timed ping-pong 23.0 and 28.7 ms (default), 14.2 ms (tuned), 0 of 100 lost. <!-- A:NET-091 -->
+- Measured U64 build `ea0ec543` with the host as peer (2026-12-10): a call is answered (`RING`, `ATA`, `CONNECT`) about 30 ms after the host connects, 21 ms tuned; in 2 of 20 calls the first `ATA` was ignored and the next `RING`, 3 s later, was answered. The 1-byte round trip is 20 ms (19.4 to 20.6) with default settings and 10 ms (9.2 to 10.8) with `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. 8 KiB come back intact in 3.3 to 7.5 s by default and 2.3 to 4.0 s tuned. <!-- A:NET-090 -->
+  Outbound `CONNECT` 5.1 to 6.3 ms after the command; C64-timed ping-pong medians 5 to 14 ms (default) and 5 to 8 ms (tuned), 0 of 100 lost in each of 8 runs. <!-- A:NET-091 -->
   `ATI` answers with the modem layer name and version `V1.1`. <!-- A:NET-092 -->
 - Pitfalls found on hardware (measured U64):
   - `ATD<ip>:<port>` without `T` or `P` dials the address without its first digit, because the parser skips one character after `D` (`modem.cc:605-610`). <!-- A:NET-093 -->
     Always write `ATDT` or `ATDP`. <!-- A:NET-094 -->
-  - With the mapping `DE00/IRQ` the C64 took an interrupt continuously after `CONNECT`, although the program had disabled the ACIA interrupts in its command register: the KERNAL interrupt handler ran about 4,400 times per second and the main loop stalled. <!-- A:NET-095 -->
+  - With the mapping `DE00/IRQ` and the ACIA interrupts disabled in its command register, the C64 took about 60 interrupts per second, the same before and after `CONNECT`. <!-- A:NET-095 -->
     A polling program must run with `SEI`, or acknowledge the ACIA in its handler. <!-- A:NET-096 -->
     With an `/NMI` mapping `SEI` does not mask the interrupt, so use a handler that reads the status register (not verified on hardware for the NMI mappings). <!-- A:NET-097 -->
-  - Command characters sent back to back lost the first 12 to 14 characters of the local echo, but the command itself ran. <!-- A:NET-098 -->
+  - A program that reads the modem while it sends receives the whole local echo of a command; one that does not read while sending sees only its last few characters (at most 8 of 25), and the command still runs. <!-- A:NET-098 -->
 - For games choose `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. <!-- A:NET-099 -->
   Restore the modem items after a test; a session that changed them must diff the configuration afterwards (c64://skills/system-control). <!-- A:NET-100 -->
 - Not verified on hardware: Turbo232 throughput, and a call between two Ultimates. <!-- A:NET-101 -->
@@ -200,17 +200,17 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 
 1. Agree on a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, remote input, remote state, and a sequence byte that the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection). The peer's `Ultimate DMA Service` must be enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
-3. Each frame, or at least every 0.5 s, send one WRITE_SOCKET with an `FF06` frame: `06 FF <len+2 lo> <len+2 hi> <addr lo> <addr hi> <data>`, payload at most 886 bytes. A short frame costs the sender about 1.4 ms.
+3. Each frame, or at least every 0.5 s, send one WRITE_SOCKET with an `FF06` frame: `06 FF <len+2 lo> <len+2 hi> <addr lo> <addr hi> <data>`, payload at most 886 bytes. A short frame costs the sender about 1.7 ms.
 4. Read the program's own mailbox from RAM; no network READ is needed. Compare the sequence byte before and after copying the block and discard a torn update.
 5. On `12,SEND ERROR` close the socket and open it again.
-6. For larger state on demand, use the HTTP target with `GET /v1/machine:readmem` (33 to 40 ms per call) outside the frame loop.
+6. For larger state on demand, use the HTTP target with `GET /v1/machine:readmem` (about 30 ms per call) outside the frame loop.
 
 ## Recipe: game through a relay (Raspberry Pi or PC)
 
 1. The relay listens on one TCP or UDP port; each Ultimate dials out through a UCI socket. A UDP relay must answer from the port the device sent to. <!-- A:NET-120 -->
 2. Expect 7 to 12 ms round trip on a LAN for small packets. Keep packets small: the copy loop costs 14 to 40 cycles per byte plus 1.1 ms per command. <!-- A:NET-121 -->
 3. Never block on READ in the frame loop (40 ms when empty on 3.15a); bound waits by time as in "Waiting for socket data". <!-- A:NET-122 -->
-4. On UDP, number the packets and resend inputs, since loss occurred (2.5 % in one run). On TCP nothing was lost, but a lost segment delays everything behind it. <!-- A:NET-123 -->
+4. On UDP, number the packets and resend inputs, since datagrams can be lost (none of 240 in one run on a quiet LAN, U64 build `ea0ec543`). On TCP nothing was lost, but a lost segment delays everything behind it. <!-- A:NET-123 -->
 5. Variant without C64 network code: the relay writes each client's state into the other device's RAM through port 64. <!-- A:NET-124 -->
 6. Public READMEs of existing games describe the common design as a lobby plus a relay of joystick input (see c64://gamedev/references, Ultimate releases survey, for links). <!-- A:NET-125 -->
 
