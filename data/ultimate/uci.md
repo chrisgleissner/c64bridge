@@ -215,14 +215,14 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`, measured by RunStopRestored). <!-- A:UCI-149 -->
   C64U 1.2.1 (RunStopRestored, issue 239) accepts both (the U64 (3.15a-reported) was reported to as well; not verified): OPEN_TCP to the device's own IP or `127.x`, port 80 (`127.0.0.1` and `localhost` were tried), returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting). <!-- A:UCI-150 -->
   The next READ_SOCKET answers `01,CONNECTION CLOSED BY HOST` and CLOSE_SOCKET then answers `12,ERROR ON CLOSE: 9`, because the handle is already released (U64 build `ea0ec543`). <!-- A:UCI-151 -->
-  The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (about 52 ms for the exchange on the U64 build `ea0ec543`). <!-- A:UCI-152 -->
+  The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (about 54 ms median, 53 to 63 ms, on the U64 build `ea0ec543`). <!-- A:UCI-152 -->
   The public source builds lwIP with `LWIP_NETIF_LOOPBACK` set, which loops a packet addressed to the interface's own IP back into the stack. <!-- A:UCI-153 -->
   Do not rely on this on older firmware. As a precaution (not tested), keep such a request away from REST calls that reset or power off the same machine. <!-- A:UCI-154 -->
-  Timing of the call (measured U64 build `ea0ec543`, CIA 2): `03 07 50 00 "192.0.2.1"` (TEST-NET-1, no host answers) returned `11,ERROR ON CONNECT: 113` after 18.1 to 18.4 s (3 runs). <!-- A:UCI-155 -->
-  `03 07 50 00 "h6-nohost.invalid"` returned `84,UNRESOLVED HOST` within 50 ms (8.8 to 13.5 ms in 5 runs with this LAN's resolver). <!-- A:UCI-156 -->
+  Timing of the call (measured U64 build `ea0ec543`, CIA 2): `03 07 50 00 "192.0.2.1"` (TEST-NET-1, no host answers) returned `11,ERROR ON CONNECT: 113` after 18.0 to 18.3 s (3 runs). <!-- A:UCI-155 -->
+  `03 07 50 00 "h6-nohost.invalid"` returned `84,UNRESOLVED HOST` within 50 ms (9 to 12 ms in 5 runs with this LAN's resolver). <!-- A:UCI-156 -->
 - 16 sockets (`NET_MAX_SOCKETS`), all closed at a C64 reset. <!-- A:UCI-157 -->
   UCI has no inbound listener: a UCI socket cannot accept a connection. <!-- A:UCI-158 -->
-  OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the host delivered; measured U64 build `ea0ec543`). <!-- A:UCI-159 -->
+  OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (after the datagram from the opened peer arrived, 0 of 100 datagrams from another port of the same host were delivered; other source addresses not tried; measured U64 build `ea0ec543`). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
   With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can send UDP to each other directly. <!-- A:UCI-248 -->
 - `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc` of pull request 1016), not in 3.15a, which answers `21,UNKNOWN COMMAND`; C64U 1.2.1 does not have it either. Not measured on a master build. <!-- A:UCI-247 -->

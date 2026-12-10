@@ -64,7 +64,7 @@ Game speed then depends on frames, not on CPU speed. Turbo only raises how much 
 - Measure each routine: set `$D020` to a colour on entry and restore it on exit; the height of the coloured border band is its cost in raster lines (63 cycles per PAL line, 65 per NTSC line). Capture the frame in VICE with `c64_graphics` `capture_frame`.
 
 ### MODERN budget
-- A UCI command costs about 1.7 ms of waiting plus the copy loop, and on some firmware a network READ on an empty socket blocks for tens of milliseconds: never read the network inside the frame loop, and bound waits by time (`c64://ultimate/networking`, "Waiting for socket data"). <!-- A:UCI-142b A:UCI-143 A:UCI-242 -->
+- A small UCI command (7-byte WRITE_SOCKET) costs about 1.7 ms of waiting plus the copy loop, and on some firmware a network READ on an empty socket blocks for tens of milliseconds: never read the network inside the frame loop, and bound waits by time (`c64://ultimate/networking`, "Waiting for socket data"). <!-- A:UCI-142b A:UCI-143 A:UCI-242 -->
 - Turbo raises the CPU clock. Measured on a PAL Ultimate 64 Elite (firmware 3.15a) at all 16 speed settings: a frame lasts 19,656 CIA timer ticks (63 x 312), within the few ticks of delay of the polling loop that times it, so the VIC-II raster and the CIA timers keep C64 timing; the SID oscillator keeps its 1 MHz rate at 48 MHz. The C64U's frame length at turbo was not measured. Settings and registers: `c64://ultimate/hardware`. <!-- A:GDEV-515 -->
 - CPU cycles per PAL frame, RAM-only loop (`Turbo Control` = `U64 Turbo Registers` on the Ultimate 64, `C64U Turbo Registers` on the C64 Ultimate; the program writes `$D031`; bench, measured). The 1 MHz row is the same on both devices. <!-- A:GDEV-516 -->
 
