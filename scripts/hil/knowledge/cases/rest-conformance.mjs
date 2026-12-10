@@ -497,7 +497,7 @@ export default {
     }
     // Build label as in doc/knowledge/sources.md "Firmware builds": the release version only for a released build,
     // otherwise the first 8 digits of git_commit_hash (a development build keeps the last release's version string).
-    const RELEASE_COMMITS = { "1.2.1": "3811a3e2", "3.15a": "dddd29b2" };
+    const RELEASE_COMMITS = { "1.2.1": "31687dbd", "3.15a": "dddd29b2" };
     const hash = String(ctx.info.git_commit_hash ?? "");
     const released = RELEASE_COMMITS[ctx.info.firmware_version];
     const fw = released && hash.startsWith(released) ? ctx.info.firmware_version : hash.slice(0, 8) || ctx.info.firmware_version;

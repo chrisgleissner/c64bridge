@@ -1,7 +1,7 @@
 {
   "description": "GET /v1/machine:menu_screen with the main Ultimate menu open, recorded by the HIL case scripts/hil/knowledge/cases/menu-screen.mjs",
   "files": {
-    "c64u-1.2.1-main-menu.bin": { "product": "C64 Ultimate", "firmware": "1.2.1", "git_commit_hash": "3811a3e2", "core": "1.50", "fpga": "126", "ledger": "2026-12-03T17:17:14Z", "selectedRow": 3, "selectedText": "DISK FILE BROWSER" },
+    "c64u-3811a3e2-main-menu.bin": { "product": "C64 Ultimate", "firmware": "1.2.1", "git_commit_hash": "3811a3e2", "core": "1.50", "fpga": "126", "ledger": "2026-12-03T17:17:14Z", "selectedRow": 3, "selectedText": "DISK FILE BROWSER" },
     "u64-ea0ec543-main-menu.bin": { "product": "Ultimate 64 Elite", "firmware": "3.15a", "git_commit_hash": "ea0ec5432", "core": "1.50", "fpga": "126", "ledger": "2026-12-03T17:17:43Z", "selectedRow": 2, "selectedText": "Temp    RAM Disk" },
     "u2-bc1e47f8-main-menu.bin": { "product": "Ultimate II+L", "firmware": "3.15a", "git_commit_hash": "bc1e47f85", "fpga": "126", "ledger": "2026-12-04T11:49:24.619Z", "selectedRow": null, "selectedText": "Flash   Flash Disk", "note": "no line has a background colour; the selected line is the only list line with foreground 1 (REST-135)" }
   }

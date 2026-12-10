@@ -1,5 +1,5 @@
 // The response lists of doc/c64u/c64-openapi.yaml against the statuses that devices returned for the recorded requests
-// (test/fixtures/knowledge/rest/c64u-1.2.1.json and u64-ea0ec543.json, recorded by the HIL case rest-conformance).
+// (test/fixtures/knowledge/rest/c64u-3811a3e2.json and u64-ea0ec543.json, recorded by the HIL case rest-conformance).
 // The fixtures are the oracle: a status that a device returned for a path of the file must be declared for that operation.
 // The file states that its response lists are not complete; this test covers only the recorded requests (review c7 finding 2).
 import test from "#test/runner";
@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { readJson, readRepo } from "../helpers/knowledgeDocs.mjs";
 
 const SPEC = YAML.parse(readRepo("doc/c64u/c64-openapi.yaml"));
-const FIXTURES = ["c64u-1.2.1", "u64-ea0ec543"].map((name) => ({ name, fx: readJson(`test/fixtures/knowledge/rest/${name}.json`) }));
+const FIXTURES = ["c64u-3811a3e2", "u64-ea0ec543"].map((name) => ({ name, fx: readJson(`test/fixtures/knowledge/rest/${name}.json`) }));
 
 /** OpenAPI paths as regular expressions; `{path}` may hold slashes, every other parameter is one segment. */
 function pathMatchers(spec) {

@@ -143,8 +143,25 @@ export const MOCK_FIRMWARE_PROFILES = {
       "LED Strip Settings": { "LedStrip Type": "APA102", "LedStrip Length": 24, "LedStrip Mode": "Fixed Color", "LedStrip Pattern": "SingleColor", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 8, "Fixed Color": "Royal Blue", "Color tint": "Pure" },
     },
   },
-  "c64u-1.2.1": {
+  // Build 3811a3e2: reports firmware 1.2.1 but is not the published release (doc/knowledge/sources.md); fixture c64u-3811a3e2.json.
+  "c64u-3811a3e2": {
     info: { product: "C64 Ultimate", firmware_version: "1.2.1", git_commit_hash: "3811a3e2", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
+    turboControlValues: ["Off", "Manual", "C64U Turbo Registers", "TurboEnable Bit"],
+    cpuSpeedValues: C64U_CPU_SPEEDS,
+    streamParameters: ["ip"],
+    // U64-II builds only (u64_config.cc): the C64U has it, the Ultimate 64 Elite (MK1) does not.
+    powerOnAfterPowerLoss: true,
+    // Recorded on C64U 1.2.1 (rest-conformance ledger row 2026-12-05T09:43:56.797Z): the item exists; the Ultimate 64 Elite has none.
+    wakeOnWifi: true,
+    // GET /v1/configs of the device before the HIL run of 2026-12-04T11:42:24Z (led-registers ledger row
+    // 2026-12-04T11:54:20.490Z: both categories 200). Current values, not defaults.
+    ledCategories: {
+      "LED Strip Settings": { "LedStrip Mode": "Fixed Color", "LedStrip Auto SID Mode": "Enabled", "LedStrip Pattern": "Serpentine", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 1, "Fixed Color": "Scarlet", "Color tint": "Pure" },
+      "Keyboard Lighting": { "LedStrip Mode": "Rainbow", "LedStrip Auto SID Mode": "Disabled", "LedStrip Pattern": "Left to Right", "LedStrip SID Select": "UltiSID1-A", "Strip Intensity": 2, "Fixed Color": "Orange", "Color tint": "Pure" },
+    },
+  },
+  "c64u-1.2.1": {
+    info: { product: "C64 Ultimate", firmware_version: "1.2.1", git_commit_hash: "31687dbd", fpga_version: "126", core_version: "1.50", hostname: "mockc64", unique_id: "000000", ethernet_mac: "02:00:00:00:00:00", wifi_mac: "02:00:00:00:00:01" },
     turboControlValues: ["Off", "Manual", "C64U Turbo Registers", "TurboEnable Bit"],
     cpuSpeedValues: C64U_CPU_SPEEDS,
     streamParameters: ["ip"],
@@ -471,7 +488,7 @@ export async function startMockC64Server(options = {}) {
   // The device answers machine:menu_screen with 2000 bytes (1000 characters, 1000 colours; REST-127). Serve the main
   // menu recorded on the device of that profile, so that menu decoding is exercised; keep the short placeholder only
   // when the fixture is not shipped.
-  const menuRecording = { "c64u-1.2.1": "c64u-1.2.1", "u2-3.15a": "u2-bc1e47f8" }[profileName] ?? "u64-ea0ec543";
+  const menuRecording = { "c64u-1.2.1": "c64u-3811a3e2", "c64u-3811a3e2": "c64u-3811a3e2", "u2-3.15a": "u2-bc1e47f8" }[profileName] ?? "u64-ea0ec543";
   const menuFixture = new URL(`../test/fixtures/knowledge/menu-screen/${menuRecording}-main-menu.bin`, import.meta.url);
   if (existsSync(menuFixture)) state.menuScreen = readFileSync(menuFixture);
   const itemMeta = configItemMeta(profile);

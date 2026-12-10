@@ -91,7 +91,7 @@ test("mock C64U rejects a memory read past $FFFF like the firmware", async (t) =
 
 // Oracle: the 2000-byte menus recorded on the devices (test/fixtures/knowledge/menu-screen, REST-127), read here from the
 // files and their manifest, not from the mock.
-for (const [profile, file] of [["c64u-1.2.1", "c64u-1.2.1-main-menu.bin"], ["u64-ea0ec543", "u64-ea0ec543-main-menu.bin"]]) {
+for (const [profile, file] of [["c64u-3811a3e2", "c64u-3811a3e2-main-menu.bin"], ["u64-ea0ec543", "u64-ea0ec543-main-menu.bin"]]) {
   test(`mock ${profile} serves the recorded 2000-byte menu screen while a menu is shown`, async (t) => {
     const dir = new URL("./fixtures/knowledge/menu-screen/", import.meta.url);
     const recorded = fs.readFileSync(new URL(file, dir));
