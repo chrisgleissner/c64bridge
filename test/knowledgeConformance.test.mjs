@@ -145,12 +145,12 @@ test("check: the real backlog is a subset of the physical rows of f0904457 witho
   assert.equal(ctx.physicalBaseline.error, undefined);
   assert.equal(ctx.physicalBaseline.ids.size, 190);
   for (const id of ctx.physicalEvidenceBacklog) assert.ok(ctx.physicalBaseline.ids.has(id), id);
-  // The NET-012 attack of the re-review: a changed served value with a re-pinned backlog entry is refused.
+  // The attack of the re-review: a changed served value with a re-pinned backlog entry is refused (a row still in the backlog).
   const md = { ...ctx.mdFiles };
-  const net = "data/ultimate/networking.md";
-  assert.ok(md[net].includes("`readmem` 33.5 to 40.3 ms"));
-  md[net] = md[net].replace("`readmem` 33.5 to 40.3 ms", "`readmem` 3.5 to 4.3 ms");
-  assert.ok(runCheck({ ...ctx, mdFiles: md }).errors.some((e) => /NET-012: a physical row needs a passing ledger citation/.test(e.message)));
+  const sid = "data/sound/sid-programming-best-practices.md";
+  assert.ok(md[sid].includes("191 to 192 jiffies"));
+  md[sid] = md[sid].replace("191 to 192 jiffies", "1.9 to 1.2 jiffies");
+  assert.ok(runCheck({ ...ctx, mdFiles: md }).errors.some((e) => /SID-111: a physical row needs a passing ledger citation/.test(e.message)));
 });
 
 test("check: a backlogged row may only lose a remark about a missing record", () => {

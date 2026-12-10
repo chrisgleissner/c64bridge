@@ -42,3 +42,15 @@ test('oversized DMA write contains the full 897-byte UCI command and 888-byte pa
   assert.deepEqual(bytes.slice(0, 9), [3, 0x11, 0, 6, 0xff, 0x7a, 3, 0, 0x80]);
   assert.deepEqual(bytes.slice(9), new Array(888).fill(0x5a));
 });
+
+test('relative tolerance is symmetric around the centre', async () => {
+  const { withinPercent, withinWidenedRange } = await import('../scripts/hil/knowledge/cases/net-uci-sockets.mjs');
+  assert.equal(withinPercent(8.6, 10, 15), true);
+  assert.equal(withinPercent(11.4, 10, 15), true);
+  assert.equal(withinPercent(11.6, 10, 15), false);
+  assert.equal(withinPercent(8.4, 10, 15), false);
+  assert.equal(withinWidenedRange(2.6, 3, 11, 15), true);
+  assert.equal(withinWidenedRange(2.5, 3, 11, 15), false);
+  assert.equal(withinWidenedRange(12.6, 3, 11, 15), true);
+  assert.equal(withinWidenedRange(12.7, 3, 11, 15), false);
+});

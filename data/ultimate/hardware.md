@@ -70,7 +70,7 @@ A value outside the list makes that line invalid: `CPU Speed=64` on a U64 / Elit
 | UCI LOAD_CONFIG (`04 50`) | status `89,CONFIG FILE HAD ERRORS`; reply data = log line `Line N: Value '...' is not a valid choice for item ...` (log cut at 511 bytes) | values are stored in RAM but no store is applied to the hardware; they take effect at the next apply of that store (a later successful LOAD_CONFIG, which applies every store with pending changes, or a menu configuration change) | <!-- A:ULT-039 -->
 | File browser "Load Settings", sidecar `.cfg` of `run_prg`/`load_prg` | skipped | applied | <!-- A:ULT-040 -->
 
-Measured U64: a LOAD_CONFIG file with one invalid line returned `89` and the log line, and REST then showed the valid line's value. <!-- A:ULT-041 -->
+U64 (3.15a, build ea0ec543): a LOAD_CONFIG file with one invalid line returned `89` and the log line, and REST then showed the valid line's value. <!-- A:ULT-041 -->
 A line naming an unknown item or a `[store]` that the device lacks is skipped with a log line and does not cause `89`; an item line before any `[store]` line is an error. <!-- A:ULT-042 -->
 REST `PUT /v1/configs/...` matches the value exactly apart from case, so it needs the leading space: `value=%204`. <!-- A:ULT-043 -->
 The store name `[C64U Specific Settings]` is accepted as an alias in a `.cfg` (measured C64U); the public source sets this alias in every U64-family build, MK1 included. <!-- A:ULT-044 -->
@@ -154,7 +154,7 @@ A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
 An ACIA counts as "at `$DF00`" or "at `$DE00`" only when its mapping is exactly that base; an ACIA at `$DF80` stays on. <!-- A:ULT-077 -->
 "Forced on" applies even when `Command Interface` is `Disabled`. A CRT game uses the REU, sampler or ACIA only if its type leaves them on. <!-- A:ULT-078 -->
 - The ACIA's Turbo232 register sets the modem baud rate, not the CPU speed. <!-- A:ULT-079 -->
-- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING and CONNECT (measured U64). See c64://ultimate/networking. <!-- A:ULT-080 -->
+- The ACIA also emulates a network modem: it dials out with `ATDT host:port` and listens for incoming TCP connections on `Listening Port` (default 3000), answering with RING, and CONNECT after `ATA` (U64 3.15a, build ea0ec543). See c64://ultimate/networking. <!-- A:ULT-080 -->
 - Real-time clock: UCI DOS `GET_TIME`; there are no memory-mapped RTC registers. <!-- A:ULT-081 -->
 
 ## Ultimate Audio sampler (`$DF20-$DFFF`)
@@ -259,7 +259,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - `files/{path}:info` with a wildcard returns one match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST` (measured U64). <!-- A:ULT-091 -->
 - `configs` GET and PUT accept `*` and `?` in category and item, case-insensitive; PUT changes the first match; POST `/v1/configs` takes no wildcards (names still case-insensitive). REST changes live in RAM until `PUT configs:save_to_flash`. <!-- A:ULT-092 -->
 - A `configs` PUT to a category or item that nothing matches answers 404 (`There is no config category that matches '<name>'`, `Item '<name>' not found in this configuration category [<category>].`) and changes nothing. In a URL, `?` is sent as `%3F`; a bare `?` starts the query. <!-- A:ULT-182 -->
-- `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (measured U64). <!-- A:ULT-093 -->
+- `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (U64 3.15a, build ea0ec543). A PRG upload is stored as `temp<hex>` without extension, and only a `.cfg` named like it without its last character matches. <!-- A:ULT-093 -->
 - TCP port 64 is the Ultimate DMA Service (item `Ultimate DMA Service` in `Network Settings`, default `Enabled`, optional `Network Password`): a host, or a C64 program on another Ultimate, can write C64 RAM and the REU while the machine runs. Frame format, limits and the security consequence: c64://ultimate/networking. <!-- A:ULT-094 -->
 - UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (`software/network/socket_dma.cc:608,630-695`; measured U64 with unicast datagrams, the two extra fields and the long `product` read in source). <!-- A:ULT-095 -->
 
