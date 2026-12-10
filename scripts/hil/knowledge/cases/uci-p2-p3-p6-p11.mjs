@@ -295,13 +295,14 @@ export default {
 
     // P14: SoftwareIEC command channel 15: CHKOUT of "UI" (sec $6F, the DOS reset command), then CHKIN of channel 15. Without a
     // command channel 15 reads "00, OK,00,00" (probe 2026-12-10), so the message of UCI-209 needs the UI command.
-    const c14 = [[0x05, 0x16, 0x6f, 0x00, 0x55, 0x49], [0x05, 0x15, 0x0f, 0x00]];
+    const c14 = [[0x05, 0x15, 0x0f, 0x00], [0x05, 0x16, 0x6f, 0x00, 0x55, 0x49], [0x05, 0x15, 0x0f, 0x00]];
     await ctx.runPrg(uciProgram(c14, { stub: BASIC_STUB }));
     await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2000, timeoutMs: 30000 });
-    const m14 = await ctx.readmem(0xc000, 2 * 128);
-    const r14 = ["chkout UI", "chkin 15"].map((n, k) => { const x = parseSlot(m14.subarray(k * 128, k * 128 + 128)); return { cmd: n, statCount: x.statCount, status: x.status, respCount: x.respCount, blocks: x.blocks, resp: x.resp, timeout: x.timeout }; });
+    const m14 = await ctx.readmem(0xc000, 3 * 128);
+    const r14 = ["chkin 15 before a command", "chkout UI", "chkin 15"].map((n, k) => { const x = parseSlot(m14.subarray(k * 128, k * 128 + 128)); return { cmd: n, statCount: x.statCount, status: x.status, respCount: x.respCount, blocks: x.blocks, resp: x.resp, timeout: x.timeout }; });
     ctx.observe("p14", r14);
-    ctx.expect("p14", "UCI-209: CHKIN 15 after UI returns 73,U64HD ULTIMATE DOS V2.0,00,00 + CR, 33 bytes in 2 exchanges");
-    ctx.check("CHKIN of channel 15 returns the DOS message in two exchanges", r14[1].resp === "73,U64HD ULTIMATE DOS V2.0,00,00\r" && r14[1].respCount === 33 && r14[1].blocks === 2, JSON.stringify(r14[1]), "UCI-209");
+    ctx.expect("p14", "UCI-209: CHKIN 15 after UI returns 73,U64HD ULTIMATE DOS V2.0,00,00 + CR, 33 bytes in 2 exchanges; before any command 00, OK,00,00");
+    ctx.check("CHKIN of channel 15 before a command returns 00, OK,00,00", r14[0].resp === "00, OK,00,00\r", JSON.stringify(r14[0]), "UCI-209");
+    ctx.check("CHKIN of channel 15 returns the DOS message in two exchanges", r14[2].resp === "73,U64HD ULTIMATE DOS V2.0,00,00\r" && r14[2].respCount === 33 && r14[2].blocks === 2, JSON.stringify(r14[2]), "UCI-209");
   },
 };

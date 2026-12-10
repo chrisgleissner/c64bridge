@@ -73,6 +73,7 @@ export default {
     };
     const cfgText = `[${CAT}]\r\n${ITEM}=${B}\r\n`;
     const uploads = [];
+    const state = { dir: null, initial: null, placed: [] }; // for the cleanup, also after an exception
     const octet = { "Content-Type": "application/octet-stream" };
     try {
       await ctx.configSet(CAT, ITEM, A);
@@ -108,7 +109,9 @@ export default {
       await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
       let lastSeq = null;
       const uploadDir = String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/).includes("upload") ? "/Temp/cache/upload" : "/Temp";
+      state.dir = uploadDir;
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
+      state.initial = new Set(names());
       const created = [];
       // `seed`: "full" writes <name>.cfg, "derived" writes <name without its last character>.cfg, "both" writes both.
       const post = async (key, path, body, seed) => {
@@ -121,7 +124,7 @@ export default {
             if (seed !== "derived") cfgs.add(nm);
             if (seed !== "full") cfgs.add(nm.slice(0, -1));
           }
-          for (const c of cfgs) { put(`${c}.cfg`, cfgText, `${uploadDir}/${c}.cfg`); uploads.push(`${uploadDir}/${c}.cfg`); }
+          for (const c of cfgs) { put(`${c}.cfg`, cfgText, `${uploadDir}/${c}.cfg`); uploads.push(`${uploadDir}/${c}.cfg`); state.placed.push(`${uploadDir}/${c}.cfg`); }
         }
         const before = new Set(names());
         await trial(key, () => ctx.rest("POST", path, { body, headers: octet, timeoutMs: 20000 }));
@@ -157,6 +160,13 @@ export default {
       ctx.check("a POST upload applies no sidecar named like the stored file; run_crt applies none at all", uploadKeys.every((k) => notApplied(k) && results[k].uploadMatchedASidecar), JSON.stringify(Object.fromEntries(uploadKeys.map((k) => [k, results[k]]))), ["GDEV-128", "ULT-093"]);
       ctx.check("a POST upload of a PRG applies only the sidecar named like the stored file without its last character", ["POST run_prg (derived name)", "POST load_prg (derived name)"].every((k) => applied(k) && results[k].uploadMatchedASidecar), JSON.stringify(["POST run_prg (derived name)", "POST load_prg (derived name)"].map((k) => results[k])), ["GDEV-128", "ULT-093"]);
     } finally {
+      // Stop the loop of sc.prg, then remove every seeded sidecar and every upload this run created.
+      await ctx.reset().catch(() => {});
+      if (state.dir && state.initial) {
+        const now = uploadNames(String(ftpList(host, `${state.dir}/`) ?? "").split(/\r?\n/));
+        for (const n of now) if (!state.initial.has(n)) uploads.push(`${state.dir}/${n}`);
+      }
+      uploads.push(...state.placed);
       await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
       const left = removeScratch(host, "/Temp", files, leftover || []);
       for (const n of [...new Set(uploads)]) ftpQuote(host, `DELE ${n.startsWith("/") ? n : `/Temp/${n}`}`);
