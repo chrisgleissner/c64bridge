@@ -485,6 +485,21 @@ export default {
     }
     ctx.observe("rawCalls", Object.fromEntries(Object.entries(extra.raw).map(([k, v]) => [k, `${v.status} ${v.contentType} ${JSON.stringify(v.json?.errors ?? v.text.slice(0, 40))}`])));
     ctx.observe("extraCalls", { help: extra.help.map((h) => `${h.status} ${h.contentType} ${h.text.length}`), configs: Object.fromEntries(Object.entries(extra.configs).map(([k, v]) => [k, `${v.status} ${Object.keys(v.json ?? {}).filter((x) => x !== "errors").slice(0, 4).join("|")}`])) });
+    // Configuration dependencies of src/ (src/ultimateConfigDependencies.ts): each category and item that the code uses exists
+    // with the allowed values the code writes or compares. Reads only; one GET per item of this product.
+    {
+      const { ULTIMATE_CONFIG_DEPENDENCIES, dependencyProblems } = await import("../../../../dist/ultimateConfigDependencies.js");
+      const categories = extra.configs.all.json?.categories ?? [];
+      const items = {};
+      for (const d of ULTIMATE_CONFIG_DEPENDENCIES) {
+        if (d.item === undefined || !d.products.includes(ctx.target) || !categories.includes(d.category)) continue;
+        const r = await get(`/v1/configs/${encodeURIComponent(d.category)}/${encodeURIComponent(d.item)}`);
+        items[`${d.category}/${d.item}`] = r.status === 200 ? r.json?.[d.category]?.[d.item] ?? null : null;
+      }
+      const problems = dependencyProblems(ctx.target, { categories, items });
+      ctx.check("configuration dependencies", problems.length === 0, problems.join("; "));
+      ctx.observe("configDependencies", `${ULTIMATE_CONFIG_DEPENDENCIES.length} entries, ${Object.keys(items).length} items read, ${problems.length} problems`);
+    }
     for (const a of ASSERTION_CHECKS) {
       if (a.targets && !a.targets.includes(ctx.target)) { ctx.notApplicable(a.ids, `${a.what}: stated for ${a.targets.join(", ")} only`); continue; }
       const raw = Object.fromEntries(a.defs.map((d) => [d, cases[d]]));

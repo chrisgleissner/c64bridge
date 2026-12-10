@@ -8,7 +8,7 @@ import assert from "#test/assert";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
 import { parseSidwave } from "sidwave/sidwave";
 import {
-  CATEGORY_ALIASES, ULTIMATE_CONFIG_DEPENDENCIES, categoryProducts, missingCategoriesMessage,
+  CATEGORY_ALIASES, ULTIMATE_CONFIG_DEPENDENCIES, categoryProducts, dependencyProblems, missingCategoriesMessage,
 } from "../src/ultimateConfigDependencies.js";
 import { prepareSidwaveSetup } from "../src/sidwavePlaybackConfig.js";
 
@@ -138,4 +138,27 @@ test("SIDWAVE setup of a single SID at $D400 on an Ultimate II+L needs no SID ca
   const setup = await prepareSidwaveSetup(device, score([{ id: "a", address: "$D400" }]), true);
   await setup.apply();
   assert.deepEqual(device.calls, []);
+});
+
+/** What a device of `product` reports for the list, built from the list itself, so that each test changes one thing. */
+function observed(product) {
+  const items = {};
+  const present = ULTIMATE_CONFIG_DEPENDENCIES.filter((d) => d.products.includes(product));
+  for (const d of present) {
+    if (d.item !== undefined) items[`${d.category}/${d.item}`] = { values: [...(d.values ?? []), "Turbo Registers", " 4"] };
+  }
+  return { categories: [...new Set(present.map((d) => d.category))], items };
+}
+
+test("dependencyProblems accepts a device that matches the list", () => {
+  for (const product of ["u64", "c64u", "u2"]) assert.deepEqual(dependencyProblems(product, observed(product)), []);
+});
+
+test("dependencyProblems reports a missing category, a missing item, a missing value and an unexpected category", () => {
+  const base = observed("c64u");
+  assert.match(dependencyProblems("c64u", { ...base, categories: base.categories.filter((c) => c !== "Audio Mixer") }).join("\n"), /Audio Mixer is missing/);
+  assert.match(dependencyProblems("c64u", { ...base, items: { ...base.items, "Printer Settings/IEC printer": null } }).join("\n"), /IEC printer is missing/);
+  assert.match(dependencyProblems("c64u", { ...base, items: { ...base.items, "REU Size/x": null, "C64 and Cartridge Settings/REU Size": { values: ["1 MB"] } } }).join("\n"), /REU Size: allowed values \["1 MB"\] lack "16 MB"/);
+  assert.match(dependencyProblems("c64u", { ...base, items: { ...base.items, "U64 Specific Settings/Turbo Control": { values: ["Off", "Manual"] } } }).join("\n"), /no allowed value matches/);
+  assert.match(dependencyProblems("u2", { ...observed("u2"), categories: [...observed("u2").categories, "SID Addressing"] }).join("\n"), /SID Addressing exists, the list says u2 has none/);
 });

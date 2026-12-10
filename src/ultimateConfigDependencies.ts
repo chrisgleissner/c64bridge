@@ -112,3 +112,37 @@ export function missingCategoriesMessage(missing: readonly string[], deviceType:
 
 /** Other names the firmware uses for a category (the code accepts either). */
 export const CATEGORY_ALIASES: Readonly<Record<string, readonly string[]>> = { "U64 Specific Settings": ["C64U Specific Settings"] };
+
+/** What a device reports: its category names and, per "<category>/<item>", the item's allowed values (null: the item is absent). */
+export interface ObservedConfiguration {
+  readonly categories: readonly string[];
+  readonly items: Readonly<Record<string, { readonly values?: readonly string[] } | null | undefined>>;
+}
+
+/**
+ * Differences between the list and what a device of `product` reports: a dependency that the list gives to the
+ * product but the device lacks or offers without a value the code uses, and a category that the list denies to
+ * the product but the device has. An empty result means the device matches the list.
+ */
+export function dependencyProblems(product: UltimateProduct, observed: ObservedConfiguration): string[] {
+  const problems: string[] = [];
+  for (const d of ULTIMATE_CONFIG_DEPENDENCIES) {
+    const label = d.item === undefined ? d.category : `${d.category} / ${d.item}`;
+    const hasCategory = observed.categories.includes(d.category);
+    if (!d.products.includes(product)) {
+      const wanted = ULTIMATE_CONFIG_DEPENDENCIES.some((other) => other.category === d.category && other.products.includes(product));
+      if (hasCategory && !wanted) problems.push(`${d.category} exists, the list says ${product} has none`);
+      else if (hasCategory && d.item !== undefined && observed.items[`${d.category}/${d.item}`]) problems.push(`${label} exists, the list says ${product} has none`);
+      continue;
+    }
+    if (!hasCategory) { problems.push(`${d.category} is missing`); continue; }
+    if (d.item === undefined) continue;
+    const item = observed.items[`${d.category}/${d.item}`];
+    if (!item) { problems.push(`${label} is missing`); continue; }
+    for (const value of d.values ?? []) {
+      if (!item.values?.includes(value)) problems.push(`${label}: allowed values ${JSON.stringify(item.values ?? null)} lack "${value}"`);
+    }
+    if (d.valuePattern && !item.values?.some((value) => d.valuePattern!.test(value))) problems.push(`${label}: no allowed value matches ${d.valuePattern}`);
+  }
+  return [...new Set(problems)];
+}
