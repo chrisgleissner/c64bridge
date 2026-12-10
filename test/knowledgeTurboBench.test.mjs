@@ -281,3 +281,58 @@ test("flaggedPointFailures rejects a missing flag, a long repetition 2, a differ
   assert.match(flaggedPointFailures(r, summaryText()).join(), /cpu-regs-all/);
   assert.match(flaggedPointFailures(u64Results(), summaryText().replace("2.5 million", "3.5 million")).join(), /repetition 1/);
 });
+
+// ---------------------------------------------------------------- C64U: ULT-157b, ULT-160b, ULT-164b, ULT-060b, REU tolerances
+
+import { C64U_REU_TOLERANCE, c64uReuAgrees, c64uWindowFailures, windowFailures } from "../scripts/hil/knowledge/cases/turbo-bench.mjs";
+
+const c64uResults = () => JSON.parse(fs.readFileSync(new URL("../data/ultimate/bench/results/c64u-2026-11-13.json", import.meta.url), "utf8"));
+const hardwareText = () => fs.readFileSync(new URL("../data/ultimate/hardware.md", import.meta.url), "utf8");
+// The reset-window run of 2026-12-10 on build 31687dbd (attempts 28 to 30 of one start; the earlier attempts ran at 1 MHz).
+const windowRun = (fastTicks = 1294, fastEnd = 2547.3, requestEnd = 2546.0) => ({
+  header: { attempts: 30, firstFast: 30 },
+  points: [...Array.from({ length: 28 }, (_, i) => ({ attempt: i + 1, probeTicks: 86000, sinceStartMs: 88 * (i + 1), fast: false })),
+    { attempt: 29, probeTicks: 86020, sinceStartMs: requestEnd, fast: false }, { attempt: 30, probeTicks: fastTicks, sinceStartMs: fastEnd, fast: true }],
+});
+const c64uSection = () => { const t = summaryText(); return t.slice(t.indexOf("## C64U")); };
+const C64U_WINDOW_OPTIONS = { requestToleranceMs: 5, endToleranceMs: 10 };
+
+test("[ULT-157b ULT-160b] the committed C64U benchmark satisfies the frame record and flagged point checks", () => {
+  assert.deepEqual(frameRecordFailures(c64uResults(), summaryText()), []);
+  assert.deepEqual(flaggedPointFailures(c64uResults(), summaryText(), "C64U"), []);
+  // The C64U statement is read from its own sentence: a changed C64U figure fails, a changed U64 figure does not touch it.
+  assert.match(flaggedPointFailures(c64uResults(), summaryText().replace("2.7 million", "3.7 million"), "C64U").join(), /repetition 1/);
+  assert.match(flaggedPointFailures(c64uResults(), summaryText().replace("423,000 ticks each", "450,000 ticks each"), "C64U").join(), /repetitions 2 and 3/);
+  const r = c64uResults();
+  r.runs["cpu-manual-64MHz"].points[0].interference = 0;
+  assert.ok(flaggedPointFailures(r, summaryText(), "C64U").length >= 1);
+});
+
+test("[ULT-164b] windowFailures reads the C64U attempts line with the C64U tolerances", () => {
+  assert.deepEqual(windowFailures(windowRun(), c64uSection(), C64U_WINDOW_OPTIONS), []);
+  // Request time 2543.6 ms (the lowest seen) passes, 2540 ms does not; the end of the probe 2545 passes, 2561 ms does not.
+  assert.deepEqual(windowFailures(windowRun(1423, 2545, 2543.6), c64uSection(), C64U_WINDOW_OPTIONS), []);
+  assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2540), c64uSection(), C64U_WINDOW_OPTIONS), []);
+  assert.notDeepEqual(windowFailures(windowRun(1294, 2561, 2546), c64uSection(), C64U_WINDOW_OPTIONS), []);
+  const slowRun = windowRun(); slowRun.header.attempts = 29;
+  assert.match(windowFailures(slowRun, c64uSection(), C64U_WINDOW_OPTIONS).join(), /attempts 29/);
+  // The U64 default tolerances stay at 1 ms for the request.
+  assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2543.6), c64uSection(), { ...C64U_WINDOW_OPTIONS, requestToleranceMs: 1 }), []);
+});
+
+test("[ULT-060b] c64uWindowFailures compares the probe length, the switch delay, the 1 MHz probe and the probe end with the served figures", () => {
+  assert.deepEqual(c64uWindowFailures(windowRun(), summaryText(), hardwareText()), []);
+  assert.match(c64uWindowFailures(windowRun(23892, 2570.8), summaryText(), hardwareText()).join(), /fast probe 23892 ticks, served 1,000 to 3,000/);
+  assert.match(c64uWindowFailures(windowRun(1294, 2570.8), summaryText(), hardwareText()).join(), /probe end 2570.8/);
+  const slow = windowRun(); slow.points.filter((p) => !p.fast).forEach((p) => { p.probeTicks = 80000; });
+  assert.match(c64uWindowFailures(slow, summaryText(), hardwareText()).join(), /1 MHz probe/);
+  assert.match(c64uWindowFailures(windowRun(), summaryText(), hardwareText().replace("2.55 s (C64U)", "2.57 s (C64U)")).join(), /hardware.md/);
+});
+
+test("[ULT-162b ULT-163b] c64uReuAgrees uses 8 percent for the stash and 2 percent for the fetch, plus 0.01", () => {
+  assert.deepEqual(C64U_REU_TOLERANCE, { stashBperTick: 0.08, fetchBperTick: 0.02 });
+  assert.ok(c64uReuAgrees(7.71, [7.06, 7.19, 7.35], "stashBperTick"));
+  assert.ok(!c64uReuAgrees(7.9, [7.06, 7.19, 7.35], "stashBperTick"));
+  assert.ok(c64uReuAgrees(3.66, [3.60, 3.66, 3.70], "fetchBperTick"));
+  assert.ok(!c64uReuAgrees(3.80, [3.60, 3.66, 3.70], "fetchBperTick"));
+});

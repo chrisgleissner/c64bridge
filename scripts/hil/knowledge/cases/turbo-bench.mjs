@@ -207,14 +207,15 @@ export function flaggedPointFailures(res, summary, device = "U64") {
  * the first fast one and is served to 1 ms. The end of the fast probe also depends on how long the core took to switch
  * after the write, which no source specifies, so it is served to 10 ms.
  */
-export function windowFailures(win, sec) {
+export function windowFailures(win, sec, { requestToleranceMs = 1, endToleranceMs } = {}) {
   const m = /Attempts: (\d+); first attempt that ran faster than 1 MHz: (\d+), its probe ended ([\d.]+) s after program start \(the request was written at ([\d.]+) ms\)/.exec(sec);
   const fast = win.points.find((p) => p.fast);
   const before = win.points[win.points.indexOf(fast) - 1];
   if (!m || !fast) return [`served ${m?.[0]}, measured first fast ${fast?.attempt}`];
   const f = [];
   if (Number(m[1]) !== win.header.attempts || Number(m[2]) !== fast.attempt) f.push(`attempts ${win.header.attempts}, first fast ${fast.attempt}; served ${m[1]}, ${m[2]}`);
-  if (Math.abs(Number(m[4]) - before.sinceStartMs) > 1 || (fast.sinceStartMs / 1000).toFixed(2) !== m[3]) f.push(`stamps ${fast.sinceStartMs} and ${before.sinceStartMs} ms; served ${m[3]} s and ${m[4]} ms`);
+  const endOk = endToleranceMs === undefined ? (fast.sinceStartMs / 1000).toFixed(2) === m[3] : Math.abs(fast.sinceStartMs - Number(m[3]) * 1000) <= endToleranceMs;
+  if (Math.abs(Number(m[4]) - before.sinceStartMs) > requestToleranceMs || !endOk) f.push(`stamps ${fast.sinceStartMs} and ${before.sinceStartMs} ms; served ${m[3]} s and ${m[4]} ms`);
   return f;
 }
 
@@ -587,27 +588,35 @@ export function c64uOtherFailures(res, summary) {
   if (!otherRows.length) fail("ULT-163b", "missing other runs table");
   return f;
 }
+/**
+ * C64U reset window on build 31687dbd (10 starts of turbo-window on 2026-12-10, plus the benchmark run): the first fast
+ * attempt is always attempt 30; the fast probe lasts 1,294 to 1,902 ticks (1.3 to 1.9 ms after the write; on the build
+ * 3811a3e2 it was 23,892); the request time (end of attempt 29) is 2543.6 to 2546.2 ms, with one value 2.4 ms below the
+ * usual 2546 from a 1 MHz probe that was 2.4 percent shorter; the probe end is 2545.0 to 2548.3 ms.
+ * Tolerances: the request time within 5 ms of the served 2546 (twice the largest deviation, and the 1 MHz probes differ
+ * by at most 2.4 percent of 86 ms = 2 ms); the end of the fast probe within 10 ms of the served two-decimal seconds (the
+ * served precision, as for the U64: it also holds the 1 to 3 ms switch delay).
+ */
+export const C64U_WINDOW = { requestToleranceMs: 5, endToleranceMs: 10 };
 /** ULT-060b: the C64U figures of the reset-window finding (summary.md bullet "After the reset done by `run_prg`", hardware.md). */
 export function c64uWindowFailures(win, summary, hardware) {
   const bullet = summary.split("\n").find((l) => l.includes("A:ULT-060 A:ULT-060b")) ?? "";
-  const m = /about (\d+) ms \(U64\) and (\d+) ms \(C64U\) after the write \(from the probe length: ([\d,]+) and ([\d,]+) ticks against about ([\d,]+) at 1 MHz\); that probe ended ([\d.]+) s \(U64\) and ([\d.]+) s \(C64U\)/.exec(bullet);
+  const m = /about (\d+) ms \(U64\) and (\d+) to (\d+) ms \(C64U[^)]*\) after the write \(from the probe length: ([\d,]+) ticks and ([\d,]+) to ([\d,]+) ticks against about ([\d,]+) at 1 MHz\); that probe ended ([\d.]+) s \(U64\) and ([\d.]+) s \(C64U\)/.exec(bullet);
   const fast = win.points.find((p) => p.fast);
   if (!m || !fast) return ["served C64U window figures missing"];
   const f = [];
+  const num = (x) => Number(x.replace(/,/g, ""));
   const slow = win.points.filter((p) => !p.fast).map((p) => p.probeTicks);
-  const served = { ms: Number(m[2]), ticks: Number(m[4].replace(/,/g, "")), slow: Number(m[5].replace(/,/g, "")), end: m[7] };
-  // __WINDOW_TOLERANCE__
-  if (Math.abs(fast.probeTicks - served.ticks) > WINDOW_TICKS_TOLERANCE) f.push(`fast probe ${fast.probeTicks} ticks, served ${served.ticks}`);
-  if (Math.abs(fast.probeTicks / 1000 - served.ms) > WINDOW_MS_TOLERANCE) f.push(`switch delay ${fast.probeTicks / 1000} ms, served ${served.ms}`);
-  if (Math.abs(median(slow) - served.slow) > 0.01 * served.slow) f.push(`1 MHz probe ${median(slow)} ticks, served ${served.slow}`);
-  if ((fast.sinceStartMs / 1000).toFixed(2) !== Number(served.end).toFixed(2)) f.push(`probe end ${fast.sinceStartMs} ms, served ${served.end} s`);
-  for (const [name, text] of [["hardware.md", hardware]]) {
-    const h = /(\d\.\d+) s \(C64U\)|(\d\.\d+) s on the C64U/.exec(text);
-    if (h && (fast.sinceStartMs / 1000).toFixed(2) !== Number(h[1] ?? h[2]).toFixed(2)) f.push(`${name}: served ${h[0]}, measured ${fast.sinceStartMs} ms`);
-  }
+  // Delay and ticks within the served range (the delay in ms is the probe length in ticks of 1 us).
+  if (fast.probeTicks < num(m[5]) || fast.probeTicks > num(m[6])) f.push(`fast probe ${fast.probeTicks} ticks, served ${m[5]} to ${m[6]}`);
+  if (fast.probeTicks / 1000 < Number(m[2]) || fast.probeTicks / 1000 > Number(m[3])) f.push(`switch delay ${fast.probeTicks / 1000} ms, served ${m[2]} to ${m[3]}`);
+  // The 1 MHz probes: the median of the 29 attempts within 1 percent of the served figure (range seen 84,009 to 86,450).
+  if (Math.abs(median(slow) - num(m[7])) > 0.01 * num(m[7])) f.push(`1 MHz probe ${median(slow)} ticks, served ${m[7]}`);
+  if (Math.abs(fast.sinceStartMs - Number(m[9]) * 1000) > C64U_WINDOW.endToleranceMs) f.push(`probe end ${fast.sinceStartMs} ms, served ${m[9]} s`);
+  const h = /(\d\.\d+) s \(C64U\)/.exec(hardware);
+  if (!h || Math.abs(fast.sinceStartMs - Number(h[1]) * 1000) > C64U_WINDOW.endToleranceMs) f.push(`hardware.md: served ${h?.[0]}, measured ${fast.sinceStartMs} ms`);
   return f;
 }
-const WINDOW_TICKS_TOLERANCE = 0, WINDOW_MS_TOLERANCE = 0;
 
 export function c64uDefinitionFailures(res, summary) {
   const f = [];
@@ -688,7 +697,7 @@ export default {
       failures["ULT-158b"] = c64uDefinitionFailures(res, served);
       failures["ULT-157b"] = frameRecordFailures(res, served);
       failures["ULT-160b"] = flaggedPointFailures(res, served, "C64U");
-      failures["ULT-164b"] = windowFailures(res.runs.window, c64uSection);
+      failures["ULT-164b"] = windowFailures(res.runs.window, c64uSection, C64U_WINDOW);
       failures["ULT-060b"] = c64uWindowFailures(res.runs.window, served, fs.readFileSync(HARDWARE, "utf8"));
     }
     ctx.observe("failures", failures);
