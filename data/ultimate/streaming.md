@@ -31,7 +31,7 @@ Ship a sidecar `.cfg` with the program for these items (rules and limits: c64://
 | 120 | 51,335 Hz | 51,020 Hz | 51,440 Hz | 51,230 Hz |
 
 - Table computed from the formula; measurements on U64 Elite build `ea0ec543` (reports 3.15a) and C64U 1.2.1 (2026-12-03, all four columns, dividers 128 to 1000) agree within 0.04 tick per sample (c64://ultimate/hardware). <!-- A:SMP-039 -->
-- Choose the rate from the divider for the target, then resample on the host to that rate (`c64_sound` `convert_sample` does this, `data/ultimate/converters.md`). <!-- A:SMP-040 -->
+- Choose the rate from the divider for the target, then resample on the host to that rate, never the reverse (`c64_sound` `convert_sample` does this, `data/ultimate/converters.md`). <!-- A:SMP-040 -->
 - Bytes per second: rate x bytes per sample x channels. 8-bit mono at divider 283 on the U64 = 21.9 KB/s; 16-bit stereo at divider 120 on the C64U = 204.9 KB/s. <!-- A:SMP-041 -->
 - Start address 26 bits (REU begins at `$1000000`), length 24 bits: one voice plays up to 16 MB per run. <!-- A:SMP-042 -->
 - Keep rate, loop points and length in the program or a manifest next to the file, not in the PCM file. <!-- A:STRM-021 -->
