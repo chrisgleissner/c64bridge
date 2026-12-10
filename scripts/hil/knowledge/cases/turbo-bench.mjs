@@ -89,7 +89,7 @@ export function relSpread(p) {
  * repetitions lies within their range, and the rate also has an offset per run. The three repetitions of one run agree
  * within 0.3 percent, but the same device and firmware gave 3.57 on 2026-11-13 and 3.54-3.55 on 2026-12-05 (fetch,
  * index 15, bit 7 set), and 4.44-4.52 against 4.53 (stash, index 9): runs differ by up to 0.6 percent. One percent of
- * the rate plus one printed unit (0.01) covers that; the findings of the text (one decimal, 2 to 7 percent) are coarser.
+ * the rate plus one printed unit (0.01) covers that; the findings of the text (one decimal, 2 to 8.6 percent) are coarser.
  */
 export function reuAgrees(served, rates) {
   const m = median(rates);
@@ -276,10 +276,14 @@ export function turboBenchFailures(res, summary) {
   for (const idx of IDX) for (const key of ["stashBperTick", "fetchBperTick"]) {
     // The table prints two decimals; the percentages come from those printed values.
     const b = +reuMed(idx, "screen blank", key).toFixed(2), o = +reuMed(idx, "screen on", key).toFixed(2);
-    // The REU loss with the screen on depends on where the three start rasters fall against the badlines: the three repetitions
-    // of one point differ by up to 6 percent, so the median differs between runs. Index 13 fetch: 4 percent in five runs, 7 percent
-    // on 2026-12-10 (3.25 against 3.50 B/us).
-    if (!inRange(Math.round(pct(b, o)), 2, 7)) fail("ULT-159", `index ${idx} ${key}: screen on ${o} against ${b} B/us`);
+    // The REU loss with the screen on depends on where the transfer lies against the bad lines (the three repetitions of one point
+    // differ by up to 6 percent, so the median differs between runs: index 13 fetch 4 percent in five runs, 7 percent on 2026-12-10).
+    // The limit follows from the mechanism: a bad line costs `perBad` cycles (the 1 MHz loss of the run divided by its 25 bad lines)
+    // and comes once in 8 lines of 63 cycles, so a transfer inside the bad line band loses at most perBad / 504 of its ticks (8.6
+    // percent with 43.2 cycles). A transfer that lies partly outside the band loses less; the tolerance of 0.5 is the rounding of the
+    // printed rates (two decimals of 3 to 5 B/us).
+    const worst = (100 * (loss.badlines / 25)) / (8 * 63);
+    if (!(Math.round(pct(b, o)) >= 2 && pct(b, o) <= worst + 0.5)) fail("ULT-159", `index ${idx} ${key}: screen on ${o} against ${b} B/us (limit ${worst.toFixed(1)} percent)`);
   }
 
   // ULT-161 to ULT-164: the Ultimate 64 tables of results/summary.md.
