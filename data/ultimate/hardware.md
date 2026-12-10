@@ -274,7 +274,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 ## Case light and keyboard LEDs (C64U) {#leds}
 
 The single-LED facts in this section were checked manually, with camera stills and video of a C64U 1.2.1 on 2026-11-30; the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
-Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing. <!-- A:ULT-101 -->
+Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-101 -->
 
 | Group | Category | Window | LEDs | Bytes per LED |
 |---|---|---|---|---|
@@ -309,8 +309,8 @@ Light the `A` key (LED 34) red, from a program and over REST (camera, C64U 1.2.1
 
 `PUT /v1/machine:writemem?address=D037&data=11`, `...?address=D366&data=00ff00`, `...?address=D3FE&data=ff00`.
 
-A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
-Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies. <!-- A:ULT-112 -->
+Measured from the host on C64U 1.2.1 (2026-12-10, writes to RAM): a PUT took 16 ms; a POST with a body took 195 ms regardless of size (6, 252 and 1000 bytes). Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
+Two PUT requests (6 bytes plus latch, as for one LED) ran 29 times per second; a 252-byte frame in 3 requests 12.5 times per second (same measurement). <!-- A:ULT-112 -->
 The colours stay until overwritten, also after the program ends or the C64 resets (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-113 -->
 UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 
