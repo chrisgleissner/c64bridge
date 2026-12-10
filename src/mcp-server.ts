@@ -110,7 +110,7 @@ export function checkHttpRequestAccess(
   return null;
 }
 
-const SHUTDOWN_CLEANUP_TIMEOUT_MS = 4_000;
+const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
 /** Part of the cleanup time a managed VICE gets to exit by itself after quit (x64sc 3.10 takes about 0.1 s). */
 const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 
@@ -150,12 +150,16 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         const cleanup = Promise.allSettled([stopAllBackgroundTasks(), client.releaseVideoCapture()]).then(() =>
           Promise.allSettled([
             endViceSessions(), // deletes stopping checkpoints and exits the monitor before the sockets close
-          ])).then(() =>
-          // A killed VICE loses buffered disk writes; after quit it writes them back and exits by itself (issue #298).
-          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS));
+          ]));
         await Promise.race([
           cleanup,
           new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_CLEANUP_TIMEOUT_MS).unref()),
+        ]);
+        // A killed VICE loses buffered disk writes; after quit it writes them back and exits by itself (issue #298).
+        // Its own deadline: the grace plus the SIGTERM/SIGKILL steps of stop() and a margin for the monitor connect.
+        await Promise.race([
+          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS),
+          new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_VICE_EXIT_GRACE_MS + 2_000).unref()),
         ]);
       } catch {
         // Cleanup is best effort; always continue to exit.

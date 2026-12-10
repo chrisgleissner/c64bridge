@@ -764,7 +764,10 @@ export class ViceBackend implements C64Facade {
   private readonly extraArgs: string[];
   /** How long an autoload may sit at SEARCHING FOR before it is started again; tests shorten it. */
   private autoloadStallMs = 10_000;
+  /** How long poweroff waits for VICE to exit by itself after quit; tests shorten it. */
+  private quitExitGraceMs = VICE_QUIT_EXIT_GRACE_MS;
   private static readonly supervisors = new Map<string, ViceProcessHandle>();
+  private static readonly supervisorStops = new Map<string, Promise<boolean>>();
   private static cleanupRegistered = false;
 
   static stopAllSupervisorsSync(): void {
@@ -1823,30 +1826,40 @@ export class ViceBackend implements C64Facade {
       .map((backend) => backend.poweroffAfterSession(exitGraceMs)));
   }
 
-  private async poweroffAfterSession(exitGraceMs = VICE_QUIT_EXIT_GRACE_MS): Promise<RunResult> {
+  /**
+   * Stops a managed VICE once per supervisor key: a second caller (server shutdown during a poweroff, or two backends
+   * on one address) shares the stop in flight instead of signalling the emulator while it writes disk data back.
+   * Resolves to true when the emulator exited by itself.
+   */
+  private static stopSupervisor(key: string, handle: ViceProcessHandle, exitGraceMs: number): Promise<boolean> {
+    const pending = ViceBackend.supervisorStops.get(key);
+    if (pending) return pending;
+    const stop = handle.stop({ exitGraceMs })
+      .catch(() => false)
+      .finally(() => {
+        ViceBackend.supervisorStops.delete(key);
+        if (ViceBackend.supervisors.get(key) === handle) ViceBackend.supervisors.delete(key);
+      });
+    ViceBackend.supervisorStops.set(key, stop);
+    return stop;
+  }
+
+  private async poweroffAfterSession(exitGraceMs = this.quitExitGraceMs): Promise<RunResult> {
     const key = this.supervisorKey();
     const managedHandle = this.manageProcess ? ViceBackend.supervisors.get(key) : null;
     try {
-      let quitSent = false;
       await this.withClient(async (client) => {
         try {
           await client.quit();
-          quitSent = true;
         } catch {
-          // Ignore transport errors during quit; the emulator will terminate regardless.
+          // VICE may close the connection before it answers quit; it is exiting either way.
         }
       }, { resumeOnClose: false, noLaunch: true });
       this.externalVerified = false;
       this.restartNotice = null; // the emulator is off on purpose: the next start is not an unnoticed restart
-      let forced = false;
-      if (managedHandle) {
-        try {
-          // After quit, VICE detaches the drives and writes buffered disk data back before it exits (issue #298).
-          forced = !(await managedHandle.stop({ exitGraceMs: quitSent ? exitGraceMs : 0 }));
-        } catch {}
-        ViceBackend.supervisors.delete(key);
-      }
-      if (forced && quitSent) {
+      // After quit, VICE detaches the drives and writes buffered disk data back before it exits (issue #298).
+      const forced = managedHandle ? !(await ViceBackend.stopSupervisor(key, managedHandle, exitGraceMs)) : false;
+      if (forced) {
         return {
           success: true,
           details: {
@@ -1859,10 +1872,8 @@ export class ViceBackend implements C64Facade {
       // Nothing listens: VICE is already off. Starting one only to quit it would take seconds and open a window.
       if ((error as NodeJS.ErrnoException | undefined)?.code === "ECONNREFUSED") {
         this.restartNotice = null;
-        if (managedHandle) {
-          try { await managedHandle.stop(); } catch {}
-          ViceBackend.supervisors.delete(key);
-        }
+        // A closed monitor port can also mean VICE is exiting after another caller's quit: give it the same time.
+        if (managedHandle) await ViceBackend.stopSupervisor(key, managedHandle, exitGraceMs);
         return { success: true, details: { running: false, note: "VICE was not running." } };
       }
       const details = error instanceof Error
@@ -1889,9 +1900,11 @@ export class ViceBackend implements C64Facade {
     if (!poweroffResult.success) {
       return poweroffResult;
     }
+    const details = poweroffResult.details as { warning?: unknown } | undefined;
+    const warning = typeof details?.warning === "string" ? details.warning : null;
     try {
       await this.ensureProcess();
-      return { success: true };
+      return warning ? { success: true, details: { warning } } : { success: true };
     } catch (error) {
       const details = error instanceof Error
         ? { message: error.message }
