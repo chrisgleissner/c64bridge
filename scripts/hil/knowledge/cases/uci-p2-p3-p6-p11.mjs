@@ -241,7 +241,7 @@ export default {
       // unterminated name in each call, so no call may open the file.
       ctx.check("LOAD_CONFIG: with $00 every call answers 00,OK; without $00 after stale bytes no call does", terminated.every((x) => x === "00,OK") && unterminated.every((x) => !x.startsWith("00")), JSON.stringify({ unterminated, terminated }), "UCI-051");
       if (ctx.target === "u2") ctx.notApplicable("UCI-052", "the 88 counts are stated for the C64U and the U64; the U2 statuses are recorded (p6)");
-      else ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE in every call", unterminated.every((x) => x.startsWith("88")), JSON.stringify(unterminated), "UCI-052");
+      else ctx.check("LOAD_CONFIG without $00 answers 88,CANNOT OPEN CONFIG FILE in every call", unterminated.every((x) => x.startsWith("88")), JSON.stringify(unterminated), ctx.target === "u64" ? ["UCI-052", "UCI-197"] : "UCI-052");
     } finally {
       const left = removeScratch(host, "/Temp", [cfgName], leftover || []);
       ctx.check("cleanup", left.length === 0, `left: ${left.join(", ")}`);
