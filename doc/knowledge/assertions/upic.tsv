@@ -3,15 +3,15 @@ UPIC-001	reference	u64,u64e2,c64u	ref:VIC-AUG:3.9,3.10	2026-12-03	there is no mo
 UPIC-002	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	DEN=0 keeps the vertical border flip-flop set; the per-pixel $D020 store is Upic design
 UPIC-003	design	u64,u64e2,c64u		2026-12-03	result figures follow from the renderer; see Limits table
 UPIC-004	design	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:324-325	2026-12-03	summary of UPIC-010 to UPIC-013; top speeds from the speed tables: speeds_u64 ends at 48 MHz, speeds_u64ii at 64 MHz
-UPIC-005	test	c64u@1.2.1	legacy:2026-11-13 ; calc:UPIC-058,UPIC-059,UPIC-061 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	ratios of the measured free cycles to the measured frame; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
+UPIC-005	unverified	c64u@1.2.1	legacy:2026-11-13	2026-12-10	derived from the unverified free cycles of UPIC-059 and UPIC-061
 UPIC-010	design	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:324-325	2026-12-03	U2 has no turbo (hardware.md); VICE has no turbo or sub-slot timing; top speeds from the speed tables: speeds_u64 ends at 48 MHz, speeds_u64ii at 64 MHz
 UPIC-011	design	u64,u64e2,c64u		2026-12-03	renderer assumption, see UPIC-077
-UPIC-012	physical	c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	item values read on both devices; index 15 behaviour in UPIC-013; the U64 is not registered as a target: no ledger row or retained record names it
-UPIC-013	physical	c64u@1.2.1	legacy:2026-11-20 ; src:1541U:software/u64/u64_config.cc:324-325	2026-11-20 c64u 1.2.1	speed tables from source: index 15 = 48 (U64 table) and 64 (u64ii table)
+UPIC-012	physical	c64u@1.2.1	src:1541U:software/u64/u64_config.cc:324-325 ; hil:knowledge/turbo-registers ; ledger:2026-12-10T19:17:31.319Z	2026-12-10 c64u 1.2.1/1.50	C64U Turbo Control lists C64U Turbo Registers (not U64 Turbo Registers); CPU Speed top entry 64; with it $D031=$8F and a $D07B write ran at 63 cycles per PHI2; the U64 label is from the public source, not measured
+UPIC-013	physical	c64u@1.2.1	src:1541U:software/u64/u64_config.cc:324-325 ; hil:knowledge/turbo-registers ; ledger:2026-12-10T19:17:31.319Z	2026-12-10 c64u 1.2.1/1.50	index 15 = 63.00 cycles per PHI2 (64 MHz), index 14 = 47.00 (48 MHz); the U64 table is from source
 UPIC-014	design	u64,u64e2,c64u		2026-12-03	sidecar .cfg and c64_config usage are described in toolchain.md (TCH domain)
 UPIC-016	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:192	2026-12-03	the palette commands are UCI commands; c64u inferred from the 1541U base, not measured
 UPIC-018	design	u64,u64e2,c64u		2026-12-03	follows from UPIC-013
-UPIC-019	physical	c64u@1.2.1	legacy:2026-11-20	2026-11-20 c64u 1.2.1	durations live in hardware.md (ULT domain); this line only states the existence; the U64 is not registered as a target: no ledger row or retained record names it
+UPIC-019	physical	c64u@1.2.1	hil:knowledge/turbo-registers ; ledger:2026-12-10T19:17:31.319Z	2026-12-10 c64u 1.2.1/1.50	$D031=$8F written first in a started program: first loop 1.00 cycles per PHI2, second 1.05, from the third 63.0; the U64 is not a target of this row
 UPIC-020	design	u64,u64e2,c64u		2026-12-03	pointer
 UPIC-021	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-030	calc	any	calc:UPIC-031	2026-12-03	192 columns x 256 rows; 2 pixels per byte; 384 = 2 x 192
@@ -35,9 +35,9 @@ UPIC-055	unverified	u64@3.15a-reported		2026-12-10	not verified here: the mandel
 UPIC-056	unverified	u64@3.15a		2026-12-03	see Not verified in the document
 UPIC-057	design	u64,u64e2,c64u		2026-12-03	renderer rule from the implementations
 UPIC-058	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	frame ticks and cycles per tick from data/ultimate/bench/results/c64u-2026-11-13.json; 83.5 % is 1 - 204,800 / frame
-UPIC-059	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	256 rows: Upic test program, 50 samples, no raw data retained
-UPIC-060	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	240 rows: Upic test program, 50 samples, no raw data retained
-UPIC-061	physical	c64u@1.2.1	legacy:2026-11-13	2026-11-13 c64u 1.2.1	224 rows: Upic test program, 50 samples, no raw data retained
+UPIC-059	unverified	c64u@1.2.1	legacy:2026-11-13	2026-12-10	Upic test program 2026-11-13, 50 samples, no raw data retained; no automated test reproduces the renderer
+UPIC-060	unverified	c64u@1.2.1	legacy:2026-11-13	2026-12-10	Upic test program 2026-11-13, 50 samples, no raw data retained; no automated test reproduces the renderer
+UPIC-061	unverified	c64u@1.2.1	legacy:2026-11-13	2026-12-10	Upic test program 2026-11-13, 50 samples, no raw data retained; no automated test reproduces the renderer
 UPIC-062	design	u64,u64e2,c64u		2026-12-03	follows from the technique
 UPIC-063	design	u64,u64e2,c64u		2026-12-03	follows from the technique
 UPIC-064	design	u64,u64e2,c64u		2026-12-03	recommendation
@@ -55,7 +55,7 @@ UPIC-076	design	u64,u64e2,c64u		2026-12-03	renderer choice
 UPIC-077	unverified	u64,u64e2,c64u		2026-12-03	not verified for NTSC; cycle counts differ (VIC-AUG table: 64 or 65 cycles, 262 or 263 lines)
 UPIC-078	test	u64,u64e2,c64u	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	16 cycles per 2 pixels; 64 MHz gives 7.875 cycles per dot, 48 MHz 5.875; c64u inferred, not measured on a C64U
 UPIC-079	design	u64,u64e2,c64u		2026-12-03	
-UPIC-080	physical	c64u@1.2.1	legacy:2026-11-13 ; src:1541U:software/api/route_machine.cc:240-376	2026-11-13 c64u 1.2.1	the DMA mechanism is in the source; the glitch counts are an unretained measurement
+UPIC-080	physical	c64u@1.2.1	src:1541U:software/api/route_machine.cc:240-376 ; hil:knowledge/rest-dma-timing ; ledger:2026-12-10T19:12:18.933Z	2026-12-10 c64u 1.2.1/1.50	14.7 s at 64 MHz: no gap of 16 us or more without REST (longest 8 us); 25 REST reads gave 28 gaps of 16 us or more (longest 17 us)
 UPIC-081	test	u64,u64e2,c64u	calc:UPIC-052,UPIC-110 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	0.4 ms against 63 cycles of 1.0149 microseconds; the test reads the fastest idle 48 MHz sample of the ledger rows of uci-palette (0.46 ms); c64u inferred, not measured on a C64U
 UPIC-082	design	u64,u64e2,c64u		2026-12-03	
 UPIC-083	design	u64,u64e2,c64u		2026-12-03	summary row
@@ -74,7 +74,7 @@ UPIC-107	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public im
 UPIC-108	design	u64,u64e2,c64u		2026-12-03	architecture pattern of the public implementations
 UPIC-109	design	u64,u64e2,c64u		2026-12-03	pattern
 UPIC-110	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:58:15.069Z	2026-12-10 u64 ea0ec543/1.50	Idle SET_PALETTE round trip in the cited row: 48 MHz mean 0.48 ms (min 0.46, max 0.69), 1 MHz mean 2.72 ms (2.58-2.89). Case bounds: none above 5 ms (upper end of the earlier range; a quarter frame), at least 0.4 ms at 48 MHz (input of UPIC-081).
-UPIC-111	physical	c64u@1.2.1	legacy:2026-11-30	2026-11-30 c64u 1.2.1	RunStopRestored measurement
+UPIC-111	physical	c64u@1.2.1	hil:knowledge/uci-palette ; ledger:2026-12-10T19:19:21.970Z	2026-12-10 c64u 1.2.1/1.50	idle round trips, 24 per condition: SET 64 MHz mean 0.37 ms, 1 MHz 2.57 ms; GET 64 MHz 0.30 ms, 1 MHz 5.34 ms; max 5.9 ms; bounds are mean windows of two earlier runs
 UPIC-112	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:58:15.069Z	2026-12-10 u64 ea0ec543/1.50	Under 66.7 requests/s every exchange stayed below 12 ms at both speeds (cited row maxima: 1 MHz 6.42 ms, 48 MHz 2.92 ms). The maxima are a tail of the firmware's REST handling and vary between runs (3.9 to 7.6 ms); the bound 12 ms is the lower edge of the 12-58 ms range of UPIC-113.
 UPIC-113	physical	u64@ea0ec543	hil:knowledge/uci-palette ; ledger:2026-12-10T17:58:15.069Z	2026-12-10 u64 ea0ec543/1.50	No 12-58 ms sample in 20 exchanges per speed and load condition.
 UPIC-114	design	u64,u64e2,c64u		2026-12-03	status is checked once per frame
@@ -96,6 +96,6 @@ UPIC-142	design	u64,u64e2,c64u		2026-12-03	pitfall list
 UPIC-143	design	u64,u64e2,c64u		2026-12-03	pitfall list
 UPIC-144	design	u64,u64e2,c64u		2026-12-03	compiler experience of the projects
 UPIC-145	design	u64,u64e2,c64u		2026-12-03	observed in the projects; directory behaviour is covered in uci.md
-UPIC-146	test	c64u@1.2.1	legacy:2026-11-13 ; calc:UPIC-059,UPIC-060 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	268,300 / 204,800 = 1.31; oracle: recorded bench run 2026-11-13 (data/ultimate/bench/results/*.json, no ledger row)
+UPIC-146	unverified	c64u@1.2.1	legacy:2026-11-13	2026-12-10	derived from the unverified free cycles of UPIC-059 and UPIC-060
 UPIC-150	unverified	u64@3.15a		2026-12-03	see the row; the 288 figure is an estimate
 UPIC-151	unverified	u64,u64e2,c64u		2026-12-03	NTSC not supported by the public implementations

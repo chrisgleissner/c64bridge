@@ -15,7 +15,7 @@ Sources. Firmware and FPGA: public GideonZ/1541ultimate master and release 3.15a
 | | U64 / U64 Elite (MK1) | U64 Elite II | C64U |
 |---|---|---|---|
 | Firmware build | `U64 == 1` | `U64 == 2` | `U64 == 2` in the public source; the C64U firmware itself is not public | <!-- A:ULT-007 -->
-| Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U; not in the public source) | <!-- A:ULT-008 -->
+| Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U 1.2.1; not in the public source; U64 strings not measured) | <!-- A:ULT-008 -->
 | `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 A:ULT-009b -->
 | `Speaker Enable` / `Speaker Volume (SpkDat)` in store `U64 Specific Settings` | yes | no; `Speaker Enable` is in store `Speaker Mixer` | as Elite II in the public source; not verified | <!-- A:ULT-010 -->
 | LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); separately, after a program writes `$11` to `$D037`, the bytes read at `$D200-$D203` and `$D300-$D303` stop mirroring the VIC and read `$FF`, measured with `LedStrip Mode` = `Fixed Color` (U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` after a program writes `$11` to `$D037`; the read-back switch was measured with the strip modes `Fixed Color` and `Rainbow`, and `Programmatic` keeps the firmware from animating a group (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
@@ -73,7 +73,7 @@ A value outside the list makes that line invalid: `CPU Speed=64` on a U64 / Elit
 U64 (3.15a, build ea0ec543): a LOAD_CONFIG file with one invalid line returned `89` and the log line, and REST then showed the valid line's value. <!-- A:ULT-041 -->
 A line naming an unknown item or a `[store]` that the device lacks is skipped with a log line and does not cause `89`; an item line before any `[store]` line is an error. <!-- A:ULT-042 -->
 REST `PUT /v1/configs/...` matches the value exactly apart from case, so it needs the leading space: `value=%204`. <!-- A:ULT-043 -->
-The store name `[C64U Specific Settings]` is accepted as an alias in a `.cfg` (measured C64U); the public source sets this alias in every U64-family build, MK1 included. <!-- A:ULT-044 -->
+The store name `[C64U Specific Settings]` is accepted as an alias in a `.cfg` (measured C64U 1.2.1, U64 not measured); the public source sets this alias in every U64-family build, MK1 included. <!-- A:ULT-044 -->
 REST `GET` and `PUT /v1/configs/<store>` know only `U64 Specific Settings`; `POST /v1/configs` also accepts the alias. <!-- A:ULT-045 -->
 
 Registers in the VIC-II area. They read `$FF` when the mode does not enable them; on a stock C64 and in VICE the VIC-II returns `$FF` for `$D02F-$D03F` and repeats every 64 bytes, so `$D07A` and `$D0BC` read `$FF` as well (VICE `src/viciisc/vicii-mem.c:565,716-736`). <!-- A:ULT-046 -->

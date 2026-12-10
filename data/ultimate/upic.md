@@ -4,7 +4,7 @@
 With the VIC display disabled (`$D011` bit 4 = 0) the whole screen is border, and the CPU, running at Ultimate turbo speed, stores a colour to `$D020` once per pixel, cycle-exact against the raster beam. <!-- A:UPIC-002 -->
 Result: 384x256, 16 colours (from the runtime palette), no colour clash, no hardware sprites, no text. <!-- A:UPIC-003 -->
 It needs an Elite II or C64U at 64 MHz, PAL; a U64 / Elite at its top speed of 48 MHz shows a picture that is not verified to be correct. <!-- A:UPIC-004 -->
-At 64 MHz game code gets 16.5 % (256 rows) to 26.7 % (224 rows) of the CPU cycles of a frame (measured C64U). <!-- A:UPIC-005 -->
+At 64 MHz game code gets 16.5 % (256 rows) to 26.7 % (224 rows) of the CPU cycles of a frame (Upic test program on a C64U; not verified). <!-- A:UPIC-005 -->
 **Read when:** a request mentions Upic, a full-screen 16-colour bitmap without attribute clash on an Ultimate, or a game that scrolls and animates by palette cycling.
 
 Sources: the public implementations below (renderer, file format, layout); turbo and palette rules from c64://ultimate/hardware and c64://ultimate/uci (GideonZ/1541ultimate `8094c166`); VIC-II behaviour from Bauer's VIC-II article (sections 3.9 and 3.10) and Mapping the C64 p.130. "Measured C64U" = C64 Ultimate, firmware 1.2.1, PAL, 2026-11-13 (CPU and REU figures: `data/ultimate/bench/results/c64u-2026-11-13.json`; free-cycle table: Upic test program, not verified); "measured U64" = Ultimate 64 Elite, firmware reported as 3.15a (build not recorded). Credit: Upic by Aleksi Eeben (https://csdb.dk/release/?id=263889). Public implementations: https://github.com/xahmol/mandelbrot-upic (Xander Mol, Christian Gleissner; Oscar64, GPL-3.0) and https://github.com/xahmol/ultimate-uci-oscar64 (library with Upic renderer, GPL-3: read for reference, do not paste its code into other-licensed projects). Cross-references: c64://ultimate/hardware (turbo), c64://ultimate/uci (palette commands), c64://ultimate/reu (REU data), c64://graphics/vic/spec.
@@ -60,9 +60,9 @@ How to read the limits in this file: each restriction says where it comes from. 
 
 | Visible rows | Free cycles / frame |
 |---|---|
-| 256 | 204,800 | <!-- A:UPIC-059 -->
-| 240 | 268,300 | <!-- A:UPIC-060 -->
-| 224 | 331,000 | <!-- A:UPIC-061 -->
+| 256 | 204,800 (not verified) | <!-- A:UPIC-059 -->
+| 240 | 268,300 (not verified) | <!-- A:UPIC-060 -->
+| 224 | 331,000 (not verified) | <!-- A:UPIC-061 -->
 
 - Frame rate is the display refresh (50 Hz) as long as per-frame work fits the free time. <!-- A:UPIC-062 -->
   If it overruns, raster lines shift and rows glitch; polled loops that call "show frame" between work chunks show the picture only on some frames (flicker). <!-- A:UPIC-063 -->
@@ -138,7 +138,7 @@ How to read the limits in this file: each restriction says where it comes from. 
 4. UCI discipline: write literal control values, bound all loops, do not send the unlock sequence (c64://ultimate/uci, Detection) if UCI already answers. <!-- A:UPIC-143 -->
 5. Compiler pitfalls with Oscar64 seen in these projects: reordered constant I/O stores (use inline asm for DMA), dropped reads of `$DC0D` (do it in asm), globals shared with the IRQ must be volatile, a data region below `$0801` moves the PRG load address. <!-- A:UPIC-144 -->
 6. `.upic` file saving needs a real UCI directory; after reset the current directory can be virtual and creation fails. <!-- A:UPIC-145 -->
-7. 240 rows instead of 256 give 31 % more free time (268,300 against 204,800 cycles). <!-- A:UPIC-146 -->
+7. 240 rows instead of 256 give 31 % more free time (268,300 against 204,800 cycles; not verified). <!-- A:UPIC-146 -->
 
 ## Not verified
 

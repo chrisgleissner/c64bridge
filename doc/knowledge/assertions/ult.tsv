@@ -6,7 +6,7 @@ ULT-004	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:390 ; src:154
 ULT-005	source	vice	src:VICE:src/c64/cart/reu.c:391-431 ; src:VICE:src/c64/cart/c64acia1.c:115 ; src:VICE:src/sound.h:119	2026-12-03	VICE 3.10 emulates REU, SwiftLink ACIA and up to 8 SIDs; no turbo registers, UCI, sampler or LEDs
 ULT-006	source	u2	src:1541U:fpga/cart_slot/vhdl_source/slot_server_v4.vhd:34-39 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv.vhd:526 ; src:1541U:fpga/fpga_top/ultimate_fpga/vhdl_source/u2p_riscv_lattice.vhd:615 ; src:1541U:target/u64/nios2/ultimate/Makefile:257	2026-12-03	g_implement_sid defaults true in slot_server_v4; stream routes only in U64 makefiles (STRM-018); palette commands #ifdef U64 (UCI-183)
 ULT-007	source	u64,u64e2,c64u	src:1541U:target/u64/nios2/ultimate/Makefile:257 ; src:1541U:target/u64ii/riscv/ultimate/Makefile:252	2026-12-03	C64U firmware not public; it reports the Elite II items (C64U Turbo Registers label differs, ULT-023); c64u inferred from the 1541U base, not measured
-ULT-008	physical	u64,u64e2,c64u@1.2.1	src:1541U:software/system/product.cc:11-19,108-113 ; legacy:2026-11-13	2026-11-13 c64u 1.2.1/1.50	U64-family strings from the source; the C64U string C64 Ultimate measured on C64U 1.2.1 2026-11-13 (UCI GET_HWINFO and /v1/info; product field of data/ultimate/bench/results/c64u-2026-11-13.json); it is not in the public source
+ULT-008	physical	c64u@1.2.1	src:1541U:software/system/product.cc:11-19,108-113 ; hil:knowledge/detection ; ledger:2026-12-10T19:11:06.843Z	2026-12-10 c64u 1.2.1/1.50	C64 Ultimate from UCI GET_HWINFO and /v1/info; U64-family strings from the source; the C64U string is not in the public source
 ULT-009	test	u64,u64e2	src:1541U:software/u64/u64_config.cc:324-325	2026-12-03	U64 and U64E2 lists from the pinned source (test); the C64U column of the same table row is ULT-009b (measured 2026-11-13), so c64u is not a target of this row (review cycle 4 finding 7)
 ULT-009b	physical	c64u@1.2.1	hil:knowledge/turbo-bench ; ledger:2026-12-10T15:55:04.659Z	2026-12-10 c64u 1.2.1/1.50	The top CPU Speed label was 64 MHz and the measured blanked multiple was 62.9998.
 ULT-010	source	u64,u64e2	src:1541U:software/u64/u64_config.cc:381-384,463-475	2026-12-03	C64U not verified
@@ -43,7 +43,7 @@ ULT-040	source	u64,u64e2,c64u	src:1541U:software/userinterface/configio.cc:436-4
 ULT-041	physical	u64@ea0ec543	hil:knowledge/uci-p2-p3-p6-p11 ; ledger:2026-12-10T17:58:53.714Z	2026-12-10 u64 ea0ec543/1.50	Same measurement as UCI-195.
 ULT-042	source	u64,u64e2,c64u	src:1541U:software/userinterface/configio.cc:279-297,381-389	2026-12-03	c64u inferred from the 1541U base, not measured
 ULT-043	source	u64,u64e2,c64u,u2	src:1541U:software/api/route_configs.cc:65-93	2026-12-03	c64u inferred from the 1541U base, not measured
-ULT-044	physical	u64,u64e2,c64u	legacy:2026-11-20 ; src:1541U:software/u64/u64_config.cc:948	2026-11-20 c64u 1.2.1/1.50	alias set in every U64-family build of the public source
+ULT-044	physical	c64u@1.2.1	src:1541U:software/u64/u64_config.cc:948 ; hil:knowledge/sidecar-config ; ledger:2026-12-10T19:13:43.290Z	2026-12-10 c64u 1.2.1/1.50	[C64U Specific Settings] accepted by the sidecar path and LOAD_CONFIG (00,OK); alias set in every U64-family build of the public source
 ULT-045	source	u64,u64e2,c64u	src:1541U:software/api/route_configs.cc:144,211,286	2026-12-03	c64u inferred from the 1541U base, not measured
 ULT-046	source	c64,vice,u64,u64e2,c64u	src:VICE:src/viciisc/vicii-mem.c:565,716-736 ; ref:VIC-AUG:3.2 ; legacy:2026-11-20	2026-12-03	Ultimate reads of $FF when the mode does not enable the registers measured U64 (firmware reported as 3.15a); c64u inferred, not measured on a C64U
 ULT-047	physical	u64@ea0ec543	hil:knowledge/turbo-registers ; ledger:2026-12-05T12:20:13.910Z	2026-12-05 u64 ea0ec543/1.50	$D07B loaded $03 (Enabled) and $83 (Disabled) at index 3; 1 MHz loop with bit 7 clear 0.946 of blanked with the screen on and 0.905 with 8 sprites, with bit 7 set 1.000
@@ -105,7 +105,7 @@ ULT-097	source	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:350-403	2026-
 ULT-098	unverified	u64,u64e2,c64u	src:1541U:software/u64/u64_config.cc:1137-1138,1154	2026-12-03	Adjust Color Clock feeds the video PLL that the source comment calls the primary C64 clock; effect on C64 timing not verified
 ULT-099	source	u64,u64e2,c64u	src:1541U:software/io/c64/c64.cc:159,173 ; src:1541U:software/u64/u64_config.cc:354-378	2026-12-03	c64u inferred from the 1541U base, not measured
 ULT-100	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
-ULT-101	physical	c64u	legacy:2026-11-30	2026-11-30 c64u 1.2.1/1.50	
+ULT-101	manual	c64u@1.2.1	legacy:2026-11-30	2026-12-10	by camera on C64U 1.2.1, 2026-11-30; power-off behaviour cannot be tested without switching power
 ULT-102	manual	c64u@1.2.1	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-103	manual	c64u@1.2.1	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-104	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
@@ -115,15 +115,15 @@ ULT-107	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a
 ULT-108	source	u64,u64e2	src:1541U:software/u64/led_strip.h:25-28 ; src:1541U:software/u64/led_strip.cc:150-175,330-395	2026-12-03	C64U accepted intensity values up to $FF (measured 2026-11-30)
 ULT-109	source	u64,u64e2,c64u	src:1541U:software/u64/led_strip.cc:150-175,330-395 ; legacy:2026-11-30	2026-12-03	C64U controller registers not public; steps without $FD worked on C64U 1.2.1; c64u inferred from the 1541U base, not measured
 ULT-110	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
-ULT-111	physical	c64u	legacy:2026-11-30	2026-11-30 c64u 1.2.1/1.50	REST timing measured 2026-11-30 in the LED session on C64U 1.2.1 (legacy, no raw data); the general DMA-stall clause for every Ultimate is ULT-183 (review c6 finding 13)
-ULT-112	physical	c64u	legacy:2026-11-30	2026-11-30 c64u 1.2.1/1.50	
+ULT-111	physical	c64u@1.2.1	hil:knowledge/rest-dma-timing ; ledger:2026-12-10T19:12:18.933Z	2026-12-10 c64u 1.2.1/1.50	host-measured medians of 25: PUT 16 ms, POST 195 ms for 6, 252 and 1000 bytes (writes to RAM); stall: REST reads cause CPU gaps of 16 us or more (UPIC-080)
+ULT-112	physical	c64u@1.2.1	hil:knowledge/rest-dma-timing ; ledger:2026-12-10T19:12:18.933Z	2026-12-10 c64u 1.2.1/1.50	2 PUTs per update: 29 per second; 3 requests with 252 bytes: 12.5 per second (writes to RAM); the 6502 loop sentence was removed (not reproducible without writing the LEDs)
 ULT-113	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-114	physical	c64u	hil:knowledge/led-registers ; legacy:2026-11-30 ; ledger:2026-12-10T15:18:10.237Z	2026-12-10 c64u 1.2.1/1.50	HIL led-registers: $D200-$D203 and $D300-$D303 mirror the VIC before $D037=$11 and read $FF after; the case also reads $D3FD-$D3FF, which read $FF before the write too (unused VIC registers $D03D-$D03F), so those bytes do not show the switch; the text names only the bytes read (review c6 finding 10)
 ULT-115	manual	c64u@1.2.1	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-116	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-117	manual	c64u@1.2.1	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-118	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
-ULT-119	physical	c64u	legacy:2026-11-30	2026-11-30 c64u 1.2.1/1.50	
+ULT-119	physical	c64u@1.2.1	hil:knowledge/led-config ; ledger:2026-12-10T19:11:07.791Z	2026-12-10 c64u 1.2.1/1.50	both categories list the modes, patterns, intensity 0-31, 25 fixed colours, tint, SID select and auto SID mode
 ULT-120	source	u64,u64e2	src:1541U:software/u64/led_strip.cc:53-54	2026-12-03	
 ULT-121	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-122	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.

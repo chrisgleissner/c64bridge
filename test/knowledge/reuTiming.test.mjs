@@ -166,10 +166,10 @@ knowledgeTest(["UPIC-005", "UPIC-058", "UPIC-059", "UPIC-060", "UPIC-061", "UPIC
   assert.ok(Math.abs(331000 - 268300 - 62700) === 0);
   assert.ok(Math.abs((331000 - 204800) / (32 * 3969) - 1) < 0.01, "224 rows return 32 lines within 1 percent");
   assert.equal(f2(268300 / 204800), "1.31");
-  assert.match(UPIC, /31 % more free time \(268,300 against 204,800 cycles\)/);
-  assert.match(UPIC, /\| 256 \| 204,800 \|/);
-  assert.match(UPIC, /\| 240 \| 268,300 \|/);
-  assert.match(UPIC, /\| 224 \| 331,000 \|/);
+  assert.match(UPIC, /31 % more free time \(268,300 against 204,800 cycles; not verified\)/);
+  assert.match(UPIC, /\| 256 \| 204,800 \(not verified\) \|/);
+  assert.match(UPIC, /\| 240 \| 268,300 \(not verified\) \|/);
+  assert.match(UPIC, /\| 224 \| 331,000 \(not verified\) \|/);
 });
 
 knowledgeTest(["UPIC-067"], "a full-screen clear costs 49,152 stores of 4 or 5 cycles", () => {
