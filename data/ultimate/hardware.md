@@ -239,7 +239,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - Video header (12 bytes, little-endian): sequence u16, frame u16, line u16 (bit 15 = last packet of the frame), pixels per line u16, lines per packet u8, bits per pixel u8, encoding u16. <!-- A:STRM-014 -->
   Measured U64: 384x272 pixels, 4 bpp, 68 packets of 4 lines (780 bytes), 50.12 frames per second (to within 0.02 percent), encoding 0. <!-- A:STRM-015 -->
 - Audio packet: 2-byte sequence, then 192 stereo frames of signed 16-bit samples, 47,982 Hz on PAL (to within 0.02 percent). <!-- A:STRM-016 -->
-- After a video or audio start the device sends one 2-byte datagram `00 00` from another source port, after at least 90 percent of starts (measured U64, firmware 3.15a, 2026-12-10); a receiver ignores datagrams shorter than a header. <!-- A:STRM-017 -->
+- After a video or audio start the device sends one 2-byte datagram `00 00` from another source port; a receiver ignores datagrams shorter than a header. <!-- A:STRM-017 -->
 - The U2 family builds do not contain the stream routes (`target/u64/nios2/ultimate/Makefile` and `target/u64ii/riscv/ultimate/Makefile` list `route_streams.cc`; the U2 makefiles do not), so they answer 404. <!-- A:STRM-018 -->
 
 ## Host REST and network
