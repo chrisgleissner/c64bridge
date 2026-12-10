@@ -622,20 +622,20 @@ export function c64uOtherFailures(res, summary) {
  *    that ran at 1 MHz lasts at most 81,408 / (1 - 43.2 / 504) = 89,040 ticks, and at least the 81,408 cycles of the loop.
  *    The probes seen lasted 85,762 to 86,450 ticks (25 bad lines per frame, about 109 bad lines per probe).
  *  - At 64 MHz the same work takes 81,408 / 63 = 1,292 ticks, plus the bad lines inside it, so a fully fast probe lasts
- *    1,292 ticks or more (1,294, 1,380, 1,423, ... seen: steps of one bad line, about 43 ticks), and the bad lines raise it
- *    to at most (1,292 + 986) / (1 - 0.0857) = 2,492 ticks when the switch is delayed by 1 ms (986 ticks) after the start
- * of the attempt.
- * The text claims: attempts 1 to 28 ran at 1 MHz, attempt 30 is the first whose probe ran entirely fast, and turbo was in
- * effect within 1 ms after its write. Attempt 29 is not gated: the switch fell inside it in some starts (its probe is then
+ *    1,292 ticks or more (1,294, 1,380, 1,423, ... seen: steps of one bad line, about 43 ticks). A probe in which the
+ *    switch comes late lasts longer; the decoder calls a probe fast when it lasted less than 65,536 ticks (CIA 2 timer A
+ *    did not underflow), so that is the largest fast probe. The delays seen were 0 to 25 ms in five starts of one run (0.5
+ *    ms at most in 33 earlier starts); no source says what sets them, so the check does not bound the delay below 66 ms.
+ * The text claims: attempts 1 to 28 ran at 1 MHz, and attempt 30 is the first whose probe ran entirely fast (under 65,536 ticks). Attempt 29 is not gated: the switch fell inside it in some starts (its probe is then
  * shorter, down to 81,411 ticks), so its length depends on when the switch came. The times of the request and the end of
  * the fast probe are observations of the cited run (written to the ledger), not gated values: they follow the start of the
  * program and the switch time, which no source specifies.
  */
-export const C64U_WINDOW = { timesObserved: true, loopCycles: 81408, stallShare: 43.2 / 504, delayTicks: 986 };
+export const C64U_WINDOW = { timesObserved: true, loopCycles: 81408, stallShare: 43.2 / 504, fastLimitTicks: 65535 };
 export function c64uWindowProbeBounds() {
   const T = C64U_WINDOW;
   const fully = T.loopCycles / 63;
-  return { slow: [T.loopCycles, T.loopCycles / (1 - T.stallShare)], fast: [fully, (fully + T.delayTicks) / (1 - T.stallShare)], fully };
+  return { slow: [T.loopCycles, T.loopCycles / (1 - T.stallShare)], fast: [fully, T.fastLimitTicks], fully };
 }
 /** ULT-060b: the C64U figures of the reset-window finding (summary.md bullet "After the reset done by `run_prg`", hardware.md). `starts` are decoded window runs. */
 export function c64uWindowFailures(starts, summary) {
@@ -654,7 +654,7 @@ export function c64uWindowFailures(starts, summary) {
     const a29 = win.points.find((p) => p.attempt === 29);
     if (!a29 || a29.fast || a29.probeTicks > B.slow[1]) f.push(`start ${k}: attempt 29 ${a29?.probeTicks}`);
     // The two-cycle margin allows the few cycles of loop set-up that the 1,292 ticks of the loop alone do not contain.
-    if (fast.probeTicks < B.fast[0] - 2 || fast.probeTicks > B.fast[1]) f.push(`start ${k}: fast probe ${fast.probeTicks} ticks, expected ${Math.round(B.fast[0])} to ${Math.round(B.fast[1])} (switch within 1 ms after the write)`);
+    if (fast.probeTicks < B.fast[0] - 2 || fast.probeTicks > B.fast[1]) f.push(`start ${k}: fast probe ${fast.probeTicks} ticks, expected ${Math.round(B.fast[0])} to ${B.fast[1]}`);
   });
   return f;
 }

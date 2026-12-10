@@ -318,18 +318,17 @@ test("[ULT-164b] windowFailures reads the C64U attempts line and leaves the time
   assert.notDeepEqual(windowFailures(windowRun(1294, 2547.3, 2543.6), c64uSection(), { requestToleranceMs: 1 }), []);
 });
 
-test("[ULT-060b] c64uWindowFailures bounds the probes by the loop length, the bad line share and the 1 ms claim", () => {
+test("[ULT-060b] c64uWindowFailures bounds the probes by the loop length, the bad line share and the fast limit", () => {
   const ok = (starts, text = summaryText()) => c64uWindowFailures(starts, text);
   // Attempt 29 may be short (the switch fell inside it) or full length; the fast probe quantises in bad lines.
   assert.deepEqual(ok([windowRun(), windowRun(1553, 2547.7, 2545.9), windowRun(1294, 2542.7, 2541.3, 86000, 81411)]), []);
   const bounds = c64uWindowProbeBounds();
   assert.equal(Math.round(bounds.slow[1]), 89040);
   assert.equal(Math.round(bounds.fully), 1292);
-  assert.equal(Math.round(bounds.fast[1]), 2492);
-  // A fast probe of 2,570 ticks (delay above 1 ms) and the 23,892 ticks of another build fail; 1,294 (seen) and 2,490 do not.
-  assert.match(ok([windowRun(2570)]).join(), /fast probe 2570/);
-  assert.match(ok([windowRun(23892, 2570.8)]).join(), /fast probe 23892/);
-  assert.deepEqual(ok([windowRun(1294), windowRun(2490)]), []);
+  assert.equal(bounds.fast[1], 65535);
+  // A late switch (25,116 ticks seen) is still a fast probe; a probe of 70,000 ticks is not fast, and 1,294 (seen) passes.
+  assert.deepEqual(ok([windowRun(25116), windowRun(1294)]), []);
+  assert.match(ok([windowRun(70000)]).join(), /fast probe 70000/);
   // A fast probe shorter than the 64 MHz loop (1,292 ticks) is impossible.
   assert.match(ok([windowRun(1280)]).join(), /fast probe 1280/);
   // A 1 MHz probe below the loop length (turbo before the window) or above the bad line bound fails; attempt 29 is not bounded below.
