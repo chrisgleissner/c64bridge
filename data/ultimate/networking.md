@@ -8,7 +8,7 @@ Sources: GideonZ/1541ultimate `8094c166` (2026-12-03; "3.15a" = tag `v3.15a`; th
 
 ## Paths at a glance
 
-Scope: U64, 2026-12-10, host as peer, medians of 20 (REST row: 21 calls). Port 64 from a host also on the C64U.
+Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host also on the C64U.
 
 | Path | Direction | Configured on | Latency | Throughput | Notes |
 |---|---|---|---|---|---|
@@ -57,7 +57,7 @@ Rules for a program that has to work on both:
 - No tight polling loop: READ once per frame or jiffy, or a fixed small number of times per frame. <!-- A:NET-152 -->
 - Do not rely on the 40 ms wait to collect segments that arrive apart: append what each READ returns until the protocol unit (length, terminator, option sequence) is complete. <!-- A:NET-152 -->
 - One READ right after a request is not enough: retry until the time limit. <!-- A:NET-152 -->
-- Optional runtime detection: time one READ on a socket that cannot have data yet (a UDP socket before the first WRITE) that answered `02`: two or more jiffies = the firmware waits, 0 or 1 = it answers at once. The program must not need the result to be correct. <!-- A:NET-153 -->
+- Optional runtime detection: time one READ on a socket that cannot have data yet (a UDP socket before the first WRITE) and check that it answers `02`: two or more jiffies = the firmware waits, 0 or 1 = it answers at once. The program must not need the result to be correct. <!-- A:NET-153 -->
 
 Pattern (uses `uci_cmd`, `cmdp`, `rbuf`, `sbuf` of the minimal routine in c64://ultimate/uci); one READ per jiffy at most; needs the KERNAL interrupt for the jiffy clock `$A2`. <!-- A:NET-154 -->
 A waiting READ delays the return by up to its own length (40 ms, about 4 s on v3.12). <!-- A:UCI-242 -->
@@ -113,7 +113,7 @@ wd_limit: .byte 0
 wd_start: .byte 0
 ```
 
-A game does not call this in its frame loop: it pushes one READ, checks the status register once per frame and counts frames. <!-- A:UCI-144 A:NET-152 -->
+A game does not call this in its frame loop: one pushed READ, status polled once per frame, frames counted. <!-- A:UCI-144 A:NET-152 -->
 
 ## Port 64: the Ultimate DMA Service
 
@@ -170,7 +170,7 @@ Other commands exist in the source; they are not meant for programs. <!-- A:NET-
 
 ## Modem emulation (ACIA, SwiftLink)
 
-Timings: U64.
+Scope: U64 unless noted.
 
 - Items (store `Modem Settings`): `Modem Interface`, `ACIA (6551) Mapping` (`Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI`), `Hardware Mode` (SwiftLink or Turbo232), `Listening Port` (default 3000), `Do RING sequence` (default Enabled), `Drop connection on DTR low` (default Enabled), `Set Socket Opt TCP_NODELAY` (default Disabled), `Loop Delay` (1 to 20 in steps of 10 ms, default 2 meaning 20 ms; 1 means 10 ms). <!-- A:NET-080 -->
   The mappings `DF00` and `DF80` overlap the REU and Ultimate Audio registers; how the firmware arbitrates is not verified. <!-- A:NET-081 -->
@@ -182,7 +182,7 @@ Timings: U64.
   One connection at a time. <!-- A:NET-087 -->
 - Outbound: `ATDT host:port` (default port 80). <!-- A:NET-088 -->
   The baud rate selected on the ACIA limits only the C64 side of the link. <!-- A:NET-089 -->
-- Host as peer: the call is answered (`RING`, `ATA`, `CONNECT`) at the first `RING` 28 to 33 ms after the host connects (18 to 23 ms tuned). The 1-byte round trip is 20 ms (18 to 22) with default settings and 10 ms (9 to 11) with `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. 8 KiB come back intact in 3 to 7 s by default and 2 to 4 s tuned. Send a lone `CR` before the first AT command and stop echoing received characters at `NO CARRIER`: firmware 3.15a drops the command after an `A` not followed by `T`, so a stale `A` in a loop that echoes the modem's text swallows the next command. <!-- A:NET-090 -->
+- Host as peer, ranges behind the table row (tuned = `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled): the call is answered at the first `RING` 28 to 33 ms after the host connects (18 to 23 ms tuned); 1-byte round trip 18 to 22 ms (tuned 9 to 11); 8 KiB come back intact. Send a lone `CR` before the first AT command and stop echoing received characters at `NO CARRIER`: firmware 3.15a drops the command after an `A` not followed by `T`, so a stale `A` in a loop that echoes the modem's text swallows the next command. <!-- A:NET-090 -->
   Outbound `CONNECT` 5.1 to 5.8 ms after the command; C64-timed ping-pong medians 8 to 11 ms (default) and 6 to 7 ms (tuned), 0 of 100 lost per run (8 runs). <!-- A:NET-091 -->
   `ATI` answers with the modem layer name and version `V1.1`. <!-- A:NET-092 -->
 - Pitfalls:
@@ -198,7 +198,7 @@ Timings: U64.
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Scope: rows of "Paths at a glance". C64-to-C64 over port 64 was not measured on the C64U or on `ea0ec543`; the full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
+Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. C64-to-C64 over port 64 was not measured on the C64U or on `ea0ec543`; the full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
 
 1. Fix a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, input, state, and a sequence byte the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection); the peer needs `Ultimate DMA Service` enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
