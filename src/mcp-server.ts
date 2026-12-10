@@ -23,7 +23,7 @@ import { createProgressReporter, type ProgressToken } from "./mcp/progress.js";
 import { SKILLS_EXTENSION_ID, isSkillExtensionUri, readSkillExtensionResource, registerSkillsHandlers } from "./mcp/skillsAdapter.js";
 import { TASKS_EXTENSION_ID, nativeTaskCandidate, registerTaskHandlers, runNativeCall } from "./mcp/tasksAdapter.js";
 import { stopAllBackgroundTasks } from "./tools/meta/background.js";
-import { delegateViceSignalHandling, endViceSessions, stopManagedViceProcessesSync } from "./device.js";
+import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, stopManagedViceProcessesSync } from "./device.js";
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
@@ -110,7 +110,9 @@ export function checkHttpRequestAccess(
   return null;
 }
 
-const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
+const SHUTDOWN_CLEANUP_TIMEOUT_MS = 4_000;
+/** Part of the cleanup time a managed VICE gets to exit by itself after quit (x64sc 3.10 takes about 0.1 s). */
+const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
@@ -148,7 +150,9 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         const cleanup = Promise.allSettled([stopAllBackgroundTasks(), client.releaseVideoCapture()]).then(() =>
           Promise.allSettled([
             endViceSessions(), // deletes stopping checkpoints and exits the monitor before the sockets close
-          ]));
+          ])).then(() =>
+          // A killed VICE loses buffered disk writes; after quit it writes them back and exits by itself (issue #298).
+          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS));
         await Promise.race([
           cleanup,
           new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_CLEANUP_TIMEOUT_MS).unref()),
