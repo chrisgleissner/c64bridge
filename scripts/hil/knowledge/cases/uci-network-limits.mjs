@@ -5,7 +5,7 @@ import net from "node:net";
 import { execFileSync } from "node:child_process";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { ascii, FRAMES_50, parseSlot, uciProgram } from "../uci-asm.mjs";
-import { inNetworkRange, median } from "./net-uci-sockets.mjs";
+import { median, withinPercent } from "./net-uci-sockets.mjs";
 
 const hex = (n) => n.toString(16);
 // Frame wait with unique labels (FRAMES_50 waits for 50 frames; `frames` replaces the count).
@@ -70,8 +70,8 @@ export default {
     const infoMs = exchanges(info).map(ms);
     ctx.observe("httpInfo", { ms: infoMs, statuses: info.map((r) => r.status.slice(0, 15)) });
     ctx.check("HTTP target answers GET /v1/info with 200 and the JSON body", exchanges(info).every((r) => r.status.startsWith("HTTP/1.1 200 OK") && r.resp.includes("Ultimate 64")), JSON.stringify(info.map((r) => r.status.slice(0, 15))), "UCI-152");
-    // Served: about 52 ms. 30 percent around it covers the 51 to 61 ms of seven runs; the median of 7 is robust to one slow exchange.
-    ctx.check("GET /v1/info through the HTTP target takes about 52 ms", inNetworkRange(median(infoMs), 52, 52), `${median(infoMs).toFixed(1)} ms`, "UCI-152");
+    // Medians of 7 exchanges were 52.4 to 52.9 ms in four runs (single exchanges 51.2 to 61.2 ms); 15 percent is five times that spread.
+    ctx.check("GET /v1/info through the HTTP target takes about 52.5 ms", withinPercent(median(infoMs), 52.5, 15), `${median(infoMs).toFixed(1)} ms`, "UCI-152");
     const probe = 0x9000;
     await ctx.writemem(probe, [0xa7]);
     const readMs = [], readOk = [];
@@ -81,8 +81,8 @@ export default {
     }
     ctx.observe("httpReadmem", { ms: readMs, medianMs: median(readMs), min: Math.min(...readMs), max: Math.max(...readMs) });
     ctx.check("HTTP target readmem returns the byte written", readOk.every(Boolean), JSON.stringify(readOk), "NET-012");
-    // Served: median 29 ms. 30 percent around it; the median of 21 exchanges (27 to 36 ms measured) has no outlier sensitivity.
-    ctx.check("readmem through the HTTP target takes about 29 ms (median of 21)", inNetworkRange(median(readMs), 29, 29), `${median(readMs).toFixed(1)} ms`, "NET-012");
+    // Medians of 21 exchanges were 28.9 and 30.3 ms in two runs (single calls 26.7 to 36.5 ms); 15 percent around 30 ms covers both with margin.
+    ctx.check("readmem through the HTTP target takes about 30 ms (median of 21)", withinPercent(median(readMs), 30, 15), `${median(readMs).toFixed(1)} ms`, "NET-012");
 
     // UCI-155: an address that does not answer.
     const unanswered = [];
@@ -91,12 +91,12 @@ export default {
       unanswered.push({ status: r.status, s: ms(r) / 1000 });
     }
     ctx.observe("unanswered", unanswered);
-    ctx.check("OPEN_TCP to an unanswered address fails after 17 to 19.5 s (the DNS-free address 192.0.2.1 never answers)", unanswered.every((u) => u.status.startsWith("11,ERROR ON CONNECT: 113") && u.s > 17 && u.s < 19.5), JSON.stringify(unanswered), "UCI-155");
+    ctx.check("OPEN_TCP to an unanswered address fails after 17.6 to 19 s (192.0.2.1 needs no DNS and never answers; six runs took 18.12 to 18.48 s)", unanswered.every((u) => u.status.startsWith("11,ERROR ON CONNECT: 113") && u.s > 17.6 && u.s < 19), JSON.stringify(unanswered), "UCI-155");
 
     // UCI-156: an unresolvable name.
     const names = await run(Array.from({ length: 5 }, () => ({ bytes: [3, 7, 80, 0, ...ascii("h6-nohost.invalid"), 0] })));
     ctx.observe("unresolved", names.map((r) => ({ status: r.status, ms: ms(r) })));
-    ctx.check("OPEN_TCP to an unresolvable name answers UNRESOLVED HOST within 50 ms", names.every((r) => r.status.startsWith("84,UNRESOLVED HOST") && ms(r) < 50), JSON.stringify(names.map((r) => r.status)), "UCI-156");
+    ctx.check("OPEN_TCP to an unresolvable name answers UNRESOLVED HOST within 50 ms (measured 8.8 to 13.5 ms; the limit is about four times that, since the time depends on the LAN resolver)", names.every((r) => r.status.startsWith("84,UNRESOLVED HOST") && ms(r) < 50), JSON.stringify(names.map((r) => r.status)), "UCI-156");
 
     // UCI-159: connected UDP socket.
     const opened = dgram.createSocket("udp4"), rogue = dgram.createSocket("udp4");
@@ -123,7 +123,7 @@ export default {
         { bytes: [3, 9, 0] },
       ]);
       ctx.observe("udpFilter", { devicePort, statuses: u.map((r) => r.status), resp: u.map((r) => r.respHex) });
-      ctx.check("UDP socket delivers the datagram from the opened peer and none of the other-port datagrams",
+      ctx.check("UDP socket delivers the datagram from the opened peer (positive control) and none of the 100 datagrams from another port of the same host",
         devicePort !== null && u[0].status === "00,OK" && u[2].status === "00,OK" && u[2].respHex === "010043" && [3, 4, 5].every((i) => u[i].status.startsWith("02,NO DATA")) && u[6].status === "00,OK",
         JSON.stringify(u.map((r) => [r.status, r.respHex])), "UCI-159");
     } finally { opened.close(); rogue.close(); }

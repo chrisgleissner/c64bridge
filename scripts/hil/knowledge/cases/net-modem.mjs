@@ -4,7 +4,7 @@ import net from "node:net";
 import { execFileSync } from "node:child_process";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { FRAMES_50 } from "../uci-asm.mjs";
-import { inNetworkRange, median } from "./net-uci-sockets.mjs";
+import { median, withinPercent } from "./net-uci-sockets.mjs";
 
 const CONNECTED = 0xfe; // byte the answering program sends once connected (the welcome text is unlikely to contain it)
 const hex = (n) => `$${n.toString(16)}`;
@@ -271,6 +271,63 @@ dial: .byte ${cmd.map((b) => `$${b.toString(16)}`).join(", ")}
 ${TX}`;
 }
 
+/**
+ * A call is answered at the first RING (within 20 percent of `first` ms: the 2026-12-10 runs took 28 to 33 ms by default
+ * and 19 to 23 ms tuned, a spread of about 10 percent) or, when the first ATA is ignored, at the next RING 2.5 to 3.6 s
+ * after the connect (3,025 to 3,027 ms measured).
+ */
+export function answerWindowOk(times, first) {
+  return times.every((t) => withinPercent(t, first, 20) || (t > 2500 && t < 3600));
+}
+
+/**
+ * Bulk echo of 8 KiB: every transfer intact and under `limitSeconds`. The times are heavy-tailed because the 20 ms loop
+ * moves a few dozen bytes per turn: 30 transfers took 2.3 to 7.7 s by default and 2.3 to 4.2 s tuned. The limits are 1.5
+ * times the largest of those (12 s, 6.5 s), so none of the 30 transfers would have failed.
+ */
+export function bulkOk(runs, limitSeconds) {
+  return runs.length > 0 && runs.every((b) => b.intact && b.seconds < limitSeconds);
+}
+
+/** Decode the ping-pong table of the dial program: four timer bytes per round trip, all $FF for no echo; times in ms. */
+export function decodePings(table, hz) {
+  const pings = [];
+  for (let i = 0; i + 4 <= table.length; i += 4) {
+    const b = table.slice(i, i + 4);
+    pings.push(b.every((x) => x === 255) ? null : timerCycles(b) / hz * 1000);
+  }
+  return pings;
+}
+
+/**
+ * Ping-pong of one dialled connection: 100 round trips, none lost, at least 95 under 30 ms (a single 126 ms and a
+ * single 189 ms outlier occurred in over 1,000 round trips, so one slow echo in 100 does not fail the check).
+ */
+export function pingRunOk(pings, lost) {
+  const ok = pings.filter((x) => x !== null);
+  return pings.length === 100 && lost === 0 && ok.length === 100 && ok.filter((x) => x < 30).length >= 95;
+}
+
+/**
+ * Medians of all round trips of the runs of one setting lie in [lo, hi] ms. The phase of the firmware's 20 ms (or 10 ms)
+ * loop against the program's frame wait moves the run medians: 5.5 to 14.1 ms by default and 5.0 to 8.1 ms tuned in
+ * eight runs; the pooled bounds are about 1.15 times those ends (default 5 to 16, tuned 4.3 to 9.3).
+ */
+export function pooledMedianIn(runs, lo, hi) {
+  const m = median(runs.flat().filter((x) => x !== null));
+  return m >= lo && m <= hi;
+}
+
+/** Characters of the echo before the CONNECT text (the text begins with the echo, then CR, then CONNECT). */
+export function echoLength(text) {
+  return text.indexOf("CONNECT") - 1;
+}
+
+/** Length of the first command line of `text`, including its CR. */
+export function commandLength(text) {
+  return text.indexOf("\r") + 1;
+}
+
 function localAddress(host) {
   const m = / src (\d+\.\d+\.\d+\.\d+)/.exec(execFileSync("ip", ["route", "get", host], { encoding: "utf8" }));
   if (!m) throw new Error("no LAN source address");
@@ -344,7 +401,7 @@ export default {
           }
           answered.push(tDone - q.t0);
           rings.push((await mem(0xc104, 1))[0]);
-          if (k < 2) {
+          if (k < 3) {
             const base = q.bytes.indexOf(CONNECTED) + 1;
             for (let i = 0; i < 50; i++) {
               const t = hr();
@@ -369,16 +426,14 @@ export default {
       }
     } finally { for (const s of sockets) s.destroy(); }
     ctx.check("device answers after the answer trials", await info(), "no /v1/info");
-    const near = (v, x) => inNetworkRange(v, x, x);
-    // Answering: a call is answered at the first RING (about 30 ms after the connect, 21 ms tuned, 30 percent tolerance) or,
-    // when the first ATA is ignored (0 to 3 of 5 calls in a run), at the next RING 3 s later (2.5 to 3.6 s).
-    // Round trips: 30 percent around the served 20 ms (default) and 10 ms (tuned).
-    // 8 KiB echo: intact, between 1.5 s and 10 s (2.3 to 7.5 s measured, which depends on the 20 ms or 10 ms loop).
-    for (const [name, rt, first] of [["default", 20, 30], ["tuned", 10, 21]]) {
+    // Round trips: the medians of 100 echoes were 19.99 to 20.00 ms by default and 9.94 to 10.00 ms tuned in six runs,
+    // so 15 percent (about 30 times the spread) leaves room for a busier LAN. The answer window and the 8 KiB limits are
+    // in answerWindowOk and bulkOk.
+    for (const [name, rt, first, limit] of [["default", 20, 30, 12], ["tuned", 10, 21, 6.5]]) {
       const r = results[name];
-      const ok = r.answered.every((t) => near(t, first) || (t > 2500 && t < 3600)) && near(median(r.roundTrips), rt) && r.bulk.every((b) => b.intact && b.seconds > 1.5 && b.seconds < 10);
+      const ok = answerWindowOk(r.answered, first) && withinPercent(median(r.roundTrips), rt, 15) && bulkOk(r.bulk, limit);
       const detail = JSON.stringify({ answered: r.answered, rt: median(r.roundTrips), bulk: r.bulk });
-      ctx.check(`${name} settings: the call is answered at the first or the next RING, the one-byte round trip is about ${rt} ms, 8 KiB come back intact in 1.5 to 10 s`, ok, detail, ["NET-014", "NET-090"]);
+      ctx.check(`${name} settings: the call is answered at the first or the next RING, the one-byte round trip is about ${rt} ms, 8 KiB come back intact in under ${limit} s`, ok, detail, ["NET-014", "NET-090"]);
     }
 
     // Dialling out.
@@ -400,31 +455,29 @@ export default {
           const text = Buffer.from(await mem(0xc200, n)).toString("latin1");
           const lost = (await mem(0xc122, 1))[0];
           const table = await mem(0xc400, 400);
-          const pings = [];
-          for (let i = 0; i < 100; i++) { const b = table.slice(i * 4, i * 4 + 4); pings.push(b.every((x) => x === 255) ? null : timerCycles(b) / 985248 * 1000); }
+          // The back-to-back run has no ping-pong: its table is the previous run's, so it is not decoded.
+          const pings = backToBack ? [] : decodePings(table, 985248);
           dialResults[name].push({ retries: (await mem(0xc127, 1))[0], finished, connectMs: cycles / 985248 * 1000, text, lost, pings });
         } finally { for (const s of sockets) s.destroy(); server.close(); }
       }
-      ctx.observe(`dial-${name}`, dialResults[name].map((r) => ({ redials: r.retries, connectMs: r.connectMs, text: r.text, lost: r.lost, median: median(r.pings.filter((x) => x !== null)), min: Math.min(...r.pings.filter((x) => x !== null)), max: Math.max(...r.pings.filter((x) => x !== null)) })));
+      ctx.observe(`dial-${name}`, dialResults[name].map((r) => {
+        const ok = r.pings.filter((x) => x !== null);
+        return { redials: r.retries, connectMs: r.connectMs, text: r.text, lost: r.lost, median: ok.length ? median(ok) : null, min: ok.length ? Math.min(...ok) : null, max: ok.length ? Math.max(...ok) : null };
+      }));
     }
     ctx.check("device answers after the dial trials", await info(), "no /v1/info");
-    const pings = (name) => dialResults[name].filter((r) => r.pings && r.finished && name !== "b2b" && name !== "nodrain").map((r) => r.pings.filter((x) => x !== null));
     const allDial = ["default", "tuned"].flatMap((n) => dialResults[n]);
-    // CONNECT 5.1 to 6.3 ms after the last command character in 8 runs; 30 percent around 5.5 ms.
-    ctx.check("CONNECT arrives about 5.5 ms after the dial command", allDial.every((r) => r.finished) && near(median(allDial.map((r) => r.connectMs)), 5.5), JSON.stringify(allDial.map((r) => r.connectMs)), "NET-015");
-    // Ping-pong: no loss; the run medians differ with the phase of the firmware loop (5.5 to 14.1 ms default, 5.0 to 5.7 ms tuned), the maximum is under 30 ms.
-    // A single firmware hiccup of 189 ms occurred in 800 round trips, so at least 95 of 100 must be under 30 ms.
-    const under30 = (a) => a.filter((x) => x < 30).length >= 95;
-    const pd = pings("default"), pt = pings("tuned");
-    ctx.check("C64-timed ping-pong over a dialled connection: 0 of 100 lost, run medians 3 to 18 ms by default and 3 to 9 ms tuned, at least 95 of 100 under 30 ms",
-      allDial.every((r) => r.lost === 0) && pd.every((a) => a.length === 100 && median(a) > 3 && median(a) < 18 && under30(a)) && pt.every((a) => a.length === 100 && median(a) > 3 && median(a) < 9 && under30(a)), JSON.stringify({ lost: allDial.map((r) => r.lost), default: pd.map(median), tuned: pt.map(median) }), "NET-091");
+    // CONNECT came 5.1 to 6.0 ms after the last command character in 8 runs (medians of the runs 5.3 to 5.5 ms); 15 percent around 5.5 ms.
+    ctx.check("CONNECT arrives about 5.5 ms after the dial command", allDial.every((r) => r.finished) && withinPercent(median(allDial.map((r) => r.connectMs)), 5.5, 15), JSON.stringify(allDial.map((r) => r.connectMs)), "NET-015");
+    const runsOf = (name) => dialResults[name].filter((r) => r.finished);
+    ctx.check("C64-timed ping-pong over a dialled connection: 0 of 100 lost, at least 95 of 100 under 30 ms, pooled median 5 to 16 ms by default and 4.3 to 9.3 ms tuned",
+      allDial.every((r) => pingRunOk(r.pings, r.lost)) && pooledMedianIn(runsOf("default").map((r) => r.pings), 5, 16) && pooledMedianIn(runsOf("tuned").map((r) => r.pings), 4.3, 9.3),
+      JSON.stringify({ lost: allDial.map((r) => r.lost), default: runsOf("default").map((r) => median(r.pings)), tuned: runsOf("tuned").map((r) => median(r.pings)) }), "NET-091");
     // Echo of the command: complete when the program reads while it sends (one character per frame, or as fast as the
-    // transmit register allows); only the last characters when it does not read while sending.
-    const echo = (r) => r.text.indexOf("CONNECT") - 1;
-    const cmdLen = (r) => r.text.indexOf("\r") + 1;
+    // transmit register allows); only the last characters (2 to 5 in the runs; limit 8) when it does not read while sending.
     const [paced, fast, deaf] = [dialResults.default[0], dialResults.b2b[0], dialResults.nodrain[0]];
     ctx.check("the command echo is complete for a program that reads while it sends and at most 8 characters for one that does not; CONNECT follows in every case",
-      [paced, fast, deaf].every((r) => r.text.includes("CONNECT")) && echo(paced) === cmdLen(paced) && echo(fast) === cmdLen(fast) && echo(deaf) <= 8, JSON.stringify({ paced: paced.text, fast: fast.text, deaf: deaf.text }), "NET-098");
+      [paced, fast, deaf].every((r) => r.text.includes("CONNECT")) && echoLength(paced.text) === commandLength(paced.text) && echoLength(fast.text) === commandLength(fast.text) && echoLength(deaf.text) <= 8, JSON.stringify({ paced: paced.text, fast: fast.text, deaf: deaf.text }), "NET-098");
 
     // Interrupt rate with the DE00/IRQ mapping and interrupts enabled.
     await set(false);

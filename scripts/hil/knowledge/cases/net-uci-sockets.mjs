@@ -16,6 +16,18 @@ export function inNetworkRange(value, low, high) {
   return value >= low * 0.7 && value <= high * 1.3;
 }
 
+// Relative tolerance around a centre value. The medians of 20 repeated exchanges differed by under 3 percent between four
+// runs on 2026-12-10 (3.08 to 3.13 ms for a 1-byte TCP echo, 94.75 to 94.93 ms for 892 bytes), so 15 percent (five
+// times the spread) leaves room for a busier LAN and does not hide a change of the size that the served text states.
+export function withinPercent(value, center, percent) {
+  return Math.abs(value - center) <= center * percent / 100;
+}
+
+// Whether a value lies in [low, high] widened by `percent` of each end.
+export function withinWidenedRange(value, low, high, percent) {
+  return value >= low * (1 - percent / 100) && value <= high * (1 + percent / 100);
+}
+
 // READ_SOCKET prefixes the payload with its little-endian length; parseSlot retains the first 64 response bytes.
 export function socketPayloadMatches(slot, size) {
   const data = Buffer.from(slot.respHex, "hex");
@@ -164,15 +176,17 @@ fastnormal: lda cmdptr\n sta upt+1`;
       const frameMedian = median(frameMs);
       ctx.observe("frameWriteMs", { median: frameMedian, min: Math.min(...frameMs), max: Math.max(...frameMs), statuses: frameRows.map((r) => r.status) });
       ctx.check("frame write socket closed", frameRows.every((r) => r.status === "00,OK"), JSON.stringify(frameRows.map((r) => r.status)));
-      // 892-byte writes at 14 and 40 cycles per byte; the served figures are the medians of 20 writes. 30 percent covers LAN
-      // and firmware jitter (the medians of repeated runs differ by under 3 percent).
-      const nearMs = (v, x) => inNetworkRange(v, x, x);
-      ctx.check("892-byte writes: 40-cycle loop about 21.6 KiB/s (40.3 ms), 14-cycle loop about 56.5 KiB/s (15.4 ms); IDENTIFY about 4.0 ms",
-        copyResults[40].statuses.every((x) => x === "00,OK") && copyResults[14].statuses.every((x) => x === "00,OK") && nearMs(copyResults[40].ms, 40.3) && nearMs(copyResults[14].ms, 15.4) && nearMs(identifyMs, 4.0),
+      // The centres below are the medians of the 2026-12-10 runs; the served text gives the medians of the cited ledger row.
+      const near = (v, x) => withinPercent(v, x, 15);
+      const beforeMs = beforeData.identify.median;
+      ctx.check("892-byte writes at 40 and at 14 cycles per byte take about 40.3 and 15.5 ms each, IDENTIFY exchange about 4.0 ms",
+        copyResults[40].statuses.every((x) => x === "00,OK") && copyResults[14].statuses.every((x) => x === "00,OK") && near(copyResults[40].ms, 40.3) && near(copyResults[14].ms, 15.5) && near(identifyMs, 4.0),
         JSON.stringify({ loops: copyResults, identifyMs }), "NET-023");
-      // NET-022 and NET-013: a command that moves almost no data takes about 1.7 ms of C64 time (1.63 to 2.08 ms over 20 writes).
-      ctx.check("a 7-byte WRITE_SOCKET takes about 1.7 ms and an IDENTIFY exchange about 4.0 ms", nearMs(frameMedian, 1.7) && nearMs(identifyMs, 4.0), `${frameMedian.toFixed(2)} ms write, ${identifyMs.toFixed(2)} ms identify`, "NET-022");
-      ctx.check("one-byte frame write about 1.7 ms; 892-byte writes 21.6 KiB/s at 40 cycles per byte, 56.5 KiB/s at 14", nearMs(frameMedian, 1.7) && inNetworkRange(copyResults[40].kibPerSecond, 21.6, 21.6) && inNetworkRange(copyResults[14].kibPerSecond, 56.5, 56.5), `${frameMedian.toFixed(2)} ms; ${copyResults[40].kibPerSecond.toFixed(1)} and ${copyResults[14].kibPerSecond.toFixed(1)} KiB/s`, "NET-013");
+      // NET-022: a 7-byte WRITE_SOCKET (TCP send to the host server) takes 1.63 to 2.20 ms per write (median 1.71); the
+      // firmware has answered an IDENTIFY after 0.128 ms (push to the first non-busy poll), before the response is copied.
+      ctx.check("a 7-byte WRITE_SOCKET takes about 1.7 ms, the IDENTIFY answer is ready after about 0.13 ms and its whole exchange takes about 4.0 ms",
+        near(frameMedian, 1.7) && near(beforeMs, 0.128) && near(identifyMs, 4.0), `${frameMedian.toFixed(2)} ms write, ${beforeMs.toFixed(3)} ms to answer, ${identifyMs.toFixed(2)} ms identify`, "NET-022");
+      ctx.check("a 7-byte WRITE_SOCKET takes about 1.7 ms; 892-byte UDP writes reach about 21.6 KiB/s at 40 cycles per byte and 56.3 KiB/s at 14", near(frameMedian, 1.7) && near(copyResults[40].kibPerSecond, 21.6) && near(copyResults[14].kibPerSecond, 56.3), `${frameMedian.toFixed(2)} ms; ${copyResults[40].kibPerSecond.toFixed(1)} and ${copyResults[14].kibPerSecond.toFixed(1)} KiB/s`, "NET-013");
       // UCI-048: the 892-byte payloads arrived complete (all 20 datagrams of 892 bytes of $5A); a longer command is cut (checked below with NET-071).
       ctx.check("892 payload bytes of WRITE_SOCKET arrive complete", copyResults[14].received === 20 && copyResults[40].received === 20, JSON.stringify({ 14: copyResults[14].received, 40: copyResults[40].received }), "UCI-048");
       const tcpOpen = [];
@@ -252,11 +266,12 @@ fastnormal: lda cmdptr\n sta upt+1`;
       ctx.observe("roundTripMs", timings);
       const valid = (v, size) => v.rows.every((r) => r.send === "00,OK" && r.read === "00,OK" && r.bytes === size && r.payloadMatches);
       const med = (k) => timings[k].median;
-      ctx.check("TCP echo round trips are intact and take about 3.1, 10.8 and 94.8 ms for 1, 64 and 892 bytes", ["tcp1", "tcp64", "tcp892"].every((k) => valid(timings[k], Number(k.slice(3)))) && nearMs(med("tcp1"), 3.1) && nearMs(med("tcp64"), 10.8) && nearMs(med("tcp892"), 94.8), JSON.stringify(Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, v.median]))), "NET-010");
-      ctx.check("UDP echo round trips are intact and take about 3.0 ms (1 byte) and 10.8 ms (64 bytes)", ["udp1", "udp64"].every((k) => valid(timings[k], Number(k.slice(3)))) && nearMs(med("udp1"), 3.0) && nearMs(med("udp64"), 10.8), JSON.stringify({ udp1: med("udp1"), udp64: med("udp64") }), "NET-011");
-      // Served: 3 to 11 ms for 1 to 64 bytes through a server on the LAN host; 30 percent around the ends.
-      ctx.check("round trips of 1 to 64 bytes through a host server take 3 to 11 ms (TCP and UDP)", ["tcp1", "tcp64", "udp1", "udp64"].every((k) => inNetworkRange(med(k), 3, 11)), JSON.stringify({ tcp1: med("tcp1"), tcp64: med("tcp64"), udp1: med("udp1"), udp64: med("udp64") }), "NET-016");
-      // Served: at most 5 percent (12 of 240) lost; 0 lost in the earlier runs of this build. The chance of more than 5 percent loss on a quiet LAN is negligible.
+      const centres = { tcp1: 3.1, tcp64: 10.8, tcp892: 94.8, udp1: 3.1, udp64: 10.8 };
+      ctx.check("TCP echo round trips of 1, 64 and 892 bytes are intact and take about 3.1, 10.8 and 94.8 ms", ["tcp1", "tcp64", "tcp892"].every((k) => valid(timings[k], Number(k.slice(3))) && near(med(k), centres[k])), JSON.stringify(Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, v.median]))), "NET-010");
+      ctx.check("UDP echo round trips of 1 and 64 bytes are intact and take about 3.1 and 10.8 ms", ["udp1", "udp64"].every((k) => valid(timings[k], Number(k.slice(3))) && near(med(k), centres[k])), JSON.stringify({ udp1: med("udp1"), udp64: med("udp64") }), "NET-011");
+      // Served: 3 to 11 ms for 1 to 64 bytes through a server on the LAN host; the medians are 3.0 to 10.9 ms.
+      ctx.check("round trips of 1 to 64 bytes through a host server take 3 to 11 ms (TCP and UDP)", ["tcp1", "tcp64", "udp1", "udp64"].every((k) => withinWidenedRange(med(k), 3, 11, 15)), JSON.stringify({ tcp1: med("tcp1"), tcp64: med("tcp64"), udp1: med("udp1"), udp64: med("udp64") }), "NET-016");
+      // Served: at most 5 percent (12 of 240) lost. No loss occurred in 4 runs of 240 on a quiet LAN; more than 12 lost would be 20 times the 2.5 percent once reported, so a failure indicates a real change.
       ctx.check("UDP: at most 12 of 240 datagrams lost; TCP echoes lose nothing", 240 - received.size <= 12 && ["tcp1", "tcp64", "tcp892"].every((k) => valid(timings[k], Number(k.slice(3)))), `${240 - received.size} lost`, "NET-123");
       if (dma === "Enabled" && !password) {
         await ctx.writemem(0x8000, new Array(888).fill(0));
