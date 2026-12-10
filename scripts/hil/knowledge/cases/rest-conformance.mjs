@@ -1,6 +1,7 @@
 // Records the device's answers to the shared REST definitions (test/conformance/rest-cases.mjs) into
 // test/fixtures/knowledge/rest/<target>-<firmware>.json, which test/restMockConformance.test.mjs replays against
 // the mock. The fixture's `exclusions` (mock differences kept on purpose, with reasons) survive a re-recording.
+import { checkConfigDependencies } from "../configDependencies.mjs";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -485,24 +486,9 @@ export default {
     }
     ctx.observe("rawCalls", Object.fromEntries(Object.entries(extra.raw).map(([k, v]) => [k, `${v.status} ${v.contentType} ${JSON.stringify(v.json?.errors ?? v.text.slice(0, 40))}`])));
     ctx.observe("extraCalls", { help: extra.help.map((h) => `${h.status} ${h.contentType} ${h.text.length}`), configs: Object.fromEntries(Object.entries(extra.configs).map(([k, v]) => [k, `${v.status} ${Object.keys(v.json ?? {}).filter((x) => x !== "errors").slice(0, 4).join("|")}`])) });
-    // Configuration dependencies of src/ (src/ultimateConfigDependencies.ts): each category and item that the code uses exists
-    // with the allowed values the code writes or compares. Reads only; one GET per item of this product.
-    {
-      const { ULTIMATE_CONFIG_DEPENDENCIES, CATEGORY_ALIASES, dependencyProblems } = await import("../../../../dist/ultimateConfigDependencies.js");
-      const categories = extra.configs.all.json?.categories ?? [];
-      const items = {};
-      // Every listed item of a category that the device has, also an item that the list denies to this product (the check
-      // then reports it); a category can be reported under an alias.
-      for (const d of ULTIMATE_CONFIG_DEPENDENCIES) {
-        const actual = [d.category, ...(CATEGORY_ALIASES[d.category] ?? [])].find((name) => categories.includes(name));
-        if (d.item === undefined || actual === undefined) continue;
-        const r = await get(`/v1/configs/${encodeURIComponent(actual)}/${encodeURIComponent(d.item)}`);
-        items[`${actual}/${d.item}`] = r.status === 200 ? r.json?.[actual]?.[d.item] ?? null : null;
-      }
-      const problems = dependencyProblems(ctx.target, { categories, items });
-      ctx.check("configuration dependencies", problems.length === 0, problems.join("; "));
-      ctx.observe("configDependencies", `${ULTIMATE_CONFIG_DEPENDENCIES.length} entries, ${Object.keys(items).length} items read, ${problems.length} problems`);
-    }
+    // Configuration dependencies of src/ (src/ultimateConfigDependencies.ts); the case config-dependencies runs the same
+    // check on every target, the U2 family included.
+    await checkConfigDependencies(ctx, extra.configs.all.json?.categories ?? []);
     for (const a of ASSERTION_CHECKS) {
       if (a.targets && !a.targets.includes(ctx.target)) { ctx.notApplicable(a.ids, `${a.what}: stated for ${a.targets.join(", ")} only`); continue; }
       const raw = Object.fromEntries(a.defs.map((d) => [d, cases[d]]));
