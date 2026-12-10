@@ -72,7 +72,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://gamedev/genres` | genre entry: stock and modern tracks, 1 MHz timing under turbo, budget terms, genre router | 8.9 |
 | `c64://gamedev/genres-action` | arcade, platformer, shoot-'em-up, run-and-gun, fighting, sports, racing, rhythm | 18.9 |
 | `c64://gamedev/genres-world` | puzzle, action-adventure, RPG, adventure, strategy, 3D, multiplayer | 16.8 |
-| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 49.2 |
+| `c64://ultimate/hardware` | turbo, SIDs, video, detection, LEDs, config | 50.2 |
 | `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 21.8 |
 | `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 10.3 |
 | `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 16.6 |
