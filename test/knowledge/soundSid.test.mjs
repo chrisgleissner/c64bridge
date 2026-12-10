@@ -316,17 +316,15 @@ knowledgeTest(["SID-113", "SID-035"], "the pitfalls section quotes the C4 values
   assert.equal(Math.round((261.63 * FN) / NTSC), 0x10c4);
 });
 
-// Consistency check of the numbers in the document only; the measurements (SID-109..111) are legacy physical rows and are not verified by this test.
-test("the measured BASIC loop timings quoted in the document are consistent with each other", () => {
-  // 245-247 jiffies of 1/60 s for 3000 iterations: 1.36 to 1.37 ms each
-  assert.ok(Math.abs((245 / 60 / 3000) * 1000 - 1.36) < 0.01 && Math.abs((247 / 60 / 3000) * 1000 - 1.37) < 0.01);
-  // 41-42 jiffies for 500: ratio near 6.0; 22-23 for 250: ratio near 11.2
-  assert.ok(Math.abs(246 / 41 - 6.0) < 0.1 && Math.abs(246 / 22 - 11.2) < 0.1);
-  // NEXT without the variable: 191-192 jiffies, 22 % shorter, 1.07 ms
-  assert.ok(Math.abs(1 - 191.5 / 246 - 0.22) < 0.01);
-  assert.ok(Math.abs((191.5 / 60 / 3000) * 1000 - 1.07) < 0.01);
-  assert.match(practice, /1\.36 to 1\.37 ms/);
-  assert.match(practice, /22 % less time/);
+// Arithmetic of the NTSC estimate; the measurements (SID-109..111) are checked by the HIL case basic-loop-timing.
+test("the BASIC loop figures of the document are consistent with each other", () => {
+  // 237-238 jiffies of 1/60 s for 3000 iterations: 1.32 ms each; NEXT without the variable: 190 jiffies, 1.06 ms
+  assert.ok(Math.abs((237.5 / 60 / 3000) * 1000 - 1.32) < 0.01);
+  assert.ok(Math.abs(237 / 40 - 5.9) < 0.1 && Math.abs(237 / 22 - 10.8) < 0.1);
+  assert.ok(Math.abs(1 - 190 / 237.5 - 0.20) < 0.01);
+  assert.ok(Math.abs((190 / 60 / 3000) * 1000 - 1.06) < 0.01);
+  assert.match(practice, /takes 1\.32 ms/);
+  assert.match(practice, /20 % less time/);
   // NTSC speed-up from the clock ratio and the badline share (1075 badline cycles per frame): 2.9 percent, not 3 to 4
   const speedup = (1022727 / 985248) * (1 - 1075 / 17095) / (1 - 1075 / 19656);
   assert.ok(Math.abs(speedup - 1.029) < 0.001, `speedup ${speedup}`);
