@@ -341,7 +341,7 @@ test("[ULT-060b] c64uWindowFailures bounds the probes by the loop length, the ba
   assert.ok(ok([early]).length > 0);
   // Served ranges outside the bounds fail.
   assert.match(ok([windowRun()], summaryText().replace("85,805 to 86,450", "85,805 to 91,450")).join(), /outside the bounds/);
-  assert.match(ok([windowRun()], summaryText().replace("1,294 to 1,553", "1,100 to 1,553")).join(), /outside the bounds/);
+  assert.match(ok([windowRun()], summaryText().replace("1,294 to 25,019", "1,100 to 25,019")).join(), /outside the bounds/);
   assert.match(ok([]).join(), /missing/);
 });
 
