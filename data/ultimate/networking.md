@@ -181,12 +181,12 @@ From `software/io/acia/modem.cc:60-95,144-330,462-535,604-720` and `listener_soc
 - Outbound: `ATDT host:port` (default port 80). <!-- A:NET-088 -->
   The baud rate selected on the ACIA limits only the C64 side of the link. <!-- A:NET-089 -->
 - Measured U64 build `ea0ec543` with the host as peer (2026-12-10): a call is answered (`RING`, `ATA`, `CONNECT`) about 30 ms after the host connects, 21 ms tuned; in some calls (0 to 3 of 5 per run) the first `ATA` was ignored and the next `RING`, 3 s later, was answered, so send `ATA` at every `RING`. The 1-byte round trip is 20 ms (19.4 to 20.6) with default settings and 10 ms (9.2 to 10.8) with `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. 8 KiB come back intact in 3.3 to 7.5 s by default and 2.3 to 4.0 s tuned. <!-- A:NET-090 -->
-  Outbound `CONNECT` 5.2 to 6.0 ms after the command; C64-timed ping-pong medians 5 to 14 ms (default) and 5 to 8 ms (tuned), 0 of 100 lost in each of 8 runs. <!-- A:NET-091 -->
+  Outbound `CONNECT` 5.1 to 6.0 ms after the command (resend `ATDT` if nothing follows within 1 s: a dial was occasionally ignored); C64-timed ping-pong medians 5 to 14 ms (default) and 5 to 8 ms (tuned), 0 of 100 lost in each of 8 runs. <!-- A:NET-091 -->
   `ATI` answers with the modem layer name and version `V1.1`. <!-- A:NET-092 -->
 - Pitfalls found on hardware (measured U64):
   - `ATD<ip>:<port>` without `T` or `P` dials the address without its first digit, because the parser skips one character after `D` (`modem.cc:605-610`). <!-- A:NET-093 -->
     Always write `ATDT` or `ATDP`. <!-- A:NET-094 -->
-  - With the mapping `DE00/IRQ` the C64 can take an interrupt continuously after `CONNECT`, although the program disabled the ACIA interrupts in its command register (about 4,400 per second on 2026-11-30; on 2026-12-10 in 2 of 5 trials, otherwise 60 per second); not verified as a rule. <!-- A:NET-095 -->
+  - With the mapping `DE00/IRQ` the C64 can take an interrupt continuously after `CONNECT`, although the program disabled the ACIA interrupts in its command register (about 4,400 per second on 2026-11-30; on 2026-12-10 in 2 of 6 trials, otherwise 60 per second); not verified as a rule. <!-- A:NET-095 -->
     A polling program is safest with `SEI`, or with a handler that acknowledges the ACIA, because the continuous interrupt above can occur. <!-- A:NET-096 -->
     With an `/NMI` mapping `SEI` does not mask the interrupt, so use a handler that reads the status register (not verified on hardware for the NMI mappings). <!-- A:NET-097 -->
   - A program that reads the modem while it sends receives the whole local echo of a command; one that does not read while sending sees only its last few characters (at most 8 of 24), and the command still runs. <!-- A:NET-098 -->
