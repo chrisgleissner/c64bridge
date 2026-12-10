@@ -76,7 +76,7 @@ NET-100	design	bridge		2026-12-03	refers to c64://skills/system-control
 NET-101	unverified	u64,u64e2,c64u		2026-12-03	
 NET-110	unverified	u64@ea0ec543,c64u@1.2.1		2026-12-03	the U64 rows are NET-010 to NET-016 (u64@3.15a-reported, 2026-11-30, legacy); host-to-C64U port 64 is NET-060, NET-061, NET-067 (ledger); the two-way loop and C64-to-C64 on the C64U or ea0ec543 were not run
 NET-120	design	any		2026-12-03	recipe
-NET-121	calc	any	calc:NET-022,NET-023	2026-12-03	cycle cost per byte and 1.1 ms per command
+NET-121	calc	any	calc:NET-022,NET-023	2026-12-03	cycle cost per byte and 1.7 ms per command; round trip 3 to 11 ms is NET-016
 NET-122	design	any		2026-12-05	recommendation following UCI-142b
 NET-123	physical	u64@ea0ec543	hil:knowledge/net-uci-sockets ; ledger:2026-12-10T15:24:51.466Z	2026-12-10 u64 ea0ec543/1.50	0 of 240 UDP datagrams lost in the run (case accepts 12); TCP echoes intact. The earlier 6 of 240 loss did not reproduce.
 NET-124	design	any		2026-12-03	recipe

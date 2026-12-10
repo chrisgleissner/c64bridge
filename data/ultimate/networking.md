@@ -187,7 +187,7 @@ From `software/io/acia/modem.cc:60-95,144-330,462-535,604-720` and `listener_soc
   - `ATD<ip>:<port>` without `T` or `P` dials the address without its first digit, because the parser skips one character after `D` (`modem.cc:605-610`). <!-- A:NET-093 -->
     Always write `ATDT` or `ATDP`. <!-- A:NET-094 -->
   - With the mapping `DE00/IRQ` the C64 can take an interrupt continuously after `CONNECT`, although the program disabled the ACIA interrupts in its command register (about 4,400 per second on 2026-11-30; on 2026-12-10 in 2 of 5 trials, otherwise 60 per second); not verified as a rule. <!-- A:NET-095 -->
-    A polling program must run with `SEI`, or acknowledge the ACIA in its handler. <!-- A:NET-096 -->
+    A polling program is safest with `SEI`, or with a handler that acknowledges the ACIA, because the continuous interrupt above can occur. <!-- A:NET-096 -->
     With an `/NMI` mapping `SEI` does not mask the interrupt, so use a handler that reads the status register (not verified on hardware for the NMI mappings). <!-- A:NET-097 -->
   - A program that reads the modem while it sends receives the whole local echo of a command; one that does not read while sending sees only its last few characters (at most 8 of 24), and the command still runs. <!-- A:NET-098 -->
 - For games choose `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. <!-- A:NET-099 -->
@@ -208,7 +208,7 @@ The rows of "Paths at a glance" were measured on an Ultimate 64 Elite reporting 
 ## Recipe: game through a relay (Raspberry Pi or PC)
 
 1. The relay listens on one TCP or UDP port; each Ultimate dials out through a UCI socket. A UDP relay must answer from the port the device sent to. <!-- A:NET-120 -->
-2. Expect 7 to 12 ms round trip on a LAN for small packets. Keep packets small: the copy loop costs 14 to 40 cycles per byte plus 1.1 ms per command. <!-- A:NET-121 -->
+2. Expect 3 to 11 ms round trip from one device to the relay on a LAN for small packets (c64://ultimate/networking, "Paths at a glance"; both legs add up for two devices). Keep packets small: the copy loop costs 14 to 40 cycles per byte plus 1.7 ms per command. <!-- A:NET-121 -->
 3. Never block on READ in the frame loop (40 ms when empty on 3.15a); bound waits by time as in "Waiting for socket data". <!-- A:NET-122 -->
 4. On UDP, number the packets and resend inputs, since datagrams can be lost (none of 240 in one run on a quiet LAN, U64 build `ea0ec543`). On TCP nothing was lost, but a lost segment delays everything behind it. <!-- A:NET-123 -->
 5. Variant without C64 network code: the relay writes each client's state into the other device's RAM through port 64. <!-- A:NET-124 -->
