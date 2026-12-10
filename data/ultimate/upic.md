@@ -109,7 +109,7 @@ How to read the limits in this file: each restriction says where it comes from. 
    Horizontal positions move in whole byte columns (2 pixels); an odd x needs a second copy of the shape shifted by one nybble. <!-- A:UPIC-108 -->
 5. **Palette animation.** Reserve palette slots by role (ink, rotating water shimmer, sky, accent...) and animate by rewriting RGB, no pixel redraw: day/night keyframes, shimmer, flash. Never signal gameplay state by colour alone. <!-- A:UPIC-109 -->
 6. **Non-blocking palette writes.** A UCI palette command is fast when the device is otherwise idle: `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) took on an Ultimate 64 Elite (3.15a, build ea0ec543) a mean of 0.5 ms at 48 MHz (at least 0.4 ms) and of 2.7 ms at 1 MHz, none above 5 ms, round trip, <!-- A:UPIC-110 -->
-   and, on a C64 Ultimate (firmware 1.2.1, build 31687dbd, 2026-12-10), an idle mean of 0.36 ms at 64 MHz and 2.55 ms at 1 MHz (GET_PALETTE 0.29 and 5.3 ms), longest 5.7 ms. <!-- A:UPIC-111 -->
+   and, on a C64 Ultimate (firmware 1.2.1, build 31687dbd, 2026-12-10), an idle mean of 0.37 ms at 64 MHz and 2.54 ms at 1 MHz (GET_PALETTE 0.29 and 5.3 ms), longest 5.7 ms. <!-- A:UPIC-111 -->
    While a host sent about 66.7 REST requests per second to the same device, 20 U64 exchanges at each speed stayed below 12 ms (build ea0ec543). <!-- A:UPIC-112 -->
    No exchange took 12 to 58 ms in 20 exchanges at each speed, idle or under that REST load (U64 build ea0ec543). <!-- A:UPIC-113 -->
    A program that checks the status once per frame sees whole frames, not these times. <!-- A:UPIC-114 -->

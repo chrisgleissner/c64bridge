@@ -310,7 +310,7 @@ Light the `A` key (LED 34) red, from a program and over REST (camera, C64U 1.2.1
 `PUT /v1/machine:writemem?address=D037&data=11`, `...?address=D366&data=00ff00`, `...?address=D3FE&data=ff00`.
 
 Measured from the host on C64U 1.2.1 (2026-12-10, writes to RAM): a PUT took about 15 ms; a POST with a body took 195 to 205 ms regardless of size (6, 252 and 1000 bytes). Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
-Two PUT requests (6 bytes plus latch, as for one LED) ran 27 to 30 times per second; a 252-byte frame in 3 requests 12 times per second (same measurement). A 6502 loop at 1 MHz wrote 600 sequences of three colour bytes plus a latch byte to RAM in 14.6 ms (0.74 jiffy) (LED registers not written). <!-- A:ULT-112 -->
+Two PUT requests (6 bytes plus latch, as for one LED) ran 28 to 30 times per second; a 252-byte frame in 3 requests 12 times per second (same measurement). A 6502 loop at 1 MHz wrote 600 sequences of three colour bytes plus a latch byte to RAM in 14.9 ms (0.76 jiffy) (LED registers not written). <!-- A:ULT-112 -->
 The colours stay until overwritten, also after the program ends or the C64 resets (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-113 -->
 UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 

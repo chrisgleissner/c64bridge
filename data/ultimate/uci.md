@@ -267,7 +267,7 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only, `#ifdef U64` in `control_target.cc:254-305`; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-On an idle C64U 1.2.1 (build 31687dbd, 2026-12-10) a palette command takes a mean of 0.36 ms (SET_PALETTE, including sending the 50 bytes) and 0.29 ms (GET_PALETTE) at 64 MHz, and 2.55 and 5.3 ms at 1 MHz; not measured under REST load. U64 (3.15a-reported) under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64 figures: c64://ultimate/upic. <!-- A:UCI-186 -->
+On an idle C64U 1.2.1 (build 31687dbd, 2026-12-10) a palette command takes a mean of 0.37 ms (SET_PALETTE, including sending the 50 bytes) and 0.29 ms (GET_PALETTE) at 64 MHz, and 2.54 and 5.3 ms at 1 MHz; not measured under REST load. U64 (3.15a-reported) under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64 figures: c64://ultimate/upic. <!-- A:UCI-186 -->
 The command is blocking, so a program still issues it as a non-blocking step (push the command, check the status once per frame, one command in flight) or under a fade, and never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 
