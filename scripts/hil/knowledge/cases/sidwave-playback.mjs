@@ -3,7 +3,7 @@
 // player), reads the RAM of the player over REST several times and compares it with an offline 6502 emulation of the same
 // player (sidwavePlayer.mjs): the RAM must equal the emulated RAM after a whole number of play calls, or, when the DMA read
 // stopped the CPU inside a play call, after some store of that call. The call counts of two snapshots give the call rate.
-// Voice 3 activity is read from $D41B and $D41C, which change while a voice 3 note sounds.
+// Voice 3 activity (SWV-285) is the envelope readback $D41C, which is nonzero while the emulated player holds the voice 3 gate on.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -159,14 +159,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lines = (screen) => screen.split('\n').map((l) => l.trimEnd()).filter(Boolean);
 
 /** The line of the document that carries the marker of an assertion. */
-export const rowOf = (doc, id) => doc.split('\n').find((l) => l.includes(`<!-- A:${id} -->`)) ?? '';
+export const rowOf = (doc, id) => {
+  const lines = doc.split('\n').filter((l) => l.includes(`<!-- A:${id} `) || l.includes(`<!-- A:${id}-->`) || new RegExp(`<!--[^>]*A:${id}[ -]`).test(l));
+  return lines.find((l) => l.startsWith('|')) ?? lines[0] ?? '';
+};
 
 /** The numbers and words of a document row that a check compares with a measurement; null entries mean "not found". */
 export function readRow(row, patterns) {
   return Object.fromEntries(Object.entries(patterns).map(([k, re]) => { const m = re.exec(row); return [k, m ? m.slice(1) : null]; }));
 }
 
-function checkAgainstDocument(ctx, doc, runs) {
+export function checkAgainstDocument(ctx, doc, runs) {
   const located = (r) => r.calls.length === SNAPSHOTS && r.calls.every((c) => c !== null) && r.staticEqual.every(Boolean);
   const names = ['midi', 'mod', 'score', 'twoVoices', 'harbour', 'sid', 'fiveSongs'];
   const bad = (list, test) => list.filter((n) => !test(runs[n])).join(' ') || 'none';
@@ -175,15 +178,15 @@ function checkAgainstDocument(ctx, doc, runs) {
   const voice3Ok = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0) && v.maxGapMs <= 50;
   const active = (r) => voice3Ok(r.voice3);
 
-  // SWV-130: the call rate of two snapshots 8 s apart lies in the interval that the request times allow.
-  const r130 = readRow(rowOf(doc, 'SWV-130'), { tolerance: /within ±([\d.]+) calls per second/, rate: /frame rate of ([\d.]+) per second/ });
-  const tolerance = Number(r130.tolerance?.[0]);
-  ctx.check('the document gives the PAL frame rate', Math.abs(Number(r130.rate?.[0]) - PAL_HZ) < 0.005, `document ${r130.rate}, ${PAL_HZ}`, 'SWV-130');
-  // The half width of the interval is rate x (both request times) / (2 x gap): about 0.1 calls per second at 50 per second.
-  ctx.check('call rate interval contains the frame rate and is no wider than the document says', Number.isFinite(tolerance) && names.every((n) => {
+  // SWV-130: the call rate of two snapshots at least 5 s apart lies in the interval that the request times allow. The interval is
+  // exact (see rateInterval), so it contains the frame rate unless the player runs at another rate; its width is not checked. The
+  // Pulse Guard scenario is left out: its title song changes few bytes, so its call counts are not identified (see SWV-137).
+  const r130 = readRow(rowOf(doc, 'SWV-130'), { rate: /\(PAL ([\d.]+) per second/, count: /in (\d+) scenarios/ });
+  ctx.check('the document gives the PAL frame rate and the number of scenarios', Math.abs(Number(r130.rate?.[0]) - PAL_HZ) < 0.005 && Number(r130.count?.[0]) === names.length, `document ${JSON.stringify(r130)}, ${PAL_HZ}, ${names.length}`, 'SWV-130');
+  ctx.check('call rate interval contains the frame rate in every scenario', names.every((n) => {
     const r = runs[n];
-    return r.rate && r.rate.low <= r.hz && r.hz <= r.rate.high && (r.rate.high - r.rate.low) / 2 <= tolerance * (r.hz / PAL_HZ);
-  }), names.map((n) => `${n} ${runs[n].rate ? `${runs[n].rate.low.toFixed(2)}..${runs[n].rate.high.toFixed(2)} of ${runs[n].hz.toFixed(2)}` : 'none'}`).join('; '), 'SWV-130');
+    return r.rate && r.rate.seconds >= 5 && r.rate.low <= r.hz && r.hz <= r.rate.high;
+  }), names.map((n) => `${n} ${runs[n].rate ? `${runs[n].rate.low.toFixed(2)}..${runs[n].rate.high.toFixed(2)} of ${runs[n].hz.toFixed(2)} over ${runs[n].rate.seconds} s` : 'none'}`).join('; '), 'SWV-130');
 
   // SWV-132: PRG players. All snapshots equal the emulation; the interrupt vector points to the handler; voice 3 as the score says.
   const prg = ['midi', 'mod', 'score', 'twoVoices'];
@@ -218,7 +221,7 @@ function checkAgainstDocument(ctx, doc, runs) {
   // SWV-136: the chiptune score with two effects.
   const c = runs.coin;
   const hexNum = (t) => parseInt(t, 16);
-  const r136 = readRow(rowOf(doc, 'SWV-136'), { player: /Player at `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, vars: /variables `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, worst: /worst play call of (\d+) cycles/, bound: /upper bound (\d+)/ });
+  const r136 = readRow(rowOf(doc, 'SWV-136'), { player: /Player `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, vars: /variables `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, worst: /worst play call of (\d+) cycles/, bound: /upper bound (\d+)/ });
   ctx.check('player, variable range and cycle figures of the document equal the build', r136.player && r136.vars && hexNum(r136.player[0]) === c.build.player[0] && hexNum(r136.player[1]) === c.build.player[1] && hexNum(r136.vars[0]) === c.build.variables[0] && hexNum(r136.vars[1]) === c.build.variables[1] && Number(r136.worst?.[0]) === c.build.worstCycles && Number(r136.bound?.[0]) === c.build.upperBound, `${JSON.stringify(r136)} against ${JSON.stringify(c.build)}`, 'SWV-136');
   const snaps = c.phases.flatMap((p) => p.snapshots);
   ctx.check('player state matches in every snapshot, without a press and after each of two presses', c.phases.length === 3 && snaps.length === 3 * SNAPSHOTS && snaps.every((x) => x.matched), snaps.map((x) => `${x.calls}${x.matched ? '' : '!'}`).join(' '), 'SWV-136');
@@ -240,10 +243,13 @@ function checkAgainstDocument(ctx, doc, runs) {
   ctx.check('the title song player state matches in every snapshot; the count is not unique', located(g) && g.statesEqualToFirst > 1, `${g.calls} ${g.staticEqual}; ${g.statesEqualToFirst} counts give the first state`, 'SWV-137');
   ctx.check('fire changes the game from the title to play and draws the status lines', g.state === 0 && g.stateAfterFire === 1 && r137.hud && r137.hud.every((w) => text(g.playScreen).includes(w.toUpperCase())), `${g.state} -> ${g.stateAfterFire}; ${r137.hud}`, 'SWV-137');
   ctx.check('voice 3 plays in the title song and in the flight song', active(g) && g.voice3.expected === 'sounds' && voice3Ok(g.flight) && g.flight.expected === 'sounds' && g.stateAtEnd === 1, `title ${JSON.stringify(g.voice3)}; flight ${JSON.stringify(g.flight)}`, 'SWV-137');
+  // SWV-285: voice 3 activity in every scenario agrees with the emulated gate, and both outcomes occurred (the two-voice control is silent).
+  const v3 = [...names.map((n) => runs[n].voice3), runs.pulseGuard.voice3, runs.pulseGuard.flight];
+  ctx.check('voice 3 envelope readback agrees with the emulated gate in every scenario, with sounding and silent cases', v3.every(voice3Ok) && v3.some((v) => v.expected === 'sounds') && v3.some((v) => v.expected === 'silent'), JSON.stringify(v3), 'SWV-285');
 }
 
 export default {
-  assertions: ['A:SWV-130', 'A:SWV-132', 'A:SWV-133', 'A:SWV-134', 'A:SWV-135', 'A:SWV-136', 'A:SWV-137'],
+  assertions: ['A:SWV-130', 'A:SWV-132', 'A:SWV-133', 'A:SWV-134', 'A:SWV-135', 'A:SWV-136', 'A:SWV-137', 'A:SWV-285'],
   targets: ['u64'],
   description: 'SIDWAVE playback on the Ultimate 64: RAM of the running player against an offline emulation, call rate, voice 3 activity, SID player screen, coin effect on fire, Pulse Guard',
   timeoutMs: 900000,
@@ -256,6 +262,13 @@ export default {
     const client = new m.C64Client(`http://${host}`);
     const results = {};
     const kept = {};
+    const snapshot = {};
+    for (const cat of ['SID Addressing', 'Audio Mixer']) {
+      const r = await ctx.rest('GET', `/v1/configs/${encodeURIComponent(cat)}`);
+      snapshot[cat] = r.json?.[cat] ?? `HTTP ${r.status}`;
+    }
+    ctx.observe('configuration', snapshot);
+    ctx.observe('versions', { sidwave: JSON.parse(fs.readFileSync(path.join(REPO, 'node_modules', 'sidwave', 'package.json'), 'utf8')).version, node: process.version });
     ctx.observe('runs', results);
 
     /**

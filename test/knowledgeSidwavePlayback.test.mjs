@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assemblyToPrgDetailed } from '6502-toolkit/assembler';
 import { Cpu6502 } from '6502-toolkit/cpu6502';
 import { imageOf } from '../scripts/hil/knowledge/sidwavePlayer.mjs';
-import { COUNTERS, FIRE_LOG, PAL_HZ, coinProgram, frameAdvanceWithin, locateSnapshots, rateInterval, readRow, rowOf } from '../scripts/hil/knowledge/cases/sidwave-playback.mjs';
+import { checkAgainstDocument, COUNTERS, FIRE_LOG, PAL_HZ, coinProgram, frameAdvanceWithin, locateSnapshots, rateInterval, readRow, rowOf } from '../scripts/hil/knowledge/cases/sidwave-playback.mjs';
 
 // A stand-in for the SIDWAVE game build: init and play return at once, sfx stores its effect number in $7e00 and returns carry clear.
 const symbols = `sidwave_init = $8000
@@ -61,6 +61,8 @@ test('a document row is found by its marker and read with patterns', () => {
   const doc = 'a\n| Prompt 1 | 36.9 s loop, 3 voices, 1 loss | Passed | <!-- A:SWV-135 -->\nb';
   assert.equal(rowOf(doc, 'SWV-135').startsWith('| Prompt 1'), true);
   assert.equal(rowOf(doc, 'SWV-999'), '');
+  assert.equal(rowOf('- text <!-- A:SWV-1 A:SWV-2 -->\n| table row <!-- A:SWV-2 -->', 'SWV-2'), '| table row <!-- A:SWV-2 -->');
+  assert.equal(rowOf('x <!-- A:SWV-13 -->', 'SWV-130'), '');
   assert.deepEqual(readRow(rowOf(doc, 'SWV-135'), { loop: /([\d.]+) s loop/, voices: /(\d+) voices/, none: /zzz/ }), { loop: ['36.9'], voices: ['3'], none: null });
 });
 
@@ -93,4 +95,72 @@ test('a frame counter advances by the frames of the time between two reads, modu
   assert.equal(frameAdvanceWithin(10, 24, t0, t1, 50.12), false, 'too many frames (a stall would give this)');
   assert.equal(frameAdvanceWithin(10, 12, t0, t1, 50.12), false, 'too few frames');
   assert.equal(frameAdvanceWithin(253, 4, t0, t1, 50.12), true, 'wraps modulo 256');
+});
+
+// checkAgainstDocument with a document and runs that agree, and with each contradiction.
+const sounds = () => ({ expected: 'sounds', nonzero: 3, maxGapMs: 30 });
+const silent = () => ({ expected: 'silent', nonzero: 0, maxGapMs: 30 });
+const base = (hz, extra = {}) => ({
+  calls: [10, 20, 30, 40, 50, 60, 70, 80], staticEqual: Array(8).fill(true), hz, rate: { low: hz - 0.3, high: hz + 0.3, seconds: 8 },
+  irq: { installed: 2162, expected: 2162 }, voice3: sounds(), ...extra,
+});
+const screen = (song, songs) => ['  *** THE ULTIMATE C-64 SID PLAYER ***', 'TITLE : SIGNAL', 'AUTHOR: SIDWAVE', `SONG  : ${song} / ${songs}`, '00:10          05:00'];
+const fixtureRuns = () => ({
+  midi: base(50.12), mod: base(50.12), score: base(100.25), twoVoices: base(50.12, { voice3: silent() }),
+  harbour: base(50.12, { compiled: { seconds: 36.9, voices: 3 }, losses: ['notes.drums 1'] }),
+  sid: base(100.25, { screen: screen(1, 1), screenLater: screen(1, 1).map((l) => l.replace('00:10', '00:12')), header: { name: 'Signal', author: 'SIDWAVE' } }),
+  fiveSongs: base(50.12, { screen: screen(3, 5), header: { songs: 5 }, nextSongCalls: Array(8).fill(null) }),
+  coin: {
+    build: { player: [0x8000, 0x9845], variables: [0x9846, 0x99d1], worstCycles: 4491, upperBound: 6829 }, vector: [0x69, 0x08], irq: 0x0869,
+    phases: [0, 1, 2].map((fired) => ({ snapshots: Array.from({ length: 8 }, () => ({ calls: 100, fired, log: [788, 1432].slice(0, fired), rejected: 0, matched: true })) })),
+  },
+  pulseGuard: base(50.12, {
+    rate: undefined, statesEqualToFirst: 120, titleScreen: ['PRESS FIRE TO START'], playScreen: ['SCORE 000000 WAVE 01'], state: 0, stateAfterFire: 1, stateAtEnd: 1,
+    frames: [10, 17, 24, 30, 37, 44], frameTimes: [0, 1, 2, 3, 4, 5].map((i) => ({ sent: i * 140, received: i * 140 + 20 })), flight: sounds(),
+  }),
+});
+const playbackDoc = `
+Eight snapshots: the interval contained the frame rate (PAL 50.12 per second, 100.25 for the score) in 7 scenarios. <!-- A:SWV-130 -->
+| Prompt 1, harbour | 36.9 s loop, 3 voices, 1 loss | Passed | <!-- A:SWV-135 -->
+| Prompt 3 | Player \`$8000\`-\`$9845\`, variables \`$9846\`-\`$99D1\`; worst play call of 4491 cycles, upper bound 6829 | Passed | <!-- A:SWV-136 -->
+| Pulse Guard | Title screen text \`PRESS FIRE TO START\`; status lines \`SCORE\` and \`WAVE\` | Passed | <!-- A:SWV-137 -->
+`;
+function playbackFailures(runs = fixtureRuns(), doc = playbackDoc) {
+  const bad = [];
+  checkAgainstDocument({ observe() {}, check(label, ok, detail, id) { if (!ok) bad.push(`${id}: ${label}`); } }, doc, runs);
+  return bad;
+}
+
+test('checkAgainstDocument (playback): the fixture agrees with its document', () => {
+  assert.deepEqual(playbackFailures(), []);
+});
+
+test('checkAgainstDocument (playback): each contradiction fails the check of its claim', () => {
+  const has = (bad, text) => assert.ok(bad.some((b) => b.includes(text)), `expected a failure about "${text}" in ${JSON.stringify(bad)}`);
+  let runs = fixtureRuns(); runs.sid.rate = { low: 100.5, high: 101, seconds: 8 };
+  has(playbackFailures(runs), 'contains the frame rate');
+  runs = fixtureRuns(); runs.midi.rate.seconds = 3;
+  has(playbackFailures(runs), 'contains the frame rate');
+  has(playbackFailures(fixtureRuns(), playbackDoc.replace('in 7 scenarios', 'in 8 scenarios')), 'number of scenarios');
+  has(playbackFailures(fixtureRuns(), playbackDoc.replace('50.12', '50.00')), 'PAL frame rate');
+  runs = fixtureRuns(); runs.mod.calls[3] = null;
+  has(playbackFailures(runs), 'RAM equals the emulation');
+  runs = fixtureRuns(); runs.score.irq.installed = 1;
+  has(playbackFailures(runs), '$0314');
+  runs = fixtureRuns(); runs.midi.voice3.nonzero = 0;
+  has(playbackFailures(runs), 'voice 3 envelope');
+  runs = fixtureRuns(); runs.twoVoices.voice3.nonzero = 2;
+  has(playbackFailures(runs), 'voice 3 envelope');
+  runs = fixtureRuns(); runs.pulseGuard.flight.maxGapMs = 80;
+  has(playbackFailures(runs), 'every scenario');
+  runs = fixtureRuns(); runs.fiveSongs.nextSongCalls[2] = 120;
+  has(playbackFailures(runs), 'does not match song 4');
+  has(playbackFailures(fixtureRuns(), playbackDoc.replace('36.9 s', '37.9 s')), 'loop length');
+  has(playbackFailures(fixtureRuns(), playbackDoc.replace('4491', '4500')), 'cycle figures');
+  runs = fixtureRuns(); runs.coin.phases[1].snapshots[3].matched = false;
+  has(playbackFailures(runs), 'every snapshot, without a press');
+  runs = fixtureRuns(); runs.pulseGuard.frames[3] = 90;
+  has(playbackFailures(runs), 'frame counter');
+  runs = fixtureRuns(); runs.pulseGuard.stateAfterFire = 0;
+  has(playbackFailures(runs), 'fire changes');
 });

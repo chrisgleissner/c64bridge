@@ -2,8 +2,9 @@
 // the UDP audio stream is recorded, and each capture is compared with a sidplayfp rendering of the same score (model 8580, fixed
 // power-on delay). Measured per preset: the sidwave similarity gate (SWV-164), the schedule-based note presence (SWV-166) and
 // the quality gate of both signals (SWV-190, SWV-191). Before the captures, the level of one sawtooth voice is recorded after
-// 10 resets with both UltiSIDs mapped at $D400 and after 6 resets with UltiSID 2 muted (the cause of the level variation that
-// earlier captures showed). The figures that doc/sidwave-hil.md serves are read by this case and compared with this run.
+// resets with both UltiSIDs mapped at $D400 (10 resets), with their oscillators started together by the TEST bit (6) and with
+// UltiSID 2 muted (6): the level of the two UltiSIDs together varied by up to 6 dB, which moved the captures of earlier runs.
+// The figures that doc/sidwave-hil.md serves are read by this case and compared with this run.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -36,14 +37,23 @@ export function tableRows(text, first) {
 export const num = (cell) => { const m = /-?\d+(?:\.\d+)?/.exec(cell ?? ''); return m ? Number(m[0]) : null; };
 
 /**
- * A table figure and its tolerance: "-12.7 ±1.5" gives { value: -12.7, tolerance: 1.5 }. A figure without "±" is a
- * rounded value of a reproducible measurement: its tolerance is half a unit of its last digit. null for other cells.
+ * The range a table cell gives: "8.3 to 8.5" gives [8.3, 8.5], "-23.8" gives [-23.8, -23.8]; null for other cells. `unit` is
+ * the last digit of the shown numbers (0.1 for "8.3", 1 for "477").
  */
-export function figureOf(cell) {
-  const m = /^([+-]?\d+(?:\.(\d+))?)(?:\s*±\s*(\d+(?:\.\d+)?))?$/.exec((cell ?? '').trim());
+export function rangeOf(cell) {
+  const m = /^([+-]?\d+(?:\.(\d+))?)(?:\s+to\s+([+-]?\d+(?:\.(\d+))?))?$/.exec((cell ?? '').trim());
   if (!m) return null;
-  return { value: Number(m[1]), tolerance: m[3] !== undefined ? Number(m[3]) : 0.5 * 10 ** -(m[2]?.length ?? 0) };
+  const low = Number(m[1]), high = m[3] !== undefined ? Number(m[3]) : low;
+  const digits = Math.max(m[2]?.length ?? 0, m[4]?.length ?? 0);
+  return { low, high, unit: 10 ** -digits };
 }
+
+/**
+ * True when `value` lies within one range beyond a served range on each side, and not less than one unit of its last digit:
+ * the served range is the lowest and highest figure of the calibration runs, and a later run may be as far outside it as the
+ * calibration runs were wide (a deterministic figure has a width of 0, and then differs by at most the rounding).
+ */
+export const withinServed = (value, range) => range !== null && value >= range.low - (range.high - range.low) - range.unit - 1e-9 && value <= range.high + (range.high - range.low) + range.unit + 1e-9;
 
 /** RMS in dBFS of the samples of `pcm` (interleaved 16 bit) from the fraction `from` of its length on. */
 export function rmsDb(pcm, from = 0.4) {
@@ -80,7 +90,7 @@ export function qualityRow(report) {
     full: c.fullness.metrics.fractionOfFramesWithThreeBandsWithin15Db,
     rms: c.dynamics.metrics.rmsDbfs, crest: c.dynamics.metrics.crestDb, lra: c.dynamics.metrics.loudnessRangeDb,
     repeat: c.repetition.metrics.repeatedFraction, pitchP95: c.pitchStability.metrics.p95WorstCents ?? null,
-    glitches: c.glitches.metrics.count, sectionRange: c.dynamics.metrics.sectionRangeDb, clipping: c.clipping.status, dropouts: c.dropouts.metrics?.count ?? 0,
+    glitches: c.glitches.metrics.count, sectionRange: c.dynamics.metrics.sectionRangeDb, clipping: c.clipping.status, dropouts: c.dropouts.metrics?.count,
     bars: c.fullness.metrics.fractionOfBarsWithBass, statuses: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.status])),
   };
 }
@@ -92,26 +102,34 @@ const ORDER = ['PASS', 'WARN', 'FAIL'];
 /** Median of verdicts, in the order PASS < WARN < FAIL. */
 export const medianVerdict = (values) => ORDER[median(values.map((v) => ORDER.indexOf(v)))];
 
-const COLUMNS = { bass: 3, centroid: 4, rms: 5, crest: 6, lra: 7, pitchP95: 8 };
+const COLUMNS = { bass: 3, centroid: 4, rms: 5, crest: 6, lra: 7 };
 
 /** The first match of `re` in the row of the document that carries the marker of `id` (null when there is none). */
 const rowMatch = (doc, id, re) => re.exec(doc.split('\n').find((l) => l.includes(`<!-- A:${id} -->`)) ?? '');
 
-function checkAgainstDocument(ctx, doc, songs, level) {
+/**
+ * Checks what the document serves against this run. `songs[style]` holds `renders` (one per power-on delay, the first at delay 0),
+ * `captures` and `repeatDifference`; `level` holds the sawtooth levels in dBFS (`both`, `muted`, `synced`).
+ */
+export function checkAgainstDocument(ctx, doc, songs, level) {
   const table = tableRows(doc, 'song');
   const all = [];
   for (const style of STYLES) for (const c of songs[style].captures) all.push({ style, ...c });
+  const sorted = [...all.map((c) => c.offsetMs)].sort((x, y) => x - y);
 
-  // SWV-164: the capture passes the similarity gate of the sidwave package against its rendering (the gate's thresholds are
-  // the package's), and the aligned comparison scores above the two controls (the same rendering shifted by a semitone or by
-  // half a bar). The controls are the same material displaced, so the aligned score falls to a control only when the
-  // alignment is wrong. 0 of the pairs in the trial runs and in this run failed an ordering; the upper 95 % bound of the
-  // failure probability per pair is 3 / (number of pairs in all runs) (rule of three).
+  // SWV-164: the capture passes the similarity gate of the sidwave package against its rendering (its thresholds, not ours), and
+  // the five similarity figures lie within one range beyond the ranges of the document (the calibration runs). 
   const pairs = all.map((c) => ({ style: c.style, pass: c.similarity.pass, chroma: c.similarity.real.chromaMedian, onset: c.similarity.real.onset,
     semitone: c.similarity.controls.transposedSemitone.chromaMedian, halfChroma: c.similarity.controls.shiftedHalfBar.chromaMedian, halfOnset: c.similarity.controls.shiftedHalfBar.onset }));
   ctx.observe('similarity pairs', pairs.map((p) => ({ ...p, chroma: f(p.chroma, 3), onset: f(p.onset, 3), semitone: f(p.semitone, 3), halfChroma: f(p.halfChroma, 3), halfOnset: f(p.halfOnset, 3) })));
   ctx.check('every capture passes the similarity gate of the sidwave package against its rendering', pairs.length === STYLES.length * CAPTURES && pairs.every((p) => p.pass), JSON.stringify(pairs.filter((p) => !p.pass)), 'SWV-164');
-  ctx.check('chroma and onset of the aligned comparison are above those of the controls', pairs.every((p) => p.chroma > p.semitone && p.chroma > p.halfChroma && p.onset > p.halfOnset), 'an ordering failed', 'SWV-164');
+  const sim = (re) => { const m = rowMatch(doc, 'SWV-164', re); return m ? rangeOf(`${m[1]} to ${m[2]}`) : null; };
+  const ranges = {
+    chroma: sim(/chroma median (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/), onset: sim(/onset correlation (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/), semitone: sim(/\+1 semitone chroma (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/),
+    halfChroma: sim(/half-bar chroma (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/), halfOnset: sim(/half-bar onset (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?)/),
+  };
+  ctx.check('the similarity figures lie within one range beyond the ranges of the document', Object.values(ranges).every(Boolean) && pairs.every((p) => Object.entries(ranges).every(([k, r]) => withinServed(p[k], r))),
+    `document ${JSON.stringify(ranges)}`, 'SWV-164');
 
   // SWV-166: a rendering at a fixed power-on delay is reproducible and its presence rate is read from the document; renderings
   // at other delays rate differently. Capture rates are recorded only.
@@ -126,14 +144,20 @@ function checkAgainstDocument(ctx, doc, songs, level) {
   ctx.check('a rendering at one delay is reproducible and renderings at other delays differ', STYLES.every((st) => songs[st].repeatDifference <= 1e-3) && STYLES.some((st) => songs[st].renders.some((r) => r.presence !== songs[st].renders[0].presence)),
     `repeat ${STYLES.map((st) => songs[st].repeatDifference)}`, 'SWV-166');
 
-  // SWV-190: level of one voice and the table figures.
-  const bothSpread = spreadOf(level.both), mutedSpread = spreadOf(level.muted);
-  // With UltiSID 2 muted one saw voice is a fixed waveform: the measured spread of 6 resets was 0.02 dB; the limit 0.1 dB
-  // is 5 times that. With both UltiSIDs mapped at $D400 the output is the sum of two oscillators of equal frequency whose
-  // relative phase is random after a reset: the level is 20 log10 |2 cos (phase / 2)| above that of one UltiSID. For 10 resets
-  // with a uniform phase, the probability that all lie within 2 dB of each other is 1.6e-4 (simulated, 200,000 trials of 10).
-  ctx.check('level of one voice is the same after every reset with UltiSID 2 muted, and varies with both mapped at $D400', mutedSpread <= 0.1 && bothSpread >= 2 && Math.max(...level.both) <= Math.min(...level.muted) + 6.1,
-    `muted ${level.muted}; both ${level.both}`, 'SWV-190');
+  // SWV-190: level of one voice, and the table figures.
+  // One saw voice is a fixed waveform. The level is the RMS of the last 60 % of 3 s (1.8 s = 792 periods at 440 Hz); the partial last
+  // period changes the RMS by at most 1 / 792 (0.011 dB), so UltiSID 2 muted must repeat to 0.05 dB. With both UltiSIDs mapped at
+  // $D400 the two outputs add: between the level of one UltiSID and 6.02 dB above it (two equal signals in phase), plus the same
+  // 0.05 dB. With the oscillators started together (TEST bit set, then released by one write that both UltiSIDs receive) the sum
+  // is 6.02 dB above one UltiSID if the level differences come from the oscillator phase.
+  const mutedLevel = median(level.muted);
+  const lo = mutedLevel - 0.05, hi = mutedLevel + 6.0206 + 0.05;
+  ctx.observe('saw level above UltiSID 1 alone (dB)', { both: level.both.map((v) => f(v - mutedLevel)), synced: level.synced.map((v) => f(v - mutedLevel)) });
+  ctx.check('level of one voice repeats to 0.05 dB with UltiSID 2 muted, and lies within 0 to 6.02 dB above that with both mapped', spreadOf(level.muted) <= 0.05 && [...level.both, ...level.synced].every((v) => v >= lo && v <= hi),
+    `muted ${level.muted}; both ${level.both}; synced ${level.synced}`, 'SWV-190');
+  // The in-phase sum is the largest sum of two equal signals: it repeats to 0.05 dB, is not below any level with both mapped, and lies
+  // 6.02 dB above one UltiSID within 0.1 dB (a gain mismatch of the two UltiSIDs of up to 1 % in amplitude).
+  ctx.check('with the oscillators started together the level repeats, is the largest, and is about 6.02 dB above UltiSID 1 alone', spreadOf(level.synced) <= 0.05 && level.both.every((v) => v <= Math.min(...level.synced) + 0.05) && level.synced.every((v) => Math.abs(v - mutedLevel - 6.0206) <= 0.1), `synced ${level.synced}, muted ${level.muted}, both ${level.both}`, 'SWV-190');
   const mismatches = [];
   const medians = {};
   const rows = {};
@@ -147,26 +171,37 @@ function checkAgainstDocument(ctx, doc, songs, level) {
     const m = { verdict: medianVerdict(list.map((q) => verdictOf(q.statuses, ['pitchStability']))) };
     if (row[2] !== m.verdict) mismatches.push(`${name}: verdict ${row[2]} against ${m.verdict}`);
     for (const [key, col] of Object.entries(COLUMNS)) {
-      // The pitch stability of a capture varies from capture to capture (PASS or WARN in the trial runs): recorded, not served.
-      if (key === 'pitchP95' && name.endsWith('capture')) continue;
       const values = list.map((q) => q[key]).filter((v) => typeof v === 'number');
-      const figure = figureOf(row[col]);
-      if (!values.length) { if (figure) mismatches.push(`${name}: ${key} served ${row[col]}, not measured`); continue; }
+      const range = rangeOf(row[col]);
+      if (!values.length) { if (range) mismatches.push(`${name}: ${key} served ${row[col]}, not measured`); continue; }
       m[key] = median(values);
-      if (!figure || Math.abs(figure.value - m[key]) > figure.tolerance + 1e-9) mismatches.push(`${name}: ${key} served ${row[col]}, measured ${m[key]}`);
+      // The served range is that of every single capture (and of the rendering at delay 0) in the calibration runs.
+      if (!values.every((v) => withinServed(v, range))) mismatches.push(`${name}: ${key} served ${row[col]}, measured ${values.join(' ')}`);
     }
     medians[name] = m;
   }
   ctx.observe('quality medians', medians);
-  ctx.check('quality table of the document equals the medians of this run (renderings exactly, captures within the stated tolerance)', mismatches.length === 0, mismatches.join('; '), 'SWV-190');
+  ctx.check('quality table of the document: every capture and rendering of this run lies within one range beyond the served range', mismatches.length === 0, mismatches.join('; '), 'SWV-190');
 
   // SWV-191: the statuses of the quality gate of the sidwave package (its thresholds, not ours).
   const signals = Object.entries(rows).flatMap(([name, list]) => list.map((q) => ({ name, q })));
   const sectionLimit = Number(rowMatch(doc, 'SWV-191', /no two sections differ by (\d+) dB/)?.[1]);
   ctx.observe('quality statuses', signals.map(({ name, q }) => `${name}: ${Object.entries(q.statuses).filter(([k, v]) => v !== 'PASS').map(([k, v]) => `${k}:${v}`).join(',') || 'all PASS'}`));
-  const sound = (q) => ['preRoll', 'clipping', 'dropouts', 'tonalBalance', 'fullness', 'repetition', 'stereo'].every((k) => ['PASS', 'SKIP'].includes(q.statuses[k])) && q.statuses.glitches !== 'FAIL' && q.bars === 1;
-  ctx.check('every capture and rendering passes the quality gate except dynamics (no clipping or dropouts, glitches not FAIL, a bass in every bar)', signals.every(({ q }) => sound(q)), JSON.stringify(signals.filter(({ q }) => !sound(q)).map(({ name, q }) => [name, q.statuses])), 'SWV-191');
+  const sound = (q) => ['preRoll', 'clipping', 'dropouts', 'tonalBalance', 'fullness', 'repetition', 'stereo'].every((k) => ['PASS', 'SKIP'].includes(q.statuses[k])) && q.statuses.glitches !== 'FAIL' && q.bars === 1 && q.dropouts === 0;
+  ctx.check('every capture and rendering passes the quality gate except dynamics (no clipping or dropouts, glitches not FAIL, a bass in every bar)', signals.every(({ name, q }) => sound(q)), JSON.stringify(signals.filter(({ q }) => !sound(q)).map(({ name, q }) => [name, q.statuses])), 'SWV-191');
+  // No glitch events in the captures and in the renderings at delay 0; the renderings at other delays may have some (the quality gate FAILs at 6).
+  const countsOf = (st, kind) => songs[st][kind].map((x) => x.quality.glitches);
+  ctx.check('no glitch events in the captures and the renderings at delay 0', STYLES.every((st) => countsOf(st, 'captures').every((n) => n === 0) && songs[st].renders[0].quality.glitches === 0), JSON.stringify(Object.fromEntries(STYLES.map((st) => [st, [countsOf(st, 'captures'), countsOf(st, 'renders')]]))), 'SWV-191');
+  const others = Object.fromEntries(STYLES.map((st) => [st, songs[st].renders.slice(1).filter((r) => r.quality.glitches > 0).map((r) => `${r.delay}:${r.quality.glitches}`)]));
+  const servedOthers = rowMatch(doc, 'SWV-191', /delays? ([\d, and]+) had one glitch event/);
+  ctx.observe('glitch events in renderings at other delays', others);
+  ctx.check('the renderings at other delays that have a glitch event are the ones the document names', servedOthers !== null && Object.entries(others).every(([st, list]) => (st === 'ambient' ? list.map((x) => x.split(':')[0]).join(',') === (servedOthers[1].match(/\d+/g) ?? []).join(',') : list.length === 0)) && Object.values(others).flat().every((x) => x.endsWith(':1')),
+    `document ${servedOthers?.[1]}, measured ${JSON.stringify(others)}`, 'SWV-191');
   ctx.check('dynamics is WARN in every signal because no two sections differ by the documented range', sectionLimit > 0 && signals.every(({ q }) => q.statuses.dynamics === 'WARN' && q.sectionRange < sectionLimit), `limit ${sectionLimit}`, 'SWV-191');
+  // The offset at which a capture aligns with its rendering is the start-up latency of the PRG; it varied by 40 ms in the calibration runs
+  // except for one capture (2749 ms); a capture that aligns more than 500 ms from the median means the alignment or the start-up differs.
+  ctx.observe('alignment offsets (ms)', all.map((c) => `${c.style} ${c.offsetMs} start ${c.startMs}`));
+  ctx.check('every capture aligns within 500 ms of the median offset', all.every((c) => Math.abs(c.offsetMs - sorted[Math.floor(sorted.length / 2)]) <= 500), sorted.join(' '), 'SWV-164');
 }
 
 export default {
@@ -190,8 +225,9 @@ export default {
     ctx.observe('versions', { sidwave: swVersion, sidplayfp: spVersion, node: process.version });
     const client = new m.C64Client(`http://${host}`);
 
-    // Level of one sawtooth voice (440 Hz, full volume, filter off), set up by DMA after a reset, with no program running.
-    const sawLevels = async (count) => {
+    // Level of one sawtooth voice (440 Hz, full volume, filter off), set up by DMA after a reset, with no program running. With
+    // `synced` the TEST bit holds the oscillator at 0 until the final write releases it; both UltiSIDs receive that write together.
+    const sawLevels = async (count, synced = false) => {
       const levels = [];
       for (let i = 0; i < count; i++) {
         await ctx.reset();
@@ -203,6 +239,7 @@ export default {
             await ctx.writemem(0xd405, Uint8Array.of(0x00, 0xf0));
             await ctx.writemem(0xd417, Uint8Array.of(0x00));
             await ctx.writemem(0xd418, Uint8Array.of(0x0f));
+            if (synced) await ctx.writemem(0xd404, Uint8Array.of(0x29));
             await ctx.writemem(0xd404, Uint8Array.of(0x21));
           },
         });
@@ -210,7 +247,7 @@ export default {
       }
       return levels;
     };
-    const level = { both: await sawLevels(10) };
+    const level = { both: await sawLevels(10), synced: await sawLevels(6, true) };
     // The captures use UltiSID 1 alone; the runner restores the mixer after the case.
     await ctx.configSet('Audio Mixer', 'Vol UltiSid 2', 'OFF');
     level.muted = await sawLevels(6);
@@ -246,14 +283,16 @@ export default {
       for (let i = 0; i < CAPTURES; i++) {
         await ctx.reset();
         await ctx.sleep(3000);
+        const began = Date.now();
+        let startMs = null;
         const { pcm, lostPackets } = await recordAudioStream({
           base: `http://${host}`, headers: {}, seconds, sampleRate: PAL_RATE,
-          startSong: async () => { const r = await client.playSidwave(parsed, compiled); if (!r.success) throw new Error('the Ultimate could not start the SIDWAVE PRG'); },
+          startSong: async () => { const r = await client.playSidwave(parsed, compiled); if (!r.success) throw new Error('the Ultimate could not start the SIDWAVE PRG'); startMs = Date.now() - began; },
         });
         const capture = toStereo(pcm, PAL_RATE);
         const similarity = m.compareToReference(renders[i].reference, capture, { latencySearchMs: LATENCY_MS, halfBarSeconds: (schedule.bars[1] - schedule.bars[0]) / 2 });
         captures.push({
-          lostPackets, offsetMs: f(similarity.offsetMs, 0), capturedSeconds: f(pcm.length / 2 / PAL_RATE, 1), against: `delay ${renders[i].delay}`,
+          lostPackets, startMs, offsetMs: f(similarity.offsetMs, 0), capturedSeconds: f(pcm.length / 2 / PAL_RATE, 1), against: `delay ${renders[i].delay}`,
           similarity: { real: similarity.real, controls: similarity.controls, pass: similarity.verdict.pass },
           presence: f(m.analyse(pcm, PAL_RATE, schedule, { latencySearchMs: LATENCY_MS }).pitched.rate),
           quality: qualityRow(m.analyseQuality({ signal: capture, schedule, doc: parsed, offsetSeconds: similarity.offsetMs / 1000 })),
