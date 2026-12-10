@@ -73,8 +73,10 @@ test("a new attempt whose random port is in use here binds another one", async (
 
 test("a connect error is passed on at once: the device answered, so the connect is not repeated", async () => {
   let n = 0;
+  // The attempt timeout must not race the error: with 10 ms, a stall of the event loop of 10 ms or more between the
+  // connect and the error (a loaded CI host) let the timer fire first, and the connect was repeated.
   const connector = retryingConnector({
-    attemptMs: 10,
+    attemptMs: 60_000,
     connect: () => { n++; const s = hangingSocket(1); setImmediate(() => s.emit("error", Object.assign(new Error("refused"), { code: "ECONNREFUSED" }))); return s; },
   });
   const { err } = await connectWith(connector);
