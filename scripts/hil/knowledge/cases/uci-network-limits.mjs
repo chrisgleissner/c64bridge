@@ -70,8 +70,8 @@ export default {
     const infoMs = exchanges(info).map(ms);
     ctx.observe("httpInfo", { ms: infoMs, statuses: info.map((r) => r.status.slice(0, 15)) });
     ctx.check("HTTP target answers GET /v1/info with 200 and the JSON body", exchanges(info).every((r) => r.status.startsWith("HTTP/1.1 200 OK") && r.resp.includes("Ultimate 64")), JSON.stringify(info.map((r) => r.status.slice(0, 15))), "UCI-152");
-    // Medians of 7 exchanges were 52.4 to 52.9 ms in four runs (single exchanges 51.2 to 61.2 ms); 15 percent is five times that spread.
-    ctx.check("GET /v1/info through the HTTP target takes about 52.5 ms", withinPercent(median(infoMs), 52.5, 15), `${median(infoMs).toFixed(1)} ms`, "UCI-152");
+    // Medians of 7 exchanges were 52.4 to 54.7 ms in four runs (single exchanges 51.2 to 61.2 ms); 15 percent around 54 ms covers them.
+    ctx.check("GET /v1/info through the HTTP target takes within 15 percent of 54 ms", withinPercent(median(infoMs), 54, 15), `${median(infoMs).toFixed(1)} ms`, "UCI-152");
     const probe = 0x9000;
     await ctx.writemem(probe, [0xa7]);
     const readMs = [], readOk = [];
@@ -81,8 +81,8 @@ export default {
     }
     ctx.observe("httpReadmem", { ms: readMs, medianMs: median(readMs), min: Math.min(...readMs), max: Math.max(...readMs) });
     ctx.check("HTTP target readmem returns the byte written", readOk.every(Boolean), JSON.stringify(readOk), "NET-012");
-    // Medians of 21 exchanges were 28.9 and 30.3 ms in two runs (single calls 26.7 to 36.5 ms); 15 percent around 30 ms covers both with margin.
-    ctx.check("readmem through the HTTP target takes about 30 ms (median of 21)", withinPercent(median(readMs), 30, 15), `${median(readMs).toFixed(1)} ms`, "NET-012");
+    // Medians of 21 exchanges were 28.9, 29.5 and 30.3 ms in three runs (single calls 26.7 to 36.5 ms); 15 percent around 29.5 ms covers them.
+    ctx.check("readmem through the HTTP target takes within 15 percent of 29.5 ms (median of 21)", withinPercent(median(readMs), 29.5, 15), `${median(readMs).toFixed(1)} ms`, "NET-012");
 
     // UCI-155: an address that does not answer.
     const unanswered = [];
