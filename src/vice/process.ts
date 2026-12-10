@@ -22,7 +22,12 @@ export interface ViceProcessHandle {
   readonly host: string;
   readonly port: number;
   readonly process: ChildProcess;
-  stop(): Promise<void>;
+  /**
+   * Stops the emulator and its Xvfb. With `exitGraceMs`, first waits that long for the emulator to exit by itself
+   * (after a monitor quit it detaches the drives and writes buffered disk data back); signals only if it has not.
+   * Resolves to true when the emulator exited by itself, false when it had to be signalled.
+   */
+  stop(options?: { exitGraceMs?: number }): Promise<boolean>;
   stopSync(): void;
 }
 
@@ -449,14 +454,20 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     throw error;
   }
 
-  const stop = async (): Promise<void> => {
+  const stop = async (stopOptions: { exitGraceMs?: number } = {}): Promise<boolean> => {
     if (debugEnabled) {
       console.error("[vice-process] stopping VICE/xvfb");
     }
     writeDiagnosticEvent("vice_process_stop_requested", {
       pid: child.pid,
       useXvfb,
+      exitGraceMs: stopOptions.exitGraceMs ?? 0,
     });
+    // A signal ends VICE before it writes a buffered track and the BAM back to an attached image (issue #298).
+    if (stopOptions.exitGraceMs && stopOptions.exitGraceMs > 0) {
+      await waitForExit(child, stopOptions.exitGraceMs);
+    }
+    const exitedByItself = child.exitCode !== null || child.signalCode !== null;
     await terminateProcess(child, "SIGTERM", 750);
     if (child.exitCode === null && child.signalCode === null) {
       await terminateProcess(child, "SIGKILL", 300);
@@ -465,6 +476,7 @@ export async function startViceProcess(options: ViceProcessOptions): Promise<Vic
     if (xvfb && xvfb.exitCode === null && xvfb.signalCode === null) {
       await terminateProcess(xvfb, "SIGKILL", 200);
     }
+    return exitedByItself;
   };
 
   const stopSync = (): void => { // Runs from signal handlers: no later tick to observe SIGTERM, so go straight to SIGKILL.

@@ -2,6 +2,7 @@ import type { C64Facade, ViceBackend } from "./device.js";
 import { isModern, type ParsedSidwave } from "sidwave/sidwave";
 import { normalizeConfigInventory } from "./tools/meta/configInventory.js";
 import { ToolValidationError } from "./tools/errors.js";
+import { missingCategoriesMessage } from "./ultimateConfigDependencies.js";
 
 type Settings = Record<string, Record<string, string | number>>;
 const ADDRESSING = "SID Addressing";
@@ -147,6 +148,11 @@ async function prepareUltimate(facade: C64Facade, doc: ParsedSidwave): Promise<S
   const inventory = normalizeConfigInventory(await facade.configsList());
   const categories = [...new Set(inventory.map(({ category }) => category))];
   const plan = facade.type === "c64u" || categories.includes(ADDRESSING) || sidwaveNeedsMap(doc) ? ultimateMap(doc) : {};
+  // A device without the SID mapping or mixer categories (the Ultimate II+L) cannot take this map: say so before any write.
+  const lacking = Object.keys(plan).filter((category) => !categories.some((name) => name.toLowerCase() === category.toLowerCase()));
+  if (lacking.length > 0) {
+    throw new ToolValidationError(missingCategoriesMessage(lacking, facade.type, "This SIDWAVE score's SID map"), { path: "$.sids" });
+  }
   const snapshot = new Map<string, Record<string, unknown>>();
   const read = async (category: string) => {
     let values = snapshot.get(category);

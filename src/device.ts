@@ -20,6 +20,9 @@ import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } fr
 
 let signalDelegate = false;
 
+/** How long a managed VICE may take to exit by itself after the monitor quit command before it is signalled. */
+const VICE_QUIT_EXIT_GRACE_MS = 5_000;
+
 /** Stops every VICE process started by this server, synchronously. */
 export function stopManagedViceProcessesSync(): void {
   ViceBackend.stopAllSupervisorsSync();
@@ -111,6 +114,11 @@ async function readProgramCounter(client: ViceClient): Promise<number | undefine
 /** Ends every VICE monitor session cleanly (stopping checkpoints deleted, CPU running). */
 export function endViceSessions(): Promise<void> {
   return ViceBackend.endAllSessions();
+}
+
+/** Sends the monitor quit command to every VICE this server started and waits up to `exitGraceMs` for each to exit. */
+export function quitManagedViceProcesses(exitGraceMs: number): Promise<void> {
+  return ViceBackend.quitManagedProcesses(exitGraceMs);
 }
 
 export interface RunResult {
@@ -756,7 +764,10 @@ export class ViceBackend implements C64Facade {
   private readonly extraArgs: string[];
   /** How long an autoload may sit at SEARCHING FOR before it is started again; tests shorten it. */
   private autoloadStallMs = 10_000;
+  /** How long poweroff waits for VICE to exit by itself after quit; tests shorten it. */
+  private quitExitGraceMs = VICE_QUIT_EXIT_GRACE_MS;
   private static readonly supervisors = new Map<string, ViceProcessHandle>();
+  private static readonly supervisorStops = new Map<string, Promise<boolean>>();
   private static cleanupRegistered = false;
 
   static stopAllSupervisorsSync(): void {
@@ -1056,6 +1067,10 @@ export class ViceBackend implements C64Facade {
 
   private static withWarning(result: RunResult, warning: string | null): RunResult {
     if (!warning) return result;
+    const existing = result.details && typeof result.details === "object" && !Array.isArray(result.details)
+      ? (result.details as Record<string, unknown>).warning
+      : undefined;
+    if (typeof existing === "string" && existing) warning = `${warning} ${existing}`;
     const details = result.details && typeof result.details === "object" && !Array.isArray(result.details)
       ? { ...(result.details as Record<string, unknown>), warning }
       : result.details === undefined ? { warning } : { result: result.details, warning };
@@ -1800,7 +1815,36 @@ export class ViceBackend implements C64Facade {
     return ViceBackend.withWarning(await this.poweroffAfterSession(), warning);
   }
 
-  private async poweroffAfterSession(): Promise<RunResult> {
+  /**
+   * Quits every VICE this server started and lets it exit by itself, so attached disk images are written back
+   * (issue #298). Server shutdown calls it after the monitor sessions ended; whatever is still running afterwards is
+   * killed by stopManagedViceProcessesSync.
+   */
+  static async quitManagedProcesses(exitGraceMs: number): Promise<void> {
+    await Promise.allSettled([...ViceBackend.instances]
+      .filter((backend) => backend.manageProcess && ViceBackend.supervisors.has(backend.supervisorKey()))
+      .map((backend) => backend.poweroffAfterSession(exitGraceMs)));
+  }
+
+  /**
+   * Stops a managed VICE once per supervisor key: a second caller (server shutdown during a poweroff, or two backends
+   * on one address) shares the stop in flight instead of signalling the emulator while it writes disk data back.
+   * Resolves to true when the emulator exited by itself.
+   */
+  private static stopSupervisor(key: string, handle: ViceProcessHandle, exitGraceMs: number): Promise<boolean> {
+    const pending = ViceBackend.supervisorStops.get(key);
+    if (pending) return pending;
+    const stop = handle.stop({ exitGraceMs })
+      .catch(() => false)
+      .finally(() => {
+        ViceBackend.supervisorStops.delete(key);
+        if (ViceBackend.supervisors.get(key) === handle) ViceBackend.supervisors.delete(key);
+      });
+    ViceBackend.supervisorStops.set(key, stop);
+    return stop;
+  }
+
+  private async poweroffAfterSession(exitGraceMs = this.quitExitGraceMs): Promise<RunResult> {
     const key = this.supervisorKey();
     const managedHandle = this.manageProcess ? ViceBackend.supervisors.get(key) : null;
     try {
@@ -1808,26 +1852,28 @@ export class ViceBackend implements C64Facade {
         try {
           await client.quit();
         } catch {
-          // Ignore transport errors during quit; the emulator will terminate regardless.
+          // VICE may close the connection before it answers quit; it is exiting either way.
         }
       }, { resumeOnClose: false, noLaunch: true });
       this.externalVerified = false;
       this.restartNotice = null; // the emulator is off on purpose: the next start is not an unnoticed restart
-      if (managedHandle) {
-        try {
-          await managedHandle.stop();
-        } catch {}
-        ViceBackend.supervisors.delete(key);
+      // After quit, VICE detaches the drives and writes buffered disk data back before it exits (issue #298).
+      const forced = managedHandle ? !(await ViceBackend.stopSupervisor(key, managedHandle, exitGraceMs)) : false;
+      if (forced) {
+        return {
+          success: true,
+          details: {
+            warning: `VICE did not exit within ${exitGraceMs / 1000} s of the quit command and was terminated; writes to an attached disk image may be incomplete.`,
+          },
+        };
       }
       return { success: true };
     } catch (error) {
       // Nothing listens: VICE is already off. Starting one only to quit it would take seconds and open a window.
       if ((error as NodeJS.ErrnoException | undefined)?.code === "ECONNREFUSED") {
         this.restartNotice = null;
-        if (managedHandle) {
-          try { await managedHandle.stop(); } catch {}
-          ViceBackend.supervisors.delete(key);
-        }
+        // A closed monitor port can also mean VICE is exiting after another caller's quit: give it the same time.
+        if (managedHandle) await ViceBackend.stopSupervisor(key, managedHandle, exitGraceMs);
         return { success: true, details: { running: false, note: "VICE was not running." } };
       }
       const details = error instanceof Error
@@ -1854,9 +1900,11 @@ export class ViceBackend implements C64Facade {
     if (!poweroffResult.success) {
       return poweroffResult;
     }
+    const details = poweroffResult.details as { warning?: unknown } | undefined;
+    const warning = typeof details?.warning === "string" ? details.warning : null;
     try {
       await this.ensureProcess();
-      return { success: true };
+      return warning ? { success: true, details: { warning } } : { success: true };
     } catch (error) {
       const details = error instanceof Error
         ? { message: error.message }
