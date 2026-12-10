@@ -25,6 +25,6 @@ test('the SMP-010 rate interval is the Poisson interval at 1e-6 for 1 read in 2,
 test('an open-bus REST read holds one byte of the jmp loop at offsets 1-3 and 5-7', async () => {
   const { openBusReadOk } = await import('../scripts/hil/knowledge/cases/sampler-open-bus.mjs');
   const hold = 0x0870;
-  for (const ok of ['ff080808ff080808', '0070707000707070', '4c4c4c4c004c4c4c', '70707070ff707070', '0008080800080808']) assert.equal(openBusReadOk(ok, hold), true, ok);
-  for (const bad of ['8d8d8d8d008d8d8d', '4c4c4c4c444c4c4c', '4c4c704c004c4c4c', '4c4c4c4c4c4c4c', '000000000000000000', '0808080811080808']) assert.equal(openBusReadOk(bad, hold), false, bad);
+  for (const ok of ['ff080808ff080808', '0070707000707070', '4c4c4c4c004c4c4c', '70707070ff707070', '0008080800080808', '0008080866080808', 'c070707000707070', '707070700d707070']) assert.equal(openBusReadOk(ok, hold), true, ok);
+  for (const bad of ['8d8d8d8d008d8d8d', '4c4c704c004c4c4c', '4c4c4c4c4c4c4c', '000000000000000000', '0808080800080a08']) assert.equal(openBusReadOk(bad, hold), false, bad);
 });

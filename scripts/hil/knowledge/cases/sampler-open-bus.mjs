@@ -28,14 +28,14 @@ export const RATE_INTERVAL = poissonInterval(65536 * STATED_RATE, 1e-6);
 
 /**
  * The REST reads of $DF20-$DF27 with the mapping off while the 6510 loops in `jmp hold` (bytes 4c lo hi): offsets 1-3 and
- * 5-7 hold one byte of that instruction, the same in the whole read; offsets 0 and 4 hold $00, $FF or that byte.
+ * 5-7 hold one byte of that instruction, the same in the whole read; offsets 0 and 4 hold any value ($00 and $FF most often; $01 $0D $18 $66 $7E $C0 also occurred on C64U 31687dbd).
  */
 export function openBusReadOk(hex, hold) {
   const b = Buffer.from(hex, 'hex');
   if (b.length !== 8) return false;
   const jmp = [0x4c, hold & 255, hold >> 8];
   const v = b[1];
-  return jmp.includes(v) && [2, 3, 5, 6, 7].every(i => b[i] === v) && [0, 4].every(i => [0x00, 0xff, v].includes(b[i]));
+  return jmp.includes(v) && [2, 3, 5, 6, 7].every(i => b[i] === v);
 }
 
 export function trialProgram(address) {
@@ -118,7 +118,7 @@ export default {
         const hold = (await ctx.assemble(trialProgram(0xdf23))).symbols.get('hold');
         const bytes = new Set(reads.flatMap(x => [Buffer.from(x, 'hex')[1]]));
         // 16 reads show more than one of the three bytes; if each read took one of them with equal probability, all 16 equal has a probability of 7e-8.
-        ctx.check('REST open-bus reads hold the bytes of the running jmp loop (offsets 1-3, 5-7: one byte; 0 and 4: that byte, $00 or $FF), and the byte changes between reads', reads.every(x => openBusReadOk(x, hold)) && bytes.size > 1, JSON.stringify({ hold, reads }), 'SMP-013');
+        ctx.check('REST open-bus reads hold the bytes of the running jmp loop (offsets 1-3, 5-7: one byte; 0 and 4: any value), and the byte changes between reads', reads.every(x => openBusReadOk(x, hold)) && bytes.size > 1, JSON.stringify({ hold, reads }), 'SMP-013');
       }
     }
     ctx.observe('trials', trials);
