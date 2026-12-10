@@ -52,7 +52,7 @@ To pan SID 2 hard right at run time, send a `.cfg` with only `[Audio Mixer]` `Pa
 - All parts of an UltiSID share its volume and pan. Per-part level uses `$D418` of that part: linear, independent of every other part (C64 Ultimate 1.2.1: volume 8 gives 0.53, 4 gives 0.27 of volume 15; other parts unchanged). Amplitude panning between a left part and a right part works by the level ratio (same device). <!-- A:MSID-029 -->
 - Stereo separation (C64 Ultimate 1.2.1): with `Pan UltiSID 1=Left 5` and `Pan UltiSID 2=Right 5` an UltiSID 1 part is absent on the right channel (more than 95 dB down) and an UltiSID 2 part on the left. <!-- A:MSID-032 -->
 - The UDP audio stream (`PUT /v1/streams/audio:start`, 192 stereo S16 frames per packet, 47982.89 Hz PAL) is the final mixer output, all parts and sockets, after the mixer volumes (C64 Ultimate 1.2.1); use it to test from the host. <!-- A:MSID-033 -->
-- Level (C64 Ultimate 1.2.1, sawtooth, volume 15, one pan side): one voice peaks at 0.23 of full scale; 10 voices at 0.97 to 0.99, 12 at 0.97 to 1.00 (different frequencies), 24 clip; the rms grows with the square root of the voice count. Keep the sum of (volume/15 x sustain/15) per pan side at or below 10 for sawtooth. <!-- A:MSID-034 -->
+- Level (C64 Ultimate 1.2.1, sawtooth, volume 15, one pan side): one voice peaks at 0.23 of full scale; 10 voices at 0.97 to 0.99 and 12 at 0.97 to 0.99 (different frequencies; the output saturates), 24 clip; the rms of 10 voices is about sqrt(10) times that of one. <!-- A:MSID-034 -->
 
 ## Run-time control from the C64
 
@@ -80,8 +80,8 @@ To pan SID 2 hard right at run time, send a `.cfg` with only `[Audio Mixer]` `Pa
 ## Differences in sound
 
 - UltiSID: filter curve per UltiSID (`8580 Lo`, `8580 Hi`, `6581`, `6581 Alt`, `U2 Low`, `U2 Mid`, `U2 High`), `Filter Resonance` `Low`/`High`, `Combined Waveforms` `6581`/`8580`, `Digis Level` (`Off`, `Low`, `Medium`, `High`), set in store `UltiSID Configuration`; both UltiSIDs can differ. Defaults: curve `8580 Lo`, `Filter Resonance` `Low`, `Combined Waveforms` `6581`, `Digis Level` `Medium` (`u64_config.cc:273,286-288,429-437`). Use single waveforms and curve-tolerant filters. <!-- A:MSID-045 -->
-- Sockets hold chips with their own filter, DC and noise; the two ARMSID in a C64 Ultimate 1.2.1 differed 9 to 29 times in volume click and 1 % in triangle level. <!-- A:MSID-046 -->
-- A `$D418` volume step clicks (C64 Ultimate 1.2.1, of 32767 per step): 670 on an UltiSID, 970 to 1,300 on the ARMSID in Socket 1, 45 to 105 on the one in Socket 2; 0 to 15 is 15 times that, 0.30 (UltiSID) and 0.45 to 0.60 (Socket 1) of full scale. Step by one at most, only on silent chips. <!-- A:MSID-047 -->
+- Sockets hold chips with their own filter, DC and noise; the two ARMSID in a C64 Ultimate 1.2.1 differed 9 times in volume click and 1 % in triangle level. <!-- A:MSID-046 -->
+- A `$D418` volume step clicks (C64 Ultimate 1.2.1, of 32767 per step): 668 on an UltiSID, 979 on the ARMSID in Socket 1, 105 on the one in Socket 2 (ARMSID values differ between runs); 0 to 15 is 15 times that, 0.30 (UltiSID) and 0.45 (Socket 1) of full scale. Step by one at most, only on silent chips. <!-- A:MSID-047 -->
 - Same-frequency unison (C64 Ultimate 1.2.1): the level depends on the start phase of the two oscillators; in 72 starts (UltiSID and ARMSID, triangle, saw, pulse) the combined rms was 0.03 to 1.00 of the sum of the two levels, never above it. Two UltiSID parts detuned by 15 Hz add to 0.71 of the sum. Do not rely on unison for level; detune slightly. <!-- A:MSID-048 -->
 - Whether socket chips are written at 1 MHz under turbo is not verified (c64://ultimate/hardware). <!-- A:ULT-058 -->
 
