@@ -115,7 +115,7 @@ RAM Expansion Unit=Enabled
 REU Size=16 MB
 ```
 
-C64 Ultimate example (only the `Turbo Control` label was measured on C64 Ultimate, firmware 1.2.1, 2026-11-20; `CPU Speed=48` is not verified for it):
+C64 Ultimate example (only the `Turbo Control` label was measured on C64 Ultimate, firmware 1.2.1, 2026-12-10; `CPU Speed=48` is not verified for it):
 
 ```
 [U64 Specific Settings]
@@ -127,13 +127,13 @@ Accepted values in `1541ultimate@8094c1661` (`u64/u64_config.cc:324-328,390-394`
 | Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II | C64 Ultimate (firmware 1.2.1) |
 |---|---|---|---|
 | `Turbo Control` (source) | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | same as MK1 (one array in the public source, no model condition) | no public source | <!-- A:GDEV-123 -->
-| `Turbo Control` (measured) | not measured here | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-11-20) | <!-- A:GDEV-130 -->
+| `Turbo Control` (measured) | not measured here | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-12-10) | <!-- A:GDEV-130 -->
 | `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13); the `CPU Speed` labels are assumed the same as Elite II, not verified | <!-- A:GDEV-124 -->
 | `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | same | <!-- A:GDEV-125 -->
 | `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | same | <!-- A:GDEV-125 -->
 
 Rules for a game `.cfg`:
-- Write only values from this table. `CPU Speed=48` is valid on the Ultimate 64 and Elite II (source) and, by analogy, on the C64 Ultimate (not verified as a `CPU Speed` label; its `$D031` index 14 measured 47 times PHI2); `64` is an error on MK1. A `Turbo Control` line with a label the firmware lacks (`C64U Turbo Registers` on a U64 or Elite II, `U64 Turbo Registers` on a C64U) is an error: the sidecar path skips it and keeps the valid line, `LOAD_CONFIG` answers `89` and applies no store (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20). A single `.cfg` that must work on the U64 family and the C64 Ultimate cannot name the registers mode; ship one file per product family or use `Manual` plus `CPU Speed`. <!-- A:GDEV-136 A:GDEV-130 -->
+- Write only values from this table. `CPU Speed=48` is valid on the Ultimate 64 and Elite II (source) and, by analogy, on the C64 Ultimate (not verified as a `CPU Speed` label; its `$D031` index 14 measured 47 times PHI2); `64` is an error on MK1. A `Turbo Control` line with a label the firmware lacks (`C64U Turbo Registers` on a U64 or Elite II, `U64 Turbo Registers` on a C64U) is an error: the sidecar path skips it and keeps the valid line, `LOAD_CONFIG` answers `89` (CONFIG FILE HAD ERRORS), skips that line and applies the valid ones (measured on C64 Ultimate, firmware 1.2.1, 2026-12-10). A single `.cfg` that must work on the U64 family and the C64 Ultimate cannot name the registers mode; ship one file per product family or use `Manual` plus `CPU Speed`. <!-- A:GDEV-136 A:GDEV-130 -->
 - The same index means different speeds: index 4 is 5 MHz on MK1 and 6 MHz on Elite II. Choose by label in the `.cfg`; read the speed at run time (`c64://gamedev/techniques` section 10). <!-- A:GDEV-136 -->
 - Keep the 1 MHz path: the `.cfg` is not applied on the paths marked "no" above, and a game started that way runs with the user's settings. <!-- A:GDEV-128 -->
 - REU image: when `REU Preload` is `Enabled` at firmware start, and `RAM Expansion Unit` is `Enabled` (or `GeoRAM Mode`) when the load runs, the firmware loads `REU Preload Image` (default `/Usb0/preload.reu`) once, when that volume is mounted, at `REU Preload Offset`, up to the REU size (`io/c64/reu_preloader.cc:14-115`). A game that must not depend on that loads the file itself: UCI commands and recipes in `c64://ultimate/reu`. Build the image from level files: <!-- A:GDEV-135 -->
@@ -153,4 +153,4 @@ open("preload.reu", "wb").write(img)
 Open-source games, libraries and licences (read for technique, never copy GPL-3.0 or unlicensed code): `c64://gamedev/references`.
 
 ## Not verified
-- `Turbo Control` labels on C64 Ultimate firmware other than 1.2.1 may differ; on 1.2.1 they are `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (measured on C64 Ultimate, firmware 1.2.1, 2026-11-20). The suggested request path `GET /v1/configs/C64U%20Specific%20Settings/Turbo%20Control` does not exist (404); the category is `U64 Specific Settings`. <!-- A:GDEV-130 -->
+- `Turbo Control` labels on C64 Ultimate firmware other than 1.2.1 may differ; on 1.2.1 they are `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (measured on C64 Ultimate, firmware 1.2.1, 2026-12-10). The suggested request path `GET /v1/configs/C64U%20Specific%20Settings/Turbo%20Control` does not exist (404); the category is `U64 Specific Settings`. <!-- A:GDEV-130 -->

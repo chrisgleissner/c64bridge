@@ -15,7 +15,7 @@ Sources. Firmware and FPGA: public GideonZ/1541ultimate master and release 3.15a
 | | U64 / U64 Elite (MK1) | U64 Elite II | C64U |
 |---|---|---|---|
 | Firmware build | `U64 == 1` | `U64 == 2` | `U64 == 2` in the public source; the C64U firmware itself is not public | <!-- A:ULT-007 -->
-| Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U; not in the public source) | <!-- A:ULT-008 -->
+| Product string | `Ultimate 64` or `Ultimate 64 Elite` | `Ultimate 64-II` | `C64 Ultimate` (measured C64U 1.2.1; not in the public source; U64 strings not measured) | <!-- A:ULT-008 -->
 | `CPU Speed` top entry | 48 MHz | 64 MHz | 64 MHz (measured C64U) | <!-- A:ULT-009 A:ULT-009b -->
 | `Speaker Enable` / `Speaker Volume (SpkDat)` in store `U64 Specific Settings` | yes | no; `Speaker Enable` is in store `Speaker Mixer` | as Elite II in the public source; not verified | <!-- A:ULT-010 -->
 | LED registers for programs | the firmware has `LedStrip Mode` = `Programmatic` (the same code as the Elite II is in the MK1 makefiles); separately, after a program writes `$11` to `$D037`, the bytes read at `$D200-$D203` and `$D300-$D303` stop mirroring the VIC and read `$FF`, measured with `LedStrip Mode` = `Fixed Color` (U64 `ea0ec543`); whether LEDs respond is not verified | `LedStrip Mode` = `Programmatic` makes the firmware map `$D200-$D2FF` to the LED strip (the commit that added it calls it untested); not verified on hardware | `$D200-$D3FF` after a program writes `$11` to `$D037`; the read-back switch was measured with the strip modes `Fixed Color` and `Rainbow`, and `Programmatic` keeps the firmware from animating a group (measured C64U, section "Case light and keyboard LEDs") | <!-- A:ULT-011 -->
@@ -73,7 +73,7 @@ A value outside the list makes that line invalid: `CPU Speed=64` on a U64 / Elit
 U64 (3.15a, build ea0ec543): a LOAD_CONFIG file with one invalid line returned `89` and the log line, and REST then showed the valid line's value. <!-- A:ULT-041 -->
 A line naming an unknown item or a `[store]` that the device lacks is skipped with a log line and does not cause `89`; an item line before any `[store]` line is an error. <!-- A:ULT-042 -->
 REST `PUT /v1/configs/...` matches the value exactly apart from case, so it needs the leading space: `value=%204`. <!-- A:ULT-043 -->
-The store name `[C64U Specific Settings]` is accepted as an alias in a `.cfg` (measured C64U); the public source sets this alias in every U64-family build, MK1 included. <!-- A:ULT-044 -->
+The store name `[C64U Specific Settings]` is accepted as an alias in a `.cfg` (measured C64U 1.2.1, U64 not measured); the public source sets this alias in every U64-family build, MK1 included. <!-- A:ULT-044 -->
 REST `GET` and `PUT /v1/configs/<store>` know only `U64 Specific Settings`; `POST /v1/configs` also accepts the alias. <!-- A:ULT-045 -->
 
 Registers in the VIC-II area. They read `$FF` when the mode does not enable them; on a stock C64 and in VICE the VIC-II returns `$FF` for `$D02F-$D03F` and repeats every 64 bytes, so `$D07A` and `$D0BC` read `$FF` as well (VICE `src/viciisc/vicii-mem.c:565,716-736`). <!-- A:ULT-046 -->
@@ -103,7 +103,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
   `sta abs,x` to I/O does a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` (page crossing) did not (measured C64U 1.2.1, U64 `ea0ec543` and VICE 3.10; a stock C64 and the U64E2 not measured). <!-- A:CPU-001 -->
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10: a 1 KB file from drive A as a 1541); test each fastloader. <!-- A:ULT-059 -->
-- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64, 2026-11-20 (C64U figures of that day are not verified): 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the `$D031` write made at 2.546 s after program start (U64) took effect during the probe that followed it, about 3 ms (U64) and within 25 ms (C64U 31687dbd) after the write (derived from the probe length); that probe ended 2.551 s (U64) and 2.545 to 2.572 s (C64U) after program start, and on the U64 the attempt written about 88 ms earlier still ran at 1 MHz (bench of 2026-11-13, c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
+- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured U64, 2026-11-20 (C64U figures of that day are not verified): 4.17 s after a REST `machine:reset` (also in `Manual` mode) and 3.9 s after the first instruction of a program loaded by `load_prg` and started with a typed `SYS` (`upload_run_asm`); after the first instruction of a PRG started by `run_prg`, the `$D031` write made at 2.546 s after program start (U64) took effect during the probe that followed it, about 3 ms (U64) and 1 to 25 ms after the write (C64U 31687dbd, 5 starts: 1 to 2 ms or about 24 ms, cause not known; derived from the probe length); that probe ended 2.551 s (U64) and 2.545 to 2.572 s (C64U) after program start, and on the U64 the attempt written about 88 ms earlier still ran at 1 MHz (bench of 2026-11-13, c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
   Measured on an Ultimate 64 Elite (build ea0ec543, 2026-12-05, `U64 Turbo Registers`, one run of each case): in a PRG started by `run_prg`, a single `$D031` write at program start and a write repeated before every speed probe both took effect when the window ended (first fast probe ended 2.61 s after program start in both), so repeating did not shorten the wait; a single write 5.5 s after program start was in effect at the first probe, and so was the write in a program loaded by DMA and started with a typed `RUN` 6 s after a REST `machine:reset`. The window is not specified by any source and can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
 - Measuring the speed: no register reports MHz. Disable interrupts, time a fixed-cycle loop against `$D012` or a CIA2 timer, accept when two consecutive results agree, else rewrite `$D031` and retry a bounded number of times. The benchmark programs (c64://ultimate/bench) do this. <!-- A:ULT-062 -->
 - A program that uses turbo also has a 1 MHz path and prints the setting that enables turbo.
@@ -275,7 +275,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 ## Case light and keyboard LEDs (C64U) {#leds}
 
 The single-LED facts in this section were checked manually, with camera stills and video of a C64U 1.2.1 on 2026-11-30; the public source contains neither the keyboard controller, `$D037` nor the `Keyboard Lighting` category. <!-- A:ULT-100 -->
-Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing. <!-- A:ULT-101 -->
+Settings change at once through `c64_config` and are lost at power-off unless saved. Left and right are as seen by the person typing (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-101 -->
 
 | Group | Category | Window | LEDs | Bytes per LED |
 |---|---|---|---|---|
@@ -310,8 +310,8 @@ Light the `A` key (LED 34) red, from a program and over REST (camera, C64U 1.2.1
 
 `PUT /v1/machine:writemem?address=D037&data=11`, `...?address=D366&data=00ff00`, `...?address=D3FE&data=ff00`.
 
-A PUT took 17 ms; a POST with a body took 195 ms regardless of size. Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
-Moving one LED (6 bytes plus latch, 2 requests) reached 30 updates per second; a full frame (213 or 252 bytes, 3 requests) 13 per second. A 6502 loop wrote 600 colour-plus-latch sequences in at most 4 jiffies. <!-- A:ULT-112 -->
+Measured from the host on C64U 1.2.1 (2026-12-10, writes to RAM): a PUT took about 15 ms; a POST with a body took 195 to 205 ms regardless of size (6, 252 and 1000 bytes). Each request stalls the C64 CPU for the DMA. <!-- A:ULT-111 -->
+Two PUT requests (6 bytes plus latch, as for one LED) ran 28 to 30 times per second; a 252-byte frame in 3 requests 12 times per second (same measurement). A 6502 loop at 1 MHz wrote 600 sequences of three colour bytes plus a latch byte to RAM in 14.9 ms (0.76 jiffy) (LED registers not written). <!-- A:ULT-112 -->
 The colours stay until overwritten, also after the program ends or the C64 resets (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-113 -->
 UCI and the config API have no per-LED control and no LED read-back; after `$D037` = `$11`, `$D200-$D203` and `$D300-$D303` read `$FF` (measured C64U 1.2.1; the other bytes of the window were not read). <!-- A:ULT-114 -->
 

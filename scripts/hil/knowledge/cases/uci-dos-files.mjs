@@ -49,7 +49,7 @@ function commands(root, withP1) {
 
 export default {
   // UCI-117 (SD cards are not affected) is a source statement; neither bench device has an SD card, so it is not listed.
-  assertions: ["A:UCI-118", "A:UCI-115b", "A:UCI-116", "A:UCI-120", "A:UCI-121", "A:UCI-079", "A:UCI-107", "A:UCI-108", "A:UCI-109", "A:UCI-110", "A:UCI-111", "A:UCI-112", "A:UCI-113", "A:UCI-114"],
+  assertions: ["A:UCI-118", "A:UCI-115b", "A:UCI-116", "A:UCI-120", "A:UCI-121", "A:UCI-079", "A:UCI-107", "A:UCI-108", "A:UCI-109", "A:UCI-110", "A:UCI-111", "A:UCI-112", "A:UCI-113", "A:UCI-114", "A:UCI-115"],
   // u2: UCI-115b and UCI-116 name the C64U and the U64 only; the U2 storages are tested for UCI-118, UCI-120, UCI-121.
   targets: ["u64", "c64u", "u2"],
   description: "UCI DOS: OPEN $06/$0E/$0A on new and existing files, FILE_STAT size, and WRITE_DATA 600 bytes vs 2 x 508 bytes per storage, read back over FTP (#238)",
@@ -72,13 +72,14 @@ export default {
     const results = {};
     const extraNames = [];
     try {
-      if (ctx.target === "u64") {
+      if (ctx.target === "u64" || ctx.target === "c64u") {
         const rootCmds = [[1, 0x11, 0x2f, 0], [1, 0x13], [1, 0x14]];
         await ctx.runPrg(uciProgram(rootCmds, { stub: BASIC_STUB }));
         await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500 });
         const dir = parseSlot((await ctx.readmem(0xc000, 384)).subarray(256));
         ctx.observe("uciRoot", dir);
-        ctx.check("UCI root reports USB2", dir.resp.toUpperCase().includes("USB2"), JSON.stringify(dir), "UCI-079");
+        if (ctx.target === "u64") ctx.check("UCI root reports USB2", dir.resp.toUpperCase().includes("USB2"), JSON.stringify(dir), "UCI-079");
+        else ctx.notApplicable(["UCI-079"], "measured on the U64");
         const root = usable.find((r) => /usb/i.test(r));
         if (!root) throw new Error("no writable USB drive");
         // "512x" sends 512 bytes of another pattern: the replaced sector must not depend on the data sent.
@@ -134,8 +135,14 @@ export default {
         check("UCI-112", ["891+891"], [[0,511],[1024,1535]]);
         check("UCI-113", ["512+100"], [[0,511]]);
         check("UCI-114", ["100+512"]);
+        // UCI-115: the replaced sector holds the same 512 bytes in every corrupted file (also the one written with other data),
+        // and it is not the data sent (at most 7 of 512 bytes coincide, P(more than 7) = 0.001 for unrelated bytes).
+        const corrupted = ["512", "512x", "600", "891", "891+891", "512+100"];
+        const heads = Object.fromEntries(corrupted.map((k) => [k, sector(k, 0)?.subarray(0, 8).toString("hex")]));
+        ctx.observe("replacedSector", { heads, referenceHead: reference?.subarray(0, 8).toString("hex") });
+        ctx.check("the replaced sector is the same in every corrupted file and differs from the data sent", Boolean(reference) && corrupted.every((k) => sector(k, 0)?.equals(reference)) && reference.filter((b, i) => b === pattern(512)[i]).length <= 7, JSON.stringify(heads), "UCI-115");
       } else {
-        ctx.notApplicable(["UCI-079", "UCI-107", "UCI-108", "UCI-109", "UCI-110", "UCI-111", "UCI-112", "UCI-113", "UCI-114"], "measured only on U64");
+        ctx.notApplicable(["UCI-079", "UCI-107", "UCI-108", "UCI-109", "UCI-110", "UCI-111", "UCI-112", "UCI-113", "UCI-114", "UCI-115"], "measured on the U64 and the C64U");
       }
       for (const [i, root] of usable.entries()) {
         const cmds = commands(root, i === 0);
