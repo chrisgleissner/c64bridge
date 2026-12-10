@@ -13,14 +13,23 @@ The Audio Mixer pan must be set by the operator and declared with `--pan`. <!-- 
 
 ## Primary method: comparison with a sidplayfp reference (`sidwave/reference` and `sidwave/similarity` in the sidwave package)
 
-The schedule-based presence test depends on SID model and filter: a faithful sidplayfp render scored 0.78 pitched and the hardware capture 0.22 although the same music played. The primary check therefore compares the capture with a rendering and uses only features that survive a change of SID model. <!-- A:SWV-166 -->
+The schedule-based presence test (diagnostic below) rated at least 60 % of the pitched notes present in every sidplayfp rendering of the three presets (0.72 to 0.97). The rate of a capture varied from 0.19 to 1.0 between captures of one preset; no capture was rated below 0.10. It does not separate a faithful capture from a rendering: sidplayfp starts each rendering after a random power-on delay (`sidplayfp --delay`), so renderings of one score differ and give different rates. The primary check therefore compares the capture with a rendering and uses only features that survive a change of SID model. <!-- A:SWV-166 -->
 
 1. Reference. Resolve the full arrangement before projecting each SID to `$D400`. The single-SID stems retain the score’s version, filters, dynamics, and resolved echo, unison and centre parts. Render each PSID with sidplayfp and mix it using the score’s pan or the `--pan` overrides. sidplayfp stems omit CIA2 NMI digis. The harness and offline review report this limitation in the console and JSON. Use a VICE capture of the standalone PRG to include the samples. <!-- A:SWV-160 -->
 2. Alignment. Onset envelopes of reference and capture (20 ms frames, log energy in 7 bands from 60 Hz to 9 kHz, positive change per band, each band scaled by its own mean, summed, smoothed, max-pooled over +-20 ms) are correlated (Pearson) over the whole song for offsets from -200 ms to `--latency-ms` (default 4000, the PRG start-up takes about 1.9 s). A song repeats its bars, so the correlation has several maxima one bar or beat apart. Candidates whose correlation is below half of the best one are dropped; of the rest, the best 8 are ranked by the mean chroma similarity of 48 frames spread over the song, and the best of those is used. On the first hardware run the onset maximum was at 32 ms and the right offset was 1881 ms; the wrong bar gave a chroma median of 0.11. The first and last third are then aligned again within +-200 ms of the chosen offset; both offsets and the drift are reported. <!-- A:SWV-161 -->
 3. Similarity on 300 ms frames every 50 ms after alignment. Chroma: Hann-windowed zero-padded FFT magnitudes summed per semitone band (A1 to B5), log-compressed, whitened by subtracting the +-12 semitone moving mean (so a loud bass or a dense harmonic series does not dominate), clipped at 0, folded into 12 pitch classes, centred and normalised per frame; the frame score is the cosine. Reported: median and fraction of frames above 0.7 (frames silent in the reference are skipped). Onset: Pearson correlation of the aligned envelopes. Stereo: for songs whose reference has a panned part (90th percentile of |L-R|/(L+R) above 0.3), the mean absolute difference of the per-frame balance. <!-- A:SWV-162 -->
 4. Controls, printed in every run: the capture compared with the reference chroma moved up one semitone, and with the reference half a bar later (chroma and onset). A pass needs chroma median >= 0.6, onset correlation >= 0.5, both at least 0.2 above the controls, and balance error <= 0.3 where applicable. <!-- A:SWV-163 -->
 
-Calibration. First U64 hardware run (chiptune seed 65, UltiSID against the 8580 sidplayfp rendering, capture about 10 dB louder with more bass and denser harmonics): chroma median 0.96 (99 % of frames above 0.7), onset 0.79; controls: +1 semitone 0.05, half bar 0.07 chroma and 0.25 onset. A 6581 against an 8580 rendering: 0.96 / 0.76, controls -0.00 and 0.37 / 0.37. Synthetic square against low-passed saw: 0.91 / 0.94, controls up to 0.37 / 0.12. The previous 100 ms peak-picking chroma scored the same pair at 0.11 because of the wrong-bar alignment and its dependence on timbre. A 5 s reference excerpt and a 5.5 s capture excerpt of the hardware pair (mono, 8 kHz, `test/fixtures/sidwave-hil/`) is a regression test (`test/sidwaveHilFixture.test.mjs`). <!-- A:SWV-164 -->
+Calibration on an Ultimate 64 Elite (firmware 3.15a, PAL, UltiSID 1 with filter curve 8580 Lo, sockets disabled) against sidplayfp renderings (model 8580) of the presets chiptune, funk and ambient (seed 65, C3). The capture was 5.5 to 12 dB louder than the rendering (capture RMS -12.5 to -19.2 dBFS against -24 dBFS for the rendering). A 5 s reference excerpt and a 5.5 s capture excerpt of one hardware pair (mono, 8 kHz, `test/fixtures/sidwave-hil/`) are a regression test (`test/sidwaveHilFixture.test.mjs`). Nine captures, each compared with one rendering, stayed within these limits: <!-- A:SWV-164 -->
+
+| measure | limit |
+|---|---|
+| chroma median | at least 0.85 |
+| frames with chroma above 0.7 | at least 85 % |
+| onset correlation | at least 0.60 |
+| control +1 semitone, chroma median | at most 0.25 |
+| control half bar, chroma median | at most 0.40 |
+| control half bar, onset correlation | at most 0.60 |
 
 Limits: a whole capture shifted in time is indistinguishable from latency and passes (the offset is reported). One voice played half a bar late lowers the chroma median by about 0.17 and is not a pass/fail case. Per-SID filters and volumes are not in the reference. The output files are `reference.wav`, `capture.wav` (not written with `--replay`), `spectrograms.png` (reference, aligned capture, difference; needs ffmpeg) and `report.json`. <!-- A:SWV-165 -->
 
@@ -61,15 +70,15 @@ In a built `sidwave` checkout, `node sidwave/scripts/sidwave-review.mjs --wav <r
 | pitch stability (score) | notes of 0.3 s or more, 100 Hz or more, without vibrato, slide, portamento, arpeggio or wavetable: Goertzel peak in 150 ms windows (2 cent resolution, windows with a peak within 100 cents only, first and last window of a note dropped), worst deviation from the global tuning offset, 95th percentile over notes | above 15 cents | above 30 cents | <!-- A:SWV-189 -->
 | pre-roll | peak level of the samples before the song start (up to 50 ms before the offset); SKIP when less than 50 ms of audio precede it | above -60 dBFS | above -50 dBFS | <!-- A:SWV-284 -->
 
-Calibration on the sidplayfp renders and live U64 captures of the three presets (seed 65, C3): <!-- A:SWV-190 -->
+Calibration on five sidplayfp renderings (model 8580) and three captures of each preset (seed 65, C3) on an Ultimate 64 Elite (firmware 3.15a, UltiSID 1, filter curve 8580 Lo). Rendering rows give medians. Capture rows give ranges, because captures vary: with an unchanged configuration the RMS was between -11.5 and -19.2 dBFS after different resets, and the bass, centroid and crest moved with it (quiet captures had a lower bass and a higher centroid). The cause is not identified. The ranges are the extremes of 27 captures per preset (nine runs), widened by a quarter of their span at each end. New extremes appeared with every run, so a capture can still fall outside. <!-- A:SWV-190 -->
 
-| song | source | verdict | bass vs mid (dB) | centroid (Hz) | full | RMS (dBFS) | crest | loudness range | repeat | pitch p95 (cents) | glitch events |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| chiptune | render | WARN | +8.7 | 482 | 1.00 | -23.8 | 11.4 | 1.9 | 14 % | n/a | 0 |
-| chiptune | capture | WARN | +7.2 | 501 | 0.99 | -14.6 | 11.8 | 2.0 | 0 % | n/a | 0 |
-| funk | render | WARN | +8.5 | 481 | 1.00 | -24.2 | 10.6 | 1.7 | 29 % | n/a | 0 |
-| funk | capture | WARN | -1.8 | 827 | 1.00 | -17.2 | 13.9 | 2.7 | 29 % | n/a | 0 |
-| ambient | render | FAIL | +10.2 | 390 | 0.94 | -24.8 | 13.1 | 4.8 | 29 % | 30 | 41 |
-| ambient | capture | WARN | +9.5 | 528 | 0.97 | -17.5 | 13.5 | 12.6 | 29 % | 14 | 0 |
+| song | source | verdict | bass vs mid (dB) | centroid (Hz) | RMS (dBFS) | crest (dB) | loudness range (dB) | pitch p95 (cents) |
+|---|---|---|---|---|---|---|---|---|
+| chiptune | render | WARN | +8.5 | 483 | -23.8 | 11.5 | 1.9 | n/a |
+| chiptune | capture | WARN | -3.5 to +14 | 325 to 910 | -18.5 to -11 | 8.5 to 15.5 | 1.5 to 2.8 | n/a |
+| funk | render | WARN | +8.5 | 481 | -24.2 | 10.8 | 1.8 | n/a |
+| funk | capture | WARN | -1 to +13.5 | 290 to 990 | -19 to -11 | 9 to 16 | 1.5 to 3.6 | n/a |
+| ambient | render | WARN | +10.7 | 382 | -24.7 | 12.9 | 4.1 | 10 |
+| ambient | capture | WARN | +1 to +16 | 245 to 785 | -20.5 to -12.5 | 9 to 16.5 | 4.5 to 13.5 | 0 to 40 |
 
-Five of the six are WARN only because of the dynamics check (no section differs by 3 dB: the generated arrangements are flat); the sidplayfp ambient render is FAIL because of its 41 glitch events (the glitch FAIL threshold is 6), which come from the ticks described below. No clipping, no dropouts, bass present in every bar, not tinny (centroid under 830 Hz). The sidplayfp ambient render has periodic 12 Hz HF ticks at the start and near 12 s that the U64 capture does not have, and a pad that drifts by 30 cents. The chiptune and funk presets have no unmodulated note of 0.3 s or more, so pitch stability is SKIP. Without the exclusion of ring/sync/wavetable notes, the ambient bell and the drum noise gave 30 to 260 false glitch events per song. <!-- A:SWV-191 -->
+No capture or rendering had clipping, dropouts, more than one glitch event or a bass-free bar, and the median centroid of every rendering is under 550 Hz (captures: see the ranges above). Every verdict is WARN because of the dynamics check alone: no two sections differ by 3 dB (the generated arrangements are flat). The exception is the pitch stability of the ambient capture, which varies from capture to capture (p95 0 to 32 cents; WARN above 15, FAIL above 30), so its verdict is WARN or FAIL. The chiptune and funk presets have no unmodulated note of 0.3 s or more, so pitch stability is SKIP. <!-- A:SWV-191 -->
