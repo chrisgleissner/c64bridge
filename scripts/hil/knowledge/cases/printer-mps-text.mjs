@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
-import { ESC, FF, CR, PAGE, bounds, glyphLefts, sameDots, shape, gzipJson, recordingSession, withPrinter, without } from "../printer.mjs";
+import { ESC, FF, CR, PAGE, bounds, glyphLefts, sameDots, shape, gzipJson, recordingSession, withPrinter, without, differs } from "../printer.mjs";
 
 const IDS = ["PRN-026", "PRN-059", "PRN-060", "PRN-061", "PRN-062", "PRN-066", "PRN-102", "PRN-119"];
 const H = 0x48, A = 0x41;
@@ -41,7 +41,7 @@ export async function runChecks(ctx, sess) {
   // Cursor mode (PRN-062): CHR$(17) selects lower/upper, CHR$(145) upper/graphics; the Ultimate keeps it after CR
   const upper = await job("A (upper/graphics)", [A, FF]);
   const lower = await job("A under CHR$(17)", [A, FF], { sa: 7 });
-  ck("PRN-062", "precondition: the lower/upper glyph of $41 differs from the upper/graphics glyph", shape(upper) !== shape(lower), `${upper.length} and ${lower.length} dots`);
+  ck("PRN-062", "precondition: the lower/upper glyph of $41 differs from the upper/graphics glyph", differs(upper, lower), `${upper.length} and ${lower.length} dots`);
   const cm = await job("CHR$(17) A CR A CR CHR$(145) A", [17, A, CR, A, CR, 145, A, FF]);
   const lines = [0, 36, 72].map((y) => cm.filter(([, py]) => py >= y && py < y + 36));
   ck("PRN-062", "CHR$(17) switches to lower/upper and stays after CR (second line); CHR$(145) switches back (third line)", shape(lines[0]) === shape(lower) && shape(lines[1]) === shape(lower) && shape(lines[2]) === shape(upper), `${lines.map((l) => l.length)} dots`);

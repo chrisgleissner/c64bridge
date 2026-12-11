@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
-import { CR, ESC, FF, LF, HT, bounds, glyphLefts, lineTops, sameDots, shape, gzipJson, recordingSession, withPrinter, without } from "../printer.mjs";
+import { CR, ESC, FF, LF, HT, bounds, glyphLefts, lineTops, sameDots, shape, gzipJson, recordingSession, withPrinter, without, differs } from "../printer.mjs";
 
 const IDS = ["PRN-013", "PRN-020", "PRN-021", "PRN-022", "PRN-023", "PRN-024", "PRN-025", "PRN-027", "PRN-028", "PRN-029", "PRN-052", "PRN-053", "PRN-078", "PRN-079", "PRN-080",
   "PRN-082", "PRN-083", "PRN-084", "PRN-085", "PRN-086", "PRN-087", "PRN-088", "PRN-089"];
@@ -49,7 +49,7 @@ export async function runChecks(ctx, sess) {
   ck(["PRN-023", "PRN-052", "PRN-083"], "ESC E prints every dot twice (the second 2 pixels to the right): twice the dots, the plain glyph included; ESC F ends it", bold.length === 2 * base.length && without(base, bold).length === 0 && sameDots(boldOff, base), `${bold.length} bold, ${base.length} plain, ${boldOff.length} after ESC F`);
   const ital = await job("ESC 4 H", [ESC, 0x34, H, FF]);
   const italOff = await job("ESC 4 ESC 5 H", [ESC, 0x34, ESC, 0x35, H, FF]);
-  ck(["PRN-024", "PRN-084"], "ESC 4 changes the glyph (italic); ESC 5 restores the plain glyph", shape(ital) !== shape(base) && sameDots(italOff, base), `${ital.length} italic, ${base.length} plain`);
+  ck(["PRN-024", "PRN-084"], "ESC 4 changes the glyph (italic); ESC 5 restores the plain glyph", differs(ital, base) && sameDots(italOff, base), `${ital.length} italic, ${base.length} plain`);
   const ul = await job("ESC - 1 H", [ESC, 0x2d, 1, H, FF]);
   const ulOff = await job("ESC - 1 ESC - 0 H", [ESC, 0x2d, 1, ESC, 0x2d, 0, H, FF]);
   const extra = without(ul, base);
@@ -59,7 +59,7 @@ export async function runChecks(ctx, sess) {
   // Quality (PRN-086)
   const nlq = await job("ESC x 1 H", [ESC, 0x78, 1, H, FF]);
   const draft = await job("ESC x 1 ESC x 0 H", [ESC, 0x78, 1, ESC, 0x78, 0, H, FF]);
-  ck("PRN-086", "ESC x 1 is accepted and changes the glyph (NLQ), the parameter byte prints nothing; ESC x 0 restores the draft glyph", shape(nlq) !== shape(base) && lefts(nlq).length === 1 && sameDots(draft, base), `${nlq.length} NLQ dots, ${draft.length} after ESC x 0`);
+  ck("PRN-086", "ESC x 1 is accepted and changes the glyph (NLQ), the parameter byte prints nothing; ESC x 0 restores the draft glyph", differs(nlq, base) && lefts(nlq).length === 1 && sameDots(draft, base), `${nlq.length} NLQ dots, ${draft.length} after ESC x 0`);
 
   // Line spacing (PRN-027, PRN-053, PRN-087), distances from the first to the second line
   const adv = async (name, spacing) => mins(await job(name, [H, ...spacing, LF, H, FF]), 19);
@@ -91,7 +91,7 @@ export async function runChecks(ctx, sess) {
 
   // ASCII and ESC sequences (PRN-078)
   const asc = await job("A a", [0x41, 0x61, FF]);
-  ck("PRN-078", "the Epson emulation reads ASCII: $41 and $61 are different glyphs, 24 pixels apart, and ESC E consumes the E (two glyphs in the line above)", shape(asc.filter(([x]) => x < 24)) !== shape(asc.filter(([x]) => x >= 24)) && lefts(await job("ESC E H", [ESC, 0x45, H, FF])).length === 1, `${asc.length} dots`);
+  ck("PRN-078", "the Epson emulation reads ASCII: $41 and $61 are different glyphs, 24 pixels apart, and ESC E consumes the E (two glyphs in the line above)", differs(asc.filter(([x]) => x < 24), asc.filter(([x]) => x >= 24)) && lefts(await job("ESC E H", [ESC, 0x45, H, FF])).length === 1, `${asc.length} dots`);
 }
 
 export default {

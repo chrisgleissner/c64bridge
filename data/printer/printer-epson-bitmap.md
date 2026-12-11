@@ -20,7 +20,7 @@ For `ESC ^`, the Ultimate emulation takes `n + 256*m` **bytes**, that is half as
 ### Minimal example
 
 ```basic
-10 OPEN1,4
+10 OPEN1,4,1
 20 A$=CHR$(27)+"K"+CHR$(16)+CHR$(0)
 30 FOR I=1 TO 16:READ B:A$=A$+CHR$(B):NEXT
 40 PRINT#1,CHR$(27);"A";CHR$(8) : REM 8/72"

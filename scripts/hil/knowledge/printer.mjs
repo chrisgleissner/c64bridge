@@ -99,6 +99,9 @@ export function shape(dots) {
   return dots.map(([x, y]) => `${x - b.x0},${y - b.y0}`).sort().join(" ");
 }
 
+/** Both pages hold ink and the shapes (dots relative to their top left corner) differ; an empty page is never "different". */
+export const differs = (a, b) => a.length > 0 && b.length > 0 && shape(a) !== shape(b);
+
 /** Rows (y values) that hold ink, ascending. */
 export const inkRows = (dots) => [...new Set(dots.map(([, y]) => y))].sort((a, b) => a - b);
 /** Columns (x values) that hold ink, ascending. */

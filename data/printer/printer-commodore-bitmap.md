@@ -1,7 +1,7 @@
 # Commodore MPS — Bitmap Images (Bit Image Mode)
 
 **Enter:** `CHR$(8)`  | **Exit:** `CHR$(15)` (MPS-801 manual; the Ultimate emulation also leaves on any printable character below 128) <!-- A:PRN-068 -->  
-**Data model:** 1 byte per **column**, **7 active bits** (LSB=top). **Set bit7=1** (add 128) so plain data bytes print (in the Ultimate printer emulation the repeat command's byte needs no bit 7; a real MPS-801 is not verified). 60 dpi H (480 columns per 8" line), 72 dpi V (a line of 7 dots advances 7/72"; Ultimate emulation, the real MPS-801 value is not verified). At most 480 columns. <!-- A:PRN-069 -->
+**Data model:** 1 byte per **column**, **7 active bits** (LSB=top). **Set bit7=1** (add 128) so plain data bytes print (in the Ultimate printer emulation the repeat command's byte needs no bit 7; a real MPS-801 is not verified). 60 dpi H (480 columns per 8" line), 72 dpi V (a line of 7 dots advances 7/72"; Ultimate emulation, the real MPS-801 value is not verified). 480 columns per line; dots beyond pixel 1920 are discarded. <!-- A:PRN-069 -->
 
 ## Commands
 
@@ -15,7 +15,7 @@
 ## Minimal pattern example
 
 ```basic
-10 OPEN1,4
+10 OPEN1,4,0
 20 A$="":FOR I=1 TO 16:READ B:A$=A$+CHR$(B):NEXT
 30 PRINT#1,CHR$(8);A$;A$;A$; : REM 48 COLUMNS IN ONE ROW
 40 PRINT#1,CHR$(15); : PRINT#1,CHR$(12):CLOSE1
@@ -26,6 +26,6 @@
 
 - Pre-add **128** to each plain data byte (bit7=1) before sending; the Ultimate emulation of the repeat command masks the byte it repeats with `$7F` (not verified on a real MPS-801). <!-- A:PRN-075 -->
 - For vertical tiling, reprint the same columns with one CR between rows (in bit image mode a line advances 7 dots). <!-- A:PRN-076 -->
-- Keep a row within 480 columns. An MPS-801 prints the line as soon as more than 480 dots are used (MPS-801 manual, section 6 Automatic Printing). The Ultimate printer emulation does not wrap a bit image row: each column advances the head 4 pixels, dots past pixel 1920 are discarded, and no line feed is inserted, so a row longer than 480 columns is cut off at the right edge (1541ultimate@700c7f2fa:software/io/printer/mps_printer.cc:945, mps_printer_cbm.cc:133, mps_printer.h:50). <!-- A:PRN-077 -->
+- Keep a row within 480 columns. An MPS-801 prints the line as soon as more than 480 dots are used (MPS-801 manual, section 6 Automatic Printing). The Ultimate printer emulation does not wrap a bit image row: each column advances the head 4 pixels, dots past pixel 1920 are discarded, and no line feed is inserted, so a row longer than 480 columns is cut off at the right edge. <!-- A:PRN-077 -->
 
 **Cross‑ref:** Basic text controls in `printer-commodore.md`; overview in `printer-spec.md`.

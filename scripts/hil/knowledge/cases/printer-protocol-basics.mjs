@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
-import { CR, ESC, FF, HT, LF, PAGE, TOKEN, basicPrg, bounds, glyphLefts, lineTops, sameDots, shape, gzipJson, recordingSession, withPrinter, without } from "../printer.mjs";
+import { CR, ESC, FF, HT, LF, PAGE, TOKEN, basicPrg, bounds, glyphLefts, lineTops, sameDots, shape, gzipJson, recordingSession, withPrinter, without, differs } from "../printer.mjs";
 
 const M = "Commodore MPS", E = "Epson FX-80/JX-80";
 const H = 0x48;
@@ -82,17 +82,17 @@ export async function runChecks(ctx, sess) {
   const sa0 = first(await job("M $41 $C1 sa 0", [0x41, 0xc1, FF], { sa: 0 }));
   const sa7 = first(await job("M $41 $C1 sa 7", [0x41, 0xc1, FF], { sa: 7 }));
   const g = (dots, k) => dots.filter(([x]) => x >= k * 24 && x < k * 24 + 24);
-  ck(["PRN-048", "PRN-057"], "MPS: secondary address 7 selects lower/upper case: $41 differs from sa 0, and $C1 under sa 7 is the glyph of $41 under sa 0", shape(g(sa7, 0)) !== shape(g(sa0, 0)) && shape(g(sa7, 1)) === shape(g(sa0, 0)), `sa0 ${g(sa0, 0).length}/${g(sa0, 1).length} dots, sa7 ${g(sa7, 0).length}/${g(sa7, 1).length}`);
+  ck(["PRN-048", "PRN-057"], "MPS: secondary address 7 selects lower/upper case: $41 differs from sa 0, and $C1 under sa 7 is the glyph of $41 under sa 0", differs(g(sa7, 0), g(sa0, 0)) && shape(g(sa7, 1)) === shape(g(sa0, 0)), `sa0 ${g(sa0, 0).length}/${g(sa0, 1).length} dots, sa7 ${g(sa7, 0).length}/${g(sa7, 1).length}`);
   const asc = first(await job("E $41 $61", [0x41, 0x61, FF], { emulation: E }));
-  ck("PRN-044", "MPS (sa 7) prints PETSCII $C1 and $41 as the glyphs that Epson prints for ASCII $41 and $61 (upper and lower case A)", shape(g(sa7, 0)) !== shape(g(sa7, 1)) && shape(g(sa7, 1)) === shape(g(asc, 0)) && shape(g(sa7, 0)) === shape(g(asc, 1)), `MPS ${g(sa7, 0).length}/${g(sa7, 1).length} dots, Epson ${g(asc, 0).length}/${g(asc, 1).length}`);
+  ck("PRN-044", "MPS (sa 7) prints PETSCII $C1 and $41 as the glyphs that Epson prints for ASCII $41 and $61 (upper and lower case A)", differs(g(sa7, 0), g(sa7, 1)) && shape(g(sa7, 1)) === shape(g(asc, 0)) && shape(g(sa7, 0)) === shape(g(asc, 1)), `MPS ${g(sa7, 0).length}/${g(sa7, 1).length} dots, Epson ${g(asc, 0).length}/${g(asc, 1).length}`);
   ck("PRN-044", "Epson: the code $41 is the upper-case glyph that MPS prints for $41 under sa 0", shape(g(asc, 0)) === shape(g(sa0, 0)), `${g(asc, 0).length} and ${g(sa0, 0).length} dots`);
 
   // Charset switch (PRN-037), Epson ESC R n: n = 3 is the UK set ('#' becomes the pound sign)
   const hashDefault = first(await job("E #", [0x23, FF], { emulation: E }));
   const hashUsa = first(await job("E ESC R 0 #", [ESC, 0x52, 0, 0x23, FF], { emulation: E }));
   const hashUk = first(await job("E ESC R 3 #", [ESC, 0x52, 3, 0x23, FF], { emulation: E }));
-  ck("PRN-037", "Epson: ESC R 3 changes the glyph of # (UK set), ESC R 0 (USA) leaves it as in the default set", shape(hashUk) !== shape(hashDefault) && shape(hashUsa) === shape(hashDefault), `${hashDefault.length} / ${hashUsa.length} / ${hashUk.length} dots`);
-  ck("PRN-037", "MPS: secondary address 0 and 7 select different character sets (see PRN-048)", shape(g(sa7, 0)) !== shape(g(sa0, 0)), "");
+  ck("PRN-037", "Epson: ESC R 3 changes the glyph of # (UK set), ESC R 0 (USA) leaves it as in the default set", differs(hashUk, hashDefault) && shape(hashUsa) === shape(hashDefault), `${hashDefault.length} / ${hashUsa.length} / ${hashUk.length} dots`);
+  ck("PRN-037", "MPS: secondary address 0 and 7 select different character sets (see PRN-048)", differs(g(sa7, 0), g(sa0, 0)), "");
 
   // Mode switching (PRN-045)
   const rev = first(await job("M CHR$(18) H CHR$(146) H", [18, H, 146, H, FF]));
