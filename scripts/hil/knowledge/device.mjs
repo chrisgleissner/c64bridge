@@ -212,6 +212,8 @@ export async function viceBackend({ workDir, port = 6595 }) {
     },
     /** The emulator's current video frame (VICE binary monitor display get): { offsetX, offsetY, innerWidth, innerHeight, debugWidth, debugHeight, bitsPerPixel, pixels }. */
     async display() { const d = await client.displayGet(); await client.exitMonitor(); return d; },
+    /** VICE only: attach the joyport simulation device on port 1 or 2 with the active-low line mask (the way the joystick tool does). */
+    async joyport(port, mask) { await client.resourceSet(`JoyPort${port}Device`, 37); await client.joyportSet(port, mask); await client.exitMonitor(); },
     async reset() { await client.reset(0); await client.exitMonitor(); },
     async configGet() { throw new Error("no configuration on VICE"); },
     async configPut() { throw new Error("no configuration on VICE"); },
@@ -238,6 +240,8 @@ export function makeContext(target, be, { workDir, artifactDir, recordFixtures =
     readmem: dev.readmem, writemem: dev.writemem, reset: dev.reset, configGet: dev.configGet,
     /** VICE only: the current video frame. */
     display: be.display ? guard(be.display) : undefined,
+    /** VICE only: attach the joyport simulation device. */
+    joyport: be.joyport ? guard(be.joyport) : undefined,
     assemble,
     async runPrg(src) { const { prg } = typeof src === "string" ? await assemble(src) : { prg: src }; await dev.runPrg(prg); },
     /** Set a configuration item; the runner restores the first-seen value after the case. */
