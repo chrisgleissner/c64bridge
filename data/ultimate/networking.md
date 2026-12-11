@@ -25,7 +25,7 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 - Client only: no listen, accept or DNS command; names are resolved inside the open commands. <!-- A:UCI-140 A:UCI-158 -->
   Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a chosen local port; 3.15a and C64U 1.2.1 lack it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
 - At most 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
-  Fewer TCP sockets than the limit opened at once: 9 on the U64 (3.15a, limit 16), 25 on master (limit 32 since 2026-12-10). <!-- A:UCI-260 -->
+  Fewer TCP sockets than the limit opened at once: 9 on the U64 (3.15a, limit 16), 25 on master (limit 32 since 2026-12-10). <!-- A:UCI-261 -->
   Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 in public master since 2026-12-04), shared with firmware services. <!-- A:NET-155 -->
   4 UDP sockets opened at once (8 on master), then `85,ERROR OPENING SOCKET`. <!-- A:NET-159 -->
   Check every open and close status; a failed open is no packet loss. <!-- A:NET-156 -->
