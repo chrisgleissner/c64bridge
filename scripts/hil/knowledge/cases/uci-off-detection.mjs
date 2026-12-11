@@ -100,7 +100,7 @@ const histogram = (buf) => {
 
 export default {
   // UCI-065 (cartridge software can unlock UCI) is not listed: this case runs the unlock from a PRG, which is UCI-067.
-  assertions: ["A:UCI-062", "A:UCI-063", "A:UCI-063b", "A:UCI-067"],
+  assertions: ["A:UCI-009", "A:UCI-062", "A:UCI-063", "A:UCI-063b", "A:UCI-067"],
   // u2: UCI-063b and UCI-067 name other targets; the U2 check is UCI-062/UCI-063 with the U2's interface off.
   targets: ["u64", "c64u", "vice", "u2"],
   description: "$DF1D, $DF1B, $DF1C with Command Interface Disabled (4096-read histogram of $DF1D), and $DF1D after the $D038/$D036 unlock sequence written by a PRG",
@@ -125,7 +125,7 @@ export default {
     const settingAfter = ctx.hw ? await ctx.configGet("C64 and Cartridge Settings", "Command Interface") : undefined;
     if (ctx.hw) ctx.observe("commandInterfaceAfterUnlock", settingAfter);
     ctx.expect("df1dHistogram4096", "no $C9 or $49 (UCI-063: open bus when off)");
-    ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before), ctx.target === "u2" ? ["UCI-062", "UCI-063"] : ctx.hw ? ["UCI-062", "UCI-063", "UCI-063b"] : ["UCI-063b"]);
+    ctx.check("UCI off: no identification", !before.$C9 && !before.$49, JSON.stringify(before), ctx.target === "u2" ? ["UCI-062", "UCI-063", "UCI-009"] : ctx.hw ? ["UCI-062", "UCI-063", "UCI-063b", "UCI-009"] : ["UCI-063b"]);
     // UCI-063b: $DF1B and $DF1C are not driven while the interface is off, so 256 reads of each return more than one
     // value (C64U 1.2.1: bus values such as $11, $44, $55; VICE 3.10: $00 and $FF). Not checked on the U64.
     const values = (buf) => [...new Set(buf)].sort((a, b) => a - b).map(h);
@@ -140,6 +140,6 @@ export default {
     }
     else if (ctx.target === "u64") ctx.check("U64: the PRG unlock has no effect", !after.$C9 && !after.$49, JSON.stringify(after), "UCI-067");
     else if (ctx.target === "u2") ctx.notApplicable(["UCI-063b", "UCI-067"], "stated for the C64U, the U64 and VICE; the U2 reads are recorded (df1bDf1cValues256); the unlock is not written on u2, because it would unlock the C64U's own command interface");
-    else ctx.notApplicable(["UCI-062", "UCI-063", "UCI-067"], "Ultimate command interface; VICE has none (the VICE reads are recorded)");
+    else ctx.notApplicable(["UCI-009", "UCI-062", "UCI-063", "UCI-067"], "Ultimate command interface; VICE has none (the VICE reads are recorded)");
   },
 };

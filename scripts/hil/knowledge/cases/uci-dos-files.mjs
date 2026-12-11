@@ -49,7 +49,7 @@ function commands(root, withP1) {
 
 export default {
   // UCI-117 (SD cards are not affected) is a source statement; neither bench device has an SD card, so it is not listed.
-  assertions: ["A:UCI-118", "A:UCI-115b", "A:UCI-116", "A:UCI-120", "A:UCI-121", "A:UCI-079", "A:UCI-107", "A:UCI-108", "A:UCI-109", "A:UCI-110", "A:UCI-111", "A:UCI-112", "A:UCI-113", "A:UCI-114", "A:UCI-115"],
+  assertions: ["A:UCI-003", "A:UCI-061", "A:UCI-106", "A:UCI-118", "A:UCI-115b", "A:UCI-116", "A:UCI-120", "A:UCI-121", "A:UCI-079", "A:UCI-107", "A:UCI-108", "A:UCI-109", "A:UCI-110", "A:UCI-111", "A:UCI-112", "A:UCI-113", "A:UCI-114", "A:UCI-115"],
   // u2: UCI-115b and UCI-116 name the C64U and the U64 only; the U2 storages are tested for UCI-118, UCI-120, UCI-121.
   targets: ["u64", "c64u", "u2"],
   description: "UCI DOS: OPEN $06/$0E/$0A on new and existing files, FILE_STAT size, and WRITE_DATA 600 bytes vs 2 x 508 bytes per storage, read back over FTP (#238)",
@@ -108,7 +108,7 @@ export default {
         const sector = (key, at) => measured[key]?.stored?.subarray(at, at + 512);
         const reference = sector("512", 0);
         ctx.observe("writeScenarios", Object.fromEntries(Object.entries(measured).map(([k, v]) => [k, { statuses: v.statuses, differing: v.comparison?.wrong.length, differingBeyond511: v.comparison?.wrong.filter((n) => n > 511).length, sector0: v.stored?.subarray(0, 8).toString("hex"), sector2: v.stored?.length > 1535 ? v.stored.subarray(1024, 1032).toString("hex") : undefined }])));
-        const check = (id, keys, ranges) => {
+        const check = (id, keys, ranges, more = []) => {
           const ok = keys.every((key) => {
             const v = measured[key]?.comparison;
             if (!v) return false;
@@ -125,15 +125,15 @@ export default {
             });
             return inRanges && replaced;
           });
-          ctx.check(`${id} write corruption`, ok, JSON.stringify(Object.fromEntries(keys.map((k) => [k, { statuses: measured[k]?.statuses, wrong: measured[k]?.comparison?.wrong.length, beyond511: measured[k]?.comparison?.wrong.filter((n) => n > 511).length }]))), id);
+          ctx.check(`${id} write corruption`, ok, JSON.stringify(Object.fromEntries(keys.map((k) => [k, { statuses: measured[k]?.statuses, wrong: measured[k]?.comparison?.wrong.length, beyond511: measured[k]?.comparison?.wrong.filter((n) => n > 511).length }]))),[id, ...more]);
         };
         ctx.check("writes report 00,OK", Object.values(measured).every((v) => v.statuses.every((s) => s === "00,OK")), JSON.stringify(Object.fromEntries(Object.entries(measured).map(([k, v]) => [k, v.statuses]))), "UCI-107");
         check("UCI-108", ["100", "508", "511"]);
         check("UCI-109", ["512", "512x"], [[0,511]]);
-        check("UCI-110", ["600", "891"], [[0,511]]);
+        check("UCI-110", ["600", "891"], [[0,511]], ["UCI-106"]);
         check("UCI-111", ["300+300", "508+508"]);
         check("UCI-112", ["891+891"], [[0,511],[1024,1535]]);
-        check("UCI-113", ["512+100"], [[0,511]]);
+        check("UCI-113", ["512+100"], [[0,511]], ["UCI-106"]);
         check("UCI-114", ["100+512"]);
         // UCI-115: the replaced sector holds the same 512 bytes in every corrupted file (also the one written with other data),
         // and it is not the data sent (at most 7 of 512 bytes coincide, P(more than 7) = 0.001 for unrelated bytes).
@@ -142,7 +142,7 @@ export default {
         ctx.observe("replacedSector", { heads, referenceHead: reference?.subarray(0, 8).toString("hex") });
         ctx.check("the replaced sector is the same in every corrupted file and differs from the data sent", Boolean(reference) && corrupted.every((k) => sector(k, 0)?.equals(reference)) && reference.filter((b, i) => b === pattern(512)[i]).length <= 7, JSON.stringify(heads), "UCI-115");
       } else {
-        ctx.notApplicable(["UCI-079", "UCI-107", "UCI-108", "UCI-109", "UCI-110", "UCI-111", "UCI-112", "UCI-113", "UCI-114", "UCI-115"], "measured on the U64 and the C64U");
+        ctx.notApplicable(["UCI-079", "UCI-107", "UCI-108", "UCI-109", "UCI-110", "UCI-111", "UCI-112", "UCI-113", "UCI-114", "UCI-115", "UCI-106"], "measured on the U64 and the C64U");
       }
       for (const [i, root] of usable.entries()) {
         const cmds = commands(root, i === 0);
@@ -183,8 +183,8 @@ export default {
       const r = first.replies;
       ctx.expect("P1", "open 0E on existing file: FILE EXISTS; close: 84,NO FILE TO CLOSE; open 0A: 00,OK; FILE_STAT size 3");
       ctx.check("P1 open 0E", /EXISTS/i.test(r["P1 open 0E existing"].status), r["P1 open 0E existing"].status, ["UCI-120", "UCI-121"]);
-      ctx.check("P1 close after 0E", r["P1 close after 0E"].status.startsWith("84"), r["P1 close after 0E"].status, "UCI-121");
-      ctx.check("P1 open 0A", r["P1 open 0A existing"].status === "00,OK", r["P1 open 0A existing"].status, "UCI-121");
+      ctx.check("P1 close after 0E", r["P1 close after 0E"].status.startsWith("84"), r["P1 close after 0E"].status, ["UCI-121", "UCI-061"]);
+      ctx.check("P1 open 0A", r["P1 open 0A existing"].status === "00,OK", r["P1 open 0A existing"].status, ["UCI-121", "UCI-003"]);
       ctx.check("P1 size 3", first.tbin === "ABC", JSON.stringify(first.tbin), "UCI-120");
     }
     ctx.expect("WRITE_DATA", "uci.md: on USB a WRITE_DATA covering a whole 512-byte sector stores other data (#238); /Temp is fine; 2 x 508 fine");

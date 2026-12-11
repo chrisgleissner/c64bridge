@@ -8,20 +8,20 @@ Commands are `<target> <command> <args>`; replies are data bytes plus a status s
 Targets: 1/2 DOS, 3 Network, 4 Control, 5 SoftwareIEC, 6 HTTP. <!-- A:UCI-006 -->
 **Read when:** a game must load levels or data from the Ultimate's storage, save high scores, change the palette, use the network, or detect an Ultimate.
 
-Source: GideonZ/1541ultimate master. Firmware 3.15a is the tag `v3.15a`; behaviour that master has and 3.15a lacks is marked "master". Device labels: "U64 3.15a-reported" (also "measured U64") = Ultimate 64 Elite reporting firmware 3.15a, build not recorded; "U64 `ea0ec543`" = the same device on a master build that reports 3.15a but has master behaviour; "C64U 1.2.1" (also "measured C64U") = C64 Ultimate firmware 1.2.1. "Since YYYY-MM-DD" = commit date in the public master; a device can run older firmware. Nothing here was measured on the Ultimate 64 Elite II.
-No UCI version command exists: send the command and check for the unknown-command status of its target (see Status strings). <!-- A:UCI-007 -->
+Source: GideonZ/1541ultimate master; firmware 3.15a is tag `v3.15a`; behaviour master has and 3.15a lacks is marked "master". Labels: "U64 3.15a-reported" (also "measured U64") = Ultimate 64 Elite reporting 3.15a, build not recorded; "U64 `ea0ec543`" = the same device on a master build reporting 3.15a with master behaviour; "C64U 1.2.1" (also "measured C64U") = C64 Ultimate firmware 1.2.1. "Since YYYY-MM-DD" = commit date in the public master; a device can run older firmware. Nothing here was measured on the Ultimate 64 Elite II.
+No UCI version command exists: every code outside the source's list answered the unknown-command status of its target (U64 `ea0ec543`, U2+L; not C64U). Check that status (see Status strings). <!-- A:UCI-007 -->
 Docs: https://1541u-documentation.readthedocs.io/en/latest/uci/index.html. SDK (MIT licence): https://github.com/barryw/ultimate-uci-sdk. <!-- A:UCI-008 -->
 The setting is `Command Interface` in `C64 and Cartridge Settings` (`Disabled` or `Enabled`); `c64_config` can set it. <!-- A:UCI-009 -->
 
 ## Registers (polled, with an optional completion IRQ)
 
 I/O must be visible (`$01` bit 2 set) to reach the registers. <!-- A:UCI-010 -->
-A loaded `.crt` decides the location (c64://ultimate/hardware, I/O area). EasyFlash CRTs of subtype 1 get `$DE1B-$DE1F` and have UCI switched on even when `Command Interface` is `Disabled`; for other EasyFlash subtypes the UCI is at `$DE1C` only in firmware master since 2026-09-29, and 3.15a ends with the UCI off (c64://ultimate/hardware, I/O area). <!-- A:UCI-011 -->
-C128 std-IO CRT subtypes 1 and 2 get `$DF1C` switched on. <!-- A:UCI-012 -->
+A loaded `.crt` decides the location (c64://ultimate/hardware). EasyFlash CRTs of subtype 1 get `$DE1B-$DE1F` and have UCI switched on even when `Command Interface` is `Disabled`; for other EasyFlash subtypes the UCI is at `$DE1C` only in firmware master since 2026-09-29, and 3.15a ends with the UCI off (source). <!-- A:UCI-011 -->
+C128 std-IO CRT subtypes 1 and 2 get `$DF1C` switched on (U64, C64U). <!-- A:UCI-012 -->
 Other CRT types whose definition prohibits `$DF00-$DFFF` switch UCI off. <!-- A:UCI-013 -->
 A PRG sees `$DF1C`. <!-- A:UCI-014 -->
 A CRT program probes `$DE1D` and `$DF1D`. <!-- A:UCI-015 -->
-The firmware slot base values are `$47` = `$DF1C`, `$07` = `$DE1C`, `$7F` = `$DFFC`. No CRT type selects `$DFFC`; the built-in SID and MUS player cartridges do. <!-- A:UCI-016 -->
+The firmware slot base values are `$47` = `$DF1C`, `$07` = `$DE1C`, `$7F` = `$DFFC`. No CRT type selects `$DFFC`; the built-in SID player does (U64 `ea0ec543` only), the MUS player is not measured. <!-- A:UCI-016 -->
 
 | Addr | Read | Write |
 |---|---|---|
@@ -32,7 +32,7 @@ The firmware slot base values are `$47` = `$DF1C`, `$07` = `$DE1C`, `$7F` = `$DF
 | `$DF1F` | Status data byte | - | <!-- A:UCI-021 -->
 
 Firmware 3.15a reports the bus ID at `$DF1B` also when `IEC Drive` = `Disabled`. <!-- A:UCI-240 -->
-Public 1541ultimate master since 2026-09-23 (not in 3.15a; in the bench U64 build `ea0ec543`) has `IEC Drive` = `UCI Only`, `Enabled`, `Disabled`: `UCI Only` keeps the bus ID at `$DF1B`, `Disabled` sets it to 31. Not verified on the C64U, whose firmware is not public. <!-- A:UCI-239 -->
+Public 1541ultimate master since 2026-09-23 (not in 3.15a; in the bench U64 build `ea0ec543`) has `IEC Drive` = `UCI Only`, `Enabled`, `Disabled`: `UCI Only` keeps the bus ID at `$DF1B`, `Disabled` sets it to 31. C64U: not verified (firmware not public). <!-- A:UCI-239 -->
 
 Control (write, literal values only):
 - `$01` PUSH_CMD. <!-- A:UCI-022 -->
@@ -45,10 +45,10 @@ Control (write, literal values only):
   A read of `$DF1E` or `$DF1F`, or DATA_ACC, clears it. <!-- A:UCI-029 -->
   `$DF1D` reads `$49` while it is asserted. <!-- A:UCI-030 -->
 - `$80` DMA freezes the C64 bus at once and `$40` TRIGGER freezes it at the next write to `$FF00`; both are latched only with PUSH_CMD and released when the command is done. <!-- A:UCI-031 -->
-  Neither speeds up UCI transfers: 40 ECHO commands of 800 bytes took the same time with PUSH_CMD `$01` and `$81` (ratio 1.0008, about 82,100 cycles per ECHO; measured C64U 1.2.1, other devices not verified). <!-- A:UCI-032 -->
+  Neither speeds up UCI transfers: 40 ECHO commands of 800 bytes took the same time with PUSH_CMD `$01` and `$81` (ratio 1.0008, about 82,100 cycles per ECHO; C64U 1.2.1 only). <!-- A:UCI-032 -->
 
 Status (read):
-- bit0 CMD_BUSY (new command pending; poll STATE, not this bit), bit1 DATA_ACC, bit2 ABORT_P. <!-- A:UCI-033 -->
+- bit0 CMD_BUSY (new command pending; poll STATE, not this bit: a data STATE showed it set once, C64U), bit1 DATA_ACC, bit2 ABORT_P. <!-- A:UCI-033 -->
 - bit3 ERROR: set by PUSH_CMD while STATE was not idle; cleared by writing `$08`. <!-- A:UCI-034 -->
 - bits 4-5 STATE: `$00` idle, `$10` busy, `$20` data-last, `$30` data-more. <!-- A:UCI-035 -->
 - bit6 STAT_AV (byte at `$DF1F`), bit7 DATA_AV (byte at `$DF1E`); both are set only in a data state and while ABORT_P is clear. <!-- A:UCI-036 -->
@@ -60,7 +60,7 @@ Status (read):
 
 - Never read-modify-write `$DF1C` (reads return status, not control). No `inc`/`ora`/`asl` on it. <!-- A:UCI-039 -->
 - Use absolute addressing for UCI/REU registers. A read of `$DF1E` or `$DF1F` advances the response or status pointer. <!-- A:UCI-040 -->
-  Indexed stores do a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` with X = `$0E` (page crossing, dummy read at `$DB0D`) did not (measured C64U 1.2.1, U64 `ea0ec543`, VICE 3.10). <!-- A:CPU-001 -->
+  Indexed stores do a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` with X = `$0E` (page crossing, dummy read at `$DB0D`) did not (C64U 1.2.1, U64 `ea0ec543`, VICE 3.10). <!-- A:CPU-001 -->
 - Only a command whose first byte has bit 7 set (no-reply flag, e.g. `$84 $05`) has no data phase: the firmware returns STATE to idle. <!-- A:UCI-041 -->
   A zero-length PUSH_CMD ends in data-last with no bytes; write `$02`. <!-- A:UCI-042 -->
   REBOOT (`04 06`) restarts the C64, so the program does not see the end of the exchange. <!-- A:UCI-043 -->
@@ -68,38 +68,40 @@ Status (read):
   Second byte = command; `$01` is IDENTIFY on every implemented target (SoftwareIEC answers `$05` when `IEC Drive` is `Disabled`). <!-- A:UCI-045 -->
   Unimplemented targets answer IDENTIFY with `NO TARGET` and any other command with `21,UNKNOWN COMMAND`. <!-- A:UCI-046 -->
 - Limits: command 895 bytes. The buffer holds 896; a byte beyond the 895th is written to the last position and is not counted, so it is lost without an error. <!-- A:UCI-047 -->
-  WRITE_SOCKET `03 11 <h>` thus carries at most 892 payload bytes; a longer write is silently cut, which desynchronises a framed stream such as port 64 (measured U64 `ea0ec543`: 892 payload bytes arrive, a 897-byte command is cut to 895). <!-- A:UCI-048 -->
+  WRITE_SOCKET `03 11 <h>` thus carries at most 892 payload bytes; a longer write is silently cut, which desynchronises a framed stream such as port 64 (U64 `ea0ec543`: 892 payload bytes arrive, a 897-byte command is cut to 895). <!-- A:UCI-048 -->
   Response block 895 bytes, status 255 bytes. Bound every read loop by these sizes. <!-- A:UCI-049 -->
 - Strings in network commands need no terminator: the firmware appends one. <!-- A:UCI-050 -->
   The file name of LOAD_CONFIG (`04 50`) and U64_SAVEMEM (`04 0F`) must end with `$00`: the firmware appends no terminator, so the name is followed by whatever the previous command left in the command buffer. <!-- A:UCI-051 -->
-  Without `$00` LOAD_CONFIG answered `88,CANNOT OPEN CONFIG FILE` for an existing file in 5 of 5 calls (after an ECHO of 600 bytes); with it `00,OK` in 5 of 5 (C64U 1.2.1 and U64 `ea0ec543`, 2026-12-04). <!-- A:UCI-052 -->
+  Without `$00` LOAD_CONFIG answered `88` for an existing file after an ECHO of 600 bytes; with it `00,OK` (C64U 1.2.1, U64 `ea0ec543`). <!-- A:UCI-052 -->
   Names and URLs are ASCII: convert from PETSCII. <!-- A:UCI-053 -->
   cc65 string literals arrive case-swapped (not verified). <!-- A:TCH-001 -->
 - Stuck interface (data-more after an abandoned read): write `$02` until STATE < data-last, then `$04`, then `$08`. Do this at startup too (a crashed program can leave half-written command bytes). <!-- A:UCI-054 -->
   Then poll `$DF1C` bit 2 (ABORT_P) until it clears, for at most 50 frames (1 s PAL), before sending the next command; if it stays set, report a recovery failure (not verified). <!-- A:UCI-054d -->
   Right after the sequence STATE can be idle and ERROR clear while `$DF1C` still reads `$04` (ABORT_P set) (measured C64U 1.2.1 and U64 `ea0ec543`). <!-- A:UCI-054b -->
-  After an abandoned multi-block READ_DIR (107 entries, STATE data-more) the sequence left `$DF1C` at `$16` (STATE busy, ERROR clear); the next IDENTIFY answered normally and `$DF1C` then read `$00` (measured C64U 1.2.1). A loop that waits for idle after the sequence needs a deadline. <!-- A:UCI-054c -->
+  After an abandoned multi-block READ_DIR the sequence left `$DF1C` at `$16` (STATE busy, ERROR clear); the next IDENTIFY answered normally (C64U 1.2.1). Wait for idle with a deadline. <!-- A:UCI-054c -->
 - The firmware sets no timeout that the C64 can see. Network and HTTP commands wait for the remote side. <!-- A:UCI-055 -->
   Bound every poll loop with a deadline from the jiffy clock (`$A0-$A2`, advanced 60 times per second by the KERNAL IRQ from CIA 1). <!-- A:KRN-001 -->
-  The jiffy clock keeps its rate under turbo: 601 or 602 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (C64U 1.2.1 and U64 `ea0ec543`, 2026-12-04). A loop counter ran 63.89 times as fast at 64 MHz as at 1 MHz on the C64U and 47.61 times as fast at 48 MHz on the U64 (63 or 47 cycles per phi2, plus the smaller share of the fixed-cycle KERNAL IRQ). <!-- A:ULT-001 -->
+  The jiffy clock keeps its rate under turbo: 601 or 602 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (C64U 1.2.1, U64 `ea0ec543`, 2026-12-04). A loop counter ran 63.89 times as fast at 64 MHz as at 1 MHz (C64U) and 47.61 times at 48 MHz (U64): 63 or 47 cycles per phi2, plus the smaller share of the fixed-cycle KERNAL IRQ. <!-- A:ULT-001 -->
 - One command in flight; an IRQ handler may run but must not use UCI. <!-- A:UCI-056 -->
-  During SoftwareIEC loads and U64_SAVEMEM the machine is halted (music and raster IRQs stop). <!-- A:UCI-057 -->
-- A C64 reset aborts the command in flight and closes all network sockets (since 2026-08-29). <!-- A:UCI-058 -->
-  A C64 reset frees all HTTP header and body handles (master since 2026-10-04, not in 3.15a; the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543` and U2+L `bc1e47f8`, kept on C64U 1.2.1 (Target 6). <!-- A:UCI-059 -->
+  SoftwareIEC loads stop the C64 (source, not measured). <!-- A:UCI-252 -->
+  U64_SAVEMEM stops it for part of the time: 68 % of the timer interrupts were lost in a loop of DELETE and U64_SAVEMEM (U64 `ea0ec543`; C64U 28 %; DELETE share not separated). <!-- A:UCI-258 -->
+- A C64 reset closes all network sockets (since 2026-08-29). <!-- A:UCI-254 -->
+  It ends a command in flight in master since 2026-11-12 (PR 1072; U2+L); U64 `ea0ec543` stayed busy (one run), C64U not probed. <!-- A:UCI-257 -->
+  A C64 reset frees all HTTP header and body handles (master since 2026-10-04, not in 3.15a; the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543` and U2+L `bc1e47f8`, kept on C64U 1.2.1. <!-- A:UCI-059 -->
   The DOS targets keep their current directory; master since 2026-11-22 also closes the open file at a C64 reset, 3.15a keeps it open. <!-- A:UCI-060 -->
-  Measured: after a REST reset, READ_DATA without a new OPEN still returned the file's bytes on C64U 1.2.1 and U64 `ea0ec543` (which predates that change). <!-- A:UCI-060b -->
+  After a REST reset, READ_DATA without a new OPEN still returned the file's bytes (C64U 1.2.1, U64 `ea0ec543`). <!-- A:UCI-060b -->
   At startup send DOS CLOSE_FILE (`84` = nothing open is fine). <!-- A:UCI-061 -->
 
 ## Detection
 
 - `$DF1D & $7F = $49`: UCI on (at `$DE1D` instead when running as an EasyFlash CRT). <!-- A:UCI-062 -->
-  One read is not enough: with UCI off the read returns whatever was last on the bus, so it can match by chance. Read `$DF1D` many times in a row (for example 256 reads, every one `$49` after `and #$7F`), then send IDENTIFY with a deadline before relying on UCI. <!-- A:UCI-238 -->
+  One read is not enough: with UCI off the read returns whatever was last on the bus, so it can match by chance. Read `$DF1D` many times in a row (256 reads, every one `$49` after `and #$7F`), then send IDENTIFY with a deadline before relying on UCI. <!-- A:UCI-238 -->
   Anything else: absent or off. With UCI off the Ultimate does not drive `$DF1D` (nor does its own REU drive `$DF18-$DF1F`), so the read is open bus. Tell the user to enable `Command Interface`. <!-- A:UCI-063 -->
-  Measured with UCI off (4096 reads each, 2026-12-04): `$DF1D` was never `$C9` or `$49`; the distribution depends on the run (VICE 3.10 87 % `$00`, 11 % `$FF`; C64U 1.2.1 41 % `$44`, 35 % `$00`; U64 `ea0ec543` 81 % `$00`, 10 % `$FF`). `$DF1B` and `$DF1C` are not driven either: 256 reads of each returned 18 and 12 different values on the C64U 1.2.1 (`$11`, `$12`, `$20`, `$44`, `$55` and others), 4 and 4 on the U64 `ea0ec543` (`$00`, `$0D`, `$FF` and one other), `$00` and `$FF` in VICE 3.10; no value is guaranteed. <!-- A:UCI-063b -->
+  Measured with UCI off (4096 reads each, 2026-12-04): `$DF1D` was never `$C9` or `$49`; the distribution varies by run (VICE 3.10 87 % `$00`, 11 % `$FF`; C64U 1.2.1 41 % `$44`, 35 % `$00`; U64 `ea0ec543` 81 % `$00`, 10 % `$FF`). `$DF1B` and `$DF1C` are not driven either: 256 reads returned 18 and 12 different values on the C64U, 4 and 4 on the U64, `$00` and `$FF` in VICE; no value is guaranteed. <!-- A:UCI-063b -->
 - Then IDENTIFY (`<target> 01`) once per target used; `NO TARGET` = absent. <!-- A:UCI-064 -->
-- Unlock by program: cartridge software can switch the UCI on without the menu setting: write `$AB` to `$D038`, then `$CD` to `$D036` with no other access in between, wait (the firmware needs an interrupt to act; the firmware cartridge that uses it loops about 65,000 times), then expect `$DF1D` = `$C9` (sequence from the firmware's cartridge source; the 3.15 release notes only list the unlock). <!-- A:UCI-065 -->
+- Unlock by program: cartridge software can switch the UCI on without the menu setting: write `$AB` to `$D038`, then `$CD` to `$D036` with no access in between, and wait (the firmware needs an interrupt to act; its cartridge loops about 65,000 times) until `$DF1D` = `$C9` (sequence from the firmware's cartridge source). <!-- A:UCI-065 -->
   The enabling fix `8596576fc` is contained in the tag `v3.15a`, not in `v3.15`, although the 3.15 release notes list the unlock. <!-- A:UCI-066 -->
-  From a PRG the result depends on the firmware (measured): on C64U 1.2.1 the sequence switched the UCI on (`$DF1D` = `$C9` in 4096 of 4096 reads) while the `Command Interface` setting still read `Disabled`; on U64 `ea0ec543` `$DF1D` stayed open bus. 3.15a not measured. Do not rely on it: detect UCI and tell the user to enable `Command Interface`. <!-- A:UCI-067 -->
+  From a PRG the result depends on the firmware (measured): on C64U 1.2.1 the sequence switched the UCI on (`$DF1D` = `$C9` in 4096 of 4096 reads) while the `Command Interface` setting still read `Disabled`; on U64 `ea0ec543` `$DF1D` stayed open bus. 3.15a not measured. Do not rely on it. <!-- A:UCI-067 -->
 
 ## Status strings
 
@@ -115,7 +117,7 @@ The unknown-command status differs per target: `21,UNKNOWN COMMAND` on DOS, Netw
 
 | Target | Codes |
 |---|---|
-| DOS | `01` dir empty, `02` request truncated, `81` NOT IN DATA MODE, `82` file not found, `83` no such directory, `84` no file to close, `85` no file open, `86` can't read directory, `87` internal error, `88` no information (defined, not returned by the pinned source), `89` not a disk image, `90` drive not present, `91` incompatible image, `98` function prohibited (defined, not returned by the pinned source), `99` not implemented | <!-- A:UCI-074 -->
+| DOS | `01` dir empty, `02` request truncated (master since `e74852635`; not probed), `81` NOT IN DATA MODE, `82` file not found, `83` no such directory, `84` no file to close, `85` no file open, `86` can't read directory, `87` internal error, `88` no information (defined, never returned), `89` not a disk image, `90` drive not present, `91` incompatible image, `98` function prohibited (defined, never returned), `99` not implemented | <!-- A:UCI-074 -->
 | Network | `01` connection closed by host, `02,NO DATA: <errno>`, `03` more data not supported, `04,DATAGRAM TRUNCATED: <n>`, `11,ERROR ON CONNECT: <errno>`, `12,SEND ERROR` / `ERROR ON CLOSE`, `81` invalid params, `82` parameter out of range (READ_SOCKET length above 1472), `83` interface not available, `84` unresolved host, `85` error opening socket, `86` internal error | <!-- A:UCI-075 -->
 | Control | `81` invalid params, `82` errors on track, `83` not in data mode, `84` REU not enabled, `85` REU file cannot be opened, `86` REU offset > size (not saved), `87,DISK ERR: ...` (U64_SAVEMEM), `88` cannot open config file, `89` config file had errors, `8A,MENU NOT RELEASED` (REBOOT; master since 2026-11-25) | <!-- A:UCI-076 -->
 
@@ -135,27 +137,29 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 | 06 | FILE_SEEK | `<pos:32>` little-endian | status | <!-- A:UCI-085 -->
 | 07 | FILE_INFO | - | info record of open file | <!-- A:UCI-086 -->
 | 08 | FILE_STAT | `<name>` | info record; `82` if missing | <!-- A:UCI-087 -->
-| 09-0B | DELETE / RENAME / COPY_FILE | `<name>` / `<old> 00 <new>` / `<src> 00 <dst>` | status | <!-- A:UCI-088 -->
+| 09-0B | DELETE / RENAME / COPY_FILE | `<name>` / `<old> 00 <new>` / `<src> 00 <dest folder path>` | status; COPY keeps the name; a file as destination fails (U64 `ea0ec543`: `NO FILESYSTEM`) | <!-- A:UCI-088 -->
 | 11 | CHANGE_DIR | `<dir>` | `.`/`..` work; also enters .D64 etc. so OPEN_FILE reads inside the image | <!-- A:UCI-089 -->
 | 12 | GET_PATH | - | path | <!-- A:UCI-090 -->
 | 13 | OPEN_DIR | - | `01` if empty; snapshots the directory | <!-- A:UCI-091 -->
 | 14 | READ_DIR | - | one block per entry: `<attrib> <long name>`; last carries `00,OK` | <!-- A:UCI-092 -->
 | 16 | CREATE_DIR | `<dir>` | status | <!-- A:UCI-093 -->
-| 15 / 17 | COPY_UI_PATH / COPY_HOME_PATH | | 15 answers `99`; 17 copies the home path | <!-- A:UCI-094 -->
+| 15 / 17 | COPY_UI_PATH / COPY_HOME_PATH | | 15 answers `99`; 17 answers the path GET_PATH then returns (a set Home Directory is not measured; empty: directory unchanged) | <!-- A:UCI-094 -->
 | 21 | LOAD_REU | `<addr:32> <len:32>` (little-endian) | file to REU from open file, no C64 involvement; text `$xxxxxx BYTES LOADED TO REU $xxxxxx` (space-padded hex, 35 bytes) | <!-- A:UCI-095 -->
 | 22 | SAVE_REU | `<addr:32> <len:32>` (little-endian) | REU to open file; text `$xxxxxx BYTES SAVED FROM REU $xxxxxx` (36 bytes) | <!-- A:UCI-096 -->
 | 23 | MOUNT_DISK | `<id> <image>` | id = IEC address of a powered drive, 0 = last mounted drive (drive A if none); no match: `90` | <!-- A:UCI-097 -->
 | 24 / 25 | UMOUNT / SWAP_DISK | `<id>` | | <!-- A:UCI-098 -->
-| 26 | GET_TIME | `[fmt]` | 19 bytes `yyyy/mm/dd hh:mm:ss` (fmt 1: weekday prefix, 23 bytes) | <!-- A:UCI-099 -->
+| 26 | GET_TIME | `[fmt]` | 19 bytes `yyyy/mm/dd hh:mm:ss` (fmt 1: weekday prefix `SUN` to `SAT` of the date, 23 bytes) | <!-- A:UCI-099 -->
 | 27 | SET_TIME | `<y-1900> <mon> <day> <h> <min> <s>` | message length 8, else status `21` and reply = the length as two digits; sets the Ultimate clock and the RTC chip, then replies weekday and time (23 bytes) | <!-- A:UCI-100 -->
 | 41 / 42 | LOAD_INTO_RAMDISK / SAVE_RAMDISK | | RAM disk image transfer (not for games) | <!-- A:UCI-101 -->
 | F0 | ECHO | any bytes | returns the command bytes: liveness and throughput test | <!-- A:UCI-102 -->
+
+Never send fewer than 4 bytes of WRITE_DATA: 3 bytes filled `/Temp` on C64U 1.2.1, and only a power cycle repaired it (not verified). The source before master `e74852635` has no length check. <!-- A:UCI-250 --> `machine:reboot` did not repair it (operator test, not verified). <!-- A:UCI-251 -->
 
 **WRITE_DATA corrupts whole sectors on USB (firmware defect).** `DOS_CMD_WRITE_DATA` passes a pointer into the command interface buffer (`CMD_IF_RAM_BASE`, I/O space) to `file->write`. <!-- A:UCI-103 -->
 When one write covers a complete 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
 On USB, `UsbScsi::write` calls `exec_command`, which reaches `UsbBase::bulk_out`; that gives the pointer to a DMA engine that reads SDRAM, not the command interface RAM, so the sector is written from other memory. <!-- A:UCI-105 -->
 Parts of a write inside a sector are copied by the CPU first and are correct. <!-- A:UCI-106 -->
-The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15a, build ea0ec543), file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (2026-11-30, same method) covers 508, 512 and 891 data bytes only: 508 correct; 512 and 891 with bytes 0-511 wrong and the rest correct (wrong-byte count not given). The table gives the U64 figures; a wrong byte differs from the data sent, and 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
+The status is `00,OK`: the program cannot see the error. U64 (ea0ec543), USB drive, one `WRITE_DATA` per file, read back over FTP. C64U 1.2.1 (issue 238) covers 508 (correct), 512 and 891 data bytes (bytes 0-511 wrong, the rest correct). The table gives the U64 figures; 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
 
 | Writes | Wrong bytes | Where |
 |---|---|---|
@@ -167,9 +171,9 @@ The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15
 | 512, then 100 in a second command | 509 | offsets 0-511 (the first command covers sector 0) | <!-- A:UCI-113 -->
 | 100, then 512 in a second command | 0 | the second write starts at offset 100, so it covers no whole aligned sector | <!-- A:UCI-114 -->
 
-The wrong content is the same in every file and is not the data sent. It starts `3a e8 3e 10 17 00 80 80` on the U64 (reported, issue 238) and `13 05 09 00 83 a7 07 07` on the C64U 1.2.1 (build 31687dbd, 2026-12-10; data sizes 512, 600, 891). <!-- A:UCI-115 -->
+The wrong content is the same in every file and is not the data sent. It starts `3a e8 3e 10 17 00 80 80` on the U64 (reported, issue 238) and `13 05 09 00 83 a7 07 07` on the C64U 1.2.1 (data sizes 512, 600, 891). <!-- A:UCI-115 -->
 Repeated on USB with one 600-byte `WRITE_DATA`: bytes 0-511 wrong (508 of 512 on C64U 1.2.1, 509 on U64 `ea0ec543`), bytes 512-599 correct; two writes of 508 bytes correct on both. <!-- A:UCI-115b -->
-The RAM disk `/Temp` is not affected (100 to 891 data bytes all correct; a 600-byte write correct on both devices): its block device (`BlockDevice_Ram::write`) copies the sector with `memcpy`, which the CPU can read from the command interface buffer. <!-- A:UCI-116 -->
+The RAM disk `/Temp` is not affected (100 to 891 data bytes all correct): its block device (`BlockDevice_Ram::write`) copies the sector with `memcpy`, which the CPU can read from the command interface buffer. <!-- A:UCI-116 -->
 SD cards should not be affected: `sdio_write_block` sends each sector to the SPI data register in a CPU loop, without DMA. From source; not measured (no SD card fitted). <!-- A:UCI-117 -->
 Safe rule: keep a `WRITE_DATA` to 508 data bytes or fewer, or make sure no single command spans a complete aligned 512-byte sector of the file (for example 300 bytes per command). <!-- A:UCI-118 -->
 This is a firmware defect, not a documented limit; once fixed, the rule is no longer needed. The 895-byte command limit is not a safe write size. The official DOS document suggests 512 bytes per WRITE_DATA, which triggers the defect on USB. <!-- A:UCI-119 -->
@@ -181,7 +185,7 @@ This is a firmware defect, not a documented limit; once fixed, the rule is no lo
   READ_DIR attrib: `$01` read-only, `$02` hidden, `$04` system, `$08` volume, `$10` directory, `$20` archive. <!-- A:UCI-124 -->
 - A directory walk is one live exchange: no other command until it ends, or abort. <!-- A:UCI-125 -->
 - LOAD_REU/SAVE_REU: addr uses bits 23-0, len bits 24-0; `addr + len` above 16 MB is cut to the end with status `02,REQUEST TRUNCATED`. <!-- A:UCI-126 -->
-  The command addresses a 16 MB REU whatever `REU Size` says (official document: "assumes a 16 MB REU configuration"). With `REU Size` 512 KB, LOAD_REU to `$080000` answered `$000010 BYTES LOADED TO REU $080000`; the C64 saw the data only after `REU Size` was set to 16 MB (measured C64U 1.2.1, U64 `ea0ec543`). <!-- A:UCI-127 -->
+  The command addresses a 16 MB REU whatever `REU Size` says (official document: "assumes a 16 MB REU configuration"). With `REU Size` 512 KB, LOAD_REU to `$080000` answered `$000010 BYTES LOADED TO REU $080000`; the C64 saw the data only after `REU Size` was set to 16 MB (C64U 1.2.1, U64 `ea0ec543`). <!-- A:UCI-127 -->
   One command moves up to 16 MB minus addr. <!-- A:UCI-128 -->
   A load stops on ABORT (status `02`); a save always runs to the end. See c64://ultimate/reu. <!-- A:UCI-129 -->
 
@@ -205,7 +209,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 - OPEN_TCP and OPEN_UDP resolve host names themselves. <!-- A:UCI-140 -->
   Interfaces are numbered from 0; query each with GET_IPADDR and use one whose IP is not `0.0.0.0`. <!-- A:UCI-141 -->
 - READ_SOCKET on a socket with nothing waiting, by source: v3.11 does not wait, v3.12 waits about 4 s, v3.12a to 3.15a wait 40 ms; each then returns `02,NO DATA: <errno>`. <!-- A:UCI-242 -->
-  Measured, five runs each: C64U 1.2.1 waits too (TCP 39.6 to 40.4 ms, UDP 37.6 to 40.1 ms; status `02,NO DATA: 11`, count bytes `$FFFF`); U64 `ea0ec543` TCP 39.7 to 41.6 ms, UDP 37.7 to 39.9 ms. <!-- A:UCI-142b -->
+  Five runs each: C64U 1.2.1 waits too (TCP 39.6 to 40.4 ms, UDP 37.6 to 40.1 ms; status `02,NO DATA: 11`, count bytes `$FFFF`); U64 `ea0ec543` TCP 39.7 to 41.6 ms, UDP 37.7 to 39.9 ms. <!-- A:UCI-142b -->
   Master since 2026-12-03 (not in 3.15a or C64U 1.2.1) answers at once with the same status. <!-- A:UCI-143 -->
   Do not issue READ_SOCKET inside the frame loop unless data is known to be waiting: push the command and poll the status register once per frame, or read every few frames. Working with and without the 40 ms wait: c64://ultimate/networking, "Waiting for socket data". <!-- A:UCI-144 -->
   The source (since 2026-08-27, in 3.15a) accepts up to 1472 bytes per read and returns them in several reply blocks; a longer request gives `82`; a UDP datagram longer than the request gives `04,DATAGRAM TRUNCATED: <n>`. <!-- A:UCI-145 -->
@@ -213,7 +217,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
 - OPEN_TCP blocks until the connection is made or fails: open sockets before the game loop, behind a status screen. <!-- A:UCI-148 -->
   Connecting to the device's own address depends on the firmware. C64 Ultimate firmware 1.1.0 refused it (`11,ERROR ON CONNECT: 113` for its IP, `118` for `127.0.0.1`; RunStopRestored, issue 239, not verified: no 1.1.0 device). <!-- A:UCI-149 -->
-  C64U 1.2.1 (build 31687dbd, 2026-12-10) accepts both: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with the device's own REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON body; port 21 answers the FTP greeting `220`). After the HTTP response CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released); on port 21 `00,OK`. <!-- A:UCI-150 -->
+  C64U 1.2.1 accepts both: OPEN_TCP to the device's own IP, `127.0.0.1` or `localhost`, port 80, returns a handle, and WRITE_SOCKET/READ_SOCKET carry an HTTP exchange with its REST API (`GET /v1/info` returned `HTTP/1.1 200 OK` and the JSON; port 21 answers the FTP greeting `220`). After the HTTP response CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released); on port 21 `00,OK`. <!-- A:UCI-150 -->
   U64 `ea0ec543`: the next READ_SOCKET answers `01,CONNECTION CLOSED BY HOST`, then CLOSE_SOCKET answers `12,ERROR ON CLOSE: 9` (handle already released). <!-- A:UCI-151 -->
   The HTTP target (`06`) reaches `http://127.0.0.1/v1/info` as well (about 54 ms median, 53 to 63 ms, on the U64 build `ea0ec543`). <!-- A:UCI-152 -->
   The public source builds lwIP with `LWIP_NETIF_LOOPBACK`, which loops a packet addressed to the interface's own IP back into the stack. <!-- A:UCI-153 -->
@@ -222,9 +226,9 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   `03 07 50 00 "h6-nohost.invalid"` returned `84,UNRESOLVED HOST` within 50 ms (9 to 12 ms in 5 runs with this LAN's resolver). <!-- A:UCI-156 -->
 - 16 sockets (`NET_MAX_SOCKETS`), all closed at a C64 reset. <!-- A:UCI-157 -->
   UCI has no inbound listener: a UCI socket cannot accept a connection. <!-- A:UCI-158 -->
-  OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (U64 `ea0ec543`: after the datagram from the opened peer arrived, 0 of 100 datagrams from another port of the same host were delivered; other source addresses not tried). <!-- A:UCI-159 -->
+  OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (U64 `ea0ec543`: 0 of 100 datagrams from another port of the peer's host arrived; other addresses not tried). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
-  With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can send UDP to each other directly. <!-- A:UCI-248 -->
+  With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can exchange UDP directly. <!-- A:UCI-248 -->
 - `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc` of pull request 1016), not in 3.15a, which answers `21,UNKNOWN COMMAND`; C64U 1.2.1 does not have it either. Not measured on a master build. <!-- A:UCI-247 -->
   A TCP listen command is requested in issue 1136 and not implemented. <!-- A:UCI-162 -->
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512. <!-- A:UCI-163 -->
@@ -267,12 +271,12 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-Idle C64U 1.2.1 (build 31687dbd, 2026-12-10), mean per palette command: SET_PALETTE (including sending the 50 bytes) 0.37 ms and GET_PALETTE 0.29 ms at 64 MHz; 2.54 and 5.3 ms at 1 MHz; not measured under REST load. U64 (3.15a-reported) under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64 figures: c64://ultimate/upic. <!-- A:UCI-186 -->
+Idle C64U 1.2.1, mean per palette command: SET_PALETTE (with the 50 bytes) 0.37 ms and GET_PALETTE 0.29 ms at 64 MHz; 2.54 and 5.3 ms at 1 MHz. U64 under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64: c64://ultimate/upic. <!-- A:UCI-186 -->
 The command blocks: issue it as a non-blocking step (push, check the status once per frame, one command in flight) or under a fade, never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 
 **LOAD_CONFIG** (`04 50 <name>`, default `/temp/uci_config.cfg`) is the only way a C64 program changes settings. Write the `.cfg` with the DOS target, then send the command. <!-- A:UCI-189 -->
-- Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 40. Only the listed items change. <!-- A:UCI-190 -->
+- Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 39 (U64 `ea0ec543`, U2+L; C64U 1.2.1: `89` at 319). Only the listed items change. <!-- A:UCI-255 -->
   Enum values compare case-insensitively with spaces before and after ignored; string values are taken exactly; number items are read with `%d`. <!-- A:UCI-191 -->
   Stores: `[C64 and Cartridge Settings]` (`Command Interface`, REU items), `[U64 Specific Settings]` (`Turbo Control`, `CPU Speed`, `Badline Timing`, `System Mode`, `Palette Definition`), `[Audio Mixer]`, `[SID Addressing]`. A `.cfg` saved from the menu is a correct template. <!-- A:UCI-192 -->
 - Status `00,OK`: every line applied and the changed stores effectuated. An unknown `[store]` or item is skipped, logged and still gives `00`. <!-- A:UCI-193 -->
@@ -280,7 +284,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
   U64 (3.15a, build ea0ec543): one invalid line returned `89` with reply `Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2`, and REST showed the valid line's new value. <!-- A:UCI-195 -->
   Fix the file and send it again. Turbo example: `CPU Speed=64` is invalid on a U64 / Elite MK1 and `CPU Speed=5` on an Elite II / C64U. <!-- A:UCI-196 -->
 - Status `88,CANNOT OPEN CONFIG FILE` when the file is missing (U64 3.15a, build ea0ec543) or when the name is not terminated by `$00`. <!-- A:UCI-197 -->
-- Reply data = the parse log, at most 511 bytes. <!-- A:UCI-198 -->
+- Reply data = the parse log, at most 508 bytes (source; 60 bad lines gave 354 bytes, 404 on C64U); a longer log keeps the newest bytes. <!-- A:UCI-256 -->
 - The file-browser load and the `run_prg` sidecar `.cfg` apply the valid lines even when other lines fail (c64://gamedev/toolchain). <!-- A:UCI-199 -->
 - Changes stay in RAM: lost at power-off unless saved from the menu or with REST `configs:save_to_flash`. Example and SID use: c64://ultimate/multisid. <!-- A:REST-001 -->
 
@@ -300,16 +304,17 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 
 U64 (3.15a, build ea0ec543): after the command `UI` (CHKOUT with `sec` `$6F`), CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00` and CR, 33 bytes in two exchanges; before any command it returned `00, OK,00,00`. <!-- A:UCI-209 -->
 Binary status: `00` OK, `01` not found, `02` save error, `03` no input channel, `04` unknown command, `05` IEC drive not available, `06` invalid params, `07` invalid name, `08` invalid partition, `09` invalid dir, `80` verify error. <!-- A:UCI-210 -->
-The firmware stops the C64 during the copy, writes into the flat RAM view (RAM under I/O and ROM), and stops at 64 KB. <!-- A:UCI-211 -->
+The firmware stops the C64 during the copy (source), writes into the flat RAM view (under ROM measured; at `$D000` only DMA saw the data), and stops at 64 KB. <!-- A:UCI-211 -->
 - `IEC Drive` (store `SoftIEC Drive Settings`, since 2026-09-23, master only): `UCI Only` (default), `Enabled` or `Disabled`; `Disabled` makes every command of this target answer `05`. Fall back to DOS OPEN/READ/CLOSE. <!-- A:UCI-212 -->
 
 ## Target 6: HTTP (firmware 3.15, 2026-05)
 
 Header and body objects live in the Ultimate (16 slots each, `MAX_HTTP_HANDLES`, machine-wide). <!-- A:UCI-213 -->
-On firmware 3.15a (source) and C64U 1.2.1 (measured) a C64 reset leaves them allocated; a program that ends without a reset does too (source; not checked on a device): send FREE_ALL at startup. Measured: after 16 HEADER_CREATE (the 17th answers `507 NO HEADER SLOT`) and a reset, the next HEADER_CREATE answered `507` on C64U 1.2.1 and `000 OK` on U64 `ea0ec543`, which frees them like master (see Exchange). <!-- A:UCI-214 A:UCI-241 -->
+On firmware 3.15a (source) and C64U 1.2.1 (measured) a C64 reset leaves them allocated, and so does a program that ends without a reset (source, not checked on a device): send FREE_ALL at startup. Measured: after 16 HEADER_CREATE (the 17th answers `507 NO HEADER SLOT`) and a reset, the next HEADER_CREATE answered `507` on C64U 1.2.1 and `000 OK` on U64 `ea0ec543`, which frees them like master (see Exchange). <!-- A:UCI-214 A:UCI-241 -->
 An exchange keeps the command busy until name lookup, connect and transfer finish. <!-- A:UCI-215 -->
 HTTPS is not supported: an `https://` URL only selects port 443 and the request goes out as plain HTTP over a TCP socket (no TLS in the request code). Use `http://` or a relay you control. <!-- A:UCI-216 -->
 No UCI command requests a byte range: the program reads the body in blocks and stops when its buffer is full. <!-- A:UCI-217 -->
+Not shown on C64U 1.2.1: a 2000-byte body and about 700 bytes of headers timed out there (one run; the 895 and 255 limits are from the public source). <!-- A:UCI-217 A:UCI-219 A:UCI-220 A:UCI-230 A:UCI-069 -->
 
 | Cmd | Name | Args | Reply |
 |---|---|---|---|
@@ -387,7 +392,7 @@ uci_cmd:                ; X = command length (1..255); returns A = final STATE b
         pla
         rts
 ```
-Y after `@rd` is the byte count (0 = none or 256). For `$30` (more blocks) repeat from `@busy`. Example: `01 01` (DOS IDENTIFY) gives `ULTIMATE-II DOS V1.2`, status `00,OK`. Further reading: ultimate-uci-sdk (MIT). <!-- A:UCI-236 -->
+Y after `@rd` is the byte count (0 = none or 256). For `$30` (more blocks) repeat from `@busy`. Example: `01 01` (DOS IDENTIFY) gives `ULTIMATE-II DOS V1.2`, status `00,OK`. <!-- A:UCI-236 -->
 
 ## Not verified
 
