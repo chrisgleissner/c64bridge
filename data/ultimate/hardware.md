@@ -1,8 +1,8 @@
 # Ultimate Devices: Hardware Features Visible to a C64 Program
 
 **Summary:** Ultimate 64 (U64), Ultimate 64 Elite (MK1), Ultimate 64 Elite II and C64 Ultimate (C64U) are C64s implemented in an FPGA. <!-- A:ULT-002 -->
-Built into their FPGA design are a CPU turbo, two UltiSIDs (FPGA SID emulations) next to two sockets for optional real SID chips, an REU emulation, a command interface (UCI), a 6551 ACIA emulation, UDP data streams and a runtime palette; the Ultimate Audio sampler is an optional part of the FPGA build that the measured U64 and C64U have. <!-- A:ULT-003 -->
-Turbo, REU, UCI, ACIA and the sampler mapping are off by default (exception: the C64U 1.2.1 default of `ACIA (6551) Mapping` is `DE00/NMI`); a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 -->
+Their FPGA design has a CPU turbo, two UltiSIDs (FPGA SID emulations) next to two sockets for optional real SID chips, an REU emulation, a command interface (UCI), a 6551 ACIA emulation, UDP data streams and a runtime palette; the Ultimate Audio sampler is optional in the FPGA build. Measured on the U64 and C64U: the configuration items only (not Elite II, the UDP streams or the palette output). <!-- A:ULT-003 -->
+Turbo, REU, UCI, ACIA and the sampler mapping are off by default (C64U 1.2.1: ACIA `DE00/NMI`); a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 -->
 A stock C64 has none of them; of this list VICE emulates the REU, a SwiftLink ACIA and extra SIDs at fixed addresses (section "VICE versus an Ultimate"), so a program detects each feature and falls back. <!-- A:ULT-005 -->
 Upic is a software technique, not hardware (c64://ultimate/upic).
 Ultimate II, II+ and II+L (U2 family) are cartridges: they add an REU emulation, UCI and the ACIA to a C64, and the public U2+ and U2+L FPGA designs also contain FPGA SIDs and the sampler; they have no turbo, no video or audio stream and no palette commands. <!-- A:ULT-006 -->
@@ -22,7 +22,7 @@ Sources: public GideonZ/1541ultimate master and release 3.15a (tag `v3.15a`). Th
 
 `System Mode` (store `U64 Specific Settings`, default `NTSC`): <!-- A:ULT-012 -->
 
-| Value | Cycles per line | Lines per frame (derived, not measured except PAL) | Field rate | Colour encoding |
+| Value | Cycles per line | Lines per frame (measured) | Field rate | Colour encoding |
 |---|---|---|---|---|
 | `PAL` | 63 | 312 | 50 Hz | PAL | <!-- A:ULT-013 -->
 | `NTSC` | 65 | 263 | 60 Hz | NTSC | <!-- A:ULT-014 -->
@@ -31,7 +31,7 @@ Sources: public GideonZ/1541ultimate master and release 3.15a (tag `v3.15a`). Th
 | `PAL-60/L` | 65 | 263 | 60 Hz | PAL, fixed carrier-to-line ratio (281.5 carrier cycles per line; source comment "best timing match to original C64") | <!-- A:ULT-017 -->
 | `NTSC-50/L` | 63 | 312 | 50 Hz | NTSC, fixed carrier-to-line ratio (228.5 carrier cycles per line; same comment) | <!-- A:ULT-018 -->
 
-Cycles per line, field rate and encoding are flags in the firmware source; lines per frame are those of the VIC-II type with that line length (6569: 63 cycles, 312 lines; 6567R8: 65 cycles, 263 lines). Only `PAL` was measured (19,656 cycles per frame; c64://ultimate/bench); the U64-family VIC-II core is not public. <!-- A:ULT-019 -->
+Cycles per line, field rate and encoding are flags in the firmware source; lines per frame are those of the VIC-II type with that line length (6569: 63 cycles, 312 lines; 6567R8: 65 cycles, 263 lines). Cycles and lines per frame were measured in all five modes (U64, C64U; the carrier was not observed); the U64-family VIC-II core is not public. <!-- A:ULT-019 -->
 A program detects line timing from the raster counter (63 or 65 cycles per line; 312 or 263 lines; c64://graphics/vic/spec), because the colour encoding does not determine it. <!-- A:ULT-020 -->
 
 ## Turbo (CPU speed)
@@ -58,7 +58,7 @@ Scope: effects in the Turbo Control table, the `$D0xx` register table and Timing
 
 Value columns: source. Effects: measurements (FPGA top level not public). <!-- A:ULT-032 -->
 Measured C64U 1.2.1, `CPU Speed` = 8 MHz: the effect column holds for all four modes. In registers mode a write to `$D07B` makes `$D031` read the `CPU Speed` index (`$05`). In `TurboEnable Bit` mode `$D030` reads `$FE` after a reset; a write of `$0F` to `$D031` also sets `$D030` bit 0 and runs at the top speed; a write of `$00` to `$D030` sets `$D031` to `$00` (1 MHz), and a write of `$01` selects `CPU Speed` (`$D031` reads `$05`). <!-- A:ULT-179 -->
-In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below). A reset in `Manual` mode clears a `$D031` value written earlier in a registers mode: after switching back, `$D031` reads `$00`. <!-- A:ULT-033 -->
+In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below). A reset clears a `$D031` value written in a registers mode, also in `Manual` mode; switching to `Manual` and back without a reset keeps it (U64, C64U). <!-- A:ULT-200 -->
 In 1541ultimate firmware, `SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the value the firmware writes to the core in every mode except `Off`. <!-- A:ULT-034 -->
 The firmware source writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled`; `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
 
@@ -68,7 +68,7 @@ A value outside the list makes that line invalid: `CPU Speed=64` on a U64 / Elit
 
 | Loader | Invalid line | Valid lines |
 |---|---|---|
-| UCI LOAD_CONFIG (`04 50`) | status `89,CONFIG FILE HAD ERRORS`; reply data = log line `Line N: Value '...' is not a valid choice for item ...` (the log wraps at 508 characters) | values are stored in RAM but no store is applied to the hardware; they take effect at the next apply of that store (a later successful LOAD_CONFIG, which applies every store with pending changes, or a menu configuration change) | <!-- A:ULT-039 -->
+| UCI LOAD_CONFIG (`04 50`) | status `89,CONFIG FILE HAD ERRORS`; reply data = log line `Line N: Value '...' is not a valid choice for item ...` (the log wraps at 508 characters) | values are stored in RAM but no store is applied to the hardware; they take effect at the next apply of that store (a later successful LOAD_CONFIG, which applies every store with pending changes, or a menu configuration change) | <!-- A:ULT-201 -->
 | File browser "Load Settings" (not measured), sidecar `.cfg` of `run_prg`/`load_prg` | skipped | applied | <!-- A:ULT-040 -->
 
 Measured U64 ea0ec543: a LOAD_CONFIG file with one invalid line returned `89` and the log line; REST then showed the valid line's value. <!-- A:ULT-041 -->
@@ -104,7 +104,7 @@ Timing (measured U64 and C64U, PAL, c64://ultimate/bench; rerun: c64://ultimate/
   `sta abs,x` to I/O does a dummy read: `sta $DC00,x` with X = `$0D` cleared a pending CIA 1 flag, `sta $DBFF,x` (page crossing) did not (measured C64U 1.2.1, U64 `ea0ec543` and VICE 3.10; a stock C64 and the U64E2 not measured). <!-- A:CPU-001 -->
 - Accesses to the cartridge port and to real SID chips in the sockets run at 1 MHz; UltiSID writes stay inside the FPGA. Not verified. <!-- A:ULT-058 -->
 - Cycle-counted 1 MHz code (raster splits, fastloader transfer loops) runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured on Ultimate 64 Elite, firmware 3.15a: a 1 KB file from drive A as a 1541); test each fastloader. <!-- A:ULT-059 -->
-- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. Measured on the U64 (ea0ec543) and the C64U (31687dbd), 2026-12-11: the first fast probe ended 2.60 s after the start of a program started by `run_prg` and 4.21 s after a reset; a program loaded by DMA and started with a typed `RUN` 0.7 s (U64) or 1.3 s (C64U) after the reset still saw the hold for 3.5 s (U64) or 2.9 s (C64U). Bench of 2026-11-13: after the first instruction of a PRG started by `run_prg`, the `$D031` write made at 2.546 s after program start (U64) took effect during the probe that followed it, about 3 ms (U64) and 1 to 25 ms after the write (C64U 31687dbd, 5 starts: 1 to 2 ms or about 24 ms, cause not known; derived from the probe length); that probe ended 2.551 s (U64) and 2.545 to 2.572 s (C64U) after program start, and on the U64 the attempt written about 88 ms earlier still ran at 1 MHz (c64://ultimate/bench). <!-- A:ULT-060 A:ULT-060b -->
+- The core keeps 1 MHz for a while after a start, whatever `$D031` or `CPU Speed` hold. U64 ea0ec543, C64U 31687dbd: the first fast probe ended about 2.6 s after the start of a `run_prg` program (2 starts per device) and about 4.2 s after a REST reset, (from the jiffy clock start; 1 start per device; a start 0.7 s or 1.3 s after the reset still saw the hold). After the first instruction of a `run_prg` PRG, the `$D031` write made at 2.546 s after program start (U64) took effect during the probe that followed it, about 3 ms (U64) after the write; that probe ended 2.551 s after program start, and the attempt written about 88 ms earlier still ran at 1 MHz; C64U: c64://ultimate/bench. <!-- A:ULT-202 A:ULT-060b A:ULT-164 -->
   Measured on a U64 Elite (ea0ec543, `U64 Turbo Registers`, one run per case): in a PRG started by `run_prg`, a single `$D031` write at program start and a write repeated before every speed probe both took effect when the window ended (first fast probe ended 2.61 s after program start in both), so repeating did not shorten the wait. A single write 5.5 s after program start was in effect at the first probe; so was the write in a program loaded by DMA and started with a typed `RUN` 6 s after a REST `machine:reset`. No source specifies the window and it can differ on other firmware: wait until two consecutive timing loops agree before timing-critical code. <!-- A:ULT-061 -->
 - Measuring the speed: no register reports MHz. Disable interrupts, time a fixed-cycle loop against `$D012` or a CIA2 timer, accept when two consecutive results agree, else rewrite `$D031` and retry a bounded number of times. The benchmark programs (c64://ultimate/bench) do this. <!-- A:ULT-062 -->
 
@@ -260,13 +260,13 @@ The U2 firmware registers the `Data Streams` store (debug stream) only with the 
 - A `configs` PUT to a category or item that nothing matches answers 404 (`There is no config category that matches '<name>'`, `Item '<name>' not found in this configuration category [<category>].`) and changes nothing. In a URL, `?` is sent as `%3F`; a bare `?` starts the query. <!-- A:ULT-182 -->
 - `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (U64 3.15a, build ea0ec543). A PRG upload is stored as `temp<hex>` without extension, and only a `.cfg` named like it without its last character matches. <!-- A:ULT-093 -->
 - TCP port 64 is the Ultimate DMA Service (item `Ultimate DMA Service` in `Network Settings`, default `Enabled`, optional `Network Password`): a host, or a C64 program on another Ultimate, can write C64 RAM and the REU while the machine runs. Frame format, limits and the security consequence: c64://ultimate/networking. <!-- A:ULT-094 -->
-- UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`, C64U 1.2.1: `Disabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (measured U64 with unicast datagrams; the two extra fields and the long `product` read in source). <!-- A:ULT-095 -->
+- UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`, C64U 1.2.1: `Disabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (U64 unicast measured; the two extra fields and the long `product` from source). <!-- A:ULT-095 -->
 
 ## Other features
 
 - Runtime palette: UCI control commands `$51-$54` (U64 family; public master since 2026-09-03, in release 3.15a, not in 3.15; c64://ultimate/uci). <!-- A:UCI-183 -->
   `Palette Definition` selects a `.vpl` file as the fixed palette. <!-- A:ULT-096 -->
-- The firmware has no setting for a second VIC, an extra video mode or an extended VIC register (store `U64 Specific Settings`); the U64-family VIC-II core is not public. <!-- A:ULT-097 -->
+- The firmware source and the item names of the U64 and C64U show no setting for a second VIC, an extra video mode or an extended VIC register (store `U64 Specific Settings`); the U64-family VIC-II core is not public. <!-- A:ULT-097 -->
   Whether `HDMI Scan lines`, `Analog Video Mode` and `Adjust Color Clock` leave C64 timing unchanged is not verified: the firmware applies `Adjust Color Clock` together with `System Mode` to the video PLL. <!-- A:ULT-098 -->
 - `Joystick Swapper`, `Mouse Mode`, `DMA Load Mimics ID:`, `Fast Reset` and `Burst Mode Patch` are launch and input settings; a program cannot read them. <!-- A:ULT-099 -->
 
@@ -460,7 +460,7 @@ Test program logic in VICE; test timing, turbo, REU rates and palette on hardwar
 
 ## Rerun the benchmark {#rerun}
 
-The turbo-timing figures (ULT-054 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows of 4.17 s and 3.9 s, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the measurements of 2026-11-20 and the HIL cases (`scripts/hil/knowledge/`), as each statement says; the U64 per-index speeds (ULT-053) come from the HIL case `turbo-clock`. <!-- A:ULT-129 -->
+The turbo-timing figures (ULT-054 to ULT-057, ULT-157 to ULT-164) here, in c64://ultimate/reu and in c64://gamedev/architecture come from `data/ultimate/bench/` (c64://ultimate/bench; `results/summary.md`). The reset windows, the 4 MHz `$03`/`$83` values and loop counts, the IEC LOAD result and the jiffy rate come from the 2026-11-20 measurements and the HIL cases (`scripts/hil/knowledge/`), as each statement says; the U64 per-index speeds (ULT-053) come from the HIL case `turbo-clock`. <!-- A:ULT-129 -->
 With c64bridge: `c64_config` `get`/`set` `Turbo Control` (never `save_flash`), `c64_program` `upload_run_asm` with the edited program, wait, one `c64_memory` `read` of `$C000` length 3840, decode, restore the settings. From a shell: `npm run bench:turbo -- --host <ip> --suite full`.
 
 ## Pitfalls

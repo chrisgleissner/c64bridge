@@ -13,16 +13,18 @@ Each genre section lists: reference games (classic and recent, each technique cl
 | Loading | 1541 with an IRQ loader while the game runs | UCI file loads and REU preload from USB or SD (`c64://ultimate/uci`, `c64://ultimate/streaming`) | <!-- A:GDEV-546 -->
 | Sound | one SID, 3 voices | several SIDs (`c64://ultimate/multisid`), sampled audio from the REU (`c64://ultimate/streaming`) | <!-- A:GDEV-547 -->
 | Graphics | VIC-II modes | VIC-II modes, runtime palette, Upic pictures (`c64://ultimate/upic`) | <!-- A:GDEV-548 -->
-| Network | none without an add-on (RR-Net, 64NIC+ or WiC64, `c64://gamedev/genres-world` section 7) | UCI sockets, port 64 (`c64://ultimate/networking`) | <!-- A:GDEV-548 -->
+| Network | none without an add-on (RR-Net, 64NIC+ or WiC64, `c64://gamedev/genres-world` section 7) | UCI sockets, port 64 (`c64://ultimate/networking`) | <!-- A:GDEV-801 -->
 | Release | PRG, D64 or CRT for any C64 | PRG with a sidecar `.cfg`, and a 1 MHz path or a clear message where a feature is missing |
 
+Measured (U64, C64U): the configuration items only.
+
 What stays on 1 MHz timing in turbo:
-- The VIC-II raster and the CIA timers keep C64 timing at every speed (measured), so raster IRQs and code that waits on `$D012` keep working. <!-- A:GDEV-515 -->
+- The VIC-II raster and the CIA timers keep C64 timing at every speed (measured), so raster IRQs and `$D012` waits keep working. <!-- A:GDEV-515 -->
 - Cycle-counted code (stable-raster delays, splits written at a fixed cycle, open side borders, FLD and VSP, digi playback timed by loops, fastloader transfer loops) runs too fast under turbo. <!-- A:ULT-059 -->
-  Drop to 1 MHz around such code with `lda #0 / sta $d031` and restore the speed afterwards, or replace the delay loop by a raster wait. <!-- A:ULT-052 -->
+  Drop to 1 MHz around it with `lda #0 / sta $d031`, then restore it, or use a raster wait. <!-- A:ULT-052 -->
   The `$D031` write works only when `Turbo Control` is the registers mode (`C64U Turbo Registers`, `U64 Turbo Registers`) or `TurboEnable Bit`, set by hand. The machine profile of the game-development skill (step 9) sets `Manual`, where `CPU Speed` applies, `$D031` reads `$FF` and no program can force 1 MHz: a game with cycle-counted code does not use that profile's turbo. <!-- A:GDEV-638 A:ULT-029 A:ULT-030 A:ULT-031 -->
 - `$D031` bit 7 removes the bad-line and sprite stalls, so code that counts on those stalls changes its timing with that bit set. <!-- A:ULT-047 -->
-- After a start the core keeps 1 MHz for a few seconds (`c64://ultimate/hardware`). <!-- A:ULT-060 -->
+- After a start the core keeps 1 MHz for a few seconds (`c64://ultimate/hardware`). <!-- A:ULT-202 -->
 - An REU transfer halts the CPU, and an interrupt due during it runs after its end. With the screen blanked, a 1,000-byte fetch holds the CPU for about 16, 8 and 5 PAL raster lines at 1, 2 and 3 MHz (1, 2 and about 3 bytes per PHI2 tick, before setup overhead); with the screen on it is slower (`c64://ultimate/reu`). Start a transfer where no raster IRQ is due for that long (for example in the lower border before the frame-start IRQ), or split it. <!-- A:REU-060 A:REU-061 A:REU-064 A:GDEV-788 -->
 
 ## 2. Budget terms (PAL, 1 MHz) <!-- A:GDEV-711 -->
