@@ -126,7 +126,6 @@ export default {
     for (const item of ['Vol Master', 'Vol UltiSid 1', 'Vol UltiSid 2']) await ctx.configSet('Audio Mixer', item, ' 0 dB');
     const pan = async (a, b) => { await ctx.configSet('Audio Mixer', 'Pan UltiSID 1', a); await ctx.configSet('Audio Mixer', 'Pan UltiSID 2', b); };
     const silence = async () => { for (const a of [...UL1, ...UL2, 0xd440, 0xd460]) await ctx.writemem(a, Buffer.alloc(0x19)); };
-    obs.captureRetries = [];
     const level = async (ms = 500) => {
       await ctx.sleep(150);
       let r;
@@ -138,7 +137,7 @@ export default {
       }
       return { rms: stereoLevels(r.pcm), pcm: r.pcm, lost: r.lost };
     };
-    const obs = {};
+    const obs = { captureRetries: [] };
     ctx.observe('measurements', obs);
 
     // MSID-026: hard pan of every part; no per-part pan item.
