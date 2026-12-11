@@ -33,7 +33,7 @@ test('ramp measures the duration of the ramp and ignores the delay before it', (
   assert.equal(a10.duration, a60.duration);
   assert.equal(a60.delay - a10.delay, 50);
   assert.ok(a10.duration > 100);
-  assert.equal(ramp(rise(10, 1), attack).duration > a10.duration, true);
+  assert.equal(ramp(rise(10, 1.5), attack).duration > a10.duration, true);
   assert.equal(ramp(rise(10, 0), attack).duration, -1);
   const fall = (delay) => Array.from({ length: 256 }, (_, i) => (i < 64 ? 255 : Math.max(0, 255 - Math.max(0, i - 64 - delay) * 3)));
   assert.equal(ramp(fall(0), release).duration, 41);
