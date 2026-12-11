@@ -11,6 +11,12 @@ const LATE_WRITE = 83; // CIA 1 timer B steps of 65536 ticks: 5.5 s
 
 export const windowProgram = (variant) => `${BASIC_STUB}
 start: sei
+ lda $a0
+ sta $c00c
+ lda $a1
+ sta $c00d
+ lda $a2
+ sta $c00e
  lda #$7f
  sta $dc0d
  sta $dd0d
@@ -100,10 +106,29 @@ p1: dex
  rts
 `;
 
-/** Decodes $C000-$C00B: first fast probe (or timeout), its end since program start, and the two probe lengths. */
+/**
+ * Decodes $C000-$C00E: first fast probe (or timeout), its end since program start, the two probe lengths, and the KERNAL jiffy clock
+ * at program start (the jiffy clock counts 60 Hz ticks since the reset, so `sinceReset` = start offset plus `seconds`).
+ */
 export function decodeWindow(m) {
   const since = (0xffff - m.readUInt16LE(3)) * 65536 + (0xffff - m.readUInt16LE(1));
-  return { fast: m[0] === 1, seconds: +(since / PHI2).toFixed(4), attempts: m.readUInt16LE(5), ticks: 0xffff - m.readUInt16LE(8), laterTicks: 0xffff - m.readUInt16LE(10) };
+  const seconds = +(since / PHI2).toFixed(4);
+  const startAfterReset = +(((m[12] << 16) | (m[13] << 8) | m[14]) / 60).toFixed(3);
+  return { fast: m[0] === 1, seconds, attempts: m.readUInt16LE(5), ticks: 0xffff - m.readUInt16LE(8), laterTicks: 0xffff - m.readUInt16LE(10), startAfterReset, sinceReset: +(startAfterReset + seconds).toFixed(3) };
+}
+
+/**
+ * Failures of the hold itself (ULT-060, GDEV-090): after a start with $D031 written at once, the first probes run at 1 MHz
+ * (more than one attempt) and a later probe runs fast, and the first fast probe ends within `limit` seconds of the reset. The limit is
+ * the 5 s that the polling loop of data/gamedev/techniques.md covers (25 attempts, 0.2 s apart).
+ */
+export function holdFailures(runs, limit = 5) {
+  const f = [];
+  for (const [name, r] of Object.entries(runs)) {
+    if (!(r.fast && r.attempts > 1)) f.push(`${name}: no 1 MHz hold before the first fast probe (${JSON.stringify(r)})`);
+    else if (!(r.sinceReset <= limit)) f.push(`${name}: the first fast probe ended ${r.sinceReset} s after the reset, over ${limit} s`);
+  }
+  return f;
 }
 
 /**
@@ -126,8 +151,8 @@ export function windowFailures(r) {
 }
 
 export default {
-  assertions: ["A:ULT-061"],
-  targets: ["u64"],
+  assertions: ["A:ULT-061", "A:ULT-060", "A:GDEV-090"],
+  targets: ["u64", "c64u"],
   needs: ["config:U64 Specific Settings"],
   description: "$D031 writes inside and after the 1 MHz hold after a start: repeated, single, late, and a start 6 s after a reset, timed by CIA",
   timeoutMs: 180_000,
@@ -135,7 +160,7 @@ export default {
     await ctx.configSet(U64, "Turbo Control", "U64 Turbo Registers");
     const result = async () => {
       await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 12000, timeoutMs: 30000, intervalMs: 2000 });
-      return decodeWindow(Buffer.from(await ctx.readmem(0xc000, 12)));
+      return decodeWindow(Buffer.from(await ctx.readmem(0xc000, 15)));
     };
     const r = {};
     for (const variant of ["repeat", "single", "late"]) {
@@ -152,9 +177,24 @@ export default {
     await ctx.writemem(0x0277, [...Buffer.from("RUN\r")]);
     await ctx.writemem(0x00c6, [4]);
     r.afterReset = await result();
+    // A start 2 s after a reset: the window is still open, and the jiffy clock at program start gives the time since the reset.
+    await ctx.reset();
+    for (let i = 0; i < 40; i++) {
+      await ctx.sleep(500);
+      const screen = Buffer.from(await ctx.readmem(0x0400, 1000));
+      if (screen.includes(Buffer.from([18, 5, 1, 4, 25, 46]))) break;
+    }
+    await ctx.writemem(0xc0ff, [0]);
+    await ctx.writemem(prg.readUInt16LE(0), prg.subarray(2));
+    await ctx.writemem(0x0277, [...Buffer.from("RUN\r")]);
+    await ctx.writemem(0x00c6, [4]);
+    r.afterResetNow = await result();
     ctx.observe("window", r);
     ctx.expect("window", "one write after the hold and a start 6 s after a reset run fast at the first probe; one write inside the hold takes effect when it ends, at the same time as a repeated write");
     const f = windowFailures(r);
-    ctx.check("ULT-061 $D031 writes around the 1 MHz hold", f.length === 0, f.length ? f.join("; ") : JSON.stringify(r), "ULT-061");
+    if (ctx.target === "u64") ctx.check("ULT-061 $D031 writes around the 1 MHz hold", f.length === 0, f.length ? f.join("; ") : JSON.stringify(r), "ULT-061");
+    else { ctx.notApplicable(["ULT-061"], "stated for the Ultimate 64 Elite; the C64U figures are recorded in the observation"); ctx.observe("windowFailuresByUlt061", f); }
+    const h = holdFailures({ repeat: r.repeat, single: r.single, afterResetNow: r.afterResetNow });
+    ctx.check("the 1 MHz hold after a run_prg start and after a reset ends within the 5 s that the polling loop covers", h.length === 0, h.length ? h.join("; ") : JSON.stringify({ repeat: r.repeat, single: r.single, afterResetNow: r.afterResetNow }), ["ULT-060", "GDEV-090"]);
   },
 };

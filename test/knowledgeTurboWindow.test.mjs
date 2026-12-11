@@ -1,16 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHI2, decodeWindow, windowFailures } from "../scripts/hil/knowledge/cases/turbo-window.mjs";
+import { PHI2, decodeWindow, holdFailures, windowFailures } from "../scripts/hil/knowledge/cases/turbo-window.mjs";
 
 test("decodeWindow reads the clock and the probe lengths", () => {
-  const m = Buffer.alloc(12);
+  const m = Buffer.alloc(15);
+  m[12] = 0; m[13] = 1; m[14] = 44; // 300 jiffies = 5 s after the reset
   m[0] = 1;
   m.writeUInt16LE(0xffff - (PHI2 % 65536), 1);
   m.writeUInt16LE(0xffff - Math.floor(PHI2 / 65536), 3);
   m.writeUInt16LE(7, 5);
   m.writeUInt16LE(0xffff - 55, 8);
   m.writeUInt16LE(0xffff - 56, 10);
-  assert.deepEqual(decodeWindow(m), { fast: true, seconds: 1, attempts: 7, ticks: 55, laterTicks: 56 });
+  assert.deepEqual(decodeWindow(m), { fast: true, seconds: 1, attempts: 7, ticks: 55, laterTicks: 56, startAfterReset: 5, sinceReset: 6 });
 });
 
 test("windowFailures: a slow late write, a slow start after the reset and a shorter wait by repeating or a lost single write fail", () => {
@@ -21,4 +22,12 @@ test("windowFailures: a slow late write, a slow start after the reset and a shor
   assert.equal(windowFailures({ ...ok, afterReset: run(50, 0.2) }).length, 1);
   assert.equal(windowFailures({ ...ok, repeat: run(300, 1.1) }).length, 1);
   assert.equal(windowFailures({ ...ok, single: { ...run(2000, 8, 2600), fast: false } }).length, 1);
+});
+
+test("holdFailures: a hold must be seen (more than one attempt) and end within 5 s of the reset", () => {
+  const run = (attempts, sinceReset, fast = true) => ({ fast, attempts, sinceReset });
+  assert.deepEqual(holdFailures({ a: run(700, 4.2), b: run(2, 0.5) }), []);
+  assert.equal(holdFailures({ a: run(1, 4.2) }).length, 1, "no hold seen");
+  assert.equal(holdFailures({ a: run(700, 5.4) }).length, 1, "ends too late");
+  assert.equal(holdFailures({ a: run(700, 4.2, false) }).length, 1, "never fast");
 });
