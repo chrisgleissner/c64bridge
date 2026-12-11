@@ -1,0 +1,44 @@
+// Firmware features of the network, modem and sidecar cases that exist from one 1541ultimate commit on, and the builds
+// of the bench devices decided against them (builds.mjs). The C64U 1.2.1 source is not public, so its entry in KNOWN is a
+// statement of the task owner (the defects of GideonZ/1541ultimate#1188 and #1189 are present in C64U 1.2.1, build
+// 31687dbd), not a git ancestry.
+import { buildContains } from "./builds.mjs";
+
+/** Commit (merge commit or the change itself) that introduces each feature in 1541ultimate master. */
+export const FEATURE_COMMITS = Object.freeze({
+  // GideonZ/1541ultimate#1190: the modem AT parser keeps an A pending, and drops a partial command when DTR goes low (#1188).
+  modemParser: "efaa8c757",
+  // GideonZ/1541ultimate#1191: the .cfg of a file without extension is read under its full name (#1189).
+  sidecarFullName: "79176cf8d",
+  // READ_SOCKET on an empty socket answers at once (merge 8094c1661 of #1087).
+  readNoWait: "8094c1661",
+  // OPEN_UDP_LOCAL (03 0A) and a UDP control block pool of 12 (merge 125b90bdc of #1016).
+  udpLocal: "125b90bdc",
+  // NET_MAX_SOCKETS 32 and the listen() backlog (#1140).
+  sockets32: "a022d2192",
+});
+
+/** Builds decided in the 1541ultimate clone on 2026-12-11 (fallback without a clone); false = contains none of the commits. */
+export const KNOWN = Object.freeze({ ea0ec5432: false, bc1e47f85: false, "31687dbd": false });
+
+/** { feature: { contains: true|false|null, how } } for the build `hash` of /v1/info. `git` and `repo` as buildContains. */
+export function buildFeatures(hash, opts = {}) {
+  const out = {};
+  for (const [name, commit] of Object.entries(FEATURE_COMMITS)) out[name] = buildContains(hash, commit, { known: KNOWN, ...opts });
+  return out;
+}
+
+/** "fixed" when the build has the feature, "defect" when it does not, "unknown" when that cannot be decided. */
+export function featureState(result) {
+  return result.contains === true ? "fixed" : result.contains === false ? "defect" : "unknown";
+}
+
+/** Largest number of UDP sockets that can be open at once: the lwIP UDP control block pool of the build (8, or 12 with udpLocal). */
+export function udpPoolSize(features) {
+  return featureState(features.udpLocal) === "fixed" ? 12 : featureState(features.udpLocal) === "defect" ? 8 : null;
+}
+
+/** NET_MAX_SOCKETS of the build: 16 before #1140, 32 after. */
+export function socketLimit(features) {
+  return featureState(features.sockets32) === "fixed" ? 32 : featureState(features.sockets32) === "defect" ? 16 : null;
+}

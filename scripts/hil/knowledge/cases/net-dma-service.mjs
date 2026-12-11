@@ -9,6 +9,7 @@
 import net from "node:net";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { buildContains } from "../builds.mjs";
+import { restClient } from "../device.mjs";
 
 /** The keep-alive commit, and the builds decided in the 1541ultimate clone on 2026-12-04 (fallback without a clone). */
 const KEEPALIVE = "bb4d0eddc";
@@ -33,10 +34,10 @@ function client(host, t0) {
 
 export default {
   // NET-062 (3.15a closes an idle connection after about 1 s) is not listed: no bench device runs the 3.15a release.
-  assertions: ["A:NET-033", "A:NET-035", "A:NET-042", "A:NET-060", "A:NET-061", "A:NET-065", "A:NET-067", "A:NET-068"],
+  assertions: ["A:NET-001", "A:NET-033", "A:NET-035", "A:NET-042", "A:NET-060", "A:NET-061", "A:NET-065", "A:NET-067", "A:NET-068", "A:NET-072", "A:NET-073", "A:ULT-094"],
   targets: ["u64", "c64u", "u2"],
   description: "Port 64 DMA service: FF0E reply, FF05 delay, idle connection close, second client while one idles, FF03 with 12 bytes",
-  timeoutMs: 90000,
+  timeoutMs: 150000,
   async run(ctx) {
     const host = HOSTS[ctx.target];
     const svc = await ctx.configGet("Network Settings", "Ultimate DMA Service");
@@ -65,6 +66,7 @@ export default {
     };
     const waitValue = async (a, v, maxMs) => (await pollValue(a, v, maxMs)).msFromSendToVisible;
     await ctx.writemem(0xc000, new Array(16).fill(0));
+    let firstWriteVisible = false, ff03Reached = false;
 
     // NET-042
     {
@@ -103,6 +105,7 @@ export default {
           if (res[name].resolutionMs === null || res[name].resolutionMs <= maxResolutionMs) break;
         }
       }
+      firstWriteVisible = res["len0"].msFromSendToVisible !== null;
       const measurement = res["len200-200filler"];
       const { msFromSendToVisible: end, lastMissStartedAtMs: start, resolutionMs } = measurement;
       if (resolutionMs > maxResolutionMs) {
@@ -193,7 +196,77 @@ export default {
       const c6 = await peek(0xc6);
       c.end();
       ctx.observe("ff03", { sent: "ABCDEFGHIJKL (12 bytes)", after0277_0284: after.toString("hex"), c6 });
+      ff03Reached = after[10] === 0x4b && after[11] === 0x4c;
       ctx.check("FF03: bytes 11-12 reach $0281-$0282 (NET-033)", after[10] === 0x4b && after[11] === 0x4c, after.subarray(10, 14).toString("hex"));
+    }
+
+    // NET-001: a frame acts on the machine (an FF06 write changes RAM, FF03 the keyboard buffer: both observed above).
+    ctx.check("a port 64 frame acts on the machine: FF06 changed RAM and FF03 the keyboard buffer", firstWriteVisible && ff03Reached, JSON.stringify({ firstWriteVisible, ff03Reached }), "NET-001");
+
+    // ULT-094 and NET-072: the item, its default, the optional password; Disabled stops remote memory access.
+    {
+      const item = (await ctx.rest("GET", "/v1/configs/Network%20Settings/Ultimate%20DMA%20Service")).json?.["Network Settings"]?.["Ultimate DMA Service"];
+      const pwItem = (await ctx.rest("GET", "/v1/configs/Network%20Settings/Network%20Password")).json?.["Network Settings"]?.["Network Password"];
+      const connectOnce = (ms) => new Promise((resolve) => {
+        const s = net.connect({ host, port: 64 });
+        const timer = setTimeout(() => { s.destroy(); resolve("timeout"); }, ms);
+        s.once("connect", () => { clearTimeout(timer); s.destroy(); resolve("connected"); });
+        s.once("error", (e) => { clearTimeout(timer); resolve(e.code ?? "error"); });
+      });
+      const open = await connectOnce(3000);
+      await ctx.configSet("Network Settings", "Ultimate DMA Service", "Disabled");
+      let disabled = "connected";
+      for (let i = 0; i < 20 && disabled === "connected"; i++) { await ctx.sleep(250); disabled = await connectOnce(3000); }
+      await ctx.writemem(0xc030, [0]);
+      let blockedWrite = null;
+      if (disabled !== "connected") {
+        const c = client(host, Date.now());
+        try { await c.ready; await c.send(frame(0xff06, [0x30, 0xc0, 0x5a])); } catch { /* refused */ }
+        await ctx.sleep(500);
+        blockedWrite = await peek(0xc030);
+        c.end();
+      }
+      await ctx.configSet("Network Settings", "Ultimate DMA Service", "Enabled");
+      let enabled = "none";
+      for (let i = 0; i < 20 && enabled !== "connected"; i++) { await ctx.sleep(250); enabled = await connectOnce(3000); }
+      ctx.observe("dmaItem", { item, pwItem, open, disabled, blockedWrite, enabled });
+      ctx.check("Ultimate DMA Service: default Enabled with values Disabled and Enabled; Enabled accepts connections on port 64, Disabled refuses them and no frame reaches the machine; Network Password exists with an empty default", item?.default === "Enabled" && item.values?.includes("Disabled") && item.values?.includes("Enabled") && open === "connected" && disabled !== "connected" && blockedWrite === 0 && enabled === "connected" && pwItem?.default === "", JSON.stringify({ item, pwItem, open, disabled, blockedWrite, enabled }), ["ULT-094", "NET-072"]);
+    }
+
+    // NET-073 and NET-072: with a password, a first command other than FF1F closes the connection; FF1F with the password lets the next frame act.
+    {
+      const PW = "kc3-dma-test";
+      const authed = restClient(host, { password: PW });
+      const read = async (a) => { const r = await authed("GET", `/v1/machine:readmem?address=${a.toString(16)}&length=1`, { headers: { Accept: "application/octet-stream" } }); return r.json?.data ? Buffer.from(r.json.data, "base64")[0] : r.bytes[0]; };
+      await ctx.writemem(0xc040, [0, 0]);
+      let result = {};
+      let cleared = false;
+      try {
+        await ctx.configSet("Network Settings", "Network Password", PW);
+        await ctx.sleep(1000);
+        const a = client(host, Date.now()); await a.ready;
+        await a.send(frame(0xff06, [0x40, 0xc0, 0x77]));
+        await ctx.sleep(1500);
+        const aClosed = a.ev.closedAt !== null;
+        const aWrote = await read(0xc040);
+        a.end();
+        const b = client(host, Date.now()); await b.ready;
+        await b.send(frame(0xff1f, [...Buffer.from(PW, "latin1")]));
+        await ctx.sleep(500);
+        const reply = b.ev.data.toString("hex");
+        await b.send(frame(0xff06, [0x41, 0xc0, 0x78]));
+        await ctx.sleep(800);
+        const bWrote = await read(0xc041);
+        const bClosed = b.ev.closedAt !== null;
+        b.end();
+        result = { aClosed, aWrote, reply, bWrote, bClosed };
+      } finally {
+        const r = await authed("PUT", `/v1/configs/Network%20Settings/Network%20Password?value=`);
+        cleared = r.status === 200;
+      }
+      const plain = await ctx.rest("GET", "/v1/info");
+      ctx.observe("dmaPassword", { ...result, cleared, restOpenAgain: plain.status });
+      ctx.check("with a Network Password a first frame other than FF1F closes the connection and writes nothing; FF1F with the password is answered 01 and the next frame acts; the password is cleared again", cleared && plain.status === 200 && result.aClosed === true && result.aWrote === 0 && result.reply === "01" && result.bWrote === 0x78, JSON.stringify({ ...result, cleared, plain: plain.status }), ["NET-073", "NET-072"]);
     }
   },
 };

@@ -5,6 +5,19 @@ import { execFileSync } from "node:child_process";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { FRAMES_50 } from "../uci-asm.mjs";
 import { median, withinPercent } from "./net-uci-sockets.mjs";
+import { termProgram } from "./net-modem-commands.mjs";
+import { buildFeatures, featureState } from "../netBuilds.mjs";
+
+/**
+ * Whether each AT parser step is answered OK, by firmware state (GideonZ/1541ultimate#1188, fixed by #1190): before the fix
+ * a pending A (A then AT CR, AAT CR) and a partial AT that DTR dropping did not clear hid the next command; after it all
+ * three are answered. "unknown" has no expectation.
+ */
+export function parserExpectation(state) {
+  if (state === "fixed") return { aThenAt: true, aat: true, dtrDropsPartial: true };
+  if (state === "defect") return { aThenAt: false, aat: false, dtrDropsPartial: false };
+  return null;
+}
 
 const CONNECTED = 0xfe; // byte the answering program sends once connected (the welcome text is unlikely to contain it)
 const hex = (n) => `$${n.toString(16)}`;
@@ -521,5 +534,33 @@ export default {
     ctx.check("with DE00/IRQ the ACIA sets status bit 7 at CONNECT (DSR active) and at hang-up (DSR inactive) and an IRQ handler that reads $DE01 keeps the interrupt rate near 60 per second",
       aciaIrqLogOk(log) && [before, after, afterHangup].every((r) => r > 50 && r < 70), JSON.stringify({ before, after, afterHangup, log }), "NET-095");
     ctx.check("device answers after the interrupt trial", await info(), "no /v1/info");
+
+    // NET-090 (#1188): a pending A, AAT and a partial AT across a DTR drop, answered or not by the build.
+    {
+      const state = featureState(buildFeatures(ctx.info?.git_commit_hash).modemParser);
+      await set(false);
+      await ctx.runPrg(termProgram());
+      await ctx.waitByte(0xc123, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 30000, intervalMs: 500 });
+      const rxNow = async () => { const n = (await mem(0xc121, 1))[0]; return n ? Buffer.from(await mem(0xc200, n)).toString("latin1") : ""; };
+      const send = async (text) => {
+        await ctx.writemem(0xc500, [...Buffer.from(text, "latin1")]);
+        await ctx.writemem(0xc120, [text.length]);
+        for (let i = 0; i < 100 && (await mem(0xc120, 1))[0] !== 0; i++) await ctx.sleep(100);
+      };
+      const answered = async (steps) => { await ctx.writemem(0xc121, [0]); await steps(); await ctx.sleep(900); return /OK/.test(await rxNow()); };
+      const recover = async () => answered(async () => { await send("\r"); await ctx.sleep(500); await ctx.writemem(0xc121, [0]); await send("AT\r"); });
+      const control = await answered(() => send("AT\r"));
+      const aThenAt = await answered(async () => { await send("A"); await ctx.sleep(300); await send("AT\r"); });
+      const recovered1 = await recover();
+      const aat = await answered(() => send("AAT\r"));
+      const recovered2 = await recover();
+      const dtrDropsPartial = await answered(async () => { await send("AT"); await ctx.writemem(0xc127, [0x0a]); await ctx.sleep(400); await ctx.writemem(0xc127, [0x0b]); await ctx.sleep(400); await send("AT\r"); });
+      const recovered3 = await recover();
+      const observed = { aThenAt, aat, dtrDropsPartial };
+      ctx.observe("parser", { state, control, ...observed, recovered: [recovered1, recovered2, recovered3] });
+      const expected = parserExpectation(state);
+      ctx.check(`the AT parser answers OK to a command after a pending A, to AAT CR and to a partial AT followed by a DTR drop exactly as the build state (${state}) says: ${JSON.stringify(expected)}; a plain AT CR and the recovery by a lone CR are always answered`,
+        expected !== null && control && recovered1 && recovered2 && recovered3 && JSON.stringify(observed) === JSON.stringify(expected), JSON.stringify({ state, control, observed, recovered: [recovered1, recovered2, recovered3], hash: ctx.info?.git_commit_hash }), "NET-090");
+    }
   },
 };
