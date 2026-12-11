@@ -52,6 +52,6 @@ loop: inc $c100
     ctx.observe("results", results);
     const ext = results.External, auto = results.Auto;
     ctx.check("with External the U2's run_prg answers 200 and the program runs on the host machine; load_prg loads it", classify(ext.run_prg.status, ext.run_prg.errors, ext.run_prg.ran) === "runs" && ext.load_prg.status === 200 && ext.load_prg.loaded, JSON.stringify(ext), "TOOL-009");
-    ctx.check("with Auto the U2's run_prg and load_prg answer 500 Internal Error (reported symptom)", classify(auto.run_prg.status, auto.run_prg.errors, auto.run_prg.ran) === "500 Internal Error" && auto.load_prg.status === 500, JSON.stringify(auto), "TOOL-009");
+    ctx.check("with Auto the U2's run_prg and load_prg answer 500 Internal Error and nothing runs or loads", classify(auto.run_prg.status, auto.run_prg.errors, auto.run_prg.ran) === "500 Internal Error" && auto.load_prg.status === 500 && !auto.run_prg.ran && !auto.run_prg.loaded && !auto.load_prg.loaded, JSON.stringify(auto), "TOOL-009");
   },
 };

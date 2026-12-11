@@ -26,3 +26,8 @@ test('device config values: C64U lists 64 MHz and the C64U register label', () =
   assert.ok(r.turbo[0] && r.speed[0]);
   assert.equal(evaluate('c64u', { ...c, speed: ['1', '5', '64'] }).speed[0], false);
 });
+test('device config values: both register labels together fail, and REU Size needs exactly eight steps', () => {
+  assert.equal(evaluate('u64', { ...base, turbo: [...base.turbo, 'C64U Turbo Registers'] }).turbo[0], false);
+  assert.equal(evaluate('c64u', { ...base, turbo: ['Off', 'Manual', 'C64U Turbo Registers', 'U64 Turbo Registers', 'TurboEnable Bit'], speed: ['1', '64'] }).turbo[0], false);
+  assert.equal(evaluate('u64', { ...base, reuSize: [...base.reuSize.slice(0, 7), '32 MB', '16 MB'] }).reu[0], false);
+});

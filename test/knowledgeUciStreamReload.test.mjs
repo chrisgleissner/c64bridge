@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FILE_BYTES, concurrentCode, fileBytes, haltRatio, measureCode, parseTiming } from '../scripts/hil/knowledge/cases/uci-stream-reload.mjs';
+import { FILE_BYTES, concurrentCode, fileBytes, haltRatio, haltWithinQuantisation, measureCode, parseTiming } from '../scripts/hil/knowledge/cases/uci-stream-reload.mjs';
 import { assemble } from '../scripts/hil/knowledge/device.mjs';
 import { BASIC_STUB } from '../scripts/hil/knowledge/device.mjs';
 import { uciProgram } from '../scripts/hil/knowledge/uci-asm.mjs';
@@ -29,4 +29,15 @@ test('the timing and in-flight programs assemble with the UCI routine', async ()
   assert.ok(a.prg.length > 300);
   const b = await assemble(uciProgram([{ bytes: [0x02, 0x02, 0x01, 0x41, 0], after: concurrentCode(cmd) }, [0x02, 0x03]], { stub: BASIC_STUB }));
   assert.ok(b.prg.length > 300);
+});
+
+test('haltRatio puts the busy loop in the numerator and the reference in the denominator', () => {
+  // busy: 19000 cycles in 500 iterations (38 per pass); reference: 20000 cycles in 1000 iterations (20 per pass)
+  assert.ok(Math.abs(haltRatio({ busyIterations: 500, busyCycles: 19000, calIterations: 1000, calCycles: 20000 }) - 1.9) < 1e-9);
+});
+test('haltWithinQuantisation accepts one iteration of counting error and rejects a halt', () => {
+  const ok = { busyIterations: 280, busyCycles: 5334, calIterations: 1053, calCycles: 20001 };
+  assert.ok(haltWithinQuantisation(ok));
+  assert.ok(!haltWithinQuantisation({ ...ok, busyIterations: 250 }));
+  assert.ok(!haltWithinQuantisation({ ...ok, calIterations: 400 }));
 });

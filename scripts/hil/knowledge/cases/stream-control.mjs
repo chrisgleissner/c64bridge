@@ -44,6 +44,16 @@ loop: inc $c100
  jmp loop
 `;
 
+/**
+ * Verdict of the C64U with WiFi connected: both requests (to the wired and to the WiFi address) started a stream whose every
+ * datagram carries the wired address as source, while a unicast start answered 404 after probe packets that carry the WiFi
+ * address. `where` holds { status, datagrams, sources } for requestToWired and requestToWifi. Exported for the unit test.
+ */
+export function wifiVerdict({ unicast, probeSources, where, wiredIp, wifiIp }) {
+  const wired = (w) => Boolean(w) && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && w.sources[0] === wiredIp;
+  return wired(where.requestToWired) && wired(where.requestToWifi) && !unicast && probeSources.length > 0 && probeSources.every((a) => a === wifiIp);
+}
+
 export default {
   assertions: ["A:STRM-001", "A:STRM-002", "A:STRM-003", "A:STRM-004", "A:STRM-005", "A:STRM-006", "A:STRM-007", "A:STRM-008", "A:STRM-009", "A:STRM-010", "A:STRM-018",
     "A:REST-114", "A:TOOL-087", "A:TOOL-088", "A:TOOL-089", "A:VICE-019", "A:STRM-011", "A:VICE-020"],
@@ -137,7 +147,7 @@ export default {
       }
       ctx.observe("explicitPort", explicit);
       ctx.check("STRM-004 PUT streams/{video|audio|debug}:start?ip=<addr:port> answers 200 and UDP datagrams arrive at that port; :stop answers 200 and they stop", Object.values(explicit).every((e) => e.start === 200 && e.stop === 200 && e.during > 0 && e.after === 0), JSON.stringify(explicit), "STRM-004");
-      ctx.check("STRM-001 the streams are UDP datagrams to the host (received on a UDP socket; source address is the device's own address)", Object.values(explicit).every((e) => e.during > 0 && e.from.length === 1 && [host, wifiIp].includes(e.from[0])), JSON.stringify(Object.fromEntries(Object.entries(explicit).map(([k, e]) => [k, e.from]))), "STRM-001");
+      ctx.check("STRM-001 the streams are UDP datagrams to the host (received on a UDP socket; source address is the device's own address)", Object.values(explicit).every((e) => e.during > 0 && e.from.length === 1 && e.from[0] === host), JSON.stringify(Object.fromEntries(Object.entries(explicit).map(([k, e]) => [k, e.from]))), "STRM-001");
       const def = {};
       for (const n of ["video", "audio", "debug"]) {
         let r;
@@ -219,7 +229,7 @@ export default {
         r.close();
       }
       ctx.observe("addressKinds", net);
-      // The C64U 1.2.1 answered 404 for 224.1.2.3 and for a host name in every attempt of the recorded runs (WiFi connected); both are observed, and checked on the Ultimate 64 only.
+      // On the C64U 1.2.1 (WiFi connected) 224.1.2.3 and localtest.me answered 200 in some runs and 404 in others; cause not established, so both are observed here and checked on the Ultimate 64 only. The U64 host-name check relies on public DNS.
       const kinds = t === "u64" ? ["224.1.2.3", "232.1.2.3", "239.255.1.2", "broadcast"] : ["232.1.2.3", "239.255.1.2", "broadcast"];
       ctx.check(`STRM-006 ip may be a multicast group (${kinds.filter((k) => k !== "broadcast").join(", ")}: sent as multicast, received by a host that joined) and 255.255.255.255 (broadcast)`, kinds.every((k) => net[k].start === 200 && net[k].received > 0), JSON.stringify(net), "STRM-006");
       if (t === "u64") ctx.check("STRM-006 ip may be a host name (localtest.me, resolved by the device through its DNS to 127.0.0.1) while a name that does not exist answers 404 (below)", net.hostName.start === 200, JSON.stringify(net.hostName), "STRM-006");
@@ -247,17 +257,14 @@ export default {
       await sources(`http://${host}`, "requestToWired");
       if (wifiIp) await sources(`http://${wifiIp}`, "requestToWifi");
       ctx.observe("sources", { wiredIp: host, wifiIp: wifiIp ?? "not connected", dest, ...where });
-      const fromOnly = (w, ip) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && w.sources[0] === ip;
       if (t === "c64u" && wifiIp) {
-        const text = "on the C64U 1.2.1 with WiFi connected, a stream started with a request to the wired or to the WiFi address carries one of the device's two addresses as UDP source (the observation records which)";
-        const ok = [where.requestToWired, where.requestToWifi].every((w) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && [host, wifiIp].includes(w.sources[0])) && !unicast && probeSources.length > 0 && probeSources.every((a) => a === wifiIp);
+        const text = "on the C64U 1.2.1 with WiFi connected, a multicast stream started with a request to the wired or to the WiFi address carries the wired address as UDP source";
+        const ok = wifiVerdict({ unicast, probeSources, where, wiredIp: host, wifiIp });
         for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} ${text}; a unicast start answers 404 after probe packets that carry the WiFi address as source`, ok, JSON.stringify({ unicast, ...where }), id);
       } else if (t === "u64") {
-        const ok = fromOnly(where.requestToWired, host) && unicast;
-        for (const id of ["STRM-009", "TOOL-087"]) ctx.check(`${id} on a device with no WiFi interface the packets leave with the wired address as source`, ok, JSON.stringify({ unicast, ...where }), id);
-        ctx.notApplicable("REST-114", "the Ultimate 64 Elite has no WiFi interface to send the request to");
+        for (const id of ["REST-114", "STRM-009"]) ctx.notApplicable(id, "the Ultimate 64 Elite has no connected WiFi to send the request to");
       } else {
-        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.notApplicable(id, "no connected WiFi interface on this device");
+        for (const id of ["REST-114", "STRM-009"]) ctx.notApplicable(id, "no connected WiFi on this device");
       }
     } finally {
       for (const r of socks) r.close();

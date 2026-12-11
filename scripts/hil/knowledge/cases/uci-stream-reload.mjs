@@ -50,6 +50,15 @@ export function haltRatio({ busyIterations, busyCycles, calIterations, calCycles
   return (busyCycles / busyIterations) / (calCycles / calIterations);
 }
 
+/**
+ * True when the loop speed during the command equals the reference speed within the counting error: each loop count is exact
+ * to one iteration, so the ratio is exact to 1/busyIterations + 1/calIterations. A halt of the C64 raises the ratio far beyond it.
+ */
+export function haltWithinQuantisation(t) {
+  const r = haltRatio(t);
+  return t.calIterations > 500 && t.busyIterations > 100 && Math.abs(r - 1) <= 1 / t.busyIterations + 1 / t.calIterations;
+}
+
 /** The assembler of the timing step: command bytes pushed by hand, polling loop, timer values stored at $CF00. */
 export function measureCode(cmd) {
   return ` lda $d011
@@ -284,7 +293,7 @@ export default {
       }
       ctx.observe("sliceTiming", timings);
       const cpu = await ctx.configGet("U64 Specific Settings", "CPU Speed").catch(() => " 1");
-      ctx.check("STRM-028 the C64 keeps executing during a 64 KB LOAD_REU: the polling loop takes the same cycles per iteration as against a CIA timer (ratio 1 within the 1/1000 quantisation of the calibration count)", String(cpu).trim() === "1" && Object.values(timings).length > 0 && Object.values(timings).every((t) => t.calIterations > 500 && t.busyIterations > 100 && Math.abs(t.ratio - 1) <= 0.01),
+      ctx.check("STRM-028 the C64 keeps executing during a 64 KB LOAD_REU: the polling loop takes the same cycles per iteration as against a CIA timer (ratio 1 within one loop iteration of each count)", String(cpu).trim() === "1" && Object.values(timings).length > 0 && Object.values(timings).every(haltWithinQuantisation),
         JSON.stringify(timings), "STRM-028");
     } finally {
       const left = removeScratch(host, "/Temp", ["s.bin", "p.bin"], leftover || []);

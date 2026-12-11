@@ -4,7 +4,7 @@ import { openapiPaths, registered } from '../scripts/hil/knowledge/rest-api-lib.
 import { infoFields, routeClasses } from '../scripts/hil/knowledge/cases/rest-api-basics.mjs';
 import { IMAGE_BYTES, driveEntry, titleOk } from '../scripts/hil/knowledge/cases/rest-api-files-drives.mjs';
 import { counterProgram, hasReady, psidFile } from '../scripts/hil/knowledge/cases/rest-api-memory-runners.mjs';
-import { ipForMac, receiver } from '../scripts/hil/knowledge/cases/stream-control.mjs';
+import { ipForMac, receiver, wifiVerdict } from '../scripts/hil/knowledge/cases/stream-control.mjs';
 
 const YAML = "openapi: 3.1.0\npaths:\n  /v1/configs:\n    get:\n  '/v1/machine:debugreg':\n    get:\n  /v1/version:\ncomponents:\n  /v1/x:\n";
 
@@ -96,4 +96,21 @@ test('classify names the U2 run_prg outcomes', async () => {
   assert.equal(classify(200, [], true), 'runs');
   assert.equal(classify(500, ['Internal Error'], false), '500 Internal Error');
   assert.equal(classify(200, [], false), '200 not run');
+});
+
+test('infoFields fails when a base field is missing even if core_version is right', () => {
+  const base = { product: 'x', firmware_version: '1', git_commit_hash: 'a', fpga_version: '1', hostname: 'h', unique_id: 'u', ethernet_mac: 'e', core_version: '1.50' };
+  assert.equal(infoFields(base, 'u64').ok, false);
+});
+test('wifiVerdict requires the wired source for both requests and the WiFi source for the probe packets', () => {
+  const w = (src) => ({ status: 200, datagrams: 375, sources: src });
+  const good = { unicast: false, probeSources: ['W'], where: { requestToWired: w(['H']), requestToWifi: w(['H']) }, wiredIp: 'H', wifiIp: 'W' };
+  assert.equal(wifiVerdict(good), true);
+  assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H']), requestToWifi: w(['W']) } }), false, 'WiFi source is not the wired source');
+  assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['W']), requestToWifi: w(['H']) } }), false);
+  assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H', 'W']), requestToWifi: w(['H']) } }), false);
+  assert.equal(wifiVerdict({ ...good, unicast: true }), false);
+  assert.equal(wifiVerdict({ ...good, probeSources: [] }), false);
+  assert.equal(wifiVerdict({ ...good, probeSources: ['H'] }), false);
+  assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H']) } }), false);
 });
