@@ -6,8 +6,8 @@
 import { BASIC_STUB } from "../device.mjs";
 import { readItem } from "../config-item.mjs";
 
-const LOOP_CYCLES = 4 * (256 * (255 * 5 + 4 + 5) - 1 + 8) - 1; // nested dey/bne, dex/bne, dec/bne loop below
-const PHI2 = { 1: 985248.4, 0: 1022727.1 };
+export const LOOP_CYCLES = 4 * (256 * (255 * 5 + 4 + 5) - 1 + 8) - 1; // nested dey/bne, dex/bne, dec/bne loop below
+export const PHI2 = { 1: 985248.4, 0: 1022727.1 };
 
 // Steps after the wait: [label, assembler code before the measurement]
 const STEPS = [
@@ -22,7 +22,7 @@ const STEPS = [
   ["write d07a", " lda #$00\n sta $d07a"],
 ];
 
-const MEASURE = `measure: stx $fb
+export const MEASURE = `measure: stx $fb
  lda #$c0
  sta $fc
  lda #0
@@ -276,7 +276,7 @@ const U64_SETTINGS = "U64 Specific Settings";
 const DETECT = "SuperCPU Detect (D0BC)";
 
 export default {
-  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186", "A:UPIC-012", "A:UPIC-013", "A:UPIC-019", "A:UPIC-052"],
+  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186", "A:UPIC-012", "A:UPIC-013", "A:UPIC-019", "A:UPIC-052", "A:ULT-022", "A:ULT-033", "A:ULT-035", "A:GDEV-087", "A:GDEV-544"],
   targets: ["u64", "c64u", "vice"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
@@ -321,7 +321,13 @@ export default {
       });
       const startCia = (0xffff - m.readUInt16BE(0x68)) * 65536 + (0xffff - m.readUInt16BE(0x6a));
       const start = { ratio: +(LOOP_CYCLES / startCia).toFixed(4), mhz: +((LOOP_CYCLES / startCia) * (phi2 / 1e6)).toFixed(3), d0bcAfter: h(m[5]) };
-      results[key ?? "vice"] = { afterReset: { d030: h(m[0]), d031: h(m[1]), d07a: h(m[2]), d0bc: h(m[3]) }, start, steps };
+      let configured;
+      if (ctx.hw && mode) {
+        configured = { "Turbo Control": await ctx.configGet(U64_SETTINGS, "Turbo Control"), "CPU Speed": await ctx.configGet(U64_SETTINGS, "CPU Speed"), "Badline Timing": await ctx.configGet(U64_SETTINGS, "Badline Timing") };
+        // ULT-022: the writes to $D030/$D031/$D07A/$D07B of the program are not writes of the configuration items.
+        ctx.check(`${key}: the register writes of the program left Turbo Control, CPU Speed and Badline Timing as set`, configured["Turbo Control"] === mode && configured["CPU Speed"] === (speed ?? MANUAL_SPEED) && configured["Badline Timing"] === badlineValue, JSON.stringify(configured), "ULT-022");
+      }
+      results[key ?? "vice"] = { configured, afterReset: { d030: h(m[0]), d031: h(m[1]), d07a: h(m[2]), d0bc: h(m[3]) }, start, steps };
     }
     if (ctx.target === "u64") {
       const bit7 = {};
@@ -336,7 +342,7 @@ export default {
       }
       ctx.observe("bit7", bit7);
       const f = bit7Failures(bit7);
-      ctx.check("ULT-047 $D031 bit 7 at 1 MHz and the $D07B load per Badline Timing", f.length === 0, f.length ? f.join("; ") : JSON.stringify(bit7), "ULT-047");
+      ctx.check("ULT-047 $D031 bit 7 at 1 MHz and the $D07B load per Badline Timing", f.length === 0, f.length ? f.join("; ") : JSON.stringify(bit7), ["ULT-047", "ULT-035"]);
     } else ctx.notApplicable(["ULT-047"], "measured on the U64");
     ctx.artifact("turbo.json", results);
     ctx.observe("modes", results);
@@ -347,7 +353,7 @@ export default {
       ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
       ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
       ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
-      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186", "UPIC-012", "UPIC-013", "UPIC-019", "UPIC-052"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
+      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186", "UPIC-012", "UPIC-013", "UPIC-019", "UPIC-052", "ULT-022", "ULT-033", "ULT-035", "GDEV-087", "GDEV-544"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
       return;
     }
     const [off, manual, regs, enableBit] = MODES[ctx.target];
@@ -356,14 +362,14 @@ export default {
     ctx.check("Off reads $FF", results[off].afterReset.d030 === "$FF" && results[off].afterReset.d031 === "$FF", JSON.stringify(results[off].afterReset), "ULT-028");
     ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps), ["ULT-028", "ULT-186"]);
     ctx.expect("Manual", `CPU Speed (${MANUAL_SPEED.trim()} MHz) applies; $D031 reads $FF; $D07A/$D07B no effect`);
-    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, "ULT-029");
+    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, ["ULT-029", "ULT-033"]);
     // Every step of the Manual run includes the writes to $D031, $D07A and $D07B: none changes the speed.
-    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-049", "ULT-186"]);
+    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-033", "ULT-049", "ULT-186"]);
     ctx.expect(regs, `after reset $D031 $00 and 1 MHz; $0F/$8F top speed ${top} MHz; $00 1 MHz; $D07B -> CPU Speed; $D07A -> 1 MHz, $D031 $00`);
     const r = results[regs].steps;
     ctx.check(`${regs} after reset`, results[regs].afterReset.d031 === "$00" && near(r.initial.ratio, 1), `${results[regs].afterReset.d031}, ${r.initial.mhz} MHz`, "ULT-030");
-    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`, ["ULT-030", "ULT-186"]);
-    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`, ["ULT-030", "ULT-186"]);
+    ctx.check(`${regs} $0F`, near(r["d031=$0F"].ratio, top), `${r["d031=$0F"].ratio}x`, ["ULT-030", "ULT-186", "GDEV-087", "GDEV-544"]);
+    ctx.check(`${regs} $8F`, near(r["d031=$8F"].ratio, top), `${r["d031=$8F"].ratio}x`, ["ULT-030", "ULT-186", "GDEV-087"]);
     ctx.check(`${regs} $00`, near(r["d031=$00"].ratio, 1), `${r["d031=$00"].mhz} MHz`, ["ULT-030", "ULT-186"]);
     ctx.check(`${regs} $D07B`, near(r["write d07b"].ratio, 8), `${r["write d07b"].mhz} MHz, $D031 ${r["write d07b"].d031}`, ["ULT-030", "ULT-049"]);
     ctx.check(`${regs} $D07A`, near(r["write d07a"].ratio, 1) && r["write d07a"].d031 === "$00", `${r["write d07a"].mhz} MHz, $D031 ${r["write d07a"].d031}`, ["ULT-030", "ULT-049"]);
@@ -403,19 +409,24 @@ export default {
     const early = decodeEarly(await ctx.readmem(0xc000, 0x80));
     ctx.observe("earlyWrite", early);
     ctx.check("a $D031 write as the first action of a started program: it reads $8F, the first loop still runs at 1 MHz, a later loop at the top speed", early.d031 === 0x8f && near(early.ratios[0], 1) && early.ratios.slice(1).some((x) => near(x, top)), JSON.stringify(early), "UPIC-019");
+    if (ctx.target === "u64") {
+      const turboItem = await readItem(ctx, U64_SETTINGS, "Turbo Control");
+      ctx.observe("turboControlValues", turboItem.values);
+      ctx.check("U64: Turbo Control lists Off, Manual, U64 Turbo Registers, TurboEnable Bit; the top CPU Speed entry is 48", JSON.stringify(turboItem.values) === JSON.stringify(MODES.u64) && parseInt(topEntry, 10) === 48, JSON.stringify({ turbo: turboItem.values, speed: speedItem?.values }), "GDEV-544");
+    }
     if (ctx.target === "c64u") {
       // UPIC-012: the item values of the device decide the mode label and the top CPU Speed entry; the registers mode with
       // that entry runs index 15 and a $D07B write at the top speed.
       const turboItem = await readItem(ctx, U64_SETTINGS, "Turbo Control");
       ctx.observe("turboControlValues", turboItem.values);
-      ctx.check("Turbo Control lists C64U Turbo Registers and not U64 Turbo Registers", turboItem.values?.includes("C64U Turbo Registers") && !turboItem.values.includes("U64 Turbo Registers"), JSON.stringify(turboItem.values), "UPIC-012");
-      ctx.check("the top CPU Speed entry is 64", parseInt(topEntry, 10) === 64, JSON.stringify(speedItem?.values), "UPIC-012");
+      ctx.check("Turbo Control lists C64U Turbo Registers and not U64 Turbo Registers", turboItem.values?.includes("C64U Turbo Registers") && !turboItem.values.includes("U64 Turbo Registers"), JSON.stringify(turboItem.values), ["UPIC-012", "GDEV-544"]);
+      ctx.check("the top CPU Speed entry is 64", parseInt(topEntry, 10) === 64, JSON.stringify(speedItem?.values), ["UPIC-012", "GDEV-544"]);
       const t = results[TOP_KEY]?.steps;
       ctx.check("registers mode with CPU Speed at its top entry: $D031 = $8F and a $D07B write run at 64 MHz", t && near(t["d031=$8F"].ratio, 64) && near(t["write d07b"].ratio, 64), JSON.stringify(t && { d8f: t["d031=$8F"], d07b: t["write d07b"] }), "UPIC-012");
       // UPIC-052: 63 CPU cycles per phi2 at 64 MHz (3,969 per PAL line); the loop count is exact to 0.01 percent, so 0.05 is a wide bound.
       ctx.check("index 15 runs 63 cycles per phi2", Math.abs(r["d031=$8F"].ratio - 63) < 0.05 && Math.abs(t["d031=$8F"].ratio - 63) < 0.05, `${r["d031=$8F"].ratio}, ${t["d031=$8F"].ratio}`, "UPIC-052");
       // UPIC-013: index 15 is 64 MHz and index 14 is 48 MHz (47 cycles per phi2); near() is 3 percent, far below the 34 percent between them.
-      ctx.check("index 15 runs at 64 MHz and index 14 at 48 MHz", near(r["d031=$8F"].ratio, 64) && near(r["d031=$8E"].ratio, 47) && !near(r["d031=$8E"].ratio, 64), JSON.stringify({ i15: r["d031=$8F"].ratio, i14: r["d031=$8E"].ratio }), "UPIC-013");
+      ctx.check("index 15 runs at 64 MHz and index 14 at 48 MHz", near(r["d031=$8F"].ratio, 64) && near(r["d031=$8E"].ratio, 47) && !near(r["d031=$8E"].ratio, 64), JSON.stringify({ i15: r["d031=$8F"].ratio, i14: r["d031=$8E"].ratio }), ["UPIC-013", "GDEV-087"]);
     } else ctx.notApplicable(["UPIC-012", "UPIC-013", "UPIC-052"], "stated for the C64 Ultimate; the U64 table is from the public source");
     ctx.check("Registers: writes to $D030 do not change speed",
       ["d031=$0F,d030=$00", "d031=$0F,d030=$01"].every((step) => near(r[step].ratio, r["d031=$0F"].ratio)),
@@ -434,7 +445,7 @@ export default {
       const other = results[`${regs}, Badline Timing ${otherBadline}`];
       if (other) {
         const byValue = { [badline]: results[regs], [otherBadline]: other };
-        ctx.check("C64U registers mode: a $D07B write loads $D031 = $05 (Badline Timing Enabled) or $85 (Disabled)", byValue.Enabled.steps["write d07b"].d031 === "$05" && byValue.Disabled.steps["write d07b"].d031 === "$85", `Enabled ${byValue.Enabled.steps["write d07b"].d031}, Disabled ${byValue.Disabled.steps["write d07b"].d031}`, "ULT-056");
+        ctx.check("C64U registers mode: a $D07B write loads $D031 = $05 (Badline Timing Enabled) or $85 (Disabled)", byValue.Enabled.steps["write d07b"].d031 === "$05" && byValue.Disabled.steps["write d07b"].d031 === "$85", `Enabled ${byValue.Enabled.steps["write d07b"].d031}, Disabled ${byValue.Disabled.steps["write d07b"].d031}`, ["ULT-056", "ULT-035"]);
         ctx.check("C64U registers mode: $D031 reads $00 after the reset with either Badline Timing value", byValue.Enabled.afterReset.d031 === "$00" && byValue.Disabled.afterReset.d031 === "$00", `Enabled ${byValue.Enabled.afterReset.d031}, Disabled ${byValue.Disabled.afterReset.d031}`, "ULT-056");
       }
     } else ctx.notApplicable(["ULT-056", "ULT-179"], "stated for the C64 Ultimate 1.2.1 only");
