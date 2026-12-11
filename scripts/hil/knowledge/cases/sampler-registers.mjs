@@ -264,7 +264,7 @@ export default {
     ctx.check('the sampler is present (voices run, status reads work)', bank.length === 7 && bank.every((b) => b.status === 1 << b.voice), JSON.stringify(bank), 'SMP-003');
 
     if (!audio) {
-      ctx.notApplicable(['SMP-001', 'SMP-016', 'SMP-018', 'SMP-022', 'SMP-024', 'SMP-056', 'SMP-057'], 'no UDP audio stream on the U2 family; the sample data is not observable here');
+      ctx.notApplicable(['SMP-001', 'SMP-016', 'SMP-018', 'SMP-022', 'SMP-024', 'SMP-056', 'SMP-057', 'SMP-059'], 'no UDP audio stream on the U2 family; the sample data is not observable here');
       return;
     }
 
