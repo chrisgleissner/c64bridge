@@ -19,7 +19,7 @@ const BAUD_CODES = { 38400: 0x1f, 9600: 0x1c, 2400: 0x18, 1200: 0x17 };
  * for example $0A to drop DTR and $0B to raise it. With `nmi` the program stays under SEI, takes the NMI through the KERNAL vector
  * $0318 and counts the NMIs that find status bit 7 at $C112, logging up to 16 status values at $C150.
  */
-export function termProgram({ base = 0xde00, control = 0x1f, dtr = true, nmi = false } = {}) {
+export function termProgram({ base = 0xde00, control = 0x1f, dtr = true, nmi = false, reuProbe = false } = {}) {
   const hex = (n) => `$${n.toString(16)}`;
   return `${BASIC_STUB}
 start: sei
@@ -35,6 +35,7 @@ ${wait("tp", 50)}
  sta $c121
  sta $c112
  sta $c113
+${reuProbe ? " lda #$aa\n sta $df04\n lda $df04\n sta $c140\n lda #$55\n sta $df05\n lda $df05\n sta $c141\n" : ""}
 ${nmi ? " lda #<nmih\n sta $0318\n lda #>nmih\n sta $0319\n" : ""}
  lda #$0d
  jsr txc
@@ -119,7 +120,7 @@ function localAddress(host) {
 }
 
 export default {
-  assertions: ["A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
+  assertions: ["A:NET-081", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
   targets: ["u64"],
   description: "ACIA modem command and data mode with the host as peer: ATI, ATA and S0 answer, welcome, busy and offline text, +++, NO CARRIER, baud code, NMI mapping",
   timeoutMs: 480000,
@@ -259,6 +260,25 @@ export default {
         /CONNECT 1200\r/.test(paced[1200].connectText.replace(/\|/g, "\r")) && /CONNECT 38400\r/.test(paced[38400].connectText.replace(/\|/g, "\r")) && paced[1200].arrivalMs !== null && paced[1200].arrivalMs >= min1200 * 0.9 && paced[1200].writeMs < 500 && paced[38400].arrivalMs !== null && paced[38400].arrivalMs < min1200 * 0.9, JSON.stringify(paced), "NET-089");
     } finally { for (const s of sockets) s.destroy(); }
     await ctx.sleep(500);
+
+    // NET-081: the DF00 and DF80 mappings with the REU enabled and the Ultimate Audio registers mapped.
+    try {
+      await ctx.configSet("C64 and Cartridge Settings", "RAM Expansion Unit", "Enabled");
+      await ctx.configSet("C64 and Cartridge Settings", "Map Ultimate Audio $DF20-DFFF", "Enabled");
+      const answers = {};
+      for (const [mapping, base] of [["DF00/IRQ", 0xdf00], ["DF80/IRQ", 0xdf80]]) {
+        await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", mapping);
+        await ctx.sleep(3000);
+        await start({ base, reuProbe: base === 0xdf00 });
+        await send("ATI\r");
+        await ctx.sleep(800);
+        const text = await rx();
+        answers[mapping] = { ati: /VERSION V1\.1/.test(text), reuReadback: base === 0xdf00 ? [...(await mem(0xc140, 2))] : null };
+      }
+      ctx.observe("overlap", answers);
+      ctx.check("with the REU enabled and the Ultimate Audio registers mapped, the ACIA answers ATI at $DF00 and at $DF80; with the mapping DF00 the REU address registers $DF04 and $DF05 read back what was written",
+        answers["DF00/IRQ"].ati && answers["DF80/IRQ"].ati && answers["DF00/IRQ"].reuReadback[0] === 0xaa && answers["DF00/IRQ"].reuReadback[1] === 0x55, JSON.stringify(answers), "NET-081");
+    } finally { for (const s of sockets) s.destroy(); }
 
     // NMI mapping with interrupts disabled.
     await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", "DE00/NMI");
