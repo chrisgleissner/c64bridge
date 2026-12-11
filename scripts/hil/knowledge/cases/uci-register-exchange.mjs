@@ -496,7 +496,7 @@ export default {
     const regs = await runLab(ctx, programC(), { artifact: "registers.bin" });
     ctx.observe("registers", [...regs.subarray(0, 0x16)].map((b) => hex(b)));
     add(evaluateRegisters(regs));
-    const dma = await runLab(ctx, programD(), { artifact: "freeze.bin" });
+    const dma = await runLab(ctx, programD(), { artifact: "freeze.bin", firstDelayMs: 85000, timeoutMs: 180000 });
     const fz = evaluateFreeze(dma);
     ctx.observe("freeze", fz.observed);
     add(fz.checks);
