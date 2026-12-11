@@ -203,7 +203,7 @@ export class Session {
 
 /**
  * Starts an emulator with the binary monitor and connects. `machine` is the binary (default x64sc). `warp` (default true)
- * starts in warp mode, which the sessions leave by setting the resource WarpMode to 0 when they measure time.
+ * starts in warp mode (the launcher passes -warp). VICE 3.10 has no WarpMode resource that a session could change, so a case that measures time passes `warp: false`.
  */
 export async function startSession({ binary = VICE_BINARY, extraArgs = [], warp = true, headless = false, drive = true } = {}) {
   const { startViceProcess } = await processModule();

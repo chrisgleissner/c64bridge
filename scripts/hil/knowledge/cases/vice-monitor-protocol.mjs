@@ -2,13 +2,14 @@
 // (framing, byte order, boolean fields, ID resolution, item sizes, frame-granular command handling, keyboard feed, condition
 // text, flag pseudo-registers, joyport, integer resource values, short bodies, CPU history). Each check drives x64sc (and, for
 // machine dependence, xplus4 and xcbm2) over the binary monitor with a raw client (../vice.mjs).
-// Nothing here uses a device. The CPU-history check on a build without the feature needs that build in
-// VICE_NO_HISTORY_BINARY (VICE 3.10 configured with --disable-cpuhistory); without it that check does not run and
-// MON-141 gets no verdict.
+// Nothing here uses a device. MON-141 is verdicted only by the CPU-history check on a build without the feature, which
+// needs that build in VICE_NO_HISTORY_BINARY (VICE 3.10 configured with --disable-cpuhistory, see the registry note of
+// MON-141); without it MON-141 stays "not-checked" in the ledger row and the run records "not run".
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { cpuHistoryChecks, joyportDriven, joyportIdle, KBD_SETTLE_JIFFIES, runUntilJiffies, screenText, stopsAtFrameStart } from "../viceLogic.mjs";
 import { Monitor, delay, frame, name, startPlain, startSession, freePort, text, u16, u32 } from "../vice.mjs";
 
 const BIN = (n) => `/usr/local/bin/${n}`;
@@ -168,8 +169,8 @@ export default {
           await m.call(0xa2, [...u16(1), ...u16(0)]);
         }
         ctx.observe("joyport", out);
-        chk("MON-110", "with joyport device 0 (none) or 1 (joystick) in the port, Joyport Set changes neither $DC00 nor $DC01", out[0].dc00 === out[1].dc00 && out[0].dc01 === out[1].dc01 && out[0].dc00 === 0xff && out[0].dc01 === 0xff, JSON.stringify(out));
-        chk("MON-110", "with device ID 37 in both ports, Joyport Set drives the lines of control port 1 ($DC01 bits 0-4) and control port 2 ($DC00 bits 0-4) to the value sent (1 and 2)", (out[37].dc01 & 0x1f) === 0x01 && (out[37].dc00 & 0x1f) === 0x02, JSON.stringify(out[37]));
+        chk("MON-110", "with joyport device 0 (none) or 1 (joystick) in the port, Joyport Set changes neither $DC00 nor $DC01", joyportIdle(out[0], out[1]), JSON.stringify(out));
+        chk("MON-110", "with device ID 37 in both ports, Joyport Set drives the lines of control port 1 ($DC01 bits 0-4) and control port 2 ($DC00 bits 0-4) to the value sent (1 and 2)", joyportDriven(out[37]).port1 === 0x01 && joyportDriven(out[37]).port2 === 0x02, JSON.stringify(out[37]));
         await s.setResource("JoyPort1Device", 9);
         await s.setResource("JoyPort2Device", 1);
       }
@@ -268,13 +269,13 @@ export default {
         await m.call(0xcc, [0x01]); // power cycle: the clock restarts
         const feedReset = await m.call(0x72, [3, 0x41, 0x42, 0x43]);
         const count = (await s.peek(0xc6, 1))[0], buf = hex(await s.peek(0x277, 10));
-        await s.waitReady();
-        // READY. is drawn before the queue is moved into the KERNAL buffer (at the next frame after the start-up cycles) and typed: wait for the text.
+        // The text is typed when the KERNAL has run its start-up cycles (kbdbuf.c:370-400): run to a stated jiffy count, then read the screen once.
         const abc = Buffer.from([1, 2, 3]);
-        let screen = await s.peek(0x0400, 1000);
-        for (let i = 0; i < 30 && !screen.includes(abc); i++) { await s.runFor(200); screen = await s.peek(0x0400, 1000); }
-        ctx.observe("kbdBeforeInit", { err: feedReset.err, count, buf });
-        chk("MON-028", "a feed right after a power cycle writes nothing into the KERNAL buffer (count 0, buffer empty) and the text is typed after the start-up (ABC on the screen)", feedReset.err === 0 && count === 0 && buf === "00000000000000000000" && screen.includes(Buffer.from([1, 2, 3])), JSON.stringify({ count, buf }));
+        const settle = await runUntilJiffies({ step: () => s.runFor(200), read: () => s.peek(0xa0, 3) });
+        const screen = await s.peek(0x0400, 1000);
+        const typedAbc = screen.includes(abc);
+        ctx.observe("kbdBeforeInit", { err: feedReset.err, count, buf, jiffies: settle.jiffies, settleTarget: KBD_SETTLE_JIFFIES, rounds: settle.rounds, ...(typedAbc ? {} : { screen: screenText(screen) }) });
+        chk("MON-028", `a feed right after a power cycle writes nothing into the KERNAL buffer (count 0, buffer empty) and the text is on the screen once the jiffy clock has reached ${KBD_SETTLE_JIFFIES} (3 s after the KERNAL start)`, feedReset.err === 0 && count === 0 && buf === "00000000000000000000" && settle.reached && typedAbc, JSON.stringify({ count, buf, settle }));
         // Typed only after the CPU runs: the editor runs at READY.; the text is not on the screen while the CPU is stopped.
         await s.call(0x81);
         await m.call(0x72, [3, 0x58, 0x59, 0x5a]);
@@ -414,30 +415,33 @@ loop: jsr $ffe4
         // The commands arrive at arbitrary points of a frame (the pauses differ and are not a multiple of the frame time). A
         // monitor that looked at its socket after every instruction would stop the CPU at any of the 312 raster lines; one that
         // looks once per frame stops it at the same place of every frame.
-        chk("MON-015", "60 commands sent while the machine runs at 1x at different times all stop the CPU on the same raster line (line 0, within the first cycles of the line: the end of an instruction after the frame boundary)", lines.length === 1 && lines[0] === 0 && maxCycle <= 8, JSON.stringify({ lines, maxCycle }));
+        chk("MON-015", "60 commands sent while the machine runs at 1x at different times all stop the CPU on the same raster line (line 0, within the first 8 cycles: the longest 6510 instruction is 7 cycles, so the stop is the end of the instruction that was running at the frame boundary)", stopsAtFrameStart(stops), JSON.stringify({ lines, maxCycle }));
       } finally { await r.close(); }
     }
 
     // ---------------------------------------------------------------- MON-141: CPU history in this build, and in a build without the feature
     {
       const h = await startSession();
+      let withHistory;
       try {
         const r = await h.call(0x86, [0, ...u32(1)]);
-        ctx.observe("cpuHistoryBuild", { type: r.type, err: r.err, length: r.body.length });
-        chk("MON-141", "the x64sc build used here (CPU history support) answers CPU History Get for one item with a CPU History response, not with 0x8f", r.type === 0x86 && r.err === 0, `type ${r.type.toString(16)} err ${r.err.toString(16)}`);
+        withHistory = { type: r.type, err: r.err };
+        ctx.observe("cpuHistoryBuild", { ...withHistory, length: r.body.length });
       } finally { await h.close(); }
-      const noHistory = process.env.VICE_NO_HISTORY_BINARY;
-      if (noHistory && fs.existsSync(noHistory)) {
-        const n = await startSession({ binary: noHistory, headless: true });
+      let noHistory = null;
+      const noHistoryBinary = process.env.VICE_NO_HISTORY_BINARY;
+      if (noHistoryBinary && fs.existsSync(noHistoryBinary)) {
+        const n = await startSession({ binary: noHistoryBinary, headless: true });
         try {
           const first = await n.call(0x86, [0, ...u32(1)]);
           const second = await n.call(0x86, [0, ...u32(0)]);
           const shortBody = await n.call(0x86, [0, 0, 0, 0]);
           const ping = await n.call(0x81);
-          ctx.observe("cpuHistoryNoFeature", { binary: path.basename(noHistory), sha256: createHash("sha256").update(fs.readFileSync(noHistory)).digest("hex"), first: first.err, second: second.err, shortBody: shortBody.err, ping: ping.err });
-          chk("MON-141", "a VICE 3.10 built without CPU history support answers every CPU History command with 0x8f (valid body, count 0, short body), and other commands work", first.err === 0x8f && second.err === 0x8f && shortBody.err === 0x8f && ping.err === 0, JSON.stringify({ first: first.err, second: second.err, shortBody: shortBody.err }));
+          noHistory = { first: first.err, second: second.err, shortBody: shortBody.err, ping: ping.err };
+          ctx.observe("cpuHistoryNoFeature", { binary: path.basename(noHistoryBinary), sha256: createHash("sha256").update(fs.readFileSync(noHistoryBinary)).digest("hex"), ...noHistory });
         } finally { await n.close(); }
-      } else ctx.observe("cpuHistoryNoFeature", "VICE_NO_HISTORY_BINARY not set: not run");
+      } else ctx.observe("cpuHistoryNoFeature", "VICE_NO_HISTORY_BINARY not set: not run, MON-141 not checked");
+      for (const c of cpuHistoryChecks({ withHistory, noHistory })) ctx.check(c.key, c.ok, c.detail, c.ids);
     }
   },
 };

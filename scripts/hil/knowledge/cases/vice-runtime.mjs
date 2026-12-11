@@ -6,8 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { delay, runVice, startSession } from "../vice.mjs";
+import { PAL_HZ, WAV_TOLERANCE_S, highestRasterLine, parseWav, wavHeaderOnly, wavNear, wavWellFormed } from "../viceLogic.mjs";
 
-const PAL_HZ = 985248; // CPU cycles per second of a PAL C64
 
 // Highest raster line over 33 frames: $C202 holds the highest low byte among the lines 256 and above, $C203 is 1 when there were any.
 const RASTER = `* = $c000
@@ -37,15 +37,7 @@ next: inx
 done: jmp done
 `;
 
-/** Fields of a RIFF/WAVE file as written by VICE, or an error text. */
-function wav(file) {
-  if (!fs.existsSync(file)) return { error: "missing" };
-  const b = fs.readFileSync(file);
-  if (b.length < 44) return { error: `${b.length} bytes` };
-  const info = { size: b.length, riff: b.toString("latin1", 0, 4), wave: b.toString("latin1", 8, 12), riffSize: b.readUInt32LE(4), channels: b.readUInt16LE(22), rate: b.readUInt32LE(24), bits: b.readUInt16LE(34), data: b.toString("latin1", 36, 40), dataSize: b.readUInt32LE(40) };
-  info.seconds = info.dataSize / (info.rate * info.channels * (info.bits / 8));
-  return info;
-}
+const wav = (file) => parseWav(fs.existsSync(file) ? fs.readFileSync(file) : null);
 
 export default {
   assertions: ["A:SWV-036", "A:SWV-274", "A:TCH-032"],
@@ -57,8 +49,7 @@ export default {
     const section = async (label, fn) => { try { await fn(); } catch (e) { ctx.check(`${label}: ran to the end`, false, String(e?.message ?? e)); } };
     const CYCLES = 5_000_000;
     const expected = CYCLES / PAL_HZ;
-    const wellFormed = (w) => !w.error && w.riff === "RIFF" && w.wave === "WAVE" && w.data === "data" && w.riffSize === w.size - 8 && w.dataSize === w.size - 44;
-    const closeTo = (w, seconds = expected) => !w.error && w.riff === "RIFF" && w.wave === "WAVE" && w.data === "data" && w.riffSize === w.size - 8 && w.dataSize === w.size - 44 && Math.abs(w.seconds - seconds) <= seconds * 0.03;
+    const closeTo = (w, seconds = expected) => wavNear(w, seconds);
 
     await section("recording", async () => {
       // 10 POKE54296,15:POKE54276,65 sets the SID volume to 15 and gates voice 1 on. -autostart turns warp mode on while the program loads.
@@ -81,9 +72,9 @@ export default {
         const dumpHasProgram = dump.some((l) => l.split(" ")[1] === "24" && l.split(" ")[2] === "15") && dump.some((l) => l.split(" ")[1] === "4" && l.split(" ")[2] === "65");
         const defaultDump = path.join(d.dir, "vicesnd.sid");
         ctx.observe("recording", { a: wa, b: wb, c: wc, dumpLines: dump.length, dumpHead: dump.slice(0, 3), dumpHasProgram, defaultDump: fs.existsSync(defaultDump), exit: [a.code, b.code, c.code, d.code], expectedSeconds: expected });
-        chk("SWV-036", `-sounddev wav -soundarg a.wav -limitcycles ${CYCLES} writes a complete RIFF/WAVE file (RIFF and data sizes match the file size) of ${expected.toFixed(2)} s (3%) of audio`, closeTo(wa), JSON.stringify(wa));
-        chk("SWV-036", "-sounddev dump -soundarg b.dump -soundrecdev wav -soundrecarg b.wav writes a complete WAVE file of more than 1 s (the -autostart run: warp mode is on while the program loads, so the file is shorter than the run) and a dump of lines \"<cycles> <register> <value>\" that holds the program's SID writes ($D418 = 15, $D404 = 65)", wellFormed(wb) && wb.seconds > 1 && dumpOk && dumpHasProgram, JSON.stringify({ wb, dump: dump.length, dumpOk, dumpHasProgram }));
-        chk("SWV-036", "-soundrecdev wav with -sounddev dummy (the server's default) leaves a WAVE file with a header and no audio (data size 0, 44 bytes)", !wc.error && wc.size === 44 && wc.dataSize === 0, JSON.stringify(wc));
+        chk("SWV-036", `-sounddev wav -soundarg a.wav -limitcycles ${CYCLES} writes a complete RIFF/WAVE file (RIFF and data sizes match the file size) of ${expected.toFixed(2)} s of audio (within ${(WAV_TOLERANCE_S * 1000).toFixed(0)} ms: the 32 ms sound buffer and one 19.95 ms frame)`, closeTo(wa), JSON.stringify(wa));
+        chk("SWV-036", "-sounddev dump -soundarg b.dump -soundrecdev wav -soundrecarg b.wav writes a complete WAVE file of more than 1 s (the -autostart run: warp mode is on while the program loads, so the file is shorter than the run) and a dump of lines \"<cycles> <register> <value>\" that holds the program's SID writes ($D418 = 15, $D404 = 65)", wavWellFormed(wb) && wb.seconds > 1 && dumpOk && dumpHasProgram, JSON.stringify({ wb, dump: dump.length, dumpOk, dumpHasProgram }));
+        chk("SWV-036", "-soundrecdev wav with -sounddev dummy (the server's default) leaves a WAVE file with a header and no audio (data size 0, 44 bytes)", wavHeaderOnly(wc), JSON.stringify(wc));
         chk("SWV-036", "-sounddev dump without -soundarg writes vicesnd.sid in the working directory", fs.existsSync(defaultDump) && fs.statSync(defaultDump).size > 0, String(fs.existsSync(defaultDump)));
       } finally { a.cleanup(); b.cleanup(); c.cleanup(); d.cleanup(); }
       // The same through the server's launcher (src/vice/process.ts): -sounddev dummy first, the arguments after it; warp mode on unless stated.
@@ -105,10 +96,10 @@ export default {
           got[key] = wav(path.join(dir, `${key}.wav`));
         }
         ctx.observe("recordingThroughLauncher", got);
-        chk("SWV-036", "started like the server starts it (-sounddev dummy before the other arguments), -soundrecdev wav alone records no audio (44 bytes)", !got.dummyRec.error && got.dummyRec.size === 44, JSON.stringify(got.dummyRec));
+        chk("SWV-036", "started like the server starts it (-sounddev dummy before the other arguments), -soundrecdev wav alone records no audio (44 bytes)", wavHeaderOnly(got.dummyRec), JSON.stringify(got.dummyRec));
         chk("SWV-036", "with -sounddev dump added, -soundrecdev wav records the full audio of the run when warp mode is off", closeTo(got.dumpRec), JSON.stringify(got.dumpRec));
         chk("SWV-036", "-sounddev wav -soundarg records the full audio of the run when warp mode is off", closeTo(got.wavPlay), JSON.stringify(got.wavPlay));
-        chk("SWV-036", "with warp mode on (-warp), neither recording variant records any audio: the files hold only the 44-byte header (VICE does not write samples while warp mode is on, src/sound.c:1572)", [got.dumpRecWarp, got.wavPlayWarp].every((w) => !w.error && w.size === 44 && w.dataSize === 0), JSON.stringify({ dumpRecWarp: got.dumpRecWarp, wavPlayWarp: got.wavPlayWarp }));
+        chk("SWV-036", "with warp mode on (-warp), neither recording variant records any audio: the files hold only the 44-byte header (VICE writes no samples while warp mode is on, src/sound.c:1573, and with the resource SoundWarpMode 0 not at all, src/sound.c:1390)", [got.dumpRecWarp, got.wavPlayWarp].every(wavHeaderOnly), JSON.stringify({ dumpRecWarp: got.dumpRecWarp, wavPlayWarp: got.wavPlayWarp }));
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
 
@@ -135,7 +126,7 @@ export default {
           await s.waitReady();
           const { prg: raster } = await ctx.assemble(RASTER);
           const r = await s.runProgram(raster, { entry: 0xc000, at: 0xc200, length: 0x10, timeoutMs: 60000 });
-          lines[std] = r[3] === 1 ? 256 + r[2] : r[2];
+          lines[std] = highestRasterLine(r);
         } finally { await s.close(); }
       }
       ctx.observe("highestRasterLine", lines);
@@ -147,7 +138,7 @@ export default {
       const start = await runVice(["-sounddev", "dummy", "-warp", "-limitcycles", "1000"]);
       try {
         ctx.observe("warp", { c64Seconds, normalWallMs: slow.ms, warpWallMs: fast.ms, startOnlyMs: start.ms });
-        chk("TCH-032", `5,000,000 cycles (${c64Seconds.toFixed(2)} s of C64 time) take at least that long without -warp and, after the start-up time (a 1000-cycle run), less than half of it with -warp`, slow.ms / 1000 >= c64Seconds && (fast.ms - start.ms) / 1000 < c64Seconds / 2, JSON.stringify({ slow: slow.ms, fast: fast.ms, start: start.ms }));
+        chk("TCH-032", `5,000,000 cycles (${c64Seconds.toFixed(2)} s of C64 time) take at least that long without -warp and, after the start-up time (a 1000-cycle run), less than half of it with -warp (a coarse check: unthrottled VICE runs several times faster than real time, so only a factor of 2 is asked)`, slow.ms / 1000 >= c64Seconds && (fast.ms - start.ms) / 1000 < c64Seconds / 2, JSON.stringify({ slow: slow.ms, fast: fast.ms, start: start.ms }));
       } finally { slow.cleanup(); fast.cleanup(); start.cleanup(); }
     });
   },
