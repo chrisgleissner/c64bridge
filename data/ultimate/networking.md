@@ -196,7 +196,7 @@ Scope: U64 unless noted.
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11): nothing was lost or reordered, but the peer's counter changed in only 15 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s), as Nagle's algorithm with delayed ACKs would give (`TCP_NODELAY` is not set; untested). <!-- A:NET-110 -->
+Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11): nothing was lost or reordered, but the peer's counter changed in 15 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s), as Nagle's algorithm with delayed ACKs would give (no `TCP_NODELAY`; untested). <!-- A:NET-110 -->
 
 1. Fix a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, input, state, and a sequence byte the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection); the peer needs `Ultimate DMA Service` enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
