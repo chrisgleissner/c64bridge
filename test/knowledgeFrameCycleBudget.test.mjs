@@ -29,9 +29,9 @@ test("the programs assemble", async () => {
 
 test("budgetFailures compares the sprite figures with the document and requires the whole frame without a screen", async () => {
   const { budgetFailures } = await import("../scripts/hil/knowledge/cases/frame-cycle-budget.mjs");
-  const ok = { off: 19656, text: 18589, sprites: 17783, spread: 17527 };
+  const ok = { off: 19656, text: 18589, sprites: 17783, spread: 17447 };
   assert.deepEqual(budgetFailures("PAL", 19656, ok), []);
-  assert.equal(budgetFailures("PAL", 19656, { ...ok, sprites: 17783 }).length, 1);
+  assert.equal(budgetFailures("PAL", 19656, { ...ok, sprites: 17795 }).length, 1);
   assert.equal(budgetFailures("PAL", 19656, { ...ok, spread: 17500 }).length, 1);
   assert.equal(budgetFailures("PAL", 19656, { ...ok, off: 19600 }).length, 1);
 });

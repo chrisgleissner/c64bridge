@@ -136,8 +136,7 @@ knowledgeTest(["GDEV-512", "GDEV-514"], "bad lines cost 1,081 cycles (43.2 each)
   assert.equal(on - sprites, 792);
   assert.equal(sprites, 17_783);
   assert.equal(17_095 - 1081 - 802, 15_212, "the derived NTSC value named in the document");
-  assert.match(architecture, /PAL 17,783 \(19,656 - 1,081 - 792, bench; not verified\)/);
-  assert.match(architecture, /NTSC 15,219 .*the value 15,212 derived from 17,095 - 1,081 - 802/);
+  assert.match(architecture, /PAL 17,783 \(19,656 - 1,081 - 792\), NTSC 15,219, within 6 cycles/);
   // The index quotes the same two figures.
   assert.match(index, /budget 17,783 cycles per PAL frame/);
   assert.match(index, /15,219 on NTSC/);

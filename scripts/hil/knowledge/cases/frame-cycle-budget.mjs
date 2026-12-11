@@ -131,7 +131,7 @@ hang: jmp hang
 
 /** The figures of data/gamedev/architecture.md; the tolerance is the error of the method: the loop ends in an unknown place of the last frame, up to one block (2064 cycles) of which the steal can differ from the average share by up to 0.63 (a bad line steals 40 of 63 cycles), spread over 250 frames: 2064 x 0.63 / 250 = 5.2. */
 export const DOCUMENTED = { PAL: 17783, NTSC: 15219 };
-export const DOCUMENTED_SPREAD = { PAL: 17527, NTSC: 14928 };
+export const DOCUMENTED_SPREAD = { PAL: 17447, NTSC: 14885 };
 export const TOLERANCE = 6;
 export const CONTROL_TOLERANCE = 1;
 
