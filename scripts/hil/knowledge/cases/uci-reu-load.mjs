@@ -6,7 +6,7 @@
 // with 16 MB, LOAD_REU wrote beyond the configured size.
 import { randomBytes } from "node:crypto";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
-import { SCRATCH_DIR, makeScratch, removeScratch } from "../ftp.mjs";
+import { SCRATCH_DIR, ftpGet, makeScratch, removeScratch } from "../ftp.mjs";
 import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
 
 // REU DMA between C64 `c64` and REU `reu` (24 bit), 16 bytes; cmd $90 stash, $91 fetch.
@@ -41,7 +41,7 @@ hang: jmp hang
 
 export default {
   // UCI-126 (address bits and truncation above 16 MB) is not exercised by this transfer, so it is not listed.
-  assertions: ["A:UCI-127", "A:UCI-095"],
+  assertions: ["A:UCI-127", "A:UCI-095", "A:UCI-096", "A:UCI-003"],
   // u2: the U2's REU and command interface in the C64U's cartridge port.
   targets: ["u64", "c64u", "u2"],
   description: "DOS LOAD_REU to $080000 with REU Size 512 KB: where the 16 bytes land (C64 view under 512 KB and 16 MB)",
@@ -82,10 +82,20 @@ export default {
       const verdict = res.reuSize512_at000000 === res.data ? "wraps to the configured size" : res.reuSize16M_at080000 === res.data ? "written at $080000 of a 16 MB REU (beyond the configured 512 KB)" : "data not found";
       ctx.observe("verdict", verdict);
       ctx.expect("reu", "UCI-127: LOAD_REU addresses a 16 MB REU whatever REU Size says");
-      ctx.check("LOAD_REU status text", /\$000010 BYTES LOADED TO REU \$080000/.test(replies[4]), replies[4], "UCI-095");
+      ctx.check("LOAD_REU status text", /\$000010 BYTES LOADED TO REU \$080000/.test(replies[4]), replies[4], ["UCI-095", "UCI-003"]);
       ctx.check("LOAD_REU to $080000 lands at $080000 of a 16 MB REU although REU Size is 512 KB", res.reuSize16M_at080000 === res.data && res.reuSize512_at000000 !== res.data, verdict, "UCI-127");
+      // SAVE_REU: the 16 bytes at REU $080000 (still there with REU Size 16 MB) go to a new file through the open file.
+      const file2 = [...ascii(`/Temp/${SCRATCH_DIR}/reu2.bin`), 0];
+      const save = [["create", [0x01, 0x02, 0x06, ...file2]], ["SAVE_REU $080000 16", [0x01, 0x22, 0x00, 0x00, 0x08, 0x00, 0x10, 0x00, 0x00, 0x00]], ["close", [0x01, 0x03]]];
+      await ctx.runPrg(uciProgram(save.map((c) => c[1]), { stub: BASIC_STUB }));
+      await ctx.waitByte(0xcfff, (v) => v === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
+      const sm = await ctx.readmem(0xc000, save.length * 128);
+      const sv = parseSlot(sm.subarray(128, 256));
+      const saved = ftpGet(host, `/Temp/${SCRATCH_DIR}/reu2.bin`);
+      ctx.observe("saveReu", { status: sv.status, resp: sv.resp.trim(), respCount: sv.respCount, statCount: sv.statTotal, saved: saved && Buffer.from(saved).toString("hex") });
+      ctx.check("SAVE_REU writes REU $080000 length 16 to the open file (the 16 bytes loaded before) and answers `$000010 BYTES SAVED FROM REU $080000` in 36 bytes", /\$000010 BYTES SAVED FROM REU \$080000/.test(`${sv.status} ${sv.resp}`) && (sv.respCount === 36 || sv.statTotal === 36) && saved && Buffer.from(saved).toString("hex") === Buffer.from(data).toString("hex"), JSON.stringify({ status: sv.status, resp: sv.resp, respCount: sv.respCount, statCount: sv.statTotal }), "UCI-096");
     } finally {
-      const left = removeScratch(host, "/Temp", ["reu.bin"], leftover || []);
+      const left = removeScratch(host, "/Temp", ["reu.bin", "reu2.bin"], leftover || []);
       ctx.check("cleanup", left.length === 0, `left in the scratch folder: ${left.join(", ")}`);
     }
   },
