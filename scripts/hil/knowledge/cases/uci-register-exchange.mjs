@@ -515,6 +515,8 @@ export default {
       // First poll after 85 s: the program sends four OPEN_TCP to 192.0.2.1, each ending at the lwIP connect timeout
         // (18.0 to 18.3 s measured, UCI-155 on the U64, three runs), so at most 4 x 18.3 s = 73.2 s, plus the 50-frame start
         // wait (1 s) and the program start (about 2 s): 76.2 s. 85 s leaves 8.8 s (12 %).
+        // Only the U64 timeouts were measured (3 runs); the connect timeout is the same lwIP code on the other builds that have public
+        // source, and the C64U 1.2.1 and U2+L runs ended inside the 85 s (observed, not a bound).
         // No REST read happens before it, because a read while the bus is frozen times out on the U2.
         const dma = await runLab(ctx, programD(), { artifact: "freeze.bin", firstDelayMs: 85000, timeoutMs: 180000 });
       const fz = evaluateFreeze(dma);

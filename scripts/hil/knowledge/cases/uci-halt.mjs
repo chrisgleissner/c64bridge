@@ -9,7 +9,11 @@ import { ftpGet, ftpList, ftpQuote } from "../ftp.mjs";
 export const FILE = "/Temp/kc-halt.bin";
 /** BCD seconds and tenths bytes to tenths of a second. */
 export const tenths = (sec, ten) => ((sec >> 4) * 10 + (sec & 15)) * 10 + (ten & 15);
-/** Fewer than 95 % of the reference cycles per TOD tenth: more than 5 % lost, 2.5 times the 2 % TOD resolution of a 5 s span. */
+/**
+ * A halt is reported when more than 5 % of the reference interrupts are lost. The 5 s spans resolve a lost tenth of a second at 2 %;
+ * 5 % is a chosen limit above that resolution, not derived from the source. A result below it says the machine was stopped for
+ * less than 5 % of the time, not that it was never stopped. Both devices lost about 1 % with no established cause.
+ */
 export const LOSS = 0.05;
 /** Fewest U64_SAVEMEM commands the loop must have run: fewer would average the loss over too few command starts (a 5 s loop of 64 KB saves runs many more). */
 export const MIN_COMMANDS = 3;
