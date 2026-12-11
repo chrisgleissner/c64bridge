@@ -139,6 +139,8 @@ export default {
       cleanup.dir = uploadDir;
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
       cleanup.initial = new Set(names());
+      // Diagnostic: which folder holds the uploads and how many names it listed before the first POST (an empty listing makes every upload check fail).
+      ctx.observe("uploadFolder", { uploadDir, listed: cleanup.initial.size });
       const created = [];
       // `seed`: "full" writes <name>.cfg, "derived" writes <name without its last character>.cfg, "both" writes both.
       const post = async (key, path, body, seed) => {
