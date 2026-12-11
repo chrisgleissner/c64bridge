@@ -269,7 +269,10 @@ export default {
         const feedReset = await m.call(0x72, [3, 0x41, 0x42, 0x43]);
         const count = (await s.peek(0xc6, 1))[0], buf = hex(await s.peek(0x277, 10));
         await s.waitReady();
-        const screen = await s.peek(0x0400, 1000);
+        // READY. is drawn before the queue is moved into the KERNAL buffer (at the next frame after the start-up cycles) and typed: wait for the text.
+        const abc = Buffer.from([1, 2, 3]);
+        let screen = await s.peek(0x0400, 1000);
+        for (let i = 0; i < 30 && !screen.includes(abc); i++) { await s.runFor(200); screen = await s.peek(0x0400, 1000); }
         ctx.observe("kbdBeforeInit", { err: feedReset.err, count, buf });
         chk("MON-028", "a feed right after a power cycle writes nothing into the KERNAL buffer (count 0, buffer empty) and the text is typed after the start-up (ABC on the screen)", feedReset.err === 0 && count === 0 && buf === "00000000000000000000" && screen.includes(Buffer.from([1, 2, 3])), JSON.stringify({ count, buf }));
         // Typed only after the CPU runs: the editor runs at READY.; the text is not on the screen while the CPU is stopped.
