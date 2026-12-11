@@ -58,10 +58,10 @@ export default {
     const peerChanged = [];
     const peerSet = async (cat, item, value) => { peerChanged.push({ cat, item, value: await peer.configGet(cat, item) }); await peer.configPut(cat, item, value); };
     const peerBefore = await peer.snapshot();
-    const term = (dev, run) => ({
+    const term = (dev, run, name) => ({
       async start(opts) {
         await dev.writemem(0xc123, [0]); // a flag left by the previous program would let the case send before the new program cleared its buffers
-        await run(termProgram(opts));
+        try { await run(termProgram(opts)); } catch (e) { throw new Error(`starting the terminal program on the ${name}: ${e?.message ?? e}`); }
         const end = Date.now() + 30000;
         await ctx.sleep(2500);
         while (Date.now() < end && (await dev.readmem(0xc123, 1))[0] !== 0xa5) await ctx.sleep(500);
@@ -79,8 +79,8 @@ export default {
       async rx() { const n = (await dev.readmem(0xc121, 1))[0]; return n ? rxText(await dev.readmem(0xc200, n)) : ""; },
       clear: () => dev.writemem(0xc121, [0]),
     });
-    const L = term(ctx, (src) => ctx.runPrg(src));
-    const D = term(peer, async (src) => peer.runPrg((await assemble(src)).prg));
+    const L = term(ctx, (src) => ctx.runPrg(src), ctx.target);
+    const D = term(peer, async (src) => peer.runPrg((await assemble(src)).prg), other);
     const until = async (pred, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await pred()) return true; await ctx.sleep(200); } return false; };
     const healthy = async (phase) => {
       const ok = (await answersWithin(() => ctx.rest("GET", "/v1/info"))) && (await answersWithin(() => peer.rest("GET", "/v1/info")));
