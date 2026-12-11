@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { parseTsv } from "../../knowledge.mjs";
-import { checkU2Rig, diffSnapshots, enterU2Rig, leaveU2Rig, preflightU2Rig, rigAdapter } from "../u2rig.mjs";
+import { checkU2Rig, diffSnapshots, enterU2Rig, leaveU2Rig, preflightU2Rig, restoreSnapshot, rigAdapter } from "../u2rig.mjs";
 import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
 import { computeVerdicts, idsWithoutCheck, settleVerdicts } from "./verdicts.mjs";
 
@@ -338,7 +338,15 @@ export async function runTarget(target, cases, args, deps = {}) {
         const after = await be.snapshot();
         fs.writeFileSync(path.join(outDir, "config-after.json"), JSON.stringify(after, null, 2));
         d = diffSnapshots(before, after);
-        if (d.length) { failed++; console.error(`CONFIGURATION DIFFERS AFTER THE RUN:\n  ${d.join("\n  ")}`); }
+        if (d.length) {
+          failed++;
+          console.error(`CONFIGURATION DIFFERS AFTER THE RUN:\n  ${d.join("\n  ")}`);
+          // Leave the shared device as it was found: the rows keep configDiffers (uncitable), but the next run must not
+          // take the changed state as its baseline.
+          const back = await restoreSnapshot(be, before, after);
+          const left = diffSnapshots(before, await be.snapshot());
+          console.error(`runner wrote back ${back.restored.length} item(s)${back.failed.length ? `; not restored: ${back.failed.join("; ")}` : ""}; ${left.length ? `still differing: ${left.join("; ")}` : "configuration now equals the snapshot"}`);
+        }
         else console.log("configuration restored (snapshot diff empty)");
       }
     } catch (e) { d = [`snapshot after the run failed: ${e}`]; failed++; console.error(d[0]); }

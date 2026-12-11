@@ -2,6 +2,7 @@
 /*
  * VICE Binary Monitor smoke test (TypeScript)
  */
+import fs from "node:fs";
 import net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 import { ViceClient } from "../../src/vice/viceClient.js";
@@ -70,9 +71,12 @@ function buildViceArgs(port: number): string[] {
   return args;
 }
 
-async function waitForPort(port: number, timeoutMs = 4000): Promise<void> {
+async function waitForPort(port: number, child: ChildProcess, timeoutMs = 4000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`VICE exited (code=${child.exitCode}, signal=${child.signalCode}) before its monitor port ${port} opened`);
+    }
     try {
       await new Promise<void>((resolve, reject) => {
         const s = net.connect({ host: "127.0.0.1", port }, () => { s.end(); resolve(); });
@@ -84,6 +88,45 @@ async function waitForPort(port: number, timeoutMs = 4000): Promise<void> {
     await new Promise(r => setTimeout(r, 50));
   }
   throw new Error(`Timeout waiting for port ${port}`);
+}
+
+/** Resolves true when nothing accepts connections on the port. */
+async function isPortFree(port: number): Promise<boolean> {
+  return await new Promise<boolean>((resolve) => {
+    const probe = net.connect({ host: "127.0.0.1", port });
+    probe.setTimeout(500, () => probe.destroy(new Error("timeout")));
+    probe.once("connect", () => { probe.destroy(); resolve(false); });
+    probe.once("error", () => resolve(true));
+  });
+}
+
+/**
+ * True when the listening socket on `port` belongs to `pid` (Linux /proc);
+ * undefined when this cannot be determined on the platform.
+ */
+function listenerBelongsToPid(pid: number, port: number): boolean | undefined {
+  try {
+    const hexPort = port.toString(16).toUpperCase().padStart(4, "0");
+    const inodes = new Set<string>();
+    for (const file of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+      if (!fs.existsSync(file)) continue;
+      for (const line of fs.readFileSync(file, "utf8").split("\n").slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        // cols[1] = local address, cols[3] = state (0A = LISTEN), cols[9] = inode
+        if (cols.length > 9 && cols[3] === "0A" && cols[1]?.endsWith(`:${hexPort}`)) inodes.add(cols[9]);
+      }
+    }
+    if (inodes.size === 0) return false;
+    for (const fd of fs.readdirSync(`/proc/${pid}/fd`)) {
+      let target: string;
+      try { target = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { continue; }
+      const m = /^socket:\[(\d+)\]$/.exec(target);
+      if (m && inodes.has(m[1])) return true;
+    }
+    return false;
+  } catch {
+    return undefined;
+  }
 }
 
 async function reserveLoopbackPort(): Promise<number> {
@@ -172,20 +215,37 @@ async function main() {
       port = mock.port;
       log(`[+] Using VICE mock server on port ${port}`);
     } else {
-      if (!HAS_EXPLICIT_PORT) {
-        port = await reserveLoopbackPort();
-      }
-      const args = buildViceArgs(port);
-      log(`Launching VICE binary: ${VICE_BIN} ${args.join(" ")}`);
-      const t1 = nowNs();
-      vice = spawn(VICE_BIN, args, { stdio: ["ignore", "pipe", "pipe"] });
-      forwardChildStreamOutput(vice, "vice");
-      logT(timings, "spawn_vice", t1);
+      // The reserved port is released before VICE binds it, so another process can take it in between.
+      // Check right before each spawn, require the VICE child to own the listener, and pick a new
+      // port when the chosen one was taken. An explicitly configured port is never replaced.
+      const maxAttempts = HAS_EXPLICIT_PORT ? 1 : 5;
+      for (let attempt = 1; ; attempt++) {
+        port = HAS_EXPLICIT_PORT ? CONFIGURED_PORT : await reserveLoopbackPort();
+        try {
+          if (!(await isPortFree(port))) {
+            throw new Error(`port ${port} is already in use by another process`);
+          }
+          const args = buildViceArgs(port);
+          log(`Launching VICE binary: ${VICE_BIN} ${args.join(" ")}`);
+          const t1 = nowNs();
+          vice = spawn(VICE_BIN, args, { stdio: ["ignore", "pipe", "pipe"] });
+          forwardChildStreamOutput(vice, "vice");
+          logT(timings, "spawn_vice", t1);
 
-      log(`Waiting for BM port ${port}...`);
-      const t2 = nowNs();
-      await waitForPort(port, 4000);
-      logT(timings, "wait_port", t2);
+          log(`Waiting for BM port ${port}...`);
+          const t2 = nowNs();
+          await waitForPort(port, vice, 4000);
+          logT(timings, "wait_port", t2);
+          if (listenerBelongsToPid(vice.pid!, port) === false) {
+            throw new Error(`port ${port} is open but not owned by the VICE process ${vice.pid}`);
+          }
+          break;
+        } catch (err) {
+          if (vice) { try { vice.kill("SIGTERM"); } catch {} vice = null; }
+          if (attempt >= maxAttempts) throw err;
+          log(`Port ${port} unusable (${(err as Error).message}); retrying with a new port (attempt ${attempt + 1}/${maxAttempts})`);
+        }
+      }
     }
 
     bm = new ViceClient();
