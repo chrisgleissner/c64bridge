@@ -3,14 +3,16 @@
 //   MSID-026  Pan is per UltiSID: with Pan UltiSID 1 = Left 5 and Pan UltiSID 2 = Right 5 every part of UltiSID 1 is hard left
 //             and every part of UltiSID 2 hard right in the audio stream; the mixer has no per-part pan item.
 //   MSID-049  ENV3 traces of three ADSR settings (attack, decay, release) read by the 6510 from a part window equal those of
-//             the unsplit UltiSID within a tolerance taken from two runs of the unsplit window; the stream level of a
-//             filtered sawtooth at two cutoffs equals that of the unsplit UltiSID within 3 %.
+//             the unsplit UltiSID within a tolerance taken from six runs of the unsplit windows; the stream level of a
+//             filtered sawtooth over four cutoffs equals, for all 8 parts, that of its unsplit UltiSID within max(2 %, 3 x repeat).
+//             The ADSR start delay is not compared (it varies from run to run on one chip).
 //   SID-062b  The filter curve (7 values) and the combined-waveform table (2 values) change the stream level of the same
 //             register writes by more than the spread of repeated runs of one setting.
 //   MSID-028  A $D418 volume toggle at about 1 kHz reaches the stream; the mixer items Vol/Pan Sampler L/R exist.
 // Sockets are silent (Vol Socket OFF) and do not take part. Settings are restored by the runner.
 import { BASIC_STUB, HOSTS } from '../device.mjs';
-import { attenuationDb, captureAudio, channel, levelStats, peakAmplitude, stereoLevels } from '../audio.mjs';
+import { captureAudio, channel, levelStats, peakAmplitude, stereoLevels } from '../audio.mjs';
+import { digiVerdict, filterVerdict, hardPanVerdict, rampsVerdict } from '../caseVerdicts.mjs';
 
 export const UL1 = [0xd400, 0xd480, 0xd500, 0xd580], UL2 = [0xd420, 0xd4a0, 0xd520, 0xd5a0];
 const SAW = 0x21, FS = 47983;
@@ -129,16 +131,10 @@ export default {
     const silence = async () => { for (const a of [...UL1, ...UL2, 0xd440, 0xd460]) await ctx.writemem(a, Buffer.alloc(0x19)); };
     const level = async (ms = 500) => {
       await ctx.sleep(150);
-      let r;
-      try { r = await captureAudio(ctx, host, ms); } catch (e) {
-        // The stream start can fail to deliver datagrams (transport); one more start is made and reported.
-        obs.captureRetries.push(String(e.message));
-        await ctx.sleep(2000);
-        r = await captureAudio(ctx, host, ms);
-      }
+      const r = await captureAudio(ctx, host, ms);
       return { rms: stereoLevels(r.pcm), pcm: r.pcm, lost: r.lost };
     };
-    const obs = { captureRetries: [] };
+    const obs = {};
     ctx.observe('measurements', obs);
 
     // MSID-026: hard pan of every part; no per-part pan item.
@@ -151,9 +147,9 @@ export default {
       const l = (await level()).rms;
       obs.pan[hex(a)] = { left: Math.round(l.left), right: Math.round(l.right) };
     }
-    const hard = [...UL1.map((a) => attenuationDb(obs.pan[hex(a)], 'right') >= 60 && obs.pan[hex(a)].left > 1000), ...UL2.map((a) => attenuationDb(obs.pan[hex(a)], 'left') >= 60 && obs.pan[hex(a)].right > 1000)];
+    const hard = hardPanVerdict(obs.pan, UL1.map(hex), UL2.map(hex));
     obs.panItems = mixer.filter((i) => /^Pan /.test(i));
-    ctx.check('Pan UltiSID 1 = Left 5 and Pan UltiSID 2 = Right 5: every part of UltiSID 1 is at least 60 dB down on the right, every part of UltiSID 2 at least 60 dB down on the left', hard.every(Boolean), JSON.stringify(obs.pan), 'MSID-026');
+    ctx.check('Pan UltiSID 1 = Left 5 and Pan UltiSID 2 = Right 5: every part of UltiSID 1 is at least 60 dB down on the right, every part of UltiSID 2 at least 60 dB down on the left', hard.ok, JSON.stringify(obs.pan), 'MSID-026');
     ctx.check('the Audio Mixer store has one pan item per UltiSID and none per part', obs.panItems.filter((i) => /UltiSID/i.test(i)).length === 2, JSON.stringify(obs.panItems), 'MSID-026');
     await pan('Center', 'Center');
 
@@ -171,33 +167,24 @@ export default {
     await apply(split);
     const parts = await trace([...UL1.slice(1), ...UL2.slice(1)]);
     const rampsOf = (t) => ADSR_SETS.map((set, si) => ramp(t[si], set));
-    const all = un.map(rampsOf);
-    const ctlDur = (si) => all.map((r) => r[si].duration);
-    const median = (v) => [...v].sort((x, y) => x - y)[Math.floor(v.length / 2)];
-    const control = ADSR_SETS.map((_, si) => Math.max(...ctlDur(si)) - Math.min(...ctlDur(si)));
-    const tol = control.map((c) => Math.max(4, c));
-    const center = ADSR_SETS.map((_, si) => median(ctlDur(si)));
     const names = [...UL1.slice(1), ...UL2.slice(1)];
-    const diffs = [];
-    parts.forEach((p, i) => rampsOf(p).forEach((r, si) => diffs.push({ part: hex(names[i]), set: ADSR_SETS[si].name, duration: r.duration, delay: r.delay, diff: Math.abs(r.duration - center[si]) })));
-    obs.env3 = { unsplitRuns: all, control, tol, center, diffs, sample: un[0][2].slice(90, 130) };
-    ctx.check('the three ramps (attack 4, decay 3, release 3) of six runs on both unsplit UltiSIDs complete within the 256 samples', all.every((r) => r.every((x) => x.duration > 0)), JSON.stringify(obs.env3), 'MSID-049');
-    ctx.check('ramp durations of the six other parts differ from the unsplit UltiSID from the median of six unsplit runs by at most max(4 samples, the spread of those runs); one sample is 0.22 ms', diffs.every((d) => d.duration > 0 && d.diff <= tol[ADSR_SETS.findIndex((x) => x.name === d.set)]), JSON.stringify({ control, tol, diffs }), 'MSID-049');
+    const rv = rampsVerdict(un.map(rampsOf), parts.map(rampsOf));
+    obs.env3 = { ...rv, parts: names.map(hex), sample: un[0][2].slice(90, 130) };
+    ctx.check('the three ramps (attack 4, decay 3, release 3) of six runs on both unsplit UltiSIDs complete within the 256 samples', rv.complete, JSON.stringify(obs.env3), 'MSID-049');
+    ctx.check('ramp durations of the six other parts differ from the median of the six unsplit runs by at most 2 x their spread + 2 samples (one sample is 0.22 ms; each ramp edge has a resolution of one sample)', rv.ok, JSON.stringify(rv), 'MSID-049');
 
-    // MSID-049, filter: stream level of a filtered sawtooth over a sweep of the cutoff, unsplit UltiSID 1 against its parts.
-    const FCS = [0x008, 0x010, 0x020, 0x040, 0x080, 0x100, 0x200, 0x400];
+    // MSID-049, filter: stream level of a filtered sawtooth over a sweep of the cutoff; each part against the unsplit UltiSID it belongs to.
+    const FCS = [0x010, 0x040, 0x100, 0x400];
     const rmsAt = async (a, fc) => { await silence(); await ctx.writemem(a, filterImage(0x2000, SAW, fc)); return (await level()).rms.left; };
     const sweep = async (a) => { const out = []; for (const fc of FCS) out.push(Math.round(await rmsAt(a, fc))); return out; };
     await apply(unsplit);
-    obs.filter = { cutoffs: FCS, unsplit: await sweep(0xd400), unsplitAgain: await sweep(0xd400) };
+    const fref = { u1: { first: await sweep(0xd400), again: await sweep(0xd400) }, u2: { first: await sweep(0xd420), again: await sweep(0xd420) } };
     await apply(split);
-    obs.filter.parts = {};
-    for (const a of [0xd400, 0xd480, 0xd580, 0xd420]) obs.filter.parts[hex(a)] = await sweep(a);
-    const u = obs.filter.unsplit, ua = obs.filter.unsplitAgain;
-    obs.filter.repeatSpread = Math.max(...u.map((v, i) => Math.abs(v - ua[i]) / v));
-    const partsSpan = Object.values(obs.filter.parts).map((v) => v[v.length - 1] / v[0]);
-    obs.filter.span = { unsplit: u[u.length - 1] / u[0], parts: partsSpan };
-    ctx.check('filter active in the unsplit layout: the level at cutoff $400 is at least 3 times that at $008, and two sweeps agree within 2 %', u[u.length - 1] / u[0] >= 3 && obs.filter.repeatSpread < 0.02, JSON.stringify(obs.filter), 'MSID-049');
+    const fparts = {};
+    for (const a of [...UL1, ...UL2]) fparts[hex(a)] = { sweep: await sweep(a), ref: UL1.includes(a) ? 'u1' : 'u2' };
+    const fv = filterVerdict(fref, fparts);
+    obs.filter = { cutoffs: FCS, ref: fref, parts: fparts, ...fv };
+    ctx.check('filter: in the unsplit layout the level at cutoff $400 is at least 3 times that at $010 and two sweeps agree within 2 %; all 8 split parts equal the sweep of their unsplit UltiSID within max(2 %, 3 x the difference of its two sweeps)', fv.ok, JSON.stringify(obs.filter), 'MSID-049');
 
     // SID-062b: filter curve and combined waveforms are settings with an effect in the stream.
     await apply(unsplit);
@@ -229,6 +216,8 @@ export default {
 
     // MSID-028: $D418 toggled by the 6510 reaches the stream; the sampler mixer items exist.
     await silence();
+    const quiet = await captureAudio(ctx, host, 600);
+    const silentP2p = levelStats(channel(quiet.pcm, 0)).p2p;
     const toggle = `${BASIC_STUB}
 start: sei
 loop: lda #$0f
@@ -248,8 +237,9 @@ w2: dex
     const dg = await captureAudio(ctx, host, 600);
     const lch = channel(dg.pcm, 0), st = levelStats(lch);
     const f0 = 985248 / (2 * (2 + 4 + 100 * 5 - 1 + 3 + 2 + 3)), pk = peakAmplitude(lch, FS, f0, 0.1, 200);
-    obs.digi = { p2p: st.p2p, peak: st.peak, fundamental: pk.amplitude, hz: pk.hz, expectedHz: f0 };
-    ctx.check('a $D418 volume toggle by the 6510 (0 and 15, about 1 kHz) gives a stream with a peak-to-peak value above 0.15 of full scale and a fundamental above 0.1 of full scale near the toggle rate', st.p2p > 0.15 * 65536 && pk.amplitude > 0.1 * 32768, JSON.stringify(obs.digi), 'MSID-028');
+    obs.digi = { p2p: st.p2p, peak: st.peak, fundamental: pk.amplitude, hz: pk.hz, expectedHz: f0, silentP2p };
+    const dv = digiVerdict({ p2p: st.p2p, fundamental: pk.amplitude, hz: pk.hz }, { silentP2p, f0 });
+    ctx.check('a $D418 volume toggle by the 6510 (0 and 15, about 1 kHz) gives a stream whose peak-to-peak value exceeds 20 times that of the silent stream, with a fundamental of at least a quarter of the square-wave value within 10 % of the loop rate', dv.ok, JSON.stringify({ ...obs.digi, ...dv }), 'MSID-028');
     ctx.check('the Audio Mixer store has Vol Sampler L/R and Pan Sampler L/R', ['Vol Sampler L', 'Vol Sampler R', 'Pan Sampler L', 'Pan Sampler R'].every((i) => mixer.includes(i)), JSON.stringify(mixer), 'MSID-028');
     await ctx.writemem(0xd418, Buffer.from([0]));
     ctx.expect('measurements', 'see the checks');
