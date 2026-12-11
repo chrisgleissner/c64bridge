@@ -126,9 +126,9 @@ Accepted values in `1541ultimate@8094c1661` (`u64/u64_config.cc:324-328,390-394`
 
 | Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II | C64 Ultimate (firmware 1.2.1) |
 |---|---|---|---|
-| `Turbo Control` (source) | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | same as MK1 (one array in the public source, no model condition) | no public source | <!-- A:GDEV-123 -->
+| `Turbo Control` (MK1 measured 2026-12-11) | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | same as MK1 (one array in the public source, no model condition) | no public source | <!-- A:GDEV-123 -->
 | `Turbo Control` (measured) | not measured here | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-12-10) | <!-- A:GDEV-130 -->
-| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13); the `CPU Speed` labels are assumed the same as Elite II, not verified | <!-- A:GDEV-124 -->
+| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | labels as the Elite II (64, no 5; 2026-12-11); `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13) | <!-- A:GDEV-124 -->
 | `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | same | <!-- A:GDEV-125 -->
 | `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | same | <!-- A:GDEV-125 -->
 

@@ -18,8 +18,8 @@ Use this skill for existing PRG, CRT, or disk-image based software rather than n
 1. Confirm connectivity before launch when the environment looks uncertain.
 2. For loose files, use `c64_program` with `op: "run_prg"` or `op: "run_crt"`. `load_prg` loads a PRG without running it on C64U, U2 and VICE (on VICE the path is a host-local file). Both `run_prg` and `load_prg` stop the program that is running; on VICE they send a CPU reset (reset type 0, not a power cycle) first: the KERNAL reinitializes the vectors, BASIC pointers and screen, but RAM is not cleared. Warn the user before using them on a session that matters. <!-- A:TOOL-096 -->
    `run_crt` is not available on VICE. <!-- A:TOOL-031 -->
-   On a U2 plugged into a C64U/U64, set the host's Cartridge Preference to External (with Auto the runners were reported to fail; this repository has not run Auto); set it with `c64_config` on the host's C64U backend, because c64bridge does not change it. <!-- A:TOOL-008 -->
-   Reported symptoms with Auto when the host does not detect the U2 as an external cartridge (not verified on hardware by this repository; the firmware picks the external bus under Auto when it detects an external cartridge): `run_prg` and `load_prg` fail with 500 "Internal Error" and `run_crt` returns 200 but does nothing. <!-- A:TOOL-009 -->
+   On a U2 plugged into a C64U/U64, set the host's Cartridge Preference to External (with Auto the runners fail, see below); set it with `c64_config` on the host's C64U backend, because c64bridge does not change it. <!-- A:TOOL-008 -->
+   With Auto, a U2+L in the C64U's cartridge port and the C64U 1.2.1 host: `run_prg` and `load_prg` answered 500 "Internal Error" and nothing ran (measured); `run_crt` was not tried. <!-- A:TOOL-009 -->
 3. For disk images, use `.github/skills/drive-manager/SKILL.md` to mount the image first, then launch the correct program.
 4. Use `c64_disk` with `op: "find_and_run"` when the user needs discovery inside an image.
 

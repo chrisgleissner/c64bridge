@@ -263,7 +263,7 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). Warp defaults to on. |
 
 `VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and takes precedence over `DISABLE_XVFB=1`, which disables the Xvfb launch for `VICE_VISIBLE=false` and the Xvfb fallback when no graphical session exists. <!-- A:TOOL-099 -->
-`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option makes it report the option and exit; read from the VICE 3.10 source). <!-- A:TOOL-899 -->
+`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (measured on the installed 3.10: `Unknown option '-headless'` and exit status 255; without DISPLAY it exits with `cannot open display`). <!-- A:TOOL-899 -->
 
 ### Ultimate firmware support
 

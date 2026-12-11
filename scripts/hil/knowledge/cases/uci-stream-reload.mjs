@@ -216,34 +216,35 @@ export default {
         ["palette 04 54", [0x04, 0x54]],
       ];
       // Fetch the REU regions after the commands. The two palette-changing commands run only where 04 51 answered a palette.
-      const fetches = [[0x000000, 0xc800], [0x00fff0, 0xc810], [0x010000, 0xc820], [0x0a0000, 0xc830], [0x0b0000, 0xc840], [0x0c0000, 0xc850], [0xfffff0, 0xc870], [0x0d0000, 0xc880]];
+      const fetches = [[0x000000, 0xca00], [0x00fff0, 0xca10], [0x010000, 0xca20], [0x0a0000, 0xca30], [0x0b0000, 0xca40], [0x0c0000, 0xca50], [0xfffff0, 0xca70], [0x0d0000, 0xca80]];
       const pre = fetches.map(([, c64]) => ` lda #$ee\n ldy #15\nz${c64.toString(16)}: sta $${c64.toString(16)},y\n dey\n bpl z${c64.toString(16)}`).join("\n");
       // Sentinel for the length-0 step: stash 16 bytes of $ee to REU $0A0000, then clear the C64 buffer so a fetch that moved nothing shows 0.
-      const sentinel = `${fetch16(0xc830, 0x0a0000).replace("$91", "$90")}\n lda #0\n ldy #15\nzs: sta $c830,y\n dey\n bpl zs`;
+      const sentinel = `${fetch16(0xca30, 0x0a0000).replace("$91", "$90")}\n lda #0\n ldy #15\nzs: sta $ca30,y\n dey\n bpl zs`;
       const post = fetches.map(([reu, c64]) => fetch16(c64, reu)).join("\n");
       // The palette commands change nothing on a U2 (unknown command); on the Ultimate 64 family only 04 51 is sent (read only).
       const send = ctx.target === "u2" ? cmds : cmds.filter(([l]) => !/04 5[234]/.test(l));
+      if (send.length * 128 > 0xa00) throw new Error("command slots overlap the fetch area at $CA00");
       await ctx.runPrg(uciProgram(send.map((c) => c[1]), { stub: BASIC_STUB, pre: `${pre}\n${sentinel}`, post }));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 60000 });
       const mem = await ctx.readmem(0xc000, send.length * 128);
       const slots = Object.fromEntries(send.map(([label], k) => [label, parseSlot(mem.subarray(k * 128, k * 128 + 128))]));
-      const reg = Buffer.from(await ctx.readmem(0xc800, 0x90));
-      const at = (c64) => reg.subarray(c64 - 0xc800, c64 - 0xc800 + 16);
+      const reg = Buffer.from(await ctx.readmem(0xca00, 0x90));
+      const at = (c64) => reg.subarray(c64 - 0xca00, c64 - 0xca00 + 16);
       ctx.observe("status", Object.fromEntries(Object.entries(slots).map(([k, s]) => [k, `${s.status} ${s.resp.trim()}`.trim()])));
       const text = (l) => `${slots[l]?.status ?? ""}${slots[l]?.resp ?? ""}`;
       const eq = (c64, from) => at(c64).equals(fileBytes(from, 16));
       const open2 = slots["open 2 s.bin"], open1 = slots["open 1 p.bin"];
       // STRM-026: LOAD_REU `02 21 addr len` with length $10000 moves one 64 KB slice
       ctx.check("STRM-026 both instances open a file at once (instance 1 stays free), LOAD_REU on instance 2 with length $10000 loads a 64 KB slice into the REU (first and last bytes of the slice match the file)",
-        /^00/.test(open2.status) && /^00/.test(open1.status) && /\$010000 BYTES LOADED TO REU \$000000/.test(text("LOAD_REU 2 slice 1 to $000000")) && eq(0xc800, 0) && eq(0xc810, SLICE - 16),
-        `${text("open 2 s.bin")} | ${text("open 1 p.bin")} | ${text("LOAD_REU 2 slice 1 to $000000")}; first ${eq(0xc800, 0)}, last ${eq(0xc810, SLICE - 16)}`, "STRM-026");
+        /^00/.test(open2.status) && /^00/.test(open1.status) && /\$010000 BYTES LOADED TO REU \$000000/.test(text("LOAD_REU 2 slice 1 to $000000")) && eq(0xca00, 0) && eq(0xca10, SLICE - 16),
+        `${text("open 2 s.bin")} | ${text("open 1 p.bin")} | ${text("LOAD_REU 2 slice 1 to $000000")}; first ${eq(0xca00, 0)}, last ${eq(0xca10, SLICE - 16)}`, "STRM-026");
       // STRM-027: no seek (the second slice continues), length 0 loads 0 bytes, truncation, FILE_SEEK
       const zero = text("LOAD_REU 2 length 0 at $0A0000");
       const trunc = text("LOAD_REU 2 to $FFFFF0 (256)");
-      ctx.check("STRM-027 the second LOAD_REU continues at the file position (no seek: slice 2 holds bytes from 65536), length 0 loads 0 bytes and moves nothing", /\$000000 BYTES LOADED/.test(zero) && eq(0xc820, SLICE) && at(0xc830).every((b) => b === 0xee),
-        `${zero}; slice 2 start ${eq(0xc820, SLICE)}; length-0 target untouched ${at(0xc830).every((b) => b === 0xee)}`, "STRM-027");
-      ctx.check("STRM-027 FILE_SEEK 02 06 <pos> restarts the reading: after seek 0 the next LOAD_REU holds bytes 0..15, after seek 65536 bytes 65536..", eq(0xc850, 0) && eq(0xc880, SLICE) && /^00/.test(slots["FILE_SEEK 2 to 0"].status), `seek 0 ${eq(0xc850, 0)}; seek 65536 ${eq(0xc880, SLICE)}; ${text("FILE_SEEK 2 to 0")}`, "STRM-027");
-      ctx.check("STRM-027 a range past the 16 MB REU is cut and answers 02,REQUEST TRUNCATED (16 bytes of the file arrive at $FFFFF0)", /^02,REQUEST TRUNCATED/.test(slots["LOAD_REU 2 to $FFFFF0 (256)"].status) && eq(0xc870, 16), `${trunc}; bytes at $FFFFF0 = file 16..31: ${eq(0xc870, 16)}`, "STRM-027");
+      ctx.check("STRM-027 the second LOAD_REU continues at the file position (no seek: slice 2 holds bytes from 65536), length 0 loads 0 bytes and moves nothing", /\$000000 BYTES LOADED/.test(zero) && eq(0xca20, SLICE) && at(0xca30).every((b) => b === 0xee),
+        `${zero}; slice 2 start ${eq(0xca20, SLICE)}; length-0 target untouched ${at(0xca30).every((b) => b === 0xee)}`, "STRM-027");
+      ctx.check("STRM-027 FILE_SEEK 02 06 <pos> restarts the reading: after seek 0 the next LOAD_REU holds bytes 0..15, after seek 65536 bytes 65536..", eq(0xca50, 0) && eq(0xca80, SLICE) && /^00/.test(slots["FILE_SEEK 2 to 0"].status), `seek 0 ${eq(0xca50, 0)}; seek 65536 ${eq(0xca80, SLICE)}; ${text("FILE_SEEK 2 to 0")}`, "STRM-027");
+      ctx.check("STRM-027 a range past the 16 MB REU is cut and answers 02,REQUEST TRUNCATED (16 bytes of the file arrive at $FFFFF0)", /^02,REQUEST TRUNCATED/.test(slots["LOAD_REU 2 to $FFFFF0 (256)"].status) && eq(0xca70, 16), `${trunc}; bytes at $FFFFF0 = file 16..31: ${eq(0xca70, 16)}`, "STRM-027");
       // STRM-031: the palette commands
       const pal = slots["palette 04 51"];
       const unknown = /^21,UNKNOWN COMMAND/;

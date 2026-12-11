@@ -217,15 +217,15 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 
 ## Data streams (U64 family; not U2 family)
 
-Read in the public source, which does not build the C64U firmware. On the C64U 1.2.1 only the stream routes and their 400 and 404 answers are measured (REST fixture); the other statements of this section are not verified on the C64U.
+Read in the public source, which does not build the C64U firmware, and measured on the U64 Elite `ea0ec543` and C64U 1.2.1 (2026-12-11), as each statement says.
 
 UDP streams to a host. <!-- A:STRM-001 -->
 Store `Data Streams`: `Stream VIC to` (default `239.0.1.64:11000`), `Stream Audio to` (`239.0.1.65:11001`), `Stream Debug to` (`239.0.1.66:11002`), `Debug Stream Mode` (`6510 Only`, `VIC Only`, `6510 & VIC`, `1541 Only`, `6510 & 1541`, `6510 w/IEC`, `6510 & VIC w/IEC`; default `6510 Only`). <!-- A:STRM-002 -->
-U2+ and U2+L builds have a store `Data Streams` with the debug stream only and no REST stream routes. <!-- A:STRM-003 -->
+The U2 firmware registers the `Data Streams` store (debug stream only) only for hardware with the debug-Ethernet bit set (public source); the U2+L `bc1e47f8` has no such store (404) and no REST stream routes (404). <!-- A:STRM-003 -->
 - REST `PUT /v1/streams/{video|audio|debug}:start?ip=<addr[:port]>` and `:stop`. <!-- A:STRM-004 -->
   Without a port: 11000 video, 11001 audio, 11002 debug. <!-- A:STRM-005 -->
   `ip` is an address, a host name or a multicast group; the route help names 232.0.0.0-239.255.255.255, and the streamer sends to any address from 224.0.0.0 to 239.255.255.255 as multicast and to 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
-  Errors: 404 for an unknown stream name or a host that cannot be resolved (also a unicast host that does not answer ARP), 500 when the wired Ethernet link is down or has no IP (public source; on the C64U only the 404 for an unknown stream name is measured). <!-- A:STRM-007 -->
+  Errors: 404 for an unknown stream name or a host that cannot be resolved (also a unicast host that does not answer ARP), 500 when the wired Ethernet link is down or has no IP (public source; the 500 was not measured, the wired link cannot be taken down; the 404s for an unknown name and an unresolvable name were measured on the U64 and C64U). <!-- A:STRM-007 -->
   `:stop` on a stopped stream returns 200. <!-- A:STRM-008 -->
 - The streams leave through the wired Ethernet port even when WiFi carried the request (public source). <!-- A:STRM-009 -->
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
