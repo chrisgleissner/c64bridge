@@ -168,7 +168,7 @@ irq: lda $dd04
 done:`);
 
 export default {
-  assertions: ["A:REU-044", "A:REU-045", "A:REU-092", "A:REU-093", "A:REU-003", "A:REU-024", "A:REU-054", "A:REU-055", "A:REU-022", "A:REU-090", "A:REU-072", "A:REU-061"],
+  assertions: ["A:REU-044", "A:REU-045", "A:REU-092", "A:REU-093", "A:REU-003", "A:REU-024", "A:REU-054", "A:REU-055", "A:REU-022", "A:REU-090", "A:REU-072", "A:REU-061", "A:REU-060"],
   // u2: the U2's REU in the C64U's cartridge port. REU-024 (U64 family), REU-054 and REU-061 (C64U) are recorded only.
   targets: ["u64", "c64u", "u2"],
   description: "REU: registers after a verify mismatch, contents across machine:reset and run_prg, $DF0C-$DF0F, address aliasing at 256 KB / 128 KB, 512 KB wrap at 2 MB, CIA IRQ during a DMA",
@@ -238,8 +238,8 @@ export default {
     ctx.observe("irqDuringDma", irq);
     ctx.expect("irqDuringDma", "REU-061: the IRQ is handled after the transfer (cyclesStartToIrq >= about 32,768), and it is not lost");
     if (!u2) {
-      ctx.check("IRQ handled once (REU-061)", q[2] === 1, `count ${q[2]}`);
-      ctx.check("IRQ handled after the 32,768-byte transfer (REU-061)", irq.cyclesStartToIrq >= 32768, `${irq.cyclesStartToIrq} cycles`);
+      ctx.check("IRQ handled once (REU-061)", q[2] === 1, `count ${q[2]}`, ["REU-061", "REU-060"]);
+      ctx.check("IRQ handled after the 32,768-byte transfer (REU-061)", irq.cyclesStartToIrq >= 32768, `${irq.cyclesStartToIrq} cycles`, ["REU-061", "REU-060"]);
     }
   },
 };

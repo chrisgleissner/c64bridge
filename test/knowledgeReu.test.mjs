@@ -243,3 +243,15 @@ test("uci-unlock: every variant assembles; the verdict helpers separate an unloc
   assert.equal(stillOff(0, 256), false);
   assert.deepEqual(unlockCase.assertions, ["A:UCI-065"]);
 });
+
+import ramCase, { AREAS, pattern, survivors } from "../scripts/hil/knowledge/cases/ram-reset.mjs";
+test("ram-reset: survivors counts the bytes that still hold the pattern of each area", opts, () => {
+  const all = AREAS.map((a) => [...pattern(a)]);
+  assert.deepEqual(Object.values(survivors(all)), [256, 256, 256, 256]);
+  const cleared = AREAS.map(() => Array(256).fill(0));
+  assert.equal(Object.values(survivors(cleared)).every((n) => n < 8), true);
+  const half = AREAS.map((a, i) => [...pattern(a)].map((b, k) => (i === 2 && k < 100 ? 0 : b)));
+  assert.equal(survivors(half).$c100 < 256, true);
+  assert.notDeepEqual(pattern(0x4000), pattern(0x9000));
+  assert.deepEqual(ramCase.assertions, ["A:GDEV-556"]);
+});
