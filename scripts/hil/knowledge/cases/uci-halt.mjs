@@ -1,4 +1,6 @@
-// U64_SAVEMEM does not halt the machine (data/ultimate/uci.md UCI-253; SoftwareIEC LOAD_EX stops it, UCI-252, source only). CIA 2 timers count phi2 cycles, which stop with the machine; CIA 1 TOD counts a clock that does not.
+// Each loop pass first deletes the file (DOS DELETE; a second U64_SAVEMEM over an existing file answers 87,DISK ERR on the U64), then saves.
+// U64_SAVEMEM stops the machine for part of the time (data/ultimate/uci.md UCI-258; SoftwareIEC LOAD_EX stops it, UCI-252, source only).
+// The first run of this case (UCI-253, "does not halt") passed on a loop whose saves failed with 87,DISK ERR after the first one; the case now checks every save. CIA 2 timers count phi2 cycles, which stop with the machine; CIA 1 TOD counts a clock that does not.
 // Phase 1 (reference): a CPU loop until TOD reads 5 s. Phase 2: U64_SAVEMEM commands in a loop until TOD reads 5 s.
 // With the machine halted for part of every command, phase 2 counts fewer phi2 cycles per TOD tenth than phase 1.
 import { HOSTS } from "../device.mjs";
@@ -11,8 +13,7 @@ export const FILE = "/Temp/kc-halt.bin";
 export const tenths = (sec, ten) => ((sec >> 4) * 10 + (sec & 15)) * 10 + (ten & 15);
 /**
  * A halt is reported when more than 5 % of the reference interrupts are lost. The 5 s spans resolve a lost tenth of a second at 2 %;
- * 5 % is a chosen limit above that resolution, not derived from the source. A result below it says the machine was stopped for
- * less than 5 % of the time, not that it was never stopped. Both devices lost about 1 % with no established cause.
+ * 5 % is a chosen limit above that resolution, not derived from the source. A loop of failing saves lost about 1 % on both devices.
  */
 export const LOSS = 0.05;
 /** Fewest U64_SAVEMEM commands the loop must have run: fewer would average the loss over too few command starts (a 5 s loop of 64 KB saves runs many more). */
@@ -109,7 +110,19 @@ ${SAMPLE("$c808")}${TOD_READ("$c804")}
  lda #2
  sta $e0
 ${TIMERS_ON}${TOD_SET}${SAMPLE("$c810")}
-run: lda #<cmd
+run: lda #<del
+ sta cmdptr
+ lda #>del
+ sta cmdptr+1
+ lda #${ascii(FILE).length + 3}
+ sta cmdlen
+ lda #0
+ sta cmdlen+1
+ sta outp
+ lda #$c9
+ sta outp+1
+ jsr uci
+ lda #<cmd
  sta cmdptr
  lda #>cmd
  sta cmdptr+1
@@ -165,14 +178,14 @@ ${TOD_SET}
  lda #$01
  sta upush+1
 ${TOD_READ("$c824")}${IRQ_OFF}`;
-  const data = `${IRQ_HANDLER}ctl:\n .byte ${CONTROL.join(", ")}\ncmd:\n .byte 4, $0f\n .text "${FILE}"\n .byte 0\n`;
+  const data = `${IRQ_HANDLER}ctl:\n .byte ${CONTROL.join(", ")}\ncmd:\n .byte 4, $0f\n .text "${FILE}"\n .byte 0\ndel:\n .byte 1, 9\n .text "${FILE}"\n .byte 0\n`;
   return labProgram({ body, data });
 }
 
 export default {
-  assertions: ["A:UCI-253"],
+  assertions: ["A:UCI-258"],
   targets: ["u64", "c64u"],
-  description: "The machine is halted during U64_SAVEMEM: handled timer interrupts per TOD tenth fall against a CPU-loop reference",
+  description: "The machine is stopped during U64_SAVEMEM: handled timer interrupts per TOD tenth fall against a CPU-loop reference; every save must succeed",
   timeoutMs: 150000,
   async run(ctx) {
     await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
@@ -187,9 +200,9 @@ export default {
       const r = evaluate(ref, run, control, saves);
       ctx.observe("halt", { ref, run, control, saves, ...r });
       ctx.check("the reference loop and the U64_SAVEMEM loop each ran at least 5 s of TOD", r.spanOk, JSON.stringify({ ref, run }));
-      ctx.check("positive control: while a DMA-frozen OPEN_TCP is in flight the handled timer interrupts per TOD tenth fall by more than half, so the metric sees a stopped machine", r.controlOk, JSON.stringify({ control, lost: r.controlLost }), "UCI-253");
-      ctx.check(`every U64_SAVEMEM command of the loop answered 00,OK (at least ${MIN_COMMANDS} commands) and the file holds ${SAVED_SIZE} bytes`, r.savesOk, JSON.stringify(saves), "UCI-253");
-      ctx.check(`during U64_SAVEMEM commands the handled timer interrupts per TOD tenth fall by less than ${LOSS * 100} % against a CPU loop: the machine is stopped for less than ${LOSS * 100} % of the time`, !r.halted && r.controlOk && r.savesOk, JSON.stringify(r), "UCI-253");
+      ctx.check("positive control: while a DMA-frozen OPEN_TCP is in flight the handled timer interrupts per TOD tenth fall by more than half, so the metric sees a stopped machine", r.controlOk, JSON.stringify({ control, lost: r.controlLost }), "UCI-258");
+      ctx.check(`every U64_SAVEMEM command of the loop answered 00,OK (at least ${MIN_COMMANDS} commands) and the file holds ${SAVED_SIZE} bytes`, r.savesOk, JSON.stringify(saves), "UCI-258");
+      ctx.check(`during DELETE and U64_SAVEMEM commands the handled timer interrupts per TOD tenth fall by more than ${LOSS * 100} % against a CPU loop: the machine is stopped for part of the time (the share of the DELETE is not separated)`, r.halted && r.controlOk && r.savesOk, JSON.stringify(r), "UCI-258");
     } finally {
       // The file is removed and its absence is checked: on the C64U /Temp is the RAM disk (no SD card on the bench).
       ftpQuote(HOSTS[ctx.target], `DELE ${FILE}`);

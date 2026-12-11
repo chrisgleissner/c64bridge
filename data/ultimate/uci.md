@@ -84,7 +84,7 @@ Status (read):
   The jiffy clock keeps its rate under turbo: 601 or 602 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (C64U 1.2.1, U64 `ea0ec543`, 2026-12-04). A loop counter ran 63.89 times as fast at 64 MHz as at 1 MHz (C64U) and 47.61 times at 48 MHz (U64): 63 or 47 cycles per phi2, plus the smaller share of the fixed-cycle KERNAL IRQ. <!-- A:ULT-001 -->
 - One command in flight; an IRQ handler may run but must not use UCI. <!-- A:UCI-056 -->
   SoftwareIEC loads stop the C64 (source, not measured). <!-- A:UCI-252 -->
-  U64_SAVEMEM does not (interrupt rate within 1.1 %, U64 `ea0ec543`, C64U 1.2.1). <!-- A:UCI-253 -->
+  U64_SAVEMEM stops it for part of the time: 68 % of the timer interrupts were lost in a loop of DELETE and U64_SAVEMEM (U64 `ea0ec543`; the share of the DELETE is not separated). <!-- A:UCI-258 -->
 - A C64 reset closes all network sockets (since 2026-08-29). <!-- A:UCI-254 -->
   It ends a command in flight in master since 2026-11-12 (PR 1072; U2+L); U64 `ea0ec543` stayed busy (one run), C64U not probed. <!-- A:UCI-257 -->
   A C64 reset frees all HTTP header and body handles (master since 2026-10-04, not in 3.15a; the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543` and U2+L `bc1e47f8`, kept on C64U 1.2.1. <!-- A:UCI-059 -->
@@ -252,7 +252,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 | 06 | REBOOT | - | reboots the C64 (`MENU_C64_REBOOT`); no status bytes on success, `8A,MENU NOT RELEASED` when the menu cannot be released (master since 2026-11-25) | <!-- A:UCI-166 -->
 | 03 | FINISH_CAPTURE | - | ends a tape capture (not for games) | <!-- A:UCI-167 -->
 | 08 / 09 | LOAD_REU / SAVE_REU | `<3+ filler bytes>` | no filename is read: `08` loads the file set in `REU Preload Image` into the REU at `REU Preload Offset` (up to `REU Size` minus offset; needs `RAM Expansion Unit` Enabled, `REU Preload` may be Disabled); `09` writes the REU back to that file (an existing file is renamed `.bu`). Reply: 4-byte little-endian result (bytes moved; -1 file error, -2 REU disabled; for `09` -3 offset past `REU Size`; for `08` an offset past `REU Size` moves 0 bytes with status `00`) plus the upper-case log text; statuses `81` (command shorter than 5 bytes), `84`, `85`, `86` for `09` only. DOS `21`/`22` take any file and offset | <!-- A:UCI-168 -->
-| 0F | U64_SAVEMEM | `[<filename>]` | U64 family; saves the 64 KB RAM to the file (default `/temp/c64_memory.bin`); status `00,OK` or `87,DISK ERR: <text>` | <!-- A:UCI-169 -->
+| 0F | U64_SAVEMEM | `[<filename>]` | U64 family; saves the 64 KB RAM to the file (default `/temp/c64_memory.bin`) with the C64 halted; status `00,OK` or `87,DISK ERR: <text>` | <!-- A:UCI-169 -->
 | 28 | GET_HWINFO | `[sub]` | 0 (or omitted) = product string; 1 = SID decoder list (count, 5 bytes each; c64://ultimate/multisid); other: `81` | <!-- A:UCI-170 -->
 | 11 | DECODE_TRACK | | disk track tool (not for games) | <!-- A:UCI-171 -->
 | 12 | ENCODE_TRACK | | defined, not implemented: answers `21,UNKNOWN COMMAND` | <!-- A:UCI-172 -->
