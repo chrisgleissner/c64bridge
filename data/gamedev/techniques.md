@@ -243,7 +243,7 @@ is_pal: lda #1
         rts
 ```
 - Consequences: frame budget (architecture), music speed (above), bottom-border IRQ lines, sprite Y ranges, colours, game speed (frame counters scaled by a speed table). <!-- A:GDEV-083 -->
-- MODERN: the Ultimate setting `System Mode` takes `PAL`, `NTSC`, `PAL-60`, `NTSC-50`, `PAL-60/L`, `NTSC-50/L` (measured on the Ultimate 64 Elite and C64 Ultimate 1.2.1): detect at run time, never from the product name. `c64://ultimate/hardware`. <!-- A:GDEV-126 -->
+- MODERN: the Ultimate setting `System Mode` takes `PAL`, `NTSC`, `PAL-60`, `NTSC-50`, `PAL-60/L`, `NTSC-50/L` (measured U64, C64U): detect at run time, never from the product name. `c64://ultimate/hardware`. <!-- A:GDEV-126 -->
 
 ## 9. Compression
 - Exomizer: `sfx sys` packs a whole PRG, `mem` packs raw streams with the in-game `exodecrunch` routine (from the Exomizer 2.0 manual `exo20info.txt`; the 3.x options are not verified). Other packers: Pucrunch, ByteBoozer, Doynax LZ, TSCrunch, Subsizer; compare them by measuring decrunch time and size on your own data. RLE and tile dictionaries decode in a single pass over the output. <!-- A:TCH-030 -->

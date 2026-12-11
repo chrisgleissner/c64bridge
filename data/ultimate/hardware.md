@@ -217,22 +217,22 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 
 ## Data streams (U64 family; not U2 family)
 
-Read in the public source, which does not build the C64U firmware, and measured on the U64 Elite `ea0ec543` and C64U 1.2.1 (2026-12-11), as each statement says.
+Public source and measurements (U64 `ea0ec543`, C64U 1.2.1), as each statement says.
 
 UDP streams to a host. <!-- A:STRM-001 -->
 Store `Data Streams`: `Stream VIC to` (default `239.0.1.64:11000`), `Stream Audio to` (`239.0.1.65:11001`), `Stream Debug to` (`239.0.1.66:11002`), `Debug Stream Mode` (`6510 Only`, `VIC Only`, `6510 & VIC`, `1541 Only`, `6510 & 1541`, `6510 w/IEC`, `6510 & VIC w/IEC`; default `6510 Only`). <!-- A:STRM-002 -->
-The U2 firmware registers the `Data Streams` store (debug stream only) only for hardware with the debug-Ethernet bit set (public source); the U2+L `bc1e47f8` has no such store (404) and no REST stream routes (404). <!-- A:STRM-003 -->
+The U2 firmware registers the `Data Streams` store (debug stream only) only with the debug-Ethernet hardware bit (public source); the U2+L `bc1e47f8` has no store and no stream routes (404). <!-- A:STRM-003 -->
 - REST `PUT /v1/streams/{video|audio|debug}:start?ip=<addr[:port]>` and `:stop`. <!-- A:STRM-004 -->
   Without a port: 11000 video, 11001 audio, 11002 debug. <!-- A:STRM-005 -->
-  `ip` is an address, a host name or a multicast group; the route help names 232.0.0.0-239.255.255.255, and the streamer sends to any address from 224.0.0.0 to 239.255.255.255 as multicast and to 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
-  Errors: 404 for an unknown stream name or a host that cannot be resolved (also a unicast host that does not answer ARP), 500 when the wired Ethernet link is down or has no IP (public source; the 500 was not measured, the wired link cannot be taken down; the 404s for an unknown name and an unresolvable name were measured on the U64 and C64U). <!-- A:STRM-007 -->
+  `ip` is an address, a host name or a multicast group; the route help names 232.0.0.0-239.255.255.255, and the streamer sends to any address from 224.0.0.0 to 239.255.255.255 as multicast and to 255.255.255.255 as broadcast (C64U 1.2.1: 224.1.2.3 and a host name answered 404 in some runs). <!-- A:STRM-006 -->
+  Errors: 404 for an unknown stream name or a host that cannot be resolved (also a unicast host that does not answer ARP), 500 when the wired Ethernet link is down or has no IP (public source; 500 not measured). <!-- A:STRM-007 -->
   `:stop` on a stopped stream returns 200. <!-- A:STRM-008 -->
-- The streams leave through the wired Ethernet port even when WiFi carried the request (public source). <!-- A:STRM-009 -->
+- The streams leave through the wired Ethernet port even when WiFi carried the request (public source; C64U 1.2.1: wired source address for a request to either address). With WiFi connected the C64U answers a unicast start with 404, because its probe packets leave through WiFi while the lookup asks the wired port; use a multicast group. <!-- A:STRM-009 -->
   Video and debug share hardware: starting video stops debug. <!-- A:STRM-010 -->
 - `palette=1` (video only; other streams answer 400) is in public master since PR 871 and not in release 3.15a. <!-- A:STRM-011 -->
-  C64U 1.2.1 answers 400 `Function start does not have parameter palette` to video `palette=1` (measured). <!-- A:REST-113 -->
-  `palette=0` gets the same answer (measured). <!-- A:REST-138 -->
-  U64 `ea0ec543` accepts `palette=1` for video (measured). <!-- A:REST-113b -->
+  C64U 1.2.1 answers 400 `Function start does not have parameter palette` to video `palette=1`. <!-- A:REST-113 -->
+  `palette=0` gets the same answer. <!-- A:REST-138 -->
+  U64 `ea0ec543` accepts `palette=1` for video. <!-- A:REST-113b -->
   With it the device also sends 60-byte palette packets: one at the start, one after each palette change (at least 20 ms apart) and one per second; video header with line 239, 384 pixels, 1 line, 4 bpp, encoding 1, bytes 0-1 a palette counter, 16 RGB triples from byte 12. <!-- A:STRM-012 -->
   The setting is device-wide; the most recent `start` sets it. A video parser skips or decodes packets with encoding 1. <!-- A:STRM-013 -->
 - Stream figures: measured on the U64 (3.15a, `ea0ec543`, PAL), 2026-12-10.
@@ -251,13 +251,13 @@ The U2 firmware registers the `Data Streams` store (debug stream only) only for 
   On the U64E2 the power switch turns it on again (public source; not verified on the C64U). <!-- A:ULT-184 -->
   `Wake On Wi-Fi` (store `U64 Specific Settings`; `Disabled`, `Enabled`; default `Disabled`; U64-II builds only): when `Enabled`, the control module switches the machine on when a Wake-on-LAN magic packet for the `wifi_mac` address arrives over Wi-Fi; the wired interface does not wake it (U64E2 public source; not verified on the C64U). <!-- A:ULT-185 -->
   A cut and restore of outlet power starts the C64U and the U64E2 only when `Power On After Power Loss` (store `U64 Specific Settings`; `Off`, `On`, `Last State`; default `Off`) is `On`: `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured; U64E2: source only, not measured). The U64 Elite (MK1) has no such item. <!-- A:TOOL-069 A:TOOL-903 -->
-- `GET machine:readmem`: `length` 1-65536, default 256; length 0 or 65537 gives 400 `Invalid length`; a range past `$FFFF` gives 400 `Memory read exceeds location $FFFF` (measured U64). <!-- A:ULT-085 -->
-  The read is a DMA read in the current bank configuration: `$A000` and `$E000` return ROM when ROM is banked in, and a read of `$DD0D` clears the CIA2 interrupt flags as a CPU read does (measured U64). <!-- A:ULT-086 -->
+- `GET machine:readmem`: `length` 1-65536, default 256; length 0 or 65537 gives 400 `Invalid length`; a range past `$FFFF` gives 400 `Memory read exceeds location $FFFF`. <!-- A:ULT-085 -->
+  The read is a DMA read in the current bank configuration: `$A000` and `$E000` return ROM when ROM is banked in, and a read of `$DD0D` clears the CIA2 interrupt flags as a CPU read does. <!-- A:ULT-086 -->
 - `PUT machine:writemem?address=<hex>&data=<hex>`: 1-128 bytes; 129 bytes give 400 `Maximum length of 128 bytes exceeded...` and write nothing. <!-- A:ULT-087 -->
-  `POST machine:writemem?address=<hex>` with the bytes as body: a start plus length past `$FFFF` gives 400, but a 65,537-byte body at `$0000` returned 200 `0000-FFFF` and dropped the last byte (measured U64). Writes go through the current bank configuration, so `$D020` reaches the VIC while I/O is mapped. <!-- A:ULT-088 -->
-- Route names are matched before percent-decoding: `machine%3Areadmem` and `inf%6F` answer 404. Escapes inside a parameter segment are decoded (`files/%2FTemp:info` = path `/Temp`), and `..` is not normalised (`configs/%2E%2E` = category `..`) (measured U64). <!-- A:ULT-089 -->
+  `POST machine:writemem?address=<hex>` with the bytes as body: a start plus length past `$FFFF` gives 400, but a 65,537-byte body at `$0000` returned 200 `0000-FFFF` and dropped the last byte. Writes go through the current bank configuration, so `$D020` reaches the VIC while I/O is mapped. <!-- A:ULT-088 -->
+- Route names are matched before percent-decoding: `machine%3Areadmem` and `inf%6F` answer 404. Escapes inside a parameter segment are decoded (`files/%2FTemp:info` = path `/Temp`), and `..` is not normalised (`configs/%2E%2E` = category `..`). <!-- A:ULT-089 -->
   C64 Bridge rejects dot segments before sending. <!-- A:ULT-090 -->
-- `files/{path}:info` with a wildcard returns one match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST` (measured U64). <!-- A:ULT-091 -->
+- `files/{path}:info` with a wildcard returns one match only; `**` behaves as `*`; no match: 404 `FILE DOESN'T EXIST`; missing root: 404 `PATH DOESN'T EXIST`. <!-- A:ULT-091 -->
 - `configs` GET and PUT accept `*` and `?` in category and item, case-insensitive; PUT changes the first match; POST `/v1/configs` takes no wildcards (names still case-insensitive). REST changes live in RAM until `PUT configs:save_to_flash`. <!-- A:ULT-092 -->
 - A `configs` PUT to a category or item that nothing matches answers 404 (`There is no config category that matches '<name>'`, `Item '<name>' not found in this configuration category [<category>].`) and changes nothing. In a URL, `?` is sent as `%3F`; a bare `?` starts the query. <!-- A:ULT-182 -->
 - `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (U64 3.15a, build ea0ec543). A PRG upload is stored as `temp<hex>` without extension, and only a `.cfg` named like it without its last character matches. <!-- A:ULT-093 -->

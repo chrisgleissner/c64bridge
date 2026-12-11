@@ -269,9 +269,9 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 
 Read `c64://platform/status` before relying on a native firmware endpoint. The server can probe `machine:input` safely. It can confirm `machine:menu_screen` while the Ultimate menu is visible.
 
-- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware (the first version that has it is not verified) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
+- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs C64U firmware 1.2.1 (earlier versions not checked) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
   For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
-- **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware (the first version that has it is not verified) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
+- **Menu capture** uses `machine:menu_screen` and needs C64U firmware 1.2.1 (earlier versions not checked) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
   C64U and Ultimate 64 Elite II `power_cycle` uses this endpoint to verify Tool Menu navigation; the Ultimate 64 Elite (MK1) has no Power Cycle menu item, so the operation stops with an error there. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
 - **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2. <!-- A:TOOL-007 -->
 

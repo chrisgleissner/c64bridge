@@ -7,7 +7,7 @@ Condensed from the official [Ultimate REST API guide](https://1541u-documentatio
 ## HTTP Basics
 
 - REST starts with Ultimate firmware 3.11. <!-- A:REST-002 -->
-  The C64 Ultimate numbers its firmware 1.x, so this document's 3.x thresholds do not apply to it: firmware 1.2.1 answers `/v1/version` and `/v1/info` (measured 2026-12-03). <!-- A:REST-132 -->
+  The C64 Ultimate numbers its firmware 1.x, so this document's 3.x thresholds do not apply to it: firmware 1.2.1 answers `/v1/version` and `/v1/info`. <!-- A:REST-132 -->
 - URLs follow the form `/v1/{route}/{path}:{command}?{arguments}`. <!-- A:REST-003 -->
 
 | Verb | Meaning |
@@ -126,7 +126,7 @@ The 1000 character bytes of `machine:menu_screen` are the menu's own characters 
 C64 Ultimate and Ultimate 64: the selected menu line is the only line with a non-zero background (for example `$61`). Measured on the C64U 1.2.1 and U64 `ea0ec543`, 2026-12-04. <!-- A:REST-134 -->
 Ultimate II+L: no line has a background colour; the selected entry is the only list line with a white foreground (colour 1), the others are grey (12). Measured on the U2+L `bc1e47f8` in a C64U, 2026-12-04. <!-- A:REST-135 -->
 
-A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): `Swapped`: fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1); `Normal`: on `$DC00` bit 4 (C64 port 2). A keyboard tap of `a` put screen code `$01` at the cursor and left no key held (measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REST-129 -->
+A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): `Swapped`: fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1); `Normal`: on `$DC00` bit 4 (C64 port 2). A keyboard tap of `a` put screen code `$01` at the cursor and left no key held (C64 Ultimate 1.2.1). <!-- A:REST-129 -->
 
 `PUT /v1/machine:writemem?address=D020&data=0504` writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
 `address` and `data` are hexadecimal, two characters per byte; the write is decoded through the bank configuration in force, so `$D020` reaches the VIC register only while I/O is mapped in. <!-- A:REST-086 -->
@@ -166,11 +166,11 @@ U64 build `ae97834cc` and C64 Ultimate 1.2.1: REST `writemem`/`readmem` of `$000
 | PUT | `/v1/streams/{stream}:stop` | – | Stops stream `video`, `audio` or `debug`. | <!-- A:REST-111 -->
 
 `palette=1` (video only) asks for runtime VIC palette packets; `palette` is accepted by public master (pull request 871, merged 2026-10-23) and not by tag `v3.15a`. <!-- A:REST-112 -->
-C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for video `palette=1` (measured 2026-12-04). <!-- A:REST-113 -->
+C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for video `palette=1`. <!-- A:REST-113 -->
 `palette=0` reportedly gives the same answer (issue 240; not verified). <!-- A:REST-138 -->
-Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream (measured 2026-12-03). <!-- A:REST-113b -->
+Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream. <!-- A:REST-113b -->
 `ip` is an address, host name or multicast group; the route help names 232.0.0.0-239.255.255.255; the streamer sends 224.0.0.0-239.255.255.255 as multicast and 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
-The streams leave through the wired Ethernet port only (public source; not verified on the C64 Ultimate, which also has WiFi). <!-- A:REST-114 -->
+The streams leave through the wired Ethernet port only (public source). C64U 1.2.1 with WiFi connected: a request to the WiFi address started a stream whose packets carried the wired address as source; unicast starts answered 404 (`c64://ultimate/hardware`, Data streams). <!-- A:REST-114 -->
 
 ### File Manipulation
 
