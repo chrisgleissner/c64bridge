@@ -28,6 +28,21 @@ export const TRACE = 256;
 export const maxDiff = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
 
 /**
+ * Start delay and duration (in samples) of the ramp of one ENV3 trace. The delay before the ramp is not compared: after
+ * a change of the rate period the SID counts a wrap of its 15-bit rate counter first (ADSR delay), so it varies from run
+ * to run on the same chip. Attack: from the first value >= 4 to the first value >= 250. Decay: from the first value
+ * >= 250 to the first later value <= 150. Release: from the first value < 250 after the gate was cleared to the first
+ * later value <= 128. A ramp that does not complete gives duration -1.
+ */
+export function ramp(trace, set) {
+  const find = (pred, from = 0) => { for (let i = from; i < trace.length; i++) if (pred(trace[i])) return i; return -1; };
+  const dur = (a, pred) => { if (a < 0) return { delay: -1, duration: -1 }; const b = find(pred, a); return b < 0 ? { delay: a, duration: -1 } : { delay: a, duration: b - a }; };
+  if (set.gateOff !== null) { const a = find((v) => v < 250, set.gateOff); const r = dur(a, (v) => v <= 128); return { ...r, delay: r.delay < 0 ? -1 : r.delay - set.gateOff }; }
+  if (set.name.startsWith('attack')) return dur(find((v) => v >= 4), (v) => v >= 250);
+  return dur(find((v) => v >= 250), (v) => v <= 150);
+}
+
+/**
  * 6510 program: for each window and each ADSR set, record 256 ENV3 reads (window + $1C) at 220 cycle spacing after setting
  * the gate on voice 3 ($12); traces go to $C000 + 256 k, k = window index * sets + set index. Done flag $A5 at $CFFF.
  */
@@ -111,9 +126,16 @@ export default {
     for (const item of ['Vol Master', 'Vol UltiSid 1', 'Vol UltiSid 2']) await ctx.configSet('Audio Mixer', item, ' 0 dB');
     const pan = async (a, b) => { await ctx.configSet('Audio Mixer', 'Pan UltiSID 1', a); await ctx.configSet('Audio Mixer', 'Pan UltiSID 2', b); };
     const silence = async () => { for (const a of [...UL1, ...UL2, 0xd440, 0xd460]) await ctx.writemem(a, Buffer.alloc(0x19)); };
+    obs.captureRetries = [];
     const level = async (ms = 500) => {
       await ctx.sleep(150);
-      const r = await captureAudio(ctx, host, ms);
+      let r;
+      try { r = await captureAudio(ctx, host, ms); } catch (e) {
+        // The stream start can fail to deliver datagrams (transport); one more start is made and reported.
+        obs.captureRetries.push(String(e.message));
+        await ctx.sleep(2000);
+        r = await captureAudio(ctx, host, ms);
+      }
       return { rms: stereoLevels(r.pcm), pcm: r.pcm, lost: r.lost };
     };
     const obs = {};
@@ -146,27 +168,29 @@ export default {
     const un = await trace([0xd400, 0xd420, 0xd400]);
     await apply(split);
     const parts = await trace([...UL1.slice(1), ...UL2.slice(1)]);
-    const control = ADSR_SETS.map((_, si) => maxDiff(un[0][si], un[2][si]));
+    const rampsOf = (t) => ADSR_SETS.map((set, si) => ramp(t[si], set));
+    const ref = [rampsOf(un[0]), rampsOf(un[1])], again = rampsOf(un[2]);
+    const control = ADSR_SETS.map((_, si) => Math.abs(again[si].duration - ref[0][si].duration));
     const tol = control.map((c) => Math.max(4, 2 * c));
+    const names = [...UL1.slice(1), ...UL2.slice(1)];
     const diffs = [];
-    parts.forEach((p, i) => ADSR_SETS.forEach((s, si) => diffs.push({ part: hex([...UL1.slice(1), ...UL2.slice(1)][i]), set: s.name, diff: maxDiff(p[si], un[i < 3 ? 0 : 1][si]) })));
-    obs.env3 = { control, tol, diffs, peak: ADSR_SETS.map((_, si) => Math.max(...un[0][si])), final: ADSR_SETS.map((_, si) => un[0][si][TRACE - 1]) };
-    const moving = ADSR_SETS.every((_, si) => new Set(un[0][si]).size > 20);
-    ctx.check('the three ENV3 traces of the unsplit UltiSID move (more than 20 distinct values each)', moving, JSON.stringify(obs.env3.peak), 'MSID-049');
-    ctx.check('ENV3 traces (attack 4; decay 3 to sustain 4; release 4) of the six other parts differ from the unsplit UltiSID by at most max(4, 2 x the difference of two unsplit runs)', diffs.every((d) => d.diff <= tol[ADSR_SETS.findIndex((s) => s.name === d.set)]), JSON.stringify({ control, tol, diffs }), 'MSID-049');
+    parts.forEach((p, i) => rampsOf(p).forEach((r, si) => diffs.push({ part: hex(names[i]), set: ADSR_SETS[si].name, duration: r.duration, delay: r.delay, reference: ref[i < 3 ? 0 : 1][si].duration, diff: Math.abs(r.duration - ref[i < 3 ? 0 : 1][si].duration) })));
+    obs.env3 = { reference: ref, again, control, tol, diffs };
+    ctx.check('the three ramps (attack 4, decay 3, release 4) of both unsplit UltiSIDs complete within the 256 samples', ref.every((r) => r.every((x) => x.duration > 0)) && again.every((x) => x.duration > 0), JSON.stringify({ ref, again }), 'MSID-049');
+    ctx.check('ramp durations of the six other parts differ from the unsplit UltiSID by at most max(4 samples, 2 x the difference of two unsplit runs); durations are 0.22 ms per sample', diffs.every((d) => d.duration > 0 && d.diff <= tol[ADSR_SETS.findIndex((x) => x.name === d.set)]), JSON.stringify({ control, tol, diffs }), 'MSID-049');
 
     // MSID-049, filter: unsplit UltiSID 1 against its parts, two cutoffs.
-    const FCS = [0x080, 0x300];
+    const FCS = [0x020, 0x400];
     const rmsAt = async (a, fc) => { await silence(); await ctx.writemem(a, filterImage(0x2000, SAW, fc)); return (await level()).rms.left; };
     await apply(unsplit);
     obs.filter = { unsplit: [], parts: {} };
     for (const fc of FCS) obs.filter.unsplit.push([await rmsAt(0xd400, fc), await rmsAt(0xd400, fc)]);
     await apply(split);
     for (const a of [...UL1, ...UL2.slice(0, 1)]) obs.filter.parts[hex(a)] = await Promise.all(FCS.map((fc) => rmsAt(a, fc)));
-    const ref = obs.filter.unsplit.map((p) => (p[0] + p[1]) / 2);
-    const ratios = Object.fromEntries(Object.entries(obs.filter.parts).map(([a, v]) => [a, v.map((x, i) => +(x / ref[i]).toFixed(3))]));
+    const fref = obs.filter.unsplit.map((p) => (p[0] + p[1]) / 2);
+    const ratios = Object.fromEntries(Object.entries(obs.filter.parts).map(([a, v]) => [a, v.map((x, i) => +(x / fref[i]).toFixed(3))]));
     obs.filter.ratios = ratios;
-    ctx.check('filter active: the unsplit stream level at cutoff $080 is below 0.8 of that at $300', ref[0] < 0.8 * ref[1], JSON.stringify(ref), 'MSID-049');
+    ctx.check('filter active: the unsplit stream level at cutoff $020 is below 0.7 of that at $400', fref[0] < 0.7 * fref[1], JSON.stringify(fref), 'MSID-049');
     ctx.check('filtered sawtooth at two cutoffs: every part of UltiSID 1 and the first part of UltiSID 2 equals the unsplit UltiSID within 3 %', Object.values(ratios).every((r) => r.every((x) => Math.abs(x - 1) <= 0.03)), JSON.stringify(ratios), 'MSID-049');
 
     // SID-062b: filter curve and combined waveforms are settings with an effect in the stream.
