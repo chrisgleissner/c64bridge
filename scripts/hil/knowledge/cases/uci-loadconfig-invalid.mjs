@@ -32,14 +32,18 @@ export default {
   assertions: ['A:GDEV-133', 'A:UCI-194', 'A:GDEV-134', 'A:MSID-005'],
   targets: ['c64u', 'u64', 'u2'],
   description: 'LOAD_CONFIG with one invalid line: status 89, the valid line is in RAM but its store is not applied; a later valid load applies it',
-  timeoutMs: 180000,
+  timeoutMs: 300000,
   async run(ctx) {
     const host = HOSTS[ctx.target];
     await ctx.configSet(CART, 'Command Interface', 'Enabled');
     await ctx.configSet(CART, ITEM, 'Disabled');
     const files = {
       [`b${RUN}.cfg`]: `[${CART}]\n${ITEM}=Enabled\nREU Size=Bogus\n`,
-      [`v${RUN}.cfg`]: `[${CART}]\n${ITEM}=Enabled\n`,
+      [`v${RUN}.cfg`]: `[${CART}]\nCommand Interface=Enabled\n`,
+      [`e${RUN}.cfg`]: `[${CART}]\nREU Size\n`,
+      [`n${RUN}.cfg`]: `[Modem Settings]\nLoop Delay=abc\n`,
+      [`o${RUN}.cfg`]: `REU Size=1 MB\n`,
+      [`u${RUN}.cfg`]: `[No Such Store]\nA=1\n[${CART}]\nNo Such Item=1\n`,
     };
     const leftover = makeScratch(host, '/Temp');
     ctx.check('scratch folder on /Temp', leftover !== false, 'cannot create /Temp scratch folder');
@@ -60,9 +64,12 @@ export default {
         return { status: slot.status, log: slot.resp, missesBefore: misses[0], missesAfter: misses[1], itemByRest: await ctx.configGet(CART, ITEM) };
       };
       obs.invalid = await once(names[0]);
-      // The start of the next program applies the RAM value Enabled; set the item back first, as the case began.
-      await ctx.configSet(CART, ITEM, 'Disabled');
+      // A later successful load (one valid line of the same store) applies the store, with the earlier valid line.
       obs.valid = await once(names[1]);
+      obs.noEquals = await once(names[2]);
+      obs.badNumber = await once(names[3]);
+      obs.outside = await once(names[4]);
+      obs.unknown = await once(names[5]);
     } finally {
       const left = removeScratch(host, '/Temp', Object.keys(files), leftover || []);
       ctx.check('cleanup /Temp scratch folder', left.length === 0, `left: ${left.join(', ')}`);
@@ -70,6 +77,10 @@ export default {
     ctx.expect('misses', 'before the invalid load and after it about 255 of 255 reads are not $10 (mapping off); after the valid load 0');
     ctx.check('a file with one invalid line answers status 89 and the log names the line', /^89/.test(obs.invalid.status) && /REU Size|Bogus/.test(obs.invalid.log), JSON.stringify(obs.invalid), ['GDEV-133', 'UCI-194']);
     ctx.check('after the invalid file the valid line is in RAM (REST reads Enabled) but its store is not applied: the sampler window still reads open bus (at least 200 of 255 reads of $DF21 are not $10), as before the load', obs.invalid.itemByRest === 'Enabled' && obs.invalid.missesBefore >= 200 && obs.invalid.missesAfter >= 200, JSON.stringify(obs.invalid), ['GDEV-133', 'UCI-194', 'GDEV-134']);
-    ctx.check('a later successful load of the same item applies the store: status 00,OK and every one of 255 reads of $DF21 gives $10', obs.valid.status === '00,OK' && obs.valid.missesAfter === 0 && obs.valid.missesBefore >= 200, JSON.stringify(obs.valid), ['GDEV-133', 'UCI-194', 'MSID-005']);
+    ctx.check('a later successful load of the same store: status 00,OK, and the earlier valid line takes effect (every one of 255 reads of $DF21 gives $10)', obs.valid.status === '00,OK' && obs.valid.missesAfter === 0 && obs.valid.missesBefore >= 200, JSON.stringify(obs.valid), ['GDEV-133', 'UCI-194', 'MSID-005']);
+    ctx.check('a line without = answers status 89 and a log line', /^89/.test(obs.noEquals.status) && /Line 2/.test(obs.noEquals.log), JSON.stringify(obs.noEquals), ['GDEV-133', 'UCI-194']);
+    ctx.check('a number item with a value that does not parse answers status 89 and a log line', /^89/.test(obs.badNumber.status) && /Line 2/.test(obs.badNumber.log), JSON.stringify(obs.badNumber), ['GDEV-133', 'UCI-194']);
+    ctx.check('an item line outside a section answers status 89 and a log line', /^89/.test(obs.outside.status) && /Line 1/.test(obs.outside.log), JSON.stringify(obs.outside), ['GDEV-133', 'UCI-194']);
+    ctx.check('a section and an item the machine does not have are skipped: status 00,OK', obs.unknown.status === '00,OK', JSON.stringify(obs.unknown), ['GDEV-133', 'UCI-194']);
   },
 };
