@@ -62,7 +62,7 @@ export function startOutcome(last) {
 }
 
 export default {
-  assertions: ["A:ULT-014", "A:ULT-015", "A:ULT-016", "A:ULT-017", "A:ULT-018"],
+  assertions: ["A:ULT-014", "A:ULT-015", "A:ULT-016", "A:ULT-017", "A:ULT-018", "A:ULT-019"],
   targets: ["u64", "c64u"],
   description: "System Mode set to each of the five non-PAL values; cycles per frame over 50 frames and lines per frame counted with the frame program",
   timeoutMs: 240000,
@@ -86,7 +86,7 @@ export default {
       const got = { cyclesPerFrame: (elapsed(8) - elapsed(0)) / 50, highestRasterLine: 256 + f[16] };
       observed[m.mode] = got;
       const fails = modeFailures(m, got);
-      ctx.check(`${m.mode}: ${m.cyclesPerLine} cycles per line, ${m.lines} lines per frame`, fails.length === 0, `${fails.join("; ")} ${JSON.stringify(got)}`, m.id);
+      ctx.check(`${m.mode}: ${m.cyclesPerLine} cycles per line, ${m.lines} lines per frame`, fails.length === 0, `${fails.join("; ")} ${JSON.stringify(got)}`, [m.id, "ULT-019"]);
     }
     ctx.observe("modes", observed);
   },
