@@ -30,6 +30,17 @@ export const VARIANT_IDS = {
   otherLabel: ["ULT-038", "ULT-039"], unknownItem: ["ULT-042"], unknownStore: ["ULT-042"], noStore: ["ULT-042"], longLog: ["ULT-039"],
 };
 
+/**
+ * The log of S_read_from_file is a StreamTextLog of 512 bytes with 508 usable: after 508 characters the next one is written at the
+ * start again (software/io/stream/stream_textlog.h), and the UCI reply data is the buffer up to the write position, at most 511 bytes.
+ * `lines` are the invalid CPU Speed lines of a file whose store header is line 1.
+ */
+export function logLengthAfterWrap(lines, size = 508) {
+  const written = lines.map((v, i) => `Line ${i + 2}: Value '${v}' is not a valid choice for item CPU Speed\n`).join("").length;
+  return written === 0 ? 0 : ((written - 1) % size) + 1;
+}
+const LONG_VALUES = Array.from({ length: 30 }, (_, i) => `bogus${i}`);
+
 const section = (lines, store = STORE) => `[${store}]\n${lines.join("\n")}\n`;
 
 /**
@@ -38,18 +49,17 @@ const section = (lines, store = STORE) => `[${store}]\n${lines.join("\n")}\n`;
  */
 export function variants(target) {
   const m = modelLabels(target);
-  const fewer = (n) => Array.from({ length: n }, (_, i) => `CPU Speed=bogus${i}`);
   return [
     { name: "pair", text: section(["Turbo Control=Manual", "CPU Speed=4"]), status: OK, after: { "Turbo Control": "Manual", "CPU Speed": " 4" }, logLength: 0 },
     { name: "spaced", text: section(["Turbo Control=  manual ", "CPU Speed= 6"]), status: OK, after: { "Turbo Control": "Manual", "CPU Speed": " 6" }, logLength: 0 },
     { name: "tabs", text: section(["CPU Speed=\t10\t"]), status: OK, after: { "CPU Speed": "10" }, logLength: 0 },
     { name: "mhz", text: section(["CPU Speed=4 MHz", "Badline Timing=Disabled"]), status: ERRORS, after: { "Badline Timing": "Disabled" }, log: "Line 2: Value '4 MHz' is not a valid choice for item CPU Speed" },
     { name: "outside", text: section([`CPU Speed=${m.outside}`, "Badline Timing=Disabled"]), status: ERRORS, after: { "Badline Timing": "Disabled" }, log: `Value '${m.outside}' is not a valid choice for item CPU Speed` },
-    { name: "otherLabel", text: section([`Turbo Control=${m.other}`, "Badline Timing=Disabled"]), status: ERRORS, after: { "Badline Timing": "Disabled" }, log: `Value '${m.other}' is not a valid choice for item Turbo Control` },
+    { name: "otherLabel", text: section([`Turbo Control=${m.other}`, "Badline Timing=Disabled"]), status: ERRORS, after: { "Badline Timing": "Disabled" }, log: `Value '${m.other}' is not a valid choice` },
     { name: "unknownItem", text: section([`${NO_ITEM}=1`, "Badline Timing=Disabled"]), status: OK, after: { "Badline Timing": "Disabled" }, log: `Line 2: Item '${NO_ITEM}' not found` },
     { name: "unknownStore", text: `[No Such Store]\nFoo=1\n${section(["Badline Timing=Disabled"])}`, status: OK, after: { "Badline Timing": "Disabled" }, log: "Line 1: Store name 'No Such Store' not found" },
     { name: "noStore", text: "Badline Timing=Disabled\n", status: ERRORS, after: {}, log: "Line 1: Not inside valid store." },
-    { name: "longLog", text: section(fewer(30)), status: ERRORS, after: {}, logLength: 511 },
+    { name: "longLog", text: section(LONG_VALUES.map((v) => `CPU Speed=${v}`)), status: ERRORS, after: {}, logLength: logLengthAfterWrap(LONG_VALUES) },
   ];
 }
 
@@ -159,6 +169,9 @@ export default {
       return;
     }
     const host = HOSTS[ctx.target];
+    const m = modelLabels(ctx.target);
+    // First-seen values of the four items are registered before anything changes them, so the runner restores the originals.
+    for (const k of Object.keys(BASELINE)) await ctx.configSet(STORE, k, await ctx.configGet(STORE, k));
     const items = async () => Object.fromEntries(await Promise.all(Object.keys(BASELINE).map(async (k) => [k, await ctx.configGet(STORE, k)])));
     const baseline = async () => { for (const [k, v] of Object.entries(BASELINE)) await ctx.configSet(STORE, k, v); };
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BASELINE, VARIANT_IDS, effectFailures, effectProgram, modelLabels, variantFailures, variants } from "../scripts/hil/knowledge/cases/turbo-configuration.mjs";
+import { BASELINE, VARIANT_IDS, effectFailures, effectProgram, logLengthAfterWrap, modelLabels, variantFailures, variants } from "../scripts/hil/knowledge/cases/turbo-configuration.mjs";
 
 const items = (over = {}) => ({ ...BASELINE, ...over });
 const byName = (target, name) => variants(target).find((v) => v.name === name);
@@ -32,11 +32,19 @@ test("variantFailures: an invalid line gives 89 with the log line and stores the
   assert.equal(variantFailures(v, { ...ok, log: "" }).length, 1);
 });
 
-test("variantFailures: the reply data of a long log is cut at 511 bytes", () => {
+test("logLengthAfterWrap: the 508-byte log buffer starts again after 508 characters", () => {
+  assert.equal(logLengthAfterWrap([]), 0);
+  assert.equal(logLengthAfterWrap(["x"]), "Line 2: Value 'x' is not a valid choice for item CPU Speed\n".length);
+  const one = "Line 2: Value 'bogus0' is not a valid choice for item CPU Speed\n".length;
+  assert.equal(logLengthAfterWrap(Array.from({ length: 8 }, () => "bogus0")), 8 * one - 508 > 0 ? 8 * one - 508 : 508);
+  assert.ok(logLengthAfterWrap(Array.from({ length: 30 }, (_, i) => `bogus${i}`)) <= 508);
+});
+
+test("variantFailures: the reply data of a long log has the length of the wrapped log buffer", () => {
   const v = byName("c64u", "longLog");
-  const ok = { status: "89,CONFIG FILE HAD ERRORS", log: "Line 2: ", logLength: 511, items: items() };
+  const ok = { status: "89,CONFIG FILE HAD ERRORS", log: "Line 2: ", logLength: v.logLength, items: items() };
   assert.deepEqual(variantFailures(v, ok), []);
-  assert.equal(variantFailures(v, { ...ok, logLength: 512 }).length, 1);
+  assert.equal(variantFailures(v, { ...ok, logLength: 511 }).length, 1);
 });
 
 test("effectFailures: the speed changes only after the valid load, the invalid load stores the value", () => {
