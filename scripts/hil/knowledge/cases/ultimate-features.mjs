@@ -5,7 +5,7 @@
 //  ULT-095: UDP port 64: a plain datagram is answered with its first 32 bytes, "," host name, "," menu header; "json" gives the JSON reply.
 //  ULT-097: no configuration item is a second VIC, an extra video mode or an extended VIC register.
 import dgram from "node:dgram";
-import { HOSTS } from "../device.mjs";
+import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { itemOf } from "../config-item.mjs";
 
 /** Feature switches: item, default of the document. */
@@ -55,12 +55,39 @@ async function identCheck(ctx) {
   } catch (e) { return [String(e.message)]; }
 }
 
+/** Reads of the turbo and VIC-extension registers when no mode enables them. */
+export const REGISTERS = [0xd02f, 0xd030, 0xd031, 0xd03f, 0xd07a, 0xd0bc];
+export const registerProgram = `${BASIC_STUB}
+start: sei
+ lda #0
+ sta $cfff
+${REGISTERS.map((a, i) => ` lda $${a.toString(16)}\n sta $c000+${i}`).join("\n")}
+ lda #$a5
+ sta $cfff
+hang: jmp hang
+`;
+export function registerFailures(values) {
+  return REGISTERS.flatMap((a, i) => (values[i] === 0xff ? [] : [`$${a.toString(16)} reads $${values[i].toString(16)}, expected $ff`]));
+}
+
 export default {
-  assertions: ["A:ULT-002", "A:ULT-003", "A:ULT-004", "A:ULT-010", "A:ULT-095", "A:ULT-097"],
-  targets: ["u64", "c64u", "u2"],
+  assertions: ["A:ULT-002", "A:ULT-003", "A:ULT-004", "A:ULT-010", "A:ULT-046", "A:ULT-095", "A:ULT-097"],
+  targets: ["vice", "u64", "c64u", "u2"],
   description: "Product string, feature switches and their defaults, speaker items, UDP port 64 ident service, and the absence of VIC extension items, read from the device",
   timeoutMs: 120000,
   async run(ctx) {
+    const unlisted = ["ULT-002", "ULT-003", "ULT-004", "ULT-010", "ULT-095", "ULT-097"];
+    // ULT-046: with no mode that enables them the registers read $FF (Manual on an Ultimate 64 family device; on U2 the registers do not exist).
+    if (ctx.target !== "u2") {
+      if (ctx.hw) await ctx.configSet("U64 Specific Settings", "Turbo Control", "Manual");
+      await ctx.runPrg(registerProgram);
+      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
+      const regs = [...(await ctx.readmem(0xc000, REGISTERS.length))];
+      ctx.observe("registers", regs);
+      const rf = registerFailures(regs);
+      ctx.check("$D02F, $D030, $D031, $D03F, $D07A and $D0BC read $FF when no mode enables the turbo registers", rf.length === 0, rf.join("; "), "ULT-046");
+    } else ctx.notApplicable(["ULT-046"], "the Ultimate II family has no turbo registers");
+    if (!ctx.hw) { ctx.notApplicable(unlisted, "Ultimate devices only"); return; }
     if (ctx.target === "u2") {
       ctx.notApplicable(["ULT-002", "ULT-003", "ULT-004", "ULT-010", "ULT-097"], "the rows describe the Ultimate 64 family; only the ident service (ULT-095) applies to the Ultimate II family");
       const fails = await identCheck(ctx);

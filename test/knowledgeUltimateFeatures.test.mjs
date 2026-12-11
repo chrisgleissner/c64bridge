@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FIELDS, SWITCHES, identFailures, vicItems } from "../scripts/hil/knowledge/cases/ultimate-features.mjs";
+import { assemble } from "../scripts/hil/knowledge/device.mjs";
+import { FIELDS, SWITCHES, identFailures, registerFailures, registerProgram, vicItems } from "../scripts/hil/knowledge/cases/ultimate-features.mjs";
 
 const probe = "ultimate-ident-probe";
 const json = Buffer.from(JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, "x"]))));
@@ -24,4 +25,10 @@ test("vicItems finds only VIC extension items", () => {
 test("SWITCHES holds the off values of the document", () => {
   assert.equal(SWITCHES.find((s) => s.item === "Turbo Control").def, "Off");
   assert.equal(SWITCHES.length, 6);
+});
+
+test("registerFailures names a register that does not read $FF; the program assembles", async () => {
+  assert.deepEqual(registerFailures([255, 255, 255, 255, 255, 255]), []);
+  assert.match(registerFailures([255, 255, 3, 255, 255, 255])[0], /d031 reads \$3/);
+  assert.ok((await assemble(registerProgram)).prg.length > 0);
 });
