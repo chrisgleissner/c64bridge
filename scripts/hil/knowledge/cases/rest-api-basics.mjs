@@ -30,7 +30,7 @@ export function routeClasses(paths) {
 }
 
 export default {
-  assertions: ["A:REST-003", "A:REST-004", "A:REST-005", "A:REST-007", "A:REST-008", "A:REST-009", "A:REST-010", "A:REST-011", "A:REST-012",
+  assertions: ["A:REST-003", "A:REST-004", "A:REST-133", "A:REST-005", "A:REST-007", "A:REST-008", "A:REST-009", "A:REST-010", "A:REST-011", "A:REST-012",
     "A:REST-023", "A:REST-024", "A:ULT-083", "A:ULT-084", "A:VICE-011", "A:VICE-012", "A:VICE-013", "A:VICE-021", "A:VICE-022", "A:VICE-024",
     "A:REST-058", "A:REST-059", "A:ULT-092", "A:ULT-182", "A:TOOL-007", "A:TOOL-076", "A:TOOL-077", "A:VICE-014"],
   targets: ["u64", "c64u", "u2"],
@@ -75,6 +75,8 @@ export default {
     const f = infoFields(json(info), t);
     ctx.observe("infoKeys", Object.keys(json(info)));
     ctx.check("REST-023 /v1/info carries product, firmware_version, git_commit_hash, fpga_version, hostname, unique_id, ethernet_mac and wifi_mac, and core_version on the Ultimate 64 family only", f.ok, `missing ${f.missing.join(",") || "none"}; core_version ${f.core}`, "REST-023");
+    if (t === "u2") ctx.notApplicable("REST-133", "the U2+L reports no core_version");
+    else ctx.check("REST-133 core_version is formatted 1.%02x and fpga_version 1%02x (1.50 and 126 here)", /^1\.[0-9a-f]{2}$/.test(json(info).core_version ?? "") && /^1[0-9a-f]{2}$/.test(json(info).fpga_version ?? ""), `${json(info).core_version} ${json(info).fpga_version}`, "REST-133");
     if (json(info).firmware_version === "3.15a") {
       ctx.check("REST-024 git_commit_hash, ethernet_mac and wifi_mac are present in a firmware that reports 3.15a", ["git_commit_hash", "ethernet_mac", "wifi_mac"].every((k) => json(info)[k]),
         `${json(info).firmware_version} ${json(info).git_commit_hash} ${json(info).ethernet_mac} ${json(info).wifi_mac}`, "REST-024");

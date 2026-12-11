@@ -46,7 +46,7 @@ loop: inc $c100
 
 export default {
   assertions: ["A:STRM-001", "A:STRM-002", "A:STRM-003", "A:STRM-004", "A:STRM-005", "A:STRM-006", "A:STRM-007", "A:STRM-008", "A:STRM-009", "A:STRM-010", "A:STRM-018",
-    "A:REST-114", "A:TOOL-087", "A:TOOL-088", "A:TOOL-089", "A:VICE-019"],
+    "A:REST-114", "A:TOOL-087", "A:TOOL-088", "A:TOOL-089", "A:VICE-019", "A:STRM-011", "A:VICE-020"],
   targets: ["u64", "c64u", "u2"],
   description: "Stream routes, Data Streams store, default ports, multicast and broadcast, errors, video stopping debug, and the interface the packets leave through",
   timeoutMs: 240_000,
@@ -65,7 +65,7 @@ export default {
       ctx.check("STRM-018 a U2 cartridge has no stream routes", none, JSON.stringify(probes), "STRM-018");
       ctx.check("TOOL-087 U2 cartridge: no stream routes", none, JSON.stringify(probes), "TOOL-087");
       ctx.check("VICE-019 U2-family firmware has no stream routes", none, JSON.stringify(probes), "VICE-019");
-      for (const id of ["STRM-001", "STRM-002", "STRM-004", "STRM-005", "STRM-006", "STRM-007", "STRM-008", "STRM-009", "STRM-010", "REST-114", "TOOL-088", "TOOL-089"]) ctx.notApplicable(id, "stream routes exist on the Ultimate 64 family only");
+      for (const id of ["STRM-011", "VICE-020", "STRM-001", "STRM-002", "STRM-004", "STRM-005", "STRM-006", "STRM-007", "STRM-008", "STRM-009", "STRM-010", "REST-114", "TOOL-088", "TOOL-089"]) ctx.notApplicable(id, "stream routes exist on the Ultimate 64 family only");
       return;
     }
 
@@ -164,6 +164,31 @@ export default {
       ctx.check("STRM-010 starting video stops debug: debug datagrams arrive before, none 0.5 s after the video start while video runs", d0.status === 200 && v0.status === 200 && debugBefore > 0 && debugAfter === 0 && videoRuns > 0, JSON.stringify({ debugBefore, debugAfter, videoRuns }), "STRM-010");
       ctx.check("TOOL-088 starting video stops debug first", d0.status === 200 && v0.status === 200 && debugBefore > 0 && debugAfter === 0 && videoRuns > 0, JSON.stringify({ debugBefore, debugAfter, videoRuns }), "TOOL-088");
       dbg.close(); vid.close();
+
+      // ---- STRM-011, VICE-020: palette=1 (video only)
+      if (t === "u64") {
+        const sizes = async (query) => {
+          const r = await openDest(0);
+          const st = await put(`/v1/streams/video:start?ip=${dest}:${r.port}${query}`);
+          await ctx.sleep(2500);
+          await put("/v1/streams/video:stop");
+          const lengths = r.got.map((g) => g.msg.length);
+          r.close();
+          return { start: st.status, packets: lengths.length, palette60: lengths.filter((n) => n === 60).length };
+        };
+        const withPalette = await sizes("&palette=1");
+        const without = await sizes("");
+        await ctx.sleep(300);
+        const bad2 = await put(`/v1/streams/video:start?ip=${dest}:11000&palette=2`);
+        const badAudio = await put(`/v1/streams/audio:start?ip=${dest}:11001&palette=0`);
+        await stopAll();
+        ctx.observe("palette", { withPalette, without, palette2: [bad2.status, errorsOf(bad2)], audioPalette0: [badAudio.status, errorsOf(badAudio)] });
+        const wrong = "Palette must be 0 or 1 and is only valid for the video stream";
+        ctx.check("STRM-011 palette=1 on a video start answers 200 and palette=2 or palette on the audio stream answers 400 'Palette must be 0 or 1 and is only valid for the video stream'", withPalette.start === 200 && bad2.status === 400 && errorsOf(bad2).includes(wrong) && badAudio.status === 400 && errorsOf(badAudio).includes(wrong), JSON.stringify({ withPalette, bad2: [bad2.status, errorsOf(bad2)], badAudio: [badAudio.status, errorsOf(badAudio)] }), "STRM-011");
+        ctx.check("VICE-020 palette=1 adds 60-byte palette packets to the video stream (at least two in 2.5 s: one at the start, one per second); without it none arrive", withPalette.palette60 >= 2 && without.start === 200 && without.palette60 === 0 && without.packets > 0, JSON.stringify({ withPalette, without }), "VICE-020");
+      } else {
+        for (const id of ["STRM-011", "VICE-020"]) ctx.notApplicable(id, "palette=1 is public master behaviour; the C64U 1.2.1 refuses it (REST-113)");
+      }
 
       // ---- STRM-006: multicast (224.x, 232.x, 239.x), broadcast, host name; audio only
       const net = {};
