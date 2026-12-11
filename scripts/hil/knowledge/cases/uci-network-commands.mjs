@@ -395,7 +395,8 @@ export default {
 
     // A C64 reset closes the open sockets (few enough that REST keeps answering: 6 on the U64, 3 on the C64U and the U2).
     {
-      const count = ctx.target === "u64" ? 6 : 3;
+      // Three sockets on every target: the netconns the services leave free varied from 9 to 5 on the U64 (3.15a), and a 6th socket starved REST and wedged it.
+      const count = 3;
       const server = net.createServer((s) => { track(s); });
       const conns = [];
       server.on("connection", (s) => { const c = { closed: false }; conns.push(c); s.on("close", () => { c.closed = true; }); });
