@@ -124,7 +124,7 @@ ULT-116	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a
 ULT-117	manual	c64u@1.2.1	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-118	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-119	physical	c64u@1.2.1	hil:knowledge/led-config ; ledger:2026-12-10T19:11:07.791Z	2026-12-10 c64u 1.2.1/1.50	both categories list the modes, patterns, intensity 0-31, 25 fixed colours, tint, SID select and auto SID mode
-ULT-120	physical	u64@ea0ec543	src:1541U:software/u64/led_strip.cc:53-54 ; hil:knowledge/led-config ; ledger:2026-12-11T12:23:05.317Z	2026-12-11 u64 ea0ec543/1.50	led-config: U64 build ea0ec543 lists one LED category, LED Strip Settings, with the modes Off, Fixed Color, SID Music, Rainbow, Programmatic and the patterns SingleColor, Left to Right, Right to Left; u64e2 not measured
+ULT-120	physical	u64@ea0ec543	src:1541U:software/u64/led_strip.cc:53-54 ; hil:knowledge/led-config ; ledger:2026-12-11T18:17:11.954Z	2026-12-11 u64 ea0ec543/1.50	led-config: U64 build ea0ec543 lists one LED category, LED Strip Settings, with the modes Off, Fixed Color, SID Music, Rainbow, Programmatic and the patterns SingleColor, Left to Right, Right to Left; u64e2 not measured
 ULT-121	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-122	manual	c64u	legacy:2026-11-30	2026-12-05	Checked manually by camera on a C64U 1.2.1, 2026-11-30; no HIL case can observe the lights.
 ULT-123	manual	c64u	legacy:2026-11-30	2026-12-05	Recommendation based on the manual camera check on a C64U 1.2.1, 2026-11-30.
