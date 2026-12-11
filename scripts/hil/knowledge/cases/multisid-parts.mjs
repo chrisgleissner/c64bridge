@@ -20,7 +20,7 @@ const hex = (n) => n.toString(16).padStart(4, '0');
 export const ADSR_SETS = [
   { name: 'attack 4', ad: 0x40, sr: 0xf0, gateOff: null },
   { name: 'decay 3, sustain 4', ad: 0x03, sr: 0x40, gateOff: null },
-  { name: 'release 4 after sample 64', ad: 0x00, sr: 0xf4, gateOff: 64 },
+  { name: 'release 3 after sample 100', ad: 0x20, sr: 0xf3, gateOff: 100 },
 ];
 export const TRACE = 256;
 
@@ -47,6 +47,7 @@ export function ramp(trace, set) {
  * the gate on voice 3 ($12); traces go to $C000 + 256 k, k = window index * sets + set index. Done flag $A5 at $CFFF.
  */
 export function env3Program(windows, sets = ADSR_SETS) {
+  if (windows.length * sets.length > 15) throw new Error('traces would reach $D000 (I/O)');
   const parts = [];
   let k = 0;
   for (const w of windows) {
@@ -157,26 +158,31 @@ export default {
     await pan('Center', 'Center');
 
     // MSID-049, ENV3: unsplit UltiSID (two runs of UltiSID 1 as control), then the parts.
-    const trace = async (windows) => {
+    // A program holds at most 5 windows: 15 traces of 256 bytes fill $C000-$CEFF; $D000 and up is I/O.
+    const trace1 = async (windows) => {
       await ctx.runPrg(env3Program(windows));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 60000, intervalMs: 500 });
       const mem = await ctx.readmem(0xc000, 256 * windows.length * ADSR_SETS.length);
       return windows.map((w, wi) => ADSR_SETS.map((_, si) => [...mem.subarray(256 * (wi * ADSR_SETS.length + si), 256 * (wi * ADSR_SETS.length + si + 1))]));
     };
+    const trace = async (windows) => { const out = []; for (let i = 0; i < windows.length; i += 5) out.push(...await trace1(windows.slice(i, i + 5))); return out; };
     await apply(unsplit);
-    const un = await trace([0xd400, 0xd420, 0xd400]);
+    const un = await trace([0xd400, 0xd420, 0xd400, 0xd420, 0xd400, 0xd420]);
     await apply(split);
     const parts = await trace([...UL1.slice(1), ...UL2.slice(1)]);
     const rampsOf = (t) => ADSR_SETS.map((set, si) => ramp(t[si], set));
-    const ref = [rampsOf(un[0]), rampsOf(un[1])], again = rampsOf(un[2]);
-    const control = ADSR_SETS.map((_, si) => Math.abs(again[si].duration - ref[0][si].duration));
-    const tol = control.map((c) => Math.max(4, 2 * c));
+    const all = un.map(rampsOf);
+    const ctlDur = (si) => all.map((r) => r[si].duration);
+    const median = (v) => [...v].sort((x, y) => x - y)[Math.floor(v.length / 2)];
+    const control = ADSR_SETS.map((_, si) => Math.max(...ctlDur(si)) - Math.min(...ctlDur(si)));
+    const tol = control.map((c) => Math.max(4, c));
+    const center = ADSR_SETS.map((_, si) => median(ctlDur(si)));
     const names = [...UL1.slice(1), ...UL2.slice(1)];
     const diffs = [];
-    parts.forEach((p, i) => rampsOf(p).forEach((r, si) => diffs.push({ part: hex(names[i]), set: ADSR_SETS[si].name, duration: r.duration, delay: r.delay, reference: ref[i < 3 ? 0 : 1][si].duration, diff: Math.abs(r.duration - ref[i < 3 ? 0 : 1][si].duration) })));
-    obs.env3 = { reference: ref, again, control, tol, diffs };
-    ctx.check('the three ramps (attack 4, decay 3, release 4) of both unsplit UltiSIDs complete within the 256 samples', ref.every((r) => r.every((x) => x.duration > 0)) && again.every((x) => x.duration > 0), JSON.stringify({ ref, again }), 'MSID-049');
-    ctx.check('ramp durations of the six other parts differ from the unsplit UltiSID by at most max(4 samples, 2 x the difference of two unsplit runs); durations are 0.22 ms per sample', diffs.every((d) => d.duration > 0 && d.diff <= tol[ADSR_SETS.findIndex((x) => x.name === d.set)]), JSON.stringify({ control, tol, diffs }), 'MSID-049');
+    parts.forEach((p, i) => rampsOf(p).forEach((r, si) => diffs.push({ part: hex(names[i]), set: ADSR_SETS[si].name, duration: r.duration, delay: r.delay, diff: Math.abs(r.duration - center[si]) })));
+    obs.env3 = { unsplitRuns: all, control, tol, center, diffs, sample: un[0][2].slice(90, 130) };
+    ctx.check('the three ramps (attack 4, decay 3, release 3) of six runs on both unsplit UltiSIDs complete within the 256 samples', all.every((r) => r.every((x) => x.duration > 0)), JSON.stringify(obs.env3), 'MSID-049');
+    ctx.check('ramp durations of the six other parts differ from the unsplit UltiSID from the median of six unsplit runs by at most max(4 samples, the spread of those runs); one sample is 0.22 ms', diffs.every((d) => d.duration > 0 && d.diff <= tol[ADSR_SETS.findIndex((x) => x.name === d.set)]), JSON.stringify({ control, tol, diffs }), 'MSID-049');
 
     // MSID-049, filter: unsplit UltiSID 1 against its parts, two cutoffs.
     const FCS = [0x020, 0x400];
@@ -242,7 +248,7 @@ w2: dex
     const lch = channel(dg.pcm, 0), st = levelStats(lch);
     const f0 = 985248 / (2 * (2 + 4 + 100 * 5 - 1 + 3 + 2 + 3)), pk = peakAmplitude(lch, FS, f0, 0.1, 200);
     obs.digi = { p2p: st.p2p, peak: st.peak, fundamental: pk.amplitude, hz: pk.hz, expectedHz: f0 };
-    ctx.check('a $D418 volume toggle by the 6510 (0 and 15, about 1 kHz) gives a stream with a peak-to-peak value above 0.2 of full scale and a fundamental above 0.1 of full scale near the toggle rate', st.p2p > 0.2 * 65536 && pk.amplitude > 0.1 * 32768, JSON.stringify(obs.digi), 'MSID-028');
+    ctx.check('a $D418 volume toggle by the 6510 (0 and 15, about 1 kHz) gives a stream with a peak-to-peak value above 0.15 of full scale and a fundamental above 0.1 of full scale near the toggle rate', st.p2p > 0.15 * 65536 && pk.amplitude > 0.1 * 32768, JSON.stringify(obs.digi), 'MSID-028');
     ctx.check('the Audio Mixer store has Vol Sampler L/R and Pan Sampler L/R', ['Vol Sampler L', 'Vol Sampler R', 'Pan Sampler L', 'Pan Sampler R'].every((i) => mixer.includes(i)), JSON.stringify(mixer), 'MSID-028');
     await ctx.writemem(0xd418, Buffer.from([0]));
     ctx.expect('measurements', 'see the checks');

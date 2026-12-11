@@ -11,8 +11,8 @@ test('env3Program reads ENV3 of the window and stores one 256 byte trace per win
   assert.match(src, /lda \$d51c/);
   // six traces: $C000 to $C5FF
   for (let k = 0; k < 2 * ADSR_SETS.length; k++) assert.match(src, new RegExp(`sta \\$${(0xc000 + 256 * k).toString(16)},x`));
-  // the release set clears the gate once at sample 64
-  assert.equal((src.match(/cpx #64/g) ?? []).length, 2);
+  // the release set clears the gate once at sample 100
+  assert.equal((src.match(/cpx #100/g) ?? []).length, 2);
 });
 
 test('maxDiff is the largest absolute difference', () => {
@@ -35,10 +35,15 @@ test('ramp measures the duration of the ramp and ignores the delay before it', (
   assert.ok(a10.duration > 100);
   assert.equal(ramp(rise(10, 1.5), attack).duration > a10.duration, true);
   assert.equal(ramp(rise(10, 0), attack).duration, -1);
-  const fall = (delay) => Array.from({ length: 256 }, (_, i) => (i < 64 ? 255 : Math.max(0, 255 - Math.max(0, i - 64 - delay) * 3)));
+  const fall = (delay) => Array.from({ length: 256 }, (_, i) => (i < 100 ? 255 : Math.max(0, 255 - Math.max(0, i - 100 - delay) * 3)));
   assert.equal(ramp(fall(0), release).duration, 41);
   assert.equal(ramp(fall(20), release).duration, 41);
   assert.equal(ramp(fall(20), release).delay - ramp(fall(0), release).delay, 20);
   const dec = (delay) => Array.from({ length: 256 }, (_, i) => (i < delay ? 0 : i < delay + 5 ? 255 : Math.max(0, 255 - (i - delay - 5) * 2)));
   assert.equal(ramp(dec(3), decay).duration, ramp(dec(30), decay).duration);
+});
+
+test('env3Program refuses more traces than fit below $D000', () => {
+  assert.throws(() => env3Program([0xd400, 0xd420, 0xd440, 0xd460, 0xd480, 0xd4a0]), /I\/O/);
+  assert.doesNotThrow(() => env3Program([0xd400, 0xd420, 0xd440, 0xd460, 0xd480]));
 });
