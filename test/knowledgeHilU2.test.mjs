@@ -347,3 +347,14 @@ test("u2 runner: a failed preflight resets the C64U on leave when its preference
     assert.equal(host.config[CAT][ITEM], "External");
   } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
 });
+
+test("runner: an item a failed case changed without configSet is written back", async () => {
+  const outRoot = tmp("knowledge-u2-");
+  try {
+    const host = fakeHost("Auto"), u2 = fakeU2();
+    const c = { name: "x", assertions: ["X-001"], targets: ["u2"], run: async () => { await u2.configPut(CAT, "Command Interface", "Disabled"); throw new Error("case failed half-way"); } };
+    const failed = await quiet(() => runTarget("u2", [c], { ledger: false, repeat: 1 }, { backend: u2, rigBackend: host, outRoot }));
+    assert.ok(failed > 0);
+    assert.equal((await u2.configGet(CAT, "Command Interface")), "Enabled", "the runner wrote the item back");
+  } finally { fs.rmSync(outRoot, { recursive: true, force: true }); }
+});
