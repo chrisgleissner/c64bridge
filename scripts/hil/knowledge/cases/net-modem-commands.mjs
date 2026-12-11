@@ -146,7 +146,8 @@ export function overlapExpectation() {
 
 export default {
   assertions: ["A:NET-158", "A:NET-090", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
-  targets: ["u64", "c64u", "u2"],
+  // No c64u: the C64U modem listener wedged the device during net-ultimate-link (2026-12-11); no case drives its modem again.
+  targets: ["u64", "u2"],
   description: "ACIA modem command and data mode with the host as peer: ATI, ATA and S0 answer, welcome, busy and offline text, +++, NO CARRIER, baud code, NMI mapping",
   timeoutMs: 480000,
   async run(ctx) {
