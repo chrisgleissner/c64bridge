@@ -4,7 +4,7 @@
 **Read when:** a game needs multiplayer or high scores, a host must feed a running program, a program should act as a BBS or terminal, or two Ultimates must talk to each other.
 
 Sources: GideonZ/1541ultimate `8094c166` (2026-12-03; "3.15a" = tag `v3.15a`; the registry has line references) and own measurements. Scope of measured values unless stated:
-**U64** = Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a), runs of 2026-12-03 to 2026-12-11 (2026-11-30: unrecorded build reporting 3.15a); **C64U** = C64 Ultimate 1.2.1 (`31687dbd`, earlier runs `3811a3e2`; closed firmware, stated only where measured), 2026-11-30 to 2026-12-11; **U2+L** = `bc1e47f8`, 2026-12-11; **master** = 1541ultimate `efaa8c75` of 2026-12-10, loaded into the U64's RAM over JTAG, 2026-12-11. One wired LAN. C64-side times: CIA 2 timers at PAL 985,248 Hz; host-timed values are marked. "Not verified on hardware" = from source or plan. U64E2 not measured. Register protocol: c64://ultimate/uci; REU: c64://ultimate/reu.
+**U64** = Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a), runs of 2026-12-03 to 2026-12-11 (2026-11-30: build not recorded); **C64U** = C64 Ultimate 1.2.1 (`31687dbd`, earlier `3811a3e2`; closed, stated only where measured), 2026-11-30 to 2026-12-11; **U2+L** `bc1e47f8`; **master** `efaa8c75` (2026-12-10, loaded into the U64's RAM over JTAG). One wired LAN. C64-side times: CIA 2 timers at PAL 985,248 Hz; host-timed values are marked. "Not verified on hardware" = from source or plan. U64E2 not measured. Register protocol: c64://ultimate/uci; REU: c64://ultimate/reu.
 
 ## Paths at a glance
 
@@ -24,9 +24,9 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 
 - Client only: no listen, accept or DNS command; names are resolved inside the open commands. <!-- A:UCI-140 A:UCI-158 -->
   Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a local port the program chooses; 3.15a and C64U 1.2.1 do not have it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
-- At most 16 sockets (32 on master since 2026-12-10), all closed at a C64 reset (U64, C64U, U2+L). The lwIP netconns are the same 16 and the firmware services hold 7: a U64 program opened 9 TCP sockets (25 on master). With none left, REST and port 64 answered new connections with a reset and the program could not be stopped remotely (U64 3.15a, once; a firmware reload recovered it). Keep a few free. <!-- A:UCI-157 -->
-  Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 on master since 2026-12-04); services hold 4, so 4 UDP sockets open (8 on master) and the next open answers `85,ERROR OPENING SOCKET` (U64, C64U, U2+L). <!-- A:NET-155 -->
-  Check the status of every open and close; a failed open is not packet loss. <!-- A:NET-156 -->
+- At most 16 sockets (32 on master since 2026-12-10), all closed at a C64 reset. The lwIP netconns are the same 16, services hold 7: 9 TCP sockets opened on the U64 (25 on master). With none left, REST and port 64 reset new connections and the program could not be stopped remotely (3.15a, once; a firmware reload cured it). <!-- A:UCI-157 -->
+  Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 on master since 2026-12-04); services hold 4: 4 UDP sockets open (8 on master), then `85,ERROR OPENING SOCKET`. <!-- A:NET-155 -->
+  Check the status of every open and close; a failed open is no packet loss. <!-- A:NET-156 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the same host were delivered after the opened peer's datagram arrived; other source addresses not tried). <!-- A:UCI-159 -->
   Local UDP ports are allocated in sequence (62724, 62725, ... in eight opens; a TCP open in between took none; U64, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
 - READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (37.6 to 41.6 ms, TCP and UDP, C64U and U64, 2026-12-03); master since 2026-12-03 answers at once (2.1 to 2.5 ms, U64 `efaa8c75`). <!-- A:UCI-142b A:UCI-143 -->
@@ -40,12 +40,11 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 - OPEN_TCP to an address that does not answer blocks for about 18 s (c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
   A TCP open to a LAN peer took a median of 3.2 to 3.4 ms, C64-timed (U64, PAL, 2026-12-05). <!-- A:NET-024 -->
 - Connecting to the device's own address depends on the firmware: c64://ultimate/uci (issue 239).
-- Network commands run on their own firmware task since master commit `19d521876` (2026-11-07), which 3.15a and C64U 1.2.1 do not contain. After a C64 reset that aborted an OPEN_TCP to a silent host, the next command was not served within the 13.6 s the program waited on 3.15a (U64) and 14.0 s (C64U); master and the U2+L (`bc1e47f8`) served it after 2.9 s. REST answered in every run. <!-- A:NET-025 -->
+- Network commands run on their own firmware task since master commit `19d521876` (2026-11-07; not in 3.15a or C64U 1.2.1). After a C64 reset aborted an OPEN_TCP to a silent host, the next command was not served within the program's wait of 13.7 s (U64) and 14.0 s (C64U); master and the U2+L served it after 2.9 s. REST kept answering. <!-- A:NET-025 -->
 
 ## Waiting for socket data (one program for old and new firmware)
 
 READ_SOCKET wait on an empty socket (source): none in v3.11, about 4 s in v3.12, 40 ms from v3.12a to 3.15a. <!-- A:UCI-242 -->
-Public master since 2026-12-03 does not wait. <!-- A:UCI-143 -->
 An empty socket always answers count `$FFFF` with status `02,NO DATA: 11`; a TCP connection closed by the peer: `01,CONNECTION CLOSED BY HOST`. <!-- A:NET-150 -->
 In 3.15a and master, another number after `02,NO DATA:` is a socket error that waiting does not clear, for example `9` for a handle the network target does not own. <!-- A:NET-151 -->
 
@@ -60,7 +59,6 @@ Rules for a program that has to work on both:
 - Optional runtime detection: time one READ on a socket that cannot have data yet (a UDP socket before the first WRITE) and check that it answers `02`: two or more jiffies = the firmware waits, 0 or 1 = it answers at once. The program must not need the result to be correct. <!-- A:NET-153 -->
 
 Pattern (uses `uci_cmd`, `cmdp`, `rbuf`, `sbuf` of the minimal routine in c64://ultimate/uci); one READ per jiffy at most; needs the KERNAL interrupt for the jiffy clock `$A2`. <!-- A:NET-154 -->
-A waiting READ delays the return by up to its own length (40 ms, about 4 s on v3.12). <!-- A:UCI-242 -->
 
 ```
 ; in:  wd_cmd+2 = socket handle, X = time limit in jiffies (1..200, 1/60 s)
@@ -77,7 +75,7 @@ wd_try: lda #<wd_cmd
         sta cmdp+1
         ldx #5
         jsr uci_cmd
-        lda sbuf        ; status "0n,..."
+        lda sbuf
         cmp #$30
         bne wd_err
         lda sbuf+1
@@ -90,7 +88,7 @@ wd_try: lda #<wd_cmd
         cmp #$32        ; 02,NO DATA
         bne wd_err
         lda JIFFY
-wd_tick: cmp JIFFY      ; next READ in the next jiffy
+wd_tick: cmp JIFFY
         beq wd_tick
         lda JIFFY
         sec
@@ -150,19 +148,19 @@ Other commands exist in the source; they are not meant for programs. <!-- A:NET-
   The payload of `FF06` starts with a 2-byte address and that of `FF07` with a 3-byte offset, so one frame carries at most 65,533 data bytes for `FF06` and 65,532 for `FF07`. <!-- A:NET-051 -->
   A larger transfer needs several frames. <!-- A:NET-052 -->
   A C64 program is further limited by the UCI command size (below). <!-- A:NET-053 -->
-  The receive buffer holds 200,000 bytes: master since commit `bb4d0eddc` (2026-11-06) skips a larger payload; 3.15a and earlier master builds such as `ea0ec543` truncate it and then parse the rest as commands. <!-- A:NET-054 -->
-  Master since commit `bb4d0eddc` (2026-11-06) gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a and earlier master builds such as `ea0ec543` have no such limit and act on a partial payload. <!-- A:NET-055 -->
+  The receive buffer holds 200,000 bytes: master since commit `bb4d0eddc` (2026-11-06) skips a larger payload; 3.15a and `ea0ec543` truncate it and then parse the rest as commands. <!-- A:NET-054 -->
+  Master since commit `bb4d0eddc` (2026-11-06) gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a and `ea0ec543` have no such limit and act on a partial payload. <!-- A:NET-055 -->
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next. <!-- A:NET-060 -->
   A second client's write appeared only after the first connection went idle (C64U). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
   The next send is lost and the one after fails with `12,SEND ERROR` on the C64, or `Broken pipe` on a host. <!-- A:NET-063 -->
   Master since commit `bb4d0eddc` (2026-11-06) keeps an authenticated client open: its read loop waits without limit between commands, and TCP keep-alive (20 s idle, 3 probes 5 s apart) reaps dead peers. No release contains that commit yet. <!-- A:NET-064 -->
-  On such a build one idle client blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. Measured on the U2+L test build `bc1e47f8` (contains the commit), 2026-12-04; not on a U64. <!-- A:NET-065 -->
+  On such a build one idle client blocks every other client until it disconnects or is reaped; a host tool that keeps the socket open can lock out a C64 program on another Ultimate. Measured on the U2+L test build `bc1e47f8` (2026-12-04) and U64 master `efaa8c75` (2026-12-11). <!-- A:NET-065 -->
   On 3.15a send a frame at least every 0.5 s (for example `FF05` with length 0) and reopen the socket after `12,SEND ERROR`. <!-- A:NET-066 -->
   C64U closes an idle connection as well, after about 1.0 to 1.2 s (1,005 to 1,216 ms from the connect; a second client's frame took effect only after that). <!-- A:NET-067 -->
   The U64 (`ea0ec543` does not contain `bb4d0eddc`) also closes after about 1 s (1,001 and 1,019 ms, 2026-12-04). <!-- A:NET-068 -->
 - Largest `FF06` payload through one UCI write: 895 - 3 (UCI header) - 4 (frame header) - 2 (address) = 886 bytes. <!-- A:NET-070 -->
-  An `FF06` frame with 888 data bytes (UCI command 3 + 4 + 2 + 888 = 897 bytes) was cut to 895 bytes; the target RAM had not changed before the next frame was sent, and that next frame was not executed, so the stream was out of step (through a host relay, U64, 2026-12-05). By source, the service waits for the 2 missing bytes and takes them from the next frame. <!-- A:NET-071 -->
+  An `FF06` frame with 888 data bytes (897 bytes as a UCI command) was cut to 895 bytes; the RAM did not change and the next frame was not executed, so the stream was out of step (U64 through a host relay, 2026-12-05). By source, the service waits for the 2 missing bytes and takes them from the next frame. <!-- A:NET-071 -->
 - Security: anyone on the LAN who reaches port 64 can write memory, reset or power off the machine unless `Network Password` is set. <!-- A:NET-072 -->
   With a password the client sends `FF1F` first; any other first command closes the connection. <!-- A:NET-073 -->
   Set it for any networked game. <!-- A:NET-074 -->
@@ -173,7 +171,7 @@ Other commands exist in the source; they are not meant for programs. <!-- A:NET-
 Scope: U64 unless noted.
 
 - Items (store `Modem Settings`): `Modem Interface`, `ACIA (6551) Mapping` (`Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI`), `Hardware Mode` (SwiftLink or Turbo232), `Listening Port` (default 3000), `Do RING sequence` (default Enabled), `Drop connection on DTR low` (default Enabled), `Set Socket Opt TCP_NODELAY` (default Disabled), `Loop Delay` (1 to 20 in steps of 10 ms, default 2 meaning 20 ms; 1 means 10 ms). <!-- A:NET-080 -->
-  The mappings `DF00` and `DF80` overlap the REU and Ultimate Audio registers with no arbitration: with the REU enabled an ACIA at `DF00` delivered corrupted bytes, and with `Map Ultimate Audio $DF20-DFFF` enabled an ACIA at `DF80` lost characters; `ATI` was answered when the other device was off (U64 3.15a and master, C64U). <!-- A:NET-081 -->
+  `DF00` and `DF80` overlap the REU and Ultimate Audio registers without arbitration: an ACIA at `DF00` delivered corrupted bytes with the REU enabled, one at `DF80` lost characters with `Map Ultimate Audio $DF20-DFFF` enabled; `ATI` worked with the other device off (U64, C64U). <!-- A:NET-081 -->
 - Inbound: a TCP connection to the listening port makes the firmware send `RING` (up to 10, about 3 s apart) while the C64 program holds DTR high. <!-- A:NET-082 -->
   The program answers `ATA`, or sets register S0 for auto answer, and receives `CONNECT 38400`. <!-- A:NET-083 -->
   The connecting host first receives a welcome text, or an offline text if DTR is low. <!-- A:NET-084 -->
@@ -190,15 +188,15 @@ Scope: U64 unless noted.
     Always write `ATDT` or `ATDP`. <!-- A:NET-094 -->
   - With the mapping `DE00/IRQ` the ACIA sets status bit 7 (interrupt) at `CONNECT` and again at hang-up, although the program disabled the receive and transmit interrupts in its command register; only a read of status register `$DE01` clears it, so a handler that does not read it is entered again and again (59.7 interrupts per second after `CONNECT` with a handler that read `$DE01`). <!-- A:NET-095 -->
     Every interrupt handler must read `$DE01`; otherwise run with `SEI` or set `DSR/DCD Behavior` to `Active (Low)`. <!-- A:NET-096 -->
-    With an `/NMI` mapping `SEI` does not mask the interrupt, so use a handler that reads the status register (not verified on hardware for the NMI mappings). <!-- A:NET-097 -->
+    With an `/NMI` mapping `SEI` does not mask the interrupt, so use a handler that reads the status register (U64, `DE00/NMI`: the handler ran with `SEI`). <!-- A:NET-097 -->
   - A program that reads the modem while it sends receives the whole local echo of a command; one that does not read while sending sees only its last few characters (at most 8 of 24), and the command still runs. <!-- A:NET-098 -->
 - For games choose `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. <!-- A:NET-099 -->
   Restore the modem items after a test; a session that changed them must diff the configuration afterwards (c64://skills/system-control). <!-- A:NET-100 -->
-- Not verified on hardware: Turbo232 throughput, and a call between two Ultimates. <!-- A:NET-101 -->
+- Not verified on hardware: Turbo232 throughput (a call between two Ultimates: see "Recipe: modem link"). <!-- A:NET-101 -->
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. C64-to-C64 over port 64 was not measured on the C64U or on `ea0ec543`; the full two-way 50 Hz loop and its jitter were not run (not verified on hardware). <!-- A:NET-110 -->
+Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11): nothing was lost or reordered, but the peer's counter changed in only 15 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s), as Nagle's algorithm with delayed ACKs would give (no `TCP_NODELAY` is set; not tested separately). <!-- A:NET-110 -->
 
 1. Fix a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, input, state, and a sequence byte the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection); the peer needs `Ultimate DMA Service` enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
@@ -227,13 +225,10 @@ Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next sect
 
 ## Recipe: modem link between programs
 
-One device listens through the modem emulation, the other dials `ATDT<ip>:3000` or connects with a UCI TCP socket to the same port. SwiftLink programs (terminal, BBS software) work unchanged. Listener and dialer were measured against a host peer only; a link between two Ultimates is not verified. <!-- A:NET-140 -->
+One device listens through the modem emulation, the other dials `ATDT<ip>:3000` or connects with a UCI TCP socket to the same port. SwiftLink programs (terminal, BBS software) work unchanged. Both directions work between the U64 and the C64U (2026-12-11): `ATDT<ip>:3000` gave `RING`, `CONNECT 38400` and a ping and pong; a UCI TCP socket to the modem port got `RING` and delivered its data. <!-- A:NET-140 -->
 
 ## Not verified
 
 | Claim | What would settle it |
 |---|---|
-| A call from one Ultimate's ACIA modem to the other's listener, and a UCI socket connected to the modem port | run on U64 and C64U with both devices configured, then restore the settings |
-| Two-way 50 Hz loop through port 64 between two devices over five minutes: one-way latency and jitter | frame counter comparison on both sides |
 | Turbo232 throughput; UCI completion interrupt (`$21` written to `$DF1C`) for socket reads | measure on U64 |
-| READ_SOCKET wait, `OPEN_UDP_LOCAL` and port 64 idle behaviour on a build that contains the master changes: the source removes the 40 ms wait (commit `338dc7793`), adds command `$0A` and keeps an idle authenticated client open; none is measured on hardware | rerun the READ_SOCKET timing (`uci-read-socket-wait`), open a fixed-port socket and run the idle test on such a build |
