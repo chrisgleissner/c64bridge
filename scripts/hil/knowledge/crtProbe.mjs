@@ -107,9 +107,9 @@ hold: jmp hold
 `;
 
 /** CRT file bytes: header, then CHIP packets { bank, load, data }. */
-export function crtFile({ type, subtype = 0, exrom = 0, game = 1, chips, name = 'KC PROBE' }) {
+export function crtFile({ type, subtype = 0, exrom = 0, game = 1, chips, name = 'KC PROBE', magic = 'C64 CARTRIDGE   ' }) {
   const h = Buffer.alloc(0x40);
-  h.write('C64 CARTRIDGE   ', 0, 'latin1');
+  h.write(magic, 0, 'latin1');
   h.writeUInt32BE(0x40, 0x10);
   h.writeUInt16BE(0x0100, 0x14);
   h.writeUInt16BE(type, 0x16);
@@ -144,6 +144,8 @@ export const CLASSES = {
   ef1: { label: 'EasyFlash subtype 1', type: 32, subtype: 1, rows: ['ULT-073'], prohibit: ['aciaDE', 'aciaDF', 'uciDF', 'sampler'], uci: 'uciDE' },
   efOther: { label: 'EasyFlash subtype 0', type: 32, subtype: 0, rows: ['ULT-074'], prohibit: ['aciaDE', 'aciaDF', 'reu', 'uciDF', 'sampler'], uci: 'uciDE' },
   fc3s1: { label: 'Final Cartridge III subtype 1', type: 3, subtype: 1, rows: ['ULT-075'], prohibit: ['aciaDE', 'aciaDF', 'sampler'], uci: null },
+  c128s1: { label: 'C128 std-IO subtype 1', magic: 'C128 CARTRIDGE  ', type: 1, subtype: 1, rows: ['ULT-075'], prohibit: ['aciaDE', 'aciaDF', 'sampler'], uci: 'uciDF' },
+  c128s2: { label: 'C128 std-IO subtype 2', magic: 'C128 CARTRIDGE  ', type: 1, subtype: 2, rows: ['ULT-076'], prohibit: ['aciaDF', 'sampler'], uci: 'uciDF' },
 };
 
 /** The image of a class: assembled code via `assemble` (returns { prg }) placed as the class needs. */
@@ -160,6 +162,7 @@ export async function classImage(cls, assemble) {
     const data = Buffer.concat([code, Buffer.alloc(0x2000, 0xff)]);
     return crtFile({ ...c, exrom: 0, game: 0, chips: [0, 1, 2, 3].map((bank) => ({ bank, load: 0x8000, data })) });
   }
+  if (cls === 'c128s1' || cls === 'c128s2') return crtFile({ ...c, exrom: 0, game: 1, chips: [{ bank: 0, load: 0x8000, data: code }] });
   if (cls === 'io') return crtFile({ ...c, exrom: 0, game: 1, chips: [{ bank: 0, load: 0x8000, data: code }] });
   if (cls === 'dexx') return crtFile({ ...c, exrom: 0, game: 1, chips: [0, 1].map((bank) => ({ bank, load: 0x8000, data: code })) });
   return crtFile({ ...c, exrom: 0, game: 1, chips: [{ bank: 0, load: 0x8000, data: code }] });
@@ -185,7 +188,7 @@ export function expectedDevices(cls, aciaBase, { uciSetting = 'Enabled' } = {}) 
   return {
     aciaDE00: aciaBase === 0xde00 && acia[0xde00], aciaDF00: aciaBase === 0xdf00 && acia[0xdf00], aciaDF80: aciaBase === 0xdf80 && acia[0xdf80],
     reu: !off('reu'), sampler: !off('sampler'),
-    uciDF1C: c.uci ? false : uciSetting === 'Enabled' && !off('uciDF'), uciDE1C: c.uci === 'uciDE',
+    uciDF1C: c.uci === 'uciDF' ? true : c.uci ? false : uciSetting === 'Enabled' && !off('uciDF'), uciDE1C: c.uci === 'uciDE',
   };
 }
 
