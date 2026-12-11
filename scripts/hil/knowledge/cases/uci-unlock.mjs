@@ -26,6 +26,9 @@ ${tag}: lda $df1d
 ${tag}n: dey
  bne ${tag}`;
 
+/** Variants that cannot unlock first, then the sequence, then the two with an access between the keys. */
+export const ORDER = ["firstKeyOnly", "secondKeyOnly", "reversed", "sequence", "readBetween", "writeBetween"];
+
 export const program = (name) => `${BASIC_STUB}
 start: sei
  lda #0
@@ -50,14 +53,17 @@ export default {
   timeoutMs: 240000,
   async run(ctx) {
     const res = {};
-    for (const name of Object.keys(VARIANTS)) {
-      await ctx.configSet(CAT, "Command Interface", "Enabled");
-      await ctx.configSet(CAT, "Command Interface", "Disabled");
+    await ctx.configSet(CAT, "Command Interface", "Disabled");
+    let on = false;
+    for (const name of ORDER) {
+      // Switch the interface off again only after a variant that turned it on.
+      if (on) { await ctx.configSet(CAT, "Command Interface", "Enabled"); await ctx.configSet(CAT, "Command Interface", "Disabled"); }
       await ctx.writemem(0xcfff, [0]);
       await ctx.runPrg(program(name));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
       const m = await ctx.readmem(0xc000, 2);
       res[name] = { pre: m[0], post: m[1] };
+      on = unlocked(m[0], m[1]);
     }
     ctx.observe("unlock", res);
     ctx.expect("unlock", "UCI-065: the sequence turns the interface on; UCI-067: C64U 1.2.1 yes, U64 ea0ec543 no");

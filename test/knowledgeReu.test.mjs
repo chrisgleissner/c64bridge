@@ -298,3 +298,9 @@ test("reu-carts: the key start writes the program without its load address, the 
   assert.deepEqual(w[2], [0x0277, [0x52, 0x55, 0x4e, 0x0d]]);
   assert.deepEqual(w[3], [0xc6, [4]]);
 });
+
+import { ORDER as unlockOrder } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
+test("uci-unlock: every variant runs once, the sequence after the ones that cannot unlock", opts, () => {
+  assert.deepEqual([...unlockOrder].sort(), Object.keys(VARIANTS).sort());
+  assert.ok(unlockOrder.indexOf("sequence") > unlockOrder.indexOf("secondKeyOnly"));
+});
