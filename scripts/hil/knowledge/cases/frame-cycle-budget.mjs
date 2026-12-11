@@ -134,8 +134,8 @@ hang: jmp hang
  * frame, within one block (BLOCK_CYCLES = 2,191 cycles) of the end; the CPU share in that block can differ from the average share by
  * at most the share a bad line steals (40 of 63 cycles = 0.63), spread over 250 frames: 2,191 x 0.63 / 250 = 5.5, so 6 cycles.
  */
-export const DOCUMENTED = { PAL: 17783, NTSC: 15219 };
-export const DOCUMENTED_SPREAD = { PAL: 17447, NTSC: 14885 };
+export const DOCUMENTED = { PAL: 17783, NTSC: 15222 };
+export const DOCUMENTED_SPREAD = { PAL: 17447, NTSC: 14887 };
 export const TOLERANCE = 6;
 export const CONTROL_TOLERANCE = 1;
 

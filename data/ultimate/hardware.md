@@ -1,7 +1,7 @@
 # Ultimate Devices: Hardware Features Visible to a C64 Program
 
 **Summary:** Ultimate 64 (U64), Ultimate 64 Elite (MK1), Ultimate 64 Elite II and C64 Ultimate (C64U) are C64s implemented in an FPGA. <!-- A:ULT-002 -->
-Their FPGA design has a CPU turbo, two UltiSIDs (FPGA SID emulations) next to two sockets for optional real SID chips, an REU emulation, a command interface (UCI), a 6551 ACIA emulation, UDP data streams and a runtime palette; the Ultimate Audio sampler is optional in the FPGA build. Measured on the U64 and C64U: the configuration items only (not Elite II, the UDP streams or the palette output). <!-- A:ULT-003 -->
+Their FPGA design has a CPU turbo, two UltiSIDs (FPGA SID emulations) next to two sockets for optional real SID chips, an REU emulation, a command interface (UCI), a 6551 ACIA emulation, UDP data streams and a runtime palette; the Ultimate Audio sampler is optional in the FPGA build. Measured on the U64 and C64U: the configuration items only. <!-- A:ULT-003 -->
 Turbo, REU, UCI, ACIA and the sampler mapping are off by default (C64U 1.2.1: ACIA `DE00/NMI`); a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 -->
 A stock C64 has none of them; of this list VICE emulates the REU, a SwiftLink ACIA and extra SIDs at fixed addresses (section "VICE versus an Ultimate"), so a program detects each feature and falls back. <!-- A:ULT-005 -->
 Upic is a software technique, not hardware (c64://ultimate/upic).
@@ -58,7 +58,7 @@ Scope: effects in the Turbo Control table, the `$D0xx` register table and Timing
 
 Value columns: source. Effects: measurements (FPGA top level not public). <!-- A:ULT-032 -->
 Measured C64U 1.2.1, `CPU Speed` = 8 MHz: the effect column holds for all four modes. In registers mode a write to `$D07B` makes `$D031` read the `CPU Speed` index (`$05`). In `TurboEnable Bit` mode `$D030` reads `$FE` after a reset; a write of `$0F` to `$D031` also sets `$D030` bit 0 and runs at the top speed; a write of `$00` to `$D030` sets `$D031` to `$00` (1 MHz), and a write of `$01` selects `CPU Speed` (`$D031` reads `$05`). <!-- A:ULT-179 -->
-In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below). A reset clears a `$D031` value written in a registers mode, also in `Manual` mode; switching to `Manual` and back without a reset keeps it (U64, C64U). <!-- A:ULT-200 -->
+In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below). A `$D031` value written in a registers mode is cleared by a reset (also in `Manual` mode) and by switching to `Manual` and back; it stays while the mode is unchanged (U64, C64U). <!-- A:ULT-200 -->
 In 1541ultimate firmware, `SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the value the firmware writes to the core in every mode except `Off`. <!-- A:ULT-034 -->
 The firmware source writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled`; `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
 
