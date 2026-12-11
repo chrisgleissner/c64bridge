@@ -251,7 +251,7 @@ test("ram-reset: survivors counts the bytes that still hold the pattern of each 
   const cleared = AREAS.map(() => Array(256).fill(0));
   assert.equal(Object.values(survivors(cleared)).every((n) => n < 8), true);
   const half = AREAS.map((a, i) => [...pattern(a)].map((b, k) => (i === 2 && k < 100 ? 0 : b)));
-  assert.equal(survivors(half).$c100 < 256, true);
+  assert.equal(survivors(half).$9000 < 256, true);
   assert.notDeepEqual(pattern(0x4000), pattern(0x9000));
   assert.deepEqual(ramCase.assertions, ["A:GDEV-556"]);
 });
