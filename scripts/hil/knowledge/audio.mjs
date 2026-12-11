@@ -17,10 +17,10 @@ export async function captureAudio(ctx, host, ms = 500, { during, afterMs = 300 
   await new Promise((res, rej) => { socket.once("error", rej); socket.bind(0, "0.0.0.0", res); });
   const chunks = [];
   const seqs = [];
-  let action = null, lost = 0, last = null, first = 0, firstAt = 0, lastAt = 0, packets = 0, datagramBytes = 0, done;
+  let action = null, lost = 0, last = null, first = 0, firstAt = 0, lastAt = 0, packets = 0, datagramBytes = 0, startPackets = 0, tStart = 0, done;
   const finished = new Promise((r) => { done = r; });
   socket.on("message", (msg) => {
-    if (msg.length <= 2) return; // the start packet carries no samples
+    if (msg.length <= 2) { startPackets++; return; } // the start packet carries no samples
     const seq = msg.readUInt16LE(0);
     if (last !== null) lost += (seq - last - 1) & 0xffff;
     last = seq;
@@ -39,9 +39,10 @@ export async function captureAudio(ctx, host, ms = 500, { during, afterMs = 300 
   });
   let timer;
   try {
+    tStart = Date.now();
     const r = await ctx.rest("PUT", `/v1/streams/audio:start?ip=${encodeURIComponent(`${local}:${socket.address().port}`)}`);
     if (r.status >= 300) throw new Error(`audio:start: HTTP ${r.status} ${r.text.slice(0, 200)}`);
-    await Promise.race([finished, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("audio capture: no or too few datagrams within 5 s")), ms + 5000); })]);
+    await Promise.race([finished, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`audio capture: no or too few datagrams within 5 s (${packets} sample datagrams, ${startPackets} start packets, first after ${first ? first - tStart : "never"} ms, last after ${lastAt ? Math.round(Number(lastAt - firstAt) / 1e6) : "never"} ms of the first)`)), ms + 5000); })]);
     await action;
   } finally {
     clearTimeout(timer);
