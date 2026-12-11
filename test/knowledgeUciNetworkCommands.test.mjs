@@ -47,13 +47,35 @@ test("the open loop closes every handle only when asked, and keeps the open comm
   assert.match(withClose, /ocmd: \.byte \$3, \$7, \$1, \$0, \$31, \$0/);
 });
 
-test("pushedFramesOk: 2 to 4 frames and one poll per frame when the build waits, 0 or 1 when it does not", async () => {
+test("pushedFramesOk: 3 or 4 frames and one poll per frame when the build waits, 0 or 1 when it does not", async () => {
   const { pushedFramesOk } = await import("../scripts/hil/knowledge/cases/uci-network-pushed-read.mjs");
-  for (const n of [2, 3, 4]) assert.equal(pushedFramesOk(true, n, n), true);
+  for (const n of [3, 4]) assert.equal(pushedFramesOk(true, n, n), true);
+  assert.equal(pushedFramesOk(true, 2, 2), false);
   assert.equal(pushedFramesOk(true, 5, 5), false);
   assert.equal(pushedFramesOk(true, 1, 1), false);
   assert.equal(pushedFramesOk(true, 3, 2), false);
   assert.equal(pushedFramesOk(false, 1, 1), true);
   assert.equal(pushedFramesOk(false, 2, 2), false);
   assert.equal(pushedFramesOk(null, 3, 3), false);
+});
+
+test("readWaitOk: 35 to 47 ms when the build waits 40 ms in 5 ms ticks, at most 5 ms when it answers at once", async () => {
+  const { readWaitOk } = await import("../scripts/hil/knowledge/cases/uci-network-commands.mjs");
+  for (const ms of [35, 37.03, 45.68, 47]) assert.equal(readWaitOk(ms, true), true);
+  for (const ms of [25, 34.9, 47.1, 55]) assert.equal(readWaitOk(ms, true), false);
+  for (const ms of [0, 2.06, 3.05, 5]) assert.equal(readWaitOk(ms, false), true);
+  for (const ms of [5.1, 40]) assert.equal(readWaitOk(ms, false), false);
+  assert.equal(readWaitOk(40, null), false);
+  assert.equal(readWaitOk(NaN, true), false);
+});
+
+test("udpPoolOk and socketLimitOk fail when a bound, the failing status, the host count or a close is wrong", async () => {
+  const { udpPoolOk, socketLimitOk } = await import("../scripts/hil/knowledge/cases/uci-network-commands.mjs");
+  const udp = { pool: 8, opened: 4, failedStatus: "85,ERROR OPENING SOCKET", badClose: 0 };
+  assert.equal(udpPoolOk(udp), true);
+  for (const bad of [{ pool: null }, { opened: 0 }, { opened: 9 }, { failedStatus: "00,OK" }, { badClose: 1 }]) assert.equal(udpPoolOk({ ...udp, ...bad }), false);
+  assert.equal(udpPoolOk({ pool: 32, opened: 16, failedStatus: "85,x", badClose: 0 }), false);
+  const tcp = { limit: 16, done: true, opened: 9, failedStatus: "85,ERROR OPENING SOCKET", hostConnections: 9, badClose: 0, allClosed: true };
+  assert.equal(socketLimitOk(tcp), true);
+  for (const bad of [{ limit: null }, { done: false }, { opened: 0, hostConnections: 0 }, { opened: 16, hostConnections: 16 }, { failedStatus: "11,x" }, { hostConnections: 8 }, { badClose: 1 }, { allClosed: false }]) assert.equal(socketLimitOk({ ...tcp, ...bad }), false);
 });

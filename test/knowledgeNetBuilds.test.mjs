@@ -19,11 +19,19 @@ test("a build that contains the feature commits is fixed, one that does not is d
   assert.equal(featureState(old.sidecarFullName), "defect");
 });
 
-test("the bench builds without a clone are decided by the list: 3.15a ea0ec5432, U2 bc1e47f85 and C64U 31687dbd have the defects", () => {
-  for (const hash of ["ea0ec5432", "bc1e47f85", "31687dbd"]) {
+test("the bench builds without a clone are decided per feature: only the U2 build bc1e47f85 contains the network task commit", () => {
+  const expected = { ea0ec5432: [], bc1e47f85: ["networkTask"], "31687dbd": [] };
+  for (const [hash, has] of Object.entries(expected)) {
     const f = buildFeatures(hash, { git: () => 128, repo: "/none" });
-    for (const k of Object.keys(FEATURE_COMMITS)) assert.equal(featureState(f[k]), "defect", `${hash} ${k}`);
+    for (const k of Object.keys(FEATURE_COMMITS)) assert.equal(featureState(f[k]), has.includes(k) ? "fixed" : "defect", `${hash} ${k}`);
   }
+});
+
+test("the in-flight expectation for the U2 build is fixed without a clone", async () => {
+  const { inflightExpectation } = await import("../scripts/hil/knowledge/cases/uci-network-reset-inflight.mjs");
+  const f = buildFeatures("bc1e47f85", { git: () => 128, repo: "/none" });
+  assert.equal(featureState(f.networkTask), "fixed");
+  assert.equal(inflightExpectation("fixed", 2880, 3096), true);
 });
 
 test("a build that is neither in the clone nor in the list is unknown, so a gated check cannot pass for it", () => {
@@ -84,4 +92,46 @@ test("inflightExpectation: served inside the wait only with the network task", a
   assert.equal(inflightExpectation("defect", 2000, 5000), false);
   assert.equal(inflightExpectation("defect", null, 5000), true);
   assert.equal(inflightExpectation("unknown", 20000, 5000), false);
+});
+
+test("serialWindowMs: the line rate is the lower bound, two 50 ms polls the upper; 9600 or 2400 baud pacing is outside the 38400 window", async () => {
+  const { serialWindowMs } = await import("../scripts/hil/knowledge/cases/net-modem-commands.mjs");
+  const w = serialWindowMs(200, 38400);
+  assert.ok(Math.abs(w.min - 52.083) < 0.01);
+  assert.equal(w.max, w.min + 100);
+  assert.ok(serialWindowMs(200, 9600).min > w.max);
+  assert.ok(serialWindowMs(200, 1200).min > 1666 && serialWindowMs(200, 1200).min < 1667);
+});
+
+test("restoreItems reports the items that could not be written back, after one retry, and still writes the others", async () => {
+  const { restoreItems } = await import("../scripts/hil/knowledge/cases/net-ultimate-link.mjs");
+  const calls = [];
+  const device = { configPut: async (cat, item, value) => { calls.push(`${item}=${value}`); if (item === "B") throw new Error("down"); } };
+  const failed = await restoreItems(device, [{ cat: "C", item: "A", value: "1" }, { cat: "C", item: "B", value: "2" }]);
+  assert.deepEqual(calls, ["B=2", "B=2", "A=1"]);
+  assert.equal(failed.length, 1);
+  assert.match(failed[0], /^C\/B: down/);
+  assert.deepEqual(await restoreItems({ configPut: async () => {} }, [{ cat: "C", item: "A", value: "1" }]), []);
+});
+
+test("answersWithin is false for a request that does not finish in time and for one that fails", async () => {
+  const { answersWithin } = await import("../scripts/hil/knowledge/cases/net-ultimate-link.mjs");
+  assert.equal(await answersWithin(async () => {}, 50), true);
+  assert.equal(await answersWithin(() => new Promise(() => {}), 50), false);
+  assert.equal(await answersWithin(async () => { throw new Error("x"); }, 50), false);
+});
+
+test("DMA service verdicts: the default is per target, port 64 follows the item, the password check needs the clear and the order of frames", async () => {
+  const { dmaServiceOk, dmaPasswordOk, DMA_DEFAULT } = await import("../scripts/hil/knowledge/cases/net-dma-service.mjs");
+  assert.deepEqual(DMA_DEFAULT, { u64: "Enabled", c64u: "Disabled", u2: "Enabled" });
+  const good = { item: { default: "Enabled", values: ["Disabled", "Enabled"] }, pwItem: { default: "" }, open: "connected", disabled: "ECONNREFUSED", blockedWrite: 0, enabled: "connected" };
+  assert.equal(dmaServiceOk("u64", good), true);
+  assert.equal(dmaServiceOk("c64u", good), false);
+  assert.equal(dmaServiceOk("c64u", { ...good, item: { default: "Disabled", values: ["Disabled", "Enabled"] } }), true);
+  assert.equal(dmaServiceOk("u64", { ...good, disabled: "connected" }), false);
+  assert.equal(dmaServiceOk("u64", { ...good, blockedWrite: 0x5a }), false);
+  assert.equal(dmaServiceOk("u64", { ...good, pwItem: { default: "x" } }), false);
+  const pw = { cleared: true, plainStatus: 200, aClosed: true, aWrote: 0, reply: "01", bWrote: 0x78 };
+  assert.equal(dmaPasswordOk(pw), true);
+  for (const k of Object.keys(pw)) assert.equal(dmaPasswordOk({ ...pw, [k]: k === "cleared" ? false : "x" }), false, k);
 });

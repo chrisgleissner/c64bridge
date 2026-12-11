@@ -1,7 +1,7 @@
 // A READ pushed on an empty UDP socket and polled once per frame (data/ultimate/networking.md, "Waiting for socket data").
 // The program pushes OPEN_UDP, then a READ on the empty socket, and polls the status once per jiffy of the KERNAL clock.
 // The READ itself waits 40 ms on 3.15a and C64U 1.2.1 (2 or 3 frames, measured by uci-network-commands); the poll that sees
-// the end comes at the next frame boundary, so one frame more is possible: 2 to 4 frames. A build that answers at once: 0 or 1.
+// the end comes at the next frame boundary, so one frame more is possible: 3 or 4 frames. A build that answers at once: 0 or 1.
 import dgram from "node:dgram";
 import { execFileSync } from "node:child_process";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
@@ -11,7 +11,7 @@ import { buildFeatures, featureState } from "../netBuilds.mjs";
 /** Frames that pass between the push and the poll that sees the end, by whether the build waits 40 ms. */
 export function pushedFramesOk(waits, elapsed, polls) {
   if (waits === null) return false;
-  return waits ? [2, 3, 4].includes(elapsed) && polls === elapsed : elapsed <= 1 && polls <= 1;
+  return waits ? [3, 4].includes(elapsed) && polls === elapsed : elapsed <= 1 && polls <= 1;
 }
 
 function localAddressFor(host) {
@@ -74,7 +74,7 @@ ${UCI_ABORT_DONE("pj")}`;
       const [startJ, polls, endJ, df1c] = [...(await ctx.readmem(0xc900, 4))];
       const elapsed = (endJ - startJ + 256) & 255;
       ctx.observe("pushedRead", { waits, polls, elapsedFrames: elapsed, df1c });
-      ctx.check(`a READ pushed on an empty socket leaves the program running: polled once per frame ${waits ? "2 to 4" : "0 or 1"} frames pass before the poll that sees its end, one poll per frame, and its status is available`,
+      ctx.check(`a READ pushed on an empty socket leaves the program running: polled once per frame ${waits ? "3 or 4" : "0 or 1"} frames pass before the poll that sees its end, one poll per frame, and its status is available`,
         pushedFramesOk(waits, elapsed, polls), JSON.stringify({ polls, elapsed, df1c, waits }), "UCI-144");
     } finally { udp.close(); }
     ctx.check("device answers after the pushed READ", await alive(), "no /v1/info");

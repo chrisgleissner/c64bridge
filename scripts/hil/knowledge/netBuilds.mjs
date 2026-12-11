@@ -20,13 +20,24 @@ export const FEATURE_COMMITS = Object.freeze({
   sockets32: "a022d2192",
 });
 
-/** Builds decided in the 1541ultimate clone on 2026-12-11 (fallback without a clone); false = contains none of the commits. */
-export const KNOWN = Object.freeze({ ea0ec5432: false, bc1e47f85: false, "31687dbd": false });
+/**
+ * Features that each bench build contains, decided in the 1541ultimate clone on 2026-12-11 with
+ * `git merge-base --is-ancestor <feature commit> <build>` (fallback without a clone). Only the U2+L build bc1e47f85 contains
+ * one of them (networkTask 19d521876). The C64U 1.2.1 entry is the statement of the task owner, not a git ancestry.
+ */
+export const KNOWN = Object.freeze({
+  ea0ec5432: [],
+  bc1e47f85: ["networkTask"],
+  "31687dbd": [],
+});
+
+/** The `known` map of buildContains for one feature: build -> whether the list says the build contains it. */
+export const knownFor = (feature) => Object.fromEntries(Object.entries(KNOWN).map(([hash, features]) => [hash, features.includes(feature)]));
 
 /** { feature: { contains: true|false|null, how } } for the build `hash` of /v1/info. `git` and `repo` as buildContains. */
 export function buildFeatures(hash, opts = {}) {
   const out = {};
-  for (const [name, commit] of Object.entries(FEATURE_COMMITS)) out[name] = buildContains(hash, commit, { known: KNOWN, ...opts });
+  for (const [name, commit] of Object.entries(FEATURE_COMMITS)) out[name] = buildContains(hash, commit, { known: knownFor(name), ...opts });
   return out;
 }
 

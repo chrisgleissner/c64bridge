@@ -45,6 +45,29 @@ export function framesOk(deltas, waits) {
   return deltas.length >= 10 && deltas.every((d) => allowed.includes(d));
 }
 
+/**
+ * Milliseconds a READ on an empty socket takes, timed on the C64: a build that waits sleeps 40 ms in 5 ms ticks (200 Hz),
+ * so it answers 35 to 45 ms after the command, plus about 2 ms for the command itself (a 7-byte WRITE_SOCKET costs 1.7 ms);
+ * a build that answers at once needs only the command itself, at most 5 ms.
+ */
+export function readWaitOk(ms, waits) {
+  if (waits === null || !Number.isFinite(ms)) return false;
+  return waits ? ms >= 35 && ms <= 47 : ms >= 0 && ms <= 5;
+}
+
+/** UDP pool check: at least one and at most `pool` sockets (and fewer than 16) open, the next open fails, every close succeeds. */
+export function udpPoolOk({ pool, opened, failedStatus, badClose }) {
+  return pool !== null && opened >= 1 && opened <= pool && opened < 16 && !failedStatus.startsWith("00") && badClose === 0;
+}
+
+/**
+ * TCP socket limit check: fewer than `limit` sockets open (the listeners of the services hold netconns; the exact count is
+ * observed, not derived), the next open answers 85, the host saw every connection, and the program closed them all.
+ */
+export function socketLimitOk({ limit, done, opened, failedStatus, hostConnections, badClose, allClosed }) {
+  return limit !== null && done === true && opened >= 1 && opened < limit && failedStatus === "85,ERROR OPENING SOCKET" && hostConnections === opened && badClose === 0 && allClosed === true;
+}
+
 /** OPEN_TCP to an address that does not answer: the status arrives only after lwIP gave up, at least its first 3 s retransmission timeout. */
 export function openBlocks(ms, status) {
   return ms >= 3000 && /^11,ERROR ON CONNECT: \d+$/.test(status);
@@ -141,7 +164,7 @@ function localAddressFor(host) {
 const listen = (server, host) => new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, host, resolve); });
 
 export default {
-  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
+  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-250", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:NET-159", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI network target: commands and statuses, READ sizes and blocks, empty reads, frames per blocking READ, blocking OPEN_TCP, socket and UDP limits, sockets closed at reset",
   timeoutMs: 600000,
@@ -163,7 +186,7 @@ export default {
 
     // Static commands: counts, addresses, bad parameters, unknown codes.
     const info = ctx.info ?? {};
-    const st = await run([
+    const staticCmds = [
       { bytes: [3, 2], after: " lda $c010\n sta cmd3+2" },
       { bytes: [3, 4, 0] },
       { bytes: [3, 5, 0] },
@@ -176,7 +199,14 @@ export default {
       { bytes: [3, 0x0a, 0x50, 0, 0, 0] },
       { bytes: [3, 4, 1] },
       { bytes: [3, 5, 1] },
-    ]);
+    ];
+    // The closed firmware of the C64U gets no probe whose answer on that build is unknown: a short SET_IPADDR, code 0B,
+    // OPEN_UDP_LOCAL probes (indexes 5, 6, 8, 9). The same applies to the code scan below.
+    const probeRisky = ctx.target !== "c64u";
+    const sendIdx = staticCmds.map((_, i) => i).filter((i) => probeRisky || ![5, 6, 8, 9].includes(i));
+    const sent = await run(sendIdx.map((i) => staticCmds[i]));
+    const st = staticCmds.map(() => ({ status: null, respHex: "", respCount: 0 }));
+    sendIdx.forEach((i, k) => { st[i] = sent[k]; });
     const mac = String(info.ethernet_mac ?? "").toLowerCase().replaceAll(":", "");
     const ipBytes = st[2].respHex.slice(0, 8);
     const ipText = [0, 2, 4, 6].map((i) => parseInt(ipBytes.slice(i, i + 2), 16)).join(".");
@@ -188,23 +218,28 @@ export default {
     const ifaces = [{ mac: st[1].respHex, ip: ipText, ok: st[2].status === "00,OK" && st[2].respCount === 12 }, { mac: st[10].respHex, ip: st[11].status === "00,OK" ? ipOf(st[11]) : null, ok: st[11].status === "00,OK" && st[11].respCount === 12 }];
     ctx.observe("interfaces", { count, ifaces, device, macs });
     ctx.check("GET_NETADDR answers the 6-byte MAC of an interface of /v1/info and GET_IPADDR 12 bytes for it, whose first four are the address of the device; interface 0 answers the MAC of the wired interface", st[1].status === "00,OK" && st[1].respHex === mac && ifaces.some((f, i) => i < count && f.ok && f.ip === device && macs.includes(f.mac)), JSON.stringify({ ifaces, count, mac, macs, device }), "UCI-134");
-    ctx.check("an interface index equal to the count answers 82,PARAMETER(S) OUT OF RANGE; a GET_IPADDR without index and a SET_IPADDR shorter than 15 bytes answer 81,INVALID PARAMS", st[3].status === "82,PARAMETER(S) OUT OF RANGE" && st[4].status === "81,INVALID PARAMS" && st[5].status === "81,INVALID PARAMS", JSON.stringify([st[3].status, st[4].status, st[5].status]), "UCI-134");
+    ctx.check("an interface index equal to the count answers 82,PARAMETER(S) OUT OF RANGE; a GET_IPADDR without index and a SET_IPADDR shorter than 15 bytes answer 81,INVALID PARAMS", st[3].status === "82,PARAMETER(S) OUT OF RANGE" && st[4].status === "81,INVALID PARAMS" && (!probeRisky || st[5].status === "81,INVALID PARAMS"), JSON.stringify([st[3].status, st[4].status, st[5].status]), "UCI-134");
     const udpLocal = featureState(features.udpLocal);
     const expectProbe = udpLocal === "fixed" ? { probe: "82,PARAMETER(S) OUT OF RANGE", emptyHost: "81,INVALID PARAMS" } : udpLocal === "defect" ? { probe: "21,UNKNOWN COMMAND", emptyHost: "21,UNKNOWN COMMAND" } : null;
-    ctx.observe("udpLocalProbe", { state: udpLocal, probe: st[8].status, emptyHost: st[9].status });
-    ctx.check(`the probe 03 0A 00 00 00 00 30 answers ${expectProbe?.probe ?? "(build unknown)"} and 03 0A with an empty host ${expectProbe?.emptyHost ?? ""}: OPEN_UDP_LOCAL ${udpLocal === "fixed" ? "exists" : "does not exist"} on this build`, expectProbe !== null && st[8].status === expectProbe.probe && st[9].status === expectProbe.emptyHost, JSON.stringify({ udpLocal, probe: st[8].status, emptyHost: st[9].status, hash: info.git_commit_hash }), udpLocal === "fixed" ? ["UCI-245", "UCI-247"] : ["UCI-247"]);
-    if (udpLocal !== "fixed") ctx.notApplicable("UCI-245", "the probe answers 82 only where the command exists (master since 2026-12-04); the 21 observed here is recorded (udpLocalProbe)");
+    if (probeRisky) {
+      ctx.observe("udpLocalProbe", { state: udpLocal, probe: st[8].status, emptyHost: st[9].status });
+      ctx.check(`the probe 03 0A 00 00 00 00 30 answers ${expectProbe?.probe ?? "(build unknown)"} and 03 0A with an empty host ${expectProbe?.emptyHost ?? ""}: OPEN_UDP_LOCAL ${udpLocal === "fixed" ? "exists" : "does not exist"} on this build`, expectProbe !== null && st[8].status === expectProbe.probe && st[9].status === expectProbe.emptyHost, JSON.stringify({ udpLocal, probe: st[8].status, emptyHost: st[9].status, hash: info.git_commit_hash }), udpLocal === "fixed" ? ["UCI-245", "UCI-247"] : ["UCI-247"]);
+      if (udpLocal !== "fixed") ctx.notApplicable("UCI-245", "the probe answers 82 only where the command exists (master since 2026-12-04); the 21 observed here is recorded (udpLocalProbe)");
+    } else ctx.notApplicable(["UCI-245", "UCI-247"], "not probed on the C64U 1.2.1: the answer of the closed firmware to an unknown command is not known to be harmless");
     ctx.check("interface 0 has an IP that is not 0.0.0.0", ipText !== "0.0.0.0", ipText, "UCI-141");
-    ctx.check("command 0B (not decimal 11) answers 21,UNKNOWN COMMAND, and the decimal reading of READ and WRITE (10, 11 = 0A, 0B) is not the data command", st[6].status === "21,UNKNOWN COMMAND", st[6].status, "UCI-130");
+    if (probeRisky) ctx.check("command 0B (not decimal 11) answers 21,UNKNOWN COMMAND, and the decimal reading of READ and WRITE (10, 11 = 0A, 0B) is not the data command", st[6].status === "21,UNKNOWN COMMAND", st[6].status, "UCI-130");
+    else ctx.notApplicable("UCI-130", "code 0B is not sent to the C64U 1.2.1 (closed firmware)");
 
-    const scan = [];
-    for (const group of scanGroups()) {
-      const rows = await run(group.map((c) => [3, c]));
-      group.forEach((c, i) => scan.push({ code: c, status: rows[i].status }));
-    }
-    const odd = scan.filter((s) => s.status !== "21,UNKNOWN COMMAND");
-    ctx.observe("codeScan", { scanned: scan.length, answeredOtherwise: odd });
-    ctx.check("every network command code from 00 to 3F that is not in the command table answers 21,UNKNOWN COMMAND, so there is no listen, accept or name-lookup command", odd.length === 0 && scan.length === 0x40 - KNOWN_CODES.length, JSON.stringify(odd), ["UCI-158", "UCI-140"]);
+    if (probeRisky) {
+      const scan = [];
+      for (const group of scanGroups()) {
+        const rows = await run(group.map((c) => [3, c]));
+        group.forEach((c, i) => scan.push({ code: c, status: rows[i].status }));
+      }
+      const odd = scan.filter((s) => s.status !== "21,UNKNOWN COMMAND");
+      ctx.observe("codeScan", { scanned: scan.length, answeredOtherwise: odd });
+      ctx.check("every network command code from 00 to 3F that is not in the command table answers 21,UNKNOWN COMMAND, so there is no listen, accept or name-lookup command", odd.length === 0 && scan.length === 0x40 - KNOWN_CODES.length, JSON.stringify(odd), ["UCI-158", "UCI-140"]);
+    } else ctx.notApplicable("UCI-158", "the code scan is not sent to the C64U 1.2.1 (closed firmware)");
 
     // Peer servers.
     const sockets = new Set();
@@ -293,7 +328,7 @@ export default {
       const phi2 = mode.startsWith("NTSC") ? 1022727 : 985248;
       const ms = rows.slice(1, N + 1).map((x) => x.cycles / phi2 * 1000);
       ctx.observe("readFrames", { mode, waits, deltas, ms, statuses: rows.slice(1, N + 1).map((x) => x.status) });
-      ctx.check(`a READ on an empty socket takes ${waits === false ? "0 or 1" : "2 or 3"} frames (jiffy clock differences over 20 phases)`, waits !== null && framesOk(deltas, waits) && rows.slice(1, N + 1).every((x) => x.status === "02,NO DATA: 11"), JSON.stringify({ deltas, waits, hash: ctx.info?.git_commit_hash }), waits === false ? ["UCI-143"] : ["NET-021", "UCI-242"]);
+      ctx.check(`a READ on an empty socket takes ${waits === false ? "0 or 1" : "2 or 3"} frames (jiffy clock differences over 20 phases) and ${waits === false ? "at most 5 ms" : "35 to 47 ms (40 ms in 5 ms ticks plus the command)"} on the C64 timer`, waits !== null && framesOk(deltas, waits) && ms.every((m) => readWaitOk(m, waits)) && rows.slice(1, N + 1).every((x) => x.status === "02,NO DATA: 11"), JSON.stringify({ deltas, waits, hash: ctx.info?.git_commit_hash }), waits === false ? ["UCI-143"] : ["NET-021", "UCI-242"]);
       if (waits === false) ctx.notApplicable(["NET-021", "UCI-242"], "a build that answers an empty READ at once: the 40 ms wait of 3.15a is not there; the frames are recorded (readFrames)");
       else ctx.notApplicable("UCI-143", "master only: this build waits 40 ms on an empty READ (readFrames)");
     }
@@ -324,13 +359,14 @@ export default {
       const [, opened, , badClose] = [...(await ctx.readmem(0xc800, 4))];
       const failed = parseSlot(await ctx.readmem(0x4000 + opened * 128, 128));
       ctx.observe("udpPool", { opened, firstFailure: failed.status, closeFailures: badClose, pool });
-      ctx.check(`UDP sockets: at most ${pool ?? "(build unknown)"} can be open at once (the lwIP pool, shared with firmware services), fewer than 16; the next open fails and every close succeeds`, pool !== null && opened >= 1 && opened <= pool && opened < 16 && !failed.status.startsWith("00") && badClose === 0, JSON.stringify({ opened, failed: failed.status, badClose, pool }), "NET-155");
+      ctx.check(`UDP sockets: at most ${pool ?? "(build unknown)"} can be open at once (the lwIP pool, shared with firmware services), fewer than 16; the next open fails and every close succeeds`, udpPoolOk({ pool, opened, failedStatus: failed.status, badClose }), JSON.stringify({ opened, failed: failed.status, badClose, pool }), ["NET-155", "NET-159"]);
     }
     ctx.check("device answers after the UDP pool test", await alive(), "no /v1/info");
 
     // Socket limit: the program opens until an open fails, holds the sockets for 3 s and closes them itself, because with
     // that many sockets open the REST server of the U64 reset every connection (2026-12-11), and only closing them (or a
     // restart of the firmware) brings it back; the host therefore makes no REST request during the hold.
+    let watchdogReset = false;
     if (ctx.target === "u64") {
       const server = net.createServer((s) => { track(s); });
       const conns = [];
@@ -341,13 +377,18 @@ export default {
         const limit = socketLimit(features);
         await ctx.runPrg(uciProgram([], { stub: BASIC_STUB, post: openLoop([3, 7, port & 255, port >> 8, ...ascii(hostIp), 0], { max: 40, closeAll: true, waitFrames: 150 }) }));
         await ctx.sleep(9000);
+        // Watchdog: the program closes its sockets itself after about 3 s of holding them. Sockets left open can wedge REST on
+        // 3.15a, so after 15 s the harness resets the C64, which closes every socket (resetCloses below).
         let done = false;
-        for (let i = 0; i < 60 && !done; i++) { try { done = (await ctx.readmem(0xcfff, 1))[0] === 0xa5; } catch { /* REST busy while sockets are open */ } if (!done) await ctx.sleep(1000); }
+        const watchdogEnd = Date.now() + 15000;
+        while (!done && Date.now() < watchdogEnd) { try { done = (await ctx.readmem(0xcfff, 1))[0] === 0xa5; } catch { /* REST busy while sockets are open */ } if (!done) await ctx.sleep(1000); }
+        if (!done) { watchdogReset = true; await ctx.reset(); await ctx.sleep(3000); }
+        ctx.observe("socketLimitWatchdog", { done, watchdogReset });
         const [opened, , badClose] = [(await ctx.readmem(0xc801, 1))[0], 0, (await ctx.readmem(0xc803, 1))[0]];
         const failed = parseSlot(await ctx.readmem(0x4000 + opened * 128, 128));
         await ctx.sleep(500);
         ctx.observe("socketLimit", { opened, firstFailure: failed.status, hostConnections: conns.length, closeFailures: badClose, limit });
-        ctx.check(`fewer than ${limit ?? "(build unknown)"} TCP sockets can be open at once (the lwIP netconns, shared with the listeners of the services), the open after the last one answers 85,ERROR OPENING SOCKET, the host sees every opened connection and the program closes them all`, limit !== null && done && opened >= 1 && opened < limit && failed.status === "85,ERROR OPENING SOCKET" && conns.length === opened && badClose === 0 && conns.every((c) => c.closed), JSON.stringify({ done, opened, failed: failed.status, hostConnections: conns.length, badClose, limit }), "UCI-157");
+        ctx.check(`fewer than ${limit ?? "(build unknown)"} TCP sockets can be open at once (the lwIP netconns, shared with the listeners of the services), the open after the last one answers 85,ERROR OPENING SOCKET, the host sees every opened connection and the program closes them all`, socketLimitOk({ limit, done, opened, failedStatus: failed.status, hostConnections: conns.length, badClose, allClosed: conns.every((c) => c.closed) }), JSON.stringify({ done, opened, failed: failed.status, hostConnections: conns.length, badClose, limit }), "UCI-250");
       } finally { for (const s of sockets) s.destroy(); server.close(); }
     }
     ctx.check("device answers after the socket limit test", await alive(), "no /v1/info");

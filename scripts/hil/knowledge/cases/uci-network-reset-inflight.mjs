@@ -44,7 +44,7 @@ export function inflightExpectation(task, servedMs, programEndMs) {
 }
 
 export default {
-  assertions: ["A:NET-025"],
+  assertions: ["A:NET-157"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI network command in flight when the C64 is reset: whether the next network command is served",
   timeoutMs: 240000,
@@ -79,7 +79,7 @@ export default {
       ctx.check(task === "fixed"
         ? "on a build with the network task, a command sent after a reset that aborted a pending OPEN_TCP is served within the program's wait, and REST answers"
         : "on a build without the network task, a command sent after a reset that aborted a pending OPEN_TCP is not served within the program's wait (the abandoned connect holds the network target), and REST answers",
-        expect && alive, JSON.stringify(result), "NET-025");
+        expect && alive, JSON.stringify(result), "NET-157");
     } finally {
       for (const s of sockets) s.destroy();
       server.close();

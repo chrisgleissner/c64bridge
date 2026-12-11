@@ -107,6 +107,16 @@ export function minSerialSeconds(count, baud) {
   return count * 10 / baud;
 }
 
+/**
+ * Window in ms for the arrival of `count` bytes at `baud`, measured from before the peer's write: no earlier than the
+ * line needs (10 bits per byte), and no later than that plus two 50 ms polling steps of the case (the case polls the C64
+ * receive count every 50 ms; each poll is a REST call of a few ms).
+ */
+export function serialWindowMs(count, baud) {
+  const min = minSerialSeconds(count, baud) * 1000;
+  return { min, max: min + 100 };
+}
+
 /** The bytes after the last "+++" in `text`. */
 export function afterEscape(text) {
   const i = text.lastIndexOf("+++");
@@ -135,7 +145,7 @@ export function overlapExpectation() {
 }
 
 export default {
-  assertions: ["A:NET-081", "A:NET-090", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
+  assertions: ["A:NET-158", "A:NET-090", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
   targets: ["u64", "c64u", "u2"],
   description: "ACIA modem command and data mode with the host as peer: ATI, ATA and S0 answer, welcome, busy and offline text, +++, NO CARRIER, baud code, NMI mapping",
   timeoutMs: 480000,
@@ -304,13 +314,14 @@ export default {
         await ctx.sleep(800);
       }
       ctx.observe("baud", paced);
-      const min1200 = minSerialSeconds(200, 1200) * 1000;
-      ctx.check(`the ACIA baud code sets the CONNECT text (1200, 38400) and paces the C64 side: 200 bytes reach the C64 in at least ${min1200 * 0.9} ms at 1200 baud (10 bits per byte), while the peer's write completed within 500 ms and 200 bytes reach the C64 in under ${min1200 * 0.9} ms at 38400 baud`,
-        /CONNECT 1200\r/.test(paced[1200].connectText.replace(/\|/g, "\r")) && /CONNECT 38400\r/.test(paced[38400].connectText.replace(/\|/g, "\r")) && paced[1200].arrivalMs !== null && paced[1200].arrivalMs >= min1200 * 0.9 && paced[1200].writeMs < 500 && paced[38400].arrivalMs !== null && paced[38400].arrivalMs < min1200 * 0.9, JSON.stringify(paced), "NET-089");
+      const w1200 = serialWindowMs(200, 1200), w38400 = serialWindowMs(200, 38400);
+      const inWindow = (a, w) => a !== null && a >= w.min && a <= w.max;
+      ctx.check(`the ACIA baud code sets the CONNECT text (1200, 38400) and paces the C64 side: 200 bytes reach the C64 in ${w1200.min} to ${w1200.max} ms at 1200 baud and in ${w38400.min.toFixed(1)} to ${w38400.max.toFixed(1)} ms at 38400 baud (10 bits per byte plus two 50 ms polls), while the peer's write completed within 500 ms`,
+        /CONNECT 1200\r/.test(paced[1200].connectText.replace(/\|/g, "\r")) && /CONNECT 38400\r/.test(paced[38400].connectText.replace(/\|/g, "\r")) && inWindow(paced[1200].arrivalMs, w1200) && paced[1200].writeMs < 500 && inWindow(paced[38400].arrivalMs, w38400), JSON.stringify(paced), "NET-089");
     } finally { for (const s of sockets) s.destroy(); }
     await ctx.sleep(500);
 
-    // NET-081: the DF00 mapping overlaps the REU registers ($DF00-$DF0A), the DF80 mapping the Ultimate Audio registers
+    // NET-158: the DF00 mapping overlaps the REU registers ($DF00-$DF0A), the DF80 mapping the Ultimate Audio registers
     // ($DF20-$DFFF when mapped). Each mapping is run with the other device on and off; ATI is answered when the ACIA is clean.
     try {
       const matrix = {};
@@ -330,7 +341,7 @@ export default {
       const answered = Object.fromEntries(Object.entries(matrix).map(([k, v]) => [k, v.answered]));
       const expected = overlapExpectation();
       ctx.check(`the ACIA answers ATI at $DF00 only with the REU disabled and at $DF80 only with the Ultimate Audio registers unmapped: ${JSON.stringify(expected)}`,
-        JSON.stringify(answered) === JSON.stringify(expected), JSON.stringify(matrix), "NET-081");
+        JSON.stringify(answered) === JSON.stringify(expected), JSON.stringify(matrix), "NET-158");
     } finally { for (const s of sockets) s.destroy(); }
 
     // NMI mapping with interrupts disabled.
