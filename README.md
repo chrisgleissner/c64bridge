@@ -192,7 +192,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 - **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
-- **Hardware:** Playback was checked only on an Ultimate 64 Elite, by reading its memory. Nobody listened. The check ran once, on 2026-11-27. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
+- **Hardware:** Playback was checked only on an Ultimate 64 Elite (3.15a, 2026-12-10 to 2026-12-11 UTC), by reading its memory and capturing its audio. Nobody listened. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
 
 ### Use Ultimate hardware
 
@@ -263,17 +263,17 @@ Use `VICE_HOST` and `VICE_PORT` to select an existing monitor at another address
 | Headless | `VICE_VISIBLE=false`. On Linux, the managed launch starts Xvfb, which must be installed (a missing Xvfb is an error). Warp defaults to on. |
 
 `VICE_WARP` overrides the default for any mode. On Linux, `FORCE_XVFB=1` forces Xvfb and takes precedence over `DISABLE_XVFB=1`, which disables the Xvfb launch for `VICE_VISIBLE=false` and the Xvfb fallback when no graphical session exists. <!-- A:TOOL-099 -->
-`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option makes it report the option and exit; read from the VICE 3.10 source). <!-- A:TOOL-899 -->
+`VICE_HEADLESS=1` skips Xvfb and passes no extra option; use it only with a VICE built with the headless UI (`configure --enable-headlessui`), which needs no display. VICE 3.10 has no `-headless` command-line option (an unknown option is reported and VICE exits; measured on the installed 3.10, which has no headless UI). <!-- A:TOOL-899 -->
 
 ### Ultimate firmware support
 
 Read `c64://platform/status` before relying on a native firmware endpoint. The server can probe `machine:input` safely. It can confirm `machine:menu_screen` while the Ultimate menu is visible.
 
-- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs supporting C64U firmware (the first version that has it is not verified) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
+- **Physical input** uses `machine:input` for keyboard matrix events, held-input state, release, and hardware joystick. It needs C64U firmware 1.2.1 (earlier versions not checked) or U64 firmware 3.15+. <!-- A:TOOL-076 -->
   For ordinary text input on other firmware, use `c64_input` with `key` or `write_text`.
-- **Menu capture** uses `machine:menu_screen` and needs supporting C64U firmware (the first version that has it is not verified) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
+- **Menu capture** uses `machine:menu_screen` and needs C64U firmware 1.2.1 (earlier versions not checked) or U64/U2 firmware 3.15+. <!-- A:TOOL-077 -->
   C64U and Ultimate 64 Elite II `power_cycle` uses this endpoint to verify Tool Menu navigation; the Ultimate 64 Elite (MK1) has no Power Cycle menu item, so the operation stops with an error there. The U2 operation uses REST reboot, and VICE starts a fresh emulator session.
-- **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2. <!-- A:TOOL-007 -->
+- **U2-family cartridges** expose the shared REST subset. The [MCP API reference](#mcp-api-reference) shows availability per operation. Physical input, debug registers, power-off, and streaming are unavailable on U2 (power-off not run). <!-- A:TOOL-007 -->
 
 ### Operation and file access
 
@@ -650,7 +650,7 @@ Grouped entry point for Commodore and Epson printing helpers. Jobs run unwatched
 | --- | --- | --- | --- | --- | --- | --- |
 | `define_chars` | Define custom printer characters (Commodore DLL mode). | `firstChar`, `chars` | `secondaryAddress` | ✅ | ✅ |  |
 | `print_bitmap` | Print a bitmap row (Commodore BIM or Epson ESC/P). | `printer="commodore"`, `columns` | `repeats`, `useSubRepeat`, `secondaryAddress`, `ensureMsb=true`, `mode`, `density`, `timesPerLine` | ✅ | ✅ |  |
-| `print_text` | Generate BASIC that prints text to device 4. | `text` | `target="commodore"`, `secondaryAddress`, `formFeed=false` | ✅ | ✅ |  |
+| `print_text` | Generate BASIC that prints text to device 4. | `text` | `target="commodore"`, `secondaryAddress`, `formFeed` | ✅ | ✅ |  |
 
 #### c64_program
 

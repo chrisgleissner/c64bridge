@@ -22,7 +22,7 @@ The emulation receives the bytes of `PRINT#` unchanged. BASIC string literals ar
 ### Example
 
 ```basic
-10 OPEN1,4
+10 OPEN1,4,1
 20 PRINT#1,CHR$(27);"@";CHR$(27);"x";CHR$(1);CHR$(27);"M"
 30 PRINT#1,CHR$(27);"-";CHR$(1);"UNDER";CHR$(27);"-";CHR$(0)
 40 PRINT#1,CHR$(12):CLOSE1

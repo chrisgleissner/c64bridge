@@ -117,7 +117,7 @@ knowledgeTest(["SWV-163"], "the pass thresholds and frame sizes of the reference
   assert.equal(FRAME_SECONDS, 0.3);
   assert.equal(HOP_SECONDS, 0.05);
   assert.match(hil, /Similarity on 300 ms frames every 50 ms/);
-  assert.match(hil, /\(default 4000, the PRG start-up takes about 1\.9 s\)/);
+  assert.match(hil, /offsets from -200 ms to `--latency-ms` \(default 4000\)/);
   assert.match(hil, /fraction of frames above 0\.7/);
   assert.match(hil, /the best 8 are ranked by the mean chroma similarity of 48 frames/);
   assert.ok(num("0.6") !== DEFAULT_THRESHOLDS.onset, "a wrong threshold would differ");

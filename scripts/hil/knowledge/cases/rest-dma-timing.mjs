@@ -244,7 +244,7 @@ const hexOf = (n) => n.toString(16).padStart(2, "0");
 export const hexData = (bytes) => Buffer.from(bytes).toString("hex");
 
 export default {
-  assertions: ["A:ULT-111", "A:ULT-112", "A:UPIC-080"],
+  assertions: ["A:ULT-111", "A:ULT-112", "A:UPIC-080", "A:ULT-183"],
   targets: ["c64u"],
   description: "REST memory access: request durations, update rates of the LED request sequences (RAM target), and the CPU stalls of REST reads",
   timeoutMs: 240000,
@@ -319,8 +319,8 @@ export default {
     // The poll loop itself leaves gaps of up to 8 us (a CIA read costs about one PHI2 cycle). A REST stall is a gap of 16 us or
     // more, twice that bound. Each REST read is one DMA, so there is at least one such gap per read; the count above that
     // (an earlier run with three status polls inside the phase: 28 gaps for 25 reads plus 3 polls) and the longest gap are recorded, not checked.
-    ctx.check("without REST traffic no poll gap reaches 16 us", idle.gaps16 === 0 && idle.maxGapUs < 16, JSON.stringify(idle), "UPIC-080");
-    ctx.check("with REST reads there is at least one gap of 16 us or more per read", loaded.gaps16 >= loaded.reads, JSON.stringify(loaded), ["UPIC-080", "ULT-111"]);
+    ctx.check("without REST traffic no poll gap reaches 16 us", idle.gaps16 === 0 && idle.maxGapUs < 16, JSON.stringify(idle), ["UPIC-080", "ULT-183"]);
+    ctx.check("with REST reads there is at least one gap of 16 us or more per read", loaded.gaps16 >= loaded.reads, JSON.stringify(loaded), ["UPIC-080", "ULT-111", "ULT-183"]);
     // 600 sequences take 0.7 jiffy; the served "at most 4 jiffies" bound has the whole figure far below it.
     ctx.check("600 colour-plus-latch sequences written to RAM take at most 4 jiffies", loopJiffies > 0 && loopJiffies <= 4, JSON.stringify({ loopUs, loopJiffies }), "ULT-112");
   },
