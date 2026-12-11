@@ -347,15 +347,16 @@ export default {
     const rate = playbackRate(syms.get('snd_divider_hi') * 256 + syms.get('snd_divider_lo'), 8, target);
     obs.fixtureInput = { frameRate: fx.frameRate, packets: fx.packets, lost: fx.lost };
     ctx.artifact('fixture-stream.json', { frameRate: fx.frameRate, left: Array.from(left.slice(0, 4000)), right: Array.from(right.slice(0, 4000)) });
-    ctx.expect('fixture', 'left sine and right cosine of 64 frames: both channels peak at rate / 64, equal amplitude, right leads left by 90 degrees');
+    ctx.expect('fixture', 'the 64 frames hold sin(i/4) left and cos(i/4) right (2.55 periods, period 8 pi samples): both channels peak at rate / (8 pi), equal amplitude, right leads left by 90 degrees');
     obs.fixtureRate = rate;
     ctx.artifact('fixture-note.txt', `rate ${rate}`);
-    const f0 = rate / 64;
-    const pl = scanPeak(left, fs0, f0 * 0.97, f0 * 1.03), pr = scanPeak(right, fs0, f0 * 0.97, f0 * 1.03);
+    const f0 = rate / (8 * Math.PI);
+    const pl = scanPeak(left, fs0, f0 * 0.9, f0 * 1.1, 800), pr = scanPeak(right, fs0, f0 * 0.9, f0 * 1.1, 800);
+    const wide = scanPeak(left, fs0, 100, 3000, 2900);
     const ph = phaseDifference(left, right, fs0, pl.hz);
-    obs.fixtureSpectrum = { expectedHz: f0, left: pl, right: pr, phaseDeg: ph };
-    ctx.check('converted sample (the converter fixture sampler.asm): both channels have their peak at the expected rate / 64 within 0.5 %', Math.abs(pl.hz / f0 - 1) < 0.005 && Math.abs(pr.hz / f0 - 1) < 0.005 && pl.amplitude > 100 && pr.amplitude > 100, JSON.stringify(obs.fixtureSpectrum), 'SMP-056');
-    ctx.check('two-voice stereo from the fixture: left and right peaks have the same amplitude (within 10 %) and the right channel (cosine) leads the left (sine) by 90 degrees within two samples of 64 (11.25 degrees)', Math.abs(pl.amplitude / pr.amplitude - 1) < 0.1 && Math.abs(ph - 90) < 11.25, JSON.stringify(obs.fixtureSpectrum), 'SMP-057');
+    obs.fixtureSpectrum = { expectedHz: f0, left: pl, right: pr, widestLeft: wide, phaseDeg: ph };
+    ctx.check('converted sample (the converter fixture sampler.asm): both channels have their peak at the expected rate / (8 pi) within 0.5 %, and the strongest component of the left channel between 100 and 3000 Hz is that peak (within 1 %)', Math.abs(pl.hz / f0 - 1) < 0.005 && Math.abs(pr.hz / f0 - 1) < 0.005 && Math.abs(wide.hz / f0 - 1) < 0.01 && pl.amplitude > 100 && pr.amplitude > 100, JSON.stringify(obs.fixtureSpectrum), 'SMP-056');
+    ctx.check('two-voice stereo from the fixture: left and right peaks have the same amplitude (within 10 %) and the right channel (cosine) leads the left (sine) by 90 degrees within 11.25 degrees', Math.abs(pl.amplitude / pr.amplitude - 1) < 0.1 && Math.abs(ph - 90) < 11.25, JSON.stringify(obs.fixtureSpectrum), 'SMP-057');
     await ctx.reset();
 
     // ---- volume zeroed by a C64 reset (SMP-022) ----
