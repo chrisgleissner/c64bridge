@@ -216,12 +216,14 @@ export default {
         ["palette 04 54", [0x04, 0x54]],
       ];
       // Fetch the REU regions after the commands. The two palette-changing commands run only where 04 51 answered a palette.
-      const fetches = [[0x000000, 0xc800], [0x00fff0, 0xc810], [0x010000, 0xc820], [0x0a0000, 0xc830], [0x0b0000, 0xc840], [0x0c0000, 0xc850], [0x0fffff & 0xfffff0, 0xc860], [0xfffff0, 0xc870], [0x0d0000, 0xc880]];
+      const fetches = [[0x000000, 0xc800], [0x00fff0, 0xc810], [0x010000, 0xc820], [0x0a0000, 0xc830], [0x0b0000, 0xc840], [0x0c0000, 0xc850], [0xfffff0, 0xc870], [0x0d0000, 0xc880]];
       const pre = fetches.map(([, c64]) => ` lda #$ee\n ldy #15\nz${c64.toString(16)}: sta $${c64.toString(16)},y\n dey\n bpl z${c64.toString(16)}`).join("\n");
+      // Sentinel for the length-0 step: stash 16 bytes of $ee to REU $0A0000, then clear the C64 buffer so a fetch that moved nothing shows 0.
+      const sentinel = `${fetch16(0xc830, 0x0a0000).replace("$91", "$90")}\n lda #0\n ldy #15\nzs: sta $c830,y\n dey\n bpl zs`;
       const post = fetches.map(([reu, c64]) => fetch16(c64, reu)).join("\n");
       // The palette commands change nothing on a U2 (unknown command); on the Ultimate 64 family only 04 51 is sent (read only).
       const send = ctx.target === "u2" ? cmds : cmds.filter(([l]) => !/04 5[234]/.test(l));
-      await ctx.runPrg(uciProgram(send.map((c) => c[1]), { stub: BASIC_STUB, pre, post }));
+      await ctx.runPrg(uciProgram(send.map((c) => c[1]), { stub: BASIC_STUB, pre: `${pre}\n${sentinel}`, post }));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 60000 });
       const mem = await ctx.readmem(0xc000, send.length * 128);
       const slots = Object.fromEntries(send.map(([label], k) => [label, parseSlot(mem.subarray(k * 128, k * 128 + 128))]));

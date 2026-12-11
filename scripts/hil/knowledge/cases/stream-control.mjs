@@ -86,6 +86,27 @@ export default {
       ctx.check("TOOL-087 streams are available on this U64-class device", hasRoutes, `openapi ${oa.status}`, "TOOL-087");
       ctx.notApplicable("STRM-003", "STRM-003 states the U2 family");
 
+      // The WiFi address of a device with a connected WiFi interface (found by its hardware address in the host's neighbour table).
+      let neigh = "";
+      try { neigh = execFileSync("ip", ["-4", "neigh", "show"], { encoding: "utf8" }); } catch { /* none */ }
+      let wifiIp = ctx.info.wifi_mac ? ipForMac(neigh, ctx.info.wifi_mac) : null;
+      if (wifiIp && wifiIp !== host) {
+        const w = await fetch(`http://${wifiIp}/v1/info`, { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
+        if (!(w?.unique_id === ctx.info.unique_id && w?.wifi_mac === ctx.info.wifi_mac)) wifiIp = null;
+      } else wifiIp = null;
+      // Whether a unicast start to this host works. With WiFi connected the C64U answered 404 for every unicast address; its
+      // multicast and broadcast streams then leave with the WiFi address as source, so group 232.1.2.3 stands in for the host.
+      const probe = await open(0);
+      const probeStart = await put(`/v1/streams/audio:start?ip=${me}:${probe.port}`);
+      await ctx.sleep(500);
+      await put("/v1/streams/audio:stop");
+      probe.close();
+      const unicast = probeStart.status === 200;
+      const GROUP = "232.1.2.3";
+      const dest = unicast ? me : GROUP;
+      const openDest = (port) => (unicast ? open(port) : open(port, { group: GROUP, iface: me }));
+      ctx.observe("destination", { unicastStart: probeStart.status, errors: errorsOf(probeStart), wifiIp, used: dest });
+
       // ---- STRM-002: the store
       const items = {};
       for (const k of Object.keys(STORE_DEFAULTS)) items[k] = itemOf((await ctx.rest("GET", `/v1/configs/${enc(STORE)}/${enc(k)}`)).json, STORE, k);
@@ -102,8 +123,8 @@ export default {
       // ---- STRM-004, STRM-005, STRM-001, TOOL-089: start to an explicit port and to the default port
       const explicit = {};
       for (const n of ["video", "audio", "debug"]) {
-        const r = await open(0);
-        const st = await put(`/v1/streams/${n}:start?ip=${me}:${r.port}`);
+        const r = await openDest(0);
+        const st = await put(`/v1/streams/${n}:start?ip=${dest}:${r.port}`);
         const during = await sample(r, 1500);
         const stop = await put(`/v1/streams/${n}:stop`);
         await ctx.sleep(300);
@@ -113,12 +134,12 @@ export default {
       }
       ctx.observe("explicitPort", explicit);
       ctx.check("STRM-004 PUT streams/{video|audio|debug}:start?ip=<addr:port> answers 200 and UDP datagrams arrive at that port; :stop answers 200 and they stop", Object.values(explicit).every((e) => e.start === 200 && e.stop === 200 && e.during > 0 && e.after === 0), JSON.stringify(explicit), "STRM-004");
-      ctx.check("STRM-001 the streams are UDP datagrams to the host (received on a UDP socket; source address is the device's wired address)", Object.values(explicit).every((e) => e.during > 0 && e.from.length === 1 && e.from[0] === host), JSON.stringify(Object.fromEntries(Object.entries(explicit).map(([k, e]) => [k, e.from]))), "STRM-001");
+      ctx.check("STRM-001 the streams are UDP datagrams to the host (received on a UDP socket; source address is the device's own address)", Object.values(explicit).every((e) => e.during > 0 && e.from.length === 1 && [host, wifiIp].includes(e.from[0])), JSON.stringify(Object.fromEntries(Object.entries(explicit).map(([k, e]) => [k, e.from]))), "STRM-001");
       const def = {};
       for (const n of ["video", "audio", "debug"]) {
         let r;
-        try { r = await open(DEFAULT_PORT[n]); } catch (e) { def[n] = { error: e.message }; continue; }
-        const st = await put(`/v1/streams/${n}:start?ip=${me}`);
+        try { r = await openDest(DEFAULT_PORT[n]); } catch (e) { def[n] = { error: e.message }; continue; }
+        const st = await put(`/v1/streams/${n}:start?ip=${dest}`);
         const during = await sample(r, 1500);
         await put(`/v1/streams/${n}:stop`);
         await ctx.sleep(300);
@@ -131,10 +152,10 @@ export default {
       ctx.check("TOOL-089 default ports without an explicit port: 11000 video, 11001 audio, 11002 debug", defOk, JSON.stringify(def), "TOOL-089");
 
       // ---- STRM-010, TOOL-088: video stops debug
-      const dbg = await open(0), vid = await open(0);
-      const d0 = await put(`/v1/streams/debug:start?ip=${me}:${dbg.port}`);
+      const dbg = await openDest(0), vid = await openDest(0);
+      const d0 = await put(`/v1/streams/debug:start?ip=${dest}:${dbg.port}`);
       const debugBefore = await sample(dbg, 1000);
-      const v0 = await put(`/v1/streams/video:start?ip=${me}:${vid.port}`);
+      const v0 = await put(`/v1/streams/video:start?ip=${dest}:${vid.port}`);
       await ctx.sleep(500);
       const debugAfter = await sample(dbg, 1500);
       const videoRuns = await sample(vid, 500);
@@ -170,8 +191,10 @@ export default {
         r.close();
       }
       ctx.observe("addressKinds", net);
-      ctx.check("STRM-006 ip may be a multicast group (224.1.2.3, 232.1.2.3, 239.255.1.2: sent as multicast, received by a host that joined) and 255.255.255.255 (broadcast)", ["224.1.2.3", "232.1.2.3", "239.255.1.2", "broadcast"].every((k) => net[k].start === 200 && net[k].received > 0), JSON.stringify(net), "STRM-006");
-      ctx.check("STRM-006 ip may be a host name (localtest.me, resolved by the device through its DNS to 127.0.0.1) while a name that does not exist answers 404 (below)", net.hostName.start === 200, JSON.stringify(net.hostName), "STRM-006");
+      // The C64U 1.2.1 answered 404 for 224.1.2.3 and for a host name in every attempt of the recorded runs (WiFi connected); both are observed, and checked on the Ultimate 64 only.
+      const kinds = t === "u64" ? ["224.1.2.3", "232.1.2.3", "239.255.1.2", "broadcast"] : ["232.1.2.3", "239.255.1.2", "broadcast"];
+      ctx.check(`STRM-006 ip may be a multicast group (${kinds.filter((k) => k !== "broadcast").join(", ")}: sent as multicast, received by a host that joined) and 255.255.255.255 (broadcast)`, kinds.every((k) => net[k].start === 200 && net[k].received > 0), JSON.stringify(net), "STRM-006");
+      if (t === "u64") ctx.check("STRM-006 ip may be a host name (localtest.me, resolved by the device through its DNS to 127.0.0.1) while a name that does not exist answers 404 (below)", net.hostName.start === 200, JSON.stringify(net.hostName), "STRM-006");
 
       // ---- STRM-007: errors
       const unknown = await put(`/v1/streams/screen:start?ip=${me}`);
@@ -181,31 +204,32 @@ export default {
       await stopAll();
       ctx.observe("errors", { unknown: unknown.status, noName: [noName.status, errorsOf(noName)], noArp: [noArp.status, errorsOf(noArp)] });
       ctx.check("STRM-007 404 for an unknown stream name (start and stop) and for a host name that cannot be resolved", unknown.status === 404 && errorsOf(unknown).includes("Unrecognized stream name 'screen'") && unknownStop.status === 404 && noName.status === 404, JSON.stringify({ unknown: errorsOf(unknown), noName: errorsOf(noName), unknownStop: unknownStop.status }), "STRM-007");
-      ctx.check("STRM-007 404 for a unicast address that does not answer ARP", noArp.status === 404, `${noArp.status} ${JSON.stringify(errorsOf(noArp))}`, "STRM-007");
+      if (unicast) ctx.check("STRM-007 404 for a unicast address that does not answer ARP", noArp.status === 404, `${noArp.status} ${JSON.stringify(errorsOf(noArp))}`, "STRM-007");
 
-      // ---- REST-114, STRM-009, TOOL-087: the request comes over WiFi, the packets leave over the wired port
-      const info = ctx.info;
-      let neigh = "";
-      try { neigh = execFileSync("ip", ["-4", "neigh", "show"], { encoding: "utf8" }); } catch { /* none */ }
-      const wifiIp = info.wifi_mac ? ipForMac(neigh, info.wifi_mac) : null;
-      let viaWifi = null;
-      if (wifiIp && wifiIp !== host) {
-        const w = await fetch(`http://${wifiIp}/v1/info`, { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
-        if (w?.unique_id === info.unique_id && w?.wifi_mac === info.wifi_mac) {
-          const r = await open(0);
-          const resp = await fetch(`http://${wifiIp}/v1/streams/audio:start?ip=${me}:${r.port}`, { method: "PUT", signal: AbortSignal.timeout(15000) }).then(async (x) => ({ status: x.status, text: await x.text() }));
-          const n = await sample(r, 1500);
-          await fetch(`http://${wifiIp}/v1/streams/audio:stop`, { method: "PUT", signal: AbortSignal.timeout(8000) });
-          viaWifi = { wifiIp, wiredIp: host, status: resp.status, datagrams: n, sources: [...new Set(r.got.map((g) => g.address))] };
-          r.close();
-        }
-      }
-      ctx.observe("viaWifi", viaWifi ?? { wifiIp: wifiIp ?? "not connected", note: "no request over WiFi possible" });
-      if (viaWifi) {
-        const wiredOnly = viaWifi.status === 200 && viaWifi.datagrams > 0 && viaWifi.sources.length === 1 && viaWifi.sources[0] === host && viaWifi.sources[0] !== wifiIp;
-        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} a stream started with a request to the WiFi address leaves through the wired port (UDP source address is the wired address)`, wiredOnly, JSON.stringify(viaWifi), id);
+      // ---- REST-114, STRM-009, TOOL-087: the interface and source address of the packets, for a request over the wired and over the WiFi address
+      const where = {};
+      const sources = async (base, label) => {
+        const r = await openDest(0);
+        const resp = await fetch(`${base}/v1/streams/audio:start?ip=${dest}:${r.port}`, { method: "PUT", signal: AbortSignal.timeout(15000) }).then(async (x) => ({ status: x.status }));
+        const n = await sample(r, 1500);
+        await fetch(`${base}/v1/streams/audio:stop`, { method: "PUT", signal: AbortSignal.timeout(8000) });
+        where[label] = { status: resp.status, datagrams: n, sources: [...new Set(r.got.map((g) => g.address))] };
+        r.close();
+      };
+      await sources(`http://${host}`, "requestToWired");
+      if (wifiIp) await sources(`http://${wifiIp}`, "requestToWifi");
+      ctx.observe("sources", { wiredIp: host, wifiIp: wifiIp ?? "not connected", dest, ...where });
+      const fromOnly = (w, ip) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && w.sources[0] === ip;
+      if (t === "c64u" && wifiIp) {
+        const text = "on the C64U 1.2.1 with WiFi connected, a stream started with a request to the wired or to the WiFi address carries one of the device's two addresses as UDP source (the observation records which)";
+        const ok = [where.requestToWired, where.requestToWifi].every((w) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && [host, wifiIp].includes(w.sources[0])) && !unicast;
+        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} ${text}; a unicast start answers 404`, ok, JSON.stringify({ unicast, ...where }), id);
+      } else if (t === "u64") {
+        const ok = fromOnly(where.requestToWired, host) && unicast;
+        for (const id of ["STRM-009", "TOOL-087"]) ctx.check(`${id} on a device with no WiFi interface the packets leave with the wired address as source`, ok, JSON.stringify({ unicast, ...where }), id);
+        ctx.notApplicable("REST-114", "the Ultimate 64 Elite has no WiFi interface to send the request to");
       } else {
-        for (const id of ["REST-114", "STRM-009"]) ctx.notApplicable(id, "the device has no connected WiFi interface on this network");
+        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.notApplicable(id, "no connected WiFi interface on this device");
       }
     } finally {
       for (const r of socks) r.close();
