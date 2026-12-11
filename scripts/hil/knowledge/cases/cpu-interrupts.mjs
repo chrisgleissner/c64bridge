@@ -301,14 +301,15 @@ t: nop
 `);
 
 /**
- * Expected IRQs per return address low byte. The loop is `lda` (2 cycles), `bne` (3 taken, 2 not taken), `nop`, `nop`, `jmp` (3); an
- * IRQ is polled in the second-to-last cycle of an instruction, and after a taken branch without page crossing the poll is skipped, so
- * an IRQ seen there is taken after the next instruction. Return addresses: $02 after LDA, $04 after BNE, $05 after the first NOP,
- * $06 after the second NOP, $00 after JMP. `n` IRQs, equally many per cycle of the loop.
+ * Expected IRQs per return address low byte. The loop is `lda` (2 cycles), `bne` (3 taken, 2 not taken), `nop`, `nop`, `jmp` (3). An
+ * IRQ asserted up to the second-to-last cycle of an instruction is taken after it. A taken branch without page crossing is
+ * the exception: only an IRQ asserted in its first cycle is taken after it, one asserted in its second or third cycle is taken after
+ * the next instruction (the first NOP). Return addresses: $02 after LDA, $04 after BNE, $05 after the first NOP, $06 after the second
+ * NOP, $00 after JMP. `n` IRQs, equally many per cycle of the loop: taken 2, 2, 3, 2, 3 of 12 cycles, not taken 2, 2, 2, 2, 3 of 11.
  */
 export function branchExpected(variant, n = BRANCH_LOOP[variant].irqs) {
   const L = BRANCH_LOOP[variant].cycles, k = n / L;
-  const phases = variant === "taken" ? { 0x02: 2, 0x04: 0, 0x05: 5, 0x06: 2, 0x00: 3 } : { 0x02: 2, 0x04: 2, 0x05: 2, 0x06: 2, 0x00: 3 };
+  const phases = variant === "taken" ? { 0x02: 2, 0x04: 2, 0x05: 3, 0x06: 2, 0x00: 3 } : { 0x02: 2, 0x04: 2, 0x05: 2, 0x06: 2, 0x00: 3 };
   return Object.fromEntries(Object.entries(phases).map(([pcl, c]) => [Number(pcl), c * k]));
 }
 
@@ -446,7 +447,7 @@ export default {
     }
     ctx.observe("branchHistogram", Object.fromEntries(Object.entries(hists).map(([k, h]) => [k, Object.fromEntries(h.map((c, i) => [hex2(i), c]).filter(([, c]) => c))])));
     const bf = [...branchFailures("taken", hists.taken), ...branchFailures("notTaken", hists.notTaken)];
-    ctx.check("after a taken branch without page crossing no IRQ is taken: the return address is that of the instruction after the next one; a branch not taken polls normally", bf.length === 0, bf.join("; "), "GDEV-016");
+    ctx.check("an IRQ asserted in the second or third cycle of a taken branch without page crossing is taken after the next instruction; with the branch not taken the IRQ is taken after the branch", bf.length === 0, bf.join("; "), "GDEV-016");
 
     if (ctx.target === "vice") {
       await go(undocProgram(), 3000);

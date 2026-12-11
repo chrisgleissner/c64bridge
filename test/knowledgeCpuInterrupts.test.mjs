@@ -34,9 +34,10 @@ test("costFailures: 7 cycles of interrupt sequence over the 15-cycle handler", (
   assert.equal(C.costFailures([t(22, 2)]).length, 1);
 });
 
-test("branchExpected sums to the IRQ count and moves the poll after a taken branch", () => {
+test("branchExpected sums to the IRQ count; the taken branch gives one cycle of the loop to the next instruction", () => {
   for (const v of ["taken", "notTaken"]) assert.equal(Object.values(C.branchExpected(v)).reduce((a, b) => a + b, 0), C.BRANCH_LOOP[v].irqs);
-  assert.equal(C.branchExpected("taken")[0x04], 0);
+  assert.equal(C.branchExpected("taken")[0x04], 40);
+  assert.equal(C.branchExpected("taken")[0x05], 60);
   assert.equal(C.branchExpected("notTaken")[0x04], 44);
 });
 
@@ -44,8 +45,8 @@ test("branchFailures: the expected histogram passes; a poll after the taken bran
   const hist = (o) => { const h = new Array(256).fill(0); for (const [k, v] of Object.entries(o)) h[Number(k)] = v; return h; };
   const taken = hist(C.branchExpected("taken"));
   assert.deepEqual(C.branchFailures("taken", taken), []);
-  const normal = hist({ 0x02: 40, 0x04: 60, 0x05: 40, 0x06: 40, 0x00: 60 });
-  assert.ok(C.branchFailures("taken", normal).some((x) => /0x?04|\$04/.test(x)));
+  const normal = hist({ 0x02: 40, 0x04: 60, 0x05: 40, 0x06: 40, 0x00: 60 }); // polled like any 3-cycle instruction
+  assert.ok(C.branchFailures("taken", normal).some((x) => /\$04/.test(x)));
   assert.equal(C.branchFailures("notTaken", hist(C.branchExpected("notTaken"))).length, 0);
   assert.ok(C.branchFailures("notTaken", hist(C.branchExpected("taken"))).length > 0);
 });
