@@ -1,0 +1,72 @@
+// Programs and helpers of the case reu-loading: LOAD_REU through UCI DOS and UCI Control, the REU read back by C64 DMA.
+import fs from "node:fs";
+import path from "node:path";
+import { BASIC_STUB } from "./device.mjs";
+import { ascii, uciProgram } from "./uci-asm.mjs";
+import { dma, hex } from "./reuProgram.mjs";
+
+export const DIR = "/Temp/_kc-scratch";
+export const nm = (file) => [...ascii(`${DIR}/${file}`), 0];
+/** Bytes of the test files: f32.bin (32 bytes), f128k.bin (131,072 + 64 bytes), f1m.bin (1 MB). */
+export const fileBytes = (name) => {
+  const n = { "f32.bin": 32, "f128k.bin": 131072 + 64, "f1m.bin": 1 << 20 }[name];
+  return Buffer.from(Array.from({ length: n }, (_, i) => (i * 7 + 5 + (i >> 8) * 13) & 255));
+};
+export const le32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+export const openRead = (file) => [0x01, 0x02, 0x01, ...nm(file)];
+export const CLOSE = [0x01, 0x03];
+/** DOS LOAD_REU: `01 21 <addr:32 LE> <len:32 LE>`. */
+export const loadReu = (addr, len) => [0x01, 0x21, ...le32(addr), ...le32(len)];
+/** UCI Control LOAD_REU `04 08` with three filler bytes. */
+export const CONTROL_LOAD = [0x04, 0x08, 0, 0, 0];
+
+/** Assembler: fetch `len` bytes from REU `reu` to C64 `c64` (cmd $91, immediate, no autoload). */
+export const fetch = (c64, reu, len) => dma({ cmd: 0x91, c64, reu, len });
+/** Assembler: stash `len` bytes of C64 `c64` filled with `value` to REU `reu`. */
+export const fillReu = (value, scratch, reu, len, tag) => ` lda #$${hex(value)}
+ ldx #${len - 1}
+${tag}: sta $${hex(scratch, 4)},x
+ dex
+ bpl ${tag}
+${dma({ cmd: 0x90, c64: scratch, reu, len })}`;
+/** Copy the exchange timeout counter `tmo` ($02-$04) to `dst` (3 bytes). */
+export const saveTmo = (dst) => ` lda $02
+ sta $${hex(dst, 4)}
+ lda $03
+ sta $${hex(dst + 1, 4)}
+ lda $04
+ sta $${hex(dst + 2, 4)}`;
+/** Cycles of one pass of the busy-wait loop of UCI_ROUTINE (jsr utick 38, bcc 2, lda $DF1C 4, and 2, cmp 2, beq taken 3). */
+export const POLL_CYCLES = 51;
+export const TMO_START = 0x20ffff;
+
+export const program = (cmds, opts) => uciProgram(cmds, { stub: BASIC_STUB, ...opts });
+
+/** Decode the 4-byte little-endian signed count at the start of a reply. */
+export const countOf = (resp) => Buffer.from(resp, "latin1").readInt32LE(0);
+/** The text after the 4-byte count. */
+export const textOf = (resp) => Buffer.from(resp, "latin1").subarray(4).toString("latin1");
+
+/** A minimal 4-channel MOD: one pattern, one 2,000-byte sample; returns the file bytes. */
+export function modFile() {
+  const b = Buffer.alloc(1084 + 1024 + 2000);
+  b.write("KC REU MODPLAY TEST", 0, "latin1");
+  b.write("sample", 20, "latin1");
+  b.writeUInt16BE(1000, 42); // length in words
+  b[45] = 64; // volume
+  b.writeUInt16BE(0, 46);
+  b.writeUInt16BE(1, 48); // loop length 1 = no loop
+  b[950] = 1; // song length
+  b.write("M.K.", 1080, "latin1");
+  b.writeUInt16BE(428, 1084); // first note: period; sample 1 in the high nibble of the first byte and the third
+  b[1084] |= 0x00; b[1086] = 0x10;
+  for (let i = 0; i < 2000; i++) b[2108 + i] = (i * 3 + 1) & 255;
+  return b;
+}
+
+/** Write `bytes` to `<dir>/<name>`; returns the path. */
+export function writeLocal(dir, name, bytes) {
+  const f = path.join(dir, name);
+  fs.writeFileSync(f, bytes);
+  return f;
+}

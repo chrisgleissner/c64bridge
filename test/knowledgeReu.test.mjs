@@ -1,0 +1,224 @@
+import test from "#test/runner";
+import assert from "#test/assert";
+import { assemble } from "../scripts/hil/knowledge/device.mjs";
+import { viceArgsFor } from "../scripts/hil/knowledge/run.mjs";
+import { UCI_ROUTINE } from "../scripts/hil/knowledge/uci-asm.mjs";
+import regCase, { judge, judgeUciWindow } from "../scripts/hil/knowledge/cases/reu-registers.mjs";
+import { LEN, P, Q, registersProgram, S, uciWindowProgram } from "../scripts/hil/knowledge/reuRegisters.mjs";
+import timingCase, { judgeRun } from "../scripts/hil/knowledge/cases/reu-timing.mjs";
+import { CAL, CAL_CYCLES, COMMANDS, costs, decodeTiming, experiments, SLOT, timingProgram } from "../scripts/hil/knowledge/reuTiming.mjs";
+import cartsCase, { geoExpected, judgeGeo } from "../scripts/hil/knowledge/cases/reu-carts.mjs";
+import { crtImage, geoProgram, GEO_ALT, GEO_LOCATIONS, readbackHeld, readbackPrg, readbackRom } from "../scripts/hil/knowledge/reuCarts.mjs";
+import { POLL_CYCLES, countOf, fileBytes, loadReu, modFile, textOf, TMO_START } from "../scripts/hil/knowledge/reuLoading.mjs";
+import { decodeRegisters } from "../scripts/hil/knowledge/reuProgram.mjs";
+
+const skipOnBun = typeof globalThis.Bun !== "undefined" ? "the knowledge HIL runner runs on Node only" : false;
+const opts = { skip: skipOnBun };
+
+// ---- reu-registers --------------------------------------------------------------------------------------------------------
+/** The registers a snapshot of $DF00-$DF0A shows: status, command, C64 address, REU address, length. */
+const regs = ({ status = 0x50, c64, reu, len }) => [status, 0x10, c64 & 255, c64 >> 8, reu & 255, (reu >> 8) & 255, 0xf8 | (reu >> 16), len & 255, len >> 8, 0x1f, 0x3f];
+/** Memory image of a run, built from the documented behaviour (reu.md): Ultimate values, or VICE values for the verify. */
+function image(vice = false) {
+  const m = Buffer.alloc(LEN);
+  const put = (a, bytes) => Buffer.from(bytes).copy(m, a - 0xc000);
+  put(S.stash, regs({ c64: 0xc410, reu: 0x010010, len: 1 }));
+  put(S.autoload, regs({ c64: 0xc400, reu: 0x010000, len: 16 }));
+  put(S.len0, regs({ c64: 0xc400, reu: 0x030000, len: 1 }));
+  put(S.len0Back, [Q[0], Q[0], 0xee]);
+  put(S.fixC64, regs({ c64: S.fixC64Data, reu: 0x010010, len: 1 }));
+  put(S.fixC64Data, [Q[15]]);
+  put(S.fixReu, regs({ c64: S.fixReuData + 16, reu: 0x010000, len: 1 }));
+  put(S.fixReuData, Array(16).fill(Q[0]));
+  put(S.autoloadBack, Q);
+  put(S.swapC64, Q);
+  put(S.swapReu, P);
+  put(S.verify, regs({ status: 0x10, c64: vice ? 0xc676 : 0xc675, reu: vice ? 0x010206 : 0x010205, len: vice ? 10 : 11 }));
+  m[S.fault1 - 0xc000] = 0x30;
+  m[S.fault2 - 0xc000] = 0x10;
+  m[S.stale1 - 0xc000] = 0x70;
+  m[S.stale2 - 0xc000] = 0x10;
+  m[S.irqCount - 0xc000] = 1;
+  m[S.irqStatus - 0xc000] = 0xd0;
+  m[S.ffBefore - 0xc000] = 0x10;
+  m[S.ffAfter - 0xc000] = 0x50;
+  put(S.ffData, P);
+  put(S.io, [0xf2, 0xf5, 7, 9, 0xf2, 0xf5]);
+  put(S.wrap, [0xc6, 0xc7, 0xa0, 0xa1, 0xa2, 0xa3]);
+  put(S.idle, Array(10).fill(0xff));
+  put(S.idleAfterWrite, Array(10).fill(0xff));
+  m[S.statusAfterWrite - 0xc000] = 0x50;
+  put(S.df06, [0xf8, 0xfb, 0xff]);
+  return m;
+}
+const failed = (r) => r.checks.filter((c) => !c.ok).flatMap((c) => c.ids);
+const mutate = (fn, vice = false) => { const m = image(vice); fn(m, (a, bytes) => Buffer.from(bytes).copy(m, a - 0xc000)); return judge(m, vice ? "vice" : "u64"); };
+
+test("reu-registers: the documented behaviour passes every check, on an Ultimate and on VICE", opts, () => {
+  assert.deepEqual(failed(judge(image(), "u64")), []);
+  assert.deepEqual(failed(judge(image(true), "vice")), []);
+  assert.ok(judge(image(), "u64").checks.length >= 18);
+});
+
+test("reu-registers: each wrong register behaviour fails the check of its ID", opts, () => {
+  assert.ok(failed(mutate((m, put) => put(S.stash, regs({ c64: 0xc400, reu: 0x010000, len: 16 })))).includes("REU-032"), "address registers not advancing");
+  assert.ok(failed(mutate((m, put) => put(S.stash, regs({ c64: 0xc410, reu: 0x010010, len: 0 })))).includes("REU-041"), "length not 1");
+  assert.ok(failed(mutate((m, put) => put(S.autoload, regs({ c64: 0xc410, reu: 0x010010, len: 1 })))).includes("REU-042"), "autoload not restored");
+  assert.ok(failed(mutate((m, put) => put(S.autoloadBack, P))).includes("REU-042"), "second transfer not repeated");
+  assert.ok(failed(mutate((m, put) => put(S.len0, regs({ c64: 0xc400, reu: 0x020001, len: 1 })))).includes("REU-034"), "length 0 moved one byte");
+  assert.ok(failed(mutate((m, put) => put(S.len0Back, [Q[0], Q[0], Q[0]]))).includes("REU-034"), "length 0 moved more than 65536");
+  assert.ok(failed(mutate((m, put) => put(S.verify, regs({ c64: 0xc675, reu: 0x010205, len: 10 })))).includes("REU-034"), "remaining count of an Ultimate must be 11");
+  assert.ok(failed(mutate((m, put) => put(S.verify, regs({ c64: 0xc675, reu: 0x010205, len: 11 })), true)).includes("REU-034"), "remaining count of VICE must be 10");
+  assert.ok(failed(mutate((m, put) => put(S.fixC64Data, [Q[0], 1]))).includes("REU-049"), "fixed C64 address advanced");
+  assert.ok(failed(mutate((m, put) => put(S.fixReuData, [...Array(15).fill(Q[0]), Q[15]]))).includes("REU-050"), "fixed REU address advanced");
+  assert.ok(failed(mutate((m, put) => put(S.swapC64, P))).includes("REU-043"), "swap that copies");
+  assert.ok(failed(mutate((m) => { m[S.fault2 - 0xc000] = 0x30; })).includes("REU-047"), "FAULT not cleared by the read");
+  assert.ok(failed(mutate((m) => { m[S.stale1 - 0xc000] = 0x50; })).includes("REU-047"), "FAULT not stale");
+  assert.ok(failed(mutate((m) => { m[S.irqCount - 0xc000] = 7; })).includes("REU-153"), "IRQ not cleared by the read");
+  assert.ok(failed(mutate((m) => { m[S.ffBefore - 0xc000] = 0x50; })).includes("REU-081"), "command ran without $FF00");
+  assert.ok(failed(mutate((m, put) => put(S.io, [0xf0, 0xf0, 7, 9, 0xf0, 0xf0]))).includes("REU-081"), "transfer did not reach the VIC");
+  assert.ok(failed(mutate((m, put) => put(S.wrap, [0, 0, 0xa0, 0xa1, 0xa2, 0xa3]))).includes("REU-048"), "no wrap");
+  assert.ok(failed(mutate((m, put) => put(S.idle, [0xff, 0xff, 0xdf, ...Array(7).fill(0xff)]))).includes("REU-055"), "an idle register not $FF");
+  assert.ok(failed(mutate((m, put) => put(S.idleAfterWrite, [0x55, ...Array(9).fill(0xff)]))).includes("REU-056"), "a write changed an idle register");
+  assert.ok(failed(mutate((m, put) => put(S.df06, [0x00, 0x03, 0xff]))).includes("REU-094"), "$DF06 bits 7-3 not 1");
+});
+
+test("reu-registers: the $DF18-$DF1F window passes only without a $FF read", opts, () => {
+  assert.equal(judgeUciWindow(Buffer.alloc(0x20)).ok, true);
+  const m = Buffer.alloc(0x20); m[0] = 1;
+  assert.equal(judgeUciWindow(m).ok, false);
+});
+
+test("reu-registers: the programs assemble and fit below $9000", opts, async () => {
+  for (const src of [registersProgram(), uciWindowProgram()]) { const { prg } = await assemble(src); assert.ok(prg.length > 100 && prg.length < 0x2000); }
+  assert.deepEqual(regCase.assertions.length, 15);
+});
+
+test("decodeRegisters masks bits 7-3 of $DF06 out of the bank", opts, () => {
+  const r = decodeRegisters(regs({ c64: 1, reu: 0x030000, len: 5 }));
+  assert.equal(r.reu, 0x030000);
+  assert.equal(r.df06, 0xfb);
+});
+
+// ---- reu-timing -----------------------------------------------------------------------------------------------------------
+/** A result block for a given speed (CPU cycles per tick) and per-byte cost (CPU cycles) of stash/fetch/verify/swap. */
+function timingMem({ speed = 1, cost = { stash: 1, fetch: 1, verify: 1, swap: 2 }, overhead = 36, screenExtra = 84 } = {}) {
+  const m = Buffer.alloc(0x100);
+  const calTicks = Math.round(CAL_CYCLES / speed);
+  const v = (0xffff - calTicks) & 0xffff;
+  m[CAL - SLOT] = v >> 8; m[CAL - SLOT + 1] = v & 255;
+  experiments().forEach((e, k) => {
+    const ticks = Math.round(overhead + (e.n * cost[e.name]) / speed + (e.screen ? screenExtra : 0));
+    const t0 = 0xfff0, t1 = (t0 - ticks) & 0xffff;
+    m[8 * k] = t0 >> 8; m[8 * k + 1] = t0 & 255; m[8 * k + 2] = t1 >> 8; m[8 * k + 3] = t1 & 255; m[8 * k + 4] = 0x50;
+  });
+  return m;
+}
+const timingFailed = (mem, target, mhz) => { const t = decodeTiming(mem); return judgeRun(t, costs(t), target, mhz).filter((c) => !c.ok); };
+
+test("reu-timing: 1 CPU cycle per byte at 1, 2 and 3 MHz passes; the table value of VICE swap is 2", opts, () => {
+  for (const mhz of [1, 2, 3]) assert.deepEqual(timingFailed(timingMem({ speed: mhz }), "u64", mhz), [], `${mhz} MHz`);
+  assert.deepEqual(timingFailed(timingMem({}), "vice", 1), []);
+});
+
+test("reu-timing: a wrong cost, a wrong speed, a status without END OF BLOCK or a faster screen-on run fails", opts, () => {
+  const ids = (fails) => fails.flatMap((c) => c.ids ?? []);
+  assert.ok(ids(timingFailed(timingMem({ cost: { stash: 2, fetch: 2, verify: 2, swap: 2 } }), "u64", 1)).includes("REU-095"));
+  assert.ok(ids(timingFailed(timingMem({ cost: { stash: 1, fetch: 1, verify: 1, swap: 1 } }), "vice", 1)).includes("REU-154"));
+  assert.ok(timingFailed(timingMem({ speed: 1 }), "u64", 2).length > 0, "the speed label must match the measured speed");
+  const noEob = timingMem({}); noEob[4] = 0x10;
+  assert.ok(ids(timingFailed(noEob, "u64", 1)).includes("REU-060"));
+  assert.ok(ids(timingFailed(timingMem({ screenExtra: -50 }), "u64", 1)).includes("REU-060"));
+  assert.ok(ids(timingFailed(timingMem({ speed: 3, cost: { stash: 1, fetch: 1.5, verify: 1, swap: 2 } }), "u64", 3)).includes("REU-060"), "fetch rate of 2 bytes per tick at 3 MHz");
+});
+
+test("reu-timing: the calibration constant is the cycle count of its loop and the program assembles", opts, async () => {
+  // ldx #0 (2), 255 x (dex 2 + bne taken 3), dex 2 + bne not taken 2
+  assert.equal(CAL_CYCLES, 2 + 255 * 5 + 4);
+  const { prg } = await assemble(timingProgram({ waitFrames: 400 }));
+  assert.ok(prg.length > 500 && prg.length < 0x1800);
+  assert.equal(COMMANDS.length, 4);
+  assert.deepEqual(timingCase.assertions, ["A:REU-002", "A:REU-060", "A:REU-095", "A:REU-154"]);
+});
+
+// ---- reu-carts ------------------------------------------------------------------------------------------------------------
+test("reu-carts: GeoRAM expectations alias block 8 and 256 onto block 0 with 128 KB only", opts, () => {
+  assert.deepEqual(geoExpected(1024), GEO_LOCATIONS.map((l) => l.marker));
+  assert.deepEqual(geoExpected(8), [0x55, 0x22, 0x33, 0x55, 0x55]);
+});
+
+test("reu-carts: judgeGeo reads the first and last byte and the alternative register pairs from the image", opts, () => {
+  const m = Buffer.alloc(0x140);
+  GEO_LOCATIONS.forEach((l, i) => { m[0x100 + 2 * i] = l.marker; m[0x101 + 2 * i] = l.marker + 1; });
+  GEO_ALT.forEach((_, k) => GEO_LOCATIONS.slice(0, 3).forEach((l, i) => { m[0x120 + 8 * k + 2 * i] = l.marker; m[0x121 + 8 * k + 2 * i] = l.marker + 1; }));
+  const j = judgeGeo(m, "16 MB");
+  assert.deepEqual(j.first, j.want);
+  assert.deepEqual(j.alt[2][1], [0x22, 0x23]);
+  assert.equal(readbackHeld(m), false);
+  m.set([0xa5, 0x5a, 0x3c, 0xc3], 0);
+  assert.equal(judgeGeo(m, "16 MB").readbackHeld, true);
+});
+
+test("reu-carts: the cartridge image has the CRT layout and its ROM starts with the cold start vector and the CBM80 signature", opts, async () => {
+  const rom = await readbackRom();
+  assert.equal(rom.length, 0x4000);
+  assert.deepEqual([...rom.subarray(0, 2)], [0x09, 0x80]);
+  assert.deepEqual([...rom.subarray(4, 9)], [0xc3, 0xc2, 0xcd, 0x38, 0x30]);
+  const crt = crtImage({ type: 8, exrom: 0, game: 0, rom, name: "T" });
+  assert.equal(crt.subarray(0, 16).toString("latin1"), "C64 CARTRIDGE   ");
+  assert.equal(crt.readUInt16BE(22), 8);
+  assert.equal(crt.length, 64 + 16 + 0x4000);
+  assert.equal(crt.subarray(64, 68).toString("latin1"), "CHIP");
+  assert.equal(crt.readUInt16BE(64 + 12), 0x8000);
+  assert.equal(crt.readUInt16BE(64 + 14), 0x4000);
+  const { prg } = await assemble(geoProgram());
+  assert.ok(prg.length > 200);
+  assert.deepEqual(cartsCase.assertions, ["A:REU-020", "A:REU-155", "A:REU-156"]);
+  assert.ok((await assemble(readbackPrg())).prg.length > 50);
+});
+
+// ---- reu-loading ----------------------------------------------------------------------------------------------------------
+test("reu-loading: LOAD_REU command bytes, reply decoding, test files and the MOD", opts, () => {
+  assert.deepEqual(loadReu(0xab0f1000, 0xfe000010), [0x01, 0x21, 0x00, 0x10, 0x0f, 0xab, 0x10, 0x00, 0x00, 0xfe]);
+  assert.deepEqual(loadReu(0x080000, 16), [0x01, 0x21, 0x00, 0x00, 0x08, 0x00, 0x10, 0x00, 0x00, 0x00]);
+  const reply = String.fromCharCode(0x20, 0, 0, 0) + "TEXT";
+  assert.equal(countOf(reply), 32);
+  assert.equal(textOf(reply), "TEXT");
+  assert.equal(countOf(String.fromCharCode(0xfd, 0xff, 0xff, 0xff)), -3);
+  assert.equal(fileBytes("f32.bin").length, 32);
+  assert.equal(fileBytes("f128k.bin").length, 131136);
+  assert.equal(fileBytes("f1m.bin").length, 1 << 20);
+  assert.notDeepEqual([...fileBytes("f128k.bin").subarray(0, 16)], [...fileBytes("f128k.bin").subarray(131056, 131072)]);
+  const mod = modFile();
+  assert.equal(mod.subarray(1080, 1084).toString("latin1"), "M.K.");
+  assert.equal(mod.length, 1084 + 1024 + 2000);
+});
+
+test("reu-loading: POLL_CYCLES is the cycle count of the busy-wait loop of the UCI routine", opts, () => {
+  const lines = UCI_ROUTINE.split("\n");
+  const from = (label) => lines.findIndex((l) => l.startsWith(`${label}:`));
+  const ins = (l) => { const [op, arg = ""] = l.replace(/^\w+:/, "").trim().split(/\s+/); return { op, arg }; };
+  // NMOS 6502 cycles of the instructions in the loop: zero page 3, absolute 4, immediate 2, implied 2, branch not taken 2, taken 3, jsr and rts 6.
+  const cycles = ({ op, arg }, taken) => {
+    if (["jsr", "rts"].includes(op)) return 6;
+    if (["sec", "clc"].includes(op)) return 2;
+    if (["bcc", "beq", "bne"].includes(op)) return taken ? 3 : 2;
+    if (arg.startsWith("#")) return 2;
+    return /^\$[0-9a-f]{4}/i.test(arg) ? 4 : 3;
+  };
+  const rest = lines.slice(from("utick")).map(ins);
+  const utick = rest.slice(0, rest.findIndex((x) => x.op === "rts") + 1);
+  const loop = lines.slice(from("ubusy"), from("ubusy") + 6).map(ins);
+  assert.deepEqual(loop.map((x) => x.op), ["jsr", "bcc", "lda", "and", "cmp", "beq"]);
+  const total = utick.reduce((a, x) => a + cycles(x), 0) + loop.reduce((a, x) => a + cycles(x, x.op === "beq"), 0);
+  assert.equal(total, POLL_CYCLES);
+  assert.equal(TMO_START, 0x20ffff);
+});
+
+// ---- runner: emulator options ----------------------------------------------------------------------------------------------
+test("viceArgsFor: the options of the selected cases, an error when two cases ask for different ones", opts, () => {
+  assert.deepEqual(viceArgsFor([{ name: "a" }, { name: "b", viceArgs: ["-reu"] }]), ["-reu"]);
+  assert.deepEqual(viceArgsFor([{ name: "a", viceArgs: ["-reu", "-reusize", "16384"] }, { name: "b", viceArgs: ["-reu", "-reusize", "16384"] }]), ["-reu", "-reusize", "16384"]);
+  assert.deepEqual(viceArgsFor([]), []);
+  assert.throws(() => viceArgsFor([{ name: "a", viceArgs: ["-reu"] }, { name: "b", viceArgs: ["-georam"] }]), /different emulator options/);
+});
