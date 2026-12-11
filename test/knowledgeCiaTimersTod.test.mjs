@@ -29,7 +29,7 @@ function simulate({ tear = true }) {
   const at = (t) => (((4096 - (t % 4097)) % 4097) + 4097) % 4097;
   for (let i = 0; i < 256; i++) {
     const t0 = 1000 + i * LOOP_CYCLES;
-    h1.push(at(t0 + 3) >> 8);
+    h1.push(at(t0 + (tear ? 3 : 12)) >> 8);
     lo.push(at(t0 + 12) & 255);
     h2.push(tear ? at(t0 + 21) >> 8 : at(t0 + 12) >> 8);
   }
