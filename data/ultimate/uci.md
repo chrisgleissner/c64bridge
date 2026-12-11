@@ -84,7 +84,7 @@ Status (read):
   The jiffy clock keeps its rate under turbo: 601 or 602 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (C64U 1.2.1, U64 `ea0ec543`, 2026-12-04). A loop counter ran 63.89 times as fast at 64 MHz as at 1 MHz (C64U) and 47.61 times at 48 MHz (U64): 63 or 47 cycles per phi2, plus the smaller share of the fixed-cycle KERNAL IRQ. <!-- A:ULT-001 -->
 - One command in flight; an IRQ handler may run but must not use UCI. <!-- A:UCI-056 -->
   SoftwareIEC loads stop the C64 (source, not measured). <!-- A:UCI-252 -->
-  U64_SAVEMEM stops it for part of the time: 68 % of the timer interrupts were lost in a loop of DELETE and U64_SAVEMEM (U64 `ea0ec543`; DELETE share not separated). <!-- A:UCI-258 -->
+  U64_SAVEMEM stops it for part of the time: 68 % of the timer interrupts were lost in a loop of DELETE and U64_SAVEMEM (U64 `ea0ec543`; C64U 28 %; DELETE share not separated). <!-- A:UCI-258 -->
 - A C64 reset closes all network sockets (since 2026-08-29). <!-- A:UCI-254 -->
   It ends a command in flight in master since 2026-11-12 (PR 1072; U2+L); U64 `ea0ec543` stayed busy (one run), C64U not probed. <!-- A:UCI-257 -->
   A C64 reset frees all HTTP header and body handles (master since 2026-10-04, not in 3.15a; the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543` and U2+L `bc1e47f8`, kept on C64U 1.2.1. <!-- A:UCI-059 -->
