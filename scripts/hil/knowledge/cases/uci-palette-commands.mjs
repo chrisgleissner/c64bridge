@@ -43,6 +43,11 @@ export function evaluate(r, base, probes = true) {
   return c;
 }
 
+/** The configuration category read before and after the palette commands must be identical (RAM only). */
+export const ramOnly = (before, after) => before === after;
+/** With Command Interface Disabled the colour 9 command changes nothing: colour 9 (bytes 27-29) still has the reset default. */
+export const disabledNoEffect = (palette) => Buffer.from(palette).subarray(27, 30).equals(Buffer.from(DEFAULT_COLORS.slice(27, 30)));
+
 export const U2_COMMANDS = [["get", [4, 0x51]], ["set", [4, 0x52, ...new Array(48).fill(0)]], ["color", [4, 0x53, 2, 1, 2, 3]], ["reset", [4, 0x54]]];
 
 export default {
@@ -72,7 +77,7 @@ export default {
       const r = await runGroup(ctx, commands(original, probes).map(([label, b]) => ({ label, bytes: b })));
       ctx.observe("palette", Object.fromEntries(Object.entries(r).map(([k, s]) => [k, { status: s.status, resp: s.respHex.slice(0, 24) }])));
       for (const [k, ok, detail, ids] of evaluate(r, original, probes)) ctx.check(k, ok, detail, ids);
-      ctx.check("the palette commands left the stored configuration unchanged (RAM only, nothing saved)", (await cfg()) === before, "configuration category differs", "UCI-184");
+      ctx.check("the palette commands left the stored configuration unchanged (RAM only, nothing saved)", ramOnly(before, await cfg()), "configuration category differs", "UCI-184");
       // Command Interface Disabled: the registers are not there, so a SET_PALETTE_COLOR written to them changes nothing.
       await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Disabled");
       const body = ` ${SEND_TABLE("pd", "pc", 6)} lda #1
@@ -88,7 +93,7 @@ pw: dex
       await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
       const after = bytes((await runGroup(ctx, [{ label: "get", bytes: [4, 0x51] }])).get);
       ctx.observe("disabled", { colour9: [...after.subarray(27, 30)].map((x) => hex(x)) });
-      ctx.check("with Command Interface Disabled the palette command has no effect (colour 9 is still the reset default)", Buffer.from(after).subarray(27, 30).equals(Buffer.from(DEFAULT_COLORS.slice(27, 30))), [...after.subarray(27, 30)].join(), "UPIC-016");
+      ctx.check("with Command Interface Disabled the palette command has no effect (colour 9 is still the reset default)", disabledNoEffect(after), [...after.subarray(27, 30)].join(), "UPIC-016");
     } finally {
       await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
       const r = await runGroup(ctx, [{ label: "set", bytes: [4, 0x52, ...original] }, { label: "get", bytes: [4, 0x51] }]);

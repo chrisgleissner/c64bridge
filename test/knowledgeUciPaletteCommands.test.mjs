@@ -2,7 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { assemble } from "../scripts/hil/knowledge/device.mjs";
 import { uciProgram } from "../scripts/hil/knowledge/uci-asm.mjs";
-import { DEFAULT_COLORS, commands, evaluate } from "../scripts/hil/knowledge/cases/uci-palette-commands.mjs";
+import { DEFAULT_COLORS, commands, disabledNoEffect, evaluate, ramOnly } from "../scripts/hil/knowledge/cases/uci-palette-commands.mjs";
 const skipOnBun = typeof globalThis.Bun !== "undefined" ? "the knowledge HIL runner runs on Node only" : false;
 
 const base = Array.from({ length: 48 }, (_, i) => (i * 3 + 7) & 255);
@@ -40,4 +40,12 @@ test("evaluate accepts the documented replies and rejects each deviation", { ski
   assert.equal(bad((r) => { r["get.long"] = slot("00,OK"); }), 1);
   assert.equal(bad((r) => { r["set.short"] = slot("00,OK"); }), 1);
   assert.ok(bad((r) => { r["get.after_set"] = slot("00,OK", DEFAULT_COLORS); }) >= 1);
+});
+
+test("RAM-only and Disabled checks fail on a changed configuration or colour 9", { skip: skipOnBun }, () => {
+  assert.equal(ramOnly("{}", "{}"), true);
+  assert.equal(ramOnly("{\"a\":1}", "{\"a\":2}"), false);
+  assert.equal(disabledNoEffect(DEFAULT_COLORS), true);
+  const changed = [...DEFAULT_COLORS]; changed[27] = 0xaa; changed[28] = 0xbb; changed[29] = 0xcc;
+  assert.equal(disabledNoEffect(changed), false);
 });
