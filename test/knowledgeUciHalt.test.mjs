@@ -11,11 +11,11 @@ test("tenths converts BCD seconds and tenths", { skip: skipOnBun }, () => {
 });
 
 test("evaluate reports a halt only when the cycles per tenth fall by more than 5 %", { skip: skipOnBun }, () => {
-  const ref = { cycles: 5_000_000, tenths: 50 };
-  assert.equal(evaluate(ref, { cycles: 5_000_000, tenths: 50 }).halted, false);
-  assert.equal(evaluate(ref, { cycles: 4_800_000, tenths: 50 }).halted, false);
-  assert.equal(evaluate(ref, { cycles: 2_000_000, tenths: 51 }).halted, true);
-  assert.equal(evaluate(ref, { cycles: 2_000_000, tenths: 40 }).spanOk, false);
+  const ref = { irqs: 5000, tenths: 50 };
+  assert.equal(evaluate(ref, { irqs: 5000, tenths: 50 }).halted, false);
+  assert.equal(evaluate(ref, { irqs: 4800, tenths: 50 }).halted, false);
+  assert.equal(evaluate(ref, { irqs: 2000, tenths: 51 }).halted, true);
+  assert.equal(evaluate(ref, { irqs: 2000, tenths: 40 }).spanOk, false);
 });
 
 test("the halt program assembles", { skip: skipOnBun }, async () => {

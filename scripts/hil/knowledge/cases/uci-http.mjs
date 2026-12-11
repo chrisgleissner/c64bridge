@@ -105,11 +105,14 @@ export const groupE = (url) => [
 
 const VERBS = [[1, "GET"], [2, "PUT"], [3, "POST"], [4, "PATCH"], [5, "DELETE"], [6, "HEAD"], [7, "OPTIONS"], [8, "CONNECT"], [9, "TRACE"]];
 /** Group F: every verb of HEADER_CREATE. */
-export const groupF = (url) => [e("free_all", [6, 0x10], { status: OK }), ...VERBS.flatMap(([v, name]) => [
+const verbGroup = (url, verbs) => [e("free_all", [6, 0x10], { status: OK }), ...verbs.flatMap(([v, name]) => [
   e(`create.${name}`, [6, 0x11, v, ...str(url(`/verb-${name}`))], { status: OK }),
   e(`exch.${name}`, [6, 0x32, 0, 0xff], { status: /^HTTP\/1\.1 200 OK/ }),
   e(`free.${name}`, [6, 0x12, 0], { status: OK }),
 ])];
+/** At most 24 commands per program: the nine verbs are sent in two groups. */
+export const groupF = (url) => verbGroup(url, VERBS.slice(0, 5));
+export const groupF2 = (url) => verbGroup(url, VERBS.slice(5));
 
 /** Group G: error statuses (bad handle, no server, unresolved host), HTTPS URL, no free slots, and a timed exchange that the server delays. */
 export const groupG = (url, closed) => [
@@ -165,9 +168,10 @@ export default {
     const reqs = (path) => server.requests.filter((r) => r.path === path);
     const results = {};
     try {
-      for (const [name, build] of [["A", groupA], ["B", groupB], ["C", groupC], ["D", groupD], ["E", groupE], ["F", groupF], ["G", (u) => groupG(u, closed)], ["H", groupH]]) {
+      for (const [name, build] of [["A", groupA], ["B", groupB], ["C", groupC], ["D", groupD], ["E", groupE], ["F", groupF], ["F2", groupF2], ["G", (u) => groupG(u, closed)], ["H", groupH]]) {
         results[name] = await runCheck(ctx, build(url));
       }
+      results.F = { slots: { ...results.F.slots, ...results.F2.slots }, bad: { ...results.F.bad, ...results.F2.bad } };
     } finally {
       await server.close();
     }

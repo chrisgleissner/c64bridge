@@ -13,12 +13,43 @@ export const tenths = (sec, ten) => ((sec >> 4) * 10 + (sec & 15)) * 10 + (ten &
 /** Fewer than 95 % of the reference cycles per TOD tenth: more than 5 % lost, 2.5 times the 2 % TOD resolution of a 5 s span. */
 export const LOSS = 0.05;
 
-/** Verdict from the two phases: [timer sample start, end] and TOD tenths each. */
+/** Verdict from the two phases: handled interrupts (and phi2 cycles, informational) and TOD tenths each. */
 export function evaluate(ref, run) {
-  const rate = (p) => p.cycles / p.tenths;
+  const rate = (p) => p.irqs / p.tenths;
   const lost = 1 - rate(run) / rate(ref);
   return { refRate: rate(ref), runRate: rate(run), lost, halted: lost > LOSS, spanOk: ref.tenths >= 50 && run.tenths >= 50 };
 }
+
+/** 1000-cycle timer A interrupt of CIA 1; the handler counts at $C830 (phase 1) or $C832 (phase 2, selected by $F8). */
+const IRQ_ON = ` lda #<irqh
+ sta $0314
+ lda #>irqh
+ sta $0315
+ lda #<999
+ sta $dc04
+ lda #>999
+ sta $dc05
+ lda #$7f
+ sta $dc0d
+ lda $dc0d
+ lda #$81
+ sta $dc0d
+ lda #$11
+ sta $dc0e
+ cli
+`;
+const IRQ_OFF = ` sei
+ lda #$7f
+ sta $dc0d
+ lda $dc0d
+`;
+const IRQ_HANDLER = `irqh: lda $dc0d
+ ldx $f8
+ inc $c830,x
+ bne irqe
+ inc $c831,x
+irqe: jmp $ea81
+`;
 
 const TOD_SET = ` lda #0
  sta $dc0f
@@ -38,11 +69,19 @@ const TOD_READ = (at) => ` lda $dc0b
 `;
 
 export function program() {
-  const body = `${TIMERS_ON}${TOD_SET}${SAMPLE("$c800")}
+  const body = ` lda #0
+ sta $f8
+ sta $c830
+ sta $c831
+ sta $c832
+ sta $c833
+${TIMERS_ON}${TOD_SET}${SAMPLE("$c800")}${IRQ_ON}
 ref: lda $dc09
  cmp #5
  bcc ref
 ${SAMPLE("$c808")}${TOD_READ("$c804")}
+ lda #2
+ sta $f8
 ${TIMERS_ON}${TOD_SET}${SAMPLE("$c810")}
 run: lda #<cmd
  sta cmdptr
@@ -60,8 +99,8 @@ run: lda #<cmd
  lda $dc09
  cmp #5
  bcc run
-${SAMPLE("$c818")}${TOD_READ("$c814")}`;
-  const data = `cmd:\n .byte 4, $0f\n .text "${FILE}"\n .byte 0\n`;
+${SAMPLE("$c818")}${TOD_READ("$c814")}${IRQ_OFF}`;
+  const data = `${IRQ_HANDLER}cmd:\n .byte 4, $0f\n .text "${FILE}"\n .byte 0\n`;
   return labProgram({ body, data });
 }
 
@@ -75,12 +114,12 @@ export default {
     try {
       const mem = await runLab(ctx, program(), { length: 0x40, timeoutMs: 60000 });
       const at = (o) => [...mem.subarray(o, o + 4)];
-      const ref = { cycles: elapsed(at(0), at(8)), tenths: tenths(mem[4], mem[5]) };
-      const run = { cycles: elapsed(at(0x10), at(0x18)), tenths: tenths(mem[0x14], mem[0x15]) };
+      const ref = { cycles: elapsed(at(0), at(8)), irqs: mem[0x30] | (mem[0x31] << 8), tenths: tenths(mem[4], mem[5]) };
+      const run = { cycles: elapsed(at(0x10), at(0x18)), irqs: mem[0x32] | (mem[0x33] << 8), tenths: tenths(mem[0x14], mem[0x15]) };
       const r = evaluate(ref, run);
       ctx.observe("halt", { ref, run, ...r });
       ctx.check("the reference loop and the U64_SAVEMEM loop each ran at least 5 s of TOD", r.spanOk, JSON.stringify({ ref, run }));
-      ctx.check(`during U64_SAVEMEM commands the phi2 cycles per TOD tenth are more than ${LOSS * 100} % below those of a CPU loop (the machine is halted)`, r.halted, JSON.stringify(r), "UCI-057");
+      ctx.check(`during U64_SAVEMEM commands the handled timer interrupts per TOD tenth are more than ${LOSS * 100} % below those of a CPU loop (the machine is halted)`, r.halted, JSON.stringify(r), "UCI-057");
     } finally {
       ftpQuote(HOSTS[ctx.target], `DELE ${FILE}`);
     }

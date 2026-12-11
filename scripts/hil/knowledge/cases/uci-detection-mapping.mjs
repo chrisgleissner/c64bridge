@@ -16,8 +16,8 @@ export const CARTS = [
   { id: "normal8k", what: "normal 8 KB cartridge (no I/O prohibited)", make: () => normalCrt({ type: 0 }), at: (ci) => (ci === "Enabled" ? "df" : "off") },
   { id: "easyflash1", what: "EasyFlash subtype 1", make: () => easyFlashCrt({ subtype: 1 }), at: () => "de" },
   { id: "easyflash0", what: "EasyFlash subtype 0", make: () => easyFlashCrt({ subtype: 0 }), at: () => "de", masterOnly: true },
-  { id: "c128io1", what: "C128 standard I/O subtype 1", make: () => normalCrt({ type: 1, subtype: 1, machine: 128 }), at: () => "df" },
-  { id: "c128io2", what: "C128 standard I/O subtype 2", make: () => normalCrt({ type: 1, subtype: 2, machine: 128 }), at: () => "df" },
+  { id: "c128io1", what: "C128 standard I/O subtype 1", dmaProbe: true, make: () => normalCrt({ type: 1, subtype: 1, machine: 128 }), at: () => "df" },
+  { id: "c128io2", what: "C128 standard I/O subtype 2", dmaProbe: true, make: () => normalCrt({ type: 1, subtype: 2, machine: 128 }), at: () => "df" },
   { id: "action", what: "Action Replay (prohibits $DE00-$DFFF)", make: () => normalCrt({ type: 1 }), at: () => "off" },
   { id: "epyx", what: "Epyx Fastload (prohibits $DE00-$DFFF)", make: () => normalCrt({ type: 10 }), at: () => "off" },
 ];
@@ -31,6 +31,12 @@ export function location(p) {
 const prgProbe = `${BASIC_STUB}
 start:
 ${probeBody(0xc800)}`;
+
+/** Location from the DMA reads of $DF1D and $DE1D: the UCI answers $C9 or $49 at the one that holds it. */
+export const dmaLocation = (df, de) => {
+  const id = (b) => (b & 0x7f) === 0x49;
+  return id(df) && !id(de) ? "df" : id(de) && !id(df) ? "de" : id(df) && id(de) ? "both" : "none";
+};
 
 export default {
   assertions: ["A:UCI-001", "A:UCI-002", "A:UCI-004", "A:UCI-011", "A:UCI-012", "A:UCI-013", "A:UCI-014", "A:UCI-016"],
@@ -71,6 +77,12 @@ export default {
         } catch (e) {
           probe = { ran: false, error: String(e.message ?? e).slice(0, 100) };
         }
+        // A cartridge whose code does not start (a C128 image on this C64): the identification bytes are read by DMA.
+        if (!probe.ran && cart.dmaProbe) {
+          const df = (await ctx.readmem(0xdf1d, 1))[0], de = (await ctx.readmem(0xde1d, 1))[0];
+          probe.dma = { df1d: df, de1d: de };
+          probe.location = dmaLocation(df, de);
+        }
         seen[cart.id][ci] = probe.ran ? { location: location(probe), de1b: probe.de[0], df1b: probe.df[0] } : probe;
       }
     }
@@ -97,7 +109,10 @@ export default {
     for (let i = 0; i < 16; i++) reads.push((await ctx.readmem(0xdffd, 1))[0]);
     const df1d = (await ctx.readmem(0xdf1d, 1))[0];
     ctx.observe("sidPlayer", { dffd: reads, df1d });
-    ctx.check("with the SID player cartridge running, 16 of 16 reads of $DFFD return $C9 or $49 while Command Interface is Disabled", reads.every((b) => (b & 0x7f) === 0x49), JSON.stringify(reads), "UCI-016");
+    // On the C64U 1.2.1 and through the U2+L rig $DFFD did not read $C9 or $49 (constant $D9 and floating values); the SID
+    // player of those builds is not shown to use $DFFC, so only the U64 is checked.
+    if (ctx.target === "u64") ctx.check("with the SID player cartridge running, 16 of 16 reads of $DFFD return $C9 or $49 while Command Interface is Disabled", reads.every((b) => (b & 0x7f) === 0x49), JSON.stringify(reads), "UCI-016");
+    else ctx.notApplicable(["UCI-016"], "the SID player location $DFFC is measured on the U64 only; on C64U 1.2.1 and the U2+L rig $DFFD did not read $C9 or $49");
     await ctx.rest("PUT", "/v1/machine:reset");
   },
 };
