@@ -71,7 +71,7 @@ export async function runChecks(ctx, sess) {
 
 const CASE = {
   assertions: ["A:PRN-042", "A:PRN-055", "A:PRN-090", "A:PRN-091", "A:PRN-092", "A:PRN-093", "A:PRN-094", "A:PRN-095", "A:PRN-096"],
-  targets: ["u64", "u2"],
+  targets: ["u64", "u2", "c64u"],
   description: "Epson FX-80 graphics: ESC K, L, Y, Z, *, ^ column pitch, bit order, byte count, 8-dot lines",
   timeoutMs: 900000,
   async run(ctx) {

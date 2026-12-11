@@ -83,7 +83,7 @@ export async function runChecks(ctx, sess) {
 
 const CASE = {
   assertions: ["A:PRN-032", "A:PRN-033", "A:PRN-034", "A:PRN-035", "A:PRN-036", "A:PRN-041", "A:PRN-046", "A:PRN-051", "A:PRN-054", "A:PRN-067", "A:PRN-069", "A:PRN-070", "A:PRN-071", "A:PRN-072", "A:PRN-075", "A:PRN-076", "A:PRN-077"],
-  targets: ["u64", "u2"],
+  targets: ["u64", "u2", "c64u"],
   description: "Commodore MPS bit image mode: bit order, 60 dpi columns, 7-dot lines, repeat, exit, dot position and the right edge",
   timeoutMs: 600000,
   async run(ctx) {

@@ -94,7 +94,7 @@ export async function runChecks(ctx, sess) {
 
 const CASE = {
   assertions: ["A:PRN-013", "A:PRN-020", "A:PRN-021", "A:PRN-022", "A:PRN-023", "A:PRN-024", "A:PRN-025", "A:PRN-027", "A:PRN-028", "A:PRN-029", "A:PRN-052", "A:PRN-053", "A:PRN-078", "A:PRN-079", "A:PRN-080", "A:PRN-082", "A:PRN-083", "A:PRN-084", "A:PRN-085", "A:PRN-086", "A:PRN-087", "A:PRN-088", "A:PRN-089"],
-  targets: ["u64", "u2"],
+  targets: ["u64", "u2", "c64u"],
   description: "Epson FX-80 text controls: reset, pitch, bold, italic, underline, quality, line spacing, margins, tab stops, paper feed",
   timeoutMs: 900000,
   async run(ctx) {

@@ -66,7 +66,7 @@ export async function runChecks(ctx, sess) {
 
 const CASE = {
   assertions: ["A:PRN-026", "A:PRN-059", "A:PRN-060", "A:PRN-061", "A:PRN-062", "A:PRN-066", "A:PRN-102", "A:PRN-119"],
-  targets: ["u64", "u2"],
+  targets: ["u64", "u2", "c64u"],
   description: "Commodore MPS text controls: reverse, double width, standard width, cursor mode, position by dots, ESC =, CR without LF",
   timeoutMs: 600000,
   async run(ctx) {

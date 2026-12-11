@@ -153,7 +153,7 @@ export async function runChecks(ctx, sess) {
 
 const CASE = {
   assertions: ["A:PRN-014", "A:PRN-015", "A:PRN-016", "A:PRN-017", "A:PRN-018", "A:PRN-019", "A:PRN-030", "A:PRN-031", "A:PRN-037", "A:PRN-038", "A:PRN-040", "A:PRN-044", "A:PRN-045", "A:PRN-047", "A:PRN-048", "A:PRN-049", "A:PRN-050", "A:PRN-056", "A:PRN-057", "A:PRN-058", "A:PRN-063", "A:PRN-064", "A:PRN-104"],
-  targets: ["u64", "u2"],
+  targets: ["u64", "u2", "c64u"],
   description: "Printer emulation control codes through KERNAL and BASIC: CR, LF, FF, HT, widths, character sets, emulation setting, CLOSE",
   timeoutMs: 600000,
   async run(ctx) {
