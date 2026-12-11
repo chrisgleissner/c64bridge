@@ -139,7 +139,7 @@ None of these steps was measured on the Ultimate 64 Elite II.
 | `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`; C64U 1.2.1: `DE00/NMI`) | <!-- A:ULT-068 -->
 | `$DE00-$DFE0` | optional SID placements | <!-- A:MSID-003 -->
 
-A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
+A loaded `.crt` decides which Ultimate devices stay on (measured, C64U 1.2.1 and U64 `ea0ec543`; not C128): <!-- A:ULT-069 -->
 
 | CRT class | Switched off | Forced on |
 |---|---|---|
@@ -147,9 +147,9 @@ A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
 | `PROHIBIT_DFXX` | ACIA at `$DF00`, REU, UCI at `$DF1C`, sampler | - | <!-- A:ULT-071 -->
 | `PROHIBIT_IO` | all of the above | - | <!-- A:ULT-072 -->
 | EasyFlash subtype 1 | ACIA, sampler | UCI at `$DE1C`; REU follows its setting | <!-- A:ULT-073 -->
-| EasyFlash other subtypes | ACIA, REU, sampler | UCI at `$DE1C` (master since 2026-09-29; in 3.15a the UCI ends up off) | <!-- A:ULT-074 -->
-| C128 std-IO subtype 1 / Final Cartridge III subtype 1 | ACIA, sampler | C128 subtype 1: UCI at `$DF1C` | <!-- A:ULT-075 -->
-| C128 std-IO subtype 2 | ACIA at `$DF00`, sampler | UCI at `$DF1C` | <!-- A:ULT-076 -->
+| EasyFlash other subtypes | ACIA, REU, sampler | UCI at `$DE1C` | <!-- A:ULT-074 -->
+| C128 std-IO subtype 1 / Final Cartridge III subtype 1 | ACIA, sampler | UCI at `$DF1C` (FC III measured, C128 not) | <!-- A:ULT-075 -->
+| C128 std-IO subtype 2 (not measured) | ACIA at `$DF00`, sampler | UCI at `$DF1C` | <!-- A:ULT-076 -->
 
 An ACIA counts as "at `$DF00`" or "at `$DE00`" only when its mapping is exactly that base; an ACIA at `$DF80` stays on. <!-- A:ULT-077 -->
 "Forced on" applies even when `Command Interface` is `Disabled`. A CRT game uses the REU, sampler or ACIA only if its type leaves them on. <!-- A:ULT-078 -->

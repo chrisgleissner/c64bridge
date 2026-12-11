@@ -100,7 +100,7 @@ File format (`userinterface/configio.cc:230-440`): `[Store Name]` starts a secti
 |---|---|
 | Section the machine does not have, or item the store does not have | line skipped, not an error | <!-- A:GDEV-133 -->
 | Enum value not in the item's list, number that does not parse, no `=`, item outside a section | line skipped, error | <!-- A:GDEV-133 -->
-| Valid line | value changed in RAM and marked unsaved; it reaches flash only when the user leaves the configuration menu with `Auto Save Config` = `Yes`, or `Ask` and answers Yes (`userinterface/config_menu.cc:169-200`); otherwise a power cycle restores the flash values | <!-- A:GDEV-134 -->
+| Valid line | value changed in RAM (measured, C64U 1.2.1 and U64 `ea0ec543`) and marked unsaved; it reaches flash only when the user leaves the configuration menu with `Auto Save Config` = `Yes`, or `Ask` and answers Yes (`userinterface/config_menu.cc:169-200`); otherwise a power cycle restores the flash values | <!-- A:GDEV-134 -->
 
 What an error does depends on the path:
 - Sidecar and file browser: every valid line takes effect even when other lines are errors; a sidecar load shows no message (`configio.cc:436-506`). <!-- A:GDEV-133 -->
