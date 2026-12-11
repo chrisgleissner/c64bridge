@@ -43,15 +43,44 @@ sw${to.toString(16)}: lda ${from},x
  lda #$37
  sta $01
 `;
+/** Positive control: the CPU writes a pattern to $D010-$D01F with $01 = $34 and reads it back to $C930, so a missing file at $D000 is not a blind spot of the CPU view. */
+export const CONTROL = Array.from({ length: 16 }, (_, i) => (i * 17 + 0x5a) & 0xff);
+const CTRL = ` lda #$34
+ sta $01
+ ldx #15
+cw: lda cpat,x
+ sta $d010,x
+ dex
+ bpl cw
+ ldx #15
+cr: lda $d010,x
+ sta $c930,x
+ dex
+ bpl cr
+ lda #$37
+ sta $01
+ jmp cend
+cpat:
+ .byte ${CONTROL.map((b) => "$" + b.toString(16).padStart(2, "0")).join(", ")}
+cend:
+`;
 export const GROUP_B = [
   ["su.io", [5, 0x10, 0, 0, 0, 0xd0, 0, 0, ...nm("KCL")], { statusHex: "00" }],
-  { label: "ex.io", bytes: [5, 0x11, 0, 0], exp: { statusHex: "002cd1" }, after: SEE("$d000", 0xc900) },
+  { label: "ex.io", bytes: [5, 0x11, 0, 0], exp: { statusHex: "002cd1" }, after: SEE("$d000", 0xc900) + CTRL },
   ["su.rom", [5, 0x10, 0, 0, 0, 0xe0, 0, 0, ...nm("KCL")], { statusHex: "00" }],
   { label: "ex.rom", bytes: [5, 0x11, 0, 0], exp: { statusHex: "002ce1" }, after: SEE("$e000", 0xc910) },
   ["su.top", [5, 0x10, 0, 0, 0, 0xff, 0, 0, ...nm("KCL")], { statusHex: "00" }],
   ["ex.top", [5, 0x11, 0, 0], { statusHex: "000000" }],
 ];
 const entry = (e) => (Array.isArray(e) ? { label: e[0], bytes: e[1], exp: e[2] } : e);
+
+/** Group B verdicts: the positive control of the CPU view, and the loads under KERNAL and at the 64 KB limit. */
+export function groupBVerdicts(pb, seen, control, want) {
+  return {
+    control: Buffer.from(control).equals(Buffer.from(CONTROL)),
+    loads: !pb["ex.io"] && !pb["ex.rom"] && !pb["ex.top"] && Buffer.from(seen).subarray(16, 32).equals(Buffer.from(want)),
+  };
+}
 
 export function problems(slots, group) {
   const out = {};
@@ -97,11 +126,14 @@ export default {
       const b = await runGroup(ctx, GROUP_B.map(entry));
       const pb = problems(b, GROUP_B);
       const seen = await ctx.readmem(0xc900, 32);
+      const control = await ctx.readmem(0xc930, 16);
       const dmaIo = await ctx.readmem(0xd000, 16), dmaRom = await ctx.readmem(0xe000, 16);
       const want = Buffer.from(PAYLOAD.slice(0, 16));
       ctx.observe("groupB", { problems: pb, cpuSeenIo: seen.subarray(0, 16).toString("hex"), cpuSeenRom: seen.subarray(16, 32).toString("hex"), dmaIo: dmaIo.toString("hex"), dmaRom: dmaRom.toString("hex") });
+      const verdicts = groupBVerdicts(pb, seen, control, want);
+      ctx.check("positive control: the CPU reads back at $D010 with $01=$34 the pattern it wrote (RAM under I/O is visible to the CPU view used here)", verdicts.control, control.toString("hex"), "UCI-211");
       // The CPU view of the RAM under I/O ($01 = $34) did not show the file at $D000 although DMA did: only the RAM under KERNAL is confirmed.
-      ctx.check("a load to $E000 copies the file into the RAM under the KERNAL ROM (seen by the CPU with $01=$34), and a load at $FF00 ends at the 64 KB limit with end address $0000", !pb["ex.io"] && !pb["ex.rom"] && !pb["ex.top"] && seen.subarray(16, 32).equals(want), JSON.stringify(pb), "UCI-211");
+      ctx.check("a load to $E000 copies the file into the RAM under the KERNAL ROM (seen by the CPU with $01=$34), and a load at $FF00 ends at the 64 KB limit with end address $0000", verdicts.loads, JSON.stringify(pb), "UCI-211");
       // 05: IEC Drive disabled answers 05 on every command of the target.
       await ctx.configSet("SoftIEC Drive Settings", "IEC Drive", "Disabled");
       const d = await runGroup(ctx, [{ label: "identify", bytes: [5, 1] }, { label: "load", bytes: [5, 0x10, 1, 0, 0, 0, 0, 0, ...nm("KCL")] }]);
