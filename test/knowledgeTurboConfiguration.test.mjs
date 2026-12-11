@@ -67,5 +67,5 @@ test("retainedFailures: a value that survives either reset fails", async () => {
   const { retainedFailures } = await import("../scripts/hil/knowledge/cases/turbo-configuration.mjs");
   assert.deepEqual(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0 }), []);
   assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0x0f }).length, 1);
-  assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0x0f, afterManualReset: 0x0f }).length, 1);
+  assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0x0f, afterManualReset: 0x0f }).length, 2);
 });
