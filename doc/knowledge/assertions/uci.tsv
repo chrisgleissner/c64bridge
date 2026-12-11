@@ -255,4 +255,4 @@ UCI-246	source	u64@master	src:1541U-125B:software/io/network/network_target.h:27
 UCI-247	physical	u2@bc1e47f8,u64@ea0ec543,u64@efaa8c75,c64u@1.2.1	src:1541U-3.15a:software/io/network/network_target.cc:56-182 ; git:1541U-125B:125b90bdc ; hil:knowledge/uci-network-commands ; ledger:2026-12-11T16:23:29.610Z ; ledger:2026-12-11T15:32:49.387Z ; ledger:2026-12-11T15:38:09.554Z ; ledger:2026-12-11T16:08:39.711Z	2026-12-11 u2 bc1e47f8	the probe answered 21,UNKNOWN COMMAND on 3.15a, C64U 1.2.1 and the U2+L bc1e47f8 and 82 on master efaa8c75, so OPEN_UDP_LOCAL exists only on master
 UCI-248	calc	any	calc:UCI-158,UCI-159,UCI-243,UCI-247,NET-001	2026-12-05	no inbound UCI listener on release firmware; a fixed local port on both sides lets two connected sockets name each other; routers and NAT not considered; not measured
 UCI-249	source	u64@master	src:1541U-125B:software/network/config/lwipopts.h:196-205 ; git:1541U-125B:7143b5d17..125b90bdc	2026-12-05	3.15a: 8; not measured
-UCI-250	unverified	u64		2026-12-11	new
+UCI-259	unverified	u64		2026-12-11	new

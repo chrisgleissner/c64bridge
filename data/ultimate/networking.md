@@ -25,13 +25,13 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 - Client only: no listen, accept or DNS command; names are resolved inside the open commands. <!-- A:UCI-140 A:UCI-158 -->
   Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a chosen local port; 3.15a and C64U 1.2.1 lack it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
 - At most 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
-  Fewer TCP sockets than the limit opened at once: 9 on the U64 (3.15a, limit 16), 25 on master (limit 32 since 2026-12-10). <!-- A:UCI-250 -->
+  Fewer TCP sockets than the limit opened at once: 9 on the U64 (3.15a, limit 16), 25 on master (limit 32 since 2026-12-10). <!-- A:UCI-259 -->
   Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 in public master since 2026-12-04), shared with firmware services. <!-- A:NET-155 -->
   4 UDP sockets opened at once (8 on master), then `85,ERROR OPENING SOCKET`. <!-- A:NET-159 -->
   Check every open and close status; a failed open is no packet loss. <!-- A:NET-156 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the same host were delivered after the opened peer's datagram arrived; other source addresses not tried). <!-- A:UCI-159 -->
   Local UDP ports are allocated in sequence (62724, 62725, ... in eight opens; a TCP open in between took none; U64, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
-- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (37.6 to 41.6 ms, TCP and UDP, C64U and U64, 2026-12-03); master since 2026-12-03 answers at once (2.1 to 2.5 ms, U64 `efaa8c75`). <!-- A:UCI-142b A:UCI-143 -->
+- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (37.6 to 41.6 ms, TCP and UDP, C64U and U64, 2026-12-03); master since 2026-12-03 answers at once (2.1 to 3.1 ms, U64 `efaa8c75`). <!-- A:UCI-142b A:UCI-143 -->
   One command is in flight at a time, so a blocking READ in the frame loop costs 2 to 3 frames. <!-- A:NET-021 -->
   Push the READ and poll the status once per frame, or read only when data is expected. <!-- A:UCI-144 -->
   A READ returns at most 1472 bytes; request at most 512 for older firmware (c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
@@ -198,7 +198,7 @@ Scope: U64 unless noted.
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11): nothing was lost or reordered, but the peer's counter changed in 15 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s), as Nagle's algorithm with delayed ACKs would give (no `TCP_NODELAY`; untested). <!-- A:NET-110 -->
+Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11; statistics over a 32 s window): nothing was lost or reordered, but the peer's counter changed in only 14 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s); cause not examined. <!-- A:NET-110 -->
 
 1. Fix a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, input, state, and a sequence byte the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection); the peer needs `Ultimate DMA Service` enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
