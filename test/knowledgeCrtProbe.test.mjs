@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assemble } from '../scripts/hil/knowledge/device.mjs';
-import { CLASSES, classImage, crtFile, decodeProbe, expectedDevices, probePrg } from '../scripts/hil/knowledge/crtProbe.mjs';
+import { CLASSES, RAM_AT, classImage, probeBlob, crtFile, decodeProbe, expectedDevices, probePrg } from '../scripts/hil/knowledge/crtProbe.mjs';
 
 test('crtFile: header fields at the offsets the firmware reads (type 0x16, EXROM 0x18, GAME 0x19, subtype 0x1A) and CHIP packets', () => {
   const f = crtFile({ type: 32, subtype: 1, exrom: 1, game: 0, chips: [{ bank: 2, load: 0xa000, data: Buffer.alloc(0x2000, 7) }] });
@@ -52,4 +52,16 @@ test('decodeProbe reads the result bytes', () => {
   assert.equal(decodeProbe(b).acia, false);
   b[0x46] = 0;
   assert.equal(decodeProbe(b).reu, false);
+});
+
+test('the probe runs from RAM: the cartridge ROM holds a loader and the probe bytes, no I/O access', async () => {
+  const blob = await probeBlob(assemble, 0xdf00);
+  assert.ok(blob.length > 100 && blob.length <= 512);
+  const f = await classImage('dfxx', assemble, 0xdf00);
+  const rom = f.subarray(0x50, 0x50 + 0x2000);
+  // the ROM code before the blob is the loader only: it must not touch $DF00-$DFFF
+  const loader = rom.subarray(9, rom.indexOf(blob.subarray(0, 8)));
+  for (let i = 0; i + 2 < loader.length; i++) assert.ok(!(loader[i + 2] === 0xdf && [0x8d, 0xad, 0x9d, 0xbd].includes(loader[i])), `loader touches $DFxx at ${i}`);
+  assert.ok(RAM_AT === 0x0800);
+  assert.ok(rom.includes(blob));
 });

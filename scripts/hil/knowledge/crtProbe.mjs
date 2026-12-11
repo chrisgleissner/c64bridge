@@ -129,28 +129,48 @@ ${probeCode(aciaBase)}
 hold: jmp hold
 `;
 
-/** ROML cartridge body at $8000: CBM80 header, cold start = probe, loop. */
-export const probeRoml = (aciaBase = null) => `* = $8000
+/** Where the probe runs: RAM at $0800 (RAM in Ultimax mode too). A cartridge such as Super Games decodes every write in $DFxx as its bank register and switches its ROM off, so the probe must not run from ROM. */
+export const RAM_AT = 0x0800;
+
+/** Probe as bytes for RAM_AT (at most 512 bytes). */
+export async function probeBlob(assemble, aciaBase = null) {
+  const prg = Buffer.from((await assemble(`* = $${hex(RAM_AT)}\n${probeCode(aciaBase)}\nhold: jmp hold\n`)).prg);
+  const blob = prg.subarray(2);
+  if (blob.length > 512) throw new Error(`probe is ${blob.length} bytes, more than 512`);
+  return blob;
+}
+
+const byteLines = (b) => { const rows = []; for (let i = 0; i < b.length; i += 16) rows.push(` .byte ${[...b.subarray(i, i + 16)].map((x) => `$${x.toString(16).padStart(2, '0')}`).join(', ')}`); return rows.join('\n'); };
+
+const copyAndRun = (blob) => ` lda #0
+ sta $${hex(FLAG)}
+ ldx #0
+cp: lda blob,x
+ sta $${hex(RAM_AT)},x
+ lda blob+256,x
+ sta $${hex(RAM_AT + 256)},x
+ inx
+ bne cp
+ jmp $${hex(RAM_AT)}
+blob:
+${byteLines(Buffer.concat([blob, Buffer.alloc(512 - blob.length)]))}
+`;
+
+/** ROML cartridge body at $8000: CBM80 header, cold start copies the probe to RAM and runs it. */
+export const probeRoml = (blob) => `* = $8000
  .word cold, cold
  .byte $c3, $c2, $cd, $38, $30
 cold: sei
  cld
- lda #0
- sta $${hex(FLAG)}
-${probeCode(aciaBase)}
-hold: jmp hold
-`;
+${copyAndRun(blob)}`;
 
 /** Ultimax ROMH body at $E000 with the vectors at $FFFA (EasyFlash starts in Ultimax mode). */
-export const probeRomh = (aciaBase = null) => `* = $e000
+export const probeRomh = (blob) => `* = $e000
 cold: sei
  cld
  ldx #$ff
  txs
- lda #0
- sta $${hex(FLAG)}
-${probeCode(aciaBase)}
-hold: jmp hold
+${copyAndRun(blob)}
 * = $fffa
  .word cold, cold, cold
 `;
@@ -204,7 +224,8 @@ export async function classImage(cls, assemble, aciaBase = null) {
     const romh = await padRomh(assemble, aciaBase);
     return crtFile({ ...CLASSES[cls], exrom: 1, game: 0, chips: [{ bank: 0, load: 0x8000, data: Buffer.alloc(0x2000, 0xff) }, { bank: 0, load: 0xa000, data: romh }] });
   }
-  const code = pad(await raw(probeRoml(aciaBase)), 0x2000);
+  const blob = await probeBlob(assemble, aciaBase);
+  const code = pad(await raw(probeRoml(blob)), 0x2000);
   const c = CLASSES[cls];
   if (cls === 'dfxx' || cls === 'fc3s1') {
     // 16 KB banks at $8000 (Super Games: 4 banks, Final Cartridge III: 4 banks); each holds the probe in its first 8 KB.
@@ -219,7 +240,7 @@ export async function classImage(cls, assemble, aciaBase = null) {
 
 /** The ROMH image: code at the start of the 8 KB, vectors at offset $1FFA. */
 async function padRomh(assemble, aciaBase = null) {
-  const prg = Buffer.from((await assemble(probeRomh(aciaBase))).prg);
+  const prg = Buffer.from((await assemble(probeRomh(await probeBlob(assemble, aciaBase)))).prg);
   // The assembler writes one block from $E000 to $FFFB; its first two bytes are the load address.
   const out = Buffer.alloc(0x2000, 0xff);
   prg.subarray(2).copy(out, 0, 0, Math.min(prg.length - 2, 0x2000));
