@@ -29,6 +29,14 @@ export function modeFailures(m, { cyclesPerFrame, highestRasterLine }) {
   return f;
 }
 
+export const startSentinel = 0x5a;
+/** What the byte at $CFFF says after a timeout. */
+export function startOutcome(last) {
+  if (last === startSentinel) return "the program did not start (the sentinel is still there)";
+  if (last === 0) return "the program started and did not finish";
+  return `$CFFF holds $${last.toString(16)}`;
+}
+
 export default {
   assertions: ["A:ULT-014", "A:ULT-015", "A:ULT-016", "A:ULT-017", "A:ULT-018"],
   targets: ["u64", "c64u"],
@@ -39,8 +47,16 @@ export default {
     for (const m of MODES) {
       await ctx.configSet(STORE, "System Mode", m.mode);
       await ctx.sleep(2500);
+      // The program stores 0 at $CFFF when it starts and $A5 when it ends; the sentinel $5A tells a program that never started (the machine
+      // was reset or re-synchronised by the mode switch, or the start was lost) from one that started and did not finish.
+      await ctx.writemem(0xcfff, [startSentinel]);
       await ctx.runPrg(withFinish(P.frameProgram));
-      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 30000 });
+      try {
+        await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 30000 });
+      } catch (e) {
+        const last = (await ctx.readmem(0xcfff, 1))[0];
+        throw new Error(`${m.mode}: ${startOutcome(last)} (${e.message})`);
+      }
       const f = await ctx.readmem(0xc000, P.frameResultLength);
       const elapsed = (s) => (0xffff - (f[s + 1] * 256 + f[s])) * 65536 + (0xffff - (f[s + 3] * 256 + f[s + 2]));
       const got = { cyclesPerFrame: (elapsed(8) - elapsed(0)) / 50, highestRasterLine: 256 + f[16] };

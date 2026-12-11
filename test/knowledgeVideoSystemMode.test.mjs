@@ -13,3 +13,9 @@ test("modeFailures accepts the table values and rejects a wrong line count or cy
 test("the modes follow the served table: 65 x 263 for the 60 Hz modes, 63 x 312 for the 50 Hz modes", () => {
   for (const m of MODES) assert.deepEqual([m.cyclesPerLine, m.lines], /50/.test(m.mode) ? [63, 312] : [65, 263]);
 });
+
+test("startOutcome tells a program that never started from one that did not finish", async () => {
+  const { startOutcome, startSentinel } = await import("../scripts/hil/knowledge/cases/video-system-mode.mjs");
+  assert.match(startOutcome(startSentinel), /did not start/);
+  assert.match(startOutcome(0), /started and did not finish/);
+});
