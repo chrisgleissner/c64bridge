@@ -216,6 +216,7 @@ export default {
 
     // MSID-028: $D418 toggled by the 6510 reaches the stream; the sampler mixer items exist.
     await silence();
+    await ctx.sleep(1500);
     const quiet = await captureAudio(ctx, host, 600);
     const silentP2p = levelStats(channel(quiet.pcm, 0)).p2p;
     const toggle = `${BASIC_STUB}
