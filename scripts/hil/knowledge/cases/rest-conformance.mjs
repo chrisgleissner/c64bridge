@@ -85,7 +85,7 @@ export const u64MemoryChecks = [
 ];
 
 // The 6510 side of ULT-086/ULT-088: the program steps through phases ($C0F0) and waits for the host ($C0F1).
-const bankProgram = `${BASIC_STUB}
+export const bankProgram = `${BASIC_STUB}
 start: sei
  lda #$7f
  sta $dd0d
