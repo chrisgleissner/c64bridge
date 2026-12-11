@@ -218,6 +218,7 @@ export function printerSession(ctx, host, { dir }) {
     await ctx.configSet(CAT, item, value);
     cur[item] = value;
   };
+  let shortfalls = 0;
   let dirty = true; // the page of the emulation may hold ink of an earlier job; the first job flushes it
   const files = () => String(ftpList(host, `${folder}/`) ?? "").split(/\r?\n/).filter((n) => /^p-\d+\.png$/.test(n)).sort();
   const wipe = () => { for (const n of files()) ftpQuote(host, `DELE ${folder}/${n}`); };
@@ -278,6 +279,11 @@ export function printerSession(ctx, host, { dir }) {
       }
       const m = prg ? [0, 0, 0, 0] : await ctx.readmem(0xc0fc, 4);
       const [stAll, stOpen, done] = [m[0], m[1], m[3]];
+      if (out.length < pages) {
+        // A job that writes fewer pages than expected: record what the C64 and the device show (the job has ended or timed out).
+        const screen = prg ? await ctx.readmem(0x0400, 240).then((b) => Buffer.from(b).toString("latin1").replace(/[^\x20-\x7e]/g, " ").replace(/ +/g, " ")).catch((e) => String(e)) : null;
+        ctx.observe(`job ${++shortfalls} wrote ${out.length} of ${pages} pages`, { readst: stAll, readstAfterChkout: stOpen, endFlag: done, files: String(ftpList(host, `${folder}/`) ?? null), screen, program: !!prg });
+      }
       wipe();
       dirty = leave;
       return { pages: out, st: stAll, stOpen, done, leftover: files() };

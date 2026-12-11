@@ -43,16 +43,19 @@ const generators = { text: buildPrinterBasicProgram, commodoreBitmap: buildCommo
 async function toolJobChecks(build) {
   const { runChecks } = await import("../scripts/hil/knowledge/cases/printer-tool-job.mjs");
   const dots = [[0, 0, 3], [4, 0, 3], [8, 0, 3]];
+  let last = "";
   const session = {
     async job(bytes, opts) {
       if (opts.prg === undefined) return { pages: [{ dots }] }; // bytes sent directly: the reference page
-      const src = opts.prg;
+      const src = last = opts.prg;
       const prints = /OPEN1,4,\d/.test(src) && /CHR\$\(12\)[^\n]*\n[^\n]*CLOSE1/.test(src) && !/CHR\$\(27\);"="/.test(src);
       return { pages: prints ? [{ dots }] : [] };
     },
   };
   const results = [];
-  await runChecks({ check: (key, ok) => results.push(ok), observe() {} }, session, build, (s) => s);
+  // The marker line pokes $C0FF when the program runs to its end: after OPEN with a secondary address and CLOSE1.
+  const readmem = async () => [/OPEN1,4,\d/.test(last) && /CLOSE1/.test(last) ? 0x5a : 0];
+  await runChecks({ check: (key, ok) => results.push(ok), observe() {}, readmem }, session, build, (s) => s);
   return results;
 }
 
@@ -60,6 +63,10 @@ test("the printer-tool-job checks pass for the generators and fail for programs 
   assert.deepEqual(await toolJobChecks(generators), [true, true, true, true, true]);
   const noSa = { ...generators, text: (o) => buildPrinterBasicProgram(o).replace(/OPEN1,4,\d/, "OPEN1,4") };
   assert.deepEqual(await toolJobChecks(noSa), [false, false, true, true, true]);
+  const dllNoSa = { ...generators, commodoreDll: (o) => buildCommodoreDllBasicProgram(o).replace(/OPEN1,4,\d/, "OPEN1,4") };
+  assert.deepEqual(await toolJobChecks(dllNoSa), [true, true, true, true, false]);
+  const dllNoClose = { ...generators, commodoreDll: (o) => buildCommodoreDllBasicProgram(o).replace(/CLOSE1/, "REM") };
+  assert.deepEqual(await toolJobChecks(dllNoClose), [true, true, true, true, false]);
   const strip = (src) => src.split("\n").filter((l) => !/CHR\$\(12\)/.test(l)).join("\n");
   const noFf = { ...generators, commodoreBitmap: (o) => strip(buildCommodoreBitmapBasicProgram(o)), epsonBitmap: (o) => strip(buildEpsonBitmapBasicProgram(o)) };
   assert.deepEqual(await toolJobChecks(noFf), [true, true, false, false, true]);
@@ -82,4 +89,12 @@ test("every generated printer program sends a form feed before CLOSE1", () => {
   // In bit image mode a form feed follows the exit code CHR$(15).
   const bim = buildCommodoreBitmapBasicProgram({ columns: [1] }).split("\n");
   assert.match(bim[bim.findIndex((l) => /\bCLOSE1\b/.test(l)) - 1], /CHR\$\(15\);CHR\$\(12\)/);
+});
+
+test("formFeed: false leaves the form feed out of the bitmap and character-definition programs", () => {
+  for (const src of [
+    buildCommodoreBitmapBasicProgram({ columns: [1], formFeed: false }),
+    buildEpsonBitmapBasicProgram({ columns: [1], formFeed: false }),
+    buildCommodoreDllBasicProgram({ firstChar: 65, chars: [{ columns: [1] }], formFeed: false }),
+  ]) assert.equal(/CHR\$\(12\)/.test(src), false);
 });

@@ -44,10 +44,14 @@ export async function runChecks(ctx, sess, build, toPrg) {
   ck(`c64_printer print_epson_bitmap (${open(ebm)}, ESC K, CHR$(12), CLOSE1) writes one page with the columns sent directly`, re.pages.length === 1 && ebmDots.length > 0 && shape(ebmDots) === shape(ebmRef), `${re.pages.length} pages, ${ebmDots.length} dots, reference ${ebmRef.length}`);
 
   // A downloaded-character job draws nothing, and the emulation writes a page only when ink was drawn: no page is expected.
-  const dll = build.commodoreDll({ firstChar: 65, chars: [{ columns: [1, 2, 3] }] });
+  // A line after CLOSE1 pokes a marker, so that the check can tell a program that ran to its end from one that did not start.
+  const MARK = 0xc0ff, DONE = 0x5a;
+  const dll = build.commodoreDll({ firstChar: 65, chars: [{ columns: [1, 2, 3] }] }) + `\n9990 POKE${MARK},${DONE}`;
   const rd = await run("commodore dll", dll, emulations.MPS, 0);
+  const marker = (await ctx.readmem(MARK, 1))[0];
   const plain = await direct([0x48, FF], emulations.MPS);
-  ck(`c64_printer print_commodore_dll (${open(dll)}, ESC =, CHR$(12), CLOSE1) draws nothing, so it writes no page and holds no bytes for the next job`, rd.pages.length === 0 && plain.length > 0 && origin(plain), `${rd.pages.length} pages, next job ${plain.length} dots`);
+  ctx.observe("c64_printer commodore dll end", { marker, nextJobDots: plain.length });
+  ck(`c64_printer print_commodore_dll (${open(dll)}, ESC =, CHR$(12), CLOSE1, then a marker line) ran to its end, drew nothing, wrote no page and held no bytes for the next job`, marker === DONE && rd.pages.length === 0 && plain.length > 0 && origin(plain), `marker ${marker}, ${rd.pages.length} pages, next job ${plain.length} dots`);
 }
 
 const CASE = {

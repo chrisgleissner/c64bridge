@@ -1,6 +1,7 @@
 // Replays the recorded jobs of every printer HIL case (device runs, stored as gzip JSON) through the case's own check
-// function (runChecks). The recorded run must pass every check. Each recorded job is then altered in turn (the last dot of
-// each page removed; one page dropped) and at least one check must fail, which shows that every job result is compared.
+// function (runChecks). The recorded run must pass every check. Then every recorded job is altered in turn and the checks must
+// notice: each job that wrote a page must make some check fail, and every check (by its key) must fail under at least one
+// alteration of some job, including the checks of jobs that wrote no page (a page added, READST set, end flag cleared).
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +25,16 @@ async function replay(caseName, calls, emulations = EMULATIONS) {
   return { results, error };
 }
 
+const mutations = {
+  dropPage: (c) => { c.pages.pop(); },
+  dropGlyph: (c) => { for (const p of c.pages) { const lefts = glyphLefts(p, {}); if (lefts.length) { const L = lefts[lefts.length - 1]; for (let k = p.length - 1; k >= 0; k--) if (p[k][0] >= L) p.splice(k, 1); } } },
+  moveDown: (c) => { for (const p of c.pages) for (const d of p) d[1] += 36; },
+  moveRight: (c) => { for (const p of c.pages) for (const d of p) d[0] += 8; },
+  addPage: (c) => { c.pages.push([[0, 0, 3], [4, 0, 3]]); },
+  setReadst: (c) => { c.st = 1; },
+  clearEndFlag: (c) => { c.done = 0; },
+};
+
 test("the Emulation values check fails when the device lists other values", async () => {
   const file = fixtures.find((f) => f.startsWith("protocol-basics-"));
   if (!file) return;
@@ -41,27 +52,25 @@ for (const file of fixtures) {
     assert.ok(results.length > 5);
     assert.deepEqual(results.filter((r) => !r.ok), []);
   });
-  test(`${file}: every recorded job is compared by some check`, async () => {
-    // Each job is altered in four ways in turn: the page dropped, the last glyph removed, the page moved one line down, the page moved
-    // 8 pixels right. A check must fail for at least one of them, or the job is not used by any check.
-    const mutations = {
-      dropPage: (pages) => pages.pop(),
-      dropGlyph: (pages) => { for (const p of pages) { const lefts = glyphLefts(p, {}); if (lefts.length) { const L = lefts[lefts.length - 1]; for (let k = p.length - 1; k >= 0; k--) if (p[k][0] >= L) p.splice(k, 1); } } },
-      moveDown: (pages) => { for (const p of pages) for (const d of p) d[1] += 36; },
-      moveRight: (pages) => { for (const p of pages) for (const d of p) d[0] += 8; },
-    };
-    const silent = [];
+  test(`${file}: every recorded job and every check is sensitive to the result of the printer`, async () => {
+    const baseline = await replay(caseName, rec.calls);
+    const keys = new Set(baseline.results.map((r) => r.key));
+    const failedKeys = new Set();
+    const silentJobs = [];
     for (let i = 0; i < rec.calls.length; i++) {
       let detected = false;
       for (const mutate of Object.values(mutations)) {
         const calls = JSON.parse(JSON.stringify(rec.calls));
-        if (!calls[i].pages.length) continue;
-        mutate(calls[i].pages);
+        mutate(calls[i]);
+        if (JSON.stringify(calls[i]) === JSON.stringify(rec.calls[i])) continue;
         const { results, error } = await replay(caseName, calls);
-        if (error || results.some((r) => !r.ok)) { detected = true; break; }
+        const failed = results.filter((r) => !r.ok);
+        if (error || failed.length) detected = true;
+        for (const r of failed) failedKeys.add(r.key);
       }
-      if (!detected && rec.calls[i].pages.length) silent.push(i);
+      if (!detected) silentJobs.push(i);
     }
-    assert.deepEqual(silent, []);
+    assert.deepEqual(silentJobs, [], "jobs that no alteration makes a check fail");
+    assert.deepEqual([...keys].filter((k) => !failedKeys.has(k) && !k.includes("PRN-056")), [], "checks that no alteration of any job makes fail");
   });
 }

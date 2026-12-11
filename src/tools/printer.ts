@@ -160,8 +160,7 @@ const printTextArgsSchema = objectSchema<PrintTextArgs>({
     target: printerTargetSchema,
     secondaryAddress: optionalSchema(secondaryAddressSchema),
     formFeed: booleanSchema({
-      description: "Emit a form-feed (CHR$(12)) at the end of the job.",
-      default: false,
+      description: "Emit a form-feed (CHR$(12)) at the end: it writes the page of PNG output. Default: true if the Ultimate's IEC printer is enabled at bus ID 4, else false.",
     }),
   },
   required: ["text"],
@@ -383,11 +382,14 @@ export const printerModule = defineToolModule({
           });
 
           const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
+          // The form feed writes the page of PNG output. It is not in the MPS-801 manual (printer-commodore.md marks it
+          // Ultimate), so it is sent by default only when the Ultimate's own emulation answers at device 4.
+          const formFeed = parsed.formFeed ?? printerCheck === "enabled";
           const result = await ctx.client.printTextOnPrinterAndRun({
           text: parsed.text,
           target: parsed.target,
           secondaryAddress: parsed.secondaryAddress,
-          formFeed: parsed.formFeed,
+          formFeed,
         });
 
         if (!result.success) {
@@ -403,7 +405,7 @@ export const printerModule = defineToolModule({
             target: parsed.target,
             textLength: parsed.text.length,
             secondaryAddress: parsed.secondaryAddress ?? null,
-            formFeed: parsed.formFeed,
+            formFeed,
             printerCheck,
             details: toRecord(result.details) ?? null,
           },
@@ -449,6 +451,7 @@ export const printerModule = defineToolModule({
 
           const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printBitmapOnCommodoreAndRun({
+          formFeed: printerCheck === "enabled", // the page of PNG output is written by a form feed; see print_text
           columns: Array.from(parsed.columns, (value) => value & 0xff),
           repeats: parsed.repeats,
           useSubRepeat: parsed.useSubRepeat,
@@ -514,6 +517,7 @@ export const printerModule = defineToolModule({
 
           const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
           const result = await ctx.client.printBitmapOnEpsonAndRun({
+          formFeed: printerCheck === "enabled", // the page of PNG output is written by a form feed; see print_text
           columns: Array.from(parsed.columns, (value) => value & 0xff),
           mode: parsed.mode,
           density: parsed.density,
@@ -581,6 +585,7 @@ export const printerModule = defineToolModule({
 
         const { printerCheck, note: printerNote } = await checkPrinterSettings(ctx.client);
         const result = await ctx.client.defineCustomCharsOnCommodoreAndRun({
+          formFeed: printerCheck === "enabled", // the page of PNG output is written by a form feed; see print_text
           firstChar: parsed.firstChar,
           chars,
           secondaryAddress: parsed.secondaryAddress,

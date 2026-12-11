@@ -650,7 +650,7 @@ Grouped entry point for Commodore and Epson printing helpers. Jobs run unwatched
 | --- | --- | --- | --- | --- | --- | --- |
 | `define_chars` | Define custom printer characters (Commodore DLL mode). | `firstChar`, `chars` | `secondaryAddress` | ✅ | ✅ |  |
 | `print_bitmap` | Print a bitmap row (Commodore BIM or Epson ESC/P). | `printer="commodore"`, `columns` | `repeats`, `useSubRepeat`, `secondaryAddress`, `ensureMsb=true`, `mode`, `density`, `timesPerLine` | ✅ | ✅ |  |
-| `print_text` | Generate BASIC that prints text to device 4. | `text` | `target="commodore"`, `secondaryAddress`, `formFeed=false` | ✅ | ✅ |  |
+| `print_text` | Generate BASIC that prints text to device 4. | `text` | `target="commodore"`, `secondaryAddress`, `formFeed` | ✅ | ✅ |  |
 
 #### c64_program
 

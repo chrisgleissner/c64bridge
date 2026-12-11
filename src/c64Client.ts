@@ -766,6 +766,7 @@ export class C64Client {
     useSubRepeat?: number; // if provided, uses BIM SUB to repeat next byte
     secondaryAddress?: 0 | 7;
     ensureMsb?: boolean; // default true (set bit7)
+    formFeed?: boolean; // default true: the form feed writes the page of PNG output
   }): Promise<RunBasicResult> {
     const program = buildCommodoreBitmapBasicProgram(options);
     return this.uploadAndRunBasic(program);
@@ -780,6 +781,7 @@ export class C64Client {
     density?: number; // used with '*'
     repeats?: number;
     timesPerLine?: number;
+    formFeed?: boolean; // default true: the form feed writes the page of PNG output
   }): Promise<RunBasicResult> {
     const program = buildEpsonBitmapBasicProgram(options);
     return this.uploadAndRunBasic(program);
@@ -793,6 +795,7 @@ export class C64Client {
     firstChar: number; // 33..126
     chars: Array<{ a?: 0 | 1; columns: number[] }>; // 11 columns per char
     secondaryAddress?: 0 | 7;
+    formFeed?: boolean; // default true: the form feed writes the page of PNG output
   }): Promise<RunBasicResult> {
     const program = buildCommodoreDllBasicProgram(options);
     return this.uploadAndRunBasic(program);
@@ -4025,7 +4028,8 @@ export function buildPrinterBasicProgram(opts: {
 
   // OPEN printer device (#1 to device 4). A secondary address is always sent: with PNG output the Ultimate printer
   // emulation holds the bytes of a job opened without one until the next job (printer-protocol-basics, PRN-048).
-  // Default: 0 (upper/graphics) for the MPS, 1 for Epson (any address other than 0 and 7 prints ASCII).
+  // Default: 0 (upper/graphics) for the MPS. Epson: the emulation reads ASCII whatever the address; the default 1 is the
+  // value measured (printer-tool-job, printer-protocol-basics PRN-048).
   lines.push(`10 OPEN1,4,${saddr ?? (target === "epson" ? 1 : 0)}`);
 
   // Prepare text: split by CR/LF and emit PRINT# statements.
@@ -4147,6 +4151,7 @@ export function buildCommodoreBitmapBasicProgram(opts: {
   useSubRepeat?: number;
   secondaryAddress?: 0 | 7;
   ensureMsb?: boolean;
+  formFeed?: boolean; // default true
 }): string {
   const repeats = Math.max(1, Math.floor(opts.repeats ?? 1));
   const saddr = typeof opts.secondaryAddress === "number" ? opts.secondaryAddress : 7;
@@ -4171,7 +4176,7 @@ export function buildCommodoreBitmapBasicProgram(opts: {
   lines.push(`70 PRINT#1`);
   lines.push(`80 NEXT J`);
   // CHR$(15) leaves bit image mode; the form feed writes the page (CLOSE does not with PNG output).
-  lines.push(`85 PRINT#1,CHR$(15);CHR$(12);`);
+  if (opts.formFeed !== false) lines.push(`85 PRINT#1,CHR$(15);CHR$(12);`);
   lines.push(`90 CLOSE1`);
   lines.push(`100 END`);
   lines.push(...bitmapDataLines(cols, 110));
@@ -4184,6 +4189,7 @@ export function buildEpsonBitmapBasicProgram(opts: {
   density?: number;
   repeats?: number;
   timesPerLine?: number;
+  formFeed?: boolean; // default true
 }): string {
   const cols = (opts.columns ?? []).map((v) => Math.max(0, Math.min(255, Math.floor(v))));
   const mode = (opts.mode ?? "K").toUpperCase() as "K" | "L" | "Y" | "Z" | "*";
@@ -4212,7 +4218,7 @@ export function buildEpsonBitmapBasicProgram(opts: {
   lines.push(`80 NEXT T`);
   lines.push(`90 PRINT#1,CHR$(10);CHR$(13)`);
   lines.push(`100 NEXT J`);
-  lines.push(`105 PRINT#1,CHR$(12);`);
+  if (opts.formFeed !== false) lines.push(`105 PRINT#1,CHR$(12);`);
   lines.push(`110 CLOSE1`);
   lines.push(`120 END`);
   lines.push(...bitmapDataLines(cols, 130));
@@ -4223,6 +4229,7 @@ export function buildCommodoreDllBasicProgram(opts: {
   firstChar: number;
   chars: Array<{ a?: 0 | 1; columns: number[] }>;
   secondaryAddress?: 0 | 7;
+  formFeed?: boolean; // default true
 }): string {
   const firstChar = Math.max(33, Math.min(126, Math.floor(opts.firstChar)));
   const numChars = Math.max(1, Math.floor(opts.chars?.length ?? 0));
@@ -4242,8 +4249,11 @@ export function buildCommodoreDllBasicProgram(opts: {
     lines.push(`${ln} PRINT#1${cols.map((v) => `,CHR$(${v})`).join("")}`);
     ln += 10;
   }
-  lines.push(`${ln} PRINT#1,CHR$(12);`);
-  lines.push(`${ln + 10} CLOSE1`);
+  if (opts.formFeed !== false) {
+    lines.push(`${ln} PRINT#1,CHR$(12);`);
+    ln += 10;
+  }
+  lines.push(`${ln} CLOSE1`);
   return lines.join("\n");
 }
 

@@ -5,7 +5,7 @@
 - **Commodore MPS** (PETSCII + MPS-801 style control codes as implemented by the Ultimate printer emulation) <!-- A:PRN-002 -->
 - **Epson FX (ESC/P)** (ASCII + ESC sequences; widely compatible) <!-- A:PRN-003 -->
 
-**Scope of the facts:** measured on the Ultimate 64 Elite (build ea0ec543), the Ultimate II+L (bc1e47f8) and the C64 Ultimate 1.2.1 (31687dbd) with PNG output and ink density Low; the U64E2 is not measured. The codes are those of the Ultimate emulation, intended to follow the MPS-801 and Epson FX-80; that is not verified against the manuals or real printers (including the MPS-803).
+**Scope of the facts:** measured with PNG output and ink density Low on the U64 Elite (ea0ec543), U2+L (bc1e47f8) and C64 Ultimate 1.2.1 (31687dbd); not on the U64E2. The codes are those of the Ultimate emulation; match with the MPS-801, MPS-803, Epson FX-80 and real printers is not verified.
 **Prerequisites (Ultimate firmware settings):** the IEC printer is disabled by default (`IEC printer` = Disabled), so device 4 does not answer until it is enabled. <!-- A:PRN-107 -->  
 `Bus ID` is 4 (default) or 5; the examples use 4. <!-- A:PRN-108 -->  
 `Emulation` is a device setting (Commodore MPS by default, Epson FX-80/JX-80, IBM Graphics Printer, IBM Proprinter). It decides how the bytes are interpreted and is not auto-detected from the data sent, so Epson sequences sent to an emulation set to Commodore MPS are interpreted as MPS codes. The data stream can switch the interpreter explicitly with `ESC ~ 5 n` (n = 0 Epson FX-80, 1 Commodore, 2 IBM Proprinter, 3 IBM Graphics Printer; the characters `0` to `3` are accepted too), so an earlier job may have changed the active emulation. <!-- A:PRN-109 -->  
@@ -131,14 +131,14 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 | **Graphics Data Format** | 7 bits/byte (**bit7=1**) | — | 8 bits/byte (MSB=top) | — | <!-- A:PRN-035 -->
 | **Vertical Line Spacing (graphics rows)** | CR (bit image lines are 7 dots apart) | `0D` | `ESC A 8` | `1B 41 08` | <!-- A:PRN-036 -->
 | **Switch Charset** | `sa=0` or `7` | — | `ESC R n` (international set) | `1B 52 nn` | <!-- A:PRN-037 -->
-| **Reset / End Job** | `FF`, `CLOSE ch` | `0C` | `ESC @` + `FF` + `CLOSE ch` | `1B 40 0C` | <!-- A:PRN-038 -->
+| **Reset / End Job** (PNG output) | `FF`, `CLOSE ch` | `0C` | `ESC @` + `FF` + `CLOSE ch` | `1B 40 0C` | <!-- A:PRN-038 -->
 
 ---
 
 **Notes**
 
 - Always `OPEN ch,4,sa` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-039 -->  
-- Add `CHR$(12)` (Form Feed) before closing: FF writes the page, `CLOSE` does not. <!-- A:PRN-040 -->  
+- Add `CHR$(12)` (Form Feed) before closing: with PNG output FF writes the page, `CLOSE` does not. <!-- A:PRN-040 -->  
 - For MPS bitmap output, add **128** to each plain data byte (bit7=1); in the Ultimate printer emulation the byte of the repeat command `CHR$(26)` is masked with `$7F` (not verified on a real MPS-801). <!-- A:PRN-041 -->  
 - For Epson, compute `(n + 256·m)` bytes per graphics line. <!-- A:PRN-042 -->  
 - `$033C–$03FB` (cassette buffer) can store small print buffers. <!-- A:PRN-043 -->
@@ -162,7 +162,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 - **Open:** `OPEN ch,4,sa` (`sa=0` upper/graphics, `7` lower/upper). Without `sa`, PNG output stays buffered until the next job. <!-- A:PRN-048 -->  
 - **Print:** `PRINT#ch,…` or `CMD ch`. <!-- A:PRN-049 -->  
-- **Close:** `CLOSE ch` (writes no page; FF does). <!-- A:PRN-050 -->  
+- **Close:** `CLOSE ch` (with PNG output writes no page; FF does). <!-- A:PRN-050 -->  
 - **Bit Image:** Enter `CHR$(8)`; repeat `CHR$(26);count;byte`; exit `CHR$(15)`. <!-- A:PRN-051 -->
 
 ---

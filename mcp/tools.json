@@ -2973,8 +2973,7 @@
           },
           "formFeed": {
             "type": "boolean",
-            "description": "Emit a form-feed (CHR$(12)) at the end of the job.",
-            "default": false
+            "description": "Emit a form-feed (CHR$(12)) at the end: it writes the page of PNG output. Default: true if the Ultimate's IEC printer is enabled at bus ID 4, else false."
           },
           "printer": {
             "type": "string",
