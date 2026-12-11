@@ -66,11 +66,12 @@ export async function startHttpServer(host) {
 }
 
 /** Plain TCP server; `connections` collects { at, closedAt, data }. */
-export async function startTcpServer(host) {
+export async function startTcpServer(host, { closeNow = false } = {}) {
   const connections = [];
   const server = net.createServer((socket) => {
     const c = { at: Date.now(), closedAt: null, data: Buffer.alloc(0), socket };
     connections.push(c);
+    if (closeNow) socket.end();
     socket.on("data", (d) => { c.data = Buffer.concat([c.data, d]); });
     socket.on("close", () => { c.closedAt = Date.now(); });
     socket.on("error", () => { c.closedAt ??= Date.now(); });

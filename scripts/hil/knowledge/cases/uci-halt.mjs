@@ -1,0 +1,88 @@
+// The machine is halted during U64_SAVEMEM (data/ultimate/uci.md UCI-057; SoftwareIEC LOAD_EX is the same stop in the
+// source). CIA 2 timers count phi2 cycles, which stop with the machine; CIA 1 TOD counts a clock that does not.
+// Phase 1 (reference): a CPU loop until TOD reads 5 s. Phase 2: U64_SAVEMEM commands in a loop until TOD reads 5 s.
+// With the machine halted for part of every command, phase 2 counts fewer phi2 cycles per TOD tenth than phase 1.
+import { HOSTS } from "../device.mjs";
+import { ascii } from "../uci-asm.mjs";
+import { SAMPLE, TIMERS_ON, elapsed, labProgram, runLab } from "../uci-lab.mjs";
+import { ftpQuote } from "../ftp.mjs";
+
+export const FILE = "/Temp/kc-halt.bin";
+/** BCD seconds and tenths bytes to tenths of a second. */
+export const tenths = (sec, ten) => ((sec >> 4) * 10 + (sec & 15)) * 10 + (ten & 15);
+/** Fewer than 95 % of the reference cycles per TOD tenth: more than 5 % lost, 2.5 times the 2 % TOD resolution of a 5 s span. */
+export const LOSS = 0.05;
+
+/** Verdict from the two phases: [timer sample start, end] and TOD tenths each. */
+export function evaluate(ref, run) {
+  const rate = (p) => p.cycles / p.tenths;
+  const lost = 1 - rate(run) / rate(ref);
+  return { refRate: rate(ref), runRate: rate(run), lost, halted: lost > LOSS, spanOk: ref.tenths >= 50 && run.tenths >= 50 };
+}
+
+const TOD_SET = ` lda #0
+ sta $dc0f
+ lda #1
+ sta $dc0b
+ lda #0
+ sta $dc0a
+ sta $dc09
+ sta $dc08
+`;
+const TOD_READ = (at) => ` lda $dc0b
+ lda $dc0a
+ lda $dc09
+ sta ${at}
+ lda $dc08
+ sta ${at}+1
+`;
+
+export function program() {
+  const body = `${TIMERS_ON}${TOD_SET}${SAMPLE("$c800")}
+ref: lda $dc09
+ cmp #5
+ bcc ref
+${SAMPLE("$c808")}${TOD_READ("$c804")}
+${TIMERS_ON}${TOD_SET}${SAMPLE("$c810")}
+run: lda #<cmd
+ sta cmdptr
+ lda #>cmd
+ sta cmdptr+1
+ lda #${ascii(FILE).length + 3}
+ sta cmdlen
+ lda #0
+ sta cmdlen+1
+ lda #0
+ sta outp
+ lda #$c9
+ sta outp+1
+ jsr uci
+ lda $dc09
+ cmp #5
+ bcc run
+${SAMPLE("$c818")}${TOD_READ("$c814")}`;
+  const data = `cmd:\n .byte 4, $0f\n .text "${FILE}"\n .byte 0\n`;
+  return labProgram({ body, data });
+}
+
+export default {
+  assertions: ["A:UCI-057"],
+  targets: ["u64", "c64u"],
+  description: "The machine is halted during U64_SAVEMEM: phi2 cycles per TOD tenth fall against a CPU-loop reference",
+  timeoutMs: 120000,
+  async run(ctx) {
+    await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
+    try {
+      const mem = await runLab(ctx, program(), { length: 0x40, timeoutMs: 60000 });
+      const at = (o) => [...mem.subarray(o, o + 4)];
+      const ref = { cycles: elapsed(at(0), at(8)), tenths: tenths(mem[4], mem[5]) };
+      const run = { cycles: elapsed(at(0x10), at(0x18)), tenths: tenths(mem[0x14], mem[0x15]) };
+      const r = evaluate(ref, run);
+      ctx.observe("halt", { ref, run, ...r });
+      ctx.check("the reference loop and the U64_SAVEMEM loop each ran at least 5 s of TOD", r.spanOk, JSON.stringify({ ref, run }));
+      ctx.check(`during U64_SAVEMEM commands the phi2 cycles per TOD tenth are more than ${LOSS * 100} % below those of a CPU loop (the machine is halted)`, r.halted, JSON.stringify(r), "UCI-057");
+    } finally {
+      ftpQuote(HOSTS[ctx.target], `DELE ${FILE}`);
+    }
+  },
+};
