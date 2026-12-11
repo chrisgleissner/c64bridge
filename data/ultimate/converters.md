@@ -22,6 +22,7 @@ Conversion:
 4. Signed samples, no header. 8-bit: round(value x 128) limited to -128..127. 16-bit little-endian: round(value x 32768) limited to -32768..32767. Stereo interleaved sample by sample, left first. Only a value beyond full scale counts as clipping. <!-- A:SMP-049 -->
 5. Stereo needs two voices: a voice fetches one sample per period and, with the interleave bit set, skips the other channel's bytes (position + 2 for 8-bit, + 4 for 16-bit), so one voice plays one channel. <!-- A:SMP-018 -->
    Use the interleaved buffer with two voices, same divider, length = whole buffer, interleave set: voice A at the base address, pan `$0` (left); voice B at base + one sample (1 byte for 8-bit, 2 for 16-bit), pan `$F` (right). Write both register sets, then both control bytes back to back (`sampler.asm`). <!-- A:SMP-050 -->
+   To loop, write repeat-A 0 and repeat-B = length and set repeat; with repeat-B 0 the voice plays once and stops (measured, C64U 1.2.1). <!-- A:SMP-059 -->
 
 Files:
 
@@ -90,10 +91,10 @@ The `$FD` write follows the public U64 LED-strip code (start offset rotates the 
 Public firmware writes the 0-31 `Strip Intensity` value shifted left by 2, at most `$7C` (`$30` = 12); on the C64U a program may write up to `$FF`. <!-- A:ULT-108 -->
 Hazard, keyboard in `Programmatic` mode: on one C64U, firmware 1.2.1, the firmware stopped updating the keyboard LEDs, and neither a C64 reset nor 60 s without power ended it; games use `Fixed Color` or `Rainbow` for the keyboard (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-122 -->
 
+- `sampler.asm` played on a C64U 1.2.1 and a U64 `ea0ec543`: the 64 frames hold 2.5 periods of a sine, so the loop has lines at 2 and 3 times rate/64; the right channel's amplitude relative to the left and its phase against the left equal those of the buffer. <!-- A:SMP-056 A:SMP-057 -->
+
 ## Not verified
 
 | Claim | What would settle it |
 |---|---|
-| A converted sample plays with the expected spectrum on an Ultimate 64 (not verified) | play `sampler.asm`, capture with `c64_sound` `capture_samples`, compare the spectrum | <!-- A:SMP-056 -->
-| Two-voice stereo: left and right in the right channels, voices in step (not verified) | play a known L,R buffer with `sampler.asm` and capture it | <!-- A:SMP-057 -->
 | LED table output on the case light and keyboard | run `led.asm` on a C64 Ultimate and look at the keys | <!-- A:ULT-139 -->
