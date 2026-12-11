@@ -129,16 +129,18 @@ hang: jmp hang
 }
 
 /** The figures of data/gamedev/architecture.md; the tolerance is the error of the method: the loop ends in an unknown place of the last frame, up to one block (2064 cycles) of which the steal can differ from the average share by up to 0.63 (a bad line steals 40 of 63 cycles), spread over 250 frames: 2064 x 0.63 / 250 = 5.2. */
-export const DOCUMENTED = { PAL: 17783, NTSC: 15219 };
+export const DOCUMENTED = { PAL: 17795, NTSC: 15287 };
+export const DOCUMENTED_SPREAD = { PAL: 17527, NTSC: 14928 };
 export const TOLERANCE = 6;
 export const CONTROL_TOLERANCE = 1;
 
 /** Failures of the three comparisons for one video standard. */
-export function budgetFailures(std, frameCycles, free, documented = DOCUMENTED[std]) {
+export function budgetFailures(std, frameCycles, free, documented = DOCUMENTED[std], spread = DOCUMENTED_SPREAD[std]) {
   const f = [];
   if (Math.abs(free.off - frameCycles) > CONTROL_TOLERANCE) f.push(`${std}: screen off gave ${free.off} free cycles, expected the whole frame of ${frameCycles}`);
   if (!(free.text < free.off && free.sprites < free.text)) f.push(`${std}: free cycles do not fall from screen off ${free.off} to text ${free.text} to sprites ${free.sprites}`);
   if (Math.abs(free.sprites - documented) > TOLERANCE) f.push(`${std}: text screen with eight double-height sprites gave ${free.sprites} free cycles, the document says ${documented}`);
+  if (Math.abs(free.spread - spread) > TOLERANCE) f.push(`${std}: sprites at staggered Y gave ${free.spread} free cycles, the document says ${spread}`);
   return f;
 }
 
