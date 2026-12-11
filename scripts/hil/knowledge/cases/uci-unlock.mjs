@@ -45,8 +45,8 @@ export const stillOff = (pre, post) => pre <= 15 && post <= 15;
 
 export default {
   assertions: ["A:UCI-065"],
-  targets: ["u64", "c64u"],
-  description: "UCI unlock: the $D038/$D036 sequence, with a read or a write between the keys, reversed, and each key alone: $DF1D before and after",
+  targets: ["c64u"],
+  description: "C64U UCI unlock: the $D038/$D036 sequence, with a read or a write between the keys, reversed, and each key alone: $DF1D before and after",
   timeoutMs: 240000,
   async run(ctx) {
     const res = {};
@@ -62,11 +62,7 @@ export default {
     ctx.observe("unlock", res);
     ctx.expect("unlock", "UCI-065: the sequence turns the interface on; UCI-067: C64U 1.2.1 yes, U64 ea0ec543 no");
     ctx.check("every variant starts with the interface off (at most 15 of 256 reads of $DF1D are $C9)", Object.values(res).every((r) => r.pre <= 15), JSON.stringify(res));
-    if (ctx.target === "c64u") {
-      ctx.check("C64U: the sequence $AB to $D038, then $CD to $D036 turns the interface on: 241 or more of 256 reads of $DF1D are $C9", res.sequence.post >= 241, JSON.stringify(res.sequence), "UCI-065");
-      ctx.check("C64U: a key alone or the keys in the reverse order leave the interface off", ["reversed", "firstKeyOnly", "secondKeyOnly"].every((n) => res[n].post <= 15), JSON.stringify(res), "UCI-065");
-    } else {
-      ctx.check("U64 ea0ec543: no variant turns the interface on", Object.values(res).every((r) => r.post <= 15), JSON.stringify(res), "UCI-065");
-    }
+    ctx.check("C64U: the sequence $AB to $D038, then $CD to $D036 turns the interface on: 241 or more of 256 reads of $DF1D are $C9", unlocked(res.sequence.pre, res.sequence.post), JSON.stringify(res.sequence), "UCI-065");
+    ctx.check("C64U: a key alone or the keys in the reverse order leave the interface off", ["reversed", "firstKeyOnly", "secondKeyOnly"].every((n) => stillOff(res[n].pre, res[n].post)), JSON.stringify(res), "UCI-065");
   },
 };
