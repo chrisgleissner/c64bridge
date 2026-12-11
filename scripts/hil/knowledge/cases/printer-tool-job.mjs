@@ -1,0 +1,36 @@
+// The BASIC programs that c64_printer generates (buildPrinterBasicProgram of the built product) run on the device: with PNG
+// output each program writes a page with its two letters. The programs open device 4 with a secondary address; without one
+// the emulation holds the bytes until the next job (printer-protocol-basics, PRN-048).
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { REPO } from "../../session.mjs";
+import { HOSTS } from "../device.mjs";
+import { glyphLefts, withPrinter } from "../printer.mjs";
+
+const lefts = (dots) => glyphLefts(dots, {});
+
+export async function runChecks(ctx, sess, build, toPrg) {
+  const ck = (key, ok, detail) => ctx.check(`PRN-039 PRN-103 ${key}`, ok, detail, ["PRN-039", "PRN-103"]);
+  for (const [name, target, emulation, sa] of [["MPS", "commodore", "Commodore MPS", 0], ["Epson", "epson", "Epson FX-80/JX-80", 1]]) {
+    const source = build({ text: "HI", target, formFeed: true });
+    const open = source.split("\n").find((l) => /OPEN1,4/.test(l));
+    const r = await sess.job([], { prg: toPrg(source), emulation, sa, timeoutMs: 20000, settleMs: 2000 });
+    const dots = r.pages[0]?.dots ?? [];
+    ctx.observe(`c64_printer ${name}`, { source, pages: r.pages.length, dots: dots.length, glyphs: lefts(dots) });
+    ck(`c64_printer print_text for ${name} (${open}, PRINT#, CHR$(12), CLOSE1) writes one page with the two letters, 24 pixels apart`, r.pages.length === 1 && lefts(dots).length === 2 && lefts(dots)[1] - lefts(dots)[0] === 24, `${r.pages.length} pages, glyph columns ${lefts(dots)}`);
+  }
+}
+
+const CASE = {
+  assertions: ["A:PRN-039", "A:PRN-103"],
+  targets: ["u64", "u2", "c64u"],
+  description: "The BASIC program of c64_printer print_text (Commodore and Epson) writes a PNG page on the device",
+  timeoutMs: 600000,
+  async run(ctx) {
+    const load = async (rel) => import(pathToFileURL(path.join(REPO, rel)).href);
+    const { buildPrinterBasicProgram } = await load("dist/c64Client.js");
+    const { basicToPrg } = await load("dist/tools/translation/basicTokenizer.js");
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), (sess) => runChecks(ctx, sess, buildPrinterBasicProgram, (s) => [...basicToPrg(s)]));
+  },
+};
+export default CASE;

@@ -4023,12 +4023,10 @@ export function buildPrinterBasicProgram(opts: {
   const saddr = typeof opts.secondaryAddress === "number" ? opts.secondaryAddress : undefined;
   const lines: string[] = [];
 
-  // OPEN printer device (#1 to device 4 with optional secondary address)
-  if (saddr === 0 || saddr === 7) {
-    lines.push(`10 OPEN1,4,${saddr}`);
-  } else {
-    lines.push("10 OPEN1,4");
-  }
+  // OPEN printer device (#1 to device 4). A secondary address is always sent: with PNG output the Ultimate printer
+  // emulation holds the bytes of a job opened without one until the next job (printer-protocol-basics, PRN-048).
+  // Default: 0 (upper/graphics) for the MPS, 1 for Epson (any address other than 0 and 7 prints ASCII).
+  lines.push(`10 OPEN1,4,${saddr ?? (target === "epson" ? 1 : 0)}`);
 
   // Prepare text: split by CR/LF and emit PRINT# statements.
   // We chunk long logical lines to avoid very long BASIC lines; join chunks with ';' to avoid extra CRs.
@@ -4203,7 +4201,7 @@ export function buildEpsonBitmapBasicProgram(opts: {
     : `CHR$(27);CHR$(${modeCode(mode)!})`;
 
   const lines: string[] = [];
-  lines.push(`10 OPEN1,4`);
+  lines.push(`10 OPEN1,4,1`);
   lines.push(...bitmapRowLoader(cols.length, chunks, 20));
   lines.push(`40 PRINT#1,CHR$(27);CHR$(65);CHR$(8);CHR$(10);CHR$(13)`);
   lines.push(`50 FOR J=1 TO ${repeats}`);
@@ -4232,7 +4230,7 @@ export function buildCommodoreDllBasicProgram(opts: {
   const s = 32;
   const a = Math.max(0, Math.min(1, Math.floor(opts.chars?.[0]?.a ?? 0)));
   const lines: string[] = [];
-  lines.push(`10 OPEN1,4${saddr === 0 ? "" : "," + saddr}`);
+  lines.push(`10 OPEN1,4,${saddr}`);
   lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${firstChar});CHR$(${s});CHR$(${a})`);
   let ln = 30;
   for (let idx = 0; idx < numChars; idx += 1) {

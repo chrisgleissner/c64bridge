@@ -17,7 +17,7 @@ import {
 } from "./errors.js";
 import { ToolError } from "./errors.js";
 
-/** Bus ID the generated programs open (`OPEN1,4`). */
+/** Bus ID the generated programs open (`OPEN1,4,sa`). */
 const PRINTER_DEVICE = 4;
 
 /** Said in every printer result: a REST read of C64 memory while a job sends to the printer can hang the job. */

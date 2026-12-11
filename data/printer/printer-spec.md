@@ -137,7 +137,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 **Notes**
 
-- Always `OPEN ch,4[,sa]` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-039 -->  
+- Always `OPEN ch,4,sa` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-039 -->  
 - Add `CHR$(12)` (Form Feed) before closing: FF writes the page, `CLOSE` does not. <!-- A:PRN-040 -->  
 - For MPS bitmap output, add **128** to each plain data byte (bit7=1); in the Ultimate printer emulation the byte of the repeat command `CHR$(26)` is masked with `$7F` (not verified on a real MPS-801). <!-- A:PRN-041 -->  
 - For Epson, compute `(n + 256·m)` bytes per graphics line. <!-- A:PRN-042 -->  

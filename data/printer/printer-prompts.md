@@ -20,7 +20,7 @@
 
 ## Tooling guidance
 
-- Always `OPEN ch,4[,sa]` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-103 -->
+- Always `OPEN ch,4,sa` → `PRINT#` → `CLOSE ch` (`c64_printer` uses sa 0 for MPS, 1 for Epson). <!-- A:PRN-103 -->
 - Add `FF` (`CHR$(12)`) at job end: FF writes the page, CLOSE does not. <!-- A:PRN-104 -->
 - Commodore bitmap: enter `CHR$(8)`, **repeat** with `CHR$(26)`, **exit** with `CHR$(15)`; **bit7 must be 1** in data. <!-- A:PRN-105 -->
 - Epson bitmap: choose `ESC K/L/Y/Z/*/^`; compute `(n,m)` length; set `ESC A 8` for 8‑dot rows. <!-- A:PRN-106 -->
