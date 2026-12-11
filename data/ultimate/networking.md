@@ -24,8 +24,10 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 
 - Client only: no listen, accept or DNS command; names are resolved inside the open commands. <!-- A:UCI-140 A:UCI-158 -->
   Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a chosen local port; 3.15a and C64U 1.2.1 lack it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
-- At most 16 sockets (32 on master since 2026-12-10), all closed at a C64 reset. The lwIP netconns are the same 16, services hold 7: 9 TCP sockets opened on the U64 (25 on master). With none left, REST and port 64 reset new connections and the program could not be stopped remotely (3.15a, once; a firmware reload cured it). <!-- A:UCI-157 -->
-  Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 on master since 2026-12-04); services hold 4: 4 UDP sockets open (8 on master), then `85,ERROR OPENING SOCKET`. <!-- A:NET-155 -->
+- At most 16 sockets, all closed at a C64 reset. <!-- A:UCI-157 -->
+  Fewer TCP sockets than the limit opened at once: 9 on the U64 (3.15a, limit 16), 25 on master (limit 32 since 2026-12-10). <!-- A:UCI-250 -->
+  Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 in public master since 2026-12-04), shared with firmware services. <!-- A:NET-155 -->
+  4 UDP sockets opened at once (8 on master), then `85,ERROR OPENING SOCKET`. <!-- A:NET-159 -->
   Check every open and close status; a failed open is no packet loss. <!-- A:NET-156 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the same host were delivered after the opened peer's datagram arrived; other source addresses not tried). <!-- A:UCI-159 -->
   Local UDP ports are allocated in sequence (62724, 62725, ... in eight opens; a TCP open in between took none; U64, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
@@ -40,7 +42,7 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 - OPEN_TCP to an address that does not answer blocks for about 18 s (c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
   A TCP open to a LAN peer took a median of 3.2 to 3.4 ms, C64-timed (U64, PAL, 2026-12-05). <!-- A:NET-024 -->
 - Connecting to the device's own address depends on the firmware: c64://ultimate/uci (issue 239).
-- Network commands run on their own firmware task since master commit `19d521876` (2026-11-07; not in 3.15a or C64U 1.2.1). After a C64 reset aborted an OPEN_TCP to a silent host, the next command was not served within the program's wait of 13.7 s (U64) and 14.0 s (C64U); master and the U2+L served it after 2.9 s. REST kept answering. <!-- A:NET-025 -->
+- Network commands run on their own firmware task since master commit `19d521876` (2026-11-07; not in 3.15a or C64U 1.2.1). After a C64 reset aborted an OPEN_TCP to a silent host, the next command was not served within the program's wait of 13.7 s (U64) and 14.0 s (C64U); master and the U2+L served it after 2.9 s. REST kept answering. <!-- A:NET-157 -->
 
 ## Waiting for socket data (one program for old and new firmware)
 
@@ -171,7 +173,7 @@ Other commands exist in the source; they are not meant for programs. <!-- A:NET-
 Scope: U64 unless noted.
 
 - Items (store `Modem Settings`): `Modem Interface`, `ACIA (6551) Mapping` (`Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI`), `Hardware Mode` (SwiftLink or Turbo232), `Listening Port` (default 3000), `Do RING sequence` (default Enabled), `Drop connection on DTR low` (default Enabled), `Set Socket Opt TCP_NODELAY` (default Disabled), `Loop Delay` (1 to 20 in steps of 10 ms, default 2 meaning 20 ms; 1 means 10 ms). <!-- A:NET-080 -->
-  `DF00` and `DF80` overlap the REU and Ultimate Audio registers without arbitration: an ACIA at `DF00` delivered corrupted bytes with the REU enabled, one at `DF80` lost characters with `Map Ultimate Audio $DF20-DFFF` enabled; `ATI` worked with the other device off (U64, C64U). <!-- A:NET-081 -->
+  `DF00` and `DF80` overlap the REU and Ultimate Audio registers: with `DF00/IRQ` the ACIA delivered corrupted bytes while the REU was enabled, with `DF80/IRQ` it lost characters while `Map Ultimate Audio $DF20-DFFF` was enabled (U64, C64U; the `NMI` mappings were not measured); `ATI` was answered with the other device off. <!-- A:NET-158 -->
 - Inbound: a TCP connection to the listening port makes the firmware send `RING` (up to 10, about 3 s apart) while the C64 program holds DTR high. <!-- A:NET-082 -->
   The program answers `ATA`, or sets register S0 for auto answer, and receives `CONNECT 38400`. <!-- A:NET-083 -->
   The connecting host first receives a welcome text, or an offline text if DTR is low. <!-- A:NET-084 -->

@@ -220,7 +220,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   Do not rely on this on older firmware. As a precaution (not tested), keep such a request away from REST calls that reset or power off the same machine. <!-- A:UCI-154 -->
   Timing (U64 `ea0ec543`, CIA 2): `03 07 50 00 "192.0.2.1"` (TEST-NET-1, no host answers) returned `11,ERROR ON CONNECT: 113` after 18.0 to 18.3 s (3 runs). <!-- A:UCI-155 -->
   `03 07 50 00 "h6-nohost.invalid"` returned `84,UNRESOLVED HOST` within 50 ms (9 to 12 ms in 5 runs with this LAN's resolver). <!-- A:UCI-156 -->
-- At most 16 sockets (`NET_MAX_SOCKETS`; 32 on master since 2026-12-10), all closed at a C64 reset; services use some. <!-- A:UCI-157 -->
+- 16 sockets (`NET_MAX_SOCKETS`), all closed at a C64 reset. <!-- A:UCI-157 -->
   UCI has no inbound listener: a UCI socket cannot accept a connection. <!-- A:UCI-158 -->
   OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (U64 `ea0ec543`: after the datagram from the opened peer arrived, 0 of 100 datagrams from another port of the same host were delivered; other source addresses not tried). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
