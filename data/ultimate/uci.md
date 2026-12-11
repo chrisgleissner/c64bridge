@@ -9,7 +9,7 @@ Targets: 1/2 DOS, 3 Network, 4 Control, 5 SoftwareIEC, 6 HTTP. <!-- A:UCI-006 --
 **Read when:** a game must load levels or data from the Ultimate's storage, save high scores, change the palette, use the network, or detect an Ultimate.
 
 Source: GideonZ/1541ultimate master; firmware 3.15a is tag `v3.15a`; behaviour master has and 3.15a lacks is marked "master". Labels: "U64 3.15a-reported" (also "measured U64") = Ultimate 64 Elite reporting 3.15a, build not recorded; "U64 `ea0ec543`" = the same device on a master build reporting 3.15a with master behaviour; "C64U 1.2.1" (also "measured C64U") = C64 Ultimate firmware 1.2.1. "Since YYYY-MM-DD" = commit date in the public master; a device can run older firmware. Nothing here was measured on the Ultimate 64 Elite II.
-No UCI version command exists: every code outside the source's list answered the unknown-command status of its target (U64 `ea0ec543`, U2+L; not C64U). Send the command and check that status (see Status strings). <!-- A:UCI-007 -->
+No UCI version command exists: every code outside the source's list answered the unknown-command status of its target (U64 `ea0ec543`, U2+L; not C64U). Check that status (see Status strings). <!-- A:UCI-007 -->
 Docs: https://1541u-documentation.readthedocs.io/en/latest/uci/index.html. SDK (MIT licence): https://github.com/barryw/ultimate-uci-sdk. <!-- A:UCI-008 -->
 The setting is `Command Interface` in `C64 and Cartridge Settings` (`Disabled` or `Enabled`); `c64_config` can set it. <!-- A:UCI-009 -->
 
@@ -21,7 +21,7 @@ C128 std-IO CRT subtypes 1 and 2 get `$DF1C` switched on (U64, C64U). <!-- A:UCI
 Other CRT types whose definition prohibits `$DF00-$DFFF` switch UCI off. <!-- A:UCI-013 -->
 A PRG sees `$DF1C`. <!-- A:UCI-014 -->
 A CRT program probes `$DE1D` and `$DF1D`. <!-- A:UCI-015 -->
-The firmware slot base values are `$47` = `$DF1C`, `$07` = `$DE1C`, `$7F` = `$DFFC`. No CRT type selects `$DFFC`; the built-in SID player does (U64 `ea0ec543` only; C64U 1.2.1 not shown), the MUS player is not measured. <!-- A:UCI-016 -->
+The firmware slot base values are `$47` = `$DF1C`, `$07` = `$DE1C`, `$7F` = `$DFFC`. No CRT type selects `$DFFC`; the built-in SID player does (U64 `ea0ec543` only), the MUS player is not measured. <!-- A:UCI-016 -->
 
 | Addr | Read | Write |
 |---|---|---|
@@ -84,7 +84,7 @@ Status (read):
   The jiffy clock keeps its rate under turbo: 601 or 602 jiffies in 10 s at 1 MHz and at the top speed (48 MHz on the U64, 64 MHz on the C64U), three runs each (C64U 1.2.1, U64 `ea0ec543`, 2026-12-04). A loop counter ran 63.89 times as fast at 64 MHz as at 1 MHz (C64U) and 47.61 times at 48 MHz (U64): 63 or 47 cycles per phi2, plus the smaller share of the fixed-cycle KERNAL IRQ. <!-- A:ULT-001 -->
 - One command in flight; an IRQ handler may run but must not use UCI. <!-- A:UCI-056 -->
   SoftwareIEC loads stop the C64 (source, not measured). <!-- A:UCI-252 -->
-  U64_SAVEMEM stops it for part of the time: 68 % of the timer interrupts were lost in a loop of DELETE and U64_SAVEMEM (U64 `ea0ec543`; the share of the DELETE is not separated). <!-- A:UCI-258 -->
+  U64_SAVEMEM stops it for part of the time: 68 % of the timer interrupts were lost in a loop of DELETE and U64_SAVEMEM (U64 `ea0ec543`; DELETE share not separated). <!-- A:UCI-258 -->
 - A C64 reset closes all network sockets (since 2026-08-29). <!-- A:UCI-254 -->
   It ends a command in flight in master since 2026-11-12 (PR 1072; U2+L); U64 `ea0ec543` stayed busy (one run), C64U not probed. <!-- A:UCI-257 -->
   A C64 reset frees all HTTP header and body handles (master since 2026-10-04, not in 3.15a; the official HTTP document says handles survive a reset). Measured: freed on U64 `ea0ec543` and U2+L `bc1e47f8`, kept on C64U 1.2.1. <!-- A:UCI-059 -->
@@ -276,7 +276,7 @@ The command blocks: issue it as a non-blocking step (push, check the status once
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 
 **LOAD_CONFIG** (`04 50 <name>`, default `/temp/uci_config.cfg`) is the only way a C64 program changes settings. Write the `.cfg` with the DOS target, then send the command. <!-- A:UCI-189 -->
-- Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 39 (U64 `ea0ec543`, U2+L; C64U 1.2.1: `89` at 319; public limit 127 until 2026-10-20). Only the listed items change. <!-- A:UCI-255 -->
+- Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 39 (U64 `ea0ec543`, U2+L; C64U 1.2.1: `89` at 319). Only the listed items change. <!-- A:UCI-255 -->
   Enum values compare case-insensitively with spaces before and after ignored; string values are taken exactly; number items are read with `%d`. <!-- A:UCI-191 -->
   Stores: `[C64 and Cartridge Settings]` (`Command Interface`, REU items), `[U64 Specific Settings]` (`Turbo Control`, `CPU Speed`, `Badline Timing`, `System Mode`, `Palette Definition`), `[Audio Mixer]`, `[SID Addressing]`. A `.cfg` saved from the menu is a correct template. <!-- A:UCI-192 -->
 - Status `00,OK`: every line applied and the changed stores effectuated. An unknown `[store]` or item is skipped, logged and still gives `00`. <!-- A:UCI-193 -->
@@ -284,7 +284,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
   U64 (3.15a, build ea0ec543): one invalid line returned `89` with reply `Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2`, and REST showed the valid line's new value. <!-- A:UCI-195 -->
   Fix the file and send it again. Turbo example: `CPU Speed=64` is invalid on a U64 / Elite MK1 and `CPU Speed=5` on an Elite II / C64U. <!-- A:UCI-196 -->
 - Status `88,CANNOT OPEN CONFIG FILE` when the file is missing (U64 3.15a, build ea0ec543) or when the name is not terminated by `$00`. <!-- A:UCI-197 -->
-- Reply data = the parse log, at most 508 bytes (source; 60 bad lines gave 354 bytes, 404 on C64U); a longer log keeps the newest bytes and starts mid-line. <!-- A:UCI-256 -->
+- Reply data = the parse log, at most 508 bytes (source; 60 bad lines gave 354 bytes, 404 on C64U); a longer log keeps the newest bytes. <!-- A:UCI-256 -->
 - The file-browser load and the `run_prg` sidecar `.cfg` apply the valid lines even when other lines fail (c64://gamedev/toolchain). <!-- A:UCI-199 -->
 - Changes stay in RAM: lost at power-off unless saved from the menu or with REST `configs:save_to_flash`. Example and SID use: c64://ultimate/multisid. <!-- A:REST-001 -->
 
@@ -304,7 +304,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 
 U64 (3.15a, build ea0ec543): after the command `UI` (CHKOUT with `sec` `$6F`), CHKIN 15 returned `73,U64HD ULTIMATE DOS V2.0,00,00` and CR, 33 bytes in two exchanges; before any command it returned `00, OK,00,00`. <!-- A:UCI-209 -->
 Binary status: `00` OK, `01` not found, `02` save error, `03` no input channel, `04` unknown command, `05` IEC drive not available, `06` invalid params, `07` invalid name, `08` invalid partition, `09` invalid dir, `80` verify error. <!-- A:UCI-210 -->
-The firmware stops the C64 during the copy (source), writes into the flat RAM view (under ROM measured; at `$D000` only DMA saw the data, cause not found), and stops at 64 KB. <!-- A:UCI-211 -->
+The firmware stops the C64 during the copy (source), writes into the flat RAM view (under ROM measured; at `$D000` only DMA saw the data), and stops at 64 KB. <!-- A:UCI-211 -->
 - `IEC Drive` (store `SoftIEC Drive Settings`, since 2026-09-23, master only): `UCI Only` (default), `Enabled` or `Disabled`; `Disabled` makes every command of this target answer `05`. Fall back to DOS OPEN/READ/CLOSE. <!-- A:UCI-212 -->
 
 ## Target 6: HTTP (firmware 3.15, 2026-05)
