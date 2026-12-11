@@ -14,10 +14,23 @@ import path from "node:path";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { readItem } from "../config-item.mjs";
 import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
+import { buildFeatures, featureState } from "../netBuilds.mjs";
 import { SCRATCH_DIR, ftp, ftpList, ftpQuote, makeScratch, removeScratch } from "../ftp.mjs";
 
 const CAT = "Audio Mixer", ITEM = "Vol Drive 1";
 const A = "-13 dB", B = "-6 dB", C = "-3 dB";
+
+/**
+ * What the sidecar of a file without extension does, by firmware state (GideonZ/1541ultimate#1189, fixed by #1191). The
+ * firmware cut the last character off such a name before it added ".cfg", so "scnoext" read scnoex.cfg (value B here) and
+ * ignored scnoext.cfg (value C); an upload, stored as temp<hex>, read the name without its last character. After the fix
+ * the full name is used. A PRG upload applies the full-name sidecar after the fix and the shortened one before it.
+ */
+export function sidecarExpectation(state) {
+  if (state === "fixed") return { noExtensionValue: C, uploadFullApplied: true, uploadShortApplied: false };
+  if (state === "defect") return { noExtensionValue: B, uploadFullApplied: false, uploadShortApplied: true };
+  return null;
+}
 
 /** Minimal 8 KB cartridge image (CBM80 signature, cold start that loops); `run_crt` accepts it. */
 export function minimalCrt() {
@@ -66,6 +79,9 @@ export default {
     const leftover = makeScratch(host, "/Temp");
     ctx.check("scratch folder", leftover, "cannot create /Temp scratch folder");
     const dir = `/Temp/${SCRATCH_DIR}`;
+    const state = featureState(buildFeatures(ctx.info?.git_commit_hash).sidecarFullName);
+    const expectation = sidecarExpectation(state);
+    ctx.observe("build", { hash: ctx.info?.git_commit_hash, sidecarFullName: state });
     const files = [];
     const put = (name, bytes, remote = `${dir}/${name}`) => {
       const local = path.join(ctx.workDir, `sc-${name}`);
@@ -75,7 +91,7 @@ export default {
     };
     const cfgText = `[${CAT}]\r\n${ITEM}=${B}\r\n`;
     const uploads = [];
-    const state = { dir: null, initial: null, placed: [] }; // for the cleanup, also after an exception
+    const cleanup = { dir: null, initial: null, placed: [] }; // for the cleanup, also after an exception
     const octet = { "Content-Type": "application/octet-stream" };
     try {
       await ctx.configSet(CAT, ITEM, A);
@@ -87,6 +103,7 @@ export default {
       // is cut off, so the sidecar of "scnoext" is "scnoex.cfg" (and that of an upload "temp0484" is "temp048.cfg").
       put("scnoext", prg); files.push("scnoext");
       put("scnoex.cfg", cfgText); files.push("scnoex.cfg");
+      put("scnoext.cfg", `[${CAT}]\r\n${ITEM}=${C}\r\n`); files.push("scnoext.cfg");
       // GDEV-131: the .usr of the same name is used when there is no .cfg, and the .cfg wins when both exist.
       put("us.prg", prg); files.push("us.prg");
       put("us.usr", `[${CAT}]\r\n${ITEM}=${B}\r\n`); files.push("us.usr");
@@ -119,9 +136,9 @@ export default {
       await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
       let lastSeq = null;
       const uploadDir = String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/).includes("upload") ? "/Temp/cache/upload" : "/Temp";
-      state.dir = uploadDir;
+      cleanup.dir = uploadDir;
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
-      state.initial = new Set(names());
+      cleanup.initial = new Set(names());
       const created = [];
       // `seed`: "full" writes <name>.cfg, "derived" writes <name without its last character>.cfg, "both" writes both.
       const post = async (key, path, body, seed) => {
@@ -134,7 +151,7 @@ export default {
             if (seed !== "derived") cfgs.add(nm);
             if (seed !== "full") cfgs.add(nm.slice(0, -1));
           }
-          for (const c of cfgs) { put(`${c}.cfg`, cfgText, `${uploadDir}/${c}.cfg`); uploads.push(`${uploadDir}/${c}.cfg`); state.placed.push(`${uploadDir}/${c}.cfg`); }
+          for (const c of cfgs) { put(`${c}.cfg`, cfgText, `${uploadDir}/${c}.cfg`); uploads.push(`${uploadDir}/${c}.cfg`); cleanup.placed.push(`${uploadDir}/${c}.cfg`); }
         }
         const before = new Set(names());
         await trial(key, () => ctx.rest("POST", path, { body, headers: octet, timeoutMs: 20000 }));
@@ -161,15 +178,20 @@ export default {
       ctx.expect("sidecar", `${CAT}/${ITEM} reads ${B} after run_prg/load_prg with file= (GDEV-128, ULT-093) and ${A} after run_crt, drive mount and the POST uploads (a PRG upload: unless the sidecar is named like the stored file without its last character)`);
       const applied = (k) => results[k]?.after === B;
       const notApplied = (k) => results[k]?.after === A && results[k]?.before === A;
-      ctx.check("run_prg and load_prg with file= apply the sidecar, also for a file name without extension", applied("PUT run_prg file=") && applied("PUT load_prg file=") && applied("PUT run_prg file= (no extension)"), JSON.stringify(results), ["GDEV-128", "ULT-093", "GDEV-127", "GDEV-131"]);
+      const e = expectation;
+      ctx.check(`build state ${state}: the firmware build is decided`, e !== null, JSON.stringify({ hash: ctx.info?.git_commit_hash, state }));
+      const ex = results["PUT run_prg file= (no extension)"];
+      ctx.check("run_prg and load_prg with file= apply the sidecar of the same name", applied("PUT run_prg file=") && applied("PUT load_prg file="), JSON.stringify(results), ["GDEV-128", "ULT-093", "GDEV-127"]);
+      ctx.check(`run_prg with file= of a name without extension (scnoext, with scnoex.cfg = ${B} and scnoext.cfg = ${C}) applies ${e?.noExtensionValue === C ? "scnoext.cfg, its full name" : "scnoex.cfg, the name without its last character"}`, e !== null && ex?.after === e.noExtensionValue, JSON.stringify({ state, expected: e?.noExtensionValue, result: ex }), ["GDEV-128", "ULT-093"]);
       ctx.check("run_prg with file= applies the .usr of the same name when there is no .cfg, and the .cfg when both exist", applied("PUT run_prg file= (.usr only)") && applied("PUT run_prg file= (.cfg and .usr)"), JSON.stringify([results["PUT run_prg file= (.usr only)"], results["PUT run_prg file= (.cfg and .usr)"]]), "GDEV-131");
       ctx.check("run_crt with file= does not apply the sidecar", notApplied("PUT run_crt file="), JSON.stringify(results["PUT run_crt file="]), ["GDEV-128", "ULT-093", "GDEV-127"]);
       ctx.check("a REST drive mount does not apply the sidecar", notApplied("drive a mount"), JSON.stringify(results["drive a mount"]), "GDEV-128");
-      const uploadKeys = ["POST run_prg", "POST load_prg", "POST run_crt"];
-      // The sidecar is read by the name derived from the stored file name; a check counts only if the upload was stored
+      // The sidecar is read by a name derived from the stored file name; a check counts only if the upload was stored
       // under a name for which a sidecar was placed (the folder listing gives the name).
-      ctx.check("a POST upload applies no sidecar named like the stored file; run_crt applies none at all", uploadKeys.every((k) => notApplied(k) && results[k].uploadMatchedASidecar), JSON.stringify(Object.fromEntries(uploadKeys.map((k) => [k, results[k]]))), ["GDEV-128", "ULT-093"]);
-      ctx.check("a POST upload of a PRG applies only the sidecar named like the stored file without its last character", ["POST run_prg (derived name)", "POST load_prg (derived name)"].every((k) => applied(k) && results[k].uploadMatchedASidecar), JSON.stringify(["POST run_prg (derived name)", "POST load_prg (derived name)"].map((k) => results[k])), ["GDEV-128", "ULT-093"]);
+      const full = ["POST run_prg", "POST load_prg"], short = ["POST run_prg (derived name)", "POST load_prg (derived name)"];
+      ctx.check("a POST upload of run_crt applies no sidecar", notApplied("POST run_crt") && results["POST run_crt"].uploadMatchedASidecar, JSON.stringify(results["POST run_crt"]), ["GDEV-128", "ULT-093"]);
+      ctx.check(`a PRG upload (stored as temp<hex>) ${e?.uploadFullApplied ? "applies" : "does not apply"} the sidecar named like the stored file`, e !== null && full.every((k) => (e.uploadFullApplied ? applied(k) : notApplied(k)) && results[k].uploadMatchedASidecar), JSON.stringify({ state, results: full.map((k) => results[k]) }), ["GDEV-128", "ULT-093"]);
+      ctx.check(`a PRG upload ${e?.uploadShortApplied ? "applies" : "does not apply"} the sidecar named like the stored file without its last character`, e !== null && short.every((k) => (e.uploadShortApplied ? applied(k) : notApplied(k)) && results[k].uploadMatchedASidecar), JSON.stringify({ state, results: short.map((k) => results[k]) }), ["GDEV-128", "ULT-093"]);
       if (ctx.target === "c64u") {
         // GDEV-130 and ULT-044 (C64 Ultimate): the .cfg of the sidecar path and of UCI LOAD_CONFIG. `Badline Timing` is the
         // item the files change besides `Turbo Control`; it has two values without leading blanks.
@@ -220,11 +242,11 @@ export default {
     } finally {
       // Stop the loop of sc.prg, then remove every seeded sidecar and every upload this run created.
       await ctx.reset().catch(() => {});
-      if (state.dir && state.initial) {
-        const now = uploadNames(String(ftpList(host, `${state.dir}/`) ?? "").split(/\r?\n/));
-        for (const n of now) if (!state.initial.has(n)) uploads.push(`${state.dir}/${n}`);
+      if (cleanup.dir && cleanup.initial) {
+        const now = uploadNames(String(ftpList(host, `${cleanup.dir}/`) ?? "").split(/\r?\n/));
+        for (const n of now) if (!cleanup.initial.has(n)) uploads.push(`${cleanup.dir}/${n}`);
       }
-      uploads.push(...state.placed);
+      uploads.push(...cleanup.placed);
       await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
       const left = removeScratch(host, "/Temp", files, leftover || []);
       for (const n of [...new Set(uploads)]) ftpQuote(host, `DELE ${n.startsWith("/") ? n : `/Temp/${n}`}`);
