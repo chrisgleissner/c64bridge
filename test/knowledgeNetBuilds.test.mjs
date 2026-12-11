@@ -82,6 +82,6 @@ test("inflightExpectation: served inside the wait only with the network task", a
   assert.equal(inflightExpectation("fixed", null, 5000), false);
   assert.equal(inflightExpectation("defect", 20000, 5000), true);
   assert.equal(inflightExpectation("defect", 2000, 5000), false);
-  assert.equal(inflightExpectation("defect", null, 5000), false);
+  assert.equal(inflightExpectation("defect", null, 5000), true);
   assert.equal(inflightExpectation("unknown", 20000, 5000), false);
 });

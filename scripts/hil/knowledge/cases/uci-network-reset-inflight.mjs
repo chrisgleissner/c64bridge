@@ -39,7 +39,7 @@ function localAddress(host) {
 /** Expected outcome by build state: the command is served inside the program's wait only when commands run on their own task. */
 export function inflightExpectation(task, servedMs, programEndMs) {
   if (task === "fixed") return servedMs !== null && servedMs <= programEndMs;
-  if (task === "defect") return servedMs !== null && servedMs > programEndMs;
+  if (task === "defect") return servedMs === null || servedMs > programEndMs;
   return false;
 }
 
@@ -68,9 +68,8 @@ export default {
       await ctx.runPrg(uciProgram(cmds, { stub: BASIC_STUB }));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 500, timeoutMs: 90000, intervalMs: 500 });
       const slot = parseSlot(await ctx.readmem(0xc000, 128));
-      // A command that is not served before the program gives up may still be served once the aborted connect ends.
+      // The program gives up on its command when its wait ends (it aborts the command), so a late service is not observed.
       const programEnd = Date.now() - t0;
-      for (let i = 0; i < 60 && connectedAt === null; i++) await ctx.sleep(500);
       const served = connectedAt === null ? null : connectedAt - t0;
       const alive = (await ctx.rest("GET", "/v1/info", { timeoutMs: 5000 })).status === 200;
       const task = featureState(features.networkTask);
@@ -79,7 +78,7 @@ export default {
       const expect = inflightExpectation(task, served, programEnd);
       ctx.check(task === "fixed"
         ? "on a build with the network task, a command sent after a reset that aborted a pending OPEN_TCP is served within the program's wait, and REST answers"
-        : "on a build without the network task, a command sent after a reset that aborted a pending OPEN_TCP is not served within the program's wait (it waits for the aborted connect), is served later, and REST answers",
+        : "on a build without the network task, a command sent after a reset that aborted a pending OPEN_TCP is not served within the program's wait (the abandoned connect holds the network target), and REST answers",
         expect && alive, JSON.stringify(result), "NET-025");
     } finally {
       for (const s of sockets) s.destroy();

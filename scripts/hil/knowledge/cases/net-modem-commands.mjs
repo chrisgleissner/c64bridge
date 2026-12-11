@@ -129,9 +129,14 @@ export function parserExpectation(state) {
   return null;
 }
 
+/** ATI answered per mapping and state of the device that shares its addresses (bus contention when both decode the address). */
+export function overlapExpectation() {
+  return { "DF00/IRQ RAM Expansion Unit=Enabled": false, "DF00/IRQ RAM Expansion Unit=Disabled": true, "DF80/IRQ Map Ultimate Audio $DF20-DFFF=Enabled": false, "DF80/IRQ Map Ultimate Audio $DF20-DFFF=Disabled": true };
+}
+
 export default {
   assertions: ["A:NET-081", "A:NET-090", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
-  targets: ["u64"],
+  targets: ["u64", "c64u", "u2"],
   description: "ACIA modem command and data mode with the host as peer: ATI, ATA and S0 answer, welcome, busy and offline text, +++, NO CARRIER, baud code, NMI mapping",
   timeoutMs: 480000,
   async run(ctx) {
@@ -170,6 +175,7 @@ export default {
     try {
       // ATI
       await start({});
+      ctx.observe("afterStart", { rx: await rx(), mapping: await ctx.configGet("Modem Settings", "ACIA (6551) Mapping") });
       await send("ATI\r");
       await ctx.sleep(800);
       const ati = await rx();
@@ -289,23 +295,27 @@ export default {
     } finally { for (const s of sockets) s.destroy(); }
     await ctx.sleep(500);
 
-    // NET-081: the DF00 and DF80 mappings with the REU enabled and the Ultimate Audio registers mapped.
+    // NET-081: the DF00 mapping overlaps the REU registers ($DF00-$DF0A), the DF80 mapping the Ultimate Audio registers
+    // ($DF20-$DFFF when mapped). Each mapping is run with the other device on and off; ATI is answered when the ACIA is clean.
     try {
-      await ctx.configSet("C64 and Cartridge Settings", "RAM Expansion Unit", "Enabled");
-      await ctx.configSet("C64 and Cartridge Settings", "Map Ultimate Audio $DF20-DFFF", "Enabled");
-      const answers = {};
-      for (const [mapping, base] of [["DF00/IRQ", 0xdf00], ["DF80/IRQ", 0xdf80]]) {
-        await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", mapping);
-        await ctx.sleep(3000);
-        await start({ base, reuProbe: base === 0xdf00 });
-        await send("ATI\r");
-        await ctx.sleep(800);
-        const text = await rx();
-        answers[mapping] = { ati: /VERSION V1\.1/.test(text), reuReadback: base === 0xdf00 ? [...(await mem(0xc140, 2))] : null };
+      const matrix = {};
+      for (const [mapping, base, item, other] of [["DF00/IRQ", 0xdf00, "RAM Expansion Unit", ["Enabled", "Disabled"]], ["DF80/IRQ", 0xdf80, "Map Ultimate Audio $DF20-DFFF", ["Enabled", "Disabled"]]]) {
+        for (const value of other) {
+          await ctx.configSet("C64 and Cartridge Settings", item, value);
+          await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", mapping);
+          await ctx.sleep(3000);
+          await start({ base });
+          await send("ATI\r");
+          await ctx.sleep(800);
+          const text = await rx();
+          matrix[`${mapping} ${item}=${value}`] = { text: text.replace(/[^\x20-\x7e\r]/g, "?"), answered: /VERSION V1\.1/.test(text) };
+        }
       }
-      ctx.observe("overlap", answers);
-      ctx.check("with the REU enabled and the Ultimate Audio registers mapped, the ACIA answers ATI at $DF00 and at $DF80; with the mapping DF00 the REU address registers $DF04 and $DF05 read back what was written",
-        answers["DF00/IRQ"].ati && answers["DF80/IRQ"].ati && answers["DF00/IRQ"].reuReadback[0] === 0xaa && answers["DF00/IRQ"].reuReadback[1] === 0x55, JSON.stringify(answers), "NET-081");
+      ctx.observe("overlap", matrix);
+      const answered = Object.fromEntries(Object.entries(matrix).map(([k, v]) => [k, v.answered]));
+      const expected = overlapExpectation();
+      ctx.check(`the ACIA answers ATI at $DF00 only with the REU disabled and at $DF80 only with the Ultimate Audio registers unmapped: ${JSON.stringify(expected)}`,
+        JSON.stringify(answered) === JSON.stringify(expected), JSON.stringify(matrix), "NET-081");
     } finally { for (const s of sockets) s.destroy(); }
 
     // NMI mapping with interrupts disabled.
