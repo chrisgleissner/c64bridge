@@ -198,10 +198,13 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
   ctx.check('the renderings at other delays that have a glitch event are the ones the document names', servedOthers !== null && Object.entries(others).every(([st, list]) => (st === 'ambient' ? list.map((x) => x.split(':')[0]).join(',') === (servedOthers[1].match(/\d+/g) ?? []).join(',') : list.length === 0)) && Object.values(others).flat().every((x) => x.endsWith(':1')),
     `document ${servedOthers?.[1]}, measured ${JSON.stringify(others)}`, 'SWV-191');
   ctx.check('dynamics is WARN in every signal because no two sections differ by the documented range', sectionLimit > 0 && signals.every(({ q }) => q.statuses.dynamics === 'WARN' && q.sectionRange < sectionLimit), `limit ${sectionLimit}`, 'SWV-191');
-  // The offset at which a capture aligns with its rendering is the start-up latency of the PRG; it varied by 40 ms in the calibration runs
-  // except for one capture (2749 ms); a capture that aligns more than 500 ms from the median means the alignment or the start-up differs.
+  // The offset at which a capture aligns with its rendering is the start-up latency of the PRG (0.23 to 0.28 s in the runs of 2026-12-11)
+  // plus a whole number of bars: the song repeats its bars, so the alignment can pick the same music one bar later (2 of 21 runs).
+  // A capture must align within 100 ms (about twice the start-up spread) of the median offset plus a whole number of bars.
   ctx.observe('alignment offsets (ms)', all.map((c) => `${c.style} ${c.offsetMs} start ${c.startMs}`));
-  ctx.check('every capture aligns within 500 ms of the median offset', all.every((c) => Math.abs(c.offsetMs - sorted[Math.floor(sorted.length / 2)]) <= 500), sorted.join(' '), 'SWV-164');
+  const medianOffset = sorted[Math.floor(sorted.length / 2)];
+  const offBar = (c) => { const r = Math.abs(c.offsetMs - medianOffset) % songs[c.style].barMs; return Math.min(r, songs[c.style].barMs - r); };
+  ctx.check('every capture aligns with the median offset plus a whole number of bars (within 100 ms)', all.every((c) => offBar(c) <= 100), all.map((c) => `${c.style} ${c.offsetMs}`).join(' '), 'SWV-164');
 }
 
 export default {
@@ -299,7 +302,7 @@ export default {
         });
       }
       songs[style] = {
-        seconds: f(schedule.durationSeconds, 1), notes: schedule.notes.length, repeatDifference,
+        seconds: f(schedule.durationSeconds, 1), barMs: (schedule.bars[1] - schedule.bars[0]) * 1000, notes: schedule.notes.length, repeatDifference,
         captures, renders: renders.map(({ delay, presence, quality }) => ({ delay, presence, quality })),
       };
     }
