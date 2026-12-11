@@ -8,7 +8,6 @@ import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
 import { ESC, FF, CR, PAGE, bounds, glyphLefts, sameDots, shape, gzipJson, recordingSession, withPrinter, without, differs } from "../printer.mjs";
 
-const IDS = ["PRN-026", "PRN-059", "PRN-060", "PRN-061", "PRN-062", "PRN-066", "PRN-102", "PRN-119"];
 const H = 0x48, A = 0x41;
 const j = (x) => JSON.stringify(x);
 const cellOf = (dots, k, w = 24) => dots.filter(([x]) => x >= k * w && x < k * w + w);
@@ -65,13 +64,13 @@ export async function runChecks(ctx, sess) {
   void PAGE;
 }
 
-export default {
-  assertions: IDS.map((id) => `A:${id}`),
+const CASE = {
+  assertions: ["A:PRN-026", "A:PRN-059", "A:PRN-060", "A:PRN-061", "A:PRN-062", "A:PRN-066", "A:PRN-102", "A:PRN-119"],
   targets: ["u64", "u2"],
   description: "Commodore MPS text controls: reverse, double width, standard width, cursor mode, position by dots, ESC =, CR without LF",
   timeoutMs: 600000,
   async run(ctx) {
-    await withPrinter(ctx, HOSTS[ctx.target], IDS, async (sess) => {
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), async (sess) => {
       const rec = recordingSession(sess);
       try { await runChecks(ctx, rec); } finally {
         const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/printer");
@@ -81,3 +80,4 @@ export default {
     });
   },
 };
+export default CASE;

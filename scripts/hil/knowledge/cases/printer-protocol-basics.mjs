@@ -11,7 +11,6 @@ import { CR, ESC, FF, HT, LF, PAGE, TOKEN, basicPrg, bounds, glyphLefts, lineTop
 
 const M = "Commodore MPS", E = "Epson FX-80/JX-80";
 const H = 0x48;
-const IDS = ["PRN-014", "PRN-015", "PRN-016", "PRN-017", "PRN-018", "PRN-019", "PRN-030", "PRN-031", "PRN-037", "PRN-038", "PRN-040", "PRN-044", "PRN-045", "PRN-047", "PRN-048", "PRN-049", "PRN-050", "PRN-056", "PRN-057", "PRN-058", "PRN-063", "PRN-064", "PRN-104"];
 
 const first = (r) => r.pages[0]?.dots ?? [];
 const lines = (dots) => lineTops(dots).map((t) => ({ top: t, lefts: glyphLefts(dots, { y0: t, height: PAGE.lineHeight }) }));
@@ -152,13 +151,13 @@ export async function runChecks(ctx, sess) {
   ck(["PRN-038", "PRN-040", "PRN-104"], "MPS: the page of the job closed without FF is still open: the FF of the next job writes both glyphs on one page", sameDots(later, mH2(base.M)), `${later.length} dots, expected ${2 * base.M.length}`);
 }
 
-export default {
-  assertions: IDS.map((id) => `A:${id}`),
+const CASE = {
+  assertions: ["A:PRN-014", "A:PRN-015", "A:PRN-016", "A:PRN-017", "A:PRN-018", "A:PRN-019", "A:PRN-030", "A:PRN-031", "A:PRN-037", "A:PRN-038", "A:PRN-040", "A:PRN-044", "A:PRN-045", "A:PRN-047", "A:PRN-048", "A:PRN-049", "A:PRN-050", "A:PRN-056", "A:PRN-057", "A:PRN-058", "A:PRN-063", "A:PRN-064", "A:PRN-104"],
   targets: ["u64", "u2"],
   description: "Printer emulation control codes through KERNAL and BASIC: CR, LF, FF, HT, widths, character sets, emulation setting, CLOSE",
   timeoutMs: 600000,
   async run(ctx) {
-    await withPrinter(ctx, HOSTS[ctx.target], IDS, async (sess) => {
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), async (sess) => {
       const rec = recordingSession(sess);
       try { await runChecks(ctx, rec); } finally {
         const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/printer");
@@ -168,3 +167,4 @@ export default {
     });
   },
 };
+export default CASE;

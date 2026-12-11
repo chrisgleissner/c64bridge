@@ -8,8 +8,6 @@ import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
 import { CR, ESC, FF, LF, HT, bounds, glyphLefts, lineTops, sameDots, shape, gzipJson, recordingSession, withPrinter, without, differs } from "../printer.mjs";
 
-const IDS = ["PRN-013", "PRN-020", "PRN-021", "PRN-022", "PRN-023", "PRN-024", "PRN-025", "PRN-027", "PRN-028", "PRN-029", "PRN-052", "PRN-053", "PRN-078", "PRN-079", "PRN-080",
-  "PRN-082", "PRN-083", "PRN-084", "PRN-085", "PRN-086", "PRN-087", "PRN-088", "PRN-089"];
 const E = "Epson FX-80/JX-80";
 const H = 0x48, VT = 11;
 const j = (x) => JSON.stringify(x);
@@ -94,13 +92,13 @@ export async function runChecks(ctx, sess) {
   ck("PRN-078", "the Epson emulation reads ASCII: $41 and $61 are different glyphs, 24 pixels apart, and ESC E consumes the E (two glyphs in the line above)", differs(asc.filter(([x]) => x < 24), asc.filter(([x]) => x >= 24)) && lefts(await job("ESC E H", [ESC, 0x45, H, FF])).length === 1, `${asc.length} dots`);
 }
 
-export default {
-  assertions: IDS.map((id) => `A:${id}`),
+const CASE = {
+  assertions: ["A:PRN-013", "A:PRN-020", "A:PRN-021", "A:PRN-022", "A:PRN-023", "A:PRN-024", "A:PRN-025", "A:PRN-027", "A:PRN-028", "A:PRN-029", "A:PRN-052", "A:PRN-053", "A:PRN-078", "A:PRN-079", "A:PRN-080", "A:PRN-082", "A:PRN-083", "A:PRN-084", "A:PRN-085", "A:PRN-086", "A:PRN-087", "A:PRN-088", "A:PRN-089"],
   targets: ["u64", "u2"],
   description: "Epson FX-80 text controls: reset, pitch, bold, italic, underline, quality, line spacing, margins, tab stops, paper feed",
   timeoutMs: 900000,
   async run(ctx) {
-    await withPrinter(ctx, HOSTS[ctx.target], IDS, async (sess) => {
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), async (sess) => {
       const rec = recordingSession(sess);
       try { await runChecks(ctx, rec); } finally {
         const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/printer");
@@ -110,3 +108,4 @@ export default {
     });
   },
 };
+export default CASE;

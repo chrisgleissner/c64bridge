@@ -96,3 +96,12 @@ test("senderSource assembles to a BASIC stub, the sender code and the data bytes
   const at = code.findIndex((_, i) => code.slice(i, i + 9).join() === [0xa9, 1, 0xa2, 4, 0xa0, 7, 0x20, 0xba, 0xff].join());
   assert.ok(at > 0, "SETLFS call");
 });
+
+test("differs: an empty page is never different, and shapes are compared relative to the top left corner", async () => {
+  const { differs } = await import("../scripts/hil/knowledge/printer.mjs");
+  const a = [[10, 10, 3], [12, 10, 3]];
+  assert.equal(differs(a, []), false);
+  assert.equal(differs([], a), false);
+  assert.equal(differs(a, [[50, 70, 3], [52, 70, 3]]), false);
+  assert.equal(differs(a, [[50, 70, 3], [53, 70, 3]]), true);
+});

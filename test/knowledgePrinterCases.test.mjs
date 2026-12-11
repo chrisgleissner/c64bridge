@@ -1,10 +1,10 @@
 // Replays the recorded jobs of every printer HIL case (device runs, stored as gzip JSON) through the case's own check
 // function (runChecks). The recorded run must pass every check. Each recorded job is then altered in turn (the last dot of
 // each page removed; one page dropped) and at least one check must fail, which shows that every job result is compared.
-import assert from "node:assert/strict";
+import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import test from "#test/runner";
 import { fileURLToPath } from "node:url";
 import { glyphLefts, gunzipJson, replaySession } from "../scripts/hil/knowledge/printer.mjs";
 

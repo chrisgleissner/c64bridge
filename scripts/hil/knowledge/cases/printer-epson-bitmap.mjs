@@ -7,7 +7,6 @@ import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
 import { ESC, FF, LF, bounds, inkColumns, inkRows, gzipJson, recordingSession, withPrinter } from "../printer.mjs";
 
-const IDS = ["PRN-042", "PRN-055", "PRN-090", "PRN-091", "PRN-092", "PRN-093", "PRN-094", "PRN-095", "PRN-096"];
 const E = "Epson FX-80/JX-80";
 const j = (x) => JSON.stringify(x);
 const diffs = (xs) => xs.slice(1).map((x, i) => x - xs[i]);
@@ -70,13 +69,13 @@ export async function runChecks(ctx, sess) {
   ck("PRN-096", "n + 256 m counts bytes: n=2 is one column, the next byte prints as text", inkColumns(half)[0] === 0 && Math.max(...inkColumns(half)) === 4 + 16, `columns ${j(inkColumns(half))}`);
 }
 
-export default {
-  assertions: IDS.map((id) => `A:${id}`),
+const CASE = {
+  assertions: ["A:PRN-042", "A:PRN-055", "A:PRN-090", "A:PRN-091", "A:PRN-092", "A:PRN-093", "A:PRN-094", "A:PRN-095", "A:PRN-096"],
   targets: ["u64", "u2"],
   description: "Epson FX-80 graphics: ESC K, L, Y, Z, *, ^ column pitch, bit order, byte count, 8-dot lines",
   timeoutMs: 900000,
   async run(ctx) {
-    await withPrinter(ctx, HOSTS[ctx.target], IDS, async (sess) => {
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), async (sess) => {
       const rec = recordingSession(sess);
       try { await runChecks(ctx, rec); } finally {
         const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/printer");
@@ -86,3 +85,4 @@ export default {
     });
   },
 };
+export default CASE;

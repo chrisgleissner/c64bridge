@@ -8,7 +8,6 @@ import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
 import { ESC, FF, CR, LF, bounds, inkColumns, inkRows, sameDots, gzipJson, recordingSession, withPrinter } from "../printer.mjs";
 
-const IDS = ["PRN-032", "PRN-033", "PRN-034", "PRN-035", "PRN-036", "PRN-041", "PRN-046", "PRN-051", "PRN-054", "PRN-067", "PRN-069", "PRN-070", "PRN-071", "PRN-072", "PRN-075", "PRN-076", "PRN-077"];
 const BIM = 8, EXIT = 15, REPEAT = 26;
 const j = (x) => JSON.stringify(x);
 const rowsOf = (dots, x) => dots.filter(([px]) => px === x).map(([, y]) => y).sort((a, b) => a - b);
@@ -82,13 +81,13 @@ export async function runChecks(ctx, sess) {
   ck(["PRN-054", "PRN-069", "PRN-077"], "a row of 500 columns is cut off at the right edge: no dot beyond pixel 1920, all dots in the first line (no wrap, no line feed)", b && b.x1 <= 1920 && b.y1 <= 18 && Math.max(...cols(long)) === 1920 && cols(long).length === 481, `${j(b)}, ${cols(long).length} columns`);
 }
 
-export default {
-  assertions: IDS.map((id) => `A:${id}`),
+const CASE = {
+  assertions: ["A:PRN-032", "A:PRN-033", "A:PRN-034", "A:PRN-035", "A:PRN-036", "A:PRN-041", "A:PRN-046", "A:PRN-051", "A:PRN-054", "A:PRN-067", "A:PRN-069", "A:PRN-070", "A:PRN-071", "A:PRN-072", "A:PRN-075", "A:PRN-076", "A:PRN-077"],
   targets: ["u64", "u2"],
   description: "Commodore MPS bit image mode: bit order, 60 dpi columns, 7-dot lines, repeat, exit, dot position and the right edge",
   timeoutMs: 600000,
   async run(ctx) {
-    await withPrinter(ctx, HOSTS[ctx.target], IDS, async (sess) => {
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), async (sess) => {
       const rec = recordingSession(sess);
       try { await runChecks(ctx, rec); } finally {
         const dir = ctx.recordFixtures === false ? ctx.artifactDir : path.join(REPO, "test/fixtures/knowledge/printer");
@@ -98,3 +97,4 @@ export default {
     });
   },
 };
+export default CASE;
