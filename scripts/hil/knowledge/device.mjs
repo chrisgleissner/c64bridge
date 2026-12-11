@@ -212,6 +212,13 @@ export async function viceBackend({ workDir, port = 6595 }) {
     },
     /** The emulator's current video frame (VICE binary monitor display get): { offsetX, offsetY, innerWidth, innerHeight, debugWidth, debugHeight, bitsPerPixel, pixels }. */
     async display() { const d = await client.displayGet(); await client.exitMonitor(); return d; },
+    /** VICE only: attach a cartridge image (.crt bytes) and start it. */
+    async runCrt(crt) {
+      const f = path.join(workDir, `vice-${process.pid}-${n++}.crt`);
+      fs.writeFileSync(f, crt);
+      await client.autostart(f, { run: true });
+      await client.exitMonitor();
+    },
     /** VICE only: attach the joyport simulation device on port 1 or 2 with the active-low line mask (the way the joystick tool does). */
     async joyport(port, mask) { await client.resourceSet(`JoyPort${port}Device`, 37); await client.joyportSet(port, mask); await client.exitMonitor(); },
     async reset() { await client.reset(0); await client.exitMonitor(); },
@@ -240,6 +247,8 @@ export function makeContext(target, be, { workDir, artifactDir, recordFixtures =
     readmem: dev.readmem, writemem: dev.writemem, reset: dev.reset, configGet: dev.configGet,
     /** VICE only: the current video frame. */
     display: be.display ? guard(be.display) : undefined,
+    /** VICE only: start a cartridge image. */
+    runCrt: be.runCrt ? guard(be.runCrt) : undefined,
     /** VICE only: attach the joyport simulation device. */
     joyport: be.joyport ? guard(be.joyport) : undefined,
     assemble,
