@@ -19,7 +19,7 @@ Ship a sidecar `.cfg` with the program for these items (rules and limits: c64://
 ## Sampler data format
 
 - Signed PCM, no header; 8-bit centre at 0, 16-bit little-endian. <!-- A:SMP-016 -->
-  Mono, or left and right interleaved sample by sample (interleaving not verified on hardware, c64://ultimate/hardware). <!-- A:SMP-018 -->
+  Mono, or left and right interleaved sample by sample (c64://ultimate/hardware). <!-- A:SMP-018 -->
 - Rate = 6,250,000 / (divider + 1 + f x k) Hz; f = 1 (8-bit) or 2 (16-bit); k = 3/4 on the U64, 1/2 on the C64U (other targets and evidence: c64://ultimate/hardware, sampler). <!-- A:SMP-025 -->
   On the C64U 6.25 MHz / (divider + 1) is 0.13 % (8-bit, divider 391) to 0.78 % (16-bit, divider 128) too high (issue 265). <!-- A:SMP-027 -->
   On the U64 the error is larger (16-bit, divider 128: 1.16 %); on both it grows at smaller dividers (from the formula). <!-- A:SMP-058 -->
@@ -57,7 +57,7 @@ Design from source; the recipe is not verified on hardware. <!-- A:STRM-025 -->
    LOAD_REU reads from the file's current position, no seek; length 0 loads 0 bytes; a range past the 16 MB REU is cut and answers `02,REQUEST TRUNCATED`. To restart a file, issue FILE_SEEK `02 06 <pos:32>` first. <!-- A:STRM-027 -->
 5. The sampler has no position register; the program must track how far the voice has read:
    - time-based: count time from the sample rate with a CIA timer or the frame counter and refill one full slice later than strictly needed; or
-   - interrupt-based: two non-repeating voices (or voice pairs) in turn, each raising its end-of-sample interrupt (control bit 2, clear at `+$1F`); the handler refills the buffer that just ended and restarts it after the other. No position read-back needed. That the interrupt reaches the 6510 is read from the VHDL; not verified on hardware. <!-- A:SMP-015 -->
+   - interrupt-based: two non-repeating voices (or voice pairs) in turn, each raising its end-of-sample interrupt (control bit 2, clear at `+$1F`); the handler refills the buffer that just ended and restarts it after the other. No position read-back needed.  <!-- A:SMP-015 -->
 6. Budget: 16-bit stereo at divider 120 on the C64U (51,230 Hz) = 204.9 KB/s, about 3.1 slices of 64 KB per second. <!-- A:SMP-041 -->
    Each refill costs one UCI command (a small command about 1.7 ms, c64://ultimate/networking) plus the firmware's file read time. LOAD_REU does not halt the C64 (a polling loop kept the speed of a CIA-timed loop within 1 percent on U64, C64U 1.2.1 and U2+L); a 64 KB slice from `/Temp` took 5.4 ms on the C64U. The sustained USB and SD rate while the sampler plays is not measured. <!-- A:STRM-028 -->
 7. Files that fit in the free REU (16 MB minus other REU data) need no ring: load once at a scene change. <!-- A:STRM-029 -->
@@ -98,8 +98,5 @@ The firmware MOD player (REU offset 0 plus the sampler, REST `runners:modplay`) 
 
 | Claim | What would settle it |
 |---|---|
-| Stereo interleave: start offset of the right voice and pan pairing | play a known L,R buffer on U64 and capture it (`c64_sound` `capture_samples`) | <!-- A:SMP-018 -->
-| End-of-sample interrupt reaches the 6510 and clears at `+$1F` | interrupt counter on U64 | <!-- A:SMP-015 -->
 | Sustained USB and SD LOAD_REU rate while a 204.9 KB/s voice pair plays | ring recipe run on U64, measuring refill time | <!-- A:STRM-028 -->
-| Repeat-B equal to length with repeat off | single-voice test on U64 | <!-- A:SMP-019 -->
 | Standard-colour fallback map for pictures | run a picture on firmware without `04 51` | <!-- A:STRM-031 -->
