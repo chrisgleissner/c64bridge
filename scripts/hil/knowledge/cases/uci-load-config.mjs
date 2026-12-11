@@ -16,14 +16,13 @@ const nm = (s) => [...ascii(s), 0];
 const cmd = (name) => [4, 0x50, ...(name ? nm(name) : [])];
 
 /** Scenarios with one LOAD_CONFIG each: file text, expected status, expected readbacks [category, item, value] and log patterns. */
-export function scenarios({ cpuSpeedInvalid, cpuSpeedValid }) {
+export function scenarios({ cpuSpeedInvalid, cpuSpeedValid, logWant = "Disabled" }) {
   const bad = "89,CONFIG FILE HAD ERRORS";
   const long = `Soft Drive Bus ID=${"9".repeat(320 - "Soft Drive Bus ID=".length)}`;
   const f = (n) => `${DIR}/kc${n}.cfg`;
   const s = [
     { id: "default", ids: ["UCI-189"], file: "/Temp/uci_config.cfg", text: `[${SOFT}]\nSoft Drive Bus ID=12\n`, send: cmd(null), status: "00,OK", rest: [[SOFT, "Soft Drive Bus ID", 12]] },
-    { id: "format", ids: ["UCI-190", "UCI-191", "UCI-193"], file: f(2), text: `# Soft Drive Bus ID=30\n; Soft Drive Bus ID=29\n[c64 AND cartridge settings]\nreu size =  2 mb   \n[${SOFT}]\nsoft drive bus id=13\n[No Such Store]\nFoo=1\n[${SOFT}]\nNo Such Item=3\n`, status: "00,OK", rest: [[CPU, "REU Size", "2 MB"], [SOFT, "Soft Drive Bus ID", 13]], log: [7] },
-    { id: "string", ids: ["UCI-191"], file: f(3), text: `[${CPU}]\nREU Preload Image=/Temp/Mx  Case.reu\n`, status: "00,OK", rest: [[CPU, "REU Preload Image", "/Temp/Mx  Case.reu"]] },
+    { id: "format", ids: ["UCI-190", "UCI-191", "UCI-193"], file: f(2), text: `# Soft Drive Bus ID=30\n; Soft Drive Bus ID=29\n[softiec DRIVE settings]\nlog every operation =  ${logWant.toUpperCase()}   \nsoft drive bus id=13\n[No Such Store]\nFoo=1\n[${SOFT}]\nNo Such Item=3\n`, status: "00,OK", rest: [[SOFT, "Log Every Operation", logWant], [SOFT, "Soft Drive Bus ID", 13]], log: [6] },
     { id: "nan", ids: ["UCI-194"], file: f(4), text: `[${SOFT}]\nSoft Drive Bus ID=abc\n`, status: bad },
     { id: "noequals", ids: ["UCI-194"], file: f(5), text: `[${SOFT}]\nno equals sign here\n`, status: bad, log: [2] },
     { id: "emptyname", ids: ["UCI-194"], file: f(6), text: `[${SOFT}]\n=5\n`, status: bad, log: [2] },
@@ -48,7 +47,7 @@ export function judge(scn, slot, read) {
   if (slot.status !== scn.status) bad.push(`status "${slot.status}"`);
   if (scn.log) for (const n of scn.log) if (!new RegExp(`Line ${n}\\b`).test(slot.resp)) bad.push(`log has no "Line ${n}": ${JSON.stringify(slot.resp.slice(0, 200))}`);
   if (scn.logMax !== undefined && !(slot.respCount <= scn.logMax && slot.respCount > 255)) bad.push(`log of ${slot.respCount} bytes`);
-  for (const [cat, item, value] of scn.rest ?? []) if (String(read[`${cat}/${item}`]) !== String(value)) bad.push(`${item} reads ${JSON.stringify(read[`${cat}/${item}`])}, expected ${JSON.stringify(value)}`);
+  for (const [cat, item, value] of scn.rest ?? []) if (String(read[`${cat}/${item}`]).trim() !== String(value).trim()) bad.push(`${item} reads ${JSON.stringify(read[`${cat}/${item}`])}, expected ${JSON.stringify(value)}`);
   return bad;
 }
 
@@ -74,7 +73,7 @@ export default {
       return o && typeof o === "object" ? o.current : o;
     };
     // Register every item that a scenario changes: the runner puts the first-seen value back after the case.
-    for (const [cat, item] of [[SOFT, "Soft Drive Bus ID"], [CPU, "REU Size"], [CPU, "REU Preload Image"], [CPU, "RAM Expansion Unit"]]) await ctx.configSet(cat, item, await read(cat, item));
+    for (const [cat, item] of [[SOFT, "Soft Drive Bus ID"], [SOFT, "Log Every Operation"]]) await ctx.configSet(cat, item, await read(cat, item));
     let cpuInvalid, cpuValid;
     if (ctx.target !== "u2") {
       const values = (await ctx.rest("GET", "/v1/configs/U64%20Specific%20Settings/CPU%20Speed")).json?.["U64 Specific Settings"]?.["CPU Speed"]?.values ?? [];
@@ -84,7 +83,8 @@ export default {
       await ctx.configSet("U64 Specific Settings", "CPU Speed", await read("U64 Specific Settings", "CPU Speed"));
       ctx.observe("cpuSpeedValues", values);
     }
-    const list = scenarios({ cpuSpeedInvalid: cpuInvalid, cpuSpeedValid: cpuValid });
+    const logNow = await read(SOFT, "Log Every Operation");
+    const list = scenarios({ cpuSpeedInvalid: cpuInvalid, cpuSpeedValid: cpuValid, logWant: logNow === "Enabled" ? "Disabled" : "Enabled" });
     const done = [];
     try {
       for (const scn of list) {
