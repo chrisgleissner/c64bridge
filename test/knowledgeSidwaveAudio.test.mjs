@@ -73,7 +73,7 @@ const STATUSES = { preRoll: 'PASS', clipping: 'PASS', glitches: 'PASS', dropouts
 const quality = (extra = {}) => ({ verdict: 'WARN', bass: 8.5, centroid: 480, rms: -20, crest: 11, lra: 2, pitchP95: null, glitches: 0, sectionRange: 0.1, clipping: 'PASS', dropouts: 0, bars: 1, statuses: { ...STATUSES }, ...extra });
 const capture = (extra = {}) => ({ offsetMs: 245, startMs: 2000, presence: 0.8, similarity: { pass: true, real: { chromaMedian: 0.97, onset: 0.8 }, controls: { transposedSemitone: { chromaMedian: 0.08 }, shiftedHalfBar: { chromaMedian: 0.1, onset: 0.3 } } }, quality: quality(), ...extra });
 const fixtureSongs = () => Object.fromEntries(['chiptune', 'funk', 'ambient'].map((st, i) => [st, {
-  barMs: 2500, repeatDifference: 0.0003,
+  repeatDifference: 0.0003,
   renders: [0, 2000, 4000, 8000].map((delay, k) => ({ delay, presence: [0.78, 0.74, 0.97][i] + (k === 1 && i === 0 ? 0.08 : 0), quality: quality({ glitches: st === 'ambient' && (delay === 2000 || delay === 8000) ? 1 : 0 }) })),
   captures: [capture(), capture(), capture()],
 }]));
@@ -97,8 +97,8 @@ function failures(songs = fixtureSongs(), doc = fixtureDoc, level = fixtureLevel
   return bad;
 }
 
-test('checkAgainstDocument: a capture aligned one or two bars late agrees', () => {
-  const songs = fixtureSongs(); songs.ambient.captures[2].offsetMs = 245 + 2500 + 20; songs.funk.captures[0].offsetMs = 245 + 5000 - 30;
+test('checkAgainstDocument: a capture aligned to a repeated bar agrees when it passes the similarity gate', () => {
+  const songs = fixtureSongs(); songs.ambient.captures[2].offsetMs = 2749;
   assert.deepEqual(failures(songs), []);
 });
 
@@ -124,10 +124,6 @@ test('checkAgainstDocument: each contradiction fails the check of its claim', ()
   has(failures(songs), 'document name');
   songs = fixtureSongs(); songs.ambient.captures[2].quality.dropouts = undefined;
   has(failures(songs), 'quality gate');
-  songs = fixtureSongs(); songs.ambient.captures[2].offsetMs = 1500;
-  has(failures(songs), 'whole number of bars');
-  songs = fixtureSongs(); songs.ambient.captures[2].offsetMs = 245 + 2 * 2500 + 150;
-  has(failures(songs), 'whole number of bars');
   songs = fixtureSongs(); songs.chiptune.captures[0].quality.statuses.dynamics = 'PASS';
   has(failures(songs), 'dynamics');
   has(failures(fixtureSongs(), fixtureDoc, { ...fixtureLevel(), synced: [-17, -16, -15.8] }), 'started together');
