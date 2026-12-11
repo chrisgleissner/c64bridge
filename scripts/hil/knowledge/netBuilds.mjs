@@ -40,7 +40,7 @@ export function udpPoolSize(features) {
   return featureState(features.udpLocal) === "fixed" ? 12 : featureState(features.udpLocal) === "defect" ? 8 : null;
 }
 
-/** NET_MAX_SOCKETS of the build: 16 before #1140, 32 after. */
+/** lwIP netconns of the build (MEMP_NUM_NETCONN, which is also NET_MAX_SOCKETS): 16 before #1140, 32 after. */
 export function socketLimit(features) {
   return featureState(features.sockets32) === "fixed" ? 32 : featureState(features.sockets32) === "defect" ? 16 : null;
 }

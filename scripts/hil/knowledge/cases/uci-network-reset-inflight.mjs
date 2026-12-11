@@ -6,7 +6,7 @@
 import net from "node:net";
 import { execFileSync } from "node:child_process";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
-import { ascii, uciProgram } from "../uci-asm.mjs";
+import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
 import { buildFeatures, featureState } from "../netBuilds.mjs";
 
 /** The network target's own task, and with it the abort of a pending command by a reset, exists from this commit on. */
@@ -60,10 +60,11 @@ export default {
       const t0 = Date.now();
       await ctx.runPrg(uciProgram(cmds, { stub: BASIC_STUB }));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 500, timeoutMs: 90000, intervalMs: 500 });
+      const slot = parseSlot(await ctx.readmem(0xc000, 128));
       const served = connectedAt === null ? null : connectedAt - t0;
       const alive = (await ctx.rest("GET", "/v1/info", { timeoutMs: 5000 })).status === 200;
       const task = featureState(features.networkTask);
-      ctx.observe("inflight", { servedMs: served, restAlive: alive, networkTask: task, hash: ctx.info?.git_commit_hash });
+      ctx.observe("inflight", { slot: { status: slot.status, resp: slot.respHex, timeout: slot.timeout, cycles: slot.cycles, df1c: [slot.before, slot.afterPush, slot.afterBusy, slot.end] }, servedMs: served, restAlive: alive, networkTask: task, hash: ctx.info?.git_commit_hash });
       ctx.check("after a reset that aborted a pending OPEN_TCP the next network command is served (the device does not hang) and REST answers", served !== null && alive, JSON.stringify({ servedMs: served, alive, task }), "NET-025");
     } finally {
       for (const s of sockets) s.destroy();

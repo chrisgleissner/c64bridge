@@ -141,7 +141,7 @@ function localAddressFor(host) {
 const listen = (server, host) => new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, host, resolve); });
 
 export default {
-  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-144", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
+  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-157b", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-144", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI network target: commands and statuses, READ sizes and blocks, empty reads, frames per blocking READ, blocking OPEN_TCP, socket and UDP limits, sockets closed at reset",
   timeoutMs: 600000,
@@ -386,7 +386,7 @@ ${UCI_ABORT_DONE("pj")}`;
         const failed = parseSlot(await ctx.readmem(0x4000 + opened * 128, 128));
         await ctx.sleep(500);
         ctx.observe("socketLimit", { opened, firstFailure: failed.status, hostConnections: conns.length, closeFailures: badClose, limit });
-        ctx.check(`${limit ?? "(build unknown)"} TCP sockets can be open at once and the next open fails`, limit !== null && done && opened === limit && !failed.status.startsWith("00") && conns.length === opened && badClose === 0 && conns.every((c) => c.closed), JSON.stringify({ done, opened, failed: failed.status, hostConnections: conns.length, badClose, limit }), "UCI-157");
+        ctx.check(`fewer than ${limit ?? "(build unknown)"} TCP sockets can be open at once (the lwIP netconns, shared with the listeners of the services), the open after the last one answers 85,ERROR OPENING SOCKET, the host sees every opened connection and the program closes them all`, limit !== null && done && opened >= 1 && opened < limit && failed.status === "85,ERROR OPENING SOCKET" && conns.length === opened && badClose === 0 && conns.every((c) => c.closed), JSON.stringify({ done, opened, failed: failed.status, hostConnections: conns.length, badClose, limit }), "UCI-157b");
       } finally { for (const s of sockets) s.destroy(); server.close(); }
     }
     ctx.check("device answers after the socket limit test", await alive(), "no /v1/info");
