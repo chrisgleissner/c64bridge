@@ -155,7 +155,7 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 When one write covers a complete 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
 On USB, `UsbScsi::write` calls `exec_command`, which reaches `UsbBase::bulk_out`; that gives the pointer to a DMA engine that reads SDRAM, not the command interface RAM, so the sector is written from other memory. <!-- A:UCI-105 -->
 Parts of a write inside a sector are copied by the CPU first and are correct. <!-- A:UCI-106 -->
-The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15a, build ea0ec543), file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (same method) covers 508, 512 and 891 data bytes only: 508 correct; 512 and 891 with bytes 0-511 wrong and the rest correct (wrong-byte count not given). The table gives the U64 figures; a wrong byte differs from the data sent, and 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
+The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15a, build ea0ec543), file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (same method) covers 508, 512 and 891 data bytes only: 508 correct; 512 and 891 with bytes 0-511 wrong and the rest correct. The table gives the U64 figures; a wrong byte differs from the data sent, and 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
 
 | Writes | Wrong bytes | Where |
 |---|---|---|

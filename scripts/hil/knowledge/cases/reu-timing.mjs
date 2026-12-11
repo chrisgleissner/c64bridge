@@ -7,12 +7,15 @@ import { CAL_CYCLES, costs, decodeTiming, LEN_BYTES, timingProgram } from "../re
 
 const CAT = "C64 and Cartridge Settings";
 const TURBO = "U64 Specific Settings";
+const CAL_EDGE = 8;
 const HELD = { 1: 16, 2: 8, 3: 5 }; // PAL raster lines for 1,000 bytes at 1, 2 and 3 MHz (data/gamedev/genres.md)
 
 /**
- * Judge one speed's run. Tolerances come from the measurement: CIA 2 timer A is read as whole PHI2 ticks, so a tick count has an
- * error of at most 1 tick and the difference of two counts at most 2; the CPU speed comes from a 1,281-cycle loop (an error of
- * 1 tick in about 1,281 / mhz ticks); a cost per byte is judged within 5 %, which covers both (at most 1 % at 3 MHz).
+ * Judge one speed's run. The tolerances come from the measurement. CIA 2 timer A is read as whole PHI2 ticks, so a tick count has an
+ * error of at most 1 tick and the difference of two counts at most 2. The CPU speed comes from a loop of 1,281 CPU cycles; the timer
+ * also counts the `sta $dd0e` that starts it and the `lda $dd05` that reads it (4 cycles each, CAL_EDGE = 8 in all), so the loop
+ * takes between 1,281 and 1,289 cycles of timer time. A cost per byte is judged within 5 %, which covers the 2-tick error over
+ * 1,000 bytes (at most 0.6 % at 3 MHz) and the speed error (at most 0.7 %).
  */
 export function judgeRun(t, c, target, mhz) {
   const vice = target === "vice";
@@ -20,7 +23,7 @@ export function judgeRun(t, c, target, mhz) {
   const add = (key, ok, detail, ids) => out.push({ key, ok: Boolean(ok), detail, ids });
   const f2 = (n) => Math.round(n * 1000) / 1000;
   const label = `${mhz} MHz`;
-  add(`CPU speed measured at ${label}: ${f2(t.speed)} CPU cycles per PHI2 tick`, Math.abs(t.calTicks - CAL_CYCLES / mhz) <= 2, `${f2(t.speed)} cycles per tick (${t.calTicks} ticks for ${CAL_CYCLES} cycles)`);
+  add(`CPU speed measured at ${label}: ${f2(t.speed)} CPU cycles per PHI2 tick`, t.calTicks >= CAL_CYCLES / mhz - 1 && t.calTicks <= (CAL_CYCLES + CAL_EDGE) / mhz + 1, `${f2(t.speed)} cycles per tick (${t.calTicks} ticks for ${CAL_CYCLES} cycles)`);
   for (const r of t.rows.filter((x) => !x.screen)) {
     // The next instructions after the write to $DF01 read the status and the timer: both see the finished transfer.
     add(`${label}: ${r.name} of ${r.n} bytes: the CPU waits for the whole transfer, which takes at least ${r.n} CPU cycles, and END OF BLOCK is set when the next instruction reads $DF00`, r.ticks >= r.n / t.speed - 1 && (r.status & 0x40) !== 0 && (r.status & 0x20) === 0, `${r.ticks} ticks, status $${r.status.toString(16)}`, ["REU-002", "REU-060"]);

@@ -153,6 +153,16 @@ test("reu-timing: a wrong cost, a wrong speed, a status without END OF BLOCK or 
   assert.ok(ids(timingFailed(timingMem({ speed: 3, cost: { stash: 1, fetch: 1.5, verify: 1, swap: 2 } }), "u64", 3)).includes("REU-060"), "fetch rate of 2 bytes per tick at 3 MHz");
 });
 
+test("reu-timing: the speed check accepts the 8 cycles of timer start and read and nothing beyond", opts, () => {
+  const withCal = (ticks) => { const m = timingMem({}); const v = (0xffff - ticks) & 0xffff; m[CAL - SLOT] = v >> 8; m[CAL - SLOT + 1] = v & 255; return m; };
+  const speedFails = (ticks) => timingFailed(withCal(ticks), "vice", 1).filter((c) => /CPU speed/.test(c.key)).length;
+  assert.equal(speedFails(1286), 0, "the value read on VICE");
+  assert.equal(speedFails(1280), 0);
+  assert.equal(speedFails(1290), 0);
+  assert.equal(speedFails(1279), 1);
+  assert.equal(speedFails(1291), 1);
+});
+
 test("reu-timing: the calibration constant is the cycle count of its loop and the program assembles", opts, async () => {
   // ldx #0 (2), 255 x (dex 2 + bne taken 3), dex 2 + bne not taken 2
   assert.equal(CAL_CYCLES, 2 + 255 * 5 + 4);
