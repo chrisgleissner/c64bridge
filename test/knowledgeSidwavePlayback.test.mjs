@@ -139,7 +139,7 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   const has = (bad, text) => assert.ok(bad.some((b) => b.includes(text)), `expected a failure about "${text}" in ${JSON.stringify(bad)}`);
   let runs = fixtureRuns(); runs.sid.rate = { low: 100.5, high: 101, seconds: 8 };
   has(playbackFailures(runs), 'contains the frame rate');
-  runs = fixtureRuns(); runs.midi.rate.seconds = 3;
+  runs = fixtureRuns(); runs.midi.rate = { low: 45, high: 55, seconds: 8 };
   has(playbackFailures(runs), 'contains the frame rate');
   has(playbackFailures(fixtureRuns(), playbackDoc.replace('in 7 scenarios', 'in 8 scenarios')), 'number of scenarios');
   has(playbackFailures(fixtureRuns(), playbackDoc.replace('50.12', '50.00')), 'PAL frame rate');

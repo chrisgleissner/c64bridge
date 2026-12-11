@@ -179,13 +179,13 @@ export function checkAgainstDocument(ctx, doc, runs) {
   const active = (r) => voice3Ok(r.voice3);
 
   // SWV-130: the call rate of two snapshots at least 5 s apart lies in the interval that the request times allow. The interval is
-  // exact (see rateInterval), so it contains the frame rate unless the player runs at another rate; its width is not checked. The
+  // exact (see rateInterval), so it contains the frame rate unless the player runs at another rate. Its width must be below 10 % of the rate, which excludes the NTSC rate (19 % higher) and a half or double rate; the span between the two snapshots depends on the request times and is not checked. The
   // Pulse Guard scenario is left out: its title song changes few bytes, so its call counts are not identified (see SWV-137).
   const r130 = readRow(rowOf(doc, 'SWV-130'), { rate: /\(PAL ([\d.]+) per second/, count: /in (\d+) scenarios/ });
   ctx.check('the document gives the PAL frame rate and the number of scenarios', Math.abs(Number(r130.rate?.[0]) - PAL_HZ) < 0.005 && Number(r130.count?.[0]) === names.length, `document ${JSON.stringify(r130)}, ${PAL_HZ}, ${names.length}`, 'SWV-130');
   ctx.check('call rate interval contains the frame rate in every scenario', names.every((n) => {
     const r = runs[n];
-    return r.rate && r.rate.seconds >= 5 && r.rate.low <= r.hz && r.hz <= r.rate.high;
+    return r.rate && r.rate.high - r.rate.low < 0.1 * r.hz && r.rate.low <= r.hz && r.hz <= r.rate.high;
   }), names.map((n) => `${n} ${runs[n].rate ? `${runs[n].rate.low.toFixed(2)}..${runs[n].rate.high.toFixed(2)} of ${runs[n].hz.toFixed(2)} over ${runs[n].rate.seconds} s` : 'none'}`).join('; '), 'SWV-130');
 
   // SWV-132: PRG players. All snapshots equal the emulation; the interrupt vector points to the handler; voice 3 as the score says.
