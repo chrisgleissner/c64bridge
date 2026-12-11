@@ -136,7 +136,7 @@ None of these steps was measured on the Ultimate 64 Elite II.
 | `$DF00-$DF0A` | REU (c64://ultimate/reu). With the extended registers off, reads of `$DF0B-$DF17` return `$FF`. The extended REU registers `$DF0C-$DF0F` are a build option: every public U2, U2+ and U2+L top level builds the REU without them; on the measured U64 (core 1.50) reads return `$FF` and writes are ignored. U64 Elite II and C64U top levels are not public. | <!-- A:ULT-067 -->
 | `$DF1B-$DF1F` | UCI (`$DF1C-$DF1F`; `$DF1B` = IEC device number); at `$DE1B-$DE1F` under an EasyFlash `.crt`; c64://ultimate/uci | <!-- A:UCI-001 A:UCI-002 -->
 | `$DF20-$DFFF` | Ultimate Audio sampler, when `Map Ultimate Audio $DF20-DFFF` = `Enabled` (default `Disabled`) | <!-- A:SMP-002 -->
-| `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`; C64U 1.2.1: `DE00/NMI`) | <!-- A:ULT-068 -->
+| `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`) | <!-- A:ULT-068 -->
 | `$DE00-$DFE0` | optional SID placements | <!-- A:MSID-003 -->
 
 A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
