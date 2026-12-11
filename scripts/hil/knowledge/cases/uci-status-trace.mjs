@@ -63,7 +63,17 @@ e${t}:
 
 /** Program: histograms at $C800 (sta, all reads), $C900 (sta, first data read), $CA00 (inc, all), $CB00 (inc, first data). */
 export function program() {
-  const body = `${style("s", " lda #1\n sta $df1c", "$c800", "$c900")}${style("i", " inc $df1c", "$ca00", "$cb00")}`;
+  // The histograms start at zero: RAM keeps the text of earlier programs, which the first version counted as readings.
+  const clear = ` ldx #0
+ lda #0
+clr: sta $c800,x
+ sta $c900,x
+ sta $ca00,x
+ sta $cb00,x
+ inx
+ bne clr
+`;
+  const body = `${clear}${style("s", " lda #1\n sta $df1c", "$c800", "$c900")}${style("i", " inc $df1c", "$ca00", "$cb00")}`;
   return labProgram({ body, data: `${DRAIN_ROUTINE}` });
 }
 
