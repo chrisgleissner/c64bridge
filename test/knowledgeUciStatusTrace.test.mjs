@@ -29,3 +29,12 @@ test("a trace that never reaches a data state is reported", { skip: skipOnBun },
   assert.equal(r.sta.reached, false);
   assert.deepEqual(outside({ 0x00: 1, 0x7f: 2 }), [0x7f]);
 });
+
+test("traceOk fails on a value outside the public order, a torn read or an unreached push", { skip: skipOnBun }, async () => {
+  const { traceOk } = await import("../scripts/hil/knowledge/cases/uci-status-trace.mjs");
+  const good = { reached: true, torn: [], outside: [] };
+  assert.equal(traceOk(good), true);
+  assert.equal(traceOk({ ...good, outside: ["$44"] }), false);
+  assert.equal(traceOk({ ...good, torn: ["$61"] }), false);
+  assert.equal(traceOk({ ...good, reached: false }), false);
+});

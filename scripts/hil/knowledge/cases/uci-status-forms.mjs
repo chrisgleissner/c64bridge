@@ -35,6 +35,17 @@ export function problems(slots, list) {
   return out;
 }
 
+/** Checks from the slots and the mismatches `bad` of `problems`. */
+export function statusChecks(slots, bad) {
+  const ok = (...l) => l.every((k) => !bad[k]);
+  return [
+    ["a DOS file system failure answers bare text (first character not a digit)", ok("dos.create.nodir"), JSON.stringify(bad["dos.create.nodir"] ?? slots["dos.create.nodir"].status), "UCI-071"],
+    ["code 82 means FILE NOT FOUND on DOS and PARAMETER(S) OUT OF RANGE on Network", ok("dos.stat.missing", "net.read.range"), JSON.stringify([slots["dos.stat.missing"].status, slots["net.read.range"].status]), "UCI-072"]  /* the two expected texts differ, so no separate inequality is needed */,
+    ["Network: 02,NO DATA with nothing waiting, 82 for a READ_SOCKET above 1472 bytes, 84 for an unresolved host, 11,ERROR ON CONNECT for a closed port, 01 when the server closed the connection", ok("net.read.empty", "net.read.range", "net.nohost", "net.refused", "net.read.closed", "net.open", "net.open.closing"), JSON.stringify(bad), "UCI-075"],
+    ["DOS instance 2 keeps its own current directory when instance 1 changes to the root", ok("dos2.cd", "dos1.cd", "dos1.path", "dos2.path"), JSON.stringify(bad), "UCI-077"],
+  ];
+}
+
 export default {
   assertions: ["A:UCI-071", "A:UCI-072", "A:UCI-075", "A:UCI-077"],
   targets: ["u64", "c64u", "u2"],
@@ -50,11 +61,7 @@ export default {
       const slots = await runGroup(ctx, list);
       const bad = problems(slots, list);
       ctx.observe("slots", Object.fromEntries(list.map((x) => [x.label, { status: slots[x.label].status, resp: slots[x.label].resp.slice(0, 20) }])));
-      const ok = (...l) => l.every((k) => !bad[k]);
-      ctx.check("a DOS file system failure answers bare text (first character not a digit)", ok("dos.create.nodir"), JSON.stringify(bad["dos.create.nodir"] ?? slots["dos.create.nodir"].status), "UCI-071");
-      ctx.check("code 82 means FILE NOT FOUND on DOS and PARAMETER(S) OUT OF RANGE on Network", ok("dos.stat.missing", "net.read.range") && slots["dos.stat.missing"].status !== slots["net.read.range"].status, JSON.stringify([slots["dos.stat.missing"].status, slots["net.read.range"].status]), "UCI-072");
-      ctx.check("Network: 02,NO DATA with nothing waiting, 82 for a READ_SOCKET above 1472 bytes, 84 for an unresolved host, 11,ERROR ON CONNECT for a closed port, 01 when the server closed the connection", ok("net.read.empty", "net.read.range", "net.nohost", "net.refused", "net.read.closed", "net.open", "net.open.closing"), JSON.stringify(bad), "UCI-075");
-      ctx.check("DOS instance 2 keeps its own current directory when instance 1 changes to the root", ok("dos2.cd", "dos1.cd", "dos1.path", "dos2.path"), JSON.stringify(bad), "UCI-077");
+      for (const [k, v, d, id] of statusChecks(slots, bad)) ctx.check(k, v, d, id);
     } finally {
       await a.close();
       await b.close();

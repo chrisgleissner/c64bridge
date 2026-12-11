@@ -96,6 +96,14 @@ test("evaluateSlow requires seconds of busy, an advancing jiffy clock, ERROR on 
 test("program C waits for CMD_BUSY to clear before it samples the data-last status that evaluateRegisters checks", { skip: skipOnBun }, async () => {
   const { WAIT_BUSY_CLEAR } = await import("../scripts/hil/knowledge/uci-lab.mjs");
   const without = (await assemble(programC())).prg.length;
-  assert.ok(programC().includes(WAIT_BUSY_CLEAR("c1b")));
+  assert.ok(programC().includes(WAIT_BUSY_CLEAR("c1b", "$c817")));
   assert.ok(without > 0);
+});
+
+test("the wait in data-last must end before its bound; the count is read from $C817/$C818", { skip: skipOnBun }, async () => {
+  const { busyPolls } = await import("../scripts/hil/knowledge/cases/uci-register-exchange.mjs");
+  const m = new Uint8Array(0x200); m[0x17] = 0x2c; m[0x18] = 1;
+  assert.equal(busyPolls(m), 300);
+  m[0x17] = 0xff; m[0x18] = 0xff;
+  assert.equal(busyPolls(m), 0xffff);
 });

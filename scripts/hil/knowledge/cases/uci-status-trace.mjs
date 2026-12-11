@@ -103,6 +103,9 @@ export function evaluate(t) {
   return out;
 }
 
+/** One style passes when every push reached data, no first-data read was torn and every value seen lies in the public order. */
+export const traceOk = (r) => r.reached && r.torn.length === 0 && r.outside.length === 0;
+
 export default {
   assertions: ["A:UCI-018", "A:UCI-039"],
   targets: ["u64", "c64u", "u2"],
@@ -114,7 +117,7 @@ export default {
     const r = evaluate(readTrace(mem));
     ctx.observe("trace", r);
     for (const s of ["sta", "inc"]) {
-      ctx.check(`${s}: all ${REPEAT} pushes reach a data state and the first data read shows CMD_BUSY clear`, r[s].reached && r[s].torn.length === 0, JSON.stringify(r[s]), s === "sta" ? "UCI-018" : "UCI-039");
+      ctx.check(`${s}: all ${REPEAT} pushes reach a data state, the first data read shows CMD_BUSY clear, and no value outside the public order occurs`, traceOk(r[s]), JSON.stringify(r[s]), s === "sta" ? "UCI-018" : "UCI-039");
     }
   },
 };

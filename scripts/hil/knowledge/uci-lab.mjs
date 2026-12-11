@@ -39,18 +39,23 @@ ${tag}: lda $df1c
 ${tag}d:`;
 
 /**
- * Wait (bounded by 65536 polls) until CMD_BUSY (bit 0 of $DF1C) is clear. The firmware accepts the command (clears
- * CMD_BUSY) before it copies the reply (at most 895 + 255 bytes) and validates it (CommandInterface::reply_to_command,
- * copy_result), so a reader that sees a data STATE can still see CMD_BUSY for the duration of that copy. The copy
- * takes well below 1 ms on the Nios; one poll takes at least 12 cycles, about 12 microseconds, so the bound is at
- * least 0.78 s. When the bound is reached the loop falls through and the following read shows the value.
+ * Wait (bounded by 65536 polls) until CMD_BUSY (bit 0 of $DF1C) is clear, and count the polls that saw it set in the
+ * 16-bit counter at `countAt` (the caller clears it first). The public firmware accepts the command (clears CMD_BUSY)
+ * before it copies the reply (at most 895 + 255 bytes) and validates it (CommandInterface::reply_to_command,
+ * copy_result), so a data STATE should never show CMD_BUSY; once a C64U read it (status $61). The bound is a limit,
+ * not an estimate of the copy time: one poll takes at least 12 cycles (about 12 microseconds), so the bound is at
+ * least 0.78 s, far above any copy of 1150 bytes. When it is reached the following read still shows the busy bit, and
+ * the caller's check fails. The count is recorded so that a busy read is visible in the ledger, not hidden.
  */
-export const WAIT_BUSY_CLEAR = (tag) => ` ldx #0
+export const WAIT_BUSY_CLEAR = (tag, countAt) => ` ldx #0
  ldy #0
 ${tag}: lda $df1c
  and #$01
  beq ${tag}d
- dex
+${countAt ? ` inc ${countAt}
+ bne ${tag}c
+ inc ${countAt}+1
+${tag}c:` : ""} dex
  bne ${tag}
  dey
  bne ${tag}

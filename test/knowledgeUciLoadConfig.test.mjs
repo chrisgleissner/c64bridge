@@ -32,3 +32,20 @@ test("judge reports a timeout even when status and readback match", { skip: skip
   const def = scenarios({})[0];
   assert.deepEqual(judge(def, { status: "00,OK", resp: "", respCount: 0, timeout: true }, { "SoftIEC Drive Settings/Soft Drive Bus ID": 12 }), ["timeout"]);
 });
+
+test("on the closed C64U build no over-long line, long item name or unterminated file name is sent; the ramp stops at 128 characters", { skip: skipOnBun }, () => {
+  const closed = scenarios({ closed: true }), open = scenarios({});
+  assert.equal(closed.some((x) => x.risky), false);
+  assert.deepEqual(closed.filter((x) => x.ramp).map((x) => x.id), ["ramp100", "ramp127", "ramp128"]);
+  for (const x of closed.filter((y) => y.ramp)) assert.ok(Math.max(...x.text.split("\n").map((l) => l.length)) <= 128);
+  assert.ok(Math.max(...closed.flatMap((x) => x.text?.split("\n").map((l) => l.length) ?? [0])) <= 128);
+  for (const id of ["len319", "len320", "name39", "name40", "unterminated"]) assert.ok(open.some((x) => x.id === id), id);
+});
+
+test("judge accepts a log of any non-zero length up to 508 bytes", { skip: skipOnBun }, () => {
+  const log = scenarios({}).find((x) => x.id === "log");
+  const slot = (n) => ({ status: log.status, respCount: n, resp: "Line 40: x", timeout: false });
+  assert.deepEqual(judge(log, slot(354), {}), []);
+  assert.equal(judge(log, slot(509), {}).length, 1);
+  assert.equal(judge(log, slot(0), {}).length, 1);
+});

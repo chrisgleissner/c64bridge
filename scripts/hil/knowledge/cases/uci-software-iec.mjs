@@ -142,7 +142,7 @@ export default {
       const control = await ctx.readmem(0xc930, 16);
       const dmaIo = await ctx.readmem(0xd000, 16), dmaRom = await ctx.readmem(0xe000, 16);
       const want = Buffer.from(PAYLOAD.slice(0, 16));
-      ctx.observe("groupB", { problems: pb, cpuSeenIo: seen.subarray(0, 16).toString("hex"), cpuSeenRom: seen.subarray(16, 32).toString("hex"), dmaIo: dmaIo.toString("hex"), dmaRom: dmaRom.toString("hex") });
+      ctx.observe("groupB", { problems: pb, controlBytes: control.toString("hex"), controlWant: Buffer.from(CONTROL).toString("hex"), cpuSeenIo: seen.subarray(0, 16).toString("hex"), cpuSeenRom: seen.subarray(16, 32).toString("hex"), dmaIo: dmaIo.toString("hex"), dmaRom: dmaRom.toString("hex") });
       const verdicts = groupBVerdicts(pb, seen, control, want);
       ctx.check("positive control: the CPU reads back at $D010 with $01=$34 the pattern it wrote (RAM under I/O is visible to the CPU view used here)", verdicts.control, control.toString("hex"), "UCI-211");
       // The CPU view of the RAM under I/O ($01 = $34) did not show the file at $D000 although DMA did: only the RAM under KERNAL is confirmed.

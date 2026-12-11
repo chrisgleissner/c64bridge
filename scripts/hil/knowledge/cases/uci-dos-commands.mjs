@@ -135,8 +135,8 @@ export function evaluate(r, homeConfig = "") {
   c.push(["ECHO returns the command bytes", ok(["echo"], p1), d(p1, "echo"), "UCI-102"]);
   const homeSame = r.g3.home.slot.resp === r.g3["home.path"].slot.resp;
   const unchanged = r.g3["path.before"].slot.resp.replace(/\/$/, "") === r.g3["home.path"].slot.resp.replace(/\/$/, "");
-  // With an empty Home Directory the directory stays where it was (observed); a set home path is not testable by a C64 program.
-  c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH answers the path that GET_PATH then returns (with an empty Home Directory the directory is unchanged)", ok(["ui_path", "cd.away", "path.before", "home", "home.path"], p3) && homeSame && (!homeConfigEmpty || unchanged), JSON.stringify([p3.ui_path, p3.home, r.g3["path.before"].slot.resp, r.g3.home.slot.resp, r.g3["home.path"].slot.resp, { homeConfig }]), "UCI-094"]);
+  // With an empty Home Directory the directory stays where it was (observed). A set Home Directory could be tested through REST configSet; this case does not do it, so "17 enters the home path" is not claimed.
+  c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH answers the path that GET_PATH then returns (whether a set Home Directory is entered is not measured; with an empty one the directory is unchanged)", ok(["ui_path", "cd.away", "path.before", "home", "home.path"], p3) && homeSame && (!homeConfigEmpty || unchanged), JSON.stringify([p3.ui_path, p3.home, r.g3["path.before"].slot.resp, r.g3.home.slot.resp, r.g3["home.path"].slot.resp, { homeConfig }]), "UCI-094"]);
   c.push(["GET_TIME answers 19 bytes yyyy/mm/dd hh:mm:ss, with format 1 23 bytes with a weekday prefix", ok(["time", "time.weekday", "time.bad"], p3) && /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3.time.slot.resp) && weekdayPrefixOk(r.g3["time.weekday"].slot.resp), JSON.stringify([r.g3.time.slot.resp, r.g3["time.weekday"].slot.resp]), "UCI-099"]);
   c.push(["SET_TIME with a message of the wrong length answers status 21 and the length as two digits", ok(["settime.short"], p3), d(p3, "settime.short"), "UCI-100"]);
   c.push(["DOS status codes: 01 empty directory, 82 file not found, 83 no such directory, 84 no file to close, 85 no file open, 89 not a disk image, 90 drive not present, 99 not implemented", ok(["open_dir.empty", "stat.missing", "cd.missing", "close.none", "read.nofile", "seek.nofile", "info.nofile"], p1) && ok(["mount.text", "mount.noid", "ui_path"], p3), JSON.stringify([p1, p3]), "UCI-074"]);
@@ -171,7 +171,7 @@ export default {
       ctx.check("cleanup", mine.length === 0, `left: ${mine.join(", ")}`);
     }
     ctx.observe("problems", { g1: problems(r.g1), g2: problems(r.g2), g3: problems(r.g3) });
-    ctx.observe("records", { stat: infoRecord(r.g1.stat.slot.resp), home: r.g3.home.slot.resp, time: r.g3.time.slot.resp, weekday: r.g3["time.weekday"].slot.resp });
+    ctx.observe("records", { stat: infoRecord(r.g1.stat.slot.resp), home: r.g3.home.slot.resp, time: r.g3.time.slot.resp, weekday: r.g3["time.weekday"].slot.resp, copyToFile: r.g2["copy.nonfolder"].slot.status });
     const homeConfig = await ctx.configGet("User Interface Settings", "Home Directory").catch(() => "");
     ctx.observe("homeDirectoryConfig", homeConfig);
     for (const [k, ok, detail, ids] of evaluate(r, homeConfig)) ctx.check(k, ok, detail, ids);

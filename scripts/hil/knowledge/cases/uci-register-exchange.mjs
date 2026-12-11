@@ -196,7 +196,7 @@ ${at !== undefined ? ` lda $df1c\n sta ${A8(at)}\n` : ""}${WAIT_NOT_BUSY(tag)}`;
  sta $df1d
  sta $df1d
 ${push("c1", 3)}
-${WAIT_BUSY_CLEAR("c1b")}
+${WAIT_BUSY_CLEAR("c1b", A8(0x17))}
  lda $df1c
  sta ${A8(4)}
  ldy #0
@@ -326,11 +326,15 @@ ${UCI_ABORT_DONE("ch")}`;
   return labProgram({ body, data });
 }
 
+/** Polls of the wait after the busy wait that still saw CMD_BUSY set (16 bit at index $17). */
+export const busyPolls = (m) => m[0x17] | (m[0x18] << 8);
+
 export function evaluateRegisters(m) {
   const c = [];
   const s = (i) => m[i];
   c.push(["in idle STATE is 0 and neither DATA_AV nor STAT_AV is set; $DF1E and $DF1F read $00 without data", (s(0) & 0xf0) === 0 && s(1) === 0 && s(2) === 0, `${hex(s(0))} ${hex(s(1))} ${hex(s(2))}`, ["UCI-018", "UCI-036"]]);
   c.push(["right after PUSH_CMD the status reads STATE busy with CMD_BUSY set", (s(3) & 0x31) === 0x11, hex(s(3)), ["UCI-018", "UCI-033"]]);
+  c.push(["the wait for CMD_BUSY to clear in data-last ended before its bound of 65536 polls", busyPolls(m) < 0xffff, `${busyPolls(m)} polls saw CMD_BUSY set`, ["UCI-018", "UCI-033"]]);
   c.push(["in data-last STATE is $20, DATA_AV (bit 7) and STAT_AV (bit 6) are set and CMD_BUSY is clear", (s(4) & 0xf1) === 0xe0, hex(s(4)), ["UCI-033", "UCI-036"]]);
   const resp = Buffer.from(m.subarray(0x100, 0x100 + s(5))).toString("latin1"), stat = Buffer.from(m.subarray(0x180, 0x180 + s(7))).toString("latin1");
   c.push(["$DF1E returns the 20 response bytes while DATA_AV is set, then DATA_AV clears and STAT_AV stays set", resp === "ULTIMATE-II DOS V1.2" && (s(6) & 0xc0) === 0x40, JSON.stringify({ resp, status: hex(s(6)) }), ["UCI-020", "UCI-036"]]);
@@ -506,6 +510,7 @@ export default {
       add(evaluateIrq(irq));
       const regs = await runLab(ctx, programC(), { artifact: "registers.bin" });
       ctx.observe("registers", [...regs.subarray(0, 0x16)].map((b) => hex(b)));
+      ctx.observe("busyPollsInDataLast", busyPolls(regs));
       add(evaluateRegisters(regs));
       // First poll after 85 s: the program sends four OPEN_TCP to 192.0.2.1, each ending at the lwIP connect timeout
         // (18.0 to 18.3 s measured, UCI-155 on the U64, three runs), so at most 4 x 18.3 s = 73.2 s, plus the 50-frame start

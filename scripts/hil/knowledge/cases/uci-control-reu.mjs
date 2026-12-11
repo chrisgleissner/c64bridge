@@ -40,6 +40,18 @@ export function judgeLoad(slot, want) {
   return bad;
 }
 
+const cnt = (slot) => (slot.respCount >= 4 ? count(slot.resp) : null);
+/** Offset past REU Size: LOAD_REU moves 0 bytes with 00,OK; SAVE_REU answers count -3 and 86. */
+export const pastOk = (load, save) => judgeLoad(load, { status: "00,OK", count: 0 }).length === 0 && save.status.startsWith("86") && cnt(save) === -3;
+/** A missing preload image: status 85, count -1. */
+export const missingOk = (load) => load.status.startsWith("85") && cnt(load) === -1;
+/** REU disabled: status 84, count -2. */
+export const disabledOk = (load) => load.status.startsWith("84") && cnt(load) === -2;
+/** A LOAD_REU command shorter than 5 bytes: status 81. */
+export const shortOk = (status) => status.startsWith("81");
+/** U64_SAVEMEM: 00,OK, a 65536-byte file whose bytes $801.. equal the running program's, and 87,DISK ERR for a path that cannot be written. */
+export const savememOk = (save, bad, file, prog) => save.status === "00,OK" && file?.length === 65536 && Buffer.from(file).subarray(0x801, 0x80b).equals(prog) && bad.status.startsWith("87,DISK ERR");
+
 export default {
   assertions: ["A:UCI-168", "A:UCI-169", "A:UCI-076"],
   targets: ["u64", "c64u", "u2"],
@@ -64,29 +76,29 @@ export default {
       await ctx.configSet(CAT, "REU Preload Offset", "1 MB");
       const l3 = await runGroup(ctx, [{ label: "load", bytes: [4, 8, 0, 0, 0] }, { label: "save", bytes: [4, 9, 0, 0, 0] }]);
       out.past = { load: [l3.load.status, count(l3.load.resp)], save: [l3.save.status, count(l3.save.resp)] };
-      ctx.check("an offset past REU Size: LOAD_REU moves 0 bytes with status 00,OK; SAVE_REU answers count -3 and status 86", judgeLoad(l3.load, { status: "00,OK", count: 0 }).length === 0 && l3.save.status.startsWith("86") && count(l3.save.resp) === -3, JSON.stringify(out.past), ["UCI-168", "UCI-076"]);
+      ctx.check("an offset past REU Size: LOAD_REU moves 0 bytes with status 00,OK; SAVE_REU answers count -3 and status 86", pastOk(l3.load, l3.save), JSON.stringify(out.past), ["UCI-168", "UCI-076"]);
       await ctx.configSet(CAT, "REU Preload Offset", "0 KB");
       await ctx.configSet(CAT, "REU Preload Image", "/Temp/kcmissing.bin");
       const l4 = await runGroup(ctx, [{ label: "load", bytes: [4, 8, 0, 0, 0] }]);
       out.missing = [l4.load.status, l4.load.respCount >= 4 ? count(l4.load.resp) : null];
-      ctx.check("a missing preload image answers status 85 with count -1", l4.load.status.startsWith("85") && out.missing[1] === -1, JSON.stringify(out.missing), ["UCI-168", "UCI-076"]);
+      ctx.check("a missing preload image answers status 85 with count -1", missingOk(l4.load), JSON.stringify(out.missing), ["UCI-168", "UCI-076"]);
       await ctx.configSet(CAT, "REU Preload Image", IMAGE);
       await ctx.configSet(CAT, "RAM Expansion Unit", "Disabled");
       const l5 = await runGroup(ctx, [{ label: "load", bytes: [4, 8, 0, 0, 0] }]);
       out.disabled = [l5.load.status, l5.load.respCount >= 4 ? count(l5.load.resp) : null];
-      ctx.check("with the REU disabled LOAD_REU answers status 84 with count -2", l5.load.status.startsWith("84") && out.disabled[1] === -2, JSON.stringify(out.disabled), ["UCI-168", "UCI-076"]);
+      ctx.check("with the REU disabled LOAD_REU answers status 84 with count -2", disabledOk(l5.load), JSON.stringify(out.disabled), ["UCI-168", "UCI-076"]);
       await ctx.configSet(CAT, "RAM Expansion Unit", "Enabled");
       if (ctx.target !== "c64u") {
         const short = await runGroup(ctx, [{ label: "short", bytes: [4, 8, 0] }]);
         out.short = short.short.status;
-        ctx.check("a LOAD_REU command shorter than 5 bytes answers 81", short.short.status.startsWith("81"), short.short.status, "UCI-168");
+        ctx.check("a LOAD_REU command shorter than 5 bytes answers 81", shortOk(short.short.status), short.short.status, "UCI-168");
       }
       if (ctx.target !== "u2") {
         const sv = await runGroup(ctx, [{ label: "save", bytes: [4, 0x0f, ...nm(MEM)] }, { label: "bad", bytes: [4, 0x0f, ...nm("/Nonexistent/x.bin")] }]);
         const file = ftpGet(host, MEM);
         const prog = await ctx.readmem(0x0801, 10);
         out.savemem = { status: sv.save.status, bad: sv.bad.status, size: file?.length };
-        ctx.check("U64_SAVEMEM writes the 64 KB RAM to the named file (65536 bytes, holding the running BASIC stub) and answers 00,OK; a path that cannot be written answers 87,DISK ERR", sv.save.status === "00,OK" && file?.length === 65536 && Buffer.from(file).subarray(0x801, 0x80b).equals(prog) && sv.bad.status.startsWith("87,DISK ERR"), JSON.stringify(out.savemem), ["UCI-169", "UCI-076"]);
+        ctx.check("U64_SAVEMEM writes the 64 KB RAM to the named file (65536 bytes, holding the running BASIC stub) and answers 00,OK; a path that cannot be written answers 87,DISK ERR", savememOk(sv.save, sv.bad, file, prog), JSON.stringify(out.savemem), ["UCI-169", "UCI-076"]);
       } else ctx.notApplicable(["UCI-169"], "U64 family only");
     } finally {
       ftpQuote(host, `DELE ${IMAGE}`);

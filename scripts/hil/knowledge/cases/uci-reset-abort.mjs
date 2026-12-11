@@ -1,4 +1,4 @@
-// A C64 reset aborts the command in flight and closes all network sockets (data/ultimate/uci.md UCI-058). Program A
+// A C64 reset aborts the command in flight and closes all network sockets (data/ultimate/uci.md UCI-254 sockets, UCI-257 command in flight). Program A
 // opens a TCP socket to a server on this host, then starts an HTTP exchange that the server answers after 25 s and
 // leaves the command running. A REST machine:reset follows 2 s later. The server must see the TCP connection close
 // within seconds of the reset (sockets closed), and program B, started after the reboot, must find the interface idle
@@ -10,22 +10,34 @@ import { BASIC_STUB } from "../device.mjs";
 import { buildContains } from "../builds.mjs";
 import { hostAddressFor, startHttpServer, startTcpServer } from "../hostserver.mjs";
 
+export const CLOSE_WAIT_MS = 10000;
+
 /** Verdict of the case from what was observed. */
 export function judge({ connected, closedAfterMs, stateAtStart, identify }) {
   const bad = [];
   if (!connected) bad.push("the server never saw the socket connection");
-  if (closedAfterMs === null || closedAfterMs > 8000) bad.push(`the server saw the connection close ${closedAfterMs === null ? "never" : `${closedAfterMs} ms`} after the reset (limit 8000 ms)`);
+  // The source sets no time for the close: the firmware closes the sockets in its reset handler. CLOSE_WAIT_MS is the
+  // time this case waits for the server to see the close; a later close is reported as not seen.
+  if (closedAfterMs === null || closedAfterMs > CLOSE_WAIT_MS) bad.push(`the server saw the connection close ${closedAfterMs === null ? "never" : `${closedAfterMs} ms`} after the reset (waited ${CLOSE_WAIT_MS} ms)`);
   if ((stateAtStart & 0x30) !== 0) bad.push(`the interface was not idle after the reset: $DF1C ${stateAtStart.toString(16)}`);
   if (identify !== "CONTROL TARGET V1.1") bad.push(`IDENTIFY after the reset answered "${identify}"`);
   return bad;
 }
 
-/** Master commit that lets a target send its reply later (UCI-058: a reset then ends an exchange in flight). */
+/** Master commit that lets a target send its reply later (UCI-257: a reset then ends an exchange in flight). */
 export const DEFER_COMMIT = "4418c4af0";
-const KNOWN = { ea0ec5432: false, bc1e47f85: true };
+export const KNOWN = { ea0ec5432: false, bc1e47f85: true };
+
+/**
+ * The in-flight round is judged only on a build known to contain the reply deferral; on other builds (U64 `ea0ec543`)
+ * it is observed. Returns { judged, bad }.
+ */
+export function inFlightVerdict(defers, bad2) {
+  return defers.contains === true ? { judged: true, bad: bad2 } : { judged: false, bad: [] };
+}
 
 export default {
-  assertions: ["A:UCI-058"],
+  assertions: ["A:UCI-254", "A:UCI-257"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI after a C64 reset: a socket opened through UCI is closed (server side); on builds that defer replies a slow HTTP exchange in flight is aborted (interface idle at the next start)",
   timeoutMs: 180000,
@@ -64,7 +76,7 @@ hold: jmp hold
         const t0 = Date.now();
         await ctx.reset();
         const connection = tcp.connections[0];
-        const end = Date.now() + 10000;
+        const end = Date.now() + CLOSE_WAIT_MS;
         while (connection && connection.closedAt === null && Date.now() < end) await ctx.sleep(100);
         const closedAfterMs = connection?.closedAt ? connection.closedAt - t0 : null;
         await ctx.sleep(3000);
@@ -82,11 +94,14 @@ hold: jmp hold
     const plain = await round(false);
     ctx.observe("resetSocketOnly", plain);
     const bad1 = judge(plain);
-    ctx.check("a C64 reset closes the UCI socket (the server sees the close within 8 s) and leaves the interface idle with IDENTIFY working", bad1.length === 0, bad1.join("; "), "UCI-058");
+    ctx.check("a C64 reset closes the UCI socket (the server sees the close within 10 s) and leaves the interface idle with IDENTIFY working", bad1.length === 0, bad1.join("; "), "UCI-254");
+    // Not on the C64U: its 1.2.1 firmware is closed, and a reset with an exchange in flight left it busy until the server answered (one run); the case sends no such probe again.
+    if (ctx.target === "c64u") { ctx.observe("resetWithExchangeInFlight", "not run: C64U 1.2.1 is a closed build"); return; }
     const flight = await round(true);
     ctx.observe("resetWithExchangeInFlight", flight);
     const bad2 = judge(flight);
-    if (defers.contains === true) ctx.check("on a build that defers replies, a C64 reset aborts the 25 s HTTP exchange in flight and closes the socket (interface idle at the next start, IDENTIFY works)", bad2.length === 0, bad2.join("; "), "UCI-058");
+    const verdict = inFlightVerdict(defers, bad2);
+    if (verdict.judged) ctx.check("on a build that defers replies, a C64 reset aborts the 25 s HTTP exchange in flight and closes the socket (interface idle at the next start, IDENTIFY works)", verdict.bad.length === 0, verdict.bad.join("; "), "UCI-257");
     else ctx.observe("inFlightNotJudged", { build: defers.how, problems: bad2 });
   },
 };

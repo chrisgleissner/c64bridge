@@ -5,7 +5,7 @@
 import { SEND_TABLE, WAIT_IDLE, WAIT_NOT_BUSY, hex, labProgram } from "../uci-lab.mjs";
 import { commandBytes } from "../uci-asm.mjs";
 
-/** Codes defined per target (with a margin: neighbouring DOS codes of the RAM disk commands of the control target). */
+/** Codes defined per target, from the command headers (DOS: the commands $01-$0B, $11-$17, $21-$27, $41, $42 and $F0 of the table in uci.md). Every other code of the four targets is sent. */
 export const DEFINED = {
   1: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x41, 0x42, 0xf0],
   3: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x10, 0x11],
@@ -21,6 +21,11 @@ export const scanned = (target) => Array.from({ length: 256 }, (_, i) => i).filt
 export function scanProgram(target) {
   const known = DEFINED[target];
   const body = ` ldx #0
+ txa
+clr: sta $4000,x
+ sta $4100,x
+ inx
+ bne clr
 scn: stx $c8f0
  lda #0
  sta $c8f1
@@ -71,7 +76,8 @@ scdone: nop`;
 /** Codes whose first status bytes differ from the unknown-command answer of the target. */
 export function evaluateScan(target, mem) {
   const want = UNKNOWN[target];
-  const bad = scanned(target).filter((c) => !(mem[c] === want[0] && (want[1] === 0x00 || mem[0x100 + c] === want[1]))).map((c) => `$${c.toString(16)}:${hex(mem[c])}${hex(mem[0x100 + c])}`);
+  // Both status bytes are compared exactly: the program clears the result area first, so a one-byte status ($04) leaves the second byte 0.
+  const bad = scanned(target).filter((c) => !(mem[c] === want[0] && mem[0x100 + c] === want[1])).map((c) => `$${c.toString(16)}:${hex(mem[c])}${hex(mem[0x100 + c])}`);
   return { bad, checked: scanned(target).length };
 }
 
