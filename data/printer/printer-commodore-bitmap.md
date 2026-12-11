@@ -1,7 +1,7 @@
 # Commodore MPS — Bitmap Images (Bit Image Mode)
 
 **Enter:** `CHR$(8)`  | **Exit:** `CHR$(15)` (MPS-801 manual; the Ultimate emulation also leaves on any printable character below 128) <!-- A:PRN-068 -->  
-**Data model:** 1 byte per **column**, **7 active bits** (LSB=top). **Set bit7=1** (add 128) so plain data bytes print (in the Ultimate printer emulation the repeat command's byte needs no bit 7; a real MPS-801 is not verified). 60 dpi H (480 columns per 8" line), 72 dpi V (a line of 7 dots advances 7/72"; Ultimate emulation, the real MPS-801 value is not verified). 480 columns per line; dots beyond pixel 1920 are discarded. <!-- A:PRN-069 -->
+**Data model:** 1 byte per **column**, **7 active bits** (LSB=top). **Set bit7=1** (add 128) so plain data bytes print (in the Ultimate printer emulation the repeat command's byte needs no bit 7; a real MPS-801 is not verified). 60 dpi H (480 columns per 8" line), 72 dpi V (a line of 7 dots advances 7/72"; Ultimate emulation, the real MPS-801 value is not verified). 480 columns per line; dots beyond pixel 1920 are discarded. <!-- A:PRN-128 -->
 
 ## Commands
 

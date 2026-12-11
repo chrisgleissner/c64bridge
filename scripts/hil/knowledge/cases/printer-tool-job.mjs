@@ -1,6 +1,6 @@
 // The BASIC programs that c64_printer generates (buildPrinterBasicProgram of the built product) run on the device: with PNG
 // output each program writes a page with its two letters. The programs open device 4 with a secondary address; without one
-// the emulation holds the bytes until the next job (printer-protocol-basics, PRN-048).
+// the emulation holds the bytes until the next job (printer-protocol-basics, PRN-123).
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO } from "../../session.mjs";
@@ -11,7 +11,7 @@ const COLUMNS = [0x41, 0x22, 0x14, 0x08, 0x14, 0x22, 0x41];
 
 /** `build` holds the generators of the built product: text, commodoreBitmap, epsonBitmap, commodoreDll. */
 export async function runChecks(ctx, sess, build, toPrg) {
-  const ck = (key, ok, detail) => ctx.check(`PRN-039 PRN-103 ${key}`, ok, detail, ["PRN-039", "PRN-103"]);
+  const ck = (key, ok, detail) => ctx.check(`PRN-121 PRN-131 ${key}`, ok, detail, ["PRN-121", "PRN-131"]);
   const emulations = { MPS: "Commodore MPS", Epson: "Epson FX-80/JX-80" };
   const origin = (dots) => bounds(dots).x0 === 0 && bounds(dots).y0 === 0;
   // The reference runs second: the CR that BASIC sends after a page moves the head one line down on the MPS, so only shapes are compared.
@@ -55,7 +55,7 @@ export async function runChecks(ctx, sess, build, toPrg) {
 }
 
 const CASE = {
-  assertions: ["A:PRN-039", "A:PRN-103"],
+  assertions: ["A:PRN-121", "A:PRN-131"],
   targets: ["u64", "u2", "c64u"],
   description: "The BASIC programs of c64_printer (text, Commodore and Epson bitmap, downloaded characters) write their PNG page on the device",
   timeoutMs: 600000,

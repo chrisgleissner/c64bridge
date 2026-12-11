@@ -26,17 +26,17 @@ export async function runChecks(ctx, sess) {
   const bits = [0x81, 0x82, 0x84, 0x88, 0x90, 0xa0, 0xc0];
   const diag = await job("bit image, one bit per column", [BIM, ...bits, EXIT, FF]);
   const diagOk = bits.every((_, c) => j(rowsOf(diag, 4 * c)) === j([3 * c]));
-  ck(["PRN-032", "PRN-035", "PRN-069"], "bit i of a data byte (bit 7 = 1) prints a dot in row i from the top, rows 3 pixels apart (LSB on top)", diagOk, j(bits.map((_, c) => rowsOf(diag, 4 * c))));
-  ck(["PRN-054", "PRN-069"], "the columns are 4 pixels apart (60 dpi) and each column prints two dots 2 pixels apart", j(cols(diag)) === j(bits.map((_, c) => 4 * c)) && bits.every((_, c) => rowsOf(diag, 4 * c + 2).length === 1), `columns ${j(inkColumns(diag))}`);
+  ck(["PRN-032", "PRN-035", "PRN-128"], "bit i of a data byte (bit 7 = 1) prints a dot in row i from the top, rows 3 pixels apart (LSB on top)", diagOk, j(bits.map((_, c) => rowsOf(diag, 4 * c))));
+  ck(["PRN-126", "PRN-128"], "the columns are 4 pixels apart (60 dpi) and each column prints two dots 2 pixels apart", j(cols(diag)) === j(bits.map((_, c) => 4 * c)) && bits.every((_, c) => rowsOf(diag, 4 * c + 2).length === 1), `columns ${j(inkColumns(diag))}`);
   const nobit7 = await job("bit 7 alone", [BIM, 0x80, 0x81, EXIT, FF]);
-  ck(["PRN-035", "PRN-069"], "bit 7 is the data flag, not a dot: 128 prints an empty column (7 dot rows, bits 0 to 6)", j(inkRows(nobit7)) === j([0]) && cols(nobit7).join() === "4", `rows ${inkRows(nobit7)}, columns ${cols(nobit7)}`);
+  ck(["PRN-035", "PRN-128"], "bit 7 is the data flag, not a dot: 128 prints an empty column (7 dot rows, bits 0 to 6)", j(inkRows(nobit7)) === j([0]) && cols(nobit7).join() === "4", `rows ${inkRows(nobit7)}, columns ${cols(nobit7)}`);
 
   const plain = await job("data bytes without CHR$(8)", [0x81, 0x82, 0x84, FF], { pages: 0, settleMs: 4000, timeoutMs: 4000 });
   ck(["PRN-070", "PRN-067"], "without CHR$(8) the same bytes are no columns (no dots)", plain.length === 0, `${plain.length} dots`);
 
-  // Line advance in bit image mode (PRN-036, PRN-054, PRN-076)
+  // Line advance in bit image mode (PRN-036, PRN-126, PRN-076)
   const two = await job("two bit image lines", [BIM, 0xff, CR, 0xff, EXIT, FF]);
-  ck(["PRN-036", "PRN-054"], "CR in bit image mode advances 7 dot rows (21 pixels = 7/72 inch)", j(rowsOf(two, 0)) === j([0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]), j(rowsOf(two, 0)));
+  ck(["PRN-036", "PRN-126"], "CR in bit image mode advances 7 dot rows (21 pixels = 7/72 inch)", j(rowsOf(two, 0)) === j([0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]), j(rowsOf(two, 0)));
   const tile = await job("three tiled bit image lines", [BIM, 0xff, 0xff, CR, 0xff, 0xff, CR, 0xff, 0xff, EXIT, FF]);
   const ys = inkRows(tile);
   ck("PRN-076", "three rows of the same columns separated by CR tile without a gap: dot rows 3 pixels apart from 0 to 60", ys.length === 21 && ys.every((y, i) => y === 3 * i), j(ys));
@@ -75,14 +75,14 @@ export async function runChecks(ctx, sess) {
   const last = await job("position at 479", [BIM, ESC, 16, 1, 223, 0xc1, EXIT, FF]);
   ck("PRN-072", "dot 479 is valid (1916 pixels)", j(cols(last)) === j([1916]), `columns ${cols(last)}`);
 
-  // Row longer than 480 columns (PRN-054, PRN-069, PRN-077)
+  // Row longer than 480 columns (PRN-126, PRN-128, PRN-077)
   const long = await job("500 columns", [BIM, REPEAT, 0, 0xc1, REPEAT, 244, 0xc1, EXIT, FF]);
   const b = bounds(long);
-  ck(["PRN-054", "PRN-069", "PRN-077"], "a row of 500 columns is cut off at the right edge: no dot beyond pixel 1920, all dots in the first line (no wrap, no line feed)", b && b.x1 <= 1920 && b.y1 <= 18 && Math.max(...cols(long)) === 1920 && cols(long).length === 481, `${j(b)}, ${cols(long).length} columns`);
+  ck(["PRN-126", "PRN-128", "PRN-077"], "a row of 500 columns is cut off at the right edge: no dot beyond pixel 1920, all dots in the first line (no wrap, no line feed)", b && b.x1 <= 1920 && b.y1 <= 18 && Math.max(...cols(long)) === 1920 && cols(long).length === 481, `${j(b)}, ${cols(long).length} columns`);
 }
 
 const CASE = {
-  assertions: ["A:PRN-032", "A:PRN-033", "A:PRN-034", "A:PRN-035", "A:PRN-036", "A:PRN-041", "A:PRN-046", "A:PRN-051", "A:PRN-054", "A:PRN-067", "A:PRN-069", "A:PRN-070", "A:PRN-071", "A:PRN-072", "A:PRN-075", "A:PRN-076", "A:PRN-077"],
+  assertions: ["A:PRN-032", "A:PRN-033", "A:PRN-034", "A:PRN-035", "A:PRN-036", "A:PRN-041", "A:PRN-046", "A:PRN-051", "A:PRN-126", "A:PRN-067", "A:PRN-128", "A:PRN-070", "A:PRN-071", "A:PRN-072", "A:PRN-075", "A:PRN-076", "A:PRN-077"],
   targets: ["u64", "u2", "c64u"],
   description: "Commodore MPS bit image mode: bit order, 60 dpi columns, 7-dot lines, repeat, exit, dot position and the right edge",
   timeoutMs: 600000,

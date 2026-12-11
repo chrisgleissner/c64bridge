@@ -1,5 +1,5 @@
 // With PNG output the Ultimate printer emulation holds the bytes of a job that was opened without a secondary address
-// (OPEN1,4) until the next job addresses device 4 (printer-protocol-basics, PRN-048). Every generated printer program
+// (OPEN1,4) until the next job addresses device 4 (printer-protocol-basics, PRN-123). Every generated printer program
 // must therefore open the printer with a secondary address.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -72,7 +72,7 @@ test("the printer-tool-job checks pass for the generators and fail for programs 
   assert.deepEqual(await toolJobChecks(noFf), [true, true, false, false, true]);
 });
 
-// With PNG output only a form feed writes the page; CLOSE does not (printer-protocol-basics, PRN-038).
+// With PNG output only a form feed writes the page; CLOSE does not (printer-protocol-basics, PRN-120).
 test("every generated printer program sends a form feed before CLOSE1", () => {
   const programs = {
     "commodore text": buildPrinterBasicProgram({ text: "HELLO", target: "commodore", formFeed: true }),

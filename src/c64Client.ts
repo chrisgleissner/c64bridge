@@ -4027,9 +4027,9 @@ export function buildPrinterBasicProgram(opts: {
   const lines: string[] = [];
 
   // OPEN printer device (#1 to device 4). A secondary address is always sent: with PNG output the Ultimate printer
-  // emulation holds the bytes of a job opened without one until the next job (printer-protocol-basics, PRN-048).
+  // emulation holds the bytes of a job opened without one until the next job (printer-protocol-basics, PRN-123).
   // Default: 0 (upper/graphics) for the MPS. Epson: the emulation reads ASCII whatever the address; the default 1 is the
-  // value measured (printer-tool-job, printer-protocol-basics PRN-048).
+  // value measured (printer-tool-job, printer-protocol-basics PRN-123).
   lines.push(`10 OPEN1,4,${saddr ?? (target === "epson" ? 1 : 0)}`);
 
   // Prepare text: split by CR/LF and emit PRINT# statements.

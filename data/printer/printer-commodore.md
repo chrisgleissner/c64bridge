@@ -1,7 +1,7 @@
 # Commodore MPS Printing (Text) — PETSCII + MPS Protocol
 
 **Device:** `4`  | **Secondary address (sa):** `0`=upper/graphics (default), `7`=lower/upper. <!-- A:PRN-057 -->  
-**Open/Print/Close:** `OPEN ch,4,sa` → `PRINT#ch, ...` → `CLOSE ch` (or `CMD ch` to route `PRINT`/`LIST`; `CMD` itself sends one CR). <!-- A:PRN-058 -->
+**Open/Print/Close:** `OPEN ch,4,sa` → `PRINT#ch, ...` → `CLOSE ch` (or `CMD ch` to route `PRINT`/`LIST`; `CMD` itself sends one CR). <!-- A:PRN-127 -->
 The codes are those handled by the Ultimate emulation (an MPS-1230), as in the MPS-801 manual (the MPS-803 uses the same set); rows marked *Ultimate* are not in it. Match with real printers is not verified.
 
 ## Controls (concise)

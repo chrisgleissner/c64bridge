@@ -27,8 +27,8 @@ export async function runChecks(ctx, sess) {
   const modes = [
     ["PRN-091", "ESC K: normal density, 60 dpi = 4 pixels", [0x4b, 6, 0, ...top], [4, 4, 4, 4, 4]],
     ["PRN-092", "ESC L: double density, 120 dpi = 2 pixels", [0x4c, 6, 0, ...top], [2, 2, 2, 2, 2]],
-    ["PRN-093", "ESC Y: 120 dpi = 2 pixels (the same spacing as ESC L)", [0x59, 6, 0, ...top], [2, 2, 2, 2, 2]],
-    ["PRN-094", "ESC Z: quadruple density, 240 dpi = 1 pixel", [0x5a, 6, 0, ...top], [1, 1, 1, 1, 1]],
+    ["PRN-129", "ESC Y: 120 dpi = 2 pixels (the same spacing as ESC L)", [0x59, 6, 0, ...top], [2, 2, 2, 2, 2]],
+    ["PRN-130", "ESC Z: quadruple density, 240 dpi = 1 pixel", [0x5a, 6, 0, ...top], [1, 1, 1, 1, 1]],
   ];
   for (const [id, what, head, want] of modes) {
     const got = await pitch(what, head);
@@ -41,7 +41,7 @@ export async function runChecks(ctx, sess) {
   }
 
   // ESC Y and ESC Z of an FX-80 print no two adjacent dots in a row; the emulation prints every dot of the data
-  for (const [id, cmd, step] of [["PRN-093", 0x59, 2], ["PRN-094", 0x5a, 1]]) {
+  for (const [id, cmd, step] of [["PRN-129", 0x59, 2], ["PRN-130", 0x5a, 1]]) {
     const full = await job(`ESC ${String.fromCharCode(cmd)} with four full columns`, [ESC, cmd, 4, 0, 0xff, 0xff, 0xff, 0xff, FF]);
     ck(id, `ESC ${String.fromCharCode(cmd)}: four columns of 8 dots are printed in full (32 dots, adjacent dots in a row included), ${step} pixels apart`, full.length === 32 && j(diffs(inkColumns(full))) === j([step, step, step]), `${full.length} dots, columns ${j(inkColumns(full))}`);
   }
@@ -70,7 +70,7 @@ export async function runChecks(ctx, sess) {
 }
 
 const CASE = {
-  assertions: ["A:PRN-042", "A:PRN-055", "A:PRN-090", "A:PRN-091", "A:PRN-092", "A:PRN-093", "A:PRN-094", "A:PRN-095", "A:PRN-096"],
+  assertions: ["A:PRN-042", "A:PRN-055", "A:PRN-090", "A:PRN-091", "A:PRN-092", "A:PRN-129", "A:PRN-130", "A:PRN-095", "A:PRN-096"],
   targets: ["u64", "u2", "c64u"],
   description: "Epson FX-80 graphics: ESC K, L, Y, Z, *, ^ column pitch, bit order, byte count, 8-dot lines",
   timeoutMs: 900000,

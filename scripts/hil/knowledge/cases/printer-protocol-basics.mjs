@@ -77,11 +77,11 @@ export async function runChecks(ctx, sess) {
   const dwDots = first(await job("M CHR$(14) H", [14, H, FF]));
   ck("PRN-019", "MPS: the glyph itself is twice as wide as at standard width", bounds(dwDots).x1 - bounds(dwDots).x0 > 2 * (bounds(base.M).x1 - bounds(base.M).x0) - 8 && bounds(dwDots).x1 > 2 * bounds(base.M).x1 - 8, `${j(bounds(dwDots))} against ${j(bounds(base.M))}`);
 
-  // Character sets (PRN-044, PRN-048, PRN-057)
+  // Character sets (PRN-044, PRN-123, PRN-057)
   const sa0 = first(await job("M $41 $C1 sa 0", [0x41, 0xc1, FF], { sa: 0 }));
   const sa7 = first(await job("M $41 $C1 sa 7", [0x41, 0xc1, FF], { sa: 7 }));
   const g = (dots, k) => dots.filter(([x]) => x >= k * 24 && x < k * 24 + 24);
-  ck(["PRN-048", "PRN-057"], "MPS: secondary address 7 selects lower/upper case: $41 differs from sa 0, and $C1 under sa 7 is the glyph of $41 under sa 0", differs(g(sa7, 0), g(sa0, 0)) && shape(g(sa7, 1)) === shape(g(sa0, 0)), `sa0 ${g(sa0, 0).length}/${g(sa0, 1).length} dots, sa7 ${g(sa7, 0).length}/${g(sa7, 1).length}`);
+  ck(["PRN-123", "PRN-057"], "MPS: secondary address 7 selects lower/upper case: $41 differs from sa 0, and $C1 under sa 7 is the glyph of $41 under sa 0", differs(g(sa7, 0), g(sa0, 0)) && shape(g(sa7, 1)) === shape(g(sa0, 0)), `sa0 ${g(sa0, 0).length}/${g(sa0, 1).length} dots, sa7 ${g(sa7, 0).length}/${g(sa7, 1).length}`);
   const asc = first(await job("E $41 $61", [0x41, 0x61, FF], { emulation: E }));
   ck("PRN-044", "MPS (sa 7) prints PETSCII $C1 and $41 as the glyphs that Epson prints for ASCII $41 and $61 (upper and lower case A)", differs(g(sa7, 0), g(sa7, 1)) && shape(g(sa7, 1)) === shape(g(asc, 0)) && shape(g(sa7, 0)) === shape(g(asc, 1)), `MPS ${g(sa7, 0).length}/${g(sa7, 1).length} dots, Epson ${g(asc, 0).length}/${g(asc, 1).length}`);
   ck("PRN-044", "Epson: the code $41 is the upper-case glyph that MPS prints for $41 under sa 0", shape(g(asc, 0)) === shape(g(sa0, 0)), `${g(asc, 0).length} and ${g(sa0, 0).length} dots`);
@@ -91,7 +91,7 @@ export async function runChecks(ctx, sess) {
   const hashUsa = first(await job("E ESC R 0 #", [ESC, 0x52, 0, 0x23, FF], { emulation: E }));
   const hashUk = first(await job("E ESC R 3 #", [ESC, 0x52, 3, 0x23, FF], { emulation: E }));
   ck("PRN-037", "Epson: ESC R 3 changes the glyph of # (UK set), ESC R 0 (USA) leaves it as in the default set", differs(hashUk, hashDefault) && shape(hashUsa) === shape(hashDefault), `${hashDefault.length} / ${hashUsa.length} / ${hashUk.length} dots`);
-  ck("PRN-037", "MPS: secondary address 0 and 7 select different character sets (see PRN-048)", differs(g(sa7, 0), g(sa0, 0)), "");
+  ck("PRN-037", "MPS: secondary address 0 and 7 select different character sets (see PRN-123)", differs(g(sa7, 0), g(sa0, 0)), "");
 
   // Mode switching (PRN-045)
   const rev = first(await job("M CHR$(18) H CHR$(146) H", [18, H, 146, H, FF]));
@@ -107,16 +107,16 @@ export async function runChecks(ctx, sess) {
   const values = (await ctx.rest("GET", "/v1/configs/Printer%20Settings/Emulation")).json?.["Printer Settings"]?.Emulation?.values;
   ck("PRN-056", "the Emulation setting offers Commodore MPS, Epson FX-80/JX-80, IBM Graphics Printer and IBM Proprinter", j(values) === j([M, E, "IBM Graphics Printer", "IBM Proprinter"]), j(values));
 
-  // BASIC: PRINT# and CMD (PRN-049, PRN-058)
+  // BASIC: PRINT# and CMD (PRN-124, PRN-127)
   const ff = [TOKEN.PRINTH, "1,", TOKEN.CHR, "(12);"]; // the semicolon sends no CR after the FF, which would move the head down the new page
   const viaPrint = basicPrg([[10, TOKEN.OPEN, "1,4,0:", TOKEN.PRINTH, '1,"H":', TOKEN.PRINTH, '1,"H":', ...ff, ":", TOKEN.CLOSE, "1"]]);
   const viaCmd = basicPrg([[10, TOKEN.OPEN, "1,4,0:", TOKEN.CMD, "1:", TOKEN.PRINT, '"H":', TOKEN.PRINT, '"H":', TOKEN.PRINTH, "1:", ...ff, ":", TOKEN.CLOSE, "1"]]);
   const p1 = first(await job("BASIC PRINT#", [], { prg: viaPrint }));
   const p2 = first(await job("BASIC CMD", [], { prg: viaCmd }));
-  ck(["PRN-049", "PRN-058"], "BASIC OPEN 1,4,0 and PRINT#1,\"H\" twice print two lines like H CR H (CR ends each PRINT#)", sameDots(p1, mcr), `${p1.length} dots, expected ${mcr.length}`);
+  ck(["PRN-124", "PRN-127"], "BASIC OPEN 1,4,0 and PRINT#1,\"H\" twice print two lines like H CR H (CR ends each PRINT#)", sameDots(p1, mcr), `${p1.length} dots, expected ${mcr.length}`);
   // BASIC executes CMD 1 as PRINT#1 with an empty list, which sends one CR before the first PRINT: the page is one line lower
   const mcrDown = mcr.map(([x, y, v]) => [x, y + PAGE.lineHeight, v]);
-  ck(["PRN-049", "PRN-058"], "BASIC CMD 1 routes PRINT to the printer: the same two lines as PRINT#, one line lower because CMD itself sends a CR", sameDots(p2, mcrDown), `${p2.length} dots, bounds ${j(bounds(p2))} against ${j(bounds(mcr))}`);
+  ck(["PRN-124", "PRN-127"], "BASIC CMD 1 routes PRINT to the printer: the same two lines as PRINT#, one line lower because CMD itself sends a CR", sameDots(p2, mcrDown), `${p2.length} dots, bounds ${j(bounds(p2))} against ${j(bounds(mcr))}`);
 
   // Horizontal position (PRN-030, PRN-031): CHR$(16) "nn" and ESC CHR$(16) HP LP exist on the MPS only
   const digits = [0x30, 0x38];
@@ -131,28 +131,28 @@ export async function runChecks(ctx, sess) {
   const edot = first(await job("E ESC 16 0 100 H", [ESC, 16, 0, 100, H, FF], { emulation: E }));
   ck("PRN-031", "Epson: ESC CHR$(16) does not position the head (no glyph at pixel 400)", edot.length > 0 && !edot.some(([x]) => x >= 400), `x0 ${bounds(edot)?.x0}, x1 ${bounds(edot)?.x1}`);
 
-  // OPEN without a secondary address (PRN-048): measured, the printer writes no page for such a job; the data is held and
+  // OPEN without a secondary address (PRN-123): measured, the printer writes no page for such a job; the data is held and
   // the page appears when the next job addresses device 4
   const nosa = await job("M H FF with OPEN without secondary address", [H, FF], { sa: 255, leave: true, pages: 0, settleMs: 6000 });
-  ck("PRN-048", "OPEN 1,4 without a secondary address: the job ends (READST 0) but no page appears", nosa.pages.length === 0 && nosa.st === 0 && nosa.done === 0xa5, `${nosa.pages.length} pages, READST ${nosa.st}`);
+  ck("PRN-123", "OPEN 1,4 without a secondary address: the job ends (READST 0) but no page appears", nosa.pages.length === 0 && nosa.st === 0 && nosa.done === 0xa5, `${nosa.pages.length} pages, READST ${nosa.st}`);
   const nudge = await job("M next job with no data", [], { keepPage: true });
-  ck("PRN-048", "the page appears when the next job addresses device 4 (the held H and FF are interpreted then)", nudge.pages.length === 1 && sameDots(nudge.pages[0].dots, base.M), `${nudge.pages.length} pages, ${nudge.pages[0]?.dots.length} dots`);
+  ck("PRN-123", "the page appears when the next job addresses device 4 (the held H and FF are interpreted then)", nudge.pages.length === 1 && sameDots(nudge.pages[0].dots, base.M), `${nudge.pages.length} pages, ${nudge.pages[0]?.dots.length} dots`);
   const enosa = await job("E H FF with OPEN without secondary address", [H, FF], { sa: 255, emulation: E, leave: true, pages: 0, settleMs: 6000 });
-  ck("PRN-048", "Epson: OPEN 1,4 without a secondary address also writes no page by the end of the job", enosa.pages.length === 0 && enosa.st === 0 && enosa.done === 0xa5, `${enosa.pages.length} pages, READST ${enosa.st}`);
+  ck("PRN-123", "Epson: OPEN 1,4 without a secondary address also writes no page by the end of the job", enosa.pages.length === 0 && enosa.st === 0 && enosa.done === 0xa5, `${enosa.pages.length} pages, READST ${enosa.st}`);
   const enudge = await job("E next job with no data", [], { emulation: E, keepPage: true });
-  ck("PRN-048", "Epson: the page appears when the next job addresses device 4", enudge.pages.length === 1 && sameDots(enudge.pages[0].dots, base.E), `${enudge.pages.length} pages, ${enudge.pages[0]?.dots.length} dots`);
+  ck("PRN-123", "Epson: the page appears when the next job addresses device 4", enudge.pages.length === 1 && sameDots(enudge.pages[0].dots, base.E), `${enudge.pages.length} pages, ${enudge.pages[0]?.dots.length} dots`);
   const esa1 = await job("E H FF with secondary address 1", [H, FF], { sa: 1, emulation: E });
-  ck("PRN-048", "Epson: OPEN 1,4,1 (a secondary address other than 0 and 7) prints the page at the end of the job", sameDots(first(esa1), base.E), `${first(esa1).length} dots, expected ${base.E.length}`);
+  ck("PRN-123", "Epson: OPEN 1,4,1 (a secondary address other than 0 and 7) prints the page at the end of the job", sameDots(first(esa1), base.E), `${first(esa1).length} dots, expected ${base.E.length}`);
 
-  // CLOSE and FF (PRN-038, PRN-040, PRN-050, PRN-104): CLOSE does not write the page, FF does
+  // CLOSE and FF (PRN-120, PRN-122, PRN-125, PRN-132): CLOSE does not write the page, FF does
   const noff = await job("M H, CLOSE without FF", [H], { leave: true, pages: 0, settleMs: 6000 });
-  ck(["PRN-038", "PRN-040", "PRN-050", "PRN-104"], "MPS: a job that ends with CLOSE and no FF writes no page file (the C64 program ended, READST 0)", noff.pages.length === 0 && noff.st === 0 && noff.done === 0xa5, `${noff.pages.length} pages, READST ${noff.st}, end flag ${noff.done}`);
+  ck(["PRN-120", "PRN-122", "PRN-125", "PRN-132"], "MPS: a job that ends with CLOSE and no FF writes no page file (the C64 program ended, READST 0)", noff.pages.length === 0 && noff.st === 0 && noff.done === 0xa5, `${noff.pages.length} pages, READST ${noff.st}, end flag ${noff.done}`);
   const later = first(await job("M H, FF after the earlier CLOSE", [H, FF], { keepPage: true }));
-  ck(["PRN-038", "PRN-040", "PRN-104"], "MPS: the page of the job closed without FF is still open: the FF of the next job writes both glyphs on one page", sameDots(later, mH2(base.M)), `${later.length} dots, expected ${2 * base.M.length}`);
+  ck(["PRN-120", "PRN-122", "PRN-132"], "MPS: the page of the job closed without FF is still open: the FF of the next job writes both glyphs on one page", sameDots(later, mH2(base.M)), `${later.length} dots, expected ${2 * base.M.length}`);
 }
 
 const CASE = {
-  assertions: ["A:PRN-014", "A:PRN-015", "A:PRN-016", "A:PRN-017", "A:PRN-018", "A:PRN-019", "A:PRN-030", "A:PRN-031", "A:PRN-037", "A:PRN-038", "A:PRN-040", "A:PRN-044", "A:PRN-045", "A:PRN-047", "A:PRN-048", "A:PRN-049", "A:PRN-050", "A:PRN-056", "A:PRN-057", "A:PRN-058", "A:PRN-063", "A:PRN-064", "A:PRN-104"],
+  assertions: ["A:PRN-014", "A:PRN-015", "A:PRN-016", "A:PRN-017", "A:PRN-018", "A:PRN-019", "A:PRN-030", "A:PRN-031", "A:PRN-037", "A:PRN-120", "A:PRN-122", "A:PRN-044", "A:PRN-045", "A:PRN-047", "A:PRN-123", "A:PRN-124", "A:PRN-125", "A:PRN-056", "A:PRN-057", "A:PRN-127", "A:PRN-063", "A:PRN-064", "A:PRN-132"],
   targets: ["u64", "u2", "c64u"],
   description: "Printer emulation control codes through KERNAL and BASIC: CR, LF, FF, HT, widths, character sets, emulation setting, CLOSE",
   timeoutMs: 600000,
