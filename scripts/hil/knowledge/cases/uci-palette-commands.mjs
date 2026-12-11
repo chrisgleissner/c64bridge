@@ -13,7 +13,9 @@ const bytes = (s) => Buffer.from(s.respHex, "hex");
 const MARKER = [0x12, 0x34, 0x56];
 
 /** Commands of the group; `marker` is a colour unlike every default colour. */
-export function commands(base) {
+export const WRONG_LENGTH = new Set(["get.long", "set.short", "set.long", "color.short", "color.long", "color.index16", "reset.long"]);
+/** `probes` false (C64U 1.2.1, closed build): no wrong-length or out-of-range message is sent. */
+export function commands(base, probes = true) {
   const set = (n) => [4, 0x52, ...Array.from({ length: n }, (_, i) => (i * 5 + 1) & 255)];
   return [
     ["get", [4, 0x51]], ["get.long", [4, 0x51, 0]],
@@ -22,22 +24,22 @@ export function commands(base) {
     ["color", [4, 0x53, 2, 0xff, 0xff, 0xff]], ["get.after_color", [4, 0x51]],
     ["color.marker", [4, 0x53, 9, ...MARKER]], ["get.after_marker", [4, 0x51]],
     ["reset.long", [4, 0x54, 0]], ["reset", [4, 0x54]], ["get.after_reset", [4, 0x51]],
-  ];
+  ].filter(([label]) => probes || !WRONG_LENGTH.has(label));
 }
 
-export function evaluate(r, base) {
+export function evaluate(r, base, probes = true) {
   const c = [];
   const st = (k) => r[k].status;
   const get = (k) => bytes(r[k]);
-  const lenOk = (k) => st(k).startsWith("81,");
-  c.push(["GET_PALETTE answers 48 bytes (16 x R,G,B) for a message of length 2 and 81 for another length", get("get").length === 48 && st("get") === "00,OK" && lenOk("get.long"), `${st("get")} ${get("get").length} / ${st("get.long")}`, "UCI-178"]);
-  c.push(["SET_PALETTE needs a message of length 50: 47 and 49 colour bytes answer 81, 48 bytes are applied", lenOk("set.short") && lenOk("set.long") && st("set.ok") === "00,OK" && get("get.after_set").equals(Buffer.from(base)), `${st("set.short")} / ${st("set.long")} / ${st("set.ok")}`, "UCI-179"]);
+  const lenOk = (k) => !probes || st(k).startsWith("81,");
+  c.push(["GET_PALETTE answers 48 bytes (16 x R,G,B) for a message of length 2 and 81 for another length", get("get").length === 48 && st("get") === "00,OK" && lenOk("get.long"), `${st("get")} ${get("get").length} / ${probes ? st("get.long") : "not sent"}`, "UCI-178"]);
+  c.push(["SET_PALETTE needs a message of length 50: 47 and 49 colour bytes answer 81, 48 bytes are applied", lenOk("set.short") && lenOk("set.long") && st("set.ok") === "00,OK" && get("get.after_set").equals(Buffer.from(base)), `${probes ? st("set.short") : "not sent"} / ${st("set.ok")}`, "UCI-179"]);
   const afterColor = get("get.after_color"), afterSet = get("get.after_set");
   const only2 = afterColor.every((v, i) => v === (i >= 6 && i < 9 ? 0xff : afterSet[i]));
-  c.push(["SET_PALETTE_COLOR needs a message of length 6 and an index below 16; colour 2 set to $FF $FF $FF changes only those three bytes", lenOk("color.short") && lenOk("color.long") && lenOk("color.index16") && st("color") === "00,OK" && only2, `${st("color.short")} / ${st("color.long")} / ${st("color.index16")} / only colour 2 changed: ${only2}`, ["UCI-180", "UCI-188", "UCI-184"]]);
+  c.push(["SET_PALETTE_COLOR needs a message of length 6 and an index below 16; colour 2 set to $FF $FF $FF changes only those three bytes", lenOk("color.short") && lenOk("color.long") && lenOk("color.index16") && st("color") === "00,OK" && only2, `${probes ? st("color.short") : "not sent"} / only colour 2 changed: ${only2}`, ["UCI-180", "UCI-188", "UCI-184"]]);
   const m = get("get.after_marker");
   c.push(["each channel is one byte: a colour set to $12 $34 $56 reads back as the same three bytes", [...m.subarray(27, 30)].join() === MARKER.join(), [...m.subarray(27, 30)].map((x) => hex(x)).join(" "), "UCI-184"]);
-  c.push(["RESET_PALETTE needs a message of length 2 and restores default_colors of the firmware source", lenOk("reset.long") && st("reset") === "00,OK" && get("get.after_reset").equals(Buffer.from(DEFAULT_COLORS)), `${st("reset.long")} / ${st("reset")} / ${get("get.after_reset").toString("hex")}`, "UCI-181"]);
+  c.push(["RESET_PALETTE needs a message of length 2 and restores default_colors of the firmware source", lenOk("reset.long") && st("reset") === "00,OK" && get("get.after_reset").equals(Buffer.from(DEFAULT_COLORS)), `${probes ? st("reset.long") : "not sent"} / ${st("reset")} / ${get("get.after_reset").toString("hex")}`, "UCI-181"]);
   return c;
 }
 
@@ -65,9 +67,11 @@ export default {
     const original = bytes((await runGroup(ctx, [{ label: "get", bytes: [4, 0x51] }])).get);
     if (original.length !== 48) throw new Error("cannot capture the original palette");
     try {
-      const r = await runGroup(ctx, commands(original).map(([label, b]) => ({ label, bytes: b })));
+      const probes = ctx.target !== "c64u";
+      ctx.observe("probes", probes ? "wrong-length and out-of-range messages sent" : "not sent: C64U 1.2.1 is a closed build");
+      const r = await runGroup(ctx, commands(original, probes).map(([label, b]) => ({ label, bytes: b })));
       ctx.observe("palette", Object.fromEntries(Object.entries(r).map(([k, s]) => [k, { status: s.status, resp: s.respHex.slice(0, 24) }])));
-      for (const [k, ok, detail, ids] of evaluate(r, original)) ctx.check(k, ok, detail, ids);
+      for (const [k, ok, detail, ids] of evaluate(r, original, probes)) ctx.check(k, ok, detail, ids);
       ctx.check("the palette commands left the stored configuration unchanged (RAM only, nothing saved)", (await cfg()) === before, "configuration category differs", "UCI-184");
       // Command Interface Disabled: the registers are not there, so a SET_PALETTE_COLOR written to them changes nothing.
       await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Disabled");

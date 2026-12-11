@@ -114,7 +114,7 @@ fl: inc $c8f0
     let opened = 404;
     for (let i = 0; i < 20 && opened !== 200; i++) { await ctx.sleep(250); opened = await menuStatus(); }
     const a = await ctx.readmem(0xc8f0, 2); await ctx.sleep(400); const b = await ctx.readmem(0xc8f0, 2);
-    await ctx.rest("PUT", "/v1/machine:menu_button");
+    if (opened === 200) await ctx.rest("PUT", "/v1/machine:menu_button");
     let closed = 200;
     for (let i = 0; i < 20 && closed !== 404; i++) { await ctx.sleep(250); closed = await menuStatus(); }
     await ctx.sleep(300);
@@ -141,10 +141,13 @@ rl: inc $c8f0
     ctx.observe("reboot", { counter: [[...r1], [...r2]], irqVector: [...vec].map((x) => hex(x)) });
     ctx.check("REBOOT restarts the C64: the program's loop stops and the KERNAL has restored the IRQ vector to $EA31", r1.equals(r2) && vec[0] === 0x31 && vec[1] === 0xea, `counter ${[...r1]} / ${[...r2]}, vector ${[...vec]}`, ["UCI-166", "UCI-043"]);
     // Table group.
-    const slots = await runGroup(ctx, GROUP.map(([label, bytes]) => ({ label, bytes })));
-    const bad = Object.fromEntries(GROUP.map(([l, , e]) => [l, mismatch(slots[l], e)]).filter(([, m]) => m.length));
+    // DECODE_TRACK with a wrong message length is a malformed message: not sent to the C64U 1.2.1 (closed build).
+    const group = GROUP.filter(([l]) => ctx.target !== "c64u" || l !== "decode_track.short");
+    const slots = await runGroup(ctx, group.map(([label, bytes]) => ({ label, bytes })));
+    const bad = Object.fromEntries(group.map(([l, , e]) => [l, mismatch(slots[l], e)]).filter(([, m]) => m.length));
     ctx.check("FINISH_CAPTURE answers 00,OK", !bad.finish_capture, JSON.stringify(bad.finish_capture), "UCI-167");
-    ctx.check("DECODE_TRACK is a Control command: a message of the wrong length answers 81,INVALID PARAMS", !bad["decode_track.short"], JSON.stringify(bad["decode_track.short"]), "UCI-171");
+    if (ctx.target === "c64u") ctx.notApplicable(["UCI-171"], "the wrong-length probe is not sent to the C64U 1.2.1 (closed build)");
+    else ctx.check("DECODE_TRACK is a Control command: a message of the wrong length answers 81,INVALID PARAMS", !bad["decode_track.short"], JSON.stringify(bad["decode_track.short"]), "UCI-171");
     ctx.check("GET_RAMDISKINFO answers 8 bytes", !bad.ramdisk, JSON.stringify(bad.ramdisk), "UCI-176");
     ctx.check("READ_RTC ($02) answers 21", !bad.read_rtc, JSON.stringify(bad.read_rtc), "UCI-182");
     const rest = (await ctx.rest("GET", "/v1/drives")).json;
@@ -169,7 +172,11 @@ rl: inc $c8f0
     }
     const restored = (await ctx.rest("GET", "/v1/drives")).json.drives.map((d) => Object.entries(d)[0]).filter(([k]) => k === "a" || k === "b").every(([k, d]) => d.enabled === state[k]);
     ctx.check("drive power restored", restored, JSON.stringify(state));
-    // Scan.
+    // Scan: 231 undocumented codes. Not sent to the C64U: its 1.2.1 firmware is a closed build, so an undefined code is a blind probe.
+    if (ctx.target === "c64u") {
+      ctx.observe("scan", "not run: C64U 1.2.1 is a closed build (blind probe of undefined codes)");
+      return;
+    }
     await ctx.runPrg(scanProgram());
     await ctx.waitByte(0xcfff, (x) => x === 0xa5, { firstDelayMs: 1500, timeoutMs: 120000 });
     const t = Buffer.concat([await ctx.readmem(0x4000, 256), await ctx.readmem(0x4100, 256)]);
