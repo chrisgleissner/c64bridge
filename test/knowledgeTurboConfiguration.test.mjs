@@ -63,9 +63,9 @@ test("effectProgram assembles and stores the three timings at $C300", async () =
   assert.ok(prg.length > 200);
 });
 
-test("retainedFailures: a cleared value after the Manual-mode reset or a kept value after the registers-mode reset fails", async () => {
+test("retainedFailures: a value that survives either reset fails", async () => {
   const { retainedFailures } = await import("../scripts/hil/knowledge/cases/turbo-configuration.mjs");
-  assert.deepEqual(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0x0f }), []);
-  assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0 }).length, 1);
+  assert.deepEqual(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0 }), []);
+  assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0x0f }).length, 1);
   assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0x0f, afterManualReset: 0x0f }).length, 1);
 });

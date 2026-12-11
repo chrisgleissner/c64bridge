@@ -106,12 +106,12 @@ ${write ? " lda #$0f\n sta $d031\n" : ""} lda $d031
 hang: jmp hang
 `;
 
-/** Failures of ULT-033 (value kept over a reset in Manual mode): `got` holds $D031 as read after each sequence. */
+/** Failures of ULT-033 (value cleared by a reset in Manual mode): `got` holds $D031 as read after each sequence. */
 export function retainedFailures({ written, afterRegsReset, afterManualReset }) {
   const f = [];
   if (written !== 0x0f) f.push(`$D031 reads $${written?.toString(16)} after writing $0F in the registers mode`);
   if (afterRegsReset !== 0x00) f.push(`after a reset in the registers mode $D031 reads $${afterRegsReset?.toString(16)}, expected $00`);
-  if (afterManualReset !== 0x0f) f.push(`after a reset in Manual mode and the switch back $D031 reads $${afterManualReset?.toString(16)}, expected $0F (kept)`);
+  if (afterManualReset !== 0x00) f.push(`after a reset in Manual mode and the switch back $D031 reads $${afterManualReset?.toString(16)}, expected $00 (cleared)`);
   return f;
 }
 
@@ -288,7 +288,7 @@ export default {
       const retained = { written: viaManual.written, afterRegsReset: viaRegs.read, afterManualReset: viaManual.read };
       results.retained = retained;
       const rf = retainedFailures(retained);
-      ctx.check("a $D031 value written in the registers mode survives a reset in Manual mode and reappears when the registers mode is selected without a reset; a reset in the registers mode clears it", rf.length === 0, `${rf.join("; ")} ${JSON.stringify(retained)}`, "ULT-033");
+      ctx.check("a reset clears a $D031 value written in the registers mode, also when the reset runs in Manual mode (the value does not reappear after switching back)", rf.length === 0, `${rf.join("; ")} ${JSON.stringify(retained)}`, "ULT-033");
       ctx.check("a program's LOAD_CONFIG changed the turbo items (the host or UCI LOAD_CONFIG write them)", results.pair.items["Turbo Control"] === "Manual" && results.pair.items["CPU Speed"] === " 4", JSON.stringify(results.pair), "ULT-022");
     } finally {
       await ctx.reset().catch(() => {});
