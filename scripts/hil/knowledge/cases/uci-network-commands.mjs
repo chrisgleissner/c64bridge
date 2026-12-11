@@ -47,12 +47,12 @@ export function framesOk(deltas, waits) {
 
 /**
  * Milliseconds a READ on an empty socket takes, timed on the C64: a build that waits sleeps 40 ms in 5 ms ticks (200 Hz),
- * so it answers 35 to 45 ms after the command, plus about 2 ms for the command itself (a 7-byte WRITE_SOCKET costs 1.7 ms);
+ * so it answers 35 to 45 ms after the command, plus the cost of the command itself (2.1 to 3.1 ms on master, which answers at once);
  * a build that answers at once needs only the command itself, at most 5 ms.
  */
 export function readWaitOk(ms, waits) {
   if (waits === null || !Number.isFinite(ms)) return false;
-  return waits ? ms >= 35 && ms <= 47 : ms >= 0 && ms <= 5;
+  return waits ? ms >= 35 && ms <= 48 : ms >= 0 && ms <= 5;
 }
 
 /** UDP pool check: at least one and at most `pool` sockets (and fewer than 16) open, the next open fails, every close succeeds. */
@@ -328,7 +328,7 @@ export default {
       const phi2 = mode.startsWith("NTSC") ? 1022727 : 985248;
       const ms = rows.slice(1, N + 1).map((x) => x.cycles / phi2 * 1000);
       ctx.observe("readFrames", { mode, waits, deltas, ms, statuses: rows.slice(1, N + 1).map((x) => x.status) });
-      ctx.check(`a READ on an empty socket takes ${waits === false ? "0 or 1" : "2 or 3"} frames (jiffy clock differences over 20 phases) and ${waits === false ? "at most 5 ms" : "35 to 47 ms (40 ms in 5 ms ticks plus the command)"} on the C64 timer`, waits !== null && framesOk(deltas, waits) && ms.every((m) => readWaitOk(m, waits)) && rows.slice(1, N + 1).every((x) => x.status === "02,NO DATA: 11"), JSON.stringify({ deltas, waits, hash: ctx.info?.git_commit_hash }), waits === false ? ["UCI-143"] : ["NET-021", "UCI-242"]);
+      ctx.check(`a READ on an empty socket takes ${waits === false ? "0 or 1" : "2 or 3"} frames (jiffy clock differences over 20 phases) and ${waits === false ? "at most 5 ms" : "35 to 48 ms (40 ms in 5 ms ticks plus the command, up to 3 ms)"} on the C64 timer`, waits !== null && framesOk(deltas, waits) && ms.every((m) => readWaitOk(m, waits)) && rows.slice(1, N + 1).every((x) => x.status === "02,NO DATA: 11"), JSON.stringify({ deltas, waits, hash: ctx.info?.git_commit_hash }), waits === false ? ["UCI-143"] : ["NET-021", "UCI-242"]);
       if (waits === false) ctx.notApplicable(["NET-021", "UCI-242"], "a build that answers an empty READ at once: the 40 ms wait of 3.15a is not there; the frames are recorded (readFrames)");
       else ctx.notApplicable("UCI-143", "master only: this build waits 40 ms on an empty READ (readFrames)");
     }
