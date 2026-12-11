@@ -7,7 +7,7 @@ The REU is disabled by default. <!-- A:REU-004 -->
 No REST endpoint writes REU data under the caller's control: data gets in through boot-time preload, UCI LOAD_REU from game code (DOS `21`, or Control `04 08` for the configured preload image), or a stash stub. <!-- A:REU-005 -->
 **Read when:** storing or streaming game data via the REU, writing DMA routines, loading an REU image.
 
-Sources: gateware `fpga/cart_slot/vhdl_source/reu.vhd`, `reu_pkg.vhd` and firmware of GideonZ/1541ultimate `8094c166` (2026-12-03; REU files identical in `700c7f2fa` and tag `v3.15a`; registry has line references); VICE 3.10 `reu.c`. The U64-family top level that instantiates `reu.vhd` is not public.
+Sources: gateware `fpga/cart_slot/vhdl_source/reu.vhd`, `reu_pkg.vhd` and firmware of GideonZ/1541ultimate `8094c166` (2026-12-03; REU files identical in tag `v3.15a`); VICE 3.10 `reu.c`. The U64-family top level that instantiates `reu.vhd` is not public.
 Scope of measured values unless stated: "U64" = Ultimate 64 Elite reporting 3.15a (build not recorded for 2026-11-13 and 2026-11-20 runs; `ea0ec543` for 2026-12-04/05), "C64U" = C64 Ultimate 1.2.1. Benchmark 2026-11-13: c64://ultimate/bench, `data/ultimate/bench/results/*.json`. U64E2 not measured.
 Related: c64://ultimate/uci (LOAD_REU commands), c64://ultimate/hardware (turbo, `$DE00-$DFFF` map), c64://memory/map, c64://io/spec.
 
@@ -27,7 +27,7 @@ Category "C64 and Cartridge Settings" (set with `c64_config` before the program 
 - A cartridge that requires `CART_MAXREU` forces the size to 16 MB whatever `REU Size` says; `runners:modplay` uses such a cartridge. <!-- A:REU-021 -->
 - REU addresses wrap at the configured size: an address value written with bits above `REU Size` is masked, so it aliases to the start (size detection below relies on this). A transfer that starts inside the REU and runs across its end does not wrap at the configured size: without the extended registers it wraps inside the current 512 KB block (512 KB wrap rule). <!-- A:REU-022 -->
   A program measures the size at startup; if the REU is missing or too small it prints a message naming `RAM Expansion Unit` and `REU Size` instead of starting. <!-- A:REU-023 -->
-- REU contents survive a C64 reset, `machine:reset` and `run_prg`: the firmware has no code that clears the SDRAM area on those paths; a marker at `$123450` survived a REST `machine:reset` and a new `run_prg` (C64U 2026-12-10, U64 `ea0ec543` 2026-12-04; `reboot` not tested). <!-- A:REU-024 -->
+- REU contents survive a C64 reset, `machine:reset` and `run_prg`: the firmware has no code that clears the SDRAM area on those paths; a marker at `$123450` survived a REST `machine:reset` and a new `run_prg` (C64U, U64 `ea0ec543`; `reboot` not tested). <!-- A:REU-024 -->
   They are lost at power-off (SDRAM). <!-- A:REU-025 -->
 
 ## Registers (`$DF00-$DF0A`)
@@ -47,7 +47,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
   With autoload the base values are restored (repeat the same transfer with only `$DF01`). <!-- A:REU-042 -->
 - Swap: both memories read, then both written. <!-- A:REU-043 -->
   Verify stops at the first mismatch: FAULT is set and END OF BLOCK is not. <!-- A:REU-044 -->
-  On a mismatch the Ultimate REU leaves the C64 and REU address registers at the mismatching byte, leaves the length at the bytes not yet verified including the mismatching one, and does not apply autoload (C64U, 2026-12-10: a mismatch at byte 3 of 8 left status `$30`, C64 address `$C103`, REU address `$0103` (bank register `$F8`) and length 5, with and without autoload). <!-- A:REU-045 -->
+  On a mismatch the Ultimate REU leaves the C64 and REU address registers at the mismatching byte, leaves the length at the bytes not yet verified including the mismatching one, and does not apply autoload (C64U: a mismatch at byte 3 of 8 left status `$30`, C64 address `$C103`, REU address `$0103` (bank register `$F8`) and length 5, with and without autoload). <!-- A:REU-045 -->
   A real REU and VICE 3.10 point one byte past the mismatching byte and apply autoload; a program must not depend on either behaviour (VICE experiment below the table of differences). <!-- A:REU-046 -->
   Clear FAULT first by reading `$DF00`. <!-- A:REU-047 -->
 - C64 address wraps at `$FFFF`. <!-- A:REU-048 -->
@@ -56,7 +56,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 - The extended registers `$DF0C-$DF0F` (size mask, start delay, rate divider, and length bits 23-16 for a DMA transfer above 64 KB) exist only in a gateware build with the option `g_extended` set. <!-- A:REU-051 -->
   The public top levels of the U2, U2+ and U2+L images set the option to false (`g_extended_reu => false`); the top-level default is false. <!-- A:REU-052 -->
   The U64, U64 Elite II and C64 Ultimate top levels are not public. <!-- A:REU-053 -->
-  On U64 `ea0ec543` (core 1.50, 2026-12-04) and C64U 1.2.1 (2026-12-10) the registers read `$FF` before and after a write of `$55`; no Ultimate image is known to have them. <!-- A:REU-054 -->
+  On U64 `ea0ec543` and C64U 1.2.1 they read `$FF` before and after a write of `$55`; no Ultimate image is known to have them. <!-- A:REU-054 -->
 - While the REU is idle it drives reads of `$DF00-$DF17`; `$DF0B` and `$DF0F-$DF17` read `$FF`. `$DF0C-$DF0E` read `$FF` in a build without `g_extended` (every public U2-family top level) and return the size mask, start delay and rate divider in a build with it. <!-- A:REU-055 -->
   Writes change only `$DF01-$DF0A`. <!-- A:REU-056 -->
   `$DF18-$DF1F` belong to UCI. <!-- A:REU-057 -->
@@ -76,7 +76,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 - With the screen on and badlines the measured rate is 2 to 9 % lower depending on speed and device (5 % at 1 MHz); with `$D031` bit 7 set the difference is under 1 % (measured at 1 MHz, 12 or 14 MHz and top speed). <!-- A:REU-069 -->
   Each transfer has a fixed overhead of 3 to 15 PHI2 ticks (1-byte transfers: 15 at 1 MHz, 3 at top speed). <!-- A:REU-070 -->
 - At 64 MHz an unrolled `sta abs` fill (4 cycles per byte at 63 CPU cycles per microsecond) stores 15.75 bytes per microsecond, twice the REU stash rate of 7.8: fill memory with the CPU at top speed. <!-- A:REU-071 -->
-- **512 KB wrap:** without the extended registers the REU address bits 23-19 stay at the value written to `$DF06` for the whole transfer while bits 18-0 count, so a transfer that crosses a 512 KB boundary (`$080000` multiple) wraps inside that block (`REU Size` 2 MB: an 8-byte stash at `$07FFFC` put bytes 5-8 at `$000000` and left `$080000` unchanged; C64U, 2026-12-10). <!-- A:REU-072 -->
+- **512 KB wrap:** without the extended registers the REU address bits 23-19 stay at the value written to `$DF06` for the whole transfer while bits 18-0 count, so a transfer that crosses a 512 KB boundary (`$080000` multiple) wraps inside that block (`REU Size` 2 MB: an 8-byte stash at `$07FFFC` put bytes 5-8 at `$000000` and left `$080000` unchanged). <!-- A:REU-072 -->
   VICE 3.10 does the same (experiment below). <!-- A:REU-073 -->
   Rule: split every DMA so `(addr & $07FFFF) + len <= $080000`; length 0 means 64 KB. <!-- A:REU-074 -->
   Extended builds count all 24 bits and mask them to the configured size. <!-- A:REU-075 -->
@@ -104,7 +104,7 @@ Command bytes: `$90` stash, `$91` fetch, `$92` swap, `$93` verify (execute, imme
 | Address registers after a verify mismatch | at the mismatching byte | one past the mismatching byte (emulator experiment) | as VICE (VICE source: "weird behaviour of the 17xx") | <!-- A:REU-092 -->
 | Autoload after a verify mismatch | not applied | applied (emulator experiment) | as VICE (assumed) | <!-- A:REU-093 -->
 | `$DF06` bits 7-3 | read 1 | read 1 | 1 | <!-- A:REU-094 -->
-| DMA cost per byte | 1 PHI2 cycle at 1-3 MHz, see Timing for turbo | stash, fetch and verify 1 cycle, swap 2, plus cycles stolen while the VIC holds BA | 1 cycle (stash/fetch) | <!-- A:REU-095 -->
+| DMA cost per byte | stash, fetch, verify and swap 1, 1, 1 and 2 PHI2 cycles per byte at 1-3 MHz, see Timing for turbo | stash, fetch and verify 1 cycle, swap 2, plus cycles stolen while the VIC holds BA | 1 cycle (stash/fetch) | <!-- A:REU-095 -->
 | Image file for preload | any size up to `REU Size` minus the offset | must have exactly the configured size | not applicable | <!-- A:REU-096 -->
 
 VICE experiments (x64sc 3.10, 2026-12-03, `test/knowledge/reuVice.test.mjs`): with 512 KB, verifying 8 bytes whose fourth byte differs left the C64 address at `$C004`, the REU address at `$0104` and the length at 4 with status `$30` (FAULT plus the size bit); with autoload (`$B3`) the registers were restored to `$C000`, `$0100` and 8. <!-- A:REU-097 -->
@@ -198,7 +198,7 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 
 | Path | Works from host? | Notes |
 |---|---|---|
-| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start (c64://ultimate/uci). Master since the merge of 2026-11-10 (commit `4ba445001`, PR 1069; not in 3.15a or `ea0ec543`) loads in 64 KB slices; whether the C64 keeps running during LOAD_REU, on master, 3.15a or C64U 1.2.1, is not verified on hardware | <!-- A:REU-110 -->
+| UCI DOS LOAD_REU (`01 21`, open file first) | by a running program | recommended for shipped games; file to REU without the C64; one command moves up to 16 MB minus the start (c64://ultimate/uci). Master (commit `4ba445001`, not in 3.15a or `ea0ec543`) loads in 64 KB slices; the C64 keeps running during LOAD_REU of 1 MB (90 % of its cycles run its own loop; U64 `ea0ec543`, C64U 1.2.1), not tested on master | <!-- A:REU-110 -->
 | Menu: file browser, `.reu` file, load into REU | no (menu) | whole file to offset 0 | <!-- A:REU-111 -->
 | `REU Preload` (config) | partly | **boot only** (see below) | <!-- A:REU-112 -->
 | Stash stub + `machine:writemem` | yes | slow but scriptable | <!-- A:REU-113 -->
@@ -242,5 +242,5 @@ one:    php               ; 1-byte DMA between zero-page byte tmp and REU offset
 3. Split DMAs at 512 KB boundaries; length 0 means 64 KB; autoload restores base values (use no-autoload for consecutive blocks). <!-- A:REU-152 -->
 4. Reading `$DF00` clears flags and IRQ; `$FF00` mode leaves a pending command until `$FF00` is written. <!-- A:REU-153 -->
 5. VICE charges DMA at 1 cycle per byte for stash, fetch and verify (2 for swap) plus stolen cycles, and an image must equal the configured size; test streaming budgets on hardware. <!-- A:REU-154 -->
-6. `RAM Expansion Unit` = `GeoRAM Mode` replaces the REU: a 256-byte window at `$DE00-$DEFF`. <!-- A:REU-155 -->
+6. `RAM Expansion Unit` = `GeoRAM Mode` replaces the REU: a 256-byte window at `$DE00-$DEFF`, present after `machine:reboot` (`machine:reset` and `run_prg` keep a cartridge without it). <!-- A:REU-155 -->
    Writes to even addresses in `$DF80-$DFFE` select the 256-byte page inside a 16 KB block (bits 5-0); writes to odd addresses `$DF81-$DFFF` select the 16 KB block (bits 7-6 of the even register extend the block number past 4 MB); both are masked to `REU Size`. <!-- A:REU-156 -->

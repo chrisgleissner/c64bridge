@@ -155,7 +155,7 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 When one write covers a complete 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
 On USB, `UsbScsi::write` calls `exec_command`, which reaches `UsbBase::bulk_out`; that gives the pointer to a DMA engine that reads SDRAM, not the command interface RAM, so the sector is written from other memory. <!-- A:UCI-105 -->
 Parts of a write inside a sector are copied by the CPU first and are correct. <!-- A:UCI-106 -->
-The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15a, build ea0ec543), file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (2026-11-30, same method) covers 508, 512 and 891 data bytes only: 508 correct; 512 and 891 with bytes 0-511 wrong and the rest correct (wrong-byte count not given). The table gives the U64 figures; a wrong byte differs from the data sent, and 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
+The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15a, build ea0ec543), file on a USB drive, one `WRITE_DATA` per file, data compared after reading it back over FTP. The C64U 1.2.1 measurement of issue 238 (same method) covers 508, 512 and 891 data bytes only: 508 correct; 512 and 891 with bytes 0-511 wrong and the rest correct (wrong-byte count not given). The table gives the U64 figures; a wrong byte differs from the data sent, and 3 of the 512 replaced bytes equal the test data (byte i = 7i+3 mod 256) by chance: <!-- A:UCI-107 -->
 
 | Writes | Wrong bytes | Where |
 |---|---|---|
@@ -167,7 +167,7 @@ The status is `00,OK`: the program cannot see the error. Measured on a U64 (3.15
 | 512, then 100 in a second command | 509 | offsets 0-511 (the first command covers sector 0) | <!-- A:UCI-113 -->
 | 100, then 512 in a second command | 0 | the second write starts at offset 100, so it covers no whole aligned sector | <!-- A:UCI-114 -->
 
-The wrong content is the same in every file and is not the data sent. It starts `3a e8 3e 10 17 00 80 80` on the U64 (reported, issue 238) and `13 05 09 00 83 a7 07 07` on the C64U 1.2.1 (build 31687dbd, 2026-12-10; data sizes 512, 600, 891). <!-- A:UCI-115 -->
+The wrong content is the same in every file and is not the data sent. It starts `3a e8 3e 10 17 00 80 80` on the U64 (reported, issue 238) and `13 05 09 00 83 a7 07 07` on the C64U 1.2.1 (build 31687dbd; data sizes 512, 600, 891). <!-- A:UCI-115 -->
 Repeated on USB with one 600-byte `WRITE_DATA`: bytes 0-511 wrong (508 of 512 on C64U 1.2.1, 509 on U64 `ea0ec543`), bytes 512-599 correct; two writes of 508 bytes correct on both. <!-- A:UCI-115b -->
 The RAM disk `/Temp` is not affected (100 to 891 data bytes all correct; a 600-byte write correct on both devices): its block device (`BlockDevice_Ram::write`) copies the sector with `memcpy`, which the CPU can read from the command interface buffer. <!-- A:UCI-116 -->
 SD cards should not be affected: `sdio_write_block` sends each sector to the SPI data register in a CPU loop, without DMA. From source; not measured (no SD card fitted). <!-- A:UCI-117 -->
@@ -294,7 +294,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 | 12 | SAVE | `<verify> <sec> <start:16> <end:16> <name>` | PRG file | <!-- A:UCI-203 -->
 | 13 | OPEN | `<sec> <unused> <name>` | opens a channel of the SoftwareIEC drive; no status bytes | <!-- A:UCI-204 -->
 | 14 | CLOSE | `<sec> <unused>` | status `00,OK` | <!-- A:UCI-205 -->
-| 15 | CHKIN | `<sec> <unused>` | reply = bytes read from the channel (32 in the first block, then 256 per block); no status bytes on the first block, then `$00`, or `$03` without input channel. | <!-- A:UCI-206 -->
+| 15 | CHKIN | `<sec> <unused>` | reply = bytes read from the channel (32 in the first block, then 256 per block); no status byte on the first block, then `$00` after each further block (`$03` without input channel: source only). | <!-- A:UCI-206 -->
 | 16 | CHKOUT | `<sec> <unused> <data>` | sends `<data>` to the channel; with `sec` = `$Fx` the data is a file name to open, with `$Ex` the channel is closed; status `00,OK` | <!-- A:UCI-207 -->
 | 20-23 | ADD_PARTITION / DEL_PARTITION / GET_FATNAME / GET_IECNAME | | partition and name mapping (not for games) | <!-- A:UCI-208 -->
 
