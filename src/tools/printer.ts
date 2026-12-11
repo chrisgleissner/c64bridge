@@ -160,7 +160,7 @@ const printTextArgsSchema = objectSchema<PrintTextArgs>({
     target: printerTargetSchema,
     secondaryAddress: optionalSchema(secondaryAddressSchema),
     formFeed: booleanSchema({
-      description: "Emit a form-feed (CHR$(12)) at the end: it writes the page of PNG output. Default: true if the Ultimate's IEC printer is enabled at bus ID 4, else false.",
+      description: "Final form feed (PNG page). Default: true if Ultimate printer on.",
     }),
   },
   required: ["text"],
