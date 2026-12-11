@@ -30,7 +30,7 @@ export function modeFailures(m, { cyclesPerFrame, highestRasterLine }) {
 }
 
 export default {
-  assertions: MODES.map((m) => `A:${m.id}`),
+  assertions: ["A:ULT-014", "A:ULT-015", "A:ULT-016", "A:ULT-017", "A:ULT-018"],
   targets: ["u64", "c64u"],
   description: "System Mode set to each of the five non-PAL values; cycles per frame over 50 frames and lines per frame counted with the frame program",
   timeoutMs: 240000,
