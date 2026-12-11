@@ -50,7 +50,15 @@ const FINISH = ` lda #$a5
  sta $cfff
 hang: jmp hang
 `;
-const wrap = (body) => `${BASIC_STUB}\nstart: lda #0\n sta $cfff\n${body}`;
+const wrap = (body) => `${BASIC_STUB}
+start: ldx #0
+ txa
+zc: sta $c000,x
+ sta $c100,x
+ inx
+ bne zc
+ sta $cfff
+${body}`;
 
 // 1. flags. Tables per handler n (0 = IRQ, 1 = BRK for the IRQ handler; 0 = NMI): handler status $C010+n, pushed status $C020+n, ADC result $C030+n.
 export const flagsProgram = () => wrap(`${SETUP("hirq", "hnmi")}
@@ -428,10 +436,12 @@ export default {
     const cf = costFailures(cost);
     ctx.check("one IRQ adds 7 cycles of interrupt sequence to a timed loop besides its 15-cycle handler, at six phases", cf.length === 0, cf.join("; "), "GDEV-015");
 
+    // The branch programs run their loop for ever: the IRQ count at $FB (the handler stops the timer after the last IRQ) says when they are done.
     const hists = {};
     for (const variant of ["taken", "notTaken"]) {
-      await go(branchProgram(variant), 4000);
-      await ctx.sleep(1500);
+      await ctx.runPrg(branchProgram(variant));
+      await ctx.waitByte(0x00fb, (b) => b === BRANCH_LOOP[variant].irqs, { firstDelayMs: 3000, timeoutMs: 30000, intervalMs: 1000 });
+      await ctx.sleep(500);
       hists[variant] = [...(await ctx.readmem(0xc400, 256))];
     }
     ctx.observe("branchHistogram", Object.fromEntries(Object.entries(hists).map(([k, h]) => [k, Object.fromEntries(h.map((c, i) => [hex2(i), c]).filter(([, c]) => c))])));
