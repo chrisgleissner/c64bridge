@@ -98,9 +98,6 @@ The firmware MOD player (REU offset 0 plus the sampler, REST `runners:modplay`) 
 
 | Claim | What would settle it |
 |---|---|
-| Stereo interleave: start offset of the right voice and pan pairing | play a known L,R buffer on U64 and capture it (`c64_sound` `capture_samples`) | <!-- A:SMP-018 -->
-| End-of-sample interrupt reaches the 6510 and clears at `+$1F` | interrupt counter on U64 | <!-- A:SMP-015 -->
 | Sustained USB and SD LOAD_REU rate while a 204.9 KB/s voice pair plays | ring recipe run on U64, measuring refill time | <!-- A:STRM-028 -->
 | C64 halted during LOAD_REU on firmware 3.15a and C64 Ultimate 1.2.1 | cycle counter during LOAD_REU | <!-- A:STRM-028 -->
-| Repeat-B equal to length with repeat off | single-voice test on U64 | <!-- A:SMP-019 -->
 | Standard-colour fallback map for pictures | run a picture on firmware without `04 51` | <!-- A:STRM-031 -->

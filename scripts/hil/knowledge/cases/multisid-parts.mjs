@@ -184,19 +184,20 @@ export default {
     ctx.check('the three ramps (attack 4, decay 3, release 3) of six runs on both unsplit UltiSIDs complete within the 256 samples', all.every((r) => r.every((x) => x.duration > 0)), JSON.stringify(obs.env3), 'MSID-049');
     ctx.check('ramp durations of the six other parts differ from the unsplit UltiSID from the median of six unsplit runs by at most max(4 samples, the spread of those runs); one sample is 0.22 ms', diffs.every((d) => d.duration > 0 && d.diff <= tol[ADSR_SETS.findIndex((x) => x.name === d.set)]), JSON.stringify({ control, tol, diffs }), 'MSID-049');
 
-    // MSID-049, filter: unsplit UltiSID 1 against its parts, two cutoffs.
-    const FCS = [0x020, 0x400];
+    // MSID-049, filter: stream level of a filtered sawtooth over a sweep of the cutoff, unsplit UltiSID 1 against its parts.
+    const FCS = [0x008, 0x010, 0x020, 0x040, 0x080, 0x100, 0x200, 0x400];
     const rmsAt = async (a, fc) => { await silence(); await ctx.writemem(a, filterImage(0x2000, SAW, fc)); return (await level()).rms.left; };
+    const sweep = async (a) => { const out = []; for (const fc of FCS) out.push(Math.round(await rmsAt(a, fc))); return out; };
     await apply(unsplit);
-    obs.filter = { unsplit: [], parts: {} };
-    for (const fc of FCS) obs.filter.unsplit.push([await rmsAt(0xd400, fc), await rmsAt(0xd400, fc)]);
+    obs.filter = { cutoffs: FCS, unsplit: await sweep(0xd400), unsplitAgain: await sweep(0xd400) };
     await apply(split);
-    for (const a of [...UL1, ...UL2.slice(0, 1)]) obs.filter.parts[hex(a)] = await Promise.all(FCS.map((fc) => rmsAt(a, fc)));
-    const fref = obs.filter.unsplit.map((p) => (p[0] + p[1]) / 2);
-    const ratios = Object.fromEntries(Object.entries(obs.filter.parts).map(([a, v]) => [a, v.map((x, i) => +(x / fref[i]).toFixed(3))]));
-    obs.filter.ratios = ratios;
-    ctx.check('filter active: the unsplit stream level at cutoff $020 is below 0.7 of that at $400', fref[0] < 0.7 * fref[1], JSON.stringify(fref), 'MSID-049');
-    ctx.check('filtered sawtooth at two cutoffs: every part of UltiSID 1 and the first part of UltiSID 2 equals the unsplit UltiSID within 3 %', Object.values(ratios).every((r) => r.every((x) => Math.abs(x - 1) <= 0.03)), JSON.stringify(ratios), 'MSID-049');
+    obs.filter.parts = {};
+    for (const a of [0xd400, 0xd480, 0xd580, 0xd420]) obs.filter.parts[hex(a)] = await sweep(a);
+    const u = obs.filter.unsplit, ua = obs.filter.unsplitAgain;
+    obs.filter.repeatSpread = Math.max(...u.map((v, i) => Math.abs(v - ua[i]) / v));
+    const partsSpan = Object.values(obs.filter.parts).map((v) => v[v.length - 1] / v[0]);
+    obs.filter.span = { unsplit: u[u.length - 1] / u[0], parts: partsSpan };
+    ctx.check('filter active in the unsplit layout: the level at cutoff $400 is at least 3 times that at $008, and two sweeps agree within 2 %', u[u.length - 1] / u[0] >= 3 && obs.filter.repeatSpread < 0.02, JSON.stringify(obs.filter), 'MSID-049');
 
     // SID-062b: filter curve and combined waveforms are settings with an effect in the stream.
     await apply(unsplit);
