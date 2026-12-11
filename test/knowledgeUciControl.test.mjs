@@ -17,6 +17,11 @@ test("evaluateScan lists every code whose status is not 21", { skip: skipOnBun }
   assert.deepEqual(evaluateScan(mem).bad, []);
   mem[0x0a] = 0x30; mem[0x10a] = 0x30;
   assert.deepEqual(evaluateScan(mem).bad, ["$a:$30$30"]);
+  // The second status byte alone decides: "2x" with another second byte is not "21".
+  mem[0x0a] = 0x32; mem[0x10a] = 0x30;
+  assert.deepEqual(evaluateScan(mem).bad, ["$a:$32$30"]);
+  mem[0x0a] = 0x31; mem[0x10a] = 0x31;
+  assert.deepEqual(evaluateScan(mem).bad, ["$a:$31$31"]);
 });
 
 test("evaluateDrives compares type, address and power with REST", { skip: skipOnBun }, () => {
@@ -26,4 +31,16 @@ test("evaluateDrives compares type, address and power with REST", { skip: skipOn
   assert.ok(evaluateDrives(info, rest)[0][1]);
   rest.drives[1].b.enabled = true;
   assert.ok(!evaluateDrives(info, rest)[0][1]);
+});
+
+test("evaluateDrives requires the SoftwareIEC drive entry and the drive order", { skip: skipOnBun }, () => {
+  const rest = { drives: [{ a: { type: "1541", bus_id: 8, enabled: true } }, { b: { type: "1571", bus_id: 9, enabled: false } }] };
+  const full = drvinfo(String.fromCharCode(3, 0, 8, 1, 1, 9, 0, 0x0f, 11, 1));
+  assert.ok(evaluateDrives(full, rest)[0][1]);
+  const noSoft = drvinfo(String.fromCharCode(2, 0, 8, 1, 1, 9, 0));
+  assert.ok(!evaluateDrives(noSoft, rest)[0][1]);
+  const swapped = drvinfo(String.fromCharCode(3, 1, 9, 0, 0, 8, 1, 0x0f, 11, 1));
+  assert.ok(!evaluateDrives(swapped, rest)[0][1]);
+  const wrongAddress = drvinfo(String.fromCharCode(3, 0, 10, 1, 1, 9, 0, 0x0f, 11, 1));
+  assert.ok(!evaluateDrives(wrongAddress, rest)[0][1]);
 });

@@ -40,4 +40,11 @@ test("evaluate fails for each statement that the reply contradicts", { skip: ski
   assert.ok(mutate((r) => { r.g1.echo.slot.resp = "x"; }) >= 1);
   assert.ok(mutate((r) => { r.g3["swap.noid"].slot.status = "00,OK"; }) >= 1);
   assert.ok(mutate((r) => { r.g1.read100.slot.statusHex = "3030"; }) >= 1);
+  assert.ok(mutate((r) => { r.g1.info.slot.respCount = 12; }) >= 1);
+  assert.ok(mutate((r) => { r.g2.read1024b.slot.blocks = 1; }) >= 1);
+  assert.ok(mutate((r) => { r.g1.stat.slot.resp = record(4, "b.bin"); }) >= 1);
+  assert.ok(mutate((r) => { r.g1.stat.slot.timeout = true; }) >= 1);
+  assert.ok(mutate((r) => { r.g1["path.sub"].slot.resp = "/other"; }) >= 1);
+  assert.ok(mutate((r) => { r.g2["delete.c"].slot.status = "82,FILE NOT FOUND"; }) >= 1);
+  assert.ok(mutate((r) => { r.g3["mount.noid"].slot.status = "00,OK"; }) >= 1);
 });

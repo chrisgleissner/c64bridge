@@ -36,4 +36,8 @@ test("evaluate accepts the documented replies and rejects each deviation", { ski
   assert.equal(bad((r) => { r["get.after_reset"] = slot("00,OK", base); }), 1);
   assert.equal(bad((r) => { r["get.after_color"] = slot("00,OK", base); }), 1);
   assert.equal(bad((r) => { r["reset.long"] = slot("00,OK"); }), 1);
+  assert.equal(bad((r) => { r["color.short"] = slot("00,OK"); }), 1);
+  assert.equal(bad((r) => { r["get.long"] = slot("00,OK"); }), 1);
+  assert.equal(bad((r) => { r["set.short"] = slot("00,OK"); }), 1);
+  assert.ok(bad((r) => { r["get.after_set"] = slot("00,OK", DEFAULT_COLORS); }) >= 1);
 });

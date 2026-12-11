@@ -27,3 +27,8 @@ test("judge rejects a wrong status, a missing log line, a log above 508 bytes, a
   assert.equal(judge(log, { status: "89,CONFIG FILE HAD ERRORS", resp: "", respCount: 512 }, {}).length >= 1, true);
   assert.equal(judge(log, { status: "89,CONFIG FILE HAD ERRORS", resp: "", respCount: 100 }, {}).length >= 1, true);
 });
+
+test("judge reports a timeout even when status and readback match", { skip: skipOnBun }, () => {
+  const def = scenarios({})[0];
+  assert.deepEqual(judge(def, { status: "00,OK", resp: "", respCount: 0, timeout: true }, { "SoftIEC Drive Settings/Soft Drive Bus ID": 12 }), ["timeout"]);
+});
