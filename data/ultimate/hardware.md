@@ -2,7 +2,7 @@
 
 **Summary:** Ultimate 64 (U64), Ultimate 64 Elite (MK1), Ultimate 64 Elite II and C64 Ultimate (C64U) are C64s implemented in an FPGA. <!-- A:ULT-002 -->
 Their FPGA design has a CPU turbo, two UltiSIDs (FPGA SID emulations) next to two sockets for optional real SID chips, an REU emulation, a command interface (UCI), a 6551 ACIA emulation, UDP data streams and a runtime palette; the Ultimate Audio sampler is optional in the FPGA build. Measured on the U64 and C64U: the configuration items only. <!-- A:ULT-003 -->
-Turbo, REU, UCI, ACIA and the sampler mapping are off by default (C64U 1.2.1: ACIA `DE00/NMI`); a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 -->
+Turbo, REU, UCI, ACIA and the sampler mapping are off by default (C64U 1.2.1: ACIA `DE00/NMI`); a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 A:ULT-189 -->
 A stock C64 has none of them; of this list VICE emulates the REU, a SwiftLink ACIA and extra SIDs at fixed addresses (section "VICE versus an Ultimate"), so a program detects each feature and falls back. <!-- A:ULT-005 -->
 Upic is a software technique, not hardware (c64://ultimate/upic).
 Ultimate II, II+ and II+L (U2 family) are cartridges: they add an REU emulation, UCI and the ACIA to a C64, and the public U2+ and U2+L FPGA designs also contain FPGA SIDs and the sampler; they have no turbo, no video or audio stream and no palette commands. <!-- A:ULT-006 -->
