@@ -81,9 +81,10 @@ export default {
     for (const size of ["16 MB", "128 KB"]) {
       await ctx.configSet(CAT, "REU Size", size);
       await ctx.writemem(0xcfff, [0]);
-      // The GeoRAM is the default cartridge: it exists after a reset, not after a run_prg start.
-      await ctx.reset();
-      await ctx.sleep(3500);
+      // The GeoRAM is the default cartridge. machine:reset keeps the cartridge that is active (a run_prg start boots another one),
+      // machine:reboot starts the default cartridge (route_machine.cc).
+      await ctx.rest("PUT", "/v1/machine:reboot");
+      await ctx.sleep(7000);
       for (const [addr, bytes] of keyStartWrites((await assemble(geoProgram())).prg)) await ctx.writemem(addr, bytes);
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1000, timeoutMs: 20000 });
       const mem = await ctx.readmem(0xc000, 0x180);
@@ -97,6 +98,11 @@ export default {
       ctx.check(`GeoRAM ${size}: the same locations are selected through other even/odd register pairs in $DF80-$DFFF (page at the even address, block at the odd one)`, j.alt.every((set) => set.every(([a, b], i) => a === j.want[i] && b === j.want[i] + 1)), JSON.stringify(j.alt), "REU-156");
       ctx.check(size === "16 MB" ? "GeoRAM 16 MB: block 0, 8 and 256 (page byte bits 7-6 = 01) are different blocks" : "GeoRAM 128 KB: block numbers are masked to REU Size, blocks 8 and 256 (page byte bits 7-6 = 01) alias block 0", size === "16 MB" ? new Set([j.first[0], j.first[3], j.first[4]]).size === 3 : j.first[0] === j.first[3] && j.first[3] === j.first[4], JSON.stringify(j.first), "REU-156");
     }
+    // Leave the default cartridge as configured: REU enabled, rebooted.
+    await ctx.configSet(CAT, "RAM Expansion Unit", "Enabled");
+    await ctx.configSet(CAT, "REU Size", "16 MB");
+    await ctx.rest("PUT", "/v1/machine:reboot");
+    await ctx.sleep(4000);
     ctx.observe("geoRam", geo);
     ctx.expect("geoRam", "reu.md Pitfalls 6: the window at $DE00, even registers select the page, odd registers the block, masked to REU Size");
   },

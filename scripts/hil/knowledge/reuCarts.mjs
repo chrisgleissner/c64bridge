@@ -149,9 +149,9 @@ hang: jmp hang
 export { bytesAt };
 
 /**
- * Memory writes that start a PRG from the BASIC prompt after a machine reset: the program at $0801, the end of the BASIC text
+ * Memory writes that start a PRG from the BASIC prompt after a machine reboot: the program at $0801, the end of the BASIC text
  * in $2D/$2E and "RUN" + CR in the keyboard buffer. A run_prg start boots with a generic cartridge definition, which carries no
- * GeoRAM; only a reset starts the default cartridge, which is the GeoRAM when `RAM Expansion Unit` = `GeoRAM Mode`
+ * GeoRAM; only machine:reboot starts the default cartridge (machine:reset keeps the active one), which is the GeoRAM when `RAM Expansion Unit` = `GeoRAM Mode`
  * (c64.cc: start_cartridge with a definition, or set_cartridge(NULL)).
  */
 export function keyStartWrites(prg) {
