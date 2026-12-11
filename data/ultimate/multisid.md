@@ -65,7 +65,7 @@ Measured values: C64U 1.2.1.
   From a PRG the unlock worked on the C64U 1.2.1 and had no effect on the Ultimate 64 Elite build `ea0ec543` (2026-12-03; c64://ultimate/uci); do not rely on it. <!-- A:UCI-067 -->
 - `LOAD_CONFIG` (target 4, command `$50`, message `04 50 <path>`) applies a `.cfg` and effectuates the changed stores at once while the program runs, when every line is valid (status `00,OK`). Any invalid line gives `89` and applies no store (c64://ultimate/uci). Device: works with `/Temp/name.cfg` (put there by FTP; a game writes it via the DOS target). The reply data is the parse log; a store the device lacks gives `Line N: Store name '...' not found; section ignored.` and status `00,OK`. <!-- A:MSID-035 -->
 - Labels equal the REST names; example: Recipe above. <!-- A:ULT-043 -->
-- The 6510 cannot write the decoder settings directly, and no UCI command reads a setting. <!-- A:MSID-036 -->
+- The 6510 changes the decoder settings only through `LOAD_CONFIG`; `GET_HWINFO` device 1 is the only UCI read of them. <!-- A:MSID-036 -->
   A `.cfg` with the same name as a PRG, CRT, TAP, D64 or G64 file is applied when that file is started from the file browser. <!-- A:MSID-037 -->
 - Restore: make a restore `.cfg` at install time from the host (`GET /v1/configs/<store>` for `SID Addressing`, `Audio Mixer`, ...) and `LOAD_CONFIG` it on exit after silencing the chips (device: restores exactly the listed items). <!-- A:MSID-038 -->
 - Flash: changes live in RAM; they are saved only by `configs:save_to_flash` or the menu's save prompt, so a later menu visit can persist the game's map (source). <!-- A:ULT-092 -->

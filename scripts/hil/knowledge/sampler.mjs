@@ -36,7 +36,7 @@ export function voiceWrites(regs) {
 // Table interpreter: entries of four bytes at TABLE, run when the host writes 1 to GO; the program writes 0 to GO and
 // increments DONE when the table has been executed. Operations: 0 write (lo, hi, value), 1 read (lo, hi) into the
 // result area, 2 end, 4 REU address (lo, mid, hi), 5 REU length (lo, hi) and stash $4000 to the REU.
-export const TABLE = 0x9000, RESULT = 0xa800, GO = 0xcf00, DONE = 0xcf01, READY = 0xcffe, DATA = 0x4000;
+export const TABLE = 0x9000, RESULT = 0x8000, GO = 0xcf00, DONE = 0xcf01, READY = 0xcffe, DATA = 0x4000;
 
 export const rigSource = () => `${BASIC_STUB}
 start: sei
