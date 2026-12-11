@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../session.mjs";
 import { parseTsv } from "../../knowledge.mjs";
-import { checkU2Rig, diffSnapshots, enterU2Rig, leaveU2Rig, preflightU2Rig, rigAdapter } from "../u2rig.mjs";
+import { checkU2Rig, diffSnapshots, enterU2Rig, leaveU2Rig, preflightU2Rig, restoreSnapshot, rigAdapter } from "../u2rig.mjs";
 import { HOSTS, makeContext, ultimateBackend, viceBackend } from "./device.mjs";
 import { computeVerdicts, idsWithoutCheck, settleVerdicts } from "./verdicts.mjs";
 
@@ -205,6 +205,17 @@ function uniqueTs() {
   return (lastTs = ts);
 }
 
+/**
+ * Emulator command-line options that the selected cases ask for (`viceArgs`). The emulator starts once per run, so cases
+ * that give options must give the same list; an error names the cases that differ.
+ */
+export function viceArgsFor(cases) {
+  const asked = cases.filter((c) => c.viceArgs?.length);
+  const first = asked[0];
+  for (const c of asked) if (JSON.stringify(c.viceArgs) !== JSON.stringify(first.viceArgs)) throw new Error(`cases ${first.name} and ${c.name} ask for different emulator options (${first.viceArgs.join(" ")} / ${c.viceArgs.join(" ")}); run them separately`);
+  return first ? [...first.viceArgs] : [];
+}
+
 /** Lock files of a run on `target`: the target's own, and for u2 also the C64U's, whose cartridge port holds the U2. */
 export function lockFiles(target, lockDir = LOCK_DIR) {
   if (target === "vice") return [];
@@ -246,7 +257,7 @@ export async function runTarget(target, cases, args, deps = {}) {
   const cfg = bridgeConfig(target === "u2" ? "u2" : "c64u");
   const host = args.host ?? cfg.host ?? HOSTS[target];
   if (target !== "vice") console.log(`# ${target}: host ${host}${args.host ? "" : cfg.host ? " (C64 Bridge configuration)" : " (bench default; give --host)"}`);
-  const be = deps.backend ?? (target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword }));
+  const be = deps.backend ?? (target === "vice" ? await viceBackend({ workDir, extraArgs: viceArgsFor(cases) }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword }));
   // The U2 sits in the cartridge port of a C64U: both devices answer /v1/info with their product before anything is written.
   let rigBe;
   if (target === "u2") {
@@ -338,7 +349,15 @@ export async function runTarget(target, cases, args, deps = {}) {
         const after = await be.snapshot();
         fs.writeFileSync(path.join(outDir, "config-after.json"), JSON.stringify(after, null, 2));
         d = diffSnapshots(before, after);
-        if (d.length) { failed++; console.error(`CONFIGURATION DIFFERS AFTER THE RUN:\n  ${d.join("\n  ")}`); }
+        if (d.length) {
+          failed++;
+          console.error(`CONFIGURATION DIFFERS AFTER THE RUN:\n  ${d.join("\n  ")}`);
+          // Leave the shared device as it was found: the rows keep configDiffers (uncitable), but the next run must not
+          // take the changed state as its baseline.
+          const back = await restoreSnapshot(be, before, after);
+          const left = diffSnapshots(before, await be.snapshot());
+          console.error(`runner wrote back ${back.restored.length} item(s)${back.failed.length ? `; not restored: ${back.failed.join("; ")}` : ""}; ${left.length ? `still differing: ${left.join("; ")}` : "configuration now equals the snapshot"}`);
+        }
         else console.log("configuration restored (snapshot diff empty)");
       }
     } catch (e) { d = [`snapshot after the run failed: ${e}`]; failed++; console.error(d[0]); }

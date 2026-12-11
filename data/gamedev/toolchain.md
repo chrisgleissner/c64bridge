@@ -94,7 +94,7 @@ A sidecar `.cfg` has the program's file name with the extension `.cfg`, in the s
 
 `c64_config` `op: "write_cfg"` with `machine` and `prgPath` writes this file from a machine profile (items valid on every product; warnings for speeds that one product lacks). <!-- A:GDEV-137 -->
 
-File format (`userinterface/configio.cc:230-440`): `[Store Name]` starts a section; `Item=value` lines; `#` or `;` starts a comment; at most 319 characters per line. Store and item names match case-insensitively; a store also matches its alternate name, so `[U64 Specific Settings]` and `[C64U Specific Settings]` are the same store (`components/config.cc:196-207`, `u64/u64_config.cc:948`). An enum value matches one label of the item case-insensitively, ignoring leading and trailing spaces, and without the unit: `CPU Speed=48`, not `48 MHz`. <!-- A:UCI-190 A:UCI-191 A:GDEV-123 -->
+File format (`userinterface/configio.cc:230-440`): `[Store Name]` starts a section; `Item=value` lines; `#` or `;` starts a comment; at most 319 characters per line (C64U 1.2.1 answered `89` at 319). Store and item names match case-insensitively; a store also matches its alternate name, so `[U64 Specific Settings]` and `[C64U Specific Settings]` are the same store. An enum value matches one label of the item case-insensitively, ignoring leading and trailing spaces, and without the unit: `CPU Speed=48`, not `48 MHz`. <!-- A:UCI-255 A:UCI-191 A:GDEV-123 -->
 
 | Line | Result |
 |---|---|
@@ -127,8 +127,8 @@ Accepted values in `1541ultimate@8094c1661` (`u64/u64_config.cc:324-328,390-394`
 | Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II | C64 Ultimate (firmware 1.2.1) |
 |---|---|---|---|
 | `Turbo Control` (source) | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | same as MK1 (one array in the public source, no model condition) | no public source | <!-- A:GDEV-123 -->
-| `Turbo Control` (measured) | not measured here | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-12-10) | <!-- A:GDEV-130 -->
-| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13); the `CPU Speed` labels are assumed the same as Elite II, not verified | <!-- A:GDEV-124 -->
+| `Turbo Control` (measured) | as source (U64 Elite) | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-12-10) | <!-- A:GDEV-130 -->
+| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | labels as the Elite II (64, no 5); `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13) | <!-- A:GDEV-124 -->
 | `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | same | <!-- A:GDEV-125 -->
 | `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | same | <!-- A:GDEV-125 -->
 

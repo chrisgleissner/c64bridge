@@ -189,12 +189,12 @@ export async function ultimateBackend(target, { host = HOSTS[target], password }
   };
 }
 
-/** VICE x64sc with the binary monitor; programs are autostarted from a host file. */
-export async function viceBackend({ workDir, port = 6595 }) {
+/** VICE x64sc with the binary monitor; programs are autostarted from a host file. `extraArgs`: emulator options (the `viceArgs` of a case, for example a REU). */
+export async function viceBackend({ workDir, port = 6595, extraArgs = [] }) {
   const { tsImport } = await import("tsx/esm/api");
   const proc = await tsImport(pathToFileURL(path.join(REPO, "src/vice/process.ts")).href, import.meta.url);
   const { ViceClient } = await tsImport(pathToFileURL(path.join(REPO, "src/vice/viceClient.ts")).href, import.meta.url);
-  const handle = await proc.startViceProcess({ binary: process.env.VICE_BINARY ?? "/usr/local/bin/x64sc", host: "127.0.0.1", port, visible: false, warp: false, extraArgs: [] });
+  const handle = await proc.startViceProcess({ binary: process.env.VICE_BINARY ?? "/usr/local/bin/x64sc", host: "127.0.0.1", port, visible: false, warp: false, extraArgs });
   const client = new ViceClient();
   await client.connect(port, "127.0.0.1");
   const ver = await client.versionInfo();

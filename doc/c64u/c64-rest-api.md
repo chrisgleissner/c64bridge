@@ -1,13 +1,13 @@
 # C64 REST API Reference
 
-The c64bridge tools cover this API. For your own REST client, `GET http://<device>/openapi.yaml` (send `X-Password` if set) returns that firmware's specification; C64 Ultimate 1.2.1 and Ultimate 64 build ea0ec5432 served it on 2026-12-05. Older firmware may not serve it: use the committed specification. <!-- A:REST-139 -->
+The c64bridge tools cover this API. For your own REST client, `GET http://<device>/openapi.yaml` (send `X-Password` if set) returns that firmware's specification; C64 Ultimate 1.2.1 and Ultimate 64 build ea0ec5432 served it; the Ultimate 64 Elite II was not measured. Older firmware may not serve it: use the committed specification. <!-- A:REST-139 -->
 
 Condensed from the official [Ultimate REST API guide](https://1541u-documentation.readthedocs.io/en/latest/api/api_calls.html), checked against the route declarations in GideonZ/1541ultimate `software/api/` at `8094c166` (2026-12-03) and tag `v3.15a`; machine-readable routes: `test/fixtures/knowledge/rest/route-table-8094c166.json`. The C64 Ultimate runs closed firmware (1.2.1 when checked) built from an older source base: a route or parameter counts as present on it only where the entry says it was measured.
 
 ## HTTP Basics
 
 - REST starts with Ultimate firmware 3.11. <!-- A:REST-002 -->
-  The C64 Ultimate numbers its firmware 1.x, so this document's 3.x thresholds do not apply to it: firmware 1.2.1 answers `/v1/version` and `/v1/info` (measured 2026-12-03). <!-- A:REST-132 -->
+  The C64 Ultimate numbers its firmware 1.x, so this document's 3.x thresholds do not apply to it: firmware 1.2.1 answers `/v1/version` and `/v1/info`. <!-- A:REST-132 -->
 - URLs follow the form `/v1/{route}/{path}:{command}?{arguments}`. <!-- A:REST-003 -->
 
 | Verb | Meaning |
@@ -24,7 +24,7 @@ Condensed from the official [Ultimate REST API guide](https://1541u-documentatio
   On an unsecured unit the header is accepted and ignored. <!-- A:REST-009 -->
 - An undeclared argument is answered `400` with the text `Function <command> does not have parameter <name>`. <!-- A:REST-010 -->
   A missing required argument is also `400`. <!-- A:REST-011 -->
-- A call a product cannot perform is registered and answers 501 (`machine:poweroff`, `machine:input`, `machine:measure` where the hardware lacks them; `runners:modplay` without a sampler). <!-- A:REST-012 -->
+- A call a product cannot perform is registered and answers 501 (`machine:poweroff`, `machine:input`, `machine:measure` where the hardware lacks them; `runners:modplay` without a sampler; poweroff not run). <!-- A:REST-012 -->
 
 ## Routes
 
@@ -36,8 +36,8 @@ Condensed from the official [Ultimate REST API guide](https://1541u-documentatio
 | GET | `/v1/info` | – | Basic device information. From firmware 3.12. | <!-- A:REST-021 -->
 | GET | `/v1/help` | `command` | Fixed HTML page; `command` is not used. | <!-- A:REST-022 -->
 
-`/v1/info` carries `product`, `firmware_version`, `git_commit_hash`, `fpga_version`, `core_version` (Ultimate 64 class only), `hostname`, `unique_id` (omitted when the device has none), `ethernet_mac` and `wifi_mac` (each omitted when the device has no such interface or the interface has not started and its address still reads zero, so a missing `wifi_mac` does not show that the device has no Wi-Fi). <!-- A:REST-023 -->
-`git_commit_hash`, `ethernet_mac` and `wifi_mac` are present in tag `v3.15a`; earlier releases were not checked. <!-- A:REST-024 -->
+`/v1/info` carries `product`, `firmware_version`, `git_commit_hash`, `fpga_version`, `core_version` (Ultimate 64 class only), `hostname`, `unique_id` (omitted when the device has none), `ethernet_mac` and `wifi_mac` (each omitted when the device has no such interface or the interface has not started and its address still reads zero, so a missing `wifi_mac` does not show that the device has no Wi-Fi; that omission is source only). <!-- A:REST-023 -->
+`git_commit_hash`, `ethernet_mac` and `wifi_mac` are present on the U64 `ea0ec543` and U2+L `bc1e47f8` (both report 3.15a) and in tag `v3.15a`; earlier releases were not checked. <!-- A:REST-024 -->
 
 ```json
 {"version": "0.1", "errors": []}
@@ -66,7 +66,7 @@ Example for `/v1/info` from the official guide (pre-release format: firmware 3.1
 
 `songnr` counts from 1; omitted or 0 plays the start song named by the file. <!-- A:REST-040 -->
 After a `load_prg` the DMA load has set `$2D-$32` and `$AE/$AF` to the end address, `$90` to `$40` and `$35/$36` to `$A000`. <!-- A:REST-130 -->
-The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner does it afterwards, in `load_prg` and `run_prg`, skipping it only in exit-to-BASIC mode. Source reading, not measured. <!-- A:REST-131 -->
+The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner does it afterwards (source; exit-to-BASIC skip not run). A `$FFFF` link in the program file became the next line's address after `load_prg` and `run_prg`. <!-- A:REST-131 -->
 
 ### Configuration
 
@@ -81,8 +81,8 @@ The BASIC relink (`jsr $A533`) is not part of the DMA load; the boot-cart runner
 | PUT | `/v1/configs:save_to_flash` | – | Saves the current configuration to non-volatile storage. | <!-- A:REST-056 -->
 | PUT | `/v1/configs:reset_to_default` | – | Resets the current configuration to factory defaults; the flash copy is unchanged. | <!-- A:REST-057 -->
 
-A PUT or POST change takes effect at once and lives only in memory until `configs:save_to_flash`. <!-- A:REST-058 -->
-The three `configs:` commands also accept one category (`/v1/configs/{category}:save_to_flash`); a deeper path answers 400 `Path depth exceeds 1.` <!-- A:REST-059 -->
+A PUT or POST change takes effect at once and lives only in memory until `configs:save_to_flash` (not run). <!-- A:REST-058 -->
+The three `configs:` commands also accept one category (`/v1/configs/{category}:save_to_flash`); a deeper path answers 400 `Path depth exceeds 1.` (`save_to_flash` and whole-configuration `reset_to_default` not run) <!-- A:REST-059 -->
 
 `/v1/configs` (categories differ between products and firmware versions):
 
@@ -113,7 +113,7 @@ The three `configs:` commands also accept one category (`/v1/configs/{category}:
 | PUT | `/v1/machine:poweroff` | – | Powers off. Ultimate 64 class only (a cartridge answers 501). Responses are not guaranteed; no REST call turns the machine back on. Not verified on the C64 Ultimate. On the Ultimate 64 Elite II the power switch turns the machine on again, as does a Wake-on-LAN magic packet for `wifi_mac` when `Wake On Wi-Fi` (U64 Specific Settings, default `Disabled`) is `Enabled` (public source; not verified on the C64 Ultimate). Cutting and restoring outlet power starts the C64 Ultimate and Ultimate 64 Elite II only when `Power On After Power Loss` (U64 Specific Settings, default `Off`) is `On`, because `Last State` counts a power-off as off (C64U: inferred from the Elite II control-module source, not measured; Elite II: source only, not measured). | <!-- A:REST-074 A:ULT-184 A:ULT-185 A:TOOL-069 A:TOOL-903 -->
 | PUT | `/v1/machine:menu_button` | – | Toggles the Ultimate menu like the physical button. | <!-- A:REST-075 -->
 | GET | `/v1/machine:menu_screen` | – | Menu screen as exactly 2000 bytes (1000 character bytes for 40 x 25 cells, then 1000 colour bytes) while a menu is on screen, else 404. | <!-- A:REST-076 -->
-| PUT | `/v1/machine:writemem` | `address`, `data` | Writes to C64 memory through DMA using the selected memory map. The official guide says a write to the 6510 I/O registers (`$0000`, `$0001`) is not possible; whether it reaches the CPU port is not verified. Up to 128 bytes; may not pass `$FFFF`. | <!-- A:REST-077 -->
+| PUT | `/v1/machine:writemem` | `address`, `data` | Writes to C64 memory through DMA using the selected memory map. Up to 128 bytes; may not pass `$FFFF`. | <!-- A:REST-077 -->
 | POST | `/v1/machine:writemem` | `address` | Writes attached binary data (up to 65,536 bytes) from `address`; must not wrap beyond `$FFFF`. | <!-- A:REST-078 -->
 | GET | `/v1/machine:readmem` | `address`, `[length]` | DMA read, binary result. Length 1 to 65,536, default 256; may not pass `$FFFF`. | <!-- A:REST-079 -->
 | GET | `/v1/machine:debugreg` | – | Reads `$D7FF`, returns the value field in hexadecimal. Ultimate 64 family (U64, Elite, Elite II, C64U; 200 measured on the C64U 1.2.1). | <!-- A:REST-080 -->
@@ -126,7 +126,7 @@ The 1000 character bytes of `machine:menu_screen` are the menu's own characters 
 C64 Ultimate and Ultimate 64: the selected menu line is the only line with a non-zero background (for example `$61`). Measured on the C64U 1.2.1 and U64 `ea0ec543`, 2026-12-04. <!-- A:REST-134 -->
 Ultimate II+L: no line has a background colour; the selected entry is the only list line with a white foreground (colour 1), the others are grey (12). Measured on the U2+L `bc1e47f8` in a C64U, 2026-12-04. <!-- A:REST-135 -->
 
-A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): `Swapped`: fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1); `Normal`: on `$DC00` bit 4 (C64 port 2). A keyboard tap of `a` put screen code `$01` at the cursor and left no key held (measured on a C64 Ultimate 1.2.1, 2026-12-03). <!-- A:REST-129 -->
+A `machine:input` joystick `port` is the port before the `Joystick Swapper` setting (`U64 Specific Settings`): `Swapped`: fire on REST port 2 appeared on `$DC01` bit 4 (C64 port 1); `Normal`: on `$DC00` bit 4 (C64 port 2). A keyboard tap of `a` put screen code `$01` at the cursor and left no key held (C64 Ultimate 1.2.1). <!-- A:REST-129 -->
 
 `PUT /v1/machine:writemem?address=D020&data=0504` writes `05` to `$D020` and `04` to `$D021`. <!-- A:REST-085 -->
 `address` and `data` are hexadecimal, two characters per byte; the write is decoded through the bank configuration in force, so `$D020` reaches the VIC register only while I/O is mapped in. <!-- A:REST-086 -->
@@ -166,11 +166,11 @@ U64 build `ae97834cc` and C64 Ultimate 1.2.1: REST `writemem`/`readmem` of `$000
 | PUT | `/v1/streams/{stream}:stop` | – | Stops stream `video`, `audio` or `debug`. | <!-- A:REST-111 -->
 
 `palette=1` (video only) asks for runtime VIC palette packets; `palette` is accepted by public master (pull request 871, merged 2026-10-23) and not by tag `v3.15a`. <!-- A:REST-112 -->
-C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for video `palette=1` (measured 2026-12-04). <!-- A:REST-113 -->
+C64 Ultimate firmware 1.2.1 answers `400` with `Function start does not have parameter palette` for video `palette=1`. <!-- A:REST-113 -->
 `palette=0` reportedly gives the same answer (issue 240; not verified). <!-- A:REST-138 -->
-Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream (measured 2026-12-03). <!-- A:REST-113b -->
+Ultimate 64 Elite build `ea0ec543` (reports 3.15a) accepts `palette=1` for video and answers `400` `Palette must be 0 or 1 and is only valid for the video stream` for `palette=2` and for the audio stream. <!-- A:REST-113b -->
 `ip` is an address, host name or multicast group; the route help names 232.0.0.0-239.255.255.255; the streamer sends 224.0.0.0-239.255.255.255 as multicast and 255.255.255.255 as broadcast. <!-- A:STRM-006 -->
-The streams leave through the wired Ethernet port only (public source; not verified on the C64 Ultimate, which also has WiFi). <!-- A:REST-114 -->
+The streams leave through the wired Ethernet port only (public source; C64U with WiFi: `c64://ultimate/hardware`, Data streams). <!-- A:REST-114 -->
 
 ### File Manipulation
 
@@ -179,7 +179,7 @@ The streams leave through the wired Ethernet port only (public source; not verif
 | GET | `/v1/files/{path}:info` | – | File information such as size and extension; wildcards supported. Marked unfinished in firmware 3.11 alpha. | <!-- A:REST-120 -->
 | PUT | `/v1/files/{path}:create_d64` | `[tracks]`, `[diskname]` | Creates a D64 image. Tracks default to 35; the source accepts 35 to 41 (the official guide says 35 or 40); 41 measured on the C64U and the U64, not on the U2 or the U64E2. Optional disk name overrides the header title. | <!-- A:REST-121 -->
 | PUT | `/v1/files/{path}:create_d71` | `[diskname]` | Creates a D71 image with 70 tracks. Optional disk name overrides the header title. | <!-- A:REST-122 -->
-| PUT | `/v1/files/{path}:create_d81` | `[diskname]` | Creates a D81 image with 160 tracks (80 on each side, 3200 blocks of 256 bytes). Optional disk name overrides the header title. | <!-- A:REST-123 -->
+| PUT | `/v1/files/{path}:create_d81` | `[diskname]` | Creates a D81 image of 3200 blocks of 256 bytes (819,200 bytes). Optional disk name overrides the header title. | <!-- A:REST-123 -->
 | PUT | `/v1/files/{path}:create_dnp` | `tracks`, `[diskname]` | Creates a DNP image. `tracks` required, 1 to 255, 256 sectors per track. Optional disk name overrides the header title. | <!-- A:REST-124 -->
 
 `{path}` is the full path on the device and must be URL encoded. <!-- A:REST-125 -->

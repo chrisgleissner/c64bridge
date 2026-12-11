@@ -31,3 +31,8 @@ export function removeScratch(host, root, files, leftover = []) {
   if (ftpQuote(host, `RMD ${root}/${SCRATCH_DIR}`)) return [];
   return listing(host, root).filter((n) => !leftover.includes(n));
 }
+
+/** Uploads the host file `local` to `remote` (a device path) with curl; the transfer is bounded to 60 s. Returns true on success. */
+export function ftpPut(host, remote, local) {
+  try { execFileSync("curl", ["-s", "-m", "60", "-T", local, `ftp://${host}${remote}`], { maxBuffer: 1 << 24 }); return true; } catch { return false; }
+}

@@ -87,6 +87,7 @@ testC64uOnly("print_bitmap_commodore delegates to client", async () => {
     useSubRepeat: 3,
     secondaryAddress: 0,
     ensureMsb: true,
+    formFeed: false, // the printer settings could not be read in this fake
   });
 });
 
@@ -249,4 +250,43 @@ testC64uOnly("MEDIA-18: bitmap results say the program was started, not that it 
   const result = await printerModule.invoke("print_bitmap_commodore", { columns: [1] }, ctx);
   assert.ok(!/printed successfully/.test(result.content[0].text));
   assert.match(result.content[0].text, /not checked/);
+});
+
+// With PNG output only a form feed writes the page. The Ultimate's printer emulation takes it; a real MPS-801 is not
+// verified to (printer-commodore.md marks the form feed as Ultimate), so it is sent by default only when the emulation
+// is enabled at device 4.
+function printerCtx(settings, calls, method) {
+  return {
+    client: {
+      async configGet() { return settings ? { "Printer Settings": settings } : {}; },
+      async [method](payload) { calls.push(payload); return { success: true, details: {} }; },
+    },
+    logger: createLogger(),
+  };
+}
+
+testC64uOnly("the form feed defaults on when the Ultimate's IEC printer is enabled at bus ID 4, and off otherwise", async () => {
+  for (const [settings, expected] of [[{ "IEC printer": "Enabled", "Bus ID": 4 }, true], [{ "IEC printer": "Disabled", "Bus ID": 4 }, false], [{ "IEC printer": "Enabled", "Bus ID": 5 }, false], [null, false]]) {
+    const calls = [];
+    const result = await printerModule.invoke("print_text", { text: "HELLO" }, printerCtx(settings, calls, "printTextOnPrinterAndRun"));
+    assert.equal(calls[0].formFeed, expected, JSON.stringify(settings));
+    assert.equal(result.metadata.formFeed, expected);
+  }
+  const calls = [];
+  await printerModule.invoke("print_text", { text: "HELLO", formFeed: false }, printerCtx({ "IEC printer": "Enabled", "Bus ID": 4 }, calls, "printTextOnPrinterAndRun"));
+  assert.equal(calls[0].formFeed, false, "an explicit value wins");
+});
+
+testC64uOnly("bitmap and character-definition jobs end the page with a form feed only when the Ultimate's printer is enabled", async () => {
+  for (const [op, method, args] of [
+    ["print_bitmap_commodore", "printBitmapOnCommodoreAndRun", { columns: [1, 2] }],
+    ["print_bitmap_epson", "printBitmapOnEpsonAndRun", { columns: [1, 2] }],
+    ["define_printer_chars", "defineCustomCharsOnCommodoreAndRun", { firstChar: 65, chars: [{ columns: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }] }],
+  ]) {
+    for (const [settings, expected] of [[{ "IEC printer": "Enabled", "Bus ID": 4 }, true], [{ "IEC printer": "Disabled", "Bus ID": 4 }, false]]) {
+      const calls = [];
+      await printerModule.invoke(op, args, printerCtx(settings, calls, method));
+      assert.equal(calls[0].formFeed, expected, `${op} ${settings["IEC printer"]}`);
+    }
+  }
 });
