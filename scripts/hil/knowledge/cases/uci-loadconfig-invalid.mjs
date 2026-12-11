@@ -68,7 +68,7 @@ export default {
         const slots = [], mem = await ctx.readmem(0xc000, 128 * keys.length);
         keys.forEach((_, i) => slots.push(parseSlot(mem.subarray(128 * i, 128 * i + 128))));
         const misses = [...await ctx.readmem(0xca00, keys.length + 1)];
-        return { statuses: slots.map((s) => s.status), logs: slots.map((s) => s.resp), misses, itemByRest: await ctx.configGet(CART, ITEM) };
+        return { statuses: slots.map((s) => s.status), logs: slots.map((s) => s.resp), slots: slots.map((s) => ({ timeout: s.timeout, blocks: s.blocks, before: s.before, afterPush: s.afterPush, afterBusy: s.afterBusy, end: s.end, respCount: s.respCount, statCount: s.statCount })), misses, itemByRest: await ctx.configGet(CART, ITEM) };
       };
       obs.runA = await once(['bad']);
       obs.runB = await once(['valid']);
