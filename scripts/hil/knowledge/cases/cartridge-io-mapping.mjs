@@ -68,8 +68,9 @@ export default {
           const r = await ctx.rest('PUT', `/v1/runners:run_crt?file=${encodeURIComponent(`/Temp/${SCRATCH_DIR}/${imageName(cls, cfg.base)}`)}`, { timeoutMs: 20000 });
           if (r.status >= 300) return { cls, map: cfg.name, uci, error: `run_crt ${r.status} ${String(r.text ?? '').slice(0, 120)}` };
         }
-        try { await ctx.waitByte(FLAG, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 15000 }); } catch { return { cls, map: cfg.name, uci, error: 'probe did not finish' }; }
-        return { cls, map: cfg.name, uci, cfg, got: decodeProbe(Buffer.from(await ctx.readmem(OUT, 0x50))) };
+        const t0 = Date.now();
+        try { await ctx.waitByte(FLAG, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 45000 }); } catch { return { cls, map: cfg.name, uci, error: 'probe did not finish', waitedMs: Date.now() - t0 }; }
+        return { cls, map: cfg.name, uci, cfg, waitedMs: Date.now() - t0, got: decodeProbe(Buffer.from(await ctx.readmem(OUT, 0x50))) };
       }
       const show = (t) => JSON.stringify({ differs: t.differs, got: Object.fromEntries(KEYS.map((k) => [k, t.got[k]])) });
 
