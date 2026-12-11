@@ -100,12 +100,15 @@ export default {
       const probeStart = await put(`/v1/streams/audio:start?ip=${me}:${probe.port}`);
       await ctx.sleep(500);
       await put("/v1/streams/audio:stop");
+      // A failing unicast start has sent probe packets to the host to learn its hardware address: their source address names the
+      // interface that the device used for them.
+      const probeSources = [...new Set(probe.got.map((g) => g.address))];
       probe.close();
       const unicast = probeStart.status === 200;
       const GROUP = "232.1.2.3";
       const dest = unicast ? me : GROUP;
       const openDest = (port) => (unicast ? open(port) : open(port, { group: GROUP, iface: me }));
-      ctx.observe("destination", { unicastStart: probeStart.status, errors: errorsOf(probeStart), wifiIp, used: dest });
+      ctx.observe("destination", { unicastStart: probeStart.status, errors: errorsOf(probeStart), probeSources, wifiIp, used: dest });
 
       // ---- STRM-002: the store
       const items = {};
@@ -247,8 +250,8 @@ export default {
       const fromOnly = (w, ip) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && w.sources[0] === ip;
       if (t === "c64u" && wifiIp) {
         const text = "on the C64U 1.2.1 with WiFi connected, a stream started with a request to the wired or to the WiFi address carries one of the device's two addresses as UDP source (the observation records which)";
-        const ok = [where.requestToWired, where.requestToWifi].every((w) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && [host, wifiIp].includes(w.sources[0])) && !unicast;
-        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} ${text}; a unicast start answers 404`, ok, JSON.stringify({ unicast, ...where }), id);
+        const ok = [where.requestToWired, where.requestToWifi].every((w) => w && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && [host, wifiIp].includes(w.sources[0])) && !unicast && probeSources.length > 0 && probeSources.every((a) => a === wifiIp);
+        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} ${text}; a unicast start answers 404 after probe packets that carry the WiFi address as source`, ok, JSON.stringify({ unicast, ...where }), id);
       } else if (t === "u64") {
         const ok = fromOnly(where.requestToWired, host) && unicast;
         for (const id of ["STRM-009", "TOOL-087"]) ctx.check(`${id} on a device with no WiFi interface the packets leave with the wired address as source`, ok, JSON.stringify({ unicast, ...where }), id);
