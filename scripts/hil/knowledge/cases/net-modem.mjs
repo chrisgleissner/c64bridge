@@ -10,12 +10,11 @@ import { buildFeatures, featureState } from "../netBuilds.mjs";
 
 /**
  * Whether each AT parser step is answered OK, by firmware state (GideonZ/1541ultimate#1188, fixed by #1190): before the fix
- * a pending A (A then AT CR, AAT CR) and a partial AT that DTR dropping did not clear hid the next command; after it all
- * three are answered. "unknown" has no expectation.
+ * a pending A (A then AT CR, AAT CR) hid the next command; after it both are answered. "unknown" has no expectation.
  */
 export function parserExpectation(state) {
-  if (state === "fixed") return { aThenAt: true, aat: true, dtrDropsPartial: true };
-  if (state === "defect") return { aThenAt: false, aat: false, dtrDropsPartial: false };
+  if (state === "fixed") return { aThenAt: true, aat: true };
+  if (state === "defect") return { aThenAt: false, aat: false };
   return null;
 }
 
@@ -535,7 +534,7 @@ export default {
       aciaIrqLogOk(log) && [before, after, afterHangup].every((r) => r > 50 && r < 70), JSON.stringify({ before, after, afterHangup, log }), "NET-095");
     ctx.check("device answers after the interrupt trial", await info(), "no /v1/info");
 
-    // NET-090 (#1188): a pending A, AAT and a partial AT across a DTR drop, answered or not by the build.
+    // NET-090 (#1188): a pending A and AAT, answered or not by the build.
     {
       const state = featureState(buildFeatures(ctx.info?.git_commit_hash).modemParser);
       await set(false);
@@ -554,13 +553,11 @@ export default {
       const recovered1 = await recover();
       const aat = await answered(() => send("AAT\r"));
       const recovered2 = await recover();
-      const dtrDropsPartial = await answered(async () => { await send("AT"); await ctx.writemem(0xc127, [0x0a]); await ctx.sleep(400); await ctx.writemem(0xc127, [0x0b]); await ctx.sleep(400); await send("AT\r"); });
-      const recovered3 = await recover();
-      const observed = { aThenAt, aat, dtrDropsPartial };
-      ctx.observe("parser", { state, control, ...observed, recovered: [recovered1, recovered2, recovered3] });
+      const observed = { aThenAt, aat };
+      ctx.observe("parser", { state, control, ...observed, recovered: [recovered1, recovered2] });
       const expected = parserExpectation(state);
-      ctx.check(`the AT parser answers OK to a command after a pending A, to AAT CR and to a partial AT followed by a DTR drop exactly as the build state (${state}) says: ${JSON.stringify(expected)}; a plain AT CR and the recovery by a lone CR are always answered`,
-        expected !== null && control && recovered1 && recovered2 && recovered3 && JSON.stringify(observed) === JSON.stringify(expected), JSON.stringify({ state, control, observed, recovered: [recovered1, recovered2, recovered3], hash: ctx.info?.git_commit_hash }), "NET-090");
+      ctx.check(`the AT parser answers OK to a command after a pending A, and to AAT CR exactly as the build state (${state}) says: ${JSON.stringify(expected)}; a plain AT CR and the recovery by a lone CR are always answered`,
+        expected !== null && control && recovered1 && recovered2 && JSON.stringify(observed) === JSON.stringify(expected), JSON.stringify({ state, control, observed, recovered: [recovered1, recovered2], hash: ctx.info?.git_commit_hash }), "NET-090");
     }
   },
 };

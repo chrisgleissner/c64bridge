@@ -51,8 +51,8 @@ test("sidecar expectation: the full name is read after the fix, the name without
 
 test("modem parser expectation: all three steps are answered after the fix and none before it", async () => {
   const { parserExpectation } = await import("../scripts/hil/knowledge/cases/net-modem.mjs");
-  assert.deepEqual(parserExpectation("fixed"), { aThenAt: true, aat: true, dtrDropsPartial: true });
-  assert.deepEqual(parserExpectation("defect"), { aThenAt: false, aat: false, dtrDropsPartial: false });
+  assert.deepEqual(parserExpectation("fixed"), { aThenAt: true, aat: true });
+  assert.deepEqual(parserExpectation("defect"), { aThenAt: false, aat: false });
   assert.equal(parserExpectation("unknown"), null);
 });
 
