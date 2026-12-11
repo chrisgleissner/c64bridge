@@ -163,7 +163,20 @@ const todProgram = ` lda #0
 // Bytes per loop: 3 x (lda abs 4 + sta abs,x 5) + inx 2 + bit $00 3 + bne 3 = 35 cycles, which is odd: the low byte of the counter
 // has another phase in each loop, so some loops read the high byte before and after a borrow.
 export const LOOP_CYCLES = 35;
-const readbackProgram = ` lda #0
+// Screen off (DEN = 0): no bad line stalls the CPU, so every loop takes the same number of cycles.
+const readbackProgram = ` lda $d011
+ and #$ef
+ sta $d011
+ ldx #2
+wf: lda $d012
+ cmp #$80
+ bne wf
+wg: lda $d012
+ cmp #$80
+ beq wg
+ dex
+ bne wf
+ lda #0
  sta $dc0e
  sta $dc04
  lda #$10
