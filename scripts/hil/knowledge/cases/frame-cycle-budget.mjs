@@ -135,7 +135,7 @@ hang: jmp hang
  * at most the share a bad line steals (40 of 63 cycles = 0.63), spread over 250 frames: 2,191 x 0.63 / 250 = 5.5, so 6 cycles.
  */
 export const DOCUMENTED = { PAL: 17783, NTSC: 15222 };
-export const DOCUMENTED_SPREAD = { PAL: 17447, NTSC: 14887 };
+export const DOCUMENTED_SPREAD = { PAL: 17447, NTSC: 14886 };
 export const TOLERANCE = 6;
 export const CONTROL_TOLERANCE = 1;
 
