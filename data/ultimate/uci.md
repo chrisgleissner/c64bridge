@@ -211,7 +211,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
 - READ_SOCKET on a socket with nothing waiting, by source: v3.11 does not wait, v3.12 waits about 4 s, v3.12a to 3.15a wait 40 ms; each then returns `02,NO DATA: <errno>`. <!-- A:UCI-242 -->
   Five runs each: C64U 1.2.1 waits too (TCP 39.6 to 40.4 ms, UDP 37.6 to 40.1 ms; status `02,NO DATA: 11`, count bytes `$FFFF`); U64 `ea0ec543` TCP 39.7 to 41.6 ms, UDP 37.7 to 39.9 ms. <!-- A:UCI-142b -->
   Master since 2026-12-03 (not in 3.15a or C64U 1.2.1) answers at once with the same status. <!-- A:UCI-143 -->
-  Do not issue READ_SOCKET inside the frame loop unless data is known to be waiting: push the command and poll the status register once per frame, or read every few frames. Working with and without the 40 ms wait: c64://ultimate/networking, "Waiting for socket data". <!-- A:UCI-144 -->
+  Do not issue READ_SOCKET inside the frame loop unless data is known to be waiting: push the command and poll the status register once per frame, or read every few frames. See c64://ultimate/networking, "Waiting for socket data". <!-- A:UCI-144 -->
   The source (since 2026-08-27, in 3.15a) accepts up to 1472 bytes per read and returns them in several reply blocks; a longer request gives `82`; a UDP datagram longer than the request gives `04,DATAGRAM TRUNCATED: <n>`. <!-- A:UCI-145 -->
   Request at most 512 bytes so that older firmware answers in one block. <!-- A:UCI-146 -->
 - After `01,CONNECTION CLOSED BY HOST` the handle is already released. <!-- A:UCI-147 -->
@@ -229,7 +229,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (U64 `ea0ec543`: 0 of 100 datagrams from another port of the peer's host arrived; other addresses not tried). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
   With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can exchange UDP directly. <!-- A:UCI-248 -->
-- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc` of pull request 1016), not in 3.15a, which answers `21,UNKNOWN COMMAND`; C64U 1.2.1 does not have it either. Not measured on a master build. <!-- A:UCI-247 -->
+- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc`). The probe below gave `82` on U64 master `efaa8c75` and `21` on 3.15a, C64U 1.2.1 and the U2+L `bc1e47f8`. <!-- A:UCI-247 -->
   A TCP listen command is requested in issue 1136 and not implemented. <!-- A:UCI-162 -->
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512. <!-- A:UCI-163 -->
 
