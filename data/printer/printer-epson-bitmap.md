@@ -8,8 +8,8 @@
 |:--|:--|:--|
 | Normal | `ESC K n m ...data...` | ~60 dpi | <!-- A:PRN-091 -->
 | Double | `ESC L n m ...` | ~120 dpi | <!-- A:PRN-092 -->
-| Double (hi‑speed)* | `ESC Y n m ...` | 120 dpi, no two adjacent dots in a row | <!-- A:PRN-093 -->
-| Quadruple | `ESC Z n m ...` | 240 dpi, no two adjacent dots in a row | <!-- A:PRN-094 -->
+| Double (hi‑speed)* | `ESC Y n m ...` | 120 dpi, adjacent dots in a row are printed | <!-- A:PRN-093 -->
+| Quadruple | `ESC Z n m ...` | 240 dpi, adjacent dots in a row are printed | <!-- A:PRN-094 -->
 | Explicit | `ESC * d n m ...` | `d`=0:60,1:120,2:120(hi),3:240,4:80,5:72,6:90 dpi | <!-- A:PRN-095 -->
 | 9‑pin strips | `ESC ^ d n m b1 b2 ...` | `d` 0 single, 1 double density; 2 bytes per column: `b1` top 8 pins, `b2` the 9th pin | <!-- A:PRN-096 -->
 

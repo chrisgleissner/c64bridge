@@ -131,14 +131,14 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 | **Graphics Data Format** | 7 bits/byte (**bit7=1**) | — | 8 bits/byte (MSB=top) | — | <!-- A:PRN-035 -->
 | **Vertical Line Spacing (graphics rows)** | CR (bit image lines are 7 dots apart) | `0D` | `ESC A 8` | `1B 41 08` | <!-- A:PRN-036 -->
 | **Switch Charset** | `sa=0` or `7` | — | `ESC R n` (international set) | `1B 52 nn` | <!-- A:PRN-037 -->
-| **Reset / End Job** | `CLOSE ch` | — | `ESC @` + `FF` + `CLOSE ch` | `1B 40 0C` | <!-- A:PRN-038 -->
+| **Reset / End Job** | `FF`, `CLOSE ch` | `0C` | `ESC @` + `FF` + `CLOSE ch` | `1B 40 0C` | <!-- A:PRN-038 -->
 
 ---
 
 **Notes**
 
 - Always `OPEN ch,4[,sa]` → `PRINT#` → `CLOSE ch`. <!-- A:PRN-039 -->  
-- Add `CHR$(12)` (Form Feed) before closing to eject the page. <!-- A:PRN-040 -->  
+- Add `CHR$(12)` (Form Feed) before closing: FF writes the page, `CLOSE` does not. <!-- A:PRN-040 -->  
 - For MPS bitmap output, add **128** to each plain data byte (bit7=1); in the Ultimate printer emulation the byte of the repeat command `CHR$(26)` is masked with `$7F` (not verified on a real MPS-801). <!-- A:PRN-041 -->  
 - For Epson, compute `(n + 256·m)` bytes per graphics line. <!-- A:PRN-042 -->  
 - `$033C–$03FB` (cassette buffer) can store small print buffers. <!-- A:PRN-043 -->
@@ -162,7 +162,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 - **Open:** `OPEN ch,4[,sa]` (`sa=0` upper/graphics, `7` lower/upper). <!-- A:PRN-048 -->  
 - **Print:** `PRINT#ch,…` or `CMD ch`. <!-- A:PRN-049 -->  
-- **Close:** `CLOSE ch`. <!-- A:PRN-050 -->  
+- **Close:** `CLOSE ch` (writes no page; FF does). <!-- A:PRN-050 -->  
 - **Bit Image:** Enter `CHR$(8)`; repeat `CHR$(26);count;byte`; exit `CHR$(15)`. <!-- A:PRN-051 -->
 
 ---
@@ -176,7 +176,7 @@ msg: .byte 27,"E",'H','E','L','L','O',27,"F"
 
 ## Graphics Summary
 
-- **MPS:** 7 dots/byte; bit7=1; 60 dpi horizontal, 72 dpi vertical (Ultimate emulation: a bit image line of 7 dots advances 7/72"; real MPS-801 not verified); at most 480 columns. <!-- A:PRN-054 -->  
+- **MPS:** 7 dots/byte; bit7=1; 60 dpi horizontal, 72 dpi vertical (Ultimate emulation: a bit image line of 7 dots advances 7/72"; real MPS-801 not verified); 480 columns per line (dots beyond pixel 1920 are discarded). <!-- A:PRN-054 -->  
 - **Epson:** 8 dots/byte; multiple densities via `ESC K/L/Y/Z/*/^`; use `ESC A 8` for 8-dot rows. <!-- A:PRN-055 -->
 
 ---

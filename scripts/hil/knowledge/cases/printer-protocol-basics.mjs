@@ -115,7 +115,9 @@ export async function runChecks(ctx, sess) {
   const p1 = first(await job("BASIC PRINT#", [], { prg: viaPrint }));
   const p2 = first(await job("BASIC CMD", [], { prg: viaCmd }));
   ck(["PRN-049", "PRN-058"], "BASIC OPEN 1,4,0 and PRINT#1,\"H\" twice print two lines like H CR H (CR ends each PRINT#)", sameDots(p1, mcr), `${p1.length} dots, expected ${mcr.length}`);
-  ck(["PRN-049", "PRN-058"], "BASIC CMD 1 routes PRINT to the printer: the same page as PRINT#", sameDots(p2, mcr), `${p2.length} dots, expected ${mcr.length}`);
+  // BASIC executes CMD 1 as PRINT#1 with an empty list, which sends one CR before the first PRINT: the page is one line lower
+  const mcrDown = mcr.map(([x, y, v]) => [x, y + PAGE.lineHeight, v]);
+  ck(["PRN-049", "PRN-058"], "BASIC CMD 1 routes PRINT to the printer: the same two lines as PRINT#, one line lower because CMD itself sends a CR", sameDots(p2, mcrDown), `${p2.length} dots, bounds ${j(bounds(p2))} against ${j(bounds(mcr))}`);
 
   // Horizontal position (PRN-030, PRN-031): CHR$(16) "nn" and ESC CHR$(16) HP LP exist on the MPS only
   const digits = [0x30, 0x38];
@@ -130,12 +132,18 @@ export async function runChecks(ctx, sess) {
   const edot = first(await job("E ESC 16 0 100 H", [ESC, 16, 0, 100, H, FF], { emulation: E }));
   ck("PRN-031", "Epson: ESC CHR$(16) does not position the head (no glyph at pixel 400)", edot.length > 0 && !edot.some(([x]) => x >= 400), `x0 ${bounds(edot)?.x0}, x1 ${bounds(edot)?.x1}`);
 
-  // OPEN without a secondary address (PRN-048): the KERNAL sends no secondary address and CLOSE sends nothing, so the
-  // emulation does not interpret the last bytes until the next command to device 4 arrives (the next LISTEN)
+  // OPEN without a secondary address (PRN-048): measured, the printer writes no page for such a job; the data is held and
+  // the page appears when the next job addresses device 4
   const nosa = await job("M H FF with OPEN without secondary address", [H, FF], { sa: 255, leave: true, pages: 0, settleMs: 6000 });
   ck("PRN-048", "OPEN 1,4 without a secondary address: the job ends (READST 0) but no page appears", nosa.pages.length === 0 && nosa.st === 0 && nosa.done === 0xa5, `${nosa.pages.length} pages, READST ${nosa.st}`);
   const nudge = await job("M next job with no data", [], { keepPage: true });
   ck("PRN-048", "the page appears when the next job addresses device 4 (the held H and FF are interpreted then)", nudge.pages.length === 1 && sameDots(nudge.pages[0].dots, base.M), `${nudge.pages.length} pages, ${nudge.pages[0]?.dots.length} dots`);
+  const enosa = await job("E H FF with OPEN without secondary address", [H, FF], { sa: 255, emulation: E, leave: true, pages: 0, settleMs: 6000 });
+  ck("PRN-048", "Epson: OPEN 1,4 without a secondary address also writes no page by the end of the job", enosa.pages.length === 0 && enosa.st === 0 && enosa.done === 0xa5, `${enosa.pages.length} pages, READST ${enosa.st}`);
+  const enudge = await job("E next job with no data", [], { emulation: E, keepPage: true });
+  ck("PRN-048", "Epson: the page appears when the next job addresses device 4", enudge.pages.length === 1 && sameDots(enudge.pages[0].dots, base.E), `${enudge.pages.length} pages, ${enudge.pages[0]?.dots.length} dots`);
+  const esa1 = await job("E H FF with secondary address 1", [H, FF], { sa: 1, emulation: E });
+  ck("PRN-048", "Epson: OPEN 1,4,1 (a secondary address other than 0 and 7) prints the page at the end of the job", sameDots(first(esa1), base.E), `${first(esa1).length} dots, expected ${base.E.length}`);
 
   // CLOSE and FF (PRN-038, PRN-040, PRN-050, PRN-104): CLOSE does not write the page, FF does
   const noff = await job("M H, CLOSE without FF", [H], { leave: true, pages: 0, settleMs: 6000 });
