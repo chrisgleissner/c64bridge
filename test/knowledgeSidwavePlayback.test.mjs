@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assemblyToPrgDetailed } from '6502-toolkit/assembler';
 import { Cpu6502 } from '6502-toolkit/cpu6502';
 import { imageOf } from '../scripts/hil/knowledge/sidwavePlayer.mjs';
-import { checkAgainstDocument, COUNTERS, FIRE_LOG, PAL_HZ, coinProgram, frameAdvanceWithin, locateSnapshots, rateInterval, readRow, rowOf } from '../scripts/hil/knowledge/cases/sidwave-playback.mjs';
+import { checkAgainstDocument, COUNTERS, FIRE_LOG, PAL_HZ, coinProgram, frameAdvanceWithin, locateSnapshots, rateInterval, readRow, rowOf, voice3Agrees } from '../scripts/hil/knowledge/cases/sidwave-playback.mjs';
 
 // A stand-in for the SIDWAVE game build: init and play return at once, sfx stores its effect number in $7e00 and returns carry clear.
 const symbols = `sidwave_init = $8000
@@ -151,7 +151,7 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   has(playbackFailures(runs), 'voice 3 envelope');
   runs = fixtureRuns(); runs.twoVoices.voice3.nonzero = 2;
   has(playbackFailures(runs), 'voice 3 envelope');
-  runs = fixtureRuns(); runs.pulseGuard.flight.maxGapMs = 80;
+  runs = fixtureRuns(); runs.twoVoices.voice3.maxGapMs = 80;
   has(playbackFailures(runs), 'every scenario');
   runs = fixtureRuns(); runs.fiveSongs.nextSongCalls[2] = 120;
   has(playbackFailures(runs), 'does not match song 4');
@@ -163,4 +163,12 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   has(playbackFailures(runs), 'frame counter');
   runs = fixtureRuns(); runs.pulseGuard.stateAfterFire = 0;
   has(playbackFailures(runs), 'fire changes');
+});
+
+test('voice3Agrees: a nonzero reading proves sound whatever the request time; zero readings prove silence only with fast requests', () => {
+  assert.equal(voice3Agrees({ expected: 'sounds', nonzero: 1, maxGapMs: 2511 }), true);
+  assert.equal(voice3Agrees({ expected: 'sounds', nonzero: 0, maxGapMs: 10 }), false);
+  assert.equal(voice3Agrees({ expected: 'silent', nonzero: 0, maxGapMs: 17 }), true);
+  assert.equal(voice3Agrees({ expected: 'silent', nonzero: 0, maxGapMs: 2511 }), false);
+  assert.equal(voice3Agrees({ expected: 'silent', nonzero: 1, maxGapMs: 10 }), false);
 });

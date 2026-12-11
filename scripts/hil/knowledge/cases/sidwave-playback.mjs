@@ -159,6 +159,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lines = (screen) => screen.split('\n').map((l) => l.trimEnd()).filter(Boolean);
 
 /** The line of the document that carries the marker of an assertion. */
+/**
+ * A nonzero envelope readback shows that voice 3 sounds, however long a request took. Zero readings show silence only if the
+ * requests were dense enough to hit any gate-on run of 100 ms, that is if no request took longer than 50 ms.
+ */
+export const voice3Agrees = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0 && v.maxGapMs <= 50);
+
 export const rowOf = (doc, id) => {
   const lines = doc.split('\n').filter((l) => l.includes(`<!-- A:${id} `) || l.includes(`<!-- A:${id}-->`) || new RegExp(`<!--[^>]*A:${id}[ -]`).test(l));
   return lines.find((l) => l.startsWith('|')) ?? lines[0] ?? '';
@@ -175,7 +181,7 @@ export function checkAgainstDocument(ctx, doc, runs) {
   const bad = (list, test) => list.filter((n) => !test(runs[n])).join(' ') || 'none';
   // Voice 3 as the emulated player gates it: nonzero envelope readings when it sounds, none when its gate stays off; every
   // poll request took at most 50 ms (the premise of the poll length, see voice3Poll).
-  const voice3Ok = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0) && v.maxGapMs <= 50;
+  const voice3Ok = voice3Agrees;
   const active = (r) => voice3Ok(r.voice3);
 
   // SWV-130: the call rate of two snapshots at least 5 s apart lies in the interval that the request times allow. The interval is
@@ -277,8 +283,8 @@ export default {
      * calls `lo` and `hi`. A run of at least `minRun` calls (100 ms) with the gate on lasts at least 2 poll gaps of 50 ms, so a
      * poll that runs until the first nonzero reading and is long enough for the next such run from any start in [lo, hi] must
      * find one. The poll stops at the first nonzero reading. The envelope is 0 without a gate, so a score whose gate stays off
-     * is polled for 1.5 s and must give no nonzero reading. The mechanism fails only if a request takes longer than 50 ms
-     * (recorded as maxGapMs and checked) or the song position is outside [lo, hi].
+     * is polled for 1.5 s and must give no nonzero reading. A nonzero reading is positive evidence. Zero readings
+     * count as silence only if no request took longer than 50 ms (maxGapMs, see voice3Agrees) and the song position is inside [lo, hi].
      */
     const voice3Poll = async (spec, hz, lo, hi) => {
       const minRun = Math.ceil(hz * 0.1);
