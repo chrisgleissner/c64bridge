@@ -2,7 +2,7 @@
 
 **Summary:** Ultimate 64 (U64), Ultimate 64 Elite (MK1), Ultimate 64 Elite II and C64 Ultimate (C64U) are C64s implemented in an FPGA. <!-- A:ULT-002 -->
 Built into their FPGA design are a CPU turbo, two UltiSIDs (FPGA SID emulations) next to two sockets for optional real SID chips, an REU emulation, a command interface (UCI), a 6551 ACIA emulation, UDP data streams and a runtime palette; the Ultimate Audio sampler is an optional part of the FPGA build that the measured U64 and C64U have. <!-- A:ULT-003 -->
-Turbo, REU, UCI, ACIA and the sampler mapping are off by default; a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 -->
+Turbo, REU, UCI, ACIA and the sampler mapping are off by default (exception: the C64U 1.2.1 default of `ACIA (6551) Mapping` is `DE00/NMI`); a program can use each only after its setting is enabled (the sections below name the settings). <!-- A:ULT-004 -->
 A stock C64 has none of them; of this list VICE emulates the REU, a SwiftLink ACIA and extra SIDs at fixed addresses (section "VICE versus an Ultimate"), so a program detects each feature and falls back. <!-- A:ULT-005 -->
 Upic is a software technique, not hardware (c64://ultimate/upic).
 Ultimate II, II+ and II+L (U2 family) are cartridges: they add an REU emulation, UCI and the ACIA to a C64, and the public U2+ and U2+L FPGA designs also contain FPGA SIDs and the sampler; they have no turbo, no video or audio stream and no palette commands. <!-- A:ULT-006 -->
@@ -60,7 +60,7 @@ Value columns: source. Effects: measurements (FPGA top level not public). <!-- A
 Measured C64U 1.2.1, `CPU Speed` = 8 MHz: the effect column holds for all four modes. In registers mode a write to `$D07B` makes `$D031` read the `CPU Speed` index (`$05`). In `TurboEnable Bit` mode `$D030` reads `$FE` after a reset; a write of `$0F` to `$D031` also sets `$D030` bit 0 and runs at the top speed; a write of `$00` to `$D030` sets `$D031` to `$00` (1 MHz), and a write of `$01` selects `CPU Speed` (`$D031` reads `$05`). <!-- A:ULT-179 -->
 In `Manual` mode `$D031` reads `$FF` for the CPU and `CPU Speed` applies after the reset window (the 1 MHz hold after a start, below). A reset in `Manual` mode clears a `$D031` value written earlier in a registers mode: after switching back, `$D031` reads `$00`. <!-- A:ULT-033 -->
 In 1541ultimate firmware, `SuperCPU Detect (D0BC)` = `Enabled` adds `$02` to the value the firmware writes to the core in every mode except `Off`. <!-- A:ULT-034 -->
-The firmware writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled`, while `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
+The firmware source writes `CPU Speed` with bit 7 = 1 when `Badline Timing` is `Enabled`; `$D031` reads bit 7 = 0 in that case (measured, below): the core inverts the bit, so do not take the bit meaning from the source. <!-- A:ULT-035 -->
 
 **Rule for a `.cfg` file (UCI LOAD_CONFIG, file-browser load, sidecar `.cfg`).** Write exactly one `Turbo Control` line and one `CPU Speed` line, each with a value from the table above for the target model. <!-- A:ULT-036 -->
 The parser compares an enum value case-insensitively and ignores spaces and tabs before and after it, so `CPU Speed=4` and `CPU Speed= 4` both select ` 4`, while `CPU Speed=4 MHz` is invalid. <!-- A:ULT-037 -->
@@ -68,8 +68,8 @@ A value outside the list makes that line invalid: `CPU Speed=64` on a U64 / Elit
 
 | Loader | Invalid line | Valid lines |
 |---|---|---|
-| UCI LOAD_CONFIG (`04 50`) | status `89,CONFIG FILE HAD ERRORS`; reply data = log line `Line N: Value '...' is not a valid choice for item ...` (log cut at 511 bytes) | values are stored in RAM but no store is applied to the hardware; they take effect at the next apply of that store (a later successful LOAD_CONFIG, which applies every store with pending changes, or a menu configuration change) | <!-- A:ULT-039 -->
-| File browser "Load Settings", sidecar `.cfg` of `run_prg`/`load_prg` | skipped | applied | <!-- A:ULT-040 -->
+| UCI LOAD_CONFIG (`04 50`) | status `89,CONFIG FILE HAD ERRORS`; reply data = log line `Line N: Value '...' is not a valid choice for item ...` (the log wraps at 508 characters) | values are stored in RAM but no store is applied to the hardware; they take effect at the next apply of that store (a later successful LOAD_CONFIG, which applies every store with pending changes, or a menu configuration change) | <!-- A:ULT-039 -->
+| File browser "Load Settings" (not measured), sidecar `.cfg` of `run_prg`/`load_prg` | skipped | applied | <!-- A:ULT-040 -->
 
 Measured U64 ea0ec543: a LOAD_CONFIG file with one invalid line returned `89` and the log line; REST then showed the valid line's value. <!-- A:ULT-041 -->
 A line naming an unknown item or a `[store]` that the device lacks is skipped with a log line and does not cause `89`; an item line before any `[store]` line is an error. <!-- A:ULT-042 -->
@@ -136,7 +136,7 @@ None of these steps was measured on the Ultimate 64 Elite II.
 | `$DF00-$DF0A` | REU (c64://ultimate/reu). With the extended registers off, reads of `$DF0B-$DF17` return `$FF`. The extended REU registers `$DF0C-$DF0F` are a build option: every public U2, U2+ and U2+L top level builds the REU without them; on the measured U64 (core 1.50) reads return `$FF` and writes are ignored. U64 Elite II and C64U top levels are not public. | <!-- A:ULT-067 -->
 | `$DF1B-$DF1F` | UCI (`$DF1C-$DF1F`; `$DF1B` = IEC device number); at `$DE1B-$DE1F` under an EasyFlash `.crt`; c64://ultimate/uci | <!-- A:UCI-001 A:UCI-002 -->
 | `$DF20-$DFFF` | Ultimate Audio sampler, when `Map Ultimate Audio $DF20-DFFF` = `Enabled` (default `Disabled`) | <!-- A:SMP-002 -->
-| `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`) | <!-- A:ULT-068 -->
+| `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`; C64U 1.2.1: `DE00/NMI`) | <!-- A:ULT-068 -->
 | `$DE00-$DFE0` | optional SID placements | <!-- A:MSID-003 -->
 
 A loaded `.crt` decides which Ultimate devices stay on: <!-- A:ULT-069 -->
@@ -262,7 +262,7 @@ U2+ and U2+L builds have a store `Data Streams` with the debug stream only and n
 - A `configs` PUT to a category or item that nothing matches answers 404 (`There is no config category that matches '<name>'`, `Item '<name>' not found in this configuration category [<category>].`) and changes nothing. In a URL, `?` is sent as `%3F`; a bare `?` starts the query. <!-- A:ULT-182 -->
 - `runners:run_prg` and `runners:load_prg` with `file=` apply a sidecar `.cfg` of the same name; `run_crt` and the POST upload variants do not (U64 3.15a, build ea0ec543). A PRG upload is stored as `temp<hex>` without extension, and only a `.cfg` named like it without its last character matches. <!-- A:ULT-093 -->
 - TCP port 64 is the Ultimate DMA Service (item `Ultimate DMA Service` in `Network Settings`, default `Enabled`, optional `Network Password`): a host, or a C64 program on another Ultimate, can write C64 RAM and the REU while the machine runs. Frame format, limits and the security consequence: c64://ultimate/networking. <!-- A:ULT-094 -->
-- UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (measured U64 with unicast datagrams; the two extra fields and the long `product` read in source). <!-- A:ULT-095 -->
+- UDP port 64 ("Ultimate Ident Service", item `Ultimate Ident Service` in `Network Settings`, default `Enabled`, C64U 1.2.1: `Disabled`): a datagram is answered with its first 32 bytes followed by `,<host name>,<menu header>`; a datagram starting with `json` gets a JSON reply with `product`, `firmware_version`, `fpga_version`, `core_version` (U64 family), `hostname`, `menu_header` and `your_string`, plus `unique_id` when one is configured ("Default" is replaced by the product id) and `password_protected: true` when a Network Password is set; in this reply `product` is the long product version string (`getProductVersionString`), not the short name of `/v1/info` (measured U64 with unicast datagrams; the two extra fields and the long `product` read in source). <!-- A:ULT-095 -->
 
 ## Other features
 

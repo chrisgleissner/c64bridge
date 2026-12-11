@@ -14,9 +14,11 @@ export const SWITCHES = [
   { item: "RAM Expansion Unit", def: "Disabled" },
   { item: "Command Interface", def: "Disabled" },
   { item: "Map Ultimate Audio $DF20-DFFF", def: "Disabled" },
-  { item: "ACIA (6551) Mapping", def: "Off" },
-  { item: "Ultimate Ident Service", def: "Enabled" },
+  { item: "ACIA (6551) Mapping", def: "Off", c64u: "DE00/NMI" },
+  { item: "Ultimate Ident Service", def: "Enabled", c64u: "Disabled" },
 ];
+/** The default of the document for `target`: the C64U 1.2.1 differs for two items (measured). */
+export const defaultFor = (s, target) => (target === "c64u" && s.c64u ? s.c64u : s.def);
 export const FIELDS = ["product", "firmware_version", "fpga_version", "hostname", "menu_header", "your_string"];
 
 export function identFailures(plain, json, probe) {
@@ -118,10 +120,10 @@ export default {
       const r = await ctx.rest("GET", `/v1/configs/${encodeURIComponent(c)}/${encodeURIComponent(s.item)}`);
       const o = itemOf(r.json, c, s.item) ?? Object.values(Object.values(r.json ?? {})[0] ?? {})[0];
       defaults[s.item] = o?.default;
-      if (String(o?.default).trim() !== s.def) wrong.push(`${s.item}: default ${JSON.stringify(o?.default)}, document ${s.def}`);
+      if (String(o?.default).trim() !== defaultFor(s, ctx.target)) wrong.push(`${s.item}: default ${JSON.stringify(o?.default)}, document ${defaultFor(s, ctx.target)}`);
     }
     ctx.observe("defaults", defaults);
-    ctx.check("the features that the document calls off by default have the off value as REST default (Turbo, REU, UCI, sampler mapping, ACIA mapping), the ident service the on value", wrong.length === 0, wrong.join("; "), ["ULT-004", "ULT-003"]);
+    ctx.check("the features that the document calls off by default have the off value as REST default (Turbo, REU, UCI, sampler mapping; ACIA mapping Off on the U64, DE00/NMI on the C64U), the ident service Enabled on the U64 and Disabled on the C64U", wrong.length === 0, wrong.join("; "), ["ULT-004", "ULT-003"]);
 
     const speaker = ["Speaker Enable", "Speaker Volume (SpkDat)"].map((i) => [i, Object.keys(all).filter((c) => i in all[c])]);
     if (ctx.target === "u64") ctx.check("Speaker Enable and Speaker Volume (SpkDat) are items of U64 Specific Settings", speaker.every(([, c]) => c.length === 1 && c[0] === "U64 Specific Settings"), JSON.stringify(speaker), "ULT-010");

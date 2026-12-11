@@ -161,7 +161,7 @@ export default {
   description: "$D031 writes inside and after the 1 MHz hold after a start: repeated, single, late, and a start 6 s after a reset, timed by CIA",
   timeoutMs: 180_000,
   async run(ctx) {
-    await ctx.configSet(U64, "Turbo Control", "U64 Turbo Registers");
+    await ctx.configSet(U64, "Turbo Control", ctx.target === "c64u" ? "C64U Turbo Registers" : "U64 Turbo Registers");
     const result = async () => {
       await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 12000, timeoutMs: 30000, intervalMs: 2000 });
       return decodeWindow(Buffer.from(await ctx.readmem(0xc000, 15)));
