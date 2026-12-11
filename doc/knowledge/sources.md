@@ -52,6 +52,7 @@ evidence therefore names the build by the commit the device reports in
 | `u64@master` | any Ultimate 64 | public 1541ultimate master after 3.15a, read in source `1541U`; no release contains it yet |
 | `u64@3.15` | Ultimate 64 Elite | firmware 3.15 as named in a maintainer report; no build, data or device of ours is recorded |
 | `c64u@1.1.0` | C64 Ultimate | firmware 1.1.0 of a reporter's device (issue 239); build commit not recorded |
+| `vice@3.10.0.0` | VICE x64sc on the bench host | VICE 3.10 as reported by the binary monitor (`Version` 3.10.0.0), the release of the `VICE` source; run on Linux under Xvfb with `-sounddev dummy`. The CPU-history build check uses a second x64sc built from the same release tarball with `--disable-cpuhistory`; its SHA-256 is in the ledger row |
 
 The build identity of the 45 ledger rows of 2026-12-03 written before the
 runner recorded `git_commit_hash` (U64 `ea0ec5432`, C64U `3811a3e2`, not the published 1.2.1 build) was added

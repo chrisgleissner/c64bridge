@@ -84,7 +84,7 @@ Writing SID Factory II or CheeseCutter needs a driver file of the user: pass it 
 5. Capture and verify:
    - Ultimate (`c64u`): `c64_sound` `op: "record_analyze"` with `durationSeconds` and `expectedSidwave` records the audio stream. <!-- A:SWV-034 -->
    - VICE: `record_analyze` records the host microphone, not the emulator; it needs a host microphone and naudiodon, otherwise the result is `measured: false` and you report that nothing was measured. <!-- A:SWV-035 -->
-   - To capture the emulator, the operator starts the server with `VICE_ARGS="-soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` (use `-sounddev dump -soundarg <file>.dump` for register writes; without `-soundarg` VICE writes `vicesnd.sid` in its working directory). VICE completes the file when it ends. In VICE 3.10 `wav` is a sound recording device, so it belongs to `-soundrecdev`, not `-sounddev`. <!-- A:SWV-036 -->
+   - To capture the emulator, the operator starts the server with `VICE_ARGS="-sounddev dump -soundarg <file>.dump -soundrecdev wav -soundrecarg <file>.wav -limitcycles 20000000"` and `VICE_WARP=false` (the `.dump` lists SID register writes; without `-soundarg` VICE writes `vicesnd.sid` in its working directory). The server adds `-sounddev dummy`, so `-soundrecdev wav` alone writes an empty WAV header. Warp mode records no audio. VICE completes the file at the end. <!-- A:SWV-036 -->
    - Then run `c64_sound` `op: "analyze"` with `wavPath`, or compare the note starts of a dump with `op: "convert"` `to: "vice-dump"` of the same score. <!-- A:SWV-037 -->
    - Without a capture, say that playback was started and not verified.
 
