@@ -70,3 +70,45 @@ export function writeLocal(dir, name, bytes) {
   fs.writeFileSync(f, bytes);
   return f;
 }
+
+/** A program that writes `bytes` to $C800.. and stashes them to REU $000000. */
+export const stashProgram = (bytes) => `${BASIC_STUB}
+start: sei
+ lda #0
+ sta $cfff
+${Array.from(bytes, (b, i) => ` lda #$${hex(b)}\n sta $${hex(0xc800 + i, 4)}`).join("\n")}
+${dma({ cmd: 0x90, c64: 0xc800, reu: 0x000000, len: bytes.length })}
+ lda #$a5
+ sta $cfff
+hang: jmp hang
+`;
+/** A program that fetches 32 bytes of REU $000000 to $C900. */
+export const fetchProgram = () => `${BASIC_STUB}
+start: sei
+ lda #0
+ sta $cfff
+${dma({ cmd: 0x91, c64: 0xc900, reu: 0x000000, len: 32 })}
+ lda #$a5
+ sta $cfff
+hang: jmp hang
+`;
+
+/** The MOD of modFile() padded to 200,000 bytes with a counting pattern, larger than a 128 KB REU. */
+export function modBig() {
+  const b = Buffer.alloc(200000);
+  modFile().copy(b);
+  for (let i = 4108; i < b.length; i++) b[i] = (i * 5 + 3) & 255;
+  return b;
+}
+/** Fetch 64 bytes of REU offsets $000000, $00083C (MOD byte 2,108) and $030000 to $C900, $CA00 and $CB00. */
+export const modFetchProgram = () => `${BASIC_STUB}
+start: sei
+ lda #0
+ sta $cfff
+${dma({ cmd: 0x91, c64: 0xc900, reu: 0x000000, len: 64 })}
+${dma({ cmd: 0x91, c64: 0xca00, reu: 0x00083c, len: 64 })}
+${dma({ cmd: 0x91, c64: 0xcb00, reu: 0x030000, len: 64 })}
+ lda #$a5
+ sta $cfff
+hang: jmp hang
+`;

@@ -97,6 +97,24 @@ export function geoProgram() {
  sta $${hex(slot, 4)}
  lda $deff
  sta $${hex(slot + 1, 4)}`;
+  // Diagnostics at $C150: no register written yet (the power-up block), a write and an immediate read, the same after selecting page 0 block 0, a second location.
+  const diag = ` lda #$a5
+ sta $de10
+ lda $de10
+ sta $c150
+${select({ page: 0, block: 0 })}
+ lda $de10
+ sta $c151
+ lda #$5a
+ sta $de11
+ lda $de11
+ sta $c152
+ lda $de10
+ sta $c153
+ lda $de11
+ sta $c154
+ lda $de11
+ sta $c155`;
   const writes = GEO_LOCATIONS.map((l) => `${select(l)}
  lda #$${hex(l.marker)}
  sta $de00
@@ -109,6 +127,7 @@ start: sei
  lda #0
  sta $cfff
 ${readbackBody()}
+${diag}
 ${writes}
 ${reads}
 ${alt}

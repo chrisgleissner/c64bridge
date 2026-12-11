@@ -13,7 +13,7 @@ import { SCRATCH_DIR, ftpPut, makeScratch, removeScratch } from "../ftp.mjs";
 import { parseSlot } from "../uci-asm.mjs";
 import { BASIC_STUB } from "../device.mjs";
 import { dma, hex } from "../reuProgram.mjs";
-import { CLOSE, CONTROL_LOAD, countOf, DIR, fetch, fileBytes, fillReu, loadReu, modFile, openRead, POLL_CYCLES, program, saveTmo, textOf, TMO_START, writeLocal } from "../reuLoading.mjs";
+import { CLOSE, CONTROL_LOAD, modBig, modFetchProgram, fetchProgram, stashProgram, countOf, DIR, fetch, fileBytes, fillReu, loadReu, modFile, openRead, POLL_CYCLES, program, saveTmo, textOf, TMO_START, writeLocal } from "../reuLoading.mjs";
 
 const CAT = "C64 and Cartridge Settings";
 const hexs = (b) => Buffer.from(b).toString("hex");
@@ -76,34 +76,15 @@ export default {
 
       // D: preload enabled at run time
       const X = Buffer.from(Array.from({ length: 32 }, (_, i) => 0xe0 ^ i));
-      const stashX = `${BASIC_STUB}
-start: sei
- lda #0
- sta $cfff
-${X.map((b, i) => ` lda #$${hex(b)}\n sta $${hex(0xc800 + i, 4)}`).join("\n")}
-${dma({ cmd: 0x90, c64: 0xc800, reu: 0x000000, len: 32 })}
- lda #$a5
- sta $cfff
-hang: jmp hang
-`;
-      const fetchX = (flag) => `${BASIC_STUB}
-start: sei
- lda #0
- sta $cfff
-${dma({ cmd: 0x91, c64: 0xc900, reu: 0x000000, len: 32 })}
- lda #$a5
- sta $cfff
-hang: jmp hang
-`;
       await ctx.writemem(0xcfff, [0]);
-      await ctx.runPrg(stashX);
+      await ctx.runPrg(stashProgram(X));
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
       await ctx.configSet(CAT, "REU Preload", "Enabled");
       const pre = await ctx.configGet(CAT, "REU Preload");
       await ctx.reset();
       await ctx.sleep(2500);
       await ctx.writemem(0xcfff, [0]);
-      await ctx.runPrg(fetchX());
+      await ctx.runPrg(fetchProgram());
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
       const after = await ctx.readmem(0xc900, 32);
       ctx.observe("preloadAtRuntime", { preload: pre, afterResetAndRunPrg: hexs(after), marker: hexs(X), image: hexs(D32) });
@@ -145,31 +126,22 @@ hang: jmp hang
       // F: modplay
       if (ctx.target === "u2") ctx.notApplicable(["REU-115", "REU-021"], "runners:modplay needs the sampler and is stated for the U64 and C64U");
       else {
-        const mod = modFile();
+        const mod = modBig();
         await ctx.configSet(CAT, "REU Size", "128 KB");
         await ctx.writemem(0xcfff, [0]);
-        await ctx.runPrg(stashX);
+        await ctx.runPrg(stashProgram(X));
         await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
-        const ctl = await ctx.readmem(0xdf00, 1).catch(() => null);
-        const pr = await ctx.rest("POST", "/v1/runners:modplay", { body: mod, headers: { "Content-Type": "application/octet-stream" }, timeoutMs: 20000 });
+        const pr = await ctx.rest("POST", "/v1/runners:modplay", { body: mod, headers: { "Content-Type": "application/octet-stream" }, timeoutMs: 30000 });
         await ctx.sleep(3000);
-        const status = await ctx.readmem(0xdf00, 1).catch(() => null);
-        ctx.observe("modplay", { http: pr.status, statusBeforeModplay: ctl && ctl[0], statusDuringModplay: status && status[0] });
+        // The cartridge is replaced by the next PRG start; the REU content stays (REU-003). Size 16 MB again so offset $030000 is addressable.
+        await ctx.configSet(CAT, "REU Size", "16 MB");
         await ctx.writemem(0xcfff, [0]);
-        await ctx.runPrg(`${BASIC_STUB}
-start: sei
- lda #0
- sta $cfff
-${dma({ cmd: 0x91, c64: 0xc900, reu: 0x000000, len: 64 })}
-${dma({ cmd: 0x91, c64: 0xca00, reu: 0x00083c, len: 64 })}
- lda #$a5
- sta $cfff
-hang: jmp hang
-`);
+        await ctx.runPrg(modFetchProgram());
         await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
-        const head = await ctx.readmem(0xc900, 64), samples = await ctx.readmem(0xca00, 64);
-        ctx.check("runners:modplay with a POST body loads the MOD file into REU offset 0 (first 64 bytes and 64 sample bytes at offset 2,108) and replaces the marker", pr.status === 200 && same(head, mod.subarray(0, 64)) && same(samples, mod.subarray(2108, 2172)), `${pr.status} ${hexs(head.subarray(0, 24))}`, "REU-115");
-        ctx.check("with REU Size 128 KB, REU status bit 4 (size >= 256 KB) is clear before and set while modplay runs: the cartridge forces 16 MB", ctl && status && (ctl[0] & 0x10) === 0 && (status[0] & 0x10) !== 0, JSON.stringify({ before: ctl && ctl[0], during: status && status[0] }), "REU-021");
+        const head = await ctx.readmem(0xc900, 64), samples = await ctx.readmem(0xca00, 64), high = await ctx.readmem(0xcb00, 64);
+        ctx.observe("modplay", { http: pr.status, size: mod.length, head: hexs(head), samples: hexs(samples), high: hexs(high) });
+        ctx.check("runners:modplay with a POST body loads the MOD file into REU offset 0 (first 64 bytes and 64 sample bytes at offset 2,108) and replaces the marker", pr.status === 200 && same(head, mod.subarray(0, 64)) && same(samples, mod.subarray(2108, 2172)), `${pr.status} ${hexs(head)}`, "REU-115");
+        ctx.check("with REU Size 128 KB (131,072 bytes) the 200,000-byte MOD is in the REU up to offset $030000 and beyond: the cartridge uses a 16 MB REU", pr.status === 200 && same(high, mod.subarray(0x30000, 0x30040)), hexs(high), "REU-021");
       }
     } finally {
       const left = removeScratch(host, root, names, Array.isArray(left0) ? left0 : []);

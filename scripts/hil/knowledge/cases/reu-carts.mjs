@@ -76,7 +76,8 @@ export default {
       await ctx.writemem(0xcfff, [0]);
       await ctx.runPrg(geoProgram());
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1000, timeoutMs: 20000 });
-      const mem = await ctx.readmem(0xc000, 0x140);
+      const mem = await ctx.readmem(0xc000, 0x160);
+      ctx.observe(`geoDiag${size}`, hexs(mem.subarray(0x150, 0x156)));
       const j = judgeGeo(mem, size);
       geo[size] = j;
       if (size === "16 MB") {

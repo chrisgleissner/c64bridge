@@ -264,3 +264,28 @@ test("led-config: the U64 mode and pattern lists of the document pass, a sixth m
   assert.equal(u64StripProblems({ ...good, "LedStrip Pattern": { values: [...good["LedStrip Pattern"].values, "Outward"] } }).length, 1);
   assert.equal(u64StripProblems({}).length, 1);
 });
+
+import { fetchProgram, stashProgram, program as loadProgram, openRead, CLOSE, fetch as fetchAsm, fillReu, saveTmo } from "../scripts/hil/knowledge/reuLoading.mjs";
+test("reu-loading: the stash and fetch programs assemble and the stash writes every byte before the DMA", opts, async () => {
+  const bytes = Buffer.from(Array.from({ length: 32 }, (_, i) => 0xe0 ^ i));
+  const src = stashProgram(bytes);
+  assert.equal((src.match(/ sta \$c8[0-9a-f]{2}/g) ?? []).length, 32, "a Buffer.map would turn the immediates into zeros and break the source");
+  assert.ok(!/lda #\$0\n|^0$/m.test(src.split("\n").slice(9, 11).join("\n")));
+  assert.ok((await assemble(src)).prg.length > 100);
+  assert.ok((await assemble(fetchProgram())).prg.length > 40);
+});
+
+test("reu-loading: the UCI program with LOAD_REU commands, fills and timers assembles", opts, async () => {
+  const p = loadProgram([openRead("f32.bin"), { bytes: [1, 0x21, 0, 0, 0xf, 0, 0x20, 0, 0, 0], after: fetchAsm(0xcc00, 0x0f0000, 32) }, CLOSE, { bytes: [4, 8, 0, 0, 0], after: saveTmo(0xcc00) }], { pre: fillReu(0xee, 0xcd00, 0, 64, "g1"), timed: true });
+  assert.ok((await assemble(p)).prg.length > 300);
+});
+
+import { modBig, modFetchProgram } from "../scripts/hil/knowledge/reuLoading.mjs";
+test("reu-loading: the large MOD is longer than a 128 KB REU, keeps the MOD header and has a pattern at offset $030000", opts, async () => {
+  const b = modBig();
+  assert.equal(b.length, 200000);
+  assert.equal(b.subarray(1080, 1084).toString("latin1"), "M.K.");
+  assert.notDeepEqual([...b.subarray(0x30000, 0x30010)], [...b.subarray(0x30010, 0x30020)]);
+  assert.ok(b.length > 131072 && 0x30040 <= b.length);
+  assert.ok((await assemble(modFetchProgram())).prg.length > 60);
+});
