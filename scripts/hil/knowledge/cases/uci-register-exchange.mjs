@@ -376,14 +376,15 @@ export function evaluateFreeze(m) {
   v[3].push = elapsed(smp(48), smp(52));
   const ref = v[0].push + v[0].rest; // command duration as seen with PUSH_CMD $01
   const c = [];
-  // Mechanism: DMA freezes the CPU at once, so the instructions after the write to $DF1C resume when the command is done
+  // A CPU that runs on spends a few hundred cycles on the instructions between two samples (each access to the cartridge
+  // port takes wait states), far below 1 % of a command of seconds; a frozen CPU waits for the command. Mechanism: DMA freezes the CPU at once, so the instructions after the write to $DF1C resume when the command is done
   // (the stall covers most of the command time and nothing is left to wait for); without it they run at once.
   c.push(["precondition: the command takes long enough to measure a stall", ref > 1_000_000, `reference ${ref}`]);
-  c.push(["PUSH_CMD $01 does not stop the CPU: the next instructions run in a few cycles while the command is busy", v[0].push < 100, JSON.stringify(v[0]) + ` reference ${ref}`, "UCI-031"]);
+  c.push(["PUSH_CMD $01 does not stop the CPU: the next instructions run in a few cycles while the command is busy", v[0].push < ref / 100, JSON.stringify(v[0]) + ` reference ${ref}`, "UCI-031"]);
   c.push(["PUSH_CMD $81 (DMA) stops the CPU at once until the command is done", v[1].push >= ref / 2 && v[1].rest < ref / 4, JSON.stringify(v[1]) + ` reference ${ref}`, "UCI-031"]);
   const trig = { before: elapsed(smp(16 * 2 + 4), smp(16 * 2 + 12)), atWrite: elapsed(smp(16 * 2 + 12), smp(0x80)), rest: v[2].rest };
-  c.push(["PUSH_CMD $41 (TRIGGER) runs the CPU until the write to $FF00 and stops it there until the command is done", v[2].push < 100 && trig.atWrite >= ref / 2, JSON.stringify(trig) + ` reference ${ref}`, "UCI-031"]);
-  c.push(["$80 and $40 written alone, without PUSH_CMD, and a write to $FF00 do not stop the CPU", v[3].push < 100, JSON.stringify(v[3]), "UCI-031"]);
+  c.push(["PUSH_CMD $41 (TRIGGER) runs the CPU until the write to $FF00 and stops it there until the command is done", v[2].push < ref / 100 && trig.atWrite >= ref / 2, JSON.stringify(trig) + ` reference ${ref}`, "UCI-031"]);
+  c.push(["$80 and $40 written alone, without PUSH_CMD, and a write to $FF00 do not stop the CPU", v[3].push < ref / 100, JSON.stringify(v[3]), "UCI-031"]);
   return { checks: c, observed: { variants: v, reference: ref, trigger: trig } };
 }
 

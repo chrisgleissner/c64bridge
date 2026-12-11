@@ -13,6 +13,7 @@ const results = () => {
   const g1 = ideal(GROUP1), g2 = ideal(GROUP2), g3 = ideal(GROUP3);
   g1.stat.slot.resp = record(4, "a.bin"); g1.info.slot.resp = record(4, "a.bin"); g1.info.slot.respCount = 17; g2["stat.new"].slot.resp = record(1200, "c.bin"); g2["stat.copy"].slot.resp = record(1200, "d.bin");
   g2.read1200.slot.blocks = 3; g2.read1024b.slot.blocks = 2;
+  g1.path.slot.resp = "/Temp/_kc-scratch/"; g1["path.sub"].slot.resp = "/Temp/_kc-scratch/kz";
   g3.home.slot.resp = "/USB2"; g3["home.path"].slot.resp = "/USB2";
   g3.time.slot.resp = "2026/12/10 23:59:59"; g3["time.weekday"].slot.resp = "Thu 2026/12/10 23:59:59";
   return { g1, g2, g3 };

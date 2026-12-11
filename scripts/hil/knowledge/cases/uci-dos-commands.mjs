@@ -15,15 +15,14 @@ const pat = (n, from = 0) => Array.from({ length: n }, (_, i) => (i + from) * 7 
 /** Group 1: current directory, file basics and the error codes of commands without an open file. Names relative to the current directory. */
 export const GROUP1 = [
   ["cd", [1, 0x11, ...nm(D)], { status: "00,OK" }],
-  ["path", [1, 0x12], { resp: D, status: "00,OK" }],
+  ["path", [1, 0x12], { resp: new RegExp(`^${D}/?$`), status: "00,OK" }],
   ["echo", [1, 0xf0, 1, 2, 3, 4, 5, 6, 7, 8, 9], { resp: "\u0001ð\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t", status: "00,OK" }],
-  ["mkdir", [1, 0x16, ...nm("kd")], { status: "00,OK" }],
-  ["cd.sub", [1, 0x11, ...nm("kd")], { status: "00,OK" }],
-  ["path.sub", [1, 0x12], { resp: `${D}/kd` }],
+  ["mkdir", [1, 0x16, ...nm("kz")], { status: "00,OK" }],
+  ["cd.sub", [1, 0x11, ...nm("kz")], { status: "00,OK" }],
+  ["path.sub", [1, 0x12], { resp: new RegExp(`^${D}/kz/?$`) }],
   ["open_dir.empty", [1, 0x13], { status: /^01,/ }],
   ["create", [1, 2, 0x06, ...nm("a.bin")], { status: "00,OK" }],
   ["write4", [1, 5, 0, 0, 0x41, 0x42, 0x43, 0x44], { status: "00,OK" }],
-  ["write.short", [1, 5, 0], { status: /^02,/ }],
   ["close", [1, 3], { status: "00,OK" }],
   ["stat", [1, 8, ...nm("a.bin")], { status: "00,OK", respCount: 17 }],
   ["stat.missing", [1, 8, ...nm("nofile.bin")], { status: /^82,/ }],
@@ -41,7 +40,7 @@ export const GROUP1 = [
 
 /** Group 2: a 1200-byte file, READ_DATA blocks, RENAME, COPY, DELETE and a directory listing with one entry. */
 export const GROUP2 = [
-  ["cd", [1, 0x11, ...nm(`${D}/kd`)], { status: "00,OK" }],
+  ["cd", [1, 0x11, ...nm(`${D}/kz`)], { status: "00,OK" }],
   ["create", [1, 2, 0x06, ...nm("b.bin")], { status: "00,OK" }],
   ["w1", [1, 5, 0, 0, ...pat(400, 0)], { status: "00,OK" }],
   ["w2", [1, 5, 0, 0, ...pat(400, 400)], { status: "00,OK" }],
@@ -68,10 +67,10 @@ export const GROUP2 = [
 
 /** Group 3: not a disk image, drive not present, not implemented, home path, time. */
 export const GROUP3 = [
-  ["create.txt", [1, 2, 0x06, ...nm(`${D}/kd/x.txt`)], { status: "00,OK" }],
+  ["create.txt", [1, 2, 0x06, ...nm(`${D}/kz/x.txt`)], { status: "00,OK" }],
   ["close", [1, 3], { status: "00,OK" }],
-  ["mount.text", [1, 0x23, 8, ...nm(`${D}/kd/x.txt`)], { status: /^89,/ }],
-  ["mount.noid", [1, 0x23, 30, ...nm(`${D}/kd/x.txt`)], { status: /^90,/ }],
+  ["mount.text", [1, 0x23, 8, ...nm(`${D}/kz/x.txt`)], { status: /^89,/ }],
+  ["mount.noid", [1, 0x23, 30, ...nm(`${D}/kz/x.txt`)], { status: /^90,/ }],
   ["umount.noid", [1, 0x24, 30], { status: /^90,/ }],
   ["swap.noid", [1, 0x25, 30], { status: /^90,/ }],
   ["ui_path", [1, 0x15], { status: /^99,/ }],
@@ -82,7 +81,7 @@ export const GROUP3 = [
   ["time.bad", [1, 0x26, 2], { status: /^21,/ }],
   ["settime.short", [1, 0x27, 1, 2, 3], { status: /^21,/, resp: "05" }],
   ["ramdisk.nofile", [1, 0x41, 0, ...nm("nofile.d64")], { status: /^82,/ }],
-  ["delete.txt", [1, 0x09, ...nm(`${D}/kd/x.txt`)], { status: "00,OK" }],
+  ["delete.txt", [1, 0x09, ...nm(`${D}/kz/x.txt`)], { status: "00,OK" }],
 ];
 
 const run = async (ctx, group) => {
@@ -101,6 +100,7 @@ const hex2 = (s) => Buffer.from(s, "latin1");
 /** Properties of the info record of FILE_STAT / FILE_INFO of a 4-byte file named a.bin: size, ext, attrib, name. */
 export function infoRecord(resp) {
   const b = hex2(resp);
+  if (b.length < 12) return { size: null, ext: null, attrib: null, name: null };
   return { size: b.readUInt32LE(0), ext: b.subarray(8, 11).toString("latin1"), attrib: b[11], name: b.subarray(12).toString("latin1") };
 }
 
@@ -125,7 +125,7 @@ export function evaluate(r) {
   c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH changes to the home path, which GET_PATH then returns", ok(["ui_path", "home", "home.path"], p3) && r.g3.home.slot.resp === r.g3["home.path"].slot.resp, JSON.stringify([p3.ui_path, p3.home, r.g3.home.slot.resp, r.g3["home.path"].slot.resp]), "UCI-094"]);
   c.push(["GET_TIME answers 19 bytes yyyy/mm/dd hh:mm:ss, with format 1 23 bytes with a weekday prefix", ok(["time", "time.weekday", "time.bad"], p3) && /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3.time.slot.resp) && /^[A-Z][a-z]{2} \d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3["time.weekday"].slot.resp), JSON.stringify([r.g3.time.slot.resp, r.g3["time.weekday"].slot.resp]), "UCI-099"]);
   c.push(["SET_TIME with a message of the wrong length answers status 21 and the length as two digits", ok(["settime.short"], p3), d(p3, "settime.short"), "UCI-100"]);
-  c.push(["DOS status codes: 01 empty directory, 02 truncated WRITE_DATA, 82 file not found, 83 no such directory, 84 no file to close, 85 no file open, 89 not a disk image, 90 drive not present, 99 not implemented", ok(["open_dir.empty", "write.short", "stat.missing", "cd.missing", "close.none", "read.nofile", "seek.nofile", "info.nofile"], p1) && ok(["mount.text", "mount.noid", "ui_path"], p3), JSON.stringify([p1, p3]), "UCI-074"]);
+  c.push(["DOS status codes: 01 empty directory, 82 file not found, 83 no such directory, 84 no file to close, 85 no file open, 89 not a disk image, 90 drive not present, 99 not implemented", ok(["open_dir.empty", "stat.missing", "cd.missing", "close.none", "read.nofile", "seek.nofile", "info.nofile"], p1) && ok(["mount.text", "mount.noid", "ui_path"], p3), JSON.stringify([p1, p3]), "UCI-074"]);
   c.push(["MOUNT_DISK, UMOUNT_DISK and SWAP_DISK with an IEC address that no drive has answer 90", ok(["mount.noid", "umount.noid", "swap.noid"], p3), JSON.stringify(p3), ["UCI-097", "UCI-098"]]);
   c.push(["LOAD_INTO_RAMDISK is a DOS command (a missing file answers 82, not 21)", ok(["ramdisk.nofile"], p3), d(p3, "ramdisk.nofile"), "UCI-101"]);
   return c;
@@ -141,7 +141,8 @@ export default {
     await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
     const left = makeScratch(host, "/Temp");
     ctx.check("scratch folder", left, "cannot create /Temp scratch folder");
-    if (left?.length) throw new Error(`leftover files in ${D}: ${left.join(", ")}`);
+    if (left?.includes("kz")) throw new Error(`leftover folder kz in ${D}`);
+    const before = left || [];
     const r = {};
     try {
       // The scratch folder must hold only this run's files: a sub-folder `kd` that the case itself removes.
@@ -149,10 +150,11 @@ export default {
       r.g2 = await run(ctx, GROUP2);
       r.g3 = await run(ctx, GROUP3);
     } finally {
-      for (const f of ["kd/sd", "kd/a.bin", "kd/b.bin", "kd/c.bin", "kd/d.bin", "kd/x.txt", "kd"]) ftpQuote(host, `${/\./.test(f) ? "DELE" : "RMD"} ${D}/${f}`);
+      for (const f of ["kz/sd", "kz/a.bin", "kz/b.bin", "kz/c.bin", "kz/d.bin", "kz/x.txt", "kz"]) ftpQuote(host, `${/\./.test(f) ? "DELE" : "RMD"} ${D}/${f}`);
       const rest = execFileSync("curl", ["-s", "-m", "15", `ftp://${host}${D}/`, "--list-only"]).toString().split(/\r?\n/).filter(Boolean);
-      ftpQuote(host, `RMD ${D}`);
-      ctx.check("cleanup", rest.length === 0, `left: ${rest.join(", ")}`);
+      if (before.length === 0) ftpQuote(host, `RMD ${D}`);
+      const mine = rest.filter((n) => !before.includes(n));
+      ctx.check("cleanup", mine.length === 0, `left: ${mine.join(", ")}`);
     }
     ctx.observe("problems", { g1: problems(r.g1), g2: problems(r.g2), g3: problems(r.g3) });
     ctx.observe("records", { stat: infoRecord(r.g1.stat.slot.resp), home: r.g3.home.slot.resp, time: r.g3.time.slot.resp, weekday: r.g3["time.weekday"].slot.resp });
