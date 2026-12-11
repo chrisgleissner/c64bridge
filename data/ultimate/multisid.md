@@ -24,9 +24,9 @@ The default is all four decoders at `$D400` with mirroring on, so every chip hea
 
 ## Address rules
 
-- Four decoders (Socket 1, Socket 2, UltiSID 1, UltiSID 2), each a 32-byte window. Legal addresses: `Unmapped`, `$D400`-`$D7E0` and `$DE00`-`$DFE0` in steps of `$20` (49 labels). Keep SIDs out of `$DE00-$DFFF` (REU, UCI). <!-- A:MSID-015 -->
-- `UltiSID Range Split` (shared by both UltiSIDs): `Off`, `1/2 (A5)`, `1/2 (A6)`, `1/2 (A7)`, `1/2 (A8)`, `1/4 (A5,A6)`, `1/4 (A5,A8)`, `1/4 (A7,A8)`. The split bits are cleared from the base, then every combination is a part. With UltiSID 1 `$D400` and 2 `$D420`: A6 gives `$D400,$D440`/`$D420,$D460`; A7 `$D400,$D480`/`$D420,$D4A0`; A8 `$D400,$D500`/`$D420,$D520`; (A7,A8) all eight. Splits that contain A5 make UltiSID 2 overlap UltiSID 1 at these addresses: do not use. <!-- A:MSID-016 -->
-- `Ext DualSID Range Split` (sockets): `Off`, `A5` to `A9`; the bit is removed from both socket decoders and drives the chip's address-select line. On the 10-SID map `A7` to `A9` keep windows apart; `A5`, `A6` overlap them (C64U 1.2.1). <!-- A:MSID-051 -->
+- Four decoders (Socket 1, Socket 2, UltiSID 1, UltiSID 2), each a 32-byte window. Legal addresses: `Unmapped`, `$D400`-`$D7E0` and `$DE00`-`$DFE0` in steps of `$20` (49 labels). Keep SIDs out of `$DE00-$DFFF` (REU, UCI; not measured). <!-- A:MSID-015 -->
+- `UltiSID Range Split` (shared by both UltiSIDs): `Off`, `1/2 (A5)`, `1/2 (A6)`, `1/2 (A7)`, `1/2 (A8)`, `1/4 (A5,A6)`, `1/4 (A5,A8)`, `1/4 (A7,A8)`. The split bits are cleared from the base, then every combination is a part. With UltiSID 1 `$D400` and 2 `$D420`: A6 gives `$D400,$D440`/`$D420,$D460`; A7 `$D400,$D480`/`$D420,$D4A0`; A8 `$D400,$D500`/`$D420,$D520`; (A7,A8) all eight. Splits that contain A5 make UltiSID 2 overlap UltiSID 1 at these addresses: do not use (not measured). <!-- A:MSID-016 -->
+- `Ext DualSID Range Split` (sockets): `Off`, `A5` to `A9`; the bit is removed from both socket decoders and drives the chip's address-select line. On the 10-SID map `A7` to `A9` keep windows apart and `A6` overlaps them; `A5` overlaps with two socket chips (C64U 1.2.1), not with one (U64 `ea0ec543`). <!-- A:MSID-051 -->
 - Two decoders at one address both receive the write (no priority) (device). <!-- A:MSID-018 -->
 - `Auto Address Mirroring`: after the split bits are removed, an address bit A5-A9 becomes "don't care" if all decoders mapped in `$D400-$D7FF` agree on it, so the map repeats; decoders in `$DE00-$DFFF` are not counted. <!-- A:MSID-019 -->
   The 10-SID map repeats at plus `$200`; with both sockets `Unmapped` it repeats at plus `$40` and `$200`. `Disabled` leaves exactly the listed windows (device). <!-- A:MSID-020 -->
@@ -95,5 +95,5 @@ Measured values below: C64U 1.2.1.
 | Claim | What would settle it |
 |---|---|
 | Dual-SID chips in both sockets with `Ext DualSID Range Split=A9` give 12 independent SIDs | a C64U or U64 with two dual-SID chips and the ENV3 test over 12 windows | <!-- A:MSID-009 -->
-| ADSR delay behaviour and filter range of split UltiSID parts (not verified) | ENV3 and audio-stream capture on a U64 with `UltiSID Range Split=1/4 (A7,A8)` | <!-- A:MSID-049 -->
+| ADSR start delay of split UltiSID parts (not verified) | ENV3 and audio-stream capture on a U64 with `UltiSID Range Split=1/4 (A7,A8)` | <!-- A:MSID-049 -->
 | Ultimate 64 Elite firmware 3.15: undecoded `$D400-$D7FF` access stalls the 6510 until reset; REST/DMA access hangs the Ultimate (maintainer report; C64U 1.2.1 and U64 Elite `ea0ec543` showed neither, issue 266) | issue 266 sequence (HIL case `sid-undecoded-d400`) on firmware 3.15; not run: the bench U64 Elite runs `ea0ec543` | <!-- A:MSID-030 -->

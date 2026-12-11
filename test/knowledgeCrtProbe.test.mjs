@@ -65,3 +65,38 @@ test('the probe runs from RAM: the cartridge ROM holds a loader and the probe by
   assert.ok(RAM_AT === 0x0800);
   assert.ok(rom.includes(blob));
 });
+
+test('expected devices for every class and mapping follow the served table', () => {
+  // [class, ACIA base] -> acia, reu, sampler, uciDF1C, uciDE1C
+  const rows = [
+    ['normal', 0xde00, true, true, true, true, false],
+    ['io', 0xde00, false, false, false, false, false],
+    ['io', 0xdf00, false, false, false, false, false],
+    ['io', 0xdf80, true, false, false, false, false],
+    ['ef1', 0xde00, false, true, false, false, true],
+    ['ef1', 0xdf00, false, true, false, false, true],
+    ['efOther', 0xde00, false, false, false, false, true],
+    ['efOther', 0xdf80, true, false, false, false, true],
+    ['fc3s1', 0xde00, false, true, false, true, false],
+    ['fc3s1', 0xdf00, false, true, false, true, false],
+    ['fc3s1', 0xdf80, true, true, false, true, false],
+    ['c128s1', 0xdf00, false, true, false, true, false],
+    ['c128s2', 0xde00, true, true, false, true, false],
+    ['c128s2', 0xdf00, false, true, false, true, false],
+  ];
+  for (const [cls, base, acia, reu, sampler, df, de] of rows) {
+    assert.deepEqual(expectedDevices(cls, base), { acia, reu, sampler, uciDF1C: df, uciDE1C: de }, `${cls} ${base.toString(16)}`);
+  }
+  assert.equal(expectedDevices('efOther', null, { uciSetting: 'Disabled' }).uciDE1C, true);
+  assert.equal(expectedDevices('c128s1', null, { uciSetting: 'Disabled' }).uciDF1C, true);
+  assert.equal(expectedDevices('fc3s1', null, { uciSetting: 'Disabled' }).uciDF1C, false);
+});
+
+test('decodeProbe: the sampler needs all three counts, and each class has a table row', () => {
+  const b = Buffer.alloc(0x100);
+  b[0x30] = 64; b[0x31] = 64; b[0x32] = 64;
+  assert.equal(decodeProbe(b).sampler, true);
+  for (const i of [0x30, 0x31, 0x32]) { const c = Buffer.from(b); c[i] = 63; assert.equal(decodeProbe(c).sampler, false); }
+  assert.deepEqual(Object.keys(CLASSES).sort(), ['c128s1', 'c128s2', 'dexx', 'dfxx', 'ef1', 'efOther', 'fc3s1', 'io', 'normal']);
+  assert.deepEqual(CLASSES.io.prohibit.sort(), ['aciaDE', 'aciaDF', 'reu', 'sampler', 'uciDF']);
+});

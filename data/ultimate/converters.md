@@ -91,7 +91,7 @@ The `$FD` write follows the public U64 LED-strip code (start offset rotates the 
 Public firmware writes the 0-31 `Strip Intensity` value shifted left by 2, at most `$7C` (`$30` = 12); on the C64U a program may write up to `$FF`. <!-- A:ULT-108 -->
 Hazard, keyboard in `Programmatic` mode: on one C64U, firmware 1.2.1, the firmware stopped updating the keyboard LEDs, and neither a C64 reset nor 60 s without power ended it; games use `Fixed Color` or `Rainbow` for the keyboard (camera, C64U 1.2.1, 2026-11-30). <!-- A:ULT-122 -->
 
-- `sampler.asm` played on a C64U 1.2.1 and a U64 `ea0ec543`: the 64 frames hold 2.5 periods of a sine, so the loop has lines at 2 and 3 times rate/64; both channels carry them with the amplitude and phase of the buffer. <!-- A:SMP-056 A:SMP-057 -->
+- `sampler.asm` played on a C64U 1.2.1 and a U64 `ea0ec543`: the 64 frames hold 2.5 periods of a sine, so the loop has lines at 2 and 3 times rate/64; the right channel's amplitude relative to the left and its phase against the left equal those of the buffer. <!-- A:SMP-056 A:SMP-057 -->
 
 ## Not verified
 

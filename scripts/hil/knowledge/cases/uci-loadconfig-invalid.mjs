@@ -9,6 +9,7 @@
 //          the later valid file (another item of the same store) it is on.
 //   run D: [no =, bad number, outside section, unknown store and item]: statuses and logs.
 // Runs on every device with a UCI.
+import { mappingOff, mappingOn } from '../caseVerdicts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BASIC_STUB, HOSTS } from '../device.mjs';
@@ -88,19 +89,17 @@ export default {
     const { runA: A, runB: B, runC: C, runD: D } = obs;
     ctx.expect('misses', 'mapping off: about 255 of 255 reads of $DF21 are not $10; mapping on: 0');
     ctx.check('a file with one invalid enum value answers status 89 and the log names the line', /^89/.test(A.statuses[0]) && /REU Size|Bogus/.test(A.logs[0]), JSON.stringify(A), ['GDEV-133', 'UCI-194']);
-    ctx.check('after the invalid file the valid line is in RAM (REST reads Enabled) but its store is not applied: at least 200 of 255 reads of $DF21 are not $10 before and after the command', A.itemByRest === 'Enabled' && A.misses[0] >= 200 && A.misses[1] >= 200, JSON.stringify(A), ['GDEV-133', 'UCI-194', 'GDEV-134']);
+    ctx.check('after the invalid file the valid line is in RAM (REST reads Enabled) but its store is not applied: at least 250 of 255 reads of $DF21 are not $10 before and after the command', A.itemByRest === 'Enabled' && mappingOff(A.misses[0]) && mappingOff(A.misses[1]), JSON.stringify(A), ['GDEV-133', 'UCI-194', 'GDEV-134']);
     // On the U64 (ea0ec543) and the U2+L a LOAD_CONFIG that effectuates the C64 and Cartridge store gives no status: the interface is
     // reset while the command runs. The effect is still checked.
     const noStatus = (r, i) => r.statuses[i] === '';
     const statusOk = (r, i) => (ctx.target !== 'c64u' ? noStatus(r, i) : r.statuses[i] === '00,OK');
-    ctx.check('run C: bad file, then a valid file of another item of the same store, no reset in between: after the bad file the mapping is still off, after the valid file every read gives $10', C.statuses[0].startsWith('89') && C.misses[0] >= 200 && C.misses[1] >= 200 && C.misses[2] === 0, JSON.stringify(C), ['GDEV-133', 'UCI-194', 'MSID-005']);
+    ctx.check('run C: bad file, then a valid file of another item of the same store, no reset in between: after the bad file the mapping is still off, after the valid file every read gives $10', C.statuses[0].startsWith('89') && mappingOff(C.misses[0]) && mappingOff(C.misses[1]) && mappingOn(C.misses[2]), JSON.stringify(C), ['GDEV-133', 'UCI-194', 'MSID-005']);
     ctx.check(`run C: the valid file that applies the C64 and Cartridge store ${ctx.target !== 'c64u' ? 'gives no status (U64, U2+L)' : 'answers 00,OK'}`, statusOk(C, 1), JSON.stringify(C), ['UCI-254']);
     ctx.check('a line without = answers status 89 and a log line', /^89/.test(D.statuses[0]) && /Line 2/.test(D.logs[0]), JSON.stringify(D), ['GDEV-133', 'UCI-194']);
     ctx.check('a number item with a value that does not parse answers status 89', /^89/.test(D.statuses[1]), JSON.stringify(D), ['GDEV-133', 'UCI-194']);
     ctx.check('an item line outside a section answers status 89 and a log line', /^89/.test(D.statuses[2]) && /Line 1/.test(D.logs[2]), JSON.stringify(D), ['GDEV-133', 'UCI-194']);
     ctx.check('a section and an item the machine does not have are skipped: status 00,OK', D.statuses[3] === '00,OK', JSON.stringify(D), ['GDEV-133', 'UCI-194']);
-    // Observation: whether the pending value took effect at the reset that starts the next program (item re-read at reset).
-    ctx.observe('runBStartCount', B.misses[0]);
-    ctx.check('run B: a program started after run A (pending RAM value) loads a valid file; the mapping is on after it', statusOk(B, 0) && B.misses[1] === 0, JSON.stringify(B), ['UCI-254']);
+    ctx.check('run B: the program start (reset) after run A applies the pending RAM value: every read gives $10 before the file is loaded, and after it', mappingOn(B.misses[0]) && statusOk(B, 0) && mappingOn(B.misses[1]), JSON.stringify(B), ['UCI-254']);
   },
 };

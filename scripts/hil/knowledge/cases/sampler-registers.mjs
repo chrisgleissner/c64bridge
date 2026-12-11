@@ -6,6 +6,7 @@
 //   u64, c64u (UDP audio stream): signed 8-bit and little-endian 16-bit samples, start address in the REU, volume, pan,
 //     repeat positions, interleaved stereo, the converter fixture, the held last sample, reset and volume.
 // Mixer: only the sampler is audible. Everything is runtime-only and restored by the runner.
+import { irqVerdict } from '../caseVerdicts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO } from '../../session.mjs';
@@ -29,6 +30,7 @@ export function irqSource(clear) {
 start: sei
  lda #0
  sta $c0f0
+ sta $c0f1
  sta $c0ff
  lda #$7f
  sta $dc0d
@@ -70,7 +72,9 @@ start: sei
  cli
 hold: jmp hold
 handler: inc $c0f0
-${clear ? ' lda #$ff\n sta $df3f\n' : ''} jmp $ea81
+ bne h1
+ inc $c0f1
+h1:${clear ? ' lda #$ff\n sta $df3f\n' : ''} jmp $ea81
 `;
 }
 
@@ -132,6 +136,9 @@ export default {
     const zeros = addresses.filter((a) => (a & 1) === 0).length;
     const wantReads = addresses.map((a) => ((a & 1) ? 0x10 : 0));
     obs.windowReads = read1.map((v) => v.toString(16)).join(' ');
+    const mapItem = (await ctx.rest('GET', `/v1/configs/${encodeURIComponent(CART)}/${encodeURIComponent(MAP)}`)).json?.[CART]?.[MAP];
+    obs.mapItem = mapItem;
+    ctx.check('the item Map Ultimate Audio $DF20-DFFF has the default Disabled', mapItem?.default === 'Disabled', JSON.stringify(mapItem), 'SMP-002');
     ctx.check('mapping Enabled: in $DF20-$DFFF every even address reads $00 (no voice interrupt pending) and every odd address reads $10', JSON.stringify(read1) === JSON.stringify(wantReads) && zeros === 112, JSON.stringify(read1), ['SMP-002', 'SMP-006']);
     const wr = [];
     for (let n = 0; n < 7; n++) for (const o of [0x01, 0x02, 0x04, 0x05, 0x06, 0x07, 0x09, 0x0a, 0x0b, 0x0e, 0x0f, 0x11, 0x12, 0x13, 0x15, 0x16, 0x17]) wr.push({ op: 'w', address: voiceAddress(n, o), value: o === 0x01 ? 0 : 0x55 });
@@ -169,7 +176,12 @@ export default {
     const D = 8;
     const L = 0x0a0102;
     const T = playSeconds(L, D, 8, target);
-    const tol = (t) => 3 * (poll / 1000) + 0.1 * t;
+    // A poll is one rig round trip (three writes, a wait on the done byte, a read), so an interrupt is seen up to one round
+    // trip plus one poll interval late, and the run starts one round trip before the first poll. The round trip is timed here.
+    const trips = [];
+    for (let i = 0; i < 8; i++) { const t0 = Date.now(); await status(); trips.push(Date.now() - t0); }
+    obs.roundTripMs = trips;
+    const tol = (t) => 2 * (Math.max(...trips) + poll) / 1000;
     const run = async (regs, timeoutMs) => {
       await exec(voiceOps(0, { volume: 0, start: REU_BASE, divider: D, repeatA: 0, ...regs }));
       return waitIrq(1, timeoutMs);
@@ -186,13 +198,15 @@ export default {
     const shortL = 4000, shortT = playSeconds(shortL, 50, 8, target);
     const ctl = await run({ divider: 50, length: shortL, repeatB: 0x00ffff, control: CTRL.enable | CTRL.irq }, 3000);
     await stopAll();
-    const same = await run({ divider: 50, length: shortL, repeatB: shortL, control: CTRL.enable | CTRL.irq }, 3000);
+    // If the voice ended at its length, the interrupt would come after about the control time; ten times that is the window.
+    const window19 = Math.ceil(10 * Math.max(ctl.seconds ?? 0, shortT) * 1000);
+    const same = await run({ divider: 50, length: shortL, repeatB: shortL, control: CTRL.enable | CTRL.irq }, window19);
     await stopAll();
-    obs.repeatB = { shortT, control: ctl, equalLength: same };
+    obs.repeatB = { shortT, control: ctl, equalLength: same, window19 };
     // The measured time includes the start of the run through the rig (about 0.6 s), so the short voice (0.03 s) is checked
     // against a bound of 2 s, not against its own length; the voice with repeat B = length is checked against 3 s.
-    ctx.check('control run (repeat B = $FFFF, repeat off, 4000 samples = 0.03 s): the end interrupt comes within 2 s', ctl.seconds !== null && ctl.seconds < 2, JSON.stringify(ctl), 'SMP-019');
-    ctx.check('the same voice with repeat B equal to the length (repeat off): no end interrupt within 3 s, and the status stays 0', same.seconds === null && same.status === 0, JSON.stringify(same), 'SMP-019');
+    ctx.check('control run (repeat B = $FFFF, repeat off, 4000 samples = 0.03 s): the end interrupt comes after the length plus one round trip', ctl.seconds !== null && ctl.seconds <= shortT + tol(shortT), JSON.stringify(ctl), 'SMP-019');
+    ctx.check('the same voice with repeat B equal to the length (repeat off): no end interrupt within ten times the control time, and the status stays 0', same.seconds === null && same.status === 0, JSON.stringify(same), 'SMP-019');
     // stop semantics: write control with the interrupt bit and the given enable/repeat bits while the voice is running
     const stopRun = async (ctlWhile) => {
       await exec(voiceOps(0, { volume: 0, start: REU_BASE, divider: D, length: L, repeatA: 0, repeatB: 0x00ffff, control: CTRL.enable | CTRL.irq }));
@@ -225,19 +239,23 @@ export default {
     ctx.check('after the reset only control is written: rate, start and length written before it are still in effect (the end interrupt comes after the time for the old length)', kept.seconds !== null && Math.abs(kept.seconds - T) <= tol(T), JSON.stringify({ T, ...kept }), 'SMP-023');
 
     // ---- IRQ line (SMP-015) ----
-    const irqRuns = {};
+    const irqRuns = {}, IRQ_GAP = 0.3;
+    const count = async () => { const m = await ctx.readmem(0xc0f0, 2); return m[0] + 256 * m[1]; };
     for (const clear of [true, false]) {
       await ctx.runPrg(irqSource(clear));
       await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 15000 });
       await ctx.sleep(600);
-      const c1 = (await ctx.readmem(0xc0f0, 1))[0];
-      await ctx.sleep(300);
-      const c2 = (await ctx.readmem(0xc0f0, 1))[0];
+      const c1 = await count();
+      const t1 = Date.now();
+      await ctx.sleep(IRQ_GAP * 1000);
+      const c2 = await count();
       irqRuns[clear ? 'cleared' : 'notCleared'] = [c1, c2];
+      irqRuns[clear ? 'clearedGap' : 'notClearedGap'] = (Date.now() - t1) / 1000;
     }
     obs.irq = irqRuns;
-    ctx.check('end-of-sample interrupt (control bit 2) with the CIA and VIC interrupts off: the C64 IRQ handler runs once when it clears the voice interrupt at +$1F', irqRuns.cleared[0] === 1 && irqRuns.cleared[1] === 1, JSON.stringify(irqRuns.cleared), 'SMP-015');
-    ctx.check('without the clear the IRQ line stays asserted: the handler keeps running (more than 100 entries in 0.3 s)', irqRuns.notCleared[0] >= 1 && irqRuns.notCleared[1] !== irqRuns.notCleared[0], JSON.stringify(irqRuns.notCleared), 'SMP-015');
+    const iv = irqVerdict(irqRuns.cleared, irqRuns.notCleared, IRQ_GAP);
+    ctx.check('end-of-sample interrupt (control bit 2) with the CIA and VIC interrupts off: the C64 IRQ handler runs once when it clears the voice interrupt at +$1F', iv.okCleared, JSON.stringify(irqRuns.cleared), 'SMP-015');
+    ctx.check('without the clear the IRQ line stays asserted: the 16-bit entry counter rises by at least 0.3 s x 985,248 / 300 cycles per entry', iv.ok, JSON.stringify({ irqRuns, ...iv }), 'SMP-015');
 
     // ---- REST modplay safe probe (SMP-037) ----
     const mod = await ctx.rest('PUT', '/v1/runners:modplay?file=%2FTemp%2F_kc-none.mod');
@@ -289,6 +307,16 @@ export default {
     const q = await play({ length: 256, repeatB: 255, start: REU_BASE + 0x0234ab });
     obs.start = { p: brief(p), q: brief(q) };
     ctx.check('start address $1012345 plays the data at REU offset $012345 (positive), $10234AB the data at $0234AB (negative): all four address bytes and REU offset X = $1000000 + X', level(p) > 0.9 * level(m.plus) && level(q) < 0.9 * level(m.minus), JSON.stringify(obs.start), ['SMP-024', 'SMP-005', 'SMP-001']);
+    // SMP-019 in the stream: repeat B = length with repeat off: 4000 zero samples, then $40; the voice reaches the $40 data
+    // only if it plays past its length. The window lies 0.8 s to 1.3 s after the length time and the data last 2.6 s beyond it.
+    const L19 = 4000, T19 = playSeconds(L19, 1000, 8, target);
+    await loadReu([{ reu: 0, data: k(0, L19) }, { reu: L19, data: k(0x40, 16384) }]);
+    await exec(voiceOps(0, { volume: 32, pan: 8, start: REU_BASE, divider: 1000, length: L19, repeatA: 0, repeatB: L19, control: CTRL.enable }));
+    await ctx.sleep(T19 * 1000 + 800);
+    const past = await cap(500);
+    await stopAll();
+    obs.playsPast = { T19, past: brief(past), constant: brief(m.plus) };
+    ctx.check('repeat B = length, repeat off: after the length time the voice goes on into the $40 data that follow the 4000 zero samples; the level is that of the constant $40 sample (0.9 or more)', level(past) > 0.9 * level(m.plus), JSON.stringify(obs.playsPast), 'SMP-019');
     // volume, pan
     const vol = {};
     for (const v of [16, 32, 48, 0xe0]) vol[v] = await play({ length: 256, repeatB: 255, start: REU_BASE, volume: v });
@@ -377,6 +405,6 @@ export default {
     const withVolume = await cap(400);
     await stopAll();
     obs.resetVolume = { before: brief(before), afterReset: brief(afterReset), controlOnly: brief(noVolume), volumeWritten: brief(withVolume) };
-    ctx.check('a C64 reset stops a looping voice and writes volume 0 (firmware master since 2026-09-22): after the reset the level is gone, writing control alone stays silent, writing volume 32 then plays on the left channel only (pan 0 was kept)', level(before) > 0 && Math.abs(afterReset.l - base1.l) <= eps + 0.02 * level(before) && Math.abs(noVolume.l - base1.l) <= eps + 0.02 * level(before) && withVolume.l - base1.l > 0.5 * level(before) * 32 / 40 && quiet(withVolume, 'r'), JSON.stringify(obs.resetVolume), ['SMP-022', 'SMP-021', 'SMP-023']);
+    ctx.check('a C64 reset stops a looping voice and writes volume 0 (firmware master since 2026-09-22): after the reset the level is gone, writing control alone stays silent, writing volume 32 then plays on the left channel only (start address and pan 0 were kept)', level(before) > 0 && Math.abs(afterReset.l - base1.l) <= eps + 0.02 * level(before) && Math.abs(noVolume.l - base1.l) <= eps + 0.02 * level(before) && withVolume.l - base1.l > 0.5 * level(before) * 32 / 40 && quiet(withVolume, 'r'), JSON.stringify(obs.resetVolume), ['SMP-022', 'SMP-021', 'SMP-023']);
   },
 };

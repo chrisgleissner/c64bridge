@@ -114,7 +114,7 @@ Recipe, address map, mixer and detection: c64://ultimate/multisid.
 
 - Two UltiSIDs (in the FPGA) and two SID sockets. `UltiSID Range Split` = `1/4 (A7,A8)` gives 8 UltiSID windows (24 voices); each socket adds one SID (10 SIDs, measured on a C64 Ultimate 1.2.1), or two with a dual-SID chip (12, not verified). <!-- A:MSID-001 -->
   Items in store `SID Addressing`: `SID Socket 1 Address`, `SID Socket 2 Address`, `Ext DualSID Range Split`, `UltiSID 1 Address`, `UltiSID 2 Address`, `UltiSID Range Split`, `Paddle Override`, `Auto Address Mirroring` (default `Enabled`). <!-- A:MSID-002 -->
-- Addresses: `Unmapped`, `$D400` to `$D7E0` and `$DE00` to `$DFE0` in steps of `$20`. SIDs in `$DE00-$DFFF` collide with the REU and UCI. <!-- A:MSID-003 -->
+- Addresses: `Unmapped`, `$D400` to `$D7E0` and `$DE00` to `$DFE0` in steps of `$20`. SIDs in `$DE00-$DFFF` collide with the REU and UCI (not measured). <!-- A:MSID-003 -->
 - Mixer store `Audio Mixer`: `Vol`/`Pan` for UltiSID 1, UltiSID 2, Socket 1, Socket 2; split parts share their UltiSID's pan. The UDP audio stream carries the mixer output. <!-- A:MSID-004 -->
 - Run-time setup from the C64: UCI LOAD_CONFIG. Detection: UCI `GET_HWINFO` sub 1 lists the two UltiSIDs and each enabled socket (not split parts); test each mapped window with ENV3 at 1 MHz (see c64://ultimate/multisid). <!-- A:MSID-005 -->
 
@@ -139,7 +139,7 @@ None of these steps was measured on the Ultimate 64 Elite II.
 | `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`; C64U 1.2.1: `DE00/NMI`) | <!-- A:ULT-189 -->
 | `$DE00-$DFE0` | optional SID placements | <!-- A:MSID-003 -->
 
-A loaded `.crt` decides which Ultimate devices stay on (measured, C64U 1.2.1 and U64 `ea0ec543`; not C128): <!-- A:ULT-069 -->
+A loaded `.crt` decides which Ultimate devices stay on (C64U 1.2.1, U64 `ea0ec543`; not C128): <!-- A:ULT-069 -->
 
 | CRT class | Switched off | Forced on |
 |---|---|---|
@@ -182,19 +182,18 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 - Detecting the sampler: one read of `$10` proves nothing. <!-- A:SMP-008 -->
   With `Map Ultimate Audio $DF20-DFFF` = `Disabled` the area is open bus: the value read is whatever the C64 bus carries, and it is `$10` now and then. <!-- A:SMP-009 -->
   Measured with a 6510 loop on a C64U 1.2.1 (`31687dbd`), mapping off: `$10` came 27 to 48 times per 65,536 reads of `$DF21` or `$DF23` (about 1 read in 1,400 to 1 in 2,400; the rate differs between runs), never twice in a row; mapping on: all 65,536 reads returned `$10`. <!-- A:SMP-010 -->
-  A report (issue 242) says a start-up check that waited for one `$10` passed in about one start in two with the mapping off, and the program then played silently; not reproduced on the C64U 1.2.1 (`31687dbd`) or U64 `ea0ec543` of the bench. <!-- A:SMP-011 -->
-  Require many reads in a row, for example 256 reads of `$DF21` and `$DF23`, all `$10`, and also require the even-offset reads (`$DF20`, `$DF22`) to return the IRQ status (`$00` when idle); in the reporter's runs the 256-read check separated the two cases every time. <!-- A:SMP-012 -->
+  Require many reads in a row, for example 256 reads of `$DF21` and `$DF23`, all `$10`, and also require the even-offset reads (`$DF20`, `$DF22`) to return the IRQ status (`$00` when idle); in the reporter's runs (issue 242) the 256-read check separated the two cases every time. <!-- A:SMP-012 -->
   Open bus follows the instruction the 6510 runs: REST `machine:readmem` of `$DF20-$DF27` with the mapping off, while the 6510 looped in `jmp $0870`, returned one byte of that instruction (`4c`, `70` or `08`) at offsets 1-3 and 5-7 (the same within one read, changing between reads) and a changing value at offsets 0 and 4. <!-- A:SMP-013 -->
   If the VIC fetches `$10` constantly at that moment (for example from a screen filled with `$10`), 256 reads of `$10` are a false positive; the even-offset check is immune as long as the open-bus value is not `$00`, so both checks are needed. Run the check with the screen contents and VIC fetches the program will use. <!-- A:SMP-014 -->
-- The end-of-sample interrupt (control bit 2) drives the C64 IRQ line while the mapping is enabled; clear it at `+$1F` (measured, C64U 1.2.1 and U64 `ea0ec543`). <!-- A:SMP-015 -->
-- Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits and the length 24 bits. <!-- A:SMP-016 -->
+- The end-of-sample interrupt (control bit 2) drives the C64 IRQ line; clear it at `+$1F` (C64U 1.2.1, U64 `ea0ec543`). <!-- A:SMP-015 -->
+- Samples are signed (8-bit data has its centre at 0), 16-bit samples are little-endian; the start address has 26 bits (bit 24 through the REU base; bit 25 not tried) and the length 24 bits. <!-- A:SMP-016 -->
 - No register returns the current play position. A program that streams must time its refills from the sample rate or from the end-of-sample interrupt. <!-- A:SMP-017 -->
-- Interleave (control bit 6): the voice steps two samples per output sample, so two voices with start addresses one sample apart and pan 0 and 15 play an L,R interleaved buffer (measured, C64U 1.2.1 and U64 `ea0ec543`). <!-- A:SMP-018 -->
-- Do not leave repeat-B equal to the length with repeat off: in the source the length test is skipped at that step, so the voice plays past the length (measured, C64U 1.2.1 and U64 `ea0ec543`: no end interrupt). <!-- A:SMP-019 -->
+- Interleave (control bit 6): the voice steps two samples per output sample, so two voices with start addresses one sample apart and pan 0 and 15 play an L,R interleaved buffer (C64U 1.2.1, U64 `ea0ec543`). <!-- A:SMP-018 -->
+- Do not leave repeat-B equal to the length with repeat off: in the source the length test is skipped at that step, so the voice plays past the length (C64U 1.2.1, U64 `ea0ec543`). <!-- A:SMP-019 -->
 - Data format, rate choice and a ring buffer for audio longer than the REU: c64://ultimate/streaming.
 - The registers have no reset: at FPGA power-up volume is 32, pan 8, rate 0, start 0, length 0 (source; not measured). <!-- A:SMP-020 -->
   A C64 reset stops every voice in the FPGA, and the firmware then writes control 0 to all 8 voices (`software/io/audio/sampler.h:35-42`, called from `command_intf.cc:130`). <!-- A:SMP-021 -->
-  Volume 0 is written too since commit `0ee71eeb5` (2026-09-22): measured on C64U 1.2.1 and U64 `ea0ec543`; release 3.15a does not. <!-- A:SMP-022 -->
+  Volume 0 is written too since commit `0ee71eeb5` (2026-09-22; C64U 1.2.1 and U64 `ea0ec543`); release 3.15a does not (source). <!-- A:SMP-022 -->
   Pan, rate, addresses and lengths keep their values. Write every register of a voice before setting the enable bit. <!-- A:SMP-023 -->
 - The start address is an SDRAM address; the REU begins at `$1000000`, so REU offset X is start address `$1000000 + X`. <!-- A:SMP-024 -->
 - Sample period, in ticks of 6.25 MHz: divider + 1 + f x k, and the rate is 6,250,000 / period; f = 1 for 8-bit and 2 for 16-bit data. <!-- A:SMP-025 -->
@@ -210,10 +209,10 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 | U2, U2+L | 50 MHz | 1 | divider + 2 | divider + 3 | measured: U2+L `bc1e47f8` in a C64U, PAL: both formulas within 0.02 tick at dividers 128, 141, 283, 391, 567 and 1000; U2 from the same source, not measured | <!-- A:SMP-033 -->
 
   On the U64 `ea0ec543` in 8-bit mode, divider 141 gave 43,782 Hz and divider 567 gave 10,989 Hz. <!-- A:SMP-034 -->
-- Writing control 0 (enable and repeat clear) stops a voice; with repeat set, clearing only the enable bit lets the voice play on to its length. A stopped voice keeps its last sample as a constant output level (`sampler2.vhd`, states `idle` and `finished` keep `sample_out`); write volume 0 as well to silence it. Not verified on hardware. <!-- A:SMP-035 -->
+- Writing control 0 (enable and repeat clear) stops a voice; with repeat set, clearing only the enable bit lets the voice play on to its length. A stopped voice keeps its last sample as a constant output level (`sampler2.vhd`, states `idle` and `finished` keep `sample_out`); write volume 0 as well to silence it. Stop and play-on: C64U 1.2.1, U64 `ea0ec543`; the held sample is source only. <!-- A:SMP-035 -->
 - Mixer items `Vol Sampler L`, `Vol Sampler R`, `Pan Sampler L`, `Pan Sampler R` (c64://ultimate/multisid). <!-- A:SMP-036 -->
 - REST `runners:modplay` loads a MOD into REU offset 0 and plays it through this sampler; it answers 501 when the FPGA has no sampler. <!-- A:SMP-037 -->
-  Safe probe: PUT with a `file` path that does not exist answers 501 without a sampler and 404 with one (read in the source, not run on a device); an existing module or a POST body overwrites the REU and starts the player. <!-- A:SMP-037 -->
+  Safe probe: PUT with a `file` path that does not exist answers 501 without a sampler and 404 with one (404: C64U 1.2.1, U64 `ea0ec543`, U2+L; 501: source); an existing module or a POST body overwrites the REU and starts the player. <!-- A:SMP-037 -->
 
 ## Data streams (U64 family; not U2 family)
 

@@ -10,6 +10,7 @@
 //     read $FF must equal the windows the model predicts;
 //   Ext DualSID Range Split: ENV3 over the 10-SID map (9 windows with one socket chip) for each of A5-A9.
 // A write is only made to addresses the model decodes. All settings are runtime-only and restored by the runner.
+import { extSplitVerdict } from '../caseVerdicts.mjs';
 import { BASIC_STUB, HOSTS } from '../device.mjs';
 import { DELAY, identityMatrix, matrixRow } from './multisid-matrix.mjs';
 import { addressLabels, collisions, decoders, hits, reached, windows } from '../sidAddressing.mjs';
@@ -223,7 +224,7 @@ ${DELAY}`);
     }
     ctx.observe('extSplit', { listed: listed10.map(hex), ...ext });
     for (const [bit, e] of Object.entries(ext)) ctx.check(`Ext DualSID Range Split ${bit}, ${listed10.length} windows of the 10-SID map: ENV3 identity exactly when the decoder model finds no collision (${e.collisions.length ? `collides: ${e.collisions.map((c) => `${hex(c.address)} ${c.hits.join('+')}`).join(', ')}` : 'no collision'})`, e.identity === (e.collisions.length === 0), JSON.stringify({ identity: e.identity, rows: e.rows }), 'MSID-051');
-    ctx.check('Ext DualSID Range Split A7, A8 and A9 collide with no window of the map; A6 does (ENV3)', ['A7', 'A8', 'A9'].every((b) => ext[b].identity) && !ext.A6.identity, JSON.stringify(Object.fromEntries(Object.entries(ext).map(([b, e]) => [b, e.identity]))), 'MSID-051');
+    ctx.check('Ext DualSID Range Split A7, A8 and A9 collide with no window of the map; A6 does (ENV3)', extSplitVerdict(ext), JSON.stringify(Object.fromEntries(Object.entries(ext).map(([b, e]) => [b, e.identity]))), 'MSID-051');
     await apply({ ...separate, 'Auto Address Mirroring': 'Enabled', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D400', 'SID Socket 1 Address': '$D400', 'SID Socket 2 Address': '$D400' });
     await ctx.writemem(0xd418, Buffer.from([0]));
   },
