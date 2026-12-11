@@ -100,6 +100,7 @@ export function program() {
  sta $c836
  sta $c837
  sta $c838
+ sta $c839
 ${TIMERS_ON}${TOD_SET}${SAMPLE("$c800")}${IRQ_ON}
 ref: lda $dc09
  cmp #5
@@ -132,7 +133,17 @@ cn1: lda $c950
  lda $c951
  cmp #$30
  beq cok
-cfail: inc $c838
+cfail: lda $c838
+ ora $c839
+ bne cnf
+ ldy #7
+cfc: lda $c950,y
+ sta $c840,y
+ dey
+ bpl cfc
+cnf: inc $c838
+ bne cok
+ inc $c839
 cok: lda $dc09
  cmp #5
  bcc run
@@ -166,13 +177,13 @@ export default {
   async run(ctx) {
     await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
     try {
-      const mem = await runLab(ctx, program(), { length: 0x40, timeoutMs: 90000 });
+      const mem = await runLab(ctx, program(), { length: 0x50, timeoutMs: 90000 });
       const at = (o) => [...mem.subarray(o, o + 4)];
       const ref = { cycles: elapsed(at(0), at(8)), irqs: mem[0x30] | (mem[0x31] << 8), tenths: tenths(mem[4], mem[5]) };
       const run = { cycles: elapsed(at(0x10), at(0x18)), irqs: mem[0x32] | (mem[0x33] << 8), tenths: tenths(mem[0x14], mem[0x15]) };
       const control = { irqs: mem[0x34] | (mem[0x35] << 8), tenths: tenths(mem[0x24], mem[0x25]) };
       const fileBytes = ftpGet(HOSTS[ctx.target], FILE);
-      const saves = { commands: mem[0x36] | (mem[0x37] << 8), failures: mem[0x38], fileSize: fileBytes ? fileBytes.length : -1 };
+      const saves = { commands: mem[0x36] | (mem[0x37] << 8), failures: mem[0x38] | (mem[0x39] << 8), firstFailure: Buffer.from(mem.subarray(0x40, 0x48)).toString("latin1"), fileSize: fileBytes ? fileBytes.length : -1 };
       const r = evaluate(ref, run, control, saves);
       ctx.observe("halt", { ref, run, control, saves, ...r });
       ctx.check("the reference loop and the U64_SAVEMEM loop each ran at least 5 s of TOD", r.spanOk, JSON.stringify({ ref, run }));
@@ -182,7 +193,7 @@ export default {
     } finally {
       // The file is removed and its absence is checked: on the C64U /Temp is the RAM disk (no SD card on the bench).
       ftpQuote(HOSTS[ctx.target], `DELE ${FILE}`);
-      ctx.check("the saved file is removed", !(ftpList(HOSTS[ctx.target], "/Temp/") ?? "").split(/\r?\n/).includes(FILE.split("/").pop()), "kc-halt.bin is still in /Temp");
+      ctx.check("the saved file is removed", !String(ftpList(HOSTS[ctx.target], "/Temp/") ?? "").split(/\r?\n/).includes(FILE.split("/").pop()), "kc-halt.bin is still in /Temp");
     }
   },
 };
