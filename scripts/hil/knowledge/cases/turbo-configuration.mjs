@@ -107,9 +107,11 @@ ${poll ? "hang: lda $d031\n sta $c102\n jmp hang" : "hang: jmp hang"}
 `;
 
 /** Failures of ULT-200 (value cleared by a reset in Manual mode): `got` holds $D031 as read after each sequence. */
-export function retainedFailures({ written, afterSwitchOnly, afterRegsReset, afterManualReset }) {
+export function retainedFailures({ written, unchanged, afterSwitchOnly, afterRegsReset, afterManualReset }) {
   const f = [];
-  if (afterSwitchOnly !== 0x0f) f.push(`after switching to Manual and back without a reset $D031 reads $${afterSwitchOnly?.toString(16)}, expected $0F (the switch alone does not clear it, so the reset is the cause)`);
+  // Control: while Turbo Control stays unchanged the value stays, so a clear after the switch is caused by the switch.
+  if (unchanged !== 0x0f) f.push(`with Turbo Control unchanged and no reset $D031 reads $${unchanged?.toString(16)}, expected $0F (the value stays)`);
+  if (afterSwitchOnly !== 0x00) f.push(`after switching to Manual and back without a reset $D031 reads $${afterSwitchOnly?.toString(16)}, expected $00 (the switch clears it)`);
   if (written !== 0x0f) f.push(`$D031 reads $${written?.toString(16)} after writing $0F in the registers mode`);
   if (afterRegsReset !== 0x00) f.push(`after a reset in the registers mode $D031 reads $${afterRegsReset?.toString(16)}, expected $00`);
   if (afterManualReset !== 0x00) f.push(`after a reset in Manual mode and the switch back $D031 reads $${afterManualReset?.toString(16)}, expected $00 (cleared)`);
@@ -270,7 +272,7 @@ export default {
       const ef = effectFailures({ ratios, items: effect.items }, 2, { item: " 8", ratio: 8 });
       ctx.check("LOAD_CONFIG with an invalid line: CPU Speed is stored (REST) but the speed stays; the next successful LOAD_CONFIG applies it", ef.length === 0 && slots[0].status === ERRORS && slots[1].status === OK, `${ef.join("; ")} ${JSON.stringify(effect)}`, ["ULT-201"]);
 
-      // ULT-200: a $D031 value written in the registers mode over a reset in Manual mode. Controls: a reset in the registers mode, and the switch to Manual and back without a reset.
+      // ULT-200: a $D031 value written in the registers mode over a reset in Manual mode. Controls: a reset in the registers mode, the switch to Manual and back without a reset, and no change at all.
       const readBack = async (resetMode, withReset = true) => {
         await ctx.configSet(STORE, "Turbo Control", m.regs);
         await ctx.configSet(STORE, "CPU Speed", " 1");
@@ -278,6 +280,11 @@ export default {
         await ctx.runPrg(d031Program(true, !withReset));
         await ctx.waitByte(0xc1ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 30000 });
         const written = (await ctx.readmem(0xc100, 1))[0];
+        if (resetMode === null) {
+          // Control: no reset and no mode change: the program keeps reading $D031 into $C102.
+          await ctx.sleep(1500);
+          return { written, read: (await ctx.readmem(0xc102, 1))[0] };
+        }
         await ctx.configSet(STORE, "Turbo Control", resetMode);
         if (!withReset) {
           // No reset: the program keeps reading $D031 into $C102; read it after switching back to the registers mode.
@@ -298,11 +305,11 @@ export default {
         await ctx.waitByte(0xc1ff, (b) => b === 0xa5, { firstDelayMs: 1000, timeoutMs: 30000 });
         return { written, read: (await ctx.readmem(0xc100, 2))[0] };
       };
-      const viaSwitch = await readBack("Manual", false), viaRegs = await readBack(m.regs), viaManual = await readBack("Manual");
-      const retained = { written: viaManual.written, afterSwitchOnly: viaSwitch.read, afterRegsReset: viaRegs.read, afterManualReset: viaManual.read };
+      const viaNone = await readBack(null, false), viaSwitch = await readBack("Manual", false), viaRegs = await readBack(m.regs), viaManual = await readBack("Manual");
+      const retained = { written: viaManual.written, unchanged: viaNone.read, afterSwitchOnly: viaSwitch.read, afterRegsReset: viaRegs.read, afterManualReset: viaManual.read };
       results.retained = retained;
       const rf = retainedFailures(retained);
-      ctx.check("a reset clears a $D031 value written in the registers mode, also when the reset runs in Manual mode; the switch to Manual and back without a reset keeps it", rf.length === 0, `${rf.join("; ")} ${JSON.stringify(retained)}`, "ULT-200");
+      ctx.check("a reset clears a $D031 value written in the registers mode, also when the reset runs in Manual mode; so does switching to Manual and back without a reset, while an unchanged mode keeps it", rf.length === 0, `${rf.join("; ")} ${JSON.stringify(retained)}`, "ULT-200");
       ctx.check("a program's LOAD_CONFIG changed the turbo items (the host or UCI LOAD_CONFIG write them)", results.pair.items["Turbo Control"] === "Manual" && results.pair.items["CPU Speed"] === " 4", JSON.stringify(results.pair), "ULT-022");
     } finally {
       let resetError = "";
