@@ -1,7 +1,7 @@
 id	method	targets	evidence	checked	note
 MEM-001	test	c64,vice	rom:KERNAL-03:$FDD5 ; test:test/knowledge/memBanking.test.mjs ; test:test/knowledge/memVice.test.mjs ; src:VICE:src/c64/c64pla.c:99-104	2026-12-03	DDR 0 after reset (VICE), KERNAL writes $E7/$2F (ROM); $37 read observed in VICE (experiment skipped without VICE)
 MEM-002	test	c64	rom:KERNAL-03:$FCCA ; ref:MAP64:p.4	2026-12-03	bit 5 polarity from KERNAL motor-off code; MAP64 states the opposite
-MEM-003	physical	vice	ledger:2026-12-11T00:24:28.980Z ; hil:knowledge/vice-machine ; src:VICE:src/c64/c64memsc.c:197-210	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: six runs, the bit fell back after 356,601 to 414,138 cycles (source: 350,000 plus 0 to 70,000); real chips and Ultimate not verified (document says so)
+MEM-003	physical	vice	ledger:2026-12-11T07:01:41.590Z ; hil:knowledge/vice-machine ; src:VICE:src/c64/c64memsc.c:197-210	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: six runs, the bit fell back after 356,601 to 414,138 cycles (source: 350,000 plus 0 to 70,000); real chips and Ultimate not verified (document says so)
 MEM-004	test	c64,vice	src:VICE:src/c64/c64meminit.c:55-98 ; test:test/knowledge/memBanking.test.mjs ; test:test/knowledge/memVice.test.mjs	2026-12-03	8-mode table; VICE experiment skipped without VICE; Ultimate hardware not verified
 MEM-005	test	vice	src:VICE:src/c64/c64meminit.c:55-125 ; test:test/knowledge/memBanking.test.mjs	2026-12-03	cartridge modes as modelled by VICE (array tables, not the partly wrong comment table); not verified on Ultimate hardware
 MEM-006	test	c64,vice	src:VICE:src/c64/c64memsc.c:228 ; test:test/knowledge/memBanking.test.mjs	2026-12-03	(~DDR|DATA)&7; test:test/knowledge/memVice.test.mjs observes the pull-up
