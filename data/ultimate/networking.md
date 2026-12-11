@@ -221,7 +221,7 @@ Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next sect
 - Port 64 from the host: keep one connection, send `FF06` for RAM or `FF07` for the REU (up to 65,533 data bytes per `FF06` frame and 65,532 per `FF07` frame), write a flag byte last, and send a keep-alive at least every 0.5 s on 3.15a, C64U 1.2.1 and master builds before `bb4d0eddc`, or reconnect per burst. The C64 program polls the flag. <!-- A:NET-130 -->
   On master since `bb4d0eddc` close the connection when the burst is done so other clients can connect. <!-- A:NET-131 -->
 - REST: a `machine:writemem` call costs about 13 ms as `PUT` with `data=` (up to 128 bytes; `c64_memory` `write` sends small writes this way) and about 55 ms as `POST` with a binary body, which the firmware first stores in a temporary file (by source); host-timed medians of 50 one-byte writes (U64, 2026-12-05). <!-- A:NET-132 -->
-  REST cannot write arbitrary REU data. <!-- A:REU-116 -->
+  REST writes the REU only via modplay. <!-- A:REU-158 -->
 - Pull model: the program opens a UCI TCP socket to the host and reads blocks, or uses the HTTP target for small documents. <!-- A:NET-133 -->
 - Port 64 writes and the program race: use the flag byte, double buffers, and write only memory the program is not using. <!-- A:NET-134 -->
 

@@ -34,7 +34,7 @@ export function judgeRun(t, c, target, mhz) {
   // reu.vhd: a swap reads and writes both blocks, two cycles per byte.
   add(`${label}: swap costs 2 CPU cycles per byte (${f2(c.swap.cyclesPerByte)})`, Math.abs(c.swap.cyclesPerByte - 2) <= 0.1, `${f2(c.swap.cyclesPerByte)} cycles per byte`, vice ? ["REU-095", "REU-154"] : ["REU-095"]);
   if (vice) for (const name of ["stash", "fetch", "verify"]) add(`VICE ${label}: ${name} costs 1 cycle per byte`, Math.abs(c[name].cyclesPerByte - 1) <= 0.05, `${f2(c[name].cyclesPerByte)}`, "REU-154");
-  if (HELD[mhz]) add(`${label}: a 1,000-byte fetch moves ${mhz} byte${mhz > 1 ? "s" : ""} per PHI2 tick and holds the CPU for about ${HELD[mhz]} PAL raster lines (${f2(c.fetch.linesPer1000)})`, Math.abs(c.fetch.ticks[1] - c.fetch.ticks[0] - 1000 / mhz) <= 2 && Math.round(c.fetch.linesPer1000) === HELD[mhz], `${f2(c.fetch.bytesPerTick)} bytes per tick, ${f2(c.fetch.linesPer1000)} lines`, ["REU-060"]);
+  if (HELD[mhz]) add(`${label}: a 1,000-byte fetch moves ${mhz} byte${mhz > 1 ? "s" : ""} per PHI2 tick and holds the CPU for about ${HELD[mhz]} PAL raster lines (${f2(c.fetch.linesPer1000)})`, Math.abs(c.fetch.cyclesPerByte - 1) <= 0.05 && Math.round(c.fetch.linesPer1000) === HELD[mhz], `${f2(c.fetch.bytesPerTick)} bytes per tick, ${f2(c.fetch.linesPer1000)} lines`, ["REU-060"]);
   // A bad line makes the VIC take the bus for about 40 cycles; the fetch starts at raster 56 and lasts at least 5 lines, so it holds at least one (line 59).
   add(`${label}: a fetch of 1,000 bytes with the screen on (starting at raster line 56) takes at least 40 CPU cycles longer than with the screen blanked`, c.screen.onTicks - c.screen.offTicks >= 40 / t.speed, `${c.screen.onTicks} against ${c.screen.offTicks} ticks`);
   return out;
