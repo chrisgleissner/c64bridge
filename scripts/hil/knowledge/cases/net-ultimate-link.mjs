@@ -33,10 +33,12 @@ export default {
     const peerBefore = await peer.snapshot();
     const term = (dev, run) => ({
       async start(opts) {
+        await dev.writemem(0xc123, [0]); // a flag left by the previous program would let the case send before the new program cleared its buffers
         await run(termProgram(opts));
         const end = Date.now() + 30000;
         await ctx.sleep(2500);
         while (Date.now() < end && (await dev.readmem(0xc123, 1))[0] !== 0xa5) await ctx.sleep(500);
+        this.ready = (await dev.readmem(0xc123, 1))[0] === 0xa5;
       },
       async send(text) {
         await dev.writemem(0xc500, [...Buffer.from(text, "latin1")]);
@@ -67,7 +69,7 @@ export default {
       const gotPing = await until(async () => (await L.rx()).endsWith("ping"), 4000);
       await L.send("pong");
       const gotPong = await until(async () => (await D.rx()).endsWith("pong"), 4000);
-      ctx.observe("dial", { rang, lConnected, dConnected, gotPing, gotPong, listenerRx: await L.rx(), dialerRx: await D.rx() });
+      ctx.observe("dial", { listenerReady: L.ready, dialerReady: D.ready, rang, lConnected, dConnected, gotPing, gotPong, listenerRx: await L.rx(), dialerRx: await D.rx() });
       ctx.check(`the ${other} dials ATDT<ip>:3000: the ${ctx.target} receives RING and, after ATA, CONNECT 38400, the dialer receives CONNECT, and text crosses in both directions`, rang && lConnected && dConnected && gotPing && gotPong, JSON.stringify({ rang, lConnected, dConnected, gotPing, gotPong }), ["NET-140", "NET-101"]);
       // Hang up from the dialer: +++ after the guard time, then ATH.
       await ctx.sleep(1300);

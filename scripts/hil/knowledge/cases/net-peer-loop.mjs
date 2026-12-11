@@ -89,6 +89,11 @@ export function loopProgram(peerIp) {
   return uciProgram([{ bytes: [3, 7, 64, 0, ...ascii(peerIp), 0] }], { stub: BASIC_STUB, post: loopPost() });
 }
 
+/** A device's result passes when it sent every frame, had no WRITE_SOCKET error and saw no counter go back. */
+export function loopOk(r) {
+  return r.sent === FRAMES && r.errors === 0 && r.wentBack === 0;
+}
+
 /**
  * Statistics of one device's logs over the frames [from, to): `rtt` (own counter minus the echo, in frames) and `peer` (the other
  * counter as read each frame). A step is the difference of consecutive peer counters modulo 256: 1 in steady state, 0 or 2
@@ -121,6 +126,8 @@ export default {
     let changedPeer = false;
     try {
       if (peerCI !== "Enabled") { await peer.configPut("C64 and Cartridge Settings", "Command Interface", "Enabled"); changedPeer = true; }
+      await ctx.writemem(0xcfff, [0]);
+      await peer.writemem(0xcfff, [0]); // a flag left by an earlier program would end the wait at once
       await ctx.runPrg(loopProgram(HOSTS[other]));
       await peer.runPrg((await assemble(loopProgram(HOSTS[ctx.target]))).prg);
       const done = async (dev) => (await dev.readmem(0xcfff, 1))[0] === 0xa5;
@@ -131,10 +138,10 @@ export default {
       for (const [name, dev] of [[ctx.target, ctx], [other, peer]]) {
         const rtt = [...(await dev.readmem(0x4000, FRAMES))], p = [...(await dev.readmem(0x5000, FRAMES))];
         const err = (await dev.readmem(0xc800, 4));
-        result[name] = { errors: err[0] | (err[1] << 8), frames: err[2] | (err[3] << 8), ...analyzeLoop(rtt, p, 800, 2400) };
+        result[name] = { errors: err[0] | (err[1] << 8), sent: err[2] | (err[3] << 8), ...analyzeLoop(rtt, p, 800, 2400) };
       }
       ctx.observe("loop", result);
-      const ok = (r) => r.frames === FRAMES && r.errors === 0 && r.wentBack === 0;
+      const ok = loopOk;
       ctx.check("60 s of a 50 Hz two-way loop through port 64 ran to the end on both devices: no WRITE_SOCKET error, the other device's counter never went back; the round trip and the arrival steps are recorded (loop)",
         ok(result[ctx.target]) && ok(result[other]), JSON.stringify(result), "NET-110");
     } finally {

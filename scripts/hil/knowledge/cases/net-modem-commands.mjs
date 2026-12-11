@@ -161,6 +161,7 @@ export default {
     const until = async (pred, ms) => { const end = hr() + ms; while (hr() < end) { if (await pred()) return true; await ctx.sleep(50); } return false; };
     const rx = async () => { const n = (await mem(0xc121, 1))[0]; return n ? rxText(await mem(0xc200, n)) : ""; };
     const start = async (opts) => {
+      await ctx.writemem(0xc123, [0]); // a flag left by the previous program would let the case send before the new program cleared its buffers
       await ctx.runPrg(termProgram(opts));
       await ctx.waitByte(0xc123, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 30000, intervalMs: 500 });
     };
