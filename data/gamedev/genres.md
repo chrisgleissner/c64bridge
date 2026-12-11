@@ -13,10 +13,10 @@ Each genre section lists: reference games (classic and recent, each technique cl
 | Loading | 1541 with an IRQ loader while the game runs | UCI file loads and REU preload from USB or SD (`c64://ultimate/uci`, `c64://ultimate/streaming`) | <!-- A:GDEV-546 -->
 | Sound | one SID, 3 voices | several SIDs (`c64://ultimate/multisid`), sampled audio from the REU (`c64://ultimate/streaming`) | <!-- A:GDEV-547 -->
 | Graphics | VIC-II modes | VIC-II modes, runtime palette, Upic pictures (`c64://ultimate/upic`) | <!-- A:GDEV-548 -->
-| Network | none without an add-on (RR-Net, 64NIC+ or WiC64, `c64://gamedev/genres-world` section 7) | UCI sockets, port 64 (`c64://ultimate/networking`) | <!-- A:GDEV-801 -->
+| Network | none without an add-on (RR-Net, 64NIC+ or WiC64, `c64://gamedev/genres-world` section 7) | UCI sockets, port 64 (not verified; `c64://ultimate/networking`) | <!-- A:GDEV-801 -->
 | Release | PRG, D64 or CRT for any C64 | PRG with a sidecar `.cfg`, and a 1 MHz path or a clear message where a feature is missing |
 
-Measured (U64, C64U): the configuration items only.
+Measured on U64, C64U: items only.
 
 What stays on 1 MHz timing in turbo:
 - The VIC-II raster and the CIA timers keep C64 timing at every speed (measured), so raster IRQs and `$D012` waits keep working. <!-- A:GDEV-515 -->

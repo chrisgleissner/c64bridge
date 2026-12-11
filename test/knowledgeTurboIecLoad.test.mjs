@@ -6,7 +6,7 @@ import { assemble } from "../scripts/hil/knowledge/device.mjs";
 const text = [
   "- Cycle-counted 1 MHz code runs too fast under turbo. KERNAL `LOAD` from a 1541 (IEC) worked at 16 and 48 MHz (measured U64); test each fastloader. <!-- A:ULT-059 -->",
   "4. Fastloaders under turbo: KERNAL IEC LOAD worked at 16 and 48 MHz (measured U64). <!-- A:ULT-059 -->",
-  "- Other line about KERNAL LOAD worked at 3 and 4 MHz. <!-- A:ULT-060 -->",
+  "- Other line about KERNAL LOAD worked at 3 and 4 MHz. <!-- A:ULT-202 -->",
 ].join("\n");
 
 test("parseLoadSpeeds reads the speeds of every ULT-059 LOAD sentence and ignores other IDs", () => {
