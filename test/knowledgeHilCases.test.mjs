@@ -29,7 +29,8 @@ function recorder() {
 async function runDma({ visibilityDelay, readMs, firstMissMs = 0 }) {
   const record = recorder();
   const memory = Buffer.alloc(65536), pending = new Map();
-  const realNow = Date.now, realConnect = net.connect;
+  const realNow = Date.now, realConnect = net.connect, realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ errors: [] }), { status: 200, headers: { "content-type": "application/json" } });
   let now = 0, attempts = 0, firstPoll = false;
   Date.now = () => now;
   net.connect = () => {
@@ -48,6 +49,7 @@ async function runDma({ visibilityDelay, readMs, firstMissMs = 0 }) {
       }
       done();
     };
+    socket.setNoDelay = () => socket;
     socket.destroy = () => { socket.destroyed = true; socket.emit("close"); };
     queueMicrotask(() => socket.emit("connect"));
     return socket;
@@ -56,6 +58,8 @@ async function runDma({ visibilityDelay, readMs, firstMissMs = 0 }) {
     await dma.run({
       ...record.ctx,
       configGet: async (_, item) => item === "Ultimate DMA Service" ? "Enabled" : "",
+      rest: async () => ({ status: 200, json: {} }),
+      configSet: async () => {},
       reset: async () => {},
       sleep: async (ms) => { now += ms; },
       writemem: async (addr, bytes) => { memory.set(bytes, addr); pending.delete(addr); },
@@ -75,6 +79,7 @@ async function runDma({ visibilityDelay, readMs, firstMissMs = 0 }) {
     });
   } finally {
     net.connect = realConnect;
+    globalThis.fetch = realFetch;
     Date.now = realNow;
   }
   return { ...record, attempts };

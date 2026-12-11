@@ -4,7 +4,7 @@
 **Read when:** a game needs multiplayer or high scores, a host must feed a running program, a program should act as a BBS or terminal, or two Ultimates must talk to each other.
 
 Sources: GideonZ/1541ultimate `8094c166` (2026-12-03; "3.15a" = tag `v3.15a`; the registry has line references) and own measurements. Scope of measured values unless stated:
-**U64** = Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a), runs of 2026-12-03 to 2026-12-11 (2026-11-30: build not recorded); **C64U** = C64 Ultimate 1.2.1 (`31687dbd`, earlier `3811a3e2`; closed, stated only where measured), 2026-11-30 to 2026-12-11; **U2+L** `bc1e47f8`; **master** `efaa8c75` (2026-12-10, loaded into the U64's RAM over JTAG). One wired LAN. C64-side times: CIA 2 timers at PAL 985,248 Hz; host-timed values are marked. "Not verified on hardware" = from source or plan. U64E2 not measured. Register protocol: c64://ultimate/uci; REU: c64://ultimate/reu.
+**U64** = Ultimate 64 Elite build `ea0ec543` (master of 2026-11-09, reports 3.15a), runs of 2026-12-03 to 2026-12-11 (2026-11-30: not recorded); **C64U** = C64 Ultimate 1.2.1 (`31687dbd`, earlier `3811a3e2`; closed, stated only where measured), 2026-11-30 to 2026-12-11; **U2+L** `bc1e47f8`; **master** `efaa8c75` (2026-12-10, loaded into the U64's RAM over JTAG). One wired LAN. C64-side times: CIA 2 timers at PAL 985,248 Hz; host-timed values are marked. "Not verified on hardware" = from source or plan. U64E2 not measured. Register protocol: c64://ultimate/uci; REU: c64://ultimate/reu.
 
 ## Paths at a glance
 
@@ -23,15 +23,15 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 ## UCI socket semantics and limits
 
 - Client only: no listen, accept or DNS command; names are resolved inside the open commands. <!-- A:UCI-140 A:UCI-158 -->
-  Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a local port the program chooses; 3.15a and C64U 1.2.1 do not have it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
+  Public master since 2026-12-04 adds `OPEN_UDP_LOCAL` (`03 0A`), a UDP open from a chosen local port; 3.15a and C64U 1.2.1 lack it (c64://ultimate/uci). <!-- A:UCI-243 A:UCI-247 -->
 - At most 16 sockets (32 on master since 2026-12-10), all closed at a C64 reset. The lwIP netconns are the same 16, services hold 7: 9 TCP sockets opened on the U64 (25 on master). With none left, REST and port 64 reset new connections and the program could not be stopped remotely (3.15a, once; a firmware reload cured it). <!-- A:UCI-157 -->
   Close unneeded UDP sockets: each takes one lwIP UDP control block from a pool of 8 (12 on master since 2026-12-04); services hold 4: 4 UDP sockets open (8 on master), then `85,ERROR OPENING SOCKET`. <!-- A:NET-155 -->
-  Check the status of every open and close; a failed open is no packet loss. <!-- A:NET-156 -->
+  Check every open and close status; a failed open is no packet loss. <!-- A:NET-156 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the same host were delivered after the opened peer's datagram arrived; other source addresses not tried). <!-- A:UCI-159 -->
   Local UDP ports are allocated in sequence (62724, 62725, ... in eight opens; a TCP open in between took none; U64, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
 - READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (37.6 to 41.6 ms, TCP and UDP, C64U and U64, 2026-12-03); master since 2026-12-03 answers at once (2.1 to 2.5 ms, U64 `efaa8c75`). <!-- A:UCI-142b A:UCI-143 -->
-  One command is in flight at a time, so a blocking READ in the frame loop costs two to three frames. <!-- A:NET-021 -->
-  Push the READ and poll the status register once per frame, or read only after data is expected. <!-- A:UCI-144 -->
+  One command is in flight at a time, so a blocking READ in the frame loop costs 2 to 3 frames. <!-- A:NET-021 -->
+  Push the READ and poll the status once per frame, or read only when data is expected. <!-- A:UCI-144 -->
   A READ returns at most 1472 bytes; request at most 512 for older firmware (c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
 - A small command costs about 1.7 ms before any data moves (7-byte WRITE_SOCKET including the TCP send; IDENTIFY answers after 0.13 ms, 4.0 ms with the response copy); the rest is the C64's copy loop through `$DF1D/$DF1E`. <!-- A:NET-022 -->
   892-byte UDP writes to a host: 40 cycles per byte gave 21.6 KiB/s (40.3 ms), 14 cycles per byte 56.2 KiB/s (15.5 ms). <!-- A:NET-023 -->
@@ -148,8 +148,8 @@ Other commands exist in the source; they are not meant for programs. <!-- A:NET-
   The payload of `FF06` starts with a 2-byte address and that of `FF07` with a 3-byte offset, so one frame carries at most 65,533 data bytes for `FF06` and 65,532 for `FF07`. <!-- A:NET-051 -->
   A larger transfer needs several frames. <!-- A:NET-052 -->
   A C64 program is further limited by the UCI command size (below). <!-- A:NET-053 -->
-  The receive buffer holds 200,000 bytes: master since commit `bb4d0eddc` (2026-11-06) skips a larger payload; 3.15a and `ea0ec543` truncate it and then parse the rest as commands. <!-- A:NET-054 -->
-  Master since commit `bb4d0eddc` (2026-11-06) gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a and `ea0ec543` have no such limit and act on a partial payload. <!-- A:NET-055 -->
+  The receive buffer holds 200,000 bytes: master since commit `bb4d0eddc` (2026-11-06) skips a larger payload; 3.15a and earlier master builds such as `ea0ec543` truncate it and then parse the rest as commands. <!-- A:NET-054 -->
+  Master since commit `bb4d0eddc` (2026-11-06) gives up a frame after 30 s without progress (`SOCKET_DMA_STALL_MS`); 3.15a and earlier master builds such as `ea0ec543` have no such limit and act on a partial payload. <!-- A:NET-055 -->
 - One client at a time: the service accepts, serves and closes one connection before it accepts the next. <!-- A:NET-060 -->
   A second client's write appeared only after the first connection went idle (C64U). <!-- A:NET-061 -->
 - Firmware 3.15a closes a connection after about 1 s without data. <!-- A:NET-062 -->
@@ -196,7 +196,7 @@ Scope: U64 unless noted.
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11): nothing was lost or reordered, but the peer's counter changed in only 15 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s), as Nagle's algorithm with delayed ACKs would give (no `TCP_NODELAY` is set; not tested separately). <!-- A:NET-110 -->
+Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11): nothing was lost or reordered, but the peer's counter changed in only 15 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s), as Nagle's algorithm with delayed ACKs would give (`TCP_NODELAY` is not set; untested). <!-- A:NET-110 -->
 
 1. Fix a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, input, state, and a sequence byte the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection); the peer needs `Ultimate DMA Service` enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
@@ -210,7 +210,7 @@ Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next sect
 1. The relay listens on one TCP or UDP port; each Ultimate dials out through a UCI socket. A UDP relay must answer from the port the device sent to. <!-- A:NET-120 -->
 2. Round trip device to relay: 3 to 11 ms for small packets on a LAN (both legs add up for two devices). Keep packets small: the copy loop costs 14 to 40 cycles per byte plus 1.7 ms per command. <!-- A:NET-121 -->
 3. Never block on READ in the frame loop (40 ms when empty on 3.15a); bound waits by time as in "Waiting for socket data". <!-- A:NET-122 -->
-4. On UDP, number the packets and resend inputs, since datagrams can be lost (none of 240 lost in one run, quiet LAN, U64). On TCP nothing was lost, but a lost segment delays everything behind it. <!-- A:NET-123 -->
+4. On UDP, number the packets and resend inputs, since datagrams can be lost (none of 240 lost in one run, quiet LAN, U64). On TCP nothing was lost or reordered, but a lost segment delays everything behind it. <!-- A:NET-123 -->
 5. Variant without C64 network code: the relay writes each client's state into the other device's RAM through port 64. <!-- A:NET-124 -->
 6. Common design in public READMEs of existing games: a lobby plus a relay of joystick input (links: c64://gamedev/references, Ultimate releases survey). <!-- A:NET-125 -->
 
