@@ -4170,6 +4170,8 @@ export function buildCommodoreBitmapBasicProgram(opts: {
   lines.push(`60 FOR K=0 TO ${chunks - 1}:PRINT#1,A$(K);:NEXT K`);
   lines.push(`70 PRINT#1`);
   lines.push(`80 NEXT J`);
+  // CHR$(15) leaves bit image mode; the form feed writes the page (CLOSE does not with PNG output).
+  lines.push(`85 PRINT#1,CHR$(15);CHR$(12);`);
   lines.push(`90 CLOSE1`);
   lines.push(`100 END`);
   lines.push(...bitmapDataLines(cols, 110));
@@ -4210,6 +4212,7 @@ export function buildEpsonBitmapBasicProgram(opts: {
   lines.push(`80 NEXT T`);
   lines.push(`90 PRINT#1,CHR$(10);CHR$(13)`);
   lines.push(`100 NEXT J`);
+  lines.push(`105 PRINT#1,CHR$(12);`);
   lines.push(`110 CLOSE1`);
   lines.push(`120 END`);
   lines.push(...bitmapDataLines(cols, 130));
@@ -4239,7 +4242,8 @@ export function buildCommodoreDllBasicProgram(opts: {
     lines.push(`${ln} PRINT#1${cols.map((v) => `,CHR$(${v})`).join("")}`);
     ln += 10;
   }
-  lines.push(`${ln} CLOSE1`);
+  lines.push(`${ln} PRINT#1,CHR$(12);`);
+  lines.push(`${ln + 10} CLOSE1`);
   return lines.join("\n");
 }
 

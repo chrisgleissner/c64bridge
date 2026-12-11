@@ -7,30 +7,60 @@ import { REPO } from "../../session.mjs";
 import { HOSTS } from "../device.mjs";
 import { FF, bounds, shape, withPrinter } from "../printer.mjs";
 
+const COLUMNS = [0x41, 0x22, 0x14, 0x08, 0x14, 0x22, 0x41];
+
+/** `build` holds the generators of the built product: text, commodoreBitmap, epsonBitmap, commodoreDll. */
 export async function runChecks(ctx, sess, build, toPrg) {
   const ck = (key, ok, detail) => ctx.check(`PRN-039 PRN-103 ${key}`, ok, detail, ["PRN-039", "PRN-103"]);
-  for (const [name, target, emulation, sa] of [["MPS", "commodore", "Commodore MPS", 0], ["Epson", "epson", "Epson FX-80/JX-80", 1]]) {
-    const source = build({ text: "HI", target, formFeed: true });
-    const open = source.split("\n").find((l) => /OPEN1,4/.test(l));
-    const r = await sess.job([], { prg: toPrg(source), emulation, sa, timeoutMs: 20000, settleMs: 2000 });
+  const emulations = { MPS: "Commodore MPS", Epson: "Epson FX-80/JX-80" };
+  const origin = (dots) => bounds(dots).x0 === 0 && bounds(dots).y0 === 0;
+  // The reference runs second: the CR that BASIC sends after a page moves the head one line down on the MPS, so only shapes are compared.
+  const direct = async (bytes, emulation) => (await sess.job(bytes, { emulation })).pages[0]?.dots ?? [];
+  const run = async (name, source, emulation, pages = 1) => {
+    const r = await sess.job([], { prg: toPrg(source), emulation, pages, timeoutMs: 20000, settleMs: pages ? 2000 : 8000 });
+    ctx.observe(`c64_printer ${name}`, { source, pages: r.pages.length, dots: r.pages[0]?.dots.length ?? 0 });
+    return r;
+  };
+  const open = (source) => source.split("\n").find((l) => /OPEN1,4/.test(l));
+
+  for (const [name, target] of [["MPS", "commodore"], ["Epson", "epson"]]) {
+    const source = build.text({ text: "HI", target, formFeed: true });
+    const r = await run(`text ${name}`, source, emulations[name]);
     const dots = r.pages[0]?.dots ?? [];
-    // The reference runs second: the CR that BASIC sends after the FF moves the head one line down on the MPS, so only the shapes are compared.
-    const ref = (await sess.job([0x48, 0x49, FF], { emulation })).pages[0]?.dots ?? [];
-    ctx.observe(`c64_printer ${name}`, { source, pages: r.pages.length, dots: dots.length, reference: ref.length, bounds: bounds(dots) });
-    ck(`c64_printer print_text for ${name} (${open}, PRINT#, CHR$(12), CLOSE1) writes one page, the same glyphs as the bytes H I FF sent directly, at the top left of the page`, r.pages.length === 1 && dots.length > 0 && shape(dots) === shape(ref) && bounds(dots).x0 === 0 && bounds(dots).y0 === 0, `${r.pages.length} pages, ${dots.length} dots, reference ${ref.length}`);
+    const ref = await direct([0x48, 0x49, FF], emulations[name]);
+    ck(`c64_printer print_text for ${name} (${open(source)}, PRINT#, CHR$(12), CLOSE1) writes one page, the same glyphs as the bytes H I FF sent directly, at the top left of the page`, r.pages.length === 1 && dots.length > 0 && shape(dots) === shape(ref) && origin(dots), `${r.pages.length} pages, ${dots.length} dots, reference ${ref.length}`);
   }
+
+  const bim = build.commodoreBitmap({ columns: COLUMNS });
+  const rb = await run("commodore bitmap", bim, emulations.MPS);
+  const bimDots = rb.pages[0]?.dots ?? [];
+  const bimRef = await direct([8, ...COLUMNS.map((c) => c | 0x80), 15, FF], emulations.MPS);
+  ck(`c64_printer print_commodore_bitmap (${open(bim)}, bit image, CHR$(15) CHR$(12), CLOSE1) writes one page with the columns sent directly`, rb.pages.length === 1 && bimDots.length > 0 && shape(bimDots) === shape(bimRef), `${rb.pages.length} pages, ${bimDots.length} dots, reference ${bimRef.length}`);
+
+  const ebm = build.epsonBitmap({ columns: COLUMNS });
+  const re = await run("epson bitmap", ebm, emulations.Epson);
+  const ebmDots = re.pages[0]?.dots ?? [];
+  const ebmRef = await direct([27, 0x4b, COLUMNS.length, 0, ...COLUMNS, FF], emulations.Epson);
+  ck(`c64_printer print_epson_bitmap (${open(ebm)}, ESC K, CHR$(12), CLOSE1) writes one page with the columns sent directly`, re.pages.length === 1 && ebmDots.length > 0 && shape(ebmDots) === shape(ebmRef), `${re.pages.length} pages, ${ebmDots.length} dots, reference ${ebmRef.length}`);
+
+  // A downloaded-character job draws nothing, and the emulation writes a page only when ink was drawn: no page is expected.
+  const dll = build.commodoreDll({ firstChar: 65, chars: [{ columns: [1, 2, 3] }] });
+  const rd = await run("commodore dll", dll, emulations.MPS, 0);
+  const plain = await direct([0x48, FF], emulations.MPS);
+  ck(`c64_printer print_commodore_dll (${open(dll)}, ESC =, CHR$(12), CLOSE1) draws nothing, so it writes no page and holds no bytes for the next job`, rd.pages.length === 0 && plain.length > 0 && origin(plain), `${rd.pages.length} pages, next job ${plain.length} dots`);
 }
 
 const CASE = {
   assertions: ["A:PRN-039", "A:PRN-103"],
   targets: ["u64", "u2", "c64u"],
-  description: "The BASIC program of c64_printer print_text (Commodore and Epson) writes a PNG page on the device",
+  description: "The BASIC programs of c64_printer (text, Commodore and Epson bitmap, downloaded characters) write their PNG page on the device",
   timeoutMs: 600000,
   async run(ctx) {
     const load = async (rel) => import(pathToFileURL(path.join(REPO, rel)).href);
-    const { buildPrinterBasicProgram } = await load("dist/c64Client.js");
+    const client = await load("dist/c64Client.js");
+    const build = { text: client.buildPrinterBasicProgram, commodoreBitmap: client.buildCommodoreBitmapBasicProgram, epsonBitmap: client.buildEpsonBitmapBasicProgram, commodoreDll: client.buildCommodoreDllBasicProgram };
     const { basicToPrg } = await load("dist/tools/translation/basicTokenizer.js");
-    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), (sess) => runChecks(ctx, sess, buildPrinterBasicProgram, (s) => [...basicToPrg(s)]));
+    await withPrinter(ctx, HOSTS[ctx.target], CASE.assertions.map((a) => a.slice(2)), (sess) => runChecks(ctx, sess, build, (s) => [...basicToPrg(s)]));
   },
 };
 export default CASE;
