@@ -141,7 +141,7 @@ Use this quick map to select the narrowest reference before coding or patching m
 - `$0000` is the data direction register of the 6510 port (bit = 1: output, 0: input). It is 0 after power-on and reset; the KERNAL reset routine writes `$2F` to it (bits 0-3 and 5 output, bit 4 input) after writing `$E7` to `$0001`. <!-- A:MEM-001 -->
 - `$0001` bits: 0 LORAM, 1 HIRAM, 2 CHAREN (see table), 3 cassette write line (output), 4 cassette switch sense (input, reads 0 while a cassette key is pressed), 5 cassette motor control (output, 0 = motor on, 1 = motor off), 6-7 not connected. <!-- A:MEM-002 -->
   MAP64 describes bit 5 the other way round (1 = motor on); the KERNAL routine at `$FCCA` that turns the motor off sets bit 5.
-- Bits 6 and 7 have no pin. When they are written as outputs and then switched to inputs, VICE 3.10 lets the value fall back to 0 after a delay; the behaviour of real chips and of the Ultimate is not verified. <!-- A:MEM-003 -->
+- Bits 6 and 7 have no pin. When they are written as outputs and then switched to inputs, VICE 3.10 lets the value fall back to 0 after 350,000 to 420,000 cycles; the behaviour of real chips and of the Ultimate is not verified. <!-- A:MEM-003 -->
 - With no cartridge and KERNAL initialisation done, `$0001` reads `$37` (VICE 3.10). <!-- A:MEM-001 -->
 - The banking logic uses `(~DDR | DATA) & 7` of the port: a bit that is an input counts as 1 (pull-up), so after reset the KERNAL, BASIC and I/O are visible. <!-- A:MEM-006 -->
 

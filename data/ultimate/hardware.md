@@ -453,7 +453,7 @@ Games use `Fixed Color` or `Rainbow` for the keyboard, and set their own colours
 |---|---|
 | Turbo `$D030/$D031` | not emulated (reads `$FF`) | <!-- A:ULT-046 -->
 | UCI `$DF1B-$DF1F`, palette commands, HTTP/network | not emulated | <!-- A:ULT-124 -->
-| REU | emulated; 1 byte per cycle (measured); a transfer wraps inside a 512 KB block (128 KB for a 1700) whatever the REU size | <!-- A:ULT-125 -->
+| REU | emulated; 1 byte per cycle; a transfer wraps inside a 512 KB block (128 KB for a 1700) whatever the REU size | <!-- A:ULT-125 -->
 | SwiftLink ACIA | emulated (resource `Acia1Enable`) | <!-- A:ULT-126 -->
 | Extra SIDs | emulated at configured addresses, up to 8 SIDs (`SidStereo`); no UltiSID split, mirroring or sockets | <!-- A:ULT-127 -->
 | Ultimate Audio, LEDs | not emulated | <!-- A:ULT-128 -->
