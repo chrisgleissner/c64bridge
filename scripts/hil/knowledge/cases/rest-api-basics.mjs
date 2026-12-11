@@ -32,7 +32,7 @@ export function routeClasses(paths) {
 export default {
   assertions: ["A:REST-003", "A:REST-004", "A:REST-005", "A:REST-007", "A:REST-008", "A:REST-009", "A:REST-010", "A:REST-011", "A:REST-012",
     "A:REST-023", "A:REST-024", "A:ULT-083", "A:ULT-084", "A:VICE-011", "A:VICE-012", "A:VICE-013", "A:VICE-021", "A:VICE-022", "A:VICE-024",
-    "A:REST-058", "A:REST-059", "A:ULT-092", "A:ULT-182", "A:TOOL-007", "A:TOOL-076", "A:TOOL-077"],
+    "A:REST-058", "A:REST-059", "A:ULT-092", "A:ULT-182", "A:TOOL-007", "A:TOOL-076", "A:TOOL-077", "A:VICE-014"],
   targets: ["u64", "c64u", "u2"],
   description: "REST rules on every product: URL form, JSON errors, password header, info fields, registered routes, configuration commands on one category",
   timeoutMs: 240_000,
@@ -115,12 +115,14 @@ export default {
       ctx.check("TOOL-007 a U2+L answers machine:input 501, has no machine:debugreg and no stream routes (poweroff not called)", mi.status === 501 && dbg.status === 404 && streamStop.status === 404, `${mi.status}/${dbg.status}/${streamStop.status}`, "TOOL-007");
       ctx.check("REST-012 on the U2+L machine:input and machine:measure answer 501 (poweroff not called; modplay answers 404 for a missing file, so the U2+L has a sampler)", mi.status === 501 && measure.status === 501, `input ${mi.status}; measure ${measure.status}`, "REST-012");
       ctx.check("TOOL-076 machine:input answers 501 on the U2+L", mi.status === 501, `${mi.status}`, "TOOL-076");
+      ctx.check("VICE-014 cartridges answer machine:input with 501", mi.status === 501, `${mi.status}`, "VICE-014");
     } else {
       ctx.check("ULT-083 Ultimate 64 family: machine:input and machine:debugreg answer 200, stream routes are registered", mi.status === 200 && dbg.status === 200 && streamStop.status === 200 && cls.u64Only.length === 3,
         `input ${mi.status}; debugreg ${dbg.status}; streams:stop ${streamStop.status}; OpenAPI ${cls.u64Only.join(",")}`, "ULT-083");
       ctx.notApplicable("TOOL-007", "TOOL-007 states the cartridge firmware only");
       ctx.check("REST-012 machine:measure answers 501 where the FPGA build lacks the bus-measure unit (this device)", measure.status === 501, `${measure.status}`, "REST-012");
       ctx.check("TOOL-076 machine:input is registered and answers 200 on this device", mi.status === 200 && Array.isArray(json(mi).joysticks), `${mi.status}`, "TOOL-076");
+      ctx.check("VICE-014 GET machine:input reads the held input (keyboard, joysticks, mouse)", mi.status === 200 && "keyboard" in json(mi) && "mouse" in json(mi), `${mi.status} ${Object.keys(json(mi)).join(",")}`, "VICE-014");
     }
     ctx.check("VICE-011 REST has no register route: the OpenAPI document has no register, bank, checkpoint, step, snapshot, palette or userport path; only machine:debugreg on the Ultimate 64 family", cls.registerLike.length === 0 && (t === "u2" ? !paths.includes("/v1/machine:debugreg") : paths.includes("/v1/machine:debugreg")), `${cls.registerLike.join(",") || "none"}; debugreg listed ${paths.includes("/v1/machine:debugreg")}`, "VICE-011");
     ctx.check("VICE-012 REST has no register update route (same OpenAPI check)", cls.registerLike.length === 0 && !paths.some((p) => /machine:(set|write)?reg/i.test(p) && !/debugreg/.test(p)), cls.registerLike.join(",") || "none", "VICE-012");

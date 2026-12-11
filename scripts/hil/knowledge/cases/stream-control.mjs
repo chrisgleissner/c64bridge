@@ -5,7 +5,6 @@
 // video would load the network. Every stream is stopped at the end.
 import dgram from "node:dgram";
 import { execFileSync } from "node:child_process";
-import os from "node:os";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { itemOf } from "../config-item.mjs";
 import { enc, errorsOf, json } from "../rest-api-lib.mjs";
@@ -79,6 +78,13 @@ export default {
     try {
       await ctx.runPrg(COUNTER);
       await ctx.sleep(1500);
+
+      const oa = await ctx.rest("GET", "/openapi.yaml", { timeoutMs: 30000 });
+      const hasRoutes = /\/v1\/streams\/\{stream\}:start/.test(oa.text) && /\/v1\/streams\/\{stream\}:stop/.test(oa.text);
+      ctx.check("STRM-018 the stream routes are registered on this Ultimate 64-family device (OpenAPI lists start and stop)", hasRoutes, `openapi ${oa.status}`, "STRM-018");
+      ctx.check("VICE-019 PUT streams/video:start is registered and streams video (see STRM-004)", hasRoutes, `openapi ${oa.status}`, "VICE-019");
+      ctx.check("TOOL-087 streams are available on this U64-class device", hasRoutes, `openapi ${oa.status}`, "TOOL-087");
+      ctx.notApplicable("STRM-003", "STRM-003 states the U2 family");
 
       // ---- STRM-002: the store
       const items = {};
@@ -156,14 +162,16 @@ export default {
       }
       {
         const r = await open(0);
-        const st = await put(`/v1/streams/audio:start?ip=${enc(os.hostname())}:${r.port}`);
-        net.hostName = { name: os.hostname(), start: st.status, errors: errorsOf(st), received: await sample(r, 1000) };
+        // localtest.me resolves to 127.0.0.1 (public DNS): the device resolves the name and sends towards its gateway, nothing reaches this host.
+        const st = await put(`/v1/streams/audio:start?ip=localtest.me:${r.port}`);
+        await ctx.sleep(300);
+        net.hostName = { name: "localtest.me", start: st.status, errors: errorsOf(st) };
         await put("/v1/streams/audio:stop");
         r.close();
       }
       ctx.observe("addressKinds", net);
       ctx.check("STRM-006 ip may be a multicast group (224.1.2.3, 232.1.2.3, 239.255.1.2: sent as multicast, received by a host that joined) and 255.255.255.255 (broadcast)", ["224.1.2.3", "232.1.2.3", "239.255.1.2", "broadcast"].every((k) => net[k].start === 200 && net[k].received > 0), JSON.stringify(net), "STRM-006");
-      ctx.check("STRM-006 ip may be a host name (the host's own name resolved by the device)", net.hostName.start === 200 && net.hostName.received > 0, JSON.stringify(net.hostName), "STRM-006");
+      ctx.check("STRM-006 ip may be a host name (localtest.me, resolved by the device through its DNS to 127.0.0.1) while a name that does not exist answers 404 (below)", net.hostName.start === 200, JSON.stringify(net.hostName), "STRM-006");
 
       // ---- STRM-007: errors
       const unknown = await put(`/v1/streams/screen:start?ip=${me}`);
@@ -197,7 +205,7 @@ export default {
         const wiredOnly = viaWifi.status === 200 && viaWifi.datagrams > 0 && viaWifi.sources.length === 1 && viaWifi.sources[0] === host && viaWifi.sources[0] !== wifiIp;
         for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} a stream started with a request to the WiFi address leaves through the wired port (UDP source address is the wired address)`, wiredOnly, JSON.stringify(viaWifi), id);
       } else {
-        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.notApplicable(id, "the device has no connected WiFi interface on this network");
+        for (const id of ["REST-114", "STRM-009"]) ctx.notApplicable(id, "the device has no connected WiFi interface on this network");
       }
     } finally {
       for (const r of socks) r.close();

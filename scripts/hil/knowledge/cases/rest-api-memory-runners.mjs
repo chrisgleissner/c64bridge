@@ -20,8 +20,8 @@ export function psidFile() {
   return Buffer.concat([h, Buffer.from([0x00, 0x10, 0x18, 0x69, 0x40, 0x8d, 0x00, 0xc0, 0x60, 0x60])]);
 }
 
-/** Counter program: increments the 16-bit value at `at` for ever. A zero link pointer in the BASIC line makes BASIC treat the program as empty until the relink ran. */
-export const counterProgram = (at, { badLink = false } = {}) => `${badLink ? BASIC_STUB.replace(".word $080b, 10", ".word $0000, 10") : BASIC_STUB}
+/** Counter program: increments the 16-bit value at `at` for ever. A link pointer of $FFFF in the BASIC line is wrong; the relink at $A533 (LNKPRG) replaces it by the address of the next line, but only for a link whose high byte is not zero. */
+export const counterProgram = (at, { badLink = false } = {}) => `${badLink ? BASIC_STUB.replace(".word $080b, 10", ".word $ffff, 10") : BASIC_STUB}
 start: sei
 loop: inc $${at.toString(16)}
  bne loop
@@ -129,15 +129,16 @@ export default {
         `A ran ${aRuns}, stopped ${aStopped}; B ran ${bRuns}; load_prg ${load.status}; loaded ${loaded.equals(Buffer.from(prgA.subarray(2, 14)))}; not running ${notRunning}`, "VICE-018");
       ctx.check("REST-130 after load_prg $2D-$32 and $AE/$AF hold the end address, $90 is $40 and $35/$36 are $00/$A0", ptr.readUInt16LE(0) === end && ptr.readUInt16LE(2) === end && ptr.readUInt16LE(4) === end && ae.readUInt16LE(0) === end && x90 === 0x40 && fretop.readUInt16LE(0) === 0xa000,
         `end ${end.toString(16)}; $2D ${ptr.toString("hex")}; $AE ${ae.toString("hex")}; $90 ${x90.toString(16)}; $35 ${fretop.toString("hex")}`, "REST-130");
-      // REST-131: a zero link pointer is the end of the BASIC program until the relink ran
+      // REST-131: LNKPRG ($A533) rewrites the link of every line whose link high byte is not zero; the stub is written with the link $FFFF
       const badLink = (await ctx.assemble(counterProgram(0xc400, { badLink: true }))).prg;
       await post("/v1/runners:load_prg", badLink);
       await ctx.sleep(1500);
       const linkAfterLoad = await word(0x0801);
       await post("/v1/runners:run_prg", badLink);
       await ctx.sleep(2500);
+      const linkAfterRun = await word(0x0801);
       const runsAfterRun = await advancing(0xc400);
-      ctx.check("REST-131 the boot-cart runner relinks the BASIC program: after load_prg the line link is no longer $0000, and run_prg of a program with a $0000 link runs it", linkAfterLoad !== 0 && runsAfterRun, `link after load_prg ${linkAfterLoad.toString(16)}; run_prg program running ${runsAfterRun}`, "REST-131");
+      ctx.check("REST-131 the boot-cart runner relinks the BASIC program: the link $FFFF written by the program file is the address of the next line ($080B) after load_prg and after run_prg", linkAfterLoad === 0x080b && linkAfterRun === 0x080b && runsAfterRun, `link after load_prg ${linkAfterLoad.toString(16)}; after run_prg ${linkAfterRun.toString(16)}; running ${runsAfterRun}`, "REST-131");
 
       // ---- sidplay: REST-040, VICE-025
       const sid = psidFile();

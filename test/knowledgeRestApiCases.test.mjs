@@ -55,7 +55,7 @@ test('psidFile has three songs, start song 2, init at $1000; counterProgram can 
   assert.equal(f.readUInt16BE(14), 3);
   assert.equal(f.readUInt16BE(16), 2);
   assert.equal(f.readUInt16BE(10), 0x1000);
-  assert.ok(counterProgram(0xc100, { badLink: true }).includes('.word $0000, 10'));
+  assert.ok(counterProgram(0xc100, { badLink: true }).includes('.word $ffff, 10'));
   assert.ok(counterProgram(0xc100).includes('.word $080b, 10'));
   const screen = Buffer.alloc(1000, 0x20);
   assert.equal(hasReady(screen), false);

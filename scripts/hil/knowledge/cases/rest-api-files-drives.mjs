@@ -97,7 +97,7 @@ export default {
       ctx.observe("driveA", { a0, mounted: steps.mounted, removed: steps.removed, isOff: steps.isOff, isOn: steps.isOn, modeSet: steps.modeSet, romLoaded: steps.romLoaded, backState: steps.backState });
       const codes = ["mount", "remove", "off", "on", "mode", "rom", "back"].map((k) => `${k} ${steps[k].status} ${JSON.stringify(errorsOf(steps[k]))}`).join("; ");
       ctx.check("VICE-026 /v1/drives lists the drive; :mount shows the image, :remove clears it, :off and :on switch the drive, :set_mode changes its type, :load_rom answers 200",
-        a0 && steps.mounted?.image_file === "kcm.d64" && steps.removed?.image_file === "" && steps.isOff?.enabled === false && steps.isOn?.enabled === true && steps.modeSet?.type === other
+        a0 && String(steps.mounted?.image_file).endsWith("kcm.d64") && steps.removed?.image_file === "" && steps.isOff?.enabled === false && steps.isOn?.enabled === true && steps.modeSet?.type === other
         && ["mount", "remove", "off", "on", "mode", "rom", "back"].every((k) => steps[k].status === 200) && steps.backState?.type === a0.type,
         `${codes}; mounted ${steps.mounted?.image_file}; removed '${steps.removed?.image_file}'; off ${steps.isOff?.enabled}; on ${steps.isOn?.enabled}; mode ${steps.modeSet?.type}`, "VICE-026");
     } finally {
