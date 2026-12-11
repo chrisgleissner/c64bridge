@@ -1,6 +1,6 @@
 // The UCI unlock sequence from software (data/ultimate/multisid.md Detection, UCI-065): $AB to $D038, then $CD to $D036, with no
 // access in between. The Command Interface is switched Enabled and Disabled again before each variant, and every variant starts
-// only when 256 reads of $DF1D show no $C9 (the interface is off). After the variant the program waits 26 ms and reads $DF1D
+// only when 256 reads of $DF1D show no $C9 (the interface is off). After the variant the program waits about 0.33 s (65,536 passes of a 5-cycle loop, the wait the firmware cartridge uses) and reads $DF1D
 // 256 times. Variants: the sequence, with a read of $D012 between the writes, with a write to $D021 between them, reversed,
 // and each key alone. The program runs as a PRG (the CPU sees the same bus as cartridge code).
 import { BASIC_STUB } from "../device.mjs";
@@ -32,7 +32,7 @@ start: sei
  sta $cfff
 ${count(0xc000, "pre")}
 ${VARIANTS[name].join("\n")}
-${delay(20, "dw")}
+${delay(255, "dw")}
 ${count(0xc001, "post")}
  lda #$a5
  sta $cfff

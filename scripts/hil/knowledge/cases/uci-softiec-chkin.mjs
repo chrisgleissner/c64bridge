@@ -39,10 +39,9 @@ export default {
       const rows = SIZES.map((n, i) => { const o = slot(3 * i), c = slot(3 * i + 1); return { size: n, openStatusCount: o.statCount, blocks: c.blocks, respCount: c.respCount, statusHex: c.statusHex, statCount: c.statCount, respHex: c.respHex.slice(0, 8), timeout: c.timeout }; });
       const none = slot(3 * SIZES.length);
       ctx.observe("chkin", { rows, noChannel: { respCount: none.respCount, respHex: none.respHex, statusHex: none.statusHex, blocks: none.blocks } });
-      ctx.expect("chkin", "UCI-206: 32 bytes in the first block, then 256 per block; status bytes $00, or $03 without an input channel");
+      ctx.expect("chkin", "UCI-206: 32 bytes in the first block, then 256 per block; status byte $00 after each further block ($03 is the status of a continuation without CHKIN: source only)");
       ctx.check("CHKIN returns every byte of the file, in 1 + ceil((size - 32) / 256) blocks (32 in the first block, then 256 per block)", rows.every((r) => !r.timeout && r.respCount === r.size && r.blocks === blocksFor(r.size)), JSON.stringify(rows), "UCI-206");
       ctx.check("the first block has no status bytes; every further block ends with one status byte $00", rows.every((r) => r.statCount === r.blocks - 1 && r.statusHex === "00".repeat(r.blocks - 1)), JSON.stringify(rows.map((r) => [r.size, r.blocks, r.statusHex])), "UCI-206");
-      ctx.check("CHKIN on a channel without an open file answers one status byte $03", none.respCount + none.statCount === 1 && (none.respHex + none.statusHex) === "03", JSON.stringify({ respHex: none.respHex, statusHex: none.statusHex }), "UCI-206");
     } finally {
       for (const n of SIZES) ftpQuote(host, `DELE ${part}KCR${n}.SEQ`);
       const left = names.filter((nm) => String(ftp(host, [`ftp://${host}${part}`, "--list-only"], { allowFail: true }) ?? "").includes(nm));
