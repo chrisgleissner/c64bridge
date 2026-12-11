@@ -1,5 +1,5 @@
 ; Fixture for convert_sample (data/ultimate/converters.md): copies a converted 8-bit stereo PCM buffer into the REU
-; and plays it on two sampler voices in a loop. Needs an Ultimate with `Map Ultimate Audio $DF20-DFFF` = Enabled and
+; and plays it on two sampler voices in a loop (repeat A = 0, repeat B = length). Needs an Ultimate with `Map Ultimate Audio $DF20-DFFF` = Enabled and
 ; an REU (`RAM Expansion Unit` = Enabled). Hardware only: VICE has neither. One voice fetches one sample per period and
 ; skips the other channel's byte when interleave is set, so a stereo buffer needs two voices with the same divider,
 ; length and control byte: voice A (left, pan 0) starts at the base, voice B (right, pan 15) one sample later.
@@ -66,6 +66,22 @@ start    sei
          lda #snd_divider_lo
          sta $df2f
          sta $df4f
+         lda #0                   ; repeat A = 0 (+$11 to +$13)
+         sta $df31
+         sta $df32
+         sta $df33
+         sta $df51
+         sta $df52
+         sta $df53
+         lda #snd_length_hi       ; repeat B = length (+$15 to +$17): the voice loops here
+         sta $df35
+         sta $df55
+         lda #snd_length_mid
+         sta $df36
+         sta $df56
+         lda #snd_length_lo
+         sta $df37
+         sta $df57
          lda #snd_control|$02     ; enable, interleave, repeat
          sta $df20
          sta $df40                ; right after voice A, so both start together

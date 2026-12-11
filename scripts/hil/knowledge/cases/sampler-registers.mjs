@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO } from '../../session.mjs';
 import { HOSTS } from '../device.mjs';
-import { captureAudio, channel } from '../audio.mjs';
+import { captureAudio, channel, levelStats } from '../audio.mjs';
 import {
   DATA, DONE, GO, READY, REU_BASE, RESULT, TABLE, jumps, meanRms, periodTicks, phaseDifference, playSeconds, playbackRate, rigSource, scanPeak, tableBytes, voiceAddress, voiceOps,
 } from '../sampler.mjs';
@@ -189,8 +189,10 @@ export default {
     const same = await run({ divider: 50, length: shortL, repeatB: shortL, control: CTRL.enable | CTRL.irq }, 3000);
     await stopAll();
     obs.repeatB = { shortT, control: ctl, equalLength: same };
-    ctx.check('control run (repeat B = $FFFF, repeat off): the end interrupt comes after the expected time for 4000 samples', ctl.seconds !== null && ctl.seconds < shortT + tol(shortT), JSON.stringify(ctl), 'SMP-019');
-    ctx.check('repeat B equal to the length with repeat off: no end interrupt within 3 s, which is 30 times as long as the voice needs for its length', same.seconds === null && same.status === 0, JSON.stringify(same), 'SMP-019');
+    // The measured time includes the start of the run through the rig (about 0.6 s), so the short voice (0.03 s) is checked
+    // against a bound of 2 s, not against its own length; the voice with repeat B = length is checked against 3 s.
+    ctx.check('control run (repeat B = $FFFF, repeat off, 4000 samples = 0.03 s): the end interrupt comes within 2 s', ctl.seconds !== null && ctl.seconds < 2, JSON.stringify(ctl), 'SMP-019');
+    ctx.check('the same voice with repeat B equal to the length (repeat off): no end interrupt within 3 s, and the status stays 0', same.seconds === null && same.status === 0, JSON.stringify(same), 'SMP-019');
     // stop semantics: write control with the interrupt bit and the given enable/repeat bits while the voice is running
     const stopRun = async (ctlWhile) => {
       await exec(voiceOps(0, { volume: 0, start: REU_BASE, divider: D, length: L, repeatA: 0, repeatB: 0x00ffff, control: CTRL.enable | CTRL.irq }));
@@ -326,6 +328,16 @@ export default {
     // restore mixer pans for the fixture: the fixture writes its own volume and pan
     // converter fixture (SMP-056, SMP-057)
     const fixture = fs.readFileSync(path.join(REPO, 'test/fixtures/gd2/ultimate/sampler.asm'), 'utf8');
+    // The fixture writes repeat A = 0 and repeat B = length. Without those writes (both registers 0) the position never
+    // equals repeat B, so each voice plays its bytes once and stops with the repeat bit set.
+    await exec([0, 1].flatMap((n) => voiceOps(n, { control: 0, repeatA: 0, repeatB: 0 })));
+    const noRepeat = fixture.replace(/ +lda #0 +; repeat A[\s\S]*?sta \$df57\n/, '');
+    await ctx.runPrg(noRepeat);
+    await ctx.sleep(3000);
+    const once = await captureAudio(ctx, host, 800);
+    const onceL = channel(once.pcm, 0);
+    obs.fixtureWithoutRepeatWrites = { spread: levelStats(onceL).p2p, removed: fixture.length - noRepeat.length };
+    ctx.check('the fixture without its repeat A and B writes (both 0): each voice plays once and stops, the stream is constant', fixture.length > noRepeat.length && levelStats(onceL).p2p === 0, JSON.stringify(obs.fixtureWithoutRepeatWrites), 'SMP-019');
     await ctx.runPrg(fixture);
     await ctx.sleep(3000);
     const fx = await captureAudio(ctx, host, 800);
