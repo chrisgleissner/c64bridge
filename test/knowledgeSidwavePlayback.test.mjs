@@ -115,7 +115,7 @@ const fixtureRuns = () => ({
     phases: [0, 1, 2].map((fired) => ({ snapshots: Array.from({ length: 8 }, () => ({ calls: 100, fired, log: [788, 1432].slice(0, fired), rejected: 0, matched: true })) })),
   },
   pulseGuard: base(50.12, {
-    rate: undefined, statesEqualToFirst: 120, titleScreen: ['PRESS FIRE TO START'], playScreen: ['SCORE 000000 WAVE 01'], state: 0, stateAfterFire: 1, stateAtEnd: 1,
+    rate: undefined, statesEqualToFirst: 120, titleScreen: ['SIDWAVE'], titleScreens: [['SIDWAVE'], ['PRESS FIRE TO START']], titleGapMs: 130, playScreen: ['SCORE 000000 WAVE 01'], state: 0, stateAfterFire: 1, stateAtEnd: 1,
     frames: [10, 17, 24, 30, 37, 44], frameTimes: [0, 1, 2, 3, 4, 5].map((i) => ({ sent: i * 140, received: i * 140 + 20 })), flight: sounds(),
   }),
 });
@@ -153,6 +153,10 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   has(playbackFailures(runs), 'voice 3 envelope');
   runs = fixtureRuns(); runs.twoVoices.voice3.maxGapMs = 80;
   has(playbackFailures(runs), 'every scenario');
+  runs = fixtureRuns(); runs.pulseGuard.titleScreens = [['SIDWAVE'], ['SIDWAVE']];
+  has(playbackFailures(runs), 'title screen text');
+  runs = fixtureRuns(); runs.pulseGuard.titleGapMs = 700;
+  has(playbackFailures(runs), 'title screen text');
   runs = fixtureRuns(); runs.fiveSongs.nextSongCalls[2] = 120;
   has(playbackFailures(runs), 'does not match song 4');
   has(playbackFailures(fixtureRuns(), playbackDoc.replace('36.9 s', '37.9 s')), 'loop length');

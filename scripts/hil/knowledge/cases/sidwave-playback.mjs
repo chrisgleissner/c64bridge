@@ -238,7 +238,7 @@ export function checkAgainstDocument(ctx, doc, runs) {
   const g = runs.pulseGuard;
   const r137 = readRow(rowOf(doc, 'SWV-137'), { title: /itle screen text `([^`]+)`/, hud: /status lines `([^`]+)` and `([^`]+)`/ });
   const text = (screen) => screen.join('\n').toUpperCase();
-  ctx.check('title screen text', r137.title && text(g.titleScreen).includes(r137.title[0].toUpperCase()), `${r137.title} in ${g.titleScreen.slice(0, 3)}`, 'SWV-137');
+  ctx.check('title screen text', r137.title && g.titleGapMs <= 600 && g.titleScreens.some((sc) => text(sc).includes(r137.title[0].toUpperCase())), `${r137.title} in ${g.titleScreens.length} reads, longest gap ${g.titleGapMs} ms, first ${g.titleScreen.slice(0, 3)}`, 'SWV-137');
   ctx.check('the game interrupt is installed', g.irq.installed === g.irq.expected, JSON.stringify(g.irq), 'SWV-137');
   // The frame counter (one byte, one count per frame at 50.12 per second) advances between two reads by the frames of the time
   // between them: at least rate x (time from the end of the first request to the start of the second), at most rate x (time from
@@ -480,7 +480,13 @@ export default {
         spec: pgSpec,
         hz: PAL_HZ,
         async extra(o) {
-          o.titleScreen = lines(await client.readScreen());
+          // The prompt line is on for 32 frames (0.64 s) and off for 32 frames (pulse_guard.asm, title_update). Screens are read
+          // for 1.4 s, longer than the 1.28 s period; if no two reads are more than 0.6 s apart, one read falls into an on phase.
+          o.titleScreens = [];
+          o.titleReads = [];
+          for (const end = Date.now() + 1400; Date.now() < end;) { o.titleReads.push(Date.now()); o.titleScreens.push(lines(await client.readScreen())); await sleep(100); }
+          o.titleScreen = o.titleScreens[0];
+          o.titleGapMs = Math.max(...o.titleReads.slice(1).map((t, i) => t - o.titleReads[i]), 0);
           const frames = [];
           const times = [];
           for (let i = 0; i < 6; i++) { const sent = Date.now(); frames.push((await ctx.readmem(L.frame, 1))[0]); times.push({ sent, received: Date.now() }); await sleep(120); }
