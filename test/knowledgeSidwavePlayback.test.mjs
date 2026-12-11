@@ -95,6 +95,7 @@ test('a frame counter advances by the frames of the time between two reads, modu
   assert.equal(frameAdvanceWithin(10, 24, t0, t1, 50.12), false, 'too many frames (a stall would give this)');
   assert.equal(frameAdvanceWithin(10, 12, t0, t1, 50.12), false, 'too few frames');
   assert.equal(frameAdvanceWithin(253, 4, t0, t1, 50.12), true, 'wraps modulo 256');
+  assert.equal(frameAdvanceWithin(0, 10, { sent: 0, received: 100 }, { sent: 101, received: 6000 }, 50.12), false, 'a gap of 6 s is ambiguous modulo 256');
 });
 
 // checkAgainstDocument with a document and runs that agree, and with each contradiction.
@@ -167,6 +168,24 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   has(playbackFailures(runs), 'frame counter');
   runs = fixtureRuns(); runs.pulseGuard.stateAfterFire = 0;
   has(playbackFailures(runs), 'fire changes');
+  runs = fixtureRuns(); runs.midi.staticEqual[2] = false;
+  has(playbackFailures(runs), 'RAM equals the emulation');
+  runs = fixtureRuns(); runs.sid.screenLater = runs.sid.screen;
+  has(playbackFailures(runs), 'play time that advances');
+  runs = fixtureRuns(); runs.coin.vector = [0, 0];
+  has(playbackFailures(runs), 'installed its interrupt');
+  runs = fixtureRuns(); runs.pulseGuard.frames.pop(); runs.pulseGuard.frameTimes.pop();
+  has(playbackFailures(runs), 'frame counter');
+  runs = fixtureRuns(); runs.coin.phases[1].snapshots.pop();
+  has(playbackFailures(runs), 'every snapshot, without a press');
+  runs = fixtureRuns(); runs.coin.phases[2].snapshots[1].rejected = 1;
+  has(playbackFailures(runs), 'one effect call per press');
+  runs = fixtureRuns(); runs.coin.phases[1].snapshots[2].fired = 0;
+  has(playbackFailures(runs), 'one effect call per press');
+  runs = fixtureRuns(); runs.coin.phases[2].snapshots[1].log = [788, 1500];
+  has(playbackFailures(runs), 'one effect call per press');
+  runs = fixtureRuns(); runs.fiveSongs.header.songs = 4;
+  has(playbackFailures(runs), 'song 3 of 5');
 });
 
 test('voice3Agrees: a nonzero reading proves sound whatever the request time; a silent score needs zero readings at any request time', () => {

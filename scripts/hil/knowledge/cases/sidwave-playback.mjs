@@ -158,13 +158,13 @@ out: jmp $ea81
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lines = (screen) => screen.split('\n').map((l) => l.trimEnd()).filter(Boolean);
 
-/** The line of the document that carries the marker of an assertion. */
 /**
  * A nonzero envelope readback shows that voice 3 sounds, however long a request took. For a score whose emulated gate never turns
  * on, every reading must be 0, so one nonzero reading refutes the silence and the request times do not matter.
  */
 export const voice3Agrees = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0);
 
+/** The line of the document that carries the marker of an assertion; a table row is preferred over a list item. */
 export const rowOf = (doc, id) => {
   const lines = doc.split('\n').filter((l) => l.includes(`<!-- A:${id} `) || l.includes(`<!-- A:${id}-->`) || new RegExp(`<!--[^>]*A:${id}[ -]`).test(l));
   return lines.find((l) => l.startsWith('|')) ?? lines[0] ?? '';
@@ -179,12 +179,11 @@ export function checkAgainstDocument(ctx, doc, runs) {
   const located = (r) => r.calls.length === SNAPSHOTS && r.calls.every((c) => c !== null) && r.staticEqual.every(Boolean);
   const names = ['midi', 'mod', 'score', 'twoVoices', 'harbour', 'sid', 'fiveSongs'];
   const bad = (list, test) => list.filter((n) => !test(runs[n])).join(' ') || 'none';
-  // Voice 3 as the emulated player gates it: nonzero envelope readings when it sounds, none when its gate stays off; every
-  // poll request took at most 50 ms (the premise of the poll length, see voice3Poll).
+  // Voice 3 as the emulated player gates it: nonzero envelope readings when it sounds, none when its gate stays off (voice3Agrees).
   const voice3Ok = voice3Agrees;
   const active = (r) => voice3Ok(r.voice3);
 
-  // SWV-130: the call rate of two snapshots at least 5 s apart lies in the interval that the request times allow. The interval is
+  // SWV-130: the call rate between the first and the last whole-call snapshot lies in the interval that the request times allow. The interval is
   // exact (see rateInterval), so it contains the frame rate unless the player runs at another rate. Its width must be below 10 % of the rate, which excludes the NTSC rate (19 % higher) and a half or double rate; the span between the two snapshots depends on the request times and is not checked. The
   // Pulse Guard scenario is left out: its title song changes few bytes, so its call counts are not identified (see SWV-137).
   const r130 = readRow(rowOf(doc, 'SWV-130'), { rate: /\(PAL ([\d.]+) per second/, count: /in (\d+) scenarios/ });
@@ -269,7 +268,7 @@ export default {
     const results = {};
     const kept = {};
     const snapshot = {};
-    for (const cat of ['SID Addressing', 'Audio Mixer']) {
+    for (const cat of ['SID Addressing', 'SID Sockets Configuration', 'Audio Mixer']) {
       const r = await ctx.rest('GET', `/v1/configs/${encodeURIComponent(cat)}`);
       snapshot[cat] = r.json?.[cat] ?? `HTTP ${r.status}`;
     }
@@ -346,6 +345,9 @@ export default {
       out.statesEqualToFirst = countMatches(spec, snaps[0].bytes, dynamicAddresses(spec, highest), highest);
       out.vector = [...await ctx.readmem(0x0314, 2)];
       const now = Date.now();
+      // The player started between t0 and startedAt. The song position at the poll start is bounded by 0.97 x rate x time since
+      // startedAt and 1.03 x rate x time since t0. The 3 % covers the half width of the measured call rate interval, which was at
+      // most 1.1 % of the rate in the runs of 2026-12-11 (2.7 times that).
       out.voice3 = await voice3Poll(spec, hz, Math.max(0, Math.floor(hz * 0.97 * ((now - startedAt) / 1000))), Math.ceil(hz * 1.03 * ((now - t0) / 1000)));
       kept[name] = { snaps: snaps.map((x) => x.bytes), spec, highest };
       if (extra) await extra(out);

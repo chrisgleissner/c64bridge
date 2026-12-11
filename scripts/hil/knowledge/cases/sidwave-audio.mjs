@@ -19,7 +19,7 @@ const CAPTURES = 3;
 // sidplayfp power-on delays (cycles) of the renderings. Renderings at these delays are reproducible; the default is a random
 // delay, which made renderings of one score differ. Capture i is compared with the rendering at DELAYS[i].
 const DELAYS = [0, 2000, 4000, 8000];
-const LATENCY_MS = 4000; // PRG start-up takes about 1.9 s (doc/sidwave-hil.md, alignment)
+const LATENCY_MS = 4000; // search window for the alignment; the captures aligned at 0.23 to 0.28 s (one at 2.7 s, see doc/sidwave-hil.md)
 
 /** Cells of the Markdown table whose header row starts with `first` (cells trimmed); [] when there is none. */
 export function tableRows(text, first) {
@@ -139,8 +139,8 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
   // The rate moves in steps of 1 / (number of pitched notes) (at most 1/36 here), so a rate that differs from the document by
   // more than 0.005 is another count of notes present.
   ctx.check('presence rate of the rendering at delay 0 equals the document', served !== null && atZero.every((r, i) => Math.abs(r - Number(served[i + 1])) <= 0.005), `document ${served?.slice(1)}, measured ${atZero}`, 'SWV-166');
-  // Two renderings at delay 0 differ by at most 2.8e-4 of full scale (about -71 dBFS, the dither of the resampler) with identical
-  // metrics; the limit 1e-3 is 3.6 times that.
+  // Two renderings at delay 0 differed by at most 3.88e-4 of full scale (about -68 dBFS) with identical metrics; the cause of the
+  // difference is not measured. The limit 1e-3 is 2.6 times that.
   ctx.check('a rendering at one delay is reproducible and renderings at other delays differ', STYLES.every((st) => songs[st].repeatDifference <= 1e-3) && STYLES.some((st) => songs[st].renders.some((r) => r.presence !== songs[st].renders[0].presence)),
     `repeat ${STYLES.map((st) => songs[st].repeatDifference)}`, 'SWV-166');
 
@@ -148,16 +148,16 @@ export function checkAgainstDocument(ctx, doc, songs, level) {
   // One saw voice is a fixed waveform. The level is the RMS of the last 60 % of 3 s (1.8 s = 792 periods at 440 Hz); the partial last
   // period changes the RMS by at most 1 / 792 (0.011 dB), so UltiSID 2 muted must repeat to 0.05 dB. With both UltiSIDs mapped at
   // $D400 the two outputs add: between the level of one UltiSID and 6.02 dB above it (two equal signals in phase), plus the same
-  // 0.05 dB. With the oscillators started together (TEST bit set, then released by one write that both UltiSIDs receive) the sum
-  // is 6.02 dB above one UltiSID if the level differences come from the oscillator phase.
+  // 0.05 dB.
   const mutedLevel = median(level.muted);
   const lo = mutedLevel - 0.05, hi = mutedLevel + 6.0206 + 0.05;
   ctx.observe('saw level above UltiSID 1 alone (dB)', { both: level.both.map((v) => f(v - mutedLevel)), synced: level.synced.map((v) => f(v - mutedLevel)) });
   ctx.check('level of one voice repeats to 0.05 dB with UltiSID 2 muted, and lies within 0 to 6.02 dB above that with both mapped', spreadOf(level.muted) <= 0.05 && [...level.both, ...level.synced].every((v) => v >= lo && v <= hi),
     `muted ${level.muted}; both ${level.both}; synced ${level.synced}`, 'SWV-190');
-  // The in-phase sum is the largest sum of two equal signals: it repeats to 0.05 dB, is not below any level with both mapped, and lies
-  // 6.02 dB above one UltiSID within 0.1 dB (a gain mismatch of the two UltiSIDs of up to 1 % in amplitude).
-  ctx.check('with the oscillators started together the level repeats, is the largest, and is about 6.02 dB above UltiSID 1 alone', spreadOf(level.synced) <= 0.05 && level.both.every((v) => v <= Math.min(...level.synced) + 0.05) && level.synced.every((v) => Math.abs(v - mutedLevel - 6.0206) <= 0.1), `synced ${level.synced}, muted ${level.muted}, both ${level.both}`, 'SWV-190');
+  // With the oscillators started together the level is the sum of the two outputs in phase, the largest sum of two equal signals: it
+  // repeats to 0.05 dB (as UltiSID 2 muted) and no level with both mapped lies above it by more than 0.05 dB. The gap of the
+  // measured sum to the ideal 6.02 dB above one UltiSID is not checked because no measurement of UltiSID 2 alone gives it a bound.
+  ctx.check('with the oscillators started together the level repeats and is the largest of the levels with both mapped', spreadOf(level.synced) <= 0.05 && level.both.every((v) => v <= Math.min(...level.synced) + 0.05), `synced ${level.synced}, both ${level.both}`, 'SWV-190');
   const mismatches = [];
   const medians = {};
   const rows = {};

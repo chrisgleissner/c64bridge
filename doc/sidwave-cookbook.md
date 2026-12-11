@@ -60,7 +60,7 @@ All six prompts were run on 2026-11-27 through the MCP server with VICE 3.10 (PA
 
 | Prompt | Produced | SID output check |
 | --- | --- | --- |
-| 1 | 36.9 s loop, 3 voices; 1 loss (one drum hit dropped); score and PRG | Notes match over the first 15 s: 52, 26 and 52 notes | <!-- A:SWV-120 -->
+| 1 | 36.9 s loop, 3 voices; 1 loss (one drum dropped); score and PRG | Notes match over the first 15 s: 52, 26 and 52 notes | <!-- A:SWV-120 -->
 | 2 | 39 s mix, 3 stems of 38.4 s, 39 s transposed mix; channel 4 (72 notes) dropped | Non-silent WAVs (RMS 0.022 to 0.048); transposed playback matches over 8 s: 26, 1 and 36 notes | <!-- A:SWV-121 -->
 | 3 | 59.1 s of music, 2 effects; player at $8000-$99D1, variables $99D2-$9B47, zero page $FB-$FE; worst play call 4547 cycles measured, 5893 upper bound (a different seed from the Ultimate 64 run, so the sizes differ by a few bytes) | Voices 1 and 3 match over 15 s (63 and 9 notes); the coin effect appears on voice 2 once for each of two fire presses | <!-- A:SWV-122 -->
 | 4 | 82.3 s loop in E dorian; player at $8000-$9AC9, variables to $9C0C; worst play call 4277 cycles measured, 4738 upper bound; 83 s WAV | Notes match over 10 s: 31, 10 and 1 notes; WAV RMS 0.049 | <!-- A:SWV-123 -->
@@ -71,10 +71,10 @@ The input files of prompts 1, 2 and 6 were written for this test. The input of p
 
 ## Verification on an Ultimate 64
 
-Run on 2026-12-10 on an Ultimate 64 Elite (firmware 3.15a, build ea0ec5432, core 1.50, FPGA 126, PAL) with sidwave 0.11.0, by the HIL case `sidwave-playback`. Both UltiSIDs were mapped at `$D400`; both SID sockets were disabled. Nobody listened. The checks read memory over REST:
+Run on 2026-12-10 and 2026-12-11 (UTC) on an Ultimate 64 Elite (firmware 3.15a, build ea0ec5432, core 1.50, FPGA 126, PAL) with sidwave 0.11.0, by the HIL case `sidwave-playback`. Both UltiSIDs were mapped at `$D400`; both SID sockets were disabled. The checks read memory over REST:
 
-- **Player state matches** means that the RAM of the music player, read in one request, equals an offline 6502 emulation of the same program after a whole number of play calls, or, when the read stopped the CPU inside a play call, after one of the stores of that call. Eight snapshots 1.2 s apart give the call rate from the request times, with one call of uncertainty at each end; the interval contained the frame rate (PAL 50.12 per second, 100.25 for the score and the SID file) in 7 scenarios. Pulse Guard is left out (see below). <!-- A:SWV-130 -->
-- **Voice 3 activity** means that the envelope readback `$D41C` is nonzero while the emulated player holds the voice 3 gate on, and stays 0 when it never does. The SID has no readback for voices 1 and 2. <!-- A:SID-023 --> <!-- A:SWV-285 -->
+- **Player state matches** means that the RAM of the music player, read in one request, equals an offline 6502 emulation of the same program after a whole number of play calls, or, when the read stopped the CPU inside a play call, after one of the stores of that call. Eight snapshots 1.2 s apart give the call rate from the request times, with one call of uncertainty at each end; the interval contained the frame rate (PAL 50.12 per second, 100.25 for the score and the SID file) in 7 scenarios. Pulse Guard: see below. <!-- A:SWV-130 -->
+- **Voice 3 activity** means that the envelope readback `$D41C` was nonzero at least once in a poll of 0.9 to 7 s where the emulated player turns the voice 3 gate on, and 0 in every reading when it never does. The SID has no readback for voices 1 and 2. <!-- A:SID-023 --> <!-- A:SWV-285 -->
 
 | Run | Check | Result |
 | --- | --- | --- |
@@ -85,4 +85,4 @@ Run on 2026-12-10 on an Ultimate 64 Elite (firmware 3.15a, build ea0ec5432, core
 | Prompt 3 with the chiptune preset (seed 3) and the effects `jump` and `pickup`, built for `$8000`, in a test program that starts `pickup` on fire | Player `$8000`-`$9845`, variables `$9846`-`$99D1`; worst play call of 4491 cycles with effects (compiler's emulator, not measured on the Ultimate), upper bound 6829. Player state matches before and after each of two injected fire presses; `pickup` starts at the logged play call | Passed | <!-- A:SWV-136 -->
 | The [Pulse Guard](../examples/pulse-guard/README.md) PRG | Title screen text `PRESS FIRE TO START`; the game's interrupt installed and its frame counter advancing; title song player state matches (the title song changes few bytes, so the position is not fixed); injected fire on port 2 changes the game from the title to play and draws the status lines `SCORE` and `WAVE`; voice 3 activity in the title and flight songs | Passed; the game was not played further and its sound effects were not checked | <!-- A:SWV-137 -->
 
-Not verified: prompts 2, 4, 5 and 6 as written (the SID file runs above cover playing an original SID, with files that SIDWave built, not tunes made with other players); a C64 Ultimate or a U2 cartridge; a physical SID chip; NTSC; `configure: true` and scores with several SIDs; audio capture of the prompts; the `sidwave play --target u64` command line. <!-- A:SWV-139 -->
+Not verified: prompts 2, 4, 5 and 6 as written (the SID files above were built by SIDWave); a C64 Ultimate or a U2 cartridge; a physical SID chip; NTSC; `configure: true` and scores with several SIDs; audio capture of the prompts; the `sidwave play --target u64` command line. <!-- A:SWV-139 -->

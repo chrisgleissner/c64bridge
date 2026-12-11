@@ -23,7 +23,7 @@ test('a table is found by its first header cell and ends at the first line that 
   assert.deepEqual(tableRows(text, 'missing'), []);
 });
 
-test('numbers are read from cells, percentages as fractions in limits', () => {
+test('numbers are read from cells; n/a is no number', () => {
   assert.equal(num('+8.6'), 8.6);
   assert.equal(num('-23.8'), -23.8);
   assert.equal(num('n/a'), null);
@@ -127,4 +127,18 @@ test('checkAgainstDocument: each contradiction fails the check of its claim', ()
   has(failures(fixtureSongs(), fixtureDoc, { ...fixtureLevel(), muted: [-21.8, -21.6, -21.8] }), 'repeats to 0.05 dB');
   has(failures(fixtureSongs(), fixtureDoc, { ...fixtureLevel(), both: [-21.8, -14, -18] }), 'repeats to 0.05 dB');
   has(failures(fixtureSongs(), fixtureDoc.replace('delay 0: chiptune 0.78', 'delay 0: chiptune 0.70')), 'presence rate');
+  songs = fixtureSongs(); songs.funk.renders[0].quality.glitches = 1;
+  has(failures(songs), 'no glitch events');
+  has(failures(fixtureSongs(), fixtureDoc.replace('| funk | capture | WARN', '| funk | capture | PASS')), 'quality table');
+  songs = fixtureSongs(); songs.funk.renders[0].quality.statuses.clipping = 'FAIL';
+  has(failures(songs), 'quality table');
+  songs = fixtureSongs(); songs.ambient.captures[1].quality.statuses.glitches = 'FAIL';
+  has(failures(songs), 'quality gate');
+  songs = fixtureSongs(); songs.funk.captures[0].quality.sectionRange = 3.5;
+  has(failures(songs), 'dynamics');
+  has(failures(fixtureSongs(), fixtureDoc.replace('differ by 3 dB', 'differ by 0 dB')), 'dynamics');
+  has(failures(fixtureSongs(), fixtureDoc, { ...fixtureLevel(), synced: [-17, -17, -17] }), 'started together');
+  has(failures(fixtureSongs(), fixtureDoc, { ...fixtureLevel(), synced: [-15.82, -15.7, -15.82] }), 'started together');
+  songs = fixtureSongs(); songs.chiptune.renders[1].presence = 0.78;
+  has(failures(songs), 'other delays differ');
 });
