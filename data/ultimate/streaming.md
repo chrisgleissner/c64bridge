@@ -59,7 +59,7 @@ Design from source; the recipe is not verified on hardware. <!-- A:STRM-025 -->
    - time-based: count time from the sample rate with a CIA timer or the frame counter and refill one full slice later than strictly needed; or
    - interrupt-based: two non-repeating voices (or voice pairs) in turn, each raising its end-of-sample interrupt (control bit 2, clear at `+$1F`); the handler refills the buffer that just ended and restarts it after the other. No position read-back needed. That the interrupt reaches the 6510 is read from the VHDL; not verified on hardware. <!-- A:SMP-015 -->
 6. Budget: 16-bit stereo at divider 120 on the C64U (51,230 Hz) = 204.9 KB/s, about 3.1 slices of 64 KB per second. <!-- A:SMP-041 -->
-   Each refill costs one UCI command (a small command about 1.7 ms, c64://ultimate/networking) plus the firmware's file read time. Not verified on hardware: the sustained USB and SD rate while the sampler plays, and whether the C64 is halted during LOAD_REU on firmware 3.15a and C64 Ultimate 1.2.1. <!-- A:STRM-028 -->
+   Each refill costs one UCI command (a small command about 1.7 ms, c64://ultimate/networking) plus the firmware's file read time. LOAD_REU does not halt the C64 (a polling loop kept the speed of a CIA-timed loop within 1 percent on U64, C64U 1.2.1 and U2+L); a 64 KB slice from `/Temp` took 5.4 ms on the C64U. The sustained USB and SD rate while the sampler plays is not measured. <!-- A:STRM-028 -->
 7. Files that fit in the free REU (16 MB minus other REU data) need no ring: load once at a scene change. <!-- A:STRM-029 -->
 
 Network alternative: a host writes into the same ring with port 64 `FF07` frames (at most 65,532 data bytes per frame, so a 64 KB slice needs two; c64://ultimate/networking). The host paces the data; the program guards the race with a flag byte.
@@ -71,7 +71,7 @@ Buffer (c64://ultimate/upic): 384x256 pixels, 192 byte columns of 256 bytes, low
 - Prefer the public `.upic` v1.3 layout (c64://ultimate/upic: 256-byte header, palette at `$D0`, bitmap at `$100`). The bitmap starts on a page boundary: FILE_SEEK to `$100`, move the bitmap with one LOAD_REU into the REU or one READ_DATA into hidden columns, then read the 48 palette bytes separately.
 - Slide show: concatenate fixed-size pictures on the host into one container file; picture k starts at `k x file size`, so no index table and every load is one command of known length. The container is a project convention, not a `.upic` feature. <!-- A:STRM-030 -->
 - Apply the palette after the bitmap is in place, under a fade or a black frame: UCI `04 52` takes the whole palette (message length 50). A blocking write takes about 0.5 ms (48 MHz) to 2.7 ms (1 MHz) on an idle U64, under 12 ms with a REST load of about 65-70 requests per second (c64://ultimate/upic); on exit send `04 54`.
-- Older firmware answers `21,UNKNOWN COMMAND` to `04 51`-`04 54` (c64://ultimate/uci). Store with the picture a 16-entry map from palette index to nearest standard C64 colour and remap the nibbles once at load, so the picture still shows. Host-side design; not verified on hardware. <!-- A:STRM-031 -->
+- The U2+L 3.15a answers `21,UNKNOWN COMMAND` to `04 51`-`04 54` (c64://ultimate/uci). Store with the picture a 16-entry map from palette index to nearest standard C64 colour and remap the nibbles once at load, so the picture still shows. Host-side design. <!-- A:STRM-031 -->
 
 ## Animation files
 
@@ -101,6 +101,5 @@ The firmware MOD player (REU offset 0 plus the sampler, REST `runners:modplay`) 
 | Stereo interleave: start offset of the right voice and pan pairing | play a known L,R buffer on U64 and capture it (`c64_sound` `capture_samples`) | <!-- A:SMP-018 -->
 | End-of-sample interrupt reaches the 6510 and clears at `+$1F` | interrupt counter on U64 | <!-- A:SMP-015 -->
 | Sustained USB and SD LOAD_REU rate while a 204.9 KB/s voice pair plays | ring recipe run on U64, measuring refill time | <!-- A:STRM-028 -->
-| C64 halted during LOAD_REU on firmware 3.15a and C64 Ultimate 1.2.1 | cycle counter during LOAD_REU | <!-- A:STRM-028 -->
 | Repeat-B equal to length with repeat off | single-voice test on U64 | <!-- A:SMP-019 -->
 | Standard-colour fallback map for pictures | run a picture on firmware without `04 51` | <!-- A:STRM-031 -->

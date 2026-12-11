@@ -71,6 +71,26 @@ export function diffSnapshots(a, b) {
   return d;
 }
 
+/**
+ * Write every item that differs between `before` and `after` back to its value in `before`. A failed case can leave
+ * an item changed that it never registered through configSet; the next run would then take that state as its
+ * baseline. Items present on only one side are reported, not written. Returns { restored, failed }.
+ */
+export async function restoreSnapshot(be, before, after) {
+  const restored = [], failed = [];
+  for (const c of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    for (const k of new Set([...Object.keys(before[c] ?? {}), ...Object.keys(after[c] ?? {})])) {
+      const a = before[c]?.[k], b = after[c]?.[k];
+      if (JSON.stringify(a) === JSON.stringify(b)) continue;
+      if (a === undefined || b === undefined) { failed.push(`${c}/${k}: present on one side only`); continue; }
+      const value = a && typeof a === "object" ? a.current : a;
+      try { await be.configPut(c, k, value); restored.push(`${c}/${k}`); }
+      catch (e) { failed.push(`${c}/${k}: ${e?.message ?? e}`); }
+    }
+  }
+  return { restored, failed };
+}
+
 /** Adapt the verified C64U backend to the rig configuration lifecycle. */
 export function rigAdapter(hostBe) {
   return {
