@@ -90,6 +90,40 @@ export function evaluateDrives(info, rest) {
   return c;
 }
 
+const bothDrives = (json) => json.drives.map((d) => Object.entries(d)[0]).filter(([k]) => k === "a" || k === "b");
+
+/** FREEZE: REST shows the menu, the counter stands still while it is open, the menu button closes it and the counter runs again. */
+export function freezeOk({ opened, a, b, closed, c1, c2 }) {
+  return opened === 200 && a.equals(b) && closed === 404 && !c1.equals(c2);
+}
+
+/** REBOOT: the counter stands still (the program is gone) and the KERNAL has put the IRQ vector back to $EA31. */
+export function rebootOk({ r1, r2, vec }) {
+  return r1.equals(r2) && vec[0] === 0x31 && vec[1] === 0xea;
+}
+
+/** Checks of the table group; `bad` maps a label to its mismatches. DECODE_TRACK with a short message is not sent to the C64U. */
+export function tableChecks(bad, slots, target) {
+  const c = [
+    ["FINISH_CAPTURE answers 00,OK", !bad.finish_capture, JSON.stringify(bad.finish_capture), ["UCI-167", "UCI-068"]],
+    ["GET_RAMDISKINFO answers 8 bytes", !bad.ramdisk, JSON.stringify(bad.ramdisk), "UCI-176"],
+    ["READ_RTC ($02) answers 21", !bad.read_rtc, JSON.stringify(bad.read_rtc), "UCI-182"],
+    ["GET_DRVINFO without a mode and with mode 1 return the effective addresses", slots.drvinfo.resp === slots["drvinfo.effective"].resp && !bad.drvinfo && !bad["drvinfo.configured"], "modes differ", "UCI-174"],
+  ];
+  if (target !== "c64u") c.splice(1, 0, ["DECODE_TRACK is a Control command: a message of the wrong length answers 81,INVALID PARAMS", !bad["decode_track.short"], JSON.stringify(bad["decode_track.short"]), "UCI-171"]);
+  return c;
+}
+
+/** Drive power: every switch answered 00,OK, the read-back shows the new state ('off' / 'on ') and REST shows it. `state` maps a drive to its enabled flag before the switch. */
+export function powerOk(keys, state, sw, after) {
+  return keys.every((k) => sw[`${k}.flip`].status === "00,OK" && sw[`${k}.read`].resp === (state[k] ? "off" : "on ") && bothDrives(after).find(([n]) => n === k)[1].enabled === !state[k]);
+}
+
+/** After the switch back every drive has the enabled flag it had before. */
+export function powerRestored(json, state) {
+  return bothDrives(json).every(([k, d]) => d.enabled === state[k]);
+}
+
 export default {
   assertions: ["A:UCI-003", "A:UCI-068", "A:UCI-165", "A:UCI-166", "A:UCI-043", "A:UCI-167", "A:UCI-171", "A:UCI-174", "A:UCI-175", "A:UCI-176", "A:UCI-182"],
   targets: ["u64", "c64u", "u2"],
@@ -120,7 +154,7 @@ fl: inc $c8f0
     await ctx.sleep(300);
     const c1 = await ctx.readmem(0xc8f0, 2); await ctx.sleep(300); const c2 = await ctx.readmem(0xc8f0, 2);
     ctx.observe("freeze", { menuAfterFreeze: opened, counterWhileOpen: [[...a], [...b]], menuAfterButton: closed, counterAfterClose: [[...c1], [...c2]] });
-    ctx.check("FREEZE as no-reply command opens the Ultimate menu and stops the C64; the menu button closes it and the program runs on", opened === 200 && a.equals(b) && closed === 404 && !c1.equals(c2), JSON.stringify({ opened, closed }), "UCI-165");
+    ctx.check("FREEZE as no-reply command opens the Ultimate menu and stops the C64; the menu button closes it and the program runs on", freezeOk({ opened, a, b, closed, c1, c2 }), JSON.stringify({ opened, closed }), "UCI-165");
     // REBOOT: the program sees no end of the exchange; the KERNAL starts again and restores the IRQ vector.
     const reboot = ` lda #$34
  sta $0314
@@ -139,21 +173,17 @@ rl: inc $c8f0
     await ctx.sleep(4000);
     const r1 = await ctx.readmem(0xc8f0, 2), vec = await ctx.readmem(0x0314, 2); await ctx.sleep(500); const r2 = await ctx.readmem(0xc8f0, 2);
     ctx.observe("reboot", { counter: [[...r1], [...r2]], irqVector: [...vec].map((x) => hex(x)) });
-    ctx.check("REBOOT restarts the C64: the program's loop stops and the KERNAL has restored the IRQ vector to $EA31", r1.equals(r2) && vec[0] === 0x31 && vec[1] === 0xea, `counter ${[...r1]} / ${[...r2]}, vector ${[...vec]}`, ["UCI-166", "UCI-043", "UCI-003"]);
+    ctx.check("REBOOT restarts the C64: the program's loop stops and the KERNAL has restored the IRQ vector to $EA31", rebootOk({ r1, r2, vec }), `counter ${[...r1]} / ${[...r2]}, vector ${[...vec]}`, ["UCI-166", "UCI-043", "UCI-003"]);
     // Table group.
     // DECODE_TRACK with a wrong message length is a malformed message: not sent to the C64U 1.2.1 (closed build).
     const group = GROUP.filter(([l]) => ctx.target !== "c64u" || l !== "decode_track.short");
     const slots = await runGroup(ctx, group.map(([label, bytes]) => ({ label, bytes })));
     const bad = Object.fromEntries(group.map(([l, , e]) => [l, mismatch(slots[l], e)]).filter(([, m]) => m.length));
-    ctx.check("FINISH_CAPTURE answers 00,OK", !bad.finish_capture, JSON.stringify(bad.finish_capture), ["UCI-167", "UCI-068"]);
     if (ctx.target === "c64u") ctx.notApplicable(["UCI-171"], "the wrong-length probe is not sent to the C64U 1.2.1 (closed build)");
-    else ctx.check("DECODE_TRACK is a Control command: a message of the wrong length answers 81,INVALID PARAMS", !bad["decode_track.short"], JSON.stringify(bad["decode_track.short"]), "UCI-171");
-    ctx.check("GET_RAMDISKINFO answers 8 bytes", !bad.ramdisk, JSON.stringify(bad.ramdisk), "UCI-176");
-    ctx.check("READ_RTC ($02) answers 21", !bad.read_rtc, JSON.stringify(bad.read_rtc), "UCI-182");
+    add(tableChecks(bad, slots, ctx.target));
     const rest = (await ctx.rest("GET", "/v1/drives")).json;
     ctx.observe("drives", { rest: rest.drives.map((d) => Object.entries(d)[0]).map(([k, d]) => [k, d.type, d.bus_id, d.enabled]), drvinfo: drvinfo(slots.drvinfo.resp), configured: drvinfo(slots["drvinfo.configured"].resp), power: [slots["power.a"].resp, slots["power.b"].resp] });
     add(evaluateDrives(drvinfo(slots.drvinfo.resp), rest));
-    ctx.check("GET_DRVINFO without a mode and with mode 1 return the effective addresses", slots.drvinfo.resp === slots["drvinfo.effective"].resp && !bad.drvinfo && !bad["drvinfo.configured"], "modes differ", "UCI-174");
     // Drive power: switch A and B to the opposite state, compare with REST, switch back.
     const state = Object.fromEntries(rest.drives.map((d) => Object.entries(d)[0]).filter(([k]) => k === "a" || k === "b").map(([k, d]) => [k, d.enabled]));
     const flip = (k) => (k === "a" ? (state.a ? 0x31 : 0x30) : (state.b ? 0x33 : 0x32));
@@ -165,12 +195,12 @@ rl: inc $c8f0
       const after = (await ctx.rest("GET", "/v1/drives")).json;
       power = { sw: Object.fromEntries(Object.entries(sw).map(([k, s]) => [k, [s.status, s.resp]])), after: after.drives.map((d) => Object.entries(d)[0]).filter(([k]) => k === "a" || k === "b").map(([k, d]) => [k, d.enabled]) };
       ctx.observe("power", power);
-      const ok = keys.every((k) => sw[`${k}.flip`].status === "00,OK" && sw[`${k}.read`].resp === (state[k] ? "off" : "on ") && after.drives.map((d) => Object.entries(d)[0]).find(([n]) => n === k)[1].enabled === !state[k]);
+      const ok = powerOk(keys, state, sw, after);
       ctx.check("drive power commands switch drive A and B ($30/$31, $32/$33), $34/$35 read the new state ('off' / 'on ') and REST shows it", ok, JSON.stringify(power), "UCI-175");
     } finally {
       await runGroup(ctx, keys.map((k) => ({ label: `${k}.back`, bytes: [4, back(k)] })));
     }
-    const restored = (await ctx.rest("GET", "/v1/drives")).json.drives.map((d) => Object.entries(d)[0]).filter(([k]) => k === "a" || k === "b").every(([k, d]) => d.enabled === state[k]);
+    const restored = powerRestored((await ctx.rest("GET", "/v1/drives")).json, state);
     ctx.check("drive power restored", restored, JSON.stringify(state));
     // Scan: 231 undocumented codes. Not sent to the C64U: its 1.2.1 firmware is a closed build, so an undefined code is a blind probe.
     if (ctx.target === "c64u") {

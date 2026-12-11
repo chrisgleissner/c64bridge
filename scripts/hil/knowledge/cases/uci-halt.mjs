@@ -1,4 +1,4 @@
-// The machine is halted during U64_SAVEMEM (data/ultimate/uci.md UCI-057; SoftwareIEC LOAD_EX is the same stop in the
+// The machine is halted during U64_SAVEMEM (data/ultimate/uci.md UCI-253; SoftwareIEC LOAD_EX is the same stop in the
 // source). CIA 2 timers count phi2 cycles, which stop with the machine; CIA 1 TOD counts a clock that does not.
 // Phase 1 (reference): a CPU loop until TOD reads 5 s. Phase 2: U64_SAVEMEM commands in a loop until TOD reads 5 s.
 // With the machine halted for part of every command, phase 2 counts fewer phi2 cycles per TOD tenth than phase 1.
@@ -133,7 +133,7 @@ ${TOD_READ("$c824")}${IRQ_OFF}`;
 }
 
 export default {
-  assertions: ["A:UCI-057"],
+  assertions: ["A:UCI-253"],
   targets: ["u64", "c64u"],
   description: "The machine is halted during U64_SAVEMEM: handled timer interrupts per TOD tenth fall against a CPU-loop reference",
   timeoutMs: 150000,
@@ -148,8 +148,8 @@ export default {
       const r = evaluate(ref, run, control);
       ctx.observe("halt", { ref, run, control, ...r });
       ctx.check("the reference loop and the U64_SAVEMEM loop each ran at least 5 s of TOD", r.spanOk, JSON.stringify({ ref, run }));
-      ctx.check("positive control: while a DMA-frozen OPEN_TCP is in flight the handled timer interrupts per TOD tenth fall by more than half, so the metric sees a stopped machine", r.controlOk, JSON.stringify({ control, lost: r.controlLost }), "UCI-057");
-      ctx.check(`during U64_SAVEMEM commands the handled timer interrupts per TOD tenth stay within ${LOSS * 100} % of a CPU loop (the machine keeps running)`, !r.halted && r.controlOk, JSON.stringify(r), "UCI-057");
+      ctx.check("positive control: while a DMA-frozen OPEN_TCP is in flight the handled timer interrupts per TOD tenth fall by more than half, so the metric sees a stopped machine", r.controlOk, JSON.stringify({ control, lost: r.controlLost }), "UCI-253");
+      ctx.check(`during U64_SAVEMEM commands the handled timer interrupts per TOD tenth stay within ${LOSS * 100} % of a CPU loop (the machine keeps running)`, !r.halted && r.controlOk, JSON.stringify(r), "UCI-253");
     } finally {
       ftpQuote(HOSTS[ctx.target], `DELE ${FILE}`);
     }

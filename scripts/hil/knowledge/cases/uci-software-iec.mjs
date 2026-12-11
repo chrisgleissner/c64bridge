@@ -1,5 +1,5 @@
 // UCI SoftwareIEC target (data/ultimate/uci.md "Target 5": LOAD_SU, LOAD_EX, SAVE, CLOSE, CHKOUT, partition commands,
-// binary status codes, the flat RAM view, the 64 KB limit) and the halted machine during a copy (UCI-057, with U64_SAVEMEM).
+// binary status codes, the flat RAM view, the 64 KB limit) and the halted machine during a copy (UCI-253, with U64_SAVEMEM).
 // Files live in the first partition of the IEC drive (REST /v1/drives, normally /Temp/); the case removes them.
 import fs from "node:fs";
 import path from "node:path";
@@ -88,6 +88,24 @@ export function problems(slots, group) {
   return out;
 }
 
+/** Group A checks from the mismatches `pa` (label to problems), the RAM at $4000 and $5000, and the files SAVE and CHKOUT wrote. */
+export function groupAChecks(pa, ram, ram2, saved, wrote) {
+  const ok = (labels) => labels.every((l) => !pa[l]);
+  const wantRam = Buffer.from(PAYLOAD);
+  return [
+    ["LOAD_SU answers the file's load address, LOAD_EX copies to it and answers 00 and the end address; with sec 0 the address of the command is used", ok(["su.header", "ex.load", "su.addr", "ex.addr"]) && wantRam.equals(ram) && wantRam.equals(ram2), JSON.stringify(pa), ["UCI-201", "UCI-202", "UCI-003", "UCI-070"]],
+    ["LOAD_EX with verify compares the RAM with the file: 00 when equal, 80 when different; a missing file answers 01", ok(["su.verify_bad", "ex.verify_bad", "su.verify_ok", "ex.verify_ok", "su.missing"]), JSON.stringify(pa), ["UCI-210", "UCI-202"]],
+    ["SAVE writes the PRG file (start address, then the bytes)", ok(["save"]) && !!saved && Buffer.from(saved).equals(prg(0x4000, PAYLOAD)), JSON.stringify({ pa: pa.save, saved: saved?.length }), ["UCI-203", "UCI-210", "UCI-070"]],
+    ["CHKOUT with $Fx opens a file, with a channel number sends data, with $Ex closes it; CLOSE answers 00,OK", ok(["open.w", "chkout", "chkout.close", "close"]) && wrote?.toString("latin1") === "HELLO", JSON.stringify({ pa, wrote: wrote?.toString("latin1") }), ["UCI-207", "UCI-205", "UCI-068"]],
+    ["an unknown SoftwareIEC command answers 04", ok(["unknown"]), JSON.stringify(pa), "UCI-210"],
+  ];
+}
+
+/** With IEC Drive Disabled both probed commands answer 05. */
+export function disabledOk(d) {
+  return d.identify.statusHex === "05" && d.load.statusHex === "05";
+}
+
 export default {
   assertions: ["A:UCI-003", "A:UCI-045", "A:UCI-068", "A:UCI-070", "A:UCI-201", "A:UCI-202", "A:UCI-203", "A:UCI-205", "A:UCI-207", "A:UCI-210", "A:UCI-211"],
   targets: ["u64", "c64u", "u2"],
@@ -116,13 +134,8 @@ export default {
       const ram = await ctx.readmem(0x4000, 300), ram2 = await ctx.readmem(0x5000, 300);
       const saved = ftpGet(host, `${part}KCS.PRG`), wrote = ftpGet(host, `${part}KCW.SEQ`);
       ctx.observe("groupA", { problems: pa, saved: saved?.length, wrote: wrote?.toString("latin1") });
-      const ok = (labels) => labels.every((l) => !pa[l]);
-      ctx.check("LOAD_SU answers the file's load address, LOAD_EX copies to it and answers 00 and the end address; with sec 0 the address of the command is used", ok(["su.header", "ex.load", "su.addr", "ex.addr"]) && Buffer.from(PAYLOAD).equals(ram) && Buffer.from(PAYLOAD).equals(ram2), JSON.stringify(pa), ["UCI-201", "UCI-202", "UCI-003", "UCI-070"]);
-      ctx.check("LOAD_EX with verify compares the RAM with the file: 00 when equal, 80 when different; a missing file answers 01", ok(["su.verify_bad", "ex.verify_bad", "su.verify_ok", "ex.verify_ok", "su.missing"]), JSON.stringify(pa), ["UCI-210", "UCI-202"]);
-      ctx.check("SAVE writes the PRG file (start address, then the bytes)", ok(["save"]) && saved && Buffer.from(saved).equals(prg(0x4000, PAYLOAD)), JSON.stringify({ pa: pa.save, saved: saved?.length }), ["UCI-203", "UCI-210", "UCI-070"]);
-      ctx.check("CHKOUT with $Fx opens a file, with a channel number sends data, with $Ex closes it; CLOSE answers 00,OK", ok(["open.w", "chkout", "chkout.close", "close"]) && wrote?.toString("latin1") === "HELLO", JSON.stringify({ pa, wrote: wrote?.toString("latin1") }), ["UCI-207", "UCI-205", "UCI-068"]);
+      for (const [k2, ok2, detail, ids] of groupAChecks(pa, ram, ram2, saved, wrote)) ctx.check(k2, ok2, detail, ids);
       // Partition commands 20-23 with too short messages are not probed: the 1.2.1 code path may lack the length checks of master and act on stale buffer bytes (add or remove a partition).
-      ctx.check("an unknown SoftwareIEC command answers 04", ok(["unknown"]), JSON.stringify(pa), "UCI-210");
       const b = await runGroup(ctx, GROUP_B.map(entry));
       const pb = problems(b, GROUP_B);
       const seen = await ctx.readmem(0xc900, 32);
@@ -137,7 +150,7 @@ export default {
       // 05: IEC Drive disabled answers 05 on every command of the target.
       await ctx.configSet("SoftIEC Drive Settings", "IEC Drive", "Disabled");
       const d = await runGroup(ctx, [{ label: "identify", bytes: [5, 1] }, { label: "load", bytes: [5, 0x10, 1, 0, 0, 0, 0, 0, ...nm("KCL")] }]);
-      ctx.check("with IEC Drive Disabled every SoftwareIEC command answers 05", d.identify.statusHex === "05" && d.load.statusHex === "05", JSON.stringify([d.identify.statusHex, d.load.statusHex]), ["UCI-210", "UCI-045"]);
+      ctx.check("with IEC Drive Disabled every SoftwareIEC command answers 05", disabledOk(d), JSON.stringify([d.identify.statusHex, d.load.statusHex]), ["UCI-210", "UCI-045"]);
     } finally {
       // Only the files that this case writes or creates: KCL, KBIG, KCS (SAVE) and KCW (CHKOUT).
       for (const f of files) ftpQuote(host, `DELE ${part}${f}`);

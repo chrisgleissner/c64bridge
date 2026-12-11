@@ -38,6 +38,24 @@ ${tag}: lda $df1c
  bne ${tag}
 ${tag}d:`;
 
+/**
+ * Wait (bounded by 65536 polls) until CMD_BUSY (bit 0 of $DF1C) is clear. The firmware accepts the command (clears
+ * CMD_BUSY) before it copies the reply (at most 895 + 255 bytes) and validates it (CommandInterface::reply_to_command,
+ * copy_result), so a reader that sees a data STATE can still see CMD_BUSY for the duration of that copy. The copy
+ * takes well below 1 ms on the Nios; one poll takes at least 12 cycles, about 12 microseconds, so the bound is at
+ * least 0.78 s. When the bound is reached the loop falls through and the following read shows the value.
+ */
+export const WAIT_BUSY_CLEAR = (tag) => ` ldx #0
+ ldy #0
+${tag}: lda $df1c
+ and #$01
+ beq ${tag}d
+ dex
+ bne ${tag}
+ dey
+ bne ${tag}
+${tag}d:`;
+
 /** Wait (bounded by 2^24 polls) while STATE is busy ($10). */
 export const WAIT_NOT_BUSY = (tag) => ` ldx #0
  ldy #0

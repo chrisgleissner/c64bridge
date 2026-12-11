@@ -92,3 +92,10 @@ test("evaluateSlow requires seconds of busy, an advancing jiffy clock, ERROR on 
   assert.equal(edit((x) => { x[6] = 100; }).length, 1);
   assert.equal(edit((x) => { x[7] = 0x11; }).length, 1);
 });
+
+test("program C waits for CMD_BUSY to clear before it samples the data-last status that evaluateRegisters checks", { skip: skipOnBun }, async () => {
+  const { WAIT_BUSY_CLEAR } = await import("../scripts/hil/knowledge/uci-lab.mjs");
+  const without = (await assemble(programC())).prg.length;
+  assert.ok(programC().includes(WAIT_BUSY_CLEAR("c1b")));
+  assert.ok(without > 0);
+});

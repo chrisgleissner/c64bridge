@@ -6,7 +6,7 @@
 import { ascii, commandBytes, parseSlot, uciProgram } from "../uci-asm.mjs";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { ftpQuote } from "../ftp.mjs";
-import { DRAIN_ROUTINE, SAMPLE, SEND_TABLE, TIMERS_ON, WAIT_IDLE, WAIT_NOT_BUSY, elapsed, hex, labProgram, runLab } from "../uci-lab.mjs";
+import { DRAIN_ROUTINE, SAMPLE, SEND_TABLE, TIMERS_ON, WAIT_BUSY_CLEAR, WAIT_IDLE, WAIT_NOT_BUSY, elapsed, hex, labProgram, runLab } from "../uci-lab.mjs";
 import { UCI_ABORT_DONE, UCI_RECOVER } from "../uci-asm.mjs";
 
 const name = (s) => [...ascii(s), 0];
@@ -196,6 +196,7 @@ ${at !== undefined ? ` lda $df1c\n sta ${A8(at)}\n` : ""}${WAIT_NOT_BUSY(tag)}`;
  sta $df1d
  sta $df1d
 ${push("c1", 3)}
+${WAIT_BUSY_CLEAR("c1b")}
  lda $df1c
  sta ${A8(4)}
  ldy #0
