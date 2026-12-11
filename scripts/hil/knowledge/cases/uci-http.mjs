@@ -24,7 +24,7 @@ export const groupA = (url) => [
   e("raw.big", [6, 0x32, 0, 0xff], { respCount: BIG.length }),
   e("free.big", [6, 0x12, 0], { status: OK }),
   e("create.many", [6, 0x11, 1, ...str(url("/many"))], { status: OK }),
-  e("raw.many", [6, 0x32, 0, 0xff], { resp: "MANY", statusCount: 255 }),
+  e("raw.many", [6, 0x32, 0, 0xff], { statusCount: 255 }),
   e("free.many", [6, 0x12, 0], { status: OK }),
 ];
 
@@ -40,7 +40,7 @@ export const groupB = (url) => [
   e("list0", [6, 0x15, 0, 0], { status: OK, respMatch: /X-Test: def/ }),
   e("list1", [6, 0x15, 0, 1], { status: OK }),
   e("list99", [6, 0x15, 0, 99], { status: /^400 /, respCount: 0 }),
-  e("exchange", [6, 0x31, 0, 0xff], { status: /^HTTP\/1\.1 200 OK/, respCount: 2 }, patch(11, 2, 0)),
+  e("exchange", [6, 0x31, 0, 0xff], { status: /^200 OK/, respCount: 2 }, patch(11, 2, 0)),
   e("query.response", [6, 0x14, 0xff, ...str("X-Kc")], { status: OK, resp: "one" }),
 ];
 

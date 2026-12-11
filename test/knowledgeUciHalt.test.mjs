@@ -21,3 +21,10 @@ test("evaluate reports a halt only when the cycles per tenth fall by more than 5
 test("the halt program assembles", { skip: skipOnBun }, async () => {
   assert.ok((await assemble(program())).prg.length < 0x1000);
 });
+
+test("the control must show a loss of more than half, else a missing halt proves nothing", { skip: skipOnBun }, () => {
+  const ref = { irqs: 5000, tenths: 50 };
+  assert.equal(evaluate(ref, { irqs: 4950, tenths: 50 }, { irqs: 10, tenths: 180 }).controlOk, true);
+  assert.equal(evaluate(ref, { irqs: 4950, tenths: 50 }, { irqs: 9000, tenths: 180 }).controlOk, false);
+  assert.equal(evaluate(ref, { irqs: 4950, tenths: 50 }, { irqs: 10, tenths: 20 }).controlOk, false);
+});
