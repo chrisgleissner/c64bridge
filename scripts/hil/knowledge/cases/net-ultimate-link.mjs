@@ -53,6 +53,7 @@ export default {
     const until = async (pred, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await pred()) return true; await ctx.sleep(200); } return false; };
     let restored = false;
     try {
+      ctx.observe("mappingBefore", { [ctx.target]: await ctx.configGet("Modem Settings", "ACIA (6551) Mapping"), [other]: await peer.configGet("Modem Settings", "ACIA (6551) Mapping") });
       await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", "DE00/IRQ");
       await peerSet("Modem Settings", "ACIA (6551) Mapping", "DE00/IRQ");
       await ctx.sleep(3000);
@@ -64,13 +65,15 @@ export default {
       await L.send("ATA\r");
       const lConnected = await until(async () => /CONNECT 38400/.test(await L.rx()), 5000);
       const dConnected = await until(async () => /CONNECT/.test(await D.rx()), 5000);
+      const state = async (dev) => Buffer.from(await dev.readmem(0xc110, 24)).toString("hex");
+      const programState = { listener: await state(ctx), dialer: await state(peer) };
       const beforeClear = { listener: await L.rx(), dialer: await D.rx() };
       await L.clear(); await D.clear();
       await D.send("ping");
       const gotPing = await until(async () => (await L.rx()).endsWith("ping"), 4000);
       await L.send("pong");
       const gotPong = await until(async () => (await D.rx()).endsWith("pong"), 4000);
-      ctx.observe("dial", { beforeClear, listenerReady: L.ready, dialerReady: D.ready, rang, lConnected, dConnected, gotPing, gotPong, listenerRx: await L.rx(), dialerRx: await D.rx() });
+      ctx.observe("dial", { programState, beforeClear, listenerReady: L.ready, dialerReady: D.ready, rang, lConnected, dConnected, gotPing, gotPong, listenerRx: await L.rx(), dialerRx: await D.rx() });
       ctx.check(`the ${other} dials ATDT<ip>:3000: the ${ctx.target} receives RING and, after ATA, CONNECT 38400, the dialer receives CONNECT, and text crosses in both directions`, rang && lConnected && dConnected && gotPing && gotPong, JSON.stringify({ rang, lConnected, dConnected, gotPing, gotPong }), ["NET-140", "NET-101"]);
       // Hang up from the dialer: +++ after the guard time, then ATH.
       await ctx.sleep(1300);
