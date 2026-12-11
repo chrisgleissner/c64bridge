@@ -7,10 +7,10 @@ import { BASIC_STUB } from "../device.mjs";
 
 export const FRAMES = 250;
 export const MODES = { PAL: { cyclesPerFrame: 19656, mode: "PAL" }, NTSC: { cyclesPerFrame: 17095, mode: "NTSC" } };
-/** Cycles of one block of the loop (255 x inc/bne + wrap + block counter + ICR test), see the program. */
-export const BLOCK_CYCLES = 2064;
+/** Cycles of one block of the loop: 256 inner passes of three LDA abs, DEX, BNE (255 x 17 + 16) and the block counter and ICR test (16), see the program. The loop only reads memory: a loop with write cycles loses fewer cycles to bad lines (the CPU continues during write cycles while BA is low). */
+export const BLOCK_CYCLES = 4367;
 
-/** The work done by the counting loop in cycles, from its counters: blocks N = fd*256 + fc; each 256th block takes 4 more cycles; the final test is not taken (-1). */
+/** The work done by the counting loop in cycles, from its counters: blocks N = fd*256 + y (the Y register, stored at $C001); each 256th block takes 4 more cycles; the final test is not taken (-1). */
 export function workCycles(fc, fd) {
   const blocks = fd * 256 + fc;
   return BLOCK_CYCLES * blocks + 4 * fd - 1;
@@ -21,7 +21,7 @@ export function elapsedCycles(frameCycles, counterA, frames = FRAMES) {
   return frames * frameCycles + (frameCycles - 1 - counterA);
 }
 
-/** Free cycles per frame from the result bytes at $C000: fb fc fd, timer A counter low, high. */
+/** Free cycles per frame from the result bytes at $C000: unused, Y (blocks mod 256), blocks / 256, timer A counter low, high. */
 export function freePerFrame(frameCycles, r) {
   const work = workCycles(r[1], r[2]);
   const elapsed = elapsedCycles(frameCycles, r[3] | (r[4] << 8));
@@ -35,9 +35,8 @@ export function program(frameCycles, variant) {
 start: sei
  lda #0
  sta $cfff
- sta $fb
- sta $fc
  sta $fd
+ tay
  lda #$7f
  sta $dd0d
  lda $dd0d
@@ -88,6 +87,7 @@ ${variant === "spread" ? ` txa
  sta $d017
  sta $d015
 ` : ""}
+ ldy #0
  lda #<${latch}
  sta $dd04
  lda #>${latch}
@@ -101,9 +101,13 @@ ${variant === "spread" ? ` txa
  lda #$01
  sta $dd0e
  lda $dd0d
-blk: inc $fb
- bne blk
- inc $fc
+blk: ldx #0
+inner: lda $c000
+ lda $c000
+ lda $c000
+ dex
+ bne inner
+ iny
  bne nc
  inc $fd
 nc: lda $dd0d
@@ -116,10 +120,7 @@ nc: lda $dd0d
  sta $c003
  lda $dd05
  sta $c004
- lda $fb
- sta $c000
- lda $fc
- sta $c001
+ sty $c001
  lda $fd
  sta $c002
  lda #$a5
@@ -129,7 +130,7 @@ hang: jmp hang
 }
 
 /** The figures of data/gamedev/architecture.md; the tolerance is the error of the method: the loop ends in an unknown place of the last frame, up to one block (2064 cycles) of which the steal can differ from the average share by up to 0.63 (a bad line steals 40 of 63 cycles), spread over 250 frames: 2064 x 0.63 / 250 = 5.2. */
-export const DOCUMENTED = { PAL: 17795, NTSC: 15287 };
+export const DOCUMENTED = { PAL: 17783, NTSC: 15219 };
 export const DOCUMENTED_SPREAD = { PAL: 17527, NTSC: 14928 };
 export const TOLERANCE = 6;
 export const CONTROL_TOLERANCE = 1;
