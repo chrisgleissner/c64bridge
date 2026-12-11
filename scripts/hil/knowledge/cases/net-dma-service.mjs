@@ -32,6 +32,9 @@ function client(host, t0) {
   return { s, ev, ready, send: (b) => new Promise((res) => s.write(b, () => res())), end: () => s.destroy() };
 }
 
+/** Factory default of the item "Ultimate DMA Service" by device: Enabled on the U64 (3.15a), Disabled on the C64U (1.2.1). */
+export const DMA_DEFAULT = { u64: "Enabled", c64u: "Disabled" };
+
 export default {
   // NET-062 (3.15a closes an idle connection after about 1 s) is not listed: no bench device runs the 3.15a release.
   assertions: ["A:NET-001", "A:NET-033", "A:NET-035", "A:NET-042", "A:NET-060", "A:NET-061", "A:NET-065", "A:NET-067", "A:NET-068", "A:NET-072", "A:NET-073", "A:ULT-094"],
@@ -230,7 +233,7 @@ export default {
       let enabled = "none";
       for (let i = 0; i < 20 && enabled !== "connected"; i++) { await ctx.sleep(250); enabled = await connectOnce(3000); }
       ctx.observe("dmaItem", { item, pwItem, open, disabled, blockedWrite, enabled });
-      ctx.check("Ultimate DMA Service: default Enabled with values Disabled and Enabled; Enabled accepts connections on port 64, Disabled refuses them and no frame reaches the machine; Network Password exists with an empty default", item?.default === "Enabled" && item.values?.includes("Disabled") && item.values?.includes("Enabled") && open === "connected" && disabled !== "connected" && blockedWrite === 0 && enabled === "connected" && pwItem?.default === "", JSON.stringify({ item, pwItem, open, disabled, blockedWrite, enabled }), ["ULT-094", "NET-072"]);
+      ctx.check(`Ultimate DMA Service: default ${DMA_DEFAULT[ctx.target] ?? "(not known for this target)"} with values Disabled and Enabled; Enabled accepts connections on port 64, Disabled refuses them and no frame reaches the machine; Network Password exists with an empty default`, item?.default === DMA_DEFAULT[ctx.target] && item.values?.includes("Disabled") && item.values?.includes("Enabled") && open === "connected" && disabled !== "connected" && blockedWrite === 0 && enabled === "connected" && pwItem?.default === "", JSON.stringify({ item, pwItem, open, disabled, blockedWrite, enabled }), ["ULT-094", "NET-072"]);
     }
 
     // NET-073 and NET-072: with a password, a first command other than FF1F closes the connection; FF1F with the password lets the next frame act.
