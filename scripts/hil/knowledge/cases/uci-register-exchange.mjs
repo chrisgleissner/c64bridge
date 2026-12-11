@@ -277,7 +277,15 @@ ${UCI_ABORT_DONE("ca")}
  sta $c8fe
  inc $df1c
 ${WAIT_NOT_BUSY("cb")}
- lda $df1c
+ ldx #0
+ ldy #0
+cbv: lda $df1c
+ bmi cbvd
+ dex
+ bne cbv
+ dey
+ bne cbv
+cbvd: lda $df1c
  sta ${A8(0x11)}
  lda $df1e
  sta ${A8(0x10)}
