@@ -174,6 +174,8 @@ export default {
       { bytes: [3, 3, 0] },
       { bytes: [3, 0x0a, 0, 0, 0, 0, 0x30] },
       { bytes: [3, 0x0a, 0x50, 0, 0, 0] },
+      { bytes: [3, 4, 1] },
+      { bytes: [3, 5, 1] },
     ]);
     const mac = String(info.ethernet_mac ?? "").toLowerCase().replaceAll(":", "");
     const ipBytes = st[2].respHex.slice(0, 8);
@@ -181,7 +183,11 @@ export default {
     const count = parseInt(st[0].respHex.slice(0, 2), 16);
     ctx.observe("static", { count, mac: st[1].respHex, ip: st[2].respHex, indexAtCount: st[3].status, shortGetIp: st[4].status, shortSetIp: st[5].status, code0b: st[6].status, code03: st[7].status });
     ctx.check("GET_INTERFACE_COUNT answers one byte, at least 1", st[0].status === "00,OK" && st[0].respCount === 1 && count >= 1, JSON.stringify(st[0]), "UCI-132");
-    ctx.check("GET_NETADDR 0 answers the 6-byte MAC of /v1/info; GET_IPADDR 0 answers 12 bytes whose first four are the address of the device", st[1].status === "00,OK" && st[1].respHex === mac && st[2].status === "00,OK" && st[2].respCount === 12 && ipText === device, JSON.stringify({ mac: st[1].respHex, expectedMac: mac, ip: ipText, device }), "UCI-134");
+    const ipOf = (slot) => [0, 2, 4, 6].map((i) => parseInt(slot.respHex.slice(i, i + 2), 16)).join(".");
+    const macs = [info.ethernet_mac, info.wifi_mac].filter(Boolean).map((m) => String(m).toLowerCase().replaceAll(":", ""));
+    const ifaces = [{ mac: st[1].respHex, ip: ipText, ok: st[2].status === "00,OK" && st[2].respCount === 12 }, { mac: st[10].respHex, ip: st[11].status === "00,OK" ? ipOf(st[11]) : null, ok: st[11].status === "00,OK" && st[11].respCount === 12 }];
+    ctx.observe("interfaces", { count, ifaces, device, macs });
+    ctx.check("GET_NETADDR answers the 6-byte MAC of an interface of /v1/info and GET_IPADDR 12 bytes for it, whose first four are the address of the device; interface 0 answers the MAC of the wired interface", st[1].status === "00,OK" && st[1].respHex === mac && ifaces.some((f, i) => i < count && f.ok && f.ip === device && macs.includes(f.mac)), JSON.stringify({ ifaces, count, mac, macs, device }), "UCI-134");
     ctx.check("an interface index equal to the count answers 82,PARAMETER(S) OUT OF RANGE; a GET_IPADDR without index and a SET_IPADDR shorter than 15 bytes answer 81,INVALID PARAMS", st[3].status === "82,PARAMETER(S) OUT OF RANGE" && st[4].status === "81,INVALID PARAMS" && st[5].status === "81,INVALID PARAMS", JSON.stringify([st[3].status, st[4].status, st[5].status]), "UCI-134");
     const udpLocal = featureState(features.udpLocal);
     const expectProbe = udpLocal === "fixed" ? { probe: "82,PARAMETER(S) OUT OF RANGE", emptyHost: "81,INVALID PARAMS" } : udpLocal === "defect" ? { probe: "21,UNKNOWN COMMAND", emptyHost: "21,UNKNOWN COMMAND" } : null;

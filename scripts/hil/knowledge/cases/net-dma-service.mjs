@@ -32,8 +32,8 @@ function client(host, t0) {
   return { s, ev, ready, send: (b) => new Promise((res) => s.write(b, () => res())), end: () => s.destroy() };
 }
 
-/** Factory default of the item "Ultimate DMA Service" by device: Enabled on the U64 (3.15a), Disabled on the C64U (1.2.1). */
-export const DMA_DEFAULT = { u64: "Enabled", c64u: "Disabled" };
+/** Factory default of the item "Ultimate DMA Service" by device: Enabled on the U64 (3.15a) and the U2+L, Disabled on the C64U (1.2.1). */
+export const DMA_DEFAULT = { u64: "Enabled", c64u: "Disabled", u2: "Enabled" };
 
 export default {
   // NET-062 (3.15a closes an idle connection after about 1 s) is not listed: no bench device runs the 3.15a release.
