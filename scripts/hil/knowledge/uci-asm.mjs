@@ -2,6 +2,7 @@
 // Call: cmdptr -> command bytes, cmdlen (16 bit) = count, outp -> 128-byte result slot. jsr uci.
 // Slot: +0 $DF1C before, +1 $DF1C after PUSH_CMD, +2 $DF1C when STATE left busy, +3/+4 response count,
 // +5 status count, +6 1 = timeout, +7 $DF1C at the end, +8 blocks, +9 $DF1D at the end,
+// +14/+15 number of status bytes read (16 bit; +5 stops at 48),
 // +16..+79 first 64 response bytes, +80..+127 first 48 status bytes.
 
 export const UCI_ZP = `cmdptr = $f7
@@ -78,8 +79,9 @@ ust: lda $df1c
  and #$40
  beq uacc
  lda $df1f
- ldy #5
  pha
+ jsr ucnt
+ ldy #5
  lda (outp),y
  cmp #48
  bcs ust2
@@ -145,6 +147,17 @@ uinc: ldy #3
  pla
  jmp uout
 uinc2: rts
+ucnt: ldy #14
+ lda (outp),y
+ clc
+ adc #1
+ sta (outp),y
+ bne ucnt2
+ ldy #15
+ lda (outp),y
+ adc #0
+ sta (outp),y
+ucnt2: rts
 utick: sec
  lda tmo
  sbc #1
@@ -168,7 +181,7 @@ export function parseSlot(buf) {
   const stat = buf.subarray(80, 80 + Math.min(48, buf[5]));
   return {
     before: buf[0], afterPush: buf[1], afterBusy: buf[2], end: buf[7], df1d: buf[9], blocks: buf[8], timeout: buf[6] === 1, cycles,
-    respCount, statCount: buf[5], resp: latin(resp), respHex: Buffer.from(resp).toString("hex"), status: latin(stat), statusHex: Buffer.from(stat).toString("hex"),
+    respCount, statCount: buf[5], statTotal: buf[14] | (buf[15] << 8), resp: latin(resp), respHex: Buffer.from(resp).toString("hex"), status: latin(stat), statusHex: Buffer.from(stat).toString("hex"),
   };
 }
 
