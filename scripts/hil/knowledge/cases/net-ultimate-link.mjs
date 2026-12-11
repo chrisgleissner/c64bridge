@@ -88,6 +88,10 @@ export default {
     let hungUp = false, stopped = null;
     const restoreFailures = [];
     try {
+      const modemItems = Object.keys(peerBefore["Modem Settings"] ?? {});
+      const own = {};
+      for (const item of modemItems) own[item] = await ctx.configGet("Modem Settings", item);
+      ctx.observe("modemSettingsBefore", { [ctx.target]: own, [other]: Object.fromEntries(modemItems.map((i) => [i, peerBefore["Modem Settings"][i]?.current ?? peerBefore["Modem Settings"][i]])) });
       ctx.observe("mappingBefore", { [ctx.target]: await ctx.configGet("Modem Settings", "ACIA (6551) Mapping"), [other]: await peer.configGet("Modem Settings", "ACIA (6551) Mapping") });
       await ctx.configSet("Modem Settings", "ACIA (6551) Mapping", "DE00/IRQ");
       await peerSet("Modem Settings", "ACIA (6551) Mapping", "DE00/IRQ");
