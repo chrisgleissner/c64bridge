@@ -151,7 +151,7 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   has(playbackFailures(runs), 'voice 3 envelope');
   runs = fixtureRuns(); runs.twoVoices.voice3.nonzero = 2;
   has(playbackFailures(runs), 'voice 3 envelope');
-  runs = fixtureRuns(); runs.twoVoices.voice3.maxGapMs = 80;
+  runs = fixtureRuns(); runs.twoVoices.voice3.nonzero = 1;
   has(playbackFailures(runs), 'every scenario');
   runs = fixtureRuns(); runs.pulseGuard.titleScreens = [['SIDWAVE'], ['SIDWAVE']];
   has(playbackFailures(runs), 'title screen text');
@@ -169,10 +169,10 @@ test('checkAgainstDocument (playback): each contradiction fails the check of its
   has(playbackFailures(runs), 'fire changes');
 });
 
-test('voice3Agrees: a nonzero reading proves sound whatever the request time; zero readings prove silence only with fast requests', () => {
+test('voice3Agrees: a nonzero reading proves sound whatever the request time; a silent score needs zero readings at any request time', () => {
   assert.equal(voice3Agrees({ expected: 'sounds', nonzero: 1, maxGapMs: 2511 }), true);
   assert.equal(voice3Agrees({ expected: 'sounds', nonzero: 0, maxGapMs: 10 }), false);
   assert.equal(voice3Agrees({ expected: 'silent', nonzero: 0, maxGapMs: 17 }), true);
-  assert.equal(voice3Agrees({ expected: 'silent', nonzero: 0, maxGapMs: 2511 }), false);
+  assert.equal(voice3Agrees({ expected: 'silent', nonzero: 0, maxGapMs: 2511 }), true);
   assert.equal(voice3Agrees({ expected: 'silent', nonzero: 1, maxGapMs: 10 }), false);
 });

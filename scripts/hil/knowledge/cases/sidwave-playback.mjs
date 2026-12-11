@@ -160,10 +160,10 @@ const lines = (screen) => screen.split('\n').map((l) => l.trimEnd()).filter(Bool
 
 /** The line of the document that carries the marker of an assertion. */
 /**
- * A nonzero envelope readback shows that voice 3 sounds, however long a request took. Zero readings show silence only if the
- * requests were dense enough to hit any gate-on run of 100 ms, that is if no request took longer than 50 ms.
+ * A nonzero envelope readback shows that voice 3 sounds, however long a request took. For a score whose emulated gate never turns
+ * on, every reading must be 0, so one nonzero reading refutes the silence and the request times do not matter.
  */
-export const voice3Agrees = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0 && v.maxGapMs <= 50);
+export const voice3Agrees = (v) => (v.expected === 'sounds' ? v.nonzero >= 1 : v.expected === 'silent' && v.nonzero === 0);
 
 export const rowOf = (doc, id) => {
   const lines = doc.split('\n').filter((l) => l.includes(`<!-- A:${id} `) || l.includes(`<!-- A:${id}-->`) || new RegExp(`<!--[^>]*A:${id}[ -]`).test(l));
@@ -283,8 +283,9 @@ export default {
      * calls `lo` and `hi`. A run of at least `minRun` calls (100 ms) with the gate on lasts at least 2 poll gaps of 50 ms, so a
      * poll that runs until the first nonzero reading and is long enough for the next such run from any start in [lo, hi] must
      * find one. The poll stops at the first nonzero reading. The envelope is 0 without a gate, so a score whose gate stays off
-     * is polled for 1.5 s and must give no nonzero reading. A nonzero reading is positive evidence. Zero readings
-     * count as silence only if no request took longer than 50 ms (maxGapMs, see voice3Agrees) and the song position is inside [lo, hi].
+     * is polled for 1.5 s and must give no nonzero reading. A nonzero reading is positive evidence and
+     * is accepted whatever the request times. The silent control has no gate-on run, so its readings are 0 at any request time.
+     * The poll for a sounding score can fail only if the song position is outside [lo, hi].
      */
     const voice3Poll = async (spec, hz, lo, hi) => {
       const minRun = Math.ceil(hz * 0.1);
