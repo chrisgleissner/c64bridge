@@ -12,16 +12,16 @@ export const REPEAT = 200;
 export const PUBLIC_ORDER = new Set([0x00, 0x11, 0x10, 0x20, 0x60, 0xa0, 0xe0, 0x24, 0x04, 0x12, 0x01]);
 
 const style = (t, push, h1, h2) => ` lda #0
- sta $f7
+ sta $e0
 n${t}: ${WAIT_IDLE(`w${t}`)}
  lda #1
  sta $df1d
  sta $df1d
  lda #0
- sta $f9
- sta $fa
- sta $fb
- sta $fc
+ sta $e1
+ sta $e2
+ sta $e3
+ sta $e4
 ${push}
 r${t}: lda $df1c
  tax
@@ -32,29 +32,29 @@ r${t}: lda $df1c
 a${t}: txa
  and #$20
  beq c${t}
- lda $f9
+ lda $e1
  bne b${t}
- inc $f9
+ inc $e1
  lda ${h2},x
  cmp #$ff
  beq b${t}
  inc ${h2},x
-b${t}: inc $fa
- lda $fa
+b${t}: inc $e2
+ lda $e2
  cmp #8
  bcs d${t}
-c${t}: inc $fb
+c${t}: inc $e3
  bne r${t}
- inc $fc
- lda $fc
+ inc $e4
+ lda $e4
  cmp #$20
  bcc r${t}
 d${t}: jsr drain
  lda #$02
  sta $df1c
 ${WAIT_IDLE(`x${t}`)}
- inc $f7
- lda $f7
+ inc $e0
+ lda $e0
  cmp #${REPEAT}
  beq e${t}
  jmp n${t}

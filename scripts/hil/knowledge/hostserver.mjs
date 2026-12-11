@@ -25,6 +25,7 @@ export function route(req) {
   if (p === "/slow") return { ...text("SLOW"), delayMs: 2000 };
   if (p === "/hang") return { ...text("HANG"), delayMs: 25000 };
   if (p === "/json") return { status: "200 OK", headers: ["Content-Type: application/json"], body: Buffer.from(JSON_BODY) };
+  if (p === "/hjson") return { status: "200 OK", headers: ["X-Kc: one", "Content-Type: application/json"], body: Buffer.from(JSON_BODY) };
   if (p === "/many") return { status: "200 OK", headers: MANY_HEADERS, body: Buffer.from("MANY") };
   if (p === "/echo") return { status: "200 OK", headers: ["X-Kc: echo"], body: req.body };
   return text("OK");

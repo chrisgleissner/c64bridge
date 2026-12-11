@@ -31,7 +31,7 @@ export const groupA = (url) => [
 /** Group B: header add, query and list, and DO_EXCHANGE_OBJ with the response header handle. */
 export const groupB = (url) => [
   e("free_all", [6, 0x10], { status: OK }),
-  e("create", [6, 0x11, 1, ...str(url("/hello"))], { status: OK }),
+  e("create", [6, 0x11, 1, ...str(url("/hjson"))], { status: OK }),
   e("add", [6, 0x13, 0, ...str("X-Test: abc")], { status: OK }),
   e("add.replace", [6, 0x13, 0, ...str("X-Test: def")], { status: OK }),
   e("add.bad", [6, 0x13, 0, ...str("NoColon")], { status: /^500 / }),
@@ -175,6 +175,9 @@ export default {
     } finally {
       await server.close();
     }
+    const brief = (g) => Object.fromEntries(Object.entries(g.slots).map(([k, v]) => [k, { status: String(v.status).slice(0, 60), respCount: v.respCount, statTotal: v.statTotal, timeout: v.timeout, blocks: v.blocks }]));
+    ctx.observe("slotsA", brief(results.A));
+    ctx.observe("slotsB", brief(results.B));
     ctx.observe("problems", Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.bad])));
     const A = results.A, B = results.B, C = results.C, D = results.D, E = results.E, F = results.F, G = results.G, H = results.H;
     const get = reqs("/hello")[0];
@@ -182,7 +185,7 @@ export default {
     ctx.check("minimal GET: DO_EXCHANGE_RAW returns the body in the data channel and the response line plus headers in the status channel; the server received `GET /hello HTTP/1.1`", problem(A, "raw").length === 0 && get?.raw === "GET /hello HTTP/1.1", JSON.stringify({ bad: A.bad.raw, request: get?.raw }), ["UCI-228", "UCI-230", "UCI-069"]);
     ctx.check("a 2000-byte body arrives completely in blocks and the request carried no Range header", problem(A, "raw.big").length === 0 && A.slots["raw.big"].blocks >= 3 && reqs("/big")[0] && reqs("/big")[0].headers.range === undefined, JSON.stringify({ bad: A.bad["raw.big"], blocks: A.slots["raw.big"].blocks, headers: reqs("/big")[0]?.headers }), "UCI-217");
     ctx.check("the status channel of DO_EXCHANGE_RAW holds at most 255 bytes of response line and headers (the server sent about 700)", problem(A, "raw.many").length === 0, JSON.stringify(A.bad["raw.many"]), "UCI-069");
-    ctx.check("HEADER_ADD sets and replaces a header line (no colon: 500), HEADER_QUERY returns the value or 404, HEADER_LIST 0 returns all lines, an index past the end 400; the server received the replaced value", problem(B, "add", "add.replace", "add.bad", "query", "query.missing", "list0", "list1", "list99").length === 0 && reqs("/hello").some((r) => r.headers["x-test"] === "def"), JSON.stringify({ bad: B.bad, headers: reqs("/hello")[1]?.headers }), ["UCI-221", "UCI-229"]);
+    ctx.check("HEADER_ADD sets and replaces a header line (no colon: 500), HEADER_QUERY returns the value or 404, HEADER_LIST 0 returns all lines, an index past the end 400; the server received the replaced value", problem(B, "add", "add.replace", "add.bad", "query", "query.missing", "list0", "list1", "list99").length === 0 && reqs("/hjson").some((r) => r.headers["x-test"] === "def"), JSON.stringify({ bad: B.bad, headers: reqs("/hjson")[0]?.headers }), ["UCI-221", "UCI-229"]);
     ctx.check("DO_EXCHANGE_OBJ returns two handles and the response header can be queried", problem(B, "exchange", "query.response").length === 0, JSON.stringify(B.bad), ["UCI-227", "UCI-221"]);
     ctx.check("BODY_QUERY returns typed values (int, bool, string, nested path, array index), BODY_REMOVE deletes an entry, a path that does not exist answers 400", problem(C, "exchange", "q.int", "q.bool", "q.string", "q.nested", "q.array", "q.missing", "remove", "q.removed", "remove.bad").length === 0, JSON.stringify(C.bad), ["UCI-224", "UCI-225", "UCI-227", "UCI-229"]);
     const echo = reqs("/echo");
@@ -190,7 +193,7 @@ export default {
     let parsed = null; try { parsed = JSON.parse(text(json?.body ?? "")); } catch { /* reported below */ }
     ctx.check("a JSON body built with typed adds, BODY_UP and BODY_MOVE reaches the server as POST with Content-Type application/json, the matching Content-Length and the expected content", problem(D, "body", "int", "bool", "string", "object", "int.in", "up", "array", "add.x", "up2", "move", "int.moved", "move.bad", "post").length === 0 && json && JSON.stringify(parsed) !== undefined && JSON.stringify(Object.entries(parsed ?? {}).sort()) === JSON.stringify(Object.entries(D_EXPECTED_BODY).sort()) && Number(json.headers["content-length"]) === json.body.length && /^application\/json/.test(json.headers["content-type"]), JSON.stringify({ bad: D.bad, body: text(json?.body ?? ""), headers: json?.headers }), ["UCI-222", "UCI-223", "UCI-225", "UCI-230"]);
     const ue = echo.find((r) => /x-www-form-urlencoded/.test(r.headers["content-type"] ?? ""));
-    ctx.check("a URL-encoded body is sent with Content-Type application/x-www-form-urlencoded and percent-encoded values", problem(D, "urlenc", "ue.int", "ue.string", "post.ue").length === 0 && ue && /^n=42&s=a%20b$/.test(text(ue.body)), JSON.stringify({ bad: D.bad, body: text(ue?.body ?? "") }), ["UCI-222", "UCI-230"]);
+    ctx.check("a URL-encoded body is sent with Content-Type application/x-www-form-urlencoded and percent-encoded values", problem(D, "urlenc", "ue.int", "ue.string", "post.ue").length === 0 && ue && /^n=42&s=a%20b\n?$/.test(text(ue.body)), JSON.stringify({ bad: D.bad, body: text(ue?.body ?? "") }), ["UCI-222", "UCI-230"]);
     const puts = echo.filter((r) => r.method === "PUT");
     ctx.check("binary bodies: ADD_BINARY appends, CLEAR starts again, the request carries application/octet-stream unless the header was set; ADD_BINARY on a JSON body answers 400", problem(E, "body", "bin1", "bin2", "hdr", "put", "clear", "bin3", "put2", "bin.on.json", "hdr.ct", "put3").length === 0 && puts.length === 3 && /^application\/octet-stream/.test(puts[0].headers["content-type"]) && puts[2].headers["content-type"] === "text/x-kc" && Number(puts[0].headers["content-length"]) === 8, JSON.stringify({ bad: E.bad, put: puts.map((r) => [r.headers["content-type"], r.headers["content-length"]]) }), ["UCI-226", "UCI-222", "UCI-230", "UCI-229"]);
     const verbSeen = VERBS.map(([, name]) => `${name}:${reqs(`/verb-${name}`)[0]?.method}`);

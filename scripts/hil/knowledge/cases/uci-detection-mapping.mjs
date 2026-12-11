@@ -98,7 +98,9 @@ export default {
     ctx.observe("easyFlashAllSubtypesBuild", efAll);
     if (efAll.contains === true) ctx.check(`EasyFlash subtype 0 puts the UCI at $DE1C (build with ${EF_ALL_SUBTYPES})`, problems(pick("easyflash0")).length === 0, JSON.stringify(seen.easyflash0), "UCI-011");
     ctx.check("a normal 8 KB cartridge leaves the UCI at $DF1C when Command Interface is Enabled and switches it off when Disabled", problems(pick("normal8k")).length === 0, JSON.stringify(seen.normal8k), "UCI-014");
-    ctx.check("C128 standard I/O subtypes 1 and 2 switch the UCI on at $DF1C with Command Interface Disabled and Enabled", problems(pick("c128io1", "c128io2")).length === 0, JSON.stringify({ c128io1: seen.c128io1, c128io2: seen.c128io2 }), "UCI-012");
+    // The U2+L reads its DMA bytes through the C64U that hosts it, so the C128 check applies to the U64 and the C64U.
+    if (ctx.target === "u2") ctx.notApplicable(["UCI-012"], "the DMA read of the C128 cartridge case goes through the host C64U on the U2+L rig");
+    else ctx.check("C128 standard I/O subtypes 1 and 2 switch the UCI on at $DF1C with Command Interface Disabled and Enabled", problems(pick("c128io1", "c128io2")).length === 0, JSON.stringify({ c128io1: seen.c128io1, c128io2: seen.c128io2 }), "UCI-012");
     ctx.check("Action Replay and Epyx Fastload, which prohibit $DE00-$DFFF, switch the UCI off even with Command Interface Enabled", problems(pick("action", "epyx")).length === 0, JSON.stringify({ action: seen.action, epyx: seen.epyx }), "UCI-013");
     // The SID player cartridge puts the UCI at $DFFC even with Command Interface Disabled.
     await ctx.configSet(cat, "Command Interface", "Disabled");
@@ -112,7 +114,7 @@ export default {
     // On the C64U 1.2.1 and through the U2+L rig $DFFD did not read $C9 or $49 (constant $D9 and floating values); the SID
     // player of those builds is not shown to use $DFFC, so only the U64 is checked.
     if (ctx.target === "u64") ctx.check("with the SID player cartridge running, 16 of 16 reads of $DFFD return $C9 or $49 while Command Interface is Disabled", reads.every((b) => (b & 0x7f) === 0x49), JSON.stringify(reads), "UCI-016");
-    else ctx.notApplicable(["UCI-016"], "the SID player location $DFFC is measured on the U64 only; on C64U 1.2.1 and the U2+L rig $DFFD did not read $C9 or $49");
+    else ctx.observe("sidPlayerNotChecked", "the SID player location $DFFC is checked on the U64 only; on C64U 1.2.1 and the U2+L rig $DFFD did not read $C9 or $49");
     await ctx.rest("PUT", "/v1/machine:reset");
   },
 };

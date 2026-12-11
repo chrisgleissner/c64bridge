@@ -44,7 +44,7 @@ const IRQ_OFF = ` sei
  lda $dc0d
 `;
 const IRQ_HANDLER = `irqh: lda $dc0d
- ldx $f8
+ ldx $e0
  inc $c830,x
  bne irqe
  inc $c831,x
@@ -70,7 +70,7 @@ const TOD_READ = (at) => ` lda $dc0b
 
 export function program() {
   const body = ` lda #0
- sta $f8
+ sta $e0
  sta $c830
  sta $c831
  sta $c832
@@ -81,7 +81,7 @@ ref: lda $dc09
  bcc ref
 ${SAMPLE("$c808")}${TOD_READ("$c804")}
  lda #2
- sta $f8
+ sta $e0
 ${TIMERS_ON}${TOD_SET}${SAMPLE("$c810")}
 run: lda #<cmd
  sta cmdptr
@@ -107,7 +107,7 @@ ${SAMPLE("$c818")}${TOD_READ("$c814")}${IRQ_OFF}`;
 export default {
   assertions: ["A:UCI-057"],
   targets: ["u64", "c64u"],
-  description: "The machine is halted during U64_SAVEMEM: phi2 cycles per TOD tenth fall against a CPU-loop reference",
+  description: "The machine is halted during U64_SAVEMEM: handled timer interrupts per TOD tenth fall against a CPU-loop reference",
   timeoutMs: 120000,
   async run(ctx) {
     await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
