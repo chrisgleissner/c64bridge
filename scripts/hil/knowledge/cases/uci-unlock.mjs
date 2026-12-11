@@ -27,12 +27,20 @@ ${tag}n: dey
  bne ${tag}`;
 
 /** Variants that cannot unlock first, then the sequence, then the two with an access between the keys. */
-export const ORDER = ["firstKeyOnly", "secondKeyOnly", "reversed", "sequence", "readBetween", "writeBetween"];
+export const ORDER = ["firstKeyOnly", "secondKeyOnly", "reversed", "sequence", "sequence+cia", "sequence+reads", "readBetween", "writeBetween"];
 
-export const program = (name) => `${BASIC_STUB}
+/** Optional code before the pre-count: CIA 2 interrupts off and timer A started (as uci-off-detection does), or 4,096 reads of $DF1D. */
+export const PREAMBLES = {
+  none: "",
+  cia: " lda #$7f\n sta $dd0d\n lda #0\n sta $dd0e\n lda #$ff\n sta $dd04\n sta $dd05\n lda #$11\n sta $dd0e",
+  reads: " ldx #16\nrdo: ldy #0\nrdi: lda $df1d\n dey\n bne rdi\n dex\n bne rdo",
+};
+export const program = (label) => { const [name, preamble = "none"] = label.split("+"); return build(name, preamble); };
+const build = (name, preamble) => `${BASIC_STUB}
 start: sei
  lda #0
  sta $cfff
+${PREAMBLES[preamble]}
 ${delay(255, "ws")}
 ${count(0xc000, "pre")}
 ${VARIANTS[name].join("\n")}

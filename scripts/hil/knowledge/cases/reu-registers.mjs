@@ -62,11 +62,17 @@ export function judge(mem, target) {
 /**
  * Judge the $DF18-$DF1F window run: each of the eight addresses is read 32 times. An address the REU drives answers with the
  * REU register value, which is $FF for every address outside $DF00-$DF0A (the idle registers), so all 32 reads of it are $FF.
- * The REU does not drive an address when at least one of its 32 reads is not $FF. mem[0..7] hold the $FF counts per address.
+ * The REU does not drive an address when at least one of its 32 reads is not $FF. As a control the unused $DE40-$DE47 are read
+ * the same way: when all of those reads are $FF too, the bus floats high on this device, $FF says nothing about the REU, and
+ * the run is inconclusive. mem[0..7] hold the $FF counts per window address, mem[8..15] those of the control addresses.
  */
 export function judgeUciWindow(mem) {
-  const ff = [...mem.subarray(0, 8)], first = [...mem.subarray(0x10, 0x18)];
-  return { observed: { ffReadsPerAddress: ff, firstReads: first }, ok: ff.every((n) => n < 32), detail: `$FF reads of 32 per address $DF18-$DF1F: ${ff.join(" ")}; first reads ${Buffer.from(first).toString("hex")}` };
+  const ff = [...mem.subarray(0, 8)], control = [...mem.subarray(8, 16)], first = [...mem.subarray(0x10, 0x18)];
+  const inconclusive = control.every((n) => n === 32);
+  return {
+    observed: { ffReadsPerAddress: ff, controlFfReads: control, firstReads: first }, inconclusive, ok: !inconclusive && ff.every((n) => n < 32),
+    detail: `$FF reads of 32 per address $DF18-$DF1F: ${ff.join(" ")}; control $DE40-$DE47: ${control.join(" ")}; first reads ${Buffer.from(first).toString("hex")}`,
+  };
 }
 
 const ULT_ONLY = ["REU-043", "REU-056"];
@@ -104,7 +110,8 @@ export default {
       const w = await go(uciWindowProgram(), 0xc000, 0x20);
       const r = judgeUciWindow(w);
       ctx.observe("uciWindow", r.observed);
-      ctx.check("at each of $DF18-$DF1F at least one of 32 reads is not $FF with the Command Interface off (an address the REU drives returns $FF in all 32)", r.ok, r.detail, "REU-057");
+      if (r.inconclusive) ctx.notApplicable("REU-057", `the unused $DE40-$DE47 read $FF in all 32 reads too: the bus floats high on this device, so $FF does not tell a driven register from an open bus (${r.detail})`);
+      else ctx.check("at each of $DF18-$DF1F at least one of 32 reads is not $FF with the Command Interface off (an address the REU drives returns $FF in all 32)", r.ok, r.detail, "REU-057");
     }
   },
 };

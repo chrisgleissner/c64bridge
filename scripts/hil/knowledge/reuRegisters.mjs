@@ -203,6 +203,14 @@ export function uciWindowProgram() {
  sta $c005
  sta $c006
  sta $c007
+ sta $c008
+ sta $c009
+ sta $c00a
+ sta $c00b
+ sta $c00c
+ sta $c00d
+ sta $c00e
+ sta $c00f
  lda $d011
  and #$ef
  sta $d011
@@ -215,6 +223,11 @@ n${i}: cpy #32
  bne s${i}
  sta $c0${hex(0x10 + i)}
 s${i}: `).join("\n")}
+${Array.from({ length: 8 }, (_, i) => ` lda $${hex(0xde40 + i, 4)}
+ cmp #$ff
+ bne m${i}
+ inc $c0${hex(8 + i)}
+m${i}: `).join("\n")}
  dey
  beq out
  jmp loop

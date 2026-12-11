@@ -82,12 +82,17 @@ test("reu-registers: each wrong register behaviour fails the check of its ID", o
   assert.ok(failed(mutate((m, put) => put(S.df06, [0x00, 0x03, 0xff]))).includes("REU-094"), "$DF06 bits 7-3 not 1");
 });
 
-test("reu-registers: the $DF18-$DF1F window fails when any one address answers $FF in all 32 reads", opts, () => {
-  assert.equal(judgeUciWindow(Buffer.alloc(0x20)).ok, true);
-  const noise = Buffer.alloc(0x20); noise.set([31, 1, 0, 5, 0, 0, 2, 9]);
-  assert.equal(judgeUciWindow(noise).ok, true, "up to 31 $FF reads of an address is open-bus noise");
-  const driven = Buffer.alloc(0x20); driven[5] = 32;
-  assert.equal(judgeUciWindow(driven).ok, false);
+test("reu-registers: the $DF18-$DF1F window fails when one address answers $FF in all 32 reads, and is inconclusive on a floating-high bus", opts, () => {
+  const mem = (ff, control) => { const m = Buffer.alloc(0x20); m.set(ff, 0); m.set(control, 8); return m; };
+  const noise = Array(8).fill(0);
+  assert.equal(judgeUciWindow(mem(noise, noise)).ok, true);
+  assert.equal(judgeUciWindow(mem([31, 1, 0, 5, 0, 0, 2, 9], noise)).ok, true, "up to 31 $FF reads of an address is open-bus noise");
+  const driven = judgeUciWindow(mem([0, 0, 0, 0, 0, 32, 0, 0], noise));
+  assert.equal(driven.ok, false);
+  assert.equal(driven.inconclusive, false);
+  const floating = judgeUciWindow(mem(Array(8).fill(32), Array(8).fill(32)));
+  assert.equal(floating.inconclusive, true);
+  assert.equal(floating.ok, false);
 });
 
 test("reu-registers: the programs assemble and fit below $9000", opts, async () => {
@@ -226,6 +231,7 @@ test("viceArgsFor: the options of the selected cases, an error when two cases as
 
 // ---- uci-softiec-chkin, uci-unlock ----------------------------------------------------------------------------------------
 import chkinCase, { SIZES, blocksFor, fileData } from "../scripts/hil/knowledge/cases/uci-softiec-chkin.mjs";
+import { ORDER as unlockOrder } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
 import unlockCase, { VARIANTS, program as unlockProgram, stillOff, unlocked } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
 
 test("uci-softiec-chkin: blocks per read are 1 for up to 32 bytes, then one per 256 bytes", opts, () => {
@@ -235,7 +241,7 @@ test("uci-softiec-chkin: blocks per read are 1 for up to 32 bytes, then one per 
 });
 
 test("uci-unlock: every variant assembles; the verdict helpers separate an unlocked from a locked interface", opts, async () => {
-  for (const name of Object.keys(VARIANTS)) assert.ok((await assemble(unlockProgram(name))).prg.length > 40, name);
+  for (const name of unlockOrder) assert.ok((await assemble(unlockProgram(name))).prg.length > 40, name);
   assert.equal(unlocked(0, 256), true);
   assert.equal(unlocked(0, 0), false);
   assert.equal(unlocked(200, 256), false, "the interface was already on before the sequence");
@@ -299,8 +305,7 @@ test("reu-carts: the key start writes the program without its load address, the 
   assert.deepEqual(w[3], [0xc6, [4]]);
 });
 
-import { ORDER as unlockOrder } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
 test("uci-unlock: every variant runs once, the sequence after the ones that cannot unlock", opts, () => {
-  assert.deepEqual([...unlockOrder].sort(), Object.keys(VARIANTS).sort());
+  assert.deepEqual([...new Set(unlockOrder.map((l) => l.split("+")[0]))].sort(), Object.keys(VARIANTS).sort());
   assert.ok(unlockOrder.indexOf("sequence") > unlockOrder.indexOf("secondKeyOnly"));
 });
