@@ -134,7 +134,7 @@ An unknown command type is answered with error `0x83`. <!-- A:MON-036 -->
 
 `0x51 Resource Get` with a name length of 0 sends two error responses with the same request ID: `0x80`, then `0x01`. <!-- A:MON-038 -->
 
-`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name sends `0x80` without returning, so VICE then reads the name from stale buffer contents; the further responses are undefined. Not verified by an experiment. <!-- A:MON-134 -->
+`0x51 Resource Get` with a name length of 1 or more and a body shorter than the name sends `0x80` without returning, so VICE reads the name from stale buffer contents: it then answers a second time, with the value of the name the previous command left in its buffer. <!-- A:MON-134 -->
 
 Errors by command (VICE 3.10 `monitor_binary.c`): <!-- A:MON-039 -->
 
@@ -437,7 +437,7 @@ rsp: 0x31 | REGISTER_INFO
 
 Wire layout as shown. <!-- A:MON-063 -->
 
-Flag pseudo-registers are not listed, and each value is truncated to 16 bits. <!-- A:MON-064 -->
+Flag pseudo-registers are not listed. <!-- A:MON-064 -->
 
 C64 Bridge mapping: <!-- A:MON-046 -->
 

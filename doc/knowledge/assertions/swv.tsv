@@ -29,7 +29,7 @@ SWV-032	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:275-295	2026-12-
 SWV-033	design	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:19-21 ; src:BRIDGE:src/c64Client.ts:677-720	2026-12-03	
 SWV-034	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:314-318	2026-12-03	
 SWV-035	design	bridge	src:BRIDGE:src/audio/record_and_analyze_audio.ts:40-76 ; src:BRIDGE:src/audio/record_and_analyze_audio.ts:140	2026-12-03	
-SWV-036	source	vice	src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-03	`wav` is a SOUND_RECORD_DEVICE in VICE 3.10, so it is selected with -soundrecdev/-soundrecarg; the CI renderer uses the same spelling
+SWV-036	physical	vice	ledger:2026-12-11T07:03:02.860Z ; hil:knowledge/vice-runtime ; src:VICE:src/sound.c:140 ; src:VICE:src/sound.c:803-807	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: the text was wrong. -sounddev wav records; -soundrecdev wav alone, behind the -sounddev dummy that the server adds, writes only the 44-byte header; with -sounddev dump added it records; no audio is recorded while warp mode is on (sound.c:1573; with SoundWarpMode 0 at sound.c:1390), also while -autostart loads
 SWV-037	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:113-128	2026-12-03	
 SWV-038	test	bridge	src:BRIDGE:src/tools/sidwavePlay.ts:24-40,140 ; src:BRIDGE:src/device.ts:2492-2510 ; test:test/sidwavePlay.test.mjs	2026-12-03	the warning is given unless VICE_ARGS, or the args of the vice profile when VICE_ARGS is unset, contain -sounddev; managed launch passes -sounddev dummy first (src/vice/process.ts:330) so a later -sounddev wins (not tested against a real VICE)
 SWV-040	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:63-64 ; src:BRIDGE:src/tools/sidwaveOperations.ts:85-86	2026-12-03	op names formats and inspect; the op-name existence is tested by test/knowledge/soundSkill.test.mjs
@@ -85,7 +85,7 @@ SWV-134	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observ
 SWV-135	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
 SWV-136	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
 SWV-137	physical	u64	legacy:2026-11-27	2026-11-27 u64 3.15a-reported/1.50	observed once on one Ultimate 64 Elite, PAL, no UltiSID filters or audio checked; raw data not kept
-SWV-139	unverified	c64u,u2		2026-12-03	Not verified list in the cookbook
+SWV-139	retired			2026-12-11	the list of what the Ultimate 64 verification did not cover (doc/sidwave-cookbook.md) is kept as an unmarked scope line naming NTSC, a physical SID, C64U and U2, sidwave play --target u64 and what SWV-036 and SWV-274 do not cover; not a measurable statement
 SWV-150	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:7 ; src:BRIDGE:package.json:30	2026-12-03	
 SWV-150b	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:44-46	2026-12-03	--model default 8580; --password sends X-Password, default from C64U_PASSWORD (line 119)
 SWV-151	design	bridge	src:BRIDGE:scripts/sidwave-hil.mjs:123-129	2026-12-03	
@@ -162,7 +162,7 @@ SWV-270	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:28-41	2026-12-03	tes
 SWV-271	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:172-200	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs; labels advertised by the device, 1541U speed_regs at u64_config.cc:328
 SWV-272	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:65-88 ; src:BRIDGE:src/tools/audio.ts:1098-1099	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs
 SWV-273	test	bridge	src:BRIDGE:src/sidwavePlaybackConfig.ts:258-282	2026-12-03	test/knowledge/soundSidwaveLaunch.test.mjs: resources set through a monitor double and restored
-SWV-274	source	vice	src:VICE:src/sid/sid-cmdline-options.c:290-312	2026-12-03	-sidextra sets SidStereo, -sid2address sets Sid2AddressStart; -sid3address through -sid8address at lines 296-312; the -sidextra help text says (0..3) but the resource accepts up to SOUND_SIDS_MAX - 1 (sid-resources.c:180)
+SWV-274	physical	vice	ledger:2026-12-11T07:03:02.860Z ; hil:knowledge/vice-runtime ; src:VICE:src/sid/sid-cmdline-options.c:290-312	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: -sidextra 7 sets SidStereo 7; -sid2address to -sid8address 0xd420 to 0xd4e0 set Sid2AddressStart to Sid8AddressStart; the -sidextra help text says (0..3) but 7 is accepted
 SWV-275	design	bridge	src:BRIDGE:src/tools/registry/sound.ts:45	2026-12-03	advice; the server limits only the size of a response (2 MiB for capture_samples), not tool arguments
 SWV-276	design	bridge	src:BRIDGE:src/sidwaveHost.ts:12-16	2026-12-03	the file: reader resolves host paths with resolveHostPath
 SWV-277	test	bridge	src:BRIDGE:src/tools/registry/sound.ts:71-90	2026-12-03	
