@@ -15,6 +15,20 @@ import { allowedValues, itemOf } from "../config-item.mjs";
 export const ACIA_VALUES = ["Off", "DE00/IRQ", "DE00/NMI", "DF00/IRQ", "DF00/NMI", "DF80/IRQ", "DF80/NMI"];
 
 /** Finds `item` in the category listings: the categories that hold it. */
+/** Failures of the sampler and ACIA mapping items (GDEV-098): both exist and the ACIA offers exactly the seven values. */
+export function opticalFailures(sampler, acia) {
+  const f = [];
+  if (!sampler) f.push("no item Map Ultimate Audio $DF20-DFFF");
+  if (!acia) f.push("no item ACIA (6551) Mapping");
+  else if (JSON.stringify((acia.values ?? []).map((v) => v.trim())) !== JSON.stringify(ACIA_VALUES)) f.push(`ACIA values ${JSON.stringify(acia.values)}`);
+  return f;
+}
+
+/** Failures of the joystick port read (GDEV-611): bits 5-7 read 0 and the five lines read 1 when none is pressed. */
+export function joystickFailures(dc00) {
+  return (dc00 & 0xe0) === 0 && (dc00 & 0x1f) === 0x1f ? [] : [`$DC00 = $${dc00?.toString(16)}`];
+}
+
 export function holders(all, item) {
   return Object.keys(all).filter((c) => item in all[c]);
 }
@@ -55,7 +69,7 @@ export default {
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
       const r = await ctx.readmem(0xc000, 2);
       ctx.observe("dc00", r[0]);
-      ctx.check("$DC00 bits 5-7 read 0 with the joyport simulation device attached, and a pressed line shows in bits 0-4", (r[0] & 0xe0) === 0 && (r[0] & 0x1f) === 0x1f, `$DC00 = $${r[0].toString(16)}`, "GDEV-611");
+      ctx.check("$DC00 bits 5-7 read 0 with the joyport simulation device attached, and a pressed line shows in bits 0-4", joystickFailures(r[0]).length === 0, joystickFailures(r[0]).join("; "), "GDEV-611");
       ctx.notApplicable(["GDEV-098", "GDEV-135", "GDEV-545", "GDEV-546", "GDEV-547", "GDEV-548", "GDEV-550"], "configuration items of an Ultimate");
       return;
     }
@@ -88,10 +102,7 @@ export default {
     const sampler = await detail("Map Ultimate Audio $DF20-DFFF");
     const acia = await detail("ACIA (6551) Mapping");
     ctx.observe("optional", { sampler: sampler?.values, acia: acia?.values });
-    const af = [];
-    if (!sampler) af.push("no item Map Ultimate Audio $DF20-DFFF");
-    if (!acia) af.push("no item ACIA (6551) Mapping");
-    else if (JSON.stringify(acia.values.map((v) => v.trim())) !== JSON.stringify(ACIA_VALUES)) af.push(`ACIA values ${JSON.stringify(acia.values)}`);
+    const af = opticalFailures(sampler, acia);
     ctx.check("the sampler mapping item and the ACIA mapping item with address and IRQ / NMI choices exist", af.length === 0, af.join("; "), "GDEV-098");
     const sidItems = ["SID Socket 1 Address", "SID Socket 2 Address", "UltiSID Range Split"].filter((i) => !holders(all, i).length);
     if (!("SID Sockets Configuration" in all)) sidItems.unshift("category SID Sockets Configuration");

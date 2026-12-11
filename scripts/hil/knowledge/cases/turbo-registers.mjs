@@ -276,7 +276,7 @@ const U64_SETTINGS = "U64 Specific Settings";
 const DETECT = "SuperCPU Detect (D0BC)";
 
 export default {
-  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186", "A:UPIC-012", "A:UPIC-013", "A:UPIC-019", "A:UPIC-052", "A:ULT-022", "A:ULT-033", "A:ULT-035", "A:GDEV-087", "A:GDEV-544"],
+  assertions: ["A:ULT-047", "A:ULT-028", "A:ULT-029", "A:ULT-030", "A:ULT-031", "A:ULT-048", "A:ULT-049", "A:ULT-056", "A:ULT-179", "A:ULT-186", "A:UPIC-012", "A:UPIC-013", "A:UPIC-019", "A:UPIC-052", "A:ULT-022", "A:ULT-200", "A:ULT-035", "A:GDEV-087", "A:GDEV-544"],
   targets: ["u64", "c64u", "vice"],
   needs: ["config:U64 Specific Settings"],
   description: "Turbo registers $D030/$D031/$D07A/$D07B/$D0BC per Turbo Control mode, and the CPU speed after each register write, timed with CIA 2",
@@ -353,7 +353,7 @@ export default {
       ctx.expect("vice", "$D030/$D031 read $FF; speed 1x (hardware.md VICE table)");
       ctx.check("vice $D030/$D031", r.afterReset.d030 === "$FF" && r.afterReset.d031 === "$FF", JSON.stringify(r.afterReset));
       ctx.check("vice speed", Object.values(r.steps).every((s) => near(s.ratio, 1)), JSON.stringify(r.steps));
-      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186", "UPIC-012", "UPIC-013", "UPIC-019", "UPIC-052", "ULT-022", "ULT-033", "ULT-035", "GDEV-087", "GDEV-544"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
+      ctx.notApplicable(["ULT-047", "ULT-028", "ULT-029", "ULT-030", "ULT-031", "ULT-048", "ULT-049", "ULT-056", "ULT-179", "ULT-186", "UPIC-012", "UPIC-013", "UPIC-019", "UPIC-052", "ULT-022", "ULT-200", "ULT-035", "GDEV-087", "GDEV-544"], "Ultimate turbo modes; VICE has none (the VICE reads above name no ID)");
       return;
     }
     const [off, manual, regs, enableBit] = MODES[ctx.target];
@@ -362,9 +362,9 @@ export default {
     ctx.check("Off reads $FF", results[off].afterReset.d030 === "$FF" && results[off].afterReset.d031 === "$FF", JSON.stringify(results[off].afterReset), "ULT-028");
     ctx.check("Off speed 1 MHz", Object.values(results[off].steps).every((s) => near(s.ratio, 1)), JSON.stringify(results[off].steps), ["ULT-028", "ULT-186"]);
     ctx.expect("Manual", `CPU Speed (${MANUAL_SPEED.trim()} MHz) applies; $D031 reads $FF; $D07A/$D07B no effect`);
-    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, ["ULT-029", "ULT-033"]);
+    ctx.check("Manual $D031 $FF", results[manual].afterReset.d031 === "$FF", results[manual].afterReset.d031, ["ULT-029", "ULT-200"]);
     // Every step of the Manual run includes the writes to $D031, $D07A and $D07B: none changes the speed.
-    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-033", "ULT-049", "ULT-186"]);
+    ctx.check("Manual speed, register writes without effect", Object.values(results[manual].steps).every((s) => near(s.ratio, 8)), JSON.stringify(results[manual].steps), ["ULT-029", "ULT-200", "ULT-049", "ULT-186"]);
     ctx.expect(regs, `after reset $D031 $00 and 1 MHz; $0F/$8F top speed ${top} MHz; $00 1 MHz; $D07B -> CPU Speed; $D07A -> 1 MHz, $D031 $00`);
     const r = results[regs].steps;
     ctx.check(`${regs} after reset`, results[regs].afterReset.d031 === "$00" && near(r.initial.ratio, 1), `${results[regs].afterReset.d031}, ${r.initial.mhz} MHz`, "ULT-030");

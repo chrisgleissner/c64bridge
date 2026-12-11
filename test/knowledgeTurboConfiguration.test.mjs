@@ -65,7 +65,8 @@ test("effectProgram assembles and stores the three timings at $C300", async () =
 
 test("retainedFailures: a value that survives either reset fails", async () => {
   const { retainedFailures } = await import("../scripts/hil/knowledge/cases/turbo-configuration.mjs");
-  assert.deepEqual(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0 }), []);
-  assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0, afterManualReset: 0x0f }).length, 1);
-  assert.equal(retainedFailures({ written: 0x0f, afterRegsReset: 0x0f, afterManualReset: 0x0f }).length, 2);
+  assert.deepEqual(retainedFailures({ written: 0x0f, afterSwitchOnly: 0x0f, afterRegsReset: 0, afterManualReset: 0 }), []);
+  assert.equal(retainedFailures({ written: 0x0f, afterSwitchOnly: 0x0f, afterRegsReset: 0, afterManualReset: 0x0f }).length, 1);
+  assert.equal(retainedFailures({ written: 0x0f, afterSwitchOnly: 0x0f, afterRegsReset: 0x0f, afterManualReset: 0x0f }).length, 2);
 });
+test("retainedFailures: a switch without a reset that clears the value fails", async () => { const { retainedFailures } = await import("../scripts/hil/knowledge/cases/turbo-configuration.mjs"); assert.equal(retainedFailures({ written: 0x0f, afterSwitchOnly: 0, afterRegsReset: 0, afterManualReset: 0 }).length, 1); });

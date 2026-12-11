@@ -26,8 +26,8 @@ export const modelLabels = (target) => (target === "c64u"
 
 /** IDs that each variant verifies. */
 export const VARIANT_IDS = {
-  pair: ["ULT-036", "ULT-022"], spaced: ["ULT-037"], tabs: ["ULT-037"], mhz: ["ULT-037", "ULT-039"], outside: ["ULT-038", "ULT-039"],
-  otherLabel: ["ULT-038", "ULT-039"], unknownItem: ["ULT-042"], unknownStore: ["ULT-042"], noStore: ["ULT-042"], longLog: ["ULT-039"],
+  pair: ["ULT-036", "ULT-022"], spaced: ["ULT-037"], tabs: ["ULT-037"], mhz: ["ULT-037", "ULT-201"], outside: ["ULT-038", "ULT-201"],
+  otherLabel: ["ULT-038", "ULT-201"], unknownItem: ["ULT-042"], unknownStore: ["ULT-042"], noStore: ["ULT-042"], longLog: ["ULT-201"],
 };
 
 /**
@@ -106,9 +106,10 @@ ${write ? " lda #$0f\n sta $d031\n" : ""} lda $d031
 hang: jmp hang
 `;
 
-/** Failures of ULT-033 (value cleared by a reset in Manual mode): `got` holds $D031 as read after each sequence. */
-export function retainedFailures({ written, afterRegsReset, afterManualReset }) {
+/** Failures of ULT-200 (value cleared by a reset in Manual mode): `got` holds $D031 as read after each sequence. */
+export function retainedFailures({ written, afterSwitchOnly, afterRegsReset, afterManualReset }) {
   const f = [];
+  if (afterSwitchOnly !== 0x0f) f.push(`after switching to Manual and back without a reset $D031 reads $${afterSwitchOnly?.toString(16)}, expected $0F (the switch alone does not clear it, so the reset is the cause)`);
   if (written !== 0x0f) f.push(`$D031 reads $${written?.toString(16)} after writing $0F in the registers mode`);
   if (afterRegsReset !== 0x00) f.push(`after a reset in the registers mode $D031 reads $${afterRegsReset?.toString(16)}, expected $00`);
   if (afterManualReset !== 0x00) f.push(`after a reset in Manual mode and the switch back $D031 reads $${afterManualReset?.toString(16)}, expected $00 (cleared)`);
@@ -146,7 +147,7 @@ wt: lda $dd06
 }
 
 export default {
-  assertions: ["A:ULT-021", "A:ULT-022", "A:ULT-025", "A:ULT-026", "A:ULT-033", "A:ULT-036", "A:ULT-037", "A:ULT-038", "A:ULT-039", "A:ULT-040", "A:ULT-042", "A:ULT-043", "A:ULT-045"],
+  assertions: ["A:ULT-021", "A:ULT-022", "A:ULT-025", "A:ULT-026", "A:ULT-200", "A:ULT-036", "A:ULT-037", "A:ULT-038", "A:ULT-201", "A:ULT-040", "A:ULT-042", "A:ULT-043", "A:ULT-045"],
   targets: ["u64", "c64u", "u2"],
   description: "Turbo items and defaults over REST, REST value matching and store names, and LOAD_CONFIG and sidecar .cfg files with valid, spaced, invalid, unknown and misplaced lines",
   timeoutMs: 420000,
@@ -171,7 +172,12 @@ export default {
     const host = HOSTS[ctx.target];
     const m = modelLabels(ctx.target);
     // First-seen values of the four items are registered before anything changes them, so the runner restores the originals.
-    for (const k of Object.keys(BASELINE)) await ctx.configSet(STORE, k, await ctx.configGet(STORE, k));
+    // The value is read and checked first: a failed read must not register undefined as the original.
+    for (const k of Object.keys(BASELINE)) {
+      const original = await ctx.configGet(STORE, k);
+      if (typeof original !== "string" || original === "") throw new Error(`cannot read the original value of ${k}: ${JSON.stringify(original)}`);
+      await ctx.configSet(STORE, k, original);
+    }
     const items = async () => Object.fromEntries(await Promise.all(Object.keys(BASELINE).map(async (k) => [k, await ctx.configGet(STORE, k)])));
     const baseline = async () => { for (const [k, v] of Object.entries(BASELINE)) await ctx.configSet(STORE, k, v); };
 
@@ -247,7 +253,7 @@ export default {
       results.sidecar = sidecar;
       ctx.check("sidecar .cfg of run_prg file=: the invalid CPU Speed line is skipped, the valid lines are applied", started.status < 300 && sidecar.items["CPU Speed"] === " 1" && sidecar.items["Turbo Control"] === "Manual" && sidecar.items["Badline Timing"] === "Disabled", JSON.stringify(sidecar), ["ULT-038", "ULT-040"]);
 
-      // ULT-039: the invalid load stores the valid lines in RAM only; a following valid load of another store applies them.
+      // ULT-201: the invalid load stores the valid lines in RAM only; a following valid load of another store applies them.
       put1(`bad${RUN}.cfg`, section(["Turbo Control=Manual", "CPU Speed=8", "Badline Timing=Bogus"]));
       put1(`good${RUN}.cfg`, section(["Vol Drive 1=-6 dB"], "Audio Mixer"));
       await baseline();
@@ -262,10 +268,10 @@ export default {
       results.effect = effect;
       effect.items = { afterInvalid: await ctx.configGet(STORE, "CPU Speed") };
       const ef = effectFailures({ ratios, items: effect.items }, 2, { item: " 8", ratio: 8 });
-      ctx.check("LOAD_CONFIG with an invalid line: CPU Speed is stored (REST) but the speed stays; the next successful LOAD_CONFIG applies it", ef.length === 0 && slots[0].status === ERRORS && slots[1].status === OK, `${ef.join("; ")} ${JSON.stringify(effect)}`, ["ULT-039"]);
+      ctx.check("LOAD_CONFIG with an invalid line: CPU Speed is stored (REST) but the speed stays; the next successful LOAD_CONFIG applies it", ef.length === 0 && slots[0].status === ERRORS && slots[1].status === OK, `${ef.join("; ")} ${JSON.stringify(effect)}`, ["ULT-201"]);
 
-      // ULT-033: a $D031 value written in the registers mode over a reset in Manual mode. Control: a reset in the registers mode.
-      const readBack = async (resetMode) => {
+      // ULT-200: a $D031 value written in the registers mode over a reset in Manual mode. Controls: a reset in the registers mode, and the switch to Manual and back without a reset.
+      const readBack = async (resetMode, withReset = true) => {
         await ctx.configSet(STORE, "Turbo Control", m.regs);
         await ctx.configSet(STORE, "CPU Speed", " 1");
         await ctx.writemem(0xc1ff, [0]);
@@ -273,8 +279,10 @@ export default {
         await ctx.waitByte(0xc1ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 30000 });
         const written = (await ctx.readmem(0xc100, 1))[0];
         await ctx.configSet(STORE, "Turbo Control", resetMode);
-        await ctx.reset();
-        await ctx.sleep(3500);
+        if (withReset) {
+          await ctx.reset();
+          await ctx.sleep(3500);
+        }
         await ctx.configSet(STORE, "Turbo Control", m.regs);
         const prg = Buffer.from((await ctx.assemble(d031Program(false))).prg);
         await ctx.writemem(0xc1ff, [0]);
@@ -284,14 +292,16 @@ export default {
         await ctx.waitByte(0xc1ff, (b) => b === 0xa5, { firstDelayMs: 1000, timeoutMs: 30000 });
         return { written, read: (await ctx.readmem(0xc100, 2))[0] };
       };
-      const viaRegs = await readBack(m.regs), viaManual = await readBack("Manual");
-      const retained = { written: viaManual.written, afterRegsReset: viaRegs.read, afterManualReset: viaManual.read };
+      const viaSwitch = await readBack("Manual", false), viaRegs = await readBack(m.regs), viaManual = await readBack("Manual");
+      const retained = { written: viaManual.written, afterSwitchOnly: viaSwitch.read, afterRegsReset: viaRegs.read, afterManualReset: viaManual.read };
       results.retained = retained;
       const rf = retainedFailures(retained);
-      ctx.check("a reset clears a $D031 value written in the registers mode, also when the reset runs in Manual mode (the value does not reappear after switching back)", rf.length === 0, `${rf.join("; ")} ${JSON.stringify(retained)}`, "ULT-033");
+      ctx.check("a reset clears a $D031 value written in the registers mode, also when the reset runs in Manual mode; the switch to Manual and back without a reset keeps it", rf.length === 0, `${rf.join("; ")} ${JSON.stringify(retained)}`, "ULT-200");
       ctx.check("a program's LOAD_CONFIG changed the turbo items (the host or UCI LOAD_CONFIG write them)", results.pair.items["Turbo Control"] === "Manual" && results.pair.items["CPU Speed"] === " 4", JSON.stringify(results.pair), "ULT-022");
     } finally {
-      await ctx.reset().catch(() => {});
+      let resetError = "";
+      try { await ctx.reset(); } catch (e) { resetError = String(e?.message ?? e); }
+      ctx.check("final reset after the case", resetError === "", resetError);
       const left = removeScratch(host, "/Temp", files, leftover || []);
       ctx.check("cleanup /Temp scratch folder", left.length === 0, `left: ${left.join(", ")}`);
     }

@@ -10,6 +10,22 @@ finish   lda #$a5
 hang     jmp hang
 `;
 const withFinish = (src) => src.replace("start    sei\n", "start    sei\n         lda #0\n         sta $cfff\n") + FINISH;
+// A bad line stalls the CPU for up to 43 cycles; one that lands on a raster poll moves a sync point of the frame program by that much, which is
+// 43 / 50 = 0.86 cycles per frame over 50 frames (seen once on the C64U, 19,656.86 for NTSC-50/L). With the screen off (DEN = 0) there is no bad line.
+const SCREEN_OFF = `         lda $d011
+         and #$ef
+         sta $d011
+         ldx #2
+vsw1     lda $d012
+         cmp #$80
+         bne vsw1
+vsw2     lda $d012
+         cmp #$80
+         beq vsw2
+         dex
+         bne vsw1
+`;
+export const screenOffProgram = (src) => src.replace(/( {9}sei {20}; no KERNAL IRQ[^\n]*\n)/, `$1${SCREEN_OFF}`);
 
 /** Expected frame per System Mode value: cycles per line x lines. */
 export const MODES = [
@@ -20,12 +36,19 @@ export const MODES = [
   { mode: "NTSC-50/L", id: "ULT-018", cyclesPerLine: 63, lines: 312 },
 ];
 
+/**
+ * Tolerance of the mean cycles per frame: each of the two sync points of the frame program is found by a poll loop of 9 cycles (LDA abs 4,
+ * CMP imm 2, BNE 3), so it is late by 0 to 8 cycles; the difference of the two is within 8 cycles, over 50 frames 8 / 50 = 0.16, and the
+ * timer reads add one cycle each (0.02): 0.2.
+ */
+export const TOLERANCE = 0.2;
+
 /** Failures of one mode: the highest raster line and the cycles per frame (the mean over 50 frames) against the table. */
 export function modeFailures(m, { cyclesPerFrame, highestRasterLine }) {
   const f = [];
   if (highestRasterLine + 1 !== m.lines) f.push(`${m.mode}: ${highestRasterLine + 1} lines per frame, expected ${m.lines}`);
   const expected = m.cyclesPerLine * m.lines;
-  if (Math.abs(cyclesPerFrame - expected) >= 1) f.push(`${m.mode}: ${cyclesPerFrame} cycles per frame, expected ${expected} (${m.cyclesPerLine} x ${m.lines})`);
+  if (Math.abs(cyclesPerFrame - expected) > TOLERANCE) f.push(`${m.mode}: ${cyclesPerFrame} cycles per frame, expected ${expected} (${m.cyclesPerLine} x ${m.lines})`);
   return f;
 }
 
@@ -50,7 +73,7 @@ export default {
       // The program stores 0 at $CFFF when it starts and $A5 when it ends; the sentinel $5A tells a program that never started (the machine
       // was reset or re-synchronised by the mode switch, or the start was lost) from one that started and did not finish.
       await ctx.writemem(0xcfff, [startSentinel]);
-      await ctx.runPrg(withFinish(P.frameProgram));
+      await ctx.runPrg(withFinish(screenOffProgram(P.frameProgram)));
       try {
         await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 30000 });
       } catch (e) {

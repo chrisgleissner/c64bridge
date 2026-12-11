@@ -7,8 +7,8 @@ import { BASIC_STUB } from "../device.mjs";
 
 export const FRAMES = 250;
 export const MODES = { PAL: { cyclesPerFrame: 19656, mode: "PAL" }, NTSC: { cyclesPerFrame: 17095, mode: "NTSC" } };
-/** Cycles of one block of the loop: 256 inner passes of three LDA abs, DEX, BNE (255 x 17 + 16) and the block counter and ICR test (16), see the program. The loop only reads memory: a loop with write cycles loses fewer cycles to bad lines (the CPU continues during write cycles while BA is low). */
-export const BLOCK_CYCLES = 4367;
+/** Cycles of one block of the loop: 128 inner passes of three LDA abs, DEX, BNE (127 x 17 + 16 = 2,175), LDX #128 (2) and the block counter and ICR test (14), see the program. The loop only reads memory: a loop with write cycles loses fewer cycles to bad lines (the CPU continues during write cycles while BA is low). */
+export const BLOCK_CYCLES = 2191;
 
 /** The work done by the counting loop in cycles, from its counters: blocks N = fd*256 + y (the Y register, stored at $C001); each 256th block takes 4 more cycles; the final test is not taken (-1). */
 export function workCycles(fc, fd) {
@@ -101,7 +101,7 @@ ${variant === "spread" ? ` txa
  lda #$01
  sta $dd0e
  lda $dd0d
-blk: ldx #0
+blk: ldx #128
 inner: lda $c000
  lda $c000
  lda $c000
@@ -129,7 +129,11 @@ hang: jmp hang
 `;
 }
 
-/** The figures of data/gamedev/architecture.md; the tolerance is the error of the method: the loop ends in an unknown place of the last frame, up to one block (2064 cycles) of which the steal can differ from the average share by up to 0.63 (a bad line steals 40 of 63 cycles), spread over 250 frames: 2064 x 0.63 / 250 = 5.2. */
+/**
+ * The figures of data/gamedev/architecture.md. The tolerance is the error of the method: the loop ends at an unknown place of the last
+ * frame, within one block (BLOCK_CYCLES = 2,191 cycles) of the end; the CPU share in that block can differ from the average share by
+ * at most the share a bad line steals (40 of 63 cycles = 0.63), spread over 250 frames: 2,191 x 0.63 / 250 = 5.5, so 6 cycles.
+ */
 export const DOCUMENTED = { PAL: 17783, NTSC: 15219 };
 export const DOCUMENTED_SPREAD = { PAL: 17447, NTSC: 14885 };
 export const TOLERANCE = 6;

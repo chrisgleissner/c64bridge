@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assemble } from "../scripts/hil/knowledge/device.mjs";
-import { BLOCK_CYCLES, elapsedCycles, freePerFrame, program, workCycles } from "../scripts/hil/knowledge/cases/frame-cycle-budget.mjs";
+import { BLOCK_CYCLES, FRAMES, TOLERANCE, elapsedCycles, freePerFrame, program, workCycles } from "../scripts/hil/knowledge/cases/frame-cycle-budget.mjs";
 
 test("workCycles follows the block structure of the loop", () => {
   assert.equal(workCycles(1, 0), BLOCK_CYCLES - 1);
@@ -20,7 +20,7 @@ test("freePerFrame is the whole frame when the loop got every cycle", () => {
   const r = [0, blocks & 255, blocks >> 8, (frame - 1 - 500) & 255, (frame - 1 - 500) >> 8];
   const free = freePerFrame(frame, r);
   assert.ok(Math.abs(free - (work / (total)) * frame) < 50, String(free));
-  assert.ok(free < frame && free > frame - 2064 / 250 * 2 - 40, String(free));
+  assert.ok(free < frame && free > frame - BLOCK_CYCLES / 250 * 2 - 40, String(free));
 });
 
 test("the programs assemble", async () => {
@@ -34,4 +34,8 @@ test("budgetFailures compares the sprite figures with the document and requires 
   assert.equal(budgetFailures("PAL", 19656, { ...ok, sprites: 17795 }).length, 1);
   assert.equal(budgetFailures("PAL", 19656, { ...ok, spread: 17500 }).length, 1);
   assert.equal(budgetFailures("PAL", 19656, { ...ok, off: 19600 }).length, 1);
+  // the free cycles must fall from screen off to text to sprites: a text figure above the screen-off figure, or sprites above text, fails
+  assert.ok(budgetFailures("PAL", 19656, { ...ok, text: 19700 }).some((x) => /do not fall/.test(x)));
+  assert.ok(budgetFailures("PAL", 19656, { ...ok, text: 17000 }).some((x) => /do not fall/.test(x)));
+  assert.equal(Math.ceil(BLOCK_CYCLES * 0.63 / FRAMES), TOLERANCE, "the tolerance follows from the block length");
 });

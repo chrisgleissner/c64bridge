@@ -24,13 +24,17 @@ test("windowFailures: a slow late write, a slow start after the reset and a shor
   assert.equal(windowFailures({ ...ok, single: { ...run(2000, 8, 2600), fast: false } }).length, 1);
 });
 
-test("holdFailures: a hold must be seen (more than one attempt) and end within 5 s of the reset", () => {
-  const run = (attempts, t, fast = true) => ({ fast, attempts, sinceReset: t, seconds: t });
-  assert.deepEqual(holdFailures({ afterResetNow: run(700, 4.2), single: run(2, 0.5) }), []);
-  assert.equal(holdFailures({ a: run(1, 4.2) }).length, 1, "no hold seen");
-  assert.equal(holdFailures({ a: run(700, 5.4) }).length, 1, "ends too late");
-  assert.equal(holdFailures({ a: run(700, 4.2, false) }).length, 1, "never fast");
+test("holdFailures: a hold must be seen; run_prg ends 2.4 to 2.65 s after the start; after a reset it is longer and at most 5 s", () => {
+  const run = (attempts, seconds, sinceReset = seconds, fast = true) => ({ fast, attempts, seconds, sinceReset });
+  const ok = { repeat: run(700, 2.6), single: run(700, 2.6), afterResetNow: run(1314, 3.5, 4.2) };
+  assert.deepEqual(holdFailures(ok), []);
+  assert.equal(holdFailures({ ...ok, single: run(1, 2.6) }).length, 1, "no hold seen");
+  assert.equal(holdFailures({ ...ok, single: run(700, 2.6, 2.6, false) }).length, 1, "never fast");
+  assert.equal(holdFailures({ ...ok, single: run(700, 0.3) }).length, 1, "too short");
+  assert.ok(holdFailures({ ...ok, single: run(700, 4.9) }).some((x) => /^single/.test(x)), "too long");
+  assert.equal(holdFailures({ ...ok, afterResetNow: run(1314, 3.5, 5.4) }).length, 1, "reset hold over 5 s");
+  assert.equal(holdFailures({ ...ok, afterResetNow: run(1314, 0.5, 2.5) }).length, 1, "reset hold not longer than the run_prg hold");
   // a run_prg start does not reset the jiffy clock: only the time since the program start counts there
   assert.deepEqual(holdFailures({ single: { fast: true, attempts: 700, seconds: 2.6, sinceReset: 113 } }), []);
-  assert.equal(holdFailures({ afterResetNow: { fast: true, attempts: 700, seconds: 2.6, sinceReset: 113 } }).length, 1);
+  assert.equal(holdFailures({ ...ok, afterResetNow: { fast: true, attempts: 700, seconds: 2.6, sinceReset: 113 } }).length, 1);
 });
