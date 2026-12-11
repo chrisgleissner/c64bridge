@@ -109,7 +109,7 @@ knowledgeTest(["ULT-012", "ULT-013", "ULT-014", "ULT-015", "ULT-016", "ULT-017",
     const flags = new Set(entry.flags);
     const cycles = flags.has("VIDEO_FMT_CYCLES_65") ? 65 : 63;
     assert.equal(Number(r["Cycles per line"]), cycles, `${sm.values[i]} cycles`);
-    assert.equal(Number(r["Lines per frame (derived, not measured except PAL)"]), vicLines[cycles], `${sm.values[i]} lines`);
+    assert.equal(Number(r["Lines per frame (measured)"]), vicLines[cycles], `${sm.values[i]} lines`);
     assert.equal(r["Field rate"], flags.has("VIDEO_FMT_60_HZ") ? "60 Hz" : "50 Hz", `${sm.values[i]} field rate`);
     assert.ok(r["Colour encoding"].startsWith(flags.has("VIDEO_FMT_NTSC_ENCODING") ? "NTSC" : "PAL"), `${sm.values[i]} encoding`);
     const carrier = /(\d+)\.(\d) carrier cycles per line/.exec(r["Colour encoding"]);
@@ -120,7 +120,7 @@ knowledgeTest(["ULT-012", "ULT-013", "ULT-014", "ULT-015", "ULT-016", "ULT-017",
   // The measured PAL frame (bench) is 63 x 312 cycles; the NTSC frame the bench expects is 65 x 263.
   assert.equal(63 * 312, 19656);
   assert.equal(65 * 263, 17095);
-  assert.match(hardware, /Only `PAL` was measured \(19,656 cycles per frame/);
+  assert.match(hardware, /Cycles and lines per frame were measured in all five modes \(U64, C64U; the carrier was not observed\)/);
 });
 
 // ---------------------------------------------------------------------------------------------------- benchmark
@@ -202,7 +202,7 @@ knowledgeTest(["ULT-157", "ULT-158", "ULT-161", "ULT-053", "ULT-055"], "bench su
   assert.ok(flat.includes(`(${span(ranges.spritesBlank)} percent of the blanked figure; with the screen on, on top of the badlines, ${span(ranges.spritesOn)} percent of the screen-on figure)`), "summary.md sprite ranges");
 });
 
-knowledgeTest(["ULT-060", "ULT-164"], "run_prg 1 MHz window figures equal the raw turbo-window attempts", () => {
+knowledgeTest(["ULT-202", "ULT-164"], "run_prg 1 MHz window figures equal the raw turbo-window attempts", () => {
   const w = (file) => {
     const pts = JSON.parse(read(`data/ultimate/bench/results/${file}`)).runs.window.points;
     const k = pts.findIndex((p) => p.fast);

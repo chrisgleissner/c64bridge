@@ -70,7 +70,7 @@ export function uploadNames(listing) {
 }
 
 export default {
-  assertions: ["A:GDEV-128", "A:ULT-093", "A:GDEV-130", "A:ULT-044"],
+  assertions: ["A:GDEV-128", "A:ULT-093", "A:GDEV-130", "A:ULT-044", "A:GDEV-127", "A:GDEV-131"],
   targets: ["u64", "c64u"],
   description: "Sidecar .cfg: applied by REST run_prg/load_prg with file=, not by run_crt, drive mount or the POST uploads",
   timeoutMs: 240000,
@@ -104,6 +104,12 @@ export default {
       put("scnoext", prg); files.push("scnoext");
       put("scnoex.cfg", cfgText); files.push("scnoex.cfg");
       put("scnoext.cfg", `[${CAT}]\r\n${ITEM}=${C}\r\n`); files.push("scnoext.cfg");
+      // GDEV-131: the .usr of the same name is used when there is no .cfg, and the .cfg wins when both exist.
+      put("us.prg", prg); files.push("us.prg");
+      put("us.usr", `[${CAT}]\r\n${ITEM}=${B}\r\n`); files.push("us.usr");
+      put("ub.prg", prg); files.push("ub.prg");
+      put("ub.cfg", cfgText); files.push("ub.cfg");
+      put("ub.usr", `[${CAT}]\r\n${ITEM}=${C}\r\n`); files.push("ub.usr");
       put("sc.crt", minimalCrt()); files.push("sc.crt");
       put("sc.d64", minimalD64()); files.push("sc.d64");
       const q = encodeURIComponent(`${dir}/sc.prg`);
@@ -120,6 +126,8 @@ export default {
       await trial("PUT run_prg file=", () => ctx.rest("PUT", `/v1/runners:run_prg?file=${q}`));
       await trial("PUT run_prg file= (no extension)", () => ctx.rest("PUT", `/v1/runners:run_prg?file=${encodeURIComponent(`${dir}/scnoext`)}`));
       await trial("PUT load_prg file=", () => ctx.rest("PUT", `/v1/runners:load_prg?file=${q}`));
+      await trial("PUT run_prg file= (.usr only)", () => ctx.rest("PUT", `/v1/runners:run_prg?file=${encodeURIComponent(`${dir}/us.prg`)}`));
+      await trial("PUT run_prg file= (.cfg and .usr)", () => ctx.rest("PUT", `/v1/runners:run_prg?file=${encodeURIComponent(`${dir}/ub.prg`)}`));
       await trial("PUT run_crt file=", () => ctx.rest("PUT", `/v1/runners:run_crt?file=${encodeURIComponent(`${dir}/sc.crt`)}`));
       await trial("drive a mount", async () => {
         const r = await ctx.rest("PUT", `/v1/drives/a:mount?image=${encodeURIComponent(`${dir}/sc.d64`)}`);
@@ -131,6 +139,8 @@ export default {
       cleanup.dir = uploadDir;
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
       cleanup.initial = new Set(names());
+      // Diagnostic: which folder holds the uploads and how many names it listed before the first POST (an empty listing makes every upload check fail).
+      ctx.observe("uploadFolder", { uploadDir, listed: cleanup.initial.size });
       const created = [];
       // `seed`: "full" writes <name>.cfg, "derived" writes <name without its last character>.cfg, "both" writes both.
       const post = async (key, path, body, seed) => {
@@ -173,9 +183,10 @@ export default {
       const e = expectation;
       ctx.check(`build state ${state}: the firmware build is decided`, e !== null, JSON.stringify({ hash: ctx.info?.git_commit_hash, state }));
       const ex = results["PUT run_prg file= (no extension)"];
-      ctx.check("run_prg and load_prg with file= apply the sidecar of the same name", applied("PUT run_prg file=") && applied("PUT load_prg file="), JSON.stringify(results), ["GDEV-128", "ULT-093"]);
+      ctx.check("run_prg and load_prg with file= apply the sidecar of the same name", applied("PUT run_prg file=") && applied("PUT load_prg file="), JSON.stringify(results), ["GDEV-128", "ULT-093", "GDEV-127"]);
       ctx.check(`run_prg with file= of a name without extension (scnoext, with scnoex.cfg = ${B} and scnoext.cfg = ${C}) applies ${e?.noExtensionValue === C ? "scnoext.cfg, its full name" : "scnoex.cfg, the name without its last character"}`, e !== null && ex?.after === e.noExtensionValue, JSON.stringify({ state, expected: e?.noExtensionValue, result: ex }), ["GDEV-128", "ULT-093"]);
-      ctx.check("run_crt with file= does not apply the sidecar", notApplied("PUT run_crt file="), JSON.stringify(results["PUT run_crt file="]), ["GDEV-128", "ULT-093"]);
+      ctx.check("run_prg with file= applies the .usr of the same name when there is no .cfg, and the .cfg when both exist", applied("PUT run_prg file= (.usr only)") && applied("PUT run_prg file= (.cfg and .usr)"), JSON.stringify([results["PUT run_prg file= (.usr only)"], results["PUT run_prg file= (.cfg and .usr)"]]), "GDEV-131");
+      ctx.check("run_crt with file= does not apply the sidecar", notApplied("PUT run_crt file="), JSON.stringify(results["PUT run_crt file="]), ["GDEV-128", "ULT-093", "GDEV-127"]);
       ctx.check("a REST drive mount does not apply the sidecar", notApplied("drive a mount"), JSON.stringify(results["drive a mount"]), "GDEV-128");
       // The sidecar is read by a name derived from the stored file name; a check counts only if the upload was stored
       // under a name for which a sidecar was placed (the folder listing gives the name).

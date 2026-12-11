@@ -639,7 +639,7 @@ export function c64uWindowProbeBounds() {
 }
 /** ULT-060b: the C64U figures of the reset-window finding (summary.md bullet "After the reset done by `run_prg`", hardware.md). `starts` are decoded window runs. */
 export function c64uWindowFailures(starts, summary) {
-  const bullet = summary.split("\n").find((l) => l.includes("A:ULT-060 A:ULT-060b")) ?? "";
+  const bullet = summary.split("\n").find((l) => l.includes("A:ULT-060b")) ?? "";
   const num = (x) => Number(x.replace(/,/g, ""));
   const m = /1 MHz probes ([\d,]+) to ([\d,]+) ticks.*?fast probe of attempt 30 lasted ([\d,]+) to ([\d,]+) ticks against ([\d,]+) when fully fast/.exec(bullet);
   if (!m || !starts.length || starts.some((w) => !w.points.some((p) => p.fast))) return ["served C64U window figures missing"];
