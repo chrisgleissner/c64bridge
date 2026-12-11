@@ -178,7 +178,21 @@ export default {
       ctx.observe("afterStart", { rx: await rx(), mapping: await ctx.configGet("Modem Settings", "ACIA (6551) Mapping") });
       await send("ATI\r");
       await ctx.sleep(800);
-      const ati = await rx();
+      let ati = await rx();
+      if (!/VERSION V1\.1/.test(ati)) {
+        // Diagnosis of a missing answer: does it arrive late (modem task busy), or never.
+        const t0 = hr();
+        const late = await until(async () => /VERSION V1\.1/.test(await rx()), 20000);
+        const text = await rx();
+        // Is the modem in data mode (a call that is not over)? +++ after the guard time returns to command mode.
+        await ctx.sleep(1500);
+        await clear();
+        await send("+++");
+        await ctx.sleep(1800);
+        await send("ATI\r");
+        await ctx.sleep(1500);
+        ctx.observe("atiLate", { arrived: late, afterMs: Math.round(hr() - t0) + 800, text, afterEscape: await rx(), c120: (await mem(0xc120, 1))[0], c121: (await mem(0xc121, 1))[0] });
+      }
       ctx.observe("ati", ati);
       ctx.check("ATI answers the modem layer name and VERSION V1.1", /MODEM EMULATION LAYER/.test(ati) && /VERSION V1\.1\r/.test(ati), JSON.stringify(ati), "NET-092");
 
