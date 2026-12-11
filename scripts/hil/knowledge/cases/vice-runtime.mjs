@@ -68,7 +68,7 @@ export default {
       const play = ["-drive8type", "1541", "-autostart", "tune.prg", "-limitcycles", String(CYCLES + 4_000_000)];
       // (a) -sounddev wav records by itself, at normal speed.
       const a = await runVice(["-sounddev", "wav", "-soundarg", "a.wav", ...idle]);
-      // (b) -sounddev dump with -soundrecdev wav: register writes and audio, also while -autostart has warp mode on.
+      // (b) -sounddev dump with -soundrecdev wav: register writes and audio, the load by -autostart runs in warp mode, after it the program runs at normal speed.
       const b = await runVice(["-sounddev", "dump", "-soundarg", "b.dump", "-soundrecdev", "wav", "-soundrecarg", "b.wav", ...play], { files });
       // (c) the server's default -sounddev dummy with -soundrecdev wav only.
       const c = await runVice(["-sounddev", "dummy", "-soundrecdev", "wav", "-soundrecarg", "c.wav", ...idle]);
@@ -82,22 +82,33 @@ export default {
         const defaultDump = path.join(d.dir, "vicesnd.sid");
         ctx.observe("recording", { a: wa, b: wb, c: wc, dumpLines: dump.length, dumpHead: dump.slice(0, 3), dumpHasProgram, defaultDump: fs.existsSync(defaultDump), exit: [a.code, b.code, c.code, d.code], expectedSeconds: expected });
         chk("SWV-036", `-sounddev wav -soundarg a.wav -limitcycles ${CYCLES} writes a complete RIFF/WAVE file (RIFF and data sizes match the file size) of ${expected.toFixed(2)} s (3%) of audio`, closeTo(wa), JSON.stringify(wa));
-        chk("SWV-036", "-sounddev dump -soundarg b.dump -soundrecdev wav -soundrecarg b.wav writes a complete WAVE file of more than 1 s (the -autostart run, which has warp mode on while loading) and a dump of lines \"<cycles> <register> <value>\" that holds the program's SID writes ($D418 = 15, $D404 = 65)", wellFormed(wb) && wb.seconds > 1 && dumpOk && dumpHasProgram, JSON.stringify({ wb, dump: dump.length, dumpOk, dumpHasProgram }));
+        chk("SWV-036", "-sounddev dump -soundarg b.dump -soundrecdev wav -soundrecarg b.wav writes a complete WAVE file of more than 1 s (the -autostart run: warp mode is on while the program loads, so the file is shorter than the run) and a dump of lines \"<cycles> <register> <value>\" that holds the program's SID writes ($D418 = 15, $D404 = 65)", wellFormed(wb) && wb.seconds > 1 && dumpOk && dumpHasProgram, JSON.stringify({ wb, dump: dump.length, dumpOk, dumpHasProgram }));
         chk("SWV-036", "-soundrecdev wav with -sounddev dummy (the server's default) leaves a WAVE file with a header and no audio (data size 0, 44 bytes)", !wc.error && wc.size === 44 && wc.dataSize === 0, JSON.stringify(wc));
         chk("SWV-036", "-sounddev dump without -soundarg writes vicesnd.sid in the working directory", fs.existsSync(defaultDump) && fs.statSync(defaultDump).size > 0, String(fs.existsSync(defaultDump)));
       } finally { a.cleanup(); b.cleanup(); c.cleanup(); d.cleanup(); }
-      // The same through the server's launcher: -sounddev dummy first, the arguments after it.
+      // The same through the server's launcher (src/vice/process.ts): -sounddev dummy first, the arguments after it; warp mode on unless stated.
       const dir = fs.mkdtempSync(path.join(ctx.workDir, "rec-"));
       try {
-        const files = { launcherDummy: path.join(dir, "dummy.wav"), launcherDump: path.join(dir, "dump.wav") };
-        for (const [name, extra] of [["launcherDummy", []], ["launcherDump", ["-sounddev", "dump", "-soundarg", path.join(dir, "x.dump")]]]) {
-          const s = await startSession({ warp: false, extraArgs: [...extra, "-soundrecdev", "wav", "-soundrecarg", files[name], "-limitcycles", String(CYCLES)] });
-          await delay(CYCLES / PAL_HZ * 1000 + 3000);
+        const variants = {
+          dummyRec: { warp: false, extra: ["-soundrecdev", "wav", "-soundrecarg", "dummyRec.wav"] },
+          dumpRec: { warp: false, extra: ["-sounddev", "dump", "-soundarg", "dumpRec.dump", "-soundrecdev", "wav", "-soundrecarg", "dumpRec.wav"] },
+          dumpRecWarp: { warp: true, extra: ["-sounddev", "dump", "-soundarg", "dumpRecWarp.dump", "-soundrecdev", "wav", "-soundrecarg", "dumpRecWarp.wav"] },
+          wavPlay: { warp: false, extra: ["-sounddev", "wav", "-soundarg", "wavPlay.wav"] },
+          wavPlayWarp: { warp: true, extra: ["-sounddev", "wav", "-soundarg", "wavPlayWarp.wav"] },
+        };
+        const got = {};
+        for (const [key, v] of Object.entries(variants)) {
+          const extra = v.extra.map((x) => (x.endsWith(".wav") || x.endsWith(".dump") ? path.join(dir, x) : x));
+          const s = await startSession({ warp: v.warp, extraArgs: [...extra, "-limitcycles", String(CYCLES)] });
+          await delay((v.warp ? 0 : CYCLES / PAL_HZ * 1000) + 4000);
           await s.close();
+          got[key] = wav(path.join(dir, `${key}.wav`));
         }
-        const wd = wav(files.launcherDummy), wp = wav(files.launcherDump);
-        ctx.observe("recordingThroughLauncher", { dummy: wd, dump: wp });
-        chk("SWV-036", "started like the server starts it (-sounddev dummy before the other arguments), -soundrecdev wav alone records no audio (44 bytes), and with -sounddev dump added it records the full audio", !wd.error && wd.size === 44 && closeTo(wp), JSON.stringify({ wd, wp }));
+        ctx.observe("recordingThroughLauncher", got);
+        chk("SWV-036", "started like the server starts it (-sounddev dummy before the other arguments), -soundrecdev wav alone records no audio (44 bytes)", !got.dummyRec.error && got.dummyRec.size === 44, JSON.stringify(got.dummyRec));
+        chk("SWV-036", "with -sounddev dump added, -soundrecdev wav records the full audio of the run when warp mode is off", closeTo(got.dumpRec), JSON.stringify(got.dumpRec));
+        chk("SWV-036", "-sounddev wav -soundarg records the full audio of the run when warp mode is off", closeTo(got.wavPlay), JSON.stringify(got.wavPlay));
+        chk("SWV-036", "with warp mode on (-warp), neither recording variant records any audio: the files hold only the 44-byte header (VICE does not write samples while warp mode is on, src/sound.c:1572)", [got.dumpRecWarp, got.wavPlayWarp].every((w) => !w.error && w.size === 44 && w.dataSize === 0), JSON.stringify({ dumpRecWarp: got.dumpRecWarp, wavPlayWarp: got.wavPlayWarp }));
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
 
