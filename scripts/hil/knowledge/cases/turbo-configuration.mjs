@@ -267,7 +267,7 @@ export default {
       // ULT-033: a $D031 value written in the registers mode over a reset in Manual mode. Control: a reset in the registers mode.
       const readBack = async (resetMode) => {
         await ctx.configSet(STORE, "Turbo Control", m.regs);
-        await ctx.configSet(STORE, "CPU Speed", " 4");
+        await ctx.configSet(STORE, "CPU Speed", " 1");
         await ctx.writemem(0xc1ff, [0]);
         await ctx.runPrg(d031Program(true));
         await ctx.waitByte(0xc1ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 30000 });
