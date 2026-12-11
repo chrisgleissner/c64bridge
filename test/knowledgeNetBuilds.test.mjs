@@ -67,3 +67,10 @@ test("the terminal program of the modem case takes a command register value from
   assert.equal(afterEscape("ab+++AT"), "AT");
   assert.equal(afterEscape("ab"), null);
 });
+
+test("snapshot diff names every changed, added and removed item", async () => {
+  const { snapshotDiff } = await import("../scripts/hil/knowledge/cases/net-ultimate-link.mjs");
+  assert.deepEqual(snapshotDiff({ A: { x: 1, y: 2 } }, { A: { x: 1, y: 2 } }), []);
+  assert.deepEqual(snapshotDiff({ A: { x: 1 } }, { A: { x: 2 } }), ["A/x: 1 -> 2"]);
+  assert.deepEqual(snapshotDiff({ A: { x: 1 } }, { A: { x: 1, z: 3 }, B: { q: 1 } }), ["A/z: undefined -> 3", "B/q: undefined -> 1"]);
+});

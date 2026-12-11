@@ -14,6 +14,8 @@ export const FEATURE_COMMITS = Object.freeze({
   readNoWait: "8094c1661",
   // OPEN_UDP_LOCAL (03 0A) and a UDP control block pool of 12 (merge 125b90bdc of #1016).
   udpLocal: "125b90bdc",
+  // The UCI network target runs on its own task; a C64 reset aborts a command in flight (19d521876).
+  networkTask: "19d521876",
   // NET_MAX_SOCKETS 32 and the listen() backlog (#1140).
   sockets32: "a022d2192",
 });

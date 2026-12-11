@@ -8,7 +8,7 @@ import os from "node:os";
 import dns from "node:dns";
 import { execFileSync } from "node:child_process";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
-import { ascii, parseSlot, uciProgram, UCI_ABORT_DONE, UCI_RECOVER } from "../uci-asm.mjs";
+import { ascii, FRAMES_50, parseSlot, uciProgram, UCI_ABORT_DONE, UCI_RECOVER } from "../uci-asm.mjs";
 import { buildFeatures, featureState, socketLimit, udpPoolSize } from "../netBuilds.mjs";
 import { patch, pause } from "./uci-network-limits.mjs";
 
@@ -55,7 +55,7 @@ export function openBlocks(ms, status) {
  * handles at $C900, count at $C801, first failed status in slot count), then with `closeAll` closes every handle (status
  * not OK counted at $C803).
  */
-export function openLoop(openCmd, { max, closeAll }) {
+export function openLoop(openCmd, { max, closeAll, waitFrames = 0 }) {
   const bytes = (b) => b.map((x) => `$${x.toString(16)}`).join(", ");
   return ` lda #0
  sta $c800
@@ -94,6 +94,7 @@ ol: lda #<ocmd
  bne ol
 odone: lda $c800
  sta $c801
+${waitFrames ? FRAMES_50.replace("#50", `#${waitFrames}`).replaceAll("fw1", "owa").replaceAll("fw2", "owb") : ""}
 ${closeAll ? ` lda #0
  sta $c802
 cl: ldx $c802
@@ -140,7 +141,7 @@ function localAddressFor(host) {
 const listen = (server, host) => new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, host, resolve); });
 
 export default {
-  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-144"],
+  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-144", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI network target: commands and statuses, READ sizes and blocks, empty reads, frames per blocking READ, blocking OPEN_TCP, socket and UDP limits, sockets closed at reset",
   timeoutMs: 600000,
@@ -171,6 +172,8 @@ export default {
       { bytes: [3, 6, 0] },
       { bytes: [3, 0x0b] },
       { bytes: [3, 3, 0] },
+      { bytes: [3, 0x0a, 0, 0, 0, 0, 0x30] },
+      { bytes: [3, 0x0a, 0x50, 0, 0, 0] },
     ]);
     const mac = String(info.ethernet_mac ?? "").toLowerCase().replaceAll(":", "");
     const ipBytes = st[2].respHex.slice(0, 8);
@@ -180,6 +183,11 @@ export default {
     ctx.check("GET_INTERFACE_COUNT answers one byte, at least 1", st[0].status === "00,OK" && st[0].respCount === 1 && count >= 1, JSON.stringify(st[0]), "UCI-132");
     ctx.check("GET_NETADDR 0 answers the 6-byte MAC of /v1/info; GET_IPADDR 0 answers 12 bytes whose first four are the address of the device", st[1].status === "00,OK" && st[1].respHex === mac && st[2].status === "00,OK" && st[2].respCount === 12 && ipText === device, JSON.stringify({ mac: st[1].respHex, expectedMac: mac, ip: ipText, device }), "UCI-134");
     ctx.check("an interface index equal to the count answers 82,PARAMETER(S) OUT OF RANGE; a GET_IPADDR without index and a SET_IPADDR shorter than 15 bytes answer 81,INVALID PARAMS", st[3].status === "82,PARAMETER(S) OUT OF RANGE" && st[4].status === "81,INVALID PARAMS" && st[5].status === "81,INVALID PARAMS", JSON.stringify([st[3].status, st[4].status, st[5].status]), "UCI-134");
+    const udpLocal = featureState(features.udpLocal);
+    const expectProbe = udpLocal === "fixed" ? { probe: "82,PARAMETER(S) OUT OF RANGE", emptyHost: "81,INVALID PARAMS" } : udpLocal === "defect" ? { probe: "21,UNKNOWN COMMAND", emptyHost: "21,UNKNOWN COMMAND" } : null;
+    ctx.observe("udpLocalProbe", { state: udpLocal, probe: st[8].status, emptyHost: st[9].status });
+    ctx.check(`the probe 03 0A 00 00 00 00 30 answers ${expectProbe?.probe ?? "(build unknown)"} and 03 0A with an empty host ${expectProbe?.emptyHost ?? ""}: OPEN_UDP_LOCAL ${udpLocal === "fixed" ? "exists" : "does not exist"} on this build`, expectProbe !== null && st[8].status === expectProbe.probe && st[9].status === expectProbe.emptyHost, JSON.stringify({ udpLocal, probe: st[8].status, emptyHost: st[9].status, hash: info.git_commit_hash }), udpLocal === "fixed" ? ["UCI-245", "UCI-247"] : ["UCI-247"]);
+    if (udpLocal !== "fixed") ctx.notApplicable("UCI-245", "the probe answers 82 only where the command exists (master since 2026-12-04); the 21 observed here is recorded (udpLocalProbe)");
     ctx.check("interface 0 has an IP that is not 0.0.0.0", ipText !== "0.0.0.0", ipText, "UCI-141");
     ctx.check("command 0B (not decimal 11) answers 21,UNKNOWN COMMAND, and the decimal reading of READ and WRITE (10, 11 = 0A, 0B) is not the data command", st[6].status === "21,UNKNOWN COMMAND", st[6].status, "UCI-130");
 
@@ -279,7 +287,9 @@ export default {
       const phi2 = mode.startsWith("NTSC") ? 1022727 : 985248;
       const ms = rows.slice(1, N + 1).map((x) => x.cycles / phi2 * 1000);
       ctx.observe("readFrames", { mode, waits, deltas, ms, statuses: rows.slice(1, N + 1).map((x) => x.status) });
-      ctx.check(`a READ on an empty socket takes ${waits === false ? "0 or 1" : "2 or 3"} frames (jiffy clock differences over 20 phases)`, waits !== null && framesOk(deltas, waits) && rows.slice(1, N + 1).every((x) => x.status === "02,NO DATA: 11"), JSON.stringify({ deltas, waits, hash: ctx.info?.git_commit_hash }), "NET-021");
+      ctx.check(`a READ on an empty socket takes ${waits === false ? "0 or 1" : "2 or 3"} frames (jiffy clock differences over 20 phases)`, waits !== null && framesOk(deltas, waits) && rows.slice(1, N + 1).every((x) => x.status === "02,NO DATA: 11"), JSON.stringify({ deltas, waits, hash: ctx.info?.git_commit_hash }), waits === false ? ["UCI-143"] : ["NET-021", "UCI-242"]);
+      if (waits === false) ctx.notApplicable(["NET-021", "UCI-242"], "a build that answers an empty READ at once: the 40 ms wait of 3.15a is not there; the frames are recorded (readFrames)");
+      else ctx.notApplicable("UCI-143", "master only: this build waits 40 ms on an empty READ (readFrames)");
     }
     ctx.check("device answers after the frame measurements", await alive(), "no /v1/info");
     {
@@ -357,8 +367,10 @@ ${UCI_ABORT_DONE("pj")}`;
     }
     ctx.check("device answers after the UDP pool test", await alive(), "no /v1/info");
 
-    // Socket limit and reset.
-    {
+    // Socket limit: the program opens until an open fails, holds the sockets for 3 s and closes them itself, because with
+    // that many sockets open the REST server of the U64 reset every connection (2026-12-11), and only closing them (or a
+    // restart of the firmware) brings it back; the host therefore makes no REST request during the hold.
+    if (ctx.target === "u64") {
       const server = net.createServer((s) => { track(s); });
       const conns = [];
       server.on("connection", (s) => { const c = { closed: false }; conns.push(c); s.on("close", () => { c.closed = true; }); });
@@ -366,22 +378,40 @@ ${UCI_ABORT_DONE("pj")}`;
       try {
         const port = server.address().port;
         const limit = socketLimit(features);
-        await ctx.runPrg(uciProgram([], { stub: BASIC_STUB, post: openLoop([3, 7, port & 255, port >> 8, ...ascii(hostIp), 0], { max: 40, closeAll: false }) }));
-        await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 60000 });
-        const opened = (await ctx.readmem(0xc801, 1))[0];
+        await ctx.runPrg(uciProgram([], { stub: BASIC_STUB, post: openLoop([3, 7, port & 255, port >> 8, ...ascii(hostIp), 0], { max: 40, closeAll: true, waitFrames: 150 }) }));
+        await ctx.sleep(9000);
+        let done = false;
+        for (let i = 0; i < 60 && !done; i++) { try { done = (await ctx.readmem(0xcfff, 1))[0] === 0xa5; } catch { /* REST busy while sockets are open */ } if (!done) await ctx.sleep(1000); }
+        const [opened, , badClose] = [(await ctx.readmem(0xc801, 1))[0], 0, (await ctx.readmem(0xc803, 1))[0]];
         const failed = parseSlot(await ctx.readmem(0x4000 + opened * 128, 128));
         await ctx.sleep(500);
-        const openAtHost = conns.filter((c) => !c.closed).length;
-        const restWhileOpen = await alive();
-        await ctx.reset();
-        let closedAfterReset = false;
-        for (let i = 0; i < 40 && !closedAfterReset; i++) { await ctx.sleep(250); closedAfterReset = conns.length > 0 && conns.every((c) => c.closed); }
-        await ctx.sleep(1000);
-        ctx.observe("socketLimit", { opened, firstFailure: failed.status, hostConnections: conns.length, openAtHost, restWhileOpen, closedAfterReset, limit });
-        ctx.check(`${limit ?? "(build unknown)"} TCP sockets can be open at once, the next open fails, and a C64 reset closes all of them`, limit !== null && opened === limit && !failed.status.startsWith("00") && conns.length === opened && closedAfterReset, JSON.stringify({ opened, failed: failed.status, hostConnections: conns.length, openAtHost, restWhileOpen, closedAfterReset, limit }), "UCI-157");
+        ctx.observe("socketLimit", { opened, firstFailure: failed.status, hostConnections: conns.length, closeFailures: badClose, limit });
+        ctx.check(`${limit ?? "(build unknown)"} TCP sockets can be open at once and the next open fails`, limit !== null && done && opened === limit && !failed.status.startsWith("00") && conns.length === opened && badClose === 0 && conns.every((c) => c.closed), JSON.stringify({ done, opened, failed: failed.status, hostConnections: conns.length, badClose, limit }), "UCI-157");
       } finally { for (const s of sockets) s.destroy(); server.close(); }
     }
     ctx.check("device answers after the socket limit test", await alive(), "no /v1/info");
+
+    // A C64 reset closes the open sockets (few enough that REST keeps answering: 6 on the U64, 3 on the C64U and the U2).
+    {
+      const count = ctx.target === "u64" ? 6 : 3;
+      const server = net.createServer((s) => { track(s); });
+      const conns = [];
+      server.on("connection", (s) => { const c = { closed: false }; conns.push(c); s.on("close", () => { c.closed = true; }); });
+      await listen(server, hostIp);
+      try {
+        const port = server.address().port;
+        await ctx.runPrg(uciProgram([], { stub: BASIC_STUB, post: openLoop([3, 7, port & 255, port >> 8, ...ascii(hostIp), 0], { max: count, closeAll: false }) }));
+        await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 60000 });
+        await ctx.sleep(500);
+        const openAtHost = conns.filter((c) => !c.closed).length;
+        await ctx.reset();
+        let closedAfterReset = false;
+        for (let i = 0; i < 40 && !closedAfterReset; i++) { await ctx.sleep(250); closedAfterReset = conns.length > 0 && conns.every((c) => c.closed); }
+        ctx.observe("resetCloses", { hostConnections: conns.length, openAtHost, closedAfterReset });
+        ctx.check(`a C64 reset closes every open socket: the host saw ${count} connections open and all of them end after the reset`, conns.length === count && openAtHost === count && closedAfterReset, JSON.stringify({ hostConnections: conns.length, openAtHost, closedAfterReset }), "UCI-157");
+      } finally { for (const s of sockets) s.destroy(); server.close(); }
+    }
+    ctx.check("device answers after the reset test", await alive(), "no /v1/info");
     udp.close();
   },
 };
