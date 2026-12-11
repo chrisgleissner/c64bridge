@@ -25,7 +25,7 @@ const MIXER_SAMPLER = ['Vol Sampler L', 'Vol Sampler R', 'Pan Sampler L', 'Pan S
 
 /** Program of one ENV3 row per gate address: silence `listed`, gate through `gate`, store ENV3 of `listed` at `out + 8 i`. */
 export function rowsProgram(listed, gates, out = 0xc100) {
-  const rows = gates.map((g, i) => matrixRow(listed, g, out + 8 * i)).join('\n');
+  const rows = gates.map((g, i) => matrixRow(listed, g, out + 16 * i)).join('\n');
   return `${BASIC_STUB}
 start: sei
  lda #0
@@ -56,7 +56,7 @@ const LAYOUTS = {
   M1: { note: 'UltiSID 1 $D400, UltiSID 2 $D420 (only A5 differs)', set: { 'UltiSID Range Split': 'Off', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D420', 'SID Socket 1 Address': 'Unmapped', 'SID Socket 2 Address': 'Unmapped', 'Ext DualSID Range Split': 'Off' } },
   M2: { note: 'UltiSID 1 $D400, UltiSID 2 $D440 (only A6 differs)', set: { 'UltiSID Range Split': 'Off', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D440', 'SID Socket 1 Address': 'Unmapped', 'SID Socket 2 Address': 'Unmapped', 'Ext DualSID Range Split': 'Off' } },
   M3: { note: 'UltiSID 1 and 2 $D400, Socket 1 $D480 (only A7 differs)', set: { 'UltiSID Range Split': 'Off', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D400', 'SID Socket 1 Address': '$D480', 'SID Socket 2 Address': 'Unmapped', 'Ext DualSID Range Split': 'Off' } },
-  M4: { note: 'UltiSID 1 $D400, UltiSID 2 $D420, Socket 1 $DE00 (A9 differs, but $DE00 is outside $D400-$D7FF)', set: { 'UltiSID Range Split': 'Off', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D420', 'SID Socket 1 Address': '$DE00', 'SID Socket 2 Address': 'Unmapped', 'Ext DualSID Range Split': 'Off' } },
+  M4: { note: 'UltiSID 1 $D400, UltiSID 2 $DE00 (A9 differs, but $DE00 is outside $D400-$D7FF)', set: { 'UltiSID Range Split': 'Off', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$DE00', 'SID Socket 1 Address': 'Unmapped', 'SID Socket 2 Address': 'Unmapped', 'Ext DualSID Range Split': 'Off' } },
   M5: { note: 'UltiSID 1 $D400, UltiSID 2 $D420, UltiSID Range Split 1/2 (A7): the split bit is no care bit', set: { 'UltiSID Range Split': '1/2 (A7)', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D420', 'SID Socket 1 Address': 'Unmapped', 'SID Socket 2 Address': 'Unmapped', 'Ext DualSID Range Split': 'Off' } },
 };
 
@@ -129,8 +129,8 @@ export default {
     const run = async (listed, gates) => {
       await ctx.runPrg(rowsProgram(listed, gates));
       await ctx.waitByte(0xc0ff, (b) => b === 0xa5, { firstDelayMs: 2000, timeoutMs: 20000 + 1500 * gates.length });
-      const m = await ctx.readmem(0xc100, 8 * gates.length);
-      const rows = gates.map((_, i) => [...m.subarray(8 * i, 8 * i + listed.length)]);
+      const m = await ctx.readmem(0xc100, 16 * gates.length);
+      const rows = gates.map((_, i) => [...m.subarray(16 * i, 16 * i + listed.length)]);
       for (const w of listed) { await ctx.writemem(w + 0x12, Buffer.from([0])); await ctx.writemem(w + 0x18, Buffer.from([0])); }
       return rows;
     };
