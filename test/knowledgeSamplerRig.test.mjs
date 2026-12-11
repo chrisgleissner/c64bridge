@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assemble } from '../scripts/hil/knowledge/device.mjs';
-import { REU_BASE, complexAt, jumps, meanRms, phaseDifference, playbackRate, playSeconds, rigSource, scanPeak, tableBytes, voiceAddress, voiceOps, voiceWrites } from '../scripts/hil/knowledge/sampler.mjs';
+import fs from 'node:fs';
+import { REU_BASE, fixtureAnalysis, fixturePcm, complexAt, jumps, meanRms, phaseDifference, playbackRate, playSeconds, rigSource, scanPeak, tableBytes, voiceAddress, voiceOps, voiceWrites } from '../scripts/hil/knowledge/sampler.mjs';
 
 test('voice n is at $DF20 + 32 n; control is written last; registers follow the documented offsets', () => {
   assert.equal(voiceAddress(0), 0xdf20);
@@ -35,4 +36,35 @@ test('signal analysis: phase of a cosine against a sine, peak frequency, jumps, 
   assert.ok(Math.abs(Math.hypot(complexAt(s, fs, f).re, complexAt(s, fs, f).im) - 1000) < 1);
   assert.equal(jumps([0, 1, 2, 100, 3, 4], 50), 2);
   assert.equal(meanRms([1, 3]).mean, 2);
+});
+
+// Stream of the converter fixture: the 64 sample buffer repeated at 22046 Hz, held for each output frame at 47983 Hz.
+function fixtureStream(pcm, rate, fs, frames, { swap = false } = {}) {
+  const left = new Float64Array(frames), right = new Float64Array(frames);
+  for (let i = 0; i < frames; i++) {
+    const n = Math.floor((i * rate) / fs) % 64;
+    left[i] = 56 * pcm[2 * n + (swap ? 1 : 0)];
+    right[i] = 56 * pcm[2 * n + (swap ? 0 : 1)];
+  }
+  return { left, right };
+}
+
+test('fixtureAnalysis accepts the stream the fixture buffer produces and rejects a swapped or a single-period one', () => {
+  const src = fs.readFileSync(new URL('./fixtures/gd2/ultimate/sampler.asm', import.meta.url), 'utf8');
+  const pcm = fixturePcm(src);
+  assert.equal(pcm.length, 128);
+  const rate = 22045.86, fs0 = 47983;
+  const good = fixtureStream(pcm, rate, fs0, 4000);
+  const a = fixtureAnalysis(good.left, good.right, fs0, rate / 64, pcm);
+  assert.deepEqual(a.strongest, [2, 3]);
+  assert.equal(a.spectrum, true);
+  assert.equal(a.stereo, true);
+  const swapped = fixtureStream(pcm, rate, fs0, 4000, { swap: true });
+  assert.equal(fixtureAnalysis(swapped.left, swapped.right, fs0, rate / 64, pcm).stereo, false);
+  // a voice that played once and stopped: constant stream, no line
+  const flat = new Float64Array(4000).fill(-401);
+  assert.equal(fixtureAnalysis(flat, flat, fs0, rate / 64, pcm).spectrum, false);
+  // a wrong loop length (the stream looping at rate / 60) moves the lines
+  const wrong = fixtureStream(pcm, rate * 64 / 60, fs0, 4000);
+  assert.equal(fixtureAnalysis(wrong.left, wrong.right, fs0, rate / 64, pcm).spectrum, false);
 });

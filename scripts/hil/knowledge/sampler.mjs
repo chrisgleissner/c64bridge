@@ -188,3 +188,58 @@ export function scanPeak(x, fs, lo, hi, steps = 400) {
   }
   return best;
 }
+
+// ---- looped stereo buffer (converter fixture) -------------------------------------------------------------------
+
+/** Signed PCM bytes after the `snd_pcm:` label of the fixture source (`.byte $xx,...` lines). */
+export function fixturePcm(source) {
+  const after = source.slice(source.indexOf('snd_pcm:') + 'snd_pcm:'.length);
+  const out = [];
+  for (const line of after.split('\n')) {
+    const m = /^\s*\.byte\s+(.*)$/.exec(line);
+    if (!m) { if (out.length) break; continue; }
+    for (const t of m[1].split(',')) { const v = parseInt(t.trim().replace('$', ''), 16); out.push(v > 127 ? v - 256 : v); }
+  }
+  return out;
+}
+
+/** DFT line k of x (length N): sum of x[n] e^{-j 2 pi k n / N} as { re, im }. */
+export function dftLine(x, k) {
+  let re = 0, im = 0;
+  for (let n = 0; n < x.length; n++) { re += x[n] * Math.cos((2 * Math.PI * k * n) / x.length); im -= x[n] * Math.sin((2 * Math.PI * k * n) / x.length); }
+  return { re, im };
+}
+
+/** Expected line k of a looped interleaved stereo buffer: amplitudes and phase of right minus left in degrees. */
+export function bufferLine(pcm, k) {
+  const left = pcm.filter((_, i) => i % 2 === 0), right = pcm.filter((_, i) => i % 2 === 1);
+  const l = dftLine(left, k), r = dftLine(right, k);
+  let d = ((Math.atan2(r.im, r.re) - Math.atan2(l.im, l.re)) * 180) / Math.PI;
+  while (d > 180) d -= 360;
+  while (d <= -180) d += 360;
+  return { left: Math.hypot(l.re, l.im), right: Math.hypot(r.re, r.im), phaseDeg: d };
+}
+
+/** Line k of the stream: the strongest complex amplitude of the left channel within 1.5 % of k * loopHz, and the right channel at that frequency. */
+export function streamLine(left, right, fs, loopHz, k) {
+  const pk = scanPeak(left, fs, k * loopHz * 0.985, k * loopHz * 1.015, 300);
+  const l = complexAt(left, fs, pk.hz), r = complexAt(right, fs, pk.hz);
+  return { hz: pk.hz, left: Math.hypot(l.re, l.im), right: Math.hypot(r.re, r.im), phaseDeg: phaseDifference(left, right, fs, pk.hz) };
+}
+
+/**
+ * Checks of the looped fixture stream against the buffer: `spectrum` (the two strongest lines of the left channel are 2 and
+ * 3 times loopHz within 0.5 %, and line 3 relative to line 2 is the buffer DFT value within 10 %) and `stereo` (at lines 2
+ * and 3 the right-to-left amplitude equals the buffer's within 10 % and the phase of right minus left within 11.25 degrees).
+ */
+export function fixtureAnalysis(left, right, fs, loopHz, pcm) {
+  const lines = [1, 2, 3, 4, 5].map((k) => ({ k, stream: streamLine(left, right, fs, loopHz, k), buffer: bufferLine(pcm, k) }));
+  const at = (k) => lines.find((l) => l.k === k);
+  const strongest = [...lines].sort((a, b) => b.stream.left - a.stream.left).slice(0, 2).map((l) => l.k).sort();
+  const lineErr = (k) => Math.abs(at(k).stream.hz / (k * loopHz) - 1);
+  const rel = (k) => at(k).stream.left / at(2).stream.left / (at(k).buffer.left / at(2).buffer.left);
+  const phaseErr = (k) => Math.abs(((at(k).stream.phaseDeg - at(k).buffer.phaseDeg + 540) % 360) - 180);
+  const spectrum = pcm.length === 128 && JSON.stringify(strongest) === '[2,3]' && lineErr(2) < 0.005 && lineErr(3) < 0.005 && Math.abs(rel(3) - 1) < 0.1;
+  const stereo = [2, 3].every((k) => Math.abs(at(k).stream.right / at(k).stream.left / (at(k).buffer.right / at(k).buffer.left) - 1) < 0.1 && phaseErr(k) < 11.25);
+  return { loopHz, pcmBytes: pcm.length, strongest, lines, spectrum, stereo };
+}

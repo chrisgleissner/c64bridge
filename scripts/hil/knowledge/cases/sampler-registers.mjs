@@ -12,7 +12,7 @@ import { REPO } from '../../session.mjs';
 import { HOSTS } from '../device.mjs';
 import { captureAudio, channel, levelStats } from '../audio.mjs';
 import {
-  DATA, DONE, GO, READY, REU_BASE, RESULT, TABLE, jumps, meanRms, periodTicks, phaseDifference, playSeconds, playbackRate, rigSource, scanPeak, tableBytes, voiceAddress, voiceOps,
+  DATA, DONE, GO, READY, REU_BASE, RESULT, TABLE, jumps, meanRms, periodTicks, phaseDifference, playSeconds, playbackRate, rigSource, fixtureAnalysis, fixturePcm, tableBytes, voiceAddress, voiceOps,
 } from '../sampler.mjs';
 
 const CTRL = { enable: 1, repeat: 2, irq: 4, bits16: 0x10, interleave: 0x40 };
@@ -350,13 +350,12 @@ export default {
     ctx.expect('fixture', 'the 64 frames hold sin(i/4) left and cos(i/4) right (2.55 periods, period 8 pi samples): both channels peak at rate / (8 pi), equal amplitude, right leads left by 90 degrees');
     obs.fixtureRate = rate;
     ctx.artifact('fixture-note.txt', `rate ${rate}`);
-    const f0 = rate / (8 * Math.PI);
-    const pl = scanPeak(left, fs0, f0 * 0.9, f0 * 1.1, 800), pr = scanPeak(right, fs0, f0 * 0.9, f0 * 1.1, 800);
-    const wide = scanPeak(left, fs0, 100, 3000, 2900);
-    const ph = phaseDifference(left, right, fs0, pl.hz);
-    obs.fixtureSpectrum = { expectedHz: f0, left: pl, right: pr, widestLeft: wide, phaseDeg: ph };
-    ctx.check('converted sample (the converter fixture sampler.asm): both channels have their peak at the expected rate / (8 pi) within 0.5 %, and the strongest component of the left channel between 100 and 3000 Hz is that peak (within 1 %)', Math.abs(pl.hz / f0 - 1) < 0.005 && Math.abs(pr.hz / f0 - 1) < 0.005 && Math.abs(wide.hz / f0 - 1) < 0.01 && pl.amplitude > 100 && pr.amplitude > 100, JSON.stringify(obs.fixtureSpectrum), 'SMP-056');
-    ctx.check('two-voice stereo from the fixture: left and right peaks have the same amplitude (within 10 %) and the right channel (cosine) leads the left (sine) by 90 degrees within 11.25 degrees', Math.abs(pl.amplitude / pr.amplitude - 1) < 0.1 && Math.abs(ph - 90) < 11.25, JSON.stringify(obs.fixtureSpectrum), 'SMP-057');
+    // The 64 frames hold sin(i/4) and cos(i/4), 2.55 periods: the loop repeats every 64 samples, so the stream has lines at
+    // multiples of rate / 64, the strongest being lines 2 and 3. Expected amplitudes and phase come from the buffer's DFT.
+    const fa = fixtureAnalysis(left, right, fs0, rate / 64, fixturePcm(fixture));
+    obs.fixtureLines = fa;
+    ctx.check('converted sample (the converter fixture sampler.asm): the strongest lines of the left channel are 2 and 3 times rate / 64, each within 0.5 % of that frequency, and line 3 relative to line 2 is the buffer DFT value within 10 %', fa.spectrum, JSON.stringify(fa), 'SMP-056');
+    ctx.check('two-voice stereo from the fixture: at lines 2 and 3 the right channel has the amplitude of the buffer DFT relative to the left (within 10 %) and the phase of right minus left of the buffer DFT (within 11.25 degrees)', fa.stereo, JSON.stringify(fa), 'SMP-057');
     await ctx.reset();
 
     // ---- volume zeroed by a C64 reset (SMP-022) ----
