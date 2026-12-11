@@ -20,7 +20,7 @@ A sidplayfp rendering rates differently at each power-on delay (`--delay`, rando
 3. Similarity on 300 ms frames every 50 ms after alignment. Chroma: Hann-windowed zero-padded FFT magnitudes summed per semitone band (A1 to B5), log-compressed, whitened by subtracting the +-12 semitone moving mean (so a loud bass or a dense harmonic series does not dominate), clipped at 0, folded into 12 pitch classes, centred and normalised per frame; the frame score is the cosine. Reported: median and fraction of frames above 0.7 (frames silent in the reference are skipped). Onset: Pearson correlation of the aligned envelopes. Stereo: for songs whose reference has a panned part (90th percentile of |L-R|/(L+R) above 0.3), the mean absolute difference of the per-frame balance. <!-- A:SWV-162 -->
 4. Controls, printed in every run: the capture compared with the reference chroma moved up one semitone, and with the reference half a bar later (chroma and onset). A pass needs chroma median >= 0.6, onset correlation >= 0.5, both at least 0.2 above the controls, and balance error <= 0.3 where applicable. <!-- A:SWV-163 -->
 
-Calibration: Ultimate 64 Elite (firmware 3.15a, build ea0ec5432, core 1.50, PAL, UltiSID 1 alone) against sidplayfp 2.16.0 renderings (sidwave 0.11.0, model 8580, delays 0 to 4000) of the three presets (seed 65, C3), 27 captures. All passed: chroma median 0.95 to 0.99, onset correlation 0.72 to 0.89; controls: +1 semitone chroma 0.04 to 0.12, half-bar chroma 0.02 to 0.28, half-bar onset 0.24 to 0.49. A 5 s reference and a 5.5 s capture excerpt of one pair (2026-11-20, random sidplayfp delay; mono, 8 kHz; `test/fixtures/sidwave-hil/`) are a regression test (`test/sidwaveHilFixture.test.mjs`). <!-- A:SWV-164 -->
+Calibration: Ultimate 64 Elite (firmware 3.15a, build ea0ec5432, core 1.50, PAL, UltiSID 1 alone) against sidplayfp 2.16.0 renderings (sidwave 0.11.0, model 8580, delays 0 to 4000) of the three presets (seed 65, C3), 27 captures. All passed: chroma median 0.95 to 0.99, onset correlation 0.70 to 0.86; controls: +1 semitone chroma 0.04 to 0.11, half-bar chroma 0.03 to 0.28, half-bar onset 0.25 to 0.47. A 5 s reference and a 5.5 s capture excerpt of one pair (2026-11-20, random sidplayfp delay; mono, 8 kHz; `test/fixtures/sidwave-hil/`) are a regression test (`test/sidwaveHilFixture.test.mjs`). <!-- A:SWV-164 -->
 
 Limits: a whole capture shifted in time is indistinguishable from latency and passes (the offset is reported). One voice played half a bar late lowers the chroma median by about 0.17 and is not a pass/fail case. Per-SID filters and volumes are not in the reference. The output files are `reference.wav`, `capture.wav` (not written with `--replay`), `spectrograms.png` (reference, aligned capture, difference; needs ffmpeg) and `report.json`. <!-- A:SWV-165 -->
 
@@ -66,10 +66,10 @@ Renderings: delay 0. UltiSID filter curve: 8580 Lo. Both UltiSIDs were mapped at
 | song | source | verdict | bass vs mid (dB) | centroid (Hz) | RMS (dBFS) | crest (dB) | loudness range (dB) |
 |---|---|---|---|---|---|---|---|
 | chiptune | render | WARN | 8.5 | 477 | -23.8 | 11.7 | 1.8 |
-| chiptune | capture | WARN | 8.2 to 8.6 | 474 to 497 | -18.7 to -18.5 | 10.5 to 11.2 | 1.8 to 2.1 |
+| chiptune | capture | WARN | 8.3 to 8.6 | 472 to 492 | -18.7 to -18.5 | 10.5 to 11.0 | 1.8 to 2.1 |
 | funk | render | WARN | 8.6 | 480 | -24.2 | 10.8 | 1.7 |
-| funk | capture | WARN | 8.5 to 8.6 | 461 to 475 | -18.6 to -18.5 | 9.9 to 11.0 | 1.8 to 2.1 |
+| funk | capture | WARN | 8.5 to 8.6 | 459 to 474 | -18.6 to -18.5 | 10.1 to 11.1 | 1.8 to 2.2 |
 | ambient | render | WARN | 10.7 | 387 to 388 | -24.7 | 12.9 | 4.1 |
-| ambient | capture | WARN | 9.3 to 9.9 | 407 to 430 | -20.2 to -19.8 | 10.4 to 11.3 | 5.7 to 7.5 |
+| ambient | capture | WARN | 9.3 to 9.9 | 401 to 429 | -20.2 to -19.8 | 10.4 to 11.2 | 6.2 to 9.5 |
 
 No capture or rendering had clipping, dropouts, a glitch FAIL (6 events) or a bass-free bar. Captures and renderings at delay 0 had no glitch events; ambient renderings at delays 2000 and 8000 had one glitch event. Every verdict is WARN because of the dynamics check alone: no two sections differ by 3 dB. Chiptune and funk have no unmodulated note of 0.3 s or more, so pitch stability is SKIP; the ambient capture was PASS or WARN. <!-- A:SWV-191 -->
