@@ -119,8 +119,18 @@ function localAddress(host) {
   return m[1];
 }
 
+/**
+ * Whether each AT parser step is answered OK, by firmware state (GideonZ/1541ultimate#1188, fixed by #1190): before the fix
+ * a pending A (A then AT CR, AAT CR) hid the next command; after it both are answered. "unknown" has no expectation.
+ */
+export function parserExpectation(state) {
+  if (state === "fixed") return { aThenAt: true, aat: true };
+  if (state === "defect") return { aThenAt: false, aat: false };
+  return null;
+}
+
 export default {
-  assertions: ["A:NET-081", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
+  assertions: ["A:NET-081", "A:NET-090", "A:NET-083", "A:NET-084", "A:NET-085", "A:NET-086", "A:NET-087", "A:NET-089", "A:NET-092", "A:NET-097"],
   targets: ["u64"],
   description: "ACIA modem command and data mode with the host as peer: ATI, ATA and S0 answer, welcome, busy and offline text, +++, NO CARRIER, baud code, NMI mapping",
   timeoutMs: 480000,
@@ -165,6 +175,24 @@ export default {
       const ati = await rx();
       ctx.observe("ati", ati);
       ctx.check("ATI answers the modem layer name and VERSION V1.1", /MODEM EMULATION LAYER/.test(ati) && /VERSION V1\.1\r/.test(ati), JSON.stringify(ati), "NET-092");
+
+      // NET-090 (#1188): a pending A and AAT, answered or not by the build; a lone CR restores the parser.
+      {
+        await start({});
+        const answered = async (steps) => { await clear(); await steps(); await ctx.sleep(900); return /OK/.test(await rx()); };
+        const recover = () => answered(async () => { await send("\r"); await ctx.sleep(500); await clear(); await send("AT\r"); });
+        const control = await answered(() => send("AT\r"));
+        const aThenAt = await answered(async () => { await send("A"); await ctx.sleep(300); await send("AT\r"); });
+        const recovered1 = await recover();
+        const aat = await answered(() => send("AAT\r"));
+        const recovered2 = await recover();
+        const state = featureState(features.modemParser);
+        const observed = { aThenAt, aat };
+        const expected = parserExpectation(state);
+        ctx.observe("parser", { state, control, ...observed, recovered: [recovered1, recovered2], text: await rx() });
+        ctx.check(`the AT parser answers OK to a command after a pending A and to AAT CR exactly as the build state (${state}) says: ${JSON.stringify(expected)}; a plain AT CR and the recovery by a lone CR are always answered`,
+          expected !== null && control && recovered1 && recovered2 && JSON.stringify(observed) === JSON.stringify(expected), JSON.stringify({ state, control, observed, recovered: [recovered1, recovered2], hash: ctx.info?.git_commit_hash }), "NET-090");
+      }
 
       // Incoming call answered with ATA; second caller; +++; hang-up.
       await start({});
