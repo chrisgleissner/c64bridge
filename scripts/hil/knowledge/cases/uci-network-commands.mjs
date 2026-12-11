@@ -1,5 +1,5 @@
 // UCI network target (target 3) commands against a host peer: the command table of data/ultimate/uci.md, READ_SOCKET sizes
-// and reply blocks, the handle after a close, empty reads, the cost of a blocking READ in frames, a pushed READ polled once
+// and reply blocks, the handle after a close, empty reads, the cost of a blocking READ in frames, (the pushed READ is uci-network-pushed-read) once
 // per frame, OPEN_TCP that blocks, the number of sockets and of UDP sockets, and what a C64 reset closes.
 // Build-dependent statements are decided by the git_commit_hash of /v1/info (netBuilds.mjs).
 import dgram from "node:dgram";
@@ -141,7 +141,7 @@ function localAddressFor(host) {
 const listen = (server, host) => new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, host, resolve); });
 
 export default {
-  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-144", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
+  assertions: ["A:UCI-130", "A:UCI-132", "A:UCI-134", "A:UCI-137", "A:UCI-139", "A:UCI-140", "A:UCI-141", "A:UCI-145", "A:UCI-146", "A:UCI-147", "A:UCI-148", "A:UCI-157", "A:UCI-158", "A:UCI-163", "A:NET-021", "A:NET-053", "A:NET-150", "A:NET-151", "A:NET-155", "A:UCI-143", "A:UCI-242", "A:UCI-245", "A:UCI-247"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI network target: commands and statuses, READ sizes and blocks, empty reads, frames per blocking READ, blocking OPEN_TCP, socket and UDP limits, sockets closed at reset",
   timeoutMs: 600000,
@@ -272,7 +272,7 @@ export default {
       } finally { for (const s of sockets) s.destroy(); server.close(); }
     }
 
-    // Frames taken by a READ on an empty socket, and a pushed READ polled once per frame.
+    // Frames taken by a READ on an empty socket.
     {
       const port = udp.address().port;
       const waits = featureState(features.readNoWait) === "defect" ? true : featureState(features.readNoWait) === "fixed" ? false : ctx.target === "c64u" ? true : null;
@@ -292,51 +292,6 @@ export default {
       else ctx.notApplicable("UCI-143", "master only: this build waits 40 ms on an empty READ (readFrames)");
     }
     ctx.check("device answers after the frame measurements", await alive(), "no /v1/info");
-    {
-      const port = udp.address().port;
-      const jiff = featureState(features.readNoWait);
-      const waits = jiff === "defect" ? true : jiff === "fixed" ? false : ctx.target === "c64u" ? true : null;
-      const post = ` lda #3
- sta $df1d
- lda #$10
- sta $df1d
- lda $c010
- sta $df1d
- lda #$40
- sta $df1d
- lda #0
- sta $df1d
- lda $a2
- sta $c900
- lda #1
- sta $df1c
- ldy #0
-pq: lda $a2
-pqw: cmp $a2
- beq pqw
- iny
- cpy #200
- beq pqx
- lda $df1c
- and #$30
- cmp #$10
- beq pq
-pqx: sty $c901
- lda $a2
- sta $c902
- lda $df1c
- sta $c903
-${UCI_RECOVER("pk")}
-${UCI_ABORT_DONE("pj")}`;
-      await ctx.runPrg(uciProgram([{ bytes: [3, 8, port & 255, port >> 8, ...ascii(hostIp), 0] }], { stub: BASIC_STUB, pre: " cli", post }));
-      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
-      const [startJ, polls, endJ, df1c] = [...(await ctx.readmem(0xc900, 4))];
-      const elapsed = (endJ - startJ + 256) & 255;
-      ctx.observe("pushedRead", { waits, polls, elapsedFrames: elapsed, df1c });
-      const expected = waits ? [2, 3] : [0, 1];
-      ctx.check(`a READ pushed on an empty socket leaves the program running: polled once per frame ${waits ? "2 or 3" : "0 or 1"} frames pass before it finishes, and its status is available`, waits !== null && (waits ? expected.includes(elapsed) && polls === elapsed : elapsed <= 1 && polls <= 1), JSON.stringify({ polls, elapsed, df1c, waits }), "UCI-144");
-    }
-    ctx.check("device answers after the pushed READ", await alive(), "no /v1/info");
 
     // OPEN_TCP blocks while the connection is pending.
     {

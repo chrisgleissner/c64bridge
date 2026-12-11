@@ -46,3 +46,14 @@ test("the open loop closes every handle only when asked, and keeps the open comm
   assert.match(without, /cmp #40/);
   assert.match(withClose, /ocmd: \.byte \$3, \$7, \$1, \$0, \$31, \$0/);
 });
+
+test("pushedFramesOk: 2 to 4 frames and one poll per frame when the build waits, 0 or 1 when it does not", async () => {
+  const { pushedFramesOk } = await import("../scripts/hil/knowledge/cases/uci-network-pushed-read.mjs");
+  for (const n of [2, 3, 4]) assert.equal(pushedFramesOk(true, n, n), true);
+  assert.equal(pushedFramesOk(true, 5, 5), false);
+  assert.equal(pushedFramesOk(true, 1, 1), false);
+  assert.equal(pushedFramesOk(true, 3, 2), false);
+  assert.equal(pushedFramesOk(false, 1, 1), true);
+  assert.equal(pushedFramesOk(false, 2, 2), false);
+  assert.equal(pushedFramesOk(null, 3, 3), false);
+});
