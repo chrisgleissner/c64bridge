@@ -6,6 +6,7 @@ const base = {
   turbo: ['Off', 'Manual', 'U64 Turbo Registers', 'TurboEnable Bit'],
   speed: [' 1', ' 2', ' 5', '48'],
   reu: ['Disabled', 'Enabled', 'GeoRAM Mode'],
+  reuSize: ['128 KB', '256 KB', '512 KB', '1 MB', '2 MB', '4 MB', '8 MB', '16 MB'],
   mode: ['PAL', 'NTSC', 'PAL-60', 'NTSC-50', 'PAL-60/L', 'NTSC-50/L'],
   pref: ['Auto', 'Internal', 'External', 'Manual'],
 };
@@ -15,6 +16,7 @@ test('device config values: U64 claims hold and fail when a value is wrong', () 
   assert.equal(evaluate('c64u', base).turbo[0], false, 'U64 label is wrong on the C64U');
   assert.equal(evaluate('u64', { ...base, speed: [...base.speed, '64'] }).speed[0], false);
   assert.equal(evaluate('u64', { ...base, reu: ['Disabled', 'Enabled'] }).reu[0], false);
+  assert.equal(evaluate('u64', { ...base, reuSize: base.reuSize.slice(1) }).reu[0], false);
   assert.equal(evaluate('u64', { ...base, mode: base.mode.slice(1) }).mode[0], false);
   assert.equal(evaluate('u64', { ...base, pref: null }).pref[0], false);
 });

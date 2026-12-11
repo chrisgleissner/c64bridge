@@ -7,7 +7,7 @@ import path from "node:path";
 import { BASIC_STUB, HOSTS } from "../device.mjs";
 import { SCRATCH_DIR, ftp, makeScratch, removeScratch } from "../ftp.mjs";
 import { errorsOf, json } from "../rest-api-lib.mjs";
-import { bankProgram } from "./rest-conformance.mjs";
+import { bankProgram } from "../bank-program.mjs";
 
 /** A PSID v2 file with three songs, start song 2; init stores A + $40 at $C000. */
 export function psidFile() {

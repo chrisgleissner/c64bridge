@@ -17,7 +17,7 @@ export function evaluate(target, v) {
     turbo: [turbo.includes(label) && !turbo.includes(other) && turbo.includes("Off") && turbo.includes("Manual") && turbo.includes("TurboEnable Bit"), turbo.join("|")],
     // GDEV-124: the Ultimate 64 Elite offers 5 MHz and not 64 MHz; the C64 Ultimate offers 64 MHz and not 5 MHz.
     speed: [target === "c64u" ? speed.includes("64") && !speed.includes("5") : speed.includes("5") && !speed.includes("64"), speed.join(" ")],
-    reu: [same(t(v.reu), ["Disabled", "Enabled", "GeoRAM Mode"]), t(v.reu).join("|")],
+    reu: [same(t(v.reu), ["Disabled", "Enabled", "GeoRAM Mode"]) && t(v.reuSize).length === 8 && t(v.reuSize)[0] === "128 KB" && t(v.reuSize)[7] === "16 MB", `${t(v.reu).join("|")}; size ${t(v.reuSize).join("|")}`],
     mode: [same(t(v.mode), ["PAL", "NTSC", "PAL-60", "NTSC-50", "PAL-60/L", "NTSC-50/L"]), t(v.mode).join("|")],
     pref: [same(t(v.pref), ["Auto", "Internal", "External", "Manual"]), t(v.pref).join("|")],
   };
@@ -33,6 +33,7 @@ export default {
       turbo: (await readItem(ctx, U64S, "Turbo Control")).values,
       speed: (await readItem(ctx, U64S, "CPU Speed")).values,
       reu: (await readItem(ctx, C64S, "RAM Expansion Unit")).values,
+      reuSize: (await readItem(ctx, C64S, "REU Size")).values,
       mode: (await readItem(ctx, U64S, "System Mode")).values,
       pref: (await readItem(ctx, C64S, "Cartridge Preference")).values,
     };
