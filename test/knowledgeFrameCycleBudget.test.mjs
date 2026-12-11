@@ -26,3 +26,12 @@ test("freePerFrame is the whole frame when the loop got every cycle", () => {
 test("the programs assemble", async () => {
   for (const v of ["off", "text", "sprites", "spread"]) assert.ok((await assemble(program(19656, v))).prg.length > 0);
 });
+
+test("budgetFailures compares the sprite figures with the document and requires the whole frame without a screen", async () => {
+  const { budgetFailures } = await import("../scripts/hil/knowledge/cases/frame-cycle-budget.mjs");
+  const ok = { off: 19656, text: 18589, sprites: 17795, spread: 17527 };
+  assert.deepEqual(budgetFailures("PAL", 19656, ok), []);
+  assert.equal(budgetFailures("PAL", 19656, { ...ok, sprites: 17783 }).length, 1);
+  assert.equal(budgetFailures("PAL", 19656, { ...ok, spread: 17500 }).length, 1);
+  assert.equal(budgetFailures("PAL", 19656, { ...ok, off: 19600 }).length, 1);
+});
