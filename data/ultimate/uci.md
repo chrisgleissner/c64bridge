@@ -135,7 +135,7 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 | 06 | FILE_SEEK | `<pos:32>` little-endian | status | <!-- A:UCI-085 -->
 | 07 | FILE_INFO | - | info record of open file | <!-- A:UCI-086 -->
 | 08 | FILE_STAT | `<name>` | info record; `82` if missing | <!-- A:UCI-087 -->
-| 09-0B | DELETE / RENAME / COPY_FILE | `<name>` / `<old> 00 <new>` / `<src> 00 <dest folder path>` | status; COPY keeps the name and fails with `PATH DOESN'T EXIST` when the destination is not a folder | <!-- A:UCI-088 -->
+| 09-0B | DELETE / RENAME / COPY_FILE | `<name>` / `<old> 00 <new>` / `<src> 00 <dest folder path>` | status; COPY keeps the name; a file as destination fails (`NO FILESYSTEM` on U64 3.15a) | <!-- A:UCI-088 -->
 | 11 | CHANGE_DIR | `<dir>` | `.`/`..` work; also enters .D64 etc. so OPEN_FILE reads inside the image | <!-- A:UCI-089 -->
 | 12 | GET_PATH | - | path | <!-- A:UCI-090 -->
 | 13 | OPEN_DIR | - | `01` if empty; snapshots the directory | <!-- A:UCI-091 -->
@@ -275,7 +275,7 @@ The command blocks: issue it as a non-blocking step (push, check the status once
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 
 **LOAD_CONFIG** (`04 50 <name>`, default `/temp/uci_config.cfg`) is the only way a C64 program changes settings. Write the `.cfg` with the DOS target, then send the command. <!-- A:UCI-189 -->
-- Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 40. Only the listed items change. <!-- A:UCI-190 -->
+- Format: `[Store Name]` line, then `Item=value` lines; lines starting with `#` or `;` are comments; at most 319 characters per line, item names at most 39. Only the listed items change. <!-- A:UCI-190 -->
   Enum values compare case-insensitively with spaces before and after ignored; string values are taken exactly; number items are read with `%d`. <!-- A:UCI-191 -->
   Stores: `[C64 and Cartridge Settings]` (`Command Interface`, REU items), `[U64 Specific Settings]` (`Turbo Control`, `CPU Speed`, `Badline Timing`, `System Mode`, `Palette Definition`), `[Audio Mixer]`, `[SID Addressing]`. A `.cfg` saved from the menu is a correct template. <!-- A:UCI-192 -->
 - Status `00,OK`: every line applied and the changed stores effectuated. An unknown `[store]` or item is skipped, logged and still gives `00`. <!-- A:UCI-193 -->

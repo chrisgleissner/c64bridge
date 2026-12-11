@@ -8,7 +8,7 @@ test("scenarios: the line of 320 characters, the CPU Speed pair and the default 
   const lens = (id) => Math.max(...s.find((x) => x.id === id).text.split("\n").map((l) => l.length));
   assert.equal(lens("len319"), 319);
   assert.equal(lens("len320"), 320);
-  assert.equal(s.find((x) => x.id === "name41").text.split("\n")[1].indexOf("="), 41);
+  assert.equal(s.find((x) => x.id === "name40").text.split("\n")[1].indexOf("="), 40);
   assert.deepEqual(s.find((x) => x.id === "default").send, [4, 0x50]);
   assert.deepEqual(s.filter((x) => x.ids.includes("UCI-196")).map((x) => x.status), ["89,CONFIG FILE HAD ERRORS", "00,OK"]);
   assert.equal(scenarios({}).some((x) => x.id.startsWith("cpu")), false);

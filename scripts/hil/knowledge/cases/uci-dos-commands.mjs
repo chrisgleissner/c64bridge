@@ -57,7 +57,7 @@ export const GROUP2 = [
   ["mkdir.sub", [1, 0x16, ...nm("sd")], { status: "00,OK" }],
   ["copy", [1, 0x0b, ...nm("c.bin"), ...nm(`${D}/kz/sd`)], { status: "00,OK" }],
   ["stat.copy", [1, 8, ...nm("sd/c.bin")], { status: "00,OK", respCount: 17 }],
-  ["copy.nonfolder", [1, 0x0b, ...nm("c.bin"), ...nm(`${D}/kz/sd/c.bin`)], { status: /^PATH DOESN'T EXIST/ }],
+  ["copy.nonfolder", [1, 0x0b, ...nm("c.bin"), ...nm(`${D}/kz/sd/c.bin`)], { status: /^(NO FILESYSTEM|PATH DOESN'T EXIST)/ }],
   ["delete.c", [1, 0x09, ...nm("c.bin")], { status: "00,OK" }],
   ["delete.d", [1, 0x09, ...nm("sd/c.bin")], { status: "00,OK" }],
   ["delete.a", [1, 0x09, ...nm("a.bin")], { status: "00,OK" }],
@@ -75,8 +75,8 @@ export const GROUP3 = [
   ["umount.noid", [1, 0x24, 30], { status: /^90,/ }],
   ["swap.noid", [1, 0x25, 30], { status: /^90,/ }],
   ["ui_path", [1, 0x15], { status: /^99,/ }],
-  ["cd.away", [1, 0x11, ...nm(D)], { status: "00,OK" }],
-  ["path.before", [1, 0x12], { resp: new RegExp(`^${D}/?$`) }],
+  ["cd.away", [1, 0x11, ...nm("/")], { status: "00,OK" }],
+  ["path.before", [1, 0x12], { resp: /^\/$/ }],
   ["home", [1, 0x17], { status: "00,OK" }],
   ["home.path", [1, 0x12], { status: "00,OK" }],
   ["time", [1, 0x26], { status: "00,OK", respCount: 19 }],
@@ -129,7 +129,7 @@ export function evaluate(r) {
   c.push(["FILE_INFO of the open file answers the same record; the reply is 12 bytes plus the name", ok(["info"], p1) && recInfo.size === 4 && recInfo.name === "a.bin" && r.g1.info.slot.respCount === 12 + 5, JSON.stringify(recInfo), ["UCI-086", "UCI-123"]]);
   c.push(["FILE_SEEK to 2 then READ_DATA of 100 returns the last two bytes without status bytes", ok(["seek2", "read100"], p1), JSON.stringify([p1.seek2, p1.read100]), ["UCI-083", "UCI-085", "UCI-068"]]);
   c.push(["READ_DATA of 1200 bytes arrives in 512-byte blocks (three blocks), of 1024 bytes in two, without status bytes", ok(["read1200", "read1024b"], p2) && r.g2.read1200.slot.blocks === 3 && r.g2.read1024b.slot.blocks === 2, JSON.stringify({ blocks: [r.g2.read1200.slot.blocks, r.g2.read1024b.slot.blocks], p: [p2.read1200, p2.read1024b] }), "UCI-083"]);
-  c.push(["RENAME moves a file, COPY puts a copy of the same size in a destination folder and answers PATH DOESN'T EXIST for a destination that is a file, DELETE removes it", ok(["rename", "stat.old", "stat.new", "copy", "stat.copy", "copy.nonfolder", "delete.c", "delete.d", "delete.a", "stat.deleted"], p2) && rec2.size === 1200 && infoRecord(r.g2["stat.copy"].slot.resp).size === 1200, JSON.stringify(p2), "UCI-088"]);
+  c.push(["RENAME moves a file, COPY puts a copy of the same size in a destination folder and fails with a file-system error (NO FILESYSTEM or PATH DOESN'T EXIST) for a destination that is a file, DELETE removes it", ok(["rename", "stat.old", "stat.new", "copy", "stat.copy", "copy.nonfolder", "delete.c", "delete.d", "delete.a", "stat.deleted"], p2) && rec2.size === 1200 && infoRecord(r.g2["stat.copy"].slot.resp).size === 1200, JSON.stringify(p2), "UCI-088"]);
   c.push(["READ_DIR answers one block per entry: attribute byte and long name, the last block carries 00,OK", ok(["mkdir.sub", "open_dir", "read_dir"], p2), d(p2, "read_dir"), ["UCI-092", "UCI-091"]]);
   c.push(["ECHO returns the command bytes", ok(["echo"], p1), d(p1, "echo"), "UCI-102"]);
   c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH changes from another directory to the home path, which GET_PATH then returns", ok(["ui_path", "cd.away", "path.before", "home", "home.path"], p3) && r.g3.home.slot.resp === r.g3["home.path"].slot.resp && r.g3["path.before"].slot.resp.replace(/\/$/, "") !== r.g3["home.path"].slot.resp.replace(/\/$/, ""), JSON.stringify([p3.ui_path, p3.home, r.g3.home.slot.resp, r.g3["home.path"].slot.resp]), "UCI-094"]);
