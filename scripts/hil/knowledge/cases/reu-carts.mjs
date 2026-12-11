@@ -39,7 +39,7 @@ export default {
       await ctx.writemem(0xcfff, [0]);
       await ctx.writemem(0xc010, [0]);
       await start();
-      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 30000 });
+      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 15000 });
       return ctx.readmem(0xc000, 0x11);
     };
     const prg = readbackPrg();
@@ -49,15 +49,22 @@ export default {
     };
     const rom = await readbackRom();
     const normal = crtImage({ type: 0, exrom: 0, game: 0, rom, name: "KC REU NORMAL" });
-    const superGames = crtImage({ type: 8, exrom: 0, game: 0, rom, name: "KC REU SUPERGAMES" });
-
+    
     const asPrg = await go(() => ctx.runPrg(prg));
     ctx.check("precondition: with the REU enabled the four registers $DF02-$DF05 read back what was written (PRG)", readbackHeld(asPrg) && asPrg[0x10] === 1, hexs(asPrg));
     const asNormal = await go(runCrt(normal));
     ctx.check("a normal 16 KB cartridge leaves the REU on: the cartridge code reads the four registers back", readbackHeld(asNormal) && asNormal[0x10] === 1, hexs(asNormal), "REU-020");
-    const asSuper = await go(runCrt(superGames));
-    ctx.check("a Super Games cartridge (type 8, prohibits $DFxx) switches the REU off: the cartridge code finds none of the four registers holding its value", asSuper[0x10] === 1 && [0, 1, 2, 3].every((i) => asSuper[i] !== [0xa5, 0x5a, 0x3c, 0xc3][i]), hexs(asSuper), "REU-020");
-    ctx.observe("crt", { prg: hexs(asPrg), normal: hexs(asNormal), superGames: hexs(asSuper) });
+    // Cartridge types the firmware gives a prohibit of $DFxx (c64_crt.cc): Super Games (type 8) and Westermann (type 11, prohibits all I/O).
+    // A cartridge whose code does not start is recorded; the verdict needs at least one that ran.
+    const prohibiting = {};
+    for (const [name, type] of [["superGames", 8], ["westermann", 11]]) {
+      const crt = crtImage({ type, exrom: 0, game: 0, rom, name: `KC REU ${name}`.toUpperCase() });
+      try { prohibiting[name] = await go(runCrt(crt)); } catch (e) { prohibiting[name] = null; ctx.observe(`${name}Error`, String(e.message)); }
+    }
+    const reuOff = (m) => m[0x10] === 1 && [0, 1, 2, 3].every((i) => m[i] !== [0xa5, 0x5a, 0x3c, 0xc3][i]);
+    const ran = Object.entries(prohibiting).filter(([, m]) => m);
+    ctx.observe("crt", { prg: hexs(asPrg), normal: hexs(asNormal), ...Object.fromEntries(Object.entries(prohibiting).map(([k, m]) => [k, m ? hexs(m) : "cartridge code did not run"])) });
+    ctx.check("a cartridge type that prohibits $DFxx switches the REU off: the cartridge code finds none of the four registers holding its value (at least one type ran, every one that ran)", ran.length > 0 && ran.every(([, m]) => reuOff(m)), JSON.stringify(Object.fromEntries(Object.entries(prohibiting).map(([k, m]) => [k, m ? hexs(m) : null]))), "REU-020");
     // Leave the cartridge: a PRG start replaces it and the REU is back.
     const again = await go(() => ctx.runPrg(prg));
     ctx.check("cleanup: after a PRG start the REU answers again", readbackHeld(again), hexs(again));

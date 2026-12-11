@@ -39,7 +39,7 @@ ${tag}b: lda $d012
 sy${k}: lda $d011
  bmi sy${k}
  lda $d012
- cmp #52
+ cmp #56
  bne sy${k}` : ""}
 ${dma({ cmd: 0x00, c64: e.c64, reu: e.reu, len: e.n })}
  lda #$11

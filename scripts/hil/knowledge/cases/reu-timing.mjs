@@ -2,7 +2,7 @@
 // CIA 2 timer A (PHI2 ticks at 1 MHz) times stash, fetch, verify and swap of 1,000 and 2,000 bytes with the screen blanked;
 // the slope between the two lengths is the cost per byte, so the fixed overhead of a transfer cancels. The CPU speed is
 // measured by a loop of known CPU cycles. On the U64 and C64U the run repeats at CPU speed 2 and 3 MHz (Turbo Control Manual).
-// One more fetch of 1,000 bytes starts at raster line 52 with the screen on.
+// One more fetch of 1,000 bytes starts at raster line 56 with the screen on.
 import { costs, decodeTiming, LEN_BYTES, timingProgram } from "../reuTiming.mjs";
 
 const CAT = "C64 and Cartridge Settings";
@@ -26,7 +26,7 @@ export function judgeRun(t, c, target, mhz) {
   if (vice) add("VICE: swap costs 2 cycles per byte", Math.abs(c.swap.cyclesPerByte - 2) <= 0.1, `${f2(c.swap.cyclesPerByte)}`, ["REU-095", "REU-154"]);
   if (vice) for (const name of ["stash", "fetch", "verify"]) add(`VICE ${label}: ${name} costs 1 cycle per byte`, Math.abs(c[name].cyclesPerByte - 1) <= 0.05, `${f2(c[name].cyclesPerByte)}`, "REU-154");
   if (HELD[mhz]) add(`${label}: a 1,000-byte fetch moves ${mhz} byte${mhz > 1 ? "s" : ""} per PHI2 tick and holds the CPU for about ${HELD[mhz]} PAL raster lines (${f2(c.fetch.linesPer1000)})`, Math.abs(c.fetch.bytesPerTick - mhz) <= 0.1 * mhz && Math.round(c.fetch.linesPer1000) === HELD[mhz], `${f2(c.fetch.bytesPerTick)} bytes per tick, ${f2(c.fetch.linesPer1000)} lines`, ["REU-060"]);
-  add(`${label}: a fetch of 1,000 bytes with the screen on (starting at raster line 52) takes more ticks than with the screen blanked`, c.screen.onTicks > c.screen.offTicks, `${c.screen.onTicks} against ${c.screen.offTicks} ticks`, vice ? ["REU-095", "REU-154"] : ["REU-060"]);
+  add(`${label}: a fetch of 1,000 bytes with the screen on (starting at raster line 56) takes more ticks than with the screen blanked`, c.screen.onTicks > c.screen.offTicks, `${c.screen.onTicks} against ${c.screen.offTicks} ticks`, vice ? ["REU-095", "REU-154"] : ["REU-060"]);
   return out;
 }
 

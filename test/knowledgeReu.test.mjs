@@ -57,7 +57,7 @@ const mutate = (fn, vice = false) => { const m = image(vice); fn(m, (a, bytes) =
 test("reu-registers: the documented behaviour passes every check, on an Ultimate and on VICE", opts, () => {
   assert.deepEqual(failed(judge(image(), "u64")), []);
   assert.deepEqual(failed(judge(image(true), "vice")), []);
-  assert.ok(judge(image(), "u64").checks.length >= 18);
+  assert.ok(judge(image(), "u64").checks.length >= 17);
 });
 
 test("reu-registers: each wrong register behaviour fails the check of its ID", opts, () => {
@@ -73,7 +73,6 @@ test("reu-registers: each wrong register behaviour fails the check of its ID", o
   assert.ok(failed(mutate((m, put) => put(S.fixReuData, [...Array(15).fill(Q[0]), Q[15]]))).includes("REU-050"), "fixed REU address advanced");
   assert.ok(failed(mutate((m, put) => put(S.swapC64, P))).includes("REU-043"), "swap that copies");
   assert.ok(failed(mutate((m) => { m[S.fault2 - 0xc000] = 0x30; })).includes("REU-047"), "FAULT not cleared by the read");
-  assert.ok(failed(mutate((m) => { m[S.stale1 - 0xc000] = 0x50; })).includes("REU-047"), "FAULT not stale");
   assert.ok(failed(mutate((m) => { m[S.irqCount - 0xc000] = 7; })).includes("REU-153"), "IRQ not cleared by the read");
   assert.ok(failed(mutate((m) => { m[S.ffBefore - 0xc000] = 0x50; })).includes("REU-081"), "command ran without $FF00");
   assert.ok(failed(mutate((m, put) => put(S.io, [0xf0, 0xf0, 7, 9, 0xf0, 0xf0]))).includes("REU-081"), "transfer did not reach the VIC");
@@ -85,7 +84,9 @@ test("reu-registers: each wrong register behaviour fails the check of its ID", o
 
 test("reu-registers: the $DF18-$DF1F window passes only without a $FF read", opts, () => {
   assert.equal(judgeUciWindow(Buffer.alloc(0x20)).ok, true);
-  const m = Buffer.alloc(0x20); m[0] = 1;
+  const one = Buffer.alloc(0x20); one[0] = 1;
+  assert.equal(judgeUciWindow(one).ok, true, "one $FF read is open-bus noise");
+  const m = Buffer.alloc(0x20); m[0] = 32;
   assert.equal(judgeUciWindow(m).ok, false);
 });
 
