@@ -15,19 +15,28 @@ const SOFT = "SoftIEC Drive Settings";
 const nm = (s) => [...ascii(s), 0];
 const cmd = (name) => [4, 0x50, ...(name ? nm(name) : [])];
 
-/** Scenarios with one LOAD_CONFIG each: file text, expected status, expected readbacks { cat, item, value }. */
+/** Scenarios with one LOAD_CONFIG each: file text, expected status, expected readbacks [category, item, value] and log patterns. */
 export function scenarios({ cpuSpeedInvalid, cpuSpeedValid }) {
+  const bad = "89,CONFIG FILE HAD ERRORS";
   const long = `Soft Drive Bus ID=${"9".repeat(320 - "Soft Drive Bus ID=".length)}`;
+  const f = (n) => `${DIR}/kc${n}.cfg`;
   const s = [
     { id: "default", ids: ["UCI-189"], file: "/Temp/uci_config.cfg", text: `[${SOFT}]\nSoft Drive Bus ID=12\n`, send: cmd(null), status: "00,OK", rest: [[SOFT, "Soft Drive Bus ID", 12]] },
-    { id: "format", ids: ["UCI-190", "UCI-191", "UCI-193"], file: `${DIR}/kcf2.cfg`, text: `# Soft Drive Bus ID=30\n; Soft Drive Bus ID=29\n[c64 AND cartridge settings]\nreu size =  2 mb   \n[${SOFT}]\nsoft drive bus id=13\n[No Such Store]\nFoo=1\n[${SOFT}]\nNo Such Item=3\n`, status: "00,OK", rest: [[CPU, "REU Size", "2 MB"], [SOFT, "Soft Drive Bus ID", 13]] },
-    { id: "string", ids: ["UCI-191"], file: `${DIR}/kcf3.cfg`, text: `[${CPU}]\nREU Preload Image=${DIR}/Mixed Case  File.reu\n`, status: "00,OK", rest: [[CPU, "REU Preload Image", `${DIR}/Mixed Case  File.reu`]] },
-    { id: "errors", ids: ["UCI-193"], file: `${DIR}/kcf5.cfg`, text: `Soft Drive Bus ID=9\n[${SOFT}]\nSoft Drive Bus ID=abc\nno equals sign here\n=5\n${long}\n`, status: "89,CONFIG FILE HAD ERRORS", log: [1, 3, 4, 5, 6] },
-    { id: "log", ids: ["UCI-198"], file: `${DIR}/kcf6.cfg`, text: `[${SOFT}]\n${"Soft Drive Bus ID=x\n".repeat(60)}`, status: "89,CONFIG FILE HAD ERRORS", logMax: 511 },
+    { id: "format", ids: ["UCI-190", "UCI-191", "UCI-193"], file: f(2), text: `# Soft Drive Bus ID=30\n; Soft Drive Bus ID=29\n[c64 AND cartridge settings]\nreu size =  2 mb   \n[${SOFT}]\nsoft drive bus id=13\n[No Such Store]\nFoo=1\n[${SOFT}]\nNo Such Item=3\n`, status: "00,OK", rest: [[CPU, "REU Size", "2 MB"], [SOFT, "Soft Drive Bus ID", 13]], log: [7] },
+    { id: "string", ids: ["UCI-191"], file: f(3), text: `[${CPU}]\nREU Preload Image=/Temp/Mx  Case.reu\n`, status: "00,OK", rest: [[CPU, "REU Preload Image", "/Temp/Mx  Case.reu"]] },
+    { id: "nan", ids: ["UCI-194"], file: f(4), text: `[${SOFT}]\nSoft Drive Bus ID=abc\n`, status: bad },
+    { id: "noequals", ids: ["UCI-194"], file: f(5), text: `[${SOFT}]\nno equals sign here\n`, status: bad, log: [2] },
+    { id: "emptyname", ids: ["UCI-194"], file: f(6), text: `[${SOFT}]\n=5\n`, status: bad, log: [2] },
+    { id: "long", ids: ["UCI-190", "UCI-194"], file: f(7), text: `[${SOFT}]\n${long}\n`, status: bad },
+    { id: "nostore", ids: ["UCI-194"], file: f(8), text: `Soft Drive Bus ID=9\n`, status: bad, log: [1] },
+    { id: "mixed", ids: ["UCI-194", "UCI-195"], file: f(9), text: `[${SOFT}]\nSoft Drive Bus ID=14\nSoft Drive Bus ID=abc\n`, status: bad, rest: [[SOFT, "Soft Drive Bus ID", 14]] },
+    { id: "log", ids: ["UCI-198"], file: f(10), text: `[${SOFT}]\n${Array.from({ length: 60 }, (_, i) => `bogus line number ${i}`).join("\n")}\n`, status: bad, logMax: 511 },
+    { id: "missing", ids: ["UCI-197"], file: f(11), text: null, send: cmd(f(11)), status: "88,CANNOT OPEN CONFIG FILE" },
+    { id: "unterminated", ids: ["UCI-197", "UCI-051"], file: f(12), text: `[${SOFT}]\nSoft Drive Bus ID=15\n`, prime: [1, 0xf0, ...Array(100).fill(0x41)], send: [4, 0x50, ...ascii(f(12))], status: "88,CANNOT OPEN CONFIG FILE" },
   ];
   if (cpuSpeedInvalid !== undefined) {
-    s.push({ id: "cpu-invalid", ids: ["UCI-196"], file: `${DIR}/kcf7.cfg`, text: `[U64 Specific Settings]\nCPU Speed=${cpuSpeedInvalid}\n`, status: "89,CONFIG FILE HAD ERRORS" });
-    s.push({ id: "cpu-valid", ids: ["UCI-196"], file: `${DIR}/kcf8.cfg`, text: `[U64 Specific Settings]\nCPU Speed=${cpuSpeedValid}\n`, status: "00,OK", rest: [["U64 Specific Settings", "CPU Speed", String(cpuSpeedValid)]] });
+    s.push({ id: "cpu-invalid", ids: ["UCI-196"], file: f(13), text: `[U64 Specific Settings]\nCPU Speed=${cpuSpeedInvalid}\n`, status: bad, log: [2] });
+    s.push({ id: "cpu-valid", ids: ["UCI-196"], file: f(14), text: `[U64 Specific Settings]\nCPU Speed=${cpuSpeedValid}\n`, status: "00,OK", rest: [["U64 Specific Settings", "CPU Speed", String(cpuSpeedValid)]] });
   }
   return s;
 }
@@ -37,14 +46,14 @@ export function judge(scn, slot, read) {
   const bad = [];
   if (slot.timeout) bad.push("timeout");
   if (slot.status !== scn.status) bad.push(`status "${slot.status}"`);
-  if (scn.log) for (const n of scn.log) if (!new RegExp(`Line ${n}\\b`).test(slot.resp)) bad.push(`log has no "Line ${n}": ${JSON.stringify(slot.resp.slice(0, 60))}`);
+  if (scn.log) for (const n of scn.log) if (!new RegExp(`Line ${n}\\b`).test(slot.resp)) bad.push(`log has no "Line ${n}": ${JSON.stringify(slot.resp.slice(0, 200))}`);
   if (scn.logMax !== undefined && !(slot.respCount <= scn.logMax && slot.respCount > 255)) bad.push(`log of ${slot.respCount} bytes`);
   for (const [cat, item, value] of scn.rest ?? []) if (String(read[`${cat}/${item}`]) !== String(value)) bad.push(`${item} reads ${JSON.stringify(read[`${cat}/${item}`])}, expected ${JSON.stringify(value)}`);
   return bad;
 }
 
 export default {
-  assertions: ["A:UCI-189", "A:UCI-190", "A:UCI-191", "A:UCI-193", "A:UCI-196", "A:UCI-198"],
+  assertions: ["A:UCI-189", "A:UCI-190", "A:UCI-191", "A:UCI-193", "A:UCI-194", "A:UCI-195", "A:UCI-196", "A:UCI-051", "A:UCI-197", "A:UCI-198"],
   targets: ["u64", "c64u", "u2"],
   description: "LOAD_CONFIG: default name, comments, case and spaces, string and number values, unknown stores and items, errors and the 511-byte log, CPU Speed values per device",
   timeoutMs: 240000,
@@ -79,13 +88,12 @@ export default {
     const done = [];
     try {
       for (const scn of list) {
-        put(scn.file, scn.text);
-        done.push(scn.file);
-        const slots = await runGroup(ctx, [{ label: scn.id, bytes: scn.send ?? cmd(scn.file) }]);
+        if (scn.text !== null) { put(scn.file, scn.text); done.push(scn.file); }
+        const slots = await runGroup(ctx, [...(scn.prime ? [{ label: "prime", bytes: scn.prime }] : []), { label: scn.id, bytes: scn.send ?? cmd(scn.file) }]);
         const got = {};
         for (const [cat, item] of (scn.rest ?? []).map(([c, i]) => [c, i])) got[`${cat}/${item}`] = await read(cat, item);
         const bad = judge(scn, slots[scn.id], got);
-        ctx.observe(scn.id, { status: slots[scn.id].status, respCount: slots[scn.id].respCount, resp: slots[scn.id].resp.slice(0, 60), read: got });
+        ctx.observe(scn.id, { status: slots[scn.id].status, respCount: slots[scn.id].respCount, resp: slots[scn.id].resp.slice(0, 600), read: got });
         ctx.check(`LOAD_CONFIG ${scn.id}`, bad.length === 0, bad.join("; "), scn.ids);
       }
     } finally {

@@ -54,13 +54,13 @@ export const GROUP2 = [
   ["rename", [1, 0x0a, ...nm("b.bin"), ...nm("c.bin")], { status: "00,OK" }],
   ["stat.old", [1, 8, ...nm("b.bin")], { status: /^82,/ }],
   ["stat.new", [1, 8, ...nm("c.bin")], { status: "00,OK", respCount: 17 }],
-  ["copy", [1, 0x0b, ...nm("c.bin"), ...nm("d.bin")], { status: "00,OK" }],
-  ["stat.copy", [1, 8, ...nm("d.bin")], { status: "00,OK", respCount: 17 }],
+  ["mkdir.sub", [1, 0x16, ...nm("sd")], { status: "00,OK" }],
+  ["copy", [1, 0x0b, ...nm("c.bin"), ...nm(`${D}/kz/sd`)], { status: "00,OK" }],
+  ["stat.copy", [1, 8, ...nm("sd/c.bin")], { status: "00,OK", respCount: 17 }],
   ["delete.c", [1, 0x09, ...nm("c.bin")], { status: "00,OK" }],
-  ["delete.d", [1, 0x09, ...nm("d.bin")], { status: "00,OK" }],
+  ["delete.d", [1, 0x09, ...nm("sd/c.bin")], { status: "00,OK" }],
   ["delete.a", [1, 0x09, ...nm("a.bin")], { status: "00,OK" }],
   ["stat.deleted", [1, 8, ...nm("c.bin")], { status: /^82,/ }],
-  ["mkdir.sub", [1, 0x16, ...nm("sd")], { status: "00,OK" }],
   ["open_dir", [1, 0x13], { status: "00,OK" }],
   ["read_dir", [1, 0x14], { resp: "\u0010sd", status: "00,OK" }],
 ];
@@ -119,11 +119,11 @@ export function evaluate(r) {
   c.push(["FILE_INFO of the open file answers the same record; the reply is 12 bytes plus the name", ok(["info"], p1) && recInfo.size === 4 && recInfo.name === "a.bin" && r.g1.info.slot.respCount === 12 + 5, JSON.stringify(recInfo), ["UCI-086", "UCI-123"]]);
   c.push(["FILE_SEEK to 2 then READ_DATA of 100 returns the last two bytes without status bytes", ok(["seek2", "read100"], p1), JSON.stringify([p1.seek2, p1.read100]), ["UCI-083", "UCI-085"]]);
   c.push(["READ_DATA of 1200 bytes arrives in 512-byte blocks (three blocks), of 1024 bytes in two, without status bytes", ok(["read1200", "read1024b"], p2) && r.g2.read1200.slot.blocks === 3 && r.g2.read1024b.slot.blocks === 2, JSON.stringify({ blocks: [r.g2.read1200.slot.blocks, r.g2.read1024b.slot.blocks], p: [p2.read1200, p2.read1024b] }), "UCI-083"]);
-  c.push(["RENAME moves a file, COPY duplicates it with the same size, DELETE removes it", ok(["rename", "stat.old", "stat.new", "copy", "stat.copy", "delete.c", "delete.d", "delete.a", "stat.deleted"], p2) && rec2.size === 1200 && infoRecord(r.g2["stat.copy"].slot.resp).size === 1200, JSON.stringify(p2), "UCI-088"]);
+  c.push(["RENAME moves a file, COPY puts a copy of the same size in a destination folder, DELETE removes it", ok(["rename", "stat.old", "stat.new", "copy", "stat.copy", "delete.c", "delete.d", "delete.a", "stat.deleted"], p2) && rec2.size === 1200 && infoRecord(r.g2["stat.copy"].slot.resp).size === 1200, JSON.stringify(p2), "UCI-088"]);
   c.push(["READ_DIR answers one block per entry: attribute byte and long name, the last block carries 00,OK", ok(["mkdir.sub", "open_dir", "read_dir"], p2), d(p2, "read_dir"), ["UCI-092", "UCI-091"]]);
   c.push(["ECHO returns the command bytes", ok(["echo"], p1), d(p1, "echo"), "UCI-102"]);
   c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH changes to the home path, which GET_PATH then returns", ok(["ui_path", "home", "home.path"], p3) && r.g3.home.slot.resp === r.g3["home.path"].slot.resp, JSON.stringify([p3.ui_path, p3.home, r.g3.home.slot.resp, r.g3["home.path"].slot.resp]), "UCI-094"]);
-  c.push(["GET_TIME answers 19 bytes yyyy/mm/dd hh:mm:ss, with format 1 23 bytes with a weekday prefix", ok(["time", "time.weekday", "time.bad"], p3) && /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3.time.slot.resp) && /^[A-Z][a-z]{2} \d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3["time.weekday"].slot.resp), JSON.stringify([r.g3.time.slot.resp, r.g3["time.weekday"].slot.resp]), "UCI-099"]);
+  c.push(["GET_TIME answers 19 bytes yyyy/mm/dd hh:mm:ss, with format 1 23 bytes with a weekday prefix", ok(["time", "time.weekday", "time.bad"], p3) && /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3.time.slot.resp) && /^[A-Z]{3} \d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3["time.weekday"].slot.resp), JSON.stringify([r.g3.time.slot.resp, r.g3["time.weekday"].slot.resp]), "UCI-099"]);
   c.push(["SET_TIME with a message of the wrong length answers status 21 and the length as two digits", ok(["settime.short"], p3), d(p3, "settime.short"), "UCI-100"]);
   c.push(["DOS status codes: 01 empty directory, 82 file not found, 83 no such directory, 84 no file to close, 85 no file open, 89 not a disk image, 90 drive not present, 99 not implemented", ok(["open_dir.empty", "stat.missing", "cd.missing", "close.none", "read.nofile", "seek.nofile", "info.nofile"], p1) && ok(["mount.text", "mount.noid", "ui_path"], p3), JSON.stringify([p1, p3]), "UCI-074"]);
   c.push(["MOUNT_DISK, UMOUNT_DISK and SWAP_DISK with an IEC address that no drive has answer 90", ok(["mount.noid", "umount.noid", "swap.noid"], p3), JSON.stringify(p3), ["UCI-097", "UCI-098"]]);
@@ -150,7 +150,7 @@ export default {
       r.g2 = await run(ctx, GROUP2);
       r.g3 = await run(ctx, GROUP3);
     } finally {
-      for (const f of ["kz/sd", "kz/a.bin", "kz/b.bin", "kz/c.bin", "kz/d.bin", "kz/x.txt", "kz"]) ftpQuote(host, `${/\./.test(f) ? "DELE" : "RMD"} ${D}/${f}`);
+      for (const f of ["kz/sd/c.bin", "kz/sd", "kz/a.bin", "kz/b.bin", "kz/c.bin", "kz/d.bin", "kz/x.txt", "kz"]) ftpQuote(host, `${/\./.test(f) ? "DELE" : "RMD"} ${D}/${f}`);
       const rest = execFileSync("curl", ["-s", "-m", "15", `ftp://${host}${D}/`, "--list-only"]).toString().split(/\r?\n/).filter(Boolean);
       if (before.length === 0) ftpQuote(host, `RMD ${D}`);
       const mine = rest.filter((n) => !before.includes(n));

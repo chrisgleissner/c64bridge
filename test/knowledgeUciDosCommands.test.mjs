@@ -15,7 +15,7 @@ const results = () => {
   g2.read1200.slot.blocks = 3; g2.read1024b.slot.blocks = 2;
   g1.path.slot.resp = "/Temp/_kc-scratch/"; g1["path.sub"].slot.resp = "/Temp/_kc-scratch/kz";
   g3.home.slot.resp = "/USB2"; g3["home.path"].slot.resp = "/USB2";
-  g3.time.slot.resp = "2026/12/10 23:59:59"; g3["time.weekday"].slot.resp = "Thu 2026/12/10 23:59:59";
+  g3.time.slot.resp = "2026/12/10 23:59:59"; g3["time.weekday"].slot.resp = "THU 2026/12/10 23:59:59";
   return { g1, g2, g3 };
 };
 const failed = (r) => evaluate(r).filter(([, ok]) => !ok).length;
