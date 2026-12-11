@@ -21,7 +21,8 @@ Conversion:
 3. Mono mixes all source channels equally. Stereo uses source channels 1 and 2 (a mono source feeds both). <!-- A:SMP-048 -->
 4. Signed samples, no header. 8-bit: round(value x 128) limited to -128..127. 16-bit little-endian: round(value x 32768) limited to -32768..32767. Stereo interleaved sample by sample, left first. Only a value beyond full scale counts as clipping. <!-- A:SMP-049 -->
 5. Stereo needs two voices: a voice fetches one sample per period and, with the interleave bit set, skips the other channel's bytes (position + 2 for 8-bit, + 4 for 16-bit), so one voice plays one channel. <!-- A:SMP-018 -->
-   Use the interleaved buffer with two voices, same divider, length = whole buffer, interleave set: voice A at the base address, pan `$0` (left); voice B at base + one sample (1 byte for 8-bit, 2 for 16-bit), pan `$F` (right). Write both register sets, then both control bytes back to back (`sampler.asm`). To loop, write repeat-A 0 and repeat-B = length and set repeat; with repeat-B 0 the voice plays once and stops (measured, C64U 1.2.1). <!-- A:SMP-050 -->
+   Use the interleaved buffer with two voices, same divider, length = whole buffer, interleave set: voice A at the base address, pan `$0` (left); voice B at base + one sample (1 byte for 8-bit, 2 for 16-bit), pan `$F` (right). Write both register sets, then both control bytes back to back (`sampler.asm`). <!-- A:SMP-050 -->
+   To loop, write repeat-A 0 and repeat-B = length and set repeat; with repeat-B 0 the voice plays once and stops (measured, C64U 1.2.1). <!-- A:SMP-059 -->
 
 Files:
 

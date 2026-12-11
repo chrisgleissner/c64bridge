@@ -211,7 +211,7 @@ export const CLASSES = {
   dfxx: { label: 'Super Games (PROHIBIT_DFXX)', type: 8, rows: ['ULT-071'], prohibit: ['aciaDF', 'reu', 'uciDF', 'sampler'], uci: null },
   io: { label: 'Epyx Fastload (PROHIBIT_IO)', type: 10, rows: ['ULT-072'], prohibit: ['aciaDE', 'aciaDF', 'reu', 'uciDF', 'sampler'], uci: null },
   ef1: { label: 'EasyFlash subtype 1', type: 32, subtype: 1, rows: ['ULT-073'], prohibit: ['aciaDE', 'aciaDF', 'uciDF', 'sampler'], uci: 'uciDE' },
-  efOther: { label: 'EasyFlash subtype 0', type: 32, subtype: 0, rows: ['ULT-074'], prohibit: ['aciaDE', 'aciaDF', 'reu', 'uciDF', 'sampler'], uci: 'uciDE' },
+  efOther: { label: 'EasyFlash subtype 0', type: 32, subtype: 0, rows: ['ULT-188'], prohibit: ['aciaDE', 'aciaDF', 'reu', 'uciDF', 'sampler'], uci: 'uciDE' },
   fc3s1: { label: 'Final Cartridge III subtype 1', type: 3, subtype: 1, rows: ['ULT-075'], prohibit: ['aciaDE', 'aciaDF', 'sampler'], uci: null },
   c128s1: { label: 'C128 std-IO subtype 1', magic: 'C128 CARTRIDGE  ', type: 1, subtype: 1, rows: ['ULT-075'], prohibit: ['aciaDE', 'aciaDF', 'sampler'], uci: 'uciDF' },
   c128s2: { label: 'C128 std-IO subtype 2', magic: 'C128 CARTRIDGE  ', type: 1, subtype: 2, rows: ['ULT-076'], prohibit: ['aciaDF', 'sampler'], uci: 'uciDF' },

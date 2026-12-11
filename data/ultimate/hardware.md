@@ -136,7 +136,7 @@ None of these steps was measured on the Ultimate 64 Elite II.
 | `$DF00-$DF0A` | REU (c64://ultimate/reu). With the extended registers off, reads of `$DF0B-$DF17` return `$FF`. The extended REU registers `$DF0C-$DF0F` are a build option: every public U2, U2+ and U2+L top level builds the REU without them; on the measured U64 (core 1.50) reads return `$FF` and writes are ignored. U64 Elite II and C64U top levels are not public. | <!-- A:ULT-067 -->
 | `$DF1B-$DF1F` | UCI (`$DF1C-$DF1F`; `$DF1B` = IEC device number); at `$DE1B-$DE1F` under an EasyFlash `.crt`; c64://ultimate/uci | <!-- A:UCI-001 A:UCI-002 -->
 | `$DF20-$DFFF` | Ultimate Audio sampler, when `Map Ultimate Audio $DF20-DFFF` = `Enabled` (default `Disabled`) | <!-- A:SMP-002 -->
-| `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`; C64U 1.2.1: `DE00/NMI`) | <!-- A:ULT-068 -->
+| `$DE00`, `$DF00` or `$DF80` | ACIA 6551 (SwiftLink), item `ACIA (6551) Mapping`: `Off`, `DE00/IRQ`, `DE00/NMI`, `DF00/IRQ`, `DF00/NMI`, `DF80/IRQ`, `DF80/NMI` (default `Off`; C64U 1.2.1: `DE00/NMI`) | <!-- A:ULT-189 -->
 | `$DE00-$DFE0` | optional SID placements | <!-- A:MSID-003 -->
 
 A loaded `.crt` decides which Ultimate devices stay on (measured, C64U 1.2.1 and U64 `ea0ec543`; not C128): <!-- A:ULT-069 -->
@@ -147,8 +147,8 @@ A loaded `.crt` decides which Ultimate devices stay on (measured, C64U 1.2.1 and
 | `PROHIBIT_DFXX` | ACIA at `$DF00`, REU, UCI at `$DF1C`, sampler | - | <!-- A:ULT-071 -->
 | `PROHIBIT_IO` | all of the above | - | <!-- A:ULT-072 -->
 | EasyFlash subtype 1 | ACIA, sampler | UCI at `$DE1C`; REU follows its setting | <!-- A:ULT-073 -->
-| EasyFlash other subtypes | ACIA, REU, sampler | UCI at `$DE1C` | <!-- A:ULT-074 -->
-| C128 std-IO subtype 1 / Final Cartridge III subtype 1 | ACIA, sampler | UCI at `$DF1C` (FC III measured, C128 not) | <!-- A:ULT-075 -->
+| EasyFlash other subtypes | ACIA, REU, sampler | UCI at `$DE1C` | <!-- A:ULT-188 -->
+| C128 std-IO subtype 1 / Final Cartridge III subtype 1 (FC III measured, C128 not) | ACIA, sampler | C128 subtype 1: UCI at `$DF1C` | <!-- A:ULT-075 -->
 | C128 std-IO subtype 2 (not measured) | ACIA at `$DF00`, sampler | UCI at `$DF1C` | <!-- A:ULT-076 -->
 
 An ACIA counts as "at `$DF00`" or "at `$DE00`" only when its mapping is exactly that base; an ACIA at `$DF80` stays on. <!-- A:ULT-077 -->
@@ -182,7 +182,7 @@ The FPGA has 8 voices of 32 registers; the C64 window starts at voice 0, so voic
 - Detecting the sampler: one read of `$10` proves nothing. <!-- A:SMP-008 -->
   With `Map Ultimate Audio $DF20-DFFF` = `Disabled` the area is open bus: the value read is whatever the C64 bus carries, and it is `$10` now and then. <!-- A:SMP-009 -->
   Measured with a 6510 loop on a C64U 1.2.1 (`31687dbd`), mapping off: `$10` came 27 to 48 times per 65,536 reads of `$DF21` or `$DF23` (about 1 read in 1,400 to 1 in 2,400; the rate differs between runs), never twice in a row; mapping on: all 65,536 reads returned `$10`. <!-- A:SMP-010 -->
-  A start-up check that waited for one `$10` passed in about one start in two with the mapping off (reporter's program on the same C64U, issue 242; not verified); the program then played silently. <!-- A:SMP-011 -->
+  A report (issue 242) says a start-up check that waited for one `$10` passed in about one start in two with the mapping off, and the program then played silently; not reproduced on the C64U 1.2.1 (`31687dbd`) or U64 `ea0ec543` of the bench. <!-- A:SMP-011 -->
   Require many reads in a row, for example 256 reads of `$DF21` and `$DF23`, all `$10`, and also require the even-offset reads (`$DF20`, `$DF22`) to return the IRQ status (`$00` when idle); in the reporter's runs the 256-read check separated the two cases every time. <!-- A:SMP-012 -->
   Open bus follows the instruction the 6510 runs: REST `machine:readmem` of `$DF20-$DF27` with the mapping off, while the 6510 looped in `jmp $0870`, returned one byte of that instruction (`4c`, `70` or `08`) at offsets 1-3 and 5-7 (the same within one read, changing between reads) and a changing value at offsets 0 and 4. <!-- A:SMP-013 -->
   If the VIC fetches `$10` constantly at that moment (for example from a screen filled with `$10`), 256 reads of `$10` are a false positive; the even-offset check is immune as long as the open-bus value is not `$00`, so both checks are needed. Run the check with the screen contents and VIC fetches the program will use. <!-- A:SMP-014 -->

@@ -61,7 +61,7 @@ const LAYOUTS = {
 };
 
 export default {
-  assertions: ['A:MSID-002', 'A:MSID-003', 'A:MSID-004', 'A:MSID-006', 'A:MSID-014', 'A:MSID-015', 'A:MSID-016', 'A:MSID-017', 'A:MSID-019', 'A:MSID-040', 'A:MSID-045', 'A:SMP-036'],
+  assertions: ['A:MSID-002', 'A:MSID-003', 'A:MSID-004', 'A:MSID-006', 'A:MSID-014', 'A:MSID-015', 'A:MSID-016', 'A:MSID-051', 'A:MSID-019', 'A:MSID-040', 'A:MSID-045', 'A:SMP-036'],
   targets: ['c64u', 'u64'],
   needs: ['config:SID Addressing'],
   description: 'SID address decoding: configuration items and value lists, default layout, UltiSID splits, Auto Address Mirroring rule and Ext DualSID Range Split against the decoder model, by ENV3',
@@ -99,7 +99,7 @@ export default {
     const badLabels = addrItems.map((i) => listMismatch(a, i, labels)).filter(Boolean);
     ctx.check('the four address items accept exactly Unmapped, $D400-$D7E0 and $DE00-$DFE0 in steps of $20 (49 labels)', badLabels.length === 0 && labels.length === 49, badLabels.join('; '), ['MSID-003', 'MSID-015']);
     ctx.check('UltiSID Range Split values: Off, 1/2 (A5), 1/2 (A6), 1/2 (A7), 1/2 (A8), 1/4 (A5,A6), 1/4 (A5,A8), 1/4 (A7,A8)', !listMismatch(a, 'UltiSID Range Split', SPLIT_LABELS), listMismatch(a, 'UltiSID Range Split', SPLIT_LABELS), 'MSID-016');
-    ctx.check('Ext DualSID Range Split values: Off, A5 to A9', !listMismatch(a, 'Ext DualSID Range Split', ['Off', 'A5', 'A6', 'A7', 'A8', 'A9']), listMismatch(a, 'Ext DualSID Range Split', ['Off', 'A5', 'A6', 'A7', 'A8', 'A9']), 'MSID-017');
+    ctx.check('Ext DualSID Range Split values: Off, A5 to A9', !listMismatch(a, 'Ext DualSID Range Split', ['Off', 'A5', 'A6', 'A7', 'A8', 'A9']), listMismatch(a, 'Ext DualSID Range Split', ['Off', 'A5', 'A6', 'A7', 'A8', 'A9']), 'MSID-051');
     ctx.check('defaults: all four decoders $D400, both splits Off, Auto Address Mirroring Enabled', addrItems.every((i) => a[i].default === '$D400') && a['UltiSID Range Split'].default === 'Off' && a['Ext DualSID Range Split'].default === 'Off' && a['Auto Address Mirroring'].default === 'Enabled', JSON.stringify(Object.fromEntries(ITEMS.map((i) => [i, a[i].default]))), 'MSID-014');
     ctx.check('Audio Mixer holds Vol and Pan items for UltiSID 1, UltiSID 2, Socket 1 and Socket 2', MIXER_SID.every((i) => mixerItems.includes(i)), JSON.stringify(mixerItems.filter((i) => !MIXER_SID.includes(i))), 'MSID-004');
     ctx.check('Audio Mixer holds Vol Sampler L, Vol Sampler R, Pan Sampler L, Pan Sampler R', MIXER_SAMPLER.every((i) => mixerItems.includes(i)), JSON.stringify(mixerItems), 'SMP-036');
@@ -222,8 +222,8 @@ ${DELAY}`);
       ext[bit] = { collisions: found, identity: identityMatrix(rows), rows };
     }
     ctx.observe('extSplit', { listed: listed10.map(hex), ...ext });
-    for (const [bit, e] of Object.entries(ext)) ctx.check(`Ext DualSID Range Split ${bit}, ${listed10.length} windows of the 10-SID map: ENV3 identity exactly when the decoder model finds no collision (${e.collisions.length ? `collides: ${e.collisions.map((c) => `${hex(c.address)} ${c.hits.join('+')}`).join(', ')}` : 'no collision'})`, e.identity === (e.collisions.length === 0), JSON.stringify({ identity: e.identity, rows: e.rows }), 'MSID-017');
-    ctx.check('Ext DualSID Range Split A7, A8 and A9 collide with no window of the map; A6 does (ENV3)', ['A7', 'A8', 'A9'].every((b) => ext[b].identity) && !ext.A6.identity, JSON.stringify(Object.fromEntries(Object.entries(ext).map(([b, e]) => [b, e.identity]))), 'MSID-017');
+    for (const [bit, e] of Object.entries(ext)) ctx.check(`Ext DualSID Range Split ${bit}, ${listed10.length} windows of the 10-SID map: ENV3 identity exactly when the decoder model finds no collision (${e.collisions.length ? `collides: ${e.collisions.map((c) => `${hex(c.address)} ${c.hits.join('+')}`).join(', ')}` : 'no collision'})`, e.identity === (e.collisions.length === 0), JSON.stringify({ identity: e.identity, rows: e.rows }), 'MSID-051');
+    ctx.check('Ext DualSID Range Split A7, A8 and A9 collide with no window of the map; A6 does (ENV3)', ['A7', 'A8', 'A9'].every((b) => ext[b].identity) && !ext.A6.identity, JSON.stringify(Object.fromEntries(Object.entries(ext).map(([b, e]) => [b, e.identity]))), 'MSID-051');
     await apply({ ...separate, 'Auto Address Mirroring': 'Enabled', 'UltiSID 1 Address': '$D400', 'UltiSID 2 Address': '$D400', 'SID Socket 1 Address': '$D400', 'SID Socket 2 Address': '$D400' });
     await ctx.writemem(0xd418, Buffer.from([0]));
   },

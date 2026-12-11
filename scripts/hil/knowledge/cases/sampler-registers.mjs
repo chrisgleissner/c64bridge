@@ -75,7 +75,7 @@ ${clear ? ' lda #$ff\n sta $df3f\n' : ''} jmp $ea81
 }
 
 export default {
-  assertions: ['A:SMP-001', 'A:SMP-002', 'A:SMP-003', 'A:SMP-004', 'A:SMP-005', 'A:SMP-006', 'A:SMP-007', 'A:SMP-015', 'A:SMP-016', 'A:SMP-017', 'A:SMP-018', 'A:SMP-019', 'A:SMP-021', 'A:SMP-022', 'A:SMP-023', 'A:SMP-024', 'A:SMP-035', 'A:SMP-037', 'A:SMP-042', 'A:SMP-056', 'A:SMP-057'],
+  assertions: ['A:SMP-001', 'A:SMP-002', 'A:SMP-003', 'A:SMP-004', 'A:SMP-005', 'A:SMP-006', 'A:SMP-007', 'A:SMP-015', 'A:SMP-016', 'A:SMP-017', 'A:SMP-018', 'A:SMP-019', 'A:SMP-021', 'A:SMP-022', 'A:SMP-023', 'A:SMP-024', 'A:SMP-035', 'A:SMP-037', 'A:SMP-042', 'A:SMP-056', 'A:SMP-057', 'A:SMP-059'],
   targets: ['c64u', 'u64', 'u2'],
   description: 'Ultimate Audio sampler: window reads, voice bank, IRQ status and line, 24-bit length, repeat and stop semantics, reset behaviour, and (U64, C64U) sample format, start address, volume, pan, stereo and the converter fixture in the audio stream',
   timeoutMs: 1500000,
@@ -337,7 +337,7 @@ export default {
     const once = await captureAudio(ctx, host, 800);
     const onceL = channel(once.pcm, 0);
     obs.fixtureWithoutRepeatWrites = { spread: levelStats(onceL).p2p, removed: fixture.length - noRepeat.length };
-    ctx.check('the fixture without its repeat A and B writes (both 0): each voice plays once and stops, the stream is constant', fixture.length > noRepeat.length && levelStats(onceL).p2p === 0, JSON.stringify(obs.fixtureWithoutRepeatWrites), 'SMP-019');
+    ctx.check('the fixture without its repeat A and B writes (both 0): each voice plays once and stops, the stream is constant', fixture.length > noRepeat.length && levelStats(onceL).p2p === 0, JSON.stringify(obs.fixtureWithoutRepeatWrites), 'SMP-059');
     await ctx.runPrg(fixture);
     await ctx.sleep(3000);
     const fx = await captureAudio(ctx, host, 800);

@@ -20,12 +20,12 @@ const MAPS = [
   { name: 'DF80/NMI', base: 0xdf80, reuCfg: true, samplerCfg: false },
 ];
 const KEYS = ['acia', 'reu', 'sampler', 'uciDF1C', 'uciDE1C'];
-const CLASS_IDS = { normal: [], dexx: ['ULT-070'], dfxx: ['ULT-071'], io: ['ULT-072'], ef1: ['ULT-073'], efOther: ['ULT-074'], fc3s1: ['ULT-075'], c128s1: ['ULT-075'], c128s2: ['ULT-076'] };
+const CLASS_IDS = { normal: [], dexx: ['ULT-070'], dfxx: ['ULT-071'], io: ['ULT-072'], ef1: ['ULT-073'], efOther: ['ULT-188'], fc3s1: ['ULT-075'], c128s1: ['ULT-075'], c128s2: ['ULT-076'] };
 const ACIA_VALUES = ['Off', 'DE00/IRQ', 'DE00/NMI', 'DF00/IRQ', 'DF00/NMI', 'DF80/IRQ', 'DF80/NMI'];
 const imageName = (cls, base) => `kc-${cls}-${base === null ? 'off' : base.toString(16)}.crt`;
 
 export default {
-  assertions: ['A:ULT-067', 'A:ULT-068', 'A:ULT-069', 'A:ULT-070', 'A:ULT-071', 'A:ULT-072', 'A:ULT-073', 'A:ULT-074', 'A:ULT-075', 'A:ULT-076', 'A:ULT-077', 'A:ULT-078'],
+  assertions: ['A:ULT-067', 'A:ULT-189', 'A:ULT-069', 'A:ULT-070', 'A:ULT-071', 'A:ULT-072', 'A:ULT-073', 'A:ULT-188', 'A:ULT-075', 'A:ULT-076', 'A:ULT-077', 'A:ULT-078'],
   targets: ['c64u', 'u64', 'u2'],
   description: 'Devices left on in $DE00-$DFFF per cartridge class (probe in a minimal CRT per class, three ACIA mappings, Command Interface Enabled and Disabled)',
   timeoutMs: 1200000,
@@ -38,7 +38,7 @@ export default {
     ctx.observe('notRun', notRun);
     const aciaItem = (await ctx.rest('GET', `/v1/configs/${encodeURIComponent(MODEM)}/${encodeURIComponent(ACIA)}`)).json?.[MODEM]?.[ACIA];
     ctx.observe('aciaItem', aciaItem);
-    ctx.check('ACIA (6551) Mapping lists Off, DE00/IRQ, DE00/NMI, DF00/IRQ, DF00/NMI, DF80/IRQ, DF80/NMI, default Off (U64, U2) or DE00/NMI (C64U)', JSON.stringify(aciaItem?.values) === JSON.stringify(ACIA_VALUES) && aciaItem?.default === (ctx.target === 'c64u' ? 'DE00/NMI' : 'Off'), JSON.stringify(aciaItem), ['ULT-068']);
+    ctx.check('ACIA (6551) Mapping lists Off, DE00/IRQ, DE00/NMI, DF00/IRQ, DF00/NMI, DF80/IRQ, DF80/NMI, default Off (U64, U2) or DE00/NMI (C64U)', JSON.stringify(aciaItem?.values) === JSON.stringify(ACIA_VALUES) && aciaItem?.default === (ctx.target === 'c64u' ? 'DE00/NMI' : 'Off'), JSON.stringify(aciaItem), ['ULT-189']);
 
     const leftover = makeScratch(host, '/Temp');
     ctx.check('scratch folder on /Temp', leftover !== false, 'cannot create the /Temp scratch folder', []);
@@ -79,10 +79,10 @@ export default {
         const t = await trial(null, m, 'Enabled');
         runs.push(t);
         baseline.push(t);
-        if (t.error) { ctx.check(`baseline, ACIA ${m.name}: the probe runs`, false, t.error, ['ULT-068']); continue; }
+        if (t.error) { ctx.check(`baseline, ACIA ${m.name}: the probe runs`, false, t.error, ['ULT-189']); continue; }
         const want = expectedDevices(null, m.base, m);
         t.differs = KEYS.filter((k) => !!t.got[k] !== !!want[k]);
-        ctx.check(`baseline PRG, ACIA ${m.name}: devices on = ${KEYS.filter((k) => want[k]).join(', ')}`, t.differs.length === 0, show(t), ['ULT-068']);
+        ctx.check(`baseline PRG, ACIA ${m.name}: devices on = ${KEYS.filter((k) => want[k]).join(', ')}`, t.differs.length === 0, show(t), ['ULT-189']);
       }
       const b0 = baseline[0];
       if (!b0.got) return;
