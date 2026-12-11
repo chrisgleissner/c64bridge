@@ -31,7 +31,7 @@ UPIC-051	design	u64,u64e2,c64u		2026-12-03	renderer detail from the implementati
 UPIC-052	physical	c64u@1.2.1	hil:knowledge/turbo-registers ; ledger:2026-12-10T21:06:07.575Z ; test:test/knowledge/reuTiming.test.mjs	2026-12-10 c64u 1.2.1/1.50	index 15 ran 63.0016 cycles per PHI2 (3969 per PAL line)
 UPIC-053	test	any	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	8 dots per phi2 (VIC-AUG); 63 / 8 = 7.875; 2 pixels = 15.75; any inferred from the VIC-II dot clock (VIC-AUG) and the measured top speed, not measured
 UPIC-054	test	u64@3.15a-reported	test:test/knowledge/reuTiming.test.mjs	2026-12-03	47 x 63 = 2961; ratio 0.746
-UPIC-055	unverified	u64@3.15a-reported		2026-12-10	not verified here: the mandelbrot-upic repository's end-to-end test (video stream against golden images, README v1.2.0) is outside this repository; earlier observation 2026-11-20 had no retained data
+UPIC-055	unverified	u64@3.15a-reported		2026-12-10	not verified here: the mandelbrot-upic repository's end-to-end test (video stream against golden images, README v1.2.0) is outside this repository; earlier observation 2026-11-20 had no retained data; hard-to-prove: the end-to-end test lives in the external mandelbrot-upic repository (renderer program and golden images)
 UPIC-056	unverified	u64@3.15a		2026-12-03	see Not verified in the document
 UPIC-057	design	u64,u64e2,c64u		2026-12-03	renderer rule from the implementations
 UPIC-058	test	c64u@1.2.1	legacy:2026-11-13 ; test:test/knowledge/reuTiming.test.mjs	2026-12-03	frame ticks and cycles per tick from data/ultimate/bench/results/c64u-2026-11-13.json; 83.5 % is 1 - 204,800 / frame
@@ -46,13 +46,13 @@ UPIC-066	design	u64,u64e2,c64u		2026-12-03	cycle counts of library code, no devi
 UPIC-067	test	any	test:test/knowledge/reuTiming.test.mjs	2026-12-03	49,152 x 4 and x 5; any inferred from the 6502 cycle counts of sta abs and sta abs,y, not measured
 UPIC-068	design	u64,u64e2,c64u		2026-12-03	recommendation
 UPIC-070	reference	c64	ref:VIC-AUG:3.9,3.10 ; ref:MAP64:p.130	2026-12-03	border overlays text, bitmap and sprites; DEN=0 never resets the vertical border flip-flop
-UPIC-071	unverified	u64,u64e2,c64u		2026-12-03	not verified: earlier observation without device, firmware or date; VIC-AUG says the border has the highest priority, so the result is expected
+UPIC-071	unverified	u64,u64e2,c64u		2026-12-03	not verified: earlier observation without device, firmware or date; VIC-AUG says the border has the highest priority, so the result is expected; hard-to-prove: needs a Upic renderer and captured video frames with a sprite enabled
 UPIC-072	reference	c64	ref:VIC-AUG:3.10	2026-12-03	with DEN=0 no bad lines and no c- or g-accesses occur
 UPIC-073	reference	c64	ref:MAP64:p.130 ; src:1541U:software/io/command_interface/control_target.cc:254-305	2026-12-03	$D020 is a 4-bit colour register; palette from UCI
 UPIC-074	design	u64,u64e2,c64u		2026-12-03	
 UPIC-075	reference	c64	ref:VIC-AUG:2	2026-12-03	6569 shows 403 x 284 pixels per frame
 UPIC-076	design	u64,u64e2,c64u		2026-12-03	renderer choice
-UPIC-077	unverified	u64,u64e2,c64u		2026-12-03	not verified for NTSC; cycle counts differ (VIC-AUG table: 64 or 65 cycles, 262 or 263 lines)
+UPIC-077	unverified	u64,u64e2,c64u		2026-12-03	not verified for NTSC; cycle counts differ (VIC-AUG table: 64 or 65 cycles, 262 or 263 lines); internal: a design property of the public renderer (63 cycles and 312 lines are counted by its code); an NTSC renderer does not exist to measure
 UPIC-078	test	u64,u64e2,c64u	test:test/knowledge/reuTiming.test.mjs ; ref:VIC-AUG:2	2026-12-03	16 cycles per 2 pixels; 64 MHz gives 7.875 cycles per dot, 48 MHz 5.875; c64u inferred, not measured on a C64U
 UPIC-079	design	u64,u64e2,c64u		2026-12-03	
 UPIC-080	physical	c64u@1.2.1	hil:knowledge/rest-dma-timing ; ledger:2026-12-10T19:12:18.933Z ; ledger:2026-12-10T21:02:18.442Z ; src:1541U:software/api/route_machine.cc:240-376	2026-12-10 c64u 1.2.1/1.50	14.7 s at 64 MHz, poll loop on CIA 2: without REST the longest gap is 8 us; 25 REST reads gave 25 gaps of 16-17 us (third row), 28 in the first row (3 status polls inside the phase) including one gap of 566 us whose cause is not known. Case checks only: no gap of 16 us or more without REST, at least one per read
@@ -97,5 +97,5 @@ UPIC-143	design	u64,u64e2,c64u		2026-12-03	pitfall list
 UPIC-144	design	u64,u64e2,c64u		2026-12-03	compiler experience of the projects
 UPIC-145	design	u64,u64e2,c64u		2026-12-03	observed in the projects; directory behaviour is covered in uci.md
 UPIC-146	test	c64u@1.2.1	legacy:2026-11-13 ; calc:UPIC-059,UPIC-060 ; test:test/knowledge/reuTiming.test.mjs	2026-12-10	282,456 / 218,964 = 1.29
-UPIC-150	unverified	u64@3.15a		2026-12-03	see the row; the 288 figure is an estimate
-UPIC-151	unverified	u64,u64e2,c64u		2026-12-03	NTSC not supported by the public implementations
+UPIC-150	unverified	u64@3.15a		2026-12-03	see the row; the 288 figure is an estimate; hard-to-prove: needs a captured U64 video stream of the 48 MHz Upic pattern and pixel run analysis
+UPIC-151	unverified	u64,u64e2,c64u		2026-12-03	NTSC not supported by the public implementations; internal: no public NTSC renderer exists; the statement is about the implementations, not the device
