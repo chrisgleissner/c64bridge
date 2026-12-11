@@ -222,3 +222,23 @@ test("viceArgsFor: the options of the selected cases, an error when two cases as
   assert.deepEqual(viceArgsFor([]), []);
   assert.throws(() => viceArgsFor([{ name: "a", viceArgs: ["-reu"] }, { name: "b", viceArgs: ["-georam"] }]), /different emulator options/);
 });
+
+// ---- uci-softiec-chkin, uci-unlock ----------------------------------------------------------------------------------------
+import chkinCase, { SIZES, blocksFor, fileData } from "../scripts/hil/knowledge/cases/uci-softiec-chkin.mjs";
+import unlockCase, { VARIANTS, program as unlockProgram, stillOff, unlocked } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
+
+test("uci-softiec-chkin: blocks per read are 1 for up to 32 bytes, then one per 256 bytes", opts, () => {
+  assert.deepEqual(SIZES.map(blocksFor), [1, 1, 2, 2, 3, 4]);
+  assert.equal(fileData(600).length, 600);
+  assert.deepEqual(chkinCase.assertions, ["A:UCI-206"]);
+});
+
+test("uci-unlock: every variant assembles; the verdict helpers separate an unlocked from a locked interface", opts, async () => {
+  for (const name of Object.keys(VARIANTS)) assert.ok((await assemble(unlockProgram(name))).prg.length > 40, name);
+  assert.equal(unlocked(0, 256), true);
+  assert.equal(unlocked(0, 0), false);
+  assert.equal(unlocked(200, 256), false, "the interface was already on before the sequence");
+  assert.equal(stillOff(0, 0), true);
+  assert.equal(stillOff(0, 256), false);
+  assert.deepEqual(unlockCase.assertions, ["A:UCI-065"]);
+});
