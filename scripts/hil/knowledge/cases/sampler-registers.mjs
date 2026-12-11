@@ -310,8 +310,9 @@ export default {
     // SMP-019 in the stream: repeat B = length with repeat off: 4000 zero samples, then $40; the voice reaches the $40 data
     // only if it plays past its length. The window lies 0.8 s to 1.3 s after the length time and the data last 2.6 s beyond it.
     const L19 = 4000, T19 = playSeconds(L19, 1000, 8, target);
-    await loadReu([{ reu: 0, data: k(0, L19) }, { reu: L19, data: k(0x40, 16384) }]);
-    await exec(voiceOps(0, { volume: 32, pan: 8, start: REU_BASE, divider: 1000, length: L19, repeatA: 0, repeatB: L19, control: CTRL.enable }));
+    const O19 = 0x100000; // away from the sample blocks of the other checks
+    await loadReu([{ reu: O19, data: k(0, L19) }, { reu: O19 + L19, data: k(0x40, 16384) }]);
+    await exec(voiceOps(0, { volume: 32, pan: 8, start: REU_BASE + O19, divider: 1000, length: L19, repeatA: 0, repeatB: L19, control: CTRL.enable }));
     await ctx.sleep(T19 * 1000 + 800);
     const past = await cap(500);
     await stopAll();
