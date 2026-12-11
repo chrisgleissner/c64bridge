@@ -11,7 +11,7 @@
 | Double (hi‑speed)* | `ESC Y n m ...` | 120 dpi, adjacent dots in a row are printed | <!-- A:PRN-129 -->
 | Quadruple | `ESC Z n m ...` | 240 dpi, adjacent dots in a row are printed | <!-- A:PRN-130 -->
 | Explicit | `ESC * d n m ...` | `d`=0:60,1:120,2:120(hi),3:240,4:80,5:72,6:90 dpi | <!-- A:PRN-095 -->
-| 9‑pin strips | `ESC ^ d n m b1 b2 ...` | `d` 0 single, 1 double density; 2 bytes per column: `b1` top 8 pins, `b2` the 9th pin | <!-- A:PRN-096 -->
+| 9‑pin strips | `ESC ^ d n m b1 b2 ...` | `d` 0 single, 1 double density; 2 bytes per column: `b1` top 8 pins, `b2` the 9th pin; not confirmed on the C64U | <!-- A:PRN-096 -->
 
 \* The Ultimate emulation draws `Y` with the same 120‑dpi spacing as `L`. <!-- A:PRN-115 -->  
 For `ESC K/L/Y/Z/*`, match `n,m` to the **exact** data length: `n + 256*m` columns of one byte each. <!-- A:PRN-090 -->  
