@@ -5,7 +5,8 @@
 // at $DE00 is selected by writes in $DF80-$DFFF (page at even addresses, block at odd ones; bits 7-6 of the page byte
 // extend the block number); with REU Size 128 KB block numbers 8 and 256 alias block 0.
 import { stashProgram } from "../reuLoading.mjs";
-import { crtImage, geoProgram, GEO_ALT, GEO_LOCATIONS, readbackHeld, readbackPrg, readbackRom } from "../reuCarts.mjs";
+import { assemble } from "../device.mjs";
+import { keyStartWrites, crtImage, geoProgram, GEO_ALT, GEO_LOCATIONS, readbackHeld, readbackPrg, readbackRom } from "../reuCarts.mjs";
 
 const CAT = "C64 and Cartridge Settings";
 const hexs = (b) => Buffer.from(b).toString("hex");
@@ -80,7 +81,10 @@ export default {
     for (const size of ["16 MB", "128 KB"]) {
       await ctx.configSet(CAT, "REU Size", size);
       await ctx.writemem(0xcfff, [0]);
-      await ctx.runPrg(geoProgram());
+      // The GeoRAM is the default cartridge: it exists after a reset, not after a run_prg start.
+      await ctx.reset();
+      await ctx.sleep(3500);
+      for (const [addr, bytes] of keyStartWrites((await assemble(geoProgram())).prg)) await ctx.writemem(addr, bytes);
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1000, timeoutMs: 20000 });
       const mem = await ctx.readmem(0xc000, 0x180);
       ctx.observe(`geoDiag${size}`, { writeRead: hexs(mem.subarray(0x150, 0x156)), windowBefore: hexs(mem.subarray(0x160, 0x170)), windowAfter: hexs(mem.subarray(0x170, 0x180)), reuMarker: hexs(marker) });

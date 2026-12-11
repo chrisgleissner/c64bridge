@@ -289,3 +289,12 @@ test("reu-loading: the large MOD is longer than a 128 KB REU, keeps the MOD head
   assert.ok(b.length > 131072 && 0x30040 <= b.length);
   assert.ok((await assemble(modFetchProgram())).prg.length > 60);
 });
+
+import { keyStartWrites } from "../scripts/hil/knowledge/reuCarts.mjs";
+test("reu-carts: the key start writes the program without its load address, the BASIC end pointer and RUN + CR to the keyboard buffer", opts, () => {
+  const w = keyStartWrites(Buffer.from([0x01, 0x08, 0xaa, 0xbb, 0xcc]));
+  assert.deepEqual(w[0], [0x0801, [0xaa, 0xbb, 0xcc]]);
+  assert.deepEqual(w[1], [0x2d, [0x04, 0x08]]);
+  assert.deepEqual(w[2], [0x0277, [0x52, 0x55, 0x4e, 0x0d]]);
+  assert.deepEqual(w[3], [0xc6, [4]]);
+});
