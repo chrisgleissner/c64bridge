@@ -46,12 +46,11 @@ loop: inc $c100
 
 /**
  * Verdict of the C64U with WiFi connected: both requests (to the wired and to the WiFi address) started a stream whose every
- * datagram carries the wired address as source, while a unicast start answered 404 after probe packets that carry the WiFi
- * address. `where` holds { status, datagrams, sources } for requestToWired and requestToWifi. Exported for the unit test.
+ * datagram carries the wired address as source. `where` holds { status, datagrams, sources } for requestToWired and requestToWifi. Exported for the unit test.
  */
-export function wifiVerdict({ unicast, probeSources, where, wiredIp, wifiIp }) {
+export function wifiVerdict({ where, wiredIp }) {
   const wired = (w) => Boolean(w) && w.status === 200 && w.datagrams > 0 && w.sources.length === 1 && w.sources[0] === wiredIp;
-  return wired(where.requestToWired) && wired(where.requestToWifi) && !unicast && probeSources.length > 0 && probeSources.every((a) => a === wifiIp);
+  return wired(where.requestToWired) && wired(where.requestToWifi);
 }
 
 export default {
@@ -116,8 +115,11 @@ export default {
       probe.close();
       const unicast = probeStart.status === 200;
       const GROUP = "232.1.2.3";
-      const dest = unicast ? me : GROUP;
-      const openDest = (port) => (unicast ? open(port) : open(port, { group: GROUP, iface: me }));
+      // With WiFi connected the host is addressed through the group in every run: a unicast start sends probe packets from the
+      // WiFi address to the receiver, which would add that address to the sources of the stream.
+      const useGroup = !unicast || Boolean(wifiIp);
+      const dest = useGroup ? GROUP : me;
+      const openDest = (port) => (useGroup ? open(port, { group: GROUP, iface: me }) : open(port));
       ctx.observe("destination", { unicastStart: probeStart.status, errors: errorsOf(probeStart), probeSources, wifiIp, used: dest });
 
       // ---- STRM-002: the store
@@ -259,8 +261,8 @@ export default {
       ctx.observe("sources", { wiredIp: host, wifiIp: wifiIp ?? "not connected", dest, ...where });
       if (t === "c64u" && wifiIp) {
         const text = "on the C64U 1.2.1 with WiFi connected, a multicast stream started with a request to the wired or to the WiFi address carries the wired address as UDP source";
-        const ok = wifiVerdict({ unicast, probeSources, where, wiredIp: host, wifiIp });
-        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} ${text}; a unicast start answers 404 after probe packets that carry the WiFi address as source`, ok, JSON.stringify({ unicast, ...where }), id);
+        const ok = wifiVerdict({ where, wiredIp: host });
+        for (const id of ["REST-114", "STRM-009", "TOOL-087"]) ctx.check(`${id} ${text}`, ok, JSON.stringify({ unicast, ...where }), id);
       } else if (t === "u64") {
         for (const id of ["REST-114", "STRM-009"]) ctx.notApplicable(id, "the Ultimate 64 Elite has no connected WiFi to send the request to");
       } else {

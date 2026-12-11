@@ -102,15 +102,14 @@ test('infoFields fails when a base field is missing even if core_version is righ
   const base = { product: 'x', firmware_version: '1', git_commit_hash: 'a', fpga_version: '1', hostname: 'h', unique_id: 'u', ethernet_mac: 'e', core_version: '1.50' };
   assert.equal(infoFields(base, 'u64').ok, false);
 });
-test('wifiVerdict requires the wired source for both requests and the WiFi source for the probe packets', () => {
+test('wifiVerdict requires the wired source for both requests', () => {
   const w = (src) => ({ status: 200, datagrams: 375, sources: src });
-  const good = { unicast: false, probeSources: ['W'], where: { requestToWired: w(['H']), requestToWifi: w(['H']) }, wiredIp: 'H', wifiIp: 'W' };
+  const good = { where: { requestToWired: w(['H']), requestToWifi: w(['H']) }, wiredIp: 'H' };
   assert.equal(wifiVerdict(good), true);
   assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H']), requestToWifi: w(['W']) } }), false, 'WiFi source is not the wired source');
   assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['W']), requestToWifi: w(['H']) } }), false);
   assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H', 'W']), requestToWifi: w(['H']) } }), false);
-  assert.equal(wifiVerdict({ ...good, unicast: true }), false);
-  assert.equal(wifiVerdict({ ...good, probeSources: [] }), false);
-  assert.equal(wifiVerdict({ ...good, probeSources: ['H'] }), false);
+  assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H']), requestToWifi: { ...w(['H']), datagrams: 0 } } }), false);
+  assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H']), requestToWifi: { ...w(['H']), status: 404 } } }), false);
   assert.equal(wifiVerdict({ ...good, where: { requestToWired: w(['H']) } }), false);
 });
