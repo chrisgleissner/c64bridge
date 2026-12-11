@@ -151,6 +151,7 @@ export default {
     obs.panItems = mixer.filter((i) => /^Pan /.test(i));
     ctx.check('Pan UltiSID 1 = Left 5 and Pan UltiSID 2 = Right 5: every part of UltiSID 1 is at least 60 dB down on the right, every part of UltiSID 2 at least 60 dB down on the left', hard.ok, JSON.stringify(obs.pan), 'MSID-026');
     ctx.check('the Audio Mixer store has one pan item per UltiSID and none per part', obs.panItems.filter((i) => /UltiSID/i.test(i)).length === 2, JSON.stringify(obs.panItems), 'MSID-026');
+    await silence(); // every part is addressable in the split layout only: leave none sounding when the layout changes
     await pan('Center', 'Center');
 
     // MSID-049, ENV3: unsplit UltiSID (two runs of UltiSID 1 as control), then the parts.
@@ -182,6 +183,7 @@ export default {
     await apply(split);
     const fparts = {};
     for (const a of [...UL1, ...UL2]) fparts[hex(a)] = { sweep: await sweep(a), ref: UL1.includes(a) ? 'u1' : 'u2' };
+    await silence();
     const fv = filterVerdict(fref, fparts);
     obs.filter = { cutoffs: FCS, ref: fref, parts: fparts, ...fv };
     ctx.check('filter: in the unsplit layout the level at cutoff $400 is at least 3 times that at $010 and two sweeps agree within 2 %; all 8 split parts equal the sweep of their unsplit UltiSID within max(2 %, 3 x the difference of its two sweeps)', fv.ok, JSON.stringify(obs.filter), 'MSID-049');
