@@ -33,6 +33,7 @@ export const program = (name) => `${BASIC_STUB}
 start: sei
  lda #0
  sta $cfff
+${delay(255, "ws")}
 ${count(0xc000, "pre")}
 ${VARIANTS[name].join("\n")}
 ${delay(255, "dw")}
