@@ -1,0 +1,39 @@
+import test from "#test/runner";
+import assert from "#test/assert";
+import { GROUP1, GROUP2, GROUP3, evaluate, infoRecord, problems } from "../scripts/hil/knowledge/cases/uci-dos-commands.mjs";
+const skipOnBun = typeof globalThis.Bun !== "undefined" ? "the knowledge HIL runner runs on Node only" : false;
+
+const record = (size, name) => { const b = Buffer.alloc(12 + name.length); b.writeUInt32LE(size, 0); b.write("BIN", 8, "latin1"); b[11] = 0x20; b.write(name, 12, "latin1"); return b.toString("latin1"); };
+const SAMPLE_STATUS = { "^01,": "01,DIRECTORY EMPTY", "^02,": "02,REQUEST TRUNCATED", "^82,": "82,FILE NOT FOUND", "^83,": "83,NO SUCH DIRECTORY", "^84,": "84,NO FILE TO CLOSE", "^85,": "85,NO FILE OPEN", "^89,": "89,NOT A DISK IMAGE", "^90,": "90,DRIVE NOT PRESENT", "^99,": "99,FUNCTION NOT IMPLEMENTED", "^21,": "21,UNKNOWN COMMAND" };
+const ideal = (group) => Object.fromEntries(group.map(([label, , exp]) => {
+  const slot = { timeout: false, afterBusy: 0x20, blocks: 1, respCount: exp.respCount ?? 0, resp: exp.resp ?? "", statusHex: exp.statusHex ?? "", status: typeof exp.status === "string" ? exp.status : exp.status ? SAMPLE_STATUS[exp.status.source] : "00,OK" };
+  return [label, { slot, exp }];
+}));
+const results = () => {
+  const g1 = ideal(GROUP1), g2 = ideal(GROUP2), g3 = ideal(GROUP3);
+  g1.stat.slot.resp = record(4, "a.bin"); g1.info.slot.resp = record(4, "a.bin"); g1.info.slot.respCount = 17; g2["stat.new"].slot.resp = record(1200, "c.bin"); g2["stat.copy"].slot.resp = record(1200, "d.bin");
+  g2.read1200.slot.blocks = 3; g2.read1024b.slot.blocks = 2;
+  g3.home.slot.resp = "/USB2"; g3["home.path"].slot.resp = "/USB2";
+  g3.time.slot.resp = "2026/12/10 23:59:59"; g3["time.weekday"].slot.resp = "Thu 2026/12/10 23:59:59";
+  return { g1, g2, g3 };
+};
+const failed = (r) => evaluate(r).filter(([, ok]) => !ok).length;
+
+test("evaluate passes when every command answers as documented and the record parses", { skip: skipOnBun }, () => {
+  const r = results();
+  assert.deepEqual(problems(r.g1), {});
+  assert.equal(failed(r), 0);
+  assert.deepEqual(infoRecord(r.g1.stat.slot.resp), { size: 4, ext: "BIN", attrib: 0x20, name: "a.bin" });
+});
+
+test("evaluate fails for each statement that the reply contradicts", { skip: skipOnBun }, () => {
+  const mutate = (f) => { const r = results(); f(r); return failed(r); };
+  assert.ok(mutate((r) => { r.g1.stat.slot.resp = record(5, "a.bin"); }) >= 1);
+  assert.ok(mutate((r) => { r.g2.read1200.slot.blocks = 2; }) >= 1);
+  assert.ok(mutate((r) => { r.g1["close.none"].slot.status = "00,OK"; }) >= 1);
+  assert.ok(mutate((r) => { r.g3["home.path"].slot.resp = "/"; }) >= 1);
+  assert.ok(mutate((r) => { r.g3.time.slot.resp = "2026/12/10"; }) >= 1);
+  assert.ok(mutate((r) => { r.g1.echo.slot.resp = "x"; }) >= 1);
+  assert.ok(mutate((r) => { r.g3["swap.noid"].slot.status = "00,OK"; }) >= 1);
+  assert.ok(mutate((r) => { r.g1.read100.slot.statusHex = "3030"; }) >= 1);
+});
