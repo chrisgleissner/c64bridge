@@ -196,6 +196,13 @@ export function uciWindowProgram() {
   return reuProgram(` lda #0
  sta $3fff
  sta $c000
+ sta $c001
+ sta $c002
+ sta $c003
+ sta $c004
+ sta $c005
+ sta $c006
+ sta $c007
  lda $d011
  and #$ef
  sta $d011
@@ -203,7 +210,7 @@ export function uciWindowProgram() {
 loop: ${Array.from({ length: 8 }, (_, i) => ` lda $${hex(0xdf18 + i, 4)}
  cmp #$ff
  bne n${i}
- inc $c000
+ inc $c0${hex(i)}
 n${i}: cpy #32
  bne s${i}
  sta $c0${hex(0x10 + i)}

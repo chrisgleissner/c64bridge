@@ -82,12 +82,12 @@ test("reu-registers: each wrong register behaviour fails the check of its ID", o
   assert.ok(failed(mutate((m, put) => put(S.df06, [0x00, 0x03, 0xff]))).includes("REU-094"), "$DF06 bits 7-3 not 1");
 });
 
-test("reu-registers: the $DF18-$DF1F window passes only without a $FF read", opts, () => {
+test("reu-registers: the $DF18-$DF1F window fails when any one address answers $FF in all 32 reads", opts, () => {
   assert.equal(judgeUciWindow(Buffer.alloc(0x20)).ok, true);
-  const one = Buffer.alloc(0x20); one[0] = 1;
-  assert.equal(judgeUciWindow(one).ok, true, "one $FF read is open-bus noise");
-  const m = Buffer.alloc(0x20); m[0] = 32;
-  assert.equal(judgeUciWindow(m).ok, false);
+  const noise = Buffer.alloc(0x20); noise.set([31, 1, 0, 5, 0, 0, 2, 9]);
+  assert.equal(judgeUciWindow(noise).ok, true, "up to 31 $FF reads of an address is open-bus noise");
+  const driven = Buffer.alloc(0x20); driven[5] = 32;
+  assert.equal(judgeUciWindow(driven).ok, false);
 });
 
 test("reu-registers: the programs assemble and fit below $9000", opts, async () => {
