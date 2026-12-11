@@ -34,3 +34,23 @@ test("default secondary addresses: MPS text 0, Epson 1; a given address is kept"
   assert.match(openLine(buildEpsonBitmapBasicProgram({ columns: [1] })), /OPEN1,4,1$/);
   assert.match(openLine(buildCommodoreDllBasicProgram({ firstChar: 65, chars: [{ columns: [1] }] })), /OPEN1,4,0$/);
 });
+
+// The HIL check of the generated job (scripts/hil/knowledge/cases/printer-tool-job.mjs), run against a fake printer that
+// behaves as measured: a program that opens device 4 without a secondary address writes no page.
+test("the printer-tool-job check passes for the generator and fails for an OPEN1,4 program", async () => {
+  const { runChecks } = await import("../scripts/hil/knowledge/cases/printer-tool-job.mjs");
+  const dots = [[0, 0, 3], [4, 0, 3], [8, 0, 3]];
+  const session = {
+    async job(bytes, opts) {
+      if (opts.prg === undefined) return { pages: [{ dots }] }; // direct bytes: the reference page
+      return { pages: /OPEN1,4,\d/.test(opts.prg) ? [{ dots }] : [] };
+    },
+  };
+  const run = async (build) => {
+    const results = [];
+    await runChecks({ check: (key, ok) => results.push(ok), observe() {} }, session, build, (s) => s);
+    return results;
+  };
+  assert.deepEqual(await run(buildPrinterBasicProgram), [true, true]);
+  assert.deepEqual(await run((o) => buildPrinterBasicProgram(o).replace(/OPEN1,4,\d/, "OPEN1,4")), [false, false]);
+});
