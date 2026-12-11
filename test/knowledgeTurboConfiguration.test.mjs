@@ -70,3 +70,11 @@ test("retainedFailures: a value that survives either reset fails", async () => {
   assert.equal(retainedFailures({ written: 0x0f, afterSwitchOnly: 0x0f, afterRegsReset: 0x0f, afterManualReset: 0x0f }).length, 2);
 });
 test("retainedFailures: a switch without a reset that clears the value fails", async () => { const { retainedFailures } = await import("../scripts/hil/knowledge/cases/turbo-configuration.mjs"); assert.equal(retainedFailures({ written: 0x0f, afterSwitchOnly: 0, afterRegsReset: 0, afterManualReset: 0 }).length, 1); });
+
+test("d031Program polls $D031 into $C102 only when asked", async () => {
+  const { d031Program } = await import("../scripts/hil/knowledge/cases/turbo-configuration.mjs");
+  const { assemble } = await import("../scripts/hil/knowledge/device.mjs");
+  assert.ok(!d031Program(true).includes("$c102"));
+  assert.ok(d031Program(true, true).includes("sta $c102"));
+  assert.ok((await assemble(d031Program(true, true))).prg.length > 0);
+});

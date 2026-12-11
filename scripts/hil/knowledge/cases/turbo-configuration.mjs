@@ -95,7 +95,7 @@ const ratioAt = (m, o) => LOOP_CYCLES / ((0xffff - m.readUInt16BE(o)) * 65536 + 
 
 
 /** $D031 and $D030 as the CPU reads them, stored at $C100/$C101; $C1FF = $A5 when done. `write` first writes $0F to $D031. */
-export const d031Program = (write) => `${BASIC_STUB}
+export const d031Program = (write, poll = false) => `${BASIC_STUB}
 start: sei
 ${write ? " lda #$0f\n sta $d031\n" : ""} lda $d031
  sta $c100
@@ -103,7 +103,7 @@ ${write ? " lda #$0f\n sta $d031\n" : ""} lda $d031
  sta $c101
  lda #$a5
  sta $c1ff
-hang: jmp hang
+${poll ? "hang: lda $d031\n sta $c102\n jmp hang" : "hang: jmp hang"}
 `;
 
 /** Failures of ULT-200 (value cleared by a reset in Manual mode): `got` holds $D031 as read after each sequence. */
@@ -275,10 +275,16 @@ export default {
         await ctx.configSet(STORE, "Turbo Control", m.regs);
         await ctx.configSet(STORE, "CPU Speed", " 1");
         await ctx.writemem(0xc1ff, [0]);
-        await ctx.runPrg(d031Program(true));
+        await ctx.runPrg(d031Program(true, !withReset));
         await ctx.waitByte(0xc1ff, (b) => b === 0xa5, { firstDelayMs: 3000, timeoutMs: 30000 });
         const written = (await ctx.readmem(0xc100, 1))[0];
         await ctx.configSet(STORE, "Turbo Control", resetMode);
+        if (!withReset) {
+          // No reset: the program keeps reading $D031 into $C102; read it after switching back to the registers mode.
+          await ctx.configSet(STORE, "Turbo Control", m.regs);
+          await ctx.sleep(1500);
+          return { written, read: (await ctx.readmem(0xc102, 1))[0] };
+        }
         if (withReset) {
           await ctx.reset();
           await ctx.sleep(3500);
