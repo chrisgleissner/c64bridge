@@ -77,7 +77,7 @@ CharPad (charsets, maps), SpritePad (sprites), GoatTracker or SID-Wizard (music,
 2. Assert state: `c64_memory` `read`/`wait_for_text`/`read_screen`; `c64_graphics` `capture_frame` PNG; `c64_input` `joystick`.
 3. Debug: `c64_debug` `create_checkpoint` on a label name (`address: "game_loop"`), `wait_for_state` for PC, `get_registers`, `step`. Remove checkpoints before timing runs.
 4. Hardware gate (MODERN or authentic release): `c64_select_backend` `c64u`, `run_prg` with `location: "host"` and `symbolsFile` (the host PRG is uploaded, 2 to 65,538 bytes; no device storage needed; `location: "device"` runs a PRG already on device storage such as `/Usb0/`); compare a captured frame with VICE; check raster effects, turbo, SID layout, REU/UCI. <!-- A:TCH-021 -->
-5. VICE gaps for MODERN (not verified by a test; none of these devices appears in the VICE 3.10 sources searched): no UCI, no turbo (`$D030`/`$D031` are unused VIC-II addresses and read `$FF`, Bauer 3.2), no Ultimate Audio. VICE REU DMA moves one byte per CPU cycle plus VIC stalls (`src/c64/cart/reu.c:819-849`); Ultimate rates at turbo speeds are in `c64://ultimate/reu`. VICE loads an REU image (`-reuimage`) only when the file size equals `-reusize` exactly; otherwise it logs "Reading REU image ... failed" and starts with an empty REU (`src/util.c:373`, `reu.c:694`). <!-- A:TCH-034 A:TCH-033 -->
+5. VICE gaps for MODERN (VICE 3.10 x64sc): no UCI, no turbo (`$D030`/`$D031` are unused VIC-II addresses and read `$FF`, Bauer 3.2), no Ultimate Audio. VICE REU DMA moves one byte per CPU cycle plus VIC stalls (`src/c64/cart/reu.c:819-849`); Ultimate rates at turbo speeds are in `c64://ultimate/reu`. VICE loads an REU image (`-reuimage`) only when the file size equals `-reusize` exactly; otherwise it logs "Reading REU image ... failed" and starts with an empty REU (`src/util.c:373`, `reu.c:694`). <!-- A:TCH-034 A:TCH-033 -->
 6. Keep a hardware log per run: product, firmware and core version (`GET /v1/info`), result, captured frame.
 7. Do not interrupt another user's running program or flash on a shared device; power operations need explicit user authorisation.
 
@@ -127,8 +127,8 @@ Accepted values in `1541ultimate@8094c1661` (`u64/u64_config.cc:324-328,390-394`
 | Item | Ultimate 64 / Elite (MK1) | Ultimate 64 Elite II | C64 Ultimate (firmware 1.2.1) |
 |---|---|---|---|
 | `Turbo Control` (source) | `Off`, `Manual`, `U64 Turbo Registers`, `TurboEnable Bit` | same as MK1 (one array in the public source, no model condition) | no public source | <!-- A:GDEV-123 -->
-| `Turbo Control` (measured) | not measured here | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-12-10) | <!-- A:GDEV-130 -->
-| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13); the `CPU Speed` labels are assumed the same as Elite II, not verified | <!-- A:GDEV-124 -->
+| `Turbo Control` (measured) | as source (U64 Elite) | not measured here | `Off`, `Manual`, `C64U Turbo Registers`, `TurboEnable Bit` (2026-12-10) | <!-- A:GDEV-130 -->
+| `CPU Speed` (index 0-15) | 1 2 3 4 5 6 8 10 12 14 16 20 24 32 40 48 | 1 2 3 4 6 8 10 12 14 16 20 24 32 40 48 64 | labels as the Elite II (64, no 5); `$D031` indices 14 and 15 measured at 47 and 63 times PHI2 (48 and 64 MHz; bench 2026-11-13) | <!-- A:GDEV-124 -->
 | `RAM Expansion Unit` | `Disabled`, `Enabled`, `GeoRAM Mode` | same | same | <!-- A:GDEV-125 -->
 | `REU Size` | `128 KB` ... `16 MB` (8 steps) | same | same | <!-- A:GDEV-125 -->
 
