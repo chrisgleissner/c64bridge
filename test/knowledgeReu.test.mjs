@@ -80,13 +80,18 @@ test("reu-registers: each wrong register behaviour fails the check of its ID", o
   assert.ok(failed(mutate((m, put) => put(S.idle, [0xff, 0xff, 0xdf, ...Array(7).fill(0xff)]))).includes("REU-055"), "an idle register not $FF");
   assert.ok(failed(mutate((m, put) => put(S.idleAfterWrite, [0x55, ...Array(9).fill(0xff)]))).includes("REU-056"), "a write changed an idle register");
   assert.ok(failed(mutate((m, put) => put(S.df06, [0x00, 0x03, 0xff]))).includes("REU-094"), "$DF06 bits 7-3 not 1");
+  assert.ok(failed(mutate((m) => { m[S.ffAfter - 0xc000] = 0x10; })).includes("REU-081"), "no END OF BLOCK after the $FF00 write");
+  assert.ok(failed(mutate((m) => { m[S.statusAfterWrite - 0xc000] = 0x00; })).includes("REU-056"), "flags of the last transfer lost by a write to $DF00");
+  assert.ok(failed(mutate((m) => { m[S.statusAfterWrite - 0xc000] = 0x60; })).includes("REU-056"), "a write set a FAULT flag (bits 7-5 must be $40)");
+  assert.ok(failed(mutate((m) => { m[S.irqStatus - 0xc000] = 0x40; })).includes("REU-153"), "IRQ pending bit missing in the handler");
+  assert.ok(failed(mutate((m) => { m[S.irqStatus - 0xc000] = 0x80; })).includes("REU-153"), "END OF BLOCK missing in the handler");
 });
 
 test("reu-registers: the $DF18-$DF1F window fails when one address answers $FF in all 32 reads, and is inconclusive on a floating-high bus", opts, () => {
   const mem = (ff, control) => { const m = Buffer.alloc(0x20); m.set(ff, 0); m.set(control, 8); return m; };
   const noise = Array(8).fill(0);
   assert.equal(judgeUciWindow(mem(noise, noise)).ok, true);
-  assert.equal(judgeUciWindow(mem([31, 1, 0, 5, 0, 0, 2, 9], noise)).ok, true, "up to 31 $FF reads of an address is open-bus noise");
+  assert.equal(judgeUciWindow(mem([31, 1, 0, 5, 0, 0, 2, 9], noise)).ok, true, "a driven register returns $FF every time, so one read that is not $FF shows the REU does not drive the address");
   const driven = judgeUciWindow(mem([0, 0, 0, 0, 0, 32, 0, 0], noise));
   assert.equal(driven.ok, false);
   assert.equal(driven.inconclusive, false);
@@ -134,7 +139,17 @@ test("reu-timing: a wrong cost, a wrong speed, a status without END OF BLOCK or 
   assert.ok(timingFailed(timingMem({ speed: 1 }), "u64", 2).length > 0, "the speed label must match the measured speed");
   const noEob = timingMem({}); noEob[4] = 0x10;
   assert.ok(ids(timingFailed(noEob, "u64", 1)).includes("REU-060"));
-  assert.ok(ids(timingFailed(timingMem({ screenExtra: -50 }), "u64", 1)).includes("REU-060"));
+  const screenFails = (extra, mhz = 1) => timingFailed(timingMem({ speed: mhz, screenExtra: extra }), "u64", mhz).filter((c) => /screen on/.test(c.key));
+  assert.equal(screenFails(-50).length, 1);
+  assert.equal(screenFails(0).length, 1, "equal ticks: no bad line in the window");
+  assert.equal(screenFails(39).length, 1, "less than one bad line (40 cycles)");
+  assert.equal(screenFails(41).length, 0);
+  assert.equal(screenFails(14, 3).length, 0, "40 cycles are 13.3 ticks at 3 MHz");
+  assert.equal(screenFails(13, 3).length, 1);
+  assert.ok(ids(timingFailed(timingMem({ cost: { stash: 1, fetch: 1, verify: 1, swap: 1 } }), "u64", 1)).includes("REU-095"), "swap costs 2 on every target");
+  assert.ok(ids(timingFailed(timingMem({ cost: { stash: 1, fetch: 1, verify: 1, swap: 3 } }), "c64u", 1)).includes("REU-095"));
+  assert.ok(ids(timingFailed(timingMem({ cost: { stash: 0.2, fetch: 1, verify: 1, swap: 2 }, overhead: 0 }), "u64", 1)).includes("REU-002"), "a transfer shorter than its byte count in cycles");
+  assert.ok(timingFailed(timingMem({ speed: 2.2 }), "u64", 2).length > 0, "speed off by more than 2 ticks of the calibration loop");
   assert.ok(ids(timingFailed(timingMem({ speed: 3, cost: { stash: 1, fetch: 1.5, verify: 1, swap: 2 } }), "u64", 3)).includes("REU-060"), "fetch rate of 2 bytes per tick at 3 MHz");
 });
 
@@ -179,7 +194,7 @@ test("reu-carts: the cartridge image has the CRT layout and its ROM starts with 
   assert.equal(crt.readUInt16BE(64 + 14), 0x4000);
   const { prg } = await assemble(geoProgram());
   assert.ok(prg.length > 200);
-  assert.deepEqual(cartsCase.assertions, ["A:REU-020", "A:REU-155", "A:REU-156"]);
+  assert.deepEqual(cartsCase.assertions, ["A:REU-020", "A:REU-155", "A:REU-156", "A:REU-159"]);
   assert.ok((await assemble(readbackPrg())).prg.length > 50);
 });
 
@@ -229,25 +244,13 @@ test("viceArgsFor: the options of the selected cases, an error when two cases as
   assert.throws(() => viceArgsFor([{ name: "a", viceArgs: ["-reu"] }, { name: "b", viceArgs: ["-georam"] }]), /different emulator options/);
 });
 
-// ---- uci-softiec-chkin, uci-unlock ----------------------------------------------------------------------------------------
+// ---- uci-softiec-chkin ----------------------------------------------------------------------------------------
 import chkinCase, { SIZES, blocksFor, fileData } from "../scripts/hil/knowledge/cases/uci-softiec-chkin.mjs";
-import { ORDER as unlockOrder } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
-import unlockCase, { VARIANTS, program as unlockProgram, stillOff, unlocked } from "../scripts/hil/knowledge/cases/uci-unlock.mjs";
 
 test("uci-softiec-chkin: blocks per read are 1 for up to 32 bytes, then one per 256 bytes", opts, () => {
   assert.deepEqual(SIZES.map(blocksFor), [1, 1, 2, 2, 3, 4]);
   assert.equal(fileData(600).length, 600);
   assert.deepEqual(chkinCase.assertions, ["A:UCI-206"]);
-});
-
-test("uci-unlock: every variant assembles; the verdict helpers separate an unlocked from a locked interface", opts, async () => {
-  for (const name of unlockOrder) assert.ok((await assemble(unlockProgram(name))).prg.length > 40, name);
-  assert.equal(unlocked(0, 256), true);
-  assert.equal(unlocked(0, 0), false);
-  assert.equal(unlocked(200, 256), false, "the interface was already on before the sequence");
-  assert.equal(stillOff(0, 0), true);
-  assert.equal(stillOff(0, 256), false);
-  assert.deepEqual(unlockCase.assertions, ["A:UCI-065"]);
 });
 
 import ramCase, { AREAS, pattern, survivors } from "../scripts/hil/knowledge/cases/ram-reset.mjs";
@@ -259,7 +262,7 @@ test("ram-reset: survivors counts the bytes that still hold the pattern of each 
   const half = AREAS.map((a, i) => [...pattern(a)].map((b, k) => (i === 2 && k < 100 ? 0 : b)));
   assert.equal(survivors(half).$9000 < 256, true);
   assert.notDeepEqual(pattern(0x4000), pattern(0x9000));
-  assert.deepEqual(ramCase.assertions, ["A:GDEV-556"]);
+  assert.deepEqual(ramCase.assertions, ["A:GDEV-790"]);
 });
 
 import { u64StripProblems } from "../scripts/hil/knowledge/cases/led-config.mjs";
@@ -305,7 +308,93 @@ test("reu-carts: the key start writes the program without its load address, the 
   assert.deepEqual(w[3], [0xc6, [4]]);
 });
 
-test("uci-unlock: every variant runs once, the sequence after the ones that cannot unlock", opts, () => {
-  assert.deepEqual([...new Set(unlockOrder.map((l) => l.split("+")[0]))].sort(), Object.keys(VARIANTS).sort());
-  assert.ok(unlockOrder.indexOf("sequence") > unlockOrder.indexOf("secondKeyOnly"));
+// ---- reu-loading verdicts -------------------------------------------------------------------------------------------------
+import { judgeControl128k, judgeModAtZero, judgeModBeyond, judgeRestReads, judgeRestWrites, judgeRunning, runningShare } from "../scripts/hil/knowledge/reuLoading.mjs";
+import loadingCase from "../scripts/hil/knowledge/cases/reu-loading.mjs";
+
+test("reu-loading: the running share needs at least half of the elapsed cycles in the poll loop", opts, () => {
+  assert.equal(runningShare(1827, 102882).toFixed(3), "0.906");
+  assert.equal(judgeRunning(1827, 102882).ok, true);
+  assert.equal(judgeRunning(1000, 102882).ok, false, "the bound is 1,008.65 passes");
+  assert.equal(judgeRunning(1009, 102882).ok, true);
+  assert.equal(judgeRunning(0, 102882).ok, false, "a C64 halted for the command counts no passes");
+  assert.equal(judgeRunning(10, 0).ok, false);
+  assert.ok(loadingCase.assertions.includes("A:REU-157") && !loadingCase.assertions.includes("A:REU-110"));
+});
+
+test("reu-loading: the verdicts fail for a wrong count, a wrapped surplus, a refused-range change and a MOD at the wrong place", opts, () => {
+  const F = fileBytes("f128k.bin");
+  const resp = (n) => { const b = Buffer.alloc(4); b.writeInt32LE(n); return b.toString("latin1"); };
+  const low = F.subarray(0, 16), high = F.subarray(131056, 131072);
+  assert.equal(judgeControl128k(resp(131072), low, high, F), true);
+  assert.equal(judgeControl128k(resp(131136), low, high, F), false, "count must be the REU size, not the file size");
+  assert.equal(judgeControl128k(resp(131072), F.subarray(131072, 131088), high, F), false, "the surplus wrapped to offset 0");
+  assert.equal(judgeControl128k(resp(131072), low, F.subarray(131072, 131088), F), false);
+  assert.equal(judgeRestReads({ readLast: 200, over: 400, above: 400 }), true);
+  assert.equal(judgeRestReads({ readLast: 200, over: 200, above: 400 }), false);
+  assert.equal(judgeRestReads({ readLast: 200, over: 400, above: 200 }), false);
+  const w = { writeOver: 400, writeAbove: 400, tail: [1, 2, 3, 4], tailAfter: [1, 2, 3, 4], zero: [5, 6], zeroAfter: [5, 6] };
+  assert.equal(judgeRestWrites(w), true);
+  assert.equal(judgeRestWrites({ ...w, writeAbove: 200 }), false);
+  assert.equal(judgeRestWrites({ ...w, tailAfter: [1, 2, 3, 9] }), false);
+  assert.equal(judgeRestWrites({ ...w, zeroAfter: [5, 7] }), false);
+  const mod = modBig();
+  assert.equal(judgeModAtZero(200, mod.subarray(0, 64), mod.subarray(2108, 2172), mod), true);
+  assert.equal(judgeModAtZero(200, mod.subarray(64, 128), mod.subarray(2108, 2172), mod), false);
+  assert.equal(judgeModAtZero(500, mod.subarray(0, 64), mod.subarray(2108, 2172), mod), false);
+  assert.equal(judgeModBeyond(200, mod.subarray(0x30000, 0x30040), mod), true);
+  assert.equal(judgeModBeyond(200, Buffer.alloc(64), mod), false, "nothing beyond 128 KB");
+});
+
+// ---- reu-carts verdicts -----------------------------------------------------------------------------------------------------
+import { judgeAlias, judgeProhibit, reuOff, windowWorks } from "../scripts/hil/knowledge/cases/reu-carts.mjs";
+
+test("reu-carts: reuOff, judgeProhibit, windowWorks and judgeAlias fail for the wrong picture", opts, () => {
+  const held = Buffer.alloc(0x11); held.set([0xa5, 0x5a, 0x3c, 0xc3], 0); held[0x10] = 1;
+  const off = Buffer.alloc(0x11); off[0x10] = 1;
+  const notRun = Buffer.alloc(0x11); // the code never reached its end marker
+  assert.equal(reuOff(off), true);
+  assert.equal(reuOff(held), false);
+  assert.equal(reuOff(notRun), false, "a cartridge whose code did not run is not a switched-off REU");
+  const partial = Buffer.from(off); partial[2] = 0x3c; // one register still holds its value
+  assert.equal(reuOff(partial), false);
+  assert.equal(judgeProhibit({ a: null, b: off }), true);
+  assert.equal(judgeProhibit({ a: null, b: null }), false, "no prohibiting cartridge ran");
+  assert.equal(judgeProhibit({ a: held, b: off }), false, "every one that ran must show the REU off");
+  const j = (first, last) => ({ want: [1, 2, 3], first, last });
+  assert.equal(windowWorks(j([1, 2, 3], [2, 3, 4])), true);
+  assert.equal(windowWorks(j([1, 2, 9], [2, 3, 4])), false);
+  assert.equal(windowWorks(j([1, 2, 3], [2, 3, 5])), false);
+  assert.equal(judgeAlias("16 MB", [10, 0, 0, 20, 30]), true);
+  assert.equal(judgeAlias("16 MB", [10, 0, 0, 10, 30]), false, "block 8 aliases block 0 at 16 MB");
+  assert.equal(judgeAlias("128 KB", [10, 0, 0, 10, 10]), true);
+  assert.equal(judgeAlias("128 KB", [10, 0, 0, 20, 10]), false, "block 8 must alias block 0 at 128 KB");
+  assert.equal(judgeAlias("128 KB", [10, 0, 0, 10, 30]), false);
+  assert.ok(cartsCase.assertions.includes("A:REU-159"));
+});
+
+// ---- ram-reset and uci-softiec-chkin verdicts -------------------------------------------------------------------------------
+import { keptAll, resetRan } from "../scripts/hil/knowledge/cases/ram-reset.mjs";
+import { judgeBlocks, judgeStatus } from "../scripts/hil/knowledge/cases/uci-softiec-chkin.mjs";
+
+test("ram-reset: the verdict needs all 256 bytes in all four areas and a marker that the reset cleared", opts, () => {
+  assert.equal(keptAll({ a: 256, b: 256, c: 256, d: 256 }), true);
+  assert.equal(keptAll({ a: 256, b: 256, c: 255, d: 256 }), false);
+  assert.equal(keptAll({ a: 256, b: 256, c: 256 }), false, "an area missing");
+  assert.equal(resetRan(Array(16).fill(0)), true);
+  assert.equal(resetRan(Array(16).fill(0xa5)), false, "a reset that did nothing leaves the marker");
+  assert.equal(resetRan([...Array(15).fill(0), 1]), false);
+  assert.equal(resetRan([]), false);
+});
+
+test("uci-softiec-chkin: the block and status verdicts fail for a wrong size, block count or status byte", opts, () => {
+  const row = (size, over = {}) => { const blocks = blocksFor(size); return { size, respCount: size, blocks, statCount: blocks - 1, statusHex: "00".repeat(blocks - 1), timeout: false, ...over }; };
+  const rows = SIZES.map((n) => row(n));
+  assert.equal(judgeBlocks(rows) && judgeStatus(rows), true);
+  assert.equal(judgeBlocks([row(33, { respCount: 32 })]), false, "a byte lost");
+  assert.equal(judgeBlocks([row(33, { blocks: 1 })]), false, "block count");
+  assert.equal(judgeBlocks([row(33, { timeout: true })]), false);
+  assert.equal(judgeStatus([row(289, { statusHex: "00" })]), false, "a status byte missing");
+  assert.equal(judgeStatus([row(289, { statusHex: "0003" })]), false, "$03 after a block");
+  assert.equal(judgeStatus([row(32, { statCount: 1, statusHex: "00" })]), false, "the first block has no status byte");
 });

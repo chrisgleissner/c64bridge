@@ -10,7 +10,7 @@ export const nm = (file) => [...ascii(`${DIR}/${file}`), 0];
 /** Bytes of the test files: f32.bin (32 bytes), f128k.bin (131,072 + 64 bytes), f1m.bin (1 MB). */
 export const fileBytes = (name) => {
   const n = { "f32.bin": 32, "f128k.bin": 131072 + 64, "f1m.bin": 1 << 20 }[name];
-  return Buffer.from(Array.from({ length: n }, (_, i) => (i * 7 + 5 + (i >> 8) * 13) & 255));
+  return Buffer.from(Array.from({ length: n }, (_, i) => ((i * 7 + 5 + (i >> 8) * 13) ^ (i >= 131072 ? 0x5a : 0)) & 255)); // the xor makes bytes past 128 KB differ from those at offset 0, so a wrap would show
 };
 export const le32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
 export const openRead = (file) => [0x01, 0x02, 0x01, ...nm(file)];
@@ -112,3 +112,36 @@ ${dma({ cmd: 0x91, c64: 0xcb00, reu: 0x030000, len: 64 })}
  sta $cfff
 hang: jmp hang
 `;
+
+const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+
+/**
+ * Share of the elapsed cycles of a command that the C64 spent in the 51-cycle poll loop of the UCI routine. The loop counts
+ * one pass per iteration, so a C64 that the firmware halts for part of the command counts no passes in that time. A C64 halted
+ * for the whole command has a share of 0; the threshold 0.5 means that at least half of the elapsed cycles ran C64 code.
+ */
+export const RUNNING_SHARE_MIN = 0.5;
+export const runningShare = (passes, cycles) => (cycles > 0 ? (passes * POLL_CYCLES) / cycles : 0);
+export function judgeRunning(passes, cycles) {
+  const share = runningShare(passes, cycles);
+  return { share, ok: share >= RUNNING_SHARE_MIN, detail: `${passes} passes x ${POLL_CYCLES} = ${passes * POLL_CYCLES} of ${cycles} cycles (${share.toFixed(3)}, at least ${RUNNING_SHARE_MIN} needed)` };
+}
+
+/** Control 04 08 into a 128 KB REU: the count is REU Size (131,072), the first and last 16 REU bytes are file bytes, no wrap to offset 0. */
+export function judgeControl128k(resp, low, high, file) {
+  const count = countOf(resp);
+  return count === 131072 && same(low, file.subarray(0, 16)) && same(high, file.subarray(131056, 131072));
+}
+
+/** REST range probes: reads (all targets) and writes (only where probed): every request past $FFFF is refused with 400 and the RAM is unchanged. */
+export function judgeRestReads(r) {
+  return r.readLast === 200 && r.over === 400 && r.above === 400;
+}
+export function judgeRestWrites(r) {
+  return r.writeOver === 400 && r.writeAbove === 400 && same(r.tailAfter, r.tail) && same(r.zeroAfter, r.zero);
+}
+
+/** modplay: the MOD is at REU offset 0 and its samples at offset 2,108 (REU-115). */
+export const judgeModAtZero = (http, head, samples, mod) => http === 200 && same(head, mod.subarray(0, 64)) && same(samples, mod.subarray(2108, 2172));
+/** modplay with REU Size 128 KB: the MOD bytes at $030000, beyond 128 KB, are in the REU (REU-161). */
+export const judgeModBeyond = (http, high, mod) => http === 200 && same(high, mod.subarray(0x30000, 0x30040));

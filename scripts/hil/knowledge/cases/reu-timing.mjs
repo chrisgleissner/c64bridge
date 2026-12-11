@@ -3,30 +3,37 @@
 // the slope between the two lengths is the cost per byte, so the fixed overhead of a transfer cancels. The CPU speed is
 // measured by a loop of known CPU cycles. On the U64 and C64U the run repeats at CPU speed 2 and 3 MHz (Turbo Control Manual).
 // One more fetch of 1,000 bytes starts at raster line 56 with the screen on.
-import { costs, decodeTiming, LEN_BYTES, timingProgram } from "../reuTiming.mjs";
+import { CAL_CYCLES, costs, decodeTiming, LEN_BYTES, timingProgram } from "../reuTiming.mjs";
 
 const CAT = "C64 and Cartridge Settings";
 const TURBO = "U64 Specific Settings";
 const HELD = { 1: 16, 2: 8, 3: 5 }; // PAL raster lines for 1,000 bytes at 1, 2 and 3 MHz (data/gamedev/genres.md)
 
+/**
+ * Judge one speed's run. Tolerances come from the measurement: CIA 2 timer A is read as whole PHI2 ticks, so a tick count has an
+ * error of at most 1 tick and the difference of two counts at most 2; the CPU speed comes from a 1,281-cycle loop (an error of
+ * 1 tick in about 1,281 / mhz ticks); a cost per byte is judged within 5 %, which covers both (at most 1 % at 3 MHz).
+ */
 export function judgeRun(t, c, target, mhz) {
   const vice = target === "vice";
   const out = [];
   const add = (key, ok, detail, ids) => out.push({ key, ok: Boolean(ok), detail, ids });
   const f2 = (n) => Math.round(n * 1000) / 1000;
   const label = `${mhz} MHz`;
-  add(`CPU speed measured at ${label}: ${f2(t.speed)} CPU cycles per PHI2 tick`, Math.abs(t.speed - mhz) <= 0.1 * mhz, `${f2(t.speed)} cycles per tick`);
+  add(`CPU speed measured at ${label}: ${f2(t.speed)} CPU cycles per PHI2 tick`, Math.abs(t.calTicks - CAL_CYCLES / mhz) <= 2, `${f2(t.speed)} cycles per tick (${t.calTicks} ticks for ${CAL_CYCLES} cycles)`);
   for (const r of t.rows.filter((x) => !x.screen)) {
     // The next instructions after the write to $DF01 read the status and the timer: both see the finished transfer.
-    add(`${label}: ${r.name} of ${r.n} bytes: the CPU waits for the whole transfer, which takes at least ${r.n} CPU cycles, and END OF BLOCK is set when the next instruction reads $DF00`, r.ticks >= (0.9 * r.n) / t.speed && (r.status & 0x40) !== 0 && (r.status & 0x20) === 0, `${r.ticks} ticks, status $${r.status.toString(16)}`, ["REU-002", "REU-060"]);
+    add(`${label}: ${r.name} of ${r.n} bytes: the CPU waits for the whole transfer, which takes at least ${r.n} CPU cycles, and END OF BLOCK is set when the next instruction reads $DF00`, r.ticks >= r.n / t.speed - 1 && (r.status & 0x40) !== 0 && (r.status & 0x20) === 0, `${r.ticks} ticks, status $${r.status.toString(16)}`, ["REU-002", "REU-060"]);
   }
   for (const name of ["stash", "fetch", "verify"]) {
     add(`${label}: ${name} costs 1 CPU cycle per byte (${f2(c[name].cyclesPerByte)})`, Math.abs(c[name].cyclesPerByte - 1) <= 0.05, `${f2(c[name].cyclesPerByte)} cycles per byte (slope ${f2(c[name].slope)} ticks)`, ["REU-095"]);
   }
-  if (vice) add("VICE: swap costs 2 cycles per byte", Math.abs(c.swap.cyclesPerByte - 2) <= 0.1, `${f2(c.swap.cyclesPerByte)}`, ["REU-095", "REU-154"]);
+  // reu.vhd: a swap reads and writes both blocks, two cycles per byte.
+  add(`${label}: swap costs 2 CPU cycles per byte (${f2(c.swap.cyclesPerByte)})`, Math.abs(c.swap.cyclesPerByte - 2) <= 0.1, `${f2(c.swap.cyclesPerByte)} cycles per byte`, vice ? ["REU-095", "REU-154"] : ["REU-095"]);
   if (vice) for (const name of ["stash", "fetch", "verify"]) add(`VICE ${label}: ${name} costs 1 cycle per byte`, Math.abs(c[name].cyclesPerByte - 1) <= 0.05, `${f2(c[name].cyclesPerByte)}`, "REU-154");
-  if (HELD[mhz]) add(`${label}: a 1,000-byte fetch moves ${mhz} byte${mhz > 1 ? "s" : ""} per PHI2 tick and holds the CPU for about ${HELD[mhz]} PAL raster lines (${f2(c.fetch.linesPer1000)})`, Math.abs(c.fetch.bytesPerTick - mhz) <= 0.1 * mhz && Math.round(c.fetch.linesPer1000) === HELD[mhz], `${f2(c.fetch.bytesPerTick)} bytes per tick, ${f2(c.fetch.linesPer1000)} lines`, ["REU-060"]);
-  add(`${label}: a fetch of 1,000 bytes with the screen on (starting at raster line 56) takes more ticks than with the screen blanked`, c.screen.onTicks > c.screen.offTicks, `${c.screen.onTicks} against ${c.screen.offTicks} ticks`, vice ? ["REU-095", "REU-154"] : ["REU-060"]);
+  if (HELD[mhz]) add(`${label}: a 1,000-byte fetch moves ${mhz} byte${mhz > 1 ? "s" : ""} per PHI2 tick and holds the CPU for about ${HELD[mhz]} PAL raster lines (${f2(c.fetch.linesPer1000)})`, Math.abs(c.fetch.ticks[1] - c.fetch.ticks[0] - 1000 / mhz) <= 2 && Math.round(c.fetch.linesPer1000) === HELD[mhz], `${f2(c.fetch.bytesPerTick)} bytes per tick, ${f2(c.fetch.linesPer1000)} lines`, ["REU-060"]);
+  // A bad line makes the VIC take the bus for about 40 cycles; the fetch starts at raster 56 and lasts at least 5 lines, so it holds at least one (line 59).
+  add(`${label}: a fetch of 1,000 bytes with the screen on (starting at raster line 56) takes at least 40 CPU cycles longer than with the screen blanked`, c.screen.onTicks - c.screen.offTicks >= 40 / t.speed, `${c.screen.onTicks} against ${c.screen.offTicks} ticks`);
   return out;
 }
 

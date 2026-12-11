@@ -13,6 +13,11 @@ export const fileData = (n) => Buffer.from(Array.from({ length: n }, (_, i) => (
 /** Blocks a read of `n` bytes needs: 32 in the first, 256 in each further one. */
 export const blocksFor = (n) => 1 + Math.ceil(Math.max(0, n - 32) / 256);
 
+/** Every byte of each file is returned, in 1 + ceil((size - 32) / 256) blocks. */
+export const judgeBlocks = (rows) => rows.every((r) => !r.timeout && r.respCount === r.size && r.blocks === blocksFor(r.size));
+/** The first block has no status byte; each further block ends with one $00. */
+export const judgeStatus = (rows) => rows.every((r) => r.statCount === r.blocks - 1 && r.statusHex === "00".repeat(r.blocks - 1));
+
 export default {
   assertions: ["A:UCI-206"],
   targets: ["u64", "c64u", "u2"],
@@ -40,8 +45,8 @@ export default {
       const none = slot(3 * SIZES.length);
       ctx.observe("chkin", { rows, noChannel: { respCount: none.respCount, respHex: none.respHex, statusHex: none.statusHex, blocks: none.blocks } });
       ctx.expect("chkin", "UCI-206: 32 bytes in the first block, then 256 per block; status byte $00 after each further block ($03 is the status of a continuation without CHKIN: source only)");
-      ctx.check("CHKIN returns every byte of the file, in 1 + ceil((size - 32) / 256) blocks (32 in the first block, then 256 per block)", rows.every((r) => !r.timeout && r.respCount === r.size && r.blocks === blocksFor(r.size)), JSON.stringify(rows), "UCI-206");
-      ctx.check("the first block has no status bytes; every further block ends with one status byte $00", rows.every((r) => r.statCount === r.blocks - 1 && r.statusHex === "00".repeat(r.blocks - 1)), JSON.stringify(rows.map((r) => [r.size, r.blocks, r.statusHex])), "UCI-206");
+      ctx.check("CHKIN returns every byte of the file, in 1 + ceil((size - 32) / 256) blocks (32 in the first block, then 256 per block)", judgeBlocks(rows), JSON.stringify(rows), "UCI-206");
+      ctx.check("the first block has no status bytes; every further block ends with one status byte $00", judgeStatus(rows), JSON.stringify(rows.map((r) => [r.size, r.blocks, r.statusHex])), "UCI-206");
     } finally {
       for (const n of SIZES) ftpQuote(host, `DELE ${part}KCR${n}.SEQ`);
       const left = names.filter((nm) => String(ftp(host, [`ftp://${host}${part}`, "--list-only"], { allowFail: true }) ?? "").includes(nm));
