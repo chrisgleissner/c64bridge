@@ -27,21 +27,29 @@ test('every class image assembles; ROML images start with the CBM80 signature, t
 });
 
 test('expected devices per class follow the served table: DEXX takes ACIA at $DE00 only, DFXX takes ACIA at $DF00, REU, UCI and sampler, an ACIA at $DF80 always stays', () => {
-  assert.deepEqual(expectedDevices('dexx', 0xde00), { aciaDE00: false, aciaDF00: false, aciaDF80: false, reu: true, sampler: true, uciDF1C: true, uciDE1C: false });
-  assert.equal(expectedDevices('dexx', 0xdf00).aciaDF00, true);
+  const on = { acia: false, reu: true, sampler: true, uciDF1C: true, uciDE1C: false };
+  assert.deepEqual(expectedDevices('dexx', 0xde00), { ...on, acia: false });
+  assert.equal(expectedDevices('dexx', 0xdf00).acia, true);
   const d = expectedDevices('dfxx', 0xdf00);
-  assert.deepEqual([d.aciaDF00, d.reu, d.uciDF1C, d.sampler], [false, false, false, false]);
-  assert.equal(expectedDevices('dfxx', 0xdf80).aciaDF80, true);
-  assert.equal(expectedDevices('io', 0xdf80).aciaDF80, true);
-  assert.deepEqual(expectedDevices('ef1', 0xdf80), { aciaDE00: false, aciaDF00: false, aciaDF80: true, reu: true, sampler: false, uciDF1C: false, uciDE1C: true });
+  assert.deepEqual([d.acia, d.reu, d.uciDF1C, d.sampler], [false, false, false, false]);
+  assert.equal(expectedDevices('dfxx', 0xde00).acia, true);
+  assert.equal(expectedDevices('dfxx', 0xdf80).acia, true);
+  assert.equal(expectedDevices('io', 0xdf80).acia, true);
+  assert.deepEqual(expectedDevices('ef1', 0xdf80), { acia: true, reu: true, sampler: false, uciDF1C: false, uciDE1C: true });
   assert.equal(expectedDevices('efOther', 0xdf80).reu, false);
-  assert.equal(expectedDevices(null, 0xde00).aciaDE00, true);
+  assert.equal(expectedDevices(null, 0xde00).acia, true);
+  assert.equal(expectedDevices(null, null).acia, false);
   assert.equal(expectedDevices(null, null, { uciSetting: 'Disabled' }).uciDF1C, false);
+  assert.equal(expectedDevices('c128s2', null, { uciSetting: 'Disabled' }).uciDF1C, true);
+  assert.equal(expectedDevices(null, 0xdf00, { reuCfg: false }).reu, false);
 });
 
 test('decodeProbe reads the result bytes', () => {
   const b = Buffer.alloc(0x100);
-  b[0] = 0x1e; b[1] = 0x0e; b[8] = 0x55; b[9] = 0xaa; b[0x21] = 16; b[0x30] = 64; b[0x31] = 64; b[0x32] = 64;
-  const d = decodeProbe(b);
-  assert.deepEqual([d.aciaDE00, d.aciaDF00, d.reu, d.uciDF1C, d.uciDE1C, d.sampler], [true, false, true, true, false, true]);
+  b[0] = 0x10; b[1] = 0x1e; b[2] = 0x0e; b[0x44] = 1; b[0x45] = 2; b[0x46] = 3; b[0x47] = 4; b[0x21] = 16; b[0x30] = 64; b[0x31] = 64; b[0x32] = 64;
+  assert.deepEqual([decodeProbe(b).acia, decodeProbe(b).reu, decodeProbe(b).uciDF1C, decodeProbe(b).uciDE1C, decodeProbe(b).sampler], [true, true, true, false, true]);
+  b[0] = 0xff; // RAM that echoes the $FF written to the status register is not an ACIA
+  assert.equal(decodeProbe(b).acia, false);
+  b[0x46] = 0;
+  assert.equal(decodeProbe(b).reu, false);
 });

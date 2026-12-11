@@ -4,19 +4,33 @@ import { BASIC_STUB } from './device.mjs';
 
 export const OUT = 0x0200, FLAG = 0x02ff;
 
-const ACIA_BASES = [0xde00, 0xdf00, 0xdf80];
 const hex = (n) => n.toString(16);
 
-/** Probe code (no origin, no stub): stores its results at OUT, then the flag $A5 at FLAG. */
-export function probeCode() {
-  const acia = ACIA_BASES.map((b, i) => ` lda #$1e
- sta $${hex(b + 3)}
- lda $${hex(b + 3)}
- sta $${hex(OUT + 2 * i)}
+/**
+ * Probe code (no origin, no stub): stores its results at OUT, then the flag $A5 at FLAG.
+ *   OUT+$00..$02  ACIA at `aciaBase` (when given): status register after writing $FF to it (an ACIA answers a programmed
+ *                 reset, so it does not read $FF; RAM, such as the 256 bytes of an EasyFlash, would), control register
+ *                 after writing $1E, and after writing $0E
+ *   OUT+$08..$09  REU address register $DF02 after writing $55 and $AA
+ *   OUT+$10..$1C  reads of $DF0B-$DF17; OUT+$40..$43 reads of $DF0C-$DF0F after writing $55 to each
+ *   OUT+$44..$47  REU DMA test: bytes 1..4 stashed from $0310 to REU address 0, $0310.. cleared, fetched back
+ *   OUT+$20..$22  number of 16 reads of $DE1D, $DF1D, $DFFD that give $C9 (UCI identification)
+ *   OUT+$30..$32  sampler: of 64 reads, $DF21 and $DF23 that give $10, and $DF20 that give $00
+ * The ACIA test writes only at the mapped base: $DF01 is the command register of an REU, which a write would start.
+ */
+export function probeCode(aciaBase = null) {
+  const acia = aciaBase === null ? '' : ` lda #$ff
+ sta $${hex(aciaBase + 1)}
+ lda $${hex(aciaBase + 1)}
+ sta $${hex(OUT)}
+ lda #$1e
+ sta $${hex(aciaBase + 3)}
+ lda $${hex(aciaBase + 3)}
+ sta $${hex(OUT + 1)}
  lda #$0e
- sta $${hex(b + 3)}
- lda $${hex(b + 3)}
- sta $${hex(OUT + 2 * i + 1)}`).join('\n');
+ sta $${hex(aciaBase + 3)}
+ lda $${hex(aciaBase + 3)}
+ sta $${hex(OUT + 2)}`;
   const count = (addr, value, dst, n, tag) => ` lda #0
  sta $${hex(dst)}
  ldx #${n}
@@ -26,6 +40,20 @@ ${tag}: lda $${hex(addr)}
  inc $${hex(dst)}
 ${tag}n: dex
  bne ${tag}`;
+  const dma = (cmd) => ` lda #$10
+ sta $df02
+ lda #$03
+ sta $df03
+ lda #0
+ sta $df04
+ sta $df05
+ sta $df06
+ sta $df08
+ sta $df0a
+ lda #4
+ sta $df07
+ lda #$${hex(cmd)}
+ sta $df01`;
   return `${acia}
  lda #$55
  sta $df02
@@ -54,6 +82,27 @@ re: lda $df0c,x
  inx
  cpx #4
  bne re
+ lda #1
+ sta $0310
+ lda #2
+ sta $0311
+ lda #3
+ sta $0312
+ lda #4
+ sta $0313
+${dma(0x90)}
+ lda #0
+ sta $0310
+ sta $0311
+ sta $0312
+ sta $0313
+${dma(0x91)}
+ ldx #0
+rd: lda $0310,x
+ sta $${hex(OUT + 0x44)},x
+ inx
+ cpx #4
+ bne rd
 ${count(0xde1d, 0xc9, OUT + 0x20, 16, 'u1')}
 ${count(0xdf1d, 0xc9, OUT + 0x21, 16, 'u2')}
 ${count(0xdffd, 0xc9, OUT + 0x22, 16, 'u3')}
@@ -72,35 +121,35 @@ s3n: dex
 }
 
 /** PRG: BASIC stub, probe, loop. */
-export const probePrg = () => `${BASIC_STUB}
+export const probePrg = (aciaBase = null) => `${BASIC_STUB}
 start: sei
  lda #0
  sta $${hex(FLAG)}
-${probeCode()}
+${probeCode(aciaBase)}
 hold: jmp hold
 `;
 
 /** ROML cartridge body at $8000: CBM80 header, cold start = probe, loop. */
-export const probeRoml = () => `* = $8000
+export const probeRoml = (aciaBase = null) => `* = $8000
  .word cold, cold
  .byte $c3, $c2, $cd, $38, $30
 cold: sei
  cld
  lda #0
  sta $${hex(FLAG)}
-${probeCode()}
+${probeCode(aciaBase)}
 hold: jmp hold
 `;
 
 /** Ultimax ROMH body at $E000 with the vectors at $FFFA (EasyFlash starts in Ultimax mode). */
-export const probeRomh = () => `* = $e000
+export const probeRomh = (aciaBase = null) => `* = $e000
 cold: sei
  cld
  ldx #$ff
  txs
  lda #0
  sta $${hex(FLAG)}
-${probeCode()}
+${probeCode(aciaBase)}
 hold: jmp hold
 * = $fffa
  .word cold, cold, cold
@@ -149,13 +198,13 @@ export const CLASSES = {
 };
 
 /** The image of a class: assembled code via `assemble` (returns { prg }) placed as the class needs. */
-export async function classImage(cls, assemble) {
+export async function classImage(cls, assemble, aciaBase = null) {
   const raw = async (src) => Buffer.from((await assemble(src)).prg).subarray(2);
   if (cls === 'ef1' || cls === 'efOther') {
-    const romh = await padRomh(assemble);
+    const romh = await padRomh(assemble, aciaBase);
     return crtFile({ ...CLASSES[cls], exrom: 1, game: 0, chips: [{ bank: 0, load: 0x8000, data: Buffer.alloc(0x2000, 0xff) }, { bank: 0, load: 0xa000, data: romh }] });
   }
-  const code = pad(await raw(probeRoml()), 0x2000);
+  const code = pad(await raw(probeRoml(aciaBase)), 0x2000);
   const c = CLASSES[cls];
   if (cls === 'dfxx' || cls === 'fc3s1') {
     // 16 KB banks at $8000 (Super Games: 4 banks, Final Cartridge III: 4 banks); each holds the probe in its first 8 KB.
@@ -169,8 +218,8 @@ export async function classImage(cls, assemble) {
 }
 
 /** The ROMH image: code at the start of the 8 KB, vectors at offset $1FFA. */
-async function padRomh(assemble) {
-  const prg = Buffer.from((await assemble(probeRomh())).prg);
+async function padRomh(assemble, aciaBase = null) {
+  const prg = Buffer.from((await assemble(probeRomh(aciaBase))).prg);
   // The assembler writes one block from $E000 to $FFFB; its first two bytes are the load address.
   const out = Buffer.alloc(0x2000, 0xff);
   prg.subarray(2).copy(out, 0, 0, Math.min(prg.length - 2, 0x2000));
@@ -178,26 +227,27 @@ async function padRomh(assemble) {
 }
 
 /**
- * What the probe must show for `aciaBase` (0xDE00, 0xDF00, 0xDF80, or null for Off) under class `cls` (null: a PRG) with
- * REU, sampler and UCI switched on in the configuration. `uciSetting` is the Command Interface setting.
+ * What the probe must show for the ACIA at `aciaBase` (0xDE00, 0xDF00, 0xDF80 or null for Off) under class `cls` (null: a
+ * PRG), with the REU and the sampler switched on in the configuration as `reuCfg` and `samplerCfg` say, and the
+ * Command Interface as `uciSetting` says.
  */
-export function expectedDevices(cls, aciaBase, { uciSetting = 'Enabled' } = {}) {
+export function expectedDevices(cls, aciaBase, { uciSetting = 'Enabled', reuCfg = true, samplerCfg = true } = {}) {
   const c = cls ? CLASSES[cls] : { prohibit: [], uci: null };
   const off = (k) => c.prohibit.includes(k);
-  const acia = { 0xde00: !off('aciaDE'), 0xdf00: !off('aciaDF'), 0xdf80: true };
+  const acia = aciaBase === 0xde00 ? !off('aciaDE') : aciaBase === 0xdf00 ? !off('aciaDF') : aciaBase === 0xdf80;
   return {
-    aciaDE00: aciaBase === 0xde00 && acia[0xde00], aciaDF00: aciaBase === 0xdf00 && acia[0xdf00], aciaDF80: aciaBase === 0xdf80 && acia[0xdf80],
-    reu: !off('reu'), sampler: !off('sampler'),
+    acia: aciaBase === null ? false : acia,
+    reu: reuCfg && !off('reu'), sampler: samplerCfg && !off('sampler'),
     uciDF1C: c.uci === 'uciDF' ? true : c.uci ? false : uciSetting === 'Enabled' && !off('uciDF'), uciDE1C: c.uci === 'uciDE',
   };
 }
 
 /** Decode the probe result bytes (a Buffer of $100 bytes from OUT) into the same device flags. */
 export function decodeProbe(b) {
-  const aciaAt = (i) => b[2 * i] === 0x1e && b[2 * i + 1] === 0x0e;
   return {
-    aciaDE00: aciaAt(0), aciaDF00: aciaAt(1), aciaDF80: aciaAt(2),
-    reu: b[8] === 0x55 && b[9] === 0xaa,
+    acia: b[0] !== 0xff && b[1] === 0x1e && b[2] === 0x0e,
+    reu: b[0x44] === 1 && b[0x45] === 2 && b[0x46] === 3 && b[0x47] === 4,
+    reuAddressRegister: b[8] === 0x55 && b[9] === 0xaa,
     sampler: b[0x30] === 64 && b[0x31] === 64 && b[0x32] === 64,
     uciDE1C: b[0x20] === 16, uciDF1C: b[0x21] === 16, uciDFFC: b[0x22] === 16,
     reuExtReads: [...b.subarray(0x10, 0x1d)], reuExtWriteBack: [...b.subarray(0x40, 0x44)],
