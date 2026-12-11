@@ -31,7 +31,7 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
   Check every open and close status; a failed open is no packet loss. <!-- A:NET-156 -->
   UDP sockets are connected: datagrams from any other address or port are dropped (0 of 100 datagrams from another port of the same host were delivered after the opened peer's datagram arrived; other source addresses not tried). <!-- A:UCI-159 -->
   Local UDP ports are allocated in sequence (62724, 62725, ... in eight opens; a TCP open in between took none; U64, 2026-12-05). By source, that build and 3.15a have no command that returns the local port, so two devices cannot arrange a UDP rendezvous without a third party. <!-- A:NET-020 -->
-- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (37.6 to 41.6 ms, TCP and UDP, C64U and U64, 2026-12-03); master since 2026-12-03 answers at once (2.1 to 3.1 ms, U64 `efaa8c75`). <!-- A:UCI-142b A:UCI-143 -->
+- READ_SOCKET on an empty socket waits 40 ms and returns `02,NO DATA: 11` (37.6 to 42.3 ms, C64U and U64, 2026-12-11); master since 2026-12-03 answers at once (2.5 to 3.1 ms, U64 `efaa8c75`). <!-- A:UCI-142b A:UCI-143 -->
   One command is in flight at a time, so a blocking READ in the frame loop costs 2 to 3 frames. <!-- A:NET-021 -->
   Push the READ and poll the status once per frame, or read only when data is expected. <!-- A:UCI-144 -->
   A READ returns at most 1472 bytes; request at most 512 for older firmware (c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
@@ -42,7 +42,7 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
 - OPEN_TCP to an address that does not answer blocks for about 18 s (c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->
   A TCP open to a LAN peer took a median of 3.2 to 3.4 ms, C64-timed (U64, PAL, 2026-12-05). <!-- A:NET-024 -->
 - Connecting to the device's own address depends on the firmware: c64://ultimate/uci (issue 239).
-- Network commands run on their own firmware task since master commit `19d521876` (2026-11-07; not in 3.15a or C64U 1.2.1). After a C64 reset aborted an OPEN_TCP to a silent host, the next command was not served within the program's wait of 13.7 s (U64) and 14.0 s (C64U); master and the U2+L served it after 2.9 s. REST kept answering. <!-- A:NET-157 -->
+- Network commands run on their own firmware task since master commit `19d521876` (2026-11-07; not in 3.15a or C64U 1.2.1). After a C64 reset aborted an OPEN_TCP to a silent host, the next command was not served within the program's wait of 14.1 s (U64) and 13.8 s (C64U); master and the U2+L served it after 2.9 s. REST kept answering. <!-- A:NET-157 -->
 
 ## Waiting for socket data (one program for old and new firmware)
 
@@ -194,11 +194,11 @@ Scope: U64 unless noted.
   - A program that reads the modem while it sends receives the whole local echo of a command; one that does not read while sending sees only its last few characters (at most 8 of 24), and the command still runs. <!-- A:NET-098 -->
 - For games choose `Loop Delay` 1 and `Set Socket Opt TCP_NODELAY` enabled. <!-- A:NET-099 -->
   Restore the modem items after a test; a session that changed them must diff the configuration afterwards (c64://skills/system-control). <!-- A:NET-100 -->
-- Not verified on hardware: Turbo232 throughput (a call between two Ultimates: see "Recipe: modem link"). <!-- A:NET-101 -->
+- Not verified on hardware: Turbo232 throughput (see "Recipe: modem link"). <!-- A:NET-101 -->
 
 ## Recipe: peer to peer between two Ultimates, no relay
 
-Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11; statistics over a 32 s window): nothing was lost or reordered, but the peer's counter changed in only 14 percent of the frames, by up to 13, and the round trip was 4 to 24 frames (0.08 to 0.48 s); cause not examined. <!-- A:NET-110 -->
+Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next section. U64 and C64U wrote to each other 50 times a second for 60 s (2026-12-11; statistics over a 32 s window): nothing was lost or reordered, but the peer's counter changed in only 14 percent of the frames, by up to 14, and the round trip was 4 to 25 frames (0.08 to 0.50 s); cause not examined. <!-- A:NET-110 -->
 
 1. Fix a mailbox address in both programs, for example `$0340-$037F`: remote frame counter, input, state, and a sequence byte the sender writes last.
 2. At start check `Command Interface` (c64://ultimate/uci, Detection); the peer needs `Ultimate DMA Service` enabled. Open `03 07 <64> "<peer IP>"` once, behind a "connecting" screen.
@@ -227,7 +227,7 @@ Scope: U64 rows of "Paths at a glance"; host-to-C64U port 64 as in the next sect
 
 ## Recipe: modem link between programs
 
-One device listens through the modem emulation, the other dials `ATDT<ip>:3000` or connects with a UCI TCP socket to the same port. SwiftLink programs (terminal, BBS software) work unchanged. Both directions work between the U64 and the C64U (2026-12-11): `ATDT<ip>:3000` gave `RING`, `CONNECT 38400` and a ping and pong; a UCI TCP socket to the modem port got `RING` and delivered its data. <!-- A:NET-140 -->
+One device listens through the modem emulation, the other dials `ATDT<ip>:3000` or connects with a UCI TCP socket to the same port. SwiftLink programs (terminal, BBS) work unchanged. Measured on the U2+L listening with the U64 dialing (2026-12-11): `ATDT<ip>:3000` gave `RING`, `CONNECT 38400`, ping and pong. Repeated calls can leave the listening Ultimate unreachable until a power cycle (C64U 1.2.1, U2+L `bc1e47f8`); the C64U direction is not claimed. <!-- A:NET-140 -->
 
 ## Not verified
 

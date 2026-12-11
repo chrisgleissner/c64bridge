@@ -106,7 +106,7 @@ Reference games name a technique only where a public source states it; the sourc
 - Same machine: split screen (Pitstop II, `c64://gamedev/genres-action` section 7), shared screen, or turns (Summer Games, section 6); ports 1 and 2 (`$DC01`, `$DC00`) and the adapter. <!-- A:GDEV-057 -->
 - Network (modern): lockstep sends inputs only; an input delay of 2 frames is 39.9 ms and of 3 frames 59.85 ms on PAL, against a round trip of 3-11 ms for small packets on a LAN (`c64://ultimate/networking`). <!-- A:GDEV-786 A:NET-121 -->
   Never wait for an empty socket inside the frame loop: push the READ, poll the status once per frame and bound the wait in frames (which firmware blocks: `c64://ultimate/networking`, "Waiting for socket data"). <!-- A:UCI-142b A:UCI-143 A:UCI-144 A:UCI-242 -->
-  A 1-byte frame costs the sender about 1.7 ms (7-byte WRITE_SOCKET, measured U64 build `ea0ec543`). A 50 Hz loop between U64 and C64U lost nothing, but the round trip was 4 to 24 frames. <!-- A:NET-013 A:NET-110 -->
+  A 1-byte frame costs the sender about 1.7 ms (7-byte WRITE_SOCKET, measured U64 build `ea0ec543`). A 50 Hz loop between U64 and C64U lost nothing, but the round trip was 4 to 25 frames. <!-- A:NET-013 A:NET-110 -->
 - Screen: one shared screen in characters, or a split screen with a raster split per half (each half has its own scroll registers and sprites).
 - Sprites: one or two per player; with a split screen each half has its own 8.
 - Collision: as the genre of the game; in lockstep play only on the shared game state.
