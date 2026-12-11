@@ -18,7 +18,7 @@ const results = () => {
   g3.time.slot.resp = "2026/12/10 23:59:59"; g3["time.weekday"].slot.resp = "THU 2026/12/10 23:59:59";
   return { g1, g2, g3 };
 };
-const failed = (r) => evaluate(r).filter(([, ok]) => !ok).length;
+const failed = (r, cfg = "/USB2") => evaluate(r, cfg).filter(([, ok]) => !ok).length;
 
 test("evaluate passes when every command answers as documented and the record parses", { skip: skipOnBun }, () => {
   const r = results();
@@ -33,9 +33,12 @@ test("evaluate fails for each statement that the reply contradicts", { skip: ski
   assert.ok(mutate((r) => { r.g2.read1200.slot.blocks = 2; }) >= 1);
   assert.ok(mutate((r) => { r.g1["close.none"].slot.status = "00,OK"; }) >= 1);
   assert.ok(mutate((r) => { r.g3["home.path"].slot.resp = "/"; }) >= 1);
+  // A directory that changed is fine; with an empty Home Directory it must stay where it was, and the reply must equal GET_PATH.
+  const same = results(); same.g3["path.before"].slot.resp = "/USB2"; assert.equal(failed(same, ""), 0);
+  const moved = results(); moved.g3["path.before"].slot.resp = "/Temp/"; assert.ok(evaluate(moved, "").filter(([, ok]) => !ok).length >= 1);
+  assert.equal(evaluate(moved, "/USB2").filter(([, ok]) => !ok).length, 0);
   assert.ok(mutate((r) => { r.g3.time.slot.resp = "2026/12/10"; }) >= 1);
   assert.ok(mutate((r) => { r.g3["time.weekday"].slot.resp = "FRI 2026/12/10 23:59:59"; }) >= 1);
-  assert.ok(mutate((r) => { r.g3["path.before"].slot.resp = "/USB2"; }) >= 1);
   assert.ok(mutate((r) => { r.g2["copy.nonfolder"].slot.status = "00,OK"; }) >= 1);
   assert.ok(mutate((r) => { r.g1.echo.slot.resp = "x"; }) >= 1);
   assert.ok(mutate((r) => { r.g3["swap.noid"].slot.status = "00,OK"; }) >= 1);

@@ -114,7 +114,8 @@ export function weekdayPrefixOk(text) {
   return Boolean(m) && WEEKDAYS[new Date(Date.UTC(+m[2], +m[3] - 1, +m[4])).getUTCDay()] === m[1];
 }
 
-export function evaluate(r) {
+export function evaluate(r, homeConfig = "") {
+  const homeConfigEmpty = String(homeConfig).trim() === "";
   const c = [];
   const bad = (g, ...labels) => labels.filter((l) => g[l] !== undefined).length;
   const ok = (labels, g) => labels.every((l) => !g[l]);
@@ -132,7 +133,10 @@ export function evaluate(r) {
   c.push(["RENAME moves a file, COPY puts a copy of the same size in a destination folder and fails with a file-system error (NO FILESYSTEM or PATH DOESN'T EXIST) for a destination that is a file, DELETE removes it", ok(["rename", "stat.old", "stat.new", "copy", "stat.copy", "copy.nonfolder", "delete.c", "delete.d", "delete.a", "stat.deleted"], p2) && rec2.size === 1200 && infoRecord(r.g2["stat.copy"].slot.resp).size === 1200, JSON.stringify(p2), "UCI-088"]);
   c.push(["READ_DIR answers one block per entry: attribute byte and long name, the last block carries 00,OK", ok(["mkdir.sub", "open_dir", "read_dir"], p2), d(p2, "read_dir"), ["UCI-092", "UCI-091"]]);
   c.push(["ECHO returns the command bytes", ok(["echo"], p1), d(p1, "echo"), "UCI-102"]);
-  c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH changes from another directory to the home path, which GET_PATH then returns", ok(["ui_path", "cd.away", "path.before", "home", "home.path"], p3) && r.g3.home.slot.resp === r.g3["home.path"].slot.resp && r.g3["path.before"].slot.resp.replace(/\/$/, "") !== r.g3["home.path"].slot.resp.replace(/\/$/, ""), JSON.stringify([p3.ui_path, p3.home, r.g3.home.slot.resp, r.g3["home.path"].slot.resp]), "UCI-094"]);
+  const homeSame = r.g3.home.slot.resp === r.g3["home.path"].slot.resp;
+  const unchanged = r.g3["path.before"].slot.resp.replace(/\/$/, "") === r.g3["home.path"].slot.resp.replace(/\/$/, "");
+  // With an empty Home Directory the directory stays where it was (observed); a set home path is not testable by a C64 program.
+  c.push(["COPY_UI_PATH answers 99; COPY_HOME_PATH answers the path that GET_PATH then returns (with an empty Home Directory the directory is unchanged)", ok(["ui_path", "cd.away", "path.before", "home", "home.path"], p3) && homeSame && (!homeConfigEmpty || unchanged), JSON.stringify([p3.ui_path, p3.home, r.g3["path.before"].slot.resp, r.g3.home.slot.resp, r.g3["home.path"].slot.resp, { homeConfig }]), "UCI-094"]);
   c.push(["GET_TIME answers 19 bytes yyyy/mm/dd hh:mm:ss, with format 1 23 bytes with a weekday prefix", ok(["time", "time.weekday", "time.bad"], p3) && /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(r.g3.time.slot.resp) && weekdayPrefixOk(r.g3["time.weekday"].slot.resp), JSON.stringify([r.g3.time.slot.resp, r.g3["time.weekday"].slot.resp]), "UCI-099"]);
   c.push(["SET_TIME with a message of the wrong length answers status 21 and the length as two digits", ok(["settime.short"], p3), d(p3, "settime.short"), "UCI-100"]);
   c.push(["DOS status codes: 01 empty directory, 82 file not found, 83 no such directory, 84 no file to close, 85 no file open, 89 not a disk image, 90 drive not present, 99 not implemented", ok(["open_dir.empty", "stat.missing", "cd.missing", "close.none", "read.nofile", "seek.nofile", "info.nofile"], p1) && ok(["mount.text", "mount.noid", "ui_path"], p3), JSON.stringify([p1, p3]), "UCI-074"]);
@@ -168,6 +172,8 @@ export default {
     }
     ctx.observe("problems", { g1: problems(r.g1), g2: problems(r.g2), g3: problems(r.g3) });
     ctx.observe("records", { stat: infoRecord(r.g1.stat.slot.resp), home: r.g3.home.slot.resp, time: r.g3.time.slot.resp, weekday: r.g3["time.weekday"].slot.resp });
-    for (const [k, ok, detail, ids] of evaluate(r)) ctx.check(k, ok, detail, ids);
+    const homeConfig = await ctx.configGet("User Interface Settings", "Home Directory").catch(() => "");
+    ctx.observe("homeDirectoryConfig", homeConfig);
+    for (const [k, ok, detail, ids] of evaluate(r, homeConfig)) ctx.check(k, ok, detail, ids);
   },
 };

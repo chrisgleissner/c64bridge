@@ -141,7 +141,7 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 | 13 | OPEN_DIR | - | `01` if empty; snapshots the directory | <!-- A:UCI-091 -->
 | 14 | READ_DIR | - | one block per entry: `<attrib> <long name>`; last carries `00,OK` | <!-- A:UCI-092 -->
 | 16 | CREATE_DIR | `<dir>` | status | <!-- A:UCI-093 -->
-| 15 / 17 | COPY_UI_PATH / COPY_HOME_PATH | | 15 answers `99`; 17 copies the home path | <!-- A:UCI-094 -->
+| 15 / 17 | COPY_UI_PATH / COPY_HOME_PATH | | 15 answers `99`; 17 changes to the home path and answers the path (the directory stayed unchanged on U64 3.15a with Home Directory empty) | <!-- A:UCI-094 -->
 | 21 | LOAD_REU | `<addr:32> <len:32>` (little-endian) | file to REU from open file, no C64 involvement; text `$xxxxxx BYTES LOADED TO REU $xxxxxx` (space-padded hex, 35 bytes) | <!-- A:UCI-095 -->
 | 22 | SAVE_REU | `<addr:32> <len:32>` (little-endian) | REU to open file; text `$xxxxxx BYTES SAVED FROM REU $xxxxxx` (36 bytes) | <!-- A:UCI-096 -->
 | 23 | MOUNT_DISK | `<id> <image>` | id = IEC address of a powered drive, 0 = last mounted drive (drive A if none); no match: `90` | <!-- A:UCI-097 -->
