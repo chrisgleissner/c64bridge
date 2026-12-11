@@ -7,7 +7,7 @@ test("modeFailures accepts the table values and rejects a wrong line count or cy
   for (const m of MODES) assert.deepEqual(modeFailures(m, { cyclesPerFrame: m.cyclesPerLine * m.lines, highestRasterLine: m.lines - 1 }), []);
   const ntsc = MODES[0];
   assert.equal(modeFailures(ntsc, { cyclesPerFrame: 19656, highestRasterLine: 311 }).length, 2);
-  assert.equal(modeFailures(ntsc, { cyclesPerFrame: 17095.18, highestRasterLine: 262 }).length, 0);
+  assert.equal(modeFailures(ntsc, { cyclesPerFrame: 17095.3, highestRasterLine: 262 }).length, 0);
   assert.equal(modeFailures(ntsc, { cyclesPerFrame: 17095.86, highestRasterLine: 262 }).length, 1, "one bad line on a sync point");
 });
 

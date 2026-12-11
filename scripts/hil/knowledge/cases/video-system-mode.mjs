@@ -37,11 +37,12 @@ export const MODES = [
 ];
 
 /**
- * Tolerance of the mean cycles per frame: each of the two sync points of the frame program is found by a poll loop of 9 cycles (LDA abs 4,
- * CMP imm 2, BNE 3), so it is late by 0 to 8 cycles; the difference of the two is within 8 cycles, over 50 frames 8 / 50 = 0.16, and the
- * timer reads add one cycle each (0.02): 0.2.
+ * Tolerance of the mean cycles per frame. Each of the two sync points of the frame program is found by the polling loop `sync`
+ * (`lda $d011` 4, `bpl` 3, `lda $d012` 4, `cmp` 2, `bne` 3 = 16 cycles per pass), so each is detected 0 to 15 cycles after the line starts and
+ * the difference of the two is within 15 cycles; each timer read adds at most 1 cycle. Over 50 frames: (15 + 1 + 1) / 50 = 0.34, so 0.35.
+ * (Observed on the C64U with the screen off: 0.22 above the table value. A line or cycle-per-line error is at least 63 cycles per frame.)
  */
-export const TOLERANCE = 0.2;
+export const TOLERANCE = 0.35;
 
 /** Failures of one mode: the highest raster line and the cycles per frame (the mean over 50 frames) against the table. */
 export function modeFailures(m, { cyclesPerFrame, highestRasterLine }) {
