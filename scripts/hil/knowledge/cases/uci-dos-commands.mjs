@@ -127,7 +127,7 @@ export function evaluate(r) {
   c.push(["OPEN_FILE, WRITE_DATA and CLOSE_FILE answer 00,OK", ok(["create", "write4", "close", "open.read", "close2"], p1) && ok(["create", "w1", "w2", "w3", "close"], p2), JSON.stringify([p1.create, p1.write4, p2.w1]), ["UCI-082", "UCI-084"]]);
   c.push(["FILE_STAT answers an info record (size, FAT date and time, extension, attribute, name) and 82 for a missing file", ok(["stat", "stat.missing"], p1) && rec.size === 4 && rec.ext === "BIN" && rec.name === "a.bin" && (rec.attrib & 0x20) !== 0, JSON.stringify({ rec, p: p1.stat }), ["UCI-087", "UCI-123"]]);
   c.push(["FILE_INFO of the open file answers the same record; the reply is 12 bytes plus the name", ok(["info"], p1) && recInfo.size === 4 && recInfo.name === "a.bin" && r.g1.info.slot.respCount === 12 + 5, JSON.stringify(recInfo), ["UCI-086", "UCI-123"]]);
-  c.push(["FILE_SEEK to 2 then READ_DATA of 100 returns the last two bytes without status bytes", ok(["seek2", "read100"], p1), JSON.stringify([p1.seek2, p1.read100]), ["UCI-083", "UCI-085"]]);
+  c.push(["FILE_SEEK to 2 then READ_DATA of 100 returns the last two bytes without status bytes", ok(["seek2", "read100"], p1), JSON.stringify([p1.seek2, p1.read100]), ["UCI-083", "UCI-085", "UCI-068"]]);
   c.push(["READ_DATA of 1200 bytes arrives in 512-byte blocks (three blocks), of 1024 bytes in two, without status bytes", ok(["read1200", "read1024b"], p2) && r.g2.read1200.slot.blocks === 3 && r.g2.read1024b.slot.blocks === 2, JSON.stringify({ blocks: [r.g2.read1200.slot.blocks, r.g2.read1024b.slot.blocks], p: [p2.read1200, p2.read1024b] }), "UCI-083"]);
   c.push(["RENAME moves a file, COPY puts a copy of the same size in a destination folder and answers PATH DOESN'T EXIST for a destination that is a file, DELETE removes it", ok(["rename", "stat.old", "stat.new", "copy", "stat.copy", "copy.nonfolder", "delete.c", "delete.d", "delete.a", "stat.deleted"], p2) && rec2.size === 1200 && infoRecord(r.g2["stat.copy"].slot.resp).size === 1200, JSON.stringify(p2), "UCI-088"]);
   c.push(["READ_DIR answers one block per entry: attribute byte and long name, the last block carries 00,OK", ok(["mkdir.sub", "open_dir", "read_dir"], p2), d(p2, "read_dir"), ["UCI-092", "UCI-091"]]);
@@ -142,7 +142,7 @@ export function evaluate(r) {
 }
 
 export default {
-  assertions: ["A:UCI-074", "A:UCI-083", "A:UCI-084", "A:UCI-085", "A:UCI-086", "A:UCI-087", "A:UCI-088", "A:UCI-090", "A:UCI-091", "A:UCI-092", "A:UCI-093", "A:UCI-094", "A:UCI-097", "A:UCI-098", "A:UCI-099", "A:UCI-100", "A:UCI-101", "A:UCI-102", "A:UCI-082", "A:UCI-123"],
+  assertions: ["A:UCI-068", "A:UCI-074", "A:UCI-083", "A:UCI-084", "A:UCI-085", "A:UCI-086", "A:UCI-087", "A:UCI-088", "A:UCI-090", "A:UCI-091", "A:UCI-092", "A:UCI-093", "A:UCI-094", "A:UCI-097", "A:UCI-098", "A:UCI-099", "A:UCI-100", "A:UCI-101", "A:UCI-102", "A:UCI-082", "A:UCI-123"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI DOS commands in /Temp: directories, files, READ_DATA blocks, seek, info records, rename, copy, delete, home path, time, mount errors and status codes",
   timeoutMs: 240000,

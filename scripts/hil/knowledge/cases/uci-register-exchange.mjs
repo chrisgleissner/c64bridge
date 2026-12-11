@@ -164,7 +164,7 @@ export function evaluateIrq(m) {
   const c = [];
   const modes = [0, 1, 2].map((i) => ({ first: m[8 * i], second: m[8 * i + 1], entries: m[8 * i + 2], after: m[8 * i + 3], stateBefore: m[8 * i + 4] }));
   const named = ["a read of $DF1E", "a read of $DF1F", "DATA_ACC ($02)"];
-  c.push(["PUSH_CMD with $20 ($21): $DF1D reads $49 in data-last state and stays $49 until the IRQ is acknowledged", modes.every((x) => x.first === 0x49 && x.second === 0x49 && (x.stateBefore & 0x30) === 0x20), JSON.stringify(modes.map((x) => [hex(x.first), hex(x.second), hex(x.stateBefore)])), ["UCI-026", "UCI-030"]]);
+  c.push(["PUSH_CMD with $20 ($21): $DF1D reads $49 in data-last state and stays $49 until the IRQ is acknowledged", modes.every((x) => x.first === 0x49 && x.second === 0x49 && (x.stateBefore & 0x30) === 0x20), JSON.stringify(modes.map((x) => [hex(x.first), hex(x.second), hex(x.stateBefore)])), ["UCI-026", "UCI-030", "UCI-009"]]);
   c.push(["the IRQ handler is entered once (IRQ, not NMI) and the NMI handler is not entered", modes.every((x) => x.entries === 1) && m[0xf0] === 0, `handler entries ${modes.map((x) => x.entries)}, NMI ${m[0xf0]}`, "UCI-028"]);
   c.push([`${named.join(", ")} each clear the IRQ ($DF1D reads $C9 again)`, modes.every((x) => x.after === 0xc9), JSON.stringify(modes.map((x) => hex(x.after))), "UCI-029"]);
   c.push(["without $20 in the PUSH_CMD write there is no IRQ: $20 after the push, or before it, leaves $DF1D at $C9", m[0xe0] === 0xc9 && m[0xe1] === 0xc9 && m[0xe2] === 0xc9, JSON.stringify([m[0xe0], m[0xe1], m[0xe2]].map((x) => hex(x))), "UCI-027"]);
@@ -488,7 +488,7 @@ export function evaluateSlow(m) {
 }
 
 export default {
-  assertions: ["A:UCI-018", "A:UCI-020", "A:UCI-021", "A:UCI-022", "A:UCI-023", "A:UCI-024", "A:UCI-025", "A:UCI-026", "A:UCI-027", "A:UCI-028", "A:UCI-029", "A:UCI-030", "A:UCI-031", "A:UCI-033", "A:UCI-036", "A:UCI-037", "A:UCI-038", "A:UCI-039", "A:UCI-040", "A:UCI-041", "A:UCI-044", "A:UCI-049", "A:UCI-050", "A:UCI-053", "A:UCI-055", "A:UCI-056"],
+  assertions: ["A:UCI-009", "A:UCI-018", "A:UCI-020", "A:UCI-021", "A:UCI-022", "A:UCI-023", "A:UCI-024", "A:UCI-025", "A:UCI-026", "A:UCI-027", "A:UCI-028", "A:UCI-029", "A:UCI-030", "A:UCI-031", "A:UCI-033", "A:UCI-036", "A:UCI-037", "A:UCI-038", "A:UCI-039", "A:UCI-040", "A:UCI-041", "A:UCI-044", "A:UCI-049", "A:UCI-050", "A:UCI-053", "A:UCI-055", "A:UCI-056"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI registers and exchange: status and data registers, PUSH_CMD, DATA_ACC, ABORT, CLR_ERR, completion IRQ, DMA and TRIGGER, no-reply flag, target mask, block sizes, string termination, ASCII names, slow commands",
   timeoutMs: 300000,

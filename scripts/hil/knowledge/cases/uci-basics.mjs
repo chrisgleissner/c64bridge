@@ -6,17 +6,17 @@ import { BASIC_STUB } from "../device.mjs";
 import { ascii, parseSlot, uciProgram } from "../uci-asm.mjs";
 
 const COMMANDS = [
-  ["dos1.identify", [0x01, 0x01], { resp: "ULTIMATE-II DOS V1.2", ids: ["UCI-080"] }],
-  ["dos2.identify", [0x02, 0x01], { resp: "ULTIMATE-II DOS V1.2", ids: ["UCI-080"] }],
-  ["net.identify", [0x03, 0x01], { resp: "ULTIMATE-II NETWORK INTERFACE V1.0", ids: ["UCI-131"] }],
-  ["control.identify", [0x04, 0x01], { resp: "CONTROL TARGET V1.1", ids: ["UCI-164"] }],
-  ["softiec.identify", [0x05, 0x01], { resp: "SOFTWARE IEC TARGET V1.0", ids: ["UCI-200"] }],
-  ["http.identify", [0x06, 0x01], { resp: "ULTIMATE HTTP TARGET V1.0", ids: ["UCI-218"] }],
-  ["target7.identify", [0x07, 0x01], { resp: "NO TARGET", ids: ["UCI-046"] }],
+  ["dos1.identify", [0x01, 0x01], { resp: "ULTIMATE-II DOS V1.2", status: "00,OK", ids: ["UCI-080", "UCI-005", "UCI-006", "UCI-045", "UCI-064", "UCI-068"] }],
+  ["dos2.identify", [0x02, 0x01], { resp: "ULTIMATE-II DOS V1.2", status: "00,OK", ids: ["UCI-080", "UCI-006", "UCI-045", "UCI-064"] }],
+  ["net.identify", [0x03, 0x01], { resp: "ULTIMATE-II NETWORK INTERFACE V1.0", status: "00,OK", ids: ["UCI-131", "UCI-006", "UCI-045", "UCI-064", "UCI-068"] }],
+  ["control.identify", [0x04, 0x01], { resp: "CONTROL TARGET V1.1", status: "00,OK", ids: ["UCI-164", "UCI-006", "UCI-045", "UCI-064", "UCI-068"] }],
+  ["softiec.identify", [0x05, 0x01], { resp: "SOFTWARE IEC TARGET V1.0", ids: ["UCI-200", "UCI-006", "UCI-045", "UCI-064"] }],
+  ["http.identify", [0x06, 0x01], { resp: "ULTIMATE HTTP TARGET V1.0", status: "000 OK", ids: ["UCI-218", "UCI-006", "UCI-045", "UCI-064", "UCI-069"] }],
+  ["target7.identify", [0x07, 0x01], { resp: "NO TARGET", ids: ["UCI-046", "UCI-064"] }],
   ["target7.cmd02", [0x07, 0x02], { status: "21,UNKNOWN COMMAND", ids: ["UCI-046"] }],
-  ["dos.unknown", [0x01, 0x7e], { status: "21,UNKNOWN COMMAND", ids: ["UCI-073"] }],
-  ["net.unknown", [0x03, 0x7e], { status: "21,UNKNOWN COMMAND", ids: ["UCI-073"] }],
-  ["control.unknown", [0x04, 0x7e], { status: "21,UNKNOWN COMMAND", ids: ["UCI-073"] }],
+  ["dos.unknown", [0x01, 0x7e], { status: "21,UNKNOWN COMMAND", ids: ["UCI-073", "UCI-007"] }],
+  ["net.unknown", [0x03, 0x7e], { status: "21,UNKNOWN COMMAND", ids: ["UCI-073", "UCI-007"] }],
+  ["control.unknown", [0x04, 0x7e], { status: "21,UNKNOWN COMMAND", ids: ["UCI-073", "UCI-007"] }],
   ["softiec.unknown", [0x05, 0x7f], { statusHex: "04", ids: ["UCI-073"] }],
   ["http.unknown", [0x06, 0x7f], { status: "400 BAD COMMAND", ids: ["UCI-073"] }],
   ["net.set_interface", [0x03, 0x03, 0x00], { status: "21,UNKNOWN COMMAND", ids: ["UCI-133"] }],
@@ -131,7 +131,7 @@ ${ABORT_WAIT}`;
 
 export default {
   // UCI-033 (CMD_BUSY, DATA_ACC, ABORT_P) and UCI-036 (STAT_AV, DATA_AV) are recorded in the status bytes but not checked.
-  assertions: ["A:UCI-019", "A:UCI-017", "A:UCI-034", "A:UCI-035", "A:UCI-042", "A:UCI-046", "A:UCI-047", "A:UCI-054", "A:UCI-054b", "A:UCI-054d", "A:UCI-062", "A:UCI-073", "A:UCI-080", "A:UCI-131", "A:UCI-133", "A:UCI-164", "A:UCI-172", "A:UCI-200", "A:UCI-218"],
+  assertions: ["A:UCI-005", "A:UCI-006", "A:UCI-007", "A:UCI-009", "A:UCI-045", "A:UCI-064", "A:UCI-068", "A:UCI-069", "A:UCI-019", "A:UCI-017", "A:UCI-034", "A:UCI-035", "A:UCI-042", "A:UCI-046", "A:UCI-047", "A:UCI-054", "A:UCI-054b", "A:UCI-054d", "A:UCI-062", "A:UCI-073", "A:UCI-080", "A:UCI-131", "A:UCI-133", "A:UCI-164", "A:UCI-172", "A:UCI-200", "A:UCI-218"],
   // On u2 the U2 cartridge answers in the C64U's cartridge port; UCI-054b names the C64U and the U64 only.
   targets: ["u64", "c64u", "u2"],
   description: "UCI registers and replies with Command Interface enabled: $DF1D, $DF1B, status bits, IDENTIFY of targets 1-7, unknown commands, ERROR bit, zero-length command, 900-byte ECHO",
@@ -158,7 +158,7 @@ export default {
     // firmware (master: bus ID or 31, UCI-239; 3.15a: bus ID, UCI-240), so the read is recorded and not checked.
     const iecEnabled = iec === "Enabled";
     ctx.expect("registers", { df1dStart: "$C9", df1b: iecEnabled ? Number(busId) : "not checked", afterStartupRecovery: "$00", afterSecondPush: "bit 3 set", afterClrErr: "bit 3 clear" });
-    ctx.check("$DF1D", sp[0] === 0xc9 && sp[7] === 0xc9, `${special.df1dStart} / ${special.df1dEnd}`, ["UCI-019", "UCI-062"]);
+    ctx.check("$DF1D", sp[0] === 0xc9 && sp[7] === 0xc9, `${special.df1dStart} / ${special.df1dEnd}`, ["UCI-019", "UCI-062", "UCI-009"]);
     if (iecEnabled) ctx.check("$DF1B", sp[1] === Number(busId), `read ${sp[1]}, IEC Drive ${iec}, bus ID ${busId}`, "UCI-017");
     else ctx.notApplicable(["UCI-017"], `IEC Drive ${iec}: UCI-017 states the value for Enabled only; $DF1B read ${sp[1]} is recorded`);
     // UCI-054 recovery ($02 until STATE < data-last, $04, $08): STATE idle and ERROR clear; ABORT_P (bit 2) is recorded.

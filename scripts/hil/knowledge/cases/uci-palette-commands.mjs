@@ -32,7 +32,7 @@ export function evaluate(r, base, probes = true) {
   const st = (k) => r[k].status;
   const get = (k) => bytes(r[k]);
   const lenOk = (k) => !probes || st(k).startsWith("81,");
-  c.push(["GET_PALETTE answers 48 bytes (16 x R,G,B) for a message of length 2 and 81 for another length", get("get").length === 48 && st("get") === "00,OK" && lenOk("get.long"), `${st("get")} ${get("get").length} / ${probes ? st("get.long") : "not sent"}`, "UCI-178"]);
+  c.push(["GET_PALETTE answers 48 bytes (16 x R,G,B) for a message of length 2 and 81 for another length", get("get").length === 48 && st("get") === "00,OK" && lenOk("get.long"), `${st("get")} ${get("get").length} / ${probes ? st("get.long") : "not sent"}`, ["UCI-178", "UCI-003"]]);
   c.push(["SET_PALETTE needs a message of length 50: 47 and 49 colour bytes answer 81, 48 bytes are applied", lenOk("set.short") && lenOk("set.long") && st("set.ok") === "00,OK" && get("get.after_set").equals(Buffer.from(base)), `${probes ? st("set.short") : "not sent"} / ${st("set.ok")}`, "UCI-179"]);
   const afterColor = get("get.after_color"), afterSet = get("get.after_set");
   const only2 = afterColor.every((v, i) => v === (i >= 6 && i < 9 ? 0xff : afterSet[i]));
@@ -46,7 +46,7 @@ export function evaluate(r, base, probes = true) {
 export const U2_COMMANDS = [["get", [4, 0x51]], ["set", [4, 0x52, ...new Array(48).fill(0)]], ["color", [4, 0x53, 2, 1, 2, 3]], ["reset", [4, 0x54]]];
 
 export default {
-  assertions: ["A:UCI-178", "A:UCI-179", "A:UCI-180", "A:UCI-181", "A:UCI-183", "A:UCI-184", "A:UCI-188", "A:UPIC-016"],
+  assertions: ["A:UCI-003", "A:UCI-178", "A:UCI-179", "A:UCI-180", "A:UCI-181", "A:UCI-183", "A:UCI-184", "A:UCI-188", "A:UPIC-016"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI palette commands: message lengths, one byte per channel, one colour, reset to default_colors, no change in configuration, no effect with Command Interface Disabled; U2 answers 21",
   timeoutMs: 240000,
@@ -57,7 +57,7 @@ export default {
       const bad = Object.fromEntries(U2_COMMANDS.map(([l]) => [l, mismatch(r[l], { status: "21,UNKNOWN COMMAND" })]).filter(([, b]) => b.length));
       ctx.observe("u2", Object.fromEntries(Object.entries(r).map(([k, s]) => [k, s.status])));
       ctx.check("the palette commands $51-$54 answer 21,UNKNOWN COMMAND on the U2 family", Object.keys(bad).length === 0, JSON.stringify(bad), "UCI-183");
-      ctx.notApplicable(["UCI-178", "UCI-179", "UCI-180", "UCI-181", "UCI-184", "UCI-188", "UPIC-016"], "U64 family only");
+      ctx.notApplicable(["UCI-003", "UCI-178", "UCI-179", "UCI-180", "UCI-181", "UCI-184", "UCI-188", "UPIC-016"], "U64 family only");
       return;
     }
     ctx.notApplicable(["UCI-183"], "the U2 family answer is measured on the U2");

@@ -91,7 +91,7 @@ export function evaluateDrives(info, rest) {
 }
 
 export default {
-  assertions: ["A:UCI-165", "A:UCI-166", "A:UCI-043", "A:UCI-167", "A:UCI-171", "A:UCI-174", "A:UCI-175", "A:UCI-176", "A:UCI-182"],
+  assertions: ["A:UCI-003", "A:UCI-068", "A:UCI-165", "A:UCI-166", "A:UCI-043", "A:UCI-167", "A:UCI-171", "A:UCI-174", "A:UCI-175", "A:UCI-176", "A:UCI-182"],
   targets: ["u64", "c64u", "u2"],
   description: "UCI Control target: FREEZE opens the menu, REBOOT restarts the C64, FINISH_CAPTURE, GET_DRVINFO against REST, drive power commands, GET_RAMDISKINFO, DECODE_TRACK parameter check, every other command code answers 21",
   timeoutMs: 240000,
@@ -139,13 +139,13 @@ rl: inc $c8f0
     await ctx.sleep(4000);
     const r1 = await ctx.readmem(0xc8f0, 2), vec = await ctx.readmem(0x0314, 2); await ctx.sleep(500); const r2 = await ctx.readmem(0xc8f0, 2);
     ctx.observe("reboot", { counter: [[...r1], [...r2]], irqVector: [...vec].map((x) => hex(x)) });
-    ctx.check("REBOOT restarts the C64: the program's loop stops and the KERNAL has restored the IRQ vector to $EA31", r1.equals(r2) && vec[0] === 0x31 && vec[1] === 0xea, `counter ${[...r1]} / ${[...r2]}, vector ${[...vec]}`, ["UCI-166", "UCI-043"]);
+    ctx.check("REBOOT restarts the C64: the program's loop stops and the KERNAL has restored the IRQ vector to $EA31", r1.equals(r2) && vec[0] === 0x31 && vec[1] === 0xea, `counter ${[...r1]} / ${[...r2]}, vector ${[...vec]}`, ["UCI-166", "UCI-043", "UCI-003"]);
     // Table group.
     // DECODE_TRACK with a wrong message length is a malformed message: not sent to the C64U 1.2.1 (closed build).
     const group = GROUP.filter(([l]) => ctx.target !== "c64u" || l !== "decode_track.short");
     const slots = await runGroup(ctx, group.map(([label, bytes]) => ({ label, bytes })));
     const bad = Object.fromEntries(group.map(([l, , e]) => [l, mismatch(slots[l], e)]).filter(([, m]) => m.length));
-    ctx.check("FINISH_CAPTURE answers 00,OK", !bad.finish_capture, JSON.stringify(bad.finish_capture), "UCI-167");
+    ctx.check("FINISH_CAPTURE answers 00,OK", !bad.finish_capture, JSON.stringify(bad.finish_capture), ["UCI-167", "UCI-068"]);
     if (ctx.target === "c64u") ctx.notApplicable(["UCI-171"], "the wrong-length probe is not sent to the C64U 1.2.1 (closed build)");
     else ctx.check("DECODE_TRACK is a Control command: a message of the wrong length answers 81,INVALID PARAMS", !bad["decode_track.short"], JSON.stringify(bad["decode_track.short"]), "UCI-171");
     ctx.check("GET_RAMDISKINFO answers 8 bytes", !bad.ramdisk, JSON.stringify(bad.ramdisk), "UCI-176");
