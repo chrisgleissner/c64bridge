@@ -48,12 +48,12 @@ export async function answersWithin(request, ms = 5000) {
 export default {
   assertions: ["A:NET-140", "A:NET-101"],
   // The C64U is not a target: as listener it stopped answering twice (2026-12-11 18:44 and 21:34 UTC, during the hang-up) and
-  // needed a power cycle each time. The partner is the U2+L (u2) and the U64: u64 listens and u2 dials, or the reverse.
-  targets: ["u64", "u2"],
-  description: "ACIA modem call between the U64 and the U2+L: the device of the run listens, the other dials with ATDT or a UCI TCP socket",
+  // needed a power cycle each time. The U2+L listens and the U64 dials (the U2+L as a peer of another target gets HTTP 500 on run_prg: the runner does not prepare the C64U slot for it).
+  targets: ["u2"],
+  description: "ACIA modem call between the U64 and the U2+L: the U2+L listens, the U64 dials with ATDT or a UCI TCP socket",
   timeoutMs: 300000,
   async run(ctx) {
-    const other = ctx.target === "u64" ? "u2" : "u64";
+    const other = "u64"; // the U2+L listens (the U2+L is only usable as the target: the runner prepares the C64U slot for it)
     const peer = await ultimateBackend(other);
     const peerChanged = [];
     const peerSet = async (cat, item, value) => { peerChanged.push({ cat, item, value: await peer.configGet(cat, item) }); await peer.configPut(cat, item, value); };
