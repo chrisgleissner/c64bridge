@@ -31,13 +31,35 @@ export function ledItemProblems(items) {
   return p;
 }
 
+/** The U64 family has one category: problems with its modes and patterns (ULT-120). `items` maps item -> { values }. */
+export function u64StripProblems(items) {
+  const p = [];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (!items["LedStrip Mode"]) return ["no LedStrip Mode item"];
+  if (!same(items["LedStrip Mode"].values, ["Off", "Fixed Color", "SID Music", "Rainbow", "Programmatic"])) p.push(`modes ${items["LedStrip Mode"].values}`);
+  if (!same(items["LedStrip Pattern"]?.values, ["SingleColor", "Left to Right", "Right to Left"])) p.push(`patterns ${items["LedStrip Pattern"]?.values}`);
+  return p;
+}
+
 export default {
-  assertions: ["A:ULT-119"],
-  targets: ["c64u"],
+  assertions: ["A:ULT-119", "A:ULT-120"],
+  targets: ["c64u", "u64"],
   description: "LED Strip Settings and Keyboard Lighting items, modes, patterns, intensity range and fixed colours (read only)",
   noReset: true,
   timeoutMs: 60000,
   async run(ctx) {
+    if (ctx.target === "u64") {
+      const items = {};
+      const categories = (await ctx.rest("GET", "/v1/configs")).json.categories;
+      const ledCategories = categories.filter((c) => /led|light/i.test(c));
+      const cat = await ctx.rest("GET", `/v1/configs/${encodeURIComponent("LED Strip Settings")}`);
+      for (const item of ["LedStrip Mode", "LedStrip Pattern"]) { const r = await readItem(ctx, "LED Strip Settings", item); items[item] = { values: r.values }; }
+      ctx.observe("ledItemsU64", { ledCategories, items, itemNames: Object.keys(cat.json?.["LED Strip Settings"] ?? {}) });
+      ctx.expect("ledItemsU64", "ULT-120: one LED category, modes Off, Fixed Color, SID Music, Rainbow, Programmatic; patterns SingleColor, Left to Right, Right to Left");
+      const problems = u64StripProblems(items);
+      ctx.check("the U64 has one LED category with the modes and patterns of the document", ledCategories.length === 1 && ledCategories[0] === "LED Strip Settings" && problems.length === 0, `${ledCategories.join(",")} ${problems.join("; ")}`, "ULT-120");
+      return;
+    }
     const items = {};
     for (const [group, category] of Object.entries(CATEGORIES)) {
       items[group] = {};

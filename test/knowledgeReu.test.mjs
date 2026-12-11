@@ -255,3 +255,12 @@ test("ram-reset: survivors counts the bytes that still hold the pattern of each 
   assert.notDeepEqual(pattern(0x4000), pattern(0x9000));
   assert.deepEqual(ramCase.assertions, ["A:GDEV-556"]);
 });
+
+import { u64StripProblems } from "../scripts/hil/knowledge/cases/led-config.mjs";
+test("led-config: the U64 mode and pattern lists of the document pass, a sixth mode or a fourth pattern fails", opts, () => {
+  const good = { "LedStrip Mode": { values: ["Off", "Fixed Color", "SID Music", "Rainbow", "Programmatic"] }, "LedStrip Pattern": { values: ["SingleColor", "Left to Right", "Right to Left"] } };
+  assert.deepEqual(u64StripProblems(good), []);
+  assert.equal(u64StripProblems({ ...good, "LedStrip Mode": { values: [...good["LedStrip Mode"].values, "Default"] } }).length, 1);
+  assert.equal(u64StripProblems({ ...good, "LedStrip Pattern": { values: [...good["LedStrip Pattern"].values, "Outward"] } }).length, 1);
+  assert.equal(u64StripProblems({}).length, 1);
+});
