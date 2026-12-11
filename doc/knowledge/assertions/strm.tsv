@@ -21,7 +21,7 @@ STRM-019	design	bridge	see:test/gd2UltimateConverters.test.mjs	2026-12-03
 STRM-020	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-021	design	u64,u64e2,c64u		2026-12-03	design rule of this document
 STRM-022	design	u64,u64e2,c64u		2026-12-03	design rule of this document
-STRM-023	source	u64@master	src:1541U:software/filemanager/dos.cc:259-294 ; src:1541U:software/components/sliced_transfer.h:27-61 ; git:1541U:4ba445001 ; src:1541U-3.15a:software/filemanager/dos.cc:254-285	2026-12-03	
+STRM-023	source	u64@master	src:1541U:software/filemanager/dos.cc:259-294 ; src:1541U:software/components/sliced_transfer.h:27-61 ; git:1541U:4ba445001 ; src:1541U-3.15a:software/filemanager/dos.cc:254-285	2026-12-03	internal: master slices a LOAD_REU into 64 KB pieces inside the firmware; master is not on the bench
 STRM-024	calc	u64,u64e2,c64u	calc:STRM-023	2026-12-03	formula: slices are 64 KB = $10000 bytes (STRM-023), so slice k of a ring of whole banks starts at k x $10000, which is 64 KB aligned; the ring length is a whole multiple of the slice length, so no refill has a partial tail
 STRM-025	unverified	u64,u64e2,c64u		2026-12-03	ring recipe not run on hardware
 STRM-026	source	u64,u64e2,c64u,u2	src:1541U:software/filemanager/dos.cc:259-271	2026-12-03	c64u inferred from the 1541U base, not measured

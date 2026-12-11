@@ -9,7 +9,7 @@ UPIC-011	design	u64,u64e2,c64u		2026-12-03	renderer assumption, see UPIC-077
 UPIC-012	physical	c64u@1.2.1	src:1541U:software/u64/u64_config.cc:324-325 ; hil:knowledge/turbo-registers ; ledger:2026-12-10T21:06:07.575Z	2026-12-10 c64u 1.2.1/1.50	C64U Turbo Control lists C64U Turbo Registers (not U64 Turbo Registers); CPU Speed top entry 64; with it $D031=$8F and a $D07B write ran at 63 cycles per PHI2; the U64 label is from the public source, not measured
 UPIC-013	physical	c64u@1.2.1	src:1541U:software/u64/u64_config.cc:324-325 ; hil:knowledge/turbo-registers ; ledger:2026-12-10T21:06:07.575Z	2026-12-10 c64u 1.2.1/1.50	index 15 = 63.00 cycles per PHI2 (64 MHz), index 14 = 47.00 (48 MHz); the U64 table is from source
 UPIC-014	design	u64,u64e2,c64u		2026-12-03	sidecar .cfg and c64_config usage are described in toolchain.md (TCH domain)
-UPIC-016	physical	u64,c64u	src:1541U:software/io/c64/c64.cc:192 ; hil:knowledge/uci-palette-commands ; ledger:2026-12-11T08:34:46.386Z ; ledger:2026-12-11T08:16:36.764Z	2026-12-11 c64u 1.2.1/1.50	measured by HIL uci-palette-commands on U64 Elite ea0ec543, C64U 1.2.1; u64e2 not measured: no ledger row of that device, so not a target (#272)
+UPIC-016	physical	u64,c64u	src:1541U:software/io/c64/c64.cc:192 ; hil:knowledge/uci-palette-commands ; ledger:2026-12-11T11:46:46.647Z ; ledger:2026-12-11T15:11:56.954Z	2026-12-11 c64u 1.2.1/1.50	measured by HIL uci-palette-commands on U64 Elite ea0ec543, C64U 1.2.1; u64e2 not measured: no ledger row of that device, so not a target (#272)
 UPIC-018	design	u64,u64e2,c64u		2026-12-03	follows from UPIC-013
 UPIC-019	physical	c64u@1.2.1	hil:knowledge/turbo-registers ; ledger:2026-12-10T21:06:07.575Z	2026-12-10 c64u 1.2.1/1.50	$D031=$8F written first in a started program: first loop 1.00 cycles per PHI2, second 1.06, from the third 63.0; the U64 is not a target of this row
 UPIC-020	design	u64,u64e2,c64u		2026-12-03	pointer
@@ -25,7 +25,7 @@ UPIC-037	design	u64,u64e2,c64u		2026-12-03	file format v1.3, from the public imp
 UPIC-038	design	u64,u64e2,c64u		2026-12-03	Ultimate has no such register: see c64://ultimate/hardware
 UPIC-039	design	u64,u64e2,c64u		2026-12-03	
 UPIC-040	calc	any	calc:UPIC-030	2026-12-03	2 x 49,152 > 65,536 - code and data
-UPIC-041	source	u64,u64e2,c64u	src:1541U:software/io/command_interface/control_target.cc:254-305	2026-12-03	UCI-184; c64u inferred from the 1541U base, not measured
+UPIC-041	source	u64,u64e2,c64u	src:1541U:software/io/command_interface/control_target.cc:254-305	2026-12-03	UCI-184; c64u inferred from the 1541U base, not measured; not measured: no case designed; depends on UCI-184
 UPIC-050	design	u64,u64e2,c64u		2026-12-03	renderer structure
 UPIC-051	design	u64,u64e2,c64u		2026-12-03	renderer detail from the implementations
 UPIC-052	physical	c64u@1.2.1	hil:knowledge/turbo-registers ; ledger:2026-12-10T21:06:07.575Z ; test:test/knowledge/reuTiming.test.mjs	2026-12-10 c64u 1.2.1/1.50	index 15 ran 63.0016 cycles per PHI2 (3969 per PAL line)
