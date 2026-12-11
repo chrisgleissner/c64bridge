@@ -32,8 +32,8 @@ export function expectedHwinfo1(addressing, sockets) {
 const ITEMS = ['Auto Address Mirroring', 'UltiSID Range Split', 'UltiSID 1 Address', 'UltiSID 2 Address', 'Ext DualSID Range Split', 'SID Socket 1 Address', 'SID Socket 2 Address'];
 
 export default {
-  assertions: ['A:MSID-039'],
-  targets: ['c64u'],
+  assertions: ['A:MSID-039', 'A:MSID-005'],
+  targets: ['c64u', 'u64'],
   needs: ['config:SID Addressing'],
   description: 'UCI GET_HWINFO device 0 product and device 1 SID list against the REST SID settings in three layouts',
   timeoutMs: 120000,
@@ -62,10 +62,10 @@ export default {
       results.push({ name, addressing, enabled, product: d0.resp, status: [d0.status, d1.status], respHex: d1.respHex, got, want });
     }
     ctx.observe('layouts', results);
-    ctx.expect('layouts', 'device 0: C64 Ultimate; device 1: count, then UltiSID 1, UltiSID 2, each enabled socket: address lo/hi, $00, $00, type (2/3 UltiSID, 4/5 socket) + 128');
+    ctx.expect('layouts', 'device 0: the product string of /v1/info; device 1: count, then UltiSID 1, UltiSID 2, each enabled socket: address lo/hi, $00, $00, type (2/3 UltiSID, 4/5 socket) + 128');
     for (const r of results) {
-      ctx.check(`${r.name}: device 0 returns the product string C64 Ultimate`, r.product === 'C64 Ultimate' && r.status[0] === '00,OK', JSON.stringify({ product: r.product, status: r.status[0] }), 'MSID-039');
-      ctx.check(`${r.name}: device 1 list matches the REST settings`, r.status[1] === '00,OK' && JSON.stringify(r.got) === JSON.stringify(r.want), `got ${r.respHex} ${JSON.stringify(r.got)}; want ${JSON.stringify(r.want)}; status ${r.status[1]}`, 'MSID-039');
+      ctx.check(`${r.name}: device 0 returns the product string of REST /v1/info (${ctx.info.product})`, r.product === ctx.info.product && r.status[0] === '00,OK', JSON.stringify({ product: r.product, info: ctx.info.product, status: r.status[0] }), 'MSID-039');
+      ctx.check(`${r.name}: device 1 list matches the REST settings`, r.status[1] === '00,OK' && JSON.stringify(r.got) === JSON.stringify(r.want), `got ${r.respHex} ${JSON.stringify(r.got)}; want ${JSON.stringify(r.want)}; status ${r.status[1]}`, ['MSID-039', 'MSID-005']);
     }
     // The served device example for the 10-SID map.
     ctx.check('10-SID map: device 1 begins 04 00D4.. 20D4.. 40D4.. 60D4..', /^0400d4.{6}20d4.{6}40d4.{6}60d4/.test(results[0].respHex), results[0].respHex, 'MSID-039');

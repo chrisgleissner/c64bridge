@@ -29,7 +29,7 @@ export function program(name) {
 }
 
 export default {
-  assertions: ['A:GDEV-133', 'A:UCI-194', 'A:GDEV-134'],
+  assertions: ['A:GDEV-133', 'A:UCI-194', 'A:GDEV-134', 'A:MSID-005'],
   targets: ['c64u', 'u64', 'u2'],
   description: 'LOAD_CONFIG with one invalid line: status 89, the valid line is in RAM but its store is not applied; a later valid load applies it',
   timeoutMs: 180000,
@@ -70,6 +70,6 @@ export default {
     ctx.expect('misses', 'before the invalid load and after it about 255 of 255 reads are not $10 (mapping off); after the valid load 0');
     ctx.check('a file with one invalid line answers status 89 and the log names the line', /^89/.test(obs.invalid.status) && /REU Size|Bogus/.test(obs.invalid.log), JSON.stringify(obs.invalid), ['GDEV-133', 'UCI-194']);
     ctx.check('after the invalid file the valid line is in RAM (REST reads Enabled) but its store is not applied: the sampler window still reads open bus (at least 200 of 255 reads of $DF21 are not $10), as before the load', obs.invalid.itemByRest === 'Enabled' && obs.invalid.missesBefore >= 200 && obs.invalid.missesAfter >= 200, JSON.stringify(obs.invalid), ['GDEV-133', 'UCI-194', 'GDEV-134']);
-    ctx.check('a later successful load of the same item applies the store: status 00,OK and every one of 255 reads of $DF21 gives $10', obs.valid.status === '00,OK' && obs.valid.missesAfter === 0 && obs.valid.missesBefore >= 200, JSON.stringify(obs.valid), ['GDEV-133', 'UCI-194']);
+    ctx.check('a later successful load of the same item applies the store: status 00,OK and every one of 255 reads of $DF21 gives $10', obs.valid.status === '00,OK' && obs.valid.missesAfter === 0 && obs.valid.missesBefore >= 200, JSON.stringify(obs.valid), ['GDEV-133', 'UCI-194', 'MSID-005']);
   },
 };
