@@ -298,7 +298,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
 | 12 | SAVE | `<verify> <sec> <start:16> <end:16> <name>` | PRG file | <!-- A:UCI-203 -->
 | 13 | OPEN | `<sec> <unused> <name>` | opens a channel of the SoftwareIEC drive; no status bytes | <!-- A:UCI-204 -->
 | 14 | CLOSE | `<sec> <unused>` | status `00,OK` | <!-- A:UCI-205 -->
-| 15 | CHKIN | `<sec> <unused>` | reply = bytes read from the channel (32 in the first block, then 256 per block); no status bytes on the first block, then `$00`, or `$03` without input channel. | <!-- A:UCI-206 -->
+| 15 | CHKIN | `<sec> <unused>` | reply = bytes read from the channel (32 in the first block, then 256 per block); no status byte on the first block, then `$00` after each further block (`$03` without input channel: source only). | <!-- A:UCI-206 -->
 | 16 | CHKOUT | `<sec> <unused> <data>` | sends `<data>` to the channel; with `sec` = `$Fx` the data is a file name to open, with `$Ex` the channel is closed; status `00,OK` | <!-- A:UCI-207 -->
 | 20-23 | ADD_PARTITION / DEL_PARTITION / GET_FATNAME / GET_IECNAME | | partition and name mapping (not for games) | <!-- A:UCI-208 -->
 

@@ -205,6 +205,17 @@ function uniqueTs() {
   return (lastTs = ts);
 }
 
+/**
+ * Emulator command-line options that the selected cases ask for (`viceArgs`). The emulator starts once per run, so cases
+ * that give options must give the same list; an error names the cases that differ.
+ */
+export function viceArgsFor(cases) {
+  const asked = cases.filter((c) => c.viceArgs?.length);
+  const first = asked[0];
+  for (const c of asked) if (JSON.stringify(c.viceArgs) !== JSON.stringify(first.viceArgs)) throw new Error(`cases ${first.name} and ${c.name} ask for different emulator options (${first.viceArgs.join(" ")} / ${c.viceArgs.join(" ")}); run them separately`);
+  return first ? [...first.viceArgs] : [];
+}
+
 /** Lock files of a run on `target`: the target's own, and for u2 also the C64U's, whose cartridge port holds the U2. */
 export function lockFiles(target, lockDir = LOCK_DIR) {
   if (target === "vice") return [];
@@ -246,7 +257,7 @@ export async function runTarget(target, cases, args, deps = {}) {
   const cfg = bridgeConfig(target === "u2" ? "u2" : "c64u");
   const host = args.host ?? cfg.host ?? HOSTS[target];
   if (target !== "vice") console.log(`# ${target}: host ${host}${args.host ? "" : cfg.host ? " (C64 Bridge configuration)" : " (bench default; give --host)"}`);
-  const be = deps.backend ?? (target === "vice" ? await viceBackend({ workDir }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword }));
+  const be = deps.backend ?? (target === "vice" ? await viceBackend({ workDir, extraArgs: viceArgsFor(cases) }) : await ultimateBackend(target, { host, password: args.password ?? cfg.networkPassword }));
   // The U2 sits in the cartridge port of a C64U: both devices answer /v1/info with their product before anything is written.
   let rigBe;
   if (target === "u2") {
