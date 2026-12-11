@@ -38,7 +38,7 @@ export default {
     ctx.observe('notRun', notRun);
     const aciaItem = (await ctx.rest('GET', `/v1/configs/${encodeURIComponent(MODEM)}/${encodeURIComponent(ACIA)}`)).json?.[MODEM]?.[ACIA];
     ctx.observe('aciaItem', aciaItem);
-    ctx.check('ACIA (6551) Mapping lists Off, DE00/IRQ, DE00/NMI, DF00/IRQ, DF00/NMI, DF80/IRQ, DF80/NMI, default Off', JSON.stringify(aciaItem?.values) === JSON.stringify(ACIA_VALUES) && aciaItem?.default === 'Off', JSON.stringify(aciaItem), ['ULT-068']);
+    ctx.check('ACIA (6551) Mapping lists Off, DE00/IRQ, DE00/NMI, DF00/IRQ, DF00/NMI, DF80/IRQ, DF80/NMI, default Off (U64, U2) or DE00/NMI (C64U)', JSON.stringify(aciaItem?.values) === JSON.stringify(ACIA_VALUES) && aciaItem?.default === (ctx.target === 'c64u' ? 'DE00/NMI' : 'Off'), JSON.stringify(aciaItem), ['ULT-068']);
 
     const leftover = makeScratch(host, '/Temp');
     ctx.check('scratch folder on /Temp', leftover !== false, 'cannot create the /Temp scratch folder', []);
