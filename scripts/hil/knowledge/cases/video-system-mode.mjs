@@ -1,0 +1,53 @@
+// Cycles per raster line and lines per frame for each System Mode value of an Ultimate 64 / C64 Ultimate
+// (data/ultimate/hardware.md "Video system mode"; ULT-014..018). The frame program of vic-cia-hw counts the CPU cycles of 50 frames
+// with CIA 2 and the highest raster line; the carrier relation of the "/L" modes is analog and is not observed here.
+import * as P from "../../../../test/helpers/viceVicCiaPrograms.mjs";
+
+const STORE = "U64 Specific Settings";
+const FINISH = `
+finish   lda #$a5
+         sta $cfff
+hang     jmp hang
+`;
+const withFinish = (src) => src.replace("start    sei\n", "start    sei\n         lda #0\n         sta $cfff\n") + FINISH;
+
+/** Expected frame per System Mode value: cycles per line x lines. */
+export const MODES = [
+  { mode: "NTSC", id: "ULT-014", cyclesPerLine: 65, lines: 263 },
+  { mode: "PAL-60", id: "ULT-015", cyclesPerLine: 65, lines: 263 },
+  { mode: "NTSC-50", id: "ULT-016", cyclesPerLine: 63, lines: 312 },
+  { mode: "PAL-60/L", id: "ULT-017", cyclesPerLine: 65, lines: 263 },
+  { mode: "NTSC-50/L", id: "ULT-018", cyclesPerLine: 63, lines: 312 },
+];
+
+/** Failures of one mode: the highest raster line and the cycles per frame (the mean over 50 frames) against the table. */
+export function modeFailures(m, { cyclesPerFrame, highestRasterLine }) {
+  const f = [];
+  if (highestRasterLine + 1 !== m.lines) f.push(`${m.mode}: ${highestRasterLine + 1} lines per frame, expected ${m.lines}`);
+  const expected = m.cyclesPerLine * m.lines;
+  if (Math.abs(cyclesPerFrame - expected) >= 1) f.push(`${m.mode}: ${cyclesPerFrame} cycles per frame, expected ${expected} (${m.cyclesPerLine} x ${m.lines})`);
+  return f;
+}
+
+export default {
+  assertions: MODES.map((m) => `A:${m.id}`),
+  targets: ["u64", "c64u"],
+  description: "System Mode set to each of the five non-PAL values; cycles per frame over 50 frames and lines per frame counted with the frame program",
+  timeoutMs: 240000,
+  async run(ctx) {
+    const observed = {};
+    for (const m of MODES) {
+      await ctx.configSet(STORE, "System Mode", m.mode);
+      await ctx.sleep(2500);
+      await ctx.runPrg(withFinish(P.frameProgram));
+      await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 2500, timeoutMs: 30000 });
+      const f = await ctx.readmem(0xc000, P.frameResultLength);
+      const elapsed = (s) => (0xffff - (f[s + 1] * 256 + f[s])) * 65536 + (0xffff - (f[s + 3] * 256 + f[s + 2]));
+      const got = { cyclesPerFrame: (elapsed(8) - elapsed(0)) / 50, highestRasterLine: 256 + f[16] };
+      observed[m.mode] = got;
+      const fails = modeFailures(m, got);
+      ctx.check(`${m.mode}: ${m.cyclesPerLine} cycles per line, ${m.lines} lines per frame`, fails.length === 0, `${fails.join("; ")} ${JSON.stringify(got)}`, m.id);
+    }
+    ctx.observe("modes", observed);
+  },
+};
