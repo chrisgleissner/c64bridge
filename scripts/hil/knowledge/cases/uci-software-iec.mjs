@@ -107,8 +107,8 @@ export default {
       const d = await runGroup(ctx, [{ label: "identify", bytes: [5, 1] }, { label: "load", bytes: [5, 0x10, 1, 0, 0, 0, 0, 0, ...nm("KCL")] }]);
       ctx.check("with IEC Drive Disabled every SoftwareIEC command answers 05", d.identify.statusHex === "05" && d.load.statusHex === "05", JSON.stringify([d.identify.statusHex, d.load.statusHex]), "UCI-210");
     } finally {
+      // Only the files that this case writes or creates: KCL, KBIG, KCS (SAVE) and KCW (CHKOUT).
       for (const f of files) ftpQuote(host, `DELE ${part}${f}`);
-      for (const g of (ftpList(host, part) ?? "").toString().split(/\r?\n/).filter((n) => /^\{|^KC/i.test(n))) ftpQuote(host, `DELE ${part}${g}`);
     }
   },
 };

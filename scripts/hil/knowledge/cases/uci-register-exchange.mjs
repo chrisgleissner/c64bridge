@@ -4,7 +4,8 @@
 // sizes, string termination, PETSCII names and commands that run longer than any C64-side timeout.
 // Five programs: A command table (uciProgram), B completion IRQ, C register trace, D bus freeze, E slow command.
 import { ascii, commandBytes, parseSlot, uciProgram } from "../uci-asm.mjs";
-import { BASIC_STUB } from "../device.mjs";
+import { BASIC_STUB, HOSTS } from "../device.mjs";
+import { ftpQuote } from "../ftp.mjs";
 import { DRAIN_ROUTINE, SAMPLE, SEND_TABLE, TIMERS_ON, WAIT_IDLE, WAIT_NOT_BUSY, elapsed, hex, labProgram, runLab } from "../uci-lab.mjs";
 import { UCI_ABORT_DONE, UCI_RECOVER } from "../uci-asm.mjs";
 
@@ -494,23 +495,31 @@ export default {
   async run(ctx) {
     await ctx.configSet("C64 and Cartridge Settings", "Command Interface", "Enabled");
     const add = (checks) => { for (const [k, ok, detail, ids] of checks) ctx.check(k, ok, detail, ids); };
-    const tableMem = await runLab(ctx, programA(), { from: 0xc000, length: TABLE.length * 128, artifact: "table.bin" });
-    const table = readTable(tableMem);
-    ctx.observe("table", Object.fromEntries(Object.entries(table).map(([k, s]) => [k, { state: hex(s.afterBusy & 0x30), resp: s.resp.slice(0, 40), respCount: s.respCount, status: s.status, blocks: s.blocks }])));
-    add(evaluateTable(table));
-    const irq = await runLab(ctx, programB(), { artifact: "irq.bin" });
-    ctx.observe("irq", { modes: [0, 1, 2].map((i) => [...irq.subarray(8 * i, 8 * i + 6)].map((b) => hex(b))), plain: [0xe0, 0xe1, 0xe2].map((i) => hex(irq[i])), nmi: irq[0xf0] });
-    add(evaluateIrq(irq));
-    const regs = await runLab(ctx, programC(), { artifact: "registers.bin" });
-    ctx.observe("registers", [...regs.subarray(0, 0x16)].map((b) => hex(b)));
-    add(evaluateRegisters(regs));
-    const dma = await runLab(ctx, programD(), { artifact: "freeze.bin", firstDelayMs: 85000, timeoutMs: 180000 });
-    const fz = evaluateFreeze(dma);
-    ctx.observe("freeze", fz.observed);
-    add(fz.checks);
-    const slow = await runLab(ctx, programE(), { artifact: "slow.bin", timeoutMs: 120000 });
-    const sl = evaluateSlow(slow);
-    ctx.observe("slowCommand", sl.observed);
-    add(sl.checks);
+    try {
+      const tableMem = await runLab(ctx, programA(), { from: 0xc000, length: TABLE.length * 128, artifact: "table.bin" });
+      const table = readTable(tableMem);
+      ctx.observe("table", Object.fromEntries(Object.entries(table).map(([k, s]) => [k, { state: hex(s.afterBusy & 0x30), resp: s.resp.slice(0, 40), respCount: s.respCount, status: s.status, blocks: s.blocks }])));
+      add(evaluateTable(table));
+      const irq = await runLab(ctx, programB(), { artifact: "irq.bin" });
+      ctx.observe("irq", { modes: [0, 1, 2].map((i) => [...irq.subarray(8 * i, 8 * i + 6)].map((b) => hex(b))), plain: [0xe0, 0xe1, 0xe2].map((i) => hex(irq[i])), nmi: irq[0xf0] });
+      add(evaluateIrq(irq));
+      const regs = await runLab(ctx, programC(), { artifact: "registers.bin" });
+      ctx.observe("registers", [...regs.subarray(0, 0x16)].map((b) => hex(b)));
+      add(evaluateRegisters(regs));
+      // First poll after 85 s: the program sends four OPEN_TCP to 192.0.2.1, each ending at the lwIP connect timeout
+        // (18.0 to 18.3 s measured, UCI-155 on the U64, three runs), so at most 4 x 18.3 s = 73.2 s, plus the 50-frame start
+        // wait (1 s) and the program start (about 2 s): 76.2 s. 85 s leaves 8.8 s (12 %).
+        // No REST read happens before it, because a read while the bus is frozen times out on the U2.
+        const dma = await runLab(ctx, programD(), { artifact: "freeze.bin", firstDelayMs: 85000, timeoutMs: 180000 });
+      const fz = evaluateFreeze(dma);
+      ctx.observe("freeze", fz.observed);
+      add(fz.checks);
+      const slow = await runLab(ctx, programE(), { artifact: "slow.bin", timeoutMs: 120000 });
+      const sl = evaluateSlow(slow);
+      ctx.observe("slowCommand", sl.observed);
+      add(sl.checks);
+    } finally {
+      ftpQuote(HOSTS[ctx.target], `DELE ${TEMP_FILE}`);
+    }
   },
 };

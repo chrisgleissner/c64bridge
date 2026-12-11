@@ -115,7 +115,7 @@ The unknown-command status differs per target: `21,UNKNOWN COMMAND` on DOS, Netw
 
 | Target | Codes |
 |---|---|
-| DOS | `01` dir empty, `02` request truncated (not probed, see WRITE_DATA), `81` NOT IN DATA MODE, `82` file not found, `83` no such directory, `84` no file to close, `85` no file open, `86` can't read directory, `87` internal error, `88` no information (defined, not returned by the pinned source), `89` not a disk image, `90` drive not present, `91` incompatible image, `98` function prohibited (defined, not returned by the pinned source), `99` not implemented | <!-- A:UCI-074 -->
+| DOS | `01` dir empty, `02` request truncated (only master since `e74852635`; not probed, see WRITE_DATA), `81` NOT IN DATA MODE, `82` file not found, `83` no such directory, `84` no file to close, `85` no file open, `86` can't read directory, `87` internal error (81, 86, 87, 91 not triggered on the bench), `88` no information (defined, not returned by the pinned source), `89` not a disk image, `90` drive not present, `91` incompatible image, `98` function prohibited (defined, not returned by the pinned source), `99` not implemented | <!-- A:UCI-074 -->
 | Network | `01` connection closed by host, `02,NO DATA: <errno>`, `03` more data not supported, `04,DATAGRAM TRUNCATED: <n>`, `11,ERROR ON CONNECT: <errno>`, `12,SEND ERROR` / `ERROR ON CLOSE`, `81` invalid params, `82` parameter out of range (READ_SOCKET length above 1472), `83` interface not available, `84` unresolved host, `85` error opening socket, `86` internal error | <!-- A:UCI-075 -->
 | Control | `81` invalid params, `82` errors on track, `83` not in data mode, `84` REU not enabled, `85` REU file cannot be opened, `86` REU offset > size (not saved), `87,DISK ERR: ...` (U64_SAVEMEM), `88` cannot open config file, `89` config file had errors, `8A,MENU NOT RELEASED` (REBOOT; master since 2026-11-25) | <!-- A:UCI-076 -->
 
@@ -131,7 +131,7 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 | 02 | OPEN_FILE | `<attrib> <name>` | status; a second OPEN closes the file opened before it (master since 2026-11-22) | <!-- A:UCI-081 -->
 | 03 | CLOSE_FILE | - | status | <!-- A:UCI-082 -->
 | 04 | READ_DATA | `<len:16>` little-endian | data in blocks of 512 bytes; the last block is shorter or ends `len`; no status bytes on success | <!-- A:UCI-083 -->
-| 05 | WRITE_DATA | `00 00 <data>` | data starts at byte 4; up to 891 bytes per command, but on a USB drive a command must not cover a whole 512-byte sector of the file (see below). Never send fewer than 4 bytes: on C64U 1.2.1 a 3-byte WRITE_DATA filled `/Temp` (`DISK IS FULL`, entries that cannot be deleted); only a power cycle repaired it (not verified) <!-- A:UCI-250 -->; `machine:reboot` does not (operator test, not verified) <!-- A:UCI-251 --> | <!-- A:UCI-084 -->
+| 05 | WRITE_DATA | `00 00 <data>` | data starts at byte 4; up to 891 bytes per command, but on a USB drive a command must not cover a whole 512-byte sector of the file (see below) | <!-- A:UCI-084 -->
 | 06 | FILE_SEEK | `<pos:32>` little-endian | status | <!-- A:UCI-085 -->
 | 07 | FILE_INFO | - | info record of open file | <!-- A:UCI-086 -->
 | 08 | FILE_STAT | `<name>` | info record; `82` if missing | <!-- A:UCI-087 -->
@@ -146,10 +146,13 @@ Volume names depend on the device and port (the measured U64 named its USB stick
 | 22 | SAVE_REU | `<addr:32> <len:32>` (little-endian) | REU to open file; text `$xxxxxx BYTES SAVED FROM REU $xxxxxx` (36 bytes) | <!-- A:UCI-096 -->
 | 23 | MOUNT_DISK | `<id> <image>` | id = IEC address of a powered drive, 0 = last mounted drive (drive A if none); no match: `90` | <!-- A:UCI-097 -->
 | 24 / 25 | UMOUNT / SWAP_DISK | `<id>` | | <!-- A:UCI-098 -->
-| 26 | GET_TIME | `[fmt]` | 19 bytes `yyyy/mm/dd hh:mm:ss` (fmt 1: prefix `FRI `, 23 bytes) | <!-- A:UCI-099 -->
+| 26 | GET_TIME | `[fmt]` | 19 bytes `yyyy/mm/dd hh:mm:ss` (fmt 1: prefix of the weekday of the date, `SUN` to `SAT`, then a space; 23 bytes) | <!-- A:UCI-099 -->
 | 27 | SET_TIME | `<y-1900> <mon> <day> <h> <min> <s>` | message length 8, else status `21` and reply = the length as two digits; sets the Ultimate clock and the RTC chip, then replies weekday and time (23 bytes) | <!-- A:UCI-100 -->
 | 41 / 42 | LOAD_INTO_RAMDISK / SAVE_RAMDISK | | RAM disk image transfer (not for games) | <!-- A:UCI-101 -->
 | F0 | ECHO | any bytes | returns the command bytes: liveness and throughput test | <!-- A:UCI-102 -->
+
+Never send fewer than 4 bytes of WRITE_DATA: 3 bytes filled `/Temp` on C64U 1.2.1, and only a power cycle repaired it (not verified). The source before master `e74852635` has no length check (`command->length - 4` underflows). <!-- A:UCI-250 -->
+`machine:reboot` did not repair it (operator test, not verified). <!-- A:UCI-251 -->
 
 **WRITE_DATA corrupts whole sectors on USB (firmware defect).** `DOS_CMD_WRITE_DATA` passes a pointer into the command interface buffer (`CMD_IF_RAM_BASE`, I/O space) to `file->write`. <!-- A:UCI-103 -->
 When one write covers a complete 512-byte-aligned sector of the file, FatFS hands that buffer unchanged to the block device. <!-- A:UCI-104 -->
@@ -280,7 +283,7 @@ Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <
   U64 (3.15a, build ea0ec543): one invalid line returned `89` with reply `Line 3: Value 'BOGUS' is not a valid choice for item Vol Drive 2`, and REST showed the valid line's new value. <!-- A:UCI-195 -->
   Fix the file and send it again. Turbo example: `CPU Speed=64` is invalid on a U64 / Elite MK1 and `CPU Speed=5` on an Elite II / C64U. <!-- A:UCI-196 -->
 - Status `88,CANNOT OPEN CONFIG FILE` when the file is missing (U64 3.15a, build ea0ec543) or when the name is not terminated by `$00`. <!-- A:UCI-197 -->
-- Reply data = the parse log, at most 511 bytes; a longer log keeps the newest lines. <!-- A:UCI-198 -->
+- Reply data = the parse log, at most 508 bytes; a longer log keeps the newest bytes and starts mid-line. <!-- A:UCI-198 -->
 - The file-browser load and the `run_prg` sidecar `.cfg` apply the valid lines even when other lines fail (c64://gamedev/toolchain). <!-- A:UCI-199 -->
 - Changes stay in RAM: lost at power-off unless saved from the menu or with REST `configs:save_to_flash`. Example and SID use: c64://ultimate/multisid. <!-- A:REST-001 -->
 

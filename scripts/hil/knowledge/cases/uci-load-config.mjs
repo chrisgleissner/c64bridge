@@ -18,7 +18,7 @@ const cmd = (name) => [4, 0x50, ...(name ? nm(name) : [])];
 /** Scenarios with one LOAD_CONFIG each: file text, expected status, expected readbacks [category, item, value] and log patterns. */
 export function scenarios({ cpuSpeedInvalid, cpuSpeedValid, logWant = "Disabled" }) {
   const bad = "89,CONFIG FILE HAD ERRORS";
-  const long = `Soft Drive Bus ID=${"9".repeat(320 - "Soft Drive Bus ID=".length)}`;
+  const pad = (n) => `Soft Drive Bus ID=16`.padEnd(n, " ");
   const f = (n) => `${DIR}/kc${n}.cfg`;
   const s = [
     { id: "default", ids: ["UCI-189"], file: "/Temp/uci_config.cfg", text: `[${SOFT}]\nSoft Drive Bus ID=12\n`, send: cmd(null), status: "00,OK", rest: [[SOFT, "Soft Drive Bus ID", 12]] },
@@ -26,10 +26,13 @@ export function scenarios({ cpuSpeedInvalid, cpuSpeedValid, logWant = "Disabled"
     { id: "nan", ids: ["UCI-194"], file: f(4), text: `[${SOFT}]\nSoft Drive Bus ID=abc\n`, status: bad },
     { id: "noequals", ids: ["UCI-194"], file: f(5), text: `[${SOFT}]\nno equals sign here\n`, status: bad, log: [2] },
     { id: "emptyname", ids: ["UCI-194"], file: f(6), text: `[${SOFT}]\n=5\n`, status: bad, log: [2] },
-    { id: "long", ids: ["UCI-190", "UCI-194"], file: f(7), text: `[${SOFT}]\n${long}\n`, status: bad },
+    { id: "len319", ids: ["UCI-190"], file: f(7), text: `[${SOFT}]\n${pad(319)}\n`, status: "00,OK", rest: [[SOFT, "Soft Drive Bus ID", 16]] },
+    { id: "len320", ids: ["UCI-190", "UCI-194"], file: f(15), text: `[${SOFT}]\n${pad(320)}\n`, status: bad, logLine: true },
+    { id: "name40", ids: ["UCI-190"], file: f(16), text: `[${SOFT}]\n${"N".repeat(40)}=1\n`, status: "00,OK" },
+    { id: "name41", ids: ["UCI-190", "UCI-194"], file: f(17), text: `[${SOFT}]\n${"N".repeat(41)}=1\n`, status: bad, logLine: true },
     { id: "nostore", ids: ["UCI-194"], file: f(8), text: `Soft Drive Bus ID=9\n`, status: bad, log: [1] },
     { id: "mixed", ids: ["UCI-194", "UCI-195"], file: f(9), text: `[${SOFT}]\nSoft Drive Bus ID=14\nSoft Drive Bus ID=abc\n`, status: bad, rest: [[SOFT, "Soft Drive Bus ID", 14]] },
-    { id: "log", ids: ["UCI-198"], file: f(10), text: `[${SOFT}]\n${Array.from({ length: 60 }, (_, i) => `bogus line number ${i}`).join("\n")}\n`, status: bad, logMax: 511 },
+    { id: "log", ids: ["UCI-198"], file: f(10), text: `[${SOFT}]\n${Array.from({ length: 60 }, (_, i) => `bogus line number ${i}`).join("\n")}\n`, status: bad, logMax: 508, firstLineAbove: 2 },
     { id: "missing", ids: ["UCI-197"], file: f(11), text: null, send: cmd(f(11)), status: "88,CANNOT OPEN CONFIG FILE" },
     { id: "unterminated", ids: ["UCI-197", "UCI-051"], file: f(12), text: `[${SOFT}]\nSoft Drive Bus ID=15\n`, prime: [1, 0xf0, ...Array(100).fill(0x41)], send: [4, 0x50, ...ascii(f(12))], status: "88,CANNOT OPEN CONFIG FILE" },
   ];
@@ -47,6 +50,8 @@ export function judge(scn, slot, read) {
   if (slot.status !== scn.status) bad.push(`status "${slot.status}"`);
   if (scn.log) for (const n of scn.log) if (!new RegExp(`Line ${n}\\b`).test(slot.resp)) bad.push(`log has no "Line ${n}": ${JSON.stringify(slot.resp.slice(0, 200))}`);
   if (scn.logMax !== undefined && !(slot.respCount <= scn.logMax && slot.respCount > 255)) bad.push(`log of ${slot.respCount} bytes`);
+  if (scn.firstLineAbove !== undefined) { const m = /Line (\d+)/.exec(slot.resp); if (!m || Number(m[1]) <= scn.firstLineAbove) bad.push(`the log starts at ${m ? `Line ${m[1]}` : "no line number"}, not above Line ${scn.firstLineAbove} (the oldest lines must be gone)`); }
+  if (scn.logLine && !/Line \d+:/.test(slot.resp)) bad.push(`log has no "Line n:" entry: ${JSON.stringify(slot.resp.slice(0, 120))}`);
   for (const [cat, item, value] of scn.rest ?? []) if (String(read[`${cat}/${item}`]).trim() !== String(value).trim()) bad.push(`${item} reads ${JSON.stringify(read[`${cat}/${item}`])}, expected ${JSON.stringify(value)}`);
   return bad;
 }
@@ -54,7 +59,7 @@ export function judge(scn, slot, read) {
 export default {
   assertions: ["A:UCI-189", "A:UCI-190", "A:UCI-191", "A:UCI-193", "A:UCI-194", "A:UCI-195", "A:UCI-196", "A:UCI-051", "A:UCI-197", "A:UCI-198"],
   targets: ["u64", "c64u", "u2"],
-  description: "LOAD_CONFIG: default name, comments, case and spaces, string and number values, unknown stores and items, errors and the 511-byte log, CPU Speed values per device",
+  description: "LOAD_CONFIG: default name, comments, case and spaces, string and number values, unknown stores and items, errors and the 508-byte log, CPU Speed values per device",
   timeoutMs: 240000,
   async run(ctx) {
     const host = HOSTS[ctx.target];
