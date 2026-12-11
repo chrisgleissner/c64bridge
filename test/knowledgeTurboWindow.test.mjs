@@ -25,9 +25,12 @@ test("windowFailures: a slow late write, a slow start after the reset and a shor
 });
 
 test("holdFailures: a hold must be seen (more than one attempt) and end within 5 s of the reset", () => {
-  const run = (attempts, sinceReset, fast = true) => ({ fast, attempts, sinceReset });
-  assert.deepEqual(holdFailures({ a: run(700, 4.2), b: run(2, 0.5) }), []);
+  const run = (attempts, t, fast = true) => ({ fast, attempts, sinceReset: t, seconds: t });
+  assert.deepEqual(holdFailures({ afterResetNow: run(700, 4.2), single: run(2, 0.5) }), []);
   assert.equal(holdFailures({ a: run(1, 4.2) }).length, 1, "no hold seen");
   assert.equal(holdFailures({ a: run(700, 5.4) }).length, 1, "ends too late");
   assert.equal(holdFailures({ a: run(700, 4.2, false) }).length, 1, "never fast");
+  // a run_prg start does not reset the jiffy clock: only the time since the program start counts there
+  assert.deepEqual(holdFailures({ single: { fast: true, attempts: 700, seconds: 2.6, sinceReset: 113 } }), []);
+  assert.equal(holdFailures({ afterResetNow: { fast: true, attempts: 700, seconds: 2.6, sinceReset: 113 } }).length, 1);
 });

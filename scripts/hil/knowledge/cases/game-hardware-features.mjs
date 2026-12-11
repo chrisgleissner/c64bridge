@@ -93,8 +93,9 @@ export default {
     if (!acia) af.push("no item ACIA (6551) Mapping");
     else if (JSON.stringify(acia.values.map((v) => v.trim())) !== JSON.stringify(ACIA_VALUES)) af.push(`ACIA values ${JSON.stringify(acia.values)}`);
     ctx.check("the sampler mapping item and the ACIA mapping item with address and IRQ / NMI choices exist", af.length === 0, af.join("; "), "GDEV-098");
-    const sidItems = ["SID Sockets Configuration", "SID Socket 1 Address", "SID Socket 2 Address", "UltiSID Range Split"].filter((i) => !holders(all, i).length);
-    ctx.check("the SID items for several SIDs exist (SID Sockets Configuration, both socket addresses, UltiSID Range Split)", sidItems.length === 0, sidItems.join(", "), "GDEV-547");
+    const sidItems = ["SID Socket 1 Address", "SID Socket 2 Address", "UltiSID Range Split"].filter((i) => !holders(all, i).length);
+    if (!("SID Sockets Configuration" in all)) sidItems.unshift("category SID Sockets Configuration");
+    ctx.check("the SID items for several SIDs exist (category SID Sockets Configuration, both socket addresses, UltiSID Range Split)", sidItems.length === 0, sidItems.join(", "), "GDEV-547");
     const palette = Object.keys(all).flatMap((c) => Object.keys(all[c]).filter((i) => /palette/i.test(i)).map((i) => `${c}/${i}`));
     ctx.observe("palette", palette);
     ctx.check("a palette item exists", palette.length > 0, JSON.stringify(palette), "GDEV-548");

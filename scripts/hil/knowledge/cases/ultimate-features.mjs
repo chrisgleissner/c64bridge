@@ -33,8 +33,9 @@ export function identFailures(plain, json, probe) {
 
 /** Items whose name suggests a second VIC, an extra video mode or an extended VIC register. */
 export const VIC_WORDS = /\b(vic|second vic|extra video|extended|vic-?iii|vic-?iv|mega65)\b/i;
+/** The data stream items (Stream VIC to ...) name the destination of the video stream and are not VIC extensions. */
 export function vicItems(map) {
-  return Object.entries(map).flatMap(([cat, items]) => Object.keys(items).filter((i) => VIC_WORDS.test(i)).map((i) => `${cat}/${i}`));
+  return Object.entries(map).filter(([cat]) => cat !== "Data Streams").flatMap(([cat, items]) => Object.keys(items).filter((i) => VIC_WORDS.test(i)).map((i) => `${cat}/${i}`));
 }
 
 function udp(host, port, payload, ms = 2000) {

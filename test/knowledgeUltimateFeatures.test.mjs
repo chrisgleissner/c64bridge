@@ -20,6 +20,7 @@ test("identFailures names a missing host name, a changed echo and a missing JSON
 
 test("vicItems finds only VIC extension items", () => {
   assert.deepEqual(vicItems({ A: { "Second VIC": {}, "Palette Definition": {}, "System Mode": {} } }), ["A/Second VIC"]);
+  assert.deepEqual(vicItems({ "Data Streams": { "Stream VIC to": {} } }), []);
 });
 
 test("SWITCHES holds the off values of the document", () => {

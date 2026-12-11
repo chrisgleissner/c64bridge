@@ -126,7 +126,11 @@ export function holdFailures(runs, limit = 5) {
   const f = [];
   for (const [name, r] of Object.entries(runs)) {
     if (!(r.fast && r.attempts > 1)) f.push(`${name}: no 1 MHz hold before the first fast probe (${JSON.stringify(r)})`);
-    else if (!(r.sinceReset <= limit)) f.push(`${name}: the first fast probe ended ${r.sinceReset} s after the reset, over ${limit} s`);
+    else {
+      // After a reset (variant afterResetNow) the time counts from the reset (jiffy clock); a run_prg start does not reset the KERNAL clock, so there it counts from the program start.
+      const t = name === "afterResetNow" ? r.sinceReset : r.seconds;
+      if (!(t <= limit)) f.push(`${name}: the first fast probe ended ${t} s after the ${name === "afterResetNow" ? "reset" : "program start"}, over ${limit} s`);
+    }
   }
   return f;
 }
