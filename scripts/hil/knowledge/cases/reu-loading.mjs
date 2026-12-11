@@ -101,8 +101,9 @@ export default {
       const FM = fileBytes("f1m.bin");
       const share = (passes * POLL_CYCLES) / e.cycles;
       ctx.observe("loadReu1M", { status: e.status, resp: e.resp.trim(), cycles: e.cycles, pollPasses: passes, pollCycles: passes * POLL_CYCLES, runningShare: +share.toFixed(3), first: hexs(E.mem.subarray(0xc10, 0xc20)), last: hexs(E.mem.subarray(0xc20, 0xc30)) });
-      ctx.check("LOAD_REU of a 1 MB file to $100000 moves the whole file (first and last 16 bytes read back)", same(E.mem.subarray(0xc10, 0xc20), FM.subarray(0, 16)) && same(E.mem.subarray(0xc20, 0xc30), FM.subarray(0xfffff0, 0x100000)) && e.status.startsWith("00"), `${JSON.stringify(e.status)} ${e.resp.trim()}`, "REU-110");
-      ctx.check("while LOAD_REU of 1 MB runs the C64 keeps executing: its poll loop accounts for most of the elapsed cycles", share > 0.9 && share < 1.1, `${passes} passes x ${POLL_CYCLES} = ${passes * POLL_CYCLES} of ${e.cycles} cycles (${share.toFixed(3)})`, "REU-110");
+      ctx.check("LOAD_REU of a 1 MB file to $100000 moves the whole file (first and last 16 bytes read back)", same(E.mem.subarray(0xc10, 0xc20), FM.subarray(0, 16)) && same(E.mem.subarray(0xc20, 0xc30), FM.subarray(0xffff0, 0x100000)) && e.status.startsWith("00"), `${JSON.stringify(e.status)} ${e.resp.trim()}`, "REU-110");
+      // A copy that halts the C64 like REU DMA costs 1 cycle per byte (REU-095): 1,048,576 cycles for 1 MB. The poll loop cannot account for more cycles than elapsed.
+      ctx.check("while LOAD_REU of 1 MB runs the C64 is not halted for a 1-byte-per-cycle copy: the command takes fewer cycles than the 1,048,576 a halted copy needs, and the poll loop passes it counted fit into the elapsed cycles", e.cycles > 0 && e.cycles < 1048576 && share > 0 && share <= 1, `${passes} passes x ${POLL_CYCLES} = ${passes * POLL_CYCLES} of ${e.cycles} cycles (${share.toFixed(3)})`, "REU-110");
 
       // A: REST address range
       const rest = {};

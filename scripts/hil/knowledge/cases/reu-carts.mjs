@@ -4,6 +4,7 @@
 // c64_crt.cc). REU-155/REU-156: with RAM Expansion Unit = GeoRAM Mode the REU registers are gone and the 256-byte window
 // at $DE00 is selected by writes in $DF80-$DFFF (page at even addresses, block at odd ones; bits 7-6 of the page byte
 // extend the block number); with REU Size 128 KB block numbers 8 and 256 alias block 0.
+import { stashProgram } from "../reuLoading.mjs";
 import { crtImage, geoProgram, GEO_ALT, GEO_LOCATIONS, readbackHeld, readbackPrg, readbackRom } from "../reuCarts.mjs";
 
 const CAT = "C64 and Cartridge Settings";
@@ -69,6 +70,11 @@ export default {
     const again = await go(() => ctx.runPrg(prg));
     ctx.check("cleanup: after a PRG start the REU answers again", readbackHeld(again), hexs(again));
 
+    // Known content at REU offset 0 (the GeoRAM window of block 0, page 0 starts there: the REU and GeoRAM share the memory).
+    const marker = Buffer.from(Array.from({ length: 16 }, (_, i) => 0xe0 ^ i));
+    await ctx.writemem(0xcfff, [0]);
+    await ctx.runPrg(stashProgram(marker));
+    await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1500, timeoutMs: 20000 });
     const geo = {};
     await ctx.configSet(CAT, "RAM Expansion Unit", "GeoRAM Mode");
     for (const size of ["16 MB", "128 KB"]) {
@@ -76,8 +82,8 @@ export default {
       await ctx.writemem(0xcfff, [0]);
       await ctx.runPrg(geoProgram());
       await ctx.waitByte(0xcfff, (b) => b === 0xa5, { firstDelayMs: 1000, timeoutMs: 20000 });
-      const mem = await ctx.readmem(0xc000, 0x160);
-      ctx.observe(`geoDiag${size}`, hexs(mem.subarray(0x150, 0x156)));
+      const mem = await ctx.readmem(0xc000, 0x180);
+      ctx.observe(`geoDiag${size}`, { writeRead: hexs(mem.subarray(0x150, 0x156)), windowBefore: hexs(mem.subarray(0x160, 0x170)), windowAfter: hexs(mem.subarray(0x170, 0x180)), reuMarker: hexs(marker) });
       const j = judgeGeo(mem, size);
       geo[size] = j;
       if (size === "16 MB") {
