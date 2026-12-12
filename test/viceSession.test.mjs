@@ -125,6 +125,55 @@ test("continue resumes the CPU and a later checkpoint hit is observed by wait_fo
   });
 });
 
+test("wait_for_state identifies a temporary store watchpoint rather than checkpoints at the PC", async () => {
+  await withClient(async (client, server) => {
+    await client.viceCheckpointCreate({ start: await pcOf(client), stopOnHit: false });
+    const watch = await client.viceCheckpointCreate({
+      start: 0x4000, temporary: true, operations: { store: true },
+    });
+    assert.equal(server.hitCheckpoint(watch.id), true);
+
+    const result = await waitForState(client, { timeoutMs: 1_000 });
+    assert.equal(result.matched, true);
+    assert.deepEqual(result.checkpointIds, [watch.id]);
+    assert.equal((await client.viceCheckpointList()).some((cp) => cp.id === watch.id), false);
+
+    await client.viceExitMonitor();
+    await client.explicitPause();
+    assert.equal((await waitForState(client, { timeoutMs: 1_000 })).checkpointIds, undefined);
+  });
+});
+
+test("a reused VICE checkpoint ID does not inherit its previous label", async () => {
+  await withClient(async (client, server) => {
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const previous = getPlatformStatus().id;
+    setPlatform("vice");
+    try {
+      const ctx = { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform };
+      const create = async (args) => {
+        const result = await toolRegistry.invoke("c64_debug", { op: "create_checkpoint", ...args }, ctx);
+        assert.equal(result.isError, undefined, JSON.stringify(result.content));
+        return result.structuredContent.data.checkpoint;
+      };
+      const first = await create({ address: "$C000", temporary: true, label: "first" });
+      assert.equal(first.label, "first");
+      assert.equal(server.hitCheckpoint(first.id), true);
+      await waitForState(client, { timeoutMs: 1_000 });
+      await client.viceExitMonitor();
+
+      // x64sc reuses the ID when the last checkpoint disappears. The mock
+      // uses a monotonic counter, so reproduce x64sc's next ID explicitly.
+      server.nextCheckpointId = first.id;
+      const next = await create({ address: "$C001" });
+      assert.equal(next.id, first.id);
+      assert.equal(next.label, undefined);
+    } finally {
+      setPlatform(previous);
+    }
+  });
+});
+
 test("resume with a stopping checkpoint keeps the connection, deleting the last checkpoint closes it", async () => {
   await withClient(async (client, server) => {
     const created = await client.viceCheckpointCreate({ start: 0xc013 });
@@ -215,6 +264,35 @@ test("a command that times out loses the session, and the next call reports it o
     if (saved === undefined) delete process.env.C64BRIDGE_VICE_REQUEST_TIMEOUT_MS;
     else process.env.C64BRIDGE_VICE_REQUEST_TIMEOUT_MS = saved;
   }
+});
+
+test("after a disconnect, reads recover the monitor session for armed checkpoints", async () => {
+  await withClient(async (client, server) => {
+    const checkpoint = await client.viceCheckpointCreate({ start: 0xc000 });
+    server.dropConnections();
+    const deadline = Date.now() + 2_000;
+    while ((await client.viceWaitForStop(0)).session) {
+      assert.ok(Date.now() < deadline, "client noticed the disconnect");
+      await delay(10);
+    }
+    await assert.rejects(() => client.viceCheckpointList(), /debug session was lost/);
+    assert.equal((await client.viceCheckpointList())[0].id, checkpoint.id);
+    assert.equal(server.openConnections, 1);
+    assert.equal(server.hitCheckpoint(checkpoint.id), true);
+    assert.deepEqual((await waitForState(client, { timeoutMs: 1_000 })).checkpointIds, [checkpoint.id]);
+  });
+});
+
+test("creating a one-shot checkpoint while paused cannot implicitly resume the CPU", async () => {
+  await withClient(async (client, server) => {
+    await client.explicitPause();
+    await assert.rejects(
+      client.viceCheckpointCreate({ start: 0xc000, temporary: true }),
+      /temporary checkpoint.*resume/i,
+    );
+    assert.equal(server.running, false);
+    assert.deepEqual(await client.viceCheckpointList(), []);
+  });
 });
 
 test("a connection closed by VICE while paused is reported by resume as a warning", async () => {
@@ -376,6 +454,25 @@ test("step and step_return wait for the stop that follows the command when VICE 
     await client.viceExitMonitor();
     assert.equal(server.running, true);
   }, { stepEventDelayMs: 60 });
+});
+
+test("step rejects a count too large for the VICE monitor before executing it", async () => {
+  await withClient(async (client, server) => {
+    const previous = getPlatformStatus().id;
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    setPlatform("vice");
+    try {
+      const ctx = { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform };
+      const before = await pcOf(client);
+      const result = await toolRegistry.invoke("c64_debug", { op: "step", count: 65536 }, ctx);
+      assert.equal(result.isError, true);
+      assert.match(result.content.map((item) => item.text).join("\n"), /65535/);
+      assert.equal(await pcOf(client), before);
+      assert.equal(server.running, true);
+    } finally {
+      setPlatform(previous);
+    }
+  });
 });
 
 test("HARD03-018 step and step_return do not report success when the CPU did not stop within the wait", async () => {

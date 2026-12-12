@@ -377,6 +377,10 @@ export class ViceClient {
         if (idx !== -1) {
           this.chunks = [all.subarray(idx)];
           this.buffered = all.length - idx;
+        } else if (all[all.length - 1] === 0x02) {
+          // The second prefix byte may arrive in the next chunk.
+          this.chunks = [Buffer.from([0x02])];
+          this.buffered = 1;
         }
         continue;
       }
@@ -637,9 +641,16 @@ export class ViceClient {
     await this.send(0xA2, body);
   }
 
+  private writeCheckpointId(body: Buffer, id: number): void {
+    if (!Number.isInteger(id) || id < 1 || id > 0xffffffff) {
+      throw new RangeError("VICE checkpoint ID must be between 1 and 4294967295");
+    }
+    body.writeUInt32LE(id, 0);
+  }
+
   async checkpointGet(id: number): Promise<ViceCheckpoint> {
     const body = Buffer.alloc(4);
-    body.writeUInt32LE(id >>> 0, 0);
+    this.writeCheckpointId(body, id);
     const frame = await this.send(0x11, body, { responseType: 0x11 });
     return this.parseCheckpoint(frame);
   }
@@ -654,6 +665,7 @@ export class ViceClient {
     const mask = hasExplicitOperation
       ? ((ops?.load ? 0x01 : 0) | (ops?.store ? 0x02 : 0) | (ops?.execute ? 0x04 : 0))
       : 0x04;
+    if (mask === 0) throw new Error("Specify at least one checkpoint operation: execute, load, or store");
     const temporary = options.temporary === true;
     const memspace = options.memspace ?? 0;
     const hasMemspace = options.memspace !== undefined;
@@ -673,13 +685,13 @@ export class ViceClient {
 
   async checkpointDelete(id: number): Promise<void> {
     const body = Buffer.alloc(4);
-    body.writeUInt32LE(id >>> 0, 0);
+    this.writeCheckpointId(body, id);
     await this.send(0x13, body);
   }
 
   async checkpointToggle(id: number, enabled: boolean): Promise<void> {
     const body = Buffer.alloc(5);
-    body.writeUInt32LE(id >>> 0, 0);
+    this.writeCheckpointId(body, id);
     body[4] = enabled ? 1 : 0;
     await this.send(0x15, body);
   }
@@ -690,7 +702,7 @@ export class ViceClient {
       throw new Error("Condition expressions are limited to 255 bytes");
     }
     const body = Buffer.alloc(5 + expr.length);
-    body.writeUInt32LE(id >>> 0, 0);
+    this.writeCheckpointId(body, id);
     body[4] = expr.length & 0xff;
     expr.copy(body, 5);
     await this.send(0x22, body);
@@ -743,6 +755,9 @@ export class ViceClient {
     const entries: Buffer[] = [];
     for (const write of writes) {
       const target = this.resolveRegisterTarget(write, metadata);
+      if (["LIN", "CYC", "00", "01"].includes(target.name.toUpperCase())) {
+        throw new Error(`VICE register ${target.name} is read-only in register writes`);
+      }
       const value = write.value & 0xffff;
       const entry = Buffer.alloc(4);
       entry[0] = 3;
@@ -787,7 +802,10 @@ export class ViceClient {
   async stepInstructions(count = 1, options?: { readonly stepOver?: boolean; readonly waitForStopMs?: number }): Promise<boolean> {
     const body = Buffer.alloc(3);
     body[0] = options?.stepOver ? 1 : 0;
-    body.writeUInt16LE(Math.max(1, Math.min(count, 0xffff)), 1);
+    if (!Number.isInteger(count) || count < 1 || count > 0xffff) {
+      throw new RangeError("VICE step count must be between 1 and 65535");
+    }
+    body.writeUInt16LE(count, 1);
     return this.executeAndWait(0x71, body, options?.waitForStopMs);
   }
 

@@ -272,6 +272,30 @@ test("ViceClient re-syncs partial frames and ignores unsolicited events", () => 
   assert.equal(client.buffer.length, 0);
 });
 
+test("ViceClient recovers a stop event and pending reply at every split after stray bytes", () => {
+  const stopped = buildResponse(0xffffffff, 0x62);
+  const response = buildResponse(7, 0x44, Buffer.from([0x10, 0x20, 0x30]));
+  const payload = Buffer.concat([Buffer.alloc(11), stopped, response]);
+
+  for (let split = 0; split <= payload.length; split += 1) {
+    const client = new ViceClient();
+    const received = [];
+    client.setUnsolicitedHandler((type, frame) => received.push([type, frame]));
+    client.pending.set(7, {
+      cmd: 0x44,
+      resolve: (frame) => received.push([0x44, frame]),
+      reject: (error) => { throw error; },
+    });
+
+    client.onData(payload.subarray(0, split));
+    client.onData(payload.subarray(split));
+
+    assert.deepEqual(received, [[0x62, stopped], [0x44, response]], `split at byte ${split}`);
+    assert.equal(client.pending.size, 0);
+    assert.equal(client.buffer.length, 0);
+  }
+});
+
 test("ViceClient rejects error and mismatched responses", () => {
   const client = new ViceClient();
   let errorResponse = null;

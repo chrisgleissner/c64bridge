@@ -176,7 +176,7 @@ const createCheckpointArgsSchema = objectSchema({
     endAddress: optionalSchema(stringSchema({ description: "End address (inclusive) of an address range, in the same forms as address.", minLength: 1 })),
     stopOnHit: optionalSchema(booleanSchema({ description: "Pause execution when hit (default true).", default: true })),
     enabled: optionalSchema(booleanSchema({ description: "Whether the checkpoint is enabled.", default: true })),
-    temporary: optionalSchema(booleanSchema({ description: "Automatically remove after first hit.", default: false })),
+    temporary: optionalSchema(booleanSchema({ description: "One-shot. Requires a running CPU.", default: false })),
     label: optionalSchema(stringSchema({ description: "Optional human-readable label stored in-process.", maxLength: 64 })),
     operations: optionalSchema(objectSchema<CheckpointOperationsRecord>({
       description: "Checkpoint operation filters.",
@@ -261,7 +261,7 @@ const stepArgsSchema = objectSchema({
   description: "Single-step CPU execution.",
   properties: {
     op: literalSchema("step"),
-    count: optionalSchema(numberSchema({ description: "Number of instructions to step.", integer: true, minimum: 1, default: 1 })),
+    count: optionalSchema(numberSchema({ description: "Instructions.", integer: true, minimum: 1, maximum: 0xffff, default: 1 })),
     mode: optionalSchema(stringSchema({ description: "Step mode (into or over).", enum: ["into", "over"] })),
   },
   required: ["op"],
@@ -406,7 +406,7 @@ const debugOperationSchemas = [
   diagnoseArgsSchema,
 ] as const;
 
-const checkpointLabels = new Map<number, string>();
+const checkpointLabels = new WeakMap<DebugCtx["client"], Map<number, string>>();
 
 /** The step did not finish within the wait: the tool stopped the CPU itself, so the result is not a success. */
 function stepNotFinishedResult(what: string, pc: number | undefined, extra: Record<string, unknown>) {
@@ -417,6 +417,26 @@ function stepNotFinishedResult(what: string, pc: number | undefined, extra: Reco
   );
 }
 
+function stepInterruptedResult(
+  what: string,
+  outcome: { readonly checkpointIds?: readonly number[]; readonly jammed?: boolean },
+  pc: number | undefined,
+  extra: Record<string, unknown>,
+) {
+  if (!outcome.checkpointIds?.length && !outcome.jammed) return undefined;
+  const reason = outcome.jammed ? "a CPU JAM" : `checkpoint ${outcome.checkpointIds!.join(", ")}`;
+  const where = pc === undefined ? "" : ` at PC=${formatAddress(pc)}`;
+  return textResult(
+    `${what} was interrupted by ${reason}; CPU stopped${where}.`,
+    {
+      success: false, cpu: "stopped", stoppedEarly: true,
+      ...(outcome.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}),
+      ...(pc !== undefined ? { pc: formatAddress(pc) } : {}),
+      ...extra,
+    },
+  );
+}
+
 const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   list_checkpoints: async (_args, ctx) => {
     try {
@@ -424,7 +444,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       ctx.logger.info("Listing VICE checkpoints");
       const checkpoints = await ctx.client.viceCheckpointList();
       return jsonResult(
-        { checkpoints: checkpoints.map((cp) => formatCheckpoint(cp, checkpointLabels.get(cp.id))) },
+        { checkpoints: checkpoints.map((cp) => formatCheckpoint(cp, checkpointLabels.get(ctx.client)?.get(cp.id))) },
         { success: true, count: checkpoints.length },
       );
     } catch (error) {
@@ -436,7 +456,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       const parsed = getCheckpointArgsSchema.parse(args);
       const checkpoint = await ctx.client.viceCheckpointGet(parsed.id);
       return jsonResult(
-        { checkpoint: formatCheckpoint(checkpoint, checkpointLabels.get(checkpoint.id)) },
+        { checkpoint: formatCheckpoint(checkpoint, checkpointLabels.get(ctx.client)?.get(checkpoint.id)) },
         { success: true },
       );
     } catch (error) {
@@ -462,12 +482,19 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
         },
         memspace: normaliseMemspace(parsed.memspace),
       });
+      let labels = checkpointLabels.get(ctx.client);
       if (parsed.label) {
-        checkpointLabels.set(created.id, parsed.label);
+        if (!labels) {
+          labels = new Map();
+          checkpointLabels.set(ctx.client, labels);
+        }
+        labels.set(created.id, parsed.label);
+      } else {
+        labels?.delete(created.id);
       }
       ctx.logger.info("Created VICE checkpoint", { id: created.id, start: formatAddress(created.start), label: parsed.label });
       return jsonResult(
-        { checkpoint: formatCheckpoint(created, checkpointLabels.get(created.id)) },
+        { checkpoint: formatCheckpoint(created, parsed.label) },
         { success: true, id: created.id },
       );
     } catch (error) {
@@ -478,7 +505,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
     try {
       const parsed = deleteCheckpointArgsSchema.parse(args);
       await ctx.client.viceCheckpointDelete(parsed.id);
-      checkpointLabels.delete(parsed.id);
+      checkpointLabels.get(ctx.client)?.delete(parsed.id);
       ctx.logger.info("Deleted VICE checkpoint", { id: parsed.id });
       return textResult(`Deleted checkpoint ${parsed.id}.`, { success: true, id: parsed.id });
     } catch (error) {
@@ -598,6 +625,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (outcome && outcome.stopped === false) return stepNotFinishedResult("Step", outcome.pc, { count, mode: stepOver ? "over" : "into" });
       ctx.logger.info("Stepped instructions", { count, stepOver });
       const { registers, pc } = await registerSnapshotAfterStep(ctx);
+      const interrupted = outcome && stepInterruptedResult("Step", outcome, pc, { requestedCount: count, mode: stepOver ? "over" : "into", registers });
+      if (interrupted) return interrupted;
       const where = pc !== undefined ? ` PC=${formatAddress(pc)}` : "";
       return textResult(
         `Stepped ${count} instruction${count === 1 ? "" : "s"}${stepOver ? " (over)" : ""}; CPU stopped at${where || " an unknown PC"}.`,
@@ -614,6 +643,8 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (outcome && outcome.stopped === false) return stepNotFinishedResult("Step until return", outcome.pc, {});
       ctx.logger.info("Stepped until return");
       const { registers, pc } = await registerSnapshotAfterStep(ctx);
+      const interrupted = outcome && stepInterruptedResult("Step until return", outcome, pc, { registers });
+      if (interrupted) return interrupted;
       return textResult(
         `Continued execution until the current routine returned; CPU stopped at${pc !== undefined ? ` PC=${formatAddress(pc)}` : " an unknown PC"}.`,
         { success: true, cpu: "stopped", ...(pc !== undefined ? { pc: formatAddress(pc) } : {}), ...(registers ? { registers } : {}) },
@@ -626,8 +657,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
     try {
       const parsed = getMonitorStateArgsSchema.parse(args);
       const memspace = normaliseMemspace(parsed.memspace);
-      const [{ registers, pc }, cpu] = await Promise.all([registerSnapshot(ctx, memspace), cpuState(ctx)]);
-      const checkpointIds = cpu === "stopped" ? await checkpointsAtPc(ctx, pc) : undefined;
+      const [{ registers, pc }, { cpu, checkpointIds }] = await Promise.all([registerSnapshot(ctx, memspace), monitorState(ctx)]);
       ctx.logger.info("Read monitor state", { memspace, pc: pc !== undefined ? formatAddress(pc) : "unknown" });
       return jsonResult(
         { memspace, cpu, pc: pc !== undefined ? formatAddress(pc) : undefined, ...(checkpointIds?.length ? { checkpointIds } : {}), registers },
@@ -714,8 +744,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       }
       const matched = settled;
       const regs = formatRegisters(values, metadata);
-      const cpu = await cpuState(ctx);
-      const checkpointIds = cpu === "stopped" ? await checkpointsAtPc(ctx, currentPC) : undefined;
+      const { cpu, checkpointIds } = await monitorState(ctx);
       ctx.logger.info("wait_for_state settled", { matched, pc: currentPC !== undefined ? formatAddress(currentPC) : "unknown" });
       return jsonResult(
         {
@@ -748,7 +777,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           details: { result },
         });
       }
-      checkpointLabels.clear();
+      checkpointLabels.delete(ctx.client);
       registerMetadataCache.delete(ctx.client); // a new emulator process may describe its registers differently
       clearViceSymbols(); // a restarted emulator runs no program
       return textResult("VICE process stopped and restarted.", { success: true });
@@ -759,7 +788,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   continue_execution: async (args, ctx) => {
     try {
       continueExecutionArgsSchema.parse(args);
-      await ctx.client.viceExitMonitor();
+      const result = await ctx.client.viceExitMonitor();
+      if (result?.stopped) return textResult("Execution resumed and the CPU stopped again.", { success: true, cpu: "stopped" });
+      if (result?.resumed === false) return textResult("No paused VICE session to resume.", { success: true, resumed: false });
       ctx.logger.info("Continued execution — CPU resumed");
       return textResult("Execution resumed.", { success: true });
     } catch (error) {
@@ -969,27 +1000,19 @@ function pcOf(registers: ReadonlyArray<{ name?: string; value: number }>): numbe
   return registers.find((r) => r.name?.toUpperCase() === "PC")?.value;
 }
 
-/** Whether the CPU is held (checkpoint hit, step or pause) or running. Without a debug session nothing holds it. */
-async function cpuState(ctx: DebugCtx): Promise<"stopped" | "running"> {
+/** Current logical CPU state and stopping checkpoints reported by VICE. */
+async function monitorState(ctx: DebugCtx): Promise<{ cpu: "stopped" | "running"; checkpointIds?: readonly number[] }> {
   try {
     const state = await ctx.client.viceWaitForStop(0);
-    return state.session && state.stopped ? "stopped" : "running";
+    if (state.session && state.stopped) return { cpu: "stopped", checkpointIds: state.checkpointIds };
   } catch {
-    return "running";
+    // An unavailable monitor has no tracked stop.
   }
+  return { cpu: "running" };
 }
 
-/** Execute checkpoints whose range contains the PC: the checkpoints the CPU stopped at. */
-async function checkpointsAtPc(ctx: DebugCtx, pc: number | undefined): Promise<number[] | undefined> {
-  if (pc === undefined) return undefined;
-  try {
-    const checkpoints = await ctx.client.viceCheckpointList();
-    return checkpoints
-      .filter((cp) => cp.enabled && cp.operations.execute && cp.start <= pc && pc <= cp.end)
-      .map((cp) => cp.id);
-  } catch {
-    return undefined;
-  }
+async function cpuState(ctx: DebugCtx): Promise<"stopped" | "running"> {
+  return (await monitorState(ctx)).cpu;
 }
 
 /**

@@ -154,13 +154,7 @@ function debugStub(overrides = {}) {
     async viceRegistersGet() { return [{ id: 0, size: 2, value: pc }, { id: 1, size: 1, value: 0x2a }, { id: 5, size: 1, value: 0b10100011 }]; },
     async viceStepInstructions() { pc += 3; return { stopped: true }; },
     async viceStepReturn() { pc = 0xc010; return { stopped: true }; },
-    async viceWaitForStop() { return { session: true, stopped: true }; },
-    async viceCheckpointList() {
-      return [
-        { id: 4, start: 0xc003, end: 0xc003, enabled: true, operations: { execute: true, load: false, store: false } },
-        { id: 5, start: 0xc003, end: 0xc003, enabled: true, operations: { execute: false, load: true, store: false } },
-      ];
-    },
+    async viceWaitForStop() { return { session: true, stopped: true, checkpointIds: pc === 0xc003 ? [4] : undefined }; },
     ...overrides,
   };
   return { calls, client };
