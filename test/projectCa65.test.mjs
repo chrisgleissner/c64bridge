@@ -193,6 +193,14 @@ test("ca65 adapter: plain includes, case-insensitive directives and extra incbin
   checkCa65Inputs(req);
 });
 
+test("ca65 adapter: .incbin accepts a project file and refuses a path or trailing text that names another file", () => {
+  const files = { "src/main.s": ".incbin \"ok.bin\"\n", "src/ok.bin": "x" };
+  checkCa65Inputs(inputsProject(files));
+  for (const line of [".incbin \"../../outside/secret.s\"", ".incbin \"ok.bin\"/\"../../outside/secret.s\"", ".incbin \"../../outside/secret.s\")", ".incbin \"ok.bin\" / \"/etc/hostname\""]) {
+    assert.throws(() => checkCa65Inputs(inputsProject({ ...files, "src/main.s": `${line}\n` })), /outside the project directory|plain string literal/, line);
+  }
+});
+
 test("ca65 adapter: init writes a ca65 project, and 64tass and builtin keep their templates", async () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ca65-init-")), "game");
   const created = payload(await project({ op: "init", dir, name: "game", toolchain: "ca65" }));
