@@ -229,7 +229,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (U64 `ea0ec543`: 0 of 100 datagrams from another port of the peer's host arrived; other addresses not tried). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
   With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can exchange UDP directly. <!-- A:UCI-248 -->
-- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc`). The probe below gave `82` on U64 master `efaa8c75` and `21` on 3.15a, C64U 1.2.1 and the U2+L `bc1e47f8`. <!-- A:UCI-247 -->
+- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc`). The probe below gave `82` on U64 master `efaa8c75` and `21` on 3.15a and the U2+L `bc1e47f8`; the C64U was not probed. <!-- A:UCI-247 -->
   A TCP listen command is requested in issue 1136 and not implemented. <!-- A:UCI-162 -->
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512. <!-- A:UCI-163 -->
 
