@@ -64,6 +64,11 @@ export function minimalD64() {
 
 // The firmware keeps REST upload temp files in /Temp/cache/upload (firmware ea0ec543, temp cache folder on); /Temp otherwise.
 
+/** The upload folder named by a listing of /Temp/cache/, or null while the firmware has not created it (it is created by the first upload after a start). */
+export function uploadFolderOf(cacheListing) {
+  return cacheListing.map((l) => l.trim()).includes("upload") ? "/Temp/cache/upload" : null;
+}
+
 /** Generated upload names of a directory listing: temp followed by four hex digits. */
 export function uploadNames(listing) {
   return listing.filter((n) => /^temp[0-9a-f]{4}(_\d+)?$/i.test(n));
@@ -135,7 +140,15 @@ export default {
       });
       await ctx.rest("PUT", "/v1/drives/a:remove").catch(() => {});
       let lastSeq = null;
-      const uploadDir = String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/).includes("upload") ? "/Temp/cache/upload" : "/Temp";
+      // The folder does not exist on a firmware that has just been started (a RAM load over JTAG): one upload creates it.
+      let uploadDir = uploadFolderOf(String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/));
+      if (uploadDir === null) {
+        await ctx.rest("POST", "/v1/runners:run_prg", { body: prg, headers: octet, timeoutMs: 20000 });
+        await ctx.sleep(3000);
+        uploadDir = uploadFolderOf(String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/)) ?? "/Temp";
+        // The folder did not exist, so everything in it is the warm-up upload; remove it.
+        if (uploadDir !== "/Temp") for (const n of uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/))) ftpQuote(host, `DELE ${uploadDir}/${n}`);
+      }
       cleanup.dir = uploadDir;
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
       cleanup.initial = new Set(names());

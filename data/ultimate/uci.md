@@ -229,7 +229,7 @@ Command numbers are hexadecimal: READ_SOCKET is `$10` (`03 10`) and WRITE_SOCKET
   OPEN_UDP makes a connected socket, so datagrams from any other address or port are dropped (U64 `ea0ec543`: 0 of 100 datagrams from another port of the peer's host arrived; other addresses not tried). <!-- A:UCI-159 -->
   Inbound paths that do exist are the ACIA modem listener and writes from a peer to TCP port 64; see c64://ultimate/networking. <!-- A:NET-001 -->
   With 3.15a or C64U 1.2.1, multiplayer through UCI alone needs a relay or a peer that writes through port 64; with `OPEN_UDP_LOCAL` (master) two devices that know each other's address and agree on ports can exchange UDP directly. <!-- A:UCI-248 -->
-- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc`). The probe below gave `82` on U64 master `efaa8c75` and `21` on 3.15a, C64U 1.2.1 and the U2+L `bc1e47f8`. <!-- A:UCI-247 -->
+- `OPEN_UDP_LOCAL` is in public master since 2026-12-04 (merge `125b90bdc`). The probe below gave `82` on U64 master `efaa8c75` and `21` on 3.15a and the U2+L `bc1e47f8`; the C64U was not probed. <!-- A:UCI-247 -->
   A TCP listen command is requested in issue 1136 and not implemented. <!-- A:UCI-162 -->
 - Wire: `03 07 <portlo> <porthi> <host>`; `03 10 <h> 00 02` reads 512. <!-- A:UCI-163 -->
 
@@ -271,7 +271,7 @@ Not available: reset without reboot, run PRG, change CPU speed, single config ge
 **Palette `$51-$54`** (U64 family only; U2 family answers `21`; public master since 2026-09-03, in `v3.15a`; a wrong length gives `81,INVALID PARAMS`): <!-- A:UCI-183 -->
 each channel is one byte, the palette is applied to the whole display at once, and it is kept in RAM only (nothing is saved). <!-- A:UCI-184 -->
 `04 53` and `04 54` measured U64. <!-- A:UCI-185 -->
-Idle C64U 1.2.1, mean per palette command: SET_PALETTE (with the 50 bytes) 0.37 ms and GET_PALETTE 0.29 ms at 64 MHz; 2.54 and 5.3 ms at 1 MHz. U64 under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64: c64://ultimate/upic. <!-- A:UCI-186 -->
+Idle C64U 1.2.1, mean per palette command: SET_PALETTE (with 50 bytes) 0.37 ms and GET_PALETTE 0.32 ms at 64 MHz; 2.75 and 5.5 ms at 1 MHz. U64 under 65 to 70 REST requests per second: up to about 10 ms (maintainer report, not verified); idle U64: c64://ultimate/upic. <!-- A:UCI-262 -->
 The command blocks: issue it as a non-blocking step (push, check the status once per frame, one command in flight) or under a fade, never per raster line. Send `04 54` on exit. <!-- A:UCI-187 -->
 Raw: `04 53 02 FF FF FF` sets colour 2 to white. See also c64://ultimate/upic. <!-- A:UCI-188 -->
 

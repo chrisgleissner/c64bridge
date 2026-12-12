@@ -109,7 +109,7 @@ Limit origins: **Hardware** (VIC-II, 6510, Ultimate gateware; any program meets 
    Horizontal positions move in whole byte columns (2 pixels); an odd x needs a second copy of the shape shifted by one nybble. <!-- A:UPIC-108 -->
 5. **Palette animation.** Reserve palette slots by role (ink, rotating water shimmer, sky, accent...) and animate by rewriting RGB, no pixel redraw: day/night keyframes, shimmer, flash. Never signal gameplay state by colour alone. <!-- A:UPIC-109 -->
 6. **Non-blocking palette writes.** Round trips of UCI palette commands (idle unless a row says REST load); U64 = Ultimate 64 Elite 3.15a build ea0ec543, C64U = firmware 1.2.1 build 31687dbd, 2026-12-10. `SET_PALETTE` (`04 52` + 48 bytes, pushed byte by byte) on the U64: mean 0.5 ms at 48 MHz (at least 0.4 ms) and 2.7 ms at 1 MHz, none above 5 ms. <!-- A:UPIC-110 -->
-   C64U: idle mean 0.37 ms at 64 MHz and 2.54 ms at 1 MHz (GET_PALETTE 0.29 and 5.3 ms), longest 5.7 ms. <!-- A:UPIC-111 -->
+   C64U: idle mean 0.37 ms at 64 MHz and 2.75 ms at 1 MHz (GET_PALETTE 0.32 and 5.5 ms), longest 5.6 ms. <!-- A:UPIC-152 -->
    U64 with a host sending about 66.7 REST requests per second: 20 exchanges at each speed stayed below 12 ms. <!-- A:UPIC-112 -->
    U64, 20 exchanges at each speed, idle or under that REST load: none took 12 to 58 ms. <!-- A:UPIC-113 -->
    A program that checks the status once per frame sees whole frames, not these times. <!-- A:UPIC-114 -->

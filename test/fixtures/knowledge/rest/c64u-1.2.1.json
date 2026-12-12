@@ -6,9 +6,9 @@
   "gitCommitHash": "31687dbd",
   "core": "1.50",
   "fpga": "126",
-  "recorded": "2026-12-10T15:35:55Z",
+  "recorded": "2026-12-11T23:45:53Z",
   "normaliser": "normaliseResponse() in test/conformance/rest-cases.mjs: drops unique_id, ethernet_mac, wifi_mac, hostname; binary bodies as length (+ hex where the step sets keepBytes); dropKeys and keysOnly per step",
-  "inputsSha256": "19e098dcdab61e1688b8028f8fde7fe77a010050a2daa46f0038e933e5335ff6",
+  "inputsSha256": "b3e25e5a3f7a3bee1c42429b95b68c1037864ff3fc78c61fbc36813f2cf1b931",
   "exclusions": {},
   "cases": {
     "openapi-yaml": [
