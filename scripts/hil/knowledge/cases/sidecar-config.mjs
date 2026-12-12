@@ -146,6 +146,8 @@ export default {
         await ctx.rest("POST", "/v1/runners:run_prg", { body: prg, headers: octet, timeoutMs: 20000 });
         await ctx.sleep(3000);
         uploadDir = uploadFolderOf(String(ftpList(host, "/Temp/cache/") ?? "").split(/\r?\n/)) ?? "/Temp";
+        // The folder did not exist, so everything in it is the warm-up upload; remove it.
+        if (uploadDir !== "/Temp") for (const n of uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/))) ftpQuote(host, `DELE ${uploadDir}/${n}`);
       }
       cleanup.dir = uploadDir;
       const names = () => uploadNames(String(ftpList(host, `${uploadDir}/`) ?? "").split(/\r?\n/));
