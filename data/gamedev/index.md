@@ -83,7 +83,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.1 |
 | `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map, free zero page | 14.9, 13.9 |
 | `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 12.7, 6.9 |
-| `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.7, 8.2, 11.4 |
+| `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.7, 8.2, 9.9 |
 | `c64://assembly/6510-spec` | opcodes, cycles, addressing | 26.5 |
 | `c64://vice/binary-monitor-spec` | VICE debugger protocol (read before c64_debug) | 37.9 |
 | `c64://kernal/rom-routines` | KERNAL entry points (load/save, file I/O) | 28.4 |
