@@ -53,6 +53,7 @@ interface ViceSession {
   debugStop: boolean;
   /** Ids of checkpoints with stop-on-hit set. */
   stopping: Set<number>;
+  checkpointMutationPending?: boolean;
   /** An operation is running on the session client. */
   busy: boolean;
   lost: string | null;
@@ -1062,7 +1063,7 @@ export class ViceBackend implements C64Facade {
     const exited = this.manageProcess && (handle
       ? handle.process.exitCode !== null || handle.process.signalCode !== null
       : !this.externalVerified);
-    this.recoverStopping = !exited && (this.recoverStopping || s.stopping.size > 0);
+    this.recoverStopping = !exited && (this.recoverStopping || s.checkpointMutationPending || s.stopping.size > 0);
     this.lostNotice = `The VICE debug session was lost (${reason}).`
       + (held.length > 0 ? ` It held ${held.join(", ")}.` : "")
       + " The CPU state is unknown: it may be running or stopped, and checkpoints may still exist."
@@ -1245,6 +1246,7 @@ export class ViceBackend implements C64Facade {
     options?: { recount?: boolean; leaveStopped?: boolean },
   ): Promise<T> {
     s.busy = true;
+    s.checkpointMutationPending = options?.recount;
     try {
       const result = await fn(s.client);
       if (options?.recount) await this.recountStopping(s);
@@ -1261,6 +1263,7 @@ export class ViceBackend implements C64Facade {
       }
       throw error;
     } finally {
+      s.checkpointMutationPending = false;
       s.busy = false;
     }
   }
@@ -1388,7 +1391,9 @@ export class ViceBackend implements C64Facade {
     fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
   ): Promise<T> {
     return this.exclusive(async () => {
+      const existing = this.liveSession();
       this.throwIfSessionLost();
+      if (!existing && this.recoverStopping) await this.settle(await this.openSession());
       const session = this.liveSession();
       if (session && this.sessionNeeded(session)) {
         throw new Error("A VICE debug session is open (a pause, a debugger stop or stop-on-hit checkpoints). Resume and delete the checkpoints first (c64_debug continue_execution, delete_checkpoint).");

@@ -378,6 +378,21 @@ async function hitWhenRunning(server, id) {
   }
 }
 
+test("a disconnect before checkpoint recount still recovers a newly armed breakpoint", async () => {
+  await withBackend(async (backend, server) => {
+    let id;
+    await assert.rejects(backend.checkpointOperation(async (client) => {
+      ({ id } = await client.checkpointCreate({ start: 0xc000 }));
+      server.dropConnections();
+    }));
+    await assert.rejects(backend.withMonitor((client) => client.checkpointList()), /debug session was lost/);
+    await assert.rejects(backend.withExclusiveMonitor(() => assert.fail("exclusive scenario ran with an armed breakpoint")), /debug session is open/);
+    assert.deepEqual((await backend.withMonitor((client) => client.checkpointList())).map((cp) => cp.id), [id]);
+    assert.equal(backend.sessionInfo().open, true);
+    assert.equal(backend.sessionInfo().stoppingCheckpoints, 1);
+  });
+});
+
 test("feedKeyboard stops at a checkpoint hit and does not resume the CPU past it", async () => {
   await withBackend(async (backend, server) => {
     const id = await armBreakpointAt(backend, 0xc000);
