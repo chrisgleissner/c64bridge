@@ -5,6 +5,7 @@ import { parseSidwave } from "sidwave/sidwave";
 import { compileSidwaveToPrg } from "sidwave/compiler";
 import { audioModule } from "../src/tools/audio.js";
 import { metaModule } from "../src/tools/meta/index.js";
+import { sidwaveSetupWarnings } from "../src/sidwavePlaybackConfig.js";
 
 const ADDRESSING = "SID Addressing";
 const SOCKETS = "SID Sockets Configuration";
@@ -12,7 +13,7 @@ const MIXER = "Audio Mixer";
 const ULTISID = "UltiSID Configuration";
 const clocks = "Board clock settings";
 const score = (sids, options = {}) => ({
-  sidwave: 1.2, mode: "PAL", tempo: 120, title: "Setup test", sids,
+  sidwave: 1.7, mode: "PAL", tempo: 120, title: "Setup test", sids,
   voices: [{ id: 1, patterns: { A: { groove: ["C4"] } } }],
   timeline: [{ bars: 1, layers: { v1: "A" } }],
   ...options,
@@ -404,4 +405,16 @@ test("the READY prompt right after a reset ($3A = $00) also launches by DMA and 
   const result = await client.playSidwave(doc, compileSidwaveToPrg(doc));
   assert.deepEqual(result, { success: true, details: { launch: "dma_sys" } });
   assert.ok(!calls.some(([op]) => op === "run" || op === "reset"));
+});
+
+test("the filter curve warning needs a declared SID model on a hardware backend", () => {
+  const modelled = parseSidwave(score([{ id: "sid1", address: "$D400", model: "8580" }, { id: "sid2", address: "$D420", model: "6581" }]));
+  const curve = (doc, backend) => sidwaveSetupWarnings(doc, backend).filter((warning) => warning.startsWith("Filter cutoffs in Hz"));
+  const [warning] = curve(modelled, "c64u");
+  assert.ok(warning, "a hardware backend with declared models gets the warning");
+  assert.ok(warning.includes("8580 Lo for an 8580 and 6581 for a 6581"), warning);
+  assert.equal(curve(modelled, "u2").length, 1);
+  assert.deepEqual(curve(modelled, "vice"), [], "VICE emulates the declared model");
+  const unmodelled = parseSidwave(score([{ id: "sid1", address: "$D400" }]));
+  assert.deepEqual(curve(unmodelled, "c64u"), [], "without a declared model there is no curve to name");
 });
