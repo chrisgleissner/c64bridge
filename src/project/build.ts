@@ -11,9 +11,11 @@ import { buildMemoryMap, type MemoryMap } from "./memoryMap.js";
 import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
 import { builtinAdapter } from "./adapters/builtin.js";
 import { tass64Adapter } from "./adapters/tass64.js";
+import { ca65Adapter } from "./adapters/ca65.js";
 
 registerAdapter(builtinAdapter);
 registerAdapter(tass64Adapter);
+registerAdapter(ca65Adapter);
 
 export const BUILD_DIR = "build";
 
@@ -186,7 +188,7 @@ export async function initProject(dir: string, name: string, toolchain: string):
   for (const existing of [manifestPath, sourcePath, ledgerPath]) {
     if (fs.existsSync(existing) || isSymlink(existing)) throw new ToolValidationError(`${existing} already exists; init does not overwrite files.`, { path: "$.dir" });
   }
-  const source = toolchain === "builtin" ? INIT_SOURCE : INIT_SOURCE_TASS;
+  const source = toolchain === "builtin" ? INIT_SOURCE : toolchain === "ca65" ? INIT_SOURCE_CA65 : INIT_SOURCE_TASS;
   parseManifest({ name, toolchain: { kind: toolchain }, sources: ["src/main.asm"], entry: "src/main.asm", segments: [] });
   const manifest = {
     name,
@@ -217,4 +219,17 @@ const INIT_SOURCE_TASS = `; Minimal project: sets the border colour and loops.
 start   lda #$05
         sta $d020
         jmp start
+`;
+
+const INIT_SOURCE_CA65 = `; Minimal project: sets the border colour and loops.
+; BASIC line 10 SYS 2061 starts the program; the code segment starts at $0801.
+.segment "code"
+        .word next_line, 10
+        .byte $9e, "2061", 0
+next_line:
+        .word 0
+start:  lda #$05
+        sta $d020
+        jmp start
+.assert start = 2061, error, "update the SYS address in the BASIC line"
 `;

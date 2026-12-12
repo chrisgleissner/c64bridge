@@ -1,0 +1,36 @@
+Modules list:
+-------------
+u0.o:
+    code              Offs=000000  Size=000014  Align=00001  Fill=0000
+    sprites           Offs=000000  Size=000040  Align=00001  Fill=0000
+u1.o:
+    code              Offs=000014  Size=000006  Align=00001  Fill=0000
+
+
+Segment list:
+-------------
+Name                   Start     End    Size  Align
+----------------------------------------------------
+code                  000801  00081A  00001A  00001
+sprites               002000  00203F  000040  00001
+
+
+Exports list by name:
+---------------------
+other                     000815 RLA    start                     00080D RLA    
+
+
+
+Exports list by value:
+----------------------
+start                     00080D RLA    other                     000815 RLA    
+
+
+
+Imports list:
+-------------
+other (u1.o):
+    u0.o                      src/main.s:1
+start (u0.o):
+    u1.o                      src/lib.s:1
+
