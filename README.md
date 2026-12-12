@@ -189,7 +189,8 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 > In VICE: play my MIDI file harbour_lights.mid on the C64's SID and tell me what was lost in the conversion.
 
 - **Listen:** [in-game music](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3), [MIDI before and after](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-midi-before-after.mp3) and a [video](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) of [Pulse Guard](#pulse-guard-a-game-built-by-an-agent).
-- **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [quick card](data/sound/sidwave-quick.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
+- **What your agent reads:** the SIDWave [quick card](data/sound/sidwave-quick.md) first, and the [language specification](data/sound/sidwave.md) only for details. Both come from the [sidwave project](https://github.com/chrisgleissner/sidwave); C64 Bridge adds notes on its tools to the specification. <!-- A:SWV-012 -->
+- **Learn the format yourself:** the [eight-lesson tutorial](https://github.com/chrisgleissner/sidwave/blob/main/sidwave/doc/tutorial.md) builds a score step by step. Then try the [prompt cookbook](doc/sidwave-cookbook.md), the [example scores](data/sound/examples/) and the [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
 - **Hardware:** Playback was checked only on an Ultimate 64 Elite (3.15a build 7dfaa155a, 2026-12-12 UTC), by reading its memory and capturing its audio. Nobody listened. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
@@ -379,7 +380,7 @@ Contributions are welcome: bug reports, feature ideas, fixes, tests and document
 Your agent can consult these manuals through MCP while it works. The links below are there for when you want to look up a detail yourself.
 
 - **Game development** · [Reading plan by game type](data/gamedev/index.md) · [Frame timing and memory layout](data/gamedev/architecture.md) · [Toolchains](data/gamedev/toolchain.md)
-- **SID composition** · [SIDWave format](data/sound/sidwave.md) · [SID registers](data/sound/sid-spec.md) · [Multi-SID layouts](data/ultimate/multisid.md)
+- **SID composition** · [SIDWave quick card](data/sound/sidwave-quick.md) · [SIDWave language specification](data/sound/sidwave.md) · [SID registers](data/sound/sid-spec.md) · [Multi-SID layouts](data/ultimate/multisid.md)
 - **Ultimate hardware** · [Turbo and board settings](data/ultimate/hardware.md) · [REU](data/ultimate/reu.md) · [UCI](data/ultimate/uci.md) · [UPIC](data/ultimate/upic.md) · [Networking](data/ultimate/networking.md) · [Sampled audio and picture streaming](data/ultimate/streaming.md)
 - **VICE debugging** · [Binary Monitor](data/vice/vice-binary-monitor-spec.md)
 
