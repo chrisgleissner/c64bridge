@@ -193,6 +193,19 @@ test("ca65 adapter: plain includes, case-insensitive directives and extra incbin
   checkCa65Inputs(req);
 });
 
+test("ca65 adapter: an include that names a directory or does not exist is checked against the project directory", () => {
+  const accepted = (name) => checkCa65Inputs(inputsProject({ "src/main.s": `.include "${name}"\n`, "src/sub/x.s": "nop\n" }));
+  accepted("sub/");
+  accepted("sub/.");
+  accepted("sub/..");
+  accepted("missing/none.s");
+  const refused = (name) => assert.throws(() => checkCa65Inputs(inputsProject({ "src/main.s": `.include "${name}"\n` })), /outside the project directory/, name);
+  refused("../..");
+  refused("../../");
+  refused("../../nowhere/none.s");
+  refused("../../outside/none.s");
+});
+
 test("ca65 adapter: .incbin accepts a project file and refuses a path or trailing text that names another file", () => {
   const files = { "src/main.s": ".incbin \"ok.bin\"\n", "src/ok.bin": "x" };
   checkCa65Inputs(inputsProject(files));
