@@ -1,0 +1,26 @@
+Modules list:
+-------------
+u0.o:
+    code              Offs=000000  Size=00000C  Align=00001  Fill=0000
+
+
+Segment list:
+-------------
+Name                   Start     End    Size  Align
+----------------------------------------------------
+code                  000801  00080C  00000C  00001
+
+
+Exports list by name:
+---------------------
+
+
+
+Exports list by value:
+----------------------
+
+
+
+Imports list:
+-------------
+

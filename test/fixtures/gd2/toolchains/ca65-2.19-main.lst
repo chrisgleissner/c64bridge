@@ -1,0 +1,19 @@
+ca65 V2.19 - Git cc3c40c54
+Main file   : src/main.s
+Current file: src/main.s
+
+000000r 1               .import other
+000000r 1               .export start
+000000r 1               .segment "code"
+000000r 1  0B 08                .word $080b
+000002r 1  0A 00                .word 10
+000004r 1  9E 32 30 36          .byte $9e, "2061", 0, 0, 0
+000008r 1  31 00 00 00  
+00000Cr 1  A9 01        start:  lda #1
+00000Er 1  8D 20 D0             sta $d020
+000011r 1  4C rr rr             jmp other
+000014r 1               .segment "sprites"
+000000r 1  FF FF FF FF  spr:    .res 64, $ff
+000004r 1  FF FF FF FF  
+000008r 1  FF FF FF FF  
+000000r 1               

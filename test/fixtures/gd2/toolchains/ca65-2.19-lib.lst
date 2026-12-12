@@ -1,0 +1,10 @@
+ca65 V2.19 - Git cc3c40c54
+Main file   : src/lib.s
+Current file: src/lib.s
+
+000000r 1               .import start
+000000r 1               .export other
+000000r 1               .segment "code"
+000000r 1  EE 21 D0     other:  inc $d021
+000003r 1  4C rr rr             jmp start
+000003r 1               

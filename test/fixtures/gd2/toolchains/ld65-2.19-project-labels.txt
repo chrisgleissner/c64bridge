@@ -1,0 +1,5 @@
+al 000815 .other
+al 00080D .start
+al 002000 .spr
+al 00080D .start
+al 000815 .other
