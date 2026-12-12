@@ -1,0 +1,3 @@
+cfg:9: Warning: Segment ‘sprites’ does not exist
+src/undef.s:3: Warning: Unresolved external ‘nowhere’
+ld65: Error: 1 unresolved external(s) found - cannot create output file

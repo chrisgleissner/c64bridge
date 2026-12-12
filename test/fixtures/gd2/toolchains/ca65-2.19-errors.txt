@@ -1,0 +1,2 @@
+src/bad.s:4: Error: Expected ‘:’ after identifier to form a label but found ‘bar’
+src/bad.s:6: Error:  Unexpected .ENDIF

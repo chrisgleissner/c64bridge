@@ -19,12 +19,12 @@ function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Sche
 const dirSchema = listed(stringSchema({ minLength: 1, maxLength: 4096 }), { type: "string" });
 
 const initArgsSchema = objectSchema({
-  description: "Create manifest, source, ledger",
+  description: "Create project",
   properties: {
     op: literalSchema("init"),
     dir: dirSchema,
     name: listed(stringSchema({ pattern: /^[A-Za-z0-9_.-]{1,64}$/, example: "mygame" }), { type: "string" }),
-    toolchain: listed(optionalSchema(stringSchema({ enum: ["builtin", "64tass"] })), { enum: ["builtin", "64tass"] }),
+    toolchain: listed(optionalSchema(stringSchema({ enum: ["builtin", "64tass", "ca65", "oscar64"] })), { enum: ["builtin", "64tass", "ca65", "oscar64"] }),
   },
   required: ["op", "dir", "name"],
   additionalProperties: false,

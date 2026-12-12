@@ -1,0 +1,38 @@
+sections
+0880 - 088a : DATA, code
+088a - 088f : DATA, data
+088f - 088f : BSS, bss
+0890 - 9000 : HEAP, heap
+9000 - a000 : STACK, stack
+00f7 - 00f7 : ZEROPAGE, zeropage
+0801 - 0853 : DATA, startup
+a000 - a000 : SSTACK, sstack
+a000 - a000 : SSTACK, twice@stack
+a000 - a000 : SSTACK, main@stack
+
+regions
+00f7 - 00ff : 0000, 0000, zeropage
+0801 - 0880 : 0853, 0052, startup
+0880 - 9000 : 088f, 000f, main
+
+objects
+00f7 - 00f7 : ZeroStart, START:zeropage
+00f7 - 00f7 : ZeroEnd, END:zeropage
+0801 - 0853 : startup, NATIVE_CODE:startup
+0880 - 088a : main, NATIVE_CODE:code
+088a - 088b : spentry, DATA:data
+088b - 088f : blob, DATA:data
+088f - 088f : BSSEnd, END:bss
+088f - 088f : BSSStart, START:bss
+a000 - a000 : StackEnd, END:stack
+
+objects by size
+0801 (0052) : startup, NATIVE_CODE:startup
+0880 (000a) : main, NATIVE_CODE:code
+088b (0004) : blob, DATA:data
+088a (0001) : spentry, DATA:data
+00f7 (0000) : ZeroStart, START:zeropage
+00f7 (0000) : ZeroEnd, END:zeropage
+088f (0000) : BSSEnd, END:bss
+088f (0000) : BSSStart, START:bss
+a000 (0000) : StackEnd, END:stack

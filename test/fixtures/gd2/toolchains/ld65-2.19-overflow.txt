@@ -1,0 +1,2 @@
+cfg:3: Warning: Segment ‘sprites’ overflows memory area ‘sprites’ by 16 bytes
+ld65: Error: Cannot generate most of the files due to memory area overflow 

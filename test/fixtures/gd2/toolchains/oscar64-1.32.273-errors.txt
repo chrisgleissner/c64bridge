@@ -1,0 +1,3 @@
+/tmp/o64fx/proj/src/broken.h(2, 9) : error 3005: Unknown identifier 'also_missing'
+/tmp/o64fx/proj/src/bad.c(4, 22) : error 3005: Unknown identifier 'nosuch'
+/tmp/o64fx/proj/src/bad.c(5, 11) : error 3006: Term starts with invalid token '';''

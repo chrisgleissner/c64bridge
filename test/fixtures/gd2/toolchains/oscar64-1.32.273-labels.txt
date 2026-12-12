@@ -1,0 +1,9 @@
+al 00f7 .ZeroStart
+al 00f7 .ZeroEnd
+al 0801 .startup
+al 0880 .main
+al 088a .spentry
+al 088b .blob
+al 088f .BSSEnd
+al 088f .BSSStart
+al a000 .StackEnd
