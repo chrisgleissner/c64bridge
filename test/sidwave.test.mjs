@@ -226,6 +226,7 @@ test("music_compile_and_play reports SIDWAVE errors as validation errors with a 
 
 test("SIDWAVE rejects length_bars and total section bars above the limit without arranging", () => {
   const song = (extra, bars = 1) => ({
+    sidwave: "1.7",
     tempo: 120,
     voices: [{ id: 1, patterns: { A: { groove: ["C4"] } } }],
     timeline: [{ bars, layers: { v1: "A" } }],

@@ -2,7 +2,7 @@
 # Techniques: A four-movement rhapsody: 12/8 triplet ballad, cut to staccato 4/4 theatre, a fast E-minor rock movement, then a slower 12/8 coda. The carried E5 becomes the theatre's first chord; the three-note head of the ballad becomes block chords, then a fourfold rock diminution. One SID: harp bass and six-tone left-hand arpeggio, counterline, ornaments and filter ownership on v1.
 # Learn: Hear one E-C / B-A falling-lilt motif change scale, rhythm and role instead of repeating a verse. The shock is the held E5 cut into the Eb theatre at bar 33; after the hard-rock B7, the coda returns the lilt in A major. Signature: the motif's return over a bare harp in the last 10 bars.
 # Accepted lint: LEVEL-NOOP (7 sustain-zero percussion triggers); HR-GAP (1 deliberate recitative rest at bar 60).
-sidwave: 1.3
+sidwave: 1.7
 title: "A Window in Rain"
 tempo: 125.31
 meter: "12/8"

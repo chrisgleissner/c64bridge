@@ -35,7 +35,7 @@
 #   of the break (bar 64: B7 stab, silence, pickup; bar 65 in E minor).
 # Accepted lint: LEVEL-NOOP for the hats and toms (sustain 0) under the arp voice's level 11; their loudness is set
 #   by decay.
-sidwave: 1.3
+sidwave: 1.7
 title: "Neon Run"
 tempo: 136.7
 mode: "PAL"

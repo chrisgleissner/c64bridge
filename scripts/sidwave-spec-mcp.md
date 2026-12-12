@@ -5,7 +5,7 @@ package specification. Links are relative to data/sound. This comment is not cop
 Assertion markers in a block are copied with it; the server removes them from served text.
 -->
 
-<!-- after: # SIDWave Format Specification -->
+<!-- after: # SIDWave language specification -->
 **Using this specification with the c64bridge MCP server.** `c64_sound` with `op: compile_play` compiles a score and plays it, and `op: pipeline` also records and analyzes the output. <!-- A:SWV-250 -->
 Statements about the `sidwave` command apply to the command line.
 The server offers `c64_sound` operations such as `validate`, `lint`, `format`, `compile`, `convert`, `compose`, `complete` and `reconstruct`. <!-- A:SWV-251 -->
@@ -13,7 +13,7 @@ Paragraphs introduced by **c64bridge** describe the server.
 
 LLM → SIDWave (YAML) → MCP compiler → PRG or PSID → C64 / Ultimate / VICE playback
 
-<!-- after: ## Generated pieces -->
+<!-- after: ## Generating and completing scores -->
 **c64bridge.** `c64_sound` with `op: generate` composes a piece with composer 2 and plays it once. The piece is the score that `op: compose` writes for the default profile of the style, with form, harmony and melody chosen by the seed. The call returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-286 -->
 Set `includeScore: true` to receive the generated SIDWave source and lead timeline. <!-- A:SWV-253 -->
 Like `play_preset`, it loads the song as a PRG with its own player, which replaces the program in memory. <!-- A:SWV-254 -->
@@ -25,7 +25,7 @@ The styles are `chiptune` (130 BPM), `ambient` (80 BPM) and `funk` (105 BPM). Th
 
 The next paragraph describes the command line.
 
-<!-- after: ### Playback setup -->
+<!-- after: ## Output formats and limits -->
 **c64bridge.** On Ultimate backends, `compile_play`, `pipeline`, `play_preset`, `generate` and `play` (for music that it compiles to a SIDWave PRG) start a SIDWave PRG without a reset in three cases: BASIC is idle at `READY.`; the SIDWave player owns the IRQ and the keyboard queue is idle; or an unmanaged SIDWave IRQ stub is installed, the NMI vector is `$FE47`, and the keyboard queue is idle. <!-- A:SWV-261 -->
 After an explicit `pause` they always use the normal PRG runner. <!-- A:SWV-261 -->
 The server detaches the previous player, clears the SID registers, DMA-writes the PRG body, and queues a BASIC `SYS` command. <!-- A:SWV-262 -->
@@ -52,9 +52,9 @@ Without `configure`, the playback result lists the needed device settings. <!-- 
 VICE playback through the server automatically sets and restores `SidStereo` and `Sid2AddressStart` through `Sid8AddressStart` using the Binary Monitor. <!-- A:SWV-273 -->
 These are the resources for the VICE 3.10 options `-sidextra` and `-sid2address` through `-sid8address`. <!-- A:SWV-274 -->
 
-The rest of this section describes the command line and the device settings that apply to both.
+The tables below describe the command line.
 
-<!-- after: ### CIA2 volume digis -->
+<!-- after: ## CIA2 digis -->
 **c64bridge.** Never send raw PCM through tool arguments beyond a few hundred samples. <!-- A:SWV-275 -->
 A `file:` source read by the server follows the [host path and size rules](../../doc/hardening-behavior.md) in place of the command line's `--allow-dir` rule. <!-- A:SWV-276 -->
 

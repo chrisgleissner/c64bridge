@@ -19,7 +19,7 @@
 # Bars 1-4 play the ostinato on v3, so the echo of v1 cannot sound before bar 5.
 # Accepted lint: LEVEL-NOOP on the kick and hat in the canon. The centred bass voice marks every note as level-targeted; the kit
 # has sustain 0 by design and its loudness comes from the attack and decay.
-sidwave: 1.3
+sidwave: 1.7
 title: "Parallax Letters"
 tempo: 93.98
 mode: "PAL"

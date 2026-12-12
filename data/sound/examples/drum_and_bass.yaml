@@ -36,7 +36,7 @@
 # Accepted lint: ARP-FAST for the 100 Hz chord arps (one call per tone, the fused chord the style asks for) and the
 #   half-frame clicks that open the drums, arps and the saw lead; TEMPO-GRID because 176.91 BPM gives 8.5 calls per
 #   sixteenth at speed 2, so sixteenths alternate between 8 and 9 calls (5 ms).
-sidwave: 1.3
+sidwave: 1.7
 title: "Switchyard"
 tempo: 176.91
 mode: "PAL"

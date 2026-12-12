@@ -1,0 +1,71 @@
+# SIDWave 1.7 quick card
+
+A one-page summary of [sidwave specification](c64://sound/sidwave/spec) for language models. The full specification is the reference; the
+schema is [sidwave.schema.json](sidwave.schema.json).
+
+> Compose an original 2-4 minute SID piece as **SIDWave 1.7** YAML. Start the file with `sidwave: 1.7` and quote
+> silent layers as `"-"`. Compile it, read `lint`, `arrangement` and `durationSeconds`, and fix every warning.
+
+## Rules
+
+- A beat is a quarter note; `tempo` is beats per minute (30-900). `length` is beats per pattern entry.
+- Table steps, vibrato delay, slides, portamento, bends and hard restart count video frames at any `speed`.
+- Notes C0-B7; on PAL the highest note is A#7, also after transposition.
+- A note lasts at least 3 frames with the default hard restart (2 frames + 1).
+- Voices 1-3 are SID 1, 4-6 SID 2. A layer names a pattern of its own voice.
+- With `|` bar lines, every group of a pattern must last exactly one bar.
+
+## Patterns
+
+- `groove: "k A1 A1 A2 s A1 | ..."`: notes, `-` rest, `~` tie, `|` bar line, `( )` slur, `D5!` accent,
+  `/G2` glide, `C3@inst` instrument, `Am7@arp` chord arpeggio, kit letters from `kit: { k: lib:kick }`.
+- Note objects: `{ note: C5, len: 1.5, level: mf, legato: true, portamento: 4, bend: { to: G5, frames: 6 } }`.
+- Change a held note: `{ note: "~", set: { cutoff: 900, volume: 10 } }`.
+- `motif: "Cm9 0 4 7"` with `root`, `drums: { kit, steps: "k.s." }`, `transpositions: [0, 5]`.
+
+## Instruments
+
+- `{ waveform: saw, adsr: [0, 6, 9, 2] }`; waveforms `pulse`, `saw`, `tri`, `noise`, `tri+saw`, `tri+pulse`,
+  `saw+pulse`, `tri+saw+pulse`.
+- `wavetable: [{ wave: noise, note: C6 }, { wave: pulse, note: "+0", frames: 2 }]`, `loop: 1`.
+- `pulsetable: { reset: false, loop: 1, steps: [{ set: 0.25 }, { add: 24, frames: 32 }] }`.
+- `filtertable: [{ cutoff: 1.2kHz, resonance: 12, type: lowpass }, { add: -6, frames: 40 }]` (Hz needs a SID `model`).
+- Bass and kick: `hard_restart: { test: true }`. Sync or ring lead: `sync: true` with `source_note: "+0"`.
+- Built-ins: `lib:kick`, `lib:snare`, `lib:hat`, `lib:open_hat`, `lib:crash`, `lib:tom`, `lib:clap`, `lib:bass_pluck`,
+  `lib:octave_bass`, `lib:filter_bass`, `lib:lead_pwm`, `lib:pad_slow`.
+
+## Form and dynamics
+
+- `sections: { verse: { bars: 8, level: mf, layers: { v1: "a*3 b", v2: "-" } } }`.
+- `timeline: [intro, verse, "verse+2", { use: chorus, transpose: 3 }]`, then `loop_to: verse` or
+  `end: { hold_beats: 2, release: true }`.
+- `level` (pp p mp mf f ff, 1-15, or `{ from, to }`) scales the sustain at each attack; it needs sustain above 0.
+- Section `volume: { from: 9, to: 15 }` moves the chip volume; section `filter: { cutoff: { from: 0, to: 300 } }` is an offset.
+- `meter: "7/8"`, `swing: 0.6`, section `tempo: { to: 90 }`.
+- Filter: `sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]`.
+- Copies: `echo: { voice: 1, delay_beats: 0.75, volume: 0.4 }`, `follow: { voice: 1, transpose: -12 }`.
+- Stereo: `sids: { layout: ultisid8, pan: wide }` with `center: true` on the bass (PRG output).
+
+Reuse patterns through sequences and sections, vary them with `transpose` and `level`, and keep the piece original.
+
+## Skeleton
+
+```yaml
+sidwave: 1.7
+title: Skeleton
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
+kit: { k: lib:kick, s: lib:snare }
+instruments:
+  bass: { waveform: saw, adsr: [0, 6, 9, 2], hard_restart: { test: true }, filtertable: [{ cutoff: 1.2kHz, resonance: 12, type: lowpass }, { add: -6, frames: 40 }] }
+  lead: { waveform: pulse, adsr: [1, 5, 11, 5], pulsetable: { reset: false, loop: 1, steps: [{ set: 0.25 }, { add: 24, frames: 32 }, { add: -24, frames: 32 }] } }
+voices:
+  - { id: 1, role: bass, instrument: bass, patterns: { a: { length: 0.25, groove: "k A1 A1 A2 s A1 A2 A1 k A1 A1 A2 s A1 G1 G2" } } }
+  - { id: 3, role: lead, instrument: lead, patterns: { m1: { length: 0.5, groove: "(A4 C5 E5) ~ D5! ~ (C5 B4) | A4 ~ ~ ~ - - E4 G4" } } }
+sections:
+  intro:  { bars: 4, level: mp, layers: { v1: a } }
+  verse:  { bars: 8, level: mf, layers: { v1: "a*3 a", v3: m1 } }
+  chorus: { bars: 8, level: ff, filter: { cutoff: { from: 0, to: 300 } }, layers: { v1: a, v3: "m1+12" } }
+timeline: [intro, verse, chorus, "verse+2", { use: chorus, transpose: 2 }, { use: intro, level: { from: mf, to: pp } }]
+end: { hold_beats: 2, release: true }
+```

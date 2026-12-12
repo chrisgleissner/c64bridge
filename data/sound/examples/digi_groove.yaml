@@ -9,7 +9,7 @@
 # Phrases: verse calls are two bars; bars 21-27 are one seven-bar lead phrase closed by a one-bar pickup run; the break's bass solo is three and a half bars.
 # Signature: bar 48, all SID voices stop and the samples speak the five-syllable rhythm ka . te ri . . bo . . du.
 # Surprise: bar 44, the band stops after two beats (half a bar of silence); bar 57, the key lifts a whole tone.
-sidwave: 1.3
+sidwave: 1.7
 title: "Paper Circuit"
 tempo: 107.41
 mode: "PAL"

@@ -16,7 +16,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -30,7 +30,7 @@
       "speed": 1,
       "tempo": 80,
       "text_length": 4527,
-      "text_sha256": "ba1d23bde964972265da21524b70808c6b9814e448c61bd550b8f96bc5b69bbf"
+      "text_sha256": "0bc69bdf0894323cef6a4e919c756034152c515accf157d34b15823578bb41d9"
     },
     "ambient/seed1/PAL": {
       "bars": 32,
@@ -48,7 +48,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -62,7 +62,7 @@
       "speed": 1,
       "tempo": 80,
       "text_length": 4526,
-      "text_sha256": "4a779fb00e0abcc9db5f1be0e3dad524e3b7122345ed4857583373549565d42d"
+      "text_sha256": "010bc5981d21f501f9884fdfa75bbc2d0d731d548c01263335fdfaaa9d743fe4"
     },
     "ambient/seed12345/NTSC": {
       "bars": 32,
@@ -80,7 +80,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -95,7 +95,7 @@
       "speed": 1,
       "tempo": 80,
       "text_length": 4319,
-      "text_sha256": "208d7d1379ca2babec28997a97b751c848c4790887fe74d9f2f7eec3c1cedf2d"
+      "text_sha256": "5fbf67a956f9e0e1c0dba26b255059c3fd5bcdaf954c228301370663b803b602"
     },
     "ambient/seed12345/PAL": {
       "bars": 32,
@@ -113,7 +113,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -128,7 +128,7 @@
       "speed": 1,
       "tempo": 80,
       "text_length": 4318,
-      "text_sha256": "bf4105b4b184abfe5cbb14131047705f476e550ff591300686418825cf986198"
+      "text_sha256": "27ad72cb441bd3ded9be80a3f32de4e42a612366a38fc8b280e73459a25217ad"
     },
     "ambient/seed65/NTSC": {
       "bars": 32,
@@ -146,7 +146,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -160,7 +160,7 @@
       "speed": 1,
       "tempo": 80,
       "text_length": 5005,
-      "text_sha256": "5e37388136cc6628d2bc03c90c943a18c1cd82d528a3c9a17991e48a1eeb1df0"
+      "text_sha256": "c160c2efed75ffb8e426853c6fd3588df40e685a36f05aa70b0456ff1f548d09"
     },
     "ambient/seed65/PAL": {
       "bars": 32,
@@ -178,7 +178,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -192,7 +192,7 @@
       "speed": 1,
       "tempo": 80,
       "text_length": 5004,
-      "text_sha256": "2255d4f79ad4d2d41b01a513915787850b913d904d301a9ff437987ed9df2021"
+      "text_sha256": "23fe4a1bc536893ddf20c12c0ae424840fcce5b385f456451839699ea1128e81"
     },
     "chiptune/seed1/NTSC": {
       "bars": 32,
@@ -210,7 +210,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -224,7 +224,7 @@
       "speed": 1,
       "tempo": 130,
       "text_length": 7009,
-      "text_sha256": "3b88f22e8df4eba9b5764d4de3d98a887dcfc106941dd39d27bdc7126ff5a658"
+      "text_sha256": "eb0f4341493d84f8f5586888ba88fce3df431dc2bb0b01a6f7beb02406f83c35"
     },
     "chiptune/seed1/PAL": {
       "bars": 32,
@@ -242,7 +242,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -256,7 +256,7 @@
       "speed": 1,
       "tempo": 130,
       "text_length": 7008,
-      "text_sha256": "1278a66afe8cd75aec2ce5af1293110560a32823ed8be80a2e12fdb768cfda62"
+      "text_sha256": "f3cb547124808cf16368edeb64bb1de6c95e56826a5581ed5cf36932c66268b2"
     },
     "chiptune/seed12345/NTSC": {
       "bars": 32,
@@ -274,7 +274,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -289,7 +289,7 @@
       "speed": 1,
       "tempo": 130,
       "text_length": 6646,
-      "text_sha256": "28223fa1f6705669faba61d0c1ab8664013ce931231e92a666a988a1c996b080"
+      "text_sha256": "ab877776286fa43285f507bab1cef18c1a17557070f1754211e7f59863dd4434"
     },
     "chiptune/seed12345/PAL": {
       "bars": 32,
@@ -307,7 +307,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -322,7 +322,7 @@
       "speed": 1,
       "tempo": 130,
       "text_length": 6645,
-      "text_sha256": "b1439b5f186d6338de0009b75d8c5504a269083e1bf26d2eb28c051a3531f93b"
+      "text_sha256": "d587b735b36bb3f8e8827a140613a70f7ac370351db1bbb52ff0778fde5318fa"
     },
     "chiptune/seed65/NTSC": {
       "bars": 32,
@@ -340,7 +340,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -354,7 +354,7 @@
       "speed": 1,
       "tempo": 130,
       "text_length": 7016,
-      "text_sha256": "762dfd9c2d68bd14e8a3cab2927b039bac1c345127a624932c0593de5e206756"
+      "text_sha256": "a103cee6eed364fd9010b8050bb3b0a3942ddc916ccc5835be12811cc59c9ae9"
     },
     "chiptune/seed65/PAL": {
       "bars": 32,
@@ -372,7 +372,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C minor",
@@ -386,7 +386,7 @@
       "speed": 1,
       "tempo": 130,
       "text_length": 7015,
-      "text_sha256": "c7f18a112ca733c8c26bc592fea4751a96beb445fa547f958301fbfc42af507a"
+      "text_sha256": "57427bdc5d6e42d2ee5ec34b1dc662f7db0f6121c1ad3c9e6dab4b9c2b4ec01e"
     },
     "funk/seed1/NTSC": {
       "bars": 36,
@@ -404,7 +404,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C dorian",
@@ -418,7 +418,7 @@
       "speed": 1,
       "tempo": 105,
       "text_length": 5051,
-      "text_sha256": "e3ff4fca059fc28ae413c9cfec54a5f3d3b0e395157f39ba68f7dadb7dbfa75b"
+      "text_sha256": "672c96ed942039ac7ad48f13f65e4508c0dffb00613fe10aed927a664b8dc0c9"
     },
     "funk/seed1/PAL": {
       "bars": 36,
@@ -436,7 +436,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C dorian",
@@ -450,7 +450,7 @@
       "speed": 1,
       "tempo": 105,
       "text_length": 5050,
-      "text_sha256": "0fbe0fbfccc0b9b7139fc99082c3825aa266fdfa6f05bd9ec7eaca951e132034"
+      "text_sha256": "2da1afb85dc1ceadd8ae30b8088fe6d4ac0b47e5af12e15a4e9eacdca14f6207"
     },
     "funk/seed12345/NTSC": {
       "bars": 36,
@@ -468,7 +468,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C dorian",
@@ -482,7 +482,7 @@
       "speed": 1,
       "tempo": 105,
       "text_length": 4667,
-      "text_sha256": "b5cfc4d8ada7fbc4b1011446e40bcd5923e3be78d33965df701280ea25919a45"
+      "text_sha256": "d77ebf06d67a4ef8fffd3a2ef1b7449513d6ae3191d3ccea958b1ac9f4fde254"
     },
     "funk/seed12345/PAL": {
       "bars": 36,
@@ -500,7 +500,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C dorian",
@@ -514,7 +514,7 @@
       "speed": 1,
       "tempo": 105,
       "text_length": 4666,
-      "text_sha256": "814acdd0f72ad86a2611c13227eb43974e6d8657e7b20104c57230ea1682c8fa"
+      "text_sha256": "193f7c3f86cfd620aa2d331ec8d9250fc4136151f9ce5747c35407639103d536"
     },
     "funk/seed65/NTSC": {
       "bars": 36,
@@ -532,7 +532,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C dorian",
@@ -546,7 +546,7 @@
       "speed": 1,
       "tempo": 105,
       "text_length": 4644,
-      "text_sha256": "ab815078029e4da458c1d3f8f5261025d7a6afd26f9ce6c5fb3883439557998d"
+      "text_sha256": "7528e9f002fcc4598f84e70a50cd07aa7193fdb356f7072d4a5d45e27b4d6eb8"
     },
     "funk/seed65/PAL": {
       "bars": 36,
@@ -564,7 +564,7 @@
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.2"
+          "version": "1.7"
         }
       },
       "key": "C dorian",
@@ -578,7 +578,7 @@
       "speed": 1,
       "tempo": 105,
       "text_length": 4643,
-      "text_sha256": "bbcc34af0e9d429823df9139554d4ea07c9479c309528f8b6b8208e6be4600ee"
+      "text_sha256": "0f9ca116f090257a3332f951107d8c2d4c01e80422d6dbb68b0d733536c984e6"
     }
   },
   "mcp_files": {

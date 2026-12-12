@@ -15,7 +15,7 @@
 # Voices: v1 drone, then the hidden ring source of the bells (Water), then drone again. v2 koto, then bells, then maj7/m9 glass
 # arps, then koto with the thud. v3 (filter owner, the only filtered channel) wind, flute, water plucks with the thud, bright flute, dark flute, wind.
 # Accepted lint: none.
-sidwave: 1.3
+sidwave: 1.7
 title: "Blue Current"
 tempo: 68.35
 mode: "PAL"

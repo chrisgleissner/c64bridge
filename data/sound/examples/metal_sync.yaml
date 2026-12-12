@@ -2,7 +2,7 @@
 # Techniques: Palm-muted kick/chug and power-chord transitions share the bass channel; 7/8 grouped 2+2+3, a 12/8 bridge at 125 BPM, twin guitar answers, pinch harmonics, snare fills, and a ramped stop-time coda.
 # Learn: The three-note descending riff moves through E minor, turns into a broad bridge, then returns transposed to F# minor before a solo and altered verse. Bar 8 drops into the abrupt 7/8 riff; bar 69's lone call precedes the final cadence.
 # Accepted lint: LEVEL-NOOP on sustain-zero drum hits; HR-GAP at the notated stop-time; FILTER-STEP at the abrupt riff entrance; ARP-FAST on the 100 Hz fused chords (calls: 1).
-sidwave: 1.3
+sidwave: 1.7
 title: "Iron Weather"
 tempo: 167.08
 meter: "4/4"
