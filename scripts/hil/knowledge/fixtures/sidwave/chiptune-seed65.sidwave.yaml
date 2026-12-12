@@ -1,0 +1,92 @@
+# SIDWave 1.7 fixture score for the SIDWave hardware cases (scripts/hil/knowledge/cases/sidwave-audio.mjs, sidwave-playback.mjs
+# and scripts/sidwave-hil.mjs). The cases play this file; they do not generate music at run time.
+# Produced once with sidwave 0.12.1: generateSidwave({ composer: 2, root: 'C3', style: 'chiptune', seed: 65, system: 'PAL' })
+# (composer 2), then the header was set to "1.7". The compiled PRG is byte-identical to the one compiled with the header the
+# generator wrote (1.2), which was checked when this file was made.
+# Cut to the first 8 bars: the timeline keeps the opening entries up to 8 bars (the last one shortened where needed)
+# and the patterns that no entry uses are removed, so the hardware runs stay inside their time limit.
+# Do not regenerate this file: the figures in doc/sidwave-hil.md and doc/sidwave-cookbook.md are measured on exactly this score.
+sidwave: "1.7"
+title: Composer 2 | chip-aaba-minor | 41
+author: SIDWave composer 2
+tempo: 130
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 8
+        groove: C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ C2 ~ C3 ~ | F2 ~ F2 ~ F2 ~ F3 ~ F2 ~ F2 ~
+          F2 ~ F3 ~ | C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ C2 ~ C3 ~ | A#2 ~ A#2 ~ A#2
+          ~ A#3 ~ A#2 ~ A#2 ~ A#1 ~ ~ ~ | C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ C2 ~ C3
+          ~ | D#2 ~ D#2 ~ D#2 ~ D#3 ~ D#2 ~ D#2 ~ D#2 ~ D#3 ~ | A#2 ~ A#2 ~ A#2
+          ~ A#3 ~ A#2 ~ A#2 ~ A#2 ~ A#3 ~ | C2 ~ C2 ~ C2 ~ C3 ~ C2 ~ C2 ~ A#1 ~
+          ~ ~
+  - id: 2
+    name: Chord arpeggio
+    role: arp
+    level: 9
+    patterns:
+      arp1:
+        length: 0.25
+        bars: 8
+        groove: C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ |
+          F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor
+          ~ F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor ~
+          F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor
+          ~ | C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ | A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ | C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ |
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~ |
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ A#3@lib:chip_arp_major ~ |
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:lead_pwm
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 8
+        groove: (D#5 ~ ~ D5 C5 ~ C5 ~ G4 ~ A#4 ~ C5 ~ ~ ~) | (G#4 ~ ~ A#4 G#4 ~ G#4 ~ C5
+          ~ D#5 C5 ~ ~ ~ ~) | (C5 ~ ~ C5 ~ ~ ~ ~ G5 ~ D5 D#5 ~ ~ ~ ~) | (D5 ~ ~
+          ~ F5 ~ ~ ~ D5 ~ ~ ~ ~ ~ ~ ~) | (C5 ~ ~ A#4 G4 ~ G4 ~ D#5 ~ G5 C5 ~ ~
+          G#4 ~) | (A#4 ~ ~ G#4 G4 ~ G4 ~ A#4 ~ D5 ~ D#5 ~ ~ ~) | (D5 ~ ~ A#4 ~
+          ~ ~ ~ D5 ~ D5 ~ F5 ~ ~ ~) | (D#5 ~ D5 ~ G5 ~ ~ ~ C5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: A1
+    bars: 8
+    level: mf
+    layers:
+      v3: lead1
+      v1: bass1
+      v2: arp1
