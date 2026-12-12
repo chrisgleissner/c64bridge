@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.7.3 - 2026-12-12
+
+### Bug Fixes
+
+- `c64_printer`: jobs always open the printer with a secondary address (0 for the MPS, 1 for Epson), and the bitmap and DLL programs send a form feed before `CLOSE`. Before, a job opened without a secondary address printed nothing until the next job, and with PNG output `CLOSE` alone did not write the page. The form feed defaults on when the Ultimate IEC printer is enabled at device 4
+- VICE: `poweroff`, `power_cycle`, `nuclear_reset` and server shutdown send the monitor quit command and give VICE up to 5 s to exit by itself before signalling it, so a file saved just before is written back to the attached disk image (#298, #299)
+
+### Features
+
+- configuration: the Ultimate configuration items c64bridge uses are listed in one place and checked on every Ultimate target; SIDWAVE setup on a device without the SID mapping or mixer categories names the missing categories (#300)
+
+### Documentation
+
+- every measured statement in the served hardware documents now cites a reproducible HIL run on the Ultimate 64, C64 Ultimate, Ultimate II+L or VICE. About 600 further statements were measured (755 now cite a ledger row, against 159 in 1.7.2), and those found wrong were corrected under new IDs (#272). Among the corrections:
+  - U64_SAVEMEM stops the C64 for part of the time;
+  - a reset aborts a UCI command in flight only on builds with the reply deferral (1541ultimate PR #1072);
+  - the GeoRAM window works only after `machine:reboot`;
+  - the C64U 1.2.1 defaults for ACIA mapping (`DE00/NMI`) and the ident service (`Disabled`);
+  - the 1 MHz hold after a program start (2.60 s);
+  - the UCI log buffer wraps at 508 bytes;
+  - the DualSID range split allows `A7` to `A9`;
+  - the printer needs a secondary address and a form feed
+- statements that need a power cycle, hardware the bench lacks, video capture or a root cause are listed in #322
+- the served documents are condensed; the served text is smaller than in 1.7.0
+
+### Other
+
+- HIL: the runner writes back configuration items a failed case left changed (#313); the VICE smoke test connects only to its own monitor (#312)
+- HIL: `net-ultimate-link` no longer runs, because repeated modem calls left the listening Ultimate unreachable until a power cycle (GideonZ/1541ultimate#1201)
+
 ## 1.7.2 - 2026-12-05
 
 ### Documentation
