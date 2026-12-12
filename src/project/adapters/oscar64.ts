@@ -5,10 +5,9 @@ import { ToolValidationError } from "../../tools/errors.js";
 import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
 import {
-  runProgram,
+  resolveLauncher, runProgram,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
 } from "../toolchain.js";
-import { checkProjectInputs, type InputDirective } from "./inputScan.js";
 
 /** `<absolute path>(<line>, <column>) : error 3005: message`, the form of a diagnostic that refers to a source file. */
 const FILE_DIAGNOSTIC = /^(.+)\((\d+), (\d+)\) : (error|warning) (\d+): (.*)$/;
@@ -111,6 +110,7 @@ export function oscar64Options(request: Pick<BuildRequest, "entry" | "manifest">
     for (const [name, raw] of Object.entries(value)) {
       if (typeof raw !== "number" && typeof raw !== "string") throw new ToolValidationError(`oscar64 define ${name} must be a number or a string.`, { path: "$.toolchain.options.defines" });
       const text = String(raw);
+      if (BLOCKED_MACROS.has(name)) throw new ToolValidationError(`oscar64 may not define or undefine ${name}; it is a directive or #embed word.`, { path: "$.toolchain.options.defines" });
       if (!SAFE_DEFINE_NAME.test(name) || !SAFE_DEFINE_VALUE.test(text)) throw new ToolValidationError(`oscar64 define ${name} is not a plain name and number or identifier.`, { path: "$.toolchain.options.defines" });
       result.defines.push([name, text]);
     }
@@ -131,27 +131,276 @@ export function oscar64Arguments(options: Oscar64Options, entry: string, files: 
   return args;
 }
 
-const OSCAR64_DIRECTIVES: InputDirective = {
-  pattern: [
-    // Angle brackets name a system header, which is not checked.
-    /^\s*#\s*(include)\b(?!\s*<)(.*)$/,
-    /^\s*#\s*pragma\s+(compile)\s*\((.*)$/,
-    // `#embed [size [skip]] [format] "file"`: the words and numbers before the file are skipped.
-    /^\s*#\s*(embed)\b(?!(?:\s+\w+)*\s*<)(?:\s+\w+)*(.*)$/,
-  ],
-  binary: new Set(["embed"]),
-  label: (name) => (name === "compile" ? "#pragma compile" : `#${name}`),
-};
+const MAX_INCLUDE_DEPTH = 32;
+const MAX_SCANNED_FILES = 2000;
+
+/** Words that `#embed` accepts before the file name (Scanner.cpp of oscar64 f38a1f2; the documented ones plus `ctm_material`). */
+const EMBED_WORDS = new Set([
+  "rle", "lzo", "word", "ctm_chars", "ctm_material", "ctm_attr1", "ctm_attr2", "ctm_tiles8", "ctm_tiles8sw", "ctm_tiles16",
+  "ctm_map8", "ctm_map16", "spd_sprites", "spd_tiles",
+]);
+/** Names that a macro may not take: an `#embed` word could be replaced by a string with another file name. */
+const BLOCKED_MACROS = new Set([...EMBED_WORDS, "include", "embed", "pragma", "compile"]);
+const EMBED_NUMBER = /^(?:0[xX][0-9A-Fa-f]+|\d+)[uUlL]*$/;
 
 /**
- * Refuses an oscar64 project whose sources read files outside the project directory: `#include "file"`,
- * `#pragma compile("file")` and the quoted file of `#embed` must name their file with a plain string literal.
- * Included and compiled files are scanned in turn; embedded files are only checked. Angle-bracket forms name
- * system files and are not checked. See `checkProjectInputs` for the limits of the textual scan.
+ * The text as the compiler's scanner sees it before it looks at a directive: lines ending in a backslash are joined
+ * with the next one, `//` comments end at the line end, and `/* *\/` comments become one space (their line breaks
+ * stay). Comment markers inside string and character literals are text. Each result keeps the number of the physical
+ * line where it starts.
  */
-export function checkOscar64Inputs(request: BuildRequest): void {
+export function oscar64LogicalLines(text: string): Array<{ line: number; code: string }> {
+  const source = text.replace(/\r\n?/g, "\n");
+  const lines: Array<{ line: number; code: string }> = [];
+  let code = "";
+  let start = 1;
+  let line = 1;
+  let quote = "";
+  let block = false;
+  let comment = false;
+  const flush = () => {
+    lines.push({ line: start, code });
+    code = "";
+    start = line;
+  };
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i]!;
+    const next = source[i + 1];
+    if (ch === "\\" && next === "\n") {
+      i++;
+      line++;
+      continue;
+    }
+    if (ch === "\n") {
+      line++;
+      quote = "";
+      comment = false;
+      flush();
+      continue;
+    }
+    if (block) {
+      if (ch === "*" && next === "/") {
+        block = false;
+        i++;
+      }
+      continue;
+    }
+    if (comment) continue;
+    if (quote) {
+      code += ch;
+      if (ch === "\\" && next !== undefined && next !== "\n") {
+        code += next;
+        i++;
+      } else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      block = true;
+      code += " ";
+      i++;
+    } else if (ch === "/" && next === "/") comment = true;
+    else {
+      if (ch === "\"" || ch === "'") quote = ch;
+      code += ch;
+    }
+  }
+  flush();
+  return lines;
+}
+
+/** Positions of `#` outside string and character literals. */
+function hashPositions(code: string): number[] {
+  const positions: number[] = [];
+  let quote = "";
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]!;
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = "";
+    } else if (ch === "\"" || ch === "'") quote = ch;
+    else if (ch === "#") positions.push(i);
+  }
+  return positions;
+}
+
+interface FileRequest {
+  line: number;
+  kind: "include" | "embed" | "compile";
+  name: string;
+  angle: boolean;
+}
+
+/**
+ * The files that a source reads, with a ToolValidationError for text that cannot be checked. A directive may only
+ * start a line (the compiler also recognises one after other tokens, which is refused here); `#include` and
+ * `#embed` take a string literal or an angle-bracket name, `#embed` only integers and the known format words before
+ * it, `#pragma compile` a string literal, and `#line` may not set a file name (it changes the base of `#pragma compile`).
+ */
+export function oscar64FileRequests(text: string, label: string): FileRequest[] {
+  const requests: FileRequest[] = [];
+  for (const { line, code } of oscar64LogicalLines(text)) {
+    const where = `${label}:${line}`;
+    for (const at of hashPositions(code)) {
+      const m = /^#\s*(include|embed|pragma\s+compile|line|define|undef|assign)\b/.exec(code.slice(at));
+      if (!m) continue;
+      const directive = m[1]!.replace(/\s+/g, " ");
+      const shown = directive === "pragma compile" ? "#pragma compile" : `#${directive}`;
+      if (directive === "define" || directive === "undef" || directive === "assign") {
+        const macro = /^\s*([A-Za-z_]\w*)/.exec(code.slice(at + m[0].length))?.[1];
+        if (macro !== undefined && BLOCKED_MACROS.has(macro)) {
+          throw new ToolValidationError(`${where}: #${directive} ${macro}: a source may not define or undefine ${macro}; it is a directive or #embed word, and a macro could replace it with another file name.`, { path: where });
+        }
+        continue;
+      }
+      if (code.slice(0, at).trim() !== "") throw new ToolValidationError(`${where}: ${shown} must start its line; the compiler also accepts it after other tokens, which cannot be checked.`, { path: where });
+      const rest = code.slice(at + m[0].length);
+      if (directive === "line") {
+        if (rest.includes("\"")) throw new ToolValidationError(`${where}: #line with a file name changes where #pragma compile looks for files and cannot be checked.`, { path: where });
+        continue;
+      }
+      const plain = `${where}: ${shown} must name its file with a plain string literal${directive === "pragma compile" ? "" : " or <name>"}; an expression cannot be checked.`;
+      let name: string;
+      let angle = false;
+      if (directive === "pragma compile") {
+        const literal = /^\s*\(\s*"([^"\\\n]*)"\s*\)\s*$/.exec(rest);
+        if (!literal) throw new ToolValidationError(plain, { path: where });
+        name = literal[1]!;
+      } else {
+        let tail = rest;
+        if (directive === "embed") {
+          let numbers = true;
+          for (;;) {
+            const word = /^\s*([A-Za-z0-9_$]+)/.exec(tail);
+            if (!word) break;
+            const isNumber = EMBED_NUMBER.test(word[1]!);
+            if (!(isNumber && numbers) && !EMBED_WORDS.has(word[1]!)) {
+              throw new ToolValidationError(`${where}: ${word[1]} is not an #embed format word or a number; a macro cannot be checked.`, { path: where });
+            }
+            if (!isNumber) numbers = false;
+            tail = tail.slice(word[0].length);
+          }
+        }
+        const quoted = /^\s*"([^"\\\n]*)"\s*$/.exec(tail);
+        const bracketed = quoted ? null : /^\s*<([^>\\\n]*)>\s*$/.exec(tail);
+        if (!quoted && !bracketed) {
+          if (/\\/.test(tail) && /^\s*[<"]/.test(tail)) throw new ToolValidationError(`${where}: a file name with a backslash cannot be checked.`, { path: where });
+          throw new ToolValidationError(plain, { path: where });
+        }
+        name = (quoted ?? bracketed)![1]!;
+        angle = bracketed !== null;
+      }
+      if (name === "") throw new ToolValidationError(`${where}: ${shown} names an empty file.`, { path: where });
+      requests.push({ line, kind: directive === "pragma compile" ? "compile" : directive as "include" | "embed", name, angle });
+    }
+  }
+  return requests;
+}
+
+/** Real path of an existing file or directory, resolving links as the operating system does for the string; undefined when it does not exist. */
+function existingPath(candidate: string): string | undefined {
+  try {
+    return fs.realpathSync.native(candidate);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The compiler's own directories: the directory above `bin` (a search path of the compiler) and its `include` directory. */
+export function oscar64Directories(): { root: string; include: string } | undefined {
+  const tool = resolveLauncher(oscar64Adapter.tools[0]!);
+  if (!tool) return undefined;
+  try {
+    // The compiler locates itself through /proc/self/exe, which is the real path of the executable.
+    const root = path.dirname(path.dirname(fs.realpathSync.native(tool.path)));
+    const include = fs.realpathSync.native(path.join(root, "include"));
+    return { root, include };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Refuses an oscar64 project whose sources read files outside the project directory. The scan follows what the
+ * compiler does: it runs in a work directory below `request.outDir` and looks a quoted name up relative to that
+ * working directory, then the including file's directory, then its own directory, its `include` directory and
+ * `include/oscar64`; an angle-bracket name skips the including file's directory. The first existing file is read, and it
+ * must be inside the project or inside the compiler's include directory. A name that exists nowhere must lie inside
+ * the project relative to the including file. `#pragma compile` is resolved relative to the compiling file only. Files
+ * in the project are scanned in turn; embedded files and compiler headers are not. See `oscar64FileRequests` for the
+ * accepted forms.
+ */
+export function checkOscar64Inputs(request: BuildRequest, directories: { root: string; include: string } | null = oscar64Directories() ?? null): void {
   oscar64Options(request);
-  checkProjectInputs(request.projectDir, [request.entry], OSCAR64_DIRECTIVES);
+  const projectDir = request.projectDir;
+  const outDir = request.outDir ?? path.join(projectDir, "build");
+  // The compiler's work directory is a new empty directory below outDir; only a leading ".." leaves it, so a lexical
+  // resolution against a placeholder with the same depth gives the same files.
+  const work = path.join(outDir, ".oscar64-work");
+  const inProject = (real: string) => isWithin(projectDir, real);
+  const inCompilerHeaders = (real: string) => directories !== null && isWithin(directories.include, real);
+  const seen = new Set<string>();
+  const visit = (file: string, depth: number): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (seen.size > MAX_SCANNED_FILES || depth > MAX_INCLUDE_DEPTH) throw new ToolValidationError("The sources include too many files or nest includes too deeply.", { path: "$.sources" });
+    const rel = path.relative(projectDir, file);
+    const fileDir = path.dirname(file);
+    for (const wanted of oscar64FileRequests(fs.readFileSync(file, "utf8"), rel)) {
+      const { name, kind, angle } = wanted;
+      const where = `${rel}:${wanted.line}`;
+      const outside = () => new ToolValidationError(`${where}: ${name} is outside the project directory.`, { path: where });
+      if (angle && (path.isAbsolute(name) || name.split("/").includes("..") || name.includes("\\")) ) {
+        throw new ToolValidationError(`${where}: <${name}> is not allowed; an angle-bracket name may not be absolute or contain "..".`, { path: where });
+      }
+      if (path.isAbsolute(name)) throw outside();
+      if (!isPlainRelativeName(name)) {
+        throw new ToolValidationError(`${where}: ${name} is not a plain relative path: segments may use only letters, digits and _+.- , must not be empty or ".", and ".." may only start the name.`, { path: where });
+      }
+      if (kind !== "compile" && directories === null) {
+        throw new ToolValidationError(`${where}: ${name} cannot be checked because the compiler cannot locate the oscar64 installation (its include directory is one of the search paths).`, { path: where });
+      }
+      // Every directory in which the compiler may look for the name, in any order.
+      const candidates: string[] = [];
+      if (kind === "compile") candidates.push(`${fileDir}/${name}`);
+      else {
+        candidates.push(path.resolve(work, name));
+        if (!angle) candidates.push(`${fileDir}/${name}`);
+        candidates.push(`${directories!.root}/${name}`, `${directories!.include}/${name}`, `${directories!.include}/oscar64/${name}`);
+      }
+      const found = [...new Set(candidates.map(existingPath).filter((real): real is string => real !== undefined))];
+      for (const real of found) {
+        if (!inProject(real) && !(kind !== "compile" && inCompilerHeaders(real))) throw outside();
+      }
+      if (found.length === 0) {
+        // Nothing is read. A missing project file is reported by the compiler; a name that leaves the project is not accepted.
+        if (angle) throw new ToolValidationError(`${where}: <${name}> was not found in the compiler include directory.`, { path: where });
+        if (!inProject(path.resolve(fileDir, name))) throw outside();
+        continue;
+      }
+      if (kind !== "embed") {
+        for (const real of found) if (inProject(real) && fs.statSync(real).isFile()) visit(real, depth + 1);
+      }
+    }
+  };
+  const entry = existingPath(path.resolve(projectDir, request.entry));
+  if (entry === undefined || !inProject(entry)) throw new ToolValidationError(`${request.entry} is outside the project directory.`, { path: "$.sources" });
+  visit(entry, 0);
+}
+
+const NAME_SEGMENT = /^[A-Za-z0-9_+.-]+$/;
+
+/** A relative name whose segments are plain (letters, digits, `_+.-`; not empty, not `.`), with `..` only before the other segments. */
+function isPlainRelativeName(name: string): boolean {
+  let leading = true;
+  for (const segment of name.split("/")) {
+    if (segment === "..") {
+      if (!leading) return false;
+      continue;
+    }
+    leading = false;
+    if (segment === "." || !NAME_SEGMENT.test(segment)) return false;
+  }
+  return true;
 }
 
 export const oscar64Adapter: ToolchainAdapter = {
@@ -171,10 +420,12 @@ export const oscar64Adapter: ToolchainAdapter = {
     const tool = tools.oscar64!;
     const options = oscar64Options(request);
     // Outputs go to a directory of the tool's own so that a failed run leaves no partial file in the build directory.
+    // The compiler also runs there (an empty directory) with an absolute entry: it looks up a name relative to the
+    // working directory first, and in the project directory that would reach files above the project.
     const work = fs.mkdtempSync(path.join(request.outDir, ".oscar64-"));
     try {
       const files = { prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.asm") };
-      const run = await runProgram(tool, oscar64Arguments(options, request.entry, files), { cwd: request.projectDir, ...(request.signal ? { signal: request.signal } : {}) });
+      const run = await runProgram(tool, oscar64Arguments(options, path.join(request.projectDir, request.entry), files), { cwd: work, ...(request.signal ? { signal: request.signal } : {}) });
       const text = `${run.stderr}\n${run.stdout}`;
       const { diagnostics, unparsed } = parseOscar64Output(text, request.projectDir);
       const hasError = diagnostics.some((d) => d.severity === "error");

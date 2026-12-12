@@ -277,6 +277,15 @@ test("review 2: 64tass sources may not read files outside the project", () => {
   assert.doesNotThrow(() => checkTassInputs(tassRequest(dir)));
 });
 
+test("review 2b: 64tass .binary accepts a project file and refuses a path or trailing text that names another file", () => {
+  const dir = makeProject({}, { "src/main.asm": ' .binary "ok.bin"\n', "src/ok.bin": "x" });
+  assert.doesNotThrow(() => checkTassInputs(tassRequest(dir)));
+  for (const line of [' .binary "../../../../etc/hostname"', ' .binary "ok.bin"/"../../../../etc/hostname"', ' .binary "../../../../etc/hostname")', ' .binary "ok.bin" / "/etc/hostname"']) {
+    fs.writeFileSync(path.join(dir, "src/main.asm"), `${line}\n`);
+    assert.throws(() => checkTassInputs(tassRequest(dir)), /outside the project directory|plain string literal/, line);
+  }
+});
+
 test("review 1: a symbolic link as output directory or output file is refused", async () => {
   const dir = makeProject();
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "gd2-out-"));

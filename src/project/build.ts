@@ -191,7 +191,7 @@ export async function initProject(dir: string, name: string, toolchain: string):
   for (const existing of [manifestPath, sourcePath, ledgerPath]) {
     if (fs.existsSync(existing) || isSymlink(existing)) throw new ToolValidationError(`${existing} already exists; init does not overwrite files.`, { path: "$.dir" });
   }
-  const source = { builtin: INIT_SOURCE, ca65: INIT_SOURCE_CA65, oscar64: INIT_SOURCE_OSCAR64 }[toolchain] ?? INIT_SOURCE_TASS;
+  const source = new Map([["builtin", INIT_SOURCE], ["ca65", INIT_SOURCE_CA65], ["oscar64", INIT_SOURCE_OSCAR64]]).get(toolchain) ?? INIT_SOURCE_TASS;
   parseManifest({ name, toolchain: { kind: toolchain }, sources: [entry], entry, segments: [] });
   const manifest = {
     name,
