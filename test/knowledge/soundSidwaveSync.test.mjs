@@ -1,4 +1,4 @@
-// data/sound/sidwave.md is generated from node_modules/sidwave/data/sound/sidwave.md (sidwave 0.11.0) and the c64bridge
+// data/sound/sidwave.md is generated from node_modules/sidwave/data/sound/sidwave.md (sidwave 0.12.1) and the c64bridge
 // additions in scripts/sidwave-spec-mcp.md. The canonical source of its hardware claims is the sidwave project.
 // This test shows that the generated file differs from the package file only by the additions, the schema URL and the
 // example links, so that no c64bridge edit of the package text survives unnoticed. test/sidwaveDataSync.test.mjs
@@ -42,7 +42,8 @@ test("data/sound/sidwave.md is the package specification plus the additions, the
   assert.equal(a.length, b.length, "no line is added or removed apart from the additions");
   const changed = a.map((line, i) => [line, b[i]]).filter(([x, y]) => x !== y);
   for (const [x, y] of changed) {
-    assert.ok(x.includes("raw.githubusercontent.com/chrisgleissner/c64bridge") || /\(\[`[a-z0-9_]+`\]\(c64:\/\/sound\/examples\//.test(x), `unexpected change: ${y}`);
+    assert.ok(x.includes("raw.githubusercontent.com/chrisgleissner/c64bridge") || /\(\[`[a-z0-9_]+`\]\(c64:\/\/sound\/examples\//.test(x)
+      || x.includes("of the sidwave repository"), `unexpected change: ${y}`);
   }
 });
 

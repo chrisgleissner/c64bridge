@@ -19,7 +19,7 @@ evidence stays reproducible.
 | `1541U-3.12a` | same repository, tag `v3.12a`; as above | `c8bf2f826fb47c6d7caec4395e1218855dea6b58` |
 | `LWIP-FBD` | GideonZ/lwip, the `software/lwip` submodule of tag `v3.12` | `fbd597e4500bbd51c8872f1ab11e50dba075f291` |
 | `VICE` | VICE 3.10 release source, `vice-3.10.tar.gz` | SHA-256 `8e5bac18cbcb9f192380ad3ef881f8790f5b75c41d7b3da65d831985d864d6d1` |
-| `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`); paths and lines are those of the package files (`node_modules/sidwave/...`), not of the generated copy in this repository, which adds the C64 Bridge addendum | 0.11.0 |
+| `SIDWAVE` | sidwave npm package (source of `data/sound/sidwave.md`); paths and lines are those of the package files (`node_modules/sidwave/...`), not of the generated copy in this repository, which adds the C64 Bridge addendum | 0.12.1 |
 | `LSPF` | libsidplayfp 3.1.1 (the engine of libsidplayfp-wasm 1.1.1); PSID loader `src/sidtune/PSID.cpp`, `src/psiddrv.cpp` | `732fa8ec8131fc75aafc2eaea583ddcdeea2a3cc` |
 | `CC65` | cc65/cc65 | `cc3c40c54e51b2d9a22b63c85c418a2b11763377` (2026-05-19) |
 | `ACME` | meonwax/acme, GitHub mirror of the ACME cross-assembler (release 0.96 series; `src/symbol.c`, `src/acme.c`, `docs/QuickRef.txt`); the maintained upstream is on SourceForge | `99fae48b1fc44a3fc25b84d51857d36c1d6967e1` (2019-02-19) |
