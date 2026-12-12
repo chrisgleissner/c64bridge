@@ -72,6 +72,9 @@ function createViceFacade(monitor) {
     async debugStopOperation(fn) {
       return fn(monitor);
     },
+    async waitForStop() {
+      return { session: true, stopped: true };
+    },
   };
 }
 
@@ -270,8 +273,8 @@ test("C64Client MCP tool coverage", async (t) => {
       async registersAvailable(memspace) { monitorCalls.push(["registersAvailable", memspace]); return [{ id: 0, name: "PC", bits: 16, size: 2 }]; },
       async registersGet(memspace) { monitorCalls.push(["registersGet", memspace]); return [{ id: 0, size: 2, value: 0x0801 }]; },
       async registersSet(writesArg, optionsArg) { monitorCalls.push(["registersSet", writesArg, optionsArg]); return [{ id: 0, size: 2, value: 0x0802 }]; },
-      async stepInstructions(count, optionsArg) { monitorCalls.push(["stepInstructions", count, optionsArg]); },
-      async stepReturn() { monitorCalls.push("stepReturn"); },
+      async stepInstructions(count, optionsArg) { monitorCalls.push(["stepInstructions", count, optionsArg]); return true; },
+      async stepReturn() { monitorCalls.push("stepReturn"); return true; },
       async displayGet(optionsArg) {
         monitorCalls.push(["displayGet", optionsArg]);
         const debugWidth = 6;

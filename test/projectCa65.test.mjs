@@ -102,7 +102,7 @@ test("ca65 adapter: the ld65 map and the label file give placed ranges and label
   assert.deepEqual([...ca65Adapter.parseLabels(fixture("ld65-2.19-labels.txt"))], [["other", 0x815], ["start", 0x80d]]);
 });
 
-test("[A:TOOL-904] ca65 adapter: arguments come from a fixed table and options are validated", () => {
+test("[A:TOOL-905] ca65 adapter: arguments come from a fixed table and options are validated", () => {
   const options = ca65Options(request({ cpu: "6502X", defines: { DEBUG: 1, MODE: "fast" } }));
   assert.deepEqual(options.units, ["src/main.s"]);
   assert.deepEqual(ca65UnitArguments(options, "src/main.s", { object: "/w/u0.o", listing: "/w/u0.lst" }),
@@ -133,7 +133,7 @@ test("ca65 adapter: a config must be a file inside the project", () => {
   for (const bad of ["../x.cfg", outside, "-C", "link.cfg", "missing.cfg", ""]) assert.throws(() => ca65Options(req(bad)), /config|does not exist|not a regular file/, bad);
 });
 
-test("[A:TOOL-904] ca65 adapter: the generated config has one area and one segment per manifest segment", () => {
+test("[A:TOOL-905] ca65 adapter: the generated config has one area and one segment per manifest segment", () => {
   assert.equal(ca65Config(SEGMENTS, "build/w/"), [
     "MEMORY {",
     "    code: file = \"build/w/seg_code.bin\", start = $0801, size = $07FF;",
@@ -149,7 +149,7 @@ test("[A:TOOL-904] ca65 adapter: the generated config has one area and one segme
   assert.throws(() => ca65Config(SEGMENTS, "w\"/"), /work path/);
 });
 
-test("[A:TOOL-904] ca65 adapter: the PRG is stitched from area files in address order", () => {
+test("[A:TOOL-905] ca65 adapter: the PRG is stitched from area files in address order", () => {
   const prg = stitchPrg([
     { start: 0x2000, bytes: Uint8Array.of(7) },
     { start: 0x0400, bytes: new Uint8Array(0) },
@@ -205,7 +205,7 @@ test("ca65 adapter: init writes a ca65 project, and 64tass and builtin keep thei
   assert.match(JSON.stringify(schema.inputSchema), /"ca65"/);
 });
 
-test("[A:TOOL-904] the same fixture project builds with ca65 and ld65: labels, PRG and memory-map report", { skip: !HAVE_CA65 }, async () => {
+test("[A:TOOL-905] the same fixture project builds with ca65 and ld65: labels, PRG and memory-map report", { skip: !HAVE_CA65 }, async () => {
   const dir = makeProject({ units: ["src/main.s", "src/lib.s"] });
   const built = payload(await project({ op: "build", dir, listing: true }));
   assert.deepEqual(built.diagnostics.filter((d) => d.severity === "error"), []);
@@ -227,7 +227,7 @@ test("[A:TOOL-904] the same fixture project builds with ca65 and ld65: labels, P
   assert.equal(fs.readdirSync(path.join(dir, "build")).some((f) => f.startsWith("seg_")), false);
 });
 
-test("[A:TOOL-904] a ca65 project with its own ld65 config builds the PRG with ld65 directly", { skip: !HAVE_CA65 }, async () => {
+test("[A:TOOL-905] a ca65 project with its own ld65 config builds the PRG with ld65 directly", { skip: !HAVE_CA65 }, async () => {
   const cfg = "MEMORY {\n  LOAD: file = %O, start = $0801, size = $0800;\n}\nSEGMENTS {\n  code: load = LOAD, type = rw;\n}\n";
   const dir = makeProject({ config: "link.cfg" }, { "src/main.s": ".segment \"code\"\n.word $0805\n.word 10\nstart: lda #1\n sta $d020\n jmp start\n", "link.cfg": cfg }, {
     sources: ["src/main.s"], segments: [{ name: "code", start: 0x0801, end: 0x0fff, kind: "code" }],

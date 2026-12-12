@@ -154,17 +154,28 @@ function debugStub(overrides = {}) {
     async viceRegistersGet() { return [{ id: 0, size: 2, value: pc }, { id: 1, size: 1, value: 0x2a }, { id: 5, size: 1, value: 0b10100011 }]; },
     async viceStepInstructions() { pc += 3; return { stopped: true }; },
     async viceStepReturn() { pc = 0xc010; return { stopped: true }; },
-    async viceWaitForStop() { return { session: true, stopped: true }; },
-    async viceCheckpointList() {
-      return [
-        { id: 4, start: 0xc003, end: 0xc003, enabled: true, operations: { execute: true, load: false, store: false } },
-        { id: 5, start: 0xc003, end: 0xc003, enabled: true, operations: { execute: false, load: true, store: false } },
-      ];
-    },
+    async viceWaitForStop() { return { session: true, stopped: true, checkpointIds: pc === 0xc003 ? [4] : undefined }; },
     ...overrides,
   };
   return { calls, client };
 }
+
+test("step and step return report a checkpoint interruption without claiming completion", async () => {
+  const { debugModuleGroup } = await import("../src/tools/debug.js");
+  const interrupted = { stopped: true, checkpointIds: [7] };
+  const { client } = debugStub({
+    async viceStepInstructions() { return interrupted; },
+    async viceStepReturn() { return interrupted; },
+  });
+  const ctx = { client, logger, platform: platform("vice") };
+  for (const args of [{ op: "step", count: 5 }, { op: "step_return" }]) {
+    const result = await debugModuleGroup.invoke("c64_debug", args, ctx);
+    assert.equal(result.structuredContent.data.success, false);
+    assert.equal(result.structuredContent.data.stoppedEarly, true);
+    assert.deepEqual(result.structuredContent.data.checkpointIds, [7]);
+    assert.match(result.content[0].text, /interrupted by checkpoint 7/);
+  }
+});
 
 test("HARD06 PROGMEM-7/13 step and monitor state report PC, CPU state, hit checkpoint and decoded registers; metadata is read once", async () => {
   const { debugModuleGroup } = await import("../src/tools/debug.js");
