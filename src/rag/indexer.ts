@@ -4,6 +4,7 @@ GPL-2.0-only
 */
 
 import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EmbeddingIndexFile, EmbeddingRecord, RagLanguage } from "./types.js";
@@ -29,11 +30,9 @@ const BOOTSTRAP_PATH = path.join(CONTEXT_DIR, "bootstrap.md");
 const PROMPTS_DIR = path.join(ASSET_ROOT, ".github/prompts");
 const CHAT_PATH = path.join(CONTEXT_DIR, "chat.md");
 // RAG_DOC_FILES env var can add extra specific files, comma-separated
-const ENV_DOC_FILES = (process.env.RAG_DOC_FILES ?? "")
-  .split(",")
-  .map((entry) => entry.trim())
-  .filter(Boolean)
-  .map((entry) => path.resolve(entry));
+function envDocFiles(): string[] {
+  return (process.env.RAG_DOC_FILES ?? "").split(",").map((entry) => entry.trim()).filter(Boolean).map((entry) => path.resolve(entry));
+}
 
 // Documents written for maintainers and agents of this repository, not C64 reference material
 // (KNOWLEDGE-3): they outranked the curated documents for words like "NMI" or "compile".
@@ -139,12 +138,10 @@ export async function ensureSeedDirs(): Promise<void> {
 async function collectFiles(root: string, exts: string[]): Promise<string[]> {
   const results: string[] = [];
   async function walk(dir: string) {
-    let entries: any[] = [];
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
@@ -352,8 +349,9 @@ function readPromptFiles(): string[] {
       .filter((entry) => entry.isFile() && entry.name.endsWith(".prompt.md"))
       .map((entry) => path.join(PROMPTS_DIR, entry.name))
       .sort();
-  } catch {
-    return [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
 }
 
@@ -593,102 +591,128 @@ async function buildIndexForCategory(
   return { dim: model.dim, model: model.constructor.name, records };
 }
 
-async function writeIndex(filePath: string, index: EmbeddingIndexFile): Promise<void> {
-  const json = JSON.stringify(index);
+async function writeIndexes(files: Array<[string, string]>, publishIf?: () => Promise<boolean>): Promise<boolean> {
+  const dir = path.dirname(files[0][0]);
+  await fs.mkdir(dir, { recursive: true });
+  const stagingDir = await fs.mkdtemp(path.join(dir, ".rag-stage-"));
+  const staged: Array<{ next: string; target: string; previous?: string }> = [];
+  const replaced: typeof staged = [];
   try {
-    const existing = await fs.readFile(filePath, "utf8");
-    if (existing === json) {
-      return; // no-op if unchanged
+    for (const [target, contents] of files) {
+      const existing = await fs.readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      if (existing === contents) continue;
+      const next = path.join(stagingDir, path.basename(target));
+      const previous = existing === undefined ? undefined : next + ".previous";
+      await fs.writeFile(next, contents, "utf8");
+      if (previous) await fs.copyFile(target, previous);
+      staged.push({ next, target, previous });
     }
-  } catch {
-    // file does not exist or unreadable — proceed to write
+    if (publishIf && !(await publishIf())) return false;
+    // Finish staging before replacing any live index. Roll back completed
+    // replacements if a later rename fails.
+    for (const entry of staged) {
+      await fs.rename(entry.next, entry.target);
+      replaced.push(entry);
+    }
+    return true;
+  } catch (error) {
+    const rollback = await Promise.allSettled(replaced.map(({ previous, target }) => previous
+      ? fs.rename(previous, target)
+      : fs.rm(target, { force: true })));
+    for (const result of rollback) {
+      if (result.status === "rejected") console.warn("RAG index rollback error", result.reason);
+    }
+    throw error;
+  } finally {
+    await fs.rm(stagingDir, { recursive: true, force: true });
   }
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, json, "utf8");
 }
 
-export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basicDirs, asmDirs, externalDirs, docFiles }: BuildIndexOptions): Promise<void> {
-  await ensureSeedDirs();
-  repoMetadataCache.clear();
-
-  const embeddingsDir = resolveEmbeddingsDir(overrideDir);
-  const paths = embeddingIndexPaths(embeddingsDir);
-
-  // Production indexing defaults to the repo docs tree. Tests and other callers can
-  // override that set explicitly, including passing an empty array to opt out.
-  const docCandidates: string[] = [];
-  if (docFiles !== undefined) {
-    for (const f of docFiles) {
-      if (!shouldExcludeDocFile(f)) {
-        docCandidates.push(f);
-      }
-    }
-  } else {
-    try {
-      const mdFiles = await collectFiles(DOC_ROOT, [".md"]);
-      for (const f of mdFiles) {
-        if (!shouldExcludeDocFile(f)) {
-          docCandidates.push(f);
-        }
-      }
-    } catch {}
-    try {
-      const dataMdFiles = await collectFiles(DATA_ROOT, [".md"]);
-      for (const f of dataMdFiles) {
-        if (isCuratedDataDoc(f)) {
-          docCandidates.push(f);
-        }
-      }
-    } catch {}
-    docCandidates.push(...await collectFiles(SIDWAVE_EXAMPLES_DIR, [".yaml", ".yml"]));
-    for (const f of ENV_DOC_FILES) {
-      if (!shouldExcludeDocFile(f)) {
-        docCandidates.push(f);
-      }
-    }
-  }
-  // De-duplicate
-  const seenDocs = new Set<string>();
-  const docIncluded = docCandidates.filter((f) => {
-    const exists = fsSync.existsSync(f);
-    const norm = path.resolve(f);
-    if (!exists || seenDocs.has(norm)) return false;
-    seenDocs.add(norm);
-    return true;
-  });
-
-  const resolvedBasicDirs = (basicDirs ?? [BASIC_DIR]).map((dir) => path.resolve(dir));
-  const resolvedAsmDirs = (asmDirs ?? [ASM_DIR]).map((dir) => path.resolve(dir));
-  const resolvedExternalDirs = (externalDirs ?? [EXTERNAL_DIR]).map((dir) => path.resolve(dir));
-  const externalRoots = resolvedExternalDirs.map((dir) => path.resolve(dir));
-
-  const sourcesConfig: Array<{ root: string; exts: string[] }> = [
-    ...resolvedBasicDirs.map((root) => ({ root, exts: BASIC_EXTS })),
-    ...resolvedAsmDirs.map((root) => ({ root, exts: ASM_EXTS })),
-    ...resolvedExternalDirs.map((root) => ({ root, exts: EXTERNAL_EXTS })),
+async function collectSources({ basicDirs, asmDirs, externalDirs, docFiles, embeddingsDir }: Omit<BuildIndexOptions, "model">) {
+  const docs = docFiles ?? [
+    ...await collectFiles(DOC_ROOT, [".md"]),
+    ...(await collectFiles(DATA_ROOT, [".md"])).filter(isCuratedDataDoc),
+    ...await collectFiles(SIDWAVE_EXAMPLES_DIR, [".yaml", ".yml"]),
+    ...envDocFiles(),
+  ];
+  const dir = resolveEmbeddingsDir(embeddingsDir);
+  const indexFiles = new Set([...Object.values(embeddingIndexPaths(dir)), freshnessCheckpointPath(dir)]);
+  const externalRoots = (externalDirs ?? [EXTERNAL_DIR]).map((dir) => path.resolve(dir));
+  const sourcesConfig = [
+    ...(basicDirs ?? [BASIC_DIR]).map((root) => ({ root: path.resolve(root), exts: BASIC_EXTS })),
+    ...(asmDirs ?? [ASM_DIR]).map((root) => ({ root: path.resolve(root), exts: ASM_EXTS })),
+    ...externalRoots.map((root) => ({ root, exts: EXTERNAL_EXTS })),
   ];
 
-  const fileSources: FileSource[] = [];
-  for (const cfg of sourcesConfig) {
-    const files = await collectFiles(cfg.root, cfg.exts);
-    for (const file of files) {
-      fileSources.push({ file, root: cfg.root });
-    }
+  const candidates: FileSource[] = [];
+  for (const { root, exts } of sourcesConfig) {
+    for (const file of await collectFiles(root, exts)) candidates.push({ file, root });
   }
-  for (const docFile of docIncluded) {
-    if (!shouldExcludeDocFile(docFile)) {
-      fileSources.push({ file: docFile, root: process.cwd() });
-    }
-  }
-  // Include context files as single-chunk documents if present
-  const promptFiles = readPromptFiles();
-  const contextFiles = [BOOTSTRAP_PATH, CHAT_PATH, ...promptFiles];
-  const contextSet = new Set(contextFiles.map((file) => path.resolve(file)));
-  for (const cf of contextFiles) {
-    if (fsSync.existsSync(cf)) fileSources.push({ file: cf, root: process.cwd() });
+
+  const contextSet = new Set([BOOTSTRAP_PATH, CHAT_PATH, ...readPromptFiles()]);
+  for (const file of [...docs.filter((file) => !shouldExcludeDocFile(file)), ...contextSet]) {
+    if ((await statOrMissing(file))?.isFile()) candidates.push({ file: path.resolve(file), root: process.cwd() });
   }
 
   const seen = new Set<string>();
+  const sources = candidates.filter(({ file }) => {
+    if (seen.has(file) || isDeveloperOnlyFile(file) || indexFiles.has(file)) return false;
+    seen.add(file);
+    return true;
+  });
+  return { sources, externalRoots, contextSet };
+}
+
+async function statOrMissing(file: string) {
+  return fs.stat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+}
+
+async function fileStamp(file: string) {
+  const stat = await statOrMissing(file);
+  return stat?.isFile() ? [stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino] : null;
+}
+
+export async function sourceSignature(): Promise<string> {
+  const { sources } = await collectSources({});
+  const files = new Set(sources.map(({ file }) => file));
+  // External source URLs and licenses also depend on their ancestor metadata files.
+  for (const { file } of sources) {
+    for (let dir = path.dirname(file); isWithinExternal(dir); dir = path.dirname(dir)) {
+      files.add(path.join(dir, "_metadata.json"));
+      if (dir === EXTERNAL_DIR) break;
+    }
+  }
+  const stamps = await Promise.all([...files].sort().map(async (file) => [file, await fileStamp(file)]));
+  return createHash("sha256").update(JSON.stringify([process.cwd(), stamps])).digest("hex");
+}
+
+export function freshnessCheckpointPath(embeddingsDir: string): string {
+  return path.join(embeddingsDir, ".rag-freshness");
+}
+
+export async function writeFreshnessCheckpoint(embeddingsDir: string, stamp: string): Promise<void> {
+  await writeIndexes([[freshnessCheckpointPath(embeddingsDir), stamp]]);
+}
+
+export async function indexSignature(embeddingsDir: string): Promise<string> {
+  const paths = embeddingIndexPaths(embeddingsDir);
+  return JSON.stringify(await Promise.all(CATEGORY_LIST.map((category) => fileStamp(paths[category]))));
+}
+
+export async function buildAllIndexes(options: BuildIndexOptions & {
+  publishIf?: () => Promise<boolean>;
+}): Promise<LoadedIndexes | undefined> {
+  await ensureSeedDirs();
+  repoMetadataCache.clear();
+
+  const { model } = options;
+  const paths = embeddingIndexPaths(resolveEmbeddingsDir(options.embeddingsDir));
+  const { sources, externalRoots, contextSet } = await collectSources(options);
   const preparedByCategory: Record<RagLanguage, PreparedFile[]> = {
     basic: [],
     asm: [],
@@ -697,19 +721,12 @@ export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basic
     other: [],
   };
 
-  for (const source of fileSources) {
-    if (isDeveloperOnlyFile(source.file) || seen.has(source.file)) continue;
-    seen.add(source.file);
-    let text: string;
-    try {
-      text = await loadText(source.file);
-      // Assertion markers are audit metadata, stripped from every served Markdown text (src/assertionMarkers.ts).
-      if (path.extname(source.file).toLowerCase() === ".md") text = stripAssertionMarkers(text);
-    } catch {
-      continue;
-    }
-    const stat = await fs.stat(source.file).catch(() => null);
-    if (!stat) continue;
+  for (const source of sources) {
+    const stat = await fs.stat(source.file);
+    if (!stat.isFile()) continue;
+    let text = await loadText(source.file);
+    // Assertion markers are audit metadata, stripped from every served Markdown text (src/assertionMarkers.ts).
+    if (path.extname(source.file).toLowerCase() === ".md") text = stripAssertionMarkers(text);
 
     // Resolve provenance/metadata (GitHub origin and license) once per file
     const provenance = await resolveProvenance(source.file);
@@ -826,19 +843,17 @@ export async function buildAllIndexes({ model, embeddingsDir: overrideDir, basic
     }
   }
 
-  const indexesByCategory = new Map<RagLanguage, EmbeddingIndexFile>();
+  const indexes: LoadedIndexes = {};
+  const files: Array<[string, string]> = [];
   for (const category of CATEGORY_LIST) {
     const index = await buildIndexForCategory(category, preparedByCategory[category], model);
-    indexesByCategory.set(category, index);
+    if (!isValidIndex(index, category, model.dim)) throw new Error(`Invalid generated ${category} RAG index`);
+    indexes[category] = index;
+    files.push([paths[category], JSON.stringify(index)]);
   }
 
-  await Promise.all([
-    writeIndex(paths.basic, indexesByCategory.get("basic")!),
-    writeIndex(paths.asm, indexesByCategory.get("asm")!),
-    writeIndex(paths.mixed, indexesByCategory.get("mixed")!),
-    writeIndex(paths.hardware, indexesByCategory.get("hardware")!),
-    writeIndex(paths.other, indexesByCategory.get("other")!),
-  ]);
+  if (await writeIndexes(files, options.publishIf)) return indexes;
+  return undefined;
 }
 
 // --- Helpers ---
@@ -1048,30 +1063,33 @@ export interface LoadedIndexes {
   other?: EmbeddingIndexFile;
 }
 
-export async function loadIndexes(opts: { embeddingsDir?: string } = {}): Promise<LoadedIndexes> {
-  // Best-effort loading
+function isValidIndex(value: unknown, category: RagLanguage, expectedDim?: number): value is EmbeddingIndexFile {
+  if (!value || typeof value !== "object") return false;
+  const { dim, model, records } = value as Partial<EmbeddingIndexFile>;
+  if (typeof dim !== "number" || !Number.isSafeInteger(dim) || dim <= 0 ||
+      (expectedDim !== undefined && dim !== expectedDim) || typeof model !== "string" || !model ||
+      !Array.isArray(records)) return false;
+  return records.every((record) => record &&
+    typeof record.name === "string" && record.language === category && typeof record.text === "string" &&
+    typeof record.sourcePath === "string" && Number.isFinite(record.sourceMtimeMs) &&
+    Array.isArray(record.vector) && record.vector.length === dim && record.vector.every(Number.isFinite) &&
+    [record.origin, record.sourceUrl, record.sourceRepoUrl, record.license, record.licenseSpdxId,
+      record.licenseName, record.licenseUrl, record.attribution]
+      .every((field) => field === undefined || typeof field === "string"));
+}
+
+export async function loadIndexes(opts: { embeddingsDir?: string; expectedDim?: number } = {}): Promise<LoadedIndexes> {
   const result: LoadedIndexes = {};
-  const embeddingsDir = resolveEmbeddingsDir(opts.embeddingsDir);
-  const paths = embeddingIndexPaths(embeddingsDir);
-  try {
-    const basic = JSON.parse(await fs.readFile(paths.basic, "utf8"));
-    result.basic = basic as EmbeddingIndexFile;
-  } catch {}
-  try {
-    const asm = JSON.parse(await fs.readFile(paths.asm, "utf8"));
-    result.asm = asm as EmbeddingIndexFile;
-  } catch {}
-  try {
-    const mixed = JSON.parse(await fs.readFile(paths.mixed, "utf8"));
-    result.mixed = mixed as EmbeddingIndexFile;
-  } catch {}
-  try {
-    const hardware = JSON.parse(await fs.readFile(paths.hardware, "utf8"));
-    result.hardware = hardware as EmbeddingIndexFile;
-  } catch {}
-  try {
-    const other = JSON.parse(await fs.readFile(paths.other, "utf8"));
-    result.other = other as EmbeddingIndexFile;
-  } catch {}
+  const paths = embeddingIndexPaths(resolveEmbeddingsDir(opts.embeddingsDir));
+  for (const category of CATEGORY_LIST) {
+    const file = paths[category];
+    try {
+      const parsed: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+      if (!isValidIndex(parsed, category, opts.expectedDim)) throw new Error("Invalid index shape or record");
+      result[category] = parsed;
+    } catch (error) {
+      console.warn(`RAG index unavailable at ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   return result;
 }
