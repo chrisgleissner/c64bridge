@@ -51,10 +51,10 @@ TCH-050	reference	any	ref:GH-TOOLS:KarolS/millfork ; ref:GH-TOOLS:Fabrizio-Carus
 TCH-051	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-052	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-053	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
-TCH-054	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0; manual function status counts (181 rows); make check compile-only; no workflow; issue 3 open 2026-12-12
+TCH-054	retired	any		2026-12-12	replaced by TCH-106 (basis reduced to licence and manual status table)
 TCH-055	reference	any	ref:GH-TOOLS:anarkiwi/ulytiterm	2026-12-12	Apache-2.0; last commit 2026-11-10; make test host unit tests
 TCH-056	reference	any	ref:GH-TOOLS:JC-000/c64-https	2026-12-12	MIT; v0.6.1; README quote
-TCH-057	reference	any	ref:GH-TOOLS:xlar54/ultimateii-dos-lib ; ref:GH-TOOLS:Stevenic/backlot-64 ; ref:GH-TOOLS:WebFritzi/GUI64	2026-12-12	GPL-3.0; README quote; v2.7 2026-05-20; no tests dir; backlot-64 MIT and docs/ULTIMATE.md quote; GUI64 License.txt CC BY-NC 4.0
+TCH-057	retired	any		2026-12-12	replaced by TCH-107 (not-needed line lists names only)
 TCH-058	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-059	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-060	reference	any	ref:GH-TOOLS:cybersorcerer/c64u	2026-12-12	Apache-2.0; releases v1.2.0-v1.2.2; README firmware requirements
@@ -90,8 +90,8 @@ TCH-089	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, correc
 TCH-090	reference	any	ref:GH-TOOLS:drmortalwombat/oscar64	2026-12-12	GPL-3.0 per API; v1.32.273 2026-08-20; autotest in CI on 4 OS; output files from Compiler.cpp and help text (-g: source level debug info and source line numbers); exit code 20 in oscar64.cpp; bitmap.h in include/gfx; issue 399 comment by the maintainer
 TCH-091	reference	any	ref:GH-TOOLS:leuat/TRSE	2026-12-12	TRSE CLAUDE.md: generative AI barred from contributions; autonomous or semi-autonomous coding agents may not read or modify the repository (read 2026-12-12)
 TCH-092	reference	any	ref:GH-TOOLS:barryw/ultimate-uci-sdk	2026-12-12	MIT per API and sources.md UCI-SDK; v0.7.1 2026-10-25; README sections cc65 and blob (From KickAssembler, ACME, 64tass, Oscar64, llvm-mos, KickC); make lib and make blob; bindings/blob/README.md; hardware run numbers from tests/hardware-verification.md; .woodpecker.yml
-TCH-093	reference	any	ref:GH-TOOLS:c64uploader/libuci	2026-12-12	Apache-2.0; 5 commits, last 2026-12-04; no release; no CI file; no recorded hardware result in README or docs; tests/c need a device
-TCH-094	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0 LICENSE; issue 3 open (created 2026-10-25) with no reply at 2026-12-12
+TCH-093	retired	any		2026-12-12	statement removed (not-needed line lists names only)
+TCH-094	retired	any		2026-12-12	statement removed (issue reference dropped)
 TCH-095	retired	any		2026-12-12	replaced by TCH-105 (licence scope of contributed decrunchers)
 TCH-096	reference	any	ref:GH-TOOLS:c64lib/chipset ; ref:GH-TOOLS:c64lib/common ; ref:GH-TOOLS:c64lib/text ; ref:GH-TOOLS:c64lib/copper64 ; ref:GH-TOOLS:c64lib/gradle-retro-assembler-plugin	2026-12-12	MIT per API; last commits chipset/common/text 2023-09-27, copper64 2024-11-15, plugin 2026-07-17; .circleci and .travis.yml files; plugin docs CTM v5-v9, SPD v4/v5
 TCH-097	reference	any	ref:GH-TOOLS:cadaver/c64gameframework ; ref:GH-TOOLS:cadaver/c64loader ; ref:GH-TOOLS:cadaver/miniplayer2	2026-12-12	README License sections hold the MIT text in each; no LICENSE file; last commits 2026-07-15, 2023-03-28, 2026-08-28; codebase64.net states no licence 2026-12-12
@@ -103,3 +103,5 @@ TCH-102	reference	any	ref:GH-TOOLS:https://hafnium.prg.dtu.dk/HVSC/C64Music/DOCU
 TCH-103	reference	any	ref:GH-TOOLS:cityxen/Commodore64_Programming ; ref:GH-TOOLS:staD020/png2prg ; ref:GH-TOOLS:Fabrizio-Caruso/CROSS-LIB ; ref:GH-TOOLS:Fabrizio-Caruso/C64_Multiplexor_C_LIB	2026-12-12	no LICENSE file and no licence text in cityxen and png2prg (API licence null); README non-commercial texts of CROSS-LIB and the multiplexer
 TCH-104	reference	any	ref:GH-TOOLS:barryw/sim6502 ; ref:GH-TOOLS:barryw/vice-mcp	2026-12-12	GPL-3.0; v5.0.1 2026-08-04; README: backends sim, vice, novavm, verilator, u64sim, u64; u64 is a differential instrument for u64sim (uci() traffic and DMA memory only, fixtures over FTP); Docker run mounts ${PWD} at /code; CI run status not verified
 TCH-105	reference	any	ref:GH-TOOLS:magli143/exomizer	2026-12-12	Bitbucket tags: 3.1.2 2023-11-25; changelog: pure zlib for files not contributed by others, rawdecrs/8080, 8086, z80 under other licences, exodecrs/exodecrunch.s zlib; latest commit 2025-05-01
+TCH-106	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0 LICENSE; docs manual section 20 lists a hardware test status per function
+TCH-107	reference	any	ref:GH-TOOLS:WebFritzi/GUI64 ; ref:GH-TOOLS:c64uploader/libuci ; ref:GH-TOOLS:xlar54/ultimateii-dos-lib ; ref:GH-TOOLS:Stevenic/backlot-64	2026-12-12	repositories exist; GUI64 License.txt is CC BY-NC 4.0
