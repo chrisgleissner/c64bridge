@@ -21,7 +21,7 @@ const PRESET_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "da
 
 /** The silent host score around a preset fragment: one voice that holds a rest, so only the effect sounds. */
 export function sfxHostScore(fragment: string, mode: "PAL" | "NTSC"): string {
-  return `sidwave: 1.4
+  return `sidwave: 1.7
 title: SFX audition
 tempo: 120
 mode: ${mode}

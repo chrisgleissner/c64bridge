@@ -12,11 +12,11 @@ import { hostSidwaveReadOptions } from "../src/sidwaveHost.js";
 import { analyzePcmForTest } from "../src/audio/record_and_analyze_audio.js";
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
-const SONG = "sidwave: 1.0\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n";
+const SONG = "sidwave: 1.7\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n";
 
 const IMPORT_DIR = path.join("test", `sidwave-imports-${process.pid}`);
-const LIBRARY = `sidwave: 1.4\nlibrary: { name: lib, version: 1.0.0, licence: CC0-1.0, provenance: { author: a, source: s, created: 2026-01-01 } }\ninstruments: { bell: { waveform: pulse } }\n`;
-const IMPORTED_SONG = `sidwave: 1.4\ntempo: 120\nimports:\n  - { as: x, from: ${JSON.stringify(path.posix.join(IMPORT_DIR, "lib.yaml"))} }\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n`;
+const LIBRARY = `sidwave: 1.7\nlibrary: { name: lib, version: 1.0.0, licence: CC0-1.0, provenance: { author: a, source: s, created: 2026-01-01 } }\ninstruments: { bell: { waveform: pulse } }\n`;
+const IMPORTED_SONG = `sidwave: 1.7\ntempo: 120\nimports:\n  - { as: x, from: ${JSON.stringify(path.posix.join(IMPORT_DIR, "lib.yaml"))} }\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n`;
 
 function pipelineContext(playedPrgs = []) {
   return {

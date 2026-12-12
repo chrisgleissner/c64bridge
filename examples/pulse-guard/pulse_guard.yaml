@@ -11,7 +11,7 @@
 # Voices: 1 bass and drums (owns the filter), 2 chord arpeggios and hats, 3 lead.
 # Small effects use voice 2 only. Large events may take the bass or the lead; the player picks the lowest-numbered
 # free voice of those an effect lists.
-sidwave: 1.4
+sidwave: 1.7
 title: "Pulse Guard"
 author: "SIDWave showcase"
 mode: PAL

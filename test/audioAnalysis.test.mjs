@@ -127,6 +127,7 @@ test("computeRms fallback path works without meyda", async () => {
 test("uses expectedSidwave parsed doc to compute deviations", async () => {
   const c4 = genSine(261.63, 0.4, SR);
   const expectedSidwave = {
+    sidwave: 1.7,
     title: "Demo",
     tempo: 100,
     mode: "PAL",

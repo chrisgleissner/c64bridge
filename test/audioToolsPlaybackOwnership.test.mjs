@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import { audioModule } from "../src/tools/audio.js";
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
-const SONG = "sidwave: 1.0\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n";
+const SONG = "sidwave: 1.7\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { A: { groove: [C4, E4] } }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n";
 
 function makeClient() {
   const events = [];
