@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.8.0 - 2026-12-12
+
+### Breaking Changes
+
+- `c64_sound generate` composes with sidwave composer 2, which writes a different and longer piece for the same style and seed. It no longer accepts `pattern`, `steps`, `tempoMs`, `waveform` or `preset`; the strict schema rejects them. Use `c64_sound compose` with `profile` for control over the piece
+- SIDWave scores must declare `sidwave: 1.7`. sidwave 0.13.0 no longer reads versions 1.0 to 1.6 or headerless `song:` scores
+
+### Features
+
+- `c64_project`: toolchains `ca65` (ca65 and ld65 from cc65, with a generated linker configuration from the manifest segments) and `oscar64` (C), next to `64tass` and `builtin`. External include and embed paths are checked to stay inside the project (#327)
+- game development: `c64://gamedev/tools` catalogues tools and libraries for C64 and Ultimate development with one default per job: assembler, C compiler, Ultimate UCI library, host-side Ultimate tools, cruncher, loader, asset converters and test tools (#327)
+- sound: the SIDWave quick card (`c64://sound/sidwave/quick`, about 4 KB) is served for language models; the sid-music skill reads it first and the full specification for details
+
+### Bug Fixes
+
+- VICE debugger: breakpoint and watchpoint hits and interrupted steps are reported as they happened; a second stop on continue is kept; checkpoint tracking recovers after a reconnect; debugger inputs are validated before any write (#326)
+- RAG: the index tracks its actual inputs, skips unchanged builds, serializes refreshes and keeps the last usable results when a rebuild fails (#326)
+- BASIC listings keep adjacent tokens in round trips; VICE monitor frames survive resynchronization; task state survives a suspended writer and PID reuse (#326)
+
+### Other
+
+- dependencies: sidwave 0.13.0. The served SIDWave specification, schema and examples follow it
+- HIL: the SIDWave cases play committed SIDWave 1.7 fixture scores; their hardware evidence was re-recorded on the Ultimate 64 Elite
+
 ## 1.7.3 - 2026-12-12
 
 ### Bug Fixes
