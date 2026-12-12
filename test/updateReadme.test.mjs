@@ -7,6 +7,7 @@ import {
   renderTable,
   renderPromptsSection,
   renderResourcesSection,
+  renderSkillsSection,
   renderSummarySection,
   renderToolsSection,
   updateReadme,
@@ -59,6 +60,30 @@ describe("update-readme grouped operations", () => {
     expect(resources).toContain("c64://basic/spec");
     expect(prompts).toContain("### Prompts");
     expect(prompts).toContain("basic-program");
+  });
+
+  it("links every resource, skill and prompt to a file in the repository", async () => {
+    const { existsSync } = await import("node:fs");
+    const { listKnowledgeResources } = await import("../src/rag/knowledgeIndex.ts");
+    const { listSkillResources } = await import("../src/mcp/skills.ts");
+    const resources = renderResourcesSection().join("\n");
+    const skills = renderSkillsSection().join("\n");
+    const prompts = renderPromptsSection().join("\n");
+    const targets = (text) => [...text.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]);
+
+    for (const resource of listKnowledgeResources()) {
+      if (resource.relativePath) expect(resources).toContain(`[\`${resource.uri}\`](${resource.relativePath})`);
+    }
+    expect(resources).toContain("[`c64://sound/examples`](data/sound/examples/)");
+    for (const skill of listSkillResources()) {
+      const name = skill.uri.replace("c64://skills/", "");
+      expect(skills).toContain(`[${name}](.github/skills/${name}/SKILL.md)`);
+    }
+    expect(skills).not.toContain("pr-converge");
+    expect(prompts).toContain("[`preset-music-demo`](.github/skills/sid-music/SKILL.md)");
+    for (const target of [...targets(resources), ...targets(skills), ...targets(prompts)]) {
+      expect(existsSync(new URL(`../${target}`, import.meta.url))).toBe(true);
+    }
   });
 
   it("builds complete MCP documentation with all major sections", () => {
