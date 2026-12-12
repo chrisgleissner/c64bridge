@@ -19,6 +19,7 @@ Read for technique only. Write fresh code: c64bridge is GPL-2.0-only, so do not 
 - Doom E1M1 frame rate by milestone: 25.05 fps flat-shaded (Milestone 1, `IMPLEMENTATION_PLAN.md`, `pipeline.md`), 16.7 fps (59.85 ms) with textures (Milestone 2, README, measured on a C64U at 64 MHz). Rates quantise to 50/25/16.7/12.5 fps (flips on raster frames).
 - Also seen: UltimateDemo2026 (https://github.com/xahmol/UltimateDemo2026; start-up screen probes UCI, 16 MB REU, turbo and Ultimate Audio; `config/UltimateDemo2026.cfg` has both `Turbo Control=U64 Turbo Registers` and `Turbo Control=C64U Turbo Registers`, which works only on the sidecar path: `c64://gamedev/toolchain` section 7), Jondalar/UE2-C64U-Emulator (GPL-3.0; Elite II / C64 Ultimate target environment running unmodified firmware, UCI, turbo up to 64 MHz, REU), bbence84/VibeC64 (MIT, AI-powered C64 game creator). <!-- A:GDEV-130 A:GDEV-133 -->
 - Official configuration reference: https://1541u-documentation.readthedocs.io. Ultimate game projects with source are rare; libraries and demos above are the best primary documentation. Device facts: `c64://ultimate/hardware`, `c64://ultimate/reu`, `c64://ultimate/uci`, `c64://ultimate/upic`.
+- Libraries, loaders, crunchers and tools to use in a project (one default per job, licence effects): `c64://gamedev/tools`.
 
 ## 2. Stock-C64 games (AUTHENTIC target) <!-- A:GDEV-141 -->
 | Game (year) | What the source covers | Source |

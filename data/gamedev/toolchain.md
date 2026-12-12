@@ -6,6 +6,7 @@
 Sources: the tools' own files and manuals (versions named per row; pinned in `doc/knowledge/sources.md`), firmware `1541ultimate@8094c1661` (GideonZ/1541ultimate master, 2026-12-03; paths below `software/`), VICE 3.10 source, and measurements on an Ultimate 64 Elite, firmware reported as 3.15a, and a C64 Ultimate, firmware 1.2.1, 2026-11-20.
 
 ## 1. Assemblers and compilers
+Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_asm` only for a single-file snippet, `ca65` only if the project already uses ca65 or cc65, `builtin` when no external assembler is installed); C through Oscar64 (`toolchain: "oscar64"`; cc65 only if the project already uses it or needs a cc65-only library, llvm-mos only if C++ with LLVM is required). Other tools and libraries: `c64://gamedev/tools`.
 | Tool | Language | Trade-off | Source |
 |---|---|---|---|
 | KickAssembler 5.x | asm + script language | macros, segments, `.errorif`, `LoadSid()`, `BasicUpstart2`, `-showmem` memory map; runs on Java; distributed as a jar (reference manual; it does not state its version) | https://theweb.dk/KickAssembler | <!-- A:TCH-022 -->
@@ -70,7 +71,7 @@ run: build/game.prg
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
 
 ## 5. Asset tools
-CharPad (charsets, maps), SpritePad (sprites), GoatTracker or SID-Wizard (music, `.sid` export), Python scripts (PNG to charset/tiles, TMX to map bytes). Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->
+Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sound` `compile` (skill game-development, step 8); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->
 
 ## 6. Test loop with c64bridge
 1. Build on the host, then VICE: `c64_select_backend` `vice`, `run_prg` the PRG with `symbolsFile` (the same call works on Ultimate with `location: "host"`, see step 4). Use `x64sc` (the cycle-based C64 emulator), `-warp` for long loads, and test both video standards with `-pal` and `-ntsc` (VICE 3.10 `doc/vice.texi`). <!-- A:TCH-032 -->

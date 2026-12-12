@@ -31,7 +31,7 @@ test("resource table sizes of the gamedev index are within 5 percent of the serv
   }
   assert.ok(checked >= 31, `checked ${checked} sizes`);
   // Every gamedev resource has a row here (the genre rows once sat in the task finder, where no size was checked).
-  for (const name of ["index", "architecture", "techniques", "toolchain", "references", "crash-record", "test-hook", "exemplar", "genres", "genres-action", "genres-world"]) {
+  for (const name of ["index", "architecture", "techniques", "toolchain", "references", "tools", "crash-record", "test-hook", "exemplar", "genres", "genres-action", "genres-world"]) {
     assert.ok(seen.has(`c64://gamedev/${name}`), `c64://gamedev/${name} in the resource table`);
   }
 });
