@@ -110,6 +110,7 @@ export function oscar64Options(request: Pick<BuildRequest, "entry" | "manifest">
     for (const [name, raw] of Object.entries(value)) {
       if (typeof raw !== "number" && typeof raw !== "string") throw new ToolValidationError(`oscar64 define ${name} must be a number or a string.`, { path: "$.toolchain.options.defines" });
       const text = String(raw);
+      if (BLOCKED_MACROS.has(name)) throw new ToolValidationError(`oscar64 may not define or undefine ${name}; it is a directive or #embed word.`, { path: "$.toolchain.options.defines" });
       if (!SAFE_DEFINE_NAME.test(name) || !SAFE_DEFINE_VALUE.test(text)) throw new ToolValidationError(`oscar64 define ${name} is not a plain name and number or identifier.`, { path: "$.toolchain.options.defines" });
       result.defines.push([name, text]);
     }
@@ -138,6 +139,8 @@ const EMBED_WORDS = new Set([
   "rle", "lzo", "word", "ctm_chars", "ctm_material", "ctm_attr1", "ctm_attr2", "ctm_tiles8", "ctm_tiles8sw", "ctm_tiles16",
   "ctm_map8", "ctm_map16", "spd_sprites", "spd_tiles",
 ]);
+/** Names that a macro may not take: an `#embed` word could be replaced by a string with another file name. */
+const BLOCKED_MACROS = new Set([...EMBED_WORDS, "include", "embed", "pragma", "compile"]);
 const EMBED_NUMBER = /^(?:0[xX][0-9A-Fa-f]+|\d+)[uUlL]*$/;
 
 /**
@@ -238,10 +241,17 @@ export function oscar64FileRequests(text: string, label: string): FileRequest[] 
   for (const { line, code } of oscar64LogicalLines(text)) {
     const where = `${label}:${line}`;
     for (const at of hashPositions(code)) {
-      const m = /^#\s*(include|embed|pragma\s+compile|line)\b/.exec(code.slice(at));
+      const m = /^#\s*(include|embed|pragma\s+compile|line|define|undef|assign)\b/.exec(code.slice(at));
       if (!m) continue;
       const directive = m[1]!.replace(/\s+/g, " ");
       const shown = directive === "pragma compile" ? "#pragma compile" : `#${directive}`;
+      if (directive === "define" || directive === "undef" || directive === "assign") {
+        const macro = /^\s*([A-Za-z_]\w*)/.exec(code.slice(at + m[0].length))?.[1];
+        if (macro !== undefined && BLOCKED_MACROS.has(macro)) {
+          throw new ToolValidationError(`${where}: #${directive} ${macro}: a source may not define or undefine ${macro}; it is a directive or #embed word, and a macro could replace it with another file name.`, { path: where });
+        }
+        continue;
+      }
       if (code.slice(0, at).trim() !== "") throw new ToolValidationError(`${where}: ${shown} must start its line; the compiler also accepts it after other tokens, which cannot be checked.`, { path: where });
       const rest = code.slice(at + m[0].length);
       if (directive === "line") {
@@ -319,12 +329,15 @@ export function oscar64Directories(): { root: string; include: string } | undefi
  * in the project are scanned in turn; embedded files and compiler headers are not. See `oscar64FileRequests` for the
  * accepted forms.
  */
-export function checkOscar64Inputs(request: BuildRequest, directories: { root: string; include: string } | undefined = oscar64Directories()): void {
+export function checkOscar64Inputs(request: BuildRequest, directories: { root: string; include: string } | null = oscar64Directories() ?? null): void {
   oscar64Options(request);
   const projectDir = request.projectDir;
   const outDir = request.outDir ?? path.join(projectDir, "build");
+  // The compiler's work directory is a new empty directory below outDir; only a leading ".." leaves it, so a lexical
+  // resolution against a placeholder with the same depth gives the same files.
+  const work = path.join(outDir, ".oscar64-work");
   const inProject = (real: string) => isWithin(projectDir, real);
-  const inCompilerHeaders = (real: string) => directories !== undefined && isWithin(directories.include, real);
+  const inCompilerHeaders = (real: string) => directories !== null && isWithin(directories.include, real);
   const seen = new Set<string>();
   const visit = (file: string, depth: number): void => {
     if (seen.has(file)) return;
@@ -336,41 +349,58 @@ export function checkOscar64Inputs(request: BuildRequest, directories: { root: s
       const { name, kind, angle } = wanted;
       const where = `${rel}:${wanted.line}`;
       const outside = () => new ToolValidationError(`${where}: ${name} is outside the project directory.`, { path: where });
-      if (angle && (path.isAbsolute(name) || name.split("/").includes("..") || name.includes("\\"))) {
+      if (angle && (path.isAbsolute(name) || name.split("/").includes("..") || name.includes("\\")) ) {
         throw new ToolValidationError(`${where}: <${name}> is not allowed; an angle-bracket name may not be absolute or contain "..".`, { path: where });
       }
-      // Candidates in the order of the compiler. The work directory is `outDir/<work>`, a new empty directory.
-      const candidates: string[] = [];
-      if (kind !== "compile") {
-        if (path.isAbsolute(name)) candidates.push(name);
-        else {
-          const parts = name.split("/");
-          if (parts[0] === "..") {
-            const rest = parts.slice(1).join("/");
-            candidates.push(fs.existsSync(outDir) ? `${outDir}/${rest}` : path.resolve(outDir, rest));
-          }
-        }
-        if (!angle) candidates.push(`${fileDir}/${name}`);
-        if (directories) {
-          candidates.push(`${directories.root}/${name}`, `${directories.include}/${name}`, `${directories.include}/oscar64/${name}`);
-        }
-      } else {
-        candidates.push(`${fileDir}/${name}`);
+      if (path.isAbsolute(name)) throw outside();
+      if (!isPlainRelativeName(name)) {
+        throw new ToolValidationError(`${where}: ${name} is not a plain relative path: segments may use only letters, digits and _+.- , must not be empty or ".", and ".." may only start the name.`, { path: where });
       }
-      const hit = candidates.map(existingPath).find((real) => real !== undefined);
-      if (hit === undefined) {
+      if (kind !== "compile" && directories === null) {
+        throw new ToolValidationError(`${where}: ${name} cannot be checked because the compiler cannot locate the oscar64 installation (its include directory is one of the search paths).`, { path: where });
+      }
+      // Every directory in which the compiler may look for the name, in any order.
+      const candidates: string[] = [];
+      if (kind === "compile") candidates.push(`${fileDir}/${name}`);
+      else {
+        candidates.push(path.resolve(work, name));
+        if (!angle) candidates.push(`${fileDir}/${name}`);
+        candidates.push(`${directories!.root}/${name}`, `${directories!.include}/${name}`, `${directories!.include}/oscar64/${name}`);
+      }
+      const found = [...new Set(candidates.map(existingPath).filter((real): real is string => real !== undefined))];
+      for (const real of found) {
+        if (!inProject(real) && !(kind !== "compile" && inCompilerHeaders(real))) throw outside();
+      }
+      if (found.length === 0) {
         // Nothing is read. A missing project file is reported by the compiler; a name that leaves the project is not accepted.
         if (angle) throw new ToolValidationError(`${where}: <${name}> was not found in the compiler include directory.`, { path: where });
         if (!inProject(path.resolve(fileDir, name))) throw outside();
         continue;
       }
-      if (!inProject(hit) && !(kind !== "compile" && inCompilerHeaders(hit))) throw outside();
-      if (inProject(hit) && kind !== "embed" && fs.statSync(hit).isFile()) visit(hit, depth + 1);
+      if (kind !== "embed") {
+        for (const real of found) if (inProject(real) && fs.statSync(real).isFile()) visit(real, depth + 1);
+      }
     }
   };
   const entry = existingPath(path.resolve(projectDir, request.entry));
   if (entry === undefined || !inProject(entry)) throw new ToolValidationError(`${request.entry} is outside the project directory.`, { path: "$.sources" });
   visit(entry, 0);
+}
+
+const NAME_SEGMENT = /^[A-Za-z0-9_+.-]+$/;
+
+/** A relative name whose segments are plain (letters, digits, `_+.-`; not empty, not `.`), with `..` only before the other segments. */
+function isPlainRelativeName(name: string): boolean {
+  let leading = true;
+  for (const segment of name.split("/")) {
+    if (segment === "..") {
+      if (!leading) return false;
+      continue;
+    }
+    leading = false;
+    if (segment === "." || !NAME_SEGMENT.test(segment)) return false;
+  }
+  return true;
 }
 
 export const oscar64Adapter: ToolchainAdapter = {

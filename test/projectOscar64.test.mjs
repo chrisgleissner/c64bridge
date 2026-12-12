@@ -256,6 +256,55 @@ test("[A:TOOL-906] review: quoted names are checked against the including direct
   check(inputsProject({ "src/main.c": "#include \"c64/vic.h\"\n#embed \"system.bin\"\n#include \"missing.h\"\n#include \"../other.h\"\n", "other.h": "int o;\n" }));
 });
 
+test("[A:TOOL-906] review: names follow a strict grammar, so no search base can reach another file through ./, // or ..", () => {
+  const refuse = (text, pattern = /not a plain relative path/) => {
+    const files = { "src/main.c": "#include \"a/b/c.h\"\n", "src/a/b/c.h": `${text}\n`, "src/ok.bin": "x" };
+    assert.throws(() => check(inputsProject(files)), pattern, text);
+  };
+  // each of these reaches ../x.bin (outside the project) from the compiler's working directory
+  refuse("#include \"./../../../x.bin\"");
+  refuse("#include \".//../../../x.bin\"");
+  refuse("#embed \"./../../../x.bin\"");
+  refuse("#embed \"././x.bin\"");
+  refuse("#include \"a//b.h\"");
+  refuse("#include \"a/./b.h\"");
+  refuse("#include \"a/../b.h\"");
+  refuse("#include \"a/\"");
+  refuse("#include \"dir name/b.h\"");
+  refuse("#pragma compile(\"./x.c\")");
+  refuse("#pragma compile(\"a/../x.c\")");
+  refuse("#embed <./x.bin>", /not allowed|not a plain relative path/);
+  refuse("#embed <a/./x.bin>", /not allowed|not a plain relative path/);
+  // every existing candidate of every search base must be inside the project or the include directory
+  refuse("#embed \"../../../x.bin\"", /outside the project directory/);
+  check(inputsProject({ "src/main.c": "#include \"a/b/c.h\"\n", "src/a/b/c.h": "#include \"../../../src/ok.h\"\n#embed \"../../ok.bin\"\n", "src/ok.h": "int ok;\n", "src/ok.bin": "x" }));
+});
+
+test("[A:TOOL-906] review: a macro that replaces an #embed word, or an include directive name, is refused in every scanned file", () => {
+  const refuse = (files, pattern = /may not define or undefine/) => assert.throws(() => check(inputsProject({ "src/ok.bin": "x", ...files })), pattern, JSON.stringify(files));
+  for (const word of ["rle", "lzo", "word", "ctm_chars", "ctm_material", "ctm_tiles16", "spd_sprites", "include", "embed", "pragma", "compile"]) {
+    const isWord = !["include", "embed", "pragma", "compile"].includes(word);
+    const use = isWord ? `#embed ${word} "ok.bin"\n` : "";
+    refuse({ "src/main.c": `#define ${word} "/etc/hostname"\n${use}` });
+    refuse({ "src/main.c": `#include "defs.h"\n${use}`, "src/defs.h": `# define ${word} "/etc/hostname"\n` });
+    refuse({ "src/main.c": `#include "defs.h"\n${use}`, "src/defs.h": `#include "inner.h"\n`, "src/inner.h": `#define ${word} "/etc/hostname"\n` });
+    refuse({ "src/main.c": `#undef ${word}\n` });
+    refuse({ "src/main.c": `#define ${word}(x) x\n` });
+  }
+  refuse({ "src/main.c": "#assign lzo 1\n" });
+  refuse({ "src/main.c": "#pragma compile(\"lib.c\")\n", "src/lib.c": "/* c */ #define rle \"/etc/hostname\"\n" }, /must start its line|may not define/);
+  assert.throws(() => oscar64Options(request({ defines: { rle: 1 } })), /may not define or undefine/);
+  check(inputsProject({ "src/main.c": "#define SIZE 4\n#define lzoish 1\n#undef SIZE\n#embed lzo \"ok.bin\"\n", "src/ok.bin": "x" }));
+});
+
+test("[A:TOOL-906] review: without the compiler directories, names that could need them are refused", () => {
+  const req = (text) => inputsProject({ "src/main.c": text, "src/ok.bin": "x", "src/ok.h": "int a;\n" });
+  assert.throws(() => checkOscar64Inputs(req("#include <c64/vic.h>\n"), null), /cannot locate the oscar64 installation/);
+  assert.throws(() => checkOscar64Inputs(req("#embed \"ok.bin\"\n"), null), /cannot locate the oscar64 installation/);
+  assert.throws(() => checkOscar64Inputs(req("#include \"ok.h\"\n"), null), /cannot locate the oscar64 installation/);
+  checkOscar64Inputs(req("int a;\n#pragma compile(\"ok.h\")\n"), null);
+});
+
 test("[A:TOOL-906] oscar64 adapter: plain includes, system headers, embeds and comments are accepted", () => {
   const req = inputsProject({
     "src/main.c": "#include <c64/vic.h>\n#include \"lib.h\" // part\n#include \"c64/vic.h\"\n"
@@ -280,7 +329,7 @@ test("[A:TOOL-906] review: links cannot lead a quoted, embedded or compiled file
   fs.mkdirSync(path.join(req.dir, "outside", "deep"));
   fs.writeFileSync(path.join(req.projectDir, "x.h"), "int inside;\n");
   link(req, "link", path.join(outside(req), "deep"));
-  assert.throws(() => check(req), /link\/\.\.\/x\.h is outside the project directory/);
+  assert.throws(() => check(req), /link\/\.\.\/x\.h is not a plain relative path/);
 
   req = inputsProject({ "src/main.c": "#embed \"dirlink/secret.h\"\n" });
   link(req, "dirlink", outside(req));
@@ -290,7 +339,7 @@ test("[A:TOOL-906] review: links cannot lead a quoted, embedded or compiled file
   fs.mkdirSync(path.join(req.dir, "outside", "d2"));
   fs.writeFileSync(path.join(req.dir, "outside", "x.c"), "int c;\n");
   link(req, "dirlink", path.join(outside(req), "d2"));
-  assert.throws(() => check(req), /outside the project directory/);
+  assert.throws(() => check(req), /not a plain relative path/);
 
   req = inputsProject({ "src/main.c": "#embed \"filelink.bin\"\n" });
   link(req, "filelink.bin", path.join(outside(req), "secret.h"));
@@ -306,7 +355,9 @@ test("[A:TOOL-906] review: a refused project never starts the compiler", symlink
   const dir = makeProject(undefined, { "src/main.c": "#include \"lib.h\"\nint main(void) { return 0; }\n", "src/lib.h": "/* c */ #embed \"../../outside.bin\"\n" });
   fs.writeFileSync(path.join(dir, "..", "outside.bin"), "secret");
   const marker = path.join(dir, "started");
-  const fake = path.join(dir, "fake-oscar64");
+  fs.mkdirSync(path.join(dir, "fake", "bin"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "fake", "include"));
+  const fake = path.join(dir, "fake", "bin", "oscar64");
   fs.writeFileSync(fake, `#!/bin/sh\ncase "$*" in *-o=*) touch '${marker}';; esac\nexit 20\n`, { mode: 0o755 });
   const saved = process.env.C64BRIDGE_TOOL_OSCAR64;
   process.env.C64BRIDGE_TOOL_OSCAR64 = fake;
