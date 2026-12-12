@@ -4579,7 +4579,8 @@
             "enum": [
               "builtin",
               "64tass",
-              "ca65"
+              "ca65",
+              "oscar64"
             ]
           },
           "listing": {}
@@ -4587,7 +4588,7 @@
         "required": [
           "op"
         ],
-        "description": "Manifest and ops: skill game-development.\n\nOperations:\n- init [write]: Create project files Required: dir, name. Optional: toolchain.\n- build [write]: Build; memory map check Required: dir. Optional: listing.\n- status: Ledger and detected tools Required: dir.",
+        "description": "Manifest and ops: skill game-development.\n\nOperations:\n- init [write]: Create project Required: dir, name. Optional: toolchain.\n- build [write]: Build; memory map check Required: dir. Optional: listing.\n- status: Ledger and detected tools Required: dir.",
         "additionalProperties": false
       },
       "annotations": {

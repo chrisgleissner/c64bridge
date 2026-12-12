@@ -1,0 +1,1 @@
+/tmp/o64fx/proj/src/warn.c(1, 27) : warning 2001: Integer constant truncated

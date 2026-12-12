@@ -675,7 +675,7 @@ Grouped entry point for game project builds.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `build` | Build; memory map check | `dir` | `listing` | ✅ | ✅ | ✅ |
-| `init` | Create project files | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
+| `init` | Create project | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
 | `status` | Ledger and detected tools | `dir` | — | ✅ | ✅ | ✅ |
 
 #### c64_rag

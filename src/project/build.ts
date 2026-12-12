@@ -12,10 +12,12 @@ import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelTe
 import { builtinAdapter } from "./adapters/builtin.js";
 import { tass64Adapter } from "./adapters/tass64.js";
 import { ca65Adapter } from "./adapters/ca65.js";
+import { oscar64Adapter } from "./adapters/oscar64.js";
 
 registerAdapter(builtinAdapter);
 registerAdapter(tass64Adapter);
 registerAdapter(ca65Adapter);
+registerAdapter(oscar64Adapter);
 
 export const BUILD_DIR = "build";
 
@@ -183,18 +185,19 @@ export async function initProject(dir: string, name: string, toolchain: string):
   const real = resolveHostPath(dir, { purpose: "write" });
   fs.mkdirSync(real, { recursive: true });
   const manifestPath = path.join(real, MANIFEST_FILE);
-  const sourcePath = path.join(real, "src", "main.asm");
+  const entry = toolchain === "oscar64" ? "src/main.c" : "src/main.asm";
+  const sourcePath = path.join(real, ...entry.split("/"));
   const ledgerPath = path.join(real, LEDGER_FILE);
   for (const existing of [manifestPath, sourcePath, ledgerPath]) {
     if (fs.existsSync(existing) || isSymlink(existing)) throw new ToolValidationError(`${existing} already exists; init does not overwrite files.`, { path: "$.dir" });
   }
-  const source = toolchain === "builtin" ? INIT_SOURCE : toolchain === "ca65" ? INIT_SOURCE_CA65 : INIT_SOURCE_TASS;
-  parseManifest({ name, toolchain: { kind: toolchain }, sources: ["src/main.asm"], entry: "src/main.asm", segments: [] });
+  const source = { builtin: INIT_SOURCE, ca65: INIT_SOURCE_CA65, oscar64: INIT_SOURCE_OSCAR64 }[toolchain] ?? INIT_SOURCE_TASS;
+  parseManifest({ name, toolchain: { kind: toolchain }, sources: [entry], entry, segments: [] });
   const manifest = {
     name,
     toolchain: { kind: toolchain },
-    sources: ["src/main.asm"],
-    entry: "src/main.asm",
+    sources: [entry],
+    entry,
     segments: [{ name: "code", start: 0x0801, end: 0x9fff, kind: "code" }],
     vicBank: 0,
     port01Plan: [{ phase: "run", value: 0x37 }],
@@ -208,7 +211,7 @@ export async function initProject(dir: string, name: string, toolchain: string):
     if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new ToolValidationError("A project file was created concurrently; init does not overwrite files.", { path: "$.dir" });
     throw error;
   }
-  return { dir: real, files: [MANIFEST_FILE, "src/main.asm", "project.json"] };
+  return { dir: real, files: [MANIFEST_FILE, entry, "project.json"] };
 }
 
 const INIT_SOURCE_TASS = `; Minimal project: sets the border colour and loops.
@@ -232,4 +235,15 @@ start:  lda #$05
         sta $d020
         jmp start
 .assert start = 2061, error, "update the SYS address in the BASIC line"
+`;
+
+const INIT_SOURCE_OSCAR64 = `// Minimal project: cycles the border colour.
+#include <c64/vic.h>
+
+int main(void)
+{
+    for (;;)
+        vic.color_border++;
+    return 0;
+}
 `;
