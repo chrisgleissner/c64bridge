@@ -187,7 +187,7 @@ knowledgeTest(["UPIC-081"], "a UCI palette command is slower than one PAL raster
   const served = Number(/a UCI palette command takes (\d+(?:\.\d+)?) ms or more/.exec(UPIC)?.[1]);
   assert.ok(served > 0, "the document states the minimum");
   const rows = fs.readFileSync(new URL("../../evidence/ledger.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
-    .filter((r) => r.case === "hil:knowledge/uci-palette" && (r.verdicts?.["UPIC-110"] === "pass" || r.verdicts?.["UPIC-111"] === "pass"));
+    .filter((r) => r.case === "hil:knowledge/uci-palette" && (r.verdicts?.["UPIC-110"] === "pass" || r.verdicts?.["UPIC-152"] === "pass"));
   assert.ok(rows.some((r) => r.target === "u64") && rows.some((r) => r.target === "c64u"), "a passing uci-palette ledger row of each target exists");
   for (const r of rows) {
     const fast = Object.entries(r.observed.timings).filter(([k]) => /^(48|64)-idle/.test(k)).map(([k, v]) => [k, Math.min(...v.ms)]);

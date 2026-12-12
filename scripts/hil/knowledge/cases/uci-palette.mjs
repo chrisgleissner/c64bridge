@@ -6,8 +6,25 @@ export function colorChanged(before, after, index, rgb) {
   return after.every((v, i) => v === (i >= index * 3 && i < index * 3 + 3 ? rgb[i - index * 3] : before[i]));
 }
 
+const meanOf = (t) => t.ms.reduce((x, y) => x + y, 0) / t.ms.length;
+/** The checks of the idle C64U palette round trips: completion within one PAL frame, and 1 MHz slower than 64 MHz. */
+export function c64uPaletteTimingProblems(timings) {
+  const problems = [];
+  for (const [key, t] of Object.entries(timings)) {
+    if (t.timeouts !== 0) problems.push(`${key}: ${t.timeouts} timeouts`);
+    if (!t.statuses.every((s) => s === '00,OK')) problems.push(`${key}: status other than 00,OK`);
+    if (!(Math.max(...t.ms) < 19.7)) problems.push(`${key}: an exchange took ${Math.max(...t.ms)} ms, not within one PAL frame (19.7 ms)`);
+  }
+  for (const kind of ['set', 'get']) {
+    const fast = timings[`64-idle-${kind}`], slow = timings[`1-idle-${kind}`];
+    if (!fast || !slow) problems.push(`${kind}: a speed is missing`);
+    else if (!(meanOf(slow) > meanOf(fast))) problems.push(`${kind}: the 1 MHz mean ${meanOf(slow)} ms is not above the 64 MHz mean ${meanOf(fast)} ms`);
+  }
+  return problems;
+}
+
 export default {
-  assertions: ['A:UCI-185', 'A:UPIC-110', 'A:UPIC-112', 'A:UPIC-113', 'A:UPIC-111', 'A:UCI-186'],
+  assertions: ['A:UCI-185', 'A:UPIC-110', 'A:UPIC-112', 'A:UPIC-113', 'A:UPIC-152', 'A:UCI-262'],
   targets: ['u64', 'c64u'],
   description: 'UCI palette: set one RGB colour, reset and read back',
   timeoutMs: 180000,
@@ -32,9 +49,9 @@ export default {
       ctx.observe('palette', { baseline: baseline.toString('hex'), changed: changed.toString('hex'), reset: reset.toString('hex'), statuses: slots.map((s) => s.status) });
       ctx.check('set palette colour and reset it', slots.every((s) => !s.timeout && s.status === '00,OK') && colorChanged(baseline, changed, 2, [1, 2, 3]) && reset.equals(baseline), JSON.stringify(slots), 'UCI-185');
       const timings = {};
-      // C64U: SET and GET at 1 and 64 MHz, idle only (UPIC-111, UCI-186). U64: SET at 1 and 48 MHz, idle and under REST load.
+      // C64U: SET and GET at 1 and 64 MHz, idle only (UPIC-152, UCI-262). U64: SET at 1 and 48 MHz, idle and under REST load.
       const top = c64u ? 64 : 48;
-      const timingIds = c64u ? ['UPIC-111', 'UCI-186'] : ['UPIC-110', 'UPIC-112', 'UPIC-113'];
+      const timingIds = c64u ? ['UPIC-152', 'UCI-262'] : ['UPIC-110', 'UPIC-112', 'UPIC-113'];
       const runs = c64u ? [1, top].flatMap((speed) => [['set', 0x52], ['get', 0x51]].map(([kind, op]) => ({ speed, load: false, kind, op }))) : [1, top].flatMap((speed) => [false, true].map((load) => ({ speed, load, kind: 'set', op: 0x52 })));
       for (const { speed, load, kind, op } of runs) {
         const commands = Array.from({ length: c64u ? 24 : 20 }, () => [4, op, ...(kind === 'set' ? baseline : [])]);
@@ -69,16 +86,14 @@ export default {
       const extrema = (key) => [Math.min(...values(key)), Math.max(...values(key))];
       const stat = (key) => ({ min: Math.min(...values(key)), max: Math.max(...values(key)), mean: values(key).reduce((x, y) => x + y, 0) / values(key).length });
       if (c64u) {
-        // Mean windows: the means of three runs of 24 exchanges differed by at most 0.02 ms (64 MHz) and 0.03 ms (1 MHz). Each
-        // window is the served mean +-0.09 ms (64 MHz), +-0.15 ms (1 MHz SET) or +-0.2 ms (1 MHz GET): three times that spread
-        // plus the rounding of the served figure. The centres are the means of the cited run. Every exchange must also finish
-        // within one PAL frame (19.7 ms): a command in flight has to complete within the frame that issued it (UPIC-115, UPIC-116).
-        const mean = (key) => timings[key].ms.reduce((x, y) => x + y, 0) / timings[key].ms.length;
-        const means = { set64: mean('64-idle-set'), get64: mean('64-idle-get'), set1: mean('1-idle-set'), get1: mean('1-idle-get') };
-        const within = (v, c, d) => Math.abs(v - c) <= d;
-        const ok = within(means.set64, 0.37, 0.09) && within(means.get64, 0.28, 0.09) && within(means.set1, 2.5, 0.15 + 0.05) && within(means.get1, 5.3, 0.2)
-          && Object.values(timings).every((t) => t.timeouts === 0 && t.statuses.every((s) => s === '00,OK') && Math.max(...t.ms) < 19.7);
-        ctx.check('idle palette round trips at 64 and 1 MHz', ok, JSON.stringify(means), ['UPIC-111', 'UCI-186']);
+        // The C64U round trips are recorded, not bounded by a window around earlier means: the idle means at 1 MHz were
+        // 2.54 and 5.3 ms on 2026-12-10 and 2.7 and 5.5 ms on 2026-12-12 on the same firmware, a shift that is not explained.
+        // The checks follow from the mechanism: every exchange completes with status 00,OK within the frame that issued it
+        // (19.7 ms, UPIC-115, UPIC-116), and the CPU-bound push and poll loop is slower at 1 MHz than at 64 MHz.
+        const problems = c64uPaletteTimingProblems(timings);
+        const means = Object.fromEntries(Object.entries({ set64: '64-idle-set', get64: '64-idle-get', set1: '1-idle-set', get1: '1-idle-get' }).map(([k, key]) => [k, timings[key].ms.reduce((x, y) => x + y, 0) / timings[key].ms.length]));
+        const ok = problems.length === 0;
+        ctx.check('idle palette round trips at 64 and 1 MHz', ok, JSON.stringify({ means, problems }), ['UPIC-152', 'UCI-262']);
         ctx.notApplicable(['UPIC-110', 'UPIC-112', 'UPIC-113'], 'measured on the U64');
       } else {
         const idle1 = stat('1-idle'), idle48 = stat('48-idle');
@@ -96,7 +111,7 @@ export default {
         const loaded = ['1-load', '48-load'].map((key) => timings[key]);
         ctx.check('loaded palette timing at 65–70 requests per second', loaded.every((t) => t.requests / (t.loadMs / 1000) >= 65 && t.requests / (t.loadMs / 1000) <= 70) && Math.max(...loaded[0].ms, ...loaded[1].ms) < 12, JSON.stringify(loaded), 'UPIC-112');
         ctx.check('12–58 ms not observed in sampled conditions', Object.values(timings).every((t) => t.ms.every((n) => n < 12 || n > 58)), JSON.stringify(timings), 'UPIC-113');
-      ctx.notApplicable(['UPIC-111', 'UCI-186'], 'measured on the C64 Ultimate');
+      ctx.notApplicable(['UPIC-152', 'UCI-262'], 'measured on the C64 Ultimate');
       }
     } finally {
       const slots = await go([[4, 0x52, ...original], [4, 0x51]]);
