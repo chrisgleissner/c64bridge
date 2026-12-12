@@ -26,7 +26,7 @@ Use this skill when the user needs a custom BASIC program rather than a one-call
 ## Validation
 
 1. For normal non-visual runs, pass `verify: true` or call `c64_memory` with `op: "read_screen"` after execution.
-   On Ultimate hardware, a program that prints to device 4 can hang if the screen or memory is read while it prints, so omit `verify` for it and read the screen once after it has ended. <!-- A:ULT-187 -->
+   On Ultimate hardware, a program printing to device 4 can hang if the screen or memory is read meanwhile: omit `verify` and read the screen once after it ends. <!-- A:ULT-187 -->
 2. For visible VICE runs, prefer user-visible confirmation first and only do monitor-based reads after the screen has clearly rendered or when the user asks for explicit verification.
 3. Use `c64_memory` with `op: "read"` around the BASIC program area only when tokenization or memory placement needs verification.
 4. Summarize expected versus observed output.
