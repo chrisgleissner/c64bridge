@@ -18,7 +18,7 @@ test("data/sound holds the generated SIDWAVE specification, schema and examples"
 test("the published specification keeps the c64bridge guidance, schema URL and resource links", () => {
   const spec = readKnowledgeResource("c64://sound/sidwave/spec", root).text;
   for (const guidance of [
-    "`c64_sound` with `op: generate` plays a seeded eight-bar piece",
+    "`c64_sound` with `op: generate` composes a piece with composer 2 and plays it once",
     "start a SIDWave PRG without a reset",
     "These operations accept `configure: true`",
     "It restores the changed settings when playback stops",

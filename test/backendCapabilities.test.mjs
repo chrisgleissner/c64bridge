@@ -12,7 +12,10 @@ import { startViceMockServer } from "../src/vice/mockServer.js";
 import { createLogger } from "./meta/helpers.mjs";
 
 const platforms = ["c64u", "u2", "vice"];
-const score = `song: { title: Capability Test, mode: PAL, tempo: 120 }
+const score = `sidwave: 1.7
+title: Capability Test
+mode: PAL
+tempo: 120
 voices:
   - id: 1
     waveform: triangle

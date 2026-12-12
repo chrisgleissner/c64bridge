@@ -17,6 +17,10 @@ const DOC = path.join(REPO, 'doc/sidwave-cookbook.md');
 const MIDI = path.join(REPO, 'examples/pulse-guard/convert/harbour_lights.mid');
 const MOD = path.join(REPO, 'examples/pulse-guard/convert/tin_robot.mod');
 const SHOWCASE = path.join(REPO, 'examples/pulse-guard/pulse_guard.yaml');
+// The scores that the case plays: SIDWave 1.7 files made once with composer 2 (chiptune, root C3, PAL; seed 65 cut to 8 bars, seed 3
+// at its full 32 bars); how each was produced is in its header comment. The case does not generate music.
+const CHIPTUNE = path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/chiptune-seed65.sidwave.yaml');
+const CHIPTUNE_SEED3 = path.join(REPO, 'scripts/hil/knowledge/fixtures/sidwave/chiptune-seed3.sidwave.yaml');
 const SNAPSHOTS = 8;
 const GAP_MS = 1200;
 // PAL: 985248 cycles per second / (63 cycles x 312 lines) per frame (sidwaveFrameRate).
@@ -223,15 +227,15 @@ export function checkAgainstDocument(ctx, doc, runs) {
   ctx.check('loop length, voices and losses of the document', Number(r135.loop?.[0]) === h.compiled.seconds && Number(r135.voices?.[0]) === h.compiled.voices && Number(r135.loss?.[0]) === lossCount, `${JSON.stringify(r135)} against ${JSON.stringify(h.compiled)} and ${h.losses}`, 'SWV-135');
   ctx.check('PRG, interrupt vector and player state of prompt 1; voice 3 plays', located(h) && h.irq.installed === h.irq.expected && active(h) && h.voice3.expected === 'sounds', `${h.calls} ${JSON.stringify(h.irq)} voice3 ${JSON.stringify(h.voice3)}`, 'SWV-135');
 
-  // SWV-136: the chiptune score with two effects.
+  // SWV-290: the chiptune score with two effects.
   const c = runs.coin;
   const hexNum = (t) => parseInt(t, 16);
-  const r136 = readRow(rowOf(doc, 'SWV-136'), { player: /Player `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, vars: /variables `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, worst: /worst play call of (\d+) cycles/, bound: /upper bound (\d+)/ });
-  ctx.check('player, variable range and cycle figures of the document equal the build', r136.player && r136.vars && hexNum(r136.player[0]) === c.build.player[0] && hexNum(r136.player[1]) === c.build.player[1] && hexNum(r136.vars[0]) === c.build.variables[0] && hexNum(r136.vars[1]) === c.build.variables[1] && Number(r136.worst?.[0]) === c.build.worstCycles && Number(r136.bound?.[0]) === c.build.upperBound, `${JSON.stringify(r136)} against ${JSON.stringify(c.build)}`, 'SWV-136');
+  const r136 = readRow(rowOf(doc, 'SWV-290'), { player: /Player `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, vars: /variables `\$([0-9A-F]+)`-`\$([0-9A-F]+)`/, worst: /worst play call of (\d+) cycles/, bound: /upper bound (\d+)/ });
+  ctx.check('player, variable range and cycle figures of the document equal the build', r136.player && r136.vars && hexNum(r136.player[0]) === c.build.player[0] && hexNum(r136.player[1]) === c.build.player[1] && hexNum(r136.vars[0]) === c.build.variables[0] && hexNum(r136.vars[1]) === c.build.variables[1] && Number(r136.worst?.[0]) === c.build.worstCycles && Number(r136.bound?.[0]) === c.build.upperBound, `${JSON.stringify(r136)} against ${JSON.stringify(c.build)}`, 'SWV-290');
   const snaps = c.phases.flatMap((p) => p.snapshots);
-  ctx.check('player state matches in every snapshot, without a press and after each of two presses', c.phases.length === 3 && snaps.length === 3 * SNAPSHOTS && snaps.every((x) => x.matched), snaps.map((x) => `${x.calls}${x.matched ? '' : '!'}`).join(' '), 'SWV-136');
-  ctx.check('one effect call per press, started at one play call, never rejected', c.phases.every((p, i) => p.snapshots.every((x) => x.fired === i && x.rejected === 0 && x.log.join() === p.snapshots[0].log.join())) && c.phases[2].snapshots[0].log.length === 2 && c.phases[1].snapshots[0].log[0] > 0 && c.phases[2].snapshots[0].log[1] > c.phases[2].snapshots[0].log[0], JSON.stringify(c.phases.map((p) => p.snapshots[0].log)), 'SWV-136');
-  ctx.check('the test program installed its interrupt', (c.vector[0] | (c.vector[1] << 8)) === c.irq, `${c.vector} ${c.irq}`, 'SWV-136');
+  ctx.check('player state matches in every snapshot, without a press and after each of two presses', c.phases.length === 3 && snaps.length === 3 * SNAPSHOTS && snaps.every((x) => x.matched), snaps.map((x) => `${x.calls}${x.matched ? '' : '!'}`).join(' '), 'SWV-290');
+  ctx.check('one effect call per press, started at one play call, never rejected', c.phases.every((p, i) => p.snapshots.every((x) => x.fired === i && x.rejected === 0 && x.log.join() === p.snapshots[0].log.join())) && c.phases[2].snapshots[0].log.length === 2 && c.phases[1].snapshots[0].log[0] > 0 && c.phases[2].snapshots[0].log[1] > c.phases[2].snapshots[0].log[0], JSON.stringify(c.phases.map((p) => p.snapshots[0].log)), 'SWV-290');
+  ctx.check('the test program installed its interrupt', (c.vector[0] | (c.vector[1] << 8)) === c.irq, `${c.vector} ${c.irq}`, 'SWV-290');
 
   // SWV-137: Pulse Guard.
   const g = runs.pulseGuard;
@@ -254,13 +258,13 @@ export function checkAgainstDocument(ctx, doc, runs) {
 }
 
 export default {
-  assertions: ['A:SWV-130', 'A:SWV-132', 'A:SWV-133', 'A:SWV-134', 'A:SWV-135', 'A:SWV-136', 'A:SWV-137', 'A:SWV-285'],
+  assertions: ['A:SWV-130', 'A:SWV-132', 'A:SWV-133', 'A:SWV-134', 'A:SWV-135', 'A:SWV-290', 'A:SWV-137', 'A:SWV-285'],
   targets: ['u64'],
   description: 'SIDWAVE playback on the Ultimate 64: RAM of the running player against an offline emulation, call rate, voice 3 activity, SID player screen, coin effect on fire, Pulse Guard',
   timeoutMs: 900000,
   async run(ctx) {
     const host = HOSTS[ctx.target];
-    const m = await loadModules(['c64Client', 'sidwave', 'sidwaveCompiler', 'audio/sidwaveFidelity', 'audio/generateSidwave'], { preferDist: false });
+    const m = await loadModules(['c64Client', 'sidwave', 'sidwaveCompiler', 'audio/sidwaveFidelity'], { preferDist: false });
     const sidwave = await import('sidwave');
     const sidFile = await import('sidwave/sid-file');
     const doc = fs.readFileSync(DOC, 'utf8');
@@ -376,7 +380,7 @@ export default {
     };
 
     // SWV-132: a MIDI file, a ProTracker module and a score; a control without voice 3.
-    const preset = YAML.stringify(m.generateSidwave({ root: 'C3', preset: 'classic', style: 'chiptune', seed: m.DEFAULT_MUSIC_SEED, system: 'PAL' }).score);
+    const preset = fs.readFileSync(CHIPTUNE, 'utf8');
     const midiBytes = (await sidwave.convert(Buffer.from(preset), { inputName: 'preset.sidwave.yaml', to: 'midi', from: 'sidwave' })).output;
     const midi = await convertToScore(midiBytes, 'preset.mid', 'midi');
     const mod = await convertToScore(fs.readFileSync(MOD), 'tin_robot.mod', 'mod');
@@ -414,12 +418,11 @@ export default {
     await playSid('sid', preset, 1);
     await playSid('fiveSongs', fs.readFileSync(SHOWCASE, 'utf8'), 3);
 
-    // SWV-136: chiptune seed 3 with two effects, built for $8000, run by a test program that starts `pickup` on fire.
+    // SWV-290: chiptune seed 3 with two effects, built for $8000, run by a test program that starts `pickup` on fire.
     {
       const effects = {};
       for (const name of ['jump', 'pickup']) Object.assign(effects, YAML.parse(fs.readFileSync(path.join(REPO, 'data/sound/sfx', `${name}.yaml`), 'utf8')).effects);
-      const generated = m.generateSidwave({ root: 'C3', preset: 'classic', style: 'chiptune', seed: 3, system: 'PAL' });
-      const parsed = m.parseSidwave({ ...generated.score, sidwave: '1.4', effects });
+      const parsed = m.parseSidwave({ ...YAML.parse(fs.readFileSync(CHIPTUNE_SEED3, 'utf8')), effects });
       const music = sidwave.compileSidwave(parsed, { target: 'game', origin: 0x8000, symbols: ['acme'] });
       const program = await ctx.assemble(coinProgram(music.symbols.acme));
       const symbol = (n) => { const v = program.symbols.get(n); if (v === undefined) throw new Error(`no symbol ${n}`); return v; };

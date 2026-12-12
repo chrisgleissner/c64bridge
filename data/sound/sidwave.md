@@ -277,18 +277,14 @@ Set either field on a named instrument or on a groove note object. Entry values 
 
 ## Generated pieces
 
-**c64bridge.** `c64_sound` with `op: generate` plays a seeded eight-bar piece once (longer or shorter when `steps`, `pattern` or `tempoMs` set the lead length, and the style speed can be raised for short `tempoMs`) and returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-252 -->
+**c64bridge.** `c64_sound` with `op: generate` composes a piece with composer 2 and plays it once. The piece is the score that `op: compose` writes for the default profile of the style, with form, harmony and melody chosen by the seed. The call returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-286 -->
 Set `includeScore: true` to receive the generated SIDWave source and lead timeline. <!-- A:SWV-253 -->
 Like `play_preset`, it loads the song as a PRG with its own player, which replaces the program in memory. <!-- A:SWV-254 -->
-The styles are `chiptune` (130 BPM, speed 2), `ambient` (80 BPM) and `funk` (105 BPM). Use `seed` to reproduce the harmony and melody. <!-- A:SWV-255 -->
+The styles are `chiptune` (130 BPM), `ambient` (80 BPM) and `funk` (105 BPM). Their default composer profiles are `chip-aaba-minor`, `soft-aaba-minor` and `funk-vc-dorian`. Use `seed` to reproduce the harmony and melody. <!-- A:SWV-287 -->
 
-`root` sets the tonic and lead register. An explicit `pattern` repeats semitone offsets relative to that root. <!-- A:SWV-256 -->
-`steps` sets the number of lead notes and `tempoMs` sets their spacing with `preset: classic`. <!-- A:SWV-257 -->
-The `expression` preset uses varied phrasing and retains its 250, 180, 180 and 400 ms timing cycle when you customize the lead length, pattern or spacing. <!-- A:SWV-258 -->
-The accompaniment then runs to the end of the final bar.
-`waveform` overrides the lead sound, and `system` sets the score timing to PAL or NTSC. By default, timing follows the machine. <!-- A:SWV-259 -->
+`root` sets the tonic and the lead register, and `system` sets the score timing to PAL or NTSC. By default, timing follows the machine. <!-- A:SWV-288 -->
 
-`op: generate` uses composer 1. `op: compose` writes a composer 2 score without playing it. <!-- A:SWV-260 -->
+`op: generate` and `op: compose` both use composer 2. `op: compose` writes the score without playing it and also accepts `profile` and `cycleBudget`. <!-- A:SWV-289 -->
 
 The next paragraph describes the command line.
 
@@ -1983,6 +1979,124 @@ selection of an index from 64 takes 2 stream bytes instead of 1, and the play ca
 than one that reads INST (measured on the bundled 6502 emulator). The emulator trace of
 `test/fixtures/sidwave-1.6/many_instruments.yaml` shows the attack/decay value of each of its 70 instruments at the
 note that selects it (test/sidwave16Compile).
+
+## SIDWave 1.7
+
+A `sidwave: 1.7` document accepts everything that 1.6 accepts and adds the Ultimate Audio sampler: 7 voices of signed
+8- or 16-bit PCM with volume, pan, rate and loop per voice, read from the REU by the C64 Ultimate, the Ultimate 64
+family and the U2+ family (registers at `$DF20-$DFFF`). A 1.7 document without `sampler:` compiles to the same PRG,
+PSID and game-image bytes as the same text declared as 1.6 (test/sidwave17Sampler, rule A). `sampler:` or a sampler
+voice in a 1.6 or older document is rejected with `the Ultimate Audio sampler requires sidwave: 1.7`.
+
+The design, the evidence for each hardware fact and the player details are in
+`doc/ultimate-sampler.md` of the sidwave repository. A complete score is `examples/sampler/bells_and_drums.yaml`.
+
+### Ultimate Audio sampler and CIA2 digis
+
+The 1.2 CIA2 digis and the 1.7 sampler can be used in one score.
+
+| | CIA2 volume digis (`samples:`, `digi:` voices, 1.2) | Ultimate Audio sampler (`sampler:`, `sampler:` voices, 1.7) |
+| --- | --- | --- |
+| Hardware | any C64 with a SID; writes `$D418` | C64 Ultimate, Ultimate 64 (MK1, Elite II), U2+, U2, U2+L with Ultimate Audio enabled and a REU |
+| Resolution | 4 bits, through the volume register | signed 8 or 16 bits |
+| Rate | base rate 16 to 8,000 Hz, one NMI per sample | 1,000 to 48,000 Hz stored, pitched per note through the divider |
+| Voices | one per digi voice and SID | 7, with volume 0-63 and pan 0-15 each |
+| CPU cost | one NMI per sample (92 to 116 cycles each) | about 330 cycles per start and 80 per register write, in the player call |
+| Memory | C64 RAM | REU, up to 16 MB; the PRG copies an embedded bank, or the program that runs the music loads it |
+| Output | PRG only | PRG and game build; PSID refused |
+| Without the hardware | always plays | the PRG detects the sampler and the REU, and plays the SID voices only when either is missing |
+| Effect on the SID | writes the volume nibble of `$D418` and keeps its filter mode bits | none |
+
+### Sample definitions and instruments
+
+```yaml
+sidwave: 1.7
+title: Sampler sketch
+tempo: 125.31
+sampler:
+  target: c64u
+  bank: { base: 0xC00000, load: embed }
+  max_cents: 5
+  defs:
+    kick: { kit: kick, rate: 16000 }
+    hat: { kit: hat, rate: 16000, gain_db: -4 }
+    bell: { synth: { layers: [{ osc: sine, freq: 880 }], env: { a: 1, d: 400, s: 0, r: 150 } }, rate: 16000, root: A5 }
+  instruments:
+    bell: { sample: bell, volume: 30, pan: 5, env: { a: 0, d: 0, s: 1, r: 250 } }
+    hat: { sample: hat, volume: 24, choke: hats, cut_ms: 10 }
+voices:
+  - { id: u1, sampler: 0, patterns: { beat: { length: 0.25, drums: { kit: { k: "sample:kick", h: "sample:hat" }, steps: "k.h.k.h." } } } }
+  - { id: u2, sampler: [1, 2], instrument: sample:bell, patterns: { tune: { groove: [{ note: A5, len: 1, pan: 4 }, { note: E6, len: 1, vol: { from: 30, to: 10 } }] } } }
+timeline:
+  - { bars: 2, layers: { u1: beat, u2: tune } }
+```
+
+`sampler` holds:
+
+| Field | Meaning |
+| --- | --- |
+| `target` | the device whose sample period sets the dividers: `c64u` (default), `u64e2`, `u64` (MK1), `u2plus`, `u2`, `u2plusl`. The period is `divider + 1 + f * k` ticks of 6.25 MHz, f = 1 for 8-bit and 2 for 16-bit, k = 1/2, 1/2, 3/4, 4/5, 1, 1 |
+| `bank.base` | REU offset of the sample bank (default 0). The sampler address of a sample is `$1000000 + base + offset` |
+| `bank.load` | `embed` (default): the PRG carries the bank and copies it to the REU at start. `external`: the program that runs the music loads the bank; `compile` writes it as `<name>.ua.bin` with the manifest `<name>.ua.json`. A game build needs `external`. `uci` is reserved and rejected |
+| `max_cents` | the largest pitch error of a played note, from the integer divider, before compilation fails (default 5) |
+| `defs` | 1 to 255 sample definitions |
+| `instruments` | sampler instruments; `sample:<name>` names an instrument, or a definition with the default instrument fields |
+
+A definition has one source, `file` (WAV, or raw `.u8` / `.s16` with `file_rate`), `synth` (as in `samples.defs`) or
+`kit` (`kick`, `snare`, `clap`, `hat`, `tom`, `zap`), and the fields `bits` (8 or 16, default 8), `rate` (Hz, 1,000 to
+48,000; default the source rate up to 48,000; required for `synth`), `root` (the note the stored sample sounds at, such
+as `A4` or `A4+12c`; needed to play notes), `gain_db` (default 0), `normalize` (default false), `trim` (`true` or
+`{ start_ms, end_ms }`), `loop` (`true` or `{ start, end }` in samples of the source file before `trim`, end
+exclusive, inside the trimmed part) and `dither` (`tpdf`,
+the default for 8-bit, or `none`). Conversion is deterministic: mono mix, trim, DC removal, band-limited resampling to
+the rate the divider plays, gain, signed quantisation, 16 zero samples at the end. A resampled peak up to 0.1 dB above
+full scale is limited; more is an error that asks for a lower `gain_db`. A lower stored rate saves REU space but loses
+the treble above half the rate, and the divider step is coarser at high playback rates (11 cents at 40 kHz on the C64U).
+
+An instrument has `sample` or `zones` (`[{ sample, lo, hi }]`, notes inclusive, not overlapping), `volume` (0-63,
+default 32, which plays the sample at its stored level), `pan` (0 left, 7 and 8 centre, 15 right; default 8), `env`
+(`{ a, d, s, r }`, milliseconds and a sustain level 0-1, written as volume changes once per player call), `release`
+(`stop`, the default, or `play_out`: at the end of a looped note the voice leaves the loop and plays the rest of the
+sample), `choke` (a group name: a hit stops the sounding hits of the other score voices of the group), `cut_ms` (0 to
+40: a volume ramp before a cut) and `transpose` (semitones).
+
+### Sampler voices
+
+`{ id: u<n>, sampler: <0-6> | [<0-6>, ...], instrument: sample:<x>, patterns }`, named in layers like the digi voice
+`d1`. `sampler` lists the hardware voices the score voice owns; the lists of all sampler voices are disjoint. A score
+voice with one hardware voice cuts each hit with the next. With several, a hit at beat b takes voice
+`pool[floor(4 * b) mod n]`, so consecutive sixteenths alternate. The compile option `samplerOriginBeats` adds the start
+beat of a window to b, so a program that compiles a long piece in windows gets the same voice for a hit in every
+window. `sidwaveSamplerEvents(doc)` returns the register writes of a whole song per player call without building a PRG.
+
+Patterns are `groove` and `drums`, with sections, sequences, repeats, songs and `loop_to` as for digi voices. Pitched
+notes set the divider from `root`; drum hits play at the stored rate. Per note: `len`, `level` (scales the instrument
+volume, 15 = unchanged), `accented` (x 1.25), `vol` (0-63, or `{ from, to }` over the note) and `pan` (0-15, or
+`{ from, to }`). At the song end and the loop point every owned voice is stopped.
+
+### Player, start-up and devices
+
+A start writes control 0 first, so the voice restarts from idle, then the address, length, repeat A and B (`$FFFFFF`
+for a one-shot), divider, control, volume and pan. A stop writes control 0 and volume 0, because a stopped voice holds
+its last sample level. One stream command (`$F0`) carries starts and register writes; a frame that starts all 7 voices
+and sets their volume and pan costs about 2,900 cycles. The compiler adds the command to its per-call budget.
+
+The PRG start code, at 1 MHz and before any sampler write, reads `$DF20-$DF23` 256 times each to detect the sampler
+(a sampler IRQ still pending from an earlier program makes the detection fail; the music then plays SID-only), checks
+that the REU holds `base + bank size` bytes with markers at the top address and its aliases, copies an embedded bank
+with REU DMA, and `init` stops all 7 voices. Without the sampler or the REU every sampler command is skipped. Device
+settings that SIDWave never changes: `Map Ultimate Audio $DF20-DFFF` enabled, `RAM Expansion Unit` enabled with at
+least `base + bank size` bytes, `Vol Sampler L/R` not off.
+
+| Output | Sampler |
+| --- | --- |
+| PRG | yes, with the SID-only fallback |
+| Game build (`--target game`) | yes with `bank.load: external`; the game loads the bank, calls `sidwave_sampler_detect` before `init`, and finds the result at `sidwave_sampler_present`; the contract lists the bank |
+| PSID | refused: `the Ultimate Audio sampler needs PRG or game output`. `compile --no-sampler` (compile option `sampler: "off"`) builds the SID-only PSID |
+| `render` | the SID part from the SID-only PSID plus a model of the sampler (`sampler2.vhd`, `sampler_accu.vhd`) and the firmware mixer; stereo by default; `--sampler-gain`, `--sampler-volume`, `--sampler-pan`, `--channels 1`, `--no-sampler`. The level against the SID is measured on a C64 Ultimate (`data/sampler/calibration.json`; default mixer: all channels 0 dB and Center) |
+| `trace` | sampler writes as rows with `sid` = `ua`, `address` = offset from `$DF20`, at the cycle where their player call starts |
+| `verify` | compares the sampler writes per player call; a difference fails the verification |
+| `play` | local: the SID voices only; VICE: no sampler, the PRG plays SID-only; u64: plays with the settings above |
 
 ## Playable examples
 

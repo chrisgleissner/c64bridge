@@ -27,7 +27,7 @@ test("sidwave-record records the whole song after it starts and stops the stream
     // Keep the score short; the mock paces 192 audio frames every 4 ms so the capture exercises real duration
     // accounting without waiting through one of the full-length examples.
     const song = path.join(dir, "short.yaml");
-    fs.writeFileSync(song, "sidwave: 1.2\ntitle: Short\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { a: { groove: \"C4 E4 G4 C5\" } }\ntimeline: [{ bars: 1, layers: { v1: a } }]\nend: { hold_beats: 0, release: true }\n");
+    fs.writeFileSync(song, "sidwave: 1.7\ntitle: Short\ntempo: 120\nvoices:\n  - id: 1\n    patterns: { a: { groove: \"C4 E4 G4 C5\" } }\ntimeline: [{ bars: 1, layers: { v1: a } }]\nend: { hold_beats: 0, release: true }\n");
     const wav = path.join(dir, "short.wav");
     const host = new URL(mock.baseUrl).host;
     const r = await run(["--host", host, "--song", song, "--wav", wav, "--tail-seconds", "0.5", "--no-configure"]);

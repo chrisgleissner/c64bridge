@@ -21,12 +21,11 @@ function getTextContent(result) {
 
 function buildTestSidwaveDoc() {
   return {
-    song: {
-      title: "Duck Test",
-      tempo: 110,
-      mode: "PAL",
-      length_bars: 2,
-    },
+    sidwave: 1.7,
+    title: "Duck Test",
+    tempo: 110,
+    mode: "PAL",
+    length_bars: 2,
     voices: [
       {
         id: 1,

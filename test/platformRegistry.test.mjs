@@ -58,7 +58,7 @@ test("HARD01-030 c64_select_backend stops a music_generate song on the old backe
 
   const scheduleResult = await toolRegistry.invoke(
     "c64_sound",
-    { op: "generate", root: "C4", pattern: "0,4,7,12,16", steps: 5, tempoMs: 40 },
+    { op: "generate", root: "C4" },
     createCtx(client, setPlatformCalls, "vice"),
   );
   assert.equal(scheduleResult.isError, undefined, JSON.stringify(scheduleResult));

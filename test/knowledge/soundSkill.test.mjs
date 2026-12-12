@@ -8,7 +8,8 @@ import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { DEFAULT_THRESHOLDS, FRAME_SECONDS, HOP_SECONDS } from "sidwave/similarity";
 import { DEFAULT_QUALITY_THRESHOLDS } from "sidwave/quality";
 import { DEFAULT_THRESHOLD_DB } from "sidwave/fidelity";
-import { generateSidwave } from "sidwave/generate";
+import { DEFAULT_COMPOSER2_PROFILES, generateSidwave } from "sidwave/generate";
+import { composeScore } from "../../src/sidwaveComposer.js";
 import { SIDWAVE_EXAMPLES, readSidwaveExample } from "sidwave/examples";
 import { read, root } from "./soundOracles.mjs";
 
@@ -33,7 +34,7 @@ export function mentionedOps(markdown) {
 }
 export const unknownOps = (markdown, known) => mentionedOps(markdown).filter(({ op }) => !known.has(op)).map(({ op, line }) => `${op} (line ${line})`);
 
-knowledgeTest(["SWV-001", "SWV-010", "SWV-018", "SWV-020", "SWV-022", "SWV-040", "SWV-250", "SWV-251", "SWV-252"], "every operation named in the skill, the cookbook and the specification additions exists in the tool schemas", () => {
+knowledgeTest(["SWV-001", "SWV-010", "SWV-018", "SWV-020", "SWV-022", "SWV-040", "SWV-250", "SWV-251", "SWV-286"], "every operation named in the skill, the cookbook and the specification additions exists in the tool schemas", () => {
   for (const [file, text] of Object.entries({ skill, cookbook, addendum })) assert.deepEqual(unknownOps(text, allOps), [], file);
   // the grouped sound tool has the documented operations
   for (const op of ["play", "play_preset", "compile_play", "pipeline", "generate", "sample_render", "analyze", "record_analyze", "render", "audition_sfx",
@@ -202,24 +203,21 @@ knowledgeTest(["SWV-213"], "the render script applies a 10 dB gain to the sample
 });
 
 // ---- generated pieces in the specification additions ----
-knowledgeTest(["SWV-255", "SWV-258", "SWV-260"], "the styles, tempos and expression timing in the additions equal the sidwave generator", () => {
-  const tempo = (style) => generateSidwave({ style, seed: 1, system: "PAL" }).tempo;
-  assert.equal(tempo("chiptune"), 130);
-  assert.equal(tempo("ambient"), 80);
-  assert.equal(tempo("funk"), 105);
-  assert.equal(generateSidwave({ style: "chiptune", seed: 1, system: "PAL" }).speed, 2);
-  assert.match(addendum, /`chiptune` \(130 BPM, speed 2\), `ambient` \(80 BPM\) and `funk` \(105 BPM\)/);
-  const generator = fs.readFileSync(path.join(root, "node_modules/sidwave/dist/audio/generateSidwave.js"), "utf8");
-  assert.match(generator, /EXPRESSION_MS = \[250, 180, 180, 400\]/);
-  assert.match(addendum, /250, 180, 180 and 400 ms/);
-  assert.match(addendum, /`op: generate` uses composer 1\. `op: compose` writes a composer 2 score/);
-  // Behaviour, not wording: composer 2 returns sections, the default composer does not, and the two ops call it that way.
-  assert.equal("sections" in generateSidwave({ style: "chiptune", seed: 1, system: "PAL" }), false);
-  assert.equal("sections" in generateSidwave({ composer: 2, style: "chiptune", seed: 1, system: "PAL" }), true);
-  const audioSrc = read("src/tools/audio.ts");
-  const call = audioSrc.slice(audioSrc.indexOf("= generateSidwave({"), audioSrc.indexOf("= generateSidwave({") + 400).split("})")[0];
-  assert.ok(call.length > 20 && !/composer/.test(call), "op generate must not pass composer");
-  assert.match(read("src/tools/sidwaveOperations.ts"), /generateSidwave\(\{\s*composer: 2,/);
+knowledgeTest(["SWV-286", "SWV-287", "SWV-289"], "the styles, tempos and profiles in the additions equal the sidwave composer 2 output, and generate and compose both use it", () => {
+  const composed = (style) => generateSidwave({ composer: 2, style, seed: 1, system: "PAL" });
+  assert.equal(composed("chiptune").tempo, 130);
+  assert.equal(composed("ambient").tempo, 80);
+  assert.equal(composed("funk").tempo, 105);
+  assert.deepEqual(DEFAULT_COMPOSER2_PROFILES, { chiptune: "chip-aaba-minor", ambient: "soft-aaba-minor", funk: "funk-vc-dorian" });
+  for (const style of Object.keys(DEFAULT_COMPOSER2_PROFILES)) assert.equal(composed(style).profile.name, DEFAULT_COMPOSER2_PROFILES[style]);
+  assert.match(addendum, /`chiptune` \(130 BPM\), `ambient` \(80 BPM\) and `funk` \(105 BPM\)/);
+  assert.match(addendum, /`chip-aaba-minor`, `soft-aaba-minor` and `funk-vc-dorian`/);
+  assert.match(addendum, /`op: generate` and `op: compose` both use composer 2/);
+  // Behaviour, not wording: composeScore returns the arrangement of composer 2, and the two ops call it.
+  assert.equal("sections" in composeScore({ style: "chiptune", seed: 1, system: "PAL", root: "C4" }), true);
+  assert.match(read("src/tools/audio.ts"), /composeScore\(\{\s*root: parsed\.root, style, seed: parsed\.seed, system,?\s*\}\)/);
+  assert.match(read("src/tools/sidwaveOperations.ts"), /composeScore\(\{[^}]*style, seed, system/);
+  assert.match(read("src/sidwaveComposer.ts"), /generateSidwave\(\{ composer: 2,/);
 });
 
 knowledgeTest(["SWV-278", "SWV-277"], "sample_render defaults to a kick at 4000 Hz and writes below artifacts/samples", () => {

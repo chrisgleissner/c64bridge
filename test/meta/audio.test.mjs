@@ -24,10 +24,10 @@ function createAnalysis({ averageRms, maxRms, durationSeconds = 1.5, voices = []
 }
 
 const SAMPLE_SIDWAVE = `
-song:
-  title: "Meta Test"
-  mode: PAL
-  tempo: 110
+sidwave: 1.7
+title: "Meta Test"
+mode: PAL
+tempo: 110
 voices:
   - id: 1
     name: "Lead"

@@ -117,7 +117,7 @@ function facade(type, config) {
   };
 }
 const score = (sids) => parseSidwave({
-  sidwave: 1.2, mode: "PAL", tempo: 120, title: "Missing category", sids,
+  sidwave: 1.7, mode: "PAL", tempo: 120, title: "Missing category", sids,
   voices: [{ id: 1, patterns: { A: { groove: ["C4"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }],
 });
 

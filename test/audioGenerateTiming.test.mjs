@@ -1,8 +1,10 @@
 import test from "#test/runner";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
+import { composeScore } from "../src/sidwaveComposer.js";
 import { arrangeSidwave } from "sidwave/compiler";
-import { midiToNoteName, parseSidwave } from "sidwave/sidwave";
+import { parseSidwave } from "sidwave/sidwave";
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 async function generate(args) {
@@ -14,57 +16,39 @@ async function generate(args) {
   return { ...result.metadata, score, arrangement: arrangeSidwave(score) };
 }
 
-test("generate uses a seeded progression, repeatable hooks and three arranged voices", async () => {
+test("generate plays the composer 2 piece of its seed, key and system", async () => {
   const original = await generate({ seed: 65, system: "PAL" });
   const repeat = await generate({ seed: 65, system: "PAL" });
-  const alternate = await generate({ seed: 64, system: "PAL" });
   assert.equal(original.sidwave, repeat.sidwave);
-  assert.notEqual(original.sidwave, alternate.sidwave);
-  assert.notEqual(original.key, alternate.key);
-  assert.equal(original.score.song.length_bars, 8);
-  const raw = JSON.parse(original.sidwave);
-  assert.equal(raw.voices.length, 3);
-  for (const drum of ["kick", "snare", "hat"]) assert.ok(original.sidwave.includes(`lib:${drum}`));
-  assert.match(original.sidwave, /lib:chip_arp_(major|minor)/);
-  assert.ok(original.arrangement.voices[2].notes.some((note) => note.legato && note.portamento > 0));
-  const lead = raw.voices[2].patterns.Lead.groove;
-  assert.deepEqual(lead.slice(0, 12), lead.slice(24, 36), "bars 5–6 repeat the hook exactly");
   assert.notEqual(original.sidwave, (await generate({ seed: 7, system: "PAL" })).sidwave);
+  const expected = composeScore({ root: "C4", style: "chiptune", seed: 65, system: "PAL" });
+  assert.deepEqual(JSON.parse(original.sidwave), JSON.parse(JSON.stringify(expected.score)));
+  assert.deepEqual([original.key, original.bars, original.speed], [expected.key, expected.bars, expected.speed]);
+  assert.deepEqual(original.timeline.map(({ note }) => note), expected.leadTimeline.map(({ note }) => note));
+  assert.equal(original.score.song.mode, "PAL");
+  assert.equal(JSON.parse(original.sidwave).voices.length, 3);
+  assert.ok(original.arrangement.voices.every((voice) => voice.notes.length > 0), "all three voices play");
 });
 
-test("generate styles set distinct tempos, voices and accents", async () => {
-  const ambient = await generate({ style: "ambient", root: "D4" });
-  assert.equal(ambient.tempo, 80);
-  assert.match(ambient.key, /^D /);
-  assert.match(ambient.sidwave, /lib:pad_slow/);
-  assert.match(ambient.sidwave, /ambient_bell/);
-  assert.ok(!/lib:bell_ring/.test(ambient.sidwave));
-  assert.deepEqual(ambient.score.instruments.ambient_bell.wavetable.map(({ wave, note }) => [wave, note ?? null]), [["tri", "+12"], ["tri", null]]);
-  assert.equal(ambient.score.instruments.ambient_bell.ring, undefined);
-  assert.ok(ambient.arrangement.voices[1].notes.some((note) => (ambient.arrangement.instruments[note.inst].wave & 0xf0) === 0x10));
-  assert.ok(ambient.arrangement.instruments.some((inst) => inst.filtertable));
-  const funk = await generate({ style: "funk" });
-  assert.equal(funk.tempo, 105);
-  assert.match(funk.sidwave, /lib:sync_lead/);
-  assert.match(funk.sidwave, /lib:bass_pluck/);
-});
-
-test("generate keeps explicit root, pattern, steps, tempoMs, waveform, preset and system", async () => {
-  const music = await generate({
-    root: "D4", pattern: "0,3,7", steps: 5, tempoMs: 20, waveform: "saw", preset: "classic", system: "NTSC",
-  });
+knowledgeTest(["SWV-288"], "generate keeps the explicit root and system", async () => {
+  const music = await generate({ root: "D4", system: "NTSC" });
   assert.equal(music.system, "NTSC");
   assert.equal(music.score.song.mode, "NTSC");
-  assert.equal(music.steps, 5);
-  assert.equal(music.waveform, "saw");
-  assert.deepEqual(music.timeline.map(({ note }) => note), ["D4", "F4", "A4", "D4", "F4"]);
-  const lead = music.arrangement.voices[2].notes;
-  assert.deepEqual(lead.map(({ midi }) => midiToNoteName(midi)), ["D4", "F4", "A4", "D4", "F4"]);
-  assert.deepEqual(lead.map(({ start }) => start), [0, 20, 40, 60, 80].map((ms) => Math.round(ms * music.arrangement.fps / 1000)));
-  assert.ok(lead.every(({ inst }) => (music.arrangement.instruments[inst].wave & 0xf0) === 0x20));
-  assert.equal(music.arrangement.voices[2].notes.length, 5);
+  assert.match(music.key, /^D /);
+  assert.equal(music.root, "D4");
+});
 
-  const expression = await generate({ root: "A3", pattern: "0,12", steps: 4, tempoMs: 60, preset: "expression", waveform: "noise" });
-  assert.deepEqual(expression.timeline.map(({ durationMs }) => durationMs), [250, 180, 180, 400]);
-  assert.equal(expression.preset, "expression");
+test("generate styles use their composer 2 profiles and tempos", async () => {
+  for (const [style, tempo, profile] of [["chiptune", 130, "chip-aaba-minor"], ["ambient", 80, "soft-aaba-minor"], ["funk", 105, "funk-vc-dorian"]]) {
+    const music = await generate({ style });
+    assert.equal(music.tempo, tempo, style);
+    assert.ok(JSON.parse(music.sidwave).title.includes(profile), `${style} uses ${profile}`);
+  }
+});
+
+test("generate no longer takes the composer 1 arguments", async () => {
+  for (const args of [{ pattern: "0,4,7" }, { steps: 8 }, { tempoMs: 120 }, { waveform: "saw" }, { preset: "expression" }]) {
+    const result = await toolRegistry.invoke("c64_sound", { op: "generate", ...args }, { client: { runPrg: async () => ({ success: true }) }, logger, platform: { id: "vice", features: [], limitedFeatures: [] } });
+    assert.equal(result.isError, true, JSON.stringify(args));
+  }
 });

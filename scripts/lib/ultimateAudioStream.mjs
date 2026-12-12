@@ -74,8 +74,16 @@ export function localAddressFor(host) {
 }
 
 export async function rest(base, headers, method, route, body) {
-  const res = await fetch(`${base}${route}`, { method, headers: { ...headers, ...(body ? { "Content-Type": "application/octet-stream" } : {}) }, body });
-  const text = await res.text();
+  let res;
+  let text;
+  try {
+    res = await fetch(`${base}${route}`, { method, headers: { ...headers, ...(body ? { "Content-Type": "application/octet-stream" } : {}) }, body });
+    text = await res.text();
+  } catch (e) {
+    // "fetch failed" alone does not say which request failed or why.
+    const cause = e?.cause ? ` (${e.cause.code ?? e.cause.name ?? ""} ${e.cause.message ?? e.cause})` : "";
+    throw new Error(`${method} ${route} failed: ${e?.message ?? e}${cause}`, { cause: e });
+  }
   let json; try { json = JSON.parse(text); } catch { /* not JSON */ }
   if (!res.ok || (json?.errors?.length ?? 0) > 0) throw new Error(`${method} ${route} failed: HTTP ${res.status} ${text.slice(0, 300)}`);
   return json;

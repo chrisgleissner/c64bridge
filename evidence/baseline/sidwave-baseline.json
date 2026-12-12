@@ -1,1156 +1,584 @@
 {
   "generator": {
-    "ambient/seed1/NTSC/classic": {
-      "bars": 8,
+    "ambient/seed1/NTSC": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "89be9a1f223a9731cf8fec6fd96e4295e1a9a1e4316ac51d844c64bbd70be783",
-          "psid_sha256": "1a9636989b0dc4481657c0f89cdbf1336eff0bf31cddd746bc2e92d022577289"
+          "prg_sha256": "7a2ef631f5bbbd124395e16ea2741df9ac73004074e988261df705f5a77dc79b",
+          "psid_sha256": "7954d96bcdacc90720d71e4a571b861a5cb63d102e5abd24e1464f40158d5f4f"
         },
         "loop_true": {
-          "prg_sha256": "62b089239fdf4484d041d00d8057b93ad97185f09fc1d1c97cd6ac45fc55876b",
-          "psid_sha256": "e0c925b7ea527628f543408e96b5d32e8885f672d907085d833fe34227601a19"
+          "prg_sha256": "0252053ecb4f56b46f7f3ee7e05fbe3945c27031fef704b644ad08bceffd2493",
+          "psid_sha256": "1580f2b6405c29ea8f380536b975807290253efb180125db7c078d1776a1a16a"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "4283193c646e935ab86c34dde0186e37de5c6ce7a7243c415da835b92b614b71",
       "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
+        "i",
+        "VII",
+        "VI",
+        "V"
       ],
       "speed": 1,
       "tempo": 80,
-      "text_length": 3263,
-      "text_sha256": "06c827eba619e278a5c639af85818a8db9708ba83021b3e9bae96eab64ba85f6"
+      "text_length": 4527,
+      "text_sha256": "ba1d23bde964972265da21524b70808c6b9814e448c61bd550b8f96bc5b69bbf"
     },
-    "ambient/seed1/NTSC/expression": {
-      "bars": 8,
+    "ambient/seed1/PAL": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "0935fd1e2e51897f230afe7f6c7996cc1fb1e57160aee5c35b54556083490846",
-          "psid_sha256": "1bf90976e01e6edadf16ddb0fbe8d113f7c2d3ced2a9cae23101afbd5b5f09fc"
+          "prg_sha256": "c4a34b5067c3915d2ebc158688908eb822a164076f9cb8e30aa30d133670e6ad",
+          "psid_sha256": "bce7fb238974f2f343835e58eae18db1350f606c27e84cc4de5bfe1c7e377061"
         },
         "loop_true": {
-          "prg_sha256": "2e3fc707f1ce39cccd75abe4865bb6942b569df0dbe9d285d755cac98fea0acf",
-          "psid_sha256": "f55f686a8302bf03f47b9c7529a33a95837394d7e8908a3006ba9e75bddb55cc"
+          "prg_sha256": "ec279c51833d8ea56f73edf0f569af814fa1aaa68ae7aef316db32578fcd380a",
+          "psid_sha256": "df1c491ee532d2da5d228b05b108d2004d0810bb7ea600e89f816e317625e59f"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "4283193c646e935ab86c34dde0186e37de5c6ce7a7243c415da835b92b614b71",
       "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
+        "i",
+        "VII",
+        "VI",
+        "V"
       ],
       "speed": 1,
       "tempo": 80,
-      "text_length": 3863,
-      "text_sha256": "6e0c373b7ed011c59d68f917c1e10eb822b6888b9dc81a6a3fa6dda67ba9a9ec"
+      "text_length": 4526,
+      "text_sha256": "4a779fb00e0abcc9db5f1be0e3dad524e3b7122345ed4857583373549565d42d"
     },
-    "ambient/seed1/PAL/classic": {
-      "bars": 8,
+    "ambient/seed12345/NTSC": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "4e2d71870756b7729e60fb62a7b20a785f5ded64b9a7db26ea404413b054e246",
-          "psid_sha256": "75eaf36c3a55afa2942e67df0b28710d995b8225a4b867c0cec298425779cbe9"
+          "prg_sha256": "0b6fcc9044c759ec3a61e7b458270b6d7368ce4d63b7f17c1ae1a2c2275847f9",
+          "psid_sha256": "4a5985a3fbf8d275bbf5108181bffd0f87d7eaea6f03d6777e5bfc4391dfad7f"
         },
         "loop_true": {
-          "prg_sha256": "62033ab3de100a899945d1c1fb37f8251d0d1ec5cfff28246e6167e0f8142fe9",
-          "psid_sha256": "3e5c223deed32c7c4dc171cb18f1027aff118eea32a2b2104881abe5b532088b"
+          "prg_sha256": "95dcb9e7b574390d879ac433857e2849a4830a616d666506b31b13bd32f37de4",
+          "psid_sha256": "583ec693fd78bb963923fa12b510dd884cff7d4d2fe53e756aacc49b938b2c04"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "547cf345749246387f34408afe4d0a00ededec61ba65d5834627605253d39a97",
       "progression": [
-        "I",
+        "i",
+        "VI",
+        "iv",
         "V",
-        "vi",
-        "IV"
+        "VII"
       ],
       "speed": 1,
       "tempo": 80,
-      "text_length": 3262,
-      "text_sha256": "86cdf81c4bbaae245ed6390db53133a14270ff9bc696a936095b34ad5d732122"
+      "text_length": 4319,
+      "text_sha256": "208d7d1379ca2babec28997a97b751c848c4790887fe74d9f2f7eec3c1cedf2d"
     },
-    "ambient/seed1/PAL/expression": {
-      "bars": 8,
+    "ambient/seed12345/PAL": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "b15ce775fb41d298945decd04793e953317f99a898fc85fc42c8bd99c10cab22",
-          "psid_sha256": "07258b4c2c83da781ae5fc906355a7e2cb6ff3675311ef0e0e13a77ea4ab7b6e"
+          "prg_sha256": "0bbee3c428b692e56b0e3d415d264b3766ac75f370f210efba3d68bc1a103238",
+          "psid_sha256": "945ddcb33ac614c1bdcee96353f936231cc90311affb43f1e712581a0519f9c1"
         },
         "loop_true": {
-          "prg_sha256": "6f835a1497ff74708d2280a8feaccbd5650d75f9a9b326cccca4aab59d168fca",
-          "psid_sha256": "8615da3652f84e54f35e625a322550184cec831b34aa6996bd7e77ae671fe9d1"
+          "prg_sha256": "63fdc88a7c7dae4861a34178404455e05a6afdb5fc3f90c30869c823938cc16a",
+          "psid_sha256": "3c8dd66b43edcf6c0a5fa4ebfa401a5e8d95198ed323c739c723640be40b66b9"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "547cf345749246387f34408afe4d0a00ededec61ba65d5834627605253d39a97",
       "progression": [
-        "I",
+        "i",
+        "VI",
+        "iv",
         "V",
-        "vi",
-        "IV"
+        "VII"
       ],
       "speed": 1,
       "tempo": 80,
-      "text_length": 3862,
-      "text_sha256": "b8f2191b11897385c3c7f58d570191279bb3981bd81428a6ee9bf0484829b315"
+      "text_length": 4318,
+      "text_sha256": "bf4105b4b184abfe5cbb14131047705f476e550ff591300686418825cf986198"
     },
-    "ambient/seed12345/NTSC/classic": {
-      "bars": 8,
+    "ambient/seed65/NTSC": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "a19b3b62505ce00c8a4ddd36aeea58b357ecc1afca8cb90acae0d54c4f7acb30",
-          "psid_sha256": "67ebd5256b3a850b7f0af6527e174864514a3ca55fce4fc49a177dceeed18094"
+          "prg_sha256": "993e977bdc965131a222011b0568b49579518f68b2433cde943d1cdfaad15ccd",
+          "psid_sha256": "ad6d78a43406716bffa2fbd01a6951d622679537e866169f1e7d3877a508b958"
         },
         "loop_true": {
-          "prg_sha256": "f706e6ec2f1d2f073069ac5cea32477a9e324b105485b57162e8e2714cd8c5af",
-          "psid_sha256": "5776f452c31ed5a7421aa9d4d65a9db11584f26d1a63bf26a12a202c44c7e27e"
+          "prg_sha256": "bb689a57ac42dbdc32c58051320346f7ef6e5dc7b80cd62caebf34f0105e462d",
+          "psid_sha256": "89f80d6b417aae47ea7f08f724dfa4fd81751fabadeff8cd965e59aedaa7d75c"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "501603147627ece2eaf3d9fb287ef3fb7037f6f674049b2e478d568c449f6672",
       "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
+        "i",
+        "iv",
+        "VII",
+        "III"
       ],
       "speed": 1,
       "tempo": 80,
-      "text_length": 3266,
-      "text_sha256": "47a58746f0dd4905000498c503246540bb6a256d61486d05b14c8e6bd3331ff2"
+      "text_length": 5005,
+      "text_sha256": "5e37388136cc6628d2bc03c90c943a18c1cd82d528a3c9a17991e48a1eeb1df0"
     },
-    "ambient/seed12345/NTSC/expression": {
-      "bars": 8,
+    "ambient/seed65/PAL": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "a84f7f69fd5dde4d513fca60286494fb384eae90b1b3098354effd5164ca8f31",
-          "psid_sha256": "beb96f9c6f21f10b4d701ea3953d5a0cd0bd140449e6750d4b0194fae32c49a1"
+          "prg_sha256": "b45ebfe20471542446064643bb493f03385ad37a575adc1f347641165c758e65",
+          "psid_sha256": "b51e86c9a861db16414af52d2edcb2264fe98ec6f57a999dd7721d8be37bb58e"
         },
         "loop_true": {
-          "prg_sha256": "849efc5e6d0b24adf20121200f68af4aa81d438e426671721ce6a2347b1669ac",
-          "psid_sha256": "53505559d8508886e5300bcdbcfe3e94f8dc691a61533e1c8fc739b16726278d"
+          "prg_sha256": "0a3d7e99e4fbc4d170e2313bdf2bcb71eef74fa2f64bce572b818b8ebf576ae7",
+          "psid_sha256": "6b09f602c48128c15a78175511f4d226491c33a348ec7ed07f550a45e4fc67c0"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "501603147627ece2eaf3d9fb287ef3fb7037f6f674049b2e478d568c449f6672",
       "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
+        "i",
+        "iv",
+        "VII",
+        "III"
       ],
       "speed": 1,
       "tempo": 80,
-      "text_length": 3866,
-      "text_sha256": "fef2e124a2bf353fda7a5bcc65e1ec6b17c72c2843ec832d1a6366f042ec73b7"
+      "text_length": 5004,
+      "text_sha256": "2255d4f79ad4d2d41b01a513915787850b913d904d301a9ff437987ed9df2021"
     },
-    "ambient/seed12345/PAL/classic": {
-      "bars": 8,
+    "chiptune/seed1/NTSC": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "212d4914dcd9793e424bccaba287b1f92b17488998a3a19faea713905c52dbf5",
-          "psid_sha256": "c3c377a8000a383cb5256f160004dbe6481a259cbeebaca41f7655ac9277a711"
+          "prg_sha256": "333e321b62db9c6f788ff5db7e208c93a7bfcf76e2e66e5f27033a548119de24",
+          "psid_sha256": "57d1f8512391d682f10fc183234c92072f7c381f4a8119b681394d97013c7b29"
         },
         "loop_true": {
-          "prg_sha256": "8f3172f1b8d07aeec9cd095a2848ea17f42092b220ff92d74c6fd4e0af3a8add",
-          "psid_sha256": "103ae2dc9338c8d6a398587d35d2665b633fa0882716dca413f486795567ec8e"
+          "prg_sha256": "19b9b66ac1ce81d615f41a4e48569ac48ebb736cc4fa9e9c82a55d0c07e59ca6",
+          "psid_sha256": "394710c2a81f7e4dbb14a414a90c082a16a3653b7cba06fb0205b147558aa4dd"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "5e1ffe9801b20c2d1abc6b956ec21021a5c0ce10ba9f1825422321b6ee7c99d5",
       "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
+        "i",
+        "VII",
+        "VI",
+        "V"
       ],
       "speed": 1,
-      "tempo": 80,
-      "text_length": 3265,
-      "text_sha256": "0b280c0f8516fc29ee5c4d629642ae88f1b07f92b4f55058f4cc0e505da0fd92"
+      "tempo": 130,
+      "text_length": 7009,
+      "text_sha256": "3b88f22e8df4eba9b5764d4de3d98a887dcfc106941dd39d27bdc7126ff5a658"
     },
-    "ambient/seed12345/PAL/expression": {
-      "bars": 8,
+    "chiptune/seed1/PAL": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "a0ff252122262c0f4078d00fb165a0a2e8b2b0f8bc2ed00c90f85154bf164876",
-          "psid_sha256": "729d00fe6ba69254012fbedc890651d35654ccd7eddc18481d319c8a7c629d9c"
+          "prg_sha256": "23838542a3fc0106d4ae62ba58c679bb6e41876a642a6900cf86fdb4c7684dba",
+          "psid_sha256": "11152c5941f5bdc72e426d58539239f30e01b333a4afea6d2b0b4e9b8b74fa37"
         },
         "loop_true": {
-          "prg_sha256": "b7117eeaf8c19ca2e2e91709451c29e49bd9121d7be856afe5642fc3fe6e792f",
-          "psid_sha256": "457db3ab4b17270efe5745dd31bfabc2272e3edd638532d9c7414ffe456be8ed"
+          "prg_sha256": "531e7bfb5f029a455ca6be1a741fcc5aef042d3812a48198060e1ac664f067b0",
+          "psid_sha256": "62c4b6910f036ab8212ccdca5efa4abd18140dac97ea96fe5ecbd55d986988f0"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C minor",
+      "lead_timeline_sha256": "5e1ffe9801b20c2d1abc6b956ec21021a5c0ce10ba9f1825422321b6ee7c99d5",
       "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
+        "i",
+        "VII",
+        "VI",
+        "V"
       ],
       "speed": 1,
-      "tempo": 80,
-      "text_length": 3865,
-      "text_sha256": "2b2b812b526f57cbd32aa38f5c2628170bd20c596e0eecd6d668f90244920e75"
+      "tempo": 130,
+      "text_length": 7008,
+      "text_sha256": "1278a66afe8cd75aec2ce5af1293110560a32823ed8be80a2e12fdb768cfda62"
     },
-    "ambient/seed65/NTSC/classic": {
-      "bars": 8,
+    "chiptune/seed12345/NTSC": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "ac112cf9e56ed122d8408f4bb07d2490904041ec330813b244a1c8a44574572c",
-          "psid_sha256": "bd7648caa1952c55f1b5e9a9656667b254c5b0aa382deb214411d4c815314d08"
+          "prg_sha256": "fa60ecb03284b2cda7732f4647525c03a1b4e74f36f4fd14894e9b84ea3ac992",
+          "psid_sha256": "ded39e59a120c331380bf93393217ab10cd095dedc317b8d9d32b207cb7ea7d1"
         },
         "loop_true": {
-          "prg_sha256": "a9d6fa64bb4aec06e48d91430c0ee3ad68e186b1b5112331b81266d9eb67e7ce",
-          "psid_sha256": "fd9f4e14d2f42dfbf3240eefe732c42fed4b26512501661c40325bd7d873623b"
+          "prg_sha256": "77eb78e8c38ad8243828b35fc5411124471d17478be671f684cfb1c0e0a48696",
+          "psid_sha256": "5f616477403185ff19a5f1f08632126867cc110e56e926c3d7578d8a6c53dd0e"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
       "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "lead_timeline_sha256": "22144e6a91310911d2178279ea8576d3848d3eaea193b217a17cc9eb332bdc2f",
       "progression": [
         "i",
         "VI",
-        "III",
+        "iv",
+        "V",
         "VII"
       ],
       "speed": 1,
-      "tempo": 80,
-      "text_length": 3311,
-      "text_sha256": "ede2fe1a9bab658e791becf13ddc2691a4edd2e201728679e5855f4cc307d182"
+      "tempo": 130,
+      "text_length": 6646,
+      "text_sha256": "28223fa1f6705669faba61d0c1ab8664013ce931231e92a666a988a1c996b080"
     },
-    "ambient/seed65/NTSC/expression": {
-      "bars": 8,
+    "chiptune/seed12345/PAL": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "6e97968bef7735de61fe90ae8e7d5a989a1cbb464dbc32d9295eebf541689fc4",
-          "psid_sha256": "23f13cf1d02aa9dc53692bf99c58aa85f944c8fbbd2f4fc841f8181f9a13fe76"
+          "prg_sha256": "4b1d712ed15e1142ea8f66cc2f19254ab08841360e69e3280f83a912e61a7506",
+          "psid_sha256": "40ef243b044dbcd42222140c44c4ea211cf354a55ae0c1c31e5eb41888addfcf"
         },
         "loop_true": {
-          "prg_sha256": "0e7ea0146b365b53ad7387caa8ab3c6154319dacc893aeee0bd3d543708de4aa",
-          "psid_sha256": "e578cc20a5c5e8993c77c2f04f0ef1201a3c6d0240a5320078cd51f2bb2281c5"
+          "prg_sha256": "3723770380921a876009b0283aa47eba682346809b94535d28fff0744cca52aa",
+          "psid_sha256": "ed7385f6bcea7d01161274510e869c879e1eb49a6b295324b5d53bef130e2a12"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
       "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "lead_timeline_sha256": "22144e6a91310911d2178279ea8576d3848d3eaea193b217a17cc9eb332bdc2f",
       "progression": [
         "i",
         "VI",
-        "III",
+        "iv",
+        "V",
         "VII"
       ],
       "speed": 1,
-      "tempo": 80,
-      "text_length": 3918,
-      "text_sha256": "54968c48aeb7d9f0daba9bad22ae2d91bac072069eb2e0b0ae64be2e2247c0d3"
+      "tempo": 130,
+      "text_length": 6645,
+      "text_sha256": "b1439b5f186d6338de0009b75d8c5504a269083e1bf26d2eb28c051a3531f93b"
     },
-    "ambient/seed65/PAL/classic": {
-      "bars": 8,
+    "chiptune/seed65/NTSC": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "92df3bbbb422b68224fc94fb5877b5319625db28a7b1c444f773242fc441fa36",
-          "psid_sha256": "bb6bf91f6581afae0a39d8792fedd1a1b8db4ad69c12c49b6cc79d30032edd28"
+          "prg_sha256": "e7a2e048199990a5392c1e5122c5399c7a3d9c40801dbaf3bea38dc0809059de",
+          "psid_sha256": "37cc608ef13a3833aff7c23f638d44c434d0a1160e7c09071d005c7042e94ac1"
         },
         "loop_true": {
-          "prg_sha256": "8d4933ad835cca4fc6ae460f3f76b83e9a4d01a9007013c5fb0adacc73c8ffbc",
-          "psid_sha256": "3fa4e45934753c7ecd3daef80fc4c850e88f2976a3a37107bc95f427827a50c5"
+          "prg_sha256": "212d3f8cbcec1e875326cd2e95b214b83fd91d58c55bd7b36ddb4722f7b4b2d1",
+          "psid_sha256": "b49aff7eb73217dbd78b4568d494c37df79d704702fefd6107d4805fa72aa5f5"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
       "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "lead_timeline_sha256": "9c59a440f71da02ca2e6fc31a56efd3ed8c0187b4661324951a22720fe395cc3",
       "progression": [
         "i",
-        "VI",
-        "III",
-        "VII"
+        "iv",
+        "VII",
+        "III"
       ],
       "speed": 1,
-      "tempo": 80,
-      "text_length": 3310,
-      "text_sha256": "66d7b7ddbd8eaa8df9033e0e008fefa031a28d67b351d5f611189261e937e18c"
+      "tempo": 130,
+      "text_length": 7016,
+      "text_sha256": "762dfd9c2d68bd14e8a3cab2927b039bac1c345127a624932c0593de5e206756"
     },
-    "ambient/seed65/PAL/expression": {
-      "bars": 8,
+    "chiptune/seed65/PAL": {
+      "bars": 32,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "24d2eb48b198870302accc5e562a56842d102d900ba734579ebeb1758214afcb",
-          "psid_sha256": "3530fdf69db5b915c80bb37709e4c14cf3f0f6608aac392c072da9d3286eb0ef"
+          "prg_sha256": "5f2043daade8fed43fdb1b140ad6691077fa7b0ea60860eb23e00ef09ccb9c02",
+          "psid_sha256": "f579397220f9a034f3a07f1bdad3ff51c2ef1b65a9de3bc759d57c34270dc4ae"
         },
         "loop_true": {
-          "prg_sha256": "a72f64ec6a51de48148674e6291edf9d8122c0fb51a1fc745cf857fed250d6e6",
-          "psid_sha256": "e6142a2a66acc72382455669e89c334e6ad8132c3446fb5089d48d8d396237d8"
+          "prg_sha256": "89602e71a76f4f6329a7debe0c731645d3e25ee1d45153d5d4a934e264b70eb8",
+          "psid_sha256": "749a89dadb008f7751e522a7ef73d98e8e17c9411f7348f994e27bf35b708ccd"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
           "speed": 1,
-          "version": "1.1"
+          "version": "1.2"
         }
       },
       "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "lead_timeline_sha256": "9c59a440f71da02ca2e6fc31a56efd3ed8c0187b4661324951a22720fe395cc3",
       "progression": [
         "i",
-        "VI",
-        "III",
+        "iv",
+        "VII",
+        "III"
+      ],
+      "speed": 1,
+      "tempo": 130,
+      "text_length": 7015,
+      "text_sha256": "c7f18a112ca733c8c26bc592fea4751a96beb445fa547f958301fbfc42af507a"
+    },
+    "funk/seed1/NTSC": {
+      "bars": 36,
+      "compiled": {
+        "loop_false": {
+          "prg_sha256": "2ecace8863ab5a5ecfbd17285cd79aad0dc76905274a674bb3bf1ee164fc3cc3",
+          "psid_sha256": "a6b766cc96fa604b2cf2b54e3e6043e2db518cfb10e96ee035d65195dfb356b6"
+        },
+        "loop_true": {
+          "prg_sha256": "3317694e49bd3215fc99c2cdeaca2d116f74ffe0f59967e97b7e853d816d8907",
+          "psid_sha256": "991f80545324c665c1ad7ac409619a781b298ab66e69eb285696d2dcbc731a7b"
+        },
+        "parse": {
+          "end": false,
+          "ok": true,
+          "sids": 1,
+          "speed": 1,
+          "version": "1.2"
+        }
+      },
+      "key": "C dorian",
+      "lead_timeline_sha256": "bc5f40baf66afb0a0feca4fb2f31b075998ecc1896093884ddfca68fa06440cc",
+      "progression": [
+        "i",
+        "ii",
+        "IV",
         "VII"
       ],
       "speed": 1,
-      "tempo": 80,
-      "text_length": 3917,
-      "text_sha256": "859fc8f7f7bbb9512defc6e509cf7095c596bb66413a73df18767d6210892a7a"
+      "tempo": 105,
+      "text_length": 5051,
+      "text_sha256": "e3ff4fca059fc28ae413c9cfec54a5f3d3b0e395157f39ba68f7dadb7dbfa75b"
     },
-    "chiptune/seed1/NTSC/classic": {
-      "bars": 8,
+    "funk/seed1/PAL": {
+      "bars": 36,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "b49a52c60cea8ed58fe22c960ef58bf8838c318f3da700d07ded77cdc2a3d603",
-          "psid_sha256": "8734b68b852acc1eeae738a2c14a2a65bab64b80a4da36fc2ac660921691922e"
+          "prg_sha256": "9a6a2f2aaff9a765573344746d451043d44e2ba9429634a0b689bcd3fe460326",
+          "psid_sha256": "a232caf852caaedba7b8b3afe3ca73a1ff8b0042cc5de330faab856cfe374f11"
         },
         "loop_true": {
-          "prg_sha256": "fc8f25940f7eb859c5beb1335fec784168cfd1f5dd9d6d46b5b3719e36daea21",
-          "psid_sha256": "12a3a803c18c0e6aad7dcfbe8279e60680ac9d6918bf23a08072b698b8acc415"
+          "prg_sha256": "ef27493859159326fdb7c8c530f42fb60d6b005da17c0a2a4f1cf218dcfb5397",
+          "psid_sha256": "bbd08535de573401fcba06d8d4058554a4ef52577e192ee4d1c44d995912e44c"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
-          "speed": 2,
-          "version": "1.1"
+          "speed": 1,
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4384,
-      "text_sha256": "b1a9588cc27de3439d873f06297013b27f010fa1ac25e58fade149c3b38e2b25"
-    },
-    "chiptune/seed1/NTSC/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "22f01d8658678c40e13a411f593e4022c7fe2ceb37a1af4d1df654745bb83a69",
-          "psid_sha256": "5e342c2537422de831cb1ed2177ea803f5e1c2dcb5cbe28f7525cede78a14e55"
-        },
-        "loop_true": {
-          "prg_sha256": "ab6dc5821c04f3050f8f7a22816f88a79c40f047a9ee499c57373a754c5243ef",
-          "psid_sha256": "5d365790f3030a42b871b01236813e9acb93ea7c5605e7df5115848a503d0d3c"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4384,
-      "text_sha256": "5eaea9b1fbe2d7a8b5281688132e3c46f8f460771f0263d1b396ada549624e8f"
-    },
-    "chiptune/seed1/PAL/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "1747022e5dfe015ef696f7ee52ee4fb7e5eeabc95c7043b6060382e839da97c7",
-          "psid_sha256": "2570ab9c145011a1b2895cd2874983b1cf695a82db97680babcd1f3f9516ac57"
-        },
-        "loop_true": {
-          "prg_sha256": "0962729891d2862a47c5f8c6e2177534d70f0f6bcf9f8e5def5bc9c980372bef",
-          "psid_sha256": "c34ccbd36ff5a614f656ff5e0332603832a2e0774604db1d8b785cb074c0c184"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4383,
-      "text_sha256": "45e12be6fa8ad3ec0714bccefd38122bb7ba23e9082d15af43f9a5709c688597"
-    },
-    "chiptune/seed1/PAL/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "8a65a4f64e66cab2fbc0080e13eacaaf79096b0cc8ffa12854e6b8a612edc996",
-          "psid_sha256": "af35530f200927457913160910ca06c14ae4529b4fdef2c2e69cc71b91279b11"
-        },
-        "loop_true": {
-          "prg_sha256": "d6896b6c7c24091badbd6b1a128e6fca458ae1d8dbb5ca0dc0c6f7d7c4b4429d",
-          "psid_sha256": "86eb2d99f30c136e94f9c0ee60edcb99d73476c0a8b133086c18cd7f368844a9"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4383,
-      "text_sha256": "fc1cd50ee11bd234b9a82005f4cbe02926e904b7a81a0b29e82a8f0ff5cf11c1"
-    },
-    "chiptune/seed12345/NTSC/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "ff67b93681c7eeba99fa8cdd97ffd5bfafb74daa743256fdfd2b80e727e2d09b",
-          "psid_sha256": "461d325646b5130db0e0372a7ce82adbf2a42d88b00bdc4b2343000190edb93c"
-        },
-        "loop_true": {
-          "prg_sha256": "6800a0291ffe33ba8b85a141d0bb918ad75d68bad04222e794f5eb095daa372f",
-          "psid_sha256": "9cfd45b3c92413827d36b5b96d2ab586cdce1f82a61e6b7d89eaf39a25f7f4da"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4387,
-      "text_sha256": "6864663989588921b8b546139da6cab53d5745e4a469a4ef12fcf5435cc00838"
-    },
-    "chiptune/seed12345/NTSC/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "09f64003e77a6973e0d35ae20671e718dfe738a655f336dfe73a59dff523f11b",
-          "psid_sha256": "768cc87079fb1b2d52ad70d71e0711caf90c33dbde23bf3665bcda4546d6204c"
-        },
-        "loop_true": {
-          "prg_sha256": "e0f6439cb1c031947eae1bd1a181b229887444669ed424b47f1c050f71e26247",
-          "psid_sha256": "14df682974de11389441e02cec99263716f534689e120a67a7925461f5156e57"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4387,
-      "text_sha256": "ff2e40ba9fdb0f9b8b2859694c22af23e7489aced5fe773a492c1beff15ba85d"
-    },
-    "chiptune/seed12345/PAL/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "61738d58f0a8161f5175ef46c4c8474f93bf6bce00912c7893be824087b01dfa",
-          "psid_sha256": "f5b74a8828db3b31ca9c26cf6170aeb5fcb40366edd91af7c798319e4dea0230"
-        },
-        "loop_true": {
-          "prg_sha256": "47ff1bdd8dedfa2237e4e88b181b995ed4bf1eb347b7382ebad8e375f6a1783e",
-          "psid_sha256": "fd6b2f9a7f3833665d18993da687a9b5712af4627a2e78c82a4e2630a26f3079"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4386,
-      "text_sha256": "3b7f800d46729c4f181c9c41229f2a742f670c98c0d117061b5c3effe1b53f7d"
-    },
-    "chiptune/seed12345/PAL/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "f40d262081d1f716e26a9cb16bb80e20f441a596a5464823eea9ba2cb99d4624",
-          "psid_sha256": "e1d942e73b838b241bc63de3e6995a9a11c3f97ad53d5dbe3c2981edecfda560"
-        },
-        "loop_true": {
-          "prg_sha256": "afbfad7cb194c2cf242a721985d0938ed0eef8282886c091ef2cd26a34fc66ab",
-          "psid_sha256": "e2f676d4a5397e7473a95030db8f3c1c10e8c14c3fafb02618022b33071344ac"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4386,
-      "text_sha256": "eea4b8ead8b04cd426c8e14349b20a65482b495887cc85da5b3ce79ca3dee3cd"
-    },
-    "chiptune/seed65/NTSC/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "9ab19974b6af6dc6451bbb0b5dd47c53df08b701663b2f952a1c51b7b1bd48d4",
-          "psid_sha256": "d4462d77320d2af353ed7c58e55102cefe7e237840fc5355716d3b9f7584c002"
-        },
-        "loop_true": {
-          "prg_sha256": "1bfe9e1c33b66a8c96fe9357eb58e109d3ebe1eb07842493651c9a69622b03a0",
-          "psid_sha256": "cccee4890dea7b9f143a37676f320ea29504f9988f51cc063dd2e4d822d5b0d4"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C dorian",
+      "lead_timeline_sha256": "bc5f40baf66afb0a0feca4fb2f31b075998ecc1896093884ddfca68fa06440cc",
       "progression": [
         "i",
-        "VI",
-        "III",
+        "ii",
+        "IV",
         "VII"
       ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4451,
-      "text_sha256": "cd84dd205b0d0157866ebb133e8a5e9bf2bf9553ec5b3a7fd7d38c2afccf2242"
+      "speed": 1,
+      "tempo": 105,
+      "text_length": 5050,
+      "text_sha256": "0fbe0fbfccc0b9b7139fc99082c3825aa266fdfa6f05bd9ec7eaca951e132034"
     },
-    "chiptune/seed65/NTSC/expression": {
-      "bars": 8,
+    "funk/seed12345/NTSC": {
+      "bars": 36,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "abe495605a1babe729765fd206c2e2d2b862c8fdae8b69ada9bc3c013e42b38a",
-          "psid_sha256": "1d5e4efea3b740cdef72ec69b2030f765fec7cb6b206c9d346dbca190b319fdb"
+          "prg_sha256": "8d96cf29af2b7244a11288e3c694ccfe3e1112340062556309e76e7bc7c0b5c7",
+          "psid_sha256": "ec4eb642e2cc230d718606382b7e7531c453e0063b545f6ee78d8b4a5659617b"
         },
         "loop_true": {
-          "prg_sha256": "9f64496045200943d25e9dc5f6fc2f116da104c9fb891128fcec97a5ffd4c027",
-          "psid_sha256": "77da6a147a56c333617bf4ad4644094e6e1d3e391b0ffcdd9df680ba5f41e33b"
+          "prg_sha256": "dbca53493b6a7839fbf2c1df40deeec76e76170f8c6686bf101a62ee0b8c701f",
+          "psid_sha256": "2a258433f39910a284d61c8ddb87d7426f3090812ca2a2014ca7acff0a2cebfd"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
-          "speed": 2,
-          "version": "1.1"
+          "speed": 1,
+          "version": "1.2"
         }
       },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C dorian",
+      "lead_timeline_sha256": "514e8acab9498caaa3f369bae794e09348e3a7db6ed52c748a7d3787ef113d59",
       "progression": [
         "i",
-        "VI",
-        "III",
-        "VII"
+        "VII",
+        "ii",
+        "v"
       ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4451,
-      "text_sha256": "2f4ac09ec8df28d6df79540986aa74c3d56430d00d2b374765d8d5cd7b2c7a42"
+      "speed": 1,
+      "tempo": 105,
+      "text_length": 4667,
+      "text_sha256": "b5cfc4d8ada7fbc4b1011446e40bcd5923e3be78d33965df701280ea25919a45"
     },
-    "chiptune/seed65/PAL/classic": {
-      "bars": 8,
+    "funk/seed12345/PAL": {
+      "bars": 36,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "c8c570a326ef56a49f98ee81bad294950b6f848ccae5698d64a359d1e5b3bdc7",
-          "psid_sha256": "21bc2f1e8ab9e82ef39f50f9fbbba334b839ac1a190b406e95b18e657551c288"
+          "prg_sha256": "e19b5ee388efdad8418651168a8a2a3bbdf5768ddb9c970550581bcc3a6428da",
+          "psid_sha256": "86bfa286ce9c639d63d38d37d13f201ed06ab08da45391a946cc00292dea284d"
         },
         "loop_true": {
-          "prg_sha256": "5df9be8f8ea46eb056b4eb58131abb0a995c53b6cd0caf6097ffff68d5b4263a",
-          "psid_sha256": "02ee37b484f9a5e67314069b15c5a8eab7eaa511fda74ca2ad0453afa2d7a9d8"
+          "prg_sha256": "e24df53c9e701d163dcc93ab3d940b1620e63264e8d187469c1ad0c9aa701949",
+          "psid_sha256": "802d0fe448b32069d537ad289150a36294199fefe9ccdb59eb1a082101f84fcb"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
-          "speed": 2,
-          "version": "1.1"
+          "speed": 1,
+          "version": "1.2"
         }
       },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C dorian",
+      "lead_timeline_sha256": "514e8acab9498caaa3f369bae794e09348e3a7db6ed52c748a7d3787ef113d59",
       "progression": [
         "i",
-        "VI",
-        "III",
-        "VII"
+        "VII",
+        "ii",
+        "v"
       ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4450,
-      "text_sha256": "5c6cec70e94fcf9f96e96ee8f74a93c2e3b5a8bddd7382fa1406fe112cddd0fa"
+      "speed": 1,
+      "tempo": 105,
+      "text_length": 4666,
+      "text_sha256": "814acdd0f72ad86a2611c13227eb43974e6d8657e7b20104c57230ea1682c8fa"
     },
-    "chiptune/seed65/PAL/expression": {
-      "bars": 8,
+    "funk/seed65/NTSC": {
+      "bars": 36,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "bd333c98a99d94fbcf8e2f24df96f0d6da1e44a711f905c59c43dfde892fc095",
-          "psid_sha256": "917515aadfc4de4472242e14bbd55c5071466ab91503b4a685543852b60fac52"
+          "prg_sha256": "4a369f23d6096448f4ec1e6ac1e3593ca937e4f23fa2302ffcfe643bd3f3c3f0",
+          "psid_sha256": "8248bf751e85eabae5e6b085b2b5ff53f4a147f491038cd0bedc1768c8ed943a"
         },
         "loop_true": {
-          "prg_sha256": "a29bc1a4b4a9f5bc43d81b7d681a875c2c0c83842e7f872c72dd05d481a43d52",
-          "psid_sha256": "387ec6ea2cfd2773d8444e13531a3ac04714c9ea88ce9eec6dbb4ced110cd3ba"
+          "prg_sha256": "4a436ace50095cc93eee71b03657305366c5cc2954ae1efecc2a3059147d4794",
+          "psid_sha256": "3004be8578040b4c01e681af0d203ceb29581c795d1818e25040662ed7a99200"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
-          "speed": 2,
-          "version": "1.1"
+          "speed": 1,
+          "version": "1.2"
         }
       },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C dorian",
+      "lead_timeline_sha256": "a4a2ce6acf550e011a9dde4cd568b9ef5ae5351504a4ed6c4481b6501096ec54",
       "progression": [
         "i",
-        "VI",
-        "III",
-        "VII"
+        "ii",
+        "IV",
+        "v"
       ],
-      "speed": 2,
-      "tempo": 130,
-      "text_length": 4450,
-      "text_sha256": "09e7577e40bcc7c0d4261822bbb2460591ad618d3a6af070e5233126fbfe08be"
-    },
-    "funk/seed1/NTSC/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "f72ddc98b5ed5a6d6714919a6f33f90372752c019ca7f1a1a7e8d776ba19f87c",
-          "psid_sha256": "eb6699f63abfa198512cc6e316c25009783ff8e622de9829d2c1b003a5870ca8"
-        },
-        "loop_true": {
-          "prg_sha256": "cb3bebe5c3820b5168d1f37c2c35b8f5a8fda0248d3e677bd44b1f739f44238b",
-          "psid_sha256": "d4ae6ee389ff185849b52c65f9ef65101195ff8200865cb511b56bb559c3c2ad"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
+      "speed": 1,
       "tempo": 105,
-      "text_length": 4501,
-      "text_sha256": "274164ef454ac4dbbf24e92f206cd42284ca657e8aea2bdb7d9cebc2277f146b"
+      "text_length": 4644,
+      "text_sha256": "ab815078029e4da458c1d3f8f5261025d7a6afd26f9ce6c5fb3883439557998d"
     },
-    "funk/seed1/NTSC/expression": {
-      "bars": 8,
+    "funk/seed65/PAL": {
+      "bars": 36,
       "compiled": {
         "loop_false": {
-          "prg_sha256": "27a0a03432b799bcf76d54e2997931931ab762204abed3619789d3bb49951f65",
-          "psid_sha256": "a2ccaee4ef8d1db8a40a202f81943a79eefaf3297e11e318e27722df2e1bc782"
+          "prg_sha256": "026e62bdb25d7da02a1fa75d64e79d487955738d6411e4fb3925cf63d8816585",
+          "psid_sha256": "28a3dd3ffc101ab62d3a097adc9f8586c3ecefee28eab92b4f5da3ae989a7a9c"
         },
         "loop_true": {
-          "prg_sha256": "40df06f8e013a47eb842cc3b48be2e4bd4fbebf6ad3f9f7afda11a7b75ed40c6",
-          "psid_sha256": "105f256605367ea93532a02de102ce0ac4a0f81e8e9921d07edd5a96b693284c"
+          "prg_sha256": "045d33312323a3d55f0e89dad37ce34338f7753e9e6586a0f60ab7bb4752fb4c",
+          "psid_sha256": "3f02119ea70f26c3a41cd89dfe8b431b87e7b816a43a63b651e1b1dca5f71ee7"
         },
         "parse": {
           "end": false,
           "ok": true,
           "sids": 1,
-          "speed": 2,
-          "version": "1.1"
+          "speed": 1,
+          "version": "1.2"
         }
       },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4469,
-      "text_sha256": "ab2ed4ea34d5fb44298cf78415f50e32b9bc95352f4850aa0c5169cf957dc8a3"
-    },
-    "funk/seed1/PAL/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "b0b38f955974f6ce29f860208761437f9a7d9cb3ddbf7eb4a45c56c0dae868ca",
-          "psid_sha256": "c3a684eb564aa7bf08f5db9518ba6c88586627371a4401cb9ee8a8031a0100e3"
-        },
-        "loop_true": {
-          "prg_sha256": "c50a8294ef0c7c80b0e120a52196777824056f169eaf199acb833ea5fc504d06",
-          "psid_sha256": "4172989b84c5fa4139da96213933761b53b9165894521539a2534f8930b3ef34"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4500,
-      "text_sha256": "93983e7ef6bce66772c690716c3838afb598bd4fb1edb4bfb818f0aad36918f8"
-    },
-    "funk/seed1/PAL/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "6ccf845905fc5654bb9ef81876951958313e88802688d6cf94cff0b5309822c6",
-          "psid_sha256": "86b3e3986e4ed1f29168119bd2722f6a5ec45c8137e1587ac0b391e76e92d80b"
-        },
-        "loop_true": {
-          "prg_sha256": "0f6b1ed369d7964ecc5073bc426020188f06ded09ff5a7903dd55040d0518c71",
-          "psid_sha256": "144792148288814a1a69059dfa0b2d0e3c6bdab67c3de79520f77a92bb5600eb"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4468,
-      "text_sha256": "8ed5d3398d9543d04f699256b132a7018ece7ca9b7a9139b079b7505a15dba31"
-    },
-    "funk/seed12345/NTSC/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "1f5d79a30f1cf46dc6262755176ec481c41d97357c42b9d1e15f668ae805df3d",
-          "psid_sha256": "53869139b6ca6cf9b9ff534b8042e85a8b5804bf0c2b0bb56dda0a73b43e5e9b"
-        },
-        "loop_true": {
-          "prg_sha256": "e61895ea2b3491297526729d0cb620eee776dbd350c9833c77255de5a2b49ab9",
-          "psid_sha256": "83ecec35f685cbedc680f83d87d73a580e1608f3e93b0332a29f3b6d10abf023"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4504,
-      "text_sha256": "bfaa8f248b8535b734d900770ed259c6eb0d919c6523af0052bf9353314e1d1d"
-    },
-    "funk/seed12345/NTSC/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "e5d7fa4085822e6684be1b0e2598933e585dd526b9b1be0aab24c222644ce5d2",
-          "psid_sha256": "e366e3233ff72e33165ca7f1547dea54037fe363c167c9a806b97af2a563cb13"
-        },
-        "loop_true": {
-          "prg_sha256": "7668ebba37d96bf930a789cc560337cf3147de043e06471fe1154a8049212ab7",
-          "psid_sha256": "8380a42f84b4fc075d3d85891976aaabf1e4e27e013c289b9567dec0a9f7d035"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4472,
-      "text_sha256": "7b5c38f98d70ec78cda995240a811727c9c29041d01f89eb018de4bcc3e10563"
-    },
-    "funk/seed12345/PAL/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "dd502b757f3476591495d259d237e264ed15b6e26e0e5848b699f88b29f17f6a",
-          "psid_sha256": "a5a9e4878be7597dda01b3cfdbea437983f7b6c5006aec3c7fbdc96bbf9c496b"
-        },
-        "loop_true": {
-          "prg_sha256": "e771d3a111f5675ca98bddbe652b21ea7bcf964029310f4809f3580b342321a5",
-          "psid_sha256": "bbb800ab3b05e2390a1a49ab344abfca675898c054e5226fbc3f2e17caf1154e"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4503,
-      "text_sha256": "fe11da7dbdbdc459064ce24b947d9caf25553faa868d867b5428538581e1eef3"
-    },
-    "funk/seed12345/PAL/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "36a13ebc2e323dca8af4dcf8457c5a9f770d7c58c73716234faa4015641d7280",
-          "psid_sha256": "43c103db8deeb060db2ee787d92ca27373dd1070b52049259aabf95d4c4b0cff"
-        },
-        "loop_true": {
-          "prg_sha256": "2e872bf267172668be3fc2701c934bed71463ff68b7752eb4210b03406a518c2",
-          "psid_sha256": "71c1f55b5619ce9e955d4e9c35a63c20f390bbad34e0ee1ecbc0b263059bcf8c"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C major",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "I",
-        "V",
-        "vi",
-        "IV"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4471,
-      "text_sha256": "80500687f4309ac68a0a3bc2a232e32b31d668893919a4baf017054c9ebcf3f8"
-    },
-    "funk/seed65/NTSC/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "b6018205d7955304d79fe6095f5a44d5b6d4e22044663fa019ff55b95c8b01f1",
-          "psid_sha256": "11835e23d434e85db04e4b661bef30f644c1f93921b939342b3e5f625f842566"
-        },
-        "loop_true": {
-          "prg_sha256": "75a1bb2ca6d155d0d3c88cc1ce7008d4205b44c510dddef7f8c3e25af397edd8",
-          "psid_sha256": "7829784b5fbbbf2a9dada143598c5f42137d6c8d433aa09d32aea9beccfee0d9"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "key": "C dorian",
+      "lead_timeline_sha256": "a4a2ce6acf550e011a9dde4cd568b9ef5ae5351504a4ed6c4481b6501096ec54",
       "progression": [
         "i",
-        "VI",
-        "III",
-        "VII"
+        "ii",
+        "IV",
+        "v"
       ],
-      "speed": 2,
+      "speed": 1,
       "tempo": 105,
-      "text_length": 4572,
-      "text_sha256": "00b92cc45416008794073ce4a236a57e7a2e88319b813855b1f0d4c04f37bbce"
-    },
-    "funk/seed65/NTSC/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "46fe934ce69408eef931ff47c8a9f7fcc117666d1c9f2aff0613df01c711cc18",
-          "psid_sha256": "22f0586f57aa220835de6d645095ae9b811ead32c6c79d8655e14d047eba9e72"
-        },
-        "loop_true": {
-          "prg_sha256": "72eaba2279afdb5c1f29cab7af300e44c970f5a3c7bb530934dd4eb5f400a1ad",
-          "psid_sha256": "1638e4e744a815d535fc8839d67b3f294df9ef5dd3afeb633c928ba51c482fb0"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "i",
-        "VI",
-        "III",
-        "VII"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4540,
-      "text_sha256": "3169018727df7afa6f37f8d9d0b289e5d992531a44815614a703855b567ab8d7"
-    },
-    "funk/seed65/PAL/classic": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "4315632bdc36f7ba829857d52665c8ea3ced0f16b62c0c422b33d930294c3f80",
-          "psid_sha256": "f24a78d0c2a1ede3a7bb2910bdd80e639ea7ba79f69150b5965e33aaf5e90374"
-        },
-        "loop_true": {
-          "prg_sha256": "3fc08567b3bbe568e21c255295c0a392b31de7e02c6fee9d755c167ce54e8474",
-          "psid_sha256": "966858ce079996cb9ad17640dd514fdb5a3dfd6d5767a89a6d7299714fdd21cb"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "i",
-        "VI",
-        "III",
-        "VII"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4571,
-      "text_sha256": "b8ec2988ab2ab410775052375371189eae21046aa6bc35699666c645f76e2d30"
-    },
-    "funk/seed65/PAL/expression": {
-      "bars": 8,
-      "compiled": {
-        "loop_false": {
-          "prg_sha256": "81181d66d41288eea8de3ddc71591513f5121da9e4ab9e9146958f6647066285",
-          "psid_sha256": "a27a25ad30d144eb526cff393c6783c11159653b68d0f62e171f9fa99374eec1"
-        },
-        "loop_true": {
-          "prg_sha256": "cd0861a9ac0a2feaa23defc64f7952c42c6c529eda776b0268d99c3f43f49731",
-          "psid_sha256": "99a10773d827e14672ef0534a4343906f224ddd5e1cc9b10a0b5707e05dcabbd"
-        },
-        "parse": {
-          "end": false,
-          "ok": true,
-          "sids": 1,
-          "speed": 2,
-          "version": "1.1"
-        }
-      },
-      "key": "C minor",
-      "lead_timeline_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "progression": [
-        "i",
-        "VI",
-        "III",
-        "VII"
-      ],
-      "speed": 2,
-      "tempo": 105,
-      "text_length": 4539,
-      "text_sha256": "4c83d2555f668067a13a50a6c32d3ad7a444a40791a8770f7e7b8e3ff82a5604"
+      "text_length": 4643,
+      "text_sha256": "bbcc34af0e9d429823df9139554d4ea07c9479c309528f8b6b8208e6be4600ee"
     }
   },
   "mcp_files": {

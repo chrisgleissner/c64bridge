@@ -21,6 +21,8 @@ const ADDENDUM = path.join(root, "scripts/sidwave-spec-mcp.md");
 const PACKAGE_SCHEMA_URL = "https://raw.githubusercontent.com/chrisgleissner/sidwave/main/sidwave/data/sound/sidwave.schema.json";
 const SCHEMA_URL = "https://raw.githubusercontent.com/chrisgleissner/c64bridge/refs/heads/main/data/sound/sidwave.schema.json";
 const EXAMPLES_HEADING = "## Playable examples";
+/** Documents that the specification links as ../../doc/<name> and that exist in the sidwave repository only. */
+const SIDWAVE_REPOSITORY_DOCS = ["ultimate-sampler.md"];
 
 /** Relative paths (posix) of the generated files. */
 export function listSyncedFiles(source = SOURCE) {
@@ -42,11 +44,14 @@ function parseAddendum(addendum) {
 
 /**
  * The c64bridge specification: each addendum block is inserted below its heading, the schema URL is replaced by the
- * c64bridge URL, and example names in the examples section become c64://sound/examples links. Throws when a heading
- * does not occur exactly once, so that a renamed section cannot silently drop guidance.
+ * c64bridge URL, links to documents that only the sidwave repository has become a plain reference, and example names
+ * in the examples section become c64://sound/examples links. Throws when a heading does not occur exactly once, so
+ * that a renamed section cannot silently drop guidance.
  */
 export function composeSpec(spec, addendum, examples = []) {
-  const lines = spec.replaceAll(PACKAGE_SCHEMA_URL, SCHEMA_URL).split("\n");
+  let linked = spec.replaceAll(PACKAGE_SCHEMA_URL, SCHEMA_URL);
+  for (const name of SIDWAVE_REPOSITORY_DOCS) linked = linked.replaceAll(`[doc/${name}](../../doc/${name})`, `\`doc/${name}\` of the sidwave repository`);
+  const lines = linked.split("\n");
   for (const { heading, text } of parseAddendum(addendum)) {
     const matches = lines.flatMap((line, index) => (line === heading ? [index] : []));
     if (matches.length !== 1) {

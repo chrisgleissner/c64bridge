@@ -203,10 +203,10 @@ async function record() {
   t = Date.now();
   const seeds = [mod.generator.DEFAULT_MUSIC_SEED, 1, 12345];
   for (const style of Object.keys(mod.generator.MUSIC_STYLES)) {
-    for (const seed of seeds) for (const system of ["PAL", "NTSC"]) for (const preset of ["classic", "expression"]) {
-      const key = `${style}/seed${seed}/${system}/${preset}`;
+    for (const seed of seeds) for (const system of ["PAL", "NTSC"]) {
+      const key = `${style}/seed${seed}/${system}`;
       try {
-        const g = mod.generator.generateSidwave({ root: "C3", preset, style, seed, system });
+        const g = mod.generator.generateSidwave({ composer: 2, root: "C3", style, seed, system });
         const text = JSON.stringify(g.score);
         const { rec } = compileRecord(mod, text);
         out.generator[key] = { text_sha256: sha(text), text_length: text.length, key: g.key, progression: g.progression, tempo: g.tempo, bars: g.bars, speed: g.speed, lead_timeline_sha256: sha(JSON.stringify(sortKeys(normalize(g.leadTimeline)))), compiled: { parse: rec.parse, loop_false: rec.prg?.loop_false && pick(rec.prg.loop_false), loop_true: rec.prg?.loop_true && pick(rec.prg.loop_true) } };

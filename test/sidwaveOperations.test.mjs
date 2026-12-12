@@ -13,7 +13,10 @@ const WRITE = ["play", "render", "audition_sfx", "extract_instruments", "convert
 
 const EXAMPLES = path.resolve("data/sound/examples");
 const SHORT = path.join(EXAMPLES, "fuer_elise.yaml");
-const SCORE = `song: { title: Ops Test, mode: PAL, tempo: 120 }
+const SCORE = `sidwave: 1.7
+title: Ops Test
+mode: PAL
+tempo: 120
 voices:
   - id: 1
     waveform: triangle
@@ -381,11 +384,11 @@ const VOICE = `voices:
 timeline:
   - { bars: 1, layers: { v1: main } }
 `;
-const library = (extra = "") => `sidwave: 1.4
+const library = (extra = "") => `sidwave: 1.7
 library: { name: lib, version: 1.0.0, licence: CC0-1.0, provenance: { author: a, source: s, created: 2026-01-01 } }
 ${extra}instruments: { bell: { waveform: pulse } }
 `;
-const importing = (from) => `sidwave: 1.4
+const importing = (from) => `sidwave: 1.7
 tempo: 120
 imports:
   - { as: x, from: ${JSON.stringify(from)} }

@@ -101,7 +101,7 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args
 ## Walkthrough: game developer (music, effects, cycle budget, assembler include)
 
 1. Execute `c64_sound` with `op: "compose"` (`style`, `seed`, `cycleBudget`, `outputPath`), or write a score with `songs`. <!-- A:SWV-060 -->
-2. For sound effects, edit the score file: set `sidwave: "1.4"` (a composed score says `"1.2"`) and add top-level `effects`. Read the effects chapter of `c64://sound/sidwave/spec`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-061 -->
+2. For sound effects, edit the score file: set `sidwave: "1.7"` and add top-level `effects`. Read the effects chapter of `c64://sound/sidwave/spec`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-061 -->
 
 ```yaml
 effects:
