@@ -11,13 +11,20 @@
     "else": { "not": { "anyOf": [{ "required": ["timeline"] }, { "required": ["loop_to"] }, { "required": ["end"] }, { "required": ["length_bars"] }] } }
   }, {
     "if": { "required": ["songs"] },
-    "then": { "properties": { "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5", 1.6, "1.6"] } }, "not": { "required": ["tracks"] } }
+    "then": { "properties": { "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5", 1.6, "1.6", 1.7, "1.7"] } }, "not": { "required": ["tracks"] } }
+  }, {
+    "$comment": "The Ultimate Audio sampler needs sidwave: 1.7.",
+    "if": { "not": { "properties": { "sidwave": { "enum": [1.7, "1.7"] } } } },
+    "then": { "not": { "required": ["sampler"] }, "properties": { "voices": { "items": { "not": { "required": ["sampler"] } } } } }
+  }, {
+    "if": { "not": { "required": ["sampler"] } },
+    "then": { "properties": { "voices": { "items": { "not": { "required": ["sampler"] } } } } }
   }, {
     "if": { "required": ["tracks"] },
     "then": { "not": { "required": ["sections"] } }
   }, {
     "$comment": "Every 1.6 construct is rejected in an older document: the top-level keys here, the nested forms through noNested16, and the 1.6 tempo range.",
-    "if": { "not": { "properties": { "sidwave": { "enum": [1.6, "1.6"] } } } },
+    "if": { "not": { "properties": { "sidwave": { "enum": [1.6, "1.6", 1.7, "1.7"] } } } },
     "then": {
       "not": { "anyOf": [{ "required": ["tables"] }, { "required": ["tracks"] }, { "properties": { "tempo": { "type": "object" } }, "required": ["tempo"] }] },
       "properties": {
@@ -31,11 +38,11 @@
       }
     }
   }, {
-    "if": { "not": { "required": ["samples"] } },
+    "if": { "not": { "anyOf": [{ "required": ["samples"] }, { "required": ["sampler"] }] } },
     "then": { "properties": { "voices": { "minItems": 1 } } }
   }],
   "properties": {
-    "sidwave": { "type": ["number", "string"], "enum": [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, "1.0", "1", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] },
+    "sidwave": { "type": ["number", "string"], "enum": [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, "1.0", "1", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"] },
     "title": { "type": "string" },
     "author": { "type": "string" },
     "tempo": { "oneOf": [{ "type": "number", "minimum": 30, "maximum": 900 }, { "$ref": "#/$defs/tempoGrid" }], "description": "Beats (quarter notes) per minute, or (1.6) an exact frame grid." },
@@ -116,6 +123,7 @@
     "swing": { "type": "number", "minimum": 0.5, "maximum": 0.75, "description": "1.2: delays every second swing_unit." },
     "swing_unit": { "type": "number", "minimum": 0.015625, "maximum": 1, "default": 0.25 },
     "samples": { "$ref": "#/$defs/samples" },
+    "sampler": { "$ref": "#/$defs/sampler" },
     "sids": {
       "description": "Defaults to one SID at $D400. List order determines numeric voice placement.",
       "oneOf": [
@@ -171,8 +179,17 @@
         "anyOf": [{ "required": ["id"] }, { "required": ["sid", "channel"] }],
         "dependentRequired": { "sid": ["channel"], "channel": ["sid"] },
         "not": { "required": ["echo", "unison"] },
+        "if": { "not": { "required": ["sampler"] } },
+        "then": { "$comment": "vol and pan on a groove item belong to sampler voices (1.7).", "properties": { "patterns": { "additionalProperties": { "properties": { "groove": { "items": { "properties": { "vol": false, "pan": false } } } } } } } },
         "properties": {
-          "id": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 30 }, { "type": "string", "pattern": "^d[1-9][0-9]*$", "description": "1.2 digi voice ID, for example d1." }] },
+          "id": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 30 }, { "type": "string", "pattern": "^d[1-9][0-9]*$", "description": "1.2 digi voice ID, for example d1." }, { "type": "string", "pattern": "^u[1-9][0-9]*$", "description": "1.7 Ultimate Audio sampler voice ID, for example u1." }] },
+          "sampler": {
+            "oneOf": [
+              { "type": "integer", "minimum": 0, "maximum": 6 },
+              { "type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "items": { "type": "integer", "minimum": 0, "maximum": 6 } }
+            ],
+            "description": "1.7: the Ultimate Audio sampler voices (0-6) this voice plays on; a list takes the voice by sixteenth step. Pools of different voices are disjoint. A sampler voice has the keys id (u<n>), sampler, instrument (sample:<name>) and patterns (groove or drums; groove items may carry vol 0-63 and pan 0-15, or a { from, to } ramp)."
+          },
           "digi": { "$ref": "#/$defs/sidId", "description": "1.2: SID that plays this voice's kit entries named sample:<name> as CIA2 digis." },
           "sid": { "$ref": "#/$defs/sidId" },
           "channel": { "type": "integer", "minimum": 1, "maximum": 3 },
@@ -267,7 +284,7 @@
       "type": "object", "required": ["sidwave", "library"], "additionalProperties": false,
       "description": "A SIDWave library file (1.4, 1.5 or 1.6; 1.6 constructs need an importing score that declares 1.6): metadata and the maps instruments, patterns and effects, with no voices or timeline. Validate library files against this definition.",
       "properties": {
-        "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5", 1.6, "1.6"] },
+        "sidwave": { "enum": [1.4, "1.4", 1.5, "1.5", 1.6, "1.6", 1.7, "1.7"] },
         "library": {
           "type": "object", "required": ["name", "version", "licence", "provenance"], "additionalProperties": false,
           "properties": {
@@ -339,7 +356,7 @@
         "filter": { "description": "1.2: cutoff offset and resonance for this entry; address a SID by ID.", "anyOf": [{ "$ref": "#/$defs/filterMove" }, { "type": "object", "propertyNames": { "$ref": "#/$defs/sidId" }, "additionalProperties": { "$ref": "#/$defs/filterMove" } }] },
         "layers": {
           "type": "object",
-          "propertyNames": { "pattern": "^([vV]([oO][iI][cC][eE])?)?([1-9]|[12][0-9]|30)$|^d[1-9][0-9]*$" },
+          "propertyNames": { "pattern": "^([vV]([oO][iI][cC][eE])?)?([1-9]|[12][0-9]|30)$|^d[1-9][0-9]*$|^u[1-9][0-9]*$" },
           "additionalProperties": { "type": ["string", "null"], "description": "Pattern name with optional ↑ ↓ +N -N modifiers and a trailing – for fade; \"-\" is silence. 1.2: a sequence such as \"a*3 f (b a)*2 -\"." }
         }
       },
@@ -438,6 +455,80 @@
         "voices": {"type": "array", "minItems": 1, "maxItems": 255, "items": {"$ref": "#/$defs/sampleTrigger"}},
         "triggers": {"type": "array", "minItems": 1, "maxItems": 255, "items": {"$ref": "#/$defs/sampleTrigger"}}
       },
+      "additionalProperties": false
+    },
+    "sampler": {
+      "type": "object",
+      "description": "1.7: the Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family (7 voices at $DF20, samples in the REU). See ultimate-sampler.md.",
+      "required": ["defs"],
+      "properties": {
+        "target": { "enum": ["c64u", "u64e2", "u64", "u2plus", "u2", "u2plusl"], "default": "c64u", "description": "The device whose fetch timing sets the divider." },
+        "bank": {
+          "type": "object",
+          "properties": {
+            "base": { "type": "integer", "minimum": 0, "maximum": 16777215, "default": 0, "description": "REU offset of the bank; sampler address = $1000000 + base + offset." },
+            "load": { "enum": ["embed", "external"], "default": "embed", "description": "embed: the PRG copies the bank into the REU; external: the host loads it (required for a game build). uci is reserved." }
+          },
+          "additionalProperties": false
+        },
+        "max_cents": { "type": "number", "minimum": 0, "maximum": 100, "default": 5, "description": "Largest pitch error of a played note before compilation fails." },
+        "defs": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 255,
+          "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/samplerDefinition" }
+        },
+        "instruments": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/samplerInstrument" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "samplerDefinition": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string", "minLength": 1, "description": "A WAV or AIFF file, or raw PCM with file_rate." },
+        "file_rate": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "synth": { "$ref": "#/$defs/sampleSynth" },
+        "kit": { "enum": ["kick", "snare", "clap", "hat", "tom", "zap"] },
+        "bits": { "enum": [8, 16], "default": 8 },
+        "rate": { "type": "number", "minimum": 1000, "maximum": 48000, "description": "Stored rate in Hz; required for synth. Default: the source rate, at most 48000." },
+        "root": { "type": "string", "description": "The note the sample sounds at its stored rate, such as A4 or A4+12c." },
+        "gain_db": { "type": "number", "minimum": -96, "maximum": 48, "default": 0 },
+        "normalize": { "type": "boolean", "default": false },
+        "trim": { "oneOf": [{ "type": "boolean" }, { "type": "object", "properties": { "start_ms": { "type": "number", "minimum": 0 }, "end_ms": { "type": "number", "minimum": 0 } }, "additionalProperties": false }] },
+        "loop": { "oneOf": [{ "type": "boolean" }, { "type": "object", "required": ["start", "end"], "properties": { "start": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 1 } }, "additionalProperties": false, "description": "In source samples." }] },
+        "dither": { "enum": ["none", "tpdf"], "description": "Default tpdf for 8-bit, none for 16-bit." }
+      },
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["file"] }, { "required": ["synth"] }, { "required": ["kit"] }]
+    },
+    "samplerInstrument": {
+      "type": "object",
+      "properties": {
+        "sample": { "type": "string" },
+        "zones": {
+          "type": "array", "minItems": 1, "maxItems": 128,
+          "items": { "type": "object", "required": ["sample"], "properties": { "sample": { "type": "string" }, "lo": { "type": "string" }, "hi": { "type": "string" } }, "additionalProperties": false }
+        },
+        "volume": { "type": "integer", "minimum": 0, "maximum": 63, "default": 32 },
+        "pan": { "type": "integer", "minimum": 0, "maximum": 15, "default": 8 },
+        "env": { "type": "object", "properties": { "a": { "type": "number", "minimum": 0, "maximum": 60000 }, "d": { "type": "number", "minimum": 0, "maximum": 60000 }, "s": { "type": "number", "minimum": 0, "maximum": 1 }, "r": { "type": "number", "minimum": 0, "maximum": 60000 } }, "additionalProperties": false, "description": "Volume envelope in milliseconds, written once per player call." },
+        "release": { "enum": ["stop", "play_out"], "default": "stop", "description": "play_out leaves the loop at the note end and plays the rest of the sample." },
+        "choke": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", "description": "A hit stops the sounding hits of the same group." },
+        "cut_ms": { "type": "number", "minimum": 0, "maximum": 40, "default": 0, "description": "Volume ramp before a stop." },
+        "transpose": { "type": "integer", "minimum": -48, "maximum": 48, "default": 0 }
+      },
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["sample"] }, { "required": ["zones"] }]
+    },
+    "samplerRamp": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": { "from": { "type": "integer", "minimum": 0, "maximum": 63 }, "to": { "type": "integer", "minimum": 0, "maximum": 63 } },
       "additionalProperties": false
     },
     "sampleDefinition": {
@@ -873,7 +964,9 @@
         "level": { "$ref": "#/$defs/level" },
         "accented": { "type": "boolean", "description": "1.2: the object form of the D5! accent; raises the level by the song accent." },
         "glide": { "type": "boolean", "description": "1.2: the object form of the /G2 glide; a portamento from the previous note." },
-        "vibrato": { "$ref": "#/$defs/vibrato", "description": "1.3: depth, rate, delay or fade for this note, merged over the instrument or pattern vibrato." }
+        "vibrato": { "$ref": "#/$defs/vibrato", "description": "1.3: depth, rate, delay or fade for this note, merged over the instrument or pattern vibrato." },
+        "vol": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 63 }, { "$ref": "#/$defs/samplerRamp" }], "description": "1.7, sampler voices only: the sampler volume (0-63) of this hit, or a ramp over the note." },
+        "pan": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 15 }, { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "integer", "minimum": 0, "maximum": 15 }, "to": { "type": "integer", "minimum": 0, "maximum": 15 } }, "additionalProperties": false }], "description": "1.7, sampler voices only: the sampler pan (0 left, 7 and 8 centre, 15 right) of this hit, or a ramp over the note." }
       },
       "additionalProperties": false
     },
