@@ -102,6 +102,11 @@ export function ca65Options(request: Pick<BuildRequest, "projectDir" | "entry" |
       throw new ToolValidationError("ca65 option units must be a non-empty array of source paths.", { path: "$.toolchain.options.units" });
     }
     units = options.units as string[];
+    const keys = new Set<string>();
+    for (const unit of units) {
+      if (keys.has(sourceKey(unit))) throw new ToolValidationError(`ca65 unit ${unit} is listed twice (duplicate units).`, { path: "$.toolchain.options.units" });
+      keys.add(sourceKey(unit));
+    }
     const sources = new Set(request.manifest.sources.map(sourceKey));
     for (const unit of units) {
       if (!sources.has(sourceKey(unit))) throw new ToolValidationError(`ca65 unit ${unit} is not in sources.`, { path: "$.toolchain.options.units" });
@@ -112,6 +117,7 @@ export function ca65Options(request: Pick<BuildRequest, "projectDir" | "entry" |
     const value = options.defines;
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ToolValidationError("ca65 option defines must be an object.", { path: "$.toolchain.options.defines" });
     for (const [name, raw] of Object.entries(value)) {
+      if (typeof raw !== "number" && typeof raw !== "string") throw new ToolValidationError(`ca65 define ${name} must be a number or a string.`, { path: "$.toolchain.options.defines" });
       const text = String(raw);
       if (!SAFE_DEFINE_NAME.test(name) || !SAFE_DEFINE_VALUE.test(text)) throw new ToolValidationError(`ca65 define ${name} is not a plain name and number or identifier.`, { path: "$.toolchain.options.defines" });
       defines.push([name, text]);
@@ -125,10 +131,61 @@ export function ca65Options(request: Pick<BuildRequest, "projectDir" | "entry" |
     if (typeof config !== "string" || config === "" || path.isAbsolute(config) || config.startsWith("-") || config.includes("\0") || config.split(/[\\/]/).includes("..")) {
       throw new ToolValidationError("ca65 option config must be a relative path of a file inside the project directory.", { path: "$.toolchain.options.config" });
     }
-    resolveProjectFile(request.projectDir, config, "$.toolchain.options.config");
+    const real = resolveProjectFile(request.projectDir, config, "$.toolchain.options.config");
+    checkLd65Config(fs.readFileSync(real, "utf8"), config);
     result.config = config;
   }
   return result;
+}
+
+
+const PLAIN_OUTPUT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.]*$/;
+
+/** The text with `#` comments blanked out (quotes respected), so offsets and line numbers stay the same. */
+function blankComments(text: string): string {
+  let out = "";
+  let quoted = false;
+  let comment = false;
+  for (const ch of text) {
+    if (ch === "\n") {
+      comment = false;
+      quoted = false;
+      out += ch;
+    } else if (comment) out += " ";
+    else if (ch === "\"") {
+      quoted = !quoted;
+      out += ch;
+    } else if (ch === "#" && !quoted) {
+      comment = true;
+      out += " ";
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
+ * Checks a user ld65 configuration before ld65 reads it. ld65 writes every memory area `file` and every entry of a
+ * `FILES` section, so each of them must be `%O` (the PRG, `-o`), an empty name, or a plain file name without a
+ * directory part; the plain names land in the throw-away work directory. Anything else could write outside the
+ * project. Throws ToolValidationError naming `label:line`. Returns whether some output uses `%O`.
+ */
+export function checkLd65Config(text: string, label: string): { usesOutput: boolean } {
+  const code = blankComments(text);
+  const lineOf = (index: number) => code.slice(0, index).split("\n").length;
+  let usesOutput = false;
+  const check = (value: string, index: number, what: string): void => {
+    const quoted = value.startsWith("\"");
+    const name = quoted ? value.slice(1, -1) : value;
+    if (name === "%O") usesOutput = true;
+    else if (!(quoted && (name === "" || PLAIN_OUTPUT_NAME.test(name)))) {
+      throw new ToolValidationError(`${label}:${lineOf(index)}: ${what} ${value} is not %O or a plain file name; an ld65 config may not name a path.`, { path: "$.toolchain.options.config" });
+    }
+  };
+  for (const m of code.matchAll(/\bfile\s*=\s*("[^"\n]*"|[^\s;,}]+)/gi)) check(m[1]!, m.index!, "output file");
+  for (const m of code.matchAll(/\bFILES\s*\{([^}]*)\}/gi)) {
+    for (const entry of m[1]!.matchAll(/("[^"\n]*"|[^\s:;{}]+)\s*:/g)) check(entry[1]!, m.index! + m[0].indexOf(m[1]!) + entry.index!, "FILES entry");
+  }
+  return { usesOutput };
 }
 
 /** Arguments of one ca65 run (fixed table, no shell): `[--cpu 6502X] -g [-D name=value]... -o object [-l listing] unit`. */
@@ -248,14 +305,19 @@ export const ca65Adapter: ToolchainAdapter = {
       if (failed) {
         return { ok: false, diagnostics, labels: new Map(), placed: [], ...(unparsed.length > 0 || !diagnostics.some((d) => d.severity === "error") ? { rawOutput: rawOutput() } : {}) };
       }
-      const configFile = options.config ?? rel(path.join(work, "out.cfg"));
-      if (generated) fs.writeFileSync(path.join(work, "out.cfg"), ca65Config(request.segments, `${rel(work)}/`));
+      // ld65 runs in the work directory with absolute paths, so a plain output file name of the configuration lands there.
+      const generatedFile = path.join(work, "out.cfg");
+      const configFile = generated ? generatedFile : resolveProjectFile(request.projectDir, options.config!, "$.toolchain.options.config");
+      if (generated) fs.writeFileSync(generatedFile, ca65Config(request.segments, ""));
+      const usesOutput = generated || checkLd65Config(fs.readFileSync(configFile, "utf8"), options.config!).usesOutput;
       const files = { prg: path.join(work, "out.prg"), map: path.join(work, "out.map"), labels: path.join(work, "out.lbl") };
-      const run = await runProgram(ld65, ld65Arguments(configFile, files, objects), { cwd: request.projectDir, ...signal });
+      const run = await runProgram(ld65, ld65Arguments(configFile, files, objects), { cwd: work, ...signal });
       const text = `${run.stderr}\n${run.stdout}`;
       const parsed = parseLd65Output(text);
       // The generated configuration names every manifest segment, so a segment that no source uses is not a defect.
-      const linkDiagnostics = generated ? parsed.diagnostics.filter((d) => !(d.file === configFile && /^Segment ‘?[^’]*’? does not exist$/.test(d.message))) : parsed.diagnostics;
+      const linkDiagnostics = parsed.diagnostics
+        .filter((d) => !(generated && d.file === configFile && /^Segment ‘?[^’]*’? does not exist$/.test(d.message)))
+        .map((d) => (d.file === configFile ? { ...d, file: generated ? "<generated ld65 config>" : options.config! } : d));
       diagnostics.push(...linkDiagnostics);
       timedOut ||= run.timedOut;
       const readIf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file) : undefined);
@@ -267,12 +329,14 @@ export const ca65Adapter: ToolchainAdapter = {
         if (generated) {
           const areas = placed.map((p) => ({ start: p.start, bytes: new Uint8Array(readIf(path.join(work, `seg_${p.name}.bin`)) ?? []) }));
           prg = stitchPrg(areas);
+          if (!prg) diagnostics.push({ file: "", line: 0, severity: "error", message: "The link produced no bytes: no segment holds any bytes.", tool: "ld65" });
         } else {
           const bytes = readIf(files.prg);
           prg = bytes ? new Uint8Array(bytes) : undefined;
         }
       }
-      const unexplained = !prg && !hasError;
+      const explanation = usesOutput ? "ld65 produced no output file." : "ld65 wrote no PRG: no memory area of options.config uses `file = %O`, which is the only output the adapter reads.";
+      const unexplained = !prg && !diagnostics.some((d) => d.severity === "error");
       const listing = request.listing && prg ? listings.map((file) => readIf(file)?.toString("utf8") ?? "").join("\n") : undefined;
       return {
         ok: prg !== undefined,
@@ -282,7 +346,7 @@ export const ca65Adapter: ToolchainAdapter = {
         placed,
         ...(listing !== undefined ? { listing } : {}),
         ...((unexplained || (unparsed.length + parsed.unparsed.length > 0 && !prg))
-          ? { rawOutput: rawOutput(text.trim()) || "ld65 produced no output." }
+          ? { rawOutput: rawOutput([text.trim(), unexplained ? explanation : ""].filter((t) => t !== "").join("\n")) }
           : {}),
       };
     } finally {

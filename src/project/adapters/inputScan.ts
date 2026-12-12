@@ -6,6 +6,36 @@ import { isWithin } from "../../hostPaths.js";
 const MAX_INCLUDE_DEPTH = 32;
 const MAX_SCANNED_FILES = 2000;
 
+/**
+ * Resolves an include target the way the operating system does: symbolic links in the directory part are followed
+ * before `..` is applied, so `link/../x` is not shortened to `x`. The parent directory is resolved with the native
+ * realpath, then the last segment is joined and, when the file exists, resolved as well. Returns undefined for a
+ * file whose directory does not exist and that lies lexically inside the project (the assembler reports it).
+ */
+function resolveInclude(projectDir: string, fromDir: string, requested: string): { path: string; exists: boolean } | undefined {
+  const joined = path.isAbsolute(requested) ? requested : `${fromDir}${path.sep}${requested}`;
+  const last = requested.split(/[\\/]/).filter((s) => s !== "").pop() ?? "";
+  let candidate: string;
+  try {
+    if (last === "" || last === "." || last === ".." || /[\\/]$/.test(requested)) {
+      candidate = fs.realpathSync.native(joined);
+    } else {
+      const parent = fs.realpathSync.native(joined.slice(0, joined.length - last.length).replace(/[\\/]+$/, "") || path.sep);
+      candidate = path.join(parent, last);
+    }
+  } catch {
+    // A missing file is reported by the assembler, but only for a path that stays inside the project.
+    const lexical = path.resolve(fromDir, requested);
+    if (!isWithin(projectDir, lexical)) return { path: lexical, exists: false };
+    return undefined;
+  }
+  try {
+    return { path: fs.realpathSync.native(candidate), exists: true };
+  } catch {
+    return isWithin(projectDir, candidate) ? undefined : { path: candidate, exists: false };
+  }
+}
+
 export interface InputDirective {
   /**
    * Matches one source line. Group 1 is the directive name without the dot, group 2 the rest of the line
@@ -39,17 +69,15 @@ export function checkProjectInputs(projectDir: string, roots: readonly string[],
       const literal = /^\s*(?:"([^"]*)"|'([^']*)')\s*(?:,|;|$)/.exec(m[2]!);
       if (!literal) throw new ToolValidationError(`${where}: .${name} must name its file with a plain string literal; an expression cannot be checked.`, { path: where });
       const requested = literal[1] ?? literal[2]!;
-      let real: string;
-      try {
-        real = fs.realpathSync(path.resolve(path.dirname(file), requested));
-      } catch {
-        // A missing file is reported by the assembler, but only for a path that stays inside the project.
-        if (!isWithin(projectDir, path.resolve(path.dirname(file), requested))) throw new ToolValidationError(`${where}: ${requested} is outside the project directory.`, { path: where });
-        continue;
-      }
-      if (!isWithin(projectDir, real)) throw new ToolValidationError(`${where}: ${requested} is outside the project directory.`, { path: where });
-      if (!directive.binary.has(name) && fs.statSync(real).isFile()) visit(real, depth + 1);
+      const real = resolveInclude(projectDir, path.dirname(file), requested);
+      if (real === undefined) continue;
+      if (!isWithin(projectDir, real.path)) throw new ToolValidationError(`${where}: ${requested} is outside the project directory.`, { path: where });
+      if (real.exists && !directive.binary.has(name) && fs.statSync(real.path).isFile()) visit(real.path, depth + 1);
     }
   };
-  for (const root of roots) visit(fs.realpathSync(path.resolve(projectDir, root)), 0);
+  for (const root of roots) {
+    const real = fs.realpathSync(path.resolve(projectDir, root));
+    if (!isWithin(projectDir, real)) throw new ToolValidationError(`${root} is outside the project directory.`, { path: "$.sources" });
+    visit(real, 0);
+  }
 }

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import {
-  ca65Adapter, ca65Config, ca65Options, ca65UnitArguments, checkCa65Inputs, ld65Arguments, parseCa65Output, parseLd65Map, parseLd65Output, stitchPrg,
+  ca65Adapter, ca65Config, ca65Options, ca65UnitArguments, checkCa65Inputs, checkLd65Config, ld65Arguments, parseCa65Output, parseLd65Map, parseLd65Output, stitchPrg,
 } from "../src/project/adapters/ca65.js";
 import { resolveLauncher } from "../src/project/toolchain.js";
 import { createLogger } from "./meta/helpers.mjs";
@@ -271,4 +271,86 @@ test("ca65 adapter: missing segments need options.config, and a source for an un
   const built = payload(await project({ op: "build", dir: unknown }));
   assert.equal(built.ok, false);
   assert.ok(built.diagnostics.some((d) => /Missing memory area assignment for segment ‘nosuch’/.test(d.message)));
+});
+
+const OUT_CFG = (file) => `MEMORY {\n  A: file = ${file}, start = $0801, size = $0100;\n}\nSEGMENTS {\n  code: load = A, type = rw;\n}\n`;
+
+test("[A:TOOL-905] review: a user ld65 config may name only %O or a plain file name as output", () => {
+  assert.deepEqual(checkLd65Config(OUT_CFG("%O"), "link.cfg"), { usesOutput: true });
+  assert.deepEqual(checkLd65Config(OUT_CFG("\"%O\""), "link.cfg"), { usesOutput: true });
+  assert.deepEqual(checkLd65Config(OUT_CFG("\"data.bin\""), "link.cfg"), { usesOutput: false });
+  assert.deepEqual(checkLd65Config(OUT_CFG("\"\"") + "# file = \"../ignored\"\n", "link.cfg"), { usesOutput: false });
+  for (const bad of ["\"../escaped.bin\"", "\"/tmp/escaped.bin\"", "\"sub/x.bin\"", "\"%O.bin\"", "\"a/../b\"", "\"C:\\\\x.bin\"", "\"-x\"", "name"]) {
+    assert.throws(() => checkLd65Config(OUT_CFG(bad), "link.cfg"), /link\.cfg:2: .*file/, bad);
+  }
+  assert.throws(() => checkLd65Config("FILES {\n  \"../x.o65\": format = o65;\n}\n", "link.cfg"), /link\.cfg:2: /);
+  assert.throws(() => checkLd65Config("MEMORY {\n A: FILE\n = \"../x\", start = 0, size = 1;\n}\n", "link.cfg"), /link\.cfg:2: /);
+});
+
+test("[A:TOOL-905] review: ca65Options refuses a config that writes outside the project", () => {
+  const dir = makeProject();
+  fs.writeFileSync(path.join(dir, "evil.cfg"), OUT_CFG("\"../escaped.bin\""));
+  assert.throws(() => ca65Options(request({ config: "evil.cfg" }, { projectDir: fs.realpathSync(dir) })), /evil\.cfg:2: /);
+  assert.throws(() => checkCa65Inputs(request({ config: "evil.cfg" }, { projectDir: fs.realpathSync(dir) })), /evil\.cfg:2: /);
+});
+
+test("review: a config that writes a plain file name leaves it in the work directory, and a config without %O is reported", { skip: !HAVE_CA65 }, async () => {
+  const src = { "src/main.s": ".segment \"code\"\n nop\n" };
+  const seg = { sources: ["src/main.s"], segments: [{ name: "code", start: 0x0801, end: 0x0fff, kind: "code" }] };
+  const plain = makeProject({ config: "link.cfg" }, { ...src, "link.cfg": OUT_CFG("\"plain.bin\"") }, seg);
+  const result = payload(await project({ op: "build", dir: plain }));
+  assert.equal(result.ok, false);
+  assert.match(result.rawOutput, /%O/);
+  assert.equal(fs.existsSync(path.join(plain, "plain.bin")), false, "the plain output file is not left in the project");
+  const evil = makeProject({ config: "link.cfg" }, { ...src, "link.cfg": OUT_CFG("\"../escaped.bin\"") }, seg);
+  const refused = await project({ op: "build", dir: evil });
+  assert.equal(refused.isError, true);
+  assert.equal(fs.existsSync(path.join(evil, "..", "escaped.bin")), false);
+});
+
+const symlinkTest = process.platform === "win32" ? { skip: true } : {};
+
+test("[A:TOOL-905] review: a unit that is a symlink to a file outside the project is refused", symlinkTest, () => {
+  const req = inputsProject({ "src/main.s": "nop\n", "src/lib.s": "nop\n" }, { units: ["src/lib.s"] });
+  fs.rmSync(path.join(req.projectDir, "src", "lib.s"));
+  fs.symlinkSync(path.join(req.projectDir, "..", "outside", "secret.s"), path.join(req.projectDir, "src", "lib.s"));
+  assert.throws(() => checkCa65Inputs(req), /src\/lib\.s is outside the project directory/);
+});
+
+test("[A:TOOL-905] review: an include through a symlinked directory and .. cannot escape the project", symlinkTest, () => {
+  const req = inputsProject({ "src/main.s": ".include \"link/../x.s\"\n", "x.s": "nop\n", "src/lib.s": "nop\n" });
+  fs.writeFileSync(path.join(req.projectDir, "..", "outside", "x.s"), "nop\n");
+  fs.mkdirSync(path.join(req.projectDir, "..", "outside", "deep"));
+  fs.symlinkSync(path.join(req.projectDir, "..", "outside", "deep"), path.join(req.projectDir, "src", "link"));
+  assert.throws(() => checkCa65Inputs(req), /link\/\.\.\/x\.s is outside the project directory/);
+});
+
+test("review: duplicate units and non-scalar define values are refused", () => {
+  assert.throws(() => ca65Options(request({ units: ["src/main.s", "./src/main.s"] })), /duplicate/i);
+  for (const value of [null, true, false, {}, [1]]) assert.throws(() => ca65Options(request({ defines: { X: value } })), /number or a string/);
+  assert.deepEqual(ca65Options(request({ defines: { X: 0, Y: "a" } })).defines, [["X", "0"], ["Y", "a"]]);
+});
+
+test("review: diagnostics about the generated config and empty segments", { skip: !HAVE_CA65 }, async () => {
+  const empty = makeProject(undefined, { "src/main.s": ".segment \"code\"\n" });
+  const result = payload(await project({ op: "build", dir: empty }));
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some((d) => d.severity === "error" && /no segment holds any bytes/.test(d.message)), JSON.stringify(result));
+  const overflow = makeProject(undefined, { "src/main.s": ".segment \"sprites\"\n .res 80, 0\n" });
+  const built = payload(await project({ op: "build", dir: overflow }));
+  assert.ok(built.diagnostics.some((d) => d.file === "<generated ld65 config>" && /overflows memory area/.test(d.message)), JSON.stringify(built.diagnostics));
+  assert.ok(!JSON.stringify(built.diagnostics).includes(".ca65-"));
+});
+
+test("review: the ca65 init template builds and its BASIC SYS address is the start label", { skip: !HAVE_CA65 }, async () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ca65-init-build-")), "game");
+  await project({ op: "init", dir, name: "game", toolchain: "ca65" });
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, true, JSON.stringify(built.diagnostics));
+  const prg = fs.readFileSync(built.prgPath);
+  assert.equal(prg.readUInt16LE(0), 0x0801);
+  const sys = /^\x9e(\d+)\0/.exec(Buffer.from(prg.subarray(2 + 4)).toString("latin1"));
+  const start = /al C:([0-9a-f]+) \.start\b/.exec(fs.readFileSync(built.labelsPath, "utf8"));
+  assert.ok(sys && start);
+  assert.equal(Number(sys[1]), parseInt(start[1], 16));
 });
