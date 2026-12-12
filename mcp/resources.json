@@ -78,6 +78,17 @@
       }
     },
     {
+      "name": "Game Tools and Libraries",
+      "uri": "c64://gamedev/tools",
+      "description": "Read to choose a compiler, UCI library, host-side Ultimate CLI, loader, cruncher, asset converter, music tool or test tool for a C64 game: one default per job, what c64bridge already provides, and licence consequences.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "gamedev",
+        "priority": "reference",
+        "order": 5
+      }
+    },
+    {
       "name": "Crash Record",
       "uri": "c64://gamedev/crash-record",
       "description": "Read when a game must be diagnosed on C64U/U64 or U2 hardware after a crash (BRK, NMI, stalled main loop): the 16-byte crash_record block, handler contract, and a fixture that fills it.",
@@ -85,7 +96,7 @@
       "_meta": {
         "domain": "gamedev",
         "priority": "reference",
-        "order": 5
+        "order": 6
       }
     },
     {
@@ -96,7 +107,7 @@
       "_meta": {
         "domain": "gamedev",
         "priority": "reference",
-        "order": 6
+        "order": 7
       }
     },
     {
@@ -107,7 +118,7 @@
       "_meta": {
         "domain": "gamedev",
         "priority": "reference",
-        "order": 7
+        "order": 8
       }
     },
     {
@@ -118,7 +129,7 @@
       "_meta": {
         "domain": "gamedev",
         "priority": "reference",
-        "order": 8
+        "order": 9
       }
     },
     {
@@ -129,7 +140,7 @@
       "_meta": {
         "domain": "gamedev",
         "priority": "reference",
-        "order": 9
+        "order": 10
       }
     },
     {
@@ -140,7 +151,7 @@
       "_meta": {
         "domain": "gamedev",
         "priority": "reference",
-        "order": 10
+        "order": 11
       }
     },
     {

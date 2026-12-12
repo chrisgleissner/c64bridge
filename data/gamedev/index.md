@@ -31,8 +31,8 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | Beat-'em-up, fighting, sports, racing, rhythm | genres-action 5-8, architecture, techniques (sections 1, 2, 3, 5, 6) |
 | Puzzle / board / card | genres-world 1, architecture (state machine), techniques (input, RNG), `c64://graphics/sprite-charset/best-practices` |
 | Action-adventure, metroidvania, strategy, 3D | genres-world 2, 5 or 6, architecture, techniques (sections 3, 9, 11, 12) |
-| RPG / adventure, lots of data | genres-world 3-4, architecture (REU and loader sections), toolchain (crunching, REU image), `c64://ultimate/reu`, `c64://ultimate/uci` |
-| Hi-colour Upic game | `c64://ultimate/upic`, `c64://ultimate/hardware`, `c64://ultimate/reu`, architecture, toolchain; no hardware sprites. Pictures or animation loaded from storage: `c64://ultimate/streaming` |
+| RPG / adventure, lots of data | genres-world 3-4, architecture (REU and loader sections), toolchain (crunching, REU image), tools, `c64://ultimate/reu`, `c64://ultimate/uci` |
+| Hi-colour Upic game | `c64://ultimate/upic`, `c64://ultimate/hardware`, `c64://ultimate/reu`, architecture, toolchain, tools; no hardware sprites. Pictures or animation loaded from storage: `c64://ultimate/streaming` |
 | Music/sound-heavy | genres-action 8, techniques (section 6), `c64://sound/sid/spec`, `c64://sound/sid/file-format`; MODERN adds `c64://ultimate/multisid`, and `c64://ultimate/streaming` for sampled audio |
 | Networked / multiplayer game | genres-world 7, `c64://ultimate/networking`, `c64://ultimate/uci`, architecture (state machine) |
 
@@ -49,6 +49,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 | Bitmap, multicolour text and bitmap setup, pixel address | techniques section 11 |
 | 8/16-bit multiply and divide routines | techniques section 12 |
 | Build, `.cfg`, REU image, crunch | toolchain |
+| Pick a compiler, UCI library, loader, cruncher, asset tool, music tool, test tool, host CLI | `c64://gamedev/tools` |
 | C compilers: zero page, calling convention, linker config, startup (cc65, Oscar64, llvm-mos) | toolchain section 1 |
 | Two-player game over the network, high-score upload | `c64://ultimate/networking` |
 | Stream PCM or pictures from USB/SD | `c64://ultimate/streaming` |
@@ -60,11 +61,12 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 ## Resource table (KB, bytes/1000 of the served text, rounded up to 0.1; a test keeps them within 5 %)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 11.3 |
+| `c64://gamedev/index` | this page | 11.7 |
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 17.0 |
 | `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide | 32.2 |
-| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 20.7 |
-| `c64://gamedev/references` | projects and games to learn from, licences | 13.9 |
+| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, `.cfg` and REU image | 23.1 |
+| `c64://gamedev/references` | projects and games to learn from, licences | 14.0 |
+| `c64://gamedev/tools` | one default tool per job: assembler, C, UCI library, host CLI, loader, cruncher, assets, tests; licence consequences | 16.1 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 9.4 |
 | `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 13.0 |
 | `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 14.5 |
@@ -90,7 +92,7 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 
 ## Dev loop with c64bridge
 1. Choose backend: `c64_select_backend` (`vice` for fast logic/debug, `c64u` for turbo, UCI, Upic, real timing, REU preload).
-2. Small code: `c64_program` `upload_run_asm` (built-in assembler: ca65, 64tass, ACME and Kick Assembler spellings of data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives; `.segment` is accepted, but there is no linker, and segment ranges are checked only by `c64_project`; `data/assembly/assembly-spec.md`). Larger projects: build a PRG with an external assembler (see toolchain), then `c64_program` `run_prg` (`location: "host"` uploads a PRG from the host; `location: "device"` runs one on device storage; VICE takes host paths) or `run_crt`. <!-- A:TCH-019 -->
+2. Small code: `c64_program` `upload_run_asm` (built-in assembler: ca65, 64tass, ACME and Kick Assembler spellings of data, fill, align, `.if`, `.include`, `.incbin`, macro and repeat directives; `.segment` is accepted, but there is no linker, and segment ranges are checked only by `c64_project`; `data/assembly/assembly-spec.md`). Projects: `c64_project` `toolchain: "64tass"` (`builtin` when no external assembler is installed); tools and libraries: `c64://gamedev/tools`; then `c64_program` `run_prg` (`location: "host"` uploads a PRG from the host; `location: "device"` runs one on device storage; VICE takes host paths) or `run_crt`. <!-- A:TCH-019 -->
 3. Verify: `c64_memory` `read_screen`, `wait_for_text`, `read`; `c64_graphics` `capture_frame` (`format: "png"`) for screenshots; `c64_input` `joystick`/`key` to drive the game.
 4. Test: `c64_test` `run_scenario` runs frame-synced input and assertions (sprite position, memory, screen text, picture hash) keyed by frame number on VICE and, with the test hook, in exact mode on the C64U/U64 (the hardware exact mode is not run on a device yet); `record` stores played input as a timeline file and `replay` runs it; give the game the test hook (`c64://gamedev/test-hook`).
 5. Debug: breakpoints and stepping on VICE only: `c64_debug` `create_checkpoint` (breakpoint), `wait_for_state`, `get_registers`, `step`; read `c64://vice/binary-monitor-spec` first. `diagnose` and `profile_border` also work on hardware (`c64://gamedev/crash-record`).

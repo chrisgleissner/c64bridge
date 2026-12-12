@@ -485,7 +485,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **63 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **64 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -675,7 +675,7 @@ Grouped entry point for game project builds.
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `build` | Build; memory map check | `dir` | `listing` | ✅ | ✅ | ✅ |
-| `init` | Create manifest, source, ledger | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
+| `init` | Create project | `dir`, `name` | `toolchain` | ✅ | ✅ | ✅ |
 | `status` | Ledger and detected tools | `dir` | — | ✅ | ✅ | ✅ |
 
 #### c64_rag
@@ -810,6 +810,7 @@ VICE resources, snapshots.
 | `c64://gamedev/techniques` | Compact 6502 recipes for the techniques most C64 games need, each with reference projects to study. |
 | `c64://gamedev/toolchain` | Assembler and compiler choice, Makefile build, Exomizer packing, VICE and hardware test loop, .cfg and REU image for modern releases. |
 | `c64://gamedev/references` | Modern Ultimate projects and classic C64 games mapped to techniques, with licence cautions for reuse. |
+| `c64://gamedev/tools` | One default tool or library per job with facts (licence, tests, last release), the case for each alternative, and licence cautions. |
 | `c64://gamedev/crash-record` | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
 | `c64://gamedev/test-hook` | Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
 | `c64://gamedev/exemplar` | Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>. |

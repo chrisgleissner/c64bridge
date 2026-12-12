@@ -237,6 +237,18 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tags: ["game", "references", "examples"],
       },
       {
+        uri: RESOURCE_URIS.gamedev.tools,
+        name: "Game Tools and Libraries",
+        description: "Read to choose a compiler, UCI library, host-side Ultimate CLI, loader, cruncher, asset converter, music tool or test tool for a C64 game: one default per job, what c64bridge already provides, and licence consequences.",
+        relativePath: "data/gamedev/tools.md",
+        priority: "reference",
+        summary: "One default tool or library per job with facts (licence, tests, last release), the case for each alternative, and licence cautions.",
+        prompts: ["game-development"],
+        tools: ["c64_project", "c64_program", "c64_graphics", "c64_sound", "c64_test"],
+        relatedResources: [RESOURCE_URIS.gamedev.index, RESOURCE_URIS.gamedev.toolchain, RESOURCE_URIS.gamedev.references, RESOURCE_URIS.ultimate.uci],
+        tags: ["game", "tools", "libraries"],
+      },
+      {
         uri: RESOURCE_URIS.gamedev.crashRecord,
         name: "Crash Record",
         description: "Read when a game must be diagnosed on C64U/U64 or U2 hardware after a crash (BRK, NMI, stalled main loop): the 16-byte crash_record block, handler contract, and a fixture that fills it.",

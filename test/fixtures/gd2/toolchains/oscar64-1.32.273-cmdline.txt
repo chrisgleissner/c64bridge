@@ -1,0 +1,2 @@
+oscar64: error 3004: Invalid command line argument '-o'
+oscar64: error 3001: Could not open source file. '/tmp/o64fx/out/c.prg'
