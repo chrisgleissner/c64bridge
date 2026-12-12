@@ -4,6 +4,7 @@ import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
 import { ToolValidationError } from "../../tools/errors.js";
 import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
+import { physicalRealpath } from "./inputScan.js";
 import {
   resolveLauncher, runProgram,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
@@ -299,7 +300,7 @@ export function oscar64FileRequests(text: string, label: string): FileRequest[] 
 /** Real path of an existing file or directory, resolving links as the operating system does for the string; undefined when it does not exist. */
 function existingPath(candidate: string): string | undefined {
   try {
-    return fs.realpathSync.native(candidate);
+    return physicalRealpath(candidate);
   } catch {
     return undefined;
   }

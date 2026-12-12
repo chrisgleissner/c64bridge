@@ -7,6 +7,23 @@ const MAX_INCLUDE_DEPTH = 32;
 const MAX_SCANNED_FILES = 2000;
 
 /**
+ * Real path of `p` as the operating system resolves it: segment by segment, so a symbolic link is followed before a
+ * following `..` is applied (`link/..` is the parent of the link target, not the directory holding the link). Bun's
+ * `fs.realpathSync.native` shortens `link/..` as text, so neither realpath variant is used on a string with `..`.
+ * Throws like `fs.realpathSync` when a segment does not exist.
+ */
+export function physicalRealpath(p: string): string {
+  const absolute = path.isAbsolute(p) ? p : `${process.cwd()}${path.sep}${p}`;
+  const root = path.parse(absolute).root;
+  let current = fs.realpathSync(root);
+  for (const segment of absolute.slice(root.length).split(/[\\/]+/)) {
+    if (segment === "" || segment === ".") continue;
+    current = segment === ".." ? path.dirname(current) : fs.realpathSync(path.join(current, segment));
+  }
+  return current;
+}
+
+/**
  * Resolves an include target the way the operating system does: symbolic links in the directory part are followed
  * before `..` is applied, so `link/../x` is not shortened to `x`. The parent directory is resolved with the native
  * realpath, then the last segment is joined and, when the file exists, resolved as well. Returns undefined for a
@@ -18,9 +35,9 @@ function resolveInclude(projectDir: string, fromDir: string, requested: string):
   let candidate: string;
   try {
     if (last === "" || last === "." || last === ".." || /[\\/]$/.test(requested)) {
-      candidate = fs.realpathSync.native(joined);
+      candidate = physicalRealpath(joined);
     } else {
-      const parent = fs.realpathSync.native(joined.slice(0, joined.length - last.length).replace(/[\\/]+$/, "") || path.sep);
+      const parent = physicalRealpath(joined.slice(0, joined.length - last.length).replace(/[\\/]+$/, "") || path.sep);
       candidate = path.join(parent, last);
     }
   } catch {
@@ -30,7 +47,7 @@ function resolveInclude(projectDir: string, fromDir: string, requested: string):
     return undefined;
   }
   try {
-    return { path: fs.realpathSync.native(candidate), exists: true };
+    return { path: physicalRealpath(candidate), exists: true };
   } catch {
     return isWithin(projectDir, candidate) ? undefined : { path: candidate, exists: false };
   }
