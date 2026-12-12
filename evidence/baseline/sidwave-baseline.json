@@ -2408,7 +2408,7 @@
         "ok": true,
         "sids": 1,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -2536,7 +2536,7 @@
           "psid_sha256": "09c37b3d5fae4e7445d964d50be64623be3a196686a202a5b6a3f059560b996c"
         }
       },
-      "source_sha256": "6ec81fced37eef5420112bb71b44fee2dbdb2a5f31bb863a57a4b706d5bf5cdf"
+      "source_sha256": "415a5de9b561fbb67610816f7b1fb062b7b9f1ef517e0364ad84a291c583c5eb"
     },
     "data/sound/examples/ambient_filter.yaml": {
       "kind": "example",
@@ -2545,7 +2545,7 @@
         "ok": true,
         "sids": 1,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -2639,7 +2639,7 @@
           "psid_sha256": "ba02d27c37b12b902a5fbb5a4111365c230cd198a9a26f80cbb537da86cf2448"
         }
       },
-      "source_sha256": "335010cfb29d41f4ad1e40b6fb44a19ba3ee516b508b8ca9ae7674c063149a74"
+      "source_sha256": "cafc1be4795388fefd889f1c682afae09939f01fe4829b7dc5d08502c8c5c611"
     },
     "data/sound/examples/arp_ballad.yaml": {
       "kind": "example",
@@ -2648,7 +2648,7 @@
         "ok": true,
         "sids": 1,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -2796,7 +2796,7 @@
           "psid_sha256": "d3304c62b276d18c275952349bc6595f5d22dd6cb2ece517608dbb960ef6ac2d"
         }
       },
-      "source_sha256": "1a26713b58cd0ae7a41b2ba76147a403d1de6030919dff16f339e3569fa81ee9"
+      "source_sha256": "17c2eb24d11889a7527f72e25e2cf8a88503d1a3bf9b86785bdfe07b7d6bfe20"
     },
     "data/sound/examples/chamber_waltz.yaml": {
       "kind": "example",
@@ -2805,7 +2805,7 @@
         "ok": true,
         "sids": 1,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -2899,7 +2899,7 @@
           "psid_sha256": "216c54068e8edfb69bdf163685b0aeace46b93a8b3c19f7eb517c23dbc39612d"
         }
       },
-      "source_sha256": "c54d67af50c26cf64ebe4809dac906394f83c63660294505f89aa14b3be7e6e7"
+      "source_sha256": "bb8d0d18b90763be94aee98cf6788a8d6b2b246e13add2ad19116a6a1a9498e5"
     },
     "data/sound/examples/chiptune_drive.yaml": {
       "kind": "example",
@@ -2908,7 +2908,7 @@
         "ok": true,
         "sids": 1,
         "speed": 2,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -3026,7 +3026,7 @@
           "psid_sha256": "2ff6695f3b52cdd5ea3e215d47de69995a94f9c85b9481eb363d2fd6f58e504e"
         }
       },
-      "source_sha256": "13e58ed20f69ba6a82b3fc9643cd56162b2af7836fac6de5b268c52d23093aef"
+      "source_sha256": "45cd86a6fec229044ef4eaaef8df82be7a5509925eead134432be74cee8acab8"
     },
     "data/sound/examples/digi_groove.yaml": {
       "kind": "example",
@@ -3035,7 +3035,7 @@
         "ok": true,
         "sids": 2,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -3483,7 +3483,7 @@
           }
         }
       },
-      "source_sha256": "72acc1cac3d5effae405b72923fb74351685452575749ab47e7212295529bcf7"
+      "source_sha256": "f36271ba10bea45d6a57ad3a36e70b61bc7b531da5b184b19ab7fb00aa642cd6"
     },
     "data/sound/examples/drum_and_bass.yaml": {
       "kind": "example",
@@ -3492,7 +3492,7 @@
         "ok": true,
         "sids": 1,
         "speed": 2,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -3636,7 +3636,7 @@
           "psid_sha256": "0a373ea7a84ca7f2fe9b1b70af3fe4384c9e2961dff4401f2d974d6289f48878"
         }
       },
-      "source_sha256": "e4e2ec6d52d2e298bc0783313d922a001a9fc49cd74e630ad0fa90564bf27e0c"
+      "source_sha256": "90662d0f4d5700562848fd0bfbb1bb4874c6b97c9eadbd7e61358f3c7a99874f"
     },
     "data/sound/examples/fuer_elise.yaml": {
       "kind": "example",
@@ -3645,19 +3645,31 @@
         "ok": true,
         "sids": 1,
         "speed": 1,
-        "version": "1.0"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
-          "lint": [],
-          "lint_raw": [],
+          "lint": [
+            "TEMPO-GRID: A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid (at song tempo)"
+          ],
+          "lint_raw": [
+            {
+              "code": "TEMPO-GRID",
+              "count": 1,
+              "first": "song tempo",
+              "message": "A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid"
+            }
+          ],
           "metadata": {
-            "basicFreeBytes": 34734,
-            "bytesBelowD000": 47022,
+            "arrangement": [
+              "1 Theme bars 1-8 meter 4/4 0:00-0:25 level ff est -1.4 dB v1,v2,v3"
+            ],
+            "basicFreeBytes": 36665,
+            "bytesBelowD000": 48953,
             "digiCyclesPerCall": 0,
             "digiWorstCaseCyclesPerNmi": 0,
             "durationSeconds": 25.257088570593393,
-            "endAddress": 6223,
+            "endAddress": 4292,
             "entryAddress": 2061,
             "framesPerSecond": 50.124542124542124,
             "initAddress": 2064,
@@ -3674,28 +3686,42 @@
               35
             ],
             "totalFrames": 1266,
-            "warnings": [],
-            "worstCaseCyclesPerCall": 1942
+            "warnings": [
+              "TEMPO-GRID: A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid (at song tempo)"
+            ],
+            "worstCaseCyclesPerCall": 1762
           },
-          "prg_length": 4176,
-          "prg_sha256": "41b52252d93d029e0809cc5fdcd8de2de0078c226882e9e5dccc5de9a7cf9b55",
-          "psid_explicit_addresses_sha256": "ce5f3e8b5dd24c3dcf046cc62e351d8def57076f61d43d4dd362c66853675355",
-          "psid_sha256": "ce5f3e8b5dd24c3dcf046cc62e351d8def57076f61d43d4dd362c66853675355"
+          "prg_length": 2245,
+          "prg_sha256": "17a4b34f96ec1734dd1e76f15405d67f5deaede9010500d9f0e130cb22b84e44",
+          "psid_explicit_addresses_sha256": "d31f971f5ef53cc1131930ead5fecf3866af74ef96a1ee923f9891f7c95d4f21",
+          "psid_sha256": "d31f971f5ef53cc1131930ead5fecf3866af74ef96a1ee923f9891f7c95d4f21"
         },
         "loop_false_uncompressed": {
-          "prg_length": 4176,
-          "prg_sha256": "41b52252d93d029e0809cc5fdcd8de2de0078c226882e9e5dccc5de9a7cf9b55"
+          "prg_length": 2245,
+          "prg_sha256": "17a4b34f96ec1734dd1e76f15405d67f5deaede9010500d9f0e130cb22b84e44"
         },
         "loop_true": {
-          "lint": [],
-          "lint_raw": [],
+          "lint": [
+            "TEMPO-GRID: A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid (at song tempo)"
+          ],
+          "lint_raw": [
+            {
+              "code": "TEMPO-GRID",
+              "count": 1,
+              "first": "song tempo",
+              "message": "A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid"
+            }
+          ],
           "metadata": {
-            "basicFreeBytes": 34878,
-            "bytesBelowD000": 47166,
+            "arrangement": [
+              "1 Theme bars 1-8 meter 4/4 0:00-0:25 level ff est -1.4 dB v1,v2,v3"
+            ],
+            "basicFreeBytes": 37008,
+            "bytesBelowD000": 49296,
             "digiCyclesPerCall": 0,
             "digiWorstCaseCyclesPerNmi": 0,
             "durationSeconds": 25.257088570593393,
-            "endAddress": 6079,
+            "endAddress": 3949,
             "entryAddress": 2061,
             "framesPerSecond": 50.124542124542124,
             "initAddress": 2064,
@@ -3712,16 +3738,18 @@
               35
             ],
             "totalFrames": 1266,
-            "warnings": [],
-            "worstCaseCyclesPerCall": 2084
+            "warnings": [
+              "TEMPO-GRID: A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid (at song tempo)"
+            ],
+            "worstCaseCyclesPerCall": 1826
           },
-          "prg_length": 4032,
-          "prg_sha256": "eb6cfa38039cdf03348586528190bcbafae5fb1ca15373463e0c96f1c86c4121",
-          "psid_explicit_addresses_sha256": "277ac7eab5c53a63f3ee740455811eab50007fde0ea6e83462a5c994fcc5152b",
-          "psid_sha256": "277ac7eab5c53a63f3ee740455811eab50007fde0ea6e83462a5c994fcc5152b"
+          "prg_length": 1902,
+          "prg_sha256": "96c15f0878e8797d0e35321dc2ce5cca7b85748128b1b7cb13bc9e134b06368d",
+          "psid_explicit_addresses_sha256": "c8b3e9e009a129aa3161053acd8cf408439579c33dbfbaa1dc63c7305647a12e",
+          "psid_sha256": "c8b3e9e009a129aa3161053acd8cf408439579c33dbfbaa1dc63c7305647a12e"
         }
       },
-      "source_sha256": "6c7b8e4ffe950e5e4a3d7b70bb81366c60379117596302e0da8010466e3dab85"
+      "source_sha256": "70a0ae0878aa36e858187f84c79628fbf6839a74d57cf5a68f722a0ba76dde70"
     },
     "data/sound/examples/funk_bass.yaml": {
       "kind": "example",
@@ -3730,7 +3758,7 @@
         "ok": true,
         "sids": 1,
         "speed": 2,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -3884,7 +3912,7 @@
           "psid_sha256": "1dbb0b9e48d0c8c520d6c5821336179604c1033e7cb3f8314975735521cabea9"
         }
       },
-      "source_sha256": "79c3532770e94a06d45e88c24802b5ca2f4b15f7ce02909c0c79c8f333658d3e"
+      "source_sha256": "fd5dbf03af7a5b11662d7b6a23a21445bcab10783fbe8753e885a32dc3fd8966"
     },
     "data/sound/examples/metal_sync.yaml": {
       "kind": "example",
@@ -3893,7 +3921,7 @@
         "ok": true,
         "sids": 1,
         "speed": 2,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -4071,7 +4099,7 @@
           "psid_sha256": "12afb9c30e86604f71a057932cf7c76919c1b8744b7565ed4b9d890d841d6e61"
         }
       },
-      "source_sha256": "6954a8f195713132f47564a3f2341fb55d2f39e0ef0eb5646ce438929aca9e68"
+      "source_sha256": "63478f697ec6eea52cf603849eb31f89cc3512f6ccc48976baa5db55421d3c41"
     },
     "data/sound/examples/stereo_echo.yaml": {
       "kind": "example",
@@ -4080,7 +4108,7 @@
         "ok": true,
         "sids": 2,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -4202,7 +4230,7 @@
           "psid_sha256": "f95e488471c3c28c8ee5746134b30617d321c21cbebebd26e3fc6fef26318343"
         }
       },
-      "source_sha256": "a48514793bc3910ac8b5c6314e4f06cc3dae3f587f71e499a5c1476dc2eac909"
+      "source_sha256": "99766ac39d1f57077c79730bd845dedf8831cb057ce935abcaff6149da2bb1f9"
     },
     "data/sound/examples/title_fanfare.yaml": {
       "kind": "example",
@@ -4211,7 +4239,7 @@
         "ok": true,
         "sids": 2,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -4333,7 +4361,7 @@
           "psid_sha256": "038f7893619b4b9c828aab877590af115d0a0baa4e4ab5fe60ec388fa016d8e7"
         }
       },
-      "source_sha256": "a7571917fb456704310c8cd217376ecbf615f3bf04df8c1493a10f7a836828b0"
+      "source_sha256": "7c4335f4bc02ed7ae5753a4e66e0e20d675811b5ff7469145d46a67c072f3c19"
     },
     "data/sound/examples/ultisid_orchestra.yaml": {
       "kind": "example",
@@ -4342,7 +4370,7 @@
         "ok": true,
         "sids": 8,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -4524,7 +4552,7 @@
           }
         }
       },
-      "source_sha256": "24e23b0cd5940a5e11b496edd572accbafff8e0b794b13f463e873c96aad5371"
+      "source_sha256": "ada02af85fd4b8a71452d11561c72f11f5ea990888f9d9f5d83019491b658f8c"
     },
     "data/sound/examples/wall_of_sid.yaml": {
       "kind": "example",
@@ -4533,7 +4561,7 @@
         "ok": true,
         "sids": 9,
         "speed": 1,
-        "version": "1.3"
+        "version": "1.7"
       },
       "prg": {
         "loop_false": {
@@ -4739,7 +4767,7 @@
           }
         }
       },
-      "source_sha256": "2a6a718e0752e22d414d29ff5232a55183d781fc74fa2773f8c0a9424e3f3f0d"
+      "source_sha256": "7bb24184d921d019f861c89db3435ddacffbefa45a9a90479d37cc8cc3ba128c"
     },
     "test/fixtures/sidwave-1.0/all-fx.yaml": {
       "kind": "fixture",
@@ -7273,6 +7301,233 @@
         }
       },
       "source_sha256": "2159b512afa51a5108f7967bf2cfa02cebd50d72d2864d6bc8551d66a65bb6e1"
+    },
+    "data/sound/examples/game_songs.yaml": {
+      "kind": "example",
+      "parse": {
+        "end": false,
+        "ok": true,
+        "sids": 1,
+        "speed": 1,
+        "version": "1.7"
+      },
+      "prg": {
+        "loop_false": {
+          "lint": [
+            "HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (3 times, first at song \"title\": bar 5)",
+            "TEMPO-GRID: A sixteenth lasts 6.84 calls; use tempo 125.31 or 107.41 for an exact grid (3 times, first at song \"title\": song tempo)"
+          ],
+          "lint_raw": [
+            {
+              "code": "HR-GAP",
+              "count": 3,
+              "first": "song \"title\": bar 5",
+              "message": "Stagger attacks or hold one voice with legato so the mix is never silent at once"
+            },
+            {
+              "code": "TEMPO-GRID",
+              "count": 3,
+              "first": "song \"title\": song tempo",
+              "message": "A sixteenth lasts 6.84 calls; use tempo 125.31 or 107.41 for an exact grid"
+            }
+          ],
+          "metadata": {
+            "arrangement": [
+              "[title] 1 intro bars 1-2 meter 4/4 0:00-0:04 level ff est 1.1 dB v2,v3",
+              "[title] 2 verse bars 3-4 meter 4/4 0:04-0:09 level ff est 5.1 dB v1,v2,v3",
+              "[title] 3 bridge bars 5-6 meter 4/4 0:09-0:13 level ff est 5.1 dB v1,v2,v3",
+              "[title] 4 verse bars 7-8 meter 4/4 0:13-0:17 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 1 intro bars 1-2 meter 4/4 0:00-0:03 level ff est 1.1 dB v2,v3",
+              "[ingame] 2 drive bars 3-4 meter 4/4 0:03-0:07 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 3 rise bars 5-6 meter 4/4 0:07-0:10 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 4 drive bars 7-8 meter 4/4 0:10-0:14 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 5 bridge bars 9-10 meter 4/4 0:14-0:17 level ff est 5.1 dB v1,v2,v3",
+              "[gameover] 1 fallen bars 1-2 meter 4/4 0:00-0:05 level ff est 5.1 dB v1,v2,v3",
+              "[gameover] 2 section bars 3-4 meter 4/4 0:05-0:11 level ff est -4.4 dB v3"
+            ],
+            "basicFreeBytes": 35729,
+            "bytesBelowD000": 48017,
+            "digiCyclesPerCall": 0,
+            "digiWorstCaseCyclesPerNmi": 0,
+            "durationSeconds": 17.45651856182403,
+            "endAddress": 5228,
+            "entryAddress": 2061,
+            "framesPerSecond": 50.124542124542124,
+            "initAddress": 2064,
+            "instrumentCount": 4,
+            "irqAddress": 2162,
+            "loadAddress": 2049,
+            "playAddress": 2067,
+            "requiresTurbo": false,
+            "sampleBytes": 0,
+            "sampleDefinitions": {},
+            "songs": [
+              {
+                "durationSeconds": 17.45651856182403,
+                "framesPerSecond": 50.124542124542124,
+                "loop": false,
+                "name": "title",
+                "speed": 1,
+                "streamBytes": 348,
+                "totalFrames": 875,
+                "worstCaseCycles": 2092
+              },
+              {
+                "durationSeconds": 17.137313650979245,
+                "framesPerSecond": 50.124542124542124,
+                "loop": false,
+                "name": "ingame",
+                "speed": 1,
+                "streamBytes": 523,
+                "totalFrames": 859,
+                "worstCaseCycles": 2137
+              },
+              {
+                "durationSeconds": 10.673414206372406,
+                "framesPerSecond": 50.124542124542124,
+                "loop": false,
+                "name": "gameover",
+                "speed": 1,
+                "streamBytes": 65,
+                "totalFrames": 535,
+                "worstCaseCycles": 2137
+              }
+            ],
+            "startSong": 0,
+            "streamBytes": [
+              89,
+              165,
+              94,
+              181,
+              159,
+              183,
+              27,
+              16,
+              22
+            ],
+            "totalFrames": 875,
+            "warnings": [
+              "HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (3 times, first at song \"title\": bar 5)",
+              "TEMPO-GRID: A sixteenth lasts 6.84 calls; use tempo 125.31 or 107.41 for an exact grid (3 times, first at song \"title\": song tempo)"
+            ],
+            "worstCaseCyclesPerCall": 2137
+          },
+          "prg_length": 3181,
+          "prg_sha256": "99562b66604d4c51f6717a0daf0d3490a4ecdb4221859e82e14cd5cc09aa9aa6",
+          "psid_explicit_addresses_sha256": "21137160d54cf73d98a67a86766900bfe829482b76c47732f7a92cc2dba25001",
+          "psid_sha256": "21137160d54cf73d98a67a86766900bfe829482b76c47732f7a92cc2dba25001"
+        },
+        "loop_false_uncompressed": {
+          "prg_length": 3367,
+          "prg_sha256": "63695f56bcadd05bcb2a630aa51962c89ddcf584bf68bbd26fc867e4f0e0ad27"
+        },
+        "loop_true": {
+          "lint": [
+            "HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (3 times, first at song \"title\": bar 5)",
+            "TEMPO-GRID: A sixteenth lasts 6.84 calls; use tempo 125.31 or 107.41 for an exact grid (3 times, first at song \"title\": song tempo)"
+          ],
+          "lint_raw": [
+            {
+              "code": "HR-GAP",
+              "count": 3,
+              "first": "song \"title\": bar 5",
+              "message": "Stagger attacks or hold one voice with legato so the mix is never silent at once"
+            },
+            {
+              "code": "TEMPO-GRID",
+              "count": 3,
+              "first": "song \"title\": song tempo",
+              "message": "A sixteenth lasts 6.84 calls; use tempo 125.31 or 107.41 for an exact grid"
+            }
+          ],
+          "metadata": {
+            "arrangement": [
+              "[title] 1 intro bars 1-2 meter 4/4 0:00-0:04 level ff est 1.1 dB v2,v3",
+              "[title] 2 verse bars 3-4 meter 4/4 0:04-0:09 level ff est 5.1 dB v1,v2,v3",
+              "[title] 3 bridge bars 5-6 meter 4/4 0:09-0:13 level ff est 5.1 dB v1,v2,v3",
+              "[title] 4 verse bars 7-8 meter 4/4 0:13-0:17 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 1 intro bars 1-2 meter 4/4 0:00-0:03 level ff est 1.1 dB v2,v3",
+              "[ingame] 2 drive bars 3-4 meter 4/4 0:03-0:07 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 3 rise bars 5-6 meter 4/4 0:07-0:10 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 4 drive bars 7-8 meter 4/4 0:10-0:14 level ff est 5.1 dB v1,v2,v3",
+              "[ingame] 5 bridge bars 9-10 meter 4/4 0:14-0:17 level ff est 5.1 dB v1,v2,v3",
+              "[gameover] 1 fallen bars 1-2 meter 4/4 0:00-0:05 level ff est 5.1 dB v1,v2,v3",
+              "[gameover] 2 section bars 3-4 meter 4/4 0:05-0:11 level ff est -4.4 dB v3"
+            ],
+            "basicFreeBytes": 35719,
+            "bytesBelowD000": 48007,
+            "digiCyclesPerCall": 0,
+            "digiWorstCaseCyclesPerNmi": 0,
+            "durationSeconds": 17.45651856182403,
+            "endAddress": 5238,
+            "entryAddress": 2061,
+            "framesPerSecond": 50.124542124542124,
+            "initAddress": 2064,
+            "instrumentCount": 4,
+            "irqAddress": 2162,
+            "loadAddress": 2049,
+            "playAddress": 2067,
+            "requiresTurbo": false,
+            "sampleBytes": 0,
+            "sampleDefinitions": {},
+            "songs": [
+              {
+                "durationSeconds": 17.45651856182403,
+                "framesPerSecond": 50.124542124542124,
+                "loop": true,
+                "name": "title",
+                "speed": 1,
+                "streamBytes": 348,
+                "totalFrames": 875,
+                "worstCaseCycles": 2436
+              },
+              {
+                "durationSeconds": 17.137313650979245,
+                "framesPerSecond": 50.124542124542124,
+                "loop": true,
+                "name": "ingame",
+                "speed": 1,
+                "streamBytes": 523,
+                "totalFrames": 859,
+                "worstCaseCycles": 2584
+              },
+              {
+                "durationSeconds": 10.673414206372406,
+                "framesPerSecond": 50.124542124542124,
+                "loop": false,
+                "name": "gameover",
+                "speed": 1,
+                "streamBytes": 65,
+                "totalFrames": 535,
+                "worstCaseCycles": 2137
+              }
+            ],
+            "startSong": 0,
+            "streamBytes": [
+              89,
+              165,
+              94,
+              181,
+              159,
+              183,
+              27,
+              16,
+              22
+            ],
+            "totalFrames": 875,
+            "warnings": [
+              "HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (3 times, first at song \"title\": bar 5)",
+              "TEMPO-GRID: A sixteenth lasts 6.84 calls; use tempo 125.31 or 107.41 for an exact grid (3 times, first at song \"title\": song tempo)"
+            ],
+            "worstCaseCyclesPerCall": 2584
+          },
+          "prg_length": 3191,
+          "prg_sha256": "a6aa7182b685ea9e78cd8ddf8a19a76abf78b21fbdd110b732b7071e735cc02d",
+          "psid_explicit_addresses_sha256": "244c0962924def305ef896d9d1e78718b09cc6b25319ca3db209f623f7c02738",
+          "psid_sha256": "244c0962924def305ef896d9d1e78718b09cc6b25319ca3db209f623f7c02738"
+        }
+      },
+      "source_sha256": "7cbd3afaf870cb044df797cd1f91846d8270b1e6a3bf56ba8e6e15380072c79e"
     }
   },
   "startup": {
