@@ -73,13 +73,17 @@ export function makePng(w, h, pixel) {
 }
 
 /** A small valid SIDWave score (YAML) with a tiny melody. */
-export const SCORE = `sidwave: "1.5"
+export const SCORE = `sidwave: 1.7
 title: HIL test
 tempo: 120
 voices:
-  - id: lead
-    instrument: {waveform: pulse, pulseWidth: 2048, attack: 0, decay: 9, sustain: 8, release: 4}
-    notes: "C4/4 E4/4 G4/4 C5/4"
+  - id: 1
+    waveform: pulse
+    pulse_width: 2048
+    adsr: [0, 9, 8, 4]
+    patterns: { A: { groove: [C4, E4, G4, C5] } }
+timeline:
+  - { bars: 1, layers: { v1: A } }
 `;
 
 /** Find a file by name below a repository folder (the example folders move between releases). */

@@ -16,6 +16,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadModules as loadRepoModules, recordAudioStream, writeWav } from "./lib/ultimateAudioStream.mjs";
 
 const SAMPLE_RATE = { PAL: 47982.89, NTSC: 47983.0 };
@@ -53,7 +54,11 @@ function parseArgs(argv) {
   return opts;
 }
 
-const MODULES = ["c64Client", "sidwave", "sidwaveCompiler", "audio/sidwaveFidelity", "audio/generateSidwave", "audio/sidwaveSimilarity", "audio/sidwaveReference"];
+const MODULES = ["c64Client", "sidwave", "sidwaveCompiler", "audio/sidwaveFidelity", "audio/sidwaveSimilarity", "audio/sidwaveReference"];
+
+/** The pinned SIDWave 1.7 scores that `preset:<style>` plays (composer 2, seed 65, C3, PAL, 8 bars; made once, see the header of each file). */
+const PRESET_DIR = fileURLToPath(new URL("./hil/knowledge/fixtures/sidwave/", import.meta.url));
+const PRESETS = ["chiptune", "funk", "ambient"];
 
 async function loadModules() {
   return loadRepoModules(MODULES);
@@ -62,8 +67,8 @@ async function loadModules() {
 function loadSong(spec, m) {
   if (spec.startsWith("preset:")) {
     const style = spec.slice(7);
-    if (!m.MUSIC_STYLES[style]) usage(`unknown preset ${style}; use ${Object.keys(m.MUSIC_STYLES).join(", ")}`);
-    return m.generateSidwave({ root: "C3", preset: "classic", style, seed: m.DEFAULT_MUSIC_SEED, system: "PAL" }).score;
+    if (!PRESETS.includes(style)) usage(`unknown preset ${style}; use ${PRESETS.join(", ")}`);
+    return fs.readFileSync(path.join(PRESET_DIR, `${style}-seed65.sidwave.yaml`), "utf8");
   }
   return fs.readFileSync(spec, "utf8");
 }

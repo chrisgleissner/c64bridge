@@ -9,7 +9,7 @@
 # Accepted lint: TABLE-CUT where a bass sixteenth cuts the kick or snare tail on the shared voice (the interleave is the
 # point); LEVEL-NOOP for the sustain-0 hats, whose dynamics come from chip volume; ARP-FAST for the e-piano chords at one
 # call (10 ms) per tone, which fuse into one chord with a buzz at speed 2.
-sidwave: 1.3
+sidwave: 1.7
 title: "Copper Steps"
 tempo: 115.67
 mode: "PAL"

@@ -3,7 +3,10 @@ import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 
-const sidwave = `song: { title: Capture Test, mode: PAL, tempo: 120 }
+const sidwave = `sidwave: 1.7
+title: Capture Test
+mode: PAL
+tempo: 120
 voices:
   - id: 1
     waveform: triangle

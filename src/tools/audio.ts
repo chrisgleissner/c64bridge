@@ -1,5 +1,6 @@
 import { SIDWAVE_EXAMPLES_URI } from "sidwave/examples";
-import { DEFAULT_MUSIC_SEED, generateSidwave, MUSIC_STYLES, type MusicStyle } from "sidwave/generate";
+import { DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle } from "sidwave/generate";
+import { composeScore } from "../sidwaveComposer.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { compileSidwaveToPrg, compileSidwaveToSid, type CompileResult } from "sidwave/compiler";
 import { midiToHz, noteNameToMidi, parseSidwave, type ParsedSidwave } from "sidwave/sidwave";
@@ -248,11 +249,6 @@ const musicGenerateArgsSchema = objectSchema({
     includeScore: optionalSchema(booleanSchema()),
     configure: optionalSchema(booleanSchema({ description: "Set up SID playback." })),
     root: stringSchema({ description: "Tonic and lead register.", pattern: NOTE_PATTERN, default: "C4" }),
-    pattern: optionalSchema(stringSchema({ description: "Repeating lead semitone offsets from root.", minLength: 1 })),
-    steps: optionalSchema(numberSchema({ description: "Lead notes to play.", integer: true, minimum: 1, maximum: 128 })),
-    tempoMs: optionalSchema(numberSchema({ description: "Classic lead spacing in ms.", integer: true, minimum: 20, maximum: 2000 })),
-    waveform: optionalSchema(stringSchema({ description: "Lead waveform override.", enum: ["pulse", "saw", "tri", "noise"] })),
-    preset: stringSchema({ description: "Classic or varied lead phrasing.", enum: ["classic", "expression"], default: "classic" }),
     system: optionalSchema(stringSchema({ description: "PAL/NTSC timing. Defaults to the machine.", enum: ["PAL", "NTSC"] })),
     style: stringSchema({ description: "Arrangement style.", enum: Object.keys(MUSIC_STYLES), default: "chiptune" }),
     seed: numberSchema({ description: "Random seed (compose: 65).", integer: true, minimum: 0, maximum: 0xffffffff, default: DEFAULT_MUSIC_SEED }),
@@ -339,18 +335,6 @@ const analyzeAudioArgsSchema = objectSchema({
   },
   additionalProperties: false,
 });
-
-function parseIntervals(pattern: string): number[] {
-  const intervals = pattern
-    .split(/[\s,]+/)
-    .map((part) => Number.parseInt(part, 10))
-    .filter((value) => Number.isFinite(value));
-
-  if (intervals.length === 0) {
-    throw new ToolValidationError("Pattern must contain at least one semitone offset", { path: "$.pattern" });
-  }
-  return intervals;
-}
 
 /** Highest frequency the SID's 16-bit frequency register can produce (about 3848 Hz PAL, 3995 Hz NTSC). */
 /**
@@ -538,7 +522,7 @@ export const audioModule = defineToolModule({
   summary: "SID composition, playback, and audio analysis workflows.",
   resources: [
     "c64://sound/sid/spec",
-    "c64://sound/sidwave/spec",
+    "c64://sound/sidwave/quick",
     "c64://sound/sid/file-format",
   ],
   prompts: ["sid-music"],
@@ -967,7 +951,7 @@ export const audioModule = defineToolModule({
       description: MUSIC_GENERATE_DESCRIPTION,
       summary: "Plays a seeded three-voice composition as a PRG.",
       inputSchema: musicGenerateArgsSchema.jsonSchema,
-      relatedResources: ["c64://sound/sidwave/spec"],
+      relatedResources: ["c64://sound/sidwave/quick"],
       relatedPrompts: ["sid-music"],
       tags: ["sid", "music", "generator", "pal-ntsc"],
       examples: [
@@ -977,14 +961,11 @@ export const audioModule = defineToolModule({
       async execute(args, ctx) {
         try {
           const parsed = musicGenerateArgsSchema.parse(args ?? {});
-          const intervals = parsed.pattern === undefined ? undefined : parseIntervals(parsed.pattern);
           const facade = await ctx.client.pinFacade?.();
           const { system, source: systemSource } = await resolveSidSystem(ctx, parsed.system as "PAL" | "NTSC" | undefined, facade);
           const style = parsed.style as MusicStyle;
-          const preset = parsed.preset as "classic" | "expression";
-          const { score, key, progression, tempo, bars, speed, leadTimeline } = generateSidwave({
-            ...parsed, intervals, system, style, preset,
-            waveform: parsed.waveform as "pulse" | "saw" | "tri" | "noise" | undefined,
+          const { score, key, progression, tempo, bars, speed, leadTimeline } = composeScore({
+            root: parsed.root, style, seed: parsed.seed, system,
           });
           for (const { note } of leadTimeline) assertPlayableFrequency(noteHz(note), note, system, "$.root");
           const sidwave = JSON.stringify(score);
@@ -1013,8 +994,7 @@ export const audioModule = defineToolModule({
             key, progression, tempo, style, seed: parsed.seed, bars, speed,
             styleExampleUri: `${SIDWAVE_EXAMPLES_URI}/${{ ambient: "ambient_filter", chiptune: "chiptune_drive", funk: "funk_bass" }[style]}`,
             ...(parsed.includeScore ? { sidwave } : {}),
-            root: parsed.root, intervals, steps: parsed.steps ?? (leadTimeline.length || undefined),
-            tempoMs: parsed.tempoMs, waveform: parsed.waveform ?? "pulse", preset, system, systemSource,
+            root: parsed.root, system, systemSource,
             durationSeconds: compiled.totalFrames / compiled.framesPerSecond,
             ...(parsed.includeScore && leadTimeline.length ? { timeline: leadTimeline } : {}),
             prgSize: compiled.prg.length,
@@ -1030,7 +1010,7 @@ export const audioModule = defineToolModule({
       description: "Compile a SIDWAVE composition to PRG or SID and optionally play it immediately.",
       summary: "Parses SIDWAVE/CPG input, compiles to a PRG, and plays via PRG or SID attachment.",
       inputSchema: musicCompileArgsSchema.jsonSchema,
-      relatedResources: ["c64://sound/sid/spec", "c64://sound/sidwave/spec", "c64://sound/sid/file-format"],
+      relatedResources: ["c64://sound/sid/spec", "c64://sound/sidwave/quick", "c64://sound/sid/file-format"],
       relatedPrompts: ["sid-music"],
       tags: ["sid", "music", "compiler"],
       prerequisites: [],
@@ -1039,7 +1019,7 @@ export const audioModule = defineToolModule({
           name: "Compile PRG",
           description: "Play compiled PRG",
           arguments: {
-            sidwave: "sidwave: 1.0\ntitle: Demo\ntempo: 120\nmode: PAL\nvoices:\n  - id: 1\n    waveform: triangle\n    patterns: { A: { groove: [C4, E4, G4, C5] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n",
+            sidwave: "sidwave: 1.7\ntitle: Demo\ntempo: 120\nmode: PAL\nvoices:\n  - id: 1\n    waveform: triangle\n    patterns: { A: { groove: [C4, E4, G4, C5] } }\ntimeline:\n  - { bars: 2, layers: { v1: A } }\n",
             output: "prg",
             dryRun: false,
           },

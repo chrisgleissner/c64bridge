@@ -4,7 +4,10 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { analyzePcmForTest } from "../src/audio/record_and_analyze_audio.js";
 import { createLogger } from "./meta/helpers.mjs";
 
-const SCORE = `song: { title: Verdict Test, mode: PAL, tempo: 120 }
+const SCORE = `sidwave: 1.7
+title: Verdict Test
+mode: PAL
+tempo: 120
 voices:
   - id: 1
     waveform: triangle
@@ -118,7 +121,7 @@ test("HARD06 SOUND-4 pipeline without an audio capture backend plays and says th
   const data = result.structuredContent.data;
   assert.equal(data.analysis, null);
   assert.equal(data.verification.measured, false);
-  assert.match(data.warnings[0], /vice.*no audio stream.*c64u.*host microphone.*naudiodon.*PortAudio/i);
+  assert.ok(data.warnings.some((warning) => /vice.*no audio stream.*c64u.*host microphone.*naudiodon.*PortAudio/i.test(warning)), JSON.stringify(data.warnings));
 });
 
 test("HARD06 SOUND-15 play_preset and pipeline do not record audio unless asked", async () => {

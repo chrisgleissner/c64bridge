@@ -298,14 +298,25 @@
       }
     },
     {
+      "name": "SIDWave Quick Card",
+      "uri": "c64://sound/sidwave/quick",
+      "description": "One-page summary of the SIDWave format for composing a score; read it before the full specification.",
+      "mimeType": "text/markdown",
+      "_meta": {
+        "domain": "audio",
+        "priority": "critical",
+        "order": 1
+      }
+    },
+    {
       "name": "SIDWAVE Music Format Specification",
       "uri": "c64://sound/sidwave/spec",
-      "description": "YAML/JSON music composition format for SID chip",
+      "description": "Full reference of the YAML music format for the SID chip; read the quick card first.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",
         "priority": "reference",
-        "order": 1
+        "order": 2
       }
     },
     {
@@ -316,7 +327,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "reference",
-        "order": 2
+        "order": 3
       }
     },
     {
@@ -327,7 +338,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 3
+        "order": 4
       }
     },
     {
@@ -338,7 +349,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 4
+        "order": 5
       }
     },
     {
@@ -349,7 +360,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 5
+        "order": 6
       }
     },
     {
@@ -360,7 +371,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 6
+        "order": 7
       }
     },
     {
@@ -371,7 +382,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 7
+        "order": 8
       }
     },
     {
@@ -382,7 +393,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 8
+        "order": 9
       }
     },
     {
@@ -393,7 +404,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 9
+        "order": 10
       }
     },
     {
@@ -404,7 +415,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 10
+        "order": 11
       }
     },
     {
@@ -415,7 +426,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 11
+        "order": 12
       }
     },
     {
@@ -426,7 +437,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 12
+        "order": 13
       }
     },
     {
@@ -437,7 +448,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 13
+        "order": 14
       }
     },
     {
@@ -448,18 +459,18 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 14
+        "order": 15
       }
     },
     {
       "name": "Level One",
       "uri": "c64://sound/examples/game_songs",
-      "description": "SIDWave 1.4 songs: a title tune, an in-game loop and a game-over jingle that share one player",
+      "description": "Songs: a title tune, an in-game loop and a game-over jingle that share one player",
       "mimeType": "application/yaml",
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 15
+        "order": 16
       }
     },
     {
@@ -470,18 +481,18 @@
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 16
+        "order": 17
       }
     },
     {
       "name": "Für Elise",
       "uri": "c64://sound/examples/fuer_elise",
-      "description": "Legacy three-voice arrangement of Beethoven’s Bagatelle",
+      "description": "Three-voice arrangement of Beethoven’s Bagatelle",
       "mimeType": "application/yaml",
       "_meta": {
         "domain": "audio",
         "priority": "supplemental",
-        "order": 17
+        "order": 18
       }
     },
     {
@@ -492,7 +503,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "reference",
-        "order": 18
+        "order": 19
       }
     },
     {
@@ -503,7 +514,7 @@
       "_meta": {
         "domain": "audio",
         "priority": "reference",
-        "order": 19
+        "order": 20
       }
     },
     {

@@ -6,7 +6,7 @@ import { compileSidwaveBytes, convert, parseSidwave } from "sidwave";
 export const MELODY = ["C4", "E4", "G4", "C5", "B4", "G4", "D4", "F4"];
 export const BASS = ["C2", "G2", "A2", "E2", "F2", "C2", "G2", "B2"];
 
-export const SCORE = `sidwave: 1.3
+export const SCORE = `sidwave: 1.7
 title: Fixture Tune
 tempo: 150
 mode: PAL

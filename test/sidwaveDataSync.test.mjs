@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { composeSpec, findDrift, listSyncedFiles, syncData } from "../scripts/sync-sidwave-data.mjs";
+import { composeQuick, composeSpec, findDrift, listSyncedFiles, syncData } from "../scripts/sync-sidwave-data.mjs";
 import { readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
 
 const SCHEMA_URL = "https://raw.githubusercontent.com/chrisgleissner/c64bridge/refs/heads/main/data/sound/sidwave.schema.json";
@@ -18,7 +18,7 @@ test("data/sound holds the generated SIDWAVE specification, schema and examples"
 test("the published specification keeps the c64bridge guidance, schema URL and resource links", () => {
   const spec = readKnowledgeResource("c64://sound/sidwave/spec", root).text;
   for (const guidance of [
-    "`c64_sound` with `op: generate` plays a seeded eight-bar piece",
+    "`c64_sound` with `op: generate` composes a piece with composer 2 and plays it once",
     "start a SIDWave PRG without a reset",
     "These operations accept `configure: true`",
     "It restores the changed settings when playback stops",
@@ -30,7 +30,7 @@ test("the published specification keeps the c64bridge guidance, schema URL and r
     "`wall_of_sid` has nine SIDs: it plays on an Ultimate with `configure: true`",
   ]) assert.ok(spec.includes(guidance), guidance);
 
-  assert.equal(spec.split(SCHEMA_URL).length - 1, 2, "yaml-language-server line and yaml.schemas setting");
+  assert.equal(spec.split(SCHEMA_URL).length - 1, 1, "yaml.schemas setting");
   assert.ok(!spec.includes("chrisgleissner/sidwave/"));
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "data/sound/sidwave.schema.json"), "utf8")).$id, SCHEMA_URL);
 
@@ -38,6 +38,29 @@ test("the published specification keeps the c64bridge guidance, schema URL and r
   for (const name of ["chiptune_drive", "game_songs", "wall_of_sid"]) assert.ok(links.includes(`c64://sound/examples/${name}`), name);
   for (const uri of links) assert.ok(readKnowledgeResource(uri, root)?.text, uri);
   for (const [, target] of spec.matchAll(/\]\((\.\.?\/[^)#]+)/g)) assert.ok(fs.existsSync(path.join(root, "data/sound", target)), target);
+});
+
+test("links to files that only the sidwave package or repository has become plain references", () => {
+  const spec = [
+    "See [doc/authoring.md](../../doc/authoring.md) and [doc/ultimate-sampler.md](../../doc/ultimate-sampler.md).",
+    "Profiles: [data/compose/profiles.md](../compose/profiles.md).",
+  ].join("\n");
+  const composed = composeSpec(spec, "");
+  assert.ok(composed.includes("`doc/authoring.md` of the sidwave repository"));
+  assert.ok(composed.includes("`doc/ultimate-sampler.md` of the sidwave repository"));
+  assert.ok(composed.includes("`data/compose/profiles.md` of the sidwave package"));
+  assert.ok(!composed.includes("](../"));
+});
+
+test("the quick card links to the specification resource and is served as a resource", () => {
+  assert.equal(composeQuick("Summary of [sidwave.md](sidwave.md) and [sidwave.schema.json](sidwave.schema.json)."),
+    "Summary of [sidwave specification](c64://sound/sidwave/spec) and [sidwave.schema.json](sidwave.schema.json).");
+  const card = readKnowledgeResource("c64://sound/sidwave/quick", root).text;
+  assert.ok(card.startsWith("# SIDWave 1.7 quick card"));
+  assert.ok(card.includes("(c64://sound/sidwave/spec)"));
+  assert.ok(!card.includes("](sidwave.md)"));
+  const spec = readKnowledgeResource("c64://sound/sidwave/spec", root).text;
+  assert.ok(spec.includes("[the quick card](c64://sound/sidwave/quick)"));
 });
 
 test("composing fails when a heading the additions need is missing or repeated", () => {
@@ -53,6 +76,7 @@ test("the drift check reports a change in either source, and changed, missing an
     const source = path.join(dir, "source"), target = path.join(dir, "target"), addendum = path.join(dir, "addendum.md");
     fs.mkdirSync(path.join(source, "examples"), { recursive: true });
     fs.writeFileSync(path.join(source, "sidwave.md"), "## Here\n");
+    fs.writeFileSync(path.join(source, "sidwave-quick.md"), "Summary of [sidwave.md](sidwave.md).\n");
     fs.writeFileSync(path.join(source, "sidwave.schema.json"), "{}");
     fs.writeFileSync(path.join(source, "examples", "x.yaml"), "x");
     fs.writeFileSync(addendum, "<!-- after: ## Here -->\nadded\n");
@@ -68,9 +92,11 @@ test("the drift check reports a change in either source, and changed, missing an
 
     syncData(source, target, addendum);
     fs.rmSync(path.join(target, "sidwave.schema.json"));
+    fs.rmSync(path.join(target, "sidwave-quick.md"));
     fs.rmSync(path.join(target, "examples", "x.yaml"));
     fs.writeFileSync(path.join(target, "examples", "old.yaml"), "o");
     assert.deepEqual(drift(), [
+      "sidwave-quick.md: missing",
       "sidwave.schema.json: missing",
       "examples/x.yaml: missing",
       "examples/old.yaml: no source in the package",

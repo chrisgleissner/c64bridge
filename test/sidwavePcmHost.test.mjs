@@ -32,7 +32,7 @@ function strongest(samples, low, high) {
   return bestHz;
 }
 
-const score = (samples) => ({ sidwave: "1.2", tempo: 120, voices: [], timeline: [{ bars: 1, layers: {} }], samples });
+const score = (samples) => ({ sidwave: "1.7", tempo: 120, voices: [], timeline: [{ bars: 1, layers: {} }], samples });
 
 test("PCM import refuses a file outside the allowed host roots", () => {
   assert.throws(() => renderSample({ file: "/etc/hosts" }, RATE, hostSidwaveReadOptions), /outside.*allowed|allowed roots/i);

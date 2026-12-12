@@ -106,7 +106,7 @@ const cents = (hz, note) => 1200 * Math.log2(hz / midiToHz(noteNameToMidi(note))
 
 test("SIDWAVE audio: rendered notes have the written pitches, retriggers and rests", async (t) => {
   const notes = ["C4", "E4", "G4", "G4", "-", "A3", "C5", "D4"];
-  const source = `sidwave: 1.0
+  const source = `sidwave: 1.7
 title: Audio probe
 tempo: 120
 mode: PAL

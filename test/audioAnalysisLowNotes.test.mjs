@@ -29,7 +29,7 @@ test("analysis of an in-range note still reports one A4 segment (SOUND-2)", asyn
 
 test("deviation is measured against every pitch the score sounds: motifs, layer transposes, arpeggios (SOUND-3)", async () => {
   const expected = {
-    sidwave: "1.0",
+    sidwave: "1.7",
     voices: [{ id: 1, patterns: { A: { groove: ["C4"] }, B: { motif: "E4 G4" }, C: { type: "arpeggio", notes: ["C3", "E3"], frame_rate: 2 } } }],
     timeline: [{ bars: 1, layers: { v1: "B^" } }],
   };
@@ -37,7 +37,7 @@ test("deviation is measured against every pitch the score sounds: motifs, layer 
   const g5 = await analyzePcmForTest(sine(783.99, 0.6), SR, expected);
   assert.ok(Math.abs(g5.analysis.voices[0].detected_notes[0].deviation_cents) < 5, JSON.stringify(g5.analysis.voices[0].detected_notes));
   const arp = {
-    sidwave: "1.0",
+    sidwave: "1.7",
     voices: [{ id: 1, patterns: { C: { type: "arpeggio", notes: ["C3", "E3"], frame_rate: 2 } } }],
     timeline: [{ bars: 1, layers: { v1: "C" } }],
   };

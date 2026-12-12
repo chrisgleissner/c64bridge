@@ -17,7 +17,7 @@ test("the extracted library of a score compiles where it is imported", async () 
   assert.deepEqual(bell.usedByVoices, [1]);
   assert.match(fs.readFileSync(data.outputPath, "utf8"), /CC0-1\.0/);
   assert.match(data.use, /from: bells\.sidwave\.yaml/);
-  const user = write("user.sidwave.yaml", `sidwave: 1.4\ntempo: 120\nimports:\n  - { as: x, from: ${path.basename(data.outputPath)} }\nvoices:\n  - { id: 1, instrument: x.${bell.name}, patterns: { a: { notes: [C4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: a } }\n`);
+  const user = write("user.sidwave.yaml", `sidwave: 1.7\ntempo: 120\nimports:\n  - { as: x, from: ${path.basename(data.outputPath)} }\nvoices:\n  - { id: 1, instrument: x.${bell.name}, patterns: { a: { notes: [C4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: a } }\n`);
   assert.equal((await ok({ op: "validate", inputPath: user })).valid, true);
 });
 

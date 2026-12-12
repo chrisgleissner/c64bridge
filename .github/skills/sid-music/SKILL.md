@@ -31,14 +31,14 @@ Edit the saved score with `op: "transform"` or `op: "retarget"` and play it agai
 
 1. For a quick demo, execute `c64_sound` with `op: "play_preset"`; use `chiptune_drive` by default and keep `fuer_elise` available when explicitly requested. <!-- A:SWV-010 -->
 2. If a legacy preset identifier reaches this workflow, normalize it to `fuer_elise` before playback. The tool does this itself. <!-- A:SWV-011 -->
-3. For custom music, read `c64://sound/sidwave/spec` and compose in the latest SIDWAVE version. <!-- A:SWV-012 -->
+3. For custom music, read `c64://sound/sidwave/quick` and compose in the latest SIDWAVE version; read `c64://sound/sidwave/spec` only for details the quick card lacks. <!-- A:SWV-012 -->
    Pick a style from `c64://sound/examples` and read its score.
    Use `acid_line` for a resonant bass, `arp_ballad` for a lyrical PWM lead, `drum_and_bass` for a wavetable break kit at speed 2, `digi_groove` for samples, `metal_sync` for sync and ring, `chamber_waltz` for 3/4, and `title_fanfare` for brass. <!-- A:SWV-013 -->
    Use `stereo_echo` and `ultisid_orchestra` for multiple SIDs. <!-- A:SWV-014 -->
    `wall_of_sid` has nine SIDs: it needs an Ultimate, `configure: true` and a fitted socket SID, and does not play on VICE. <!-- A:SWV-015 -->
    Use the `drums` pattern with `lib:kick`, `lib:snare` and `lib:hat` for breaks. Share that voice with `lib:filter_bass` in grooves. Use `lib:chip_arp_major` or `lib:chip_arp_minor` for harmony on one voice. <!-- A:SWV-016 -->
 4. Give a PWM lead delayed vibrato and use `portamento` with `legato` for connected phrases. Leave room for hard restart on fresh attacks.
-   Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and "Sync and ring source" in `c64://sound/sidwave/spec`: a pitched ring note needs a harmonic source pitch and a free source channel.
+   Before writing a ring-modulated or synced instrument, read "Pitched Ring Modulation" in `c64://sound/sid/best-practices` and `source_note` in the chapter "Instruments" of `c64://sound/sidwave/spec`: a pitched ring note needs a harmonic source pitch and a free source channel.
    Check the resolved arrangement and table state, and inspect a full render's spectrum and harmony.
    Keep filter ownership and all three voices in mind.
    `lib:bell_ring` and `lib:sync_lead` remain useful for deliberately inharmonic sound design; choose their source notes intentionally. Use octave jumps for variation and a delayed copy when a spare voice is available.
@@ -101,7 +101,7 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args
 ## Walkthrough: game developer (music, effects, cycle budget, assembler include)
 
 1. Execute `c64_sound` with `op: "compose"` (`style`, `seed`, `cycleBudget`, `outputPath`), or write a score with `songs`. <!-- A:SWV-060 -->
-2. For sound effects, edit the score file: set `sidwave: "1.4"` (a composed score says `"1.2"`) and add top-level `effects`. Read the effects chapter of `c64://sound/sidwave/spec`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-061 -->
+2. For sound effects, edit the score file: set `sidwave: "1.7"` and add top-level `effects`. Read the chapter "Effects" of `c64://sound/sidwave/spec`; the index of an effect is its position. Voice 2 (the arpeggio in composed scores) is usually the one to give up: <!-- A:SWV-295 -->
 
 ```yaml
 effects:
@@ -161,7 +161,7 @@ held:    .byte 0
 
 ## Validation
 
-For a 2-4 minute piece, read the chapter "Arrangement, dynamics and long form (1.2)" of `c64://sound/sidwave/spec`: write patterns once, build the form with `sections`, a `timeline` and `loop_to` or `end`, shape dynamics with `level` and `volume`, and fix every `lint` entry and check the `arrangement` lines in the compile result before playing. <!-- A:SWV-080 -->
+For a 2-4 minute piece, read the section "Form and dynamics" of `c64://sound/sidwave/quick` (the chapters "Form" and "Dynamics" of `c64://sound/sidwave/spec` hold the details): write patterns once, build the form with `sections`, a `timeline` and `loop_to` or `end`, shape dynamics with `level` and `volume`, and fix every `lint` entry and check the `arrangement` lines in the compile result before playing. <!-- A:SWV-296 -->
 
 SIDWave digis play through `$D418`. For high-quality sampled audio on an Ultimate use the Ultimate Audio sampler instead: data format, rate choice and a ring buffer for long audio are in `c64://ultimate/streaming`; verify playback with `c64_sound` `op: "capture_samples"`. For 8-SID songs mixed with PCM see `c64://ultimate/multisid` (mixer items `Vol Sampler L` and `Vol Sampler R`). <!-- A:SWV-081 A:MSID-028 -->
 

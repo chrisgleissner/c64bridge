@@ -1,7 +1,7 @@
 # Clockwork waltz | 150.37 BPM, 3/4 | D minor, trio Bb major, return changed | 1 SID
 # Techniques: Contrasting waltz, trio and coda movements; 3/4 becomes 6/8 at the same eighth pulse; dyad wavetables, slurred soprano, cello counterline, hemiola cadences, phrase ornaments, and a short ritardando into a released cadence.
 # Learn: One rising three-note idea changes harmony and role as the melody, cello answer and trio countermelody; the return adds the cello to the opening dance. The A3-to-trio boundary is the sudden new major-mode movement; the coda recalls the opening rhythm over a descending bass.
-sidwave: 1.3
+sidwave: 1.7
 title: "Clockwork Waltz"
 tempo: 150.37
 meter: "3/4"

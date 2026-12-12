@@ -13,7 +13,7 @@
 # unscored mirror channel and all 24 channels are used. LEVEL-NOOP: library drums and the crash have sustain 0.
 # Chip volumes are about 4-5 dB lower than before (library loudness balance, round 3 review).
 # CLASH: only where an echo tail (sustain 2-3 of 15) crosses a chord change by up to a dotted quarter.
-sidwave: 1.3
+sidwave: 1.7
 title: "An Atlas of Wind"
 tempo: 93.98
 mode: "PAL"

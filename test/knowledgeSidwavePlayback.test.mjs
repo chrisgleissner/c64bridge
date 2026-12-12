@@ -123,7 +123,7 @@ const fixtureRuns = () => ({
 const playbackDoc = `
 Eight snapshots: the interval contained the frame rate (PAL 50.12 per second, 100.25 for the score) in 7 scenarios. <!-- A:SWV-130 -->
 | Prompt 1, harbour | 36.9 s loop, 3 voices, 1 loss | Passed | <!-- A:SWV-135 -->
-| Prompt 3 | Player \`$8000\`-\`$9845\`, variables \`$9846\`-\`$99D1\`; worst play call of 4491 cycles, upper bound 6829 | Passed | <!-- A:SWV-136 -->
+| Prompt 3 | Player \`$8000\`-\`$9845\`, variables \`$9846\`-\`$99D1\`; worst play call of 4491 cycles, upper bound 6829 | Passed | <!-- A:SWV-290 -->
 | Pulse Guard | Title screen text \`PRESS FIRE TO START\`; status lines \`SCORE\` and \`WAVE\` | Passed | <!-- A:SWV-137 -->
 `;
 function playbackFailures(runs = fixtureRuns(), doc = playbackDoc) {

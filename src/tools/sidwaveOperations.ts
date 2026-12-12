@@ -9,7 +9,7 @@ import { basename } from "node:path";
 import YAML from "yaml";
 import {
   compileSidwaveBytes, compileSidwave, completeScore, convert, describeSidwave,
-  generateSidwave, renderSidwaveGameInclude, sidwaveRelocationTable, hvscDatabases, hvscPathOf, identifySidPlayer, lintSidwave, parseSidFile, parseSidIdConfig,
+  renderSidwaveGameInclude, sidwaveRelocationTable, hvscDatabases, hvscPathOf, identifySidPlayer, lintSidwave, parseSidFile, parseSidIdConfig,
   parseSonglengths, parseStil, PROFILES, queryStil, sidInfo, validationFailure,
   DEFAULT_MUSIC_SEED, MUSIC_STYLES, type MusicStyle, type SidwaveAssembler, type SidwaveGameOptions, type SidwaveSymbolFormat,
 } from "sidwave";
@@ -28,6 +28,7 @@ import { ToolError, ToolExecutionError, ToolValidationError } from "./errors.js"
 import type { ToolEffect } from "./access.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { playDefinition } from "./sidwavePlay.js";
+import { composeScore } from "../sidwaveComposer.js";
 import { auditionSfxDefinition } from "./sidwaveSfx.js";
 import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
@@ -432,17 +433,15 @@ const definitions: Definition[] = [
       if (args.profile !== undefined && !profiles.includes(args.profile)) {
         throw new ToolValidationError("Unknown composer profile", { path: "$.profile", details: { allowed: profiles } });
       }
-      const result = generateSidwave({
-        composer: 2, style, seed, system, preset: "classic", profile: args.profile, cycleBudget: args.cycleBudget,
-        root: args.root as string,
+      const result = composeScore({
+        style, seed, system, profile: args.profile, cycleBudget: args.cycleBudget, root: args.root as string,
       });
-      if (!("sections" in result)) throw new ToolExecutionError("The composer returned no arrangement");
       const artifact = await writeScore(args, { stem: `${args.profile ?? style}-${seed}` }, "composed", documentText(result.score), ctx);
       return {
         ...artifact, style, seed, system, systemSource: source, profile: result.profile.name, key: result.key,
         tempo: result.tempo, bars: result.bars, speed: result.speed,
         sections: result.sections.map(({ name, role, startBar, bars, key, cadence }) => ({ name, role, startBar, bars, key, cadence })),
-        cycles: result.cycles, repairs: result.repairs, warnings: "warnings" in result ? result.warnings : [],
+        cycles: result.cycles, repairs: result.repairs, warnings: result.warnings,
       };
     },
   },

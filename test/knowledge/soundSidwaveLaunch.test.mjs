@@ -19,7 +19,7 @@ const ADDRESSING = "SID Addressing", SOCKETS = "SID Sockets Configuration", MIXE
 const logger = { info() {}, warn() {}, debug() {}, error() {} };
 const ok = { success: true };
 const score = (sids, extra = {}) => ({
-  sidwave: 1.2, mode: "PAL", tempo: 120, title: "Launch test", sids,
+  sidwave: 1.7, mode: "PAL", tempo: 120, title: "Launch test", sids,
   voices: [{ id: 1, patterns: { A: { groove: ["C4"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }], ...extra,
 });
 

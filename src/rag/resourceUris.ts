@@ -49,6 +49,7 @@ export const RESOURCE_URIS = {
       bestPractices: "c64://sound/sid/best-practices",
     },
     sidwave: {
+      quick: "c64://sound/sidwave/quick",
       spec: "c64://sound/sidwave/spec",
     },
   },
@@ -121,6 +122,7 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.basic.pitfalls,
   RESOURCE_URIS.assembly.spec6510,
   RESOURCE_URIS.sound.sid.spec,
+  RESOURCE_URIS.sound.sidwave.quick,
   RESOURCE_URIS.sound.sidwave.spec,
   RESOURCE_URIS.sound.examples,
   ...SIDWAVE_SCORE_RESOURCES.map(({ name }) => `${SIDWAVE_EXAMPLES_URI}/${name}`),

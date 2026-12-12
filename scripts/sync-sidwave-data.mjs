@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * The SIDWAVE specification, JSON schema and example scores live in the sidwave package (node_modules/sidwave/data/sound). The public
- * paths data/sound/sidwave.md, data/sound/sidwave.schema.json and data/sound/examples/*.yaml (resources, RAG index,
+ * The SIDWAVE specification, quick card, JSON schema and example scores live in the sidwave package (node_modules/sidwave/data/sound). The public
+ * paths data/sound/sidwave.md, data/sound/sidwave-quick.md, data/sound/sidwave.schema.json and data/sound/examples/*.yaml (resources, RAG index,
  * schema URL in editors) are generated from those files. The schema and examples are copies. The specification is
- * composed from the package file and the c64bridge additions in scripts/sidwave-spec-mcp.md.
+ * composed from the package file and the c64bridge additions in scripts/sidwave-spec-mcp.md. The quick card is the
+ * package file with its link to the specification replaced by the resource URI.
  *
  *   node scripts/sync-sidwave-data.mjs          write the generated files
  *   node scripts/sync-sidwave-data.mjs --check  list differences and exit 1 when there are any
@@ -21,10 +22,16 @@ const ADDENDUM = path.join(root, "scripts/sidwave-spec-mcp.md");
 const PACKAGE_SCHEMA_URL = "https://raw.githubusercontent.com/chrisgleissner/sidwave/main/sidwave/data/sound/sidwave.schema.json";
 const SCHEMA_URL = "https://raw.githubusercontent.com/chrisgleissner/c64bridge/refs/heads/main/data/sound/sidwave.schema.json";
 const EXAMPLES_HEADING = "## Playable examples";
+/** Documents that the specification links as ../../doc/<name> and that exist in the sidwave repository only. */
+const SIDWAVE_REPOSITORY_DOCS = ["ultimate-sampler.md", "authoring.md"];
+/** Files in the sidwave package (not in c64bridge) that the specification links as [<path>](<relative link>). */
+const SIDWAVE_PACKAGE_FILES = [{ path: "data/compose/profiles.md", link: "../compose/profiles.md" }];
+const SPEC_URI = "c64://sound/sidwave/spec";
+const QUICK_URI = "c64://sound/sidwave/quick";
 
 /** Relative paths (posix) of the generated files. */
 export function listSyncedFiles(source = SOURCE) {
-  const files = ["sidwave.md", "sidwave.schema.json"];
+  const files = ["sidwave.md", "sidwave-quick.md", "sidwave.schema.json"];
   const examples = path.join(source, "examples");
   if (fs.existsSync(examples)) {
     for (const name of fs.readdirSync(examples).sort()) if (name.endsWith(".yaml")) files.push(`examples/${name}`);
@@ -42,11 +49,22 @@ function parseAddendum(addendum) {
 
 /**
  * The c64bridge specification: each addendum block is inserted below its heading, the schema URL is replaced by the
- * c64bridge URL, and example names in the examples section become c64://sound/examples links. Throws when a heading
- * does not occur exactly once, so that a renamed section cannot silently drop guidance.
+ * c64bridge URL, links to documents that only the sidwave repository has become a plain reference, and example names
+ * in the examples section become c64://sound/examples links. Throws when a heading does not occur exactly once, so
+ * that a renamed section cannot silently drop guidance.
  */
 export function composeSpec(spec, addendum, examples = []) {
-  const lines = spec.replaceAll(PACKAGE_SCHEMA_URL, SCHEMA_URL).split("\n");
+  let linked = spec.replaceAll(PACKAGE_SCHEMA_URL, SCHEMA_URL);
+  for (const name of SIDWAVE_REPOSITORY_DOCS) linked = linked.replaceAll(`[doc/${name}](../../doc/${name})`, `\`doc/${name}\` of the sidwave repository`);
+  for (const { path: file, link } of SIDWAVE_PACKAGE_FILES) linked = linked.replaceAll(`[${file}](${link})`, `\`${file}\` of the sidwave package`);
+  linked = linked.replaceAll("[sidwave-quick.md](sidwave-quick.md)", `[the quick card](${QUICK_URI})`);
+  const lines = linked.split("\n");
+  // The example names are linked before the additions are inserted, so that the additions stay as written.
+  const start = lines.indexOf(EXAMPLES_HEADING);
+  for (let i = start + 1; start >= 0 && i < lines.length && !lines[i].startsWith("## "); i += 1) {
+    lines[i] = lines[i].replace(/(?<!\[)`([a-z0-9_]+)`(?!\]\()/g, (match, name) =>
+      examples.includes(name) ? `[\`${name}\`](c64://sound/examples/${name})` : match);
+  }
   for (const { heading, text } of parseAddendum(addendum)) {
     const matches = lines.flatMap((line, index) => (line === heading ? [index] : []));
     if (matches.length !== 1) {
@@ -54,17 +72,18 @@ export function composeSpec(spec, addendum, examples = []) {
     }
     lines.splice(matches[0] + 1, 0, "", ...text.split("\n"));
   }
-  const start = lines.indexOf(EXAMPLES_HEADING);
-  for (let i = start + 1; start >= 0 && i < lines.length && !lines[i].startsWith("## "); i += 1) {
-    lines[i] = lines[i].replace(/\(`([a-z0-9_]+)`\)/g, (match, name) =>
-      examples.includes(name) ? `([\`${name}\`](c64://sound/examples/${name}))` : match);
-  }
   return lines.join("\n");
+}
+
+/** The quick card links to the full specification; in c64bridge the specification is a resource. */
+export function composeQuick(quick) {
+  return quick.replaceAll("[sidwave.md](sidwave.md)", `[sidwave specification](${SPEC_URI})`);
 }
 
 /** The content a generated file must have. */
 function generated(rel, source, addendum) {
   const content = fs.readFileSync(path.join(source, rel));
+  if (rel === "sidwave-quick.md") return Buffer.from(composeQuick(content.toString("utf8")));
   if (rel !== "sidwave.md") return content;
   const examples = listSyncedFiles(source).filter((file) => file.startsWith("examples/")).map((file) => path.basename(file, ".yaml"));
   return Buffer.from(composeSpec(content.toString("utf8"), fs.readFileSync(addendum, "utf8"), examples));

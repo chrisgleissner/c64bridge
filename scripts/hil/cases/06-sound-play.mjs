@@ -128,7 +128,7 @@ export default {
   },
   "c64_sound.generate": {
     async run(c) {
-      const r = await c.must("c64_sound", { op: "generate", seed: 5, style: "chiptune", steps: 8 }, { timeoutMs: 120000 });
+      const r = await c.must("c64_sound", { op: "generate", seed: 5, style: "chiptune" }, { timeoutMs: 120000 });
       assert.ok(J(r.val).length > 20);
       await assertSound(c, "generate");
     },

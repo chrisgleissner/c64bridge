@@ -73,7 +73,8 @@ data/printer/printer-spec.md	knowledge	resource	audited
 data/sound/sid-file-structure.md	knowledge	resource	audited	
 data/sound/sid-programming-best-practices.md	knowledge	resource	audited	
 data/sound/sid-spec.md	knowledge	resource	audited	
-data/sound/sidwave.md	knowledge	resource	audited	package text is canonical in sidwave 0.10.0 (defects reported upstream); c64bridge additions audited with SWV IDs
+data/sound/sidwave-quick.md	knowledge	resource	audited	package text is canonical in sidwave 0.13.0; one changed link; no c64bridge additions
+data/sound/sidwave.md	knowledge	resource	audited	package text is canonical in sidwave 0.13.0 (defects reported upstream); c64bridge additions audited with SWV IDs
 data/ultimate/bench/README.md	measurement	resource	audited	
 data/ultimate/bench/results/summary.md	measurement	packaged	audited	
 data/ultimate/converters.md	knowledge	packaged	audited	

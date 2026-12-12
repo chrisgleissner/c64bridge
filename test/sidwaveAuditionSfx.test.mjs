@@ -93,7 +93,7 @@ test("each preset builds into one PRG with a wrapper that calls the sfx entry, a
 });
 
 test("a score of the other video standard gets a warning", async () => {
-  const score = `sidwave: 1.4
+  const score = `sidwave: 1.7
 title: NTSC
 tempo: 120
 mode: NTSC
@@ -111,7 +111,7 @@ effects:
 });
 
 test("a score with several effects triggers the chosen effect on the chosen voice and says its music plays too", async () => {
-  const score = `sidwave: 1.4
+  const score = `sidwave: 1.7
 title: Two effects
 tempo: 120
 voices:
@@ -158,7 +158,7 @@ test("bad requests are refused before anything is started", async () => {
     [{ sfxPreset: "shot", sidwave: "x" }, /not both/],
     [{ sfxPreset: "shot", effect: 1 }, /effect is 0 to 0/],
     [{ sfxPreset: "shot", voice: 4 }, /voice is 1 to 3/],
-    [{ sidwave: "sidwave: 1.3\ntitle: t\ntempo: 120\nvoices:\n  - { id: 1, waveform: triangle, patterns: { q: { notes: [C4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: q } }\n" }, /no effects/],
+    [{ sidwave: "sidwave: 1.7\ntitle: t\ntempo: 120\nvoices:\n  - { id: 1, waveform: triangle, patterns: { q: { notes: [C4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: q } }\n" }, /no effects/],
   ]) {
     const { result, text, ctx } = await audition(args);
     assert.equal(result.isError, true, JSON.stringify(args));

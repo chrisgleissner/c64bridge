@@ -1,7 +1,8 @@
-song:
-  title: "Für Elise"
-  tempo: 76
-  mode: "PAL"
+# Beethoven, Bagatelle in A minor (Für Elise), opening: three triangle voices.
+sidwave: 1.7
+title: "Für Elise"
+tempo: 76
+mode: PAL
 voices:
   - id: 1
     name: "Lead"
