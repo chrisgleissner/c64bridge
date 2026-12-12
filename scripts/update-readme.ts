@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { describeToolModules, type ToolModuleDescriptor } from "../src/tools/registry/index.js";
 import type { JsonSchema, ToolDescriptor } from "../src/tools/types.js";
 import { listKnowledgeResources } from "../src/rag/knowledgeIndex.js";
+import { listSkillResources } from "../src/mcp/skills.js";
 import { createPromptRegistry } from "../src/prompts/registry.js";
 
 const START_MARKER = "<!-- AUTO-GENERATED:MCP-DOCS-START -->";
@@ -403,7 +404,7 @@ export function renderResourcesSection(): string[] {
     });
 
   const rows = resources.map((resource) => [
-    `\`${resource.uri}\``,
+    resourceLink(resource.uri, resource.relativePath),
     escapeCell(resource.metadata.summary || resource.description),
   ]);
   rows.unshift([
@@ -419,6 +420,27 @@ export function renderResourcesSection(): string[] {
   ];
 }
 
+/** Repository paths for resources that are generated from a folder instead of one file. */
+const RESOURCE_FOLDERS: Record<string, string> = { "c64://sound/examples": "data/sound/examples/" };
+
+function resourceLink(uri: string, relativePath: string | undefined): string {
+  const target = relativePath ?? RESOURCE_FOLDERS[uri];
+  return target ? `[\`${uri}\`](${target})` : `\`${uri}\``;
+}
+
+export function renderSkillsSection(): string[] {
+  const links = listSkillResources()
+    .map((skill) => skill.uri.slice("c64://skills/".length))
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => `[${name}](.github/skills/${name}/SKILL.md)`);
+  return [
+    "### Skills",
+    "",
+    `Served as \`c64://skills/<name>\` and through the MCP Skills extension: ${links.join(" · ")}.`,
+    "",
+  ];
+}
+
 export function renderPromptsSection(): string[] {
   const promptRegistry = createPromptRegistry();
   const prompts = promptRegistry
@@ -427,7 +449,7 @@ export function renderPromptsSection(): string[] {
     .sort((a, b) => a.descriptor.name.localeCompare(b.descriptor.name));
 
   const rows = prompts.map((entry) => [
-    `\`${entry.descriptor.name}\``,
+    `[\`${entry.descriptor.name}\`](${entry.skillPath})`,
     escapeCell(entry.descriptor.description),
   ]);
 
@@ -456,7 +478,7 @@ export function renderSummarySection(): string[] {
 }
 
 export function buildDocumentation(): string {
-  const sections = [renderSummarySection(), ["See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.", ""], renderToolsSection(), renderResourcesSection(), renderPromptsSection()];
+  const sections = [renderSummarySection(), ["See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.", ""], renderToolsSection(), renderResourcesSection(), renderSkillsSection(), renderPromptsSection()];
   return sections.flat().join("\n").trim();
 }
 

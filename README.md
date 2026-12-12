@@ -804,84 +804,88 @@ VICE resources, snapshots.
 | --- | --- |
 | `c64://platform/status` | Active backend, configured backends, access mode and which tools and operations each backend supports. |
 | `c64://guide/index` | Explains how to approach each knowledge bundle and when to consult it. |
-| `c64://guide/bootstrap` | Step-by-step rules for safe automation, verification, and rollback on the C64. |
-| `c64://guide/fast-paths` | Condensed routing guide for one-call demos, backend switching, and when to prefer orchestration over manual tool composition. |
-| `c64://gamedev/index` | Target decision, reading plan by game type, resource table with sizes, and the c64bridge dev loop for games. |
-| `c64://gamedev/architecture` | Frame-synchronous loop, state machine, frame and cycle budgets, memory-map templates for stock and REU-streaming games. |
-| `c64://gamedev/techniques` | Compact 6502 recipes for the techniques most C64 games need, each with reference projects to study. |
-| `c64://gamedev/toolchain` | Assembler and compiler choice, Makefile build, Exomizer packing, VICE and hardware test loop, .cfg and REU image for modern releases. |
-| `c64://gamedev/references` | Modern Ultimate projects and classic C64 games mapped to techniques, with licence cautions for reuse. |
-| `c64://gamedev/tools` | One default tool or library per job with facts (licence, tests, last release), the case for each alternative, and licence cautions. |
-| `c64://gamedev/crash-record` | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
-| `c64://gamedev/test-hook` | Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
-| `c64://gamedev/exemplar` | Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>. |
-| `c64://gamedev/genres` | Two tracks per genre (modern Ultimate default, stock C64), 1 MHz timing that turbo keeps, budget terms with formulas, and a router to the genre sections. |
-| `c64://gamedev/genres-action` | Per-genre design of real-time sprite and scroll games with sourced reference games and PAL cycle budgets. |
-| `c64://gamedev/genres-world` | Per-genre design of data-heavy, turn-based, 3D and multiplayer games with sourced reference games and PAL cycle budgets. |
-| `c64://ultimate/hardware` | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
-| `c64://ultimate/uci` | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
-| `c64://ultimate/reu` | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |
-| `c64://ultimate/upic` | Cycle-exact border-colour technique for 384x256 16-colour graphics, framebuffer, palette use and limits. |
-| `c64://ultimate/multisid` | Verified control recipe per owner configuration (8 SIDs, or 10 with a chip in each socket), address map, range split and mirroring, mixer and pan, UCI LOAD_CONFIG setup and restore, ENV3 detection, sound differences. |
-| `c64://ultimate/networking` | Network paths at a glance with measured latency and throughput, UCI socket limits, port 64 frame format, modem emulation, and recipes for peer-to-peer, relay and host-fed programs. |
-| `c64://ultimate/streaming` | Ultimate Audio sampler data format and rates, ring buffer fed by LOAD_REU, picture file layout for Upic, animation file rules, per-frame scheduling of UCI commands. |
-| `c64://ultimate/bench` | Benchmark programs, result block layout, decoding formulas and a step-by-step rerun recipe using only c64bridge tools. |
-| `c64://vice/binary-monitor-spec` | Transport framing, single-client constraints, command semantics, and monitor side effects that shape all VICE-backed operations. |
-| `c64://basic/spec` | Token definitions, syntax rules, and device I/O guidance for BASIC v2. |
-| `c64://basic/pitfalls` | Quickref covering quotation handling, line length, tokenization, variable names, and other BASIC traps. |
-| `c64://assembly/6510-spec` | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
-| `c64://sound/sid/spec` | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
-| `c64://sound/sidwave/quick` | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
-| `c64://sound/sidwave/spec` | Every field, range, default and error of the SIDWAVE format, for details the quick card does not cover. |
-| `c64://sound/examples` | Music presets with annotated SIDWAVE scores. |
-| `c64://sound/examples/chiptune_drive` | Chip arpeggios, gliding pulse lead and drum break |
-| `c64://sound/examples/ambient_filter` | Slow pads, filtered bass and ring modulated bells |
-| `c64://sound/examples/funk_bass` | Syncopated filter bass, chord chops and sync accents |
-| `c64://sound/examples/acid_line` | Acid bass, resonance accents and slides over a four-on-the-floor kick |
-| `c64://sound/examples/arp_ballad` | Minor ballad with chord arpeggios and a connected PWM lead |
-| `c64://sound/examples/drum_and_bass` | Breakbeats and a pair of detuned Reese bass oscillators |
-| `c64://sound/examples/digi_groove` | CIA2 volume digis with syncopated synth bass and arpeggios |
-| `c64://sound/examples/metal_sync` | Hard sync, ring modulation, double kick and power chords |
-| `c64://sound/examples/stereo_echo` | Two SIDs with stereo echo, ping-pong arpeggios and unison pads |
-| `c64://sound/examples/chamber_waltz` | Three independent voices in 3/4 with no percussion |
-| `c64://sound/examples/title_fanfare` | Short filtered brass fanfare with timpani and a held cadence |
-| `c64://sound/examples/ultisid_orchestra` | Eight SIDs with divided strings, twin echo leads, arps and a drum kit |
-| `c64://sound/examples/game_songs` | Songs: a title tune, an in-game loop and a game-over jingle that share one player |
-| `c64://sound/examples/wall_of_sid` | Nine SIDs and a gradual build to a 27-voice finale |
-| `c64://sound/examples/fuer_elise` | Three-voice arrangement of Beethoven’s Bagatelle |
-| `c64://sound/sid/file-format` | Explains PSID/RSID headers, metadata blocks, and compatibility notes for imported music. |
-| `c64://sound/sid/best-practices` | Captures proven waveforms, ADSR presets, phrasing, and verification workflow for pleasant SID music. |
-| `c64://graphics/vic/spec` | Covers raster timing, sprite control, colour RAM, and bitmap modes on the VIC-II. |
-| `c64://graphics/character-set` | Character code table mapping PETSCII codes to screen codes, glyphs, and keyboard input. |
-| `c64://graphics/petscii/style-guide` | Documents colour palette, readability presets, dithering patterns, and best practices for creating artistic and readable PETSCII displays. |
-| `c64://graphics/sprite-charset/best-practices` | Documents sprite and charset workflows, memory layout, VIC-II configuration, common pitfalls, and proven techniques for hardware-accelerated graphics. |
-| `c64://memory/map` | Page-by-page breakdown of the 64 KB address space with hardware, ROM, and RAM regions. |
-| `c64://memory/zero-page-and-workspace` | Documents zero-page variables, BASIC pointers, and KERNAL workspace addresses. |
-| `c64://basic/rom-routines` | Maps BASIC ROM landmarks, reusable interpreter routines, numeric helpers, string helpers, and C64-specific BASIC continuation entries. |
-| `c64://kernal/rom-routines` | Maps KERNAL ROM vectors, jump table entries, internal routines, serial/tape/screen services, and reset handlers. |
-| `c64://io/spec` | Covers VIC-II, SID, CIA, and system control registers with address ranges and usage notes. |
-| `c64://io/cia/spec` | Details CIA 1/2 registers, timers, interrupts, and keyboard matrix layout. |
-| `c64://printer/spec` | Covers device setup, control codes, and Ultimate 64 integration for printers. |
-| `c64://printer/commodore/text` | Character sets, control codes, and formatting for Commodore MPS text output. |
-| `c64://printer/commodore/bitmap` | Details bitmap modes, graphics commands, and data layout for MPS bitmap printing. |
-| `c64://printer/epson/text` | Lists ESC/P control codes and formatting advice for Epson FX text output. |
-| `c64://printer/epson/bitmap` | Explains bit-image modes, density options, and data packing for Epson bitmap jobs. |
-| `c64://printer/prompt-guide` | Reusable prompt templates that drive complex printer jobs through the MCP server. |
+| [`c64://guide/bootstrap`](data/context/bootstrap.md) | Step-by-step rules for safe automation, verification, and rollback on the C64. |
+| [`c64://guide/fast-paths`](data/context/fast-paths.md) | Condensed routing guide for one-call demos, backend switching, and when to prefer orchestration over manual tool composition. |
+| [`c64://gamedev/index`](data/gamedev/index.md) | Target decision, reading plan by game type, resource table with sizes, and the c64bridge dev loop for games. |
+| [`c64://gamedev/architecture`](data/gamedev/architecture.md) | Frame-synchronous loop, state machine, frame and cycle budgets, memory-map templates for stock and REU-streaming games. |
+| [`c64://gamedev/techniques`](data/gamedev/techniques.md) | Compact 6502 recipes for the techniques most C64 games need, each with reference projects to study. |
+| [`c64://gamedev/toolchain`](data/gamedev/toolchain.md) | Assembler and compiler choice, Makefile build, Exomizer packing, VICE and hardware test loop, .cfg and REU image for modern releases. |
+| [`c64://gamedev/references`](data/gamedev/references.md) | Modern Ultimate projects and classic C64 games mapped to techniques, with licence cautions for reuse. |
+| [`c64://gamedev/tools`](data/gamedev/tools.md) | One default tool or library per job with facts (licence, tests, last release), the case for each alternative, and licence cautions. |
+| [`c64://gamedev/crash-record`](data/gamedev/crash-record.md) | Layout of the crash_record block, BRK, NMI and watchdog handlers, how c64_debug diagnose decodes it, and an assembler fixture. |
+| [`c64://gamedev/test-hook`](data/gamedev/test-hook.md) | Labels th_frame, th_mode, th_tape, th_halt, th_joy, th_poll; 3-byte tape runs; the portable-subset include. |
+| [`c64://gamedev/exemplar`](examples/starfall/README.md) | Starfall, a single-screen shooter: design, memory map, raster plan with measured headroom, scenarios; its files are c64://gamedev/exemplar/<path>. |
+| [`c64://gamedev/genres`](data/gamedev/genres.md) | Two tracks per genre (modern Ultimate default, stock C64), 1 MHz timing that turbo keeps, budget terms with formulas, and a router to the genre sections. |
+| [`c64://gamedev/genres-action`](data/gamedev/genres-action.md) | Per-genre design of real-time sprite and scroll games with sourced reference games and PAL cycle budgets. |
+| [`c64://gamedev/genres-world`](data/gamedev/genres-world.md) | Per-genre design of data-heavy, turn-based, 3D and multiplayer games with sourced reference games and PAL cycle budgets. |
+| [`c64://ultimate/hardware`](data/ultimate/hardware.md) | Turbo, SID layout, video and palette, REU/UCI presence, model detection and config settings, with fallbacks for stock machines. |
+| [`c64://ultimate/uci`](data/ultimate/uci.md) | UCI register protocol, command targets, file and REU loading, network, palette, safe use and detection. |
+| [`c64://ultimate/reu`](data/ultimate/reu.md) | REU registers, tested level-load and detection routines, DMA behaviour, enabling and preloading an image, streaming levels, graphics and samples. |
+| [`c64://ultimate/upic`](data/ultimate/upic.md) | Cycle-exact border-colour technique for 384x256 16-colour graphics, framebuffer, palette use and limits. |
+| [`c64://ultimate/multisid`](data/ultimate/multisid.md) | Verified control recipe per owner configuration (8 SIDs, or 10 with a chip in each socket), address map, range split and mirroring, mixer and pan, UCI LOAD_CONFIG setup and restore, ENV3 detection, sound differences. |
+| [`c64://ultimate/networking`](data/ultimate/networking.md) | Network paths at a glance with measured latency and throughput, UCI socket limits, port 64 frame format, modem emulation, and recipes for peer-to-peer, relay and host-fed programs. |
+| [`c64://ultimate/streaming`](data/ultimate/streaming.md) | Ultimate Audio sampler data format and rates, ring buffer fed by LOAD_REU, picture file layout for Upic, animation file rules, per-frame scheduling of UCI commands. |
+| [`c64://ultimate/bench`](data/ultimate/bench/README.md) | Benchmark programs, result block layout, decoding formulas and a step-by-step rerun recipe using only c64bridge tools. |
+| [`c64://vice/binary-monitor-spec`](data/vice/vice-binary-monitor-spec.md) | Transport framing, single-client constraints, command semantics, and monitor side effects that shape all VICE-backed operations. |
+| [`c64://basic/spec`](data/basic/basic-spec.md) | Token definitions, syntax rules, and device I/O guidance for BASIC v2. |
+| [`c64://basic/pitfalls`](data/basic/basic-pitfalls.md) | Quickref covering quotation handling, line length, tokenization, variable names, and other BASIC traps. |
+| [`c64://assembly/6510-spec`](data/assembly/assembly-spec.md) | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
+| [`c64://sound/sid/spec`](data/sound/sid-spec.md) | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
+| [`c64://sound/sidwave/quick`](data/sound/sidwave-quick.md) | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
+| [`c64://sound/sidwave/spec`](data/sound/sidwave.md) | Every field, range, default and error of the SIDWAVE format, for details the quick card does not cover. |
+| [`c64://sound/examples`](data/sound/examples/) | Music presets with annotated SIDWAVE scores. |
+| [`c64://sound/examples/chiptune_drive`](data/sound/examples/chiptune_drive.yaml) | Chip arpeggios, gliding pulse lead and drum break |
+| [`c64://sound/examples/ambient_filter`](data/sound/examples/ambient_filter.yaml) | Slow pads, filtered bass and ring modulated bells |
+| [`c64://sound/examples/funk_bass`](data/sound/examples/funk_bass.yaml) | Syncopated filter bass, chord chops and sync accents |
+| [`c64://sound/examples/acid_line`](data/sound/examples/acid_line.yaml) | Acid bass, resonance accents and slides over a four-on-the-floor kick |
+| [`c64://sound/examples/arp_ballad`](data/sound/examples/arp_ballad.yaml) | Minor ballad with chord arpeggios and a connected PWM lead |
+| [`c64://sound/examples/drum_and_bass`](data/sound/examples/drum_and_bass.yaml) | Breakbeats and a pair of detuned Reese bass oscillators |
+| [`c64://sound/examples/digi_groove`](data/sound/examples/digi_groove.yaml) | CIA2 volume digis with syncopated synth bass and arpeggios |
+| [`c64://sound/examples/metal_sync`](data/sound/examples/metal_sync.yaml) | Hard sync, ring modulation, double kick and power chords |
+| [`c64://sound/examples/stereo_echo`](data/sound/examples/stereo_echo.yaml) | Two SIDs with stereo echo, ping-pong arpeggios and unison pads |
+| [`c64://sound/examples/chamber_waltz`](data/sound/examples/chamber_waltz.yaml) | Three independent voices in 3/4 with no percussion |
+| [`c64://sound/examples/title_fanfare`](data/sound/examples/title_fanfare.yaml) | Short filtered brass fanfare with timpani and a held cadence |
+| [`c64://sound/examples/ultisid_orchestra`](data/sound/examples/ultisid_orchestra.yaml) | Eight SIDs with divided strings, twin echo leads, arps and a drum kit |
+| [`c64://sound/examples/game_songs`](data/sound/examples/game_songs.yaml) | Songs: a title tune, an in-game loop and a game-over jingle that share one player |
+| [`c64://sound/examples/wall_of_sid`](data/sound/examples/wall_of_sid.yaml) | Nine SIDs and a gradual build to a 27-voice finale |
+| [`c64://sound/examples/fuer_elise`](data/sound/examples/fuer_elise.yaml) | Three-voice arrangement of Beethoven’s Bagatelle |
+| [`c64://sound/sid/file-format`](data/sound/sid-file-structure.md) | Explains PSID/RSID headers, metadata blocks, and compatibility notes for imported music. |
+| [`c64://sound/sid/best-practices`](data/sound/sid-programming-best-practices.md) | Captures proven waveforms, ADSR presets, phrasing, and verification workflow for pleasant SID music. |
+| [`c64://graphics/vic/spec`](data/graphics/vic-spec.md) | Covers raster timing, sprite control, colour RAM, and bitmap modes on the VIC-II. |
+| [`c64://graphics/character-set`](data/graphics/character-set.csv) | Character code table mapping PETSCII codes to screen codes, glyphs, and keyboard input. |
+| [`c64://graphics/petscii/style-guide`](data/graphics/petscii-style-guide.md) | Documents colour palette, readability presets, dithering patterns, and best practices for creating artistic and readable PETSCII displays. |
+| [`c64://graphics/sprite-charset/best-practices`](data/graphics/sprite-charset-best-practices.md) | Documents sprite and charset workflows, memory layout, VIC-II configuration, common pitfalls, and proven techniques for hardware-accelerated graphics. |
+| [`c64://memory/map`](data/memory/memory-map.md) | Page-by-page breakdown of the 64 KB address space with hardware, ROM, and RAM regions. |
+| [`c64://memory/zero-page-and-workspace`](data/memory/low-memory-map.md) | Documents zero-page variables, BASIC pointers, and KERNAL workspace addresses. |
+| [`c64://basic/rom-routines`](data/basic/rom-routines.md) | Maps BASIC ROM landmarks, reusable interpreter routines, numeric helpers, string helpers, and C64-specific BASIC continuation entries. |
+| [`c64://kernal/rom-routines`](data/kernal/rom-routines.md) | Maps KERNAL ROM vectors, jump table entries, internal routines, serial/tape/screen services, and reset handlers. |
+| [`c64://io/spec`](data/io/io-spec.md) | Covers VIC-II, SID, CIA, and system control registers with address ranges and usage notes. |
+| [`c64://io/cia/spec`](data/io/cia-spec.md) | Details CIA 1/2 registers, timers, interrupts, and keyboard matrix layout. |
+| [`c64://printer/spec`](data/printer/printer-spec.md) | Covers device setup, control codes, and Ultimate 64 integration for printers. |
+| [`c64://printer/commodore/text`](data/printer/printer-commodore.md) | Character sets, control codes, and formatting for Commodore MPS text output. |
+| [`c64://printer/commodore/bitmap`](data/printer/printer-commodore-bitmap.md) | Details bitmap modes, graphics commands, and data layout for MPS bitmap printing. |
+| [`c64://printer/epson/text`](data/printer/printer-epson.md) | Lists ESC/P control codes and formatting advice for Epson FX text output. |
+| [`c64://printer/epson/bitmap`](data/printer/printer-epson-bitmap.md) | Explains bit-image modes, density options, and data packing for Epson bitmap jobs. |
+| [`c64://printer/prompt-guide`](data/printer/printer-prompts.md) | Reusable prompt templates that drive complex printer jobs through the MCP server. |
+
+### Skills
+
+Served as `c64://skills/<name>` and through the MCP Skills extension: [assembly-program](.github/skills/assembly-program/SKILL.md) · [basic-program](.github/skills/basic-program/SKILL.md) · [cross-platform-demo](.github/skills/cross-platform-demo/SKILL.md) · [drive-manager](.github/skills/drive-manager/SKILL.md) · [game-development](.github/skills/game-development/SKILL.md) · [graphics-demo](.github/skills/graphics-demo/SKILL.md) · [hello-world](.github/skills/hello-world/SKILL.md) · [memory-debug](.github/skills/memory-debug/SKILL.md) · [printer-job](.github/skills/printer-job/SKILL.md) · [sid-music](.github/skills/sid-music/SKILL.md) · [software-launch](.github/skills/software-launch/SKILL.md) · [stream-control](.github/skills/stream-control/SKILL.md) · [system-control](.github/skills/system-control/SKILL.md).
 
 ### Prompts
 
 | Name | Description |
 | --- | --- |
-| `assembly-program` | Route 6502/6510 routine requests to the canonical assembly skill. |
-| `basic-program` | Route bespoke Commodore BASIC v2 requests to the canonical BASIC skill. |
-| `cross-platform-demo` | Route quick visible demo requests to the cross-platform demo skill. |
-| `drive-manager` | Route disk-image and drive-state requests to the canonical drive skill. |
-| `game-development` | Route requests to write, port or extend a C64 game to the game development skill and the c64://gamedev/index reading plan. |
-| `graphics-demo` | Route graphics requests to the canonical graphics skill. |
-| `hello-world` | Route ultra-fast hello-world and smoke-test requests to the canonical greeting skill. |
-| `memory-debug` | Route reversible memory inspection or patching work to the canonical memory skill. |
-| `preset-music-demo` | Route quick recognizable tune requests to the SID music skill. |
-| `printer-job` | Route printer work to the canonical printer skill. |
-| `sid-music` | Route SID playback and composition work to the canonical SID skill. |
+| [`assembly-program`](.github/skills/assembly-program/SKILL.md) | Route 6502/6510 routine requests to the canonical assembly skill. |
+| [`basic-program`](.github/skills/basic-program/SKILL.md) | Route bespoke Commodore BASIC v2 requests to the canonical BASIC skill. |
+| [`cross-platform-demo`](.github/skills/cross-platform-demo/SKILL.md) | Route quick visible demo requests to the cross-platform demo skill. |
+| [`drive-manager`](.github/skills/drive-manager/SKILL.md) | Route disk-image and drive-state requests to the canonical drive skill. |
+| [`game-development`](.github/skills/game-development/SKILL.md) | Route requests to write, port or extend a C64 game to the game development skill and the c64://gamedev/index reading plan. |
+| [`graphics-demo`](.github/skills/graphics-demo/SKILL.md) | Route graphics requests to the canonical graphics skill. |
+| [`hello-world`](.github/skills/hello-world/SKILL.md) | Route ultra-fast hello-world and smoke-test requests to the canonical greeting skill. |
+| [`memory-debug`](.github/skills/memory-debug/SKILL.md) | Route reversible memory inspection or patching work to the canonical memory skill. |
+| [`preset-music-demo`](.github/skills/sid-music/SKILL.md) | Route quick recognizable tune requests to the SID music skill. |
+| [`printer-job`](.github/skills/printer-job/SKILL.md) | Route printer work to the canonical printer skill. |
+| [`sid-music`](.github/skills/sid-music/SKILL.md) | Route SID playback and composition work to the canonical SID skill. |
 
 <!-- AUTO-GENERATED:MCP-DOCS-END -->

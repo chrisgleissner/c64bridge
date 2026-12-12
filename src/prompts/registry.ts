@@ -43,6 +43,8 @@ interface PromptDefinition {
 export interface PromptListEntry {
   readonly descriptor: PromptDescriptor;
   readonly arguments?: readonly PromptArgumentDefinition[];
+  /** Repository path of the skill the prompt routes to. */
+  readonly skillPath: string;
 }
 
 export interface ResolvedPrompt {
@@ -519,6 +521,7 @@ export function createPromptRegistry(): PromptRegistry {
       return definitions.map((definition) => ({
         descriptor: definition.descriptor,
         arguments: definition.arguments,
+        skillPath: definition.skillPath,
       }));
     },
     resolve(name: string, args: Record<string, unknown>): ResolvedPrompt {
