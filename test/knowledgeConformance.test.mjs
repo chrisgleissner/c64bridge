@@ -918,20 +918,28 @@ test("check: src:SIDWAVE ranges are read in the pinned sidwave package, and the 
   // (node_modules/sidwave, checked to be the pinned version) that hold the text the assertion rests on. The repository copy
   // data/sound/sidwave.md holds the C64 Bridge addendum and has other line numbers (SWV-016 cited 307-313 there).
   const ANCHORS = {
-    "SWV-016": ["lib:kick", "lib:snare", "lib:hat", "lib:bass_pluck", "lib:filter_bass", "lib:lead_pwm", "lib:chip_arp_major", "lib:chip_arp_minor"],
-    "SWV-061": ["`effects require sidwave: 1.4`"],
-    "SWV-080": ["## Arrangement, dynamics and long form (1.2)"],
-    "SWV-081": ["# SIDWave Format Specification"],
+    "data/sound/sidwave.md": {
+      "SWV-016": ["lib:kick", "lib:snare", "lib:hat", "lib:bass_pluck", "lib:filter_bass", "lib:lead_pwm", "lib:chip_arp_major", "lib:chip_arp_minor"],
+      "SWV-081": ["# SIDWave language specification"],
+      "SWV-295": ["`effects` maps up to 32 names"],
+      "SWV-296": ["## Form", "## Dynamics"],
+    },
+    "data/sound/sidwave-quick.md": {
+      "SWV-296": ["## Form and dynamics"],
+    },
   };
   const pkg = path.join(REPO, "node_modules/sidwave");
   assert.equal(JSON.parse(fs.readFileSync(path.join(pkg, "package.json"), "utf8")).version, pinned, "installed sidwave is the pinned version");
-  const spec = fs.readFileSync(path.join(pkg, "data/sound/sidwave.md"), "utf8").split("\n");
   const rows = parseTsv(fs.readFileSync(path.join(REPO, "doc/knowledge/assertions/swv.tsv"), "utf8")).rows;
-  const cited = rows.flatMap((r) => [...(r.evidence ?? "").matchAll(/src:SIDWAVE:data\/sound\/sidwave\.md:(\d+)(?:-(\d+))?/g)].map((m) => ({ id: r.id, a: Number(m[1]), b: Number(m[2] ?? m[1]) })));
-  assert.deepEqual(cited.map((c) => c.id).sort(), Object.keys(ANCHORS).sort(), "every Markdown citation of SIDWAVE has an anchor");
-  for (const { id, a, b } of cited) {
-    const text = spec.slice(a - 1, b).join("\n");
-    for (const anchor of ANCHORS[id]) assert.ok(text.includes(anchor), `${id}: lines ${a}-${b} of the sidwave ${pinned} specification do not contain ${anchor}`);
+  for (const [file, anchors] of Object.entries(ANCHORS)) {
+    const spec = fs.readFileSync(path.join(pkg, file), "utf8").split("\n");
+    const pattern = new RegExp(`src:SIDWAVE:${file.replaceAll(".", "\\.")}:(\\d+)(?:-(\\d+))?`, "g");
+    const cited = rows.flatMap((r) => [...(r.evidence ?? "").matchAll(pattern)].map((m) => ({ id: r.id, a: Number(m[1]), b: Number(m[2] ?? m[1]) })));
+    assert.deepEqual([...new Set(cited.map((c) => c.id))].sort(), Object.keys(anchors).sort(), `every Markdown citation of ${file} has an anchor`);
+    for (const { id, a, b } of cited) {
+      const text = spec.slice(a - 1, b).join("\n");
+      for (const anchor of anchors[id]) assert.ok(text.includes(anchor), `${id}: lines ${a}-${b} of the sidwave ${pinned} ${file} do not contain ${anchor}`);
+    }
   }
 });
 
