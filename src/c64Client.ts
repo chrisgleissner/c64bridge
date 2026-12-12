@@ -46,6 +46,7 @@ import {
   type MachineInputBatch,
   type MachineInputState,
   ViceBackend,
+  type ViceStopState,
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
 } from "./device.js";
@@ -3471,15 +3472,16 @@ export class C64Client {
   }
 
     /** `continue_execution`: lets the CPU run and ends the explicit pause and any debugger stop. */
-    async viceExitMonitor(): Promise<void> {
+    async viceExitMonitor(): Promise<{ resumed?: boolean; stopped?: boolean }> {
       const backend = await this.requireViceBackend();
       const result = await backend.continueExecution();
-      const warning = (result.details as { warning?: string } | undefined)?.warning;
-      if (warning) throw new Error(warning);
+      const details = result.details as { warning?: string; resumed?: boolean; stopped?: boolean } | undefined;
+      if (details?.warning) throw new Error(details.warning);
+      return { resumed: details?.resumed, stopped: details?.stopped };
     }
 
     /** Waits until the VICE session tracks the CPU as stopped (a checkpoint hit or step). */
-    async viceWaitForStop(timeoutMs: number, signal?: AbortSignal): Promise<{ session: boolean; stopped: boolean }> {
+    async viceWaitForStop(timeoutMs: number, signal?: AbortSignal): Promise<ViceStopState> {
       const backend = await this.requireViceBackend();
       return backend.waitForStop(timeoutMs, signal);
     }
@@ -3559,7 +3561,7 @@ export class C64Client {
         options.memspace === undefined
           ? options
           : { ...options, memspace: this.normaliseMemspace(options.memspace) };
-      return (await this.requireViceBackend()).checkpointOperation((client) => client.checkpointCreate(payload));
+      return (await this.requireViceBackend()).checkpointOperation((client) => client.checkpointCreate(payload), { temporary: payload.temporary });
     }
 
     async viceCheckpointDelete(id: number): Promise<void> {
@@ -3607,28 +3609,37 @@ export class C64Client {
       });
     }
 
-    async viceStepInstructions(count = 1, options?: { readonly stepOver?: boolean }): Promise<{ stopped: boolean; pc?: number }> {
-      let stopped = true;
-      await (await this.requireViceBackend()).debugStopOperation(async (client) => { stopped = await client.stepInstructions(count, { ...options, waitForStopMs: 2_000 }); });
-      return await this.viceStepOutcome(stopped);
+    async viceStepInstructions(count = 1, options?: { readonly stepOver?: boolean }) {
+      return this.viceStep((client) => client.stepInstructions(count, { ...options, waitForStopMs: 2_000 }));
     }
 
-    async viceStepReturn(): Promise<{ stopped: boolean; pc?: number }> {
-      let stopped = true;
-      await (await this.requireViceBackend()).debugStopOperation(async (client) => { stopped = await client.stepReturn({ waitForStopMs: 2_000 }); });
-      return await this.viceStepOutcome(stopped);
+    async viceStepReturn() {
+      return this.viceStep((client) => client.stepReturn({ waitForStopMs: 2_000 }));
     }
 
-    /** After a step: when the CPU did not stop in time, the session has stopped it; report the PC it was stopped at. */
-    private async viceStepOutcome(stopped: boolean): Promise<{ stopped: boolean; pc?: number }> {
-      if (stopped) return { stopped };
+    private async viceStep(execute: (client: ViceClient) => Promise<boolean>): Promise<{
+      stopped: boolean;
+      pc?: number;
+      checkpointIds?: readonly number[];
+      jammed?: boolean;
+    }> {
+      const backend = await this.requireViceBackend();
+      const state = await backend.debugStopOperation(async (client) => {
+        const stopped = await execute(client);
+        if (!stopped) return { stopped };
+        const { checkpointIds, jammed } = await backend.waitForStop(0);
+        return { stopped, checkpointIds, jammed };
+      });
+      if (state.stopped) return state;
+
+      // The wait timed out and the session stopped the CPU. Report where it is now.
       try {
         const [metadata, values] = await Promise.all([this.viceRegistersAvailable(0), this.viceRegistersGet(0)]);
         const pcId = metadata.find((m) => m.name.toUpperCase() === "PC")?.id;
         const pc = pcId === undefined ? undefined : values.find((v) => v.id === pcId)?.value;
-        return pc === undefined ? { stopped } : { stopped, pc };
+        return pc === undefined ? state : { ...state, pc };
       } catch {
-        return { stopped };
+        return state;
       }
     }
 

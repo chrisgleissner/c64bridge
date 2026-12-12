@@ -9,7 +9,6 @@ import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { metaModule } from "../../src/tools/meta/index.js";
 import { MIN_INTERVAL_MS, MAX_INTERVAL_MS, MAX_ITERATIONS_LIMIT, MAX_RUNNING_TASKS } from "../../src/tools/meta/background.js";
 import { toLegacyStatus, fromLegacyStatus } from "../../src/tasks/engine.js";
-import { STALE_CLAIM_MS } from "../../src/taskStateLock.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const bgSource = fs.readFileSync(path.join(root, "src", "tools", "meta", "background.ts"), "utf8");
@@ -52,7 +51,6 @@ knowledgeTest(["TOOL-784", "TOOL-785", "TOOL-786", "TOOL-787", "TOOL-808"], "int
   assert.equal(srcNumber("MAX_FINISHED_TASKS"), 200);
   assert.equal(srcNumber("MAX_LOG_BYTES"), 256 * 1024);
   assert.equal(srcNumber("MAX_STORED_RESULT_CHARS"), 1024);
-  assert.equal(STALE_CLAIM_MS, 30_000);
 });
 
 knowledgeTest(["TOOL-810"], "the engine states map to the registry status strings of the specification", () => {

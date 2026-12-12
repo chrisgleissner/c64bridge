@@ -37,6 +37,11 @@ function codeFor(byte: number): string {
   return name !== undefined ? `{${name}}` : hexCode(byte);
 }
 
+function roundTrips(text: string, bytes: Uint8Array): boolean {
+  const again = tokenizeLineContent(text);
+  return again !== undefined && again.length === bytes.length && again.every((byte, index) => byte === bytes[index]);
+}
+
 /**
  * Lists one tokenised line so that tokenising the text again (basicToPrg) gives the same bytes.
  * The tokeniser folds a-z to $41-$5A, turns "?" into PRINT outside strings, REM and DATA, reads
@@ -48,17 +53,16 @@ function codeFor(byte: number): string {
  *  - only $20-$5F are written as themselves; outside strings, REM and DATA the characters that
  *    are tokens on their own (+ - * / ^ > = < ?) are codes too;
  *  - a space at the start or end of the line is written as {$20}.
- * A line that still does not tokenise back to its bytes (letters that spell a keyword but are
- * stored as plain text, which only a hand-made image contains) is listed again with every
- * character outside strings, REM and DATA as a code.
+ * If the text changes the bytes when tokenised, escape literal characters in code first.
+ * If keywords still combine (for example, GO followed by TO), escape every byte.
  * Unlike the C64's LIST, a shifted character after REM is not shown as a keyword.
  */
 export function detokenizeLine(bytes: Uint8Array): string {
   const text = listLine(bytes, false);
-  const again = tokenizeLineContent(text);
-  return again !== undefined && again.length === bytes.length && again.every((byte, index) => byte === bytes[index])
-    ? text
-    : listLine(bytes, true);
+  if (roundTrips(text, bytes)) return text;
+
+  const escaped = listLine(bytes, true);
+  return roundTrips(escaped, bytes) ? escaped : Array.from(bytes, hexCode).join("");
 }
 
 function listLine(bytes: Uint8Array, escapeCode: boolean): string {

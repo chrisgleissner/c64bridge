@@ -14,6 +14,10 @@ import { fileURLToPath } from "node:url";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { VICE_DRIVE_ARGS, viceAtLeast, viceKnowledgeTest, whenViceAtLeast, withViceLock } from "../helpers/knowledgeVice.mjs";
 import { startViceProcess } from "../../src/vice/process.js";
+import { C64Client } from "../../src/c64Client.js";
+import { ViceBackend } from "../../src/device.js";
+import { getPlatformStatus, setPlatform } from "../../src/platform.js";
+import { toolRegistry } from "../../src/tools/registry/index.js";
 import { extractMonitorDefinitions, sha256 } from "../fixtures/knowledge/vice/viceMonitorSource.mjs";
 import { Monitor, SHORT_BODIES, delay, u16, u32, text, frameTypes, memGet } from "./viceMonitorClient.mjs";
 
@@ -780,6 +784,55 @@ viceKnowledgeTest(["MON-027", "MON-026"], "x64sc experiment: one client at a tim
     } finally {
       a.close();
       b.close();
+    }
+  });
+});
+
+viceKnowledgeTest([], "real VICE: a checkpoint can interrupt step over and continue preserves the next stop", {
+  display: true, tools: ["Xvfb"],
+}, async (_t, vice) => {
+  await withVice(vice, async (port) => {
+    const env = { C64_MODE: "vice", VICE_HOST: "127.0.0.1", VICE_PORT: String(port), VICE_TEST_TARGET: "" };
+    const saved = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
+    const platform = getPlatformStatus().id;
+    Object.assign(process.env, env);
+    setPlatform("vice");
+    try {
+      const client = new C64Client("http://unused.local", { forceC64uFacade: false });
+      const logger = { debug() {}, info() {}, warn() {}, error() {} };
+      const ctx = { client, rag: {}, logger, platform: getPlatformStatus(), setPlatform };
+      const debug = async (op, args = {}) => {
+        const result = await toolRegistry.invoke("c64_debug", { op, ...args }, ctx);
+        assert.equal(result.isError, undefined, JSON.stringify(result.content));
+        return result.structuredContent.data;
+      };
+      await client.info();
+      await client.explicitPause();
+      // SEI; JSR $C007; JMP $C004; LDA #$01; RTS.
+      await client.viceMemSet(0xc000, Uint8Array.of(0x78, 0x20, 0x07, 0xc0, 0x4c, 0x04, 0xc0, 0xa9, 0x01, 0x60));
+      await debug("set_registers", { writes: [{ name: "PC", value: 0xc000 }] });
+      assert.equal((await debug("step")).pc, "$C001");
+      const { checkpoint } = await debug("create_checkpoint", { address: "$C007" });
+      const interrupted = await debug("step", { mode: "over" });
+      assert.equal(interrupted.success, false);
+      assert.equal(interrupted.stoppedEarly, true);
+      assert.equal(interrupted.pc, "$C007");
+      assert.deepEqual(interrupted.checkpointIds, [checkpoint.id]);
+
+      await debug("continue_execution");
+      const stopped = await debug("wait_for_state", { expectedPC: "$C004", timeoutMs: 1_000 });
+      assert.equal(stopped.matched, true, JSON.stringify(stopped));
+      assert.equal(stopped.cpu, "stopped");
+      assert.equal(stopped.checkpointIds, undefined);
+      await debug("delete_checkpoint", { id: checkpoint.id });
+      await debug("continue_execution");
+    } finally {
+      await ViceBackend.endAllSessions();
+      setPlatform(platform);
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   });
 });

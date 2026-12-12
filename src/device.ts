@@ -53,14 +53,25 @@ interface ViceSession {
   debugStop: boolean;
   /** Ids of checkpoints with stop-on-hit set. */
   stopping: Set<number>;
+  checkpointMutationPending?: boolean;
   /** An operation is running on the session client. */
   busy: boolean;
   lost: string | null;
   /** Counts debugger stops, so an operation can tell that one happened while it ran. */
   stopEvents: number;
+  readonly stopCheckpointIds: Set<number>;
+  jammed: boolean;
+  resumedDuringExit?: boolean;
   /** Key bytes fed while the CPU was stopped and so still queued in VICE; cleared when the CPU leaves the stopped state. */
   queuedKeyBytes: number;
   readonly waiters: Set<() => void>;
+}
+
+export interface ViceStopState {
+  readonly session: boolean;
+  readonly stopped: boolean;
+  readonly checkpointIds?: readonly number[];
+  readonly jammed?: boolean;
 }
 
 export interface ViceSessionInfo {
@@ -793,6 +804,7 @@ export class ViceBackend implements C64Facade {
   private session: ViceSession | null = null;
   /** Set when a session was lost; the next operation reports it once. */
   private lostNotice: string | null = null;
+  private recoverStopping = false;
   private pauseClearedListener?: () => void;
   private static readonly instances = new Set<ViceBackend>();
 
@@ -1048,7 +1060,10 @@ export class ViceBackend implements C64Facade {
     if (s.debugStop) held.push("a debugger stop");
     if (s.stopping.size > 0) held.push(`${s.stopping.size} stop-on-hit checkpoint${s.stopping.size === 1 ? "" : "s"}`);
     const handle = this.manageProcess ? ViceBackend.supervisors.get(this.supervisorKey()) : undefined;
-    const exited = this.manageProcess && (!handle || handle.process.exitCode !== null || handle.process.signalCode !== null);
+    const exited = this.manageProcess && (handle
+      ? handle.process.exitCode !== null || handle.process.signalCode !== null
+      : !this.externalVerified);
+    this.recoverStopping = !exited && (this.recoverStopping || s.checkpointMutationPending || s.stopping.size > 0);
     this.lostNotice = `The VICE debug session was lost (${reason}).`
       + (held.length > 0 ? ` It held ${held.join(", ")}.` : "")
       + " The CPU state is unknown: it may be running or stopped, and checkpoints may still exist."
@@ -1091,20 +1106,29 @@ export class ViceBackend implements C64Facade {
   /** Tracks the CPU state from VICE's unsolicited events (checkpoint hits and stopped events). */
   private onSessionEvent(s: ViceSession, type: number, frame: Buffer): void {
     if (this.session !== s) return;
-    if (type === 0x11) {
+    if (type === 0x63) {
+      s.stopCheckpointIds.clear();
+      s.jammed = false;
+      if (s.resumedDuringExit !== undefined) s.resumedDuringExit = true;
+    } else if (type === 0x11) {
       let checkpoint: ViceCheckpoint;
       try { checkpoint = s.client.decodeCheckpoint(frame); } catch { return; }
       if (!checkpoint.hit) return;
       if (checkpoint.temporary) s.stopping.delete(checkpoint.id); // VICE deletes a temporary checkpoint when it is hit
-      if (checkpoint.stopOnHit) this.enterDebugStop(s);
+      if (checkpoint.stopOnHit) {
+        s.stopCheckpointIds.add(checkpoint.id);
+        this.enterDebugStop(s);
+      }
     } else if (type === 0x62 || type === 0x61) {
+      if (type === 0x61) s.jammed = true;
       // Between operations nothing but a checkpoint, a jam or similar stops the CPU, so a stop here is a debugger stop.
-      if (!s.busy && s.cpu === "running") this.enterDebugStop(s);
+      if (type === 0x61 || s.resumedDuringExit || (!s.busy && s.cpu === "running")) this.enterDebugStop(s);
       else this.wakeWaiters(s);
     }
   }
 
   private noteRestart(reason: string): void {
+    this.recoverStopping = false;
     this.restartNotice = `${reason} VICE was started again: the machine was reset, and RAM, loaded programs, attached disk images, checkpoints and a pause are gone. The call was not run; repeat it.`;
   }
 
@@ -1156,12 +1180,26 @@ export class ViceBackend implements C64Facade {
       busy: false,
       lost: null,
       stopEvents: 0,
+      stopCheckpointIds: new Set(),
+      jammed: false,
       queuedKeyBytes: 0,
       waiters: new Set<() => void>(),
     };
     client.setUnsolicitedHandler((type, frame) => this.onSessionEvent(s, type, frame));
     client.setCloseHandler((error) => this.markLost(s, error ? error.message : "VICE closed the monitor connection"));
     this.session = s;
+    if (this.recoverStopping) {
+      s.busy = true;
+      try {
+        await this.recountStopping(s);
+        this.recoverStopping = false;
+      } catch (error) {
+        if (this.session === s) this.markLost(s, "could not recover stopping checkpoints");
+        throw error;
+      } finally {
+        s.busy = false;
+      }
+    }
     return s;
   }
 
@@ -1182,8 +1220,17 @@ export class ViceBackend implements C64Facade {
       if (s.client.cpuRunning) await s.client.info();
       return;
     }
-    if (!s.client.cpuRunning) await s.client.exitMonitor();
+    if (!s.client.cpuRunning) await this.exitTrackingStop(s);
     if (!this.sessionNeeded(s)) this.endSession(s);
+  }
+
+  private async exitTrackingStop(s: ViceSession): Promise<void> {
+    s.resumedDuringExit = false;
+    try {
+      await s.client.exitMonitor();
+    } finally {
+      s.resumedDuringExit = undefined;
+    }
   }
 
   /** Re-reads which checkpoints stop the CPU, so the session is never closed while one exists. */
@@ -1199,6 +1246,7 @@ export class ViceBackend implements C64Facade {
     options?: { recount?: boolean; leaveStopped?: boolean },
   ): Promise<T> {
     s.busy = true;
+    s.checkpointMutationPending = options?.recount;
     try {
       const result = await fn(s.client);
       if (options?.recount) await this.recountStopping(s);
@@ -1215,6 +1263,7 @@ export class ViceBackend implements C64Facade {
       }
       throw error;
     } finally {
+      s.checkpointMutationPending = false;
       s.busy = false;
     }
   }
@@ -1233,6 +1282,7 @@ export class ViceBackend implements C64Facade {
       const session = this.liveSession();
       if (!options?.keepLostNotice) this.throwIfSessionLost();
       if (session) return await this.operate(session, fn);
+      if (this.recoverStopping && options?.noLaunch !== true) return await this.operate(await this.openSession(), fn);
       return await this.withNewClient(fn, options);
     });
   }
@@ -1255,10 +1305,13 @@ export class ViceBackend implements C64Facade {
    * re-reads which checkpoints stop the CPU. The session stays open while one exists, so the
    * connection is never closed with a stopping checkpoint set.
    */
-  async checkpointOperation<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
+  async checkpointOperation<T>(fn: (client: ViceClient) => Promise<T>, options?: { temporary?: boolean }): Promise<T> {
     return this.exclusive(async () => {
       const existing = this.liveSession();
       this.throwIfSessionLost();
+      if (options?.temporary && existing?.cpu === "stopped") {
+        throw new Error("A VICE temporary checkpoint would resume the stopped CPU. Create a regular checkpoint and delete it after the hit.");
+      }
       const s = existing ?? await this.openSession();
       return await this.operate(s, fn, { recount: true });
     });
@@ -1268,13 +1321,20 @@ export class ViceBackend implements C64Facade {
    * Waits until the tracked CPU state is stopped, for at most `timeoutMs`. With no session
    * nothing can stop the CPU by itself, so it returns at once with `session: false`.
    */
-  async waitForStop(timeoutMs: number, signal?: AbortSignal): Promise<{ session: boolean; stopped: boolean }> {
+  async waitForStop(timeoutMs: number, signal?: AbortSignal): Promise<ViceStopState> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       signal?.throwIfAborted();
       const s = this.liveSession();
       if (!s) return { session: false, stopped: false };
-      if (s.cpu === "stopped") return { session: true, stopped: true };
+      if (s.cpu === "stopped") {
+        return {
+          session: true,
+          stopped: true,
+          ...(s.stopCheckpointIds.size ? { checkpointIds: [...s.stopCheckpointIds] } : {}),
+          ...(s.jammed ? { jammed: true } : {}),
+        };
+      }
       const remaining = deadline - Date.now();
       if (remaining <= 0) return { session: true, stopped: false };
       await new Promise<void>((resolve, reject) => {
@@ -1331,7 +1391,9 @@ export class ViceBackend implements C64Facade {
     fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
   ): Promise<T> {
     return this.exclusive(async () => {
+      const existing = this.liveSession();
       this.throwIfSessionLost();
+      if (!existing && this.recoverStopping) await this.settle(await this.openSession());
       const session = this.liveSession();
       if (session && this.sessionNeeded(session)) {
         throw new Error("A VICE debug session is open (a pause, a debugger stop or stop-on-hit checkpoints). Resume and delete the checkpoints first (c64_debug continue_execution, delete_checkpoint).");
@@ -1673,16 +1735,17 @@ export class ViceBackend implements C64Facade {
    * Lets the CPU run: clears the explicit pause and any debugger stop. The session stays open
    * while a stopping checkpoint exists, and is closed otherwise.
    */
-  private async resumeCpu(): Promise<{ resumed: boolean; warning: string | null }> {
-    const s = this.liveSession();
+  private async resumeCpu(): Promise<{ resumed: boolean; warning: string | null; stopped?: boolean }> {
+    const existing = this.liveSession();
     const warning = this.takeLostNotice();
+    const s = existing ?? (!warning && this.recoverStopping ? await this.openSession() : null);
     if (!s) return { resumed: false, warning };
-    const wasStopped = s.cpu === "stopped";
+    const wasStopped = s.cpu === "stopped" || !s.client.cpuRunning;
     const hadExplicitPause = s.explicitPause;
     const stopEvents = s.stopEvents;
     s.busy = true;
     try {
-      if (!s.client.cpuRunning) await s.client.exitMonitor();
+      if (!s.client.cpuRunning) await this.exitTrackingStop(s);
       s.explicitPause = false;
       if (s.stopEvents === stopEvents) { // a checkpoint hit while exiting keeps the debugger stop
         s.cpu = "running";
@@ -1697,13 +1760,14 @@ export class ViceBackend implements C64Facade {
       s.busy = false;
     }
     if (hadExplicitPause) this.pauseClearedListener?.();
-    return { resumed: wasStopped, warning };
+    return { resumed: wasStopped, warning, stopped: s.cpu === "stopped" };
   }
 
   async resume(): Promise<RunResult> {
     return this.exclusive(async () => {
-      const { resumed, warning } = await this.resumeCpu();
-      return ViceBackend.withWarning({ success: true, details: resumed ? { resumed: true } : { resumed: false, reason: "not paused" } }, warning);
+      const { resumed, warning, stopped } = await this.resumeCpu();
+      const details = resumed ? { resumed: true, ...(stopped ? { stopped: true } : {}) } : { resumed: false, reason: "not paused" };
+      return ViceBackend.withWarning({ success: true, details }, warning);
     });
   }
 

@@ -63,7 +63,7 @@
         "boolean",
         "null"
       ],
-      "description": "Automatically remove after first hit.",
+      "description": "One-shot. Requires a running CPU.",
       "default": false
     },
     "label": {
@@ -193,8 +193,9 @@
         "integer",
         "null"
       ],
-      "description": "Number of instructions to step.",
+      "description": "Instructions.",
       "minimum": 1,
+      "maximum": 65535,
       "default": 1
     },
     "mode": {

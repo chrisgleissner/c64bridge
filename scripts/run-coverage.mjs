@@ -51,9 +51,11 @@ const supplementalTests = [
 ];
 
 // Tests that use mock.module() must run in isolation to prevent the module
-// mock from leaking into concurrently-executing test files.
+// mock from leaking into concurrently-executing test files. RAG refresh tests set
+// their asset root before loading modules and need a fresh module cache.
 const isolatedTests = [
   "test/audioRuntime.test.mjs",
+  "test/ragRefresh.test.mjs",
 ];
 
 const coverageConfig = JSON.parse(await fs.readFile(configPath, "utf8"));

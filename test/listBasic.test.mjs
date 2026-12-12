@@ -49,6 +49,15 @@ test("list_basic returns an empty listing for an empty program", async () => {
   assert.equal(res.structuredContent.data.listing, "");
 });
 
+test("list_basic preserves adjacent GO and TO tokens when rebuilding a PRG", async () => {
+  const prg = Buffer.from([
+    0x01, 0x08, 0x08, 0x08, 10, 0, 0xcb, 0xa4, 0, 0, 0,
+  ]);
+  const res = await toolRegistry.invoke("c64_memory", { op: "list_basic" }, ctxFor(loadPrg(prg)));
+  assert.equal(res.isError, undefined);
+  assert.deepEqual(basicToPrg(res.structuredContent.data.listing), prg);
+});
+
 test("list_basic reports a link loop and an out-of-range link as errors", async () => {
   const prg = basicToPrg('10 PRINT "A"\n20 PRINT "B"');
   const loop = loadPrg(prg);

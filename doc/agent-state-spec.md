@@ -40,7 +40,7 @@ Status changes are persisted at once. Repeated iteration updates are written at 
 ## 4. tasks.json
 
 The file is a JSON object `{ "tasks": [ ... ] }`. It is written through a temporary file in the same directory and a rename. <!-- A:TOOL-789 -->
-Access is serialised across server processes by a lock directory `tasks.json.lock/` with one claim file per contender. A claim of a dead process, or one not refreshed for 30 seconds, is ignored. <!-- A:TOOL-790 -->
+Access is serialised among server processes in the same PID namespace by a lock directory `tasks.json.lock/` with one claim file per contender. A suspended owner retains its claim. Dead owners are reclaimed, including recorded process identities that Linux procfs shows were replaced. A legacy foreign claim or one whose process identity cannot be verified may block access until its PID exits. <!-- A:TOOL-904 -->
 A missing file is created with an empty list. An unreadable or malformed file is moved aside as `tasks.json.corrupt-<timestamp>` and the registry starts empty. <!-- A:TOOL-791 -->
 
 Each entry has these fields:

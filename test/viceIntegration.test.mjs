@@ -133,6 +133,50 @@ exec node "${monitorScript}" "$@"
   return wrapperScript;
 }
 
+test("ViceClient rejects a batch with read-only registers before changing a writable register", async (t) => {
+  const session = await createViceSession();
+  t.after(() => session.close());
+  const metadata = await session.client.registersAvailable();
+  const a = metadata.find((entry) => entry.name === "A");
+  const port = metadata.find((entry) => entry.name === "00");
+  const readA = async () => (await session.client.registersGet()).find((entry) => entry.id === a.id).value;
+  const before = await readA();
+  for (const target of [{ name: "lin" }, { name: "CYC" }, { id: port.id }]) {
+    await assert.rejects(
+      session.client.registersSet([{ name: "A", value: before ^ 0xff }, { ...target, value: 0 }], { metadata }),
+      /read-only/,
+    );
+    assert.equal(await readA(), before);
+  }
+});
+
+test("VICE checkpoint commands reject wrapped IDs", async (t) => {
+  const session = await createViceSession();
+  t.after(() => session.close());
+  const client = session.client;
+  const watch = await client.checkpointCreate({ start: 0x4000, operations: { store: true } });
+  assert.equal(watch.operations.store, true);
+  assert.equal(watch.operations.execute, false);
+  const wrapped = watch.id + 0x100000000;
+  await assert.rejects(client.checkpointGet(wrapped), /checkpoint ID.*4294967295/i);
+  await assert.rejects(client.checkpointToggle(wrapped, false), /checkpoint ID.*4294967295/i);
+  await assert.rejects(client.checkpointSetCondition(wrapped, "A == 0"), /checkpoint ID.*4294967295/i);
+  await assert.rejects(client.checkpointDelete(wrapped), /checkpoint ID.*4294967295/i);
+  assert.equal((await client.checkpointGet(watch.id)).enabled, true);
+});
+
+test("VICE checkpoint create rejects empty operation masks", async (t) => {
+  const session = await createViceSession();
+  t.after(() => session.close());
+  await assert.rejects(
+    session.client.checkpointCreate({ start: 0x4000, operations: { execute: false } }),
+    /at least one checkpoint operation/i,
+  );
+  const watch = await session.client.checkpointCreate({ start: 0x4000, operations: { load: true } });
+  assert.equal(watch.operations.load, true);
+  assert.equal(watch.operations.execute, false);
+});
+
 test("ViceClient integrates with the VICE mock server for debugger and resource workflows", async (t) => {
   const session = await createViceSession();
   t.after(async () => {
