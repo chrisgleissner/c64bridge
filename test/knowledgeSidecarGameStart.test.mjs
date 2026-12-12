@@ -1,6 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { minimalCrt, minimalD64, uploadNames } from "../scripts/hil/knowledge/cases/sidecar-config.mjs";
+import { minimalCrt, minimalD64, uploadFolderOf, uploadNames } from "../scripts/hil/knowledge/cases/sidecar-config.mjs";
 import { changedReads, screenCodes } from "../scripts/hil/knowledge/cases/game-start.mjs";
 const skipOnBun = typeof globalThis.Bun !== "undefined" ? "the knowledge HIL runner runs on Node only" : false;
 
@@ -32,4 +32,11 @@ test("changedReads counts reads that differ from the previous one", { skip: skip
 
 test("uploadNames keeps generated temp names and ignores sidecars and other files", { skip: skipOnBun }, () => {
   assert.deepEqual(uploadNames(["temp00a3", "temp00a3.cfg", "temp0001_2", "upload.cfg", "_kc-scratch", "temp12"]), ["temp00a3", "temp0001_2"]);
+});
+
+test("uploadFolderOf names /Temp/cache/upload only when /Temp/cache lists it, so a freshly started firmware needs a first upload", { skip: skipOnBun }, () => {
+  assert.equal(uploadFolderOf(["upload", "other"]), "/Temp/cache/upload");
+  assert.equal(uploadFolderOf(["upload\r"]), "/Temp/cache/upload");
+  assert.equal(uploadFolderOf(["", "other"]), null);
+  assert.equal(uploadFolderOf([]), null);
 });
