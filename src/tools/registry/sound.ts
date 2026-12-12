@@ -284,7 +284,7 @@ export const soundModuleGroup = defineToolModule({
   domain: "audio",
   summary: "Grouped SID control, playback, composition, and analysis operations.",
   supportedPlatforms: ["c64u", "u2", "vice"],
-  resources: ["c64://sound/sid/spec", "c64://sound/sidwave/spec", "c64://sound/sid/file-format"],
+  resources: ["c64://sound/sid/spec", "c64://sound/sidwave/quick", "c64://sound/sid/file-format"],
   prompts: ["sid-music"],
   defaultTags: ["sid", "audio"],
   workflowHints: [

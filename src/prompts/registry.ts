@@ -288,7 +288,7 @@ export function createPromptRegistry(): PromptRegistry {
         name: "preset-music-demo",
         title: "Preset Music Demo Workflow",
         description: "Route quick recognizable tune requests to the SID music skill.",
-        requiredResources: [RESOURCE_URIS.sound.sid.spec, RESOURCE_URIS.sound.sidwave.spec, RESOURCE_URIS.guide.fastPaths],
+        requiredResources: [RESOURCE_URIS.sound.sid.spec, RESOURCE_URIS.sound.sidwave.quick, RESOURCE_URIS.guide.fastPaths],
         optionalResources: [RESOURCE_URIS.sound.sid.bestPractices],
         tools: ["c64_sound"],
         tags: ["sid", "music", "demo"],
@@ -391,7 +391,7 @@ export function createPromptRegistry(): PromptRegistry {
         description: "Route SID playback and composition work to the canonical SID skill.",
         requiredResources: [
           RESOURCE_URIS.sound.sid.spec,
-          RESOURCE_URIS.sound.sidwave.spec,
+          RESOURCE_URIS.sound.sidwave.quick,
           RESOURCE_URIS.sound.sid.fileFormat,
           RESOURCE_URIS.sound.sid.bestPractices,
         ],

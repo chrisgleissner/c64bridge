@@ -522,7 +522,7 @@ export const audioModule = defineToolModule({
   summary: "SID composition, playback, and audio analysis workflows.",
   resources: [
     "c64://sound/sid/spec",
-    "c64://sound/sidwave/spec",
+    "c64://sound/sidwave/quick",
     "c64://sound/sid/file-format",
   ],
   prompts: ["sid-music"],
@@ -951,7 +951,7 @@ export const audioModule = defineToolModule({
       description: MUSIC_GENERATE_DESCRIPTION,
       summary: "Plays a seeded three-voice composition as a PRG.",
       inputSchema: musicGenerateArgsSchema.jsonSchema,
-      relatedResources: ["c64://sound/sidwave/spec"],
+      relatedResources: ["c64://sound/sidwave/quick"],
       relatedPrompts: ["sid-music"],
       tags: ["sid", "music", "generator", "pal-ntsc"],
       examples: [
@@ -1010,7 +1010,7 @@ export const audioModule = defineToolModule({
       description: "Compile a SIDWAVE composition to PRG or SID and optionally play it immediately.",
       summary: "Parses SIDWAVE/CPG input, compiles to a PRG, and plays via PRG or SID attachment.",
       inputSchema: musicCompileArgsSchema.jsonSchema,
-      relatedResources: ["c64://sound/sid/spec", "c64://sound/sidwave/spec", "c64://sound/sid/file-format"],
+      relatedResources: ["c64://sound/sid/spec", "c64://sound/sidwave/quick", "c64://sound/sid/file-format"],
       relatedPrompts: ["sid-music"],
       tags: ["sid", "music", "compiler"],
       prerequisites: [],

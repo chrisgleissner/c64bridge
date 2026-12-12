@@ -189,7 +189,7 @@ SIDWave is a text format and compiler for SID music. Give your agent an idea, a 
 > In VICE: play my MIDI file harbour_lights.mid on the C64's SID and tell me what was lost in the conversion.
 
 - **Listen:** [in-game music](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp3), [MIDI before and after](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-midi-before-after.mp3) and a [video](https://github.com/chrisgleissner/c64bridge/releases/download/1.5.0/sidwave-showcase-pulse-guard.mp4) of [Pulse Guard](#pulse-guard-a-game-built-by-an-agent).
-- **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
+- **Learn:** [prompt cookbook](doc/sidwave-cookbook.md), [quick card](data/sound/sidwave-quick.md), [format](data/sound/sidwave.md), [example scores](data/sound/examples/) and [audio downloads](https://github.com/chrisgleissner/c64bridge/releases/tag/1.5.0).
 - **Sound:** A VICE started by C64 Bridge is silent unless you set, for example, `VICE_ARGS=-sounddev pulse` (Linux). <!-- A:TOOL-901 -->
 - **Limits:** SID file reconstruction is experimental. It is approximate, as are ABC and some tracker imports. More than three SIDs require PRG output.
 - **Hardware:** Playback was checked only on an Ultimate 64 Elite (3.15a build 7dfaa155a, 2026-12-12 UTC), by reading its memory and capturing its audio. Nobody listened. <!-- A:SWV-130 --> [Details](doc/sidwave-cookbook.md#verification-on-an-ultimate-64)
@@ -485,7 +485,7 @@ Every runtime environment variable documented in `mcp.json` can be set in your M
 
 <!-- AUTO-GENERATED:MCP-DOCS-START -->
 
-This MCP server exposes **19 tools**, **64 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
+This MCP server exposes **19 tools**, **65 resources** (plus one `c64://skills/<name>` resource per skill), and **11 prompts** for controlling your Commodore 64.
 
 See the [hardening behavior guide](doc/hardening-behavior.md) for host path restrictions, argument limits, task retention, cancellation and verification semantics.
 
@@ -830,7 +830,8 @@ VICE resources, snapshots.
 | `c64://basic/pitfalls` | Quickref covering quotation handling, line length, tokenization, variable names, and other BASIC traps. |
 | `c64://assembly/6510-spec` | Official opcode matrix, addressing modes, and zero-page strategy for the 6510 CPU. |
 | `c64://sound/sid/spec` | Register map, waveform behaviour, and ADSR envelopes for expressive SID playback. |
-| `c64://sound/sidwave/spec` | Defines the SIDWAVE interchange format used by the SID composer workflow. |
+| `c64://sound/sidwave/quick` | Rules, pattern syntax, instruments, form and a skeleton score in one page. |
+| `c64://sound/sidwave/spec` | Every field, range, default and error of the SIDWAVE format, for details the quick card does not cover. |
 | `c64://sound/examples` | Music presets with annotated SIDWAVE scores. |
 | `c64://sound/examples/chiptune_drive` | Chip arpeggios, gliding pulse lead and drum break |
 | `c64://sound/examples/ambient_filter` | Slow pads, filtered bass and ring modulated bells |
@@ -844,9 +845,9 @@ VICE resources, snapshots.
 | `c64://sound/examples/chamber_waltz` | Three independent voices in 3/4 with no percussion |
 | `c64://sound/examples/title_fanfare` | Short filtered brass fanfare with timpani and a held cadence |
 | `c64://sound/examples/ultisid_orchestra` | Eight SIDs with divided strings, twin echo leads, arps and a drum kit |
-| `c64://sound/examples/game_songs` | SIDWave 1.4 songs: a title tune, an in-game loop and a game-over jingle that share one player |
+| `c64://sound/examples/game_songs` | Songs: a title tune, an in-game loop and a game-over jingle that share one player |
 | `c64://sound/examples/wall_of_sid` | Nine SIDs and a gradual build to a 27-voice finale |
-| `c64://sound/examples/fuer_elise` | Legacy three-voice arrangement of Beethoven’s Bagatelle |
+| `c64://sound/examples/fuer_elise` | Three-voice arrangement of Beethoven’s Bagatelle |
 | `c64://sound/sid/file-format` | Explains PSID/RSID headers, metadata blocks, and compatibility notes for imported music. |
 | `c64://sound/sid/best-practices` | Captures proven waveforms, ADSR presets, phrasing, and verification workflow for pleasant SID music. |
 | `c64://graphics/vic/spec` | Covers raster timing, sprite control, colour RAM, and bitmap modes on the VIC-II. |
