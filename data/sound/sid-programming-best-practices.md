@@ -35,19 +35,18 @@ This document captures the successful approach for creating pleasant, musical SI
 ### 2. Triangle Wave Instead of Pulse
 
 - **Register 54276**: Use value `17` (triangle wave + GATE) instead of `65` (pulse wave + GATE) or `33` (sawtooth wave + GATE) <!-- A:SID-104 -->
-- **Benefit**: Triangle waves are much smoother and more musical than pulse waves
+- **Benefit**: Triangle waves are smoother than pulse waves
 - **Off State**: Use `16` (triangle wave, no GATE) to start the release phase. <!-- A:SID-105 -->
 
 ### 3. Proper ADSR Envelope
 
 - **Attack/Decay (54277)**: `17` = $11 = attack 1 (8 ms), decay 1 (24 ms) <!-- A:SID-106 -->
 - **Sustain/Release (54278)**: `240` = $F0 = sustain 15 (the peak level), release 0 (the shortest release, 6 ms) <!-- A:SID-107 -->
-- **Effect**: Creates natural-sounding note onset and sustain
 
 ### 4. Timing is Everything
 
 - **Note Duration**: a `FOR I=1 TO 3000:NEXT I` loop (3000 BASIC loop iterations, not CPU cycles).
-  - Measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10, PAL, at 1 MHz with the screen on and `I` the first variable of the program: one iteration takes 1.32 ms, and the loop time grows about linearly with the count; a line through the 3000 and 500 iteration points of the next item predicts about 21 jiffies for 250 iterations, 1 to 2 jiffies less than measured (loop startup). NTSC (not measured) runs about 3 percent faster with the screen on: the clock ratio 1022727/985248 is 3.8 percent, badlines cost 5.5 percent of a PAL frame and 6.3 percent of an NTSC frame, which leaves 2.9 percent. <!-- A:SID-109 -->
+  - Measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10, PAL, at 1 MHz with the screen on and `I` the first variable of the program: one iteration takes 1.32 ms, and the loop time grows about linearly with the count (the line through the 3000 and 500 iteration points of the next item predicts about 21 jiffies for 250 iterations, 1 to 2 less than measured (loop startup)). NTSC (not measured) runs about 3 percent faster with the screen on (the clock ratio 1022727/985248 is 3.8 percent, badlines cost 5.5 percent of a PAL frame and 6.3 percent of an NTSC frame, which leaves 2.9 percent). <!-- A:SID-109 -->
   - Measured on the same device: 237 to 238 jiffies for 3000 iterations, 40 to 41 for 500, 22 for 250 (T1/T2 = 5.9, T1/T3 = 10.8). <!-- A:SID-110 -->
   - Measured on the same device: `NEXT` without the variable name takes 20 % less time than `NEXT I` (190 jiffies for 3000 iterations, 1.06 ms per iteration). <!-- A:SID-111 -->
 - **Pause Duration**: a 500-iteration loop between notes for clear separation
@@ -100,7 +99,6 @@ Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
 ### 2. Pulse Wave Without Proper Setup
 
 - Pulse waves need a pulse width: at pulse width 0 and at 4095 the output is almost constant, so the voice is nearly silent. <!-- A:SID-115 -->
-- Triangle waves are much more forgiving and musical
 
 ### 3. Inadequate ADSR Settings
 
@@ -114,17 +112,8 @@ Degree | High Byte (54273) | Hz PAL (low byte 0) | Hz NTSC (low byte 0)
 
 ## Pitched Ring Modulation (bells)
 
-A pitched ring-modulated note needs a modulating (source) oscillator that is harmonic with the played note, usually one octave above. An octave source keeps the carrier's harmonics aligned. An off-key source can create a strong difference tone that overpowers the intended pitch: with a source a major seventh (11 semitones) above, a B4 carrier and an A#5 source produce an A4 sideband. <!-- A:SWV-017 -->
-The source is the preceding voice on the same chip (voice 3 for voice 1), so plan what that voice plays and judge pitch and harmony on the rendered sound and its spectrum. If no voice is free to hold a harmonic source, use a pitched instrument without ring modulation, such as a triangle bell with an octave attack. Keep inharmonic ring settings for deliberately metallic sounds. In SIDWave scores, set the source pitch with `source_note: "+12"` (c64://sound/sidwave/spec, "Sync and ring source").
-
-## Testing Methodology
-
-This solution was developed through:
-
-1. **Real Hardware Testing**: Development session on an Ultimate device (model, firmware and exact date not recorded)
-2. **Iterative Refinement**: Multiple attempts with frequency adjustments
-3. **Audio Feedback**: Human verification of pleasant vs. harsh sounds
-4. **Systematic Debugging**: Isolated individual notes before building full scale
+A pitched ring-modulated note needs a modulating (source) oscillator harmonic with the played note, usually one octave above. An octave source keeps the carrier's harmonics aligned. An off-key source can create a difference tone that overpowers the intended pitch: with a source a major seventh above, a B4 carrier and an A#5 source produce an A4 sideband. <!-- A:SWV-017 -->
+The source is the preceding voice on the same chip (voice 3 for voice 1), so plan what that voice plays and judge pitch and harmony on the rendered sound and spectrum. If no voice is free as a harmonic source, use a pitched instrument without ring modulation, such as a triangle bell with an octave attack. Keep inharmonic ring settings for deliberately metallic sounds. In SIDWave scores, set the source pitch with `source_note: "+12"` (c64://sound/sidwave/spec, "Sync and ring source").
 
 ## MCP Server Integration
 
@@ -139,7 +128,7 @@ The working scale can be checked with `c64_sound`: `{ "op": "analyze", "request"
 
 ## Musical Expression Example: "Alle meine Entchen"
 
-The following example demonstrates how to create a musically expressive children's song using varied timing and proper phrasing. This serves as a template for writing engaging melodies.
+A template for a musically expressive melody with varied timing and phrasing.
 
 ### Key Musical Programming Principles
 
@@ -168,7 +157,7 @@ REM ... continued with varied timing for musical expression
 
 ### Timing Patterns for Different Musical Effects
 
-Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.32 ms at 1 MHz (measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10, PAL, `I` the first variable of the program; about 3 percent faster on NTSC with the screen on, calculated). Treat it as a planning figure. <!-- A:SID-109 -->
+Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` takes 1.32 ms at 1 MHz (measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10, PAL, `I` the first program variable; about 3 percent faster on NTSC with the screen on, calculated). Treat it as a planning figure. <!-- A:SID-109 -->
 
 - **Emphasis/Importance**: 250-400+ iterations
 - **Normal melody notes**: 180-200 iterations  
@@ -179,17 +168,7 @@ Values are FOR-loop iteration counts. One iteration of `FOR I=1 TO n:NEXT I` tak
 
 ## Conclusion
 
-The key insight is that **musical programming requires human feedback** in addition to correct register values. The frequency table in `sid-spec.md` gives correct pitches; the scale above uses only the high frequency byte. This approach prioritizes:
-
-1. **Listenability** over technical accuracy
-2. **Smooth waveforms** (triangle) over complex ones (pulse)
-3. **Proper envelopes** for musical note shaping
-4. **Musical expression** through varied timing and phrasing
-5. **Real hardware testing** to validate results
-
-**For Children's Songs and Simple Melodies**: Use the expressive timing patterns demonstrated in "Alle meine Entchen" to create engaging, musical compositions that tell a story rather than just playing notes mechanically.
-
-This methodology can be applied to create more complex musical compositions while maintaining the warm, pleasant character achieved in this scale progression.
+Correct register values need a listening check as well. The frequency table in `sid-spec.md` gives correct pitches; the scale above uses only the high frequency byte. Prefer a smooth waveform (triangle), a proper envelope and varied timing and phrasing; for children's songs and simple melodies use the timing patterns of "Alle meine Entchen".
 
 ---
 
