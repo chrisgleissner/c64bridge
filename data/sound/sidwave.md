@@ -277,18 +277,14 @@ Set either field on a named instrument or on a groove note object. Entry values 
 
 ## Generated pieces
 
-**c64bridge.** `c64_sound` with `op: generate` plays a seeded eight-bar piece once (longer or shorter when `steps`, `pattern` or `tempoMs` set the lead length, and the style speed can be raised for short `tempoMs`) and returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-252 -->
+**c64bridge.** `c64_sound` with `op: generate` composes a piece with composer 2 and plays it once. The piece is the score that `op: compose` writes for the default profile of the style, with form, harmony and melody chosen by the seed. The call returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-286 -->
 Set `includeScore: true` to receive the generated SIDWave source and lead timeline. <!-- A:SWV-253 -->
 Like `play_preset`, it loads the song as a PRG with its own player, which replaces the program in memory. <!-- A:SWV-254 -->
-The styles are `chiptune` (130 BPM, speed 2), `ambient` (80 BPM) and `funk` (105 BPM). Use `seed` to reproduce the harmony and melody. <!-- A:SWV-255 -->
+The styles are `chiptune` (130 BPM), `ambient` (80 BPM) and `funk` (105 BPM). Their default composer profiles are `chip-aaba-minor`, `soft-aaba-minor` and `funk-vc-dorian`. Use `seed` to reproduce the harmony and melody. <!-- A:SWV-287 -->
 
-`root` sets the tonic and lead register. An explicit `pattern` repeats semitone offsets relative to that root. <!-- A:SWV-256 -->
-`steps` sets the number of lead notes and `tempoMs` sets their spacing with `preset: classic`. <!-- A:SWV-257 -->
-The `expression` preset uses varied phrasing and retains its 250, 180, 180 and 400 ms timing cycle when you customize the lead length, pattern or spacing. <!-- A:SWV-258 -->
-The accompaniment then runs to the end of the final bar.
-`waveform` overrides the lead sound, and `system` sets the score timing to PAL or NTSC. By default, timing follows the machine. <!-- A:SWV-259 -->
+`root` sets the tonic and the lead register, and `system` sets the score timing to PAL or NTSC. By default, timing follows the machine. <!-- A:SWV-288 -->
 
-`op: generate` uses composer 1. `op: compose` writes a composer 2 score without playing it. <!-- A:SWV-260 -->
+`op: generate` and `op: compose` both use composer 2. `op: compose` writes the score without playing it and also accepts `profile` and `cycleBudget`. <!-- A:SWV-289 -->
 
 The next paragraph describes the command line.
 
@@ -1993,7 +1989,7 @@ PSID and game-image bytes as the same text declared as 1.6 (test/sidwave17Sample
 voice in a 1.6 or older document is rejected with `the Ultimate Audio sampler requires sidwave: 1.7`.
 
 The design, the evidence for each hardware fact and the player details are in
-[doc/ultimate-sampler.md](../../doc/ultimate-sampler.md). A complete score is `examples/sampler/bells_and_drums.yaml`.
+`doc/ultimate-sampler.md` of the sidwave repository. A complete score is `examples/sampler/bells_and_drums.yaml`.
 
 ### Ultimate Audio sampler and CIA2 digis
 

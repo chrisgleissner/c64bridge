@@ -376,7 +376,7 @@ export default {
     };
 
     // SWV-132: a MIDI file, a ProTracker module and a score; a control without voice 3.
-    const preset = YAML.stringify(m.generateSidwave({ root: 'C3', preset: 'classic', style: 'chiptune', seed: m.DEFAULT_MUSIC_SEED, system: 'PAL' }).score);
+    const preset = YAML.stringify(m.generateSidwave({ composer: 2, root: 'C3', style: 'chiptune', seed: m.DEFAULT_MUSIC_SEED, system: 'PAL' }).score);
     const midiBytes = (await sidwave.convert(Buffer.from(preset), { inputName: 'preset.sidwave.yaml', to: 'midi', from: 'sidwave' })).output;
     const midi = await convertToScore(midiBytes, 'preset.mid', 'midi');
     const mod = await convertToScore(fs.readFileSync(MOD), 'tin_robot.mod', 'mod');
@@ -418,8 +418,8 @@ export default {
     {
       const effects = {};
       for (const name of ['jump', 'pickup']) Object.assign(effects, YAML.parse(fs.readFileSync(path.join(REPO, 'data/sound/sfx', `${name}.yaml`), 'utf8')).effects);
-      const generated = m.generateSidwave({ root: 'C3', preset: 'classic', style: 'chiptune', seed: 3, system: 'PAL' });
-      const parsed = m.parseSidwave({ ...generated.score, sidwave: '1.4', effects });
+      const generated = m.generateSidwave({ composer: 2, root: 'C3', style: 'chiptune', seed: 3, system: 'PAL' });
+      const parsed = m.parseSidwave({ ...generated.score, sidwave: '1.7', effects });
       const music = sidwave.compileSidwave(parsed, { target: 'game', origin: 0x8000, symbols: ['acme'] });
       const program = await ctx.assemble(coinProgram(music.symbols.acme));
       const symbol = (n) => { const v = program.symbols.get(n); if (v === undefined) throw new Error(`no symbol ${n}`); return v; };

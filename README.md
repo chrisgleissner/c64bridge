@@ -716,7 +716,7 @@ Play supported music files (op play, host file in inputPath). Validate SIDWave s
 | `extract_instruments` | Save the instruments of a score or SID as an importable library. | — | `sidwave`, `inputPath`, `from`, `song`, `durationSeconds`, `name`, `licence`, `author`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
 | `format` | Write a score in canonical form. | — | `sidwave`, `inputPath`, `outputPath`, `overwrite`, `includeScore` | ✅ | ✅ | ✅ |
 | `formats` | List conversion formats. | — | `from` | ✅ | ✅ | ✅ |
-| `generate` | Compose and play a seeded SIDWAVE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `pattern`, `steps`, `tempoMs`, `waveform`, `preset="classic"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
+| `generate` | Compose and play a seeded SIDWAVE PRG (replaces the program in memory). | — | `includeScore`, `configure`, `root="C4"`, `system`, `style="chiptune"`, `seed=65` | ✅ | ✅ | ✅ |
 | `inspect` | Detect and describe a music file. | — | `sidwave`, `inputPath`, `from` | ✅ | ✅ | ✅ |
 | `lint` | List a score's musical and hardware problems. | — | `sidwave`, `inputPath`, `loop` | ✅ | ✅ | ✅ |
 | `note_off` | Release a SID voice. | `voice` | — | ✅ | ✅ | ✅ |

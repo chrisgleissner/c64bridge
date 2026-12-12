@@ -260,7 +260,7 @@ export default {
     const songs = {};
     ctx.observe('songs', songs);
     for (const style of STYLES) {
-      const generated = m.generateSidwave({ root: 'C3', preset: 'classic', style, seed: m.DEFAULT_MUSIC_SEED, system: 'PAL' });
+      const generated = m.generateSidwave({ composer: 2, root: 'C3', style, seed: m.DEFAULT_MUSIC_SEED, system: 'PAL' });
       const parsed = m.parseSidwave(generated.score);
       const compiled = m.compileSidwaveToPrg(parsed, { loop: false });
       const schedule = m.expectedSchedule(parsed, {});

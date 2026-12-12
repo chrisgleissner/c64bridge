@@ -37,8 +37,8 @@ export default {
         if (c.isVice) { const r = await sidRegs(c); assert.ok(Math.abs((r[0] | (r[1] << 8)) - reg) <= 2, `440 Hz on ${system}: ${(r[0] | (r[1] << 8))} vs ${reg}`); }
       }
       await silence();
-      // generate: pattern, root, tempoMs, waveform, preset, system, includeScore, configure.
-      const g1 = (await c.must("c64_sound", { op: "generate", seed: 2, root: "D3", pattern: "0 3 7 12", tempoMs: 120, waveform: "saw", preset: "expression", system: "PAL", includeScore: true, configure: true, steps: 8 }, { timeoutMs: 180000 })).val;
+      // generate: root, style, seed, system, includeScore, configure.
+      const g1 = (await c.must("c64_sound", { op: "generate", seed: 2, root: "D3", style: "funk", system: "PAL", includeScore: true, configure: true }, { timeoutMs: 180000 })).val;
       assert.ok(J(g1).length > 100);
       await assertSound(c, "generate with options");
       await silence();
@@ -49,7 +49,7 @@ export default {
       await silence();
       // audition_sfx: sidwave score with effects, effect index, voice; and inputPath.
       const sfxScore = path.join(c.work, "sfx.yaml");
-      fs.writeFileSync(sfxScore, `sidwave: "1.4"\ntitle: sfx\ntempo: 120\nmode: PAL\nspeed: 1\nvoices:\n  - id: 1\n    name: V1\n    instrument: "lib:lead_pwm"\n    patterns:\n      p:\n        groove: "C4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~"\n        length: 0.25\n        bars: 1\neffects:\n  blip:\n    priority: 4\n    steps:\n      - { freq: 2000, wave: pulse, pulse: 0.5, adsr: [0, 0, 12, 4] }\n      - { freq: 1000 }\n      - { gate: false, wait: 2 }\ntimeline:\n  - section: A\n    bars: 1\n    layers:\n      v1: p\n`);
+      fs.writeFileSync(sfxScore, `sidwave: "1.7"\ntitle: sfx\ntempo: 120\nmode: PAL\nspeed: 1\nvoices:\n  - id: 1\n    name: V1\n    instrument: "lib:lead_pwm"\n    patterns:\n      p:\n        groove: "C4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~"\n        length: 0.25\n        bars: 1\neffects:\n  blip:\n    priority: 4\n    steps:\n      - { freq: 2000, wave: pulse, pulse: 0.5, adsr: [0, 0, 12, 4] }\n      - { freq: 1000 }\n      - { gate: false, wait: 2 }\ntimeline:\n  - section: A\n    bars: 1\n    layers:\n      v1: p\n`);
       const au = await c.call("c64_sound", { op: "audition_sfx", inputPath: sfxScore, effect: 0, voice: 2 }, { timeoutMs: 180000 });
       assert.ok(au.ok, `audition_sfx with effect and voice: ${au.text.slice(0, 300)}`);
       assert.match(J(au.data), /cycle|accepted|started/i);

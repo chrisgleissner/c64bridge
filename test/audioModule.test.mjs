@@ -16,12 +16,11 @@ function createLogger() {
 
 function buildSidwaveDoc() {
   return {
-    song: {
-      title: "Test Song",
-      tempo: 110,
-      mode: "PAL",
-      length_bars: 2,
-    },
+    sidwave: 1.7,
+    title: "Test Song",
+    tempo: 110,
+    mode: "PAL",
+    length_bars: 2,
     voices: [
       {
         id: 1,
@@ -59,10 +58,10 @@ test("music_generate reports a seeded score and plays its compiled PRG", async (
   assert.equal(result.isError, undefined);
   assert.equal(result.metadata.style, "chiptune");
   assert.equal(result.metadata.tempo, 130);
-  assert.equal(result.metadata.speed, 2);
-  assert.equal(result.metadata.bars, 8);
-  assert.match(result.metadata.key, /^C (minor|major)$/);
-  assert.equal(result.metadata.progression.length, 4);
+  assert.equal(result.metadata.speed, 1);
+  assert.equal(result.metadata.bars, 32);
+  assert.equal(result.metadata.key, "C minor");
+  assert.deepEqual(result.metadata.progression, ["i", "iv", "VII", "III"]);
   assert.ok(Number.isInteger(result.metadata.seed));
   assert.equal(played.length, 1);
   const expected = compileSidwaveToPrg(parseSidwave(result.metadata.sidwave), { loop: false });
@@ -613,18 +612,18 @@ test("record_and_analyze_audio validates schema-level errors", async () => {
   assert.ok(String(res.content[0].text).length > 0);
 });
 
-test("music_generate validates pattern input", async () => {
-  const res = await audioModule.invoke("music_generate", { root: "C4", pattern: "", steps: 1, tempoMs: 50, waveform: "pulse" }, { client: {} });
+test("music_generate rejects the arguments of the removed composer 1", async () => {
+  const res = await audioModule.invoke("music_generate", { root: "C4", pattern: "0,4,7", steps: 1, tempoMs: 50, waveform: "pulse" }, { client: {} });
   assert.equal(res.isError, true);
 });
 
 test("music_compile_and_play accepts cpg text input on dry run", async () => {
   const sidwaveText = `
-song:
-  title: Test Song
-  tempo: 110
-  mode: PAL
-  length_bars: 1
+sidwave: 1.7
+title: Test Song
+tempo: 110
+mode: PAL
+length_bars: 1
 voices:
   - id: 1
     name: Lead
@@ -697,7 +696,7 @@ test("record_and_analyze_audio analyzes through the client instead of the host m
   assert.equal(res.metadata.globalMetrics.max_rms, 0.12);
 });
 
-test("sid_note_on and music_generate reject notes above the SID frequency range as validation errors", async () => {
+test("sid_note_on rejects notes above the SID frequency range, and music_generate keeps a high root playable", async () => {
   const calls = [];
   const ctx = {
     client: {
@@ -712,28 +711,37 @@ test("sid_note_on and music_generate reject notes above the SID frequency range 
   assert.equal(noteOn.metadata?.error?.kind, "validation");
   assert.equal(noteOn.metadata?.error?.path, "$.note");
 
-  // C7 + 12 semitones = C8, above the PAL limit: rejected before any playback starts.
-  const generated = await audioModule.invoke("music_generate", { root: "C7", pattern: "0,4,7,12", steps: 4, tempoMs: 20 }, ctx);
-  assert.equal(generated.isError, true);
-  assert.equal(generated.metadata?.error?.kind, "validation");
-  assert.match(generated.content[0].text, /C8/);
   assert.equal(calls.length, 0);
+
+  // The composer uses only the pitch class of the root, so a root of C7 composes a piece inside the PAL range.
+  const played = [];
+  const generated = await audioModule.invoke("music_generate", { root: "C7", system: "PAL", includeScore: true }, {
+    client: { runPrg: async (prg) => { played.push(prg); return { success: true }; } }, logger: createLogger(),
+  });
+  assert.equal(generated.isError, undefined, JSON.stringify(generated.content));
+  assert.match(generated.metadata.key, /^C /);
+  assert.ok(generated.metadata.timeline.every(({ note }) => Number(note.replace(/\D*(-?\d+)$/, "$1")) <= 7));
+  assert.equal(played.length, 1);
 });
 
 test("music_compile_and_play shows compiler warnings and BASIC free memory", async () => {
   const notes = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "D5", "E5", "F5", "G5", "A5", "B5", "C6", "D6"];
-  // Three voices of sixteenth notes for 200 bars make a PRG that ends past $A000.
+  // The compiler stores a repeated bar once, so 300 different bars of 32 eighth notes on three voices make a PRG that ends past $A000.
+  const bars = 300;
+  const patterns = (id) => Object.fromEntries(Array.from({ length: bars }, (_, bar) => [`P${bar}`, {
+    length: 0.125, groove: Array.from({ length: 32 }, (_, i) => notes[(i * (id + 2) + bar * (id + 1) + (i >> 2) * bar) % 16]),
+  }]));
   const sidwave = {
-    sidwave: 1.0,
+    sidwave: 1.7,
     tempo: 120,
-    voices: [1, 2, 3].map((id) => ({ id, waveform: "triangle", patterns: { P: { length: 0.25, groove: notes.map((_, i) => notes[(i * (id + 2)) % 16]) } } })),
-    timeline: [{ bars: 200, layers: { v1: "P", v2: "P", v3: "P" } }],
+    voices: [1, 2, 3].map((id) => ({ id, waveform: "triangle", patterns: patterns(id) })),
+    timeline: Array.from({ length: bars }, (_, bar) => ({ bars: 1, layers: { v1: `P${bar}`, v2: `P${bar}`, v3: `P${bar}` } })),
   };
   const result = await audioModule.invoke("music_compile_and_play", { sidwave, output: "prg", dryRun: true }, { client: {}, logger: createLogger() });
   assert.equal(result.isError, undefined, JSON.stringify(result.content));
   assert.match(result.content[0].text, /Warning: The PRG ends at \$[0-9A-F]+, past BASIC's memory/);
   assert.equal(result.structuredContent?.data?.basicFreeBytes, 0);
-  assert.equal(result.structuredContent?.data?.warnings?.length, 1);
+  assert.equal(result.structuredContent?.data?.warnings?.filter((warning) => /^The PRG ends at /.test(warning)).length, 1);
 });
 
 test("record_analyze descriptions state host microphone use on non-C64U backends", async () => {
@@ -746,7 +754,7 @@ test("record_analyze descriptions state host microphone use on non-C64U backends
 
 test("music_generate returns a style resource and omits the score by default", async () => {
   const ctx = { client: { runPrg: async () => ({ success: true }) }, logger: createLogger() };
-  const result = await audioModule.invoke("music_generate", { style: "ambient", steps: 16 }, ctx);
+  const result = await audioModule.invoke("music_generate", { style: "ambient" }, ctx);
   assert.equal(result.isError, undefined);
   assert.equal(result.metadata.styleExampleUri, "c64://sound/examples/ambient_filter");
   assert.equal(result.metadata.sidwave, undefined);

@@ -63,7 +63,7 @@ function loadSong(spec, m) {
   if (spec.startsWith("preset:")) {
     const style = spec.slice(7);
     if (!m.MUSIC_STYLES[style]) usage(`unknown preset ${style}; use ${Object.keys(m.MUSIC_STYLES).join(", ")}`);
-    return m.generateSidwave({ root: "C3", preset: "classic", style, seed: m.DEFAULT_MUSIC_SEED, system: "PAL" }).score;
+    return m.generateSidwave({ composer: 2, root: "C3", style, seed: m.DEFAULT_MUSIC_SEED, system: "PAL" }).score;
   }
   return fs.readFileSync(spec, "utf8");
 }
