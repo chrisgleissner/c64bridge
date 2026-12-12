@@ -160,6 +160,23 @@ function debugStub(overrides = {}) {
   return { calls, client };
 }
 
+test("step and step return report a checkpoint interruption without claiming completion", async () => {
+  const { debugModuleGroup } = await import("../src/tools/debug.js");
+  const interrupted = { stopped: true, checkpointIds: [7] };
+  const { client } = debugStub({
+    async viceStepInstructions() { return interrupted; },
+    async viceStepReturn() { return interrupted; },
+  });
+  const ctx = { client, logger, platform: platform("vice") };
+  for (const args of [{ op: "step", count: 5 }, { op: "step_return" }]) {
+    const result = await debugModuleGroup.invoke("c64_debug", args, ctx);
+    assert.equal(result.structuredContent.data.success, false);
+    assert.equal(result.structuredContent.data.stoppedEarly, true);
+    assert.deepEqual(result.structuredContent.data.checkpointIds, [7]);
+    assert.match(result.content[0].text, /interrupted by checkpoint 7/);
+  }
+});
+
 test("HARD06 PROGMEM-7/13 step and monitor state report PC, CPU state, hit checkpoint and decoded registers; metadata is read once", async () => {
   const { debugModuleGroup } = await import("../src/tools/debug.js");
   const { calls, client } = debugStub();

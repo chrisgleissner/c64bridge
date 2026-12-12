@@ -50,6 +50,7 @@ const ISOLATED_NODE_TEST_FILES = new Set([
 ]);
 const ISOLATED_BUN_TEST_FILES = new Set([
   "test/audioRuntime.test.mjs",
+  "test/ragRefresh.test.mjs",
   "test/mcpServerIntegration.test.mjs",
   "test/mcpServerPlatformInit.test.mjs",
 ]);
