@@ -3,6 +3,7 @@ C64 Bridge - Local RAG Indexer
 GPL-2.0-only
 */
 
+import { withTaskStateLock } from "../taskStateLock.js";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -706,6 +707,7 @@ export async function indexSignature(embeddingsDir: string): Promise<string> {
 
 export async function buildAllIndexes(options: BuildIndexOptions & {
   publishIf?: () => Promise<boolean>;
+  onPublished?: () => Promise<void>;
 }): Promise<LoadedIndexes | undefined> {
   await ensureSeedDirs();
   repoMetadataCache.clear();
@@ -852,8 +854,11 @@ export async function buildAllIndexes(options: BuildIndexOptions & {
     files.push([paths[category], JSON.stringify(index)]);
   }
 
-  if (await writeIndexes(files, options.publishIf)) return indexes;
-  return undefined;
+  return withTaskStateLock(freshnessCheckpointPath(resolveEmbeddingsDir(options.embeddingsDir)), async () => {
+    if (!(await writeIndexes(files, options.publishIf))) return undefined;
+    await options.onPublished?.();
+    return indexes;
+  });
 }
 
 // --- Helpers ---

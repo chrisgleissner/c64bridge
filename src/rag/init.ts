@@ -95,18 +95,19 @@ export async function initRag(): Promise<RagRetriever> {
       const sources = await sourceSignature();
       const before = JSON.stringify([sources, await indexSignature(embeddingsDir)]);
       if (before === published) return;
-      const updated = await buildAllIndexes({ model, embeddingsDir, publishIf: async () => (
-        sources === await sourceSignature()
-      ) });
-      if (!updated) return;
-      published = JSON.stringify([sources, await indexSignature(embeddingsDir)]);
-      try {
-        // This completion checkpoint is advisory. A failed write triggers a rebuild on the next start.
-        await writeFreshnessCheckpoint(embeddingsDir, published);
-      } catch (error) {
-        console.warn("RAG freshness checkpoint error", error);
-      }
-      return updated;
+      return await buildAllIndexes({
+        model,
+        embeddingsDir,
+        publishIf: async () => sources === await sourceSignature(),
+        onPublished: async () => {
+          published = JSON.stringify([sources, await indexSignature(embeddingsDir)]);
+          try {
+            await writeFreshnessCheckpoint(embeddingsDir, published);
+          } catch (error) {
+            console.warn("RAG freshness checkpoint error", error);
+          }
+        },
+      });
     } catch (error) {
       console.warn("RAG reindex error", error);
     } finally {

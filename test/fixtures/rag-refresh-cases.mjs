@@ -221,3 +221,39 @@ test("RAG watcher serializes refreshes, catches up edits and keeps the last usab
   assert.match((await readIndexes()).join("\n"), /latest watcher body/);
   assert.equal(maxRunning, 1);
 });
+
+test("RAG publishers sharing an embeddings directory cannot overwrite a newer generation", async (t) => {
+  await reset(t);
+  await put("doc/test.md", "# Test\n\nfirst publisher body");
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const rename = fs.rename;
+  let paused = false;
+  fs.rename = async (from, to) => {
+    if (!paused && to === indexPath("other")) {
+      paused = true;
+      entered.resolve();
+      await release.promise;
+    }
+    return rename(from, to);
+  };
+  const first = initRag();
+  let second;
+  try {
+    await entered.promise;
+    await put("doc/test.md", "# Test\n\nsecond publisher body");
+    let secondFinished = false;
+    second = initRag().finally(() => { secondFinished = true; });
+    const locks = path.join(root, "data", ".rag-freshness.lock");
+    await until(async () => secondFinished || (await fs.readdir(locks).catch(() => []))
+      .filter((entry) => entry.endsWith(".json")).length === 2);
+    release.resolve();
+    await Promise.all([first, second]);
+    assert.match((await readIndexes()).join("\n"), /second publisher body/);
+    assert.match(await snippets(await initRag()), /second publisher body/);
+  } finally {
+    release.resolve();
+    await Promise.allSettled([first, second]);
+    fs.rename = rename;
+  }
+});
