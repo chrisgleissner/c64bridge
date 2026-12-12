@@ -246,7 +246,7 @@ is_pal: lda #1
 - MODERN: the Ultimate setting `System Mode` takes `PAL`, `NTSC`, `PAL-60`, `NTSC-50`, `PAL-60/L`, `NTSC-50/L` (measured U64, C64U; Elite II not): detect at run time, never from the product name. `c64://ultimate/hardware`. <!-- A:GDEV-126 -->
 
 ## 9. Compression
-- Exomizer: `sfx sys` packs a whole PRG, `mem` packs raw streams with the in-game `exodecrunch` routine (from the Exomizer 2.0 manual `exo20info.txt`; the 3.x options are not verified). Other packers: Pucrunch, ByteBoozer, Doynax LZ, TSCrunch, Subsizer; compare them by measuring decrunch time and size on your own data. RLE and tile dictionaries decode in a single pass over the output. <!-- A:TCH-030 -->
+- Exomizer: `sfx sys` packs a whole PRG, `mem` packs raw streams with the in-game `exodecrunch` routine (from the Exomizer 2.0 manual `exo20info.txt`; the 3.x options are not verified). Use Exomizer (`c64://gamedev/tools`). RLE and tile dictionaries decode in a single pass over the output. <!-- A:TCH-030 -->
 - Compress level maps, title bitmap, music, text; never per-frame data or hot-path code. Show a screen while a large file decrunches, or unpack the next level while the current one plays.
 - MODERN: REU preload or UCI loads avoid decrunch time; compress only for disk or cartridge release. Commands: `c64://gamedev/toolchain`.
 **Seen in:** Tony (Exomizer `mem` parts plus `sfx sys`), SquareDoom (disk loader and packed parts).

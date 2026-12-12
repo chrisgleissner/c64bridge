@@ -34,56 +34,70 @@ TCH-033	physical	vice	ledger:2026-12-11T07:01:41.590Z ; hil:knowledge/vice-machi
 TCH-034	physical	vice	ledger:2026-12-11T07:01:41.590Z ; hil:knowledge/vice-machine	2026-12-11 vice 3.10.0.0	VICE 3.10 x64sc: no UCI ($DF1D has no $C9), no Ultimate Audio registers, and $D030/$D031 read $FF; the REU DMA rate of the same row is ULT-125
 TCH-035	reference	any	ref:CC1541:README	2026-12-03	cc1541: cc1541 -f name -w file.prg image.d64 writes a file, -s sets the interleave, MIT licence (cc1541 README, mirror TrantorHF/cc1541 read 2026-12-03)
 TCH-036	rom	c64	rom:KERNAL-03:$FFD5 ; test:test/knowledge/gdevTechniquesCode.test.mjs	2026-12-03	KERNAL LOAD ($FFD5) jumps to $F49E in the KERNAL ROM and uses the serial bus through CIA 2 ($DD00), so it needs the KERNAL ROM and I/O banked in ($01 = $36 or $37)
-TCH-037	design	bridge	see:Dockerfile ; see:src/tools/registry/project.ts	2026-12-12	the Dockerfile builds 64tass 1.60 for the CI image; project.ts toolchain enum lists builtin and 64tass, the ca65 and oscar64 toolchains are added by a pending change
-TCH-038	design	bridge	see:src/tools/registry/graphics.ts ; see:src/tools/registry/sound.ts	2026-12-12	op names and descriptions read from the registry
+TCH-037	design	bridge	see:src/tools/registry/project.ts ; see:test/projectCa65.test.mjs	2026-12-12	project.ts toolchain enum builtin, 64tass, ca65, oscar64; ca65 adapter tested in projectCa65.test.mjs
+TCH-038	design	bridge	see:src/tools/registry/graphics.ts ; see:src/tools/registry/sound.ts	2026-12-12	convert_sprites, convert_font, convert_tiles, convert_upic, import, convert_sample exist; import description lists the formats and the limit
 TCH-039	design	bridge	see:src/tools/registry/graphics.ts	2026-12-12	import op description lists these formats and the limit
-TCH-040	design	bridge	see:src/tools/registry/sound.ts	2026-12-12	op names read from the registry; game build per skill step 8
-TCH-041	design	bridge	see:src/tools/registry/test.ts ; see:src/tools/debug.ts	2026-12-12	op names read from the registry and describeToolModules
-TCH-042	design	bridge	see:src/tools/registry/disk.ts	2026-12-12	create_image formats; no file-into-image or CRT op
-TCH-043	design	bridge	see:src/tools/registry/project.ts	2026-12-12	oscar64 toolchain added by a pending change; reasons are the Basis facts of the Oscar64 row
-TCH-044	reference	any	ref:GH-TOOLS:drmortalwombat/oscar64	2026-12-12	GPL-3.0 per API; v1.32.273 2026-08-20; autotest in CI on 4 OS; flags and exit codes from oscar64/*.cpp; issue 399 statement
-TCH-045	reference	any	ref:GH-TOOLS:cc65/cc65	2026-12-12	Zlib per API; V2.19 2020-11-20; master 2026-12-03; make test and checkstyle in CI; libsrc/c64 file list
+TCH-040	design	bridge	see:src/tools/registry/sound.ts	2026-12-12	compose, compile, audition_sfx op names from the registry; game build per skill step 8
+TCH-041	design	bridge	see:src/tools/registry/test.ts ; see:src/tools/debug.ts	2026-12-12	op names read from the registry
+TCH-042	design	bridge	see:src/tools/registry/disk.ts	2026-12-12	create_image formats d64, d71, d81, dnp; no file-into-image or CRT op
+TCH-043	design	bridge	see:src/tools/registry/project.ts ; see:test/projectOscar64.test.mjs	2026-12-12	oscar64 toolchain in the project.ts enum and tested in projectOscar64.test.mjs; run_prg symbolsFile per skill step 4
+TCH-044	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-045	reference	any	ref:GH-TOOLS:cc65/cc65	2026-12-12	Zlib per API; V2.19 2020-11-20; master 2026-12-03; make test and checkstyle in CI; libsrc/c64 file list; load_labels per vice.texi
 TCH-046	reference	any	ref:GH-TOOLS:llvm-mos/llvm-mos-sdk	2026-12-12	LICENSE text; API NOASSERTION; v23.4.0 2026-10-26; test/ has no c64 target
 TCH-047	reference	any	ref:GH-TOOLS:irmen/prog8	2026-12-12	GPL-3.0 with output exception per LICENSE; v14.0 2026-12-05; gradlew test in CI
-TCH-048	reference	any	ref:GH-TOOLS:neilsf/xc-basic3	2026-12-12	MIT; v3.2.1 2026-10-24; source/app.d options; tests/functional/test.sh
-TCH-049	reference	any	ref:GH-TOOLS:EgonOlsen71/basicv2	2026-12-12	Unlicense per API; 1.0.7.3 2026-11-24; options from README and c64-wiki page
+TCH-048	reference	any	ref:GH-TOOLS:neilsf/xc-basic3	2026-12-12	MIT; v3.2.1 2026-10-24; options in source/app.d; tests/functional/test.sh; lib/ has grx, irq, sfx
+TCH-049	reference	any	ref:GH-TOOLS:EgonOlsen71/basicv2	2026-12-12	Unlicense per API; 1.0.7.3 2026-11-24; options from README
 TCH-050	reference	any	ref:GH-TOOLS:KarolS/millfork ; ref:GH-TOOLS:Fabrizio-Caruso/CROSS-LIB ; ref:GH-TOOLS:8bit-Dude/8bit-Unity	2026-12-12	Millfork last commit 2023-02-03, no CI workflow; CROSS-LIB no LICENSE file, no tests or CI; 8bit-Unity last commit 2024-05-01, README needs wine, Java and Python 2 on Linux; KickC release 0.8.6 2022-02-18; xa 2.4.1 2024-03-05
-TCH-051	reference	any	ref:GH-TOOLS:leuat/TRSE	2026-12-12	TRSE CLAUDE.md contribution policy read 2026-12-12
-TCH-052	reference	any	ref:GH-TOOLS:c64uploader/libuci	2026-12-12	Apache-2.0 LICENSE; last commit 2026-12-04; tests/c and tests/go hardware-in-the-loop; header target list
-TCH-053	reference	any	ref:GH-TOOLS:barryw/ultimate-uci-sdk	2026-12-12	MIT per API and sources.md UCI-SDK; v0.7.1 2026-10-25; run numbers from project records read 2026-12-12
-TCH-054	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0; manual function status counts; make check compile-only; no workflow; issue 3 open 2026-12-12
-TCH-055	reference	any	ref:GH-TOOLS:anarkiwi/ulytiterm	2026-12-12	Apache-2.0; last commit 2026-11-10; Makefile targets in README
+TCH-051	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-052	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-053	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-054	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0; manual function status counts (181 rows); make check compile-only; no workflow; issue 3 open 2026-12-12
+TCH-055	reference	any	ref:GH-TOOLS:anarkiwi/ulytiterm	2026-12-12	Apache-2.0; last commit 2026-11-10; make test host unit tests
 TCH-056	reference	any	ref:GH-TOOLS:JC-000/c64-https	2026-12-12	MIT; v0.6.1; README quote
 TCH-057	reference	any	ref:GH-TOOLS:xlar54/ultimateii-dos-lib ; ref:GH-TOOLS:Stevenic/backlot-64 ; ref:GH-TOOLS:WebFritzi/GUI64	2026-12-12	GPL-3.0; README quote; v2.7 2026-05-20; no tests dir; backlot-64 MIT and docs/ULTIMATE.md quote; GUI64 License.txt CC BY-NC 4.0
-TCH-058	reference	any	ref:GH-TOOLS:barryw/ultimate-uci-sdk ; ref:GH-TOOLS:cityxen/Commodore64_Programming ; ref:GH-TOOLS:GideonZ/1541ultimate ; ref:GH-TOOLS:GideonZ/1541u-documentation	2026-12-12	KickAss binding listed in the SDK README; cityxen has register constants only; file list read 2026-12-12; uci/http_target answered HTTP 200
-TCH-059	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0 LICENSE; issue 3 shows the question is open for that library
-TCH-060	reference	any	ref:GH-TOOLS:cybersorcerer/c64u	2026-12-12	Apache-2.0; releases v1.2.0-v1.2.2; two bug-report docs read, not reproduced
+TCH-058	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-059	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-060	reference	any	ref:GH-TOOLS:cybersorcerer/c64u	2026-12-12	Apache-2.0; releases v1.2.0-v1.2.2; README firmware requirements
 TCH-061	reference	any	ref:GH-TOOLS:c64uploader/go-ultimate ; ref:GH-TOOLS:mlund/ultimate64	2026-12-12	Apache-2.0 both per API; tests/e2e present; crate 0.5.5 2025-08-10
-TCH-062	source	u2,u64,u64e2	src:1541U:doc/api/openapi-generation.md:19-23 ; src:1541U:software/application/update_u2p/update_common.h:155-161	2026-12-12	path and counts at the pinned revision; C64U not covered
+TCH-062	source	u2,u64,u64e2	src:1541U:doc/api/openapi-generation.md:19-23 ; src:1541U:software/application/update_u2p/update_common.h:155-161	2026-12-12	u2,u64,u64e2
 TCH-063	reference	any	ref:GH-TOOLS:Jondalar/UE2-C64U-Emulator	2026-12-12	GPL-3.0 per API and README; v0.8.0 2026-12-10; README quote
 TCH-064	reference	any	ref:GH-TOOLS:jeffsand/c64 ; ref:GH-TOOLS:sandlbn/ultimate64-manager	2026-12-12	jeffsand MIT, npm 0.1.5 2026-03-27; manager MIT, GUI
-TCH-065	reference	any	ref:GH-TOOLS:bboxy/bitfire	2026-12-12	BSD-3-Clause; v1.2 2024-11-05; last commit 2026-12-10; no tests dir
+TCH-065	reference	any	ref:GH-TOOLS:bboxy/bitfire	2026-12-12	BSD-3-Clause; v1.2 2024-11-05; last commit 2026-12-10; no tests dir; dali in packer/dali
 TCH-066	reference	any	ref:GH-TOOLS:tonysavon/TSCrunch	2026-12-12	Apache-2.0; 1.3.2 2026-07-19; README options
-TCH-067	reference	any	ref:GH-TOOLS:einar-saukas/ZX0 ; ref:GH-TOOLS:bboxy/bitfire	2026-12-12	BSD-3-Clause both; ZX0 last commit 2021-12-17, 0 releases; dali in bitfire packer/dali
-TCH-068	unverified	any		2026-12-12	primary source unreachable 2026-12-12
-TCH-069	reference	any	ref:GH-TOOLS:c64lib/chipset ; ref:GH-TOOLS:c64lib/common ; ref:GH-TOOLS:c64lib/text ; ref:GH-TOOLS:c64lib/copper64 ; ref:GH-TOOLS:c64lib/gradle-retro-assembler-plugin	2026-12-12	MIT per API; spec file counts chipset 3, common 9, text 17, copper64 0; no workflow
-TCH-070	reference	any	ref:GH-TOOLS:cadaver/c64gameframework ; ref:GH-TOOLS:cadaver/c64loader ; ref:GH-TOOLS:cadaver/miniplayer2	2026-12-12	no LICENSE file in any; last commits 2026-07-15, 2023-03-28, 2026-08-28; codebase64.net states no licence 2026-12-12
+TCH-067	reference	any	ref:GH-TOOLS:einar-saukas/ZX0 ; ref:GH-TOOLS:bboxy/bitfire	2026-12-12	ZX0 BSD-3-Clause, last commit 2021-12-17, no release; dali wraps salvador in bitfire packer/dali
+TCH-068	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-069	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-070	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-071	reference	any	ref:GH-TOOLS:spartaomg/SparkleCPP ; ref:GH-TOOLS:emmanuel-marty/lzsa ; ref:GH-TOOLS:luigidifraia/ByteBoozer2 ; ref:GH-TOOLS:Fabrizio-Caruso/C64_Multiplexor_C_LIB	2026-12-12	SparkleCPP BSD-3-Clause v3.4 2026-04-26; LZSA Zlib 1.4.1 2023-02-27; ByteBoozer2 MIT v1.1 2018-05-05; Multiplexor README non-commercial permission
 TCH-072	unverified	any		2026-12-12	Krill, Spindle, Pucrunch primary sources not opened
 TCH-073	reference	any	ref:GH-TOOLS:staD020/png2prg	2026-12-12	no licence file; v1.12 2025-05-10; README options and layouts
 TCH-074	reference	any	ref:GH-TOOLS:pfusik/recoil	2026-12-12	MIT; recoil-7.0.0 2026-11-09; man page
-TCH-075	reference	any	ref:GH-TOOLS:https://sourceforge.net/projects/goattracker2/	2026-12-12	GPL per readme; 2.77 2025-01-20 from the SourceForge listing; options and calls from readme sections 4.4, 5, 6
-TCH-076	reference	any	ref:GH-TOOLS:hermansr/psid64 ; ref:GH-TOOLS:cadaver/siddump ; ref:GH-TOOLS:https://www.linusakesson.net/software/sidreloc/index.php	2026-12-12	PSID64 GPL-2.0 v1.3 2023-08-03; SIDDump README licence text V1.11; sidreloc MIT 1.0 and 91% claim from its page
-TCH-077	reference	any	ref:GH-TOOLS:https://subchristsoftware.itch.io/charpad-c64-pro ; ref:GH-TOOLS:micheldebree/retropixels ; ref:GH-TOOLS:cadaver/miniplayer2	2026-12-12	CharPad vendor reply: ctm formats in the app help files; Retropixels archived 2026-05; Miniplayer 2 README states a 9 or 10 rasterline player, no licence text
+TCH-075	reference	any	ref:GH-TOOLS:https://sourceforge.net/projects/goattracker2/	2026-12-12	GPL per readme; 2.77 2025-01-20 from the SourceForge listing; options and calls from readme sections 4.4, 5
+TCH-076	reference	any	ref:GH-TOOLS:hermansr/psid64 ; ref:GH-TOOLS:cadaver/siddump ; ref:GH-TOOLS:https://www.linusakesson.net/software/sidreloc/index.php	2026-12-12	PSID64 GPL-2.0 v1.3 2023-08-03; SIDDump readme.txt 3-clause BSD text V1.11; sidreloc MIT 1.0 from its page
+TCH-077	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-078	reference	any	ref:GH-TOOLS:mapeditor/tiled	2026-12-12	Tiled v1.12.2 2026-05-27; README does not state the licence
 TCH-079	unverified	any		2026-12-12	headless export of these editors not opened
-TCH-080	reference	any	ref:GH-TOOLS:staD020/png2prg ; ref:GH-TOOLS:https://sources.debian.org/data/main/g/goattracker/2.76%2Bds-2/readme.txt ; ref:GH-TOOLS:nurpax/petmate ; ref:GH-TOOLS:Esshahn/spritemate	2026-12-12	README layout bitmap $2000-$3f3f, screen $3f40, colour $4328, $d021 $4710; readme 6.1 and 6.3 offsets (Debian 2.76 readme); Petmate and Spritemate JSON from docs and examples
-TCH-081	reference	any	ref:GH-TOOLS:barryw/sim6502 ; ref:GH-TOOLS:barryw/vice-mcp	2026-12-12	GPL-3.0; v5.0.1 2026-08-04; backends from README; CI run status not verified
-TCH-082	reference	any	ref:GH-TOOLS:wesbiggs/c64-cloud-toolchain	2026-12-12	MIT; v1.1.0 2026-11-30; README statements
-TCH-083	reference	any	ref:GH-TOOLS:rolandshacks/vs64	2026-12-12	Apache-2.0 per LICENSE text; v2.8.3 2026-11-28; npm test in CI
-TCH-084	emulator	vice	legacy:2026-12-12	2026-12-12	command run on this host 2026-12-12 (VICE 3.10, exit code 1, PNG written); options from x64sc --help
-TCH-085	emulator	vice	legacy:2026-12-12	2026-12-12	petcat run on this host 2026-12-12 with the two lines; bastext facts from README only
+TCH-080	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-081	reference	any	ref:GH-TOOLS:barryw/sim6502 ; ref:GH-TOOLS:barryw/vice-mcp	2026-12-12	GPL-3.0; v5.0.1 2026-08-04; backends, dotnet and Docker invocation from README; CI run status not verified
+TCH-082	reference	any	ref:GH-TOOLS:wesbiggs/c64-cloud-toolchain	2026-12-12	MIT; v1.1.0 2026-11-30; README lists cc65 2.19 and VICE 3.10 only
+TCH-083	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-084	emulator	vice	legacy:2026-12-12	2026-12-12	vice
+TCH-085	emulator	vice	legacy:2026-12-12	2026-12-12	vice
 TCH-086	reference	any	ref:GH-TOOLS:AsaiYusuke/6502_test_executor ; ref:GH-TOOLS:mnaberez/py65 ; ref:GH-TOOLS:64bites/64spec	2026-12-12	6502_test_executor MIT v1.0.4 2023-03-01 CPU only; py65 BSD-3-Clause CPU simulator; 64spec MIT last commit 2019
-TCH-087	reference	any	ref:GH-TOOLS:https://hafnium.prg.dtu.dk/HVSC/C64Music/DOCUMENTS/HVSC.txt	2026-12-12	HVSC.txt copyright notice section, mirror read 2026-12-12
-TCH-088	reference	any	ref:GH-TOOLS:cadaver/c64gameframework ; ref:GH-TOOLS:Fabrizio-Caruso/CROSS-LIB ; ref:GH-TOOLS:cityxen/Commodore64_Programming ; ref:GH-TOOLS:staD020/png2prg	2026-12-12	no LICENSE file in these repositories 2026-12-12
-TCH-089	reference	any	ref:GH-TOOLS:WebFritzi/GUI64 ; ref:GH-TOOLS:Fabrizio-Caruso/C64_Multiplexor_C_LIB	2026-12-12	licence texts read 2026-12-12; doom licence per references.md GDEV-140
+TCH-087	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-088	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-089	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
+TCH-090	reference	any	ref:GH-TOOLS:drmortalwombat/oscar64	2026-12-12	GPL-3.0 per API; v1.32.273 2026-08-20; autotest in CI on 4 OS; output files from Compiler.cpp and help text (-g: source level debug info and source line numbers); exit code 20 in oscar64.cpp; bitmap.h in include/gfx; issue 399 comment by the maintainer
+TCH-091	reference	any	ref:GH-TOOLS:leuat/TRSE	2026-12-12	TRSE CLAUDE.md: generative AI barred from contributions; autonomous or semi-autonomous coding agents may not read or modify the repository (read 2026-12-12)
+TCH-092	reference	any	ref:GH-TOOLS:barryw/ultimate-uci-sdk	2026-12-12	MIT per API and sources.md UCI-SDK; v0.7.1 2026-10-25; README sections cc65 and blob (From KickAssembler, ACME, 64tass, Oscar64, llvm-mos, KickC); make lib and make blob; bindings/blob/README.md; hardware run numbers from tests/hardware-verification.md; .woodpecker.yml
+TCH-093	reference	any	ref:GH-TOOLS:c64uploader/libuci	2026-12-12	Apache-2.0; 5 commits, last 2026-12-04; no release; no CI file; no recorded hardware result in README or docs; tests/c need a device
+TCH-094	reference	any	ref:GH-TOOLS:xahmol/ultimate-uci-oscar64	2026-12-12	GPL-3.0 LICENSE; issue 3 open (created 2026-10-25) with no reply at 2026-12-12
+TCH-095	reference	any	ref:GH-TOOLS:magli143/exomizer	2026-12-12	Bitbucket tags: 3.1.2 2023-11-25; exo31info.txt and changelog: pure zlib licence; latest commit 2025-05-01 (read 2026-12-12)
+TCH-096	reference	any	ref:GH-TOOLS:c64lib/chipset ; ref:GH-TOOLS:c64lib/common ; ref:GH-TOOLS:c64lib/text ; ref:GH-TOOLS:c64lib/copper64 ; ref:GH-TOOLS:c64lib/gradle-retro-assembler-plugin	2026-12-12	MIT per API; last commits chipset/common/text 2023-09-27, copper64 2024-11-15, plugin 2026-07-17; .circleci and .travis.yml files; plugin docs CTM v5-v9, SPD v4/v5
+TCH-097	reference	any	ref:GH-TOOLS:cadaver/c64gameframework ; ref:GH-TOOLS:cadaver/c64loader ; ref:GH-TOOLS:cadaver/miniplayer2	2026-12-12	README License sections hold the MIT text in each; no LICENSE file; last commits 2026-07-15, 2023-03-28, 2026-08-28; codebase64.net states no licence 2026-12-12
+TCH-098	design	bridge	see:src/tools/registry/graphics.ts	2026-12-12	render_bitmap schema: format hires or multicolor, display false writes the file only, outputPath, fileFormat koala or artstudio
+TCH-099	reference	any	ref:GH-TOOLS:micheldebree/retropixels ; ref:GH-TOOLS:cadaver/miniplayer2	2026-12-12	Retropixels archived 2026-05; Miniplayer 2 README states a 9 or 10 rasterline player
+TCH-100	reference	any	ref:GH-TOOLS:staD020/png2prg ; ref:GH-TOOLS:https://sources.debian.org/data/main/g/goattracker/2.76%2Bds-2/readme.txt ; ref:GH-TOOLS:nurpax/petmate ; ref:GH-TOOLS:Esshahn/spritemate	2026-12-12	README layout bitmap $2000-$3f3f, screen $3f40, colour $4328, $d021 $4710; readme 6.1 .sng, 6.2 .ins, 6.3 effect data, INS2SND2 128-byte conversion limit (Debian 2.76 readme; 2.77 differs by version line and typos); Petmate and Spritemate JSON from docs and examples
+TCH-101	design	bridge	see:Dockerfile	2026-12-12	Dockerfile ARG TASS_VERSION 1.60.3243 built from release sources; Oscar64 source build not run here
+TCH-102	reference	any	ref:GH-TOOLS:https://hafnium.prg.dtu.dk/HVSC/C64Music/DOCUMENTS/HVSC.txt	2026-12-12	HVSC.txt copyright notice: copyright may be owned by the authors, software companies or a third-party publisher; any other use requires additional permissions (mirror read 2026-12-12)
+TCH-103	reference	any	ref:GH-TOOLS:cityxen/Commodore64_Programming ; ref:GH-TOOLS:staD020/png2prg ; ref:GH-TOOLS:Fabrizio-Caruso/CROSS-LIB ; ref:GH-TOOLS:Fabrizio-Caruso/C64_Multiplexor_C_LIB	2026-12-12	no LICENSE file and no licence text in cityxen and png2prg (API licence null); README non-commercial texts of CROSS-LIB and the multiplexer

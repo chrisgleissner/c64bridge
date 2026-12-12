@@ -6,7 +6,7 @@
 Sources: the tools' own files and manuals (versions named per row; pinned in `doc/knowledge/sources.md`), firmware `1541ultimate@8094c1661` (GideonZ/1541ultimate master, 2026-12-03; paths below `software/`), VICE 3.10 source, and measurements on an Ultimate 64 Elite, firmware reported as 3.15a, and a C64 Ultimate, firmware 1.2.1, 2026-11-20.
 
 ## 1. Assemblers and compilers
-Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_asm` only for a single-file snippet, `ca65` only if the project already uses ca65 or cc65, `builtin` when no external assembler is installed); C through Oscar64 (`toolchain: "oscar64"`; cc65 only if the project already uses it or needs a cc65-only library, llvm-mos only if C++ with LLVM is required). Other tools and libraries: `c64://gamedev/tools`.
+Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_asm` only for a single-file snippet, `ca65` only if the project already has ca65 or cc65 code, `builtin` when no external assembler is installed); C through Oscar64 (`toolchain: "oscar64"`; cc65 only if the project already uses it or needs a cc65-only library, llvm-mos only if C++ with LLVM is required; cc65, llvm-mos and Prog8 build on the command line, then `run_prg` with `symbolsFile`). Other tools and libraries: `c64://gamedev/tools`.
 | Tool | Language | Trade-off | Source |
 |---|---|---|---|
 | KickAssembler 5.x | asm + script language | macros, segments, `.errorif`, `LoadSid()`, `BasicUpstart2`, `-showmem` memory map; runs on Java; distributed as a jar (reference manual; it does not state its version) | https://theweb.dk/KickAssembler | <!-- A:TCH-022 -->
@@ -66,10 +66,10 @@ run: build/game.prg
 | Output | How | Notes |
 |---|---|---|
 | `.prg` | assembler output | 2-byte load address first; runs on all targets |
-| `.d64` | `c1541` (VICE) or `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT; also sets sector interleave with `-s`) | one file for a single-part game; multipart needs a loader | <!-- A:TCH-010 A:TCH-035 -->
+| `.d64` | `c1541` (VICE) by default; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | one file for a single-part game; multipart needs a loader | <!-- A:TCH-010 A:TCH-035 -->
 | `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
-- Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example Krill's) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
+- Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example bitfire, `c64://gamedev/tools`) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
 
 ## 5. Asset tools
