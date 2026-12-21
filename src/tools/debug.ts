@@ -356,7 +356,7 @@ const profileFrameArgsSchema = objectSchema({
     frameClock: frameClockSchema,
     frames: optionalInteger(1, 600, 60),
     routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
-      properties: { entry: stringSchema({ minLength: 1, maxLength: 64 }), exit: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })) },
+      properties: { entry: addressSchema(), exit: optionalSchema(addressSchema()) },
       required: ["entry"],
       additionalProperties: false,
     }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
@@ -373,7 +373,7 @@ const diagnoseArgsSchema = objectSchema({
     samples: optionalInteger(2, 10, 3),
     sampleIntervalMs: optionalInteger(10, 1000, 50),
     codeRange: listed(optionalSchema(objectSchema<{ start: string; end: string }>({
-      properties: { start: stringSchema({ minLength: 1 }), end: stringSchema({ minLength: 1 }) },
+      properties: { start: addressSchema(), end: addressSchema() },
       required: ["start", "end"],
       additionalProperties: false,
     })), { type: "object", properties: { start: {}, end: {} } }),
