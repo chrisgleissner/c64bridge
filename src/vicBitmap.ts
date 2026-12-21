@@ -3,6 +3,7 @@ import { readHostFile } from "./hostPaths.js";
 import { ToolValidationError } from "./tools/errors.js";
 import { quantizeDithered, type DitherMode } from "./assets/dither.js";
 import type { ClashEntry } from "./assets/clash.js";
+import type { ResizeStrategy } from "jimp";
 
 
 export type VicBitmapMode = "hires" | "multicolor";
@@ -64,7 +65,7 @@ interface JimpBitmapLike {
     readonly data: Uint8Array | Buffer;
   };
   clone(): JimpBitmapLike;
-  resize(options: { w: number; h: number }): JimpBitmapLike;
+  resize(options: { w: number; h: number; mode?: ResizeStrategy }): JimpBitmapLike;
   composite(source: JimpBitmapLike, x: number, y: number): JimpBitmapLike;
 }
 
@@ -288,13 +289,37 @@ export function buildVicBitmapRegisters(
   };
 }
 
+/** Pictures with at most this many distinct colours are pixel art or line art; photographs have far more. */
+const PIXEL_ART_MAX_COLORS = 16;
+
+/**
+ * Resizes a copy of the image. Pixel art that is enlarged keeps its exact pixels (nearest neighbour), because the
+ * default interpolation would put blended colours between them; everything else uses the default interpolation.
+ */
+async function resizeImage(image: JimpBitmapLike, width: number, height: number): Promise<JimpBitmapLike> {
+  const enlarges = width >= image.bitmap.width && height >= image.bitmap.height;
+  if (!enlarges || !hasFewColors(image.bitmap.data)) return image.clone().resize({ w: width, h: height });
+  const { ResizeStrategy } = await import("jimp");
+  return image.clone().resize({ w: width, h: height, mode: ResizeStrategy.NEAREST_NEIGHBOR });
+}
+
+function hasFewColors(rgba: Uint8Array | Buffer): boolean {
+  const colors = new Set<number>();
+  for (let i = 0; i < rgba.length; i += 4) {
+    const alpha = rgba[i + 3]!;
+    colors.add(alpha === 0 ? 0 : (rgba[i]! * 0x1000000) + (rgba[i + 1]! << 16) + (rgba[i + 2]! << 8) + alpha);
+    if (colors.size > PIXEL_ART_MAX_COLORS) return false;
+  }
+  return true;
+}
+
 async function renderImageToLogicalCanvas(
   image: JimpBitmapLike,
   options: { readonly width: number; readonly height: number; readonly preserveAspect: boolean; readonly backgroundColor: number; readonly pixelWidthRatio?: number },
 ): Promise<RgbaImageData> {
   const background = paletteColorToJimp(normaliseColorIndex(options.backgroundColor));
   if (!options.preserveAspect) {
-    const stretched = image.clone().resize({ w: options.width, h: options.height });
+    const stretched = await resizeImage(image, options.width, options.height);
     return {
       width: stretched.bitmap.width,
       height: stretched.bitmap.height,
@@ -306,7 +331,7 @@ async function renderImageToLogicalCanvas(
   const scale = Math.min((options.width * ratio) / image.bitmap.width, options.height / image.bitmap.height);
   const renderWidth = Math.min(options.width, Math.max(1, Math.round((image.bitmap.width * scale) / ratio)));
   const renderHeight = Math.max(1, Math.round(image.bitmap.height * scale));
-  const resized = image.clone().resize({ w: renderWidth, h: renderHeight });
+  const resized = await resizeImage(image, renderWidth, renderHeight);
   const { Jimp } = await import("jimp");
   const canvas = new Jimp({ width: options.width, height: options.height, color: background });
   const offsetX = Math.floor((options.width - renderWidth) / 2);

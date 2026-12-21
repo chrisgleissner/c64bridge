@@ -271,6 +271,42 @@ test("render_bitmap dither none matches the previous conversion; ordered and dif
   assert.notEqual(JSON.stringify([...diffusion.bitmapData]), JSON.stringify([...ordered.bitmapData]));
 });
 
+/** Pixels of a converted picture that differ from expected(x, y), in 320x200 display coordinates. */
+function wrongPixels(prepared, expected) {
+  const shown = bitmapToIndexed(prepared);
+  let wrong = 0;
+  for (let y = 0; y < 200; y += 1) for (let x = 0; x < 320; x += 1) if (shown.pixels[y * 320 + x] !== expected(x, y)) wrong += 1;
+  return wrong;
+}
+
+for (const [mode, factor, pixel] of [
+  ["hires", 2, (x, y) => ((x >> 2) + (y >> 2)) & 1],
+  ["hires", 4, (x, y) => (((x >> 1) * 3 + (y >> 1) * 5) % 16)],
+  ["multicolor", 2, (x, y) => [0, 2, 5, 7][((x >> 1) + y) % 4]],
+]) {
+  test(`[A:TOOL-942] render_bitmap ${mode} enlarges pixel art by the factor ${factor} without new colours or clashes`, async () => {
+    const dir = tmp();
+    await writeImage(path.join(dir, "art.png"), 320 / factor, 200 / factor, pixel);
+    const prepared = await importImageAsVicBitmap({ imagePath: path.join(dir, "art.png"), mode });
+    assert.equal(prepared.clashes.length, 0);
+    assert.equal(wrongPixels(prepared, (x, y) => pixel(Math.floor(x / factor), Math.floor(y / factor))), 0);
+    const stretched = await importImageAsVicBitmap({ imagePath: path.join(dir, "art.png"), mode, preserveAspect: false });
+    assert.deepEqual(stretched.bitmapData, prepared.bitmapData);
+  });
+}
+
+test("[A:TOOL-942] a picture with many colours is still interpolated when it is enlarged", async () => {
+  const dir = tmp();
+  // A grey ramp over 80 columns: with nearest neighbour every block of 4 display columns would hold one grey.
+  const image = new Jimp({ width: 80, height: 50, color: 0x000000ff });
+  for (let y = 0; y < 50; y += 1) for (let x = 0; x < 80; x += 1) image.setPixelColor(((x * 3) * 0x1000000 + ((x * 3) << 16) + ((x * 3) << 8) + 0xff) >>> 0, x, y);
+  await image.write(path.join(dir, "photo.png"));
+  const shown = bitmapToIndexed(await importImageAsVicBitmap({ imagePath: path.join(dir, "photo.png"), mode: "hires" }));
+  let changesInsideBlocks = 0;
+  for (let x = 1; x < 320; x += 1) if (x % 4 !== 0 && shown.pixels[x] !== shown.pixels[x - 1]) changesInsideBlocks += 1;
+  assert.ok(changesInsideBlocks > 0);
+});
+
 test("render_bitmap rejects display false without outputPath and a fileFormat that does not fit the mode", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "p.png"), 320, 200, bitmapPixel);
