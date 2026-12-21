@@ -530,6 +530,8 @@ export interface ToolDefinition {
    * declared effect of the operation.
    */
   readonly effectOf?: (op: string | undefined, args: unknown) => ToolEffect | undefined;
+  /** Replaces the MCP annotations derived from the declared effects. The access mode does not read annotations. */
+  readonly annotations?: ToolAnnotationsHint;
   readonly execute: (args: unknown, ctx: ToolExecutionContext) => Promise<ToolRunResult>;
 }
 
@@ -627,7 +629,7 @@ export function defineToolModule(config: ToolModuleConfig): ToolModule {
           name: tool.name,
           description: tool.description,
           inputSchema: tagOperations(tool.inputSchema, tool.operationPlatforms, tool.operationEffects),
-          annotations: annotationsForEffects(declaredEffects),
+          annotations: tool.annotations ?? annotationsForEffects(declaredEffects),
           metadata,
         } satisfies ToolDescriptor;
       });
