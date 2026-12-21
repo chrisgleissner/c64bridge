@@ -29,6 +29,8 @@ export const RESOURCE_URIS = {
     multisid: "c64://ultimate/multisid",
     networking: "c64://ultimate/networking",
     streaming: "c64://ultimate/streaming",
+    converters: "c64://ultimate/converters",
+    testserver: "c64://ultimate/testserver",
   },
   vice: {
     binaryMonitorSpec: "c64://vice/binary-monitor-spec",
@@ -37,6 +39,7 @@ export const RESOURCE_URIS = {
     spec: "c64://basic/spec",
     pitfalls: "c64://basic/pitfalls",
     romRoutines: "c64://basic/rom-routines",
+    api: "c64://basic/api",
   },
   assembly: {
     spec6510: "c64://assembly/6510-spec",
@@ -71,12 +74,16 @@ export const RESOURCE_URIS = {
   },
   kernal: {
     romRoutines: "c64://kernal/rom-routines",
+    api: "c64://kernal/api",
   },
   io: {
     spec: "c64://io/spec",
     cia: {
       spec: "c64://io/cia/spec",
     },
+  },
+  drive: {
+    spec: "c64://drive/spec",
   },
   printer: {
     spec: "c64://printer/spec",
@@ -116,6 +123,8 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.ultimate.multisid,
   RESOURCE_URIS.ultimate.networking,
   RESOURCE_URIS.ultimate.streaming,
+  RESOURCE_URIS.ultimate.converters,
+  RESOURCE_URIS.ultimate.testserver,
   RESOURCE_URIS.ultimate.bench,
   RESOURCE_URIS.vice.binaryMonitorSpec,
   RESOURCE_URIS.basic.spec,
@@ -135,9 +144,12 @@ export const CANONICAL_KNOWLEDGE_RESOURCE_URIS: readonly string[] = Object.freez
   RESOURCE_URIS.memory.map,
   RESOURCE_URIS.memory.zeroPageAndWorkspace,
   RESOURCE_URIS.basic.romRoutines,
+  RESOURCE_URIS.basic.api,
   RESOURCE_URIS.kernal.romRoutines,
+  RESOURCE_URIS.kernal.api,
   RESOURCE_URIS.io.spec,
   RESOURCE_URIS.io.cia.spec,
+  RESOURCE_URIS.drive.spec,
   RESOURCE_URIS.printer.spec,
   RESOURCE_URIS.printer.commodore.text,
   RESOURCE_URIS.printer.commodore.bitmap,

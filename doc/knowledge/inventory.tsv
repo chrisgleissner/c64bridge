@@ -33,8 +33,8 @@ CONTRIBUTING.md	contributor-doc	no	audited
 README.md	user-doc	packaged	audited	AUTO-GENERATED regions come from src/tools registry and are checked at their source
 SECURITY.md	user-doc	no	audited	
 data/README.md	knowledge	packaged	audited	
-data/api/basic-api-spec.md	knowledge	packaged	audited	
-data/api/kernal-api-spec.md	knowledge	packaged	audited	
+data/api/basic-api-spec.md	knowledge	resource	audited	
+data/api/kernal-api-spec.md	knowledge	resource	audited	
 data/assembly/assembly-spec.md	knowledge	resource	audited	
 data/assembly/examples/sid-file-structure.md	knowledge	packaged	audited	
 data/assembly/examples/sid-overview.md	knowledge	packaged	audited	
@@ -44,7 +44,7 @@ data/basic/rom-routines.md	knowledge	resource	audited
 data/context/bootstrap.md	knowledge	resource	audited	
 data/context/chat.md	knowledge	packaged	audited	
 data/context/fast-paths.md	knowledge	resource	audited	
-data/drive/drive-spec.md	knowledge	packaged	audited	
+data/drive/drive-spec.md	knowledge	resource	audited	
 data/gamedev/architecture.md	knowledge	resource	audited	
 data/gamedev/crash-record.md	knowledge	resource	audited	
 data/gamedev/genres-action.md	knowledge	resource	audited	
@@ -77,13 +77,13 @@ data/sound/sidwave-quick.md	knowledge	resource	audited	package text is canonical
 data/sound/sidwave.md	knowledge	resource	audited	package text is canonical in sidwave 0.13.0 (defects reported upstream); c64bridge additions audited with SWV IDs
 data/ultimate/bench/README.md	measurement	resource	audited	
 data/ultimate/bench/results/summary.md	measurement	packaged	audited	
-data/ultimate/converters.md	knowledge	packaged	audited	
+data/ultimate/converters.md	knowledge	resource	audited	
 data/ultimate/hardware.md	knowledge	resource	audited	
 data/ultimate/multisid.md	knowledge	resource	audited	
 data/ultimate/networking.md	knowledge	resource	audited	
 data/ultimate/reu.md	knowledge	resource	audited	
 data/ultimate/streaming.md	knowledge	resource	audited	
-data/ultimate/testserver.md	knowledge	packaged	audited	
+data/ultimate/testserver.md	knowledge	resource	audited	
 data/ultimate/uci.md	knowledge	resource	audited	
 data/ultimate/upic.md	knowledge	resource	audited	
 data/vice/vice-binary-monitor-spec.md	knowledge	resource	audited	

@@ -25,7 +25,7 @@ Main reference drive: **1541 (DOS 2.6)**; extensions for **1571 (DOS 3.0)** and 
 
 Flags: `<` = locked (read-only); `*` = not closed (use VALIDATE); the flags are not verified here. <!-- A:DRV-011 -->
 
-### Track Layout (256‑B sectors)
+### Track Layout (256‑B sectors)
 
 | Tracks | Sectors/Track | Total Sectors |
 |:--|:--|:--|
@@ -48,7 +48,7 @@ DOS 2.6 formats and uses tracks 1–35 only; tracks beyond 35 are not part of th
 | $A2–$A3 | Disk ID | <!-- A:DRV-017 -->
 | $A5–$A6 | DOS type "2A" | <!-- A:DRV-018 -->
 
-### Directory Entries (32 B each)
+### Directory Entries (32 B each)
 
 | Offset | Field | Size | Notes |
 |:--|:--|:--|:--|
@@ -105,11 +105,11 @@ The drive answers on the command channel (secondary address 15) with a status li
 
 ---
 
-## Programming Interface (BASIC & Assembly)
+## Programming Interface (BASIC & Assembly)
 
 The following applies to all drives. The addresses are the KERNAL jump table entries of the C64.
 
-### Relevant BASIC / KERNAL APIs
+### Relevant BASIC / KERNAL APIs
 
 | Operation | BASIC Keyword | KERNAL Routine | Addr (hex) | Notes |
 |---|---|---|---|---|
@@ -123,7 +123,7 @@ The following applies to all drives. The addresses are the KERNAL jump table ent
 
 ---
 
-### BASIC Examples
+### BASIC Examples
 
 ```basic
 REM --- PRINT DIRECTORY ---
@@ -138,9 +138,7 @@ SAVE"HELLO.PRG",8
 
 ---
 
-### Assembly Examples
-
-#### Print Directory
+### Print Directory (assembly)
 
 ```asm
     lda #len    ; SETNAM: A = name length
@@ -163,7 +161,7 @@ buffer = $c000
 
 SETNAM takes the name length in A and its address in X/Y; SETLFS takes the logical file number in A, the device in X and the secondary address in Y; with secondary address 0, LOAD loads to the address in X/Y, with secondary address 1 to the address in the file header. <!-- A:DRV-065 -->
 
-#### Load File
+### Load File (assembly)
 
 ```asm
     lda #len    ; SETNAM: A = length, X/Y = name address
@@ -181,7 +179,7 @@ name: .text "HELLO.PRG"
 len = *-name
 ```
 
-#### Save File
+### Save File (assembly)
 
 ```asm
     lda #len    ; SETNAM: A = length, X/Y = name address
@@ -209,7 +207,7 @@ end = $c100
 
 ---
 
-## 1571 — Double‑Sided Drive (DOS 3.0)
+## 1571 — Double‑Sided Drive (DOS 3.0)
 
 **Medium:** 5¼″ double-sided DD, 70 tracks (35 × 2; not verified here). <!-- A:DRV-066 -->  
 **Capacity:** 349 696 B (1366 blocks); the capacity and DOS version are not verified here (the doubled 1541 zone layout of DRV-073 is not verified). <!-- A:DRV-067 -->  
@@ -226,7 +224,7 @@ Reads/writes 1541 disks (side A only); auto-flips heads; supports burst mode wit
 
 ---
 
-## 1581 — 3½″ Drive (DOS 10.0)
+## 1581 — 3½″ Drive (DOS 10.0)
 
 **Medium:** 3½″ DS/DD. Logical format: 80 tracks × 40 sectors × 256 B = 3200 blocks. <!-- A:DRV-074 -->  
 **Capacity:** 819 200 B; 3160 blocks free on a new disk (track 40 holds the directory and BAM; not verified here). <!-- A:DRV-075 -->  
@@ -251,7 +249,7 @@ Supports partitions; a partition that meets the size rules can be used as a sub-
 
 ---
 
-## Drive Comparison Summary
+## Drive Comparison Summary
 
 | Drive | DOS | Sides | Tracks | Sectors/Track | Capacity (bytes) | Notes |
 |:--|:--|:--|:--|:--|:--|:--|

@@ -1,6 +1,6 @@
 import { SIDWAVE_EXAMPLES, SIDWAVE_SCORE_RESOURCES, sidwaveExamplePath } from "sidwave/examples";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CANONICAL_KNOWLEDGE_RESOURCE_URIS, PLATFORM_RESOURCE_URI, RESOURCE_URIS } from "./resourceUris.js";
 import { stripAssertionMarkers } from "../assertionMarkers.js";
@@ -414,6 +414,28 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tags: ["ultimate", "sampler", "upic", "streaming", "modern"],
       },
       {
+        uri: RESOURCE_URIS.ultimate.converters,
+        name: "Converter Output Layouts",
+        description: "Data files written by convert_sample, convert_upic and convert_led",
+        relativePath: "data/ultimate/converters.md",
+        priority: "supplemental",
+        summary: "Arguments, accepted inputs and byte layouts of the sample, Upic picture and LED converters.",
+        prompts: ["game-development"],
+        tools: ["c64_sound convert_sample", "c64_graphics convert_upic", "c64_graphics convert_led"],
+        tags: ["ultimate", "converter"],
+      },
+      {
+        uri: RESOURCE_URIS.ultimate.testserver,
+        name: "Host Test Server for Network Games",
+        description: "Leaderboard and matchmaking server that run_scenario starts for a test run",
+        relativePath: "data/ultimate/testserver.md",
+        priority: "supplemental",
+        summary: "Server argument of c64_test run_scenario, its line protocol and the request log.",
+        prompts: ["game-development"],
+        tools: ["c64_test run_scenario"],
+        tags: ["ultimate", "network", "test"],
+      },
+      {
         uri: RESOURCE_URIS.ultimate.bench,
         name: "Ultimate Turbo Benchmark",
         description: "Read when you need to measure CPU cycles per frame, badline or sprite cost, REU DMA speed or the reset 1 MHz window on a modern C64U/Ultimate, or to rerun the published measurements.",
@@ -727,6 +749,17 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
         tags: ["memory", "basic", "rom"],
       },
       {
+        uri: RESOURCE_URIS.basic.api,
+        name: "BASIC ROM Call Reference",
+        description: "Callable BASIC ROM routines with their inputs and outputs",
+        relativePath: "data/api/basic-api-spec.md",
+        priority: "reference",
+        summary: "Entry address, registers in and out, and side effects of the BASIC ROM routines and the tokens.",
+        prompts: ["memory-debug", "assembly-program"],
+        tools: ["c64_program upload_run_asm"],
+        tags: ["basic", "rom", "api"],
+      },
+      {
         uri: RESOURCE_URIS.kernal.romRoutines,
         name: "KERNAL ROM Routines Memory Map",
         description: "Memory-map-style breakdown of KERNAL ROM routines, vectors, tables, and entry points.",
@@ -743,6 +776,17 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
           RESOURCE_URIS.assembly.spec6510,
         ],
         tags: ["memory", "kernal"],
+      },
+      {
+        uri: RESOURCE_URIS.kernal.api,
+        name: "KERNAL Call Reference",
+        description: "Every KERNAL jump table routine with its inputs, outputs and error return",
+        relativePath: "data/api/kernal-api-spec.md",
+        priority: "reference",
+        summary: "Call contract of the jump table: address, registers in and out, preconditions and error return.",
+        prompts: ["memory-debug", "assembly-program"],
+        tools: ["c64_program upload_run_asm"],
+        tags: ["kernal", "api"],
       },
       {
         uri: RESOURCE_URIS.io.spec,
@@ -776,6 +820,26 @@ const KNOWLEDGE_BUNDLES: readonly KnowledgeBundle[] = [
           RESOURCE_URIS.memory.zeroPageAndWorkspace,
         ],
         tags: ["io", "hardware"],
+      },
+    ],
+  },
+  {
+    id: "drive",
+    title: "Disk Files & Drives",
+    summary: "Files, directories and drive commands for programs that load, save or manage disks.",
+    prompts: ["drive-manager", "assembly-program", "basic-program"],
+    tools: ["c64_disk", "c64_drive", "c64_program upload_run_asm", "c64_program upload_run_basic"],
+    resources: [
+      {
+        uri: RESOURCE_URIS.drive.spec,
+        name: "Disk Files and Drive Reference",
+        description: "LOAD, SAVE, sequential files, directory and error channel in BASIC and assembly; 1541 disk format and DOS commands",
+        relativePath: "data/drive/drive-spec.md",
+        priority: "reference",
+        summary: "Code for file access with its error checks, then the DOS commands, error codes and disk layout of the 1541, 1571 and 1581.",
+        prompts: ["drive-manager", "assembly-program", "basic-program"],
+        tools: ["c64_disk", "c64_drive"],
+        tags: ["disk", "drive", "files"],
       },
     ],
   },
@@ -1064,13 +1128,27 @@ export function readKnowledgeResource(
   }
 
   const fullPath = join(projectRoot, resource.relativePath);
-  const text = stripAssertionMarkers(readFileSync(fullPath, "utf-8"));
+  const text = linkServedDocuments(stripAssertionMarkers(readFileSync(fullPath, "utf-8")), resource.relativePath);
 
   return {
     uri,
     mimeType: resource.mimeType,
     text,
   };
+}
+
+/**
+ * Replaces the name of another served document (`data/drive/drive-spec.md`, or a relative Markdown link to it) with its
+ * resource URI: the repository path helps a reader on GitHub, but an MCP client can open only the URI.
+ */
+export function linkServedDocuments(text: string, relativePath: string): string {
+  const uriOf = (file: string) => BASE_RESOURCES.find((resource) => resource.relativePath === file)?.uri;
+  return text
+    .replace(/\]\((\.{0,2}\/?[\w./-]+\.md)(#[^)]*)?\)/g, (whole, file: string, anchor = "") => {
+      const uri = uriOf(posix.join(posix.dirname(relativePath), file)) ?? uriOf(file);
+      return uri ? `](${uri}${anchor})` : whole;
+    })
+    .replace(/(?<![\w./-])data\/[\w./-]+\.md/g, (file) => uriOf(file) ?? file);
 }
 
 const PUBLISHED_RESOURCE_META_KEYS = ["domain", "priority", "order"] as const;

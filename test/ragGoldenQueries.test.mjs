@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { LocalMiniHashEmbedding } from "../src/rag/embeddings.ts";
 import { loadIndexes } from "../src/rag/indexer.ts";
 import { LocalRagRetriever } from "../src/rag/retriever.ts";
+import { serializeReference, snippetBudget } from "../src/tools/rag.ts";
 
 // Golden set (KNOWLEDGE-2): realistic C64 game development questions, each with the document
 // URI(s) that must appear in the top 3. A query lists several URIs only where more than one
@@ -64,6 +65,17 @@ const retriever = new LocalRagRetriever(model, await loadIndexes({
   // indexes are named explicitly instead of resolved from the environment.
   embeddingsDir: path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data"),
 }));
+
+// The answer itself must be in the text that c64_rag returns, not only the document: a hit is cut at snippetBudget().
+test("RAGGOLD-002 a hit carries the code that answers the question", async () => {
+  const cases = [["asm", "save memory to disk from assembly", /jsr \$ffd8/i], ["asm", "load a file from disk in assembly", /jsr \$ffd5/i]];
+  for (const [scope, query, answer] of cases) {
+    const hits = await retriever.retrieve(query, 3, scope);
+    const texts = hits.map((hit) => serializeReference(hit, snippetBudget(hits.length)).snippet);
+    assert.ok(texts.some((text) => answer.test(text)), `${query}: ${hits.map((hit) => hit.uri).join(", ")}`);
+    assert.ok(hits.some((hit) => hit.uri?.startsWith("c64://drive/spec")), "the hit links the document");
+  }
+});
 
 test("RAGGOLD-001 golden queries return the expected document in the top 3", async () => {
   const failures = [];
