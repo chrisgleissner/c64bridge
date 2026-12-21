@@ -232,7 +232,7 @@ const configOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "snapshot",
       configSnapshotArgsSchema.jsonSchema as JsonSchema,
-      { description: "Save all." },
+      { description: "To a file." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;

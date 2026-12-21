@@ -519,7 +519,7 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 | `save_flash` | Persist the configuration to flash. | — | `category` | ✅ | ✅ |  |
 | `set` | Write a configuration value in the selected category. | `category`, `item`, `value` | — | ✅ | ✅ | ✅ |
 | `shuffle` | Run each PRG/CRT found, optionally capturing the screen. | — | `root="/"`, `extensions=["prg","crt"]`, `durationMs=5000`, `captureScreen=true`, `maxPrograms=10`, `outputPath`, `resetDelayMs=100` | ✅ | ✅ |  |
-| `snapshot` | Save all. | `path` | `overwrite=false` | ✅ | ✅ | ✅ |
+| `snapshot` | To a file. | `path` | `overwrite=false` | ✅ | ✅ | ✅ |
 | `version` | Fetch firmware version details. | — | — | ✅ | ✅ | ✅ |
 | `write_cfg` | Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. | `machine`, `prgPath` | `overwrite=false` | ✅ | ✅ | ✅ |
 | `write_debugreg` | Write a hex value to the Ultimate debug register ($D7FF). | `value` | — | ✅ |  |  |
