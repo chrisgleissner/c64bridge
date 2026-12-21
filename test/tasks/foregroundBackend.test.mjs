@@ -58,7 +58,7 @@ function blockFirstRead(backend) {
   return { entered: entered.promise, release: gate.resolve };
 }
 
-test("copy_memory writes to the backend it read from when another call switches in between", { timeout: 30_000 }, async () => {
+test("[A:TOOL-556b] copy_memory writes to the backend it read from when another call switches in between", { timeout: 30_000 }, async () => {
   const { vice, c64u, call, select } = setup();
   vice.memory.set([0xde, 0xad, 0xbe, 0xef], 0x2000);
   const block = blockFirstRead(vice);
@@ -91,7 +91,7 @@ test("compare_memory and search_memory read one backend only", { timeout: 30_000
   }
 });
 
-test("a switch by another call is refused while a batch runs, and the batch finishes on its backend", { timeout: 30_000 }, async () => {
+test("[A:TOOL-556c] a switch by another call is refused while a batch runs, and the batch finishes on its backend", { timeout: 30_000 }, async () => {
   const { vice, c64u, client, call, select } = setup();
   const block = blockFirstRead(vice);
   const batch = call("c64_batch", { commands: [
@@ -111,7 +111,7 @@ test("a switch by another call is refused while a batch runs, and the batch fini
   assert.notEqual((await select("c64u")).isError, true);
 });
 
-test("a switch made by the batch itself is allowed and moves the following commands", { timeout: 30_000 }, async () => {
+test("[A:TOOL-556b] a switch made by the batch itself is allowed and moves the following commands", { timeout: 30_000 }, async () => {
   const { vice, c64u, client, call } = setup();
   const result = await call("c64_batch", { commands: [
     { tool: "c64_memory", args: { op: "write", address: "$C000", bytes: "$01" } },
@@ -141,7 +141,7 @@ test("a direct batch_run refuses a switch by another call and runs every program
   assert.deepEqual(c64u.log.filter(([kind]) => kind === "run"), []);
 });
 
-test("a cancelled batch releases its hold at once and still does not follow the switch", { timeout: 30_000 }, async () => {
+test("[A:TOOL-556c] a cancelled batch releases its hold at once and still does not follow the switch", { timeout: 30_000 }, async () => {
   const { vice, c64u, call, select } = setup();
   const block = blockFirstRead(vice); // a device call that hangs
   const controller = new AbortController();
@@ -159,7 +159,7 @@ test("a cancelled batch releases its hold at once and still does not follow the 
   assert.equal(vice.memory[0xc000], 0, "the second command never starts");
 });
 
-test("a failed call releases its hold, and an overdue call no longer blocks", { timeout: 30_000 }, async () => {
+test("[A:TOOL-556c] a failed call releases its hold, and an overdue call no longer blocks", { timeout: 30_000 }, async () => {
   const { vice, call, select } = setup();
   vice.onRun = () => { throw new Error("no answer"); };
   await call("c64_program", { op: "run_prg", path: "/a.prg" });

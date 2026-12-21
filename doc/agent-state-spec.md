@@ -31,6 +31,7 @@ Names are unique among running tasks, interval and call tasks together. Starting
 ## 3. Operations and limits
 
 An interval task repeats one of `read`, `write`, `read_screen` or `menu_button` (also `read_memory` and `write_memory`, which are normalised to `read` and `write`). <!-- A:TOOL-783 -->
+`arguments.address` accepts the address forms of `c64_memory` `read`. A label is resolved once at the start and stored as its number, so a later program start does not change the address of the task. <!-- A:TOOL-783b -->
 `intervalMs` is an integer from 100 to 86,400,000 (default 1000). <!-- A:TOOL-784 -->
 `maxIterations` is an integer from 1 to 100,000; when it is omitted the task runs until it is stopped. <!-- A:TOOL-785 -->
 At most 16 tasks can be running per process (the limit of the shared task engine). <!-- A:TOOL-786 -->
@@ -55,7 +56,7 @@ Each entry has these fields:
 | `startedAt`, `updatedAt` | string | ISO 8601 UTC timestamps, as produced by `Date.toISOString()`. | <!-- A:TOOL-797 -->
 | `stoppedAt`, `nextRunAt` | string or null | Time the task ended, and time of the next iteration while it runs. | <!-- A:TOOL-798 -->
 | `lastError` | string or null | Error message of a failure or interruption. | <!-- A:TOOL-799 -->
-| `lastResult` | any or null | Result of the latest iteration, stored in full when its JSON is at most 1024 characters, otherwise `{ "truncated": true, "preview": "<first 1024 characters>" }`. | <!-- A:TOOL-800 -->
+| `lastResult` | any or null | Result of the latest iteration, stored in full when its JSON is at most 2100 characters (a 40x25 screen always fits), otherwise `{ "truncated": true, "preview": "<first 2100 characters>" }`. | <!-- A:TOOL-800b -->
 | `folder` | string | Relative task folder (section 2). | <!-- A:TOOL-801 -->
 | `backendId` | string or null | Backend the task was pinned to when it started. | <!-- A:TOOL-802 -->
 | `ownerPid`, `ownerSession` | number, string | Process and session that own the task. | <!-- A:TOOL-803 -->
