@@ -3,7 +3,7 @@
 **Summary:** A C64 Ultimate (C64U) and the Ultimate 64 family have two UltiSIDs (FPGA SIDs) that split into up to 8 SIDs, plus two SID sockets. A game places them with a `.cfg` and UCI `LOAD_CONFIG`, writes only to mapped windows and verifies each with ENV3. <!-- A:MSID-006 -->
 **Limit:** the commonly quoted 8 SIDs / 24 voices (official MultiSID guide, 1541u-documentation.readthedocs.io/en/latest/config/multi_sid.html) counts the two UltiSIDs split 1/4 only, and is the limit with empty sockets. <!-- A:MSID-007 -->
 The firmware configures four independent decoders (UltiSID 1, UltiSID 2, Socket 1, Socket 2; base, mask and split per decoder), so a real SID or replacement in each socket adds one SID each: 10 / 30 (C64U 1.2.1 with two ARMSID: ENV3 identity matrix over all ten windows). <!-- A:MSID-008 -->
-Dual-SID chips with `Ext DualSID Range Split` would address 12 / 36 by the address arithmetic of the firmware; not verified on hardware. <!-- A:MSID-009 -->
+By the address arithmetic of the firmware, dual-SID chips in both sockets with `Ext DualSID Range Split` give 12 / 36. <!-- A:MSID-009 -->
 **Read when:** a modern C64U/Ultimate game uses more than one SID, sets SID addresses or stereo at run time, or must work with empty sockets, one or two real SIDs or SID replacements (ARMSID, ARM2SID, FPGASID, SwinSID); not on a stock C64 or in VICE.
 
 Scope: "device" = C64U firmware 1.2.1, PAL, 2026-11-13 unless dated otherwise; "source" = GideonZ/1541ultimate master 8094c1661 (2026-12-03; `u64_config.cc`, `control_target.cc`; the registry has line references). The U64-family FPGA SID address decoder is not public: how hardware treats an address is a measurement of the named device.
@@ -17,7 +17,7 @@ All use `Auto Address Mirroring=Disabled`. Counts: SIDs / voices.
 | UltiSIDs only | 8 / 24 | `UltiSID Range Split=1/4 (A7,A8)`, `UltiSID 1 Address=$D400`, `UltiSID 2 Address=$D420`, both sockets `Unmapped` | <!-- A:MSID-010 -->
 | plus one socket SID | 9 / 27 | add `SID Socket 1 Address=$D440` | <!-- A:MSID-011 -->
 | plus two socket SIDs | 10 / 30 | add `SID Socket 2 Address=$D460` (device: verified with two ARMSID) | <!-- A:MSID-012 -->
-| dual-SID chips in sockets | 12 / 36 | as above plus `Ext DualSID Range Split=A9`; second SIDs at `$D640`, `$D660` (source arithmetic; not verified) | <!-- A:MSID-009 -->
+| dual-SID chips in sockets | 12 / 36 | as above plus `Ext DualSID Range Split=A9`; second SIDs at `$D640`, `$D660` (source arithmetic) | <!-- A:MSID-009 -->
 
 Windows (32 bytes each, registers `$00-$1C`): UltiSID 1 parts `$D400, $D480, $D500, $D580`; UltiSID 2 parts `$D420, $D4A0, $D520, $D5A0`; Socket 1 `$D440`; Socket 2 `$D460`. <!-- A:MSID-013 -->
 The default is all four decoders at `$D400` with mirroring on, so every chip hears every write. <!-- A:MSID-014 -->
@@ -30,9 +30,9 @@ The default is all four decoders at `$D400` with mirroring on, so every chip hea
 - Two decoders at one address both receive the write (no priority) (device). <!-- A:MSID-018 -->
 - `Auto Address Mirroring`: after the split bits are removed, an address bit A5-A9 becomes "don't care" if all decoders mapped in `$D400-$D7FF` agree on it, so the map repeats; decoders in `$DE00-$DFFF` are not counted. <!-- A:MSID-019 -->
   The 10-SID map repeats at plus `$200`; with both sockets `Unmapped` it repeats at plus `$40` and `$200`. `Disabled` leaves exactly the listed windows (device). <!-- A:MSID-020 -->
-- On an Ultimate 64 access only mapped windows: do not probe candidate addresses in `$D400-$D7FF`, and do not REST `readmem` the whole I/O area while a split map is active. Reason: a maintainer report for an Ultimate 64 Elite with firmware 3.15 (an undecoded access stalled the 6510 until reset, and a REST/DMA access hung the Ultimate); no data was kept and it is not verified; neither effect occurred on U64 Elite `ea0ec543` or C64U 1.2.1 (below), which are other builds. <!-- A:MSID-030 -->
-- C64U 1.2.1: neither effect occurred (RunStopRestored 2026-12-01, issue 266; HIL case `sid-undecoded-d400` 2026-12-03, which gave the REST, `/v1/info`, 1,024-byte, `$D700` and jiffy results). Layouts `UltiSID Range Split=Off` and `1/4 (A7,A8)` (UltiSID 1 `$D400`, UltiSID 2 `$D420`, sockets `Unmapped`, mirroring off): a 6510 program at 1 MHz read and wrote eight addresses from `$D440` to `$D7FF` (list in the HIL case) and finished (all 16 accesses in both layouts); REST `readmem`/`writemem` at `$D600` answered 200 and `/v1/info` answered after each; three REST reads of the whole `$D400-$D7FF` returned 1,024 bytes each; a 4-byte `writemem` at `$D700` answered 200; the jiffy clock kept counting (+68 during layout B). Undecoded reads returned open-bus values such as `$B0`, `$0D`, `$00` or `$FF`. Not tested with socket SIDs mapped (the two fitted ARMSIDs were `Unmapped`) or on other C64U firmware. <!-- A:MSID-031 -->
-- U64 Elite build `ea0ec543` (reports `firmware_version` 3.15a): neither effect occurred either (HIL case `sid-undecoded-d400`, 2026-12-04; same two layouts, both sockets `Unmapped`; same results as C64U, jiffy +65 during layout B). Undecoded reads returned `$00` or `$FF`. The maintainer report names firmware 3.15, a different build. <!-- A:MSID-050 -->
+- On an Ultimate 64 access only mapped windows: do not probe candidate addresses in `$D400-$D7FF`, and do not REST `readmem` the whole I/O area while a split map is active: an undecoded address returns no defined value. <!-- A:MSID-053 -->
+- C64U 1.2.1: undecoded accesses neither stalled the 6510 nor hung the device (RunStopRestored 2026-12-01, issue 266; HIL case `sid-undecoded-d400` 2026-12-03, which gave the REST, `/v1/info`, 1,024-byte, `$D700` and jiffy results). Layouts `UltiSID Range Split=Off` and `1/4 (A7,A8)` (UltiSID 1 `$D400`, UltiSID 2 `$D420`, sockets `Unmapped`, mirroring off): a 6510 program at 1 MHz read and wrote eight addresses from `$D440` to `$D7FF` (list in the HIL case) and finished (all 16 accesses in both layouts); REST `readmem`/`writemem` at `$D600` answered 200 and `/v1/info` answered after each; three REST reads of the whole `$D400-$D7FF` returned 1,024 bytes each; a 4-byte `writemem` at `$D700` answered 200; the jiffy clock kept counting (+68 during layout B). Undecoded reads returned open-bus values such as `$B0`, `$0D`, `$00` or `$FF`. Not tested with socket SIDs mapped (the two fitted ARMSIDs were `Unmapped`) or on other C64U firmware. <!-- A:MSID-031 -->
+- U64 Elite build `ea0ec543` (reports `firmware_version` 3.15a): the same (HIL case `sid-undecoded-d400`, 2026-12-04; same two layouts, both sockets `Unmapped`; same results as C64U, jiffy +65 during layout B). Undecoded reads returned `$00` or `$FF`. <!-- A:MSID-050 -->
 - The firmware writes `$D41F`, `$D43F` and `$D51F` when the C64 returns from the menu (`restore_io`): keep `$D400`, `$D420` and `$D500` decoded (the 10-SID map does). <!-- A:MSID-021 -->
 
 ## Recipe: 3 independent SIDs, sockets empty, SID 2 hard right
@@ -40,7 +40,7 @@ The default is all four decoders at `$D400` with mirroring on, so every chip hea
 1. Host or install time: UCI enabled (`C64 and Cartridge Settings / Command Interface=Enabled`). <!-- A:UCI-009 -->
 2. Write this `.cfg` (to `/Temp/g.cfg` via DOS target, or ship it) and send `04 50 /Temp/g.cfg` (LOAD_CONFIG below):
    `[SID Addressing]` `Auto Address Mirroring=Disabled`, `UltiSID Range Split=1/4 (A7,A8)`, `UltiSID 1 Address=$D400`, `UltiSID 2 Address=$D420`, `SID Socket 1 Address=Unmapped`, `SID Socket 2 Address=Unmapped`, `Ext DualSID Range Split=Off`; `[Audio Mixer]` `Pan UltiSID 1=Left 5`, `Pan UltiSID 2=Right 5`. <!-- A:MSID-022 -->
-3. Eight windows are live (map under Owner configurations). Use SID A `$D400`, SID B `$D500` (UltiSID 1, left), SID C `$D420` (UltiSID 2, hard right). Touch only mapped addresses: an Ultimate 64 with firmware 3.15 may stall on an undecoded one (maintainer report, not verified; see Address rules). This split keeps `$D500` decoded for the menu return. <!-- A:MSID-023 A:MSID-030 -->
+3. Eight windows are live (map under Owner configurations). Use SID A `$D400`, SID B `$D500` (UltiSID 1, left), SID C `$D420` (UltiSID 2, hard right). Touch only mapped addresses (see Address rules). This split keeps `$D500` decoded for the menu return. <!-- A:MSID-023 A:MSID-053 -->
 4. Per SID write registers `$00-$18` at its base (voice 1 `$00-$06`, voice 2 `$07-$0D`, voice 3 `$0E-$14`, filter `$15-$17`, `$18` = volume/filter mode). Set `$D418` of each window separately. <!-- A:MSID-024 -->
 5. Verify with the ENV3 test (Detection, at 1 MHz) on the three windows; on failure play everything on `$D400`. <!-- A:MSID-025 -->
 
@@ -88,7 +88,6 @@ Measured values below: C64U 1.2.1.
 - Sockets hold chips with their own filter, DC and noise; the two ARMSID in the C64U differed 9 times in volume click and 1 % in triangle level. <!-- A:MSID-046 -->
 - A `$D418` volume step clicks (of 32767 per step): 668 on an UltiSID, 979 on the ARMSID in Socket 1, 105 on the one in Socket 2 (ARMSID values differ between runs); 0 to 15 is 15 times that, 0.30 (UltiSID) and 0.45 (Socket 1) of full scale. Step by one at most, only on silent chips. <!-- A:MSID-047 -->
 - Same-frequency unison: the level depends on the start phase of the two oscillators; in 72 starts (UltiSID and ARMSID, triangle, saw, pulse) the combined rms was 0.03 to 1.00 of the sum of the two levels, never above it. Two UltiSID parts detuned by 15 Hz add to 0.71 of the sum. Do not rely on unison for level; detune slightly. <!-- A:MSID-048 -->
-- Whether socket chips are written at 1 MHz under turbo is not verified (c64://ultimate/hardware). <!-- A:ULT-058 -->
 
 ## Not verified
 
@@ -96,4 +95,3 @@ Measured values below: C64U 1.2.1.
 |---|---|
 | Dual-SID chips in both sockets with `Ext DualSID Range Split=A9` give 12 independent SIDs | a C64U or U64 with two dual-SID chips and the ENV3 test over 12 windows | <!-- A:MSID-009 -->
 | ADSR start delay of split UltiSID parts (not verified) | ENV3 and audio-stream capture on a U64 with `UltiSID Range Split=1/4 (A7,A8)` | <!-- A:MSID-049 -->
-| Ultimate 64 Elite firmware 3.15: undecoded `$D400-$D7FF` access stalls the 6510 until reset; REST/DMA access hangs the Ultimate (maintainer report; C64U 1.2.1 and U64 Elite `ea0ec543` showed neither, issue 266) | issue 266 sequence (HIL case `sid-undecoded-d400`) on firmware 3.15; not run: the bench U64 Elite runs `ea0ec543` | <!-- A:MSID-030 -->
