@@ -738,6 +738,11 @@ export class C64Client {
     return backend.withExclusiveMonitor(fn);
   }
 
+  /** Runs several monitor commands in one stop of the CPU; the CPU is left as it was found. */
+  async viceInspect<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
+    return this.withViceMonitor(fn);
+  }
+
   private async withViceMonitor<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
     const backend = await this.requireViceBackend();
     return backend.withMonitor(fn);
@@ -3556,12 +3561,23 @@ export class C64Client {
       return this.withViceMonitor((client) => client.checkpointGet(id));
     }
 
-    async viceCheckpointCreate(options: ViceCheckpointCreateOptions): Promise<ViceCheckpoint> {
+    /** With `condition` the checkpoint exists only when VICE accepts the condition; the CPU does not run in between. */
+    async viceCheckpointCreate(options: ViceCheckpointCreateOptions, condition?: string): Promise<ViceCheckpoint> {
       const payload: ViceCheckpointCreateOptions =
         options.memspace === undefined
           ? options
           : { ...options, memspace: this.normaliseMemspace(options.memspace) };
-      return (await this.requireViceBackend()).checkpointOperation((client) => client.checkpointCreate(payload), { temporary: payload.temporary });
+      return (await this.requireViceBackend()).checkpointOperation(async (client) => {
+        const created = await client.checkpointCreate(payload);
+        if (condition === undefined) return created;
+        try {
+          await client.checkpointSetCondition(created.id, condition);
+        } catch (error) {
+          await client.checkpointDelete(created.id);
+          throw error;
+        }
+        return { ...created, hasCondition: true };
+      }, { temporary: payload.temporary });
     }
 
     async viceCheckpointDelete(id: number): Promise<void> {

@@ -3685,7 +3685,7 @@
               "string",
               "null"
             ],
-            "description": "End address (inclusive) of an address range, in the same forms as address.",
+            "description": "Inclusive end, in the same forms as address.",
             "minLength": 1
           },
           "stopOnHit": {
@@ -3693,7 +3693,7 @@
               "boolean",
               "null"
             ],
-            "description": "Pause execution when hit (default true).",
+            "description": "Pause when hit.",
             "default": true
           },
           "enabled": {
@@ -3701,7 +3701,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the checkpoint is enabled. Limits depend on op."
+            "description": "Set to true to enable, false to disable. Limits depend on op."
           },
           "temporary": {
             "type": [
@@ -3716,8 +3716,25 @@
               "string",
               "null"
             ],
-            "description": "Optional human-readable label stored in-process.",
+            "description": "Name shown at a hit.",
             "maxLength": 64
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stop only if true: A == 0 && @lives > 3 (@ reads the byte).",
+            "minLength": 1
+          },
+          "timeoutMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Longest wait in ms. create_checkpoint: run on, wait for the hit and report it.",
+            "minimum": 1,
+            "maximum": 60000
           },
           "operations": {
             "type": [
@@ -3731,15 +3748,13 @@
                   "boolean",
                   "null"
                 ],
-                "description": "Trigger on execute (default true).",
-                "default": true
+                "description": "Default true, or false when load or store is set."
               },
               "load": {
                 "type": [
                   "boolean",
                   "null"
                 ],
-                "description": "Trigger on memory load.",
                 "default": false
               },
               "store": {
@@ -3747,7 +3762,6 @@
                   "boolean",
                   "null"
                 ],
-                "description": "Trigger on memory store.",
                 "default": false
               }
             },
@@ -3764,7 +3778,7 @@
           },
           "expression": {
             "type": "string",
-            "description": "VICE monitor conditional expression.",
+            "description": "As condition of create_checkpoint.",
             "minLength": 1
           },
           "registers": {
@@ -3862,16 +3876,6 @@
             "description": "PC address to wait for, in the same forms as address.",
             "minLength": 1
           },
-          "timeoutMs": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Maximum wait time in milliseconds.",
-            "minimum": 1,
-            "maximum": 60000,
-            "default": 5000
-          },
           "pollMs": {
             "type": [
               "integer",
@@ -3957,7 +3961,7 @@
         "required": [
           "op"
         ],
-        "description": "Available debugger operations.\n\nOperations:\n- list_checkpoints: List all active VICE checkpoints (breakpoints).\n- get_checkpoint: Fetch a single checkpoint by id. Required: id.\n- create_checkpoint [write]: Create a new checkpoint (breakpoint) in VICE. Required: address. Optional: endAddress, stopOnHit, enabled, temporary, label, operations, memspace.\n- delete_checkpoint [write]: Remove a checkpoint by id. Required: id.\n- toggle_checkpoint [write]: Enable or disable a checkpoint by id. Required: id, enabled.\n- set_condition [write]: Attach a conditional expression to a checkpoint. Required: id, expression.\n- list_registers: List available registers (metadata). Optional: memspace.\n- get_registers: Read register values, optionally filtered by name or id. Optional: memspace, registers.\n- set_registers [write]: Write register values. Required: writes. Optional: memspace.\n- step [write]: Single-step CPU execution. Optional: count, mode.\n- step_return [write]: Continue execution until the current routine returns.\n- get_monitor_state: Read CPU registers and return the current monitor state. Optional: memspace.\n- wait_for_state: Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. Optional: expectedPC, timeoutMs, pollMs.\n- nuclear_reset [destructive]: Kill and restart the VICE process (managed instances only).\n- continue_execution [write]: Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit).\n- profile_border [c64u, vice]: Raster lines per $D020 marker colour; cycles approximate. Required: markers, idleColor. Optional: frames, column, standard.\n- profile_frame [vice] [write]: Cycles per routine per frame from VICE 3.10 CPU history. Required: frameClock. Optional: frames, routines, mainLoop.\n- diagnose: Crash verdict from PC, stack, vectors; on hardware from crash_record. Optional: samples, sampleIntervalMs, codeRange, stackDepth, frameCounter, history, crashRecord.",
+        "description": "Available debugger operations.\n\nOperations:\n- list_checkpoints: List all active VICE checkpoints (breakpoints).\n- get_checkpoint: Fetch a single checkpoint by id. Required: id.\n- create_checkpoint [write]: Create a new checkpoint (breakpoint) in VICE. Required: address. Optional: endAddress, stopOnHit, enabled, temporary, label, condition, timeoutMs, operations, memspace.\n- delete_checkpoint [write]: Remove a checkpoint by id. Required: id.\n- toggle_checkpoint [write]: Enable or disable a checkpoint by id. Required: id, enabled.\n- set_condition [write]: Attach a conditional expression to a checkpoint. Required: id, expression.\n- list_registers: List available registers (metadata). Optional: memspace.\n- get_registers: Read register values, optionally filtered by name or id. Optional: memspace, registers.\n- set_registers [write]: Write register values. Required: writes. Optional: memspace.\n- step [write]: Single-step CPU execution. Optional: count, mode.\n- step_return [write]: Continue execution until the current routine returns.\n- get_monitor_state: Read CPU registers and return the current monitor state. Optional: memspace.\n- wait_for_state: Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. Optional: expectedPC, timeoutMs, pollMs.\n- nuclear_reset [destructive]: Kill and restart the VICE process (managed instances only).\n- continue_execution [write]: Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit).\n- profile_border [c64u, vice]: Raster lines per $D020 marker colour; cycles approximate. Required: markers, idleColor. Optional: frames, column, standard.\n- profile_frame [vice] [write]: Cycles per routine per frame from VICE 3.10 CPU history. Required: frameClock. Optional: frames, routines, mainLoop.\n- diagnose: Crash verdict from PC, stack, vectors; on hardware from crash_record. Optional: samples, sampleIntervalMs, codeRange, stackDepth, frameCounter, history, crashRecord.",
         "additionalProperties": false
       },
       "annotations": {

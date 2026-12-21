@@ -190,13 +190,13 @@ test("HARD06 PROGMEM-7/13 step and monitor state report PC, CPU state, hit check
   assert.equal(data.cpu, "stopped");
   assert.equal(data.pc, "$C003");
   assert.deepEqual(data.checkpointIds, [4]);
-  const fl = data.registers.find((r) => r.name === "FL");
-  assert.equal(fl.hex, "$A3");
-  assert.equal(fl.flags, "N=1 V=0 B=0 D=0 I=0 Z=1 C=1");
-  assert.equal(data.registers.find((r) => r.name === "PC").hex, "$C003");
+  assert.match(data.regs, /^A=2A X=00 Y=00 SP=00 NvbdiZC/);
   const regs = JSON.parse((await debugModuleGroup.invoke("c64_debug", { op: "get_registers" }, ctx)).content[0].text);
   assert.equal(regs.cpu, "stopped");
   assert.equal(regs.pc, "$C003");
+  const fl = regs.registers.find((r) => r.name === "FL");
+  assert.equal(fl.hex, "$A3");
+  assert.equal(fl.flags, "N=1 V=0 B=0 D=0 I=0 Z=1 C=1");
   const back = await debugModuleGroup.invoke("c64_debug", { op: "step_return" }, ctx);
   assert.equal(back.structuredContent.data.pc, "$C010");
   assert.equal(calls.available, 1, "register metadata is read once per client");

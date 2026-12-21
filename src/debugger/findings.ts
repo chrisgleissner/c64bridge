@@ -1,0 +1,341 @@
+/**
+ * Faults that the executed instructions prove or strongly suggest. Each finding names the instruction
+ * that causes it, so the caller does not have to search the history. Pure functions over `Flow`.
+ */
+import { branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
+
+export type Symbols = ReadonlyMap<number, string>;
+
+export interface Finding {
+  readonly kind: string;
+  readonly text: string;
+}
+
+const REGISTERS = ["a", "x", "y"] as const;
+
+const isInterrupt = (frame: CallFrame | undefined) => frame !== undefined && (frame.kind === "irq" || frame.kind === "nmi");
+
+/** The interrupt frame an instruction runs in, directly or through calls; undefined for the main program. */
+export function interruptOf(flow: Flow, step: Executed): CallFrame | undefined {
+  for (let index = step.frame; index > 0; index = flow.frames[index]!.parent) {
+    if (isInterrupt(flow.frames[index])) return flow.frames[index];
+  }
+  return undefined;
+}
+
+export const at = (step: Executed, symbols: Symbols) => `${instructionText(step, symbols)} at ${place(step.pc, symbols)}`;
+
+/** The entry point of a handler: the program's own code when the KERNAL entry at $FF48 jumps to it. */
+function handlerStart(flow: Flow, frame: CallFrame): number {
+  if (frame.target !== 0xff48) return frame.target;
+  for (let index = frame.entry; index < Math.min(frame.entry + 12, flow.steps.length); index += 1) {
+    const step = flow.steps[index]!;
+    if (step.op === 0x6c) return flow.steps[index + 1]?.pc ?? frame.target;
+  }
+  return frame.target;
+}
+
+export function handlerName(flow: Flow, frame: CallFrame, symbols: Symbols): string {
+  return `${frame.kind.toUpperCase()} handler ${place(handlerStart(flow, frame), symbols)}`;
+}
+
+function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
+  const groups = new Map<string, { count: number; text: string }>();
+  let handled = 0;
+  for (const frame of flow.frames) {
+    if (!isInterrupt(frame) || frame.exit === undefined || flow.steps[frame.exit]!.op !== RTI) continue;
+    const before = flow.steps[frame.entry];
+    const after = flow.steps[frame.exit + 1];
+    if (!before || !after) continue;
+    handled += 1;
+    for (const register of REGISTERS) {
+      if (before[register] === after[register]) continue;
+      let cause = frame.exit;
+      while (cause > frame.entry && flow.steps[cause]![register] === after[register]) cause -= 1;
+      const culprit = flow.steps[cause]!;
+      const key = `${register}${culprit.pc}`;
+      const group = groups.get(key);
+      if (group) group.count += 1;
+      else {
+        groups.set(key, {
+          count: 1,
+          text: `The ${handlerName(flow, frame, symbols)} returns with ${register.toUpperCase()} changed ($${hex2(before[register])} -> $${hex2(after[register])}): ${at(culprit, symbols)} sets it and it is not restored before RTI. The interrupted code at ${place(frame.from, symbols)} goes on with the wrong value`,
+        });
+      }
+    }
+  }
+  return [...groups.values()].map(({ count, text }) => ({ kind: "irq_changes_register", text: `${text} (${count} of ${handled} interrupts).` }));
+}
+
+function unacknowledged(flow: Flow, symbols: Symbols): Finding[] {
+  const interrupts = flow.frames.filter((frame) => frame.kind === "irq" && frame.exit !== undefined && flow.steps[frame.exit]!.op === RTI);
+  const immediate = interrupts.filter((frame) => {
+    const next = flow.steps[frame.exit! + 1];
+    const later = flow.steps[frame.exit! + 2];
+    const entered = (step: Executed | undefined) => step !== undefined && step.frame !== frame.parent && flow.frames[step.frame]!.kind === "irq" && flow.steps[flow.frames[step.frame]!.entry] === step;
+    return entered(next) || entered(later);
+  });
+  if (immediate.length < 3 || immediate.length < interrupts.length * 0.6) return [];
+  const frame = immediate[immediate.length - 1]!;
+  const body = flow.steps.slice(frame.entry, frame.exit! + 1);
+  const touches = (address: number, stores: boolean) => body.some((step) => step.ea === address && (stores ? step.access !== "load" : step.access !== "store"));
+  const vic = touches(0xd019, true);
+  const cia = touches(0xdc0d, false);
+  const why = !vic && !cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)"
+    : !vic ? "it reads $DC0D (CIA 1) but never writes $D019, so a VIC interrupt stays pending"
+      : !cia ? "it writes $D019 (VIC) but never reads $DC0D, so a CIA 1 interrupt stays pending"
+        : "check the value written to $D019: only bits written as 1 are cleared";
+  return [{
+    kind: "irq_not_acknowledged",
+    text: `The ${handlerName(flow, frame, symbols)} is entered again right after its RTI (${immediate.length} of ${interrupts.length} times), so the main program hardly runs. The interrupt is not acknowledged: ${why}.`,
+  }];
+}
+
+function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
+  const findings: Finding[] = [];
+  const seen = new Set<string>();
+  for (const odd of flow.oddReturns) {
+    const step = flow.steps[odd.at]!;
+    const writers = odd.writers.map((index) => flow.steps[index]!);
+    const pushes = writers.filter((writer) => writer.op !== JSR);
+    // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS.
+    const table = pushes.length === writers.length && odd.writers.length === 2 && odd.at - Math.min(...odd.writers) <= 12;
+    const key = `${step.pc}:${odd.target}`;
+    if (table || seen.has(key)) continue;
+    seen.add(key);
+    findings.push({
+      kind: "return_to_wrong_address",
+      text: `RTS at ${place(step.pc, symbols)} returns to ${place(odd.target, symbols)}, which no JSR pushed. It took ${pushes.map((push) => `the byte of ${at(push, symbols)}`).join(" and ")} for part of the return address: that push has no pull on this path.`,
+    });
+  }
+  return findings;
+}
+
+function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
+  const visits = new Map<number, { first: Executed; last: Executed; count: number; falling: boolean; rising: boolean }>();
+  for (const step of flow.steps) {
+    if (interruptOf(flow, step)) continue;
+    const seen = visits.get(step.pc);
+    if (!seen) visits.set(step.pc, { first: step, last: step, count: 1, falling: true, rising: true });
+    else {
+      seen.falling &&= step.sp < seen.last.sp;
+      seen.rising &&= step.sp > seen.last.sp;
+      seen.last = step;
+      seen.count += 1;
+    }
+  }
+  const drifting = [...visits.values()].filter((visit) => visit.count >= 4 && (visit.falling || visit.rising));
+  if (drifting.length === 0) return [];
+  const visit = drifting.reduce((best, entry) => (entry.count > best.count ? entry : best));
+  const perPass = (visit.last.sp - visit.first.sp) / (visit.count - 1);
+  const live = new Map<number, number>();
+  for (const index of flow.stackWriters) if (index !== undefined) live.set(flow.steps[index]!.pc, (live.get(flow.steps[index]!.pc) ?? 0) + 1);
+  const [writer, bytes] = [...live].sort((a, b) => b[1] - a[1])[0] ?? [];
+  const culprit = writer === undefined ? undefined : flow.steps.find((step) => step.pc === writer);
+  return [{
+    kind: "stack_drift",
+    text: `The stack ${perPass < 0 ? "grows" : "shrinks"} by ${Math.abs(Math.round(perPass * 10) / 10)} byte(s) each time the program passes ${place(visit.first.pc, symbols)} (SP $${hex2(visit.first.sp)} -> $${hex2(visit.last.sp)} in ${visit.count} passes)${culprit && perPass < 0 && bytes! >= 3 ? `; ${bytes} bytes left there come from ${at(culprit, symbols)}` : ""}.`,
+  }];
+}
+
+/** The instruction that sent the program to the run of code that ends at `index`. */
+export function lastTransfer(flow: Flow, index: number): { readonly step: Executed; readonly index: number } | undefined {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const step = flow.steps[i]!;
+    if (flow.steps[i + 1]!.pc !== ((step.pc + step.size) & 0xffff)) return { step, index: i };
+  }
+  return undefined;
+}
+
+/** Who wrote a byte last in the history before `index`. */
+export function lastWriter(flow: Flow, address: number, index = flow.steps.length): Executed | undefined {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const step = flow.steps[i]!;
+    if (step.ea === address && step.access !== "load") return step;
+  }
+  return undefined;
+}
+
+const wildPlace = (pc: number) => pc < 0x73 || (pc > 0x8a && pc < 0x0200);
+
+function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
+  const index = flow.steps.findIndex((step) => step.op === 0x00 || wildPlace(step.pc));
+  if (index < 0) return [];
+  const step = flow.steps[index]!;
+  const what = step.op === 0 ? `Execution ran into a $00 byte (BRK) at ${place(step.pc, symbols)}` : `Execution left the program and runs at ${place(step.pc, symbols)}`;
+  const transfer = lastTransfer(flow, index);
+  const parts = [what];
+  if (transfer) {
+    const start = flow.steps[transfer.index + 1]!.pc;
+    parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
+    for (let offset = 0; offset < transfer.step.size; offset += 1) {
+      const writer = lastWriter(flow, transfer.step.pc + offset, transfer.index);
+      if (writer) { parts.push(`that instruction was modified by ${at(writer, symbols)}`); break; }
+    }
+  }
+  const writer = lastWriter(flow, step.pc, index);
+  if (writer) parts.push(`the byte was written by ${at(writer, symbols)}`);
+  return [{ kind: "ran_into_non_code", text: `${parts.join("; ")}.` }];
+}
+
+function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
+  const code = new Map<number, Executed>();
+  for (const step of flow.steps) for (let offset = 0; offset < step.size; offset += 1) code.set(step.pc + offset, step);
+  const writes = new Map<number, { step: Executed; count: number }>();
+  for (const step of flow.steps) {
+    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000) continue;
+    const seen = writes.get(step.pc);
+    writes.set(step.pc, { step, count: (seen?.count ?? 0) + 1 });
+  }
+  return [...writes.values()].slice(0, 4).map(({ step, count }) => {
+    const target = code.get(step.ea!)!;
+    const part = step.ea === target.pc ? "the opcode" : "the operand";
+    return { kind: "writes_code", text: `${at(step, symbols)} changes ${part} of the instruction at ${place(target.pc, symbols)}, which runs (${count}x, last ${effectText(step, symbols)}). Intended only if this is self-modifying code.` };
+  });
+}
+
+function indexOverruns(flow: Flow, symbols: Symbols): Finding[] {
+  const groups = new Map<number, { step: Executed; label: string; other: string; start: number; maximum: number; low: number }>();
+  const sorted = [...symbols.keys()].sort((x, y) => x - y);
+  for (const step of flow.steps) {
+    if ((step.mode !== "absoluteX" && step.mode !== "absoluteY") || step.ea === undefined || step.ea <= step.operand) continue;
+    const label = symbols.get(step.operand);
+    if (!label) continue;
+    const next = sorted.find((address) => address > step.operand);
+    if (next === undefined || next > step.ea) continue;
+    const seen = groups.get(step.pc);
+    if (!seen || seen.maximum < step.ea) {
+      groups.set(step.pc, { step, label, other: symbols.get(next)!, start: next, maximum: step.ea, low: step.operand });
+    }
+  }
+  return [...groups.values()]
+    .sort((x, y) => Number(x.step.access === "load") - Number(y.step.access === "load"))
+    .slice(0, 3)
+    .map(({ step, label, other, start, maximum, low }) => ({
+      kind: step.access === "load" ? "reads_past_label" : "writes_past_label",
+      text: `${at(step, symbols)} ${step.access === "load" ? "reads" : "writes"} up to ${label}+${maximum - low}, but ${other} ($${hex4(start)}) starts at ${label}+${start - low}: the index goes ${maximum - start + 1} byte(s) too far, unless ${other} is part of ${label}.`,
+    }));
+}
+
+function inheritedDecimal(flow: Flow, symbols: Symbols): Finding[] {
+  let setter: { step: Executed; interrupt?: CallFrame } | undefined;
+  for (const step of flow.steps) {
+    if (step.mnemonic === "SED") setter = { step, interrupt: interruptOf(flow, step) };
+    else if (step.mnemonic === "CLD" && setter && setter.interrupt === interruptOf(flow, step)) setter = undefined;
+    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08)) continue;
+    const interrupt = interruptOf(flow, step);
+    const setterFrame = setter ? flow.frames[setter.step.frame]! : undefined;
+    if (setter && setter.interrupt === interrupt && setterFrame!.exit === undefined) continue;
+    if (setter && setter.interrupt === interrupt && flow.steps.indexOf(step) <= (setterFrame!.exit ?? Infinity)) continue;
+    const source = setter ? `${at(setter.step, symbols)} set it${setter.interrupt === interrupt ? " and returned without CLD" : ", and an interrupt does not clear it: the handler needs CLD"}` : "D was already set before the recorded history";
+    return [{ kind: "decimal_mode", text: `${at(step, symbols)} calculates in decimal mode (D=1): ${source}.` }];
+  }
+  return [];
+}
+
+function banking(flow: Flow, memory: Uint8Array | undefined, symbols: Symbols): Finding[] {
+  const changes = flow.steps.some((step) => step.ea === 1 && step.access !== "load");
+  let port = changes ? undefined : memory?.[1];
+  let setter: Executed | undefined;
+  const findings = new Map<number, Finding>();
+  for (const step of flow.steps) {
+    if (step.ea === 1) {
+      port = step.value;
+      if (step.access !== "load") setter = step;
+    }
+    if (port === undefined || findings.size >= 3 || findings.has(step.pc)) continue;
+    const by = setter ? `, set by ${at(setter, symbols)}` : "";
+    const io = (port & 4) !== 0 && (port & 3) !== 0;
+    if (!io && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
+      const name = hardwareName(step.operand);
+      findings.set(step.pc, { kind: "io_not_visible", text: `${at(step, symbols)} ${step.access === "load" ? "reads" : "writes"} RAM and not the chip${name ? ` (${name})` : ""}: $01 is $${hex2(port)}${by}, which hides the I/O area.` });
+    } else if (!(port & 2) && (step.op === JSR || step.op === 0x4c) && step.operand >= 0xff81 && step.operand <= 0xfff3) {
+      findings.set(step.pc, { kind: "kernal_not_visible", text: `${at(step, symbols)} calls the KERNAL while its ROM is switched out: $01 is $${hex2(port)}${by}.` });
+    }
+  }
+  return [...findings.values()];
+}
+
+/** The main program loads a variable, changes it and stores it back while an interrupt handler also writes it. */
+function races(flow: Flow, symbols: Symbols): Finding[] {
+  const handlers = new Map<number, Executed>();
+  for (const step of flow.steps) {
+    if (step.ea !== undefined && step.access !== "load" && step.access && step.ea >= 2 && step.ea < 0xd000 && (step.ea < 0x100 || step.ea > 0x1ff) && interruptOf(flow, step)) handlers.set(step.ea, step);
+  }
+  if (handlers.size === 0) return [];
+  const findings = new Map<number, { finding: Finding; lost: boolean }>();
+  const main = flow.steps.map((step, index) => ({ step, index })).filter(({ step }) => !interruptOf(flow, step));
+  for (let i = 0; i < main.length; i += 1) {
+    const { step: load, index: from } = main[i]!;
+    if (load.access !== "load" || load.ea === undefined || !handlers.has(load.ea) || (load.p & 4)) continue;
+    for (let j = i + 1; j < Math.min(i + 13, main.length); j += 1) {
+      const { step: store, index: to } = main[j]!;
+      if (store.ea === load.ea && store.access === "load") break;
+      if (store.ea !== load.ea || store.access !== "store") continue;
+      const between = flow.steps.slice(from + 1, to).find((step) => step.ea === load.ea && step.access !== "load" && interruptOf(flow, step));
+      const known = findings.get(load.ea);
+      if (known && (known.lost || !between)) break;
+      const handler = between ?? handlers.get(load.ea)!;
+      findings.set(load.ea, {
+        lost: between !== undefined,
+        finding: {
+          kind: between ? "lost_update" : "possible_race",
+          text: `${place(load.ea, symbols)} is changed by the main program in several steps (${at(load, symbols)} ... ${at(store, symbols)}) with interrupts enabled, and by ${at(handler, symbols)} in an interrupt. ${between ? "The history shows an interrupt between the load and the store: its change was overwritten." : "An interrupt between the two loses one change."} Protect it with SEI/CLI or use one INC/DEC.`,
+        },
+      });
+      break;
+    }
+  }
+  return [...findings.values()].sort((x, y) => Number(y.lost) - Number(x.lost)).slice(0, 2).map(({ finding }) => finding);
+}
+
+export interface HotLoop {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  readonly passes: number;
+}
+
+/** The loop in which the main program has spent the end of the history, or undefined. */
+export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
+  const main = flow.steps.filter((step) => !interruptOf(flow, step)).slice(-240);
+  if (main.length < 24) return undefined;
+  const latest = new Map<number, Executed>();
+  for (const step of main) if (!latest.has(step.pc) || step.value !== undefined || !step.access) latest.set(step.pc, step);
+  const distinct = [...latest.values()].sort((x, y) => x.pc - y.pc);
+  if (distinct.length > 10) return undefined;
+  const branch = [...main].reverse().find((step) => (isBranch(step.op) && branchTaken(step)) || step.op === 0x4c);
+  if (!branch) return undefined;
+  const last = flow.steps[flow.steps.length - 1]!;
+  const passes = flow.steps.filter((step) => step.pc === branch.pc).length;
+  const loads = distinct.filter((step) => step.access === "load" && step.ea !== undefined && !isIndexedRead(step));
+  const writes = new Set(flow.steps.filter((step) => step.access !== "load" && step.ea !== undefined).map((step) => step.ea));
+  const waits = loads.map((step) => {
+    const hardware = step.ea! >= 0xd000 && step.ea! < 0xe000;
+    const never = !hardware && !writes.has(step.ea) ? `; nothing in the recorded history writes it${last.p & 4 ? " and interrupts are disabled (I=1)" : ""}` : "";
+    return `${place(step.ea!, symbols)}${step.value === undefined || hardware ? "" : `=$${hex2(step.value)}`}${never}`;
+  });
+  const code = distinct.map((step) => instructionText(step, symbols)).join(" / ");
+  return {
+    start: distinct[0]!.pc, end: distinct[distinct.length - 1]!.pc, passes,
+    text: `${place(distinct[0]!.pc, symbols)}: ${code} (${passes} passes)${waits.length ? `. It reads ${waits.join(", ")}` : ""}.`,
+  };
+}
+
+const isIndexedRead = (step: Executed) => step.mode === "absoluteX" || step.mode === "absoluteY" || step.mode === "indirectY" || step.mode === "indirectX";
+
+/** All faults in the order in which they usually matter. */
+export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array): Finding[] {
+  return [
+    ...oddReturns(flow, symbols),
+    ...wildExecution(flow, symbols),
+    ...unacknowledged(flow, symbols),
+    ...changedRegisters(flow, symbols),
+    ...stackDrift(flow, symbols),
+    ...banking(flow, memory, symbols),
+    ...inheritedDecimal(flow, symbols),
+    ...indexOverruns(flow, symbols),
+    ...races(flow, symbols),
+    ...codeWrites(flow, symbols),
+  ];
+}
