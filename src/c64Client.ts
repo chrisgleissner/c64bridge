@@ -3500,6 +3500,11 @@ export class C64Client {
       await this.withViceMonitor((client) => client.memSet(address, buf));
     }
 
+    /** Whether a pause or a debugger stop holds the CPU of the active VICE. */
+    async viceCpuStopped(): Promise<boolean> {
+      return (await this.requireViceBackend()).isCpuStopped();
+    }
+
     async viceJoyportSet(port: 1 | 2, activeLowMask: number): Promise<void> {
       await this.withViceMonitor((client) => client.joyportSet(port, activeLowMask));
     }

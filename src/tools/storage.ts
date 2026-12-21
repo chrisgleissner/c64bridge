@@ -6,6 +6,7 @@ import {
   stringSchema,
 } from "./schema.js";
 import { textResult } from "./responses.js";
+import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { assertSafeDevicePath } from "../devicePathSafety.js";
 import { readHostFile, DISK_IMAGE_MAX_READ_BYTES } from "../hostPaths.js";
 import {
@@ -306,6 +307,8 @@ export const storageModule = defineToolModule({
               details: normaliseFailure(result.details),
             });
           }
+
+          if (ctx.platform.id === "vice") clearViceSymbols(); // the mount resets the machine, so the labelled program is gone
 
           const details = toRecord(result.details) ?? {};
           const finalMode = typeof details.mode === "string" ? details.mode : parsed.mode ?? null;
