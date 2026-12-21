@@ -513,3 +513,5 @@ TOOL-943	test	bridge	test:test/gd2EditorFormats.test.mjs	2026-12-21	`readTmx` in
 TOOL-944	test	bridge	test:test/assetPalettes.test.mjs	2026-12-21	`VIC_PALETTE` in src/vicBitmap.ts; the test draws each documented RGB value and reads the index from the converted sprite
 TOOL-945	test	bridge	test:test/assetPalettes.test.mjs	2026-12-21	`KNOWN_PALETTES` in src/assets/palettes.ts: the .vpl files of VICE 3.10, and default_colors of software/u64/u64_config.cc in the 1541ultimate source for `ultimate64`; tolerance 1 per channel; not used when two fitting palettes disagree about an index
 TOOL-946	test	bridge	test:test/assetPalettes.test.mjs	2026-12-21	`translateSourceColors` in src/assets/palettes.ts lists up to 8 colours, and only the counts for a picture with more than 64 colours
+TOOL-947	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`parseVicState` in src/tools/registry/graphics.ts; hardware rule: VIC-073, VIC-074, VIC-075
+TOOL-948	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`vicSeesCharRom` in src/ioRange.ts; hardware rule: VIC-012, VIC-026

@@ -239,6 +239,8 @@ One task engine serves two kinds of task. Interval tasks are `c64_system` `start
 - VICE resource names are validated case-insensitively, and unsafe file-backed resources remain blocked. Keyboard feed failures and debug-stop timeouts are errors. <!-- A:TOOL-679 -->
 - Ultimate firmware file discovery is single-directory and returns at most one match per pattern. `fs_stats` and shuffle use this contract and do not recursively enumerate the device filesystem. Matched filenames are used for launching rather than echoed wildcards. Disk mount verification failures are reported. <!-- A:TOOL-680 -->
 - Mock and headless VICE tests do not establish Ultimate firmware behavior. Measured on the Ultimate 64 Elite only: I/O visibility, ROM-bank reads, wildcard responses and the REST joystick tap hold (`c64://ultimate/hardware`). Not measured: when the firmware applies network setting changes, and all of these checks on the C64U and U2. No real hardware is required by the automated suites. <!-- A:TOOL-681 A:ULT-086 A:ULT-087 A:ULT-091 -->
+- `get_display_state` reports `mode: "invalid"` when $D011 bit 6 (ECM) is set together with bitmap mode or multicolour mode, because the VIC-II then shows a black display window. <!-- A:TOOL-947 -->
+- In banks 0 and 2 the VIC-II reads the character ROM at offsets $1000-$1FFF of the bank. `get_display_state` reports this as `charsetInRom`, and as a warning when a bitmap or the screen memory lies there; `c64_extract` `sprites` marks such blocks with `vicSeesRom`. <!-- A:TOOL-948 -->
 
 ## Asset converters
 

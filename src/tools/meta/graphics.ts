@@ -7,7 +7,7 @@ import { normalizeErrorDetails } from "./util.js";
 import { promises as fs } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { resolveHostChildPath, resolveHostPath } from "../../hostPaths.js";
-import { rangeOverlapsIo } from "../../ioRange.js";
+import { rangeOverlapsIo, vicSeesCharRom } from "../../ioRange.js";
 import { parseNumericLiteral, assertNotBareHex, assertAddressRange } from "../../numericArg.js";
 import { acquireOwnedPause, resumeWarning } from "../pauseGuard.js";
 
@@ -81,6 +81,8 @@ interface SpriteAnalysis {
   rowActivations?: Array<{ row: number; setBits: number; firstBit: number | null; lastBit: number | null }>;
   /** VIC bank (0-3) of the block and the sprite data pointer value that selects it within that bank. */
   vicBank?: number;
+  /** Set when the VIC-II reads the character ROM, not this RAM, at the sprite's address. */
+  vicSeesRom?: boolean;
   pointer?: string;
 }
 
@@ -295,6 +297,7 @@ export const tools: ToolDefinition[] = [
             // Sprite data pointer: the block number inside the 16 KB VIC bank (address within the bank / 64).
             analysis.vicBank = spriteAddress >> 14;
             analysis.pointer = `$${(((spriteAddress & 0x3FFF) >> 6) & 0xFF).toString(16).toUpperCase().padStart(2, "0")}`;
+            if (vicSeesCharRom(spriteAddress)) analysis.vicSeesRom = true;
             if (!includeRows) delete (analysis as Partial<SpriteAnalysis>).rowActivations;
             sprites.push(analysis);
           }
@@ -324,6 +327,10 @@ export const tools: ToolDefinition[] = [
           if (startAddress % 64 !== 0) {
             // Sprite data starts on a 64-byte block boundary (pointer x 64), so a scan from another address sees shifted windows.
             warnings = [...(warnings ?? []), `address $${formatAddressHex(startAddress)} is not a multiple of 64; real sprite blocks start at multiples of 64 ($${formatAddressHex(startAddress - (startAddress % 64))}, +64, ...), so these windows are probably shifted`];
+          }
+          const hidden = sprites.filter((sprite) => sprite.vicSeesRom);
+          if (hidden.length > 0) {
+            warnings = [...(warnings ?? []), `${hidden.length} sprite(s) (vicSeesRom) lie at $1000-$1FFF or $9000-$9FFF, where the VIC-II reads the character ROM instead of RAM; copy them to another block before showing them`];
           }
           return jsonResult({
             scanned: {

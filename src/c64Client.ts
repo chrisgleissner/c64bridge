@@ -6,6 +6,7 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
+import { vicSeesCharRom } from "./ioRange.js";
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
@@ -3916,13 +3917,6 @@ function normaliseColorNibble(value: number): number {
 
 function hex4(value: number): string {
   return value.toString(16).toUpperCase().padStart(4, "0");
-}
-
-/** True when the VIC-II sees the character ROM, not RAM, at this address (offsets $1000-$1FFF of banks 0 and 2). */
-function vicSeesCharRom(address: number): boolean {
-  const bank = address >> 14;
-  const offset = address & 0x3FFF;
-  return (bank === 0 || bank === 2) && offset >= 0x1000 && offset < 0x2000;
 }
 
 /** Memory the VIC-II reads for the current screen mode: screen RAM and either the bitmap or a RAM character set. */
