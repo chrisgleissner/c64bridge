@@ -1,13 +1,13 @@
 // Artifact bundling meta tool
 import type { ToolDefinition } from "../types.js";
-import { objectSchema, stringSchema, arraySchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
+import { addressSchema, objectSchema, stringSchema, arraySchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, ToolUnsupportedPlatformError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { getPlatformStatus } from "../../platform.js";
 import { promises as fs } from "node:fs";
 import { resolve as resolvePath, join as joinPath, isAbsolute } from "node:path";
-import { resolveAddressSymbol } from "../../knowledge.js";
-import { parseNumericLiteral, assertNotBareHex, assertAddressRange } from "../../numericArg.js";
+import { parseAddressArg } from "../memory.js";
+import { assertAddressRange } from "../../numericArg.js";
 import { isWithin, resolveHostChildPath, resolveHostPath } from "../../hostPaths.js";
 
 const MAX_BUNDLE_MEMORY_BYTES = 2 * 1024 * 1024;
@@ -22,7 +22,7 @@ const bundleRunArtifactsArgsSchema = objectSchema({
     memoryRanges: optionalSchema(arraySchema(objectSchema({
       description: "Memory range to snapshot",
       properties: {
-        address: stringSchema({ description: "Start address", minLength: 1 }),
+        address: addressSchema({ description: "Start address" }),
         length: numberSchema({ description: "Length in bytes", integer: true, minimum: 1, maximum: 65536 }),
       },
       required: ["address", "length"],
@@ -71,12 +71,7 @@ export const tools: ToolDefinition[] = [
         let totalMemoryBytes = 0;
         const resolvedRanges = memoryRanges.map((range, i) => {
           const rangePath = `$.memoryRanges[${i}]`;
-          const literal = parseNumericLiteral(range.address, `${rangePath}.address`);
-          const address = literal ?? resolveAddressSymbol(range.address);
-          if (address === undefined) {
-            assertNotBareHex(range.address, `${rangePath}.address`);
-            throw new ToolValidationError(`Invalid address "${range.address}"`, { path: `${rangePath}.address` });
-          }
+          const address = parseAddressArg(range.address, `${rangePath}.address`);
           assertAddressRange(address, range.length, `${rangePath}.length`);
           totalMemoryBytes += range.length;
           if (totalMemoryBytes > MAX_BUNDLE_MEMORY_BYTES) {

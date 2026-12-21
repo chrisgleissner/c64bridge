@@ -6,6 +6,7 @@ import {
   type OperationMap,
 } from "./types.js";
 import {
+  addressSchema,
   arraySchema,
   booleanSchema,
   literalSchema,
@@ -172,8 +173,8 @@ const createCheckpointArgsSchema = objectSchema({
   description: "Create a new checkpoint (breakpoint) in VICE.",
   properties: {
     op: literalSchema("create_checkpoint"),
-    address: stringSchema({ description: `Start address: ${ADDRESS_FORMS}.`, minLength: 1 }),
-    endAddress: optionalSchema(stringSchema({ description: "End address (inclusive) of an address range, in the same forms as address.", minLength: 1 })),
+    address: addressSchema({ description: `Start address: ${ADDRESS_FORMS}.` }),
+    endAddress: optionalSchema(addressSchema({ description: "End address (inclusive) of an address range, in the same forms as address." })),
     stopOnHit: optionalSchema(booleanSchema({ description: "Pause execution when hit (default true).", default: true })),
     enabled: optionalSchema(booleanSchema({ description: "Whether the checkpoint is enabled.", default: true })),
     temporary: optionalSchema(booleanSchema({ description: "One-shot. Requires a running CPU.", default: false })),
@@ -291,7 +292,7 @@ const waitForStateArgsSchema = objectSchema({
   description: "Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first.",
   properties: {
     op: literalSchema("wait_for_state"),
-    expectedPC: optionalSchema(stringSchema({ description: "PC address to wait for, in the same forms as address.", minLength: 1 })),
+    expectedPC: optionalSchema(addressSchema({ description: "PC address to wait for, in the same forms as address." })),
     timeoutMs: optionalSchema(numberSchema({ description: "Maximum wait time in milliseconds.", integer: true, minimum: 1, maximum: 60000, default: 5000 })),
     pollMs: optionalSchema(numberSchema({ description: "Poll interval in milliseconds.", integer: true, minimum: 10, maximum: 1000, default: 100 })),
   },
@@ -355,7 +356,7 @@ const profileFrameArgsSchema = objectSchema({
     frameClock: frameClockSchema,
     frames: optionalInteger(1, 600, 60),
     routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
-      properties: { entry: stringSchema({ minLength: 1, maxLength: 64 }), exit: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })) },
+      properties: { entry: addressSchema(), exit: optionalSchema(addressSchema()) },
       required: ["entry"],
       additionalProperties: false,
     }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
@@ -372,7 +373,7 @@ const diagnoseArgsSchema = objectSchema({
     samples: optionalInteger(2, 10, 3),
     sampleIntervalMs: optionalInteger(10, 1000, 50),
     codeRange: listed(optionalSchema(objectSchema<{ start: string; end: string }>({
-      properties: { start: stringSchema({ minLength: 1 }), end: stringSchema({ minLength: 1 }) },
+      properties: { start: addressSchema(), end: addressSchema() },
       required: ["start", "end"],
       additionalProperties: false,
     })), { type: "object", properties: { start: {}, end: {} } }),

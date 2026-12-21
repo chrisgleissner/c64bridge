@@ -202,6 +202,32 @@ export function numberSchema(options: NumberSchemaOptions = {}): Schema<number> 
   });
 }
 
+/**
+ * A C64 address: a string in the forms of parseAddressArg, or a JSON integer, which is passed on as its decimal
+ * string so that every address goes through one parser.
+ */
+export function addressSchema(options: { readonly description?: string } = {}): Schema<string> {
+  return createSchema<string>({
+    type: ["string", "integer"],
+    ...(options.description ? { description: options.description } : {}),
+  }, (value, path) => {
+    if (value === undefined || value === null) {
+      throw new ToolValidationError("Value is required", { path });
+    }
+    if (typeof value === "number") {
+      if (!Number.isInteger(value) || value < 0 || value > 0xffff) {
+        throw new ToolValidationError("A numeric address must be an integer from 0 to 65535", { path, details: { received: value } });
+      }
+      return String(value);
+    }
+    ensureType(typeof value === "string", "Expected a string or an integer", path, { receivedType: typeof value });
+    if ((value as string).length === 0) {
+      throw new ToolValidationError("String must have length ≥ 1", { path, details: { minLength: 1, received: 0 } });
+    }
+    return value as string;
+  });
+}
+
 export function integerSchema(options: Omit<NumberSchemaOptions, "integer"> = {}): Schema<number> {
   return numberSchema({ ...options, integer: true });
 }

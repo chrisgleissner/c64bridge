@@ -8,6 +8,7 @@ See <https://www.gnu.org/licenses/> for details.
 
 import { vicSeesCharRom } from "./ioRange.js";
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import { createSocket, type Socket } from "node:dgram";
@@ -52,7 +53,7 @@ import {
   screenLayoutFromRegisters,
 } from "./device.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
-import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
+import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
 import {
   analyzeStereoStream,
@@ -456,6 +457,14 @@ const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
 const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
 const VICE_PAL_INNER_ROW_SHIFT = 1;
 
+/** The backend one tool call works on; see C64Client.runOnSelectedBackend. */
+interface CallSelection {
+  readonly client: C64Client;
+  facade: Promise<C64Facade>;
+}
+
+const callSelection = new AsyncLocalStorage<CallSelection>();
+
 export class C64Client {
   private readonly baseUrl: string;
   private readonly openVideoSource: OpenDatagramSource | undefined;
@@ -478,7 +487,8 @@ export class C64Client {
   private readonly viceJoyportSavedDevice = new Map<1 | 2, number>();
   private readonly initPromise: Promise<void>;
   private activeType: DeviceType = "c64u";
-  private facadePromise: Promise<C64Facade>;
+  /** Backend selected for new tool calls. */
+  private selectedFacade!: Promise<C64Facade>;
   private readonly sidwaveSessions = new Map<C64Facade, SidwaveSession>();
   private readonly sidwaveQueue = new WeakMap<C64Facade, Promise<unknown>>();
   private pendingSidwave = 0;
@@ -521,6 +531,35 @@ export class C64Client {
     });
   }
 
+  /** Reads give the backend of the running tool call, or the selected one outside a call; writes change the selected one. */
+  private get facadePromise(): Promise<C64Facade> {
+    return this.currentCallSelection()?.facade ?? this.selectedFacade;
+  }
+
+  private set facadePromise(facade: Promise<C64Facade>) {
+    this.selectedFacade = facade;
+  }
+
+  private currentCallSelection(): CallSelection | undefined {
+    const selection = callSelection.getStore();
+    return selection?.client === this ? selection : undefined;
+  }
+
+  /**
+   * Runs one tool call on the backend that is selected now. Every step of the call, including work it awaits
+   * later, uses that backend, so a `switchBackend` made by another call cannot retarget it. A switch made
+   * inside the call moves the call along.
+   */
+  runOnSelectedBackend<T>(operation: () => Promise<T>): Promise<T> {
+    return callSelection.run({ client: this, facade: this.selectedFacade }, operation);
+  }
+
+  /** Moves the running tool call to the selected backend, for a call that selects the backend which is already selected. */
+  followSelectedBackend(): void {
+    const selection = this.currentCallSelection();
+    if (selection) selection.facade = this.selectedFacade;
+  }
+
   private async requireViceBackend(): Promise<ViceBackend> {
     const facade = await this.facadePromise;
     if (facade.type !== "vice") {
@@ -537,7 +576,9 @@ export class C64Client {
    * Snapshot the facade currently active for this invocation. A multi-step
    * flow (pause/read/write/resume, or repeated polling) must resolve the
    * facade once and reuse that same instance for every step, so a concurrent
-   * `switchBackend` cannot retarget an operation already underway.
+   * `switchBackend` cannot retarget an operation already underway. Calls made
+   * through the tool registry are bound as a whole (`runOnSelectedBackend`);
+   * pin when the work outlives the call or runs without the registry.
    */
   async pinFacade(): Promise<C64Facade> {
     return this.facadePromise;
@@ -545,10 +586,11 @@ export class C64Client {
 
   async getActiveBackendType(): Promise<DeviceType> {
     await this.initPromise;
-    return this.activeType;
+    const selection = this.currentCallSelection();
+    return (selection && (await selection.facade).type) ?? this.activeType;
   }
 
-  /** The current selection for callers that have already awaited client initialization. */
+  /** The backend selected for new calls, for callers that have already awaited client initialization. */
   getSelectedBackendType(): DeviceType {
     return this.activeType;
   }
@@ -616,8 +658,9 @@ export class C64Client {
     const select = () => {
       if (type !== this.activeType) beforeSwitch?.(this.activeType);
       // Platform state is owned by the caller, which updates global routing.
-      this.facadePromise = nextFacade;
+      this.selectedFacade = nextFacade;
       this.activeType = type;
+      this.followSelectedBackend();
       if (type !== "c64u" && this.c64uVideoCaptureSession) {
         void this.releaseVideoCapture().catch(() => {});
       }
@@ -628,11 +671,13 @@ export class C64Client {
       const switching = (async () => {
         await previous?.catch(() => {});
         if (type !== this.activeType) {
-          const facade = await this.facadePromise;
+          const facade = await this.selectedFacade;
           await this.withSidwaveQueue(facade, async () => {
             await this.releaseManagedSidwave(facade);
             select();
           });
+        } else {
+          this.followSelectedBackend();
         }
       })();
       this.sidwaveSwitch = switching;
@@ -668,9 +713,9 @@ export class C64Client {
     this.pendingSidwave++;
     try {
       // Pin before queuing; a completed concurrent switch must not retarget a score.
-      const selected = this.facadePromise;
-      const facade = options.facade ?? await selected;
-      if (this.sidwaveSwitch || selected !== this.facadePromise || facade !== await selected) {
+      const selected = this.selectedFacade;
+      const facade = options.facade ?? await this.facadePromise;
+      if (this.sidwaveSwitch || selected !== this.selectedFacade || facade !== await selected) {
         throw new Error("The backend changed before SIDWAVE playback could start");
       }
       return await this.withSidwaveQueue(facade, async () => {
@@ -3763,7 +3808,13 @@ export class C64Client {
         message: error.message,
         status: error.response?.status,
         data: error.response?.data,
+        // No response arrived, and the HTTP client sends nothing more to the device for this long.
+        ...(isTransportFailure(error) ? { retryInMs: DEVICE_DOWN_BACKOFF_MS } : {}),
       };
+    }
+
+    if (error instanceof DeviceUnreachableError) {
+      return { message: error.message, retryInMs: error.retryInMs };
     }
 
     if (error instanceof Error) {
@@ -4290,6 +4341,18 @@ export function buildEpsonBitmapBasicProgram(opts: {
   return lines.join("\n");
 }
 
+/**
+ * ESC = m n: m + 256 * n bytes follow (13 per character + 2, MPS-1230 user's guide, pages 125-127).
+ * The Ultimate emulation skips exactly that many bytes and defines nothing (mps_printer_cbm.cc, case
+ * 0x3D), so there only the count matters. The order of the bytes is for a real printer and is not
+ * verified on one: the example program of the guide sends 20 and then the first character code. The
+ * guide describes 12 bytes per character (a, p1 to p11) but counts 13. It gives the command for the
+ * IBM Proprinter mode as well, and other manuals of Proprinter-compatible printers show two attribute
+ * bytes before the 11 columns; the second one is sent as 0.
+ */
+const DLL_FONT_ID = 20;
+const DLL_BYTES_PER_CHAR = 13;
+
 export function buildCommodoreDllBasicProgram(opts: {
   firstChar: number;
   chars: Array<{ a?: 0 | 1; columns: number[] }>;
@@ -4299,19 +4362,20 @@ export function buildCommodoreDllBasicProgram(opts: {
   const firstChar = Math.max(33, Math.min(126, Math.floor(opts.firstChar)));
   const numChars = Math.max(1, Math.floor(opts.chars?.length ?? 0));
   const saddr = typeof opts.secondaryAddress === "number" ? opts.secondaryAddress : 0;
-  const t = numChars * 13 + 2;
+  const t = numChars * DLL_BYTES_PER_CHAR + 2;
   const n = Math.floor(t / 256);
   const m = t - n * 256;
-  const s = 32;
-  const a = Math.max(0, Math.min(1, Math.floor(opts.chars?.[0]?.a ?? 0)));
+  // Every PRINT#1 ends with a semicolon and separates its values with semicolons: a comma would send
+  // spaces and the end of a line a carriage return, which the printer would count as glyph data.
   const lines: string[] = [];
   lines.push(`10 OPEN1,4,${saddr}`);
-  lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${firstChar});CHR$(${s});CHR$(${a})`);
+  lines.push(`20 PRINT#1,CHR$(27);"=";CHR$(${m});CHR$(${n});CHR$(${DLL_FONT_ID});CHR$(${firstChar});`);
   let ln = 30;
   for (let idx = 0; idx < numChars; idx += 1) {
     const cols = (opts.chars[idx]?.columns ?? []).slice(0, 11).map((v) => Math.max(0, Math.min(255, Math.floor(v))));
     while (cols.length < 11) cols.push(0);
-    lines.push(`${ln} PRINT#1${cols.map((v) => `,CHR$(${v})`).join("")}`);
+    const a = Math.max(0, Math.min(1, Math.floor(opts.chars[idx]?.a ?? 0)));
+    lines.push(`${ln} PRINT#1,${[a, 0, ...cols].map((v) => `CHR$(${v});`).join("")}`);
     ln += 10;
   }
   if (opts.formFeed !== false) {
