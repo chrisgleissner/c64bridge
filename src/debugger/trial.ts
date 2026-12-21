@@ -1,0 +1,189 @@
+/** Runs a routine, or the program for some frames, with changed registers and memory; reports what happened and puts everything back. */
+import type { CpuControl } from "../device.js";
+import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
+import { diagnose } from "./diagnosis.js";
+import { hex2, place, registerText } from "./flow.js";
+import type { Symbols } from "./findings.js";
+import { readMachine, registersLine, type MachineView } from "./inspect.js";
+import { callRoutine, FRAME_CYCLES } from "./trace.js";
+
+export interface TrialOptions {
+  /** Routine to call; without it the program goes on from where it is. */
+  readonly address?: number;
+  readonly registers: ReadonlyMap<"A" | "X" | "Y" | "P", number>;
+  readonly writes: ReadonlyArray<{ readonly address: number; readonly bytes: Uint8Array }>;
+  readonly frames: number;
+  readonly keep: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export interface TrialReport {
+  readonly outcome: string;
+  readonly returned?: boolean;
+  readonly cycles?: number;
+  readonly regs: string;
+  readonly changed: readonly string[];
+  readonly faults?: readonly string[];
+  readonly loop?: string;
+  readonly last?: readonly string[];
+  readonly state: string;
+}
+
+type TrialMonitor = Pick<ViceClient,
+  "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete" | "registersGet" | "registersSet" | "cpuHistoryGet" | "memGet" | "memGetBank" | "memSet" | "banksAvailable" | "checkpointGet">;
+
+/** Where a program that has crashed or ended arrives: BRK handler, BASIC error message, BASIC READY loop. */
+const ENDS: ReadonlyMap<number, string> = new Map([
+  [0xfe66, "crashed: BRK executed"], [0xa437, "ended with a BASIC error"], [0xa474, "ended at the BASIC prompt"],
+]);
+
+/** Bytes that the KERNAL interrupt changes all the time: clock, key matrix and cursor. */
+const HOUSEKEEPING = new Set([0xa0, 0xa1, 0xa2, 0xc5, 0xc6, 0xcb, 0xcc, 0xcd, 0xce, 0xcf, 0x91, 0x028d, 0x028e, 0x0287]);
+/** Readable VIC registers that hold what the program wrote; $D011 is masked, raster and flag registers are left out. */
+const VIC_SKIP = new Set([0x12, 0x19, 0x1e, 0x1f]);
+
+interface Image {
+  readonly view: MachineView;
+  readonly ram: Uint8Array;
+  readonly io: Uint8Array;
+}
+
+export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: readonly ViceRegisterMetadata[], symbols: Symbols, options: TrialOptions): Promise<TrialReport> {
+  const banks = await client.banksAvailable();
+  const bank = (name: string) => banks.find((entry) => entry.name === name)?.id ?? 0;
+  const read = async (history: number): Promise<Image> => {
+    const [view, ram, io] = await Promise.all([
+      readMachine(client, metadata, { history }), client.memGetBank(0, 0xffff, bank("ram")), client.memGetBank(0xd000, 0xdfff, bank("io")),
+    ]);
+    return { view, ram: Uint8Array.from(ram), io: Uint8Array.from(io) };
+  };
+  const before = await read(1);
+  const { registers } = before.view;
+  const created: number[] = [];
+  const trap = async (address: number, condition?: string) => {
+    const { id } = await client.checkpointCreate({ start: address, end: address, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations: { execute: true, load: false, store: false } });
+    created.push(id);
+    if (condition) await client.checkpointSetCondition(id, condition);
+    return id;
+  };
+  let returnTrap: number | undefined;
+  const ends = new Map<number, string>();
+  let restored = false;
+  try {
+    for (const write of options.writes) await client.memSet(write.address, Buffer.from(write.bytes));
+    const set = new Map<string, number>([...options.registers].map(([name, value]) => [name === "P" ? "FL" : name, value]));
+    if (options.address !== undefined) {
+      // RTS returns to the interrupted code, whose address is watched, so no program memory is touched.
+      await callRoutine(client, registers, options.address, set, metadata);
+      returnTrap = await trap(registers.pc, `SP == $${hex2(registers.sp)}`);
+    } else if (set.size) {
+      await client.registersSet([...set].map(([name, value]) => ({ name, value })), { metadata });
+    }
+    for (const [address, text] of ENDS) ends.set(await trap(address), text);
+
+    const startCycle = Number(before.view.history?.[0]?.cycle ?? 0);
+    const budget = options.frames * FRAME_CYCLES;
+    let cycles = 0;
+    let outcome: string | undefined;
+    let returned = false;
+    const deadline = Date.now() + 2_000 + options.frames * 80;
+    while (outcome === undefined && cycles < budget && Date.now() < deadline) {
+      options.signal?.throwIfAborted();
+      const stop = await cpu.run(Math.min(250, Math.max(20, Math.ceil((budget - cycles) / 985))));
+      const [entry] = (await client.cpuHistoryGet(1, 0, metadata)).slice(-1);
+      cycles = Number(entry?.cycle ?? 0) - startCycle;
+      if (stop.jammed) outcome = "crashed: JAM opcode executed";
+      else if (returnTrap !== undefined && stop.checkpointIds.includes(returnTrap)) { outcome = "returned"; returned = true; }
+      else for (const id of stop.checkpointIds) outcome ??= ends.get(id) ?? `stopped at checkpoint ${id}`;
+    }
+    const after = await read(8192);
+    const crashed = outcome?.startsWith("crashed") ?? false;
+    const history = after.view.history ?? [];
+    // Only what the trial executed counts, not the program before it.
+    const own = history.filter((entry) => Number(entry.cycle) > startCycle);
+    const report = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, lines: crashed ? 12 : 6 });
+    const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
+    const changed = describeChanges(before, after, symbols, options);
+    if (!options.keep) {
+      await restore(client, before, after, metadata, bank("ram"));
+      restored = true;
+    }
+    return {
+      outcome: outcome ?? `still running after ${(cycles / FRAME_CYCLES).toFixed(1)} frames`,
+      ...(options.address === undefined ? {} : { returned }),
+      ...(returned && own.length < history.length ? { cycles: ownCycles(own, options.address!) } : returned ? { cycles } : {}),
+      regs: outcome === ENDS.get(0xfe66) && brk ? registerText({ ...brk, p: brk.flags }) : registersLine(after.view.registers),
+      changed,
+      ...(report.faults ? { faults: report.faults } : {}),
+      ...(report.loop && !returned ? { loop: report.loop } : {}),
+      ...(!returned && report.last ? { last: report.last } : {}),
+      state: options.keep ? "The changes stay." : "Restored: RAM, colour RAM, VIC and CPU registers. Not restored: raster position, CIA timers, SID.",
+    };
+  } finally {
+    for (const id of created) await client.checkpointDelete(id).catch(() => undefined);
+    if (!restored && !options.keep) await restore(client, before, await read(1), metadata, bank("ram")).catch(() => undefined);
+  }
+}
+
+function ownCycles(history: NonNullable<MachineView["history"]>, address: number): number {
+  const first = history.find((entry) => entry.pc === address) ?? history[0];
+  const last = history[history.length - 1];
+  // The last instruction is the RTS, 6 cycles.
+  return first && last ? Number(last.cycle - first.cycle) + 6 : 0;
+}
+
+/** Contiguous runs of changed bytes, `label+n ($C042) 03 -> 00`. */
+function describeChanges(before: Image, after: Image, symbols: Symbols, options: TrialOptions): string[] {
+  const given = new Set(options.writes.flatMap((write) => Array.from(write.bytes, (_, index) => write.address + index)));
+  const differs: Array<{ address: number; old: number; now: number }> = [];
+  for (let address = 2; address < 0x10000; address += 1) {
+    if (address >= 0x100 && address < 0x200) continue;
+    if (before.ram[address] === after.ram[address] || HOUSEKEEPING.has(address) || given.has(address)) continue;
+    differs.push({ address, old: before.ram[address]!, now: after.ram[address]! });
+  }
+  for (let offset = 0; offset < 0xc00; offset += 1) {
+    if (offset >= 0x2f && offset < 0x800) continue;
+    const mask = offset >= 0x800 || (offset >= 0x20 && offset < 0x2f) ? 0x0f : offset === 0x11 ? 0x7f : 0xff;
+    const [old, now] = [before.io[offset]! & mask, after.io[offset]! & mask];
+    if (old === now || (offset < 0x2f && VIC_SKIP.has(offset)) || given.has(0xd000 + offset)) continue;
+    differs.push({ address: 0xd000 + offset, old, now });
+  }
+  const runs: Array<typeof differs> = [];
+  for (const entry of differs) {
+    const run = runs[runs.length - 1];
+    if (run && entry.address - run[run.length - 1]!.address === 1 && !symbols.has(entry.address)) run.push(entry);
+    else runs.push([entry]);
+  }
+  const lines = runs.slice(0, 16).map((run) => {
+    const bytes = (values: number[]) => `${values.slice(0, 6).map(hex2).join(" ")}${values.length > 6 ? " .." : ""}`;
+    return `${place(run[0]!.address, symbols)}${run.length > 1 ? ` ${run.length} bytes` : ""}: ${bytes(run.map((entry) => entry.old))} -> ${bytes(run.map((entry) => entry.now))}`;
+  });
+  return runs.length > 16 ? [...lines, `... and ${runs.length - 16} more places`] : lines;
+}
+
+async function restore(client: TrialMonitor, before: Image, after: Image, metadata: readonly ViceRegisterMetadata[], ramBank: number): Promise<void> {
+  const setBank = async (start: number, bytes: Uint8Array, bank: number) => client.memSet(start, Buffer.from(bytes), bank);
+  for (let page = 0; page < 0x100; page += 1) {
+    const old = before.ram.subarray(page * 256, page * 256 + 256);
+    const now = after.ram.subarray(page * 256, page * 256 + 256);
+    let low = 0;
+    let high = 255;
+    if (page === 0) low = 2;
+    while (low <= high && old[low] === now[low]) low += 1;
+    while (high >= low && old[high] === now[high]) high -= 1;
+    if (low <= high) await setBank(page * 256 + low, old.subarray(low, high + 1), ramBank);
+  }
+  if (before.view.memory[1] !== after.view.memory[1]) await client.memSet(1, Buffer.from([before.view.memory[1]!]));
+  const ioVisible = (before.view.memory[1]! & 4) !== 0 && (before.view.memory[1]! & 3) !== 0;
+  if (ioVisible) {
+    for (let offset = 0; offset < 0x2f; offset += 1) {
+      if (VIC_SKIP.has(offset) || before.io[offset] === after.io[offset]) continue;
+      if (offset === 0x11 && ((before.io[offset]! ^ after.io[offset]!) & 0x7f) === 0) continue;
+      await client.memSet(0xd000 + offset, Buffer.from([before.io[offset]! & (offset === 0x11 ? 0x7f : 0xff)]));
+    }
+    const colours = before.io.subarray(0x800, 0xc00);
+    if (colours.some((value, index) => (value & 15) !== (after.io[0x800 + index]! & 15))) await client.memSet(0xd800, Buffer.from(colours));
+  }
+  const { a, x, y, sp, p, pc } = before.view.registers;
+  await client.registersSet([["A", a], ["X", x], ["Y", y], ["SP", sp], ["FL", p], ["PC", pc]].map(([name, value]) => ({ name: name as string, value: value as number })), { metadata });
+}

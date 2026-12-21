@@ -3642,7 +3642,7 @@
     {
       "name": "c64_debug",
       "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
-      "description": "Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.",
+      "description": "Find why a C64 program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3666,19 +3666,19 @@
               "continue_execution",
               "profile_border",
               "profile_frame",
-              "diagnose"
+              "diagnose",
+              "trace",
+              "try_run"
             ],
             "description": "Selects the operation."
           },
           "id": {
             "type": "integer",
-            "description": "Debugger checkpoint identifier.",
-            "minimum": 1
+            "description": "Checkpoint id."
           },
           "address": {
             "type": "string",
-            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n.",
-            "minLength": 1
+            "description": "Address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
           },
           "endAddress": {
             "type": [
@@ -3697,11 +3697,7 @@
             "default": true
           },
           "enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Set to true to enable, false to disable. Limits depend on op."
+            "type": "boolean"
           },
           "temporary": {
             "type": [
@@ -3720,19 +3716,15 @@
             "maxLength": 64
           },
           "condition": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Stop only if true: A == 0 && @lives > 3 (@ reads the byte).",
-            "minLength": 1
+            "type": "string",
+            "description": "Hit only if true, e.g. A == 0 && @lives > 3; @ reads a byte."
           },
-          "timeoutMs": {
+          "waitMs": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Longest wait in ms. create_checkpoint: run on, wait for the hit and report it.",
+            "description": "Run on until the hit, up to this long, and report it.",
             "minimum": 1,
             "maximum": 60000
           },
@@ -3768,13 +3760,8 @@
             "additionalProperties": false
           },
           "memspace": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "VICE memory space (0=CPU, 1=Drive8, etc.).",
-            "minimum": 0,
-            "maximum": 4
+            "type": "integer",
+            "description": "0 = C64 (default), 1-4 = drive 8-11."
           },
           "expression": {
             "type": "string",
@@ -3876,6 +3863,16 @@
             "description": "PC address to wait for, in the same forms as address.",
             "minLength": 1
           },
+          "timeoutMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Maximum wait time in milliseconds.",
+            "minimum": 1,
+            "maximum": 60000,
+            "default": 5000
+          },
           "pollMs": {
             "type": [
               "integer",
@@ -3956,12 +3953,43 @@
           },
           "crashRecord": {
             "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "description": "Bytes watched."
+          },
+          "access": {
+            "enum": [
+              "store",
+              "load",
+              "execute",
+              "access"
+            ]
+          },
+          "entry": {
+            "type": "string",
+            "description": "Call this routine first."
+          },
+          "maxHits": {
+            "type": "integer"
+          },
+          "regs": {
+            "type": "string",
+            "description": "A=5 X=$10"
+          },
+          "set": {
+            "type": "object",
+            "description": "Patches: {lives:\"03\",\"loop+2\":\"LDX #8\"}"
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "Do not restore."
           }
         },
         "required": [
           "op"
         ],
-        "description": "Available debugger operations.\n\nOperations:\n- list_checkpoints: List all active VICE checkpoints (breakpoints).\n- get_checkpoint: Fetch a single checkpoint by id. Required: id.\n- create_checkpoint [write]: Create a new checkpoint (breakpoint) in VICE. Required: address. Optional: endAddress, stopOnHit, enabled, temporary, label, condition, timeoutMs, operations, memspace.\n- delete_checkpoint [write]: Remove a checkpoint by id. Required: id.\n- toggle_checkpoint [write]: Enable or disable a checkpoint by id. Required: id, enabled.\n- set_condition [write]: Attach a conditional expression to a checkpoint. Required: id, expression.\n- list_registers: List available registers (metadata). Optional: memspace.\n- get_registers: Read register values, optionally filtered by name or id. Optional: memspace, registers.\n- set_registers [write]: Write register values. Required: writes. Optional: memspace.\n- step [write]: Single-step CPU execution. Optional: count, mode.\n- step_return [write]: Continue execution until the current routine returns.\n- get_monitor_state: Read CPU registers and return the current monitor state. Optional: memspace.\n- wait_for_state: Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. Optional: expectedPC, timeoutMs, pollMs.\n- nuclear_reset [destructive]: Kill and restart the VICE process (managed instances only).\n- continue_execution [write]: Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit).\n- profile_border [c64u, vice]: Raster lines per $D020 marker colour; cycles approximate. Required: markers, idleColor. Optional: frames, column, standard.\n- profile_frame [vice] [write]: Cycles per routine per frame from VICE 3.10 CPU history. Required: frameClock. Optional: frames, routines, mainLoop.\n- diagnose: Crash verdict from PC, stack, vectors; on hardware from crash_record. Optional: samples, sampleIntervalMs, codeRange, stackDepth, frameCounter, history, crashRecord.",
+        "description": "Available debugger operations.\n\nOperations:\n- list_checkpoints: List all active VICE checkpoints (breakpoints).\n- get_checkpoint: Fetch a single checkpoint by id. Required: id.\n- create_checkpoint [write]: Create a new checkpoint (breakpoint) in VICE. Required: address. Optional: endAddress, stopOnHit, enabled, temporary, label, condition, waitMs, operations, memspace.\n- delete_checkpoint [write]: Remove a checkpoint by id. Required: id.\n- toggle_checkpoint [write]: Enable or disable a checkpoint by id. Required: id, enabled.\n- set_condition [write]: Attach a conditional expression to a checkpoint. Required: id, expression.\n- list_registers: List available registers (metadata). Optional: memspace.\n- get_registers: Read register values, optionally filtered by name or id. Optional: memspace, registers.\n- set_registers [write]: Write register values. Required: writes. Optional: memspace.\n- step [write]: Single-step CPU execution. Optional: count, mode.\n- step_return [write]: Continue execution until the current routine returns.\n- get_monitor_state: Read CPU registers and return the current monitor state. Optional: memspace.\n- wait_for_state: Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. Optional: expectedPC, timeoutMs, pollMs.\n- nuclear_reset [destructive]: Kill and restart the VICE process (managed instances only).\n- continue_execution [write]: Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit).\n- profile_border [c64u, vice]: Raster lines per $D020 marker colour; cycles approximate. Required: markers, idleColor. Optional: frames, column, standard.\n- profile_frame [vice] [write]: Cycles per routine per frame from VICE 3.10 CPU history. Required: frameClock. Optional: frames, routines, mainLoop.\n- diagnose: Name the fault of a failing program; on hardware from crash_record. Optional: samples, sampleIntervalMs, codeRange, stackDepth, frameCounter, history, crashRecord.\n- trace [write]: Who writes, reads or runs an address, by instruction, value and caller; the program runs on. Required: address. Optional: length, access, condition, entry, frames, maxHits.\n- try_run [write]: Call a routine at address, or without it run the program on; report result, changed memory and faults; then restore. Optional: address, regs, set, frames, keep.",
         "additionalProperties": false
       },
       "annotations": {
@@ -4008,7 +4036,9 @@
           "continue_execution": "write",
           "profile_border": "read",
           "profile_frame": "write",
-          "diagnose": "read"
+          "diagnose": "read",
+          "trace": "write",
+          "try_run": "write"
         }
       }
     },

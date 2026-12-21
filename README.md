@@ -526,14 +526,14 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 
 #### c64_debug
 
-Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measure raster time from border colour markers on C64U/U64 or VICE. VICE breakpoints, registers, and stepping.
+Find why a C64 program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
 | `continue_execution` | Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit). | — | — |  |  | ✅ |
-| `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled=true`, `temporary=false`, `label`, `condition`, `timeoutMs`, `operations`, `memspace` |  |  | ✅ |
+| `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled`, `temporary=false`, `label`, `condition`, `waitMs`, `operations`, `memspace` |  |  | ✅ |
 | `delete_checkpoint` | Remove a checkpoint by id. | `id` | — |  |  | ✅ |
-| `diagnose` | Crash verdict from PC, stack, vectors; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
+| `diagnose` | Name the fault of a failing program; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
 | `get_checkpoint` | Fetch a single checkpoint by id. | `id` | — |  |  | ✅ |
 | `get_monitor_state` | Read CPU registers and return the current monitor state. | — | `memspace` |  |  | ✅ |
 | `get_registers` | Read register values, optionally filtered by name or id. | — | `memspace`, `registers` |  |  | ✅ |
@@ -547,7 +547,9 @@ Diagnose game crashes on Ultimate hardware (with a crash record) or VICE. Measur
 | `step` | Single-step CPU execution. | — | `count=1`, `mode` |  |  | ✅ |
 | `step_return` | Continue execution until the current routine returns. | — | — |  |  | ✅ |
 | `toggle_checkpoint` | Enable or disable a checkpoint by id. | `id`, `enabled` | — |  |  | ✅ |
-| `wait_for_state` | Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. | — | `expectedPC`, `timeoutMs`, `pollMs=100` |  |  | ✅ |
+| `trace` | Who writes, reads or runs an address, by instruction, value and caller; the program runs on. | `address` | `length`, `access`, `condition`, `entry`, `frames`, `maxHits` |  |  | ✅ |
+| `try_run` | Call a routine at address, or without it run the program on; report result, changed memory and faults; then restore. | — | `address`, `regs`, `set`, `frames`, `keep` |  |  | ✅ |
+| `wait_for_state` | Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. | — | `expectedPC`, `timeoutMs=5000`, `pollMs=100` |  |  | ✅ |
 
 #### c64_disk
 

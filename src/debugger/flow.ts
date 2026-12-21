@@ -327,9 +327,17 @@ export function shortPlace(address: number, symbols: ReadonlyMap<number, string>
   return symbolAt(address, symbols) ?? `$${hex4(address)}`;
 }
 
+/** A label on the operand or just below it: `jump+2` is a patched operand, a distant label says nothing. */
+function operandName(address: number, symbols: ReadonlyMap<number, string>): string | undefined {
+  const exact = symbols.get(address);
+  if (exact || address < 2 || (address >= 0xd000 && address < 0xe000)) return exact;
+  const near = symbolAt(address, symbols);
+  return near && Number(near.slice(near.lastIndexOf("+") + 1)) <= 8 ? near : undefined;
+}
+
 function operandText(step: Pick<Executed, "mode" | "operand" | "size">, symbols: ReadonlyMap<number, string>): string {
   const digits = step.size === 3 || step.mode === Mode.Rel ? 4 : 2;
-  const name = step.mode === Mode.Imm ? undefined : symbols.get(step.operand);
+  const name = step.mode === Mode.Imm ? undefined : operandName(step.operand, symbols);
   const base = name ?? `$${step.operand.toString(16).toUpperCase().padStart(digits, "0")}`;
   switch (step.mode) {
     case Mode.Imp: return "";

@@ -59,12 +59,30 @@ interface ViceSession {
   lost: string | null;
   /** Counts debugger stops, so an operation can tell that one happened while it ran. */
   stopEvents: number;
+  /** Set while a trace or trial controls the CPU: its stops are not debugger stops. */
+  control?: { checkpointIds: number[]; jammed: boolean; resumed: boolean; onStop?: () => void };
   readonly stopCheckpointIds: Set<number>;
   jammed: boolean;
   resumedDuringExit?: boolean;
   /** Key bytes fed while the CPU was stopped and so still queued in VICE; cleared when the CPU leaves the stopped state. */
   queuedKeyBytes: number;
   readonly waiters: Set<() => void>;
+}
+
+/** Why a controlled run ended; without `stopped` the time was up and the CPU was stopped by the caller. */
+export interface ControlledStop {
+  readonly stopped: boolean;
+  readonly checkpointIds: readonly number[];
+  readonly jammed: boolean;
+}
+
+export interface CpuControl {
+  /** Lets the stopped or running CPU run until a checkpoint or JAM stops it, or for `timeoutMs`; the CPU is stopped afterwards. */
+  readonly run: (timeoutMs: number) => Promise<ControlledStop>;
+  /** The CPU was stopped by the user when the operation began. */
+  readonly wasStopped: boolean;
+  /** Keeps the CPU stopped after the operation, as a debugger stop at these checkpoints. */
+  readonly leaveStopped: (stop?: ControlledStop) => void;
 }
 
 export interface ViceStopState {
@@ -1106,6 +1124,21 @@ export class ViceBackend implements C64Facade {
   /** Tracks the CPU state from VICE's unsolicited events (checkpoint hits and stopped events). */
   private onSessionEvent(s: ViceSession, type: number, frame: Buffer): void {
     if (this.session !== s) return;
+    if (s.control) {
+      if (type === 0x11) {
+        try {
+          const checkpoint = s.client.decodeCheckpoint(frame);
+          if (checkpoint.hit && checkpoint.stopOnHit) s.control.checkpointIds.push(checkpoint.id);
+        } catch { /* The stop event that follows still ends the run. */ }
+      } else if (type === 0x63) {
+        s.control.resumed = true;
+      } else if ((type === 0x62 || type === 0x61) && s.control.resumed) {
+        // A stop before the resume is only the monitor being entered for the exit command.
+        s.control.jammed ||= type === 0x61;
+        s.control.onStop?.();
+      }
+      return;
+    }
     if (type === 0x63) {
       s.stopCheckpointIds.clear();
       s.jammed = false;
@@ -1297,6 +1330,50 @@ export class ViceBackend implements C64Facade {
       this.throwIfSessionLost();
       const s = existing ?? await this.openSession();
       return await this.operate(s, fn, { leaveStopped: true });
+    });
+  }
+
+  /**
+   * Runs `fn` with control of the CPU, for a trace or a trial run. `fn` sets and deletes its own checkpoints. Afterwards
+   * the CPU runs or stays stopped as before, unless `fn` calls `leaveStopped`.
+   */
+  async controlCpu<T>(fn: (client: ViceClient, cpu: CpuControl) => Promise<T>): Promise<T> {
+    return this.exclusive(async () => {
+      const existing = this.liveSession();
+      this.throwIfSessionLost();
+      const s = existing ?? await this.openSession();
+      const wasStopped = s.cpu === "stopped";
+      const control: NonNullable<ViceSession["control"]> = { checkpointIds: [], jammed: false, resumed: false };
+      let kept: { stop?: ControlledStop } | undefined;
+      const run = async (timeoutMs: number): Promise<ControlledStop> => {
+        control.checkpointIds = [];
+        control.jammed = false;
+        control.resumed = false;
+        const stopped = new Promise<boolean>((resolve) => {
+          const timer = setTimeout(() => resolve(false), timeoutMs);
+          control.onStop = () => { clearTimeout(timer); resolve(true); };
+        });
+        await s.client.exitMonitor();
+        const byItself = await stopped;
+        control.onStop = undefined;
+        // The first command stops a running CPU.
+        if (!byItself) await s.client.info();
+        return { stopped: control.checkpointIds.length > 0 || control.jammed, checkpointIds: [...new Set(control.checkpointIds)], jammed: control.jammed };
+      };
+      return await this.operate(s, async (client) => {
+        s.control = control;
+        try {
+          return await fn(client, { run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; } });
+        } finally {
+          s.control = undefined;
+          if (kept && s.client.isOpen) {
+            s.stopCheckpointIds.clear();
+            for (const id of kept.stop?.checkpointIds ?? []) s.stopCheckpointIds.add(id);
+            s.jammed = kept.stop?.jammed ?? false;
+            this.enterDebugStop(s);
+          }
+        }
+      }, { recount: true });
     });
   }
 

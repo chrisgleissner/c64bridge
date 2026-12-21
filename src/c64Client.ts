@@ -47,6 +47,7 @@ import {
   type MachineInputState,
   ViceBackend,
   type ViceStopState,
+  type CpuControl,
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
 } from "./device.js";
@@ -741,6 +742,11 @@ export class C64Client {
   /** Runs several monitor commands in one stop of the CPU; the CPU is left as it was found. */
   async viceInspect<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
     return this.withViceMonitor(fn);
+  }
+
+  /** Runs `fn` with control of the CPU (a trace or a trial run); see ViceBackend.controlCpu. */
+  async viceControlCpu<T>(fn: (client: ViceClient, cpu: CpuControl) => Promise<T>): Promise<T> {
+    return (await this.requireViceBackend()).controlCpu(fn);
   }
 
   private async withViceMonitor<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {

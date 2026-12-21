@@ -1,0 +1,114 @@
+/** One answer to "what is wrong": the faults found in the CPU history, in the VIC set-up and in the BASIC program. */
+import { analyzeFlow, place } from "./flow.js";
+import { readBasic, type BasicReport } from "./basic.js";
+import { codeWrites, findFaults, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
+import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
+import { describeVic } from "./vic.js";
+import { diagnoseCrash, type CrashInput, type CrashVerdict } from "../testing/crashDiagnosis.js";
+
+export type DiagnosisVerdict = CrashVerdict | "stopped_at_checkpoint" | "fault_found" | "not_running";
+
+export interface DiagnosisInput {
+  readonly view: MachineView;
+  /** 64 KB of RAM without ROM and I/O. */
+  readonly ram: Uint8Array;
+  /** The I/O area at $D000-$DFFF, also when $01 hides it from the CPU. */
+  readonly io: Uint8Array;
+  readonly symbols: Symbols;
+  readonly stopped: boolean;
+  /** Text of the checkpoint hit that holds the CPU. */
+  readonly reason?: string;
+  readonly codeRange?: CrashInput["codeRange"];
+  readonly segments?: CrashInput["segments"];
+  /** A counter that the program increments once per frame. */
+  readonly frameCounter?: number;
+  readonly lines: number;
+}
+
+export interface Diagnosis extends Partial<StopReport> {
+  readonly verdict: DiagnosisVerdict;
+  /** What is wrong, most important first. */
+  readonly faults?: readonly string[];
+  /** Self-modifying code, when no fault was found. */
+  readonly notes?: readonly string[];
+  readonly loop?: string;
+  readonly irq: string;
+  readonly vic: string;
+  readonly basic?: Omit<BasicReport, "findings">;
+  readonly frameCounter?: string;
+  readonly seen: string;
+}
+
+/** The KERNAL loop that waits for a key at the BASIC prompt or in INPUT. */
+const isInputLoop = (pc: number) => pc >= 0xe5cd && pc <= 0xe5d6;
+
+const FRAME_CYCLES = 19656;
+
+export function diagnose(input: DiagnosisInput): Diagnosis {
+  const { view, symbols, ram } = input;
+  const { memory, registers } = view;
+  const flow = analyzeFlow(view.history ?? [], memory);
+  const main = flow.steps.filter((step) => !interruptOf(flow, step));
+  const idle = main.length > 0 && main.slice(-8).every((step) => isInputLoop(step.pc));
+  const crash = diagnoseCrash({
+    samples: [{ pc: registers.pc, sp: registers.sp }], memory, halted: true, stackDepth: 16, symbols,
+    ...(input.codeRange ? { codeRange: input.codeRange } : {}), ...(input.segments?.length ? { segments: input.segments } : {}),
+  });
+  const loop = idle ? undefined : hotLoop(flow, symbols);
+  const vic = describeVic(input.io, ram);
+  const basic = readBasic(ram, idle && atBasicPrompt(memory, registers.sp));
+  const cycles = flow.steps.length > 1 ? flow.steps[flow.steps.length - 1]!.cycle - flow.steps[0]!.cycle : 0;
+  const outside = crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
+  const faults: Finding[] = [
+    ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),
+    ...(basic?.findings ?? []),
+    ...findFaults(flow, symbols, memory),
+    ...vic.findings,
+  ];
+  const stuck = loop !== undefined && loop.start === loop.end;
+  if (stuck) faults.unshift({ kind: "stuck_pc", text: `The program jumps to itself at ${place(loop.start, symbols)}${registers.p & 4 ? " with interrupts disabled" : ""}.` });
+  if (loop?.hang && !stuck) faults.unshift({ kind: "hang", text: loop.hang });
+  const counter = input.frameCounter;
+  const counted = counter === undefined ? 0 : flow.steps.filter((step) => step.ea === counter && step.access !== "load").length;
+  if (counter !== undefined && counted === 0 && cycles > FRAME_CYCLES * 1.2) {
+    faults.push({ kind: "frame_counter_stopped", text: `Nothing wrote the frame counter ${place(counter, symbols)} in the last ${(cycles / FRAME_CYCLES).toFixed(1)} frames: the main loop or its interrupt does not run.` });
+  }
+  const verdict: DiagnosisVerdict = input.reason ? "stopped_at_checkpoint"
+    : crash.verdict !== "running" && !outside ? crash.verdict
+      : stuck ? "stuck_pc" : faults.length ? "fault_found" : idle ? "not_running" : "running";
+  const notes = faults.length ? [] : codeWrites(flow, symbols).map((note) => note.text);
+  const word = (address: number) => memory[address]! | (memory[address + 1]! << 8);
+  // The ROM's own steps say nothing about a BASIC program or an idle machine.
+  const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc);
+  const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
+  const handlers = flow.frames.filter((frame) => frame.kind === "irq" || frame.kind === "nmi").length;
+  return {
+    verdict,
+    ...(faults.length ? { faults: faults.slice(0, 5).map((fault) => fault.text) } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(loop ? { loop: loop.text } : {}),
+    ...where,
+    ...(rom ? {} : { next, ...(calls ? { calls } : {}), ...(last ? { last } : {}) }),
+    irq: `${registers.p & 4 ? "disabled (I=1)" : "enabled"}, ${handlers} in the history; ${memory[1]! & 2 ? `$0314 ${place(word(0x0314), symbols)}` : `$FFFE ${place(word(0xfffe), symbols)}`}${word(0x0318) === 0xfe47 ? "" : `, NMI $0318 ${place(word(0x0318), symbols)}`}`,
+    vic: vic.summary.replace(/^VIC: /, ""),
+    ...(basic ? { basic: { state: basic.state, ...(basic.line ? { line: basic.line } : {}), ...(basic.variables ? { variables: basic.variables } : {}) } } : {}),
+    ...(counter === undefined ? {} : { frameCounter: `${place(counter, symbols)}=${word(counter)}, written ${counted}x in the history` }),
+    seen: idle && !basic
+      ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run."
+      : `Checked the last ${flow.steps.length} instructions (${(cycles / FRAME_CYCLES).toFixed(1)} frames)${faults.length ? "" : "; no fault pattern in them"}.`,
+  };
+}
+
+/** After a BRK only the program's side is of interest, not the KERNAL's way to the BRK vector. */
+function withoutBrkEntry(history: NonNullable<MachineView["history"]>): NonNullable<MachineView["history"]> {
+  for (let index = history.length - 1; index >= Math.max(0, history.length - 40); index -= 1) {
+    if (history[index]!.bytes[0] === 0) return history.slice(0, index + 1);
+    if (!isSystemCode(history[index]!.pc)) break;
+  }
+  return history;
+}
+
+const inRange = (pc: number, input: DiagnosisInput) => input.codeRange
+  ? pc >= input.codeRange.start && pc <= input.codeRange.end
+  : input.segments?.some((segment) => pc >= segment.start && pc <= segment.end) ?? true;
+

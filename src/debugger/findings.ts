@@ -2,7 +2,7 @@
  * Faults that the executed instructions prove or strongly suggest. Each finding names the instruction
  * that causes it, so the caller does not have to search the history. Pure functions over `Flow`.
  */
-import { branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
+import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
@@ -38,6 +38,9 @@ function handlerStart(flow: Flow, frame: CallFrame): number {
 export function handlerName(flow: Flow, frame: CallFrame, symbols: Symbols): string {
   return `${frame.kind.toUpperCase()} handler ${place(handlerStart(flow, frame), symbols)}`;
 }
+
+/** BASIC and KERNAL ROM and the CHRGET routine in the zero page: code that the program did not write. */
+export const isSystemCode = (pc: number) => (pc >= 0xa000 && pc < 0xc000) || pc >= 0xe000 || (pc >= 0x73 && pc < 0x8b);
 
 function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   const groups = new Map<string, { count: number; text: string }>();
@@ -99,6 +102,7 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
     const writers = odd.writers.map((index) => flow.steps[index]!);
     const pushes = writers.filter((writer) => writer.op !== JSR);
     // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS.
+    if (writers.every((writer) => isSystemCode(writer.pc))) continue;
     const table = pushes.length === writers.length && odd.writers.length === 2 && odd.at - Math.min(...odd.writers) <= 12;
     const key = `${step.pc}:${odd.target}`;
     if (table || seen.has(key)) continue;
@@ -114,7 +118,7 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
 function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
   const visits = new Map<number, { first: Executed; last: Executed; count: number; falling: boolean; rising: boolean }>();
   for (const step of flow.steps) {
-    if (interruptOf(flow, step)) continue;
+    if (interruptOf(flow, step) || isSystemCode(step.pc)) continue;
     const seen = visits.get(step.pc);
     if (!seen) visits.set(step.pc, { first: step, last: step, count: 1, falling: true, rising: true });
     else {
@@ -156,7 +160,8 @@ export function lastWriter(flow: Flow, address: number, index = flow.steps.lengt
   return undefined;
 }
 
-const wildPlace = (pc: number) => pc < 0x73 || (pc > 0x8a && pc < 0x0200);
+/** Places where no program runs: zero page outside CHRGET, and the stack. */
+export const wildPlace = (pc: number) => pc < 0x73 || (pc > 0x8a && pc < 0x0200);
 
 function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   const index = flow.steps.findIndex((step) => step.op === 0x00 || wildPlace(step.pc));
@@ -168,29 +173,28 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   if (transfer) {
     const start = flow.steps[transfer.index + 1]!.pc;
     parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
-    for (let offset = 0; offset < transfer.step.size; offset += 1) {
-      const writer = lastWriter(flow, transfer.step.pc + offset, transfer.index);
-      if (writer) { parts.push(`that instruction was modified by ${at(writer, symbols)}`); break; }
-    }
+    const writers = Array.from({ length: transfer.step.size }, (_, offset) => lastWriter(flow, transfer.step.pc + offset, transfer.index)).filter((writer): writer is Executed => writer !== undefined);
+    if (writers.length) parts.push(`that instruction was modified by ${writers.map((writer) => `${at(writer, symbols)}${writer.value === undefined ? "" : ` (=$${hex2(writer.value)})`}`).join(" and ")}`);
   }
   const writer = lastWriter(flow, step.pc, index);
   if (writer) parts.push(`the byte was written by ${at(writer, symbols)}`);
   return [{ kind: "ran_into_non_code", text: `${parts.join("; ")}.` }];
 }
 
-function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
+/** Self-modifying code: often intended, so it is a remark and not a fault. */
+export function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
   const code = new Map<number, Executed>();
   for (const step of flow.steps) for (let offset = 0; offset < step.size; offset += 1) code.set(step.pc + offset, step);
   const writes = new Map<number, { step: Executed; count: number }>();
   for (const step of flow.steps) {
-    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000) continue;
+    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc)) continue;
     const seen = writes.get(step.pc);
     writes.set(step.pc, { step, count: (seen?.count ?? 0) + 1 });
   }
   return [...writes.values()].slice(0, 4).map(({ step, count }) => {
     const target = code.get(step.ea!)!;
     const part = step.ea === target.pc ? "the opcode" : "the operand";
-    return { kind: "writes_code", text: `${at(step, symbols)} changes ${part} of the instruction at ${place(target.pc, symbols)}, which runs (${count}x, last ${effectText(step, symbols)}). Intended only if this is self-modifying code.` };
+    return { kind: "writes_code", text: `${at(step, symbols)} changes ${part} of the instruction at ${place(target.pc, symbols)}, which runs (${count}x, last ${effectText(step, symbols)}). Self-modifying code, if intended.` };
   });
 }
 
@@ -217,7 +221,28 @@ function indexOverruns(flow: Flow, symbols: Symbols): Finding[] {
     }));
 }
 
-function inheritedDecimal(flow: Flow, symbols: Symbols): Finding[] {
+/** A labelled routine that sets D and can return without clearing it, found in the code itself. */
+function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): string | undefined {
+  if (!memory) return undefined;
+  for (const start of symbols.keys()) {
+    let setAt: number | undefined;
+    let address = start;
+    for (let count = 0; count < 64 && address < 0x10000; count += 1) {
+      const op = memory[address]!;
+      if (op === 0xf8) setAt = address;
+      if (op === 0xd8) setAt = undefined;
+      if (op === RTS) {
+        if (setAt !== undefined) return `the routine with SED at ${place(setAt, symbols)} returns at ${place(address, symbols)} without CLD`;
+        break;
+      }
+      if (op === RTI || op === 0x4c || op === 0x6c || op === 0) break;
+      address += instructionAt(memory, address, 0, symbols).size;
+    }
+  }
+  return undefined;
+}
+
+function inheritedDecimal(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined): Finding[] {
   let setter: { step: Executed; interrupt?: CallFrame } | undefined;
   for (const step of flow.steps) {
     if (step.mnemonic === "SED") setter = { step, interrupt: interruptOf(flow, step) };
@@ -227,7 +252,7 @@ function inheritedDecimal(flow: Flow, symbols: Symbols): Finding[] {
     const setterFrame = setter ? flow.frames[setter.step.frame]! : undefined;
     if (setter && setter.interrupt === interrupt && setterFrame!.exit === undefined) continue;
     if (setter && setter.interrupt === interrupt && flow.steps.indexOf(step) <= (setterFrame!.exit ?? Infinity)) continue;
-    const source = setter ? `${at(setter.step, symbols)} set it${setter.interrupt === interrupt ? " and returned without CLD" : ", and an interrupt does not clear it: the handler needs CLD"}` : "D was already set before the recorded history";
+    const source = setter ? `${at(setter.step, symbols)} set it${setter.interrupt === interrupt ? " and returned without CLD" : ", and an interrupt does not clear it: the handler needs CLD"}` : decimalLeftSet(memory, symbols) ?? "D was already set before the recorded history";
     return [{ kind: "decimal_mode", text: `${at(step, symbols)} calculates in decimal mode (D=1): ${source}.` }];
   }
   return [];
@@ -256,6 +281,8 @@ function banking(flow: Flow, memory: Uint8Array | undefined, symbols: Symbols): 
   return [...findings.values()];
 }
 
+const RELOADS = new Set(["LDA", "LDX", "LDY", "PLA", "TXA", "TYA"]);
+
 /** The main program loads a variable, changes it and stores it back while an interrupt handler also writes it. */
 function races(flow: Flow, symbols: Symbols): Finding[] {
   const handlers = new Map<number, Executed>();
@@ -270,6 +297,8 @@ function races(flow: Flow, symbols: Symbols): Finding[] {
     if (load.access !== "load" || load.ea === undefined || !handlers.has(load.ea) || (load.p & 4)) continue;
     for (let j = i + 1; j < Math.min(i + 13, main.length); j += 1) {
       const { step: store, index: to } = main[j]!;
+      // A new value in the register: the store resets a flag and does not write back what was loaded.
+      if (RELOADS.has(store.mnemonic)) break;
       if (store.ea === load.ea && store.access === "load") break;
       if (store.ea !== load.ea || store.access !== "store") continue;
       const between = flow.steps.slice(from + 1, to).find((step) => step.ea === load.ea && step.access !== "load" && interruptOf(flow, step));
@@ -294,6 +323,8 @@ export interface HotLoop {
   readonly end: number;
   readonly text: string;
   readonly passes: number;
+  /** The loop only waits for memory that nothing in the history writes. */
+  readonly hang?: string;
 }
 
 /** The loop in which the main program has spent the end of the history, or undefined. */
@@ -315,9 +346,14 @@ export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
     const never = !hardware && !writes.has(step.ea) ? `; nothing in the recorded history writes it${last.p & 4 ? " and interrupts are disabled (I=1)" : ""}` : "";
     return `${place(step.ea!, symbols)}${step.value === undefined || hardware ? "" : `=$${hex2(step.value)}`}${never}`;
   });
+  const waiting = passes >= 200 && loads.length > 0 && distinct.length <= 6 && distinct.every((step) => !step.access || step.access === "load") &&
+    loads.every((step) => (step.ea! < 0xd000 || step.ea! >= 0xe000) && !writes.has(step.ea) && step.ea !== 0xc6);
+  const handlers = flow.frames.filter(isInterrupt).length;
+  const hang = !waiting ? undefined
+    : `The program waits in ${place(distinct[0]!.pc, symbols)} for ${loads.map((step) => place(step.ea!, symbols)).join(", ")} to change, but ${last.p & 4 ? "interrupts are disabled (I=1), so no handler can write it" : handlers ? `none of the ${handlers} interrupt(s) in the history writes it` : "no interrupt ran in the history"}.`;
   const code = distinct.map((step) => instructionText(step, symbols)).join(" / ");
   return {
-    start: distinct[0]!.pc, end: distinct[distinct.length - 1]!.pc, passes,
+    start: distinct[0]!.pc, end: distinct[distinct.length - 1]!.pc, passes, ...(hang ? { hang } : {}),
     text: `${place(distinct[0]!.pc, symbols)}: ${code} (${passes} passes)${waits.length ? `. It reads ${waits.join(", ")}` : ""}.`,
   };
 }
@@ -333,9 +369,8 @@ export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array): F
     ...changedRegisters(flow, symbols),
     ...stackDrift(flow, symbols),
     ...banking(flow, memory, symbols),
-    ...inheritedDecimal(flow, symbols),
+    ...inheritedDecimal(flow, symbols, memory),
     ...indexOverruns(flow, symbols),
     ...races(flow, symbols),
-    ...codeWrites(flow, symbols),
   ];
 }

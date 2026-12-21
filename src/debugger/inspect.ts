@@ -41,6 +41,12 @@ export interface MachineView {
   readonly checkpoints: readonly ViceCheckpoint[];
 }
 
+/** Return address of the BASIC loop that reads a direct-mode line (JSR $A560 at $A483). */
+export function atBasicPrompt(memory: Uint8Array, sp: number): boolean {
+  for (let at = 0x101 + sp; at < 0x1ff; at += 1) if (memory[at] === 0x85 && memory[at + 1] === 0xa4) return true;
+  return false;
+}
+
 /** Everything is requested at once, so a running CPU is held for one round trip only. */
 export async function readMachine(
   client: InspectMonitor,
@@ -94,9 +100,10 @@ export function foldedHistory(steps: readonly Executed[], symbols: Symbols, limi
       lines.unshift(stepLine(steps[end]!, symbols, registers));
       continue;
     }
-    const pass = steps.slice(end - period, end).map((step) => stepLine(step, symbols, registers));
-    if (lines.length > 0 && lines.length + pass.length + 1 > limit) break;
-    lines.unshift(`-- the next ${period} line(s) ran ${passes}x in a row; the last pass:`, ...pass);
+    if (lines.length > 0 && lines.length + period + 1 > limit) break;
+    const shown = Math.min(period, limit);
+    const pass = steps.slice(end - shown, end).map((step) => stepLine(step, symbols, registers));
+    lines.unshift(`-- a loop of ${period} instruction(s), ${passes} passes; ${shown < period ? `the end of the last pass` : "the last pass"}:`, ...pass);
     end -= period * passes;
   }
   return lines;
@@ -113,13 +120,13 @@ const inRom = (address: number) => (address >= 0xa000 && address < 0xc000) || ad
  * Call sites of the return addresses on the stack, innermost first: only byte pairs that follow a real JSR count. The
  * BASIC and KERNAL calls below the program's own (SYS and the interpreter loop) are left out.
  */
-export function callChain(memory: Uint8Array, sp: number, symbols: Symbols, limit = 8): string[] {
+export function callChain(memory: Uint8Array, sp: number, symbols: Symbols, limit = 8, pc = 0): string[] {
   const calls: string[] = [];
   let previousInRom = false;
   for (let at = 0x101 + sp; at < 0x1ff && calls.length < limit; at += 1) {
     const site = ((memory[at]! | (memory[at + 1]! << 8)) - 2) & 0xffff;
     if (memory[site] !== JSR) continue;
-    if (calls.length > 0 && inRom(site) && !previousInRom) break;
+    if ((calls.length > 0 || !inRom(pc)) && inRom(site) && !previousInRom) break;
     previousInRom = inRom(site);
     calls.push(`${instructionAt(memory, site, 0, symbols).text} at ${place(site, symbols)}`);
     at += 1;
@@ -160,8 +167,8 @@ export interface StopReport {
 /** Where the CPU is, how it got there and what it does next. */
 export function describeMachine(view: MachineView, symbols: Symbols, options: { readonly last: number }): StopReport {
   const { registers, memory } = view;
-  const flow = view.history?.length ? analyzeFlow(view.history, memory) : undefined;
-  const calls = callChain(memory, registers.sp, symbols);
+  const flow = view.history?.length ? analyzeFlow(view.history.slice(-600), memory) : undefined;
+  const calls = callChain(memory, registers.sp, symbols, 8, registers.pc);
   const where = place(registers.pc, symbols);
   return {
     pc: `$${hex4(registers.pc)}`,

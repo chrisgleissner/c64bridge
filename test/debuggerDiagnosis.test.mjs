@@ -1,0 +1,154 @@
+import test from "#test/runner";
+import assert from "#test/assert";
+import { basicFloat, readBasic } from "../src/debugger/basic.js";
+import { diagnose } from "../src/debugger/diagnosis.js";
+import { callChain, foldedHistory } from "../src/debugger/inspect.js";
+import { analyzeFlow } from "../src/debugger/flow.js";
+import { describeTrace } from "../src/debugger/trace.js";
+import { describeVic } from "../src/debugger/vic.js";
+import { basicToPrg } from "../src/tools/translation/basicTokenizer.js";
+import { record } from "./helpers/cpuHistory.mjs";
+
+/** I/O area as after power-on: bank 0, screen $0400, characters from ROM. */
+function chips(values = {}) {
+  const io = new Uint8Array(0x1000);
+  Object.entries({ 0x11: 0x1b, 0x16: 0xc8, 0x18: 0x15, 0xd00: 0x97, ...values }).forEach(([offset, value]) => { io[Number(offset)] = value; });
+  return io;
+}
+
+function report(run, extra = {}) {
+  const { pc, a, x, y, sp } = run.cpu;
+  return diagnose({
+    view: { registers: { pc, a, x, y, sp, p: run.cpu.status() }, history: run.entries, memory: run.memory, checkpoints: [] },
+    ram: run.memory, io: chips(), symbols: run.symbols, stopped: false, lines: 8, ...extra,
+  });
+}
+
+test("a wait for a byte that nobody writes is a hang, and names the byte and the reason", () => {
+  const result = report(record("*=$c000\nstart: sei\nwait: lda flag\n beq wait\n rts\nflag: .byte 0", { instructions: 1000 }));
+  assert.equal(result.verdict, "fault_found");
+  assert.match(result.faults[0], /waits in wait \(\$C001\) for flag \(\$C007\) to change, but interrupts are disabled/);
+});
+
+test("a wait that an interrupt handler ends is no fault", () => {
+  const run = record(`*=$c000
+start: cli
+wait: lda flag
+ beq wait
+ lda #0
+ sta flag
+ jmp wait
+flag: .byte 0
+irq: inc flag
+ rti`, { instructions: 3000, irqEvery: 500, memory: { 0xfffe: [0x0f, 0xc0] } });
+  const result = report(run);
+  assert.equal(result.verdict, "running", JSON.stringify(result.faults));
+});
+
+test("a jump to itself is stuck_pc; a frame counter that nothing writes is reported", () => {
+  const run = record("*=$c000\nstart: sei\nhere: jmp here\ncount: .word 0", { instructions: 9000 });
+  const result = report(run, { frameCounter: 0xc004 });
+  assert.equal(result.verdict, "stuck_pc");
+  assert.match(result.faults[0], /jumps to itself at here \(\$C001\) with interrupts disabled/);
+  assert.ok(result.faults.some((fault) => /Nothing wrote the frame counter count/.test(fault)));
+});
+
+test("a routine that leaves decimal mode set is found although the SED ran long ago", () => {
+  const run = record("*=$c000\nstart: jsr score\nloop: lda pos\n clc\n adc #9\n sta pos\n jmp loop\nscore: sed\n rts\npos: .byte 0", { instructions: 2000 });
+  const result = report({ ...run, entries: run.entries.slice(500) });
+  assert.match(result.faults[0], /ADC #\$09 at loop\+4 .* decimal mode .*SED at score .* returns at score\+1 .* without CLD/);
+});
+
+test("self-modifying code alone is a remark and no fault", () => {
+  const result = report(record("*=$c000\nstart: inc loop+1\nloop: lda #0\n sta $0400\n jmp start", { instructions: 1000 }));
+  assert.equal(result.verdict, "running");
+  assert.match(result.notes[0], /changes the operand of the instruction at loop/);
+});
+
+test("a program of any other kind keeps its report below 1.5 KB", () => {
+  const result = report(record("*=$c000\nstart: ldx #0\nloop: lda table,x\n sta $0400,x\n inx\n bne loop\n jmp start\ntable: .fill 256,1", { instructions: 8192 }));
+  assert.equal(result.verdict, "running", JSON.stringify(result.faults));
+  assert.ok(JSON.stringify(result).length < 1500, `${JSON.stringify(result).length} bytes`);
+});
+
+test("repeated loops are folded, and a loop longer than the limit shows its end", () => {
+  const run = record("*=$c000\nstart: ldx #5\nloop: dex\n bne loop\n nop\nlong: inc $10\n inc $11\n inc $12\n inc $13\n inc $14\n jmp long", { instructions: 60 });
+  const { steps } = analyzeFlow(run.entries, run.memory);
+  assert.match(foldedHistory(steps.slice(0, 11), run.symbols, 8)[1], /a loop of 2 instruction\(s\), 5 passes/);
+  const long = foldedHistory(steps, run.symbols, 4);
+  assert.match(long[0], /a loop of 6 instruction\(s\), \d+ passes; the end of the last pass/);
+  assert.equal(long.length, 5);
+});
+
+test("the call chain lists real JSRs only and leaves the ROM callers of SYS out", () => {
+  const memory = new Uint8Array(0x10000);
+  memory.set([0x20, 0x00, 0xc1], 0xc000);
+  memory.set([0x20, 0x00, 0xc0], 0xa7e7);
+  memory.set([0x02, 0xc0, 0x34, 0x12, 0xe9, 0xa7], 0x1f0);
+  assert.deepEqual(callChain(memory, 0xef, new Map([[0xc000, "main"], [0xc100, "sub"]]), 8, 0xc100), ["JSR sub at main ($C000)"]);
+});
+
+/** Memory with a BASIC program at $0801, its variables and a message on the screen. */
+function basicMemory(source, { message, line = 0, variables = [] } = {}) {
+  const memory = new Uint8Array(0x10000);
+  const prg = basicToPrg(source);
+  memory.set(prg.subarray(2), 0x0801);
+  const end = 0x0801 + prg.length - 2;
+  memory.set([0x01, 0x08, end & 0xff, end >> 8], 0x2b);
+  memory.set(variables, end);
+  const after = end + variables.length;
+  memory.set([after & 0xff, after >> 8], 0x2f);
+  memory.set([line & 0xff, line >> 8], 0x39);
+  memory[0x0288] = 4;
+  memory.fill(0x20, 0x0400, 0x07e8);
+  if (message) memory.set([...message].map((c) => (c >= "A" && c <= "Z" ? c.charCodeAt(0) - 64 : c.charCodeAt(0))), 0x0428);
+  return memory;
+}
+
+test("BASIC names with the same first two characters are reported with their lines", () => {
+  const result = readBasic(basicMemory('10 PLAYER=1\n20 PLANET$="X"\n30 PLOT=2\n40 REM PLUS\n50 PRINT "PLAN"', { line: 30 }), false);
+  assert.equal(result.state, "running line 30");
+  assert.deepEqual(result.findings.map((finding) => finding.text), ["PLAYER (first in line 10) and PLOT (first in line 30) are the same variable: BASIC uses only the first two characters, PL. Rename one."]);
+});
+
+test("a syntax error names the keyword inside the variable name", () => {
+  const result = readBasic(basicMemory("10 SCORE=5", { message: "?SYNTAX  ERROR IN 10" }), true);
+  assert.equal(result.state, "stopped with ?SYNTAX ERROR IN 10");
+  assert.match(result.findings[0].text, /^\?SYNTAX ERROR IN 10: SCORE=5\. SCORE contains the keyword OR/);
+  const crunched = readBasic(basicMemory("10 FORI=1TO5:PRINTI:NEXTJ=", { message: "?SYNTAX  ERROR IN 10" }), true);
+  assert.equal(crunched.findings[0].text, "?SYNTAX ERROR IN 10: FORI=1TO5:PRINTI:NEXTJ=.");
+});
+
+test("BASIC variables are decoded: float, integer and string", () => {
+  assert.equal(basicFloat(Uint8Array.of(0x82, 0x49, 0x0f, 0xda, 0xa1)), 3.14159265);
+  assert.equal(basicFloat(Uint8Array.of(0x81, 0x80, 0, 0, 0)), -1);
+  const text = [0x48, 0x49];
+  const variables = [0x41, 0, 0x84, 0x20, 0, 0, 0, 0xc2, 0x80, 0xff, 0xfe, 0, 0, 0, 0x43, 0x80, 2, 0x00, 0x90, 0, 0];
+  const memory = basicMemory("10 A=1", { variables });
+  memory.set(text, 0x9000);
+  assert.equal(readBasic(memory, true).variables, 'A=10 B%=-2 C$="HI"');
+});
+
+test("the VIC report names an empty character set, an empty sprite and a sprite in character ROM", () => {
+  const ram = new Uint8Array(0x10000);
+  const texts = (io) => describeVic(io, ram).findings.map((finding) => finding.kind);
+  assert.deepEqual(texts(chips()), []);
+  assert.deepEqual(texts(chips({ 0xd00: 0x96 })), ["vic_empty_charset"]);
+  ram[0x07f8] = 0x40;
+  ram[0x07f9] = 0x0d;
+  assert.deepEqual(texts(chips({ 0x15: 3 })), ["vic_empty_sprite", "vic_sprite_in_rom"]);
+  ram[0x0340] = 1;
+  assert.deepEqual(texts(chips({ 0x15: 2 })), []);
+});
+
+test("a trace groups its hits by instruction and caller, with values and raster lines", () => {
+  const hit = (who, value, line, from) => ({ who, value, address: 0xc042, from, cycle: 0, registers: { pc: 0, a: value, x: 0, y: 0, sp: 0xf5, p: 0x20, line, cycle: 1 } });
+  const options = { start: 0xc042, end: 0xc042, access: "store", frames: 50, maxHits: 200 };
+  const symbols = new Map([[0xc042, "lives"]]);
+  const result = describeTrace({ hits: [hit("STA lives at a", 3, 10), hit("DEC lives at b", 2, 20, "JSR b at c"), hit("DEC lives at b", 1, 24, "JSR b at c")], cycles: 19656 * 50, before: 3, after: 1, ended: "frames" }, options, symbols);
+  assert.equal(result.watched, "stores to lives ($C042), $03 -> $01");
+  assert.equal(result.by[0], "2x DEC lives at b; value $02 $01; via JSR b at c; raster line 20-24; last A=01 X=00 Y=00 SP=F5 nvbdizc");
+  assert.equal(result.first, "STA lives at a=$03, DEC lives at b=$02, DEC lives at b=$01");
+  const none = describeTrace({ hits: [], cycles: 19656 * 50, before: 3, after: 3, ended: "frames" }, options, symbols);
+  assert.match(none.note, /No stores to lives \(\$C042\) in 50 frames/);
+});
