@@ -1050,6 +1050,12 @@ export class ViceBackend implements C64Facade {
     return s !== null && s.cpu === "stopped";
   }
 
+  /** True while a pause, a debugger stop or a stop-on-hit checkpoint is held, which withExclusiveMonitor refuses. */
+  debugSessionOpen(): boolean {
+    const s = this.liveSession();
+    return s !== null && this.sessionNeeded(s);
+  }
+
   private sessionNeeded(s: ViceSession): boolean {
     return s.cpu === "stopped" || s.explicitPause || s.debugStop || s.stopping.size > 0;
   }

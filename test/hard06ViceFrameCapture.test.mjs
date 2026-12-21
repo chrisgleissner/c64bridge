@@ -55,8 +55,70 @@ test("several frames of a stopped CPU come with a warning that they are one pict
 test("a stop during the capture is reported", async () => {
   let stopped = false;
   const { client } = viceClient((call) => { stopped = call > 1; return snapshot(1); });
-  (await client.facadePromise).isCpuStopped = () => stopped;
-  assert.ok((await client.captureFrames({ count: 3 })).warnings[0].includes("after the stop"));
+  const backend = await client.facadePromise;
+  backend.isCpuStopped = () => stopped;
+  backend.debugSessionOpen = () => true; // the checkpoint that stops the CPU
+  const { frames, warnings } = await client.captureFrames({ count: 3 });
+  assert.match(warnings[0], /not consecutive video frames: a debugger checkpoint is set/);
+  assert.ok(warnings[1].includes("after the stop"));
+  assert.deepEqual(frames.map((frame) => frame.frameNumber), [null, null, null]);
+});
+
+/** A monitor whose raster stops once for each condition that is armed; the picture shows how often it reached line 13. */
+function steppingMonitor({ jammed = false } = {}) {
+  let handler = () => {};
+  let condition = "";
+  let videoFrame = 0;
+  const live = new Set();
+  const monitor = {
+    live, cpuRunning: false,
+    setUnsolicitedHandler(fn) { handler = fn; },
+    decodeCheckpoint: () => ({ id: 1, hit: true }),
+    async checkpointCreate() { live.add(1); return { id: 1 }; },
+    async checkpointDelete(id) { live.delete(id); },
+    async checkpointSetCondition(_id, expression) { condition = expression; },
+    async exitMonitor() {
+      monitor.cpuRunning = true;
+      if (jammed || live.size === 0) return;
+      setImmediate(() => {
+        monitor.cpuRunning = false;
+        if (condition === "RL >= $000D") videoFrame += 1;
+        handler(0x11, Buffer.alloc(1));
+        handler(0x62, Buffer.alloc(2));
+      });
+    },
+    async displayGet() { return snapshot(videoFrame); },
+  };
+  return monitor;
+}
+
+test("[A:TOOL-696c] several frames of a running CPU are consecutive and numbered, and the capture leaves the CPU running", async () => {
+  const { client } = viceClient(() => snapshot(0));
+  const backend = await client.facadePromise;
+  const monitor = steppingMonitor();
+  backend.isCpuStopped = () => false;
+  backend.debugSessionOpen = () => false;
+  backend.withExclusiveMonitor = (fn) => fn(monitor);
+  const { frames, warnings } = await client.captureFrames({ count: 4 });
+  assert.deepEqual(frames.map((frame) => frame.pixels[0]), [1, 2, 3, 4]);
+  assert.deepEqual(frames.map((frame) => frame.frameNumber), [0, 1, 2, 3]);
+  assert.equal(warnings, undefined);
+  assert.equal(monitor.live.size, 0);
+  assert.equal(monitor.cpuRunning, true);
+  await assert.rejects(() => client.captureFrames({ count: 4, signal: AbortSignal.abort(new Error("cancelled")) }), /cancelled/);
+});
+
+test("a jammed CPU is captured without steps, and the result says so", async () => {
+  const { client } = viceClient(() => snapshot(3));
+  const backend = await client.facadePromise;
+  const monitor = steppingMonitor({ jammed: true });
+  backend.isCpuStopped = () => false;
+  backend.debugSessionOpen = () => false;
+  backend.withExclusiveMonitor = (fn) => fn(monitor);
+  const { frames, warnings } = await client.captureFrames({ count: 2 });
+  assert.deepEqual(frames.map((frame) => frame.frameNumber), [null, null]);
+  assert.match(warnings[0], /executed no instruction for 5 s/);
+  assert.equal(monitor.live.size, 0);
 });
 
 test("a monitor error is not retried", async () => {

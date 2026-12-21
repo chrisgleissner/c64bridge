@@ -51,6 +51,7 @@ import {
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
 } from "./device.js";
+import { captureConsecutiveViceFrames, FramesNotSteppedError } from "./testing/viceFrameCapture.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
 import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
@@ -2848,9 +2849,27 @@ export class C64Client {
     }
   }
 
+  /**
+   * Several pictures are taken one video frame apart, by stopping the CPU once per frame. When that is not possible
+   * they are taken while the CPU runs, which skips frames; they then carry no frame number, and a warning says so.
+   */
   private async captureViceFrames(viceFacade: ViceBackend, count: number, area: ViceFrameArea, signal?: AbortSignal): Promise<FrameCaptureResult> {
     const frames: CapturedFrame[] = [];
     const warnings = new Set<string>();
+    if (count > 1 && !viceFacade.isCpuStopped()) {
+      try {
+        const snapshots = await captureConsecutiveViceFrames(viceFacade, count, signal);
+        for (const [index, snapshot] of snapshots.entries()) {
+          const { frame, warning } = this.normaliseViceDisplaySnapshot(snapshot, area);
+          frames.push({ ...frame, frameNumber: index });
+          if (warning) warnings.add(warning);
+        }
+        return { backend: "vice", frames, source: "emulator", ...(warnings.size > 0 ? { warnings: [...warnings] } : {}) };
+      } catch (error) {
+        if (!(error instanceof FramesNotSteppedError)) throw error;
+        warnings.add(`The pictures are not consecutive video frames: ${error.message} VICE ran on between them, so they do not show the speed or the smoothness of a movement.`);
+      }
+    }
     for (let index = 0; index < count; index += 1) {
       signal?.throwIfAborted();
       const snapshot = await this.captureViceDisplaySnapshot(viceFacade);
