@@ -356,7 +356,7 @@ const profileFrameArgsSchema = objectSchema({
     frameClock: frameClockSchema,
     frames: optionalInteger(1, 600, 60),
     routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
-      properties: { entry: addressSchema(), exit: optionalSchema(addressSchema()) },
+      properties: { entry: addressSchema({ maxLength: 64 }), exit: optionalSchema(addressSchema({ maxLength: 64 })) },
       required: ["entry"],
       additionalProperties: false,
     }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
