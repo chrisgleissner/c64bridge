@@ -35,15 +35,29 @@ export function formatListing(entries: readonly ListingEntry[]): string {
   }).join("\n") + "\n";
 }
 
-function placedRanges(result: DiagnosticsResult): PlacedRange[] {
-  if (result.segments.length > 0) {
-    return result.segments.filter((s) => s.used > 0).map((s) => ({ name: s.name, start: s.start, end: s.end, bytes: s.used }));
+/**
+ * Where the assembler placed output: the named segments, and the output that belongs to none (before the first
+ * `.segment`, or in a source without `.segment`) as unnamed blocks taken from the listing. Bytes between two unnamed
+ * blocks count as output only when one declared range holds both blocks: `.res` space has no listing entry of its own,
+ * while the gap between two `* =` blocks in different ranges is only the zero filling of the PRG.
+ */
+function placedRanges(result: DiagnosticsResult, declared: BuildRequest["segments"]): PlacedRange[] {
+  const named = result.segments.filter((s) => s.used > 0).map((s): PlacedRange => ({ name: s.name, start: s.start, end: s.end, bytes: s.used }));
+  const entries = result.listing.filter((entry) => entry.segment === undefined && entry.byteCount > 0)
+    .map((entry) => ({ start: entry.address, end: entry.address + entry.byteCount - 1 }))
+    .sort((a, b) => a.start - b.start);
+  const blocks: Array<{ start: number; end: number }> = [];
+  for (const entry of entries) {
+    const last = blocks[blocks.length - 1];
+    const joined = last !== undefined
+      && (entry.start <= last.end + 1 || declared.some((s) => s.start <= last.start && s.end >= entry.start));
+    if (joined) last.end = Math.max(last.end, entry.end);
+    else blocks.push(entry);
   }
-  const prg = result.prg;
-  if (!prg || prg.length < 3) return [];
-  const start = prg[0]! | (prg[1]! << 8);
-  const bytes = prg.length - 2;
-  return [{ start, end: start + bytes - 1, bytes }];
+  // `.res` space at the end of a source without segments is part of the PRG.
+  const last = blocks[blocks.length - 1];
+  if (last && named.length === 0 && result.prg) last.end = Math.max(last.end, (result.prg[0]! | (result.prg[1]! << 8)) + result.prg.length - 3);
+  return [...named, ...blocks.map((b) => ({ start: b.start, end: b.end, bytes: b.end - b.start + 1 }))];
 }
 
 /** The assembler of the `6502-toolkit` package: no installation, named segments checked against the manifest ranges. */
@@ -75,7 +89,7 @@ export const builtinAdapter: ToolchainAdapter = {
       })),
       ...(result.prg ? { prg: result.prg } : {}),
       labels: result.symbols ?? new Map(),
-      placed: placedRanges(result),
+      placed: placedRanges(result, request.segments),
       ...(request.listing && result.ok ? { listing: formatListing(result.listing) } : {}),
     };
   },

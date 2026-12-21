@@ -7,10 +7,11 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { parseTassOutput, parseTassMap, tassArguments, checkTassInputs } from "../src/project/adapters/tass64.js";
 import { resolveLauncher } from "../src/project/toolchain.js";
 import { buildMemoryMap } from "../src/project/memoryMap.js";
-import { getViceSymbols, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 import { parseManifest } from "../src/project/manifest.js";
 import { diagnoseCrash } from "../src/testing/crashDiagnosis.js";
-import { getProgramSegments, getSymbolAddress, clearViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { getProgramSegments, getSymbolAddress, clearViceSymbols, setProgramSegments } from "../src/tools/translation/symbolRegistry.js";
+import { prgEntryAddress } from "../src/tools/translation/assembler.js";
 import { createLogger } from "./meta/helpers.mjs";
 
 const FIXTURES = path.join(import.meta.dirname, "fixtures", "gd2", "toolchains");
@@ -147,19 +148,37 @@ test("T6 d: two builds of the same project give byte-identical PRG files", async
   assert.equal(fs.readFileSync(first.labelsPath, "utf8"), "al C:2000 .spr\nal C:c000 .start\n");
 });
 
-test("T6: a successful build loads the labels and the segments for diagnose", async () => {
+/** Runs a c64_program operation on a VICE stand-in that accepts every program start. */
+const runProgram = (args) => toolRegistry.invoke("c64_program", args, {
+  ...context(),
+  client: { getAvailableBackends: () => ["vice"], async runPrgFile() { return { success: true, details: { reset: true } }; }, async loadPrgFile() { return { success: true, details: { reset: true } }; } },
+});
+
+test("T6: run_prg of a built project registers its labels and segments for diagnose", async () => {
   clearViceSymbols();
   const dir = makeProject();
-  assert.equal(payload(await project({ op: "build", dir })).ok, true);
-  assert.equal(getSymbolAddress("start"), 0xc000);
-  const segments = getProgramSegments();
-  assert.deepEqual(segments.map((s) => s.name), ["code", "sprites"]);
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, true);
+  for (const args of [{ op: "run_prg", path: built.prgPath, symbolsFile: built.labelsPath }, { op: "run_prg", path: built.prgPath }, { op: "load_prg", path: built.prgPath }]) {
+    clearViceSymbols();
+    const run = await runProgram(args);
+    assert.equal(run.isError, undefined, JSON.stringify(run.content));
+    assert.equal(getSymbolAddress("start"), 0xc000, JSON.stringify(args));
+    assert.deepEqual(getProgramSegments().map((s) => s.name), ["code", "sprites"], JSON.stringify(args));
+  }
   const memory = new Uint8Array(0x10000);
   memory[0x2010] = 0xea;
   const report = diagnoseCrash({ samples: [{ pc: 0x2010, sp: 0xf0 }], memory, stackDepth: 4, segments: [{ name: "code", start: 0xc000, end: 0xc0ff }] });
   assert.equal(report.verdict, "pc_outside_code");
-  const named = diagnoseCrash({ samples: [{ pc: 0xc004, sp: 0xf0 }], memory, stackDepth: 4, segments });
+  const named = diagnoseCrash({ samples: [{ pc: 0xc004, sp: 0xf0 }], memory, stackDepth: 4, segments: getProgramSegments() });
   assert.equal(named.pc.segment, "code");
+
+  // A PRG outside a build directory belongs to no project.
+  const loose = path.join(dir, "demo.prg");
+  fs.copyFileSync(built.prgPath, loose);
+  await runProgram({ op: "run_prg", path: loose });
+  assert.equal(getSymbolAddress("start"), undefined);
+  assert.deepEqual(getProgramSegments(), []);
 });
 
 test("T6: a failed assembly returns file and line, and removes the stale PRG", async () => {
@@ -232,11 +251,36 @@ test("T6: init creates a project that builds, and status reports ledger and tool
   assert.ok(fs.readFileSync(built.listingPath, "utf8").includes("sta $d020"));
   const status = payload(await project({ op: "status", dir }));
   assert.equal(status.ledger.lastBuild.ok, true);
-  assert.equal(status.ledger.baseline.code, 8);
+  assert.equal(status.ledger.baseline.code, 20);
   assert.ok(status.tools.some((t) => t.name === "builtin"));
   const again = await project({ op: "init", dir, name: "game" });
   assert.equal(again.isError, true);
 });
+
+const have = (name, env) => resolveLauncher({ name, launcher: { kind: "executable", executable: name, env } }) !== undefined;
+const STARTERS = {
+  builtin: true,
+  "64tass": HAVE_64TASS,
+  ca65: have("ca65", "C64BRIDGE_TOOL_CA65") && have("ld65", "C64BRIDGE_TOOL_LD65"),
+  oscar64: have("oscar64", "C64BRIDGE_TOOL_OSCAR64"),
+};
+for (const [toolchain, installed] of Object.entries(STARTERS)) {
+  test(`the ${toolchain} project created by init begins with a BASIC SYS line to its entry`, { skip: !installed }, async () => {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gd2-starter-")), "game");
+    payload(await project({ op: "init", dir, name: "game", toolchain }));
+    const built = payload(await project({ op: "build", dir }));
+    assert.equal(built.ok, true, JSON.stringify(built));
+    assert.deepEqual(built.memoryMap.findings, []);
+    const prg = fs.readFileSync(built.prgPath);
+    assert.equal(prg.readUInt16LE(0), 0x0801);
+    assert.notEqual(prgEntryAddress(prg), 0x0801, "the PRG begins with a SYS line");
+    assert.equal(built.start.startedBy, "RUN");
+    if (toolchain !== "oscar64") {
+      const start = /al C:([0-9a-f]+) \.start\b/.exec(fs.readFileSync(built.labelsPath, "utf8"));
+      assert.equal(prgEntryAddress(prg), parseInt(start[1], 16));
+    }
+  });
+}
 
 test("T6 e: the same fixture project builds with 64tass and gives the same memory-map report", { skip: !HAVE_64TASS }, async () => {
   const builtinDir = makeProject();
@@ -324,14 +368,116 @@ test("review 4/5: init refuses an existing project.json; a corrupt ledger is an 
   assert.deepEqual(fs.readdirSync(built).filter((f) => f.endsWith(".tmp")), []);
 });
 
-test("review 6: a failed build clears the labels and segments of the earlier build", async () => {
+test("review 6: a build, passed or failed, leaves the labels and segments of the running program", async () => {
   const dir = makeProject();
+  setViceSymbols([["running", 0x1234]]);
+  setProgramSegments([{ name: "old", start: 0x1200, end: 0x12ff }]);
+  const unchanged = () => {
+    assert.equal(getSymbolAddress("running"), 0x1234);
+    assert.equal(getSymbolAddress("start"), undefined);
+    assert.deepEqual(getProgramSegments().map((s) => s.name), ["old"]);
+  };
   assert.equal(payload(await project({ op: "build", dir })).ok, true);
-  assert.ok(getViceSymbols().size > 0 && getProgramSegments().length > 0);
+  unchanged();
   fs.writeFileSync(path.join(dir, "src/main.asm"), " .segment code\n lda missing\n");
   assert.equal(payload(await project({ op: "build", dir })).ok, false);
-  assert.equal(getViceSymbols().size, 0);
-  assert.equal(getProgramSegments().length, 0);
+  unchanged();
+});
+
+test("a build that is refused before the tool starts removes the old PRG and records the failure", async () => {
+  const spoil = {
+    "missing entry": (dir) => fs.rmSync(path.join(dir, "src/main.asm")),
+    "missing tool": (dir) => {
+      const file = path.join(dir, "c64project.json");
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), toolchain: { kind: "64tass" } }));
+    },
+    "include outside the project": (dir) => {
+      const file = path.join(dir, "c64project.json");
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), toolchain: { kind: "64tass" } }));
+      fs.writeFileSync(path.join(dir, "src/main.asm"), ' .include "../../x.asm"\n');
+    },
+  };
+  const saved = process.env.C64BRIDGE_TOOL_64TASS;
+  try {
+    for (const [name, change] of Object.entries(spoil)) {
+      // Any executable serves as 64tass for the include check, which runs before the tool.
+      process.env.C64BRIDGE_TOOL_64TASS = name === "missing tool" ? "/nonexistent/64tass" : process.execPath;
+      const dir = makeProject();
+      const built = payload(await project({ op: "build", dir, listing: true }));
+      assert.equal(built.ok, true);
+      change(dir);
+      assert.equal((await project({ op: "build", dir })).isError, true, name);
+      assert.deepEqual(fs.readdirSync(path.join(dir, "build")), [], name);
+      assert.equal(payload(await project({ op: "status", dir })).ledger.lastBuild.ok, false, name);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.C64BRIDGE_TOOL_64TASS; else process.env.C64BRIDGE_TOOL_64TASS = saved;
+  }
+});
+
+test("built-in toolchain: output before the first .segment is checked against the manifest", async () => {
+  const segments = [{ name: "code", start: 0xc000, end: 0xc0ff, kind: "code" }];
+  const dir = makeProject({ segments }, { "src/main.asm": "* = $9000\n .byte $aa,$bb\n .segment code\nstart: rts\n" });
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, false);
+  const finding = built.memoryMap.findings.find((f) => f.code === "undeclared");
+  assert.equal(finding.address, "$9000");
+  assert.match(finding.message, /^2 bytes of output at \$9000-\$9001/);
+  assert.equal(built.memoryMap.segments[0].used, 1);
+});
+
+test("built-in toolchain: the gap between two * = blocks in different segments is not output", async () => {
+  const dir = makeProject({
+    segments: [{ name: "main", start: 0xc000, end: 0xc0ff, kind: "code" }, { name: "gfx", start: 0x2000, end: 0x203f, kind: "sprites" }],
+  }, { "src/main.asm": "* = $2000\nspr: .fill 64, $ff\n* = $c000\nstart: jmp start\n" });
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, true, JSON.stringify(built.memoryMap.findings));
+  assert.deepEqual(built.memoryMap.segments.map((s) => [s.name, s.used]), [["main", 3], ["gfx", 64]]);
+  // Reserved space inside one segment still counts, also at the end.
+  const reserved = makeProject({ segments: [{ name: "main", start: 0xc000, end: 0xc0ff, kind: "code" }] }, { "src/main.asm": "* = $c000\nstart: jmp start\n .res 5\n .byte 1\n .res 7\n" });
+  assert.equal(payload(await project({ op: "build", dir: reserved })).memoryMap.segments[0].used, 16);
+});
+
+test("the build reports how the PRG starts, and warns when RUN finds no BASIC line at $0801", async () => {
+  const segments = [{ name: "code", start: 0x0801, end: 0x0fff, kind: "code" }];
+  const raw = payload(await project({ op: "build", dir: makeProject({ segments }, { "src/main.asm": " .segment code\nstart: lda #5\n sta $d020\n jmp start\n" }) }));
+  assert.equal(raw.ok, true);
+  assert.deepEqual(raw.memoryMap.findings.map((f) => [f.severity, f.code]), [["warning", "no_start_line"]]);
+  const stub = payload(await project({ op: "build", dir: makeProject({ segments }, { "src/main.asm": " .segment code\n .word n, 10\n .byte $9e, \"2061\", 0\nn: .word 0\nstart: rts\n" }) }));
+  assert.deepEqual(stub.memoryMap.findings, []);
+  assert.deepEqual(stub.start, { load: "$0801", end: "$080D", entry: "$080D", startedBy: "RUN" });
+  const other = payload(await project({ op: "build", dir: makeProject() }));
+  assert.equal(other.start.entry, "$2000");
+  assert.match(other.start.startedBy, /^SYS 8192 on VICE; an Ultimate types RUN/);
+});
+
+test("a PRG with initialised bytes in the zero page is refused", async () => {
+  const dir = makeProject({ segments: [{ name: "zp", start: 0x02, end: 0x7f, kind: "data" }, { name: "code", start: 0x0801, end: 0x0fff, kind: "code" }] },
+    { "src/main.asm": " .segment zp\nptr: .byte 1,2\n .segment code\n .word n, 10\n .byte $9e, \"2061\", 0\nn: .word 0\nstart: rts\n" });
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, false);
+  assert.equal(built.memoryMap.findings.find((f) => f.code === "system_area").address, "$0002");
+  assert.equal(built.prgPath, undefined);
+});
+
+test("64tass map: the blocks of a section with a gap or a nested section belong to that section", () => {
+  const placed = parseTassMap(fs.readFileSync(path.join(FIXTURES, "64tass-1.60-map-sections.txt"), "utf8"));
+  assert.deepEqual(placed.map((p) => [p.name, p.start, p.bytes]), [
+    ["main", 0x0805, 1], ["main", 0x0808, 1], ["main", 0x0801, 4], ["main", 0x0809, 2], ["main", 0x0900, 1],
+    [undefined, 0x2000, 1], ["vars", 0xc002, 1],
+  ].sort((a, b) => a[1] - b[1]));
+});
+
+test("64tass: .align and uninitialised variables inside a declared section build", { skip: !HAVE_64TASS }, async () => {
+  const dir = makeProject({
+    toolchain: { kind: "64tass" },
+    segments: [{ name: "main", start: 0x0801, end: 0x0fff, kind: "code" }, { name: "vars", start: 0xc000, end: 0xc0ff, kind: "data" }],
+  }, {
+    "src/main.asm": "* = $0801\n .dsection main\n* = $c000\n .dsection vars\n .section main\n .word (+), 10\n .null $9e, format(\"%d\", start)\n+ .word 0\nstart lda tab\n rts\n .align 256\ntab .byte 1\n .send\n .section vars\nscore .word ?\nlives .byte 3\n .send\n",
+  });
+  const built = payload(await project({ op: "build", dir }));
+  assert.equal(built.ok, true, JSON.stringify(built.memoryMap.findings));
+  assert.deepEqual(built.memoryMap.segments.map((s) => [s.name, s.used]), [["main", 17], ["vars", 1]]);
 });
 
 test("review 7: a tool that cannot be started is an execution error, not an option error", { skip: !HAVE_64TASS }, async () => {

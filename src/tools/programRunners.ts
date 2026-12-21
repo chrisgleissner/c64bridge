@@ -22,7 +22,8 @@ import {
 } from "./errors.js";
 import { checkAsmProgramLoaded, pollForProgramOutcome, type AsmPollResult, type BasicPollResult } from "./pollValidator.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
-import { clearViceSymbols, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
+import { projectOfPrg } from "../project/build.js";
+import { clearViceSymbols, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
 
 function extractFailureDetails(details: unknown): Record<string, unknown> | undefined {
   if (details === undefined || details === null) {
@@ -1002,13 +1003,32 @@ function hostLocationHint(parsed: { path: string; location?: string }, source: P
   return ` (${parsed.path} was used as a path on the Ultimate device, but it is a file on this host; pass location: "host" to upload it)`;
 }
 
+type SymbolSource = { symbols?: Map<string, number>; project?: Awaited<ReturnType<typeof projectOfPrg>> };
+
+/**
+ * Labels and segments that belong to the PRG: those of `symbolsFile`, and for the output of `c64_project build` the
+ * segments of its manifest and, without a `symbolsFile`, its label file. Read before the program starts, so that a bad
+ * file leaves the machine and the registered labels as they are.
+ */
+async function readProgramSymbols(parsed: { path: string; symbolsFile?: string }, source: PrgSource): Promise<SymbolSource> {
+  const project = source.location === "host" ? await projectOfPrg(parsed.path) : undefined;
+  const symbols = parsed.symbolsFile ? await readSymbolsFile(parsed.symbolsFile) : project?.labels;
+  return { ...(symbols ? { symbols } : {}), ...(project ? { project } : {}) };
+}
+
+function registerProgramSymbols(source: SymbolSource, ctx: ToolExecutionContext, clearWithoutFile: boolean) {
+  const report = applySymbols(source.symbols, ctx, clearWithoutFile);
+  if (source.project) setProgramSegments(source.project.segments);
+  return report;
+}
+
 async function executeLoadPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = prgFileArgsSchema.parse(rawArgs ?? {});
     ctx.logger.info("Loading PRG file", { path: parsed.path });
 
     const source = await resolvePrgSource(parsed, ctx);
-    const newSymbols = parsed.symbolsFile ? await readSymbolsFile(parsed.symbolsFile) : undefined;
+    const newSymbols = await readProgramSymbols(parsed, source);
 
     await cancelGeneratedSidPlayback(ctx.client);
     const result = source.bytes ? await ctx.client.loadPrg(source.bytes) : await ctx.client.loadPrgFile(parsed.path);
@@ -1018,7 +1038,7 @@ async function executeLoadPrg(rawArgs: unknown, ctx: ToolExecutionContext): Prom
       });
     }
 
-    const symbolReport = applySymbols(newSymbols, ctx, false);
+    const symbolReport = registerProgramSymbols(newSymbols, ctx, false);
     const addresses = source.header ? prgAddresses(source.header) : undefined;
     const rangeNote = addresses ? ` Load range ${addresses.load}-${addresses.end}.` : "";
 
@@ -1061,7 +1081,7 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
     // symbols, and replace them only after the PRG has started. A bad path or a
     // failed run then leaves the previous symbol table as it was.
     const source = await resolvePrgSource(parsed, ctx);
-    const newSymbols = parsed.symbolsFile ? await readSymbolsFile(parsed.symbolsFile) : undefined;
+    const newSymbols = await readProgramSymbols(parsed, source);
 
     await cancelGeneratedSidPlayback(ctx.client);
     const result = source.bytes ? await ctx.client.runPrg(source.bytes) : await ctx.client.runPrgFile(parsed.path);
@@ -1071,7 +1091,7 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
       });
     }
 
-    const symbolReport = applySymbols(newSymbols, ctx, true);
+    const symbolReport = registerProgramSymbols(newSymbols, ctx, true);
     const symbolsLoaded = symbolReport.loaded;
     const addresses = source.header ? prgAddresses(source.header) : undefined;
     const rangeNote = addresses ? ` Load range ${addresses.load}-${addresses.end}.` : "";

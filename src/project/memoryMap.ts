@@ -24,7 +24,7 @@ export interface SegmentUsage {
 
 export interface Finding {
   severity: "error" | "warning";
-  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow";
+  code: "overlap" | "undeclared" | "budget" | "vic_bank" | "vic_charrom" | "rom_shadow" | "system_area" | "no_start_line";
   message: string;
   segment?: string;
   /** First offending address. */
