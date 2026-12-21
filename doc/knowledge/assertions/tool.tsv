@@ -515,3 +515,4 @@ TOOL-945	test	bridge	test:test/assetPalettes.test.mjs	2026-12-21	`KNOWN_PALETTES
 TOOL-946	test	bridge	test:test/assetPalettes.test.mjs	2026-12-21	`translateSourceColors` in src/assets/palettes.ts lists up to 8 colours, and only the counts for a picture with more than 64 colours
 TOOL-947	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`parseVicState` in src/tools/registry/graphics.ts; hardware rule: VIC-073, VIC-074, VIC-075
 TOOL-948	test	bridge	test:test/batchAndDisplayState.test.mjs	2026-12-21	`vicSeesCharRom` in src/ioRange.ts; hardware rule: VIC-012, VIC-026
+TOOL-949	test	bridge	test:test/gd2ConvertAssets.test.mjs	2026-12-21	`convertSprites` in src/assets/sprites.ts compares all pairs of the 16 colours; equal pairs: the colours used by the most sprites

@@ -192,14 +192,16 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
     warnings.push(`${pairMismatches} multicolor pixel pair(s) differ (two colours, or one transparent pixel); the opaque pixel is used, the left one if both are opaque (first at ${firstMismatch}).`);
   }
 
-  // Shared multicolor colours: given, or the two colours used by the most sprites (ties: more pixels, lower index).
+  // Shared multicolor colours: given, or the pair for which the fewest pixels change colour. Among equal pairs the
+  // colours used by the most sprites win (then more pixels, then the lower index).
   let shared: readonly [number, number] = options.sharedColors ?? [0, 0];
   const mcGrids = grids.filter((grid) => grid.multicolor);
   if (!options.sharedColors && mcGrids.length > 0) {
     const sprites = new Array<number>(16).fill(0);
     const pixels = new Array<number>(16).fill(0);
-    for (const grid of mcGrids) {
-      for (const entry of rankColors(grid.pixels)) {
+    const found = mcGrids.map((grid) => rankColors(grid.pixels));
+    for (const entries of found) {
+      for (const entry of entries) {
         sprites[entry.color]! += 1;
         pixels[entry.color]! += entry.count;
       }
@@ -209,7 +211,19 @@ export function convertSprites(options: ConvertSpritesOptions): ConvertSpritesRe
       .sort((a, b) => b.count - a.count || b.pixels - a.pixels || a.color - b.color)
       .map((entry) => entry.color);
     for (let color = 0; ranked.length < 2 && color < 16; color += 1) if (!ranked.includes(color)) ranked.push(color);
-    shared = [ranked[0]!, ranked[1]!];
+    // A sprite keeps the two shared colours and its most frequent other colour.
+    const replaced = (a: number, b: number): number => found.reduce((sum, entries) =>
+      sum + entries.filter((entry) => entry.color !== a && entry.color !== b).slice(1).reduce((rest, entry) => rest + entry.count, 0), 0);
+    let fewest = Infinity;
+    for (let i = 0; i < ranked.length; i += 1) {
+      for (let j = i + 1; j < ranked.length; j += 1) {
+        const count = replaced(ranked[i]!, ranked[j]!);
+        if (count < fewest) {
+          fewest = count;
+          shared = [ranked[i]!, ranked[j]!];
+        }
+      }
+    }
   }
 
   const clashes: ClashEntry[] = [];
