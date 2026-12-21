@@ -104,6 +104,51 @@ test("convert_tiles with 16x16 tiles builds tiles from four characters and repor
   assert.equal(fs.readFileSync(path.join(dir, "out", "big.tiles")).length, 2 * 4);
 });
 
+const LETTER_A = ["..####..", ".##..##.", ".##..##.", ".######.", ".##..##.", ".##..##.", ".##..##.", "........"];
+const LETTER_A_HEX = "3c66667e66666600";
+
+/** Like writeImage, but a negative colour index writes a transparent pixel. */
+async function writeTransparentImage(file, width, height, pixel) {
+  const image = new Jimp({ width, height, color: 0x00000000 });
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) if (pixel(x, y) >= 0) image.setPixelColor(rgba(pixel(x, y)), x, y);
+  }
+  await image.write(file);
+}
+
+for (const [colorMode, inks] of [["char", [2, 2, 2, 2]], ["char", [2, 2, 7, 5]], ["tile", [2, 2, 7, 5]], ["char", [0, 0, 1, 1]]]) {
+  test(`TOOL-940 convert_tiles ${colorMode}: a drawing in colours ${inks} on a transparent background keeps its glyphs`, async () => {
+    const dir = tmp();
+    await writeTransparentImage(path.join(dir, "t.png"), 32, 8, (x, y) => (LETTER_A[y][x % 8] === "#" ? inks[x >> 3] : -1));
+    const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode });
+    assert.equal(fs.readFileSync(path.join(dir, "out", "t.chr")).toString("hex"), LETTER_A_HEX);
+    const map = [...fs.readFileSync(path.join(dir, "out", "t.map"))];
+    const col = fs.readFileSync(path.join(dir, "out", "t.col"));
+    assert.deepEqual(map.map((tile) => col[tile]), inks);
+    assert.ok(!inks.includes(data.background), `background ${data.background} is not an ink colour`);
+    assert.equal(data.clashes.length, 0);
+    assert.match(data.warnings.join(" "), /transparent/i);
+  });
+}
+
+test("TOOL-940 convert_tiles with transparent gaps between opaque two-colour tiles keeps the paper of those tiles and says so", async () => {
+  const dir = tmp();
+  // Three tiles white on black, one empty (transparent) tile: a free paper colour would make every drawn tile clash.
+  await writeTransparentImage(path.join(dir, "t.png"), 32, 8, (x, y) => (x >= 24 ? -1 : LETTER_A[y][x % 8] === "#" ? 1 : 0));
+  const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode: "char" });
+  assert.equal(data.background, 0);
+  assert.equal(data.clashes.length, 0);
+  assert.equal(fs.readFileSync(path.join(dir, "out", "t.chr")).toString("hex"), `${LETTER_A_HEX}${"00".repeat(8)}`);
+  assert.match(data.warnings.join(" "), /transparent.*also uses/i);
+});
+
+test("convert_tiles with a transparent background and all 16 colours warns that one colour became paper", async () => {
+  const dir = tmp();
+  await writeTransparentImage(path.join(dir, "t.png"), 136, 8, (x, y) => (x >= 128 || LETTER_A[y][x % 8] !== "#" ? -1 : x >> 3));
+  const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode: "char" });
+  assert.match(data.warnings.join(" "), /transparent.*also uses/i);
+});
+
 test("convert_tiles refuses more than 256 distinct characters and existing outputs", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "t.png"), 320, 200, (x, y) => (((Math.floor(x / 8) * 31 + Math.floor(y / 8) * 17 + x * y) * 2654435761) >>> 7) & 1);
