@@ -16,6 +16,7 @@ Use this skill for RAM inspection, screen reads, polling for output, and careful
 ## Execution
 
 1. For direct memory inspection, use `c64_memory` with `op: "read"`.
+   A read shows what the CPU sees: `$A000-$BFFF` and `$E000-$FFFF` return ROM while it is banked in. On VICE pass `bank: "ram"` for the RAM below it, or `bank: "io"` for the chip registers; the Ultimate has no `bank`. <!-- A:TOOL-760b -->
    Pass `format: "dump"` for a 16-bytes-per-line listing with addresses and a PETSCII column; the default `"hex"` returns one hex string. <!-- A:TOOL-037 -->
 2. For screen output, use `c64_memory` with `op: "read_screen"`. To see the BASIC program in memory as text, use `op: "list_basic"`.
 3. To wait for on-screen text, use `c64_memory` with `op: "wait_for_text"`. To wait for a memory value, a screen change or a VICE checkpoint, use `op: "wait_until"` instead of reading in a loop. `timeoutMs` is required; a timeout is a normal result with `met: false`. <!-- A:TOOL-103 -->

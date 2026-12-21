@@ -147,7 +147,7 @@ const freePort = () => new Promise((resolve, reject) => {
 const hello = (text) => Buffer.from([1, 8, 10 + text.length, 8, 10, 0, 0x99, 0x22, ...Buffer.from(text), 0x22, 0, 0, 0]);
 
 for (const format of ["d64", "g64"]) {
-  test(`x64sc: a save is complete in the ${format} after list_drives, and a rebuilt image survives the next mount`, async (t) => {
+  test(`[A:TOOL-898e A:TOOL-898f] x64sc: a save is complete in the ${format} after list_drives, and a rebuilt image survives the next mount`, async (t) => {
     const vice = gateVice(t, { display: true, tools: ["c1541"] });
     if (!vice) return;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-drive-image-"));

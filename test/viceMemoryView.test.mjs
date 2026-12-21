@@ -69,7 +69,7 @@ async function withTools(fn) {
 const put = (mock, address, values, id = RAM) => values.forEach((value, i) => mock.poke(address + i, value, id));
 const HELLO = [8, 5, 12, 12, 15];
 
-test("the text screen is read from the RAM below BASIC and KERNAL ROM", async () => {
+test("[A:TOOL-760b] the text screen is read from the RAM below BASIC and KERNAL ROM", async () => {
   await withTools(async ({ mock, client, ctx, backend }) => {
     for (const [dd00, d018, address] of [[0x95, 0x84, 0xa000], [0x94, 0x94, 0xe400]]) {
       put(mock, address, [...HELLO, ...new Array(995).fill(0x20)]);

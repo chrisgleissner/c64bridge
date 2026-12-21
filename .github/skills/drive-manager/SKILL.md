@@ -20,6 +20,8 @@ Use this skill for disk image mounts, blank media creation, drive resets, power 
    On VICE, `attachmentMode: "readonly"` write-protects drive 8 and later mounts keep it (the result reports `mode: "readonly"`). <!-- A:TOOL-898b -->
    On VICE, mount with `attachmentMode: "readwrite"` to clear the protection before the image is attached. <!-- A:TOOL-898c -->
    A managed VICE restart also clears it. <!-- A:TOOL-898d -->
+   VICE keeps the last track that a program wrote to a D64, D71, G64 or G71 in memory. Before you read, copy or rebuild the image on the host, call `op: "list_drives"`: it has VICE write the track and reports `hostImage.state` for drive 8 (`current`: the file is complete; `open` or `writing`: list again later; `changed_on_host`: mount the image again). <!-- A:TOOL-898e -->
+   When the host replaced the image while it was mounted, a later mount, reset or poweroff discards the drive's pending track instead of writing it into the new image. <!-- A:TOOL-898f -->
 3. For new media, use `c64_disk` with `op: "create_image"` and then verify the result.
 4. For drive hardware state, use `c64_drive` with `op: "reset"`, `op: "power_on"`, `op: "power_off"`, `op: "set_mode"`, or `op: "load_rom"` (c64u and u2 only, destructive).
 5. To locate files by name on the device, use `c64_disk` with `op: "find_paths"` (`nameContains`, optional `root`, `extensions`, `maxResults`); it searches one directory (`root`, no recursion) and returns at most one match per extension pattern (at most 16 patterns); `truncated` only means more patterns matched than `maxResults`; `false` does not mean no other file matches. <!-- A:TOOL-094 -->
