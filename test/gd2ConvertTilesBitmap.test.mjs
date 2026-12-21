@@ -117,7 +117,7 @@ async function writeTransparentImage(file, width, height, pixel) {
 }
 
 for (const [colorMode, inks] of [["char", [2, 2, 2, 2]], ["char", [2, 2, 7, 5]], ["tile", [2, 2, 7, 5]], ["char", [0, 0, 1, 1]]]) {
-  test(`TOOL-940 convert_tiles ${colorMode}: a drawing in colours ${inks} on a transparent background keeps its glyphs`, async () => {
+  test(`[A:TOOL-940] convert_tiles ${colorMode}: a drawing in colours ${inks} on a transparent background keeps its glyphs`, async () => {
     const dir = tmp();
     await writeTransparentImage(path.join(dir, "t.png"), 32, 8, (x, y) => (LETTER_A[y][x % 8] === "#" ? inks[x >> 3] : -1));
     const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode });
@@ -131,7 +131,7 @@ for (const [colorMode, inks] of [["char", [2, 2, 2, 2]], ["char", [2, 2, 7, 5]],
   });
 }
 
-test("TOOL-940 convert_tiles with transparent gaps between opaque two-colour tiles keeps the paper of those tiles and says so", async () => {
+test("[A:TOOL-940] convert_tiles with transparent gaps between opaque two-colour tiles keeps the paper of those tiles and says so", async () => {
   const dir = tmp();
   // Three tiles white on black, one empty (transparent) tile: a free paper colour would make every drawn tile clash.
   await writeTransparentImage(path.join(dir, "t.png"), 32, 8, (x, y) => (x >= 24 ? -1 : LETTER_A[y][x % 8] === "#" ? 1 : 0));

@@ -650,6 +650,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       }
       details = toRecord(result.details) ?? {};
     }
+    const warnings = [...(Array.isArray(details.warnings) ? details.warnings as string[] : [])];
     let file: { path: string; bytes: number; fileFormat: string } | undefined;
     if (pendingFile && parsed.outputPath !== undefined) {
       const target = path.resolve(parsed.outputPath);
@@ -678,8 +679,10 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       screenBytes: prepared.screenRam.length,
       colorRamBytes: prepared.colorRam.length,
       displayed: parsed.display,
+      ...(details.cursorHold !== undefined ? { cursorHold: details.cursorHold } : {}),
       ...(file ? { file } : {}),
       clashes,
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
 
     return jsonResult(data, {
