@@ -1941,10 +1941,19 @@ export class ViceBackend implements C64Facade {
         if (managedHandle) await ViceBackend.stopSupervisor(key, managedHandle, exitGraceMs);
         return { success: true, details: { running: false, note: "VICE was not running." } };
       }
-      const details = error instanceof Error
-        ? { message: error.message }
-        : error;
-      return { success: false, details };
+      const message = error instanceof Error ? error.message : String(error);
+      if (managedHandle) {
+        // The monitor does not take the quit command, so the emulator cannot exit by itself. It is this server's own
+        // child process, so stop it through its handle; without this only a restart of the server would recover.
+        await ViceBackend.stopSupervisor(key, managedHandle, 0);
+        this.externalVerified = false;
+        this.restartNotice = null;
+        return {
+          success: true,
+          details: { warning: `VICE did not answer on its monitor port (${message}) and was terminated; writes to an attached disk image may be incomplete.` },
+        };
+      }
+      return { success: false, details: error instanceof Error ? { message } : error };
     }
   }
   async powerCycle(): Promise<RunResult> {

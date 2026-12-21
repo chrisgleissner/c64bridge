@@ -1984,3 +1984,21 @@ test("device: VICE poweroff warns when the emulator ignores quit and has to be t
     assert.equal(ViceBackend.supervisors.has(key), false);
   });
 });
+
+test("device: poweroff and nuclearReset terminate a managed VICE whose monitor no longer accepts connections", { skip: process.platform === "win32" }, async (t) => {
+  const { port, key, handle, marker } = await startQuitFlushingVice(t);
+  await withEnv({ VICE_TEST_TARGET: undefined, VICE_HOST: undefined, VICE_PORT: undefined }, async () => {
+    const backend = new ViceBackend({ host: "127.0.0.1", port });
+    ViceBackend.supervisors.set(key, handle);
+    backend.connectClient = async () => { throw new Error("Timed out after 5000 ms connecting to the VICE monitor"); };
+    let restarted = 0;
+    backend.ensureProcess = async () => { restarted += 1; };
+    const result = await backend.nuclearReset();
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.match(String(result.details?.warning), /did not answer on its monitor port .*Timed out after 5000 ms.* was terminated/);
+    assert.equal(fs.readFileSync(marker, "utf8"), "killed");
+    assert.ok(handle.process.exitCode !== null || handle.process.signalCode !== null, "the emulator still runs");
+    assert.equal(ViceBackend.supervisors.has(key), false);
+    assert.equal(restarted, 1);
+  });
+});
