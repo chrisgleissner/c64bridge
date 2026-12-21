@@ -134,7 +134,7 @@ export function toolErrorResult(error: ToolError): ToolRunResult {
   // (for example a range check or firmware error string) next to the summary.
   const detailMessage = describeDetailMessage(error.details);
   const withDetail = detailMessage && !located.includes(detailMessage) ? `${located}: ${detailMessage}` : located;
-  const limits = describeLimits(error.details);
+  const limits = describeLimits(error);
   const message = limits ? `${withDetail} [${limits}]` : withDetail;
 
   const base = textResult(message, { error: metadata });
@@ -152,7 +152,7 @@ function describeDetailMessage(details: unknown): string | undefined {
 const MAX_LISTED_VALUES = 40;
 
 // Valid values and bounds recorded by validators, so a client sees them without reading the schema.
-function describeLimits(details: unknown): string | undefined {
+function describeLimits({ kind, details }: ToolError): string | undefined {
   if (!details || typeof details !== "object") {
     return undefined;
   }
@@ -169,7 +169,8 @@ function describeLimits(details: unknown): string | undefined {
       parts.push(`${key}: ${value}`);
     }
   }
-  if (typeof record.pattern === "string") {
+  // In an execution error `pattern` is what the call searched for, not the format of an argument.
+  if (kind === "validation" && typeof record.pattern === "string") {
     parts.push(`expected format: /${record.pattern}/`);
   }
   if (typeof record.example === "string") {
