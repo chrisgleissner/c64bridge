@@ -53,8 +53,7 @@ Limit origins: **Hardware** (VIC-II, 6510, Ultimate gateware; any program meets 
 - 64 MHz: 63 CPU cycles per phi2 (VIC takes one of 64 sub-slots), 3,969 per PAL line. <!-- A:UPIC-052 -->
   The VIC-II draws 8 dots per phi2 cycle, so one dot is 7.875 CPU cycles at 64 MHz; the renderer spends 16 cycles on two pixels (a rounding of 15.75) and all 384 pixels are one dot wide. <!-- A:UPIC-053 -->
 - 48 MHz: 47 cycles per phi2, 2,961 per line; free CPU time 0.75 of the 64 MHz figure (2,961 against 3,969 cycles per PAL line, screen blanked, measured 2026-11-13). <!-- A:UPIC-054 -->
-  The mandelbrot-upic picture is shown at 48 MHz (not verified here; reported by the mandelbrot-upic end-to-end test). <!-- A:UPIC-055 -->
-  The number of pixels shown per line at 48 MHz is in Not verified. <!-- A:UPIC-056 -->
+  One dot is then 47 / 8 = 5.875 CPU cycles, so two pixels (16 cycles) span 2.72 dots and a line shows about 282 of the 384 pixels: at 48 MHz use a narrower picture. <!-- A:UPIC-153 -->
 - Never use indexed stores to I/O in the renderer (extra dummy read changes timing); a VIC register read costs one extra sub-slot, a write none. <!-- A:UPIC-057 -->
 - Free CPU cycles per 64 MHz frame (1,238,387 cycles: 19,657 PHI2 ticks measured against 19,656 nominal), beside a display IRQ that spends one raster line per displayed row (screen off, no status row; C64U 1.2.1, 50 frames per height, 2026-12-10). At 256 rows the renderer takes 82.3 % of the frame: <!-- A:UPIC-058 -->
 
@@ -77,7 +76,7 @@ Limit origins: **Hardware** (VIC-II, 6510, Ultimate gateware; any program meets 
 | Limit | Origin | Basis |
 |---|---|---|
 | The screen is border while DEN = 0; the border overlays text, bitmap and sprites | Hardware (VIC-II) | Bauer 3.9, 3.10; Mapping the C64 p.130 | <!-- A:UPIC-070 -->
-| Hardware sprites are invisible during Upic | Technique, following from the line above | Not verified on hardware | <!-- A:UPIC-071 -->
+| Hardware sprites are invisible during Upic | Technique, following from the line above | Bauer 3.9 | <!-- A:UPIC-071 -->
 | Text mode, bitmap and multicolour modes, colour RAM do not show | Hardware (DEN = 0 stops all graphics fetches) | Bauer 3.10 | <!-- A:UPIC-072 -->
 | 16 colours | Hardware: `$D020` holds a 4-bit colour; the RGB values come from the Ultimate palette (firmware) | Mapping the C64; UCI `04 51-54` | <!-- A:UPIC-073 -->
 | No colour clash | Technique: the colour is chosen per pixel by the CPU | Design of Upic | <!-- A:UPIC-074 -->
@@ -144,5 +143,4 @@ Limit origins: **Hardware** (VIC-II, 6510, Ultimate gateware; any program meets 
 
 | Claim | What would settle it |
 |---|---|
-| The 48 MHz pixel count on an Ultimate 64 Elite: 288 of 384 pixels per line, and some pixels 2 dots wide or off by one dot | U64 request U-5 (picture shown on firmware 3.15a, 2026-11-20). The four captured frames did not confirm a fixed dropped pixel per group of four: colour changes fell on all four x mod 4 phases (1480, 1454, 1680 and 2000 changes per phase), and runs of length 1 are common (1846). The count cannot be read from the picture content (not verified). | <!-- A:UPIC-150 -->
 | NTSC operation | not supported by the public implementations; would need an NTSC renderer (not verified) | <!-- A:UPIC-151 -->
