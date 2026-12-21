@@ -11,7 +11,7 @@ import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
 import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
-import { loadIntoViceRam } from "./vice/memoryBanks.js";
+import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
@@ -179,6 +179,9 @@ export function screenLayoutFromRegisters(d018: number | undefined, dd00: number
   };
 }
 
+/** A named view of the memory map; see src/vice/memoryBanks.ts for which one a caller means. */
+export type MemoryView = keyof ViceBankIds;
+
 export interface C64Facade {
   readonly type: DeviceType;
   ping(): Promise<boolean>;
@@ -195,6 +198,11 @@ export interface C64Facade {
   sidplayAttachment(sid: Uint8Array | Buffer, options?: { songnr?: number; songlengths?: Uint8Array | Buffer }): Promise<RunResult>;
   // Memory/register access
   readMemory(address: number, length: number): Promise<Uint8Array>;
+  /**
+   * Reads the RAM under ROM and I/O ("ram", what the VIC-II displays) or the chip registers ("io"), whatever $01 maps
+   * there. Optional: only VICE can, so a caller falls back to readMemory, which is what the CPU reads.
+   */
+  readMemoryView?(view: MemoryView, address: number, length: number): Promise<Uint8Array>;
   writeMemory(address: number, bytes: Uint8Array): Promise<void>;
   /**
    * Reads the VIC-II registers that place the text screen, and the screen bytes, in one backend
@@ -1550,6 +1558,13 @@ export class ViceBackend implements C64Facade {
     });
   }
 
+  async readMemoryView(view: MemoryView, address: number, length: number): Promise<Uint8Array> {
+    return await this.withClient(async (client) => {
+      const buf = await readViceBank(client, view, address, Math.min(0xffff, address + length - 1));
+      return Uint8Array.from(buf.subarray(0, length));
+    });
+  }
+
   /**
    * Feeds PETSCII bytes with one keyboard-feed command per 255 bytes on one monitor connection.
    * VICE moves them into the KERNAL buffer as it empties, so the 10-byte buffer limit is VICE's
@@ -1616,15 +1631,16 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * One monitor connection (one CPU stop) and two commands: a read from $D018 to $DD00, which
-   * holds both VIC registers (peeks have no side effects), and the screen itself.
+   * What the VIC-II shows, on one monitor connection (one CPU stop): a read of the io bank from $D018 to $DD00, which
+   * holds both registers (peeks have no side effects), and the screen from the ram bank. The CPU's view would return
+   * ROM for a screen below $A000 or $E000, and RAM for the registers while $01 banks I/O out.
    */
   async readScreenState(): Promise<ScreenState> {
     return await this.withClient(async (client) => {
       let d018: number | undefined;
       let dd00: number | undefined;
       try {
-        const registers = await client.memGet(0xd018, 0xdd00);
+        const registers = await readViceBank(client, "io", 0xd018, 0xdd00);
         d018 = registers[0];
         dd00 = registers[0xdd00 - 0xd018];
       } catch {
@@ -1632,7 +1648,7 @@ export class ViceBackend implements C64Facade {
       }
       const layout = screenLayoutFromRegisters(d018, dd00);
       const end = Math.min(0xffff, layout.baseAddress + 0x03e8 - 1);
-      const bytes = await client.memGet(layout.baseAddress, end);
+      const bytes = await readViceBank(client, "ram", layout.baseAddress, end);
       return { ...layout, bytes: Uint8Array.from(bytes) };
     });
   }

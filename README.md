@@ -585,7 +585,7 @@ Grouped entry point for sprite/charset extraction, memory dumps, filesystem stat
 | `charset` | Locate and extract 2KB character sets from RAM. | — | `address`, `scanRange="common"`, `outputPath`, `pauseDuringRead=true`, `minNonEmptyChars=32`, `minEntropy=0.3` | ✅ | ✅ | ✅ |
 | `firmware_health` | Run firmware readiness checks and report status metrics. | — | — | ✅ | ✅ | ✅ |
 | `fs_stats` | Per-extension size statistics for one directory (no recursion; at most one file per extension). | — | `root="/"`, `extensions`, `includeContainers=true`, `maxSamplesPerExtension=3` | ✅ | ✅ |  |
-| `memory_dump` | Dump a RAM range to hex or binary files with a manifest. | `address`, `length`, `outputPath` | `format="hex"`, `chunkSize`, `pauseDuringRead=true`, `retries=1` | ✅ | ✅ | ✅ |
+| `memory_dump` | Dump memory to a file with a manifest. | `address`, `length`, `outputPath` | `format="hex"`, `chunkSize`, `pauseDuringRead=true`, `retries=1`, `bank` | ✅ | ✅ | ✅ |
 | `sprites` | Scan RAM for sprites, optionally exporting .spr files. | `address`, `length` | `stride=64`, `maxSprites=16`, `minNonZeroRows=4`, `minSetBits=12`, `includeBase64=false`, `includeRows=false`, `outputDir`, `pauseDuringRead=true` | ✅ | ✅ | ✅ |
 
 #### c64_graphics
@@ -630,15 +630,15 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `compare_memory` | Compare two memory regions and report differences. | `address1`, `address2`, `length` | `maxDiffs=10`, `includeIo=false` | ✅ | ✅ | ✅ |
-| `copy_memory` | Copy a RAM region to another address. | `source`, `dest`, `length` | `includeIo=false` | ✅ | ✅ | ✅ |
-| `disassemble` | Disassemble memory into 6502/6510 instructions, with loaded labels. | `address` | `length=64`, `instructionCount` | ✅ | ✅ | ✅ |
+| `compare_memory` | Compare two regions and report differences. | `address1`, `address2`, `length` | `maxDiffs=10`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `copy_memory` | Copy memory to another address. | `source`, `dest`, `length` | `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `disassemble` | Disassemble memory as 6510 instructions, with loaded labels. | `address` | `length=64`, `instructionCount`, `bank` | ✅ | ✅ | ✅ |
 | `fill_memory` | Fill a memory range with a repeating byte pattern. | `address`, `length`, `pattern` | — | ✅ | ✅ | ✅ |
 | `list_basic` | List the BASIC program in memory as text. | — | — | ✅ | ✅ | ✅ |
 | `read` | Read a range of bytes with address metadata. | `address` | `length=256`, `format="hex"`, `bank` | ✅ | ✅ | ✅ |
 | `read_screen` | Return the 40x25 text screen as ASCII. | — | — | ✅ | ✅ | ✅ |
-| `save_memory` | Dump a memory range to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `asPrg=true`, `includeIo=false` | ✅ | ✅ | ✅ |
-| `search_memory` | Search a memory range for a byte pattern. | `startAddress`, `endAddress`, `pattern` | `maxResults=10`, `includeIo=false` | ✅ | ✅ | ✅ |
+| `save_memory` | Save memory to a local file (optional PRG header). | `startAddress`, `endAddress`, `filePath` | `asPrg=true`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
+| `search_memory` | Search memory for a byte pattern. | `startAddress`, `endAddress`, `pattern` | `maxResults=10`, `includeIo=false`, `bank` | ✅ | ✅ | ✅ |
 | `wait_for_text` | Poll the screen for a substring or regex. | `pattern` | `isRegex=false`, `caseInsensitive=true`, `timeoutMs=3000`, `intervalMs=100` | ✅ | ✅ | ✅ |
 | `wait_until` | Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. | `condition`, `timeoutMs` | `pollIntervalMs=250`, `maxIterations=10000`, `includeIo=false` | ✅ | ✅ | ✅ |
 | `write` | Write hex bytes into RAM. Supports verification. | `address`, `bytes` | `verify=false`, `expected`, `mask`, `abortOnMismatch=true` | ✅ | ✅ | ✅ |

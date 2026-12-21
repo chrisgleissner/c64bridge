@@ -52,9 +52,9 @@ function bytesToHex(bytes: Uint8Array): string {
   return `$${Buffer.from(bytes).toString("hex").toUpperCase()}`;
 }
 
-async function readByte(ctx: { client: unknown }, address: number, pinned: unknown): Promise<number | undefined> {
+async function readRegister(ctx: { client: unknown }, address: number, pinned: unknown): Promise<number | undefined> {
   try {
-    const read = await (ctx.client as any).readMemory(`$${formatAddressHex(address)}`, "1", pinned);
+    const read = await (ctx.client as any).readMemory(`$${formatAddressHex(address)}`, "1", pinned, "io");
     if (!read?.success || typeof read.data !== "string") return undefined;
     return hexToBytes(read.data)[0];
   } catch {
@@ -268,7 +268,7 @@ export const tools: ToolDefinition[] = [
 
         let released = false;
         try {
-          const read = await (ctx.client as any).readMemory(`$${formatAddressHex(startAddress)}`, String(length), pinned);
+          const read = await (ctx.client as any).readMemory(`$${formatAddressHex(startAddress)}`, String(length), pinned, "ram");
           if (!read.success || typeof read.data !== "string") {
             throw new ToolExecutionError("C64 backend reported failure while reading memory", { details: normalizeErrorDetails(read.details) });
           }
@@ -412,17 +412,19 @@ export const tools: ToolDefinition[] = [
 
           // The charset the VIC-II uses now: $D018 bits 1-3 (x $800) inside the bank chosen by $DD00 bits 0-1 (inverted, x $4000).
           // Both are plain register reads (no side effects). Skipped when the reads fail or both read $00.
+          const onVice = !supportsMachinePause(ctx as any);
           let active: { address: number; inRom: boolean } | undefined;
           if (!parsed.address) {
-            const d018 = await readByte(ctx, 0xd018, pinned);
-            const dd00 = await readByte(ctx, 0xdd00, pinned);
+            const d018 = await readRegister(ctx, 0xd018, pinned);
+            const dd00 = await readRegister(ctx, 0xdd00, pinned);
             if (d018 !== undefined && dd00 !== undefined && !(d018 === 0 && dd00 === 0)) {
               const bank = 3 - (dd00 & 0x03);
               const offset = ((d018 >> 1) & 0x07) * 0x0800;
               // Banks 0 and 2 show the character ROM at offsets $1000-$1FFF instead of RAM; the CPU cannot read that image.
               const inRom = (bank === 0 || bank === 2) && offset >= 0x1000 && offset < 0x2000;
               active = { address: bank * 0x4000 + offset, inRom };
-              if (!inRom && !rangeOverlapsIo(active.address, charsetSize) && !scanLocations.includes(active.address)) {
+              // VICE reads the RAM below I/O; on an Ultimate that address holds the registers.
+              if (!inRom && (onVice || !rangeOverlapsIo(active.address, charsetSize)) && !scanLocations.includes(active.address)) {
                 scanLocations.unshift(active.address);
               }
             }
@@ -437,9 +439,9 @@ export const tools: ToolDefinition[] = [
           };
 
           if (parsed.scanRange === "full" && !parsed.address) {
-            const blocks: Array<[number, number]> = [[0x0000, 0xd000], [0xe000, 0x10000]];
+            const blocks: Array<[number, number]> = onVice ? [[0x0000, 0x10000]] : [[0x0000, 0xd000], [0xe000, 0x10000]];
             for (const [from, to] of blocks) {
-              const read = await (ctx.client as any).readMemory(`$${formatAddressHex(from)}`, String(to - from), pinned);
+              const read = await (ctx.client as any).readMemory(`$${formatAddressHex(from)}`, String(to - from), pinned, "ram");
               if (!read.success || typeof read.data !== "string") continue;
               const all = hexToBytes(read.data);
               if (all.length < to - from) continue;
@@ -451,7 +453,7 @@ export const tools: ToolDefinition[] = [
             for (const startAddress of scanLocations) {
               if (startAddress + charsetSize - 1 > 0xFFFF) continue;
 
-              const read = await (ctx.client as any).readMemory(`$${formatAddressHex(startAddress)}`, String(charsetSize), pinned);
+              const read = await (ctx.client as any).readMemory(`$${formatAddressHex(startAddress)}`, String(charsetSize), pinned, "ram");
               if (!read.success || typeof read.data !== "string") {
                 continue; // Skip this location if read fails
               }

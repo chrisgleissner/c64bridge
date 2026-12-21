@@ -11,6 +11,7 @@ import { normalizeErrorDetails } from "./util.js";
 import { parseNumericLiteral, assertNotBareHex, assertAddressRange } from "../../numericArg.js";
 import { stripHexByteSeparators } from "../hex.js";
 import { acquireOwnedPause, resumeWarning } from "../pauseGuard.js";
+import { readNamedBank, visibleRomNote } from "../memory.js";
 
 function supportsMachinePause(ctx: { platform?: { id?: string }; client?: { type?: string } }): boolean {
   const platformId = ctx.platform?.id ?? ctx.client?.type;
@@ -50,13 +51,14 @@ function formatAddressHex(address: number): string {
 const memoryDumpToFileArgsSchema = objectSchema({
   description: "Dump a memory range to a file in hex or binary, with optional pause/resume.",
   properties: {
-    address: stringSchema({ description: "Start address ($HHHH or decimal)", minLength: 1 }),
-    length: numberSchema({ description: "Number of bytes to dump", integer: true, minimum: 1, maximum: 65536 }),
-    outputPath: stringSchema({ description: "Destination file path", minLength: 1 }),
-    format: optionalSchema(stringSchema({ description: "Output format: hex|binary", enum: ["hex", "binary"], default: "hex" as any }), "hex" as any),
-    chunkSize: optionalSchema(numberSchema({ description: "Bytes per read (default: whole range)", integer: true, minimum: 1, maximum: 65536 })),
-    pauseDuringRead: optionalSchema(booleanSchema({ description: "Pause/resume around dump", default: true }), true),
-    retries: optionalSchema(numberSchema({ description: "Retries per chunk on failure", integer: true, minimum: 0, maximum: 10, default: 1 }), 1),
+    address: stringSchema({ description: "Start ($HHHH or decimal)", minLength: 1 }),
+    length: numberSchema({ description: "Byte count", integer: true, minimum: 1, maximum: 65536 }),
+    outputPath: stringSchema({ description: "Output file", minLength: 1 }),
+    format: optionalSchema(stringSchema({ description: "Format", enum: ["hex", "binary"], default: "hex" as any }), "hex" as any),
+    chunkSize: optionalSchema(numberSchema({ description: "Read size (default: all)", integer: true, minimum: 1, maximum: 65536 })),
+    pauseDuringRead: optionalSchema(booleanSchema({ description: "Pause while reading", default: true }), true),
+    retries: optionalSchema(numberSchema({ description: "Retries", integer: true, minimum: 0, maximum: 10, default: 1 }), 1),
+    bank: optionalSchema(stringSchema({ description: "VICE bank" })),
   },
   required: ["address", "length", "outputPath"],
   additionalProperties: false,
@@ -115,12 +117,17 @@ export const tools: ToolDefinition[] = [
             while (!success && attempts <= (parsed.retries ?? 1)) {
               attempts += 1;
               try {
-                const r = await (ctx.client as any).readMemory(`$${formatAddressHex(addr)}`, String(take), pinned);
-                if (ctx.signal?.aborted) return cancelledResult(`memory_dump was cancelled after ${offset} of ${length} bytes; no file was written`);
-                if (!r.success || typeof r.data !== "string") {
-                  throw new ToolExecutionError("Firmware returned failure for chunk", { details: normalizeErrorDetails(r.details) });
+                let bytes: Uint8Array;
+                if (parsed.bank !== undefined) {
+                  bytes = (await readNamedBank(ctx, addr, take, parsed.bank)).bytes;
+                } else {
+                  const r = await (ctx.client as any).readMemory(`$${formatAddressHex(addr)}`, String(take), pinned);
+                  if (!r.success || typeof r.data !== "string") {
+                    throw new ToolExecutionError("Firmware returned failure for chunk", { details: normalizeErrorDetails(r.details) });
+                  }
+                  bytes = hexToBytes(r.data);
                 }
-                const bytes = hexToBytes(r.data);
+                if (ctx.signal?.aborted) return cancelledResult(`memory_dump was cancelled after ${offset} of ${length} bytes; no file was written`);
                 if (bytes.length !== take) {
                   throw new ToolExecutionError(`Firmware returned ${bytes.length} bytes for a ${take}-byte chunk at $${formatAddressHex(addr)}`);
                 }
@@ -129,7 +136,7 @@ export const tools: ToolDefinition[] = [
               } catch (e) {
                 if (ctx.signal?.aborted) return cancelledResult(`memory_dump was cancelled after ${offset} of ${length} bytes; no file was written`);
                 lastErr = e;
-                if (attempts > (parsed.retries ?? 1)) {
+                if (e instanceof ToolValidationError || attempts > (parsed.retries ?? 1)) {
                   throw e;
                 }
               }
@@ -156,15 +163,17 @@ export const tools: ToolDefinition[] = [
             checksum,
             outputPath,
             paused: canPause,
+            ...(parsed.bank !== undefined ? { bank: parsed.bank } : {}),
             createdAt: new Date().toISOString(),
           };
           await fs.writeFile(resolveHostPath(`${outputPath}.json`, { purpose: "write" }), JSON.stringify(manifest, null, 2), "utf8");
-          let warnings: string[] | undefined;
+          const romNote = parsed.bank === undefined ? await visibleRomNote(ctx, [[startAddr, length]]) : undefined;
+          let warnings: string[] | undefined = romNote ? [romNote] : undefined;
           if (canPause) {
             released = true;
             const result = await owned.release();
             if (!result.success) {
-              warnings = [resumeWarning(result.details)];
+              warnings = [...(warnings ?? []), resumeWarning(result.details)];
               ctx.logger.warn("C64 resume reported failure after dump", { details: result.details });
             }
           }

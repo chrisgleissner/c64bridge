@@ -396,7 +396,7 @@
               "string",
               "null"
             ],
-            "description": "VICE bank name."
+            "description": "VICE: bank to read, for example ram (below ROM and I/O) or io. Default: what the CPU sees."
           },
           "bytes": {
             "type": "string",
@@ -571,7 +571,7 @@
         "required": [
           "op"
         ],
-        "description": "Memory operations.\n\nOperations:\n- read: Read a range of bytes with address metadata. Required: address. Optional: length, format, bank.\n- write [write]: Write hex bytes into RAM. Required: address, bytes. Optional: verify, expected, mask, abortOnMismatch.\n- read_screen: Return the 40x25 text screen as ASCII.\n- wait_for_text: Poll the screen for a substring or regex. Required: pattern. Optional: isRegex, caseInsensitive, timeoutMs, intervalMs.\n- wait_until: Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. Required: condition, timeoutMs. Optional: pollIntervalMs, maxIterations, includeIo.\n- list_basic: List the BASIC program in memory as text.\n- disassemble: Disassemble memory into 6502/6510 instructions, with loaded labels. Required: address. Optional: length, instructionCount.\n- copy_memory [write]: Copy a RAM region to another address. Required: source, dest, length. Optional: includeIo.\n- fill_memory [write]: Fill a memory range with a repeating byte pattern. Required: address, length, pattern.\n- search_memory: Search a memory range for a byte pattern. Required: startAddress, endAddress, pattern. Optional: maxResults, includeIo.\n- compare_memory: Compare two memory regions and report differences. Required: address1, address2, length. Optional: maxDiffs, includeIo.\n- save_memory [write]: Dump a memory range to a local file (optional PRG header). Required: startAddress, endAddress, filePath. Optional: asPrg, includeIo.",
+        "description": "Memory operations.\n\nOperations:\n- read: Read a range of bytes with address metadata. Required: address. Optional: length, format, bank.\n- write [write]: Write hex bytes into RAM. Required: address, bytes. Optional: verify, expected, mask, abortOnMismatch.\n- read_screen: Return the 40x25 text screen as ASCII.\n- wait_for_text: Poll the screen for a substring or regex. Required: pattern. Optional: isRegex, caseInsensitive, timeoutMs, intervalMs.\n- wait_until: Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. Required: condition, timeoutMs. Optional: pollIntervalMs, maxIterations, includeIo.\n- list_basic: List the BASIC program in memory as text.\n- disassemble: Disassemble memory as 6510 instructions, with loaded labels. Required: address. Optional: length, instructionCount, bank.\n- copy_memory [write]: Copy memory to another address. Required: source, dest, length. Optional: includeIo, bank.\n- fill_memory [write]: Fill a memory range with a repeating byte pattern. Required: address, length, pattern.\n- search_memory: Search memory for a byte pattern. Required: startAddress, endAddress, pattern. Optional: maxResults, includeIo, bank.\n- compare_memory: Compare two regions and report differences. Required: address1, address2, length. Optional: maxDiffs, includeIo, bank.\n- save_memory [write]: Save memory to a local file (optional PRG header). Required: startAddress, endAddress, filePath. Optional: asPrg, includeIo, bank.",
         "additionalProperties": false
       },
       "annotations": {
@@ -3472,7 +3472,7 @@
               "string",
               "null"
             ],
-            "description": "Output format: hex|binary",
+            "description": "Format",
             "enum": [
               "hex",
               "binary"
@@ -3484,7 +3484,7 @@
               "integer",
               "null"
             ],
-            "description": "Bytes per read (default: whole range)",
+            "description": "Read size (default: all)",
             "minimum": 1,
             "maximum": 65536
           },
@@ -3493,10 +3493,17 @@
               "integer",
               "null"
             ],
-            "description": "Retries per chunk on failure",
+            "description": "Retries",
             "minimum": 0,
             "maximum": 10,
             "default": 1
+          },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "VICE bank"
           },
           "root": {
             "type": [
@@ -3541,7 +3548,7 @@
         "required": [
           "op"
         ],
-        "description": "Extraction operations.\n\nOperations:\n- sprites [write]: Scan RAM for sprites, optionally exporting .spr files. Required: address, length. Optional: stride, maxSprites, minNonZeroRows, minSetBits, includeBase64, includeRows, outputDir, pauseDuringRead.\n- charset [write]: Locate and extract 2KB character sets from RAM. Optional: address, scanRange, outputPath, pauseDuringRead, minNonEmptyChars, minEntropy.\n- memory_dump [write]: Dump a RAM range to hex or binary files with a manifest. Required: address, length, outputPath. Optional: format, chunkSize, pauseDuringRead, retries.\n- fs_stats [c64u, u2]: Per-extension size statistics for one directory (no recursion; at most one file per extension). Optional: root, extensions, includeContainers, maxSamplesPerExtension.\n- firmware_health: Run firmware readiness checks and report status metrics.",
+        "description": "Extraction operations.\n\nOperations:\n- sprites [write]: Scan RAM for sprites, optionally exporting .spr files. Required: address, length. Optional: stride, maxSprites, minNonZeroRows, minSetBits, includeBase64, includeRows, outputDir, pauseDuringRead.\n- charset [write]: Locate and extract 2KB character sets from RAM. Optional: address, scanRange, outputPath, pauseDuringRead, minNonEmptyChars, minEntropy.\n- memory_dump [write]: Dump memory to a file with a manifest. Required: address, length, outputPath. Optional: format, chunkSize, pauseDuringRead, retries, bank.\n- fs_stats [c64u, u2]: Per-extension size statistics for one directory (no recursion; at most one file per extension). Optional: root, extensions, includeContainers, maxSamplesPerExtension.\n- firmware_health: Run firmware readiness checks and report status metrics.",
         "additionalProperties": false
       },
       "annotations": {

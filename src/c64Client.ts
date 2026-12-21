@@ -45,6 +45,7 @@ import {
   type DeviceType,
   type MachineInputBatch,
   type MachineInputState,
+  type MemoryView,
   ViceBackend,
   type ViceStopState,
   cachedRegisterMetadata,
@@ -930,8 +931,8 @@ export class C64Client {
       let vic: Uint8Array | undefined;
       let dd00: number | undefined;
       try {
-        dd00 = (await facade.readMemory(0xDD00, 1))[0];
-        vic = await facade.readMemory(0xD010, 13);
+        dd00 = (await this.readMemoryRaw(0xDD00, 1, facade, "io"))[0];
+        vic = await this.readMemoryRaw(0xD010, 13, facade, "io");
       } catch (error) {
         warnings.push(`The VIC registers could not be read (${error instanceof Error ? error.message : String(error)}); the default screen at $0400 in bank 0 was assumed.`);
       }
@@ -1015,7 +1016,7 @@ export class C64Client {
       const facade = await this.facadePromise;
       let currentDd00 = 0;
       try {
-        const dd00 = await facade.readMemory(0xDD00, 1);
+        const dd00 = await this.readMemoryRaw(0xDD00, 1, facade, "io");
         currentDd00 = dd00[0] ?? 0;
       } catch {
         currentDd00 = 0;
@@ -1322,14 +1323,14 @@ export class C64Client {
     }
   }
 
-  async readMemory(addressInput: string, lengthInput: string, pinnedFacade?: C64Facade): Promise<MemoryReadResult> {
+  async readMemory(addressInput: string, lengthInput: string, pinnedFacade?: C64Facade, view?: MemoryView): Promise<MemoryReadResult> {
     try {
       const resolved = resolveAddressSymbol(addressInput);
       const address = resolved ?? this.parseNumeric(addressInput);
       const length = this.parseNumeric(lengthInput);
       validateMemoryRange(address, length);
 
-      const rawBytes = await this.readMemoryRaw(address, length, pinnedFacade);
+      const rawBytes = await this.readMemoryRaw(address, length, pinnedFacade, view);
       const bytes = rawBytes.slice(0, length);
 
       return {
@@ -3304,13 +3305,17 @@ export class C64Client {
   /**
    * Low-level memory read that transparently handles devices returning either
    * raw binary bytes or JSON with a base64 payload.
-   * Public to allow advanced polling and monitoring use cases.
+   * Public to allow advanced polling and monitoring use cases. Without `view` it returns what the CPU reads. A caller
+   * that means the chip registers passes "io" and one that means what the VIC-II displays passes "ram"; only VICE can
+   * tell them apart, and the Ultimate answers with the CPU's view.
    */
-  async readMemoryRaw(address: number, length: number, pinnedFacade?: C64Facade): Promise<Uint8Array> {
+  async readMemoryRaw(address: number, length: number, pinnedFacade?: C64Facade, view?: MemoryView): Promise<Uint8Array> {
     validateMemoryRange(address, length);
     try {
       const facade = pinnedFacade ?? await this.facadePromise;
-      const bytes = await facade.readMemory(address, length);
+      const bytes = view && facade.readMemoryView
+        ? await facade.readMemoryView(view, address, length)
+        : await facade.readMemory(address, length);
       if (bytes.length !== length) {
         throw new Error(`Memory read at ${this.formatAddress(address)} returned ${bytes.length} bytes instead of ${length}`);
       }
@@ -3716,9 +3721,9 @@ export class C64Client {
     return error;
   }
 
-  private async readByteOrDefault(facade: C64Facade, address: number, fallback: number): Promise<number> {
+  private async readRegisterOrDefault(facade: C64Facade, address: number, fallback: number): Promise<number> {
     try {
-      const bytes = await facade.readMemory(address, 1);
+      const bytes = await this.readMemoryRaw(address, 1, facade, "io");
       return bytes[0] ?? fallback;
     } catch {
       return fallback;
@@ -3733,7 +3738,7 @@ export class C64Client {
 
     let warmup = this.greetingDd00Warmups.get(type);
     if (!warmup) {
-      warmup = this.readByteOrDefault(facade, 0xDD00, 0).then((value) => {
+      warmup = this.readRegisterOrDefault(facade, 0xDD00, 0).then((value) => {
         this.greetingDd00Cache.set(type, value);
         return value;
       }).finally(() => {

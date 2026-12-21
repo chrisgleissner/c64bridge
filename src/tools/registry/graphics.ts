@@ -419,11 +419,11 @@ const graphicsOperations: GroupedOperationConfig[] = [
     handler: async (_rawArgs, ctx) => {
       try {
         // Use cross-platform memory reads so the same handler works on both
-        // C64U and VICE. The VIC-II and CIA2 registers live in machine memory
-        // either way; the underlying facade hides the transport difference.
-        const vicRegs = await ctx.client.readMemoryRaw(0xD011, 8);
-        const colorRegs = await ctx.client.readMemoryRaw(0xD020, 2);
-        const cia2 = await ctx.client.readMemoryRaw(0xDD00, 1);
+        // C64U and VICE. "io" asks for the registers themselves: on VICE they
+        // are readable even while the program has banked I/O out.
+        const vicRegs = await ctx.client.readMemoryRaw(0xD011, 8, undefined, "io");
+        const colorRegs = await ctx.client.readMemoryRaw(0xD020, 2, undefined, "io");
+        const cia2 = await ctx.client.readMemoryRaw(0xDD00, 1, undefined, "io");
         const d011 = vicRegs[0] ?? 0;
         const d016 = vicRegs[5] ?? 0; // $D016 = $D011 + 5
         const d018 = vicRegs[7] ?? 0; // $D018 = $D011 + 7

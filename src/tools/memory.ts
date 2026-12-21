@@ -151,6 +151,9 @@ const readScreenArgsSchema = objectSchema<Record<string, never>>({
   additionalProperties: false,
 });
 
+/** The VICE bank to read instead of what the CPU sees; one definition, so tools/list publishes it once per tool. */
+export const bankSchema = optionalSchema(stringSchema({ description: "VICE: bank to read, for example ram (below ROM and I/O) or io. Default: what the CPU sees." }));
+
 const readMemoryArgsSchema = objectSchema({
   description: "Parameters for reading a block of memory from the C64.",
   properties: {
@@ -170,9 +173,7 @@ const readMemoryArgsSchema = objectSchema({
       enum: ["hex", "dump"],
       default: "hex",
     }), "hex"),
-    bank: optionalSchema(stringSchema({
-      description: "VICE bank name.",
-    })),
+    bank: bankSchema,
   },
   required: ["address"],
   additionalProperties: false,
@@ -344,6 +345,58 @@ export function formatHexDump(start: number, bytes: Uint8Array): string[] {
   return lines;
 }
 
+export async function readNamedBank(ctx: ToolExecutionContext, start: number, length: number, bank: string): Promise<{ bytes: Uint8Array; bank: string; bankId: number }> {
+  if ((await ctx.client.getBackendType()) !== "vice") {
+    throw new ToolValidationError("bank is only supported on the VICE backend; Ultimate hardware has no selectable memory banks.", { path: "$.bank" });
+  }
+  try {
+    return await ctx.client.readMemoryBank(start, length, bank);
+  } catch (error) {
+    if (error instanceof Error && /^Unknown VICE memory bank/.test(error.message)) {
+      throw new ToolValidationError(error.message, { path: "$.bank" });
+    }
+    throw error;
+  }
+}
+
+/** The ROM the CPU reads inside a range on VICE with the current $01, as a note that names the bank of the RAM below it. */
+export async function visibleRomNote(ctx: ToolExecutionContext, ranges: ReadonlyArray<readonly [start: number, length: number]>): Promise<string | undefined> {
+  const covers = (from: number, to: number) => ranges.some(([start, length]) => start <= to && start + length - 1 >= from);
+  const basic = covers(0xa000, 0xbfff);
+  const kernal = covers(0xe000, 0xffff);
+  if (ctx.platform?.id !== "vice" || (!basic && !kernal)) return undefined;
+  // The value the CPU reads at $01 includes the pull-ups of input lines, so it is the configuration in force.
+  const port = (await ctx.client.readMemoryRaw(0x0001, 1))[0] ?? 0;
+  const roms = [...(basic && (port & 3) === 3 ? ["BASIC ROM ($A000-$BFFF)"] : []), ...(kernal && (port & 2) !== 0 ? ["KERNAL ROM ($E000-$FFFF)"] : [])];
+  return roms.length === 0 ? undefined : `The CPU sees ${roms.join(" and ")} here, so these bytes are ROM; pass bank: "ram" for the RAM below it.`;
+}
+
+/**
+ * Reads ranges for the operations that take `bank`: the named VICE bank, or what the CPU reads, with a note when that
+ * is ROM. A range operation is mostly after data that the program wrote, which lies in the RAM below the ROM.
+ */
+async function readForRangeOperation(
+  ctx: ToolExecutionContext,
+  ranges: ReadonlyArray<readonly [start: number, length: number]>,
+  bank: string | undefined,
+): Promise<{ regions: Uint8Array[]; view: { bank?: string; note?: string } }> {
+  const regions: Uint8Array[] = [];
+  if (bank !== undefined) {
+    let name = bank;
+    for (const [start, length] of ranges) {
+      const read = await readNamedBank(ctx, start, length, bank);
+      regions.push(read.bytes);
+      name = read.bank;
+    }
+    return { regions, view: { bank: name } };
+  }
+  for (const [start, length] of ranges) regions.push(await ctx.client.readMemoryRaw(start, length));
+  const note = await visibleRomNote(ctx, ranges);
+  return { regions, view: note ? { note } : {} };
+}
+
+const noteText = (view: { note?: string }): string => (view.note ? ` ${view.note}` : "");
+
 async function executeReadMemory(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = readMemoryArgsSchema.parse(rawArgs ?? {});
@@ -358,22 +411,12 @@ async function executeReadMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
 
     let result: { success: boolean; data?: string; details?: unknown };
     if (parsed.bank !== undefined) {
-      if ((await ctx.client.getBackendType()) !== "vice") {
-        throw new ToolValidationError("bank is only supported on the VICE backend; Ultimate hardware has no selectable memory banks.", { path: "$.bank" });
-      }
-      try {
-        const banked = await ctx.client.readMemoryBank(readStart, readLength, parsed.bank);
-        result = {
-          success: true,
-          data: `$${Buffer.from(banked.bytes).toString("hex").toUpperCase()}`,
-          details: { address: fmtAddr(readStart), length: banked.bytes.length, bank: banked.bank, bankId: banked.bankId },
-        };
-      } catch (error) {
-        if (error instanceof Error && /^Unknown VICE memory bank/.test(error.message)) {
-          throw new ToolValidationError(error.message, { path: "$.bank" });
-        }
-        throw error;
-      }
+      const banked = await readNamedBank(ctx, readStart, readLength, parsed.bank);
+      result = {
+        success: true,
+        data: `$${Buffer.from(banked.bytes).toString("hex").toUpperCase()}`,
+        details: { address: fmtAddr(readStart), length: banked.bytes.length, bank: banked.bank, bankId: banked.bankId },
+      };
     } else {
       result = await ctx.client.readMemory(fmtAddr(readStart), String(readLength));
     }
@@ -416,6 +459,12 @@ async function executeReadMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     }
     return unknownErrorResult(error);
   }
+}
+
+/** Whether a range lies where ROM can cover RAM but no I/O can: $8000-$BFFF (cartridge, BASIC) or $E000-$FFFF (KERNAL). */
+function canHoldRomOnly(start: number, length: number): boolean {
+  const end = start + length - 1;
+  return (start >= 0x8000 && end <= 0xbfff) || (start >= 0xe000 && end <= 0xffff);
 }
 
 async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
@@ -470,7 +519,9 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
       const maskBytes = maskInfo?.bytes;
       const readLength = Math.max(1, Math.max(writeInfo.bytes.length, expectedBytes.length));
 
-      const preRead = await ctx.client.readMemory(writeAddress, String(readLength), pinnedFacade);
+      // A write under ROM reaches the RAM, so on VICE both reads look there. Elsewhere, and on an Ultimate, they use the CPU's view.
+      const view = ctx.platform?.id === "vice" && canHoldRomOnly(writeStart, readLength) ? "ram" as const : undefined;
+      const preRead = await ctx.client.readMemory(writeAddress, String(readLength), pinnedFacade, view);
       if (!preRead.success) {
         throw new ToolExecutionError("C64 backend reported failure while reading memory", {
           details: normaliseFailure(preRead.details),
@@ -510,7 +561,7 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
         });
       }
 
-      const postRead = await ctx.client.readMemory(writeAddress, String(Math.max(1, writeInfo.bytes.length)), pinnedFacade);
+      const postRead = await ctx.client.readMemory(writeAddress, String(Math.max(1, writeInfo.bytes.length)), pinnedFacade, view);
       if (!postRead.success) {
         throw new ToolExecutionError("C64 backend reported failure while reading back memory", {
           details: normaliseFailure(postRead.details),
@@ -637,6 +688,7 @@ const disassembleArgsSchema = objectSchema({
       minimum: 1,
       maximum: 512,
     })),
+    bank: bankSchema,
   },
   required: ["address"],
   additionalProperties: false,
@@ -656,8 +708,10 @@ async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): 
 
     validateRangeWithinAddressSpace(address, length, "$.address");
 
-    const bytes = await ctx.client.readMemoryRaw(address, length);
-  const symbols = getViceSymbols();
+    const bytes = parsed.bank === undefined
+      ? await ctx.client.readMemoryRaw(address, length)
+      : (await readNamedBank(ctx, address, length, parsed.bank)).bytes;
+    const symbols = getViceSymbols();
     const lines = disassemble(bytes, address, parsed.instructionCount, symbols);
     const text = formatDisassembly(lines);
 
@@ -799,6 +853,7 @@ const copyMemoryArgsSchema = objectSchema({
     dest: stringSchema({ description: "Destination start address, in the same forms as source.", minLength: 1 }),
     length: numberSchema({ description: "Number of bytes to copy (1–16384).", integer: true, minimum: 1, maximum: 16384 }),
     includeIo: includeIoSchema,
+    bank: bankSchema,
   },
   required: ["source", "dest", "length"],
   additionalProperties: false,
@@ -814,10 +869,11 @@ async function executeCopyMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     validateRangeWithinAddressSpace(dst, len, "$.dest");
     refuseIoRange(ctx, parsed.includeIo, src, len, "$.source");
     ctx.logger.info("Copying memory", { src: fmtAddr(src), dst: fmtAddr(dst), len });
-    const bytes = await ctx.client.readMemoryRaw(src, len);
+    const { regions: [region], view } = await readForRangeOperation(ctx, [[src, len]], parsed.bank);
+    const bytes = region!;
     await ctx.client.writeMemoryRaw(dst, bytes);
-    return textResult(`Copied ${bytes.length} bytes from ${fmtAddr(src)} to ${fmtAddr(dst)}.`, {
-      success: true, source: fmtAddr(src), dest: fmtAddr(dst), bytesCopied: bytes.length,
+    return textResult(`Copied ${bytes.length} bytes from ${fmtAddr(src)} to ${fmtAddr(dst)}.${noteText(view)}`, {
+      success: true, source: fmtAddr(src), dest: fmtAddr(dst), bytesCopied: bytes.length, ...view,
     });
   } catch (error) {
     if (error instanceof ToolError) return toolErrorResult(error);
@@ -878,6 +934,7 @@ const searchMemoryArgsSchema = objectSchema({
     }),
     maxResults: optionalSchema(numberSchema({ description: "Max matches (default 10).", integer: true, minimum: 1, maximum: 100, default: 10 })),
     includeIo: includeIoSchema,
+    bank: bankSchema,
   },
   required: ["startAddress", "endAddress", "pattern"],
   additionalProperties: false,
@@ -902,8 +959,9 @@ async function executeSearchMemory(rawArgs: unknown, ctx: ToolExecutionContext):
     const matches: string[] = [];
     // The whole range is already read, so counting past maxResults costs no device call.
     let totalMatches = 0;
-    for (const [segmentStart, segmentEnd] of segments) {
-      const haystack = await ctx.client.readMemoryRaw(segmentStart, segmentEnd - segmentStart + 1);
+    const { regions, view } = await readForRangeOperation(ctx, segments.map(([a, b]) => [a, b - a + 1] as const), parsed.bank);
+    for (const [index, [segmentStart]] of segments.entries()) {
+      const haystack = regions[index]!;
       outer: for (let i = 0; i <= haystack.length - needle.length; i++) {
         for (let j = 0; j < needle.length; j++) {
           if (haystack[i + j] !== needle[j]) continue outer;
@@ -914,7 +972,7 @@ async function executeSearchMemory(rawArgs: unknown, ctx: ToolExecutionContext):
     }
     const truncated = totalMatches > matches.length;
     return jsonResult(
-      { found: matches.length, totalMatches, truncated, matches, pattern: parsed.pattern.trim(), range: { start: fmtAddr(start), end: fmtAddr(end) }, ...(skipIo ? { skippedIo: "$D000-$DFFF", note: "The I/O area was not searched (Ultimate hardware); pass includeIo: true to include it." } : {}) },
+      { found: matches.length, totalMatches, truncated, matches, pattern: parsed.pattern.trim(), range: { start: fmtAddr(start), end: fmtAddr(end) }, ...view, ...(skipIo ? { skippedIo: "$D000-$DFFF", note: "The I/O area was not searched (Ultimate hardware); pass includeIo: true to include it." } : {}) },
       { success: true, found: matches.length, totalMatches, truncated },
     );
   } catch (error) {
@@ -934,6 +992,7 @@ const compareMemoryArgsSchema = objectSchema({
     length: numberSchema({ description: "Number of bytes to compare (1–16384).", integer: true, minimum: 1, maximum: 16384 }),
     maxDiffs: optionalSchema(numberSchema({ description: "Max differences (default 10).", integer: true, minimum: 1, maximum: 200, default: 10 })),
     includeIo: includeIoSchema,
+    bank: bankSchema,
   },
   required: ["address1", "address2", "length"],
   additionalProperties: false,
@@ -951,10 +1010,8 @@ async function executeCompareMemory(rawArgs: unknown, ctx: ToolExecutionContext)
     refuseIoRange(ctx, parsed.includeIo, a1, len, "$.address1");
     refuseIoRange(ctx, parsed.includeIo, a2, len, "$.address2");
     ctx.logger.info("Comparing memory regions", { a1: fmtAddr(a1), a2: fmtAddr(a2), len });
-    const [r1, r2] = await Promise.all([
-      ctx.client.readMemoryRaw(a1, len),
-      ctx.client.readMemoryRaw(a2, len),
-    ]);
+    const { regions, view } = await readForRangeOperation(ctx, [[a1, len], [a2, len]], parsed.bank);
+    const [r1, r2] = [regions[0]!, regions[1]!];
     type Diff = { offset: number; address1: string; address2: string; value1: string; value2: string };
     const diffs: Diff[] = [];
     let totalDiffs = 0;
@@ -974,7 +1031,7 @@ async function executeCompareMemory(rawArgs: unknown, ctx: ToolExecutionContext)
     const identical = totalDiffs === 0;
     const truncated = totalDiffs > diffs.length;
     return jsonResult(
-      { identical, diffCount: totalDiffs, returnedDiffs: diffs.length, truncated, diffs, region1: fmtAddr(a1), region2: fmtAddr(a2), length: len },
+      { identical, diffCount: totalDiffs, returnedDiffs: diffs.length, truncated, diffs, region1: fmtAddr(a1), region2: fmtAddr(a2), length: len, ...view },
       { success: true, identical, diffCount: totalDiffs, truncated },
     );
   } catch (error) {
@@ -994,6 +1051,7 @@ const saveMemoryArgsSchema = objectSchema({
     filePath: stringSchema({ description: "Output file path.", minLength: 1 }),
     asPrg: optionalSchema(booleanSchema({ description: "Prepend a 2-byte load address (PRG). Default true.", default: true })),
     includeIo: includeIoSchema,
+    bank: bankSchema,
   },
   required: ["startAddress", "endAddress", "filePath"],
   additionalProperties: false,
@@ -1010,14 +1068,15 @@ async function executeSaveMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     refuseIoRange(ctx, parsed.includeIo, start, len, "$.startAddress");
     const resolvedPath = resolveHostPath(parsed.filePath, { purpose: "write" });
     ctx.logger.info("Saving memory to file", { start: fmtAddr(start), end: fmtAddr(end), filePath: resolvedPath, asPrg });
-    const bytes = await ctx.client.readMemoryRaw(start, len);
+    const { regions: [region], view } = await readForRangeOperation(ctx, [[start, len]], parsed.bank);
+    const bytes = region!;
     const header = asPrg ? Buffer.from([start & 0xff, (start >> 8) & 0xff]) : Buffer.alloc(0);
     await fs.promises.mkdir(path.dirname(resolvedPath), { recursive: true });
     await fs.promises.writeFile(resolvedPath, Buffer.concat([header, Buffer.from(bytes)]));
     const fileSize = bytes.length + header.length;
     return textResult(
-      `Saved ${bytes.length} bytes (${fmtAddr(start)}–${fmtAddr(end)}) to ${resolvedPath}${asPrg ? " (PRG, with load address header)" : ""}.`,
-      { success: true, filePath: resolvedPath, bytesRead: bytes.length, fileSize, asPrg, startAddress: fmtAddr(start), endAddress: fmtAddr(end) },
+      `Saved ${bytes.length} bytes (${fmtAddr(start)}–${fmtAddr(end)}) to ${resolvedPath}${asPrg ? " (PRG, with load address header)" : ""}.${noteText(view)}`,
+      { success: true, filePath: resolvedPath, bytesRead: bytes.length, fileSize, asPrg, startAddress: fmtAddr(start), endAddress: fmtAddr(end), ...view },
     );
   } catch (error) {
     if (error instanceof ToolError) return toolErrorResult(error);
@@ -1026,19 +1085,19 @@ async function executeSaveMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
 }
 
 export interface MemoryOperationMap extends OperationMap {
-  readonly read: { readonly address: string; readonly length?: number };
+  readonly read: { readonly address: string; readonly length?: number; readonly bank?: string };
   readonly write: {
     readonly address: string; readonly bytes: string; readonly verify?: boolean;
     readonly expected?: string; readonly mask?: string; readonly abortOnMismatch?: boolean;
   };
   readonly read_screen: Record<string, never>;
   readonly list_basic: Record<string, never>;
-  readonly disassemble: { readonly address: string; readonly length?: number; readonly instructionCount?: number };
-  readonly copy_memory: { readonly source: string; readonly dest: string; readonly length: number; readonly includeIo?: boolean };
+  readonly disassemble: { readonly address: string; readonly length?: number; readonly instructionCount?: number; readonly bank?: string };
+  readonly copy_memory: { readonly source: string; readonly dest: string; readonly length: number; readonly includeIo?: boolean; readonly bank?: string };
   readonly fill_memory: { readonly address: string; readonly length: number; readonly pattern: string };
-  readonly search_memory: { readonly startAddress: string; readonly endAddress: string; readonly pattern: string; readonly maxResults?: number; readonly includeIo?: boolean };
-  readonly compare_memory: { readonly address1: string; readonly address2: string; readonly length: number; readonly maxDiffs?: number; readonly includeIo?: boolean };
-  readonly save_memory: { readonly startAddress: string; readonly endAddress: string; readonly filePath: string; readonly asPrg?: boolean; readonly includeIo?: boolean };
+  readonly search_memory: { readonly startAddress: string; readonly endAddress: string; readonly pattern: string; readonly maxResults?: number; readonly includeIo?: boolean; readonly bank?: string };
+  readonly compare_memory: { readonly address1: string; readonly address2: string; readonly length: number; readonly maxDiffs?: number; readonly includeIo?: boolean; readonly bank?: string };
+  readonly save_memory: { readonly startAddress: string; readonly endAddress: string; readonly filePath: string; readonly asPrg?: boolean; readonly includeIo?: boolean; readonly bank?: string };
 }
 
 export const memoryOperationHandlers: OperationHandlerMap<MemoryOperationMap> = {
