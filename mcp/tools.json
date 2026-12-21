@@ -2617,7 +2617,7 @@
               "string",
               "null"
             ],
-            "description": "Drive emulation mode for verification.",
+            "description": "Drive type to set before mounting.",
             "enum": [
               "1541",
               "1571",

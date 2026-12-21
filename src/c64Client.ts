@@ -51,7 +51,7 @@ import {
   screenLayoutFromRegisters,
 } from "./device.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
-import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
+import { createLoggingHttpClient, DEVICE_DOWN_BACKOFF_MS, DeviceUnreachableError, isTransportFailure, RequestQueue } from "./loggingHttpClient.js";
 import { withDiagnosticSpan, writeDiagnosticEvent } from "./diagnostics.js";
 import {
   analyzeStereoStream,
@@ -3706,7 +3706,13 @@ export class C64Client {
         message: error.message,
         status: error.response?.status,
         data: error.response?.data,
+        // No response arrived, and the HTTP client sends nothing more to the device for this long.
+        ...(isTransportFailure(error) ? { retryInMs: DEVICE_DOWN_BACKOFF_MS } : {}),
       };
+    }
+
+    if (error instanceof DeviceUnreachableError) {
+      return { message: error.message, retryInMs: error.retryInMs };
     }
 
     if (error instanceof Error) {

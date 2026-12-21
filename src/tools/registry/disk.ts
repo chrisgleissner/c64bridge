@@ -94,7 +94,7 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
       enum: ["device", "host"],
     })),
     driveMode: optionalSchema(stringSchema({
-      description: "Drive emulation mode for verification.",
+      description: "Drive type to set before mounting.",
       enum: ["1541", "1571", "1581"],
     })),
     verify: booleanSchema({
@@ -304,7 +304,11 @@ const diskOperations: GroupedOperationConfig[] = [
         payload.location = location;
       }
 
-      return storageModule.invoke("drive_mount", payload, ctx);
+      if (!typedDriveMode) return storageModule.invoke("drive_mount", payload, ctx);
+      const modeResult = await storageModule.invoke("drive_mode", { drive: parsed.drive, mode: typedDriveMode }, ctx);
+      if (modeResult.isError) return modeResult;
+      const mounted = await storageModule.invoke("drive_mount", payload, ctx);
+      return mounted.isError ? mounted : { ...mounted, metadata: { ...(mounted.metadata ?? {}), driveMode: typedDriveMode } };
     },
   },
   {
