@@ -236,6 +236,35 @@ test("Tiled .tmx (csv and base64 zlib layers) imports to the PNG of the composed
   }
 });
 
+/** Imports a .tmx text and returns pixel(x, y) as a VIC-II colour index, or -1 for a transparent pixel. */
+async function importedMap(dir, name, tmx) {
+  fs.writeFileSync(path.join(dir, `${name}.tmx`), tmx);
+  const { data, result } = await call({ op: "import", inputPath: path.join(dir, `${name}.tmx`), outputDir: path.join(dir, name), name: "map" });
+  assert.ok(data, JSON.stringify(result?.content));
+  const { bitmap } = await Jimp.read(path.join(dir, name, "map.png"));
+  return {
+    data,
+    pixel: (x, y) => {
+      const at = (y * bitmap.width + x) * 4;
+      if (bitmap.data[at + 3] === 0) return -1;
+      return VIC_PALETTE.findIndex((color) => color.every((value, i) => value === bitmap.data[at + i]));
+    },
+  };
+}
+const tmxMap = (width, height, body) => `<map version="1.10" orientation="orthogonal" width="${width}" height="${height}" tilewidth="8" tileheight="8">${body}</map>`;
+const tmxLayer = (gids, attributes = "") => `<layer name="l" ${attributes}><data encoding="csv">${gids.join(",")}</data></layer>`;
+
+for (const [name, size, columns] of [["margin at the left and top only", [36, 18], 'columns="4"'], ["margin on every side", [37, 19], 'columns="4"'], ["no columns attribute", [36, 18], ""]]) {
+  test(`G-06: Tiled tilesets with margin and spacing import the right tiles (${name})`, async () => {
+    const dir = tmp();
+    // Tile n (0-7), four per row, is drawn in colour n + 1; margin 1, spacing 1.
+    await writePng(path.join(dir, "tiles.png"), size[0], size[1], (x, y) => ((x - 1) % 9 < 8 && (y - 1) % 9 < 8 && x > 0 && y > 0 && x < 36 && y < 18 ? Math.floor((x - 1) / 9) + 4 * Math.floor((y - 1) / 9) + 1 : undefined));
+    const tileset = `<tileset firstgid="1" name="t" tilewidth="8" tileheight="8" spacing="1" margin="1" tilecount="8" ${columns}><image source="tiles.png"/></tileset>`;
+    const { pixel } = await importedMap(dir, "m", tmxMap(8, 1, tileset + tmxLayer([1, 2, 3, 4, 5, 6, 7, 8])));
+    for (const at of [0, 7]) assert.deepEqual(Array.from({ length: 8 }, (_, i) => pixel(i * 8 + at, at)), [1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+}
+
 test("Petmate screens import to the PNG drawn with the upper case character set", async () => {
   const dir = tmp();
   const row = [0, 1].map((code) => ({ code, color: 1 + code }));

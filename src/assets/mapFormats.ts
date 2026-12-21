@@ -111,7 +111,10 @@ async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Pro
     picture = await loadIndexedImage(imagePath);
     cache.set(imagePath, picture);
   }
-  const columns = Math.floor((picture.width - 2 * margin + spacing) / (tileWidth + spacing));
+  // `columns` as Tiled wrote it; without it Tiled's own formula, which counts the margin on the left only.
+  const columns = a.columns && a.columns !== "0"
+    ? int(a.columns, "columns", 1, MAX_ASSET_IMAGE_PIXELS)
+    : Math.floor((picture.width - margin + spacing) / (tileWidth + spacing));
   if (columns < 1) fail("The tileset image is narrower than one tile.");
   return { firstgid, tileWidth, tileHeight, spacing, margin, image: picture, columns };
 }
