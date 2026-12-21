@@ -104,7 +104,7 @@ const limits = [
   ]],
   [["TOOL-634"], "profile_frame: frames 1..600 default 60, 16 routines, 64 characters", [  // A:TOOL-634
     [srcHas("tools/debug.ts", /frames: optionalInteger\(1, 600, 60\)/), true], [srcHas("tools/debug.ts", /\{ maxItems: 16 \}\)\), \{ type: "array", items: \{ properties: \{ entry/), true],
-    [srcHas("tools/debug.ts", /entry: stringSchema\(\{ minLength: 1, maxLength: 64 \}\)/), true],
+    [srcHas("tools/debug.ts", /entry: addressSchema\(\{ maxLength: 64 \}\)/), true],
   ]],
   [["TOOL-637"], "profile_frame raises MonitorChisLines to 16384", [[HISTORY_RESOURCE, "MonitorChisLines"], [HISTORY_LINES, 16384]]],  // A:TOOL-637
   [["TOOL-643"], "fuzz bounds", [  // A:TOOL-643
