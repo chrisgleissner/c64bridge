@@ -38,7 +38,7 @@ const programOperations: GroupedOperationConfig[] = [
       "run_prg",
       ensureDescriptor(programDescriptorIndex, "run_prg").inputSchema,
       {
-        description: "Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle).",
+        description: "Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle).",
         extraProperties: { machine: MACHINE_ARG_SCHEMA },
       },
     ),

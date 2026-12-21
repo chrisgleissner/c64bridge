@@ -439,7 +439,7 @@ const runPrgArgsSchema = objectSchema({
   properties: {
     ...prgFileProperties,
     verify: booleanSchema({
-      description: "Poll the screen as upload_run_basic and upload_run_asm do and report a BASIC error, the end of the program or that it still runs. Without verify nothing is observed.",
+      description: "Poll the screen until the program ends, shows a BASIC error (with its line) or output, or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. An error with undecided:true means that the evidence does not show whether it ran. Without verify nothing is observed.",
       default: false,
     }),
   },
