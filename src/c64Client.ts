@@ -3658,17 +3658,27 @@ export class C64Client {
     }
 
     async viceResourceSet(name: string, value: string | number): Promise<void> {
-      await this.withViceMonitor((client) => client.resourceSet(name, value));
+      const backend = await this.requireViceBackend();
+      await backend.withMonitor((client) => backend.setResource(client, name, value));
     }
 
     /** Saves the emulator state to a snapshot file (Binary Monitor 0x41). The path is a path on the VICE host. */
     async viceSnapshotSave(path: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
-      await this.withViceMonitor((client) => client.dumpSnapshot(path, options));
+      // Saving a snapshot makes VICE write a pending disk track, so the attached image is settled first.
+      const backend = await this.requireViceBackend();
+      await backend.withMonitor(async (client) => {
+        await backend.settleAttachedImage(client);
+        await client.dumpSnapshot(path, options);
+      });
     }
 
     /** Restores a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. */
     async viceSnapshotRestore(path: string): Promise<number> {
-      return this.withViceMonitor((client) => client.undumpSnapshot(path));
+      const backend = await this.requireViceBackend();
+      return backend.withMonitor(async (client) => {
+        await backend.settleAttachedImage(client);
+        return client.undumpSnapshot(path);
+      });
     }
 
     async viceVersionInfo(): Promise<{ readonly version: string; readonly svnRevision: number }> {
