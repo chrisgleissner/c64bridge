@@ -11,6 +11,8 @@ import { acquireLease, releaseLease, __resetLeasesForTests } from "../../src/tas
 import { runNativeCall } from "../../src/mcp/tasksAdapter.js";
 import { lookupAllowlist } from "../../src/tasks/allowlist.js";
 import { taskOperationEffect } from "../../src/tools/access.js";
+import { clearViceSymbols, setViceSymbols } from "../../src/tools/translation/symbolRegistry.js";
+import { waitForTaskCompletion } from "../meta/helpers.mjs";
 import { baseCtx, createFakeClock, deferred, settle } from "./helpers.mjs";
 
 function platformCtx(client) {
@@ -92,6 +94,62 @@ test("a slow call task is handed over, task_result waits only waitMs, and stop_t
   const after = await system({ op: "task_result", name: "slow", waitMs: 0 }, ctx);
   assert.equal(data(after).status, "stopped");
   assert.equal(data(after).done, true);
+}));
+
+test("[A:TOOL-552b] task_result returns the images of a call as image blocks, not as text", () => withState(async () => {
+  const frame = { width: 320, height: 200, pixels: new Uint8Array(64_000) };
+  const ctx = platformCtx({ getActiveBackendType: async () => "c64u", captureFrames: async () => ({ backend: "c64u", frames: [frame, frame] }) });
+  await withEnv({ C64BRIDGE_TASK_INLINE_MS: "5000" }, () => system({ op: "start_task", name: "png", operation: "c64_graphics.capture_frame", arguments: { format: "png", count: 2 } }, ctx));
+  const result = await system({ op: "task_result", name: "png" }, ctx);
+  assert.equal(data(result).status, "completed", JSON.stringify(data(result)).slice(0, 300));
+  assert.equal(data(result).images, 2);
+  assert.deepEqual(result.content.map((block) => block.type), ["text", "image", "image"]);
+  assert.equal(result.content[1].mimeType, "image/png");
+  assert.ok(!result.content[0].text.includes(result.content[1].data));
+  assert.ok(!JSON.stringify(result.structuredContent).includes(result.content[1].data));
+  assert.equal(data(result).result.content[0].type, "text", "the text of the call stays in the result");
+}));
+
+test("[A:TOOL-552c] stop_all_tasks and stop_task stop every task although the task folder is gone", () => withState(async () => {
+  const memory = { readMemory: async () => ({ success: true, data: "$00" }) };
+  const ctx = platformCtx({ ...screenClient("NOTHING"), ...memory });
+  const start = (name) => system({ op: "start_task", name, operation: "read", arguments: { address: "$0400" }, intervalMs: 60_000 }, ctx);
+  const statuses = async () => Object.fromEntries(data(await system({ op: "list_tasks" }, ctx)).tasks.map((task) => [task.name, task.status]));
+  for (const name of ["i1", "i2", "i3"]) assert.equal(data(await start(name)).started, true);
+  await withEnv({ C64BRIDGE_TASK_INLINE_MS: "0" }, () => system({ op: "start_task", name: "w", operation: "c64_memory.wait_for_text", arguments: { pattern: "NEVER", timeoutMs: 60_000 } }, ctx));
+  const folder = path.join(path.dirname(process.env.C64_TASK_STATE_FILE), "tasks");
+  await fs.rm(folder, { recursive: true });
+  assert.equal(data(await system({ op: "stop_task", name: "i1" }, ctx)).stopped, true);
+  await fs.rm(folder, { recursive: true });
+  const stopped = await system({ op: "stop_all_tasks" }, ctx);
+  assert.equal(stopped.isError, undefined, stopped.content[0].text);
+  assert.equal(data(stopped).count, 3);
+  assert.deepEqual(await statuses(), { i1: "stopped", i2: "stopped", i3: "stopped", w: "stopped" });
+}));
+
+test("[A:TOOL-783b] an interval task accepts a program label and keeps its address after the labels change", () => withState(async () => {
+  const reads = [];
+  const ctx = platformCtx({ getActiveBackendType: async () => "c64u", readMemory: async (address) => { reads.push(address); return { success: true, data: "$00" }; } });
+  setViceSymbols([["counter", 0xc006]]);
+  try {
+    const started = await system({ op: "start_task", name: "label", operation: "read", arguments: { address: "counter+1", length: 1 }, intervalMs: 100, maxIterations: 2 }, ctx);
+    assert.equal(data(started)?.started, true, started.content[0].text);
+    setViceSymbols([["counter", 0x1000]]);
+    await waitForTaskCompletion(metaModule, "label", ctx);
+    assert.deepEqual(reads, ["$C007", "$C007"]);
+    const unknown = await system({ op: "start_task", name: "typo", operation: "read", arguments: { address: "countre" } }, ctx);
+    assert.match(unknown.content[0].text, /closest are: counter.*\$\.arguments\.address/);
+  } finally {
+    clearViceSymbols();
+  }
+}));
+
+test("an interval read_screen keeps a full 40x25 screen", () => withState(async () => {
+  const screen = Array.from({ length: 25 }, (_, row) => `"${String(row).padEnd(38, "\\")}"`).join("\n");
+  const ctx = platformCtx(screenClient(screen));
+  await system({ op: "start_task", name: "screen", operation: "read_screen", intervalMs: 100, maxIterations: 1 }, ctx);
+  await waitForTaskCompletion(metaModule, "screen", ctx);
+  assert.equal(data(await system({ op: "task_result", name: "screen" }, ctx)).result, screen);
 }));
 
 test("stop_all_tasks cancels running call tasks and counts them", () => withState(async () => {

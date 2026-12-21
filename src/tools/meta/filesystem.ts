@@ -532,7 +532,7 @@ export const tools: ToolDefinition[] = [
 
           if (candidates.length === 0) {
             if (failures.length > 0) throw searchFailedError(failures);
-            throw new ToolExecutionError("No matching program found", { details: { root, pattern: parsed.nameContains, extensions } });
+            throw new ToolExecutionError(`No program with "${parsed.nameContains}" in its name found below ${root}`, { details: { root, pattern: parsed.nameContains, extensions } });
           }
 
           if ((parsed.sort ?? "discovered") === "alphabetical") {
