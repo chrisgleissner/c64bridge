@@ -128,7 +128,7 @@ async function runBackend(backend, cases, report) {
     await ctx.setup();
     const startSnap = path.join(HIL_HOME, "snapshots", `${backend}-run${runNo}-start.json`);
     fs.mkdirSync(path.dirname(startSnap), { recursive: true });
-    const snapRes = await session.call("c64_config", { op: "snapshot", path: startSnap });
+    const snapRes = await session.call("c64_config", { op: "snapshot", path: startSnap, overwrite: true });
     if (!snapRes.ok) res.notes.push(`start snapshot failed: ${snapRes.text.slice(0, 200)}`);
     // Preflight: can the device REST API start a PRG at all? Cases that need it are reported as blocked, with the evidence, when it cannot.
     if (!isViceBackend(backend) && queue.some(([, c]) => c.needsRunner)) {

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ToolError, ToolExecutionError, ToolValidationError } from "./tools/errors.js";
 import type { ToolExecutionContext, ToolRunResult } from "./tools/types.js";
-import { writeConfigSnapshot } from "./tools/meta/config.js";
+import { itemsMissingFromSnapshot, writeConfigSnapshot } from "./tools/meta/config.js";
 import { metaModule } from "./tools/meta/index.js";
 import { normalizeConfigInventory } from "./tools/meta/configInventory.js";
 import { resolveHostPath } from "./hostPaths.js";
@@ -300,7 +300,11 @@ async function restoreAfterFailure(session: ProfileSession, original: unknown, c
   });
 }
 
-/** Snapshots the affected categories to `snapshotPath` (default: a new run directory) and applies the profile. */
+/**
+ * Snapshots the affected categories to `snapshotPath` (default: a new run directory) and applies the
+ * profile. Nothing is written to the backend when the snapshot lacks the value of an item that the
+ * profile changes, because that item could not be restored.
+ */
 export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecutionContext, snapshotPath?: string): Promise<ProfileSession> {
   const plan = await planFor(profile, ctx);
   const categories = Object.keys(plan.settings);
@@ -309,7 +313,23 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
     ? path.join(await createDefaultRunDirectory("profile"), "snapshot.json")
     : resolveHostPath(snapshotPath, { purpose: "write" });
   // A profile with nothing to apply still writes a snapshot, so that the handle is uniform.
-  await writeConfigSnapshot(ctx.client, file, { categories });
+  const discard = () => {
+    if (generated) fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  };
+  let missing: string[];
+  try {
+    const saved = await writeConfigSnapshot(ctx.client, file, { categories });
+    missing = itemsMissingFromSnapshot(plan.settings, saved.categories);
+  } catch (error) {
+    discard();
+    throw error;
+  }
+  if (missing.length > 0) {
+    discard();
+    throw new ToolExecutionError(`The machine profile was not applied and no setting was changed: the current value of these settings could not be read, so they could not be restored: ${missing.join("; ")}`, {
+      details: { unreadable: missing },
+    });
+  }
   let restored = false;
   const session: ProfileSession = {
     snapshotPath: file,
@@ -321,9 +341,7 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
       if (result.isError) failed(result, `Restoring the configuration from ${file}`);
       restored = true;
     },
-    discard() {
-      if (generated) fs.rmSync(path.dirname(file), { recursive: true, force: true });
-    },
+    discard,
   };
   if (categories.length > 0) {
     let failure: unknown;

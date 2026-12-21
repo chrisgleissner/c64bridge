@@ -50,7 +50,13 @@ knowledgeTest(["TOOL-784", "TOOL-785", "TOOL-786", "TOOL-787", "TOOL-808"], "int
   assert.equal(MAX_RUNNING_TASKS, 16);
   assert.equal(srcNumber("MAX_FINISHED_TASKS"), 200);
   assert.equal(srcNumber("MAX_LOG_BYTES"), 256 * 1024);
-  assert.equal(srcNumber("MAX_STORED_RESULT_CHARS"), 1024);
+});
+
+knowledgeTest(["TOOL-800b"], "a stored result has room for a 40x25 screen in which JSON escapes every character", () => {
+  const limit = srcNumber("MAX_STORED_RESULT_CHARS");
+  assert.equal(limit, 2100);
+  const screen = Array(25).fill('"'.repeat(40)).join("\n");
+  assert.ok(JSON.stringify(screen).length <= limit);
 });
 
 knowledgeTest(["TOOL-810"], "the engine states map to the registry status strings of the specification", () => {

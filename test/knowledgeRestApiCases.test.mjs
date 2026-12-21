@@ -78,7 +78,8 @@ test('receiver records datagram sources', async () => {
   const { createSocket } = await import('node:dgram');
   const s = createSocket('udp4');
   await new Promise((res) => s.send(Buffer.from('x'), r.port, '127.0.0.1', res));
-  await new Promise((res) => setTimeout(res, 50));
+  // Wait for the datagram itself: on a loaded host it can be delivered later than any short fixed delay.
+  for (const end = Date.now() + 10000; r.got.length === 0 && Date.now() < end;) await new Promise((res) => setTimeout(res, 10));
   s.close(); r.close();
   assert.equal(r.got.length, 1);
   assert.equal(r.got[0].address, '127.0.0.1');

@@ -3,6 +3,7 @@ import { clearViceSymbols } from "../translation/symbolRegistry.js";
 import { describePlatformCapabilities, type PlatformId } from "../../platform.js";
 import { cancelGeneratedSidPlayback } from "../audio.js";
 import { jsonResult } from "../responses.js";
+import { objectSchema, stringSchema } from "../schema.js";
 import {
   createOperationDispatcher,
   defineToolModule,
@@ -31,12 +32,20 @@ async function describeTargetPlatform(target: PlatformId) {
   };
 }
 
+const PLATFORM_IDS: readonly PlatformId[] = ["c64u", "u2", "vice"];
+
+const selectArgsSchema = objectSchema({
+  properties: { backend: stringSchema({ enum: PLATFORM_IDS }) },
+  required: ["backend"],
+  additionalProperties: false,
+});
+
 const selectBackendSchema = operationSchema("select", {
   description: "Switch the active runtime backend without restarting the MCP server.",
   properties: {
     backend: {
       type: "string",
-      enum: ["c64u", "u2", "vice"],
+      enum: PLATFORM_IDS,
       description: "Backend to activate for subsequent tool calls.",
     },
   },
@@ -44,8 +53,8 @@ const selectBackendSchema = operationSchema("select", {
 });
 
 const platformOperationHandlers: OperationHandlerMap<PlatformOperations> = {
-  async select(args, ctx) {
-    const backend = args.backend as PlatformId;
+  async select({ op: _op, ...args }, ctx) {
+    const backend = selectArgsSchema.parse(args).backend as PlatformId;
     const availableBackends = ctx.client.getAvailableBackends().slice().sort();
     if (!availableBackends.includes(backend)) {
       const data = {
@@ -82,6 +91,8 @@ const platformOperationHandlers: OperationHandlerMap<PlatformOperations> = {
         clearViceSymbols(); // labels belong to one program on one backend
       }
     }
+    // A command of a batch may still work on the backend that was active when the batch started.
+    if (alreadyActive) ctx.client.followSelectedBackend?.();
     ctx.setPlatform(backend);
 
     const { availableTools, unavailableTools, unavailableOperations } = await describeTargetPlatform(backend);
@@ -122,7 +133,9 @@ export const platformModuleGroup = defineToolModule({
         variants: [selectBackendSchema],
       }),
       // Selecting a backend is read-only except for releasing previously authorized playback.
+      // The access mode uses this effect; the annotation tells clients that later calls reach another machine.
       operationEffects: { select: "read" },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       tags: ["platform", "backend", "switch"],
       execute: createOperationDispatcher<PlatformOperations>(
         "c64_select_backend",

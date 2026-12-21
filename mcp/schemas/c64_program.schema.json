@@ -112,10 +112,10 @@
                 "address": {
                   "type": [
                     "string",
+                    "integer",
                     "null"
                   ],
-                  "description": "Address for memory_equals",
-                  "minLength": 1
+                  "description": "Address for memory_equals"
                 },
                 "expected": {
                   "type": [
@@ -201,9 +201,11 @@
         "description": "Memory range to snapshot",
         "properties": {
           "address": {
-            "type": "string",
-            "description": "Start address",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Start address"
           },
           "length": {
             "type": "integer",

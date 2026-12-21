@@ -258,11 +258,19 @@ test("tool annotations follow the operation effects", () => {
   assert.equal(byName.get("c64_batch").annotations.readOnlyHint, false);
   assert.equal(byName.get("c64_batch").annotations.destructiveHint, true);
   for (const tool of toolRegistry.list()) {
+    if (tool.name === "c64_select_backend") continue; // see the next test
     const effects = tool.metadata.operationEffects ? Object.values(tool.metadata.operationEffects) : [tool.metadata.effect];
     assert.equal(tool.annotations.readOnlyHint, effects.every((effect) => effect === "read"), tool.name);
     assert.equal(tool.annotations.destructiveHint, effects.some((effect) => effect !== "read"), tool.name);
     assert.equal(tool.annotations.openWorldHint, false, tool.name);
   }
+});
+
+test("c64_select_backend is not annotated as read-only, although read-only mode allows it", async () => {
+  const tool = toolRegistry.list().find(({ name }) => name === "c64_select_backend");
+  assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  // The access mode reads the operation effect, not the annotation (hard06McpSelectBackend runs the switch in read-only mode).
+  assert.deepEqual(tool.metadata.operationEffects, { select: "read" });
 });
 
 test("operation lines in descriptions carry the effect unless it is read", () => {
