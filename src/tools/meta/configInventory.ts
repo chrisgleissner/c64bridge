@@ -109,7 +109,9 @@ export async function captureConfigSnapshot(
 
   for (const entry of inventory) {
     try {
-      const normalized = normalizeSnapshotValue(await client.configGet(entry.category, entry.item), entry);
+      const reply = await client.configGet(entry.category, entry.item);
+      assertReplyHoldsCategory(reply, entry.category);
+      const normalized = normalizeSnapshotValue(reply, entry);
       const value = options.includeSecretValues
         ? normalized
         : redactConfigValue(normalized, entry.category, entry.item);
@@ -122,6 +124,15 @@ export async function captureConfigSnapshot(
   }
 
   return { inventory, categories, failed };
+}
+
+/** An answer that carries firmware errors instead of the category is a failed read, whatever its HTTP status. */
+function assertReplyHoldsCategory(reply: unknown, category: string): void {
+  if (reply === null || typeof reply !== "object") return;
+  const { errors } = reply as { errors?: unknown };
+  if (Array.isArray(errors) && errors.length > 0 && !Object.prototype.hasOwnProperty.call(reply, category)) {
+    throw new Error(errors.map(String).join("; "));
+  }
 }
 
 /**

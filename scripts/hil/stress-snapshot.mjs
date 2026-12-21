@@ -14,7 +14,7 @@ const f = path.join(WORK_ROOT, "stress.vsf");
 const prep = async () => {
   // As in the full harness run: a machine profile with an REU was applied and restored earlier in the session, and every case starts from a reset.
   const snap = path.join(WORK_ROOT, "stress-cfg.json");
-  await s.call("c64_config", { op: "snapshot", path: snap });
+  await s.call("c64_config", { op: "snapshot", path: snap, overwrite: true });
   const p = await s.call("c64_config", { op: "apply_profile", machine: { videoStandard: "PAL", reu: { sizeMb: 2 } } });
   await s.call("c64_config", { op: "restore", path: p.data?.snapshotPath ?? snap });
   await s.call("c64_vice", { op: "resource_set", name: "SoundVolume", value: 55 });
