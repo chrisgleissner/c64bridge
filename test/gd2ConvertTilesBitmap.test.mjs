@@ -307,6 +307,37 @@ test("[A:TOOL-942] a picture with many colours is still interpolated when it is 
   assert.ok(changesInsideBlocks > 0);
 });
 
+test("render_bitmap names the backgroundColor with which a multicolor picture has fewer clashes", async () => {
+  const dir = tmp();
+  // Every cell has colour 5 and three others: legal with background 5, one colour too many with background 0.
+  await writeImage(path.join(dir, "k.png"), 320, 200, (x, y) => [5, 1, 2, 7][((x >> 1) + y) % 4]);
+  const load = (options) => importImageAsVicBitmap({ imagePath: path.join(dir, "k.png"), mode: "multicolor", ...options });
+  const first = await load({});
+  assert.equal(first.clashes.length, 1000);
+  const color = Number(/backgroundColor (\d+) 0 cell/.exec(first.warnings.join(" "))?.[1]);
+  const second = await load({ backgroundColor: color });
+  assert.equal(second.clashes.length, 0);
+  assert.deepEqual(second.warnings, []);
+});
+
+test("render_bitmap warns when a 160x200 picture is shown at half width in multicolor mode", async () => {
+  const dir = tmp();
+  await writeImage(path.join(dir, "n.png"), 160, 200, (x) => x % 2);
+  const load = (options) => importImageAsVicBitmap({ imagePath: path.join(dir, "n.png"), mode: "multicolor", ...options });
+  assert.match((await load({})).warnings.join(" "), /preserveAspect: false/);
+  const native = await load({ preserveAspect: false });
+  assert.deepEqual(native.warnings, []);
+  assert.equal(wrongPixels(native, (x) => (x >> 1) % 2), 0);
+});
+
+test("render_bitmap warns when transparent pixels get a colour that the drawing uses", async () => {
+  const dir = tmp();
+  await writeTransparentImage(path.join(dir, "a.png"), 320, 200, (x, y) => (LETTER_A[y % 8][x % 8] === "#" ? 0 : -1));
+  const load = (backgroundColor) => importImageAsVicBitmap({ imagePath: path.join(dir, "a.png"), mode: "hires", backgroundColor });
+  assert.match((await load(0)).warnings.join(" "), /Transparent pixels became backgroundColor 0/);
+  assert.deepEqual((await load(1)).warnings, []);
+});
+
 test("render_bitmap rejects display false without outputPath and a fileFormat that does not fit the mode", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "p.png"), 320, 200, bitmapPixel);

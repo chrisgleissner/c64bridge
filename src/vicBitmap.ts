@@ -181,12 +181,29 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     dither: options.dither,
   });
 
+  const warnings = [...colors.warnings];
+  const hiddenPixels = opaquePixelsLikeTransparent(image.bitmap.data, backgroundColor);
+  if (hiddenPixels > 0) {
+    warnings.push(`Transparent pixels became backgroundColor ${backgroundColor}, which ${hiddenPixels} opaque pixel(s) of the picture also have, so these cannot be told apart. Pass another backgroundColor.`);
+  }
+  if (options.mode === "multicolor" && options.preserveAspect !== false && sourceWidth === 160 && sourceHeight === 200) {
+    warnings.push("The 160x200 picture was treated as square pixels and scaled to half the width of the screen. Pass preserveAspect: false if its pixels are multicolor pixels.");
+  }
+  if (options.mode === "multicolor" && (options.dither ?? "none") === "none" && prepared.clashes!.length > 0) {
+    const better = VIC_PALETTE
+      .map((_, color) => ({ color, cells: convertRgbaToVicBitmap(rgba, { mode: options.mode, backgroundColor: color }).clashes!.length }))
+      .reduce((best, entry) => (entry.cells < best.cells ? entry : best));
+    if (better.cells < prepared.clashes!.length) {
+      warnings.push(`With backgroundColor ${better.color} ${better.cells} cell(s) of this picture clash instead of ${prepared.clashes!.length}.`);
+    }
+  }
+
   return {
     ...prepared,
     sourceWidth,
     sourceHeight,
     ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
-    warnings: colors.warnings,
+    warnings,
   };
 }
 
@@ -349,6 +366,24 @@ async function renderImageToLogicalCanvas(
     height: canvas.bitmap.height,
     data: Uint8Array.from(canvas.bitmap.data),
   };
+}
+
+/** Opaque pixels that have the colour which the transparent pixels of the picture get; 0 when no pixel is transparent. */
+function opaquePixelsLikeTransparent(rgba: Uint8Array | Buffer, transparentColor: number): number {
+  const counts = new Map<number, number>();
+  let transparent = false;
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3]! < 64) {
+      transparent = true;
+      continue;
+    }
+    const key = (rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  if (!transparent) return 0;
+  let same = 0;
+  for (const [key, count] of counts) if (nearestPaletteIndex(key >> 16, (key >> 8) & 0xff, key & 0xff) === transparentColor) same += count;
+  return same;
 }
 
 function quantizeRgbaImage(image: RgbaImageData, transparentColor: number): Uint8Array {
