@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
-import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
+import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
 import {
   defineToolModule,
@@ -20,7 +20,9 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
-import { checkAsmProgramLoaded, pollForProgramOutcome, type AsmPollResult, type BasicPollResult } from "./pollValidator.js";
+import { checkAsmProgramLoaded, pollForProgramOutcome, ONLY_READY, prepareStart, wasRestarted, type AsmPollResult, type BasicPollResult, type StartProbe } from "./pollValidator.js";
+import { withStartLock } from "./startLock.js";
+import { ioLoadProblem } from "../prgRange.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
 import { projectOfPrg } from "../project/build.js";
 import { clearViceSymbols, setProgramSegments, setViceSymbols, parseSymbolFile, SYMBOL_FILE_FORMATS } from "./translation/symbolRegistry.js";
@@ -65,6 +67,7 @@ export interface ProgramOperationMap extends OperationMap {
   };
   readonly run_prg: {
     readonly path: string;
+    readonly verify?: boolean;
   };
   readonly run_crt: {
     readonly path: string;
@@ -303,6 +306,75 @@ function structuredExecutionError(
   };
 }
 
+/** The error for a BASIC outcome that is a failure, or that could not be decided. */
+function basicVerificationError(subject: string, outcome: BasicPollResult, ctx: ToolExecutionContext): ToolRunResult {
+  const located = {
+    ...(outcome.message ? { message: outcome.message } : {}),
+    ...(outcome.line !== undefined ? { line: outcome.line } : {}),
+  };
+  ctx.logger.warn("BASIC verification detected error", located);
+  return toolErrorResult(new ToolExecutionError(outcome.undecided ? `${subject} verification was not conclusive` : `${subject} verification failed`, {
+    details: { ...located, ...(outcome.undecided ? { undecided: true } : {}), ...(outcome.screen ? { screen: outcome.screen } : {}) },
+  }));
+}
+
+const hexAddress = (address: number): string => `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** The error for the outcome of a machine-code program, or undefined when the program was seen to run. */
+function asmVerificationError(subject: string, outcome: AsmPollResult, ctx: ToolExecutionContext): ToolRunResult | undefined {
+  const { status, reason, loadCheck, load } = outcome;
+  if (status === "ok") return undefined;
+  ctx.logger.warn("ASM execution was not verified", { status, reason });
+  const screen = outcome.screen !== undefined ? { screen: outcome.screen } : {};
+  if (status === "not_loaded") {
+    return toolErrorResult(new ToolExecutionError(
+      `${subject} was not loaded: ${reason}. The backend reported success, but most of the bytes read back differ from the program (a program that overwrites itself also looks like this).`,
+      { details: { reason, ...(load ? { loadAddress: load.address, expected: load.expected, found: load.found } : {}) } },
+    ));
+  }
+  if (status === "not_started") return toolErrorResult(new ToolExecutionError(`${subject} was not started: ${reason}`, { details: { reason, started: false } }));
+  if (status === "error") return toolErrorResult(new ToolExecutionError(`${subject} was loaded, but ${reason}`, { details: { reason, loadCheck, ...screen } }));
+  return toolErrorResult(new ToolExecutionError(
+    reason === ONLY_READY
+      ? `${subject} was loaded, but its execution could not be verified: ${reason}`
+      : `${subject} was loaded, but no screen change was observed, so its execution could not be verified. This is not a sign of a crash: a program that changes only colours, sound or its own memory looks the same. Read one of its variables or take a screenshot to decide`,
+    { details: { reason, undecided: true, loadCheck, execution: "unconfirmed", ...screen } },
+  ));
+}
+
+interface CpuHalt { jammed: boolean; note: string; fields: Record<string, unknown> }
+
+/** VICE: whether the CPU is stopped after a start, by a checkpoint that stayed set or by a JAM opcode. No memory is read. */
+async function cpuHalt(ctx: ToolExecutionContext): Promise<CpuHalt | undefined> {
+  if (ctx.platform?.id !== "vice" || typeof ctx.client.viceWaitForStop !== "function") return undefined;
+  try {
+    const state = await ctx.client.viceWaitForStop(0);
+    if (!state.stopped) return undefined;
+    const ids = state.checkpointIds ?? [];
+    const jammed = state.jammed === true;
+    const why = jammed ? "the CPU executed a JAM opcode and is stopped"
+      : ids.length > 0 ? `checkpoint ${ids.join(", ")} stopped the CPU` : "the debugger stopped the CPU";
+    return {
+      jammed,
+      note: jammed ? `${why}. Use c64_debug diagnose to find the address` : `${why}, so the program does not go on by itself. Inspect it with c64_debug and resume it with c64_debug continue_execution`,
+      fields: { stopped: true, ...(jammed ? { jammed } : {}), ...(ids.length > 0 ? { checkpointIds: ids } : {}) },
+    };
+  } catch (error) {
+    ctx.logger.debug("Unable to read the CPU state", toRecord(error));
+    return undefined;
+  }
+}
+
+function jamError(subject: string, halt: CpuHalt): ToolRunResult {
+  return toolErrorResult(new ToolExecutionError(`${subject} was started, but ${halt.note}`, { details: halt.fields }));
+}
+
+/** Says that a running program had already changed some of the bytes that were compared. */
+function modifiedNote(outcome: Pick<AsmPollResult, "modified"> | undefined): string {
+  const modified = outcome?.modified;
+  return modified ? ` ${modified.differing} of ${modified.compared} compared bytes at ${hexAddress(modified.address)} differ from the program file, as when a program changes its own data.` : "";
+}
+
 const uploadBasicArgsSchema = objectSchema({
   description: "Arguments for uploading and running a BASIC program.",
   properties: {
@@ -340,9 +412,7 @@ const uploadAsmArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-const prgFileArgsSchema = objectSchema({
-  description: "Arguments for loading or running a PRG file.",
-  properties: {
+const prgFileProperties = {
     path: stringSchema({
       description: prgPathDescription,
       minLength: 1,
@@ -355,6 +425,23 @@ const prgFileArgsSchema = objectSchema({
       description: "Label file (VICE .vs, 64tass, ACME or KickAssembler); labels annotate disassembly and are accepted where c64_memory and c64_debug take an address.",
       minLength: 1,
     })),
+};
+
+const prgFileArgsSchema = objectSchema({
+  description: "Arguments for loading a PRG file.",
+  properties: prgFileProperties,
+  required: ["path"],
+  additionalProperties: false,
+});
+
+const runPrgArgsSchema = objectSchema({
+  description: "Arguments for running a PRG file.",
+  properties: {
+    ...prgFileProperties,
+    verify: booleanSchema({
+      description: "Poll the screen as upload_run_basic and upload_run_asm do and report a BASIC error, the end of the program or that it still runs. Without verify nothing is observed.",
+      default: false,
+    }),
   },
   required: ["path"],
   additionalProperties: false,
@@ -376,7 +463,17 @@ const crtFileArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
-async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+/** One program start at a time, from the start to the end of its verification. */
+const locked = (run: (rawArgs: unknown, ctx: ToolExecutionContext) => Promise<ToolRunResult>) =>
+  async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
+    try {
+      return await withStartLock(ctx.client, ctx.signal, () => run(rawArgs, ctx));
+    } catch (error) {
+      return error instanceof ToolError ? toolErrorResult(error) : unknownErrorResult(error);
+    }
+  };
+
+const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = uploadBasicArgsSchema.parse(rawArgs ?? {});
     const shouldVerify = parsed.verify === true;
@@ -394,7 +491,9 @@ async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext
     let replacedLines = tokenized.replacedLines;
     let entryAddress = prg.readUInt16LE(0);
 
+    let probe: StartProbe = {};
     const runBasic = async (source: string) => {
+      if (shouldVerify) probe = await prepareStart(ctx.client, ctx.logger, ctx.platform?.id);
       const started = await ctx.client.uploadAndRunBasic(source);
       if (started.success) clearViceSymbols(); // labels belong to one program
       return started;
@@ -409,10 +508,13 @@ async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext
       }
     };
 
-    // Polls the outcome of one run. The screen before the run lets the poll tell a program that
-    // cleared the screen from one that never ran.
-    const pollRun = (programPrg: Buffer, before: string | undefined) =>
-      pollForProgramOutcome("BASIC", ctx.client, ctx.logger, undefined, { address: programPrg.readUInt16LE(0), bytes: programPrg.subarray(2) }, before) as Promise<BasicPollResult>;
+    // Polls the outcome of one run. The screen before the run is used only when it is not known whether the machine
+    // was restarted.
+    const pollRun = async (programPrg: Buffer, before: string | undefined, startDetails: unknown) =>
+      await pollForProgramOutcome(
+        "BASIC", ctx.client, ctx.logger, undefined, { address: programPrg.readUInt16LE(0), bytes: programPrg.subarray(2) }, before,
+        { restarted: await wasRestarted(ctx.client, ctx.logger, probe, startDetails) },
+      ) as BasicPollResult;
 
     const verifyError = (error: unknown) => {
       ctx.logger.warn("BASIC verification failed", toRecord(error));
@@ -431,8 +533,11 @@ async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext
       const unverifiedReplacedNote = replacedLines.length > 0
         ? ` Line number(s) ${replacedLines.join(", ")} appear more than once in the source; the later text replaced the earlier text, as when typing a line again.`
         : "";
-      const message = `BASIC program uploaded and started (RUN typed); it occupies ${addresses.load}-${addresses.end}. Its outcome was not observed; pass verify:true to poll the screen for BASIC errors (auto-fix applies there).${unverifiedReplacedNote}`;
-      const fields = { entryAddress, addresses, prgSize: prg.length, ...(replacedLines.length > 0 ? { replacedLines } : {}) };
+      const halt = await cpuHalt(ctx);
+      if (halt?.jammed) return jamError("BASIC program", halt);
+      const observation = halt ? `But ${halt.note}` : "Its outcome was not observed; pass verify:true to poll the screen for BASIC errors (auto-fix applies there)";
+      const message = `BASIC program uploaded and started (RUN typed); it occupies ${addresses.load}-${addresses.end}. ${observation}.${unverifiedReplacedNote}`;
+      const fields = { entryAddress, addresses, prgSize: prg.length, ...(replacedLines.length > 0 ? { replacedLines } : {}), ...halt?.fields };
       const base = textResult(message, { success: true, ...fields, details: result.details ?? null });
       return { ...base, structuredContent: { type: "json", data: { kind: "upload_run_basic" as const, format: "prg" as const, ...fields, resources: ["c64://basic/spec", "c64://guide/bootstrap"] } } };
     }
@@ -447,30 +552,30 @@ async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext
 
     let outcome: BasicPollResult;
     try {
-      outcome = await pollRun(prg, screenBeforeRun);
+      outcome = await pollRun(prg, screenBeforeRun, result.details);
     } catch (pollError) {
       return verifyError(pollError);
     }
+
+    /** A stopped CPU explains why a program neither ended nor showed anything; that is not a fault of the program. */
+    const haltedResult = async (o: BasicPollResult): Promise<ToolRunResult | undefined> => {
+      if (o.line !== undefined || (o.status === "ok" && o.finished !== false)) return undefined;
+      const halt = await cpuHalt(ctx);
+      if (!halt) return undefined;
+      if (halt.jammed) return jamError("BASIC program", halt);
+      const addresses = prgAddresses(prg);
+      const fields = { entryAddress, addresses, prgSize: prg.length, ...halt.fields, verified: false };
+      const base = textResult(`BASIC program uploaded and started; ${halt.note}. Program at ${addresses.load}-${addresses.end}.`, { success: true, ...fields, details: result.details ?? null });
+      return { ...base, structuredContent: { type: "json", data: { kind: "upload_run_basic" as const, format: "prg" as const, ...fields } } };
+    };
+    const halted = await haltedResult(outcome);
+    if (halted) return halted;
 
     const lineErrorOf = (o: BasicPollResult): BasicRuntimeError[] =>
       o.status === "error" && o.line !== undefined
         ? [{ line: o.line, ...(o.message ? { type: o.message } : {}), raw: o.text ?? `?${o.message ?? ""} ERROR IN ${o.line}` }]
         : [];
-    const verificationFailed = (o: BasicPollResult) => {
-      ctx.logger.warn("BASIC verification detected error", {
-        ...(o.message ? { message: o.message } : {}),
-        ...(o.line !== undefined ? { line: o.line } : {}),
-      });
-      return toolErrorResult(
-        new ToolExecutionError("BASIC program verification failed", {
-          details: {
-            ...(o.message ? { message: o.message } : {}),
-            ...(o.line !== undefined ? { line: o.line } : {}),
-            ...(o.screen ? { screen: o.screen } : {}),
-          },
-        }),
-      );
-    };
+    const verificationFailed = (o: BasicPollResult) => basicVerificationError("BASIC program", o, ctx);
 
     let screenOutput = outcome.screen;
     // No BASIC error, but no READY. prompt either: the program was still running when the poll ended (D3).
@@ -541,7 +646,7 @@ async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext
       const retryPrg = retryTokenized.prg;
       let retryOutcome: BasicPollResult;
       try {
-        retryOutcome = await pollRun(retryPrg, retryBefore);
+        retryOutcome = await pollRun(retryPrg, retryBefore, retryResult.details);
       } catch (pollError) {
         return verifyError(pollError);
       }
@@ -637,7 +742,7 @@ async function executeUploadRunBasic(rawArgs: unknown, ctx: ToolExecutionContext
     }
     return unknownErrorResult(error);
   }
-}
+});
 
 /** Largest file an `.include` or `.incbin` may read (a C64 program cannot use more than 64 KiB of data). */
 const MAX_ASM_INCLUDE_BYTES = 1024 * 1024;
@@ -710,7 +815,7 @@ function listingRows(listing: readonly ListingEntry[]) {
   }));
 }
 
-async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = uploadAsmArgsSchema.parse(rawArgs ?? {});
     const shouldVerify = parsed.verify === true;
@@ -740,6 +845,7 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
       try { baselineScreen = await ctx.client.readScreen(); }
       catch (error) { ctx.logger.debug("Unable to capture pre-run ASM screen baseline", { error }); }
     }
+    const probe = shouldVerify ? await prepareStart(ctx.client, ctx.logger, ctx.platform?.id) : {};
     const result = await ctx.client.uploadAndRunAsm(parsed.program, asmResult);
     const keyboardFeed = toRecord(result.details)?.keyboard as { status?: string; pending?: number; stoppedAt?: number } | undefined;
     // A checkpoint that stops the CPU inside the loaded program means SYS reached the program: it
@@ -780,6 +886,8 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
     let verified = false;
     let execution: "confirmed" | "unconfirmed" | undefined;
     let loadCheck: string | undefined;
+    let loadNote = "";
+    let halt: CpuHalt | undefined;
     const expected = { address: loadAddress, bytes: prg.subarray(2) };
     if (stoppedInProgram) {
       // The CPU is held at a checkpoint inside the program: that is evidence of execution, and
@@ -787,39 +895,25 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
       execution = "confirmed";
       verified = shouldVerify;
     } else try {
-      const outcome: { status: string; reason?: string; loadCheck?: string; load?: { address: number; expected: string; found: string } } = shouldVerify
-        ? await pollForProgramOutcome("ASM", ctx.client, ctx.logger, undefined, expected, baselineScreen) as AsmPollResult
-        : await (async () => {
-            const check = await checkAsmProgramLoaded(ctx.client, ctx.logger, expected);
-            return check.load
-              ? { status: "not_loaded", reason: `memory at $${check.load.address.toString(16).toUpperCase().padStart(4, "0")} does not contain the assembled program`, ...check }
-              : { status: "not_observed", ...check };
-          })();
-      loadCheck = outcome.loadCheck;
-      if (outcome.status === "not_loaded") {
-        ctx.logger.warn("ASM program was not loaded", { reason: outcome.reason });
-        return toolErrorResult(
-          new ToolExecutionError(
-            `Assembly program was not loaded: ${outcome.reason}. The backend reported success, but the bytes read back at the load address differ from the assembled program (a program that overwrites its own first bytes also looks like this).`,
-            { details: { reason: outcome.reason, ...(outcome.load ? { loadAddress: outcome.load.address, expected: outcome.load.expected, found: outcome.load.found } : {}) } },
-          ),
-        );
-      }
-      if (outcome.status === "unconfirmed") {
-        ctx.logger.warn("ASM execution could not be verified", { reason: outcome.reason });
-        return toolErrorResult(
-          new ToolExecutionError(
-            "Assembly program was loaded, but no screen change was observed, so its execution could not be verified",
-            { details: { reason: outcome.reason, loadCheck: outcome.loadCheck, execution: "unconfirmed" } },
-          ),
-        );
-      }
-      if (outcome.status === "not_observed") {
-        execution = "unconfirmed";
+      let outcome: AsmPollResult;
+      if (shouldVerify) {
+        const restarted = await wasRestarted(ctx.client, ctx.logger, probe, result.details);
+        outcome = await pollForProgramOutcome("ASM", ctx.client, ctx.logger, undefined, expected, baselineScreen, { restarted }) as AsmPollResult;
       } else {
-        execution = "confirmed";
-        verified = true;
+        const check = await checkAsmProgramLoaded(ctx.client, ctx.logger, expected);
+        outcome = check.load
+          ? { status: "not_loaded", type: "ASM", reason: `memory at ${hexAddress(check.load.address)} does not contain the assembled program`, ...check }
+          : { status: "ok", type: "ASM", ...check };
       }
+      const failure = asmVerificationError("Assembly program", outcome, ctx);
+      halt = failure ? await cpuHalt(ctx) : undefined;
+      if (halt?.jammed) return jamError("Assembly program", halt);
+      if (failure && (!halt || outcome.status === "not_loaded")) return failure;
+      loadCheck = outcome.loadCheck;
+      loadNote = modifiedNote(outcome);
+      // Without verify only the load was checked.
+      execution = shouldVerify && !halt ? "confirmed" : "unconfirmed";
+      verified = shouldVerify && !halt;
     } catch (pollError) {
       ctx.logger.debug("Polling encountered an error", toRecord(pollError));
       if (shouldVerify) {
@@ -835,7 +929,7 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
     const stopLabel = stoppedInProgram ? symbolEntries.find(([, address]) => address === stoppedAt)?.[0] : undefined;
     const addresses = prgAddresses(prg, entryAddress);
     const where = ` Program at ${addresses.load}-${addresses.end}, entry ${addresses.entry} (SYS ${entryAddress}).`;
-    const stopFields = stoppedInProgram ? { stopped: true, stoppedAt: fmt(stoppedAt!), ...(stopLabel ? { stoppedAtLabel: stopLabel } : {}) } : {};
+    const stopFields = stoppedInProgram ? { stopped: true, stoppedAt: fmt(stoppedAt!), ...(stopLabel ? { stoppedAtLabel: stopLabel } : {}) } : { ...halt?.fields };
     const asmWarnings = asmResult.warnings;
     const warningFields = asmWarnings.length > 0 ? { warnings: asmWarnings } : {};
     const warningNote = asmWarnings.length > 0 ? ` Assembler warnings: ${asmWarnings.join(" | ")}` : "";
@@ -860,10 +954,12 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
       ? `Assembly program assembled, uploaded and started; a checkpoint stopped the CPU at ${fmt(stoppedAt!)}${stopLabel ? ` (${stopLabel})` : ""} inside the program. Use c64_debug to inspect, step or continue.`
       : startQueued
       ? `Assembly program assembled, uploaded and loaded. The SYS command is queued (${keyboardFeed?.pending ?? "?"} character(s) pending) because the CPU is paused; the program starts when the machine resumes.`
+      : halt
+      ? `Assembly program assembled, uploaded and loaded, and the SYS command was typed; ${halt.note}.`
       : execution === "unconfirmed"
       ? "Assembly program assembled, uploaded and loaded, and the SYS command was typed. Execution was not observed (verify:false does not poll); pass verify:true to poll the screen for evidence."
       : "Assembly program assembled, uploaded, and executed successfully (verified).";
-    const base = textResult(message + where + warningNote, {
+    const base = textResult(message + where + loadNote + warningNote, {
       success: true,
       entryAddress,
       addresses,
@@ -896,7 +992,7 @@ async function executeUploadRunAsm(rawArgs: unknown, ctx: ToolExecutionContext):
     }
     return unknownErrorResult(error);
   }
-}
+});
 
 async function readSymbolsFile(file: string): Promise<Map<string, number>> {
   const symbolsPath = resolveHostPath(file, { purpose: "read" });
@@ -958,6 +1054,15 @@ async function peekHostPrg(file: string): Promise<Buffer | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** Adds the warning about a PRG that covers the I/O registers to the report on its labels. */
+function withRangeWarning<T extends { note: string; fields: Record<string, unknown> }>(report: T, source: PrgSource): T {
+  const { header, loadAddress } = source;
+  const warning = header && loadAddress !== undefined && header.length > 2 ? ioLoadProblem(loadAddress, loadAddress + header.length - 3) : undefined;
+  if (!warning) return report;
+  const others = Array.isArray(report.fields.warnings) ? report.fields.warnings as string[] : [];
+  return { ...report, note: `${report.note} Warning: ${warning}`, fields: { ...report.fields, warnings: [...others, warning] } };
 }
 
 type PrgSource = { location: "host" | "device"; bytes?: Buffer; loadAddress?: number; header?: Buffer };
@@ -1022,7 +1127,7 @@ function registerProgramSymbols(source: SymbolSource, ctx: ToolExecutionContext,
   return report;
 }
 
-async function executeLoadPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+const executeLoadPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = prgFileArgsSchema.parse(rawArgs ?? {});
     ctx.logger.info("Loading PRG file", { path: parsed.path });
@@ -1038,7 +1143,7 @@ async function executeLoadPrg(rawArgs: unknown, ctx: ToolExecutionContext): Prom
       });
     }
 
-    const symbolReport = registerProgramSymbols(newSymbols, ctx, false);
+    const symbolReport = withRangeWarning(registerProgramSymbols(newSymbols, ctx, false), source);
     const addresses = source.header ? prgAddresses(source.header) : undefined;
     const rangeNote = addresses ? ` Load range ${addresses.load}-${addresses.end}.` : "";
 
@@ -1070,11 +1175,64 @@ async function executeLoadPrg(rawArgs: unknown, ctx: ToolExecutionContext): Prom
     }
     return unknownErrorResult(error);
   }
+});
+
+type PrgObservation = { note: string; fields: Record<string, unknown> };
+
+/** Observes a PRG that was just started. A PRG at $0801 is entered with RUN; VICE enters any other with SYS, an Ultimate does not start it. */
+async function observePrg(
+  source: PrgSource, probe: StartProbe, startDetails: unknown, ctx: ToolExecutionContext,
+): Promise<PrgObservation | { failure: ToolRunResult }> {
+  const header = source.header;
+  const load = source.loadAddress;
+  const program = header && load !== undefined ? { address: load, bytes: header.subarray(2) } : undefined;
+  const restarted = await wasRestarted(ctx.client, ctx.logger, probe, startDetails);
+  if (load !== undefined && load !== BASIC_LOAD_ADDRESS) {
+    const runWithoutBasic = ctx.platform.id !== "vice";
+    const outcome = await pollForProgramOutcome("ASM", ctx.client, ctx.logger, undefined, program, undefined, { restarted, runWithoutBasic }) as AsmPollResult;
+    if (runWithoutBasic && outcome.status === "unconfirmed") {
+      return { failure: toolErrorResult(new ToolExecutionError(
+        `The PRG was loaded, but it was probably not started: the Ultimate types RUN, which starts a program at $0801 and not one at ${hexAddress(load)}, and the program showed no output. Use load_prg, then type SYS with the entry address, or begin the PRG with a BASIC SYS line at $0801`,
+        { details: { undecided: true, execution: "unconfirmed", loadCheck: outcome.loadCheck, ...(outcome.screen !== undefined ? { screen: outcome.screen } : {}) } },
+      )) };
+    }
+    const failure = asmVerificationError("The PRG", outcome, ctx);
+    return failure ? { failure } : { note: `it was seen to run (verified)${modifiedNote(outcome).replace(/\.$/, "").replace(/^ /, "; ")}`, fields: { verified: true, loadCheck: outcome.loadCheck } };
+  }
+  // The file on the device is not read, so its PRG may be machine code behind a SYS line.
+  const machineCode = header === undefined || prgEntryAddress(header) !== load;
+  const outcome = await pollForProgramOutcome("BASIC", ctx.client, ctx.logger, undefined, program, undefined, { restarted, machineCode }) as BasicPollResult;
+  if (outcome.status === "error") return { failure: basicVerificationError("PRG", { ...outcome, message: outcome.text ?? outcome.message }, ctx) };
+  const screen = outcome.screen ? { screen: outcome.screen } : {};
+  if (outcome.finished === false) {
+    const observedMs = outcome.observedMs ?? 0;
+    return { note: `no BASIC error appeared and it was still running after ${observedMs} ms`, fields: { verified: false, running: true, observedMs, ...screen } };
+  }
+  if (header === undefined && await basicTextIsEmpty(ctx)) {
+    return { failure: toolErrorResult(new ToolExecutionError(
+      "The PRG was probably not started: RUN was typed, but there is no program at $0801, where RUN looks for it. The PRG loads at another address; use load_prg, then type SYS with its entry address",
+      { details: { undecided: true, execution: "unconfirmed", ...screen } },
+    )) };
+  }
+  return { note: "it ended at READY. without a BASIC error (verified)", fields: { verified: true, ...screen } };
 }
 
-async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+const BASIC_LOAD_ADDRESS = 0x0801;
+
+/** True when the first BASIC line has a zero link, as after a reset without a program at $0801. */
+async function basicTextIsEmpty(ctx: ToolExecutionContext): Promise<boolean> {
   try {
-    const parsed = prgFileArgsSchema.parse(rawArgs ?? {});
+    const link = await ctx.client.readMemoryRaw(BASIC_LOAD_ADDRESS, 2);
+    return link.length === 2 && link[0] === 0 && link[1] === 0;
+  } catch (error) {
+    ctx.logger.debug("Unable to read the start of the BASIC text", { error });
+    return false;
+  }
+}
+
+const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
+  try {
+    const parsed = runPrgArgsSchema.parse(rawArgs ?? {});
     ctx.logger.info("Running PRG file", { path: parsed.path });
 
     // Validate and parse the symbols file before touching the registered
@@ -1084,6 +1242,7 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
     const newSymbols = await readProgramSymbols(parsed, source);
 
     await cancelGeneratedSidPlayback(ctx.client);
+    const probe = parsed.verify === true ? await prepareStart(ctx.client, ctx.logger, ctx.platform?.id) : {};
     const result = source.bytes ? await ctx.client.runPrg(source.bytes) : await ctx.client.runPrgFile(parsed.path);
     if (!result.success) {
       throw new ToolExecutionError(`C64 backend reported failure while running PRG${hostLocationHint(parsed, source, ctx)}`, {
@@ -1091,8 +1250,20 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
       });
     }
 
-    const symbolReport = registerProgramSymbols(newSymbols, ctx, true);
-    const symbolsLoaded = symbolReport.loaded;
+    const symbolReport = withRangeWarning(registerProgramSymbols(newSymbols, ctx, true), source);
+    let observed: PrgObservation | undefined;
+    let halt = await cpuHalt(ctx);
+    if (parsed.verify === true && !halt) {
+      const outcome = await observePrg(source, probe, result.details, ctx);
+      const decided = !("failure" in outcome) && outcome.fields.verified === true;
+      if (!decided) halt = await cpuHalt(ctx); // a stopped program shows no progress
+      if (!halt && "failure" in outcome) return outcome.failure;
+      if (!("failure" in outcome)) observed = outcome;
+    }
+    if (halt) {
+      if (halt.jammed) return jamError(`PRG ${parsed.path}`, halt);
+      observed = { note: halt.note, fields: { ...(parsed.verify === true ? { verified: false } : {}), ...halt.fields } };
+    }
     const addresses = source.header ? prgAddresses(source.header) : undefined;
     const rangeNote = addresses ? ` Load range ${addresses.load}-${addresses.end}.` : "";
 
@@ -1106,8 +1277,9 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
       ...(source.loadAddress !== undefined ? { loadAddress: source.loadAddress } : {}),
       ...(addresses ? { addresses } : {}),
       ...symbolReport.fields,
+      ...observed?.fields,
     };
-    const base = textResult(`PRG ${parsed.path} loaded and executed.${rangeNote}${symbolReport.note}`, {
+    const base = textResult(`PRG ${parsed.path} loaded and started; ${observed?.note ?? "its outcome was not observed, pass verify:true to check it"}.${rangeNote}${symbolReport.note}`, {
       success: true,
       path: parsed.path,
       entryAddress: null,
@@ -1116,6 +1288,7 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
       ...(source.loadAddress !== undefined ? { loadAddress: source.loadAddress } : {}),
       ...(addresses ? { addresses } : {}),
       ...symbolReport.fields,
+      ...observed?.fields,
     });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
@@ -1124,9 +1297,9 @@ async function executeRunPrg(rawArgs: unknown, ctx: ToolExecutionContext): Promi
     }
     return unknownErrorResult(error);
   }
-}
+});
 
-async function executeRunCrt(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = crtFileArgsSchema.parse(rawArgs ?? {});
     ctx.logger.info("Running CRT file", { path: parsed.path, location: parsed.location ?? "device" });
@@ -1167,7 +1340,7 @@ async function executeRunCrt(rawArgs: unknown, ctx: ToolExecutionContext): Promi
     }
     return unknownErrorResult(error);
   }
-}
+});
 
 export const programOperationHandlers: OperationHandlerMap<ProgramOperationMap> = {
   load_prg: async (args, ctx) => executeLoadPrg(stripOperationDiscriminator(args), ctx),
@@ -1270,7 +1443,7 @@ export const programRunnersModule = defineToolModule({
       name: "run_prg",
       description: "Run a PRG located on the Ultimate filesystem without uploading source.",
       summary: "Loads and executes a PRG file residing on attached storage.",
-      inputSchema: prgFileArgsSchema.jsonSchema,
+      inputSchema: runPrgArgsSchema.jsonSchema,
       relatedResources: ["c64://guide/bootstrap"],
       tags: ["programs", "execution", "file"],
       workflowHints: [

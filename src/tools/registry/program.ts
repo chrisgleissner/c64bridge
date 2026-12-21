@@ -7,6 +7,7 @@ import { programRunnersModule } from "../programRunners.js";
 import { metaModule } from "../meta/index.js";
 import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
 import { MACHINE_ARG_SCHEMA } from "./config.js";
+import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
 import {
   buildDescriptorIndex,
@@ -82,7 +83,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(metaDescriptorIndex, "batch_run_with_assertions").inputSchema,
       { description: "Run multiple PRG/CRT programs with post-run assertions." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "batch_run_with_assertions", rawArgs, ctx),
+    handler: async (rawArgs, ctx) => withStartLock(ctx.client, ctx.signal, () => invokeModuleTool(metaModule, "batch_run_with_assertions", rawArgs, ctx)),
   },
   {
     op: "bundle_run",
@@ -100,7 +101,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(metaDescriptorIndex, "cross_platform_greeting").inputSchema,
       { description: "Greet on the configured backends with screenshots and verification." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx),
+    handler: async (rawArgs, ctx) => withStartLock(ctx.client, ctx.signal, () => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx)),
   },
   lintOperation,
 ];
