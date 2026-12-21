@@ -366,8 +366,8 @@ export async function keepMachineProfile(
   if (result.isError) {
     const outcome = await restoreAfterFailure(session, new ToolExecutionError("The program did not start"), ctx);
     const note = (outcome.details as { restored: boolean }).restored
-      ? "Machine profile: the start failed and the configuration was restored."
-      : `Machine profile: the start failed and restoring the configuration failed (${(outcome.details as { restoreError: string }).restoreError}). Restore it with c64_config restore from ${session.snapshotPath}.`;
+      ? "Machine profile: the start was not confirmed and the configuration was restored."
+      : `Machine profile: the start was not confirmed and restoring the configuration failed (${(outcome.details as { restoreError: string }).restoreError}). Restore it with c64_config restore from ${session.snapshotPath}.`;
     return { ...result, content: [...result.content, { type: "text", text: note }], metadata: { ...(result.metadata ?? {}), machine: { snapshotPath: session.snapshotPath, restored: (outcome.details as { restored: boolean }).restored } } };
   }
   return attachMachineInfo(result, { applied: session.applied, unsupported: session.unsupported, restored: false, restoreHandle: session.snapshotPath });

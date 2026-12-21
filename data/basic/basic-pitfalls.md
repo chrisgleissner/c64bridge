@@ -28,6 +28,7 @@ This line prints `HELLO:PRINT 2`; the second `PRINT` is never run.
 
 **Problem:** The screen editor takes one logical line of at most 80 characters (2 physical screen lines). Characters typed beyond the 80th start a new logical line, so the part before the 80th character is not stored, and only the overflow is entered as a line and gives an error such as `?SYNTAX ERROR`. <!-- A:BAS-032 -->
 The limit applies to typed input only. A program sent to `upload_run_basic` is tokenized on the host and stored directly, so the 80-character limit is not enforced there; the tool also does not expand keyword abbreviations (only `?`). <!-- A:BAS-063 -->
+A stored line can hold at most 250 bytes of text after tokenizing. The ROM looks for the end of a line with an 8-bit index, so a longer line (typically a generated `DATA` line) makes `LOAD` or the program hang. `upload_run_basic` rejects it and names the line; split it. <!-- A:BAS-063b -->
 
 **Solution:** Break long statements across multiple numbered lines.
 
