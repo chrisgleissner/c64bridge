@@ -468,6 +468,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       const parsed = createCheckpointArgsSchema.parse(args);
       const start = parseAddress(parsed.address, "address");
       const end = parsed.endAddress ? parseAddress(parsed.endAddress, "endAddress") : start;
+      if (end < start) throw new ToolValidationError(`endAddress ${formatAddress(end)} is below address ${formatAddress(start)}.`, { path: "$.endAddress" });
       const operations = parsed.operations ?? ({} as CheckpointOperationsRecord);
       const created = await ctx.client.viceCheckpointCreate({
         start,

@@ -158,6 +158,9 @@ interface SendOptions {
 /** How long a TCP connect to the monitor may take before it is abandoned. */
 export const VICE_CONNECT_TIMEOUT_MS = 5_000;
 
+/** How long the one-instruction step that replaces an unfinished step may take. */
+const STEP_CANCEL_MS = 1_000;
+
 /** Error codes of the binary monitor (data/vice/vice-binary-monitor-spec.md, "Generic Errors"). */
 const BM_ERROR_TEXT: Readonly<Record<number, string>> = {
   0x01: "object does not exist",
@@ -777,7 +780,9 @@ export class ViceClient {
    * that ends the execution. VICE acknowledges these commands before the execution happens, so the
    * acknowledgement alone says nothing about where the CPU is. Only a stopped event that follows a
    * resumed event received after the command was sent counts; the state before the command does not.
-   * Returns false when no such stop arrived in time (the caller decides what that means).
+   * Returns false when no such stop arrived in time. The unfinished step is then replaced by a step
+   * of one instruction, which leaves the CPU stopped: VICE would otherwise keep the step armed and
+   * enter the monitor whenever the routine returns, and it hangs when no client is connected by then.
    */
   private async executeAndWait(cmd: number, body: Buffer | undefined, waitForStopMs: number | undefined): Promise<boolean> {
     if (waitForStopMs === undefined) {
@@ -788,15 +793,25 @@ export class ViceClient {
     this.executionWatch = watch;
     try {
       await this.send(cmd, body);
-      if (watch.stopped) return true;
-      return await new Promise<boolean>((resolve) => {
-        const finish = (value: boolean) => { clearTimeout(timer); watch.wake = undefined; resolve(value); };
-        const timer = setTimeout(() => finish(false), waitForStopMs);
-        watch.wake = () => { if (watch.stopped) finish(true); else if (!this.isOpen) finish(false); };
-      });
+      if (await this.stopWithin(watch, waitForStopMs)) return true;
+      if (this.isOpen) {
+        watch.resumed = false;
+        await this.send(0x71, Buffer.from([0, 1, 0]));
+        await this.stopWithin(watch, STEP_CANCEL_MS);
+      }
+      return false;
     } finally {
       if (this.executionWatch === watch) this.executionWatch = null;
     }
+  }
+
+  private stopWithin(watch: { stopped: boolean; wake?: () => void }, timeoutMs: number): Promise<boolean> {
+    if (watch.stopped) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      const finish = (value: boolean) => { clearTimeout(timer); watch.wake = undefined; resolve(value); };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      watch.wake = () => { if (watch.stopped) finish(true); else if (!this.isOpen) finish(false); };
+    });
   }
 
   async stepInstructions(count = 1, options?: { readonly stepOver?: boolean; readonly waitForStopMs?: number }): Promise<boolean> {

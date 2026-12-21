@@ -172,6 +172,12 @@ export interface ViceMockServerOptions {
    */
   stepEventDelayMs?: number;
   /**
+   * Emulates a called routine that runs this long: step over (0x71) and step return (0x73) stay armed
+   * and stop the CPU only after this time, whatever is sent in between. As in VICE, a new step replaces
+   * the armed one.
+   */
+  routineMs?: number;
+  /**
    * Emulates the time VICE's autostart takes to power-cycle and LOAD: the old RAM (and the
    * caller's autoload marker) stays in place and the LOAD text appears only after this many
    * milliseconds. Default 0: the result is there when the command is acknowledged.
@@ -238,6 +244,10 @@ export class ViceMockServer {
   readonly resetTypes: number[] = [];
   private readonly wedgeOnUnsafeClose: boolean;
   private readonly stepEventDelayMs: number | undefined;
+  private readonly routineMs: number | undefined;
+  private armedStep: NodeJS.Timeout | null = null;
+  /** True while a step is armed that has not stopped the CPU yet. */
+  get stepArmed(): boolean { return this.armedStep !== null; }
   private wedged = false;
   private readonly bootMs: number;
   private bootRemainingMs = 0;
@@ -345,6 +355,7 @@ export class ViceMockServer {
   constructor(options?: ViceMockServerOptions) {
     this.wedgeOnUnsafeClose = options?.wedgeOnUnsafeClose === true;
     this.stepEventDelayMs = options?.stepEventDelayMs;
+    this.routineMs = options?.routineMs;
     this.autoloadDelayMs = Math.max(0, options?.autoloadDelayMs ?? 0);
     this.host = options?.host ?? "127.0.0.1";
     this.requestedPort = options?.port;
@@ -380,6 +391,8 @@ export class ViceMockServer {
     this.stopping = true;
     if (this.autoloadTimer) clearTimeout(this.autoloadTimer);
     this.autoloadTimer = null;
+    if (this.armedStep) clearTimeout(this.armedStep);
+    this.armedStep = null;
     for (const socket of this.sockets) {
       socket.destroy();
     }
@@ -717,14 +730,19 @@ export class ViceMockServer {
         if (cmd === 0x71 && body.length < 3) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
         const advance = cmd === 0x71 ? 3 * (body.readUInt16LE(1) || 1) : 0x10;
         const execute = () => {
+          this.armedStep = null;
           this.registerValues.set(REG_PC, (this.pc() + advance) & 0xffff);
           if (socket.destroyed) return;
           this.emitResumed(socket);
           this.emitStopped(socket);
         };
         // VICE acknowledges first, then sends Resumed, and Register Info and Stopped when the code has run.
-        if (this.stepEventDelayMs === undefined) this.afterResponse = execute;
-        else setTimeout(execute, this.stepEventDelayMs);
+        if (this.armedStep) clearTimeout(this.armedStep);
+        this.armedStep = null;
+        const callsRoutine = cmd === 0x73 || body[0] === 1;
+        const wait = callsRoutine && this.routineMs !== undefined ? this.routineMs : this.stepEventDelayMs;
+        if (wait === undefined) this.afterResponse = execute;
+        else this.armedStep = setTimeout(execute, wait);
         return buildResponse(cmd, reqId);
       }
       case 0x83: { // registers metadata
