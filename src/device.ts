@@ -14,7 +14,7 @@ import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegiste
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
-import { startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
+import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
@@ -23,9 +23,10 @@ let signalDelegate = false;
 /** How long a managed VICE may take to exit by itself after the monitor quit command before it is signalled. */
 const VICE_QUIT_EXIT_GRACE_MS = 5_000;
 
-/** Stops every VICE process started by this server, synchronously. */
+/** Stops every VICE process started by this server, synchronously, including one that is still starting. */
 export function stopManagedViceProcessesSync(): void {
   ViceBackend.stopAllSupervisorsSync();
+  killSpawnedViceChildrenSync();
 }
 
 /** Marks that the caller owns signal handling and process exit (see mcp-server shutdown). */
