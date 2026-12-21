@@ -55,8 +55,9 @@ test("a PRG load waits for the boot with few monitor reads and one connection", 
     assert.equal(result.success, true, JSON.stringify(result.details));
     const reads = count(server, commandsBefore, CMD_MEM_GET);
     assert.equal(server.connectionsOpened - connectionsBefore, 1, "one connection for the whole load");
-    // One read confirms the boot (plus at most one retry); the old polling used about one read per 50 ms of boot.
-    assert.ok(reads <= 3, `at most 3 memory reads during the boot, saw ${reads}`);
+    // One read looks for a cartridge signature before the reset. After it, one read confirms the boot (plus at most one
+    // retry); the old polling used about one read per 50 ms of boot.
+    assert.ok(reads <= 4, `at most 4 memory reads for the load, saw ${reads}`);
     assert.equal(count(server, commandsBefore, CMD_KEYBOARD_FEED), 1, "RUN is the only keyboard feed (no RETURN coaxing)");
     assert.equal(server.keyboardFeeds.at(-1).toString("ascii"), "RUN\r");
   }, { bootMs: 700 });

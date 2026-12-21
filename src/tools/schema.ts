@@ -206,10 +206,11 @@ export function numberSchema(options: NumberSchemaOptions = {}): Schema<number> 
  * A C64 address: a string in the forms of parseAddressArg, or a JSON integer, which is passed on as its decimal
  * string so that every address goes through one parser.
  */
-export function addressSchema(options: { readonly description?: string } = {}): Schema<string> {
+export function addressSchema(options: { readonly description?: string; readonly maxLength?: number } = {}): Schema<string> {
   return createSchema<string>({
     type: ["string", "integer"],
     ...(options.description ? { description: options.description } : {}),
+    ...(options.maxLength !== undefined ? { maxLength: options.maxLength } : {}),
   }, (value, path) => {
     if (value === undefined || value === null) {
       throw new ToolValidationError("Value is required", { path });
@@ -223,6 +224,9 @@ export function addressSchema(options: { readonly description?: string } = {}): 
     ensureType(typeof value === "string", "Expected a string or an integer", path, { receivedType: typeof value });
     if ((value as string).length === 0) {
       throw new ToolValidationError("String must have length ≥ 1", { path, details: { minLength: 1, received: 0 } });
+    }
+    if (options.maxLength !== undefined && (value as string).length > options.maxLength) {
+      throw new ToolValidationError(`String must have length ≤ ${options.maxLength}`, { path, details: { maxLength: options.maxLength, received: (value as string).length } });
     }
     return value as string;
   });

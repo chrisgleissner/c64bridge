@@ -1,0 +1,81 @@
+// Program starts on a real x64sc behind the MCP server: the starter project of every installed toolchain runs, and the
+// start-and-verify rule holds for programs run twice, after a pause and at a breakpoint. Skipped without VICE (see
+// test/helpers/knowledgeVice.mjs); the same rules are tested against mocks in startVerification.test.mjs.
+import test from "#test/runner";
+import assert from "#test/assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { realViceSession } from "./helpers/gd1Vice.mjs";
+import { gateVice, haveTool, withViceLock } from "./helpers/knowledgeVice.mjs";
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const TOOLCHAINS = { builtin: [], "64tass": ["64tass"], ca65: ["ca65", "ld65"], oscar64: ["oscar64"] };
+const directory = () => fs.mkdtempSync(path.join(os.tmpdir(), "start-vice-"));
+
+const byteAt = async (call, address) => parseInt((await call("c64_memory", { op: "read", address, length: 1 })).hexData.replace("$", ""), 16);
+const running = async (call) => (await call("c64_debug", { op: "get_monitor_state" })).cpu;
+
+test("real VICE: the starter project of every installed toolchain builds and runs", async (t) => {
+  const vice = gateVice(t, { display: true });
+  if (!vice) return;
+  await withViceLock(() => realViceSession({ port: 6641, display: ":153", vice }, async (call) => {
+    for (const [toolchain, tools] of Object.entries(TOOLCHAINS)) {
+      if (!tools.every(haveTool)) { t.diagnostic?.(`${toolchain} is not installed`); continue; }
+      const dir = path.join(directory(), "game");
+      await call("c64_project", { op: "init", dir, name: "game", toolchain });
+      const built = await call("c64_project", { op: "build", dir });
+      assert.equal(built.ok, true, JSON.stringify(built));
+      await call("c64_program", { op: "run_prg", path: built.prgPath });
+      const colours = new Set();
+      for (let i = 0; i < 10; i += 1) { await delay(50); colours.add(await byteAt(call, "$D020") & 15); }
+      // After a reset the border is light blue (14); it stays so after a BASIC error, and the starter changes it.
+      if (toolchain === "oscar64") assert.ok(colours.size > 1, "the border colour cycles");
+      else assert.deepEqual([...colours], [5], toolchain);
+    }
+  }));
+});
+
+test("real VICE: program starts report what happened", async (t) => {
+  const vice = gateVice(t, { display: true });
+  if (!vice) return;
+  await withViceLock(() => realViceSession({ port: 6642, display: ":154", vice }, async (call) => {
+    const basic = (program) => call("c64_program", { op: "upload_run_basic", program, verify: true });
+    const asm = (program, verify = true) => call("c64_program", { op: "upload_run_asm", program, verify });
+    // The same program twice gives the same screen and the same answer.
+    for (let run = 0; run < 2; run += 1) {
+      assert.equal((await basic('10 PRINT "HI"')).verified, true);
+      assert.equal((await asm("*=$c000\n ldx #0\nl: lda t,x\n beq e\n jsr $ffd2\n inx\n bne l\ne: rts\nt: .byte \"HI\",0")).verified, true);
+    }
+    await assert.rejects(asm("*=$c000\nstart: jmp start"), /could not be verified.*not a sign of a crash/);
+    await assert.rejects(asm("*=$a000\nstart: lda #1\n sta $0400\nh: jmp h"), /BASIC ROM is visible/);
+    await assert.rejects(basic("10 PRINT 1/0"), /DIVISION BY ZERO/);
+    // The longest accepted BASIC line is skipped by the ROM.
+    assert.equal((await basic(`10 REM${"A".repeat(249)}\n20 PRINT "OK"`)).verified, true);
+
+    // A pause or a breakpoint stop from before the start does not hold the new program.
+    const counter = "*=$c000\n sei\nloop: inc $c100\n jmp loop";
+    const counts = async () => { const first = await byteAt(call, "$C100"); await delay(20); return first !== await byteAt(call, "$C100") || first !== await byteAt(call, "$C100"); };
+    await asm(counter, false);
+    await call("c64_system", { op: "pause" });
+    await asm(counter, false);
+    await delay(300);
+    assert.equal(await running(call), "running");
+    assert.equal(await counts(), true);
+    const { id } = await call("c64_debug", { op: "create_checkpoint", address: "$C001" }).then((data) => data.checkpoint ?? data);
+    await call("c64_debug", { op: "wait_for_state", timeoutMs: 5000 });
+    assert.equal(await running(call), "stopped");
+    // The kept breakpoint stops the new program at its first instructions, and the result says so.
+    const held = await asm(counter);
+    assert.equal(held.stopped, true);
+    await call("c64_debug", { op: "delete_checkpoint", id });
+    await asm(counter, false);
+    await delay(300);
+    assert.equal(await running(call), "running");
+    assert.equal(await counts(), true);
+
+    // A program with a cartridge signature in RAM does not take over the next start.
+    await asm("*=$8000\n .word start,start\n .byte $c3,$c2,$cd,$38,$30\nstart: inc $d020\n jmp start", false);
+    assert.equal((await basic('10 PRINT "FREE"')).verified, true);
+  }));
+});
