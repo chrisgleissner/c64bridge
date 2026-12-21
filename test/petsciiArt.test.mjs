@@ -149,3 +149,41 @@ test("MEDIA-13: the program waits for a key and does not print the bottom-right 
   const small = createPetsciiArt({ text: "HI" });
   assert.ok(!/POKE2023/.test(small.program));
 });
+
+/**
+ * Replays the generated art program on the screen editor's cursor rules (40 columns, 25 rows, a line feed or a full
+ * last row scrolls) and returns the screen: for each row the art row that is on it, or -1.
+ */
+function finalScreen(program, columns, rows) {
+  const screen = Array.from({ length: 25 }, () => -1);
+  let row = 0;
+  let column = 0;
+  const lineFeed = () => { column = 0; row += 1; if (row === 25) { screen.shift(); screen.push(-1); row = 24; } };
+  if (/PRINT CHR\$\(147\)(?!;)/.test(program)) lineFeed();
+  const conditional = /IFY<(\d+)THENPRINT/.exec(program);
+  const codes = program.split("\n").filter((line) => / DATA /.test(line)).flatMap((line) => line.replace(/^\d+ DATA /, "").split(",").map(Number));
+  let y = 0;
+  for (const code of codes) {
+    if (code < 0) {
+      if (/PRINT:NEXTY/.test(program) || (conditional && y < Number(conditional[1]))) lineFeed();
+      y += 1;
+    } else if (code !== 18 && code !== 146) {
+      screen[row] = y;
+      column += 1;
+      if (column === 40) lineFeed();
+    }
+  }
+  assert.equal(y, rows, `${columns}x${rows}: every row was printed`);
+  return screen;
+}
+
+test("G-03: every row of a picture is on the screen when the program has drawn it, whatever its size", () => {
+  for (const [columns, rows] of [[39, 25], [1, 25], [40, 25], [40, 24], [38, 24], [39, 23], [40, 23], [2, 2]]) {
+    const width = columns * 8;
+    const height = rows * 8;
+    const art = createPetsciiArt({ bitmap: { width, height, pixels: new Uint8Array(width * height).fill(1) } });
+    const screen = finalScreen(art.program, columns, rows);
+    const first = rows >= 24 ? 0 : 1;
+    for (let y = 0; y < rows; y += 1) assert.equal(screen[first + y], y, `${columns}x${rows}: art row ${y}`);
+  }
+});

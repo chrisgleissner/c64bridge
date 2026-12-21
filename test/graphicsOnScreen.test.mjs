@@ -122,3 +122,20 @@ test("real VICE: a bitmap rendered at the READY prompt equals its source in ever
     assert.ok(screens.size > 1, "the cursor blinks in text mode");
   });
 });
+
+test("real VICE: PETSCII pictures and texts of 25 rows are complete on the screen", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6537, display: ":137" }, async (call) => {
+    await pause(3000);
+    // 39 columns, row n: n + 1 solid cells.
+    const width = 312;
+    const solid = (x, y) => (x < width && (x >> 3) <= (y >> 3) ? 1 : 0);
+    const pixels = Array.from({ length: width * 200 }, (_, i) => solid(i % width, Math.floor(i / width)));
+    await call("c64_graphics", { op: "render_petscii_art", bitmap: { width, height: 200, pixels }, backgroundColor: 0, foregroundColor: 1 });
+    assert.equal(await wrongPixels(call, solid), 0);
+    await call("c64_graphics", { op: "render_petscii_art", text: "HI" });
+    await call("c64_graphics", { op: "render_petscii_text", text: Array.from({ length: 25 }, (_, i) => `LINE ${i + 1}`).join("\n") });
+    const screen = (await call("c64_memory", { op: "read_screen" })).screen.split("\n");
+    assert.equal(screen[0].trimEnd(), "LINE 1");
+    assert.equal(screen[24].trimEnd(), "LINE 25");
+  });
+});

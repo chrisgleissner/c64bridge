@@ -4062,9 +4062,13 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
   // Note: CHR$(147) clears the screen.
   // The text is data: quotes and the characters the tokenizer expands become CHR$ pieces, and each
   // line break is a real PRINT line end. Long lines are split so a BASIC line stays short.
-  const lines = [`10 POKE 53280,${border}:POKE 53281,${bg}:PRINT CHR$(147)`];
+  // A text of 24 rows or more starts on the first screen row and ends without a line feed, so that 25 rows do not scroll.
+  const textLines = opts.text.split(/\r\n|\r|\n/);
+  const tall = textLines.reduce((rows, line) => rows + Math.floor(line.length / 40) + 1, 0) >= 24;
+  while (tall && textLines.length > 1 && textLines[textLines.length - 1] === "") textLines.pop();
+  const lines = [`10 POKE 53280,${border}:POKE 53281,${bg}:PRINT CHR$(147)${tall ? ";" : ""}`];
   let ln = 20;
-  for (const logical of opts.text.split(/\r\n|\r|\n/)) {
+  for (const [lineIndex, logical] of textLines.entries()) {
     if (logical.length === 0) {
       lines.push(`${ln} PRINT`);
       ln += 10;
@@ -4072,7 +4076,7 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
     }
     const chunks = chunkByExpressionLength(logical, (text) => printerTextExpression(text, "commodore"), PRINTER_EXPRESSION_MAX);
     chunks.forEach((chunk, index) => {
-      lines.push(`${ln} PRINT ${printerTextExpression(chunk, "commodore")}${index < chunks.length - 1 ? ";" : ""}`);
+      lines.push(`${ln} PRINT ${printerTextExpression(chunk, "commodore")}${index < chunks.length - 1 || (tall && lineIndex === textLines.length - 1) ? ";" : ""}`);
       ln += 10;
     });
   }
