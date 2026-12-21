@@ -6,6 +6,7 @@ import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { prgEntryAddress } from "../tools/translation/assembler.js";
 import { parseSymbolFile, type ProgramSegment } from "../tools/translation/symbolRegistry.js";
 import { ensureOutputDir, isSymlink, writeFileAtomic } from "./files.js";
+import { ioLoadProblem } from "../prgRange.js";
 import { emptyLedger, readLedger, writeLedger, type Ledger } from "./ledger.js";
 import { LEDGER_FILE, MANIFEST_FILE, MAX_MANIFEST_BYTES, INIT_SOURCE, parseManifest, resolveProjectFile, type ProjectManifest } from "./manifest.js";
 import { buildMemoryMap, hex, type Finding, type MemoryMap } from "./memoryMap.js";
@@ -119,6 +120,8 @@ function describeStart(prg: Uint8Array): { start: ProgramStart; findings: Findin
       message: `The PRG would load at ${hex(load)}-${hex(end)} and overwrite the zero page, the stack and the system vectors. Only reserve space below $0200 (no initialised bytes) and set the values at run time.`,
     });
   }
+  const ioProblem = ioLoadProblem(load, end);
+  if (ioProblem) findings.push({ severity: "warning", code: "io_load", address: hex(Math.max(load, 0xd000)), message: ioProblem });
   const atBasicStart = load === BASIC_START;
   if (atBasicStart && !beginsWithBasicLine(prg)) {
     findings.push({

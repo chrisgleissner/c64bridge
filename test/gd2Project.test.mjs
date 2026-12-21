@@ -451,6 +451,24 @@ test("the build reports how the PRG starts, and warns when RUN finds no BASIC li
   assert.match(other.start.startedBy, /^SYS 8192 on VICE; an Ultimate types RUN/);
 });
 
+test("a PRG that covers $D000-$DFFF gets a warning: a loader writes those bytes to the I/O registers", { skip: !HAVE_64TASS }, async () => {
+  const at = async (address, size) => {
+    const end = address + size - 1;
+    const segments = [{ name: "code", start: 0x0801, end: 0x0fff, kind: "code" }, { name: "gfx", start: address, end, kind: "sprites" }];
+    const source = `* = $0801\n .word n, 10\n .text $9e, "2061", 0\nn .word 0\nstart rts\n* = $${address.toString(16)}\n .fill ${size}, $55\n`;
+    return payload(await project({ op: "build", dir: makeProject({ toolchain: { kind: "64tass" }, segments, vicBank: address >> 14 }, { "src/main.asm": source }) }));
+  };
+  for (const address of [0xd000, 0xe000]) { // a PRG is one block, so data at $E000 also fills the I/O area
+    const built = await at(address, 64);
+    assert.equal(built.ok, true, JSON.stringify(built.memoryMap.findings));
+    const finding = built.memoryMap.findings.find((f) => f.code === "io_load");
+    assert.equal(finding?.severity, "warning");
+    assert.equal(finding.address, "$D000");
+    assert.match(finding.message, /VIC-II, SID and CIA registers/);
+  }
+  assert.equal((await at(0xc000, 64)).memoryMap.findings.some((f) => f.code === "io_load"), false);
+});
+
 test("a PRG with initialised bytes in the zero page is refused", async () => {
   const dir = makeProject({ segments: [{ name: "zp", start: 0x02, end: 0x7f, kind: "data" }, { name: "code", start: 0x0801, end: 0x0fff, kind: "code" }] },
     { "src/main.asm": " .segment zp\nptr: .byte 1,2\n .segment code\n .word n, 10\n .byte $9e, \"2061\", 0\nn: .word 0\nstart: rts\n" });
