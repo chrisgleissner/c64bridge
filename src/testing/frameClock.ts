@@ -3,10 +3,11 @@
  *
  * - `{ label }`: an exec checkpoint on the label's address. The program must execute that address
  *   once per frame (for example the first instruction of its frame interrupt).
- * - `{ rasterLine }`: an exec checkpoint over the whole address space with the VICE condition
- *   `RL == line`. The condition holds for every instruction that starts on that line, so after a
- *   frame stop the condition is switched to `RL != line` (the stop that follows leaves the line and
- *   is not a frame), then back. Two stops per frame, independent of PAL or NTSC line counts.
+ * - `{ rasterLine }`: an exec checkpoint over the whole address space with a VICE condition on the
+ *   raster line `RL`. A frame starts at the first instruction at or after the line: the clock waits
+ *   until the raster is above it (`RL < line`, a stop that is not a frame), then until `RL >= line`.
+ *   `RL == line` would miss frames, because on a bad line with 8 sprites the VIC-II takes nearly all
+ *   cycles and often no instruction starts there. Two stops per frame, independent of PAL or NTSC.
  */
 import { ScenarioValidationError, type FrameClockSpec } from "./scenario.js";
 
@@ -36,10 +37,13 @@ export function resolveFrameClock(spec: FrameClockSpec, symbols: ReadonlyMap<str
 
 export type RasterPhase = "on-line" | "off-line";
 
-/** VICE checkpoint condition of a raster phase: stop on the line, or stop once the line is left. */
+/**
+ * VICE checkpoint condition of a raster phase: "on-line" stops once the line is reached, "off-line" before it in the
+ * frame. No line is above line 0, so there the frame starts with line 0 itself and every other line is "off-line".
+ */
 export function rasterCondition(line: number, phase: RasterPhase): string {
-  const value = `$${line.toString(16).toUpperCase().padStart(4, "0")}`;
-  return phase === "on-line" ? `RL == ${value}` : `RL != ${value}`;
+  const value = `$${Math.max(line, 1).toString(16).toUpperCase().padStart(4, "0")}`;
+  return (phase === "on-line") === (line > 0) ? `RL >= ${value}` : `RL < ${value}`;
 }
 
 export function describeFrameClock(clock: ResolvedFrameClock): string {

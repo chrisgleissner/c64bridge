@@ -187,3 +187,9 @@ test("unit stops when all cases together exceed the cycle budget", async () => {
   assert.equal(data.passed, false);
   assert.equal(data.ran, 9);
 });
+
+test("c64_test unit counts a case that jams as run", async () => {
+  const result = await unit({ source: "*=$C000\njam: .byte $02\n", entry: "$C000", cases: [{}, {}] });
+  const data = result.structuredContent.data;
+  assert.deepEqual([data.total, data.ran, data.failedCount], [2, 2, 2], JSON.stringify(data));
+});

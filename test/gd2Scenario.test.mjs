@@ -213,8 +213,9 @@ test("frame clocks resolve a label or a raster line", () => {
   assert.deepEqual(resolveFrameClock({ label: "frame_tick" }, new Map([["frame_tick", 0x0883]])), { kind: "address", address: 0x0883, label: "frame_tick" });
   assert.throws(() => resolveFrameClock({ label: "nope" }, new Map()), (error) => error.path === "$.frameClock.label");
   assert.deepEqual(resolveFrameClock({ rasterLine: 251 }, new Map()), { kind: "raster", line: 251 });
-  assert.equal(rasterCondition(251, "on-line"), "RL == $00FB");
-  assert.equal(rasterCondition(251, "off-line"), "RL != $00FB");
+  assert.equal(rasterCondition(251, "on-line"), "RL >= $00FB");
+  assert.equal(rasterCondition(251, "off-line"), "RL < $00FB");
+  assert.deepEqual([rasterCondition(0, "on-line"), rasterCondition(0, "off-line")], ["RL < $0001", "RL >= $0001"], "no line is above line 0");
 });
 
 test("prgEntry reads the SYS target of a BASIC stub and the load address otherwise", () => {
@@ -325,12 +326,34 @@ test("VICE driver: a raster clock arms after the entry point and leaves the line
   await runScenario(parseTimeline([{ frame: 2, assert: [{ frameHash: "00000000" }] }], 10), driver, { maxFrames: 10 });
   const flow = monitor.log.filter((entry) => !entry.startsWith("memSet"));
   assert.deepEqual(flow, [
-    "create 1 80d-80d", 'keys "RUN\\r"', "exit", "delete 1", "create 2 0-ffff", "cond 2 RL == $00FB",
-    "exit", // frame 0
-    "cond 2 RL != $00FB", "exit", "cond 2 RL == $00FB", "exit", // frame 1
-    "cond 2 RL != $00FB", "exit", "cond 2 RL == $00FB", "exit", // frame 2
+    "create 1 80d-80d", 'keys "RUN\\r"', "exit", "delete 1", "create 2 0-ffff",
+    ...[0, 1, 2].flatMap(() => ["cond 2 RL < $00FB", "exit", "cond 2 RL >= $00FB", "exit"]), // frames 0, 1 and 2
     "delete 2", "exit",
   ]);
+});
+
+test("VICE driver: a run starts with released joystick ports, also from a snapshot; a running program keeps its input", async () => {
+  const run = async (source) => {
+    const monitor = fakeMonitor();
+    monitor.resources.set("JoyPort2Device", VICE_JOYPORT_IO_SIMULATION); // c64_input press left it, with its lines low
+    const driver = new ViceScenarioDriver(monitor, {
+      source, hardReset: true,
+      clock: { kind: "address", address: 0x080d, label: "frame_tick" },
+      bootToBasic: async () => { monitor.log.push("boot"); return { promptOk: true }; },
+      captureDirectory: async () => os.tmpdir(),
+    });
+    await runScenario(parseTimeline([{ frame: 1, assert: [{ frameHash: "00000000" }] }], 5), driver, { maxFrames: 5 });
+    return monitor;
+  };
+  const released = ["joy 2 ff", "set JoyPort2Device=1"];
+  const prg = await run({ kind: "prg", bytes: stubPrg });
+  assert.deepEqual(prg.log.slice(0, 4), [...released, "reset 1", "boot"]);
+  assert.equal(prg.resources.get("JoyPort2Device"), 1);
+  const snapshot = await run({ kind: "snapshot", path: "/tmp/game.vsf" });
+  assert.deepEqual(snapshot.log.slice(0, 3), ["undump /tmp/game.vsf", ...released]);
+  const running = await run({ kind: "running" });
+  assert.equal(running.resources.get("JoyPort2Device"), VICE_JOYPORT_IO_SIMULATION);
+  assert.ok(!running.log.some((entry) => entry.startsWith("joy")));
 });
 
 test("VICE driver: a snapshot replaces boot and load, and a silent clock times out cleanly", async () => {
@@ -596,6 +619,20 @@ test("recordScenario samples th_joy when the program has the hook, adds th_frame
     () => recordScenario(driver, { frames: 3, stimulus: parseTimeline([{ frame: 1, assert: [{ frameHash: "abcdabcd" }] }], 10) }),
     (error) => error instanceof ScenarioValidationError && error.path === "$.timeline[0]",
   );
+});
+
+test("recordScenario keeps the keys that the stimulus types", async () => {
+  const typed = [];
+  const driver = { ...samplingDriver([[0xff, 0xff], [0xff, 0xff], [0xff, 0xff], [0xef, 0xff]]), typeKeys: async (text) => { typed.push(text); } };
+  const stimulus = parseTimeline([{ frame: 0, input: { key: "Y" } }, { frame: 2, input: { key: "A" } }, { frame: 2, input: { key: "B" } }], 10);
+  const { timeline } = await recordScenario(driver, { frames: 5, stimulus });
+  assert.deepEqual(typed, ["Y", "A", "B"]);
+  assert.deepEqual(timeline.slice(0, -1), [
+    { frame: 0, input: { key: "Y" } },
+    { frame: 2, input: { key: "A", joy2: ["fire"] } },
+    { frame: 2, input: { key: "B" } },
+  ]);
+  parseTimeline(timeline, 5);
 });
 
 test("c64_test record writes a timeline file that replay accepts", async () => {
