@@ -34,8 +34,10 @@ test("a NUL or other control character cannot reach the tokenised line", () => {
 test("listing then tokenising reproduces every byte $01-$FF inside a string", () => {
   const body = [];
   for (let byte = 1; byte <= 255; byte += 1) if (byte !== 0x22) body.push(byte);
-  const text = detokenizeLine(Uint8Array.from([0x22, ...body, 0x22]));
-  assert.deepEqual(lineBytes(`10 PRINT${text}`), [0x99, 0x22, ...body, 0x22]);
+  for (const part of [body.slice(0, 127), body.slice(127)]) { // one BASIC line holds at most 250 bytes
+    const text = detokenizeLine(Uint8Array.from([0x22, ...part, 0x22]));
+    assert.deepEqual(lineBytes(`10 PRINT${text}`), [0x99, 0x22, ...part, 0x22]);
+  }
   for (const byte of body) {
     const single = detokenizeLine(Uint8Array.of(0x22, byte, 0x22));
     assert.deepEqual(lineBytes(`10 ${single}`), [0x22, byte, 0x22], `byte $${byte.toString(16)} listed as ${single}`);
