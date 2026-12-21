@@ -82,6 +82,8 @@ const platformOperationHandlers: OperationHandlerMap<PlatformOperations> = {
         clearViceSymbols(); // labels belong to one program on one backend
       }
     }
+    // A command of a batch may still work on the backend that was active when the batch started.
+    if (alreadyActive) ctx.client.followSelectedBackend?.();
     ctx.setPlatform(backend);
 
     const { availableTools, unavailableTools, unavailableOperations } = await describeTargetPlatform(backend);

@@ -9,6 +9,7 @@ import {
   type PlatformStatus,
 } from "../platform.js";
 import { withDiagnosticSpan } from "../diagnostics.js";
+import type { ForegroundCallId } from "../tasks/resources.js";
 import { ToolUnsupportedPlatformError, ToolValidationError } from "./errors.js";
 import { annotationsForEffects, type ToolAnnotationsHint, type ToolEffect } from "./access.js";
 
@@ -84,6 +85,8 @@ export interface ToolExecutionContext {
    * Set only by the task engine.
    */
   readonly taskLease?: string;
+  /** Set by the tool registry for every call; the commands of a batch carry the id of the batch. */
+  readonly foregroundCall?: ForegroundCallId;
   /** Facade captured with the lease for a pinned operation. */
   readonly taskFacade?: C64Facade;
 }
