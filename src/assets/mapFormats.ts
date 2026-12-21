@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { readHostFile } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { getChargenGlyphs } from "../chargen.js";
-import { MAX_ASSET_FILE_BYTES, MAX_ASSET_IMAGE_PIXELS, TRANSPARENT, getPixel, loadIndexedImage, type IndexedImage } from "./model.js";
+import { MAX_ASSET_FILE_BYTES, MAX_ASSET_IMAGE_PIXELS, TRANSPARENT, getPixel, loadIndexedImage, type IndexedImage, type LoadedImage } from "./model.js";
 
 const fail = (message: string, details?: Record<string, unknown>): never => {
   throw new ToolValidationError(message, { path: "$.inputPath", ...(details ? { details } : {}) });
@@ -136,7 +136,7 @@ function visibleTileLayers(text: string): TileLayer[] {
   return found;
 }
 
-type ImageCache = Map<string, IndexedImage>;
+type ImageCache = Map<string, LoadedImage>;
 
 async function loadTileset(tag: Element, tmxDir: string, cache: ImageCache): Promise<Tileset> {
   let a = attrs(tag.attr);
@@ -228,10 +228,10 @@ export async function readTmx(text: string, inputPath: string): Promise<{ image:
     tilesets.push(await loadTileset(tag, dir, cache));
   }
   if (tilesets.length === 0) fail("The map has no tileset.");
+  const warnings: string[] = [...cache].flatMap(([file, picture]) => picture.colors.warnings.map((warning) => `Tileset image ${path.basename(file)}: ${warning}`));
   tilesets.sort((x, y) => y.firstgid - x.firstgid);
   const pixels = new Int8Array(width * tileWidth * height * tileHeight).fill(TRANSPARENT);
   const image: IndexedImage = { width: width * tileWidth, height: height * tileHeight, pixels };
-  const warnings: string[] = [];
   // Tiles larger than the grid overlap their neighbours, so the drawing order of the map matters.
   const order = Array.from({ length: width * height }, (_, cell) => cell);
   const [horizontal, vertical] = (m.renderorder ?? "right-down").split("-");

@@ -332,9 +332,9 @@ test("dither keeps a flat palette-grey background flat, also as aspect-ratio pad
   }
 });
 
-test("diffusion error is clamped: a flat out-of-gamut red (255,0,0) does not accumulate error into other colours", async () => {
+test("diffusion error is clamped: a flat out-of-gamut red (250,0,0) does not accumulate error into other colours", async () => {
   const dir = tmp();
-  const image = new Jimp({ width: 160, height: 200, color: 0xff0000ff });
+  const image = new Jimp({ width: 160, height: 200, color: 0xfa0000ff });
   await image.write(path.join(dir, "red.png"));
   const out = path.join(dir, "red.art");
   await call({ op: "render_bitmap", imagePath: path.join(dir, "red.png"), format: "hires", display: false, outputPath: out, dither: "diffusion" });

@@ -2,6 +2,7 @@ import { rangeOverlapsIo } from "./ioRange.js";
 import { readHostFile } from "./hostPaths.js";
 import { ToolValidationError } from "./tools/errors.js";
 import { quantizeDithered, type DitherMode } from "./assets/dither.js";
+import { translateSourceColors } from "./assets/palettes.js";
 import type { ClashEntry } from "./assets/clash.js";
 import type { ResizeStrategy } from "jimp";
 
@@ -38,6 +39,9 @@ export interface PreparedVicBitmap {
   readonly colorRam: Uint8Array;
   /** Cells that needed more colours than the mode allows; x and y are in 320x200 display pixels. */
   readonly clashes?: readonly ClashEntry[];
+  /** Known palette whose colours were translated by index; absent when the source uses VIC_PALETTE or no known palette. */
+  readonly sourcePalette?: string;
+  readonly warnings?: readonly string[];
 }
 
 export interface VicBitmapMemoryLayout {
@@ -154,6 +158,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const { Jimp } = await import("jimp");
   const image = await Jimp.fromBuffer(buffer);
   assertImageDimensions(image.bitmap.width, image.bitmap.height);
+  const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
   const sourceWidth = image.bitmap.width;
   const sourceHeight = image.bitmap.height;
   const logicalWidth = options.mode === "multicolor" ? 160 : 320;
@@ -180,6 +185,8 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     ...prepared,
     sourceWidth,
     sourceHeight,
+    ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
+    warnings: colors.warnings,
   };
 }
 
