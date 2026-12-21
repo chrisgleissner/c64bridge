@@ -11,6 +11,7 @@ import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
 import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
+import { loadIntoViceRam } from "./vice/memoryBanks.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
@@ -1455,7 +1456,7 @@ export class ViceBackend implements C64Facade {
         const pc = await readProgramCounter(client);
         throw new Error(`A checkpoint stopped the CPU${pc === undefined ? "" : ` at $${pc.toString(16).toUpperCase().padStart(4, "0")}`} during the reset; the program was not loaded. Resume to continue.`);
       }
-      if (body.length > 0) await client.memSet(loadAddress, body);
+      if (body.length > 0) await loadIntoViceRam(client, loadAddress, body);
       await finish(client, loadAddress, loadAddress + body.length);
       await client.exitMonitor();
     });

@@ -259,7 +259,8 @@ function fakeMonitor({ silent = false, hitOnDelete = false, exitError, pc = 0x09
     async registersAvailable() { return [{ id: 3, name: "PC" }, { id: 4, name: "SP" }]; },
     async registersGet() { return [{ id: 3, value: pc }, { id: 4, value: 0xf0 }]; },
     async memGetBank(start, end) { return Buffer.alloc(end - start + 1); },
-    async memSet(start, payload) { log.push(`memSet ${start.toString(16)} ${payload.length}`); },
+    async memSet(start, payload, bank = 0) { log.push(`memSet ${start.toString(16)} ${payload.length}`); monitor.writeBanks.push(bank); },
+    writeBanks: [],
     async banksAvailable() { return [{ id: 1, name: "ram" }, { id: 3, name: "io" }]; },
     async checkpointCreate(options) { const id = nextId++; checkpoints.set(id, options); log.push(`create ${id} ${options.start.toString(16)}-${options.end.toString(16)}`); return { id }; },
     async checkpointDelete(id) {
@@ -306,6 +307,7 @@ test("VICE driver: label clock stops once per frame, attaches the joyport on fir
   const beforeCleanup = monitor.log.slice(0, monitor.log.indexOf("delete 1"));
   assert.equal(beforeCleanup.filter((entry) => entry === "exit").length, 4, "frames 0 to 3 each need one stop");
   assert.deepEqual(monitor.log.slice(0, 5), ["boot", "memSet 801 13", "memSet 2b 8", "create 1 80d-80d", 'keys "RUN\\r"']);
+  assert.equal(monitor.writeBanks[0], 1, "the program goes to the ram bank, so bytes under I/O do not reach the chips");
   const joy = monitor.log.indexOf(`set JoyPort2Device=${VICE_JOYPORT_IO_SIMULATION}`);
   assert.ok(joy > 0 && monitor.log[joy + 1] === "joy 2 ef");
   assert.deepEqual(monitor.log.slice(-4), ["delete 1", "joy 2 ff", "set JoyPort2Device=1", "exit"]);

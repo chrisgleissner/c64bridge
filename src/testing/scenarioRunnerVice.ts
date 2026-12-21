@@ -32,6 +32,7 @@ import type { FuzzDriver } from "./fuzz.js";
 import { visiblePicture, type BorderFrame } from "./borderProfile.js";
 import { unsupportedAudioFields } from "../audio/audioAssertion.js";
 import type { MachineObserver } from "./assertions.js";
+import { loadIntoViceRam, readViceBank } from "../vice/memoryBanks.js";
 import { rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
 import { FrameClockTimeoutError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
 
@@ -42,7 +43,7 @@ export interface ViceScenarioMonitor {
   decodeCheckpoint(frame: Buffer): ViceCheckpoint;
   memGet(start: number, end: number): Promise<Buffer>;
   memGetBank(start: number, end: number, bankId: number): Promise<Buffer>;
-  memSet(start: number, payload: Buffer): Promise<void>;
+  memSet(start: number, payload: Buffer, bankId?: number): Promise<void>;
   banksAvailable(): Promise<Array<{ readonly id: number; readonly name: string }>>;
   checkpointCreate(options: ViceCheckpointCreateOptions): Promise<ViceCheckpoint>;
   checkpointDelete(id: number): Promise<void>;
@@ -137,7 +138,6 @@ export class ViceScenarioDriver implements FuzzDriver {
   private wake: (() => void) | null = null;
   private readonly savedJoyport = new Map<1 | 2, number | undefined>();
   private savedWarp: number | undefined;
-  private banks: { ram: number; io: number } | undefined;
   private picture: BorderFrame | undefined;
 
   constructor(monitor: ViceScenarioMonitor, options: ViceScenarioOptions) {
@@ -194,7 +194,7 @@ export class ViceScenarioDriver implements FuzzDriver {
       const ready = await this.options.bootToBasic();
       if (ready.stopped) throw new Error("A checkpoint stopped the CPU during the reset; delete it and run the scenario again.");
       if (!ready.promptOk) throw new Error("VICE did not reach the BASIC prompt after the reset.");
-      await this.monitor.memSet(info.load, Buffer.from(prg.subarray(2)));
+      await loadIntoViceRam(this.monitor, info.load, Buffer.from(prg.subarray(2)));
       if (info.load === BASIC_START) {
         // TXTTAB, VARTAB, ARYTAB, STREND as a LOAD leaves them.
         const end = info.load + prg.length - 2;
@@ -419,27 +419,12 @@ export class ViceScenarioDriver implements FuzzDriver {
     return clock.kind === "address" ? `${clock.label} must execute once per frame` : undefined;
   }
 
-  private async resolveBanks(): Promise<{ ram: number; io: number } | undefined> {
-    if (this.banks) return this.banks;
-    try {
-      const list = await this.monitor.banksAvailable();
-      const ram = list.find((bank) => bank.name === "ram")?.id;
-      const io = list.find((bank) => bank.name === "io")?.id;
-      if (ram !== undefined && io !== undefined) this.banks = { ram, io };
-    } catch {
-      // Without bank names the CPU view is used.
-    }
-    return this.banks;
-  }
-
   private async readMemory(address: number, length: number): Promise<Uint8Array> {
     return Uint8Array.from(await this.monitor.memGet(address, address + length - 1));
   }
 
   private async readBank(bank: "ram" | "io", address: number, length: number): Promise<Uint8Array> {
-    const banks = await this.resolveBanks();
-    if (!banks) return this.readMemory(address, length);
-    return Uint8Array.from(await this.monitor.memGetBank(address, address + length - 1, banks[bank]));
+    return Uint8Array.from(await readViceBank(this.monitor, bank, address, address + length - 1));
   }
 
   private async readScreenText(): Promise<string> {

@@ -596,14 +596,15 @@ export class ViceClient {
     return frame.subarray(14, 14 + len);
   }
 
-  async memSet(start: number, payload: Buffer): Promise<void> {
+  /** Writes through the CPU's view (bank 0), or into the given bank id (from banksAvailable). */
+  async memSet(start: number, payload: Buffer, bankId = 0): Promise<void> {
     const end = start + payload.length - 1;
     const header = Buffer.alloc(1 + 2 + 2 + 1 + 2);
     header[0] = 1; // sidefx=1 (write)
     header.writeUInt16LE(start & 0xffff, 1);
     header.writeUInt16LE(end & 0xffff, 3);
     header[5] = 0; // comp space
-    header.writeUInt16LE(0, 6); // bank
+    header.writeUInt16LE(bankId & 0xffff, 6);
     await this.send(0x02, Buffer.concat([header, payload]));
   }
 
