@@ -1,5 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { addressSchema } from "../src/tools/schema.js";
 import { debugModuleGroup } from "../src/tools/debug.js";
 import { metaModule } from "../src/tools/meta/index.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
@@ -220,4 +221,11 @@ test("bundle_run accepts program labels and JSON integers as range addresses", a
   } finally {
     clearViceSymbols();
   }
+});
+
+test("addressSchema enforces maxLength on labels and accepts integers beside it", () => {
+  const schema = addressSchema({ maxLength: 4 });
+  assert.equal(schema.parse("loop", "$.entry"), "loop");
+  assert.equal(schema.parse(49152, "$.entry"), "49152");
+  assert.throws(() => schema.parse("loop2", "$.entry"), /length ≤ 4/);
 });
