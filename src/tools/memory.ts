@@ -9,7 +9,7 @@ import {
   type ToolExecutionContext,
   type ToolRunResult,
 } from "./types.js";
-import { booleanSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
+import { addressSchema, booleanSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
 import { jsonResult, textResult } from "./responses.js";
 import {
   ToolError,
@@ -154,10 +154,7 @@ const readScreenArgsSchema = objectSchema<Record<string, never>>({
 const readMemoryArgsSchema = objectSchema({
   description: "Parameters for reading a block of memory from the C64.",
   properties: {
-    address: stringSchema({
-      description: `Start address: ${ADDRESS_FORMS}.`,
-      minLength: 1,
-    }),
+    address: addressSchema({ description: `Start address: ${ADDRESS_FORMS}.` }),
     length: numberSchema({
       description: "Bytes to read (default 256).",
       integer: true,
@@ -181,10 +178,7 @@ const readMemoryArgsSchema = objectSchema({
 const writeMemoryArgsSchema = objectSchema({
   description: "Parameters for writing hexadecimal bytes into C64 memory.",
   properties: {
-    address: stringSchema({
-      description: `Destination address: ${ADDRESS_FORMS}.`,
-      minLength: 1,
-    }),
+    address: addressSchema({ description: `Destination address: ${ADDRESS_FORMS}.` }),
     bytes: stringSchema({
       description: "Hex bytes to write, like $AABBCC or AA BB CC.",
       minLength: 2,
@@ -620,10 +614,7 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
 const disassembleArgsSchema = objectSchema({
   description: "Parameters for disassembling a block of C64 memory into 6502/6510 instructions (all backends; loaded labels annotate the listing).",
   properties: {
-    address: stringSchema({
-      description: `Start address: ${ADDRESS_FORMS}.`,
-      minLength: 1,
-    }),
+    address: addressSchema({ description: `Start address: ${ADDRESS_FORMS}.` }),
     length: numberSchema({
       description: "Number of bytes to read and disassemble (default 64, cut at $FFFF when not given).",
       integer: true,
@@ -795,8 +786,8 @@ function refuseIoRange(ctx: ToolExecutionContext, includeIo: boolean | undefined
 const copyMemoryArgsSchema = objectSchema({
   description: "Copy a region of RAM from one address to another.",
   properties: {
-    source: stringSchema({ description: "Source start address, in the same forms as address.", minLength: 1 }),
-    dest: stringSchema({ description: "Destination start address, in the same forms as source.", minLength: 1 }),
+    source: addressSchema({ description: "Source start address, in the same forms as address." }),
+    dest: addressSchema({ description: "Destination start address, in the same forms as source." }),
     length: numberSchema({ description: "Number of bytes to copy (1–16384).", integer: true, minimum: 1, maximum: 16384 }),
     includeIo: includeIoSchema,
   },
@@ -831,7 +822,7 @@ async function executeCopyMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
 const fillMemoryArgsSchema = objectSchema({
   description: "Fill a memory region with a repeating byte pattern.",
   properties: {
-    address: stringSchema({ description: `Start address: ${ADDRESS_FORMS}.`, minLength: 1 }),
+    address: addressSchema({ description: `Start address: ${ADDRESS_FORMS}.` }),
     length: numberSchema({ description: "Number of bytes to fill (1–16384).", integer: true, minimum: 1, maximum: 16384 }),
     pattern: stringSchema({
       description: "Hex bytes to repeat, e.g. 'FF' or 'AA 55'. Space-separated or run together.",
@@ -869,8 +860,8 @@ async function executeFillMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
 const searchMemoryArgsSchema = objectSchema({
   description: "Search for a byte pattern within a memory range.",
   properties: {
-    startAddress: stringSchema({ description: "Start of the search range, in the same forms as address.", minLength: 1 }),
-    endAddress: stringSchema({ description: "End of the search range (inclusive), in the same forms as startAddress.", minLength: 1 }),
+    startAddress: addressSchema({ description: "Start of the search range, in the same forms as address." }),
+    endAddress: addressSchema({ description: "End of the search range (inclusive), in the same forms as startAddress." }),
     pattern: stringSchema({
       description: "Hex bytes to find, e.g. 'A9 00' for LDA #$00.",
       minLength: 2,
@@ -929,8 +920,8 @@ async function executeSearchMemory(rawArgs: unknown, ctx: ToolExecutionContext):
 const compareMemoryArgsSchema = objectSchema({
   description: "Compare two memory regions and report differing bytes.",
   properties: {
-    address1: stringSchema({ description: "First region start address, in the same forms as address.", minLength: 1 }),
-    address2: stringSchema({ description: "Second region start address, in the same forms as address1.", minLength: 1 }),
+    address1: addressSchema({ description: "First region start address, in the same forms as address." }),
+    address2: addressSchema({ description: "Second region start address, in the same forms as address1." }),
     length: numberSchema({ description: "Number of bytes to compare (1–16384).", integer: true, minimum: 1, maximum: 16384 }),
     maxDiffs: optionalSchema(numberSchema({ description: "Max differences (default 10).", integer: true, minimum: 1, maximum: 200, default: 10 })),
     includeIo: includeIoSchema,
@@ -989,8 +980,8 @@ async function executeCompareMemory(rawArgs: unknown, ctx: ToolExecutionContext)
 const saveMemoryArgsSchema = objectSchema({
   description: "Dump a memory region to a local file, optionally with a PRG load-address header.",
   properties: {
-    startAddress: stringSchema({ description: "Start address of the region to save, in the same forms as address.", minLength: 1 }),
-    endAddress: stringSchema({ description: "End address (inclusive), in the same forms as startAddress.", minLength: 1 }),
+    startAddress: addressSchema({ description: "Start address of the region to save, in the same forms as address." }),
+    endAddress: addressSchema({ description: "End address (inclusive), in the same forms as startAddress." }),
     filePath: stringSchema({ description: "Output file path.", minLength: 1 }),
     asPrg: optionalSchema(booleanSchema({ description: "Prepend a 2-byte load address (PRG). Default true.", default: true })),
     includeIo: includeIoSchema,
