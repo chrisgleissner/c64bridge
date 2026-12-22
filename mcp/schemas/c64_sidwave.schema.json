@@ -96,6 +96,10 @@
     "sids": {
       "type": "integer"
     },
+    "grid": {
+      "type": "number",
+      "description": "Beats; imports find it."
+    },
     "system": {
       "type": "string",
       "enum": [
@@ -177,10 +181,6 @@
       "items": {
         "type": "string"
       }
-    },
-    "grid": {
-      "type": "number",
-      "description": "Beats."
     },
     "seed": {
       "type": "integer"

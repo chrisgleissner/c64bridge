@@ -1,12 +1,12 @@
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
 import { Buffer } from "node:buffer";
-import fs from "node:fs";
 import path from "node:path";
 import { createPetsciiArt, PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE, type Bitmap } from "../petsciiArt.js";
 import { importImageAsVicBitmap, type VicBitmapMode } from "../vicBitmap.js";
 import type { DitherMode } from "../assets/dither.js";
 import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
-import { writeOutputFiles } from "../assets/output.js";
+import { checkOutputTargets, writeOutputFiles } from "../assets/output.js";
+import { resolveHostPath } from "../hostPaths.js";
 import {
   defineToolModule,
   OPERATION_DISCRIMINATOR,
@@ -632,13 +632,13 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     });
 
     // Validate the format and encode before any display, but write the file only after the display succeeded.
-    let pendingFile: { fileFormat: BitmapFileFormat; data: Uint8Array } | undefined;
+    let pendingFile: { fileFormat: BitmapFileFormat; data: Uint8Array; dir: string; name: string } | undefined;
+    const outputOptions = { overwrite: parsed.overwrite, inputs: [parsed.imagePath] };
     if (parsed.outputPath !== undefined) {
       const fileFormat: BitmapFileFormat = parsed.fileFormat === "koala" || parsed.fileFormat === "artstudio" ? parsed.fileFormat : parsed.format === "multicolor" ? "koala" : "artstudio";
-      pendingFile = { fileFormat, data: encodeBitmapFile(prepared, fileFormat) };
-      if (!parsed.overwrite && fs.existsSync(path.resolve(parsed.outputPath))) {
-        throw new ToolValidationError(`Output file(s) already exist: ${path.resolve(parsed.outputPath)}. Pass overwrite: true to replace them.`, { path: "$.overwrite" });
-      }
+      const target = resolveHostPath(parsed.outputPath, { purpose: "write" });
+      pendingFile = { fileFormat, data: encodeBitmapFile(prepared, fileFormat), dir: path.dirname(target), name: path.basename(target) };
+      checkOutputTargets(pendingFile.dir, [pendingFile.name], outputOptions);
     } else if (!parsed.display) {
       throw new ToolValidationError("display false needs outputPath; there would be nothing to do.", { path: "$.outputPath" });
     }
@@ -659,11 +659,8 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
     }
     const warnings = [...(prepared.warnings ?? []), ...(Array.isArray(details.warnings) ? details.warnings as string[] : [])];
     let file: { path: string; bytes: number; fileFormat: string } | undefined;
-    if (pendingFile && parsed.outputPath !== undefined) {
-      const target = path.resolve(parsed.outputPath);
-      const [written] = writeOutputFiles(path.dirname(target), [
-        { name: path.basename(target), data: pendingFile.data },
-      ], { overwrite: parsed.overwrite });
+    if (pendingFile) {
+      const [written] = writeOutputFiles(pendingFile.dir, [{ name: pendingFile.name, data: pendingFile.data }], outputOptions);
       file = { ...written!, fileFormat: pendingFile.fileFormat };
     }
     const data = {

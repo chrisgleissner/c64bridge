@@ -1,5 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { once } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -370,7 +371,7 @@ viceIntegrationSuite("device: ViceBackend basic operations", { timeout: VICE_SUI
     await assert.rejects(() => facade.loadPrgFile("/tmp/test.prg"));
   });
 
-  await t.test("runCrtFile throws unsupported", async () => {
+  await t.test("runCrtFile reports a missing file", async () => {
     await assert.rejects(() => facade.runCrtFile("/tmp/test.crt"));
   });
 
@@ -1931,7 +1932,7 @@ const monitor = net.createServer((client) => {
     await mock.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  return { port, key, handle, marker };
+  return { port, key, handle, marker, mock };
 }
 
 test("device: VICE poweroff lets the emulator exit by itself after quit before terminating it (#298)", { skip: process.platform === "win32" }, async (t) => {
@@ -1955,6 +1956,23 @@ test("device: server shutdown quits a managed VICE and lets it write back before
     await quitManagedViceProcesses(2_000);
     assert.equal(fs.readFileSync(marker, "utf8"), "flushed");
     assert.equal(ViceBackend.supervisors.has(key), false);
+  });
+});
+
+test("device: server shutdown does not wait for a managed VICE that hangs", { skip: process.platform === "win32" }, async (t) => {
+  const { quitManagedViceProcesses, stopManagedViceProcessesSync } = await import("../src/device.js");
+  const { port, key, handle, marker, mock } = await startQuitFlushingVice(t);
+  await withEnv({ VICE_TEST_TARGET: undefined, VICE_HOST: undefined, VICE_PORT: undefined }, async () => {
+    new ViceBackend({ host: "127.0.0.1", port });
+    ViceBackend.supervisors.set(key, handle);
+    mock.hang = true; // it accepts connections and never answers
+    const started = Date.now();
+    await quitManagedViceProcesses(2_000, 200);
+    assert.ok(Date.now() - started < 1_500, `it took ${Date.now() - started} ms`);
+    assert.equal(handle.process.exitCode, null);
+    stopManagedViceProcessesSync();
+    await once(handle.process, "exit");
+    assert.equal(fs.existsSync(marker), false, "killed, because a hung VICE would ignore SIGTERM");
   });
 });
 

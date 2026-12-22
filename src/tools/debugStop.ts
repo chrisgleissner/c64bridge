@@ -3,6 +3,7 @@ import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 import { analyzeFlow, place } from "../debugger/flow.js";
 import { describeCheckpointHit, describeMachine, readMachine, registersLine, cpuRegisters, type StopReport } from "../debugger/inspect.js";
 import { cachedRegisterMetadata } from "../device.js";
+import { JAM_OPCODES } from "../testing/crashDiagnosis.js";
 import type { ViceMemspace, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { getViceSymbols } from "./translation/symbolRegistry.js";
 
@@ -54,7 +55,8 @@ export async function cpuStateOf(ctx: ToolExecutionContext): Promise<CpuState> {
   return { cpu: "running" };
 }
 
-export type CpuReport = CpuState & Partial<StopReport> & { readonly reason?: string };
+/** `atJam`: the next instruction is a JAM opcode, which halts the CPU; no step and no continue goes past it. */
+export type CpuReport = CpuState & Partial<StopReport> & { readonly reason?: string; readonly atJam?: true };
 
 /** How many executed instructions the reader sees at a stop when nothing else is asked for. */
 const LAST_AT_STOP = 6;
@@ -75,7 +77,8 @@ export async function reportCpu(ctx: ToolExecutionContext, options: { readonly l
     const executed = view.history?.length ? analyzeFlow(view.history.slice(-1), view.memory).steps[0] : undefined;
     const reason = state.jammed ? "the CPU executed a JAM opcode and halts until a reset"
       : view.checkpoints.map((checkpoint) => describeCheckpointHit(checkpoint, labels.get(checkpoint.id), executed, symbols)).join("; ");
-    return { ...state, ...(reason ? { reason } : {}), ...describeMachine(view, symbols, { last }) };
+    const atJam = JAM_OPCODES.has(view.memory[view.registers.pc]!) ? { atJam: true as const } : {};
+    return { ...state, ...(reason ? { reason } : {}), ...atJam, ...describeMachine(view, symbols, { last }) };
   } catch (error) {
     ctx.logger.warn("Unable to read the CPU report", { error: error instanceof Error ? error.message : String(error) });
   }

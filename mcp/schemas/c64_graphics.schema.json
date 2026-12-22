@@ -279,6 +279,10 @@
     "scroll": {
       "type": "boolean"
     },
+    "region": {
+      "type": "array",
+      "description": "[x, y, width, height]"
+    },
     "detail": {
       "type": "boolean"
     }

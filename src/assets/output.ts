@@ -14,6 +14,13 @@ export interface OutputFile {
   readonly data: Uint8Array | string;
 }
 
+export interface OutputOptions {
+  /** Replace existing files. */
+  readonly overwrite?: boolean;
+  /** Host paths that the operation reads. They are never written, with or without `overwrite`. */
+  readonly inputs?: readonly string[];
+}
+
 export interface WrittenFile {
   readonly path: string;
   readonly bytes: number;
@@ -27,14 +34,26 @@ export function validateAssetName(name: string): string {
   return name;
 }
 
+/** True when both paths name one file: the same resolved path, or another spelling on a file system that ignores case. */
+function sameFile(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.toLowerCase() !== b.toLowerCase()) return false;
+  const [first, second] = [a, b].map((file) => fs.statSync(file, { throwIfNoEntry: false }));
+  return first !== undefined && second !== undefined && first.dev === second.dev && first.ino === second.ino;
+}
+
 /**
  * Resolves `outputDir` and the target paths against the allowed host roots and refuses existing targets unless
- * `overwrite` is true. Nothing is created. Long operations call it before they start, so that a refusal does not
+ * `overwrite` is true. A target that is an input file is always refused. Nothing is created. Long operations call it before they start, so that a refusal does not
  * come after minutes of work.
  */
-export function checkOutputTargets(outputDir: string, names: readonly string[], options: { overwrite?: boolean } = {}): { dir: string; targets: string[] } {
+export function checkOutputTargets(outputDir: string, names: readonly string[], options: OutputOptions = {}): { dir: string; targets: string[] } {
   const dir = resolveHostPath(outputDir, { purpose: "write" });
   const targets = names.map((name) => resolveHostChildPath(dir, name));
+  const input = (options.inputs ?? []).map((file) => resolveHostPath(file, { purpose: "read" })).find((file) => targets.some((target) => sameFile(file, target)));
+  if (input !== undefined) {
+    throw new ToolValidationError(`The output would replace the input file ${input}. Choose another output name or directory.`, { path: "$.name", details: { input } });
+  }
   if (!options.overwrite) {
     const existing = targets.filter((target) => fs.existsSync(target));
     if (existing.length > 0) {
@@ -49,7 +68,7 @@ export function checkOutputTargets(outputDir: string, names: readonly string[], 
  * An existing target is refused unless `overwrite` is true; every target is checked before any file is written,
  * and each file is written under a temporary name and renamed, so a failure leaves no partial set.
  */
-export function writeOutputFiles(outputDir: string, files: readonly OutputFile[], options: { overwrite?: boolean } = {}): WrittenFile[] {
+export function writeOutputFiles(outputDir: string, files: readonly OutputFile[], options: OutputOptions = {}): WrittenFile[] {
   const { dir, targets } = checkOutputTargets(outputDir, files.map((file) => file.name), options);
   fs.mkdirSync(dir, { recursive: true });
   const temporary: string[] = [];

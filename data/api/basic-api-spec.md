@@ -141,7 +141,7 @@ The address, token and name of each row are checked against the ROM (`BAS-061`).
 | `$B82D` | 47149 | 146 ($92) | **WAIT** | Wait on (addr XOR pat) AND mask | — | Addr, mask[,pattern] | — | Poll loop until nonzero |
 | `$BC39` | 48185 | 180 ($B4) | **SGN** | Sign of number | — | FAC1 | FAC1 | |
 | `$BC58` | 48216 | 182 ($B6) | **ABS** | Absolute value | — | FAC1 | FAC1 | |
-| `$BCCC` | 48332 | 181 ($B5) | **INT** | Truncate to integer | — | FAC1 | FAC1 | |
+| `$BCCC` | 48332 | 181 ($B5) | **INT** | Largest integer not above the value (`INT(-1.5)` is -2) | — | FAC1 | FAC1 | |
 | `$BDDD` | 48605 | — | **FOUT** | Float → ASCII string | — | FAC1 | A,Y→string | Used by PRINT/STR$ |
 | `$BF71` | 49009 | 186 ($BA) | **SQR** | Square root | — | FAC1 | FAC1 | |
 | `$BF7B` | 49019 | 174 ($AE) | **^** | Exponentiation | — | FAC2^FAC1 | FAC1 | |

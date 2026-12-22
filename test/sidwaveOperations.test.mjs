@@ -3,6 +3,7 @@ import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseSidwave } from "sidwave";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { sidwaveOperationEffects, sidwaveOperations } from "../src/tools/sidwaveOperations.js";
 import { createLogger } from "./meta/helpers.mjs";
@@ -196,6 +197,28 @@ test("compile writes PRG and SID files and reports the active backend", async ()
   await rejected({ op: "compile", inputPath: own, outputPath: own, overwrite: true }, /input file/);
   await rejected({ op: "convert", inputPath: own, to: "sidwave", outputPath: own, overwrite: true }, /input file/);
   assert.equal(fs.readFileSync(own, "utf8"), SCORE);
+});
+
+test("compile says whether the song repeats, and returns the arrangement and the lint entries", async () => {
+  const jingle = SCORE.replace("- { bars: 1, layers: { v1: main } }", "- { bars: 2, layers: { v1: main } }\nend: { hold_beats: 2, release: true }");
+  assert.notEqual(jingle, SCORE);
+  assert.equal((await ok({ op: "compile", sidwave: SCORE })).loop, true);
+  assert.equal((await ok({ op: "compile", sidwave: SCORE, loop: false })).loop, false);
+  const once = await ok({ op: "compile", sidwave: jingle });
+  assert.equal(once.loop, false);
+  assert.match(once.arrangement[0], /bars 1-2/);
+  assert.ok(Array.isArray(once.lint) && once.lintFindings === undefined);
+  const { lint, warnings } = await ok({ op: "compile", inputPath: path.join(EXAMPLES, "acid_line.yaml") });
+  assert.deepEqual([lint[0].code, lint[0].first], ["HR-GAP", "bar 20"]);
+  assert.match(warnings[0], /^HR-GAP: /);
+  // A song of several that plays once.
+  const songs = fs.readFileSync(path.join(EXAMPLES, "game_songs.yaml"), "utf8");
+  const loops = parseSidwave(songs).songs.map((song) => song.loop);
+  assert.ok(loops.includes(false) && loops.includes(true));
+  for (const [song, loop] of loops.entries()) assert.equal((await ok({ op: "compile", sidwave: songs, song })).loop, loop, `song ${song}`);
+  for (const [sidwave, text] of [[SCORE, /2 s per loop/], [jingle, /s and plays once \(/]]) {
+    assert.match((await sound({ op: "compile_play", sidwave, dryRun: true })).text, text);
+  }
 });
 
 test("compile forDevice warns when the machine's clock or SID model differs", async () => {

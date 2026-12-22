@@ -10,6 +10,7 @@ import { Jimp } from "jimp";
 import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { realViceSession } from "./helpers/gd1Vice.mjs";
 import { gateVice, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { servedBlock } from "./helpers/servedCode.mjs";
 
 const freePort = () => new Promise((resolve, reject) => {
   const socket = net.createServer().once("error", reject);
@@ -126,7 +127,7 @@ for (const [standard, viceArgs] of [["PAL", "-pal"], ["NTSC", "-ntsc"]]) {
   });
 }
 
-test("[A:TOOL-594b A:TOOL-760b A:TOOL-760c] x64sc: screen tools, PRG files over I/O and the raster clock see the machine as it is", async (t) => {
+test("[A:TOOL-594c A:TOOL-760b A:TOOL-760c] x64sc: screen tools, PRG files over I/O and the raster clock see the machine as it is", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;
   const directory = workDirectory(t);
@@ -219,5 +220,38 @@ done:`, "main: inc $c300\n jmp main"));
       const [first, second, last] = run.steps.map((step) => step.asserts[0].observed);
       assert.deepEqual([second - first, last - first], [1, 40], `raster line ${rasterLine}`);
     }
+  }));
+});
+
+test("[A:TCH-110] [A:TOOL-031] run_crt starts the served cartridge; the next program start and a reset find BASIC without it, and the REU stays", async (t) => {
+  const vice = gateVice(t, { display: true });
+  if (!vice) return;
+  const directory = workDirectory(t);
+  // The 8 KB image of the served source in a CRT file with one CHIP packet, as cartconv -t normal writes it.
+  const rom = Buffer.from(assemblyToPrgDetailed(servedBlock("c64://gamedev/toolchain", "Cartridge image (CRT)", "asm")).prg).subarray(2);
+  const header = Buffer.alloc(0x40), chip = Buffer.alloc(0x10);
+  header.write("C64 CARTRIDGE   ", 0, "latin1");
+  header.writeUInt32BE(0x40, 0x10);
+  header.writeUInt16BE(0x0100, 0x14);
+  header[0x19] = 1; // EXROM low, GAME high: 8 KB at $8000
+  chip.write("CHIP", 0, "latin1");
+  chip.writeUInt32BE(0x10 + rom.length, 4);
+  chip.writeUInt16BE(0x8000, 12);
+  chip.writeUInt16BE(rom.length, 14);
+  const file = path.join(directory, "game.crt");
+  fs.writeFileSync(file, Buffer.concat([header, chip, rom]));
+  const port = await freePort();
+  await withViceLock(() => realViceSession({ port, display: ":87", vice, viceArgs: "-reu" }, async (call) => {
+    const shows = async (text) => assert.equal((await call("c64_memory", { op: "wait_for_text", pattern: text, timeoutMs: 60_000 })).matched, true, text);
+    for (let round = 0; round < 2; round++) {
+      await call("c64_program", { op: "run_crt", path: file });
+      await shows("CARTRIDGE RUNS");
+      await call("c64_program", { op: "upload_run_basic", program: '10 PRINT "BASIC";PEEK(55)+256*PEEK(56);"REU";PEEK(57088)AND16' });
+      await shows("BASIC 40960 REU 16"); // a cartridge at $8000 would leave 32768
+    }
+    await call("c64_program", { op: "run_crt", path: file });
+    await shows("CARTRIDGE RUNS");
+    await call("c64_system", { op: "reset" });
+    await shows("38911 BASIC BYTES FREE");
   }));
 });

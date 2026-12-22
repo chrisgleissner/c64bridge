@@ -213,7 +213,7 @@ knowledgeTest(["TOOL-007", "TOOL-093", "TOOL-031", "TOOL-097", "TOOL-094", "TOOL
   assert.ok(!platformsOf("c64_stream", "start").includes("u2"));
   assert.ok(platformsOf("c64_system", "menu").includes("u2")); // menu_screen is supported on U2
   assert.deepEqual(sorted(platformsOf("c64_printer", "print_text")), ["c64u", "u2"]);
-  assert.deepEqual(sorted(platformsOf("c64_program", "run_crt")), ["c64u", "u2"]);
+  assert.deepEqual(sorted(platformsOf("c64_program", "run_crt")), ["c64u", "u2", "vice"]);
   assert.ok(platformsOf("c64_program", "run_prg").includes("vice"));
   for (const op of ["fuzz", "matrix", "record"]) assert.deepEqual(platformsOf("c64_test", op), ["vice"], op);
   assert.ok(["c64u", "u2", "vice"].every((p) => platformsOf("c64_test", "unit").includes(p)));
@@ -229,7 +229,7 @@ knowledgeTest(["TOOL-007", "TOOL-093", "TOOL-031", "TOOL-097", "TOOL-094", "TOOL
   assert.ok(caps.vice.unsupported_tools.includes("c64_printer"));
   // documents
   assert.match(oneLine(README, "TOOL-007"), /Physical input, debug registers, power-off, and streaming are unavailable on U2/);
-  assert.match(oneLine(read(".github/skills/software-launch/SKILL.md"), "TOOL-031"), /`run_crt` is not available on VICE/);
+  assert.match(oneLine(read(".github/skills/software-launch/SKILL.md"), "TOOL-031"), /On VICE `run_crt` takes a host-local CRT file/);
   assert.match(oneLine(read(".github/skills/graphics-demo/SKILL.md"), "TOOL-106"), /\(C64U\/U64 and VICE, not U2\)/);
 });
 

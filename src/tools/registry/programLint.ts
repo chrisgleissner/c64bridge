@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { arraySchema, booleanSchema, literalSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
 import { jsonResult } from "../responses.js";
@@ -6,7 +7,8 @@ import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } f
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
 import { assemblerHostResolvers } from "../programRunners.js";
-import { LINT_RULES, MAX_FINDINGS, lintListing, type LintRule } from "../../testing/lint/index.js";
+import { assembleWithTass, projectAbove } from "../../testing/lint/tass.js";
+import { LINT_RULES, lintListing, type LintInput, type LintRule } from "../../testing/lint/index.js";
 import type { GroupedOperationConfig } from "./utils.js";
 
 const MAX_LINT_SOURCE_CHARS = 400_000;
@@ -29,10 +31,49 @@ const lintArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+interface AssembledForLint {
+  /** Undefined when the source did not assemble. */
+  input?: LintInput;
+  /** Set when it was not the built-in assembler. */
+  assembler?: "64tass";
+  errors: Array<{ file: string; line: number; message: string }>;
+  note: string;
+}
+
+const NOT_CHECKED = "The source did not assemble, so no rule ran";
+
+/**
+ * Assembles a source for the rules. A file is assembled by 64tass when it belongs to a 64tass project, or when the built-in
+ * assembler rejects it and 64tass accepts it; the rules then read the 64tass listing.
+ */
+async function assembleForLint(text: string, fileName: string | undefined, signal: AbortSignal | undefined): Promise<AssembledForLint> {
+  const project = fileName ? projectAbove(fileName) : undefined;
+  const kind = project?.manifest.toolchain.kind;
+  const withTass = async () => {
+    try { return await assembleWithTass(fileName!, project, os.tmpdir(), signal); }
+    catch (error) {
+      if (signal?.aborted || !(error instanceof ToolError)) throw error;
+      return { ok: false as const, errors: [{ file: fileName!, line: 0, message: error.message }] };
+    }
+  };
+  const byProject = kind === "64tass" ? await withTass() : undefined;
+  if (byProject?.ok) return { input: byProject.input, assembler: "64tass", errors: [], note: "" };
+  if (byProject) return { errors: byProject.errors, note: `${NOT_CHECKED}. The errors are those of 64tass, the assembler of the project; the first one is shown.` };
+  const builtin = assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
+  if (builtin.ok) return { input: builtin, errors: [], note: "" };
+  const errors = builtin.diagnostics.filter((d) => d.severity === "error").map(({ file, line, message }) => ({ file, line, message }));
+  const other = fileName && (kind === undefined || kind === "builtin") ? await withTass() : undefined;
+  if (other?.ok) return { input: other.input, assembler: "64tass", errors: [], note: "" };
+  const reach = kind && kind !== "builtin" ? `The project uses ${kind}; lint reads only the syntax of the built-in assembler${kind === "64tass" ? ", because 64tass is not installed" : " and 64tass"}.`
+    : fileName ? "lint reads the syntax of the built-in assembler, and of 64tass where that is installed."
+      : "lint reads the syntax of the built-in assembler; pass a 64tass source as path.";
+  return { errors, note: `${NOT_CHECKED}. ${reach} The first error is shown.` };
+}
+
 export const lintOperation: GroupedOperationConfig = {
   op: "lint",
   schema: lintArgsSchema.jsonSchema,
-  handler: async (args) => {
+  handler: async (args, ctx) => {
     try {
       const parsed = lintArgsSchema.parse(args) as { source?: string; path?: string; rules?: string[]; cycles?: boolean };
       if ((parsed.source === undefined) === (parsed.path === undefined)) {
@@ -50,14 +91,11 @@ export const lintOperation: GroupedOperationConfig = {
         fileName = resolveHostPath(parsed.path, { purpose: "read", maxBytes: MAX_LINT_FILE_BYTES });
         text = (await readHostFile(parsed.path, { maxBytes: MAX_LINT_FILE_BYTES })).toString("utf8");
       }
-      const assembled = assembleWithDiagnostics(text!, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) });
-      if (!assembled.ok) {
-        const errors = assembled.diagnostics.filter((d) => d.severity === "error");
-        const findings = errors.slice(0, MAX_FINDINGS).map((d) => ({ rule: "assembly-error", file: d.file, line: d.line, message: d.message }));
-        return jsonResult(
-          { clean: false, count: findings.length, findings, ...(errors.length > MAX_FINDINGS || assembled.truncated ? { truncated: true } : {}) },
-          { success: true },
-        );
+      const assembled = await assembleForLint(text!, fileName, ctx.signal);
+      if (!assembled.input) {
+        const { errors, note } = assembled;
+        const [first] = errors;
+        return jsonResult({ checked: false, errors: errors.length, findings: first ? [{ rule: "assembly-error", ...first }] : [], note }, { success: true });
       }
       const cache = new Map<string, string[] | undefined>();
       const lines = (file: string) => {
@@ -68,13 +106,14 @@ export const lintOperation: GroupedOperationConfig = {
         }
         return cache.get(file);
       };
-      const result = lintListing(assembled, {
+      const result = lintListing(assembled.input, {
         ...(rules ? { rules } : {}),
         sourceLines: (file, line) => lines(file)?.[line - 1],
       });
       return jsonResult(
         {
           clean: result.findings.length === 0,
+          ...(assembled.assembler ? { assembler: assembled.assembler } : {}),
           count: result.findings.length,
           findings: result.findings,
           ...(result.handlers.length > 0 ? { handlers: result.handlers } : {}),

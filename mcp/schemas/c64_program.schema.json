@@ -17,7 +17,7 @@
     },
     "path": {
       "type": "string",
-      "description": "Ultimate path (//USB0/demo.prg); host path on VICE, for lint and with location host."
+      "description": "Ultimate path (//USB0/demo.prg); host path on VICE, with location host, and for a source file (instead of program)."
     },
     "location": {
       "type": "string",

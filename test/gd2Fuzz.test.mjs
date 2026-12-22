@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRng, generateInputs, hashInputs, quantiles, runFuzz, runSeed } from "../src/testing/fuzz.js";
-import { FrameClockTimeoutError, parseTimeline, runScenario } from "../src/testing/scenario.js";
+import { FrameClockTimeoutError, ProgramCrashError, parseTimeline, runScenario } from "../src/testing/scenario.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -135,6 +135,20 @@ test("a planted crash (left and fire at the left edge) is found within the seed 
     const steps = parseTimeline(JSON.parse(fs.readFileSync(crash.replay.timelinePath, "utf8")), crash.replay.maxFrames);
     const replay = await runScenario(steps, walker({ bug: "crash" }), { maxFrames: crash.replay.maxFrames });
     assert.deepEqual(replay.failed.map((entry) => [entry.kind, entry.frame]), [["frameClock", crash.frame]]);
+  } finally { cleanup(opts); }
+});
+
+test("a crash that the driver found itself carries its report", async () => {
+  const report = { verdict: "brk", pc: { address: "$0850", symbol: "main+16" }, notes: ["BRK at main+16 ($0850)"] };
+  const driver = () => ({ ...walker(), async waitForFrame(frame) { if (frame >= 3) throw new ProgramCrashError(3, report); }, diagnoseCrash: async () => { throw new Error("not asked"); } });
+  const opts = options({ createDriver: driver, runs: 1, framesPerRun: 60 });
+  try {
+    const result = await runFuzz(opts);
+    assert.equal(result.crashed, 1);
+    const [crash] = result.crashes;
+    assert.deepEqual([crash.frame, crash.verdict, crash.pc, crash.symbol], [3, "brk", "$0850", "main+16"]);
+    const replay = await runScenario([{ frame: 5, input: { joy2: [] } }], driver(), { maxFrames: 6 });
+    assert.equal(replay.failed[0].kind, "crash");
   } finally { cleanup(opts); }
 });
 

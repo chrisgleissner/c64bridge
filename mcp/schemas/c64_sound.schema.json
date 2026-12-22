@@ -46,6 +46,9 @@
     "sids": {
       "type": "integer"
     },
+    "grid": {
+      "type": "number"
+    },
     "system": {
       "type": "string",
       "enum": [

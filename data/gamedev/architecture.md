@@ -19,7 +19,7 @@ raster IRQ chain (per frame)           main loop (per frame)
 - Missed frame: when the logic overruns, the IRQ keeps the previous committed set (the game slows down, the picture does not tear); the IRQ chain never waits for the main loop.
 - Run music from the IRQ at a fixed line, so jitter from logic never changes tempo.
 
-Frame loop that plays identically at 1 MHz and at turbo. It assembles with 64tass; the built-in assembler needs named labels instead of `+` and `-`. The IRQ at line 250 does `inc frame` (an 8-bit counter) and acknowledges `$D019`. <!-- A:GDEV-502 -->
+Frame loop that plays identically at 1 MHz and at turbo. It assembles with 64tass and the built-in assembler. The IRQ at line 250 does `inc frame` (an 8-bit counter) and acknowledges `$D019`. <!-- A:GDEV-502b -->
 The loop reads `frame` once into `now`, because the IRQ can increment `frame` between two reads and the frame in between would then be lost. <!-- A:GDEV-503 -->
 ```
 loop:   lda frame           ; read the IRQ-written counter once

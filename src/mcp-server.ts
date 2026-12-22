@@ -116,6 +116,9 @@ const SHUTDOWN_CLEANUP_TIMEOUT_MS = 2_000;
 /** Part of the cleanup time a managed VICE gets to exit by itself after quit (x64sc 3.10 takes about 0.1 s). */
 const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 
+/** A VICE that does not answer a command for this long at shutdown hangs. Clients kill a server about 4 s after closing. */
+const SHUTDOWN_VICE_ANSWER_MS = 1_000;
+
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
@@ -168,7 +171,7 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         // Tasks stop first so a cancelled wait can remove its VICE checkpoint before the monitor session ends.
         const cleanup = Promise.allSettled([stopAllBackgroundTasks(), client.releaseVideoCapture()]).then(() =>
           Promise.allSettled([
-            endViceSessions(), // deletes stopping checkpoints and exits the monitor before the sockets close
+            endViceSessions(SHUTDOWN_VICE_ANSWER_MS), // deletes stopping checkpoints and exits the monitor before the sockets close
           ]));
         await Promise.race([
           cleanup,
@@ -177,7 +180,7 @@ function installShutdown(client: C64Client, mode: "stdio" | "http"): void {
         // A killed VICE loses buffered disk writes; after quit it writes them back and exits by itself (issue #298).
         // Its own deadline: the grace plus the SIGTERM/SIGKILL steps of stop() and a margin for the monitor connect.
         await Promise.race([
-          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS),
+          quitManagedViceProcesses(SHUTDOWN_VICE_EXIT_GRACE_MS, SHUTDOWN_VICE_ANSWER_MS),
           new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_VICE_EXIT_GRACE_MS + 2_000).unref()),
         ]);
       } catch {

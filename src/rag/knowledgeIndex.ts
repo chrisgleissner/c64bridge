@@ -1173,17 +1173,14 @@ export function readKnowledgeResource(
 }
 
 /**
- * Replaces the name of another served document (`data/drive/drive-spec.md`, or a relative Markdown link to it) with its
- * resource URI: the repository path helps a reader on GitHub, but an MCP client can open only the URI.
+ * Replaces the name of another served document (`data/drive/drive-spec.md`, or a path relative to the document that names
+ * it, in a Markdown link or in the text) with its resource URI: the repository path helps a reader on GitHub, but an MCP
+ * client can open only the URI.
  */
 export function linkServedDocuments(text: string, relativePath: string): string {
   const uriOf = (file: string) => BASE_RESOURCES.find((resource) => resource.relativePath === file)?.uri;
-  return text
-    .replace(/\]\((\.{0,2}\/?[\w./-]+\.md)(#[^)]*)?\)/g, (whole, file: string, anchor = "") => {
-      const uri = uriOf(posix.join(posix.dirname(relativePath), file)) ?? uriOf(file);
-      return uri ? `](${uri}${anchor})` : whole;
-    })
-    .replace(/(?<![\w./-])data\/[\w./-]+\.md/g, (file) => uriOf(file) ?? file);
+  return text.replace(/(?<![\w./:-])[\w.][\w./-]*\.md\b/g, (file) =>
+    uriOf(posix.join(posix.dirname(relativePath), file)) ?? uriOf(file) ?? file);
 }
 
 const PUBLISHED_RESOURCE_META_KEYS = ["domain", "priority", "order"] as const;

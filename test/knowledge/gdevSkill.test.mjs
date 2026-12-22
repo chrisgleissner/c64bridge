@@ -55,7 +55,7 @@ const CLAIMS = {
   "GDEV-632": [["c64_test", "fuzz", ["program", "frameClock", "seed", "runs", "framesPerRun", "stateHash", "softlockFrames", "outputDir", "maxFailures", "frameTimeoutMs", "policy"]]],
   "GDEV-633": [["c64_program", "lint", ["source", "path", "rules", "cycles"]]],
   "GDEV-634": [["c64_sidwave", "compile", ["output", "origin", "outputDir", "assembler"]]],
-  "GDEV-637": [["c64_sound", "audition_sfx", ["sfxPreset", "effect", "voice"]]],
+  "GDEV-637": [["c64_sound", "audition_sfx", ["sfxPreset", "effect", "voice", "includeScore"]]],
   "GDEV-638": [["c64_config", "apply_profile", ["machine"]], ["c64_config", "restore", ["path"]], ["c64_config", "write_cfg", ["machine", "prgPath"]], ["c64_config", "get", []], ["c64_config", "set", []]],
 };
 

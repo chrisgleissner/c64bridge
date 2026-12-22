@@ -1,6 +1,6 @@
 # C64 Game Techniques: IRQ, Sprites, Scrolling, Input, Sound
 
-**Summary:** Compact recipes for the techniques almost every C64 game needs, with fresh minimal 6502 snippets. Snippets use 64tass/KickAssembler-compatible syntax (`* = addr`, `.byte`, `<label`, `>label`, `;` comments); the built-in assembler (`upload_run_asm`) accepts the basic subset. Anonymous `+` branch labels are 64tass style; rename them for other assemblers. The IRQ setup, PAL detect and speed probe snippets are assembled with 64tass and run in VICE 3.10 x64sc by `test/knowledge/gdevTechniquesVice.test.mjs`. The multiplexer placement (also in a raster-timed cycle model), multiply and divide, LFSR, play-call skip, fine-scroll step and joystick edge snippets are assembled with 64tass and run on a 6502 emulator by `test/knowledge/gdevTechniquesCode.test.mjs`. The open-border steps are Bauer's (Bauer 3.14.1); they were not run in this audit.
+**Summary:** Compact recipes for the techniques almost every C64 game needs, with fresh minimal 6502 snippets. Snippets use 64tass/KickAssembler-compatible syntax (`* = addr`, `.byte`, `<label`, `>label`, `;` comments); the built-in assembler (`upload_run_asm`) accepts the basic subset. Anonymous `+` and `-` labels are 64tass style; the built-in assembler accepts them outside macros, ca65 and Kick Assembler do not. The IRQ setup, PAL detect and speed probe snippets are assembled with 64tass and run in VICE 3.10 x64sc by `test/knowledge/gdevTechniquesVice.test.mjs`. The multiplexer placement (also in a raster-timed cycle model), multiply and divide, LFSR, play-call skip, fine-scroll step and joystick edge snippets are assembled with 64tass and run on a 6502 emulator by `test/knowledge/gdevTechniquesCode.test.mjs`. The open-border steps are Bauer's (Bauer 3.14.1); they were not run in this audit.
 **Read when:** implementing display timing, sprites, scrolling, collision, input, music/SFX (also several SIDs), random numbers, PAL/NTSC handling, Ultimate start-up checks (section 10), bitmap and multicolour modes (section 11) or multiply and divide (section 12). Frame structure and budgets: `c64://gamedev/architecture`. Register detail: `c64://graphics/vic/spec`, `c64://io/cia/spec`, `c64://sound/sid/spec`.
 
 Sections 1-3, 6 and 9 end with **Seen in** (open-source projects to study; URLs and licences in `c64://gamedev/references`). Sources: Bauer's VIC-II article (Bauer), Mapping the Commodore 64 and the c64ref ROM disassembly and 6502 tables (mist64/c64ref), the PSID file format (`SID_file_format.txt`), firmware `1541ultimate@8094c1661`.
@@ -62,8 +62,8 @@ irq_top: pha
 - The NMOS 6510 does not clear the decimal flag on an interrupt (measured on VICE, U64 and C64U; a stock C64 not measured): start a handler that does `ADC`/`SBC` with `cld`. <!-- A:GDEV-014 -->
 - Latency: the IRQ sequence takes 7 cycles and starts after the instruction in progress; when the IRQ arrives in the second or third cycle of a taken branch that does not cross a page, the CPU first runs one more instruction (measured on VICE, U64 and C64U). Bad lines stall the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-015 A:GDEV-016 A:GDEV-017 -->
 - Raster timing (Bauer VIC-II article 3.5, 3.6.3, 3.12; VICE 3.10 `c64.h` for the cycle counts): a line has 63 cycles (6569 PAL), 65 (6567R8 NTSC) or 64 (6567R56A). The raster compare is tested in cycle 1 of each line (cycle 2 for line 0) and fires at most once per line. A bad line stops the CPU for 40-43 cycles; each sprite with DMA on takes 2 cycles, and BA goes low 3 cycles before the first VIC access. The handler start therefore varies by the remaining cycles of the interrupted instruction (the longest documented instruction takes 7 cycles, c64ref `cpu_6502.txt`), plus bad-line and sprite stalls. Put cycle-critical IRQ lines where no bad line or sprite DMA falls. <!-- A:GDEV-004 A:GDEV-018 A:GDEV-019 A:GDEV-020 A:GDEV-021 A:GDEV-022 A:GDEV-017 -->
-- Stable raster by double IRQ (cycle-exact colour bars, side border): IRQ 1 on line N installs IRQ 2 for line N+1, saves SP (`tsx`), runs `cli` and a NOP sled; IRQ 2 arrives during a 2-cycle NOP (0 or 1 cycle jitter), restores SP (`txs`), runs a delay loop, then reads `$D012` twice (`lda $d012 / cmp $d012 / beq +`) so the branch time absorbs the last cycle. The loop count depends on the cycles of your IRQ 1 and IRQ 2 code and on the line length (63 PAL, 65 NTSC): calibrate it so that the two `$D012` reads see different lines only in the later of the two jitter cases (`beq` then takes 2 cycles instead of 3). The measured program's counts are not given. With the screen off (`$D011` = `$0B`), the black-to-white edge of 24 consecutive lines was measured in the video stream: Of 20 delay settings, 19 gave a measurable edge over at least 90 frames of 24 lines: the best kept it at the same x (spread 0 pixels), its two `$D012` reads differing in some frames but not all; one more also had spread 0, its reads never differing; the other 17 spread 8 to 16 pixels. The single-IRQ control program (main loop `jmp`) spread 16 pixels (2 cycles). (measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10, PAL, Turbo Control Off). <!-- A:GDEV-023 A:GDEV-027 -->
-- Open top/bottom border (measured on VICE only; line accuracy is enough; Bauer 3.14.1). The VIC turns the vertical border on at line 251 with RSEL=1 and at line 247 with RSEL=0; switching to RSEL=0 in lines 248-250 skips both. Two IRQ entries: <!-- A:GDEV-024 A:GDEV-025 A:GDEV-028 -->
+- For cycle-exact effects (colour bars, side border) make the start stable, see "Stable raster". A single IRQ varies by the length of the interrupted instruction.
+- Open top/bottom border (measured on VICE only; line accuracy is enough; Bauer 3.14.1). The VIC turns the vertical border on at line 251 with RSEL=1 and at line 247 with RSEL=0; switching to RSEL=0 in lines 248-250 skips both. Two IRQ entries: <!-- A:GDEV-024 A:GDEV-025 A:GDEV-028 A:GDEV-821 -->
 ```
         lda #$13          ; IRQ at line 249: $D011 = RST8 0, DEN, RSEL 0, YSCROLL 3
         sta $d011
@@ -71,12 +71,61 @@ irq_top: pha
         lda #$1b
         sta $d011
 ```
-  Never switch RSEL from 0 to 1 in lines 52-54 (the border then stays on over the whole screen, Bauer 3.14.1). This holds when the vertical border was closed at the bottom of the frame before; with the bottom border open the vertical border flip-flop is already clear and stays clear (derived from the flip-flop rules of Bauer 3.9, not run). <!-- A:GDEV-026 A:GDEV-703 -->
+  Never switch RSEL from 0 to 1 in lines 52-54 (the border then stays on over the whole screen, Bauer 3.14.1). This holds when the vertical border was closed at the bottom of the frame before; with the bottom border open the vertical border flip-flop is already clear and stays clear (run on VICE). <!-- A:GDEV-026 A:GDEV-703 -->
   Only sprites and the idle-state byte show in the opened area: the VIC repeats the byte at bank offset `$3FFF` (`$39FF` with ECM), set bits in black; write 0 there for a clean border. Keep RSEL=1 in every other `$D011` write of the chain. <!-- A:GDEV-029 -->
 - Open side border: clear CSEL (`$D016` bit 3) exactly in cycle 56 of each line and set it again before the next line's cycle 56 (Bauer 3.14.1); needs a stable raster and exact cycle counts including bad lines and sprite DMA. To open it inside the top/bottom border area, open that border too (the main border flip-flop is only reset while the vertical flip-flop is clear). <!-- A:GDEV-030 A:GDEV-031 -->
 - MODERN: under turbo an instruction no longer lasts its 1 MHz cycle count in PHI2 time, so cycle-counted raster code changes timing. Run cycle-exact effects at 1 MHz, or use effects that need only line accuracy (scroll split, charset switch, colour change at a raster IRQ). <!-- A:GDEV-032 -->
 - Sprites reused below another sprite, status-bar splits, `$D018`/`$D016` switches all hang on this chain.
 **Seen in:** Oscar64 `rasterirq.h` library (IRQ chain with register-write lists), Tony (raster "copper" list), Cadaver multiplexer (hand-rolled precomputed chain).
+
+### Stable raster: a cycle-exact raster interrupt, PAL and NTSC
+Default for cycle-exact code: a double IRQ. IRQ 1 on line `LINE` sets IRQ 2 to the next line and runs NOPs, so IRQ 2 starts 0 or 1 cycle late. Two reads of `$D012` around the line change remove the last cycle: `beq` takes 3 cycles when they are equal and 2 when not. Use the setup of section 1 with `irq1` as the vector and `LINE` in `$D012`, and store 1 (PAL) or 0 (NTSC) in `pal` (`detect`, section 8). <!-- A:GDEV-808 -->
+```asm
+LINE = 100                ; no bad line and no sprite DMA in LINE to LINE+2
+irq1:   pha
+        txa
+        pha
+        tya
+        pha
+        lda #<irq2
+        sta $fffe
+        lda #>irq2
+        sta $ffff
+        inc $d012         ; IRQ 2 on the next line
+        lda #$ff
+        sta $d019
+        tsx
+        cli
+        .fill 12, $ea     ; NOPs: IRQ 2 arrives here
+irq2:   txs               ; drop the stack frame of IRQ 2
+        ldx #7
+wait:   dex
+        bne wait
+        lda pal
+        beq w1            ; NTSC: one cycle more for each beq (65 cycles per line, not 63)
+w1:     beq w2
+w2:     lda $d012
+        cmp $d012         ; read in the last cycle of LINE+1 or the first of LINE+2
+        beq stable
+stable: ; ... cycle-exact code, always from the same cycle of LINE+2 ...
+        lda #<irq1
+        sta $fffe
+        lda #>irq1
+        sta $ffff
+        lda #LINE
+        sta $d012
+        lda #$ff
+        sta $d019
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+pal:    .byte 1
+```
+- Change nothing between `irq1` and `stable`, and keep `irq2` to `stable` inside one page: each added cycle or page crossing breaks the synchronisation. At `stable` the VICE monitor shows `LIN` = `LINE`+2 and `CYC` = 3 on PAL and NTSC. <!-- A:GDEV-808 -->
+- The delay decides. With a double IRQ of this kind on an Ultimate 64 Elite and the screen off, the black-to-white edge of 24 consecutive lines was measured in the video stream: Of 20 delay settings, 19 gave a measurable edge over at least 90 frames of 24 lines: the best kept it at the same x (spread 0 pixels), its two `$D012` reads differing in some frames but not all; one more also had spread 0, its reads never differing; the other 17 spread 8 to 16 pixels. The single-IRQ control program (main loop `jmp`) spread 16 pixels (2 cycles). (firmware 3.15a, 2026-12-10, PAL, Turbo Control Off). <!-- A:GDEV-023 A:GDEV-027 -->
 
 ## 2. Sprite multiplexing (more than 8 sprites)
 Algorithm (standard, from Cadaver's write-up):
@@ -84,7 +133,7 @@ Algorithm (standard, from Cadaver's write-up):
 2. Map sorted sprite k to hardware sprite `k mod 8` (rotation).
 3. A hardware sprite with Y coordinate Y is displayed in lines Y+1 to Y+21. Its DMA is switched off in cycle 16 of line Y+21 (source only), and a new Y starts a new display only while the DMA is off (measured on VICE; Bauer 3.8.1 rules 2, 4, 7). <!-- A:GDEV-033 A:GDEV-034 -->
    The recipe therefore rewrites Y, X, pointer and colour of sprite k only from line `Y(k-8) + 22` on, after the last line of the old display: in a raster IRQ at that line or, when that line is less than 3 lines away, after a wait for it. <!-- A:GDEV-698 -->
-   The new display starts only if the new Y is in the register at cycle 55 of line `Y(k)` (Bauer 3.8.1 rule 3); the code writes Y first and the colour last. In a cycle model of the code below (PAL, 1 MHz, up to 7 cycles of IRQ latency, the IRQ entry of section 1, bad lines as 43-cycle stalls, no sprite DMA) the placement of the first sprite of an IRQ ended at most 155 cycles after the start of line `Y(k-8) + 22` (112 without a bad line), and each further sprite of the same IRQ at most 156 cycles after the one before. Sort-stage check (PAL): keep sprite k only when `T(k) = max(63 * (Y(k-8) + 22) + 155, T(k-1) + 156)` is less than `63 * Y(k) + 55`, with `T = 0` for the first 8 sprites (placed at frame start, well above them); for a lone sprite this means `Y(k) >= Y(k-8) + 24`. The check omits the DMA of other displayed sprites (about 2 cycles per sprite and line, plus a 3-cycle BA lead, Bauer 3.8.1); the code was not run on a VIC. A sprite that fails the check is not shown this frame (flicker policy: drop the lowest priority one). <!-- A:GDEV-699 -->
+   The new display starts only if the new Y is in the register at cycle 55 of line `Y(k)` (Bauer 3.8.1 rule 3); the code writes Y first and the colour last. Sort-stage check (PAL): keep sprite k only when `T(k) = max(63 * (Y(k-8) + 22) + 190, T(k-1) + 190)` is less than `63 * Y(k) + 55`, with `T = 0` for the first 8 sprites (placed at frame start, well above them); for a lone sprite this means `Y(k) >= Y(k-8) + 25`. The 190 cycles hold for the code below with bad lines and the DMA of the displayed sprites: on VICE, layouts of up to 58 sprites with each one at the first line that the check allows show every line of every sprite; with 156 cycles, enough without sprite DMA, sprites disappear. Not run on hardware. A sprite that fails the check is not shown this frame (flicker policy: drop the lowest priority one). <!-- A:GDEV-699 -->
 4. After the last sprite, clear the `$D015` bits of unused hardware sprites, or park them at Y = 255 (a parked sprite shows in an opened border); precompute `$D010` bit masks per sprite. <!-- A:GDEV-037 -->
 5. Reject sprites outside the visible area and if more than 8 would sit on one raster line (hardware limit); the 9th simply does not appear. <!-- A:GDEV-036 -->
 - Sorting: insertion sort over a persistent order table (Y order changes little per frame), in zero page. Zones instead of sorting: fixed horizontal bands each owning a fixed sprite subset (HUD, boss); cheapest, limited layout.
@@ -135,6 +184,7 @@ wait:   lda $d012         ; place only from line nline on: the old display has e
         bcs place
 done:   rts
 ```
+- The routine returns with carry clear when it has armed the next raster IRQ in `$D012`, and with carry set when all sprites are placed: then set `$D012` to the frame-start line. <!-- A:GDEV-820 -->
 - Cost counted from the c64ref cycle table, tables not crossing a page: 74 cycles per sprite placed back to back, 115 for a sprite after which the routine arms the next IRQ, plus 3 for `ldy slot` and the caller's IRQ entry and exit. <!-- A:GDEV-038 -->
   A sprite placed after the wait costs at most 115 cycles plus the wait, which lasts less than 3 raster lines. 24 virtual sprites therefore need at most 24 x 115 = 2,760 cycles per frame plus the waits. <!-- A:GDEV-700 -->
 - A collision bit names the hardware sprite, so with multiplexing it cannot tell which virtual sprite collided: test collisions in software on the virtual list. <!-- A:GDEV-040 -->
@@ -244,7 +294,7 @@ text:   .text "HELLO FROM THE BOTTOM LINE ...   " ; at most 255 characters
 - Sprite coordinates: X 24-343 covers the 320 pixels of the text area, Y 50-249 its 200 lines (a sprite with Y = 50 starts in line 51, the first text line with RSEL = 1; Bauer 3.8.1, 3.9); X above 255 needs the sprite's bit in `$D010`. <!-- A:GDEV-056 -->
 - Check collisions in the main loop after movement, not in the IRQ; use the hardware flags only to prefilter.
 
-## 5. Input
+## 5. Input: read the joystick, act only on a new button press (fire button, edge, debounce)
 Joystick port 2: `$DC00`, port 1: `$DC01`; bits 0-4 = up, down, left, right, fire; 0 = pressed. <!-- A:GDEV-057 -->
 ```
         lda $dc00         ; port 2
@@ -282,6 +332,7 @@ skip:
 - Volume `$D418` is shared and also holds filter mode: write it once per frame in one place. <!-- A:GDEV-075 -->
 - The SIDWave game build saves `$01`, sets it to `$36` (I/O and KERNAL ROM visible, BASIC off) while `init`, `play`, `stop` and `sfx` run (all four entries), and restores it on return. In a game that runs with `$01` = `$35` (templates A and C of `c64://gamedev/architecture`), an interrupt taken in that window uses the ROM vectors. An NMI (RESTORE key) enters the KERNAL at `$FE43` and jumps through `$0318`, which a KERNAL-off game does not set: point `$0318` at an `rti` (or the game's NMI handler) before the first call of any entry, `init` included. A maskable IRQ enters the KERNAL through `$FFFE` and `$0314`: when `stop` or `sfx` run outside the raster handler, wrap the call in `SEI`/`CLI`, unless `$0314` also leads to the game's handler. The routines do not change the interrupt flag. <!-- A:GDEV-710 A:GDEV-567 -->
   Wrap `init` in `SEI`/`CLI` always, also for a song change: a `play` call from an interrupt inside `init` can corrupt the new song. <!-- A:SWV-300 -->
+  After `stop` do not call `play` until the next `init`: `play` continues the song and turns the volume on again. <!-- A:SWV-303 -->
 - MODERN, several SIDs: the address map, the `.cfg` that places the chips, detection and mixing are in `c64://ultimate/multisid`; read it before writing to any address above `$D41F`. Without that setup play one SID at `$D400`. Digitised audio from the REU: `c64://ultimate/reu`.
 **Seen in:** Tetris C64 (`LoadSid`, init/play from frame code), Tony (player in `$A000-$BFFF`), Oscar64 `sidfx` sound effects.
 

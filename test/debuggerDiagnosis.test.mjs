@@ -93,6 +93,25 @@ test("the call chain lists real JSRs only and leaves the ROM callers of SYS out"
   assert.deepEqual(callChain(memory, 0xef, new Map([[0xc000, "main"], [0xc100, "sub"]]), 8, 0xc100), ["JSR sub at main ($C000)"]);
 });
 
+test("the call stack leaves out data that points into the screen and names the interrupt that the CPU is in", () => {
+  const symbols = new Map([[0xc000, "main"], [0xc100, "outer"], [0xc200, "sub"], [0xc300, "irq"]]);
+  const memory = new Uint8Array(0x10000);
+  memory[1] = 0x37;
+  memory.fill(0x20, 0x0400, 0x07e8);
+  memory.set([0x20, 0x00, 0xc1], 0xc000); // main: JSR outer
+  memory.set([0x20, 0x00, 0xc2], 0xc300); // irq: JSR sub
+  // From the top: return to main, two pushed data bytes $05 $1E, then P and the interrupted place, then the call in irq.
+  memory.set([0x02, 0xc3, 0x20, 0x10, 0xc1, 0x20, 0x05, 0x02, 0xc0], 0x01f0);
+  assert.deepEqual(callChain(memory, 0xf4, symbols, 8, 0xc110), ["JSR outer at main ($C000)"]);
+  assert.deepEqual(callChain(memory, 0xef, symbols, 8, 0xc200, new Map([[0xf1, "IRQ"]])), ["JSR sub at irq ($C300)", "IRQ from outer+16 ($C110)", "JSR outer at main ($C000)"]);
+  // The screen that the VIC shows counts too, and code at $0400 is only found when it is no screen text.
+  memory.set([0x97], 0xdd00);
+  memory.set([0x35], 0xd018);
+  memory.fill(0x20, 0x0c00, 0x0fe8);
+  memory.set([0x20, 0x0d, 0x02, 0xc0], 0x01f5);
+  assert.deepEqual(callChain(memory, 0xf4, symbols, 8, 0xc110), ["JSR outer at main ($C000)"]);
+});
+
 /** Memory with a BASIC program at $0801, its variables and a message on the screen. */
 function basicMemory(source, { message, line = 0, variables = [] } = {}) {
   const memory = new Uint8Array(0x10000);
@@ -157,12 +176,38 @@ test("a trace groups its hits by instruction and caller, with values and raster 
   const hit = (who, value, line, from) => ({ who, value, address: 0xc042, from, cycle: 0, registers: { pc: 0, a: value, x: 0, y: 0, sp: 0xf5, p: 0x20, line, cycle: 1 } });
   const options = { start: 0xc042, end: 0xc042, access: "store", frames: 50, maxHits: 200 };
   const symbols = new Map([[0xc042, "lives"]]);
-  const result = describeTrace({ hits: [hit("STA lives at a", 3, 10), hit("DEC lives at b", 2, 20, "JSR b at c"), hit("DEC lives at b", 1, 24, "JSR b at c")], cycles: 19656 * 50, before: 3, after: 1, ended: "frames" }, options, symbols);
+  const result = describeTrace({ hits: [hit("STA lives at a", 3, 10), hit("DEC lives at b", 2, 20, "JSR b at c"), hit("DEC lives at b", 1, 24, "JSR b at c")], cycles: 19656 * 50, frameCycles: 19656, before: 3, after: 1, ended: "frames" }, options, symbols);
   assert.equal(result.watched, "stores to lives ($C042), $03 -> $01");
   assert.equal(result.by[0], "2x DEC lives at b; value $02 $01; via JSR b at c; raster line 20-24; last A=01 X=00 Y=00 SP=F5 nvbdizc");
   assert.equal(result.first, "STA lives at a=$03, DEC lives at b=$02, DEC lives at b=$01");
-  const none = describeTrace({ hits: [], cycles: 19656 * 50, before: 3, after: 3, ended: "frames" }, options, symbols);
+  const none = describeTrace({ hits: [], cycles: 19656 * 50, frameCycles: 19656, before: 3, after: 3, ended: "frames" }, options, symbols);
   assert.match(none.note, /No stores to lives \(\$C042\) in 50 frames/);
+});
+
+test("[A:TOOL-961b] a trace of a raster effect gives the line and the cycles of each hit in a frame, so that jitter shows", () => {
+  const symbols = new Map([[0xc100, "irq"], [0xc150, "bar"], [0xc200, "never"]]);
+  const at = (frame, line, cycle, hit) => ({ cycle: 1000 + frame * 19656 + line * 63 + cycle, from: undefined, ...hit, registers: { pc: hit.pc ?? 0, a: 0, x: 0, y: 0, sp: 0xf5, p: 0x20, line, cycle } });
+  const frames = [0, 1, 2, 3, 4, 5];
+  const record = (hits) => ({ hits, cycles: 19656 * 5, frameCycles: 19656, cyclesPerLine: 63, before: 0, after: 0, ended: "frames" });
+  const executed = frames.flatMap((frame) => [at(frame, 50, 3 + frame, { who: "INC", pc: 0xc100 }), at(frame, 52, 20, { who: "NOP", pc: 0xc150 }), at(frame, 150, 62 + frame % 2, { who: "NOP", pc: 0xc150 })]);
+  const options = { start: 0xc100, end: 0xc100, starts: [0xc100, 0xc150, 0xc200], access: "execute", frames: 5, maxHits: 200 };
+  const result = describeTrace(record(executed), options, symbols);
+  assert.equal(result.watched, "execution of irq ($C100), bar ($C150), never ($C200)");
+  assert.deepEqual(result.perFrame, ["1x line 50 cycle 4-7: irq ($C100)", "1x line 52 cycle 20: bar ($C150)", "1x line 150 cycle 62 to line 151 cycle 0: bar ($C150)"]);
+  assert.equal(result.by, undefined);
+  assert.equal(result.note, "Without a hit: never ($C200).");
+
+  const stores = frames.flatMap((frame) => [
+    at(frame, 50, 11, { who: "STA $D020 at irq", address: 0xd020, value: 2 }), at(frame, 50, 15, { who: "STA $D021 at irq+3", address: 0xd021, value: frame }),
+    ...(frame % 2 ? [at(frame, 200, 1, { who: "STA $D020 at bar", address: 0xd020, value: 0 })] : []),
+  ]);
+  const written = describeTrace(record([at(0, 1, 1, { who: "STX $D020 at init", address: 0xd020, value: 7 }), ...stores]), { start: 0xd020, end: 0xd021, access: "store", frames: 5, maxHits: 200 }, symbols);
+  assert.deepEqual(written.perFrame, [
+    "in all 1x line 1 cycle 0: $07 by STX $D020 at init", "1x line 50 cycle 10: $02 by STA $D020 at irq",
+    "1x line 50 cycle 14: $01 $02 $03 $04 by STA $D021 at irq+3", "0-1x line 200 cycle 0: $00 by STA $D020 at bar",
+  ]);
+  const short = describeTrace(record([at(0, 200, 5, { who: "NOP", pc: 0xc150 }), at(1, 50, 5, { who: "INC", pc: 0xc100 })]), options, symbols);
+  assert.deepEqual(short.perFrame, ["1x line 50 cycle 5: irq ($C100)", "1x line 200 cycle 5: bar ($C150)"], "parts of two frames count as one");
 });
 
 test("code that no longer holds its opcodes is found by following the program from its entry; data and operands do not count", () => {
@@ -209,12 +254,17 @@ test("overwritten opcodes are a fault of a program that fails, and a remark abou
 });
 
 test("an NMI that the handler never acknowledged is named, because no further one comes", () => {
-  const run = record("*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nnmi: rti", { instructions: 3000, memory: { 0x0318: [0x07, 0xc0] } });
+  const run = record("*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nnmi: inc $0401\n rti", { instructions: 3000, memory: { 0x0318: [0x07, 0xc0] } });
   const cia = (extra) => ({ mask: 0, pending: 0, controlA: 0, controlB: 0, latchA: 0, latchB: 0, ...extra });
   const state = (cia2) => ({ vicMask: 0, vicPending: 0, rasterLine: 0, cia1: cia({}), cia2: cia(cia2) });
   const stuck = report(run, { chips: state({ mask: 1, pending: 1, controlA: 1, latchA: 1024 }) });
   assert.match(stuck.faults[0], /NMI of CIA2 .* nmi \(\$C007\) .*read \$DD0D/);
   assert.equal(report(run, { chips: state({ mask: 1, controlA: 1, latchA: 1024 }) }).verdict, "running");
+  // A handler of RTI alone never acknowledges, so that RESTORE has no effect: a common technique and no fault.
+  const locked = record("*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nnmi: rti", { instructions: 3000, memory: { 0x0318: [0x07, 0xc0] } });
+  const result = report(locked, { chips: state({ mask: 1, pending: 1, controlA: 1, latchA: 1024 }) });
+  assert.equal(result.verdict, "running", JSON.stringify(result.faults));
+  assert.match(result.notes[0], /handler is only RTI: RESTORE has no effect/);
 });
 
 test("a program that left its own code while the ROM goes on running is named", () => {

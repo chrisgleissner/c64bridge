@@ -1,6 +1,7 @@
 // Calculations, ROM facts and snippet behaviour for data/gamedev/techniques.md (domain GDEV). The snippets are
 // the document's own code blocks, assembled with 64tass and run on the 6502-toolkit CPU emulator; derived
 // numbers are recomputed from independent inputs. Tests that need 64tass or the ROM images skip honestly.
+import { checkConstants } from "../helpers/multiplexer.mjs";
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
@@ -226,11 +227,11 @@ function muxLists(count, seed, gap) {
 }
 
 /** The sort-stage check of the document (PAL): end time T(k) of each placement and whether the sprite is kept. */
-function sortCheck(ys) {
+function sortCheck(ys, { first, step } = checkConstants(doc)) {
   const T = [];
   return ys.map((y, k) => {
     if (k < 8) { T.push(0); return true; }
-    T.push(Math.max(63 * (ys[k - 8] + 22) + 155, T[k - 1] + 156));
+    T.push(Math.max(63 * (ys[k - 8] + 22) + first, T[k - 1] + step));
     return T[k] < 63 * y + 55;
   });
 }
@@ -266,32 +267,33 @@ knowledgeTest(["GDEV-698", "GDEV-699", "GDEV-033", "GDEV-034"], "multiplexer pla
     assert.deepEqual(r.missedKept.slice(0, 1), [], "a sprite that passes the sort-stage check was not displayed");
     assert.ok(r.lateDropped > 0, "the lists include sprites that the check drops and that are indeed late");
   }
-  // The figures of the document are the extremes of the model.
+  // The figures of the check hold for bad lines alone; the rest is for the DMA of displayed sprites, which the model does not have
+  // (mediaVice.test.mjs runs the code on x64sc).
   assert.ok(plain.first <= 112 && bad.first <= 155 && bad.step <= 156, JSON.stringify({ plain: plain.first, bad: bad.first, step: bad.step }));
   assert.ok(plain.first > 100 && bad.first > 140 && bad.step > 140, "the bounds are not loose");
-  assert.match(doc, /at most 155 cycles after the start of line `Y\(k-8\) \+ 22` \(112 without a bad line\)/);
-  assert.match(doc, /at most 156 cycles after the one before/);
-  assert.match(doc, /`T\(k\) = max\(63 \* \(Y\(k-8\) \+ 22\) \+ 155, T\(k-1\) \+ 156\)` is less than `63 \* Y\(k\) \+ 55`/);
-  // A lone sprite: the check keeps Y(k) = Y(k-8) + 24 and drops + 23.
-  assert.deepEqual(sortCheck([40, 60, 80, 100, 120, 140, 160, 180, 64]).at(-1), true);
-  assert.deepEqual(sortCheck([40, 60, 80, 100, 120, 140, 160, 180, 63]).at(-1), false);
+  assert.deepEqual(checkConstants(doc), { first: 190, step: 190 });
+  assert.match(doc, /with 156 cycles, enough without sprite DMA/);
+  // A lone sprite: the check keeps Y(k) = Y(k-8) + 25 and drops + 24.
+  assert.match(doc, /`Y\(k\) >= Y\(k-8\) \+ 25`/);
+  assert.deepEqual(sortCheck([40, 60, 80, 100, 120, 140, 160, 180, 65]).at(-1), true);
+  assert.deepEqual(sortCheck([40, 60, 80, 100, 120, 140, 160, 180, 64]).at(-1), false);
   // Negative case: the previous code placed a sprite at once when its line was less than 3 lines away.
   const previous = doc.replace("bcs wait          ; raster at line 253", "bcs place         ; raster at line 253").replace("bcs wait          ; line nline passed", "bcs place         ; line nline passed");
   assert.notEqual(previous, doc);
   assert.ok(muxRun(muxProgram(previous), lists.slice(0, 100), { badLines: false }).early.length > 0, "the model detects the early rewrite of the previous code");
 });
 
-knowledgeTest(["GDEV-714"], "multiplexer ceiling of genres.md: 5 rows of 8 sprites 41 lines apart pass the sort-stage check and are all displayed by the raster-timed model", (t) => {
+knowledgeTest(["GDEV-714"], "multiplexer ceiling of genres.md: 4 rows of 8 sprites 46 lines apart pass the sort-stage check and are all displayed by the raster-timed model", (t) => {
   if (noAsm) return skipOrFail64tass(t, noAsm);
   const program = muxProgram();
   const rows = (gap) => { const ys = []; for (let y = 50; y + 21 <= 250; y += gap) for (let i = 0; i < 8; i += 1) ys.push(y); return ys; };
-  const ys = rows(41);
-  assert.equal(ys.length, 40);
+  const ys = rows(46);
+  assert.equal(ys.length, 32);
   assert.ok(sortCheck(ys).every(Boolean), "every sprite passes the check");
   for (const badLines of [false, true]) {
     const { starts } = muxFrame(program, ys, { badLines });
     const shown = ys.filter((y, k) => starts[k & 7].includes(y)).length;
-    assert.equal(shown, 40, `bad lines ${badLines}`);
+    assert.equal(shown, 32, `bad lines ${badLines}`);
   }
   // Negative case: rows 24 lines apart are not all displayed by the model.
   const dense = rows(24).filter((y) => y < 234);

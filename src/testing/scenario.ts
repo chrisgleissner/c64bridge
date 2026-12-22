@@ -10,6 +10,7 @@
  * applied at frame N is first seen by the code that runs after that stop.
  */
 import type { AudioExpectation, CapturedAudio } from "../audio/audioAssertion.js";
+import type { CrashReport } from "./crashDiagnosis.js";
 import { evaluateAssert, resolveAddress, UnknownLabelError, type AssertOutcome, type MachineObserver } from "./assertions.js";
 
 export type JoyDirection = "up" | "down" | "left" | "right" | "fire";
@@ -29,7 +30,7 @@ export interface StepInput {
 export type MemoryType = "u8" | "u16" | "bcd";
 
 export type Assert =
-  | { readonly memory: { readonly at: string; readonly type: MemoryType; readonly bytes?: number; readonly equals?: number; readonly min?: number; readonly max?: number }; readonly windowFrames?: number }
+  | { readonly memory: { readonly at: string; readonly type: MemoryType; readonly bytes?: number; readonly equals?: number; readonly min?: number; readonly max?: number; readonly mask?: number }; readonly windowFrames?: number }
   | { readonly screenText: { readonly text: string; readonly present: boolean }; readonly windowFrames?: number }
   | { readonly sprite: { readonly index: number; readonly x?: number; readonly y?: number; readonly enabled?: boolean }; readonly windowFrames?: number }
   | { readonly frameHash: string; readonly windowFrames?: number }
@@ -44,7 +45,8 @@ export interface Step {
   readonly capture?: { readonly name: string };
 }
 
-export type FrameClockSpec = { readonly label: string } | { readonly rasterLine: number };
+/** `counter`: label or address of a 16-bit frame counter of the program, with which VICE stops only at the frames that the run needs. */
+export type FrameClockSpec = { readonly label: string; readonly counter?: string } | { readonly rasterLine: number };
 
 /** auto picks the best mode the backend supports; VICE always runs exact. */
 export type ScenarioMode = "auto" | "exact" | "tolerance";
@@ -136,7 +138,7 @@ function parseAssert(value: unknown, path: string): Assert {
   switch (kind) {
     case "memory": {
       if (!isRecord(body)) fail(where, "must be an object");
-      onlyKeys(body, ["at", "type", "bytes", "equals", "min", "max"], where);
+      onlyKeys(body, ["at", "type", "bytes", "equals", "min", "max", "mask"], where);
       const at = typeof body.at === "number" ? String(integer(body.at, `${where}.at`, 0, 0xffff)) : nonEmptyString(body.at, `${where}.at`, 64);
       if (!ADDRESS_TEXT.test(at)) fail(`${where}.at`, "must be $HHHH, 0xHHHH, a decimal address or a label");
       const type = body.type;
@@ -148,6 +150,9 @@ function parseAssert(value: unknown, path: string): Assert {
       const min = optionalInteger(body.min, `${where}.min`, 0, limit);
       const max = optionalInteger(body.max, `${where}.max`, 0, limit);
       if (equals === undefined && min === undefined && max === undefined) fail(where, "needs equals, min or max");
+      if (body.mask !== undefined && type === "bcd") fail(`${where}.mask`, "is only allowed with type u8 or u16");
+      const mask = optionalInteger(body.mask, `${where}.mask`, 1, limit);
+      if (mask !== undefined && equals !== undefined && (equals & ~mask) !== 0) fail(`${where}.equals`, "has a bit that mask clears");
       if (min !== undefined && max !== undefined && min > max) fail(`${where}.min`, "is above max");
       return {
         memory: {
@@ -156,6 +161,7 @@ function parseAssert(value: unknown, path: string): Assert {
           ...(equals === undefined ? {} : { equals }),
           ...(min === undefined ? {} : { min }),
           ...(max === undefined ? {} : { max }),
+          ...(mask === undefined ? {} : { mask }),
         },
         ...windowPart,
       };
@@ -351,9 +357,23 @@ export interface ScenarioDriver {
 }
 
 export class FrameClockTimeoutError extends Error {
-  constructor(readonly frame: number, readonly waitedMs: number, hint?: string) {
+  constructor(readonly frame: number, readonly waitedMs: number, readonly hint?: string) {
     super(`The frame clock did not reach frame ${frame} within ${waitedMs} ms${hint ? ` (${hint})` : ""}.`);
     this.name = "FrameClockTimeoutError";
+  }
+
+  /** The same timeout, for a run that knows which frame was the first one missed. */
+  atFrame(frame: number): FrameClockTimeoutError {
+    return new FrameClockTimeoutError(frame, this.waitedMs, this.hint);
+  }
+}
+
+/** The program executed a JAM or BRK opcode before `frame`. */
+export class ProgramCrashError extends FrameClockTimeoutError {
+  constructor(frame: number, readonly report: CrashReport) {
+    super(frame, 0);
+    this.message = `The program crashed before frame ${frame}. ${report.notes.join(" ")}`;
+    this.name = "ProgramCrashError";
   }
 }
 
@@ -361,7 +381,7 @@ export class FrameClockTimeoutError extends Error {
 
 export interface ScenarioFailure {
   readonly frame: number;
-  readonly kind: AssertKind | "frameClock";
+  readonly kind: AssertKind | "frameClock" | "crash";
   readonly step?: number;
   readonly expected: unknown;
   readonly observed: unknown;
@@ -453,7 +473,10 @@ export async function runScenario(steps: readonly Step[], driver: ScenarioDriver
       } catch (error) {
         if (!(error instanceof FrameClockTimeoutError)) throw error;
         framesRun = error.frame;
-        failed.push({ frame: error.frame, kind: "frameClock", expected: `a frame-clock stop for frame ${error.frame}`, observed: error.message });
+        if (error instanceof ProgramCrashError) {
+          const { verdict, pc, notes } = error.report;
+          failed.push({ frame: error.frame, kind: "crash", expected: `the program runs at frame ${error.frame}`, observed: { verdict, pc: pc.address, ...(pc.symbol ? { symbol: pc.symbol } : {}), note: notes.join(" ") } });
+        } else failed.push({ frame: error.frame, kind: "frameClock", expected: `a frame-clock stop for frame ${error.frame}`, observed: error.message });
         break;
       }
       framesRun = frame + 1;

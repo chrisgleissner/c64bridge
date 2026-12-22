@@ -49,7 +49,7 @@ SWV-060	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:429-444	2026-12-
 SWV-061	retired	bridge		2026-12-12	replaced by SWV-295: sidwave 0.13.0 reads only sidwave 1.7 and the package specification no longer states a version for effects; the composer writes sidwave 1.7, not 1.2
 SWV-062	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:183-185	2026-12-03	game build arguments origin, assembler, symbols
 SWV-063	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:201-231	2026-12-03	
-SWV-064	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:201-231 ; src:BRIDGE:data/sound/sfx/shot.yaml:1	2026-12-03	Not compiled: header compared with the sum of step waits in the same file (one wait unit = one play call assumed)
+SWV-064	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:209-239 ; test:test/sidwaveAuditionSfx.test.mjs	2026-12-03	Not compiled: header compared with the sum of step waits in the same file (one wait unit = one play call assumed)
 SWV-065	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:201-231	2026-12-03	the sample program is assembled from this text and run with a stub player on a 6502 emulator by test/knowledge/soundGameCalls.test.mjs (SWV-299)
 SWV-066	design	bridge	src:BRIDGE:mcp/schemas/c64_input.schema.json:85-87	2026-12-03	
 SWV-067	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-110	2026-12-03	
@@ -191,3 +191,4 @@ SWV-299	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	the w
 SWV-300	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	game_songs.yaml on a 6502 emulator; also measured over the whole of init: 3 of 215 (game_songs) and 4 of 226 (composed chiptune) evenly spaced positions corrupt the song, 4,390 to 4,612 cycles into init; no position in stop or sfx does
 SWV-301	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	arp_ballad.yaml on a 6502 emulator with D set for one play call; D set at one of the first 60 calls also changes later calls within 120 calls at 58 positions (chiptune_drive 20, funk_bass 29, title_fanfare 30, fuer_elise 3, game_songs 1); the NMOS 6510 keeps D on an interrupt (GDEV-014)
 SWV-302	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	drum_and_bass.yaml: SID registers after the first and the second call of a frame differ in more than half of 200 frames; not judged by ear
+SWV-303	test	bridge	test:test/knowledge/soundGameCalls.test.mjs	2026-12-22	acid_line.yaml on a 6502 emulator: 1,000 play calls after stop; the first call that writes a volume above 0 was 8 (chiptune_drive) to 584 (funk_bass) in nine shipped examples and none in 3,000 calls in five

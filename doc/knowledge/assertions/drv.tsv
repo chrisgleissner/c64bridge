@@ -102,3 +102,4 @@ DRV-100	test	c64,vice	test:test/knowledge/driveVice.test.mjs	2026-12-21	append w
 DRV-101	test	c64,vice	test:test/knowledge/driveVice.test.mjs	2026-12-21	run on x64sc 3.10 with the registered 1541 DOS ROM and KERNAL-03; c64 inferred from the same ROM images, not measured
 DRV-102	test	c64,vice	test:test/knowledge/driveVice.test.mjs	2026-12-21	run on x64sc 3.10 with the registered 1541 DOS ROM and KERNAL-03; c64 inferred from the same ROM images, not measured
 DRV-103	test	c64,vice	test:test/knowledge/driveVice.test.mjs	2026-12-21	run on x64sc 3.10 with the registered 1541 DOS ROM and KERNAL-03; c64 inferred from the same ROM images, not measured
+DRV-104	test	c64,vice	test:test/knowledge/driveVice.test.mjs	2026-12-22	the first call reads a missing file (status 62, $98 = 0 afterwards), the second call with the right name succeeds; run on x64sc 3.10 with the registered 1541 DOS ROM and KERNAL-03; c64 inferred from the same ROM images, not measured

@@ -52,6 +52,7 @@ import {
   ViceBackend,
   type ViceStopState,
   type CpuControl,
+  type ExclusiveMonitorTools,
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
 } from "./device.js";
@@ -131,7 +132,8 @@ export class KeyboardQueueDrainTimeoutError extends Error {
       : delivered === 0
         ? ` The keyboard queue still holds ${pending} byte(s) from earlier input, so nothing was queued.`
         : ` ${pending} of them are still queued and are typed when the machine reads the keyboard; do not send them again.`;
-    super(`Keyboard queue did not drain after ${timeoutMs}ms; delivered ${delivered} of ${requested} byte(s).${queued} Resume the machine, then send only the remaining ${requested - delivered} byte(s).`);
+    const rest = requested - delivered;
+    super(`Keyboard queue did not drain after ${timeoutMs}ms; delivered ${delivered} of ${requested} byte(s).${queued} ${rest > 0 ? `Resume the machine, then send only the remaining ${rest} byte(s).` : "There is nothing left to send; resume the machine if it is paused."}`);
     this.name = "KeyboardQueueDrainTimeoutError";
     this.delivered = delivered;
     this.requested = requested;
@@ -799,15 +801,16 @@ export class C64Client {
 
   /** One monitor connection for a whole scenario run, with nothing else interleaved (see ViceBackend.withExclusiveMonitor). */
   async viceExclusiveMonitor<T>(
-    fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
+    fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>,
   ): Promise<T> {
     const backend = await this.requireViceBackend();
     return backend.withExclusiveMonitor(fn);
   }
 
   /** Runs several monitor commands in one stop of the CPU; the CPU is left as it was found. */
-  async viceInspect<T>(fn: (client: ViceClient) => Promise<T>): Promise<T> {
-    return this.withViceMonitor(fn);
+  async viceInspect<T>(fn: (client: ViceClient, saveSnapshot: (file: string) => Promise<void>) => Promise<T>): Promise<T> {
+    const backend = await this.requireViceBackend();
+    return backend.withMonitor((client) => fn(client, (file) => backend.saveSnapshot(client, file)));
   }
 
   /** VICE runs on this machine, so a snapshot file that it writes can be read here. */
@@ -1318,7 +1321,7 @@ export class C64Client {
     }
   }
 
-  /** Uploads a cartridge image and runs it (Ultimate only). */
+  /** Uploads a cartridge image and runs it. */
   async runCrt(crt: Uint8Array | Buffer): Promise<RunBasicResult> {
     try {
       const facade = await this.facadePromise;
@@ -3842,21 +3845,14 @@ export class C64Client {
 
     /** Saves the emulator state to a snapshot file (Binary Monitor 0x41). The path is a path on the VICE host. */
     async viceSnapshotSave(path: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
-      // Saving a snapshot makes VICE write a pending disk track, so the attached image is settled first.
       const backend = await this.requireViceBackend();
-      await backend.withMonitor(async (client) => {
-        await backend.settleAttachedImage(client);
-        await client.dumpSnapshot(path, options);
-      });
+      await backend.withMonitor((client) => backend.saveSnapshot(client, path, options));
     }
 
     /** Restores a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. */
     async viceSnapshotRestore(path: string): Promise<number> {
       const backend = await this.requireViceBackend();
-      return backend.withMonitor(async (client) => {
-        await backend.settleAttachedImage(client);
-        return client.undumpSnapshot(path);
-      });
+      return backend.withMonitor((client) => backend.loadSnapshot(client, path));
     }
 
     async viceVersionInfo(): Promise<{ readonly version: string; readonly svnRevision: number }> {

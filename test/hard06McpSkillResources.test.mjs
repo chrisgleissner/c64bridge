@@ -39,6 +39,7 @@ test("MCP-3 every packaged skill is a c64://skills resource and prompts referenc
 test("MCP-3 knowledge text served to clients names skills by resource URI", async () => {
   assert.equal(rewriteSkillPaths("route to `.github/skills/hello-world/SKILL.md` or ../skills/sid-music/SKILL.md"), "route to `c64://skills/hello-world` or c64://skills/sid-music");
   assert.equal(rewriteSkillPaths("in `.github/skills/*/SKILL.md`"), "in `c64://skills/<name>`");
+  assert.equal(rewriteSkillPaths("skill `.github/skills/sid-music/SKILL.md` (`c64://skills/sid-music`)"), "skill `c64://skills/sid-music`");
   await withSharedMcpClient(async ({ client }) => {
     const bootstrap = await client.request({ method: "resources/read", params: { uri: "c64://guide/bootstrap" } }, ReadResourceResultSchema);
     assert.equal(bootstrap.contents[0].text.includes(".github/skills/"), false);

@@ -11,8 +11,6 @@ setup:  sei
         rts
 main:   inc $fb
         jmp main
-irq:    pha
-        inc $fb
+irq:    inc $fb
         asl $d019
-        pla
-        rti
+        jmp $ea81

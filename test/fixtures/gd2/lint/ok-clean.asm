@@ -2,9 +2,9 @@
 *=$C000
 setup:  sei
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
+        sta $ffff
         lda #$01
         sta $d01a
         cli

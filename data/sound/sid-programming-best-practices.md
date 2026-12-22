@@ -144,16 +144,16 @@ A template for a musically expressive melody with varied timing and phrasing.
 ### Example Implementation
 
 ```basic
-REM ALLE MEINE ENTCHEN - MUSICAL PHRASING
-POKE 54296,15:POKE 54277,17:POKE 54278,240
-
-REM OPENING PHRASE - emphasis on first note
-POKE 54273,30:POKE 54274,0:POKE 54276,17:FOR I=1 TO 250:NEXT I:POKE 54276,16:FOR I=1 TO 40:NEXT I
-POKE 54273,34:POKE 54274,0:POKE 54276,17:FOR I=1 TO 180:NEXT I:POKE 54276,16:FOR I=1 TO 40:NEXT I
-REM ... continued with varied timing for musical expression
+10 REM ALLE MEINE ENTCHEN, FIRST PHRASE (C-D-E-F-G-G), PAL NOTE VALUES
+20 POKE 54296,15:POKE 54277,17:POKE 54278,240
+30 FOR N=1 TO 6:READ L,H,D,P
+40 POKE 54272,L:POKE 54273,H:POKE 54276,17:FOR I=1 TO D:NEXT I
+50 POKE 54276,16:FOR I=1 TO P:NEXT I
+60 NEXT N
+70 REM LOW BYTE, HIGH BYTE, NOTE LENGTH, PAUSE
+80 DATA 103,17,250,40,137,19,180,40,237,21,180,40
+90 DATA 59,23,180,40,19,26,200,50,19,26,400,150
 ```
-
-**Complete example**: See `data/basic/examples/audio/alle-meine-entchen-expressive.bas`
 
 ### Timing Patterns for Different Musical Effects
 

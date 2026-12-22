@@ -45,7 +45,7 @@ export interface Charset {
   readonly bytes: Uint8Array;
 }
 
-/** Characters, tiles built from them, and a map of tiles (convert_tiles). Hires characters, one ink colour each. */
+/** Characters, tiles built from them, and a map of tiles (convert_tiles). Hires characters with one ink colour each, or multicolor text mode. */
 export interface TileSet {
   readonly charset: Charset;
   /** Tile size in pixels; both are multiples of 8. */
@@ -54,6 +54,8 @@ export interface TileSet {
   readonly colorMode: "char" | "tile";
   /** Paper colour of every character (also the value of VIC-II background colour 0). */
   readonly background: number;
+  /** $D022 and $D023, for a multicolor set only. The colours of its tiles are colour RAM values: bit 3 selects a multicolor character. */
+  readonly shared?: readonly [number, number];
   /** One entry per distinct tile: character numbers row by row, and the ink colour of each (one for a tile in "tile" mode). */
   readonly tiles: ReadonlyArray<{ readonly chars: readonly number[]; readonly colors: readonly number[] }>;
   /** Tile number per map cell, row by row. */
@@ -128,9 +130,12 @@ export interface LoadedImage extends IndexedImage {
   readonly colors: SourceColors;
 }
 
-/** Reads a PNG, GIF, BMP or JPEG from an allowed host path and reduces it to VIC-II colours. */
-export async function loadIndexedImage(inputPath: string): Promise<LoadedImage> {
+/** Reads a PNG, GIF, BMP or JPEG from an allowed host path and reduces it to VIC-II colours. Pixels of the colour `transparent` (RGB) are transparent. */
+export async function loadIndexedImage(inputPath: string, transparent?: readonly number[]): Promise<LoadedImage> {
   const { width, height, data } = await loadRgbaImage(inputPath, "inputPath");
+  if (transparent) {
+    for (let i = 0; i < data.length; i += 4) if (transparent.every((value, channel) => data[i + channel] === value)) data[i + 3] = 0;
+  }
   const colors = translateSourceColors(data, VIC_PALETTE);
   return { ...rgbaToIndexed(width, height, data), colors };
 }

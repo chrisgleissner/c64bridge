@@ -1321,9 +1321,15 @@ test("check: git:<commit>..<ref> codes are checked for existence and containment
 });
 
 test("the CI VICE step list ignores a skipped job or step and a job that may fail (review cycle 6, m7)", () => {
-  const yaml = fs.readFileSync(path.join(REPO, ".github/workflows/build-and-test.yaml"), "utf8");
+  const workflow = fs.readFileSync(path.join(REPO, ".github/workflows/build-and-test.yaml"), "utf8");
   const n = (y) => ciViceTestsFromWorkflow(y).size;
+  // The list joins the VICE steps of all jobs. The conditions are tested on the knowledge-vice job alone.
+  const tools = "  tools-vice:\n";
+  assert.ok(workflow.includes(tools));
+  const yaml = workflow.slice(0, workflow.indexOf(tools));
   assert.ok(n(yaml) >= 13);
+  assert.ok(n(workflow) > n(yaml));
+  assert.equal(n(workflow.replace(tools, `${tools}    if: false\n`)), n(yaml));
   const job = "  knowledge-vice:\n", step = "      - name: Run knowledge VICE experiments\n";
   assert.ok(yaml.includes(job) && yaml.includes(step));
   assert.equal(n(yaml.replace(job, `${job}    if: false\n`)), 0);

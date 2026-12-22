@@ -47,7 +47,7 @@
     {
       "name": "Game Techniques",
       "uri": "c64://gamedev/techniques",
-      "description": "Raster IRQs, multiplexer, scrolling, collision, joystick, sound, PAL/NTSC, turbo check. 35 KB.",
+      "description": "Raster IRQs, multiplexer, scrolling, collision, joystick, sound, PAL/NTSC, turbo check. 37 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -58,7 +58,7 @@
     {
       "name": "Game Toolchain",
       "uri": "c64://gamedev/toolchain",
-      "description": "Project setup, assemblers, C, PRG/D64/CRT build, tests. 25 KB.",
+      "description": "Project setup, assemblers, C, PRG/D64/CRT build, tests. 28 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "gamedev",
@@ -366,7 +366,7 @@
     {
       "name": "SIDWAVE Music Format Specification",
       "uri": "c64://sound/sidwave/spec",
-      "description": "Every field; read single sections. 96 KB.",
+      "description": "Every field; read single sections. 97 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "audio",

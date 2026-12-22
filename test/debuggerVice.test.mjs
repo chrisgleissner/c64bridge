@@ -205,3 +205,78 @@ test("real VICE: faults are named by diagnose, trace and try_run, and the machin
     assert.match(basic.faults[0], /IN 30: PRINT TOTAL\. TOTAL contains the keyword TO/, JSON.stringify(basic));
   });
 });
+
+const RASTER = `*=$c000
+start: sei
+ lda #$7f
+ sta $dc0d
+ lda $dc0d
+ lda #<irq
+ sta $0314
+ lda #>irq
+ sta $0315
+ lda #50
+ sta $d012
+ lda #$1b
+ sta $d011
+ lda #1
+ sta $d01a
+ cli
+main: inc $0400
+ jsr sub
+ jmp main
+sub: ldx #3
+ dex
+ rts
+irq: lda #1
+ sta $d020
+ asl $d019
+ jmp $ea81
+setup: lda #$7f
+ sta $dc0d
+ lda #$c6
+ sta $dd00
+ lda #0
+ sta $d01a
+ rts
+jam: .byte $02`;
+
+test("real VICE: a trial leaves the machine as it was, a JAM is no dead end, and a trace gives raster cycles", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6598, display: ":198" }, async (call) => {
+    const debug = (op, args = {}) => call("c64_debug", { op, ...args });
+    const byte = async (address) => JSON.stringify(await call("c64_memory", { op: "read", address, length: 1 }));
+    await call("c64_program", { op: "upload_run_asm", program: RASTER });
+    await delay(500);
+    const bank = await byte("$DD00");
+    const raster = await debug("trace", { address: "irq, sub", access: "execute", frames: 5, maxHits: 100 });
+    assert.match(raster.perFrame.find((line) => line.includes("irq")), /^1x line 50 cycle \d+(-\d+)?: irq /, JSON.stringify(raster));
+    const border = await debug("trace", { address: "$D020", frames: 5 });
+    const [, stored] = /^1x line 50 cycle (\d+).*: \$01 by STA \$D020 at irq\+2/.exec(border.perFrame[0]) ?? [];
+    assert.ok(Number(stored) > 30 && Number(stored) < 60, JSON.stringify(border));
+
+    // The trial switches the interrupts of the program off and selects another VIC bank.
+    assert.equal((await debug("try_run", { address: "setup" })).outcome, "returned");
+    assert.equal(await byte("$DD00"), bank);
+    const after = await debug("trace", { address: "irq", access: "execute", frames: 5 });
+    assert.ok(after.hits >= 4, `the raster interrupt still comes: ${JSON.stringify(after)}`);
+
+    // A temporary checkpoint that the running program meets at once, and a step that a checkpoint interrupts.
+    const hit = await debug("create_checkpoint", { address: "sub", temporary: true, waitMs: 3000 });
+    assert.deepEqual([hit.hit, hit.cpu, hit.pc], [true, "stopped", "$C02C"]);
+    const { checkpoint } = await debug("create_checkpoint", { address: "irq" });
+    assert.equal((await debug("step", { count: 60_000 })).stoppedEarly, true);
+    await debug("delete_checkpoint", { id: checkpoint.id });
+    await debug("continue_execution");
+    await delay(700);
+    assert.equal((await debug("get_monitor_state")).cpu, "running", "the rest of the step does not stop the CPU again");
+
+    assert.match((await debug("try_run", { address: "jam" })).outcome, /JAM/);
+    assert.equal((await debug("try_run", { address: "setup" })).outcome, "returned", "the machine runs on after a trial that ended in a JAM");
+    await debug("step");
+    await call("c64_debug", { op: "set_registers", writes: [{ name: "PC", value: "jam" }] });
+    await debug("continue_execution");
+    await delay(300);
+    assert.match((await debug("try_run", { address: "setup" })).outcome, /returned/, "a halted CPU is woken for a trial");
+    assert.match(JSON.stringify(await debug("diagnose")), /JAM/);
+  });
+});

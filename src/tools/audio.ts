@@ -67,6 +67,11 @@ export async function startCompiledSidwave(
   return options.sid ? client.sidplayAttachment(options.sid) : client.runPrg(compiled.prg, options.facade);
 }
 
+/** Whether song `song` of a score (from 0) starts again after its last bar; `loop` is the option of the compiler. */
+export function sidwaveLoops(document: ParsedSidwave, song = 0, loop = true): boolean {
+  return loop && (document.songs ? document.songs[song]?.loop !== false : !document.end);
+}
+
 export function playbackSetupWarnings(document: ParsedSidwave, backend: string, configured?: boolean): string[] {
   return configured && backend !== "vice" ? [] : sidwaveSetupWarnings(document, backend);
 }
@@ -1119,7 +1124,7 @@ export const audioModule = defineToolModule({
 
           const durationSeconds = Math.round((compiled.totalFrames / compiled.framesPerSecond) * 10) / 10;
           const entry = `$${compiled.entryAddress.toString(16).toUpperCase().padStart(4, "0")}`;
-          const message = `Compiled '${document.song.title}' to ${outputFormat.toUpperCase()}${parsed.dryRun ? " (dry run)" : ""}: ${compiled.prg.length} bytes, ${durationSeconds} s per loop (${compiled.totalFrames} frames at ${Math.round(compiled.framesPerSecond * 100) / 100} Hz), PRG entry ${entry} (SYS ${compiled.entryAddress})${outputFile ? `, written to ${outputFile}` : ""}.`;
+          const message = `Compiled '${document.song.title}' to ${outputFormat.toUpperCase()}${parsed.dryRun ? " (dry run)" : ""}: ${compiled.prg.length} bytes, ${durationSeconds} s ${sidwaveLoops(document) ? "per loop" : "and plays once"} (${compiled.totalFrames} frames at ${Math.round(compiled.framesPerSecond * 100) / 100} Hz), PRG entry ${entry} (SYS ${compiled.entryAddress})${outputFile ? `, written to ${outputFile}` : ""}.`;
           const voiceSummaries = document.voices.map((voice) => ({
             id: voice.id,
             name: voice.name,

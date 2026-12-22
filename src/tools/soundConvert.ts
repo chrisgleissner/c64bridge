@@ -48,7 +48,7 @@ export const soundConvertOperations: GroupedOperationConfig[] = [
         const files = writeOutputFiles(args.outputDir, [
           { name: `${name}.pcm`, data: result.pcm },
           { name: `${name}.inc`, data: sampleInclude(name, result) },
-        ], { overwrite: args.overwrite });
+        ], { overwrite: args.overwrite, inputs: [args.inputPath] });
         return jsonResult({
           divider: result.divider, rate: result.rate, expectedRate: result.expectedRate, platform: result.platform, sourceRate: result.sourceRate, sourceChannels: result.sourceChannels,
           bits: result.bits, channels: result.channels, frames: result.frames, length: result.length,

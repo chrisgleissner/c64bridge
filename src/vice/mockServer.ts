@@ -762,21 +762,28 @@ export class ViceMockServer {
       case 0x71: // step instructions: each step advances the PC by 3 bytes
       case 0x73: { // step return: advances the PC by 0x10 (the mock has no CPU, so it does not look for the RTS)
         if (cmd === 0x71 && body.length < 3) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
-        const advance = cmd === 0x71 ? 3 * (body.readUInt16LE(1) || 1) : 0x10;
+        const advance = cmd === 0x71 ? 3 * body.readUInt16LE(1) : 0x10;
         const execute = () => {
           this.armedStep = null;
           this.registerValues.set(REG_PC, (this.pc() + advance) & 0xffff);
           if (socket.destroyed) return;
-          this.emitResumed(socket);
+          if (runsRoutine) this.running = false;
+          else this.emitResumed(socket);
           this.emitStopped(socket);
         };
         // VICE acknowledges first, then sends Resumed, and Register Info and Stopped when the code has run.
         if (this.armedStep) clearTimeout(this.armedStep);
         this.armedStep = null;
+        if (cmd === 0x71 && body.readUInt16LE(1) === 0) { // no instruction to count: the CPU runs on (monitor.c:2885)
+          this.afterResponse = () => this.resumeCpu(socket);
+          return buildResponse(cmd, reqId);
+        }
         const callsRoutine = cmd === 0x73 || body[0] === 1;
-        const wait = callsRoutine && this.routineMs !== undefined ? this.routineMs : this.stepEventDelayMs;
+        const runsRoutine = callsRoutine && this.routineMs !== undefined;
+        const wait = runsRoutine ? this.routineMs : this.stepEventDelayMs;
         if (wait === undefined) this.afterResponse = execute;
         else this.armedStep = setTimeout(execute, wait);
+        if (runsRoutine) this.afterResponse = () => { this.running = true; this.emitResumed(socket); };
         return buildResponse(cmd, reqId);
       }
       case 0x83: { // registers metadata
@@ -830,6 +837,8 @@ export class ViceMockServer {
             const parsed = strtolBase0(text);
             if (parsed === null) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
             this.resources.set(name, parsed);
+          } else if (name === "CartridgeFile") {
+            if (!this.setCartridgeFile(text)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
           } else {
             this.resources.set(name, text);
           }
@@ -1104,7 +1113,26 @@ export class ViceMockServer {
       ["Sid8AddressStart", 57280],
       ["JAMAction", 1],
       ["KernalName", "kernal-901227-03.bin"],
+      ["CartridgeFile", ""],
     ]);
+  }
+
+  /** For tests: the image of the attached cartridge, or null. */
+  attachedCartridge: Buffer | null = null;
+
+  /**
+   * set_cartridge_file (c64cart.c:543): the current name again does nothing, and the name of a missing file only clears the
+   * resource. Otherwise the old cartridge is detached with a power cycle, also when the new image holds no ROM and fails.
+   */
+  private setCartridgeFile(file: string): boolean {
+    if (this.resources.get("CartridgeFile") === file) return true;
+    const image = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    this.resources.set("CartridgeFile", image ? file : "");
+    if (!image) return true;
+    this.attachedCartridge = image.length > 0x40 ? image : null;
+    this.resetState(true, true);
+    if (this.attachedCartridge) this.memory.fill(0x20, SCREEN_BASE, SCREEN_BASE + SCREEN_SIZE); // the cartridge runs, not BASIC
+    return this.attachedCartridge !== null;
   }
 
   /** For tests: removes a resource, as a VICE build that lacks it. */

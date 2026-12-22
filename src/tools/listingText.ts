@@ -40,7 +40,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       lint: "Check game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches.",
     },
     params: {
-      path: "Ultimate path (//USB0/demo.prg); host path on VICE, for lint and with location host.",
+      path: "Ultimate path (//USB0/demo.prg); host path on VICE, with location host, and for a source file (instead of program).",
       location: "host: upload a host file to the Ultimate.",
       symbolsFile: "Label file (VICE, 64tass, ACME, KickAssembler); its labels then work as addresses.",
       verify: "Watch the screen up to 2 s for output, end or error (with line); else nothing is observed.",
@@ -163,7 +163,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       import: "SpritePad .spd v1, Spritemate .spm, CharPad .ctm v5 hires, Tiled .tmx 1.x, Petmate v1-3, Koala, Art Studio to asset files.",
       capture_sequence: "Save frames as numbered PNGs.",
       compare_frames: "Compare a frame with a golden image.",
-      analyze_motion: "Judder, stalls, tearing and sprite visibility of a sequence.",
+      analyze_motion: "Rows that change, flicker or scroll, judder, stalls, tearing and sprite visibility in a sequence.",
     },
     params: {
       includePixels: "Raw pixels.",
@@ -179,6 +179,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       background: "0-15 or transparent.",
       colorMode: "Ink per character or tile.",
       tileWidth: "Multiple of 8.",
+      region: { type: "array", description: "[x, y, width, height]" },
       maskPath: "White is ignored.",
       sprites: { type: "array", items: { type: "array" }, description: "[x, y, width, height, color] each." },
       ...bare(
@@ -308,7 +309,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     description: "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.",
     searchHint: "play sid music tune song mod file, sound effect sfx, record audio, volume, silence, voice",
     ops: {
-      play: "Play any music file (SIDWave, SID, MIDI, MOD, tracker, notation, PRG); reports losses.",
+      play: "Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.",
       capture_samples: "Stereo PCM of the Ultimate.",
       ...bare("set_volume", "note_on", "note_off", "silence_all"),
       reset: "Reset the SID registers.",
@@ -320,7 +321,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       pipeline: "Compile, play and check a score.",
       analyze: "Check SID audio or a host WAV.",
       record_analyze: "Record and check; the Ultimate stream, or the host microphone on other backends.",
-      audition_sfx: "Play one game sound effect; reports its cycles.",
+      audition_sfx: "Play one game sound effect; reports its cycles; includeScore: also its score.",
       convert_sample: "WAV to sampler PCM, on the host.",
     },
     params: {
@@ -341,7 +342,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       request: "\"Does it sound right\" adds a verdict.",
       sfxPreset: "shot, explosion, pickup, jump, hit, power_up, menu_blip, game_over",
       platforms: { type: "array", items: { type: "string", enum: ["vice", "c64u", "u2"] } },
-      ...bare("count", "encoding", "hard", "voice", "frequencyHz", "waveform", "pulseWidth", "root", "style", "seed", "format", "outputPath", "restoreActiveBackend", "overwrite", "effect"),
+      ...bare("count", "encoding", "hard", "voice", "frequencyHz", "waveform", "pulseWidth", "root", "style", "seed", "format", "outputPath", "restoreActiveBackend", "overwrite", "effect", "includeScore", "grid"),
     },
     unlisted: [
       "cpg", "verifySilenceBefore", "verifySilenceAfter", "silenceDurationSeconds", "silenceRmsThreshold", "postSilenceWaitMs", "silenceWaitMs",
@@ -354,7 +355,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     ops: {
       formats: "Conversion formats.",
       inspect: "Detect and describe a music file.",
-      convert: "Convert between music formats.",
+      convert: "Convert music formats.",
       validate: "Check a score.",
       lint: "Musical and hardware problems of a score.",
       format: "Canonical form of a score.",
@@ -382,7 +383,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       assembler: "Also write a source include.",
       maxCycles: "Limit per play call.",
       forDevice: "Use the machine's clock and SID model.",
-      grid: "Beats.",
+      grid: "Beats; imports find it.",
       scope: { type: "object", description: "{voices: [], sections: []}" },
       allowChanges: "Allow lossy steps.",
       comparePath: "Second file.",
@@ -402,7 +403,8 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     description: "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, VICE breakpoints.",
     searchHint: "debugger, why did program crash hang freeze black screen, breakpoint, watchpoint, single step, registers program counter, trace who writes, raster time cycles profile",
     ops: {
-      ...bare("list_checkpoints", "get_checkpoint", "delete_checkpoint", "toggle_checkpoint", "set_condition", "list_registers", "get_registers", "set_registers", "step"),
+      ...bare("list_checkpoints", "get_checkpoint", "toggle_checkpoint", "set_condition", "list_registers", "get_registers", "set_registers", "step"),
+      delete_checkpoint: "id 0: all.",
       create_checkpoint: "Breakpoint, or watchpoint with operations.",
       step_return: "Run until the routine returns.",
       get_monitor_state: "Registers and monitor state.",
@@ -412,7 +414,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       profile_border: "Raster lines per $D020 marker colour.",
       profile_frame: "Raster timeline and cycles per routine.",
       diagnose: "Name a program's fault; on hardware from crashRecord.",
-      trace: "Who writes, reads or runs an address; the program runs on.",
+      trace: "Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.",
       try_run: "Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
     },
     params: {
@@ -485,7 +487,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
     },
     params: {
       program: { type: "object", description: "{prgPath, symbolsFile, tapeAddress} or {project}" },
-      frameClock: { type: "object", description: "{label} or {rasterLine}" },
+      frameClock: { type: "object", description: "{label, counter} or {rasterLine}" },
       mode: { type: "string", enum: ["auto", "exact", "tolerance"] },
       timeline: { type: "array", items: { type: "object" } },
       cases: { type: "array", description: "{in, expect}" },

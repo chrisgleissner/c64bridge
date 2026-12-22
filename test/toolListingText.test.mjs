@@ -60,6 +60,19 @@ test("a published property accepts no type or value that the validator refuses",
   }
 });
 
+test("the listing states the forms of a call that its names do not show", () => {
+  const schemaOf = (name) => tools.find(({ tool }) => tool.name === name);
+  const property = (name, key) => schemaOf(name).schema.properties[key]?.description ?? "";
+  assert.match(schemaOf("c64_debug").description, /trace\(address.*several: "irq1,irq2"/);
+  assert.match(schemaOf("c64_debug").description, /delete_checkpoint\(id\): id 0: all/);
+  assert.match(schemaOf("c64_sound").description, /audition_sfx\(.*includeScore\?\).*score/);
+  assert.match(property("c64_program", "path"), /source file \(instead of program\)/);
+  assert.match(property("c64_test", "frameClock"), /counter/);
+  assert.match(property("c64_memory", "condition"), /comparison/);
+  assert.match(property("c64_graphics", "region"), /width, height/);
+  assert.match(property("c64_sidwave", "grid"), /import/);
+});
+
 test("a refused call states the correct form, because the listing does not hold the limits", async () => {
   const ctx = { client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
   const refused = async (tool, args) => (await toolRegistry.invoke(tool, args, ctx).catch((error) => unknownErrorResult(error))).content[0].text;

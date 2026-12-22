@@ -25,13 +25,14 @@ Build: one assembly file goes to `upload_run_asm` (steps below). Use `c64_projec
 ## Execution
 
 1. Read more only when the program needs it: `c64://memory/map` or `c64://memory/zero-page-and-workspace` to place code and data, `c64://assembly/6510-spec#cycle-and-opcode-tables` for exact cycles, the `c64://ultimate/*` document of a feature that only an Ultimate has. `c64_rag` with `op: "asm"` finds a single passage.
-2. Write the source with labels and one place for all addresses, then call `c64_program` `op: "upload_run_asm"`. It lists every assembly error with its line.
+2. Write the source with labels and one place for all addresses, then call `c64_program` `op: "upload_run_asm"`. It lists every assembly error with its line. For a source that you will change and run again, write it to a file and pass `path` instead of `program`. <!-- A:TOOL-712b -->
    With `verify: true` a program that shows nothing on the screen and does not return ends in an error with `undecided: true`. That is not a sign of a crash: read one of its variables or take a screenshot. <!-- A:TOOL-714c --> Code cannot start under a ROM: begin below `$A000` or at `$C000-$CFFF`, change `$01`, then jump. <!-- A:TOOL-714e -->
 3. To run with turbo, REU, Command Interface, more SIDs or a video standard on an Ultimate, pass a `machine` profile to `c64_program` `run_prg`. `upload_run_asm` takes no `machine` profile: assemble to a PRG file and start that. <!-- A:TOOL-105 -->
+4. When the program crashes, hangs or gives a wrong result on VICE: `c64_debug` with `op: "diagnose"`; next steps in `c64://skills/memory-debug`, step 5. <!-- A:TOOL-960 -->
 
 ## Validation
 
-Check visible output with `c64_memory` `op: "read_screen"` or `c64_graphics` `op: "capture_frame"`, and code, vectors or registers with `c64_memory` `op: "read"`. When the program crashes or hangs, follow `c64://skills/memory-debug`.
+Check visible output with `c64_memory` `op: "read_screen"` or `c64_graphics` `op: "capture_frame"`, and code, vectors or registers with `c64_memory` `op: "read"`.
 
 ## Safety
 

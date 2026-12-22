@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { assembleWithDiagnostics, type DiagnosticsResult, type ListingEntry } from "6502-toolkit/assembler";
+import { assembleWithDiagnostics, type DiagnosticsResult, type ListingEntry } from "../../tools/translation/assembler.js";
 import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
 import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
@@ -90,6 +90,9 @@ export const builtinAdapter: ToolchainAdapter = {
       ...(result.prg ? { prg: result.prg } : {}),
       labels: result.symbols ?? new Map(),
       placed: placedRanges(result, request.segments),
+      written: result.listing.filter((entry) => entry.byteCount > 0).map((entry) => ({
+        start: entry.address, end: entry.address + entry.byteCount - 1, instruction: entry.cycles !== undefined, text: entry.text,
+      })),
       ...(request.listing && result.ok ? { listing: formatListing(result.listing) } : {}),
     };
   },
