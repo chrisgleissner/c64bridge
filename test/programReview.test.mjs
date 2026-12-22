@@ -7,7 +7,7 @@ import { addLines, reportRun, reportText } from "../src/testing/review/report.js
 import { isSeen } from "../src/testing/review/picture.js";
 import { runForReview } from "../src/testing/review/runVice.js";
 import { parseScript, ScriptPlayer } from "../src/testing/review/script.js";
-import { different, sheet } from "../src/testing/review/sheet.js";
+import { different, enlarge, sheet } from "../src/testing/review/sheet.js";
 import { groups } from "../src/testing/review/verdict.js";
 import { CHECKED } from "./fixtures/reviewCorpus.mjs";
 import { judged } from "./helpers/replayModel.mjs";
@@ -91,6 +91,12 @@ test("the runner holds an input for its frames, takes pictures around it and put
   assert.ok(progress.length > 3);
 });
 
+test("a run that takes too long ends with what it has checked", async () => {
+  const { result, player } = await run(GAME, { frames: 5000, mostMs: 30 });
+  assert.equal(result.late, true);
+  assert.match(reportRun({ ...result, symbols: new Map(), failures: player.failures, cut: "not 5,000" }).summary, /^Checked \d+ frames \(PAL\), not 5,000: no fault\.$/);
+});
+
 test("a long run is stepped in stretches without a gap in the history", async () => {
   const { result } = await run(GAME, { frames: 150 });
   assert.equal(result.replay.gap, false);
@@ -160,10 +166,19 @@ test("the report names the source line once, and stays below its limit", () => {
   assert.equal(addLines("a ($C000) b ($C000) c ($E000)", (address) => (address === 0xc000 ? "12" : undefined)), "a ($C000, line 12) b ($C000) c ($E000)");
   const many = { summary: "S.", faults: Array.from({ length: 12 }, (_, index) => `fault ${index} ${"word ".repeat(80)}`), notes: ["note"], measured: "m ".repeat(400) };
   const text = reportText(many, ["Pictures: end."]);
-  assert.ok(text.length <= 1500, `${text.length} characters`);
+  assert.ok(text.length <= 2000, `${text.length} characters`);
   assert.match(text, /^S\.\n1\. fault 0 .*\.\.\.\n/);
-  assert.match(text, /\d+ more faults not shown\./);
+  assert.match(text, /\nIn short: fault \d /);
+  for (let index = 0; index < 12; index += 1) assert.ok(text.includes(`fault ${index} `), `fault ${index} is counted and named`);
   assert.match(text, /Pictures: end\.$/);
+});
+
+test("a fault that an earlier report has explained is only named", () => {
+  const known = new Set();
+  const report = (faults, notes = []) => reportText({ summary: "S.", faults, notes, measured: "" }, [], { known });
+  const late = (count) => `The main loop (wait at w ($${count}930), line ${count}) runs every frame, but was late ${count} times, first in frame ${count}0; ${"and so on ".repeat(10)}`;
+  assert.match(report([late(3), "Voice 1 is out of tune: 5."], ["Look here 1."]), /^S\.\n1\. The main loop .*\n2\. Voice 1 .*\nLook at: Look here 1\.$/);
+  assert.match(report([late(5), "Voice 2 is out of tune: 5."], ["Look here 2."]), /^S\.\n1\. Voice 2 is out of tune: 5\.\nAs before: The main loop \(wait at w .{20,70}\.$/);
 });
 
 test("the horizontal blank hides a colour change, and the window hides the border", () => {
@@ -182,5 +197,7 @@ test("the pictures of a run form one image, without repeated ones", () => {
   const picture = (colour) => ({ picture: { width: 4, height: 2, pixels: new Uint8Array(8).fill(colour) } });
   assert.deepEqual(different([picture(1), picture(1), picture(2), picture(1)]).map(({ picture: { pixels } }) => pixels[0]), [1, 2, 1]);
   const size = (count) => { const { width, height } = sheet(Array.from({ length: count }, () => picture(1).picture)); return [width, height]; };
+  const cut = enlarge({ width: 4, height: 3, pixels: Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) }, [2, 1, 9, 1]);
+  assert.deepEqual([cut.width, cut.height, cut.pixels[0], cut.pixels[7], cut.pixels[8], cut.pixels[127]], [16, 8, 6, 6, 7, 7]);
   assert.deepEqual([size(1), size(2), size(4), size(5)], [[4, 2], [10, 2], [10, 6], [16, 6]]);
 });

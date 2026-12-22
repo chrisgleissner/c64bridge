@@ -43,6 +43,8 @@ export interface RunOptions {
   readonly segments?: CrashInput["segments"];
   readonly signal?: AbortSignal;
   readonly onProgress?: (frame: number) => void;
+  /** The run ends after this time, with what it has checked by then. */
+  readonly mostMs?: number;
 }
 
 export interface Picture { readonly frame: number; readonly label: string; readonly picture: BorderFrame }
@@ -54,6 +56,8 @@ export interface ReviewRun {
   readonly diagnoses: ReadonlyArray<{ readonly frame: number; readonly diagnosis: Diagnosis }>;
   readonly inputs: ReadonlyArray<{ readonly frame: number; readonly label: string }>;
   readonly image: ProgramImage;
+  /** The time was over before the wanted number of frames. */
+  readonly late: boolean;
 }
 
 const STRETCH = 60_000;
@@ -165,10 +169,13 @@ class Runner {
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
     let end = options.frames;
+    const last = Date.now() + (options.mostMs ?? Number.POSITIVE_INFINITY);
+    let late = false;
     for (;;) {
       options.signal?.throwIfAborted();
       const frame = replay.completed;
       if (this.over(frame) || this.ended) break;
+      if (Date.now() > last) { late = true; break; }
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.
         if (this.wanted.length > 0) await this.takePicture();
@@ -188,7 +195,7 @@ class Runner {
       else await this.advance(target, player.waiting ? WATCH : STRETCH);
     }
     await this.finish();
-    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image };
+    return { replay, pictures: this.pictures, diagnoses: this.diagnoses, inputs: this.inputs, image: this.image, late };
   }
 
   /** Whether nothing of the program is left to run. */

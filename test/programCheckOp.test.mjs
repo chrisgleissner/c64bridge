@@ -51,6 +51,11 @@ test("[A:TOOL-960r] run_and_check answers with one short text and one image, and
   assert.match(text, new RegExp(`mv \\(\\$C0[0-9A-F]{2}, line ${line}\\)`));
   assert.ok(text.length <= 1600, `${text.length} characters`);
   assert.deepEqual(result.content.map(({ type }) => type), ["text", "image"]);
+  const [, directory, names] = /Pictures \(shown in this order; files in (.*)\): (.*)\.$/.exec(text);
+  for (const name of names.split(", ")) assert.equal(fs.readFileSync(path.join(directory, name)).subarray(1, 4).toString(), "PNG");
+  // The second report on the same program names the fault, and does not explain it again.
+  const again = await check(bad, { program: bad, frames: 60, zoom: [10, 20, 40, 30] });
+  assert.match(again.text, /\nAs before: /);
   assert.equal(Buffer.from(result.content[1].data, "base64").subarray(1, 4).toString(), "PNG");
   assert.equal(getSymbolAddress("mv") !== undefined, true);
   assert.equal(getProgramImage().address, 0xc000);

@@ -44,6 +44,7 @@ const schema = objectSchema({
     script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }),
     pilot: listed(optionalSchema(arraySchema(rule, { maxItems: 60 })), { type: "array" }),
     watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }),
+    zoom: listed(optionalSchema(arraySchema(numberSchema({ integer: true, minimum: 0, maximum: 1000 }), { minItems: 4, maxItems: 4 })), { type: "array" }),
     bothStandards: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
   },
   required: ["op"],

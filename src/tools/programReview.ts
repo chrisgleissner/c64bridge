@@ -1,8 +1,10 @@
 /** c64_program run_and_check: builds a program, runs it on VICE with an input script and reports everything that is wrong with it. */
 import fs from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
+import { encodeIndexedPng } from "../assets/framePng.js";
+import { createDefaultRunDirectory } from "../runArtifacts.js";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { buildProject, loadManifest, manifestSegments, projectOfPrg, resolveProjectDir } from "../project/build.js";
 import { MANIFEST_FILE } from "../project/manifest.js";
@@ -13,7 +15,7 @@ import { KEYS_AT_ONCE, runForReview, type ReviewRun } from "../testing/review/ru
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
 import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
-import { different, sheet } from "../testing/review/sheet.js";
+import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./programRunners.js";
 import { textResult } from "./responses.js";
@@ -31,10 +33,14 @@ export interface CheckArgs {
   readonly pilot?: readonly PilotRule[];
   readonly watch?: readonly string[];
   readonly bothStandards?: boolean;
+  /** Left, top, width and height of the part of the pictures that the answer shows enlarged. */
+  readonly zoom?: readonly number[];
 }
 
 export const CHECK_FRAMES = 500;
-export const MOST_CHECK_FRAMES = 5000;
+export const MOST_CHECK_FRAMES = 20_000;
+/** A call answers after this time with what it has checked. */
+const MOST_MS = 300_000;
 /** Frames that a waitFor may take. */
 const PATIENCE = 500;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -170,12 +176,12 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
     const watch = watched.length > 0 ? new Watch(watched) : undefined;
     const result = await runForReview(client, {
-      prg: built.prg, frames, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
+      prg: built.prg, frames, mostMs: MOST_MS, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
       ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
       onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
     });
     progress[index] = frames;
-    return { result, report: judge(result, player, names, built.lines), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
+    return { result, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
   };
   const parallel = here && availableParallelism() >= CORES_FOR_TWO;
   const { first, second, missing } = await ctx.client.viceExclusiveMonitor(async (client, tools): Promise<{ first: Checked; second: (Checked & { name: string }) | undefined; missing?: string }> => {
@@ -210,17 +216,39 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
     ...(missing === undefined ? [] : [missing]),
     ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
-    ...(pictures.length > 0 ? [`Pictures: ${pictures.map(({ frame, label }) => `frame ${frame} ${label}`).join("; ")}.`] : []),
+    ...(pictures.length > 0 ? [await savePictures(pictures)] : []),
   ];
-  const text = reportText(first.report, extra);
+  const text = reportText(first.report, extra, { known: knownFaults(args.path ?? "") });
   const result = textResult(text);
   if (pictures.length === 0) return result;
-  return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => picture))] };
+  return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
 
-function judge({ replay, diagnoses, pictures }: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>): RunReport {
+/** The faults that earlier calls have explained, by the path of the program. */
+const explained = new Map<string, Set<string>>();
+function knownFaults(program: string): Set<string> {
+  const known = explained.get(program) ?? new Set<string>();
+  explained.delete(program);
+  explained.set(program, known);
+  if (explained.size > 50) explained.delete(explained.keys().next().value!);
+  return known;
+}
+
+/** Writes each picture at full size; the names of the files have the frame and what is shown. */
+async function savePictures(pictures: ReviewRun["pictures"]): Promise<string> {
+  const directory = await createDefaultRunDirectory("check");
+  const names = await Promise.all(pictures.map(async ({ frame, label, picture: { width, height, pixels } }) => {
+    const name = `${frame}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "picture"}.png`;
+    await writeFile(path.join(directory, name), await encodeIndexedPng(width, height, pixels));
+    return name;
+  }));
+  return `Pictures (shown in this order; files in ${directory}): ${names.join(", ")}.`;
+}
+
+function judge({ replay, diagnoses, pictures, late }: ReviewRun, player: ScriptPlayer, symbols: ReadonlyMap<number, string>, lines: ReadonlyMap<number, string>, frames: number): RunReport {
   return reportRun({
     replay, diagnoses, pictures, symbols, failures: player.failures, expectations: player.expectations, remaining: player.remaining,
+    ...(late ? { cut: `not ${frames.toLocaleString("en-US")}, because the call took ${MOST_MS / 1000} s` } : {}),
     ...(lines.size > 0 ? { lineOf: (address: number) => lines.get(address) } : {}),
   });
 }

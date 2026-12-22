@@ -20,7 +20,7 @@ export interface PilotRule {
 interface Store { readonly address: number; readonly bytes: readonly number[] }
 
 interface Rule {
-  readonly name: string;
+  readonly idle: boolean;
   readonly when: Expression | undefined;
   readonly joy: ReadonlyArray<{ readonly port: 1 | 2; readonly mask: number }>;
   readonly key?: string;
@@ -63,9 +63,11 @@ export function parsePilot(rules: readonly PilotRule[], symbols: ReadonlyMap<str
       const value = port === 1 ? rule.joy1 : rule.joy2;
       return value === undefined ? [] : [{ port, mask: joystickMask(value, `${path}.joy${port}`) }];
     });
-    if (joy.length === 0 && rule.key === undefined && rule.shot === undefined && rule.set === undefined && !rule.end) fail(path, "has nothing to do: use joy1, joy2, key, shot, set or end.");
+    // A rule that only has a condition: nothing is pressed in this case.
+    const idle = joy.length === 0 && rule.key === undefined && rule.shot === undefined && rule.set === undefined && !rule.end;
+    if (idle && rule.if === undefined) fail(path, "needs `if` or something to do: joy1, joy2, key, shot, set or end.");
     return {
-      name: rule.if ?? "always", when: rule.if === undefined ? undefined : parseExpression(rule.if, symbols, `${path}.if`), joy, end: rule.end === true,
+      idle, when: rule.if === undefined ? undefined : parseExpression(rule.if, symbols, `${path}.if`), joy, end: rule.end === true,
       ...(rule.key === undefined ? {} : { key: rule.key }), ...(rule.shot === undefined ? {} : { shot: rule.shot }),
       ...(rule.set === undefined ? {} : { set: stores(rule.set, symbols, `${path}.set`) }),
     };
@@ -81,11 +83,14 @@ export class Pilot {
   private readonly sent = new Map<1 | 2, number>();
   private readonly ports: ReadonlySet<1 | 2>;
 
-  constructor(private readonly rules: readonly Rule[]) {
+  private readonly rules: readonly Rule[];
+
+  constructor(rules: readonly Rule[]) {
     this.reads = joinRanges(rules.flatMap(({ when }) => when?.reads ?? []));
     this.used = rules.map(() => 0);
     this.held = rules.map(() => false);
     this.ports = new Set(rules.flatMap(({ joy }) => joy.map(({ port }) => port)));
+    this.rules = rules.map((rule) => rule.idle ? { ...rule, joy: [...this.ports].map((port) => ({ port, mask: 0xff })) } : rule);
   }
 
   /** The decision for this frame. Without `steering` the script still plays: then only the rules without an input count. */
@@ -120,13 +125,13 @@ export class Pilot {
     return { joy, keys, shots, stores: writes, end };
   }
 
-  /** The rules that did nothing, with what they would have done, or undefined: `15 "state == 3" (end)`. */
+  /** The rules that did nothing, or undefined: `4, 6 (shot boss), 15 (end)`. */
   get unused(): string | undefined {
-    const never = this.rules.flatMap(({ name, shot, end }, index) => this.used[index]! > 0 ? [] : [`${index + 1} "${name.length > 60 ? `${name.slice(0, 57)}...` : name}"${shot === undefined ? end ? " (end)" : "" : ` (shot ${shot})`}`]);
+    const never = this.rules.flatMap(({ shot, end }, index) => this.used[index]! > 0 ? [] : [`${index + 1}${shot === undefined ? end ? " (end)" : "" : ` (shot ${shot})`}`]);
     return never.length > 0 ? never.join(", ") : undefined;
   }
 
-  /** `Pilot, frames or times that each rule was used: 212, 31, 0; never: 3 "state == 2" (shot level 2).` */
+  /** `Pilot, frames or times that each rule was used: 212, 31, 0; never: 3 (shot level 2).` */
   summary(): string {
     return `Pilot, frames or times that each rule was used: ${this.used.join(", ")}${this.unused === undefined ? "" : `; never: ${this.unused}`}.`;
   }

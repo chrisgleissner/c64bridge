@@ -19,6 +19,8 @@ export interface ReportInput {
   readonly failures?: readonly string[];
   readonly expectations?: number;
   readonly remaining?: number;
+  /** Why the run ended before the wanted number of frames. */
+  readonly cut?: string;
 }
 
 export interface RunReport {
@@ -57,8 +59,8 @@ function oneColour({ pixels }: BorderFrame): boolean {
   return pixels.length > 0 && pixels.every((pixel) => pixel === pixels[0]);
 }
 
-function headline({ replay, remaining = 0 }: ReportInput): string {
-  const frames = `${times(replay.completed, "frame")} (${replay.timing.name})`;
+function headline({ replay, remaining = 0, cut }: ReportInput): string {
+  const frames = `${times(replay.completed, "frame")} (${replay.timing.name})${cut === undefined ? "" : `, ${cut}`}`;
   const left = remaining > 0 ? `; ${times(remaining, "script step")} did not run` : "";
   if (replay.end) return `The program ${replay.end.kind === "jam" ? "jammed" : "crashed with BRK"} in frame ${replay.frameOf(replay.end.cycle)}${left}`;
   if (replay.returned !== undefined) return `Checked ${frames}; the program returned to BASIC in frame ${replay.frameOf(replay.returned)}${left}`;
@@ -114,25 +116,41 @@ export function addLines(text: string, lineOf: (address: number) => string | und
 const LONGEST_FAULT = 330;
 const clip = (text: string, length: number) => text.length <= length ? text : `${text.slice(0, length - 3).replace(/\s+\S*$/, "")}...`;
 
-/** The report in at most `limit` characters: the first faults in full, then the measured values, then the remarks. */
-export function reportText({ summary, faults, notes, measured }: RunReport, extra: readonly string[] = [], limit = 1500): string {
+/** A fault in a few words. */
+const brief = (text: string) => clip(text.replace(/^Frame \d+: /, ""), 85).replace(/[.:]$/, "");
+/** The same fault of another run of the program: its numbers and addresses may differ. */
+const sameFault = (text: string) => text.replace(/^Frame \d+: /, "").replace(/\b(Sprite|Voice) (\d)/g, (_all, part: string, number: string) => `${part} ${"ABCDEFGH"[Number(number)]}`).replace(/\$[0-9A-F]+|line \d+|[\d.,]+/g, "#").slice(0, 90);
+
+/**
+ * The report in about `limit` characters: the first faults in full, the others in a few words, then the measured values and
+ * the remarks. `known` has the faults of earlier reports about this program, which need no second explanation; the new ones
+ * are added.
+ */
+export function reportText({ summary, faults, notes, measured }: RunReport, extra: readonly string[] = [], { limit = 1500, known = new Set<string>() }: { readonly limit?: number; readonly known?: Set<string> } = {}): string {
   const lines = [summary];
   const tail = [...(measured ? [`Measured: ${clip(measured, 420)}.`] : []), ...extra];
   let room = limit - summary.length - tail.reduce((sum, line) => sum + line.length + 1, 0);
-  let left = faults.length;
-  for (const [index, fault] of faults.entries()) {
-    const line = `${index + 1}. ${clip(fault, LONGEST_FAULT)}`;
-    if (line.length + 1 > room - (left > 1 ? 30 : 0)) break;
-    lines.push(line);
-    room -= line.length + 1;
-    left -= 1;
+  const fresh = faults.filter((fault) => !known.has(sameFault(fault)));
+  const before = faults.filter((fault) => known.has(sameFault(fault)));
+  const add = (line: string) => { lines.push(line); room -= line.length + 1; };
+  let shown = 0;
+  for (const fault of fresh) {
+    const line = `${shown + 1}. ${clip(fault, LONGEST_FAULT)}`;
+    // Two faults are always explained, however long the rest is.
+    if (shown >= 2 && line.length + 1 > room - 90 * (faults.length - shown - 1)) break;
+    add(line);
+    shown += 1;
   }
-  if (left > 0) { const more = `${times(left, "more fault")} not shown.`; lines.push(more); room -= more.length + 1; }
+  const rest = fresh.slice(shown);
+  if (rest.length > 0) add(`In short: ${rest.map(brief).join("; ")}.`);
+  if (before.length > 0) add(`As before: ${before.map(brief).join("; ")}.`);
+  for (const fault of fresh.slice(0, shown)) known.add(sameFault(fault));
   for (const note of notes) {
+    if (known.has(sameFault(note))) continue;
     const line = `Look at: ${clip(note, LONGEST_FAULT)}`;
     if (line.length + 1 > room) break;
-    lines.push(line);
-    room -= line.length + 1;
+    add(line);
+    known.add(sameFault(note));
   }
   return [...lines, ...tail].join("\n");
 }
