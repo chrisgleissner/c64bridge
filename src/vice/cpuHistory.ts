@@ -8,7 +8,7 @@
 import type { ViceResourceValue } from "./viceClient.js";
 
 export const HISTORY_RESOURCE = "MonitorChisLines";
-/** 1,000,001 entries, about 40 MB. At 2 cycles per instruction, the C64 and one 1541 fill them in 50 frames at the earliest. */
+/** 1,000,001 entries of 24 bytes. At 2 cycles per instruction, the C64 and one 1541 fill them in 50 frames at the earliest. */
 export const SAFE_HISTORY_LINES = 200_000;
 
 export interface HistoryResourceClient {
