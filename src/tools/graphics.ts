@@ -476,6 +476,13 @@ async function executeGenerateSprite(rawArgs: unknown, ctx: ToolExecutionContext
 
 const PETSCII_DRAW_TIMEOUT_MS = 30_000;
 const PETSCII_DRAW_POLL_MS = 50;
+/** The generated BASIC loop needs 15.2 ms per code (1820 jiffies for 2000 codes in x64sc); the limit allows for a slow host. */
+const PETSCII_DRAW_MS_PER_CODE = 30;
+
+/** Time limit for a picture of `codes` PETSCII codes, the RVS ON and RVS OFF codes included. */
+export function petsciiDrawTimeoutMs(codes: number): number {
+  return Math.max(PETSCII_DRAW_TIMEOUT_MS, 10_000 + codes * PETSCII_DRAW_MS_PER_CODE);
+}
 const PETSCII_MAX_READ_FAILURES = 3;
 /** BASIC's current line number (CURLIN, low byte first); the high byte is $FF in immediate mode. */
 const CURLIN_ADDRESS = "$0039";
@@ -650,6 +657,7 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       }
       details = toRecord(result.details) ?? {};
     }
+    const warnings = [...(prepared.warnings ?? []), ...(Array.isArray(details.warnings) ? details.warnings as string[] : [])];
     let file: { path: string; bytes: number; fileFormat: string } | undefined;
     if (pendingFile && parsed.outputPath !== undefined) {
       const target = path.resolve(parsed.outputPath);
@@ -678,8 +686,11 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       screenBytes: prepared.screenRam.length,
       colorRamBytes: prepared.colorRam.length,
       displayed: parsed.display,
+      ...(prepared.sourcePalette !== undefined ? { sourcePalette: prepared.sourcePalette } : {}),
+      ...(details.cursorHold !== undefined ? { cursorHold: details.cursorHold } : {}),
       ...(file ? { file } : {}),
       clashes,
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
 
     return jsonResult(data, {
@@ -739,7 +750,7 @@ async function executeCreatePetscii(rawArgs: unknown, ctx: ToolExecutionContext)
           details: normaliseFailure(runResult.details),
         });
       }
-      await waitForPetsciiDrawn(ctx);
+      await waitForPetsciiDrawn(ctx, petsciiDrawTimeoutMs(art.petsciiCodes.length));
     }
 
     const ranOnC64 = !parsed.dryRun && Boolean(runResult?.success);

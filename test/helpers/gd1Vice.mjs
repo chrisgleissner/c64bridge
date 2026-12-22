@@ -23,11 +23,14 @@ export async function realViceSession({ port, display, vice }, fn) {
       FORCE_XVFB: "1", VICE_VISIBLE: "false", VICE_WARP: "true", VICE_TEST_TARGET: "", VICE_ARGS: vice ? "-sounddev dummy -drive8type 1541" : "-sounddev dummy",
     },
   });
-  const call = async (name, args) => {
+  const request = async (name, args) => {
     const result = await connection.client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 });
     assert.ok(!result.isError, `${name} ${args.op}: ${JSON.stringify(result.content)}`);
-    return result.structuredContent.data;
+    return result;
   };
+  const call = async (name, args) => (await request(name, args)).structuredContent.data;
+  /** The data in the text content, which also holds long values such as raw pixels. */
+  call.full = async (name, args) => JSON.parse((await request(name, args)).content[0].text);
   try {
     await fn(call);
   } finally {

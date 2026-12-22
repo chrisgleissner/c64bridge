@@ -6,6 +6,7 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
+import { vicSeesCharRom } from "./ioRange.js";
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Buffer } from "node:buffer";
@@ -357,6 +358,12 @@ const VIDEO_SESSION_MAX_FRAMES = 64;
 /** Shortest interval between two diagnostic records about ignored video datagrams. */
 const IGNORED_VIDEO_REPORT_INTERVAL_MS = 10_000;
 
+const KERNAL_IRQ_HANDLER = 0xEA31;
+/** Free RAM in page 2 that the KERNAL clears at reset and neither BASIC nor the KERNAL uses. */
+const CURSOR_HOLD_ADDRESS = 0x02A7;
+/** LDA $D011 : AND #$20 : BEQ +2 : STA $CC : JMP $EA31 */
+const CURSOR_HOLD_CODE = [0xAD, 0x11, 0xD0, 0x29, 0x20, 0xF0, 0x02, 0x85, 0xCC, 0x4C, 0x31, 0xEA] as const;
+
 export interface BitmapDisplayResult {
   readonly mode: "hires" | "multicolor";
   readonly bank: number;
@@ -371,6 +378,9 @@ export interface BitmapDisplayResult {
     readonly d020: number;
     readonly d021: number;
   };
+  /** How the BASIC cursor was kept from changing the picture; absent when the cursor was off. */
+  readonly cursorHold?: string;
+  readonly warnings?: readonly string[];
   readonly bitmapBytes: number;
   readonly screenBytes: number;
   readonly colorRamBytes: number;
@@ -1074,13 +1084,19 @@ export class C64Client {
         currentDd00,
       });
 
-      // Data first, then the registers that make the VIC-II show it.
-      await this.writeBlocks(facade, [
-        { address: layout.bitmapAddress, bytes: bitmap.bitmapData },
+      const cursor = await this.bitmapCursorHold(facade, bitmap.mode, layout);
+      const cells = [
         { address: layout.screenAddress, bytes: bitmap.screenRam },
         { address: layout.colorRamAddress, bytes: bitmap.colorRam },
+      ];
+      const d011 = { address: 0xD011, bytes: Uint8Array.of(registers.d011) };
+      // Data first, then the registers that make the VIC-II show it. The cursor hold works only while $D011 selects
+      // bitmap mode, so with it the cells that the cursor can change follow the hold and $D011.
+      await this.writeBlocks(facade, [
+        { address: layout.bitmapAddress, bytes: bitmap.bitmapData },
+        ...(cursor.blocks.length > 0 ? [...cursor.blocks, d011, ...cells] : cells),
         { address: 0xDD00, bytes: Uint8Array.of(registers.dd00) },
-        { address: 0xD011, bytes: Uint8Array.of(registers.d011) },
+        ...(cursor.blocks.length > 0 ? [] : [d011]),
         { address: 0xD016, bytes: Uint8Array.of(registers.d016) },
         { address: 0xD018, bytes: Uint8Array.of(registers.d018) },
         { address: 0xD020, bytes: Uint8Array.of(registers.d020, registers.d021) },
@@ -1098,6 +1114,8 @@ export class C64Client {
           bitmapBytes: bitmap.bitmapData.length,
           screenBytes: bitmap.screenRam.length,
           colorRamBytes: bitmap.colorRam.length,
+          ...(cursor.note !== undefined ? { cursorHold: cursor.note } : {}),
+          ...(cursor.warning !== undefined ? { warnings: [cursor.warning] } : {}),
         } satisfies BitmapDisplayResult,
       };
     } catch (error) {
@@ -1106,6 +1124,45 @@ export class C64Client {
         details: this.normaliseError(error),
       };
     }
+  }
+
+  /**
+   * At the READY prompt (and in INPUT) the KERNAL interrupt handler blinks the cursor: it inverts the screen code at the
+   * cursor and writes the colour RAM below it. In bitmap mode those bytes are the colours of an 8x8 cell. The editor
+   * loop rewrites the blink switch $CC on every pass, so a write to $CC does not last; instead a short handler in front
+   * of $EA31 sets $CC in every interrupt while $D011 selects bitmap mode. In text mode the cursor blinks as before.
+   */
+  private async bitmapCursorHold(facade: C64Facade, mode: PreparedVicBitmap["mode"], layout: { readonly screenAddress: number }): Promise<{
+    readonly blocks: ReadonlyArray<{ address: number; bytes: Uint8Array }>;
+    readonly note?: string;
+    readonly warning?: string;
+  }> {
+    try {
+      if ((await facade.readMemory(0x00CC, 1))[0] !== 0) return { blocks: [] };
+      const editorScreen = (await facade.readMemory(0x0288, 1))[0]! << 8;
+      if (mode === "hires" && editorScreen !== layout.screenAddress) return { blocks: [] };
+      const vector = await facade.readMemory(0x0314, 2);
+      const irq = vector[0]! | (vector[1]! << 8);
+      const code = await facade.readMemory(CURSOR_HOLD_ADDRESS, CURSOR_HOLD_CODE.length);
+      const present = CURSOR_HOLD_CODE.every((byte, index) => code[index] === byte);
+      const note = `The cursor does not blink while bitmap mode is on, because it would change the picture: the interrupt vector $0314 points to a short handler at $${hex4(CURSOR_HOLD_ADDRESS)}. A reset or RUN/STOP+RESTORE removes it.`;
+      if (irq === CURSOR_HOLD_ADDRESS && present) return { blocks: [], note };
+      if (irq === KERNAL_IRQ_HANDLER && (present || code.every((byte) => byte === 0))) {
+        return {
+          blocks: [
+            { address: CURSOR_HOLD_ADDRESS, bytes: Uint8Array.from(CURSOR_HOLD_CODE) },
+            { address: 0x0314, bytes: Uint8Array.of(CURSOR_HOLD_ADDRESS & 0xFF, CURSOR_HOLD_ADDRESS >> 8) },
+          ],
+          note,
+        };
+      }
+    } catch {
+      return { blocks: [] };
+    }
+    return {
+      blocks: [],
+      warning: `The cursor is on, and its blinking may change the colours of one 8x8 cell of the picture. It was not stopped, because the interrupt vector $0314 or the memory at $${hex4(CURSOR_HOLD_ADDRESS)} is in use. Run a program that does not wait for input before render_bitmap to avoid it.`,
+    };
   }
 
   /**
@@ -3916,13 +3973,6 @@ function hex4(value: number): string {
   return value.toString(16).toUpperCase().padStart(4, "0");
 }
 
-/** True when the VIC-II sees the character ROM, not RAM, at this address (offsets $1000-$1FFF of banks 0 and 2). */
-function vicSeesCharRom(address: number): boolean {
-  const bank = address >> 14;
-  const offset = address & 0x3FFF;
-  return (bank === 0 || bank === 2) && offset >= 0x1000 && offset < 0x2000;
-}
-
 /** Memory the VIC-II reads for the current screen mode: screen RAM and either the bitmap or a RAM character set. */
 function vicDisplayRanges(bankBase: number, screenAddress: number, d011: number, d018: number): Array<[number, number]> {
   const ranges: Array<[number, number]> = [[screenAddress, screenAddress + 0x0400]];
@@ -4060,9 +4110,13 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
   // Note: CHR$(147) clears the screen.
   // The text is data: quotes and the characters the tokenizer expands become CHR$ pieces, and each
   // line break is a real PRINT line end. Long lines are split so a BASIC line stays short.
-  const lines = [`10 POKE 53280,${border}:POKE 53281,${bg}:PRINT CHR$(147)`];
+  // A text of 24 rows or more starts on the first screen row and ends without a line feed, so that 25 rows do not scroll.
+  const textLines = opts.text.split(/\r\n|\r|\n/);
+  const tall = textLines.reduce((rows, line) => rows + Math.floor(line.length / 40) + 1, 0) >= 24;
+  while (tall && textLines.length > 1 && textLines[textLines.length - 1] === "") textLines.pop();
+  const lines = [`10 POKE 53280,${border}:POKE 53281,${bg}:PRINT CHR$(147)${tall ? ";" : ""}`];
   let ln = 20;
-  for (const logical of opts.text.split(/\r\n|\r|\n/)) {
+  for (const [lineIndex, logical] of textLines.entries()) {
     if (logical.length === 0) {
       lines.push(`${ln} PRINT`);
       ln += 10;
@@ -4070,7 +4124,7 @@ export function buildPetsciiScreenBasic(opts: { text: string; borderColor?: numb
     }
     const chunks = chunkByExpressionLength(logical, (text) => printerTextExpression(text, "commodore"), PRINTER_EXPRESSION_MAX);
     chunks.forEach((chunk, index) => {
-      lines.push(`${ln} PRINT ${printerTextExpression(chunk, "commodore")}${index < chunks.length - 1 ? ";" : ""}`);
+      lines.push(`${ln} PRINT ${printerTextExpression(chunk, "commodore")}${index < chunks.length - 1 || (tall && lineIndex === textLines.length - 1) ? ";" : ""}`);
       ln += 10;
     });
   }

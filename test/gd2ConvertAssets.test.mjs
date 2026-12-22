@@ -124,6 +124,15 @@ test("a multicolor sprite with five colours is reported with its position in the
   assert.ok(clash.replacedPixels >= 1);
 });
 
+test("[A:TOOL-949] the default shared colours are a pair that changes no pixel when there is one", async () => {
+  const dir = tmp();
+  // Five one-colour sprites (5) and one with the colours 1, 2 and 3: only a pair from 1, 2, 3 keeps every pixel.
+  await writeImage(path.join(dir, "s.png"), 144, 21, (x) => (x < 120 ? 5 : 1 + Math.floor((x - 120) / 8)));
+  const { data } = await convert({ op: "convert_sprites", inputPath: path.join(dir, "s.png"), outputDir: path.join(dir, "out"), name: "s", mode: "multicolor" });
+  assert.equal(data.clashes.length, 0, JSON.stringify(data.clashes));
+  assert.deepEqual(data.sharedColors, [1, 2]);
+});
+
 test("a hires sprite with two colours is reported as a clash", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "s.png"), 24, 21, (x, y) => (y === 0 && x < 4 ? (x < 2 ? 1 : 2) : -1));

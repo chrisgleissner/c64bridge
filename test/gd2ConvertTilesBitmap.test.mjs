@@ -104,6 +104,51 @@ test("convert_tiles with 16x16 tiles builds tiles from four characters and repor
   assert.equal(fs.readFileSync(path.join(dir, "out", "big.tiles")).length, 2 * 4);
 });
 
+const LETTER_A = ["..####..", ".##..##.", ".##..##.", ".######.", ".##..##.", ".##..##.", ".##..##.", "........"];
+const LETTER_A_HEX = "3c66667e66666600";
+
+/** Like writeImage, but a negative colour index writes a transparent pixel. */
+async function writeTransparentImage(file, width, height, pixel) {
+  const image = new Jimp({ width, height, color: 0x00000000 });
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) if (pixel(x, y) >= 0) image.setPixelColor(rgba(pixel(x, y)), x, y);
+  }
+  await image.write(file);
+}
+
+for (const [colorMode, inks] of [["char", [2, 2, 2, 2]], ["char", [2, 2, 7, 5]], ["tile", [2, 2, 7, 5]], ["char", [0, 0, 1, 1]]]) {
+  test(`[A:TOOL-940] convert_tiles ${colorMode}: a drawing in colours ${inks} on a transparent background keeps its glyphs`, async () => {
+    const dir = tmp();
+    await writeTransparentImage(path.join(dir, "t.png"), 32, 8, (x, y) => (LETTER_A[y][x % 8] === "#" ? inks[x >> 3] : -1));
+    const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode });
+    assert.equal(fs.readFileSync(path.join(dir, "out", "t.chr")).toString("hex"), LETTER_A_HEX);
+    const map = [...fs.readFileSync(path.join(dir, "out", "t.map"))];
+    const col = fs.readFileSync(path.join(dir, "out", "t.col"));
+    assert.deepEqual(map.map((tile) => col[tile]), inks);
+    assert.ok(!inks.includes(data.background), `background ${data.background} is not an ink colour`);
+    assert.equal(data.clashes.length, 0);
+    assert.match(data.warnings.join(" "), /transparent/i);
+  });
+}
+
+test("[A:TOOL-940] convert_tiles with transparent gaps between opaque two-colour tiles keeps the paper of those tiles and says so", async () => {
+  const dir = tmp();
+  // Three tiles white on black, one empty (transparent) tile: a free paper colour would make every drawn tile clash.
+  await writeTransparentImage(path.join(dir, "t.png"), 32, 8, (x, y) => (x >= 24 ? -1 : LETTER_A[y][x % 8] === "#" ? 1 : 0));
+  const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode: "char" });
+  assert.equal(data.background, 0);
+  assert.equal(data.clashes.length, 0);
+  assert.equal(fs.readFileSync(path.join(dir, "out", "t.chr")).toString("hex"), `${LETTER_A_HEX}${"00".repeat(8)}`);
+  assert.match(data.warnings.join(" "), /transparent.*also uses/i);
+});
+
+test("convert_tiles with a transparent background and all 16 colours warns that one colour became paper", async () => {
+  const dir = tmp();
+  await writeTransparentImage(path.join(dir, "t.png"), 136, 8, (x, y) => (x >= 128 || LETTER_A[y][x % 8] !== "#" ? -1 : x >> 3));
+  const { data } = await call({ op: "convert_tiles", inputPath: path.join(dir, "t.png"), outputDir: path.join(dir, "out"), name: "t", colorMode: "char" });
+  assert.match(data.warnings.join(" "), /transparent.*also uses/i);
+});
+
 test("convert_tiles refuses more than 256 distinct characters and existing outputs", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "t.png"), 320, 200, (x, y) => (((Math.floor(x / 8) * 31 + Math.floor(y / 8) * 17 + x * y) * 2654435761) >>> 7) & 1);
@@ -226,6 +271,73 @@ test("render_bitmap dither none matches the previous conversion; ordered and dif
   assert.notEqual(JSON.stringify([...diffusion.bitmapData]), JSON.stringify([...ordered.bitmapData]));
 });
 
+/** Pixels of a converted picture that differ from expected(x, y), in 320x200 display coordinates. */
+function wrongPixels(prepared, expected) {
+  const shown = bitmapToIndexed(prepared);
+  let wrong = 0;
+  for (let y = 0; y < 200; y += 1) for (let x = 0; x < 320; x += 1) if (shown.pixels[y * 320 + x] !== expected(x, y)) wrong += 1;
+  return wrong;
+}
+
+for (const [mode, factor, pixel] of [
+  ["hires", 2, (x, y) => ((x >> 2) + (y >> 2)) & 1],
+  ["hires", 4, (x, y) => (((x >> 1) * 3 + (y >> 1) * 5) % 16)],
+  ["multicolor", 2, (x, y) => [0, 2, 5, 7][((x >> 1) + y) % 4]],
+]) {
+  test(`[A:TOOL-942] render_bitmap ${mode} enlarges pixel art by the factor ${factor} without new colours or clashes`, async () => {
+    const dir = tmp();
+    await writeImage(path.join(dir, "art.png"), 320 / factor, 200 / factor, pixel);
+    const prepared = await importImageAsVicBitmap({ imagePath: path.join(dir, "art.png"), mode });
+    assert.equal(prepared.clashes.length, 0);
+    assert.equal(wrongPixels(prepared, (x, y) => pixel(Math.floor(x / factor), Math.floor(y / factor))), 0);
+    const stretched = await importImageAsVicBitmap({ imagePath: path.join(dir, "art.png"), mode, preserveAspect: false });
+    assert.deepEqual(stretched.bitmapData, prepared.bitmapData);
+  });
+}
+
+test("[A:TOOL-942] a picture with many colours is still interpolated when it is enlarged", async () => {
+  const dir = tmp();
+  // A grey ramp over 80 columns: with nearest neighbour every block of 4 display columns would hold one grey.
+  const image = new Jimp({ width: 80, height: 50, color: 0x000000ff });
+  for (let y = 0; y < 50; y += 1) for (let x = 0; x < 80; x += 1) image.setPixelColor(((x * 3) * 0x1000000 + ((x * 3) << 16) + ((x * 3) << 8) + 0xff) >>> 0, x, y);
+  await image.write(path.join(dir, "photo.png"));
+  const shown = bitmapToIndexed(await importImageAsVicBitmap({ imagePath: path.join(dir, "photo.png"), mode: "hires" }));
+  let changesInsideBlocks = 0;
+  for (let x = 1; x < 320; x += 1) if (x % 4 !== 0 && shown.pixels[x] !== shown.pixels[x - 1]) changesInsideBlocks += 1;
+  assert.ok(changesInsideBlocks > 0);
+});
+
+test("render_bitmap names the backgroundColor with which a multicolor picture has fewer clashes", async () => {
+  const dir = tmp();
+  // Every cell has colour 5 and three others: legal with background 5, one colour too many with background 0.
+  await writeImage(path.join(dir, "k.png"), 320, 200, (x, y) => [5, 1, 2, 7][((x >> 1) + y) % 4]);
+  const load = (options) => importImageAsVicBitmap({ imagePath: path.join(dir, "k.png"), mode: "multicolor", ...options });
+  const first = await load({});
+  assert.equal(first.clashes.length, 1000);
+  const color = Number(/backgroundColor (\d+) 0 cell/.exec(first.warnings.join(" "))?.[1]);
+  const second = await load({ backgroundColor: color });
+  assert.equal(second.clashes.length, 0);
+  assert.deepEqual(second.warnings, []);
+});
+
+test("render_bitmap warns when a 160x200 picture is shown at half width in multicolor mode", async () => {
+  const dir = tmp();
+  await writeImage(path.join(dir, "n.png"), 160, 200, (x) => x % 2);
+  const load = (options) => importImageAsVicBitmap({ imagePath: path.join(dir, "n.png"), mode: "multicolor", ...options });
+  assert.match((await load({})).warnings.join(" "), /preserveAspect: false/);
+  const native = await load({ preserveAspect: false });
+  assert.deepEqual(native.warnings, []);
+  assert.equal(wrongPixels(native, (x) => (x >> 1) % 2), 0);
+});
+
+test("render_bitmap warns when transparent pixels get a colour that the drawing uses", async () => {
+  const dir = tmp();
+  await writeTransparentImage(path.join(dir, "a.png"), 320, 200, (x, y) => (LETTER_A[y % 8][x % 8] === "#" ? 0 : -1));
+  const load = (backgroundColor) => importImageAsVicBitmap({ imagePath: path.join(dir, "a.png"), mode: "hires", backgroundColor });
+  assert.match((await load(0)).warnings.join(" "), /Transparent pixels became backgroundColor 0/);
+  assert.deepEqual((await load(1)).warnings, []);
+});
+
 test("render_bitmap rejects display false without outputPath and a fileFormat that does not fit the mode", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "p.png"), 320, 200, bitmapPixel);
@@ -251,9 +363,9 @@ test("dither keeps a flat palette-grey background flat, also as aspect-ratio pad
   }
 });
 
-test("diffusion error is clamped: a flat out-of-gamut red (255,0,0) does not accumulate error into other colours", async () => {
+test("diffusion error is clamped: a flat out-of-gamut red (250,0,0) does not accumulate error into other colours", async () => {
   const dir = tmp();
-  const image = new Jimp({ width: 160, height: 200, color: 0xff0000ff });
+  const image = new Jimp({ width: 160, height: 200, color: 0xfa0000ff });
   await image.write(path.join(dir, "red.png"));
   const out = path.join(dir, "red.art");
   await call({ op: "render_bitmap", imagePath: path.join(dir, "red.png"), format: "hires", display: false, outputPath: out, dither: "diffusion" });
