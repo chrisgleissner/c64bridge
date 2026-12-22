@@ -1,5 +1,6 @@
 // The rules for calling a SIDWave game build: the walkthrough program of the sid-music skill runs on a 6502 emulator with a
 // model of the raster register, and the calls of the player are counted.
+import test from "#test/runner";
 import assert from "#test/assert";
 import { Cpu6502 } from "6502-toolkit";
 import { compileSidwave } from "sidwave";
@@ -7,6 +8,7 @@ import { parseSidwave } from "sidwave/sidwave";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { FRAMES_PER_SECOND, gameCallRules, otherStandard } from "../../src/tools/sidwaveCallRules.js";
+import { auditionWrapperSource } from "../../src/tools/sidwaveSfx.js";
 import { read } from "./soundOracles.mjs";
 
 const gameBuild = (example) => compileSidwave(parseSidwave(read(`data/sound/examples/${example}.yaml`)), { target: "game", origin: 0x3000, measure: false });
@@ -179,4 +181,58 @@ knowledgeTest(["SWV-302"], "with two calls a frame the first call leaves a state
   assert.match(skill, /for 2 calls use two raster lines 156 apart on PAL/);
   assert.ok(gameCallRules(build.contract).some((rule) => /^Spacing: space 2 calls evenly over the frame, one every 156 raster lines on PAL/.test(rule)));
   assert.ok(!gameCallRules(gameBuild("fuer_elise").contract).some((rule) => /^Spacing/.test(rule)));
+});
+
+/** Runs the audition wrapper with a stub player and returns the cycles at which it called play. */
+function auditionCalls({ lines, cycles, hz, flag }, playCallsPerSecond) {
+  const mem = new Uint8Array(65536);
+  const at = [];
+  let started = null;
+  let latch = 0xffff;
+  let seen = 0;
+  const cpu = new Cpu6502(mem, {
+    read(address) {
+      if (address === 0xd012) return Math.floor(cpu.cycles / cycles) % lines & 0xff;
+      if (address === 0xdc0d) { // timer A of CIA 1: the flag is set at each underflow and cleared by the read
+        const underflows = started === null ? 0 : Math.floor((cpu.cycles - started) / (latch + 1));
+        const set = underflows > seen;
+        seen = underflows;
+        return set ? 1 : 0;
+      }
+      return undefined;
+    },
+    write(address, value) {
+      if (address === 0xdc04) latch = (latch & 0xff00) | value;
+      if (address === 0xdc05) latch = (latch & 0xff) | (value << 8);
+      if (address === 0xdc0e && value & 1) { started = cpu.cycles; seen = 0; }
+    },
+  });
+  const source = auditionWrapperSource({ init: 0x0900, play: 0x0910, sfx: 0x0920, clock: flag ? 0 : 1, effect: 0, voice: undefined, playCallsPerSecond, nonce: 7 });
+  const prg = assemblyToPrgDetailed(source).prg;
+  mem.set(prg.subarray(2), 0x0801);
+  mem[0x0900] = mem[0x0910] = 0x60;
+  mem.set([0x18, 0x60], 0x0920);
+  cpu.pc = 0x080d;
+  while (cpu.cycles < hz) {
+    if (cpu.pc === 0x0910) at.push(cpu.cycles);
+    cpu.step();
+  }
+  return { at, accepted: mem[0x02f0] };
+}
+
+test("audition_sfx spaces the play calls evenly and at the rate of the score on both standards", () => {
+  for (const [name, machine] of Object.entries(MACHINES)) {
+    for (const score of ["PAL", "NTSC"]) {
+      for (const playCalls of [1, 2, 4]) {
+        const rate = FRAMES_PER_SECOND[score] * playCalls;
+        const { at, accepted } = auditionCalls(machine, rate);
+        const label = `${score} score, ${playCalls} calls a frame, ${name} machine`;
+        assert.ok(Math.abs(at.length - rate) <= 2, `${label}: ${at.length} calls in a second`);
+        const ideal = machine.hz / rate;
+        const gaps = at.slice(1).map((cycle, i) => cycle - at[i]);
+        assert.ok(gaps.every((gap) => Math.abs(gap - ideal) < 100), `${label}: gaps of ${Math.min(...gaps)} to ${Math.max(...gaps)} cycles, not ${Math.round(ideal)}`);
+        assert.equal(accepted, 1);
+      }
+    }
+  }
 });
