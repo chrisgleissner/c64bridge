@@ -21,7 +21,8 @@ import { readScreenThroughFacade } from "./screenRead.js";
 import { rangeOverlapsIo } from "../ioRange.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../tools/errors.js";
 import { jsonResult } from "../tools/responses.js";
-import type { JsonSchema, ToolExecutionContext, ToolRunResult } from "../tools/types.js";
+import { renderData, screenText } from "../mcp/resultText.js";
+import type { JsonSchema, ResultWireText, ToolExecutionContext, ToolRunResult } from "../tools/types.js";
 import { parseAddressArg } from "../tools/memory.js";
 import { parseCondition, readPlan, hex, type Condition, type Observation, type ReadTarget } from "./conditions.js";
 import { pollUntil, type PollerDeps, type WaitResult } from "./poller.js";
@@ -40,7 +41,7 @@ export const WAIT_UNTIL_DESCRIPTION =
 
 const conditionSchema: JsonSchema = {
   type: "object",
-  description: "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}; comparison gt|gte|lt|lte, width 1|2|4",
+  description: "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}; comparison gt|gte|lt|lte, width 1|2|4, kind exec|load|store",
 };
 
 export const waitUntilArgsJsonSchema: JsonSchema = {
@@ -101,6 +102,23 @@ function sleepUntilAbort(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * The text of a wait: what was seen last, once, and what was seen first when that differs. The data also has both as records
+ * with iteration and time, which the counters state.
+ */
+function waitWire(data: WaitResult & { readonly warnings?: readonly string[] }, message?: string): ResultWireText {
+  const { observed, firstObservation, lastObservation, error, ...facts } = data;
+  const first = firstObservation && lastObservation && firstObservation.value !== lastObservation.value ? firstObservation.value : undefined;
+  const isScreen = facts.target.type === "screen";
+  const seen = (value: string | number | null, title = "") => `${title}${screenText(String(value ?? ""))}`;
+  const lines = [
+    ...(message === undefined ? [] : [message]),
+    renderData({ ...facts, ...(isScreen && observed !== null ? {} : { observed, ...(first === undefined ? {} : { firstObserved: first }) }) }),
+    ...(isScreen && observed !== null ? [seen(observed), ...(first === undefined ? [] : [seen(first, "first ")])] : []),
+  ];
+  return { text: lines.join("\n"), covers: Object.keys(data) };
+}
+
 function resultFor(result: WaitResult, warnings: string[]): ToolRunResult {
   const data = { ...result, ...(warnings.length ? { warnings } : {}) };
   if (result.reason === "cancelled") {
@@ -110,18 +128,20 @@ function resultFor(result: WaitResult, warnings: string[]): ToolRunResult {
       structuredContent: { type: "json", data: { message, cancelled: true, ...data } },
       metadata: { success: false, cancelled: true, reason: "cancelled" },
       isError: true,
+      wire: { ...waitWire(data, message), covers: ["message", "cancelled", ...Object.keys(data)] },
     };
   }
   if (result.reason === "communication_failure") {
     const message = `wait_until stopped by a communication failure after ${result.iterations} iteration(s): ${result.error ?? "read failed"}`;
     return {
-      content: [{ type: "text", text: `${message}\n${JSON.stringify(data)}` }],
+      content: [{ type: "text", text: message }],
       structuredContent: { type: "json", data },
       metadata: { success: false, reason: "communication_failure", error: { kind: "execution", details: { reason: "communication_failure" } } },
       isError: true,
+      wire: waitWire(data, message),
     };
   }
-  return jsonResult(data, { success: true, met: result.met, reason: result.reason });
+  return jsonResult(data, { success: true, met: result.met, reason: result.reason }, waitWire(data));
 }
 
 export async function executeWaitUntil(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {

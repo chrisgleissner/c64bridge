@@ -62,6 +62,8 @@ export interface UnsupportedPlatformOptions {
   readonly op?: string;
   /** Backends that are configured in this server, when known. */
   readonly configured?: readonly PlatformId[];
+  /** A sentence after the message. */
+  readonly advice?: string;
 }
 
 function joinBackends(backends: readonly string[]): string {
@@ -107,7 +109,7 @@ export class ToolUnsupportedPlatformError extends ToolExecutionError {
         : `\`${options.toolName}\``
       : tool;
     super(
-      describeUnsupportedPlatform(subject, platform, supported, options?.configured),
+      [describeUnsupportedPlatform(subject, platform, supported, options?.configured), options?.advice].filter(Boolean).join(" "),
       {
         code: "unsupported_platform",
         details: {

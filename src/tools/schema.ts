@@ -1,5 +1,6 @@
 import type { JsonSchema } from "./types.js";
 import { ToolValidationError } from "./errors.js";
+import { assertNotBareHex, parseNumericLiteral } from "../numericArg.js";
 
 export interface Schema<T> {
   readonly jsonSchema: JsonSchema;
@@ -155,6 +156,23 @@ export interface NumberSchemaOptions {
   readonly maximum?: number;
   readonly integer?: boolean;
   readonly default?: number;
+}
+
+/**
+ * An address or offset as a number: an integer, or text in the forms of parseNumericLiteral ("$1000", "0x1000",
+ * "4096"), which the server instructions name for every address.
+ */
+export function addressNumberSchema(options: Omit<NumberSchemaOptions, "integer"> = {}): Schema<number> {
+  const number = numberSchema({ ...options, integer: true });
+  return createSchema<number>({ ...number.jsonSchema, type: ["string", "integer"] }, (value, path) => {
+    if (typeof value !== "string") return number.parse(value, path);
+    const parsed = parseNumericLiteral(value, path);
+    if (parsed === undefined) {
+      assertNotBareHex(value, path);
+      throw new ToolValidationError("Expected a number such as $1000 or 4096", { path });
+    }
+    return number.parse(parsed, path);
+  });
 }
 
 export function numberSchema(options: NumberSchemaOptions = {}): Schema<number> {

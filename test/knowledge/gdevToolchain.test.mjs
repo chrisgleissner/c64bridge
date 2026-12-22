@@ -1,6 +1,7 @@
 // data/gamedev/toolchain.md (domains TCH and GDEV): tool behaviour is checked by running the installed tool,
 // by pinned extracts of the tools' own source and manuals (test/fixtures/knowledge/gamedev-1), and by the
 // C64 Bridge parsers. Tests that need an external tool skip honestly when it is not installed.
+import test from "#test/runner";
 import assert from "#test/assert";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -9,6 +10,7 @@ import path from "node:path";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { skipOrFail } from "../helpers/knowledgeVice.mjs";
 import { parseSymbolFile } from "../../src/tools/translation/symbolRegistry.js";
+import { tassArguments } from "../../src/project/adapters/tass64.js";
 import { assembleWithDiagnostics } from "../../src/tools/translation/assembler.js";
 import { assemble64tass, blockWith, codeBlocks, have64tass, haveTool, readDoc, skipOrFail64tass } from "./gdevSupport.mjs";
 
@@ -18,6 +20,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-gdevtc-"));
 const rows = (markdown, startsWith) => markdown.split("\n").filter((l) => l.startsWith(startsWith));
 
 const SAMPLE = "* = $0810\nstart: lda #1\n       sta $d020\nloop:  jmp loop\n";
+
+test("64tass gives the same bytes as the built-in assembler for < and > in front of an expression", (t) => {
+  if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
+  const source = "* = $c000\ntable = $04ff\n .byte >$04f0+$20, (>$04f0)+$20, <$04f0+$20, >$0100<<1, 1+>$04f0+$20\n lda #>table+1\n lda #(>table)+1\n lda #>table\n";
+  assert.deepEqual([...assemble64tass(source).prg], [...assembleWithDiagnostics(source).prg]);
+});
 
 knowledgeTest(["TCH-002", "TCH-003", "TCH-004"], "64tass 1.60: -Wall --cbm-prg -l -L; the label file has lines 'name<TAB><TAB>= $addr' and the PRG starts with its load address", (t) => {
   if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
@@ -38,6 +46,23 @@ knowledgeTest(["TCH-002", "TCH-003", "TCH-004"], "64tass 1.60: -Wall --cbm-prg -
     assert.equal(parsed.get("loop"), 0x0815);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   assert.ok(doc.includes("64tass 1.60") && doc.includes("lines `start\\t\\t= $0810`"));
+});
+
+knowledgeTest(["TCH-002b"], "c64_project runs 64tass without -a: capitals give PETSCII, and screen codes after .enc \"screen\"; lower case gives graphics characters", (t) => {
+  if (!have64tass) return skipOrFail64tass(t, "64tass is not installed");
+  const dir = tmp();
+  try {
+    const at = (name) => path.join(dir, name);
+    const line = /`(\.text "HELLO")`.*`(\.enc "screen")`/.exec(doc);
+    fs.writeFileSync(at("a.asm"), `* = $c000\n ${line[1]}\n .text "hello"\n ${line[2]}\n ${line[1]}\n .text "hello"\n`);
+    const args = tassArguments({ manifest: { toolchain: { kind: "64tass" } }, entry: at("a.asm") }, { prg: at("a.prg"), labels: at("a.lab"), map: at("a.map") });
+    assert.ok(!args.includes("-a"));
+    execFileSync("64tass", args, { stdio: "pipe" });
+    assert.deepEqual([...fs.readFileSync(at("a.prg")).subarray(2)], [
+      ...[0x48, 0x45, 0x4c, 0x4c, 0x4f], ...[0x68, 0x65, 0x6c, 0x6c, 0x6f],
+      ...[0x08, 0x05, 0x0c, 0x0c, 0x0f], ...[0x48, 0x45, 0x4c, 0x4c, 0x4f],
+    ]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 knowledgeTest(["TCH-005", "TCH-006", "TCH-007"], "label files of ACME, KickAssembler, cc65 and Oscar64 in their documented or source-defined form are read by the bridge parser", () => {

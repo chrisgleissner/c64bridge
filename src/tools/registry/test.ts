@@ -22,8 +22,10 @@ import {
 } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
-import { readHostFile, resolveHostPath } from "../../hostPaths.js";
+import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../../hostPaths.js";
+import { readPrgFile } from "../../vice/cartridge.js";
 import { BUILD_DIR, loadManifest, manifestSegments, resolveProjectDir } from "../../project/build.js";
+import { MANIFEST_FILE } from "../../project/manifest.js";
 import { parseSymbolFile, setProgramSegments, setViceSymbols, type ProgramSegment } from "../translation/symbolRegistry.js";
 import { createDefaultRunDirectory } from "../../runArtifacts.js";
 import {
@@ -34,7 +36,7 @@ import {
   type FrameClockSpec,
   type ScenarioMode,
 } from "../../testing/scenario.js";
-import { resolveFrameClock } from "../../testing/frameClock.js";
+import { resolveFrameClock, type ResolvedFrameClock } from "../../testing/frameClock.js";
 import { parseMachineProfile, takeMachineArg, withMachineProfile } from "../../machineProfile.js";
 import type { MachineObserver } from "../../testing/assertions.js";
 import { MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
@@ -102,7 +104,7 @@ export const frameClockSchema = listed(
 
 type ScenarioClockArg = FrameClockArg & { counter?: string };
 
-/** The clock of a run that visits only the frames of its steps. */
+/** `counter` lets a run visit only the frames of its steps. record and fuzz visit every frame: they accept it, so that one clock fits all operations, and do not use it. */
 const scenarioClockSchema = listed(
   objectSchema<ScenarioClockArg>({
     properties: {
@@ -114,9 +116,6 @@ const scenarioClockSchema = listed(
   }),
   { type: "object", properties: { label: {}, rasterLine: {}, counter: {} } },
 );
-
-/** The clock of an operation that needs every frame; published like the other, because all operations of the tool share one listing. */
-const everyFrameClockSchema = listed(frameClockSchema, scenarioClockSchema.jsonSchema);
 
 type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
 
@@ -242,7 +241,7 @@ const recordArgsSchema = objectSchema({
   properties: {
     op: literalSchema("record"),
     program: programSchema,
-    frameClock: everyFrameClockSchema,
+    frameClock: scenarioClockSchema,
     frames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     outputPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
     overwrite: listed(optionalSchema(booleanSchema()), {}),
@@ -270,7 +269,7 @@ const fuzzArgsSchema = objectSchema({
   properties: {
     op: literalSchema("fuzz"),
     program: programSchema,
-    frameClock: everyFrameClockSchema,
+    frameClock: scenarioClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     seed: listed(numberSchema({ integer: true, minimum: 0, maximum: 0xffffffff }), { type: "integer" }),
     runs: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_RUNS }), { type: "integer" }),
@@ -414,19 +413,29 @@ function clockSpecOf(frameClock: ScenarioClockArg): FrameClockSpec {
   return frameClock.label !== undefined ? { label: frameClock.label, ...(frameClock.counter !== undefined ? { counter: frameClock.counter } : {}) } : { rasterLine: frameClock.rasterLine! };
 }
 
+/** The clock without its counter, for an operation that stops at every frame. */
+function everyFrame(clock: ResolvedFrameClock): ResolvedFrameClock {
+  if (clock.kind !== "address") return clock;
+  const { counter: _unused, ...rest } = clock;
+  return rest;
+}
+
 /**
  * Reads the PRG and the label file of a program argument. With `project`, they are the outputs of the
- * last c64_project build of that directory, and `reservedEnd` is the highest end of its declared segments.
+ * last c64_project build of that directory, and `reservedEnd` is the highest end of its declared segments. `inputs` are
+ * the paths of these files.
  */
-async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number; segments?: ProgramSegment[] }> {
+async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number; segments?: ProgramSegment[]; inputs: string[] }> {
   let prgPath = program.prgPath;
   let symbolsFile = program.symbolsFile;
   let reservedEnd: number | undefined;
   let segments: ProgramSegment[] | undefined;
+  let manifestFile: string | undefined;
   if (program.project !== undefined) {
     if (prgPath !== undefined || symbolsFile !== undefined) validation("Pass either program.project or prgPath and symbolsFile.", "$.program.project");
     const dir = resolveProjectDir(program.project);
     const manifest = await loadManifest(dir);
+    manifestFile = path.join(dir, MANIFEST_FILE);
     prgPath = path.join(dir, BUILD_DIR, `${manifest.name}.prg`);
     symbolsFile = path.join(dir, BUILD_DIR, `${manifest.name}.labels`);
     if (!fs.existsSync(prgPath)) validation(`${program.project} has no build output; run c64_project build first.`, "$.program.project");
@@ -437,8 +446,8 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
   const symbols = symbolsFile !== undefined
     ? parseSymbolFile((await readHostFile(symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
     : new Map<string, number>();
-  const prg = needPrg ? await readHostFile(prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
-  return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
+  const prg = needPrg ? await readPrgFile(prgPath!, "$.program.prgPath", MAX_PRG_BYTES) : undefined;
+  return { symbols, inputs: [prgPath, symbolsFile, manifestFile].filter((file) => file !== undefined), ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
 }
 
 /** Labels by address, for reports; the first label of an address wins. */
@@ -609,8 +618,8 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       if (parsed.runs * parsed.framesPerRun > MAX_FUZZ_TOTAL_FRAMES) validation(`runs x framesPerRun is ${parsed.runs * parsed.framesPerRun}; the limit is ${MAX_FUZZ_TOTAL_FRAMES}.`, "$.runs");
       if (parsed.policy !== undefined && parsed.policy !== "random" && parsed.runs > 1) validation("a script policy gives every run the same input; use runs 1 or the random policy.", "$.runs");
       const clockSpec = clockSpecOf(parsed.frameClock);
-      const { symbols, prg, segments } = await loadProgram(program, parsed.snapshot === undefined);
-      const clock = resolveFrameClock(clockSpec, symbols);
+      const { symbols, prg, segments, inputs } = await loadProgram(program, parsed.snapshot === undefined);
+      const clock = everyFrame(resolveFrameClock(clockSpec, symbols));
       parsed.stateHash.forEach((range, index) => {
         try { resolveAddress(range.at, symbols); } catch (error) {
           validation(error instanceof Error ? error.message : String(error), `$.stateHash[${index}].at`);
@@ -619,6 +628,8 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       const outputDir = resolveHostPath(parsed.outputDir, { purpose: "write" });
       const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
+      const reports = fs.existsSync(outputDir) ? fs.readdirSync(outputDir).filter((name) => /^run-\d+-(?:crash|softlock)-f\d+\.json$/.test(name)) : [];
+      refuseInputAsOutput(reports.map((name) => path.join(outputDir, name)), [...inputs, snapshotPath], "$.outputDir");
       const addressSymbols = labelsByAddress(symbols);
       const codeRange = prg && prg.length >= 3
         ? { start: prgEntry(prg).load, end: prgEntry(prg).load + prg.length - 3 }
@@ -742,7 +753,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         symbols = assembled.symbols ?? new Map();
         if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
       } else {
-        prg = await readHostFile(parsed.prgPath!, { maxBytes: MAX_PRG_BYTES });
+        prg = await readPrgFile(parsed.prgPath!, "$.prgPath", MAX_PRG_BYTES);
         symbols = parsed.symbolsFile !== undefined
           ? parseSymbolFile((await readHostFile(parsed.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
           : new Map<string, number>();
@@ -811,8 +822,9 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         validation(`outputPath ${parsed.outputPath} exists; pass overwrite: true to replace it.`, "$.outputPath");
       }
       const stimulus = parsed.timeline === undefined ? undefined : parseTimeline(parsed.timeline, parsed.frames);
-      const { symbols, prg, segments } = await loadProgram(parsed.program, true);
-      const clock = resolveFrameClock(clockSpec, symbols);
+      const { symbols, prg, segments, inputs } = await loadProgram(parsed.program, true);
+      refuseInputAsOutput([outputPath], inputs, "$.outputPath");
+      const clock = everyFrame(resolveFrameClock(clockSpec, symbols));
       let captureDirectory: Promise<string> | undefined;
       const recorded = await ctx.client.viceExclusiveMonitor(async (client, tools) => {
         registerProgram(symbols, segments);

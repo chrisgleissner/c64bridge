@@ -1,5 +1,6 @@
 /** The module list of a VICE snapshot file, and the repair of what VICE 3.10 saves but does not read back. */
 import { promises as fs } from "node:fs";
+import { repairHeadPosition } from "./drive1581.js";
 
 const FILE_HEADER = 58; // magic, version, machine name, VICE version
 const MODULE_HEADER = 22; // name (16), version (2), size including this header (4)
@@ -68,5 +69,6 @@ export async function repairSnapshotFile(file: string): Promise<void> {
   const saved = await fs.readFile(file).catch(() => undefined);
   if (!saved) return;
   const repaired = repairSnapshot(saved);
-  if (clearJam(repaired) || repaired !== saved) await fs.writeFile(file, repaired);
+  const changed = [clearJam(repaired), repairHeadPosition(repaired), repaired !== saved];
+  if (changed.includes(true)) await fs.writeFile(file, repaired);
 }

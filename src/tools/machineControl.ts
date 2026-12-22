@@ -6,6 +6,7 @@ import { waitForScreenText, MAX_WAIT_TIMEOUT_MS } from "./meta/screen.js";
 import type { ToolExecutionContext } from "./types.js";
 import { jsonResult, textResult } from "./responses.js";
 import { Buffer } from "node:buffer";
+import { screenText } from "../mcp/resultText.js";
 import { decodeMenuScreen } from "../menuScreen.js";
 import {
   ToolError,
@@ -573,7 +574,10 @@ export const machineControlModule = defineToolModule({
             byteLength: bytes.length,
             matrix: Buffer.from(bytes).toString("base64"),
             ...(decoded ?? {}),
-          });
+          }, undefined, decoded ? {
+            covers: ["encoding", "byteLength", "matrix", "rows"],
+            text: screenText(decoded.rows.join("\n")),
+          } : undefined);
         } catch (error) {
           if (error instanceof ToolError) return toolErrorResult(error);
           if (isMissingMenuScreenEndpoint(error)) {

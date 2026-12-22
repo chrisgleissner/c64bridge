@@ -1190,6 +1190,7 @@ test("device: ViceBackend unit branches", async () => {
       async resetDrive(unit) {
         calls.push(["resetDrive", unit]);
       },
+      withCiaTimers: (_timers, fn) => fn(),
       async exitMonitor() {
         calls.push(["exitMonitor"]);
       },
@@ -1306,7 +1307,7 @@ test("device: ViceBackend unit branches", async () => {
 
     const configValue = await backend.configGet("VICE", "WarpMode");
     assert.deepEqual(configValue, { category: "VICE", item: "WarpMode", value: 1, type: "int" });
-    await assert.rejects(() => backend.configGet("Unknown"), /Unknown VICE configuration category/);
+    await assert.rejects(() => backend.configGet("Unknown"), /Unknown VICE configuration category 'Unknown'; the only one is 'VICE'/);
     assert.equal((await backend.configSet("VICE", "WarpMode", "0")).details.value, 0);
     assert.equal((await backend.configSet("VICE", "MachineVideoStandard", "PAL")).details.value, "PAL");
 

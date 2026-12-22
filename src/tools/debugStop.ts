@@ -2,7 +2,7 @@
 import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 import { analyzeFlow, place } from "../debugger/flow.js";
 import { describeCheckpointHit, describeMachine, readMachine, registersLine, cpuRegisters, type StopReport } from "../debugger/inspect.js";
-import { cachedRegisterMetadata } from "../device.js";
+import { cachedRegisterMetadata, ViceSessionLostError } from "../device.js";
 import { JAM_OPCODES } from "../testing/crashDiagnosis.js";
 import type { ViceMemspace, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { getViceSymbols } from "./translation/symbolRegistry.js";
@@ -63,7 +63,7 @@ const LAST_AT_STOP = 6;
 
 /**
  * Reads and describes the CPU. `last` is the number of history lines. The report explains a state, so a failed read
- * leaves out what it could not read and does not fail the operation.
+ * leaves out what it could not read and does not fail the operation. Only a lost machine is no detail: it is thrown.
  */
 export async function reportCpu(ctx: ToolExecutionContext, options: { readonly last?: number; readonly state?: CpuState } = {}): Promise<CpuReport> {
   const state = options.state ?? await cpuStateOf(ctx);
@@ -80,6 +80,7 @@ export async function reportCpu(ctx: ToolExecutionContext, options: { readonly l
     const atJam = JAM_OPCODES.has(view.memory[view.registers.pc]!) ? { atJam: true as const } : {};
     return { ...state, ...(reason ? { reason } : {}), ...atJam, ...describeMachine(view, symbols, { last }) };
   } catch (error) {
+    if (error instanceof ViceSessionLostError) throw error;
     ctx.logger.warn("Unable to read the CPU report", { error: error instanceof Error ? error.message : String(error) });
   }
   try {
@@ -87,7 +88,8 @@ export async function reportCpu(ctx: ToolExecutionContext, options: { readonly l
     const registers = cpuRegisters(values, metadata);
     if (!metadata.some((entry) => entry.name.toUpperCase() === "PC")) return state;
     return { ...state, pc: `$${registers.pc.toString(16).toUpperCase().padStart(4, "0")}`, regs: registersLine(registers) };
-  } catch {
+  } catch (error) {
+    if (error instanceof ViceSessionLostError) throw error;
     return state;
   }
 }

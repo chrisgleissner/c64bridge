@@ -277,6 +277,22 @@ test("[A:TOOL-975] x64sc: a memory read does not bring back a CIA flag that the 
   }));
 });
 
+test("[A:TOOL-975] x64sc: diagnose directly before two reads of a CIA flag does not bring the flag back", async (t) => {
+  const vice = gateVice(t, { display: true });
+  if (!vice) return;
+  const port = await freePort();
+  await withViceLock(() => realViceSession({ port, display: ":88", vice }, async (call) => {
+    // The one place where six register reads in a stop do harm; five do not.
+    await call("c64_program", { op: "upload_run_asm", program: flagReader.replace("stop: nop\n nop\n nop\n nop\n lda", "stop: lda") });
+    const { checkpoint } = await call("c64_debug", { op: "create_checkpoint", address: "stop", waitMs: 20_000 });
+    await call("c64_debug", { op: "diagnose" });
+    await call("c64_debug", { op: "delete_checkpoint", id: checkpoint.id });
+    await call("c64_debug", { op: "continue_execution" });
+    await call("c64_memory", { op: "wait_until", condition: { type: "changed", address: "passes", length: 1 }, timeoutMs: 20_000 });
+    assert.equal((await call("c64_memory", { op: "read", address: "flags", length: 1 })).hexData, "$00");
+  }));
+});
+
 test("[A:TCH-110] [A:TOOL-031] run_crt starts the served cartridge; the next program start and a reset find BASIC without it, and the REU stays", async (t) => {
   const vice = gateVice(t, { display: true });
   if (!vice) return;

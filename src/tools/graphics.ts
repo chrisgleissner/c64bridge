@@ -4,6 +4,7 @@ import path from "node:path";
 import { createPetsciiArt, PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE, type Bitmap } from "../petsciiArt.js";
 import { importImageAsVicBitmap, type VicBitmapMode } from "../vicBitmap.js";
 import type { DitherMode } from "../assets/dither.js";
+import { shownClashes } from "../assets/clash.js";
 import { encodeBitmapFile, type BitmapFileFormat } from "../assets/bitmapFiles.js";
 import { checkOutputTargets, writeOutputFiles } from "../assets/output.js";
 import { resolveHostPath } from "../hostPaths.js";
@@ -16,6 +17,7 @@ import {
   type ToolRunResult,
 } from "./types.js";
 import {
+  addressNumberSchema,
   booleanSchema,
   numberSchema,
   objectSchema,
@@ -74,6 +76,18 @@ function toRecord(details: unknown): Record<string, unknown> | undefined {
     return details as Record<string, unknown>;
   }
   return undefined;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** Register values as `$3B`, the form in which the VIC-II documents state them. */
+const hexRegisters = (registers: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(
+  Object.entries(registers).map(([name, value]) => [name, typeof value === "number" ? `$${value.toString(16).toUpperCase().padStart(2, "0")}` : value]),
+);
+
+/** The text of a result with the registers of its details in hex. */
+function shownRegisters(details: unknown): { shown?: Record<string, unknown> } {
+  return isRecord(details) && isRecord(details.registers) ? { shown: { details: { ...details, registers: hexRegisters(details.registers) } } } : {};
 }
 
 function normaliseFailure(details: unknown): Record<string, unknown> | undefined {
@@ -228,9 +242,8 @@ const spriteArgsSchema = objectSchema<SpriteArgs>({
       description: "Enable multicolour mode for the sprite.",
       default: false,
     }),
-    dataAddress: optionalSchema(numberSchema({
+    dataAddress: optionalSchema(addressNumberSchema({
       description: "Where to write the 64-byte block (multiple of 64, inside the current VIC bank); default is chosen clear of screen, charset and bitmap.",
-      integer: true,
       minimum: 0,
       maximum: 0xFFC0,
     })),
@@ -463,7 +476,7 @@ async function executeGenerateSprite(rawArgs: unknown, ctx: ToolExecutionContext
       multicolour: parsed.multicolour,
       spriteByteLength: parsed.sprite.length,
       details: toRecord(result.details) ?? null,
-    });
+    }, shownRegisters(result.details));
   } catch (error) {
     if (error instanceof ToolError) {
       return toolErrorResult(error);
@@ -600,7 +613,7 @@ async function executeRenderPetscii(rawArgs: unknown, ctx: ToolExecutionContext)
       borderColor: parsed.borderColor ?? null,
       backgroundColor: parsed.backgroundColor ?? null,
       details: toRecord(result.details) ?? null,
-    });
+    }, shownRegisters(result.details));
   } catch (error) {
     if (error instanceof ToolError) {
       return toolErrorResult(error);
@@ -699,6 +712,8 @@ async function executeGenerateBitmap(rawArgs: unknown, ctx: ToolExecutionContext
       sourceWidth: prepared.sourceWidth,
       sourceHeight: prepared.sourceHeight,
       clashes: clashes.length,
+    }, {
+      shown: { ...shownClashes(clashes), ...(isRecord(details.registers) ? { registers: hexRegisters(details.registers) } : {}) },
     });
   } catch (error) {
     if (error instanceof ToolError) {

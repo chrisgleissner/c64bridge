@@ -56,7 +56,13 @@ function redactResult(result: ToolRunResult): ToolRunResult {
     content: result.content.map((block) => (block.type === "text" ? { ...block, text: text(block.text) } : block)),
     ...(result.structuredContent ? { structuredContent: value(result.structuredContent) } : {}),
     ...(result.metadata ? { metadata: value(result.metadata) } : {}),
-    ...(result.wire?.text !== undefined ? { wire: { ...result.wire, text: text(result.wire.text) } } : {}),
+    ...(result.wire ? {
+      wire: {
+        ...result.wire,
+        ...(result.wire.text !== undefined ? { text: text(result.wire.text) } : {}),
+        ...(result.wire.shown !== undefined ? { shown: value(result.wire.shown) } : {}),
+      },
+    } : {}),
   };
 }
 

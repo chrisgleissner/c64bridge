@@ -20,6 +20,21 @@ export interface ClashEntry {
   readonly replacedPixels: number;
 }
 
+/** Cells listed one by one in the text of a result; of more, only the ones that lost the most pixels. */
+const LISTED_CLASHES = 5;
+
+/** The clashes as the text of a tool result states them: every cell of a short list, or the counts and the worst cells. */
+export function shownClashes(clashes: readonly ClashEntry[]): { clashes?: { cells: number; replacedPixels: number; worst: readonly ClashEntry[] } } {
+  if (clashes.length <= LISTED_CLASHES) return {};
+  return {
+    clashes: {
+      cells: clashes.length,
+      replacedPixels: clashes.reduce((sum, clash) => sum + clash.replacedPixels, 0),
+      worst: [...clashes].sort((left, right) => right.replacedPixels - left.replacedPixels).slice(0, LISTED_CLASHES),
+    },
+  };
+}
+
 /** Colours present in `pixels` (transparent excluded) and their pixel counts, most frequent first, ties by index. */
 export function rankColors(pixels: ArrayLike<number>): Array<{ color: number; count: number }> {
   const counts = new Array<number>(16).fill(0);

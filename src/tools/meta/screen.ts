@@ -350,11 +350,14 @@ export const tools: ToolDefinition[] = [
           return cancelledResult(`wait_for_screen_text was cancelled after ${result.elapsedMs} ms`);
         }
         if (result.matched) {
+          const { client } = ctx;
+          const hidden = typeof client.showsBitmap === "function" && await client.showsBitmap().catch(() => false);
+          const warnings = [...(result.warnings ?? []), ...(hidden ? ["The VIC showed a bitmap at the time of the match: unless a raster split shows text, this text is in the screen memory but not visible."] : [])];
           return jsonResult({
             matched: true,
             match: result.match,
             elapsedMs: result.elapsedMs,
-            ...(result.warnings ? { warnings: result.warnings } : {}),
+            ...(warnings.length ? { warnings } : {}),
           }, { success: true });
         }
         const wanted = parsed.isRegex ? `No match for /${parsed.pattern}/ appeared` : `Text ${JSON.stringify(parsed.pattern)} did not appear`;

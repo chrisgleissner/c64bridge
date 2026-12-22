@@ -206,6 +206,27 @@ test("real VICE: faults are named by diagnose, trace and try_run, and the machin
   });
 });
 
+test("real VICE: the picture relation of a trace names the pixel at which a colour changes", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6597, display: ":197" }, async (call) => {
+    const program = RASTER.replace("lda #50\n", "lda #20\n").replace("main: inc $0400\n jsr sub\n", "main:\n")
+      .replace(" asl $d019\n", " nop\n nop\n nop\n nop\n lda #0\n sta $d020\n asl $d019\n").replace("cli\n", "lda #0\n sta $d020\n cli\n");
+    await call("c64_program", { op: "upload_run_asm", program });
+    await call("c64_memory", { op: "wait_until", condition: { type: "changed", address: "$A2", length: 1 }, timeoutMs: 20_000 });
+    const trace = await call("c64_debug", { op: "trace", address: "$D020", frames: 20 });
+    assert.match(trace.picture, /row = line - 1, column = 8 x cycle \+ 9;.*row = line - 16, column = 8 x cycle - 95$/);
+    const [, line, first, last] = /^1x line (\d+) cycle (\d+)(?:-(\d+))?: \$01/.exec(trace.perFrame.find((entry) => entry.includes("$01 by"))).map((text) => (text === undefined ? undefined : Number(text)));
+    for (const [area, width, up, left] of [["canvas", 504, 1, -9], ["displayed", 384, 16, 95]]) {
+      const { frames: [frame] } = await call("c64_graphics", { op: "capture_frame", area, includePixels: true });
+      const pixels = Buffer.from(frame.pixels.data, "base64");
+      const row = [...pixels.subarray((line - up) * width, (line - up + 1) * width)];
+      // JMP * lets the interrupt begin up to 2 cycles later in one frame than in another.
+      const cycle = (row.indexOf(1) + left) / 8;
+      assert.ok(Number.isInteger(cycle) && cycle >= (last ?? first) - 2 && cycle <= first + 2, `${area}: cycle ${cycle}, ${trace.perFrame.join("; ")}`);
+      assert.equal(pixels.subarray(0, (line - up) * width).includes(1), false, "no earlier row has the colour");
+    }
+  });
+});
+
 const RASTER = `*=$c000
 start: sei
  lda #$7f

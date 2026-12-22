@@ -7,6 +7,7 @@ import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } f
 import { readHostFile, resolveHostPath } from "../../hostPaths.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
 import { assemblerHostResolvers } from "../programRunners.js";
+import { MANIFEST_FILE } from "../../project/manifest.js";
 import { assembleWithTass, projectAbove } from "../../testing/lint/tass.js";
 import { LINT_RULES, lintListing, type LintInput, type LintRule } from "../../testing/lint/index.js";
 import type { GroupedOperationConfig } from "./utils.js";
@@ -70,6 +71,14 @@ async function assembleForLint(text: string, fileName: string | undefined, signa
   return { errors, note: `${NOT_CHECKED}. ${reach} The first error is shown.` };
 }
 
+/** lint reads one main source and what it includes; for a directory the error names the file to pass. */
+function refuseDirectory(directory: string): void {
+  if (!fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory()) return;
+  const project = projectAbove(path.join(directory, MANIFEST_FILE));
+  const main = project?.dir === directory ? `, here ${path.join(directory, project.manifest.entry)}` : "";
+  throw new ToolValidationError(`path is a directory: ${directory}. Pass the main source file${main}.`, { path: "$.path" });
+}
+
 export const lintOperation: GroupedOperationConfig = {
   op: "lint",
   schema: lintArgsSchema.jsonSchema,
@@ -88,6 +97,7 @@ export const lintOperation: GroupedOperationConfig = {
       let text = parsed.source;
       let fileName: string | undefined;
       if (parsed.path !== undefined) {
+        refuseDirectory(resolveHostPath(parsed.path, { purpose: "write" }));
         fileName = resolveHostPath(parsed.path, { purpose: "read", maxBytes: MAX_LINT_FILE_BYTES });
         text = (await readHostFile(parsed.path, { maxBytes: MAX_LINT_FILE_BYTES })).toString("utf8");
       }

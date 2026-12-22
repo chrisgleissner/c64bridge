@@ -1,6 +1,7 @@
 id	method	targets	evidence	checked	note
 TCH-001	unverified	any		2026-12-03	cc65 PETSCII string literal behaviour; no registered source (pilot-local ID)
 TCH-002	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	64tass 1.60 options -Wall, --cbm-prg, -l, -L exist and work; tool-version dependent; any inferred: host toolchain behaviour, no C64 target involved, not measured on a target
+TCH-002b	test	bridge	test:test/knowledge/gdevToolchain.test.mjs	2026-12-22	64tass 1.60 without -a, called with the arguments of c64_project; PETSCII and screen codes of the default upper-case set
 TCH-003	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	64tass -l writes lines 'name<TAB><TAB>= $addr' (hex with 4 digits for addresses); read by the bridge parser; any inferred: host toolchain behaviour, no C64 target involved, not measured on a target
 TCH-004	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	64tass --cbm-prg starts the PRG with its load address (low byte first); any inferred: host toolchain behaviour, no C64 target involved, not measured on a target
 TCH-005	test	bridge	test:test/knowledge/gdevToolchain.test.mjs ; src:ACME:src/symbol.c:66-97 ; src:ACME:src/acme.c:199-206	2026-12-03	ACME --vicelabels writes lines 'al C:xxxx .name' (ACME 0.96 source mirror); the bridge parser reads them
@@ -40,7 +41,8 @@ TCH-038	design	bridge	see:src/tools/registry/graphics.ts ; see:src/tools/registr
 TCH-039	design	bridge	see:src/tools/registry/graphics.ts	2026-12-12	import op description lists these formats and the limit
 TCH-040	design	bridge	see:src/tools/registry/sidwave.ts ; see:src/tools/registry/sound.ts	2026-12-12	compose, compile, audition_sfx op names from the registry; game build per skill step 8
 TCH-041	design	bridge	see:src/tools/registry/test.ts ; see:src/tools/debug.ts	2026-12-12	op names read from the registry
-TCH-042	design	bridge	see:src/tools/registry/disk.ts ; see:test/diskImageFiles.test.mjs ; see:test/viceCartridge.test.mjs	2026-12-22	build_image writes a D64 with files on the host (TOOL-973); no op builds a CRT
+TCH-042	retired	bridge		2026-12-22	replaced by TCH-042b: build_image also writes a CRT
+TCH-042b	test	bridge	test:test/cartridgeImage.test.mjs ; see:test/viceCartridge.test.mjs	2026-12-22	
 TCH-043	design	bridge	see:src/tools/registry/project.ts ; see:test/projectOscar64.test.mjs	2026-12-12	oscar64 toolchain in the project.ts enum and tested in projectOscar64.test.mjs; run_prg symbolsFile per skill step 4
 TCH-044	retired	any		2026-12-12	withdrawn 2026-12-12: statement reworded, corrected or removed in the fact-check pass (replaced by a new ID where the fact remains)
 TCH-045	reference	any	ref:GH-TOOLS:cc65/cc65	2026-12-12	Zlib per API; V2.19 2020-11-20; master 2026-12-03; make test and checkstyle in CI; libsrc/c64 file list; load_labels per vice.texi
@@ -109,5 +111,9 @@ TCH-107	reference	any	ref:GH-TOOLS:WebFritzi/GUI64 ; ref:GH-TOOLS:c64uploader/li
 TCH-108	test	vice	test:test/knowledge/packagingVice.test.mjs	2026-12-22	the served build_image call and the served c1541 line give the same files; LOAD"*",8 and RUN start part 1, which loads and starts part 2; x64sc 3.10
 TCH-109	test	c64,vice	test:test/knowledge/packagingVice.test.mjs ; rom:KERNAL-03:$FCE2 ; rom:KERNAL-03:$FE43	2026-12-21	the served source is an 8 KB image with both vectors and CBM80 at $8004 and starts by itself on x64sc 3.10; the RESTORE path was read in the ROM, not run; c64 inferred, not measured
 TCH-110	test	vice,bridge	test:test/knowledge/packagingVice.test.mjs ; test:test/viceRealMachine.test.mjs	2026-12-22	cartconv (VICE 3.10) converts the 8194-byte PRG with type normal and refuses a file that is not a full ROM size; run_crt starts the served cartridge on x64sc 3.10; on an Ultimate the REST runner starts it (VICE-018)
+TCH-110b	test	bridge,vice	test:test/toolJourneysVice.test.mjs ; see:test/viceCartridge.test.mjs	2026-12-22	
+TCH-110c	test	vice	test:test/toolJourneysVice.test.mjs	2026-12-22	
+TCH-110d	test	bridge,vice	test:test/knowledge/packagingVice.test.mjs ; see:test/cartridgeImage.test.mjs	2026-12-22	the served call writes the bytes that cartconv (VICE 3.10) writes
 TCH-111	test	c64,vice	test:test/knowledge/oscar64Example.test.mjs	2026-12-22	compiled with Oscar64 1.32.273 (git 3836eac); the recorded PRG of exactly this source runs on x64sc 3.10 PAL: sprite position, fire colour, edges and the border colour by raster line; c64 inferred, not measured
 TCH-112	test	c64,vice	test:test/knowledge/packagingVice.test.mjs ; src:VICE:src/c64/cart/magicdesk.c:55-120 ; src:1541U:software/io/c64/c64_crt.cc:39	2026-12-22	cartconv (VICE 3.10) builds hardware type 19 from 32 KB and refuses 24 KB; the program runs on x64sc 3.10; the Ultimate firmware has the type (source), not measured there; c64 inferred, not measured
+TCH-112b	test	bridge,vice	test:test/knowledge/packagingVice.test.mjs ; see:test/cartridgeImage.test.mjs	2026-12-22	the served call writes the bytes that cartconv (VICE 3.10) writes

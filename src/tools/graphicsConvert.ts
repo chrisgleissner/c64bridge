@@ -1,12 +1,13 @@
 // c64_graphics asset converters (roadmap T3): offline operations that read an image and write game data files.
 import { Buffer } from "node:buffer";
-import { arraySchema, literalSchema, numberSchema, objectSchema, optionalSchema, booleanSchema, stringSchema } from "./schema.js";
+import { arraySchema, literalSchema, numberSchema, objectSchema, optionalSchema, booleanSchema, stringSchema, type Schema } from "./schema.js";
 import { jsonResult } from "./responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
 import type { ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { loadIndexedImage, type LoadedImage } from "../assets/model.js";
 import { indexedToPng, validateAssetName, writeOutputFiles, type OutputFile } from "../assets/output.js";
+import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
@@ -24,10 +25,16 @@ const colorIndex = (value: readonly number[] | undefined): void => {
   if (value && value.length !== 2) throw new ToolValidationError("sharedColors needs exactly two colour indexes.", { path: "$.sharedColors" });
   if (value?.some((entry) => entry < 0 || entry > 15)) throw new ToolValidationError("sharedColors must be colour indexes 0 to 15.", { path: "$.sharedColors" });
 };
-/** A colour index given as text. */
-function paperColor(value: string, others = ""): number {
-  if (!/^\d{1,2}$/.test(value) || Number(value) > 15) throw new ToolValidationError(`background must be a colour index 0 to 15${others}.`, { path: "$.background" });
-  return Number(value);
+/** The paper colour, a number or its digits; "transparent" only where `transparent` is set. */
+function paperSchema(transparent: boolean): Schema<string> {
+  const range = `background must be a colour index 0 to 15${transparent ? ' or "transparent"' : ""}.`;
+  return {
+    jsonSchema: { type: ["string", "integer"], description: transparent ? "0-15 or transparent." : "0-15." },
+    parse: (value, path) => {
+      if ((transparent && value === "transparent") || (/^\d{1,2}$/.test(String(value)) && Number(value) <= 15)) return String(value);
+      throw new ToolValidationError(range, { path });
+    },
+  };
 }
 const cellLimit = (value: number | undefined, key: string, max: number): void => {
   if (value !== undefined && (value < 1 || value > max)) throw new ToolValidationError(`${key} must be 1 to ${max}.`, { path: `$.${key}` });
@@ -55,7 +62,7 @@ const convertFontArgs = objectSchema({
   description: "8x8 glyph image to charset, screen-code order. Offline.",
   properties: {
     op: literalSchema("convert_font"), inputPath, outputDir, name: assetName, overwrite,
-    background: optionalSchema(stringSchema({ description: "0-15 or transparent." })),
+    background: optionalSchema(paperSchema(true)),
   },
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
@@ -92,7 +99,7 @@ const convertTilesArgs = objectSchema({
     tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
     mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
-    background: optionalSchema(stringSchema({ description: "0-15 or transparent." })),
+    background: optionalSchema(paperSchema(false)),
     sharedColors: optionalSchema(arraySchema(color, {})),
     editor,
   },
@@ -174,7 +181,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
         files, clashes: result.clashes, ...colorReport(image, result.warnings),
       };
-      return jsonResult(data, { success: true, sprites: data.sprites, clashes: result.clashes.length });
+      return jsonResult(data, { success: true, sprites: data.sprites, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
     }),
   },
   {
@@ -183,7 +190,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     handler: (rawArgs) => guard(async () => {
       const args = convertFontArgs.parse(rawArgs);
       const name = validateAssetName(args.name);
-      const background = args.background === undefined || args.background === "transparent" ? args.background : paperColor(args.background, " or \"transparent\"");
+      const background = args.background === undefined || args.background === "transparent" ? args.background : Number(args.background);
       const image = await loadIndexedImage(args.inputPath);
       const result = convertFont(image, { background });
       const files = writeOutputFiles(args.outputDir, [
@@ -195,7 +202,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
         files, clashes: result.clashes, ...colorReport(image, result.warnings),
       };
-      return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length });
+      return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
     }),
   },
   {
@@ -254,7 +261,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const multicolor = args.mode === "multicolor";
       const { sharedColors } = args;
       colorIndex(sharedColors);
-      const background = args.background === undefined ? undefined : paperColor(args.background);
+      const background = args.background === undefined ? undefined : Number(args.background);
       const image = await loadIndexedImage(args.inputPath);
       const result = convertTiles(image, {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
@@ -269,7 +276,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         files, clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
-      return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });
+      return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
     }),
   },
   {

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import {
-  ca65Adapter, ca65Config, ca65Options, ca65UnitArguments, checkCa65Inputs, checkLd65Config, explainMissingArea, ld65Arguments, parseCa65Output, parseLd65Map, parseLd65Output, stitchPrg,
+  ca65Adapter, ca65Config, ca65Options, ca65UnitArguments, checkCa65Inputs, checkLd65Config, explainMissingArea, ld65Arguments, parseCa65Output, parseLd65Constants, parseLd65Map, parseLd65Output, stitchPrg,
 } from "../src/project/adapters/ca65.js";
 import { buildProject, initProject } from "../src/project/build.js";
 import { resolveLauncher } from "../src/project/toolchain.js";
@@ -109,8 +109,8 @@ test("[A:TOOL-905] ca65 adapter: arguments come from a fixed table and options a
   assert.deepEqual(ca65UnitArguments(options, "src/main.s", { object: "/w/u0.o", listing: "/w/u0.lst" }),
     ["--cpu", "6502X", "-g", "-D", "DEBUG=1", "-D", "MODE=fast", "-o", "/w/u0.o", "-l", "/w/u0.lst", "src/main.s"]);
   assert.deepEqual(ca65UnitArguments(ca65Options(request()), "src/lib.s", { object: "/w/u1.o" }), ["-g", "-o", "/w/u1.o", "src/lib.s"]);
-  assert.deepEqual(ld65Arguments("build/w/out.cfg", { prg: "/w/out.prg", map: "/w/out.map", labels: "/w/out.lbl" }, ["/w/u0.o", "/w/u1.o"]),
-    ["-C", "build/w/out.cfg", "-o", "/w/out.prg", "-m", "/w/out.map", "-Ln", "/w/out.lbl", "/w/u0.o", "/w/u1.o"]);
+  assert.deepEqual(ld65Arguments("build/w/out.cfg", { prg: "/w/out.prg", map: "/w/out.map", labels: "/w/out.lbl", debug: "/w/out.dbg" }, ["/w/u0.o", "/w/u1.o"]),
+    ["-C", "build/w/out.cfg", "-o", "/w/out.prg", "-m", "/w/out.map", "-Ln", "/w/out.lbl", "--dbgfile", "/w/out.dbg", "/w/u0.o", "/w/u1.o"]);
   assert.deepEqual(ca65Options(request({ units: ["src/lib.s", "src/main.s"] })).units, ["src/lib.s", "src/main.s"]);
 
   assert.throws(() => ca65Options(request({ path: "/bin/sh" })), /Unknown ca65 option path; allowed: units, config, defines, cpu/);
@@ -423,4 +423,16 @@ test("ca65: a segment that the manifest does not declare is reported with the de
   const refused = await buildProject(dir);
   assert.equal(refused.ok, false);
   assert.match(refused.diagnostics[0].message, /The manifest declares: code; ca65 segment names are case-sensitive/);
+});
+
+test("parseLd65Constants reads the names defined with = from a debug file of ld65 2.19", () => {
+  const debug = [
+    'sym\tid=2,name="l",addrsize=absolute,size=2,scope=0,def=6,ref=9,val=0xC004,seg=0,type=lab',
+    'sym\tid=3,name="q",addrsize=zeropage,scope=1,def=7,val=0x33,type=equ',
+    'sym\tid=7,name="lives",addrsize=zeropage,scope=0,def=2,ref=0+6,val=0x2,type=equ',
+    'sym\tid=8,name="CPU_65CE02",addrsize=absolute,scope=0,def=1,val=0x2022,type=equ',
+    'sym\tid=9,name="big",addrsize=far,scope=0,def=1,val=0x12345,type=equ',
+    'sym\tid=9,name="outside",addrsize=zeropage,scope=0,ref=9,type=imp,exp=4',
+  ].join("\n");
+  assert.deepEqual([...parseLd65Constants(debug)], [["q", 0x33], ["lives", 2]]);
 });

@@ -101,6 +101,8 @@ A VICE that c64bridge starts has no audio output unless `VICE_ARGS` or the `args
 5. The importer keeps three voices per SID. For a module with more channels, `sids` in `op: "play"` and `op: "convert"` imports onto that many SIDs (a loss message that names `--sids` means this argument); playing more than one SID needs a machine or VICE set up for them (`configure: true` on an Ultimate). `voices` only lowers the number of voices kept. <!-- A:SWV-053 -->
 6. A MIDI, MusicXML or ABC import uses the coarsest grid that holds every note start: 1/4 beat, or 1/3, 1/6, 1/8, 1/12, 1/16 or 1/24 beat for triplets and short notes. <!-- A:TOOL-992 -->
    For a recorded performance no such grid exists: the notes move to 1/4 beat, and a loss gives their number and the largest move. Set `grid` (in beats, for example `0.083333` for 1/12) in `op: "play"` or `op: "convert"` when a finer one sounds better. <!-- A:TOOL-993 -->
+   A rounded triplet value such as `0.083333` or `0.333` means the exact fraction. <!-- A:TOOL-993b -->
+   A MIDI or MusicXML tempo outside 30 to 220 BPM is limited to that range, and the loss `midi.tempo.clamped` or `musicxml.tempo.clamped` says so. A score may have up to 900 BPM, so write a faster `tempo` into it. <!-- A:TOOL-993c -->
 
 ## Walkthrough: game developer (music, effects, cycle budget, assembler include)
 

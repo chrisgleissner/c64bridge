@@ -34,6 +34,7 @@ For a moving demo or intro (raster bars, scroller, music) use `.github/skills/as
    On a PAL capture from VICE the raster line is the row plus `rasterLineOfRow0` (1). <!-- A:TOOL-991 -->
    `region: [x, y, width, height]` analyses a part of the frame; use it to measure one scroller while other things move. <!-- A:TOOL-990 -->
    With `scroll: true`, `bands` lists rows with a steady speed of their own, such as a parallax split; they are not tearing. <!-- A:TOOL-988 -->
+   When rows move at different speeds, judder and tearing are measured against the speed of each layer: an entry of `judderFrames` then has the first and last row of its layer in `rows`, and a band that does not step in every frame has `every`, the frames between two steps. <!-- A:TOOL-988b -->
 2. When the request needs custom loader logic, delegate code generation to `.github/skills/basic-program/SKILL.md` or `.github/skills/assembly-program/SKILL.md`.
 3. Reference `c64://graphics/vic/spec` and any character-set or PETSCII resources needed for the chosen mode. For Upic read `c64://ultimate/upic`; for picture files, palettes and animation loaded from storage read `c64://ultimate/streaming`. Upic cannot be previewed on VICE (no turbo, no sub-slot timing): capture the video stream on `c64u`, and do not call `read_screen` or `read` while it runs, because REST memory access stalls the CPU through DMA. <!-- A:UPIC-093 A:UPIC-091 -->
 

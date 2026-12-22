@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ToolError, ToolExecutionError, ToolValidationError } from "../tools/errors.js";
-import { readHostFile, resolveHostPath } from "../hostPaths.js";
+import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { prgEntryAddress } from "../tools/translation/assembler.js";
 import { parseSymbolFile, type ProgramSegment } from "../tools/translation/symbolRegistry.js";
 import { ensureOutputDir, isSymlink, writeFileAtomic } from "./files.js";
@@ -174,6 +175,8 @@ export async function buildProject(dir: string, options: { listing?: boolean; si
   const manifest = await loadManifest(realDir);
   const ledger: Ledger = readLedger(realDir) ?? emptyLedger(manifest.name);
   const outDir = ensureOutputDir(realDir, path.join(realDir, BUILD_DIR));
+  // A failed build removes its outputs, so a source with the name of one would be lost in both cases.
+  refuseInputAsOutput(outputFiles(outDir, manifest.name), [...manifest.sources, manifest.entry].map((source) => path.resolve(realDir, source)), "$.sources");
   try {
     return await runBuild(realDir, manifest, ledger, outDir, options);
   } catch (error) {
@@ -255,7 +258,7 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
   };
   if (ok && output.prg) {
     writeFileAtomic(prgFile, output.prg);
-    writeFileAtomic(labelsFile, viceLabelText(output.labels));
+    writeFileAtomic(labelsFile, viceLabelText(output.labels, output.constants));
     result.prgPath = prgFile;
     result.labelsPath = labelsFile;
     if (described) result.start = described.start;
@@ -280,6 +283,10 @@ export interface InitResult {
   files: string[];
 }
 
+/** The include of c64://gamedev/test-hook. It is written in the syntax that the built-in assembler and 64tass share. */
+const TEST_HOOK = "src/testhook.asm";
+const TEST_HOOK_SOURCE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "examples", "starfall", "src", "testhook.asm");
+
 export async function initProject(dir: string, name: string, toolchain: string): Promise<InitResult> {
   getAdapter(toolchain);
   const real = resolveHostPath(dir, { purpose: "write" });
@@ -288,7 +295,8 @@ export async function initProject(dir: string, name: string, toolchain: string):
   const entry = toolchain === "oscar64" ? "src/main.c" : "src/main.asm";
   const sourcePath = path.join(real, ...entry.split("/"));
   const ledgerPath = path.join(real, LEDGER_FILE);
-  for (const existing of [manifestPath, sourcePath, ledgerPath]) {
+  const hookPath = toolchain === "builtin" || toolchain === "64tass" ? path.join(real, ...TEST_HOOK.split("/")) : undefined;
+  for (const existing of [manifestPath, sourcePath, ledgerPath, ...(hookPath ? [hookPath] : [])]) {
     if (fs.existsSync(existing) || isSymlink(existing)) throw new ToolValidationError(`${existing} already exists; init does not overwrite files.`, { path: "$.dir" });
   }
   const source = new Map([["builtin", INIT_SOURCE], ["ca65", INIT_SOURCE_CA65], ["oscar64", INIT_SOURCE_OSCAR64]]).get(toolchain) ?? INIT_SOURCE_TASS;
@@ -306,16 +314,18 @@ export async function initProject(dir: string, name: string, toolchain: string):
   fs.mkdirSync(path.join(real, "src"), { recursive: true });
   try {
     fs.writeFileSync(sourcePath, source, { flag: "wx" });
+    if (hookPath) fs.writeFileSync(hookPath, fs.readFileSync(TEST_HOOK_SOURCE), { flag: "wx" });
     fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx" });
     fs.writeFileSync(ledgerPath, `${JSON.stringify(emptyLedger(name), null, 2)}\n`, { flag: "wx" });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new ToolValidationError("A project file was created concurrently; init does not overwrite files.", { path: "$.dir" });
     throw error;
   }
-  return { dir: real, files: [MANIFEST_FILE, entry, "project.json"] };
+  return { dir: real, files: [MANIFEST_FILE, entry, ...(hookPath ? [TEST_HOOK] : []), "project.json"] };
 }
 
 const INIT_SOURCE_TASS = `; Minimal project: sets the border colour and loops.
+; For c64_test, include the test hook behind the main loop: .include "testhook.asm" (c64://gamedev/test-hook).
 * = $0801
         .word (+), 10
         .null $9e, format("%d", start)

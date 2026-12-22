@@ -1,5 +1,5 @@
 // c64_sound offline converter (roadmap F5): WAV to Ultimate Audio sampler data. No backend is used.
-import { literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
+import { addressNumberSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema } from "./schema.js";
 import { PROPERTIES } from "./sidwaveShared.js";
 import { jsonResult } from "./responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
@@ -23,7 +23,7 @@ const convertSampleArgs = objectSchema<Record<string, unknown>>({
     sampleRate: optionalSchema(numberSchema({ integer: true })),
     bits: optionalSchema(numberSchema({ integer: true })),
     channels: optionalSchema(stringSchema({ enum: ["mono", "stereo"] })),
-    reuOffset: optionalSchema(numberSchema({ integer: true })),
+    reuOffset: optionalSchema(addressNumberSchema()),
     platform: optionalSchema(stringSchema({ enum: ["u64", "c64u"] })),
   },
   required: ["op", "inputPath", "outputDir", "name"],

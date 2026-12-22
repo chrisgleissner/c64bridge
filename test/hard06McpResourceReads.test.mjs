@@ -17,7 +17,7 @@ test("MCP-14 resources/templates/list answers with an empty list", async () => {
   });
 });
 
-knowledgeTest(["TOOL-669b"], "a resource link with a #fragment (as c64_rag returns) reads that section", async () => {
+knowledgeTest(["TOOL-669b", "TOOL-669d"], "a resource link with a #fragment (as c64_rag returns) reads that section", async () => {
   await withSharedMcpClient(async ({ client }) => {
     const read = async (uri) => (await client.request({ method: "resources/read", params: { uri } }, ReadResourceResultSchema)).contents[0];
     const plain = await read("c64://gamedev/genres-action");
@@ -31,6 +31,13 @@ knowledgeTest(["TOOL-669b"], "a resource link with a #fragment (as c64_rag retur
     const unknown = await read("c64://memory/map#no-such-section");
     assert.match(unknown.text, /^> This document has no section "no-such-section"/);
     assert.ok(unknown.text.endsWith((await read("c64://memory/map")).text));
+    // A large document is not sent for a wrong name: its opening and its sections name the right ones.
+    const large = await read("c64://sound/sidwave/spec#1");
+    assert.match(large.text, /^> This document has no section "1"\. It has \d+ KB, so here are its opening and its sections/);
+    assert.ok(large.text.length < 4000, `${large.text.length} characters`);
+    const names = /all without #\): (.*)\.$/m.exec(large.text)[1].split("; ");
+    assert.ok(names.length > 5);
+    assert.match((await read(`c64://sound/sidwave/spec#${encodeURIComponent(names[2])}`)).text, /^> Sections left out/m);
     assert.match((await read("c64://skills/memory-debug#Validation")).text, /^> Sections left out/m);
   });
 });

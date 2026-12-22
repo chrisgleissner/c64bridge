@@ -1,6 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { analyzeFlow, effectText, instructionText, place } from "../src/debugger/flow.js";
+import { analyzeFlow, effectText, instructionText, place, symbolAt } from "../src/debugger/flow.js";
 import { findFaults, hotLoop } from "../src/debugger/findings.js";
 import { record } from "./helpers/cpuHistory.mjs";
 
@@ -183,4 +183,14 @@ test("the hot loop says what the program waits for", () => {
   const run = record("*=$c000\nstart: sei\nwait: lda flag\n beq wait\n rts\nflag: .byte 0", { instructions: 300 });
   const loop = hotLoop(analyzeFlow(run.entries, run.memory), run.symbols);
   assert.match(loop.text, /wait .*LDA flag \/ BEQ wait .*reads flag .*=\$00; nothing in the recorded history writes it and interrupts are disabled/);
+});
+
+test("a label in the zero page names no place outside of it", () => {
+  const symbols = new Map([[0x07, "score"], [0x0801, "start"]]);
+  assert.equal(symbolAt(0x0401, symbols), undefined);
+  assert.equal(symbolAt(0x0100, symbols), undefined);
+  assert.equal(symbolAt(0x08, symbols), "score+1");
+  assert.equal(symbolAt(0x07, symbols), "score");
+  assert.equal(symbolAt(0x0810, symbols), "start+15");
+  assert.equal(place(0x0401, symbols), "$0401");
 });

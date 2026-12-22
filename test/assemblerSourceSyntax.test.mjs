@@ -35,6 +35,16 @@ test("<>, anonymous labels and .null give the bytes of 64tass", () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("an .if with a condition that cannot be read gives one error, and an .endif too many is still reported", () => {
+  const errors = (source) => assembleWithDiagnostics(`* = $c000\n${source}`).diagnostics.map(({ line, message }) => [line, message]);
+  const unread = "Unexpected token in expression";
+  assert.deepEqual(errors(".if (1)&&(1)\n lda #1\n.else\n lda #2\n.endif\n rts"), [[2, unread]]);
+  assert.deepEqual(errors(".if 1\n.if (1)&&(1)\n lda #1\n.endif\n.endif\n rts"), [[3, unread]]);
+  assert.deepEqual(errors(".if (1)&&(1)\n.endif\n.endif"), [[2, unread], [4, ".endif without a matching .if"]]);
+  assert.deepEqual(errors(".if nope\n.endif\n.endif").map(([line]) => line), [2, 4]);
+  assert.deepEqual(errors(" rts\n.else"), [[3, ".else without a matching .if"]]);
+});
+
 test("a source that defines -- or ++ uses the labels of ACME, where the number of signs is part of the name", () => {
   assert.equal(bytes("--\tnop\n-\tnop\n\tbne --\n\tbne -\n\tbeq ++\n+\tnop\n++\trts"), "eaead0fcd0fbf001ea60");
 });
@@ -88,4 +98,18 @@ test("branches that cross a page give one warning that names their lines", () =>
   assert.equal(merged.line, 3);
   assert.match(merged.message, /^3 branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only \(lines 3, 4, 5\)$/);
   assert.equal(crossing(assemble(0)).length, 0);
+});
+
+test("a refused ACME macro is the only error; its closing brace and its calls are not listed as further ones", () => {
+  const errors = (source) => assembleWithDiagnostics(source).diagnostics.filter((d) => d.severity === "error").map((d) => [d.line, d.message.replace(/;.*/s, "")]);
+  assert.deepEqual(errors("* = $c000\n!macro flash .n {\n inc $d020\n}\n +flash 1\nl: +flash 2 ; twice\n rts\n"), [[2, "unsupported directive !macro"]]);
+  // without a refused block the same lines are errors of their own
+  assert.deepEqual(errors("* = $c000\n +flash 1\n}\n").map(([line]) => line), [2, 3]);
+});
+
+test("one warning names all labels without a colon that nothing refers to", () => {
+  const { warnings } = assemblyToPrgDetailed("* = $c000\nstart lda #1\nframe rts\nl2 nop\n");
+  assert.equal(warnings.length, 1, warnings.join("\n"));
+  assert.match(warnings[0], /^3 names in column 0.*start \(line 2\), frame \(line 3\), l2 \(line 4\)/);
+  assert.match(assemblyToPrgDetailed("* = $c000\nstart lda #1\n rts\n").warnings[0], /"start" in column 0 is taken as a label/);
 });

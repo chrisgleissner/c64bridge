@@ -120,6 +120,50 @@ test("save and restore are checked per path to RTI", async () => {
   assert.deepEqual(await rules(HW + "irq: asl\n asl $d019\n rti\n"), ["irq-no-save"]);
 });
 
+const DIRECT_VECTORS = {
+  "$FFFE": HW,
+  "$FFFA": HW.replaceAll("$fffe", "$fffa").replaceAll("$ffff", "$fffb"),
+  "$0318": HW.replaceAll("$fffe", "$0318").replaceAll("$ffff", "$0319"),
+};
+
+test("a handler that stores to other addresses between save and restore is clean", async () => {
+  const work = " lda #1\n sta $d020\n sta $d021\n lda #<irq\n sta $fffe\n lda #>irq\n sta $ffff\n lda #100\n sta $d012\n lda $d019\n sta $d019\n";
+  const good = {
+    "stack, A only": `irq: pha\n${work} pla\n rti\n`,
+    "stack, all": `irq: pha\n txa\n pha\n tya\n pha\n ldx #3\n ldy #4\n stx $d020\n sty $0400\n${work} pla\n tay\n pla\n tax\n pla\n rti\n`,
+    "zero page": `irq: sta $f0\n stx $f1\n sty $f2\n ldx #1\n ldy #2\n sta $d020\n${work} lda $f0\n ldx $f1\n ldy $f2\n rti\n`,
+    "operand": `irq: sta ra+1\n stx rx+1\n sty ry+1\n ldx #1\n ldy #2\n${work}ra: lda #0\nrx: ldx #0\nry: ldy #0\n rti\n`,
+    "register": `irq: stx $f1\n tax\n${work} txa\n ldx $f1\n rti\n`,
+    "status and scratch": `irq: php\n pha\n sta $0400\n${work} sta $fb\n inc $fb\n pla\n plp\n rti\n`,
+    "stack pointer": `irq: pha\n txa\n pha\n tsx\n stx $f3\n${work} ldx $f3\n txs\n pla\n tax\n pla\n rti\n`,
+  };
+  for (const [vector, setup] of Object.entries(DIRECT_VECTORS)) {
+    for (const [name, handler] of Object.entries(good)) assert.deepEqual(await rules(setup + handler), [], `${vector}, ${name}`);
+  }
+});
+
+test("a register that is not restored is found, whatever the handler stores", async () => {
+  for (const [vector, setup] of Object.entries(DIRECT_VECTORS)) {
+    for (const [handler, expected] of [
+      ["irq: pha\n lda #1\n sta $d020\n asl $d019\n rti\n", ["irq-no-restore"]],
+      ["irq: sta $f0\n stx $f1\n ldx #1\n lda #2\n asl $d019\n lda $f0\n rti\n", ["irq-no-restore"]],
+      ["irq: sta $f0\n lda #2\n sta $f0\n asl $d019\n lda $f0\n rti\n", ["irq-no-restore"]],
+      ["irq: pha\n txa\n pha\n ldx #1\n asl $d019\n pla\n pla\n rti\n", ["irq-no-restore"]],
+      ["irq: sta $d020\n lda #2\n asl $d019\n rti\n", ["irq-no-save"]],
+      ["irq: pha\n ldx #1\n asl $d019\n pla\n rti\n", ["irq-no-save"]],
+      ["irq: lda $d019\n sta $d019\n pha\n pla\n rti\n", ["irq-no-save"]],
+    ]) assert.deepEqual(await rules(setup + handler), expected, `${vector}: ${handler}`);
+  }
+});
+
+test("an acknowledgement in a subroutine or in the common exit of the handlers counts", async () => {
+  const ack = "ack: asl $d019\n rts\n";
+  assert.deepEqual(await rules(`${VEC}irq: jsr outer\n jmp $ea31\nouter: jsr ack\n rts\n${ack}`), []);
+  assert.deepEqual(await rules(`${HW}irq: pha\n jmp exit\n${ack}exit: jsr ack\n pla\n rti\n`), []);
+  // Code that nobody calls, and a call that returns to itself, do not acknowledge.
+  assert.deepEqual(await rules(`${VEC}irq: jsr other\n jmp $ea31\nother: jsr other\n rts\n${ack}`), ["irq-no-ack"]);
+});
+
 test("handlers installed through $0314 skip the save checks", async () => {
   assert.deepEqual(await rules(VEC + "irq: lda #1\n sta $d020\n asl $d019\n pla\n tay\n pla\n tax\n pla\n rti\n"), []);
   assert.deepEqual(await rules(VEC + "irq: ldx #1\n asl $d019\n jmp $ea81\n"), []);
@@ -269,4 +313,15 @@ test("the 64tass listing gives run addresses, whole byte counts and labels per l
     ["a.asm", 4, 0xc000, 2, ["irq"], 2, 2], ["a.asm", 5, 0xc002, 2, undefined, 2, 4], ["a.asm", 6, 0x0814, 100, undefined, undefined, undefined], ["a.asm", 7, 0x0878, 0, ["b"], undefined, undefined],
   ]);
   assert.equal(entries[0].text, "irq     ldx #2");
+});
+
+test("lint with a directory as path names the main source file of the project", async () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-lint-dir-"));
+  const message = async (target) => JSON.stringify((await lint({ path: target })).content);
+  assert.match(await message(project), /path is a directory: .*Pass the main source file\./);
+  fs.writeFileSync(path.join(project, "c64project.json"), JSON.stringify({ name: "g", toolchain: { kind: "builtin" }, sources: ["src/main.asm"], entry: "src/main.asm", segments: [] }));
+  fs.mkdirSync(path.join(project, "src"));
+  assert.match(await message(project), /Pass the main source file, here [^ ]*c64bridge-lint-dir-[^ ]*\/src\/main\.asm\./);
+  assert.match(await message(path.join(project, "src")), /Pass the main source file\./);
+  fs.rmSync(project, { recursive: true, force: true });
 });

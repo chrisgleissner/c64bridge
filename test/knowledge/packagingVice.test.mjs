@@ -46,6 +46,16 @@ knowledgeTest(["TCH-109"], "the cartridge source fills $8000-$9FFF, starts with 
   assert.deepEqual([...assemble64tass(cartridge()).prg], [...built.prg]);
 });
 
+/** Runs the served build_image call in the project directory and compares its file with the one that the served lines wrote. */
+async function sameAsServedCall(dir, heading) {
+  const { op, ...args } = JSON.parse(servedBlock(TOOLCHAIN, heading, "json"));
+  assert.equal(op, "build_image");
+  const at = (name) => path.join(dir, name);
+  const expected = fs.readFileSync(at(args.path));
+  await buildImage({ ...args, path: at(args.path), files: args.files.map((file) => ({ path: at(file.path) })), overwrite: true }, { platform: { id: "c64u" } });
+  assert.ok(fs.readFileSync(at(args.path)).equals(expected), `${args.path} differs from the file of cartconv`);
+}
+
 viceKnowledgeTest(["TCH-108"], "build_image and the c1541 line put both parts on one D64; LOAD\"*\",8 and RUN start part 1, which starts part 2", { display: true }, async (t, vice) => {
   const files = { "part1.prg": prg(servedBlock("c64://drive/spec", "Load the next part", "asm")), "part2.prg": prg(part2) };
   await inProject(files, async (dir) => {
@@ -75,11 +85,12 @@ viceKnowledgeTest(["TCH-108"], "build_image and the c1541 line put both parts on
   });
 });
 
-viceKnowledgeTest(["TCH-109", "TCH-110"], "cartconv accepts the PRG as served, refuses a file that is not 8 KB, and the CRT starts by itself", { display: true }, async (t, vice) => {
+viceKnowledgeTest(["TCH-109", "TCH-110", "TCH-110d"], "cartconv accepts the PRG as served, refuses a file that is not 8 KB, and the CRT starts by itself", { display: true }, async (t, vice) => {
   const cart = prg(cartridge());
   await inProject({ "cart.prg": cart, "short.prg": cart.subarray(0, 1000) }, async (dir) => {
     const line = command(CARTRIDGE, "cartconv");
     run(dir, line);
+    await sameAsServedCall(dir, CARTRIDGE);
     const short = spawnSync("sh", ["-c", line.replace("build/cart.prg", "build/short.prg").replace("build/cart.crt", "build/short.crt")], { cwd: dir });
     assert.notEqual(short.status, 0, "a short file is refused");
     const args = command(CARTRIDGE, "x64sc").split(" ").slice(1).map((arg) => (arg.startsWith("build/") ? path.join(dir, arg) : arg));
@@ -110,10 +121,11 @@ knowledgeTest(["TCH-112"], "the banked cartridge source is the same with 64tass,
   assert.deepEqual([...assemble64tass(bankedCartridge()).prg], [...built.prg]);
 });
 
-viceKnowledgeTest(["TCH-112"], "the served lines build a Magic Desk image; run_crt's attach starts it, and the program reads banks 1 and 3", { display: true }, async (t, vice) => {
+viceKnowledgeTest(["TCH-112", "TCH-112b"], "the served lines build a Magic Desk image; run_crt's attach starts it, and the program reads banks 1 and 3", { display: true }, async (t, vice) => {
   const bank = (n) => { const bytes = Buffer.alloc(8192, 0xff); bytes.write(`DATA OF BANK ${n}\0`, 0, "latin1"); bytes[8191] = n; return bytes; };
   await inProject({ "cart.prg": prg(bankedCartridge()), "bank1.bin": bank(1), "bank2.bin": bank(2), "bank3.bin": bank(3) }, async (dir) => {
     for (const line of servedBlock(TOOLCHAIN, BANKED, "sh").trim().split("\n")) run(dir, line);
+    await sameAsServedCall(dir, BANKED);
     const crt = fs.readFileSync(path.join(dir, "build", "game.crt"));
     const refused = spawnSync("sh", ["-c", "head -c 24576 build/all.bin > build/three.bin && cartconv -t md -i build/three.bin -o build/three.crt"], { cwd: dir });
     assert.notEqual(refused.status, 0, "24 KB are refused");

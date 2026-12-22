@@ -342,6 +342,12 @@ export const developerModule = defineToolModule({
             String(parsed.value),
           );
           if (!result.success) {
+            const [refused] = toRecord(result.details)?.status === 400
+              ? await refusedBatchItems(ctx.client, { [parsed.category]: { [parsed.item]: String(parsed.value) } })
+              : [];
+            if (refused) {
+              throw new ToolValidationError(`The device refused the value. ${refused.item}: ${refused.reason}.`, { path: "$.value", details: toRecord(result.details) });
+            }
             throw new ToolExecutionError("C64 backend reported failure while updating configuration", {
               details: toRecord(result.details),
             });

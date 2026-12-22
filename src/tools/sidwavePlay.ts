@@ -96,7 +96,7 @@ export const playDefinition: Definition = {
       : defaultHostOutputDir("artifacts", "sidwave");
     const stem = `${input.stem}-${randomUUID().slice(0, 8)}`;
     const save = async (extension: string, content: Uint8Array | string) =>
-      planOutput({ outputPath: `${directory}/${stem}${extension}` }, stem, extension, [input.file]).write(content, ctx);
+      planOutput({ outputPath: `${directory}/${stem}${extension}` }, stem, extension, [input.reads]).write(content, ctx);
 
     const native = format.id === "sidwave";
     const machine = await resolveSidSystem(ctx, args.system as "PAL" | "NTSC" | undefined, facade);

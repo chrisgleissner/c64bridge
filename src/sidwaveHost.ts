@@ -59,17 +59,29 @@ function checkImports(score: unknown, from: string, scoreDir: string, seen: Set<
 
 /**
  * Resolver for the `imports` of the score in `file`. The sidwave library keeps imports inside the score's directory;
- * the host path rules apply in addition.
+ * the host path rules apply in addition. The libraries are added to `reads`.
  */
-export function hostSidwaveImportResolver(file: string): NonNullable<SidwaveReadOptions["imports"]> {
+export function hostSidwaveImportResolver(file: string, reads?: Set<string>): NonNullable<SidwaveReadOptions["imports"]> {
   const resolveImports = createImportResolver({ file });
   return (score) => {
-    checkImports(score, file, realpathSync(dirname(file)), new Set());
+    const libraries = new Set<string>();
+    checkImports(score, file, realpathSync(dirname(file)), libraries);
+    for (const library of libraries) reads?.add(library);
     return resolveImports(score);
   };
 }
 
-/** Read options for a caller supplied score, using its path or the working directory for inline text. */
-export function hostSidwaveReadOptionsFor(file = resolve(process.cwd(), "score.yaml")): SidwaveReadOptions {
-  return { ...hostSidwaveReadOptions, imports: hostSidwaveImportResolver(file) };
+/**
+ * Read options for a caller supplied score, using its path or the working directory for inline text. The libraries and
+ * sample files that a parse reads are added to `reads`.
+ */
+export function hostSidwaveReadOptionsFor(file = resolve(process.cwd(), "score.yaml"), reads?: Set<string>): SidwaveReadOptions {
+  return {
+    ...hostSidwaveReadOptions,
+    readFile: (sample) => {
+      reads?.add(resolveHostPath(sample, { purpose: "read" }));
+      return hostSidwaveFileReader(sample);
+    },
+    imports: hostSidwaveImportResolver(file, reads),
+  };
 }

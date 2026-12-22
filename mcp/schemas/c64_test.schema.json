@@ -30,7 +30,8 @@
       "type": "array",
       "items": {
         "type": "object"
-      }
+      },
+      "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}, {sprite: {index, x, y}}], capture: {name}}"
     },
     "timelinePath": {
       "type": "string"
@@ -60,7 +61,7 @@
     },
     "cases": {
       "type": "array",
-      "description": "{in, expect}"
+      "description": "{in: {a}, expect: {a, x, y, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
     },
     "frames": {
       "type": "integer"

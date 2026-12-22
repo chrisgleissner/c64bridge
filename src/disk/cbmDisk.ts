@@ -16,6 +16,8 @@ export interface DiskFileEntry {
   readonly blocks: number;
   /** False for a file that was never closed; the directory of the C64 shows it with a "*". */
   readonly closed: boolean;
+  /** The DOS does not scratch this file; the directory of the C64 shows it with a "<". */
+  readonly locked: boolean;
   readonly start: readonly [track: number, sector: number];
 }
 
@@ -123,6 +125,7 @@ export function readDirectory(image: Buffer, imagePath: string): DiskDirectory {
         type: TYPES[type & 7] ?? "DEL",
         blocks: sector.readUInt16LE(at + 30),
         closed: (type & 0x80) !== 0,
+        locked: (type & 0x40) !== 0,
         start: [sector[at + 3]!, sector[at + 4]!],
       });
     }
@@ -131,9 +134,9 @@ export function readDirectory(image: Buffer, imagePath: string): DiskDirectory {
   return { title: nameToText(header.subarray(title, title + 16)), id: nameToText(header.subarray(title + 18, title + 20)), files, blocksFree };
 }
 
-/** The directory as the C64 lists it: blocks, name, type, "*" for a file that was not closed. */
+/** The directory as the C64 lists it: blocks, name, type, "*" for a file that was not closed, "<" for one that is locked against scratching. */
 export function directoryLines(directory: DiskDirectory): string[] {
-  return directory.files.map(({ blocks, name, type, closed }) => `${blocks} "${name}" ${closed ? "" : "*"}${type}`);
+  return directory.files.map(({ blocks, name, type, closed, locked }) => `${blocks} "${name}" ${closed ? "" : "*"}${type}${locked ? "<" : ""}`);
 }
 
 /** The bytes of a file; those of a PRG begin with its load address. An exact name wins over one in another letter case. */

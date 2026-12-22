@@ -11,7 +11,7 @@ import { createPreservation, extractInstruments, verifyPreservation } from "sidw
 import { defaultHostOutputDir, readHostFile, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
 import { ToolValidationError } from "./errors.js";
 import {
-  approximation, capped, engineFactory, existsError, isSid, planOutput, readFileInput, readInput, required, scoreOf, SCORE, writeArtifacts,
+  approximation, capped, engineFactory, existsError, isSid, planOutput, readFileInput, readInput, refuseInputs, required, scoreOf, SCORE, writeArtifacts,
   type Args, type Definition, type Input,
 } from "./sidwaveShared.js";
 
@@ -46,7 +46,7 @@ export const extractInstrumentsDefinition: Definition = {
   optional: [...SCORE, "from", "song", "durationSeconds", "name", "licence", "author", "outputPath", "overwrite", "includeScore"],
   run: async (args, ctx) => {
     const input = await readInput(args);
-    const output = planOutput(args, `${input.stem}-instruments`, ".sidwave.yaml", [input.file]);
+    const output = planOutput(args, `${input.stem}-instruments`, ".sidwave.yaml", [input.reads]);
     // Only the given values: an undefined author would replace the one of the SID header.
     const options = Object.fromEntries(Object.entries({ name: args.name, licence: args.licence, author: args.author })
       .filter(([, value]) => value !== undefined)) as { name?: string; licence?: string; author?: string };
@@ -96,7 +96,7 @@ export const sidEditDefinition: Definition = {
     const file = requireSid(input);
     if (args.action === "header") {
       const fields = required(args, "fields") as SidEditFields;
-      const output = planOutput(args, `${input.stem}-edited`, ".sid", [input.file]);
+      const output = planOutput(args, `${input.stem}-edited`, ".sid", [input.reads]);
       const result = editSidHeader(input.bytes, fields);
       return {
         action: "header", ...(await output.write(result.bytes, ctx)), changes: result.changes.map(({ field, from, to }) => ({ field, from, to })),
@@ -117,7 +117,7 @@ export const sidEditDefinition: Definition = {
       throw new ToolValidationError("hvscPath must be in Latin-1, as the database is", { path: "$.hvscPath" });
     }
     const extension = extname(database) || ".md5";
-    const output = planOutput(args, `${basename(database, extension)}-edited`, extension, [input.file]);
+    const output = planOutput(args, `${basename(database, extension)}-edited`, extension, [input.reads]);
     const format = songlengthsFormatOf(database);
     const md5 = songlengthsKey(input.bytes, format);
     const hvscPath = places.path === undefined || places.path.startsWith("/") ? places.path : `/${places.path}`;
@@ -179,7 +179,7 @@ export const preserveDefinition: Definition = {
     });
     ctx.signal?.throwIfAborted();
     const planned = [...bundle.files].map(([name, content]) => ({ path: resolveHostChildPath(directory, name), content }));
-    if (planned.some(({ path }) => path === input.file)) throw new ToolValidationError(`The output file is an input file: ${input.file}`, { path: "$.outputDir" });
+    refuseInputs(planned.map(({ path }) => path), [...input.reads, places.stil], "$.outputDir");
     const files = await writeArtifacts(planned, args.overwrite === true, ctx);
     const { verdict, horizon, source, rights, ambiguities } = bundle.manifest;
     const open = capped(ambiguities, 10);

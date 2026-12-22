@@ -131,21 +131,10 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
 
         const ragCount = refs.length;
 
-        const primaryLines = primaryResources.length
-          ? primaryResources.map((entry) => `- ${entry.name} (${entry.uri}) — ${entry.metadata.summary}`)
-          : ["- No curated resources found."];
-
-        const ragLines = ragCount
-          ? refs.map((ref, index) => formatReference(index, ref, snippetBudget(refs.length), parsed.q))
-          : ["No supplemental RAG references were found."];
-
-        const text = [
-          "Primary knowledge resources (consult these first):",
-          ...primaryLines,
-          "",
-          "Supplemental RAG references:",
-          ...ragLines,
-        ].join("\n");
+        // A search answers with sections; whole documents are named only when it found none.
+        const text = ragCount
+          ? refs.map((ref, index) => formatReference(index, ref, snippetBudget(refs.length), parsed.q)).join("\n")
+          : ["Nothing found. General documents:", ...primaryResources.map((entry) => `- ${entry.uri}: ${entry.metadata.summary}`)].join("\n");
 
         const base = textResult(text, {
           success: true,

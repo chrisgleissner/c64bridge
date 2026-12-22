@@ -188,6 +188,18 @@ export function checkLd65Config(text: string, label: string): { usesOutput: bool
   return { usesOutput };
 }
 
+/**
+ * Names defined with `=` in the debug file of ld65 (`sym` lines of type `equ`); the VICE label file leaves them out.
+ * The `CPU_` constants are predefined by ca65.
+ */
+export function parseLd65Constants(text: string): Map<string, number> {
+  const constants = new Map<string, number>();
+  for (const [, name, value] of text.matchAll(/^sym\s.*\bname="([^"]+)".*\bval=0x([0-9A-F]+),.*\btype=equ\b/gim)) {
+    if (!name!.startsWith("CPU_") && parseInt(value!, 16) <= 0xffff) constants.set(name!, parseInt(value!, 16));
+  }
+  return constants;
+}
+
 /** Arguments of one ca65 run (fixed table, no shell): `[--cpu 6502X] -g [-D name=value]... -o object [-l listing] unit`. */
 export function ca65UnitArguments(options: Ca65Options, unit: string, files: { object: string; listing?: string }): string[] {
   const args: string[] = [];
@@ -202,8 +214,8 @@ export function ca65UnitArguments(options: Ca65Options, unit: string, files: { o
 }
 
 /** Arguments of the ld65 run. */
-export function ld65Arguments(config: string, files: { prg: string; map: string; labels: string }, objects: readonly string[]): string[] {
-  return ["-C", config, "-o", files.prg, "-m", files.map, "-Ln", files.labels, ...objects];
+export function ld65Arguments(config: string, files: { prg: string; map: string; labels: string; debug: string }, objects: readonly string[]): string[] {
+  return ["-C", config, "-o", files.prg, "-m", files.map, "-Ln", files.labels, "--dbgfile", files.debug, ...objects];
 }
 
 const hex = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -323,7 +335,7 @@ export const ca65Adapter: ToolchainAdapter = {
       const configFile = generated ? generatedFile : resolveProjectFile(request.projectDir, options.config!, "$.toolchain.options.config");
       if (generated) fs.writeFileSync(generatedFile, ca65Config(request.segments, ""));
       const usesOutput = generated || checkLd65Config(fs.readFileSync(configFile, "utf8"), options.config!).usesOutput;
-      const files = { prg: path.join(work, "out.prg"), map: path.join(work, "out.map"), labels: path.join(work, "out.lbl") };
+      const files = { prg: path.join(work, "out.prg"), map: path.join(work, "out.map"), labels: path.join(work, "out.lbl"), debug: path.join(work, "out.dbg") };
       const run = await runProgram(ld65, ld65Arguments(configFile, files, objects), { cwd: work, ...signal });
       const text = `${run.stderr}\n${run.stdout}`;
       const parsed = parseLd65Output(text);
@@ -348,7 +360,7 @@ export const ca65Adapter: ToolchainAdapter = {
           const zero = areas.filter((area) => area.bytes.length > 0 && area.bytes.every((byte) => byte === 0));
           const reserved = new Set<string>();
           if (zero.length > 0 && zero.length < areas.length) {
-            const probe = { prg: path.join(work, "fill.prg"), map: path.join(work, "fill.map"), labels: path.join(work, "fill.lbl") };
+            const probe = { prg: path.join(work, "fill.prg"), map: path.join(work, "fill.map"), labels: path.join(work, "fill.lbl"), debug: path.join(work, "fill.dbg") };
             const probeConfig = path.join(work, "fill.cfg");
             fs.writeFileSync(probeConfig, ca65Config(request.segments, "fill_", 0xff));
             const second = await runProgram(ld65, ld65Arguments(probeConfig, probe, objects), { cwd: work, ...signal });
@@ -374,6 +386,7 @@ export const ca65Adapter: ToolchainAdapter = {
         diagnostics,
         ...(prg ? { prg } : {}),
         labels: ca65Adapter.parseLabels(readIf(files.labels)?.toString("utf8") ?? ""),
+        constants: parseLd65Constants(readIf(files.debug)?.toString("utf8") ?? ""),
         placed,
         ...(listing !== undefined ? { listing } : {}),
         ...((unexplained || (unparsed.length + parsed.unparsed.length > 0 && !prg))

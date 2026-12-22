@@ -232,7 +232,7 @@ export const joystickArgsSchema = objectSchema({
       enum: ["press", "release", "tap"],
     }),
     durationMs: optionalSchema(numberSchema({
-      description: "Duration to hold for tap action in ms (default 80).",
+      description: "Duration to hold for tap in ms of C64 time (default 80).",
       integer: true,
       minimum: 10,
       maximum: 5000,
@@ -458,20 +458,20 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
         );
       }
 
-      // tap: press → wait → release
       if (await ctx.client.viceCpuStopped()) {
         throw new ToolExecutionError(
           "The CPU is stopped by a pause or a debugger stop, so the program would never see a tap. Use action press, resume the CPU, then action release.",
           { details: { port, cpu: "stopped" } },
         );
       }
-      await ctx.client.viceJoystickPress(port, pressedByte);
-      await new Promise<void>((res) => setTimeout(res, durationMs));
-      await ctx.client.viceJoystickRelease(port);
-      ctx.logger.info("Tapped joystick", { port, controls: parsed.controls, durationMs });
+      const held = await ctx.client.viceJoystickTap(port, pressedByte, durationMs, ctx.signal);
+      ctx.logger.info("Tapped joystick", { port, controls: parsed.controls, durationMs, ...held });
+      const early = held.interrupted === undefined ? ""
+        : held.interrupted === "jam" ? " The CPU has met a JAM opcode, so the program does not run any more."
+        : " A checkpoint stopped the CPU before the end of the tap; it is still stopped.";
       return textResult(
-        `Joystick port ${port} tapped: ${parsed.controls.join(", ") || "none"} for ${durationMs}ms.`,
-        { success: true, port, action: "tap", controls: parsed.controls, durationMs },
+        `Joystick port ${port} tapped: ${parsed.controls.join(", ") || "none"} for ${held.frames} ${held.standard} frame${held.frames === 1 ? "" : "s"} (${held.heldMs} ms on the C64).${early}`,
+        { success: true, port, action: "tap", controls: parsed.controls, durationMs, ...held },
       );
     } catch (error) {
       if (error instanceof ToolValidationError || error instanceof ToolExecutionError) return toolErrorResult(error);

@@ -26,6 +26,13 @@ const DEFINITION = /^(\s*)(\++|-+)(?=\s|$)/;
 const REFERENCE = /^((?:\S+:\s*)*\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+)(\++|-+)(\s*)$/;
 const NULL_TEXT = /^((?:[A-Za-z_.][\w.]*:?\s+|\s+)*)\.null(\s+\S.*?)(\s*)$/i;
 
+/** Answer to the screen-code directives of 64tass and ca65. */
+const SCREEN_CODES = 'use !scr "text" for screen codes, in lower case for the default character set';
+/** A block directive of ACME that is refused, and the lines that fail only because of it: the closing brace and `+name` calls of a macro. */
+const REFUSED_BLOCK = /^\s*!\w+.*\{\s*$/;
+const REFUSED_MACRO = /^\s*!macro\b/i;
+const MACRO_CALL = /^\s*(?:[A-Za-z_.][\w.]*:?\s+)?\+[A-Za-z_]/;
+
 const SUPPORTED_LIST = /; supported: \.org.*?(?= \(a local label|$)/s;
 
 /** Splits a source line into its code and its comment, with every string blanked out in `bare`, which has the length of `code`. */
@@ -137,7 +144,8 @@ class SourceRewriter {
         return label ? `the anonymous label ${label.sign} of line ${label.line}` : name;
       })
       .replace(/Anonymous labels \(\+ and -, as in 64tass and ACME\) are not supported/, "An anonymous label (+ or -) needs its counterpart in the same file, outside macro and repeat bodies")
-      .replace(".text/.ascii ;", ".text/.ascii/.null ;");
+      .replace(".text/.ascii ;", ".text/.ascii/.null ;")
+      .replace(/(unsupported directive \.(?:enc|scrcode));(.*?)(?: \(a local label needs a trailing ":"\))?$/s, `$1 (${SCREEN_CODES});$2`);
   }
 
   isGenerated(name: string): boolean { return this.labels.has(name); }
@@ -175,12 +183,23 @@ function prepare<T extends AssembleOptions>(source: string, options: T | undefin
   };
 }
 
+const LOOSE_LABEL = /^(.*:\d+): "([^"]+)" in column 0 is taken as a label without a colon/;
+
+/** The entry label and data labels are often referred to by nothing: one warning names all labels without a colon. */
+function mergeLooseLabels(warnings: readonly string[]): string[] {
+  const loose = warnings.filter((warning) => LOOSE_LABEL.test(warning));
+  if (loose.length < 2) return [...warnings];
+  const names = loose.slice(0, 20).map((warning) => { const [, at, name] = LOOSE_LABEL.exec(warning)!; return `${name} (line ${at!.slice(at!.lastIndexOf(":") + 1)})`; });
+  const merged = `${loose.length} names in column 0 are taken as labels without a colon, and nothing refers to them: ${names.join(", ")}${loose.length > 20 ? ", ..." : ""}. If one is a misspelt instruction, that instruction is missing; a colon behind a name silences this`;
+  return warnings.filter((warning) => warning === loose[0] || !loose.includes(warning)).map((warning) => (warning === loose[0] ? merged : warning));
+}
+
 /** Assembles and throws the first AssemblyError. */
 export function assemblyToPrgDetailed(source: string, options?: AssembleOptions): AssemblyResult {
   const { rewriter, text, options: prepared } = prepare(source, options);
   try {
     const result = toolkitDetailed(text, prepared);
-    return { ...result, symbols: rewriter.symbols(result.symbols), warnings: result.warnings.map((warning) => rewriter.message(warning)) };
+    return { ...result, symbols: rewriter.symbols(result.symbols), warnings: mergeLooseLabels(result.warnings.map((warning) => rewriter.message(warning))) };
   } catch (error) {
     throw error instanceof AssemblyError ? rewriter.error(error) : error;
   }
@@ -202,12 +221,34 @@ function mergePageCrossings<T extends { readonly file: string; readonly line: nu
   return diagnostics.filter((entry) => entry === first || !crossing.includes(entry)).map((entry) => (entry === first ? { ...entry, message } : entry));
 }
 
+const LOST_IF = /^\s*(?:[A-Za-z_.][\w.]*:\s*)*\.if(?:n?def)?\b/i;
+
+/** An `.if` whose condition cannot be read opens no block, so its `.else` and `.endif` fail as well: these errors are left out. */
+function withoutLostIfs<T extends { readonly severity: string; readonly message: string; readonly text: string }>(diagnostics: readonly T[]): T[] {
+  let lost = 0;
+  return diagnostics.filter(({ severity, message, text }) => {
+    if (severity !== "error") return true;
+    // Only a condition that cannot be parsed has these messages; after one that cannot be evaluated the block is open.
+    if (LOST_IF.test(text) && /^(?:Unexpected|Expected) /.test(message)) lost += 1;
+    const part = /^\.(\w+) without a matching \.if$/.exec(message)?.[1];
+    if (!part || lost === 0) return true;
+    if (part === "endif") lost -= 1;
+    return false;
+  });
+}
+
 /** Assembles and collects all errors. The list of supported directives is only in the first message that needs it. */
 export function assembleWithDiagnostics(source: string, options?: AssembleWithDiagnosticsOptions): DiagnosticsResult {
   const { rewriter, text, options: prepared } = prepare(source, options);
   const result = toolkitDiagnostics(text, prepared);
   let listed = false;
-  const diagnostics = result.diagnostics.map((diagnostic) => {
+  const refused = result.diagnostics.filter(({ message, text: line }) => message.startsWith("unsupported directive") && REFUSED_BLOCK.test(line));
+  const refusedMacro = refused.some(({ text: line }) => REFUSED_MACRO.test(line));
+  const causes = result.diagnostics.filter((diagnostic) => {
+    const line = splitLine(rewriter.original(diagnostic.file, diagnostic.line, diagnostic.text)).code;
+    return !(diagnostic.severity === "error" && ((refused.length > 0 && line.trim() === "}") || (refusedMacro && MACRO_CALL.test(line))));
+  });
+  const diagnostics = causes.map((diagnostic) => {
     let message = rewriter.message(diagnostic.message);
     if (SUPPORTED_LIST.test(message)) {
       if (listed) message = message.replace(SUPPORTED_LIST, "");
@@ -217,7 +258,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   });
   return {
     ...result,
-    diagnostics: mergePageCrossings(diagnostics),
+    diagnostics: mergePageCrossings(withoutLostIfs(diagnostics)),
     ...(result.symbols ? { symbols: rewriter.symbols(result.symbols) } : {}),
     listing: result.listing.map((entry) => ({
       ...entry,

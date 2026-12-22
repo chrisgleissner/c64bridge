@@ -5,7 +5,7 @@ import { findLogicFaults } from "./logic.js";
 import { findSetupFaults } from "./setup.js";
 import { summarizeWrites } from "./writes.js";
 import { readBasic, type BasicReport } from "./basic.js";
-import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isSystemCode, type Finding, type Symbols } from "./findings.js";
+import { codeWrites, damagedCode, findFaults, handlerName, hotLoop, interruptOf, isPossibleOnly, isSystemCode, type Finding, type Symbols } from "./findings.js";
 import { atBasicPrompt, describeMachine, type MachineView, type StopReport } from "./inspect.js";
 import { cyclesPerFrame, PAL } from "./timeline.js";
 import { findHints } from "./hints.js";
@@ -85,12 +85,13 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const outside = input.returned === true || crash.verdict === "pc_outside_code" && (idle || interruptOf(flow, flow.steps[flow.steps.length - 1]!) !== undefined || (view.history?.some((entry) => inRange(entry.pc, input)) ?? false));
   const logic = findLogicFaults(flow, code, symbols, input.complete ?? false);
   const hints = findHints(flow, code, symbols, memory, { crashed: crash.verdict !== "running" && !outside, frameCycles, ...(input.chips ? { chips: input.chips } : {}) });
+  const found = findFaults(flow, symbols, memory, input);
   const faults: Finding[] = [
     ...hints.faults,
     ...(crash.verdict !== "running" && !outside ? crash.notes.filter((note) => !note.startsWith("The CPU was already stopped")).map((text) => ({ kind: crash.verdict, text })) : []),
     ...(basic?.findings ?? []),
     ...logic.faults,
-    ...findFaults(flow, symbols, memory, input),
+    ...found.filter((finding) => !isPossibleOnly(finding)),
     ...findSetupFaults(input.io, flow, code, symbols, input.complete ?? false),
     ...vic.findings,
   ];
@@ -139,7 +140,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const entry = image ? symbols.get(image.entry) ?? `$${image.entry.toString(16).toUpperCase()}` : undefined;
   const notes = [
     ...(ended && !input.complete ? [`The program has ended: it jumps to itself at ${place(loop.start, symbols)}.${disabled ? " Interrupts are disabled, so if this is not its normal end, it is a trap." : ""}${!entry ? "" : ` try_run with address "${entry}" shows what it did.`}`] : []),
-    ...[...hints.remarks, ...logic.remarks].map((note) => note.text),
+    ...[...hints.remarks, ...logic.remarks, ...found.filter(isPossibleOnly)].map((note) => note.text),
     ...(failed ? [] : [...damage, ...codeWrites(flow, symbols)].map((note) => note.text)),
     ...(lockedOut ? ["An NMI of CIA2 stays pending and its handler is only RTI: RESTORE has no effect, which many programs do on purpose."] : []),
     ...(input.io[0x11]! & 0x10 ? [] : ["The display is switched off (DEN, bit 4 of $D011, is 0): only the border colour shows."]),
@@ -165,7 +166,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...(basic ? { basic: { state: basic.state, ...(basic.line ? { line: basic.line } : {}), ...(basic.variables ? { variables: basic.variables } : {}) } } : {}),
     ...(counter === undefined ? {} : { frameCounter: `${place(counter, symbols)}=${word(counter)}, written ${counted}x in the history` }),
     seen: idle && !basic
-      ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run."
+      ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run" + (entry ? ` and address "${entry}".` : ".")
       : `Checked the last ${flow.steps.length} instructions (${(cycles / frameCycles).toFixed(1)} frames)${faults.length ? "" : "; no fault pattern in them"}.`,
   };
 }

@@ -295,6 +295,30 @@ test("creating a one-shot checkpoint while paused cannot implicitly resume the C
   });
 });
 
+test("a temporary checkpoint in busy code gets its condition before the CPU can hit it", async () => {
+  await withClient(async (client, server) => {
+    server.busyAddress = 0xc008;
+    const temporary = { start: 0xc008, temporary: true };
+    const created = await client.viceCheckpointCreate(temporary, "A == $07");
+    assert.deepEqual([created.enabled, created.hasCondition], [true, true]);
+    const [listed] = await client.viceCheckpointList();
+    assert.deepEqual([listed.id, listed.enabled, listed.hasCondition], [created.id, true, true]);
+    assert.equal(server.running, true);
+    assert.deepEqual(server.commands.map(([cmd]) => cmd).filter((cmd) => [0x12, 0x15, 0x22].includes(cmd)), [0x12, 0x22, 0x15]);
+    await client.viceCheckpointDelete(created.id);
+
+    const disabled = await client.viceCheckpointCreate({ ...temporary, enabled: false }, "A == $07");
+    assert.equal(disabled.enabled, false);
+    assert.equal((await client.viceCheckpointGet(disabled.id)).enabled, false);
+    await client.viceCheckpointDelete(disabled.id);
+
+    // A refused condition is the error the caller sees; the program goes on and no checkpoint stays.
+    await assert.rejects(client.viceCheckpointCreate(temporary, "A =="), /condition set/);
+    assert.equal(server.running, true);
+    assert.deepEqual(await client.viceCheckpointList(), []);
+  });
+});
+
 test("a connection closed by VICE while paused is reported by resume as a warning", async () => {
   await withClient(async (client, server) => {
     await client.explicitPause();
@@ -480,7 +504,9 @@ test("run_prg reports a checkpoint that stops the new program and names the call
   });
 });
 
-test("run_prg fails when the reset before the load does not reach BASIC", async () => {
+test("run_prg fails when the reset before the load does not reach BASIC", async (t) => {
+  process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS = "300";
+  t.after(() => { delete process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS; });
   await withBackend(async (backend, server) => {
     await assert.rejects(backend.runPrg(HELLO_PRG), /did not reach the BASIC prompt.*power_cycle/);
     assert.equal(server.keyboardFeeds.length, 0, "RUN was not typed");

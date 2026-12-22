@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { readFileSync } from "node:fs";
 import { machineControlModule } from "../src/tools/machineControl.js";
+import { resultText } from "../src/mcp/resultText.js";
 import { getPlatformStatus, setPlatform } from "../src/platform.js";
 
 function createLogger() {
@@ -47,6 +48,12 @@ testC64uOnly("read_menu_screen decodes a recorded C64U menu into 25 text rows an
   assert.match(data.rows.join("\n"), /Disk File Browser/i);
   assert.equal(data.selectedRow, 3);
   assert.match(data.rows[3], /DISK FILE BROWSER/i);
+  // The text holds the rows and the selection, not the matrix.
+  const text = resultText(res);
+  assert.ok(Buffer.byteLength(text) < 900, `${Buffer.byteLength(text)} bytes`);
+  assert.match(text, /^3\|.*DISK FILE BROWSER/im);
+  assert.match(text, /^selectedRow: 3$/m);
+  assert.doesNotMatch(text, /matrix|base64/);
 });
 
 testC64uOnly("read_menu_screen finds the selected row of a recorded U64 menu", async () => {

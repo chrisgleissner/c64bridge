@@ -1,11 +1,12 @@
 /*
- * c64_disk build_image and read_image: disk images as files of this host, without an external tool and without a device.
+ * c64_disk build_image and read_image: disk images, and cartridge images, as files of this host, without an external tool and without a device.
  */
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { buildD64, directoryLines, type NewDiskFile, readDirectory, readDiskFile } from "../disk/cbmDisk.js";
-import { DISK_IMAGE_MAX_READ_BYTES, readHostFile, resolveHostPath } from "../hostPaths.js";
+import { buildCartridge, type CartridgeRom } from "../disk/cartridgeImage.js";
+import { DISK_IMAGE_MAX_READ_BYTES, readHostFile, refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { assertDiskImageFile } from "../vice/diskImageCheck.js";
 import { ToolValidationError } from "./errors.js";
 import { jsonResult } from "./responses.js";
@@ -14,15 +15,17 @@ import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 
 /** A longer file does not fit on a D64. */
 const MAX_FILE_BYTES = 664 * 254;
+/** 16 banks of 8 KB and a load address. */
+const MAX_ROM_BYTES = 0x20002;
 /** Bytes of a file that a result without outputPath shows. */
 const SHOWN_BYTES = 1024;
 
 type SourceFile = { path: string; name?: string; type?: string };
 
 export const buildImageArgsSchema = objectSchema<{ path: string; files: readonly SourceFile[]; diskname: string; overwrite: boolean }>({
-  description: "Write a D64 on this host.",
+  description: "Write a D64 or CRT on this host.",
   properties: {
-    path: stringSchema({ description: "Host path (.d64).", minLength: 1 }),
+    path: stringSchema({ description: "Host path (.d64 or .crt).", minLength: 1 }),
     files: arraySchema(objectSchema<SourceFile>({
       properties: {
         path: stringSchema(),
@@ -51,9 +54,13 @@ export const readImageArgsSchema = objectSchema<{ path?: string; name?: string; 
   additionalProperties: false,
 });
 
-/** Writes to a new name first, so that a reader never sees half a file and an emulator that has the old one open keeps it. */
-async function writeOutput(input: string, bytes: Uint8Array, overwrite: boolean, argument: string): Promise<string> {
-  const target = resolveHostPath(input, { purpose: "write" });
+/**
+ * Writes to a new name first, so that a reader never sees half a file and an emulator that has the old one open keeps it.
+ * One of `inputs`, the files that the call read, is never replaced, also not with `overwrite`.
+ */
+async function writeOutput(output: string, bytes: Uint8Array, overwrite: boolean, argument: string, inputs: readonly string[]): Promise<string> {
+  const target = resolveHostPath(output, { purpose: "write" });
+  refuseInputAsOutput([target], inputs, argument);
   const exists = async () => fs.stat(target).then(() => true, () => false);
   if (!overwrite && await exists()) throw new ToolValidationError(`${target} exists; pass overwrite: true to replace it.`, { path: "$.overwrite" });
   const parent = path.dirname(target);
@@ -76,9 +83,26 @@ function valid<T>(argument: string, read: () => T): T {
   }
 }
 
+async function buildCartridgeImage(args: ReturnType<typeof buildImageArgsSchema.parse>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const files: CartridgeRom[] = [];
+  for (const [index, { path: source, name, type }] of (args.files ?? []).entries()) {
+    if (name !== undefined || type !== undefined) throw new ToolValidationError("A cartridge has no file names or types: give the path only", { path: `$.files[${index}]` });
+    files.push({ name: path.basename(source), bytes: await readHostFile(source, { maxBytes: MAX_ROM_BYTES }) });
+  }
+  const { bytes, type, banks, startsItself } = valid("$.files", () => buildCartridge(args.diskname === "DISK" ? path.basename(args.path, path.extname(args.path)).slice(0, 32) : args.diskname, files));
+  return jsonResult({
+    path: await writeOutput(args.path, bytes, args.overwrite, "$.path", (args.files ?? []).map((file) => file.path)),
+    type,
+    banks,
+    ...(startsItself ? {} : { warning: "There is no CBM80 at $8004, so the C64 does not start this cartridge at reset (c64://gamedev/toolchain section 4)." }),
+    note: `Start it with c64_program run_crt${ctx.platform.id === "vice" ? "" : " and location: \"host\""}.`,
+  }, { success: true });
+}
+
 export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const args = buildImageArgsSchema.parse(rawArgs);
-  if (!/\.d64$/i.test(args.path)) throw new ToolValidationError("build_image writes D64 images; give a path that ends in .d64", { path: "$.path" });
+  if (/\.crt$/i.test(args.path)) return buildCartridgeImage(args, ctx);
+  if (!/\.d64$/i.test(args.path)) throw new ToolValidationError("build_image writes D64 and CRT images; give a path that ends in .d64 or .crt", { path: "$.path" });
   const files: NewDiskFile[] = [];
   for (const { path: source, name, type } of args.files ?? []) {
     const extension = path.extname(source).toLowerCase();
@@ -88,8 +112,9 @@ export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExec
       bytes: await readHostFile(source, { maxBytes: MAX_FILE_BYTES }),
     });
   }
+  valid("$.diskname", () => buildD64({ title: args.diskname, files: [] }));
   const image = valid("$.files", () => buildD64({ title: args.diskname, files }));
-  const target = await writeOutput(args.path, image, args.overwrite, "$.path");
+  const target = await writeOutput(args.path, image, args.overwrite, "$.path", (args.files ?? []).map((file) => file.path));
   const directory = readDirectory(image, target);
   const attached = ctx.platform.id === "vice" && await ctx.client.viceAttachedImage() === target;
   return jsonResult({
@@ -121,7 +146,7 @@ export async function readImage(rawArgs: Record<string, unknown>, ctx: ToolExecu
     return jsonResult({ path: image, title, id, directory: directoryLines({ title, id, blocksFree, ...directory }), blocksFree, ...state }, { success: true });
   }
   const file = valid("$.name", () => readDiskFile(bytes, image, args.name!));
-  const outputPath = args.outputPath === undefined ? undefined : await writeOutput(args.outputPath, file.bytes, args.overwrite, "$.outputPath");
+  const outputPath = args.outputPath === undefined ? undefined : await writeOutput(args.outputPath, file.bytes, args.overwrite, "$.outputPath", [image]);
   return jsonResult({
     path: image,
     name: file.entry.name,

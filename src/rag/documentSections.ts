@@ -27,6 +27,11 @@ function headingsOf(lines: readonly string[]): Heading[] {
 
 const slug = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
+const plainTitle = (heading: Heading): string => heading.title.replace(/`/g, "");
+
+/** A document up to this size is returned whole when the named section does not exist. */
+export const WHOLE_DOCUMENT_CHARS = 16_000;
+
 /** The heading a name means: its id, its title, its number, or the start of its title with or without the number. */
 function findHeading(headings: readonly Heading[], name: string): Heading | undefined {
   const wanted = slug(name.replace(/\{#[\w-]+\}/, ""));
@@ -44,33 +49,44 @@ function decode(fragment: string): string {
 /**
  * The part of a document that a fragment names: the document title, its opening paragraph, a line with
  * the sections that were left out, and the section itself. "#1,4,5" names several sections. An unknown
- * name returns the whole document with a note.
+ * name returns the whole document with a note, or, for a document of more than WHOLE_DOCUMENT_CHARS, its opening and the
+ * names of all sections.
  */
 export function readDocumentSections(text: string, fragment: string): { text: string; found: boolean } {
   const name = decode(fragment).trim();
   const lines = text.split("\n");
   const headings = headingsOf(lines);
-  const whole = findHeading(headings, name);
-  const chosen = whole ? [whole] : name.split(",").map((part) => findHeading(headings, part));
-  if (chosen.length === 0 || chosen.some((heading) => heading === undefined)) {
-    return { text: `> This document has no section "${name}"; here is the whole document.\n\n${text}`, found: false };
-  }
   const [first] = headings;
   const title = first?.level === 1 ? first : undefined;
   const nextHeading = headings.find((heading) => heading !== title)?.line ?? lines.length;
   // A skill has no title; what precedes its first heading is front matter.
   const opening = title ? lines.slice(title.line + 1, nextHeading).join("\n").trim() : "";
+  const topLevel = Math.min(...headings.filter((heading) => heading !== title).map(({ level }) => level));
+  const whole = findHeading(headings, name);
+  const chosen = whole ? [whole] : name.split(",").map((part) => findHeading(headings, part));
+  if (chosen.length === 0 || chosen.some((heading) => heading === undefined)) {
+    const sections = headings.filter((heading) => heading !== title && heading.level === topLevel).map(plainTitle);
+    if (text.length <= WHOLE_DOCUMENT_CHARS || sections.length < 2) {
+      return { text: `> This document has no section "${name}"; here is the whole document.\n\n${text}`, found: false };
+    }
+    return {
+      text: [
+        `> This document has no section "${name}". It has ${Math.round(text.length / 1000)} KB, so here are its opening and its sections (read one with #name, all without #): ${sections.join("; ")}.`,
+        ...(title ? [lines[title.line]!] : []), ...(opening ? [opening] : []),
+      ].join("\n\n"),
+      found: false,
+    };
+  }
   const ranges = [...new Set(chosen as Heading[])]
     // The title alone stands for the opening; a section inside another chosen one is not repeated.
     .filter((heading) => heading !== title)
     .map((heading) => ({ heading, end: headings.find(({ line, level }) => line > heading.line && level <= heading.level)?.line ?? lines.length }))
     .filter((range, _index, all) => !all.some((other) => other !== range && other.heading.line <= range.heading.line && other.end >= range.end))
     .sort((a, b) => a.heading.line - b.heading.line);
-  const topLevel = Math.min(...headings.filter((heading) => heading !== title).map(({ level }) => level));
   const omitted = headings
     .filter((heading) => heading !== title && heading.level === topLevel)
     .filter(({ line }) => !ranges.some(({ heading, end }) => line >= heading.line && line < end))
-    .map((heading) => heading.title.replace(/`/g, ""));
+    .map(plainTitle);
   return {
     text: [
       ...(title ? [lines[title.line]!] : []),

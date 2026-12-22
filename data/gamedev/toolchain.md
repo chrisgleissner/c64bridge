@@ -11,7 +11,7 @@ Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_
 |---|---|---|---|
 | KickAssembler 5.x | asm + script language | macros, segments, `.errorif`, `LoadSid()`, `BasicUpstart2`, `-showmem` memory map; runs on Java; distributed as a jar (reference manual; it does not state its version) | https://theweb.dk/KickAssembler | <!-- A:TCH-022 -->
 | ACME | asm | macros, no script language; `-f cbm` writes a PRG with load address (the command-line default format is `plain`, without one); checked on the 2019 source mirror (release 0.96 series), later releases not checked | https://sourceforge.net/projects/acme-crossass/ | <!-- A:TCH-023 A:TCH-024 -->
-| 64tass 1.60 | asm | macros, `-l` label file, `-L` listing, `--cbm-prg` PRG with load address, `-Wall` warnings | https://tass64.sourceforge.net | <!-- A:TCH-002 -->
+| 64tass 1.60 | asm | macros, `-l` label file, `-L` listing, `--cbm-prg` PRG with load address, `-Wall` warnings; `c64_project` runs it without `-a`, so write text in capitals: `.text "HELLO"` gives PETSCII, after `.enc "screen"` screen codes; lower case gives graphics characters | https://tass64.sourceforge.net | <!-- A:TCH-002 A:TCH-002b -->
 | ca65/cc65 | asm + C | linker configurations per target (`cfg/c64.cfg`) | https://cc65.github.io |
 | Oscar64 (GPL-3.0) | C/C++ | C64 libraries in `include/c64`: `rasterirq.h` (IRQ chain), `sprites.h` (`vspr_*` virtual sprites), `memmap.h`, `reu.h`, `joystick.h`; overlays. Declare hardware registers and variables shared with interrupts `volatile`, a `$01` bank switch `volatile __memmap`; `__asm volatile {}` stops the optimiser changing that block (`oscar64.md` "volatile", "inline assembler") | https://github.com/drmortalwombat/oscar64 | <!-- A:TCH-025 A:TCH-026 -->
 | llvm-mos | C/C++ (LLVM) | not verified in this audit; `mos-c64-clang`; writes an ELF file beside the PRG (README example `hello.elf`) | https://github.com/llvm-mos/llvm-mos-sdk | <!-- A:TCH-027 -->
@@ -114,7 +114,7 @@ run: build/game.prg
 |---|---|---|
 | `.prg` | assembler output | 2-byte load address first; runs on all targets |
 | `.d64` | `c64_disk` `build_image` by default; `c1541` (VICE) in a build script or for D71, D81 and G64; `cc1541 -f game -w game.prg game.d64` (cc1541 README; MIT) only if sector interleave (`-s`) or directory art is needed | several files: see below | <!-- A:TCH-010 A:TCH-035 -->
-| `.crt` | `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10; `cartconv --types` lists the types, for example Magic Desk and EasyFlash) | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
+| `.crt` | `c64_disk` `build_image` by default (8 KB, 16 KB, Magic Desk; see below); `cartconv -t <type> -i game.bin -o game.crt` (VICE 3.10) in a build script or for the other types of `cartconv --types`, for example EasyFlash | MODERN: cartridges that use `$DF00-$DF0A` collide with the REU registers while `RAM Expansion Unit` is enabled (default `Disabled`); `$DF20-$DFFF` overlaps Ultimate Audio while `Map Ultimate Audio $DF20-DFFF` is enabled (`c64://ultimate/reu`) | <!-- A:TCH-011 A:GDEV-139 -->
 | `.sid` | tracker export | input for the player, not an output |
 - Loaders: KERNAL `LOAD` (`$FFD5`) needs the KERNAL ROM and I/O banked in (`$01` = `$36` or `$37`); a fastloader (for example bitfire, `c64://gamedev/tools`) replaces it for real or emulated drives, per its own documentation. On Ultimate devices, UCI file reads and REU loads do not use the serial bus (pointer to `c64://ultimate/uci` and `c64://ultimate/reu` for the commands; the claim itself is not verified here). Disk handling from the bridge: `c64_disk`, `c64_drive`. <!-- A:TCH-036 -->
 - Release set: `.prg` + `.d64` (+ `.crt`), `.cfg` and `.reu` for MODERN (section 7), checksums, README naming target and Ultimate settings.
@@ -131,7 +131,7 @@ In a build script, this line writes the same files:
 ```sh
 c1541 -format "game,01" d64 build/game.d64 -write build/part1.prg part1 -write build/part2.prg part2
 ```
-Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec`, "Load the next part". <!-- A:TCH-108 -->
+Lower-case names on the host are upper-case names on the C64. `LOAD"*",8` loads the first file after a reset, then `RUN`; part 1 loads and starts part 2 with the code in `c64://drive/spec#load-the-next-part`. <!-- A:TCH-108 -->
 
 ### Cartridge image (CRT) that starts by itself, 8 KB
 
@@ -157,13 +157,22 @@ main:   jmp main            ; your program
 warm:   jmp $febc           ; RESTORE key: restore the registers and return
 text:   .text "CARTRIDGE RUNS"
         .byte 0
-        .fill $a000-*, $ff  ; cartconv accepts only full ROM sizes
+        .fill $a000-*, $ff  ; cartconv needs a full ROM size
 ```
+Call `c64_disk`: <!-- A:TCH-110d -->
+
+```json
+{"op": "build_image", "path": "build/cart.crt", "files": [{"path": "build/cart.prg"}]}
+```
+In a script:
+
 ```sh
-cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
+cartconv -t normal -i build/cart.prg -o build/cart.crt -n cart
 x64sc -cartcrt build/cart.crt
 ```
 `c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
+Pass its label file as `symbolsFile`: `run_crt` ends the labels of the program before it. <!-- A:TCH-110b -->
+To test the cartridge on VICE with `c64_test`, call `run_crt` and `c64_vice` `snapshot_save`, then `run_scenario` with that file as `snapshot` and `program: { prgPath, symbolsFile }` of the assembled program. <!-- A:TCH-110c -->
 
 ### Cartridge image larger than 16 KB: Magic Desk bank switching
 Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM. In the source above replace the line `main:` with: <!-- A:TCH-112 -->
@@ -195,11 +204,18 @@ to:     sta $4000,y
         rts
 ramend:
 ```
+Call `c64_disk` with the banks in order; each file begins a new bank, and missing banks are filled up with `$FF`: <!-- A:TCH-112b -->
+
+```json
+{"op": "build_image", "path": "build/game.crt", "files": [{"path": "build/cart.prg"}, {"path": "build/bank1.bin"}, {"path": "build/bank2.bin"}, {"path": "build/bank3.bin"}]}
+```
+In a script:
+
 ```sh
 { tail -c +3 build/cart.prg; cat build/bank1.bin build/bank2.bin build/bank3.bin; } > build/all.bin
-cartconv -t md -i build/all.bin -o build/game.crt -n "MY GAME"
+cartconv -t md -i build/all.bin -o build/game.crt -n game
 ```
-Each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
+For `cartconv` each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
 
 ## 5. Asset tools
 Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sidwave` `compile` (`c64://gamedev/workflow#4`); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->

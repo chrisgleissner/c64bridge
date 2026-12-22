@@ -9,7 +9,7 @@ import { measureSidSilence } from "../audio.js";
 import { getPlatformStatus } from "../../platform.js";
 import { promises as fs } from "node:fs";
 import { resolve as resolvePath, join as joinPath } from "node:path";
-import { defaultHostOutputDir, resolveHostChildPath, resolveHostPath } from "../../hostPaths.js";
+import { defaultHostOutputDir, refuseInputAsOutput, resolveHostChildPath, resolveHostPath } from "../../hostPaths.js";
 import { sleep, sleepUnlessAborted, formatTimestampSpec } from "./util.js";
 import { createDefaultRunDirectory } from "../../runArtifacts.js";
 import type { CapturedFrame } from "../../streamCapture.js";
@@ -717,6 +717,8 @@ export const tools: ToolDefinition[] = [
           ? resolveHostPath(String(parsed.outputPath), { purpose: "write" })
           : await createDefaultRunDirectory("shuffle");
         await fs.mkdir(outputPath, { recursive: true });
+        const logPath = resolveHostChildPath(outputPath, "shuffle.json");
+        refuseInputAsOutput([logPath], programs, "$.outputPath");
 
         const results: Array<{ path: string; started: string; ended: string; durationMs: number; screen?: string; error?: string }> = [];
         const reported = () => results.map((entry) => ({ path: entry.path, durationMs: entry.durationMs, ...(entry.error ? { error: entry.error } : {}), ...(entry.screen !== undefined ? { screen: truncateScreen(entry.screen) } : {}) }));
@@ -777,7 +779,6 @@ export const tools: ToolDefinition[] = [
         }
 
         // Write log
-        const logPath = resolveHostChildPath(outputPath, "shuffle.json");
         await fs.writeFile(logPath, JSON.stringify({ programs: results, summary: { total: results.length, errors: results.filter(r => r.error).length } }, null, 2), "utf8");
 
         if (cancelled) {
@@ -830,6 +831,8 @@ export const tools: ToolDefinition[] = [
           ? resolveHostPath(String(parsed.outputPath), { purpose: "write" })
           : await createDefaultRunDirectory("batch");
         await fs.mkdir(outputPath, { recursive: true });
+        const reportPath = resolveHostChildPath(outputPath, "results.json");
+        refuseInputAsOutput([reportPath], programs.map((program) => program.path), "$.outputPath");
 
         const results: Array<{ path: string; status: "pass" | "fail" | "error"; assertions: Array<{ type: string; status: "pass" | "fail"; message?: string }>; error?: string; screen?: string }> = [];
 
@@ -958,7 +961,6 @@ export const tools: ToolDefinition[] = [
         }
 
         // Write junit-like report
-        const reportPath = resolveHostChildPath(outputPath, "results.json");
         const summary = {
           total: results.length,
           passed: results.filter(r => r.status === "pass").length,

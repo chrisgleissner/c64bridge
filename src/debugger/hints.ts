@@ -41,7 +41,7 @@ function vectorWithoutKernal(flow: Flow, memory: Uint8Array, crashed: boolean, c
 /** Two interrupt sources in one handler that does not ask which one it was, and a handler that takes over a frame. */
 function interruptLoad(flow: Flow, symbols: Symbols, chips: ChipState | undefined, frameCycles: number): Finding[] {
   const last = flow.steps[flow.steps.length - 1]!;
-  const own = flow.frames.filter((frame) => frame.kind === "irq" && !handlerName(flow, frame, symbols).includes("KERNAL"));
+  const own = flow.frames.filter((frame) => frame.kind === "irq" && frame.entry >= 0 && !handlerName(flow, frame, symbols).includes("KERNAL"));
   const findings: Finding[] = [];
   const cycles = (frame: CallFrame) => (frame.exit === undefined ? last : flow.steps[frame.exit]!).cycle - flow.steps[frame.entry]!.cycle;
   const long = own.find((frame) => cycles(frame) > frameCycles);

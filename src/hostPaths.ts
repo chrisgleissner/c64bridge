@@ -106,6 +106,36 @@ export function resolveHostChildPath(dir: string, ...names: string[]): string {
   return resolveHostPath(path.join(dir, ...names), { purpose: "write" });
 }
 
+/** True when both paths name one file: the same path, a link to it, or another spelling on a file system that ignores case. */
+function sameHostFile(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [first, second] = [a, b].map((file) => {
+    try { return fs.statSync(file, { bigint: true }); } catch { return undefined; }
+  });
+  return first !== undefined && second !== undefined && first.ino !== 0n && first.dev === second.dev && first.ino === second.ino;
+}
+
+/**
+ * The first of `inputs` that one of `targets` would replace. The operations that read a host file and write another one
+ * refuse such a target, also with `overwrite`, because the content of the input would be lost.
+ */
+export function inputReplacedBy(targets: readonly string[], inputs: Iterable<string | undefined>): string | undefined {
+  for (const input of inputs) {
+    if (input === undefined) continue;
+    const file = path.resolve(expandHome(input));
+    if (targets.some((target) => sameHostFile(file, target))) return file;
+  }
+  return undefined;
+}
+
+/** Refuses `targets` when one of them is an input file. */
+export function refuseInputAsOutput(targets: readonly string[], inputs: Iterable<string | undefined>, argument: string): void {
+  const input = inputReplacedBy(targets, inputs);
+  if (input !== undefined) {
+    throw new ToolValidationError(`The output would replace the input file ${input}. Choose another output name or directory.`, { path: argument, details: { input } });
+  }
+}
+
 /** Default output directory under the working directory, or under the state root (~/.c64bridge by default) when the working directory is not an allowed root. */
 export function defaultHostOutputDir(...names: string[]): string {
   try {

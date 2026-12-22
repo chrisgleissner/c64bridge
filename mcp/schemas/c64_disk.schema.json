@@ -70,7 +70,7 @@
     },
     "path": {
       "type": "string",
-      "description": "On the Ultimate."
+      "description": "On the Ultimate; build_image, read_image: on the host."
     },
     "format": {
       "type": "string",

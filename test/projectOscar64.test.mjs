@@ -396,7 +396,7 @@ test("[A:TOOL-906] oscar64 adapter: init writes a C project and the registry off
   assert.match(JSON.stringify(schema.inputSchema), /"oscar64"/);
   const second = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "oscar64-init-")), "asm");
   const asm = payload(await project({ op: "init", dir: second, name: "asm", toolchain: "64tass" }));
-  assert.deepEqual(asm.files, ["c64project.json", "src/main.asm", "project.json"]);
+  assert.deepEqual(asm.files, ["c64project.json", "src/main.asm", "src/testhook.asm", "project.json"]);
 });
 
 test("[A:TOOL-906] a two-file project builds with oscar64: labels, embedded data, PRG and memory map", { skip: !HAVE_OSCAR64 }, () => withOscar64(async () => {

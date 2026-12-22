@@ -268,7 +268,7 @@ export async function assertMonitorPortFree(host: string, port: number): Promise
     probe.setTimeout(500, () => probe.destroy(new Error("timeout")));
     probe.once("connect", () => {
       probe.destroy();
-      reject(new Error(`Cannot start VICE: port ${port} on ${host} is already in use by another process. Stop it or configure a different vice.port.`));
+      reject(new Error(`Cannot start VICE: port ${port} on ${host} is already in use by another process. If that is a VICE which another c64bridge server holds (a pause or a stop-on-hit checkpoint), let that server continue; otherwise stop it or configure a different vice.port.`));
     });
     probe.once("error", () => resolve()); // refused or unreachable: nothing is listening
   });

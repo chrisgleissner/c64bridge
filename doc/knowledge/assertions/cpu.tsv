@@ -23,6 +23,7 @@ CPU-020	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	express
 CPU-021	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	operators, byte selectors, precedence
 CPU-021b	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-22	the address of the item, in .byte and .word
 CPU-021c	test	bridge	test:test/knowledge/cpuAssembler.test.mjs ; see:test/assemblerSourceSyntax.test.mjs	2026-12-22	comparison operators of the built-in assembler
+CPU-021d	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-22	built-in assembler, the same bytes as 64tass 1.60; ca65 2.19 gives 24 24 for >$04f0+$20, (>$04f0)+$20
 CPU-022	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
 CPU-023	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	directive set of this assembler
 CPU-024	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags of loads/stores from VICE grid
@@ -47,3 +48,4 @@ CPU-042	test	c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	letters $4
 CPU-043	design	bridge	see:test/knowledge/contextDocs.test.mjs	2026-12-03	file paths exist
 CPU-044	test	c64,vice	test:test/knowledge/cpuOpcodes.test.mjs	2026-12-03	flags grid on VICE 3.10 for all opcodes except BRK, PLP, RTI, JAM
 CPU-045	test	bridge	test:test/knowledge/cpuAssembler.test.mjs	2026-12-03	
+CPU-046	test	bridge,c64	test:test/knowledge/cpuAssembler.test.mjs	2026-12-22	!scr of the built-in assembler; the characters of both sets from the character ROM layout in data/graphics/character-set.csv

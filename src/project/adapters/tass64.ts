@@ -99,12 +99,12 @@ const SAFE_DEFINE_VALUE = /^[A-Za-z0-9_$.+-]{1,64}$/;
  * The argument list comes from this fixed table. Manifest options are limited to `caseSensitive` (default true),
  * `warnings` (default true: `-Wall` without the warning about `lsr` for `lsr a`, the spelling of most sources) and `defines` (name to number or identifier); everything else is rejected.
  */
-export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; map: string; listing?: string }): string[] {
+export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; numeric?: string; map: string; listing?: string }): string[] {
   const options = request.manifest.toolchain.options ?? {};
   for (const key of Object.keys(options)) {
     if (!["caseSensitive", "warnings", "defines"].includes(key)) throw new ToolValidationError(`Unknown 64tass option ${key}; allowed: caseSensitive, warnings, defines.`);
   }
-  const args = ["-q", "--no-caret-diag", "--vice-labels"];
+  const args = ["-q", "--no-caret-diag"];
   if (options.caseSensitive !== false) args.push("-C");
   if (options.warnings !== false) args.push("-Wall", "-Wno-implied-reg");
   const defines = options.defines;
@@ -116,7 +116,8 @@ export function tassArguments(request: BuildRequest, files: { prg: string; label
       args.push("-D", `${name}=${text}`);
     }
   }
-  args.push("-l", files.labels, `--map=${files.map}`, ...(files.listing ? ["-L", files.listing] : []), "-o", files.prg, request.entry);
+  // The first list has the memory locations only; the second one also has the names defined with `=`, such as `lives = $02`.
+  args.push("--vice-labels", "-l", files.labels, ...(files.numeric ? ["--vice-labels-numeric", "-l", files.numeric] : []), `--map=${files.map}`, ...(files.listing ? ["-L", files.listing] : []), "-o", files.prg, request.entry);
   return args;
 }
 
@@ -152,7 +153,7 @@ export const tass64Adapter: ToolchainAdapter = {
     const work = fs.mkdtempSync(path.join(request.outDir, ".64tass-"));
     try {
       const files = {
-        prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.lst"),
+        prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), numeric: path.join(work, "numeric.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.lst"),
       };
       const run = await runProgram(tool, tassArguments(request, files), { cwd: request.projectDir, ...(request.signal ? { signal: request.signal } : {}) });
       const text = `${run.stderr}\n${run.stdout}`;
@@ -167,6 +168,7 @@ export const tass64Adapter: ToolchainAdapter = {
         diagnostics,
         ...(prg ? { prg: new Uint8Array(prg) } : {}),
         labels: tass64Adapter.parseLabels(readIf(files.labels)?.toString("utf8") ?? ""),
+        constants: tass64Adapter.parseLabels(readIf(files.numeric)?.toString("utf8") ?? ""),
         placed: parseTassMap(readIf(files.map)?.toString("utf8") ?? ""),
         written: parseTassListing(listing),
         ...(request.listing && prg ? { listing } : {}),

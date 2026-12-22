@@ -2,6 +2,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseCondition, readPlan, describeTarget, evaluate, decodeInteger } from "../src/monitor/conditions.js";
 import { parseAddressArg } from "../src/tools/memory.js";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 import { setViceSymbols, clearViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
 const resolve = (raw, path) => parseAddressArg(raw, path);
@@ -42,6 +43,8 @@ const invalid = [
   ["mask above 255", { type: "masked", address: "$C000", mask: 256, value: 0 }, "$.condition.mask"],
   ["mask negative", { type: "masked", address: "$C000", mask: -1, value: 0 }, "$.condition.mask"],
   ["mask bare hex", { type: "masked", address: "$C000", mask: "FF", value: 0 }, "$.condition.mask"],
+  ["mask of digits only", { type: "masked", address: "$C000", mask: "80", value: "$80" }, "$.condition.mask"],
+  ["masked value of digits only", { type: "masked", address: "$C000", mask: "$80", value: "80" }, "$.condition.value"],
   ["mask missing", { type: "masked", address: "$C000", value: 0 }, "$.condition.mask"],
   ["value outside mask", { type: "masked", address: "$C000", mask: 0x0f, value: 0x10 }, "$.condition.value"],
   ["value above 255", { type: "masked", address: "$C000", mask: 255, value: 256 }, "$.condition.value"],
@@ -66,7 +69,6 @@ const invalid = [
   ["threshold value missing", num("threshold", { comparison: "gt" }), "$.condition.value"],
   ["threshold value too big", num("threshold", { comparison: "gt", value: 65536 }), "$.condition.value"],
   ["threshold value not a number", num("threshold", { comparison: "gt", value: {} }), "$.condition.value"],
-  ["changed length missing", { type: "changed", address: "$C000" }, "$.condition.length"],
   ["changed length 0", { type: "changed", address: "$C000", length: 0 }, "$.condition.length"],
   ["changed length too long", { type: "changed", address: "$C000", length: 1025 }, "$.condition.length"],
   ["changed overflow past $FFFF", { type: "changed", address: "$FFFF", length: 2 }, "$.condition.address"],
@@ -117,6 +119,19 @@ test("parse: numeric values accept JSON numbers and literal strings, also negati
   assert.equal(c.min, -16);
   assert.equal(c.max, 0x7fff);
   assert.equal(parse({ type: "masked", address: "$C000", mask: "$F0", value: "0x30" }).value, 0x30);
+});
+
+knowledgeTest(["TOOL-561c"], "parse: a mask is hexadecimal with a prefix or a number, and digits without a prefix are refused with both forms", () => {
+  const masked = (mask, value) => parse({ type: "masked", address: "$C000", mask, value });
+  assert.deepEqual(masked("$80", "$80"), masked(128, 128));
+  assert.deepEqual(masked("%10000000", "0x80"), masked(128, 128));
+  assert.equal(masked("$0F", "7").value, 7);
+  assert.match(validationPath({ type: "masked", address: "$C000", mask: "80", value: "80" }).message, /write "\$80" for hexadecimal or the number 80 for decimal/);
+});
+
+knowledgeTest(["TOOL-561c"], "parse: changed watches one byte by default, and execute is another name of exec", () => {
+  assert.deepEqual(parse({ type: "changed", address: "$C000" }), { type: "changed", address: 0xc000, length: 1 });
+  assert.equal(parse({ type: "checkpoint", address: "$EA31", kind: "execute" }).kind, "exec");
 });
 
 test("parse: defaults are little endian, unsigned, present and case-insensitive, exec", () => {

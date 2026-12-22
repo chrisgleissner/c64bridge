@@ -810,7 +810,7 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     monitor.exitMonitor = async () => { await exit(); stops += 1; };
     monitor.memGetBank = async (start, end) => Buffer.alloc(end - start + 1, stops >= 3 ? 0xef : 0xff);
     const outputPath = path.join(dir, "out", "recorded.json");
-    const args = { op: "record", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, frames: 6, outputPath };
+    const args = { op: "record", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick", counter: "frame_tick" }, frames: 6, outputPath };
     const result = await toolRegistry.invoke("c64_test", args, toolContext("vice", monitor));
     assert.equal(result.isError, undefined, JSON.stringify(result.content));
     const data = result.structuredContent.data;
@@ -837,6 +837,34 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     const bothSources = await toolRegistry.invoke("c64_test", { ...args, overwrite: true, timeline: [{ frame: 1, capture: { name: "x" } }] }, toolContext("vice", fakeMonitor()));
     assert.equal(bothSources.isError, true);
     assert.match(bothSources.content[0].text, /stimulus holds input steps only/);
+  });
+});
+
+test("[A:TOOL-594f] c64_test record and fuzz accept the frame counter of run_scenario and still stop at every frame", async () => {
+  await withFiles(async ({ dir, prg, lbl }) => {
+    const program = { prgPath: prg, symbolsFile: lbl };
+    const run = async (args) => {
+      const monitor = fakeMonitor();
+      const conditions = [];
+      const set = monitor.checkpointSetCondition;
+      monitor.checkpointSetCondition = async (...call) => { conditions.push(call[1]); return set?.(...call); };
+      const result = await toolRegistry.invoke("c64_test", args, toolContext("vice", monitor));
+      return { result, conditions, data: result.structuredContent?.data };
+    };
+    const counted = { label: "frame_tick", counter: "lives" };
+    const record = (frameClock, name) => run({ op: "record", program, frameClock, frames: 6, outputPath: path.join(dir, name) });
+    const [plain, same] = [await record({ label: "frame_tick" }, "a.json"), await record(counted, "b.json")];
+    assert.equal(same.result.isError, undefined, JSON.stringify(same.result.content));
+    assert.equal(fs.readFileSync(path.join(dir, "b.json"), "utf8"), fs.readFileSync(path.join(dir, "a.json"), "utf8"));
+    assert.deepEqual([same.data.frames, same.conditions], [plain.data.frames, plain.conditions]);
+    const fuzz = { op: "fuzz", program, seed: 5, runs: 2, framesPerRun: 6, stateHash: [{ at: "$C000", length: 1 }], softlockFrames: 5, outputDir: path.join(dir, "fuzz") };
+    const [first, second] = [await run({ ...fuzz, frameClock: { label: "frame_tick" } }), await run({ ...fuzz, frameClock: counted })];
+    assert.equal(second.result.isError, undefined, JSON.stringify(second.result.content));
+    assert.deepEqual([second.data, second.conditions], [first.data, first.conditions]);
+    for (const args of [{ ...fuzz }, { op: "record", program, frames: 6, outputPath: path.join(dir, "c.json") }]) {
+      assert.match((await run({ ...args, frameClock: { label: "frame_tick", counter: "nope" } })).result.content[0].text, /"nope" is not in the program's label file/);
+      assert.match((await run({ ...args, frameClock: { rasterLine: 1, counter: "lives" } })).result.content[0].text, /counter needs a label clock/);
+    }
   });
 });
 
@@ -923,7 +951,7 @@ test("c64_test fuzz through the tool: a clean run, a cancelled call and a reject
     fs.writeFileSync(prg, stubPrg);
     fs.writeFileSync(lbl, "al C:080d .frame_tick\nal C:1000 .lives\n");
     const args = {
-      op: "fuzz", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, seed: 5, runs: 2, framesPerRun: 6,
+      op: "fuzz", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick", counter: "frame_tick" }, seed: 5, runs: 2, framesPerRun: 6,
       stateHash: [{ at: "lives", length: 1 }], softlockFrames: 6, outputDir: path.join(dir, "out"),
     };
     const fuzzMonitor = fakeMonitor();

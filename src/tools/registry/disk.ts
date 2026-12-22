@@ -393,7 +393,7 @@ const diskOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "build_image",
       buildImageArgsSchema.jsonSchema as JsonSchema,
-      { description: "Write a D64 on this host from PRG and data files, or a blank one." },
+      { description: "Write a host D64 from PRG and data files, or a blank one; path .crt: a cartridge from ROM files in bank order (8 or 16 KB, more is Magic Desk)." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
@@ -506,6 +506,9 @@ export const diskModuleGroup = defineToolModule({
       tags: ["storage", "drive", "grouped"],
       // The VICE Binary Monitor has no command to detach a disk image, so unmount is Ultimate-only.
       operationPlatforms: { unmount: ["c64u", "u2"], file_info: ["c64u", "u2"], create_image: ["c64u", "u2"], upload: ["c64u", "u2"], find_and_run: ["c64u", "u2"], find_paths: ["c64u", "u2"] },
+      unsupportedPlatformAdvice: (op, platform) => op === "create_image" && platform === "vice"
+        ? "On VICE, use build_image: it writes a D64 file on this host, which mount accepts."
+        : undefined,
       operationToolNames: {
         unmount: "drive_remove",
         file_info: "file_info",

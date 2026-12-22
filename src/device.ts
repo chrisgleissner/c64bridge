@@ -16,12 +16,14 @@ import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegiste
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { directoryLines, readDirectory } from "./disk/cbmDisk.js";
-import { ViceCartridgeSlot } from "./vice/cartridge.js";
+import { readPrgFile, ViceCartridgeSlot } from "./vice/cartridge.js";
 import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
 import { assertDiskImageFile } from "./vice/diskImageCheck.js";
 import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.js";
 import { repairSnapshotFile } from "./vice/snapshotFile.js";
+import { restoreSerialBus } from "./vice/drive1581.js";
+import { TrialDisks, type TrialDiskOutcome } from "./vice/trialDisks.js";
 import { jamAt, readJam } from "./testing/crashDiagnosis.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
@@ -95,9 +97,10 @@ export interface CpuControl {
   readonly wasStopped: boolean;
   /** Keeps the CPU stopped after the operation, as a debugger stop at these checkpoints. */
   readonly leaveStopped: (stop?: ControlledStop) => void;
-  /** Saves the whole machine, so that `restore` can put it back. A missing save makes `restore` do nothing. */
+  /** Saves the whole machine with its disks, so that `restore` can put it back. A missing save makes `restore` do nothing. */
   readonly save: () => Promise<void>;
-  readonly restore: () => Promise<void>;
+  /** Returns what became of the disks that were written since the save. */
+  readonly restore: () => Promise<TrialDiskOutcome | undefined>;
   /** Lets a CPU that a JAM has halted run again. Otherwise only a reset would, which loses the program's labels. */
   readonly wake: () => Promise<boolean>;
 }
@@ -214,14 +217,37 @@ export interface ScreenState {
   readonly baseAddress: number;
   readonly charset: "upper" | "lower";
   readonly registers?: { readonly d018: number; readonly dd00: number };
+  /** $D011: bit 5 shows a bitmap, bit 6 takes the background colour from bits 6-7 of the screen code. */
+  readonly d011?: number;
 }
+
+/** What the text of a screen read does not show: that the VIC-II shows a bitmap instead, and the characters in reverse video. */
+export function screenRemarks(bytes: Uint8Array, d011: number | undefined): { bitmap?: true; reverse?: string } {
+  if (((d011 ?? 0) & 0x20) !== 0) return { bitmap: true };
+  if (((d011 ?? 0) & 0x40) !== 0) return {};
+  const runs: string[] = [];
+  for (let row = 0; row < 25; row += 1) {
+    const cells = bytes.subarray(row * 40, row * 40 + 40);
+    for (let from = 0; from < cells.length; from += 1) {
+      if (cells[from]! < 0x80) continue;
+      let to = from;
+      while (to + 1 < cells.length && cells[to + 1]! >= 0x80) to += 1;
+      // A single reversed blank is the cursor.
+      if (to > from || cells[from] !== 0xa0) runs.push(`${row}:${from}${to > from ? `-${to}` : ""}`);
+      from = to;
+    }
+  }
+  if (runs.length === 0) return {};
+  return { reverse: runs.slice(0, MAX_REVERSE_RUNS).join(", ") + (runs.length > MAX_REVERSE_RUNS ? `, and ${runs.length - MAX_REVERSE_RUNS} more` : "") };
+}
+const MAX_REVERSE_RUNS = 30;
 
 /**
  * Where the VIC-II shows the text screen: the base comes from $D018 bits 4-7 and the VIC bank
  * from $DD00 bits 0-1; $D018 bit 1 selects the lower-case set. Registers that are missing, or
  * both $00 (not a usable VIC state), give the default $0400 and the upper-case set.
  */
-export function screenLayoutFromRegisters(d018: number | undefined, dd00: number | undefined): Omit<ScreenState, "bytes"> {
+export function screenLayoutFromRegisters(d018: number | undefined, dd00: number | undefined): Omit<ScreenState, "bytes" | "d011"> {
   if (d018 === undefined || dd00 === undefined || (d018 === 0 && dd00 === 0)) {
     return { baseAddress: 0x0400, charset: "upper" };
   }
@@ -827,6 +853,8 @@ function formatViceAddress(address: number): string {
 /** Measured on x64sc: the KERNAL boot takes about 0.5 s in warp mode and 2.5 s at normal speed. */
 const BOOT_FIRST_CHECK_WARP_MS = 450;
 const BOOT_FIRST_CHECK_MS = 2200;
+/** The wait ends as soon as the prompt is there, so a long limit costs time only after a failure; a loaded computer can need more than 10 s. */
+const resetTimeoutMs = (): number => Number(process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS) || 30_000;
 
 export class ViceBackend implements C64Facade {
   readonly type = "vice" as const;
@@ -1171,6 +1199,35 @@ export class ViceBackend implements C64Facade {
     if (s.explicitPause) this.pauseClearedListener?.();
   }
 
+  /**
+   * The error to report when the connection broke during a call. When nothing listens on the port any more, VICE has
+   * ended with everything it held, and the error says so instead of only naming the socket. The next call reports the
+   * restart once, so the notice of the lost session is not needed as well.
+   */
+  private async explainBreak(client: ViceClient, error: unknown): Promise<unknown> {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (client.isOpen || !/ECONNRESET|EPIPE|connection closed/i.test(reason) || await this.portAnswers()) return error;
+    this.lostNotice = null;
+    this.externalVerified = false;
+    this.noteRestart("VICE had ended during an earlier call.");
+    return new ViceSessionLostError(`VICE has ended during this call (${reason}). Its memory, the loaded program, attached disk images and checkpoints are gone.`
+      + (this.manageProcess ? " The next call starts a new, empty machine." : ""));
+  }
+
+  /** Whether something still listens on the monitor port. A process that is ending gets a moment to close it. */
+  private async portAnswers(): Promise<boolean> {
+    await delay(50);
+    const probe = new ViceClient();
+    try {
+      await probe.connect(this.port, this.host, { connectTimeoutMs: 1_000 });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      probe.close();
+    }
+  }
+
   private takeLostNotice(): string | null {
     const notice = this.lostNotice;
     this.lostNotice = null;
@@ -1374,7 +1431,7 @@ export class ViceBackend implements C64Facade {
         if (!s.client.isOpen) this.markLost(s, error instanceof Error ? error.message : String(error));
         else await this.settle(s).catch(() => {});
       }
-      throw error;
+      throw await this.explainBreak(s.client, error);
     } finally {
       s.checkpointMutationPending = false;
       s.busy = false;
@@ -1440,6 +1497,8 @@ export class ViceBackend implements C64Facade {
       const control: NonNullable<ViceSession["control"]> = { checkpointIds: [], jammed: false, resumed: false };
       let kept: { stop?: ControlledStop } | undefined;
       let saved: string | undefined;
+      let disks: TrialDisks | undefined;
+      let d81: AttachedD81 | undefined;
       let moved = false;
       let halted = false;
       const run = async (timeoutMs: number): Promise<ControlledStop> => {
@@ -1471,9 +1530,11 @@ export class ViceBackend implements C64Facade {
       return await this.operate(s, async (client) => {
         s.control = control;
         try {
-          return await fn(client, {
+          return await client.withCiaTimers("skip", () => fn(client, {
             run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; },
             save: async () => {
+              disks = await this.readTrialDisks(client, wasStopped ? undefined : run);
+              d81 = this.d81 && { ...this.d81 };
               saved = await fs.promises.mkdtemp(path.join(tmpdir(), "c64bridge-machine-"));
               await this.saveSnapshot(client, path.join(saved, "machine.vsf"));
               await repairSnapshotFile(path.join(saved, "machine.vsf"));
@@ -1492,11 +1553,18 @@ export class ViceBackend implements C64Facade {
               }
             },
             restore: async () => {
-              if (!saved || !client.isOpen) return;
+              if (!saved || !disks) return undefined;
+              if (!client.isOpen) {
+                await disks.undoWithoutVice();
+                return undefined;
+              }
+              const outcome = await disks.undo(client, await this.settleAttachedImage(client, true));
+              if (outcome.undone) this.d81 = d81;
               await this.loadSnapshot(client, path.join(saved, "machine.vsf"), { afterJam: halted, savedJustNow: true });
               moved = false;
+              return outcome;
             },
-          });
+          }));
         } finally {
           s.control = undefined;
           if (saved) await fs.promises.rm(saved, { recursive: true, force: true });
@@ -1583,6 +1651,8 @@ export class ViceBackend implements C64Facade {
     try {
       if (this.debugEnabled) console.error("[vice-backend] connected to VICE monitor");
       return await fn(client);
+    } catch (error) {
+      throw launch ? await this.explainBreak(client, error) : error;
     } finally {
       if (options?.resumeOnClose !== false) {
         await resumeViceMonitor(client);
@@ -1674,7 +1744,7 @@ export class ViceBackend implements C64Facade {
       const signature = await client.memGet(0x8004, 0x8008);
       if (signature.equals(CARTRIDGE_SIGNATURE)) await client.memSet(0x8004, Buffer.alloc(1));
       this.endStopForRestart();
-      const readiness = await this.resetToBasicPrompt(client, 10_000);
+      const readiness = await this.resetToBasicPrompt(client, resetTimeoutMs());
       if (readiness.stopped) {
         // A checkpoint stopped the CPU during the boot. Leave it there: no load, no RUN, no exit.
         const pc = await readProgramCounter(client);
@@ -1682,7 +1752,7 @@ export class ViceBackend implements C64Facade {
       }
       if (!readiness.promptOk) {
         try { await client.exitMonitor(); } catch {}
-        throw new Error("The reset before the load did not reach the BASIC prompt, so the program was not loaded or started. Use c64_system power_cycle, which also clears RAM, and start it again.");
+        throw new Error("The reset before the load did not reach the BASIC prompt, so the program was not loaded or started. Use c64_system power_cycle, which also clears RAM, and start it again. A computer under heavy load can also be the reason.");
       }
       if (body.length > 0) await loadIntoViceRam(client, loadAddress, body);
       await finish(client, loadAddress, loadAddress + body.length);
@@ -1754,12 +1824,12 @@ export class ViceBackend implements C64Facade {
   }
 
   async loadPrgFile(prgPath: string): Promise<RunResult> {
-    const data = await readHostFile(prgPath);
+    const data = await readPrgFile(prgPath, "$.path");
     return this.loadPrg(data);
   }
 
   async runPrgFile(prgPath: string): Promise<RunResult> {
-    const data = await readHostFile(prgPath);
+    const data = await readPrgFile(prgPath, "$.path");
     return await this.injectPrg(data);
   }
 
@@ -1792,14 +1862,14 @@ export class ViceBackend implements C64Facade {
     }
     const end = Math.min(0xffff, address + length - 1);
     return await this.withClient(async (client) => {
-      const buf = await client.memGet(address, end);
+      const buf = await client.withCiaTimers(this.isCpuStopped() ? "together" : "apart", () => client.memGet(address, end));
       return buf.subarray(0, Math.min(buf.length, length));
     });
   }
 
   async readMemoryView(view: MemoryView, address: number, length: number): Promise<Uint8Array> {
     return await this.withClient(async (client) => {
-      const buf = await readViceBank(client, view, address, Math.min(0xffff, address + length - 1));
+      const buf = await client.withCiaTimers(this.isCpuStopped() ? "together" : "apart", () => readViceBank(client, view, address, Math.min(0xffff, address + length - 1)));
       return Uint8Array.from(buf.subarray(0, length));
     });
   }
@@ -1870,17 +1940,20 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * What the VIC-II shows, on one monitor connection (one CPU stop): $D018 and $DD00 from the io bank, and the screen
+   * What the VIC-II shows, on one monitor connection (one CPU stop): $D011, $D018 and $DD00 from the io bank, and the screen
    * from the ram bank. The CPU's view would return ROM for a screen below $A000 or $E000, and RAM for the registers while
-   * $01 banks I/O out. The two registers are read alone: a block between them contains the timers of CIA 1, whose read
+   * $01 banks I/O out. The registers are read alone: a block between them contains the timers of CIA 1, whose read
    * disturbs a running disk transfer (see vice/ciaRead.ts).
    */
   async readScreenState(): Promise<ScreenState> {
     return await this.withClient(async (client) => {
       let d018: number | undefined;
       let dd00: number | undefined;
+      let d011: number | undefined;
       try {
-        d018 = (await readViceBank(client, "io", 0xd018, 0xd018))[0];
+        const vic = await readViceBank(client, "io", 0xd011, 0xd018);
+        d011 = vic[0];
+        d018 = vic[7];
         dd00 = (await readViceBank(client, "io", 0xdd00, 0xdd00))[0];
       } catch {
         // Keep the defaults when the VIC registers cannot be read.
@@ -1888,7 +1961,7 @@ export class ViceBackend implements C64Facade {
       const layout = screenLayoutFromRegisters(d018, dd00);
       const end = Math.min(0xffff, layout.baseAddress + 0x03e8 - 1);
       const bytes = await readViceBank(client, "ram", layout.baseAddress, end);
-      return { ...layout, bytes: Uint8Array.from(bytes) };
+      return { ...layout, bytes: Uint8Array.from(bytes), ...(d011 !== undefined ? { d011 } : {}) };
     });
   }
 
@@ -1916,8 +1989,8 @@ export class ViceBackend implements C64Facade {
   async reset(): Promise<RunResult> {
     let readiness: { pointersOk: boolean; promptOk: boolean; stopped?: boolean } | undefined;
     // Overridable only for deterministic tests of the readiness-failure path;
-    // production always uses the 20s default.
-    const resetReadinessTimeoutMs = Number(process.env.C64BRIDGE_VICE_RESET_TIMEOUT_MS) || 20_000;
+    // production always uses the default.
+    const resetReadinessTimeoutMs = resetTimeoutMs();
     let stoppedAt: number | undefined;
     const warning = await this.endSessionBeforeRestart((client) => client.reset(), { keepCheckpoints: true });
     await this.withClient(async (client) => {
@@ -1980,7 +2053,7 @@ export class ViceBackend implements C64Facade {
           if (!session.client.isOpen) this.markLost(session, error instanceof Error ? error.message : String(error));
           else if (!this.sessionNeeded(session)) this.endSession(session);
         }
-        throw error;
+        throw await this.explainBreak(session.client, error);
       } finally {
         session.busy = false;
       }
@@ -2361,7 +2434,25 @@ export class ViceBackend implements C64Facade {
   async loadSnapshot(client: ViceClient, file: string, options: { readonly afterJam?: boolean; readonly savedJustNow?: boolean } = {}): Promise<number> {
     await this.settleAttachedImage(client, options.savedJustNow === true);
     if (options.afterJam) await client.reset();
-    return client.undumpSnapshot(file);
+    const pc = await client.undumpSnapshot(file);
+    await restoreSerialBus(client, file);
+    return pc;
+  }
+
+  /**
+   * The disks before a trial. While the head writes a sector, the disk in VICE's memory is incomplete, and a trial could not
+   * put it back; a running program gets the time to finish the sector.
+   */
+  private async readTrialDisks(client: ViceClient, run: ((timeoutMs: number) => Promise<ControlledStop>) | undefined): Promise<TrialDisks> {
+    const deadline = Date.now() + 3_000;
+    for (;;) {
+      const settled = await this.settleAttachedImage(client, true);
+      const disks = await TrialDisks.read(client, this.sharesFileSystem() ? this.attachedImages.get(8) : undefined, settled);
+      if (disks.writing.length === 0) return disks;
+      if (!run || Date.now() > deadline || (await run(2)).stopped) {
+        throw new Error(`drive ${disks.writing[0]} is writing a sector to its disk at this moment; ${run ? "try again when the program has saved its file" : "let the program run on until its file is saved"}`);
+      }
+    }
   }
 
   /**
@@ -2632,7 +2723,7 @@ export class ViceBackend implements C64Facade {
 
   async configGet(_category: string, item?: string): Promise<unknown> {
     if (!item) {
-      if (_category !== "VICE") throw new Error(`Unknown VICE configuration category '${_category}'`);
+      if (_category !== "VICE") throw new Error(`Unknown VICE configuration category '${_category}'; the only one is 'VICE'`);
       const inventory = await this.configsList() as { categories: Array<{ items: string[] }> };
       return this.withClient(async (client) => {
         const values: Record<string, string | number> = {};

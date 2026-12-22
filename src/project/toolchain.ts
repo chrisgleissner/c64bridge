@@ -40,6 +40,8 @@ export interface BuildOutput {
   prg?: Uint8Array;
   /** Label name to address. */
   labels: ReadonlyMap<string, number>;
+  /** Names defined with `=`, which the tool does not list as labels: zero-page variables, and plain numbers too. */
+  constants?: ReadonlyMap<string, number>;
   /** Where the tool placed output: named segments or sections where it reports them, else unnamed blocks. */
   placed: PlacedRange[];
   /** Output per source statement, where the tool reports it. */
@@ -90,10 +92,15 @@ export interface ToolchainAdapter {
   checkInputs?(request: BuildRequest): void;
 }
 
-/** `al C:0810 .name` lines in address then name order, so that equal label sets give equal files. */
-export function viceLabelText(labels: ReadonlyMap<string, number>): string {
-  const rows = [...labels].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return rows.map(([name, address]) => `al C:${address.toString(16).padStart(4, "0")} .${name}`).join("\n") + (rows.length ? "\n" : "");
+/**
+ * `al C:0810 .name` lines in address then name order, so that equal label sets give equal files. At one address the
+ * constants come before the labels: whoever loads the file shows the last name of an address, and a label is a place in
+ * the program for certain.
+ */
+export function viceLabelText(labels: ReadonlyMap<string, number>, constants: ReadonlyMap<string, number> = new Map()): string {
+  const rows = [...[...constants].filter(([name]) => !labels.has(name)).map(([name, address]) => ({ name, address, label: 0 })), ...[...labels].map(([name, address]) => ({ name, address, label: 1 }))]
+    .sort((a, b) => a.address - b.address || a.label - b.label || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return rows.map(({ name, address }) => `al C:${address.toString(16).padStart(4, "0")} .${name}`).join("\n") + (rows.length ? "\n" : "");
 }
 
 function isExecutable(file: string): boolean {

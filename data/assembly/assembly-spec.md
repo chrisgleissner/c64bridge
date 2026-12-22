@@ -14,7 +14,7 @@ The copy of `P` pushed by an IRQ or NMI has `B`=0. <!-- A:CPU-005b -->
 - **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`; symbol names are case‑sensitive (`loop` and `Loop` differ), mnemonics are not. <!-- A:CPU-006 -->
 - **Labels:** an identifier defines the current address, with or without a trailing `:`. Reference with the bare identifier (optionally signed offsets in expressions). <!-- A:CPU-007 -->
 - **Comments:** `;` to end of line. Whitespace is insignificant except as separator.
-- **Expressions:** integers with `+ - * / & | ^ ~ << >>`, the byte selectors `<` (low byte) and `>` (high byte) and parentheses; precedence from high to low is unary, `* /`, `+ -`, `<< >>`, `&`, `^`, `|`. They may refer to labels and the current location counter `*`. <!-- A:CPU-021 --> In a `.byte` or `.word` list `*` is the address of the item, not of the statement. <!-- A:CPU-021b --> `==`, `!=` (also written `<>`), `<`, `<=`, `>` and `>=` between two values give 1 or 0. <!-- A:CPU-021c -->
+- **Expressions:** integers with `+ - * / & | ^ ~ << >>`, the byte selectors `<` (low byte) and `>` (high byte) and parentheses; precedence from high to low is unary `+ - ~`, `* /`, `+ -`, `<< >>`, `&`, `^`, `|`. They may refer to labels and the current location counter `*`. <!-- A:CPU-021 --> `<` and `>` in front of an expression apply to all of it, as in 64tass: `#>table+1` is the high byte of `table+1`; write `#(>table)+1` for the next page. ca65 reads `>table+1` as `(>table)+1`. <!-- A:CPU-021d --> In a `.byte` or `.word` list `*` is the address of the item, not of the statement. <!-- A:CPU-021b --> `==`, `!=` (also written `<>`), `<`, `<=`, `>` and `>=` between two values give 1 or 0. <!-- A:CPU-021c -->
 
 ## Addressing Modes (names and syntax) <!-- A:CPU-019 -->
 
@@ -85,7 +85,8 @@ and         = shift , { "&" , shift } ;
 shift       = sum , { ("<<"|">>") , sum } ;
 sum         = term , { ("+"|"-") , term } ;
 term        = factor , { ("*"|"/") , factor } ;
-factor      = ["+"|"-"|"~"|"<"|">"] , primary ;         (* < low byte, > high byte *)
+factor      = ["+"|"-"|"~"] , primary
+            | ("<"|">") , expr ;                        (* low byte, high byte of the whole rest *)
 primary     = number | charlit | identifier | "(" , expr , ")" | "*" ;
 
 mnemonic    = "ADC"|"AND"|"ASL"|"BCC"|"BCS"|"BEQ"|"BIT"|"BMI"|"BNE"|"BPL"|
@@ -512,6 +513,7 @@ FF ISC ABSX U 7 - M←M+1; A←A-M-(1-C); set(C,Z,N,V)
 - Symbols: `name = expr` / `.equ name, expr` <!-- A:CPU-033 -->
 - Alignment and fill: `.align n` pads to a multiple of `n`, `.fill count, value` emits `count` bytes; `ds count` is accepted as well. <!-- A:CPU-034 -->
 - Text: `.text "str"` / `.ascii "str"` convert ASCII to PETSCII for the default upper-case/graphics set: `a`-`z` and `A`-`Z` both become codes `$41`-`$5A`, `\n` becomes RETURN (`$0D`), other ASCII characters (digits, punctuation, space) are unchanged, and characters above `$7F` are an error. The conversion applies to `.text` and `.ascii` only: a string or character literal in `.byte` is stored as its ASCII code (`.byte "a"` stores `$61`). <!-- A:CPU-036 -->
+- Screen codes: `!scr "hello"` stores the codes for a direct write to screen RAM. Write lower case: `a`-`z` become `$01`-`$1A`, which are the capital letters of the default set. `!scr "HELLO"` stores `$48 $45 $4C $4C $4F`, which are graphics characters there and capitals only in the lower/upper-case set. `.enc` and `.scrcode` are not supported. <!-- A:CPU-046 -->
 - `.equ` accepts both `name .equ expr` and `.equ name, expr`; `.fill count[, value]` and `.align n[, fill]` default the fill byte to 0. <!-- A:CPU-035 -->
 
 ## Tips and Tricks
@@ -534,6 +536,7 @@ FF ISC ABSX U 7 - M←M+1; A←A-M-(1-C); set(C,Z,N,V)
 
 Screen-code conversion
 
-- A PETSCII letter code `$41`-`$5A` (upper-case ASCII has the same codes) becomes the screen code `$01`-`$1A`: screen = PETSCII - $40 (e.g. $41→$01). Implement in a small loop if needed. <!-- A:CPU-042 -->
+- Fixed text: let the assembler convert it, `!scr "hello"` in lower case (see Minimal Directives). <!-- A:CPU-046 -->
+- A PETSCII letter code `$41`-`$5A` (upper-case ASCII has the same codes) becomes the screen code `$01`-`$1A`: screen = PETSCII - $40 (e.g. $41→$01). For text known only at run time, convert in a small loop. <!-- A:CPU-042 -->
 
 This file is intentionally minimal: use `src/tools/translation/basicTokenizer.ts` / `src/tools/translation/assembler.ts` for tokenization/PRG building and `data/graphics/character-set.csv` for exact screen-code mappings. <!-- A:CPU-043 -->
