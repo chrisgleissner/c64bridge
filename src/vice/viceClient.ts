@@ -549,7 +549,7 @@ export class ViceClient {
    */
   async memGetBank(start: number, end: number, bankId: number, memspace: ViceMemspace = 0): Promise<Buffer> {
     const read = (from: number, to: number) => this.peekBank(from, to, bankId, memspace);
-    if (memspace !== 0 || !readsCiaMirrors(start, end)) return read(start, end);
+    if (memspace !== 0 || !readsCiaRegisters(start, end, this.ciaTimers)) return read(start, end);
     const showsChips = bankId === 0 ? ioVisible((await read(0x0001, 0x0001))[0] ?? 0) : bankId === this.ioBankId;
     return showsChips ? readWithoutCiaMirrors(read, start, end, this.ciaRegisters) : read(start, end);
   }
@@ -633,13 +633,13 @@ export class ViceClient {
   }
 
   /** Writes through the CPU's view (bank 0), or into the given bank id (from banksAvailable). */
-  async memSet(start: number, payload: Buffer, bankId = 0): Promise<void> {
+  async memSet(start: number, payload: Buffer, bankId = 0, memspace: ViceMemspace = 0): Promise<void> {
     const end = start + payload.length - 1;
     const header = Buffer.alloc(1 + 2 + 2 + 1 + 2);
     header[0] = 1; // sidefx=1 (write)
     header.writeUInt16LE(start & 0xffff, 1);
     header.writeUInt16LE(end & 0xffff, 3);
-    header[5] = 0; // comp space
+    header[5] = memspace; // 0 is the computer, 1 to 4 are drives 8 to 11
     header.writeUInt16LE(bankId & 0xffff, 6);
     await this.send(0x02, Buffer.concat([header, payload]));
   }

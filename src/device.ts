@@ -22,6 +22,8 @@ import { assertDiskImageFile } from "./vice/diskImageCheck.js";
 import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.js";
 import { repairSnapshotFile } from "./vice/snapshotFile.js";
+import { restoreSerialBus } from "./vice/drive1581.js";
+import { TrialDisks, type TrialDiskOutcome } from "./vice/trialDisks.js";
 import { jamAt, readJam } from "./testing/crashDiagnosis.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
@@ -95,9 +97,10 @@ export interface CpuControl {
   readonly wasStopped: boolean;
   /** Keeps the CPU stopped after the operation, as a debugger stop at these checkpoints. */
   readonly leaveStopped: (stop?: ControlledStop) => void;
-  /** Saves the whole machine, so that `restore` can put it back. A missing save makes `restore` do nothing. */
+  /** Saves the whole machine with its disks, so that `restore` can put it back. A missing save makes `restore` do nothing. */
   readonly save: () => Promise<void>;
-  readonly restore: () => Promise<void>;
+  /** Returns what became of the disks that were written since the save. */
+  readonly restore: () => Promise<TrialDiskOutcome | undefined>;
   /** Lets a CPU that a JAM has halted run again. Otherwise only a reset would, which loses the program's labels. */
   readonly wake: () => Promise<boolean>;
 }
@@ -1440,6 +1443,8 @@ export class ViceBackend implements C64Facade {
       const control: NonNullable<ViceSession["control"]> = { checkpointIds: [], jammed: false, resumed: false };
       let kept: { stop?: ControlledStop } | undefined;
       let saved: string | undefined;
+      let disks: TrialDisks | undefined;
+      let d81: AttachedD81 | undefined;
       let moved = false;
       let halted = false;
       const run = async (timeoutMs: number): Promise<ControlledStop> => {
@@ -1474,6 +1479,8 @@ export class ViceBackend implements C64Facade {
           return await fn(client, {
             run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; },
             save: async () => {
+              disks = await this.readTrialDisks(client, wasStopped ? undefined : run);
+              d81 = this.d81 && { ...this.d81 };
               saved = await fs.promises.mkdtemp(path.join(tmpdir(), "c64bridge-machine-"));
               await this.saveSnapshot(client, path.join(saved, "machine.vsf"));
               await repairSnapshotFile(path.join(saved, "machine.vsf"));
@@ -1492,9 +1499,16 @@ export class ViceBackend implements C64Facade {
               }
             },
             restore: async () => {
-              if (!saved || !client.isOpen) return;
+              if (!saved || !disks) return undefined;
+              if (!client.isOpen) {
+                await disks.undoWithoutVice();
+                return undefined;
+              }
+              const outcome = await disks.undo(client, await this.settleAttachedImage(client, true));
+              if (outcome.undone) this.d81 = d81;
               await this.loadSnapshot(client, path.join(saved, "machine.vsf"), { afterJam: halted, savedJustNow: true });
               moved = false;
+              return outcome;
             },
           });
         } finally {
@@ -2361,7 +2375,25 @@ export class ViceBackend implements C64Facade {
   async loadSnapshot(client: ViceClient, file: string, options: { readonly afterJam?: boolean; readonly savedJustNow?: boolean } = {}): Promise<number> {
     await this.settleAttachedImage(client, options.savedJustNow === true);
     if (options.afterJam) await client.reset();
-    return client.undumpSnapshot(file);
+    const pc = await client.undumpSnapshot(file);
+    await restoreSerialBus(client, file);
+    return pc;
+  }
+
+  /**
+   * The disks before a trial. While the head writes a sector, the disk in VICE's memory is incomplete, and a trial could not
+   * put it back; a running program gets the time to finish the sector.
+   */
+  private async readTrialDisks(client: ViceClient, run: ((timeoutMs: number) => Promise<ControlledStop>) | undefined): Promise<TrialDisks> {
+    const deadline = Date.now() + 3_000;
+    for (;;) {
+      const settled = await this.settleAttachedImage(client, true);
+      const disks = await TrialDisks.read(client, this.sharesFileSystem() ? this.attachedImages.get(8) : undefined, settled);
+      if (disks.writing.length === 0) return disks;
+      if (!run || Date.now() > deadline || (await run(2)).stopped) {
+        throw new Error(`drive ${disks.writing[0]} is writing a sector to its disk at this moment; ${run ? "try again when the program has saved its file" : "let the program run on until its file is saved"}`);
+      }
+    }
   }
 
   /**
