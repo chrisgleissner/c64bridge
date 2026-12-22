@@ -119,7 +119,7 @@ test("streamGaps counts skipped frame numbers, also across the 16-bit wrap", () 
 
 test("contact sheet places thumbnails in a grid", () => {
   assert.deepEqual(contactSheetLayout(25), { columns: 10, rows: 3 });
-  const thumbs = [0, 1, 2].map((c) => thumbnail({ width: 4, height: 2, data: indexedToRgba(new Uint8Array(8).fill(c + 1), 4, 2) }, 4, 2));
+  const thumbs = [0, 1, 2].map((c) => thumbnail({ width: 4, height: 2, pixels: new Uint8Array(8).fill(c + 1) }, 4, 2));
   const sheet = composeContactSheet(thumbs);
   assert.equal(sheet.width, 3 * 6 + 2);
   assert.equal(sheet.height, 2 + 2 + 2);

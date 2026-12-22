@@ -62,17 +62,17 @@ export function streamGaps(frameNumbers: ReadonlyArray<number | null>): { missin
   return { missing, gaps };
 }
 
-/** Thumbnail by nearest-neighbour sampling; the result is `thumbWidth` by `thumbHeight`. */
-export function thumbnail(frame: RgbaImage, thumbWidth: number, thumbHeight: number): RgbaImage {
-  const data = new Uint8Array(thumbWidth * thumbHeight * 4);
+/** Thumbnail of a frame of palette indexes by nearest-neighbour sampling; the result is `thumbWidth` by `thumbHeight`. */
+export function thumbnail(frame: { readonly width: number; readonly height: number; readonly pixels: Uint8Array }, thumbWidth: number, thumbHeight: number): RgbaImage {
+  const sampled = new Uint8Array(thumbWidth * thumbHeight);
   for (let y = 0; y < thumbHeight; y += 1) {
     const sy = Math.min(frame.height - 1, Math.floor((y * frame.height) / thumbHeight));
     for (let x = 0; x < thumbWidth; x += 1) {
       const sx = Math.min(frame.width - 1, Math.floor((x * frame.width) / thumbWidth));
-      data.set(frame.data.subarray((sy * frame.width + sx) * 4, (sy * frame.width + sx) * 4 + 4), (y * thumbWidth + x) * 4);
+      sampled[y * thumbWidth + x] = frame.pixels[sy * frame.width + sx]!;
     }
   }
-  return { width: thumbWidth, height: thumbHeight, data };
+  return { width: thumbWidth, height: thumbHeight, data: indexedToRgba(sampled, thumbWidth, thumbHeight) };
 }
 
 /** Grid size for `count` thumbnails: at most 10 columns, wide sheets preferred. */

@@ -599,3 +599,41 @@ test("R-12 keyboardFeed splits text longer than 255 bytes into ordered commands"
   assert.equal(Buffer.concat(server.keyboardFeeds).toString("ascii"), text);
   await assert.rejects(() => client.keyboardFeed(""), /non-empty/);
 });
+
+test("batch sends its commands in one write, in order, with its own timeout, and returns the answers", async (t) => {
+  const server = await startViceMockServer();
+  t.after(async () => { await server.stop?.(); });
+  const client = new ViceClient();
+  t.after(() => client.close());
+  assert.equal(client.holdsBatch, false, "without a connection");
+  await client.connect(server.port);
+  assert.equal(client.holdsBatch, true, "127.0.0.1 is this machine");
+  const writes = [];
+  const write = client.socket.write.bind(client.socket);
+  client.socket.write = (packet) => { writes.push(packet.length); return write(packet); };
+  const answers = client.batch(() => [client.memSet(0xc000, Buffer.from([7])), client.memGet(0xc000, 0xc000), client.checkpointList()], 60_000);
+  assert.equal(writes.length, 1);
+  const [, memory, checkpoints] = await Promise.all(answers);
+  assert.deepEqual([...memory], [7]);
+  assert.deepEqual(checkpoints, []);
+  assert.throws(() => client.batch(() => { throw new Error("no command"); }, 1000), /no command/);
+  await client.info();
+  assert.equal(writes.length, 2, "after the batch each command is a write of its own again");
+});
+
+test("a command of a batch times out after the time of the batch", async (t) => {
+  const silent = net.createServer(() => {});
+  t.after(async () => { await closeServer(silent); });
+  const port = await listen(silent);
+  const client = new ViceClient();
+  t.after(() => client.close());
+  await client.connect(port);
+  await assert.rejects(client.batch(() => client.displayGet(), 30), /timed out after 30ms/);
+});
+
+test("decodeRegisters decodes the registers that VICE sends at a stop", () => {
+  // Two registers: PC (id 3) = $FE66, LIN (id 53) = 251.
+  const body = Buffer.from([2, 0, 3, 3, 0x66, 0xfe, 3, 53, 251, 0]);
+  const values = new ViceClient().decodeRegisters(buildResponse(0xffffffff, 0x31, body));
+  assert.deepEqual(values.map(({ id, value }) => [id, value]), [[3, 0xfe66], [53, 251]]);
+});
