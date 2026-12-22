@@ -17,7 +17,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { screenLayoutFromRegisters } from "../device.js";
 import { screenCodesToAscii } from "../petscii.js";
-import { VIC_PALETTE } from "../vicBitmap.js";
+import { encodeIndexedPng } from "../assets/framePng.js";
 import type {
   ViceCheckpoint,
   ViceCheckpointCreateOptions,
@@ -34,6 +34,7 @@ import { unsupportedAudioFields } from "../audio/audioAssertion.js";
 import type { MachineObserver } from "./assertions.js";
 import { loadIntoViceRam, readViceBank } from "../vice/memoryBanks.js";
 import { counterCondition, rasterCondition, type ResolvedFrameClock } from "./frameClock.js";
+import { crashFrameOfRaster, MOST_STOPS, RunAhead, standsStillSince, withoutRedraw, type RunAheadMonitor, type RunOutcome } from "./viceRunAhead.js";
 import { FrameClockTimeoutError, ProgramCrashError, ScenarioValidationError, type ResolvedMode, type ScenarioDriver, type ScenarioPlan } from "./scenario.js";
 
 /** The Binary Monitor commands the driver uses; ViceClient implements it, tests pass a fake. */
@@ -48,6 +49,11 @@ export interface ViceScenarioMonitor {
   checkpointCreate(options: ViceCheckpointCreateOptions): Promise<ViceCheckpoint>;
   checkpointDelete(id: number): Promise<void>;
   checkpointSetCondition(id: number, expression: string): Promise<void>;
+  /** These four let the machine run through many frames without a wait for each stop (see viceRunAhead.ts). */
+  readonly holdsBatch?: boolean;
+  batch?<T>(fn: () => T, timeoutMs: number): T;
+  checkpointToggle?(id: number, enabled: boolean): Promise<void>;
+  decodeRegisters?(frame: Buffer): ViceRegisterValue[];
   exitMonitor(): Promise<void>;
   joyportSet(port: 1 | 2, activeLowMask: number): Promise<void>;
   keyboardFeed(text: string): Promise<void>;
@@ -97,6 +103,10 @@ const DEFAULT_FIRST_FRAME_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_TIMEOUT_MS = 5_000;
 /** Last raster line of an NTSC (6567R8) frame. */
 const NTSC_LAST_LINE = 262;
+/** VICE starts a video frame on line 0, or on NTSC up to line 20, where the border setting ends the picture; a raster clock below can be told from it. */
+const FIRST_LINE_BELOW_FRAME_START = 32;
+/** Zero page, stack and vectors: what the KERNAL overwrites when a BRK has led to its warm start. */
+const LOW_MEMORY_END = 0x03ff;
 /** NEWSTT of BASIC: the interpreter comes here before each statement of a program, first after RUN. */
 const BASIC_NEXT_STATEMENT = 0xa7ae;
 /** Added to the frame timeout for each frame that the machine runs through without a stop: five PAL frames without warp. */
@@ -141,6 +151,8 @@ export class ViceScenarioDriver implements FuzzDriver {
   readonly backend = "vice";
   readonly modes: readonly ResolvedMode[] = ["exact", "tolerance"];
   readonly observer: MachineObserver;
+  /** The monitor takes any number of commands in one connection and answers them in order. */
+  readonly readsTogether = true;
 
   private readonly monitor: ViceScenarioMonitor;
   private readonly options: ViceScenarioOptions;
@@ -159,9 +171,14 @@ export class ViceScenarioDriver implements FuzzDriver {
   /** Frame the CPU is stopped at; -1 before the first frame-clock stop. */
   private frame = -1;
   private hitPending = false;
+  /** The checkpoints hit since the last stop, and the registers that VICE sent with this one. */
+  private stopHits = { clock: false, brk: false };
+  private stopRegisters: Buffer | undefined;
+  private ahead: RunAhead | undefined;
   private wake: (() => void) | null = null;
   private readonly savedJoyport = new Map<1 | 2, number | undefined>();
   private savedWarp: number | undefined;
+  private restoreRedraw: (() => Promise<void>) | undefined;
   private picture: BorderFrame | undefined;
 
   constructor(monitor: ViceScenarioMonitor, options: ViceScenarioOptions) {
@@ -183,15 +200,31 @@ export class ViceScenarioDriver implements FuzzDriver {
       try { checkpoint = this.monitor.decodeCheckpoint(frame); } catch { return; }
       if (!checkpoint.hit || !this.checkpoints.includes(checkpoint.id)) return;
       this.hitPending = true;
-      if (checkpoint.id === this.brkCheckpoint) this.brkHit = true;
-      else this.otherHit = true;
-    } else if (type === 0x62 && this.hitPending) {
-      this.hitPending = false;
+      if (checkpoint.id === this.brkCheckpoint) this.brkHit = this.stopHits.brk = true;
+      else this.otherHit = this.stopHits.clock = true;
+    } else if (type === 0x31) {
+      this.stopRegisters = frame;
+    } else if (type === 0x62 && (this.hitPending || this.ahead)) {
+      const hits = this.stopHits;
+      this.stopHits = { clock: false, brk: false };
       // Header of 12 bytes, then the PC.
       this.stopPc = frame.length >= 14 ? frame.readUInt16LE(12) : undefined;
-      this.stops += 1;
+      if (this.hitPending) this.stops += 1;
+      this.hitPending = false;
       this.wake?.();
+      if (this.ahead) this.ahead.stopped({ ...hits, pc: this.stopPc, ...this.registersOfStop() });
     }
+  }
+
+  private registersOfStop(): { sp?: number | undefined; line?: number | undefined } {
+    if (!this.stopRegisters) return {};
+    const values = this.monitor.decodeRegisters!(this.stopRegisters);
+    const named = (name: string) => values.find((value) => value.id === this.registerId(name))?.value;
+    return { sp: named("SP"), line: named("LIN") };
+  }
+
+  private registerId(name: string): number | undefined {
+    return this.registerMetadataCache?.find((register) => register.name.toUpperCase() === name)?.id;
   }
 
   async start(plan: ScenarioPlan): Promise<void> {
@@ -205,6 +238,7 @@ export class ViceScenarioDriver implements FuzzDriver {
     }));
     const { source, clock } = this.options;
     this.lastFrame = plan.lastFrame ?? Number.POSITIVE_INFINITY;
+    if (this.monitor.holdsBatch) this.restoreRedraw = await withoutRedraw(this.monitor);
     let entry: number | undefined;
     // Input held by c64_input or stored in the snapshot would steer the run; a running program ("running") keeps its input.
     if (source.kind === "snapshot") {
@@ -250,7 +284,7 @@ export class ViceScenarioDriver implements FuzzDriver {
     }
   }
 
-  /** VICE stops at every frame clock: the frames between two calls are counted one stop at a time. */
+  /** VICE stops at every frame clock; where it can, it runs through the frames between two calls without a wait. */
   async waitForFrame(frame: number): Promise<void> {
     this.picture = undefined;
     const { clock } = this.options;
@@ -264,7 +298,12 @@ export class ViceScenarioDriver implements FuzzDriver {
     }
     const counter = clock.kind === "address" ? clock.counter : undefined;
     // With a counter, only frame 0 is reached by the first stop of the clock.
-    while (this.frame < (counter ? Math.min(frame, 0) : frame)) {
+    const goal = counter ? Math.min(frame, 0) : frame;
+    // Frame 0 is reached by the first stop. The last step to a label is one stop, for which there is nothing to send ahead.
+    while (this.frame >= 0 && goal - this.frame > (clock.kind === "raster" ? 0 : 1) && await this.canRunAhead()) {
+      await this.runAhead(Math.min(goal, this.frame + MOST_STOPS));
+    }
+    while (this.frame < goal) {
       const next = this.frame + 1;
       const timeout = next === 0 ? this.firstFrameTimeoutMs() : this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
       if (clock.kind === "raster") {
@@ -280,6 +319,76 @@ export class ViceScenarioDriver implements FuzzDriver {
       this.frame = next;
     }
     if (counter && this.frame < frame) await this.runToCounter(counter, frame);
+  }
+
+  private async canRunAhead(): Promise<boolean> {
+    const { clock } = this.options;
+    const { monitor } = this;
+    if (!monitor.holdsBatch || !monitor.batch || !monitor.checkpointToggle || !monitor.decodeRegisters) return false;
+    if (clock.kind === "raster" && clock.line < FIRST_LINE_BELOW_FRAME_START) return false;
+    await this.registerMetadata();
+    return this.registerId("LIN") !== undefined && this.registerId("SP") !== undefined;
+  }
+
+  /**
+   * Runs towards frame `goal` with one write. A label clock can take fewer steps than asked for, never more: each exit
+   * takes the machine to the next stop, which is the clock or the start of a video frame, and it stays at the clock when
+   * the exits are used up. A raster line passes once in each video frame, so there the starts of the video frames count
+   * the frames, and the clock is armed for the last one only.
+   */
+  private async runAhead(goal: number): Promise<void> {
+    const { clock } = this.options;
+    const { monitor } = this;
+    const from = this.frame;
+    const timeoutMs = this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
+    const low: Promise<Buffer>[] = [];
+    // A BRK passes like every other stop; what its report needs is read there.
+    const passing = () => {
+      if (this.brkCheckpoint === undefined) return [];
+      const read = monitor.memGet(0, LOW_MEMORY_END);
+      low.push(read);
+      return [read];
+    };
+    const groups: Array<() => Promise<unknown>[]> = [() => [], ...Array.from({ length: goal - from - 1 }, () => passing)];
+    if (clock.kind === "raster") {
+      groups[0] = () => [monitor.checkpointToggle!(this.clockCheckpoint!, false)];
+      groups.push(() => [...passing(), monitor.checkpointToggle!(this.clockCheckpoint!, true)]);
+    }
+    const ahead = this.ahead = new RunAhead();
+    try {
+      const outcome = await ahead.run(monitor as RunAheadMonitor, groups, { timeoutMs, clockOnly: clock.kind === "address", signal: this.options.signal });
+      await this.settleRun(ahead, outcome, goal, low);
+    } finally {
+      this.ahead = undefined;
+    }
+  }
+
+  /** Counts the frames of a run and finds a crash in it, with the frame and the report that a stop at each frame gives. */
+  private async settleRun(ahead: RunAhead, outcome: RunOutcome, goal: number, low: ReadonlyArray<Promise<Buffer>>): Promise<void> {
+    const { clock } = this.options;
+    const { trail } = ahead;
+    const from = this.frame;
+    const passed = () => trail.filter((stop) => (clock.kind === "address" ? stop.clock : !stop.clock && !stop.brk)).length;
+    const crashed = trail.findIndex((stop) => stop.brk);
+    if (crashed >= 0) {
+      const frame = clock.kind === "raster" ? crashFrameOfRaster(from, trail, crashed, clock.line) : from + trail.slice(0, crashed).filter((stop) => stop.clock).length + 1;
+      await this.checkBrk(frame, { sp: trail[crashed]!.sp, low: await low[crashed] });
+    }
+    if (outcome === "timeout") {
+      const next = from + (clock.kind === "address" ? passed() + 1 : Math.max(1, passed()));
+      const timeoutMs = this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS;
+      throw await this.clockFailure(new FrameClockTimeoutError(next, timeoutMs, this.timeoutHint()), next);
+    }
+    const last = trail[trail.length - 1]!;
+    if (clock.kind === "raster") {
+      // The run ended at the BRK handler, which is no crash: the clock is still to come.
+      if (!last.clock) await this.runToStop(this.options.frameTimeoutMs ?? DEFAULT_FRAME_TIMEOUT_MS, from + passed());
+      else if (last.pc !== undefined) {
+        const since = standsStillSince(trail);
+        if (since !== undefined || goal >= this.lastFrame) await this.checkJam(since === undefined ? goal : from + since, last.pc);
+      }
+    }
+    this.frame = from + passed();
   }
 
   /** Runs to the clock at which the program's frame counter has advanced by the frames still to go; the machine does not stop in between. */
@@ -344,16 +453,7 @@ export class ViceScenarioDriver implements FuzzDriver {
 
   async capture(name: string, frame: number): Promise<string> {
     const picture = await this.currentPicture();
-    const rgba = Buffer.alloc(picture.width * picture.height * 4);
-    for (let i = 0; i < picture.width * picture.height; i += 1) {
-      const [r, g, b] = VIC_PALETTE[picture.pixels[i]! & 0x0f]!;
-      rgba[i * 4] = r;
-      rgba[i * 4 + 1] = g;
-      rgba[i * 4 + 2] = b;
-      rgba[i * 4 + 3] = 0xff;
-    }
-    const { Jimp } = await import("jimp");
-    const png = await new Jimp({ width: picture.width, height: picture.height, data: rgba }).getBuffer("image/png");
+    const png = await encodeIndexedPng(picture.width, picture.height, picture.pixels);
     const directory = await this.options.captureDirectory();
     const file = path.join(directory, `${String(frame).padStart(6, "0")}-${name}.png`);
     await fs.writeFile(file, png);
@@ -379,6 +479,7 @@ export class ViceScenarioDriver implements FuzzDriver {
       const warp = this.savedWarp;
       await attempt(() => this.monitor.resourceSet("WarpMode", warp));
     }
+    if (this.restoreRedraw) await attempt(this.restoreRedraw);
     this.monitor.setUnsolicitedHandler(() => {});
     if (!this.monitor.cpuRunning) await attempt(() => this.monitor.exitMonitor());
     if (errors.length > 0) throw errors[0];
@@ -399,22 +500,36 @@ export class ViceScenarioDriver implements FuzzDriver {
       try {
         await this.resumeUntilStop(timeoutMs, frame, reason);
       } catch (error) {
-        if (!(error instanceof FrameClockTimeoutError) || this.options.source.kind === "running") throw error;
-        const report = await this.diagnoseCrash().catch(() => undefined);
-        if (report?.verdict === "jam") throw new ProgramCrashError(frame, report);
-        throw report ? new FrameClockTimeoutError(frame, timeoutMs, [reason ?? this.timeoutHint(), whereText(report)].filter(Boolean).join("; ")) : error;
+        throw error instanceof FrameClockTimeoutError ? await this.clockFailure(error, frame) : error;
       }
       if (!this.brkHit) return;
-      const state = await this.cpuState();
-      const report = state && diagnoseBrk({ memory: state.memory, ...this.crashContext() }, state.sp);
-      if (report) throw new ProgramCrashError(frame, report);
-      // The program came here in another way: it is not a crash, and the checkpoint would stop it again.
-      const id = this.brkCheckpoint!;
-      this.brkCheckpoint = undefined;
-      await this.monitor.checkpointDelete(id);
-      this.forget(id);
+      await this.checkBrk(frame);
       if (this.otherHit) return;
     }
+  }
+
+  /** The error of a clock that did not come: a JAM, or the timeout with the place where the CPU was. */
+  private async clockFailure(error: FrameClockTimeoutError, frame: number): Promise<Error> {
+    if (this.options.source.kind === "running") return error;
+    const report = await this.diagnoseCrash().catch(() => undefined);
+    if (report?.verdict === "jam") return new ProgramCrashError(frame, report);
+    return report ? new FrameClockTimeoutError(frame, error.waitedMs, [error.hint, whereText(report)].filter(Boolean).join("; ")) : error;
+  }
+
+  /**
+   * Throws when a BRK led to the KERNAL's handler, where the CPU is or, with `stop`, has been: SP and the low memory are
+   * then those of that stop.
+   */
+  private async checkBrk(frame: number, stop?: { sp: number | undefined; low: Buffer | undefined }): Promise<void> {
+    const state = await this.cpuState();
+    if (state && stop?.low) state.memory.set(stop.low, 0);
+    const report = state && diagnoseBrk({ memory: state.memory, ...this.crashContext() }, stop?.sp ?? state.sp);
+    if (report) throw new ProgramCrashError(frame, report);
+    // The program came here in another way: it is not a crash, and the checkpoint would stop it again.
+    const id = this.brkCheckpoint!;
+    this.brkCheckpoint = undefined;
+    await this.monitor.checkpointDelete(id);
+    this.forget(id);
   }
 
   private async checkJam(frame: number, pc: number): Promise<void> {

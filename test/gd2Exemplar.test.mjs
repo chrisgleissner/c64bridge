@@ -3,6 +3,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,10 +15,15 @@ import { RESOURCE_URIS } from "../src/rag/resourceUris.js";
 import { createLogger } from "./meta/helpers.mjs";
 import { testHookInclude } from "../scripts/sync-exemplar-testhook.mjs";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
+import { withViceLock } from "./helpers/knowledgeVice.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXEMPLAR = path.join(ROOT, "examples", "starfall");
 const manifest = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, "c64project.json"), "utf8"));
+
+const freePort = () => new Promise((resolve, reject) => {
+  const server = net.createServer().once("error", reject).listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => resolve(port)); });
+});
 
 const context = () => ({
   client: { getAvailableBackends: () => ["vice"] },
@@ -104,20 +110,25 @@ test("exemplar resources serve every project file and nothing else", () => {
 test("real VICE: every exemplar scenario passes on PAL and NTSC", { skip: !realVice }, async () => {
   const { dir } = await buildCopy();
   try {
-    await realViceSession({ port: 6600, display: ":166" }, async (call) => {
+    // A free port and the lock keep the emulator of another run on this computer out of this one.
+    const port = await freePort();
+    await withViceLock(() => realViceSession({ port, display: ":92" }, async (call) => {
       for (const file of manifest.scenarios) {
         const steps = JSON.parse(fs.readFileSync(path.join(EXEMPLAR, file), "utf8"));
-        const report = await call("c64_test", {
-          op: "matrix",
-          scenarioPath: path.join(dir, file),
-          program: { project: dir },
-          frameClock: { label: "frame_tick" },
-          maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
-          axes: { videoStandard: file.endsWith("-pal.json") ? ["PAL"] : file.endsWith("-ntsc.json") ? ["NTSC"] : ["PAL", "NTSC"] },
-        });
-        assert.equal(report.passed, true, `${file}: ${JSON.stringify(report.configurations.map(({ trace: _trace, ...c }) => c))}`);
+        // One request for each video standard, because the soak runs 3000 frames and a request may take 120 s.
+        for (const videoStandard of file.endsWith("-pal.json") ? ["PAL"] : file.endsWith("-ntsc.json") ? ["NTSC"] : ["PAL", "NTSC"]) {
+          const report = await call("c64_test", {
+            op: "matrix",
+            scenarioPath: path.join(dir, file),
+            program: { project: dir },
+            frameClock: { label: "frame_tick" },
+            maxFrames: Math.max(...steps.map((s) => s.frame)) + 1,
+            axes: { videoStandard: [videoStandard] },
+          });
+          assert.equal(report.passed, true, `${file} ${videoStandard}: ${JSON.stringify(report.configurations)}`);
+        }
       }
-    });
+    }));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
