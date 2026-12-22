@@ -235,3 +235,73 @@ export function buildD64(options: { readonly title: string; readonly id?: string
   bam.write("2A", 0xa5, "latin1");
   return image;
 }
+
+const isD64 = (image: Uint8Array) => image.length === 174848 || image.length === 175531;
+const sectorAt = (image: Buffer, track: number, number: number): Buffer => {
+  let start = number * SECTOR;
+  for (let before = 1; before < track; before += 1) start += sectorsOf(before) * SECTOR;
+  return image.subarray(start, start + SECTOR);
+};
+
+/** Takes sectors of a D64 until `left` blocks are free, without a file for them: what a program meets on a full disk. */
+export function leaveBlocks(image: Buffer, left: number): void {
+  if (!isD64(image)) throw new Error("Only a D64 of 35 tracks can be filled.");
+  const bam = sectorAt(image, DIRECTORY_TRACK, 0);
+  for (let track = 1; track <= D64_TRACKS; track += 1) {
+    if (track === DIRECTORY_TRACK) continue;
+    for (let number = 0; number < sectorsOf(track); number += 1) {
+      const place = track * 4 + 1 + (number >> 3);
+      if ((bam[place]! & (1 << (number & 7))) === 0) continue;
+      if (left > 0) { left -= 1; continue; }
+      bam[place]! &= ~(1 << (number & 7));
+      bam[track * 4]! -= 1;
+    }
+  }
+}
+
+/** Fills the directory of a D64 with small files, so that no other one gets a place in it. */
+export function fillDirectory(image: Buffer): void {
+  if (!isD64(image)) throw new Error("Only a D64 of 35 tracks can be filled.");
+  const bam = sectorAt(image, DIRECTORY_TRACK, 0);
+  const take = (track: number): number | undefined => {
+    for (let number = 0; number < sectorsOf(track); number += 1) {
+      const place = track * 4 + 1 + (number >> 3);
+      if ((bam[place]! & (1 << (number & 7))) === 0) continue;
+      bam[place]! &= ~(1 << (number & 7));
+      bam[track * 4]! -= 1;
+      return number;
+    }
+    return undefined;
+  };
+  let block: [number, number] = [1, 0];
+  let count = 0;
+  const seen = new Set<number>();
+  for (let number = 1; !seen.has(number);) {
+    seen.add(number);
+    const data = sectorAt(image, DIRECTORY_TRACK, number);
+    for (let slot = 0; slot < 8; slot += 1) {
+      if (data[slot * 32 + 2] !== 0) continue;
+      for (let track = 1; track <= D64_TRACKS; track += 1) {
+        const free = track === DIRECTORY_TRACK ? undefined : take(track);
+        if (free === undefined) continue;
+        block = [track, free];
+        break;
+      }
+      const content = sectorAt(image, ...block);
+      content.fill(0);
+      content.set([0, 2, 0x2a]);
+      const entry = Buffer.alloc(30);
+      entry[0] = 0x80 | TYPES.indexOf("SEQ");
+      entry.set(block, 1);
+      entry.fill(0xa0, 3, 19);
+      entry.write(`FILE ${String(count += 1).padStart(3, "0")}`, 3, "latin1");
+      entry[28] = 1;
+      data.set(entry, slot * 32 + 2);
+    }
+    const next = data[0] === 0 ? take(DIRECTORY_TRACK) : data[1]!;
+    if (next === undefined) return;
+    if (data[0] === 0) sectorAt(image, DIRECTORY_TRACK, next).fill(0).set([0, 0xff]);
+    data.set([DIRECTORY_TRACK, next]);
+    number = next;
+  }
+}

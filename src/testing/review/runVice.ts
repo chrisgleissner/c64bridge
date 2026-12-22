@@ -14,9 +14,9 @@ import { visiblePicture, type BorderFrame } from "../borderProfile.js";
 import type { CrashInput } from "../crashDiagnosis.js";
 import { prgEntry, ViceScenarioDriver, type ViceScenarioMonitor, type ViceScenarioOptions } from "../scenarioRunnerVice.js";
 import type { ScenarioPlan } from "../scenario.js";
-import { inSystem, Replay } from "./replay.js";
+import { inSystem, KEY_COUNT, Replay } from "./replay.js";
 import type { Pilot, PilotTurn } from "./pilot.js";
-import type { Input, ScriptPlayer } from "./script.js";
+import type { DiskAction, Input, ScriptPlayer } from "./script.js";
 import { BATCH_TIMEOUT_MS, type RunAheadMonitor } from "../viceRunAhead.js";
 
 /** The Binary Monitor commands of a checked run; ViceClient has them, tests pass a fake. */
@@ -43,6 +43,7 @@ export interface RunOptions {
   readonly segments?: CrashInput["segments"];
   readonly signal?: AbortSignal;
   readonly onProgress?: (frame: number) => void;
+  readonly changeDisk?: (action: DiskAction) => Promise<void>;
   /** The run ends after this time, with what it has checked by then. */
   readonly mostMs?: number;
 }
@@ -82,18 +83,19 @@ const FILTER = "VICIIFilter";
 
 /** The buffer of the KERNAL for keys, and its length. */
 const KEY_BUFFER = 0x0277;
-const KEY_COUNT = 0x00c6;
 export const KEYS_AT_ONCE = 10;
 
 /**
  * Puts keys where the KERNAL keeps them until the program asks. VICE does the same, but only from the clock of a complete
  * boot on, so it is asked only for what does not fit.
  */
-async function typeInto(client: ReviewMonitor, text: string): Promise<void> {
+export async function typeInto(client: ReviewMonitor, text: string, replay?: Replay): Promise<void> {
   const waiting = (await client.memGet(KEY_COUNT, KEY_COUNT))[0]!;
   if (waiting + text.length > KEYS_AT_ONCE) return await client.keyboardFeed(text);
-  await client.memSet(KEY_BUFFER + waiting, Buffer.from(text, "ascii"));
-  await client.memSet(KEY_COUNT, Buffer.of(waiting + text.length));
+  for (const [address, bytes] of [[KEY_BUFFER + waiting, Buffer.from(text, "latin1")], [KEY_COUNT, Buffer.of(waiting + text.length)]] as const) {
+    await client.memSet(address, bytes);
+    replay?.poke(address, [...bytes]);
+  }
 }
 
 /** The last `count` entries of a history answer, as an answer of their own. */
@@ -164,7 +166,7 @@ class Runner {
     const { player } = options;
     this.replay = await this.startReplay();
     const { replay } = this;
-    const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]! };
+    const view = { text: () => replay.screenText(), byte: (address: number) => address >= 0xd000 && address < 0xe000 ? replay.io[address - 0xd000]! : replay.ram[address]!, asksForKey: () => replay.asksForKey, lowerCase: () => (replay.io[0x18]! & 2) !== 0 };
     replay.onFrame = (frame) => { player.frame(frame, view); options.onFrame?.(frame, view.byte); };
     player.frame(0, view);
     this.wanted.push({ frame: Math.min(50, options.frames - 1, player.next === undefined || player.next < 4 ? 50 : player.next - 3), label: "start" });
@@ -178,7 +180,7 @@ class Runner {
       if (Date.now() > last) { late = true; break; }
       if (player.inputs.length > 0) {
         // The picture of the moment before, when the last one is still to come.
-        if (this.wanted.length > 0) await this.takePicture();
+        if (this.wanted.length > 0 && !player.inputs[0]!.quiet) await this.takePicture();
         for (const input of player.inputs.splice(0)) await this.apply(input);
         // What the input leads to is watched for a second at least.
         end = Math.max(end, replay.completed + 60);
@@ -266,13 +268,13 @@ class Runner {
 
   /** What the rules want while the machine stands still. */
   private async obey({ joy, keys, shots, stores, end }: PilotTurn, frame: number): Promise<void> {
-    const { client, driver, replay } = this;
+    const { client, replay } = this;
     for (const { port, mask } of joy) await client.joyportSet(port, mask);
     for (const { address, bytes } of stores) {
       await client.memSet(address, Buffer.from(bytes));
       replay.poke(address, bytes);
     }
-    for (const key of keys) await driver.typeKeys(key);
+    for (const key of keys) await typeInto(client, key, replay);
     for (const label of shots) if (this.shots < MOST_SHOTS) { this.shots += 1; this.wanted.unshift({ frame, label }); }
     if (!end) return;
     this.ended = true;
@@ -378,9 +380,11 @@ class Runner {
       if (mask !== 0xff) this.releases.push({ frame: frame + input.hold, port });
     }
     this.releases.sort((left, right) => left.frame - right.frame);
-    if (input.key !== undefined) await driver.typeKeys(input.key);
+    if (input.key !== undefined) await typeInto(this.client, input.key, replay);
+    if (input.disk !== undefined) await this.options.changeDisk!(input.disk);
+    if (input.quiet) return;
     this.inputs.push({ frame, label: input.label });
-    if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: frame + input.hold + SETTLE, label: input.label });
+    if (this.pictures.length + this.wanted.length < MOST_PICTURES - 1) this.wanted.push({ frame: input.shot === undefined ? frame + input.hold + SETTLE : frame, label: input.shot ?? input.label });
   }
 
   /** Runs to the lines between two pictures, where VICE has drawn the whole last one, and reads it. */

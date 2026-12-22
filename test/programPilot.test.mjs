@@ -153,7 +153,7 @@ test("the script plays first, then the pilot; keys go into the buffer of the KER
   assert.match(joystick[0], /^joy2 ef at 1[0-2]$/);
   assert.match(joystick[1], /^joy2 ff at 1[5-8]$/);
   assert.match(joystick[2], /^joy2 fe at 1[5-9]$/);
-  assert.ok(monitor.log.includes("write 277 61") && monitor.log.includes("write c6 01"), monitor.log.join("\n"));
+  assert.ok(monitor.log.includes("write 277 41") && monitor.log.includes("write c6 01"), monitor.log.join("\n"));
   assert.deepEqual(result.inputs.map(({ label }) => label), ["fire"]);
 });
 

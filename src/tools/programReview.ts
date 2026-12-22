@@ -14,7 +14,11 @@ import { reportRun, reportText, type RunReport } from "../testing/review/report.
 import { KEYS_AT_ONCE, runForReview, type ReviewRun } from "../testing/review/runVice.js";
 import { parseExpression } from "../testing/review/expression.js";
 import { parsePilot, Pilot, Watch, type PilotRule } from "../testing/review/pilot.js";
-import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/script.js";
+import { bootWithDisk, CaseDisk, type DriveControl } from "../testing/review/caseDisk.js";
+import { runCases, type CasePlan } from "../testing/review/cases.js";
+import { formatWord, nearestSymbol } from "../testing/crashDiagnosis.js";
+import { parseScript, ScriptPlayer, type DiskAction } from "../testing/review/script.js";
+import { casesReport, planCases, readDisk, readSteps, type CaseSpec, type DiskSpec, type StepSpec } from "./programCases.js";
 import { different, enlarge, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./programRunners.js";
@@ -29,7 +33,9 @@ export interface CheckArgs {
   readonly path?: string;
   readonly symbolsFile?: string;
   readonly frames?: number;
-  readonly script?: readonly ScriptStep[];
+  readonly script?: readonly StepSpec[];
+  readonly disk?: DiskSpec;
+  readonly cases?: readonly CaseSpec[];
   readonly pilot?: readonly PilotRule[];
   readonly watch?: readonly string[];
   readonly bothStandards?: boolean;
@@ -43,6 +49,10 @@ export const MOST_CHECK_FRAMES = 20_000;
 const MOST_MS = 300_000;
 /** Frames that a waitFor may take. */
 const PATIENCE = 500;
+/** In a case, where a disk may have to be read first: about half a minute on the screen. */
+const CASE_PATIENCE = 1500;
+/** Pictures of all cases together. */
+const MOST_SHOTS = 12;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MOST_PRG_BYTES = 0x10002;
 
@@ -156,12 +166,16 @@ const STANDARD = "MachineVideoStandard";
 /** With fewer processors two emulators at once take longer than one after the other. */
 const CORES_FOR_TWO = 4;
 
-interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch }
+interface Checked { readonly result: ReviewRun; readonly report: RunReport; readonly pilot?: Pilot; readonly watch?: Watch; readonly changes?: string }
 
 export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   const built = await buildForCheck(args, ctx.signal);
   const names = new Map([...built.symbols].map(([name, address]) => [address, name]));
-  const steps = parseScript(args.script ?? [], built.symbols);
+  if (args.cases) return await checkCases(args, args.cases, built, names, ctx);
+  const steps = parseScript(await readSteps(args.script ?? [], "$.script"), built.symbols);
+  const withDisk = args.disk !== undefined || steps.some(({ disk }) => disk !== undefined);
+  const drive = await readDisk(args.disk, "$.disk");
+  if (drive.from !== undefined) throw new ToolValidationError("from names a case: use it in cases", { path: "$.disk.from" });
   const rules = parsePilot(args.pilot ?? [], built.symbols);
   const watched = (args.watch ?? []).map((source, index) => parseExpression(source, built.symbols, `$.watch[${index}]`));
   const frames = args.frames ?? CHECK_FRAMES;
@@ -171,28 +185,41 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   // After a short boot VICE does not type yet, and the keys must fit into the buffer of the KERNAL.
   const shortBoot = [...args.script ?? [], ...args.pilot ?? []].every(({ key = "" }) => key.length <= KEYS_AT_ONCE);
   const run = async (client: ViceClient, tools: ExclusiveMonitorTools, { index = 0, reuse = true } = {}): Promise<Checked> => {
-    const bootToBasic = () => tools.bootToBasic({ shortBoot, reuse });
+    if (withDisk) return await onDisk(client, tools, async (disk) => {
+      await disk.start(drive.disk, drive.state);
+      // The drive is another one now.
+      return await play(client, tools, { index, reuse: false, changeDisk: (action) => disk.change(action) });
+    });
+    return await play(client, tools, { index, reuse });
+  };
+  const play = async (client: ViceClient, tools: ExclusiveMonitorTools, { index, reuse, changeDisk }: { readonly index: number; readonly reuse: boolean; readonly changeDisk?: (action: DiskAction) => Promise<void> }): Promise<Checked> => {
+    const boot = () => tools.bootToBasic({ shortBoot, reuse });
+    const bootToBasic = withDisk ? bootWithDisk(boot, client) : boot;
     const player = new ScriptPlayer(steps, PATIENCE);
     const pilot = rules.length > 0 ? new Pilot(rules) : undefined;
     const watch = watched.length > 0 ? new Watch(watched) : undefined;
     const result = await runForReview(client, {
       prg: built.prg, frames, mostMs: MOST_MS, player, bootToBasic, symbols: names, segments: built.segments, ...(ctx.signal ? { signal: ctx.signal } : {}), ...(here ? { snapshot: () => snapshotOf(client) } : {}),
-      ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
+      ...(changeDisk ? { changeDisk } : {}), ...(pilot ? { pilot } : {}), ...(watch ? { onFrame: (frame: number, byte: (address: number) => number) => watch.frame({ frame, byte }) } : {}),
       onProgress: (frame) => { progress[index] = Math.min(frame, frames); ctx.reportProgress?.(progress[0]! + progress[1]!, runs * frames, `frame ${frame}`); },
     });
     progress[index] = frames;
     return { result, report: judge(result, player, names, built.lines, frames), ...(pilot ? { pilot } : {}), ...(watch ? { watch } : {}) };
   };
   const parallel = here && availableParallelism() >= CORES_FOR_TWO;
-  const { first, second, missing } = await ctx.client.viceExclusiveMonitor(async (client, tools): Promise<{ first: Checked; second: (Checked & { name: string }) | undefined; missing?: string }> => {
-    setViceSymbols(built.symbols.entries());
-    setProgramSegments(built.segments);
+  // The disk of the caller's own machine stays where it is.
+  const open = <T>(fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>) => withDisk ? ctx.client.viceSecondEmulator({ changesDisks: true }, fn) : ctx.client.viceExclusiveMonitor(fn);
+  const { first, second, missing } = await open(async (client, tools): Promise<{ first: Checked; second: (Checked & { name: string }) | undefined; missing?: string }> => {
+    if (!withDisk) {
+      setViceSymbols(built.symbols.entries());
+      setProgramSegments(built.segments);
+    }
     if (!args.bothStandards) return { first: await run(client, tools), second: undefined };
     const standard = Number((await client.resourceGet(STANDARD)).value);
     const other = standard === 2 ? 1 : 2;
     const name = other === 2 ? "NTSC" : "PAL";
     if (parallel) {
-      const beside = ctx.client.viceSecondEmulator({ args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
+      const beside = ctx.client.viceSecondEmulator({ ...(withDisk ? { changesDisks: true } : {}), args: [other === 2 ? "-ntsc" : "-pal"] }, (copy, its) => run(copy, its, { index: 1 }));
       const [first, second] = await Promise.allSettled([run(client, tools), beside]);
       if (first.status === "rejected") throw first.reason;
       ctx.signal?.throwIfAborted();
@@ -209,11 +236,12 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     }
     return { first: await run(client, tools, { reuse: false }), second };
   });
-  setProgramImage(first.result.image);
+  if (!withDisk) setProgramImage(first.result.image);
   const pictures = different(first.result.pictures);
   const extra = [
     ...(first.pilot ? [first.pilot.summary()] : []),
     ...(first.watch ? [`Watched: ${first.watch.summary()}.`] : []),
+    ...(first.changes === undefined ? [] : [`Disk: ${first.changes}.`]),
     ...(missing === undefined ? [] : [missing]),
     ...(second ? [...otherStandard(first.report, second.report, second.name), ...otherPlay(first, second, second.name)] : []),
     ...(pictures.length > 0 ? [await savePictures(pictures)] : []),
@@ -222,6 +250,48 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
   const result = textResult(text);
   if (pictures.length === 0) return result;
   return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
+}
+
+/** Runs `fn` with a drive of its own and reads afterwards what the program has written. */
+async function onDisk(client: ViceClient, tools: ExclusiveMonitorTools, fn: (disk: CaseDisk) => Promise<Checked>): Promise<Checked> {
+  const directory = await mkdtemp(path.join(tmpdir(), "c64bridge-disk-"));
+  const drive: DriveControl = { resourceGet: (name) => client.resourceGet(name), resourceSet: (name, value) => client.resourceSet(name, value), attachDisk: tools.attachDisk! };
+  const disk = new CaseDisk(drive, directory);
+  try {
+    let checked: Checked;
+    try { checked = await fn(disk); } finally { await disk.finish(); }
+    const changes = disk.changes();
+    return { ...checked, ...(changes === undefined ? {} : { changes }) };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** More emulators at once do not make a call faster on a busy computer. */
+const MOST_EMULATORS = 8;
+
+async function checkCases(args: CheckArgs, cases: readonly CaseSpec[], built: Built, names: ReadonlyMap<number, string>, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  for (const name of ["script", "pilot", "watch", "frames"] as const) {
+    if (args[name] !== undefined) throw new ToolValidationError(`${name} belongs into a call without cases${name === "script" ? ", or into each case" : ""}`, { path: `$.${name}` });
+  }
+  const plans: CasePlan[] = await planCases(cases, { disk: args.disk, symbols: built.symbols, standards: args.bothStandards ? [1, 2] : [1] });
+  const emulators = Math.min(plans.length, availableParallelism(), MOST_EMULATORS);
+  const began = Date.now();
+  const place = (address: number) => {
+    const name = nearestSymbol(address, names);
+    const line = built.lines.get(address);
+    return [name, name === undefined ? formatWord(address) : `(${formatWord(address)}${line === undefined ? "" : `, line ${line}`})`].filter((part) => part !== undefined).join(" ");
+  };
+  const results = await runCases(plans, (fn) => ctx.client.viceSecondEmulator({ changesDisks: true }, (client, tools) => fn(client, {
+    ...(tools.attachDisk ? { attachDisk: tools.attachDisk } : {}), bootToBasic: () => tools.bootToBasic({ shortBoot: true }),
+  })), {
+    prg: built.prg, patience: CASE_PATIENCE, place, size: emulators, ...(ctx.signal ? { signal: ctx.signal } : {}),
+    onDone: (done) => ctx.reportProgress?.(done, plans.length, `${done} of ${plans.length} cases`),
+  });
+  const shots = results.flatMap((result) => result.shots).slice(0, MOST_SHOTS);
+  const text = [casesReport(results, { emulators, seconds: Math.round((Date.now() - began) / 1000) }), ...(shots.length > 0 ? [await savePictures(shots)] : [])].join("\n");
+  const result = textResult(text);
+  return shots.length === 0 ? result : { ...result, content: [...result.content, await image(shots.map(({ picture }) => args.zoom ? enlarge(picture, args.zoom) : picture))] };
 }
 
 /** The faults that earlier calls have explained, by the path of the program. */

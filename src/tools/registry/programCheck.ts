@@ -1,6 +1,7 @@
 import { ScenarioValidationError } from "../../testing/scenario.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { CHECK_FRAMES, checkProgram, MOST_CHECK_FRAMES, type CheckArgs } from "../programReview.js";
+import { DISK_STATES } from "../programCases.js";
 import { arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
 import { withStartLock } from "../startLock.js";
 import type { GroupedOperationConfig } from "./utils.js";
@@ -16,10 +17,27 @@ const joystick: Schema<string | readonly string[]> = {
   parse: (value, path = "$") => Array.isArray(value) ? arraySchema(stringSchema({ maxLength: 8 }), { maxItems: 5 }).parse(value, path) : stringSchema({ maxLength: 40 }).parse(value, path),
 };
 const text = stringSchema({ minLength: 1, maxLength: 200 });
+const long = stringSchema({ minLength: 1, maxLength: 2000 });
+const hostPath = stringSchema({ minLength: 1, maxLength: 4096 });
+const either = <T>(schema: Schema<T>): Schema<T | string> => ({ jsonSchema: {}, parse: (value, path = "$") => typeof value === "string" ? hostPath.parse(value, path) : schema.parse(value, path) });
+const file = either(objectSchema({
+  properties: {
+    path: optionalSchema(hostPath), name: optionalSchema(stringSchema({ minLength: 1, maxLength: 16 })), type: optionalSchema(stringSchema({ enum: ["prg", "seq", "usr"] })),
+    text: optionalSchema(stringSchema({ minLength: 1, maxLength: 200_000 })), hex: optionalSchema(stringSchema({ minLength: 2, maxLength: 200_000 })),
+  },
+  additionalProperties: false,
+}));
+const disk = either(objectSchema({
+  properties: {
+    image: optionalSchema(hostPath), files: optionalSchema(arraySchema(file, { maxItems: 144 })), from: optionalSchema(text),
+    state: optionalSchema(stringSchema({ enum: DISK_STATES })), free: optionalSchema(numberSchema({ integer: true, minimum: 0, maximum: 664 })),
+  },
+  additionalProperties: false,
+}));
 const step = objectSchema({
   properties: {
     at: optionalSchema(frame), after: optionalSchema(frame), waitFor: optionalSchema(text),
-    joy1: optionalSchema(joystick), joy2: optionalSchema(joystick), hold: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MOST_CHECK_FRAMES })), key: optionalSchema(text),
+    joy1: optionalSchema(joystick), joy2: optionalSchema(joystick), hold: optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: MOST_CHECK_FRAMES })), key: optionalSchema(text), type: optionalSchema(long), disk: optionalSchema(disk), within: optionalSchema(frame), shot: optionalSchema(stringSchema({ minLength: 1, maxLength: 40 })),
     expect: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })),
   },
   additionalProperties: false,
@@ -33,6 +51,14 @@ const rule = objectSchema({
   additionalProperties: false,
 });
 
+const oneCase = objectSchema({
+  properties: {
+    name: optionalSchema(stringSchema({ minLength: 1, maxLength: 60 })), script: optionalSchema(arraySchema(step, { maxItems: 100 })), disk: optionalSchema(disk),
+    files: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), standard: optionalSchema(stringSchema({ enum: ["pal", "ntsc"] })),
+  },
+  additionalProperties: false,
+});
+
 const schema = objectSchema({
   description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}) in warp and reports each fault with label and line, plus one image.`,
   properties: {
@@ -42,6 +68,8 @@ const schema = objectSchema({
     symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
     frames: listed(optionalSchema(numberSchema({ integer: true, minimum: 50, maximum: MOST_CHECK_FRAMES })), { type: "integer" }),
     script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }),
+    cases: listed(optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 })), { type: "array" }),
+    disk: listed(optionalSchema(disk), {}),
     pilot: listed(optionalSchema(arraySchema(rule, { maxItems: 60 })), { type: "array" }),
     watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }),
     zoom: listed(optionalSchema(arraySchema(numberSchema({ integer: true, minimum: 0, maximum: 1000 }), { minItems: 4, maxItems: 4 })), { type: "array" }),

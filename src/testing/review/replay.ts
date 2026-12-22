@@ -161,6 +161,8 @@ const LONGEST_WAIT = 24;
 const LONGEST_INSTRUCTION = 100;
 /** SCNKEY of the KERNAL. */
 const KEY_SCAN = 0xea87;
+/** The keys that wait in the buffer of the KERNAL. */
+export const KEY_COUNT = 0xc6;
 const MASK_COLOURS = 0x0f;
 
 /**
@@ -222,6 +224,7 @@ export class Replay {
   private readonly beam: number;
 
   private pending = false;
+  private asked = false;
   private pc = 0; private op = 0; private p1 = 0; private p2 = 0; private a = 0; private x = 0; private y = 0; private sp = 0; private flags = 0;
 
   /** Interrupts in progress: stack pointer that the handler sees, start cycle, the handler's record once it is known. */
@@ -281,9 +284,11 @@ export class Replay {
 
   get registers() { return { pc: this.pc, a: this.a, x: this.x, y: this.y, sp: this.sp, p: this.flags, port: this.ram[1]! }; }
 
+  /** The program has looked for a key since it took the last one, and there is none. */
+  get asksForKey(): boolean { return this.asked && this.ram[KEY_COUNT] === 0; }
+
   screenText(): string {
-    const layout = screenLayoutFromRegisters(this.io[0x18], this.io[0xd00]);
-    return screenCodesToAscii(this.ram.subarray(layout.baseAddress, Math.min(0x10000, layout.baseAddress + 1000)), { columns: 40, rows: 25, charset: layout.charset });
+    return screenTextOf(this.ram, this.io[0x18]!, this.io[0xd00]!);
   }
 
   /** Whether the answer to CPU History Get goes on where the replay is; if not, it has too few entries. */
@@ -293,7 +298,10 @@ export class Replay {
   }
 
   /** Memory that was changed from outside, while the machine stood still. */
-  poke(address: number, bytes: readonly number[]): void { this.ram.set(bytes, address); }
+  poke(address: number, bytes: readonly number[]): void {
+    this.ram.set(bytes, address);
+    if (address <= KEY_COUNT && address + bytes.length > KEY_COUNT) this.asked = false;
+  }
 
   /**
    * Replays the answer to CPU History Get. It may begin with instructions that are known already. Returns the number of new
@@ -379,6 +387,7 @@ export class Replay {
 
     if (pc === KEY_SCAN && system) this.scans |= (this.owner[0xf5] ? 1 : 0) | (this.owner[0xf6] ? 2 : 0);
     const kind = ACCESS[op]!;
+    if (this.p1 === KEY_COUNT && (MODE[op] === M_ZP || (MODE[op] === M_ABS && this.p2 === 0))) this.asked = kind < STORE;
     if (kind >= STORE) this.write(kind, nextFlags, nextCycle - (interrupted ? 8 : 1), system, port);
     if (!system) {
       const mode = MODE[op]!;
@@ -701,12 +710,18 @@ export class Replay {
   }
 }
 
+/** The 25 rows of the text screen that the VIC-II shows. */
+export function screenTextOf(ram: Uint8Array, d018: number, dd00: number): string {
+  const layout = screenLayoutFromRegisters(d018, dd00);
+  return screenCodesToAscii(ram.subarray(layout.baseAddress, Math.min(0x10000, layout.baseAddress + 1000)), { columns: 40, rows: 25, charset: layout.charset });
+}
+
 const cycleAt = (frame: Buffer, at: number) => frame.readUInt32LE(at) + frame.readUInt32LE(at + 4) * 0x1_0000_0000;
 
-interface ItemLayout { readonly pc: number; readonly a: number; readonly x: number; readonly y: number; readonly sp: number; readonly flags: number; readonly cycle: number }
+export interface ItemLayout { readonly pc: number; readonly a: number; readonly x: number; readonly y: number; readonly sp: number; readonly flags: number; readonly cycle: number }
 
 /** Where the fields of an item are, from the first one: length, count of registers, then size, id and value of each, the cycle, the bytes. */
-function itemLayout(frame: Buffer, item: number, metadata: readonly ViceRegisterMetadata[]): ItemLayout {
+export function itemLayout(frame: Buffer, item: number, metadata: readonly ViceRegisterMetadata[]): ItemLayout {
   const places = new Map<number, number>();
   let at = item + 3;
   for (let count = frame.readUInt16LE(item + 1); count > 0; count -= 1) {

@@ -2,6 +2,7 @@
  * A player that reacts: rules that are evaluated at the start of every frame. For each joystick port the first rule whose
  * condition holds decides; the other rules take pictures, write memory or end the run when their condition becomes true.
  */
+import { typedKeys } from "../../tools/keyText.js";
 import { ScenarioValidationError } from "../scenario.js";
 import { joinRanges, parseExpression, type Expression, type Machine, type Range } from "./expression.js";
 import { joystickMask } from "./script.js";
@@ -68,7 +69,7 @@ export function parsePilot(rules: readonly PilotRule[], symbols: ReadonlyMap<str
     if (idle && rule.if === undefined) fail(path, "needs `if` or something to do: joy1, joy2, key, shot, set or end.");
     return {
       idle, when: rule.if === undefined ? undefined : parseExpression(rule.if, symbols, `${path}.if`), joy, end: rule.end === true,
-      ...(rule.key === undefined ? {} : { key: rule.key }), ...(rule.shot === undefined ? {} : { shot: rule.shot }),
+      ...(rule.key === undefined ? {} : { key: typedKeys(rule.key, `${path}.key`).map(({ code }) => String.fromCharCode(code)).join("") }), ...(rule.shot === undefined ? {} : { shot: rule.shot }),
       ...(rule.set === undefined ? {} : { set: stores(rule.set, symbols, `${path}.set`) }),
     };
   });

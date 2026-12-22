@@ -113,6 +113,45 @@ test("a missed text and a wrong value are reported with what the machine shows",
   assert.match(report.faults.join("\n"), /\$0400 is \$20, expected < \$03/);
 });
 
+/** Takes a key, works for some frames, empties the buffer, as after a long command, and shows the key. */
+const SLOW_READER = `*=$c000
+  lda #0
+  sta $c6
+  lda #$17
+  sta $d018
+main:
+  lda $c6
+  beq main
+  lda $0277
+  ldy #0
+  sty $c6
+place: ldx #0
+  sta typed,x
+  inc place+1
+  ldx #60
+busy: dey
+  bne busy
+  dex
+  bne busy
+  stx $c6
+  jmp main
+typed: !fill 20, 0`;
+
+test("[A:TOOL-108] a text is typed key by key when the program asks, so none is lost while it works", async () => {
+  const { player, monitor, result } = await run(SLOW_READER, { frames: 20, script: [{ at: 5, type: "Bach{RETURN}17" }, { after: 6, expect: { typed: [0xc2, 0x41, 0x43, 0x48, 13, 0x31, 0x37, 0] } }] });
+  assert.deepEqual(player.failures, []);
+  assert.equal(player.remaining, 0);
+  assert.ok(result.replay.completed > 25, `${result.replay.completed} frames`);
+  // One key in the buffer at a time.
+  assert.ok(monitor.log.filter((line) => line.startsWith("write c6 ")).every((line) => line === "write c6 01"));
+});
+
+test("a program that takes no key from the buffer is named, and the script goes on", async () => {
+  const { player } = await run("*=$c000\nmain: lda $dc01\n jmp main", { frames: 20, patience: 10, script: [{ type: "ab" }, { after: 1 }] });
+  assert.match(player.failures.join("\n"), /did not take key 1 of 2 \(a\) from the KERNAL's buffer within 1\d frames; keys cannot reach a program that reads \$DC01/);
+  assert.equal(player.remaining, 0);
+});
+
 test("a crash and a halted CPU end the run at once", async () => {
   const crashed = await run(CHECKED.crash.bad, { frames: 5000, script: [{ at: 300, joy2: "fire" }] });
   assert.equal(crashed.result.replay.end.kind, "brk");
@@ -141,12 +180,14 @@ test("a cancelled run stops and puts the machine back", async () => {
 test("a script names its mistakes with their place", () => {
   const symbols = new Map([["lives", 0xc010]]);
   const refused = (step, message) => assert.throws(() => parseScript([step], symbols), message);
-  refused({ at: 5, after: 3 }, /script\[0\]: use one of at, after and waitFor/);
+  refused({ at: 5, after: 3 }, /script\[0\]: use at alone, or after, waitFor or both/);
   refused({ joy2: "jump" }, /script\[0\]\.joy2: "jump" is not up, down, left, right or fire/);
   refused({ expect: { nolabel: 1 } }, /nolabel/);
   refused({ expect: { lives: "many" } }, /"many" is not a number/);
   refused({ expect: { lives: [300] } }, /each byte must be at most 255/);
   refused({ expect: { text: 5 } }, /expect\.text: must be a string/);
+  refused({ key: "a", type: "b" }, /script\[0\]: use one of key and type/);
+  refused({ type: "{NOKEY}" }, /Unknown token \{NOKEY\}/);
   assert.throws(() => parseScript([{ at: 50 }, { at: 20 }], symbols), /frame 20 comes before frame 50/);
   assert.equal(parseScript([{ joy1: ["up", "fire"], joy2: "left, fire" }], symbols)[0].label, "up+fire, left, fire");
 });
