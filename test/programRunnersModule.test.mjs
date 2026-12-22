@@ -775,7 +775,9 @@ test("upload_run_asm verify true annotates metadata", async () => {
   const originalMax = process.env.C64BRIDGE_POLL_MAX_MS;
   const originalInterval = process.env.C64BRIDGE_POLL_INTERVAL_MS;
   const originalStabilize = process.env.C64BRIDGE_POLL_STABILIZE_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "120";
+  // The screen changes at the second read and the poll loop stops there. A wide window keeps the result
+  // independent of scheduling: with 120 ms, one stall of the computer made this test fail.
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   process.env.C64BRIDGE_POLL_INTERVAL_MS = "1";
   process.env.C64BRIDGE_POLL_STABILIZE_MS = "0";
 
