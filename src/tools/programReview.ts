@@ -16,7 +16,7 @@ import { parseScript, ScriptPlayer, type ScriptStep } from "../testing/review/sc
 import { different, sheet } from "../testing/review/sheet.js";
 import { ToolExecutionError, ToolValidationError } from "./errors.js";
 import { assembleWithTass } from "../testing/lint/tass.js";
-import { assembleSource } from "./sourceAssembly.js";
+import { assembleSource, doubts } from "./sourceAssembly.js";
 import { assemblerHostResolvers, assemblyFailure, readProgramSource } from "./programRunners.js";
 import { textResult } from "./responses.js";
 import { assembleWithDiagnostics, type ListingEntry } from "./translation/assembler.js";
@@ -62,12 +62,20 @@ export function sourceLines(listing: readonly ListingEntry[], root?: string): Ma
   return lines;
 }
 
+/** Warnings of the assembler in the report; lint has all of them. */
+const MOST_WARNINGS = 3;
+
 async function assemble(text: string, fileName: string | undefined, signal: AbortSignal | undefined): Promise<Built> {
   const result = await assembleSource(text, { ...(fileName ? { fileName } : {}), ...(signal ? { signal } : {}) });
   if (!result.ok || !result.prg) throw assemblyFailure(result);
+  const warnings = doubts(result);
+  const notes = [
+    ...(result.note ? [result.note] : []), ...warnings.slice(0, MOST_WARNINGS).map(({ line, message }) => `Line ${line}: ${message}.`),
+    ...(warnings.length > MOST_WARNINGS ? [`${warnings.length - MOST_WARNINGS} more warnings: see lint.`] : []),
+  ];
   return {
     prg: result.prg, symbols: result.symbols ?? new Map(), segments: [], lines: sourceLines(result.listing, fileName && path.dirname(fileName)),
-    ...(result.note ? { note: result.note } : {}),
+    ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
   };
 }
 
@@ -94,19 +102,19 @@ async function buildFromProject(directory: string, signal: AbortSignal | undefin
 /** The built-in assembler and 64tass give the address of each source line; without it the report has labels. */
 async function projectLines(root: string, manifest: Awaited<ReturnType<typeof loadManifest>>, signal: AbortSignal | undefined): Promise<Map<number, string>> {
   const file = path.join(root, manifest.entry);
-  const withTass = async () => {
-    const result = await assembleWithTass({ file, project: { dir: root, manifest: manifest.toolchain.kind === "64tass" ? manifest : { ...manifest, toolchain: { kind: "64tass" } } } }, tmpdir(), signal);
-    return result?.ok ? sourceLines(result.listing, root) : new Map<number, string>();
-  };
-  if (manifest.toolchain.kind === "64tass") return await withTass();
+  if (manifest.toolchain.kind === "64tass") {
+    const result = await assembleWithTass({ file, project: { dir: root, manifest } }, tmpdir(), signal);
+    return result?.ok ? sourceLines(result.listing, root) : new Map();
+  }
   if (manifest.toolchain.kind !== "builtin") return new Map();
   const loadAddress = manifest.toolchain.options?.loadAddress;
-  const result = assembleWithDiagnostics(await readFile(file, "utf8"), {
+  const text = await readFile(file, "utf8");
+  const result = assembleWithDiagnostics(text, {
     ...assemblerHostResolvers, fileName: file, ...(typeof loadAddress === "number" ? { loadAddress } : {}),
     ...(manifest.segments.length > 0 ? { segments: Object.fromEntries(manifest.segments.map(({ name, start, end }) => [name, { start, end }])) } : {}),
   });
   // The project was built, so another assembler took over a source that the built-in one rejects.
-  return result.ok ? sourceLines(result.listing, root) : await withTass();
+  return sourceLines((result.ok ? result : await assembleSource(text, { fileName: file, ...(signal ? { signal } : {}) })).listing, root);
 }
 
 /** Builds what `program` or `path` holds: a project directory, a PRG, a BASIC listing or assembly source. */

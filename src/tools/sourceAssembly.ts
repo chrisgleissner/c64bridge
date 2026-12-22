@@ -1,38 +1,21 @@
 /**
  * From a source to a program, for every operation that takes assembly source. The built-in assembler needs no installation and
- * comes first. 64tass, where it is installed, takes over a source that names it in a comment or that the built-in assembler
- * rejects. The outcome decides, not a guess about the syntax: a source is assembled by the first assembler that accepts it.
+ * comes first. 64tass, where it is installed, takes over what the built-in one lacks, and a source that names it in a comment.
+ * A program that comes back as "ok" is the one that the author wrote: a mistake that 64tass accepts stays an error, or becomes a
+ * warning where the source needs 64tass.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { namedTassOptions, tassFlags, type TassOptions } from "../project/adapters/tassOptions.js";
-import { tass64Adapter } from "../project/adapters/tass64.js";
-import { resolveLauncher } from "../project/toolchain.js";
+import { chooseOptions, missingStart, NO_BYTES, TOO_FAR } from "../project/adapters/tassAttempts.js";
+import { lineReader } from "../project/adapters/tass64.js";
+import { namedTassOptions, notUsed, tassFlags, type NamedTassOptions, type TassOptions } from "../project/adapters/tassOptions.js";
 import { assembleWithTass, projectAbove, type TassResult, type TassSource } from "../testing/lint/tass.js";
-import { ToolError } from "./errors.js";
+import { ToolError, ToolExecutionError } from "./errors.js";
 import { assemblerHostResolvers } from "./programRunners.js";
 import { assembleWithDiagnostics, lacksFeature, prgEntryAddress, type AssembledSource, type AssemblyDiagnostic } from "./translation/assembler.js";
 
 type TassSuccess = Extract<TassResult, { ok: true }>;
-
-const TOO_FAR = /^branch too far by /;
-const SETS_ADDRESS = /^[^;"']*\*\s*=|\.org\b/m;
-const SYSTEM_AREA_END = 0x0200;
-const MUCH_FEWER = 3;
-
-/** The lines of a file for messages. The main source is known already. */
-function lineReader(fileName: string, text: string): (file: string, line: number) => string {
-  const files = new Map([[fileName, text.split(/\r?\n/)]]);
-  return (file, line) => {
-    if (!files.has(file)) {
-      let lines: string[] = [];
-      try { lines = fs.readFileSync(file, "utf8").split(/\r?\n/); } catch { /* the message stands without the line */ }
-      files.set(file, lines);
-    }
-    return files.get(file)![line - 1] ?? "";
-  };
-}
 
 /** One entry for a mistake that several lines share; numbers in a message (the distance of a branch) make no difference. */
 function mergeAlike(diagnostics: readonly AssemblyDiagnostic[]): AssemblyDiagnostic[] {
@@ -48,61 +31,32 @@ function mergeAlike(diagnostics: readonly AssemblyDiagnostic[]): AssemblyDiagnos
   });
 }
 
-/** Whether `-a` is right for a source that does not say so, from what it changes in the program. */
-export function needsAscii(plain: Uint8Array, ascii: Uint8Array): boolean {
-  if (plain.length !== ascii.length) return true;
-  // The bytes of lower-case letters are graphics characters in PETSCII and in screen codes. Capitals as they are written are letters there.
-  return plain.some((byte, index) => byte !== ascii[index] && ((byte >= 0x61 && byte <= 0x7a) || (byte >= 0x41 && byte <= 0x5a && ascii[index] === byte - 0x40)));
-}
-
 /** The program that the user built from this source, beside it. */
 function builtBefore(fileName: string | undefined): Buffer | undefined {
   if (fileName === undefined) return undefined;
   try { return fs.readFileSync(`${fileName.slice(0, -path.extname(fileName).length || undefined)}.prg`); } catch { return undefined; }
 }
 
-/** Runs 64tass until it accepts the source: names without regard to case and then with it, and far branches as jumps when nothing else is wrong. */
-async function attempt(source: TassSource, options: TassOptions, signal: AbortSignal | undefined): Promise<{ result: TassResult; options: TassOptions } | undefined> {
-  const run = async (tried: TassOptions) => {
-    const result = await assembleWithTass({ ...source, options: tried }, os.tmpdir(), signal);
-    return result && { result, options: tried };
-  };
-  let last = await run(options);
-  if (!last || last.result.ok || source.project) return last;
-  if (options.caseSensitive === undefined) {
-    const other = await run({ ...options, caseSensitive: true });
-    if (other && (other.result.ok || other.result.errors.length < last.result.errors.length)) last = other;
-  }
-  if (!last.result.ok && last.result.errors.every(({ message }) => TOO_FAR.test(message))) {
-    const long = await run({ ...last.options, longBranch: true });
-    if (long?.result.ok) last = long;
-  }
-  return last;
-}
-
 interface TassOutcome { readonly result: TassResult; readonly note: string }
 
-async function withTass(source: TassSource, text: string, named: TassOptions | undefined, signal: AbortSignal | undefined): Promise<TassOutcome | undefined> {
-  const first = await attempt(source, named ?? {}, signal);
-  if (!first) return undefined;
-  if (!first.result.ok) return { result: first.result, note: "The errors are those of 64tass." };
-  if (source.project) return { result: first.result, note: "Assembled with 64tass." };
-  const load = first.result.prg[0]! | (first.result.prg[1]! << 8);
-  if (first.result.prg.length < 3 || (load < SYSTEM_AREA_END && !SETS_ADDRESS.test(text))) {
-    const message = "the source sets no start address; begin with * = $0801 and a BASIC line, or with * = $c000";
-    return { result: { ok: false, errors: [{ file: source.file, line: 0, message }] }, note: "" };
-  }
-  let chosen = { result: first.result, options: first.options, why: "" };
-  if (named === undefined) {
-    const second = await attempt(source, { ...first.options, ascii: true }, signal);
-    if (second?.result.ok && !Buffer.from(second.result.prg).equals(first.result.prg)) {
-      const before = builtBefore(source.text === undefined ? source.file : undefined);
-      const isAscii = before?.equals(first.result.prg) ? false : before?.equals(second.result.prg) || needsAscii(first.result.prg, second.result.prg);
-      chosen = isAscii ? { result: second.result, options: second.options, why: " (-a: text as PETSCII)" } : { ...chosen, why: " (without -a: text as it is written)" };
-    }
-  }
-  const far = chosen.options.longBranch && !named?.longBranch ? "; -B turns the branches that are too far into jumps, and 64tass needs it for this source" : "";
-  return { result: chosen.result, note: `Assembled with 64tass${tassFlags(chosen.options)}${chosen.why}${far}.` };
+/** Options of the command in the comment that were not taken over, for the end of a note. */
+const leftOut = (named: NamedTassOptions | undefined): string => (named?.unused ? ` ${notUsed(named.unused)}` : "");
+
+async function withTass(source: TassSource, text: string, named: NamedTassOptions | undefined, signal: AbortSignal | undefined): Promise<TassOutcome | undefined> {
+  const { search, unused: _, ...own } = named ?? {};
+  const run = async (options: TassOptions = {}) => {
+    const result = await assembleWithTass({ ...source, options, ...(search ? { search } : {}) }, os.tmpdir(), signal);
+    return result ?? { ok: false as const, errors: [], final: true, isMissing: true };
+  };
+  // The call of the author has its options, and a project has those of its manifest.
+  const { result, options, why } = source.project || named
+    ? { result: await run(named && { ...own, caseSensitive: own.caseSensitive === true }), options: named ?? {}, why: "" }
+    : await chooseOptions(run, builtBefore(source.text === undefined ? source.file : undefined));
+  if ("isMissing" in result) return undefined;
+  if (!result.ok) return { result, note: result.unusable === undefined ? `The errors are those of 64tass.${leftOut(named)}` : "" };
+  const noStart = source.project ? undefined : missingStart(text, result.prg);
+  if (noStart) return { result: { ok: false, errors: [{ file: source.file, line: 0, message: noStart }] }, note: "" };
+  return { result, note: `Assembled with 64tass${source.project ? "" : tassFlags(options)}${why}.${leftOut(named)}` };
 }
 
 /** The address for SYS: the target of a BASIC line at $0801, else the first instruction, else the load address. */
@@ -124,6 +78,20 @@ function asSource({ result, note }: TassOutcome, lineOf: (file: string, line: nu
   };
 }
 
+/**
+ * Whether the errors of the built-in assembler contain one about the source itself that 64tass accepts in silence: output over other
+ * output or beyond the memory, and an unknown instruction for which 64tass wrote nothing, because it takes the word for a label.
+ */
+function isMistaken({ diagnostics }: AssembledSource, { listing }: TassSuccess): boolean {
+  const writes = new Set(listing.filter(({ byteCount }) => byteCount > 0).map(({ file, line }) => `${path.resolve(file)}:${line}`));
+  return diagnostics.some(({ severity, message, file, line }) => severity === "error"
+    && (/^Overlapping output|^Output passes \$FFFF/.test(message) || (/^Unknown instruction|alone in column 0/.test(message) && !writes.has(`${path.resolve(file)}:${line}`))));
+}
+
+/** Warnings about the program itself: all of 64tass, and of the built-in assembler those that can mean another program than the author wants. */
+export const doubts = ({ assembler, diagnostics }: Pick<AssembledSource, "assembler" | "diagnostics">): AssemblyDiagnostic[] => diagnostics
+  .filter(({ severity, message }) => severity === "warning" && (assembler === "64tass" || /misspelt instruction|^assemblers read /.test(message)));
+
 export interface SourceOptions {
   /** Real path of the source file; without it the source is a text. */
   readonly fileName?: string;
@@ -131,36 +99,49 @@ export interface SourceOptions {
 }
 
 const NO_TASS = "The source is written for 64tass, which was not found. Install it, or set C64BRIDGE_TOOL_64TASS to its absolute path: the same call then assembles this source.";
+const instead = (reason: string) => `The source names 64tass, which ${reason}: assembled with the built-in assembler, whose bytes can differ.`;
 
-/** Assembles a source with the assembler that accepts it. */
-export async function assembleSource(text: string, { fileName, signal }: SourceOptions = {}): Promise<AssembledSource> {
+/** Assembles a source with the assembler that it needs. */
+export async function assembleSource(text: string, options: SourceOptions = {}): Promise<AssembledSource> {
+  const result = await assembled(text, options);
+  if (!result.ok || !result.prg || result.prg.length > 2) return result;
+  const empty: AssemblyDiagnostic = { severity: "error", file: options.fileName ?? "(input)", line: 0, message: NO_BYTES, text: "" };
+  return { ...result, ok: false, prg: undefined, listing: [], diagnostics: [empty, ...result.diagnostics] };
+}
+
+async function assembled(text: string, { fileName, signal }: SourceOptions): Promise<AssembledSource> {
   const file = fileName ?? "(input)";
   const lineOf = lineReader(file, text);
   const project = fileName ? projectAbove(fileName) : undefined;
   const kind = project?.manifest.toolchain.kind;
-  const tass = async (named: TassOptions | undefined): Promise<TassOutcome | undefined> => {
+  const tass = async (named: NamedTassOptions | undefined): Promise<TassOutcome | undefined> => {
     const source: TassSource = { file, ...(fileName ? {} : { text }), ...(kind === "64tass" ? { project: project! } : {}) };
     try { return await withTass(source, text, named, signal); }
     catch (error) {
       if (signal?.aborted || !(error instanceof ToolError)) throw error;
-      return { result: { ok: false, errors: [{ file, line: 0, message: error.message }] }, note: "" };
+      const result = error instanceof ToolExecutionError ? { ok: false as const, errors: [], unusable: error.message } : { ok: false as const, errors: [{ file, line: 0, message: error.message }] };
+      return { result, note: "" };
     }
   };
   if (kind === "64tass") {
     const byProject = await tass(undefined);
+    const reason = byProject && !byProject.result.ok ? byProject.result.unusable : undefined;
+    if (reason !== undefined) return asSource({ result: { ok: false, errors: [{ file, line: 0, message: `64tass could not run (${reason})` }] }, note: "" }, lineOf);
     if (byProject) return asSource(byProject, lineOf);
   }
   const builtin: AssembledSource = { ...assembleWithDiagnostics(text, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) }), assembler: "builtin" };
   const named = namedTassOptions(text);
-  if (builtin.ok && !named) return builtin;
   // A project of another toolchain is written for that one.
-  const other = kind === undefined || kind === "builtin" || kind === "64tass" ? await tass(named) : undefined;
-  if (builtin.ok) return other?.result.ok && !Buffer.from(other.result.prg).equals(builtin.prg!) ? asSource(other, lineOf) : builtin;
-  const isForeign = named !== undefined || lacksFeature(builtin.diagnostics);
-  if (!other) return isForeign && !resolveLauncher(tass64Adapter.tools[0]!) ? { ...builtin, note: NO_TASS } : builtin;
-  const result = asSource(other, lineOf);
-  if (result.ok || isForeign) return result;
-  const errors = ({ diagnostics }: AssembledSource) => diagnostics.filter(({ severity }) => severity === "error").length;
-  // 64tass takes a misspelt instruction for a label, so a few errors less do not show that the source is written for it.
-  return errors(result) * MUCH_FEWER <= errors(builtin) ? result : builtin;
+  if ((builtin.ok && !named) || (kind !== undefined && kind !== "builtin" && kind !== "64tass")) return builtin;
+  const isForeign = lacksFeature(builtin.diagnostics);
+  const other = await tass(named);
+  const unusable = other && !other.result.ok ? other.result.unusable : undefined;
+  if (!other || unusable !== undefined) {
+    if (builtin.ok) return { ...builtin, note: instead(unusable === undefined ? "was not found" : `could not run (${unusable})`) };
+    if (!named && !isForeign) return builtin;
+    return { ...builtin, note: unusable === undefined ? NO_TASS : `64tass could not run (${unusable}); the errors are those of the built-in assembler.` };
+  }
+  if (!other.result.ok) return named || isForeign ? asSource(other, lineOf) : builtin;
+  if (builtin.ok && Buffer.from(other.result.prg).equals(builtin.prg!)) return named?.unused ? { ...builtin, note: notUsed(named.unused) } : builtin;
+  return !builtin.ok && !isForeign && isMistaken(builtin, other.result) ? builtin : asSource(other, lineOf);
 }

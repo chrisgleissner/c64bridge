@@ -225,7 +225,7 @@ test("T6: external program arguments come from a fixed table and manifest values
   const request = (options) => ({ manifest: { toolchain: { kind: "64tass", options } }, entry: "src/main.asm" });
   const files = { prg: "/o/a.prg", labels: "/o/a.lbl", numeric: "/o/n.lbl", map: "/o/a.map" };
   const args = tassArguments(request({ defines: { DEBUG: 1 } }), files);
-  assert.deepEqual(args, ["-q", "--no-caret-diag", "-C", "-Wall", "-Wno-implied-reg", "-D", "DEBUG=1", "--vice-labels", "-l", "/o/a.lbl", "--vice-labels-numeric", "-l", "/o/n.lbl", "--map=/o/a.map", "-o", "/o/a.prg", "src/main.asm"]);
+  assert.deepEqual(args, ["-q", "--no-caret-diag", "-C", "-Wall", "-Wno-implied-reg", "-Wunused-label", "-D", "DEBUG=1", "--vice-labels", "-l", "/o/a.lbl", "--vice-labels-numeric", "-l", "/o/n.lbl", "--map=/o/a.map", "-o", "/o/a.prg", "src/main.asm"]);
   assert.throws(() => tassArguments(request({ defines: { X: "1; rm -rf /" } }), files), /plain name/);
   assert.throws(() => tassArguments(request({ defines: { "X y": 1 } }), files), /plain name/);
   assert.throws(() => tassArguments(request({ path: "/bin/sh" }), files), /Unknown 64tass option path/);
