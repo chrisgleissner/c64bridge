@@ -97,7 +97,7 @@ const SAFE_DEFINE_VALUE = /^[A-Za-z0-9_$.+-]{1,64}$/;
 
 /**
  * The argument list comes from this fixed table. Manifest options are limited to `caseSensitive` (default true),
- * `warnings` (default true: `-Wall`) and `defines` (name to number or identifier); everything else is rejected.
+ * `warnings` (default true: `-Wall` without the warning about `lsr` for `lsr a`, the spelling of most sources) and `defines` (name to number or identifier); everything else is rejected.
  */
 export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; map: string; listing?: string }): string[] {
   const options = request.manifest.toolchain.options ?? {};
@@ -106,7 +106,7 @@ export function tassArguments(request: BuildRequest, files: { prg: string; label
   }
   const args = ["-q", "--no-caret-diag", "--vice-labels"];
   if (options.caseSensitive !== false) args.push("-C");
-  if (options.warnings !== false) args.push("-Wall");
+  if (options.warnings !== false) args.push("-Wall", "-Wno-implied-reg");
   const defines = options.defines;
   if (defines !== undefined) {
     if (typeof defines !== "object" || defines === null || Array.isArray(defines)) throw new ToolValidationError("64tass option defines must be an object.", { path: "$.toolchain.options.defines" });

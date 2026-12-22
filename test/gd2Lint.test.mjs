@@ -1,9 +1,12 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { toolRegistry } from "../src/tools/registry/index.js";
+import { tassListingEntries } from "../src/testing/lint/tass.js";
 import { createLogger } from "./meta/helpers.mjs";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "gd2", "lint");
@@ -161,7 +164,7 @@ test("SEI is flagged only when no path can release it", async () => {
   assert.deepEqual(await rules("*=$C000\n sei\n beq x\n nop\nx: rts\n"), ["sei-no-cli"]);
 });
 
-test("findings are capped and assembly errors are findings", async () => {
+test("findings are capped, and a source that does not assemble is not checked", async () => {
   const many = "*=$C000\n lda #$37\n sta $01\n lda #0\n" + " sta $a000\n".repeat(600) + " rts\n";
   const capped = payload(await lint({ source: many }));
   assert.equal(capped.count, 500);
@@ -169,7 +172,101 @@ test("findings are capped and assembly errors are findings", async () => {
   const bad = await lint({ source: "lda #" });
   assert.notEqual(bad.isError, true);
   const result = payload(bad);
-  assert.equal(result.clean, false);
+  assert.equal(result.checked, false);
+  assert.equal(result.clean, undefined);
   assert.equal(result.findings[0].rule, "assembly-error");
   assert.ok(result.findings[0].line > 0);
+  // One line per directive of another assembler is no use to the caller: the count and the first error are.
+  const foreign = await lint({ source: " .virtual $02\n".repeat(30) });
+  assert.deepEqual([payload(foreign).errors, payload(foreign).findings.length], [30, 1]);
+  assert.match(payload(foreign).note, /no rule ran.*built-in assembler; pass a 64tass source as path/);
+  assert.ok(JSON.stringify(payload(foreign)).length < 1500);
+});
+
+const HAVE_64TASS = !spawnSync("64tass", ["--version"]).error;
+const TASS = `        .virtual $02
+frame   .byte ?
+        .endv
+* = $0801
+        .word (+), 10
+        .null $9e, format("%d", start)
++       .word 0
+start   sei
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        cli
+        .include "sub.asm"
+main    .block
+loop    inc frame
+        jmp loop
+        .bend
+        .logical $c000
+irq     inc frame
+        asl $d019
+        rti
+        .here
+        .fill 100, $ea
+`;
+const project = (files, manifest) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lint-project-"));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
+  if (manifest) fs.writeFileSync(path.join(root, "c64project.json"), JSON.stringify({ name: "p", sources: ["main.asm"], entry: "main.asm", segments: [], ...manifest }));
+  return root;
+};
+
+test("a 64tass source is linted from the 64tass listing, inside a project and alone", { skip: !HAVE_64TASS }, async () => {
+  for (const manifest of [undefined, { toolchain: { kind: "64tass" } }]) {
+    const root = project({ "main.asm": TASS, "sub.asm": "wait    lda $d012\n        lsr\n        sta $a000\n        rts\n" }, manifest);
+    const before = fs.readdirSync(root);
+    const result = payload(await lint({ path: path.join(root, "main.asm"), cycles: true }));
+    assert.equal(result.assembler, "64tass", JSON.stringify(result));
+    assert.equal(result.clean, false);
+    assert.deepEqual(result.handlers, ["irq"]);
+    assert.deepEqual(result.findings.map((f) => [f.rule, path.basename(f.file), f.line]), [["zp-shared", "main.asm", 16], ["irq-no-restore", "main.asm", 22]]);
+    assert.ok(result.blocks.some((block) => block.name === "wait" && path.basename(block.file) === "sub.asm" && block.minCycles === 4 + 2 + 4 + 6));
+    assert.deepEqual(fs.readdirSync(root), before, "nothing is written beside the source");
+    const clean = path.join(root, "clean.asm");
+    fs.writeFileSync(clean, TASS.replace("        rti\n", "        jmp $ea81\n").replace("loop    inc frame", "loop"));
+    assert.equal(payload(await lint({ path: clean })).clean, true);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a source that no available assembler accepts names the assembler of its project", async () => {
+  const run = async (manifest, text = " .proc\n lda\n", tool) => {
+    const root = project({ "main.asm": text }, manifest);
+    const saved = process.env.C64BRIDGE_TOOL_64TASS;
+    if (tool) process.env.C64BRIDGE_TOOL_64TASS = tool;
+    try { return payload(await lint({ path: path.join(root, "main.asm") })); }
+    finally {
+      if (saved === undefined) delete process.env.C64BRIDGE_TOOL_64TASS; else process.env.C64BRIDGE_TOOL_64TASS = saved;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+  const ca65 = await run({ toolchain: { kind: "ca65" } });
+  assert.equal(ca65.checked, false);
+  assert.match(ca65.note, /The project uses ca65; lint reads only the syntax of the built-in assembler and 64tass/);
+  assert.match((await run(undefined, " .foo\n")).note, /and of 64tass where that is installed/);
+  assert.match((await run({ toolchain: { kind: "64tass" } }, " .foo\n", "/nonexistent/64tass")).note, /because 64tass is not installed/);
+  if (!HAVE_64TASS) return;
+  const failed = await run({ toolchain: { kind: "64tass" } }, " nop\n lda undefined\n .foo\n");
+  assert.deepEqual([failed.checked, failed.findings.length], [false, 1]);
+  assert.match(failed.note, /those of 64tass/);
+  // An include outside the project is refused before 64tass starts.
+  const outside = await run({ toolchain: { kind: "64tass" } }, " .include \"/etc/hostname\"\n");
+  assert.equal(outside.checked, false);
+  assert.match(outside.findings[0].message, /outside|absolute/);
+});
+
+test("the 64tass listing gives run addresses, whole byte counts and labels per line", () => {
+  const listing = ":1\t;******  Processing input file: a.asm\n\n4\t.0810\tc000\ta2 02\t\tldx #$02\tirq     ldx #2\n"
+    + "5\t.0812\tc002\td0 fe\t\tbne $c002\t        bne *\n6\t>0814\t\tea ea ea ea ea ea ea ea\t\t\t .fill 100,$ea\n\t>081c\t\tea ea ea ea ea ea ea ea ea ea ea ea ea ea ea ea\n"
+    + "\t;\t\t...repeated 4 times (64 bytes)...\n\t>086c\t\tea ea ea ea ea ea ea ea ea ea ea ea\n7\t.0878\t\t\t\t\t\tb\n";
+  const entries = tassListingEntries(listing, new Map([["irq", 0xc000], ["b", 0x0878], ["b:c", 0x0878]]));
+  assert.deepEqual(entries.map((e) => [e.file, e.line, e.address, e.byteCount, e.labels, e.cycles, e.maxCycles]), [
+    ["a.asm", 4, 0xc000, 2, ["irq"], 2, 2], ["a.asm", 5, 0xc002, 2, undefined, 2, 4], ["a.asm", 6, 0x0814, 100, undefined, undefined, undefined], ["a.asm", 7, 0x0878, 0, ["b"], undefined, undefined],
+  ]);
+  assert.equal(entries[0].text, "irq     ldx #2");
 });

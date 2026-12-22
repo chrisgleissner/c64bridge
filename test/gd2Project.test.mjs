@@ -225,7 +225,7 @@ test("T6: external program arguments come from a fixed table and manifest values
   const request = (options) => ({ manifest: { toolchain: { kind: "64tass", options } }, entry: "src/main.asm" });
   const files = { prg: "/o/a.prg", labels: "/o/a.lbl", map: "/o/a.map" };
   const args = tassArguments(request({ defines: { DEBUG: 1 } }), files);
-  assert.deepEqual(args, ["-q", "--no-caret-diag", "--vice-labels", "-C", "-Wall", "-D", "DEBUG=1", "-l", "/o/a.lbl", "--map=/o/a.map", "-o", "/o/a.prg", "src/main.asm"]);
+  assert.deepEqual(args, ["-q", "--no-caret-diag", "--vice-labels", "-C", "-Wall", "-Wno-implied-reg", "-D", "DEBUG=1", "-l", "/o/a.lbl", "--map=/o/a.map", "-o", "/o/a.prg", "src/main.asm"]);
   assert.throws(() => tassArguments(request({ defines: { X: "1; rm -rf /" } }), files), /plain name/);
   assert.throws(() => tassArguments(request({ defines: { "X y": 1 } }), files), /plain name/);
   assert.throws(() => tassArguments(request({ path: "/bin/sh" }), files), /Unknown 64tass option path/);
@@ -619,4 +619,12 @@ test("memory map: code that runs into a data segment is a warning, and named out
   assert.deepEqual(map([{ start: 0x1000, end: 0x1101, bytes: 0x102 }], written), [["warning", "spill"]]);
   const named = [{ start: 0x1000, end: 0x10ff, instruction: true, text: "a" }, { start: 0x1100, end: 0x1101, instruction: true, text: "b" }];
   assert.deepEqual(map([{ name: "code", start: 0x1000, end: 0x10ff, bytes: 256 }, { name: "tables", start: 0x1100, end: 0x1101, bytes: 2 }], named), []);
+});
+
+test("a 64tass build reports real warnings and not the spelling of lsr without an operand", { skip: !HAVE_64TASS }, async () => {
+  const build = async (tail) => payload(await project({ op: "build", dir: makeProject({ toolchain: { kind: "64tass" } }, { "src/main.asm": `* = $c000\nstart: nop\n${" lsr\n asl\n".repeat(5)}${tail}` }) }));
+  const plain = await build(" rts\n");
+  assert.deepEqual([plain.ok, plain.diagnostics], [true, []]);
+  const real = await build(" jmp ($12ff)\n");
+  assert.deepEqual(real.diagnostics.map((d) => [d.severity, d.line]), [["warning", 13]]);
 });
