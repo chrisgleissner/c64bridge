@@ -133,7 +133,7 @@ test("rag_retrieve_basic formats reference metadata and truncated snippets", asy
 
   assert.match(text, /1\. c64:\/\/basic\/spec#Printing \| link: https:\/\/example.com\/basic#printing \(score=0\.750\)\n   10 PRINT "HI"/);
   assert.match(text, /2\. doc\/basic\/long\.md \(score=0\.500\)\n   B{320}\n/);  // MEDIA-11: the text block uses the structured budget, no 240-character cut
-  assert.match(text, /3\. link: https:\/\/example.com\/basic#border \(score=0\.250\)\n   POKE 53280,0/);
+  assert.match(text, /3\. https:\/\/example.com\/basic#border \(score=0\.250\)\n   POKE 53280,0/);
 
   const refs = result.structuredContent?.data?.refs ?? [];
   assert.equal(refs.length, 3);

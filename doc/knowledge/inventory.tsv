@@ -57,6 +57,7 @@ data/gamedev/techniques.md	knowledge	resource	audited
 data/gamedev/test-hook.md	knowledge	resource	audited	
 data/gamedev/toolchain.md	knowledge	resource	audited	
 data/gamedev/tools.md	knowledge	resource	audited	
+data/gamedev/workflow.md	knowledge	resource	audited	
 data/graphics/petscii-style-guide.md	knowledge	resource	audited	
 data/graphics/sprite-charset-best-practices.md	knowledge	resource	audited	
 data/graphics/vic-spec.md	knowledge	resource	audited	
@@ -80,6 +81,7 @@ data/ultimate/bench/README.md	measurement	resource	audited
 data/ultimate/bench/results/summary.md	measurement	packaged	audited	
 data/ultimate/converters.md	knowledge	resource	audited	
 data/ultimate/hardware.md	knowledge	resource	audited	
+data/ultimate/leds.md	knowledge	resource	audited	
 data/ultimate/multisid.md	knowledge	resource	audited	
 data/ultimate/networking.md	knowledge	resource	audited	
 data/ultimate/reu.md	knowledge	resource	audited	

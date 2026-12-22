@@ -33,9 +33,8 @@ function assertOrdinaryTimeout(result) {
   assert.ok(result.resultType === undefined || result.resultType === "complete", JSON.stringify(result));
   assert.equal(result.taskId, undefined, JSON.stringify(result));
   assert.equal(result.content?.[0]?.type, "text", JSON.stringify(result));
-  const payload = JSON.parse(resultText(result));
-  assert.equal(payload.met, false, resultText(result));
-  assert.equal(payload.reason, "timeout", resultText(result));
+  assert.match(resultText(result), /^met: false\b/m);
+  assert.match(resultText(result), /\breason: timeout\b/);
 }
 
 function assertNotATask(result) {

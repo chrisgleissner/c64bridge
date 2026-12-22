@@ -359,7 +359,7 @@ export function createPromptRegistry(): PromptRegistry {
       },
       skillPath: ".github/skills/game-development/SKILL.md",
       routingNotes: [
-        `Read \`${RESOURCE_URIS.gamedev.index}\` first. It is small, sets the target decision, and lists which topic resources to read for the game type; read only those.`,
+        `Read \`${RESOURCE_URIS.gamedev.index}#target-decision,reading-plan\` first. It sets the target decision and lists which resources and sections to read for the game type; read only those.`,
         "The target is `modern` (C64U / Ultimate 64 family, the default) or `authentic` (stock C64). State the chosen target in the first reply.",
         "Use this prompt for any game request, whatever the language or genre; plain assembly questions without a game go to `assembly-program`.",
       ],

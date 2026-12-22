@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { readDocumentSections } from "../src/rag/documentSections.js";
 import { listKnowledgeResources, readKnowledgeResource } from "../src/rag/knowledgeIndex.js";
 import { listedDescription, RESOURCE_LISTING_TEXT } from "../src/rag/resourceListing.js";
-import { listSkillResources } from "../src/mcp/skills.js";
+import { listSkillResources, readSkillResource } from "../src/mcp/skills.js";
 import { PLATFORM_RESOURCE_URI } from "../src/rag/resourceUris.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -77,4 +77,39 @@ test("the index of the example scores names every score, because the resource li
   const scores = listKnowledgeResources().filter(({ uri }) => uri.startsWith("c64://sound/examples/"));
   assert.ok(scores.length > 10);
   for (const { uri } of scores) assert.ok(text.includes(uri), uri);
+});
+
+/** Every c64:// URI, with its #sections, that the served documents and skills name. */
+function namedUris() {
+  const files = ["data", ".github/skills"].flatMap((dir) =>
+    fs.readdirSync(path.join(root, dir), { recursive: true }).filter((name) => name.endsWith(".md")).map((name) => path.join(dir, name)));
+  return files.flatMap((file) => [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/c64:\/\/[\w./-]*\w(?:#[\w,-]*\w)?/g)].map(([uri]) => ({ file, uri })));
+}
+
+const served = (uri) => readKnowledgeResource(uri, root) ?? readSkillResource(uri);
+
+test("every section that a served document or a skill names exists", () => {
+  const links = namedUris().filter(({ uri }) => uri.includes("#"));
+  assert.ok(links.length > 25, `${links.length} links`);
+  for (const { file, uri } of links) {
+    const [document, name] = uri.split("#");
+    assert.ok(readDocumentSections(served(document).text, name).found, `${file}: ${uri}`);
+  }
+});
+
+// Claude Code shows only a preview of a resource result above about 50,000 characters.
+test("a resource that a skill or a reading plan tells the model to read arrives whole", () => {
+  const readers = /^\.github\/skills\/|^data\/gamedev\/(index|workflow)\.md$/;
+  const named = new Set(namedUris().filter(({ file }) => readers.test(file)).map(({ uri }) => uri));
+  assert.ok(named.size > 40);
+  const tooLong = [];
+  for (const uri of named) {
+    const [document, name] = uri.split("#");
+    const text = served(document)?.text;
+    if (text === undefined) continue; // c64://platform/status and placeholders such as c64://ultimate/*
+    const read = name ? readDocumentSections(text, name).text : text;
+    const characters = JSON.stringify({ contents: [{ uri, mimeType: "text/markdown", text: read }] }).length;
+    if (characters > 48_000) tooLong.push(`${uri}: ${characters} characters`);
+  }
+  assert.deepEqual(tooLong, []);
 });

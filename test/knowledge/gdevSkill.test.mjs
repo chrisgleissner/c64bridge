@@ -13,7 +13,8 @@ import { parseMachineProfile, planUltimateProfile, planViceProfile } from "../..
 import { SFX_PRESETS } from "../../src/tools/sidwaveSfxPresets.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const skill = fs.readFileSync(path.join(root, ".github/skills/game-development/SKILL.md"), "utf8");
+// The skill holds what every game needs; the arguments of the later steps are in data/gamedev/workflow.md.
+const skill = [".github/skills/game-development/SKILL.md", "data/gamedev/workflow.md"].map((file) => fs.readFileSync(path.join(root, file), "utf8")).join("\n");
 
 const operations = (tool) => {
   const descriptor = toolRegistry.list().find((t) => t.name === tool);

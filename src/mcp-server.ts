@@ -120,7 +120,7 @@ const SHUTDOWN_VICE_EXIT_GRACE_MS = 2_000;
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "For any game request read c64://gamedev/index first; it chooses the target and lists what to read.",
+  "For any game request read c64://gamedev/index#target-decision,reading-plan first; it lists what to read. A #name or #number reads a section of any document.",
   "For any other program (tool, disk utility, text adventure, demo, network client, cartridge, C) start with c64://skills/assembly-program: it names the recipe and the build tool.",
   "Other workflows are c64://skills/<name> (hello-world, basic-program, sid-music, graphics-demo, drive-manager, ...).",
   "Search the knowledge base with c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} before you read a whole document.",
@@ -128,7 +128,7 @@ export const SERVER_INSTRUCTIONS = [
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
   "Labels from upload_run_asm or a symbolsFile can be used as addresses until the next program start, reset or backend switch.",
-  "Long operations also run in the background: c64_system start_task and task_result.",
+  "Long operations also run in the background: c64_system start_task and task_result. To wait for a condition use c64_memory wait_until.",
 ].join("\n");
 
 const ACCESS_MODE_EFFECT: Record<ReturnType<typeof getAccessMode>, string> = {
