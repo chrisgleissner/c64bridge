@@ -15,6 +15,7 @@ import { lookup } from "node:dns/promises";
 import { networkInterfaces } from "node:os";
 import axios from "axios";
 import { basicToPrg } from "./tools/translation/basicTokenizer.js";
+import { sysEntryProblem } from "./prgRange.js";
 import { assemblyToPrgDetailed, prgEntryAddress } from "./tools/translation/assembler.js";
 import { stripHexByteSeparators } from "./tools/hex.js";
 import { SIDWAVE_PLAYER, isSidwaveIrqHandler, type CompileResult } from "sidwave/compiler";
@@ -1134,6 +1135,8 @@ export class C64Client {
           },
         };
       }
+      const problem = sysEntryProblem(entryAddress);
+      if (problem) return { success: false, details: { message: problem } };
       const facade = await this.facadePromise;
       const loadResult = await this.replaceSidwave(facade, () => facade.loadPrg(prg));
       if (!loadResult.success) {

@@ -211,14 +211,16 @@ const hex = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, 
 /**
  * ld65 configuration for the manifest segments: one memory area and one `rw` segment of the same name each. Every
  * area is written to its own file `<filePrefix>seg_<name>.bin`, which holds only the bytes the segment uses.
+ * `fillval` is the value that ld65 writes for reserved space (`.res` without a value) and alignment; ld65 uses $00
+ * without it.
  */
-export function ca65Config(segments: readonly ManifestSegment[], filePrefix: string): string {
+export function ca65Config(segments: readonly ManifestSegment[], filePrefix: string, fillval?: number): string {
   if (segments.length === 0) throw new ToolValidationError("ca65 needs manifest segments or options.config.", { path: "$.segments" });
   if (/["%\\\0\r\n]/.test(filePrefix)) throw new ToolValidationError("The work path contains a character that an ld65 configuration cannot hold.");
   const area = (s: ManifestSegment) => `    ${s.name}: file = "${filePrefix}seg_${s.name}.bin", start = ${hex(s.start)}, size = ${hex(s.end - s.start + 1)};`;
   return [
     "MEMORY {", ...segments.map(area), "}",
-    "SEGMENTS {", ...segments.map((s) => `    ${s.name}: load = ${s.name}, type = rw;`), "}",
+    "SEGMENTS {", ...segments.map((s) => `    ${s.name}: load = ${s.name}, type = rw${fillval === undefined ? "" : `, fillval = $${fillval.toString(16).toUpperCase().padStart(2, "0")}`};`), "}",
     "",
   ].join("\n");
 }
@@ -327,8 +329,25 @@ export const ca65Adapter: ToolchainAdapter = {
       let prg: Uint8Array | undefined;
       if (run.code === 0 && !hasError) {
         if (generated) {
-          const areas = placed.map((p) => ({ start: p.start, bytes: new Uint8Array(readIf(path.join(work, `seg_${p.name}.bin`)) ?? []) }));
-          prg = stitchPrg(areas);
+          const areas = placed.map((p) => ({ name: p.name!, start: p.start, bytes: new Uint8Array(readIf(path.join(work, `seg_${p.name}.bin`)) ?? []) }));
+          // Variables (`.res` without a value) need addresses, not bytes in the PRG: in the zero page they would make the
+          // PRG load at $0002 and overwrite the system area. An rw segment writes them as fill bytes, so a second link
+          // with another fill value shows which all-zero areas hold nothing else.
+          const zero = areas.filter((area) => area.bytes.length > 0 && area.bytes.every((byte) => byte === 0));
+          const reserved = new Set<string>();
+          if (zero.length > 0 && zero.length < areas.length) {
+            const probe = { prg: path.join(work, "fill.prg"), map: path.join(work, "fill.map"), labels: path.join(work, "fill.lbl") };
+            const probeConfig = path.join(work, "fill.cfg");
+            fs.writeFileSync(probeConfig, ca65Config(request.segments, "fill_", 0xff));
+            const second = await runProgram(ld65, ld65Arguments(probeConfig, probe, objects), { cwd: work, ...signal });
+            if (second.code === 0) {
+              for (const area of zero) {
+                const filled = readIf(path.join(work, `fill_seg_${area.name}.bin`));
+                if (filled?.length === area.bytes.length && filled.every((byte) => byte === 0xff)) reserved.add(area.name);
+              }
+            }
+          }
+          prg = stitchPrg(areas.filter((area) => !reserved.has(area.name)));
           if (!prg) diagnostics.push({ file: "", line: 0, severity: "error", message: "The link produced no bytes: no segment holds any bytes.", tool: "ld65" });
         } else {
           const bytes = readIf(files.prg);
