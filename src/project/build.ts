@@ -4,14 +4,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ToolError, ToolExecutionError, ToolValidationError } from "../tools/errors.js";
 import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
-import { prgEntryAddress } from "../tools/translation/assembler.js";
+import { lacksFeature, prgEntryAddress } from "../tools/translation/assembler.js";
 import { parseSymbolFile, type ProgramSegment } from "../tools/translation/symbolRegistry.js";
 import { ensureOutputDir, isSymlink, writeFileAtomic } from "./files.js";
 import { ioLoadProblem } from "../prgRange.js";
 import { emptyLedger, readLedger, writeLedger, type Ledger } from "./ledger.js";
 import { LEDGER_FILE, MANIFEST_FILE, MAX_MANIFEST_BYTES, INIT_SOURCE, parseManifest, resolveProjectFile, type ProjectManifest } from "./manifest.js";
 import { buildMemoryMap, hex, type Finding, type MemoryMap } from "./memoryMap.js";
-import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type BuildOutput, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
+import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
 import { builtinAdapter } from "./adapters/builtin.js";
 import { tass64Adapter } from "./adapters/tass64.js";
 import { ca65Adapter } from "./adapters/ca65.js";
@@ -68,6 +68,28 @@ async function describeTools(adapter: ToolchainAdapter): Promise<{ resolved: Rec
     resolved[spec.name] = { ...tool, ...(version ? { version } : {}) };
   }
   return { resolved, missing };
+}
+
+/** The build of a project for the built-in assembler whose source only 64tass accepts; undefined when 64tass is missing or refuses it too. */
+async function buildWithTass(request: BuildRequest, errors: readonly BuildDiagnostic[]): Promise<{ output: BuildOutput; tools: ToolInfo[] } | undefined> {
+  const { resolved, missing } = await describeTools(tass64Adapter);
+  if (missing.length > 0) return undefined;
+  const asTass = { ...request, manifest: { ...request.manifest, toolchain: { kind: "64tass" as const } } };
+  try {
+    tass64Adapter.checkInputs?.(asTass);
+    const output = await tass64Adapter.build(asTass, resolved);
+    if (!output.ok) return undefined;
+    const lacking = errors.find((error) => lacksFeature([error]))!;
+    const note = `Built with 64tass, because the built-in assembler lacks: ${lacking.message.split(" is not supported")[0]} (line ${lacking.line}). Set toolchain.kind to 64tass in ${MANIFEST_FILE}.`;
+    return {
+      output: { ...output, diagnostics: [...output.diagnostics, { file: request.entry, line: lacking.line, severity: "warning", message: note, tool: "64tass" }] },
+      tools: Object.values(resolved).map((tool) => ({ name: tool.name, version: tool.version ?? "unknown", path: tool.path })),
+    };
+  } catch (error) {
+    // The errors of the assembler that the manifest names stand.
+    if (request.signal?.aborted || !(error instanceof ToolError)) throw error;
+    return undefined;
+  }
 }
 
 /** Tools of every adapter that are available on this host. The built-in assembler is listed with the toolkit version. */
@@ -242,7 +264,7 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
       { path: "$.toolchain.kind" },
     );
   }
-  const tools: ToolInfo[] = adapter.tools.length === 0
+  let tools: ToolInfo[] = adapter.tools.length === 0
     ? [{ name: adapter.kind, version: (await adapter.version({ name: adapter.kind, command: "", prefixArgs: [], path: "builtin" })) ?? "unknown", path: "builtin" }]
     : Object.values(resolved).map((t) => ({ name: t.name, version: t.version ?? "unknown", path: t.path }));
   const request = {
@@ -256,6 +278,10 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
   } catch (error) {
     if (error instanceof ToolError || (error instanceof Error && error.name === "AbortError")) throw error;
     throw new ToolExecutionError(`${adapter.kind} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!output.ok && adapter.kind === "builtin" && lacksFeature(output.diagnostics)) {
+    const taken = await buildWithTass(request, output.diagnostics);
+    if (taken) ({ output, tools } = taken);
   }
   const memoryMap = baseMap(output.placed, output.written);
   const described = output.ok && output.prg && output.prg.length > 2 ? describeStart(output.prg, output.labels) : undefined;

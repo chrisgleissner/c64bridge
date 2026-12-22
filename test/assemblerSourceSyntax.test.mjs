@@ -19,6 +19,51 @@ const SAME = {
   "anonymous labels": ["-\tlda $d012\n\tbne -\n\tbeq +\n\tnop\n+\trts\n-\n-\tnop\n\tjmp --\n\tbcc ++\n+\tnop\n+\trts", undefined],
   "anonymous labels and named ones": ["start\tldx #2\n-\tdex\n\tbne -\nnext\tbne -\n\tbeq +\nlast\tnop\n+\trts", undefined],
   "a default yields to the program, before or after an include of the same name": ["ON = 0\n.weak\nON = 1 ; default\nSIZE = 3\n.endweak\n.if ON\n .byte $aa\n.endif\n .fill SIZE, 7", "070707"],
+  "variables in a virtual block": [`N = 3
+ .cpu "6502"
+ .virtual $02
+a .byte ?
+b .word ?, ?
+
+c .fill N ; three
+d
+e .byte 1, 2
+f .dword ?
+ .fill 2, ?
+g: .long ?
+h .char ?
+k .fill 2
+ .endv
+ lda a
+ sta b+1
+ ldx c,y
+ lda d
+ lda f
+ sta g
+ lda h
+ lda k
+ .virtual
+v1 .byte ?
+v2 .byte ?
+ .endvirtual
+ sta v2`, undefined],
+  "the start of a 64tass program": ["\t.word (+), 10\n\t.null $9e, format(\"%d\", start), \" <>\"\n+\t.word 0\nstart = 2061\n-\tnop\n\t.word (-), (-)", undefined],
+  "checks that hold": [` .virtual
+z .byte ?
+ .cerror * != z+1, "z"
+ .endv
+ .virtual $02
+a .byte ?
+size = * - a ; one
+ .cerror * > $fb, "too many"
+b .word ?
+end = *
+ .endv
+ .byte size, end
+code nop
+ .cwarn * - code > 1, "long, \"
+ .cerror (>code) != (>*), "page"`, undefined],
+  "memory without a value": ["first .byte ?\n lda first\nmid .word ?\n nop\n .fill 3\n .word 5\nbuf .byte ?, ?\nbig .fill 40\n .align 256\nend .word ?", undefined],
   "terminated text": ["\t.null \"HI\" ; two letters\nx:\t.null \"A;B\", 13\n\t.byte 1", "4849004" + "13b420d0001"],
 };
 
@@ -131,4 +176,92 @@ test("the uses of a zero-page name before its definition are one warning per nam
   assert.deepEqual(diagnostics.map(({ line, severity }) => [line, severity]), [[2, "warning"], [4, "warning"]]);
   assert.equal(diagnostics[0].message, "cmdp: 3 zero-page operands are assembled as absolute, with 3 bytes instead of 2 and one cycle more (lines 2, 3, 5); define cmdp before its first use");
   assert.match(diagnostics[1].message, /^LDX operand \$00FD is in zero page but/);
+});
+
+const errorsOf = (source, options) => assembleWithDiagnostics(`* = $c000\n${source}`, options).diagnostics.filter(({ severity }) => severity === "error").map(({ line, message }) => [line, message]);
+
+test("the names of a virtual block are places, and memory without a value at the end is no part of the PRG", () => {
+  const source = "* = $c000\n .virtual $02\nlives .byte ?\nptr .word ?\n .endv\nSIZE = 4\n inc lives\nbuf .fill SIZE, ?\n";
+  const result = assembleWithDiagnostics(source);
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual([result.symbols.get("lives"), result.symbols.get("ptr"), result.symbols.get("buf")], [2, 3, 0xc002]);
+  assert.deepEqual([...result.symbols.constants], ["SIZE"]);
+  assert.equal(result.prg.length, 4);
+  const detailed = assemblyToPrgDetailed(`${source}big .fill 5000, ?\n lda big\n sta buf`.replace(/^( inc lives)$/m, "$1\n jmp *").replace(/\n lda big\n sta buf$/, ""));
+  assert.equal(detailed.prg.length, 7);
+  assert.equal(detailed.warnings.some((warning) => /reserved|\.res/.test(warning)), false);
+  // .res of ca65 keeps its meaning in a source that does not use the question mark.
+  assert.equal(assemblyToPrg("* = $c000\n nop\nbuf: .res 4\n").length, 7);
+  assert.equal(assembleWithDiagnostics("* = $c000\n .virtual $02\na .byte ?\n .endv\n").prg.length, 0);
+});
+
+test("a virtual block with something else than variables, or without its end, is one error", () => {
+  const [[line, message], ...more] = errorsOf(" .virtual $02\nx .byte ?\n lda #1\n .endv\n lda x\n");
+  assert.equal(line, 2);
+  assert.match(message, /^\.virtual .*line 4.*only variables/);
+  assert.deepEqual(more, []);
+  assert.match(errorsOf(" .virtual $02\nx .byte ?\n")[0][1], /^\.virtual has no \.endv/);
+});
+
+test("a feature that is missing is reported once, with its lines and what to write instead", () => {
+  const forty = Array.from({ length: 40 }, (_, index) => `v${index} .byte 1, ?`).join("\n");
+  assert.deepEqual(errorsOf(forty).map(([line]) => line), [2]);
+  assert.match(errorsOf(forty)[0][1], /^\? .*lines 2, 3, 4, 5, 6, \.\.\./);
+  const source = `at .sfunction row, col, 1024+row*40+col
+double .function n
+ .endf n*2
+ .for i in range(4)
+ .byte i
+ .next
+ .for i in range(4)
+ .byte i
+ .next
+rows := [1, 2, 3]
+ .byte at(1, 2), rows[0]
+ lda #double(3)
+ gne start
+ .enc "screen"
+start lda missing
+ .foo 3`;
+  const found = errorsOf(source);
+  const about = (word) => found.filter(([, message]) => message.includes(word));
+  for (const [word, instead] of [[".sfunction", /macro/], [".for", /\.rept/], [":=", /name = value/], ["gne", /jmp/], [".enc", /!scr/], [".foo", /supported: /]]) {
+    assert.equal(about(word).length, 1, `${word}: ${JSON.stringify(found, null, 1)}`);
+    assert.match(about(word)[0][1], instead);
+  }
+  assert.match(about(".for")[0][1], /lines 5, 8/);
+  assert.ok(found.length <= 9, JSON.stringify(found, null, 1));
+  // What the missing features left undefined is counted and not listed.
+  assert.equal(found.some(([, message]) => /^Undefined symbol/.test(message)), false);
+  assert.equal(found.filter(([, message]) => /\d+ other errors? .* left out/.test(message)).length, 1);
+});
+
+test("the same mistake in many lines is one message, and different ones stay apart", () => {
+  assert.deepEqual(errorsOf(" lda speed\n nop\n sta speed\n inc speed\n lda other\n"), [
+    [2, 'Undefined symbol "speed" (lines 2, 4, 5)'], [6, 'Undefined symbol "other"'],
+  ]);
+  const many = Array.from({ length: 80 }, (_, index) => ` lda u${index}`).join("\n");
+  const result = assembleWithDiagnostics(`* = $c000\n${many}`);
+  assert.deepEqual([result.diagnostics.length, result.truncated], [50, true]);
+});
+
+test("a check that fails is an error with its text, and a warning for .cwarn", () => {
+  const checks = "start nop\n nop\n .cerror * - start > 1, \"too long\" ; two\n .cerror * != start\n .cwarn * > $c000, \"later\"\n";
+  assert.deepEqual(errorsOf(checks), [[4, ".cerror: too long"], [5, ".cerror: * != start"]]);
+  const failed = assembleWithDiagnostics(`* = $c000\n${checks}`, { fileName: "a.asm" });
+  assert.deepEqual([failed.ok, failed.prg, failed.listing.length], [false, undefined, 0]);
+  assert.throws(() => assemblyToPrg(`* = $c000\n${checks}`, { fileName: "a.asm" }), /a\.asm:4.*too long|too long.*a\.asm:4/s);
+  const warned = assemblyToPrgDetailed("* = $c000\nstart: nop\n .cwarn * > start, \"later\"\n", { fileName: "a.asm" });
+  assert.deepEqual([warned.prg.length, warned.warnings], [3, ["a.asm:3: .cwarn: later"]]);
+  assert.deepEqual([...warned.symbols.keys()], ["start"]);
+  // A check in a virtual block counts the variables before it.
+  assert.deepEqual(errorsOf(" .virtual $f0\na .fill 20\n .cerror * > $100, \"zero page\"\n .endv\n nop"), [[4, ".cerror: zero page"]]);
+  assert.match(errorsOf(" .null format(\"%d\", far)\nfar = 20000")[0][1], /four digits/);
+});
+
+test("a source for another assembler gives the features that are missing and nothing that follows from them", () => {
+  const source = "f .function n\n .endf n\nlist := [1, 2]\n .for i in list\n .byte f(i)\n .next\n lda #list[0]\n bne nowhere\n .text format(\"%d\", 3 + 4)\n lda (3\n";
+  const found = errorsOf(source);
+  assert.deepEqual(found.map(([line]) => line), [2, 4, 5, 8, 10]);
+  assert.match(found.at(-1)[1], /^format is not supported here; .*other errors? that can follow/);
 });

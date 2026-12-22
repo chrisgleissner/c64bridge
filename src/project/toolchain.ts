@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { homeDirectory } from "../hostPaths.js";
 import { ToolExecutionError, ToolValidationError } from "../tools/errors.js";
 import { CONSTANTS_HEADING, LABELS_HEADING } from "../tools/translation/symbolRegistry.js";
 import type { ManifestSegment, ProjectManifest } from "./manifest.js";
@@ -114,8 +115,11 @@ function isExecutable(file: string): boolean {
   }
 }
 
+/** Where users install tools. A client that is started from a desktop often gives the server a PATH without them. */
+const usualToolDirectories = () => [path.join(homeDirectory(), ".local", "bin"), path.join(homeDirectory(), "bin"), "/usr/local/bin", "/opt/homebrew/bin", "/opt/local/bin"];
+
 function findOnPath(executable: string): string | undefined {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+  for (const dir of [...(process.env.PATH ?? "").split(path.delimiter), ...usualToolDirectories()]) {
     if (!dir) continue;
     const candidate = path.join(dir, executable);
     if (isExecutable(candidate)) return candidate;
@@ -124,7 +128,7 @@ function findOnPath(executable: string): string | undefined {
 }
 
 /**
- * Resolves a launcher. An executable is the operator variable (absolute path) or the fixed name on PATH.
+ * Resolves a launcher. An executable is the operator variable (absolute path) or the fixed name on PATH or in a usual directory.
  * A Java tool needs the operator variable with the absolute path of the jar, and `java` on PATH or in `javaEnv`.
  */
 export function resolveLauncher(spec: ToolSpec): ResolvedTool | undefined {

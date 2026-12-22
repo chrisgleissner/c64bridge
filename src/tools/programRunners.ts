@@ -3,7 +3,8 @@ import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import { isSourceFileName } from "../sourceText.js";
 import { refuseOtherThanPrg } from "../vice/cartridge.js";
-import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
+import { assembleSource } from "./sourceAssembly.js";
+import { assemblyToPrgDetailed, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
 import {
   defineToolModule,
@@ -910,14 +911,14 @@ const diagnosticLine = (d: DiagnosticsResult["diagnostics"][number]): string =>
   + `${d.suggestion ? ` (did you mean ${d.suggestion}?)` : ""}${d.context ? ` [in ${d.context}]` : ""}${d.severity === "error" && d.text.trim() ? `: ${d.text.trim()}` : ""}`;
 
 /** The error for a failed assembly. Its message lists every error, one per line, so that one attempt shows them all. */
-export function assemblyFailure(result: Pick<DiagnosticsResult, "diagnostics" | "truncated">, options: { path?: string } = {}): ToolValidationError {
+export function assemblyFailure(result: Pick<DiagnosticsResult, "diagnostics" | "truncated"> & { readonly note?: string }, options: { path?: string } = {}): ToolValidationError {
   const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity === "error");
   const warnings = result.diagnostics.filter((diagnostic) => diagnostic.severity !== "error");
   const shown = [...errors, ...warnings].slice(0, MAX_REPORTED_DIAGNOSTICS).map(diagnosticLine);
   const hidden = result.diagnostics.length - shown.length;
   const count = `${errors.length}${result.truncated ? " or more" : ""} error${errors.length === 1 && !result.truncated ? "" : "s"}`;
   return new ToolValidationError(
-    `Assembly failed with ${count}:\n${shown.join("\n")}${hidden > 0 ? `\n${hidden} more not shown.` : ""}${result.truncated ? "\nThe assembler stopped early; there can be further errors." : ""}`,
+    `Assembly failed with ${count}:\n${shown.join("\n")}${hidden > 0 ? `\n${hidden} more not shown.` : ""}${result.truncated ? "\nThe assembler stopped early; there can be further errors." : ""}${result.note ? `\n${result.note}` : ""}`,
     { details: diagnosticsDetails(result), stated: STATED_DIAGNOSTICS, ...(options.path ? { path: options.path } : {}) },
   );
 }
@@ -945,7 +946,6 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     const parsed = uploadAsmArgsSchema.parse(rawArgs ?? {});
     const shouldVerify = parsed.verify === true;
     const { text: program, fileName } = await readProgramSource(parsed);
-    const assembly = { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) };
     ctx.logger.info("Uploading assembly program", {
       sourceLength: program.length,
       ...(shouldVerify ? { verify: true } : {}),
@@ -953,11 +953,14 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
 
     // Assemble locally to expose structured metadata and capture symbols
     // The collecting pass reports every error, with suggestions, and the listing; the throwing pass builds the result.
-    const diagnosed = assembleWithDiagnostics(program, assembly);
+    const diagnosed = await assembleSource(program, { ...(fileName ? { fileName } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) });
     if (!diagnosed.ok) {
       return toolErrorResult(assemblyFailure(diagnosed));
     }
-    const asmResult = assemblyToPrgDetailed(program, assembly);
+    const asmResult = diagnosed.assembler === "builtin" ? assemblyToPrgDetailed(program, { ...assemblerHostResolvers, ...(fileName ? { fileName } : {}) }) : {
+      prg: diagnosed.prg!, entryAddress: diagnosed.entryAddress!, symbols: diagnosed.symbols!, segments: [],
+      warnings: diagnosed.diagnostics.map(({ file, line, message }) => `${file}:${line}: ${message}`),
+    };
     const prg = Buffer.from(asmResult.prg);
     const entryAddress = asmResult.entryAddress;
 
@@ -1098,7 +1101,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       : execution === "unconfirmed"
       ? "Assembly program assembled, uploaded and loaded, and the SYS command was typed. Execution was not observed (verify:false does not poll); pass verify:true to poll the screen for evidence."
       : "Assembly program assembled, uploaded, and executed successfully (verified).";
-    const text = message + where + loadNote + warningNote;
+    const text = message + where + (diagnosed.note ? ` ${diagnosed.note}` : "") + loadNote + warningNote;
     const base = textResult(text, {
       success: true,
       entryAddress,

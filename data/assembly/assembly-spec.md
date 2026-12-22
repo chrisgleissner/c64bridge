@@ -512,6 +512,7 @@ FF ISC ABSX U 7 - M←M+1; A←A-M-(1-C); set(C,Z,N,V)
 - Data: `.byte expr[,…]`, `.word expr[,…]` <!-- A:CPU-032 -->
 - Symbols: `name = expr` / `.equ name, expr` <!-- A:CPU-033 -->
 - Alignment and fill: `.align n` pads to a multiple of `n`, `.fill count, value` emits `count` bytes; `ds count` is accepted as well. <!-- A:CPU-034 -->
+- Variables: between `.virtual addr` and `.endv`, `name .byte ?`, `name .word ?` and `name .fill n` give addresses and store nothing; elsewhere `?` reserves memory. <!-- A:CPU-034b -->
 - Text: `.text "str"` / `.ascii "str"` convert ASCII to PETSCII for the default upper-case/graphics set: `a`-`z` and `A`-`Z` both become codes `$41`-`$5A`, `\n` becomes RETURN (`$0D`), other ASCII characters (digits, punctuation, space) are unchanged, and characters above `$7F` are an error. The conversion applies to `.text` and `.ascii` only: a string or character literal in `.byte` is stored as its ASCII code (`.byte "a"` stores `$61`). <!-- A:CPU-036 -->
 - Screen codes: `!scr "hello"` stores the codes for a direct write to screen RAM. Write lower case: `a`-`z` become `$01`-`$1A`, which are the capital letters of the default set. `!scr "HELLO"` stores `$48 $45 $4C $4C $4F`, which are graphics characters there and capitals only in the lower/upper-case set. `.enc` and `.scrcode` are not supported. <!-- A:CPU-046 -->
 - `.equ` accepts both `name .equ expr` and `.equ name, expr`; `.fill count[, value]` and `.align n[, fill]` default the fill byte to 0. <!-- A:CPU-035 -->
