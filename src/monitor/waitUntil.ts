@@ -36,11 +36,11 @@ export const MAX_MAX_ITERATIONS = 100_000;
 const TOP_LEVEL_KEYS = new Set(["op", "condition", "pollIntervalMs", "timeoutMs", "maxIterations", "includeIo"]);
 
 export const WAIT_UNTIL_DESCRIPTION =
-  "Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start.";
+  "Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed.";
 
 const conditionSchema: JsonSchema = {
   type: "object",
-  description: "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}; comparison gt|gte|lt|lte, width 1|2|4 (default 1)",
+  description: "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}; comparison gt|gte|lt|lte, width 1|2|4",
 };
 
 export const waitUntilArgsJsonSchema: JsonSchema = {

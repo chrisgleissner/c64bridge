@@ -115,6 +115,9 @@ const scenarioClockSchema = listed(
   { type: "object", properties: { label: {}, rasterLine: {}, counter: {} } },
 );
 
+/** The clock of an operation that needs every frame; published like the other, because all operations of the tool share one listing. */
+const everyFrameClockSchema = listed(frameClockSchema, scenarioClockSchema.jsonSchema);
+
 type ServerArg = { kind: "leaderboard"; port: number; bind?: string };
 
 const serverSchema = listed(
@@ -239,7 +242,7 @@ const recordArgsSchema = objectSchema({
   properties: {
     op: literalSchema("record"),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: everyFrameClockSchema,
     frames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
     outputPath: listed(stringSchema({ minLength: 1, maxLength: 4096 }), {}),
     overwrite: listed(optionalSchema(booleanSchema()), {}),
@@ -267,7 +270,7 @@ const fuzzArgsSchema = objectSchema({
   properties: {
     op: literalSchema("fuzz"),
     program: programSchema,
-    frameClock: frameClockSchema,
+    frameClock: everyFrameClockSchema,
     snapshot: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), {}),
     seed: listed(numberSchema({ integer: true, minimum: 0, maximum: 0xffffffff }), { type: "integer" }),
     runs: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_RUNS }), { type: "integer" }),

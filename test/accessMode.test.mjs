@@ -209,7 +209,7 @@ test("c64_batch checks every command at dispatch and reports blocked commands as
     const run = (command) => toolRegistry.invoke("c64_batch", { stopOnError: false, commands: [command] }, createContext(calls));
     const other = (await run({ tool: "c64_rag", arguments: { op: "basic", q: "print" } })).structuredContent.data;
     assert.equal(other.executed, 1);
-    assert.doesNotMatch(other.results[0].error ?? "", /args|blocked/);
+    assert.equal(/args|blocked/.test(other.results[0].error ?? ""), false);
     assert.match((await run({ tool: "c64_system", arguments: { op: "poweroff" } })).structuredContent.data.results[0].error, /"poweroff" is blocked/);
     assert.match(JSON.stringify(await run({ tool: "c64_rag", args: { op: "basic" }, arguments: { op: "basic" } })), /arguments/);
     // start_task takes `args` as well.

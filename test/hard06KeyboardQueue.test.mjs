@@ -104,6 +104,6 @@ test("a VICE drain timeout names the timeout used and counts queued bytes as del
   assert.equal(error.delivered, 40);
   assert.match(error.message, /after 6000ms; delivered 40 of 40 byte\(s\)\. 7 of them are still queued/);
   assert.match(error.message, /There is nothing left to send/);
-  assert.doesNotMatch(error.message, /remaining 0/);
+  assert.equal(/remaining 0/.test(error.message), false);
   assert.match(new KeyboardQueueDrainTimeoutError(30, 40, 6_000, 4).message, /send only the remaining 10 byte\(s\)/);
 });

@@ -223,5 +223,5 @@ test("unit says where a case was stopped and that a ROM routine is missing", asy
   // A stand-in for the ROM routine, and code of the program under the ROM, run as before.
   assert.equal((await run("*=$c000\ns: lda #65\n jsr $ffd2\n rts", { in: { memory: [{ at: "$FFD2", bytes: "60" }] } })).passed, true);
   const own = await run("*=$a000\ns: jsr t\n rts\nt: jmp t");
-  assert.doesNotMatch(own.failures[0].message, /ROM/);
+  assert.equal(/ROM/.test(own.failures[0].message), false);
 });

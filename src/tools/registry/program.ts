@@ -64,7 +64,7 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "upload_run_basic",
       ensureDescriptor(programDescriptorIndex, "upload_run_basic").inputSchema,
-      { description: "Tokenize BASIC v2 source (program, or path of a host file), upload and run it; verify:true reports BASIC errors with their line." },
+      { description: "Tokenize BASIC v2 (program or a host path), upload and run it; verify:true reports errors with their line." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_basic", rawArgs, ctx),
   },
@@ -73,7 +73,7 @@ const programOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "upload_run_asm",
       ensureDescriptor(programDescriptorIndex, "upload_run_asm").inputSchema,
-      { description: "Assemble 6502/6510 source (program, or path of a host file; ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it." },
+      { description: "Assemble 6502/6510 (program or a host path; ACME, ca65, 64tass syntax; .include/.incbin read host files) and run it." },
     ),
     handler: async (rawArgs, ctx) => invokeModuleTool(programRunnersModule, "upload_run_asm", rawArgs, ctx),
   },
