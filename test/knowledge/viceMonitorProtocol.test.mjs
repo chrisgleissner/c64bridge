@@ -798,7 +798,7 @@ viceKnowledgeTest(["MON-027", "MON-026"], "x64sc experiment: one client at a tim
   });
 });
 
-viceKnowledgeTest([], "real VICE: a checkpoint can interrupt step over and continue preserves the next stop", {
+viceKnowledgeTest([], "real VICE: a checkpoint can interrupt step over, and continue then runs without the stop of the interrupted step", {
   display: true, tools: ["Xvfb"],
 }, async (_t, vice) => {
   await withVice(vice, async (port) => {
@@ -831,9 +831,9 @@ viceKnowledgeTest([], "real VICE: a checkpoint can interrupt step over and conti
 
       await debug("continue_execution");
       const stopped = await debug("wait_for_state", { expectedPC: "$C004", timeoutMs: 1_000 });
-      assert.equal(stopped.matched, true, JSON.stringify(stopped));
-      assert.equal(stopped.cpu, "stopped");
-      assert.equal(stopped.checkpointIds, undefined);
+      assert.equal(stopped.matched, false, JSON.stringify(stopped));
+      assert.equal(stopped.cpu, "running", JSON.stringify(stopped));
+      assert.equal(stopped.pc, "$C004", JSON.stringify(stopped));
       await debug("delete_checkpoint", { id: checkpoint.id });
       await debug("continue_execution");
     } finally {
