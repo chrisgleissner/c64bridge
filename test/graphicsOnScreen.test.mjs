@@ -116,9 +116,13 @@ test("real VICE: a bitmap rendered at the READY prompt equals its source in ever
     }
     // Back in text mode the blink switch is 0 again while the editor waits, so the cursor blinks.
     await call("c64_memory", { op: "write", address: "$D011", bytes: "1b" });
-    await pause(300);
+    // In warp mode a fixed gap between two reads can be one blink period of 40 frames, and every read then shows the same
+    // phase. So the gaps differ, and the reads go on until both phases were seen.
     const screens = new Set();
-    for (let i = 0; i < 12; i += 1) { screens.add((await call("c64_memory", { op: "read", address: "$0400", length: 1000 })).hexData); await pause(90); }
+    for (let gap = 20, end = Date.now() + 20_000; screens.size < 2 && Date.now() < end; gap = 20 + (gap * 7) % 131) {
+      screens.add((await call("c64_memory", { op: "read", address: "$0400", length: 1000 })).hexData);
+      await pause(gap);
+    }
     assert.ok(screens.size > 1, "the cursor blinks in text mode");
   });
 });
