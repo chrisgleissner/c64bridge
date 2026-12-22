@@ -2,7 +2,7 @@
 import type { CpuControl } from "../device.js";
 import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { diagnose } from "./diagnosis.js";
-import { hex2, place, registerText } from "./flow.js";
+import { hex2, instructionAt, place, registerText } from "./flow.js";
 import type { Symbols } from "./findings.js";
 import { readMachine, registersLine, type MachineView } from "./inspect.js";
 import { callRoutine, FRAME_CYCLES } from "./trace.js";
@@ -11,7 +11,8 @@ export interface TrialOptions {
   /** Routine to call; without it the program goes on from where it is. */
   readonly address?: number;
   readonly registers: ReadonlyMap<"A" | "X" | "Y" | "P", number>;
-  readonly writes: ReadonlyArray<{ readonly address: number; readonly bytes: Uint8Array }>;
+  /** `code`: the bytes were given as instructions. */
+  readonly writes: ReadonlyArray<{ readonly address: number; readonly bytes: Uint8Array; readonly code?: boolean }>;
   readonly frames: number;
   readonly keep: boolean;
   /** The loaded program. A trial of its entry starts from these bytes, as the first start did. */
@@ -24,6 +25,8 @@ export interface TrialReport {
   readonly returned?: boolean;
   readonly cycles?: number;
   readonly regs: string;
+  /** What `writes` replaced; the old bytes undo a kept patch. */
+  readonly patched?: readonly string[];
   readonly changed: readonly string[];
   readonly faults?: readonly string[];
   readonly loop?: string;
@@ -119,6 +122,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       ...(options.address === undefined ? {} : { returned }),
       ...(returned && own.length < HISTORY ? { cycles: ownCycles(own, options.address!) } : returned ? { cycles } : {}),
       regs: outcome === ENDS.get(0xfe66) && brk ? registerText({ ...brk, p: brk.flags }) : registersLine(after.view.registers),
+      ...(options.writes.length ? { patched: options.writes.map((write) => describePatch(write, before.view.memory, symbols)) } : {}),
       changed,
       ...(report.faults ? { faults: report.faults } : {}),
       ...(report.loop && !returned ? { loop: report.loop } : {}),
@@ -136,6 +140,22 @@ function ownCycles(history: NonNullable<MachineView["history"]>, address: number
   const last = history[history.length - 1];
   // The last instruction is the RTS, 6 cycles.
   return first && last ? Number(last.cycle - first.cycle) + 6 : 0;
+}
+
+function describePatch(write: TrialOptions["writes"][number], memory: Uint8Array, symbols: Symbols): string {
+  const bytes = (values: Uint8Array) => Array.from(values.subarray(0, 12), hex2).join(" ") + (values.length > 12 ? " .." : "");
+  const { address } = write;
+  if (!write.code) return `${place(address, symbols)}: ${bytes(memory.subarray(address, address + write.bytes.length))} -> ${bytes(write.bytes)}`;
+  const old: string[] = [];
+  let size = 0;
+  while (size < write.bytes.length) {
+    const instruction = instructionAt(memory, address + size, 0, symbols);
+    old.push(instruction.text);
+    size += instruction.size;
+  }
+  const rest = size - write.bytes.length;
+  return `${place(address, symbols)}: ${old.join(" / ")} (${bytes(memory.subarray(address, address + size))}) -> ${bytes(write.bytes)}${rest
+    ? `; leaves ${rest} byte${rest > 1 ? "s" : ""} of the old instruction (${bytes(memory.subarray(address + size - rest, address + size))}) in place: fill it with NOP` : ""}`;
 }
 
 /** Contiguous runs of changed bytes, `label+n ($C042) 03 -> 00`. */

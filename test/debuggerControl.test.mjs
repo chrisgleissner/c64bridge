@@ -151,6 +151,10 @@ test("the trace and try_run operations take labels, conditions, register text, b
     assert.equal(tried.data.outcome, "returned");
     assert.equal(tried.data.faults, undefined, JSON.stringify(tried.data));
     assert.match(tried.data.regs, /Y=03/);
+    assert.deepEqual(tried.data.patched, ["clear ($C00E): LDX #$08 (A2 08) -> A2 07", "lives ($C021): 00 -> 09", "fill ($C012): STA buffer,X (9D 19 C0) -> 9D 19 C0"]);
+    // Two bytes over a three-byte instruction leave its last byte behind as an opcode.
+    const short = await invoke(vice, { op: "try_run", address: "clear", set: { fill: "STA $FB,X" } });
+    assert.match(short.data.patched[0], /^fill \(\$C012\): STA buffer,X \(9D 19 C0\) -> 95 FB; leaves 1 byte of the old instruction \(C0\) in place: fill it with NOP$/);
     assert.match((await invoke(vice, { op: "try_run", regs: "Q=1" })).error, /"Q=1" is not a register value/);
     assert.match((await invoke(vice, { op: "try_run", regs: "A=300" })).error, /must be a byte/);
     assert.match((await invoke(vice, { op: "try_run", set: { lives: true } })).error, /A patch is hex bytes/);

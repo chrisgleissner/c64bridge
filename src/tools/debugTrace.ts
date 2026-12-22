@@ -85,15 +85,15 @@ const byte = (value: unknown, path: string): number => {
 };
 
 /** Hex bytes, or one or more assembly instructions separated by a newline. */
-function patchBytes(address: number, text: unknown, path: string): Uint8Array {
-  if (typeof text === "number") return Uint8Array.of(byte(text, path));
+function patchBytes(address: number, text: unknown, path: string): { bytes: Uint8Array; code?: boolean } {
+  if (typeof text === "number") return { bytes: Uint8Array.of(byte(text, path)) };
   if (typeof text !== "string" || !text.trim()) throw new ToolValidationError("A patch is hex bytes (\"A9 05\") or an instruction (\"LDX #8\")", { path });
   const hex = text.trim().replace(/^\$/, "").replace(/\s+/g, "");
-  if (/^([0-9a-f]{2})+$/i.test(hex)) return Uint8Array.from(Buffer.from(hex, "hex"));
+  if (/^([0-9a-f]{2})+$/i.test(hex)) return { bytes: Uint8Array.from(Buffer.from(hex, "hex")) };
   const names = new Set(text.match(/[A-Za-z_][\w]*/g) ?? []);
   const labels = [...getViceSymbols()].filter(([, name]) => names.has(name)).map(([value, name]) => `${name} = $${value.toString(16)}`);
   const source = [...labels, `*=$${address.toString(16)}`, ...text.split(/\n/).map((line) => (/^\s/.test(line) || /^\S+:/.test(line) ? line : ` ${line}`))].join("\n");
-  return assemblyToPrgDetailed(source).prg.slice(2);
+  return { bytes: assemblyToPrgDetailed(source).prg.slice(2), code: true };
 }
 
 export async function executeTryRun(args: unknown, ctx: ToolExecutionContext) {
@@ -108,7 +108,7 @@ export async function executeTryRun(args: unknown, ctx: ToolExecutionContext) {
   }
   const writes = Object.entries(parsed.set ?? {}).map(([where, value]) => {
     const address = parseAddressArg(where, `$.set.${where}`);
-    return { address, bytes: patchBytes(address, value, `$.set.${where}`) };
+    return { address, ...patchBytes(address, value, `$.set.${where}`) };
   });
   const options: TrialOptions = {
     ...(parsed.address === undefined ? {} : { address: parseAddressArg(parsed.address, "$.address") }),
