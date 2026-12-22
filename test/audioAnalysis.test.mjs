@@ -74,13 +74,14 @@ test("flags uncertain during noisy/ambiguous segment", async () => {
   assert.ok(hasUncertain || res.analysis.voices[0].detected_notes.length >= 1);
 });
 
-test("detects overlap by stabilising to dominant tone", async () => {
+test("two overlapping tones are not reported as their common period, a note that nobody plays", async () => {
   const c4 = genSine(261.63, 0.5, SR);
   const g4 = genSine(392.00, 0.5, SR);
   const overlap = mix([c4, g4]);
   const res = await analyzePcmForTest(overlap, SR);
-  const notes = res.analysis.voices[0].detected_notes.filter((n) => n.note);
+  const notes = res.analysis.voices[0].detected_notes;
   assert.ok(notes.length >= 1);
+  assert.ok(notes.every((n) => n.uncertain || n.note === "C4" || n.note === "G4"), JSON.stringify(notes));
 });
 
 test("returns structure with global metrics and voices", async () => {

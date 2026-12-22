@@ -23,8 +23,16 @@ test("HIL131-6 a chip arpeggio does not produce a tempo of thousands of BPM", as
   assert.ok(bpm === null || (bpm >= 30 && bpm <= 300), `detected_bpm ${bpm}`);
 });
 
-test("HIL131-6 a melody with one note per beat at 120 BPM still reports about 120 BPM", async () => {
-  const result = await analyzePcmForTest(steppedSquare([261.63, 293.66, 329.63, 349.23, 392.0, 440.0], 0.5, 6), RATE);
-  const bpm = result.analysis.global_metrics.detected_bpm;
-  assert.ok(bpm !== null && Math.abs(bpm - 120) <= 6, `detected_bpm ${bpm}`);
+test("HIL131-6 a melody with one note per beat at 120 BPM reports 120 notes per minute, and 120 BPM with its score", async () => {
+  const melody = steppedSquare([261.63, 293.66, 329.63, 349.23, 392.0, 440.0], 0.5, 6);
+  const alone = await analyzePcmForTest(melody, RATE);
+  assert.equal(alone.analysis.global_metrics.detected_bpm, null, "the audio does not show which note length is one beat");
+  assert.ok(Math.abs(alone.analysis.tempo.notes_per_minute - 120) <= 3, `notes_per_minute ${alone.analysis.tempo.notes_per_minute}`);
+  const scored = await analyzePcmForTest(melody, RATE, {
+    sidwave: "1.7", tempo: 120, mode: "PAL",
+    voices: [{ id: 1, waveform: "pulse", patterns: { a: { length: 1, groove: "C4 D4 E4 F4 G4 A4" } } }],
+    timeline: [{ bars: 2, layers: { v1: "a" } }],
+  });
+  const bpm = scored.analysis.global_metrics.detected_bpm;
+  assert.ok(bpm !== null && Math.abs(bpm - 120) <= 3, `detected_bpm ${bpm}`);
 });

@@ -68,6 +68,8 @@ Without `outputPath` an operation writes a new file below `artifacts/sidwave/` (
 | Recover a score (experimental) | `op: "reconstruct"` from a SID file, a VICE dump or a siddump table: an approximate score with a verdict | <!-- A:SWV-048 -->
 
 `op: "analyze"` is different from `analyze_music`: it judges recorded audio. <!-- A:SWV-025 -->
+It gives a pitch verdict for music with one voice at a time. For several voices at once it says that it cannot decide: render the score with `action: "stems"` and analyze each file. <!-- A:SWV-297 -->
+It measures the tempo only with `expectedSidwave`; without the score it reports the rate of note starts. <!-- A:SWV-298 -->
 Reading a SID file, rendering WAV and verification trace the tune on an emulated SID, so give long tunes a `durationSeconds` horizon.
 `convert`, `reconstruct`, `render`, `analyze_music` and `compare` can run as background tasks (`c64_system` `start_task` with `name`, `operation: "c64_sound.render"` and its `arguments`, then `op: "task_result"` with `name` and `waitMs`). <!-- A:SWV-026 -->
 Rendering can take close to the length of the audio for each output file, so use a task for stems or songs over 30 s when the client limits the duration of a call.
