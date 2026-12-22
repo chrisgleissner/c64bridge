@@ -236,6 +236,65 @@ test("Tiled .tmx (csv and base64 zlib layers) imports to the PNG of the composed
   }
 });
 
+/** Imports a .tmx text and returns pixel(x, y) as a VIC-II colour index, or -1 for a transparent pixel. */
+async function importedMap(dir, name, tmx) {
+  fs.writeFileSync(path.join(dir, `${name}.tmx`), tmx);
+  const { data, result } = await call({ op: "import", inputPath: path.join(dir, `${name}.tmx`), outputDir: path.join(dir, name), name: "map" });
+  assert.ok(data, JSON.stringify(result?.content));
+  const { bitmap } = await Jimp.read(path.join(dir, name, "map.png"));
+  return {
+    data,
+    pixel: (x, y) => {
+      const at = (y * bitmap.width + x) * 4;
+      if (bitmap.data[at + 3] === 0) return -1;
+      return VIC_PALETTE.findIndex((color) => color.every((value, i) => value === bitmap.data[at + i]));
+    },
+  };
+}
+const tmxMap = (width, height, body) => `<map version="1.10" orientation="orthogonal" width="${width}" height="${height}" tilewidth="8" tileheight="8">${body}</map>`;
+const tmxLayer = (gids, attributes = "") => `<layer name="l" ${attributes}><data encoding="csv">${gids.join(",")}</data></layer>`;
+
+for (const [name, size, columns] of [["margin at the left and top only", [36, 18], 'columns="4"'], ["margin on every side", [37, 19], 'columns="4"'], ["no columns attribute", [36, 18], ""]]) {
+  test(`G-06: Tiled tilesets with margin and spacing import the right tiles (${name})`, async () => {
+    const dir = tmp();
+    // Tile n (0-7), four per row, is drawn in colour n + 1; margin 1, spacing 1.
+    await writePng(path.join(dir, "tiles.png"), size[0], size[1], (x, y) => ((x - 1) % 9 < 8 && (y - 1) % 9 < 8 && x > 0 && y > 0 && x < 36 && y < 18 ? Math.floor((x - 1) / 9) + 4 * Math.floor((y - 1) / 9) + 1 : undefined));
+    const tileset = `<tileset firstgid="1" name="t" tilewidth="8" tileheight="8" spacing="1" margin="1" tilecount="8" ${columns}><image source="tiles.png"/></tileset>`;
+    const { pixel } = await importedMap(dir, "m", tmxMap(8, 1, tileset + tmxLayer([1, 2, 3, 4, 5, 6, 7, 8])));
+    for (const at of [0, 7]) assert.deepEqual(Array.from({ length: 8 }, (_, i) => pixel(i * 8 + at, at)), [1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+}
+
+const plainTileset = (firstgid, source, width, height) => `<tileset firstgid="${firstgid}" name="t${firstgid}" tilewidth="${width}" tileheight="${height}" columns="1"><image source="${source}"/></tileset>`;
+
+test("[A:TOOL-943] Tiled tiles larger or smaller than the grid are anchored at the bottom left of their cell", async () => {
+  const dir = tmp();
+  // 16x16 tile: upper half colour 2, lower half 5, right half of each 1 brighter in index; 4x4 tile: colour 7.
+  await writePng(path.join(dir, "tall.png"), 16, 16, (x, y) => (y < 8 ? 2 : 5) + (x < 8 ? 0 : 1));
+  await writePng(path.join(dir, "small.png"), 4, 4, () => 7);
+  const sets = plainTileset(1, "tall.png", 16, 16) + plainTileset(2, "small.png", 4, 4);
+  const { pixel } = await importedMap(dir, "tall", tmxMap(2, 3, sets + tmxLayer([2, 0, 0, 0, 1, 0])));
+  assert.deepEqual([0, 1, 2].map((row) => [pixel(4, row * 8 + 4), pixel(12, row * 8 + 4)]), [[-1, -1], [2, 3], [5, 6]]);
+  assert.deepEqual([pixel(0, 3), pixel(0, 4), pixel(3, 7), pixel(4, 7)], [-1, 7, 7, -1], "the small tile lies at the bottom left");
+  // A tall tile in the first row is cut at the top of the map, one in the last column at its right edge.
+  const cut = await importedMap(dir, "cut", tmxMap(2, 1, sets + tmxLayer([0, 1])));
+  assert.deepEqual([cut.pixel(4, 4), cut.pixel(12, 4)], [-1, 5]);
+});
+
+test("[A:TOOL-943] Tiled layers in hidden groups are not drawn, and layer and group offsets move the tiles", async () => {
+  const dir = tmp();
+  await writePng(path.join(dir, "two.png"), 8, 16, (_x, y) => (y < 8 ? 2 : 5));
+  const set = plainTileset(1, "two.png", 8, 8);
+  const colors = async (name, layers) => {
+    const { pixel } = await importedMap(dir, name, tmxMap(2, 1, set + layers));
+    return [pixel(4, 4), pixel(12, 4)];
+  };
+  assert.deepEqual(await colors("hidden", tmxLayer([1, 1]) + `<group visible="0"><group>${tmxLayer([2, 2])}</group></group>`), [2, 2]);
+  assert.deepEqual(await colors("after", `<group visible="0">${tmxLayer([2, 2])}</group>` + tmxLayer([1, 0])), [2, -1]);
+  assert.deepEqual(await colors("shown", tmxLayer([1, 1]) + `<group>${tmxLayer([2, 0], 'visible="0"')}${tmxLayer([0, 2])}</group>`), [2, 5]);
+  assert.deepEqual(await colors("offset", `<group offsetx="3">${tmxLayer([1, 0], 'offsetx="5"')}</group>`), [-1, 2]);
+});
+
 test("Petmate screens import to the PNG drawn with the upper case character set", async () => {
   const dir = tmp();
   const row = [0, 1].map((code) => ({ code, color: 1 + code }));
@@ -296,6 +355,13 @@ test("hostile .tmx files fail quickly with validation errors", async () => {
   const t2 = await cpu(() => importTmx(dir, "quotes.tmx", quotes));
   assert.equal(t2.r.result.isError, true);
   assert.ok(t2.ms < 2000, `took ${t2.ms} ms of CPU`);
+  // Groups without an end, after a valid tileset.
+  await writePng(path.join(dir, "one.png"), 8, 8, () => 1);
+  const groups = `${MAP_HEAD}<tileset firstgid="1" tilewidth="8" tileheight="8"><image source="one.png"/></tileset>${"<group ".repeat(280000)}`;
+  const t3 = await cpu(() => importTmx(dir, "groups.tmx", groups));
+  assert.equal(t3.r.result.isError, true);
+  assert.match(t3.r.text, /unterminated <group>/);
+  assert.ok(t3.ms < 2000, `took ${t3.ms} ms of CPU`);
 });
 
 test(".tmx limits: tileset count, corrupt compressed layers and image-collection tilesets", async () => {

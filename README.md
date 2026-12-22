@@ -244,7 +244,7 @@ Without a `u2` section, the U2 backend can use C64U settings. If you supply a se
 Without it, the server prefers configured backends in this order: `c64u`, `u2`, `vice`. <!-- A:TOOL-073 -->
 With none configured, it probes the default Ultimate endpoint at `c64u:80` (1.5 s, `GET /v1/version`; any HTTP answer counts as reachable) and selects VICE if the probe fails. A non-empty `C64U_HOST`, `C64U_PORT`, `C64U_PASSWORD` or `U2_*` variable counts as configuration, so no probe runs and an unreachable device is reported as unreachable. <!-- A:TOOL-074 -->
 
-Use `c64_select_backend` to switch among the available backends without restarting. Include the target in each prompt when switching, for example `u2: list drives` or `c64u: run this PRG`. The `c64://platform/status` resource shows which backend is active and which are available.
+Use `c64_select_backend` to switch among the available backends without restarting. Include the target in each prompt when switching, for example `u2: list drives` or `c64u: run this PRG`. The `c64://platform/status` resource shows which backend is active and which are available. A running call finishes on the backend it started on; a switch is refused while a batch, a program start or a capture of another call runs. <!-- A:TOOL-556b A:TOOL-556c -->
 
 ### VICE setup
 
@@ -519,14 +519,14 @@ Grouped entry point for configuration reads/writes, diagnostics, and snapshots.
 | `save_flash` | Persist the configuration to flash. | — | `category` | ✅ | ✅ |  |
 | `set` | Write a configuration value in the selected category. | `category`, `item`, `value` | — | ✅ | ✅ | ✅ |
 | `shuffle` | Run each PRG/CRT found, optionally capturing the screen. | — | `root="/"`, `extensions=["prg","crt"]`, `durationMs=5000`, `captureScreen=true`, `maxPrograms=10`, `outputPath`, `resetDelayMs=100` | ✅ | ✅ |  |
-| `snapshot` | Snapshot configuration to disk. | `path` | — | ✅ | ✅ | ✅ |
+| `snapshot` | To a file. | `path` | `overwrite=false` | ✅ | ✅ | ✅ |
 | `version` | Fetch firmware version details. | — | — | ✅ | ✅ | ✅ |
-| `write_cfg` | Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. | `machine`, `prgPath` | `overwrite` | ✅ | ✅ | ✅ |
+| `write_cfg` | Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. | `machine`, `prgPath` | `overwrite=false` | ✅ | ✅ | ✅ |
 | `write_debugreg` | Write a hex value to the Ultimate debug register ($D7FF). | `value` | — | ✅ |  |  |
 
 #### c64_debug
 
-Find why a C64 program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.
+Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -667,7 +667,7 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `lint` | Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. | — | `source`, `path`, `rules`, `cycles` | ✅ | ✅ | ✅ |
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
 | `run_crt` | Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). | `path` | `location` | ✅ | ✅ |  |
-| `run_prg` | Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). | `path` | `location`, `symbolsFile`, `machine` | ✅ | ✅ | ✅ |
+| `run_prg` | Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Supports verification. | `path` | `location`, `symbolsFile`, `verify=false`, `machine` | ✅ | ✅ | ✅ |
 | `upload_run_asm` | Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Supports verification. | `program` | `verify=false`, `listing` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Supports verification. | `program` | `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |
 

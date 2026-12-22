@@ -6,7 +6,7 @@ Licensed under the GNU General Public License v2.0 or later.
 See <https://www.gnu.org/licenses/> for details.
 */
 
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { C64Client } from "../c64Client.js";
 import type { ToolLogger } from "./types.js";
 
@@ -42,6 +42,8 @@ export interface BasicPollResult {
   finished?: boolean;
   /** Set when finished is false: how long the poll watched the program. */
   observedMs?: number;
+  /** Set with status error when the evidence neither shows a run nor rules it out; `message` says what is missing. */
+  undecided?: boolean;
 }
 
 /**
@@ -52,16 +54,28 @@ export interface AsmPollResult {
    * ok: the program showed signs of running (screen RAM changed, or it
    * returned to BASIC). unconfirmed: the program was loaded but nothing
    * observable changed, which is normal for a SID player, a border effect or a
-   * `JMP *` loop. not_loaded: the bytes at the load address differ from the
+   * `JMP *` loop. not_loaded: the bytes in memory are not those of the
    * assembled program, so the run request did not load it (HARD01-036).
+   * not_started: the start request did not restart the machine. error: BASIC
+   * reported an error after the SYS line.
    */
-  status: "ok" | "unconfirmed" | "not_loaded";
+  status: "ok" | "unconfirmed" | "not_loaded" | "not_started" | "error";
   type: "ASM";
   reason?: string;
-  loadCheck?: "matched" | "unavailable" | "skipped";
+  loadCheck?: LoadCheck;
+  /** Set with loadCheck modified: how many of the compared bytes differ. */
+  modified?: { address: number; differing: number; compared: number };
+  /** The last screen read, when there is one. */
+  screen?: string;
   /** Set when status is not_loaded: load address and the compared bytes as hex. */
   load?: { address: number; expected: string; found: string };
 }
+
+/**
+ * modified: most of the compared bytes are those of the program and some differ, as when a running program changes a
+ * variable near its start.
+ */
+export type LoadCheck = "matched" | "modified" | "unavailable" | "skipped";
 
 /** The first bytes of the assembled program, compared with memory after the upload. */
 export interface ExpectedProgramBytes {
@@ -70,6 +84,67 @@ export interface ExpectedProgramBytes {
 }
 
 const LOAD_CHECK_BYTES = 16;
+
+/**
+ * Evidence that a start request took effect.
+ *
+ * Every backend resets the machine before it loads a program, so after a start that took effect nothing on the screen is
+ * older than the start: the same output as in the previous run is then new output, and text of an earlier program
+ * cannot be there. VICE reports the reset in its result. The Ultimate REST API reports only success, also when a
+ * firmware did nothing (HARD01-036), so a marker is written to RAM before the start. Its boot cartridge clears
+ * $0200-$03FF before it loads a PRG (1541ultimate software/6502/bootcrt.tas, clone_fd50).
+ */
+export interface StartProbe {
+  /** The marker, when it was written; $0334-$033B is not used by the KERNAL or BASIC. */
+  readonly marker?: Uint8Array;
+}
+const MARKER_ADDRESS = 0x0334;
+
+/** Call directly before the start. Writes the marker, except on VICE, where the start result reports the reset. */
+export async function prepareStart(client: C64Client, logger: ToolLogger, platformId: string | undefined): Promise<StartProbe> {
+  if (platformId === "vice" || typeof client.writeMemoryRaw !== "function") return {};
+  const marker = randomBytes(4);
+  marker[0] = marker[0]! | 1; // never four zero bytes, which a cleared RAM would match
+  try {
+    await client.writeMemoryRaw(MARKER_ADDRESS, marker);
+    return { marker };
+  } catch (error) {
+    logger.debug("Unable to write the start marker", { error });
+    return {};
+  }
+}
+
+/**
+ * Call after the start, with the details of its result. true: the machine was restarted. false: the marker is still
+ * there, so the request did nothing. undefined: no evidence either way.
+ */
+export async function wasRestarted(client: C64Client, logger: ToolLogger, probe: StartProbe, details: unknown): Promise<boolean | undefined> {
+  const record = details as { reset?: unknown; load?: { reset?: unknown } } | null | undefined;
+  if (record?.reset === true || record?.load?.reset === true) return true;
+  if (!probe.marker) return undefined;
+  try {
+    return !buffersEqual(await client.readMemoryRaw(MARKER_ADDRESS, probe.marker.length), probe.marker);
+  } catch (error) {
+    logger.debug("Unable to read the start marker", { error });
+    return undefined;
+  }
+}
+
+/** What is known about the start, for {@link pollForProgramOutcome}. */
+export interface StartEvidence {
+  /** Result of {@link wasRestarted}. */
+  readonly restarted?: boolean;
+  /**
+   * The PRG is, or may be, machine code behind a BASIC line. A cleared screen with only READY. then does not show that
+   * it finished: BRK, the usual end of a crash, warm-starts BASIC with the same screen.
+   */
+  readonly machineCode?: boolean;
+  /** The Ultimate typed RUN although the PRG does not load at $0801, so only output of the program itself counts. */
+  readonly runWithoutBasic?: boolean;
+}
+
+const NOT_RESTARTED = `the start request did not restart the machine (a marker written to $0334 before the start is still there), so the program was not started`;
+
 /** RAM ranges that a CPU-view read returns as written: not zero page ports, BASIC ROM, I/O or KERNAL ROM. */
 const CPU_VISIBLE_RAM: ReadonlyArray<readonly [number, number]> = [[0x0002, 0x9fff], [0xc000, 0xcfff]];
 
@@ -104,10 +179,6 @@ function delay(ms: number): Promise<void> {
 }
 
 /**
- * Compute SHA-1 hash of screen content for change detection.
- */
-
-/**
  * Compute fast 32-bit CRC32 checksum of buffer for change detection.
  */
 function computeCrc32(buffer: Uint8Array): number {
@@ -133,20 +204,6 @@ function buffersEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * Concatenate multiple Uint8Arrays into a single buffer.
- */
-function concatBuffers(...buffers: Uint8Array[]): Uint8Array {
-  const totalLength = buffers.reduce((sum, buf) => sum + buf.length, 0);
-  const result = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const buf of buffers) {
-    result.set(buf, offset);
-    offset += buf.length;
-  }
-  return result;
-}
-
-/**
  * Extract BASIC error information from screen text.
  * Looks for patterns like "?SYNTAX ERROR" or "SYNTAX ERROR IN 120".
  */
@@ -158,7 +215,7 @@ function extractBasicError(screen: string): { message?: string; line?: number; t
     const lineStr = errorMatch[2];
     const line = lineStr ? parseInt(lineStr, 10) : undefined;
     
-    const matchedRow = screen.slice(errorMatch.index).replace(/^\n/, "").split("\n")[0]?.trim();
+    const matchedRow = screen.slice(errorMatch.index).trimStart().split("\n")[0]?.trim();
     return {
       message: errorType,
       line: Number.isFinite(line) ? line : undefined,
@@ -169,30 +226,54 @@ function extractBasicError(screen: string): { message?: string; line?: number; t
   return null;
 }
 
-/**
- * True when the most recent typed SYS command is followed by a READY. prompt,
- * which is how a machine-code routine that ends with RTS hands back to BASIC.
- */
-function returnedToBasicAfterSys(screen: string): boolean {
-  const lines = screen.split("\n").map((line) => line.trim().toUpperCase());
-  let sysLine = -1;
-  lines.forEach((line, index) => {
-    if (/^SYS\s*\d+$/.test(line)) sysLine = index;
-  });
-  return sysLine >= 0 && lines.slice(sysLine + 1).some((line) => line === "READY.");
-}
+const START_ROW = /^(?:RUN|SYS\s*\d+)$/i;
+/** Rows that BASIC and the loader print before any instruction of the program runs. */
+const LAUNCH_ROW = /^(?:READY\.|RUN|SYS\s*\d+|LOAD\s*".*|SEARCHING FOR .+|LOADING)$/i;
+/** Rows of the start-up banner, which appear when the start resets the machine (stock KERNAL and JiffyDOS). */
+const BANNER_ROW = /\bBASIC V\d|\bBYTES FREE\b|^JIFFYDOS\b/i;
+
+const screenRows = (screen: string): string[] => screen.split("\n").map((line) => line.trim()).filter((line) => line !== "");
 
 function normaliseScreen(screen: string): string {
   return screen.split("\n").map((line) => line.trimEnd()).join("\n").trim();
 }
 
-function asmScreenOutput(screen: string): string {
-  // Loading and typing SYS can change the screen before any ASM instruction runs.
-  const launchLine = /^(?:READY\.|RUN|SYS\s*\d+|LOAD\s*".*|SEARCHING FOR .+|LOADING)$/i;
-  return screen.split("\n").map((line) => line.trim())
-    .filter((line) => line && !launchLine.test(line) && !extractBasicError(line))
-    .join("\n");
+/** What a screen says about the program that was started last. */
+interface ScreenReading {
+  /** The RUN or SYS line that started the program is visible. */
+  startRow: boolean;
+  /** The start-up banner is visible, so nothing has cleared the screen or scrolled it away since the reset. */
+  banner: boolean;
+  /** Rows that neither BASIC nor the loader printed. */
+  output: string[];
+  /** READY. appears below the start line. */
+  returned: boolean;
+  /** A BASIC error between the start line and READY. */
+  error?: string;
+  /** READY. is the only text. */
+  onlyReady: boolean;
+  blank: boolean;
 }
+
+function readScreenEvidence(screen: string): ScreenReading {
+  const rows = screenRows(screen);
+  let start = -1;
+  rows.forEach((row, index) => { if (START_ROW.test(row)) start = index; });
+  const below = start < 0 ? [] : rows.slice(start + 1);
+  const ready = below.findIndex((row) => row.toUpperCase() === "READY.");
+  const error = ready < 0 ? null : extractBasicError(below.slice(0, ready).join("\n"));
+  return {
+    startRow: start >= 0,
+    banner: rows.some((row) => BANNER_ROW.test(row)),
+    output: rows.filter((row) => !LAUNCH_ROW.test(row) && !BANNER_ROW.test(row) && !extractBasicError(row)),
+    returned: ready >= 0,
+    ...(error ? { error: error.text ?? `?${error.message ?? ""} ERROR` } : {}),
+    onlyReady: rows.length === 1 && rows[0]!.toUpperCase() === "READY.",
+    blank: rows.length === 0,
+  };
+}
+
+export const ONLY_READY = "the screen was cleared and shows only READY.: a program that clears the screen and returns looks like this, and so does a crash that ends in BRK";
 
 /** True when the last non-blank screen line is the READY. prompt, i.e. BASIC is waiting for input. */
 function endsAtReadyPrompt(screen: string): boolean {
@@ -231,9 +312,12 @@ async function waitingForInput(client: C64Client): Promise<boolean | undefined> 
 /**
  * Poll for the outcome of a BASIC run.
  *
- * Evidence that the program ran: the screen shows RUN or an error, differs
- * from the screen captured before the run (a program that clears the screen
- * removes the RUN echo), or is blank. A BASIC error returns immediately. Once
+ * Evidence that the program ran: the machine was restarted (see
+ * {@link StartProbe}) and the screen shows RUN or an error, or no longer shows
+ * the start-up banner (a program that clears the screen removes the RUN echo).
+ * When it is not known whether the machine was restarted, the screen must also
+ * differ from the one captured before the run; when it does not, the result is
+ * undecided. A BASIC error returns immediately. Once
  * there is evidence, the screen ends at the READY. prompt and BASIC is waiting
  * for input (cursor enable $CC = $00; without memory access, the same
  * READY. screen on two consecutive polls), the program has finished without an
@@ -247,7 +331,11 @@ async function pollBasicOutcome(
   config: PollConfig,
   baselineScreen?: string,
   program?: ExpectedProgramBytes,
+  start: StartEvidence = {},
 ): Promise<BasicPollResult> {
+  if (start.restarted === false) {
+    return { status: "error", type: "BASIC", message: `No execution activity detected: ${NOT_RESTARTED}.` };
+  }
   let loadMismatch: string | undefined;
   if (program) {
     // This read happens after RUN: a BASIC program may already have changed its
@@ -274,7 +362,9 @@ async function pollBasicOutcome(
       lastScreen = screen;
       const upperScreen = screen.toUpperCase();
 
-      const errorInfo = extractBasicError(screen);
+      // Without evidence of a restart, an error that was on the screen before the start may belong to an earlier program.
+      const stale = !start.restarted && baseline !== undefined && normaliseScreen(screen) === baseline;
+      const errorInfo = stale ? null : extractBasicError(screen);
       if (errorInfo) {
         logger.debug("BASIC error detected", { errorInfo, pollCount, elapsed: Date.now() - startTime });
         return {
@@ -287,11 +377,20 @@ async function pollBasicOutcome(
         };
       }
 
+      const reading = readScreenEvidence(screen);
       if (!runDetected) {
-        const changed = baseline !== undefined && normaliseScreen(screen) !== baseline;
-        // With a baseline, text that was already on that screen (RUN left by an earlier run) is no evidence of this run; only a change is.
-        const textEvidence = !loadMismatch && baseline === undefined && (upperScreen.includes("RUN") || upperScreen.includes("ERROR"));
-        if (textEvidence || changed || (!loadMismatch && baseline === undefined && normaliseScreen(screen) === "")) {
+        const started = reading.startRow || !reading.banner;
+        let evidence: boolean;
+        if (start.restarted) {
+          // Nothing on the screen is older than this start. When the program is not in memory, RUN alone proves nothing.
+          evidence = started && (!loadMismatch || reading.output.length > 0);
+        } else if (baseline !== undefined) {
+          // Text that was already on the screen (RUN left by an earlier run) is no evidence of this run; only a change is.
+          evidence = started && normaliseScreen(screen) !== baseline;
+        } else {
+          evidence = !loadMismatch && (upperScreen.includes("RUN") || upperScreen.includes("ERROR") || reading.blank);
+        }
+        if (evidence) {
           runDetected = true;
           logger.debug("Program execution detected", { pollCount, elapsed: Date.now() - startTime });
         }
@@ -303,6 +402,9 @@ async function pollBasicOutcome(
         const settled = direct === undefined
           ? previousReadyScreen !== undefined && previousReadyScreen === normaliseScreen(screen)
           : direct;
+        if (settled && start.machineCode && reading.onlyReady) {
+          return { status: "error", type: "BASIC", undecided: true, message: ONLY_READY, screen };
+        }
         if (settled) {
           logger.debug("BASIC program finished without an error", { pollCount, elapsed: Date.now() - startTime, direct });
           return { status: "ok", type: "BASIC", screen, finished: true };
@@ -318,10 +420,16 @@ async function pollBasicOutcome(
   }
   if (!runDetected) { // No sign of execution for the whole window: the firmware reported success, but nothing changed on screen (HARD01-011/036).
     logger.debug("BASIC polling completed without observing execution or an error", { pollCount, elapsed: Date.now() - startTime });
+    const undecided = !loadMismatch && (start.restarted === true || baseline !== undefined);
     return {
       status: "error",
       type: "BASIC",
-      message: loadMismatch ?? "No execution activity detected: the firmware reported success, but the program does not appear to have run.",
+      ...(undecided ? { undecided } : {}),
+      message: loadMismatch ?? (start.restarted
+        ? `The program was loaded, but RUN did not appear on the screen within ${config.maxMs} ms, so it is not known whether it started.`
+        : baseline !== undefined
+          ? "No execution activity detected: the screen is the same as before the start and there is no evidence that the machine was restarted, so it is not known whether the program ran."
+          : "No execution activity detected: the firmware reported success, but the program does not appear to have run."),
       ...(lastScreen !== undefined ? { screen: lastScreen } : {}),
     };
   }
@@ -335,56 +443,81 @@ async function pollBasicOutcome(
   };
 }
 
-/**
- * Poll for Assembly program outcome by detecting hardware and screen activity.
- * Monitors VIC-II, SID, CIA, jiffy clock, screen memory, and low memory (zero page + stack)
- * to determine if program is alive or crashed.
- * First waits for RUN to appear, then monitors for activity across multiple memory regions.
- */
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (value) => value.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 }
 
+type LoadEvidence = Pick<AsmPollResult, "loadCheck" | "load" | "modified">;
+
+/** Up to 16 program bytes in RAM that a CPU-view read returns as written, from the start or from the end of the program. */
+function loadWindow(program: ExpectedProgramBytes, from: "start" | "end"): { address: number; expected: Uint8Array } | undefined {
+  // Under BASIC/KERNAL ROM and I/O a CPU-view read returns ROM or registers, not the loaded bytes.
+  const programEnd = Math.min(program.address + program.bytes.length, 0x10000) - 1;
+  const ranges = CPU_VISIBLE_RAM.map(([lo, hi]) => [Math.max(program.address, lo), Math.min(programEnd, hi)] as const).filter(([lo, hi]) => lo <= hi);
+  const range = from === "start" ? ranges[0] : ranges[ranges.length - 1];
+  if (!range) return undefined;
+  const length = Math.min(LOAD_CHECK_BYTES, range[1] - range[0] + 1);
+  const address = from === "start" ? range[0] : range[1] - length + 1;
+  return { address, expected: program.bytes.subarray(address - program.address, address - program.address + length) };
+}
+
+/**
+ * True when at least half of the program bytes that are not zero are in place. Zero bytes do not count, because empty
+ * memory holds them as well. Memory without the program does not match by chance, and a running program that changes
+ * variables or patches its code leaves most bytes.
+ */
+function mostlyLoaded(expected: Uint8Array, found: Uint8Array): boolean {
+  let present = 0;
+  let total = 0;
+  expected.forEach((byte, index) => {
+    if (byte === 0) return;
+    total += 1;
+    if (found[index] === byte) present += 1;
+  });
+  return total > 0 && present * 2 >= total;
+}
+
 /**
  * Reads back up to 16 bytes at the load address and compares them with the
- * assembled program. A U2-family firmware answers run_prg with success without
+ * program. A U2-family firmware answers run_prg with success without
  * loading anything, so this is the evidence that the program reached memory.
+ * The program is running by then and may have changed some of its bytes, so
+ * a few differences are reported as modified. When most bytes differ, the end
+ * of the program decides: a program may reuse the memory of its start-up code.
  * Needs confirmation on U2 hardware; it is exercised against mocks only.
  */
 async function checkProgramLoaded(
   client: C64Client,
   logger: ToolLogger,
   program: ExpectedProgramBytes,
-): Promise<Pick<AsmPollResult, "loadCheck" | "load">> {
-  // Compare a window in RAM the CPU sees ($0002-$9FFF, $C000-$CFFF). Under BASIC/KERNAL ROM and I/O a CPU-view read returns ROM or registers, not the loaded bytes.
-  const programEnd = Math.min(program.address + program.bytes.length, 0x10000);
-  let windowStart = -1;
-  let length = 0;
-  for (const [lo, hi] of CPU_VISIBLE_RAM) {
-    const from = Math.max(program.address, lo);
-    const to = Math.min(programEnd - 1, hi);
-    if (from <= to) {
-      windowStart = from;
-      length = Math.min(LOAD_CHECK_BYTES, to - from + 1);
-      break;
-    }
-  }
-  if (length <= 0) {
-    return { loadCheck: "skipped" };
-  }
-  const offset = windowStart - program.address;
-  const expected = program.bytes.subarray(offset, offset + length);
-  let found: Uint8Array;
+): Promise<LoadEvidence> {
+  const first = loadWindow(program, "start");
+  if (!first) return { loadCheck: "skipped" };
+  const compare = async (window: { address: number; expected: Uint8Array }): Promise<{ found: Uint8Array; evidence?: LoadEvidence }> => {
+    const { address, expected } = window;
+    const found = (await client.readMemoryRaw(address, expected.length)).subarray(0, expected.length);
+    if (buffersEqual(found, expected)) return { found, evidence: { loadCheck: "matched" } };
+    if (!mostlyLoaded(expected, found)) return { found };
+    const differing = expected.reduce((count, byte, index) => count + (found[index] === byte ? 0 : 1), 0);
+    return { found, evidence: { loadCheck: "modified", modified: { address, differing, compared: expected.length } } };
+  };
   try {
-    found = await client.readMemoryRaw(windowStart, length);
+    const start = await compare(first);
+    if (start.evidence) return start.evidence;
+    const last = loadWindow(program, "end")!;
+    if (last.address >= first.address + first.expected.length) {
+      const end = await compare(last);
+      // An all-zero end of the program proves nothing.
+      if (end.evidence && last.expected.some((byte) => byte !== 0)) {
+        const differing = first.expected.reduce((count, byte, index) => count + (start.found[index] === byte ? 0 : 1), 0);
+        return { loadCheck: "modified", modified: { address: first.address, differing, compared: first.expected.length } };
+      }
+    }
+    return { loadCheck: "matched", load: { address: first.address, expected: toHex(first.expected), found: toHex(start.found) } };
   } catch (error) {
     logger.debug("Unable to read back the loaded program", { error });
     return { loadCheck: "unavailable" };
   }
-  if (!buffersEqual(found.subarray(0, length), expected)) {
-    return { loadCheck: "matched", load: { address: windowStart, expected: toHex(expected), found: toHex(found.subarray(0, length)) } };
-  }
-  return { loadCheck: "matched" };
 }
 
 /**
@@ -395,154 +528,95 @@ export async function checkAsmProgramLoaded(
   client: C64Client,
   logger: ToolLogger,
   program: ExpectedProgramBytes,
-): Promise<Pick<AsmPollResult, "loadCheck" | "load">> {
+): Promise<LoadEvidence> {
   return checkProgramLoaded(client, logger, program);
 }
 
+/**
+ * Poll for the outcome of a program entered with SYS.
+ *
+ * ok needs a sign that only the program can give: READY. below the SYS line without a BASIC error, output, or a screen
+ * that something cleared after the start. The banner and the lines that loading and typing SYS print are no signs, and
+ * neither is a cleared screen with only READY. (see ONLY_READY). When it is not known whether the machine was restarted,
+ * text that was on the screen before the start does not count either. A program that shows nothing stays unconfirmed.
+ */
 async function pollAsmOutcome(
   client: C64Client,
   logger: ToolLogger,
   config: PollConfig,
   program?: ExpectedProgramBytes,
   baselineScreen?: string,
+  start: StartEvidence = {},
 ): Promise<AsmPollResult> {
-  let loadCheck: AsmPollResult["loadCheck"] = "skipped";
+  if (start.restarted === false) return { status: "not_started", type: "ASM", reason: NOT_RESTARTED };
+  let load: LoadEvidence = { loadCheck: "skipped" };
   if (program) {
-    const check = await checkProgramLoaded(client, logger, program);
-    loadCheck = check.loadCheck;
-    if (check.load) {
+    load = await checkProgramLoaded(client, logger, program);
+    if (load.load) {
       return {
         status: "not_loaded",
         type: "ASM",
-        reason: `memory at $${check.load.address.toString(16).toUpperCase().padStart(4, "0")} does not contain the assembled program`,
-        loadCheck: "matched",
-        load: check.load,
+        reason: `memory at $${load.load.address.toString(16).toUpperCase().padStart(4, "0")} does not contain the assembled program`,
+        ...load,
       };
     }
   }
   const startTime = Date.now();
-  let pollCount = 0;
-  let runDetected = false;
-  const baseline = baselineScreen === undefined ? undefined : asmScreenOutput(baselineScreen);
-  const hasNewOutput = (screen: string) => {
-    if (baseline === undefined) return false;
-    const output = asmScreenOutput(screen);
-    return output !== "" && output !== baseline;
-  };
-  
-  logger.debug("Starting ASM outcome polling with hardware monitoring", {
-    maxMs: config.maxMs,
-    intervalMs: config.intervalMs,
-    stabilizeMs: config.stabilizeMs,
-  });
-  
-  // Wait for RUN to appear first
-  while (Date.now() - startTime < config.maxMs && !runDetected) {
-    try {
-      const screen = await client.readScreen();
-      const upperScreen = screen.toUpperCase();
-
-      if (hasNewOutput(screen)) {
-        logger.debug("ASM screen differs from pre-run baseline", { elapsed: Date.now() - startTime });
-        return { status: "ok", type: "ASM", loadCheck };
-      }
-      
-      if (returnedToBasicAfterSys(screen)) {
-        // The typed SYS line is followed by READY., so the routine ran and returned with RTS.
-        logger.debug("ASM program returned to BASIC", { elapsed: Date.now() - startTime });
-        return { status: "ok", type: "ASM", loadCheck };
-      }
-      if (upperScreen.includes("RUN") || upperScreen.includes("SYS") || upperScreen.includes("ERROR")) {
-        runDetected = true;
-        logger.debug("RUN detected, starting stabilization window", {
-          elapsed: Date.now() - startTime,
-          stabilizeMs: config.stabilizeMs,
-        });
-        if (config.stabilizeMs > 0) {
-          await delay(config.stabilizeMs);
-        }
-        break;
-      }
-    } catch (error) {
-      logger.debug("Failed to read screen while waiting for RUN", { error });
-    }
-    
-    await delay(config.intervalMs);
-  }
-  
-  if (!runDetected) { // Fall through to the liveness check rather than assuming success. Skipping it here used to report false success for any run that never types anything visible, e.g. a firmware run_prg that silently no-ops instead of running the PRG (HARD01-036).
-    logger.debug("RUN never detected; falling through to hardware liveness check instead of assuming success");
-  }
-  let previousSignature: number | null = null; // Only stable RAM: reading I/O can ack CIA interrupts on Ultimate, and raster/timer values aren't evidence of liveness.
-  let alive = false;
-  // With readScreenDetailed one read per poll covers both checks and follows the screen the VIC-II
+  const baseline = start.restarted || baselineScreen === undefined ? undefined : normaliseScreen(baselineScreen);
+  const baselineOutput = new Set(baseline === undefined ? [] : readScreenEvidence(baseline).output);
+  // With readScreenDetailed one read per poll covers all checks and follows the screen the VIC-II
   // shows (a program may move it away from $0400). Without it, screen RAM at $0400 is read directly.
   const detailedClient = client as C64Client & { readScreenDetailed?: () => Promise<{ text: string }> };
   const detailed = typeof detailedClient.readScreenDetailed === "function";
-  
-  const pollDeadline = Date.now() + config.maxMs;
-  
-  while (Date.now() < pollDeadline && !alive) {
-    pollCount++;
-    
-    let screenText: string | undefined;
+
+  logger.debug("Starting ASM outcome polling", { maxMs: config.maxMs, intervalMs: config.intervalMs, restarted: start.restarted });
+
+  let pollCount = 0;
+  let lastScreen: string | undefined;
+  let last: ScreenReading | undefined;
+  let previousSignature: number | null = null; // Only stable RAM: reading I/O can ack CIA interrupts on Ultimate, and raster/timer values aren't evidence of liveness.
+  const result = (status: AsmPollResult["status"], reason?: string): AsmPollResult => {
+    logger.debug("ASM outcome", { status, reason, pollCount, elapsed: Date.now() - startTime });
+    return { status, type: "ASM", ...(reason ? { reason } : {}), ...load, ...(lastScreen !== undefined ? { screen: lastScreen } : {}) };
+  };
+  const deadline = startTime + config.stabilizeMs + config.maxMs;
+  while (Date.now() < deadline) {
+    pollCount += 1;
     try {
-      screenText = detailed ? (await detailedClient.readScreenDetailed!()).text : await client.readScreen();
-      if (hasNewOutput(screenText)) {
-        logger.debug("ASM screen differs from pre-run baseline", { pollCount, elapsed: Date.now() - startTime });
-        return { status: "ok", type: "ASM", loadCheck };
-      }
-      // A routine that works for a while before RTS shows READY. only after the first screen read.
-      if (returnedToBasicAfterSys(screenText)) {
-        logger.debug("ASM program returned to BASIC", { pollCount, elapsed: Date.now() - startTime });
-        return { status: "ok", type: "ASM", loadCheck };
+      const screen = detailed ? (await detailedClient.readScreenDetailed!()).text : await client.readScreen();
+      lastScreen = screen;
+      last = readScreenEvidence(screen);
+      const stale = baseline !== undefined && normaliseScreen(screen) === baseline;
+      if (!stale) {
+        if (last.error !== undefined) return result("error", `BASIC reported ${last.error} after the start`);
+        if (last.returned && !start.runWithoutBasic) return result("ok");
+        const fresh = start.restarted === true || baseline !== undefined;
+        if (fresh && last.output.some((row) => !baselineOutput.has(row))) return result("ok");
+        if (start.restarted && last.blank) return result("ok");
       }
     } catch (error) {
       logger.debug("Failed to read screen during ASM polling", { error, pollCount });
     }
 
-    try {
-      if (detailed && screenText === undefined) throw new Error("screen read failed");
-      const screenRam = detailed ? new TextEncoder().encode(screenText) : await client.readMemoryRaw(0x0400, 0x03e8);
-      const signature = computeCrc32(screenRam);
-      
-      // Check for any activity
-      if (previousSignature !== null && signature !== previousSignature) {
-        logger.debug("Program-visible screen activity detected", {
-          pollCount, 
-          elapsed: Date.now() - startTime,
-          signatureChanged: true
-        });
-        alive = true;
-        break;
+    // Without evidence of a restart, a screen that changes between two polls is the remaining sign of a running program.
+    // A change to a bare READY. is not: a crash ends there too.
+    if (!start.restarted && !(detailed && last?.onlyReady) && !start.runWithoutBasic) {
+      try {
+        if (detailed && lastScreen === undefined) throw new Error("screen read failed");
+        const screenRam = detailed ? new TextEncoder().encode(lastScreen) : await client.readMemoryRaw(0x0400, 0x03e8);
+        const signature = computeCrc32(screenRam);
+        if (previousSignature !== null && signature !== previousSignature) return result("ok");
+        previousSignature = signature;
+      } catch (error) {
+        logger.debug("Failed to read memory during ASM polling", { error, pollCount });
       }
-      
-      previousSignature = signature;
-      
-    } catch (error) {
-      logger.debug("Failed to read memory during ASM polling", { error, pollCount });
     }
-    
     await delay(config.intervalMs);
   }
-  
-  if (alive) {
-    logger.debug("ASM program alive - hardware or screen progressing", { pollCount, elapsed: Date.now() - startTime });
-    return {
-      status: "ok",
-      type: "ASM",
-      loadCheck,
-    };
-  }
-  
+
+  if (start.restarted && last?.onlyReady) return result("unconfirmed", ONLY_READY);
   // No screen change: the program may be running silently, so this is not evidence of a crash.
-  logger.debug("ASM program unconfirmed - no screen progression", { pollCount, elapsed: Date.now() - startTime });
-  return {
-    status: "unconfirmed",
-    type: "ASM",
-    reason: "no program-visible screen progression within window",
-    loadCheck,
-  };
+  return result("unconfirmed", "no program-visible screen progression within window");
 }
 
 /**
@@ -552,6 +626,9 @@ async function pollAsmOutcome(
  * @param client - C64 client for screen reading
  * @param logger - Logger for debug output
  * @param config - Optional poll configuration (uses environment defaults if not provided)
+ * @param program - Program bytes to compare with memory
+ * @param baselineScreen - Screen before the start, used when it is not known whether the machine was restarted
+ * @param start - Evidence about the start request itself
  * @returns Promise resolving to poll result
  */
 export async function pollForProgramOutcome(
@@ -561,6 +638,7 @@ export async function pollForProgramOutcome(
   config?: Partial<PollConfig>,
   program?: ExpectedProgramBytes,
   baselineScreen?: string,
+  start?: StartEvidence,
 ): Promise<PollResult> {
   const defaults = loadPollConfig();
   const pollConfig: PollConfig = {
@@ -578,8 +656,8 @@ export async function pollForProgramOutcome(
   
   // Poll for program outcome based on type
   if (type === "BASIC") {
-    return pollBasicOutcome(client, logger, pollConfig, baselineScreen, program);
+    return pollBasicOutcome(client, logger, pollConfig, baselineScreen, program, start);
   }
   
-  return pollAsmOutcome(client, logger, pollConfig, program, baselineScreen);
+  return pollAsmOutcome(client, logger, pollConfig, program, baselineScreen, start);
 }

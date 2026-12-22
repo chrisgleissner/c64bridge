@@ -9,6 +9,7 @@ import {
   type PlatformStatus,
 } from "../platform.js";
 import { withDiagnosticSpan } from "../diagnostics.js";
+import type { ForegroundCallId } from "../tasks/resources.js";
 import { ToolUnsupportedPlatformError, ToolValidationError } from "./errors.js";
 import { annotationsForEffects, type ToolAnnotationsHint, type ToolEffect } from "./access.js";
 
@@ -84,6 +85,8 @@ export interface ToolExecutionContext {
    * Set only by the task engine.
    */
   readonly taskLease?: string;
+  /** Set by the tool registry for every call; the commands of a batch carry the id of the batch. */
+  readonly foregroundCall?: ForegroundCallId;
   /** Facade captured with the lease for a pinned operation. */
   readonly taskFacade?: C64Facade;
 }
@@ -527,6 +530,8 @@ export interface ToolDefinition {
    * declared effect of the operation.
    */
   readonly effectOf?: (op: string | undefined, args: unknown) => ToolEffect | undefined;
+  /** Replaces the MCP annotations derived from the declared effects. The access mode does not read annotations. */
+  readonly annotations?: ToolAnnotationsHint;
   readonly execute: (args: unknown, ctx: ToolExecutionContext) => Promise<ToolRunResult>;
 }
 
@@ -624,7 +629,7 @@ export function defineToolModule(config: ToolModuleConfig): ToolModule {
           name: tool.name,
           description: tool.description,
           inputSchema: tagOperations(tool.inputSchema, tool.operationPlatforms, tool.operationEffects),
-          annotations: annotationsForEffects(declaredEffects),
+          annotations: tool.annotations ?? annotationsForEffects(declaredEffects),
           metadata,
         } satisfies ToolDescriptor;
       });

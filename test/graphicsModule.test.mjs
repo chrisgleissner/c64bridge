@@ -652,6 +652,30 @@ for (const [op, args, runMethod] of [
   });
 }
 
+test("G-10: render_petscii_art waits long enough for a full-screen picture with a reverse-video change in every cell", async () => {
+  // 1000 cells alternating solid and blank give 2000 codes, which the program needs 30.3 s to draw (measured in VICE).
+  const pixels = Array.from({ length: 320 * 200 }, (_, i) => ((i % 320) >> 3) % 2);
+  const originalNow = Date.now;
+  let offset = 0;
+  Date.now = () => originalNow() + offset;
+  // Each poll of the marker takes a simulated 4 s; the picture is complete after 40 s.
+  const client = {
+    async writeMemory() { return { success: true }; },
+    async uploadAndRunBasic() { return { success: true, details: {} }; },
+    async readMemory(address) {
+      if (address !== "$033C") return { success: true, data: "$1400" };
+      offset += 4_000;
+      return { success: true, data: offset >= 40_000 ? "$AA" : "$00" };
+    },
+  };
+  try {
+    const result = await graphicsModule.invoke("render_petscii_art", { bitmap: { width: 320, height: 200, pixels } }, { client, logger: createLogger() });
+    assert.equal(result.isError, undefined, JSON.stringify(result).slice(0, 400));
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("render_petscii_text reports a drawing program that never finishes", async () => {
   const client = withPetsciiMarker({ async renderPetsciiScreenAndRun() { return { success: true, details: {} }; } }, { delayMs: 60_000 });
   const originalNow = Date.now;

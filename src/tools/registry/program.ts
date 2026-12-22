@@ -8,6 +8,7 @@ import { metaModule } from "../meta/index.js";
 import { keepMachineProfile, takeMachineArg } from "../../machineProfile.js";
 import { MACHINE_ARG_SCHEMA } from "./config.js";
 import { activeCheckpoints, withActiveCheckpoints } from "../debugStop.js";
+import { withStartLock } from "../startLock.js";
 import { lintOperation } from "./programLint.js";
 import {
   buildDescriptorIndex,
@@ -38,7 +39,7 @@ const programOperations: GroupedOperationConfig[] = [
       "run_prg",
       ensureDescriptor(programDescriptorIndex, "run_prg").inputSchema,
       {
-        description: "Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle).",
+        description: "Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle).",
         extraProperties: { machine: MACHINE_ARG_SCHEMA },
       },
     ),
@@ -83,7 +84,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(metaDescriptorIndex, "batch_run_with_assertions").inputSchema,
       { description: "Run multiple PRG/CRT programs with post-run assertions." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "batch_run_with_assertions", rawArgs, ctx),
+    handler: async (rawArgs, ctx) => withStartLock(ctx.client, ctx.signal, () => invokeModuleTool(metaModule, "batch_run_with_assertions", rawArgs, ctx)),
   },
   {
     op: "bundle_run",
@@ -101,7 +102,7 @@ const programOperations: GroupedOperationConfig[] = [
       ensureDescriptor(metaDescriptorIndex, "cross_platform_greeting").inputSchema,
       { description: "Greet on the configured backends with screenshots and verification." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx),
+    handler: async (rawArgs, ctx) => withStartLock(ctx.client, ctx.signal, () => invokeModuleTool(metaModule, "cross_platform_greeting", rawArgs, ctx)),
   },
   lintOperation,
 ];

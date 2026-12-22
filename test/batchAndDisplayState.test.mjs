@@ -255,6 +255,57 @@ test("c64_graphics.get_display_state reports the bitmap address from D018 bit 3"
   assert.equal(result.structuredContent?.data.charOrBitmapAddress, "$2000");
 });
 
+const displayState = async (registers) => {
+  const result = await toolRegistry.invoke("c64_graphics", { op: "get_display_state" }, makeCtx({ platformId: "vice", clientOverrides: buildVicState(registers) }));
+  assert.equal(result.isError, undefined);
+  return result.structuredContent.data;
+};
+
+test("[A:TOOL-947] get_display_state reports the mode bit combinations that show a black window as invalid", async () => {
+  // ECM with BMM, with MCM and with both (Bauer, "The VIC-II", 3.7.3.6 to 3.7.3.8).
+  for (const registers of [{ d011: 0x7B, d016: 0x08 }, { d011: 0x5B, d016: 0x18 }, { d011: 0x7B, d016: 0x18 }]) {
+    const state = await displayState(registers);
+    assert.equal(state.mode, "invalid", JSON.stringify(registers));
+    assert.match(state.warnings.join(" "), /black/);
+  }
+  for (const [registers, mode] of [[{ d011: 0x5B, d016: 0x08 }, "extended_color_text"], [{ d011: 0x3B, d016: 0x08 }, "hires_bitmap"], [{ d011: 0x3B, d016: 0x18 }, "multicolor_bitmap"], [{ d011: 0x1B, d016: 0x18 }, "multicolor_text"]]) {
+    assert.equal((await displayState({ ...registers, d018: 0x18 })).mode, mode);
+  }
+});
+
+test("[A:TOOL-948] get_display_state says where the VIC-II reads the character ROM instead of RAM", async () => {
+  // $DD00 bits 0-1: 3 = bank 0, 2 = bank 1, 1 = bank 2, 0 = bank 3.
+  for (const [dd00, address, inRom] of [[3, "$1000", true], [2, "$5000", false], [1, "$9000", true], [0, "$D000", false]]) {
+    const state = await displayState({ dd00, d018: 0x14 });
+    assert.equal(state.charOrBitmapAddress, address);
+    assert.equal(state.charsetInRom, inRom, address);
+  }
+  assert.equal((await displayState({ d018: 0x16 })).charsetInRom, true);
+  assert.equal((await displayState({ d018: 0x18 })).charsetInRom, false);
+  // Bitmap at $0000 of bank 2: its bytes from $9000 on come from ROM. At $2000 of the bank all of it is RAM.
+  const low = await displayState({ d011: 0x3B, d016: 0x08, d018: 0x80, dd00: 1 });
+  assert.equal(low.charsetInRom, false);
+  assert.match(low.warnings.join(" "), /\$9000-\$9FFF.*bitmap/);
+  assert.equal((await displayState({ d011: 0x3B, d016: 0x08, d018: 0x88, dd00: 1 })).warnings, undefined);
+  // Screen memory at $1400.
+  assert.match((await displayState({ d018: 0x58 })).warnings.join(" "), /screen codes at \$1400/);
+});
+
+test("[A:TOOL-948] c64_extract sprites marks blocks that the VIC-II cannot see", async () => {
+  const memory = new Uint8Array(0x10000).fill(0xff);
+  const scan = async (address) => {
+    const client = { async readMemory(from, length) { const start = parseInt(from.slice(1), 16); return { success: true, data: `$${Buffer.from(memory.slice(start, start + Number(length))).toString("hex")}` }; } };
+    const result = await toolRegistry.invoke("c64_extract", { op: "sprites", address, length: 128, pauseDuringRead: false }, makeCtx({ platformId: "vice", clientOverrides: client }));
+    assert.equal(result.isError, undefined, JSON.stringify(result.content));
+    return JSON.parse(result.content[0].text);
+  };
+  for (const [address, hidden] of [["$1000", [true, true]], ["$9FC0", [true, undefined]], ["$5000", [undefined, undefined]], ["$2000", [undefined, undefined]]]) {
+    const data = await scan(address);
+    assert.deepEqual(data.sprites.map((sprite) => sprite.vicSeesRom), hidden, address);
+    assert.equal(/character ROM/.test((data.warnings ?? []).join(" ")), hidden.includes(true), address);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // c64_batch failure reporting and bounds
 // ---------------------------------------------------------------------------

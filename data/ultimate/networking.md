@@ -37,6 +37,7 @@ Scope: U64, 2026-12-10, host as peer, medians unless stated. Port 64 from a host
   A READ returns at most 1472 bytes; request at most 512 for older firmware (c64://ultimate/uci). <!-- A:UCI-145 A:UCI-146 -->
 - A small command costs about 1.7 ms before any data moves (7-byte WRITE_SOCKET including the TCP send; IDENTIFY answers after 0.13 ms, 4.0 ms with the response copy); the rest is the C64's copy loop through `$DF1D/$DF1E`. <!-- A:NET-022 -->
   892-byte UDP writes to a host: 40 cycles per byte gave 21.6 KiB/s (40.3 ms), 14 cycles per byte 56.2 KiB/s (15.5 ms). <!-- A:NET-023 -->
+- Status `12,SEND ERROR: 12` on a UDP WRITE_SOCKET means that no send buffer was free and nothing was sent: send the datagram again. 3.15a has one such buffer for all UDP senders of the device (UCI, syslog, ident, streams); master since 2026-11-10 has 8. <!-- A:NET-160 -->
 - A command holds at most 895 bytes. <!-- A:UCI-047 -->
   WRITE_SOCKET `03 11 <h>` leaves 892 payload bytes. A longer command is cut to 895 bytes without an error. <!-- A:UCI-048 -->
 - OPEN_TCP to an address that does not answer blocks for about 18 s (c64://ultimate/uci); open sockets behind a status screen, not in the game loop. <!-- A:UCI-155 -->

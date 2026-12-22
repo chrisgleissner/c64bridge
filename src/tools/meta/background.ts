@@ -8,8 +8,8 @@ import { promises as fs } from "node:fs";
 import { dirname, resolve as resolvePath, join as joinPath, sep } from "node:path";
 import type { C64Facade } from "../../device.js";
 import { readScreenThroughFacade } from "../../monitor/screenRead.js";
-import { resolveAddressSymbol } from "../../knowledge.js";
-import { assertAddressRange, assertNotBareHex, parseNumericLiteral } from "../../numericArg.js";
+import { assertAddressRange, formatAddressForMessage, parseNumericLiteral } from "../../numericArg.js";
+import { parseAddressArg } from "../memory.js";
 import { stripHexByteSeparators } from "../hex.js";
 import { loggerFor } from "../../logger.js";
 import { formatTimestampSpec, parseTimestampSpec } from "./util.js";
@@ -71,8 +71,9 @@ const MAX_TASK_RESULT_WAIT_MS = 60_000;
 
 // Operations runOperation implements, including the *_memory aliases.
 const SUPPORTED_OPERATIONS = ["read", "write", "read_screen", "menu_button", "read_memory", "write_memory"] as const;
-// The registry file is rewritten on every persist, so a stored result stays small (a screen is 1000 characters).
-const MAX_STORED_RESULT_CHARS = 1024;
+// The registry file is rewritten on every persist, so a stored result stays small. A 40x25 screen fits even when
+// JSON escapes every character: 25 rows of 40 characters and 24 line ends, two characters each, and the quotes.
+const MAX_STORED_RESULT_CHARS = 2100;
 
 function summariseResult(result: unknown): unknown {
   let text: string;
@@ -353,6 +354,15 @@ async function ensureResultAndLog(task: BackgroundTask): Promise<void> {
   }
 }
 
+/** Writes a log line whose failure must not change what happens to the task. */
+async function noteInTaskLog(task: BackgroundTask, message: string): Promise<void> {
+  try {
+    await appendTaskLog(task, message);
+  } catch (error) {
+    logger.warn(`Unable to write the log of background task ${task.name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 async function appendTaskLog(task: BackgroundTask, message: string): Promise<void> {
   const logPath = resolvePath(getBackgroundTaskFolderAbsolute(task.id), "log.txt");
   const ts = formatTimestampSpec(task.updatedAt ?? task.startedAt ?? new Date());
@@ -480,9 +490,7 @@ function scheduleNextRun(task: BackgroundTask, ctx: Parameters<ToolDefinition["e
         assertIntervalAllowed(task);
       } catch (error) {
         if (!(error instanceof ToolExecutionError) || error.code !== "resource_conflict") throw error;
-        await appendTaskLog(task, `skipped iteration: ${error.message}`).catch((logError) => {
-          logger.warn(`Unable to log the skipped iteration of background task ${task.name}: ${String(logError)}`);
-        });
+        await noteInTaskLog(task, `skipped iteration: ${error.message}`);
         scheduleNextRun(task, ctx);
         return;
       }
@@ -498,12 +506,12 @@ function scheduleNextRun(task: BackgroundTask, ctx: Parameters<ToolDefinition["e
       if (task.maxIterations && task.iterations >= task.maxIterations) {
         transition(task, "completed");
         task.stoppedAt = new Date();
-        await appendTaskLog(task, `completed iterations=${task.iterations}`);
+        await noteInTaskLog(task, `completed iterations=${task.iterations}`);
         await persistTasks([task]);
         return;
       }
       if (Date.now() - (task._lastPersistedAt ?? 0) >= 1000) {
-        await appendTaskLog(task, `iteration=${task.iterations}`);
+        await noteInTaskLog(task, `iteration=${task.iterations}`);
         await persistTasks([task]);
       }
       scheduleNextRun(task, ctx);
@@ -515,7 +523,7 @@ function scheduleNextRun(task: BackgroundTask, ctx: Parameters<ToolDefinition["e
       task.stoppedAt = new Date();
       // Nothing may escape this timer callback: an unhandled rejection ends the process when no handler is installed.
       try {
-        await appendTaskLog(task, `error: ${task.lastError}`);
+        await noteInTaskLog(task, `error: ${task.lastError}`);
         await persistTasks([task]);
       } catch (persistError) {
         logger.warn(`Unable to record the failure of background task ${task.name}: ${persistError instanceof Error ? persistError.message : String(persistError)}`);
@@ -554,7 +562,8 @@ registerTaskSource("interval", {
   stopAll: stopAllIntervalTasks,
 });
 
-function validateTaskOperation(operation: string, args: Record<string, unknown>): void {
+/** Checks the operation and returns its arguments with a symbolic address replaced by its number. */
+function validateTaskOperation(operation: string, args: Record<string, unknown>): Record<string, unknown> {
   if (!(SUPPORTED_OPERATIONS as readonly string[]).includes(operation)) {
     throw new ToolValidationError(
       `Unsupported background task operation '${operation}'. Allowed operations: ${SUPPORTED_OPERATIONS.join(", ")}.`,
@@ -572,7 +581,8 @@ function validateTaskOperation(operation: string, args: Record<string, unknown>)
   }
   if (normalised === "read" || normalised === "write") {
     // Checked now, so a bad argument fails the start instead of killing the task after one interval.
-    const address = parseTaskAddress(String(args.address ?? "$0400"));
+    const rawAddress = String(args.address ?? "$0400");
+    const address = parseAddressArg(rawAddress, "$.arguments.address");
     let length: number;
     if (normalised === "read") {
       const rawLength = String(args.length ?? "16");
@@ -589,17 +599,10 @@ function validateTaskOperation(operation: string, args: Record<string, unknown>)
       length = hex.length / 2;
     }
     assertAddressRange(address, length, "$.arguments.address");
+    // A label belongs to the program that runs now; the next program start must not move or invalidate the task's address.
+    if (parseNumericLiteral(rawAddress) === undefined) return { ...args, address: formatAddressForMessage(address) };
   }
-}
-
-function parseTaskAddress(raw: string): number {
-  const literal = parseNumericLiteral(raw, "$.arguments.address");
-  const address = literal ?? resolveAddressSymbol(raw);
-  if (address === undefined) {
-    assertNotBareHex(raw, "$.arguments.address");
-    throw new ToolValidationError(`Invalid address "${raw}"`, { path: "$.arguments.address" });
-  }
-  return address;
+  return args;
 }
 
 const noArgsSchema = objectSchema<Record<string, never>>({ description: "No arguments", properties: {}, additionalProperties: false });
@@ -749,7 +752,7 @@ export const tools: ToolDefinition[] = [
         const parsed = startBackgroundTaskArgsSchema.parse(args ?? {});
         assertNoForeignRunningTask(parsed.name, disk);
         if (looksLikeAllowlistKey(parsed.operation)) return await startCallTask(parsed, (args ?? {}) as Record<string, unknown>, ctx);
-        validateTaskOperation(parsed.operation, (parsed.arguments as Record<string, unknown> | undefined) ?? {});
+        const taskArgs = validateTaskOperation(parsed.operation, (parsed.arguments as Record<string, unknown> | undefined) ?? {});
         // The effect of the task operation is checked once, at start; a running task is not re-checked.
         assertAccess("c64_system", "start_task", taskOperationEffect(parsed.operation));
         const now = new Date();
@@ -775,7 +778,7 @@ export const tools: ToolDefinition[] = [
           name: parsed.name,
           type: "background",
           operation: parsed.operation,
-          args: (parsed.arguments as Record<string, unknown>) ?? {},
+          args: taskArgs,
           intervalMs: parsed.intervalMs ?? ownedInterval?.intervalMs ?? 1000,
           maxIterations: parsed.maxIterations,
           iterations: 0,
@@ -865,7 +868,7 @@ export const tools: ToolDefinition[] = [
         }
         requireOwnership(task);
         stopTask(task);
-        await appendTaskLog(task, "stopped");
+        await noteInTaskLog(task, "stopped");
         await persistTasks([task]);
         return jsonResult({ stopped: true, name: task.name, status: toLegacyStatus(task.state) }, { success: true });
       } catch (error) {
@@ -969,12 +972,19 @@ export const tools: ToolDefinition[] = [
         }
         const call = (await waitForTask(found.id, waitMs, ctx.signal)) ?? found;
         const done = call.state !== "working";
-        return jsonResult({
+        // A client shows an image only from an image block, so images follow the JSON summary as in c64_batch.
+        const images = done ? (call.result?.content ?? []).filter((block) => block.type === "image") : [];
+        const result = call.result && images.length > 0
+          ? { ...call.result, content: call.result.content.filter((block) => block.type !== "image") }
+          : call.result;
+        const summary = jsonResult({
           name: call.name ?? parsed.name, id: call.id, kind: "call", status: toLegacyStatus(call.state),
           statusMessage: call.statusMessage ?? null, done,
-          ...(done && call.result ? { result: call.result } : {}),
+          ...(done && result ? { result } : {}),
+          ...(images.length > 0 ? { images: images.length } : {}),
           ...(done && call.error ? { error: call.error } : {}),
         }, { success: true });
+        return images.length > 0 ? { ...summary, content: [...summary.content, ...images] } : summary;
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);
         return unknownErrorResult(error);
@@ -989,18 +999,15 @@ export const tools: ToolDefinition[] = [
     tags: ["background", "scheduler"],
     async execute(args) {
       try {
-        await ensureTasksLoaded();
-        await loadTasks();
         stopAllBackgroundTasksArgsSchema.parse(args ?? {});
+        // Every task stops before the first file access, so a problem with the state files cannot leave one running.
         const stoppedTasks: BackgroundTask[] = [];
         for (const task of TASKS.values()) {
           // Tasks that already finished or were stopped are left as they are.
           if (task.state !== "working" || !isOwned(task)) continue;
           stopTask(task);
           stoppedTasks.push(task);
-          await appendTaskLog(task, "stopped");
         }
-        await persistTasks(stoppedTasks);
         let stoppedCalls = 0;
         const namedCalls = listNamedCallTasks();
         for (const call of namedCalls) {
@@ -1008,6 +1015,14 @@ export const tools: ToolDefinition[] = [
           cancelCallTask(call.id);
           stoppedCalls += 1;
         }
+        try {
+          await ensureTasksLoaded();
+          await loadTasks();
+        } catch (error) {
+          logger.warn(`Unable to read the background task state after stopping the tasks: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        for (const task of stoppedTasks) await noteInTaskLog(task, "stopped");
+        await persistTasks(stoppedTasks);
         return jsonResult({ stoppedAll: true, count: stoppedTasks.length + stoppedCalls, totalTasks: TASKS.size + namedCalls.length }, { success: true });
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);

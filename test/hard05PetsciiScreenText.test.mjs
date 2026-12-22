@@ -69,3 +69,15 @@ test("a NUL character cannot end a BASIC line early and expose raw token bytes",
   }
   assert.ok(buildPetsciiScreenBasic({ text: "\u0000" }).includes("CHR$(0)"));
 });
+
+test("G-03: a text of 25 lines fills the screen without scrolling; a short text keeps its place", () => {
+  const text = Array.from({ length: 25 }, (_, i) => `LINE ${i + 1}`).join("\n");
+  for (const value of [text, `${text}\n`]) {
+    const lines = buildPetsciiScreenBasic({ text: value }).split("\n");
+    assert.match(lines[0], /CHR\$\(147\);$/, "the text starts on the first row");
+    assert.equal(lines[1], '20 PRINT "LINE 1"');
+    assert.equal(lines[25], '260 PRINT "LINE 25";', "no line feed after the last row");
+    assert.match(lines[26], /POKE828/);
+  }
+  assert.match(buildPetsciiScreenBasic({ text: "HI" }).split("\n")[0], /CHR\$\(147\)$/);
+});

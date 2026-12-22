@@ -163,6 +163,10 @@ test("c64_debug diagnose against the VICE mock returns the documented shape", as
     assert.deepEqual(data.frameCounter, { address: "$C100", symbol: "main+256", first: 0, last: 0 });
     assert.deepEqual(Object.keys(data.vectors), ["irq0314", "brk0316", "nmi0318", "hardwareIrq", "hardwareNmi", "hardwareReset"]);
     assert.equal(vice.running, true, "a running CPU is left running");
+    const numeric = await debugModuleGroup.invoke("c64_debug", {
+      op: "diagnose", sampleIntervalMs: 10, codeRange: { start: 0xc000, end: 0xc002 },
+    }, context(client, "vice"));
+    assert.equal(numeric.structuredContent?.data.verdict, "stuck_pc", JSON.stringify(numeric.content));
   });
 });
 

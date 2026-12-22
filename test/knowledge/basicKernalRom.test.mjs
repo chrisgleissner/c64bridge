@@ -475,6 +475,32 @@ knowledgeTest(["BAS-063"], "upload_run_basic tokenization expands only '?', no S
   assert.equal(body(long).length, 1 + 1 + 1 + 120 + 1, "PRINT token, space, and the 122-character string stored whole in a 135-character source line");
 });
 
+knowledgeTest(["BAS-063b"], "upload_run_basic accepts a line of at most 250 tokenized bytes, the longest that the ROM can relink", async (t) => {
+  const { basicToPrg } = await import("../../src/tools/translation/basicTokenizer.js");
+  const rem = (length, line = 300) => `${line} REM${"A".repeat(length - 1)}`; // the REM token and length - 1 characters
+  assert.throws(() => basicToPrg(`10 PRINT\n${rem(251)}`), /Line 300 is 251 bytes after tokenizing.*250.*Split/);
+  const values = (count) => `30 DATA ${Array(count).fill("255").join(",")}`;
+  assert.throws(() => basicToPrg(values(65)), /Line 30 is 261 bytes/);
+  basicToPrg(values(60));
+  const basicPath = gateRom(t, "C64/basic-901226-01.bin");
+  if (!basicPath) return;
+  const basicRom = fs.readFileSync(basicPath);
+  // LINKPRG on the ROM: true when the relink of $0801 ends and leaves the link that the tokenizer wrote.
+  const relinks = (body, line) => {
+    const mem = new Uint8Array(65536);
+    mem.set(basicRom, 0xa000);
+    const next = 0x0801 + 4 + body.length + 1;
+    mem.set([next & 0xff, next >> 8, line & 0xff, line >> 8, ...body, 0, 0, 0], 0x0801);
+    mem[0x2b] = 0x01; mem[0x2c] = 0x08;
+    try { new Cpu6502(mem).call(0xa533, {}, 100000); } catch { return false; }
+    return (mem[0x0801] | (mem[0x0802] << 8)) === next;
+  };
+  for (const line of [10, 300]) {
+    assert.equal(relinks([...basicToPrg(rem(250, line))].slice(6, -3), line), true, `line ${line}, 250 bytes`);
+    assert.equal(relinks([0x8f, ...Array(250).fill(0x41)], line), false, `line ${line}, 251 bytes`);
+  }
+});
+
 knowledgeTest(["BAS-064"], "BASIC V2 has no MID$ assignment statement: MID$ is a function token outside the statement dispatch", () => {
   const b = facts.basic;
   const mid = b.keywords.find((k) => k.name === "MID$");

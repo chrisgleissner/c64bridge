@@ -6,6 +6,7 @@ import {
   type OperationMap,
 } from "./types.js";
 import {
+  addressSchema,
   arraySchema,
   booleanSchema,
   literalSchema,
@@ -49,7 +50,7 @@ import { diagnose, type Diagnosis } from "../debugger/diagnosis.js";
 import { describeCheckpointHit, foldedHistory, readMachine } from "../debugger/inspect.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { type CpuState, cpuStateOf, labelsOf, registerMetadata, registerMetadataCache, reportCpu } from "./debugStop.js";
-import { addressSchema, conditionSchema, executeTrace, executeTryRun, listed, traceArgsSchema, tryRunArgsSchema } from "./debugTrace.js";
+import { conditionSchema, executeTrace, executeTryRun, listed, sharedAddressSchema, traceArgsSchema, tryRunArgsSchema } from "./debugTrace.js";
 import { resolveAddressSymbol } from "../knowledge.js";
 
 interface DebugOperationMap extends OperationMap {
@@ -187,14 +188,14 @@ const createCheckpointArgsSchema = objectSchema({
   description: "Create a new checkpoint (breakpoint) in VICE.",
   properties: {
     op: literalSchema("create_checkpoint"),
-    address: addressSchema,
-    endAddress: optionalSchema(stringSchema({ description: "Inclusive end, in the same forms as address.", minLength: 1 })),
+    address: sharedAddressSchema,
+    endAddress: optionalSchema(addressSchema({ description: "Inclusive end, in the forms of address." })),
     stopOnHit: optionalSchema(booleanSchema({ description: "Pause when hit.", default: true })),
     enabled: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
     temporary: optionalSchema(booleanSchema({ description: "One-shot. Requires a running CPU.", default: false })),
     label: optionalSchema(stringSchema({ description: "Name shown at a hit.", maxLength: 64 })),
     condition: conditionSchema,
-    waitMs: optionalSchema(numberSchema({ description: "Run on until the hit, up to this long, and report it.", integer: true, minimum: 1, maximum: 60000 })),
+    waitMs: optionalSchema(numberSchema({ description: "Run on to the hit, up to this long, and report it.", integer: true, minimum: 1, maximum: 60000 })),
     operations: optionalSchema(objectSchema<CheckpointOperationsRecord>({
       description: "Checkpoint operation filters.",
       properties: {
@@ -308,7 +309,7 @@ const waitForStateArgsSchema = objectSchema({
   description: "Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first.",
   properties: {
     op: literalSchema("wait_for_state"),
-    expectedPC: optionalSchema(stringSchema({ description: "PC address to wait for, in the same forms as address.", minLength: 1 })),
+    expectedPC: optionalSchema(addressSchema({ description: "PC address to wait for, in the same forms as address." })),
     timeoutMs: optionalSchema(numberSchema({ description: "Maximum wait time in milliseconds.", integer: true, minimum: 1, maximum: 60000, default: 5000 })),
     pollMs: optionalSchema(numberSchema({ description: "Poll interval in milliseconds.", integer: true, minimum: 10, maximum: 1000, default: 100 })),
   },
@@ -374,7 +375,7 @@ const profileFrameArgsSchema = objectSchema({
     frameClock: listed(optionalSchema(frameClockSchema), frameClockSchema.jsonSchema),
     frames: optionalInteger(1, 600, 60),
     routines: listed(optionalSchema(arraySchema(objectSchema<{ entry: string; exit?: string }>({
-      properties: { entry: stringSchema({ minLength: 1, maxLength: 64 }), exit: optionalSchema(stringSchema({ minLength: 1, maxLength: 64 })) },
+      properties: { entry: addressSchema({ maxLength: 64 }), exit: optionalSchema(addressSchema({ maxLength: 64 })) },
       required: ["entry"],
       additionalProperties: false,
     }), { maxItems: 16 })), { type: "array", items: { properties: { entry: {}, exit: {} } } }),
@@ -391,7 +392,7 @@ const diagnoseArgsSchema = objectSchema({
     samples: listed(optionalSchema(numberSchema({ integer: true, minimum: 2, maximum: 10 })), INTEGER),
     sampleIntervalMs: optionalInteger(10, 1000, 50),
     codeRange: listed(optionalSchema(objectSchema<{ start: string; end: string }>({
-      properties: { start: stringSchema({ minLength: 1 }), end: stringSchema({ minLength: 1 }) },
+      properties: { start: addressSchema(), end: addressSchema() },
       required: ["start", "end"],
       additionalProperties: false,
     })), { type: "object", properties: { start: {}, end: {} } }),
@@ -1266,7 +1267,7 @@ export const debugModuleGroup = defineToolModule({
   tools: [
     {
       name: "c64_debug",
-      description: "Find why a C64 program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.",
+      description: "Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.",
       summary: "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
       inputSchema: discriminatedUnionSchema({
         description: "Available debugger operations.",

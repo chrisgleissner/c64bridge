@@ -46,6 +46,13 @@
             "description": "Label file (VICE .vs, 64tass, ACME or KickAssembler); labels annotate disassembly and are accepted where c64_memory and c64_debug take an address.",
             "minLength": 1
           },
+          "verify": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Poll the screen until the program ends, shows a BASIC error (with its line) or output, or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. An error with undecided:true means that the evidence does not show whether it ran. Without verify nothing is observed. Limits depend on op."
+          },
           "machine": {
             "type": "object",
             "description": "turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC"
@@ -54,13 +61,6 @@
             "type": "string",
             "description": "Commodore BASIC v2 program source to upload and run.",
             "minLength": 1
-          },
-          "verify": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Poll the screen until the program ends, shows a BASIC error (with its line) or the poll window (C64BRIDGE_POLL_MAX_MS, default 2 s) ends. Without verify nothing is observed. Limits depend on op."
           },
           "autoFix": {
             "type": [
@@ -118,10 +118,10 @@
                       "address": {
                         "type": [
                           "string",
+                          "integer",
                           "null"
                         ],
-                        "description": "Address for memory_equals",
-                        "minLength": 1
+                        "description": "Address for memory_equals"
                       },
                       "expected": {
                         "type": [
@@ -207,9 +207,11 @@
               "description": "Memory range to snapshot",
               "properties": {
                 "address": {
-                  "type": "string",
-                  "description": "Start address",
-                  "minLength": 1
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "description": "Start address"
                 },
                 "length": {
                   "type": "integer",
@@ -307,7 +309,7 @@
         "required": [
           "op"
         ],
-        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Load and run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
+        "description": "Program operations.\n\nOperations:\n- load_prg [write]: Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). Required: path. Optional: location, symbolsFile.\n- run_prg [write]: Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Required: path. Optional: location, symbolsFile, verify, machine.\n- run_crt [c64u, u2] [write]: Run a CRT cartridge image from an Ultimate path, or upload a host file with location host (c64u/u2). Required: path. Optional: location.\n- upload_run_basic [write]: Tokenize BASIC v2 source, upload and run it; verify:true reports BASIC errors with their line. Required: program. Optional: verify, autoFix.\n- upload_run_asm [write]: Assemble 6502/6510 source (ACME, ca65, 64tass syntax; .include/.incbin read host files), upload and run it. Required: program. Optional: verify, listing.\n- batch_run [write]: Run multiple PRG/CRT programs with post-run assertions. Required: programs. Optional: continueOnError, durationMs, outputPath, resetDelayMs.\n- bundle_run [write]: Capture screen, memory and debug registers into a bundle. Required: runId, outputPath. Optional: captureScreen, memoryRanges, captureDebugReg.\n- cross_platform_greeting [write]: Greet on the configured backends with screenshots and verification. Optional: platforms, messageTemplate, verify, captureScreenshot, outputPath, restoreActiveBackend, timeoutMs, pollIntervalMs.\n- lint: Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. Optional: source, path, rules, cycles.",
         "additionalProperties": false
       },
       "annotations": {
@@ -369,9 +371,11 @@
             "description": "Selects the operation."
           },
           "address": {
-            "type": "string",
-            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
           },
           "length": {
             "type": "integer",
@@ -505,24 +509,32 @@
             "maximum": 512
           },
           "source": {
-            "type": "string",
-            "description": "Source start address, in the same forms as address.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Source start address, in the same forms as address."
           },
           "dest": {
-            "type": "string",
-            "description": "Destination start address, in the same forms as source.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Destination start address, in the same forms as source."
           },
           "startAddress": {
-            "type": "string",
-            "description": "Start of the search range, in the same forms as address.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Start of the search range, in the same forms as address."
           },
           "endAddress": {
-            "type": "string",
-            "description": "End of the search range (inclusive), in the same forms as startAddress.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "End of the search range (inclusive), in the same forms as startAddress."
           },
           "maxResults": {
             "type": [
@@ -535,14 +547,18 @@
             "default": 10
           },
           "address1": {
-            "type": "string",
-            "description": "First region start address, in the same forms as address.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "First region start address, in the same forms as address."
           },
           "address2": {
-            "type": "string",
-            "description": "Second region start address, in the same forms as address1.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Second region start address, in the same forms as address1."
           },
           "maxDiffs": {
             "type": [
@@ -1883,9 +1899,9 @@
         "additionalProperties": false
       },
       "annotations": {
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": false,
+        "idempotentHint": true,
         "openWorldHint": false
       },
       "_meta": {
@@ -2617,7 +2633,7 @@
               "string",
               "null"
             ],
-            "description": "Drive emulation mode for verification.",
+            "description": "Drive type to set before mounting.",
             "enum": [
               "1541",
               "1571",
@@ -3170,6 +3186,11 @@
             "description": "Snapshot file path (absolute or workspace-relative).",
             "minLength": 1
           },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Replace an existing file.",
+            "default": false
+          },
           "applyToFlash": {
             "type": [
               "boolean",
@@ -3184,9 +3205,6 @@
           },
           "prgPath": {
             "type": "string"
-          },
-          "overwrite": {
-            "type": "boolean"
           },
           "root": {
             "type": [
@@ -3262,7 +3280,7 @@
         "required": [
           "op"
         ],
-        "description": "Configuration operations.\n\nOperations:\n- list: List configuration categories reported by the firmware.\n- get: Read a category or item (Ultimate: choices). Required: category. Optional: item, includeSecretValues.\n- set [write]: Write a configuration value in the selected category. Required: category, item, value.\n- batch_update [write]: Apply several configuration updates at once. Pass `updates` as {category: {item: value}}. Optional: updates.\n- load_flash [c64u, u2] [destructive]: Load configuration from flash. Optional: category.\n- save_flash [c64u, u2] [destructive]: Persist the configuration to flash. Optional: category.\n- reset_defaults [c64u, u2] [destructive]: Reset configuration to factory defaults. Optional: category.\n- read_debugreg [c64u]: Read the Ultimate debug register ($D7FF).\n- write_debugreg [c64u] [destructive]: Write a hex value to the Ultimate debug register ($D7FF). Required: value.\n- info: Retrieve Ultimate hardware information and status.\n- version: Fetch firmware version details.\n- snapshot [write]: Snapshot configuration to disk. Required: path.\n- restore [write]: Restore configuration from a snapshot file. Writes only items that differ; a category the device refuses (e.g. 403 for a wrong network password) does not stop the others and is named in the error. Required: path. Optional: applyToFlash.\n- diff: Compare configuration with a snapshot. Required: path.\n- apply_profile [write]: Apply a machine profile (turbo, REU, UCI, SIDs, video); returns the snapshot to restore and the unsupported entries. Required: machine.\n- write_cfg [write]: Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. Required: machine, prgPath. Optional: overwrite.\n- shuffle [c64u, u2] [write]: Run each PRG/CRT found, optionally capturing the screen. Optional: root, extensions, durationMs, captureScreen, maxPrograms, outputPath, resetDelayMs.",
+        "description": "Configuration operations.\n\nOperations:\n- list: List configuration categories reported by the firmware.\n- get: Read a category or item (Ultimate: choices). Required: category. Optional: item, includeSecretValues.\n- set [write]: Write a configuration value in the selected category. Required: category, item, value.\n- batch_update [write]: Apply several configuration updates at once. Pass `updates` as {category: {item: value}}. Optional: updates.\n- load_flash [c64u, u2] [destructive]: Load configuration from flash. Optional: category.\n- save_flash [c64u, u2] [destructive]: Persist the configuration to flash. Optional: category.\n- reset_defaults [c64u, u2] [destructive]: Reset configuration to factory defaults. Optional: category.\n- read_debugreg [c64u]: Read the Ultimate debug register ($D7FF).\n- write_debugreg [c64u] [destructive]: Write a hex value to the Ultimate debug register ($D7FF). Required: value.\n- info: Retrieve Ultimate hardware information and status.\n- version: Fetch firmware version details.\n- snapshot [write]: To a file. Required: path. Optional: overwrite.\n- restore [write]: Restore configuration from a snapshot file. Writes only items that differ; a category the device refuses (e.g. 403 for a wrong network password) does not stop the others and is named in the error. Required: path. Optional: applyToFlash.\n- diff: Compare configuration with a snapshot. Required: path.\n- apply_profile [write]: Apply a machine profile (turbo, REU, UCI, SIDs, video); returns the snapshot to restore and the unsupported entries. Required: machine.\n- write_cfg [write]: Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg. Required: machine, prgPath. Optional: overwrite.\n- shuffle [c64u, u2] [write]: Run each PRG/CRT found, optionally capturing the screen. Optional: root, extensions, durationMs, captureScreen, maxPrograms, outputPath, resetDelayMs.",
         "additionalProperties": false
       },
       "annotations": {
@@ -3345,10 +3363,10 @@
           "address": {
             "type": [
               "string",
+              "integer",
               "null"
             ],
-            "description": "Start address ($HHHH or decimal) Limits depend on op.",
-            "minLength": 1
+            "description": "Start address ($HHHH or decimal) Limits depend on op."
           },
           "length": {
             "type": "integer",
@@ -3642,7 +3660,7 @@
     {
       "name": "c64_debug",
       "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
-      "description": "Find why a C64 program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.",
+      "description": "Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultimate hardware: from a crash record), trace who changes memory, try a routine, profile raster time, VICE breakpoints.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3677,16 +3695,19 @@
             "description": "Checkpoint id."
           },
           "address": {
-            "type": "string",
+            "type": [
+              "string",
+              "integer"
+            ],
             "description": "Address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
           },
           "endAddress": {
             "type": [
               "string",
+              "integer",
               "null"
             ],
-            "description": "Inclusive end, in the same forms as address.",
-            "minLength": 1
+            "description": "Inclusive end, in the forms of address."
           },
           "stopOnHit": {
             "type": [
@@ -3724,7 +3745,7 @@
               "integer",
               "null"
             ],
-            "description": "Run on until the hit, up to this long, and report it.",
+            "description": "Run on to the hit, up to this long, and report it.",
             "minimum": 1,
             "maximum": 60000
           },
@@ -3858,10 +3879,10 @@
           "expectedPC": {
             "type": [
               "string",
+              "integer",
               "null"
             ],
-            "description": "PC address to wait for, in the same forms as address.",
-            "minLength": 1
+            "description": "PC address to wait for, in the same forms as address."
           },
           "timeoutMs": {
             "type": [

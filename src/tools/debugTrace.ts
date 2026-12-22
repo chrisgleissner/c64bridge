@@ -8,7 +8,7 @@ import { cpuStateOf, reportCpu } from "./debugStop.js";
 import { ToolValidationError } from "./errors.js";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { jsonResult } from "./responses.js";
-import { booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
+import { addressSchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
 import { assemblyToPrgDetailed } from "./translation/assembler.js";
 import { getProgramImage, getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext } from "./types.js";
@@ -20,19 +20,19 @@ export function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]
 
 const frames = (maximum: number) => listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum })), { type: "integer" });
 
-const ADDRESS_JSON = { type: "string", description: `Address: ${ADDRESS_FORMS}.` } as const;
-export const addressSchema = listed(stringSchema({ minLength: 1 }), ADDRESS_JSON);
+/** One schema for every operation, so that tools/list describes the address forms once. */
+export const sharedAddressSchema = addressSchema({ description: `Address: ${ADDRESS_FORMS}.` });
 export const conditionSchema = listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string", description: "Hit only if true, e.g. A == 0 && @lives > 3; @ reads a byte." });
 
 export const traceArgsSchema = objectSchema({
   description: "Who writes, reads or runs an address, by instruction, value and caller; the program runs on.",
   properties: {
     op: literalSchema("trace"),
-    address: addressSchema,
+    address: sharedAddressSchema,
     length: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 0x10000 })), { type: "integer", description: "Bytes watched." }),
     access: listed(optionalSchema(stringSchema({ enum: ["store", "load", "execute", "access"] })), { enum: ["store", "load", "execute", "access"] }),
     condition: conditionSchema,
-    entry: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string", description: "Call this routine first." }),
+    entry: listed(optionalSchema(addressSchema()), { type: "string", description: "Call this routine first." }),
     frames: frames(3000),
     maxHits: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 2000 })), { type: "integer" }),
   },
@@ -44,7 +44,7 @@ export const tryRunArgsSchema = objectSchema({
   description: "Call a routine at address, or without it run the program on; report result, changed memory and faults; then restore.",
   properties: {
     op: literalSchema("try_run"),
-    address: listed(optionalSchema(stringSchema({ minLength: 1 })), ADDRESS_JSON),
+    address: listed(optionalSchema(sharedAddressSchema), sharedAddressSchema.jsonSchema),
     regs: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string", description: "A=5 X=$10" }),
     set: listed(optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), { type: "object", description: "Patches: {lives:\"03\",\"loop+2\":\"LDX #8\"}" }),
     frames: frames(1500),

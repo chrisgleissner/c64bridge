@@ -355,6 +355,7 @@ export async function submitCall(spec: CallSpec): Promise<CallTask> {
       ...spec.ctx,
       signal: task.controller.signal,
       taskLease: id,
+      foregroundCall: undefined, // the task outlives the submitting call and must not follow a switch made there
       ...(taskFacade ? { taskFacade } : {}),
       reportProgress: (completed, total, message) => {
         if (message !== undefined && task.state === "working") task.statusMessage = message;

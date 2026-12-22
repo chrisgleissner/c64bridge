@@ -2,7 +2,9 @@ import { rangeOverlapsIo } from "./ioRange.js";
 import { readHostFile } from "./hostPaths.js";
 import { ToolValidationError } from "./tools/errors.js";
 import { quantizeDithered, type DitherMode } from "./assets/dither.js";
+import { translateSourceColors } from "./assets/palettes.js";
 import type { ClashEntry } from "./assets/clash.js";
+import type { ResizeStrategy } from "jimp";
 
 
 export type VicBitmapMode = "hires" | "multicolor";
@@ -37,6 +39,9 @@ export interface PreparedVicBitmap {
   readonly colorRam: Uint8Array;
   /** Cells that needed more colours than the mode allows; x and y are in 320x200 display pixels. */
   readonly clashes?: readonly ClashEntry[];
+  /** Known palette whose colours were translated by index; absent when the source uses VIC_PALETTE or no known palette. */
+  readonly sourcePalette?: string;
+  readonly warnings?: readonly string[];
 }
 
 export interface VicBitmapMemoryLayout {
@@ -64,7 +69,7 @@ interface JimpBitmapLike {
     readonly data: Uint8Array | Buffer;
   };
   clone(): JimpBitmapLike;
-  resize(options: { w: number; h: number }): JimpBitmapLike;
+  resize(options: { w: number; h: number; mode?: ResizeStrategy }): JimpBitmapLike;
   composite(source: JimpBitmapLike, x: number, y: number): JimpBitmapLike;
 }
 
@@ -153,6 +158,7 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
   const { Jimp } = await import("jimp");
   const image = await Jimp.fromBuffer(buffer);
   assertImageDimensions(image.bitmap.width, image.bitmap.height);
+  const colors = translateSourceColors(image.bitmap.data, VIC_PALETTE);
   const sourceWidth = image.bitmap.width;
   const sourceHeight = image.bitmap.height;
   const logicalWidth = options.mode === "multicolor" ? 160 : 320;
@@ -175,10 +181,29 @@ export async function importImageAsVicBitmap(options: BitmapImportOptions): Prom
     dither: options.dither,
   });
 
+  const warnings = [...colors.warnings];
+  const hiddenPixels = opaquePixelsLikeTransparent(image.bitmap.data, backgroundColor);
+  if (hiddenPixels > 0) {
+    warnings.push(`Transparent pixels became backgroundColor ${backgroundColor}, which ${hiddenPixels} opaque pixel(s) of the picture also have, so these cannot be told apart. Pass another backgroundColor.`);
+  }
+  if (options.mode === "multicolor" && options.preserveAspect !== false && sourceWidth === 160 && sourceHeight === 200) {
+    warnings.push("The 160x200 picture was treated as square pixels and scaled to half the width of the screen. Pass preserveAspect: false if its pixels are multicolor pixels.");
+  }
+  if (options.mode === "multicolor" && (options.dither ?? "none") === "none" && prepared.clashes!.length > 0) {
+    const better = VIC_PALETTE
+      .map((_, color) => ({ color, cells: convertRgbaToVicBitmap(rgba, { mode: options.mode, backgroundColor: color }).clashes!.length }))
+      .reduce((best, entry) => (entry.cells < best.cells ? entry : best));
+    if (better.cells < prepared.clashes!.length) {
+      warnings.push(`With backgroundColor ${better.color} ${better.cells} cell(s) of this picture clash instead of ${prepared.clashes!.length}.`);
+    }
+  }
+
   return {
     ...prepared,
     sourceWidth,
     sourceHeight,
+    ...(colors.sourcePalette !== undefined ? { sourcePalette: colors.sourcePalette } : {}),
+    warnings,
   };
 }
 
@@ -288,13 +313,37 @@ export function buildVicBitmapRegisters(
   };
 }
 
+/** Pictures with at most this many distinct colours are pixel art or line art; photographs have far more. */
+const PIXEL_ART_MAX_COLORS = 16;
+
+/**
+ * Resizes a copy of the image. Pixel art that is enlarged keeps its exact pixels (nearest neighbour), because the
+ * default interpolation would put blended colours between them; everything else uses the default interpolation.
+ */
+async function resizeImage(image: JimpBitmapLike, width: number, height: number): Promise<JimpBitmapLike> {
+  const enlarges = width >= image.bitmap.width && height >= image.bitmap.height;
+  if (!enlarges || !hasFewColors(image.bitmap.data)) return image.clone().resize({ w: width, h: height });
+  const { ResizeStrategy } = await import("jimp");
+  return image.clone().resize({ w: width, h: height, mode: ResizeStrategy.NEAREST_NEIGHBOR });
+}
+
+function hasFewColors(rgba: Uint8Array | Buffer): boolean {
+  const colors = new Set<number>();
+  for (let i = 0; i < rgba.length; i += 4) {
+    const alpha = rgba[i + 3]!;
+    colors.add(alpha === 0 ? 0 : (rgba[i]! * 0x1000000) + (rgba[i + 1]! << 16) + (rgba[i + 2]! << 8) + alpha);
+    if (colors.size > PIXEL_ART_MAX_COLORS) return false;
+  }
+  return true;
+}
+
 async function renderImageToLogicalCanvas(
   image: JimpBitmapLike,
   options: { readonly width: number; readonly height: number; readonly preserveAspect: boolean; readonly backgroundColor: number; readonly pixelWidthRatio?: number },
 ): Promise<RgbaImageData> {
   const background = paletteColorToJimp(normaliseColorIndex(options.backgroundColor));
   if (!options.preserveAspect) {
-    const stretched = image.clone().resize({ w: options.width, h: options.height });
+    const stretched = await resizeImage(image, options.width, options.height);
     return {
       width: stretched.bitmap.width,
       height: stretched.bitmap.height,
@@ -306,7 +355,7 @@ async function renderImageToLogicalCanvas(
   const scale = Math.min((options.width * ratio) / image.bitmap.width, options.height / image.bitmap.height);
   const renderWidth = Math.min(options.width, Math.max(1, Math.round((image.bitmap.width * scale) / ratio)));
   const renderHeight = Math.max(1, Math.round(image.bitmap.height * scale));
-  const resized = image.clone().resize({ w: renderWidth, h: renderHeight });
+  const resized = await resizeImage(image, renderWidth, renderHeight);
   const { Jimp } = await import("jimp");
   const canvas = new Jimp({ width: options.width, height: options.height, color: background });
   const offsetX = Math.floor((options.width - renderWidth) / 2);
@@ -317,6 +366,24 @@ async function renderImageToLogicalCanvas(
     height: canvas.bitmap.height,
     data: Uint8Array.from(canvas.bitmap.data),
   };
+}
+
+/** Opaque pixels that have the colour which the transparent pixels of the picture get; 0 when no pixel is transparent. */
+function opaquePixelsLikeTransparent(rgba: Uint8Array | Buffer, transparentColor: number): number {
+  const counts = new Map<number, number>();
+  let transparent = false;
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3]! < 64) {
+      transparent = true;
+      continue;
+    }
+    const key = (rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  if (!transparent) return 0;
+  let same = 0;
+  for (const [key, count] of counts) if (nearestPaletteIndex(key >> 16, (key >> 8) & 0xff, key & 0xff) === transparentColor) same += count;
+  return same;
 }
 
 function quantizeRgbaImage(image: RgbaImageData, transparentColor: number): Uint8Array {

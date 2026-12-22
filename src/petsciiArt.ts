@@ -58,6 +58,7 @@ const RVS_OFF = 146;
 const ROW_END = -1;
 
 const SCREEN_COLUMNS = 40;
+const SCREEN_ROWS = 25;
 const DEFAULT_MAX_WIDTH = 320;
 const DEFAULT_MAX_HEIGHT = 200;
 
@@ -395,7 +396,9 @@ function buildBasicProgram(params: {
   const border = Number.isFinite(params.borderColor) ? Number(params.borderColor) & 0xff : 6;
   const background = Number.isFinite(params.backgroundColor) ? Number(params.backgroundColor) & 0xff : 0;
 
-  lines.push(`${lineNumber} POKE 53280,${border}:POKE 53281,${background}:PRINT CHR$(147)`);
+  // A picture of 24 or 25 rows starts on the first screen row and ends without a line feed, so the screen never scrolls.
+  const tall = params.rows >= SCREEN_ROWS - 1;
+  lines.push(`${lineNumber} POKE 53280,${border}:POKE 53281,${background}:PRINT CHR$(147)${tall ? ";" : ""}`);
   lineNumber += 10;
 
   if (Number.isFinite(params.foregroundColor)) {
@@ -413,7 +416,11 @@ function buildBasicProgram(params: {
   lines.push(`${readLine} READC:IFC>=0THENPRINT CHR$(C);:POKE212,0:GOTO${readLine}`);
   lineNumber += 10;
   // A full 40-column row already wraps the cursor; an extra PRINT would leave a blank line.
-  lines.push(params.columns >= SCREEN_COLUMNS ? `${lineNumber} NEXTY` : `${lineNumber} PRINT:NEXTY`);
+  if (params.columns < SCREEN_COLUMNS && tall) {
+    lines.push(`${lineNumber} IFY<${params.rows - 1}THENPRINT`);
+    lineNumber += 10;
+  }
+  lines.push(params.columns >= SCREEN_COLUMNS || tall ? `${lineNumber} NEXTY` : `${lineNumber} PRINT:NEXTY`);
   lineNumber += 10;
 
   if (params.lastCellScreenCode !== undefined) {
@@ -473,7 +480,7 @@ export function createPetsciiArt(options: CreatePetsciiArtOptions): PetsciiArtRe
   const converted = bitmapToPetsciiCodes(bitmap);
   const codes = converted.codes;
 
-  const fullScreen = converted.columns === SCREEN_COLUMNS && converted.rows === 25;
+  const fullScreen = converted.columns === SCREEN_COLUMNS && converted.rows === SCREEN_ROWS;
   const rowCodes = fullScreen
     ? [...converted.rowCodes.slice(0, -1), glyphStream(converted.glyphs.slice(-SCREEN_COLUMNS, -1))]
     : converted.rowCodes;

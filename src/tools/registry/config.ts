@@ -35,6 +35,7 @@ const metaDescriptorIndex = buildDescriptorIndex(metaModule);
 
 type ConfigSnapshotArgs = {
   readonly path: string;
+  readonly overwrite: boolean;
 };
 
 type ConfigRestoreArgs = {
@@ -46,6 +47,9 @@ type ConfigDiffArgs = {
   readonly path: string;
 };
 
+/** Shared by `snapshot` and `write_cfg`, so that tools/list describes the property once. */
+const OVERWRITE_OPTIONS = { description: "Replace an existing file.", default: false } as const;
+
 const configSnapshotArgsSchema = objectSchema<ConfigSnapshotArgs>({
   description: "Snapshot all configuration categories to a JSON file.",
   properties: {
@@ -53,6 +57,7 @@ const configSnapshotArgsSchema = objectSchema<ConfigSnapshotArgs>({
       description: "Snapshot file path (absolute or workspace-relative).",
       minLength: 1,
     }),
+    overwrite: booleanSchema(OVERWRITE_OPTIONS),
   },
   required: ["path"],
   additionalProperties: false,
@@ -227,7 +232,7 @@ const configOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "snapshot",
       configSnapshotArgsSchema.jsonSchema as JsonSchema,
-      { description: "Snapshot configuration to disk." },
+      { description: "To a file." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
@@ -235,6 +240,7 @@ const configOperations: GroupedOperationConfig[] = [
       return metaModule.invoke("config_snapshot_and_restore", {
         action: "snapshot",
         path: parsed.path,
+        overwrite: parsed.overwrite,
       }, ctx);
     },
   },
@@ -301,7 +307,7 @@ const configOperations: GroupedOperationConfig[] = [
     schema: {
       type: "object",
       description: "Write the sidecar .cfg next to an existing PRG for a machine profile; overwrite: true replaces an existing .cfg.",
-      properties: { op: { const: "write_cfg" }, machine: MACHINE_ARG_SCHEMA, prgPath: { type: "string" }, overwrite: { type: "boolean" } },
+      properties: { op: { const: "write_cfg" }, machine: MACHINE_ARG_SCHEMA, prgPath: { type: "string" }, overwrite: { type: "boolean", ...OVERWRITE_OPTIONS } },
       required: ["op", "machine", "prgPath"],
       additionalProperties: false,
     },

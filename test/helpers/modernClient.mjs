@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startMockC64Server } from "../../scripts/mockC64Server.mjs";
+import { startViceMockServer } from "../../src/vice/mockServer.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -53,15 +54,21 @@ async function stopChild(child) {
 
 /**
  * Starts a mock C64 and a c64bridge server on stdio or HTTP.
+ * With `vice` a VICE monitor mock is configured as well and is the active backend at the start.
  * `env` entries are added to the server environment (access mode, inline window, ttl, page size, token ...).
  */
-export async function startServer(t, { transport = "stdio", env = {}, mockOptions, execPath = process.execPath } = {}) {
+export async function startServer(t, { transport = "stdio", env = {}, mockOptions, vice = false, execPath = process.execPath } = {}) {
   const mock = await startMockC64Server(mockOptions);
   t.after(async () => { await mock.close(); });
+  const viceMock = vice ? await startViceMockServer({ host: "127.0.0.1" }) : undefined;
+  if (viceMock) t.after(async () => { await viceMock.stop(); });
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-native-"));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const configPath = path.join(tempRoot, "config.json");
-  fs.writeFileSync(configPath, JSON.stringify({ c64u: { baseUrl: mock.baseUrl } }), "utf8");
+  fs.writeFileSync(configPath, JSON.stringify({
+    c64u: { baseUrl: mock.baseUrl },
+    ...(viceMock ? { vice: { host: "127.0.0.1", port: viceMock.port, visible: false } } : {}),
+  }), "utf8");
   const homeDir = path.join(tempRoot, "home");
   fs.mkdirSync(homeDir, { recursive: true });
   const port = transport === "http" ? await reservePort() : undefined;
@@ -77,6 +84,7 @@ export async function startServer(t, { transport = "stdio", env = {}, mockOption
         C64_TASK_STATE_FILE: path.join(homeDir, "tasks.json"),
         HOME: homeDir,
         C64_TEST_TARGET: "mock",
+        ...(viceMock ? { C64_MODE: "vice", VICE_TEST_TARGET: "mock", VICE_HOST: "127.0.0.1", VICE_PORT: String(viceMock.port) } : {}),
         ...env,
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -89,7 +97,7 @@ export async function startServer(t, { transport = "stdio", env = {}, mockOption
   const marker = port ? "running on HTTP" : "running on stdio";
   await waitFor(() => stderr.includes(marker), { timeoutMs: 60_000, label: `server start (${marker})` });
   if (port) child.stdout.resume();
-  return { transport, mock, child, port, token: env.C64BRIDGE_HTTP_TOKEN, getStderr: () => stderr };
+  return { transport, mock, viceMock, child, port, token: env.C64BRIDGE_HTTP_TOKEN, getStderr: () => stderr };
 }
 
 /** One JSON-RPC exchange over the child's stdio. Notifications from the server are collected, never matched. */
@@ -148,7 +156,7 @@ function httpChannel(server) {
       const messages = text.split("\n").filter((line) => line.startsWith("data:")).map((line) => { try { return JSON.parse(line.slice(5)); } catch { return undefined; } }).filter(Boolean);
       let message = messages.find((entry) => entry.id === body.id);
       if (!message) { try { message = JSON.parse(text); } catch { message = undefined; } }
-      return { message, status: response.status, text };
+      return { message, status: response.status, text, sessionId: response.headers.get("mcp-session-id") };
     },
     notify(body) { return this.send(body, 5_000).catch(() => {}); },
   };

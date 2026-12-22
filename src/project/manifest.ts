@@ -160,8 +160,13 @@ export function resolveProjectFile(realDir: string, relative: string, jsonPath: 
 }
 
 export const INIT_SOURCE = `; Minimal project: sets the border colour and loops.
-; The BASIC start line is added at $0801, so RUN starts the program.
+; BASIC line 10 SYS 2061 starts the program with RUN; the code segment starts at $0801.
+; Keep start directly behind the BASIC line, or change the SYS address (2061 = $080D).
 .segment code
+        .word next_line, 10
+        .byte $9e, "2061", 0
+next_line:
+        .word 0
 start:  lda #$05
         sta $d020
         jmp start

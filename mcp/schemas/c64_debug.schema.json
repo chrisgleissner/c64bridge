@@ -32,16 +32,19 @@
       "description": "Checkpoint id."
     },
     "address": {
-      "type": "string",
+      "type": [
+        "string",
+        "integer"
+      ],
       "description": "Address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
     },
     "endAddress": {
       "type": [
         "string",
+        "integer",
         "null"
       ],
-      "description": "Inclusive end, in the same forms as address.",
-      "minLength": 1
+      "description": "Inclusive end, in the forms of address."
     },
     "stopOnHit": {
       "type": [
@@ -79,7 +82,7 @@
         "integer",
         "null"
       ],
-      "description": "Run on until the hit, up to this long, and report it.",
+      "description": "Run on to the hit, up to this long, and report it.",
       "minimum": 1,
       "maximum": 60000
     },
@@ -213,10 +216,10 @@
     "expectedPC": {
       "type": [
         "string",
+        "integer",
         "null"
       ],
-      "description": "PC address to wait for, in the same forms as address.",
-      "minLength": 1
+      "description": "PC address to wait for, in the same forms as address."
     },
     "timeoutMs": {
       "type": [
