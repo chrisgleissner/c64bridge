@@ -6,6 +6,7 @@ import path from "node:path";
 import { __programRunnerHelpersForTests, programOperationHandlers, programRunnersModule } from "../src/tools/programRunners.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
 import { ToolUnsupportedPlatformError } from "../src/tools/errors.js";
+import { resultText } from "../src/mcp/resultText.js";
 import { clearViceSymbols, getProgramImage, getViceSymbol, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
 function createLogger() {
@@ -1041,6 +1042,17 @@ test("upload_run_basic verify auto-fixes missing closing parenthesis while ignor
   assert.equal(calls.length, 2);
   assert.ok(calls[1].includes('REM ")"'));
   assert.ok(result.metadata.autoFix.changes[0].notes.some((note) => note.includes("closing parenthesis")));
+}));
+
+test("a BASIC runtime error names the failing line and does not send the program back", () => withShortPoll(async () => {
+  const lines = Array.from({ length: 200 }, (_, index) => `${index + 1} REM ${"X".repeat(38)}`);
+  const program = [...lines, "5000 PRINT 2", "5000 PRINT 1/0"].join("\n");
+  const result = await programRunnersModule.invoke("upload_run_basic", { program, verify: true }, autoFixContext([], ["?DIVISION BY ZERO  ERROR IN 5000\nREADY.\n"]));
+  assert.equal(result.isError, true);
+  const text = resultText(result);
+  assert.ok(Buffer.byteLength(text) < 1000, `${Buffer.byteLength(text)} bytes`);
+  assert.match(text, /^source: 5000 PRINT 1\/0$/m);
+  assert.doesNotMatch(text, /REM/);
 }));
 
 test("upload_run_basic autoFix:false does not rewrite or re-run the program", () => withShortPoll(async () => {

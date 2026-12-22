@@ -254,7 +254,7 @@
           },
           "condition": {
             "type": "object",
-            "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}"
+            "description": "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind: exec, load, store}; mask and value: $80 or 128"
           },
           "includeIo": {
             "type": "boolean",
@@ -359,7 +359,7 @@
     {
       "name": "c64_sound",
       "title": "Adjusts SID registers, plays files and presets, and runs verification captures.",
-      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, from?, song?, voices?, sids?, grid?, system?, durationSeconds?, configure?, outputDir?): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(count?, encoding?) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, filterMode?)\n- reset(hard?): Reset the SID registers.\n- note_on(voice?, note?, frequencyHz?, system?, waveform?, pulseWidth?, attack?, decay?, sustain?, release?)\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file(path, songnr?) [c64u, u2]: SID file on the Ultimate.\n- play_mod_file(path) [c64u, u2]: MOD file on the Ultimate.\n- generate(includeScore?, configure?, root?, system?, style?, seed?): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, format?, output?, dryRun?, outputPath?): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, restoreActiveBackend?): Play a built-in tune.\n- pipeline(configure?, sidwave?, output?, expectedSidwave?): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, expectedSidwave?): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, overwrite?, sampleRate?, bits?, channels?, reuOffset?, platform?): WAV to sampler PCM, on the host.",
+      "description": "Play music files, SID and sound effects; control the SID; record and check the sound. Scores: c64_sidwave.\n- play(sidwave?, inputPath?, from?, song?, voices?, sids?, grid?, system?, durationSeconds?, configure?, outputDir?): Play SIDWave, SID, MIDI, MOD, tracker, notation, PRG.\n- capture_samples(count?, encoding?) [c64u]: Stereo PCM of the Ultimate.\n- set_volume(volume, filterMode?)\n- reset(hard?): Reset the SID registers.\n- note_on(voice?, note?, frequencyHz?, system?, waveform?, pulseWidth?, attack?, decay?, sustain?, release?)\n- note_off(voice)\n- silence_all(verify?)\n- play_sid_file(path, songnr?) [c64u, u2]: SID file on the Ultimate.\n- play_mod_file(path) [c64u, u2]: MOD file on the Ultimate.\n- generate(includeScore?, configure?, root?, system?, style?, seed?): Compose and play a tune; replaces the program in memory.\n- compile_play(configure?, sidwave?, format?, output?, dryRun?, outputPath?): Compile a score and play it.\n- play_preset(includeScore?, configure?, preset?, platforms?, verify?, restoreActiveBackend?): Play a built-in tune.\n- pipeline(configure?, sidwave?, output?, expectedSidwave?): Compile, play and check a score.\n- analyze(wavPath?, request?, durationSeconds?, expectedSidwave?): Check SID audio or a host WAV.\n- record_analyze(durationSeconds, expectedSidwave?): Record and check; the Ultimate stream, or the host microphone on other backends.\n- audition_sfx(sfxPreset?, sidwave?, inputPath?, effect?, voice?, includeScore?): Play one game sound effect; reports its cycles; includeScore: also its score.\n- convert_sample(inputPath, outputDir, name, overwrite?, sampleRate?, bits?, channels?, reuOffset?, platform?): Host WAV to sampler PCM.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -612,7 +612,10 @@
             ]
           },
           "reuOffset": {
-            "type": "integer"
+            "type": [
+              "string",
+              "integer"
+            ]
           },
           "platform": {
             "type": "string",
@@ -693,7 +696,7 @@
     {
       "name": "c64_sidwave",
       "title": "Composes, validates, converts, compiles, renders and analyses music on the host.",
-      "description": "Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host. Playback: c64_sound.\n- render(sidwave?, inputPath?, action?, voice?, from?, song?, durationSeconds?, model?, outputPath?, outputDir?, overwrite?): Score to WAV by action: mix (default), stems (not SID), solo or mute (voice).\n- extract_instruments(sidwave?, inputPath?, from?, song?, durationSeconds?, name?, licence?, author?, outputPath?, overwrite?, includeScore?): Instruments of a score or SID as a library.\n- formats(from?): Conversion formats.\n- inspect(sidwave?, inputPath?, from?): Detect and describe a music file.\n- convert(sidwave?, inputPath?, to?, from?, outputPath?, overwrite?, strict?, verify?, song?, voices?, sids?, grid?, system?, model?, durationSeconds?, includeScore?, driverPath?): Convert music formats.\n- validate(sidwave?, inputPath?): Check a score.\n- lint(sidwave?, inputPath?, loop?): Musical and hardware problems of a score.\n- format(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?): Canonical form of a score.\n- compile(sidwave?, inputPath?, output?, outputPath?, outputDir?, overwrite?, loop?, song?, origin?, dataOrigin?, zeroPage?, symbols?, assembler?, relocation?, maxCycles?, forDevice?): Score to PRG, SID or game files, without playing.\n- transform(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, semitones?, bpm?, factor?, order?, grid?, seed?, maxShift?, from?, to?, scope?): Edit by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to).\n- retarget(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, system?, model?, sids?, budgetCycles?, budgetBytes?, allowChanges?, forDevice?): Adapt a score to a clock, SID model, SID count or budget.\n- reconstruct(inputPath, outputPath?, overwrite?, includeScore?, song?, durationSeconds?, from?, system?): Experimental: approximate score from a SID file or register trace.\n- analyze_music(sidwave?, inputPath?, song?, durationSeconds?): Key, form and techniques of a score or SID.\n- compare(comparePath, sidwave?, inputPath?, song?, durationSeconds?, level?, ladder?): Register differences of two scores or SIDs.\n- sid_info(inputPath, songlengthsPath?, stilPath?, hvscDir?): SID header, song lengths, STIL notes, player.\n- sid_edit(inputPath, action, fields?, durations?, songlengthsPath?, hvscDir?, outputPath?, overwrite?): Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\").\n- preserve(inputPath, action?, outputDir?, overwrite?, song?, durationSeconds?, level?, ladder?, stilPath?, hvscDir?, includeOriginal?, rightsPermitted?): Preservation bundle by action: create (default, from a SID) or verify (inputPath: the bundle folder).\n- compose(style?, profile?, seed?, system?, root?, cycleBudget?, outputPath?, overwrite?, includeScore?): Compose a score with form and harmony, without playing.\n- complete(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, bars?, voice?, target?, bass?, drums?, section?, after?, at?, seed?, harmony?, instrument?, verify?): Extend by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section).\n- sample_render(definition?, rate?, outputDir?): Sample definition to WAV.",
+      "description": "Write, check, convert, compile, render and analyse SIDWave scores and other music files on the host. Playback: c64_sound.\n- render(sidwave?, inputPath?, action?, voice?, from?, song?, durationSeconds?, model?, outputPath?, outputDir?, overwrite?): Score to WAV by action: mix (default), stems (not SID), solo or mute (voice).\n- extract_instruments(sidwave?, inputPath?, from?, song?, durationSeconds?, name?, licence?, author?, outputPath?, overwrite?, includeScore?): Instruments of a score or SID as a library.\n- formats(from?): Conversion formats.\n- inspect(sidwave?, inputPath?, from?): Detect and describe a music file.\n- convert(sidwave?, inputPath?, to?, from?, outputPath?, overwrite?, strict?, verify?, song?, voices?, sids?, grid?, system?, model?, durationSeconds?, includeScore?, driverPath?): Convert music formats.\n- validate(sidwave?, inputPath?): Check a score.\n- lint(sidwave?, inputPath?, loop?): Musical and hardware problems of a score.\n- format(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?): Canonical form of a score.\n- compile(sidwave?, inputPath?, output?, outputPath?, outputDir?, overwrite?, loop?, song?, origin?, dataOrigin?, zeroPage?, symbols?, assembler?, relocation?, maxCycles?, forDevice?): PRG, SID or game files; assembler adds an include.\n- transform(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, semitones?, bpm?, factor?, order?, grid?, seed?, maxShift?, from?, to?, scope?): Edit by action: transpose (semitones), set_tempo (bpm), scale_tempo (factor), restructure (order), quantise (grid), humanise (seed, maxShift), substitute_instrument (from, to).\n- retarget(sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, system?, model?, sids?, budgetCycles?, budgetBytes?, allowChanges?, forDevice?): Adapt a score to a clock, SID model, SID count or budget.\n- reconstruct(inputPath, outputPath?, overwrite?, includeScore?, song?, durationSeconds?, from?, system?): Experimental: approximate score from a SID file or register trace.\n- analyze_music(sidwave?, inputPath?, song?, durationSeconds?): Key, form and techniques of a score or SID.\n- compare(comparePath, sidwave?, inputPath?, song?, durationSeconds?, level?, ladder?): Register differences of two scores or SIDs.\n- sid_info(inputPath, songlengthsPath?, stilPath?, hvscDir?): SID header, song lengths, STIL notes, player.\n- sid_edit(inputPath, action, fields?, durations?, songlengthsPath?, hvscDir?, outputPath?, overwrite?): Edit a copy by action: header (fields: name, author, released, clock, sidModel, startSong, ...) or songlength (durations \"3:05 0:41\").\n- preserve(inputPath, action?, outputDir?, overwrite?, song?, durationSeconds?, level?, ladder?, stilPath?, hvscDir?, includeOriginal?, rightsPermitted?): Preservation bundle by action: create (default, from a SID) or verify (inputPath: the bundle folder).\n- compose(style?, profile?, seed?, system?, root?, cycleBudget?, outputPath?, overwrite?, includeScore?): Compose a score with form and harmony, without playing.\n- complete(action, sidwave?, inputPath?, outputPath?, overwrite?, includeScore?, bars?, voice?, target?, bass?, drums?, section?, after?, at?, seed?, harmony?, instrument?, verify?): Extend by action: continue (bars), harmonise (voice, target), accompany (bass, drums), fill-section (section).\n- sample_render(definition?, rate?, outputDir?): Sample definition to WAV.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -820,7 +823,11 @@
             ]
           },
           "origin": {
-            "type": "integer"
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Game needs it: $1000."
           },
           "dataOrigin": {
             "type": "integer"
@@ -849,15 +856,14 @@
               "acme",
               "kickass",
               "ca65"
-            ],
-            "description": "Also write a source include."
+            ]
           },
           "relocation": {
             "type": "boolean"
           },
           "maxCycles": {
             "type": "integer",
-            "description": "Limit per play call."
+            "description": "Per play call."
           },
           "forDevice": {
             "type": "boolean",
@@ -1322,7 +1328,10 @@
             "type": "boolean"
           },
           "dataAddress": {
-            "type": "integer",
+            "type": [
+              "string",
+              "integer"
+            ],
             "description": "Multiple of 64 in the VIC bank; default: a free block."
           },
           "imagePath": {
@@ -1675,7 +1684,7 @@
           },
           "path": {
             "type": "string",
-            "description": "On the Ultimate."
+            "description": "On the Ultimate; build_image, read_image: on the host."
           },
           "format": {
             "type": "string",
@@ -2332,7 +2341,7 @@
     {
       "name": "c64_debug",
       "title": "Diagnoses crashes on Ultimate hardware (from a crash record) or VICE, profiles raster time on C64U/U64 or VICE, and manages VICE breakpoints, registers, and stepping.",
-      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, VICE breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, stopOnHit?, enabled?, temporary?, label?, condition?, waitMs?, operations?, memspace?): Breakpoint, or watchpoint with operations.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(memspace?)\n- get_registers(memspace?, registers?)\n- set_registers(writes, memspace?)\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(memspace?): Registers and monitor state.\n- wait_for_state(expectedPC?, timeoutMs?): Wait until the CPU stops at a checkpoint or step; set a checkpoint at expectedPC first.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, frames?, column?, standard?) [c64u, vice]: Raster lines per $D020 marker colour.\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline and cycles per routine.\n- diagnose(samples?, sampleIntervalMs?, codeRange?, stackDepth?, frameCounter?, history?, crashRecord?) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, maxHits?): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
+      "description": "Find why a program crashes, hangs or behaves wrongly, trace who changes memory, try a routine, measure raster time, VICE breakpoints. [vice]\n- list_checkpoints\n- get_checkpoint(id)\n- create_checkpoint(address, endAddress?, stopOnHit?, enabled?, temporary?, label?, condition?, waitMs?, operations?, memspace?): Breakpoint, or watchpoint with operations.\n- delete_checkpoint(id): id 0: all.\n- toggle_checkpoint(id, enabled)\n- set_condition(id, expression)\n- list_registers(memspace?)\n- get_registers(memspace?, registers?)\n- set_registers(writes, memspace?)\n- step(count?, mode?)\n- step_return: Run until the routine returns.\n- get_monitor_state(memspace?): Registers and monitor state.\n- wait_for_state(expectedPC?, timeoutMs?): Wait until the CPU stops at a checkpoint or step; set a checkpoint at expectedPC first.\n- nuclear_reset [destructive]: Restart the VICE process.\n- continue_execution: Run on after a stop.\n- profile_border(markers, idleColor, frames?, column?, standard?) [c64u, vice]: Raster lines per $D020 marker colour.\n- profile_frame(frameClock?, frames?, routines?, mainLoop?) [vice]: Raster timeline; with frameClock cycles of routines and mainLoop.\n- diagnose(samples?, sampleIntervalMs?, codeRange?, stackDepth?, frameCounter?, history?, crashRecord?) [all backends]: Name a program's fault; on hardware from crashRecord.\n- trace(address, length?, access?, condition?, entry?, frames?, maxHits?): Who writes, reads or runs an address (or several: \"irq1,irq2\"), with raster line and cycle; the program runs on.\n- try_run(address?, regs?, set?, frames?, keep?): Call the routine at address, or run the program on; report result, changed memory and faults, then restore.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2482,11 +2491,9 @@
           "routines": {
             "type": "array",
             "items": {
-              "properties": {
-                "entry": {},
-                "exit": {}
-              }
-            }
+              "type": "object"
+            },
+            "description": "{entry, exit}"
           },
           "mainLoop": {
             "type": "string"
@@ -2657,7 +2664,7 @@
           "snapshot_restore": "destructive",
           "version": "read"
         },
-        "anthropic/searchHint": "C64 emulator snapshot save load machine state, VICE resource setting, warp"
+        "anthropic/searchHint": "C64 emulator snapshot save load machine state, VICE resource setting"
       }
     },
     {
@@ -2910,7 +2917,7 @@
     {
       "name": "c64_test",
       "title": "Run, record, replay and fuzz frame-synced tests.",
-      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?) [vice, c64u]: Inputs and checks per frame. Step format: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, prgPath?, symbolsFile?): Call a routine.\n- replay(program, frameClock, timelinePath, maxFrames) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?) [vice]: Random play that finds hangs.",
+      "description": "Tests by frame number, unit tests of a routine, automated play.\n- run_scenario(program, frameClock, maxFrames, snapshot?, timeline?, timelinePath?, mode?, machine?) [vice, c64u]: Inputs and checks per frame. Step forms: c64://gamedev/workflow#2.\n- unit(entry, cases, source?, prgPath?, symbolsFile?): Call a routine without a machine: no ROM or I/O. All case forms: c64://gamedev/workflow#3.\n- replay(program, frameClock, timelinePath, maxFrames) [vice, c64u]: Replay a recorded timeline.\n- record(program, frameClock, frames, outputPath, overwrite?, timeline?) [vice]: Record input.\n- matrix(scenarioPath, program, frameClock, maxFrames, axes, mode?) [vice]: A scenario on several machine configurations.\n- fuzz(program, frameClock, seed, runs, framesPerRun, stateHash, softlockFrames, outputDir, snapshot?) [vice]: Random play that finds hangs.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2943,7 +2950,8 @@
             "type": "array",
             "items": {
               "type": "object"
-            }
+            },
+            "description": "{frame, input: {joy2: [fire], key: text}, assert: [{memory: {at, equals}}, {screenText: {text}}, {sprite: {index, x, y}}], capture: {name}}"
           },
           "timelinePath": {
             "type": "string"
@@ -2973,7 +2981,7 @@
           },
           "cases": {
             "type": "array",
-            "description": "{in, expect}"
+            "description": "{in: {a}, expect: {a, x, y, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
           },
           "frames": {
             "type": "integer"

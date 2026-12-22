@@ -3,7 +3,7 @@
 Routines for tools, text adventures and other programs without a game loop. Each block runs with `upload_run_asm` and assembles unchanged with 64tass. <!-- A:GDEV-804 -->
 They use the zero-page bytes `$FB-$FE`, which BASIC and the KERNAL leave free. Text is upper-case PETSCII and ends with a 0 byte.
 
-Elsewhere: files `c64://drive/spec`; joystick, single keys, raster interrupts, music and random numbers `c64://gamedev/techniques`.
+Elsewhere: files `c64://drive/spec#files-in-a-program`; joystick, single keys, raster interrupts, music and random numbers `c64://gamedev/techniques`.
 
 ## Read a line of text from the keyboard
 

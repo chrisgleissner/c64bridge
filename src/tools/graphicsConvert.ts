@@ -7,6 +7,7 @@ import type { ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { loadIndexedImage, type LoadedImage } from "../assets/model.js";
 import { indexedToPng, validateAssetName, writeOutputFiles, type OutputFile } from "../assets/output.js";
+import { shownClashes } from "../assets/clash.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
 import { writeCtm } from "../assets/charPad.js";
@@ -180,7 +181,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
         files, clashes: result.clashes, ...colorReport(image, result.warnings),
       };
-      return jsonResult(data, { success: true, sprites: data.sprites, clashes: result.clashes.length });
+      return jsonResult(data, { success: true, sprites: data.sprites, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
     }),
   },
   {
@@ -201,7 +202,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
         files, clashes: result.clashes, ...colorReport(image, result.warnings),
       };
-      return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length });
+      return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
     }),
   },
   {
@@ -275,7 +276,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         files, clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
-      return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });
+      return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length }, { shown: shownClashes(result.clashes) });
     }),
   },
   {

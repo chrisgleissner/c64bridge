@@ -4,6 +4,7 @@ import {
   discriminatedUnionSchema,
   type OperationHandlerMap,
   type OperationMap,
+  type ToolExecutionContext,
 } from "./types.js";
 import { resolveHostPath } from "../hostPaths.js";
 import {
@@ -149,7 +150,7 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
 
       // VICE answers an unknown resource with an error; an empty string is a legitimate value
       // (for example an unset file name).
-      const value = await ctx.client.viceResourceGet(parsed.name);
+      const value = await readResource(ctx, parsed.name);
 
       return jsonResult(
         {
@@ -225,7 +226,7 @@ const viceOperationHandlers: OperationHandlerMap<ViceOperationMap> = {
 
       // VICE stores each resource as an integer or a string, and the set command must use that
       // type: read it first and convert the value, as c64_config does on VICE.
-      const current = await ctx.client.viceResourceGet(parsed.name);
+      const current = await readResource(ctx, parsed.name);
       const value = coerceResourceValue(parsed.value, current.type, parsed.name);
       const reset = machineResetInfo(await ctx.client.viceResourceSet(parsed.name, value));
       return textResult([`Updated VICE resource ${parsed.name} (${current.type}) to ${JSON.stringify(value)}.`, reset.note].filter(Boolean).join(" "), {
@@ -279,6 +280,16 @@ export const viceModuleGroup = defineToolModule({
     },
   ],
 });
+
+/** The value of a resource. Monitor error 1 of this command means that this VICE has no resource of that name. */
+async function readResource(ctx: Pick<ToolExecutionContext, "client">, name: string): Promise<{ readonly type: string; readonly value: unknown }> {
+  try {
+    return await ctx.client.viceResourceGet(name);
+  } catch (error) {
+    if (!(error instanceof Error) || !/BM error 0x1 .*resource get/.test(error.message)) throw error;
+    throw new ToolExecutionError(`VICE does not know the resource ${name}: ${error.message}`, { cause: error });
+  }
+}
 
 function handleToolError(error: unknown) {
   if (error instanceof ToolError) {

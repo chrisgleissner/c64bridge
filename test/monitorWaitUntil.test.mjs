@@ -8,6 +8,8 @@ import { C64Client } from "../src/c64Client.js";
 import { startMockC64Server } from "../scripts/mockC64Server.mjs";
 import { startViceMockServer } from "../src/vice/mockServer.js";
 import { setViceSymbols, clearViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { resultText } from "../src/mcp/resultText.js";
+import { missingFacts } from "./helpers/wireText.mjs";
 import { parseWaitUntilArgs } from "../src/monitor/waitUntil.js";
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -248,6 +250,56 @@ test("screen_changed is met when the screen differs from the first read", async 
   const client = stubClient({ memory, onRead: (count, c) => { if (count >= 7) c.memory[0x0400] = 0x01; } });
   const result = await run(makeCtx(client), { condition: { type: "screen_changed" }, timeoutMs: 5000, pollIntervalMs: 50, includeIo: true });
   assert.equal(data(result).reason, "condition_met");
+});
+
+// ---------------------------------------------------------------- text of the result
+/** A facade whose screen shows the given screens in turn, 1000 screen codes each. */
+const screens = (...codes) => {
+  let reads = 0;
+  return { type: "vice", async readScreenState() { return { baseAddress: 0x0400, charset: "upper", bytes: codes[Math.min(reads++, codes.length - 1)] }; } };
+};
+
+test("the text of a wait for the screen shows the screen once, in the form of read_screen, and whole milliseconds", async () => {
+  const full = Uint8Array.from({ length: 1000 }, (_, index) => 1 + (index % 26));
+  const met = await run(makeCtx(stubClient({ facade: screens(full) })), { condition: { type: "screen_text", text: "ABC" }, timeoutMs: 1000 });
+  const text = resultText(met);
+  assert.ok(Buffer.byteLength(text) < 1500, `${Buffer.byteLength(text)} bytes`);
+  assert.match(text, /^met: true\nreason: condition_met\n/);
+  assert.match(text, /^0\|ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMN$/m);
+  assert.equal(text.match(/^24\|/gm).length, 1);
+  assert.ok(Number.isInteger(data(met).elapsedMs));
+  assert.deepEqual(missingFacts(data(met), text, ["observed", "firstObservation", "lastObservation"]), []);
+
+  const blank = new Uint8Array(1000).fill(0x20);
+  const ready = Uint8Array.from([0x12, 0x05, 0x01, 0x04, 0x19, 0x2e, ...new Array(994).fill(0x20)]);
+  const changed = resultText(await run(makeCtx(stubClient({ facade: screens(ready, blank) })), { condition: { type: "screen_changed" }, timeoutMs: 5000, pollIntervalMs: 50 }));
+  assert.match(changed, /^screen: blank\nfirst screen \(row\|text, blank rows left out\):\n0\|READY\.$/m);
+});
+
+test("the text of a wait for memory names the last value, and the first one when it differs", async () => {
+  const condition = { type: "equals", address: "$C000", bytes: "01" };
+  const same = resultText(await run(makeCtx(stubClient()), { condition, timeoutMs: 5000, maxIterations: 2, pollIntervalMs: 50 }));
+  assert.match(same, /^met: false$/m);
+  assert.match(same, /^observed: \$00$/m);
+  assert.doesNotMatch(same, /first|last/i);
+  const changing = resultText(await run(makeCtx(stubClient({ onRead: (count, c) => { c.memory[0xc000] = count + 4; } })), { condition, timeoutMs: 5000, maxIterations: 2, pollIntervalMs: 50 }));
+  assert.match(changing, /^observed: \$06\nfirstObserved: \$05$/m);
+});
+
+test("a wait that failed or was cancelled states its message and the last value once", async () => {
+  let reads = 0;
+  const client = stubClient();
+  client.readMemoryRaw = async () => { reads += 1; if (reads === 2) throw new Error("connection reset"); return Uint8Array.of(0); };
+  const condition = { type: "equals", address: "$C000", bytes: "01" };
+  const failed = resultText(await run(makeCtx(client), { condition, timeoutMs: 5000, pollIntervalMs: 50 }));
+  assert.match(failed, /^wait_until stopped by a communication failure after 1 iteration\(s\): connection reset\nmet: false\n/);
+  assert.match(failed, /^observed: \$00$/m);
+  assert.equal(failed.match(/connection reset/g).length, 1);
+  const controller = new AbortController();
+  controller.abort();
+  const cancelled = resultText(await run(makeCtx(stubClient(), { signal: controller.signal }), { condition: { type: "screen_changed" }, timeoutMs: 5000 }));
+  assert.match(cancelled, /^wait_until was cancelled after 0 iteration\(s\) and 0 ms\nmet: false\n/);
+  assert.match(cancelled, /^observed: null$/m);
 });
 
 // ---------------------------------------------------------------- mock C64 server

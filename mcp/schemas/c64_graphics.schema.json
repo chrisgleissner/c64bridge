@@ -114,7 +114,10 @@
       "type": "boolean"
     },
     "dataAddress": {
-      "type": "integer",
+      "type": [
+        "string",
+        "integer"
+      ],
       "description": "Multiple of 64 in the VIC bank; default: a free block."
     },
     "imagePath": {

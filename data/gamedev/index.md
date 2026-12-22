@@ -50,7 +50,7 @@ A `#` names one or more sections of a document, by number or title; read them in
 | Bitmap, multicolour text and bitmap setup, pixel address | techniques section 11 |
 | 8/16-bit multiply and divide routines | techniques section 12 |
 | Build, `.cfg`, REU image, crunch, D64 with several files, CRT | toolchain |
-| Load and save files (levels, high scores), next part from disk | `c64://drive/spec` |
+| Load and save files (levels, high scores), next part from disk | `c64://drive/spec#files-in-a-program` |
 | Typed line, two-word parser, print a number, copy, compare | `c64://assembly/recipes` |
 | Pick a compiler, UCI library, loader, cruncher, asset tool, music tool, test tool, host CLI | `c64://gamedev/tools` |
 | C compilers: zero page, calling convention, linker config, startup (cc65, Oscar64, llvm-mos) | toolchain section 1 |

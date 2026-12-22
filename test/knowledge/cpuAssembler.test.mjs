@@ -111,6 +111,25 @@ knowledgeTest(["CPU-020", "CPU-021"], "expression operators and precedence: unar
   assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
+knowledgeTest(["CPU-021d"], "< and > in front of an expression select a byte of all of it; parentheses give the other meaning", () => {
+  assert.deepEqual(body("* = $c000\ntable = $04ff\n .byte >$04f0+$20, (>$04f0)+$20, <$04f0+$20, >$0100<<1, 1+>$04f0+$20\n lda #>table+1\n lda #(>table)+1\n lda #>table\n"), [0x05, 0x24, 0x10, 0x02, 0x06, 0xa9, 0x05, 0xa9, 0x05, 0xa9, 0x04]);
+  // a table that does not end a page tells the two forms apart
+  assert.deepEqual(body("* = $c000\ntable = $0400\n lda #>table+1\n lda #(>table)+1\n"), [0xa9, 0x04, 0xa9, 0x05]);
+  assert.match(spec, /^\s+\| \("<"\|">"\) , expr ;/m);
+});
+
+knowledgeTest(["CPU-046"], "!scr stores screen codes: lower case shows capitals in the default character set, capitals show graphics characters", () => {
+  const line = /`(!scr "hello")`/.exec(spec.slice(spec.indexOf("### Minimal Directives")))[1];
+  assert.deepEqual(body(`* = $c000\n ${line}\n`), [0x08, 0x05, 0x0c, 0x0c, 0x0f]);
+  assert.deepEqual(body('* = $c000\n !scr "az"\n'), [0x01, 0x1a]);
+  assert.deepEqual(body('* = $c000\n !scr "HELLO"\n'), [0x48, 0x45, 0x4c, 0x4c, 0x4f]);
+  // the character table: the first five codes are the letters H E L L O, the others are no letters
+  const characters = new Map(read("data/graphics/character-set.csv").split("\n").slice(1).map((row) => { const cells = row.split(","); return [Number(cells[1]), cells[6]]; }));
+  for (const [index, code] of [0x08, 0x05, 0x0c, 0x0c, 0x0f].entries()) assert.equal(characters.get(code), `latin capital letter ${"hello"[index]}`);
+  for (const code of [0x48, 0x45, 0x4c, 0x4f]) assert.doesNotMatch(characters.get(code) ?? "", /letter/);
+  for (const other of ['.enc "screen"', '.scrcode "hello"']) assert.throws(() => bytes(`* = $c000\n ${other}\n`), /unsupported directive \.(enc|scrcode) \(use !scr "text" for screen codes, in lower case for the default character set\)/);
+});
+
 knowledgeTest(["CPU-023", "CPU-031", "CPU-032", "CPU-033", "CPU-034", "CPU-035"], "directives: .org and * =, .byte, .word, .fill, .align, .equ forms, name = expr, ds", () => {
   assert.deepEqual([...assemblyToPrgDetailed("* = $c000\n nop\n", {}).prg.slice(0, 2)], [0x00, 0xc0]);
   assert.deepEqual([...assemblyToPrgDetailed(" .org $0801\n nop\n", {}).prg.slice(0, 2)], [0x01, 0x08]);

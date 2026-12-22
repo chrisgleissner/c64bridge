@@ -183,7 +183,8 @@ function isJsonOf(text: string, data: unknown): boolean {
 /**
  * The first text block as the client gets it. MCP clients pass either the text or the structured data to the
  * model, so the text states every fact, each one once: the tool's message, then the data the message does not hold.
- * `wire` of the result adjusts this: `text` replaces the message and `covers` names data keys that the text states.
+ * `wire` of the result adjusts this: `text` replaces the message, `covers` names data keys that the text states and
+ * `shown` holds shorter forms of data keys.
  */
 export function resultText(result: ToolRunResult): string {
   const first = result.content.find((block) => block.type === "text");
@@ -195,7 +196,7 @@ export function resultText(result: ToolRunResult): string {
 
   const covered = new Set(result.wire?.covers ?? []);
   const failed = result.isError === true;
-  const facts = Object.fromEntries(Object.entries(liftDetails(data)).filter(([key, value]) =>
+  const facts = Object.fromEntries(Object.entries(liftDetails({ ...data, ...result.wire?.shown })).filter(([key, value]) =>
     !covered.has(key) && !(message !== "" && (key === "message" || (key === "error" && failed))) && !(key === "success" && (value === true || failed))));
   // The firmware answers every REST call with a list of errors; an empty one says what the message says.
   if (!failed && Array.isArray(facts.errors) && facts.errors.length === 0) delete facts.errors;

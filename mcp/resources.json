@@ -322,7 +322,7 @@
     {
       "name": "6502/6510 Assembly Reference",
       "uri": "c64://assembly/6510-spec",
-      "description": "6510 syntax, addressing modes, opcode and cycle tables. 26 KB.",
+      "description": "6510 syntax, addressing modes, opcode and cycle tables. 27 KB.",
       "mimeType": "text/markdown",
       "_meta": {
         "domain": "languages",

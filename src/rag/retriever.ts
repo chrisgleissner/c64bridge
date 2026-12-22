@@ -431,7 +431,12 @@ function extractSnippetAndOrigin(text: string): { snippet: string; origin?: stri
   };
 }
 
+/** The address of a passage. The text before the first heading of a document is no section, so its address is the document. */
 function deriveUri(record: EmbeddingRecord, origin?: string): string | undefined {
+  return passageUri(record, origin)?.replace(/^(c64:.*)#Preamble$/, "$1");
+}
+
+function passageUri(record: EmbeddingRecord, origin?: string): string | undefined {
   // If origin is already a c64:// URI, use it
   if (origin && origin.startsWith("c64://")) {
     return origin;

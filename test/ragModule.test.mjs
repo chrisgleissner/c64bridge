@@ -35,7 +35,7 @@ test("rag_retrieve_basic returns refs", async () => {
   const result = await ragModule.invoke("rag_retrieve_basic", { q: "hello world" }, ctx);
 
   assert.equal(result.content[0].type, "text");
-  assert.match(result.content[0].text, /Supplemental RAG references:/);
+  assert.match(result.content[0].text, /^1\. /);
   assert.match(result.content[0].text, /10 PRINT "HELLO"/);
   assert.match(result.content[0].text, /score=/);
   assert.equal(result.structuredContent?.type, "json");
@@ -174,4 +174,11 @@ test("KNOWLEDGE-4 a query of only spaces is rejected before retrieval", async ()
     assert.match(result.content[0].text, /at least 3 non-space/);
   }
   assert.equal(calls, 0);
+});
+
+test("a search answers with the sections it found, and names whole documents only when it found none", async () => {
+  const search = async (refs) => (await ragModule.invoke("rag_retrieve_asm", { q: "screen codes" }, { client: {}, rag: { retrieve: async () => refs }, logger: createLogger() })).content[0].text;
+  const found = await search([{ snippet: "text", uri: "c64://assembly/6510-spec#Minimal Directives (common)", score: 0.5 }]);
+  assert.equal(found, "1. c64://assembly/6510-spec#Minimal Directives (common) (score=0.500)\n   text");
+  assert.match(await search([]), /^Nothing found\. General documents:\n- c64:\/\/assembly\/6510-spec: /);
 });

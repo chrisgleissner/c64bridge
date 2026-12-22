@@ -50,11 +50,11 @@ const CALLS = {
     ["c64_config", { op: "info" }],
     ["c64_system", { op: "list_tasks" }],
     ["c64_test", { op: "unit", source: "* = $1000\nf: lda #1\n rts\n", entry: "f", cases: [{ in: {}, expect: { a: 2 } }] }],
-    ["c64_sidwave", { op: "formats" }],
+    ["c64_sidwave", { op: "formats" }, { ignore: ["losses", "approximateNote"] }], // the text says that formats with from states them
     ["c64_sidwave", { op: "validate", inputPath: "tune.yaml" }],
     ["c64_sidwave", { op: "lint", inputPath: "tune.yaml" }],
     ["c64_sidwave", { op: "inspect", inputPath: "tune.yaml" }],
-    ["c64_sidwave", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }],
+    ["c64_sidwave", { op: "analyze_music", inputPath: "tune.yaml", durationSeconds: 5 }, { ignore: ["method", "runs"] }], // how a value is computed; barLabels states runs of one bar
     ["c64_sidwave", { op: "compile", inputPath: "tune.yaml", output: "sid", outputPath: "tune.sid" }],
     ["c64_sidwave", { op: "sid_info", inputPath: "tune.sid" }],
     ["c64_sidwave", { op: "compose", style: "ambient", seed: 1, outputPath: "new.yaml", includeScore: true }],
@@ -158,7 +158,7 @@ test("a batch and a finished task state the text that each call would have retur
 test("a documentation search states its passages once, with the link that can be read", async () => {
   const rag = { retrieve: async () => [{ snippet: "LDA #1\nSTA $D020", score: 0.9, origin: "data/x.md#Border", uri: "c64://x#Border", licenseSpdxId: "MIT" }] };
   const text = textOf(toCallToolResult(await invoke("c64_rag", { op: "asm", q: "border colour" }, { ...context({}, "vice"), rag })));
-  assert.match(text, /\n1\. c64:\/\/x#Border \| license: MIT \(score=0\.900\)\n   LDA #1\n   STA \$D020$/);
+  assert.match(text, /^1\. c64:\/\/x#Border \| license: MIT \(score=0\.900\)\n   LDA #1\n   STA \$D020$/);
 });
 
 test("a failed assembly reports every error, alone and in a batch", async () => {

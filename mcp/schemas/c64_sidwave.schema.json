@@ -124,7 +124,11 @@
       ]
     },
     "origin": {
-      "type": "integer"
+      "type": [
+        "string",
+        "integer"
+      ],
+      "description": "Game needs it: $1000."
     },
     "dataOrigin": {
       "type": "integer"
@@ -153,15 +157,14 @@
         "acme",
         "kickass",
         "ca65"
-      ],
-      "description": "Also write a source include."
+      ]
     },
     "relocation": {
       "type": "boolean"
     },
     "maxCycles": {
       "type": "integer",
-      "description": "Limit per play call."
+      "description": "Per play call."
     },
     "forDevice": {
       "type": "boolean",

@@ -28,8 +28,8 @@ test("a sprite in VIC bank 1 goes into bank 1 and the bank and mode registers st
   const result = await client.displaySprite({ spriteBytes: new Uint8Array(63).fill(0xFF), spriteIndex: 1, x: 300, y: 80 });
   assert.equal(result.success, true, JSON.stringify(result.details));
   assert.equal(result.details.bank, 1);
-  assert.equal(result.details.spriteAddress, "6040");
-  assert.equal(result.details.pointerAddress, "47F9");
+  assert.equal(result.details.spriteAddress, "$6040");
+  assert.equal(result.details.pointerAddress, "$47F9");
   assert.equal(result.details.pointerValue, 0x81);
   assert.ok(calls.writes.every((write) => !modeRegisters.includes(write.address)), JSON.stringify(calls.writes.map((w) => w.address)));
   const pointer = calls.writes.find((write) => write.address === 0x47F9);
@@ -43,7 +43,7 @@ test("in bitmap mode the default sprite block avoids the bitmap and the screen",
   const { client } = stubClient({ 0xDD00: 0x97, 0xD011: 0x3B, 0xD018: 0x18 });
   const result = await client.displaySprite({ spriteBytes: new Uint8Array(63) });
   assert.equal(result.success, true, JSON.stringify(result.details));
-  assert.equal(result.details.spriteAddress, "0800");
+  assert.equal(result.details.spriteAddress, "$0800");
 });
 
 test("dataAddress places the block and must lie in the current bank", async () => {

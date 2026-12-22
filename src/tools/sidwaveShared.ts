@@ -19,7 +19,7 @@ import { convertOnGrid } from "./sidwaveGrid.js";
 import { NOTE_PATTERN, resolveSidSystem } from "./audio.js";
 import { cancelledResult, type ToolExecutionContext, type ToolRunResult } from "./types.js";
 import {
-  arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema,
+  addressNumberSchema, arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema,
 } from "./schema.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult } from "./errors.js";
 import { jsonResult } from "./responses.js";
@@ -46,6 +46,9 @@ const text = (extra: { enum?: readonly string[]; description?: string; pattern?:
 const flag = (description?: string) => optionalSchema(booleanSchema(description ? { description } : {}));
 const int = (minimum: number, maximum?: number, description?: string) => optionalSchema(numberSchema({
   integer: true, minimum, ...(maximum === undefined ? {} : { maximum }), ...(description ? { description } : {}),
+}));
+const address = (minimum: number, maximum: number, description?: string) => optionalSchema(addressNumberSchema({
+  minimum, maximum, ...(description ? { description } : {}),
 }));
 const num = (description?: string) => optionalSchema(numberSchema(description ? { description } : {}));
 
@@ -79,9 +82,9 @@ export const PROPERTIES: { [K in ArgName]-?: Schema<unknown> } = {
   durationSeconds: optionalSchema(numberSchema({ minimum: 0.5, maximum: 600 })),
   loop: flag(),
   output: text({ enum: ["prg", "sid", "game"] }),
-  origin: int(0, 0xffff, "Game build address."),
-  dataOrigin: int(0, 0xffff),
-  zeroPage: int(2, 0xfb),
+  origin: address(0, 0xffff, "Game build address."),
+  dataOrigin: address(0, 0xffff),
+  zeroPage: address(2, 0xfb),
   symbols: optionalSchema(arraySchema(stringSchema({ enum: [...SIDWAVE_SYMBOL_FORMATS] }))),
   assembler: text({ enum: [...SIDWAVE_ASSEMBLERS], description: "Also write a source include." }),
   relocation: flag("Also write a relocation table."),
@@ -440,11 +443,16 @@ export const capped = <T>(items: readonly T[], limit: number) => (items.length >
   ? { items: items.slice(0, limit), omitted: items.length - limit }
   : { items, omitted: 0 });
 
-type Run = (args: Args, ctx: ToolExecutionContext) => Promise<Record<string, unknown>>;
+/** The data of a result together with shorter forms of some of its keys for the text (ResultWireText.shown). */
+export class ShortenedResult {
+  constructor(readonly data: Record<string, unknown>, readonly shown: Record<string, unknown>) {}
+}
 
-export function required(args: Args, name: ArgName): NonNullable<Args[ArgName]> {
+type Run = (args: Args, ctx: ToolExecutionContext) => Promise<Record<string, unknown> | ShortenedResult>;
+
+export function required(args: Args, name: ArgName, message = "Missing required property for this operation or action"): NonNullable<Args[ArgName]> {
   const value = args[name];
-  if (value === undefined) throw new ToolValidationError(`Missing required property for this operation or action`, { path: `$.${name}` });
+  if (value === undefined) throw new ToolValidationError(message, { path: `$.${name}` });
   return value;
 }
 
@@ -483,7 +491,9 @@ export function operation({ op, description, required: requiredNames = [], optio
         const args = schema.parse(rawArgs) as Args;
         if (ctx.signal?.aborted) return cancelledResult();
         const data = await run(args, ctx);
-        return jsonResult(data, { success: true });
+        return data instanceof ShortenedResult
+          ? jsonResult(data.data, { success: true }, { shown: data.shown })
+          : jsonResult(data, { success: true });
       } catch (error) {
         return failure(ctx, error);
       }

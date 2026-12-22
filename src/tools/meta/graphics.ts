@@ -343,7 +343,12 @@ export const tools: ToolDefinition[] = [
             sprites,
             outputFiles,
             ...(warnings ? { warnings } : {}),
-          }, { success: true });
+          }, { success: true }, includeRows || sprites.length === 0 ? undefined : {
+            shown: {
+              sprites: sprites.map(({ bytesHex: _bytes, offset: _offset, boundingBox: _box, ...sprite }) => sprite),
+              pixels: "bytes and rows of each sprite: includeRows",
+            },
+          });
         } finally {
           if (canPause && !released) {
             const result = await owned.release();

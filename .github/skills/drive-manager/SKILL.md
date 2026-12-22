@@ -7,7 +7,7 @@ description: Use when the user wants to mount, unmount, create, copy or inspect 
 
 Use this skill for disk image mounts, blank media creation, drive resets, power changes, and mode changes.
 
-For a C64 program that loads, saves or lists files itself, read `c64://drive/spec` and use `.github/skills/assembly-program/SKILL.md` or `.github/skills/basic-program/SKILL.md`.
+For a C64 program that loads, saves or lists files itself, read `c64://drive/spec#files-in-a-program` and use `.github/skills/assembly-program/SKILL.md` or `.github/skills/basic-program/SKILL.md`.
 
 ## Inputs
 

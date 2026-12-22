@@ -160,6 +160,16 @@ export function numericBounds(spec: Pick<NumericSpec, "width" | "signed">): { mi
   return spec.signed ? { min: -(2 ** (bits - 1)), max: 2 ** (bits - 1) - 1 } : { min: 0, max: 2 ** bits - 1 };
 }
 
+/**
+ * Refuses a text such as "80" for a mask or a masked value: a mask is hexadecimal everywhere else in this tool, so the text
+ * could mean $80 or 80. A single digit means the same in both.
+ */
+function withBase(raw: unknown, path: string, what: string): unknown {
+  const digits = typeof raw === "string" && /^\d{2,}$/.test(raw.trim()) ? raw.trim() : undefined;
+  if (digits === undefined) return raw;
+  return fail(`${what} "${digits}" is ambiguous: write "$${digits}" for hexadecimal or the number ${Number(digits)} for decimal`, path, { received: raw });
+}
+
 function parseBounded(raw: unknown, path: string, what: string, spec: NumericSpec): number {
   const value = parseInteger(raw, path, what);
   const { min, max } = numericBounds(spec);
@@ -204,8 +214,8 @@ export function parseCondition(raw: unknown, resolveAddress: AddressResolver, ba
     case "masked": {
       const address = addr();
       const byte: NumericSpec = { width: 1, signed: false, endian: "little" };
-      const mask = parseBounded(raw.mask, `${base}.mask`, "mask", byte);
-      const value = parseBounded(raw.value, `${base}.value`, "value", byte);
+      const mask = parseBounded(withBase(raw.mask, `${base}.mask`, "mask"), `${base}.mask`, "mask", byte);
+      const value = parseBounded(withBase(raw.value, `${base}.value`, "value"), `${base}.value`, "value", byte);
       if ((value & ~mask & 0xff) !== 0) {
         fail(`value ${hex(value)} has bits outside mask ${hex(mask)}; the condition could never be met`, `${base}.value`);
       }
@@ -233,8 +243,7 @@ export function parseCondition(raw: unknown, resolveAddress: AddressResolver, ba
     }
     case "changed": {
       const address = addr();
-      if (raw.length === undefined) fail(`length is required: 1..${MAX_COMPARE_BYTES} bytes`, `${base}.length`);
-      const length = parseInteger(raw.length, `${base}.length`, "length");
+      const length = parseInteger(raw.length ?? 1, `${base}.length`, "length");
       if (length < 1 || length > MAX_COMPARE_BYTES) fail(`length must be 1..${MAX_COMPARE_BYTES}`, `${base}.length`, { minimum: 1, maximum: MAX_COMPARE_BYTES, received: length });
       requireRange(address, length, `${base}.address`);
       return { type: kind, address, length };
@@ -253,7 +262,7 @@ export function parseCondition(raw: unknown, resolveAddress: AddressResolver, ba
       return { type: kind };
     case "checkpoint": {
       const address = addr();
-      const access = raw.kind === undefined ? "exec" : raw.kind;
+      const access = raw.kind === undefined || raw.kind === "execute" ? "exec" : raw.kind; // c64_debug says execute
       if (access !== "exec" && access !== "load" && access !== "store") fail("kind must be exec, load or store", `${base}.kind`, { allowed: ["exec", "load", "store"], received: access });
       return { type: kind, address, kind: access };
     }
