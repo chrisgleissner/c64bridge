@@ -264,6 +264,6 @@ test("[A:TOOL-973 A:TOOL-974] x64sc: a program loads the files of a built disk, 
 
 test("create_image on VICE points to build_image", async () => {
   const ctx = { client: {}, rag: {}, logger: { debug() {}, info() {}, warn() {}, error() {} }, platform: { id: "vice", features: [], limitedFeatures: [] }, setPlatform() {} };
-  await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "create_image", format: "d64", path: "/USB0/new.d64" }, ctx), /On VICE, use build_image/);
-  await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "file_info", path: "/USB0/new.d64" }, ctx), (error) => error.code === "unsupported_platform");
+  await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "create_image", format: "d64", path: "/USB0/new.d64" }, ctx), (error) => error.code === "unsupported_platform" && / On VICE, use build_image: /.test(error.message));
+  await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "file_info", path: "/USB0/new.d64" }, ctx), (error) => error.code === "unsupported_platform" && !/build_image/.test(error.message));
 });

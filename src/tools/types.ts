@@ -611,6 +611,8 @@ export interface ToolDefinition {
    * for example for an operation whose path for another backend does not exist yet.
    */
   readonly unsupportedPlatformMessage?: (op: string | undefined, platform: PlatformId) => string | undefined;
+  /** A sentence after the unsupported-backend error of a call, for example the operation that does the job on this backend. */
+  readonly unsupportedPlatformAdvice?: (op: string | undefined, platform: PlatformId) => string | undefined;
   readonly operationToolNames?: Record<string, string>;
   /** Effect of every operation of a grouped tool; every operation must be listed. */
   readonly operationEffects?: Record<string, ToolEffect>;
@@ -752,6 +754,7 @@ export function defineToolModule(config: ToolModuleConfig): ToolModule {
             toolName: name,
             op: getSelectedOperation(args),
             configured: configuredBackends(ctx),
+            advice: tool.unsupportedPlatformAdvice?.(getSelectedOperation(args), status.id),
           },
         );
       }

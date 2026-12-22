@@ -506,8 +506,8 @@ export const diskModuleGroup = defineToolModule({
       tags: ["storage", "drive", "grouped"],
       // The VICE Binary Monitor has no command to detach a disk image, so unmount is Ultimate-only.
       operationPlatforms: { unmount: ["c64u", "u2"], file_info: ["c64u", "u2"], create_image: ["c64u", "u2"], upload: ["c64u", "u2"], find_and_run: ["c64u", "u2"], find_paths: ["c64u", "u2"] },
-      unsupportedPlatformMessage: (op, platform) => op === "create_image" && platform === "vice"
-        ? "c64_disk create_image writes to the storage of an Ultimate. On VICE, use build_image: it writes a D64 file on this host, which mount accepts."
+      unsupportedPlatformAdvice: (op, platform) => op === "create_image" && platform === "vice"
+        ? "On VICE, use build_image: it writes a D64 file on this host, which mount accepts."
         : undefined,
       operationToolNames: {
         unmount: "drive_remove",
