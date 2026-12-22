@@ -1,6 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { clearViceSymbols, getViceSymbol, getViceSymbols, parseViceSymbolFile, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { clearViceSymbols, getSymbolAddress, getViceSymbol, getViceSymbols, parseViceSymbolFile, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
 test.afterEach(() => {
   clearViceSymbols();
@@ -57,4 +57,15 @@ test("clearViceSymbols empties the shared registry", () => {
 
   assert.equal(getViceSymbols().size, 0);
   assert.equal(getViceSymbol(0x0801), undefined);
+});
+test("linker names such as __ZP_SIZE__ can be used by name but do not name an address", () => {
+  const symbols = parseViceSymbolFile("al 00001A .__ZP_SIZE__\nal 000840 .__MAIN_START__\nal 000840 ._main\n");
+  setViceSymbols(symbols);
+  try {
+    assert.equal(getViceSymbol(0x1a), undefined);
+    assert.equal(getViceSymbol(0x840), "_main");
+    assert.equal(getSymbolAddress("__ZP_SIZE__"), 0x1a);
+  } finally {
+    clearViceSymbols();
+  }
 });

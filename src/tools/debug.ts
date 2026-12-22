@@ -455,6 +455,9 @@ async function stepResult(
     const cause = outcome.jammed ? "a CPU JAM" : `checkpoint ${outcome.checkpointIds!.join(", ")}`;
     return textResult(`${what} was interrupted by ${cause}; CPU stopped${where}.`, { success: false, cpu: "stopped", stoppedEarly: true, ...(options.requested ?? options.extra), ...report });
   }
+  if (report.atJam) {
+    return textResult(`${what} ended at a JAM instruction${where}: it halts the CPU until a reset, so no step or continue_execution goes further.`, { success: false, cpu: "stopped", ...(options.requested ?? options.extra), ...report });
+  }
   return textResult(`${done}; CPU stopped${where}.`, { success: true, ...options.extra, cpu: "stopped", ...report });
 }
 
@@ -833,7 +836,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
   continue_execution: async (args, ctx) => {
     try {
       continueExecutionArgsSchema.parse(args);
+      const { atJam, pc } = await cpuState(ctx) === "stopped" ? await reportCpu(ctx, { last: 0 }) : {};
       const result = await ctx.client.viceExitMonitor();
+      if (atJam && !result?.stopped) return textResult(`Resumed, but the CPU is at a JAM instruction at PC=${pc}: it halts there until a reset (c64_system op reset).`, { success: false, atJam, pc });
       if (result?.stopped) return textResult("Execution resumed and the CPU stopped again.", { success: true, ...await reportCpu(ctx) });
       if (result?.resumed === false) return textResult("No paused VICE session to resume.", { success: true, resumed: false });
       ctx.logger.info("Continued execution — CPU resumed");

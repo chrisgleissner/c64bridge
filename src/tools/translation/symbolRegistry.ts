@@ -52,7 +52,8 @@ export function setViceSymbols(nameToAddress: Iterable<readonly [string, number]
   programImage = undefined;
   for (const [name, address] of nameToAddress) {
     if (address >= 0 && address <= 0xffff) {
-      viceAddressToLabel.set(address, name);
+      // The names of a linker (__MAIN_SIZE__, __STACKSIZE__) are sizes and limits, not places in the program.
+      if (!/^__\w+__$/.test(name)) viceAddressToLabel.set(address, name);
       viceNameToAddress.set(name, address);
     }
   }

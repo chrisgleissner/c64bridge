@@ -441,3 +441,39 @@ test("a JAM is recognised with VICE's default JAMAction, and the CPU can be woke
     });
   });
 });
+
+test("create_checkpoint with waitMs reports a hit that comes before the wait begins, and does not run past it", async () => {
+  for (const temporary of [true, false]) {
+    const calls = [];
+    let stop = { session: false, stopped: false };
+    const client = {
+      async viceWaitForStop() { return stop; },
+      async viceCheckpointCreate(options) {
+        stop = { session: true, stopped: true, checkpointIds: [7] }; // the running CPU passes the address at once
+        return { id: 7, hit: false, hitCount: 0, ignoreCount: 0, hasCondition: false, ...options };
+      },
+      async viceExitMonitor() { calls.push("resume"); stop = { session: false, stopped: false }; },
+    };
+    const result = await debugModuleGroup.invoke("c64_debug", { op: "create_checkpoint", address: "$c000", temporary, waitMs: 3000 }, context(client, "vice"));
+    const { hit, cpu, note } = result.structuredContent.data;
+    assert.deepEqual([hit, cpu, note, calls], [true, "stopped", undefined, []]);
+  }
+});
+
+test("a step and a continue at a JAM instruction say that the CPU goes no further", async () => {
+  const vice = fakeVice("*=$c000\nstart: nop\nhere: .byte $02");
+  vice.cpu.pc = vice.names.get("here");
+  const client = {
+    async viceWaitForStop() { return { session: true, stopped: true }; },
+    async viceStepInstructions() { return { stopped: true, pc: vice.cpu.pc }; },
+    async viceExitMonitor() { return { resumed: true }; },
+    async viceInspect(fn) { return fn(vice.client, async () => { throw new Error("no snapshot"); }); },
+  };
+  const invokeAt = async (op) => debugModuleGroup.invoke("c64_debug", { op }, context(client, "vice"));
+  const stepped = await invokeAt("step");
+  assert.match(stepped.content[0].text, /^Step ended at a JAM instruction at PC=\$C001: it halts the CPU until a reset/);
+  assert.match((await invokeAt("continue_execution")).content[0].text, /^Resumed, but the CPU is at a JAM instruction at PC=\$C001/);
+  vice.cpu.pc = vice.names.get("start");
+  assert.match((await invokeAt("step")).content[0].text, /^Stepped 1 instruction; CPU stopped at PC=\$C000/);
+  assert.equal((await invokeAt("continue_execution")).content[0].text, "Execution resumed.");
+});
