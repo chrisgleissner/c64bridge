@@ -103,6 +103,12 @@ function expandPetsciiTokens(text: string): string {
   });
 }
 
+/** A text in both cases loses its capitals, which looks like a fault of a program that shows the lower-case character set. */
+function mixedCaseNote(text: string): string {
+  const letters = text.replace(/\{[^}]+\}|\\[nr]/g, "");
+  return /[a-z]/.test(letters) && /[A-Z]/.test(letters) ? " All letters were typed without SHIFT; {$C1} to {$DA} type SHIFT letters, the capitals of the lower-case character set." : "";
+}
+
 // ---------------------------------------------------------------------------
 // Joystick helpers
 // Bits 0-4: Up / Down / Left / Right / Fire, active LOW (0 = pressed).
@@ -163,7 +169,7 @@ export const writeTextArgsSchema = objectSchema({
   properties: {
     op: literalSchema("write_text"),
     text: stringSchema({
-      description: "Text to type: printable ASCII (letters sent as PETSCII upper case), \\n for RETURN, and {TOKEN}s such as {RETURN}, {CLR}, {F1}…{F8}, {UP}, colour names, {$1D}/{29}. Unmappable characters and unknown tokens are rejected.",
+      description: "Text to type: printable ASCII (letters are typed without SHIFT; SHIFT letters are {$C1} to {$DA}), \\n for RETURN, and {TOKEN}s such as {RETURN}, {CLR}, {F1}…{F8}, {UP}, colour names, {$1D}/{29}. Unmappable characters and unknown tokens are rejected.",
       minLength: 1,
       maxLength: 512,
     }),
@@ -336,7 +342,7 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       }
       ctx.logger.info("Sent keyboard text", { length: expanded.length, status: fed.status });
       const text = fed.success
-        ? `Sent ${expanded.length} character(s) to keyboard buffer.`
+        ? `Sent ${expanded.length} character(s) to keyboard buffer.${mixedCaseNote(parsed.text)}`
         : `Keyboard text not typed: ${expanded.length} character(s) requested.${feedNote(fed)}`;
       return textResult(text, { ...fed, length: expanded.length });
     } catch (error) {

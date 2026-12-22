@@ -454,7 +454,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       state: "Held keys and controls.",
     },
     params: {
-      text: "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512.",
+      text: "ASCII, {RETURN} {CLR} {F1} {UP}, colour names, {$1D}; up to 512. Letters go without SHIFT; SHIFT letters: {$C1}-{$DA}.",
       key: "Character or RETURN, F1, UP. STOP does not break a program; use keyboard run_stop.",
       durationMs: "key: between presses; tap: hold time.",
       controls: { type: "array", items: { type: "string", enum: ["up", "down", "left", "right", "fire", "fire2", "fire3"] } },
