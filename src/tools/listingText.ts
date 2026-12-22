@@ -176,7 +176,7 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       dataAddress: "Multiple of 64 in the VIC bank; default: a free block.",
       display: "false: only write the file.",
       name: "File name and label prefix.",
-      background: "0-15 or transparent.",
+      background: "0-15; convert_font: also transparent.",
       colorMode: "Ink per character or tile.",
       tileWidth: "Multiple of 8.",
       region: { type: "array", description: "[x, y, width, height]" },

@@ -1405,8 +1405,11 @@
             ]
           },
           "background": {
-            "type": "string",
-            "description": "0-15 or transparent."
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "0-15; convert_font: also transparent."
           },
           "padColor": {
             "type": "integer"

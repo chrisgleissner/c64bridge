@@ -92,6 +92,7 @@ export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExec
       bytes: await readHostFile(source, { maxBytes: MAX_FILE_BYTES }),
     });
   }
+  valid("$.diskname", () => buildD64({ title: args.diskname, files: [] }));
   const image = valid("$.files", () => buildD64({ title: args.diskname, files }));
   const target = await writeOutput(args.path, image, args.overwrite, "$.path", (args.files ?? []).map((file) => file.path));
   const directory = readDirectory(image, target);

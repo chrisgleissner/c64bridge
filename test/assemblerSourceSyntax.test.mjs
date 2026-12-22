@@ -35,6 +35,16 @@ test("<>, anonymous labels and .null give the bytes of 64tass", () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("an .if with a condition that cannot be read gives one error, and an .endif too many is still reported", () => {
+  const errors = (source) => assembleWithDiagnostics(`* = $c000\n${source}`).diagnostics.map(({ line, message }) => [line, message]);
+  const unread = "Unexpected token in expression";
+  assert.deepEqual(errors(".if (1)&&(1)\n lda #1\n.else\n lda #2\n.endif\n rts"), [[2, unread]]);
+  assert.deepEqual(errors(".if 1\n.if (1)&&(1)\n lda #1\n.endif\n.endif\n rts"), [[3, unread]]);
+  assert.deepEqual(errors(".if (1)&&(1)\n.endif\n.endif"), [[2, unread], [4, ".endif without a matching .if"]]);
+  assert.deepEqual(errors(".if nope\n.endif\n.endif").map(([line]) => line), [2, 4]);
+  assert.deepEqual(errors(" rts\n.else"), [[3, ".else without a matching .if"]]);
+});
+
 test("a source that defines -- or ++ uses the labels of ACME, where the number of signs is part of the name", () => {
   assert.equal(bytes("--\tnop\n-\tnop\n\tbne --\n\tbne -\n\tbeq ++\n+\tnop\n++\trts"), "eaead0fcd0fbf001ea60");
 });

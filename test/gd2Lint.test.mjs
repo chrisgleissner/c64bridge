@@ -314,3 +314,14 @@ test("the 64tass listing gives run addresses, whole byte counts and labels per l
   ]);
   assert.equal(entries[0].text, "irq     ldx #2");
 });
+
+test("lint with a directory as path names the main source file of the project", async () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-lint-dir-"));
+  const message = async (target) => JSON.stringify((await lint({ path: target })).content);
+  assert.match(await message(project), /path is a directory: .*Pass the main source file\./);
+  fs.writeFileSync(path.join(project, "c64project.json"), JSON.stringify({ name: "g", toolchain: { kind: "builtin" }, sources: ["src/main.asm"], entry: "src/main.asm", segments: [] }));
+  fs.mkdirSync(path.join(project, "src"));
+  assert.match(await message(project), /Pass the main source file, here [^ ]*c64bridge-lint-dir-[^ ]*\/src\/main\.asm\./);
+  assert.match(await message(path.join(project, "src")), /Pass the main source file\./);
+  fs.rmSync(project, { recursive: true, force: true });
+});

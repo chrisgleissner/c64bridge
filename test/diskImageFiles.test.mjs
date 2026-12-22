@@ -152,6 +152,9 @@ test("[A:TOOL-973] build_image writes a D64 from host files, read_image lists it
       [{ op: "read_image", path: at("text.d64") }, /Not a disk image/],
       [{ op: "read_image" }, /no image of this host is mounted/],
     ]) assert.match(await failure(() => run(args)), message);
+    const pointer = async (args) => { try { return (await run(args)).metadata.error.path; } catch (error) { return error.path; } };
+    assert.equal(await pointer({ op: "build_image", path: at("y.d64"), diskname: "GAME \"1\"" }), "$.diskname");
+    assert.equal(await pointer({ op: "build_image", path: at("y.d64"), files: [{ path: at("levels.bin"), name: "A:B" }] }), "$.files");
     assert.equal(fs.existsSync(at("y.d64")), false);
   });
 });
