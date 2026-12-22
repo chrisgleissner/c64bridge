@@ -92,8 +92,8 @@ export const sidwaveModuleGroup = defineToolModule({
         },
         {
           name: "Validate a score",
-          description: "Check a SIDWave score file before it is compiled",
-          arguments: { op: "validate", inputPath: "song.sidwave.yaml" },
+          description: "Check a SIDWave score before it is compiled",
+          arguments: { op: "validate", sidwave: "sidwave: 1.7\nvoices:\n  - { id: 1, waveform: triangle, patterns: { main: { notes: [C4, E4, G4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: main } }\n" },
         },
       ],
       execute: createOperationDispatcher<GenericOperationMap>(

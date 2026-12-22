@@ -49,7 +49,7 @@ export class ToolValidationError extends ToolError {
 export class ToolExecutionError extends ToolError {
   constructor(
     message: string,
-    options?: { code?: string; details?: Record<string, unknown>; cause?: unknown },
+    options?: { code?: string; details?: Record<string, unknown>; stated?: readonly string[]; cause?: unknown },
   ) {
     super(message, "execution", options);
   }

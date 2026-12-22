@@ -360,6 +360,7 @@ export const tools: ToolDefinition[] = [
         const wanted = parsed.isRegex ? `No match for /${parsed.pattern}/ appeared` : `Text ${JSON.stringify(parsed.pattern)} did not appear`;
         throw new ToolExecutionError(`${wanted} within ${parsed.timeoutMs} ms. ${describeLastScreen(result.screen)}`, {
           details: { pattern: parsed.pattern, timeoutMs: parsed.timeoutMs, elapsedMs: result.elapsedMs, screen: result.screen ?? null, ...(result.warnings ? { warnings: result.warnings } : {}) },
+          stated: ["pattern", "timeoutMs", "elapsedMs", "screen"],
         });
       } catch (error) {
         if (error instanceof ToolError) return toolErrorResult(error);
