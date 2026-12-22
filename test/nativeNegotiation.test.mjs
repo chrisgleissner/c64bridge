@@ -1,6 +1,7 @@
+import net from "node:net";
 import test from "#test/runner";
 import assert from "#test/assert";
-import { startServer, connect, resultText, TASKS_EXT, SKILLS_EXT, MODERN } from "./helpers/modernClient.mjs";
+import { reservePort, startServer, connect, resultText, TASKS_EXT, SKILLS_EXT, MODERN } from "./helpers/modernClient.mjs";
 
 import { nativeTaskCandidate, registerTaskHandlers } from "../src/mcp/tasksAdapter.js";
 
@@ -201,4 +202,16 @@ test("a legacy connection cannot use Tasks even with a modern request context", 
   for (const method of ["tasks/get", "tasks/update", "tasks/cancel"]) {
     await assert.rejects(handlers.get(method)({ taskId: "unused" }, context), { code: TASK_NOT_DECLARED });
   }
+});
+
+test("the test server takes another port when its reserved port is no longer free", async (t) => {
+  const other = net.createServer();
+  await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => other.close(resolve)));
+  const taken = other.address().port;
+  const ports = [taken];
+  const server = await startServer(t, { transport: "http", nextPort: async () => ports.pop() ?? reservePort() });
+  assert.notEqual(server.port, taken);
+  const client = await connect(server, { era: "modern" });
+  assert.ok((await client.request("server/discover", {})).result);
 });

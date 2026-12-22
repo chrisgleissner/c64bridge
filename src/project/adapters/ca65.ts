@@ -6,7 +6,7 @@ import type { ManifestSegment } from "../manifest.js";
 import { resolveProjectFile } from "../manifest.js";
 import type { PlacedRange } from "../memoryMap.js";
 import {
-  runProgram,
+  removeWorkDirectory, runProgram,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
 } from "../toolchain.js";
 import { checkProjectInputs, type InputDirective } from "./inputScan.js";
@@ -381,7 +381,7 @@ export const ca65Adapter: ToolchainAdapter = {
           : {}),
       };
     } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+      removeWorkDirectory(work);
     }
   },
   parseLabels: (text) => parseSymbolFile(text),

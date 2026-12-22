@@ -5,7 +5,7 @@ import type { PlacedRange, WrittenStatement } from "../memoryMap.js";
 import { ToolValidationError } from "../../tools/errors.js";
 import { checkProjectInputs, type InputDirective } from "./inputScan.js";
 import {
-  runProgram,
+  removeWorkDirectory, runProgram,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
 } from "../toolchain.js";
 
@@ -173,7 +173,7 @@ export const tass64Adapter: ToolchainAdapter = {
         ...((unexplained || (unparsed.length > 0 && !prg)) ? { rawOutput: (run.timedOut ? "64tass timed out.\n" : "") + text.trim() } : {}),
       };
     } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+      removeWorkDirectory(work);
     }
   },
   parseLabels: (text) => parseSymbolFile(text),

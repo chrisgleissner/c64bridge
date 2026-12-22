@@ -4,7 +4,7 @@ import { OPCODE_CYCLES } from "6502-toolkit/opcodeInventory";
 import type { ListingEntry } from "6502-toolkit/assembler";
 import { MANIFEST_FILE, parseManifest, type ProjectManifest } from "../../project/manifest.js";
 import { parseTassOutput, tass64Adapter, tassArguments } from "../../project/adapters/tass64.js";
-import { resolveLauncher, runProgram, type BuildRequest } from "../../project/toolchain.js";
+import { resolveLauncher, removeWorkDirectory, runProgram, type BuildRequest } from "../../project/toolchain.js";
 import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
 import { resolveHostPath } from "../../hostPaths.js";
 import type { LintInput } from "./index.js";
@@ -102,6 +102,6 @@ export async function assembleWithTass(file: string, project: { dir: string; man
     const listing = tassListingEntries(fs.readFileSync(files.listing, "utf8"), symbols).map((entry) => ({ ...entry, file: absolute(entry.file) }));
     return { ok: true, input: { listing, symbols } };
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
+    removeWorkDirectory(work);
   }
 }

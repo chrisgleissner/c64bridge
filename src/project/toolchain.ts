@@ -142,14 +142,25 @@ export interface RunResult {
 const TOOL_TIMEOUT_MS = 60_000;
 const TOOL_MAX_BUFFER = 8 * 1024 * 1024;
 
-/** Starts a program with an argument list and no shell. */
+/** Removes the work directory of a build. A process that the tool started itself may still write into it for a moment. */
+export function removeWorkDirectory(directory: string): void {
+  fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+}
+
+/** Starts a program with an argument list and no shell. It has ended when the promise settles, also after a cancellation. */
 export function runProgram(tool: ResolvedTool, args: readonly string[], options: { cwd: string; signal?: AbortSignal; timeoutMs?: number }): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       tool.command, [...tool.prefixArgs, ...args],
-      { cwd: options.cwd, timeout: options.timeoutMs ?? TOOL_TIMEOUT_MS, maxBuffer: TOOL_MAX_BUFFER, shell: false, windowsHide: true, ...(options.signal ? { signal: options.signal } : {}) },
+      { cwd: options.cwd, timeout: options.timeoutMs ?? TOOL_TIMEOUT_MS, maxBuffer: TOOL_MAX_BUFFER, killSignal: "SIGKILL", shell: false, windowsHide: true, ...(options.signal ? { signal: options.signal } : {}) },
       (error, stdout, stderr) => {
-        if (error && (error as { name?: string }).name === "AbortError") return reject(error);
+        if (error && (error as { name?: string }).name === "AbortError") {
+          // Node reports the cancellation at once and only asks the process to end, which may still write its files.
+          if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return reject(error);
+          child.once("exit", () => reject(error));
+          child.kill("SIGKILL");
+          return;
+        }
         const e = error as (NodeJS.ErrnoException & { killed?: boolean }) | null;
         if (e && (typeof e.code === "string")) return reject(new ToolExecutionError(`${tool.name} could not run: ${e.message}`, { details: { code: e.code } }));
         resolve({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout: String(stdout), stderr: String(stderr), timedOut: !!e?.killed });
