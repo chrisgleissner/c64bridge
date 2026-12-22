@@ -156,6 +156,37 @@ test("decimal mode left on by a subroutine or inherited by a handler is reported
   assert.match(inherited, /interrupt does not clear it/);
 });
 
+const CONVERT = "lda #0\n sta bcd\n lda #200\n sta work\n ldx #8\n sed\nbit: asl work\n lda bcd\n adc bcd\n sta bcd\n dex\n bne bit\n cld\n jmp main";
+const VARIABLES = "\nwork: .byte 0\nbcd: .byte 0";
+
+test("a program that calculates in decimal mode on purpose is no fault, wherever its history begins", () => {
+  const { entries, ...run } = record(`*=$c000\nmain: ${CONVERT}${VARIABLES}`, { instructions: 300 });
+  for (let from = 0; from < 100; from += 1) assert.deepEqual(faults({ ...run, entries: entries.slice(from) }), [], `from ${from}`);
+  // A routine that sets D for its caller, which clears it.
+  const helper = record(`*=$c000\nstart: jsr on\n lda n\n clc\n adc #1\n sta n\n cld\n jmp start\non: sed\n rts\nn: .byte 0`, { instructions: 100 });
+  for (let from = 0; from < 12; from += 1) for (const to of [30, 31, 32, 33, 34, 35, 36, 37]) {
+    assert.deepEqual(faults({ ...helper, entries: helper.entries.slice(from, to) }), [], `from ${from} to ${to}`);
+  }
+});
+
+test("an interrupt in a decimal calculation is a fault only for a handler of the program that calculates without CLD", () => {
+  const program = (handler) => `*=$c000\n cli\nmain: ${CONVERT}\nirq: ${handler}\n rti${VARIABLES}`;
+  const run = (handler, memory = {}) => {
+    const plain = record(program(handler), { instructions: 1 });
+    const irq = plain.names.get("irq");
+    return record(program(handler), { instructions: 1500, irqEvery: 37, memory: { 0xfffe: [irq & 0xff, irq >> 8], ...memory } });
+  };
+  // The KERNAL clock compares with SBC and uses only the carry: $F6AA.
+  assert.deepEqual(kinds(run("pha\n jsr $f6aa\n pla", { 0xf6aa: [0x38, 0xe9, 0x01, 0x60] })), []);
+  assert.deepEqual(kinds(run("pha\n cld\n lda work\n clc\n adc #1\n pla")), []);
+  assert.deepEqual(kinds(run("pha\n sed\n lda #1\n clc\n adc #1\n cld\n pla")), []);
+  const wrong = run("pha\n lda work\n clc\n adc #1\n pla");
+  assert.match(one(wrong, "decimal_mode"), /ADC #\$01 at irq\+5 .*SED at main\+12 .*the handler needs CLD/);
+  // Cut in the handler: whether the program or the handler set D, does not show.
+  const inside = wrong.entries.findIndex(({ pc, flags }) => pc === wrong.names.get("irq") + 4 && flags & 8);
+  assert.deepEqual(faults({ ...wrong, entries: wrong.entries.slice(inside, inside + 3) }), []);
+});
+
 test("I/O and KERNAL accesses with the wrong $01 are reported with the instruction that set it", () => {
   const io = one(record("*=$c000\nstart: lda #$34\n sta $01\nloop: inc $d020\n jmp loop", { instructions: 20 }), "io_not_visible");
   assert.match(io, /INC \$D020 at loop .*\(border\): \$01 is \$34, set by STA \$01 at start\+2/);

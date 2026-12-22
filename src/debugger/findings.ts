@@ -279,7 +279,18 @@ function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined)
     }));
 }
 
-/** A labelled routine that sets D and can return without clearing it, found in the code itself. */
+/** Whether the straight code from `address` on clears D before it ends. */
+function clearsDecimal(memory: Uint8Array, address: number, symbols: Symbols): boolean {
+  for (let count = 0; count < 64 && address < 0x10000; count += 1) {
+    const op = memory[address]!;
+    if (op === 0xd8) return true;
+    if (op === RTS || op === RTI || op === 0x4c || op === 0x6c || op === 0) return false;
+    address += instructionAt(memory, address, 0, symbols).size;
+  }
+  return false;
+}
+
+/** A labelled routine that some JSR calls, and that sets D and can return without clearing it: found in the code itself. */
 function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): string | undefined {
   if (!memory) return undefined;
   for (const start of symbols.keys()) {
@@ -290,8 +301,8 @@ function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): strin
       if (op === 0xf8) setAt = address;
       if (op === 0xd8) setAt = undefined;
       if (op === RTS) {
-        if (setAt !== undefined) return `the routine with SED at ${place(setAt, symbols)} returns at ${place(address, symbols)} without CLD`;
-        break;
+        if (setAt === undefined || Buffer.from(memory).indexOf(Buffer.from([JSR, start & 0xff, start >> 8])) < 0) break;
+        return `the routine with SED at ${place(setAt, symbols)} returns at ${place(address, symbols)} without CLD`;
       }
       if (op === RTI || op === 0x4c || op === 0x6c || op === 0) break;
       address += instructionAt(memory, address, 0, symbols).size;
@@ -300,17 +311,41 @@ function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): strin
   return undefined;
 }
 
+/**
+ * ADC and SBC of the program in decimal mode, where the history proves that the routine did not ask for it: an interrupt
+ * handler took D over from the interrupted program, or a routine returned with D set and nothing clears it afterwards.
+ * D=1 alone proves nothing: a history can begin between SED and CLD. The ROMs use only the carry, which D does not change.
+ */
 function inheritedDecimal(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined): Finding[] {
-  let setter: { step: Executed; interrupt?: CallFrame } | undefined;
-  for (const step of flow.steps) {
-    if (step.mnemonic === "SED") setter = { step, interrupt: interruptOf(flow, step) };
-    else if (step.mnemonic === "CLD" && setter && setter.interrupt === interruptOf(flow, step)) setter = undefined;
-    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08)) continue;
-    const interrupt = interruptOf(flow, step);
-    const setterFrame = setter ? flow.frames[setter.step.frame]! : undefined;
-    if (setter && setter.interrupt === interrupt && setterFrame!.exit === undefined) continue;
-    if (setter && setter.interrupt === interrupt && flow.steps.indexOf(step) <= (setterFrame!.exit ?? Infinity)) continue;
-    const source = setter ? `${at(setter.step, symbols)} set it${setter.interrupt === interrupt ? " and returned without CLD" : ", and an interrupt does not clear it: the handler needs CLD"}` : decimalLeftSet(memory, symbols) ?? "D was already set before the recorded history";
+  // The program and each interrupt have their own D. `undefined` is the program.
+  const setters = new Map<CallFrame | undefined, Executed>();
+  const cleared = new Set<CallFrame | undefined>();
+  for (let index = 0; index < flow.steps.length; index += 1) {
+    const step = flow.steps[index]!;
+    const context = interruptOf(flow, step);
+    if (!(step.p & 0x08)) {
+      setters.delete(context);
+      cleared.add(context);
+    }
+    if (step.mnemonic === "SED") setters.set(context, step);
+    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08) || isSystemCode(step.pc, flow.port)) continue;
+    const setter = setters.get(context);
+    let source: string;
+    if (context && !setter) {
+      // Only a handler whose entry is recorded, and that never had D=0, is known to have it from the interrupted program.
+      if (context.entry < 0 || cleared.has(context)) continue;
+      const outer = context.parent > 0 ? interruptOf(flow, { ...step, frame: context.parent }) : undefined;
+      const by = setters.get(outer);
+      source = `${by ? `${at(by, symbols)} set it` : "it was set in the interrupted program"}, and an interrupt does not clear it: the handler needs CLD`;
+    } else {
+      const exit = setter && flow.frames[setter.frame]!.exit;
+      if (setter && (exit === undefined || index <= exit)) continue;
+      const next = flow.steps.slice(index).find((later) => (later.mnemonic === "SED" || later.mnemonic === "CLD") && interruptOf(flow, later) === context);
+      if (next?.mnemonic === "CLD" || (memory && clearsDecimal(memory, step.pc, symbols))) continue;
+      const known = setter ? `${at(setter, symbols)} set it and returned without CLD` : decimalLeftSet(memory, symbols);
+      if (!known) continue;
+      source = known;
+    }
     return [{ kind: "decimal_mode", text: `${at(step, symbols)} calculates in decimal mode (D=1): ${source}.` }];
   }
   return [];
