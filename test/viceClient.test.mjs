@@ -296,6 +296,31 @@ test("ViceClient recovers a stop event and pending reply at every split after st
   }
 });
 
+test("the CPU counts as running from the answer to an exit command, before the resumed event arrives", async (t) => {
+  // A running CPU: VICE enters the monitor for the command, reports that stop, answers and leaves the monitor again. The
+  // resumed event is held back here, as on a computer that takes the processor away from VICE at that moment.
+  let connection;
+  const server = net.createServer((socket) => {
+    connection = socket;
+    socket.on("data", (packet) => {
+      const { reqId, cmd } = parseRequest(packet);
+      socket.write(Buffer.concat([buildResponse(0xffffffff, 0x62), buildResponse(reqId, cmd)]));
+    });
+  });
+  t.after(() => closeServer(server));
+  const client = new ViceClient();
+  t.after(() => client.close());
+  await client.connect(await listen(server));
+  await client.exitMonitor();
+  assert.equal(client.cpuRunning, true);
+
+  // A stop that comes after the answer is a real one.
+  const stopped = new Promise((resolve) => client.setUnsolicitedHandler((type) => { if (type === 0x62) resolve(); }));
+  connection.write(Buffer.concat([buildResponse(0xffffffff, 0x63), buildResponse(0xffffffff, 0x62)]));
+  await stopped;
+  assert.equal(client.cpuRunning, false);
+});
+
 test("ViceClient rejects error and mismatched responses", () => {
   const client = new ViceClient();
   let errorResponse = null;
