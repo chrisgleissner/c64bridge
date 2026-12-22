@@ -149,6 +149,18 @@ test("an index that runs into the next variable is reported for stores", () => {
   assert.match(text, /STA buf,X at cb .* writes up to buf\+8, but lives \(\$C016\) starts at buf\+8: the index goes 1 byte/);
 });
 
+test("a loop that copies or clears several tables at once is no overrun, and one that may be too long is only possible", () => {
+  const tables = "\nlow: .fill 4,0\nhigh: .fill 4,0\nstep: .fill 4,0";
+  const copy = (count, rest) => record(`*=$c000\nstart: ldx #${count - 1}\ncopy: lda pal,x\n sta low,x\n dex\n bpl copy\n jmp start\npal: .fill 12,1\nntsc: .fill 12,2${tables}${rest}`, { instructions: 100 });
+  assert.deepEqual(kinds(copy(12, "\nlives: .byte 3")), []);
+  assert.deepEqual(kinds(copy(12, "")), [], "the tables are the last thing of the program");
+  assert.deepEqual(kinds(copy(11, "\nlives: .byte 3")), ["possible_overrun"], "it ends in the middle of a table");
+  assert.deepEqual(kinds(copy(8, "")), ["possible_overrun"], "one table more than named could be a mistake");
+  const clear = (count) => record(`*=$c000\nstart: ldx #${count - 1}\n lda #0\nclear: sta low,x\n dex\n bpl clear\n jmp start${tables}`, { instructions: 100 });
+  assert.deepEqual(kinds(clear(12)), ["possible_overrun"]);
+  assert.deepEqual(kinds(clear(5)), ["writes_past_label"]);
+});
+
 test("decimal mode left on by a subroutine or inherited by a handler is reported; SED ... CLD is not", () => {
   const add = " clc\n lda #9\n adc #1\n";
   assert.match(one(record(`*=$c000\nstart: jsr score\n${add} jmp start\nscore: sed\n rts`, { instructions: 60 }), "decimal_mode"), /ADC #\$01 at start\+6 .*SED at score .*returned without CLD/);
