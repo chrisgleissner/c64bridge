@@ -16,12 +16,18 @@ export function otherStandard(score: "PAL" | "NTSC"): { other: "PAL" | "NTSC"; s
 }
 
 export function gameCallRules(contract: { system: "PAL" | "NTSC"; playCallsPerFrame: number; songs?: ReadonlyArray<{ playCallsPerFrame: number }> }): string[] {
-  const { system } = contract;
+  const { system, playCallsPerFrame, songs } = contract;
   const { other, step, extra, percent } = otherStandard(system);
   const adapt = extra
     ? `add ${step} to a byte after each call and call play again on carry`
     : `add ${step} to a byte at each call point and call play only on carry`;
+  const calls = Math.max(playCallsPerFrame, ...(songs ?? []).map((song) => song.playCallsPerFrame));
   return [
     `Tempo: playCallsPerFrame calls a frame are right on ${system} only. On ${other} they are ${Math.abs(percent)}% too ${percent > 0 ? "fast" : "slow"}: ${adapt}. X of init sets the pitch table, not the tempo.`,
+    ...(calls > 1
+      ? [`Spacing: space ${calls} calls evenly over the frame, one every ${Math.floor(LINES[system] / calls)} raster lines on ${system}. Back to back, the steps between frames are lost.`]
+      : []),
+    "Decimal mode: cld before every call. An interrupt between SED and CLD keeps D set, and one play call with D set can derail the music.",
+    "Interrupts: sei before init and cli after it, also for a song change. A play call inside init can corrupt the new song. stop and sfx need it only when $0314 does not lead to the game's handler.",
   ];
 }

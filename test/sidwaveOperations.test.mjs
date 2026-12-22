@@ -226,6 +226,8 @@ test("compile builds the game target with symbols and the register contract", as
   assert.ok(data.contract.songs.length > 1);
   assert.ok(Math.abs(data.contract.playCallsPerSecond - 50.12) < 0.05, "the rate the score was compiled for");
   assert.match(data.callRules[0], /right on PAL only\. On NTSC they are 19% too fast/);
+  assert.match(data.contract.flags, /decimal flags are never changed/);
+  assert.match(data.contract.port01, /\$36/);
   await rejected({ op: "compile", sidwave: SCORE, output: "game", outputDir: at("game2") }, /origin/);
   await rejected({ op: "compile", sidwave: SCORE, output: "game", origin: 0x8000, outputPath: at("x.bin") }, /outputDir/);
   await rejected({ op: "compile", inputPath: path.join(EXAMPLES, "game_songs.yaml"), output: "game", origin: 0x8000, symbols: ["acme", "json"], outputDir: at("game") }, /exists/);

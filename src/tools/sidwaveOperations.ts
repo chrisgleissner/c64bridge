@@ -237,10 +237,12 @@ const definitions: Definition[] = [
       const existing = args.overwrite ? undefined : planned.find(({ path }) => existsSync(path));
       if (existing) throw existsError(existing.path, "$.outputDir");
       const files = await writeArtifacts(planned, args.overwrite === true, ctx);
-      const { entryPoints, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects, system } = build.contract;
+      const { entryPoints, flags, port01, patchedCode, memory, zeroPage, sidRegisters, registers, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects, system } = build.contract;
       return {
         outputDir: directory, files, ...target,
-        contract: { system, entryPoints, registers, memory, zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects },
+        contract: {
+          system, entryPoints, registers, flags, port01, memory, ...(patchedCode.length ? { patchedCode } : {}), zeroPage, sidRegisters, interrupts, maxStackBytes, playCallsPerFrame, playCallsPerSecond, songs, effects,
+        },
         callRules: gameCallRules(build.contract),
         cycles: build.cycles, durationSeconds: build.durationSeconds, warnings: [...build.warnings, ...warnings],
         ...(relocation ? {
