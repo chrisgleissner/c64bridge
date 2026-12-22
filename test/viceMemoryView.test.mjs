@@ -159,6 +159,39 @@ test("[A:TOOL-975] a memory block reads the registers of a CIA once and repeats 
   });
 });
 
+test("[A:TOOL-975] of a running machine the timers and the control registers of a CIA are read apart, and the debugger reads neither", async () => {
+  await withBankedVice(async (backend, mock) => {
+    const values = Array.from({ length: 16 }, (_, i) => (i < 2 ? 0xff : 0x30 + i));
+    for (let mirror = 0; mirror < 256; mirror += 16) put(mock, 0xdc00 + mirror, values, IO);
+    const since = async (read) => {
+      const [reads, commands] = [mock.memoryReads.length, mock.commands.length];
+      const bytes = [...await read()];
+      const relevant = mock.commands.slice(commands).map(([command]) => command).filter((command) => command === 1 || command === 0xaa);
+      return { bytes, reads: mock.memoryReads.slice(reads).map(([start, end]) => [start, end]).filter(([start]) => start !== 1), commands: relevant };
+    };
+    // 0xAA lets the CPU run.
+    const running = await since(() => backend.readMemory(0xdc00, 16));
+    assert.deepEqual(running.bytes, values);
+    assert.deepEqual(running.reads, [[0xdc00, 0xdc0d], [0xdc0e, 0xdc0f]]);
+    assert.deepEqual(running.commands.slice(-4), [1, 0xaa, 1, 0xaa]);
+    assert.deepEqual((await since(() => backend.readMemoryView("io", 0xdc00, 256))).reads, [[0xdc00, 0xdc0d], [0xdc0e, 0xdc0f]]);
+    assert.deepEqual((await since(() => backend.readMemory(0xdc04, 4))).reads, [[0xdc04, 0xdc07]], "four registers are harmless");
+
+    const client = new C64Client("http://127.0.0.1:1");
+    client.facadePromise = Promise.resolve(backend);
+    const { bytes, reads } = await since(() => client.viceInspect((monitor) => monitor.memGet(0xd000, 0xdfff)));
+    assert.deepEqual(bytes.slice(0xc00, 0xc10), values.map((value, i) => ([4, 5, 6, 7, 14, 15].includes(i) ? 0 : value)));
+    assert.ok(!reads.some(([start, end]) => start <= 0xdc07 && end >= 0xdc04), JSON.stringify(reads));
+    // What a trace asks for by address is read.
+    assert.deepEqual((await since(() => client.viceInspect((monitor) => monitor.memGet(0xdc04, 0xdc04)))).bytes, [values[4]]);
+
+    // A stopped CPU stays where it is.
+    await backend.pause();
+    const stopped = await since(() => backend.readMemory(0xdc00, 16));
+    assert.deepEqual([stopped.reads, stopped.commands.includes(0xaa)], [[[0xdc00, 0xdc0f]], false]);
+  });
+});
+
 test("a verified write under ROM succeeds, because the bytes are in the RAM below it", async () => {
   await withTools(async ({ mock, call }) => {
     for (const address of [0xa400, 0xe500]) {

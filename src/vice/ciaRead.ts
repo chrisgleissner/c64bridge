@@ -8,10 +8,20 @@
  * flags. The KERNAL's serial routine then sees an old timer flag, takes it for the end of the file (ST = 64), and the
  * program loses data.
  *
- * One pass over the 16 registers costs 6 cycles, which matters only when the CPU is stopped directly before two
- * consecutive reads of the flag register. So a block reads the registers once and repeats them for the mirrors, and
- * further blocks reuse them until the CPU runs or something is written.
+ * A block therefore reads the registers once and repeats them for the mirrors, and further blocks reuse them until the CPU
+ * runs or something is written. One pass over the 16 registers still costs 6 cycles. The KERNAL receives every byte of a
+ * file with two reads of the flag register that are 4 cycles apart. When the CPU is stopped directly before them, 6 register
+ * reads bring the flag back and 5 do not (measured on x64sc 3.10); of a LOAD, about one block read in 160 cut the file
+ * short. CiaTimers says how a caller stays below that.
  */
+
+/**
+ * How a block read treats the timer and control registers. "together": in one pass, for a CPU that stays stopped. "apart":
+ * the CPU runs on between the timers and the control registers, for a read of a running machine. "skip": they are not read
+ * and give 0, for the debugger, which looks at the ports only. A read of nothing but registers is what the caller wants to
+ * see, so "skip" leaves it alone.
+ */
+export type CiaTimers = "together" | "apart" | "skip";
 
 /** The 16 registers of a CIA by page. The owner clears it when they can have changed. */
 export type CiaRegisterCache = Map<number, Promise<Buffer>>;
@@ -24,17 +34,41 @@ export function readsCiaMirrors(start: number, end: number): boolean {
   return CIA_PAGES.some((page) => end >= page + REGISTERS && start <= page + 0xff);
 }
 
+/** Whether a read of the range needs readWithoutCiaMirrors. */
+export function readsCiaRegisters(start: number, end: number, timers: CiaTimers): boolean {
+  return readsCiaMirrors(start, end) || (timers === "apart" && readsBothGroups(start, end)) || (timers === "skip" && CIA_PAGES.some((page) => (start < page && end >= page) || (start < page + REGISTERS && end >= page + REGISTERS)));
+}
+
 /** Whether the CPU sees the chips at $D000-$DFFF with this value of $01. A cartridge in Ultimax mode shows them always. */
 export function ioVisible(port: number): boolean {
   return (port & 4) !== 0 && (port & 3) !== 0;
+}
+
+/** The first control register; the timers are registers 4 to 7. */
+const CONTROL = 14;
+
+async function readRegisters(read: (start: number, end: number) => Promise<Buffer>, page: number, timers: CiaTimers, run: () => Promise<void>): Promise<Buffer> {
+  if (timers === "together") return read(page, page + REGISTERS - 1);
+  if (timers === "apart") {
+    const first = await read(page, page + CONTROL - 1);
+    await run();
+    return Buffer.concat([first, await read(page + CONTROL, page + REGISTERS - 1)]);
+  }
+  const [ports, others] = [await read(page, page + 3), await read(page + 8, page + CONTROL - 1)];
+  return Buffer.concat([ports, Buffer.alloc(4), others, Buffer.alloc(2)]);
+}
+
+/** Whether the range contains a timer and a control register of the same CIA. */
+function readsBothGroups(start: number, end: number): boolean {
+  return CIA_PAGES.some((page) => start <= page + 7 && end >= page + CONTROL);
 }
 
 /**
  * Reads `start` to `end` of a memory view that shows the chips, with one read of each CIA register at most. The CPU
  * stays stopped between the partial reads, so together they are one moment.
  */
-export async function readWithoutCiaMirrors(read: (start: number, end: number) => Promise<Buffer>, start: number, end: number, cache: CiaRegisterCache = new Map()): Promise<Buffer> {
-  if (!readsCiaMirrors(start, end)) return read(start, end);
+export async function readWithoutCiaMirrors(read: (start: number, end: number) => Promise<Buffer>, start: number, end: number, cache: CiaRegisterCache = new Map(), timers: CiaTimers = "together", run: () => Promise<void> = async () => undefined): Promise<Buffer> {
+  if (!readsCiaRegisters(start, end, timers)) return read(start, end);
   const result = Buffer.alloc(end - start + 1);
   const copy = async (from: number, to: number) => { if (from <= to) (await read(from, to)).copy(result, from - start); };
   const pages = CIA_PAGES.filter((page) => start <= page + 0xff && end >= page);
@@ -45,7 +79,7 @@ export async function readWithoutCiaMirrors(read: (start: number, end: number) =
     const last = Math.min(end, page + 0xff);
     let pending = cache.get(page);
     if (!pending) {
-      pending = read(page, page + REGISTERS - 1);
+      pending = readRegisters(read, page, timers, run);
       cache.set(page, pending);
       pending.catch(() => cache.delete(page));
     }

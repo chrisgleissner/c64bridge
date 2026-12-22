@@ -1476,7 +1476,7 @@ export class ViceBackend implements C64Facade {
       return await this.operate(s, async (client) => {
         s.control = control;
         try {
-          return await fn(client, {
+          return await client.withCiaTimers("skip", () => fn(client, {
             run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; },
             save: async () => {
               disks = await this.readTrialDisks(client, wasStopped ? undefined : run);
@@ -1510,7 +1510,7 @@ export class ViceBackend implements C64Facade {
               moved = false;
               return outcome;
             },
-          });
+          }));
         } finally {
           s.control = undefined;
           if (saved) await fs.promises.rm(saved, { recursive: true, force: true });
@@ -1806,14 +1806,14 @@ export class ViceBackend implements C64Facade {
     }
     const end = Math.min(0xffff, address + length - 1);
     return await this.withClient(async (client) => {
-      const buf = await client.memGet(address, end);
+      const buf = await client.withCiaTimers(this.isCpuStopped() ? "together" : "apart", () => client.memGet(address, end));
       return buf.subarray(0, Math.min(buf.length, length));
     });
   }
 
   async readMemoryView(view: MemoryView, address: number, length: number): Promise<Uint8Array> {
     return await this.withClient(async (client) => {
-      const buf = await readViceBank(client, view, address, Math.min(0xffff, address + length - 1));
+      const buf = await client.withCiaTimers(this.isCpuStopped() ? "together" : "apart", () => readViceBank(client, view, address, Math.min(0xffff, address + length - 1)));
       return Uint8Array.from(buf.subarray(0, length));
     });
   }

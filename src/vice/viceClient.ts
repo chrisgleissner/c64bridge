@@ -2,7 +2,7 @@
  * VICE Binary Monitor client with debugger, resource, and display helpers.
  */
 import net from "node:net";
-import { type CiaRegisterCache, ioVisible, readsCiaMirrors, readWithoutCiaMirrors } from "./ciaRead.js";
+import { type CiaRegisterCache, type CiaTimers, ioVisible, readsCiaRegisters, readWithoutCiaMirrors } from "./ciaRead.js";
 
 type ViceDataChunk = string | Uint8Array<ArrayBufferLike>;
 
@@ -232,6 +232,7 @@ export class ViceClient {
   private ioBankId: number | undefined;
   /** The registers of each CIA as read since the CPU stopped, by page. They cannot change before a command that writes or runs. */
   private readonly ciaRegisters: CiaRegisterCache = new Map();
+  private ciaTimers: CiaTimers = "together";
   /** Set while a command that executes code is outstanding: what happened after it was sent. */
   private executionWatch: { resumed: boolean; stopped: boolean; wake?: () => void } | null = null;
   /** A step was sent and VICE may not have finished it, because a checkpoint or a JAM stopped the CPU first. */
@@ -551,7 +552,20 @@ export class ViceClient {
     const read = (from: number, to: number) => this.peekBank(from, to, bankId, memspace);
     if (memspace !== 0 || !readsCiaRegisters(start, end, this.ciaTimers)) return read(start, end);
     const showsChips = bankId === 0 ? ioVisible((await read(0x0001, 0x0001))[0] ?? 0) : bankId === this.ioBankId;
-    return showsChips ? readWithoutCiaMirrors(read, start, end, this.ciaRegisters) : read(start, end);
+    return showsChips ? readWithoutCiaMirrors(read, start, end, this.ciaRegisters, this.ciaTimers, () => this.exitMonitor()) : read(start, end);
+  }
+
+  /** Reads of `fn` treat the timers of the CIAs in this way. */
+  async withCiaTimers<T>(timers: CiaTimers, fn: () => Promise<T>): Promise<T> {
+    const before = this.ciaTimers;
+    this.ciaRegisters.clear();
+    this.ciaTimers = timers;
+    try {
+      return await fn();
+    } finally {
+      this.ciaTimers = before;
+      this.ciaRegisters.clear();
+    }
   }
 
   private async peekBank(start: number, end: number, bankId: number, memspace: ViceMemspace): Promise<Buffer> {

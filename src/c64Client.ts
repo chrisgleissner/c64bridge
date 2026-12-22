@@ -810,7 +810,7 @@ export class C64Client {
   /** Runs several monitor commands in one stop of the CPU; the CPU is left as it was found. */
   async viceInspect<T>(fn: (client: ViceClient, saveSnapshot: (file: string) => Promise<void>) => Promise<T>): Promise<T> {
     const backend = await this.requireViceBackend();
-    return backend.withMonitor((client) => fn(client, (file) => backend.saveSnapshot(client, file)));
+    return backend.withMonitor((client) => client.withCiaTimers("skip", () => fn(client, (file) => backend.saveSnapshot(client, file))));
   }
 
   /** VICE runs on this machine, so a snapshot file that it writes can be read here. */
