@@ -192,6 +192,7 @@ test("the options that a source names for 64tass are read from its first command
   assert.deepEqual(namedTassOptions("; 64tass --ascii --long-branch a.asm -o -a"), { ascii: true, longBranch: true });
   for (const text of ["", "; written for 64tass 1.60", "; Syntax: 64tass / built-in", " lda #1"]) assert.equal(namedTassOptions(text), undefined, text);
   assert.equal(tassFlags({ ascii: true, longBranch: true, undocumented: true, defines: { A: "1" } }), " -a -B -i -D A=1");
+  assert.equal(tassFlags({ caseSensitive: true }), " -C");
   const manifest = (options) => ({ toolchain: { kind: "64tass", ...(options ? { options } : {}) } });
   const flags = (options, text) => tassArguments({ entry: "a.asm", manifest: withNamedOptions(manifest(options), text) }, { prg: "p", labels: "l", map: "m" }).filter((flag) => ["-a", "-B", "-i", "-C"].includes(flag));
   assert.deepEqual(flags(undefined, "; 64tass -a -B a.asm"), ["-C", "-a", "-B"]);
@@ -242,7 +243,7 @@ test("the assembler is chosen by what it accepts", posix, async () => {
     assert.deepEqual([[...first.symbols], [...first.symbols.constants]], [[["Main", 0xc000], ["COUNT", 7]], ["COUNT"]]);
     assert.deepEqual(first.listing.map(({ file: name, line, address, cycles }) => [path.basename(name), line, address, cycles]), [["main.asm", 3, 0xc000, 2], ["main.asm", 4, 0xc002, undefined]]);
     assert.equal((await assemble(`; 64tass main.asm\n${lists}`)).note, "Assembled with 64tass.");
-    assert.equal((await assemble(`${lists}; CASE\n`)).ok, true);
+    assert.match((await assemble(`${lists}; CASE\n`)).note, /^Assembled with 64tass -C -a /);
     assert.match((await assemble(`${lists}; FAR\n`)).note, /-B turns/);
     const warned = await assemble(`${lists}; WARN\n`);
     assert.deepEqual(warned.diagnostics.map(({ severity, line, text }) => [severity, line, text]), [["warning", 3, "Main lda #1"]]);
@@ -257,6 +258,12 @@ test("the assembler is chosen by what it accepts", posix, async () => {
     // One mistake in a source for the built-in assembler, against two errors of 64tass.
     assert.equal((await assemble("* = $c000\n lda speed ; BROKEN\n")).assembler, "builtin");
     const text = await withTool(path.join(dir, "64tass"), () => assembleSource(lists));
+    let sent;
+    const client = { getAvailableBackends: () => ["vice"], uploadAndRunAsm: async (_, options) => { sent = options; return { success: true, details: {} }; } };
+    const ctx = { client, platform: { id: "vice", features: [], limitedFeatures: [] }, rag: {}, logger: createLogger(), setPlatform() {} };
+    const uploaded = await withTool(path.join(dir, "64tass"), () => toolRegistry.invoke("c64_program", { op: "upload_run_asm", program: lists }, ctx));
+    assert.match(uploaded.content[0].text, /Assembled with 64tass -a/);
+    assert.deepEqual([sent.entryAddress, sent.symbols.get("Main"), [...sent.prg].length], [0xc000, 0xc000, 5]);
     assert.equal(text.listing[0].file, "(input)");
     const compiled = await withTool(path.join(dir, "64tass"), () => { fs.writeFileSync(file, lists); return buildForCheck({ path: file }); });
     assert.equal(compiled.lines.get(0xc001), "3");

@@ -55,7 +55,7 @@ export function namedTassOptions(text: string): TassOptions | undefined {
 /** The flags as a user writes them, for a message. */
 export function tassFlags(options: TassOptions): string {
   return [
-    ...(options.ascii ? ["-a"] : []), ...(options.longBranch ? ["-B"] : []), ...(options.undocumented ? ["-i"] : []),
+    ...(options.caseSensitive ? ["-C"] : []), ...(options.ascii ? ["-a"] : []), ...(options.longBranch ? ["-B"] : []), ...(options.undocumented ? ["-i"] : []),
     ...Object.entries(options.defines ?? {}).map(([name, value]) => `-D ${name}=${value}`),
   ].map((flag) => ` ${flag}`).join("");
 }
