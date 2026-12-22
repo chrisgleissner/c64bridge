@@ -321,7 +321,8 @@ test("real VICE: work is reported within 2 cycles of 1001 and the slow frames ar
     assert.equal(profile.frames, 140);
     const work = profile.routines[0];
     assert.ok(Math.abs(work.cycles.min - 1001) <= 2, `min ${work.cycles.min}`);
-    assert.ok(work.calls >= 138, `calls ${work.calls}`);
+    // `work` runs once in every frame but the missed ones; two or three of these fall into 140 frames.
+    assert.ok(Math.abs(work.calls + profile.missedFrames.length - 140) <= 1, `calls ${work.calls}, missed ${profile.missedFrames}`);
     // Every 64th pass runs `slow` and the main loop misses one frame tick.
     assert.ok(profile.missedFrames.length >= 2, JSON.stringify(profile.missedFrames));
     for (let i = 1; i < profile.missedFrames.length; i += 1) assert.equal(profile.missedFrames[i] - profile.missedFrames[i - 1], 65, "slow every 64 passes plus the missed tick");

@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Jimp } from "jimp";
 import { C64Client } from "../src/c64Client.js";
-import { installProcessDiagnostics, writeDiagnosticEvent } from "../src/diagnostics.js";
+import { installProcessDiagnostics, resetDiagnosticsStateForTesting, writeDiagnosticEvent } from "../src/diagnostics.js";
 import { toCallToolResult } from "../src/mcp/callToolResult.js";
 import { registerSecret } from "../src/redact.js";
 import { unknownErrorResult } from "../src/tools/errors.js";
@@ -139,6 +139,8 @@ test("performance_report states whole milliseconds, ten spans and the events on 
   const previous = { dir: process.env.C64BRIDGE_DIAGNOSTICS_DIR, enable: process.env.C64BRIDGE_ENABLE_TEST_DIAGNOSTICS };
   process.env.C64BRIDGE_DIAGNOSTICS_DIR = file("diagnostics");
   process.env.C64BRIDGE_ENABLE_TEST_DIAGNOSTICS = "1";
+  // Bun runs several test files in one process, and an earlier one may have opened a session elsewhere.
+  resetDiagnosticsStateForTesting();
   try {
     installProcessDiagnostics("short-texts");
     for (let index = 0; index < 15; index += 1) {
@@ -155,6 +157,7 @@ test("performance_report states whole milliseconds, ten spans and the events on 
     assert.equal(spans(await report({ maxEntries: 3, includeTimeline: false })), 3);
     assert.match(textOf(await report({ includeTimeline: true })), /event: perf_span_end|perf_span_end/);
   } finally {
+    resetDiagnosticsStateForTesting();
     for (const [name, value] of [["C64BRIDGE_DIAGNOSTICS_DIR", previous.dir], ["C64BRIDGE_ENABLE_TEST_DIAGNOSTICS", previous.enable]]) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
