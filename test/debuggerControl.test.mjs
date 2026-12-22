@@ -142,7 +142,7 @@ test("a routine is called, its result and changes are reported, and everything i
   assert.equal(vice.checkpoints.size, 0);
 });
 
-test("a trial runs between a save and a load of the whole machine, also when it is cancelled or fails", async () => {
+test("[A:TOOL-962b A:TOOL-962c] a trial runs between a save and a load of the whole machine, also when it is cancelled or fails", async () => {
   const vice = fakeVice(GAME, { idle: true });
   const clear = vice.names.get("clear");
   const before = Uint8Array.from(vice.mem);
@@ -165,7 +165,7 @@ test("a trial runs between a save and a load of the whole machine, also when it 
   assert.equal(failing.mem[0x4000], 0);
 });
 
-test("a trial that cannot save the machine does not start, and one that cannot load it says that VICE has reset", async () => {
+test("[A:TOOL-962c] a trial that cannot save the machine does not start, and one that cannot load it says that VICE has reset", async () => {
   const unsaved = fakeVice(GAME, { idle: true });
   unsaved.control.save = async () => { throw new Error("no space"); };
   await assert.rejects(trial(unsaved, { address: 0xc000 }), /could not save the machine.*\(no space\)\. With keep: true it runs without that/);
@@ -237,7 +237,7 @@ test("keep leaves the changes; a trial of the entry starts from the loaded bytes
   assert.equal(vice.mem[0xd020], 6);
 });
 
-test("a trial and a trace of the entry start as after RUN, whatever state the program left", async () => {
+test("[A:TOOL-962b] a trial and a trace of the entry start as after RUN, whatever state the program left", async () => {
   // The start with SYS has I=0, D=0 and all ROMs; the interrupt then finds no handler at $FFFE.
   const source = "*=$c000\nstart: php\n pla\n sta $3000\n lda $01\n sta $3001\n tsx\n stx $3002\n rts";
   const wreck = () => {
@@ -272,7 +272,7 @@ test("a crash is reported with its cause: BRK after a missing RTS, and a JAM", a
   assert.equal(jam.outcome, "crashed: JAM opcode executed");
 });
 
-test("[A:TOOL-970] a trial ends where the program ends, so its idle time does not hide its work", async () => {
+test("[A:TOOL-970b] a trial ends where the program ends, so its idle time does not hide its work", async () => {
   const work = "*=$c000\nstart: ldx #0\nl: lda #7\n sta $3000,x\n inx\n bne l\n";
   const halted = fakeVice(`${work}halt: jmp halt`, { idle: true });
   const lines = halted.client.calls;
@@ -323,7 +323,7 @@ test("the values of a trial that is longer than the history are those of the rec
   }
 });
 
-test("[A:TOOL-970] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
+test("[A:TOOL-970b] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
   const vice = fakeVice("*=$c000\nstart: lda #0\n sta $0314\n cli\nhalt: jmp halt", { idle: true });
   assert.match((await trial(vice, { address: 0xc000, frames: 4 })).outcome, /^still running after 4\.0 frames/);
   assert.equal(vice.checkpoints.size, 0);
@@ -351,7 +351,7 @@ const invoke = async (vice, args) => {
   return { error: result.isError ? result.content[0].text : undefined, data: result.structuredContent?.data };
 };
 
-test("the trace and try_run operations take labels, conditions, register text, bytes and instructions", async () => {
+test("[A:TOOL-961c] the trace and try_run operations take labels, conditions, register text, bytes and instructions", async () => {
   const vice = fakeVice(GAME, { idle: true });
   setViceSymbols(vice.names.entries());
   setProgramImage(vice.image);

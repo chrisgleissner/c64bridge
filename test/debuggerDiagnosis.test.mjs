@@ -184,7 +184,7 @@ test("a trace groups its hits by instruction and caller, with values and raster 
   assert.match(none.note, /No stores to lives \(\$C042\) in 50 frames/);
 });
 
-test("a trace of a raster effect gives the line and the cycles of each hit in a frame, so that jitter shows", () => {
+test("[A:TOOL-961b] a trace of a raster effect gives the line and the cycles of each hit in a frame, so that jitter shows", () => {
   const symbols = new Map([[0xc100, "irq"], [0xc150, "bar"], [0xc200, "never"]]);
   const at = (frame, line, cycle, hit) => ({ cycle: 1000 + frame * 19656 + line * 63 + cycle, from: undefined, ...hit, registers: { pc: hit.pc ?? 0, a: 0, x: 0, y: 0, sp: 0xf5, p: 0x20, line, cycle } });
   const frames = [0, 1, 2, 3, 4, 5];
