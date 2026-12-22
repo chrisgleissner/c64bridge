@@ -123,7 +123,7 @@ viceKnowledgeTest(["DRV-096"], "the BASIC status block prints the power-up messa
   assert.match(text(o.statusTwice), /73 CBM DOS V2\.6 1541 0 {2}0\n 0 OK 0 {2}0/);
 });
 
-viceKnowledgeTest(["DRV-094", "DRV-098", "KRN-032"], "the SAVE block replaces the file; a refused SAVE returns with the carry clear, READST $80 and status 63, and the old content stays; an absent drive gives A = 5", { display: true, tools: ["c1541"] }, async (t, vice) => {
+viceKnowledgeTest(["DRV-094", "DRV-098", "KRN-032", "KRN-033"], "the SAVE block replaces the file; a refused SAVE returns with the carry clear, READST $80 and status 63, and the old content stays; an absent drive gives A = 5", { display: true, tools: ["c1541"] }, async (t, vice) => {
   const o = await observe(vice);
   assert.deepEqual([o.save1.carry, o.save1.a, o.save2.carry, o.save2.a], [0, 0, 0, 0]);
   assert.deepEqual([o.load.carry, o.load.x, o.load.y], [0, 0x03, 0xc0], "X/Y is the address after the last byte");
