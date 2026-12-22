@@ -22,13 +22,19 @@ const frames = (maximum: number) => listed(optionalSchema(numberSchema({ integer
 
 /** One schema for every operation, so that tools/list describes the address forms once. */
 export const sharedAddressSchema = addressSchema({ description: `Address: ${ADDRESS_FORMS}.` });
+/** One address, or several separated by commas or in an array; published as the one shared address. */
+const addressListSchema: Schema<string> = {
+  jsonSchema: sharedAddressSchema.jsonSchema,
+  parse: (value, path) => (Array.isArray(value) ? value : typeof value === "string" ? value.split(",").map((part) => part.trim()) : [value])
+    .map((entry) => sharedAddressSchema.parse(entry, path)).join(","),
+};
 export const conditionSchema = listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string", description: "Hit only if true, e.g. A == 0 && @lives > 3; @ reads a byte." });
 
 export const traceArgsSchema = objectSchema({
-  description: "Who writes, reads or runs an address, by instruction, value and caller; the program runs on.",
+  description: "Who writes, reads or runs an address (or several: \"a,b\"), by instruction, value, caller and raster cycle; the program runs on.",
   properties: {
     op: literalSchema("trace"),
-    address: sharedAddressSchema,
+    address: addressListSchema,
     length: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 0x10000 })), { type: "integer", description: "Bytes watched." }),
     access: listed(optionalSchema(stringSchema({ enum: ["store", "load", "execute", "access"] })), { enum: ["store", "load", "execute", "access"] }),
     condition: conditionSchema,
@@ -54,15 +60,19 @@ export const tryRunArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const MAX_TRACED = 16;
+
 export async function executeTrace(args: unknown, ctx: ToolExecutionContext) {
   const parsed = traceArgsSchema.parse(args) as {
     address: string; length?: number; access?: TraceAccess; condition?: string; entry?: string; frames?: number; maxHits?: number;
   };
-  const start = parseAddressArg(parsed.address, "$.address");
+  const starts = [...new Set(parsed.address.split(",").map((entry) => parseAddressArg(entry, "$.address")))];
+  if (starts.length > MAX_TRACED) throw new ToolValidationError(`trace watches at most ${MAX_TRACED} addresses at once.`, { path: "$.address" });
+  const start = starts[0]!;
   const end = start + (parsed.length ?? 1) - 1;
-  if (end > 0xffff) throw new ToolValidationError("address + length goes beyond $FFFF.", { path: "$.length" });
+  if (Math.max(...starts) + end - start > 0xffff) throw new ToolValidationError("address + length goes beyond $FFFF.", { path: "$.length" });
   const options: TraceOptions = {
-    start, end, access: parsed.access ?? "store", frames: parsed.frames ?? 50, maxHits: parsed.maxHits ?? 200,
+    start, end, ...(starts.length > 1 ? { starts } : {}), access: parsed.access ?? "store", frames: parsed.frames ?? 50, maxHits: parsed.maxHits ?? 200,
     ...(parsed.entry === undefined ? {} : { entry: parseAddressArg(parsed.entry, "$.entry") }),
     ...(parsed.condition === undefined ? {} : { condition: translateCondition(parsed.condition, (name) => getSymbolAddress(name) ?? resolveAddressSymbol(name), "$.condition") }),
     ...(ctx.signal ? { signal: ctx.signal } : {}),

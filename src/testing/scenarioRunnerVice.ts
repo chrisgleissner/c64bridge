@@ -74,6 +74,8 @@ export interface ViceScenarioOptions {
   readonly clock: ResolvedFrameClock;
   /** Resets the machine and waits for READY with the CPU left stopped; resetAndWaitForBasic in production. */
   readonly bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  /** Loads a snapshot without harm to an attached disk image; ViceBackend.loadSnapshot in production. */
+  readonly loadSnapshot?: (file: string) => Promise<number>;
   /** Directory for captures, created on first use. */
   readonly captureDirectory: () => Promise<string>;
   readonly signal?: AbortSignal;
@@ -180,7 +182,7 @@ export class ViceScenarioDriver implements FuzzDriver {
     let entry: number | undefined;
     // Input held by c64_input or stored in the snapshot would steer the run; a running program ("running") keeps its input.
     if (source.kind === "snapshot") {
-      await this.monitor.undumpSnapshot(source.path);
+      await (this.options.loadSnapshot ?? ((file) => this.monitor.undumpSnapshot(file)))(source.path);
       await this.releaseHeldJoysticks();
     } else if (source.kind === "prg") {
       const prg = source.bytes;

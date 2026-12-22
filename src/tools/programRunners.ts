@@ -1129,6 +1129,17 @@ function registerProgramSymbols(source: SymbolSource, ctx: ToolExecutionContext,
   return report;
 }
 
+/** Keeps the bytes of a PRG that was just started, so that c64_debug can start it again from them. */
+function registerStartedPrg({ header }: PrgSource) {
+  if (!header || header.length < 3) return;
+  const load = header.readUInt16LE(0);
+  const entry = prgEntryAddress(header);
+  if (load === BASIC_LOAD_ADDRESS && entry === load) return; // a BASIC program without SYS
+  const bytes = header.subarray(2, 2 + 0x10000 - load);
+  // Packed programs and C programs use the memory of their start-up code for something else afterwards.
+  if (entry >= load && entry < load + bytes.length) setProgramImage({ address: load, bytes, entry, reusesStart: true });
+}
+
 const executeLoadPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = prgFileArgsSchema.parse(rawArgs ?? {});
@@ -1253,6 +1264,7 @@ const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
     }
 
     const symbolReport = withRangeWarning(registerProgramSymbols(newSymbols, ctx, true), source);
+    registerStartedPrg(source);
     let observed: PrgObservation | undefined;
     let halt = await cpuHalt(ctx);
     if (parsed.verify === true && !halt) {

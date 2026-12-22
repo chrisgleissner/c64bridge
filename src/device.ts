@@ -7,6 +7,7 @@ import { Buffer } from "node:buffer";
 import fs from "node:fs";
 import { readHostFile, resolveHostPath, DISK_IMAGE_MAX_READ_BYTES } from "./hostPaths.js";
 import { sysEntryProblem } from "./prgRange.js";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
@@ -15,6 +16,9 @@ import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegiste
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { ViceCartridgeSlot } from "./vice/cartridge.js";
+import { repairSnapshotFile } from "./vice/snapshotFile.js";
+import { JAM_OPCODES } from "./testing/crashDiagnosis.js";
+import { cpuRegisters } from "./debugger/inspect.js";
 import { hasTrackBuffer, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
@@ -66,7 +70,7 @@ interface ViceSession {
   /** Counts debugger stops, so an operation can tell that one happened while it ran. */
   stopEvents: number;
   /** Set while a trace or trial controls the CPU: its stops are not debugger stops. */
-  control?: { checkpointIds: number[]; jammed: boolean; resumed: boolean; onStop?: () => void };
+  control?: { checkpointIds: number[]; jammed: boolean; resumed: boolean; pc?: number; onStop?: () => void };
   readonly stopCheckpointIds: Set<number>;
   jammed: boolean;
   resumedDuringExit?: boolean;
@@ -89,6 +93,28 @@ export interface CpuControl {
   readonly wasStopped: boolean;
   /** Keeps the CPU stopped after the operation, as a debugger stop at these checkpoints. */
   readonly leaveStopped: (stop?: ControlledStop) => void;
+  /** Saves the whole machine, so that `restore` can put it back. A missing save makes `restore` do nothing. */
+  readonly save: () => Promise<void>;
+  readonly restore: () => Promise<void>;
+  /** Lets a CPU that a JAM has halted run again. Otherwise only a reset would, which loses the program's labels. */
+  readonly wake: () => Promise<boolean>;
+}
+
+/** Runs `fn` and fails when it has not called its argument within `timeoutMs`. */
+async function whenAnswered<T>(timeoutMs: number, fn: (answered: () => void) => Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const silence = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs); });
+  try {
+    return await Promise.race([fn(() => clearTimeout(timer)), silence]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What withExclusiveMonitor offers besides the monitor connection. */
+export interface ExclusiveMonitorTools {
+  readonly bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>;
+  readonly loadSnapshot: (file: string) => Promise<number>;
 }
 
 export interface ViceStopState {
@@ -147,13 +173,16 @@ async function readProgramCounter(client: ViceClient): Promise<number | undefine
 }
 
 /** Ends every VICE monitor session cleanly (stopping checkpoints deleted, CPU running). */
-export function endViceSessions(): Promise<void> {
-  return ViceBackend.endAllSessions();
+export function endViceSessions(timeoutMs?: number): Promise<void> {
+  return ViceBackend.endAllSessions(timeoutMs);
 }
 
-/** Sends the monitor quit command to every VICE this server started and waits up to `exitGraceMs` for each to exit. */
-export function quitManagedViceProcesses(exitGraceMs: number): Promise<void> {
-  return ViceBackend.quitManagedProcesses(exitGraceMs);
+/**
+ * Sends the monitor quit command to every VICE this server started and waits up to `exitGraceMs` for each to exit.
+ * One that does not answer within `answerMs` keeps running; the caller kills it.
+ */
+export function quitManagedViceProcesses(exitGraceMs: number, answerMs?: number): Promise<void> {
+  return ViceBackend.quitManagedProcesses(exitGraceMs, answerMs);
 }
 
 export interface RunResult {
@@ -1178,6 +1207,7 @@ export class ViceBackend implements C64Facade {
         s.control.resumed = true;
       } else if ((type === 0x62 || type === 0x61) && s.control.resumed) {
         // A stop before the resume is only the monitor being entered for the exit command.
+        if (type === 0x62 && frame.length >= 14) s.control.pc = frame.readUInt16LE(12);
         s.control.jammed ||= type === 0x61;
         s.control.onStop?.();
       }
@@ -1353,9 +1383,17 @@ export class ViceBackend implements C64Facade {
 
   private async withClient<T>(
     fn: (client: ViceClient) => Promise<T>,
-    options?: { resumeOnClose?: boolean; keepLostNotice?: boolean; noLaunch?: boolean },
+    options?: { resumeOnClose?: boolean; keepLostNotice?: boolean; noLaunch?: boolean; answerMs?: number },
   ): Promise<T> {
     return this.exclusive(async () => {
+      if (options?.answerMs !== undefined) {
+        const { answerMs, ...rest } = options;
+        return await whenAnswered(answerMs, (answered) => this.withNewClient(async (client) => {
+          await client.info();
+          answered();
+          return await fn(client);
+        }, rest));
+      }
       const session = this.liveSession();
       if (!options?.keepLostNotice) this.throwIfSessionLost();
       if (session) return await this.operate(session, fn);
@@ -1384,7 +1422,8 @@ export class ViceBackend implements C64Facade {
 
   /**
    * Runs `fn` with control of the CPU, for a trace or a trial run. `fn` sets and deletes its own checkpoints. Afterwards
-   * the CPU runs or stays stopped as before, unless `fn` calls `leaveStopped`.
+   * the CPU runs or stays stopped as before, unless `fn` calls `leaveStopped`. A CPU that has moved on from the stop it
+   * was found in no longer has that stop's reason.
    */
   async controlCpu<T>(fn: (client: ViceClient, cpu: CpuControl) => Promise<T>): Promise<T> {
     return this.exclusive(async () => {
@@ -1394,10 +1433,15 @@ export class ViceBackend implements C64Facade {
       const wasStopped = s.cpu === "stopped";
       const control: NonNullable<ViceSession["control"]> = { checkpointIds: [], jammed: false, resumed: false };
       let kept: { stop?: ControlledStop } | undefined;
+      let saved: string | undefined;
+      let moved = false;
+      let halted = false;
       const run = async (timeoutMs: number): Promise<ControlledStop> => {
+        moved = true;
         control.checkpointIds = [];
         control.jammed = false;
         control.resumed = false;
+        control.pc = undefined;
         const stopped = new Promise<boolean>((resolve) => {
           const timer = setTimeout(() => resolve(false), timeoutMs);
           control.onStop = () => { clearTimeout(timer); resolve(true); };
@@ -1407,14 +1451,54 @@ export class ViceBackend implements C64Facade {
         control.onStop = undefined;
         // The first command stops a running CPU.
         if (!byItself) await s.client.info();
+        // VICE reports a JAM only with the resource JAMAction 0; by default the CPU just stays at the opcode.
+        const { pc } = control;
+        if (control.checkpointIds.length === 0 && !control.jammed && pc !== undefined && JAM_OPCODES.has((await s.client.memGet(pc, pc))[0]!)) {
+          await s.client.exitMonitor();
+          await delay(1);
+          await s.client.info();
+          control.jammed ||= control.pc === pc;
+        }
+        halted ||= control.jammed;
         return { stopped: control.checkpointIds.length > 0 || control.jammed, checkpointIds: [...new Set(control.checkpointIds)], jammed: control.jammed };
       };
       return await this.operate(s, async (client) => {
         s.control = control;
         try {
-          return await fn(client, { run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; } });
+          return await fn(client, {
+            run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; },
+            save: async () => {
+              saved = await fs.promises.mkdtemp(path.join(tmpdir(), "c64bridge-machine-"));
+              await this.saveSnapshot(client, path.join(saved, "machine.vsf"));
+              await repairSnapshotFile(path.join(saved, "machine.vsf"));
+            },
+            wake: async () => {
+              const { pc } = cpuRegisters(await client.registersGet(0), await cachedRegisterMetadata(client, 0));
+              if (!JAM_OPCODES.has((await client.memGet(pc, pc))[0]!)) return false;
+              const directory = await fs.promises.mkdtemp(path.join(tmpdir(), "c64bridge-jam-"));
+              try {
+                const file = path.join(directory, "machine.vsf");
+                await this.saveSnapshot(client, file);
+                await repairSnapshotFile(file);
+                await this.loadSnapshot(client, file, true);
+                return true;
+              } finally {
+                await fs.promises.rm(directory, { recursive: true, force: true });
+              }
+            },
+            restore: async () => {
+              if (!saved || !client.isOpen) return;
+              await this.loadSnapshot(client, path.join(saved, "machine.vsf"), halted);
+              moved = false;
+            },
+          });
         } finally {
           s.control = undefined;
+          if (saved) await fs.promises.rm(saved, { recursive: true, force: true });
+          if (moved) {
+            s.stopCheckpointIds.clear();
+            s.jammed = false;
+          }
           if (kept && s.client.isOpen) {
             s.stopCheckpointIds.clear();
             for (const id of kept.stop?.checkpointIds ?? []) s.stopCheckpointIds.add(id);
@@ -1511,10 +1595,10 @@ export class ViceBackend implements C64Facade {
    * Runs `fn` on a monitor connection of its own inside the operation queue, so no other monitor
    * command interleaves while it runs (c64_test run_scenario). Refused while a debug session holds a
    * pause, a debugger stop or stop-on-hit checkpoints, which would stop the CPU outside `fn`'s control.
-   * `bootToBasic` resets the machine and waits for READY with the CPU left stopped.
+   * `bootToBasic` resets the machine and waits for READY with the CPU left stopped; `loadSnapshot` is the method below.
    */
   async withExclusiveMonitor<T>(
-    fn: (client: ViceClient, tools: { bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }> }) => Promise<T>,
+    fn: (client: ViceClient, tools: ExclusiveMonitorTools) => Promise<T>,
   ): Promise<T> {
     return this.exclusive(async () => {
       const existing = this.liveSession();
@@ -1526,6 +1610,7 @@ export class ViceBackend implements C64Facade {
       }
       if (session) this.endSession(session);
       return await this.withNewClient((client) => fn(client, {
+        loadSnapshot: (file) => this.loadSnapshot(client, file),
         bootToBasic: async () => {
           await this.settleAttachedImage(client);
           await this.detachCartridge(client);
@@ -2049,12 +2134,13 @@ export class ViceBackend implements C64Facade {
   /**
    * Quits every VICE this server started and lets it exit by itself, so attached disk images are written back
    * (issue #298). Server shutdown calls it after the monitor sessions ended; whatever is still running afterwards is
-   * killed by stopManagedViceProcessesSync.
+   * killed by stopManagedViceProcessesSync. A VICE that does not answer a command within `answerMs` hangs and is not
+   * waited for: a client may kill the server a few seconds after it has closed the connection.
    */
-  static async quitManagedProcesses(exitGraceMs: number): Promise<void> {
+  static async quitManagedProcesses(exitGraceMs: number, answerMs?: number): Promise<void> {
     await Promise.allSettled([...ViceBackend.instances]
       .filter((backend) => backend.manageProcess && ViceBackend.supervisors.has(backend.supervisorKey()))
-      .map((backend) => backend.poweroffAfterSession(exitGraceMs)));
+      .map((backend) => backend.poweroffAfterSession(exitGraceMs, answerMs)));
   }
 
   /**
@@ -2075,7 +2161,7 @@ export class ViceBackend implements C64Facade {
     return stop;
   }
 
-  private async poweroffAfterSession(exitGraceMs = this.quitExitGraceMs): Promise<RunResult> {
+  private async poweroffAfterSession(exitGraceMs = this.quitExitGraceMs, answerMs?: number): Promise<RunResult> {
     const key = this.supervisorKey();
     const managedHandle = this.manageProcess ? ViceBackend.supervisors.get(key) : null;
     try {
@@ -2086,7 +2172,7 @@ export class ViceBackend implements C64Facade {
         } catch {
           // VICE may close the connection before it answers quit; it is exiting either way.
         }
-      }, { resumeOnClose: false, noLaunch: true });
+      }, { resumeOnClose: false, noLaunch: true, ...(answerMs === undefined ? {} : { answerMs }) });
       this.externalVerified = false;
       this.restartNotice = null; // the emulator is off on purpose: the next start is not an unnoticed restart
       // After quit, VICE detaches the drives and writes buffered disk data back before it exits (issue #298).
@@ -2109,7 +2195,7 @@ export class ViceBackend implements C64Facade {
         return { success: true, details: { running: false, note: "VICE was not running." } };
       }
       const message = error instanceof Error ? error.message : String(error);
-      if (managedHandle) {
+      if (managedHandle && answerMs === undefined) {
         // The monitor does not take the quit command, so the emulator cannot exit by itself. It is this server's own
         // child process, so stop it through its handle; without this only a restart of the server would recover.
         await ViceBackend.stopSupervisor(key, managedHandle, 0);
@@ -2219,6 +2305,26 @@ export class ViceBackend implements C64Facade {
       console.error(`[vice-backend] could not settle the attached disk image ${image}: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
+  }
+
+  /**
+   * Saves the machine to a file (Binary Monitor 0x41). VICE writes a pending disk track to the host file while it saves
+   * or loads a snapshot, so the image is settled first; all snapshots go through these two methods for that reason.
+   */
+  async saveSnapshot(client: ViceClient, file: string, options?: { readonly saveRoms?: boolean; readonly saveDisks?: boolean }): Promise<void> {
+    await this.settleAttachedImage(client);
+    await client.dumpSnapshot(file, options);
+  }
+
+  /**
+   * Loads a snapshot file (Binary Monitor 0x42); returns the program counter afterwards. After a JAM, VICE records no
+   * CPU history until a reset (machine_is_jammed in monitor/mon_memmap.c). The reset requested for `afterJam` clears
+   * that state at once; the CPU itself never performs it, because the snapshot replaces its pending interrupts.
+   */
+  async loadSnapshot(client: ViceClient, file: string, afterJam = false): Promise<number> {
+    await this.settleAttachedImage(client);
+    if (afterJam) await client.reset();
+    return client.undumpSnapshot(file);
   }
 
   /**

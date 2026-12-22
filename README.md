@@ -532,7 +532,7 @@ Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultim
 | --- | --- | --- | --- | --- | --- | --- |
 | `continue_execution` | Exit the Binary Monitor and resume CPU execution (BM 0xAA Exit). | — | — |  |  | ✅ |
 | `create_checkpoint` | Create a new checkpoint (breakpoint) in VICE. | `address` | `endAddress`, `stopOnHit=true`, `enabled`, `temporary=false`, `label`, `condition`, `waitMs`, `operations`, `memspace` |  |  | ✅ |
-| `delete_checkpoint` | Remove a checkpoint by id. | `id` | — |  |  | ✅ |
+| `delete_checkpoint` | Remove by id; id 0: all. | `id` | — |  |  | ✅ |
 | `diagnose` | Name the fault of a failing program; on hardware from crash_record. | — | `samples`, `sampleIntervalMs`, `codeRange`, `stackDepth`, `frameCounter`, `history`, `crashRecord` | ✅ | ✅ | ✅ |
 | `get_checkpoint` | Fetch a single checkpoint by id. | `id` | — |  |  | ✅ |
 | `get_monitor_state` | Read CPU registers and return the current monitor state. | — | `memspace` |  |  | ✅ |
@@ -547,7 +547,7 @@ Find why a program fails: name crashes, hangs and wrong behaviour on VICE (Ultim
 | `step` | Single-step CPU execution. | — | `count=1`, `mode` |  |  | ✅ |
 | `step_return` | Continue execution until the current routine returns. | — | — |  |  | ✅ |
 | `toggle_checkpoint` | Enable or disable a checkpoint by id. | `id`, `enabled` | — |  |  | ✅ |
-| `trace` | Who writes, reads or runs an address, by instruction, value and caller; the program runs on. | `address` | `length`, `access`, `condition`, `entry`, `frames`, `maxHits` |  |  | ✅ |
+| `trace` | Who writes, reads or runs an address (or several: "a,b"), by instruction, value, caller and raster cycle; the program runs on. | `address` | `length`, `access`, `condition`, `entry`, `frames`, `maxHits` |  |  | ✅ |
 | `try_run` | Call a routine at address, or without it run the program on; report result, changed memory and faults; then restore. | — | `address`, `regs`, `set`, `frames`, `keep` |  |  | ✅ |
 | `wait_for_state` | Wait until the CPU is stopped (checkpoint or step), at expectedPC if given, or time out. A running CPU never matches; set a checkpoint at expectedPC first. | — | `expectedPC`, `timeoutMs=5000`, `pollMs=100` |  |  | ✅ |
 

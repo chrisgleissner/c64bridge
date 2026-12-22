@@ -3,6 +3,7 @@
  * cannot be read back through the bus, so they are taken from a VICE snapshot file.
  */
 import { hex2 } from "./flow.js";
+import { snapshotModules, type SnapshotModule } from "../vice/snapshotFile.js";
 
 export interface CiaState {
   /** Enabled sources: bit 0 timer A, 1 timer B, 2 TOD alarm, 3 serial, 4 FLAG. */
@@ -22,22 +23,10 @@ export interface ChipState {
   readonly cia2: CiaState;
 }
 
-const FILE_HEADER = 58;
-const MODULE_HEADER = 22;
-
-/** Module data by name; empty for a file that is not a snapshot of the known layout. */
-function modules(file: Uint8Array): Map<string, { major: number; data: Buffer }> {
-  const buffer = Buffer.from(file.buffer, file.byteOffset, file.byteLength);
-  const found = new Map<string, { major: number; data: Buffer }>();
-  if (buffer.toString("latin1", 0, 18) !== "VICE Snapshot File") return found;
-  for (let at = FILE_HEADER; at + MODULE_HEADER <= buffer.length;) {
-    const name = buffer.toString("latin1", at, at + 16).replace(/\0.*$/s, "");
-    const size = buffer.readUInt32LE(at + 18);
-    if (size < MODULE_HEADER) break;
-    found.set(name, { major: buffer[at + 16]!, data: buffer.subarray(at + MODULE_HEADER, at + size) });
-    at += size;
-  }
-  return found;
+/** Module data by name; empty for a file that is not a VICE snapshot. */
+function modules(file: Uint8Array): Map<string, SnapshotModule> {
+  const isSnapshot = Buffer.from(file.subarray(0, 18)).toString("latin1") === "VICE Snapshot File";
+  return new Map(isSnapshot ? snapshotModules(file).map((module) => [module.name, module]) : []);
 }
 
 /** CIA module version 2: ORA ORB DDRA DDRB, timers, TOD, SDR, mask, CRA, CRB, latches, flags (VICE ciacore.c). */

@@ -2,6 +2,7 @@
  * Faults that the executed instructions prove or strongly suggest. Each finding names the instruction
  * that causes it, so the caller does not have to search the history. Pure functions over `Flow`.
  */
+import type { ChipState } from "./chips.js";
 import { walkCode, type ProgramImage } from "./code.js";
 import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
@@ -26,9 +27,9 @@ export function interruptOf(flow: Flow, step: Executed): CallFrame | undefined {
 
 export const at = (step: Executed, symbols: Symbols) => `${instructionText(step, symbols)} at ${place(step.pc, symbols)}`;
 
-/** The entry point of a handler: the program's own code when the KERNAL entry at $FF48 jumps to it. */
+/** The entry point of a handler: the program's own code when the KERNAL entry at $FF48 or $FE43 jumps to it. */
 function handlerStart(flow: Flow, frame: CallFrame): number {
-  if (frame.target !== 0xff48) return frame.target;
+  if (frame.target !== 0xff48 && frame.target !== 0xfe43) return frame.target;
   for (let index = frame.entry; index < Math.min(frame.entry + 12, flow.steps.length); index += 1) {
     const step = flow.steps[index]!;
     if (step.op === 0x6c) return flow.steps[index + 1]?.pc ?? frame.target;
@@ -74,7 +75,18 @@ function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   return [...groups.values()].map(({ count, text }) => ({ kind: "irq_changes_register", text: `${text} (${count} of ${handled} interrupts).` }));
 }
 
-function unacknowledged(flow: Flow, symbols: Symbols): Finding[] {
+/** The CPU port at every step; undefined until the history shows it. */
+function ports(flow: Flow, memory: Uint8Array | undefined): Array<number | undefined> {
+  let port = flow.steps.some((step) => step.ea === 1 && step.access !== "load") ? undefined : memory?.[1];
+  return flow.steps.map((step) => {
+    if (step.ea === 1) port = step.value;
+    return port;
+  });
+}
+
+const ioVisible = (port: number) => (port & 4) !== 0 && (port & 3) !== 0;
+
+function unacknowledged(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined, chips: ChipState | undefined): Finding[] {
   const interrupts = flow.frames.filter((frame) => frame.kind === "irq" && frame.exit !== undefined && flow.steps[frame.exit]!.op === RTI);
   const immediate = interrupts.filter((frame) => {
     const next = flow.steps[frame.exit! + 1];
@@ -88,7 +100,16 @@ function unacknowledged(flow: Flow, symbols: Symbols): Finding[] {
   const touches = (address: number, stores: boolean) => body.some((step) => step.ea === address && (stores ? step.access !== "load" : step.access !== "store"));
   const vic = touches(0xd019, true);
   const cia = touches(0xdc0d, false);
-  const why = !vic && !cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)"
+  // An acknowledge that $01 keeps from the chip is reported with that cause (banking).
+  const port = ports(flow, memory);
+  if ((vic || cia) && flow.steps.slice(frame.entry, frame.exit! + 1).some((step, index) => (step.ea === 0xd019 || step.ea === 0xdc0d) && !ioVisible(port[frame.entry + index] ?? 7))) return [];
+  const onlyVic = chips !== undefined && chips.vicMask !== 0 && chips.cia1.mask === 0;
+  const onlyCia = chips !== undefined && chips.vicMask === 0 && chips.cia1.mask !== 0;
+  if (cia && !vic && onlyCia) return [];
+  const why = !vic && onlyVic ? "it never writes $D019 (VIC)"
+    : !cia && onlyCia ? "it never reads $DC0D (CIA 1)"
+    : vic && !cia && onlyVic ? "check the value written to $D019: only bits written as 1 are cleared"
+    : !vic && !cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)"
     : !vic ? "it reads $DC0D (CIA 1) but never writes $D019, so a VIC interrupt stays pending"
       : !cia ? "it writes $D019 (VIC) but never reads $DC0D, so a CIA 1 interrupt stays pending"
         : "check the value written to $D019: only bits written as 1 are cleared";
@@ -102,12 +123,14 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
   const findings: Finding[] = [];
   const seen = new Set<string>();
   for (const odd of flow.oddReturns) {
+    if (odd.writers.length < 2) continue; // the other byte was pushed before the history, perhaps on purpose as well
     const step = flow.steps[odd.at]!;
     const writers = odd.writers.map((index) => flow.steps[index]!);
     const pushes = writers.filter((writer) => writer.op !== JSR);
-    // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS.
+    // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS, an interrupt aside.
+    const between = (from: number, to: number) => flow.steps.slice(from, to).filter((entry) => interruptOf(flow, entry) === interruptOf(flow, step)).length;
     if (writers.every((writer) => isSystemCode(writer.pc, flow.port))) continue;
-    const table = pushes.length === writers.length && odd.writers.length === 2 && odd.at - Math.min(...odd.writers) <= 12;
+    const table = pushes.length === writers.length && odd.writers.length === 2 && between(Math.min(...odd.writers), odd.at) <= 12;
     const key = `${step.pc}:${odd.target}`;
     if (table || seen.has(key)) continue;
     seen.add(key);
@@ -120,11 +143,15 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
 }
 
 function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
-  const visits = new Map<number, { first: Executed; last: Executed; count: number; total: number; falling: boolean; rising: boolean }>();
-  for (const step of flow.steps) {
-    if (interruptOf(flow, step) || isSystemCode(step.pc, flow.port)) continue;
+  const visits = new Map<number, { first: Executed; last: Executed; from: number; to: number; count: number; total: number; falling: boolean; rising: boolean }>();
+  const main = flow.steps.filter((step) => !interruptOf(flow, step));
+  /** Bytes on the stack at each step, counted from the start of the history; it does not wrap as SP does. */
+  const depth: number[] = [];
+  for (const [index, step] of main.entries()) {
+    depth.push(index === 0 ? 0 : depth[index - 1]! - ((step.sp - main[index - 1]!.sp) << 24 >> 24));
+    if (isSystemCode(step.pc, flow.port)) continue;
     const seen = visits.get(step.pc);
-    if (!seen) visits.set(step.pc, { first: step, last: step, count: 1, total: 0, falling: true, rising: true });
+    if (!seen) visits.set(step.pc, { first: step, last: step, from: index, to: index, count: 1, total: 0, falling: true, rising: true });
     else {
       // SP wraps from $00 to $FF, so the shorter way round is the change.
       const change = (step.sp - seen.last.sp) << 24 >> 24;
@@ -132,10 +159,19 @@ function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
       seen.rising &&= change > 0;
       seen.total += change;
       seen.last = step;
+      seen.to = index;
       seen.count += 1;
     }
   }
-  const drifting = [...visits.values()].filter((visit) => visit.count >= 4 && (visit.falling || visit.rising));
+  const balanced = ({ from, to, count, falling }: { from: number; to: number; count: number; falling: boolean }) => {
+    const [start, end] = [depth[from]!, depth[to]!];
+    // Pushed and pulled again later, or pushed before and pulled here: a routine that saves several bytes.
+    if (falling ? depth.slice(to).some((level) => level <= start) : depth.slice(0, from).some((level) => level <= end) || depth.slice(to).some((level) => level >= start)) return true;
+    // The history ends within a short loop that has pushed only a few bytes, which may be pulled later.
+    const gap = (to - from) / (count - 1);
+    return gap < 16 && count <= 20 && main.length - to <= gap + 1;
+  };
+  const drifting = [...visits.values()].filter((visit) => visit.count >= 4 && (visit.falling || visit.rising) && !balanced(visit));
   if (drifting.length === 0) return [];
   const visit = drifting.reduce((best, entry) => (entry.count > best.count ? entry : best));
   const perPass = visit.total / (visit.count - 1);
@@ -180,6 +216,8 @@ function wildExecution(flow: Flow, symbols: Symbols): Finding[] {
   if (transfer) {
     const start = flow.steps[transfer.index + 1]!.pc;
     const before = flow.steps[index - 1]!;
+    const interrupt = flow.frames.find((frame) => frame.entry === transfer.index + 1 && isInterrupt(frame));
+    if (interrupt) return [{ kind: "ran_into_non_code", text: `${what}; an ${interrupt.kind.toUpperCase()} after ${at(transfer.step, symbols)} led to ${place(start, symbols)} through its vector.` }];
     // Several instructions in a row from a labelled place: the code itself is right and lacks its end.
     if (symbols.has(start) && index - transfer.index > 3) parts.push(`the program ran straight on from ${at(before, symbols)}: an RTS or JMP is missing there`);
     else parts.push(`it got there from ${at(transfer.step, symbols)}, which went to ${place(start, symbols)}`);
@@ -210,7 +248,13 @@ export function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
   });
 }
 
-function indexOverruns(flow: Flow, symbols: Symbols): Finding[] {
+/** Two places of the screen that is shown (or the one after power-on) or of the colour RAM: labels there are rows and columns. */
+function sameScreen(from: number, to: number, io: Uint8Array | undefined): boolean {
+  const screens = [0x0400, 0xd800, ...(io ? [(3 - (io[0xd00]! & 3)) * 0x4000 + (io[0x018]! >> 4) * 0x400] : [])];
+  return screens.some((start) => from >= start && to < start + 0x400);
+}
+
+function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined): Finding[] {
   const groups = new Map<number, { step: Executed; label: string; other: string; start: number; maximum: number; low: number }>();
   const sorted = [...symbols.keys()].sort((x, y) => x - y);
   for (const step of flow.steps) {
@@ -218,7 +262,7 @@ function indexOverruns(flow: Flow, symbols: Symbols): Finding[] {
     const label = symbols.get(step.operand);
     if (!label) continue;
     const next = sorted.find((address) => address > step.operand);
-    if (next === undefined || next > step.ea) continue;
+    if (next === undefined || next > step.ea || sameScreen(step.operand, step.ea, io)) continue;
     const seen = groups.get(step.pc);
     if (!seen || seen.maximum < step.ea) {
       groups.set(step.pc, { step, label, other: symbols.get(next)!, start: next, maximum: step.ea, low: step.operand });
@@ -284,8 +328,9 @@ function banking(flow: Flow, memory: Uint8Array | undefined, symbols: Symbols): 
     }
     if (port === undefined || findings.size >= 3 || findings.has(step.pc)) continue;
     const by = setter ? `, set by ${at(setter, symbols)}` : "";
-    const io = (port & 4) !== 0 && (port & 3) !== 0;
-    if (!io && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
+    // With bit 2 of $01 clear the CPU reads the character ROM there, which programs copy.
+    const characterRom = (port & 7) >= 1 && (port & 7) <= 3 && step.access === "load";
+    if (!ioVisible(port) && !characterRom && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
       const name = hardwareName(step.operand);
       findings.set(step.pc, { kind: "io_not_visible", text: `${at(step, symbols)} ${step.access === "load" ? "reads" : "writes"} RAM and not the chip${name ? ` (${name})` : ""}: $01 is $${hex2(port)}${by}, which hides the I/O area.` });
     } else if (!(port & 2) && (step.op === JSR || step.op === 0x4c) && step.operand >= 0xff81 && step.operand <= 0xfff3) {
@@ -342,7 +387,7 @@ export interface HotLoop {
 }
 
 /** The loop in which the main program has spent the end of the history, or undefined. */
-export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
+export function hotLoop(flow: Flow, symbols: Symbols, mayChange: (address: number, interruptsDisabled: boolean) => boolean = () => false): HotLoop | undefined {
   const main = flow.steps.filter((step) => !interruptOf(flow, step)).slice(-240);
   if (main.length < 24) return undefined;
   const latest = new Map<number, Executed>();
@@ -361,7 +406,7 @@ export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
     return `${place(step.ea!, symbols)}${step.value === undefined || hardware ? "" : `=$${hex2(step.value)}`}${never}`;
   });
   const waiting = passes >= 200 && loads.length > 0 && distinct.length <= 6 && distinct.every((step) => !step.access || step.access === "load") &&
-    loads.every((step) => (step.ea! < 0xd000 || step.ea! >= 0xe000) && !writes.has(step.ea) && step.ea !== 0xc6);
+    loads.every((step) => (step.ea! < 0xd000 || step.ea! >= 0xe000) && !writes.has(step.ea) && step.ea !== 0xc6 && !mayChange(step.ea!, (last.p & 4) !== 0));
   const handlers = flow.frames.filter(isInterrupt).length;
   const hang = !waiting ? undefined
     : `The program waits in ${place(distinct[0]!.pc, symbols)} for ${loads.map((step) => place(step.ea!, symbols)).join(", ")} to change, but ${last.p & 4 ? "interrupts are disabled (I=1), so no handler can write it" : handlers ? `none of the ${handlers} interrupt(s) in the history writes it` : "no interrupt ran in the history"}.`;
@@ -374,12 +419,17 @@ export function hotLoop(flow: Flow, symbols: Symbols): HotLoop | undefined {
 
 const isIndexedRead = (step: Executed) => step.mode === "absoluteX" || step.mode === "absoluteY" || step.mode === "indirectY" || step.mode === "indirectX";
 
-/** Instructions of the loaded program that no longer hold their opcode, found by following the code from its entry. */
-export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Symbols): Finding[] {
+/**
+ * Instructions of the loaded program that no longer hold their opcode, found by following the code from its entry, or
+ * from `running` (places of the program that it executed) when it may have given up the memory of its start-up code.
+ */
+export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Symbols, running: Iterable<number> = []): Finding[] {
   const original = new Uint8Array(0x10000);
   original.set(image.bytes, image.address);
   const end = image.address + image.bytes.length;
-  const seen = walkCode(original, [image.entry], 0x30, (address) => address >= image.address && address < end).keys();
+  const inside = (address: number) => address >= image.address && address < end;
+  const seeds = image.reusesStart ? [...running].filter((address) => inside(address) && memory[address] === original[address]) : [image.entry];
+  const seen = walkCode(original, seeds, 0x30, inside).keys();
   const changed = [...seen].filter((address) => memory[address] !== original[address]).sort((a, b) => a - b);
   if (changed.length === 0) return [];
   const first = changed[0]!;
@@ -390,16 +440,16 @@ export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Sy
 }
 
 /** All faults in the order in which they usually matter. */
-export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array): Finding[] {
+export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, hardware: { readonly io?: Uint8Array; readonly chips?: ChipState } = {}): Finding[] {
   return [
     ...oddReturns(flow, symbols),
     ...wildExecution(flow, symbols),
-    ...unacknowledged(flow, symbols),
+    ...unacknowledged(flow, symbols, memory, hardware.chips),
     ...changedRegisters(flow, symbols),
     ...stackDrift(flow, symbols),
     ...banking(flow, memory, symbols),
     ...inheritedDecimal(flow, symbols, memory),
-    ...indexOverruns(flow, symbols),
+    ...indexOverruns(flow, symbols, hardware.io),
     ...races(flow, symbols),
   ];
 }

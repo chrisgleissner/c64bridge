@@ -1,6 +1,6 @@
 /** Recognizes that a program has nothing left to do, so that its idle time does not hide its work. */
 import type { ViceCpuHistoryEntry } from "../vice/viceClient.js";
-import { hasOwnHandler } from "./code.js";
+import { hasOwnHandler, isKernalInput } from "./code.js";
 import { hotLoop, interruptOf, type Symbols } from "./findings.js";
 import { analyzeFlow, place, type Executed } from "./flow.js";
 
@@ -13,8 +13,6 @@ export interface IdleLoop {
 }
 
 const isChip = (address: number) => address >= 0xd000 && address < 0xe000;
-/** Bytes that the KERNAL interrupt changes: clock, keyboard state and buffer. */
-const isKernalInput = (address: number) => (address >= 0x91 && address <= 0xa2) || (address >= 0xc5 && address <= 0xcb) || (address >= 0x0277 && address <= 0x028d);
 const isClock = (address: number) => address >= 0xa0 && address <= 0xa2;
 
 const sameState = (one: Executed, other: Executed) => one.a === other.a && one.x === other.x && one.y === other.y && one.sp === other.sp && one.p === other.p;
