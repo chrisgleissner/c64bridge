@@ -22,8 +22,9 @@ import {
 } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
-import { readHostFile, resolveHostPath } from "../../hostPaths.js";
+import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../../hostPaths.js";
 import { BUILD_DIR, loadManifest, manifestSegments, resolveProjectDir } from "../../project/build.js";
+import { MANIFEST_FILE } from "../../project/manifest.js";
 import { parseSymbolFile, setProgramSegments, setViceSymbols, type ProgramSegment } from "../translation/symbolRegistry.js";
 import { createDefaultRunDirectory } from "../../runArtifacts.js";
 import {
@@ -416,17 +417,20 @@ function clockSpecOf(frameClock: ScenarioClockArg): FrameClockSpec {
 
 /**
  * Reads the PRG and the label file of a program argument. With `project`, they are the outputs of the
- * last c64_project build of that directory, and `reservedEnd` is the highest end of its declared segments.
+ * last c64_project build of that directory, and `reservedEnd` is the highest end of its declared segments. `inputs` are
+ * the paths of these files.
  */
-async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number; segments?: ProgramSegment[] }> {
+async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ symbols: Map<string, number>; prg?: Buffer; reservedEnd?: number; segments?: ProgramSegment[]; inputs: string[] }> {
   let prgPath = program.prgPath;
   let symbolsFile = program.symbolsFile;
   let reservedEnd: number | undefined;
   let segments: ProgramSegment[] | undefined;
+  let manifestFile: string | undefined;
   if (program.project !== undefined) {
     if (prgPath !== undefined || symbolsFile !== undefined) validation("Pass either program.project or prgPath and symbolsFile.", "$.program.project");
     const dir = resolveProjectDir(program.project);
     const manifest = await loadManifest(dir);
+    manifestFile = path.join(dir, MANIFEST_FILE);
     prgPath = path.join(dir, BUILD_DIR, `${manifest.name}.prg`);
     symbolsFile = path.join(dir, BUILD_DIR, `${manifest.name}.labels`);
     if (!fs.existsSync(prgPath)) validation(`${program.project} has no build output; run c64_project build first.`, "$.program.project");
@@ -438,7 +442,7 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
     ? parseSymbolFile((await readHostFile(symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
     : new Map<string, number>();
   const prg = needPrg ? await readHostFile(prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
-  return { symbols, ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
+  return { symbols, inputs: [prgPath, symbolsFile, manifestFile].filter((file) => file !== undefined), ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
 }
 
 /** Labels by address, for reports; the first label of an address wins. */
@@ -609,7 +613,7 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       if (parsed.runs * parsed.framesPerRun > MAX_FUZZ_TOTAL_FRAMES) validation(`runs x framesPerRun is ${parsed.runs * parsed.framesPerRun}; the limit is ${MAX_FUZZ_TOTAL_FRAMES}.`, "$.runs");
       if (parsed.policy !== undefined && parsed.policy !== "random" && parsed.runs > 1) validation("a script policy gives every run the same input; use runs 1 or the random policy.", "$.runs");
       const clockSpec = clockSpecOf(parsed.frameClock);
-      const { symbols, prg, segments } = await loadProgram(program, parsed.snapshot === undefined);
+      const { symbols, prg, segments, inputs } = await loadProgram(program, parsed.snapshot === undefined);
       const clock = resolveFrameClock(clockSpec, symbols);
       parsed.stateHash.forEach((range, index) => {
         try { resolveAddress(range.at, symbols); } catch (error) {
@@ -619,6 +623,8 @@ const fuzzOperation = async (args: Record<string, unknown>, ctx: ToolExecutionCo
       const outputDir = resolveHostPath(parsed.outputDir, { purpose: "write" });
       const snapshotPath = parsed.snapshot === undefined ? undefined : resolveHostPath(parsed.snapshot, { purpose: "read" });
       if (snapshotPath !== undefined && !fs.existsSync(snapshotPath)) validation(`snapshot ${parsed.snapshot} does not exist.`, "$.snapshot");
+      const reports = fs.existsSync(outputDir) ? fs.readdirSync(outputDir).filter((name) => /^run-\d+-(?:crash|softlock)-f\d+\.json$/.test(name)) : [];
+      refuseInputAsOutput(reports.map((name) => path.join(outputDir, name)), [...inputs, snapshotPath], "$.outputDir");
       const addressSymbols = labelsByAddress(symbols);
       const codeRange = prg && prg.length >= 3
         ? { start: prgEntry(prg).load, end: prgEntry(prg).load + prg.length - 3 }
@@ -811,7 +817,8 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         validation(`outputPath ${parsed.outputPath} exists; pass overwrite: true to replace it.`, "$.outputPath");
       }
       const stimulus = parsed.timeline === undefined ? undefined : parseTimeline(parsed.timeline, parsed.frames);
-      const { symbols, prg, segments } = await loadProgram(parsed.program, true);
+      const { symbols, prg, segments, inputs } = await loadProgram(parsed.program, true);
+      refuseInputAsOutput([outputPath], inputs, "$.outputPath");
       const clock = resolveFrameClock(clockSpec, symbols);
       let captureDirectory: Promise<string> | undefined;
       const recorded = await ctx.client.viceExclusiveMonitor(async (client, tools) => {

@@ -12,7 +12,7 @@ import { createLibsidplayfpEngine, type SidEmulation, type SidEngine, type Trace
 import { detectFormat, findFormat, formatDefinitions, type FormatDefinition } from "sidwave/export";
 import { formatSidwave } from "sidwave/format";
 import { SidwaveTransformError } from "sidwave/transform";
-import { defaultHostOutputDir, readHostFile, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
+import { defaultHostOutputDir, inputReplacedBy, readHostFile, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
 import { hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
 import { getPlatformStatus } from "../platform.js";
 import { convertOnGrid } from "./sidwaveGrid.js";
@@ -140,7 +140,11 @@ export const PROPERTIES: { [K in ArgName]-?: Schema<unknown> } = {
 
 /* ------------------------------------------------------------------------------------------------ host input/output */
 
-export interface Input { bytes: Buffer; name: string; stem: string; file?: string; read: SidwaveReadOptions }
+export interface Input {
+  bytes: Buffer; name: string; stem: string; file?: string; read: SidwaveReadOptions;
+  /** The host files read so far: `file`, and the libraries and samples of a parsed score. No output may replace one. */
+  reads: Set<string>;
+}
 
 /** The input of an operation: the host file `inputPath`, or the inline score `sidwave`. Exactly one is required. */
 export async function readInput(args: Args): Promise<Input> {
@@ -149,7 +153,8 @@ export async function readInput(args: Args): Promise<Input> {
   }
   if (args.inputPath === undefined) {
     const source = typeof args.sidwave === "string" ? args.sidwave : JSON.stringify(args.sidwave);
-    return { bytes: Buffer.from(source, "utf8"), name: "score.yaml", stem: "score", read: hostSidwaveReadOptionsFor() };
+    const reads = new Set<string>();
+    return { bytes: Buffer.from(source, "utf8"), name: "score.yaml", stem: "score", read: hostSidwaveReadOptionsFor(undefined, reads), reads };
   }
   return readFileInput(args.inputPath);
 }
@@ -166,7 +171,8 @@ export async function readFileInput(inputPath: string): Promise<Input> {
   const name = basename(file);
   const stem = basename(name, extname(name)).replace(/\.sidwave$/i, "");
   // Libraries of a score's `imports` are resolved next to the score and may not leave its directory.
-  return { bytes, name, stem, file, read: hostSidwaveReadOptionsFor(file) };
+  const reads = new Set([file]);
+  return { bytes, name, stem, file, read: hostSidwaveReadOptionsFor(file, reads), reads };
 }
 
 export const scoreText = (input: Input) => input.bytes.toString("utf8");
@@ -178,17 +184,31 @@ export interface Artifact { outputPath: string; bytes: number; sha256: string }
 export const existsError = (path: string, argument: string) =>
   new ToolValidationError(`${path} exists; pass overwrite: true to replace it`, { path: argument });
 
+/** Refuses to replace a file that the operation read, also with `overwrite`. */
+export function refuseInputs(paths: readonly string[], inputs: Iterable<string | undefined>, argument: string): void {
+  const input = inputReplacedBy(paths, inputs);
+  if (input !== undefined) throw new ToolValidationError(`The output file is an input file: ${input}`, { path: argument });
+}
+
 /**
  * Resolves and checks an output file before any long work starts. Without `outputPath` the file gets a new name in
- * `directory`, by default the artifacts directory. An existing file is replaced only with `overwrite`.
+ * `directory`, by default the artifacts directory. An existing file is replaced only with `overwrite`, and a file in
+ * `protect` never; the sets are read again before the write, because a score names its libraries and samples when it is parsed.
  */
-export function planOutput(args: Args, defaultStem: string, extension: string, protect: readonly (string | undefined)[] = [], directory?: string) {
+export function planOutput(args: Args, defaultStem: string, extension: string, protect: ReadonlyArray<ReadonlySet<string> | undefined> = [], directory?: string) {
   const path = args.outputPath !== undefined
     ? resolveHostPath(args.outputPath, { purpose: "write" })
     : resolveHostChildPath(directory ?? defaultHostOutputDir("artifacts", "sidwave"), `${defaultStem}-${randomUUID().slice(0, 8)}${extension}`);
-  if (protect.includes(path)) throw new ToolValidationError(`The output file is an input file: ${path}`, { path: "$.outputPath" });
+  const checkInputs = () => protect.forEach((inputs) => refuseInputs([path], inputs ?? [], "$.outputPath"));
+  checkInputs();
   if (args.overwrite !== true && existsSync(path)) throw existsError(path, "$.outputPath");
-  return { path, write: (content: Uint8Array | string, ctx: ToolExecutionContext) => writeArtifact(path, content, args.overwrite === true, ctx) };
+  return {
+    path,
+    write: async (content: Uint8Array | string, ctx: ToolExecutionContext) => {
+      checkInputs();
+      return writeArtifact(path, content, args.overwrite === true, ctx);
+    },
+  };
 }
 
 export async function writeArtifact(path: string, content: Uint8Array | string, overwrite: boolean, ctx: ToolExecutionContext): Promise<Artifact> {
@@ -246,11 +266,13 @@ async function storeArtifact(path: string, content: Uint8Array | string, overwri
 
 /**
  * Writes a score produced by an operation and returns the artifact, with the text when `includeScore` is set. A score
- * with `imports` is written next to its input file by default, because the library paths are relative to the score.
+ * with `imports` is written next to its input file by default, because the library paths are relative to the score. It may
+ * replace that file, which is an edit in place, but none of its libraries and samples.
  */
-export async function writeScore(args: Args, input: Pick<Input, "stem" | "file">, suffix: string, score: string, ctx: ToolExecutionContext) {
+export async function writeScore(args: Args, input: Pick<Input, "stem" | "file"> & Partial<Pick<Input, "reads">>, suffix: string, score: string, ctx: ToolExecutionContext) {
   const directory = input.file !== undefined && record(YAML.parse(score)).imports !== undefined ? dirname(input.file) : undefined;
-  const artifact = await planOutput(args, `${input.stem}-${suffix}`, ".sidwave.yaml", [], directory).write(score, ctx);
+  const others = new Set([...(input.reads ?? [])].filter((file) => file !== input.file));
+  const artifact = await planOutput(args, `${input.stem}-${suffix}`, ".sidwave.yaml", [others], directory).write(score, ctx);
   return { ...artifact, ...(args.includeScore ? { sidwave: score } : {}) };
 }
 

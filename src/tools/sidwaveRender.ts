@@ -8,7 +8,7 @@ import { keepVoices, renderStems, stemVoiceGroups, StemsRefusedError, writeWav }
 import { defaultHostOutputDir, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
 import { ToolValidationError } from "./errors.js";
 import {
-  approximation, engineFactory, existsError, isSid, lossReport, planOutput, readInput, scoreOf, SCORE, writeArtifacts,
+  approximation, engineFactory, existsError, isSid, lossReport, planOutput, readInput, refuseInputs, scoreOf, SCORE, writeArtifacts,
   type Definition,
 } from "./sidwaveShared.js";
 
@@ -33,7 +33,7 @@ export const renderDefinition: Definition = {
     const input = await readInput(args);
     const engines = engineFactory(ctx);
     const suffix = single ? `${action}${args.voice}` : "mix";
-    const output = () => planOutput(args, `${input.stem}-${suffix}`, ".wav", [input.file]);
+    const output = () => planOutput(args, `${input.stem}-${suffix}`, ".wav", [input.reads]);
 
     if (isSid(input.bytes)) {
       const file = parseSidFile(input.bytes);
@@ -86,7 +86,7 @@ export const renderDefinition: Definition = {
       const paths = [`${input.stem}.mix.wav`, ...groups.map((group) => `${input.stem}.v${group.join("+v")}.wav`)]
         .map((name) => resolveHostChildPath(directory, name));
       // Check every file before rendering, so a refusal costs no time and leaves no partial set.
-      if (paths.includes(input.file ?? "")) throw new ToolValidationError(`The output file is an input file: ${input.file}`, { path: "$.outputDir" });
+      refuseInputs(paths, input.reads, "$.outputDir");
       const existing = args.overwrite ? undefined : paths.find((path) => existsSync(path));
       if (existing) throw existsError(existing, "$.outputDir");
       let result;

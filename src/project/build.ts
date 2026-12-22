@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ToolError, ToolExecutionError, ToolValidationError } from "../tools/errors.js";
-import { readHostFile, resolveHostPath } from "../hostPaths.js";
+import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { prgEntryAddress } from "../tools/translation/assembler.js";
 import { parseSymbolFile, type ProgramSegment } from "../tools/translation/symbolRegistry.js";
 import { ensureOutputDir, isSymlink, writeFileAtomic } from "./files.js";
@@ -174,6 +174,8 @@ export async function buildProject(dir: string, options: { listing?: boolean; si
   const manifest = await loadManifest(realDir);
   const ledger: Ledger = readLedger(realDir) ?? emptyLedger(manifest.name);
   const outDir = ensureOutputDir(realDir, path.join(realDir, BUILD_DIR));
+  // A failed build removes its outputs, so a source with the name of one would be lost in both cases.
+  refuseInputAsOutput(outputFiles(outDir, manifest.name), [...manifest.sources, manifest.entry].map((source) => path.resolve(realDir, source)), "$.sources");
   try {
     return await runBuild(realDir, manifest, ledger, outDir, options);
   } catch (error) {

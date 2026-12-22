@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { buildD64, directoryLines, type NewDiskFile, readDirectory, readDiskFile } from "../disk/cbmDisk.js";
-import { DISK_IMAGE_MAX_READ_BYTES, readHostFile, resolveHostPath } from "../hostPaths.js";
+import { DISK_IMAGE_MAX_READ_BYTES, readHostFile, refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { assertDiskImageFile } from "../vice/diskImageCheck.js";
 import { ToolValidationError } from "./errors.js";
 import { jsonResult } from "./responses.js";
@@ -51,9 +51,13 @@ export const readImageArgsSchema = objectSchema<{ path?: string; name?: string; 
   additionalProperties: false,
 });
 
-/** Writes to a new name first, so that a reader never sees half a file and an emulator that has the old one open keeps it. */
-async function writeOutput(input: string, bytes: Uint8Array, overwrite: boolean, argument: string): Promise<string> {
-  const target = resolveHostPath(input, { purpose: "write" });
+/**
+ * Writes to a new name first, so that a reader never sees half a file and an emulator that has the old one open keeps it.
+ * One of `inputs`, the files that the call read, is never replaced, also not with `overwrite`.
+ */
+async function writeOutput(output: string, bytes: Uint8Array, overwrite: boolean, argument: string, inputs: readonly string[]): Promise<string> {
+  const target = resolveHostPath(output, { purpose: "write" });
+  refuseInputAsOutput([target], inputs, argument);
   const exists = async () => fs.stat(target).then(() => true, () => false);
   if (!overwrite && await exists()) throw new ToolValidationError(`${target} exists; pass overwrite: true to replace it.`, { path: "$.overwrite" });
   const parent = path.dirname(target);
@@ -89,7 +93,7 @@ export async function buildImage(rawArgs: Record<string, unknown>, ctx: ToolExec
     });
   }
   const image = valid("$.files", () => buildD64({ title: args.diskname, files }));
-  const target = await writeOutput(args.path, image, args.overwrite, "$.path");
+  const target = await writeOutput(args.path, image, args.overwrite, "$.path", (args.files ?? []).map((file) => file.path));
   const directory = readDirectory(image, target);
   const attached = ctx.platform.id === "vice" && await ctx.client.viceAttachedImage() === target;
   return jsonResult({
@@ -121,7 +125,7 @@ export async function readImage(rawArgs: Record<string, unknown>, ctx: ToolExecu
     return jsonResult({ path: image, title, id, directory: directoryLines({ title, id, blocksFree, ...directory }), blocksFree, ...state }, { success: true });
   }
   const file = valid("$.name", () => readDiskFile(bytes, image, args.name!));
-  const outputPath = args.outputPath === undefined ? undefined : await writeOutput(args.outputPath, file.bytes, args.overwrite, "$.outputPath");
+  const outputPath = args.outputPath === undefined ? undefined : await writeOutput(args.outputPath, file.bytes, args.overwrite, "$.outputPath", [image]);
   return jsonResult({
     path: image,
     name: file.entry.name,

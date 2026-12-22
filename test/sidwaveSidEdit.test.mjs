@@ -26,7 +26,7 @@ test("a header edit changes the named fields in a copy", async () => {
   await rejected({ op: "sid_edit", inputPath: tune, action: "header" }, /fields/);
 });
 
-test("a song length is written to a copy of the database or, on request, into it", async () => {
+test("[A:TOOL-985c] a song length is written to a copy of the database or, on request, into it", async () => {
   const copy = await ok({ op: "sid_edit", inputPath: tune, action: "songlength", durations: "3:05", hvscDir: at("hvsc") });
   assert.equal(copy.result, "added");
   assert.equal(fs.readFileSync(database, "latin1"), DATABASE);
