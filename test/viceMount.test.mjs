@@ -405,3 +405,35 @@ test("[A:TOOL-898h] VICE mount with waitForLoad false returns while the first pr
   const short = mountBackend([loadedOverScreen], { timeoutMs: 5_000, limitMs: 60_000 });
   assert.equal((await short.backend.driveMount("drive8", image, { waitForLoad: false })).details.loadedFirstProgram, true);
 });
+
+test("VICE mount refuses a file that is not a disk image, without an autostart", async (t) => {
+  const directory = path.dirname(diskImage(t));
+  const mount = async (name, bytes) => {
+    const file = path.join(directory, name);
+    fs.writeFileSync(file, bytes);
+    const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+    const { client, calls } = createAutoloadClient([loadedOverScreen]);
+    backend.withClient = async (fn) => fn(client);
+    const outcome = await backend.driveMount("drive8", file).then((result) => result, (error) => error);
+    return { outcome, autostarts: calls.length };
+  };
+  const refused = [
+    ["text.d64", Buffer.from("this is a text and not a disk image....")],
+    ["half.d64", Buffer.alloc(100_000)],
+    ["empty.d81", Buffer.alloc(0)],
+    ["zeros.g64", Buffer.alloc(300_000)],
+  ];
+  for (const [name, bytes] of refused) {
+    const { outcome, autostarts } = await mount(name, bytes);
+    assert.ok(outcome instanceof Error, name);
+    assert.ok(outcome.message.includes(`${name} has ${bytes.length} bytes`), outcome.message);
+    assert.match(outcome.message, name.endsWith("g64") ? /does not start with GCR-1541/ : /a D64 has 174848 bytes, a D71 349696 and a D81 819200/);
+    assert.equal(autostarts, 0, name);
+  }
+  const accepted = [
+    ["errors.d64", Buffer.alloc(175_531)], ["tracks40.d64", Buffer.alloc(196_608)], ["tracks41.d64", Buffer.alloc(200_960)],
+    ["disk.d71", Buffer.alloc(349_696)], ["named-d71.d64", Buffer.alloc(351_062)], ["tracks83.d81", Buffer.alloc(849_920)],
+    ["disk.g64", Buffer.from("GCR-1541\0\x54")], ["disk.d80", Buffer.alloc(10)],
+  ];
+  for (const [name, bytes] of accepted) assert.equal((await mount(name, bytes)).outcome.success, true, name);
+});

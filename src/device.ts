@@ -15,6 +15,7 @@ import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegiste
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { attachedD81, type AttachedD81, settleD81 } from "./vice/d81Image.js";
+import { assertDiskImageFile } from "./vice/diskImageCheck.js";
 import { hasTrackBuffer, isD81, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
@@ -2283,6 +2284,7 @@ export class ViceBackend implements C64Facade {
     if (!fs.existsSync(imagePath)) {
       throw new Error(`Disk image not found on the VICE host: ${imagePath}`);
     }
+    await assertDiskImageFile(imagePath);
     let readonly = false;
     let previous: SettledDriveImage | undefined;
     const outcome = await this.withClient(async (client) => {

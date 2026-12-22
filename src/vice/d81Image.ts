@@ -13,6 +13,7 @@
  * content of the file at the mount, and the directory in both versions, decide who changed it: see lastWriter.
  */
 import { promises as fs } from "node:fs";
+import { D81_SIZES } from "./diskImageCheck.js";
 import type { DriveImageClient, SettledDriveImage } from "./driveImage.js";
 import { savedSnapshot, snapshotModule } from "./snapshotFile.js";
 
@@ -21,8 +22,6 @@ const SECTORS = 10;
 export const D81_SIDE_BYTES = SECTOR * SECTORS;
 /** Logical track 40, sectors 0 to 19: header, block allocation map and the first 17 directory sectors. */
 const DIRECTORY_SIDE = 78;
-/** 80 tracks of 40 sectors, also with one error byte per sector. */
-const D81_BYTES = new Set([819_200, 822_400]);
 
 /** The side of a track that the drive holds. */
 export interface HeldSide {
@@ -177,7 +176,7 @@ export async function settleD81(client: D81Client, imagePath: string, attached: 
     : "unknown";
   if (writer === "host") {
     attached.changedOnHost = true;
-    if (!D81_BYTES.has(before.length)) return result(false); // the host is still writing: VICE could not attach it again
+    if (!D81_SIZES.has(before.length)) return result(false); // the host is still writing: VICE could not attach it again
     try {
       // Another write protection makes VICE detach the image, which writes the side now, and attach the file again.
       await client.resourceSet("AttachDevice8d0Readonly", 1);
