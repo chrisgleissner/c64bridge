@@ -7,8 +7,10 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { basicToPrgDetailed } from "../../src/tools/translation/basicTokenizer.js";
+import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { gateRom } from "../helpers/knowledgeVice.mjs";
+import { servedBlock } from "../helpers/servedCode.mjs";
 
 const facts = JSON.parse(fs.readFileSync(new URL("../fixtures/knowledge/rom-facts.json", import.meta.url), "utf8"));
 const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -756,4 +758,117 @@ knowledgeTest(["BAS-068"], "OPEN with a file name on an absent serial device end
     const broken = Buffer.from(kernal); broken[0xf3d5 - 0xe000 + 7] = 0xd0; // BEQ -> BNE on the file-name-length test
     assert.ok(checkOpenAbsentDevice(text, broken, basic).length > 0, "a changed ROM byte");
   }
+});
+
+// ---------------- screen editor, keyboard and STOP: the KERNAL ROM itself runs in the 6502 emulator ----------------
+/** A KERNAL with an initialised screen editor and a keyboard matrix: `held` lists key codes (row * 8 + column). */
+function kernalMachine(kernal) {
+  const mem = new Uint8Array(65536);
+  mem.set(kernal, 0xe000);
+  const held = new Set();
+  const read = (address) => {
+    if (address !== 0xdc01) return undefined;
+    let value = 0xff;
+    for (const key of held) if ((mem[0xdc00] & (1 << (key >> 3))) === 0) value &= ~(1 << (key & 7));
+    return value;
+  };
+  const cpu = new Cpu6502(mem, { read, write: () => {} });
+  mem[0x0288] = 4; // screen page, set by the RAM test at reset
+  cpu.call(0xff8a); // RESTOR
+  cpu.call(0xe518); // screen editor
+  return {
+    mem, cpu, held,
+    print: (...codes) => codes.forEach((a) => cpu.call(0xffd2, { a })),
+    scan: (n) => { for (let i = 0; i < n; i++) cpu.call(0xea87); },
+    irq() { cpu.i = 0; cpu.sp = 0xf0; cpu.pc = 0xc000; cpu.irq(); for (let i = 0; i < 5000 && cpu.pc !== 0xc000; i++) cpu.step(); assert.equal(cpu.pc, 0xc000, "the IRQ returns"); },
+  };
+}
+const KEY = { A: 10, DOWN: 7, SHIFT: 15, CTRL: 58, CBM: 61 };
+
+knowledgeTest(["MEM-129"], "$CC = 0 lets the IRQ blink the cursor, $CF is 1 while the character is reversed, and other values of $CC stop it", (t) => {
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
+  m.print(0x41);
+  const cell = 0x0400 + m.mem[0xd3];
+  const phases = (n) => { const seen = new Set(); for (let i = 0; i < n; i++) { m.irq(); seen.add(`${m.mem[0xcf]}:${m.mem[cell]}`); } return [...seen].sort(); };
+  m.mem[0xcc] = 0;
+  assert.deepEqual(phases(60), ["0:32", "1:160"]);
+  while (m.mem[0xcf] !== 0) m.irq();
+  m.mem[0xcc] = 1;
+  assert.deepEqual(phases(60), ["0:32"], "switched off in the normal phase: nothing stays behind");
+  m.mem[0xcc] = 0;
+  while (m.mem[0xcf] !== 1) m.irq();
+  m.mem[0xcc] = 1;
+  assert.deepEqual(phases(60), ["1:160"], "switched off in the other phase: the reversed character stays");
+});
+
+knowledgeTest(["MEM-130"], "$D3 and $D6 are the cursor column and row, $D4 the quote mode, $D7 the printed character, $0286 the colour of the next character", (t) => {
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
+  m.print(0x41, 0x42, 0x43);
+  assert.deepEqual([m.mem[0xd3], m.mem[0xd6], m.mem[0xd4], m.mem[0xd7]], [3, 0, 0, 0x43]);
+  m.print(0x22);
+  assert.notEqual(m.mem[0xd4], 0);
+  m.print(0x22, 0x0d);
+  assert.deepEqual([m.mem[0xd3], m.mem[0xd6], m.mem[0xd4]], [0, 1, 0]);
+  m.print(0x1c, 0x41); // red
+  assert.equal(m.mem[0x0286], 2);
+  assert.equal(m.mem[0xd800 + 40], 2);
+  m.cpu.c = 0;
+  m.mem.set([0x18, 0x20, 0xf0, 0xff, 0x60], 0xc100); // CLC, JSR PLOT
+  m.cpu.call(0xc100, { x: 12, y: 7 });
+  assert.deepEqual([m.mem[0xd6], m.mem[0xd3]], [12, 7]);
+});
+
+knowledgeTest(["MEM-131"], "$028A selects the repeating keys, $028D shows SHIFT, C= and CTRL, $0291 = $80 locks the character set switch", (t) => {
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
+  const typed = (key, mode) => {
+    m.held.clear(); m.scan(2);
+    m.mem[0x028a] = mode;
+    m.held.add(key);
+    let keys = 0;
+    for (let i = 0; i < 60; i++) { m.mem[0xc6] = 0; m.scan(1); keys += m.mem[0xc6]; } // a key repeats only while the queue is empty
+    return keys;
+  };
+  assert.deepEqual([typed(KEY.A, 0), typed(KEY.A, 0x80), typed(KEY.DOWN, 0), typed(KEY.DOWN, 0x40)].map((n) => (n > 1 ? "repeats" : n)), [1, "repeats", "repeats", 1]);
+  for (const [key, bit] of [[KEY.SHIFT, 1], [KEY.CBM, 2], [KEY.CTRL, 4]]) {
+    m.held.clear(); m.held.add(key); m.scan(1);
+    assert.equal(m.mem[0x028d], bit);
+  }
+  assert.equal(m.mem[0x028f] | (m.mem[0x0290] << 8), 0xeb48);
+  const switched = (mode) => {
+    m.held.clear(); m.scan(2);
+    m.mem[0x0291] = mode;
+    const before = m.mem[0xd018];
+    m.held.add(KEY.SHIFT); m.held.add(KEY.CBM); m.scan(1);
+    return (m.mem[0xd018] ^ before) & 2;
+  };
+  assert.deepEqual([switched(0), switched(0x80)], [2, 0]);
+});
+
+knowledgeTest(["KRN-035"], "after the served code, STOP reports \"not pressed\" and the NMI routine no longer takes the RUN/STOP+RESTORE path", (t) => {
+  const kernalPath = gateRom(t, "C64/kernal-901227-03.bin");
+  if (!kernalPath) return;
+  const m = kernalMachine(fs.readFileSync(kernalPath));
+  const source = servedBlock("c64://memory/zero-page-and-workspace", "Disable RUN/STOP", "asm");
+  const built = assemblyToPrgDetailed(`* = $c000\n${source}`);
+  m.mem.set(built.prg.slice(2), 0xc000);
+  const pressed = () => { m.mem[0x91] = 0x7f; m.cpu.call(0xffe1); return m.cpu.z; };
+  /** Where the KERNAL NMI routine goes while STOP is held: $FE66 warm start, $FE72 return path. */
+  const nmi = () => {
+    m.mem[0xdc01] = 0x7f;
+    m.held.clear(); m.held.add(63); // RUN/STOP
+    m.mem[0xdc00] = 0x7f;
+    m.cpu.sp = 0xf0; m.cpu.pc = 0xc200; m.cpu.nmi();
+    for (let i = 0; i < 2000 && m.cpu.pc !== 0xfe66 && m.cpu.pc !== 0xfe72; i++) m.cpu.step();
+    return m.cpu.pc;
+  };
+  assert.deepEqual([pressed(), nmi()], [1, 0xfe66], "the default vector");
+  m.cpu.sp = 0xf0;
+  m.cpu.call(0xc000);
+  assert.deepEqual([pressed(), nmi()], [0, 0xfe72], "the served vector");
 });

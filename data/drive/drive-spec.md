@@ -189,6 +189,8 @@ Copy `ST` right after the read: 0 = more data, 64 = that was the last item. <!--
 
 ### Write and read a sequential file (assembly)
 
+After an error the routine can be called again (for example when the user has inserted a disk): it closes both files on every path. <!-- A:DRV-104 -->
+
 ```asm
 ; needs open15, status, close15 (error channel); C=1: error as in A
 log:    jsr open15          ; sends "S0:LOG"
@@ -228,6 +230,7 @@ read:   jsr $ffcf
         clc
 log_end: php
         pha
+        jsr close2          ; OPEN succeeds in the C64 also when the drive refuses the file
         jsr close15
         pla
         plp

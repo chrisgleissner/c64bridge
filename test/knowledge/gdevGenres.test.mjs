@@ -61,7 +61,7 @@ function cpuFor(prg, hooks) {
 // (KERNAL off, vector $FFFE), run on the 6502-toolkit CPU. A sorted list of 24 sprites 4 lines apart; the raster
 // reads line 10, so every IRQ arms the next one (no wait path).
 function muxCosts(source = techniquesRaw) {
-  const blocks = [...source.matchAll(/```\n([\s\S]*?)```/g)].map((m) => m[1]).filter((b) => b.includes("mux:    ldy slot"));
+  const blocks = [...source.matchAll(/```(?:asm)?\n([\s\S]*?)```/g)].map((m) => m[1]).filter((b) => b.includes("mux:    ldy slot"));
   assert.equal(blocks.length, 1, "one multiplexer code block in techniques section 2");
   const { prg, symbols } = assemblyToPrgDetailed(`slot = $02\nnspr = $03\nnline = $04\nsy = $c000\nsx = $c100\nsp = $c200\nsc = $c300\nmsb = $c400\nhw2 = $c500\nclr = $c600\n* = $0810
 main:   jmp main

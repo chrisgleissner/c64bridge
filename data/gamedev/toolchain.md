@@ -20,6 +20,53 @@ Default: assembly through `c64_project` with `toolchain: "64tass"` (`upload_run_
 | c64bridge `c64_project` | C | C: default `oscar64`; cc65 C is not built by `c64_project`: build it on the command line. `toolchain: "oscar64"` compiles the manifest entry (`.c`, or `.cpp` with `-pp`) with `oscar64 -n -g` (`C64BRIDGE_TOOL_OSCAR64` for a non-PATH install). Options: `optimize` (`O0`, `O1`, `O2`, `O3`, `Os`; default: the compiler default) and `defines`. Quoted `#include`, `#pragma compile("file.c")` and `#embed` must name files inside the project with string literals. The heap and stack of the program count as used RAM, so the manifest segments must cover them (the default `code` segment, `$0801-$9FFF`, does) | built in | <!-- A:TOOL-906 -->
 Write IRQ chains, the multiplexer, the scroll copy and the music call in assembly; game logic may be assembly or C. Pin tool versions in the build. KickAssembler is a separate download: read its licence before bundling the jar.
 
+### Complete C program (Oscar64): joystick, sprite, raster interrupts
+A sprite that the joystick in port 2 (`$DC00`) moves, and two raster interrupts that split the border colour. <!-- A:TCH-111 -->
+```c
+#include <c64/joystick.h>
+#include <c64/rasterirq.h>
+#include <c64/sprites.h>
+#include <c64/vic.h>
+
+char * const Screen = (char *)0x0400;
+char * const Shape = (char *)0x0340;   // sprite block 13; $033C-$03FB is the tape buffer
+
+RIRQCode top, bottom;
+
+int main(void)
+{
+    int x = 172;                       // visible: 24 to 320
+    char y = 140;                      // visible: 50 to 229
+
+    for (char i = 0; i < 63; i++) Shape[i] = 0xff;
+    spr_init(Screen);
+    spr_set(0, true, x, y, 13, VCOL_YELLOW, false, false, false);
+
+    rirq_init_kernal();                // the KERNAL keyboard scan and clock go on
+    rirq_build(&top, 1);
+    rirq_write(&top, 0, &vic.color_border, VCOL_LT_BLUE);
+    rirq_set(0, 40, &top);             // slot 0 fires one line below line 40
+    rirq_build(&bottom, 1);
+    rirq_write(&bottom, 0, &vic.color_border, VCOL_RED);
+    rirq_set(1, 200, &bottom);
+    rirq_sort();
+    rirq_start();
+
+    for (;;)
+    {
+        rirq_wait();                   // once per frame, after the last raster interrupt
+        joy_poll(0);                   // 0 = control port 2, 1 = control port 1
+        x += joyx[0];
+        y += joyy[0];
+        if (x < 24) x = 24; else if (x > 320) x = 320;
+        if (y < 50) y = 50; else if (y > 229) y = 229;
+        spr_move(0, x, y);
+        spr_color(0, joyb[0] ? VCOL_WHITE : VCOL_YELLOW);
+    }
+}
+```
+Build it with `c64_project` `toolchain: "oscar64"`, or on the command line with `oscar64 -n -g -o=main.prg main.c`, and start `main.prg` with `c64_program` `run_prg`. The program returns to the loop for each frame, so keep the work of one pass below one frame. <!-- A:TCH-111 -->
+
 ### C compiler runtime facts (cc65, Oscar64, llvm-mos)
 Read from each project's own files: cc65 `cc3c40c` (`doc/cc65-intern.sgml`, `doc/c64.sgml`, `cfg/c64.cfg`, `libsrc/c64/crt0.s`) and Oscar64 `f38a1f2` (`oscar64.md`, `include/crt.c`, `oscar64/MachineTypes.cpp`) were re-read on 2026-12-03. The llvm-mos column (llvm-mos-sdk `555253f`: `mos-platform/c64/link.ld`, `c64/clang.cfg`, `commodore/commodore.ld`, `commodore/save-basic.S`; llvm-mos `ae72e49`: `MOSCallingConv.td`) was not re-read (sources unavailable) and is not verified. Re-check after a version change.
 | | cc65 (`-t c64`) | Oscar64 (`.prg` target) | llvm-mos (`mos-c64-clang`; not verified) |
@@ -109,7 +156,43 @@ text:   .text "CARTRIDGE RUNS"
 cartconv -t normal -i build/cart.prg -o build/cart.crt -n "MY GAME"
 x64sc -cartcrt build/cart.crt
 ```
-On an Ultimate start it with `c64_program` `run_crt`. Larger programs need a bank-switching type (`cartconv --types`) and code that switches banks. <!-- A:TCH-110 -->
+`c64_program` `run_crt` starts it on every backend. <!-- A:TCH-110 -->
+
+### Cartridge image larger than 16 KB: Magic Desk bank switching
+Default for 32 to 128 KB: the Magic Desk type, 4, 8 or 16 banks of 8 KB. A write to `$DE00` selects the bank at `$8000-$9FFF`, and reset selects bank 0. Bank 0 holds the program above; the other banks hold data. The routine that switches must not run in the ROM that it switches off, so it runs from RAM. In the source above replace the line `main:` with: <!-- A:TCH-112 -->
+```asm
+main:   lda #1
+        jsr getbank         ; bank 1 is now at $4000-$5FFF
+idle:   jmp idle            ; your program
+
+getbank: pha                ; A = bank: copies its 8 KB to $4000-$5FFF
+        ldx #ramend-ram-1
+copy:   lda ram,x
+        sta $0340,x         ; tape buffer
+        dex
+        bpl copy
+        pla
+        ldx #32             ; pages
+        ldy #0
+        jmp $0340
+ram:    sta $de00
+from:   lda $8000,y
+to:     sta $4000,y
+        iny
+        bne from
+        inc $0340+from-ram+2
+        inc $0340+to-ram+2
+        dex
+        bne from
+        stx $de00           ; X = 0: back to bank 0
+        rts
+ramend:
+```
+```sh
+{ tail -c +3 build/cart.prg; cat build/bank1.bin build/bank2.bin build/bank3.bin; } > build/all.bin
+cartconv -t md -i build/all.bin -o build/game.crt -n "MY GAME"
+```
+Each bank file has exactly 8192 bytes, and `all.bin` 32, 64 or 128 KB; `cartconv` refuses other sizes. <!-- A:TCH-112 -->
 
 ## 5. Asset tools
 Sprites, fonts, tiles and editor files: `c64_graphics` converters and `import`; music and effects: SIDWAVE `c64_sound` `compile` (skill game-development, step 8); other tools: `c64://gamedev/tools`. Convert at build time; commit sources. PCM for the sampler: `c64_sound` `convert_sample`; Upic pictures: `c64_graphics` `convert_upic`; data layouts in `data/ultimate/converters.md`, formats in `c64://ultimate/streaming`. <!-- A:ULT-131 -->

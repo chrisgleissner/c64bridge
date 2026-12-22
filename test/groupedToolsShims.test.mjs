@@ -132,30 +132,6 @@ test("c64_system pause and resume run on vice", async () => {
   assert.deepEqual(calls, ["pause", "resume"]);
 });
 
-test("c64_program c64u-only grouped operations reject on vice", async () => {
-  const ctx = {
-    client: {},
-    rag: {},
-    logger: createLogger(),
-    platform: { id: "vice", features: [], limitedFeatures: [] },
-    setPlatform,
-  };
-
-  for (const [args, expectedTool] of [
-    [{ op: "run_crt", path: "//USB0/demo.crt" }, "run_crt"],
-  ]) {
-    await assert.rejects(
-      () => toolRegistry.invoke("c64_program", args, ctx),
-      (error) => {
-        assert.ok(error instanceof ToolUnsupportedPlatformError);
-        assert.equal(error.tool, expectedTool);
-        assert.equal(error.platform, "vice");
-        return true;
-      },
-    );
-  }
-});
-
 test("HARD01-034 c64_printer is available on u2 (matching the advertised printer-integration feature), not just c64u", async () => {
   const stubClient = {
     async printTextOnPrinterAndRun() {

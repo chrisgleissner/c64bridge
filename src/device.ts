@@ -14,6 +14,7 @@ import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
 import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
+import { ViceCartridgeSlot } from "./vice/cartridge.js";
 import { hasTrackBuffer, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
@@ -947,6 +948,7 @@ export class ViceBackend implements C64Facade {
   /** Resets and waits for READY. with few monitor reads; the CPU is left stopped on success. */
   private async resetToBasicPrompt(client: ViceClient, timeoutMs: number): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
     await this.settleAttachedImage(client); // the reset moves the drive head, which writes a pending track
+    await this.detachCartridge(client);
     const s = this.session;
     const stopsBefore = s?.stopEvents ?? 0;
     return resetAndWaitForBasic(client, {
@@ -1526,6 +1528,7 @@ export class ViceBackend implements C64Facade {
       return await this.withNewClient((client) => fn(client, {
         bootToBasic: async () => {
           await this.settleAttachedImage(client);
+          await this.detachCartridge(client);
           return resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() });
         },
       }));
@@ -1577,6 +1580,7 @@ export class ViceBackend implements C64Facade {
     await this.withClient(async (client) => {
       // The KERNAL starts a program with the cartridge signature at $8004 on every reset, also when it lies in RAM.
       // An Ultimate loads through its own cartridge and is not affected by it.
+      await this.detachCartridge(client); // first, or its ROM hides the RAM that is checked here
       const signature = await client.memGet(0x8004, 0x8008);
       if (signature.equals(CARTRIDGE_SIGNATURE)) await client.memSet(0x8004, Buffer.alloc(1));
       this.endStopForRestart();
@@ -1668,7 +1672,24 @@ export class ViceBackend implements C64Facade {
     const data = await readHostFile(prgPath);
     return await this.injectPrg(data);
   }
-  async runCrtFile(_path: string): Promise<RunResult> { throw unsupported("runCrtFile"); }
+
+  async runCrtFile(crtPath: string): Promise<RunResult> {
+    return this.runCrt(await readHostFile(crtPath));
+  }
+
+  /** Attaches the cartridge and starts it with a power cycle. It stays attached until the next program start, disk mount or reset. */
+  async runCrt(crt: Uint8Array | Buffer): Promise<RunResult> {
+    if (!this.sharesFileSystem()) throw unsupported("runCrt with VICE on another computer; VICE reads the cartridge image from its own file system");
+    const cartridge = await this.withClient(async (client) => {
+      this.syncTrackedState();
+      await this.settleAttachedImage(client); // the power cycle moves the drive head, which writes a pending track
+      const attached = await this.cartridge.attach(client, crt);
+      this.endStopForRestart();
+      await client.exitMonitor();
+      return attached;
+    });
+    return { success: true, details: { ...cartridge, reset: true } };
+  }
   async sidplayFile(_p: string): Promise<RunResult> { throw unsupported("sidplayFile"); }
   async sidplayAttachment(_sid: Uint8Array | Buffer): Promise<RunResult> { throw unsupported("sidplayAttachment"); }
 
@@ -2157,6 +2178,7 @@ export class ViceBackend implements C64Facade {
   // remembered here because VICE cannot report them.
   private readonly attachedImages = new Map<number, string>();
   private readonly savedDriveTypes = new Map<number, number>();
+  private readonly cartridge = new ViceCartridgeSlot();
   private trackedStateProcessStart = 0;
 
   /** A restarted VICE has no images attached and default drive types, so forget what was tracked before. */
@@ -2164,8 +2186,20 @@ export class ViceBackend implements C64Facade {
     if (this.trackedStateProcessStart !== this.lastProcessStart) {
       this.attachedImages.clear();
       this.savedDriveTypes.clear();
+      this.cartridge.forget();
       this.trackedStateProcessStart = this.lastProcessStart;
     }
+  }
+
+  /** Whether VICE runs on this computer, so that it opens the same files. */
+  private sharesFileSystem(): boolean {
+    return /^(127\.|localhost$|::1$)/.test(this.host);
+  }
+
+  /** Removes the cartridge of run_crt, which would otherwise start again after every reset. */
+  private async detachCartridge(client: ViceClient): Promise<void> {
+    this.syncTrackedState();
+    await this.cartridge.detach(client);
   }
 
   /**
@@ -2176,7 +2210,7 @@ export class ViceBackend implements C64Facade {
   async settleAttachedImage(client: ViceClient): Promise<SettledDriveImage | undefined> {
     this.syncTrackedState();
     const image = this.attachedImages.get(8);
-    if (image === undefined || !hasTrackBuffer(image) || !/^(127\.|localhost$|::1$)/.test(this.host)) return undefined;
+    if (image === undefined || !hasTrackBuffer(image) || !this.sharesFileSystem()) return undefined;
     try {
       const settled = await settleDriveImage(client, image);
       if (settled.discardedWrite) console.error(`[vice-backend] ${image} was replaced on the host while VICE had it attached; the drive's late write to it was undone`);
@@ -2274,6 +2308,7 @@ export class ViceBackend implements C64Facade {
       this.syncTrackedState();
       await this.ensureDriveOn(client, n);
       discardedWrite = (await this.settleAttachedImage(client))?.discardedWrite === true; // before VICE detaches the old image
+      await this.detachCartridge(client); // the autoload types LOAD at the BASIC prompt
       // This VICE resource controls drive 8 rather than a single image, and changing it makes
       // VICE re-attach the current image. Only an explicit readonly or readwrite request changes it;
       // otherwise the monitor cannot identify the attached image, and clearing the resource

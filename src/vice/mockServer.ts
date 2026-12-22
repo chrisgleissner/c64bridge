@@ -830,6 +830,8 @@ export class ViceMockServer {
             const parsed = strtolBase0(text);
             if (parsed === null) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
             this.resources.set(name, parsed);
+          } else if (name === "CartridgeFile") {
+            if (!this.setCartridgeFile(text)) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x8f);
           } else {
             this.resources.set(name, text);
           }
@@ -1104,7 +1106,26 @@ export class ViceMockServer {
       ["Sid8AddressStart", 57280],
       ["JAMAction", 1],
       ["KernalName", "kernal-901227-03.bin"],
+      ["CartridgeFile", ""],
     ]);
+  }
+
+  /** For tests: the image of the attached cartridge, or null. */
+  attachedCartridge: Buffer | null = null;
+
+  /**
+   * set_cartridge_file (c64cart.c:543): the current name again does nothing, and the name of a missing file only clears the
+   * resource. Otherwise the old cartridge is detached with a power cycle, also when the new image holds no ROM and fails.
+   */
+  private setCartridgeFile(file: string): boolean {
+    if (this.resources.get("CartridgeFile") === file) return true;
+    const image = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    this.resources.set("CartridgeFile", image ? file : "");
+    if (!image) return true;
+    this.attachedCartridge = image.length > 0x40 ? image : null;
+    this.resetState(true, true);
+    if (this.attachedCartridge) this.memory.fill(0x20, SCREEN_BASE, SCREEN_BASE + SCREEN_SIZE); // the cartridge runs, not BASIC
+    return this.attachedCartridge !== null;
   }
 
   /** For tests: removes a resource, as a VICE build that lacks it. */

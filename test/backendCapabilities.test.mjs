@@ -37,7 +37,6 @@ async function withDirectory(fn) {
 // This matrix states device constraints independently of implementation metadata.
 // Exercise every rejected operation through the public registry with no client I/O.
 const restrictions = {
-  c64_program: { run_crt: ["c64u", "u2"] },
   c64_sound: { capture_samples: ["c64u"], play_sid_file: ["c64u", "u2"], play_mod_file: ["c64u", "u2"] },
   c64_system: { menu: ["c64u", "u2"], read_menu_screen: ["c64u", "u2"], poweroff: ["c64u", "vice"] },
   c64_graphics: { capture_frame: ["c64u", "vice"] },
@@ -320,17 +319,6 @@ for (const platform of platforms) {
     assert.equal(reads, 1);
   });
 }
-
-test("VICE batch CRT request is rejected before any preceding PRG launch or output creation", async () => withDirectory(async (dir) => {
-  const outputPath = path.join(dir, "must-not-exist");
-  let effects = 0;
-  const result = await toolRegistry.invoke("c64_program", { op: "batch_run", programs: [{ path: "first.prg" }, { path: "second.CRT" }], outputPath }, context("vice", {
-    async runPrgFile() { effects++; }, async runCrtFile() { effects++; }, async reset() { effects++; },
-  }));
-  assert.equal(result.metadata.error.code, "unsupported_platform");
-  assert.equal(effects, 0);
-  await assert.rejects(() => fs.access(outputPath));
-}));
 
 test("c64_batch uses its client's active backend even when another context last changed the global platform", async () => {
   let effects = 0;

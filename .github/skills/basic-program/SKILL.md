@@ -23,6 +23,7 @@ Use this skill when the user needs a custom BASIC program rather than a one-call
 5. For VICE-backed local runs, assume the user sees a real visible emulator window unless `VICE_VISIBLE=false`, `visible: false` in the `vice` profile, `FORCE_XVFB=1` or the lack of a graphical session forces headless operation. Precedence: `FORCE_XVFB=1` wins over everything else (also over `DISABLE_XVFB=1`); `DISABLE_XVFB=1` removes only the Xvfb launch for `visible: false` and for a missing graphical session; `VICE_VISIBLE` in the environment overrides `visible` in the profile (`VICE_VISIBLE=true` makes a profile `visible: false` visible); `VICE_HEADLESS=1` bypasses this choice. <!-- A:TOOL-099 -->
 6. When running visible VICE BASIC manually, do not immediately follow the run with `read_screen` or `wait_for_text` unless the user explicitly asks for machine verification after the visible output has rendered.
 7. Use `c64_rag` with `op: "basic"` only when targeted BASIC examples are needed.
+8. When the program crashes, hangs or gives a wrong result on VICE: `c64_debug` with `op: "diagnose"`; next steps in `c64://skills/memory-debug`, step 5. <!-- A:TOOL-960 -->
 
 ## Validation
 

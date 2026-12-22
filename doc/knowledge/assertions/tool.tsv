@@ -30,7 +30,7 @@ TOOL-027	retired	u2,u64,u64e2,c64u		2026-12-04	removed from AGENTS.md with its u
 TOOL-028	retired	bridge		2026-12-04	removed from AGENTS.md with its usage guide (#276); the server instructions state that every grouped tool needs op
 TOOL-029	retired	bridge		2026-12-04	removed from AGENTS.md with its usage guide (#276); the server instructions state that every grouped tool needs op
 TOOL-030	retired	bridge		2026-12-04	removed from AGENTS.md with its usage guide (#276); the capabilities list was dropped: tools/list (descriptions, schemas, effects, platforms) is the source
-TOOL-031	test	bridge	src:BRIDGE:src/tools/registry/program.ts:26-110 ; test:test/knowledge/toolAgents.test.mjs	2026-12-03	operation names and the run_crt platforms are checked; lint effect read
+TOOL-031	test	bridge	src:BRIDGE:src/tools/registry/program.ts:26-110 ; test:test/knowledge/toolAgents.test.mjs ; test:test/viceRealMachine.test.mjs ; see:test/viceCartridge.test.mjs	2026-12-22	operation names and the run_crt platforms are checked; lint effect read; run_crt, the detach by a program start and by a reset run on x64sc 3.10, the detach by a mount on the mock monitor
 TOOL-032	design	bridge	src:BRIDGE:src/tools/programRunners.ts:312-318,381-384,491 ; see:test/programRunnersModule.test.mjs	2026-12-03	auto-fix needs verify:true; one rerun
 TOOL-033	retired	bridge		2026-12-04	removed from AGENTS.md with its usage guide (#276); the capabilities list was dropped: tools/list (descriptions, schemas, effects, platforms) is the source
 TOOL-034	retired	bridge		2026-12-04	removed from AGENTS.md with its usage guide (#276); the capabilities list was dropped: tools/list (descriptions, schemas, effects, platforms) is the source

@@ -493,7 +493,7 @@ C64 BASIC games rely on careful screen, input, and timing control. Interpreter s
 ### 11.5 Movement & Input
 
 - Move by arithmetic deltas (`X=X+DX`); keep signed `DX/DY`.
-- Keyboard: `GET A$` (non-blocking). Avoid `INPUT`.
+- Keyboard: `GET A$` returns at once, with an empty string when no key was pressed; avoid `INPUT`. Key codes: `c64://basic/pitfalls`, "Read a key without waiting".
 
   ```basic
   GETK$:IFK$<>""THEN...

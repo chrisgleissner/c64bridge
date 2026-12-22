@@ -22,6 +22,7 @@ import {
 } from "./errors.js";
 import { checkAsmProgramLoaded, pollForProgramOutcome, ONLY_READY, prepareStart, wasRestarted, type AsmPollResult, type BasicPollResult, type StartProbe } from "./pollValidator.js";
 import { withStartLock } from "./startLock.js";
+import { getPlatformStatus } from "../platform.js";
 import { ioLoadProblem } from "../prgRange.js";
 import { cancelGeneratedSidPlayback } from "./audio.js";
 import { projectOfPrg } from "../project/build.js";
@@ -50,7 +51,7 @@ function toRecord(details: unknown): Record<string, unknown> | undefined {
 const BASIC_MAX_LINE = 63999;
 
 const prgPathDescription = "Path to the PRG file: Ultimate path such as //USB0/demo.prg on c64u/u2 (or a host path with location host); host path on VICE.";
-const crtPathDescription = "Path to the CRT image on Ultimate-visible storage (c64u and u2; not VICE), or a host path with location host.";
+const crtPathDescription = "CRT image: Ultimate path on c64u/u2, host path on VICE or with location host.";
 
 type OperationlessArgs<T extends Record<string, unknown>> = Omit<T, typeof OPERATION_DISCRIMINATOR>;
 
@@ -448,7 +449,7 @@ const runPrgArgsSchema = objectSchema({
 });
 
 const crtFileArgsSchema = objectSchema({
-  description: "Arguments for running a CRT image from Ultimate-visible storage or from the host.",
+  description: "Arguments for running a CRT image.",
   properties: {
     path: stringSchema({
       description: crtPathDescription,
@@ -1303,9 +1304,9 @@ const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
 const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
     const parsed = crtFileArgsSchema.parse(rawArgs ?? {});
-    ctx.logger.info("Running CRT file", { path: parsed.path, location: parsed.location ?? "device" });
-
-    const location = parsed.location === "host" ? "host" : "device";
+    const vice = (ctx.platform?.id ?? getPlatformStatus().id) === "vice";
+    const location = parsed.location === "host" || vice ? "host" : "device";
+    ctx.logger.info("Running CRT file", { path: parsed.path, location });
     // A host file is read and size-checked here, so nothing reaches the device when the path is unacceptable.
     const hostBytes = location === "host" ? await readHostFile(parsed.path) : undefined;
     if (hostBytes && hostBytes.length === 0) {
@@ -1327,7 +1328,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       resources: ["c64://guide/bootstrap"],
       location,
     };
-    const base = textResult(`CRT ${parsed.path}${hostBytes ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.`, {
+    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset." : ""}`, {
       success: true,
       path: parsed.path,
       location,
@@ -1466,8 +1467,8 @@ export const programRunnersModule = defineToolModule({
     },
     {
       name: "run_crt",
-      description: "Run a cartridge image stored on the Ultimate filesystem.",
-      summary: "Mounts and autostarts the specified CRT file through the firmware.",
+      description: "Run a cartridge image.",
+      summary: "Starts a CRT file: from Ultimate storage or uploaded from the host, or from a host path on VICE.",
       inputSchema: crtFileArgsSchema.jsonSchema,
       relatedResources: ["c64://guide/bootstrap"],
       tags: ["programs", "cartridge"],
@@ -1483,7 +1484,7 @@ export const programRunnersModule = defineToolModule({
           arguments: { path: "//USB0/game.crt" },
         },
       ],
-      supportedPlatforms: ["c64u", "u2"] as const,
+      supportedPlatforms: ["c64u", "u2", "vice"] as const,
       async execute(args, ctx) {
         return executeRunCrt(args, ctx);
       },

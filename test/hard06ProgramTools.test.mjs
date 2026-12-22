@@ -453,5 +453,5 @@ test("HARD06 WORKFLOW-11 address and file parameter descriptions state the accep
   assert.match(loadPrg.inputSchema.properties.symbolsFile.description, /c64_memory and c64_debug take an address/);
   assert.match(loadPrg.inputSchema.properties.path.description, /location host/);
   const [runCrt] = programRunnersModule.describeTools().filter((descriptor) => descriptor.name === "run_crt");
-  assert.match(runCrt.inputSchema.properties.path.description, /c64u and u2/);
+  assert.match(runCrt.inputSchema.properties.path.description, /host path on VICE/);
 });
