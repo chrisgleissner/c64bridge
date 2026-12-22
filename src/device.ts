@@ -99,6 +99,17 @@ export interface CpuControl {
   readonly wake: () => Promise<void>;
 }
 
+/** Runs `fn` and fails when it has not called its argument within `timeoutMs`. */
+async function whenAnswered<T>(timeoutMs: number, fn: (answered: () => void) => Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const silence = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs); });
+  try {
+    return await Promise.race([fn(() => clearTimeout(timer)), silence]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** What withExclusiveMonitor offers besides the monitor connection. */
 export interface ExclusiveMonitorTools {
   readonly bootToBasic: () => Promise<{ promptOk: boolean; stopped?: boolean }>;
@@ -161,13 +172,16 @@ async function readProgramCounter(client: ViceClient): Promise<number | undefine
 }
 
 /** Ends every VICE monitor session cleanly (stopping checkpoints deleted, CPU running). */
-export function endViceSessions(): Promise<void> {
-  return ViceBackend.endAllSessions();
+export function endViceSessions(timeoutMs?: number): Promise<void> {
+  return ViceBackend.endAllSessions(timeoutMs);
 }
 
-/** Sends the monitor quit command to every VICE this server started and waits up to `exitGraceMs` for each to exit. */
-export function quitManagedViceProcesses(exitGraceMs: number): Promise<void> {
-  return ViceBackend.quitManagedProcesses(exitGraceMs);
+/**
+ * Sends the monitor quit command to every VICE this server started and waits up to `exitGraceMs` for each to exit.
+ * One that does not answer within `answerMs` keeps running; the caller kills it.
+ */
+export function quitManagedViceProcesses(exitGraceMs: number, answerMs?: number): Promise<void> {
+  return ViceBackend.quitManagedProcesses(exitGraceMs, answerMs);
 }
 
 export interface RunResult {
@@ -1367,9 +1381,17 @@ export class ViceBackend implements C64Facade {
 
   private async withClient<T>(
     fn: (client: ViceClient) => Promise<T>,
-    options?: { resumeOnClose?: boolean; keepLostNotice?: boolean; noLaunch?: boolean },
+    options?: { resumeOnClose?: boolean; keepLostNotice?: boolean; noLaunch?: boolean; answerMs?: number },
   ): Promise<T> {
     return this.exclusive(async () => {
+      if (options?.answerMs !== undefined) {
+        const { answerMs, ...rest } = options;
+        return await whenAnswered(answerMs, (answered) => this.withNewClient(async (client) => {
+          await client.info();
+          answered();
+          return await fn(client);
+        }, rest));
+      }
       const session = this.liveSession();
       if (!options?.keepLostNotice) this.throwIfSessionLost();
       if (session) return await this.operate(session, fn);
@@ -2090,12 +2112,13 @@ export class ViceBackend implements C64Facade {
   /**
    * Quits every VICE this server started and lets it exit by itself, so attached disk images are written back
    * (issue #298). Server shutdown calls it after the monitor sessions ended; whatever is still running afterwards is
-   * killed by stopManagedViceProcessesSync.
+   * killed by stopManagedViceProcessesSync. A VICE that does not answer a command within `answerMs` hangs and is not
+   * waited for: a client may kill the server a few seconds after it has closed the connection.
    */
-  static async quitManagedProcesses(exitGraceMs: number): Promise<void> {
+  static async quitManagedProcesses(exitGraceMs: number, answerMs?: number): Promise<void> {
     await Promise.allSettled([...ViceBackend.instances]
       .filter((backend) => backend.manageProcess && ViceBackend.supervisors.has(backend.supervisorKey()))
-      .map((backend) => backend.poweroffAfterSession(exitGraceMs)));
+      .map((backend) => backend.poweroffAfterSession(exitGraceMs, answerMs)));
   }
 
   /**
@@ -2116,7 +2139,7 @@ export class ViceBackend implements C64Facade {
     return stop;
   }
 
-  private async poweroffAfterSession(exitGraceMs = this.quitExitGraceMs): Promise<RunResult> {
+  private async poweroffAfterSession(exitGraceMs = this.quitExitGraceMs, answerMs?: number): Promise<RunResult> {
     const key = this.supervisorKey();
     const managedHandle = this.manageProcess ? ViceBackend.supervisors.get(key) : null;
     try {
@@ -2127,7 +2150,7 @@ export class ViceBackend implements C64Facade {
         } catch {
           // VICE may close the connection before it answers quit; it is exiting either way.
         }
-      }, { resumeOnClose: false, noLaunch: true });
+      }, { resumeOnClose: false, noLaunch: true, ...(answerMs === undefined ? {} : { answerMs }) });
       this.externalVerified = false;
       this.restartNotice = null; // the emulator is off on purpose: the next start is not an unnoticed restart
       // After quit, VICE detaches the drives and writes buffered disk data back before it exits (issue #298).
@@ -2150,7 +2173,7 @@ export class ViceBackend implements C64Facade {
         return { success: true, details: { running: false, note: "VICE was not running." } };
       }
       const message = error instanceof Error ? error.message : String(error);
-      if (managedHandle) {
+      if (managedHandle && answerMs === undefined) {
         // The monitor does not take the quit command, so the emulator cannot exit by itself. It is this server's own
         // child process, so stop it through its handle; without this only a restart of the server would recover.
         await ViceBackend.stopSupervisor(key, managedHandle, 0);
