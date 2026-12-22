@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ToolExecutionError, ToolValidationError } from "../tools/errors.js";
 import type { ManifestSegment, ProjectManifest } from "./manifest.js";
-import type { PlacedRange } from "./memoryMap.js";
+import type { PlacedRange, WrittenStatement } from "./memoryMap.js";
 
 export interface ToolInfo {
   name: string;
@@ -42,6 +42,8 @@ export interface BuildOutput {
   labels: ReadonlyMap<string, number>;
   /** Where the tool placed output: named segments or sections where it reports them, else unnamed blocks. */
   placed: PlacedRange[];
+  /** Output per source statement, where the tool reports it. */
+  written?: WrittenStatement[];
   /** Listing text, when requested and the tool delivers one. */
   listing?: string;
   /** The tool's own output, set when errors could not be parsed into diagnostics. */

@@ -339,6 +339,29 @@ test("no operation lets the 1581 write an old directory into an image that the h
   }
 });
 
+test("a snapshot is saved without letting the CPU run on, and another one is loaded only after the 1581 has written its directory", async (t) => {
+  const saved = disk({ files: [AA, MINE] });
+  const start = async () => {
+    const file = workFile(t, disk({ files: [AA] }));
+    const drive = await attachedDrive(file, saved);
+    let resumed = 0;
+    drive.light.on = true;
+    drive.monitor.onResume = () => { drive.light.on = false; resumed += 1; };
+    drive.monitor.undumpSnapshot = async () => 0xe5cd;
+    return { ...drive, resumed: () => resumed, written: () => fs.readFileSync(file).equals(saved), target: `${file}.vsf` };
+  };
+  // diagnose and try_run save while they read the machine: a CPU that runs on would mix two moments.
+  const save = await start();
+  await save.backend.saveSnapshot(save.monitor, save.target);
+  assert.deepEqual([save.resumed(), save.written()], [0, true]);
+  await save.backend.loadSnapshot(save.monitor, save.target, { savedJustNow: true });
+  assert.equal(save.resumed(), 0);
+  // A snapshot of an earlier time replaces the drive, and with it a directory entry that is still to come.
+  const load = await start();
+  await load.backend.loadSnapshot(load.monitor, load.target);
+  assert.deepEqual([load.resumed(), load.written()], [1, true]);
+});
+
 // ------------------------------------------------------------------------------------------------------- real x64sc
 
 const c1541 = (...args) => execFileSync("c1541", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

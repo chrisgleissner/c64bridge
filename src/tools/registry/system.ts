@@ -99,7 +99,11 @@ const systemOperations: GroupedOperationConfig[] = [
       ensureDescriptor(metaDescriptorIndex, "start_background_task").inputSchema,
       { description: "Start a named interval or one-shot task." },
     ),
-    handler: async (rawArgs, ctx) => invokeModuleTool(metaModule, "start_background_task", rawArgs, ctx),
+    handler: async (rawArgs, ctx) => {
+      // c64_batch names the arguments of a command `args`; that name is accepted here as well.
+      const { args, ...rest } = rawArgs;
+      return invokeModuleTool(metaModule, "start_background_task", args !== undefined && rest.arguments === undefined ? { ...rest, op: rawArgs.op, arguments: args } : rawArgs, ctx);
+    },
   },
   {
     op: "stop_task",

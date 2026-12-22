@@ -4,6 +4,8 @@ import { interruptSources, parseChipState, pendingInterrupts } from "../src/debu
 import { describeTimeline, NTSC, PAL } from "../src/debugger/timeline.js";
 import { activeCheckpoints, withActiveCheckpoints } from "../src/tools/debugStop.js";
 import { record } from "./helpers/cpuHistory.mjs";
+import { runProgram } from "./helpers/c64Model.mjs";
+import { CORRECT } from "./fixtures/debugCorpus.mjs";
 
 /** A delay routine of a known length, then a wait loop; the interrupt comes every 5000 instructions. */
 const FRAME = `*=$c000
@@ -37,6 +39,15 @@ test("a frame is split into work, waiting and interrupts, with the cycles the CP
   const [, waiting] = /(\d+)% waiting/.exec(report.perFrame);
   assert.ok(Number(waiting) > 40 && Number(waiting) < 90, report.perFrame);
   assert.ok(report.timeline.some((entry) => /^\d+-\d+ work$/.test(entry)) && report.timeline.some((entry) => /wait in wait/.test(entry)), report.timeline.join("; "));
+});
+
+test("a routine that calls itself does not take more than a frame, and merged pieces of a timeline do not repeat", () => {
+  const [{ view, symbols }] = runProgram(CORRECT.recursion, { frames: [30], instructions: 40_000 });
+  const report = describeTimeline(view.history, view.memory, view.registers, PAL, symbols);
+  const [, share] = /^JSR rec .*\((\d+)%\)/.exec(report.routines[0]);
+  assert.ok(Number(share) > 80 && Number(share) <= 100, report.routines[0]);
+  const names = report.timeline.map((entry) => entry.replace(/^[\d-]+ /, "").replace(/ \.\.\.$/, ""));
+  assert.ok(names.every((name, index) => name !== names[index - 1]), report.timeline.join("; "));
 });
 
 test("a history shorter than a frame says so, and NTSC has its own frame length", () => {

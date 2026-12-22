@@ -49,7 +49,7 @@ export function describeVic(io: Uint8Array, ram: Uint8Array): VicReport {
   const enabled = io[0x015]!;
   if (enabled) {
     const pointers = Array.from({ length: 8 }, (_, n) => n).filter((n) => enabled & (1 << n)).map((n) => ({ n, data: bank + ram[screen + 0x3f8 + n]! * 64 }));
-    parts.push(`sprites ${pointers.map(({ n, data }) => `${n}:$${hex4(data)}`).join(" ")}`);
+    parts.push(`sprites ${pointers.map(({ n, data }) => `${n}:$${hex4(data)} at ${io[n * 2]! + (io[0x10]! & (1 << n) ? 256 : 0)},${io[n * 2 + 1]!}`).join("; ")}`);
     const rom = (data: number) => (bank === 0 || bank === 0x8000) && (data & 0x3fff) >= 0x1000 && (data & 0x3fff) < 0x2000;
     const blank = pointers.filter(({ data }) => !rom(data) && untouched(ram, data, 63));
     const inRom = pointers.filter(({ data }) => rom(data));

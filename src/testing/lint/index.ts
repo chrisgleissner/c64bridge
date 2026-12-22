@@ -1,6 +1,6 @@
 import { analyzeCycles, type CycleBlock } from "6502-toolkit/cycleAnalysis";
 import { OPCODES_BY_BYTE, type OpcodeAddressingMode } from "6502-toolkit/opcodeInventory";
-import type { DiagnosticsResult, ListingEntry } from "6502-toolkit/assembler";
+import type { DiagnosticsResult, ListingEntry } from "../../tools/translation/assembler.js";
 
 /** Rule names accepted by `rules`. */
 export const LINT_RULES = [
@@ -111,7 +111,12 @@ const writesA = (i: Instr) => A_WRITES.has(i.op) || (ROTATES.has(i.op) && i.mode
 const target = (i: Instr): number | undefined =>
   (i.mode === "zeroPage" || i.mode === "absolute" || i.mode === "absoluteX" || i.mode === "absoluteY") ? i.operand : undefined;
 
-interface Handler { readonly name: string; readonly start: Instr; readonly body: Instr[]; readonly vectored: boolean; readonly nmiOnly: boolean }
+/**
+ * How a handler is entered. `kernal`: only through $0314, after the KERNAL has pushed A, X and Y. `direct`: only through a hardware
+ * vector, $0318 (the KERNAL pushes nothing there) or a marker. `mixed`: through both, so its stack is not checked.
+ */
+type Entry = "kernal" | "direct" | "mixed";
+interface Handler { readonly name: string; readonly start: Instr; readonly body: Instr[]; readonly entry: Entry; readonly nmiOnly: boolean }
 interface Path { readonly instrs: Instr[]; readonly exit: "rti" | "rts" | "jmp" | "none"; readonly jumpTarget?: number }
 
 function collectBody(all: readonly Instr[], from: number): Instr[] {
@@ -157,14 +162,16 @@ function pathsOf(body: readonly Instr[]): Path[] {
 function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number>, marked: (e: ListingEntry) => boolean): Handler[] {
   const names = new Map<number, string>();
   for (const [name, address] of symbols) if (!names.has(address)) names.set(address, name);
-  const addresses = new Map<number, { name: string; vectored: boolean; nmiOnly: boolean }>();
-  const note = (address: number, name: string, vectored: boolean, nmi: boolean) => {
+  const addresses = new Map<number, { name: string; entry: Entry; nmiOnly: boolean }>();
+  const note = (address: number, name: string, entry: Entry | undefined, nmi: boolean) => {
     const old = addresses.get(address);
-    addresses.set(address, { name, vectored: vectored || (old?.vectored ?? false), nmiOnly: nmi && (old?.nmiOnly ?? true) });
+    // A marker alone does not say how the handler is entered.
+    const merged = old && entry && old.entry !== entry ? "mixed" : entry ?? old?.entry ?? "direct";
+    addresses.set(address, { name, entry: merged, nmiOnly: nmi && (old?.nmiOnly ?? true) });
   };
   all.forEach((i, k) => {
     if (STORE_OPS.has(i.op) && i.mode === "absolute" && i.operand !== undefined && VECTOR_ADDRESSES.has(i.operand)) {
-      const vectored = i.operand! >= 0x0314 && i.operand! <= 0x0319;
+      const entry = i.operand === 0x0314 || i.operand === 0x0315 ? "kernal" : "direct";
       const nmi = NMI_VECTORS.has(i.operand!);
       // The handler address is the operand of the most recent instruction that set the stored register
       // (LDA for STA, LDX for STX, LDY for STY), when that is an immediate #< or #> of a label.
@@ -181,16 +188,16 @@ function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number
         }
         const m = prev.op.startsWith("LD") ? /#\s*[<>]\s*([A-Za-z_.@][\w.@]*)/.exec(prev.entry.text) : null;
         const address = m ? symbols.get(m[1]!) : undefined;
-        if (address !== undefined) note(address, m![1]!, vectored, nmi);
+        if (address !== undefined) note(address, m![1]!, entry, nmi);
         break;
       }
     }
-    if (i.entry.labels && marked(i.entry)) note(i.entry.address, i.entry.labels[0]!, false, false);
+    if (i.entry.labels && marked(i.entry)) note(i.entry.address, i.entry.labels[0]!, undefined, false);
   });
   const handlers: Handler[] = [];
   for (const [address, info] of addresses) {
     const from = all.findIndex((i) => i.entry.address === address);
-    if (from >= 0) handlers.push({ name: names.get(address) ?? info.name, start: all[from]!, body: collectBody(all, from), vectored: info.vectored, nmiOnly: info.nmiOnly });
+    if (from >= 0) handlers.push({ name: names.get(address) ?? info.name, start: all[from]!, body: collectBody(all, from), entry: info.entry, nmiOnly: info.nmiOnly });
   }
   return handlers;
 }
@@ -227,6 +234,22 @@ function checkSaves(instrs: readonly Instr[]): { missing: string[]; unrestored: 
   }
   const memoryUnrestored = savedTo.some((s) => !restored.has(`${s.reg}@${s.address}`));
   return { missing: [...missing], unrestored: pushes !== pulls || memoryUnrestored };
+}
+
+/**
+ * Bytes that a path pulls from the stack more than it pushes, or undefined when the path does not tell: it sets the stack pointer,
+ * or a loop repeats a push or a pull.
+ */
+function netPulls(instrs: readonly Instr[]): number | undefined {
+  let net = 0;
+  for (const [k, i] of instrs.entries()) {
+    if (i.op === "TXS") return undefined;
+    const change = i.op === "PLA" || i.op === "PLP" ? 1 : i.op === "PHA" || i.op === "PHP" ? -1 : 0;
+    if (change === 0) continue;
+    if (instrs.slice(k).some((b) => BRANCHES.has(b.op) && b.operand !== undefined && b.operand <= i.entry.address)) return undefined;
+    net += change;
+  }
+  return net;
 }
 
 /**
@@ -334,8 +357,11 @@ export function lintListing(input: LintInput, options: LintOptions = {}): LintRe
     if (!reachesExit && paths.some((p) => p.exit === "rts" || p.exit === "none")) {
       add("irq-no-rti", h.body[h.body.length - 1]!.entry, `Interrupt handler ${h.name} ends without RTI or a jump; an interrupt must end with RTI or a chain jump.`);
     }
-    // A handler installed through $0314/$0318 is entered after the KERNAL saved the registers; skip the save checks.
-    if (!h.vectored) {
+    if (h.entry === "kernal") {
+      // The KERNAL has saved the registers; its exit pulls them, and a path with an RTI of its own has to do the same.
+      const bad = rtiPaths.find((p) => ![3, undefined].includes(netPulls(p.instrs)));
+      if (bad) add("irq-no-restore", bad.instrs[bad.instrs.length - 1]!.entry, `Interrupt handler ${h.name} ends with RTI, but the KERNAL pushed A, X and Y before it jumped through $0314: end with JMP $EA81, or with PLA TAY PLA TAX PLA RTI.`);
+    } else if (h.entry === "direct") {
       const bad = rtiPaths.map((p) => ({ p, c: checkSaves(p.instrs) }));
       const noSave = bad.find((b) => b.c.missing.length > 0);
       if (noSave) add("irq-no-save", h.start.entry, `Interrupt handler ${h.name} changes ${noSave.c.missing.join(", ")} without saving ${noSave.c.missing.length > 1 ? "them" : "it"} on a path to RTI.`);

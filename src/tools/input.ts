@@ -59,6 +59,9 @@ function describeChar(char: string): string {
   return `'${codePoint < 0x20 ? "" : char}' (U+${codePoint.toString(16).toUpperCase().padStart(4, "0")})`;
 }
 
+/** Names of keys whose character has another name, or none, in the token table. */
+const KEY_ALIASES = new Map([["SPACE", 0x20], ["ENTER", 0x0d]]);
+
 function expandPetsciiTokens(text: string): string {
   return text.replace(/\{([^}]+)\}|\r\n|[\s\S]/gu, (match: string, token: string | undefined, offset: number) => {
     if (token === undefined) {
@@ -347,13 +350,14 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       const count = parsed.count ?? 1;
       const durationMs = parsed.durationMs ?? 0;
       // Resolve key to a character: try token first, then single char
-      const tokenCode = lookupNamedPetscii(parsed.key);
+      const name = parsed.key.replace(/^\{(.+)\}$/, "$1").trim().toUpperCase();
+      const tokenCode = lookupNamedPetscii(name) ?? KEY_ALIASES.get(name);
       const keyByte = tokenCode !== undefined
         ? tokenCode
         : parsed.key.length === 1
           ? expandPetsciiTokens(parsed.key).charCodeAt(0)
           : (() => {
-              throw new ToolValidationError(`Unrecognised key: ${parsed.key}. Use a single character or a PETSCII token name.`, { path: "$.key" });
+              throw new ToolValidationError(`Unrecognised key: ${parsed.key}. Use a single character (" " or SPACE for the space bar) or a token name: ${validTokenNames().join(", ")}.`, { path: "$.key" });
             })();
       let fed = feedFields({ delivered: 0 });
       let presses = 0;

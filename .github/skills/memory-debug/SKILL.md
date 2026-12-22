@@ -20,7 +20,7 @@ Use this skill for RAM inspection, screen reads, polling for output, debugging a
    Pass `format: "dump"` for a 16-bytes-per-line listing with addresses and a PETSCII column; the default `"hex"` returns one hex string. <!-- A:TOOL-037 -->
 2. For screen output, use `c64_memory` with `op: "read_screen"`. To see the BASIC program in memory as text, use `op: "list_basic"`.
 3. To wait for on-screen text, use `c64_memory` with `op: "wait_for_text"`. To wait for a memory value, a screen change or a VICE checkpoint, use `op: "wait_until"` instead of reading in a loop. `timeoutMs` is required; a timeout is a normal result with `met: false`. <!-- A:TOOL-103 -->
-   Example: `{"op":"wait_until","condition":{"type":"masked","address":"$D012","mask":128,"value":128},"timeoutMs":10000,"includeIo":true}` (`includeIo` is needed on Ultimate hardware for `$D000-$DFFF`). Condition types: `equals`, `not_equals`, `masked`, `range`, `threshold`, `changed`, `screen_text`, `screen_changed`, `checkpoint` (VICE only). A call that runs longer than the inline window can continue as a background task; see `system-control`. <!-- A:TOOL-103 -->
+   Example: `{"op":"wait_until","condition":{"type":"masked","address":"$D012","mask":128,"value":128},"timeoutMs":10000,"includeIo":true}` (`includeIo` is needed on Ultimate hardware for `$D000-$DFFF`). Condition types: `equals`, `not_equals`, `masked`, `range`, `threshold`, `changed`, `screen_text`, `screen_changed`, `checkpoint` (VICE only); a `threshold` has `comparison` (`gt`, `gte`, `lt`, `lte`), `value` and `width` (1, 2 or 4 bytes, default 1). <!-- A:TOOL-561b --> A call that runs longer than the inline window can continue as a background task; see `system-control`. <!-- A:TOOL-103 -->
 4. For writes, use `c64_memory` with `op: "write"` only after confirming the target range and side effects.
    To find where a running program keeps a value (lives, score, position), use `op: "find_variable"`: `test: "start"` (or the value it has now), then after each change in the program `lower`, `higher`, `changed`, `equal` or the exact value, until few `candidates` are left. Each round compares with the round before. A label from step 5 is quicker when you have the source. <!-- A:TOOL-969 -->
 5. When a program crashes, hangs or shows the wrong thing on VICE, use `c64_debug` before reading memory by hand. Load the program with `upload_run_asm` or a `symbolsFile`, so that results name labels. Start with `op: "diagnose"`; it reads the last 8192 executed instructions (VICE 3.10) in one short stop and lists `faults`, each with the instruction that causes it. <!-- A:TOOL-960 -->
@@ -29,13 +29,15 @@ Use this skill for RAM inspection, screen reads, polling for output, debugging a
    | --- | --- | --- |
    | Crash, hang, black screen, BASIC error | `diagnose` | `try_run` with the corrected instruction in `set` |
    | The program ended, returned to READY or gave a wrong result | `try_run` with `address` of its entry | `trace` with `entry` |
-   | A byte has a wrong value | `trace` with `address` (stores by default) | `create_checkpoint` with `operations: {"store": true}`, `condition` and `waitMs` |
+   | Something overwrites a variable, or its value is wrong | `trace` with `address`: finds which instruction stores to it | `create_checkpoint` with `operations: {"store": true}`, `condition` and `waitMs` |
    | A routine gives a wrong result | `try_run` with `address` and `regs: "A=5 X=$10"` | the same call with a patch in `set` |
    | Something happens only in one case | `create_checkpoint` with `condition: "A == 0 && @lives < 3"` and `waitMs` | `step`, `step_return` |
+   | A raster effect on the wrong line, or one that flickers | `trace` with `address: "irq1,irq2"` and `access: "execute"` | `trace` with `address: "$D020,$D021"` |
    | Too slow, flicker, missed frames | `profile_frame` | `profile_frame` with `frameClock` for statistics |
 
    `trace` groups the accesses of the running program by instruction, with values, caller and raster line. The program is stopped at each hit, so it runs slower in real time, but its own timing does not change. `entry` starts a routine or the program first. <!-- A:TOOL-961 -->
-   `try_run` calls a routine (or, without `address`, lets the program run on for `frames`), reports in `writes` what each instruction stored (count, address range, values), registers, cycles and faults, and puts back RAM, colour RAM, VIC and CPU registers. It does not put back the raster position, CIA timers and SID. A trial ends early when the program returns, crashes or reaches its idle loop. `keep: true` keeps the changes, also those of `set`. <!-- A:TOOL-962 -->
+   For several addresses, for execute hits and for the registers `$D000-$D02E`, `trace` lists in `perFrame` each hit of a frame in raster order: `1x line 50 cycle 38-42: irq` came once per frame, between cycles 38 and 42 (counted from 0) over all frames, so it has 4 cycles of jitter. <!-- A:TOOL-961b -->
+   `try_run` calls a routine (or, without `address`, lets the program run on for `frames`), reports in `writes` what each instruction stored (count, address range, values), registers, cycles and faults, and puts back the whole machine: memory, CPU, VIC, SID, CIA timers and raster position. What the trial wrote to a disk stays there. A trial of the program's entry starts as after RUN, with the program loaded again. A trial ends early when the program returns, crashes or reaches its idle loop. `keep: true` keeps the changes, also those of `set`. <!-- A:TOOL-962b -->
    Conditions know `A X Y SP PC FL RL CY`, labels and `@address` for a byte in memory; `&&` binds weaker than comparisons, as in C, and numbers without `$` are decimal. <!-- A:TOOL-963 -->
    `faults` are patterns found in the recorded instructions: read `seen` for how much was checked, and check the named instruction before you change it. `running` means that no pattern matched, not that the program is right; compare with the screen. <!-- A:TOOL-964 -->
    Verdicts on VICE: `jam`, `pc_outside_code` (with `codeRange` or a built project), `stack_low`, `fault_found`, `ended` (the program jumps to itself), `stopped_at_checkpoint`, `not_running` (BASIC waits for a key) and `running`. Checkpoints stay after a program start; the result of the start lists them in `activeCheckpoints`. <!-- A:TOOL-965 -->
@@ -45,7 +47,7 @@ Use this skill for RAM inspection, screen reads, polling for output, debugging a
 A program that loads or saves on VICE is not disturbed by `read_screen`, `wait_for_text`, `wait_until`, `op: "read"` in any range, `diagnose` or `list_drives`. <!-- A:TOOL-975 -->
 Artifact memory snapshots are limited to 256 ranges and 2 MiB aggregate raw data. <!-- A:TOOL-104 -->
 Write addresses as `$0400` or `0x0400`; a bare `0400` or `C000` is rejected as ambiguous. <!-- A:TOOL-678 -->
-Host exports follow the [host path restrictions](../../../doc/hardening-behavior.md).
+Host files must lie in the working directory, `~/.c64bridge` or the temp directory; `C64BRIDGE_ALLOWED_DIRS` adds directories. <!-- A:TOOL-014 -->
 
 ## Validation
 

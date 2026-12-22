@@ -4,6 +4,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { stripAssertionMarkers } from "../assertionMarkers.js";
+import { linkServedDocuments } from "../rag/knowledgeIndex.js";
 
 /**
  * Skill catalogue. Skills (`.github/skills/<name>/SKILL.md` plus optional supporting files) hold the
@@ -117,10 +118,13 @@ export function skillUri(name: string): string {
   return `${SKILL_URI_PREFIX}${name}`;
 }
 
-/** Rewrites repository skill paths in served text to their resource URIs, which every client can read. */
+/**
+ * Rewrites repository skill paths in served text to their resource URIs, which every client can read. A path that the text
+ * already explains by its URI ("`<path>` (`<uri>`)") becomes one reference.
+ */
 export function rewriteSkillPaths(text: string): string {
   return text.replace(/(?:\.\/)?\.github\/skills\/\*\/SKILL\.md/g, `${SKILL_URI_PREFIX}<name>`).replace(/(?:\.\.\/skills|(?:\.\/)?\.github\/skills)\/([a-z0-9-]+)\/SKILL\.md/g, (whole, name: string) =>
-    EXCLUDED_SKILLS.has(name) ? whole : skillUri(name));
+    EXCLUDED_SKILLS.has(name) ? whole : skillUri(name)).replace(/(`c64:\/\/skills\/[a-z0-9-]+`) \(\1\)/g, "$1");
 }
 
 function mimeTypeFor(path: string): string {
@@ -275,7 +279,7 @@ function buildSkill(directory: string, skillDir: string, diagnostics: SkillDiagn
       }
       frontmatter = parseFrontmatter(text);
       validateFrontmatter(frontmatter, directory);
-      bytes = new TextEncoder().encode(stripAssertionMarkers(rewriteSkillPaths(text)));
+      bytes = new TextEncoder().encode(stripAssertionMarkers(linkServedDocuments(rewriteSkillPaths(text), `.github/skills/${directory}/SKILL.md`)));
     }
     files.set(relPath, { uri, path: abs, mimeType: relPath === "SKILL.md" ? "text/markdown" : mimeTypeFor(relPath), bytes, digest: sha256(bytes) });
   }

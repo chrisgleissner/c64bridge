@@ -16,14 +16,19 @@ import { convertUpic, upicFile, upicInclude, upicPreview } from "../assets/upic.
 import { DEFAULT_INTENSITY, convertLed, ledInclude, parseColor, type LedEffect } from "../assets/led.js";
 import { charsetInclude, charsetPreview, convertFont } from "../assets/font.js";
 
-const inputPath = stringSchema({ description: "Source image." });
-const outputDir = stringSchema({ description: "Output directory." });
-const assetName = stringSchema({ description: "File base name and label prefix." });
+const inputPath = stringSchema({ description: "Source file." });
+const outputDir = stringSchema({});
+const assetName = stringSchema({ description: "File and label name." });
 const color = numberSchema({ integer: true });
 const colorIndex = (value: readonly number[] | undefined): void => {
   if (value && value.length !== 2) throw new ToolValidationError("sharedColors needs exactly two colour indexes.", { path: "$.sharedColors" });
   if (value?.some((entry) => entry < 0 || entry > 15)) throw new ToolValidationError("sharedColors must be colour indexes 0 to 15.", { path: "$.sharedColors" });
 };
+/** A colour index given as text. */
+function paperColor(value: string, others = ""): number {
+  if (!/^\d{1,2}$/.test(value) || Number(value) > 15) throw new ToolValidationError(`background must be a colour index 0 to 15${others}.`, { path: "$.background" });
+  return Number(value);
+}
 const cellLimit = (value: number | undefined, key: string, max: number): void => {
   if (value !== undefined && (value < 1 || value > max)) throw new ToolValidationError(`${key} must be 1 to ${max}.`, { path: `$.${key}` });
 };
@@ -50,7 +55,7 @@ const convertFontArgs = objectSchema({
   description: "8x8 glyph image to charset, screen-code order. Offline.",
   properties: {
     op: literalSchema("convert_font"), inputPath, outputDir, name: assetName, overwrite,
-    background: optionalSchema(stringSchema({ description: "Paper: 0-15 or transparent." })),
+    background: optionalSchema(stringSchema({ description: "0-15 or transparent." })),
   },
   required: ["op", "inputPath", "outputDir", "name"],
   additionalProperties: false,
@@ -80,12 +85,15 @@ const convertLedArgs = objectSchema({
 });
 
 const convertTilesArgs = objectSchema({
-  description: "Image to charset, tiles, map. Offline.",
+  description: "Image to charset, tiles, map.",
   properties: {
     op: literalSchema("convert_tiles"), inputPath, outputDir, name: assetName, overwrite,
-    colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink colour per character or per tile." }),
-    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8, default 8." })),
+    colorMode: stringSchema({ enum: ["char", "tile"], description: "Ink per char or tile." }),
+    tileWidth: optionalSchema(numberSchema({ integer: true, description: "Multiple of 8." })),
     tileHeight: optionalSchema(numberSchema({ integer: true })),
+    mode: optionalSchema(stringSchema({ enum: ["hires", "multicolor"] })),
+    background: optionalSchema(stringSchema({ description: "0-15 or transparent." })),
+    sharedColors: optionalSchema(arraySchema(color, {})),
     editor,
   },
   required: ["op", "inputPath", "outputDir", "name", "colorMode"],
@@ -159,7 +167,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         sharedColors: args.sharedColors ? [args.sharedColors[0]!, args.sharedColors[1]!] : undefined,
         overlay: args.overlay,
       });
-      const files = writeOutputFiles(args.outputDir, spriteFiles(name, result, args.editor), { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, spriteFiles(name, result, args.editor), { overwrite: args.overwrite, inputs: [args.inputPath] });
       const data = {
         mode: args.mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, sharedColors: result.set.shared,
@@ -175,17 +183,14 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
     handler: (rawArgs) => guard(async () => {
       const args = convertFontArgs.parse(rawArgs);
       const name = validateAssetName(args.name);
-      const background = args.background === undefined || args.background === "transparent" ? args.background : Number(args.background);
-      if (background !== undefined && background !== "transparent" && !(Number.isInteger(background) && background >= 0 && background <= 15)) {
-        throw new ToolValidationError("background must be a colour index 0 to 15 or \"transparent\".", { path: "$.background" });
-      }
+      const background = args.background === undefined || args.background === "transparent" ? args.background : paperColor(args.background, " or \"transparent\"");
       const image = await loadIndexedImage(args.inputPath);
       const result = convertFont(image, { background });
       const files = writeOutputFiles(args.outputDir, [
         { name: `${name}.bin`, data: result.charset.bytes },
         { name: `${name}.inc`, data: charsetInclude(name, result.charset) },
         { name: `${name}.png`, data: Buffer.from(charsetPreview(result.charset)) },
-      ], { overwrite: args.overwrite });
+      ], { overwrite: args.overwrite, inputs: [args.inputPath] });
       const data = {
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
         files, clashes: result.clashes, ...colorReport(image, result.warnings),
@@ -209,7 +214,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         { name: `${name}.pal`, data: result.palette },
         { name: `${name}.inc`, data: upicInclude(name, result) },
         { name: `${name}.png`, data: upicPreview(result) },
-      ], { overwrite: args.overwrite });
+      ], { overwrite: args.overwrite, inputs: [args.inputPath] });
       return jsonResult({
         width: result.width, height: result.height, background: result.background, files, verifiedOnHardware: false,
         ...colorReport(image, result.warnings),
@@ -246,17 +251,22 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.tileHeight, "tileHeight", 64);
       const name = validateAssetName(args.name);
       if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
+      const multicolor = args.mode === "multicolor";
+      const { sharedColors } = args;
+      colorIndex(sharedColors);
+      const background = args.background === undefined ? undefined : paperColor(args.background);
       const image = await loadIndexedImage(args.inputPath);
       const result = convertTiles(image, {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
+        mode: multicolor ? "multicolor" : "hires", background, sharedColors: sharedColors ? [sharedColors[0]!, sharedColors[1]!] : undefined,
       });
       const { set } = result;
       const built = tileFiles(name, result, args.editor);
-      const files = writeOutputFiles(args.outputDir, built.files, { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, built.files, { overwrite: args.overwrite, inputs: [args.inputPath] });
       const data = {
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
-        background: set.background, mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
+        background: set.background, ...(set.shared ? { sharedColors: set.shared } : {}), mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
         files, clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
       return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });
@@ -278,19 +288,19 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
           set: asset.set, columns, rows: Math.ceil(frames / columns), frames, spritesPerFrame: paired ? 2 : 1,
           clashes: [], warnings: asset.warnings,
         };
-        const files = writeOutputFiles(args.outputDir, spriteFiles(name, result), { overwrite: args.overwrite });
+        const files = writeOutputFiles(args.outputDir, spriteFiles(name, result), { overwrite: args.overwrite, inputs: [args.inputPath] });
         return jsonResult({ format: asset.format, kind: "sprites", sprites: count, frames, sharedColors: asset.set.shared, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}) }, { success: true, kind: "sprites", sprites: count });
       }
       if (asset.kind === "tiles") {
         const result: ConvertTilesResult = { set: asset.set, charsUsed: asset.set.charset.glyphs, charsMax: MAX_CHARS, clashes: [], warnings: asset.warnings };
-        const files = writeOutputFiles(args.outputDir, tileFiles(name, result).files, { overwrite: args.overwrite });
+        const files = writeOutputFiles(args.outputDir, tileFiles(name, result).files, { overwrite: args.overwrite, inputs: [args.inputPath] });
         return jsonResult({
           format: asset.format, kind: "tiles", charsUsed: result.charsUsed, tiles: asset.set.tiles.length,
           tileWidth: asset.set.tileWidth, tileHeight: asset.set.tileHeight, mapColumns: asset.set.mapColumns, mapRows: asset.set.mapRows,
           background: asset.set.background, colorMode: asset.set.colorMode, files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}),
         }, { success: true, kind: "tiles", tiles: asset.set.tiles.length });
       }
-      const files = writeOutputFiles(args.outputDir, [{ name: `${name}.png`, data: indexedToPng(asset.image) }], { overwrite: args.overwrite });
+      const files = writeOutputFiles(args.outputDir, [{ name: `${name}.png`, data: indexedToPng(asset.image) }], { overwrite: args.overwrite, inputs: [args.inputPath, ...(asset.files ?? [])] });
       return jsonResult({
         format: asset.format, kind: "image", width: asset.image.width, height: asset.image.height,
         next: "Convert the PNG with convert_sprites, convert_tiles or convert_font.", files, ...(asset.warnings.length ? { warnings: asset.warnings } : {}),

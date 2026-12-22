@@ -30,6 +30,8 @@ test("the published specification keeps the c64bridge guidance, schema URL and r
     "`wall_of_sid` has nine SIDs: it plays on an Ultimate with `configure: true`",
   ]) assert.ok(spec.includes(guidance), guidance);
 
+  assert.ok(!spec.includes("shipped next to it"), "samples/click.u8 is not in c64bridge");
+  assert.match(spec, /examples that name\s+`samples\/click\.u8` need a sample file of yours/);
   assert.equal(spec.split(SCHEMA_URL).length - 1, 1, "yaml.schemas setting");
   assert.ok(!spec.includes("chrisgleissner/sidwave/"));
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "data/sound/sidwave.schema.json"), "utf8")).$id, SCHEMA_URL);

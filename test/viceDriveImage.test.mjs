@@ -13,6 +13,9 @@ import { decodeTrack, settleDriveImage, snapshotDiskTracks } from "../src/vice/d
 import { realViceSession } from "./helpers/gd1Vice.mjs";
 import { encodeTrack, g64Of, SECTORS, START } from "./helpers/gcrDisk.mjs";
 import { gateVice, skipOrFail, withViceLock } from "./helpers/knowledgeVice.mjs";
+import { debugModuleGroup } from "../src/tools/debug.js";
+import { fakeVice } from "./helpers/fakeViceCpu.mjs";
+import { context } from "./helpers/gd2Mocks.mjs";
 
 const D64_BYTES = 174848;
 
@@ -168,23 +171,26 @@ function attachedDrive(file, disk) {
     for (const track of pending.splice(0)) fs.writeSync(handle, disk, START[track], SECTORS(track) * 256, START[track]);
     fs.closeSync(handle);
   };
+  const vice = fakeVice("*=$c000\nstart: inc $0400\n jmp start");
   const monitor = {
+    ...vice.client,
     async dumpSnapshot(target) { write(); fs.writeFileSync(target, snapshotOf(disk)); },
     async undumpSnapshot() { write(); return 0xe5cd; },
     async resetDrive() { write(); },
     async resourceSet() { write(); },
     async resourceGet(name) { return { type: "int", value: name === "MachineVideoStandard" ? 1 : 1541 }; },
-    async memGetBank(start) { return Buffer.from([start === 0x1c00 ? drive.portB : drive.pcr]); },
+    async memGetBank(start, end, bank, memspace) { return memspace === 1 ? Buffer.from([start === 0x1c00 ? drive.portB : drive.pcr]) : vice.client.memGetBank(start, end, bank); },
     async exitMonitor() { drive.onResume?.(); },
   };
   const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
   backend.manageProcess = false;
   backend.withClient = async (fn) => fn(monitor);
   backend.withMonitor = async (fn) => fn(monitor);
+  backend.withNewClient = async (fn) => fn(monitor);
   backend.attachedImages.set(8, file);
   const client = new C64Client("http://127.0.0.1:1");
   client.facadePromise = Promise.resolve(backend);
-  return { backend, client, drive };
+  return { backend, client, drive, vice };
 }
 
 test("no operation lets the drive write a pending track into an image that the host rebuilt", async (t) => {
@@ -204,6 +210,13 @@ test("no operation lets the drive write a pending track into an image that the h
     "mains frequency": ({ client }) => client.viceResourceSet("MACHINEPOWERFREQUENCY", 60),
     "snapshot save": ({ client }) => client.viceSnapshotSave(path.join(os.tmpdir(), `drive-image-${process.pid}.vsf`), { saveDisks: true }),
     "snapshot restore": ({ client }) => client.viceSnapshotRestore("game.vsf"),
+    "scenario from a snapshot": ({ client }) => client.viceExclusiveMonitor((_monitor, tools) => tools.loadSnapshot("game.vsf")),
+    async diagnose({ backend, client, vice }) {
+      backend.manageProcess = true; // the interrupt sources are read from a snapshot only when VICE runs here
+      await vice.control.run(20);
+      const result = await debugModuleGroup.invoke("c64_debug", { op: "diagnose" }, context(client, "vice"));
+      assert.equal(result.structuredContent.data.verdict, "running");
+    },
   };
   for (const [name, run] of Object.entries(operations)) {
     const file = workFile(t, rebuilt);

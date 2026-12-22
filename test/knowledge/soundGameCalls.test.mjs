@@ -183,6 +183,29 @@ knowledgeTest(["SWV-302"], "with two calls a frame the first call leaves a state
   assert.ok(!gameCallRules(gameBuild("fuer_elise").contract).some((rule) => /^Spacing/.test(rule)));
 });
 
+knowledgeTest(["SWV-303"], "play after stop continues the song and turns the volume on again; after init it plays from the start", () => {
+  const build = gameBuild("acid_line");
+  const machine = player(build);
+  const volume = () => machine.cpu.mem[0xd418] & 15;
+  machine.cpu.call(machine.init, { a: 0, x: 0 });
+  const start = machine.calls(50).join("\n");
+  machine.calls(250);
+  assert.ok(volume() > 0);
+  machine.cpu.call(machine.stop);
+  assert.equal(volume(), 0);
+  machine.calls(20);
+  assert.equal(volume(), 0, "the volume does not come back at once, so a short test does not show it");
+  machine.calls(980);
+  assert.ok(volume() > 0, "the song is silent after stop: remove the rule");
+  machine.cpu.call(machine.stop);
+  machine.cpu.call(machine.init, { a: 0, x: 0 });
+  assert.equal(machine.calls(50).join("\n"), start);
+  const rule = /After `stop` do not call `play` until the next `init`/;
+  assert.match(skill, rule);
+  assert.match(read("data/gamedev/techniques.md"), rule);
+  assert.ok(gameCallRules(build.contract).some((text) => /^Stop: after stop do not call play until the next init\./.test(text)));
+});
+
 /** Runs the audition wrapper with a stub player and returns the cycles at which it called play. */
 function auditionCalls({ lines, cycles, hz, flag }, playCallsPerSecond) {
   const mem = new Uint8Array(65536);

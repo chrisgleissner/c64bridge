@@ -234,6 +234,10 @@ export class ViceClient {
   private readonly ciaRegisters: CiaRegisterCache = new Map();
   /** Set while a command that executes code is outstanding: what happened after it was sent. */
   private executionWatch: { resumed: boolean; stopped: boolean; wake?: () => void } | null = null;
+  /** A step was sent and VICE may not have finished it, because a checkpoint or a JAM stopped the CPU first. */
+  private stepArmed = false;
+  /** A checkpoint was hit since the last step was sent. */
+  private interrupted = false;
 
   /**
    * Makes every later checkpoint create fail locally without reaching VICE. Shutdown uses this
@@ -416,6 +420,7 @@ export class ViceClient {
         if (responseType === 0x62) this.cpuRunningState = false;
         else if (responseType === 0x63) { this.cpuRunningState = true; this.ciaRegisters.clear(); }
         const watch = this.executionWatch;
+        if ((responseType === 0x11 && frame[16] !== 0) || responseType === 0x61) this.interrupted = true;
         if (watch) {
           // The stop that ends the execution comes after the resume that starts it. A stop before the
           // resume is only the monitor being entered for this command.
@@ -578,9 +583,12 @@ export class ViceClient {
     return frame.length >= 14 ? frame.readUInt16LE(12) : 0;
   }
 
-  async resetSoft(): Promise<void> { await this.send(0xCC, Buffer.from([0x00])); }
-  async resetHard(): Promise<void> { await this.send(0xCC, Buffer.from([0x01])); }
-  async reset(type: 0 | 1 = 0): Promise<void> { await this.send(0xCC, Buffer.from([type])); }
+  async resetSoft(): Promise<void> { await this.reset(0); }
+  async resetHard(): Promise<void> { await this.reset(1); }
+  async reset(type: 0 | 1 = 0): Promise<void> {
+    if (this.stepArmed) await this.exitMonitor(); // an armed step would stop the CPU during the start
+    await this.send(0xCC, Buffer.from([type]));
+  }
   /** Reset only the drive CPU of unit 8-11 (BM 0xCC reset types 8-11). */
   async resetDrive(unit: 8 | 9 | 10 | 11): Promise<void> { await this.send(0xCC, Buffer.from([unit])); }
   /**
@@ -597,6 +605,7 @@ export class ViceClient {
     body.writeUInt16LE(options.fileIndex ?? 0, 1);
     body[3] = name.length;
     name.copy(body, 4);
+    if (this.stepArmed) await this.exitMonitor(); // as in reset
     await this.send(0xDD, body);
   }
   /**
@@ -608,7 +617,16 @@ export class ViceClient {
    * Exit the monitor and resume emulation (BM 0xAA Exit). Not strictly needed for BM requests
    * but useful when the caller wants to ensure the CPU is running afterwards.
    */
-  async exitMonitor(): Promise<void> { await this.send(0xAA); }
+  /**
+   * Lets the CPU run. A step that a checkpoint interrupted stays armed in VICE: it would stop the CPU as soon as its
+   * routine returns, and VICE hangs when no client is connected by then. A step of 0 instructions replaces it and
+   * lets the CPU run on without a stop (mon_instructions_step and monitor_check_icount in monitor/monitor.c).
+   */
+  async exitMonitor(): Promise<void> {
+    if (!this.stepArmed) { await this.send(0xAA); return; }
+    await this.send(0x71, Buffer.from([0, 0, 0]));
+    this.stepArmed = false;
+  }
   /** Reads what the CPU sees with the current $01. */
   async memGet(start: number, end: number): Promise<Buffer> {
     return this.memGetBank(start, end, 0);
@@ -807,13 +825,18 @@ export class ViceClient {
     }
     const watch: { resumed: boolean; stopped: boolean; wake?: () => void } = { resumed: false, stopped: false };
     this.executionWatch = watch;
+    this.interrupted = false;
     try {
+      this.stepArmed = true;
       await this.send(cmd, body);
-      if (await this.stopWithin(watch, waitForStopMs)) return true;
+      if (await this.stopWithin(watch, waitForStopMs)) {
+        this.stepArmed = this.interrupted;
+        return true;
+      }
       if (this.isOpen) {
         watch.resumed = false;
         await this.send(0x71, Buffer.from([0, 1, 0]));
-        await this.stopWithin(watch, STEP_CANCEL_MS);
+        this.stepArmed = !await this.stopWithin(watch, STEP_CANCEL_MS);
       }
       return false;
     } finally {

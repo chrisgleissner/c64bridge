@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ToolError, ToolExecutionError, ToolValidationError } from "./tools/errors.js";
 import type { ToolExecutionContext, ToolRunResult } from "./tools/types.js";
-import { itemsMissingFromSnapshot, writeConfigSnapshot } from "./tools/meta/config.js";
+import { itemsMissingFromSnapshot, writeConfigSnapshot, type KeptProfile } from "./tools/meta/config.js";
 import { metaModule } from "./tools/meta/index.js";
 import { normalizeConfigInventory } from "./tools/meta/configInventory.js";
 import { resolveHostPath } from "./hostPaths.js";
@@ -303,14 +303,33 @@ async function restoreAfterFailure(session: ProfileSession, original: unknown, c
   });
 }
 
+/** The profile that stays on a backend after the call, per client: its values are not the original ones for the next snapshot. */
+const keptProfiles = new WeakMap<object, Map<string, KeptProfile>>();
+
+/**
+ * Applies a profile that stays after the call. Its snapshot holds the values from before an earlier kept profile that is
+ * still in effect, so that restoring the last handle returns to the original configuration.
+ */
+export async function openKeptProfile(profile: MachineProfile, ctx: ToolExecutionContext): Promise<ProfileSession> {
+  const backend = ctx.platform?.id ?? "vice";
+  const perBackend = keptProfiles.get(ctx.client) ?? new Map<string, KeptProfile>();
+  keptProfiles.set(ctx.client, perBackend);
+  const earlier = perBackend.get(backend);
+  const session = await openMachineProfile(profile, ctx, undefined, earlier);
+  const applied: ProfileSettings = { ...(earlier?.applied as ProfileSettings | undefined) };
+  for (const [category, items] of Object.entries(session.applied)) applied[category] = { ...applied[category], ...items };
+  perBackend.set(backend, { path: session.snapshotPath, applied });
+  return session;
+}
+
 /**
  * Snapshots the affected categories to `snapshotPath` (default: a new run directory) and applies the
  * profile. Nothing is written to the backend when the snapshot lacks the value of an item that the
  * profile changes, because that item could not be restored.
  */
-export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecutionContext, snapshotPath?: string): Promise<ProfileSession> {
+export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecutionContext, snapshotPath?: string, kept?: KeptProfile): Promise<ProfileSession> {
   const plan = await planFor(profile, ctx);
-  const categories = Object.keys(plan.settings);
+  const categories = [...new Set([...Object.keys(plan.settings), ...Object.keys(kept?.applied ?? {})])];
   const generated = snapshotPath === undefined;
   const file = generated
     ? path.join(await createDefaultRunDirectory("profile"), "snapshot.json")
@@ -321,7 +340,7 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
   };
   let missing: string[];
   try {
-    const saved = await writeConfigSnapshot(ctx.client, file, { categories });
+    const saved = await writeConfigSnapshot(ctx.client, file, { categories, ...(kept ? { kept } : {}) });
     missing = itemsMissingFromSnapshot(plan.settings, saved.categories);
   } catch (error) {
     discard();
@@ -348,7 +367,7 @@ export async function openMachineProfile(profile: MachineProfile, ctx: ToolExecu
     },
     discard,
   };
-  if (categories.length > 0) {
+  if (Object.keys(plan.settings).length > 0) {
     let failure: unknown;
     try {
       const outcome = await ctx.client.configBatchUpdate(plan.settings);
@@ -380,7 +399,7 @@ export async function keepMachineProfile(
   ctx: ToolExecutionContext,
   start: () => Promise<ToolRunResult>,
 ): Promise<ToolRunResult> {
-  const session = await openMachineProfile(profile, ctx);
+  const session = await openKeptProfile(profile, ctx);
   let result: ToolRunResult;
   try {
     result = await start();

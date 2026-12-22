@@ -30,6 +30,7 @@ export function writeCtm(set: TileSet): CtmWriteResult {
   if (set.charset.glyphs < 1 || set.tiles.length < 1 || set.map.length < 1) {
     throw new ToolValidationError("A .ctm file needs at least one character, one tile and one map cell.", { path: "$.editor" });
   }
+  if (set.shared) throw new ToolValidationError("editor ctm writes hires tile sets only; leave editor out in mode multicolor.", { path: "$.editor" });
   const perTile = (set.tileWidth / 8) * (set.tileHeight / 8);
   const warnings: string[] = [];
   const bitmaps = set.charset.bytes;

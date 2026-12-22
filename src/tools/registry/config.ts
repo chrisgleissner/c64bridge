@@ -21,7 +21,7 @@ import {
   type GroupedOperationConfig,
   type GenericOperationMap,
 } from "./utils.js";
-import { openMachineProfile, parseMachineProfile, writeCfgFile } from "../../machineProfile.js";
+import { openKeptProfile, parseMachineProfile, writeCfgFile } from "../../machineProfile.js";
 import { jsonResult } from "../responses.js";
 import {
   booleanSchema,
@@ -295,7 +295,7 @@ const configOperations: GroupedOperationConfig[] = [
     },
     handler: async (rawArgs, ctx) => {
       const profile = parseMachineProfile(rawArgs.machine);
-      const session = await openMachineProfile(profile, ctx);
+      const session = await openKeptProfile(profile, ctx);
       return jsonResult(
         { snapshotPath: session.snapshotPath, applied: session.applied, unsupported: session.unsupported, ...session.reset },
         { success: true },

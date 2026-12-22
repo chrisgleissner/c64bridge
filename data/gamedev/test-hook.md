@@ -35,7 +35,7 @@ A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th
 
 ## Use with c64_test
 
-- On VICE, `c64_test` `run_scenario` stops the machine at the frame clock and sets the joystick lines directly, so the hook stays in live mode. Name a frame clock label inside the frame interrupt, for example the instruction that calls `th_tick`. <!-- A:GDEV-599 -->
+- On VICE, `c64_test` `run_scenario` stops the machine at the frame clock and sets the joystick lines directly, so the hook stays in live mode. Name a frame clock label inside the frame interrupt, for example the instruction that calls `th_tick`. <!-- A:GDEV-599 --> With `counter: "th_frame"` in `frameClock` it stops only at frames with a step, which is faster for a long run. <!-- A:TOOL-594e -->
 - On the C64U/U64, `run_scenario` and `replay` use exact mode when the label file has `th_frame`, `th_mode`, `th_tape` and `th_halt`. <!-- A:GDEV-600 -->
   The runner resets the machine, loads the PRG without starting it, writes the tape to RAM, sets `th_tape`, `th_frame` = 0, `th_halt` = the first assertion frame and `th_mode` = 1, and starts the program. <!-- A:GDEV-601 -->
   The tape goes at `program.tapeAddress` (`$0400` to `$CFFF`) when it is given. <!-- A:GDEV-602 -->
@@ -48,6 +48,23 @@ A runner detects the hook by the labels `th_frame`, `th_mode`, `th_tape` and `th
   Without the hook labels the runner uses tolerance mode: REST joystick input, frames counted from the wall clock (PAL), `windowFrames` per assertion; frame 0 starts at the first change of `th_frame` when that label exists, otherwise at the start command, which the result `notes` say. <!-- A:GDEV-609 -->
   `frameHash`, captures and `key` input need VICE; `replay` skips `frameHash` assertions on hardware and reports the number in `notes`. <!-- A:GDEV-610 -->
 - Test only the bits you need: on VICE the joystick device that the runner attaches reads bits 5-7 of `$DC00` as 0. Use `and #$10` for fire, not a compare of the whole byte. <!-- A:GDEV-611 -->
+
+## Matrix keys from joystick port 1
+
+A game that reads `$DC01` itself does not see `key` input or `c64_input` `key` on VICE, because both fill the keyboard buffer of the KERNAL. `joy1` pulls the same `$DC01` lines low as the keys below, in every selected column at the same time. <!-- A:GDEV-810 -->
+
+| `$DC00` | up (bit 0) | down (bit 1) | left (bit 2) | right (bit 3) | fire (bit 4) |
+|---|---|---|---|---|---|
+| `$FE` | DEL | RETURN | CRSR right | F7 | F1 |
+| `$FD` | 3 | W | A | 4 | Z |
+| `$FB` | 5 | R | D | 6 | C |
+| `$F7` | 7 | Y | G | 8 | B |
+| `$EF` | 9 | I | J | 0 | M |
+| `$DF` | + | P | L | - | . |
+| `$BF` | pound | * | ; | HOME | SHIFT |
+| `$7F` | 1 | arrow left | CTRL | 2 | SPACE |
+
+So `joy1: ["fire"]` is SPACE for a game that selects column `$7F` and tests bit 4. A game that scans several columns sees one key in each of them. The keys of bits 5 to 7 cannot be pressed one by one: once `joy1` has been used in a run, these bits read 0 on VICE, also after the release. <!-- A:GDEV-809 -->
 
 ## Frame loop
 

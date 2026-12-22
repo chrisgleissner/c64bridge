@@ -33,6 +33,47 @@ test("loops that end, that wait, or that run for ever on purpose are no endless 
   assert.deepEqual(shared.faults, [], "an interrupt changes the limit");
 });
 
+test("a loop that ends through another exit is no endless loop, however often it runs", () => {
+  const print = `*=$c000
+start: jsr hello
+ jsr hello
+ jsr hello
+d: jmp d
+hello: lda #<text
+ ldy #>text
+ sta $fb
+ sty $fc
+ ldy #0
+shown: lda ($fb),y
+ beq printed
+ jsr out
+ iny
+ bne shown
+printed: rts
+out: sta $0400,y
+ rts
+text: .text "SCORE: "
+ .byte 0`;
+  assert.deepEqual(logic(print, { instructions: 400 }).faults, []);
+  assert.deepEqual(logic(print, { instructions: 60 }).faults, [], "in the middle of the first run");
+  assert.deepEqual(logic("*=$c000\nmain: ldx #0\nl: lda text,x\n beq done\n sta $0400,x\n inx\n bne l\ndone: lda #1\n sta $d800\n jmp main\ntext: .text \"HELLO\"\n .byte 0").faults, []);
+});
+
+test("a loop whose counter is set again in every pass is named with the instruction that sets it", () => {
+  const label = logic("*=$c000\nmain: lda #32\nclr: ldx #0\n sta $0400,x\n inx\n cpx #40\n bne clr\n inc $0800\n jmp main").faults;
+  assert.match(label[0], /^CPX #\$28 at clr\+6 .* is never equal, so BNE clr .* X was always \$01, in \d+ passes\. LDX #\$00 at clr .* sets X again in every pass\.$/);
+  assert.match(logic("*=$c000\nmain: lda #32\nclr: ldx #40\n sta $0400,x\n dex\n bne clr\n jmp main").faults[0], /^DEX at clr\+5 .* never gives 0, .* X was always \$27, .* LDX #\$28 at clr/);
+  const lax = "*=$c000\nmain: ldx #0\ncl: ldy idx\n lax table,y\n sta $0400,x\n inx\n cpx #40\n bne cl\n jmp main\nidx: .byte 3\ntable: .byte 1,2,3,4,5";
+  assert.match(logic(lax).faults[0], /X was always \$05, .* LAX table,Y at cl\+3 .* sets X again/);
+  // Another value may come: from an interrupt, a chip, a called routine or through another exit.
+  for (const body of ["w: ldx slot\n lda $0400,x\n cpx #1\n bne w", "w: ldx $d012\n lda $0400,x\n cpx #1\n bne w", "w: ldx #0\n jsr s\n lda $0400,x\n inx\n bne w", "w: ldx #0\n lda $0400,x\n beq o\n inx\n bne w\no: rts", "w: ldx slot\n cpx #1\n bne w"]) {
+    const source = `*=$c000\nmain: lda #1\n sta $0400\n sta $0402\n cli\n${body}\n jmp main\ns: rts\nslot: .byte 2\nirq: inc $0500\n lda $0500\n cmp #200\n bcc i\n inc slot\ni: rti`;
+    const names = logic(source, { instructions: 1 }).run.names;
+    const irq = names.get("irq");
+    assert.deepEqual(logic(source, { irqEvery: 700, memory: { 0xfffe: [irq & 255, irq >> 8] } }).faults, [], body);
+  }
+});
+
 test("a compare whose flags are set again before the branch has no effect", () => {
   assert.match(logic("*=$c000\nstart: ldx #0\nl: lda text,x\n cmp #13\n inx\n bne l\n rts\ntext: .byte 1,2,13").faults[0], /^CMP #\$0D at l\+3 .* has no effect: INX at l\+5 .* before BNE l .* tests them/);
   assert.match(logic("*=$c000\nstart: ldy #3\nl: cpy limit\n lda #0\n beq l\nlimit: .byte 3").faults.join("\n"), /CPY limit at l .* has no effect: LDA #\$00/);
@@ -136,11 +177,20 @@ test("a voice that cannot be heard is named with the register that is wrong", ()
   assert.match(setup(idle, { ...voice, 0x418: 0x10 })[0], /^Voice 1 plays, but the volume in \$D418 is 0 and the program never sets it/);
   assert.match(setup(idle, { ...voice, 0x404: 1 })[0], /no waveform is selected \(\$D404=\$01\)/);
   assert.match(setup(idle, { ...voice, 0x404: 0x19 })[0], /test bit/);
+  // A hard restart: the test bit is set for a frame before each note, so the value is one step of a sequence.
+  assert.deepEqual(setup("start: lda #$09\n sta $d404\nd: jmp d", { ...voice, 0x404: 0x09 }), []);
+  assert.match(setup(idle, { ...voice, 0x404: 9 })[0], /no waveform is selected/);
   assert.match(setup(idle, { ...voice, 0x401: 0 })[0], /frequency is 0/);
   assert.match(setup(idle, { ...voice, 0x405: 0 })[0], /attack, decay and sustain are 0/);
   assert.match(setup("start: lda #$10\n sta $d40b\nd: jmp d")[0], /^Voice 2 never starts: STA \$D40B at start\+2 .* no value with the gate bit/);
   assert.deepEqual(setup("start: lda #$10\n sta $d40b\nd: jmp d", {}, false), [], "the gate may have been set earlier");
   assert.deepEqual(setup("start: lda $d41b\n jmp start", { 0x40f: 0xff, 0x412: 0x81 }), [], "voice 3 as a random generator is silent on purpose");
+});
+
+test("the carry of a 16-bit compare is used on purpose; the one of a compare before an addition is not", () => {
+  const compare = "*=$c000\nmain: lda pos\n cmp #<1000\n lda pos+1\n sbc #>1000\n bcc main\nd: jmp d\npos: .word 200";
+  assert.deepEqual(logic(compare).remarks, []);
+  assert.match(logic("*=$c000\nstart: lda #9\n cmp #10\n lda #5\n sbc #1\n sta $0400\nd: jmp d").remarks[0], /SBC #\$01 .* uses the carry that CMP #\$0A .* Use SEC before it/);
 });
 
 test("sprite pointers written for another screen are named", () => {

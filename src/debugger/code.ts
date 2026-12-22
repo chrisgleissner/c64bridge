@@ -6,6 +6,8 @@ export interface ProgramImage {
   readonly address: number;
   readonly bytes: Uint8Array;
   readonly entry: number;
+  /** The program may give the memory of its start-up code to something else, so changes there are no damage. */
+  readonly reusesStart?: boolean;
 }
 
 export type Code = ReadonlyMap<number, Executed>;
@@ -49,6 +51,25 @@ export function programCode(flow: Flow, memory: Uint8Array, image: ProgramImage 
   const handlers = new Set<number>();
   for (const step of flow.steps) (interruptOf(flow, step) ? handlers : main).add(step.pc);
   return { main: walkCode(memory, main, flow.port), handlers: walkCode(memory, handlers, flow.port) };
+}
+
+/** Bytes that the KERNAL interrupt changes: clock, keyboard state and buffer. */
+export const isKernalInput = (address: number) => (address >= 0x91 && address <= 0xa2) || (address >= 0xc5 && address <= 0xcb) || (address >= 0x0277 && address <= 0x028d);
+
+/**
+ * True when an interrupt handler may still write `address`, although the history shows no such store: it is part of
+ * the handler's code, or the KERNAL's interrupt keeps its clock or keyboard state there.
+ */
+export function handlerMayChange(flow: Flow, code: ProgramCode, memory: Uint8Array, address: number, interruptsDisabled: boolean): boolean {
+  const word = (vector: number) => memory[vector]! | (memory[vector + 1]! << 8);
+  const kernal = (memory[1]! & 2) !== 0;
+  const nmi = walkCode(memory, [word(kernal ? 0x0318 : 0xfffa)], flow.port);
+  const irq = interruptsDisabled ? undefined : walkCode(memory, [word(kernal ? 0x0314 : 0xfffe)], flow.port);
+  const writes = (steps: Code) => [...steps.values()].some((step) => step.access !== undefined && step.access !== "load" && !step.mode.startsWith("indirect")
+    && (step.operand === address || (/[XY]$/.test(step.mode) && address > step.operand && address - step.operand < 0x100)));
+  if (writes(nmi)) return true;
+  if (!irq) return false;
+  return writes(irq) || writes(code.handlers) || (kernal && isKernalInput(address));
 }
 
 /** Jumps to themselves: where a test program ends. */

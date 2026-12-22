@@ -132,30 +132,6 @@ test("c64_system pause and resume run on vice", async () => {
   assert.deepEqual(calls, ["pause", "resume"]);
 });
 
-test("c64_program c64u-only grouped operations reject on vice", async () => {
-  const ctx = {
-    client: {},
-    rag: {},
-    logger: createLogger(),
-    platform: { id: "vice", features: [], limitedFeatures: [] },
-    setPlatform,
-  };
-
-  for (const [args, expectedTool] of [
-    [{ op: "run_crt", path: "//USB0/demo.crt" }, "run_crt"],
-  ]) {
-    await assert.rejects(
-      () => toolRegistry.invoke("c64_program", args, ctx),
-      (error) => {
-        assert.ok(error instanceof ToolUnsupportedPlatformError);
-        assert.equal(error.tool, expectedTool);
-        assert.equal(error.platform, "vice");
-        return true;
-      },
-    );
-  }
-});
-
 test("HARD01-034 c64_printer is available on u2 (matching the advertised printer-integration feature), not just c64u", async () => {
   const stubClient = {
     async printTextOnPrinterAndRun() {
@@ -2039,6 +2015,7 @@ test("c64_debug create_checkpoint persists labels for list and get operations", 
       hasCondition: false,
       memspace: 0,
     };
+    let deletions = 0;
     const stubClient = {
       async viceCheckpointCreate() {
         return checkpoint;
@@ -2052,6 +2029,7 @@ test("c64_debug create_checkpoint persists labels for list and get operations", 
       },
       async viceCheckpointDelete(id) {
         assert.equal(id, checkpoint.id);
+        deletions += 1;
       },
     };
 
@@ -2082,6 +2060,11 @@ test("c64_debug create_checkpoint persists labels for list and get operations", 
     assert.equal(listed.structuredContent?.data?.checkpoints[0]?.label, "entry_point");
     assert.equal(fetched.structuredContent?.data?.checkpoint?.label, "entry_point");
     assert.equal(deleted.isError, undefined);
+
+    const all = await toolRegistry.invoke("c64_debug", { op: "delete_checkpoint", id: 0 }, ctx);
+    assert.equal(all.content[0].text, `Deleted checkpoints ${checkpoint.id}.`);
+    assert.equal(deletions, 2);
+    assert.equal((await toolRegistry.invoke("c64_debug", { op: "list_checkpoints" }, ctx)).structuredContent?.data?.checkpoints[0]?.label, undefined);
   } finally {
     setPlatform(restore);
   }

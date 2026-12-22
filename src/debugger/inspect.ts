@@ -115,18 +115,37 @@ function samePath(steps: readonly Executed[], first: number, second: number, len
   return true;
 }
 
+/**
+ * True where a $20 is data and no JSR: chips, colour RAM and the screen, where $20 is a space. `memory` is what
+ * the CPU sees, so the screen's place is known only while the I/O area is visible; $0400 always counts.
+ */
+function inPicture(address: number, memory: Uint8Array): boolean {
+  const io = (memory[1]! & 4) !== 0 && (memory[1]! & 3) !== 0;
+  // Bit 0 of $D018 reads as 1.
+  const screen = io && memory[0xd018]! & 1 ? (3 - (memory[0xdd00]! & 3)) * 0x4000 + (memory[0xd018]! >> 4) * 0x400 : 0x0400;
+  const inScreen = (start: number) => address >= start && address < start + 1000;
+  return (address >= 0xd000 && address < 0xe000 && io) || inScreen(0x0400) || inScreen(screen);
+}
+
 const inRom = (address: number) => (address >= 0xa000 && address < 0xc000) || address >= 0xe000;
 
 /**
  * Call sites of the return addresses on the stack, innermost first: only byte pairs that follow a real JSR count. The
- * BASIC and KERNAL calls below the program's own (SYS and the interpreter loop) are left out.
+ * BASIC and KERNAL calls below the program's own (SYS and the interpreter loop) are left out. `interrupts` are the
+ * interrupts that the CPU is in, by the stack pointer that their first instruction saw.
  */
-export function callChain(memory: Uint8Array, sp: number, symbols: Symbols, limit = 8, pc = 0): string[] {
+export function callChain(memory: Uint8Array, sp: number, symbols: Symbols, limit = 8, pc = 0, interrupts: ReadonlyMap<number, string> = new Map()): string[] {
   const calls: string[] = [];
   let previousInRom = false;
   for (let at = 0x101 + sp; at < 0x1ff && calls.length < limit; at += 1) {
+    const interrupt = interrupts.get(at - 0x101);
+    if (interrupt) {
+      calls.push(`${interrupt} from ${place(memory[at + 1]! | (memory[at + 2]! << 8), symbols)}`);
+      at += 2;
+      continue;
+    }
     const site = ((memory[at]! | (memory[at + 1]! << 8)) - 2) & 0xffff;
-    if (memory[site] !== JSR) continue;
+    if (memory[site] !== JSR || site < 0x0200 || inPicture(site, memory) || inPicture(memory[site + 1]! | (memory[site + 2]! << 8), memory)) continue;
     if ((calls.length > 0 || !inRom(pc)) && inRom(site) && !previousInRom) break;
     previousInRom = inRom(site);
     calls.push(`${instructionAt(memory, site, 0, symbols).text} at ${place(site, symbols)}`);
@@ -171,7 +190,12 @@ export interface StopReport {
 export function describeMachine(view: MachineView, symbols: Symbols, options: { readonly last: number }): StopReport {
   const { registers, memory } = view;
   const flow = view.history?.length ? analyzeFlow(view.history.slice(-600), memory) : undefined;
-  const calls = callChain(memory, registers.sp, symbols, 8, registers.pc);
+  const interrupts = new Map<number, string>();
+  for (let index = flow?.steps[flow.steps.length - 1]?.frame ?? 0; index > 0; index = flow!.frames[index]!.parent) {
+    const { kind, sp } = flow!.frames[index]!;
+    if (kind === "irq" || kind === "nmi") interrupts.set(sp, kind.toUpperCase());
+  }
+  const calls = callChain(memory, registers.sp, symbols, 8, registers.pc, interrupts);
   const where = place(registers.pc, symbols);
   return {
     pc: `$${hex4(registers.pc)}`,

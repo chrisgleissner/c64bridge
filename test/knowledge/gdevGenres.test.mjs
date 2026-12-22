@@ -61,7 +61,7 @@ function cpuFor(prg, hooks) {
 // (KERNAL off, vector $FFFE), run on the 6502-toolkit CPU. A sorted list of 24 sprites 4 lines apart; the raster
 // reads line 10, so every IRQ arms the next one (no wait path).
 function muxCosts(source = techniquesRaw) {
-  const blocks = [...source.matchAll(/```\n([\s\S]*?)```/g)].map((m) => m[1]).filter((b) => b.includes("mux:    ldy slot"));
+  const blocks = [...source.matchAll(/```(?:asm)?\n([\s\S]*?)```/g)].map((m) => m[1]).filter((b) => b.includes("mux:    ldy slot"));
   assert.equal(blocks.length, 1, "one multiplexer code block in techniques section 2");
   const { prg, symbols } = assemblyToPrgDetailed(`slot = $02\nnspr = $03\nnline = $04\nsy = $c000\nsx = $c100\nsp = $c200\nsc = $c300\nmsb = $c400\nhw2 = $c500\nclr = $c600\n* = $0810
 main:   jmp main
@@ -246,9 +246,8 @@ knowledgeTest(["GDEV-713", "GDEV-516", "GDEV-705"], "the CPU work outside `logic
   assert.match(genres, new RegExp(`is at most ${fmt(worst)} cycles, ${esc(share)} % of the 48 MHz frame`));
 });
 
-// Sort-stage check of techniques section 2 (GDEV-699). Its constants are the extremes of the raster-timed model of the
-// placement code in gdevTechniquesCode.test.mjs, which also shows that the 40-sprite layout below is displayed.
-const CHECK = { first: 155, step: 156 };
+// Sort-stage check of techniques section 2 (GDEV-699). mediaVice.test.mjs runs the layouts below in x64sc.
+const CHECK = { first: 190, step: 190 };
 function keptSprites(candidates) {
   const kept = [];
   const T = [];
@@ -262,23 +261,23 @@ function keptSprites(candidates) {
 }
 const rowsOf8 = (gap) => { const ys = []; for (let y = 50; y + 21 <= 250; y += gap) for (let i = 0; i < 8; i += 1) ys.push(y); return ys; };
 
-knowledgeTest(["GDEV-714"], "multiplexer ceiling under the sort-stage check: full rows need 41 lines, rows 24 apart keep 36 of 64, a staggered layout keeps 60", () => {
+knowledgeTest(["GDEV-714"], "multiplexer ceiling under the sort-stage check: full rows need 46 lines, rows 24 apart keep 32 of 64, a staggered layout keeps 58", () => {
   assert.match(techniques, new RegExp(esc(`\`T(k) = max(63 * (Y(k-8) + 22) + ${CHECK.first}, T(k-1) + ${CHECK.step})\` is less than \`63 * Y(k) + 55\``)));
   const rowCycles = CHECK.first + 7 * CHECK.step;
-  assert.equal(rowCycles, 1247);
-  assert.equal(Math.round(rowCycles / 63), 20);
+  assert.equal(rowCycles, 1520);
+  assert.equal(Math.round(rowCycles / 63), 24);
   let gap = 21;
   while (keptSprites(rowsOf8(gap)).length !== rowsOf8(gap).length) gap += 1;
-  assert.equal(gap, 41);
-  assert.equal(rowsOf8(41).length, 40);
-  assert.deepEqual([rowsOf8(24).length, keptSprites(rowsOf8(24)).length], [64, 36]);
+  assert.equal(gap, 46);
+  assert.equal(rowsOf8(46).length, 32);
+  assert.deepEqual([rowsOf8(24).length, keptSprites(rowsOf8(24)).length], [64, 32]);
   // Greedy: a first row of 8 at Y 50, then each sprite at the first line the check allows, while Y + 21 <= 250.
   const greedy = Array(8).fill(50);
   for (let y = 50; y + 21 <= 250; ) {
     if (keptSprites([...greedy, y]).length === greedy.length + 1) greedy.push(y); else y += 1;
   }
-  assert.equal(greedy.length, 60);
-  assert.match(genres, new RegExp(`the 8 writes of a row take up to ${fmt(rowCycles)} cycles \\(about 20 lines\\), so full rows of 8 need ${gap} lines between rows \\(5 rows, 40 sprites; rows 24 lines apart keep 36 of 64\\)`));
+  assert.equal(greedy.length, 58);
+  assert.match(genres, new RegExp(`the 8 writes of a row take up to ${fmt(rowCycles)} cycles \\(about 24 lines\\), so full rows of 8 need ${gap} lines between rows \\(4 rows, 32 sprites; rows 24 lines apart keep 32 of 64\\)`));
   assert.match(genres, new RegExp(`keeps ${greedy.length} sprites, the last at Y ${greedy.at(-1)}`));
   // Negative case: without the check every row of 8 at 24 lines would be kept.
   assert.notEqual(keptSprites(rowsOf8(24)).length, 64);

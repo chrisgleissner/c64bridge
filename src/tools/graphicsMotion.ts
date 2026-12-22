@@ -28,21 +28,36 @@ const spriteRectSchema: Schema<readonly number[]> = {
   },
 };
 
+/** [x, y, width, height] in frame pixels. */
+const regionSchema: Schema<readonly number[]> = {
+  jsonSchema: { type: "array" } as JsonSchema,
+  parse(value, path = "$") {
+    const ok = Array.isArray(value) && value.length === 4 && value.every((v, i) => Number.isInteger(v) && v >= SPRITE_MINIMUMS[i]!);
+    if (!ok) throw new ToolValidationError("region is [x, y, width, height]: integers, x and y at least 0, width and height at least 1.", { path });
+    return value as number[];
+  },
+};
+
 const analyzeMotionArgs = objectSchema({
-  description: "Task-capable. Judder, stalls, tearing, sprite visibility. Shift max 8 px; lists >100: {total,first}.",
+  description: "Task-capable. Flicker, still rows, judder, tearing.",
   properties: {
     op: literalSchema("analyze_motion"),
     sequenceDir: stringSchema(),
     sprites: optionalSchema(arraySchema(spriteRectSchema)),
     scroll: optionalSchema(booleanSchema()),
+    region: optionalSchema(regionSchema),
     detail: optionalSchema(booleanSchema()),
   },
   required: ["op", "sequenceDir"],
   additionalProperties: false,
 });
 
+/** Raster line of the first row. Known for the PAL canvas of VICE only: its row 50 is raster line 51, the first text line. */
+const rasterLineOfRow0 = ({ backend, width, height }: SequenceManifest): number | undefined => (backend === "vice" && width === 504 && height === 312 ? 1 : undefined);
+
 const LIST_LIMIT = 100;
-const limited = <T>(list: readonly T[]) => (list.length > LIST_LIMIT ? { total: list.length, first: list.slice(0, LIST_LIMIT) } : list);
+const AREA_LIMIT = 20;
+const limited = <T>(list: readonly T[], limit = LIST_LIMIT) => (list.length > limit ? { total: list.length, first: list.slice(0, limit) } : list);
 
 function guard(run: () => Promise<ToolRunResult>): Promise<ToolRunResult> {
   return run().catch((error: unknown) => (error instanceof ToolError ? toolErrorResult(error) : unknownErrorResult(error)));
@@ -68,7 +83,9 @@ export const graphicsMotionOperations: GroupedOperationConfig[] = [
       const sprites: SpriteRegion[] | undefined = args.sprites?.map(([x, y, width, height, color]) => ({ x: x!, y: y!, width: width!, height: height!, color: color! }));
       // Pictures without frame numbers are not consecutive video frames, so a step between them is not the speed of a scroll.
       const consecutive = manifest.framesMissingInStream !== null;
-      const analyzer = new MotionAnalyzer({ ...(sprites ? { sprites } : {}), scroll: args.scroll === true && consecutive, streamGaps: manifest.streamGaps ?? [] });
+      const [x, y, width, height] = args.region ?? [];
+      const region = args.region ? { x: x!, y: y!, width: width!, height: height! } : undefined;
+      const analyzer = new MotionAnalyzer({ ...(sprites ? { sprites } : {}), ...(region ? { region } : {}), scroll: args.scroll === true && consecutive, streamGaps: manifest.streamGaps ?? [] });
       let done = 0;
       for (const file of manifest.files) {
         if (ctx.signal?.aborted) return cancelledResult("analyze_motion was cancelled.");
@@ -89,8 +106,12 @@ export const graphicsMotionOperations: GroupedOperationConfig[] = [
         if (args.scroll === true) warnings.push("Scroll and tearing were not measured, because they need consecutive frames. Capture the sequence again while the program runs and no debugger checkpoint is set.");
       }
       if (manifest.incompleteFrames?.length) warnings.push(`${manifest.incompleteFrames.length} frame(s) were incomplete in the capture.`);
+      const firstLine = rasterLineOfRow0(manifest);
       const payload = {
         frames: r.frames, width: r.width, height: r.height,
+        ...(firstLine !== undefined ? { rasterLineOfRow0: firstLine } : {}),
+        still: limited(r.areas.still, AREA_LIMIT),
+        changing: limited(consecutive ? r.areas.changing : r.areas.changing.map(({ rows, columns, changes }) => ({ rows, columns, changes })), AREA_LIMIT),
         // Frames that never reached the capture (stream loss), kept apart from what the program itself did.
         lostInStream: { framesMissingInStream: missing, gaps: manifest.streamGaps ?? [] },
         programDuplicateFrames: limited(r.duplicateFrames),
@@ -100,7 +121,7 @@ export const graphicsMotionOperations: GroupedOperationConfig[] = [
             vector: r.scroll.vector, judderFrames: limited(r.scroll.judderFrames), unmatchedFrames: limited(r.scroll.unmatchedFrames),
             ...(detail ? { perFrame: r.scroll.perFrame } : {}),
           },
-          tearing: limited(r.tearing ?? []),
+          ...(r.bands?.length ? { bands: limited(r.bands) } : {}), tearing: limited(r.tearing ?? []),
         } : {}),
         ...(r.sprites ? { sprites: r.sprites.map((s) => ({ name: s.name, visibleFrames: s.visibleFrames, percent: s.percent, toggles: s.toggles, hiddenFrames: limited(s.hiddenFrames), ...(detail ? { visible: s.visible } : {}) })) } : {}),
         ...(warnings.length ? { warnings } : {}),

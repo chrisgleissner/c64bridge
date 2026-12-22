@@ -479,3 +479,16 @@ test("HARD03-029 c64_input.key reports success when every feed drained", async (
   assert.equal(result.structuredContent?.data?.success, true);
   assert.equal(result.structuredContent?.data?.status, "drained");
 });
+
+test("c64_input.key takes SPACE and a name in braces, and lists the valid names for an unknown one", async () => {
+  const { ctx } = createInputContext({ platformId: "vice" });
+  const sent = [];
+  ctx.client.injectKeyboardQueue = async (bytes) => { sent.push(...bytes); return { delivered: bytes.length, status: "drained", pending: 0 }; };
+  for (const key of ["SPACE", " ", "{right}", "right", "enter", "{F1}", "{"]) {
+    const result = await toolRegistry.invoke("c64_input", { op: "key", key }, ctx);
+    assert.notEqual(result.isError, true, JSON.stringify(result.content));
+  }
+  assert.deepEqual(sent, [0x20, 0x20, 0x1d, 0x1d, 0x0d, 0x85, 0x7b]);
+  const unknown = await toolRegistry.invoke("c64_input", { op: "key", key: "ESC" }, ctx);
+  assert.match(unknown.content[0].text, /Unrecognised key: ESC\. Use a single character \(" " or SPACE for the space bar\) or a token name: .*\{RETURN\}/);
+});

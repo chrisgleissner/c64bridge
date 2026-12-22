@@ -140,3 +140,39 @@ knowledgeTest(["MEM-121"], "the tape error log ends at $013D: pass 1 stores at $
   assert.match(low, /\| `\$0100–\$013D` \| 256–317 \| \*\*BAD\*\*/);
   assert.ok(!/`\$0100–\$013E` \| 256–318/.test(low));
 });
+
+const romFacts = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/knowledge/rom-facts.json"), "utf8"));
+/** Rows `| `$0328` | ISTOP | STOP `$FFE1` | `$F6ED` |` of the vector table. */
+export function checkVectorRows(markdown, rom) {
+  const problems = [];
+  const rows = [...markdown.matchAll(/^\| `(\$03[0-9A-F]{2})` \| (\w+) \| ([^|]+?) \| `(\$[0-9A-F]{4})` \|/gm)];
+  const want = new Map(rom.ramVectors.entries.map((e) => [e.ram, e.value]));
+  if (rows.map((r) => r[1]).join() !== [...want.keys()].join()) problems.push(`vectors listed: ${rows.map((r) => r[1]).join()}`);
+  const jumps = new Map(rom.jumpTable.map((e) => [e.addr, e]));
+  for (const [, ram, name, use, value] of rows) {
+    if (want.get(ram) !== value) problems.push(`${ram}: default ${want.get(ram)}, row says ${value}`);
+    const entry = /`(\$FF[0-9A-F]{2})`/.exec(use)?.[1];
+    if (entry && !jumps.has(entry)) problems.push(`${ram}: ${entry} is not a jump table entry`);
+    // OPEN to CLALL are JMP ($03xx); LOAD and SAVE jump to routines that use $0330 and $0332.
+    if (entry && jumps.get(entry)?.opcode === "$6C" && jumps.get(entry).target !== ram) problems.push(`${ram}: ${entry} jumps through ${jumps.get(entry).target}`);
+    const heading = map64.find((e) => e.start === hex(ram));
+    if (heading && heading.label !== name) problems.push(`${ram}: MAP64 names it ${heading.label}, row says ${name}`);
+  }
+  return problems;
+}
+
+knowledgeTest(["MEM-132"], "the KERNAL RAM vector table names all 16 vectors with their addresses, jump table entries and defaults", () => {
+  const doc = read("data/memory/low-memory-map.md");
+  for (const rom of ["KERNAL-03", "KERNAL-02"]) assert.deepEqual(checkVectorRows(doc, romFacts.kernal[rom]), []);
+  assert.match(read("data/memory/memory-map.md"), /other RAM vectors are listed in `c64:\/\/memory\/zero-page-and-workspace`/);
+  const k = romFacts.kernal["KERNAL-03"];
+  assert.ok(checkVectorRows(doc.replace("| `$0322` | ICLRCH |", "| `$0322` | ISTOP |").replace("STOP `$FFE1`", "STOP `$FFE4`"), k).length > 0, "a wrong entry");
+  assert.ok(checkVectorRows(doc.replace("`$F6ED`", "`$F6EE`"), k).length > 0, "a wrong default");
+});
+
+knowledgeTest(["MEM-011", "MEM-014"], "the zero-page rows from $C5 and the page 2 rows leave no address out", () => {
+  const rows = parseLowMap(read("data/memory/low-memory-map.md"));
+  const missing = [];
+  for (const [from, to] of [[0xc5, 0xff], [0x200, 0x2ff]]) for (let a = from; a <= to; a++) if (!rows.some((r) => a >= r.start && a <= r.end)) missing.push(a.toString(16));
+  assert.deepEqual(missing, []);
+});

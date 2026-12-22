@@ -19,6 +19,7 @@ import { nearestSymbol } from "./crashDiagnosis.js";
 import { resolveAddress } from "./assertions.js";
 import {
   FrameClockTimeoutError,
+  ProgramCrashError,
   ScenarioValidationError,
   JOY_DIRECTIONS,
   joystickByte,
@@ -180,7 +181,7 @@ export interface FuzzFailureBase {
 }
 
 export interface FuzzCrash extends FuzzFailureBase {
-  /** First frame whose frame-clock stop did not happen. */
+  /** First frame whose frame-clock stop did not happen, or before which the program executed a JAM or BRK. */
   readonly frame: number;
   readonly verdict?: string;
   readonly pc?: string;
@@ -359,7 +360,7 @@ export async function runFuzz(options: FuzzOptions): Promise<FuzzResult> {
         } catch (error) {
           if (!(error instanceof FrameClockTimeoutError)) throw error;
           let report: CrashReport | undefined;
-          try { report = await driver.diagnoseCrash?.(); } catch { report = undefined; }
+          try { report = error instanceof ProgramCrashError ? error.report : await driver.diagnoseCrash?.(); } catch { report = undefined; }
           outcome = { kind: "crash", frame: error.frame, ...(report ? { report } : {}) };
           break;
         }

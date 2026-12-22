@@ -33,14 +33,15 @@ function asmClient(source, extra = {}) {
 
 test("HARD06 PROGMEM-5 upload_run_asm with verify:false checks the load with one read and does not poll", async () => {
   const restore = process.env.C64BRIDGE_POLL_MAX_MS;
-  process.env.C64BRIDGE_POLL_MAX_MS = "400";
+  process.env.C64BRIDGE_POLL_MAX_MS = "10000";
   try {
     const source = "*=$C000\nloop: inc $d020\n jmp loop\n";
     const { client, calls } = asmClient(source);
     const started = Date.now();
     const result = await programRunnersModule.invoke("upload_run_asm", { program: source }, { client, logger, platform: platform("c64u") });
     assert.equal(result.isError, undefined, JSON.stringify(result.content));
-    assert.ok(Date.now() - started < 200, `took ${Date.now() - started} ms`);
+    // A poll would last 10 s; the limit leaves room for a busy computer.
+    assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
     assert.equal(calls.screen, 0);
     assert.equal(calls.memory, 1);
     assert.equal(result.structuredContent.data.execution, "unconfirmed");
@@ -452,5 +453,5 @@ test("HARD06 WORKFLOW-11 address and file parameter descriptions state the accep
   assert.match(loadPrg.inputSchema.properties.symbolsFile.description, /c64_memory and c64_debug take an address/);
   assert.match(loadPrg.inputSchema.properties.path.description, /location host/);
   const [runCrt] = programRunnersModule.describeTools().filter((descriptor) => descriptor.name === "run_crt");
-  assert.match(runCrt.inputSchema.properties.path.description, /c64u and u2/);
+  assert.match(runCrt.inputSchema.properties.path.description, /host path on VICE/);
 });

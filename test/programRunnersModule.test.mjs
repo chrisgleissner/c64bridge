@@ -6,7 +6,7 @@ import path from "node:path";
 import { __programRunnerHelpersForTests, programOperationHandlers, programRunnersModule } from "../src/tools/programRunners.js";
 import { assemblyToPrg } from "../src/tools/translation/assembler.js";
 import { ToolUnsupportedPlatformError } from "../src/tools/errors.js";
-import { clearViceSymbols, getViceSymbol, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { clearViceSymbols, getProgramImage, getViceSymbol, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
 function createLogger() {
   return {
@@ -1187,4 +1187,30 @@ test("HARD03-029 upload_run_asm fails with the stop address when the feed was st
   const result = await programRunnersModule.invoke("upload_run_asm", { program: "* = $C000\n  RTS\n" }, ctx);
   assert.equal(result.isError, true);
   assert.equal(result.metadata.error.details.keyboard.status, "stopped");
+});
+
+test("run_prg keeps the bytes and the entry of a program, so that c64_debug can start it again", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-prg-image-"));
+  const ctx = {
+    client: { async runPrgFile() { return { success: true }; }, async viceWaitForStop() { return { session: false, stopped: false }; } },
+    logger: createLogger(), platform: createPlatformStatus("vice"), setPlatform: () => createPlatformStatus("vice"),
+  };
+  const run = async (prg) => {
+    const file = path.join(dir, "game.prg");
+    fs.writeFileSync(file, prg);
+    const result = await programOperationHandlers.run_prg({ op: "run_prg", path: file }, ctx);
+    assert.equal(result.isError, undefined, result.content[0].text);
+    return getProgramImage();
+  };
+  try {
+    const sys = assemblyToPrg("*=$0801\n .byte $0b,$08,$0a,0,$9e,$32,$30,$36,$31,0,0,0\nmain: lda #1\n sta $0400\n rts\n .fill 3000,7");
+    const image = await run(sys);
+    assert.deepEqual([image.address, image.entry, image.bytes.length], [0x0801, 0x080d, sys.length - 2]);
+    assert.deepEqual([...image.bytes.slice(-2)], [7, 7], "all bytes, not only the start");
+    assert.equal((await run(assemblyToPrg("*=$c000\n rts"))).entry, 0xc000);
+    // 10 PRINT: BASIC runs it, so no machine code can be called.
+    assert.equal(await run(Buffer.from([0x01, 0x08, 0x07, 0x08, 0x0a, 0, 0x99, 0, 0, 0])), undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
