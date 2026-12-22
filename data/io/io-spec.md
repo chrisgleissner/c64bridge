@@ -81,7 +81,7 @@ for col in 0..7:
 
 ## 6. Joysticks, Lightpen, Paddles
 
-- **Joysticks:** Digital switches, active‑low: bit 0 up, 1 down, 2 left, 3 right, 4 fire. **Port 1 → CIA1 PRB[0..4]**, **Port 2 → CIA1 PRA[0..4]** (see `cia-spec.md` mapping). Joystick‑keyboard contention exists on Port 1. <!-- A:IO-022 -->
+- **Joysticks:** Digital switches, active‑low: bit 0 up, 1 down, 2 left, 3 right, 4 fire. **Port 1 → CIA1 PRB[0..4]** (`$DC01`), **Port 2 → CIA1 PRA[0..4]** (`$DC00`) (see `cia-spec.md` mapping). Joystick‑keyboard contention exists on Port 1. <!-- A:IO-022 -->
 - **Lightpen:** Routed via VIC /LP; shares the Port 1 fire line (PRB bit 4). Use the VIC registers `$D013`/`$D014` for the position latch. <!-- A:IO-023 -->
 - **Paddles:** Analog via **SID POTX/POTY**; the control port is selected with **CIA1 PRA bits 7/6** (`%01` Port 1, `%10` Port 2); the buttons are on bits 2 and 3 of PRB (Port 1) and PRA (Port 2). <!-- A:IO-024 -->
 

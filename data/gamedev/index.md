@@ -63,10 +63,10 @@ First identify the genre and read `c64://gamedev/genres` (tracks, budget terms, 
 ## Resource table (KB, bytes/1000 of the served text, rounded up to 0.1; a test keeps them within 5 %)
 | URI | Content | KB |
 |---|---|---|
-| `c64://gamedev/index` | this page | 12.1 |
+| `c64://gamedev/index` | this page | 12.3 |
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 17.0 |
-| `c64://gamedev/techniques` | raster IRQ and timing, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide, text scroller | 35.1 |
-| `c64://gamedev/toolchain` | assemblers, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, D64, CRT, `.cfg` and REU image | 24.6 |
+| `c64://gamedev/techniques` | raster IRQ and timing, stable raster, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide, text scroller | 36.6 |
+| `c64://gamedev/toolchain` | assemblers, a complete C program, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, D64, CRT (8 KB and banked), `.cfg` and REU image | 27.7 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 14.0 |
 | `c64://gamedev/tools` | one default tool per job: assembler, C, UCI library, host CLI, loader, cruncher, assets, tests; licence consequences | 16.1 |
 | `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 9.4 |

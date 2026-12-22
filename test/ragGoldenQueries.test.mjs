@@ -79,7 +79,11 @@ const retriever = new LocalRagRetriever(model, await loadIndexes({
 // The answer itself must be in the text that c64_rag returns, not only the document: a hit is cut at snippetBudget().
 test("RAGGOLD-002 a hit carries the code that answers the question", async () => {
   const cases = [["asm", "save memory to disk from assembly", /jsr \$ffd8/i], ["asm", "load a file from disk in assembly", /jsr \$ffd5/i]];
-  const input = [["asm", "read the joystick and act only on a new button press", /joy_edge/], ["asm", "debounce the fire button and detect a new press only", /joy_edge/]];
+  const input = [
+    ["asm", "stable raster interrupt", /cmp \$d012/], ["docs", "set up a stable raster interrupt", /cmp \$d012/], ["docs", "write a C program for the joystick and a sprite", /joystick\.h/],
+    ["docs", "cartridge bank switching", /sta \$de00/i],
+    ["asm", "read the joystick and act only on a new button press", /joy_edge/], ["asm", "debounce the fire button and detect a new press only", /joy_edge/],
+  ];
   for (const [scope, query, answer] of cases) {
     const hits = await retriever.retrieve(query, 3, scope);
     const texts = hits.map((hit) => serializeReference(hit, snippetBudget(hits.length), query).snippet);

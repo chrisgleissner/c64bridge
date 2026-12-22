@@ -62,7 +62,7 @@ irq_top: pha
 - The NMOS 6510 does not clear the decimal flag on an interrupt (measured on VICE, U64 and C64U; a stock C64 not measured): start a handler that does `ADC`/`SBC` with `cld`. <!-- A:GDEV-014 -->
 - Latency: the IRQ sequence takes 7 cycles and starts after the instruction in progress; when the IRQ arrives in the second or third cycle of a taken branch that does not cross a page, the CPU first runs one more instruction (measured on VICE, U64 and C64U). Bad lines stall the CPU for 40-43 cycles (Bauer 3.5). <!-- A:GDEV-015 A:GDEV-016 A:GDEV-017 -->
 - Raster timing (Bauer VIC-II article 3.5, 3.6.3, 3.12; VICE 3.10 `c64.h` for the cycle counts): a line has 63 cycles (6569 PAL), 65 (6567R8 NTSC) or 64 (6567R56A). The raster compare is tested in cycle 1 of each line (cycle 2 for line 0) and fires at most once per line. A bad line stops the CPU for 40-43 cycles; each sprite with DMA on takes 2 cycles, and BA goes low 3 cycles before the first VIC access. The handler start therefore varies by the remaining cycles of the interrupted instruction (the longest documented instruction takes 7 cycles, c64ref `cpu_6502.txt`), plus bad-line and sprite stalls. Put cycle-critical IRQ lines where no bad line or sprite DMA falls. <!-- A:GDEV-004 A:GDEV-018 A:GDEV-019 A:GDEV-020 A:GDEV-021 A:GDEV-022 A:GDEV-017 -->
-- Stable raster by double IRQ (cycle-exact colour bars, side border): IRQ 1 on line N installs IRQ 2 for line N+1, saves SP (`tsx`), runs `cli` and a NOP sled; IRQ 2 arrives during a 2-cycle NOP (0 or 1 cycle jitter), restores SP (`txs`), runs a delay loop, then reads `$D012` twice (`lda $d012 / cmp $d012 / beq +`) so the branch time absorbs the last cycle. The loop count depends on the cycles of your IRQ 1 and IRQ 2 code and on the line length (63 PAL, 65 NTSC): calibrate it so that the two `$D012` reads see different lines only in the later of the two jitter cases (`beq` then takes 2 cycles instead of 3). The measured program's counts are not given. With the screen off (`$D011` = `$0B`), the black-to-white edge of 24 consecutive lines was measured in the video stream: Of 20 delay settings, 19 gave a measurable edge over at least 90 frames of 24 lines: the best kept it at the same x (spread 0 pixels), its two `$D012` reads differing in some frames but not all; one more also had spread 0, its reads never differing; the other 17 spread 8 to 16 pixels. The single-IRQ control program (main loop `jmp`) spread 16 pixels (2 cycles). (measured on Ultimate 64 Elite, firmware 3.15a, 2026-12-10, PAL, Turbo Control Off). <!-- A:GDEV-023 A:GDEV-027 -->
+- For cycle-exact effects (colour bars, side border) make the start stable, see "Stable raster". A single IRQ varies by the length of the interrupted instruction.
 - Open top/bottom border (measured on VICE only; line accuracy is enough; Bauer 3.14.1). The VIC turns the vertical border on at line 251 with RSEL=1 and at line 247 with RSEL=0; switching to RSEL=0 in lines 248-250 skips both. Two IRQ entries: <!-- A:GDEV-024 A:GDEV-025 A:GDEV-028 -->
 ```
         lda #$13          ; IRQ at line 249: $D011 = RST8 0, DEN, RSEL 0, YSCROLL 3
@@ -77,6 +77,55 @@ irq_top: pha
 - MODERN: under turbo an instruction no longer lasts its 1 MHz cycle count in PHI2 time, so cycle-counted raster code changes timing. Run cycle-exact effects at 1 MHz, or use effects that need only line accuracy (scroll split, charset switch, colour change at a raster IRQ). <!-- A:GDEV-032 -->
 - Sprites reused below another sprite, status-bar splits, `$D018`/`$D016` switches all hang on this chain.
 **Seen in:** Oscar64 `rasterirq.h` library (IRQ chain with register-write lists), Tony (raster "copper" list), Cadaver multiplexer (hand-rolled precomputed chain).
+
+### Stable raster: a cycle-exact raster interrupt, PAL and NTSC
+Default for cycle-exact code: a double IRQ. IRQ 1 on line `LINE` sets IRQ 2 to the next line and runs NOPs, so IRQ 2 starts 0 or 1 cycle late. Two reads of `$D012` around the line change remove the last cycle: `beq` takes 3 cycles when they are equal and 2 when not. Use the setup of section 1 with `irq1` as the vector and `LINE` in `$D012`, and store 1 (PAL) or 0 (NTSC) in `pal` (`detect`, section 8). <!-- A:GDEV-808 -->
+```asm
+LINE = 100                ; no bad line and no sprite DMA in LINE to LINE+2
+irq1:   pha
+        txa
+        pha
+        tya
+        pha
+        lda #<irq2
+        sta $fffe
+        lda #>irq2
+        sta $ffff
+        inc $d012         ; IRQ 2 on the next line
+        lda #$ff
+        sta $d019
+        tsx
+        cli
+        .fill 12, $ea     ; NOPs: IRQ 2 arrives here
+irq2:   txs               ; drop the stack frame of IRQ 2
+        ldx #7
+wait:   dex
+        bne wait
+        lda pal
+        beq w1            ; NTSC: one cycle more for each beq (65 cycles per line, not 63)
+w1:     beq w2
+w2:     lda $d012
+        cmp $d012         ; read in the last cycle of LINE+1 or the first of LINE+2
+        beq stable
+stable: ; ... cycle-exact code, always from the same cycle of LINE+2 ...
+        lda #<irq1
+        sta $fffe
+        lda #>irq1
+        sta $ffff
+        lda #LINE
+        sta $d012
+        lda #$ff
+        sta $d019
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+pal:    .byte 1
+```
+- Change nothing between `irq1` and `stable`, and keep `irq2` to `stable` inside one page: each added cycle or page crossing breaks the synchronisation. At `stable` the VICE monitor shows `LIN` = `LINE`+2 and `CYC` = 3 on PAL and NTSC. <!-- A:GDEV-808 -->
+- The delay decides. With a double IRQ of this kind on an Ultimate 64 Elite and the screen off, the black-to-white edge of 24 consecutive lines was measured in the video stream: Of 20 delay settings, 19 gave a measurable edge over at least 90 frames of 24 lines: the best kept it at the same x (spread 0 pixels), its two `$D012` reads differing in some frames but not all; one more also had spread 0, its reads never differing; the other 17 spread 8 to 16 pixels. The single-IRQ control program (main loop `jmp`) spread 16 pixels (2 cycles). (firmware 3.15a, 2026-12-10, PAL, Turbo Control Off). <!-- A:GDEV-023 A:GDEV-027 -->
 
 ## 2. Sprite multiplexing (more than 8 sprites)
 Algorithm (standard, from Cadaver's write-up):
