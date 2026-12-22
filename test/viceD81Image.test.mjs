@@ -347,7 +347,7 @@ const freePort = () => new Promise((resolve, reject) => {
   socket.listen(0, "127.0.0.1", () => { const { port } = socket.address(); socket.close(() => resolve(port)); });
 });
 
-test("x64sc: a program's own saves to a d81 are complete on the host after list_drives, before a mount and after a delete", async (t) => {
+test("x64sc: a program's own saves to a d81 are complete on the host after list_drives, before a mount and at the poweroff", async (t) => {
   const vice = gateVice(t, { display: true, tools: ["c1541"] });
   if (!vice) return;
   if (!fs.existsSync(path.join(vice.romDir, "DRIVES", "dos1581-318045-02.bin"))) return skipOrFail(t, "VICE has no ROM of the 1581");
@@ -374,5 +374,10 @@ test("x64sc: a program's own saves to a d81 are complete on the host after list_
     await call("c64_disk", { op: "mount", drive: "8", image: other });
     assert.match(listing(), /"later" +prg /);
     assert.ok(!listing().includes('"mine"'));
+    // The emulator ends directly after a save, as it does when the server exits.
+    await call("c64_disk", { op: "mount", drive: "8", image: file });
+    await run(["10 SAVE\"LAST\",8", "20 PRINT \"THIRD\""], "THIRD");
+    await call("c64_system", { op: "poweroff" });
+    assert.match(listing(), /[1-9]\d* +"last" +prg /);
   }));
 });
