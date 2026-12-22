@@ -37,9 +37,9 @@ const TAKEN = new Map<string, keyof TassOptions>([
 /** Short options whose value follows; the letters behind them are no options. */
 const WITH_VALUE = "oDIlLMEW";
 /** Options for messages, lists and the usual output, which leave the bytes of the program as they are. */
-const HARMLESS = /^(?:-[qwmsolLMEWv]|--(?:quiet|no-warn|cbm-prg|output|labels|list|error|error-append|no-error|dependencies|dependencies-append|make-phony|no-caret-diag|macro-caret-diag|map|map-append|no-map|vice-labels|vice-labels-numeric|dump-labels|export-labels|normal-labels|simple-labels|mesen-labels|ctags-labels|labels-append|labels-root|labels-section|labels-add-prefix|list-append|no-monitor|no-source|line-numbers|tab-size|verbose-list|m65xx))$/;
+const HARMLESS = /^(?:-[qwmsolLMEWV]|--(?:quiet|no-warn|cbm-prg|output|labels|list|error|error-append|no-error|dependencies|dependencies-append|make-phony|no-caret-diag|macro-caret-diag|map|map-append|no-map|vice-labels|vice-labels-numeric|dump-labels|export-labels|normal-labels|simple-labels|mesen-labels|ctags-labels|labels-append|labels-root|labels-section|labels-add-prefix|list-append|no-monitor|no-source|line-numbers|tab-size|verbose-list|m65xx))$/;
 /** The short options of 64tass; a group with another letter, such as `-autostart`, is none. */
-const SHORT = /^-[abBCDEfgiIlLmMnoqsTtvWwxX]+$/;
+const SHORT = /^-[aBCDEIMqTwWobfnXceitxlLmsV]+$/;
 
 /** The words of the command up to its end, without their quotes. */
 function wordsOf(command: string): string[] {

@@ -15,6 +15,7 @@ import { assembleSource, doubts } from "../src/tools/sourceAssembly.js";
 import { assembleWithDiagnostics } from "../src/tools/translation/assembler.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
+import { knowledgeTest } from "./helpers/knowledge.mjs";
 
 const real = { skip: Boolean(spawnSync("64tass", ["--version"]).error) };
 const posix = process.platform === "win32" ? { skip: true } : {};
@@ -297,4 +298,10 @@ test("a label that nothing refers to is no doubt about a source for the built-in
   const of = async (source) => doubts(await assembleSource(source)).map(({ line }) => line);
   assert.deepEqual(await of("* = $c000\nstart sei\n rts\n"), []);
   assert.deepEqual(await of("* = $c000\nF = 7\n .if F & 4 == 4\n nop\n .endif\n rts\n"), [3]);
+});
+
+knowledgeTest(["TOOL-738b"], "a name alone in a line that nothing refers to is an unknown instruction", async () => {
+  assert.deepEqual(said(await assembleSource("* = $c000\n lda #1\nrts2\n"), "error").map((text) => text.slice(0, 29)), ['3: Unknown instruction "rts2"']);
+  assert.equal((await assembleSource("* = $c000\n lda #1\nrts2:\n rts\n")).ok, true);
+  assert.equal((await assembleSource("* = $c000\n lda #1\nrts2\n jmp rts2\n")).ok, true);
 });
