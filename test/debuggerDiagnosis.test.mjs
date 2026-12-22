@@ -208,6 +208,15 @@ test("[A:TOOL-961b] a trace of a raster effect gives the line and the cycles of 
   ]);
   const short = describeTrace(record([at(0, 200, 5, { who: "NOP", pc: 0xc150 }), at(1, 50, 5, { who: "INC", pc: 0xc100 })]), options, symbols);
   assert.deepEqual(short.perFrame, ["1x line 50 cycle 5: irq ($C100)", "1x line 200 cycle 5: bar ($C150)"], "parts of two frames count as one");
+  // A place that both parts of the two frames hold runs once per frame; one more hit in one of the parts stays a second one.
+  const irq = { who: "INC", pc: 0xc100 };
+  const bar = { who: "NOP", pc: 0xc150 };
+  const twice = describeTrace(record([at(0, 50, 5, irq), at(0, 200, 5, bar), at(1, 50, 9, irq)]), options, symbols);
+  assert.deepEqual(twice.perFrame, ["1x line 50 cycle 5-9: irq ($C100)", "1x line 200 cycle 5: bar ($C150)"]);
+  const late = describeTrace(record([at(0, 200, 5, irq), at(1, 50, 5, irq), at(1, 200, 5, irq)]), options, symbols);
+  assert.deepEqual(late.perFrame, ["1x line 50 cycle 5: irq ($C100)", "1x line 200 cycle 5: irq ($C100)"]);
+  const loop = describeTrace(record([0, 1].flatMap((frame) => [10, 40, 70, 100, 130].map((line) => at(frame, line, 5, irq)))), options, symbols);
+  assert.deepEqual(loop.perFrame, ["5x line 10 cycle 5 to line 130 cycle 5: irq ($C100)"]);
 });
 
 test("code that no longer holds its opcodes is found by following the program from its entry; data and operands do not count", () => {

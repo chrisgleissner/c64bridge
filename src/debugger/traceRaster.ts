@@ -4,6 +4,8 @@ import type { Symbols } from "./findings.js";
 import type { TraceHit, TraceOptions, TraceRecord } from "./trace.js";
 
 const MAX_LINES = 24;
+/** Raster lines between two frames by which the same interrupt can be late. */
+const JITTER_LINES = 8;
 
 interface Placed { readonly hit: TraceHit; readonly frame: number; readonly position: number }
 
@@ -45,6 +47,12 @@ export function describePerFrame(record: TraceRecord, options: TraceOptions, sym
     return ends.length && whole.length ? whole.filter((frame) => frame < Math.min(...ends)).length : frames.length;
   };
   for (const [name, all] of names) {
+    if (whole.length === 0 && last > 0) {
+      const places = joinedByPosition(all[0]!, JITTER_LINES * perLine);
+      if (places.length <= single) for (const place of places) add("1", place, name);
+      else add(`${places.length}`, all[0]!, name);
+      continue;
+    }
     const hits = all.slice(0, watchedFrames(all.flat()));
     if (hits.length === 0) names.delete(name);
     if (hits.length === 0) continue;
@@ -61,6 +69,19 @@ export function describePerFrame(record: TraceRecord, options: TraceOptions, sym
   lines.sort((x, y) => x.position - y.position);
   const cut = lines.length > MAX_LINES ? [`... ${lines.length - MAX_LINES} more`] : [];
   return [...lines.slice(0, MAX_LINES).map((line) => line.text), ...cut];
+}
+
+/** The hits of one place in parts of two frames: a hit in the second is the same as the nearest one in the first, when it is at most `reach` away. */
+function joinedByPosition(hits: readonly Placed[], reach: number): Placed[][] {
+  const first = hits.filter(({ frame }) => frame === 0).map((entry) => [entry]);
+  const alone: Placed[][] = [];
+  for (const entry of hits.filter(({ frame }) => frame !== 0)) {
+    const distance = ([other]: Placed[]) => Math.abs(other!.position - entry.position);
+    const nearest = first.filter((place) => place.length === 1 && distance(place) <= reach).sort((x, y) => distance(x) - distance(y))[0];
+    if (nearest) nearest.push(entry);
+    else alone.push([entry]);
+  }
+  return [...first, ...alone];
 }
 
 /** The hits with their raster position and the number of their frame, counted from the first hit. */
