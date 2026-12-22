@@ -36,7 +36,7 @@ export const MAX_MAX_ITERATIONS = 100_000;
 const TOP_LEVEL_KEYS = new Set(["op", "condition", "pollIntervalMs", "timeoutMs", "maxIterations", "includeIo"]);
 
 export const WAIT_UNTIL_DESCRIPTION =
-  "Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed.";
+  "Wait until a condition on memory, screen or a VICE checkpoint holds. Timeout/maxIterations: success with met false. A failed read ends it: communication_failure, with the data so far. Addresses and backend stay fixed.";
 
 const conditionSchema: JsonSchema = {
   type: "object",

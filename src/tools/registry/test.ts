@@ -858,7 +858,7 @@ export const testModuleGroup = defineToolModule({
       description: "Test scenarios; mode: auto|exact|tolerance.",
       summary: "Run, record, replay and fuzz frame-synced tests.",
       inputSchema: discriminatedUnionSchema({
-        description: "Scenario format: skill game-development.",
+        description: "Scenarios: skill game-development.",
         variants: [runScenarioArgsSchema.jsonSchema, unitArgsSchema.jsonSchema, replayArgsSchema.jsonSchema, recordArgsSchema.jsonSchema, matrixArgsSchema.jsonSchema, fuzzArgsSchema.jsonSchema],
       }),
       operationEffects: { run_scenario: "write", unit: "read", replay: "write", record: "write", matrix: "write", fuzz: "write" },
