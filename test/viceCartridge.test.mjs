@@ -99,6 +99,12 @@ test("run_crt works again after a detach, with the same file", () => onVice(asyn
   }
 }));
 
+test("a scenario of c64_test starts from BASIC without the cartridge", () => onVice(async ({ client, server, call, file }) => {
+  await call("c64_program", { op: "run_crt", path: file("game.crt", crt([7])) });
+  await client.viceExclusiveMonitor((_monitor, { bootToBasic }) => bootToBasic());
+  assert.equal(server.attachedCartridge, null);
+}));
+
 test("run_crt on VICE refuses files that are no cartridge image, and files outside the allowed directories", () => onVice(async ({ server, call, file }) => {
   const text = await call("c64_program", { op: "run_crt", path: file("rom.bin", Buffer.alloc(8192, 0xff)) });
   assert.equal(text.isError, true);
