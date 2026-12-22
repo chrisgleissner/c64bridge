@@ -1,7 +1,7 @@
 /** Runs a routine, or the program for some frames, with changed registers and memory; reports what happened and puts everything back. */
 import type { CpuControl } from "../device.js";
 import type { TrialDiskOutcome } from "../vice/trialDisks.js";
-import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
+import type { ViceClient, ViceCpuHistoryEntry, ViceRegisterMetadata } from "../vice/viceClient.js";
 import { HISTORY_RESOURCE, MOST_HISTORY, startFreshHistory } from "../vice/cpuHistory.js";
 import { hasOwnHandler, selfJumps, walkCode, type ProgramImage } from "./code.js";
 import { diagnose } from "./diagnosis.js";
@@ -180,12 +180,12 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     const complete = whole && options.address !== undefined && own[0]?.pc === options.address;
     // The memory at the start says nothing about the first instruction of a history that begins later.
     const flow = analyzeFlow(own, after.view.memory, whole ? initial : undefined);
-    const diagnosis = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
+    const diagnosis = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, atCheckpoint: outcome?.startsWith("stopped at checkpoint") ?? false, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
     const stored = summarizeWrites(flow, symbols, { ...(whole ? { before: initial } : {}), now: after.view.memory, loops: 4, chips: 12, single: 8 });
     const recorded = own.length ? (Number(own[own.length - 1]!.cycle - own[0]!.cycle) / frameCycles).toFixed(1) : "0";
     const partial = !whole && !crashed && own.length > 0
       ? [`The history holds only the last ${recorded} frames of the trial, so writes and faults are from these; changed compares the memory before and after the whole trial. Fewer frames show what the program did first.`] : [];
-    const transfer = outcome === undefined ? serialTransfer(cpuRegisters(await client.registersGet(0), metadata), after.view.memory, options.frames) : [];
+    const transfer = outcome === undefined ? serialTransfer(cpuRegisters(await client.registersGet(0), metadata), after.view.memory, options.frames, own) : [];
     const notes = [...(crashed && options.address !== undefined ? basicLine(options.address, before.view.memory, symbols) : []), ...(diagnosis.notes ?? []), ...transfer, ...partial];
     const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
     const changed = describeChanges(before, after, symbols, options, whole ? stored.addresses : new Set());
@@ -219,18 +219,23 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
 
 /** KERNAL routines that wait for a device on the serial bus. */
 const SERIAL = { start: 0xed09, end: 0xeeb2 };
+/** Entries of the ROM routines behind $FFB4 and $FFB1; A holds the device. */
+const KERNAL_TALK = 0xed09;
+const KERNAL_LISTEN = 0xed0c;
 /** Return addresses in these routines name the call. */
 const TRANSFERS = [{ name: "LOAD", start: 0xf4a5, end: 0xf5dc }, { name: "SAVE", start: 0xf5dd, end: 0xf6bb }];
 
 /** Names the KERNAL transfer that the end of the trial has interrupted, so that nobody takes a slow drive for a hang. */
-function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number): string[] {
+function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number, history: readonly ViceCpuHistoryEntry[]): string[] {
   if ((memory[1]! & 2) === 0) return []; // no KERNAL ROM
   const returns = Array.from({ length: Math.max(0, 0xff - sp - 1) }, (_, index) => memory[0x101 + sp + index]! | (memory[0x102 + sp + index]! << 8));
   if (![pc, ...returns.slice(0, 16)].some((address) => address >= SERIAL.start && address <= SERIAL.end)) return [];
   const call = TRANSFERS.find(({ start, end }) => returns.some((address) => address >= start && address <= end));
   const name = memory[0xbb]! | (memory[0xbc]! << 8);
   const file = String.fromCharCode(...memory.subarray(name, name + memory[0xb7]!));
-  const what = call ? `${call.name}${/^[ -_]+$/.test(file) ? ` "${file}"` : ""},${memory[0xba]}` : `a transfer with device ${memory[0xba]}`;
+  // $BA is the device of SETLFS, which LOAD and SAVE use. A program can also call LISTEN and TALK with a device in A.
+  const addressed = [...history].reverse().find(({ pc }) => pc === KERNAL_TALK || pc === KERNAL_LISTEN);
+  const what = call ? `${call.name}${/^[ -_]+$/.test(file) ? ` "${file}"` : ""},${memory[0xba]}` : `a serial transfer${addressed ? ` with device ${addressed.a & 0x1f}` : ""}`;
   return [`The trial ended in the KERNAL during ${what}. A disk drive needs about a second to start and several to transfer a file: ${frames < MOST_FRAMES ? `give more frames (at most ${MOST_FRAMES}), or ` : ""}keep: true and let the program run.`];
 }
 

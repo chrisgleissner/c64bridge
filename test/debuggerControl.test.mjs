@@ -357,18 +357,38 @@ test("[A:TOOL-970c] a wait for a disk drive, a timer or the clock goes on until 
 });
 
 test("a trial that ends during a KERNAL transfer names the call and the file", async () => {
-  const during = async (returnTo, options = {}) => {
+  const during = async (returnTo, options = {}, pc = 0xed5a) => {
     const vice = fakeVice("*=$c000\nstart: jmp start", { memory: {
       0xed5a: [0xad, 0x00, 0xdd, 0x4c, 0x5a, 0xed], 0x01f7: [0x5a, 0xf5].map((byte, index) => (returnTo === undefined ? 0 : index ? returnTo >> 8 : returnTo & 0xff)),
       0xb7: [3], 0xba: [8], 0xbb: [0, 0x40], 0x4000: [0x41, 0x42, 0x31], ...options,
     } });
-    vice.cpu.pc = 0xed5a;
+    vice.cpu.pc = pc;
     return (await trial(vice, { frames: 2 })).notes?.join(" ") ?? "";
   };
   assert.match(await during(0xf66b), /^The trial ended in the KERNAL during SAVE "AB1",8\. A disk drive needs about a second/);
   assert.match(await during(0xf4c4), /during LOAD "AB1",8\./);
-  assert.match(await during(undefined, { 0x4000: [1, 2, 3] }), /during a transfer with device 8\./);
+  assert.match(await during(undefined, { 0x4000: [1, 2, 3] }), /during a serial transfer\. /, "$BA is not the device of a program that calls LISTEN itself");
+  assert.match(await during(undefined, { 0x4000: [0xa9, 9, 0x20, 0x0c, 0xed, 0x4c, 0x5a, 0xed], 0xed0c: [0x60] }, 0x4000), /during a serial transfer with device 9\./);
   assert.doesNotMatch(await during(0xf66b, { 0x01: [0x35] }), /KERNAL during/, "the program has RAM there");
+});
+
+test("a checkpoint on a JAM opcode stops before it, so nothing is halted", async () => {
+  const vice = fakeVice("*=$c000\nstart: nop\njam: .byte $02", { idle: true });
+  await vice.client.checkpointCreate({ start: 0xc001, end: 0xc001, stopOnHit: true, enabled: true, operations: { execute: true } });
+  const report = await trial(vice, { address: 0xc000 });
+  assert.equal(report.outcome, "stopped at checkpoint 1");
+  assert.deepEqual([report.faults, report.notes], [undefined, ["The next instruction is a JAM opcode ($02 at jam ($C001)): the CPU halts when it executes it."]]);
+  assert.doesNotMatch(JSON.stringify(report), /halted/);
+});
+
+test("profile_frame looks at as many frames as were asked for, also when the emulator is slow or fast", async () => {
+  for (const standard of [1, 2]) for (const speed of [0.3, 1, 20]) for (const frames of [1, 4]) {
+    const vice = fakeVice(GAME, { speed, standard });
+    vice.cpu.cycles += 7_000;
+    const { data } = await invoke(vice, { op: "profile_frame", frames });
+    assert.equal(data.frames, frames, `standard ${standard}, speed ${speed}`);
+    assert.equal(vice.checkpoints.size, 0);
+  }
 });
 
 test("each trial and each trace of a stopped CPU gives the same result, although a trial leaves no history", async () => {

@@ -6,8 +6,8 @@ import { assemblyToPrgDetailed } from "../../src/tools/translation/assembler.js"
 export const REGISTERS = [["A", 0], ["X", 1], ["Y", 2], ["PC", 3], ["SP", 4], ["FL", 5], ["LIN", 53], ["CYC", 54], ["00", 55], ["01", 56]]
   .map(([name, id]) => ({ name, id, bits: name === "PC" ? 16 : 8, size: name === "PC" ? 2 : 1 }));
 
-/** Loads `source` and starts at its first address; `idle` is a loop at $0810 that the program is called from; `standard` is VICE's MachineVideoStandard. */
-export function fakeVice(source, { memory = {}, idle = false, history = true, standard = 1 } = {}) {
+/** Loads `source` and starts at its first address; `idle` is a loop at $0810 that the program is called from; `standard` is VICE's MachineVideoStandard; `speed` 0.3 is an emulator on a busy computer. */
+export function fakeVice(source, { memory = {}, idle = false, history = true, standard = 1, speed = 1 } = {}) {
   const { prg, symbols } = assemblyToPrgDetailed(source);
   const load = prg[0] | (prg[1] << 8);
   const mem = new Uint8Array(0x10000);
@@ -120,7 +120,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true, st
     },
     leaveStopped(stop) { kept = stop ?? {}; },
     async run(timeoutMs) {
-      const until = cpu.cycles + timeoutMs * 985;
+      const until = cpu.cycles + timeoutMs * 985 * speed;
       let first = checked;
       checked = true;
       while (!cpu.jammed && cpu.cycles < until) {
