@@ -2,6 +2,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { setTimeout as delay } from "node:timers/promises";
+import { ViceClient } from "../src/vice/viceClient.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
 
 const STRAY = `*=$c000
@@ -94,6 +95,32 @@ test("real VICE: the SID set-up, the end of a program and its stores are read, a
     let round = await call("c64_memory", { op: "find_variable", test: "changed" });
     for (let count = 0; count < 3 && round.candidates > 16; count += 1) round = await call("c64_memory", { op: "find_variable", test: "changed" });
     assert.ok(round.list.some((entry) => entry.startsWith("frame ")), JSON.stringify(round));
+  });
+});
+
+test("real VICE: a VICE that the server starts has a history far larger than VICE's default, and a trace keeps it", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6597, display: ":197" }, async (call) => {
+    // The server closes its monitor connection after each operation, so the monitor is free for this one.
+    const lines = async () => {
+      const monitor = new ViceClient();
+      try {
+        await monitor.connect(6597);
+        const { value } = await monitor.resourceGet("MonitorChisLines");
+        await monitor.exitMonitor();
+        return Number(value);
+      } finally {
+        monitor.close();
+      }
+    };
+    await call("c64_memory", { op: "read", address: "$0400", length: 1 });
+    assert.equal(await lines(), 200_000);
+    await call("c64_program", { op: "upload_run_asm", program: STRAY });
+    await delay(500);
+    const traced = await call("c64_debug", { op: "trace", address: "lives", frames: 5 });
+    assert.ok(traced.hits > 0, JSON.stringify(traced));
+    assert.equal((await call("c64_debug", { op: "try_run", address: "clear" })).outcome, "returned");
+    assert.ok((await lines()) >= 200_000);
+    assert.equal((await call("c64_debug", { op: "diagnose" })).verdict, "fault_found");
   });
 });
 

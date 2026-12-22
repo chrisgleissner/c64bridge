@@ -40,7 +40,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseChipState, type ChipState } from "../debugger/chips.js";
 import { describeTimeline, NTSC, PAL } from "../debugger/timeline.js";
-import { HISTORY_RESOURCE } from "../testing/frameProfileVice.js";
+import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { place } from "../debugger/flow.js";
@@ -1100,11 +1100,10 @@ async function frameTimeline(ctx: DebugCtx, frames: number) {
   return await ctx.client.viceControlCpu(async (client, cpu) => {
     const metadata = await cachedRegisterMetadata(client, 0);
     const number = async (name: string) => Number((await client.resourceGet(name)).value);
-    const lines = await number(HISTORY_RESOURCE);
     const timing = [2, 4].includes(await number("MachineVideoStandard").catch(() => 1)) ? NTSC : PAL;
     // A frame holds at most 9,828 instructions of 2 cycles.
     const wanted = (frames + 2) * 9828;
-    if (lines < wanted) await client.resourceSet(HISTORY_RESOURCE, wanted);
+    const depth = await startFreshHistory(client);
     try {
       const frameMs = 1000 * timing.lines * timing.cyclesPerLine / (timing === PAL ? 985_248 : 1_022_727);
       const stop = await cpu.run(Math.ceil((frames + 1.5) * frameMs));
@@ -1114,7 +1113,7 @@ async function frameTimeline(ctx: DebugCtx, frames: number) {
       const { line = 0, cycle = 0 } = view.registers;
       return { ...describeTimeline(view.history, view.memory, { line, cycle }, timing, getViceSymbols()), ...(stop.stopped ? { stoppedAt: stop.checkpointIds } : {}) };
     } finally {
-      if (lines < wanted) await client.resourceSet(HISTORY_RESOURCE, lines);
+      if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth);
     }
   });
 }

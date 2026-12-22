@@ -29,6 +29,27 @@ const trace = async (vice, options) => {
 };
 const trial = (vice, options = {}) => runTrial(vice.client, vice.control, REGISTERS, vice.symbols, { registers: new Map(), writes: [], frames: 5, keep: false, ...options });
 
+test("a trace and a trial never read the history while its newest entry is in the last slot, where VICE hangs", async () => {
+  for (let ahead = 1; ahead <= 120; ahead += 7) {
+    const traced = fakeVice(GAME);
+    traced.ring.stored = 50_700 - ahead;
+    const lives = traced.names.get("lives");
+    const { record } = await trace(traced, { start: lives - 8, end: lives, frames: 3 });
+    assert.equal(record.ended, "hits", `the last slot is ${ahead} instructions ahead`);
+    assert.equal(traced.ring.lines, 8192, "the history depth is put back");
+  }
+  // A long trace with few hits passes the end of a buffer of the default size several times.
+  const long = fakeVice(GAME);
+  await trace(long, { start: 0x4000, end: 0x4000, frames: 120 });
+  const sizes = long.client.calls.filter((call) => call.startsWith("MonitorChisLines="));
+  assert.deepEqual([sizes[0], sizes.at(-1)], ["MonitorChisLines=200000", "MonitorChisLines=8192"]);
+  assert.ok(sizes.includes("MonitorChisLines=200001"), "the history is emptied again during a long trace");
+  const tried = fakeVice(GAME, { idle: true });
+  tried.ring.stored = 50_699;
+  assert.equal((await trial(tried, { address: tried.names.get("clear") })).outcome, "returned");
+  assert.equal(tried.ring.lines, 8192);
+});
+
 test("a trace names every writer with value and caller, removes its checkpoint and stops at maxHits", async () => {
   const vice = fakeVice(GAME);
   const lives = vice.names.get("lives");
@@ -125,7 +146,7 @@ test("[A:TOOL-970] a trial ends where the program ends, so its idle time does no
   assert.deepEqual(report.writes, ["STA $3000,X at l+2: 256x to $3000-$30FF, value $07"]);
   assert.equal(report.loop, undefined);
   assert.ok(halted.cpu.cycles < 30_000, "one frame, not fifty");
-  assert.deepEqual(lines.filter((call) => call.includes("=")), ["MonitorChisLines=65535", "MonitorChisLines=8192"], "the history depth is put back");
+  assert.deepEqual(lines.filter((call) => call.includes("=")), ["MonitorChisLines=200000", "MonitorChisLines=8192"], "the history depth is put back");
   assert.equal(halted.checkpoints.size, 0);
 
   const waiting = await trial(fakeVice(`${work}w: lda flag\n beq w\nflag: .byte 0`, { idle: true }), { address: 0xc000, frames: 50 });
@@ -203,7 +224,7 @@ test("the trace and try_run operations take labels, conditions, register text, b
     assert.match((await invoke(vice, { op: "trace", address: "$FFFF", length: 2 })).error, /beyond \$FFFF/);
     const frame = await invoke(vice, { op: "profile_frame", frames: 1 });
     assert.match(frame.data.perFrame, /^PAL 19656 cycles/);
-    assert.ok(vice.client.calls.includes("MonitorChisLines=29484") && vice.client.calls.includes("MonitorChisLines=8192"), "the history depth is put back");
+    assert.ok(vice.client.calls.includes("MonitorChisLines=200000") && vice.client.calls.includes("MonitorChisLines=8192"), "the history depth is put back");
     assert.match((await invoke(vice, { op: "profile_frame", mainLoop: "loop" })).error, /need a frameClock/);
   } finally {
     clearViceSymbols();

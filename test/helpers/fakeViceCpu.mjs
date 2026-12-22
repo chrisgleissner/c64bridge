@@ -28,6 +28,9 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
   cpu.sp = 0xf6;
   cpu.cycles = 1000;
   const executed = [];
+  // The ring buffer of VICE 3.10 (monitor/mon_memmap.c): `stored` instructions since it was last allocated.
+  const ring = { lines: 8192, stored: 0 };
+  const ringSize = () => Math.max(ring.lines, 10140) * 5 + 1;
   const checkpoints = new Map();
   let next = 1;
   const holds = (condition) => {
@@ -62,14 +65,22 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
     },
     async cpuHistoryGet(count) {
       if (!history) throw new Error("VICE command 0x86 failed (0x8f)");
+      if (ring.stored % ringSize() === ringSize() - 1) throw new Error("VICE 3.10 hangs: the newest entry is in the last slot of the ring buffer");
       return executed.slice(-count);
     },
     async memGet(start, end) { return Buffer.from(mem.subarray(start, end + 1)); },
     async memGetBank(start, end) { return Buffer.from(mem.subarray(start, end + 1)); },
     async memSet(start, bytes) { mem.set(bytes, start); touched.push(start); },
     async banksAvailable() { return [{ id: 0, name: "cpu" }, { id: 1, name: "ram" }, { id: 3, name: "io" }]; },
-    async resourceGet(name) { client.calls.push(name); return { type: "int", value: name === "MonitorChisLines" ? 8192 : 1 }; },
-    async resourceSet(name, value) { client.calls.push(`${name}=${value}`); },
+    async resourceGet(name) { client.calls.push(name); return { type: "int", value: name === "MonitorChisLines" ? ring.lines : 1 }; },
+    async resourceSet(name, value) {
+      client.calls.push(`${name}=${value}`);
+      if (name !== "MonitorChisLines") return;
+      const size = ringSize();
+      ring.lines = value;
+      if (ringSize() !== size) executed.length = 0;
+      ring.stored = 0;
+    },
   };
   const chips = new Map();
   let kept;
@@ -83,6 +94,7 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
         const before = first ? [] : hits("execute", cpu.pc);
         if (before.length) return { stopped: true, checkpointIds: before, jammed: false };
         first = false;
+        ring.stored += 1;
         executed.push({ pc: cpu.pc, a: cpu.a, x: cpu.x, y: cpu.y, sp: cpu.sp, flags: cpu.status() & 0xef, cycle: BigInt(cpu.cycles), bytes: [mem[cpu.pc], mem[(cpu.pc + 1) & 0xffff], mem[(cpu.pc + 2) & 0xffff]] });
         for (const [address, read] of chips) mem[address] = read();
         const found = new Set();
@@ -96,5 +108,5 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
       return { stopped: false, checkpointIds: [], jammed: false };
     },
   };
-  return { live: (address, read) => chips.set(address, read), client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; } };
+  return { live: (address, read) => chips.set(address, read), ring, client, control, cpu, mem, checkpoints, touched, names: symbols, symbols: new Map([...symbols].map(([name, address]) => [address, name])), image: { address: load, bytes: prg.subarray(2), entry: load }, get kept() { return kept; } };
 }

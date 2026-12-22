@@ -24,7 +24,8 @@ import { MAX_ASSERTS_PER_STEP, MAX_CAPTURES, MAX_FRAMES_LIMIT, MAX_KEY_LENGTH, M
 import { DEFAULT_IDLE_TIMEOUT_MS, DEFAULT_MAX_WRITE_BUFFER, MAX_CONNECTIONS, MAX_LOG_ENTRIES, MAX_PAIRED_PLAYERS, MAX_SCORES } from "../../src/testing/leaderboardServer.js";
 import { MAX_FUZZ_FRAMES, MAX_FUZZ_RUNS, MAX_FUZZ_TOTAL_FRAMES, MAX_SCRIPT_SEGMENTS, MAX_STATE_RANGES, MAX_STATE_RANGE_LENGTH } from "../../src/testing/fuzz.js";
 import { MAX_MATRIX_CONFIGURATIONS } from "../../src/testing/matrix.js";
-import { HISTORY_LINES, HISTORY_RESOURCE } from "../../src/testing/frameProfileVice.js";
+import { HISTORY_LINES } from "../../src/testing/frameProfileVice.js";
+import { HISTORY_RESOURCE, SAFE_HISTORY_LINES } from "../../src/vice/cpuHistory.js";
 import { ACTIVE_RMS } from "../../src/audio/audioAssertion.js";
 import { SKILL_LIMITS, DEFAULT_SKILL_PAGE_SIZE } from "../../src/mcp/skills.js";
 import { PROGRESS_HEARTBEAT_MS } from "../../src/mcp/progress.js";
@@ -106,7 +107,7 @@ const limits = [
     [srcHas("tools/debug.ts", /frames: optionalInteger\(1, 600, 60\)/), true], [srcHas("tools/debug.ts", /\{ maxItems: 16 \}\)\), \{ type: "array", items: \{ properties: \{ entry/), true],
     [srcHas("tools/debug.ts", /entry: addressSchema\(\{ maxLength: 64 \}\)/), true],
   ]],
-  [["TOOL-637"], "profile_frame raises MonitorChisLines to 16384", [[HISTORY_RESOURCE, "MonitorChisLines"], [HISTORY_LINES, 16384]]],  // A:TOOL-637
+  [["TOOL-637"], "profile_frame raises MonitorChisLines to 200000 and reads 16384 instructions", [[HISTORY_RESOURCE, "MonitorChisLines"], [SAFE_HISTORY_LINES, 200000], [HISTORY_LINES, 16384]]],  // A:TOOL-637
   [["TOOL-643"], "fuzz bounds", [  // A:TOOL-643
     [MAX_FUZZ_RUNS, 1000], [MAX_FUZZ_FRAMES, 100000], [MAX_FUZZ_TOTAL_FRAMES, 2000000], [MAX_STATE_RANGES, 16], [MAX_STATE_RANGE_LENGTH, 4096], [MAX_SCRIPT_SEGMENTS, 1000],
     [srcHas("tools/registry/test.ts", /maxFailures: listed\(optionalSchema\(numberSchema\(\{ integer: true, minimum: 1, maximum: 200 \}\)/), true],

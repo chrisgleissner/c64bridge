@@ -1,6 +1,7 @@
 /** Runs a routine, or the program for some frames, with changed registers and memory; reports what happened and puts everything back. */
 import type { CpuControl } from "../device.js";
 import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
+import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { hasOwnHandler, selfJumps, walkCode, type ProgramImage } from "./code.js";
 import { diagnose } from "./diagnosis.js";
 import { idleLoop, stayedIn } from "./idle.js";
@@ -51,7 +52,6 @@ const ENDS: ReadonlyMap<number, string> = new Map([
 
 /** Instructions of a trial that are kept and checked: about 11 frames. The program's idle time is not among them, because a trial ends there. */
 const HISTORY = 65535;
-const HISTORY_RESOURCE = "MonitorChisLines";
 /** Instructions that show whether the program idles. */
 const TAIL = 1500;
 /** A wait for a chip or a key counts as idle when it lasts this many slices of at least a frame. */
@@ -108,11 +108,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     initial = Uint8Array.from(await client.memGet(0, 0xffff));
     const halts = new Map<number, number>();
     for (const address of selfJumps(walkCode(initial, [from], initial[1])).filter((address) => address !== from).slice(0, 16)) halts.set(await trap(address), address);
-    const lines = Number((await client.resourceGet(HISTORY_RESOURCE)).value);
-    if (lines < HISTORY) {
-      depth = lines;
-      await client.resourceSet(HISTORY_RESOURCE, HISTORY);
-    }
+    depth = await startFreshHistory(client);
 
     const startCycle = Number(before.view.history?.[0]?.cycle ?? 0);
     const budget = options.frames * FRAME_CYCLES;

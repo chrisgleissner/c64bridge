@@ -12,6 +12,7 @@ import { Api } from "../generated/c64/index.js";
 import type { InputBatch, InputStateResponse } from "../generated/c64/index.js";
 import { createLoggingHttpClient, RequestQueue } from "./loggingHttpClient.js";
 import { ViceClient, viceRequestTimeoutMs, type ViceCheckpoint, type ViceRegisterMetadata, type ViceMemspace } from "./vice/viceClient.js";
+import { enlargeHistory } from "./vice/cpuHistory.js";
 import { loadIntoViceRam, readViceBank, type ViceBankIds } from "./vice/memoryBanks.js";
 import { hasTrackBuffer, settleDriveImage, type SettledDriveImage } from "./vice/driveImage.js";
 import { resourceNameProblem } from "./vice/resourcePolicy.js";
@@ -962,6 +963,8 @@ export class ViceBackend implements C64Facade {
     try {
       await client.connect(this.port, this.host);
       const readiness = await waitForBootedPrompt(client, { timeoutMs });
+      // Without the resource the history keeps its built-in depth, or this VICE has none.
+      try { await enlargeHistory(client); } catch {}
       try { await client.exitMonitor(); } catch {}
       if (!readiness.pointersOk || !readiness.promptOk) {
         throw new Error(`VICE machine at ${this.host}:${this.port} did not reach the BASIC prompt within ${timeoutMs}ms`);

@@ -5,6 +5,7 @@
  */
 import type { CpuControl, ControlledStop } from "../device.js";
 import type { ViceCheckpoint, ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
+import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { loadIntoViceRam } from "../vice/memoryBanks.js";
 import { analyzeFlow, hex2, instructionAt, place, registerText, type Executed } from "./flow.js";
 import { at, handlerName, interruptOf, isSystemCode, type Symbols } from "./findings.js";
@@ -47,9 +48,11 @@ export interface TraceRecord {
   readonly stop?: ControlledStop;
 }
 
-type TraceMonitor = Pick<ViceClient, "memSet" | "registersSet" | "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete" | "registersGet" | "cpuHistoryGet" | "memGet">;
+type TraceMonitor = Pick<ViceClient, "memSet" | "registersSet" | "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete" | "registersGet" | "cpuHistoryGet" | "memGet" | "resourceGet" | "resourceSet">;
 
 const HISTORY = 96;
+/** A trace reads the history at every hit, so it starts an empty one again before the buffer can be full. */
+const FRESH_CYCLES = 40 * FRAME_CYCLES;
 
 export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadata: readonly ViceRegisterMetadata[], symbols: Symbols, options: TraceOptions): Promise<TraceRecord> {
   const { start, end, access } = options;
@@ -66,7 +69,10 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
   let cycles = 0;
   let ended: TraceRecord["ended"] = "frames";
   let foreign: ControlledStop | undefined;
+  let depth: number | undefined;
+  let freshAt = 0;
   try {
+    depth = await startFreshHistory(client);
     if (options.entry !== undefined) {
       if (options.image?.entry === options.entry) await loadIntoViceRam(client, options.image.address, Buffer.from(options.image.bytes));
       await callRoutine(client, cpuRegisters(await client.registersGet(0), metadata), options.entry, new Map(), metadata);
@@ -78,7 +84,8 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
       const stop = await cpu.run(Math.min(250, Math.max(20, Math.ceil((budget - cycles) / 985))));
       const [values, history, stack] = await Promise.all([client.registersGet(0), client.cpuHistoryGet(HISTORY, 0, metadata), client.memGet(0x100, 0x1ff)]);
       const registers = cpuRegisters(values, metadata);
-      cycles = Number(history[history.length - 1]?.cycle ?? 0) - startCycle;
+      const newest = history[history.length - 1];
+      if (newest) cycles = Number(newest.cycle) - startCycle;
       if (stop.jammed || stop.checkpointIds.some((id) => id !== checkpoint.id)) {
         foreign = stop;
         ended = "stopped";
@@ -89,8 +96,13 @@ export async function recordTrace(client: TraceMonitor, cpu: CpuControl, metadat
         if (hits.length >= options.maxHits) ended = "hits";
       }
       if (ended !== "frames") break;
+      if (cycles - freshAt > FRESH_CYCLES) {
+        depth = (await startFreshHistory(client)) ?? depth;
+        freshAt = cycles;
+      }
     }
   } finally {
+    if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth).catch(() => undefined);
     await client.checkpointDelete(checkpoint.id);
   }
   if (foreign) cpu.leaveStopped(foreign);

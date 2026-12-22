@@ -184,7 +184,7 @@ test("profileFrames stops at the clock N + 2 times, raises the history depth for
   assert.deepEqual(report.routines[0].cycles, { min: 1001, mean: 1001, max: 1001 });
   assert.equal(report.missedFrames.length, 1);
   assert.deepEqual(report.truncatedFrames, []);
-  assert.deepEqual(monitor.calls.filter((call) => call.startsWith("set")), ["set MonitorChisLines 16384", "set MonitorChisLines 8192"]);
+  assert.deepEqual(monitor.calls.filter((call) => call.startsWith("set")), ["set MonitorChisLines 200000", "set MonitorChisLines 8192"]);
 });
 
 test("profileFrames names the VICE version requirement when command 0x86 is unknown", async () => {
