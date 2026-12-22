@@ -7,7 +7,7 @@ import { idleLoop } from "./idle.js";
 import { analyzeFlow, hex2, instructionAt, place, registerText } from "./flow.js";
 import type { Symbols } from "./findings.js";
 import { summarizeWrites } from "./writes.js";
-import { readMachine, registersLine, type MachineView } from "./inspect.js";
+import { cpuRegisters, readMachine, registersLine, type MachineView } from "./inspect.js";
 import { callRoutine, FRAME_CYCLES } from "./trace.js";
 
 export interface TrialOptions {
@@ -133,7 +133,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       else for (const id of stop.checkpointIds) {
         const halt = halts.get(id);
         if (halt === undefined) outcome ??= ends.get(id) ?? `stopped at checkpoint ${id}`;
-        else if (hasOwnHandler(Uint8Array.from(await client.memGet(0, 0xffff)), ((entry?.flags ?? 0) & 4) !== 0)) {
+        else if (hasOwnHandler(Uint8Array.from(await client.memGet(0, 0xffff)), (cpuRegisters(await client.registersGet(0), metadata).p & 4) !== 0)) {
           // The program's interrupts do the work from here on.
           halts.delete(id);
           await client.checkpointDelete(id);
@@ -156,7 +156,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     const complete = options.address !== undefined && own[0]?.pc === options.address;
     const flow = analyzeFlow(own, after.view.memory, initial);
     const report = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, flow, before: initial, lines: crashed ? 10 : 6 });
-    const stored = summarizeWrites(flow, symbols, before.view.memory);
+    const stored = summarizeWrites(flow, symbols, { before: before.view.memory, loops: 4, chips: 12, single: 8 });
     const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
     const changed = describeChanges(before, after, symbols, options, stored.addresses);
     if (!options.keep) {

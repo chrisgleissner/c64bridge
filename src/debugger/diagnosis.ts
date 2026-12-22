@@ -46,7 +46,7 @@ export interface Diagnosis extends Partial<StopReport> {
   /** What is not a fault: a normal end, self-modifying code, a doubtful carry. */
   readonly notes?: readonly string[];
   readonly loop?: string;
-  /** What the program stored, per instruction. */
+  /** What the program stored, per instruction; left out when faults were found. */
   readonly writes?: readonly string[];
   readonly irq: string;
   readonly vic: string;
@@ -133,7 +133,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
   // The loop line already holds what a folded loop would repeat.
   const repeats = loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;
-  const writes = summarizeWrites(flow, symbols, input.before).lines;
+  const writes = faults.length ? [] : summarizeWrites(flow, symbols, { loops: 3, chips: 6, single: 5 }).lines;
   const handlers = flow.frames.filter((frame) => frame.kind === "irq" || frame.kind === "nmi").length;
   return {
     verdict,

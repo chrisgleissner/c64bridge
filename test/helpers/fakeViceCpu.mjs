@@ -16,6 +16,8 @@ export function fakeVice(source, { memory = {}, idle = false, history = true } =
   mem[0xdd00] = 0x03; // VIC bank $0000, screen $0400, ROM characters, display on
   mem[0xd018] = 0x15;
   mem[0xd011] = 0x1b;
+  mem.set([0x31, 0xea], 0x0314); // the KERNAL's vectors
+  mem.set([0x47, 0xfe], 0x0318);
   mem.set(prg.subarray(2), load);
   mem.set([0x4c, 0x10, 0x08], 0x0810);
   mem.set([0x66, 0xfe], 0xfffe); // BRK arrives at the KERNAL's BRK handler address

@@ -221,6 +221,8 @@ function indexOverruns(flow: Flow, symbols: Symbols): Finding[] {
     }
   }
   return [...groups.values()]
+    // A label close behind the first one usually names an element of the same table (`bullet1 = active+1`).
+    .filter(({ step, start, maximum, low }) => maximum - start < start - low || (step.access !== "load" && start - low >= 4))
     .sort((x, y) => Number(x.step.access === "load") - Number(y.step.access === "load"))
     .slice(0, 3)
     .map(({ step, label, other, start, maximum, low }) => ({

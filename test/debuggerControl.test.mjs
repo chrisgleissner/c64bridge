@@ -82,7 +82,8 @@ test("a routine is called, its result and changes are reported, and everything i
   assert.equal(report.returned, true);
   // LDX, LDA; 9 x STA abs,X (5) + DEX (2) + BPL (3), the last BPL 2; RTS 6.
   assert.equal(report.cycles, 2 + 2 + 9 * 10 - 1 + 6);
-  assert.match(report.changed[0], /^buffer \(\$C019\) 8 bytes: 01 01 01 01 01 01 \.\. -> 00/);
+  assert.deepEqual(report.writes, ["STA buffer,X at fill: 9x to buffer $C019-$C021, value $00"]);
+  assert.equal(report.changed, undefined, "the stores already say it");
   assert.ok(report.faults.some((fault) => /writes up to buffer\+8, but lives/.test(fault)));
   assert.deepEqual(vice.mem.subarray(0x200), before.subarray(0x200));
   assert.equal(vice.cpu.pc, 0x0810);
@@ -115,12 +116,38 @@ test("a crash is reported with its cause: BRK after a missing RTS, and a JAM", a
   assert.equal(jam.outcome, "crashed: JAM opcode executed");
 });
 
+test("a trial ends where the program ends, so its idle time does not hide its work", async () => {
+  const work = "*=$c000\nstart: ldx #0\nl: lda #7\n sta $3000,x\n inx\n bne l\n";
+  const halted = fakeVice(`${work}halt: jmp halt`, { idle: true });
+  const lines = halted.client.calls;
+  const report = await trial(halted, { address: 0xc000, frames: 50 });
+  assert.match(report.outcome, /^ended: it jumps to itself at halt/);
+  assert.deepEqual(report.writes, ["STA $3000,X at l+2: 256x to $3000-$30FF, value $07"]);
+  assert.equal(report.loop, undefined);
+  assert.ok(halted.cpu.cycles < 30_000, "one frame, not fifty");
+  assert.deepEqual(lines.filter((call) => call.includes("=")), ["MonitorChisLines=65535", "MonitorChisLines=8192"], "the history depth is put back");
+  assert.equal(halted.checkpoints.size, 0);
+
+  const waiting = await trial(fakeVice(`${work}w: lda flag\n beq w\nflag: .byte 0`, { idle: true }), { address: 0xc000, frames: 50 });
+  assert.match(waiting.outcome, /^ended: it waits at w .* for flag .*, which nothing changes/);
+  assert.match(waiting.writes[0], /256x to \$3000-\$30FF/);
+  const key = fakeVice(`${work}w: lda $dc01\n cmp #$ff\n beq w`, { idle: true, memory: { 0xdc01: [0xff] } });
+  assert.match((await trial(key, { address: 0xc000, frames: 50 })).outcome, /^ended: it waits at w .* for \$DC01/);
+  assert.ok(key.cpu.cycles < 140_000);
+});
+
+test("a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
+  const vice = fakeVice("*=$c000\nstart: lda #0\n sta $0314\n cli\nhalt: jmp halt", { idle: true });
+  assert.match((await trial(vice, { address: 0xc000, frames: 4 })).outcome, /^still running after [4-6]/);
+  assert.equal(vice.checkpoints.size, 0);
+});
+
 test("without an address the program runs on for the frames; many changes are cut", async () => {
   const vice = fakeVice("*=$c000\nstart: ldx #0\nl: inc $3000,x\n inx\n inx\n jmp l");
   const report = await trial(vice, { frames: 2, registers: new Map([["X", 4]]) });
   assert.match(report.outcome, /^still running after [2-4]\.\d frames$/);
   assert.equal(report.returned, undefined);
-  assert.match(report.changed[report.changed.length - 1], /^\.\.\. and \d+ more places$/);
+  assert.match(report.writes[0], /^INC \$3000,X at l: \d+x to 128 addresses in \$3000-\$30FE, about \d+x each/);
   assert.match(report.loop, /INC \$3000,X/);
   assert.equal(vice.mem[0x3000], 0);
 });

@@ -47,11 +47,14 @@ irq: inc flag
   assert.equal(result.verdict, "running", JSON.stringify(result.faults));
 });
 
-test("a jump to itself is stuck_pc; a frame counter that nothing writes is reported", () => {
+test("a jump to itself is the end of the program; a frame counter that nothing writes is reported", () => {
   const run = record("*=$c000\nstart: sei\nhere: jmp here\ncount: .word 0", { instructions: 9000 });
+  const plain = report(run, { image: { address: 0xc000, bytes: run.memory.slice(0xc000, 0xc004), entry: 0xc000 } });
+  assert.equal(plain.verdict, "ended");
+  assert.equal(plain.faults, undefined);
+  assert.match(plain.notes[0], /has ended: it jumps to itself at here \(\$C001\)\. Interrupts are disabled, .* a trap\. try_run with address "start"/);
   const result = report(run, { frameCounter: 0xc004 });
-  assert.equal(result.verdict, "stuck_pc");
-  assert.match(result.faults[0], /jumps to itself at here \(\$C001\) with interrupts disabled/);
+  assert.equal(result.verdict, "fault_found");
   assert.ok(result.faults.some((fault) => /Nothing wrote the frame counter count/.test(fault)));
 });
 
@@ -248,5 +251,5 @@ test("a main loop that jumps to itself is no fault when the program's interrupt 
   assert.equal(driven.verdict, "running");
   assert.equal(driven.faults, undefined);
   assert.match(driven.notes[0], /display is switched off/);
-  assert.equal(report(record(source, { instructions: 2000 })).verdict, "stuck_pc");
+  assert.equal(report(record(source, { instructions: 2000 })).verdict, "ended");
 });

@@ -43,7 +43,8 @@ function rangeText(store: Store, symbols: Symbols): string {
   return `${store.count}x to ${gaps}${ranges}${each >= 2 ? `, ${Number.isInteger(each) ? "" : "about "}${Math.round(each)}x each` : ""}`;
 }
 
-export function summarizeWrites(flow: Flow, symbols: Symbols, before?: Uint8Array, limit = 4): WriteSummary {
+export function summarizeWrites(flow: Flow, symbols: Symbols, options: { readonly before?: Uint8Array; readonly loops: number; readonly chips: number; readonly single: number }): WriteSummary {
+  const { before, loops: limit } = options;
   const stores = new Map<number, Store>();
   const addresses = new Set<number>();
   for (const step of flow.steps) {
@@ -69,7 +70,7 @@ export function summarizeWrites(flow: Flow, symbols: Symbols, before?: Uint8Arra
   }
   for (const step of flow.steps) if (step.ea !== undefined && step.access !== "load" && single.has(step.ea) && step.value !== undefined && !isSystemCode(step.pc, flow.port)) single.get(step.ea)!.value = step.value;
   const describe = (entries: Array<[number, { count: number; value?: number }]>, chip: boolean) => {
-    const shown = entries.slice(0, chip ? 12 : 8).map(([address, { count, value }]) => {
+    const shown = entries.slice(0, chip ? options.chips : options.single).map(([address, { count, value }]) => {
       const name = chip ? `$${hex4(address)}` : place(address, symbols).replace(/ \(.*\)$/, "");
       const old = !chip && before && value !== undefined && before[address] !== value ? `$${hex2(before[address]!)}->` : "";
       return `${name}=${value === undefined ? "?" : `${old}$${hex2(value)}`}${count > 1 ? ` (${count}x)` : ""}`;

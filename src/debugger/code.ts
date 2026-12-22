@@ -51,9 +51,9 @@ export function programCode(flow: Flow, memory: Uint8Array, image: ProgramImage 
   return { main: walkCode(memory, main, flow.port), handlers: walkCode(memory, handlers, flow.port) };
 }
 
-/** Jumps and branches to themselves: where a test program ends. */
+/** Jumps to themselves: where a test program ends. */
 export function selfJumps(code: Code): number[] {
-  return [...code.values()].filter((step) => (step.op === JMP || isBranch(step.op)) && step.operand === step.pc).map((step) => step.pc);
+  return [...code.values()].filter((step) => step.op === JMP && step.operand === step.pc).map((step) => step.pc);
 }
 
 /** True when the program has installed an interrupt or NMI handler of its own. */
