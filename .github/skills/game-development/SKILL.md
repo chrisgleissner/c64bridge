@@ -23,7 +23,7 @@ Use this skill to write, port or extend a C64 game. It names the steps; the fact
 5. Iterate on VICE: `c64_select_backend` with `op: "select"` and `backend: "vice"`. Load with `c64_program` using `op: "load_prg"` or `op: "run_prg"` (or `upload_run_asm` for small code). Set breakpoints with `c64_debug` `op: "create_checkpoint"` and wait with `op: "wait_for_state"`. <!-- A:GDEV-613 -->
    When the game crashes, hangs or goes black, call `c64_debug` with `op: "diagnose"` first; `c64://skills/memory-debug`, step 5, names the operation for each symptom.
    After each change check the game with one call: `c64_program` `op: "run_and_check"` with `path` (source, PRG or project folder) and a `script` of inputs and expectations builds and starts the program on VICE, runs 500 frames without a gap and reports crashes, missed frames, raster jitter, torn or flickering objects, wrong notes, stray stores and unmet expectations with label and line, and one image. <!-- A:TOOL-960r -->
-6. Drive the game with `c64_input` (`op: "joystick"` or `op: "key"`) and verify with `c64_memory` (`op: "read"`, `op: "read_screen"`, `op: "wait_for_text"`) and `c64_graphics` with `op: "capture_frame"` and `format: "png"`.
+6. To drive the game step by step use `c64_input` (`op: "joystick"` or `op: "key"`) and verify with `c64_memory` (`op: "read"`, `op: "read_screen"`, `op: "wait_for_text"`) and `c64_graphics` with `op: "capture_frame"` and `format: "png"`.
    Arguments of the joystick, and how to check sound: `#input-and-sound`.
 7. Read the section for the step when you reach it:
 

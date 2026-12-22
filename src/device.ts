@@ -27,6 +27,8 @@ import { restoreSerialBus } from "./vice/drive1581.js";
 import { TrialDisks, type TrialDiskOutcome } from "./vice/trialDisks.js";
 import { jamAt, readJam } from "./testing/crashDiagnosis.js";
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
+import { atFullSpeed } from "./vice/speed.js";
+import { withoutRedraw } from "./testing/viceRunAhead.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
 import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
@@ -79,6 +81,8 @@ interface ViceSession {
   readonly stopCheckpointIds: Set<number>;
   jammed: boolean;
   resumedDuringExit?: boolean;
+  /** Checkpoints that an operation has set for its own wait: a stop there is not a debugger stop. */
+  readonly ownCheckpoints: Set<number>;
   /** Key bytes fed while the CPU was stopped and so still queued in VICE; cleared when the CPU leaves the stopped state. */
   queuedKeyBytes: number;
   readonly waiters: Set<() => void>;
@@ -860,6 +864,13 @@ function formatViceAddress(address: number): string {
   return `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
+/** The KERNAL's buffer for keys, the number of keys in it, and how many it holds. */
+const KEY_BUFFER = 0x0277;
+const KEY_COUNT = 0x00c6;
+const KEY_BUFFER_SIZE = 10;
+/** From this cycle after a reset VICE hands over keys: one second of the machine times KBDBUF_ALARM_DELAY (c64.c). */
+const KEYS_FROM_CYCLE = 1_030_000;
+
 /** Measured on x64sc: the KERNAL boot takes about 0.5 s in warp mode and 2.5 s at normal speed. */
 const BOOT_FIRST_CHECK_WARP_MS = 450;
 const BOOT_FIRST_CHECK_MS = 2200;
@@ -904,6 +915,9 @@ export class ViceBackend implements C64Facade {
   private startupPromise: Promise<void> | null = null;
   private monitorQueue: Promise<void> = Promise.resolve();
   private lastProcessStart = 0;
+  /** The number of the running operation, and of the one that has started VICE. */
+  private operation = 0;
+  private startedIn = -1;
   /**
    * The long-lived monitor session, or null. See ViceSession. Without one, every
    * operation connects, runs its commands, lets the CPU run (exit) and disconnects.
@@ -973,7 +987,8 @@ export class ViceBackend implements C64Facade {
     }
   }
 
-  private async waitForResponsiveMonitor(timeoutMs = 10_000): Promise<void> {
+  /** Connects to an emulator that has just been started, as soon as it answers. */
+  private async connectResponsive(timeoutMs: number): Promise<ViceClient> {
     const deadline = Date.now() + timeoutMs;
     let lastError: unknown;
     while (Date.now() < deadline) {
@@ -981,18 +996,29 @@ export class ViceBackend implements C64Facade {
       try {
         await client.connect(this.port, this.host);
         await client.info();
-        try { await client.exitMonitor(); } catch {}
-        return;
+        return client;
       } catch (error) {
         lastError = error;
-        await delay(250);
-      } finally {
         client.close();
+        await delay(50);
       }
     }
     throw lastError instanceof Error
       ? lastError
       : new Error(`VICE monitor at ${this.host}:${this.port} did not become responsive within ${timeoutMs}ms`);
+  }
+
+  /**
+   * Nobody follows a boot or a trace in real time or in the window. Warp mode is fast already. The settings are put back
+   * at the end, and VICE then draws the window, so it shows the state in which a debugger stop is left.
+   */
+  private async quickly<T>(client: ViceClient, fn: () => Promise<T>): Promise<T> {
+    const restoreRedraw = await withoutRedraw(client);
+    try {
+      return await (this.warp ? fn() : atFullSpeed(client, fn));
+    } finally {
+      if (client.isOpen) await restoreRedraw().catch(() => undefined);
+    }
   }
 
   /** How long a freshly reset machine is left alone before its first readiness check. */
@@ -1022,22 +1048,24 @@ export class ViceBackend implements C64Facade {
   private async resetToBasicPrompt(client: ViceClient, timeoutMs: number): Promise<{ pointersOk: boolean; promptOk: boolean; stopped?: boolean }> {
     await this.settleAttachedImage(client); // the reset moves the drive head, which writes a pending track
     await this.detachCartridge(client);
+    // The operation that has started VICE finds a machine that has just booted; a reset would only repeat that.
+    if (this.startedIn === this.operation) return this.quickly(client, () => waitForBootedPrompt(client, { timeoutMs }));
     const s = this.session;
     const stopsBefore = s?.stopEvents ?? 0;
-    return resetAndWaitForBasic(client, {
+    return this.quickly(client, () => resetAndWaitForBasic(client, {
       timeoutMs,
-      ...(s ? { stopped: () => s.stopEvents !== stopsBefore } : {}),
+      shortBoot: true,
+      ...(s ? { stopped: () => s.stopEvents !== stopsBefore, onCheckpoint: (id: number) => { s.ownCheckpoints.add(id); } } : {}),
       firstCheckMs: this.bootFirstCheckMs(),
       ...(this.debugEnabled ? { onSample: (p) => console.error("[vice-backend] BASIC pointers", p) } : {}),
-    });
+    }));
   }
 
   /** A freshly started emulator boots by itself: wait for its BASIC prompt instead of resetting it (a reset costs a second boot). */
   private async waitForBootedMachine(timeoutMs = 20_000): Promise<void> {
-    const client = new ViceClient();
+    const client = await this.connectResponsive(timeoutMs);
     try {
-      await client.connect(this.port, this.host);
-      const readiness = await waitForBootedPrompt(client, { timeoutMs });
+      const readiness = await this.quickly(client, () => waitForBootedPrompt(client, { timeoutMs }));
       // Without the resource the history keeps its built-in depth, or this VICE has none.
       try { await enlargeHistory(client); } catch {}
       try { await client.exitMonitor(); } catch {}
@@ -1092,10 +1120,8 @@ export class ViceBackend implements C64Facade {
     handle.process.once("exit", () => {
       ViceBackend.supervisors.delete(key);
     });
-    // startViceProcess has already talked to the monitor, so there is nothing left to protect with a fixed sleep:
-    // observe readiness instead (decision D1).
-    await this.waitForResponsiveMonitor(20_000);
     await this.waitForBootedMachine(20_000);
+    this.startedIn = this.operation;
   }
 
   private async ensureProcess(): Promise<void> {
@@ -1139,6 +1165,7 @@ export class ViceBackend implements C64Facade {
       releaseQueue = resolve;
     });
     await previous;
+    this.operation += 1;
     try {
       return await fn();
     } finally {
@@ -1301,7 +1328,7 @@ export class ViceBackend implements C64Facade {
     } else if (type === 0x11) {
       let checkpoint: ViceCheckpoint;
       try { checkpoint = s.client.decodeCheckpoint(frame); } catch { return; }
-      if (!checkpoint.hit) return;
+      if (!checkpoint.hit || s.ownCheckpoints.has(checkpoint.id)) return;
       if (checkpoint.temporary) s.stopping.delete(checkpoint.id); // VICE deletes a temporary checkpoint when it is hit
       if (checkpoint.stopOnHit) {
         s.stopCheckpointIds.add(checkpoint.id);
@@ -1366,10 +1393,6 @@ export class ViceBackend implements C64Facade {
   private async openSession(): Promise<ViceSession> {
     if (!this.mockMode) await this.ensureProcess();
     const client = await this.connectClient(new ViceClient());
-    if (this.manageProcess && this.lastProcessStart > 0) {
-      const settleDelay = 500 - (Date.now() - this.lastProcessStart);
-      if (settleDelay > 0) await delay(settleDelay);
-    }
     const s: ViceSession = {
       client,
       cpu: "running",
@@ -1380,6 +1403,7 @@ export class ViceBackend implements C64Facade {
       lost: null,
       stopEvents: 0,
       stopCheckpointIds: new Set(),
+      ownCheckpoints: new Set(),
       jammed: false,
       queuedKeyBytes: 0,
       waiters: new Set<() => void>(),
@@ -1559,7 +1583,7 @@ export class ViceBackend implements C64Facade {
       return await this.operate(s, async (client) => {
         s.control = control;
         try {
-          return await client.withCiaTimers("skip", () => fn(client, {
+          return await this.quickly(client, () => client.withCiaTimers("skip", () => fn(client, {
             run, wasStopped, leaveStopped: (stop) => { kept = stop ? { stop } : {}; },
             save: async () => {
               disks = await this.readTrialDisks(client, wasStopped ? undefined : run);
@@ -1593,7 +1617,7 @@ export class ViceBackend implements C64Facade {
               moved = false;
               return outcome;
             },
-          }));
+          })));
         } finally {
           s.control = undefined;
           if (saved) await fs.promises.rm(saved, { recursive: true, force: true });
@@ -1671,13 +1695,6 @@ export class ViceBackend implements C64Facade {
     if (this.debugEnabled) console.error("[vice-backend] connecting to VICE monitor", { host: this.host, port: this.port });
     const launch = options?.noLaunch !== true;
     const client = await this.connectClient(new ViceClient(), launch && options?.keepLostNotice !== true, launch);
-    if (this.manageProcess && this.lastProcessStart > 0) {
-      const sinceStart = Date.now() - this.lastProcessStart;
-      const settleDelay = 500 - sinceStart;
-      if (settleDelay > 0) {
-        await delay(settleDelay);
-      }
-    }
     try {
       if (this.debugEnabled) console.error("[vice-backend] connected to VICE monitor");
       return await fn(client);
@@ -1719,7 +1736,7 @@ export class ViceBackend implements C64Facade {
         bootToBasic: async () => {
           await this.settleAttachedImage(client);
           await this.detachCartridge(client);
-          return resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() });
+          return this.quickly(client, () => resetAndWaitForBasic(client, { timeoutMs: 20_000, firstCheckMs: this.bootFirstCheckMs() }));
         },
       }));
     });
@@ -1844,11 +1861,11 @@ export class ViceBackend implements C64Facade {
         const txttab = Buffer.alloc(2);
         txttab.writeUInt16LE(BASIC_START, 0);
         await client.memSet(0x002b, Buffer.concat([txttab, ViceBackend.basicPointerBytes(programEnd)]));
-        await client.keyboardFeed("RUN\r");
+        await this.typeKeys(client, Buffer.from("RUN\r", "ascii"));
       } else {
         // Not a BASIC program: BASIC's pointers stay as they are and the code is entered with SYS.
         started = `SYS ${address}`;
-        await client.keyboardFeed(`SYS${address}\r`);
+        await this.typeKeys(client, Buffer.from(`SYS${address}\r`, "ascii"));
       }
     });
     return { success: true, details: { loadAddress: formatViceAddress(loadAddress), started, reset: true } };
@@ -1960,7 +1977,12 @@ export class ViceBackend implements C64Facade {
           throw new Error(`VICE keyboard queue limit: ${stoppedSession.queuedKeyBytes} byte(s) are already queued while the CPU is stopped and ${queuedBytes} more would exceed ${VICE_KEYBOARD_QUEUE_LIMIT}. Resume the CPU first.`);
         }
       }
-      const delivered = await client.keyboardFeedBytes(bytes);
+      // The keys for a stopped machine wait in VICE.
+      const delivered = this.isCpuStopped() ? await client.keyboardFeedBytes(bytes) : await this.typeKeys(client, bytes);
+      if (delivered === undefined) {
+        const stoppedAt = await readProgramCounter(client);
+        return { delivered: 0, status: "stopped", pending: 0, ...(stoppedAt === undefined ? {} : { stoppedAt }) };
+      }
       if (delivered === 0) return { delivered, status: "drained", pending: 0 };
       if (this.isCpuStopped()) {
         const queuedSession = this.liveSession();
@@ -1976,6 +1998,31 @@ export class ViceBackend implements C64Facade {
         if (entry !== undefined) await client.checkpointDelete(entry).catch(() => undefined);
       }
     });
+  }
+
+  /**
+   * Hands keys to the machine and returns their number; the CPU stays stopped. VICE writes keys into the KERNAL's buffer only
+   * when its clock has reached the usual end of a boot (kbdbuf.c, `kernal_init_cycles`). After the short boot that would be a
+   * long wait at the prompt, so the keys are written here in the same way. More than the buffer holds waits for the clock;
+   * undefined then means that a checkpoint has stopped the CPU before, and nothing was typed.
+   */
+  private async typeKeys(client: ViceClient, bytes: Uint8Array): Promise<number | undefined> {
+    const keys = Buffer.from(bytes.filter((byte) => byte !== 0));
+    // A VICE that does not tell its clock has done the whole boot.
+    const clock = async () => Number(await client.cpuHistoryGet(1).then((entries) => entries[entries.length - 1]?.cycle, () => undefined) ?? KEYS_FROM_CYCLE);
+    if (await clock() < KEYS_FROM_CYCLE) {
+      const waiting = (await client.memGet(KEY_COUNT, KEY_COUNT))[0]!;
+      if (waiting + keys.length <= KEY_BUFFER_SIZE) {
+        await client.memSet(KEY_BUFFER + waiting, keys);
+        await client.memSet(KEY_COUNT, Buffer.of(waiting + keys.length));
+        return keys.length;
+      }
+      do {
+        await client.exitMonitor();
+        if (await client.stopWithin(20)) return undefined;
+      } while (await clock() < KEYS_FROM_CYCLE);
+    }
+    return await client.keyboardFeedBytes(keys);
   }
 
   private async waitForTypedKeys(client: ViceClient, delivered: number, timeoutMs: number, entry?: number, signal?: AbortSignal): Promise<KeyboardFeedResult> {
@@ -1995,13 +2042,14 @@ export class ViceBackend implements C64Facade {
     for (;;) {
       signal?.throwIfAborted();
       await client.exitMonitor();
-      await delay(gap);
+      // An entry that is passed ends the wait at once.
+      const passed = entry === undefined ? await delay(gap).then(() => false) : await client.hitWithin(entry, gap);
       signal?.throwIfAborted();
       // A checkpoint hit stopped the CPU while it ran: never resume it again.
       if (!client.cpuRunning || hit()) return await stoppedResult(pending);
       pending = (await client.memGet(0x00c6, 0x00c6))[0] ?? 0;
       if (hit()) return await stoppedResult(pending);
-      if (entry !== undefined && !(await client.checkpointList()).some(({ id }) => id === entry)) return { delivered, status: "drained", pending: 0 };
+      if (entry !== undefined && (passed || !(await client.checkpointList()).some(({ id }) => id === entry))) return { delivered, status: "drained", pending: 0 };
       emptyReads = pending === 0 ? emptyReads + 1 : 0;
       if (emptyReads >= 2) return { delivered, status: "drained", pending: 0 };
       if (pending !== lastPending) { lastPending = pending; lastChange = Date.now(); }

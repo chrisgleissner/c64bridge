@@ -364,12 +364,12 @@ test("a connection closed by VICE while paused is reported by resume as a warnin
 
 test("reset keeps stopping checkpoints and the connection that holds them (VICE-1)", async () => {
   await withClient(async (client, server) => {
-    await client.viceCheckpointCreate({ start: 0xc013 });
+    const { id } = await client.viceCheckpointCreate({ start: 0xc013 });
     assert.equal(server.stoppingCheckpoints, 1);
     await client.reset();
     assert.equal(server.unsafeCloses, 0, "the connection was not closed with a stopping checkpoint set");
     assert.equal(server.stoppingCheckpoints, 1, "the checkpoint survived the reset, as it does in VICE");
-    assert.ok(!server.commands.some(([cmd]) => cmd === 0x13), "no checkpoint delete was sent");
+    assert.deepEqual((await client.viceCheckpointList()).map((entry) => entry.id), [id], "the reset removed only the checkpoints of its own wait");
   }, { wedgeOnUnsafeClose: true });
 });
 
@@ -801,7 +801,7 @@ test("a tool call's pause that was queued behind a keyboard feed does not resume
 
 test("reset after a pause is sent on the held connection before the CPU is let go", async () => {
   await withClient(async (client, server) => {
-    await client.viceCheckpointCreate({ start: 0xc013 });
+    const { id } = await client.viceCheckpointCreate({ start: 0xc013 });
     await client.explicitPause();
     const from = server.commands.length;
     const held = server.commands[from - 1][1];
@@ -812,7 +812,7 @@ test("reset after a pause is sent on the held connection before the CPU is let g
     assert.ok(firstReset >= 0, "a reset was sent");
     assert.equal(sent[firstReset][1], held, "the first reset went out on the connection that held the pause");
     assert.ok(firstReset < firstExit, "the reset was sent before the CPU was let go (exit)");
-    assert.ok(!sent.some(([cmd]) => cmd === 0x13), "the stopping checkpoint was kept (VICE-1)");
+    assert.deepEqual((await client.viceCheckpointList()).map((entry) => entry.id), [id], "the stopping checkpoint was kept (VICE-1)");
     assert.equal(server.unsafeCloses, 0);
   }, { wedgeOnUnsafeClose: true });
 });

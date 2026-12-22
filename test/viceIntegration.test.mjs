@@ -767,7 +767,7 @@ test("HARD01-013 stopSync synchronously terminates the managed VICE process, for
   }
 });
 
-test("startViceProcess resumes emulation immediately after the monitor becomes ready", async (t) => {
+test("startViceProcess sends no monitor command, so the emulation is never stopped by the start", async (t) => {
   const trafficFile = path.join(os.tmpdir(), `c64bridge-vice-traffic-${process.pid}-${Date.now()}.log`);
   const fakeVice = createFakeViceBinary(t, "listen", { trafficFile });
   const previousDisplay = process.env.DISPLAY;
@@ -787,17 +787,19 @@ test("startViceProcess resumes emulation immediately after the monitor becomes r
       fs.rmSync(trafficFile, { force: true });
     });
 
-    // The fake VICE logs traffic asynchronously, so wait for the resume (0xAA)
-    // frame instead of sleeping a fixed 25 ms, which raced under load.
+    // Only a command stops the CPU of VICE, a connection does not. The fake VICE logs its traffic asynchronously, so a
+    // frame of this test shows when everything before it has been logged.
     const readFrames = () => (fs.existsSync(trafficFile) ? fs.readFileSync(trafficFile, "utf8") : "")
       .trim()
       .split("\n")
       .filter((line) => line.length > 0);
-    const deadline = Date.now() + 2_000;
-    while (!readFrames().some((line) => line.endsWith("aa")) && Date.now() < deadline) {
-      await delay(10);
-    }
-    assert.equal(readFrames().some((line) => line.endsWith("aa")), true);
+    const socket = net.connect({ host: "127.0.0.1", port: 6519 });
+    socket.on("error", () => {});
+    socket.write(Buffer.from("0202000000000100000085", "hex"));
+    const deadline = Date.now() + 10_000;
+    while (readFrames().length === 0 && Date.now() < deadline) await delay(10);
+    socket.destroy();
+    assert.deepEqual(readFrames().map((line) => line.slice(-2)), ["85"]);
   } finally {
     if (previousDisplay === undefined) {
       delete process.env.DISPLAY;

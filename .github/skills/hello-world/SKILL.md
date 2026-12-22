@@ -31,5 +31,5 @@ A single-backend VICE greeting takes the no-probe fast path (no screenshot, no v
 
 ## VICE window
 
-With a graphical session VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). VICE runs under Xvfb only with `VICE_VISIBLE=false`, `FORCE_XVFB=1` (the launcher accepts only the exact value `1`; with `true` or `yes` the greeting takes no fast path, and VICE does not move to Xvfb) or when no graphical session is detected (`DISABLE_XVFB=1` suppresses Xvfb in the last two cases). <!-- A:TOOL-099 -->
+With a graphical session VICE renders in a real visible emulator window (`VICE_VISIBLE` defaults to true). VICE runs without a window with `VICE_VISIBLE=false` or when no graphical session is detected (`DISABLE_XVFB=1` keeps the window on the current display in both cases), and with a window on Xvfb with `FORCE_XVFB=1` (the launcher accepts only the exact value `1`; `true` and `yes` switch off the greeting fast path but do not move VICE to Xvfb). <!-- A:TOOL-998 -->
 Without a visible window the fast path still skips the verification, so pass `verify: true`.
