@@ -9,6 +9,7 @@ import { cancelledResult, type ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
 import { loadRgbaImage } from "../assets/model.js";
 import { checkOutputTargets, encodePng, writeOutputFiles, type OutputFile } from "../assets/output.js";
+import { encodeFrames } from "../assets/framePng.js";
 import { compareImages, type RgbaImage } from "../assets/frameCompare.js";
 import { assembleGif, gifFrame } from "../assets/gif.js";
 import {
@@ -64,7 +65,6 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
       ];
       const { dir } = checkOutputTargets(args.outputDir, names, { overwrite: args.overwrite });
 
-      const files: OutputFile[] = [];
       const thumbs: RgbaImage[] = [];
       const gifFrames: Buffer[] = [];
       const incomplete: number[] = [];
@@ -102,17 +102,20 @@ export const graphicsSequenceOperations: GroupedOperationConfig[] = [
         if (frame.width !== width || frame.height !== height) {
           throw new ToolValidationError(`The frame size changed during the capture (${width}x${height} to ${frame.width}x${frame.height}).`, { path: "$.op" });
         }
-        const rgba = indexedToRgba(frame.pixels, width, height);
-        files.push({ name: frameFileName(index), data: encodePng(width, height, rgba) });
         if (args.contactSheet) {
           const tw = contactSheetThumbWidth(captured.length);
-          thumbs.push(thumbnail({ width, height, data: rgba }, tw, Math.max(1, Math.round((tw * height) / width))));
+          thumbs.push(thumbnail(frame, tw, Math.max(1, Math.round((tw * height) / width))));
         }
         if (args.gif) gifFrames.push(gifFrame(width, height, frame.pixels, delays[index]!));
         if (!frame.complete) incomplete.push(index);
         index += 1;
-        ctx.reportProgress?.(index, captured.length, "frames encoded");
       }
+      const encoded = await encodeFrames(captured, (count) => {
+        ctx.signal?.throwIfAborted();
+        ctx.reportProgress?.(count, captured.length, "frames encoded");
+      }).catch((error: unknown) => { if (ctx.signal?.aborted) return undefined; throw error; });
+      if (!encoded) return cancelled();
+      const files: OutputFile[] = encoded.map((data, frame) => ({ name: frameFileName(frame), data }));
       const count = captured.length;
       if (count < total) warnings.add(`Only ${count} of ${total} frames were captured.`);
 
