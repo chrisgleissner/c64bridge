@@ -1,6 +1,7 @@
 id	method	targets	evidence	checked	note
 TCH-001	unverified	any		2026-12-03	cc65 PETSCII string literal behaviour; no registered source (pilot-local ID)
 TCH-002	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	64tass 1.60 options -Wall, --cbm-prg, -l, -L exist and work; tool-version dependent; any inferred: host toolchain behaviour, no C64 target involved, not measured on a target
+TCH-002b	test	bridge	test:test/knowledge/gdevToolchain.test.mjs	2026-12-22	64tass 1.60 without -a, called with the arguments of c64_project; PETSCII and screen codes of the default upper-case set
 TCH-003	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	64tass -l writes lines 'name<TAB><TAB>= $addr' (hex with 4 digits for addresses); read by the bridge parser; any inferred: host toolchain behaviour, no C64 target involved, not measured on a target
 TCH-004	test	any	test:test/knowledge/gdevToolchain.test.mjs	2026-12-03	64tass --cbm-prg starts the PRG with its load address (low byte first); any inferred: host toolchain behaviour, no C64 target involved, not measured on a target
 TCH-005	test	bridge	test:test/knowledge/gdevToolchain.test.mjs ; src:ACME:src/symbol.c:66-97 ; src:ACME:src/acme.c:199-206	2026-12-03	ACME --vicelabels writes lines 'al C:xxxx .name' (ACME 0.96 source mirror); the bridge parser reads them

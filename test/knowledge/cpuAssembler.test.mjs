@@ -9,6 +9,7 @@ import { OPCODE_CYCLES } from "../../src/tools/translation/opcodeInventory.ts";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { parseOpcodeTable } from "./cpuTables.mjs";
+import { assemble64tass, have64tass, skipOrFail64tass } from "./gdevSupport.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
@@ -109,6 +110,28 @@ knowledgeTest(["CPU-020", "CPU-021"], "expression operators and precedence: unar
   const grammar = spec.slice(spec.indexOf("expr        ="), spec.indexOf("mnemonic    ="));
   const order = ['"|"', '"^"', '"&"', '"<<"', '"+"', '"*"'].map((t) => grammar.indexOf(t));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
+});
+
+knowledgeTest(["CPU-021d"], "< and > in front of an expression select a byte of all of it; parentheses give the other meaning", (t) => {
+  const source = "* = $c000\ntable = $04ff\n .byte >$04f0+$20, (>$04f0)+$20, <$04f0+$20, >$0100<<1, 1+>$04f0+$20\n lda #>table+1\n lda #(>table)+1\n lda #>table\n";
+  assert.deepEqual(body(source), [0x05, 0x24, 0x10, 0x02, 0x06, 0xa9, 0x05, 0xa9, 0x05, 0xa9, 0x04]);
+  // a table that does not end a page tells the two forms apart
+  assert.deepEqual(body("* = $c000\ntable = $0400\n lda #>table+1\n lda #(>table)+1\n"), [0xa9, 0x04, 0xa9, 0x05]);
+  assert.match(spec, /^\s+\| \("<"\|">"\) , expr ;/m);
+  if (!have64tass) return skipOrFail64tass(t, "64tass is required");
+  assert.deepEqual([...assemble64tass(source).prg], bytes(source));
+});
+
+knowledgeTest(["CPU-046"], "!scr stores screen codes: lower case shows capitals in the default character set, capitals show graphics characters", () => {
+  const line = /`(!scr "hello")`/.exec(spec.slice(spec.indexOf("### Minimal Directives")))[1];
+  assert.deepEqual(body(`* = $c000\n ${line}\n`), [0x08, 0x05, 0x0c, 0x0c, 0x0f]);
+  assert.deepEqual(body('* = $c000\n !scr "az"\n'), [0x01, 0x1a]);
+  assert.deepEqual(body('* = $c000\n !scr "HELLO"\n'), [0x48, 0x45, 0x4c, 0x4c, 0x4f]);
+  // the character table: the first five codes are the letters H E L L O, the others are no letters
+  const characters = new Map(read("data/graphics/character-set.csv").split("\n").slice(1).map((row) => { const cells = row.split(","); return [Number(cells[1]), cells[6]]; }));
+  for (const [index, code] of [0x08, 0x05, 0x0c, 0x0c, 0x0f].entries()) assert.equal(characters.get(code), `latin capital letter ${"hello"[index]}`);
+  for (const code of [0x48, 0x45, 0x4c, 0x4f]) assert.doesNotMatch(characters.get(code) ?? "", /letter/);
+  for (const other of ['.enc "screen"', '.scrcode "hello"']) assert.throws(() => bytes(`* = $c000\n ${other}\n`), /unsupported directive \.(enc|scrcode) \(use !scr "text" for screen codes, in lower case for the default character set\)/);
 });
 
 knowledgeTest(["CPU-023", "CPU-031", "CPU-032", "CPU-033", "CPU-034", "CPU-035"], "directives: .org and * =, .byte, .word, .fill, .align, .equ forms, name = expr, ds", () => {

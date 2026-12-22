@@ -26,6 +26,13 @@ const DEFINITION = /^(\s*)(\++|-+)(?=\s|$)/;
 const REFERENCE = /^((?:\S+:\s*)*\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+)(\++|-+)(\s*)$/;
 const NULL_TEXT = /^((?:[A-Za-z_.][\w.]*:?\s+|\s+)*)\.null(\s+\S.*?)(\s*)$/i;
 
+/** Answer to the screen-code directives of 64tass and ca65. */
+const SCREEN_CODES = 'use !scr "text" for screen codes, in lower case for the default character set';
+/** A block directive of ACME that is refused, and the lines that fail only because of it: the closing brace and `+name` calls of a macro. */
+const REFUSED_BLOCK = /^\s*!\w+.*\{\s*$/;
+const REFUSED_MACRO = /^\s*!macro\b/i;
+const MACRO_CALL = /^\s*(?:[A-Za-z_.][\w.]*:?\s+)?\+[A-Za-z_]/;
+
 const SUPPORTED_LIST = /; supported: \.org.*?(?= \(a local label|$)/s;
 
 /** Splits a source line into its code and its comment, with every string blanked out in `bare`, which has the length of `code`. */
@@ -137,7 +144,8 @@ class SourceRewriter {
         return label ? `the anonymous label ${label.sign} of line ${label.line}` : name;
       })
       .replace(/Anonymous labels \(\+ and -, as in 64tass and ACME\) are not supported/, "An anonymous label (+ or -) needs its counterpart in the same file, outside macro and repeat bodies")
-      .replace(".text/.ascii ;", ".text/.ascii/.null ;");
+      .replace(".text/.ascii ;", ".text/.ascii/.null ;")
+      .replace(/(unsupported directive \.(?:enc|scrcode));(.*?)(?: \(a local label needs a trailing ":"\))?$/s, `$1 (${SCREEN_CODES});$2`);
   }
 
   isGenerated(name: string): boolean { return this.labels.has(name); }
@@ -207,7 +215,13 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   const { rewriter, text, options: prepared } = prepare(source, options);
   const result = toolkitDiagnostics(text, prepared);
   let listed = false;
-  const diagnostics = result.diagnostics.map((diagnostic) => {
+  const refused = result.diagnostics.filter(({ message, text: line }) => message.startsWith("unsupported directive") && REFUSED_BLOCK.test(line));
+  const refusedMacro = refused.some(({ text: line }) => REFUSED_MACRO.test(line));
+  const causes = result.diagnostics.filter((diagnostic) => {
+    const line = splitLine(rewriter.original(diagnostic.file, diagnostic.line, diagnostic.text)).code;
+    return !(diagnostic.severity === "error" && ((refused.length > 0 && line.trim() === "}") || (refusedMacro && MACRO_CALL.test(line))));
+  });
+  const diagnostics = causes.map((diagnostic) => {
     let message = rewriter.message(diagnostic.message);
     if (SUPPORTED_LIST.test(message)) {
       if (listed) message = message.replace(SUPPORTED_LIST, "");

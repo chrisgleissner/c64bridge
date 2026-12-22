@@ -89,3 +89,10 @@ test("branches that cross a page give one warning that names their lines", () =>
   assert.match(merged.message, /^3 branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only \(lines 3, 4, 5\)$/);
   assert.equal(crossing(assemble(0)).length, 0);
 });
+
+test("a refused ACME macro is the only error; its closing brace and its calls are not listed as further ones", () => {
+  const errors = (source) => assembleWithDiagnostics(source).diagnostics.filter((d) => d.severity === "error").map((d) => [d.line, d.message.replace(/;.*/s, "")]);
+  assert.deepEqual(errors("* = $c000\n!macro flash .n {\n inc $d020\n}\n +flash 1\nl: +flash 2 ; twice\n rts\n"), [[2, "unsupported directive !macro"]]);
+  // without a refused block the same lines are errors of their own
+  assert.deepEqual(errors("* = $c000\n +flash 1\n}\n").map(([line]) => line), [2, 3]);
+});
