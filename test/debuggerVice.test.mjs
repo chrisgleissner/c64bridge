@@ -301,3 +301,81 @@ test("real VICE: a trial leaves the machine as it was, a JAM is no dead end, and
     assert.match(JSON.stringify(await debug("diagnose")), /JAM/);
   });
 });
+
+/** Starts the program and returns when it has reached `label`. No fixed time: the computer may be busy. */
+async function startUntil(call, program, label) {
+  await call("c64_program", { op: "upload_run_asm", program });
+  const { hit } = await call("c64_debug", { op: "create_checkpoint", address: label, temporary: true, waitMs: 60_000 });
+  assert.equal(hit, true, `the program reaches ${label}`);
+  await call("c64_debug", { op: "continue_execution" });
+}
+
+const COUNTER = `*=$c000
+start: sei
+ lda #$7f
+ sta $dc0d
+ lda $dc0d
+ lda #<irq
+ sta $0314
+ lda #>irq
+ sta $0315
+ lda #100
+ sta $d012
+ lda #$1b
+ sta $d011
+ lda #1
+ sta $d01a
+ cli
+main: jmp main
+irq: asl $d019
+ inc frames
+ jmp $ea81
+clear: lda #0
+ sta $fb
+ lda #$20
+ sta $fc
+ ldx #$60
+ ldy #0
+ lda #$55
+c1: sta ($fb),y
+ iny
+ bne c1
+ inc $fc
+ dex
+ bne c1
+ rts
+restart: ldx #$ff
+ txs
+ sei
+ cld
+ lda #0
+ sta frames
+ cli
+ jmp main
+frames: .byte 0`;
+
+test("real VICE: a trial counts every store of its frames, names only used addresses, and a restart does not return", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6593, display: ":193" }, async (call) => {
+    const tryRun = (args) => call("c64_debug", { op: "try_run", ...args });
+    await startUntil(call, COUNTER, "irq");
+    for (const frames of [3, 8, 10, 25]) {
+      const { outcome, writes, notes } = await tryRun({ frames });
+      const text = writes.join("\n");
+      const [, old, now, count] = /frames=\$(..)->\$(..) \((\d+)x\)/.exec(text) ?? [];
+      assert.equal((parseInt(now, 16) - parseInt(old, 16)) & 0xff, Number(count), text);
+      assert.ok(Math.abs(Number(count) - frames) <= 1, `${frames} frames: ${text}`);
+      assert.equal(notes, undefined);
+      assert.match(outcome, new RegExp(`^still running after ${frames}\\.[01] frames$`));
+    }
+    const { returned, writes } = await tryRun({ address: "clear", frames: 50 });
+    assert.equal(returned, true);
+    assert.match(writes[0], /^STA \(\$FB\),Y at c1: 24576x to \$2000-\$7FFF, value \$55$/, writes.join("\n"));
+    const restart = await tryRun({ address: "restart", frames: 5 });
+    assert.deepEqual([restart.returned, restart.cycles], [false, undefined], JSON.stringify(restart));
+    assert.match(restart.outcome, /^still running after 5\.[01] frames$/);
+    // A stopped CPU gives the same.
+    await call("c64_system", { op: "pause" });
+    assert.match((await tryRun({ frames: 6 })).writes.join(), /frames=\S+ \([567]x\)/);
+    assert.equal((await tryRun({ address: "restart", frames: 3 })).returned, false);
+  });
+});

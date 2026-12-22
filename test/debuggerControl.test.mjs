@@ -388,8 +388,7 @@ test("each trial and each trace of a stopped CPU gives the same result, although
   for (const index of [2, 3, 4, 5]) assert.equal(frames[index].replace(/\.\d|1[01] hits/, ""), frames[index % 2].replace(/\.\d|1[01] hits/, ""));
 });
 
-test("a short trial that VICE lets run 20 frames too long still lists the first store", async () => {
-  // Under load the host stops a VICE in warp mode late.
+test("a trial ends after its frames, although a busy host stops VICE 20 frames too late", async () => {
   for (const history of [true, false]) {
     const vice = fakeVice("*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l", { idle: true });
     if (!history) vice.history.length = 0;
@@ -399,35 +398,100 @@ test("a short trial that VICE lets run 20 frames too long still lists the first 
     const report = await trial(vice, { address: 0xc000, frames: 3 });
     assert.match(report.writes[0], /\$3000=/);
     assert.equal(report.notes, undefined);
-    assert.match(report.outcome, /^still running after 2\d\.\d frames/);
+    assert.match(report.outcome, /^still running after 3\.0 frames/);
   }
 });
 
-test("a trial longer than the history says that its beginning is missing", async () => {
-  const source = "*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l";
-  const long = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 14 });
-  assert.match(long.writes.join(), /^none in the last \d+\.\d frames, which is all that the history still holds$/);
-  assert.match(long.notes.join(" "), /holds only the last \d+\.\d frames of the trial, so writes and faults are from these; .* Fewer frames show/);
-  const short = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 1 });
-  assert.equal(short.notes, undefined);
-  assert.match(short.writes[0], /\$3000=/);
+/** The interrupt counter and the fill routine whose counts and addresses were wrong beyond 65,535 instructions. */
+const COUNTED = "*=$c000\nmain: ldx #250\nd: nop\n nop\n dex\n bne d\n inc fr\n bne main\n inc fr+1\n jmp main\nclear: lda #$20\n sta $fc\n lda #0\n sta $fb\n ldx #$60\n ldy #0\n lda #$55\nc1: sta ($fb),y\n iny\n bne c1\n inc $fc\n dex\n bne c1\n rts\nfr: .word 0";
+
+test("a trial of more than 65,535 instructions counts every store and names only addresses that were used", async () => {
+  for (const frames of [3, 10, 20]) {
+    const vice = fakeVice(COUNTED);
+    const fr = vice.names.get("fr");
+    const { writes, notes, outcome } = await trial(vice, { frames, keep: true });
+    const counted = vice.mem[fr] | (vice.mem[fr + 1] << 8);
+    assert.ok(counted > frames * 5);
+    assert.match(writes.join("\n"), new RegExp(`fr=\\S+ \\(${counted}x\\)`), `${frames} frames: ${counted}`);
+    assert.equal(notes, undefined);
+    assert.match(outcome, new RegExp(`^still running after ${frames}\\.0 frames`));
+  }
+  const vice = fakeVice(COUNTED, { idle: true, memory: { 0xfb: [0x00, 0x04] } });
+  const { returned, writes } = await trial(vice, { address: vice.names.get("clear"), frames: 50 });
+  assert.equal(returned, true);
+  assert.match(writes[0], /^STA \(\$FB\),Y at c1: 24576x to \$2000-\$7FFF, value \$55$/);
 });
 
-test("the values of a trial that is longer than the history are those of the recorded part, and never older ones", async () => {
-  const source = "*=$c000\nstart: inc lives\n ldy #0\n lda #$55\n sta ($fb),y\n inc $fb\n ldx #0\nd: nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n dex\n bne d\n jmp start\nlives: .byte $88";
+test("[A:TOOL-970c] a trial beyond the instructions that are kept says that its beginning is missing, and gives no older values", async () => {
+  const source = "*=$c000\nstart: inc lives\n lda #1\n sta $3000\nagain: ldy #0\n lda #$55\n sta ($fb),y\n inc $fb\n ldx #0\nd: nop\n nop\n nop\n dex\n bne d\n inc lives\n jmp again\nlives: .byte $88";
   for (const address of [undefined, 0xc000]) {
-    const vice = fakeVice(source, { idle: address !== undefined, memory: { 0xfb: [0x88, 0x20] } });
-    const long = await trial(vice, { ...(address === undefined ? {} : { address }), frames: 30, keep: true });
+    const vice = fakeVice(source, { idle: address !== undefined, memory: { 0xfb: [0x10, 0x20] } });
+    const long = await trial(vice, { ...(address === undefined ? {} : { address }), frames: 34, keep: true });
     const [now, pointer] = [vice.mem[vice.names.get("lives")], vice.mem[0xfb]];
     const values = long.writes.join("\n");
-    const last = new RegExp(`lives=\\$${now.toString(16).toUpperCase()} `);
-    assert.match(values, last, "the last value is the one in memory");
-    assert.ok(!/\$88->/.test(values), values);
-    const stored = /STA \(\$FB\),Y .*x to \$20([0-9A-F]{2})-\$20([0-9A-F]{2})/.exec(values) ?? [values];
-    assert.equal(parseInt(stored[2], 16), pointer - 1, values);
-    assert.match(long.notes.join(" "), /The history holds only the last \d+\.\d frames/);
+    assert.match(values, new RegExp(`lives=\\$${now.toString(16).toUpperCase().padStart(2, "0")} `), "the last value is the one in memory");
+    assert.doesNotMatch(values, /->|\$3000/, "nothing about the time before the recorded part");
+    const stored = /STA \(\$FB\),Y .*?(\d+)x to \$20([0-9A-F]{2})-\$20([0-9A-F]{2})/.exec(values) ?? [values];
+    assert.equal(parseInt(stored[3], 16), pointer - 1, values);
+    assert.equal(Number(stored[1]), pointer - parseInt(stored[2], 16), values);
+    assert.match(long.notes.join(" "), /holds only the last \d+\.\d frames of the trial, so writes and faults are from these; .* Fewer frames show/);
     assert.ok(long.changed.some((line) => /88 -> /.test(line)), long.changed.join("\n"));
   }
+  const quiet = await trial(fakeVice("*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l", { idle: true }), { address: 0xc000, frames: 34 });
+  assert.match(quiet.writes.join(), /^none in the last \d+\.\d frames, which is all that the history still holds$/);
+});
+
+test("a stop at the interrupted place is a return only when the pushed address was taken by an RTS", async () => {
+  const source = "*=$c000\ngame: inc score\n ldy #0\ng1: iny\n bne g1\n jmp game\nrestart: ldx #$f6\n txs\n lda #0\n sta score\n jmp game\nsub: lda #1\n sta $3000\n rts\nscore: .byte 0";
+  // At every place of the loop: the restart passes the interrupted instruction again with the same stack pointer.
+  for (const steps of [1, 2, 3, 6, 700]) {
+    const vice = fakeVice(source);
+    for (let count = 0; count < steps; count += 1) vice.cpu.step();
+    const restart = await trial(vice, { address: vice.names.get("restart"), frames: 5 });
+    assert.deepEqual([restart.returned, restart.cycles], [false, undefined], `after ${steps} instructions`);
+    assert.match(restart.outcome, /^still running after 5\.0 frames/);
+    assert.match(restart.writes.join(), /score=.*\(\d{2,}x\)/, "the frames after that place are examined");
+    const sub = await trial(vice, { address: vice.names.get("sub"), frames: 5 });
+    assert.deepEqual([sub.returned, sub.cycles], [true, 12]);
+    const start = vice.names.get("score");
+    const { record, report } = await trace(vice, { start, end: start, entry: vice.names.get("restart"), frames: 3, maxHits: 2000 });
+    assert.equal(record.unreturned, true);
+    assert.ok(record.cycles > 3 * 19656 - 100, "the trace goes on");
+    assert.match(report.note, /had not returned/);
+    assert.equal(vice.checkpoints.size, 0);
+  }
+});
+
+test("an interrupt right after the return does not hide it", async () => {
+  const vice = fakeVice("*=$c000\nmain: jmp main\nsub: lda #1\n sta $3000\n rts\nirq: inc $3001\n rti", { memory: { 0x01: [0x35] } });
+  vice.mem.set([vice.names.get("irq") & 0xff, vice.names.get("irq") >> 8], 0xfffe);
+  const { step } = vice.cpu;
+  vice.cpu.i = 0;
+  let armed = true;
+  vice.cpu.step = () => {
+    const op = vice.mem[vice.cpu.pc];
+    step.call(vice.cpu);
+    if (op === 0x60 && armed) { armed = false; vice.cpu.irq(); }
+  };
+  const { returned, cycles, writes } = await trial(vice, { address: vice.names.get("sub") });
+  assert.deepEqual([returned, cycles], [true, 12], "the time of the interrupt is not the routine's");
+  assert.match(writes.join(), /\$3001=\$00->\$01/);
+});
+
+test("a program that has its own code where the ROM's end of a program is does not end there", async () => {
+  // $FE66 in the RAM below the KERNAL.
+  const vice = fakeVice("*=$c000\nstart: lda #$35\n sta $01\n jmp $fe66", { idle: true, memory: { 0xfe66: [0xee, 0x00, 0x30, 0x4c, 0x66, 0xfe] } });
+  assert.match((await trial(vice, { address: 0xc000, frames: 2 })).outcome, /^still running after 2\.0 frames/);
+  const warm = await trial(fakeVice("*=$c000\nstart: jmp $fe66", { idle: true }), { address: 0xc000, frames: 2 });
+  assert.equal(warm.outcome, "ended: the KERNAL restarts BASIC ($FE66)");
+});
+
+test("the CPU history is asked for 65,535 instructions at most, because VICE counts in 16 bits", async () => {
+  await withMocks("vice", async (client, vice) => {
+    vice.cpuHistory = Array.from({ length: 70_000 }, (_, index) => ({ pc: 0xc000 + (index & 0xff), cycle: 1000 + index * 2, bytes: [0xea] }));
+    const entries = await client.viceCpuHistoryGet(400_000);
+    assert.deepEqual([entries.length, Number(entries[0].cycle)], [65_535, 1000 + 2 * (70_000 - 65_535)]);
+  });
 });
 
 test("[A:TOOL-970c] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
