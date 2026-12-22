@@ -112,6 +112,54 @@ for (const model of MODELS) {
   });
 }
 
+/** A main loop that expects its registers and the stack pointer to stay as they are; $C003 counts the interrupts, $C004 and $C005 the losses. */
+const WATCH = `main:   tsx
+        stx $c006
+again:  lda #$11
+        ldx #$22
+        ldy #$33
+check:  inc $c800
+        cmp #$11
+        bne lost
+        cpx #$22
+        bne lost
+        cpy #$33
+        bne lost
+        tsx
+        cpx $c006
+        bne shifted
+        ldx #$22
+        jmp check
+shifted: inc $c005
+        jmp main
+lost:   inc $c004
+        jmp again
+`;
+
+/** Lost registers and stack bytes of the main loop after 200 interrupts. */
+async function losses(vice, source) {
+  const text = program(MODELS[0], replace(source, "stable: ;", "stable: inc $c003\n        ;"));
+  const start = text.indexOf("main:   inc $c800,x"), end = text.indexOf("jmp main\n", start) + "jmp main\n".length;
+  return withMachine(vice, { args: ["-pal"] }, async (m) => {
+    await m.asm(text.slice(0, start) + WATCH + text.slice(end), { wait: false });
+    const deadline = Date.now() + 120_000;
+    while ((await m.peek(0xc002))[0] !== 0x5a) assert.ok(Date.now() < deadline, "the counters are cleared");
+    for (;;) {
+      const [interrupts, registers, stack] = await m.peek(0xc003, 3);
+      if (interrupts >= 200) return { registers, stack };
+      assert.ok(Date.now() < deadline, "the interrupt runs");
+    }
+  });
+}
+
+viceKnowledgeTest(["GDEV-808"], "x64sc -pal: IRQ 2 restores the registers that IRQ 1 saved, and leaves the stack as it was", { display: true }, async (t, vice) => {
+  assert.deepEqual(await losses(vice, routine()), { registers: 0, stack: 0 });
+  // Controls: without the TXS the frame of IRQ 2 stays on the stack, and without TAX the X register is lost.
+  const kept = await losses(vice, replace(routine(), "irq2:   txs ", "irq2:   nop "));
+  assert.ok(kept.stack > 0 || kept.registers > 0, JSON.stringify(kept));
+  assert.ok((await losses(vice, replace(routine(), "        pla\n        tax\n", "        pla\n        nop\n"))).registers > 0);
+});
+
 /** The routine with other code at `stable`, on another line, in the setup of section 1 after `prepare`. */
 const effect = (line, code, prepare) => replace(program(MODELS[0], replace(replace(routine(), "LINE = 100 ", `LINE = ${line} `), "stable: ; ... cycle-exact code, always from the same cycle of LINE+2 ...\n", `stable:\n${code}`)),
   "        lda #$5a\n", `${prepare}        lda #$5a\n`);

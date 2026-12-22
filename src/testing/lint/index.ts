@@ -70,11 +70,19 @@ const RMW_OPS = new Set(["INC", "DEC", "ASL", "LSR", "ROL", "ROR"]);
 const A_WRITES = new Set(["LDA", "ADC", "SBC", "AND", "ORA", "EOR", "PLA", "TXA", "TYA"]);
 const X_WRITES = new Set(["LDX", "TAX", "INX", "DEX", "TSX"]);
 const Y_WRITES = new Set(["LDY", "TAY", "INY", "DEY"]);
+const STACK_OPS = new Set(["PHA", "PLA", "PHP", "PLP", "TXS"]);
 const BRANCHES = new Set(["BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"]);
+
+const NOP = 0xea;
 
 function decode(listing: readonly ListingEntry[]): Instr[] {
   const out: Instr[] = [];
   listing.forEach((entry, index) => {
+    // A run of NOPs is often written as data (`.fill 12, $ea`), and the code goes on behind it.
+    if (entry.cycles === undefined && entry.bytes.length > 0 && entry.bytes.every((byte) => byte === NOP)) {
+      out.push({ entry, op: "NOP", mode: "implied", operand: undefined, length: entry.byteCount, next: entry.address + entry.byteCount, index });
+      return;
+    }
     if (entry.cycles === undefined || entry.bytes.length === 0) return;
     const info = OPCODES_BY_BYTE[entry.bytes[0]!];
     if (!info) return;
@@ -220,11 +228,40 @@ const TRANSFERS: Readonly<Record<string, readonly [Register, Register]>> = { TXA
 const isDevice = (address: number) => (address >= 0xd000 && address <= 0xdfff) || address >= 0xfffa;
 
 /**
+ * The path with the program's own subroutines in place of their calls, so that a save in one of them is seen. A subroutine with
+ * branches, jumps or work on the stack is left out, and with it the registers that it loads or stores: these are `unknown`.
+ */
+function withSubroutines(all: readonly Instr[], path: readonly Instr[], depth = 0): { instrs: Instr[]; unknown: Set<Register> } {
+  const instrs: Instr[] = [];
+  const unknown = new Set<Register>();
+  for (const i of path) {
+    const from = i.op === "JSR" ? all.findIndex((other) => other.entry.address === i.operand) : -1;
+    if (from < 0) {
+      if (i.op !== "JSR") instrs.push(i);
+      continue;
+    }
+    const body = collectBody(all, from);
+    const simple = depth < 4 && body.at(-1)!.op === "RTS" && !body.some((other) => BRANCHES.has(other.op) || other.op === "JMP" || STACK_OPS.has(other.op));
+    if (!simple) {
+      for (const other of reachable(all, body)) for (const register of [LOADS[other.op], STORES[other.op]]) if (register) unknown.add(register);
+      continue;
+    }
+    const inner = withSubroutines(all, body.slice(0, -1), depth + 1);
+    instrs.push(...inner.instrs);
+    for (const register of inner.unknown) unknown.add(register);
+  }
+  return { instrs, unknown };
+}
+
+/**
  * Follows the values that A, X and Y have at the entry of a handler through registers, stack and memory along one path to RTI.
  * `missing`: registers that end with another value and were never saved. `unrestored`: a saved register ends with another value,
- * or the path pushes more or fewer bytes than it pulls.
+ * or the path pushes more or fewer bytes than it pulls. A path that sets the stack pointer can pull what another handler pushed
+ * (the second interrupt of a double raster interrupt), so nothing is said about it.
  */
-function checkSaves(instrs: readonly Instr[]): { missing: string[]; unrestored: boolean } {
+function checkSaves(all: readonly Instr[], path: readonly Instr[]): { missing: string[]; unrestored: boolean } {
+  if (path.some((i) => i.op === "TXS")) return { missing: [], unrestored: false };
+  const { instrs, unknown } = withSubroutines(all, path);
   /** The register whose entry value a register, a stack byte or an address holds; undefined for any other value. */
   type Held = Register | undefined;
   const regs: Record<Register, Held> = { A: "A", X: "X", Y: "Y" };
@@ -253,8 +290,8 @@ function checkSaves(instrs: readonly Instr[]): { missing: string[]; unrestored: 
     else if (Y_WRITES.has(i.op)) regs.Y = undefined;
     else if (RMW_OPS.has(i.op) && address !== undefined) memory.delete(address);
   }
-  const lost = (["A", "X", "Y"] as const).filter((register) => regs[register] !== register);
-  const net = netPulls(instrs);
+  const lost = (["A", "X", "Y"] as const).filter((register) => regs[register] !== register && !unknown.has(register));
+  const net = netPulls(path);
   return { missing: lost.filter((register) => !saved.has(register)), unrestored: net !== undefined && (net !== 0 || lost.some((register) => saved.has(register))) };
 }
 
@@ -384,7 +421,7 @@ export function lintListing(input: LintInput, options: LintOptions = {}): LintRe
       const bad = rtiPaths.find((p) => ![3, undefined].includes(netPulls(p.instrs)));
       if (bad) add("irq-no-restore", bad.instrs[bad.instrs.length - 1]!.entry, `Interrupt handler ${h.name} ends with RTI, but the KERNAL pushed A, X and Y before it jumped through $0314: end with JMP $EA81, or with PLA TAY PLA TAX PLA RTI.`);
     } else if (h.entry === "direct") {
-      const bad = rtiPaths.map((p) => ({ p, c: checkSaves(p.instrs) }));
+      const bad = rtiPaths.map((p) => ({ p, c: checkSaves(all, p.instrs) }));
       const noSave = bad.find((b) => b.c.missing.length > 0);
       if (noSave) add("irq-no-save", h.start.entry, `Interrupt handler ${h.name} changes ${noSave.c.missing.join(", ")} without saving ${noSave.c.missing.length > 1 ? "them" : "it"} on a path to RTI.`);
       const noRestore = bad.find((b) => b.c.unrestored);
