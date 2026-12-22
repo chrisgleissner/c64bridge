@@ -189,7 +189,7 @@ const createCheckpointArgsSchema = objectSchema({
   properties: {
     op: literalSchema("create_checkpoint"),
     address: sharedAddressSchema,
-    endAddress: optionalSchema(addressSchema({ description: "Inclusive end, in the forms of address." })),
+    endAddress: optionalSchema(addressSchema({ description: "Inclusive end, in the same forms as address." })),
     stopOnHit: optionalSchema(booleanSchema({ description: "Pause when hit.", default: true })),
     enabled: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
     temporary: optionalSchema(booleanSchema({ description: "One-shot. Requires a running CPU.", default: false })),
@@ -949,7 +949,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       // Samples taken over time are only needed when the caller asks for them or VICE has no CPU history.
       if (parsed.samples === undefined) {
         const quick = await diagnoseFromHistory(ctx, {
-          lines: (parsed.history as number | undefined) ?? 8, ...(codeRange ? { codeRange } : {}), ...(counter === undefined ? {} : { frameCounter: counter }),
+          lines: (parsed.history as number | undefined) ?? 8, ...(parsed.history === undefined ? {} : { showLast: true }), ...(codeRange ? { codeRange } : {}), ...(counter === undefined ? {} : { frameCounter: counter }),
         });
         if (quick) return jsonResult(quick, { success: true, verdict: quick.verdict });
       }
@@ -1134,7 +1134,7 @@ async function readChips(client: Pick<ViceClient, "dumpSnapshot">): Promise<Chip
 }
 
 /** Every fault of the last executed instructions, from one stop of the CPU. Undefined on a VICE without CPU history. */
-async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; frameCounter?: number; codeRange?: { start: number; end: number } }): Promise<(Diagnosis & CpuState) | undefined> {
+async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; showLast?: boolean; frameCounter?: number; codeRange?: { start: number; end: number } }): Promise<(Diagnosis & CpuState) | undefined> {
   const state = await cpuStateOf(ctx);
   const here = await ctx.client.viceRunsHere();
   const read = await ctx.client.viceInspect(async (client) => {
@@ -1154,7 +1154,7 @@ async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; fram
   const executed = analyzeFlow(read.view.history!.slice(-1), read.view.memory).steps[0];
   const reason = read.view.checkpoints.map((checkpoint) => describeCheckpointHit(checkpoint, labels.get(checkpoint.id), executed, symbols)).join("; ");
   const { verdict, ...rest } = diagnose({
-    ...read, symbols, stopped: state.cpu === "stopped", lines: options.lines, segments: getProgramSegments(), ...(getProgramImage() ? { image: getProgramImage()! } : {}),
+    ...read, symbols, stopped: state.cpu === "stopped", lines: options.lines, ...(options.showLast ? { showLast: true } : {}), segments: getProgramSegments(), ...(getProgramImage() ? { image: getProgramImage()! } : {}),
     ...(reason ? { reason } : {}), ...(options.codeRange ? { codeRange: options.codeRange } : {}),
     ...(options.frameCounter === undefined ? {} : { frameCounter: options.frameCounter }),
   });

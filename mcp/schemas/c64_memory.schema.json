@@ -15,7 +15,8 @@
         "fill_memory",
         "search_memory",
         "compare_memory",
-        "save_memory"
+        "save_memory",
+        "find_variable"
       ],
       "description": "Selects the operation."
     },
@@ -174,16 +175,18 @@
     "startAddress": {
       "type": [
         "string",
-        "integer"
+        "integer",
+        "null"
       ],
-      "description": "Start of the search range, in the same forms as address."
+      "description": "Start of the search range, in the same forms as address. Limits depend on op."
     },
     "endAddress": {
       "type": [
         "string",
-        "integer"
+        "integer",
+        "null"
       ],
-      "description": "End of the search range (inclusive), in the same forms as startAddress."
+      "description": "End of the search range (inclusive), in the same forms as startAddress. Limits depend on op."
     },
     "maxResults": {
       "type": [
@@ -231,11 +234,16 @@
       ],
       "description": "Prepend a 2-byte load address (PRG). Default true.",
       "default": true
+    },
+    "test": {
+      "type": "string",
+      "description": "start, then per round: equal, changed, higher, lower (against the last round) or the exact value (3, $03).",
+      "minLength": 1
     }
   },
   "required": [
     "op"
   ],
-  "description": "Memory operations.\n\nOperations:\n- read: Read a range of bytes with address metadata. Required: address. Optional: length, format, bank.\n- write [write]: Write hex bytes into RAM. Required: address, bytes. Optional: verify, expected, mask, abortOnMismatch.\n- read_screen: Return the 40x25 text screen as ASCII.\n- wait_for_text: Poll the screen for a substring or regex. Required: pattern. Optional: isRegex, caseInsensitive, timeoutMs, intervalMs.\n- wait_until: Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. Required: condition, timeoutMs. Optional: pollIntervalMs, maxIterations, includeIo.\n- list_basic: List the BASIC program in memory as text.\n- disassemble: Disassemble memory into 6502/6510 instructions, with loaded labels. Required: address. Optional: length, instructionCount.\n- copy_memory [write]: Copy a RAM region to another address. Required: source, dest, length. Optional: includeIo.\n- fill_memory [write]: Fill a memory range with a repeating byte pattern. Required: address, length, pattern.\n- search_memory: Search a memory range for a byte pattern. Required: startAddress, endAddress, pattern. Optional: maxResults, includeIo.\n- compare_memory: Compare two memory regions and report differences. Required: address1, address2, length. Optional: maxDiffs, includeIo.\n- save_memory [write]: Dump a memory range to a local file (optional PRG header). Required: startAddress, endAddress, filePath. Optional: asPrg, includeIo.",
+  "description": "Memory operations.\n\nOperations:\n- read: Read a range of bytes with address metadata. Required: address. Optional: length, format, bank.\n- write [write]: Write hex bytes into RAM. Required: address, bytes. Optional: verify, expected, mask, abortOnMismatch.\n- read_screen: Return the 40x25 text screen as ASCII.\n- wait_for_text: Poll the screen for a substring or regex. Required: pattern. Optional: isRegex, caseInsensitive, timeoutMs, intervalMs.\n- wait_until: Wait until a condition on memory, the screen or a VICE checkpoint holds. Timeout or maxIterations: success with met false. A failed read ends the wait with a communication_failure error carrying the data so far. Addresses and backend are fixed at the start. Required: condition, timeoutMs. Optional: pollIntervalMs, maxIterations, includeIo.\n- list_basic: List the BASIC program in memory as text.\n- disassemble: Disassemble memory into 6502/6510 instructions, with loaded labels. Required: address. Optional: length, instructionCount.\n- copy_memory [write]: Copy a RAM region to another address. Required: source, dest, length. Optional: includeIo.\n- fill_memory [write]: Fill a memory range with a repeating byte pattern. Required: address, length, pattern.\n- search_memory: Search a memory range for a byte pattern. Required: startAddress, endAddress, pattern. Optional: maxResults, includeIo.\n- compare_memory: Compare two memory regions and report differences. Required: address1, address2, length. Optional: maxDiffs, includeIo.\n- save_memory [write]: Dump a memory range to a local file (optional PRG header). Required: startAddress, endAddress, filePath. Optional: asPrg, includeIo.\n- find_variable: Find where a program keeps a value: start, let it change, then narrow the candidates down round by round. Required: test. Optional: startAddress, endAddress.",
   "additionalProperties": false
 }

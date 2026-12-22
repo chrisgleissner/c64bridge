@@ -239,6 +239,12 @@ test("code in the RAM below the switched-off KERNAL is the program's own and is 
   assert.ok(!names(), "with the KERNAL switched on it would be ROM code");
 });
 
+test("the instructions are left out where the loop repeats them, unless the caller asks for them", () => {
+  const run = record("*=$c000\nstart: jmp start", { instructions: 3000 });
+  assert.equal(report(run).last, undefined);
+  assert.ok(report(run, { showLast: true }).last.length > 0);
+});
+
 test("BASIC calls its functions through $0054, which is no crash", () => {
   const run = record("*=$c000\nstart: jsr $0054\n jmp start", { instructions: 100, memory: { 0x54: [0x4c, 0x00, 0x20], 0x2000: [0x60] } });
   assert.equal(report(run).faults, undefined);

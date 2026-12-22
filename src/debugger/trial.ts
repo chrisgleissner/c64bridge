@@ -165,6 +165,9 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     const flow = analyzeFlow(own, after.view.memory, initial);
     const report = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, flow, before: initial, lines: crashed ? 10 : 6 });
     const stored = summarizeWrites(flow, symbols, { before: before.view.memory, loops: 4, chips: 12, single: 8 });
+    const partial = options.address !== undefined && !complete && !crashed && own.length > 0
+      ? [`The history holds only the last ${(Number(own[own.length - 1]!.cycle - own[0]!.cycle) / FRAME_CYCLES).toFixed(1)} frames of the trial; fewer frames show what the program did first.`] : [];
+    const notes = [...(report.notes ?? []), ...partial];
     const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
     const changed = describeChanges(before, after, symbols, options, stored.addresses);
     if (!options.keep) {
@@ -180,7 +183,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       ...(stored.lines.length ? { writes: stored.lines } : {}),
       ...(changed.length ? { changed } : {}),
       ...(report.faults ? { faults: report.faults } : {}),
-      ...(report.notes ? { notes: report.notes } : {}),
+      ...(notes.length ? { notes } : {}),
       ...(report.loop && !returned && !outcome?.startsWith("ended: it jumps") ? { loop: report.loop } : {}),
       ...(!returned && !outcome?.startsWith("ended: it") && report.last ? { last: report.last } : {}),
       state: options.keep ? "The changes stay." : "Restored: RAM, colour RAM, VIC and CPU registers. Not restored: raster position, CIA timers, SID.",

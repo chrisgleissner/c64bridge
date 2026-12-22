@@ -636,6 +636,7 @@ Grouped entry point for memory I/O, screen reads, and screen polling.
 | `copy_memory` | Copy a RAM region to another address. | `source`, `dest`, `length` | `includeIo=false` | ✅ | ✅ | ✅ |
 | `disassemble` | Disassemble memory into 6502/6510 instructions, with loaded labels. | `address` | `length=64`, `instructionCount` | ✅ | ✅ | ✅ |
 | `fill_memory` | Fill a memory range with a repeating byte pattern. | `address`, `length`, `pattern` | — | ✅ | ✅ | ✅ |
+| `find_variable` | Find where a program keeps a value: start, let it change, then narrow the candidates down round by round. | `test` | `startAddress`, `endAddress` | ✅ | ✅ | ✅ |
 | `list_basic` | List the BASIC program in memory as text. | — | — | ✅ | ✅ | ✅ |
 | `read` | Read a range of bytes with address metadata. | `address` | `length=256`, `format="hex"`, `bank` | ✅ | ✅ | ✅ |
 | `read_screen` | Return the 40x25 text screen as ASCII. | — | — | ✅ | ✅ | ✅ |

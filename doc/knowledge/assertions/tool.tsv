@@ -543,3 +543,6 @@ TOOL-965	design	bridge	src:BRIDGE:src/debugger/diagnosis.ts:94 ; see:test/debugg
 TOOL-966	design	bridge	src:BRIDGE:src/tools/debugStop.ts:66-90 ; see:test/debuggerVice.test.mjs ; see:test/hard06ProgramTools.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
 TOOL-967	design	bridge	src:BRIDGE:src/tools/debug.ts:400 ; see:test/gd2Diagnose.test.mjs ; see:test/debuggerDiagnosis.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
 TOOL-968	design	bridge	src:BRIDGE:src/debugger/timeline.ts:33-106 ; see:test/debuggerTimeline.test.mjs ; see:test/debuggerVice.test.mjs	2026-12-22	not tested by ID: behaviour read from the cited source
+TOOL-969	test	bridge	test:test/findVariable.test.mjs	2026-12-22	each round filters the candidates of the round before it
+TOOL-970	test	bridge	test:test/debuggerControl.test.mjs	2026-12-22	selfJumps and hasOwnHandler in src/debugger/code.ts, idleLoop in src/debugger/idle.ts; verdict in test/debuggerDiagnosis.test.mjs
+TOOL-971	test	bridge	test:test/findVariable.test.mjs	2026-12-22	searches in src/tools/findVariable.ts

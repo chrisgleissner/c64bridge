@@ -116,7 +116,7 @@ test("a crash is reported with its cause: BRK after a missing RTS, and a JAM", a
   assert.equal(jam.outcome, "crashed: JAM opcode executed");
 });
 
-test("a trial ends where the program ends, so its idle time does not hide its work", async () => {
+test("[A:TOOL-970] a trial ends where the program ends, so its idle time does not hide its work", async () => {
   const work = "*=$c000\nstart: ldx #0\nl: lda #7\n sta $3000,x\n inx\n bne l\n";
   const halted = fakeVice(`${work}halt: jmp halt`, { idle: true });
   const lines = halted.client.calls;
@@ -141,7 +141,16 @@ test("a trial ends where the program ends, so its idle time does not hide its wo
   assert.match((await trial(raster, { address: 0xc000, frames: 8 })).outcome, /^still running/, "it works between two waits");
 });
 
-test("a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
+test("a trial longer than the history says that its beginning is missing", async () => {
+  const source = "*=$c000\nstart: lda #1\n sta $3000\nl: inx\n iny\n jmp l";
+  const long = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 12 });
+  assert.match(long.notes.join(" "), /holds only the last \d+\.\d frames of the trial; fewer frames show/);
+  const short = await trial(fakeVice(source, { idle: true }), { address: 0xc000, frames: 1 });
+  assert.equal(short.notes, undefined);
+  assert.match(short.writes[0], /\$3000=/);
+});
+
+test("[A:TOOL-970] a main loop of JMP * goes on when the program has an interrupt handler of its own", async () => {
   const vice = fakeVice("*=$c000\nstart: lda #0\n sta $0314\n cli\nhalt: jmp halt", { idle: true });
   assert.match((await trial(vice, { address: 0xc000, frames: 4 })).outcome, /^still running after [4-6]/);
   assert.equal(vice.checkpoints.size, 0);

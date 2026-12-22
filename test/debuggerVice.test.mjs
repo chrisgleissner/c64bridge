@@ -38,6 +38,65 @@ step: inx
  pla
 early: rts`;
 
+const SILENT = `*=$c000
+start: ldx #24
+l: txa
+ ora #$40
+ sta $d400,x
+ dex
+ bpl l
+ lda #$21
+ sta $d404
+ lda #$10
+ sta $d418
+halt: jmp halt`;
+
+const LATE = `*=$c000
+start: ldy #0
+copy: lda #<$3000
+ sta $fb
+ lda #>$3000
+ sta $fc
+fill: tya
+ sta ($fb),y
+ iny
+ bne fill
+ ldx #1
+l: inx
+ inx
+ cpx #0
+ bne l
+ rts`;
+
+test("real VICE: the SID set-up, the end of a program and its stores are read, and a variable is found by its changes", { skip: !realVice }, async () => {
+  await realViceSession({ port: 6595, display: ":195" }, async (call) => {
+    await call("c64_program", { op: "upload_run_asm", program: SILENT });
+    await delay(800);
+    const registers = await call("c64_memory", { op: "read", address: "$D400", length: 25 });
+    const expected = Array.from({ length: 25 }, (_, index) => (index === 4 ? 0x21 : index === 24 ? 0x10 : index | 0x40));
+    assert.ok(JSON.stringify(registers).toUpperCase().includes(Buffer.from(expected).toString("hex").toUpperCase()), `VICE returns the last value written to each SID register: ${JSON.stringify(registers)}`);
+    const silent = await call("c64_debug", { op: "diagnose" });
+    assert.ok(silent.faults.some((fault) => /volume in \$D418 is 0/.test(fault)), JSON.stringify(silent));
+    const run = await call("c64_debug", { op: "try_run", address: "start" });
+    assert.match(run.outcome, /^ended: it jumps to itself at halt/);
+    assert.equal(run.cpu, "running");
+
+    await call("c64_program", { op: "upload_run_asm", program: LATE });
+    await delay(800);
+    const endless = await call("c64_debug", { op: "try_run", address: "start", frames: 3 });
+    assert.match(endless.writes[0], /256x to \$3000-\$30FF/, JSON.stringify(endless));
+    assert.ok(endless.faults.some((fault) => /CPX #\$00 .* is never equal, so BNE l/.test(fault)), JSON.stringify(endless));
+
+    await call("c64_program", { op: "upload_run_asm", program: STRAY });
+    await delay(800);
+    await call("c64_memory", { op: "find_variable", test: "start" });
+    await call("c64_debug", { op: "try_run", frames: 3, keep: true });
+    let round = await call("c64_memory", { op: "find_variable", test: "changed" });
+    for (let count = 0; count < 3 && round.candidates > 16; count += 1) round = await call("c64_memory", { op: "find_variable", test: "changed" });
+    assert.ok(round.list.some((entry) => entry.startsWith("frame ")), JSON.stringify(round));
+  });
+});
+
 test("real VICE: faults are named by diagnose, trace and try_run, and the machine goes on as before", { skip: !realVice }, async () => {
   await realViceSession({ port: 6594, display: ":194" }, async (call) => {
     const start = async (program) => {
@@ -67,7 +126,7 @@ test("real VICE: faults are named by diagnose, trace and try_run, and the machin
 
     const fixed = await call("c64_debug", { op: "try_run", address: "clear", set: { clear: "LDX #7", lives: "03" } });
     assert.equal(fixed.outcome, "returned");
-    assert.ok(!fixed.changed.some((entry) => entry.startsWith("lives")) && fixed.faults === undefined, JSON.stringify(fixed));
+    assert.deepEqual([fixed.writes, fixed.faults], [["STA buffer,X at fill: 8x to buffer $C027-$C02E, value $00"], undefined], "the store no longer reaches lives");
     const code = await call("c64_memory", { op: "read", address: "clear", length: 2 });
     assert.match(JSON.stringify(code), /A208/i, "the patch is taken back");
 

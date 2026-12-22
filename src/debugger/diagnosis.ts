@@ -37,6 +37,8 @@ export interface DiagnosisInput {
   /** A counter that the program increments once per frame. */
   readonly frameCounter?: number;
   readonly lines: number;
+  /** The caller asked for the instructions, so they are shown although the loop repeats them. */
+  readonly showLast?: boolean;
 }
 
 export interface Diagnosis extends Partial<StopReport> {
@@ -132,7 +134,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const rom = (idle || basic !== undefined) && !input.stopped && isSystemCode(registers.pc, flow.port);
   const { last, next, calls, ...where } = describeMachine({ ...view, history: withoutBrkEntry(view.history ?? []) }, symbols, { last: rom ? 0 : input.lines });
   // The loop line already holds what a folded loop would repeat.
-  const repeats = loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;
+  const repeats = !input.showLast && loop !== undefined && (!input.stopped || input.flow !== undefined) && last?.some((line) => line.startsWith("-- a loop of")) === true;
   const writes = faults.length ? [] : summarizeWrites(flow, symbols, { loops: 3, chips: 6, single: 5 }).lines;
   const handlers = flow.frames.filter((frame) => frame.kind === "irq" || frame.kind === "nmi").length;
   return {

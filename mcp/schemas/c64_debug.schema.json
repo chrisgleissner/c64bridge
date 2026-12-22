@@ -44,7 +44,7 @@
         "integer",
         "null"
       ],
-      "description": "Inclusive end, in the forms of address."
+      "description": "Inclusive end, in the same forms as address."
     },
     "stopOnHit": {
       "type": [

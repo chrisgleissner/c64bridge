@@ -14,6 +14,7 @@ import {
   compareMemoryArgsSchema,
   saveMemoryArgsSchema,
 } from "../memory.js";
+import { executeFindVariable, findVariableArgsSchema } from "../findVariable.js";
 import { metaModule } from "../meta/index.js";
 import { executeWaitUntil, waitUntilArgsJsonSchema, WAIT_UNTIL_DESCRIPTION } from "../../monitor/waitUntil.js";
 import {
@@ -134,6 +135,11 @@ const memoryOperations: GroupedOperationConfig[] = [
     ),
     handler: groupedMemoryHandlers.save_memory,
   },
+  {
+    op: "find_variable",
+    schema: extendSchemaWithOp("find_variable", findVariableArgsSchema.jsonSchema, { description: findVariableArgsSchema.jsonSchema.description! }),
+    handler: executeFindVariable,
+  },
 ];
 
 const memoryOperationHandlers = createOperationHandlers(memoryOperations);
@@ -161,7 +167,7 @@ export const memoryModuleGroup = defineToolModule({
       operationEffects: {
         read: "read", write: "write", read_screen: "read", wait_for_text: "read", wait_until: "read", list_basic: "read", disassemble: "read",
         copy_memory: "write", fill_memory: "write", search_memory: "read", compare_memory: "read",
-        save_memory: "write",
+        save_memory: "write", find_variable: "read",
       },
       tags: ["memory", "screen", "grouped"],
       examples: [
@@ -204,6 +210,11 @@ export const memoryModuleGroup = defineToolModule({
           name: "Compare two buffers",
           description: "Check whether two 256-byte regions differ",
           arguments: { op: "compare_memory", address1: "$C000", address2: "$C100", length: 256 },
+        },
+        {
+          name: "Find the lives counter",
+          description: "Begin a search, lose a life in the game, then call again with test lower",
+          arguments: { op: "find_variable", test: "start" },
         },
         {
           name: "Save PRG dump",
