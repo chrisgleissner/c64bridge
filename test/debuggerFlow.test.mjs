@@ -161,6 +161,16 @@ test("a loop that copies or clears several tables at once is no overrun, and one
   assert.deepEqual(kinds(clear(5)), ["writes_past_label"]);
 });
 
+test("the name of a number ends no table, only a place that the program has or uses", () => {
+  const found = (use) => {
+    const run = record(`SHARK = $0346\nbuf = $0340\n*=$c000\nstart: ldx #7\nclear: sta buf,x\n dex\n bpl clear\n ${use}\n jmp start`, { instructions: 100 });
+    const image = { address: 0xc000, bytes: new Uint8Array(0x20), entry: 0xc000 };
+    return findFaults(analyzeFlow(run.entries, run.memory), run.symbols, run.memory, { image }).map(({ kind }) => kind);
+  };
+  assert.deepEqual(found("lda #<SHARK"), []);
+  assert.deepEqual(found("lda SHARK"), ["writes_past_label"]);
+});
+
 test("decimal mode left on by a subroutine or inherited by a handler is reported; SED ... CLD is not", () => {
   const add = " clc\n lda #9\n adc #1\n";
   assert.match(one(record(`*=$c000\nstart: jsr score\n${add} jmp start\nscore: sed\n rts`, { instructions: 60 }), "decimal_mode"), /ADC #\$01 at start\+6 .*SED at score .*returned without CLD/);

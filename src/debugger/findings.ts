@@ -249,9 +249,14 @@ function sameScreen(from: number, to: number, io: Uint8Array | undefined): boole
   return screens.some((start) => from >= start && to < start + 0x400);
 }
 
-function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined): Finding[] {
+/**
+ * A name for a number, such as `IMG_SHARK = $8E`, is no place in memory and ends no table: a label counts when it lies in
+ * the program, or when an instruction uses its address as memory.
+ */
+function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined, image: ProgramImage | undefined): Finding[] {
   const groups = new Map<number, { index: number; step: Executed; label: string; other: string; start: number; maximum: number; low: number }>();
-  const sorted = [...symbols.keys()].sort((x, y) => x - y);
+  const used = new Set(flow.steps.filter(({ access, mode }) => access !== undefined && mode !== "immediate").map(({ operand }) => operand));
+  const sorted = [...symbols.keys()].filter((address) => !image || (address >= image.address && address < image.address + image.bytes.length) || used.has(address)).sort((x, y) => x - y);
   /** Whether the bytes up to `maximum` are whole tables: the one at `low` and at least two more. */
   const wholeTables = (low: number, maximum: number) => sorted.filter((address) => address > low && address <= maximum).length >= 2 && (symbols.has(maximum + 1) || sorted[sorted.length - 1]! <= maximum);
   /** A copy: just before, the same element was read from another table. */
@@ -495,7 +500,7 @@ export function damagedCode(image: ProgramImage, memory: Uint8Array, symbols: Sy
 export const isPossibleOnly = ({ kind }: Finding) => kind === "possible_race" || kind === "possible_overrun";
 
 /** All faults in the order in which they usually matter; see isPossibleOnly for those that are only possible. */
-export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, hardware: { readonly io?: Uint8Array; readonly chips?: ChipState } = {}): Finding[] {
+export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, hardware: { readonly io?: Uint8Array; readonly chips?: ChipState; readonly image?: ProgramImage | undefined } = {}): Finding[] {
   return [
     ...oddReturns(flow, symbols),
     ...wildExecution(flow, symbols),
@@ -504,7 +509,7 @@ export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, ha
     ...stackDrift(flow, symbols),
     ...banking(flow, symbols),
     ...inheritedDecimal(flow, symbols, memory),
-    ...indexOverruns(flow, symbols, hardware.io),
+    ...indexOverruns(flow, symbols, hardware.io, hardware.image),
     ...races(flow, symbols),
   ];
 }
