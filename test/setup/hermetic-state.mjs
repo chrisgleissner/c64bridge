@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { guardEnabled, installNetworkGuard } from "./network-guard.mjs";
 
 function isInside(child, parent) {
   const relative = path.relative(path.resolve(parent), path.resolve(child));
@@ -47,3 +48,6 @@ export function installHermeticState(env = process.env) {
 
 const guard = installHermeticState(process.env);
 process.on("exit", () => guard.cleanup());
+
+// The second guard: no connection leaves this computer (see network-guard.mjs).
+if (guardEnabled()) installNetworkGuard();
