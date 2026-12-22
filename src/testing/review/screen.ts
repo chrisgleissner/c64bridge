@@ -18,6 +18,7 @@ export interface ScrollStep {
   /** Pixels, right and down positive. */
   readonly dx: number;
   readonly dy: number;
+  /** The first of the rows, and all of them as bits. */
   readonly row: number;
   readonly rows: number;
 }
@@ -30,6 +31,8 @@ const LONGEST_GAP = 0.5;
 export class ScreenWatch {
   readonly flicker = new Map<number, FlickerRecord>();
   readonly steps: ScrollStep[] = [];
+  /** Rows whose characters were moved at some moment, as bits: they scroll. A row that only swings with the fine scroll does not. */
+  scrolling = 0;
   /** Cycle at which the beam reads the next row. */
   next = Number.POSITIVE_INFINITY;
   base = 0x0400;
@@ -111,12 +114,13 @@ export class ScreenWatch {
     for (let row = 0; row < ROWS; row += 1) {
       const shift = this.shiftOf(row);
       if (!shift) continue;
+      if (shift.columns !== 0 || shift.lines !== 0) this.scrolling |= 1 << row;
       const dx = shift.columns * 8 + this.fine[row * 2]! - this.fineBefore[row * 2]!;
       const dy = shift.lines * 8 + this.fine[row * 2 + 1]! - this.fineBefore[(row - shift.lines) * 2 + 1]!;
       if (dx === 0 && dy === 0) continue;
       const key = `${dx},${dy}`;
       const known = found.get(key);
-      if (known) known.rows += 1; else found.set(key, { dx, dy, row, rows: 1 });
+      if (known) known.rows |= 1 << row; else found.set(key, { dx, dy, row, rows: 1 << row });
     }
     for (const step of found.values()) this.steps.push({ frame, ...step });
   }

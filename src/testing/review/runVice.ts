@@ -175,6 +175,8 @@ class Runner {
       return values.find((value) => value.id === id)?.value ?? 0;
     };
     const [ram, seen, io] = [await readViceBank(client, "ram", 0, 0xffff), await client.memGet(0, 0xffff), await readViceBank(client, "io", 0xd000, 0xdfff)];
+    // The bank "ram" holds the RAM below the CPU port, which VICE shows as 0.
+    ram.set(seen.subarray(0, 2), 0);
     // The history begins with this instruction; what RUN did is dropped.
     await startFreshHistory(client);
     return new Replay({ ram, rom: seen, io, timing, line: named("LIN"), cycle: named("CYC"), image: { start: image.address, end: image.address + image.bytes.length } });

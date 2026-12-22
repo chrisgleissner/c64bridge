@@ -173,7 +173,7 @@ export async function checkProgram(args: CheckArgs, ctx: ToolExecutionContext): 
     ...(pictures.length > 0 ? [`Pictures: ${pictures.map(({ frame, label }) => `frame ${frame} ${label}`).join("; ")}.`] : []),
   ];
   const text = reportText(first.report, extra);
-  const result = textResult(text, { success: true, faults: first.report.faults.length, frames: first.result.replay.completed });
+  const result = textResult(text);
   if (pictures.length === 0) return result;
   return { ...result, content: [...result.content, await image(pictures.map(({ picture }) => picture))] };
 }

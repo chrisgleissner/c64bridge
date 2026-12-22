@@ -160,8 +160,8 @@ export const CHECKED = {
   jitter: {
     named: /The split at line 10\d jitters: \S+ \(\$[0-9A-F]{4}\) writes the background colour \(\$D021\) at a cycle that differs by \d+ cycles/,
     good: IRQ(` ldx #6\nd1: dex\n bne d1\n lda #2\n sta $d021\n lda #6\n ldx #100\nd2: dex\n bne d2\n sta $d020`, { line: 250 }),
-    // The main program executes instructions of 2 to 7 cycles, so the interrupt comes at another cycle in each frame.
-    bad: IRQ(` lda #2\n sta $d021\n ldx #100\nd2: dex\n bne d2\n lda #6\n sta $d021`, { line: 100, main: "main: inc $c100,x\n nop\n inc $fb\n lda ($fb),y\n jmp main" }),
+    // The main program executes instructions of 2 to 7 cycles in loops of another length each time, so the interrupt comes at another cycle in each frame.
+    bad: IRQ(` lda #2\n sta $d021\n ldx #100\nd2: dex\n bne d2\n lda #6\n sta $d021`, { line: 100, main: "main: inc $fb\n ldx $fb\nm1: inc $c100,x\n dex\n bne m1\n jmp main" }),
   },
   torn_sprite: {
     named: /Sprite 0 is torn in \d+ frames: mv\S* .* moves it sideways while the beam draws it/,

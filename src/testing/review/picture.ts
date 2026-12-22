@@ -131,7 +131,7 @@ function judgeScreen(replay: Replay, symbols: Symbols): { faults: Finding[]; not
     // One or two characters are the counter or the cursor of a loop that does not wait.
     (flicker.cells / flicker.frames.size < 4 ? notes : faults).push({ rank: RANK.picture, text: `The text flickers or is missing: in ${times(flicker.frames.size, "frame")} the characters that ${at(flicker.pc, symbols)} overwrites are drawn again only after the beam has passed them (${count(flicker.cells / flicker.frames.size)} characters each time, first in frame ${Math.min(...flicker.frames)}). Change only what differs, or draw below line 250.` });
   }
-  const steps = screen.steps.filter(({ frame }) => frame >= START);
+  const steps = screen.steps.filter(({ frame, rows }) => frame >= START && (rows & screen.scrolling) !== 0);
   const byMove = new Map<string, number>();
   for (const { dx, dy } of steps) byMove.set(`${dx},${dy}`, (byMove.get(`${dx},${dy}`) ?? 0) + 1);
   const [move, often] = [...byMove].reduce((left, right) => (right[1] > left[1] ? right : left), ["", 0]);
@@ -144,7 +144,7 @@ function judgeScreen(replay: Replay, symbols: Symbols): { faults: Finding[]; not
     let writer = -1;
     for (let index = 0; index < vic.count && replay.frameOf(vic.cycle[index]!) <= first!.frame; index += 1) if (vic.register[index] === register) writer = vic.pc[index]!;
     const along = (step: { dx: number; dy: number }) => Math.abs(dy === 0 ? step.dx : step.dy);
-    faults.push({ rank: RANK.picture, text: `The scroller jumps: it moves ${times(along({ dx, dy }), "pixel")} per frame, but in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} from row ${first!.row} on ${count(along(first!))} pixels (first in frame ${first!.frame}). The beam reads the row between the change of $D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`} and the move of the characters. Do both below the picture, or above the first row.` });
+    faults.push({ rank: RANK.picture, text: `The scroller jumps: it moves ${times(along({ dx, dy }), "pixel")} per frame, but in ${times(new Set(jumps.map(({ frame }) => frame)).size, "frame")} from row ${31 - Math.clz32((first!.rows & screen.scrolling) & -(first!.rows & screen.scrolling))} on ${count(along(first!))} pixels (first in frame ${first!.frame}). The beam reads the row between the change of $D0${hex2(register)}${writer < 0 ? "" : ` at ${at(writer, symbols)}`} and the move of the characters. Do both below the picture, or above the first row.` });
   }
   return { faults, notes };
 }

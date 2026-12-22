@@ -574,16 +574,16 @@ export class Replay {
       }
       return;
     }
-    const waiting = pc >= this.waitStart && pc <= this.waitEnd;
-    if (waiting || (this.waitsForKey && system)) {
-      this.idle += elapsed;
-      if (waiting && (nextPc < this.waitStart || nextPc > this.waitEnd) && !(this.waitsForKey && op === JSR)) this.leaveWait(nextCycle);
-      return;
-    }
     if (pc >= 0xe5cd && pc <= 0xe5d6 && system) {
       // The KERNAL waits for a key: at the prompt in direct mode the program has ended.
       this.idle += elapsed;
       if (this.ram[0x3a] === 0xff) this.returned ??= this.last;
+      return;
+    }
+    const waiting = pc >= this.waitStart && pc <= this.waitEnd;
+    if (waiting || (this.waitsForKey && system)) {
+      this.idle += elapsed;
+      if (waiting && (nextPc < this.waitStart || nextPc > this.waitEnd) && !(this.waitsForKey && op === JSR)) this.leaveWait(nextCycle);
       return;
     }
     if (!Number.isNaN(this.unitFrom)) {
