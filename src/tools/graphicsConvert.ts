@@ -5,7 +5,7 @@ import { jsonResult } from "./responses.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
 import type { ToolRunResult } from "./types.js";
 import type { GroupedOperationConfig } from "./registry/utils.js";
-import { loadIndexedImage } from "../assets/model.js";
+import { loadIndexedImage, type LoadedImage } from "../assets/model.js";
 import { indexedToPng, validateAssetName, writeOutputFiles, type OutputFile } from "../assets/output.js";
 import { importEditorFile } from "../assets/editorImport.js";
 import { writeSpd, writeSpm } from "../assets/spriteFormats.js";
@@ -128,6 +128,15 @@ function tileFiles(name: string, result: ConvertTilesResult, editor?: string): {
   };
 }
 
+/** `sourcePalette` and `warnings` of a result: what the converter reports, after what happened to the source colours. */
+function colorReport(image: LoadedImage, ...warnings: ReadonlyArray<readonly string[]>): Record<string, unknown> {
+  const all = [...image.colors.warnings, ...warnings.flat()];
+  return {
+    ...(image.colors.sourcePalette !== undefined ? { sourcePalette: image.colors.sourcePalette } : {}),
+    ...(all.length ? { warnings: all } : {}),
+  };
+}
+
 function guard(run: () => Promise<ToolRunResult>): Promise<ToolRunResult> {
   return run().catch((error: unknown) => (error instanceof ToolError ? toolErrorResult(error) : unknownErrorResult(error)));
 }
@@ -155,7 +164,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         mode: args.mode, frames: result.frames, sprites: result.set.sprites.length,
         spritesPerFrame: result.spritesPerFrame, sharedColors: result.set.shared,
         ...(result.outlineColor !== undefined ? { outlineColor: result.outlineColor } : {}),
-        files, clashes: result.clashes, ...(result.warnings.length ? { warnings: result.warnings } : {}),
+        files, clashes: result.clashes, ...colorReport(image, result.warnings),
       };
       return jsonResult(data, { success: true, sprites: data.sprites, clashes: result.clashes.length });
     }),
@@ -170,7 +179,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       if (background !== undefined && background !== "transparent" && !(Number.isInteger(background) && background >= 0 && background <= 15)) {
         throw new ToolValidationError("background must be a colour index 0 to 15 or \"transparent\".", { path: "$.background" });
       }
-      const result = convertFont(await loadIndexedImage(args.inputPath), { background });
+      const image = await loadIndexedImage(args.inputPath);
+      const result = convertFont(image, { background });
       const files = writeOutputFiles(args.outputDir, [
         { name: `${name}.bin`, data: result.charset.bytes },
         { name: `${name}.inc`, data: charsetInclude(name, result.charset) },
@@ -178,7 +188,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       ], { overwrite: args.overwrite });
       const data = {
         glyphs: result.charset.glyphs, columns: result.columns, rows: result.rows, background: result.background,
-        files, clashes: result.clashes, ...(result.warnings.length ? { warnings: result.warnings } : {}),
+        files, clashes: result.clashes, ...colorReport(image, result.warnings),
       };
       return jsonResult(data, { success: true, glyphs: data.glyphs, clashes: result.clashes.length });
     }),
@@ -191,7 +201,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       const name = validateAssetName(args.name);
       const background = args.padColor ?? 0;
       if (!(Number.isInteger(background) && background >= 0 && background <= 15)) throw new ToolValidationError("padColor must be a colour index 0 to 15.", { path: "$.padColor" });
-      const result = convertUpic(await loadIndexedImage(args.inputPath), { background });
+      const image = await loadIndexedImage(args.inputPath);
+      const result = convertUpic(image, { background });
       const files = writeOutputFiles(args.outputDir, [
         { name: `${name}.upic`, data: upicFile(name, result) },
         { name: `${name}.bin`, data: result.bitmap },
@@ -201,7 +212,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       ], { overwrite: args.overwrite });
       return jsonResult({
         width: result.width, height: result.height, background: result.background, files, verifiedOnHardware: false,
-        ...(result.warnings.length ? { warnings: result.warnings } : {}),
+        ...colorReport(image, result.warnings),
       }, { success: true });
     }),
   },
@@ -235,7 +246,8 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
       cellLimit(args.tileHeight, "tileHeight", 64);
       const name = validateAssetName(args.name);
       if (args.editor !== undefined && args.editor !== "ctm") throw new ToolValidationError("editor for convert_tiles is ctm.", { path: "$.editor" });
-      const result = convertTiles(await loadIndexedImage(args.inputPath), {
+      const image = await loadIndexedImage(args.inputPath);
+      const result = convertTiles(image, {
         tileWidth: args.tileWidth, tileHeight: args.tileHeight, colorMode: args.colorMode === "tile" ? "tile" : "char",
       });
       const { set } = result;
@@ -245,7 +257,7 @@ export const graphicsConvertOperations: GroupedOperationConfig[] = [
         charsUsed: result.charsUsed, charsMax: result.charsMax, tiles: set.tiles.length,
         tileWidth: set.tileWidth, tileHeight: set.tileHeight, mapColumns: set.mapColumns, mapRows: set.mapRows,
         background: set.background, mapEntryBytes: set.tiles.length > 256 ? 2 : 1,
-        files, clashes: result.clashes, ...(result.warnings.length + built.warnings.length ? { warnings: [...result.warnings, ...built.warnings] } : {}),
+        files, clashes: result.clashes, ...colorReport(image, result.warnings, built.warnings),
       };
       return jsonResult(data, { success: true, charsUsed: data.charsUsed, tiles: data.tiles, clashes: result.clashes.length });
     }),

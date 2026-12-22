@@ -2,6 +2,7 @@
 // convert_tiles, render_bitmap file output (B10) and the editor formats of T16 (B11) read and write the same types.
 import { VIC_PALETTE, peekImageDimensions } from "../vicBitmap.js";
 import { readHostFile } from "../hostPaths.js";
+import { translateSourceColors, type SourceColors } from "./palettes.js";
 import { ToolValidationError } from "../tools/errors.js";
 
 /** Transparent pixel in an IndexedImage. Every other value is a VIC-II colour index 0..15. */
@@ -122,10 +123,16 @@ export function rgbaToIndexed(width: number, height: number, rgba: Uint8Array): 
   return { width, height, pixels };
 }
 
+/** An image read from a file, and what happened to its colours. */
+export interface LoadedImage extends IndexedImage {
+  readonly colors: SourceColors;
+}
+
 /** Reads a PNG, GIF, BMP or JPEG from an allowed host path and reduces it to VIC-II colours. */
-export async function loadIndexedImage(inputPath: string): Promise<IndexedImage> {
+export async function loadIndexedImage(inputPath: string): Promise<LoadedImage> {
   const { width, height, data } = await loadRgbaImage(inputPath, "inputPath");
-  return rgbaToIndexed(width, height, data);
+  const colors = translateSourceColors(data, VIC_PALETTE);
+  return { ...rgbaToIndexed(width, height, data), colors };
 }
 
 /** Reads a PNG, GIF, BMP or JPEG from an allowed host path as RGBA. `argument` names the tool argument in errors. */

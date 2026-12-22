@@ -1,6 +1,6 @@
 // Tile conversion (roadmap T3, convert_tiles): an image becomes a deduplicated hires charset, a set of tiles made of
 // characters, and a map of tile numbers. Every character has one ink colour on a common paper colour (the most
-// frequent colour of the image). Characters are numbered in order of first appearance, reading the map left to
+// frequent colour of the image, or see choosePaper when the image has transparent pixels). Characters are numbered in order of first appearance, reading the map left to
 // right and top to bottom, so the same input always gives the same files.
 import { Buffer } from "node:buffer";
 import { ToolValidationError } from "../tools/errors.js";
@@ -17,6 +17,36 @@ export interface ConvertTilesResult {
   readonly charsMax: number;
   readonly clashes: readonly ClashEntry[];
   readonly warnings: readonly string[];
+}
+
+/**
+ * Paper colour of an image with transparent pixels, which become paper. A colour that the image does not use keeps
+ * every opaque pixel visible. A used colour is taken only when it loses fewer pixels: opaque pixels that merge with
+ * transparent ones in the same colour cell, and pixels whose colour the cell cannot hold.
+ */
+function choosePaper(area: Int8Array, width: number, cellWidth: number, cellHeight: number, warnings: string[]): number {
+  const used = rankColors(area).map((entry) => entry.color);
+  const free = Array.from({ length: 16 }, (_, color) => color).find((color) => !used.includes(color));
+  const candidates = free === undefined ? used : [free, ...used];
+  const lost = new Map(candidates.map((color) => [color, 0]));
+  for (let y0 = 0; y0 * width < area.length; y0 += cellHeight) {
+    for (let x0 = 0; x0 < width; x0 += cellWidth) {
+      const cell = new Int8Array(cellWidth * cellHeight);
+      for (let y = 0; y < cellHeight; y += 1) cell.set(area.subarray((y0 + y) * width + x0, (y0 + y) * width + x0 + cellWidth), y * cellWidth);
+      const transparent = cell.includes(TRANSPARENT);
+      const ranked = rankColors(cell);
+      for (const paper of candidates) {
+        const inks = ranked.filter((entry) => entry.color !== paper);
+        const merged = transparent ? ranked.find((entry) => entry.color === paper)?.count ?? 0 : 0;
+        lost.set(paper, lost.get(paper)! + merged + inks.slice(1).reduce((sum, entry) => sum + entry.count, 0));
+      }
+    }
+  }
+  const paper = candidates.reduce((best, color) => (lost.get(color)! < lost.get(best)! ? color : best));
+  warnings.push(paper === free
+    ? `Transparent pixels became paper. Background ${paper} was chosen because the image does not use it; any other $D021 value also works with these files.`
+    : `Transparent pixels became paper in colour ${paper}, which the image also uses, so opaque pixels of that colour are paper too. Draw them in another colour if they must stay visible.`);
+  return paper;
 }
 
 export function convertTiles(
@@ -45,7 +75,9 @@ export function convertTiles(
   for (let y = 0; y < areaHeight; y += 1) {
     for (let x = 0; x < areaWidth; x += 1) area[y * areaWidth + x] = getPixel(image, x, y);
   }
-  const background = rankColors(area)[0]?.color ?? 0;
+  const background = area.includes(TRANSPARENT)
+    ? choosePaper(area, areaWidth, options.colorMode === "tile" ? tileWidth : CELL, options.colorMode === "tile" ? tileHeight : CELL, warnings)
+    : rankColors(area)[0]!.color;
   const region = (x0: number, y0: number, width: number, height: number): Int8Array => {
     const out = new Int8Array(width * height);
     for (let y = 0; y < height; y += 1) {

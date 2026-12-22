@@ -311,6 +311,14 @@ export async function waitForScreenText(
   return { matched: false, elapsedMs: Date.now() - start, screen: lastScreen, ...(warnings ? { warnings } : {}) };
 }
 
+/** The last screen for the message of a timeout: what is on it instead of the text tells the caller what went wrong. */
+function describeLastScreen(screen: string | undefined): string {
+  if (screen === undefined) return "The screen could not be read.";
+  const rows = screen.split("\n").map((row) => row.trimEnd());
+  const text = rows.join("\n").replace(/\n{2,}/g, "\n").replace(/^\n|\n$/g, "");
+  return text === "" ? "The screen was blank." : `Screen (without blank rows):\n${text}`;
+}
+
 const waitForScreenTextArgsSchema = objectSchema({
   description: "Poll screen until text or regex matches, or timeout elapses.",
   properties: {
@@ -347,7 +355,8 @@ export const tools: ToolDefinition[] = [
             ...(result.warnings ? { warnings: result.warnings } : {}),
           }, { success: true });
         }
-        throw new ToolExecutionError("Timeout waiting for screen text", {
+        const wanted = parsed.isRegex ? `No match for /${parsed.pattern}/ appeared` : `Text ${JSON.stringify(parsed.pattern)} did not appear`;
+        throw new ToolExecutionError(`${wanted} within ${parsed.timeoutMs} ms. ${describeLastScreen(result.screen)}`, {
           details: { pattern: parsed.pattern, timeoutMs: parsed.timeoutMs, elapsedMs: result.elapsedMs, screen: result.screen ?? null, ...(result.warnings ? { warnings: result.warnings } : {}) },
         });
       } catch (error) {
