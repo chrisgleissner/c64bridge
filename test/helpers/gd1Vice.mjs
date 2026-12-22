@@ -21,7 +21,7 @@ export async function realViceSession({ port, display, vice, viceArgs = "", env 
     env: {
       ...(vice ? { VICE_BINARY: vice.binary, ...(vice.env.XDG_DATA_HOME ? { XDG_DATA_HOME: vice.env.XDG_DATA_HOME } : {}) } : {}),
       C64_MODE: "vice", C64BRIDGE_CONFIG: config, VICE_PORT: String(port), VICE_XVFB_DISPLAY: display,
-      FORCE_XVFB: "1", VICE_VISIBLE: "false", VICE_WARP: "true", VICE_TEST_TARGET: "", VICE_ARGS: `-sounddev dummy${vice ? " -drive8type 1541" : ""} ${viceArgs}`.trim(), ...env,
+      VICE_VISIBLE: "false", VICE_WARP: "true", VICE_TEST_TARGET: "", VICE_ARGS: `-sounddev dummy${vice ? " -drive8type 1541" : ""} ${viceArgs}`.trim(), ...env,
     },
   });
   const request = async (name, args) => {

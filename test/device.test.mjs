@@ -1190,6 +1190,9 @@ test("device: ViceBackend unit branches", async () => {
       async resetDrive(unit) {
         calls.push(["resetDrive", unit]);
       },
+      async checkpointCreate() { return { id: 1 }; },
+      async checkpointDelete() {},
+      async stopWithin() {},
       withCiaTimers: (_timers, fn) => fn(),
       async exitMonitor() {
         calls.push(["exitMonitor"]);
@@ -1384,6 +1387,9 @@ test("HARD01-026 ViceBackend.reset reports failure with readiness diagnostics wh
       },
       async memSet() {},
       async reset() {},
+      async checkpointCreate() { return { id: 1 }; },
+      async checkpointDelete() {},
+      async stopWithin(ms) { await new Promise((resolve) => setTimeout(resolve, ms)); },
       async keyboardFeed() {},
       async exitMonitor() {},
       close() {},
