@@ -606,3 +606,12 @@ test("a step and a continue at a JAM instruction say that the CPU goes no furthe
   assert.match((await invokeAt("step")).content[0].text, /^Stepped 1 instruction; CPU stopped at PC=\$C000/);
   assert.equal((await invokeAt("continue_execution")).content[0].text, "Execution resumed.");
 });
+
+test("a checkpoint that counts without stopping warns that VICE reports every hit", async () => {
+  await withMocks("vice", async (client) => {
+    const create = async (args) => (await debugModuleGroup.invoke("c64_debug", { op: "create_checkpoint", address: "$c000", ...args }, context(client, "vice"))).structuredContent.data;
+    assert.match((await create({ stopOnHit: false })).warning, /reports each hit.*slows every later call.*Delete it soon.*trace/);
+    assert.equal((await create({})).warning, undefined);
+    assert.equal((await create({ stopOnHit: false, enabled: false })).warning, undefined);
+  });
+});

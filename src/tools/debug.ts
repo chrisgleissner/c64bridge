@@ -527,6 +527,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (parsed.label) labelsOf(ctx.client).set(created.id, parsed.label);
       else labelsOf(ctx.client).delete(created.id);
       ctx.logger.info("Created VICE checkpoint", { id: created.id, start: formatAddress(created.start), label: parsed.label });
+      // VICE has no silent count: the monitor sends a message for each hit, and every answer waits behind them.
+      const slow = created.stopOnHit || !created.enabled ? {}
+        : { warning: "VICE reports each hit, so in code that runs often this checkpoint slows every later call. Delete it soon, or count with trace." };
       if (parsed.waitMs !== undefined) {
         // Waiting for the hit means running to it, also from a stop.
         if (wasStopped) await ctx.client.viceExitMonitor();
@@ -537,13 +540,14 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           {
             checkpoint: { id: created.id, ...(condition ? { condition } : {}) }, hit,
             ...(hit ? {} : { note: `Checkpoint ${created.id} was not hit ${report.cpu === "stopped" ? "before the CPU stopped for another reason" : `within ${parsed.waitMs} ms`} and stays set.` }),
+            ...slow,
             ...report,
           },
           { success: true, id: created.id, hit },
         );
       }
       return jsonResult(
-        { checkpoint: { ...formatCheckpoint(created, parsed.label), ...(condition ? { condition } : {}) } },
+        { checkpoint: { ...formatCheckpoint(created, parsed.label), ...(condition ? { condition } : {}) }, ...slow },
         { success: true, id: created.id },
       );
     } catch (error) {
