@@ -241,7 +241,7 @@ function withSubroutines(all: readonly Instr[], path: readonly Instr[], depth = 
       continue;
     }
     const body = collectBody(all, from);
-    const simple = depth < 4 && body.at(-1)!.op === "RTS" && !body.some((other) => BRANCHES.has(other.op) || other.op === "JMP" || STACK_OPS.has(other.op));
+    const simple = depth < 4 && body[body.length - 1]!.op === "RTS" && !body.some((other) => BRANCHES.has(other.op) || other.op === "JMP" || STACK_OPS.has(other.op));
     if (!simple) {
       for (const other of reachable(all, body)) for (const register of [LOADS[other.op], STORES[other.op]]) if (register) unknown.add(register);
       continue;

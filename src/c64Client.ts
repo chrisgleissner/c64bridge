@@ -227,6 +227,8 @@ function isLoopbackHost(host: string): boolean {
 
 /** JOYPORT_ID_IO_SIMULATION in joyport.h (the same in VICE 3.9 and 3.10). */
 const VICE_JOYPORT_IO_SIMULATION = 37;
+/** Active-low lines of a control port on which nothing is pressed. */
+const JOYSTICK_IDLE = 0xff;
 const C64U_SYSTEM_MODE_CATEGORY = "U64 Specific Settings";
 const C64U_SYSTEM_MODE_ITEM = "System Mode";
 // System Mode values that run the machine clock at the NTSC frequency
@@ -497,6 +499,8 @@ export class C64Client {
   private c64uVideoCaptureSession: C64uVideoCaptureSession | null = null;
   /** VICE joyport device ids to restore when a joystick press ends. */
   private readonly viceJoyportSavedDevice = new Map<1 | 2, number>();
+  /** Lines that a press holds on a VICE control port, active low; a port without an entry is idle. */
+  private readonly viceJoystickLines = new Map<1 | 2, number>();
   private readonly initPromise: Promise<void>;
   private activeType: DeviceType = "c64u";
   /** Backend selected for new tool calls. */
@@ -3708,43 +3712,67 @@ export class C64Client {
      * (for example SHIFT+C=, which toggles the character set); on port 2,
      * $DC00 reads with bits 5-7 clear (up = $1E where a joystick gives $7E),
      * so programs that compare the whole byte will not see the input.
+     *
+     * The controls join those that are held already. Returns the held lines, active low.
      */
-    async viceJoystickPress(port: 1 | 2, activeLowMask: number): Promise<void> {
-      await this.withViceMonitor((client) => this.pressViceJoystick(client, port, activeLowMask));
+    async viceJoystickPress(port: 1 | 2, activeLowMask: number): Promise<number> {
+      return this.withViceMonitor(async (client) => this.driveViceJoystick(client, port, await this.heldViceJoystick(client, port) & activeLowMask));
     }
 
-    /** Release a VICE control port and restore the joyport device it had before the press. */
-    async viceJoystickRelease(port: 1 | 2): Promise<void> {
-      await this.withViceMonitor((client) => this.releaseViceJoystick(client, port));
+    /**
+     * Releases the controls of `activeLowMask`, all of them by default. When none is held any more, the port gets the joyport
+     * device back that it had before the press. Returns the lines that stay held, active low, like `viceJoystickPress`.
+     */
+    async viceJoystickRelease(port: 1 | 2, activeLowMask = 0x00): Promise<number> {
+      return this.withViceMonitor(async (client) => this.driveViceJoystick(client, port, await this.heldViceJoystick(client, port) | (~activeLowMask & 0xff)));
     }
 
-    /** Press and release with whole C64 frames in between: VICE can run many times faster than a C64. */
-    async viceJoystickTap(port: 1 | 2, activeLowMask: number, durationMs: number, signal?: AbortSignal): Promise<JoystickHold> {
-      return this.viceControlCpu((client, cpu) => holdJoystick(
-        client, cpu, durationMs, () => this.pressViceJoystick(client, port, activeLowMask), () => this.releaseViceJoystick(client, port), signal,
-      ));
+    /**
+     * Press and release with whole C64 frames in between: VICE can run many times faster than a C64. Controls that are held
+     * stay so during and after the tap; `held` has their lines, active low.
+     */
+    async viceJoystickTap(port: 1 | 2, activeLowMask: number, durationMs: number, signal?: AbortSignal): Promise<JoystickHold & { readonly held?: number }> {
+      return this.viceControlCpu(async (client, cpu) => {
+        const held = await this.heldViceJoystick(client, port);
+        const tap = await holdJoystick(
+          client, cpu, durationMs, () => this.driveViceJoystick(client, port, held & activeLowMask), () => this.driveViceJoystick(client, port, held), signal,
+        );
+        return { ...tap, ...(held === JOYSTICK_IDLE ? {} : { held }) };
+      });
     }
 
-    private async pressViceJoystick(client: ViceClient, port: 1 | 2, activeLowMask: number): Promise<void> {
+    /** The lines that a press holds. A port without the simulation device holds nothing, for example after a restart of VICE. */
+    private async heldViceJoystick(client: ViceClient, port: 1 | 2): Promise<number> {
+      return await this.viceJoyportDevice(client, port) === VICE_JOYPORT_IO_SIMULATION ? this.viceJoystickLines.get(port) ?? JOYSTICK_IDLE : JOYSTICK_IDLE;
+    }
+
+    private async viceJoyportDevice(client: ViceClient, port: 1 | 2): Promise<number> {
+      return Number((await client.resourceGet(`JoyPort${port}Device`)).value);
+    }
+
+    /** Sets the lines of a port and returns them. The simulation device is attached for as long as a line is held. */
+    private async driveViceJoystick(client: ViceClient, port: 1 | 2, lines: number): Promise<number> {
       const resource = `JoyPort${port}Device`;
-      // Read the device every time: after a VICE restart the saved state is stale.
-      const current = await client.resourceGet(resource);
-      const currentId = current.type === "int" ? current.value : Number(current.value);
-      if (currentId !== VICE_JOYPORT_IO_SIMULATION) {
-        this.viceJoyportSavedDevice.set(port, currentId);
-        await client.resourceSet(resource, VICE_JOYPORT_IO_SIMULATION);
+      if (lines !== JOYSTICK_IDLE) {
+        // Read the device every time: after a VICE restart the saved state is stale.
+        const current = await this.viceJoyportDevice(client, port);
+        if (current !== VICE_JOYPORT_IO_SIMULATION) {
+          this.viceJoyportSavedDevice.set(port, current);
+          await client.resourceSet(resource, VICE_JOYPORT_IO_SIMULATION);
+        }
+        this.viceJoystickLines.set(port, lines);
       }
       // Attaching the device clears its lines to 0 (everything pressed), so set them in the same monitor session.
-      await client.joyportSet(port, activeLowMask);
-    }
-
-    private async releaseViceJoystick(client: ViceClient, port: 1 | 2): Promise<void> {
-      await client.joyportSet(port, 0xff);
-      const saved = this.viceJoyportSavedDevice.get(port);
-      if (saved !== undefined) {
-        await client.resourceSet(`JoyPort${port}Device`, saved);
-        this.viceJoyportSavedDevice.delete(port);
+      await client.joyportSet(port, lines);
+      if (lines === JOYSTICK_IDLE) {
+        this.viceJoystickLines.delete(port);
+        const saved = this.viceJoyportSavedDevice.get(port);
+        if (saved !== undefined) {
+          await client.resourceSet(resource, saved);
+          this.viceJoyportSavedDevice.delete(port);
+        }
       }
+      return lines;
     }
 
     async viceMemGet(address: number, length: number): Promise<Buffer> {

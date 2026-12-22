@@ -25,7 +25,7 @@ const frameMs = (timing: VideoTiming): number => cyclesPerFrame(timing) / (timin
 
 /** `press` and `release` drive the control port; `release` runs in any case. The frames count from the raster line of the press. */
 export async function holdJoystick(
-  client: HoldMonitor, cpu: CpuControl, durationMs: number, press: () => Promise<void>, release: () => Promise<void>, signal?: AbortSignal,
+  client: HoldMonitor, cpu: CpuControl, durationMs: number, press: () => Promise<unknown>, release: () => Promise<unknown>, signal?: AbortSignal,
 ): Promise<JoystickHold> {
   const timing = await videoTiming(client);
   const wanted = Math.max(1, Math.round(durationMs / frameMs(timing)));

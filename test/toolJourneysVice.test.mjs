@@ -128,6 +128,24 @@ test("[A:GDEV-619b] real VICE: a joystick tap lasts as many frames as asked, alt
   assert.equal((await call("c64_debug", { op: "get_monitor_state" })).cpu, "stopped");
 }));
 
+test("real VICE: a joystick tap leaves a control held that was pressed before", onVice(async (call) => {
+  await call("c64_program", { op: "upload_run_asm", program: "* = $c100\nloop: lda $dc00\n and #$1f\n sta $c000\n cmp #$07\n bne loop\n sta $c001\n jmp loop" });
+  const joystick = (action, ...controls) => call("c64_input", { op: "joystick", port: 2, controls, action });
+  const reads = (bytes) => call("c64_memory", { op: "wait_until", condition: { type: "equals", address: "$C000", bytes }, timeoutMs: 20_000 });
+  await reads("$1F");
+  await joystick("press", "right");
+  await reads("$17");
+  assert.deepEqual((await joystick("tap", "fire")).held, ["right"]);
+  assert.equal(await byteAt(call, "$C001"), 7, "the program has seen right and fire together");
+  await reads("$17");
+  assert.deepEqual((await joystick("press", "fire")).held, ["right", "fire"]);
+  await reads("$07");
+  assert.deepEqual((await joystick("release", "fire")).held, ["right"]);
+  await reads("$17");
+  await joystick("release");
+  await reads("$1F");
+}));
+
 // Starts from the reset vector and counts frames in $C000.
 const CARTRIDGE = `* = $8000
  .word cold, cold
