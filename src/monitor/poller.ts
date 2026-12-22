@@ -91,6 +91,7 @@ export async function pollUntil(condition: Condition, options: PollerOptions, de
   const target = readPlan(condition);
   const targetJson = describeTarget(target);
   const started = deps.now();
+  const elapsed = () => Math.max(0, Math.round(deps.now() - started));
   let iterations = 0;
   let initial: Observation | undefined;
   let first: ObservationRecord | null = null;
@@ -106,7 +107,7 @@ export async function pollUntil(condition: Condition, options: PollerOptions, de
     firstObservation: first,
     lastObservation: last,
     iterations,
-    elapsedMs: Math.max(0, deps.now() - started),
+    elapsedMs: elapsed(),
     backend: options.backend,
     ...(error !== undefined ? { error } : {}),
   });
@@ -125,7 +126,7 @@ export async function pollUntil(condition: Condition, options: PollerOptions, de
     initial ??= observation;
     const evaluation = evaluate(condition, observation, initial);
     expected = evaluation.expected;
-    const record: ObservationRecord = { iteration: iterations, elapsedMs: Math.max(0, deps.now() - started), value: evaluation.observed };
+    const record: ObservationRecord = { iteration: iterations, elapsedMs: elapsed(), value: evaluation.observed };
     first ??= record;
     last = record;
     if (evaluation.met) return finish("condition_met");
