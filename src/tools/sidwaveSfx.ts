@@ -135,8 +135,8 @@ async function readOutcome(ctx: Parameters<Definition["run"]>[1], facade: unknow
 
 export const auditionSfxDefinition: Definition = {
   op: "audition_sfx", effect: "write",
-  description: "Play one game sound effect once; reports if it started and its sfx call cycles.",
-  optional: ["sfxPreset", ...SCORE, "effect", "voice"],
+  description: "Play one game sound effect once; reports start and sfx cycles.",
+  optional: ["sfxPreset", ...SCORE, "effect", "voice", "includeScore"],
   run: async (args, ctx) => {
     const named = args.sfxPreset !== undefined;
     if (named && (args.sidwave !== undefined || args.inputPath !== undefined)) {
@@ -152,14 +152,18 @@ export const auditionSfxDefinition: Definition = {
     const backend = facade?.type ?? backendOf(ctx);
     const machine = await resolveSidSystem(ctx, undefined, facade);
 
+    let score: string;
     let document: ParsedSidwave;
     if (named) {
       if (!SFX_PRESETS.includes(args.sfxPreset as (typeof SFX_PRESETS)[number])) {
         throw new ToolValidationError(`Unknown sfxPreset "${args.sfxPreset}"`, { path: "$.sfxPreset", details: { allowed: SFX_PRESETS } });
       }
-      document = parseSidwave(sfxHostScore(readFileSync(join(PRESET_DIR, `${args.sfxPreset}.yaml`), "utf8"), machine.system), hostSidwaveReadOptions);
+      score = sfxHostScore(readFileSync(join(PRESET_DIR, `${args.sfxPreset}.yaml`), "utf8"), machine.system);
+      document = parseSidwave(score, hostSidwaveReadOptions);
     } else {
-      document = parseScore(await readInput(args));
+      const input = await readInput(args);
+      score = scoreText(input);
+      document = parseScore(input);
     }
     const effects = document.effects ?? [];
     if (effects.length === 0) throw new ToolValidationError("The score defines no effects", { path: "$.sidwave" });
@@ -230,6 +234,7 @@ export const auditionSfxDefinition: Definition = {
       framesObserved: Math.floor(outcome.frames / Math.max(1, build.contract.playCallsPerFrame)),
       notes,
       ...(warnings.length ? { warnings } : {}),
+      ...(args.includeScore ? { sidwave: score } : {}),
     };
   },
 };

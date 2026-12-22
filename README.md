@@ -708,7 +708,7 @@ Play supported music files (op play, host file in inputPath). Validate SIDWave s
 | --- | --- | --- | --- | --- | --- | --- |
 | `analyze` | Check SID audio or a host WAV (musical structure: analyze_music). | — | `wavPath`, `request="analyze the SID output"`, `durationSeconds`, `expectedSidwave` | ✅ | ✅ | ✅ |
 | `analyze_music` | Musical analysis of a score or SID (key, form, techniques); audio check: analyze. | — | `sidwave`, `inputPath`, `song`, `durationSeconds` | ✅ | ✅ | ✅ |
-| `audition_sfx` | Play one game sound effect once; reports if it started and its sfx call cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice` | ✅ | ✅ | ✅ |
+| `audition_sfx` | Play one game sound effect once; reports start and sfx cycles. | — | `sfxPreset`, `sidwave`, `inputPath`, `effect`, `voice`, `includeScore` | ✅ | ✅ | ✅ |
 | `capture_samples` | Capture Ultimate stereo PCM. | — | `count=256`, `encoding="base64"` | ✅ |  |  |
 | `compare` | Compare two scores or SIDs: register differences and verification level. | `comparePath` | `sidwave`, `inputPath`, `song`, `durationSeconds`, `level`, `ladder` | ✅ | ✅ | ✅ |
 | `compile` | Compile a score to PRG, SID or game files, without playing. | — | `sidwave`, `inputPath`, `output`, `outputPath`, `outputDir`, `overwrite`, `loop`, `song`, `origin`, `dataOrigin`, `zeroPage`, `symbols`, `assembler`, `relocation`, `maxCycles`, `forDevice` | ✅ | ✅ | ✅ |

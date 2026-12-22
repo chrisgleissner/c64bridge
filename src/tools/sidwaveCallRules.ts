@@ -29,5 +29,6 @@ export function gameCallRules(contract: { system: "PAL" | "NTSC"; playCallsPerFr
       : []),
     "Decimal mode: cld before every call. An interrupt between SED and CLD keeps D set, and one play call with D set can derail the music.",
     "Interrupts: sei before init and cli after it, also for a song change. A play call inside init can corrupt the new song. stop and sfx need it only when $0314 does not lead to the game's handler.",
+    "Stop: after stop do not call play until the next init. A play call continues the song and turns the volume on again.",
   ];
 }
