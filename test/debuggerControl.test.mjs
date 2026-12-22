@@ -296,6 +296,15 @@ test("[A:TOOL-962d] a trial and a trace of the entry start as after RUN, whateve
   assert.equal(given.mem[0x3000] & 4, 4);
 });
 
+test("a trial of the BASIC line at the start of a program names the address of its SYS", async () => {
+  const vice = fakeVice("*=$0801\nstartup: .byte $0c,$08,$0a,$00,$9e,$20,$32,$30,$36,$32,$00,$00,$00\nmain: lda #1\n sta $0400\n rts\n");
+  const main = vice.names.get("main");
+  const report = await trial(vice, { address: 0x0801 });
+  assert.match(report.outcome, /^crashed/);
+  assert.equal(main, 2062);
+  assert.match(report.notes[0], /^startup \(\$0801\) holds a BASIC line, not machine code\. Its SYS starts the program at main \(\$080E\): call that address\.$/);
+});
+
 test("a crash is reported with its cause: BRK after a missing RTS, and a JAM", async () => {
   const vice = fakeVice("*=$c000\nstart: jsr draw\n rts\ndraw: inc $0400\n lda #5\n sta $d020\ntable: .byte 0", { idle: true });
   const crash = await trial(vice, { address: 0xc000 });

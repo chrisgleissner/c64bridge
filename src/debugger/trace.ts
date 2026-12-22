@@ -273,6 +273,8 @@ export interface TraceReport {
   readonly by?: readonly string[];
   /** The raster position of each hit in a frame. */
   readonly perFrame?: readonly string[];
+  /** Where the raster positions are in a captured picture. */
+  readonly picture?: string;
   readonly first?: string;
   readonly note?: string;
 }
@@ -289,6 +291,10 @@ function within(range: { readonly start: number; readonly end: number }, hit: Tr
   return address !== undefined && address >= range.start && address <= range.end;
 }
 
+const PAL_FRAME = 312 * 63;
+/** Measured on x64sc 3.10 with a store to $D020 (test/debuggerVice.test.mjs). */
+const PICTURE = "capture_frame (PAL): row = line - 1, column = 8 x cycle + 8; with area displayed: row = line - 16, column = 8 x cycle - 96";
+
 const isVicRegister = (address: number) => address >= 0xd000 && address <= 0xd02e;
 
 /**
@@ -299,6 +305,8 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   const { hits } = record;
   const several = options.starts !== undefined && options.starts.length > 1;
   const effect = several || (isVicRegister(options.start) && isVicRegister(options.end));
+  // Only a register of the VIC shows in the picture at the moment of the access.
+  const colours = rangesOf(options).every((entry) => isVicRegister(entry.start));
   const perFrame = effect || options.access === "execute" ? describePerFrame(record, options, symbols) : [];
   const groups = new Map<string, TraceHit[]>();
   for (const hit of hits) {
@@ -338,6 +346,6 @@ export function describeTrace(record: TraceRecord, options: TraceOptions, symbol
   ].filter(Boolean).join(" ");
   return {
     watched: `${verb} ${range}${options.end === options.start && !several && options.access !== "execute" ? `, $${hex2(record.before)} -> $${hex2(record.after)}` : ""}`,
-    frames, hits: hits.length, ...(perFrame.length ? { perFrame } : {}), ...(effect && perFrame.length ? {} : { by }), ...(order ? { first: order } : {}), ...(notes ? { note: notes } : {}),
+    frames, hits: hits.length, ...(perFrame.length ? { perFrame } : {}), ...(colours && perFrame.length && record.frameCycles === PAL_FRAME ? { picture: PICTURE } : {}), ...(effect && perFrame.length ? {} : { by }), ...(order ? { first: order } : {}), ...(notes ? { note: notes } : {}),
   };
 }

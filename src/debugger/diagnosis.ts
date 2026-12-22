@@ -166,7 +166,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...(basic ? { basic: { state: basic.state, ...(basic.line ? { line: basic.line } : {}), ...(basic.variables ? { variables: basic.variables } : {}) } } : {}),
     ...(counter === undefined ? {} : { frameCounter: `${place(counter, symbols)}=${word(counter)}, written ${counted}x in the history` }),
     seen: idle && !basic
-      ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run."
+      ? "The program is not running: BASIC waits for a key. If it crashed or returned, the history no longer shows why; run it again with try_run" + (entry ? ` and address "${entry}".` : ".")
       : `Checked the last ${flow.steps.length} instructions (${(cycles / frameCycles).toFixed(1)} frames)${faults.length ? "" : "; no fault pattern in them"}.`,
   };
 }

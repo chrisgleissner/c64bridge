@@ -1010,7 +1010,7 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
                 },
               }
             : {}),
-          notes: [...notes, ...result.warnings],
+          notes: [...(result.history?.length === 0 ? [noHistory(verdict, result.halted)] : []), ...notes, ...result.warnings],
         },
         { success: true, verdict },
       );
@@ -1053,6 +1053,11 @@ function formatRegisters(values: readonly RegisterValue[], metadata: readonly Re
 
 function pcOf(registers: ReadonlyArray<{ name?: string; value: number }>): number | undefined {
   return registers.find((r) => r.name?.toUpperCase() === "PC")?.value;
+}
+
+/** The CPU history is empty after a trial or a loaded snapshot, until instructions run again. */
+function noHistory(verdict: string, stopped: boolean): string {
+  return `The CPU history is empty, so there is no evidence of what ran${verdict === "running" ? "; the verdict says only that the registers and the memory show no fault" : ""}. ${stopped ? "Let the program run first (c64_debug try_run or continue_execution)." : "Repeat diagnose."}`;
 }
 
 async function cpuState(ctx: DebugCtx): Promise<"stopped" | "running"> {

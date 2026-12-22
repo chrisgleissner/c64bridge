@@ -170,6 +170,20 @@ test("c64_debug diagnose against the VICE mock returns the documented shape", as
   });
 });
 
+test("c64_debug diagnose says that it has no evidence when the CPU history is empty", async () => {
+  await withMocks("vice", async (client, vice) => {
+    await loop(client);
+    vice.cpuHistory = [];
+    const running = await debugModuleGroup.invoke("c64_debug", { op: "diagnose" }, context(client, "vice"));
+    assert.match(running.structuredContent.data.notes[0], /^The CPU history is empty, so there is no evidence of what ran\. Repeat diagnose\.$/);
+    assert.equal((await client.explicitPause()).success, true);
+    const { data } = (await debugModuleGroup.invoke("c64_debug", { op: "diagnose" }, context(client, "vice"))).structuredContent;
+    assert.equal(data.verdict, "running");
+    assert.match(data.notes[0], /no evidence of what ran; the verdict says only that the registers and the memory show no fault\. Let the program run first \(c64_debug try_run or continue_execution\)\.$/);
+    await client.explicitResume();
+  });
+});
+
 test("c64_debug diagnose leaves a paused CPU paused and takes one sample", async () => {
   await withMocks("vice", async (client, vice) => {
     await loop(client);
