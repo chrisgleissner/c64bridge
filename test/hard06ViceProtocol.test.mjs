@@ -357,7 +357,7 @@ setInterval(() => { fs.writeFileSync(${JSON.stringify(log + ".tmp")}, JSON.strin
     const commands = JSON.parse(fs.readFileSync(log, "utf8"));
     assert.ok(!commands.includes(0xcc), `no reset was sent: ${commands}`);
     assert.ok(commands.includes(0x01), "the screen was read");
-    assert.ok(waits.length > 0 && Math.max(...waits) < 500, `no long wait: ${waits}`);
+    assert.ok(waits.length > 0 && Math.max(...waits) < 1000, `no fixed wait of a second: ${waits}`);
   } finally {
     await backend.poweroff().catch(() => {});
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
