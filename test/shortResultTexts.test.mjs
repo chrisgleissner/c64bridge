@@ -140,10 +140,13 @@ test("a transformation counts the changed places and names the first", () => {
 });
 
 test("a write of many bytes does not repeat them", async () => {
-  const { client } = memoryClient();
-  const write = async (count) => textOf(await invoke("c64_memory", { op: "write", address: "$4000", bytes: "A9".repeat(count), verify: true }, context(client)));
-  assert.match(await write(4), /A9A9A9A9/);
-  assert.ok((await write(500)).length < 200);
+  const { client, memory } = memoryClient();
+  const write = async (count) => textOf(await invoke("c64_memory", { op: "write", address: "$4000", bytes: "A9".repeat(count) }, context(client)));
+  assert.match(await write(4), /^Wrote 4 bytes starting at \$4000\.\n(.*\n)*.*A9A9A9A9/);
+  const text = await write(500);
+  assert.match(text, /^Wrote 500 bytes starting at \$4000\./);
+  assert.ok(text.length < 200, text);
+  assert.equal(memory[0x4000 + 499], 0xa9);
 });
 
 test("compare states the part of a long pattern that differs", async () => {

@@ -51,7 +51,7 @@ SWV-062	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:183-185	2026-12-
 SWV-063	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:201-231	2026-12-03	
 SWV-064	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:209-239 ; test:test/sidwaveAuditionSfx.test.mjs	2026-12-03	Not compiled: header compared with the sum of step waits in the same file (one wait unit = one play call assumed)
 SWV-065	design	bridge	src:BRIDGE:src/tools/sidwaveSfx.ts:201-231	2026-12-03	the sample program is assembled from this text and run with a stub player on a 6502 emulator by test/knowledge/soundGameCalls.test.mjs (SWV-299)
-SWV-066	design	bridge	src:BRIDGE:mcp/schemas/c64_input.schema.json:85-87	2026-12-03	
+SWV-066	design	bridge	src:BRIDGE:src/tools/input.ts:223-243	2026-12-03	
 SWV-067	design	bridge	src:BRIDGE:src/tools/sidwaveRender.ts:21-110	2026-12-03	
 SWV-070	design	bridge	src:BRIDGE:src/tools/sidwaveOperations.ts:395-396	2026-12-03	sid_info with hvscDir
 SWV-071	design	bridge	src:BRIDGE:src/tools/sidwaveArchive.ts:135-191	2026-12-03	

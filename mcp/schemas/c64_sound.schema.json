@@ -34,18 +34,6 @@
       "type": "string",
       "description": "Host file."
     },
-    "from": {
-      "type": "string"
-    },
-    "song": {
-      "type": "integer"
-    },
-    "voices": {
-      "type": "integer"
-    },
-    "sids": {
-      "type": "integer"
-    },
     "grid": {
       "type": "number"
     },
@@ -68,96 +56,18 @@
     "outputDir": {
       "type": "string"
     },
-    "count": {
-      "type": "integer"
-    },
-    "encoding": {
-      "type": "string",
-      "enum": [
-        "base64",
-        "hex"
-      ]
-    },
-    "volume": {
-      "type": "number",
-      "description": "Writes all of $D418: filter mode is cleared without filterMode."
-    },
-    "filterMode": {
-      "type": "integer",
-      "description": "$D418 bits 4-7: low/band/high-pass, voice 3 off."
-    },
-    "hard": {
-      "type": "boolean"
-    },
     "voice": {
-      "type": "integer"
-    },
-    "note": {
-      "type": "string",
-      "description": "Such as C#5; or frequencyHz."
-    },
-    "frequencyHz": {
-      "type": "number"
-    },
-    "waveform": {
-      "type": "string",
-      "enum": [
-        "pulse",
-        "saw",
-        "tri",
-        "noise"
-      ]
-    },
-    "pulseWidth": {
-      "type": "integer"
-    },
-    "attack": {
-      "type": "integer"
-    },
-    "decay": {
-      "type": "integer"
-    },
-    "sustain": {
-      "type": "integer"
-    },
-    "release": {
       "type": "integer"
     },
     "verify": {
       "type": "boolean",
       "description": "silence_all: check that it is quiet."
     },
-    "path": {
-      "type": "string",
-      "description": "On the Ultimate."
-    },
-    "songnr": {
-      "type": "integer",
-      "description": "From 1; 0: start song."
-    },
     "includeScore": {
       "type": "boolean"
     },
-    "root": {
-      "type": "string"
-    },
-    "style": {
-      "type": "string",
-      "enum": [
-        "chiptune",
-        "ambient",
-        "funk"
-      ]
-    },
     "seed": {
       "type": "integer"
-    },
-    "format": {
-      "type": "string",
-      "enum": [
-        "yaml",
-        "json"
-      ]
     },
     "output": {
       "type": "string",
@@ -166,16 +76,6 @@
         "sid"
       ],
       "description": "sid plays only on c64u and u2."
-    },
-    "dryRun": {
-      "type": "boolean",
-      "description": "Do not play."
-    },
-    "outputPath": {
-      "type": "string"
-    },
-    "overwrite": {
-      "type": "boolean"
     },
     "preset": {
       "type": "string",
@@ -208,10 +108,6 @@
         ]
       }
     },
-    "restoreActiveBackend": {
-      "type": "boolean",
-      "default": true
-    },
     "expectedSidwave": {
       "type": [
         "string",
@@ -232,35 +128,6 @@
     },
     "effect": {
       "type": "integer"
-    },
-    "name": {
-      "type": "string"
-    },
-    "sampleRate": {
-      "type": "integer"
-    },
-    "bits": {
-      "type": "integer"
-    },
-    "channels": {
-      "type": "string",
-      "enum": [
-        "mono",
-        "stereo"
-      ]
-    },
-    "reuOffset": {
-      "type": [
-        "string",
-        "integer"
-      ]
-    },
-    "platform": {
-      "type": "string",
-      "enum": [
-        "u64",
-        "c64u"
-      ]
     }
   },
   "required": [

@@ -25,9 +25,6 @@
     "durationMs": {
       "type": "integer"
     },
-    "fps": {
-      "type": "integer"
-    },
     "outputPath": {
       "type": "string"
     },
@@ -48,27 +45,10 @@
         "hires",
         "multicolor"
       ],
-      "description": "capture_frame: png; render_bitmap: hires, multicolor."
-    },
-    "area": {
-      "type": "string",
-      "enum": [
-        "canvas",
-        "displayed"
-      ],
-      "description": "VICE: canvas 504x312 or displayed 384x272."
-    },
-    "prompt": {
-      "type": "string"
+      "description": "capture_frame: png."
     },
     "text": {
       "type": "string"
-    },
-    "maxWidth": {
-      "type": "integer"
-    },
-    "maxHeight": {
-      "type": "integer"
     },
     "borderColor": {
       "type": "integer"
@@ -76,201 +56,14 @@
     "backgroundColor": {
       "type": "integer"
     },
-    "foregroundColor": {
-      "type": "integer"
-    },
-    "dryRun": {
-      "type": "boolean",
-      "description": "Do not show it."
-    },
-    "bitmap": {
-      "type": "object",
-      "description": "{width, height, pixels: [0|1, ...]}"
-    },
-    "sprite": {
-      "type": [
-        "string",
-        "array"
-      ],
-      "items": {
-        "type": "integer"
-      },
-      "description": "63 bytes: hex, base64 or numbers."
-    },
-    "index": {
-      "type": "integer",
-      "description": "0-7."
-    },
-    "x": {
-      "type": "integer"
-    },
-    "y": {
-      "type": "integer"
-    },
-    "color": {
-      "type": "integer"
-    },
-    "multicolour": {
-      "type": "boolean"
-    },
-    "dataAddress": {
-      "type": [
-        "string",
-        "integer"
-      ],
-      "description": "Multiple of 64 in the VIC bank; default: a free block."
-    },
-    "imagePath": {
-      "type": "string"
-    },
-    "bitmapAddress": {
-      "type": [
-        "integer",
-        "string"
-      ]
-    },
-    "screenAddress": {
-      "type": [
-        "integer",
-        "string"
-      ]
-    },
-    "preserveAspect": {
-      "type": "boolean",
-      "default": true
-    },
-    "fileFormat": {
-      "type": "string",
-      "enum": [
-        "koala",
-        "artstudio"
-      ]
-    },
-    "display": {
-      "type": "boolean",
-      "default": true,
-      "description": "false: only write the file."
-    },
-    "dither": {
-      "type": "string",
-      "enum": [
-        "none",
-        "ordered",
-        "diffusion"
-      ]
-    },
-    "inputPath": {
-      "type": "string"
-    },
     "outputDir": {
       "type": "string"
-    },
-    "name": {
-      "type": "string",
-      "description": "File name and label prefix."
-    },
-    "mode": {
-      "type": "string",
-      "enum": [
-        "hires",
-        "multicolor"
-      ]
-    },
-    "cellWidth": {
-      "type": "integer"
-    },
-    "cellHeight": {
-      "type": "integer"
-    },
-    "sharedColors": {
-      "type": "array",
-      "items": {
-        "type": "integer"
-      }
-    },
-    "overlay": {
-      "type": "boolean"
-    },
-    "editor": {
-      "type": "string",
-      "enum": [
-        "spd",
-        "spm",
-        "ctm"
-      ]
-    },
-    "background": {
-      "type": [
-        "string",
-        "integer"
-      ],
-      "description": "0-15; convert_font: also transparent."
-    },
-    "padColor": {
-      "type": "integer"
-    },
-    "target": {
-      "type": "string",
-      "enum": [
-        "case",
-        "keyboard"
-      ]
-    },
-    "effect": {
-      "type": "string",
-      "enum": [
-        "fixed",
-        "gradient",
-        "rainbow",
-        "chase",
-        "pulse"
-      ]
-    },
-    "colors": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     },
     "frames": {
       "type": "integer"
     },
-    "colorMode": {
-      "type": "string",
-      "enum": [
-        "char",
-        "tile"
-      ],
-      "description": "Ink per character or tile."
-    },
-    "tileWidth": {
-      "type": "integer",
-      "description": "Multiple of 8."
-    },
-    "tileHeight": {
-      "type": "integer"
-    },
-    "contactSheet": {
-      "type": "boolean"
-    },
     "gif": {
       "type": "boolean"
-    },
-    "goldenPath": {
-      "type": "string"
-    },
-    "framePath": {
-      "type": "string"
-    },
-    "capture": {
-      "type": "boolean"
-    },
-    "maskPath": {
-      "type": "string",
-      "description": "White is ignored."
-    },
-    "tolerance": {
-      "type": "integer"
     },
     "sequenceDir": {
       "type": "string"
@@ -288,9 +81,6 @@
     "region": {
       "type": "array",
       "description": "[x, y, width, height]"
-    },
-    "detail": {
-      "type": "boolean"
     }
   },
   "required": [

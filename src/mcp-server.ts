@@ -27,6 +27,7 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
+import { HELP_URI_PREFIX, toolHelp } from "./tools/toolHelp.js";
 import { readDocument, readFileParts } from "./rag/documentSections.js";
 import { listedDescription } from "./rag/resourceListing.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
@@ -122,6 +123,7 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
+  "The tool list is short: \"...\" in an operation stands for rare arguments, and c64://help/<tool>#<op> has all of them with types and examples.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
   "Shortest way: write the source to a file, start it with one c64_program call by `path` (it assembles, runs and lists errors), check the result once, done. Send independent calls in one request, or as c64_batch.",
   "Read a document only for a fact that you lack: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} finds one passage; a long document answers with the names of its sections, and #name or #number reads one.",
@@ -389,7 +391,7 @@ async function main() {
         response = { contents: [readSkillExtensionResource(uri)] };
       } else {
         const skill = readSkillResource(uri);
-        const result = skill ?? readKnowledgeResource(uri, PROJECT_ROOT);
+        const result = skill ?? readKnowledgeResource(uri, PROJECT_ROOT) ?? readToolHelp(uri, fragment);
         if (!result) {
           // The SDK puts -32602 with data { uri } on the wire for every protocol era; it never emits -32002.
           // Pre-2026 clients also got the `MCP error <code>: ` message prefix of the v1 SDK; the code itself cannot
@@ -795,6 +797,12 @@ export function legacyErrorMessage(ctx: { mcpReq: { envelope?: unknown } } | und
 /** Bytes of the content blocks, for the log line; serialising a large result once more only to count it is wasted time. */
 function contentByteLength(content: ReturnType<typeof toCallToolResult>["content"]): number {
   return content.reduce((sum, block) => sum + Buffer.byteLength(block.type === "text" ? block.text : block.data), 0);
+}
+
+/** `c64://help/<tool>`: the arguments of its operations, which tools/list shortens. Not listed, because the instructions and the errors name it. */
+function readToolHelp(uri: string, operations: string): { uri: string; mimeType: string; text: string } | undefined {
+  const tool = uri.startsWith(HELP_URI_PREFIX) ? toolRegistry.list().find(({ name }) => name === uri.slice(HELP_URI_PREFIX.length)) : undefined;
+  return tool && { uri, mimeType: "text/markdown", text: toolHelp(tool, operations || undefined) };
 }
 
 /** Length of a served document; the packaged files do not change while the server runs. */

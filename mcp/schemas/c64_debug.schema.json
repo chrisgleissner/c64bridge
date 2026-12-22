@@ -30,32 +30,16 @@
       "type": "integer"
     },
     "address": {
-      "type": [
-        "string",
-        "integer"
-      ],
-      "description": "$C000, 49152, a loaded label or a system name (screen, CHROUT); label+2, label-1."
+      "type": "string",
+      "description": "$C000 or a label; label+2."
     },
     "endAddress": {
-      "type": [
-        "string",
-        "integer"
-      ],
+      "type": "string",
       "description": "Inclusive."
-    },
-    "stopOnHit": {
-      "type": "boolean",
-      "default": true
-    },
-    "enabled": {
-      "type": "boolean"
     },
     "temporary": {
       "type": "boolean",
       "description": "One-shot."
-    },
-    "label": {
-      "type": "string"
     },
     "condition": {
       "type": "string",
@@ -69,28 +53,6 @@
       "type": "object",
       "description": "{execute, load, store}; default execute."
     },
-    "memspace": {
-      "type": "integer",
-      "description": "0: C64, 1-4: drive 8-11."
-    },
-    "expression": {
-      "type": "string",
-      "description": "As condition."
-    },
-    "registers": {
-      "type": "array",
-      "items": {
-        "type": "object"
-      },
-      "description": "{name} each."
-    },
-    "writes": {
-      "type": "array",
-      "items": {
-        "type": "object"
-      },
-      "description": "{name, value} each; value: 5, \"$C000\" or a label."
-    },
     "count": {
       "type": "integer"
     },
@@ -101,48 +63,15 @@
         "over"
       ]
     },
-    "expectedPC": {
-      "type": [
-        "string",
-        "integer"
-      ]
-    },
     "timeoutMs": {
-      "type": "integer"
-    },
-    "markers": {
-      "type": "array",
-      "items": {
-        "properties": {
-          "name": {},
-          "color": {}
-        }
-      }
-    },
-    "idleColor": {
       "type": "integer"
     },
     "frames": {
       "type": "integer"
     },
-    "column": {
-      "enum": [
-        "left",
-        "right"
-      ]
-    },
-    "standard": {
-      "enum": [
-        "pal",
-        "ntsc"
-      ]
-    },
     "frameClock": {
       "type": "object",
-      "properties": {
-        "label": {},
-        "rasterLine": {}
-      }
+      "description": "{label} or {rasterLine}"
     },
     "routines": {
       "type": "array",
@@ -154,27 +83,9 @@
     "mainLoop": {
       "type": "string"
     },
-    "samples": {
-      "type": "integer"
-    },
-    "sampleIntervalMs": {
-      "type": "integer"
-    },
     "codeRange": {
       "type": "object",
-      "properties": {
-        "start": {},
-        "end": {}
-      }
-    },
-    "stackDepth": {
-      "type": "integer"
-    },
-    "frameCounter": {
-      "type": "string"
-    },
-    "history": {
-      "type": "integer"
+      "description": "{start, end}"
     },
     "crashRecord": {
       "type": "string"
@@ -194,9 +105,6 @@
     "entry": {
       "type": "string",
       "description": "Call this routine first."
-    },
-    "maxHits": {
-      "type": "integer"
     },
     "regs": {
       "type": "string",

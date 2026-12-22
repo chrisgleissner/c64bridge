@@ -1,5 +1,5 @@
 import type { C64Facade } from "../device.js";
-import { LISTING_TEXT } from "./listingText.js";
+import { LISTING_TEXT, type ListingText } from "./listingText.js";
 import type { C64Client } from "../c64Client.js";
 import type { RagRetriever } from "../rag/types.js";
 import {
@@ -328,8 +328,9 @@ export function publishedInputSchema(
   const { description: _description, ...published } = publishedPropertySchema(schema) as Record<string, unknown>;
   const text = ownValue(LISTING_TEXT, options.tool ?? "");
   const properties: Record<string, JsonSchema> = {};
+  const hidden = unlistedParameters(schema, options.tool ?? "");
   for (const [name, property] of Object.entries((published.properties ?? {}) as Record<string, JsonSchema>)) {
-    if (text?.unlisted?.includes(name)) continue;
+    if (hidden.has(name)) continue;
     const listed = name === OPERATION_DISCRIMINATOR ? "" : ownValue(text?.params, name);
     if (typeof listed === "object") {
       properties[name] = listed;
@@ -342,6 +343,53 @@ export function publishedInputSchema(
   return { ...published, properties } as JsonSchema;
 }
 
+/** Parameters that the published schema leaves out: c64://help/<tool>#<op> and the validation errors have them. */
+export function unlistedParameters(schema: JsonSchema | undefined, tool: string): ReadonlySet<string> {
+  const text = ownValue(LISTING_TEXT, tool);
+  const hidden = new Set(text?.unlisted?.filter((name) => !name.includes(".")));
+  const operations = (schema as { [OPERATIONS_KEY]?: readonly OperationInputMetadata[] } | undefined)?.[OPERATIONS_KEY] ?? [];
+  if (!text?.rare) return hidden;
+  const shown = new Set(operationLines(operations, text).flatMap(({ parameters, rare }) => (rare ? [] : parameters)).map((name) => name.replace(/\?$/, "")));
+  for (const { required, optional } of operations) for (const name of [...required, ...optional]) if (!shown.has(name)) hidden.add(name);
+  return hidden;
+}
+
+interface OperationLine {
+  readonly operations: readonly OperationInputMetadata[];
+  /** Listed parameters; an optional one ends with "?". */
+  readonly parameters: readonly string[];
+  /** Whether an operation of the line takes a parameter that is not listed. */
+  readonly more: boolean;
+  readonly rare?: boolean;
+}
+
+/** The lines of the operation list: one for each operation, or one for similar rare operations. */
+function operationLines(operations: readonly OperationInputMetadata[], text: ListingText | undefined): OperationLine[] {
+  return operations.flatMap((operation): OperationLine[] => {
+    const group = text?.rare?.find((ops) => ops.includes(operation.op));
+    if (group && group[0] !== operation.op) return [];
+    if (group) {
+      const members = group.map((op) => operations.find((entry) => entry.op === op)!);
+      const parameters = operation.required.filter((name) => members.every(({ required }) => required.includes(name)));
+      return [{ operations: members, parameters, rare: true, more: members.some(({ required, optional }) => required.length + optional.length > parameters.length) }];
+    }
+    const listed = operation.optional.filter((name) => !text?.unlisted?.includes(name) && !text?.unlisted?.includes(`${operation.op}.${name}`));
+    return [{
+      operations: [operation], parameters: [...operation.required, ...listed.map((name) => `${name}?`)], more: listed.length < operation.optional.length,
+    }];
+  });
+}
+
+/** `(path, location?, ...)`, with the words that stand for several parameters. */
+function parameterList({ parameters, more }: OperationLine, words: ListingText["words"]): string {
+  let shown = [...parameters];
+  for (const [word, names] of Object.entries(words ?? {})) {
+    if (names.every((name) => shown.includes(`${name}?`))) shown = [...shown.filter((name) => !names.includes(name.slice(0, -1))), word];
+  }
+  if (more) shown.push("...");
+  return shown.length > 0 ? `(${shown.join(", ")})` : "";
+}
+
 /** " [vice]" for a tool or operation that does not run on every backend; the mark of an operation counts before the one of its tool. */
 function backendMark(platforms: readonly PlatformId[] | undefined): string {
   return platforms && platforms.length > 0 && !ALL_PLATFORMS.every((id) => platforms.includes(id)) ? ` [${platforms.join(", ")}]` : "";
@@ -349,8 +397,9 @@ function backendMark(platforms: readonly PlatformId[] | undefined): string {
 
 /**
  * Returns the tool description as published on the wire: the summary and one line per operation in
- * the form "- op(required, optional?) [backends] [destructive]: what it does". It is not in the
- * schema, because a client may drop the descriptions of a large schema.
+ * the form "- op(required, optional?, ...) [backends] [destructive]: what it does". It is not in the
+ * schema, because a client may drop the descriptions of a large schema. "..." stands for parameters
+ * that are only in c64://help/<tool>#<op>.
  */
 export function publishedToolDescription(tool: ToolDescriptor): string {
   const operations = (tool.inputSchema as { [OPERATIONS_KEY]?: readonly OperationInputMetadata[] } | undefined)?.[OPERATIONS_KEY];
@@ -358,15 +407,19 @@ export function publishedToolDescription(tool: ToolDescriptor): string {
   const summary = `${text?.description ?? tool.description}${backendMark(tool.metadata.platforms)}`;
   if (!operations) return summary;
   const { operationPlatforms, operationEffects, platforms: toolPlatforms } = tool.metadata;
-  const lines = operations.map(({ op, description, required, optional }) => {
-    const listed = optional.filter((name) => !text?.unlisted?.includes(name));
-    const parameters = [...required, ...listed.map((name) => `${name}?`)].join(", ");
-    const purpose = ownValue(text?.ops, op) ?? description;
+  const markOf = (op: string): string => {
     const platforms = ownValue(operationPlatforms as Record<string, readonly PlatformId[]> | undefined, op);
     const effect = ownValue(operationEffects as Record<string, ToolEffect> | undefined, op);
     const mark = backendMark(platforms) || (platforms && backendMark(toolPlatforms) ? " [all backends]" : "");
-    return `- ${op}${parameters ? `(${parameters})` : ""}${mark}`
-      + `${effect === "destructive" ? " [destructive]" : ""}${purpose ? `: ${purpose}` : ""}`;
+    return `${mark}${effect === "destructive" ? " [destructive]" : ""}`;
+  };
+  const lines = operationLines(operations, text).map((line) => {
+    const [first] = line.operations as readonly [OperationInputMetadata];
+    const marks = line.operations.map(({ op }) => markOf(op));
+    const same = marks.every((mark) => mark === marks[0]);
+    const names = line.operations.map(({ op }, index) => `${op}${same ? "" : marks[index]}`).join(", ");
+    const purpose = ownValue(text?.ops, first.op) ?? first.description;
+    return `- ${names}${parameterList(line, text?.words)}${same ? marks[0] : ""}${purpose ? `: ${purpose}` : ""}`;
   });
   return [summary, ...lines].join("\n");
 }

@@ -88,7 +88,7 @@ export function registerMcpServerResourcesTests(withSharedMcpClient) {
 
       const indexText = (
         await client.request(
-          { method: "resources/read", params: { uri: RESOURCE_URIS.guide.index } },
+          { method: "resources/read", params: { uri: `${RESOURCE_URIS.guide.index}#all` } },
           ReadResourceResultSchema,
         )
       ).contents[0].text;
@@ -127,14 +127,14 @@ export function registerMcpServerResourcesTests(withSharedMcpClient) {
       // Verify we can read that resource via ReadResource
       const basicSpecUri = RESOURCE_URIS.basic.spec;
       const readResult = await client.request(
-        { method: "resources/read", params: { uri: basicSpecUri } },
+        { method: "resources/read", params: { uri: `${basicSpecUri}#all` } },
         ReadResourceResultSchema,
       );
 
       // Verify the resource was successfully read
       assert.ok(readResult.contents.length > 0, `${basicSpecUri} should return content`);
       const content = readResult.contents[0];
-      assert.equal(content.uri, basicSpecUri, "URI should match requested");
+      assert.equal(content.uri.replace(/#all$/, ""), basicSpecUri, "URI should match requested");
       assert.ok(content.text.length > 0, "Resource content should not be empty");
       assert.match(content.text, /PRINT/i, "BASIC spec should mention PRINT");
     });

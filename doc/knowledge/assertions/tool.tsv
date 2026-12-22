@@ -627,3 +627,4 @@ TOOL-993c	test	bridge	test:test/importGrid.test.mjs	2026-12-22	the importers of 
 TOOL-994	test	bridge	test:test/gd2EditorFormats.test.mjs	2026-12-22	`readTmx` in src/assets/mapFormats.ts; `trans` and `opacity` as in the TMX map format reference of Tiled; not compared with a picture exported by Tiled
 TOOL-995	test	bridge	test:test/resultLimit.test.mjs ; src:BRIDGE:src/mcp/resultLimit.ts:12-24	2026-12-22	rules taken from the document as specification; implementation under test (not circular)
 TOOL-996	test	bridge	test:test/asmListing.test.mjs ; src:BRIDGE:src/tools/asmListing.ts:148-177	2026-12-22	the expected addresses, bytes and cycles are counted by hand from the 6510 instruction table
+TOOL-997	test	bridge	test:test/toolHelp.test.mjs ; src:BRIDGE:src/tools/toolHelp.ts:62-125 ; see:test/toolListingText.test.mjs	2026-12-22	rules taken from the document as specification; implementation under test (not circular)

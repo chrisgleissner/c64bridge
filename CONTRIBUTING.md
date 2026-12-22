@@ -103,8 +103,10 @@ tools; new work keeps it that way.
   operation may add at most 450 bytes to `tools/list` (description line, `op`
   enum entry and properties no other operation uses), and the whole listing
   stays below 96,000 bytes. Names, descriptions and schemas together stay below
-  50,000 bytes, a description below 4,096 characters and a schema below 5,000
-  bytes (`toolListingText.test.mjs`). A tool's remainder (shared properties, tool
+  42,000 bytes, a description below 4,096 characters and a schema below 5,000
+  bytes (`toolListingText.test.mjs`). Give an argument that most calls do not need
+  to `unlisted`, and a rare operation to `rare` in `listingText.ts`: the line then
+  ends with `...`, and `c64://help/<tool>#<op>` states them from the registry. A tool's remainder (shared properties, tool
   description, annotations, `_meta`) may grow by at most 450 bytes over its
   baseline; a new tool's remainder is limited to 900 bytes. `mcpServerToolsSuite.mjs` enforces this against
   `test/fixtures/tools-list-operation-bytes.json`; shorten a description
