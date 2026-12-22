@@ -1,5 +1,6 @@
 import { defineToolModule } from "./types.js";
 import {
+  booleanSchema,
   numberSchema,
   objectSchema,
   optionalSchema,
@@ -105,6 +106,9 @@ const driveMountArgsSchema = objectSchema({
     location: optionalSchema(stringSchema({
       description: "device (default): Ultimate path. host: upload the image file from the host (type from its extension unless type is set).",
       enum: ["device", "host"],
+    })),
+    waitForLoad: optionalSchema(booleanSchema({
+      description: "VICE only: false returns while the first program of the disk is still loading.",
     })),
   },
   required: ["drive", "image"],
@@ -300,6 +304,7 @@ export const storageModule = defineToolModule({
             result = await ctx.client.driveMount(parsed.drive, parsed.image, {
               type: parsed.type as any,
               mode: parsed.mode as any,
+              ...(parsed.waitForLoad === undefined ? {} : { waitForLoad: parsed.waitForLoad as boolean }),
             });
           }
           if (!result.success) {

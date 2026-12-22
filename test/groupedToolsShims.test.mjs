@@ -770,6 +770,7 @@ test("c64_disk mount without verify calls driveMount", async () => {
       image: "//USB0/demo.g64",
       type: "g64",
       attachmentMode: "readonly",
+      waitForLoad: false,
     },
     ctx,
   );
@@ -780,6 +781,7 @@ test("c64_disk mount without verify calls driveMount", async () => {
   assert.equal(calls[0].image, "//USB0/demo.g64");
   assert.equal(calls[0].options?.type, "g64");
   assert.equal(calls[0].options?.mode, "readonly");
+  assert.equal(calls[0].options?.waitForLoad, false);
 });
 
 test("c64_disk mount with verify delegates to meta workflow", async () => {

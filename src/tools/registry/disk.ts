@@ -44,6 +44,7 @@ type DiskMountArgs = {
   attachmentMode?: string;
   location?: string;
   driveMode?: string;
+  waitForLoad?: boolean;
   verify: boolean;
   powerOnIfNeeded: boolean;
   resetAfterMount: boolean;
@@ -96,6 +97,9 @@ const diskMountArgsSchema = objectSchema<DiskMountArgs>({
     driveMode: optionalSchema(stringSchema({
       description: "Drive type to set before mounting.",
       enum: ["1541", "1571", "1581"],
+    })),
+    waitForLoad: optionalSchema(booleanSchema({
+      description: "VICE: false returns while the first program still loads.",
     })),
     verify: booleanSchema({
       description: "Power on, reset and verify via the reliability workflow.",
@@ -264,7 +268,7 @@ const diskOperations: GroupedOperationConfig[] = [
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;
-      const { verify, type, attachmentMode, location, driveMode, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs, ...parsed } = diskMountArgsSchema.parse(rest);
+      const { verify, type, attachmentMode, location, driveMode, waitForLoad, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs, ...parsed } = diskMountArgsSchema.parse(rest);
       const typedType = type as DiskTypeOverride | undefined;
       const typedAttachment = attachmentMode as DiskAttachmentMode | undefined;
       const typedDriveMode = driveMode as DriveMode | undefined;
@@ -273,9 +277,9 @@ const diskOperations: GroupedOperationConfig[] = [
         if (location === "host") {
           throw new ToolValidationError("location host is not applied by the verified mount workflow; set verify to false to upload a host image", { path: "$.location" });
         }
-        if (typedType || typedAttachment) {
-          throw new ToolValidationError("type and attachmentMode are not applied by the verified mount workflow; set verify to false to use them", {
-            path: typedType ? "$.type" : "$.attachmentMode",
+        if (typedType || typedAttachment || waitForLoad !== undefined) {
+          throw new ToolValidationError("type, attachmentMode and waitForLoad are not applied by the verified mount workflow; set verify to false to use them", {
+            path: typedType ? "$.type" : typedAttachment ? "$.attachmentMode" : "$.waitForLoad",
           });
         }
         return metaModule.invoke("drive_mount_and_verify", {
@@ -302,6 +306,9 @@ const diskOperations: GroupedOperationConfig[] = [
       }
       if (location) {
         payload.location = location;
+      }
+      if (waitForLoad !== undefined) {
+        payload.waitForLoad = waitForLoad;
       }
 
       if (!typedDriveMode) return storageModule.invoke("drive_mount", payload, ctx);

@@ -357,3 +357,51 @@ test("VICE mount reports an autoload that stalls on every attempt", async (t) =>
   assert.equal(autostarts(), 3);
   assert.equal(backend.attachedImages.get(8), image, "the image is attached although its LOAD failed");
 });
+
+/** A LOAD that is running: the KERNAL counts the address at $AE/$AF up. */
+function loadingScreen(memory, address) {
+  searchingForScreen(memory);
+  memory.set([0x0c, 0x0f, 0x01, 0x04, 0x09, 0x0e, 0x07], 0x0400 + 120); // LOADING
+  memory.set([address & 0xff, address >> 8], 0xae);
+}
+
+function mountBackend(phases, { timeoutMs, limitMs }) {
+  const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+  Object.assign(backend, { autoloadTimeoutMs: timeoutMs, autoloadLimitMs: limitMs });
+  const { client, polls } = createAutoloadClient(phases);
+  backend.withClient = async (fn) => fn(client);
+  return { backend, polls };
+}
+
+test("VICE mount waits as long as the LOAD of the first program makes progress", async (t) => {
+  const image = diskImage(t);
+  const steps = Array.from({ length: 6 }, (_, i) => (memory) => loadingScreen(memory, 0x0900 + i * 256));
+  const { backend } = mountBackend([...steps, loadedOverScreen], { timeoutMs: 700, limitMs: 60_000 });
+  const result = await backend.driveMount("drive8", image); // the LOAD takes more than twice the limit without progress
+  assert.equal(result.details.loadedFirstProgram, true);
+});
+
+test("VICE mount says that the image is attached when the LOAD stops, never starts or takes too long", async (t) => {
+  const image = diskImage(t);
+  const attempt = async (phases, limits, message) => {
+    const { backend } = mountBackend(phases, limits);
+    await assert.rejects(backend.driveMount("drive8", image), message);
+    assert.equal(backend.attachedImages.get(8), image);
+  };
+  await attempt([(memory) => loadingScreen(memory, 0x0a00)], { timeoutMs: 600, limitMs: 60_000 }, /The image is attached, but the LOAD of its first program stopped at \$0A00 and made no progress for 0\.6 s/);
+  let address = 0x0801;
+  await attempt([(memory) => loadingScreen(memory, address += 100)], { timeoutMs: 600, limitMs: 1_200 }, /did not finish within 1\.2 s\. It is still running and has reached \$0[0-9A-F]{3}: wait for READY\./);
+  await attempt([powerCycled], { timeoutMs: 600, limitMs: 60_000 }, /The image is attached, but the LOAD of its first program did not start/);
+});
+
+test("[A:TOOL-898h] VICE mount with waitForLoad false returns while the first program is still loading", async (t) => {
+  const image = diskImage(t);
+  const { backend, polls } = mountBackend([notResetYet, powerCycled, searchingForScreen, (memory) => loadingScreen(memory, 0x0900)], { timeoutMs: 5_000, limitMs: 60_000 });
+  const result = await backend.driveMount("drive8", image, { waitForLoad: false });
+  assert.equal(polls(), 4);
+  assert.deepEqual([result.details.loadedFirstProgram, result.details.loading], [false, true]);
+  assert.match(result.details.note, /still loading the first program\. Starting another program or a reset ends that LOAD/);
+  // A disk without a program has nothing to wait for.
+  const short = mountBackend([loadedOverScreen], { timeoutMs: 5_000, limitMs: 60_000 });
+  assert.equal((await short.backend.driveMount("drive8", image, { waitForLoad: false })).details.loadedFirstProgram, true);
+});

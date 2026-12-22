@@ -19,6 +19,7 @@ For a C64 program that loads, saves or lists files itself, read `c64://drive/spe
 
 1. Call `c64_disk` with `op: "list_drives"` before any mutation.
 2. For image mounts or unmounts, use `c64_disk` with `op: "mount"` or `op: "unmount"`. On VICE, `mount` attaches the image through autoload: the machine resets (RAM is cleared, the running program is lost) and the first program is loaded, not run (`loadedFirstProgram: false` for an empty image; if a checkpoint stops the CPU during the load, the result says `stopped` and the load may be unfinished), is limited to drive 8, takes no `type` override, and accepts disk-image extensions only; `unmount`, `create_image`, `file_info`, `find_paths`, `find_and_run` and `upload` need an Ultimate backend. <!-- A:TOOL-898 -->
+   On VICE, `waitForLoad: false` returns while the first program is still loading. Use it when you run your own program next, which ends that LOAD. <!-- A:TOOL-898h -->
    On VICE, `attachmentMode: "readonly"` write-protects drive 8 and later mounts keep it (the result reports `mode: "readonly"`). <!-- A:TOOL-898b -->
    On VICE, mount with `attachmentMode: "readwrite"` to clear the protection before the image is attached. <!-- A:TOOL-898c -->
    A managed VICE restart also clears it. <!-- A:TOOL-898d -->

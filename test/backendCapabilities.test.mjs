@@ -391,10 +391,10 @@ for (const action of ["restore", "diff"]) {
   }));
 }
 
-test("verified disk mount rejects type and attachmentMode instead of dropping them", async () => {
+test("verified disk mount rejects type, attachmentMode and waitForLoad instead of dropping them", async () => {
   let effects = 0;
   const client = new Proxy({}, { get() { effects++; throw new Error("unexpected client access"); } });
-  for (const extra of [{ type: "d64" }, { attachmentMode: "readonly" }]) {
+  for (const extra of [{ type: "d64" }, { attachmentMode: "readonly" }, { waitForLoad: false }]) {
     await assert.rejects(() => toolRegistry.invoke("c64_disk", { op: "mount", drive: "drive8", image: "/tmp/a.d64", verify: true, ...extra }, context("c64u", client)), /verified mount workflow/);
   }
   assert.equal(effects, 0);

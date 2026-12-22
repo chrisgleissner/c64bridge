@@ -256,7 +256,8 @@ export interface C64Facade {
   info(): Promise<unknown>;
   // Drives & files
   drivesList(): Promise<unknown>;
-  driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult>;
+  /** `waitForLoad: false` returns while VICE still loads the first program of the disk; an Ultimate never loads one. */
+  driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked"; waitForLoad?: boolean }): Promise<RunResult>;
   /** Uploads disk image bytes and mounts them. Optional: only the Ultimate backends have it. */
   driveMountImage?(drive: string, image: Uint8Array | Buffer, options: { type: DiskImageType; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult>;
   driveRemove(drive: string): Promise<RunResult>;
@@ -809,6 +810,9 @@ export class ViceBackend implements C64Facade {
   private readonly extraArgs: string[];
   /** How long an autoload may sit at SEARCHING FOR before it is started again; tests shorten it. */
   private autoloadStallMs = 10_000;
+  /** How long an autoload may take without progress, and how long in all; tests shorten both. */
+  private autoloadTimeoutMs = 30_000;
+  private autoloadLimitMs = 120_000;
   /** How long poweroff waits for VICE to exit by itself after quit; tests shorten it. */
   private quitExitGraceMs = VICE_QUIT_EXIT_GRACE_MS;
   private static readonly supervisors = new Map<string, ViceProcessHandle>();
@@ -2260,7 +2264,7 @@ export class ViceBackend implements C64Facade {
     });
   }
 
-  async driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> {
+  async driveMount(drive: string, imagePath: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked"; waitForLoad?: boolean }): Promise<RunResult> {
     const requested = options?.mode;
     if (options?.type !== undefined || (requested !== undefined && requested !== "readonly" && requested !== "readwrite")) {
       throw unsupported("driveMount type override or this attachment mode; omit these options on VICE or use readonly or readwrite");
@@ -2327,7 +2331,13 @@ export class ViceBackend implements C64Facade {
         this.attachedImages.set(n, imagePath);
         this.d81 = isD81(imagePath) ? await attachedD81(imagePath).catch(() => undefined) : undefined;
         try {
-          outcome = await waitForAutoloadFinished(client, 30_000, s ? () => s.stopEvents !== stopsBefore : undefined, this.autoloadStallMs);
+          outcome = await waitForAutoloadFinished(client, {
+            timeoutMs: this.autoloadTimeoutMs,
+            limitMs: this.autoloadLimitMs,
+            searchStallMs: this.autoloadStallMs,
+            ...(s ? { stopped: () => s.stopEvents !== stopsBefore } : {}),
+            ...(options?.waitForLoad === false ? { untilLoading: true } : {}),
+          });
         } catch (error) {
           if (!(error instanceof AutoloadStalledError) || attempt >= AUTOLOAD_ATTEMPTS) throw error;
           console.error(`[vice-backend] VICE autoload stalled at SEARCHING FOR; starting it again (attempt ${attempt + 1} of ${AUTOLOAD_ATTEMPTS})`);
@@ -2337,7 +2347,9 @@ export class ViceBackend implements C64Facade {
       return outcome;
     });
     const discardedWrite = previous?.discardedWrite === true;
-    const attached = outcome.stopped
+    const attached = outcome.loading
+      ? "VICE attaches images through autoload, which reset the machine (clearing RAM) and is still loading the first program. Starting another program or a reset ends that LOAD; until then wait for READY. before you type."
+      : outcome.stopped
       ? "A checkpoint stopped the CPU while VICE was loading the disk; the CPU stays stopped there and the autoload may be unfinished."
       : outcome.loaded
       ? "VICE attaches images through autoload, which resets the machine (clearing RAM) and LOADs the first program without running it."
@@ -2356,6 +2368,7 @@ export class ViceBackend implements C64Facade {
         image: imagePath,
         ...(readonly ? { mode: "readonly" } : {}),
         loadedFirstProgram: outcome.loaded,
+        ...(outcome.loading ? { loading: true } : {}),
         ...(outcome.stopped ? { stopped: true, ...(outcome.pc !== undefined ? { pc: `$${outcome.pc.toString(16).toUpperCase().padStart(4, "0")}` } : {}) } : {}),
         ...(discardedWrite ? { discardedDriveWrite: true } : {}),
         note,
@@ -2576,6 +2589,8 @@ const UNDECIDED_WRITE = "The drive wrote a track after the file had changed, and
 
 interface AutoloadOutcome {
   readonly loaded: boolean;
+  /** The LOAD has started and goes on; only with `untilLoading`. */
+  readonly loading?: boolean;
   readonly stopped?: boolean;
   readonly pc?: number;
   /** BASIC's pointers $2D-$38 after the LOAD. */
@@ -2587,14 +2602,20 @@ interface AutoloadOutcome {
  * Completion is the LOAD"/READY. text on screen, or, when the loaded program
  * covers screen RAM, BASIC initialised (TXTTAB $0801) with its end-of-program
  * pointer (VARTAB) moved off the reset value $0803 and an empty keyboard buffer.
+ *
+ * The wait ends with an error after `timeoutMs` without progress of the LOAD, whose KERNAL routine counts its address up
+ * at $AE/$AF, and after `limitMs` in any case. With `untilLoading` it ends when the drive has found the file.
  */
 async function waitForAutoloadFinished(
   client: ViceClient,
-  timeoutMs: number,
-  stopped?: () => boolean,
-  searchStallMs: number = Infinity,
+  { timeoutMs, limitMs, searchStallMs, stopped, untilLoading }: {
+    readonly timeoutMs: number; readonly limitMs: number; readonly searchStallMs: number;
+    readonly stopped?: () => boolean; readonly untilLoading?: boolean;
+  },
 ): Promise<AutoloadOutcome> {
-  const deadline = Date.now() + timeoutMs;
+  const limit = Date.now() + limitMs;
+  let deadline = Date.now() + timeoutMs;
+  let loadAddress: number | undefined;
   let searchingSince: number | null = null;
   let loadedEnd: number | null = null;
   // A checkpoint hit leaves the CPU stopped: end the wait without resuming it, and report where it stopped.
@@ -2608,7 +2629,7 @@ async function waitForAutoloadFinished(
       return { loaded: false, stopped: true };
     }
   };
-  while (Date.now() < deadline) {
+  while (Date.now() < Math.min(deadline, limit)) {
     if (stopped?.()) return await stoppedOutcome();
     await client.exitMonitor();
     await delay(250);
@@ -2627,7 +2648,14 @@ async function waitForAutoloadFinished(
       if (error) throw new Error(`VICE autoload failed: ?${error[1]}`);
       if (after.includes("READY.")) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
       // The drive found a file once the KERNAL prints LOADING; SEARCHING FOR alone means it has not answered yet.
-      if (/SEARCHING FOR/.test(after) && !/LOADING/.test(after)) {
+      const loading = /LOADING/.test(after);
+      if (loading) {
+        if (untilLoading) return { loaded: false, loading: true };
+        const address = at(0x00ae, 2).readUInt16LE(0);
+        if (address !== loadAddress) deadline = Date.now() + timeoutMs;
+        loadAddress = address;
+      }
+      if (/SEARCHING FOR/.test(after) && !loading) {
         searchingSince ??= Date.now();
         if (Date.now() - searchingSince >= searchStallMs) throw new AutoloadStalledError();
       } else {
@@ -2648,7 +2676,11 @@ async function waitForAutoloadFinished(
     if (candidate !== null && candidate === loadedEnd) return { loaded: true, pointers: Buffer.from(at(0x002d, 12)) };
     loadedEnd = candidate;
   }
-  throw new Error("VICE autoload did not finish within the time limit");
+  throw new Error(loadAddress === undefined
+    ? "The image is attached, but the LOAD of its first program did not start within the time limit"
+    : Date.now() >= limit
+    ? `The image is attached, but the LOAD of its first program did not finish within ${limitMs / 1000} s. It is still running and has reached ${formatViceAddress(loadAddress)}: wait for READY., or start another program`
+    : `The image is attached, but the LOAD of its first program stopped at ${formatViceAddress(loadAddress)} and made no progress for ${timeoutMs / 1000} s`);
 }
 
 /** C64U drive letters with their factory bus numbers, so one drive id works on both backends. */
