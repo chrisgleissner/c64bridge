@@ -37,7 +37,7 @@ import {
   planOutput, readFileInput, readInput, record, refuseInputs, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
-import { convertOnGrid } from "./sidwaveGrid.js";
+import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -268,7 +268,7 @@ const definitions: Definition[] = [
         set_tempo: () => setTempo(source, { bpm: value("bpm"), read }),
         scale_tempo: () => scaleTempo(source, { factor: value("factor"), read }),
         restructure: () => restructure(source, { order: value<string[]>("order"), read }),
-        quantise: () => quantise(source, { grid: value("grid"), read }),
+        quantise: () => quantise(source, { grid: exactGrid(value("grid")), read }),
         humanise: () => humanise(source, { seed: value("seed"), maxShift: value("maxShift"), scope: args.scope, read }),
         substitute_instrument: () => substituteInstrument(source, { from: value("from"), to: value("to"), read }),
       };

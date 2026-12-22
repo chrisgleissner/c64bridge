@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseSidwave } from "sidwave";
 import { exportEvents } from "sidwave/export";
-import { convertOnGrid } from "../src/tools/sidwaveGrid.js";
+import { convertOnGrid, exactGrid } from "../src/tools/sidwaveGrid.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -92,6 +92,47 @@ test("[A:TOOL-993] grid sets the grid, and a coarser one than the music is a los
   near(starts(fine.data.sidwave), beatsOf(notes));
   const other = await sound({ op: "convert", inputPath: path.resolve("data/sound/examples/fuer_elise.yaml"), to: "midi", grid: 0.25 });
   assert.match(other.error, /grid applies to MIDI, MusicXML, ABC and MUS files only/);
+});
+
+test("[A:TOOL-993b] a rounded grid of triplets is the exact one for every format, and other grids stay as given", async () => {
+  const mixed = midi([...run(12, 160), ...run(16, 120).map(([tick, ...rest]) => [tick + 1920, ...rest])]);
+  const abc = Buffer.from("X:1\nT:Triplets\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\n(3CEG (3ceg C2 D2|\n");
+  for (const [format, bytes] of [["midi", mixed], ["musicxml", Buffer.from(xml(4, 12))], ["abc", abc]]) {
+    const exact = await convertOnGrid(bytes, format, { from: format, to: "sidwave", grid: 1 / 12 });
+    for (const grid of [0.083, 0.08333, 0.083333, 0.0833333333]) {
+      const rounded = await convertOnGrid(bytes, format, { from: format, to: "sidwave", grid });
+      assert.equal(rounded.score, exact.score, `${format} ${grid}`);
+      assert.deepEqual(quantised(rounded.losses), []);
+    }
+  }
+  assert.deepEqual([0.333333, 0.667, 1.3333, 0.1667, 0.0417, 0.020833].map((grid) => Math.round(48 * exactGrid(grid) * 1e9) / 1e9), [16, 32, 64, 8, 2, 1]);
+  for (const grid of [0.25, 0.2, 0.125, 0.0625, 0.03125, 0.375, 0.5, 0.6, 1, 1.5, 4, 0.08]) assert.equal(exactGrid(grid), grid);
+  const score = "sidwave: 1.7\ntempo: 120\nvoices:\n  - { id: 1, waveform: pulse, patterns: { a: { notes: [C4, E4, G4] } } }\ntimeline:\n  - { bars: 1, layers: { v1: a } }\n";
+  const quantise = async (grid) => (await sound({ op: "transform", action: "quantise", sidwave: score, grid, includeScore: true, outputPath: at(`q-${grid}.yaml`) })).data?.sidwave;
+  assert.ok(await quantise(1 / 12));
+  assert.equal(await quantise(0.083333), await quantise(1 / 12 + 1e-7));
+});
+
+test("[A:TOOL-993c] a tempo that the MIDI or MusicXML importer limits is a loss", async () => {
+  const xmlAt = (bpm) => Buffer.from(xml(12, 4).replace('tempo="125"', `tempo="${bpm}"`));
+  for (const [format, make] of [["midi", (bpm) => midi(run(8, 480), { bpm })], ["musicxml", xmlAt]]) {
+    for (const [bpm, tempo] of [[250, 220], [20, 30]]) {
+      const result = await convertOnGrid(make(bpm), format, { from: format, to: "sidwave" });
+      assert.match(result.score, new RegExp(`tempo: ${tempo}\\b`));
+      const [loss] = result.losses.filter(({ code }) => code === `${format}.tempo.clamped`);
+      assert.deepEqual([loss.count, loss.severity, result.severity], [1, "approx", "approx"], JSON.stringify(result.losses));
+      assert.match(loss.message, /a tempo outside 30 to 220 BPM/);
+    }
+    assert.deepEqual((await convertOnGrid(make(200), format, { from: format, to: "sidwave" })).losses, []);
+  }
+  fs.writeFileSync(at("fast.mid"), midi(run(8, 480), { bpm: 250 }));
+  const { data } = await sound({ op: "convert", inputPath: at("fast.mid"), to: "sidwave", outputPath: at("fast.yaml") });
+  assert.equal(data.losses[0].code, "midi.tempo.clamped");
+  // The advice of the message: a score may be faster than the importer writes it.
+  fs.writeFileSync(at("fast250.yaml"), fs.readFileSync(at("fast.yaml"), "utf8").replaceAll("tempo: 220", "tempo: 250"));
+  const speed = async (name) => (await sound({ op: "compile", inputPath: at(name), outputPath: at(`${name}.prg`) })).data.durationSeconds;
+  const [slow, fast] = [await speed("fast.yaml"), await speed("fast250.yaml")];
+  assert.ok(Math.abs(slow / fast - 250 / 220) < 0.02, `${slow} s and ${fast} s`);
 });
 
 test("[A:TOOL-992] play and render use the grid of the file", async () => {
