@@ -786,11 +786,15 @@ export class ViceClient {
    * VICE can return gives the last {@link MOST_HISTORY} instructions.
    */
   async cpuHistoryGet(count: number, memspace: ViceMemspace = 0, metadata?: readonly ViceRegisterMetadata[]): Promise<ViceCpuHistoryEntry[]> {
+    return parseCpuHistory(await this.cpuHistoryFrame(count, memspace), metadata);
+  }
+
+  /** The answer to CPU History Get as VICE sends it, for a caller that reads tens of thousands of entries without an object for each. */
+  async cpuHistoryFrame(count: number, memspace: ViceMemspace = 0): Promise<Buffer> {
     const body = Buffer.alloc(5);
     body[0] = memspace & 0xff;
     body.writeUInt32LE(Math.min(count, MOST_HISTORY), 1);
-    const frame = await this.send(CPU_HISTORY_RESPONSE, body, { responseType: CPU_HISTORY_RESPONSE });
-    return parseCpuHistory(frame, metadata);
+    return await this.send(CPU_HISTORY_RESPONSE, body, { responseType: CPU_HISTORY_RESPONSE });
   }
 
   async registersGet(memspace: ViceMemspace = 0): Promise<ViceRegisterValue[]> {

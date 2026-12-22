@@ -12,6 +12,7 @@ import type { VideoTiming } from "../../debugger/timeline.js";
 import { cyclesPerFrame } from "../../debugger/timeline.js";
 import { screenLayoutFromRegisters } from "../../device.js";
 import { screenCodesToAscii } from "../../petscii.js";
+import { ScreenWatch } from "./screen.js";
 
 export interface ReplayStart {
   /** 64 KB of RAM without ROM and chips, at the first instruction. */
@@ -24,6 +25,8 @@ export interface ReplayStart {
   /** The beam at the first instruction. */
   readonly line: number;
   readonly cycle: number;
+  /** The program as it was loaded: first address and the one behind the last. */
+  readonly image?: { readonly start: number; readonly end: number };
 }
 
 /** Writes to the VIC and the SID, in growing typed arrays: a run has up to some 100,000 of them. */
@@ -103,6 +106,12 @@ export interface StrayStore {
   readonly cycle: number;
 }
 
+/** An indexed store that began in the program and wrote behind its end. */
+export interface Overrun { readonly pc: number; readonly base: number; highest: number }
+
+/** A zero page address that the program stored and read again, and that the ROM changed in between. */
+export interface SharedByte { readonly address: number; readonly stored: number; readonly changed: number; readonly loaded: number; readonly cycle: number }
+
 /** What one frame left behind, for the motion of sprites and of the fine scroll. */
 export interface FrameRecord {
   /** Cycles that were neither spent in a wait loop nor idle. */
@@ -113,12 +122,14 @@ export interface FrameRecord {
   /** Sprites whose Y position changed more than once: a multiplexer shows several objects with them. */
   readonly reused: number;
   readonly d016: number;
+  /** Highest stack pointer of the frame: it falls from frame to frame when something stays on the stack. */
+  readonly sp: number;
 }
 
 /** A sprite that was moved sideways while the beam was drawing it. */
 export interface TornSprite { readonly sprite: number; readonly pc: number; readonly cycle: number; readonly line: number; readonly from: number; readonly to: number }
 
-export type RunEnd = { readonly kind: "brk" | "jam" | "prompt"; readonly pc: number; readonly cycle: number };
+export type RunEnd = { readonly kind: "brk" | "jam"; readonly pc: number; readonly cycle: number };
 
 const NONE = 0, LOAD = 1, STORE = 2, RMW = 3;
 const M_NONE = 0, M_ZP = 1, M_ZPX = 2, M_ZPY = 3, M_ABS = 4, M_ABSX = 5, M_ABSY = 6, M_INDX = 7, M_INDY = 8;
@@ -148,12 +159,19 @@ const KEY_CALLS = new Set([0xffe4, 0xff9f, 0xf13e, 0xea87]);
 const LONGEST_WAIT = 24;
 const MASK_COLOURS = 0x0f;
 
+/**
+ * Zero page through which programs and the ROM talk to each other: BASIC's calculator and text pointer, status and
+ * messages, the clock, the end of a LOAD, the file, the keyboard and the cursor. A change there is a result.
+ */
+const TALK = new Uint8Array(256);
+for (const [from, to] of [[0x00, 0x01], [0x03, 0x2a], [0x2b, 0x72], [0x73, 0x8f], [0x90, 0x91], [0x98, 0x9a], [0x9d, 0x9d], [0xa0, 0xa2], [0xac, 0xaf], [0xb7, 0xbc], [0xc1, 0xc6], [0xc7, 0xcf], [0xd0, 0xd0], [0xd3, 0xd8]] as const) TALK.fill(1, from, to + 1);
+
 const VIC_LOG = 400_000;
 const SID_LOG = 400_000;
 const FRAME_RECORDS = 20_000;
 
 /** Whether `pc` is BASIC or KERNAL code: the same rule as isSystemCode of the debugger, without a call for each instruction. */
-const inSystem = (pc: number, port: number) =>
+export const inSystem = (pc: number, port: number) =>
   (pc >= 0xe000 && (port & 2) !== 0) || (pc >= 0xa000 && pc < 0xc000 && (port & 3) === 3) || (pc >= 0x73 && pc < 0x8b) || (pc >= 0x54 && pc < 0x57);
 
 export class Replay {
@@ -170,10 +188,15 @@ export class Replay {
   readonly strays = new Map<number, StrayStore>();
   readonly frames: FrameRecord[] = [];
   readonly torn: TornSprite[] = [];
+  readonly overruns = new Map<number, Overrun>();
+  readonly shared = new Map<number, SharedByte>();
+  readonly screen: ScreenWatch;
   /** Time between two waits of the main program: every unit's length, and the longest one with its places. */
   readonly units: Array<{ from: number; cycles: number }> = [];
   worst: WorkUnit | undefined;
   end: RunEnd | undefined;
+  /** Cycle at which the program had come back to the BASIC prompt; an interrupt handler of its own may go on. */
+  returned: number | undefined;
   /** Instructions replayed, and those of them whose address had not been executed before the current call of `feed`. */
   instructions = 0;
   fresh = 0;
@@ -209,6 +232,11 @@ export class Replay {
   /** Bytes of instructions that a stray store has changed, until one of them is executed. */
   private readonly marked = new Map<number, StrayStore>();
   private readonly strayCount = new Map<number, number>();
+  private readonly image: { readonly start: number; readonly end: number } | undefined;
+  private spTop = 0;
+  /** By zero page address: the program's last store there, and the ROM's store after it; address of the instruction + 1. */
+  private readonly owner = new Uint32Array(256);
+  private readonly spoiled = new Uint32Array(256);
 
   constructor(start: ReplayStart) {
     this.ram = Uint8Array.from(start.ram);
@@ -216,6 +244,8 @@ export class Replay {
     this.rom = start.rom;
     this.timing = start.timing;
     this.frameCycles = cyclesPerFrame(start.timing);
+    this.image = start.image;
+    this.screen = new ScreenWatch(this.ram, this.io, start.timing.cyclesPerLine, this.frameCycles);
     this.beam = start.line * start.timing.cyclesPerLine + start.cycle;
   }
 
@@ -269,7 +299,8 @@ export class Replay {
         const middle = (low + high) >> 1;
         if (cycleAt(frame, base + middle * stride + at.cycle) <= this.last) low = middle + 1; else high = middle;
       }
-      if (low === 0) this.gap = true;
+      // One instruction takes at most some 60 cycles, with an interrupt and the cycles that the VIC takes.
+      if (low === 0 && cycleAt(frame, base + at.cycle) - this.last > 100) this.gap = true;
     }
     for (let index = low; index < count && !this.end; index += 1) {
       const item = base + index * stride;
@@ -291,7 +322,9 @@ export class Replay {
       this.top = cycle - this.beam;
       this.frame = 0;
       this.nextFrame = this.top + this.frameCycles;
+      this.screen.startFrame(this.top);
     }
+    if (sp > this.spTop) this.spTop = sp;
     this.pending = true;
     this.instructions += 1;
     this.last = cycle;
@@ -331,6 +364,12 @@ export class Replay {
 
     const kind = ACCESS[op]!;
     if (kind >= STORE) this.write(kind, nextFlags, nextCycle - (interrupted ? 8 : 1), system, port);
+    if (!system) {
+      const mode = MODE[op]!;
+      if (mode === M_INDY) { this.readsShared(this.p1); this.readsShared((this.p1 + 1) & 0xff); }
+      else if (kind === LOAD && mode === M_ZP) this.readsShared(this.p1);
+    }
+    while (nextCycle > this.screen.next) this.screen.read(this.frame);
 
     this.account(elapsed, nextPc, nextCycle, system);
 
@@ -397,7 +436,34 @@ export class Replay {
       return;
     }
     if (!system && ea >= 0x200 && value !== before && this.executed[ea] !== 0) this.hitsCode(mode, base, ea, value, cycle);
+    if (ea < 0x100) this.zeroPage(ea, kind, value !== before, system);
+    else {
+      const { screen, image } = this;
+      if (ea >= screen.base && ea < screen.base + 1000) screen.write(ea, before, value, cycle, this.frame, this.pc);
+      if (image && !system && ea >= image.end && base >= image.start && base < image.end && (mode === M_ABSX || mode === M_ABSY)) {
+        const known = this.overruns.get(this.pc);
+        if (!known) this.overruns.set(this.pc, { pc: this.pc, base, highest: ea });
+        else if (ea > known.highest) known.highest = ea;
+      }
+    }
     ram[ea] = value;
+  }
+
+  private zeroPage(address: number, kind: number, changed: boolean, system: boolean): void {
+    if (system) {
+      if (changed && this.owner[address] !== 0) this.spoiled[address] = this.pc + 1;
+      return;
+    }
+    if (kind === RMW) this.readsShared(address);
+    this.owner[address] = this.pc + 1;
+    this.spoiled[address] = 0;
+  }
+
+  private readsShared(address: number): void {
+    const changed = this.spoiled[address]!;
+    if (changed === 0 || TALK[address] !== 0) return;
+    this.spoiled[address] = 0;
+    if (!this.shared.has(address)) this.shared.set(address, { address, stored: this.owner[address]! - 1, changed: changed - 1, loaded: this.pc, cycle: this.last });
   }
 
   private modified(before: number, nextFlags: number): number {
@@ -446,6 +512,7 @@ export class Replay {
       }
       // $D019 is cleared by writing, and $D011/$D012 read back the beam: the shadow holds what was written.
       if (register !== 0x19) io[register] = value;
+      if (register === 0x18) this.screen.moved();
       return;
     }
     if (offset < 0x800) {
@@ -456,6 +523,7 @@ export class Replay {
       return;
     }
     io[offset] = offset < 0xc00 ? value & 0x0f : value;
+    if (offset === 0xd00) this.screen.moved();
   }
 
   // ------------------------------------------------------------------------------------- sprites
@@ -515,7 +583,7 @@ export class Replay {
     if (pc >= 0xe5cd && pc <= 0xe5d6 && system) {
       // The KERNAL waits for a key: at the prompt in direct mode the program has ended.
       this.idle += elapsed;
-      if (this.ram[0x3a] === 0xff && !this.end) this.end = { kind: "prompt", pc, cycle: this.last };
+      if (this.ram[0x3a] === 0xff) this.returned ??= this.last;
       return;
     }
     if (!Number.isNaN(this.unitFrom)) {
@@ -599,13 +667,15 @@ export class Replay {
         for (let sprite = 0; sprite < 8; sprite += 1) if (this.yChanges[sprite]! > 1) reused |= 1 << sprite;
         this.frames.push({
           busy: Math.max(0, this.frameCycles - this.idle), x: Uint16Array.from({ length: 8 }, (_, sprite) => this.spriteX(sprite)),
-          y: Uint8Array.from({ length: 8 }, (_, sprite) => io[sprite * 2 + 1]!), enabled: io[0x15]!, reused, d016: io[0x16]!,
+          y: Uint8Array.from({ length: 8 }, (_, sprite) => io[sprite * 2 + 1]!), enabled: io[0x15]!, reused, d016: io[0x16]!, sp: this.spTop,
         });
       }
       this.yChanges.fill(0);
       this.idle = 0;
+      this.spTop = 0;
       this.onFrame?.(this.frame);
       this.frame += 1;
+      this.screen.startFrame(this.nextFrame);
       this.nextFrame += this.frameCycles;
     }
   }
