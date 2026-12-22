@@ -762,21 +762,28 @@ export class ViceMockServer {
       case 0x71: // step instructions: each step advances the PC by 3 bytes
       case 0x73: { // step return: advances the PC by 0x10 (the mock has no CPU, so it does not look for the RTS)
         if (cmd === 0x71 && body.length < 3) return buildResponse(cmd, reqId, Buffer.alloc(0), 0x80);
-        const advance = cmd === 0x71 ? 3 * (body.readUInt16LE(1) || 1) : 0x10;
+        const advance = cmd === 0x71 ? 3 * body.readUInt16LE(1) : 0x10;
         const execute = () => {
           this.armedStep = null;
           this.registerValues.set(REG_PC, (this.pc() + advance) & 0xffff);
           if (socket.destroyed) return;
-          this.emitResumed(socket);
+          if (runsRoutine) this.running = false;
+          else this.emitResumed(socket);
           this.emitStopped(socket);
         };
         // VICE acknowledges first, then sends Resumed, and Register Info and Stopped when the code has run.
         if (this.armedStep) clearTimeout(this.armedStep);
         this.armedStep = null;
+        if (cmd === 0x71 && body.readUInt16LE(1) === 0) { // no instruction to count: the CPU runs on (monitor.c:2885)
+          this.afterResponse = () => this.resumeCpu(socket);
+          return buildResponse(cmd, reqId);
+        }
         const callsRoutine = cmd === 0x73 || body[0] === 1;
-        const wait = callsRoutine && this.routineMs !== undefined ? this.routineMs : this.stepEventDelayMs;
+        const runsRoutine = callsRoutine && this.routineMs !== undefined;
+        const wait = runsRoutine ? this.routineMs : this.stepEventDelayMs;
         if (wait === undefined) this.afterResponse = execute;
         else this.armedStep = setTimeout(execute, wait);
+        if (runsRoutine) this.afterResponse = () => { this.running = true; this.emitResumed(socket); };
         return buildResponse(cmd, reqId);
       }
       case 0x83: { // registers metadata
