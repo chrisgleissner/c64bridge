@@ -69,7 +69,8 @@ function createCia(onStart = {}) {
 
 /**
  * Runs `source` from its first address as after SYS. `frames` lists the moments at which the machine is read; the
- * result has one input for diagnose() for each, with the last `instructions` as the history.
+ * result has one input for diagnose() for each, with the last `instructions` as the history, and the memory at the
+ * start in "start".
  */
 export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8192 } = {}) {
   const { prg, symbols } = assemblyToPrgDetailed(source);
@@ -107,6 +108,8 @@ export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8
 
   const hidden = [];
   let banked = false;
+  // What a replay of the whole history needs: the memory before the first instruction.
+  const start = { ram: Uint8Array.from(ram), rom: Uint8Array.from(rom), io: Uint8Array.from(io), line: 0, cycle: 0 };
   const cpu = new Cpu6502(mem, {
     read(address) {
       if (address < 0xd000 || address > 0xdfff || visible(address) !== "io") return undefined;
@@ -181,7 +184,7 @@ export function runProgram(source, { frames = [30, 47.3, 61.7], instructions = 8
       },
       ram: Uint8Array.from(ram), io: seen,
       chips: { vicMask: io[0x1a] & 0x0f, vicPending: vicFlags, rasterLine: io[0x12] | ((io[0x11] & 0x80) << 1), cia1: cia1.state(), cia2: cia2.state() },
-      image, symbols: symbolMap, stopped: false, complete: executed <= instructions, lines: 0, frameCycles: FRAME,
+      image, symbols: symbolMap, stopped: false, complete: executed <= instructions, lines: 0, frameCycles: FRAME, start,
     };
   };
   return frames.map((frame) => {
