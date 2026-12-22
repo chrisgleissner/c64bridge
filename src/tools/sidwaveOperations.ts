@@ -34,10 +34,10 @@ import { renderDefinition } from "./sidwaveRender.js";
 import { extractInstrumentsDefinition, preserveDefinition, sidEditDefinition } from "./sidwaveArchive.js";
 import {
   detectInput, approximation, backendOf, capped, DRIVER_EXPORTS, deviceFacts, documentText, engineFactory, existsError, isSid, lossReport, operation, parseScore,
-  planOutput, readFileInput, readInput, record, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
+  planOutput, readFileInput, readInput, record, refuseInputs, required, SCORE, SCORE_OUT, scoreText, writeArtifacts, writeScore,
   type ArgName, type Definition, type Input,
 } from "./sidwaveShared.js";
-import { convertOnGrid } from "./sidwaveGrid.js";
+import { convertOnGrid, exactGrid } from "./sidwaveGrid.js";
 import { gameCallRules } from "./sidwaveCallRules.js";
 
 /* ------------------------------------------------------------------------------------------------ summaries */
@@ -127,7 +127,7 @@ const definitions: Definition[] = [
         throw new ToolValidationError(`driverPath applies to ${[...DRIVER_EXPORTS].join(" and ")} output only`, { path: "$.driverPath" });
       }
       const driver = args.driverPath === undefined ? undefined : await readFileInput(args.driverPath);
-      const output = planOutput(args, input.stem, target.extensions[0]!, [input.file, driver?.file]);
+      const output = planOutput(args, input.stem, target.extensions[0]!, [input.reads, driver?.reads]);
       const notices: string[] = [];
       const result = await convertOnGrid(input.bytes, detectInput(input, args.from).format.id, {
         grid: args.grid, inputName: input.name, to: target.id, from: args.from, song: args.song, voices: args.voices, sids: args.sids, mode: args.system,
@@ -202,7 +202,7 @@ const definitions: Definition[] = [
         const gameOnly = (["assembler", "relocation", "maxCycles"] as const).find((name) => args[name] !== undefined);
         if (gameOnly) throw new ToolValidationError(`${gameOnly} needs output: "game"`, { path: "$.output" });
         const compiled = compileSidwaveBytes(document, { format: kind, loop: args.loop, song: args.song });
-        const artifact = await planOutput(args, input.stem, `.${kind}`, [input.file]).write(compiled.bytes, ctx);
+        const artifact = await planOutput(args, input.stem, `.${kind}`, [input.reads]).write(compiled.bytes, ctx);
         const { warnings: compileWarnings, lintFindings: _count, ...summary } = compiled.summary;
         const { arrangement, lint = [] } = compiled.result;
         return {
@@ -236,9 +236,7 @@ const definitions: Definition[] = [
       ];
       const planned = outputs.map(([name, content]) => ({ path: resolveHostChildPath(directory, name), content }));
       // Check every file first, so a refusal does not leave half of a build behind.
-      if (planned.some(({ path }) => path === input.file)) {
-        throw new ToolValidationError(`The output file is an input file: ${input.file}`, { path: "$.outputDir" });
-      }
+      refuseInputs(planned.map(({ path }) => path), input.reads, "$.outputDir");
       const existing = args.overwrite ? undefined : planned.find(({ path }) => existsSync(path));
       if (existing) throw existsError(existing.path, "$.outputDir");
       const files = await writeArtifacts(planned, args.overwrite === true, ctx);
@@ -270,7 +268,7 @@ const definitions: Definition[] = [
         set_tempo: () => setTempo(source, { bpm: value("bpm"), read }),
         scale_tempo: () => scaleTempo(source, { factor: value("factor"), read }),
         restructure: () => restructure(source, { order: value<string[]>("order"), read }),
-        quantise: () => quantise(source, { grid: value("grid"), read }),
+        quantise: () => quantise(source, { grid: exactGrid(value("grid")), read }),
         humanise: () => humanise(source, { seed: value("seed"), maxShift: value("maxShift"), scope: args.scope, read }),
         substitute_instrument: () => substituteInstrument(source, { from: value("from"), to: value("to"), read }),
       };
@@ -312,7 +310,7 @@ const definitions: Definition[] = [
     required: ["inputPath"], optional: ["outputPath", "overwrite", "includeScore", "song", "durationSeconds", "from", "system"],
     run: async (args, ctx) => {
       const input = await readFileInput(args.inputPath!);
-      const output = planOutput(args, `${input.stem}-reconstructed`, ".sidwave.yaml", [input.file]);
+      const output = planOutput(args, `${input.stem}-reconstructed`, ".sidwave.yaml", [input.reads]);
       const engine = engineFactory(ctx)("sidlite");
       let result;
       if (isSid(input.bytes)) {

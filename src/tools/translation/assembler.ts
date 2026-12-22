@@ -202,6 +202,22 @@ function mergePageCrossings<T extends { readonly file: string; readonly line: nu
   return diagnostics.filter((entry) => entry === first || !crossing.includes(entry)).map((entry) => (entry === first ? { ...entry, message } : entry));
 }
 
+const LOST_IF = /^\s*(?:[A-Za-z_.][\w.]*:\s*)*\.if(?:n?def)?\b/i;
+
+/** An `.if` whose condition cannot be read opens no block, so its `.else` and `.endif` fail as well: these errors are left out. */
+function withoutLostIfs<T extends { readonly severity: string; readonly message: string; readonly text: string }>(diagnostics: readonly T[]): T[] {
+  let lost = 0;
+  return diagnostics.filter(({ severity, message, text }) => {
+    if (severity !== "error") return true;
+    // Only a condition that cannot be parsed has these messages; after one that cannot be evaluated the block is open.
+    if (LOST_IF.test(text) && /^(?:Unexpected|Expected) /.test(message)) lost += 1;
+    const part = /^\.(\w+) without a matching \.if$/.exec(message)?.[1];
+    if (!part || lost === 0) return true;
+    if (part === "endif") lost -= 1;
+    return false;
+  });
+}
+
 /** Assembles and collects all errors. The list of supported directives is only in the first message that needs it. */
 export function assembleWithDiagnostics(source: string, options?: AssembleWithDiagnosticsOptions): DiagnosticsResult {
   const { rewriter, text, options: prepared } = prepare(source, options);
@@ -217,7 +233,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   });
   return {
     ...result,
-    diagnostics: mergePageCrossings(diagnostics),
+    diagnostics: mergePageCrossings(withoutLostIfs(diagnostics)),
     ...(result.symbols ? { symbols: rewriter.symbols(result.symbols) } : {}),
     listing: result.listing.map((entry) => ({
       ...entry,

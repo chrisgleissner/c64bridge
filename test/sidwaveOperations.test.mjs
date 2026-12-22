@@ -167,7 +167,7 @@ test("lint returns findings", async () => {
   assert.ok(Array.isArray(data.findings));
 });
 
-test("format writes canonical text and never replaces a file without overwrite", async () => {
+test("[A:TOOL-985c] format writes canonical text and never replaces a file without overwrite", async () => {
   const first = await ok({ op: "format", sidwave: SCORE, outputPath: at("formatted.yaml"), includeScore: true });
   assert.equal(fs.readFileSync(first.outputPath, "utf8"), first.sidwave);
   await rejected({ op: "format", sidwave: SCORE, outputPath: at("formatted.yaml") }, /exists; pass overwrite/);

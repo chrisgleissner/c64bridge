@@ -149,6 +149,22 @@ test("convert_tiles with a transparent background and all 16 colours warns that 
   assert.match(data.warnings.join(" "), /transparent.*also uses/i);
 });
 
+test("convert_tiles and convert_font take background as a number or its digits, and only convert_font takes transparent", async () => {
+  const dir = tmp();
+  try {
+    const sheet = path.join(dir, "sheet.png");
+    await new Jimp({ width: 16, height: 8, color: rgba(6) }).write(sheet);
+    const base = { inputPath: sheet, outputDir: dir, overwrite: true };
+    const tiles = (background) => call({ ...base, op: "convert_tiles", name: "t", colorMode: "char", background });
+    const font = (background) => call({ ...base, op: "convert_font", name: "f", background });
+    for (const background of [6, "6"]) assert.deepEqual([(await tiles(background)).data.background, (await font(background)).data.background], [6, 6]);
+    const message = async (run) => { try { return JSON.stringify(await run()); } catch (error) { return error.message; } };
+    for (const background of ["transparent", 16, "red", true]) assert.match(await message(() => tiles(background)), /background must be a colour index 0 to 15\./);
+    for (const background of [16, "red", 1.5]) assert.match(await message(() => font(background)), /background must be a colour index 0 to 15 or .{0,2}"transparent/);
+    assert.equal((await font("transparent")).data.glyphs > 0, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("convert_tiles refuses more than 256 distinct characters and existing outputs", async () => {
   const dir = tmp();
   await writeImage(path.join(dir, "t.png"), 320, 200, (x, y) => (((Math.floor(x / 8) * 31 + Math.floor(y / 8) * 17 + x * y) * 2654435761) >>> 7) & 1);

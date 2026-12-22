@@ -30,7 +30,7 @@ import { sidwaveSetupWarnings, validateViceSidwaveMap } from "../sidwavePlayback
 import { getPlatformStatus } from "../platform.js";
 import { readPcmFile } from "sidwave/pcm";
 import { hostSidwaveFileReader, hostSidwaveReadOptions, hostSidwaveReadOptionsFor } from "../sidwaveHost.js";
-import { resolveHostPath } from "../hostPaths.js";
+import { refuseInputAsOutput, resolveHostPath } from "../hostPaths.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -1093,13 +1093,15 @@ export const audioModule = defineToolModule({
             dryRun: parsed.dryRun,
           });
 
-          const document = parseSidwave(source, hostSidwaveReadOptionsFor());
+          const reads = new Set<string>();
+          const document = parseSidwave(source, hostSidwaveReadOptionsFor(undefined, reads));
           if (!parsed.dryRun && platform === "vice") validateViceSidwaveMap(document);
           const compiled = compileSidwaveToPrg(document);
           const sidFile = outputFormat === "sid" ? compileSidwaveToSid(document, compiled.prg, { entryAddress: compiled.entryAddress }) : undefined;
           let outputFile: string | undefined;
           if (parsed.outputPath) {
             outputFile = resolveHostPath(parsed.outputPath, { purpose: "write" });
+            refuseInputAsOutput([outputFile], reads, "$.outputPath");
             await mkdir(dirname(outputFile), { recursive: true });
             await writeFile(outputFile, sidFile ? sidFile.sid : compiled.prg);
           }

@@ -53,6 +53,55 @@ test("[A:TOOL-988] analyze_motion: a band with a repeating pattern gets the spee
   assert.deepEqual(report.tearing, []);
 });
 
+/** Rows of 8x8 characters of which `fill` percent of the cells hold one, sliding left by `speed` pixels per frame inside a still border. */
+const sparse = (seed, fill) => (layers, position = (_layer, _y, n) => n) => (n) => picture((x, y) => {
+  if (x < 16 || x >= 144) return 14;
+  const index = layers.findIndex(({ rows: [first, last] }) => y >= first && y <= last);
+  if (index < 0) return 6;
+  const column = x + Math.floor(position(index, y, n) * layers[index].speed);
+  const cell = Math.imul((column >> 3) * 31 + (y >> 3) * 1009 + seed * 7919, 2654435761) >>> 12;
+  return cell % 100 < fill && (Math.imul(cell + (y & 7) * 131 + (column & 7) * 17, 40503) >>> 7) % 5 < 3 ? 1 : 6;
+});
+const LAYERS = [{ rows: [8, 23], speed: 1 }, { rows: [40, 55], speed: 2 }, { rows: [72, 95], speed: 3 }];
+
+test("[A:TOOL-988b] analyze_motion: steady layers of sparse art have neither judder nor tearing", () => {
+  for (const fill of [15, 30, 50]) {
+    for (const seed of [1, 2, 3]) {
+      const report = analyze(frames(30, sparse(seed, fill)(LAYERS)), { scroll: true });
+      assert.deepEqual([report.scroll.judderFrames, report.tearing, report.scroll.unmatchedFrames], [[], [], []], `${fill} percent, picture ${seed}`);
+      assert.deepEqual([report.scroll.vector[0], ...report.bands.map((band) => band.vector[0])].sort(), [-1, -2, -3], `${fill} percent, picture ${seed}`);
+    }
+  }
+});
+
+test("[A:TOOL-988b] analyze_motion: a layer that is held for one frame, skips or tears is still reported, with its rows", () => {
+  const make = sparse(4, 40);
+  const held = analyze(frames(30, make(LAYERS, (layer, _y, n) => (layer === 1 && n >= 12 ? n - 1 : n))), { scroll: true });
+  const [stall] = held.scroll.judderFrames;
+  assert.deepEqual([held.scroll.judderFrames.length, stall.frame, stall.step, stall.expected, stall.kind], [1, 12, [0, 0], [-2, 0], "stall"]);
+  assert.ok(stall.rows[0] >= 40 && stall.rows[1] <= 55, JSON.stringify(stall));
+  assert.deepEqual(held.tearing, []);
+  const skipped = analyze(frames(30, make(LAYERS, (layer, _y, n) => (layer === 0 && n >= 9 ? n + 1 : n))), { scroll: true });
+  assert.deepEqual(skipped.scroll.judderFrames.map(({ frame, step, kind }) => [frame, step, kind]), [[9, [-2, 0], "skip"]]);
+  const back = analyze(frames(30, make(LAYERS, (layer, _y, n) => (layer === 0 && n >= 9 ? n - 2 : n))), { scroll: true });
+  assert.deepEqual(back.scroll.judderFrames.map(({ frame, step, kind }) => [frame, step, kind]), [[9, [1, 0], "irregular"]]);
+  const torn = analyze(frames(30, make(LAYERS, (_layer, y, n) => (n === 15 && y >= 80 && y < 88 ? n - 1 : n))), { scroll: true });
+  assert.deepEqual([torn.scroll.judderFrames, torn.tearing.map(({ frame }) => frame)], [[], [15, 16]]);
+  assert.ok(torn.tearing.every(({ rows }) => rows[0][0] >= 80 && rows.at(-1)[1] < 88), JSON.stringify(torn.tearing));
+});
+
+test("[A:TOOL-988b] analyze_motion: a layer that moves every second frame is steady, and lost frames count", () => {
+  const slow = [{ rows: [8, 31], speed: 0.5 }, { rows: [40, 63], speed: 1 }];
+  const all = frames(40, sparse(5, 40)(slow));
+  const report = analyze(all, { scroll: true });
+  assert.deepEqual([report.scroll.vector, report.scroll.judderFrames, report.tearing], [[-1, 0], [], []]);
+  assert.deepEqual(report.bands.map(({ vector, every }) => [vector, every]), [[[-1, 0], 2]]);
+  const gap = { scroll: true, streamGaps: [{ afterIndex: 9, missing: 2 }] };
+  assert.deepEqual(analyze(all.filter((_, n) => n !== 10 && n !== 11), gap).scroll.judderFrames, []);
+  const cut = analyze(all.map((frame, n) => (n === 20 ? picture((x, y) => hash(x * 3, y * 5)) : frame)), { scroll: true });
+  assert.deepEqual(cut.scroll.unmatchedFrames, [20, 21]);
+});
+
 /** Still screen with a scroller (rows 70 to 77), a colour line that flickers (row 40), a two-frame blink and one odd frame. */
 const FLICKER = [0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0];
 const screen = (n) => picture((x, y) => {

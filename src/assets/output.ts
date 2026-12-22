@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import zlib from "node:zlib";
 import { Buffer } from "node:buffer";
-import { resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
+import { refuseInputAsOutput, resolveHostChildPath, resolveHostPath } from "../hostPaths.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { TRANSPARENT, type IndexedImage } from "./model.js";
@@ -34,14 +34,6 @@ export function validateAssetName(name: string): string {
   return name;
 }
 
-/** True when both paths name one file: the same resolved path, or another spelling on a file system that ignores case. */
-function sameFile(a: string, b: string): boolean {
-  if (a === b) return true;
-  if (a.toLowerCase() !== b.toLowerCase()) return false;
-  const [first, second] = [a, b].map((file) => fs.statSync(file, { throwIfNoEntry: false }));
-  return first !== undefined && second !== undefined && first.dev === second.dev && first.ino === second.ino;
-}
-
 /**
  * Resolves `outputDir` and the target paths against the allowed host roots and refuses existing targets unless
  * `overwrite` is true. A target that is an input file is always refused. Nothing is created. Long operations call it before they start, so that a refusal does not
@@ -50,10 +42,7 @@ function sameFile(a: string, b: string): boolean {
 export function checkOutputTargets(outputDir: string, names: readonly string[], options: OutputOptions = {}): { dir: string; targets: string[] } {
   const dir = resolveHostPath(outputDir, { purpose: "write" });
   const targets = names.map((name) => resolveHostChildPath(dir, name));
-  const input = (options.inputs ?? []).map((file) => resolveHostPath(file, { purpose: "read" })).find((file) => targets.some((target) => sameFile(file, target)));
-  if (input !== undefined) {
-    throw new ToolValidationError(`The output would replace the input file ${input}. Choose another output name or directory.`, { path: "$.name", details: { input } });
-  }
+  refuseInputAsOutput(targets, options.inputs ?? [], "$.name");
   if (!options.overwrite) {
     const existing = targets.filter((target) => fs.existsSync(target));
     if (existing.length > 0) {

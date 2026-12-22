@@ -11,7 +11,7 @@ import type { ToolExecutionContext, ToolRunResult } from "./tools/types.js";
 import { itemsMissingFromSnapshot, writeConfigSnapshot, type KeptProfile } from "./tools/meta/config.js";
 import { metaModule } from "./tools/meta/index.js";
 import { normalizeConfigInventory } from "./tools/meta/configInventory.js";
-import { resolveHostPath } from "./hostPaths.js";
+import { refuseInputAsOutput, resolveHostPath } from "./hostPaths.js";
 import { createDefaultRunDirectory } from "./runArtifacts.js";
 import { ultimateSidSettings } from "./sidwavePlaybackConfig.js";
 import { machineResetInfo } from "./vice/resourcePolicy.js";
@@ -231,6 +231,7 @@ export function writeCfgFile(prgPath: string, profile: MachineProfile, overwrite
   if (!fs.existsSync(path.dirname(source))) throw new ToolValidationError(`Directory of prgPath does not exist: ${path.dirname(source)}`, { path: "$.prgPath" });
   if (!fs.existsSync(source) || !fs.statSync(source).isFile()) throw new ToolValidationError(`prgPath does not name an existing file: ${source}`, { path: "$.prgPath" });
   const target = resolveHostPath(sidecarCfgPath(source), { purpose: "write" });
+  refuseInputAsOutput([target], [source], "$.prgPath");
   const rendered = renderCfg(profile);
   try {
     fs.writeFileSync(target, rendered.text, { encoding: "utf8", flag: overwrite ? "w" : "wx" });

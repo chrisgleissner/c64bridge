@@ -132,6 +132,18 @@ function collectBody(all: readonly Instr[], from: number): Instr[] {
   return body;
 }
 
+/** The instructions of a body and of the program's own code that it calls or jumps to. */
+function reachable(all: readonly Instr[], body: readonly Instr[]): Set<Instr> {
+  const found = new Set(body);
+  // A set visits what is added during the iteration.
+  for (const i of found) {
+    if ((i.op !== "JSR" && i.op !== "JMP") || i.mode !== "absolute") continue;
+    const from = all.findIndex((other) => other.entry.address === i.operand);
+    if (from >= 0 && !found.has(all[from]!)) for (const other of collectBody(all, from)) found.add(other);
+  }
+  return found;
+}
+
 const MAX_PATHS = 256;
 /** Every control-flow path through a body from its first instruction to an exit; loops are cut. */
 function pathsOf(body: readonly Instr[]): Path[] {
@@ -202,38 +214,50 @@ function findHandlers(all: readonly Instr[], symbols: ReadonlyMap<string, number
   return handlers;
 }
 
-/** Registers a path changes without having saved them, and whether pushes and pulls differ. */
+type Register = "A" | "X" | "Y";
+const LOADS: Readonly<Record<string, Register>> = { LDA: "A", LDX: "X", LDY: "Y" };
+const STORES: Readonly<Record<string, Register>> = { STA: "A", STX: "X", STY: "Y" };
+const TRANSFERS: Readonly<Record<string, readonly [Register, Register]>> = { TXA: ["X", "A"], TYA: ["Y", "A"], TAX: ["A", "X"], TAY: ["A", "Y"] };
+/** Addresses whose stored value is not a copy to load back: I/O registers and the hardware vectors. */
+const isDevice = (address: number) => (address >= 0xd000 && address <= 0xdfff) || address >= 0xfffa;
+
+/**
+ * Follows the values that A, X and Y have at the entry of a handler through registers, stack and memory along one path to RTI.
+ * `missing`: registers that end with another value and were never saved. `unrestored`: a saved register ends with another value,
+ * or the path pushes more or fewer bytes than it pulls.
+ */
 function checkSaves(instrs: readonly Instr[]): { missing: string[]; unrestored: boolean } {
-  const saved = new Set<string>();
-  const missing = new Set<string>();
-  let copyOf: "X" | "Y" | undefined;
-  let pushes = 0;
-  let pulls = 0;
-  const savedTo: { reg: string; address: number }[] = [];
-  const restored = new Set<string>();
+  /** The register whose entry value a register, a stack byte or an address holds; undefined for any other value. */
+  type Held = Register | undefined;
+  const regs: Record<Register, Held> = { A: "A", X: "X", Y: "Y" };
+  const stack: Held[] = [];
+  const memory = new Map<number, Held>();
+  const saved = new Set<Register>();
+  const save = (value: Held) => { if (value) saved.add(value); };
   for (const i of instrs) {
-    if (i.op === "PHA") { pushes++; if (!missing.has(copyOf ?? "A")) saved.add(copyOf ?? "A"); }
-    if (i.op === "PLA") pulls++;
-    if (STORE_OPS.has(i.op)) {
-      const reg = i.op === "STA" ? (copyOf ?? "A") : i.op === "STX" ? "X" : "Y";
-      if (!missing.has(reg)) {
-        saved.add(reg);
-        const a = direct(i);
-        if (a !== undefined) savedTo.push({ reg, address: a });
-      }
-    }
-    if ((i.op === "LDA" || i.op === "LDX" || i.op === "LDY") && direct(i) !== undefined) {
-      const reg = i.op === "LDA" ? "A" : i.op === "LDX" ? "X" : "Y";
-      for (const s of savedTo) if (s.address === direct(i) && (s.reg === reg || (reg === "A" && (s.reg === "X" || s.reg === "Y")))) restored.add(`${s.reg}@${s.address}`);
-    }
-    const aWrite = writesA(i);
-    if (aWrite && !saved.has("A")) missing.add("A");
-    if (X_WRITES.has(i.op) && !saved.has("X")) missing.add("X");
-    if (Y_WRITES.has(i.op) && !saved.has("Y")) missing.add("Y");
-    if (aWrite) copyOf = i.op === "TXA" ? "X" : i.op === "TYA" ? "Y" : undefined;
+    const address = direct(i);
+    const load = LOADS[i.op];
+    const store = STORES[i.op];
+    const transfer = TRANSFERS[i.op];
+    if (i.op === "PHA") { stack.push(regs.A); save(regs.A); }
+    else if (i.op === "PHP") stack.push(undefined);
+    else if (i.op === "PLP") stack.pop();
+    else if (i.op === "PLA") regs.A = stack.pop();
+    else if (transfer) regs[transfer[1]] = regs[transfer[0]];
+    // A save can go into the operand of the immediate load that restores the register.
+    else if (load) regs[load] = i.mode === "immediate" ? memory.get(i.entry.address + 1) : address === undefined ? undefined : memory.get(address);
+    else if (store) {
+      if (address === undefined) continue;
+      memory.set(address, regs[store]);
+      if (!isDevice(address)) save(regs[store]);
+    } else if (writesA(i)) regs.A = undefined;
+    else if (X_WRITES.has(i.op)) regs.X = undefined;
+    else if (Y_WRITES.has(i.op)) regs.Y = undefined;
+    else if (RMW_OPS.has(i.op) && address !== undefined) memory.delete(address);
   }
-  const memoryUnrestored = savedTo.some((s) => !restored.has(`${s.reg}@${s.address}`));
-  return { missing: [...missing], unrestored: pushes !== pulls || memoryUnrestored };
+  const lost = (["A", "X", "Y"] as const).filter((register) => regs[register] !== register);
+  const net = netPulls(instrs);
+  return { missing: lost.filter((register) => !saved.has(register)), unrestored: net !== undefined && (net !== 0 || lost.some((register) => saved.has(register))) };
 }
 
 /**
@@ -368,7 +392,7 @@ export function lintListing(input: LintInput, options: LintOptions = {}): LintRe
       const noRestore = bad.find((b) => b.c.unrestored);
       if (noRestore) add("irq-no-restore", noRestore.p.instrs[noRestore.p.instrs.length - 1]!.entry, `Interrupt handler ${h.name} saves registers but does not restore all of them on a path to RTI.`);
     }
-    const acks = h.body.some((i) => {
+    const acks = [...reachable(all, h.body)].some((i) => {
       const a = direct(i);
       if (a === 0xd019) return writesMemory(i);
       return (a === 0xdc0d || a === 0xdd0d) && i.mode === "absolute";

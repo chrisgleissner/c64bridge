@@ -35,6 +35,22 @@ test("[A:TOOL-972] a batch with a value or name that the device would refuse cha
   });
 });
 
+test("[A:TOOL-972b] set with a value or item that the device refuses names the choices, and other errors stay as they are", async () => {
+  await withDevice(async (client, state) => {
+    const set = (category, item, value) => configModuleGroup.invoke("c64_config", { op: "set", category, item, value }, context(client, "c64u"));
+    const refused = await set(CARTRIDGE, "RAM Expansion Unit", "Maybe");
+    assert.match(text(refused), /The device refused the value\. C64 and Cartridge Settings\/RAM Expansion Unit: "Maybe" is not one of "Disabled", "Enabled"/);
+    assert.equal(refused.metadata.error.kind, "validation");
+    assert.ok(!(await set(CARTRIDGE, "RAM Expansion Unit", "Enabled")).isError);
+
+    client.configGet = async () => ({});
+    assert.match(text(await set(CARTRIDGE, "RAM Expansion Unit", "Maybe")), /not a valid choice/);
+    state.forbiddenConfigCategories = [CARTRIDGE];
+    const forbidden = await set(CARTRIDGE, "RAM Expansion Unit", "Maybe");
+    assert.ok(forbidden.isError && !text(forbidden).includes("is not one of"), text(forbidden));
+  });
+});
+
 test("[A:TOOL-972] a batch that the device refuses in part says which items were applied", async () => {
   await withDevice(async (client, state) => {
     // A device that does not describe its choices, so that the batch cannot be checked before it is sent.

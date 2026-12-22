@@ -3,6 +3,7 @@
 import { VIC_PALETTE } from "../vicBitmap.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { RowActivity, rowRanges, type AreaReport } from "./motionAreas.js";
+import { RowShifts, type LayerReport } from "./motionLayers.js";
 
 export interface IndexedFrame {
   readonly width: number;
@@ -40,6 +41,8 @@ export interface JudderFrame {
   readonly expected: [number, number];
   /** stall: the picture did not move; skip: it moved a multiple of the usual step; irregular: any other step. */
   readonly kind: "stall" | "skip" | "irregular";
+  /** First and last row of the layer, when the rows move at different speeds. */
+  readonly rows?: [number, number];
 }
 
 export interface MotionReport {
@@ -57,8 +60,8 @@ export interface MotionReport {
     readonly judderFrames: JudderFrame[];
     readonly unmatchedFrames: number[];
   };
-  /** Rows that move in nearly every frame with a step of their own, as in a parallax split. */
-  readonly bands?: Array<{ readonly rows: [number, number]; readonly vector: [number, number] }>;
+  /** Rows that move with a step of their own, as in a parallax split; `every`: frames between two steps, when it is not 1. */
+  readonly bands?: Array<{ readonly rows: [number, number]; readonly vector: [number, number]; readonly every?: number }>;
   /** Rows that never change, and how the others change. */
   readonly areas: AreaReport;
   readonly tearing?: Array<{ readonly frame: number; readonly rows: Array<[number, number]> }>;
@@ -198,6 +201,12 @@ function rowShifts(prev: IndexedFrame, cur: IndexedFrame, vector: readonly [numb
   return rows;
 }
 
+function judderKind(step: readonly [number, number], usual: readonly [number, number]): JudderFrame["kind"] {
+  if (step[0] === 0 && step[1] === 0) return "stall";
+  const multiple = usual[0] * step[1] === usual[1] * step[0] && (usual[0] !== 0 ? step[0] / usual[0] : step[1] / usual[1]) > 1;
+  return multiple ? "skip" : "irregular";
+}
+
 /** Incremental analysis: `push` each frame in order, then `finish`. */
 export class MotionAnalyzer {
   private prev: IndexedFrame | undefined;
@@ -210,6 +219,7 @@ export class MotionAnalyzer {
   private readonly shifts: Array<[number, number] | null> = [];
   private readonly unmatched: number[] = [];
   private readonly activity = new RowActivity();
+  private readonly rowShifts: RowShifts | undefined;
   /** Frame number of the last frame, counting those that the stream lost. */
   private time = 0;
   /** Rows that did not follow the shift of their frame, with the shifts they match. */
@@ -221,6 +231,7 @@ export class MotionAnalyzer {
 
   constructor(private readonly options: MotionOptions = {}) {
     this.spriteVisible = (options.sprites ?? []).map(() => []);
+    if (options.scroll) this.rowShifts = new RowShifts(options.maxShift ?? 8);
     for (const gap of options.streamGaps ?? []) this.gapAfter.set(gap.afterIndex, gap.missing);
   }
 
@@ -238,6 +249,7 @@ export class MotionAnalyzer {
     const prev = this.prev;
     if (this.index > 0) this.time += 1 + (this.gapAfter.get(this.index - 1) ?? 0);
     this.activity.push(prev, frame, this.time);
+    this.rowShifts?.push(prev, frame, this.time);
     if (prev) {
       const changed = countChanged(prev.pixels, frame.pixels);
       this.changed.push(changed);
@@ -329,6 +341,8 @@ export class MotionAnalyzer {
   }
 
   private shiftReport(): Pick<MotionReport, "scroll" | "bands" | "tearing"> {
+    const layers = this.rowShifts?.report();
+    if (layers) return this.layerReport(layers);
     const scroll = this.scrollReport();
     const speeds = this.bandSpeeds();
     const tearing = this.strays.flatMap(({ frame, rows }) => {
@@ -343,6 +357,23 @@ export class MotionAnalyzer {
       else bands.push({ rows: [y, y], vector: [step, scroll!.vector?.[1] ?? 0] });
     }
     return { scroll, bands: bands.map((band) => ({ ...band, rows: this.onFrame(band.rows) })), tearing };
+  }
+
+  /** Layers with different speeds: judder and tearing are measured against the speed of each layer. */
+  private layerReport({ main, runs, perFrame, uneven, unmatched, torn }: LayerReport): Pick<MotionReport, "scroll" | "bands" | "tearing"> {
+    return {
+      scroll: {
+        vector: [main.step, 0],
+        perFrame: perFrame.map((step) => (step === null ? null : [step, 0])),
+        judderFrames: uneven.map(({ frame, step, expected, usual, rows }) => ({
+          frame, step: [step, 0], expected: [expected, 0], kind: judderKind([step, 0], [usual, 0]), rows: this.onFrame(rows),
+        })),
+        unmatchedFrames: unmatched,
+      },
+      bands: runs.filter(({ step, every }) => step !== main.step || every !== main.every)
+        .map(({ step, every, rows }) => ({ rows: this.onFrame(rows), vector: [step, 0], ...(every !== 1 ? { every } : {}) })),
+      tearing: torn.map(({ frame, rows }) => ({ frame, rows: rows.map((range) => this.onFrame(range)) })),
+    };
   }
 
   /** The horizontal step of every row that keeps a step of its own, in row order. */
@@ -395,9 +426,7 @@ export class MotionAnalyzer {
         const k = 1 + (this.gapAfter.get(i - 1) ?? 0);
         const expected: [number, number] = [ref[0] * k, ref[1] * k];
         if (v[0] === expected[0] && v[1] === expected[1]) continue;
-        const stall = v[0] === 0 && v[1] === 0;
-        const multiple = !stall && ref[0] * v[1] === ref[1] * v[0] && (ref[0] !== 0 ? v[0] / ref[0] : v[1] / ref[1]) > 1;
-        judder.push({ frame: i, step: v, expected, kind: stall ? "stall" : multiple ? "skip" : "irregular" });
+        judder.push({ frame: i, step: v, expected, kind: judderKind(v, ref) });
       }
     }
     return { vector: ref, perFrame: this.shifts, judderFrames: judder, unmatchedFrames: this.unmatched };
