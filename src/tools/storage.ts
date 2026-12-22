@@ -8,7 +8,7 @@ import {
 } from "./schema.js";
 import { textResult } from "./responses.js";
 import { clearViceSymbols } from "./translation/symbolRegistry.js";
-import { assertSafeDevicePath } from "../devicePathSafety.js";
+import { assertNotFlash, assertSafeDevicePath } from "../devicePathSafety.js";
 import { readHostFile, DISK_IMAGE_MAX_READ_BYTES } from "../hostPaths.js";
 import {
   ToolError,
@@ -660,6 +660,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createD64ArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating D64 image", {
             path: parsed.path,
             tracks: parsed.tracks ?? null,
@@ -713,6 +714,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createD71ArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating D71 image", {
             path: parsed.path,
             diskname: parsed.diskname ?? null,
@@ -761,6 +763,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createD81ArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating D81 image", {
             path: parsed.path,
             diskname: parsed.diskname ?? null,
@@ -811,6 +814,7 @@ export const storageModule = defineToolModule({
         try {
           const parsed = createDnpArgsSchema.parse(args ?? {});
           assertSafeDevicePath(parsed.path);
+          assertNotFlash(parsed.path);
           ctx.logger.info("Creating DNP image", {
             path: parsed.path,
             tracks: parsed.tracks,

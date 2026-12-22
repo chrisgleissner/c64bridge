@@ -21,7 +21,7 @@ import { powerCyclesMachine, resourceNameProblem } from "./vice/resourcePolicy.j
 import { resetAndWaitForBasic, waitForBootedPrompt } from "./vice/readiness.js";
 import { screenCodesToAscii } from "./petscii.js";
 import { killSpawnedViceChildrenSync, startViceProcess, type ViceProcessHandle, type ViceProcessOptions } from "./vice/process.js";
-import { assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
+import { assertNoDotSegments, assertSafeConfigName, assertSafeDevicePath } from "./devicePathSafety.js";
 import { loadConfig, resolveUltimateEndpoint, type ResolvedUltimateEndpoint } from "./config.js";
 
 let signalDelegate = false;
@@ -745,7 +745,7 @@ class C64uBackend implements C64Facade {
       raw: info,
     }));
   }
-  async driveMount(d: string, img: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> { const res = await this.api.v1.drivesMountUpdate(await this.resolveDriveId(d), ":mount", { image: img, type: options?.type, mode: options?.mode }); return this.actionResult(res.data); }
+  async driveMount(d: string, img: string, options?: { type?: "d64" | "g64" | "d71" | "g71" | "d81"; mode?: "readwrite" | "readonly" | "unlinked" }): Promise<RunResult> { assertNoDotSegments(img, "Disk image path"); const res = await this.api.v1.drivesMountUpdate(await this.resolveDriveId(d), ":mount", { image: img, type: options?.type, mode: options?.mode }); return this.actionResult(res.data); }
   /**
    * POST /v1/drives/{drive}:mount with the image as a file part named upload.<type>. The firmware
    * takes the type from the `type` query, else from the uploaded file's extension (route_drives.cc).
@@ -764,7 +764,7 @@ class C64uBackend implements C64Facade {
   async driveOn(d: string): Promise<RunResult> { const res = await this.api.v1.drivesOnUpdate(await this.resolveDriveId(d), ":on"); return this.actionResult(res.data); }
   async driveOff(d: string): Promise<RunResult> { const res = await this.api.v1.drivesOffUpdate(await this.resolveDriveId(d), ":off"); return this.actionResult(res.data); }
   async driveSetMode(d: string, mode: "1541" | "1571" | "1581"): Promise<RunResult> { const res = await this.api.v1.drivesSetModeUpdate(await this.resolveDriveId(d), ":set_mode", { mode }); return this.actionResult(res.data); }
-  async driveLoadRom(d: string, romPath: string): Promise<RunResult> { const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
+  async driveLoadRom(d: string, romPath: string): Promise<RunResult> { assertNoDotSegments(romPath, "ROM path"); const res = await this.api.v1.drivesLoadRomUpdate(await this.resolveDriveId(d), ":load_rom", { file: romPath }); return this.actionResult(res.data); }
   async streamStart(s: "video" | "audio" | "debug", ip: string): Promise<RunResult> { this.requireC64u("streamStart"); const res = await this.api.v1.streamsStartUpdate(s, ":start", { ip }); return this.actionResult(res.data); }
   async streamStop(s: "video" | "audio" | "debug"): Promise<RunResult> { this.requireC64u("streamStop"); const res = await this.api.v1.streamsStopUpdate(s, ":stop"); return this.actionResult(res.data); }
   async configsList(): Promise<unknown> { const res = await this.api.v1.configsList(); return res.data; }

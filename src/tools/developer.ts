@@ -296,7 +296,9 @@ export const developerModule = defineToolModule({
           const details = parsed.includeSecretValues === true
             ? raw
             : redactConfigValue(raw, parsed.category, parsed.item);
-          return withStructuredJson({ value: details }, {
+          // For an unknown item the firmware answers 200 with an empty category (and an empty list of errors).
+          const unmatched = parsed.item !== undefined && Object.values(toRecord(raw) ?? {}).every((entry) => typeof entry === "object" && entry !== null && Object.keys(entry).length === 0);
+          return withStructuredJson({ value: details, ...(unmatched ? { note: `No item matches "${parsed.item}". Read the category without item for its names.` } : {}) }, {
             success: true,
             category: parsed.category,
             item: parsed.item ?? null,

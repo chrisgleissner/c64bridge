@@ -69,3 +69,11 @@ test("VICE: a batch with a wrong value says which resources were set", async () 
     assert.equal((await client.viceResourceGet("SoundVolume")).value, 40);
   });
 });
+
+test("config get says that no item has the given name", async () => {
+  await withDevice(async (client) => {
+    const get = async (item) => (await configModuleGroup.invoke("c64_config", { op: "get", category: CARTRIDGE, item }, context(client, "c64u"))).structuredContent.data;
+    assert.match((await get("REU Colour")).note, /No item matches "REU Colour"\. Read the category without item/);
+    assert.equal((await get("REU Size")).note, undefined);
+  });
+});

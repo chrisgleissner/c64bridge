@@ -252,6 +252,12 @@ function retryDelayAfter(failure: unknown, retryDelayMs: number): number {
   return typeof retryInMs === "number" && retryInMs > 0 ? Math.max(retryDelayMs, retryInMs + BACKOFF_MARGIN_MS) : retryDelayMs;
 }
 
+/** The device understood the request and refused it, for example 404 for a missing file: the same request fails again. */
+function isDefiniteRefusal(failure: unknown): boolean {
+  const status = (failure as { status?: unknown } | null | undefined)?.status;
+  return status === 400 || status === 403 || status === 404;
+}
+
 /** The error for a search in which device requests failed, so that its empty result does not show what is on the device. */
 function searchFailedError(failures: ReadonlyArray<{ pattern: string; error: string }>): ToolExecutionError {
   return new ToolExecutionError(`The search failed: ${failures[0]!.error}`, { details: { failedPatterns: failures } });
@@ -696,6 +702,7 @@ export const tools: ToolDefinition[] = [
               } else {
                 lastMountError = mount.details;
                 log.push({ step: `mount_attempt_${attempts}`, success: false, details: mount.details });
+                if (isDefiniteRefusal(mount.details)) break;
                 if (attempt < maxRetries) await sleep(retryDelayAfter(mount.details, retryDelayMs));
               }
             } catch (error) {
@@ -710,7 +717,8 @@ export const tools: ToolDefinition[] = [
           }
 
           if (!mountSuccess) {
-            throw new ToolExecutionError(`Failed to mount ${imagePath} after ${attempts} attempts`, { 
+            const cause = (lastMountError as { message?: unknown } | null | undefined)?.message;
+            throw new ToolExecutionError(`Failed to mount ${imagePath} after ${attempts} attempt${attempts === 1 ? "" : "s"}${typeof cause === "string" && cause !== "" ? `: ${cause}` : ""}`, { 
               details: { lastError: lastMountError } 
             });
           }
