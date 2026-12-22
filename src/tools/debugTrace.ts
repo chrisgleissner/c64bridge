@@ -4,6 +4,7 @@ import { describeTrace, recordTrace, type TraceAccess, type TraceOptions } from 
 import { runTrial, type TrialOptions } from "../debugger/trial.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { resolveAddressSymbol } from "../knowledge.js";
+import { parseNumericLiteral } from "../numericArg.js";
 import { cpuStateOf, reportCpu } from "./debugStop.js";
 import { ToolValidationError } from "./errors.js";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
@@ -88,8 +89,7 @@ export async function executeTrace(args: unknown, ctx: ToolExecutionContext) {
 }
 
 const byte = (value: unknown, path: string): number => {
-  const number = typeof value === "number" ? value : typeof value === "string" && /^(\$|0x)[0-9a-f]+$/i.test(value) ? parseInt(value.replace(/^(\$|0x)/i, ""), 16)
-    : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN;
+  const number = typeof value === "number" ? value : typeof value === "string" ? parseNumericLiteral(value, path) ?? NaN : NaN;
   if (!Number.isInteger(number) || number < 0 || number > 255) throw new ToolValidationError(`${path} must be a byte such as 5 or "$05"`, { path });
   return number;
 };

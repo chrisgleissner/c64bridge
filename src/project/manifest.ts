@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parseNumericLiteral } from "../numericArg.js";
 import { ToolValidationError } from "../tools/errors.js";
 import { isWithin } from "../hostPaths.js";
 
@@ -55,10 +56,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function address(value: unknown, jsonPath: string): number {
   let n: number | undefined;
   if (typeof value === "number") n = value;
-  else if (typeof value === "string") {
-    const m = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(value);
-    if (m) n = parseInt(m[1]!, 16);
-  }
+  else if (typeof value === "string") n = parseNumericLiteral(value, jsonPath);
   if (n === undefined || !Number.isInteger(n) || n < 0 || n > 0xffff) fail("expected an address 0..65535 or \"$HHHH\".", jsonPath);
   return n;
 }

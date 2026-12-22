@@ -10,7 +10,7 @@
  *   `RL == line` would miss frames, because on a bad line with 8 sprites the VIC-II takes nearly all
  *   cycles and often no instruction starts there. Two stops per frame, independent of PAL or NTSC.
  */
-import { resolveAddress } from "./assertions.js";
+import { resolveAddress, UnknownLabelError } from "./assertions.js";
 import { ScenarioValidationError, type FrameClockSpec } from "./scenario.js";
 
 export type ResolvedFrameClock =
@@ -23,8 +23,9 @@ export const MAX_RASTER_LINE = 311;
 export function resolveFrameClock(spec: FrameClockSpec, symbols: ReadonlyMap<string, number>): ResolvedFrameClock {
   if ("label" in spec) {
     const resolve = (text: string, key: "label" | "counter"): number => {
-      try { return symbols.get(text) ?? resolveAddress(text, symbols); }
-      catch {
+      try { return resolveAddress(text, symbols, `$.frameClock.${key}`); }
+      catch (error) {
+        if (!(error instanceof UnknownLabelError)) throw error;
         throw new ScenarioValidationError(
           `$.frameClock.${key}: "${text}" is not in the program's label file${symbols.size === 0 ? " (no label file was given or found)" : ""} and not an address such as $EA31.`,
           `$.frameClock.${key}`,

@@ -201,7 +201,7 @@ test("shifting the input by one frame fails the assertion with frame, kind, expe
   const steps = parseTimeline([{ frame: 3, input: { joy2: ["fire"] } }, counterAt(5, 3)], 10);
   const result = await runScenario(steps, fakeDriver(), { maxFrames: 10 });
   assert.equal(result.passed, false);
-  assert.deepEqual(result.failed, [{ frame: 5, kind: "memory", step: 1, expected: { equals: 3 }, observed: 2 }]);
+  assert.deepEqual(result.failed, [{ frame: 5, kind: "memory", step: 1, at: "$1000", expected: { equals: 3 }, observed: 2 }]);
 });
 
 test("tolerance mode passes an assertion that holds within its window; exact mode ignores the window", async () => {
@@ -661,7 +661,7 @@ test("c64_test run_scenario returns passed, mode, framesRun, failed and captures
     assert.equal(result.isError, undefined);
     const data = result.structuredContent.data;
     assert.deepEqual(Object.keys(data).sort(), ["captures", "failed", "framesRun", "mode", "passed"]);
-    assert.deepEqual(data.failed, [{ frame: 4, kind: "memory", step: 0, expected: { equals: 3 }, observed: 0 }]);
+    assert.deepEqual(data.failed, [{ frame: 4, kind: "memory", step: 0, at: "lives ($1000)", expected: { equals: 3 }, observed: 0 }]);
     assert.equal(data.mode, "exact");
     assert.equal(data.framesRun, 5);
     const verbose = await toolRegistry.invoke("c64_test", { ...args, verbose: true }, toolContext("vice", fakeMonitor()));

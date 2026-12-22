@@ -1,5 +1,6 @@
 /** c64_memory find_variable: narrows memory down to the bytes that behave as the caller observed over several rounds. */
 import { rangeOverlapsIo } from "../ioRange.js";
+import { parseNumericLiteral } from "../numericArg.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "./errors.js";
 import { parseAddressArg } from "./memory.js";
 import { jsonResult } from "./responses.js";
@@ -46,8 +47,7 @@ const searches = new WeakMap<object, Search>();
 const hex = (value: number, digits: number) => `$${value.toString(16).toUpperCase().padStart(digits, "0")}`;
 
 function parseValue(test: string): number | undefined {
-  const match = /^(?:(?:\$|0x)([0-9a-f]{1,2})|(\d{1,3}))$/i.exec(test);
-  const value = match ? (match[1] ? Number.parseInt(match[1], 16) : Number(match[2])) : undefined;
+  const value = parseNumericLiteral(test, "$.test");
   return value !== undefined && value <= 0xff ? value : undefined;
 }
 

@@ -59,7 +59,7 @@ import {
   type FuzzPolicy,
   type StateRange,
 } from "../../testing/fuzz.js";
-import { resolveAddress } from "../../testing/assertions.js";
+import { resolveAddress, UnknownLabelError } from "../../testing/assertions.js";
 import { stripHexByteSeparators } from "../hex.js";
 import { JOY_DIRECTIONS } from "../../testing/scenario.js";
 
@@ -323,18 +323,13 @@ interface TestOperationMap extends OperationMap {
 
 function resolveEntry(entry: string | number, symbols: ReadonlyMap<string, number>, path = "$.entry"): number {
   if (typeof entry === "number") return entry;
-  const numeric = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(entry);
-  if (numeric) return parseInt(numeric[1]!, 16);
-  if (/^[0-9]{1,5}$/.test(entry)) {
-    const value = parseInt(entry, 10);
-    if (value <= 0xffff) return value;
-  }
-  const address = symbols.get(entry) ?? symbols.get(entry.replace(/^\./, ""));
-  if (address === undefined) {
+  try {
+    return resolveAddress(entry, symbols, path);
+  } catch (error) {
+    if (!(error instanceof UnknownLabelError)) throw error;
     const known = [...symbols.keys()].slice(0, 20).join(", ");
-    validation(`${path.endsWith(".at") ? "at" : "entry"} ${entry} is not a label of the program${known ? ` (labels: ${known})` : "; pass symbolsFile or an address"}.`, path);
+    return validation(`${path.endsWith(".at") ? "at" : "entry"} ${entry} is not a label of the program${known ? ` (labels: ${known})` : "; pass symbolsFile or an address"}.`, path);
   }
-  return address;
 }
 
 type UnitCaseArg = Omit<UnitCase, "in" | "expect"> & {

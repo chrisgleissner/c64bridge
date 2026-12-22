@@ -6,6 +6,7 @@
 // as `unsupported` with the reason; they are never applied silently.
 import fs from "node:fs";
 import path from "node:path";
+import { parseNumericLiteral } from "./numericArg.js";
 import { ToolError, ToolExecutionError, ToolValidationError } from "./tools/errors.js";
 import type { ToolExecutionContext, ToolRunResult } from "./tools/types.js";
 import { itemsMissingFromSnapshot, writeConfigSnapshot, type KeptProfile } from "./tools/meta/config.js";
@@ -43,7 +44,7 @@ function invalid(message: string, field: string): never {
 }
 
 function parseAddress(value: unknown, field: string): number {
-  const address = typeof value === "string" && /^\$[0-9a-f]{3,4}$/i.test(value) ? Number.parseInt(value.slice(1), 16) : value;
+  const address = typeof value === "string" ? parseNumericLiteral(value, `$.machine${field}`) : value;
   const aligned = typeof address === "number" && Number.isInteger(address) && address % 0x20 === 0;
   // $D800-$DBFF is colour RAM and $DC00-$DDFF holds the CIAs; no SID can be mapped there.
   const mappable = aligned && ((address >= 0xd400 && address <= 0xd7e0) || (address >= 0xde00 && address <= 0xdfe0));
