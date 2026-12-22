@@ -5,10 +5,10 @@ import type { PlacedRange, WrittenStatement } from "../memoryMap.js";
 import { ToolValidationError } from "../../tools/errors.js";
 import { isWithin } from "../../hostPaths.js";
 import type { ProjectManifest } from "../manifest.js";
-import { namedTassOptions, SAFE_DEFINE_NAME, SAFE_DEFINE_VALUE } from "./tassOptions.js";
+import { namedTassOptions, notUsed, SAFE_DEFINE_NAME, SAFE_DEFINE_VALUE } from "./tassOptions.js";
 import { checkProjectInputs, physicalRealpath, type CheckInputsOptions, type InputDirective, type InputUse } from "./inputScan.js";
 import {
-  removeWorkDirectory, runProgram,
+  removeWorkDirectory, runProgram, TOOL_TIMEOUT_MS,
   type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolchainAdapter,
 } from "../toolchain.js";
 
@@ -103,7 +103,7 @@ const ALLOWED_OPTIONS = ["caseSensitive", "warnings", ...Object.keys(FLAGS), "de
  * `warnings` (default true: `-Wall` without the warning about `lsr` for `lsr a`, the spelling of most sources), `ascii`, `longBranch` and
  * `undocumented` (default: what the entry source names in a comment, see `tassOptions.ts`) and `defines` (name to number or identifier); everything else is rejected.
  */
-export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; numeric?: string; map: string; listing?: string; reads?: string }): string[] {
+export function tassArguments(request: BuildRequest, files: { prg: string; labels: string; numeric?: string; map: string; listing?: string; reads?: string; search?: readonly string[] }): string[] {
   const options = request.manifest.toolchain.options ?? {};
   for (const key of Object.keys(options)) {
     if (!ALLOWED_OPTIONS.includes(key)) throw new ToolValidationError(`Unknown 64tass option ${key}; allowed: ${ALLOWED_OPTIONS.join(", ")}.`);
@@ -111,6 +111,7 @@ export function tassArguments(request: BuildRequest, files: { prg: string; label
   const args = ["-q", "--no-caret-diag"];
   if (options.caseSensitive !== false) args.push("-C");
   if (options.warnings !== false) args.push("-Wall", "-Wno-implied-reg");
+  args.push("-Wunused-label"); // see loneNames
   for (const [option, flag] of Object.entries(FLAGS)) {
     const value = options[option];
     if (value !== undefined && typeof value !== "boolean") throw new ToolValidationError(`64tass option ${option} must be true or false.`, { path: `$.toolchain.options.${option}` });
@@ -126,7 +127,10 @@ export function tassArguments(request: BuildRequest, files: { prg: string; label
     }
   }
   // The first list has the memory locations only; the second one also has the names defined with `=`, such as `lives = $02`.
-  args.push("--vice-labels", "-l", files.labels, ...(files.numeric ? ["--vice-labels-numeric", "-l", files.numeric] : []), `--map=${files.map}`, ...(files.listing ? ["-L", files.listing] : []), ...(files.reads ? ["-M", files.reads] : []), "-o", files.prg, request.entry);
+  args.push("--vice-labels", "-l", files.labels, ...(files.numeric ? ["--vice-labels-numeric", "-l", files.numeric] : []), `--map=${files.map}`, ...(files.listing ? ["-L", files.listing] : []), ...(files.reads ? ["-M", files.reads] : []), "-o", files.prg);
+  for (const directory of files.search ?? []) args.push("-I", directory);
+  // A name that begins with - or @ would be an option or a list of arguments.
+  args.push(/^[-@]/.test(request.entry) ? `./${request.entry}` : request.entry);
   return args;
 }
 
@@ -142,12 +146,14 @@ function withoutTexts(line: string): string {
 export function withNamedOptions(manifest: ProjectManifest, entryText: string): ProjectManifest {
   const named = namedTassOptions(entryText);
   if (!named) return manifest;
-  const { caseSensitive: _, ...options } = named;
+  const { caseSensitive: _, search: _search, unused: _unused, ...options } = named;
   return { ...manifest, toolchain: { ...manifest.toolchain, options: { ...options, ...manifest.toolchain.options } } };
 }
 
 /** A directive or a function whose name comes from a macro parameter, or the function `binary` under another name: the text does not show what is read. */
 const TASS_HIDDEN = /\.[\\@]|[\\@][\w{}]+\s*\(|(?<![\w.])binary\b(?!\s*\()/i;
+/** A label or a macro with the name `binary`, and an instruction that uses it. */
+const OWN_BINARY = /^binary\b(?!\s*\()|(?<=^(?:\w+:?)?\s+(?:lda|ldx|ldy|sta|stx|sty|jsr|jmp|adc|sbc|and|ora|eor|cmp|cpx|cpy|inc|dec|bit|asl|lsr|rol|ror|b[a-z]{2})\s+)\(?binary\b(?!\s*\()|(?<=^\s+)#binary\b/i;
 
 function* tassUses(bare: string, line: string): Generator<InputUse> {
   for (const match of bare.matchAll(TASS_READS)) {
@@ -161,10 +167,61 @@ export function dependenciesOf(rule: string): string[] {
   return files.map((file) => file.replace(/\\(.)/g, "$1").replace(/\$\$/g, "$"));
 }
 
+/** The lines of the sources for messages. `main` is known already; other names are relative to `directory`. */
+export function lineReader(main: string, text: string, directory = "."): (file: string, line: number) => string {
+  const files = new Map([[main, text.split(/\r?\n/)]]);
+  return (file, line) => {
+    if (!files.has(file)) {
+      let lines: string[] = [];
+      try { lines = fs.readFileSync(path.resolve(directory, file), "utf8").split(/\r?\n/); } catch { /* the message stands without the line */ }
+      files.set(file, lines);
+    }
+    return files.get(file)![line - 1] ?? "";
+  };
+}
+
+const INTERRUPTED = /compilation was interrupted/;
+
+/** The error of a run that reached the time limit; 64tass says where it was when it is asked to end. */
+export function stopped<T extends { readonly file: string; readonly line: number; readonly message: string }>(errors: readonly T[], timeoutMs: number, file: string): { file: string; line: number; message: string } {
+  const message = `64tass was stopped after ${timeoutMs / 1000} seconds`;
+  const place = errors.find((error) => INTERRUPTED.test(error.message));
+  return place ? { ...place, message: `${message} here: does this loop end?` } : { file, line: 0, message };
+}
+
+/** 64tass goes on at address 0 behind $FFFF, and only warns. */
+export const BEYOND = "Output passes $FFFF";
+export const isBeyond = ({ message }: { readonly message: string }): boolean => message.includes("[-Wwrap-mem]");
+
+const UNUSED_LABEL = / \[-Wunused-label\]$/;
+const MOST_NAMES = 10;
+
+/**
+ * 64tass takes a misspelt instruction (`inxx`) for a label and says nothing. Of its warnings about unused labels those stay that
+ * name a word alone in its line, as one warning; a label with a colon is meant as one. `isEntry` leaves out the start of the program.
+ */
+export function loneNames<T extends { readonly file: string; readonly line: number; readonly message: string }>(
+  diagnostics: readonly T[], lineOf: (file: string, line: number) => string, isEntry: (name: string) => boolean = () => false,
+): T[] {
+  const lone = diagnostics.flatMap((diagnostic) => {
+    const name = UNUSED_LABEL.test(diagnostic.message) ? /^\s*([A-Za-z_]\w*)\s*(?:;.*)?$/.exec(lineOf(diagnostic.file, diagnostic.line))?.[1] : undefined;
+    return name === undefined || isEntry(name) ? [] : [{ diagnostic, name }];
+  }).sort((a, b) => (a.diagnostic.file === b.diagnostic.file ? a.diagnostic.line - b.diagnostic.line : 0));
+  const others = diagnostics.filter(({ message }) => !UNUSED_LABEL.test(message));
+  const [first] = lone;
+  if (!first) return others;
+  const { file } = first.diagnostic;
+  const names = lone.slice(0, MOST_NAMES).map(({ name, diagnostic: at }) => `${name} (${at.file === file ? "line " : `${path.basename(at.file)}:`}${at.line})`);
+  const isOne = lone.length === 1;
+  const message = `${isOne ? `"${first.name}" stands alone in a line and nothing refers to it` : `${lone.length} names stand alone in a line and nothing refers to them: ${names.join(", ")}${lone.length > MOST_NAMES ? ", ..." : ""}`}. `
+    + `64tass takes ${isOne ? "it for a label" : "them for labels"}; if ${isOne ? "it" : "one"} is a misspelt instruction or a macro call without #, it is missing in the program. A colon behind ${isOne ? "the" : "a"} name silences this`;
+  return [...others, { ...first.diagnostic, message }];
+}
+
 /**
  * Refuses the result of a run that read a file it may not read. The textual check before the run cannot see a directive whose name
  * comes from a macro parameter; the list of 64tass has every file. 64tass writes no list when it stops early. Then only messages about
- * permitted files count, and of a source that hides what it reads only the last one, because a message can quote what was read.
+ * permitted files count, and of a source that hides what it reads, or names a file that was not found, only the last one, because a message can quote what was read.
  */
 export function permittedDiagnostics(
   diagnostics: readonly BuildDiagnostic[],
@@ -189,18 +246,18 @@ export function permittedDiagnostics(
  * `.binclude` and `.binary` itself, so this runs before it starts; see `checkProjectInputs` for the rules and the
  * limits of the textual scan.
  */
-export function checkTassInputs(request: Pick<BuildRequest, "projectDir" | "entry">, options: Pick<CheckInputsOptions, "permits" | "rootDir"> = {}): { hidden: boolean } {
+export function checkTassInputs(request: Pick<BuildRequest, "projectDir" | "entry">, options: Pick<CheckInputsOptions, "permits" | "search" | "nameOf"> = {}): { hidden: boolean } {
   let hidden = false;
   const directive: InputDirective = {
     uses(line) {
       const bare = withoutTexts(line);
-      hidden ||= TASS_HIDDEN.test(bare);
+      hidden ||= TASS_HIDDEN.test(bare.replace(OWN_BINARY, ""));
       return tassUses(bare, line);
     },
     binary: new Set(["binary"]),
   };
-  checkProjectInputs(request.projectDir, [request.entry], directive, { continued: true, ...options });
-  return { hidden };
+  const { complete } = checkProjectInputs(request.projectDir, [request.entry], directive, { continued: true, ...options });
+  return { hidden: hidden || !complete };
 }
 
 export const tass64Adapter: ToolchainAdapter = {
@@ -223,24 +280,36 @@ export const tass64Adapter: ToolchainAdapter = {
       const files = {
         prg: path.join(work, "out.prg"), labels: path.join(work, "out.lbl"), numeric: path.join(work, "numeric.lbl"), map: path.join(work, "out.map"), listing: path.join(work, "out.lst"), reads: path.join(work, "out.dep"),
       };
-      const run = await runProgram(tool, tassArguments({ ...request, manifest: withNamedOptions(request.manifest, fs.readFileSync(path.join(request.projectDir, request.entry), "utf8")) }, files), { cwd: request.projectDir, ...(request.signal ? { signal: request.signal } : {}) });
+      const entry = fs.readFileSync(path.join(request.projectDir, request.entry), "utf8");
+      const timeoutMs = request.timeoutMs ?? TOOL_TIMEOUT_MS;
+      const run = await runProgram(tool, tassArguments({ ...request, manifest: withNamedOptions(request.manifest, entry) }, files), { cwd: request.projectDir, timeoutMs, ...(request.signal ? { signal: request.signal } : {}) });
       const { hidden } = checkTassInputs(request);
       const text = `${run.stderr}\n${run.stdout}`;
-      const { diagnostics: reported, unparsed } = parseTassOutput(text);
-      const diagnostics = permittedDiagnostics(reported, { ruleFile: files.reads, cwd: request.projectDir, hidden, permits: (real) => isWithin(request.projectDir, real) });
-      const hasError = diagnostics.some((d) => d.severity === "error");
       const readIf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file) : undefined);
+      const textIf = (file: string) => readIf(file)?.toString("utf8") ?? "";
+      const { diagnostics: reported, unparsed } = parseTassOutput(text);
+      const permitted = permittedDiagnostics(reported, { ruleFile: files.reads, cwd: request.projectDir, hidden, permits: (real) => isWithin(request.projectDir, real) });
+      const labels = tass64Adapter.parseLabels(textIf(files.labels));
+      const written = parseTassListing(textIf(files.listing));
+      const linesOf = lineReader(request.entry, entry, request.projectDir);
+      const diagnostics = loneNames(permitted, linesOf, (name) => written[0] !== undefined && labels.get(name) === written[0].start);
+      const named = namedTassOptions(entry);
+      const leftOut = [...(named?.unused ?? []), ...(named?.search ?? []).map((directory) => `-I ${directory}`)];
+      if (leftOut.length > 0) diagnostics.push({ file: request.entry, line: 0, severity: "warning", message: notUsed(leftOut), tool: "64tass" });
+      if (run.timedOut) diagnostics.splice(0, diagnostics.length, { ...stopped(diagnostics, timeoutMs, request.entry), severity: "error", tool: "64tass" });
+      for (const [index, diagnostic] of diagnostics.entries()) if (isBeyond(diagnostic)) diagnostics[index] = { ...diagnostic, severity: "error", message: BEYOND };
+      const hasError = diagnostics.some((d) => d.severity === "error");
       const prg = run.code === 0 && !hasError ? readIf(files.prg) : undefined;
       const unexplained = !prg && !hasError;
-      const listing = prg ? readIf(files.listing)?.toString("utf8") ?? "" : "";
+      const listing = prg ? textIf(files.listing) : "";
       return {
         ok: prg !== undefined,
         diagnostics,
         ...(prg ? { prg: new Uint8Array(prg) } : {}),
-        labels: tass64Adapter.parseLabels(readIf(files.labels)?.toString("utf8") ?? ""),
-        constants: tass64Adapter.parseLabels(readIf(files.numeric)?.toString("utf8") ?? ""),
-        placed: parseTassMap(readIf(files.map)?.toString("utf8") ?? ""),
-        written: parseTassListing(listing),
+        labels,
+        constants: tass64Adapter.parseLabels(textIf(files.numeric)),
+        placed: parseTassMap(textIf(files.map)),
+        written: prg ? written : [],
         ...(request.listing && prg ? { listing } : {}),
         ...((unexplained || (unparsed.length > 0 && !prg && diagnostics.length === reported.length)) ? { rawOutput: (run.timedOut ? "64tass timed out.\n" : "") + text.trim() } : {}),
       };

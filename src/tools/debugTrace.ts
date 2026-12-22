@@ -9,15 +9,10 @@ import { cpuStateOf, reportCpu } from "./debugStop.js";
 import { ToolValidationError } from "./errors.js";
 import { ADDRESS_FORMS, parseAddressArg } from "./memory.js";
 import { jsonResult } from "./responses.js";
-import { addressSchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "./schema.js";
+import { addressSchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema, listed } from "./schema.js";
 import { assemblyToPrgDetailed } from "./translation/assembler.js";
 import { getProgramImage, getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import type { ToolExecutionContext } from "./types.js";
-
-/** Publishes a short JSON schema; the full checks and their messages stay in the parser. */
-export function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
-  return { jsonSchema, parse: (value, path) => schema.parse(value, path) };
-}
 
 const frames = (maximum: number) => listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum })), { type: "integer" });
 

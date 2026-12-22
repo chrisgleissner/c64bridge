@@ -19,7 +19,7 @@ export interface CompiledSource {
 const BASIC_START = 0x0801;
 
 /** The PRG of a source file, or undefined when the file is no source that these two compile. `bytes` is its content. */
-export async function compileSource(file: string, bytes: Uint8Array): Promise<CompiledSource | undefined> {
+export async function compileSource(file: string, bytes: Uint8Array, signal?: AbortSignal): Promise<CompiledSource | undefined> {
   const kind = sourceKind(file, bytes);
   if (!kind) return undefined;
   const { text, fileName } = await readProgramSource({ path: file });
@@ -29,7 +29,7 @@ export async function compileSource(file: string, bytes: Uint8Array): Promise<Co
     const note = sourceNotes(replacedLines, mixedCaseLines).note.trim();
     return { prg, warnings: note ? [`${name}: ${note}`] : [] };
   }
-  const result = await assembleSource(text, { fileName: fileName! });
+  const result = await assembleSource(text, { fileName: fileName!, ...(signal ? { signal } : {}) });
   if (!result.ok || !result.prg) throw assemblyFailure(result);
   const prg = Buffer.from(result.prg);
   const entry = result.entryAddress!;

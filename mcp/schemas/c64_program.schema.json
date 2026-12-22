@@ -60,18 +60,17 @@
       "items": {
         "type": "object"
       },
-      "description": "{waitFor, joy2, type, expect: {lives: 2}}"
+      "description": "{waitFor,joy2,type,expect:{hp: 2}}"
     },
     "cases": {
-      "type": "array",
-      "description": "{disk: \"full\", script}"
+      "type": "array"
     },
     "pilot": {
       "type": "array",
       "items": {
         "type": "object"
       },
-      "description": "{if: \"x < 9\", joy2: \"up\"}"
+      "description": "{if: \"x<9\", joy2: \"up\"}"
     }
   },
   "required": [

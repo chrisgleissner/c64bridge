@@ -170,7 +170,7 @@ export const programModule = defineToolModule({
         },
         {
           name: "Play several cases",
-          description: "Type into a program with a menu, save and load its file, and meet a full disk",
+          description: "Type into a program with a menu, save its file and load it after a restart",
           arguments: CASES_EXAMPLE,
         },
       ],

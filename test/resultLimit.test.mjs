@@ -98,3 +98,12 @@ knowledgeTest(["TOOL-995"], "a batch shares its space between the commands, and 
   assert.match(text, /\[1\] c64_memory disassemble .*\n(.*\n)*?1002 A9A9 LDA #\$A9\n/);
   assert.match(text, /\[3\] c64_memory disassemble/);
 });
+
+test("a cut does not split a character that takes two units", () => {
+  for (const shift of ["", "a"]) {
+    const { text } = shortenText(shift + "\u{1F600}".repeat(600), 300);
+    assert.equal(text.isWellFormed?.() ?? !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(text), true, text.slice(-40));
+    const [, kept, left] = /^(.*)\.\.\. \(\+(\d+) characters\)$/s.exec(text);
+    assert.equal(kept.length + Number(left), shift.length + 1200);
+  }
+});

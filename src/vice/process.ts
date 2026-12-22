@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -30,6 +30,8 @@ export interface ViceProcessHandle {
    * Resolves to true when the emulator exited by itself, false when it had to be signalled.
    */
   stop(options?: { exitGraceMs?: number }): Promise<boolean>;
+  /** Tells that the monitor is asked to end VICE: a signal at its end is no reason to start the next one differently. */
+  expectExit?(): void;
   stopSync(): void;
 }
 
@@ -54,6 +56,18 @@ function executablePath(program: string): string | undefined {
   });
 }
 
+/** Whether a setpriv knows --pdeathsig; BusyBox has one without it. Tried once for each program. */
+const setprivWorks = new Map<string, boolean>();
+
+function hasDeathSignal(setpriv: string): boolean {
+  let works = setprivWorks.get(setpriv);
+  if (works === undefined) {
+    works = spawnSync(setpriv, ["--pdeathsig", "KILL", "--", "true"], { stdio: "ignore", timeout: 2_000 }).status === 0;
+    setprivWorks.set(setpriv, works);
+  }
+  return works;
+}
+
 /**
  * The command that makes Linux end a program together with this process, even when this process is killed and cannot
  * stop it. A VICE that nobody sees would otherwise run on and use a processor until somebody finds it. A program that
@@ -61,7 +75,7 @@ function executablePath(program: string): string | undefined {
  */
 export function endsWithServer(program: string, args: readonly string[]): [string, string[]] {
   const setpriv = process.platform === "linux" && executablePath(program) !== undefined ? executablePath("setpriv") : undefined;
-  return setpriv === undefined ? [program, [...args]] : [setpriv, ["--pdeathsig", "KILL", "--", program, ...args]];
+  return setpriv === undefined || !hasDeathSignal(setpriv) ? [program, [...args]] : [setpriv, ["--pdeathsig", "KILL", "--", program, ...args]];
 }
 
 function trackChild(child: ChildProcess): ChildProcess {
@@ -532,7 +546,7 @@ async function launch(options: ViceProcessOptions, withoutWindow: boolean): Prom
     await terminateProcess(xvfb, "SIGTERM", 0);
   });
 
-  return { host: options.host, port: options.port, process: child, stop, stopSync };
+  return { host: options.host, port: options.port, process: child, stop, stopSync, expectExit: () => { stopping = true; } };
 }
 
 function isIgnorableSocketDirError(error: unknown): boolean {

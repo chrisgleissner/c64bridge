@@ -19,6 +19,7 @@ import {
   optionalSchema,
   stringSchema,
   type Schema,
+  listed,
 } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
@@ -39,14 +40,14 @@ import {
 import { resolveFrameClock, type ResolvedFrameClock } from "../../testing/frameClock.js";
 import { parseMachineProfile, takeMachineArg, withMachineProfile } from "../../machineProfile.js";
 import type { MachineObserver } from "../../testing/assertions.js";
-import { MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
+import { MATRIX_BACKENDS, SID_MODELS, VIDEO_STANDARDS, MatrixValidationError, UnavailableConfiguration, expandAxes, profileOf, runMatrix, sampleFrame, type TraceSample } from "../../testing/matrix.js";
 import { prgEntry, ViceScenarioDriver } from "../../testing/scenarioRunnerVice.js";
 import { stereoToCenteredMono } from "../../audio/record_and_analyze_audio.js";
 import { HardwareScenarioDriver } from "../../testing/scenarioRunnerHardware.js";
 import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 import { runUnitCases, hex4, type UnitCase, type UnitExpect, type UnitInput } from "../../testing/unit.js";
-import { assembleSource } from "../sourceAssembly.js";
+import { assembleSource, doubts } from "../sourceAssembly.js";
 import { assemblyFailure, readProgramSource, refuseFileName } from "../programRunners.js";
 import {
   MAX_FUZZ_FRAMES,
@@ -68,11 +69,6 @@ const MAX_TIMELINE_FILE_BYTES = 4 * 1024 * 1024;
 /** Largest PRG: 64 KiB of RAM plus the load address. */
 const MAX_PRG_BYTES = 0x10002;
 const MAX_SYMBOL_FILE_BYTES = 4 * 1024 * 1024;
-
-/** Publishes a short JSON schema in tools/list and keeps the full validation of `schema`. */
-function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
-  return { jsonSchema, parse: (value, path) => schema.parse(value, path) };
-}
 
 type ProgramArg = { prgPath?: string; symbolsFile?: string; project?: string; tapeAddress?: number };
 
@@ -164,7 +160,7 @@ const flagsSchema = objectSchema({
 });
 /** A label, "$C000", "0xC000" or a decimal address; a number is an address. */
 const entrySchema: Schema<string | number> = {
-  jsonSchema: {},
+  jsonSchema: { type: ["string", "integer"] },
   parse(value, path = "$.entry") {
     if (typeof value === "number") return numberSchema({ integer: true, minimum: 0, maximum: 0xffff }).parse(value, path);
     return stringSchema({ minLength: 1, maxLength: 256 }).parse(value, path);
@@ -172,7 +168,7 @@ const entrySchema: Schema<string | number> = {
 };
 /** An array of byte values, or hex digits such as "$01 0A" or "010A". */
 const unitBytesSchema: Schema<readonly number[]> = {
-  jsonSchema: {},
+  jsonSchema: { type: ["string", "array"] },
   parse(value, path = "$.bytes") {
     if (typeof value !== "string") return arraySchema(byteSchema, { minItems: 1, maxItems: 0x10000 }).parse(value, path);
     const digits = stripHexByteSeparators(value);
@@ -277,7 +273,7 @@ const fuzzArgsSchema = objectSchema({
     framesPerRun: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FUZZ_FRAMES }), { type: "integer" }),
     policy: listed(
       optionalSchema({
-        jsonSchema: {},
+        jsonSchema: { anyOf: [{ const: "random" }, { type: "object", properties: { script: { type: "array", maxItems: MAX_SCRIPT_SEGMENTS } }, required: ["script"] }] },
         parse: (value: unknown, path?: string): FuzzPolicy => {
           if (value === "random") return "random";
           const parsed = objectSchema({
@@ -680,6 +676,9 @@ function isFatal(error: unknown): boolean {
   return error instanceof ToolError && (error.details as { restored?: boolean } | undefined)?.restored === false;
 }
 
+const axisHelp = (values: readonly string[]) => ({ type: "array", items: { enum: [...values] } });
+const axesHelp = { type: "object", properties: { videoStandard: axisHelp(VIDEO_STANDARDS), sidModel: axisHelp(SID_MODELS), backend: axisHelp(MATRIX_BACKENDS) } };
+
 const matrixArgsSchema = objectSchema({
   description: "Scenario across machine configurations",
   properties: {
@@ -688,7 +687,7 @@ const matrixArgsSchema = objectSchema({
     program: programSchema,
     frameClock: scenarioClockSchema,
     maxFrames: listed(numberSchema({ integer: true, minimum: 1, maximum: MAX_FRAMES_LIMIT }), { type: "integer" }),
-    axes: listed(objectSchema({ properties: {}, additionalProperties: true }), { type: "object", properties: { videoStandard: {}, sidModel: {}, backend: {} } }),
+    axes: listed(objectSchema({ properties: {}, additionalProperties: true }), { type: "object", properties: { videoStandard: {}, sidModel: {}, backend: {} } }, axesHelp),
     diffEvery: listed(optionalSchema(numberSchema({ integer: true, minimum: 1, maximum: 1000 })), { type: "integer" }),
     mode: listed(optionalSchema(stringSchema({ enum: ["auto", "exact", "tolerance"] })), {}),
   },
@@ -742,6 +741,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       if ([parsed.source, parsed.path, parsed.prgPath].filter((value) => value !== undefined).length !== 1) validation("Pass exactly one of source (text), path (source file on the host) and prgPath.", "$.source");
       let prg: Uint8Array;
       let symbols: ReadonlyMap<string, number>;
+      let made: { assembler?: string; warnings?: string[] } = {};
       if (parsed.prgPath === undefined) {
         if (parsed.source !== undefined) refuseFileName(parsed.source, "$.source");
         const { text, fileName } = parsed.path === undefined ? { text: parsed.source!, fileName: undefined } : await readProgramSource({ path: parsed.path });
@@ -751,6 +751,8 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         }
         prg = assembled.prg;
         symbols = assembled.symbols ?? new Map();
+        const warnings = doubts(assembled).map(({ line, message }) => `line ${line}: ${message}`);
+        made = { ...(assembled.note ? { assembler: assembled.note } : {}), ...(warnings.length > 0 ? { warnings } : {}) };
         if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
       } else {
         prg = await readPrgFile(parsed.prgPath, "$.prgPath", MAX_PRG_BYTES);
@@ -771,7 +773,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         validation(error instanceof Error ? error.message : String(error), "$.cases");
       }
       return jsonResult(
-        { ...result, entry: hex4(entry) },
+        { ...result, entry: hex4(entry), ...made },
         { success: true, passed: result.passed },
       );
     } catch (error) {

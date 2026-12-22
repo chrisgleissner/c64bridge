@@ -40,7 +40,7 @@ const vicetest = (title, fn) => test(`real VICE: ${title}`, { timeout: 300_000 }
 vicetest("the example of cases in the help passes on both standards, also when an emulator does not start", async (run) => {
   const { op: _op, ...example } = CASES_EXAMPLE;
   const text = await run({ ...example, path: NOTES, bothStandards: true }, (number) => { if (number === 1) throw new Error("no start"); });
-  assert.match(text, /^6 cases \(PAL and NTSC, \d VICE, \d+ s\): all passed\.\nok save: \+ "NOTES" \(SEQ, 1 block\)\nok load\nok disk full$/);
+  assert.match(text, /^4 cases \(PAL and NTSC, \d VICE, \d+ s\): all passed\.\nok save: \+ "NOTES" \(SEQ, 1 block\)\nok load$/);
 });
 
 vicetest("a program meets the messages of the 1541 for each state of the disk", async (run) => {

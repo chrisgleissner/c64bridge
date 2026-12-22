@@ -267,6 +267,21 @@ test("pictures of one moment with one title have files of their own", async () =
   assert.match(twice.text, /(\d+-a-same)\.png, \1-2\.png\.$/);
 });
 
+test("a doubt of the assembler stands in both reports, and a program with an error starts no emulator", async () => {
+  const doubtful = `* = $c000\nFLAGS = 4\n lda #FLAGS & 4 == 4\nloop: jmp loop\n`;
+  for (const args of [{ cases: [{}] }, { frames: 50 }]) {
+    const { result, text } = await check({ ...args, program: doubtful });
+    assert.equal(result.isError ?? false, false, text);
+    assert.match(text, /\nLine 3: assemblers read "#FLAGS & 4 == 4" differently: .*Write parentheses\./);
+  }
+  for (const args of [{ cases: [{}] }, { frames: 50 }]) {
+    const { result, emulators, text } = await check({ ...args, program: `* = $c000\nloop: jmp nowhere\n` });
+    assert.equal(result.isError, true, text);
+    assert.match(text, /nowhere/);
+    assert.equal(emulators.opened, 0);
+  }
+});
+
 test("mistakes in the cases are named before an emulator starts", async () => {
   const refused = async (args, message) => {
     const { result, emulators, text } = await check(args);
@@ -298,7 +313,7 @@ test("[A:TOOL-109] the example of cases in the help fits the program that it nam
   for (const word of [/expectFiles/, /- disk: string or object\. /, /"directory full"/, /- zoom: /, /`within`/]) assert.match(help, word);
   const { symbols } = await buildForCheck({ path: fileURLToPath(new URL("./fixtures/cases/notes.asm", import.meta.url)) });
   const plans = await planCases(example.cases, { symbols, standards: [1] });
-  assert.deepEqual(plans.map(({ name, from }) => [name, from]), [["save", undefined], ["load", "save"], ["disk full", undefined]]);
+  assert.deepEqual(plans.map(({ name, from }) => [name, from]), [["save", undefined], ["load", "save"]]);
 });
 
 test("a disk that a client sends as text is read as the object that it is", async () => {

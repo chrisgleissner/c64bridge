@@ -78,22 +78,22 @@ export const LISTING_TEXT: Readonly<Record<string, ListingText>> = {
       "resetDelayMs", "pollIntervalMs", "autoFix", "restoreActiveBackend", "timeoutMs", "cross_platform_greeting.outputPath", "captureScreenshot", "rules",
     ],
     help: {
-      script: "Inputs and expectations in their order. A step begins at frame `at`, `after` so many frames, or when the text of waitFor is on the screen, which may take `within` frames (500, in a case 1500); with `after` a text counts only from then on. "
-        + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type: "Bach{RETURN}"` gives a key each time the program asks the KERNAL for one, `key` gives all at once (in a case as type does); {F1} or {$1D} is one key. '
-        + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot` takes a picture with this title. "
+      script: "A step begins at frame `at`, `after` so many frames, or when the text of waitFor is on the screen, which may take `within` frames (500, in a case 1500); with `after` a text counts only from then on. "
+        + 'joy1, joy2 ("fire left") are held for `hold` frames (6). `type`: "Bach{RETURN}" gives a key each time the program asks the KERNAL for one; `key` gives all at once, in a case as type does. {F1} or {$1D} is one key. '
+        + "`disk`: remove, insert, protect, unprotect, off (the drive), on, or another disk. `shot`: title of a picture. "
         + 'expect: {text: "SAVED", noText: ["ERROR"], label or $address: 5, "> 5" or a list of bytes}.',
-      cases: "Short runs, several at once, each in a machine that was just switched on, with its own disk: {name, script, disk, expectFiles, standard: pal or ntsc}. "
-        + "The report has one line for a case that passed, and the step, the reason and the screen for one that failed: a crash, a missing text, a wrong value. Only a call without cases checks timing, picture and sound. "
+      cases: "Short runs, several at once, each in a fresh machine with its own disk. "
+        + "The report has the step, the reason and the screen of a case that failed. Only a call without cases checks timing, picture and sound. "
         + 'expectFiles, at the end: {NOTES: true, OLD: false, LOG: "a text in it"}. Not together with script, pilot, watch and frames.',
-      disk: 'A copy goes into drive 8: of an image (path of a d64, g64, d71, g71 or d81), or "write protected", "full", "directory full", "no disk", "drive off", or {files: [path or {name, type, text or hex}], state: one of these words, free: blocks that are left}; '
+      disk: 'A copy goes into drive 8: path of a d64, g64, d71, g71 or d81, or "write protected", "full", "directory full", "no disk", "drive off", or {files: [path or {name, type, text or hex}], state: one of these words, free: blocks that are left}; '
         + "instead of files: image, or from (name of an earlier case). Cases without a disk of their own get this one, else an empty one. The report names the files that the program changed.",
-      frames: "At most 20000. After 5 minutes the call ends with what it has checked.",
+      frames: "After 5 minutes the call ends with what it has checked.",
       zoom: "[left, top, width, height]: the answer shows this part of each picture, enlarged.",
-      pilot: "Rules that are evaluated at the start of every frame, when script is over. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire), else it is released. "
-        + "When its `if` becomes true, a rule types `key`, takes a picture (`shot`: its title), writes memory (`set`: {lives: 1, score: 1000}, before the next frame) or ends the run (`end`: true). Without `if` a rule always holds. "
-        + `\`if\` is an expression: ${EXPRESSION_SYNTAX}. The report counts for each rule how often it was used.`,
-      watch: "Expressions as in pilot; the report gives their value at the end and their range.",
-      bothStandards: "Also runs on the other video standard and reports what differs.",
+      pilot: "Rules for every frame, when script is over. For each joystick the first rule whose `if` holds decides (up, down, left, right, fire), else it is released. "
+        + "When its `if` becomes true, a rule types `key`, takes a picture (`shot`: its title), writes memory (`set`: {lives: 1, score: 1000}) or ends the run (`end`). "
+        + `\`if\`: ${EXPRESSION_SYNTAX}.`,
+      watch: "Expressions as in pilot, reported with their value at the end and their range.",
+      bothStandards: "Also runs on the other video standard.",
       programs: "{path, assertions: [{type: screen_contains, pattern: text} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)]} each.",
     },
     rare: [["batch_run"], ["bundle_run"], ["cross_platform_greeting"]],

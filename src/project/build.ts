@@ -14,6 +14,8 @@ import { buildMemoryMap, hex, type Finding, type MemoryMap } from "./memoryMap.j
 import { getAdapter, listAdapters, registerAdapter, resolveLauncher, viceLabelText, type BuildDiagnostic, type BuildOutput, type BuildRequest, type ResolvedTool, type ToolInfo, type ToolchainAdapter } from "./toolchain.js";
 import { builtinAdapter } from "./adapters/builtin.js";
 import { tass64Adapter } from "./adapters/tass64.js";
+import { chooseOptions, missingStart, NO_BYTES, SOURCE_TIMEOUT_MS } from "./adapters/tassAttempts.js";
+import { namedTassOptions, tassFlags, type TassOptions } from "./adapters/tassOptions.js";
 import { ca65Adapter } from "./adapters/ca65.js";
 import { oscar64Adapter } from "./adapters/oscar64.js";
 
@@ -70,19 +72,38 @@ async function describeTools(adapter: ToolchainAdapter): Promise<{ resolved: Rec
   return { resolved, missing };
 }
 
-/** The build of a project for the built-in assembler whose source only 64tass accepts; undefined when 64tass is missing or refuses it too. */
-async function buildWithTass(request: BuildRequest, errors: readonly BuildDiagnostic[]): Promise<{ output: BuildOutput; tools: ToolInfo[] } | undefined> {
+/**
+ * The build of a project for the built-in assembler whose source only 64tass accepts, with the options that a single source gets.
+ * Undefined when 64tass is missing or refuses it too; `problem` is an error of this build only.
+ */
+async function buildWithTass(request: BuildRequest, errors: readonly BuildDiagnostic[]): Promise<{ output: BuildOutput; tools: ToolInfo[] } | { problem: BuildDiagnostic } | undefined> {
   const { resolved, missing } = await describeTools(tass64Adapter);
   if (missing.length > 0) return undefined;
-  const asTass = { ...request, manifest: { ...request.manifest, toolchain: { kind: "64tass" as const } } };
-  try {
-    tass64Adapter.checkInputs?.(asTass);
+  const text = fs.readFileSync(path.join(request.projectDir, request.entry), "utf8");
+  const run = async (options: TassOptions) => {
+    const asTass = { ...request, manifest: { ...request.manifest, toolchain: { kind: "64tass" as const, options: { ...options } } }, timeoutMs: SOURCE_TIMEOUT_MS };
     const output = await tass64Adapter.build(asTass, resolved);
-    if (!output.ok) return undefined;
+    return { ...output, errors: output.diagnostics.filter(({ severity }) => severity === "error"), final: output.rawOutput !== undefined || output.diagnostics.some(({ message }) => message.startsWith("64tass was stopped")) };
+  };
+  try {
+    tass64Adapter.checkInputs?.(request);
+    const named = namedTassOptions(text);
+    const { caseSensitive = false, search: _, unused: _unused, ...own } = named ?? {};
+    const { result, options, why } = named ? { result: await run({ caseSensitive, ...own }), options: { caseSensitive, ...own }, why: "" } : await chooseOptions(run);
+    if (!result.ok) {
+      if (result.errors.length > 0) return undefined;
+      const reason = result.rawOutput?.split("\n").pop()?.trim().slice(0, 200) || "it wrote no program";
+      return { problem: { file: request.entry, line: 0, severity: "warning", message: `64tass could not run (${reason})`, tool: "64tass" } };
+    }
     const lacking = errors.find((error) => lacksFeature([error]))!;
-    const note = `Built with 64tass, because the built-in assembler lacks: ${lacking.message.split(" is not supported")[0]} (line ${lacking.line}). Set toolchain.kind to 64tass in ${MANIFEST_FILE}.`;
+    const { loadAddress } = request.manifest.toolchain.options ?? {};
+    const problem = missingStart(text, result.prg!, typeof loadAddress === "number" ? loadAddress : undefined);
+    if (problem) return { problem: { file: request.entry, line: 0, severity: "error", message: `64tass accepts this source, but ${problem}`, tool: "64tass" } };
+    const { errors: _errors, final: _final, ...output } = result;
+    const toolchain = JSON.stringify({ kind: "64tass", options });
+    const message = `Built with 64tass${tassFlags(options)}, because the built-in assembler lacks ${lacking.message.split(" is not supported")[0]}${why}. To keep it, set toolchain to ${toolchain} in ${MANIFEST_FILE}`;
     return {
-      output: { ...output, diagnostics: [...output.diagnostics, { file: request.entry, line: lacking.line, severity: "warning", message: note, tool: "64tass" }] },
+      output: { ...output, diagnostics: [...output.diagnostics, { file: request.entry, line: lacking.line, severity: "warning", message, tool: "64tass" }] },
       tools: Object.values(resolved).map((tool) => ({ name: tool.name, version: tool.version ?? "unknown", path: tool.path })),
     };
   } catch (error) {
@@ -281,7 +302,12 @@ async function runBuild(realDir: string, manifest: ProjectManifest, ledger: Ledg
   }
   if (!output.ok && adapter.kind === "builtin" && lacksFeature(output.diagnostics)) {
     const taken = await buildWithTass(request, output.diagnostics);
-    if (taken) ({ output, tools } = taken);
+    if (taken && "problem" in taken) output = { ...output, diagnostics: [...output.diagnostics, taken.problem] };
+    else if (taken) ({ output, tools } = taken);
+  }
+  if (output.ok && (output.prg?.length ?? 0) <= 2) {
+    const empty: BuildDiagnostic = { file: manifest.entry, line: 0, severity: "error", message: NO_BYTES, tool: adapter.kind };
+    output = { ...output, ok: false, diagnostics: [empty, ...output.diagnostics] };
   }
   const memoryMap = baseMap(output.placed, output.written);
   const described = output.ok && output.prg && output.prg.length > 2 ? describeStart(output.prg, output.labels) : undefined;

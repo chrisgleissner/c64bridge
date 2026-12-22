@@ -15,6 +15,7 @@ import {
   optionalSchema,
   stringSchema,
   type Schema,
+  listed,
 } from "./schema.js";
 import { jsonResult, textResult } from "./responses.js";
 import {
@@ -51,7 +52,7 @@ import { diagnose, type Diagnosis } from "../debugger/diagnosis.js";
 import { describeCheckpointHit, foldedHistory, readMachine } from "../debugger/inspect.js";
 import { cachedRegisterMetadata } from "../device.js";
 import { type CpuState, cpuStateOf, labelsOf, registerMetadata, registerMetadataCache, reportCpu } from "./debugStop.js";
-import { conditionSchema, executeTrace, executeTryRun, listed, sharedAddressSchema, traceArgsSchema, tryRunArgsSchema } from "./debugTrace.js";
+import { conditionSchema, executeTrace, executeTryRun, sharedAddressSchema, traceArgsSchema, tryRunArgsSchema } from "./debugTrace.js";
 import { resolveAddressSymbol } from "../knowledge.js";
 
 interface DebugOperationMap extends OperationMap {

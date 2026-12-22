@@ -13,7 +13,8 @@ import { buildProject } from "../src/project/build.js";
 import { compileSource } from "../src/tools/compileSource.js";
 import { buildForCheck } from "../src/tools/programReview.js";
 import { assemblyFailure } from "../src/tools/programRunners.js";
-import { assembleSource, needsAscii } from "../src/tools/sourceAssembly.js";
+import { needsAscii } from "../src/project/adapters/tassAttempts.js";
+import { assembleSource } from "../src/tools/sourceAssembly.js";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { createLogger } from "./meta/helpers.mjs";
 
@@ -187,7 +188,7 @@ test("the other operations take the same source", real, async () => {
 test("the options that a source names for 64tass are read from its first command line", () => {
   assert.deepEqual(namedTassOptions("; Assemble:  64tass -a game.asm -o game.prg   Joystick"), { ascii: true });
   assert.deepEqual(namedTassOptions("; 64tass -C -a -B --cbm-prg -o c.prg c.asm\n; 64tass -i x.asm"), { caseSensitive: true, ascii: true, longBranch: true });
-  assert.deepEqual(namedTassOptions("; run 64tass -qaCi -Wall -oa.prg -D FAST=1 -DMODE=$02 -D 'x y'=1 a.asm"), { ascii: true, caseSensitive: true, undocumented: true, defines: { FAST: "1", MODE: "$02" } });
+  assert.deepEqual(namedTassOptions("; run 64tass -qaCi -Wall -oa.prg -D FAST=1 -DMODE=$02 -D 'x y'=1 a.asm"), { ascii: true, caseSensitive: true, undocumented: true, defines: { FAST: "1", MODE: "$02" }, unused: ["-D x y=1"] });
   assert.deepEqual(namedTassOptions("; build with `64tass game.asm -o a.prg`"), {});
   assert.deepEqual(namedTassOptions("; 64tass --ascii --long-branch a.asm -o -a"), { ascii: true, longBranch: true });
   for (const text of ["", "; written for 64tass 1.60", "; Syntax: 64tass / built-in", " lda #1"]) assert.equal(namedTassOptions(text), undefined, text);
@@ -229,6 +230,12 @@ if grep -q CASE "$src" && [ $case = 0 ]; then echo "$src:3:1: error: duplicate d
 if grep -q FAR "$src" && [ $long = 0 ]; then echo "$src:5:2: error: branch too far by +9 bytes"; exit 1; fi
 if grep -q FOREIGN "$src"; then echo "out.prg: $src /etc/hostname" > "$dep"; else echo "out.prg: $src" > "$dep"; fi
 grep -q WARN "$src" && echo "$src:3:2: warning: possibly wrong"
+grep -q WRAP "$src" && echo "$src:4:2: warning: compile offset overflow [-Wwrap-mem]"
+grep -q LONE "$src" && { echo "$src:3:1: warning: unused label 'main' [-Wunused-label]"; echo "$src:5:1: warning: unused label 'inxx' [-Wunused-label]"; }
+grep -q DIES "$src" && { echo "64tass: cannot load libtass.so" >&2; exit 127; }
+grep -q KILLED "$src" && kill -KILL $$
+grep -q EMPTY "$src" && { printf '\\000\\300' > "$prg"; exit 0; }
+grep -q LOW "$src" && { printf '\\000\\000\\251\\001' > "$prg"; exit 0; }
 if [ $ascii = 1 ]; then printf '\\000\\300\\251\\001A' > "$prg"; else printf '\\000\\300\\251\\001a' > "$prg"; fi
 `;
 
@@ -254,7 +261,9 @@ test("the assembler is chosen by what it accepts", posix, async () => {
     assert.equal((await assemble("* = $c000\n nop\n")).assembler, "builtin");
     assert.equal((await assemble("; 64tass main.asm\n* = $c000\n nop\n")).assembler, "64tass");
     assert.equal((await assemble("; 64tass main.asm\n* = $c000\n lda #1\n .byte $61\n")).assembler, "builtin");
-    assert.equal((await assemble("; 64tass main.asm BROKEN\n* = $c000\n nop\n")).assembler, "builtin");
+    // The author assembles this source with 64tass, so its errors count although the built-in assembler accepts it.
+    const named = await assemble("; 64tass main.asm\n* = $c000\n nop ; BROKEN\n");
+    assert.deepEqual([named.ok, named.assembler, named.note], [false, "64tass", "The errors are those of 64tass."]);
     // One mistake in a source for the built-in assembler, against two errors of 64tass.
     assert.equal((await assemble("* = $c000\n lda speed ; BROKEN\n")).assembler, "builtin");
     const text = await withTool(path.join(dir, "64tass"), () => assembleSource(lists));
@@ -275,7 +284,7 @@ test("the assembler is chosen by what it accepts", posix, async () => {
     fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify(manifest));
     const taken = await withTool(path.join(dir, "64tass"), () => buildProject(dir));
     assert.deepEqual([taken.ok, taken.tools.map(({ name }) => name)], [true, ["64tass"]]);
-    assert.match(taken.diagnostics.at(-1).message, /^Built with 64tass, because the built-in assembler lacks: := .*Set toolchain\.kind to 64tass/);
+    assert.match(taken.diagnostics.at(-1).message, /^Built with 64tass -a, because the built-in assembler lacks := .*set toolchain to \{"kind":"64tass","options":\{"caseSensitive":false,"ascii":true\}\}/);
     const checked = await withTool(path.join(dir, "64tass"), () => buildForCheck({ path: dir }));
     assert.equal(checked.lines.get(0xc001), "3");
     const refused = await withTool(NOWHERE, () => buildProject(dir));
@@ -287,12 +296,53 @@ test("the assembler is chosen by what it accepts", posix, async () => {
   });
 });
 
+test("a run of 64tass that gives no usable program is told, and does not count as the program", posix, async () => {
+  await inDirectory({ "64tass": STAND_IN }, async (dir) => {
+    fs.chmodSync(path.join(dir, "64tass"), 0o755);
+    const inTool = (action) => withTool(path.join(dir, "64tass"), action);
+    const assemble = (source) => inTool(() => assembleSource(source));
+    const messages = (result) => [result.ok, ...result.diagnostics.map(({ line, message }) => `${line}: ${message}`)];
+    const lists = "* = $c000\nv := [1]\nMain lda #1\n .text \"a\"\ninxx\n";
+    assert.deepEqual(messages(await assemble(`${lists}; WRAP\n`)), [false, "4: Output passes $FFFF"]);
+    assert.deepEqual(messages(await assemble(`${lists}; EMPTY\n`)), [false, "0: the source produces no bytes"]);
+    assert.match(messages(await assemble(`v := [1]\n lda #1 ; LOW\n`))[1], /no start address; begin with \* = \$/);
+    const lone = await assemble(`${lists}; LONE\n`);
+    assert.equal(lone.ok, true);
+    assert.match(lone.diagnostics[0].message, /^"inxx" stands alone in a line and nothing refers to it/);
+    assert.equal(lone.diagnostics.length, 1);
+    for (const [mark, reason] of [["DIES", "64tass: cannot load libtass.so"], ["KILLED", "it ended with SIGKILL"]]) {
+      const lacking = await assemble(`${lists}; ${mark}\n`);
+      assert.deepEqual([lacking.ok, lacking.assembler], [false, "builtin"]);
+      assert.equal(lacking.note, `64tass could not run (${reason}); the errors are those of the built-in assembler.`);
+      const named = await assemble(`; 64tass main.asm\n* = $c000\n nop ; ${mark}\n`);
+      assert.deepEqual([named.ok, named.assembler], [true, "builtin"]);
+      assert.equal(named.note, `The source names 64tass, which could not run (${reason}): assembled with the built-in assembler, whose bytes can differ.`);
+      assert.equal((await assemble(`* = $c000\n lda speed ; ${mark}\n`)).note, undefined);
+    }
+    // A project of 64tass has no other assembler; one for the built-in assembler tells why 64tass did not help.
+    const project = async (kind, source) => {
+      fs.writeFileSync(path.join(dir, "main.asm"), source);
+      fs.writeFileSync(path.join(dir, "c64project.json"), JSON.stringify({ name: "p", toolchain: { kind }, sources: ["main.asm"], entry: "main.asm", segments: [] }));
+      return await inTool(() => buildProject(dir));
+    };
+    assert.match((await inTool(async () => { await project("64tass", `${lists}; DIES\n`); return assembleSource(`${lists}; DIES\n`, { fileName: path.join(dir, "main.asm") }); })).diagnostics[0].message, /^64tass could not run \(64tass: cannot load/);
+    const texts = ({ ok, diagnostics }) => [ok, ...diagnostics.map(({ message }) => message)];
+    assert.match(texts(await project("builtin", `${lists}; DIES\n`)).at(-1), /^64tass could not run \(64tass: cannot load libtass\.so\)/);
+    assert.match(texts(await project("builtin", `v := [1]\n lda #1 ; LOW\n`)).at(-1), /^64tass accepts this source, but .*no start address/);
+    assert.deepEqual(texts(await project("64tass", `${lists}; EMPTY\n`)).slice(0, 2), [false, "the source produces no bytes"]);
+    assert.ok(texts(await project("64tass", `${lists}; WRAP\n`)).includes("Output passes $FFFF"));
+    assert.ok(texts(await project("64tass", `; 64tass -I lib -T main.asm\n${lists}`)).includes("Not used of its options in the comment: -T, -I lib."));
+  });
+});
+
 test("without 64tass the errors say that it would accept the source", async () => {
   await withTool(NOWHERE, async () => {
     const failed = await assembleSource("* = $c000\nv := [1]\n .byte v\n");
     assert.equal(failed.assembler, "builtin");
     assert.match(assemblyFailure(failed).message, /:= is not supported here.*\n.*written for 64tass, which was not found\. Install it, or set C64BRIDGE_TOOL_64TASS/s);
     assert.equal((await assembleSource("* = $c000\n lda speed\n")).note, undefined);
+    const named = await assembleSource("; 64tass -a main.asm\n* = $c000\n nop\n");
+    assert.deepEqual([named.ok, named.assembler, named.note], [true, "builtin", "The source names 64tass, which was not found: assembled with the built-in assembler, whose bytes can differ."]);
   });
 });
 

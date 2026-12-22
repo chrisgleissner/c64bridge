@@ -265,6 +265,18 @@ test("a VICE that nobody sees starts without a window, and a visible one with it
   assert.equal(shown.display, ":0");
 });
 
+test("a VICE that a signal ends after the monitor was asked to end it does not change the next start", linux, async (t) => {
+  const { startViceProcess } = await import("../src/vice/process.js");
+  const { binary, starts } = fakeEmulator(t);
+  const start = async () => await startViceProcess({ binary, host: "127.0.0.1", port: await freePort(), warp: false });
+  const first = await start();
+  first.expectExit();
+  first.process.kill("SIGSEGV");
+  await new Promise((resolve) => first.process.once("exit", resolve));
+  await (await start()).stop();
+  assert.deepEqual(starts().map(({ args }) => args[0]), ["-console", "-console"]);
+});
+
 test("the boot without the test of the RAM leaves the same memory as the whole boot (real VICE)", { skip: !realVice }, async () => {
   const { startViceProcess } = await import("../src/vice/process.js");
   const port = await freePort();

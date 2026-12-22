@@ -2,24 +2,30 @@ import { ScenarioValidationError } from "../../testing/scenario.js";
 import { ToolError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { CHECK_FRAMES, checkProgram, MOST_CHECK_FRAMES, type CheckArgs } from "../programReview.js";
 import { DISK_STATES } from "../programCases.js";
-import { arraySchema, booleanSchema, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
+import { arraySchema, booleanSchema, listed, literalSchema, numberSchema, objectSchema, optionalSchema, stringSchema, type Schema } from "../schema.js";
 import { withStartLock } from "../startLock.js";
+import type { JsonSchema } from "../types.js";
 import type { GroupedOperationConfig } from "./utils.js";
 
-function listed<T>(schema: Schema<T>, jsonSchema: Schema<T>["jsonSchema"]): Schema<T> {
-  return { jsonSchema, parse: (value, p) => schema.parse(value, p) };
+/** For the help: the types without the limits of the parts, which would hide what the argument is. */
+function types(schema: JsonSchema): JsonSchema {
+  const { maxLength: _length, minimum: _least, maximum: _most, items, properties, ...rest } = schema;
+  return {
+    ...rest, ...(items && !Array.isArray(items) ? { items: types(items as JsonSchema) } : {}),
+    ...(properties ? { properties: Object.fromEntries(Object.entries(properties).map(([name, property]) => [name, types(property)])) } : {}),
+  };
 }
 
 const frame = numberSchema({ integer: true, minimum: 0, maximum: MOST_CHECK_FRAMES });
 /** `"fire left"` or `["fire", "left"]`; the names are checked with the script. */
 const joystick: Schema<string | readonly string[]> = {
-  jsonSchema: {},
+  jsonSchema: { type: ["string", "array"] },
   parse: (value, path = "$") => Array.isArray(value) ? arraySchema(stringSchema({ maxLength: 8 }), { maxItems: 5 }).parse(value, path) : stringSchema({ maxLength: 40 }).parse(value, path),
 };
 const text = stringSchema({ minLength: 1, maxLength: 200 });
 const long = stringSchema({ minLength: 1, maxLength: 2000 });
 const hostPath = stringSchema({ minLength: 1, maxLength: 4096 });
-const either = <T>(schema: Schema<T>): Schema<T | string> => ({ jsonSchema: {}, parse: (value, path = "$") => typeof value === "string" ? hostPath.parse(value, path) : schema.parse(value, path) });
+const either = <T>(schema: Schema<T>): Schema<T | string> => ({ jsonSchema: { type: ["string", "object"] }, parse: (value, path = "$") => typeof value === "string" ? hostPath.parse(value, path) : schema.parse(value, path) });
 /** Some clients send an object as text when the tool list does not name the argument. */
 const objectInText = (value: unknown): unknown => {
   if (typeof value !== "string" || !value.trimStart().startsWith("{")) return value;
@@ -58,25 +64,29 @@ const rule = objectSchema({
 
 const oneCase = objectSchema({
   properties: {
-    name: optionalSchema(stringSchema({ minLength: 1, maxLength: 60 })), script: optionalSchema(arraySchema(step, { maxItems: 100 })), disk: optionalSchema(disk),
+    name: optionalSchema(stringSchema({ minLength: 1, maxLength: 60 })), script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }), disk: optionalSchema(disk),
     expectFiles: optionalSchema(objectSchema({ properties: {}, additionalProperties: true })), standard: optionalSchema(stringSchema({ enum: ["pal", "ntsc"] })),
   },
   additionalProperties: false,
 });
+
+const steps = optionalSchema(arraySchema(step, { maxItems: 100 }));
+const cases = optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 }));
+const rules = optionalSchema(arraySchema(rule, { maxItems: 60 }));
 
 const schema = objectSchema({
   description: `Build, start and check a program on VICE: plays script, runs frames (default ${CHECK_FRAMES}) in warp and reports each fault with label and line, plus one image.`,
   properties: {
     op: literalSchema("run_and_check"),
     program: listed(optionalSchema(stringSchema({ minLength: 1 })), { type: "string" }),
-    path: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
-    symbolsFile: listed(optionalSchema(stringSchema({ minLength: 1, maxLength: 4096 })), { type: "string" }),
+    path: listed(optionalSchema(hostPath), { type: "string" }, { type: "string" }),
+    symbolsFile: listed(optionalSchema(hostPath), { type: "string" }, { type: "string" }),
     frames: listed(optionalSchema(numberSchema({ integer: true, minimum: 50, maximum: MOST_CHECK_FRAMES })), { type: "integer" }),
-    script: listed(optionalSchema(arraySchema(step, { maxItems: 100 })), { type: "array" }),
-    cases: listed(optionalSchema(arraySchema(oneCase, { minItems: 1, maxItems: 40 })), { type: "array" }),
-    disk: listed({ jsonSchema: {}, parse: (value, path) => optionalSchema(disk).parse(objectInText(value), path) }, { type: ["string", "object"] }),
-    pilot: listed(optionalSchema(arraySchema(rule, { maxItems: 60 })), { type: "array" }),
-    watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }),
+    script: listed(steps, { type: "array" }, types(steps.jsonSchema)),
+    cases: listed(cases, { type: "array" }, types(cases.jsonSchema)),
+    disk: listed({ jsonSchema: disk.jsonSchema, parse: (value, path) => optionalSchema(disk).parse(objectInText(value), path) }, { type: ["string", "object"] }),
+    pilot: listed(rules, { type: "array" }, types(rules.jsonSchema)),
+    watch: listed(optionalSchema(arraySchema(stringSchema({ minLength: 1, maxLength: 400 }), { maxItems: 20 })), { type: "array" }, { type: "array", maxItems: 20, items: { type: "string" } }),
     zoom: listed(optionalSchema(arraySchema(numberSchema({ integer: true, minimum: 0, maximum: 1000 }), { minItems: 4, maxItems: 4 })), { type: "array" }),
     bothStandards: listed(optionalSchema(booleanSchema()), { type: "boolean" }),
   },
@@ -105,7 +115,6 @@ export const CASES_EXAMPLE = {
   cases: [
     { name: "save", script: [{ waitFor: "4 LOAD" }, { type: "1Bach{RETURN}3" }, { waitFor: "SAVED" }], expectFiles: { NOTES: "BACH" } },
     { name: "load", disk: { from: "save" }, script: [{ waitFor: "4 LOAD" }, { type: "42" }, { waitFor: "1 NOTES" }, { expect: { text: "BACH", count: 1 } }] },
-    { name: "disk full", disk: "full", script: [{ waitFor: "4 LOAD" }, { type: "3" }, { waitFor: "DISK ERROR" }] },
   ],
 };
 

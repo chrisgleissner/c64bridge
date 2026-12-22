@@ -56,6 +56,8 @@ const WITHOUT_VALUE = new RegExp(`^\\s*(?:${LABEL}:?\\s+)?\\.(?:fill|align|res)\
 const CONDITIONAL_ERROR = /^\s*\.(cerror|cwarn)\s+(.*)$/i;
 /** `(+)` where a value stands is the next anonymous label. */
 const LABEL_VALUE = /\((\++|-+)\)/g;
+/** Here the parentheses are those of an indirect address. */
+const BEHIND_INSTRUCTION = /^\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+$/;
 /** The number of a SYS line: `format("%d", start)`. */
 const DECIMAL_TEXT = /\bformat\(\s*"%d"\s*,\s*([A-Za-z_][\w.]*)\s*\)/gi;
 
@@ -69,6 +71,72 @@ function firstComma(bare: string): number {
   }
   return bare.length;
 }
+
+const COMPARISON = /^(?:==|!=|<>|><|<=|>=|<(?!<)|>(?!>))/;
+/** Operators and signs that separate values without being a comparison, and those that are part of a value. */
+const LOGICAL = /^(?:&&|\|\||[,?:=])/;
+const INNER = /^(?:<<|>>|[-+*\/%~!#])/;
+
+interface BitOperand { readonly from: number; readonly to: number; readonly bit: string; readonly comparison: string; readonly text: string }
+
+/**
+ * Operands of comparisons with a bit operator that is not in parentheses, such as `* & $ff != 0`. 64tass applies the bit operator
+ * first, this assembler the comparison. `bare` is an expression with blanked strings.
+ */
+function bitOperands(bare: string, offset = 0): BitOperand[] {
+  const found: BitOperand[] = [];
+  const parts: Array<{ from: number; to: number; bit: string; end: string }> = [];
+  let from = 0;
+  let bit = "";
+  let isValue = false;
+  const close = (to: number, end: string) => { parts.push({ from, to, bit, end }); from = to + end.length; bit = ""; isValue = false; };
+  for (let index = 0; index < bare.length;) {
+    const rest = bare.slice(index);
+    if (/^[([]/.test(rest)) {
+      let depth = 0;
+      let to = index;
+      do { if (/[([]/.test(bare[to]!)) depth += 1; else if (/[)\]]/.test(bare[to]!)) depth -= 1; to += 1; } while (depth > 0 && to < bare.length);
+      found.push(...bitOperands(bare.slice(index + 1, to - 1), offset + index + 1));
+      isValue = true;
+      index = to;
+      continue;
+    }
+    const logical = LOGICAL.exec(rest)?.[0];
+    const comparison = isValue ? COMPARISON.exec(rest)?.[0] : undefined;
+    const end = comparison ?? (/^==/.test(rest) ? undefined : logical);
+    if (end !== undefined) { close(index, end); index += end.length; continue; }
+    if (isValue && /^[&|^]/.test(rest)) { bit ||= rest[0]!; isValue = false; index += 1; continue; }
+    const inner = INNER.exec(rest)?.[0];
+    if (inner && (isValue || inner !== "*")) { isValue = false; index += inner.length; continue; }
+    // A name, a number, `*` as the program counter, or a sign in front of a value such as < and >.
+    const word = /^(?:[\w.$@]+|\*)/.exec(rest)?.[0];
+    if (word) isValue = true;
+    index += word?.length ?? 1;
+  }
+  close(bare.length, "");
+  parts.forEach((part, index) => {
+    if (part.bit === "") return;
+    const isLeft = COMPARISON.test(part.end);
+    const before = parts[index - 1];
+    if (!isLeft && !(before && COMPARISON.test(before.end))) return;
+    const [first, last] = isLeft ? [part, parts[index + 1]!] : [before!, part];
+    const blank = bare.slice(part.from, part.to);
+    found.push({
+      from: offset + part.from + blank.length - blank.trimStart().length, to: offset + part.from + blank.trimEnd().length,
+      bit: part.bit, comparison: isLeft ? part.end : before!.end, text: bare.slice(first.from, last.to).trim(),
+    });
+  });
+  return found;
+}
+
+/** The expression with parentheses around such operands, so that it has the meaning of 64tass. */
+function inTassOrder(code: string, bare: string): string {
+  const signs = bitOperands(bare).flatMap(({ from, to }) => [{ at: from, sign: "(" }, { at: to, sign: ")" }]).sort((a, b) => b.at - a.at || (a.sign === "(" ? -1 : 1));
+  return signs.reduce((text, { at, sign }) => text.slice(0, at) + sign + text.slice(at), code);
+}
+
+/** The operands of a line: behind the label, and behind the instruction, the directive or the `=`. */
+const OPERANDS = new RegExp(`^(\\s*(?:${LABEL}\\s*=(?!=)|(?:${LABEL}:?\\s+)?(?:\\.\\w+|[a-z]{3})\\s))(.*)$`, "i");
 
 /** The expression with `address` in place of `*` as the program counter. */
 function withCounter(expression: string, address: string): string {
@@ -140,6 +208,9 @@ class SourceRewriter {
   /** The source uses `?` or `.virtual`, so memory without a value at an end of the program is no part of the PRG, as in 64tass. */
   unknownMemory = false;
 
+  /** Expressions that assemblers read differently, by `file:line`; a file can be read more than once. */
+  readonly unclear = new Map<string, AssemblyDiagnostic>();
+
   /** Names defined with `=`, with the text of their value. */
   private readonly equates = new Map<string, string>();
 
@@ -198,7 +269,8 @@ class SourceRewriter {
     const comma = from + firstComma(found[2]!);
     const said = code.slice(comma + 1).trim();
     const message = `${original.trim().split(/\s/)[0]}: ${/^"[^"]*"$/.test(said) ? said.slice(1, -1) : said || code.slice(from, comma).trim()}`;
-    return this.checked(code.slice(from, comma), { severity: found[1]!.toLowerCase() === "cerror" ? "error" : "warning", message, file, line: number, text: original });
+    // Only 64tass has these directives.
+    return this.checked(inTassOrder(code.slice(from, comma), bare.slice(from, comma)), { severity: found[1]!.toLowerCase() === "cerror" ? "error" : "warning", message, file, line: number, text: original });
   }
 
   private checked(condition: string, check: AssemblyDiagnostic): string {
@@ -306,6 +378,12 @@ class SourceRewriter {
   private rewriteLine(line: string, file: string, number: number, original: string): string {
     const { code: written, bare, comment } = splitLine(line);
     if (OWN_CPU.test(written)) return comment;
+    const [, , operands] = OPERANDS.exec(splitLine(original).bare) ?? [];
+    const [unclear] = operands === undefined || CONDITIONAL_ERROR.test(original) ? [] : bitOperands(operands);
+    if (unclear) {
+      const message = `assemblers read "${unclear.text}" differently: here ${unclear.comparison} comes before ${unclear.bit}, in 64tass ${unclear.bit} comes before ${unclear.comparison}. Write parentheses`;
+      this.unclear.set(`${file}:${number}`, { severity: "warning", file, line: number, message, text: original });
+    }
     const code = this.reserved(written, bare);
     const equate = EQUATE.exec(bare);
     if (equate) this.equates.set((equate[1] ?? equate[2])!, equate[3]!);
@@ -326,7 +404,9 @@ class SourceRewriter {
     if (!parts.some(({ bare }) => DEFINITION.test(bare))) return [...lines];
     const values = (code: string, bare: string, line: number) => [...bare.matchAll(LABEL_VALUE)].reverse().reduce((text, { index, 0: written, 1: signs }) => {
       const name = find(line, signs!);
-      return name ? text.slice(0, index) + name + text.slice(index + written.length) : text;
+      if (!name) return text;
+      const isMode = BEHIND_INSTRUCTION.test(bare.slice(0, index));
+      return text.slice(0, index) + (isMode ? `(${name})` : name) + text.slice(index + written.length);
     }, code);
     const prefix = parts.some(({ bare }) => LOCAL_LABEL.test(bare)) ? "." : "";
     const definitions: Array<{ line: number; signs: string; name: string }> = [];
@@ -463,7 +543,7 @@ export function assemblyToPrgDetailed(source: string, options?: AssembleOptions)
   const failed = conditions.find(({ severity }) => severity === "error");
   if (failed) throw new AssemblyError(failed.message, failed);
   const warnings = [
-    ...conditions.map(({ file, line, message }) => `${file}:${line}: ${message}`),
+    ...[...conditions, ...rewriter.unclear.values()].map(({ file, line, message }) => `${file}:${line}: ${message}`),
     ...mergeLooseLabels(rewriter.warnings(result.warnings).map((warning) => rewriter.message(warning))),
   ];
   const prg = rewriter.unknownMemory ? rewriter.trimmed(result.prg, toolkitDiagnostics(text, prepared).listing) : result.prg;
@@ -548,9 +628,12 @@ const FEATURE_END = /\.(?:next|end\w*|bend|pend|ends|here)\b/i;
 /** Errors that a missing feature causes in other lines: names that it would have defined, and the ends of its blocks. */
 const CONSEQUENCE = /^Undefined symbol|calls a macro that is not defined|without a matching|^Unknown instruction|already defined|^Duplicate/i;
 
+/** Directives of 64tass that this assembler refuses with its general message. */
+const TASS_DIRECTIVE = /^unsupported directive \.(?:enc|char|sint|addr|rta|long|lint|dword|dint|ptext|shiftl?|d?section|send|page|endp|switch|case|default|endswitch|comment|endc|seed|option|proff|pron|hidemac|showmac|alignblk|alignind|alignpageind)\b/;
+
 /** Whether an assembly failed because the source uses features of 64tass that this assembler lacks. */
 export function lacksFeature(diagnostics: ReadonlyArray<{ readonly severity: string; readonly message: string }>): boolean {
-  return diagnostics.some(({ severity, message }) => severity === "error" && /^\S.* is not supported here; |^\.virtual |^unsupported directive \.enc\b/.test(message));
+  return diagnostics.some(({ severity, message }) => severity === "error" && (/^\S.* is not supported here; |^\.virtual /.test(message) || TASS_DIRECTIVE.test(message)));
 }
 
 /** The result of an assembly for the operations that take a source, from whichever assembler accepted it. */
@@ -632,7 +715,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   // The addresses of a program with errors are not those of the program.
   const conditions = result.ok ? rewriter.failedConditions(result.symbols) : [];
   const ok = result.ok && !conditions.some(({ severity }) => severity === "error");
-  const merged = [...conditions, ...mergeErrors(withoutLostIfs(diagnostics), ({ file, line }) => rewriter.refusal(file, line) !== undefined)];
+  const merged = [...conditions, ...rewriter.unclear.values(), ...mergeErrors(withoutLostIfs(diagnostics), ({ file, line }) => rewriter.refusal(file, line) !== undefined)];
   let listed = false;
   const once = merged.map((diagnostic) => {
     if (!SUPPORTED_LIST.test(diagnostic.message)) return diagnostic;
