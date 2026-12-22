@@ -34,7 +34,13 @@ function encodeTrack(image, track, shift = 0) {
   return Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
 }
 
+const snapshots = new WeakMap(); // the encoding is slow, and several tests save the same disk
 function snapshotOf(image) {
+  if (!snapshots.has(image)) snapshots.set(image, encodeSnapshot(image));
+  return snapshots.get(image);
+}
+
+function encodeSnapshot(image) {
   const tracks = [];
   for (let half = 0; half < 84; half += 1) {
     const raw = half % 2 === 0 && half < 70 ? encodeTrack(image, half / 2 + 1, half) : Buffer.alloc(0);
