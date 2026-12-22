@@ -1,6 +1,6 @@
 # C64 Game Development: Entry Point
 
-**Summary:** Start here when asked to develop a C64 game. Pick a target (MODERN = Ultimate devices, default; AUTHENTIC = stock PAL/NTSC C64), pick a reading plan by game type, load only the listed resources, then iterate with the dev loop below.
+**Summary:** Start here when asked to develop a C64 game. Pick a target (MODERN = Ultimate devices, default; AUTHENTIC = stock PAL/NTSC C64), read the genre section that the reading plan names, and start; read another section when you write the part that it covers. Then iterate with the dev loop below.
 Code recipes are in the resources named in the task table below; Ultimate-only facts live in `c64://ultimate/*` and are not repeated here.
 **Read when:** the task is "write/port/extend a game" in any language, before reading anything else.
 
@@ -21,8 +21,8 @@ A U2 family cartridge (U2, U2+, U2+L) is not a MODERN target: it has no `Turbo C
 The firmware code for UCI and the REU is built for the U2 family and the U64 family alike; whether a given cartridge has the hardware for a REU is not verified here, so check `c64://ultimate/hardware` and `c64://ultimate/uci` for the device before using them. <!-- A:GDEV-550 -->
 A stock-C64 version of a MODERN design: drop the detection and `.cfg`, budget 17,783 cycles per PAL frame with a text screen and eight double-height sprites (`c64://gamedev/architecture` section 3; fewer with more or taller sprites; measured at 1 MHz on an Ultimate 64 Elite, firmware 3.15a, and for PAL in VICE; a stock C64 and the C64U were not measured) and 15,222 on NTSC (U64 only), one SID, no REU (levels from disk or RAM, `c64://gamedev/architecture` template A or D), 1 MHz timing, test in VICE. <!-- A:GDEV-514 A:GDEV-789 -->
 
-## Reading plan (in order; stop when you have enough)
-A `#` names one or more sections of a document, by number or title; read them in one call as written here. The first document of a row is the section of the genre: it has a stock C64 track and a modern track; use the modern one unless the target decision above chose AUTHENTIC. `c64://gamedev/genres` explains the tracks and budget terms and helps when the genre is unclear.
+## Reading plan
+Before you start, read only the first document of the row, the section of the genre. Read the others when you write the part that they cover, one section at a time: a `#` names the useful sections by number or title, and a long document without `#` answers with the names of its sections. The section of the genre has a stock C64 track and a modern track; use the modern one unless the target decision above chose AUTHENTIC. `c64://gamedev/genres` explains the tracks and budget terms and helps when the genre is unclear.
 
 | Game type | Read |
 |---|---|

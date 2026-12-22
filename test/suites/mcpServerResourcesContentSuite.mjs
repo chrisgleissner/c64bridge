@@ -65,12 +65,12 @@ export function registerMcpServerResourcesContentTests(withSharedMcpClient) {
       // 3) For each resource, read it and compare exact text for file-backed entries
       for (const uri of new Set([...serverUris, ...CANONICAL_KNOWLEDGE_RESOURCE_URIS])) {
         const readResult = await client.request(
-          { method: "resources/read", params: { uri } },
+          { method: "resources/read", params: { uri: uriToRelativePath.has(uri) ? `${uri}#all` : uri } },
           ReadResourceResultSchema,
         );
         assert.ok(readResult.contents.length > 0, `${uri} should return content`);
         const content = readResult.contents[0];
-        assert.equal(content.uri, uri);
+        assert.equal(content.uri.replace(/#all$/, ""), uri);
         assert.equal(typeof content.text, "string");
 
         // Strengthened check: content should be at least 100 bytes

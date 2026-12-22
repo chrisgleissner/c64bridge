@@ -17,7 +17,7 @@
     },
     "path": {
       "type": "string",
-      "description": "Ultimate path (//USB0/demo.prg); host path on VICE, with location host, and for a source file (instead of program)."
+      "description": "Host file on VICE, with location host, and for a source (instead of program); else on the Ultimate (//USB0/a.prg)."
     },
     "location": {
       "type": "string",
@@ -30,75 +30,23 @@
     },
     "symbolsFile": {
       "type": "string",
-      "description": "Label file (VICE, 64tass, ACME, KickAssembler); its labels then work as addresses."
+      "description": "Label file; its labels then work as addresses."
     },
     "verify": {
       "type": "boolean",
-      "description": "Watch the screen up to 2 s for output, end or error (with line); else nothing is observed."
+      "description": "Watch the screen for output, end or error; else nothing is observed."
     },
     "machine": {
       "type": "object",
-      "description": "{turbo MHz, reu {sizeMb}, commandInterface, sids [{address}], videoStandard PAL|NTSC}"
+      "description": "Such as {turbo: 48, reu: {sizeMb: 16}, videoStandard: NTSC}."
     },
     "program": {
       "type": "string",
       "description": "Source text."
     },
-    "autoFix": {
-      "type": "boolean",
-      "default": true,
-      "description": "With verify: close a missing quote or parenthesis and rerun; false if a rerun does harm."
-    },
     "listing": {
-      "type": "boolean",
-      "description": "Return address, bytes and cycles per line."
-    },
-    "programs": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "assertions": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            },
-            "description": "{type: screen_contains, pattern} | {type: memory_equals, address, expected: hex} | {type: sid_silent} (c64u)"
-          }
-        }
-      }
-    },
-    "continueOnError": {
-      "type": "boolean"
-    },
-    "durationMs": {
-      "type": "integer",
-      "description": "Run time before the checks."
-    },
-    "outputPath": {
       "type": "string",
-      "description": "Host folder."
-    },
-    "runId": {
-      "type": "string"
-    },
-    "captureScreen": {
-      "type": "boolean",
-      "default": true
-    },
-    "memoryRanges": {
-      "type": "array",
-      "items": {
-        "type": "object"
-      },
-      "description": "{address, length} each."
-    },
-    "captureDebugReg": {
-      "type": "boolean",
-      "description": "c64u only."
+      "description": "Address, bytes and cycles of these parts: label, line, line-line or $C020, with commas; true: files with PRG, labels and listing."
     },
     "platforms": {
       "type": "array",
@@ -115,23 +63,8 @@
       "type": "string",
       "description": "{PLATFORM} is replaced."
     },
-    "captureScreenshot": {
-      "type": "boolean",
-      "default": true,
-      "description": "Not on u2."
-    },
-    "restoreActiveBackend": {
-      "type": "boolean",
-      "default": true
-    },
-    "timeoutMs": {
-      "type": "integer"
-    },
     "source": {
       "type": "string"
-    },
-    "rules": {
-      "type": "array"
     },
     "cycles": {
       "type": "boolean"

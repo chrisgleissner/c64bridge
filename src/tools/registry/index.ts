@@ -1,6 +1,7 @@
 import type { ToolDescriptor, ToolExecutionContext, ToolModule, ToolRunResult } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { assertAccess } from "../access.js";
+import { readUnlistedArguments, withArgumentHelp } from "../toolHelp.js";
 import { assertForegroundAllowed, holdBackend, noLeasesHeld } from "../../tasks/resources.js";
 import { getPlatformStatus, setPlatform } from "../../platform.js";
 import { programModule } from "./program.js";
@@ -125,7 +126,7 @@ async function dispatch(requestedName: string, args: unknown, ctx: ToolExecution
     ? holdBackend(enrichedCtx.foregroundCall, { tool: name, op, ...(effect ? { effect } : {}) }, enrichedCtx.signal)
     : undefined;
   try {
-    return await entry.module.invoke(name, args, enrichedCtx);
+    return await withArgumentHelp(entry.descriptor, op, () => entry.module.invoke(name, readUnlistedArguments(entry.descriptor, args), enrichedCtx));
   } finally {
     release?.();
   }

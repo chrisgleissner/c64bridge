@@ -27,7 +27,8 @@ import { delegateViceSignalHandling, endViceSessions, quitManagedViceProcesses, 
 import { toolRegistry } from "./tools/registry/index.js";
 import { ACCESS_ENV_VAR, getAccessMode } from "./tools/access.js";
 import { ToolValidationError, unknownErrorResult } from "./tools/errors.js";
-import { readDocumentSections } from "./rag/documentSections.js";
+import { HELP_URI_PREFIX, toolHelp } from "./tools/toolHelp.js";
+import { readDocument, readFileParts } from "./rag/documentSections.js";
 import { listedDescription } from "./rag/resourceListing.js";
 import { publishedInputSchema, publishedToolDescription, publishedToolMeta, type ToolRunResult } from "./tools/types.js";
 import { createPromptRegistry, type PromptSegment } from "./prompts/registry.js";
@@ -122,11 +123,13 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
   "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
+  "The tool list is short: \"...\" in an operation stands for rare arguments, and c64://help/<tool>#<op> has all of them with types and examples.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "For any game request read c64://gamedev/index#target-decision,reading-plan first; it lists what to read. A #name or #number reads a section of any document.",
-  "For any other program (tool, disk utility, text adventure, demo, network client, cartridge, C) start with c64://skills/assembly-program: it names the recipe and the build tool.",
+  "Shortest way: write the source to a file, start it with one c64_program call by `path` (it assembles, runs and lists errors), check the result once, done. Send independent calls in one request, or as c64_batch.",
+  "Read a document only for a fact that you lack: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} finds one passage; a long document answers with the names of its sections, and #name or #number reads one.",
+  "For any game request read c64://gamedev/index#target-decision,reading-plan first; it names the section of the genre.",
+  "For a disk utility, text adventure, demo, network client, cartridge or C program c64://skills/assembly-program names the tested recipe and the build tool.",
   "Other workflows are c64://skills/<name> (hello-world, basic-program, sid-music, graphics-demo, drive-manager, ...).",
-  "Search the knowledge base with c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} before you read a whole document.",
   "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
@@ -388,7 +391,7 @@ async function main() {
         response = { contents: [readSkillExtensionResource(uri)] };
       } else {
         const skill = readSkillResource(uri);
-        const result = skill ?? readKnowledgeResource(uri, PROJECT_ROOT);
+        const result = skill ?? readKnowledgeResource(uri, PROJECT_ROOT) ?? readToolHelp(uri, fragment);
         if (!result) {
           // The SDK puts -32602 with data { uri } on the wire for every protocol era; it never emits -32002.
           // Pre-2026 clients also got the `MCP error <code>: ` message prefix of the v1 SDK; the code itself cannot
@@ -397,10 +400,11 @@ async function main() {
         }
         // Knowledge text names skills by repository path; clients read them as c64://skills/<name>.
         const text = rewriteSkillPaths(result.text);
-        const section = fragment && result.mimeType === "text/markdown" ? readDocumentSections(text, fragment) : undefined;
-        response = {
-          contents: [{ ...result, ...(section?.found ? { uri: request.params.uri } : {}), text: section?.text ?? text }],
-        };
+        // A skill is a list of steps, so its answer starts with them; another long document answers with the names of its sections.
+        const read = result.mimeType === "text/markdown"
+          ? readDocument(text, fragment, skill ? true : undefined)
+          : readFileParts(text, fragment, result.mimeType === "application/yaml");
+        response = { contents: [{ ...result, ...(read.found && fragment ? { uri: request.params.uri } : {}), text: read.text }] };
       }
 
       const latency = Date.now() - startedAt;
@@ -535,6 +539,7 @@ async function main() {
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const { name } = request.params;
     const args = request.params.arguments ?? {};
+    const callName = [name, args.op].filter((part) => typeof part === "string").join(".").slice(0, 80);
     const startedAt = Date.now();
     const loggedArguments = formatPayloadForDebug(redactToolArguments(name, args));
     writeDiagnosticEvent("mcp_call_tool_start", {
@@ -580,7 +585,7 @@ async function main() {
       }
       await progress?.flush();
 
-      const response = toCallToolResult(result);
+      const response = toCallToolResult(result, process.env, callName);
       const latency = Date.now() - startedAt;
       const bytes = contentByteLength(response.content);
       const status = result.isError ? "error" : "ok";
@@ -604,7 +609,7 @@ async function main() {
     } catch (error) {
       const latency = Date.now() - startedAt;
       const fallback = unknownErrorResult(error);
-      const response = toCallToolResult(fallback);
+      const response = toCallToolResult(fallback, process.env, callName);
       const bytes = contentByteLength(response.content);
 
       toolLogger.error(`call tool name=${name} status=failed bytes=${bytes} latencyMs=${latency} error=${formatErrorMessage(error)}`);
@@ -792,6 +797,12 @@ export function legacyErrorMessage(ctx: { mcpReq: { envelope?: unknown } } | und
 /** Bytes of the content blocks, for the log line; serialising a large result once more only to count it is wasted time. */
 function contentByteLength(content: ReturnType<typeof toCallToolResult>["content"]): number {
   return content.reduce((sum, block) => sum + Buffer.byteLength(block.type === "text" ? block.text : block.data), 0);
+}
+
+/** `c64://help/<tool>`: the arguments of its operations, which tools/list shortens. Not listed, because the instructions and the errors name it. */
+function readToolHelp(uri: string, operations: string): { uri: string; mimeType: string; text: string } | undefined {
+  const tool = uri.startsWith(HELP_URI_PREFIX) ? toolRegistry.list().find(({ name }) => name === uri.slice(HELP_URI_PREFIX.length)) : undefined;
+  return tool && { uri, mimeType: "text/markdown", text: toolHelp(tool, operations || undefined) };
 }
 
 /** Length of a served document; the packaged files do not change while the server runs. */

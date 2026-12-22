@@ -3,6 +3,7 @@ import { listKnowledgeResources } from "../rag/knowledgeIndex.js";
 import { selectPassage } from "../rag/retriever.js";
 import { defineToolModule, type ToolExecutionContext } from "./types.js";
 import { objectSchema, optionalSchema, stringSchema, numberSchema } from "./schema.js";
+import { RESULT_TEXT_LIMIT } from "../mcp/resultLimit.js";
 import { textResult } from "./responses.js";
 import {
   ToolError,
@@ -203,13 +204,13 @@ function formatSnippet(snippet: string, limit: number, query: string): string {
 }
 
 const MAX_SNIPPET_CHARS = 1200;
-const MIN_SNIPPET_CHARS = 300;
-const TOTAL_SNIPPET_CHARS = 6000;
+/** Characters of the number and the address of a hit. */
+const HIT_LINE_CHARS = 110;
 
-/** Per-hit snippet limit: at most MAX_SNIPPET_CHARS, shrinking so that all hits together stay near TOTAL_SNIPPET_CHARS. */
+/** Snippet limit of one hit: the hits together stay within the text of one result. */
 export function snippetBudget(hitCount: number): number {
   if (hitCount <= 0) return MAX_SNIPPET_CHARS;
-  return Math.max(MIN_SNIPPET_CHARS, Math.min(MAX_SNIPPET_CHARS, Math.floor(TOTAL_SNIPPET_CHARS / hitCount)));
+  return Math.min(MAX_SNIPPET_CHARS, Math.floor(RESULT_TEXT_LIMIT / hitCount) - HIT_LINE_CHARS);
 }
 
 export function serializeReference(ref: RagReference, snippetLimit = MAX_SNIPPET_CHARS, query?: string): Record<string, unknown> {

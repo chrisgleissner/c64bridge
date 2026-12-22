@@ -468,6 +468,9 @@ function canHoldRomOnly(start: number, length: number): boolean {
   return (start >= 0x8000 && end <= 0xbfff) || (start >= 0xe000 && end <= 0xffff);
 }
 
+/** The caller has the bytes that it wrote; more than these are not repeated in the text. */
+const SHOWN_WRITE_BYTES = 16;
+
 async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = writeMemoryArgsSchema.parse(rawArgs ?? {});
@@ -499,7 +502,7 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
         length: resolvedLength,
         bytes: writeInfo.canonical,
         details: detailRecord,
-      }, { covers: ["length"] });
+      }, { covers: ["length", ...(resolvedLength > SHOWN_WRITE_BYTES ? ["bytes"] : [])] });
     }
 
     const pinnedFacade = ctx.client.pinFacade ? await ctx.client.pinFacade() : undefined; // Pin for this whole pause/read/write/resume sequence so a concurrent select_backend can't retarget it (HARD01-016).
@@ -641,7 +644,7 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
         verified: true,
         verification: verificationMetadata,
         paused,
-      }, { covers: ["length", "verified"] });
+      }, { covers: ["length", "verified", ...(resolvedLength > SHOWN_WRITE_BYTES ? ["bytes"] : [])] });
     } finally {
       if (paused) {
         try {

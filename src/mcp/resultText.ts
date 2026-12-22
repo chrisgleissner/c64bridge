@@ -9,6 +9,8 @@ const LIST_ITEM_CHARS = 60;
 /** Largest list and record written inside one row. */
 const MAX_INLINE_LIST = 16;
 const MAX_INLINE_KEYS = 6;
+/** Rows from which a table states a value that all rows share in its header. */
+const MIN_ROWS_FOR_COMMON = 4;
 /** Error details that the message states as limits (see describeLimits in tools/errors.ts). */
 const LIMIT_KEYS = new Set([
   "message", "allowed", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "example", "received", "pattern",
@@ -57,16 +59,22 @@ const pairs = (record: DataRecord): string => entriesOf(record).map(([key, value
 /** Rows with the same keys become a table, so the keys are written once. */
 function tableLines(rows: readonly DataRecord[]): { header: string; lines: string[] } | undefined {
   if (rows.length < 2) return undefined;
-  const keys = [...new Set(rows.flatMap((row) => entriesOf(row).map(([key]) => key)))];
+  const allKeys = [...new Set(rows.flatMap((row) => entriesOf(row).map(([key]) => key)))];
   const filled = rows.reduce((sum, row) => sum + entriesOf(row).length, 0);
-  if (keys.length === 0 || filled < rows.length * keys.length * 0.75) return undefined;
+  if (allKeys.length === 0 || filled < rows.length * allKeys.length * 0.75) return undefined;
+  // A value that every row of a longer table repeats is stated once.
+  const same = rows.length >= MIN_ROWS_FOR_COMMON
+    ? allKeys.filter((key) => rows.every((row) => row[key] !== undefined && cellText(row[key]) === cellText(rows[0]![key])))
+    : [];
+  const keys = same.length < allKeys.length ? allKeys.filter((key) => !same.includes(key)) : allKeys;
+  const common = keys.length < allKeys.length ? `; in every row: ${pairs(Object.fromEntries(same.map((key) => [key, rows[0]![key]])))}` : "";
   const cells = rows.map((row) => keys.map((key) => {
     const value = row[key];
     if (value === undefined) return "-";
     return typeof value === "string" && !value.includes("|") ? scalarText(value) : cellText(value);
   }));
   const separator = cells.some((row) => row.some((cell) => /\s/.test(cell))) ? " | " : " ";
-  return { header: keys.join(separator), lines: cells.map((row) => row.join(separator)) };
+  return { header: `${keys.join(separator)}${common}`, lines: cells.map((row) => row.join(separator)) };
 }
 
 const indent = (lines: readonly string[]): string[] => lines.map((line) => `  ${line}`);

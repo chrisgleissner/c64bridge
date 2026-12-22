@@ -92,7 +92,7 @@ async function checkModernSkillsList(client) {
     assert.equal(descriptor.digest, sha256Digest(text), `${name}: digest of served bytes`);
     assert.equal(descriptor.size, Buffer.byteLength(text), `${name}: size of served bytes`);
 
-    const legacyText = readText(await client.ok("resources/read", { uri: legacyUri(name) }), legacyUri(name));
+    const legacyText = readText(await client.ok("resources/read", { uri: `${legacyUri(name)}#all` }), `${legacyUri(name)}#all`);
     assert.equal(legacyText, text, `${name}: c64://skills text differs from ${entry.uri}`);
 
     const got = await client.ok("skills/get", { uri: entry.uri });
@@ -112,7 +112,7 @@ async function checkLegacySkillsList(client) {
   assert.equal("cacheScope" in result, false, "legacy skills/list carries no cacheScope");
 
   const hello = readText(await client.ok("resources/read", { uri: skillUri("hello-world") }), skillUri("hello-world"));
-  const helloLegacy = readText(await client.ok("resources/read", { uri: legacyUri("hello-world") }), legacyUri("hello-world"));
+  const helloLegacy = readText(await client.ok("resources/read", { uri: `${legacyUri("hello-world")}#all` }), `${legacyUri("hello-world")}#all`);
   assert.equal(helloLegacy, hello, "legacy client: c64://skills/hello-world equals skill://hello-world/SKILL.md");
 }
 

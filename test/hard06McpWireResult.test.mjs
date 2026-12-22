@@ -30,14 +30,15 @@ test("MCP-5 a text result whose message already shows the data is not extended",
   assert.equal(toCallToolResult(textResult("Done.", { success: true })).content[0].text, "Done.");
 });
 
-test("MCP-5 a large payload is sent once and never replaced by a note", () => {
+test("MCP-5 with C64BRIDGE_MAX_RESULT_CHARS=0 a large payload is sent once and never replaced by a note", () => {
+  const complete = { C64BRIDGE_MAX_RESULT_CHARS: "0" };
   const pixels = "QUJD".repeat(8 * 1024);
-  const wire = toCallToolResult(jsonResult({ count: 1, frames: [{ width: 384, pixels: { encoding: "base64", data: pixels } }] }, { success: true }));
+  const wire = toCallToolResult(jsonResult({ count: 1, frames: [{ width: 384, pixels: { encoding: "base64", data: pixels } }] }, { success: true }), complete);
   assert.equal(occurrences(JSON.stringify(wire), pixels), 1, "payload is sent exactly once");
   assert.match(wire.content[0].text, /width=384/);
 
   const hex = "$" + "AB".repeat(16 * 1024);
-  const read = toCallToolResult(textResult(`Read bytes.\n${hex}`, { success: true, hexData: hex, address: "$0400" }));
+  const read = toCallToolResult(textResult(`Read bytes.\n${hex}`, { success: true, hexData: hex, address: "$0400" }), complete);
   assert.equal(occurrences(JSON.stringify(read), hex), 1);
   assert.match(read.content[0].text, /\naddress: \$0400$/);
   assert.equal(/sent once/.test(JSON.stringify([wire, read])), false);
