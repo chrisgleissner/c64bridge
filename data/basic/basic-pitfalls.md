@@ -140,13 +140,16 @@ A single sum such as `0.1+0.1+0.1=0.3` can still compare true: the three additio
 - Device 4-7: Printers
 - Device 8-11: Disk drives
 
-`OPEN` with a file name on a serial device that is absent ends the program with `?DEVICE NOT PRESENT ERROR`; BASIC V2 has no `ON ERROR`, so a program cannot test for the failure and carry on. <!-- A:BAS-068 -->
-`OPEN` without a file name (for example `OPEN 1,8,15`) does not touch the serial bus, so `ST` stays 0 and an absent device is not detected either. <!-- A:BAS-068 -->
+`OPEN` with a file name on a serial device that is absent ends the program with `?DEVICE NOT PRESENT ERROR`; BASIC V2 has no `ON ERROR`. <!-- A:BAS-068 -->
+`OPEN` without a file name (for example `OPEN 15,8,15`) does not touch the serial bus. <!-- A:BAS-068 -->
 
-**Solution:** BASIC V2 has no device probe that survives a missing device. Check that the drive is present before running the program (for example with `c64_drive` or the REST API), or accept that the program halts.
+### Check whether a drive is connected (BASIC)
+
+Test for the drive before the first `OPEN` with a name: the `CLOSE` after an `OPEN` without a name addresses the drive, and `ST` is then -128 when no device answers and 0 when one does. The program goes on in both cases. <!-- A:BAS-073 -->
 
 ```basic
-10 OPEN 1,8,15,"I0":REM HALTS WITH ?DEVICE NOT PRESENT ERROR IF DRIVE 8 IS ABSENT
+10 OPEN 15,8,15:CLOSE 15
+20 IF ST<0 THEN PRINT "NO DRIVE 8":END
 ```
 
 ## Memory Conflicts
