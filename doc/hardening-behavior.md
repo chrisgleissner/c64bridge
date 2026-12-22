@@ -89,6 +89,7 @@ One task engine serves two kinds of task. Interval tasks are `c64_system` `start
 ## Conditional waits (`c64_memory` `wait_until`)
 
 - `wait_until` is a `read` operation. `timeoutMs` (1 to 3600000) is mandatory. `pollIntervalMs` is 50 to 60000 (default 250). `maxIterations` is 1 to 100000 (default 10000). Unknown keys are validation errors with the path of the key. <!-- A:TOOL-561 -->
+- `range` and `threshold` read `width` bytes (1, 2 or 4; default 1). `comparison` is `gt`, `gte`, `lt` or `lte`; `>`, `>=`, `<` and `<=` are accepted as well. <!-- A:TOOL-561b -->
 - **Resolution and pinning.** Addresses and symbols are resolved once at the start, and the backend facade is pinned once. A later backend switch or program start does not retarget the wait. Every address and length must stay at or below `$FFFF`. On Ultimate hardware a read that overlaps `$D000-$DFFF` is refused unless `includeIo: true`. <!-- A:TOOL-562 -->
 - **Iterations.** An iteration starts only after the previous one finished, so slow reads never overlap. The deadline always allows one last read. <!-- A:TOOL-563 -->
 - **Results.** `met: true` has reason `condition_met`. `timeout` and `max_iterations` are normal results with `met: false`. A failed read ends the wait with reason `communication_failure` and an error result that still carries the observation fields; the wait does not retry. A cancelled wait returns an error result with `cancelled: true`. Progress is reported after each unmet iteration. <!-- A:TOOL-564 -->

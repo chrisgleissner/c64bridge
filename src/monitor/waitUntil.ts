@@ -40,7 +40,7 @@ export const WAIT_UNTIL_DESCRIPTION =
 
 const conditionSchema: JsonSchema = {
   type: "object",
-  description: "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}",
+  description: "{type: equals|not_equals|masked|range|threshold|changed|screen_text|screen_changed|checkpoint, address, bytes|mask,value|min,max,width|comparison,value,width|length|text|kind}; comparison gt|gte|lt|lte, width 1|2|4 (default 1)",
 };
 
 export const waitUntilArgsJsonSchema: JsonSchema = {

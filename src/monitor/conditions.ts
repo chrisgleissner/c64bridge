@@ -133,10 +133,13 @@ function requireRange(address: number, length: number, path: string): void {
 }
 
 function parseWidth(raw: unknown, path: string): Width {
-  if (raw === undefined) fail("width is required: 1, 2 or 4 (bytes)", path);
+  if (raw === undefined) return 1;
   if (raw !== 1 && raw !== 2 && raw !== 4) fail("width must be 1, 2 or 4 (bytes)", path, { allowed: [1, 2, 4], received: raw });
   return raw;
 }
+
+/** The comparisons, also in the notation of the 6502 and BASIC programmer. */
+const COMPARISONS = new Map<unknown, Comparison>([["gt", "gt"], ["gte", "gte"], ["lt", "lt"], ["lte", "lte"], [">", "gt"], [">=", "gte"], ["<", "lt"], ["<=", "lte"]]);
 
 function parseBoolean(raw: unknown, path: string, fallback: boolean): boolean {
   if (raw === undefined) return fallback;
@@ -221,12 +224,12 @@ export function parseCondition(raw: unknown, resolveAddress: AddressResolver, ba
       const address = addr();
       const spec = parseNumericSpec(raw, base);
       requireRange(address, spec.width, `${base}.address`);
-      const comparison = raw.comparison;
-      if (comparison !== "gt" && comparison !== "gte" && comparison !== "lt" && comparison !== "lte") {
-        fail("comparison must be gt, gte, lt or lte", `${base}.comparison`, { allowed: ["gt", "gte", "lt", "lte"], received: comparison });
+      const comparison = COMPARISONS.get(raw.comparison);
+      if (comparison === undefined) {
+        return fail("comparison must be gt, gte, lt or lte (or >, >=, <, <=)", `${base}.comparison`, { allowed: ["gt", "gte", "lt", "lte"], received: raw.comparison });
       }
       const value = parseBounded(raw.value, `${base}.value`, "value", spec);
-      return { type: kind, address, comparison: comparison as Comparison, value, ...spec };
+      return { type: kind, address, comparison, value, ...spec };
     }
     case "changed": {
       const address = addr();
