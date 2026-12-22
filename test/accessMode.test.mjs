@@ -204,6 +204,21 @@ test("c64_batch checks every command at dispatch and reports blocked commands as
   });
   assert.deepEqual(calls, []);
 
+  // `arguments` is accepted for `args`, with the same check; both together are refused.
+  await withAccess("read-only", async () => {
+    const run = (command) => toolRegistry.invoke("c64_batch", { stopOnError: false, commands: [command] }, createContext(calls));
+    const other = (await run({ tool: "c64_rag", arguments: { op: "basic", q: "print" } })).structuredContent.data;
+    assert.equal(other.executed, 1);
+    assert.doesNotMatch(other.results[0].error ?? "", /args|blocked/);
+    assert.match((await run({ tool: "c64_system", arguments: { op: "poweroff" } })).structuredContent.data.results[0].error, /"poweroff" is blocked/);
+    assert.match(JSON.stringify(await run({ tool: "c64_rag", args: { op: "basic" }, arguments: { op: "basic" } })), /arguments/);
+    // start_task takes `args` as well.
+    const start = async (extra) => JSON.stringify(await toolRegistry.invoke("c64_system", { op: "start_task", name: "t", operation: "read", ...extra }, createContext(calls)).catch((error) => error.message));
+    assert.equal(await start({ args: { bogus: 1 } }), await start({ arguments: { bogus: 1 } }));
+    assert.match(await start({ args: {}, arguments: {} }), /args/);
+  });
+  assert.deepEqual(calls, []);
+
   await withAccess("no-destructive", async () => {
     const result = await toolRegistry.invoke("c64_batch", {
       commands: [{ tool: "c64_system", args: { op: "poweroff" } }],

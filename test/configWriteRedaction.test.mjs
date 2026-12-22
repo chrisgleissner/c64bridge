@@ -106,3 +106,12 @@ test("HARD03-006 diagnostics omit values from set, legacy and mixed batch config
   assert.equal(text.includes(secretValue), false);
   for (const secret of batchSecrets) assert.equal(text.includes(secret), false);
 });
+
+test("c64_batch: the values of a configuration write are redacted under both names of the arguments", () => {
+  for (const name of ["args", "arguments"]) {
+    const redacted = redactToolArguments("c64_batch", { commands: [{ tool: "c64_config", [name]: { op: "set", category: "Network", item: "Network Password", value: "hunter2" }, description: "d" }] });
+    assert.doesNotMatch(JSON.stringify(redacted), /hunter2/);
+    assert.equal(redacted.commands[0][name].item, "Network Password");
+    assert.equal(redacted.commands[0].description, "d");
+  }
+});

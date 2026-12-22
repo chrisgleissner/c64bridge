@@ -78,3 +78,14 @@ test("an anonymous label that cannot be resolved for certain is an error, not an
   assert.match(message("s: nop\n.l: nop\n- nop\nt: bne -"), /Undefined symbol the anonymous label - of line 3/);
   assert.equal(message("- nop\n .include \"y\"\n bne +\n+ rts", { resolveInclude: () => ({ contents: " .byte 1 <> 2", fileName: "y.asm" }) }), "");
 });
+
+test("branches that cross a page give one warning that names their lines", () => {
+  const assemble = (branches) => assembleWithDiagnostics(`* = $c0f0\n nop\n${" bne far\n".repeat(branches)} lda $0002\n .fill 40, $ea\nfar: rts\n`);
+  const crossing = (result) => result.diagnostics.filter((entry) => /cross/.test(entry.message));
+  assert.match(crossing(assemble(1))[0].message, /^bne to \$C1..? crosses a page/i);
+  const [merged, ...others] = crossing(assemble(3));
+  assert.equal(others.length, 0);
+  assert.equal(merged.line, 3);
+  assert.match(merged.message, /^3 branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only \(lines 3, 4, 5\)$/);
+  assert.equal(crossing(assemble(0)).length, 0);
+});

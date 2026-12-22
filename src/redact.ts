@@ -296,9 +296,10 @@ export function redactToolArguments(toolName: string, args: unknown): unknown {
       commands: record.commands.map((command) => {
         if (command === null || typeof command !== "object") return command;
         const entry = command as Record<string, unknown>;
-        return typeof entry.tool === "string" && "args" in entry
-          ? { ...entry, args: redactToolArguments(entry.tool, entry.args) }
-          : command;
+        const { tool } = entry;
+        if (typeof tool !== "string") return command;
+        // c64_batch accepts both names for the arguments of a command.
+        return Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, key === "args" || key === "arguments" ? redactToolArguments(tool, value) : value]));
       }),
     };
   }

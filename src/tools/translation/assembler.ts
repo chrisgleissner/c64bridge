@@ -190,6 +190,18 @@ export function assemblyToPrg(source: string, options?: AssembleOptions): Uint8A
   return assemblyToPrgDetailed(source, options).prg;
 }
 
+const PAGE_CROSSING = / crosses a page: a taken branch costs 4 cycles instead of 3$/;
+
+/** Most sources have some branches that cross a page, and only timed code depends on them: one warning names all of them. */
+function mergePageCrossings<T extends { readonly file: string; readonly line: number; readonly severity: string; readonly message: string }>(diagnostics: readonly T[]): T[] {
+  const crossing = diagnostics.filter(({ severity, message }) => severity === "warning" && PAGE_CROSSING.test(message));
+  const first = crossing[0];
+  if (!first || crossing.length === 1) return [...diagnostics];
+  const lines = crossing.slice(0, 20).map(({ file, line }) => (file === first.file ? `${line}` : `${file}:${line}`));
+  const message = `${crossing.length} branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only (lines ${lines.join(", ")}${crossing.length > 20 ? ", ..." : ""})`;
+  return diagnostics.filter((entry) => entry === first || !crossing.includes(entry)).map((entry) => (entry === first ? { ...entry, message } : entry));
+}
+
 /** Assembles and collects all errors. The list of supported directives is only in the first message that needs it. */
 export function assembleWithDiagnostics(source: string, options?: AssembleWithDiagnosticsOptions): DiagnosticsResult {
   const { rewriter, text, options: prepared } = prepare(source, options);
@@ -205,7 +217,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   });
   return {
     ...result,
-    diagnostics,
+    diagnostics: mergePageCrossings(diagnostics),
     ...(result.symbols ? { symbols: rewriter.symbols(result.symbols) } : {}),
     listing: result.listing.map((entry) => ({
       ...entry,

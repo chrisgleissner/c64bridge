@@ -49,6 +49,20 @@ const executeBatchArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+/** MCP calls name the arguments `arguments`, and so does start_task: a command may use that name as well. */
+function withArgs(raw: unknown): unknown {
+  const commands = (raw as { commands?: unknown } | undefined)?.commands;
+  if (!Array.isArray(commands)) return raw;
+  return {
+    ...(raw as object),
+    commands: commands.map((command: unknown) => {
+      if (typeof command !== "object" || command === null || "args" in command || !("arguments" in command)) return command;
+      const { arguments: args, ...rest } = command as Record<string, unknown>;
+      return { ...rest, args };
+    }),
+  };
+}
+
 interface BatchResult {
   index: number;
   tool: string;
@@ -107,7 +121,7 @@ export const batchModuleGroup = defineToolModule({
       ],
       execute: async (rawArgs: unknown, ctx: ToolExecutionContext) => {
         try {
-          const parsed = executeBatchArgsSchema.parse(rawArgs);
+          const parsed = executeBatchArgsSchema.parse(withArgs(rawArgs));
           const stopOnError = parsed.stopOnError !== false;
 
           // Lazy import to avoid circular dependency at module-init time.
