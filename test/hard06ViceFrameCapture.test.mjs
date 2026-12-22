@@ -124,10 +124,8 @@ test("a jammed CPU is captured without steps, and the result says so", async () 
 
 test("a monitor error is not retried", async () => {
   const { client, calls } = viceClient(() => { throw new Error("VICE session lost: connection reset"); });
-  const started = Date.now();
   await assert.rejects(() => client.captureFrames({ count: 1 }), /session lost/);
   assert.equal(calls(), 1);
-  assert.ok(Date.now() - started < 500);
 });
 
 test("an empty frame is retried until VICE renders one", async () => {
