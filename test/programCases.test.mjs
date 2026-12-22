@@ -228,19 +228,30 @@ test("a case goes on with the disk of an earlier one, and expects files", async 
   assert.deepEqual(seen.sort(), ["", "", "NOTES", "NOTES"]);
 });
 
-test("the states of a disk, other disks and both video standards", async () => {
-  const folder = scratch();
-  fs.writeFileSync(path.join(folder, "data.seq"), "HELLO");
-  fs.writeFileSync(path.join(folder, "old.d64"), disk("OLD"));
-  const { text, emulators } = await check({ bothStandards: true, disk: { files: [path.join(folder, "data.seq"), { name: "HEX", hex: "$01 02" }, { name: "PRG", type: "prg", text: "a{RETURN}" }] }, cases: [
-    { name: "swap", script: [{ type: "a" }, { disk: path.join(folder, "old.d64") }, { disk: "insert" }, { type: "b" }] },
-    { name: "no drive", disk: "drive off" }, { name: "none", disk: "no disk" }, { name: "ntsc only", standard: "ntsc", disk: { image: path.join(folder, "old.d64"), free: 1 } },
-    { name: "directory", disk: { state: "directory full" } },
+test("another disk, and the first one back", async () => {
+  const old = path.join(scratch(), "old.d64");
+  fs.writeFileSync(old, disk("OLD"));
+  const { text } = await check({ cases: [{ name: "swap", script: [{ type: "a" }, { disk: old }, { disk: "insert" }, { type: "b" }] }] });
+  assert.match(text, /^1 case \(PAL, .*all passed\.\nok swap$/);
+});
+
+test("both video standards, and a case for one of them", async () => {
+  const { text, emulators } = await check({ bothStandards: true, cases: [{ name: "both", script: [{ type: "a" }] }, { name: "ntsc only", standard: "ntsc" }] });
+  assert.match(text, /^3 cases \(PAL and NTSC, .*all passed\.\nok both( \(PAL, NTSC\))?\nok ntsc only/);
+  assert.equal(text.split("\n").length, 3, text);
+  assert.ok(emulators.opened >= 2);
+});
+
+test("the states of a disk", async () => {
+  const data = path.join(scratch(), "data.seq");
+  const old = path.join(scratch(), "old.d64");
+  fs.writeFileSync(data, "HELLO");
+  fs.writeFileSync(old, disk("OLD"));
+  const { text } = await check({ disk: { files: [data, { name: "HEX", hex: "$01 02" }, { name: "PRG", type: "prg", text: "a{RETURN}" }] }, cases: [
+    { name: "no drive", disk: "drive off" }, { name: "none", disk: "no disk" }, { name: "image", disk: { image: old, free: 1 } }, { name: "directory", disk: { state: "directory full" } }, { name: "files" },
   ] });
-  assert.match(text, /^9 cases \(PAL and NTSC, .*all passed\.\nok swap \(PAL, NTSC\)|^9 cases \(PAL and NTSC, .*all passed\.\nok swap\n/);
-  assert.equal(text.split("\n").length, 6, text);
-  assert.ok(emulators.opened > 2);
-  const read = await readDisk({ files: [path.join(folder, "data.seq"), { name: "PRG", type: "prg", text: "a{RETURN}" }], state: "full" }, "$");
+  assert.match(text, /^5 cases \(PAL, .*all passed\./);
+  const read = await readDisk({ files: [data, { name: "PRG", type: "prg", text: "a{RETURN}" }], state: "full" }, "$");
   assert.equal(readDirectory(read.disk.bytes, "x.d64").blocksFree, 0);
   assert.equal(readDiskFile(read.disk.bytes, "x.d64", "PRG").bytes.toString("latin1"), "A\r");
   assert.equal(readDiskFile(read.disk.bytes, "x.d64", "DATA").bytes.toString(), "HELLO");
