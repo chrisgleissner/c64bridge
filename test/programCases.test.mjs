@@ -154,7 +154,7 @@ show: lda text,x
 text: !byte 13, 5, 14, 21, 32, 49`;
 
 /** Emulators that all run `source`; the counters say how many were open at once and in all. */
-function farm(source, { disks = () => {}, fail = () => false } = {}) {
+function farm(source, { disks = () => {}, fail = () => false, boot = () => {}, motor = 0, gone = false } = {}) {
   const state = { opened: 0, open: 0, most: 0, monitors: [] };
   const second = async (options, fn) => {
     state.opened += 1;
@@ -172,11 +172,13 @@ function farm(source, { disks = () => {}, fail = () => false } = {}) {
       setUnsolicitedHandler: (next) => { handler = next; },
       resourceGet: async (name) => { if (!values.has(name)) throw new Error("no such resource"); return { type: "int", value: values.get(name) }; },
       resourceSet: async (name, value) => { values.set(name, value); },
+      // The register of the 1541 that has the motor.
+      memGetBank: async (from, to, bank, memspace) => memspace === 1 ? Buffer.of(motor) : await machine.memGetBank(from, to, bank),
       });
     };
     fresh();
     state.monitors.push(monitor);
-    try { return await fn(monitor, { bootToBasic: async () => { fresh(); return { promptOk: true }; }, attachDisk: drive.attachDisk }); } finally { state.open -= 1; }
+    try { return await fn(monitor, { bootToBasic: async () => { boot(); fresh(); return { promptOk: true }; }, attachDisk: async (file) => { if (gone && file === "") throw new Error("connection lost"); await drive.attachDisk(file); } }); } finally { state.open -= 1; }
   };
   return Object.assign(state, { second });
 }
@@ -244,6 +246,27 @@ test("the states of a disk, other disks and both video standards", async () => {
   assert.equal(readDiskFile(read.disk.bytes, "x.d64", "DATA").bytes.toString(), "HELLO");
 });
 
+test("a waitFor that met an old text is named, and one behind `after` is not", async () => {
+  const { text } = await check({ cases: [
+    { name: "old", script: [{ type: "a" }, { waitFor: "A" }, { type: "b" }, { waitFor: "A" }] }, { name: "new", script: [{ type: "a" }, { waitFor: "A" }, { type: "b" }, { after: 2, waitFor: "A" }] },
+  ] });
+  assert.match(text, /all passed\.\nok old\nok new\nDid not wait, because the text of waitFor was on the screen before the input \(.*\): old, step 4\.$/);
+  const run = await check({ frames: 50, disk: { files: [] }, script: [{ type: "a" }, { waitFor: "A" }, { type: "b" }, { waitFor: "A" }] }, { motor: 4 });
+  assert.match(run.text, /\nDid not wait, .*: script step 4\.\nDisk: disk unchanged; the drive was still at work when the run ended\./);
+});
+
+test("a run with a disk that ends with an error reports it, not that of the clean-up", async () => {
+  const { result, text } = await check({ frames: 50, disk: { files: [] } }, { boot: () => { throw new Error("no prompt"); }, gone: true });
+  assert.equal(result.isError, true);
+  assert.match(text, /no prompt/);
+  assert.doesNotMatch(text, /connection lost/);
+});
+
+test("pictures of one moment with one title have files of their own", async () => {
+  const twice = await check({ cases: [{ name: "a", script: [{ shot: "same" }, { shot: "same" }] }] });
+  assert.match(twice.text, /(\d+-a-same)\.png, \1-2\.png\.$/);
+});
+
 test("mistakes in the cases are named before an emulator starts", async () => {
   const refused = async (args, message) => {
     const { result, emulators, text } = await check(args);
@@ -298,6 +321,7 @@ test("an emulator that breaks costs its case only, and one that does not start l
   assert.equal(broken.opened, 2);
   const late = farm(ECHO, { fail: (number) => number === 1 });
   assert.deepEqual((await play([plan("a"), plan("b")], late)).map(({ failures }) => failures), [[], []]);
+  assert.deepEqual((await play([plan("a"), plan("b")], farm(ECHO, { fail: (number) => number === 1 }), 1)).map(({ failures }) => failures), [[], []], "the only worker tries again");
   await assert.rejects(() => play([plan("a"), plan("b")], farm(ECHO, { fail: () => true })), /no VICE/);
   const once = await play([plan("a", { state: { off: true }, disk: image("disk") }), plan("b")], farm(ECHO, { fail: (number) => number > 1 }), 1);
   assert.deepEqual(once.map(({ failures }) => failures), [[], ["not run: no VICE"]]);
@@ -336,11 +360,12 @@ test("the text monitor changes a disk and reports what VICE says", async () => {
   const server = net.createServer((socket) => socket.on("data", (data) => {
     const line = data.toString().trim();
     commands.push(line);
-    // A mark is answered with its number in decimal; the prompt before says nothing.
+    // A mark is answered with its number in decimal, behind the answer to the command; the prompt before says nothing.
     const mark = /^print \$([0-9a-f]+)$/.exec(line);
-    if (mark) { commands.pop(); socket.write(`\t${parseInt(mark[1], 16)}\n(C:$e5cf) `); }
+    if (mark) { commands.pop(); setTimeout(() => socket.write(`\t${parseInt(mark[1], 16)}\n(C:$e5cf) `), 3); }
     else if (line === "detach 9") socket.destroy();
-    else socket.write(line.includes("bad") ? "Failed.\n(C:$e5cf) " : "(C:$e5cf) ");
+    else if (line.includes("bad")) { socket.write("(C:$e5cf) "); setTimeout(() => socket.write("Failed.\n(C:$e5cf) "), 1); }
+    else socket.write("(C:$e5cf) ");
   }));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   let nudges = 0;

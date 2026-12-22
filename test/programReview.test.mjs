@@ -204,6 +204,12 @@ test("a program that takes no key from the buffer is named, and the script goes 
   assert.equal(player.remaining, 0);
 });
 
+test("a picture that the script asks for is taken after many inputs, too", async () => {
+  const inputs = Array.from({ length: 8 }, () => ({ after: 12, joy2: "fire" }));
+  const { result } = await run(GAME, { frames: 150, script: [...inputs, { after: 5, shot: "asked for" }] });
+  assert.ok(result.pictures.some(({ label }) => label === "asked for"), result.pictures.map(({ label }) => label).join());
+});
+
 test("a crash and a halted CPU end the run at once", async () => {
   const crashed = await run(CHECKED.crash.bad, { frames: 5000, script: [{ at: 300, joy2: "fire" }] });
   assert.equal(crashed.result.replay.end.kind, "brk");
