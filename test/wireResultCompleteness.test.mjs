@@ -48,7 +48,8 @@ const CALLS = {
     ["c64_disk", { op: "list_drives" }],
     ["c64_select_backend", { op: "select", backend: "vice" }],
     ["c64_config", { op: "info" }],
-    ["c64_system", { op: "list_tasks" }],
+    // The place in the task folder and the owner are bookkeeping of the server.
+    ["c64_system", { op: "list_tasks" }, { ignore: ["ownerPid", "ownerSession", "id", "type", "folder", "maxIterations", "nextRunAt", "startedAt", "updatedAt", "stoppedAt", "lastResult"] }],
     ["c64_test", { op: "unit", source: "* = $1000\nf: lda #1\n rts\n", entry: "f", cases: [{ in: {}, expect: { a: 2 } }] }],
     ["c64_sidwave", { op: "formats" }, { ignore: ["losses", "approximateNote"] }], // the text says that formats with from states them
     ["c64_sidwave", { op: "validate", inputPath: "tune.yaml" }],
@@ -108,8 +109,16 @@ async function runCalls(client, backend) {
 test("the text of a result of every tool states all structured data and holds no JSON", async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-wire-"));
   const previous = process.cwd();
+  const previousState = process.env.C64_TASK_STATE_FILE;
   process.chdir(directory);
   fs.copyFileSync(SCORE_FILE, "tune.yaml");
+  // One finished task of a known kind, whatever tasks other tests have left.
+  const at = "2026-01-02T03:04:05.000Z";
+  process.env.C64_TASK_STATE_FILE = path.join(directory, "tasks.json");
+  fs.writeFileSync("tasks.json", JSON.stringify({ tasks: [{
+    id: "1_screen_poll", name: "screen_poll", type: "background", operation: "read_screen", args: {}, backendId: "vice", intervalMs: 750, maxIterations: null, iterations: 3,
+    status: "error", startedAt: at, updatedAt: at, stoppedAt: at, nextRunAt: null, lastError: "the emulator has ended", lastResult: null, folder: "tasks/background/1_screen_poll", ownerPid: 1, ownerSession: "other",
+  }] }));
   try {
     const seen = new Set();
     const problems = [];
@@ -126,6 +135,7 @@ test("the text of a result of every tool states all structured data and holds no
     assert.deepEqual(problems, []);
   } finally {
     process.chdir(previous);
+    if (previousState === undefined) delete process.env.C64_TASK_STATE_FILE; else process.env.C64_TASK_STATE_FILE = previousState;
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
