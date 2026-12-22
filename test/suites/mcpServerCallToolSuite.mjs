@@ -433,18 +433,13 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
     });
   });
 
-  test("c64_program grouped platform restrictions are enforced via MCP", async () => {
+  test("run_crt on VICE takes a host file and names one that does not exist", async () => {
     await withSharedMcpClient(async (ctx) => {
-      const { result: crtResult } = await callTool(ctx, "c64_program", {
-        op: "run_crt",
-        path: "//USB0/demo.crt",
-      });
-
-      if (ctx.platform !== "vice") {
-        return;
-      }
-
-      assertUnsupportedOperation(crtResult, ctx.platform, "run_crt");
+      if (ctx.platform !== "vice") return;
+      const missing = path.join(os.tmpdir(), "c64bridge-no-such-cartridge.crt");
+      const { result } = await callTool(ctx, "c64_program", { op: "run_crt", path: missing });
+      assert.equal(result.isError, true);
+      assert.match(getTextContent(result).text, /(no such file|not found|does not exist).*c64bridge-no-such-cartridge\.crt/i);
     });
   });
 
@@ -623,7 +618,7 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
         assert.ok(categoryNames.includes("Audio"));
       }
       assert.equal(listResult.structuredContent?.type, "json");
-      assert.ok(listContent.text.startsWith(`categories: ${categories.join(", ")}\n`), listContent.text);
+      assert.ok(listContent.text.startsWith(ctx.platform === "vice" ? "categories:\n- name: VICE\n" : `categories: ${categories.join(", ")}\n`), listContent.text);
 
       const category = ctx.platform === "vice" ? "VICE" : "Audio";
       const item = ctx.platform === "vice" ? "SoundVolume" : "Volume";
