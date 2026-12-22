@@ -44,8 +44,12 @@ function interruptLoad(flow: Flow, symbols: Symbols, chips: ChipState | undefine
   const own = flow.frames.filter((frame) => frame.kind === "irq" && frame.entry >= 0 && !handlerName(flow, frame, symbols).includes("KERNAL"));
   const findings: Finding[] = [];
   const cycles = (frame: CallFrame) => (frame.exit === undefined ? last : flow.steps[frame.exit]!).cycle - flow.steps[frame.entry]!.cycle;
-  const long = own.find((frame) => cycles(frame) > frameCycles);
-  if (long) findings.push({ kind: "handler_too_long", text: `The ${handlerName(flow, long, symbols)} took ${(cycles(long) / frameCycles).toFixed(1)} frames: interrupts are lost and the main program hardly runs.` });
+  const long = own.filter((frame) => cycles(frame) > frameCycles);
+  if (long.length) {
+    const longest = long.reduce((best, frame) => (cycles(frame) > cycles(best) ? frame : best));
+    const often = long.length > 1 ? `${long.length} of ${own.length} times more than a frame, at most ` : longest.exit === undefined ? "at least " : own.length > 1 ? "once " : "";
+    findings.push({ kind: "handler_too_long", text: `The ${handlerName(flow, longest, symbols)} took ${often}${(cycles(longest) / frameCycles).toFixed(1)} frames. The main program stands still meanwhile, and interrupts that come once a frame are lost.` });
+  }
   if (own.length && chips && chips.vicMask & 1 && chips.cia1.mask & 3) {
     const asks = flow.steps.some((step) => step.access === "load" && (step.ea === 0xd019 || step.ea === 0xdc0d) && !isSystemCode(step.pc, step.port ?? flow.port) && interruptOf(flow, step)?.kind === "irq");
     if (!asks) findings.push({ kind: "two_interrupt_sources", text: `The VIC raster and the CIA 1 timer both enter the ${handlerName(flow, own[own.length - 1]!, symbols)}, which reads neither $D019 nor $DC0D to tell them apart, so it runs more than once per frame. LDA #$7F / STA $DC0D switches the timer off.` });

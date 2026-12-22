@@ -33,6 +33,15 @@ test("a wait for a byte that nobody writes is a hang, and names the byte and the
   assert.match(result.faults[0], /waits in wait \(\$C001\) for flag \(\$C007\) to change, but interrupts are disabled/);
 });
 
+test("a handler that took longer than a frame is named with how often and how long it did", () => {
+  // 20 times 256 passes of 5 cycles; with the guard only the first call does it.
+  const source = (guard) => `*=$c000\nstart: cli\nmain: inc $0400\n jmp main\nirq: ${guard}\n ldy #20\nouter: ldx #0\ninner: dex\n bne inner\n dey\n bne outer\nout: lda #1\n sta $d019\n rti`;
+  const notes = (guard, instructions) => (report(record(source(guard), { instructions, irqEvery: 4000, memory: { 0xfffe: [0x07, 0xc0] } })).notes ?? []).filter((note) => /handler/.test(note)).join();
+  assert.match(notes("bit $02\n bmi out\n dec $02", 24_000), /IRQ handler .* took once 1\.3 frames\. The main program stands still meanwhile/);
+  assert.match(notes("nop", 40_000), /took \d of \d times more than a frame, at most 1\.3 frames\./);
+  assert.match(notes("nop", 13_500), /took at least 1\.\d frames\./);
+});
+
 test("a wait that an interrupt handler ends is no fault", () => {
   const run = record(`*=$c000
 start: cli

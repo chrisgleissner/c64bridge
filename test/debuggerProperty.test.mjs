@@ -12,6 +12,7 @@ import { KERNAL, loadProgram, random, randomProgram, runRandom } from "./helpers
 
 /** What a correct program can be told: how it ends, and that it changes its own code. */
 const ALLOWED_NOTE = /has ended: it jumps to itself|changes the (operand|opcode)/;
+const PAL_FRAME = 63 * 312;
 const PROGRAMS = Number(process.env.DEBUGGER_PROGRAMS ?? 60);
 const SEED = Number(process.env.DEBUGGER_SEED ?? 1);
 
@@ -173,8 +174,14 @@ test("the report of try_run about random programs and routines agrees with an in
     let begin;
     let returned;
     let depth = 0;
+    let entered = 0;
+    let longest = 0;
     while (entries.length < executed && returned === undefined) {
-      if (copy.interrupt()) depth += 1;
+      if (copy.interrupt()) {
+        depth += 1;
+        entered = truth.cycles;
+      }
+      if (depth) longest = Math.max(longest, truth.cycles - entered);
       begin ??= truth.cycles;
       const writes = [];
       const op = copy.mem[truth.pc];
@@ -195,7 +202,10 @@ test("the report of try_run about random programs and routines agrees with an in
     if (mem.length !== 0x10000) fail("memory");
     checkWrites(report.writes ?? [], entries, did, { before: initial, now: copy.mem, port: copy.mem[1] }, fail);
     for (const fault of report.faults ?? []) fail(`fault: ${fault}`);
-    for (const note of report.notes ?? []) if (!ALLOWED_NOTE.test(note)) fail(`note: ${note}`);
+    for (const note of report.notes ?? []) {
+      const long = /^The IRQ handler .* took .*?([\d.]+) frames\. The main program stands still meanwhile/.exec(note)?.[1];
+      if (long === undefined ? !ALLOWED_NOTE.test(note) : long !== (longest / PAL_FRAME).toFixed(1)) fail(`note: ${note}, really ${longest} cycles`);
+    }
   }
   assert.deepEqual([failures.length, ...firstOfEach(failures).slice(0, 12)], [0], JSON.stringify(outcomes));
   if (process.env.DEBUGGER_PROGRAMS) console.log(JSON.stringify(outcomes));
