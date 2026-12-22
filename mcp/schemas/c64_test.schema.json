@@ -23,11 +23,24 @@
       }
     },
     "frameClock": {
-      "type": "object",
-      "properties": {
-        "label": {},
-        "rasterLine": {}
-      }
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "label": {},
+            "rasterLine": {},
+            "counter": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "label": {},
+            "rasterLine": {}
+          }
+        }
+      ],
+      "description": "Limits depend on op."
     },
     "snapshot": {},
     "maxFrames": {

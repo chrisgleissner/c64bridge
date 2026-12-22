@@ -102,7 +102,7 @@ test("[A:TOOL-594c A:TOOL-594d] x64sc: a BASIC program without SYS runs with a r
   const dir = directory();
   const prgPath = path.join(dir, "basic.prg");
   // Without the loop the program would end before frame 60.
-  fs.writeFileSync(prgPath, basicToPrg('10 PRINT "STARTED"\n20 POKE 49152,PEEK(49152)+1\n30 IF PEEK(56320)=111 THEN PRINT "FIRE":END\n40 GOTO 30'));
+  fs.writeFileSync(prgPath, basicToPrg('10 PRINT "STARTED"\n20 POKE 49152,PEEK(49152)+1\n30 IF (PEEK(56320) AND 16)=0 THEN PRINT "FIRE":END\n40 GOTO 30'));
   const port = await freePort();
   await withViceLock(() => realViceSession({ port, display: ":90", vice }, async (call) => {
     const run = (frameClock, fire) => call("c64_test", {
