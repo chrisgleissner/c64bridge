@@ -33,11 +33,15 @@ test("HARD03-014 finished registry is bounded, deletion refuses running and resu
     await Promise.all(tasks.map((task) => fs.mkdir(path.join(root, task.folder), { recursive: true })));
     await fs.writeFile(process.env.C64_TASK_STATE_FILE, JSON.stringify({ tasks }));
     const { tools } = await import(`../../src/tools/meta/background.ts?retention=${Date.now()}`);
-    const run = (name, args) => tools.find((t) => t.name === name).execute(args, { client: { readMemory: async () => ({ success: true }) } });
+    // The first iteration waits until the deletion of the running task has been refused.
+    let continueTask;
+    const deletionRefused = new Promise((resolve) => { continueTask = resolve; });
+    const run = (name, args) => tools.find((t) => t.name === name).execute(args, { client: { readMemory: async () => { await deletionRefused; return { success: true }; } } });
     expect((await run("list_background_tasks", {})).metadata.count).toBe(200);
     expect((await fs.readdir(path.join(root, "tasks/background"))).length).toBe(200);
     const started = await run("start_background_task", { name: "fresh", operation: "read", intervalMs: 100, maxIterations: 2 });
     expect((await run("delete_background_task", { name: "fresh" })).isError).toBe(true);
+    continueTask();
     const resultFile = path.join(root, started.structuredContent.data.task.folder, "result.json");
     const deadline = Date.now() + 5000;
     let result;

@@ -1,7 +1,7 @@
 import type { ToolDescriptor, ToolExecutionContext, ToolModule, ToolRunResult } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { assertAccess } from "../access.js";
-import { assertForegroundAllowed, noLeasesHeld } from "../../tasks/resources.js";
+import { assertForegroundAllowed, holdBackend, noLeasesHeld } from "../../tasks/resources.js";
 import { getPlatformStatus, setPlatform } from "../../platform.js";
 import { programModule } from "./program.js";
 import { memoryModuleGroup as memoryModule } from "./memory.js";
@@ -74,40 +74,59 @@ export const toolRegistry = {
     return Array.from(toolMap.values(), (entry) => entry.descriptor);
   },
 
+  /**
+   * Runs one tool call on the backend that is active when the call arrives. A nested invoke (a batch command)
+   * keeps the backend of the call it belongs to.
+   */
   async invoke(name: string, args: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
-    const enrichedCtx: ToolExecutionContext = {
-      ...ctx,
-      platform: ctx.platform ?? getPlatformStatus(),
-      setPlatform: ctx.setPlatform ?? setPlatform,
-    };
-
-    const entry = toolMap.get(name);
-    if (!entry) {
-      const allowed = Array.from(toolMap.keys()).sort();
-      throw new ToolValidationError(`Unknown tool: ${name}`, {
-        path: "$.name",
-        details: { allowed, received: name },
-      });
-    }
-
-    // Single enforcement point for C64BRIDGE_ACCESS. Batch commands and background task starts
-    // also arrive here (the batch tool and c64_system start_task declare their effect per call).
-    const op = getOperation(args);
-    const effect = entry.module.effectOf ? entry.module.effectOf(name, args) : "destructive";
-    if (effect) {
-      assertAccess(name, op, effect);
-    }
-
-    // Backend selection checks leases at the point of the switch, after any playback cleanup.
-    if (name !== "c64_select_backend" && !noLeasesHeld()) {
-      const taskOperation = op === "start_task" ? (args as Record<string, unknown>).operation : undefined;
-      const backendId = enrichedCtx.taskFacade?.type ?? await activeBackendType(enrichedCtx);
-      assertForegroundAllowed({ tool: name, op, effect, backendId, taskOperation }, enrichedCtx.taskLease);
-    }
-
-    return entry.module.invoke(name, args, enrichedCtx);
+    if (ctx.foregroundCall) return dispatch(name, args, ctx);
+    const operation = () => dispatch(name, args, { ...ctx, foregroundCall: { startedAt: performance.now() } });
+    // Clients other than C64Client (test stubs) have no backend selection of their own.
+    return ctx.client && "runOnSelectedBackend" in ctx.client ? ctx.client.runOnSelectedBackend(operation) : operation();
   },
 };
+
+async function dispatch(name: string, args: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
+  const enrichedCtx: ToolExecutionContext = {
+    ...ctx,
+    platform: ctx.platform ?? getPlatformStatus(),
+    setPlatform: ctx.setPlatform ?? setPlatform,
+  };
+
+  const entry = toolMap.get(name);
+  if (!entry) {
+    const allowed = Array.from(toolMap.keys()).sort();
+    throw new ToolValidationError(`Unknown tool: ${name}`, {
+      path: "$.name",
+      details: { allowed, received: name },
+    });
+  }
+
+  // Single enforcement point for C64BRIDGE_ACCESS. Batch commands and background task starts
+  // also arrive here (the batch tool and c64_system start_task declare their effect per call).
+  const op = getOperation(args);
+  const effect = entry.module.effectOf ? entry.module.effectOf(name, args) : "destructive";
+  if (effect) {
+    assertAccess(name, op, effect);
+  }
+
+  // Backend selection checks leases at the point of the switch, after any playback cleanup.
+  if (name !== "c64_select_backend" && !noLeasesHeld()) {
+    const taskOperation = op === "start_task" ? (args as Record<string, unknown>).operation : undefined;
+    const backendId = enrichedCtx.taskFacade?.type ?? await activeBackendType(enrichedCtx);
+    assertForegroundAllowed({ tool: name, op, effect, backendId, taskOperation }, enrichedCtx.taskLease);
+  }
+
+  // A detached task holds its own lease.
+  const release = enrichedCtx.taskLease === undefined && enrichedCtx.foregroundCall
+    ? holdBackend(enrichedCtx.foregroundCall, { tool: name, op, ...(effect ? { effect } : {}) }, enrichedCtx.signal)
+    : undefined;
+  try {
+    return await entry.module.invoke(name, args, enrichedCtx);
+  } finally {
+    release?.();
+  }
+}
 
 async function activeBackendType(ctx: ToolExecutionContext): Promise<string | undefined> {
   try {

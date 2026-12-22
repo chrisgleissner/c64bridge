@@ -2,7 +2,7 @@ import { switchBackendChecked } from "../backendSwitch.js";
 import { clearViceSymbols } from "../translation/symbolRegistry.js";
 // Program testing and orchestration meta tools
 import { cancelledResult, type ToolDefinition, type ToolExecutionContext } from "../types.js";
-import { objectSchema, stringSchema, arraySchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
+import { addressSchema, objectSchema, stringSchema, arraySchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolUnsupportedPlatformError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { measureSidSilence } from "../audio.js";
@@ -314,7 +314,7 @@ const batchRunWithAssertionsArgsSchema = objectSchema({
           properties: {
             type: stringSchema({ description: "Assertion type; sid_silent needs the C64 Ultimate audio stream (c64u backend).", enum: ["screen_contains", "memory_equals", "sid_silent"] }),
             pattern: optionalSchema(stringSchema({ description: "Pattern for screen_contains", minLength: 1 })),
-            address: optionalSchema(stringSchema({ description: "Address for memory_equals", minLength: 1 })),
+            address: optionalSchema(addressSchema({ description: "Address for memory_equals" })),
             expected: optionalSchema(stringSchema({ description: "Expected value (hex)", minLength: 1 })),
           },
           required: ["type"],

@@ -7,6 +7,7 @@ See <https://www.gnu.org/licenses/> for details.
 */
 
 import { PETSCII_DONE_ADDRESS, PETSCII_DONE_VALUE } from "./petsciiArt.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import { createSocket, type Socket } from "node:dgram";
@@ -446,6 +447,14 @@ const VICE_PAL_CANVAS = { width: 504, height: 312 } as const;
 const VICE_PAL_DISPLAYED_AREA = { x: 104, y: 15, width: 384, height: 272 } as const;
 const VICE_PAL_INNER_ROW_SHIFT = 1;
 
+/** The backend one tool call works on; see C64Client.runOnSelectedBackend. */
+interface CallSelection {
+  readonly client: C64Client;
+  facade: Promise<C64Facade>;
+}
+
+const callSelection = new AsyncLocalStorage<CallSelection>();
+
 export class C64Client {
   private readonly baseUrl: string;
   private readonly openVideoSource: OpenDatagramSource | undefined;
@@ -468,7 +477,8 @@ export class C64Client {
   private readonly viceJoyportSavedDevice = new Map<1 | 2, number>();
   private readonly initPromise: Promise<void>;
   private activeType: DeviceType = "c64u";
-  private facadePromise: Promise<C64Facade>;
+  /** Backend selected for new tool calls. */
+  private selectedFacade!: Promise<C64Facade>;
   private readonly sidwaveSessions = new Map<C64Facade, SidwaveSession>();
   private readonly sidwaveQueue = new WeakMap<C64Facade, Promise<unknown>>();
   private pendingSidwave = 0;
@@ -511,6 +521,35 @@ export class C64Client {
     });
   }
 
+  /** Reads give the backend of the running tool call, or the selected one outside a call; writes change the selected one. */
+  private get facadePromise(): Promise<C64Facade> {
+    return this.currentCallSelection()?.facade ?? this.selectedFacade;
+  }
+
+  private set facadePromise(facade: Promise<C64Facade>) {
+    this.selectedFacade = facade;
+  }
+
+  private currentCallSelection(): CallSelection | undefined {
+    const selection = callSelection.getStore();
+    return selection?.client === this ? selection : undefined;
+  }
+
+  /**
+   * Runs one tool call on the backend that is selected now. Every step of the call, including work it awaits
+   * later, uses that backend, so a `switchBackend` made by another call cannot retarget it. A switch made
+   * inside the call moves the call along.
+   */
+  runOnSelectedBackend<T>(operation: () => Promise<T>): Promise<T> {
+    return callSelection.run({ client: this, facade: this.selectedFacade }, operation);
+  }
+
+  /** Moves the running tool call to the selected backend, for a call that selects the backend which is already selected. */
+  followSelectedBackend(): void {
+    const selection = this.currentCallSelection();
+    if (selection) selection.facade = this.selectedFacade;
+  }
+
   private async requireViceBackend(): Promise<ViceBackend> {
     const facade = await this.facadePromise;
     if (facade.type !== "vice") {
@@ -527,7 +566,9 @@ export class C64Client {
    * Snapshot the facade currently active for this invocation. A multi-step
    * flow (pause/read/write/resume, or repeated polling) must resolve the
    * facade once and reuse that same instance for every step, so a concurrent
-   * `switchBackend` cannot retarget an operation already underway.
+   * `switchBackend` cannot retarget an operation already underway. Calls made
+   * through the tool registry are bound as a whole (`runOnSelectedBackend`);
+   * pin when the work outlives the call or runs without the registry.
    */
   async pinFacade(): Promise<C64Facade> {
     return this.facadePromise;
@@ -535,10 +576,11 @@ export class C64Client {
 
   async getActiveBackendType(): Promise<DeviceType> {
     await this.initPromise;
-    return this.activeType;
+    const selection = this.currentCallSelection();
+    return (selection && (await selection.facade).type) ?? this.activeType;
   }
 
-  /** The current selection for callers that have already awaited client initialization. */
+  /** The backend selected for new calls, for callers that have already awaited client initialization. */
   getSelectedBackendType(): DeviceType {
     return this.activeType;
   }
@@ -606,8 +648,9 @@ export class C64Client {
     const select = () => {
       if (type !== this.activeType) beforeSwitch?.(this.activeType);
       // Platform state is owned by the caller, which updates global routing.
-      this.facadePromise = nextFacade;
+      this.selectedFacade = nextFacade;
       this.activeType = type;
+      this.followSelectedBackend();
       if (type !== "c64u" && this.c64uVideoCaptureSession) {
         void this.releaseVideoCapture().catch(() => {});
       }
@@ -618,11 +661,13 @@ export class C64Client {
       const switching = (async () => {
         await previous?.catch(() => {});
         if (type !== this.activeType) {
-          const facade = await this.facadePromise;
+          const facade = await this.selectedFacade;
           await this.withSidwaveQueue(facade, async () => {
             await this.releaseManagedSidwave(facade);
             select();
           });
+        } else {
+          this.followSelectedBackend();
         }
       })();
       this.sidwaveSwitch = switching;
@@ -658,9 +703,9 @@ export class C64Client {
     this.pendingSidwave++;
     try {
       // Pin before queuing; a completed concurrent switch must not retarget a score.
-      const selected = this.facadePromise;
-      const facade = options.facade ?? await selected;
-      if (this.sidwaveSwitch || selected !== this.facadePromise || facade !== await selected) {
+      const selected = this.selectedFacade;
+      const facade = options.facade ?? await this.facadePromise;
+      if (this.sidwaveSwitch || selected !== this.selectedFacade || facade !== await selected) {
         throw new Error("The backend changed before SIDWAVE playback could start");
       }
       return await this.withSidwaveQueue(facade, async () => {

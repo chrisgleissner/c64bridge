@@ -118,10 +118,10 @@
                       "address": {
                         "type": [
                           "string",
+                          "integer",
                           "null"
                         ],
-                        "description": "Address for memory_equals",
-                        "minLength": 1
+                        "description": "Address for memory_equals"
                       },
                       "expected": {
                         "type": [
@@ -207,9 +207,11 @@
               "description": "Memory range to snapshot",
               "properties": {
                 "address": {
-                  "type": "string",
-                  "description": "Start address",
-                  "minLength": 1
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "description": "Start address"
                 },
                 "length": {
                   "type": "integer",
@@ -369,9 +371,11 @@
             "description": "Selects the operation."
           },
           "address": {
-            "type": "string",
-            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
           },
           "length": {
             "type": "integer",
@@ -505,24 +509,32 @@
             "maximum": 512
           },
           "source": {
-            "type": "string",
-            "description": "Source start address, in the same forms as address.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Source start address, in the same forms as address."
           },
           "dest": {
-            "type": "string",
-            "description": "Destination start address, in the same forms as source.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Destination start address, in the same forms as source."
           },
           "startAddress": {
-            "type": "string",
-            "description": "Start of the search range, in the same forms as address.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Start of the search range, in the same forms as address."
           },
           "endAddress": {
-            "type": "string",
-            "description": "End of the search range (inclusive), in the same forms as startAddress.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "End of the search range (inclusive), in the same forms as startAddress."
           },
           "maxResults": {
             "type": [
@@ -535,14 +547,18 @@
             "default": 10
           },
           "address1": {
-            "type": "string",
-            "description": "First region start address, in the same forms as address.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "First region start address, in the same forms as address."
           },
           "address2": {
-            "type": "string",
-            "description": "Second region start address, in the same forms as address1.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Second region start address, in the same forms as address1."
           },
           "maxDiffs": {
             "type": [
@@ -1883,9 +1899,9 @@
         "additionalProperties": false
       },
       "annotations": {
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": false,
+        "idempotentHint": true,
         "openWorldHint": false
       },
       "_meta": {
@@ -3345,10 +3361,10 @@
           "address": {
             "type": [
               "string",
+              "integer",
               "null"
             ],
-            "description": "Start address ($HHHH or decimal) Limits depend on op.",
-            "minLength": 1
+            "description": "Start address ($HHHH or decimal) Limits depend on op."
           },
           "length": {
             "type": "integer",
@@ -3676,17 +3692,19 @@
             "minimum": 1
           },
           "address": {
-            "type": "string",
-            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n.",
-            "minLength": 1
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Start address: $HHHH, 0xHHHH, decimal, a loaded program label or documented name (screen, CHROUT), optionally +n or -n."
           },
           "endAddress": {
             "type": [
               "string",
+              "integer",
               "null"
             ],
-            "description": "End address (inclusive) of an address range, in the same forms as address.",
-            "minLength": 1
+            "description": "End address (inclusive) of an address range, in the same forms as address."
           },
           "stopOnHit": {
             "type": [
@@ -3857,10 +3875,10 @@
           "expectedPC": {
             "type": [
               "string",
+              "integer",
               "null"
             ],
-            "description": "PC address to wait for, in the same forms as address.",
-            "minLength": 1
+            "description": "PC address to wait for, in the same forms as address."
           },
           "timeoutMs": {
             "type": [
