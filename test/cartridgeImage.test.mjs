@@ -56,6 +56,9 @@ test("files begin a new bank, are filled up with $FF, and lose the load address 
     [[bin(Buffer.alloc(0))], /rom\.bin is empty/],
     [[bin(prg(0x0801, cbm80), "game.prg")], /game\.prg is assembled for \$0801, but its bank appears at \$8000/],
     [[bin(rom(128, 1)), bin(rom(8, 1))], /more than 16 banks/],
+    // The second ROM is for the upper half of a 16 KB cartridge, and the third one makes a Magic Desk of it.
+    [[bin(prg(0x8000, cbm80), "a.prg"), bin(prg(0xa000, cbm80), "b.prg"), bin(prg(0x8000, cbm80), "c.prg")], /b\.prg is assembled for \$A000, but its bank appears at \$8000/],
+    [[bin(prg(0x8000, cbm80), "a.prg"), bin(prg(0xa000, rom(9, 1)), "b.prg")], /b\.prg is assembled for \$A000/],
   ]) assert.throws(() => buildCartridge("X", files), message);
   assert.throws(() => buildCartridge("Ä", [bin(rom(8, 1))]), /ASCII/);
 });
@@ -82,6 +85,13 @@ test("[A:TCH-042b] build_image writes a cartridge when the path ends in .crt", a
       assert.equal(fs.readFileSync(at("my-game.crt")).toString("latin1", 0x20, 0x25), "DATA\0");
       assert.match(await run({ files: [{ path: at("data.bin"), name: "A" }], overwrite: true }), /no file names or types/);
       assert.match(await run({ overwrite: true }), /at least one ROM file/);
+      // The error names the argument that the name comes from, and a missing file is named without the text of the system.
+      const refused = async (args) => { try { const result = await disk(client, args); return JSON.stringify(result); } catch (error) { return `${error.message} ${error.path}`; } };
+      assert.match(await refused({ op: "build_image", path: at("Ä.crt"), files: [{ path: at("cart.prg") }] }), /1 to 32 ASCII characters.*\$\.path/);
+      assert.match(await refused({ op: "build_image", path: at("a.crt"), diskname: "Ä", files: [{ path: at("cart.prg") }] }), /1 to 32 ASCII characters.*\$\.diskname/);
+      assert.match(await refused({ op: "build_image", path: at("a.crt"), files: [{ path: at("none.prg") }] }), /Host file not found: .*none\.prg.*\$\.files\[0\]\.path/);
+      assert.match(await refused({ op: "build_image", path: at("a.d64"), files: [{ path: at("none.prg") }] }), /Host file not found: .*none\.prg.*\$\.files\[0\]\.path/);
+      assert.match(await refused({ op: "read_image", path: at("none.d64") }), /Host file not found: .*none\.d64.*\$\.path/);
       fs.symlinkSync(at("data.bin"), at("link.crt"));
       assert.match(await run({ files: [{ path: at("data.bin") }], path: at("link.crt"), overwrite: true }), /would replace the input file/);
       assert.deepEqual(fs.readFileSync(at("data.bin")), Buffer.from(rom(8, 1)), "the ROM file is unchanged");

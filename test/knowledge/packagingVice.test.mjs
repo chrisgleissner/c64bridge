@@ -20,6 +20,11 @@ const CARTRIDGE = "Cartridge image (CRT)";
 const BANKED = "Cartridge image larger than 16 KB";
 const cartridge = () => servedBlock(TOOLCHAIN, CARTRIDGE, "asm");
 const prg = (source) => Buffer.from(assemblyToPrgDetailed(source).prg);
+/** The include of c64://gamedev/test-hook with the lines for a program in ROM in place of those before th_tick. */
+const cartridgeHook = () => {
+  const whole = servedBlock("c64://gamedev/test-hook", "Include (testhook.asm)", "asm");
+  return servedBlock("c64://gamedev/test-hook", "In a cartridge", "asm") + whole.slice(whole.indexOf("\nth_tick ") + 1);
+};
 const part2 = '* = $4000\n        ldx #0\nnext:   lda text,x\n        beq done\n        jsr $ffd2\n        inx\n        bne next\ndone:   rts\ntext:   .text "PART 2 RUNS"\n        .byte 13,0\n';
 
 /** Runs `fn(dir)` in a new project directory with build/ and the given files. */
@@ -140,6 +145,66 @@ viceKnowledgeTest(["TCH-112", "TCH-112b"], "the served lines build a Magic Desk 
       await slot.detach(m.client);
       await m.client.exitMonitor();
       await m.until((r) => r.at(-1) === "READY." && /38911 BASIC BYTES FREE/.test(r.join()), "BASIC after the detach");
+    });
+  });
+});
+
+viceKnowledgeTest(["TCH-112c", "TCH-113", "GDEV-812b"], "a cartridge with the test hook in RAM counts frames, sees the joystick and copies banks while its raster handler is in bank 0", { display: true }, async (t, vice) => {
+  const block = servedBlock(TOOLCHAIN, BANKED, "asm");
+  const main = `main:   jsr th_init
+        sei
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #$1b
+        sta $d011
+        lda #250
+        sta $d012
+        lda #1
+        sta $d01a
+        ldx #0
+        stx copies
+        lda #$a5            ; the RAM has defined values from here on
+        sta copies+1
+        lda #$5a
+        sta copies+2
+        cli
+again:  lda #1
+        jsr getbank
+        inc copies
+        jsr th_poll
+        jmp again
+copies = $c100
+irq:    lda #1
+        sta $d019
+        jsr th_tick
+        jmp $ea81
+`;
+  const program = `${main}${block.slice(block.indexOf("getbank:"))}${cartridgeHook()}`;
+  const built = assemblyToPrgDetailed(cartridge().replace(/^main:   jmp main .*\n/m, () => program));
+  const at = (name) => built.symbols.get(name);
+  await inProject({ "cart.prg": Buffer.from(built.prg), "bank1.bin": Buffer.alloc(8192, 0x02), "bank2.bin": Buffer.alloc(16) }, async (dir) => {
+    const file = (name) => path.join(dir, "build", name);
+    await buildImage({ path: file("game.crt"), diskname: "GAME", overwrite: false, files: ["cart.prg", "bank1.bin", "bank2.bin"].map((name) => ({ path: file(name) })) }, { platform: { id: "c64u" } });
+    await withMachine(vice, {}, async (m) => {
+      await new ViceCartridgeSlot().attach(m.client, fs.readFileSync(file("game.crt")));
+      await m.client.exitMonitor();
+      const reached = async (what, done) => {
+        const limit = Date.now() + 240_000;
+        while (!await done()) assert.ok(Date.now() < limit, what);
+      };
+      const word = async (address) => { const [low, high] = await m.peek(address, 2); return low + 256 * high; };
+      await reached("the cartridge has set its variables", async () => { const [a, b] = await m.peek(at("copies") + 1, 2); return a === 0xa5 && b === 0x5a; });
+      await reached("the counter of th_tick passes 256 frames", async () => (await word(at("th_frame"))) >= 256);
+      await reached("banks are copied", async () => (await m.peek(at("copies")))[0] >= 5);
+      assert.equal((await m.peek(0x5fff))[0], 0x02);
+      await m.client.resourceSet("JoyPort2Device", 37); // VICE's I/O simulation, which the monitor sets; active low
+      await m.client.joyportSet(2, 0x1f & ~0x08);
+      await reached("th_joy shows the joystick", async () => ((await m.peek(at("th_joy")))[0] & 0x1f) === 0x17);
     });
   });
 });

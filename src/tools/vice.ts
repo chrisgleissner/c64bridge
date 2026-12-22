@@ -6,6 +6,7 @@ import {
   type OperationMap,
   type ToolExecutionContext,
 } from "./types.js";
+import { parseNumericLiteral } from "../numericArg.js";
 import { resolveHostPath } from "../hostPaths.js";
 import {
   booleanSchema,
@@ -298,10 +299,16 @@ function handleToolError(error: unknown) {
   return unknownErrorResult(error);
 }
 
+/** A number in the forms of `parseNumericLiteral`, with an optional sign. */
+function signedLiteral(text: string): number | undefined {
+  const literal = parseNumericLiteral(text.replace(/^[+-]/, ""), "$.value");
+  return literal === undefined || !text.startsWith("-") ? literal : -literal;
+}
+
 function coerceResourceValue(value: string | number, type: string, name: string): string | number {
   if (type !== "int") return String(value);
   const text = typeof value === "string" ? value.trim().toLowerCase() : value;
-  const parsed = text === "true" ? 1 : text === "false" ? 0 : typeof text === "number" ? text : /^[+-]?\d+$/.test(text) ? Number(text) : Number.NaN;
+  const parsed = text === "true" ? 1 : text === "false" ? 0 : typeof text === "number" ? text : signedLiteral(text) ?? Number.NaN;
   if (!Number.isInteger(parsed) || parsed < -0x80000000 || parsed > 0x7fffffff) {
     throw new ToolValidationError(`VICE resource ${name} is an integer resource; ${JSON.stringify(value)} is not a 32-bit integer`, { path: "$.value", details: { name, type } });
   }

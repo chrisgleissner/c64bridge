@@ -1,7 +1,7 @@
 /** The report that every debugger operation returns about the CPU: where it is, why it stopped, what ran last. */
 import type { ToolExecutionContext, ToolRunResult } from "./types.js";
 import { analyzeFlow, place } from "../debugger/flow.js";
-import { describeCheckpointHit, describeMachine, readMachine, registersLine, cpuRegisters, type StopReport } from "../debugger/inspect.js";
+import { describeCheckpointHit, describeMachine, readMachine, readDrive, registersLine, cpuRegisters, type DriveReport, type StopReport } from "../debugger/inspect.js";
 import { cachedRegisterMetadata, ViceSessionLostError } from "../device.js";
 import { JAM_OPCODES } from "../testing/crashDiagnosis.js";
 import type { ViceMemspace, ViceRegisterMetadata } from "../vice/viceClient.js";
@@ -40,6 +40,8 @@ export interface CpuState {
   readonly cpu: "stopped" | "running";
   readonly checkpointIds?: readonly number[];
   readonly jammed?: boolean;
+  /** 1 to 4: VICE steps the CPU of drive 8 to 11, because its checkpoint stopped last. */
+  readonly memspace?: ViceMemspace;
 }
 
 /** Current logical CPU state and stopping checkpoints reported by VICE. */
@@ -47,7 +49,7 @@ export async function cpuStateOf(ctx: ToolExecutionContext): Promise<CpuState> {
   try {
     const state = await ctx.client.viceWaitForStop(0);
     if (state.session && state.stopped) {
-      return { cpu: "stopped", ...(state.checkpointIds?.length ? { checkpointIds: state.checkpointIds } : {}), ...(state.jammed ? { jammed: true } : {}) };
+      return { cpu: "stopped", ...(state.checkpointIds?.length ? { checkpointIds: state.checkpointIds } : {}), ...(state.jammed ? { jammed: true } : {}), ...(state.memspace ? { memspace: state.memspace } : {}) };
     }
   } catch {
     // An unavailable monitor has no tracked stop.
@@ -56,7 +58,7 @@ export async function cpuStateOf(ctx: ToolExecutionContext): Promise<CpuState> {
 }
 
 /** `atJam`: the next instruction is a JAM opcode, which halts the CPU; no step and no continue goes past it. */
-export type CpuReport = CpuState & Partial<StopReport> & { readonly reason?: string; readonly atJam?: true };
+export type CpuReport = Omit<CpuState, "memspace"> & Partial<StopReport> & { readonly steppedDrive?: DriveReport & { readonly note: string } } & { readonly reason?: string; readonly atJam?: true };
 
 /** How many executed instructions the reader sees at a stop when nothing else is asked for. */
 const LAST_AT_STOP = 6;
@@ -66,19 +68,24 @@ const LAST_AT_STOP = 6;
  * leaves out what it could not read and does not fail the operation. Only a lost machine is no detail: it is thrown.
  */
 export async function reportCpu(ctx: ToolExecutionContext, options: { readonly last?: number; readonly state?: CpuState } = {}): Promise<CpuReport> {
-  const state = options.state ?? await cpuStateOf(ctx);
+  const { memspace, ...state } = options.state ?? await cpuStateOf(ctx);
   const last = options.last ?? LAST_AT_STOP;
   const symbols = getViceSymbols();
   try {
-    const view = await ctx.client.viceInspect(async (client) => readMachine(client, await cachedRegisterMetadata(client, 0), {
-      history: Math.max(64, last), ...(state.checkpointIds ? { checkpointIds: state.checkpointIds } : {}),
+    const { view, drive } = await ctx.client.viceInspect(async (client) => ({
+      view: await readMachine(client, await cachedRegisterMetadata(client, 0), {
+        history: Math.max(64, last), ...(state.checkpointIds ? { checkpointIds: state.checkpointIds } : {}),
+      }),
+      drive: memspace ? await readDrive(client, await cachedRegisterMetadata(client, memspace), memspace) : undefined,
     }));
+    // The other fields are those of the C64, which a step does not move then.
+    const steppedDrive = drive ? { steppedDrive: { ...drive, note: `step and step_return follow the CPU of drive ${drive.drive} until a checkpoint of the C64 stops; the other values are those of the C64` } } : {};
     const labels = labelsOf(ctx.client);
     const executed = view.history?.length ? analyzeFlow(view.history.slice(-1), view.memory).steps[0] : undefined;
     const reason = state.jammed ? "the CPU executed a JAM opcode and halts until a reset"
       : view.checkpoints.map((checkpoint) => describeCheckpointHit(checkpoint, labels.get(checkpoint.id), executed, symbols)).join("; ");
     const atJam = JAM_OPCODES.has(view.memory[view.registers.pc]!) ? { atJam: true as const } : {};
-    return { ...state, ...(reason ? { reason } : {}), ...atJam, ...describeMachine(view, symbols, { last }) };
+    return { ...state, ...(reason ? { reason } : {}), ...atJam, ...steppedDrive, ...describeMachine(view, symbols, { last }) };
   } catch (error) {
     if (error instanceof ViceSessionLostError) throw error;
     ctx.logger.warn("Unable to read the CPU report", { error: error instanceof Error ? error.message : String(error) });

@@ -113,3 +113,10 @@ test("one warning names all labels without a colon that nothing refers to", () =
   assert.match(warnings[0], /^3 names in column 0.*start \(line 2\), frame \(line 3\), l2 \(line 4\)/);
   assert.match(assemblyToPrgDetailed("* = $c000\nstart lda #1\n rts\n").warnings[0], /"start" in column 0 is taken as a label/);
 });
+
+test("the uses of a zero-page name before its definition are one warning per name", () => {
+  const { diagnostics } = assembleWithDiagnostics("* = $c000\n lda cmdp\n sta cmdp+1\n ldx count\n lda cmdp,x\n rts\ncmdp = $fb\ncount = $fd\n");
+  assert.deepEqual(diagnostics.map(({ line, severity }) => [line, severity]), [[2, "warning"], [4, "warning"]]);
+  assert.equal(diagnostics[0].message, "cmdp: 3 zero-page operands are assembled as absolute, with 3 bytes instead of 2 and one cycle more (lines 2, 3, 5); define cmdp before its first use");
+  assert.match(diagnostics[1].message, /^LDX operand \$00FD is in zero page but/);
+});

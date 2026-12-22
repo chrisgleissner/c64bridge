@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { assembleWithDiagnostics, type DiagnosticsResult, type ListingEntry } from "../../tools/translation/assembler.js";
 import { isWithin } from "../../hostPaths.js";
 import type { PlacedRange } from "../memoryMap.js";
-import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
+import { constantsOf, parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
 import type { BuildOutput, BuildRequest, ToolchainAdapter } from "../toolchain.js";
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
@@ -82,13 +82,16 @@ export const builtinAdapter: ToolchainAdapter = {
       },
       resolveIncbin: (requested, from) => readInside(root, requested, path.dirname(path.resolve(root, from))).bytes,
     });
+    const symbols = result.symbols ?? new Map<string, number>();
+    const constants = constantsOf(symbols);
     return {
       ok: result.ok && result.prg !== undefined,
       diagnostics: result.diagnostics.map((d) => ({
         file: d.file, line: d.line, severity: d.severity, message: d.suggestion ? `${d.message} (did you mean ${d.suggestion}?)` : d.message, tool: "builtin",
       })),
       ...(result.prg ? { prg: result.prg } : {}),
-      labels: result.symbols ?? new Map(),
+      labels: new Map([...symbols].filter(([name]) => !constants.has(name))),
+      constants: new Map([...symbols].filter(([name]) => constants.has(name))),
       placed: placedRanges(result, request.segments),
       written: result.listing.filter((entry) => entry.byteCount > 0).map((entry) => ({
         start: entry.address, end: entry.address + entry.byteCount - 1, instruction: entry.cycles !== undefined, text: entry.text,

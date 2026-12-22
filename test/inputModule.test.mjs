@@ -35,14 +35,16 @@ function createInputContext({ platformId = "c64u", recorder } = {}) {
     },
     async viceJoystickPress(port, activeLowMask) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask });
+      return activeLowMask;
     },
     async viceCpuStopped() { return false; },
     async viceJoystickTap(port, activeLowMask, durationMs) {
       writes.push({ kind: "vice_joystick_tap", port, activeLowMask, durationMs });
       return recorder?.hold ?? { frames: 1, heldMs: 20, standard: "PAL" };
     },
-    async viceJoystickRelease(port) {
-      writes.push({ kind: "vice_joyport_set", port, activeLowMask: 0xff });
+    async viceJoystickRelease(port, activeLowMask) {
+      writes.push({ kind: "vice_joystick_release", port, activeLowMask });
+      return recorder?.afterRelease ?? 0xff;
     },
     async readMemoryRaw(address, length) {
       reads.push({ address, length });
@@ -145,6 +147,15 @@ test("c64_input.write_text expands numeric PETSCII tokens", async () => {
   const inject = writes.find((w) => w.kind === "kbd_queue");
   assert.ok(inject);
   assert.deepEqual(Array.from(inject.bytes), [65, 29, 29, 17]);
+});
+
+test("c64_input.write_text types SHIFT letters by their code only, and says so for a text in both cases", async () => {
+  const { ctx, writes } = createInputContext({ platformId: "vice" });
+  const write = async (text) => (await toolRegistry.invoke("c64_input", { op: "write_text", text }, ctx)).content[0].text;
+  assert.match(await write("Dear C64,"), /typed without SHIFT; \{\$C1\} to \{\$DA\}/);
+  assert.equal(await write("{$C4}ear {CLR}c64\\n"), "Sent 10 character(s) to keyboard buffer.");
+  assert.equal(await write("DEAR"), "Sent 4 character(s) to keyboard buffer.");
+  assert.deepEqual([...writes.filter(({ kind }) => kind === "kbd_queue").at(-2).bytes].slice(0, 5), [0xc4, 0x45, 0x41, 0x52, 0x20]);
 });
 
 test("c64_input.write_text sends lowercase letters as PETSCII letters so BASIC accepts them", async () => {
@@ -311,7 +322,7 @@ test("c64_input.joystick supports release and tap actions on vice", async () => 
   assert.equal(releaseResult.isError, undefined);
   assert.equal(tapResult.isError, undefined);
   assert.deepEqual(writes, [
-    { kind: "vice_joyport_set", port: 1, activeLowMask: 0xFF },
+    { kind: "vice_joystick_release", port: 1, activeLowMask: 0x00 },
     { kind: "vice_joystick_tap", port: 2, activeLowMask: 0xEE, durationMs: 10 },
   ]);
   assert.match(tapResult.content[0].text, /up, fire for 1 PAL frame \(20 ms on the C64\)/);
@@ -321,6 +332,17 @@ test("c64_input.joystick supports release and tap actions on vice", async () => 
     assert.match(early.content[0].text, /for 3 PAL frames/);
     assert.match(early.content[0].text, text);
   }
+});
+
+test("c64_input.joystick on vice names the controls that stay held", async () => {
+  const { ctx, writes } = createInputContext({ platformId: "vice", recorder: { afterRelease: 0xf7, hold: { frames: 4, heldMs: 80, standard: "PAL", held: 0xf7 } } });
+  const joystick = async (controls, action) => {
+    const { content, structuredContent } = await toolRegistry.invoke("c64_input", { op: "joystick", port: 2, controls, action }, ctx);
+    return [content[0].text, structuredContent.data.held];
+  };
+  assert.deepEqual(await joystick(["fire"], "tap"), ["Joystick port 2 tapped: fire for 4 PAL frames (80 ms on the C64). Still held: right.", ["right"]]);
+  assert.deepEqual(await joystick(["fire"], "release"), ["Joystick port 2 released: fire. Still held: right.", ["right"]]);
+  assert.deepEqual(writes.at(-1), { kind: "vice_joystick_release", port: 2, activeLowMask: 0xef });
 });
 
 test("c64_input.write_text rejects unrecognised key tokens cleanly", async () => {

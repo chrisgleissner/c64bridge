@@ -12,6 +12,8 @@ export interface CartridgeRom {
   /** Host file name, for messages. */
   readonly name: string;
   readonly bytes: Uint8Array;
+  /** The bytes begin with a load address; without it the name decides. */
+  readonly prg?: boolean;
 }
 
 export interface CartridgeImage {
@@ -22,24 +24,29 @@ export interface CartridgeImage {
   readonly startsItself: boolean;
 }
 
+export function checkCartridgeName(name: string): void {
+  if (!/^[\x20-\x7e]{1,32}$/.test(name)) throw new Error("The cartridge name needs 1 to 32 ASCII characters");
+}
+
 /**
  * One cartridge from ROM files in bank order. Each file begins a new bank and is filled up with $FF; a PRG loses its load
  * address, which must be that of its bank.
  */
 export function buildCartridge(name: string, files: readonly CartridgeRom[]): CartridgeImage {
-  if (!/^[\x20-\x7e]{1,32}$/.test(name)) throw new Error("The cartridge name needs 1 to 32 ASCII characters");
+  checkCartridgeName(name);
   if (files.length === 0) throw new Error("A cartridge needs at least one ROM file");
   const roms: Buffer[] = [];
+  const wrongPlace = (file: string, load: number) => new Error(`${file} is assembled for $${load.toString(16).toUpperCase().padStart(4, "0")}, but its bank appears at $8000`);
   let banks = 0;
-  for (const { name: file, bytes } of files) {
-    const prg = /\.prg$/i.test(file);
+  /** The file for the upper half of a 16 KB cartridge. With a third bank the cartridge becomes a Magic Desk, which shows each bank at $8000. */
+  let upperHalf: string | undefined;
+  for (const { name: file, bytes, prg = /\.prg$/i.test(file) } of files) {
     const data = bytes.subarray(prg ? 2 : 0);
     if (data.length === 0) throw new Error(`${file} is empty`);
     if (prg) {
       const load = bytes[0]! | (bytes[1]! << 8);
-      if (load !== 0x8000 && !(load === 0xa000 && banks === 1)) {
-        throw new Error(`${file} is assembled for $${load.toString(16).toUpperCase().padStart(4, "0")}, but its bank appears at $8000`);
-      }
+      if (load === 0xa000 && banks === 1) upperHalf = file;
+      else if (load !== 0x8000) throw wrongPlace(file, load);
     }
     const count = Math.ceil(data.length / BANK);
     banks += count;
@@ -47,6 +54,7 @@ export function buildCartridge(name: string, files: readonly CartridgeRom[]): Ca
     roms.push(Buffer.concat([data, Buffer.alloc(count * BANK - data.length, 0xff)]));
   }
   const magicDesk = banks > 2;
+  if (magicDesk && upperHalf !== undefined) throw wrongPlace(upperHalf, 0xa000);
   while (magicDesk && banks !== 4 && banks !== 8 && banks !== MAX_BANKS) {
     roms.push(Buffer.alloc(BANK, 0xff));
     banks += 1;

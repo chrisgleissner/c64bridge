@@ -103,6 +103,12 @@ function expandPetsciiTokens(text: string): string {
   });
 }
 
+/** A text in both cases loses its capitals, which looks like a fault of a program that shows the lower-case character set. */
+function mixedCaseNote(text: string): string {
+  const letters = text.replace(/\{[^}]+\}|\\[nr]/g, "");
+  return /[a-z]/.test(letters) && /[A-Z]/.test(letters) ? " All letters were typed without SHIFT; {$C1} to {$DA} type SHIFT letters, the capitals of the lower-case character set." : "";
+}
+
 // ---------------------------------------------------------------------------
 // Joystick helpers
 // Bits 0-4: Up / Down / Left / Right / Fire, active LOW (0 = pressed).
@@ -125,6 +131,13 @@ const KEYBOARD_INPUTS = [
 ] as const;
 const JOYSTICK_INPUTS = ["up", "down", "left", "right", "fire", "fire2", "fire3"] as const;
 const INPUT_TRANSITIONS = ["press", "release", "tap"] as const;
+
+/** The controls whose line is low. */
+function pressedControls(lines: number): string[] {
+  return Object.entries(JOYSTICK_BIT).filter(([, bit]) => (lines & (1 << bit)) === 0).map(([control]) => control);
+}
+
+const stillHeld = (controls: readonly string[]): string => (controls.length > 0 ? ` Still held: ${controls.join(", ")}.` : "");
 
 function joystickByte(controls: readonly string[]): number {
   let mask = 0xff;
@@ -163,7 +176,7 @@ export const writeTextArgsSchema = objectSchema({
   properties: {
     op: literalSchema("write_text"),
     text: stringSchema({
-      description: "Text to type: printable ASCII (letters sent as PETSCII upper case), \\n for RETURN, and {TOKEN}s such as {RETURN}, {CLR}, {F1}…{F8}, {UP}, colour names, {$1D}/{29}. Unmappable characters and unknown tokens are rejected.",
+      description: "Text to type: printable ASCII (letters are typed without SHIFT; SHIFT letters are {$C1} to {$DA}), \\n for RETURN, and {TOKEN}s such as {RETURN}, {CLR}, {F1}…{F8}, {UP}, colour names, {$1D}/{29}. Unmappable characters and unknown tokens are rejected.",
       minLength: 1,
       maxLength: 512,
     }),
@@ -228,7 +241,7 @@ export const joystickArgsSchema = objectSchema({
       },
     ),
     action: stringSchema({
-      description: "press = hold until a release call; release = restore all bits; tap = press then release after durationMs.",
+      description: "press = hold until a release call; release = end the hold of controls (empty: of all); tap = press then release after durationMs.",
       enum: ["press", "release", "tap"],
     }),
     durationMs: optionalSchema(numberSchema({
@@ -336,7 +349,7 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       }
       ctx.logger.info("Sent keyboard text", { length: expanded.length, status: fed.status });
       const text = fed.success
-        ? `Sent ${expanded.length} character(s) to keyboard buffer.`
+        ? `Sent ${expanded.length} character(s) to keyboard buffer.${mixedCaseNote(parsed.text)}`
         : `Keyboard text not typed: ${expanded.length} character(s) requested.${feedNote(fed)}`;
       return textResult(text, { ...fed, length: expanded.length });
     } catch (error) {
@@ -444,17 +457,18 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
       }
 
       if (parsed.action === "release") {
-        await ctx.client.viceJoystickRelease(port);
-        ctx.logger.info("Released joystick", { port });
-        return textResult(`Joystick port ${port} released.`, { success: true, port, action: "release" });
+        const held = pressedControls(await ctx.client.viceJoystickRelease(port, parsed.controls.length > 0 ? pressedByte : 0x00));
+        ctx.logger.info("Released joystick", { port, controls: parsed.controls, held });
+        const released = parsed.controls.length > 0 ? `released: ${parsed.controls.join(", ")}` : "released";
+        return textResult(`Joystick port ${port} ${released}.${stillHeld(held)}`, { success: true, port, action: "release", held });
       }
 
       if (parsed.action === "press") {
-        await ctx.client.viceJoystickPress(port, pressedByte);
+        const held = pressedControls(await ctx.client.viceJoystickPress(port, pressedByte));
         ctx.logger.info("Pressed joystick", { port, controls: parsed.controls, byte: pressedByte });
         return textResult(
-          `Joystick port ${port} pressed: ${parsed.controls.join(", ") || "none"}.${port === 1 ? " On VICE, port 1 also shows phantom keys while held." : ""}`,
-          { success: true, port, action: "press", controls: parsed.controls },
+          `Joystick port ${port} pressed: ${parsed.controls.join(", ") || "none"}.${stillHeld(held.filter((control) => !parsed.controls.includes(control)))}${port === 1 ? " On VICE, port 1 also shows phantom keys while held." : ""}`,
+          { success: true, port, action: "press", controls: parsed.controls, held },
         );
       }
 
@@ -464,14 +478,15 @@ const inputOperationHandlers: OperationHandlerMap<InputOperationMap> = {
           { details: { port, cpu: "stopped" } },
         );
       }
-      const held = await ctx.client.viceJoystickTap(port, pressedByte, durationMs, ctx.signal);
-      ctx.logger.info("Tapped joystick", { port, controls: parsed.controls, durationMs, ...held });
-      const early = held.interrupted === undefined ? ""
-        : held.interrupted === "jam" ? " The CPU has met a JAM opcode, so the program does not run any more."
+      const { held: lines, ...tap } = await ctx.client.viceJoystickTap(port, pressedByte, durationMs, ctx.signal);
+      const held = lines === undefined ? [] : pressedControls(lines);
+      ctx.logger.info("Tapped joystick", { port, controls: parsed.controls, durationMs, ...tap, held });
+      const early = tap.interrupted === undefined ? ""
+        : tap.interrupted === "jam" ? " The CPU has met a JAM opcode, so the program does not run any more."
         : " A checkpoint stopped the CPU before the end of the tap; it is still stopped.";
       return textResult(
-        `Joystick port ${port} tapped: ${parsed.controls.join(", ") || "none"} for ${held.frames} ${held.standard} frame${held.frames === 1 ? "" : "s"} (${held.heldMs} ms on the C64).${early}`,
-        { success: true, port, action: "tap", controls: parsed.controls, durationMs, ...held },
+        `Joystick port ${port} tapped: ${parsed.controls.join(", ") || "none"} for ${tap.frames} ${tap.standard} frame${tap.frames === 1 ? "" : "s"} (${tap.heldMs} ms on the C64).${early}${stillHeld(held)}`,
+        { success: true, port, action: "tap", controls: parsed.controls, durationMs, ...tap, ...(held.length > 0 ? { held } : {}) },
       );
     } catch (error) {
       if (error instanceof ToolValidationError || error instanceof ToolExecutionError) return toolErrorResult(error);

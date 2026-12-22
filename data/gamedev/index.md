@@ -69,11 +69,11 @@ A `#` names one or more sections of a document, by number or title; read them in
 | `c64://gamedev/index` | this page | 13.0 |
 | `c64://gamedev/architecture` | frame loop, state machine, cycle budgets, VIC bank, safe zero page, memory-map templates | 17.0 |
 | `c64://gamedev/techniques` | raster IRQ and timing, stable raster, open borders, multiplexer, scrolling, collision, input, music, RNG, PAL/NTSC, start-up checks, bitmap modes, multiply/divide, text scroller, side border, FLI | 39.5 |
-| `c64://gamedev/toolchain` | assemblers, a complete C program, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, D64, CRT (8 KB and banked), `.cfg` and REU image | 27.7 |
+| `c64://gamedev/toolchain` | assemblers, a complete C program, C compiler runtimes (zero page, calling convention, linker, startup), build, crunchers, test loop, D64, CRT (8 KB and banked), `.cfg` and REU image | 29.9 |
 | `c64://gamedev/references` | projects and games to learn from, licences | 14.0 |
 | `c64://gamedev/tools` | one default tool per job: assembler, C, UCI library, host CLI, loader, cruncher, assets, tests; licence consequences | 16.1 |
-| `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 9.4 |
-| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 14.5 |
+| `c64://gamedev/crash-record` | 16-byte crash block for hardware diagnosis, BRK/NMI/watchdog handlers, fixture | 9.7 |
+| `c64://gamedev/test-hook` | test-hook contract and include for `c64_test` scenarios | 15.6 |
 | `c64://gamedev/workflow` | calls and arguments to debug, measure, test, lint, add sound, set up a device | 14.1 |
 | `c64://gamedev/exemplar` | Starfall reference game: design, memory map, raster plan with measured PAL/NTSC headroom, scenarios; files at `c64://gamedev/exemplar/<path>` | 14.5 |
 | `c64://gamedev/genres` | genre entry: stock and modern tracks, 1 MHz timing under turbo, budget terms, genre router | 8.9 |
@@ -82,20 +82,20 @@ A `#` names one or more sections of a document, by number or title; read them in
 | `c64://ultimate/hardware` | turbo, SIDs, video, detection, config | 40.0 |
 | `c64://ultimate/leds` | keyboard and case lights of the C64U | 10.5 |
 | `c64://ultimate/networking` | UCI sockets, port 64 DMA service, modem emulation, measured latency, peer, relay and host-fed recipes | 21.8 |
-| `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 10.3 |
-| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 16.6 |
+| `c64://ultimate/streaming` | sampler PCM format, rates, REU ring buffer, Upic picture files, animation rules, per-frame scheduling | 9.9 |
+| `c64://ultimate/multisid` | 8-10 SIDs: limit, address map, split, mixer, LOAD_CONFIG, detection | 15.9 |
 | `c64://ultimate/reu` | REU registers, recipes, loading paths, streaming | 21.2 |
 | `c64://ultimate/uci` | UCI commands, DOS, safe use in a game | 39.4 |
-| `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 17.5 |
+| `c64://ultimate/upic` | Upic technique, framebuffer, palette, limits | 16.8 |
 | `c64://ultimate/bench` | benchmark programs and method (measured figures: hardware, reu, architecture) | 13.4 |
-| `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 21.8 |
-| `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.1 |
+| `c64://graphics/vic/spec` | VIC-II registers, banks, bad lines, timing | 22.7 |
+| `c64://graphics/sprite-charset/best-practices` | sprites, charsets, tool use | 13.8 |
 | `c64://memory/map`, `c64://memory/zero-page-and-workspace` | address map; low memory: free zero page, KERNAL vectors and flags | 14.9, 18.4 |
 | `c64://io/cia/spec`, `c64://io/spec` | CIA timers, keyboard/joystick; I/O area overview | 12.7, 6.9 |
-| `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 10.7, 8.2, 9.9 |
-| `c64://assembly/6510-spec` | opcodes, cycles, addressing | 26.5 |
+| `c64://sound/sid/spec`, `.../file-format`, `.../best-practices` | SID registers, PSID header, note tables | 11.3, 8.2, 9.9 |
+| `c64://assembly/6510-spec` | opcodes, cycles, addressing | 27.7 |
 | `c64://vice/binary-monitor-spec` | wire protocol, only for maintainers of a VICE client | 37.9 |
-| `c64://drive/spec` | tested code for files, status, directory, next part; DOS commands and errors, disk layout | 17.5 |
+| `c64://drive/spec` | tested code for files, status, directory, next part; DOS commands and errors, disk layout | 18.5 |
 | `c64://assembly/recipes` | text input, numbers, fill, copy, compare, two-word parser | 4.8 |
 | `c64://kernal/rom-routines` | KERNAL entry points and what they return | 28.5 |
 

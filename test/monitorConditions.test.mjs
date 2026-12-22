@@ -320,3 +320,8 @@ test("evaluate: an observation of the wrong kind is a programming error, not a s
   assert.throws(() => evaluate({ type: "screen_changed" }, bytes(1), bytes(1)));
   assert.throws(() => evaluate({ type: "checkpoint", address: 0, kind: "exec" }, bytes(1), bytes(1)));
 });
+
+test("an address written as a range names the arguments of a range; a label with an offset stays arithmetic", () => {
+  assert.throws(() => parseAddressArg("$0400-$0410", "$.address"), /looks like a range.*length.*endAddress/);
+  assert.equal(parseAddressArg("screen - $0100", "$.address"), 0x0300);
+});

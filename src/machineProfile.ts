@@ -6,6 +6,7 @@
 // as `unsupported` with the reason; they are never applied silently.
 import fs from "node:fs";
 import path from "node:path";
+import { parseNumericLiteral } from "./numericArg.js";
 import { ToolError, ToolExecutionError, ToolValidationError } from "./tools/errors.js";
 import type { ToolExecutionContext, ToolRunResult } from "./tools/types.js";
 import { itemsMissingFromSnapshot, writeConfigSnapshot, type KeptProfile } from "./tools/meta/config.js";
@@ -43,7 +44,7 @@ function invalid(message: string, field: string): never {
 }
 
 function parseAddress(value: unknown, field: string): number {
-  const address = typeof value === "string" && /^\$[0-9a-f]{3,4}$/i.test(value) ? Number.parseInt(value.slice(1), 16) : value;
+  const address = typeof value === "string" ? parseNumericLiteral(value, `$.machine${field}`) : value;
   const aligned = typeof address === "number" && Number.isInteger(address) && address % 0x20 === 0;
   // $D800-$DBFF is colour RAM and $DC00-$DDFF holds the CIAs; no SID can be mapped there.
   const mappable = aligned && ((address >= 0xd400 && address <= 0xd7e0) || (address >= 0xde00 && address <= 0xdfe0));
@@ -67,7 +68,7 @@ export function parseMachineProfile(value: unknown): MachineProfile {
   if (input.reu !== undefined) {
     const reu = input.reu as Record<string, unknown> | null;
     if (reu === null || typeof reu !== "object" || Array.isArray(reu)) invalid("reu must be an object { sizeMb, image? }.", ".reu");
-    for (const key of Object.keys(reu)) if (key !== "sizeMb" && key !== "image") invalid(`Unknown reu entry "${key}".`, `.reu.${key}`);
+    for (const key of Object.keys(reu)) if (key !== "sizeMb" && key !== "image") invalid(`Unknown reu entry "${key}". Known: sizeMb, image.`, `.reu.${key}`);
     if (typeof reu.sizeMb !== "number" || !REU_SIZES_MB.includes(reu.sizeMb)) invalid(`reu.sizeMb is one of ${REU_SIZES_MB.join(", ")}.`, ".reu.sizeMb");
     if (reu.image !== undefined && (typeof reu.image !== "string" || reu.image.length === 0 || reu.image.length > 4096)) invalid("reu.image must be a non-empty path string.", ".reu.image");
     profile.reu = { sizeMb: reu.sizeMb, ...(reu.image !== undefined ? { image: reu.image as string } : {}) };
@@ -83,7 +84,7 @@ export function parseMachineProfile(value: unknown): MachineProfile {
       const field = `.sids[${index}]`;
       if (entry === null || typeof entry !== "object" || Array.isArray(entry)) invalid("A sids entry is { address, model? }.", field);
       const sid = entry as Record<string, unknown>;
-      for (const key of Object.keys(sid)) if (key !== "address" && key !== "model") invalid(`Unknown sids entry "${key}".`, `${field}.${key}`);
+      for (const key of Object.keys(sid)) if (key !== "address" && key !== "model") invalid(`Unknown sids entry "${key}". Known: address, model.`, `${field}.${key}`);
       const address = parseAddress(sid.address, `${field}.address`);
       if (seen.has(address)) invalid(`SID address $${address.toString(16).toUpperCase()} appears twice.`, `${field}.address`);
       seen.add(address);
@@ -455,6 +456,7 @@ function attachMachineInfo(result: ToolRunResult, info: MachineRunInfo): ToolRun
     content: [...result.content, { type: "text", text: note }],
     ...(data ? { structuredContent: { type: "json", data: { ...data, machine: info } } } : {}),
     metadata: { ...(result.metadata ?? {}), machine: info },
+    wire: { ...result.wire, shown: { ...result.wire?.shown, machine: { ...info, restoreHandle: undefined } } }, // the note names the file
   };
 }
 

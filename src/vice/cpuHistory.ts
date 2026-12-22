@@ -7,6 +7,9 @@
  */
 import type { ViceResourceValue } from "./viceClient.js";
 
+/** VICE 3.10 keeps the count of CPU History Get in 16 bits (monitor_binary.c:1457), so a request for more returns the rest of the division by 65,536. */
+export const MOST_HISTORY = 0xffff;
+
 export const HISTORY_RESOURCE = "MonitorChisLines";
 /** 1,000,001 entries of 24 bytes. At 2 cycles per instruction, the C64 and one 1541 fill them in 50 frames at the earliest. */
 export const SAFE_HISTORY_LINES = 200_000;

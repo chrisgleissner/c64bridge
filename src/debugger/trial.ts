@@ -1,16 +1,16 @@
 /** Runs a routine, or the program for some frames, with changed registers and memory; reports what happened and puts everything back. */
 import type { CpuControl } from "../device.js";
 import type { TrialDiskOutcome } from "../vice/trialDisks.js";
-import type { ViceClient, ViceRegisterMetadata } from "../vice/viceClient.js";
-import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
+import type { ViceClient, ViceCpuHistoryEntry, ViceRegisterMetadata } from "../vice/viceClient.js";
+import { HISTORY_RESOURCE, MOST_HISTORY, startFreshHistory } from "../vice/cpuHistory.js";
 import { hasOwnHandler, selfJumps, walkCode, type ProgramImage } from "./code.js";
 import { diagnose } from "./diagnosis.js";
 import { idleLoop, stayedIn } from "./idle.js";
-import { analyzeFlow, hex2, instructionAt, place, registerText } from "./flow.js";
-import type { Symbols } from "./findings.js";
+import { analyzeFlow, hex2, instructionAt, JSR, place, registerText } from "./flow.js";
+import { isSystemCode, type Symbols } from "./findings.js";
 import { summarizeWrites } from "./writes.js";
 import { cpuRegisters, readMachine, registersLine, type MachineView } from "./inspect.js";
-import { paced } from "./pace.js";
+import { Recording } from "./recording.js";
 import { cyclesPerFrame, videoTiming } from "./timeline.js";
 import { callRoutine, type CalledRoutine } from "./trace.js";
 
@@ -48,20 +48,21 @@ export interface TrialReport {
 type TrialMonitor = Pick<ViceClient,
   "checkpointCreate" | "checkpointSetCondition" | "checkpointDelete" | "registersGet" | "registersSet" | "cpuHistoryGet" | "memGet" | "memGetBank" | "memSet" | "banksAvailable" | "checkpointGet" | "resourceGet" | "resourceSet">;
 
+const CRASHED_AT_BRK = "crashed: BRK executed";
 /** Where a program that has crashed or ended arrives: BRK handler, BASIC error message, BASIC READY loop. */
-const ENDS: ReadonlyMap<number, string> = new Map([
-  [0xfe66, "crashed: BRK executed"], [0xa437, "ended with a BASIC error"], [0xa474, "ended at the BASIC prompt"],
-]);
+const ENDS = [0xfe66, 0xa437, 0xa474];
 
-/** Instructions that are checked of a program that still runs after many frames: about its last 11 frames. The program's idle time is not among them, because a trial ends there. */
-const HISTORY = 65535;
-/**
- * A short trial and one that has ended are checked from their first instruction. VICE runs by the clock of the host, so in
- * warp mode a delay of 10 ms lets a trial of 3 frames run for 13. VICE keeps a million instructions of all its CPUs, which
- * is half as many for the C64 when a drive runs.
- */
-const WHOLE = 400_000;
-const SHORT_FRAMES = 12;
+/** What an arrival at one of ENDS means; undefined when the program has RAM of its own there and only runs through it. */
+function endAt(address: number, memory: Uint8Array, history: MachineView["history"]): string | undefined {
+  if (!isSystemCode(address, memory[1])) return undefined;
+  if (address === 0xa437) return "ended with a BASIC error";
+  if (address === 0xa474) return "ended at the BASIC prompt";
+  // The KERNAL goes the same way after RUN/STOP and RESTORE, and a program can jump there.
+  return history?.slice(-BRK_ENTRY).some((entry) => entry.bytes[0] === 0) ? CRASHED_AT_BRK : "ended: the KERNAL restarts BASIC ($FE66)";
+}
+/** Instructions of the KERNAL between a BRK and $FE66, with room for an interrupt vector of the program. */
+const BRK_ENTRY = 40;
+
 /** The limit of the argument frames. */
 const MOST_FRAMES = 1500;
 /** Instructions that show whether the program idles. */
@@ -95,10 +96,11 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       throw new Error(`try_run could not save the machine, so it could not take its changes back (${messageOf(error)}). With keep: true it runs without that.`);
     });
   }
-  const before = await read(1);
+  const before = await read(0);
   const { registers } = before.view;
-  const frameCycles = cyclesPerFrame(await videoTiming(client));
-  const woken = await cpu.wake();
+  const timing = await videoTiming(client);
+  const frameCycles = cyclesPerFrame(timing);
+  await cpu.wake();
   const created: number[] = [];
   const trap = async (address: number, condition?: string) => {
     const { id } = await client.checkpointCreate({ start: address, end: address, stopOnHit: true, enabled: true, temporary: false, memspace: 0, operations: { execute: true, load: false, store: false } });
@@ -107,9 +109,10 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     return id;
   };
   let called: CalledRoutine | undefined;
+  let recording: Recording | undefined;
   let depth: number | undefined;
   let initial: Uint8Array | undefined;
-  const ends = new Map<number, string>();
+  const ends = new Map<number, number>();
   const program = options.image !== undefined && options.address === options.image.entry ? options.image : undefined;
   let report: Omit<TrialReport, "state">;
   let disks: TrialDiskOutcome | undefined;
@@ -123,7 +126,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     } else if (set.size) {
       await client.registersSet([...set].map(([name, value]) => ({ name, value })), { metadata });
     }
-    for (const [address, text] of ENDS) ends.set(await trap(address), text);
+    for (const address of ENDS) ends.set(await trap(address), address);
     // The program's own idle loop would push its work out of the history, so a trial ends there.
     const from = options.address ?? registers.pc;
     initial = Uint8Array.from(await client.memGet(0, 0xffff));
@@ -131,76 +134,66 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
     for (const address of selfJumps(walkCode(initial, [from], initial[1])).filter((address) => address !== from).slice(0, 16)) halts.set(await trap(address), address);
     depth = await startFreshHistory(client);
 
-    // At a JAM the clock ran on without a history, and after another trial the history is empty. The time then counts from
-    // the first instruction of this trial.
-    let startCycle = woken ? Number.NaN : Number(before.view.history?.[0]?.cycle ?? Number.NaN);
-    const budget = options.frames * frameCycles;
-    const pace = paced(cpu, budget);
+    recording = new Recording(client, cpu, metadata, timing, options.frames);
     let cycles = 0;
     let outcome: string | undefined;
-    let returned = false;
+    let returnedAt: number | undefined;
     let waitedAt = -1;
     let waitedSince = 0;
-    const deadline = Date.now() + 2_000 + options.frames * 80;
-    while (outcome === undefined && cycles < budget && Date.now() < deadline) {
+    const deadline = Date.now() + 5_000 + options.frames * 120;
+    while (outcome === undefined && !recording.over && Date.now() < deadline) {
       options.signal?.throwIfAborted();
-      // Short runs find an early end; later ones cost less.
-      const stop = await pace.run(cycles > 10 * frameCycles ? 100 : 21);
-      const [entry] = (await client.cpuHistoryGet(1, 0, metadata)).slice(-1);
-      if (Number.isNaN(startCycle)) startCycle = Number((await client.cpuHistoryGet(WHOLE, 0, metadata))[0]?.cycle ?? Number.NaN) - 1;
-      cycles = Math.max(0, Number(entry?.cycle ?? startCycle) - startCycle) || 0;
-      pace.reached(cycles);
+      const stop = await recording.run();
+      if (recording.begin === undefined && !stop.jammed) continue; // a checkpoint on the first instruction does not end the trial before it
+      cycles = recording.cycles;
       if (stop.jammed) outcome = "crashed: JAM opcode executed";
-      else if (called && stop.checkpointIds.includes(called.trap)) { outcome = "returned"; returned = true; }
-      else for (const id of stop.checkpointIds) {
-        const halt = halts.get(id);
-        if (halt === undefined) outcome ??= ends.get(id) ?? `stopped at checkpoint ${id}`;
-        else if (hasOwnHandler(Uint8Array.from(await client.memGet(0, 0xffff)), (cpuRegisters(await client.registersGet(0), metadata).p & 4) !== 0)) {
+      else if (called && stop.checkpointIds.includes(called.trap)) returnedAt = await called.returned(await recording.tail(MOST_HISTORY));
+      if (returnedAt !== undefined) outcome = "returned";
+      else if (outcome === undefined) for (const id of stop.checkpointIds.filter((id) => id !== called?.trap)) {
+        const [halt, end] = [halts.get(id), ends.get(id)];
+        if (halt === undefined && end === undefined) { outcome ??= `stopped at checkpoint ${id}`; continue; }
+        const memory = Uint8Array.from(await client.memGet(0, 0xffff));
+        if (halt === undefined) {
+          outcome ??= endAt(end!, memory, await recording.tail(BRK_ENTRY));
+          if (outcome === undefined) await client.checkpointDelete(id);
+        } else if (hasOwnHandler(memory, (cpuRegisters(await client.registersGet(0), metadata).p & 4) !== 0)) {
           // The program's interrupts do the work from here on.
           halts.delete(id);
           await client.checkpointDelete(id);
         } else outcome ??= `ended: it jumps to itself at ${place(halt, symbols)}`;
       }
       if (outcome !== undefined || stop.stopped) continue;
-      const [tail, memory] = await Promise.all([client.cpuHistoryGet(TAIL, 0, metadata), client.memGet(0, 0xffff)]);
-      const idle = idleLoop(tail.filter((entry) => Number(entry.cycle) > startCycle), Uint8Array.from(memory), symbols);
+      const [tail, memory] = await Promise.all([recording.tail(TAIL), client.memGet(0, 0xffff)]);
+      const idle = idleLoop(tail, Uint8Array.from(memory), symbols);
       if (!idle || idle.start !== waitedAt) waitedSince = cycles;
       waitedAt = idle?.start ?? -1;
       let waits = idle !== undefined && cycles - waitedSince >= WAIT_FRAMES * frameCycles;
       if (idle && !idle.stuck && waits) {
         // A program that waits for the raster once per frame does its work in between.
-        const since = startCycle + waitedSince;
-        const all = await client.cpuHistoryGet(Math.min(HISTORY, Math.ceil((cycles - waitedSince) / 2) + 64), 0, metadata);
-        if (!stayedIn(all.filter((entry) => Number(entry.cycle) >= since), Uint8Array.from(memory), idle)) { waits = false; waitedAt = -1; }
+        if (!stayedIn(await recording.since(waitedSince), Uint8Array.from(memory), idle)) { waits = false; waitedAt = -1; }
       }
       if (idle && (idle.stuck || waits)) outcome = `ended: it ${idle.text}`;
     }
-    const reach = options.frames <= SHORT_FRAMES || outcome !== undefined ? WHOLE : HISTORY;
-    const wanted = Math.min(reach, Math.ceil(cycles / 2) + 64);
-    const after = await read(wanted);
+    const [after, { entries: own, whole }] = await Promise.all([read(0), recording.result()]);
+    const returned = returnedAt !== undefined;
     const crashed = outcome?.startsWith("crashed") ?? false;
-    const history = after.view.history ?? [];
-    // Only what the trial executed counts, not the program before it.
-    const own = history.filter((entry) => Number(entry.cycle) > startCycle);
-    // The history was empty at the start, so it is whole while VICE has fewer instructions than were asked for.
-    const whole = history.length < wanted;
     const complete = whole && options.address !== undefined && own[0]?.pc === options.address;
     // The memory at the start says nothing about the first instruction of a history that begins later.
     const flow = analyzeFlow(own, after.view.memory, whole ? initial : undefined);
-    const diagnosis = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
-    const stored = summarizeWrites(flow, symbols, { ...(whole ? { before: before.view.memory } : {}), now: after.view.memory, loops: 4, chips: 12, single: 8 });
+    const diagnosis = diagnose({ view: { ...after.view, history: own }, ram: after.ram, io: after.io, symbols, stopped: true, complete, returned, atCheckpoint: outcome?.startsWith("stopped at checkpoint") ?? false, flow, frameCycles, ...(whole ? { before: initial } : {}), lines: crashed ? 10 : 6 });
+    const stored = summarizeWrites(flow, symbols, { ...(whole ? { before: initial } : {}), now: after.view.memory, loops: 4, chips: 12, single: 8 });
     const recorded = own.length ? (Number(own[own.length - 1]!.cycle - own[0]!.cycle) / frameCycles).toFixed(1) : "0";
     const partial = !whole && !crashed && own.length > 0
       ? [`The history holds only the last ${recorded} frames of the trial, so writes and faults are from these; changed compares the memory before and after the whole trial. Fewer frames show what the program did first.`] : [];
-    const transfer = outcome === undefined ? serialTransfer(cpuRegisters(await client.registersGet(0), metadata), after.view.memory, options.frames) : [];
+    const transfer = outcome === undefined ? serialTransfer(cpuRegisters(await client.registersGet(0), metadata), after.view.memory, options.frames, own) : [];
     const notes = [...(crashed && options.address !== undefined ? basicLine(options.address, before.view.memory, symbols) : []), ...(diagnosis.notes ?? []), ...transfer, ...partial];
     const brk = [...own].reverse().find((entry) => entry.bytes[0] === 0);
     const changed = describeChanges(before, after, symbols, options, whole ? stored.addresses : new Set());
     report = {
       outcome: outcome ?? `still running after ${(cycles / frameCycles).toFixed(1)} frames`,
       ...(options.address === undefined ? {} : { returned }),
-      ...(returned && complete ? { cycles: ownCycles(own, options.address!) } : returned ? { cycles } : {}),
-      regs: outcome === ENDS.get(0xfe66) && brk ? registerText({ ...brk, p: brk.flags }) : registersLine(after.view.registers),
+      ...(returnedAt === undefined ? {} : { cycles: returnedAt + RTS_CYCLES - recording.begin! }),
+      regs: outcome === CRASHED_AT_BRK && brk ? registerText({ ...brk, p: brk.flags }) : registersLine(after.view.registers),
       ...(options.writes.length ? { patched: options.writes.map((write) => describePatch(write, before.view.memory, symbols)) } : {}),
       ...(stored.lines.length ? { writes: stored.lines } : whole ? {} : { writes: [`none in the last ${recorded} frames, which is all that the history still holds`] }),
       ...(changed.length ? { changed } : {}),
@@ -210,6 +203,7 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
       ...(!returned && !outcome?.startsWith("ended: it") && diagnosis.last ? { last: diagnosis.last } : {}),
     };
   } finally {
+    await recording?.close();
     for (const id of created) await client.checkpointDelete(id).catch(() => undefined);
     // After a restore the history would describe the trial and not the program.
     if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth).catch(() => undefined);
@@ -225,18 +219,24 @@ export async function runTrial(client: TrialMonitor, cpu: CpuControl, metadata: 
 
 /** KERNAL routines that wait for a device on the serial bus. */
 const SERIAL = { start: 0xed09, end: 0xeeb2 };
+/** Entries of the ROM routines behind $FFB4 and $FFB1; A holds the device. */
+const KERNAL_TALK = 0xed09;
+const KERNAL_LISTEN = 0xed0c;
 /** Return addresses in these routines name the call. */
 const TRANSFERS = [{ name: "LOAD", start: 0xf4a5, end: 0xf5dc }, { name: "SAVE", start: 0xf5dd, end: 0xf6bb }];
 
 /** Names the KERNAL transfer that the end of the trial has interrupted, so that nobody takes a slow drive for a hang. */
-function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number): string[] {
+function serialTransfer({ pc, sp }: { readonly pc: number; readonly sp: number }, memory: Uint8Array, frames: number, history: readonly ViceCpuHistoryEntry[]): string[] {
   if ((memory[1]! & 2) === 0) return []; // no KERNAL ROM
-  const returns = Array.from({ length: Math.max(0, 0xff - sp - 1) }, (_, index) => memory[0x101 + sp + index]! | (memory[0x102 + sp + index]! << 8));
-  if (![pc, ...returns.slice(0, 16)].some((address) => address >= SERIAL.start && address <= SERIAL.end)) return [];
+  // The stack also holds data: two bytes are a return address only behind a JSR.
+  const returns = Array.from({ length: Math.max(0, 0xff - sp - 1) }, (_, index) => memory[0x101 + sp + index]! | (memory[0x102 + sp + index]! << 8)).filter((address) => memory[address - 2] === JSR);
+  if (![pc, ...returns.slice(0, 8)].some((address) => address >= SERIAL.start && address <= SERIAL.end)) return [];
   const call = TRANSFERS.find(({ start, end }) => returns.some((address) => address >= start && address <= end));
   const name = memory[0xbb]! | (memory[0xbc]! << 8);
   const file = String.fromCharCode(...memory.subarray(name, name + memory[0xb7]!));
-  const what = call ? `${call.name}${/^[ -_]+$/.test(file) ? ` "${file}"` : ""},${memory[0xba]}` : `a transfer with device ${memory[0xba]}`;
+  // $BA is the device of SETLFS, which LOAD and SAVE use. A program can also call LISTEN and TALK with a device in A.
+  const addressed = [...history].reverse().find(({ pc }) => pc === KERNAL_TALK || pc === KERNAL_LISTEN);
+  const what = call ? `${call.name}${/^[ -_]+$/.test(file) ? ` "${file}"` : ""},${memory[0xba]}` : `a serial transfer${addressed ? ` with device ${addressed.a & 0x1f}` : ""}`;
   return [`The trial ended in the KERNAL during ${what}. A disk drive needs about a second to start and several to transfer a file: ${frames < MOST_FRAMES ? `give more frames (at most ${MOST_FRAMES}), or ` : ""}keep: true and let the program run.`];
 }
 
@@ -255,12 +255,7 @@ function restoredText(disks: TrialDiskOutcome | undefined): string {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function ownCycles(history: NonNullable<MachineView["history"]>, address: number): number {
-  const first = history.find((entry) => entry.pc === address) ?? history[0];
-  const last = history[history.length - 1];
-  // The last instruction is the RTS, 6 cycles.
-  return first && last ? Number(last.cycle - first.cycle) + 6 : 0;
-}
+const RTS_CYCLES = 6;
 
 function describePatch(write: TrialOptions["writes"][number], memory: Uint8Array, symbols: Symbols): string {
   const bytes = (values: Uint8Array) => Array.from(values.subarray(0, 12), hex2).join(" ") + (values.length > 12 ? " .." : "");
@@ -300,9 +295,14 @@ function describeChanges(before: Image, after: Image, symbols: Symbols, options:
     if (run && entry.address - run[run.length - 1]!.address === 1 && !symbols.has(entry.address)) run.push(entry);
     else runs.push([entry]);
   }
-  const lines = runs.slice(0, 16).map((run) => {
+  // After disk or screen calls many of the KERNAL's own variables differ. They share one line.
+  const system = runs.filter((run) => run[0]!.address >= 0x90 && run[run.length - 1]!.address < 0xf7 && !run.some(({ address }) => symbols.has(address))).flat();
+  const others = system.length < 4 ? runs : runs.filter((run) => !system.includes(run[0]!));
+  const lines = others.slice(0, 16).map((run) => {
     const bytes = (values: number[]) => `${values.slice(0, 6).map(hex2).join(" ")}${values.length > 6 ? " .." : ""}`;
     return `${place(run[0]!.address, symbols)}${run.length > 1 ? ` ${run.length} bytes` : ""}: ${bytes(run.map((entry) => entry.old))} -> ${bytes(run.map((entry) => entry.now))}`;
   });
-  return runs.length > 16 ? [...lines, `... and ${runs.length - 16} more places`] : lines;
+  if (others.length > 16) lines.push(`... and ${others.length - 16} more places`);
+  if (others !== runs) lines.push(`KERNAL variables: ${system.map(({ address, old, now }) => `$${hex2(address)} ${hex2(old)}->${hex2(now)}`).join(", ")}`);
+  return lines;
 }

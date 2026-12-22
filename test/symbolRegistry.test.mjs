@@ -1,5 +1,8 @@
 import test from "#test/runner";
 import assert from "#test/assert";
+import { viceLabelText } from "../src/project/toolchain.js";
+import { nearestSymbol } from "../src/testing/crashDiagnosis.js";
+import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { clearViceSymbols, getSymbolAddress, getViceSymbol, getViceSymbols, parseViceSymbolFile, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 
 test.afterEach(() => {
@@ -68,4 +71,44 @@ test("linker names such as __ZP_SIZE__ can be used by name but do not name an ad
   } finally {
     clearViceSymbols();
   }
+});
+
+const PROGRAM_LABELS = new Map([["start", 0x080d], ["draw", 0x0815]]);
+const load = (constants) => {
+  const symbols = parseViceSymbolFile(viceLabelText(PROGRAM_LABELS, new Map(constants)));
+  setViceSymbols(symbols);
+  return getViceSymbols();
+};
+
+test("a constant of a project's label file is known by name and gives no name to a place in the program", () => {
+  const names = load([["BONUS", 2100], ["white", 1]]);
+  assert.equal(getSymbolAddress("BONUS"), 2100);
+  assert.equal(names.has(2100), false);
+  assert.equal(nearestSymbol(0x0838, names), "draw+35");
+  // $0001 is the CPU port, and the number 1 is a colour.
+  assert.equal(names.has(1), false);
+});
+
+test("a constant names a zero-page variable or a register, but nothing above it", () => {
+  const names = load([["lives", 6], ["BORDER", 0xd020]]);
+  assert.equal(names.get(6), "lives");
+  assert.equal(names.get(0xd020), "BORDER");
+  assert.equal(nearestSymbol(6, names), "lives");
+  assert.equal(nearestSymbol(0xa1, names), undefined);
+});
+
+test("two constants with one value give both names, more give none, and a label comes before a constant", () => {
+  const names = load([["score", 7], ["yellow", 7], ["a", 8], ["b", 8], ["c", 8], ["limit", 0x0815]]);
+  assert.equal(names.get(7), "score/yellow");
+  assert.equal(names.has(8), false);
+  assert.equal(names.get(0x0815), "draw");
+});
+
+test("the assembler tells constants from places, also where a place is defined with =", () => {
+  const { symbols } = assemblyToPrgDetailed([
+    "BONUS = 2100", "next = BONUS + $10", "bits .equ %101 * 2", " .equ letter, 'A'", " *= $c000", "table: .byte 1, 2", "second = table + 1", "here = *", " lda BONUS",
+  ].join("\n"));
+  assert.deepEqual([...symbols.constants].sort(), ["BONUS", "bits", "letter", "next"]);
+  assert.equal(symbols.get("second"), 0xc001);
+  assert.equal(symbols.get("bits"), 10);
 });

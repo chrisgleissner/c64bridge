@@ -851,6 +851,31 @@ test("disassemble annotates with registered symbols on every backend (HARD04-002
   assert.match(res.content[0].text, /stale:/i);
 });
 
+test("disassemble completes an instruction that the length cuts, and reads only its missing bytes", async () => {
+  const memory = new Map([[0xc000, 0xea], [0xc001, 0xad], [0xc002, 0x0d], [0xc003, 0xdc]]);
+  const reads = [];
+  const ctx = {
+    client: createMockClient({
+      async readMemoryRaw(address, length) {
+        reads.push([address, length]);
+        return Uint8Array.from({ length }, (_, index) => memory.get(address + index) ?? 0x60);
+      },
+    }),
+    logger: createLogger(),
+    platform: { id: "vice", features: [], limitedFeatures: [] },
+  };
+
+  const cut = await toolRegistry.invoke("c64_memory", { op: "disassemble", address: "$C000", length: 2 }, ctx);
+  assert.match(cut.content[0].text, /LDA \$DC0D/);
+  assert.doesNotMatch(cut.content[0].text, /\.byte/);
+  assert.deepEqual(reads, [[0xc000, 2], [0xc002, 2]]);
+
+  // At the end of memory there is nothing more to read.
+  memory.set(0xffff, 0xad);
+  const last = await toolRegistry.invoke("c64_memory", { op: "disassemble", address: "$FFFF", length: 1 }, ctx);
+  assert.match(last.content[0].text, /\.byte/);
+});
+
 test("disassemble rejects unknown symbols", async () => {
   const ctx = {
     client: createMockClient(),
@@ -1238,7 +1263,7 @@ test("save_memory rejects reversed ranges", async () => {
 });
 
 test("save_memory surfaces filesystem write failures", async () => {
-  const originalWriteFile = fs.promises.writeFile;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "c64bridge-memory-"));
   const ctx = {
     client: createMockClient({
       async readMemoryRaw() {
@@ -1247,23 +1272,19 @@ test("save_memory surfaces filesystem write failures", async () => {
     }),
     logger: createLogger(),
   };
-
-  fs.promises.writeFile = async () => {
-    throw new Error("disk full");
-  };
-
   try {
+    fs.writeFileSync(path.join(dir, "file"), "");
     const res = await toolRegistry.invoke("c64_memory", {
       op: "save_memory",
       startAddress: "$2000",
       endAddress: "$2001",
-      filePath: "/tmp/c64bridge-save-memory-error.bin",
+      filePath: path.join(dir, "file", "below-a-file.bin"),
     }, ctx);
 
     assert.equal(res.isError, true);
-    assert.equal(res.metadata.error.kind, "unknown");
+    assert.match(res.content[0].text, /ENOTDIR|EEXIST|not a directory/i);
   } finally {
-    fs.promises.writeFile = originalWriteFile;
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

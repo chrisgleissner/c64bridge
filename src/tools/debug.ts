@@ -39,7 +39,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseChipState, type ChipState } from "../debugger/chips.js";
-import { CYCLES_PER_MS } from "../debugger/pace.js";
+import { Recording } from "../debugger/recording.js";
 import { cyclesPerFrame, describeTimeline, videoTiming } from "../debugger/timeline.js";
 import { HISTORY_RESOURCE, startFreshHistory } from "../vice/cpuHistory.js";
 import { setTimeout as delay } from "node:timers/promises";
@@ -443,11 +443,12 @@ async function stepResult(
   const unfinished = outcome !== undefined && outcome.stopped === false;
   const early = !unfinished && outcome !== undefined && (outcome.jammed || (outcome.checkpointIds?.length ?? 0) > 0);
   const { cpu: _cpu, ...report } = await reportCpu(ctx, {
-    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}) },
+    state: { cpu: "stopped", ...(outcome?.checkpointIds?.length ? { checkpointIds: outcome.checkpointIds } : {}), ...(outcome?.jammed ? { jammed: true } : {}), ...(outcome?.memspace ? { memspace: outcome.memspace } : {}) },
     ...(options.last !== undefined ? { last: options.last } : {}),
   });
   const pc = report.pc ?? (outcome?.pc === undefined ? undefined : formatAddress(outcome.pc));
-  const where = pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
+  const drive = report.steppedDrive;
+  const where = drive ? ` with the CPU of drive ${drive.drive} at PC=${drive.pc}, which is the one that steps now; the C64 is at PC=${pc}` : pc === undefined ? " at an unknown PC" : ` at PC=${pc}`;
   if (unfinished) {
     return textResult(`${what} did not finish within the wait; the tool stopped the CPU${where}.`, { success: false, stopped: false, ...options.extra, ...report, ...(pc ? { pc } : {}) });
   }
@@ -527,6 +528,9 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
       if (parsed.label) labelsOf(ctx.client).set(created.id, parsed.label);
       else labelsOf(ctx.client).delete(created.id);
       ctx.logger.info("Created VICE checkpoint", { id: created.id, start: formatAddress(created.start), label: parsed.label });
+      // VICE has no silent count: the monitor sends a message for each hit, and every answer waits behind them.
+      const slow = created.stopOnHit || !created.enabled ? {}
+        : { warning: "VICE reports each hit, so in code that runs often this checkpoint slows every later call. Delete it soon, or count with trace." };
       if (parsed.waitMs !== undefined) {
         // Waiting for the hit means running to it, also from a stop.
         if (wasStopped) await ctx.client.viceExitMonitor();
@@ -537,13 +541,14 @@ const debugOperationHandlers: OperationHandlerMap<DebugOperationMap> = {
           {
             checkpoint: { id: created.id, ...(condition ? { condition } : {}) }, hit,
             ...(hit ? {} : { note: `Checkpoint ${created.id} was not hit ${report.cpu === "stopped" ? "before the CPU stopped for another reason" : `within ${parsed.waitMs} ms`} and stays set.` }),
+            ...slow,
             ...report,
           },
           { success: true, id: created.id, hit },
         );
       }
       return jsonResult(
-        { checkpoint: { ...formatCheckpoint(created, parsed.label), ...(condition ? { condition } : {}) } },
+        { checkpoint: { ...formatCheckpoint(created, parsed.label), ...(condition ? { condition } : {}) }, ...slow },
         { success: true, id: created.id },
       );
     } catch (error) {
@@ -1121,17 +1126,21 @@ async function frameTimeline(ctx: DebugCtx, frames: number) {
   return await ctx.client.viceControlCpu(async (client, cpu) => {
     const metadata = await cachedRegisterMetadata(client, 0);
     const timing = await videoTiming(client);
-    // A frame holds at most 9,828 instructions of 2 cycles.
-    const wanted = (frames + 2) * 9828;
     const depth = await startFreshHistory(client);
+    // Wherever the run begins, one frame more holds `frames` complete ones.
+    const recording = new Recording(client, cpu, metadata, timing, frames + 1);
     try {
-      const stop = await cpu.run(Math.ceil((frames + 1.5) * cyclesPerFrame(timing) / CYCLES_PER_MS));
-      const view = await readMachine(client, metadata, { history: Math.min(65535, wanted) });
+      const deadline = Date.now() + 10_000;
+      let stop = await recording.run();
+      while (!stop.stopped && !recording.over && Date.now() < deadline) stop = await recording.run();
+      const { entries: history } = await recording.result();
+      const view = { ...await readMachine(client, metadata, { history: 0 }), history };
       if (stop.stopped) cpu.leaveStopped(stop);
-      if (!view.history?.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
+      if (!view.history.length) throw new ToolExecutionError("The CPU history is not available; it needs VICE 3.10.");
       const { line = 0, cycle = 0 } = view.registers;
       return { ...describeTimeline(view.history, view.memory, { line, cycle }, timing, getViceSymbols()), ...(stop.stopped ? { stoppedAt: stop.checkpointIds } : {}) };
     } finally {
+      await recording.close();
       if (depth !== undefined) await client.resourceSet(HISTORY_RESOURCE, depth);
     }
   });
@@ -1179,12 +1188,6 @@ async function diagnoseFromHistory(ctx: DebugCtx, options: { lines: number; show
   return { verdict, ...state, ...(reason ? { reason } : {}), ...rest };
 }
 
-/** The address of the label `crash_record` in the loaded symbols. */
-function crashRecordSymbol(symbols: ReadonlyMap<number, string>): number | undefined {
-  for (const [address, name] of symbols) if (name === "crash_record") return address;
-  return undefined;
-}
-
 /**
  * Hardware path (Ultimate 64, C64 Ultimate, U2 family). The REST API has no register read, so the
  * report comes from the `crash_record` block that the program writes (roadmap section 3.1). The
@@ -1198,7 +1201,7 @@ async function diagnoseHardware(
 ) {
   const symbols = getViceSymbols();
   const given = parsed.crashRecord as string | undefined;
-  const address = given !== undefined ? parseAddress(given, "crashRecord") : crashRecordSymbol(symbols);
+  const address = given !== undefined ? parseAddress(given, "crashRecord") : getSymbolAddress("crash_record");
   if (address === undefined) {
     return jsonResult(
       {

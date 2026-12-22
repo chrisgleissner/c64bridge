@@ -117,6 +117,24 @@ keep:   ldy #0              ; per call: A, status, number of open files ($98)
         o.basicLoad = await m.basic(block("Load a data or machine-code file", "basic"));
         o.basicLoadData = await m.peek(0xc000, 3);
 
+        const rel = block("Write and read records of a relative file", "basic");
+        o.rel = await m.basic(rel);
+        o.relNew = await m.basic(change(change(change(rel, "BOOK,L", "NEW,L"), "R=20", "R=6", 2), "PRINT#2", "R=7:GOSUB 100:PRINT E:R=6:GOSUB 100:PRINT#2"));
+        o.relAgain = await m.basic(rel);
+        // record 300 needs the high byte; byte 5 of a record; a text longer than the record; the first byte of the next record is unchanged
+        o.relMore = await m.basic(change(rel, "30 R=20:GOSUB 100:PRINT E;E$\n40 PRINT#2,\"EVA,555-1234\"\n50 R=20:GOSUB 100:INPUT#2,N$,T$:PRINT N$;\" \";T$\n60 R=2:GOSUB 100:GET#2,A$:IF A$=CHR$(255) THEN PRINT \"RECORD 2 IS FREE\"\n",
+          `30 R=20:GOSUB 100
+31 PRINT#15,"P"+CHR$(3)+CHR$(20)+CHR$(0)+CHR$(5):INPUT#2,A$:PRINT "FROM 5: ";A$
+32 PRINT#15,"P"+CHR$(3)+CHR$(44)+CHR$(1)+CHR$(1):INPUT#15,E,E$,T,S:PRINT E:PRINT#2,"R300"
+33 R=44:GOSUB 100:GET#2,A$:PRINT "44:";ASC(A$)
+34 PRINT#15,"P"+CHR$(3)+CHR$(44)+CHR$(1)+CHR$(1):INPUT#15,E,E$,T,S:INPUT#2,A$:PRINT E;A$
+35 R=7:GOSUB 100:A$="1234567890":A$=A$+A$+A$+A$
+36 PRINT#2,A$:INPUT#15,E,E$,T,S:PRINT "40:";E
+37 R=8:GOSUB 100:GET#2,A$:PRINT "8:";ASC(A$)
+38 R=7:GOSUB 100:B$="1234567890":B$=LEFT$(B$+B$+B$+B$,39)
+39 PRINT#2,B$:INPUT#15,E,E$,T,S:PRINT "39:";E
+40 R=7:GOSUB 100:INPUT#2,A$:PRINT LEN(A$)
+`));
         const probe = servedBlock("c64://basic/pitfalls", "Check whether a drive", "basic");
         o.probe = await m.basic(probe);
         o.probe9 = await m.basic(change(change(probe, "15,8,15", "15,9,15"), "DRIVE 8", "DRIVE 9", probe.split("DRIVE 8").length - 1));
@@ -198,6 +216,14 @@ viceKnowledgeTest(["DRV-103"], "the BASIC program loads the file once, to the ad
   const o = await observe(vice);
   assert.match(text(o.basicLoad), /LOADED\nREADY\./);
   assert.deepEqual(o.basicLoadData, [11, 22, 33]);
+});
+
+viceKnowledgeTest(["DRV-105", "DRV-106", "DRV-107", "DRV-108"], "the relative file is created or opened, a record behind the end gives status 50 and is written, and a record holds 40 bytes with the RETURN", { display: true, tools: ["c1541"] }, async (t, vice) => {
+  const o = await observe(vice);
+  assert.match(text(o.rel), /50 ?RECORD NOT PRESENT\nEVA 555-1234\nRECORD 2 IS FREE\nREADY\.$/);
+  assert.match(text(o.relNew), /0 OK\n 50\nEVA 555-1234\nRECORD 2 IS FREE\nREADY\.$/);
+  assert.match(text(o.relAgain), /0 OK\nEVA 555-1234\nRECORD 2 IS FREE\nREADY\.$/);
+  assert.match(text(o.relMore), /FROM 5: 555-1234\n 50\n44: 255\n 0 R300\n40: 51\n8: 255\n39: 0\n 39\nREADY\.$/);
 });
 
 viceKnowledgeTest(["BAS-073"], "OPEN without a name and CLOSE leave ST = 0 for a present drive and a negative ST for an absent one, and the program goes on", { display: true, tools: ["c1541"] }, async (t, vice) => {

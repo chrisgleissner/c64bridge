@@ -7,7 +7,7 @@ import { toolRegistry } from "../src/tools/registry/index.js";
 import { parseTassListing, parseTassOutput, parseTassMap, tassArguments, checkTassInputs } from "../src/project/adapters/tass64.js";
 import { resolveLauncher, viceLabelText } from "../src/project/toolchain.js";
 import { buildMemoryMap } from "../src/project/memoryMap.js";
-import { setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
+import { CONSTANTS_HEADING, LABELS_HEADING, setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 import { parseManifest } from "../src/project/manifest.js";
 import { diagnoseCrash } from "../src/testing/crashDiagnosis.js";
 import { getProgramSegments, getSymbolAddress, clearViceSymbols, setProgramSegments } from "../src/tools/translation/symbolRegistry.js";
@@ -325,15 +325,15 @@ for (const [toolchain, [entry, source]] of Object.entries(VARIABLE_SOURCES)) {
     const dir = makeProject({ toolchain: { kind: toolchain }, entry, segments: [{ name: "code", start: 0x080d, end: 0x0fff, kind: "code" }] }, { [entry]: source });
     const built = payload(await project({ op: "build", dir }));
     assert.equal(built.ok, true, JSON.stringify(built));
-    // The label `l` is at the address that `limit` holds as a number; the last name of an address is the one that is shown.
-    const labels = fs.readFileSync(built.labelsPath, "utf8");
-    if (toolchain === "builtin") assert.match(labels, /^al C:0002 \.lives$/m);
-    else assert.equal(labels, "al C:0002 .lives\nal C:080d .start\nal C:080f .limit\nal C:080f .l\n");
+    // The label `l` is at the address that `limit` holds as a number.
+    assert.equal(fs.readFileSync(built.labelsPath, "utf8"), `${CONSTANTS_HEADING}\nal C:0002 .lives\nal C:080f .limit\n${LABELS_HEADING}\nal C:080d .start\nal C:080f .l\n`);
   });
 }
 
-test("the label file lists constants before labels at one address, and a label once", () => {
-  assert.equal(viceLabelText(new Map([["a", 5], ["loop", 0x0810]]), new Map([["a", 5], ["z", 5], ["limit", 0x0810]])), "al C:0005 .z\nal C:0005 .a\nal C:0810 .limit\nal C:0810 .loop\n");
+test("the label file lists constants below a heading of their own, and a label once", () => {
+  assert.equal(viceLabelText(new Map([["a", 5], ["loop", 0x0810]]), new Map([["a", 5], ["z", 5], ["limit", 0x0810]])),
+    `${CONSTANTS_HEADING}\nal C:0005 .z\nal C:0810 .limit\n${LABELS_HEADING}\nal C:0005 .a\nal C:0810 .loop\n`);
+  assert.equal(viceLabelText(new Map([["a", 5]])), "al C:0005 .a\n");
 });
 
 const tassRequest = (dir) => ({ projectDir: fs.realpathSync(dir), entry: "src/main.asm" });
@@ -471,6 +471,20 @@ test("built-in toolchain: the gap between two * = blocks in different segments i
   // Reserved space inside one segment still counts, also at the end.
   const reserved = makeProject({ segments: [{ name: "main", start: 0xc000, end: 0xc0ff, kind: "code" }] }, { "src/main.asm": "* = $c000\nstart: jmp start\n .res 5\n .byte 1\n .res 7\n" });
   assert.equal(payload(await project({ op: "build", dir: reserved })).memoryMap.segments[0].used, 16);
+});
+
+test("the build of a cartridge says how it starts, and warns when the test hook has its variables in the ROM", async () => {
+  const build = async (hook) => payload(await project({ op: "build", dir: makeProject(
+    { segments: [{ name: "rom", start: 0x8000, end: 0x9fff, kind: "code" }] },
+    { "src/main.asm": `* = $8000\n .word start, start\n .byte $c3, $c2, $cd, $38, $30\nstart: jmp start\n${hook}\n` },
+  ) }));
+  const inRom = await build("th_frame: .word 0");
+  assert.equal(inRom.ok, true);
+  assert.deepEqual(inRom.memoryMap.findings.map((f) => [f.severity, f.code, f.address]), [["warning", "hook_in_rom", "$800C"]]);
+  assert.match(inRom.memoryMap.findings[0].message, /counts no frame and shows no input.*test-hook#in-a-cartridge/);
+  const inRam = await build("th_frame = $c000");
+  assert.deepEqual(inRam.memoryMap.findings, []);
+  assert.deepEqual(inRam.start, { load: "$8000", end: "$800B", entry: "$8009", startedBy: "the reset; make a .crt with c64_disk build_image, then c64_program run_crt" });
 });
 
 test("the build reports how the PRG starts, and warns when RUN finds no BASIC line at $0801", async () => {

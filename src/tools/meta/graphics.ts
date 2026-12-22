@@ -3,9 +3,8 @@ import type { ToolDefinition } from "../types.js";
 import { addressSchema, objectSchema, stringSchema, numberSchema, optionalSchema, booleanSchema } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
+import { refuseExistingFiles, storeArtifact } from "../hostOutput.js";
 import { normalizeErrorDetails } from "./util.js";
-import { promises as fs } from "node:fs";
-import { dirname, resolve as resolvePath } from "node:path";
 import { resolveHostChildPath, resolveHostPath } from "../../hostPaths.js";
 import { rangeOverlapsIo, vicSeesCharRom } from "../../ioRange.js";
 import { parseNumericLiteral, assertNotBareHex, assertAddressRange } from "../../numericArg.js";
@@ -151,6 +150,7 @@ const extractSpritesArgsSchema = objectSchema({
     includeBase64: optionalSchema(booleanSchema({ description: "Include each sprite as base64 too", default: false }), false),
     includeRows: optionalSchema(booleanSchema({ description: "Include per-row bit activation", default: false }), false),
     outputDir: optionalSchema(stringSchema({ description: "Directory to write .spr files", minLength: 1 })),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace existing files", default: false }), false),
     pauseDuringRead: optionalSchema(booleanSchema({ description: "Pause the machine during memory read", default: true }), true),
   },
   required: ["address", "length"],
@@ -219,6 +219,7 @@ const ripCharsetArgsSchema = objectSchema({
     address: optionalSchema(addressSchema({ description: "Start address to scan ($HHHH or decimal). If not provided, checks the active charset and common locations ($0800, $2000, $2800, $3000, $3800)." })),
     scanRange: optionalSchema(stringSchema({ description: "Range to scan if address not provided: 'common' or 'full'", enum: ["common", "full"] }), "common"),
     outputPath: optionalSchema(stringSchema({ description: "File path to write charset binary", minLength: 1 })),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace an existing file", default: false }), false),
     pauseDuringRead: optionalSchema(booleanSchema({ description: "Pause the machine during memory read", default: true }), true),
     minNonEmptyChars: optionalSchema(numberSchema({ description: "Minimum non-empty characters required", integer: true, minimum: 1, maximum: 256, default: 32 }), 32),
     minEntropy: optionalSchema(numberSchema({ description: "Minimum average entropy threshold", minimum: 0, maximum: 1, default: 0.3 }), 0.3),
@@ -305,11 +306,11 @@ export const tools: ToolDefinition[] = [
           let outputFiles: Array<{ path: string; address: string }> = [];
           if (parsed.outputDir && sprites.length > 0) {
             const resolvedDir = resolveHostPath(String(parsed.outputDir), { purpose: "write" });
-            await fs.mkdir(resolvedDir, { recursive: true });
+            const fileOf = (sprite: SpriteAnalysis) => resolveHostChildPath(resolvedDir, `sprite_${sprite.address.replace("$", "").toLowerCase()}.spr`);
+            refuseExistingFiles(sprites.map(fileOf), parsed.overwrite === true, "$.outputDir");
             outputFiles = await Promise.all(sprites.map(async (sprite) => {
-              const filePath = resolveHostChildPath(resolvedDir, `sprite_${sprite.address.replace("$", "").toLowerCase()}.spr`);
-              await fs.mkdir(dirname(filePath), { recursive: true });
-              await fs.writeFile(filePath, Buffer.from(hexClean(sprite.bytesHex), "hex"));
+              const filePath = fileOf(sprite);
+              await storeArtifact(filePath, Buffer.from(hexClean(sprite.bytesHex), "hex"), parsed.overwrite === true, "$.outputDir");
               sprite.filePath = filePath;
               return { path: filePath, address: sprite.address };
             }));
@@ -386,6 +387,8 @@ export const tools: ToolDefinition[] = [
         const minNonEmptyChars = parsed.minNonEmptyChars ?? 32;
         const minEntropy = parsed.minEntropy ?? 0.3;
         const charsetSize = 2048; // 256 chars * 8 bytes each
+        const resolvedPath = parsed.outputPath ? resolveHostPath(String(parsed.outputPath), { purpose: "write" }) : undefined;
+        if (resolvedPath) refuseExistingFiles([resolvedPath], parsed.overwrite === true, "$.outputPath");
 
         // Common charset locations in VIC bank 0 ($D018 bits 1-3 select a 2 KB block: $0800, $2000, $2800, $3000, $3800).
         // $D000-$DFFF is not listed: a read there returns the I/O view (and clears CIA interrupt flags
@@ -516,10 +519,8 @@ export const tools: ToolDefinition[] = [
           const bestCandidate = candidates[0]!;
 
           let outputFile: { path: string; address: string } | null = null;
-          if (parsed.outputPath && bestCandidate.bytes) {
-            const resolvedPath = resolveHostPath(String(parsed.outputPath), { purpose: "write" });
-            await fs.mkdir(dirname(resolvedPath), { recursive: true });
-            await fs.writeFile(resolvedPath, Buffer.from(bestCandidate.bytes));
+          if (resolvedPath && bestCandidate.bytes) {
+            await storeArtifact(resolvedPath, Uint8Array.from(bestCandidate.bytes), parsed.overwrite === true);
             outputFile = { path: resolvedPath, address: bestCandidate.address };
           }
 

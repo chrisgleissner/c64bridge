@@ -4,7 +4,7 @@
  */
 import type { ChipState } from "./chips.js";
 import { walkCode, type ProgramImage } from "./code.js";
-import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, type CallFrame, type Executed, type Flow } from "./flow.js";
+import { instructionAt, branchTaken, effectText, hardwareName, hex2, hex4, instructionText, isBranch, JSR, place, RTI, RTS, seesChips, TXS, type CallFrame, type Executed, type Flow } from "./flow.js";
 
 export type Symbols = ReadonlyMap<number, string>;
 
@@ -75,18 +75,11 @@ function changedRegisters(flow: Flow, symbols: Symbols): Finding[] {
   return [...groups.values()].map(({ count, text }) => ({ kind: "irq_changes_register", text: `${text} (${count} of ${handled} interrupts).` }));
 }
 
-/** The CPU port at every step; undefined until the history shows it. */
-function ports(flow: Flow, memory: Uint8Array | undefined): Array<number | undefined> {
-  let port = flow.steps.some((step) => step.ea === 1 && step.access !== "load") ? undefined : memory?.[1];
-  return flow.steps.map((step) => {
-    if (step.ea === 1) port = step.value;
-    return port;
-  });
-}
-
-const ioVisible = (port: number) => (port & 4) !== 0 && (port & 3) !== 0;
-
-function unacknowledged(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined, chips: ChipState | undefined): Finding[] {
+/**
+ * A handler that is entered again at once in most cases, and that leaves an interrupt pending which can cause it. The
+ * return alone proves nothing: a source that comes faster than the handler runs looks the same.
+ */
+function unacknowledged(flow: Flow, symbols: Symbols, chips: ChipState | undefined): Finding[] {
   const interrupts = flow.frames.filter((frame) => frame.kind === "irq" && frame.entry >= 0 && frame.exit !== undefined && flow.steps[frame.exit]!.op === RTI);
   const immediate = interrupts.filter((frame) => {
     const next = flow.steps[frame.exit! + 1];
@@ -97,22 +90,20 @@ function unacknowledged(flow: Flow, symbols: Symbols, memory: Uint8Array | undef
   if (immediate.length < 3 || immediate.length < interrupts.length * 0.6) return [];
   const frame = immediate[immediate.length - 1]!;
   const body = flow.steps.slice(frame.entry, frame.exit! + 1);
-  const touches = (address: number, stores: boolean) => body.some((step) => step.ea === address && (stores ? step.access !== "load" : step.access !== "store"));
-  const vic = touches(0xd019, true);
-  const cia = touches(0xdc0d, false);
+  const enabled = chips && { vic: chips.vicMask & 0x0f, cia: chips.cia1.mask & 0x1f };
+  const touched = { vic: body.filter((step) => step.ea === 0xd019 && step.access !== "load"), cia: body.filter((step) => step.ea === 0xdc0d && step.access !== "store") };
   // An acknowledge that $01 keeps from the chip is reported with that cause (banking).
-  const port = ports(flow, memory);
-  if ((vic || cia) && flow.steps.slice(frame.entry, frame.exit! + 1).some((step, index) => (step.ea === 0xd019 || step.ea === 0xdc0d) && !ioVisible(port[frame.entry + index] ?? 7))) return [];
-  const onlyVic = chips !== undefined && chips.vicMask !== 0 && chips.cia1.mask === 0;
-  const onlyCia = chips !== undefined && chips.vicMask === 0 && chips.cia1.mask !== 0;
-  if (cia && !vic && onlyCia) return [];
-  const why = !vic && onlyVic ? "it never writes $D019 (VIC)"
-    : !cia && onlyCia ? "it never reads $DC0D (CIA 1)"
-    : vic && !cia && onlyVic ? "check the value written to $D019: only bits written as 1 are cleared"
-    : !vic && !cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)"
-    : !vic ? "it reads $DC0D (CIA 1) but never writes $D019, so a VIC interrupt stays pending"
-      : !cia ? "it writes $D019 (VIC) but never reads $DC0D, so a CIA 1 interrupt stays pending"
-        : "check the value written to $D019: only bits written as 1 are cleared";
+  if ([...touched.vic, ...touched.cia].some((step) => step.port !== undefined && !seesChips(step.port))) return [];
+  // A read-modify-write instruction writes the bits that it has read back first.
+  const cleared = touched.vic.some((step) => step.access === "rmw" || step.value === undefined || (step.value & (enabled?.vic || 0x0f)) !== 0);
+  const missing = {
+    vic: cleared || enabled?.vic === 0 ? undefined : touched.vic.length ? "check the value written to $D019: only bits written as 1 are cleared" : "it never writes $D019 (VIC)",
+    cia: touched.cia.length || enabled?.cia === 0 ? undefined : "it never reads $DC0D (CIA 1)",
+  };
+  // Without the masks one missing acknowledge can be right, because only the other chip sends interrupts.
+  const why = enabled ? [missing.vic, missing.cia].filter(Boolean).join(", and ")
+    : missing.vic && missing.cia ? "it neither writes $D019 (VIC) nor reads $DC0D (CIA 1)" : "";
+  if (!why) return [];
   return [{
     kind: "irq_not_acknowledged",
     text: `The ${handlerName(flow, frame, symbols)} is entered again right after its RTI (${immediate.length} of ${interrupts.length} times), so the main program hardly runs. The interrupt is not acknowledged: ${why}.`,
@@ -129,7 +120,7 @@ function oddReturns(flow: Flow, symbols: Symbols): Finding[] {
     const pushes = writers.filter((writer) => writer.op !== JSR);
     // PHA, PHA, RTS is a jump through a table when both bytes were pushed right before the RTS, an interrupt aside.
     const between = (from: number, to: number) => flow.steps.slice(from, to).filter((entry) => interruptOf(flow, entry) === interruptOf(flow, step)).length;
-    if (writers.every((writer) => isSystemCode(writer.pc, flow.port))) continue;
+    if (writers.every((writer) => isSystemCode(writer.pc, writer.port ?? flow.port))) continue;
     const table = pushes.length === writers.length && odd.writers.length === 2 && between(Math.min(...odd.writers), odd.at) <= 12;
     const key = `${step.pc}:${odd.target}`;
     if (table || seen.has(key)) continue;
@@ -147,14 +138,18 @@ function stackDrift(flow: Flow, symbols: Symbols): Finding[] {
   const main = flow.steps.filter((step) => !interruptOf(flow, step));
   /** Bytes on the stack at each step, counted from the start of the history; it does not wrap as SP does. */
   const depth: number[] = [];
+  /** How far TXS has moved SP so far. The program is on the same stack as before when this is the same. */
+  const moved: number[] = [];
   for (const [index, step] of main.entries()) {
     depth.push(index === 0 ? 0 : depth[index - 1]! - ((step.sp - main[index - 1]!.sp) << 24 >> 24));
-    if (isSystemCode(step.pc, flow.port)) continue;
+    const before = main[index - 1];
+    moved.push(before === undefined ? 0 : (moved[index - 1]! + (before.op === TXS ? step.sp - before.sp : 0)) & 0xff);
+    if (isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const seen = visits.get(step.pc);
     if (!seen) visits.set(step.pc, { first: step, last: step, from: index, to: index, count: 1, total: 0, falling: true, rising: true });
     else {
       // SP wraps from $00 to $FF, so the shorter way round is the change.
-      const change = (step.sp - seen.last.sp) << 24 >> 24;
+      const change = moved[index] === moved[seen.to] ? (step.sp - seen.last.sp) << 24 >> 24 : 0;
       seen.falling &&= change < 0;
       seen.rising &&= change > 0;
       seen.total += change;
@@ -236,7 +231,7 @@ export function codeWrites(flow: Flow, symbols: Symbols): Finding[] {
   // One note per changed instruction: an address operand often has two or three writers.
   const targets = new Map<number, { step: Executed; count: number; writers: Set<number> }>();
   for (const step of flow.steps) {
-    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc, flow.port)) continue;
+    if (step.ea === undefined || step.access === "load" || !code.has(step.ea) || step.ea >= 0xe000 || isSystemCode(step.pc, step.port ?? flow.port)) continue;
     const { pc } = code.get(step.ea)!;
     const seen = targets.get(pc);
     targets.set(pc, { step, count: (seen?.count ?? 0) + 1, writers: (seen?.writers ?? new Set()).add(step.pc) });
@@ -279,7 +274,18 @@ function indexOverruns(flow: Flow, symbols: Symbols, io: Uint8Array | undefined)
     }));
 }
 
-/** A labelled routine that sets D and can return without clearing it, found in the code itself. */
+/** Whether the straight code from `address` on clears D before it ends. */
+function clearsDecimal(memory: Uint8Array, address: number, symbols: Symbols): boolean {
+  for (let count = 0; count < 64 && address < 0x10000; count += 1) {
+    const op = memory[address]!;
+    if (op === 0xd8) return true;
+    if (op === RTS || op === RTI || op === 0x4c || op === 0x6c || op === 0) return false;
+    address += instructionAt(memory, address, 0, symbols).size;
+  }
+  return false;
+}
+
+/** A labelled routine that some JSR calls, and that sets D and can return without clearing it: found in the code itself. */
 function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): string | undefined {
   if (!memory) return undefined;
   for (const start of symbols.keys()) {
@@ -290,8 +296,8 @@ function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): strin
       if (op === 0xf8) setAt = address;
       if (op === 0xd8) setAt = undefined;
       if (op === RTS) {
-        if (setAt !== undefined) return `the routine with SED at ${place(setAt, symbols)} returns at ${place(address, symbols)} without CLD`;
-        break;
+        if (setAt === undefined || Buffer.from(memory).indexOf(Buffer.from([JSR, start & 0xff, start >> 8])) < 0) break;
+        return `the routine with SED at ${place(setAt, symbols)} returns at ${place(address, symbols)} without CLD`;
       }
       if (op === RTI || op === 0x4c || op === 0x6c || op === 0) break;
       address += instructionAt(memory, address, 0, symbols).size;
@@ -300,37 +306,57 @@ function decimalLeftSet(memory: Uint8Array | undefined, symbols: Symbols): strin
   return undefined;
 }
 
+/**
+ * ADC and SBC of the program in decimal mode, where the history proves that the routine did not ask for it: an interrupt
+ * handler took D over from the interrupted program, or a routine returned with D set and nothing clears it afterwards.
+ * D=1 alone proves nothing: a history can begin between SED and CLD. The ROMs use only the carry, which D does not change.
+ */
 function inheritedDecimal(flow: Flow, symbols: Symbols, memory: Uint8Array | undefined): Finding[] {
-  let setter: { step: Executed; interrupt?: CallFrame } | undefined;
-  for (const step of flow.steps) {
-    if (step.mnemonic === "SED") setter = { step, interrupt: interruptOf(flow, step) };
-    else if (step.mnemonic === "CLD" && setter && setter.interrupt === interruptOf(flow, step)) setter = undefined;
-    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08)) continue;
-    const interrupt = interruptOf(flow, step);
-    const setterFrame = setter ? flow.frames[setter.step.frame]! : undefined;
-    if (setter && setter.interrupt === interrupt && setterFrame!.exit === undefined) continue;
-    if (setter && setter.interrupt === interrupt && flow.steps.indexOf(step) <= (setterFrame!.exit ?? Infinity)) continue;
-    const source = setter ? `${at(setter.step, symbols)} set it${setter.interrupt === interrupt ? " and returned without CLD" : ", and an interrupt does not clear it: the handler needs CLD"}` : decimalLeftSet(memory, symbols) ?? "D was already set before the recorded history";
+  // The program and each interrupt have their own D. `undefined` is the program.
+  const setters = new Map<CallFrame | undefined, Executed>();
+  const cleared = new Set<CallFrame | undefined>();
+  for (let index = 0; index < flow.steps.length; index += 1) {
+    const step = flow.steps[index]!;
+    const context = interruptOf(flow, step);
+    if (!(step.p & 0x08)) {
+      setters.delete(context);
+      cleared.add(context);
+    }
+    if (step.mnemonic === "SED") setters.set(context, step);
+    if ((step.mnemonic !== "ADC" && step.mnemonic !== "SBC") || !(step.p & 0x08) || isSystemCode(step.pc, step.port ?? flow.port)) continue;
+    const setter = setters.get(context);
+    let source: string;
+    if (context && !setter) {
+      // Only a handler whose entry is recorded, and that never had D=0, is known to have it from the interrupted program.
+      if (context.entry < 0 || cleared.has(context)) continue;
+      const outer = context.parent > 0 ? interruptOf(flow, { ...step, frame: context.parent }) : undefined;
+      const by = setters.get(outer);
+      source = `${by ? `${at(by, symbols)} set it` : "it was set in the interrupted program"}, and an interrupt does not clear it: the handler needs CLD`;
+    } else {
+      const exit = setter && flow.frames[setter.frame]!.exit;
+      if (setter && (exit === undefined || index <= exit)) continue;
+      const next = flow.steps.slice(index).find((later) => (later.mnemonic === "SED" || later.mnemonic === "CLD") && interruptOf(flow, later) === context);
+      if (next?.mnemonic === "CLD" || (memory && clearsDecimal(memory, step.pc, symbols))) continue;
+      const known = setter ? `${at(setter, symbols)} set it and returned without CLD` : decimalLeftSet(memory, symbols);
+      if (!known) continue;
+      source = known;
+    }
     return [{ kind: "decimal_mode", text: `${at(step, symbols)} calculates in decimal mode (D=1): ${source}.` }];
   }
   return [];
 }
 
-function banking(flow: Flow, memory: Uint8Array | undefined, symbols: Symbols): Finding[] {
-  const changes = flow.steps.some((step) => step.ea === 1 && step.access !== "load");
-  let port = changes ? undefined : memory?.[1];
+function banking(flow: Flow, symbols: Symbols): Finding[] {
   let setter: Executed | undefined;
   const findings = new Map<number, Finding>();
   for (const step of flow.steps) {
-    if (step.ea === 1) {
-      port = step.value;
-      if (step.access !== "load") setter = step;
-    }
+    const { port } = step;
+    if (step.ea === 1 && step.access !== "load") setter = step;
     if (port === undefined || findings.size >= 3 || findings.has(step.pc)) continue;
     const by = setter ? `, set by ${at(setter, symbols)}` : "";
     // With bit 2 of $01 clear the CPU reads the character ROM there, which programs copy.
     const characterRom = (port & 7) >= 1 && (port & 7) <= 3 && step.access === "load";
-    if (!ioVisible(port) && !characterRom && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
+    if (!seesChips(port) && !characterRom && step.mode === "absolute" && step.access && step.operand >= 0xd000 && step.operand < 0xe000) {
       const name = hardwareName(step.operand);
       findings.set(step.pc, { kind: "io_not_visible", text: `${at(step, symbols)} ${step.access === "load" ? "reads" : "writes"} RAM and not the chip${name ? ` (${name})` : ""}: $01 is $${hex2(port)}${by}, which hides the I/O area.` });
     } else if (!(port & 2) && (step.op === JSR || step.op === 0x4c) && step.operand >= 0xff81 && step.operand <= 0xfff3) {
@@ -413,7 +439,7 @@ export function hotLoop(flow: Flow, symbols: Symbols, mayChange: (address: numbe
   const code = distinct.map((step) => instructionText(step, symbols)).join(" / ");
   return {
     start: distinct[0]!.pc, end: distinct[distinct.length - 1]!.pc, passes, ...(hang ? { hang } : {}),
-    text: `${place(distinct[0]!.pc, symbols)}: ${code} (${passes} passes)${waits.length ? `. It reads ${waits.join(", ")}` : ""}.`,
+    text: `${place(distinct[0]!.pc, symbols)}: ${code} (${passes} passes)${waits.length ? `. It reads ${[...new Set(waits)].join(", ")}` : ""}.`,
   };
 }
 
@@ -447,10 +473,10 @@ export function findFaults(flow: Flow, symbols: Symbols, memory?: Uint8Array, ha
   return [
     ...oddReturns(flow, symbols),
     ...wildExecution(flow, symbols),
-    ...unacknowledged(flow, symbols, memory, hardware.chips),
+    ...unacknowledged(flow, symbols, hardware.chips),
     ...changedRegisters(flow, symbols),
     ...stackDrift(flow, symbols),
-    ...banking(flow, memory, symbols),
+    ...banking(flow, symbols),
     ...inheritedDecimal(flow, symbols, memory),
     ...indexOverruns(flow, symbols, hardware.io),
     ...races(flow, symbols),

@@ -14,6 +14,8 @@ import {
   type DiagnosticsResult,
 } from "6502-toolkit/assembler";
 
+import { SymbolTable } from "./symbolRegistry.js";
+
 export * from "6502-toolkit/assembler";
 
 type SourceLocation = AssemblyError["location"];
@@ -24,6 +26,10 @@ const INCLUDE = /^\s*(?:[A-Za-z_.][\w.]*:\s*)*(?:\.?include\b|!source\b|!src\b)/
 const LOCAL_LABEL = /^\s*\.[\w.]+:/m;
 const DEFINITION = /^(\s*)(\++|-+)(?=\s|$)/;
 const REFERENCE = /^((?:\S+:\s*)*\s*(?:[A-Za-z_.][\w.]*:?\s+)?[A-Za-z]{3}\s+)(\++|-+)(\s*)$/;
+/** `name = value`, `name .equ value` and `.equ name, value`. */
+const EQUATE = /^\s*(?:([A-Za-z_][\w.]*)\s*(?:=|\.equ\b)|\.equ\s+([A-Za-z_][\w.]*)\s*,)(.+)$/i;
+/** `*` where a value stands is the program counter; behind a value it multiplies. */
+const PROGRAM_COUNTER = /(?:^|[-+*\/%(<>&|^~,=!])\s*\*/;
 const NULL_TEXT = /^((?:[A-Za-z_.][\w.]*:?\s+|\s+)*)\.null(\s+\S.*?)(\s*)$/i;
 
 /** Answer to the screen-code directives of 64tass and ca65. */
@@ -62,6 +68,9 @@ class SourceRewriter {
   /** Changed lines by `file:line`; a file that is included twice has two versions of a line. */
   private readonly changed = new Map<string, Array<{ from: string; to: string }>>();
 
+  /** Names defined with `=`, with the text of their value. */
+  private readonly equates = new Map<string, string>();
+
   rewrite(source: string, file: string): string {
     const lines = source.replace(/\r\n?/g, "\n").split("\n");
     const result = this.anonymousLabels(lines).map((line, index) => {
@@ -77,6 +86,8 @@ class SourceRewriter {
 
   private rewriteLine(line: string): string {
     const { code, bare, comment } = splitLine(line);
+    const equate = EQUATE.exec(bare);
+    if (equate) this.equates.set((equate[1] ?? equate[2])!, equate[3]!);
     let text = code;
     for (const match of bare.matchAll(/<>|></g)) text = `${text.slice(0, match.index)}!=${text.slice(match.index + 2)}`;
     const terminated = /\.null\b/i.test(bare) ? NULL_TEXT.exec(text) : null;
@@ -159,8 +170,22 @@ class SourceRewriter {
     return result;
   }
 
-  symbols(symbols: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
-    return new Map([...symbols].filter(([name]) => !this.isGenerated(name)));
+  /** A value made of numbers and other constants only; one that contains a label or `*` is a place in the program. */
+  private isConstant(name: string, seen: readonly string[] = []): boolean {
+    const value = this.equates.get(name);
+    if (value === undefined || seen.includes(name) || PROGRAM_COUNTER.test(value)) return false;
+    const names = value.replace(/\$[0-9a-f]+|\b0x[0-9a-f]+/gi, "0").match(/[A-Za-z_][\w.]*/g) ?? [];
+    return names.every((part) => /^_+$/.test(part) || this.isConstant(part, [...seen, name]));
+  }
+
+  symbols(symbols: ReadonlyMap<string, number>): SymbolTable {
+    const table = new SymbolTable();
+    for (const [name, address] of symbols) {
+      if (this.isGenerated(name)) continue;
+      table.set(name, address);
+      if (this.isConstant(name)) table.constants.add(name);
+    }
+    return table;
   }
 }
 
@@ -209,6 +234,32 @@ export function assemblyToPrg(source: string, options?: AssembleOptions): Uint8A
   return assemblyToPrgDetailed(source, options).prg;
 }
 
+/** The lines of diagnostics, with the file where it is not that of the first one. */
+function linesOf(diagnostics: ReadonlyArray<{ readonly file: string; readonly line: number }>): string {
+  const lines = diagnostics.slice(0, 20).map(({ file, line }) => (file === diagnostics[0]!.file ? `${line}` : `${file}:${line}`));
+  return `lines ${lines.join(", ")}${diagnostics.length > 20 ? ", ..." : ""}`;
+}
+
+const LATE_ZERO_PAGE = /^([A-Z]{3}) operand (\$[0-9A-F]+) is in zero page but is assembled as absolute /;
+
+/** One warning for all uses of a zero-page name that is defined after them. */
+function mergeLateZeroPage<T extends { readonly file: string; readonly line: number; readonly message: string; readonly text: string }>(diagnostics: readonly T[]): T[] {
+  const byName = new Map<string, T[]>();
+  for (const diagnostic of diagnostics) {
+    const [, mnemonic, address] = LATE_ZERO_PAGE.exec(diagnostic.message) ?? [];
+    if (!mnemonic) continue;
+    const name = new RegExp(`\\b${mnemonic}\\s+([A-Za-z_.][\\w.]*)`, "i").exec(diagnostic.text)?.[1] ?? address!;
+    byName.set(name, [...(byName.get(name) ?? []), diagnostic]);
+  }
+  const merged = new Map<T, T | undefined>();
+  for (const [name, uses] of byName) {
+    if (uses.length === 1) continue;
+    uses.forEach((use) => merged.set(use, undefined));
+    merged.set(uses[0]!, { ...uses[0]!, message: `${name}: ${uses.length} zero-page operands are assembled as absolute, with 3 bytes instead of 2 and one cycle more (${linesOf(uses)}); define ${name} before its first use` });
+  }
+  return diagnostics.flatMap((diagnostic) => (merged.has(diagnostic) ? merged.get(diagnostic) ?? [] : [diagnostic]));
+}
+
 const PAGE_CROSSING = / crosses a page: a taken branch costs 4 cycles instead of 3$/;
 
 /** Most sources have some branches that cross a page, and only timed code depends on them: one warning names all of them. */
@@ -216,8 +267,7 @@ function mergePageCrossings<T extends { readonly file: string; readonly line: nu
   const crossing = diagnostics.filter(({ severity, message }) => severity === "warning" && PAGE_CROSSING.test(message));
   const first = crossing[0];
   if (!first || crossing.length === 1) return [...diagnostics];
-  const lines = crossing.slice(0, 20).map(({ file, line }) => (file === first.file ? `${line}` : `${file}:${line}`));
-  const message = `${crossing.length} branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only (lines ${lines.join(", ")}${crossing.length > 20 ? ", ..." : ""})`;
+  const message = `${crossing.length} branches cross a page: a taken branch costs 4 cycles instead of 3, which matters in timed code only (${linesOf(crossing)})`;
   return diagnostics.filter((entry) => entry === first || !crossing.includes(entry)).map((entry) => (entry === first ? { ...entry, message } : entry));
 }
 
@@ -258,7 +308,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   });
   return {
     ...result,
-    diagnostics: mergePageCrossings(withoutLostIfs(diagnostics)),
+    diagnostics: mergeLateZeroPage(mergePageCrossings(withoutLostIfs(diagnostics))),
     ...(result.symbols ? { symbols: rewriter.symbols(result.symbols) } : {}),
     listing: result.listing.map((entry) => ({
       ...entry,

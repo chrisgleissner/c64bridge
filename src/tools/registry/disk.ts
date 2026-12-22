@@ -393,7 +393,7 @@ const diskOperations: GroupedOperationConfig[] = [
     schema: extendSchemaWithOp(
       "build_image",
       buildImageArgsSchema.jsonSchema as JsonSchema,
-      { description: "Write a host D64 from PRG and data files, or a blank one; path .crt: a cartridge from ROM files in bank order (8 or 16 KB, more is Magic Desk)." },
+      { description: "Write a host .d64 from files, or blank; .crt from ROMs in bank order (8, 16 KB, more: Magic Desk); .prg from one source. Compiles .bas and .asm." },
     ),
     handler: async (rawArgs, ctx) => {
       const { [OPERATION_DISCRIMINATOR]: _ignored, ...rest } = rawArgs;

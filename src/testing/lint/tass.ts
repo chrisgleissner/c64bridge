@@ -9,14 +9,15 @@ import { parseSymbolFile } from "../../tools/translation/symbolRegistry.js";
 import { resolveHostPath } from "../../hostPaths.js";
 import type { LintInput } from "./index.js";
 
-const LISTING_ROW = /^(\d*)\t([.>])([0-9a-f]{4,6})\t([0-9a-f]{4,6})?\t([0-9a-f]{2}(?: [0-9a-f]{2})*)?(.*)$/i;
+/** Line number, address in the output file, address at which the code runs (only in a source with `.logical` or `.virtual`), bytes and text. */
+const LISTING_ROW = /^(\d*)\t([.>])([0-9a-f]{4,6})(?:\t([0-9a-f]{4,6})?)?\t([0-9a-f]{2}(?: [0-9a-f]{2})*)?(.*)$/i;
 const FILE_ROW = /^:\d+\t;\*{6}\s+(?:Processing input file|Processing file|Return to file): (.+)$/;
 const REPEATED_ROW = /^\t;\t\t\.\.\.repeated \d+ times? \((\d+) bytes?\)\.\.\./;
 const MAX_ENTRY_BYTES = 8;
 
 /**
  * A 64tass listing written with `--line-numbers` as the listing entries that the lint rules read. The address is the one at
- * which the code runs (the PC column of `.logical`). File names stay as 64tass was given them.
+ * which the code runs. File names stay as 64tass was given them.
  */
 export function tassListingEntries(text: string, labels: ReadonlyMap<string, number>): ListingEntry[] {
   const names = new Map<number, string[]>();

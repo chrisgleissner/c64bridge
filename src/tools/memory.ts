@@ -19,11 +19,12 @@ import {
   unknownErrorResult,
 } from "./errors.js";
 import { screenText } from "../mcp/resultText.js";
-import { disassemble, formatDisassembly } from "./translation/disassembler.js";
-import { getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
+import { disassemble, formatDisassembly, opcodeMetadata } from "./translation/disassembler.js";
+import { getSymbolAddress, getViceSymbolNames, getViceSymbols } from "./translation/symbolRegistry.js";
 import { resolveAddressSymbol } from "../knowledge.js";
 import { stripHexByteSeparators } from "./hex.js";
 import { resolveHostPath } from "../hostPaths.js";
+import { refuseExistingFiles, storeArtifact } from "./hostOutput.js";
 import { petsciiToAscii } from "../petscii.js";
 import { acquireOwnedPause, resumeWarning } from "./pauseGuard.js";
 import { listBasicProgram } from "./translation/basicDetokenizer.js";
@@ -714,11 +715,19 @@ async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): 
 
     validateRangeWithinAddressSpace(address, length, "$.address");
 
-    const bytes = parsed.bank === undefined
-      ? await ctx.client.readMemoryRaw(address, length)
-      : (await readNamedBank(ctx, address, length, parsed.bank)).bytes;
+    const read = async (from: number, count: number) => (parsed.bank === undefined
+      ? ctx.client.readMemoryRaw(from, count)
+      : (await readNamedBank(ctx, from, count, parsed.bank)).bytes);
+    let bytes = await read(address, length);
     const symbols = getViceSymbols();
-    const lines = disassemble(bytes, address, parsed.instructionCount, symbols);
+    let lines = disassemble(bytes, address, parsed.instructionCount, symbols);
+    // A length that ends inside an instruction: only its missing bytes are read as well, because a read can change an I/O register.
+    const cut = lines[lines.length - 1];
+    const missing = cut?.mnemonic === ".byte" ? opcodeMetadata(cut.bytes[0]!).size - cut.bytes.length : 0;
+    if (missing > 0 && address + bytes.length + missing <= 0x10000) {
+      bytes = Uint8Array.from([...bytes, ...await read(address + bytes.length, missing)]);
+      lines = disassemble(bytes, address, parsed.instructionCount, symbols);
+    }
     const text = formatDisassembly(lines);
 
     const addrHex = `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -770,6 +779,9 @@ export function parseAddressArg(raw: string, fieldPath: string): number {
         throw new ToolValidationError(`Invalid offset in ${trimmed}: write a number such as 3, $10 or 0x10 after the ${expression[2]}`, { path: fieldPath });
       }
       name = expression[1]!.trim();
+      if (expression[2] === "-" && parseNumericLiteral(name, fieldPath) !== undefined) {
+        throw new ToolValidationError(`${trimmed} looks like a range. Pass its start here, and its size as length or its end as endAddress.`, { path: fieldPath });
+      }
       offset = expression[2] === "-" ? -literal : literal;
     }
     // Bare hex stays an error, so a label cannot shadow a numeric form. Then
@@ -804,7 +816,7 @@ function editDistance(a: string, b: string): number {
 
 /** Names the closest loaded labels, so a typo can be corrected without listing every label. */
 function unknownSymbolMessage(name: string): string {
-  const loaded = [...new Set(getViceSymbols().values())];
+  const loaded = [...getViceSymbolNames().keys()];
   if (loaded.length === 0) {
     return `Unknown address or symbol: ${name}; no such symbol is loaded. No program labels are loaded (upload_run_asm, or run_prg/load_prg with symbolsFile, load them). Documented names such as screen or CHROUT also work.`;
   }
@@ -1059,6 +1071,7 @@ const saveMemoryArgsSchema = objectSchema({
     startAddress: addressSchema({ description: "Start address of the region to save, in the same forms as address." }),
     endAddress: addressSchema({ description: "End address (inclusive), in the same forms as startAddress." }),
     filePath: stringSchema({ description: "Output file path.", minLength: 1 }),
+    overwrite: optionalSchema(booleanSchema({ description: "Replace an existing file.", default: false })),
     asPrg: optionalSchema(booleanSchema({ description: "Prepend a 2-byte load address (PRG). Default true.", default: true })),
     includeIo: includeIoSchema,
     bank: bankSchema,
@@ -1077,12 +1090,12 @@ async function executeSaveMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     const len = end - start + 1;
     refuseIoRange(ctx, parsed.includeIo, start, len, "$.startAddress");
     const resolvedPath = resolveHostPath(parsed.filePath, { purpose: "write" });
+    refuseExistingFiles([resolvedPath], parsed.overwrite === true, "$.filePath");
     ctx.logger.info("Saving memory to file", { start: fmtAddr(start), end: fmtAddr(end), filePath: resolvedPath, asPrg });
     const { regions: [region], view } = await readForRangeOperation(ctx, [[start, len]], parsed.bank);
     const bytes = region!;
     const header = asPrg ? Buffer.from([start & 0xff, (start >> 8) & 0xff]) : Buffer.alloc(0);
-    await fs.promises.mkdir(path.dirname(resolvedPath), { recursive: true });
-    await fs.promises.writeFile(resolvedPath, Buffer.concat([header, Buffer.from(bytes)]));
+    await storeArtifact(resolvedPath, Buffer.concat([header, Buffer.from(bytes)]), parsed.overwrite === true, "$.filePath");
     const fileSize = bytes.length + header.length;
     return textResult(
       `Saved ${bytes.length} bytes (${fmtAddr(start)}–${fmtAddr(end)}) to ${resolvedPath}${asPrg ? " (PRG, with load address header)" : ""}.${noteText(view)}`,
@@ -1108,7 +1121,7 @@ export interface MemoryOperationMap extends OperationMap {
   readonly fill_memory: { readonly address: string; readonly length: number; readonly pattern: string };
   readonly search_memory: { readonly startAddress: string; readonly endAddress: string; readonly pattern: string; readonly maxResults?: number; readonly includeIo?: boolean; readonly bank?: string };
   readonly compare_memory: { readonly address1: string; readonly address2: string; readonly length: number; readonly maxDiffs?: number; readonly includeIo?: boolean; readonly bank?: string };
-  readonly save_memory: { readonly startAddress: string; readonly endAddress: string; readonly filePath: string; readonly asPrg?: boolean; readonly includeIo?: boolean; readonly bank?: string };
+  readonly save_memory: { readonly startAddress: string; readonly endAddress: string; readonly filePath: string; readonly overwrite?: boolean; readonly asPrg?: boolean; readonly includeIo?: boolean; readonly bank?: string };
 }
 
 export const memoryOperationHandlers: OperationHandlerMap<MemoryOperationMap> = {

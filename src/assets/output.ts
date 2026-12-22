@@ -19,6 +19,8 @@ export interface OutputOptions {
   readonly overwrite?: boolean;
   /** Host paths that the operation reads. They are never written, with or without `overwrite`. */
   readonly inputs?: readonly string[];
+  /** The parameter that gives the output name. */
+  readonly argument?: string;
 }
 
 export interface WrittenFile {
@@ -42,7 +44,7 @@ export function validateAssetName(name: string): string {
 export function checkOutputTargets(outputDir: string, names: readonly string[], options: OutputOptions = {}): { dir: string; targets: string[] } {
   const dir = resolveHostPath(outputDir, { purpose: "write" });
   const targets = names.map((name) => resolveHostChildPath(dir, name));
-  refuseInputAsOutput(targets, options.inputs ?? [], "$.name");
+  refuseInputAsOutput(targets, options.inputs ?? [], options.argument ?? "$.name");
   if (!options.overwrite) {
     const existing = targets.filter((target) => fs.existsSync(target));
     if (existing.length > 0) {

@@ -11,6 +11,7 @@ import { assemblyToPrgDetailed } from "../src/tools/translation/assembler.js";
 import { configModuleGroup } from "../src/tools/registry/config.js";
 import { programModule } from "../src/tools/registry/program.js";
 import { testModuleGroup } from "../src/tools/registry/test.js";
+import { allResultText } from "../src/mcp/resultText.js";
 import { withMachineProfile, parseMachineProfile, planUltimateProfile, planViceProfile, renderCfg } from "../src/machineProfile.js";
 
 const config = (client, id, args) => configModuleGroup.invoke("c64_config", { ...args }, context(client, id));
@@ -47,6 +48,8 @@ test("parseMachineProfile names the JSON path of each defect", () => {
   bad({ sids: [{ address: "$D400" }, { address: 0xd400 }] }, "$.machine.sids[1].address");
   bad({ videoStandard: "SECAM" }, "$.machine.videoStandard");
   bad({ turbos: 1 }, "$.machine.turbos");
+  assert.throws(() => parseMachineProfile({ reu: { size: 16 } }), /Unknown reu entry "size"\. Known: sizeMb, image\./);
+  assert.throws(() => parseMachineProfile({ sids: [{ address: "$D400", type: "6581" }] }), /Known: address, model\./);
   assert.deepEqual(parseMachineProfile({ sids: [{ address: "$d420", model: "8580" }] }), { sids: [{ address: 0xd420, model: "8580" }] });
 });
 
@@ -138,6 +141,43 @@ test("c64u mock: a run_prg whose start fails restores the configuration", async 
     assert.ok(JSON.stringify(c64u.state.configWrites).includes("16 MB"), "the profile had been applied");
     assert.deepEqual(c64u.state.configs, before);
   });
+});
+
+test("a wrong argument or file is refused before the machine profile is applied", async () => {
+  const { dir, prg } = tempPrg();
+  const short = path.join(dir, "short.prg");
+  fs.writeFileSync(short, Buffer.from([1]));
+  const machine = { videoStandard: "NTSC" };
+  const step = [{ frame: 1, assert: [{ memory: { at: "$0400", equals: 1 } }] }];
+  const scenario = (args) => ({ op: "run_scenario", program: { prgPath: prg }, frameClock: { rasterLine: 251 }, maxFrames: 2, timeline: step, machine, ...args });
+  const axes = { videoStandard: ["NTSC"] };
+  const timelineFile = path.join(dir, "steps.json");
+  fs.writeFileSync(timelineFile, JSON.stringify(step));
+  const text = async (run) => { try { const result = await run(); assert.ok(result.isError, "refused"); return result.content.map((entry) => entry.text).join(" "); } catch (error) { return error.message; } };
+  try {
+    for (const id of ["c64u", "vice"]) {
+      await withMocks(id, async (client) => {
+        let applied = 0;
+        client.configBatchUpdate = async () => { applied += 1; return { success: true, details: {} }; };
+        const run = (args) => text(() => program(client, id, { op: "run_prg", location: "host", machine, ...args }));
+        assert.match(await run({ path: path.join(dir, "nothere.prg") }), /ENOENT/);
+        assert.match(await run({ path: short }), /must be 2 to 65538 bytes/);
+        assert.match(await run({ path: prg, symbolsFile: path.join(dir, "none.vs") }), /Failed to read symbols file/);
+        const unknown = await programModule.invoke("c64_program", { op: "run_prg", path: prg, machine, bogus: 1 }, context(client, id)).then((result) => result.metadata.error, (error) => error);
+        assert.deepEqual([unknown.path, unknown.details.allowed], ["$.bogus", ["path", "location", "symbolsFile", "verify", "machine"]]);
+        const runTest = (args) => text(() => testModuleGroup.invoke("c64_test", args, context(client, id)));
+        assert.match(await runTest(scenario({ program: { prgPath: path.join(dir, "nothere.prg") } })), /ENOENT/);
+        assert.match(await runTest(scenario({ bogus: 1 })), /Unexpected property "bogus"/);
+        if (id === "vice") {
+          assert.match(await runTest(scenario({ frameClock: { label: "tick" } })), /tick/);
+          assert.match(await runTest({ op: "matrix", scenarioPath: timelineFile, program: { prgPath: path.join(dir, "nothere.prg") }, frameClock: { rasterLine: 251 }, maxFrames: 2, axes }), /ENOENT/);
+        }
+        assert.equal(applied, 0, id);
+      });
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("c64u mock: a failing restore after a bounded run reports the snapshot file", async () => {
@@ -239,6 +279,8 @@ test("VICE mock: run_prg with machine keeps the resources until the handle is re
       assert.equal((await client.viceResourceGet("REU")).value, 0);
       assert.equal((await client.viceResourceGet("REUsize")).value, 512);
       assert.deepEqual(data(result).machine.unsupported.map((entry) => entry.item), ["turbo"]);
+      const shown = allResultText(result);
+      assert.equal(shown.split(data(result).machine.restoreHandle).length, 2, `the snapshot is named once: ${shown}`);
       assert.equal(data(result).machine.applied.VICE.REUsize, 4096);
     });
   } finally {

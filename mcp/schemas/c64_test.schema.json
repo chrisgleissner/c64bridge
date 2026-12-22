@@ -50,6 +50,9 @@
     "source": {
       "type": "string"
     },
+    "path": {
+      "type": "string"
+    },
     "prgPath": {
       "type": "string"
     },
@@ -61,7 +64,7 @@
     },
     "cases": {
       "type": "array",
-      "description": "{in: {a}, expect: {a, x, y, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
+      "description": "{in: {a}, expect: {a, flags: {c: true}, memory: [{at, bytes: [1]}]}}"
     },
     "frames": {
       "type": "integer"

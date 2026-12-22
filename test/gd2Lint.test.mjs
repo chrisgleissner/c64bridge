@@ -156,6 +156,24 @@ test("a register that is not restored is found, whatever the handler stores", as
   }
 });
 
+test("registers that a subroutine saves, restores or changes are followed through the call", async () => {
+  const SAVE = "save: sta $f0\n stx $f1\n sty $f2\n rts\nrest: lda $f0\n ldx $f1\n ldy $f2\n rts\n";
+  const body = "irq: jsr save\n lda #1\n ldx #2\n ldy #3\n sta $d020\n asl $d019\n";
+  assert.deepEqual(await rules(`${HW}${body} jsr rest\n rti\n${SAVE}`), []);
+  assert.deepEqual(await rules(`${HW}${body} rti\n${SAVE}`), ["irq-no-restore"]);
+  assert.deepEqual(await rules(`${HW}irq: jsr ack\n rti\nack: ldx #$ff\n stx $d019\n rts\n`), ["irq-no-save"]);
+  assert.deepEqual(await rules(`${HW}irq: pha\n jsr outer\n pla\n rti\nouter: jsr inner\n rts\ninner: lda #$ff\n sta $d019\n rts\n`), []);
+  // A subroutine with branches or work on the stack is not followed, and nothing is said about the registers it loads or stores.
+  const BRANCHING = SAVE.replace(" sty $f2\n rts", " sty $f2\n bit $d011\n bmi s\n inc $fb\ns: rts");
+  assert.deepEqual(await rules(`${HW}${body} jsr rest\n rti\n${BRANCHING}`), []);
+  assert.deepEqual(await rules(`${HW}irq: txa\n jsr wait\n asl $d019\n rti\nwait: ldy #9\nw: dey\n bne w\n rts\n`), ["irq-no-save"]);
+});
+
+test("a handler goes on behind NOPs that are written as data, and ends at other data", async () => {
+  for (const nops of [".fill 12, $ea", ".byte $ea,$ea"]) assert.deepEqual(await rules(`${HW}irq: asl $d019\n ${nops}\n rti\n`), [], nops);
+  assert.deepEqual(await rules(`${HW}irq: asl $d019\n .fill 12, $00\n rti\n`), ["irq-no-rti"]);
+});
+
 test("an acknowledgement in a subroutine or in the common exit of the handlers counts", async () => {
   const ack = "ack: asl $d019\n rts\n";
   assert.deepEqual(await rules(`${VEC}irq: jsr outer\n jmp $ea31\nouter: jsr ack\n rts\n${ack}`), []);
@@ -313,6 +331,26 @@ test("the 64tass listing gives run addresses, whole byte counts and labels per l
     ["a.asm", 4, 0xc000, 2, ["irq"], 2, 2], ["a.asm", 5, 0xc002, 2, undefined, 2, 4], ["a.asm", 6, 0x0814, 100, undefined, undefined, undefined], ["a.asm", 7, 0x0878, 0, ["b"], undefined, undefined],
   ]);
   assert.equal(entries[0].text, "irq     ldx #2");
+});
+
+test("a 64tass listing has no column for the run address when the source needs none, and its rows are read all the same", () => {
+  const listing = [
+    ":1\t;******  Processing input file: main.asm", "2\t=100\t\t\t\t\tLINE = 100", "3\t.0810\t48\t\tpha\t\tirq1:   pha", "17\t>0829\tea ea ea ea ea ea ea ea\t\t        .fill 12, $ea", "\t>0831\tea ea ea ea",
+    "28\t.084a\t\t\t\t\tstable:", "30\t.084c\t8d fe ff\tsta $fffe\t        sta $fffe",
+  ].join("\n");
+  assert.deepEqual(tassListingEntries(listing, new Map([["irq1", 0x0810], ["stable", 0x084a]])).map((e) => [e.line, e.address, e.byteCount, e.text.trim(), e.labels?.[0]]), [
+    [3, 0x0810, 1, "irq1:   pha", "irq1"], [17, 0x0829, 12, ".fill 12, $ea", undefined], [28, 0x084a, 0, "stable:", "stable"], [30, 0x084c, 3, "sta $fffe", undefined],
+  ]);
+});
+
+test("the defects of a plain 64tass source are found", { skip: !HAVE_64TASS }, async () => {
+  const root = project({ "main.asm": `${HW}irq     .block\n asl $d019\n lda #1\n rti\n .bend\n` });
+  try {
+    const result = payload(await lint({ path: path.join(root, "main.asm") }));
+    assert.deepEqual([result.assembler, result.findings.map((f) => f.rule)], ["64tass", ["irq-no-save"]]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("lint with a directory as path names the main source file of the project", async () => {

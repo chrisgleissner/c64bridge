@@ -127,6 +127,8 @@ export interface ViceStopState {
   readonly stopped: boolean;
   readonly checkpointIds?: readonly number[];
   readonly jammed?: boolean;
+  /** 1 to 4: a checkpoint of drive 8 to 11 stopped the machine last, so VICE steps the CPU of that drive. */
+  readonly memspace?: ViceMemspace;
 }
 
 export interface ViceSessionInfo {
@@ -203,6 +205,13 @@ export type MachineInputBatch = {
   )[];
 };
 export type MachineInputState = InputStateResponse;
+
+export interface KeyboardFeedOptions {
+  readonly drainTimeoutMs?: number;
+  readonly signal?: AbortSignal;
+  /** The keys start the program that has this entry: the wait is over when the CPU executes it. */
+  readonly entry?: number;
+}
 
 export interface KeyboardFeedResult {
   readonly delivered: number;
@@ -294,7 +303,7 @@ export interface C64Facade {
    * memory. `status` is "drained" once consumed, "queued" when the CPU is stopped so the text
    * waits until it runs, and "timeout" when the KERNAL still had `pending` bytes at the deadline.
    */
-  feedKeyboard?(bytes: Uint8Array, options?: { drainTimeoutMs?: number; signal?: AbortSignal }): Promise<KeyboardFeedResult>;
+  feedKeyboard?(bytes: Uint8Array, options?: KeyboardFeedOptions): Promise<KeyboardFeedResult>;
   writeMemoryBlocks?(blocks: ReadonlyArray<{ address: number; bytes: Uint8Array }>): Promise<void>;
   // System control
   reset(): Promise<RunResult>;
@@ -1044,8 +1053,7 @@ export class ViceBackend implements C64Facade {
     const key = `${this.host}:${this.port}`;
     const existing = ViceBackend.supervisors.get(key);
     if (existing) {
-      const running = existing.process.exitCode === null && existing.process.signalCode === null;
-      if (running) return;
+      if (this.runningSupervisor()) return;
       try { await existing.stop(); } catch {}
       ViceBackend.supervisors.delete(key);
       this.noteRestart("The VICE process had exited.");
@@ -1250,6 +1258,9 @@ export class ViceBackend implements C64Facade {
     for (const wake of [...s.waiters]) wake();
   }
 
+  /** The CPU that VICE steps: the one whose checkpoint stopped last (`default_memspace` in monitor.c). It outlives the session. */
+  private steppedMemspace: ViceMemspace = 0;
+
   private enterDebugStop(s: ViceSession): void {
     s.cpu = "stopped";
     s.debugStop = true;
@@ -1260,6 +1271,12 @@ export class ViceBackend implements C64Facade {
   /** Tracks the CPU state from VICE's unsolicited events (checkpoint hits and stopped events). */
   private onSessionEvent(s: ViceSession, type: number, frame: Buffer): void {
     if (this.session !== s) return;
+    if (type === 0x11) {
+      try {
+        const { hit, stopOnHit, memspace } = s.client.decodeCheckpoint(frame);
+        if (hit && stopOnHit) this.steppedMemspace = memspace;
+      } catch { /* The stop event that follows still counts. */ }
+    }
     if (s.control) {
       if (type === 0x11) {
         try {
@@ -1297,7 +1314,14 @@ export class ViceBackend implements C64Facade {
     }
   }
 
+  /** The emulator that this process has started for the address, while it runs. */
+  private runningSupervisor(): ViceProcessHandle | undefined {
+    const handle = this.manageProcess ? ViceBackend.supervisors.get(this.supervisorKey()) : undefined;
+    return handle && handle.process.exitCode === null && handle.process.signalCode === null ? handle : undefined;
+  }
+
   private noteRestart(reason: string): void {
+    this.steppedMemspace = 0;
     this.recoverStopping = false;
     this.restartNotice = `${reason} VICE was started again: the machine was reset, and RAM, loaded programs, attached disk images, checkpoints and a pause are gone. The call was not run; repeat it.`;
   }
@@ -1312,7 +1336,7 @@ export class ViceBackend implements C64Facade {
   }
 
   /**
-   * Connects a client. When the emulator that an earlier probe found has gone away, the probe is repeated
+   * Connects a client. When the emulator that was in use has gone away, the probe for one is repeated
    * (which starts a managed emulator when allowed) and the connection is tried once more. With `allowLaunch`
    * false (poweroff) a failed connection is only reported: nothing is started.
    */
@@ -1321,9 +1345,13 @@ export class ViceBackend implements C64Facade {
     try {
       await client.connect(this.port, this.host);
     } catch (error) {
-      if (!this.externalVerified || this.mockMode) throw error;
+      const deaf = this.runningSupervisor();
+      if ((!this.externalVerified && !(deaf && (error as NodeJS.ErrnoException).code === "ECONNREFUSED")) || this.mockMode) throw error;
       this.externalVerified = false;
       if (!allowLaunch) throw error;
+      // The own emulator runs, but nothing listens on the port: another server had started its emulator on it at the same
+      // moment, both servers have used that one, and it has ended.
+      if (deaf) await ViceBackend.stopSupervisor(this.supervisorKey(), deaf, this.quitExitGraceMs);
       this.noteRestart("The VICE emulator that was in use is gone.");
       await this.ensureProcess();
       connected = new ViceClient();
@@ -1616,10 +1644,11 @@ export class ViceBackend implements C64Facade {
           stopped: true,
           ...(s.stopCheckpointIds.size ? { checkpointIds: [...s.stopCheckpointIds] } : {}),
           ...(s.jammed ? { jammed: true } : {}),
+          ...(this.steppedMemspace ? { memspace: this.steppedMemspace } : {}),
         };
       }
       const remaining = deadline - Date.now();
-      if (remaining <= 0) return { session: true, stopped: false };
+      if (remaining <= 0) return { session: true, stopped: false, ...(this.steppedMemspace ? { memspace: this.steppedMemspace } : {}) };
       await new Promise<void>((resolve, reject) => {
         const cleanup = () => {
           clearTimeout(timer);
@@ -1881,8 +1910,10 @@ export class ViceBackend implements C64Facade {
    * has been empty on two reads about one frame apart (VICE's own queue is not visible, and it
    * refills the buffer on a timer). With the CPU stopped by a pause or debugger stop nothing can
    * be consumed, so the bytes stay queued and the CPU stays stopped.
+   * With `entry` the wait also ends when the CPU has executed that address: the program that the keys start may use
+   * $00C6 for its own data.
    */
-  async feedKeyboard(bytes: Uint8Array, options?: { drainTimeoutMs?: number; signal?: AbortSignal }): Promise<KeyboardFeedResult> {
+  async feedKeyboard(bytes: Uint8Array, options?: KeyboardFeedOptions): Promise<KeyboardFeedResult> {
     // The monitor halts the CPU while all feed chunks are sent, even for a
     // running machine. No new bytes can drain until the whole feed completes.
     const queuedBytes = bytes.reduce((count, byte) => count + (byte === 0 ? 0 : 1), 0);
@@ -1906,37 +1937,49 @@ export class ViceBackend implements C64Facade {
         if (queuedSession) queuedSession.queuedKeyBytes += delivered;
         return { delivered, status: "queued", pending: queuedSession?.queuedKeyBytes ?? delivered };
       }
-      const start = Date.now();
-      const session = this.session;
-      const stopsBefore = session?.stopEvents ?? 0;
-      const hit = () => session !== null && session.stopEvents !== stopsBefore;
-      const stoppedResult = async (pending: number): Promise<KeyboardFeedResult> => {
-        const stoppedAt = await readProgramCounter(client);
-        return { delivered, status: "stopped", pending, ...(stoppedAt === undefined ? {} : { stoppedAt }) };
-      };
-      let gap = 30;
-      let emptyReads = 0;
-      let pending = delivered;
-      let lastPending = -1;
-      let lastChange = Date.now();
-      for (;;) {
-        options?.signal?.throwIfAborted();
-        await client.exitMonitor();
-        await delay(gap);
-        options?.signal?.throwIfAborted();
-        // A checkpoint hit stopped the CPU while it ran: never resume it again.
-        if (!client.cpuRunning || hit()) return await stoppedResult(pending);
-        pending = (await client.memGet(0x00c6, 0x00c6))[0] ?? 0;
-        if (hit()) return await stoppedResult(pending);
-        emptyReads = pending === 0 ? emptyReads + 1 : 0;
-        if (emptyReads >= 2) return { delivered, status: "drained", pending: 0 };
-        if (pending !== lastPending) { lastPending = pending; lastChange = Date.now(); }
-        // A program that does not read the keyboard leaves $00C6 as it is: waiting longer only holds the monitor.
-        if (Date.now() - lastChange >= KEYBOARD_STALL_MS) return { delivered, status: "timeout", pending };
-        if (Date.now() - start >= timeoutMs) return { delivered, status: "timeout", pending };
-        gap = Math.min(150, Math.ceil(gap * 1.5));
+      const entry = options?.entry === undefined ? undefined
+        // Temporary: VICE deletes it at the first hit, so a program that passes its entry often is not slowed down.
+        : (await client.checkpointCreate({ start: options.entry, stopOnHit: false, temporary: true, operations: { execute: true } })).id;
+      try {
+        return await this.waitForTypedKeys(client, delivered, timeoutMs, entry, options?.signal);
+      } finally {
+        if (entry !== undefined) await client.checkpointDelete(entry).catch(() => undefined);
       }
     });
+  }
+
+  private async waitForTypedKeys(client: ViceClient, delivered: number, timeoutMs: number, entry?: number, signal?: AbortSignal): Promise<KeyboardFeedResult> {
+    const start = Date.now();
+    const session = this.session;
+    const stopsBefore = session?.stopEvents ?? 0;
+    const hit = () => session !== null && session.stopEvents !== stopsBefore;
+    const stoppedResult = async (pending: number): Promise<KeyboardFeedResult> => {
+      const stoppedAt = await readProgramCounter(client);
+      return { delivered, status: "stopped", pending, ...(stoppedAt === undefined ? {} : { stoppedAt }) };
+    };
+    let gap = 30;
+    let emptyReads = 0;
+    let pending = delivered;
+    let lastPending = -1;
+    let lastChange = Date.now();
+    for (;;) {
+      signal?.throwIfAborted();
+      await client.exitMonitor();
+      await delay(gap);
+      signal?.throwIfAborted();
+      // A checkpoint hit stopped the CPU while it ran: never resume it again.
+      if (!client.cpuRunning || hit()) return await stoppedResult(pending);
+      pending = (await client.memGet(0x00c6, 0x00c6))[0] ?? 0;
+      if (hit()) return await stoppedResult(pending);
+      if (entry !== undefined && !(await client.checkpointList()).some(({ id }) => id === entry)) return { delivered, status: "drained", pending: 0 };
+      emptyReads = pending === 0 ? emptyReads + 1 : 0;
+      if (emptyReads >= 2) return { delivered, status: "drained", pending: 0 };
+      if (pending !== lastPending) { lastPending = pending; lastChange = Date.now(); }
+      // A program that does not read the keyboard leaves $00C6 as it is: waiting longer only holds the monitor.
+      if (Date.now() - lastChange >= KEYBOARD_STALL_MS) return { delivered, status: "timeout", pending };
+      if (Date.now() - start >= timeoutMs) return { delivered, status: "timeout", pending };
+      gap = Math.min(150, Math.ceil(gap * 1.5));
+    }
   }
 
   /**

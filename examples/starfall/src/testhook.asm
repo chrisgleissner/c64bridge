@@ -9,6 +9,7 @@ th_joy   .byte $ff,$ff    ; port 2, port 1; active low as $DC00, $DC01
 th_run   .byte 0,0,0      ; current run: frames left, port 2, port 1
 th_line  .byte 0,0,0      ; at the halt: raster line (low byte, $D011) and $D019
 th_wait  .byte 0,0        ; raster wait after the halt: previous $D012, raster wraps left
+th_read  .byte $bd,$ff,$ff,$60 ; lda tape,x and rts; th_play writes the tape address
 th_tick  lda th_frame     ; halt here while th_frame == th_halt, so the host sees frame th_frame
          cmp th_halt
          bne th_go
@@ -68,16 +69,16 @@ th_poll  lda th_mode
          rts
 th_play  lda th_run
          bne th_hold
-         lda th_tape      ; patch the tape address into th_read
+         lda th_tape      ; put the tape address into th_read
          sta th_read+1
          lda th_tape+1
          sta th_read+2
          ldx #0
-th_read  lda $ffff,x
+th_next  jsr th_read
          sta th_run,x
          inx
          cpx #3
-         bne th_read
+         bne th_next
          lda th_run
          beq th_end
          lda th_run+1

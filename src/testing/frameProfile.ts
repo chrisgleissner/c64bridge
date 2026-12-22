@@ -19,6 +19,7 @@
  *   main loop or a program part that jumps back to it, is counted per pass (see RoutineMeter).
  * The 7 cycles of an interrupt sequence are part of the interrupted instruction's duration.
  */
+import { resolveAddress, UnknownLabelError } from "./assertions.js";
 
 /** The fields of a CPU history item that the attribution needs. */
 export interface HistoryItem {
@@ -74,29 +75,20 @@ export interface FrameProfileReport {
 
 export class FrameProfileError extends Error {}
 
-function parseNumber(text: string): number | undefined {
-  const hex = /^(?:\$|0x)([0-9a-f]{1,4})$/i.exec(text);
-  if (hex) return parseInt(hex[1]!, 16);
-  if (/^[0-9]{1,5}$/.test(text)) {
-    const value = parseInt(text, 10);
-    return value <= 0xffff ? value : undefined;
-  }
-  return undefined;
-}
-
 /** Address of a label or numeric address; throws FrameProfileError for an unknown label. */
-function resolveAddress(text: string, symbols: ReadonlyMap<string, number>, what: string): number {
-  const label = symbols.get(text);
-  if (label !== undefined) return label;
-  const value = parseNumber(text);
-  if (value === undefined) throw new FrameProfileError(`${what} "${text}" is neither a loaded label nor an address.`);
-  return value;
+function resolveNamed(text: string, symbols: ReadonlyMap<string, number>, what: string): number {
+  try {
+    return resolveAddress(text, symbols, `$.${what}`);
+  } catch (error) {
+    if (error instanceof UnknownLabelError) throw new FrameProfileError(`${what} "${text}" is neither a loaded label nor an address.`);
+    throw error;
+  }
 }
 
 export function resolveRoutines(
   specs: readonly RoutineSpec[],
   symbols: ReadonlyMap<string, number>,
-  resolve: (text: string, what: string) => number = (text, what) => resolveAddress(text, symbols, what),
+  resolve: (text: string, what: string) => number = (text, what) => resolveNamed(text, symbols, what),
 ): RoutineRange[] {
   return specs.map((spec, index) => {
     const start = resolve(spec.entry, `routines[${index}].entry`);

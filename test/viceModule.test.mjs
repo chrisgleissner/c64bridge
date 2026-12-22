@@ -215,7 +215,7 @@ test("VICE-12 c64_vice resource_set converts the value to the type VICE reports 
 });
 
 test("VICE-12 c64_vice resource_set refuses a non-integer text for an integer resource without writing", async () => {
-  for (const value of ["PAL", "1.5", "0x10", "4294967296"]) {
+  for (const value of ["PAL", "1.5", "10h", "4294967296"]) {
     const calls = [];
     const result = await viceModuleGroup.invoke(
       "c64_vice",

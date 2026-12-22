@@ -32,6 +32,8 @@ export function findSetupFaults(io: Uint8Array, flow: Flow, code: ProgramCode, s
     const control = sid[base + 4]!;
     // Players set the test bit for a frame before a note (hard restart); while they store there, it is one step of many.
     if (control & 8 && flow.steps.some((step) => step.ea === 0xd404 + base && step.access !== "load")) continue;
+    // Pulse with the test bit holds a constant level, which sample players use to make $D418 louder on an 8580.
+    if ((control & 0x48) === 0x48 && sid[base + 6]! & 0xf0) continue;
     const problem = !(control & 0xf0) ? `no waveform is selected (${register(4)}=$${hex2(control)})`
       : control & 8 ? `its test bit is set (${register(4)}=$${hex2(control)}), which stops the oscillator`
         : !(sid[base]! | sid[base + 1]!) ? `its frequency is 0 (${register(0)}/${register(1)})`
@@ -41,7 +43,7 @@ export function findSetupFaults(io: Uint8Array, flow: Flow, code: ProgramCode, s
   if (complete) {
     for (const voice of [0, 1, 2]) {
       const address = 0xd404 + voice * 7;
-      const writes = flow.steps.filter((step) => step.ea === address && step.access !== "load" && !isSystemCode(step.pc, flow.port));
+      const writes = flow.steps.filter((step) => step.ea === address && step.access !== "load" && !isSystemCode(step.pc, step.port ?? flow.port));
       const waveform = writes.find((step) => (step.value ?? 0) & 0xf0);
       if (waveform && !(voice === 2 && random) && writes.every((step) => step.value !== undefined && !(step.value & 1))) {
         findings.push({ kind: "sid_gate", text: `Voice ${voice + 1} never starts: ${at(waveform, symbols)} selects a waveform, but no value with the gate bit (bit 0) reaches $${hex4(address)}.` });
