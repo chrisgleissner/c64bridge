@@ -343,3 +343,25 @@ test("a main loop that jumps to itself is no fault when the program's interrupt 
   assert.match(driven.notes[0], /display is switched off/);
   assert.equal(report(record(source, { instructions: 2000 })).verdict, "ended");
 });
+
+test("a KERNAL file call that failed is named also when its beginning is no longer in the history", () => {
+  // A LOAD of 3,000 instructions that ends with error 4.
+  const kernal = { 0xffd5: [0xa2, 0, 0xa0, 10, 0xca, 0xd0, 0xfd, 0x88, 0xd0, 0xfa, 0x38, 0xa9, 4, 0x60], 0xffc6: [0x18, 0x60] };
+  const text = (rest, { keep = 60, instructions = 8000, crash = false } = {}) => {
+    const run = record(`*=$c000\nstart: jsr $ffd5\n${rest}`, { instructions, memory: kernal });
+    const back = run.entries.findIndex(({ pc }) => pc === 0xc003);
+    const entries = run.entries.slice(back - 20, back + keep);
+    if (crash) entries.length = entries.findIndex(({ pc }) => pc === 0x2000) + 1;
+    return (report({ ...run, entries, cpu: { ...run.cpu, pc: entries.at(-1).pc, sp: entries.at(-1).sp, status: () => 0x21 } }).notes ?? []).filter((note) => /without a test of the carry/.test(note));
+  };
+  const copy = "copy: ldx #0\nq: lda $2000,x\n sta $0400,x\n inx\n bne q\nend: jmp end";
+  const named = /^LOAD at start \(\$C000\) failed with error 4 \(file not found\), and the program goes on without a test of the carry/;
+  assert.match(text(copy, { keep: 400 })[0], named);
+  assert.match(text(" jmp $2000", { crash: true })[0], named);
+  // Not decided yet, tested at once, tested later, tested by number, and tested in the status.
+  assert.deepEqual(text(copy, { keep: 20 }), []);
+  assert.deepEqual(text(" bcs start\nend: jmp end"), []);
+  assert.deepEqual(text(" sta $fb\n stx $fc\n sty $fd\n lda #0\n sta $d020\n lda #1\n sta $d021\n nop\n nop\n bcs start\nend: jmp end"), []);
+  assert.deepEqual(text(" cmp #4\nend: jmp end"), []);
+  assert.deepEqual(text(" clc\n lda $90\nend: jmp end"), []);
+});

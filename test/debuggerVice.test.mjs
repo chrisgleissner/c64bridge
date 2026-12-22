@@ -1,6 +1,10 @@
 // Seeded faults on a real VICE: each is found by the calls an agent makes first (VICE_TEST_TARGET=vice VICE_AVAILABLE=1).
 import test from "#test/runner";
 import assert from "#test/assert";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ViceClient } from "../src/vice/viceClient.js";
 import { realVice, realViceSession } from "./helpers/gd1Vice.mjs";
@@ -400,4 +404,38 @@ test("real VICE: after a checkpoint in the drive, step moves the drive and says 
     const computer = await debug("step");
     assert.deepEqual([computer.steppedDrive, computer.at], [undefined, "start+1 ($C001)"], JSON.stringify(computer));
   });
+});
+
+test("real VICE: a LOAD of a file that is not on the disk is named by try_run, also when the program then crashes", { skip: !realVice }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "debugger-disk-"));
+  const image = path.join(directory, "empty.d64");
+  execFileSync("c1541", ["-format", "test,id", "d64", image]);
+  const program = (rest) => `*=$c000
+start: lda #name_end-name
+ ldx #<name
+ ldy #>name
+ jsr $ffbd
+ lda #1
+ ldx #8
+ ldy #0
+ jsr $ffba
+ lda #0
+ ldx #0
+ ldy #$20
+load: jsr $ffd5
+${rest}
+name: .byte "MISSING"
+name_end: .byte 0`;
+  try {
+    await realViceSession({ port: 6591, display: ":191", viceArgs: "-drive8type 1541 -drive8truedrive" }, async (call) => {
+      await call("c64_disk", { op: "mount", drive: "drive8", image });
+      for (const rest of [" ldx #0\nq: lda $2000,x\n sta $0400,x\n inx\n bne q\nend: jmp end", " jmp $2000"]) {
+        await call("c64_program", { op: "upload_run_asm", program: program(rest) });
+        const result = await call("c64_debug", { op: "try_run", address: "start", frames: 600 });
+        assert.match(JSON.stringify(result), /LOAD at load .* failed with error 4 \(file not found\)/, JSON.stringify(result));
+      }
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
