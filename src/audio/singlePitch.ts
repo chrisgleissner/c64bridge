@@ -76,7 +76,8 @@ export function isBeatingCluster(signal: Float32Array, from: number, to: number,
     levels.push(energy / block);
   }
   if (countDips(levels) < 2) return false;
-  // A repeated note also dips, but its spectrum stays on the measured pitch; two notes leave a gap there.
+  // A repeated note also dips, but while its oscillator runs on, the spectrum stays on the measured pitch; two notes leave a
+  // gap there. A repeated note that restarts the oscillator can pass as a cluster, which costs the verdict but gives no fault.
   let centre = 0;
   let side = 0;
   for (let cents = -150; cents <= 150; cents += 10) {

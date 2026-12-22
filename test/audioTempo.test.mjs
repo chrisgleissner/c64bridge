@@ -84,7 +84,7 @@ test("without a score the tool reports the note rate and claims no tempo", async
     const result = await analyze(play(120, length, { seconds: 4 }));
     assert.equal(result.global_metrics.detected_bpm, null, name);
     assert.ok(Math.abs(result.tempo.notes_per_minute - 120 / length) <= 0.04 * (120 / length), `${name}: ${result.tempo.notes_per_minute}`);
-    assert.doesNotMatch(result.message, /Detected tempo/);
+    assert.ok(!/Detected tempo/.test(result.message));
     assert.match(result.message, /BPM if they are quarter notes, .* if eighths/);
   }
 });

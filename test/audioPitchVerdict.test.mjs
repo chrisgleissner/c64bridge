@@ -3,7 +3,8 @@ import assert from "#test/assert";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { analyzePcmForTest } from "../src/audio/record_and_analyze_audio.js";
 import { createLogger } from "./meta/helpers.mjs";
-import { line, midiName, synthesize } from "./helpers/sidSignals.mjs";
+import { isBeatingCluster } from "../src/audio/singlePitch.js";
+import { line, midiHz, midiName, synthesize } from "./helpers/sidSignals.mjs";
 
 const RATE = 44100;
 const WAVES = ["tri", "saw", "pulse", "thin"];
@@ -29,7 +30,7 @@ async function analyze(pcm, expected) {
 
 /** No fault is reported, and every pitch that is reported was played. */
 function assertNoFalseFault(result, played, label) {
-  assert.doesNotMatch(result.message, /significant pitch deviation|No audio was detected|some pitch variation|not in the score/, `${label}: ${result.message}`);
+  assert.ok(!/significant pitch deviation|No audio was detected|some pitch variation|not in the score/.test(result.message), `${label}: ${result.message}`);
   const names = new Set(played.map(midiName));
   assert.deepEqual(result.notes.filter((note) => note.note && !names.has(note.note)), [], `${label} reported a note that nobody played`);
 }
@@ -55,17 +56,17 @@ test("a vibrato around the right pitch is in tune", async () => {
   }
 });
 
-test("two voices never give a false fault or a note that nobody played (all intervals)", async () => {
-  for (let interval = 1; interval <= 12; interval += 1) {
-    const root = [36, 48, 57, 69][interval % 4];
-    for (const quieter of [0.3, 0.12]) {
+for (const quieter of [0.3, 0.12]) {
+  test(`two voices never give a false fault or a note that nobody played (all intervals, levels 0.3 and ${quieter})`, async () => {
+    for (let interval = 1; interval <= 12; interval += 1) {
+      const root = [36, 48, 57, 69][interval % 4];
       const waves = [WAVES[interval % 4], WAVES[(interval * 3 + 1) % 4]];
       const played = [root, root + interval];
       const pcm = synthesize([{ midi: root, wave: waves[0], level: 0.3 }, { midi: root + interval, wave: waves[1], level: quieter }], 0.5);
       assertNoFalseFault(await analyze(pcm, quieter === 0.3 ? score(played.map((midi) => [midi])) : undefined), played, `${played.map(midiName)} ${waves}`);
     }
-  }
-});
+  });
+}
 
 test("chords of three voices with different waveforms, envelopes and levels never give a false fault", async () => {
   let k = 0;
@@ -95,7 +96,7 @@ test("a held chord is reported as undecided with the reason and a way to check i
 test("noise is sound without a pitch, and only silence is reported as no audio", async () => {
   const noise = await analyze(synthesize([{ wave: "noise", level: 0.1 }], 0.6));
   assert.equal(noise.pitch.verdict, "undecided");
-  assert.doesNotMatch(noise.message, /No audio was detected/);
+  assert.ok(!/No audio was detected/.test(noise.message));
   for (const level of [0, 0.002]) {
     const silence = await analyze(synthesize([{ midi: 60, level }], 0.6));
     assert.equal(silence.pitch.verdict, "silent");
@@ -118,4 +119,38 @@ test("a voice that is out of tune by a third of a semitone is reported", async (
   const pcm = synthesize(line([48.35, 52.35, 55.35, 60.35], 0.4, { wave: "saw" }), 1.6);
   const result = await analyze(pcm, score([[48, 52, 55, 60]], { tempo: 150, length: 1 }));
   assert.equal(result.pitch.verdict, "off_tune", result.message);
+});
+
+test("a single voice with a third of its notes outside the score is reported as partly wrong", async () => {
+  const pcm = synthesize(line([48, 54, 55, 60, 66, 67], 0.25, { wave: "saw" }), 1.5);
+  const result = await analyze(pcm, score([[48, 52, 55, 60, 64, 67]], { tempo: 120, length: 0.5 }));
+  assert.equal(result.pitch.verdict, "partly", result.message);
+  assert.deepEqual(result.pitch.not_in_score, ["F#3", "F#4"]);
+  assert.match(result.message, /Some measured pitches are not in the score \(F#3, F#4\)/);
+});
+
+test("two close notes beat, one note and a repeated note do not", () => {
+  const seconds = 1.2;
+  for (const midi of [48, 60, 69]) {
+    const between = midiHz(midi + 0.5);
+    const cluster = synthesize([{ midi, wave: "tri" }, { midi: midi + 1, wave: "tri" }], seconds);
+    assert.equal(isBeatingCluster(cluster, 0, cluster.length, RATE, between), true, `${midi}: two notes`);
+    const single = synthesize([{ midi, wave: "tri" }], seconds);
+    assert.equal(isBeatingCluster(single, 0, single.length, RATE, midiHz(midi)), false, `${midi}: one note`);
+    // The oscillator of the SID runs on between two notes, so only the level changes.
+    const repeated = single.map((value, i) => ((i / RATE) % 0.12 < 0.084 ? value : value * 0.05));
+    assert.equal(isBeatingCluster(repeated, 0, repeated.length, RATE, midiHz(midi)), false, `${midi}: a repeated note`);
+  }
+});
+
+test("a note repeated with a restarted oscillator never gives a false fault", async () => {
+  for (const midi of [48, 60, 69]) {
+    for (const step of [0.12, 0.25]) {
+      const pcm = synthesize(line(Array(10).fill(midi), step, { wave: "tri", gate: 0.7 }), 10 * step);
+      const result = await analyze(pcm, score([Array(10).fill(midi)], { tempo: 60 / step, length: 1 }));
+      assert.ok(["match", "undecided"].includes(result.pitch.verdict), `${midi} every ${step} s: ${result.message}`);
+      const names = result.notes.map((note) => note.note).filter(Boolean);
+      assert.ok(names.every((name) => name === midiName(midi)), `${midi} every ${step} s: ${names}`);
+    }
+  }
 });

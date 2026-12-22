@@ -85,7 +85,7 @@ test("on VICE note_on reads $D418 and does not disturb the volume and filter of 
   registers[0x18] = 0x1c; // the program plays with the low-pass filter at volume 12
   const reply = await noteOn();
   assert.deepEqual(volumeWrites, []);
-  assert.doesNotMatch(reply.content[0].text, /Master volume/);
+  assert.ok(!/Master volume/.test(reply.content[0].text));
   registers[0x18] = 0x10; // muted: only the volume is raised
   await noteOn();
   assert.equal(registers[0x18], 0x1f);
