@@ -334,7 +334,7 @@ test("the values of a trial that is longer than the history are those of the rec
     const values = long.writes.join("\n");
     const last = new RegExp(`lives=\\$${now.toString(16).toUpperCase()} `);
     assert.match(values, last, "the last value is the one in memory");
-    assert.doesNotMatch(values, /\$88->/);
+    assert.ok(!/\$88->/.test(values), values);
     const stored = /STA \(\$FB\),Y .*x to \$20([0-9A-F]{2})-\$20([0-9A-F]{2})/.exec(values) ?? [values];
     assert.equal(parseInt(stored[2], 16), pointer - 1, values);
     assert.match(long.notes.join(" "), /The history holds only the last \d+\.\d frames/);
