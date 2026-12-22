@@ -4,7 +4,7 @@
 // or a new tool over its remainder limit. Removes entries that have no live operation or tool.
 import { writeFileSync } from "node:fs";
 import { toolRegistry } from "../dist/tools/registry/index.js";
-import { publishedInputSchema, publishedToolMeta } from "../dist/tools/types.js";
+import { publishedInputSchema, publishedToolDescription, publishedToolMeta } from "../dist/tools/types.js";
 import {
   BASELINE_URL, NEW_TOOL_REMAINDER_LIMIT, OPERATION_BYTE_LIMIT, measureListing, readBaseline,
 } from "../test/helpers/toolsListBudget.mjs";
@@ -14,8 +14,8 @@ const registered = toolRegistry.list();
 const listed = registered.map((tool) => ({
   name: tool.name,
   title: tool.metadata.summary,
-  description: tool.description,
-  inputSchema: publishedInputSchema(tool.inputSchema),
+  description: publishedToolDescription(tool),
+  inputSchema: publishedInputSchema(tool.inputSchema, { tool: tool.name }),
   ...(tool.annotations ? { annotations: tool.annotations } : {}),
   _meta: publishedToolMeta(tool.metadata),
 }));

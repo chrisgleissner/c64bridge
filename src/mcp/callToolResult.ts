@@ -1,14 +1,9 @@
 import { hasRegisteredSecrets, redactResultText, redactResultValue, redactValue } from "../redact.js";
-import type { ToolRunResult } from "../tools/types.js";
+import type { ToolResponseContentText, ToolRunResult } from "../tools/types.js";
+import { isPlainRecord, resultText } from "./resultText.js";
 
-/** Above this many bytes of text, long strings that the text already carries are not sent again in structuredContent. */
-export const LARGE_RESULT_TEXT_BYTES = 16 * 1024;
-/** Strings at least this long are replaced by a note in structuredContent of a large result. */
-const ELIDED_STRING_CHARS = 512;
-/** A string value at least this long that the message already contains is not repeated after it. */
-const REPEATED_VALUE_CHARS = 16;
-/** Keys a text result's message already expresses: success through isError, error through the message itself. */
-const IMPLIED_KEYS = new Set(["message", "success", "error"]);
+/** Set to 1 to send `structuredContent` with every tool result, for scripts that read fields. */
+export const STRUCTURED_CONTENT_ENV_VAR = "C64BRIDGE_STRUCTURED_CONTENT";
 
 type WireResult = {
   content: ToolRunResult["content"];
@@ -17,123 +12,73 @@ type WireResult = {
   isError?: boolean;
 };
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-// ToolRunResult.metadata is not an MCP result field, and textResult already copies
-// it into structuredContent.data. Keys whose value is already present in
-// structuredContent.data are not sent again; forwarding the whole object sent every
-// payload (for example the hex of a memory read) an extra time. Keys that
-// structuredContent does not carry (small flags and counts from jsonResult) are kept.
+// ToolRunResult.metadata is not an MCP result field, and textResult already copies it into
+// structuredContent.data. Only keys that structuredContent does not carry are sent with it.
 function metadataNotInStructuredContent(
   metadata: Record<string, unknown>,
   structured: ToolRunResult["structuredContent"],
 ): Record<string, unknown> {
-  const data = structured?.data;
-  const record = isPlainRecord(data) ? data : {};
-  const remaining: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(metadata)) {
-    if (key in record && JSON.stringify(record[key]) === JSON.stringify(value)) continue;
-    remaining[key] = value;
-  }
-  return remaining;
+  const record = isPlainRecord(structured?.data) ? structured.data : {};
+  return Object.fromEntries(Object.entries(metadata).filter(([key, value]) =>
+    !(key in record && JSON.stringify(record[key]) === JSON.stringify(value))));
 }
 
-/**
- * D2: the text block is self-sufficient. A text result (structured data `{ message, ...data }` whose
- * message is the text) gets the data beyond the message appended as compact JSON, without values the
- * message already shows and without `success` and `error`, which the message and isError carry.
- */
-function selfSufficientContent(result: ToolRunResult): ToolRunResult["content"] {
-  const data = result.structuredContent?.data;
+/** The message of a result whose structured data does not repeat it, so that a script sees both in one place. */
+function structuredWithMessage(result: ToolRunResult): ToolRunResult["structuredContent"] {
+  const { structuredContent: structured } = result;
   const first = result.content[0];
-  if (!isPlainRecord(data) || first?.type !== "text" || data.message !== first.text) {
-    return result.content;
+  if (!structured || !isPlainRecord(structured.data) || "message" in structured.data || first?.type !== "text" || /^[[{]/.test(first.text)) {
+    return structured;
   }
-  const message = first.text;
-  const extra: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(data)) {
-    if (IMPLIED_KEYS.has(key) || value === undefined) continue;
-    if (typeof value === "string" && value.length >= REPEATED_VALUE_CHARS && message.includes(value)) continue;
-    extra[key] = value;
-  }
-  if (Object.keys(extra).length === 0) return result.content;
-  return [{ type: "text", text: `${message}\n${JSON.stringify(extra)}` }, ...result.content.slice(1)];
-}
-
-function textOf(content: ToolRunResult["content"]): string {
-  return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+  return { ...structured, data: { message: first.text, ...structured.data } };
 }
 
 /**
- * A large payload is sent once: when the text exceeds LARGE_RESULT_TEXT_BYTES, every long string of
- * structuredContent that the text already contains is replaced by a note saying where it is.
- * Strings the text does not contain stay, so nothing is lost.
+ * Successful results are redacted per string leaf, whole-word for short secrets, and payload fields stay
+ * intact; every other string of an error result is redacted by substring. Image blocks are never altered.
  */
-function elideLargePayloads(value: unknown, text: string): unknown {
-  if (typeof value === "string") {
-    if (value.length < ELIDED_STRING_CHARS) return value;
-    const inText = text.includes(value) || text.includes(JSON.stringify(value).slice(1, -1));
-    return inText ? `[${value.length} characters, sent once in the text content]` : value;
-  }
-  if (Array.isArray(value)) return value.map((entry) => elideLargePayloads(entry, text));
-  if (isPlainRecord(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, elideLargePayloads(entry, text)]));
-  }
-  return value;
-}
-
-/**
- * Successful results are redacted per string leaf, whole-word for short secrets. The text of a JSON
- * block is parsed and regenerated from the redacted value, and is kept byte for byte when nothing
- * changed. Image blocks are never altered. Error text that is not JSON uses substring redaction.
- */
-function redactContent(content: ToolRunResult["content"], isError: boolean): ToolRunResult["content"] {
-  return content.map((block) => {
-    if (block.type !== "text") return block;
+function redactResult(result: ToolRunResult): ToolRunResult {
+  const failed = result.isError === true;
+  const value = <T>(input: T): T => redactResultValue(input, undefined, { substring: failed }) as T;
+  const text = (input: string): string => {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(block.text);
+      parsed = JSON.parse(input);
     } catch {
-      return { ...block, text: isError ? redactValue(block.text) as string : redactResultText(block.text) };
+      parsed = undefined;
     }
-    if (parsed === null || typeof parsed !== "object") {
-      return { ...block, text: isError ? redactValue(block.text) as string : redactResultText(block.text) };
-    }
-    const redacted = redactResultValue(parsed, undefined, { substring: isError });
-    return JSON.stringify(redacted) === JSON.stringify(parsed) ? block : { ...block, text: JSON.stringify(redacted) };
-  });
+    if (parsed === null || typeof parsed !== "object") return failed ? redactValue(input) as string : redactResultText(input);
+    const redacted = JSON.stringify(value(parsed));
+    return redacted === JSON.stringify(parsed) ? input : redacted;
+  };
+  return {
+    ...result,
+    content: result.content.map((block) => (block.type === "text" ? { ...block, text: text(block.text) } : block)),
+    ...(result.structuredContent ? { structuredContent: value(result.structuredContent) } : {}),
+    ...(result.metadata ? { metadata: value(result.metadata) } : {}),
+    ...(result.wire?.text !== undefined ? { wire: { ...result.wire, text: text(result.wire.text) } } : {}),
+  };
 }
 
-export function toCallToolResult(result: ToolRunResult): WireResult {
-  const composed = selfSufficientContent(result);
-  const secrets = hasRegisteredSecrets();
-  const base: WireResult = { content: secrets ? redactContent(composed, result.isError === true) : composed };
-
-  if (result.structuredContent !== undefined) {
-    const text = textOf(composed);
-    const structured = Buffer.byteLength(text) > LARGE_RESULT_TEXT_BYTES
-      ? { ...result.structuredContent, data: elideLargePayloads(result.structuredContent.data, text) }
-      : result.structuredContent;
-    // Structured content is data in both successful and error results (a failed batch carries the
-    // successful commands' payloads), so it gets per-leaf redaction that leaves payload fields intact;
-    // in error results every other string is redacted by substring, so messages never show a secret.
-    base.structuredContent = (secrets
-      ? redactResultValue(structured, undefined, { substring: result.isError === true })
-      : structured) as ToolRunResult["structuredContent"];
+/**
+ * The result as sent to the client. MCP clients pass only one of text and `structuredContent` to the model, and
+ * those that prefer `structuredContent` drop the images beside it, so the text is complete and is sent alone.
+ */
+export function toCallToolResult(toolResult: ToolRunResult, env: NodeJS.ProcessEnv = process.env): WireResult {
+  const result = hasRegisteredSecrets() ? redactResult(toolResult) : toolResult;
+  const textBlock: ToolResponseContentText = { type: "text", text: resultText(result) };
+  const firstText = result.content.findIndex((block) => block.type === "text");
+  const wire: WireResult = {
+    content: firstText < 0
+      ? (result.structuredContent ? [textBlock, ...result.content] : result.content)
+      : result.content.map((block, index) => (index === firstText ? textBlock : block)),
+  };
+  if (env[STRUCTURED_CONTENT_ENV_VAR] === "1") {
+    const structured = structuredWithMessage(result);
+    if (structured !== undefined) wire.structuredContent = structured;
+    const remaining = result.metadata ? metadataNotInStructuredContent(result.metadata, structured) : {};
+    if (Object.keys(remaining).length > 0) wire.metadata = remaining;
   }
-  if (result.metadata !== undefined) {
-    const remaining = metadataNotInStructuredContent(result.metadata, result.structuredContent);
-    if (Object.keys(remaining).length > 0) {
-      base.metadata = (secrets
-        ? redactResultValue(remaining, undefined, { substring: result.isError === true })
-        : remaining) as ToolRunResult["metadata"];
-    }
-  }
-  if (result.isError !== undefined) {
-    base.isError = result.isError;
-  }
-
-  return base;
+  if (result.isError !== undefined) wire.isError = result.isError;
+  return wire;
 }

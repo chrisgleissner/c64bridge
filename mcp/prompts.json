@@ -203,7 +203,8 @@
           "c64://guide/fast-paths"
         ],
         "tools": [
-          "c64_sound"
+          "c64_sound",
+          "c64_sidwave"
         ],
         "tags": [
           "sid",

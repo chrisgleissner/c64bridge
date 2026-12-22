@@ -27,7 +27,7 @@ c64Test("issue #151: public MCP analysis uses streamed PCM and removes both repo
       mockServer.state.audioSignal = signal({ amplitude: 0, leftOffset: offsets[0], rightOffset: offsets[1] });
       const result = await call(client, "c64_sound", { op: "record_analyze", durationSeconds: 0.5 });
       assert.equal(result.isError, undefined, JSON.stringify(result));
-      const analysis = JSON.parse(result.content[0].text).analysis;
+      const analysis = result.structuredContent.data.analysis;
       assert.equal(analysis.source, "ultimate-stream");
       assert.ok(analysis.global_metrics.max_rms < 0.001);
       assert.ok(analysis.voices[0].detected_notes.every((n) => n.note === null));
@@ -39,7 +39,7 @@ c64Test("issue #151: public MCP analysis uses streamed PCM and removes both repo
       mockServer.state.streamHostResolveFailures = 1;
       const result = await call(client, "c64_sound", { op: "record_analyze", durationSeconds: 0.5 });
       assert.equal(result.isError, undefined, JSON.stringify(result));
-      const analysis = JSON.parse(result.content[0].text).analysis;
+      const analysis = result.structuredContent.data.analysis;
       assert.equal(analysis.source, "ultimate-stream");
       assert.ok(Math.abs(analysis.durationSeconds - 0.5) < 0.001);
       assert.ok(Math.abs(analysis.global_metrics.average_rms - 4000 / 32768 / Math.SQRT2) < 0.002);
@@ -112,7 +112,7 @@ c64Test("public Ultimate capture and pitch analysis use the clock rate of every 
       assert.equal(capture.structuredContent.data.sampleRateHz, sampleRate);
       const recorded = await call(client, "c64_sound", { op: "record_analyze", durationSeconds: 0.5 });
       assert.equal(recorded.isError, undefined, JSON.stringify(recorded));
-      const analysis = JSON.parse(recorded.content[0].text).analysis;
+      const analysis = recorded.structuredContent.data.analysis;
       assert.ok(Math.abs(analysis.durationSeconds - 0.5) < 0.001);
       const note = analysis.voices[0].detected_notes.find((n) => n.note);
       assert.equal(note?.note, "C5");
@@ -127,7 +127,7 @@ c64Test("public analysis keeps the measured pitch and level of a partial UDP cap
     mockServer.state.audioPacketLimit = 40;
     const partial = await call(client, "c64_sound", { op: "record_analyze", durationSeconds: 0.5 });
     assert.equal(partial.isError, undefined, JSON.stringify(partial));
-    const analysis = JSON.parse(partial.content[0].text).analysis;
+    const analysis = partial.structuredContent.data.analysis;
     assert.ok(Math.abs(analysis.durationSeconds - 40 * 192 / signal().sampleRate) < 0.0001);
     assert.ok(Math.abs(analysis.global_metrics.average_rms - 4000 / 32768 / Math.SQRT2) < 0.002);
     assert.equal(analysis.voices[0].detected_notes.find((n) => n.note)?.note, "A4");

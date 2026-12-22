@@ -18,6 +18,7 @@ import {
   toolErrorResult,
   unknownErrorResult,
 } from "./errors.js";
+import { screenText } from "../mcp/resultText.js";
 import { disassemble, formatDisassembly } from "./translation/disassembler.js";
 import { getSymbolAddress, getViceSymbols } from "./translation/symbolRegistry.js";
 import { resolveAddressSymbol } from "../knowledge.js";
@@ -236,7 +237,7 @@ async function executeReadScreen(rawArgs: unknown, ctx: ToolExecutionContext): P
             charset: detailed.charset,
           }
         : {}),
-    });
+    }, { text: screenText(screen), covers: ["screen", "length"] });
   } catch (error) {
     if (error instanceof ToolError) {
       return toolErrorResult(error);
@@ -315,6 +316,7 @@ async function executeListBasic(rawArgs: unknown, ctx: ToolExecutionContext): Pr
     return jsonResult(
       { start: fmt(start), end: fmt(end), lines, listing, ...(corrupt ? { corrupt: true } : {}), ...(allWarnings.length ? { warnings: allWarnings } : {}) },
       { success: true, lineCount: lines.length },
+      { covers: ["lines"] },
     );
   } catch (error) {
     if (error instanceof ToolError) return toolErrorResult(error);
@@ -434,6 +436,7 @@ async function executeReadMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
       ...(dumpLines ? { dump: dumpLines } : {}),
       details: detailRecord,
     };
+    const wire = { covers: ["length", "hexData", "dump"] };
 
     // Many clients show only the text content, so it carries the bytes too.
     const hexSummary = dumpLines
@@ -442,6 +445,7 @@ async function executeReadMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     const base = textResult(`Read ${resolvedLength} bytes starting at ${resolvedAddress}.${hexSummary}`, data);
     return {
       ...base,
+      wire,
       structuredContent: {
         type: "json",
         data,
@@ -492,7 +496,7 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
         length: resolvedLength,
         bytes: writeInfo.canonical,
         details: detailRecord,
-      });
+      }, { covers: ["length"] });
     }
 
     const pinnedFacade = ctx.client.pinFacade ? await ctx.client.pinFacade() : undefined; // Pin for this whole pause/read/write/resume sequence so a concurrent select_backend can't retarget it (HARD01-016).
@@ -634,7 +638,7 @@ async function executeWriteMemory(rawArgs: unknown, ctx: ToolExecutionContext): 
         verified: true,
         verification: verificationMetadata,
         paused,
-      });
+      }, { covers: ["length", "verified"] });
     } finally {
       if (paused) {
         try {
@@ -685,6 +689,15 @@ const disassembleArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+/** One line per instruction without padding, as the model gets it: `C000 A900 LDA #$00`. */
+function compactDisassembly(lines: ReturnType<typeof disassemble>): string {
+  const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, "0");
+  return lines.flatMap((line) => [
+    ...(line.label ? [`${line.label}:`] : []),
+    `${hex(line.address, 4)} ${line.bytes.map((byte) => hex(byte, 2)).join("")} ${line.mnemonic}${line.undocumented ? "*" : ""}${line.operand ? ` ${line.operand}` : ""}${line.operandLabel ? ` ;${line.operandLabel}` : ""}`,
+  ]).join("\n");
+}
+
 async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> {
   try {
     const parsed = disassembleArgsSchema.parse(rawArgs ?? {});
@@ -707,7 +720,8 @@ async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): 
     const text = formatDisassembly(lines);
 
     const addrHex = `$${address.toString(16).toUpperCase().padStart(4, "0")}`;
-    return textResult(`Disassembly of ${lines.length} instructions starting at ${addrHex}:\n\n${text}`, {
+    const legend = lines.some((line) => line.undocumented) ? "\n\n* = undocumented opcode" : "";
+    return textResult(`Disassembly of ${lines.length} instructions starting at ${addrHex}:\n\n${text}${legend}`, {
       success: true,
       address: addrHex,
       bytesRead: bytes.length,
@@ -721,6 +735,9 @@ async function executeDisassemble(rawArgs: unknown, ctx: ToolExecutionContext): 
         operand: line.operand,
         undocumented: line.undocumented,
       })),
+    }, {
+      text: `${lines.length} instructions (address, bytes, instruction):\n${compactDisassembly(lines)}${legend.trimStart() ? `\n${legend.trim()}` : ""}`,
+      covers: ["address", "instructionCount", "bytesRead", "lines"],
     });
   } catch (error) {
     if (error instanceof ToolError) {
@@ -865,7 +882,7 @@ async function executeCopyMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     await ctx.client.writeMemoryRaw(dst, bytes);
     return textResult(`Copied ${bytes.length} bytes from ${fmtAddr(src)} to ${fmtAddr(dst)}.${noteText(view)}`, {
       success: true, source: fmtAddr(src), dest: fmtAddr(dst), bytesCopied: bytes.length, ...view,
-    });
+    }, { covers: ["bytesCopied"] });
   } catch (error) {
     if (error instanceof ToolError) return toolErrorResult(error);
     return unknownErrorResult(error);
@@ -903,7 +920,7 @@ async function executeFillMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     ctx.logger.info("Filled memory", { address: fmtAddr(addr), length: parsed.length, pattern: parsed.pattern });
     return textResult(`Filled ${parsed.length} bytes at ${fmtAddr(addr)} with pattern ${parsed.pattern.trim()}.`, {
       success: true, address: fmtAddr(addr), length: parsed.length, pattern: parsed.pattern.trim(),
-    });
+    }, { covers: ["length", "pattern"] });
   } catch (error) {
     if (error instanceof ToolError) return toolErrorResult(error);
     return unknownErrorResult(error);
@@ -1068,6 +1085,7 @@ async function executeSaveMemory(rawArgs: unknown, ctx: ToolExecutionContext): P
     return textResult(
       `Saved ${bytes.length} bytes (${fmtAddr(start)}–${fmtAddr(end)}) to ${resolvedPath}${asPrg ? " (PRG, with load address header)" : ""}.${noteText(view)}`,
       { success: true, filePath: resolvedPath, bytesRead: bytes.length, fileSize, asPrg, startAddress: fmtAddr(start), endAddress: fmtAddr(end), ...view },
+      { covers: ["bytesRead"] },
     );
   } catch (error) {
     if (error instanceof ToolError) return toolErrorResult(error);

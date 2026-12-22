@@ -153,7 +153,7 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
           limit,
           queryLength: parsed.q.length,
           count: ragCount,
-        });
+        }, { covers: ["primaryResources", "refs"] });
 
         return {
           ...base,
@@ -181,21 +181,23 @@ function createRagTool(scope: RagScope, options: { description: string; summary:
 
 function formatReference(index: number, ref: RagReference, snippetLimit: number, query: string): string {
   const locationParts: string[] = [];
-  if (ref.origin) {
+  // The c64:// link names the same document as the repository path, and only the link can be read.
+  if (ref.origin && !ref.uri?.startsWith("c64://")) {
     locationParts.push(ref.origin);
   }
-  if (ref.uri && ref.uri !== ref.origin) {
+  if (ref.uri && locationParts.length > 0 && ref.uri !== ref.origin) {
     locationParts.push(`link: ${ref.uri}`);
-  } else if (!ref.origin && ref.uri) {
+  } else if (locationParts.length === 0 && ref.uri) {
     locationParts.push(ref.uri);
   }
+  if (ref.licenseSpdxId) locationParts.push(`license: ${ref.licenseSpdxId}`);
   if (!locationParts.length && ref.sourcePath) {
     locationParts.push(ref.sourcePath);
   }
   const location = locationParts.length ? locationParts.join(" | ") : "origin: unknown";
   const scoreLabel = Number.isFinite(ref.score) ? ref.score.toFixed(3) : "n/a";
   const snippet = formatSnippet(ref.snippet, snippetLimit, query);
-  const header = `${index + 1}. ${location} (score=${scoreLabel})`;
+  const header = `${index + 1}. ${location} (score=${scoreLabel}${ref.snippet.length > snippetLimit ? `, part of ${ref.snippet.length} characters` : ""})`;
   return snippet ? `${header}\n${snippet}` : header;
 }
 

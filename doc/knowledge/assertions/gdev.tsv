@@ -117,7 +117,7 @@ GDEV-616	test	vice	src:BRIDGE:src/tools/debug.ts:340-364	2026-12-03	profile_fram
 GDEV-617	design	bridge	src:BRIDGE:src/tools/debug.ts:1073-1141	2026-12-03	hardware diagnose reads the fixture block; covered by test/gd2Diagnose.test.mjs
 GDEV-618	test	bridge		2026-12-03	run_prg path, location, symbolsFile; test:test/knowledge/gdevSkill.test.mjs
 GDEV-619	test	bridge	src:BRIDGE:src/tools/input.ts:206-240	2026-12-03	joystick requires port, controls, action; durationMs default 80; test:test/knowledge/gdevSkill.test.mjs
-GDEV-620	test	c64u	src:BRIDGE:src/tools/registry/sound.ts:52-55 ; src:BRIDGE:src/streamCapture.ts:10-11	2026-12-03	count max 65536 stereo pairs, about 1.37 s; test:test/knowledge/gdevSkill.test.mjs; c64u inferred, not measured on a C64U
+GDEV-620	test	c64u	src:BRIDGE:src/tools/registry/sound.ts:48-51 ; src:BRIDGE:src/streamCapture.ts:10-11	2026-12-03	count max 65536 stereo pairs, about 1.37 s; test:test/knowledge/gdevSkill.test.mjs; c64u inferred, not measured on a C64U
 GDEV-621	test	bridge		2026-12-03	one PRG from the lowest to the highest origin, zero-filled gaps; test:test/knowledge/gdevSkill.test.mjs
 GDEV-622	test	vice,c64u,u64	src:BRIDGE:src/tools/registry/test.ts:74-135	2026-12-03	run_scenario arguments incl. program.project and tapeAddress (missing from the published schema, see audit report); test:test/knowledge/gdevSkill.test.mjs; c64u inferred, not measured on a C64U
 GDEV-623	test	vice	src:BRIDGE:src/tools/registry/test.ts:600-650	2026-12-03	matrix arguments; test:test/knowledge/gdevSkill.test.mjs

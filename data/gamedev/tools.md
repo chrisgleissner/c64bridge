@@ -12,7 +12,7 @@ Default for assembly: `c64_project` with `toolchain: "64tass"` (diagnostics with
 |---|---|
 | Single-file snippet | `upload_run_asm` (ca65, 64tass, ACME and Kick Assembler spellings; no linker) | <!-- A:TCH-019 -->
 | Convert PNG or WAV to sprites, fonts, tiles, Upic, sampler PCM; import SpritePad, Spritemate, CharPad `.ctm` v5 hires, Tiled `.tmx`, Petmate, Koala, Art Studio files (checked against public format docs, not editor files) | `c64_graphics` `convert_*`, `import`; `c64_sound` `convert_sample` | <!-- A:TCH-038 A:TCH-039 -->
-| Music and effects (game build with player) | `c64_sound` `compose`, `compile`, `audition_sfx` (skill game-development, step 8) | <!-- A:TCH-040 -->
+| Music and effects (game build with player) | `c64_sidwave` `compose`, `compile`; `c64_sound` `audition_sfx` (`c64://gamedev/workflow#4`) | <!-- A:TCH-040 -->
 | Tests and debug | `c64_test` (`run_scenario`, `unit`, `fuzz`, `matrix`; hook: `c64://gamedev/test-hook`), `c64_debug` | <!-- A:TCH-041 -->
 | Disk image with your files, run a CRT (VICE too) | `c64_disk` `build_image` (D64), `c64_program` `run_crt`; no op builds a CRT: use `cartconv` | <!-- A:TCH-042 -->
 

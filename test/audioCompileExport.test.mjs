@@ -76,7 +76,7 @@ test("compile_play and pipeline resolve imports with host path confinement", asy
       }
       if (from.endsWith("server-owned.yaml")) process.env.C64BRIDGE_CONFIG = protectedPath;
       const score = IMPORTED_SONG.replace(path.posix.join(IMPORT_DIR, "lib.yaml"), from);
-      const validation = await toolRegistry.invoke("c64_sound", { op: "validate", sidwave: score }, { logger, client: {} });
+      const validation = await toolRegistry.invoke("c64_sidwave", { op: "validate", sidwave: score }, { logger, client: {} });
       assert.equal(validation.isError, true, from);
       const expectedError = validation.content[0].text;
       for (const result of await compileOperations(score)) {

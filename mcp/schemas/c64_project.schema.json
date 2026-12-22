@@ -7,8 +7,7 @@
         "init",
         "build",
         "status"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "dir": {
       "type": "string"
@@ -24,11 +23,11 @@
         "oscar64"
       ]
     },
-    "listing": {}
+    "listing": {
+      "type": "boolean"
+    }
   },
   "required": [
     "op"
-  ],
-  "description": "Manifest and ops: skill game-development.\n\nOperations:\n- init [write]: Create project Required: dir, name. Optional: toolchain.\n- build [write]: Build; memory map check Required: dir. Optional: listing.\n- status: Ledger and detected tools Required: dir.",
-  "additionalProperties": false
+  ]
 }

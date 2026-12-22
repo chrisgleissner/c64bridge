@@ -164,7 +164,7 @@ export default {
       const i = await inputs(c);
       // A host WAV needs no device: analyse a rendered score.
       const wav = path.join(i.dir, "an.wav");
-      await c.must("c64_sound", { op: "render", inputPath: i.score, durationSeconds: 3, outputPath: wav, overwrite: true }, { timeoutMs: 300000 });
+      await c.must("c64_sidwave", { op: "render", inputPath: i.score, durationSeconds: 3, outputPath: wav, overwrite: true }, { timeoutMs: 300000 });
       const r = await c.must("c64_sound", { op: "analyze", wavPath: wav });
       assert.ok(J(r.val).length > 50);
       assert.doesNotMatch(J(r.val), /silent":\s*true|"silence":\s*true/i);

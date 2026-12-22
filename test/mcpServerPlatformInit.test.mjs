@@ -34,11 +34,8 @@ function parsePlatformStatus(text) {
 }
 
 function parseAvailableBackends(text) {
-  const matches = Array.from(String(text ?? "").matchAll(/^- `([^`]+)`(?: \((active)\))?$/gm));
-  return matches.map((match) => ({
-    backend: match[1],
-    active: match[2] === "active",
-  }));
+  const [, list = ""] = /Configured backends: ([^;]*);/.exec(String(text ?? "")) ?? [];
+  return Array.from(list.matchAll(/`([^`]+)`/g), ([, backend]) => ({ backend, active: backend === parsePlatformStatus(text) }));
 }
 
 async function waitForDiagnosticEvent(diagDir, eventName) {

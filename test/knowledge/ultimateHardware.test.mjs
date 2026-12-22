@@ -17,6 +17,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const facts = JSON.parse(read("test/fixtures/knowledge/ultimate-a/firmware-facts-8094c166.json"));
 const facts315a = JSON.parse(read("test/fixtures/knowledge/ultimate-a/firmware-facts-v3.15a.json"));
 const hardware = read("data/ultimate/hardware.md");
+const leds = read("data/ultimate/leds.md");
 const summary = read("data/ultimate/bench/results/summary.md");
 const testserver = read("data/ultimate/testserver.md");
 
@@ -243,17 +244,17 @@ knowledgeTest(["ULT-171", "ULT-175", "ULT-176", "ULT-177"], "bench README consta
 // ---------------------------------------------------------------------------------------------------- LEDs
 
 knowledgeTest(["ULT-102", "ULT-103", "ULT-106", "ULT-115", "ULT-117"], "LED address tables: LED n at window + 3n, windows end at the last LED", () => {
-  const group = table(hardware, "Group");
+  const group = table(leds, "Group");
   const win = (name) => group.find((g) => g.Group === name);
-  for (const [name, heading] of [["Keyboard", "### Keyboard: LED to key"], ["Case light", "### Case light: LED to position"]]) {
+  for (const [name, heading] of [["Keyboard", "## Keyboard: LED to key"], ["Case light", "## Case light: LED to position"]]) {
     const g = win(name);
     const [, lo, hi] = /`\$([0-9A-F]{4})-\$([0-9A-F]{4})`/.exec(g.Window);
     const count = Number(/^(\d+) \(0-(\d+)\)/.exec(g.LEDs)[1]);
     assert.equal(parseInt(hi, 16), parseInt(lo, 16) + 3 * count - 1, `${name}: window end`);
     // Every "n `$xxxx`" pair in the section's table.
-    const from = section(hardware, heading);
-    const to = hardware.indexOf("\n### ", from + 5);
-    const body = hardware.slice(from, to);
+    const from = section(leds, heading);
+    const to = leds.indexOf("\n## ", from + 5);
+    const body = leds.slice(from, to);
     const pairs = name === "Keyboard"
       ? [...body.matchAll(/^\| (\d+) \| `\$([0-9A-F]{4})` \|/gm)].map((m) => [Number(m[1]), parseInt(m[2], 16)])
       : [...body.matchAll(/(\d+) `\$([0-9A-F]{4})`/g)].map((m) => [Number(m[1]), parseInt(m[2], 16)]);
@@ -262,7 +263,7 @@ knowledgeTest(["ULT-102", "ULT-103", "ULT-106", "ULT-115", "ULT-117"], "LED addr
   }
   // The example writes LED 34 (`A`) at $D366-$D368.
   assert.equal(0xd300 + 3 * 34, 0xd366);
-  assert.match(hardware, /Light the `A` key \(LED 34\)/);
+  assert.match(leds, /Light the `A` key \(LED 34\)/);
 });
 
 // ---------------------------------------------------------------------------------------------------- test server

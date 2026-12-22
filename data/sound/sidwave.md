@@ -2,7 +2,7 @@
 
 **Using this specification with the c64bridge MCP server.** `c64_sound` with `op: compile_play` compiles a score and plays it, and `op: pipeline` also records and analyzes the output. <!-- A:SWV-250 -->
 Statements about the `sidwave` command apply to the command line.
-The server offers `c64_sound` operations such as `validate`, `lint`, `format`, `compile`, `convert`, `compose`, `complete` and `reconstruct`. <!-- A:SWV-251 -->
+The server offers `c64_sidwave` operations such as `validate`, `lint`, `format`, `compile`, `convert`, `compose`, `complete` and `reconstruct`. <!-- A:SWV-251 -->
 Paragraphs introduced by **c64bridge** describe the server.
 
 LLM → SIDWave (YAML) → MCP compiler → PRG or PSID → C64 / Ultimate / VICE playback
@@ -772,7 +772,7 @@ does not. A table with `d418` needs `soft_start: false` and no `samples`. `globa
 **c64bridge.** Never send raw PCM through tool arguments beyond a few hundred samples. <!-- A:SWV-275 -->
 A `file:` source read by the server follows the [host path and size rules](../../doc/hardening-behavior.md) in place of the command line's `--allow-dir` rule. <!-- A:SWV-276 -->
 
-To preview a sample, use `c64_sound` with `op: sample_render` and optional `definition`, `rate` and `outputDir`. <!-- A:SWV-277 -->
+To preview a sample, use `c64_sidwave` with `op: sample_render` and optional `definition`, `rate` and `outputDir`. <!-- A:SWV-277 -->
 It defaults to a kick at 4,000 Hz and writes its quantized output as a mono WAV under `artifacts/samples`. <!-- A:SWV-278 -->
 Pass its returned `outputPath` as `wavPath` to `c64_sound` with `op: analyze` to analyze the file without recording from a device. <!-- A:SWV-279 -->
 
@@ -1662,7 +1662,7 @@ groups, budgets and memory. For VS Code with the YAML extension:
 
 ## Generating and completing scores
 
-**c64bridge.** `c64_sound` with `op: generate` composes a piece with composer 2 and plays it once. The piece is the score that `op: compose` writes for the default profile of the style, with form, harmony and melody chosen by the seed. The call returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-286 -->
+**c64bridge.** `c64_sound` with `op: generate` composes a piece with composer 2 and plays it once. The piece is the score that `c64_sidwave` `op: compose` writes for the default profile of the style, with form, harmony and melody chosen by the seed. The call returns a short summary and the resource URI for a bundled example in the chosen style. <!-- A:SWV-286 -->
 Set `includeScore: true` to receive the generated SIDWave source and lead timeline. <!-- A:SWV-253 -->
 Like `play_preset`, it loads the song as a PRG with its own player, which replaces the program in memory. <!-- A:SWV-254 -->
 The styles are `chiptune` (130 BPM), `ambient` (80 BPM) and `funk` (105 BPM). Their default composer profiles are `chip-aaba-minor`, `soft-aaba-minor` and `funk-vc-dorian`. Use `seed` to reproduce the harmony and melody. <!-- A:SWV-287 -->

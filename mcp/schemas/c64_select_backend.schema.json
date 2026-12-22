@@ -5,8 +5,7 @@
       "type": "string",
       "enum": [
         "select"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "backend": {
       "type": "string",
@@ -14,13 +13,10 @@
         "c64u",
         "u2",
         "vice"
-      ],
-      "description": "Backend to activate for subsequent tool calls."
+      ]
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Runtime backend selection operations.\n\nOperations:\n- select: Switch the active runtime backend without restarting the MCP server. Required: backend.",
-  "additionalProperties": false
+  ]
 }

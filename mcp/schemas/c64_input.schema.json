@@ -10,62 +10,34 @@
         "keyboard",
         "release_all",
         "state"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "text": {
       "type": "string",
-      "description": "Text to type: printable ASCII (letters sent as PETSCII upper case), \\n for RETURN, and {TOKEN}s such as {RETURN}, {CLR}, {F1}…{F8}, {UP}, colour names, {$1D}/{29}. Unmappable characters and unknown tokens are rejected.",
-      "minLength": 1,
-      "maxLength": 512
+      "description": "ASCII, \\n for RETURN, {CLR} {F1} {UP}, colour names, {$1D}; up to 512."
     },
     "delayMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Delay in ms after sending (default 0).",
-      "minimum": 0,
-      "maximum": 10000,
-      "default": 0
+      "type": "integer"
     },
     "key": {
       "type": "string",
-      "description": "Key to press: a printable character or PETSCII token name (RETURN, F1…F8, UP). STOP only types code 3 and may not break a running program; use op keyboard with run_stop on C64U.",
-      "minLength": 1,
-      "maxLength": 32
+      "description": "Character or RETURN, F1, UP. STOP does not break a program; use keyboard run_stop."
     },
     "durationMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Delay in ms between presses (default 0). Limits depend on op.",
-      "minimum": 0,
-      "maximum": 5000
+      "type": "integer",
+      "description": "key: between presses; tap: hold time."
     },
     "count": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Number of times to press the key (default 1).",
-      "minimum": 1,
-      "maximum": 100,
-      "default": 1
+      "type": "integer"
     },
     "port": {
       "type": "integer",
-      "description": "Joystick port (1 or 2).",
-      "minimum": 1,
-      "maximum": 2
+      "description": "1 or 2."
     },
     "controls": {
       "type": "array",
-      "description": "List of controls to activate simultaneously.",
       "items": {
         "type": "string",
-        "description": "Control to activate.",
         "enum": [
           "up",
           "down",
@@ -75,21 +47,19 @@
           "fire2",
           "fire3"
         ]
-      },
-      "minItems": 0
+      }
     },
     "action": {
       "type": "string",
-      "description": "press = hold until a release call; release = restore all bits; tap = press then release after durationMs.",
       "enum": [
         "press",
         "release",
         "tap"
-      ]
+      ],
+      "description": "press holds until release."
     },
     "inputs": {
       "type": "array",
-      "description": "One or more keys to transition together (for example left_shift + a).",
       "items": {
         "type": "string",
         "description": "Physical keyboard input.",
@@ -161,12 +131,10 @@
           "restore"
         ]
       },
-      "minItems": 1,
-      "maxItems": 8
+      "description": "One or more keys to transition together (for example left_shift + a)."
     },
     "transition": {
       "type": "string",
-      "description": "press holds, release frees, tap presses and releases.",
       "enum": [
         "press",
         "release",
@@ -176,7 +144,5 @@
   },
   "required": [
     "op"
-  ],
-  "description": "Input operations: write_text, key, keyboard, joystick, release_all, state.\n\nOperations:\n- write_text [write]: Send a text string to the keyboard buffer, with PETSCII token expansion. Required: text. Optional: delayMs.\n- key [write]: Press one key one or more times, optionally with a delay. Required: key. Optional: durationMs, count.\n- joystick [c64u, vice] [write]: Simulate joystick input. On C64U/U64 this uses machine:input. On VICE it attaches the joyport simulation device, which pulls CIA lines 5-7 low: port 1 produces phantom keys and port 2 reads $1E for up. Prefer port 2 on VICE and test bits 0-4. Required: port, controls, action. Optional: durationMs.\n- keyboard [c64u] [write]: Send physical C64 keyboard matrix events through machine:input (needs firmware support; U64 3.15+). Required: inputs, transition.\n- release_all [c64u] [write]: Release every key and joystick control injected through machine:input.\n- state [c64u]: Read the keys and joystick controls held through machine:input.",
-  "additionalProperties": false
+  ]
 }

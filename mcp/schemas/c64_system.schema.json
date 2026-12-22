@@ -19,110 +19,49 @@
         "list_tasks",
         "task_result",
         "performance_report"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "waitForReady": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Wait for the BASIC READY. prompt; a timeout gives ready=false, not an error.",
-      "default": false
+      "type": "boolean",
+      "description": "Wait for READY.; a timeout gives ready=false, not an error."
     },
     "readyTimeoutMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum READY. wait (1-120000 ms).",
-      "minimum": 1,
-      "maximum": 120000,
-      "default": 15000
+      "type": "integer"
     },
     "name": {
-      "type": "string",
-      "description": "Unique task name (letters, digits, spaces, '_', '-', '.'; must not start with '.' or a space). Limits depend on op.",
-      "minLength": 1
+      "type": "string"
     },
     "operation": {
       "type": "string",
-      "description": "read, write (needs arguments.address and bytes), read_screen, menu_button, or an allowlisted tool.op such as c64_memory.wait_for_text.",
-      "minLength": 1
+      "description": "read, write (arguments: address, bytes), read_screen, menu_button, or a tool.op such as c64_memory.wait_for_text."
     },
     "arguments": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "description": "Operation-specific arguments",
-      "properties": {},
-      "additionalProperties": true,
-      "default": {}
+      "type": "object"
     },
     "intervalMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Interval milliseconds (100 to 86400000)",
-      "minimum": 100,
-      "maximum": 86400000,
-      "default": 1000
+      "type": "integer"
     },
     "maxIterations": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum number of iterations (1 to 100000; omit for indefinite)",
-      "minimum": 1,
-      "maximum": 100000
+      "type": "integer",
+      "description": "Default: until stopped."
     },
     "waitMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Max wait in ms (0-60000)",
-      "minimum": 0,
-      "maximum": 60000,
-      "default": 0
+      "type": "integer",
+      "description": "Up to 60000."
     },
     "scope": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Which diagnostics session to summarize.",
+      "type": "string",
       "enum": [
         "current",
         "latest"
-      ],
-      "default": "current"
+      ]
     },
     "includeTimeline": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Include the event timeline tail.",
+      "type": "boolean",
       "default": true
-    },
-    "maxEntries": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum span and timeline entries.",
-      "minimum": 1,
-      "maximum": 200,
-      "default": 25
     }
   },
   "required": [
     "op"
-  ],
-  "description": "System operations.\n\nOperations:\n- pause [write]: Pause the machine until resumed.\n- resume [write]: Resume CPU execution after a pause.\n- reset [write]: Issue a soft reset without cutting power. Optional: waitForReady, readyTimeoutMs.\n- reboot [destructive]: Trigger a firmware reboot to recover from faults. Optional: waitForReady, readyTimeoutMs.\n- poweroff [c64u, vice] [destructive]: Shut down C64U/U64 or quit VICE; not U2. Restart by power button or outlet; outlet power starts it only if \"Power On After Power Loss\" is On, not Last State (U64-II builds; default Off).\n- power_cycle [destructive]: Return to a fresh state. C64U and Elite II use the Tool Menu (machine:menu_screen); Elite MK1 has no Power Cycle item; U2 reboots via REST. Optional: waitForReady, readyTimeoutMs.\n- menu [c64u, u2] [write]: Toggle the Ultimate menu button.\n- read_menu_screen [c64u, u2]: Read the active Ultimate menu's raw character and colour matrix through machine:menu_screen (needs firmware support; U64/U2 3.15+).\n- start_task [write]: Start a named interval or one-shot task. Required: name, operation. Optional: arguments, intervalMs, maxIterations.\n- stop_task: Stop a background task. Required: name.\n- stop_all_tasks: Stop all running tasks and persist state.\n- delete_task [write]: Delete a finished task and its artifacts; stop running tasks first. Required: name.\n- list_tasks: List background tasks with status.\n- task_result: Status and result of a task. Required: name. Optional: waitMs.\n- performance_report: Summarize diagnostics spans and tool latencies of the current or latest session. Optional: scope, includeTimeline, maxEntries.",
-  "additionalProperties": false
+  ]
 }

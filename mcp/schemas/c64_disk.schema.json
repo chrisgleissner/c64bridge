@@ -14,25 +14,18 @@
         "upload",
         "find_and_run",
         "find_paths"
-      ],
-      "description": "Selects the operation."
+      ]
     },
     "drive": {
       "type": "string",
-      "description": "Drive (e.g. drive8). Limits depend on op.",
-      "minLength": 1
+      "description": "8, drive8, a or b."
     },
     "image": {
       "type": "string",
-      "description": "Disk image path (absolute or Ultimate).",
-      "minLength": 1
+      "description": "Ultimate path; host path on VICE and with location host."
     },
     "type": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Override detected type.",
+      "type": "string",
       "enum": [
         "d64",
         "g64",
@@ -42,87 +35,45 @@
       ]
     },
     "attachmentMode": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "unlinked: writes not saved; not on VICE.",
+      "type": "string",
       "enum": [
         "readwrite",
         "readonly",
         "unlinked"
-      ]
+      ],
+      "description": "unlinked: writes are lost; not on VICE."
     },
     "location": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Default device. host uploads (verify=false); type from extension.",
+      "type": "string",
       "enum": [
         "device",
         "host"
-      ]
+      ],
+      "description": "host: upload a host file; not with verify."
     },
     "driveMode": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Drive type to set first.",
+      "type": "string",
       "enum": [
         "1541",
         "1571",
         "1581"
-      ]
+      ],
+      "description": "Set the drive type first."
     },
     "waitForLoad": {
-      "type": [
-        "boolean",
-        "null"
-      ],
+      "type": "boolean",
       "description": "VICE: false returns during first LOAD."
     },
     "verify": {
       "type": "boolean",
-      "description": "Power on, mount, reset, verify.",
-      "default": false
-    },
-    "powerOnIfNeeded": {
-      "type": "boolean",
-      "description": "Power on first (verify=true).",
-      "default": true
-    },
-    "resetAfterMount": {
-      "type": "boolean",
-      "description": "Reset drive after (verify=true).",
-      "default": true
-    },
-    "maxRetries": {
-      "type": "integer",
-      "description": "Mount retries (verify=true).",
-      "minimum": 0,
-      "maximum": 5,
-      "default": 2
-    },
-    "retryDelayMs": {
-      "type": "integer",
-      "description": "Delay between retries (verify=true).",
-      "minimum": 0,
-      "maximum": 5000,
-      "default": 500
+      "description": "Power on, reset and check the mount."
     },
     "path": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Disk image path (absolute or Ultimate). Limits depend on op.",
-      "minLength": 1
+      "type": "string",
+      "description": "On the Ultimate."
     },
     "format": {
       "type": "string",
-      "description": "Disk image format to create.",
       "enum": [
         "d64",
         "d71",
@@ -131,26 +82,15 @@
       ]
     },
     "diskname": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Disk label (1-16 characters). Limits depend on op.",
-      "minLength": 1,
-      "maxLength": 16
+      "type": "string",
+      "description": "Up to 16 characters."
     },
     "tracks": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Track count (D64 supports 35 to 41; DNP requires explicit tracks).",
-      "minimum": 1,
-      "maximum": 255
+      "type": "integer",
+      "description": "d64: 35-41; required for dnp."
     },
     "files": {
       "type": "array",
-      "description": "Host files in directory order",
       "items": {
         "type": "object",
         "properties": {
@@ -158,16 +98,10 @@
             "type": "string"
           },
           "name": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "type": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "enum": [
               "prg",
               "seq",
@@ -177,116 +111,57 @@
         },
         "required": [
           "path"
-        ],
-        "additionalProperties": false
-      }
+        ]
+      },
+      "description": "Host files in directory order"
     },
     "overwrite": {
-      "type": "boolean",
-      "description": "Replace files",
-      "default": false
+      "type": "boolean"
     },
     "name": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "C64 file name to read",
-      "minLength": 1
+      "type": "string",
+      "description": "C64 file name to read"
     },
     "outputPath": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Host file for its bytes",
-      "minLength": 1
+      "type": "string",
+      "description": "Host file for its bytes"
     },
     "inputPath": {
       "type": "string",
-      "description": "Host file/folder.",
-      "minLength": 1
+      "description": "Host file or folder."
     },
     "root": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Root path to search Limits depend on op.",
-      "default": "/"
+      "type": "string"
     },
     "nameContains": {
-      "type": "string",
-      "description": "Substring to match",
-      "minLength": 1
+      "type": "string"
     },
     "extensions": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "maxItems": 16,
+      "type": "array",
       "items": {
-        "type": "string",
-        "description": "File extensions to include (without dot)",
-        "minLength": 1
-      },
-      "description": "Limits depend on op."
+        "type": "string"
+      }
     },
     "caseInsensitive": {
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "description": "Case-insensitive name match",
+      "type": "boolean",
       "default": true
     },
     "sort": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Sort order for matches",
+      "type": "string",
       "enum": [
         "discovered",
         "alphabetical"
-      ],
-      "default": "discovered"
+      ]
     },
     "waitMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Delay after firmware run before returning",
-      "minimum": 0,
-      "maximum": 600000,
-      "default": 0
-    },
-    "captureCandidates": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Include up to this many candidates in result",
-      "minimum": 1,
-      "maximum": 100,
-      "default": 10
+      "type": "integer",
+      "description": "After the start."
     },
     "maxResults": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "description": "Maximum results",
-      "minimum": 1,
-      "maximum": 1000,
-      "default": 100
+      "type": "integer"
     }
   },
   "required": [
     "op"
-  ],
-  "description": "Disk operations.\n\nOperations:\n- list_drives: List drive slots and mounted images.\n- mount [write]: Mount disk. VICE readonly protects drive 8, later mounts too, until readwrite. Required: drive, image. Optional: type, attachmentMode, location, driveMode, waitForLoad, verify, powerOnIfNeeded, resetAfterMount, maxRetries, retryDelayMs.\n- unmount [c64u, u2] [write]: Unmount the image from a drive slot. Required: drive.\n- file_info [c64u, u2]: Inspect a file on the Ultimate filesystem. Required: path.\n- create_image [c64u, u2] [destructive]: Create a blank disk image. Fails if the file already exists. Required: format, path. Optional: diskname, tracks.\n- build_image [write]: Write a D64 on this host from PRG and data files, or a blank one. Required: path. Optional: files, diskname, overwrite.\n- read_image: Directory of a D64/D71/D81/G64/G71 on this host, or one file (name): bytes, or saved to outputPath. path defaults to the image mounted in VICE. Optional: path, name, outputPath, overwrite.\n- upload [c64u, u2] [destructive]: Upload a host file/folder to SD or USB via FTP. Refuses /Flash, /Temp, disk images, empty files, existing names unless overwrite. Skips dot-files, symlinks. A failed transfer can leave a truncated file Required: inputPath, path. Optional: overwrite.\n- find_and_run [c64u, u2] [write]: Find a PRG/CRT by name substring and run the first match. Required: nameContains. Optional: root, extensions, caseInsensitive, sort, waitMs, captureCandidates.\n- find_paths [c64u, u2]: Find Ultimate storage paths containing a name substring; runs nothing. Required: nameContains. Optional: root, extensions, maxResults, caseInsensitive.",
-  "additionalProperties": false
+  ]
 }

@@ -8,6 +8,7 @@ import { parseSidwave } from "sidwave/sidwave";
 import { compileSidwaveToPrg } from "sidwave/compiler";
 import { hostSidwaveFileReader, hostSidwaveReadOptions } from "../src/sidwaveHost.js";
 import { soundModuleGroup } from "../src/tools/registry/sound.js";
+import { sidwaveModuleGroup } from "../src/tools/registry/sidwave.js";
 
 const RATE = 4000;
 const toPcm = ({ data, sampleCount }) => Float64Array.from(unpackNibbles(data, sampleCount), (x) => (2 * x - 15) / 15);
@@ -44,7 +45,7 @@ test("sample_render and analyze round-trip a quantized WAV with no device client
     const ctx = { client: new Proxy({}, { get() { throw new Error("Preview accessed the device"); } }),
       platform: { id: "c64u" }, logger: { info: () => {} } };
     const definition = { synth: { osc: "sine", freq: "A4", ms: 160 } };
-    const result = await soundModuleGroup.invoke("c64_sound", { op: "sample_render", definition, outputDir: dir }, ctx);
+    const result = await sidwaveModuleGroup.invoke("c64_sidwave", { op: "sample_render", definition, outputDir: dir }, ctx);
     assert.ok(!result.isError, JSON.stringify(result));
     const { outputPath, stats } = result.structuredContent.data;
     assert.equal(stats.bytes, 320);

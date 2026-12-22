@@ -98,7 +98,7 @@ export default {
       // capture_frame encoding hex (not on U2: no capture).
       if (!c.isU2) {
         const hexed = await c.must("c64_graphics", { op: "capture_frame", count: 1, includePixels: true, encoding: "hex" }, { timeoutMs: 60000 });
-        assert.match(hexed.text, /"encoding":"hex"/);
+        assert.equal(hexed.data.frames[0].pixels.encoding, "hex");
         assert.match(hexed.text, /[0-9a-f]{2000}/i, "no hex pixel data");
         // compare_frames maskPath: a mask that hides the changed area makes two different captures compare equal.
         const a = await c.must("c64_graphics", { op: "capture_frame", format: "png" }, { timeoutMs: 60000 });

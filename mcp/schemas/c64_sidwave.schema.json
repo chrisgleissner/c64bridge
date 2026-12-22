@@ -1,0 +1,304 @@
+{
+  "type": "object",
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "render",
+        "extract_instruments",
+        "formats",
+        "inspect",
+        "convert",
+        "validate",
+        "lint",
+        "format",
+        "compile",
+        "transform",
+        "retarget",
+        "reconstruct",
+        "analyze_music",
+        "compare",
+        "sid_info",
+        "sid_edit",
+        "preserve",
+        "compose",
+        "complete",
+        "sample_render"
+      ]
+    },
+    "sidwave": {
+      "type": [
+        "string",
+        "object"
+      ],
+      "description": "Score as text or object; or inputPath."
+    },
+    "inputPath": {
+      "type": "string",
+      "description": "Host file."
+    },
+    "action": {
+      "type": "string"
+    },
+    "voice": {
+      "type": "integer"
+    },
+    "from": {
+      "type": "string"
+    },
+    "song": {
+      "type": "integer"
+    },
+    "durationSeconds": {
+      "type": "number"
+    },
+    "model": {
+      "type": "string",
+      "enum": [
+        "6581",
+        "8580"
+      ]
+    },
+    "outputPath": {
+      "type": "string"
+    },
+    "outputDir": {
+      "type": "string"
+    },
+    "overwrite": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "licence": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "includeScore": {
+      "type": "boolean"
+    },
+    "to": {
+      "type": "string"
+    },
+    "strict": {
+      "type": "boolean",
+      "description": "Write nothing if content is lost."
+    },
+    "verify": {
+      "type": "boolean"
+    },
+    "voices": {
+      "type": "integer"
+    },
+    "sids": {
+      "type": "integer"
+    },
+    "grid": {
+      "type": "number",
+      "description": "Beats; imports find it."
+    },
+    "system": {
+      "type": "string",
+      "enum": [
+        "PAL",
+        "NTSC"
+      ],
+      "description": "Default: as the machine."
+    },
+    "driverPath": {
+      "type": "string",
+      "description": "sf2 or ct driver: a song or player."
+    },
+    "loop": {
+      "type": "boolean"
+    },
+    "output": {
+      "type": "string",
+      "enum": [
+        "prg",
+        "sid",
+        "game"
+      ]
+    },
+    "origin": {
+      "type": "integer"
+    },
+    "dataOrigin": {
+      "type": "integer"
+    },
+    "zeroPage": {
+      "type": "integer"
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "64tass",
+          "acme",
+          "kickass",
+          "ca65",
+          "vice",
+          "json"
+        ]
+      }
+    },
+    "assembler": {
+      "type": "string",
+      "enum": [
+        "64tass",
+        "acme",
+        "kickass",
+        "ca65"
+      ],
+      "description": "Also write a source include."
+    },
+    "relocation": {
+      "type": "boolean"
+    },
+    "maxCycles": {
+      "type": "integer",
+      "description": "Limit per play call."
+    },
+    "forDevice": {
+      "type": "boolean",
+      "description": "Use the machine's clock and SID model."
+    },
+    "semitones": {
+      "type": "integer"
+    },
+    "bpm": {
+      "type": "number"
+    },
+    "factor": {
+      "type": "number"
+    },
+    "order": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "maxShift": {
+      "type": "number"
+    },
+    "scope": {
+      "type": "object",
+      "description": "{voices: [], sections: []}"
+    },
+    "budgetCycles": {
+      "type": "integer"
+    },
+    "budgetBytes": {
+      "type": "integer"
+    },
+    "allowChanges": {
+      "type": "boolean",
+      "description": "Allow lossy steps."
+    },
+    "comparePath": {
+      "type": "string",
+      "description": "Second file."
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "T0",
+        "T1",
+        "A0",
+        "A1"
+      ]
+    },
+    "ladder": {
+      "type": "boolean"
+    },
+    "songlengthsPath": {
+      "type": "string"
+    },
+    "stilPath": {
+      "type": "string"
+    },
+    "hvscDir": {
+      "type": "string"
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "durations": {
+      "type": "string"
+    },
+    "includeOriginal": {
+      "type": "boolean"
+    },
+    "rightsPermitted": {
+      "type": "boolean",
+      "description": "You may redistribute the original."
+    },
+    "style": {
+      "type": "string",
+      "enum": [
+        "chiptune",
+        "ambient",
+        "funk"
+      ]
+    },
+    "profile": {
+      "type": "string",
+      "description": "Such as funk-vc-dorian."
+    },
+    "root": {
+      "type": "string"
+    },
+    "cycleBudget": {
+      "type": "integer"
+    },
+    "bars": {
+      "type": "integer"
+    },
+    "target": {
+      "type": "integer"
+    },
+    "bass": {
+      "type": "integer"
+    },
+    "drums": {
+      "type": "integer"
+    },
+    "section": {
+      "type": "string"
+    },
+    "after": {
+      "type": "string"
+    },
+    "at": {
+      "type": "integer"
+    },
+    "harmony": {
+      "type": "string",
+      "enum": [
+        "arp",
+        "line"
+      ]
+    },
+    "instrument": {
+      "type": "string"
+    },
+    "definition": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "rate": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "op"
+  ]
+}

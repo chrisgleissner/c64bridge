@@ -606,7 +606,7 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
       assert.equal(wireMeta(listResult)?.success, true, "list operation should succeed");
       const listContent = getTextContent(listResult);
       assert.ok(listContent, "config_list should return text content");
-      const categories = JSON.parse(listContent.text)?.categories ?? [];
+      const categories = listResult.structuredContent?.data?.categories ?? [];
       assert.ok(Array.isArray(categories), "config_list should return categories array");
       const categoryNames = categories.map((entry) => {
         if (typeof entry === "string") {
@@ -623,7 +623,7 @@ export function registerMcpServerCallToolTests(withSharedMcpClient) {
         assert.ok(categoryNames.includes("Audio"));
       }
       assert.equal(listResult.structuredContent?.type, "json");
-      assert.deepEqual(listResult.structuredContent?.data?.categories, categories);
+      assert.ok(listContent.text.startsWith(`categories: ${categories.join(", ")}\n`), listContent.text);
 
       const category = ctx.platform === "vice" ? "VICE" : "Audio";
       const item = ctx.platform === "vice" ? "SoundVolume" : "Volume";

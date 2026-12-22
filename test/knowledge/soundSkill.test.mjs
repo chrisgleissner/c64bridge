@@ -4,6 +4,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import path from "node:path";
+import { toolRegistry } from "../../src/tools/registry/index.js";
 import { knowledgeTest } from "../helpers/knowledge.mjs";
 import { DEFAULT_THRESHOLDS, FRAME_SECONDS, HOP_SECONDS } from "sidwave/similarity";
 import { DEFAULT_QUALITY_THRESHOLDS } from "sidwave/quality";
@@ -36,10 +37,10 @@ export const unknownOps = (markdown, known) => mentionedOps(markdown).filter(({ 
 
 knowledgeTest(["SWV-001", "SWV-010", "SWV-018", "SWV-020", "SWV-022", "SWV-040", "SWV-250", "SWV-251", "SWV-286"], "every operation named in the skill, the cookbook and the specification additions exists in the tool schemas", () => {
   for (const [file, text] of Object.entries({ skill, cookbook, addendum })) assert.deepEqual(unknownOps(text, allOps), [], file);
-  // the grouped sound tool has the documented operations
-  for (const op of ["play", "play_preset", "compile_play", "pipeline", "generate", "sample_render", "analyze", "record_analyze", "render", "audition_sfx",
-    "convert", "validate", "lint", "format", "compile", "transform", "retarget", "reconstruct", "analyze_music", "compare", "sid_info", "sid_edit", "preserve",
-    "compose", "complete", "inspect", "formats", "extract_instruments", "play_sid_file"]) assert.ok(opsOf("c64_sound").includes(op), op);
+  // the two sound tools have the documented operations
+  for (const op of ["play", "play_preset", "compile_play", "pipeline", "generate", "analyze", "record_analyze", "audition_sfx", "play_sid_file"]) assert.ok(opsOf("c64_sound").includes(op), op);
+  for (const op of ["sample_render", "render", "convert", "validate", "lint", "format", "compile", "transform", "retarget", "reconstruct", "analyze_music", "compare", "sid_info", "sid_edit", "preserve",
+    "compose", "complete", "inspect", "formats", "extract_instruments"]) assert.ok(opsOf("c64_sidwave").includes(op), op);
 });
 
 knowledgeTest(["SWV-018"], "an operation that does not exist is reported", () => {
@@ -221,9 +222,9 @@ knowledgeTest(["SWV-286", "SWV-287", "SWV-289"], "the styles, tempos and profile
 });
 
 knowledgeTest(["SWV-278", "SWV-277"], "sample_render defaults to a kick at 4000 Hz and writes below artifacts/samples", () => {
-  const schema = toolList.find((t) => t.name === "c64_sound").inputSchema.properties;
+  const schema = toolRegistry.list().find((t) => t.name === "c64_sidwave").inputSchema.properties;
   assert.equal(schema.rate.default, 4000);
-  const source = read("src/tools/registry/sound.ts");
+  const source = read("src/tools/registry/sidwave.ts");
   assert.match(source, /definition \?\? \{ kit: "kick" \}, rate \?\? 4000/);
   assert.match(source, /defaultHostOutputDir\("artifacts", "samples"\)/);
   assert.match(addendum, /defaults to a kick at 4,000 Hz/);

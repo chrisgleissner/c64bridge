@@ -370,7 +370,7 @@ test("the published listing keeps the nested frameClock properties, lists server
   const variant = JSON.stringify(publishedInputSchema(tool.inputSchema));
   assert.match(variant, /"server":\{"type":"object"\}/);
   assert.match(variant, /"maxFrames":\{"type":"integer"\}/);
-  assert.match(variant, /"frameClock":\{"type":"object","properties":\{"label":\{\},"rasterLine":\{\}\}\}/);
+  assert.match(variant, /"frameClock":\{"type":"object","properties":\{"label":\{\},"rasterLine":\{\},"counter":\{\}\}\}/);
   assert.match(variant, /"mode":\{\}/);
   assert.match(tool.description, /mode: auto\|exact\|tolerance/);
 });
