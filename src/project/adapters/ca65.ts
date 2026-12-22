@@ -253,8 +253,12 @@ export function stitchPrg(areas: ReadonlyArray<{ start: number; bytes: Uint8Arra
   return prg;
 }
 
+const CA65_READS = /^\s*(?:[A-Za-z_@][\w@]*)?(?::\s*(?:[A-Za-z_@][\w@]*)?)*\s*\.(include|incbin)\b(.*)$/i;
 const CA65_DIRECTIVE: InputDirective = {
-  pattern: /^\s*(?:[A-Za-z_@][\w@]*)?(?::\s*(?:[A-Za-z_@][\w@]*)?)*\s*\.(include|incbin)\b(.*)$/i,
+  uses(line) {
+    const match = CA65_READS.exec(line);
+    return match ? [{ name: match[1]!.toLowerCase(), rest: match[2]! }] : [];
+  },
   binary: new Set(["incbin"]),
 };
 
