@@ -59,8 +59,8 @@ interface BackgroundTask extends TaskCore {
 
 /** A task in the list: what decides about the next call. The result and the times come with task_result. */
 function shownTask(task: Record<string, unknown>): Record<string, unknown> {
-  const { name, kind, status, iterations, maxIterations, intervalMs, lastError } = task;
-  return { name, kind, status, iterations, maxIterations: maxIterations ?? undefined, intervalMs, lastError: lastError ?? undefined };
+  const { name, kind, backendId, status, iterations, maxIterations, intervalMs, lastError } = task;
+  return { name, kind, backendId: backendId ?? undefined, status, iterations, maxIterations: maxIterations ?? undefined, intervalMs, lastError: lastError ?? undefined };
 }
 
 const TASKS: Map<string, BackgroundTask> = new Map();
