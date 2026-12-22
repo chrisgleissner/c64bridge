@@ -194,3 +194,19 @@ for (const format of ["d64", "g64"]) {
     }));
   });
 }
+
+test("x64sc: a LOAD works after a mount whose first program is machine code above BASIC", async (t) => {
+  const vice = gateVice(t, { display: true, tools: ["c1541"] });
+  if (!vice) return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vice-drive-image-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "game.d64");
+  buildImage(dir, file, [["code", Buffer.concat([Buffer.from([0, 0xc0]), Buffer.alloc(300, 0xea)])], ["second", hello("SECOND RUNS")]]);
+  const port = await freePort();
+  await withViceLock(() => realViceSession({ port, display: ":87", vice }, async (call) => {
+    const mounted = await call("c64_disk", { op: "mount", drive: "drive8", image: file });
+    assert.equal(mounted.details.loadedFirstProgram, true);
+    await call("c64_input", { op: "write_text", text: 'LOAD"SECOND",8{RETURN}RUN{RETURN}' });
+    await call("c64_memory", { op: "wait_for_text", pattern: "SECOND RUNS", timeoutMs: 30_000 });
+  }));
+});

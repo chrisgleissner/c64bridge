@@ -96,6 +96,26 @@ test("VICE mount keeps its record when the mount itself starts VICE, and forgets
   assert.equal((await backend.drivesList())[0].image, null);
 });
 
+test("VICE mount leaves BASIC ready for a LOAD after machine code above BASIC, and keeps the pointers of a BASIC program", async (t) => {
+  const image = diskImage(t);
+  const mountWith = async (vartab, basicLink) => {
+    const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });
+    const { client } = createAutoloadClient([(memory) => {
+      loadedOverScreen(memory);
+      memory.set([0x00, 0xa0], 0x37); // MEMSIZ
+      memory.set(basicLink, 0x0801);
+      memory.set([vartab & 0xff, vartab >> 8, vartab & 0xff, vartab >> 8, vartab & 0xff, vartab >> 8], 0x2d);
+    }]);
+    backend.withClient = async (fn) => fn(client);
+    await backend.driveMount("drive8", image);
+    return Buffer.from(client.__memory.subarray(0x2d, 0x33)).toString("hex");
+  };
+  assert.equal(await mountWith(0xc014, [0, 0]), "030803080308", "code at $C000 would give ?OUT OF MEMORY");
+  assert.equal(await mountWith(0x07e8, [0, 0]), "030803080308");
+  assert.equal(await mountWith(0x0900, [0x20, 0x08]), "000900090009");
+  assert.equal(await mountWith(0xc014, [0x0b, 0x08]), "14c014c014c0", "a BASIC stub with code behind it is kept");
+});
+
 test("VICE mount of an empty disk succeeds and says there was nothing to load", async (t) => {
   const image = diskImage(t);
   const backend = new ViceBackend({ host: "127.0.0.1", port: 6502 });

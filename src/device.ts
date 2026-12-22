@@ -2206,7 +2206,8 @@ export class ViceBackend implements C64Facade {
         }
       }
       this.attachedImages.set(n, imagePath);
-      this.attachedImageBytes.set(n, await fs.promises.readFile(imagePath));
+      const mounted = hasTrackBuffer(imagePath) ? await fs.promises.readFile(imagePath).catch(() => undefined) : undefined;
+      if (mounted) this.attachedImageBytes.set(n, mounted); else this.attachedImageBytes.delete(n);
       if (outcome.loaded && !outcome.stopped) await this.forgetMachineCodeLoad(client);
       return outcome;
     });
