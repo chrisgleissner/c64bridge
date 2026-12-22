@@ -122,12 +122,12 @@ const SHUTDOWN_VICE_ANSWER_MS = 1_000;
 
 /** Returned from initialize: the minimum a client needs before its first call (D7). */
 export const SERVER_INSTRUCTIONS = [
-  "Every grouped tool (c64_program, c64_memory, c64_system, c64_config, ...) needs an `op` argument; never call one with {}.",
-  "The tool list is short: \"...\" in an operation stands for rare arguments, and c64://help/<tool>#<op> has all of them with types and examples.",
+  "Every grouped tool (c64_program, c64_memory, ...) needs an `op` argument; never call one with {}.",
+  "\"...\" in an operation stands for rare arguments; c64://help/<tool>#<op> has all of them with types and examples.",
   "Switch backends with c64_select_backend {op:\"select\", backend:\"c64u\"|\"u2\"|\"vice\"}; it is allowed in read-only mode.",
-  "Shortest way for a program that you write: put the source into a file and call c64_program run_and_check (vice) with its `path` and an input script. One call builds, starts and plays it and reports every fault with label and line, and an image. Correct the file and repeat; write no test harness of your own. On hardware, or to leave a program running: upload_run_asm or upload_run_basic. Send independent calls in one request, or as c64_batch.",
+  "Shortest way for a program that you write: put the source into a file and call c64_program run_and_check (vice) with its `path` and an input script. It builds, starts and plays the program and reports every fault with label and line, and an image. Correct and repeat; you need no test harness of your own. On hardware, or to leave a program running: upload_run_asm, upload_run_basic. Send independent calls in one request, or as c64_batch.",
   "Read a document only for a fact that you lack: c64_rag {op:\"basic\"|\"asm\"|\"docs\", q} finds one passage; a long document answers with the names of its sections, and #name or #number reads one.",
-  "Recipes, when you need one: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, drive-manager, ...). They are optional.",
+  "Optional recipes: c64://skills/<name> (assembly-program for demos, disk programs, cartridges and C; game-development, basic-program, sid-music, graphics-demo, drive-manager, ...).",
   "Addresses are $HHHH hex or decimal numbers; bare hex such as 0400 is rejected as ambiguous.",
   "Host file paths must lie in the working directory, ~/.c64bridge or the temp directory (C64BRIDGE_ALLOWED_DIRS adds roots).",
   "Ultimate hardware reads run_prg/load_prg paths from its own storage; pass location: \"host\" to upload a PRG built on this machine.",
