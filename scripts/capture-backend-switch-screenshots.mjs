@@ -57,7 +57,7 @@ function textContent(result) {
 }
 
 function parseJsonResult(result) {
-  return JSON.parse(textContent(result));
+  return result.structuredContent.data;
 }
 
 async function callTool(client, name, args) {
@@ -214,6 +214,7 @@ async function main() {
     cwd: process.cwd(),
     env: {
       ...process.env,
+      C64BRIDGE_STRUCTURED_CONTENT: "1",
       C64_MODE: "vice",
       C64U_HOST: process.env.C64U_HOST || "c64u",
       C64U_PORT: process.env.C64U_PORT || "80",

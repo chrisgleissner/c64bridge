@@ -109,8 +109,12 @@ tools; new work keeps it that way.
 
 ### Results and errors
 
-- **Return what the agent needs next:** `structuredContent` plus a short text
-  summary. Leave out bulk data unless asked for (for example raw pixels only
+- **Return what the agent needs next:** a handler returns `jsonResult` or
+  `textResult` with data; the server writes the data into the text as short
+  lines and sends no `structuredContent` (some clients would then drop the text),
+  except with `C64BRIDGE_STRUCTURED_CONTENT=1`. When the message already states a
+  field, name the field in `covers`; `test/wireResultCompleteness.test.mjs`
+  checks that no other fact is lost. Leave out bulk data unless asked for (for example raw pixels only
   with `includePixels: true`), cap large results, and mark cut-short results
   (`truncated: true`).
 - **Actionable errors.** Invalid arguments return a tool error (`isError`,

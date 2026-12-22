@@ -7,7 +7,7 @@ import { toCallToolResult } from "../src/mcp/callToolResult.ts";
 const HEX = "$" + "AB".repeat(1024);
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 
-test("WIRE-001 a memory read sends its hex payload in content and structuredContent only", async () => {
+test("WIRE-001 a memory read sends its hex payload once", async () => {
   const client = {
     async readMemory() { return { success: true, data: HEX, details: { address: "0400", length: 1024 } }; },
     async pinFacade() { return { type: "mock" }; },
@@ -15,15 +15,13 @@ test("WIRE-001 a memory read sends its hex payload in content and structuredCont
   const result = await memoryModule.invoke("read", { address: "$0400", length: 1024 }, { client, logger });
   const wire = toCallToolResult(result);
   assert.equal("metadata" in wire, false, "metadata is not an MCP result field and must not be sent");
-  assert.equal(JSON.stringify(wire).split(HEX).length - 1, 2, "payload appears once in text and once in structuredContent");
-  assert.equal(wire.structuredContent.data.success, true, "small metadata stays available in structuredContent");
+  assert.equal("structuredContent" in wire, false);
+  assert.equal(wire.content[0].text, `Read 1024 bytes starting at $0400.\n${HEX}`);
 });
 
-test("WIRE-002 a json result is serialized compactly and keeps only small metadata", () => {
+test("WIRE-002 a json result becomes plain lines without its metadata", () => {
   const data = { items: [1, 2, 3], note: HEX };
   const result = jsonResult(data, { success: true });
-  assert.equal(result.content[0].text, JSON.stringify(data), "text is compact JSON");
-  const wire = toCallToolResult(result);
-  assert.deepEqual(wire.metadata, { success: true }, "small metadata that structuredContent lacks is kept");
-  assert.equal(JSON.stringify(wire).split(HEX).length - 1, 2);
+  assert.equal(result.content[0].text, JSON.stringify(data), "the in-process result keeps compact JSON");
+  assert.deepEqual(toCallToolResult(result), { content: [{ type: "text", text: `items: 1, 2, 3\nnote: ${HEX}` }] });
 });

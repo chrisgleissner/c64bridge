@@ -538,7 +538,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       const observation = halt ? `But ${halt.note}` : "Its outcome was not observed; pass verify:true to poll the screen for BASIC errors (auto-fix applies there)";
       const message = `BASIC program uploaded and started (RUN typed); it occupies ${addresses.load}-${addresses.end}. ${observation}.${unverifiedReplacedNote}`;
       const fields = { entryAddress, addresses, prgSize: prg.length, ...(replacedLines.length > 0 ? { replacedLines } : {}), ...halt?.fields };
-      const base = textResult(message, { success: true, ...fields, details: result.details ?? null });
+      const base = textResult(message, { success: true, ...fields, details: result.details ?? null }, { covers: START_COVERS });
       return { ...base, structuredContent: { type: "json", data: { kind: "upload_run_basic" as const, format: "prg" as const, ...fields, resources: ["c64://basic/spec", "c64://guide/bootstrap"] } } };
     }
 
@@ -565,7 +565,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       if (halt.jammed) return jamError("BASIC program", halt);
       const addresses = prgAddresses(prg);
       const fields = { entryAddress, addresses, prgSize: prg.length, ...halt.fields, verified: false };
-      const base = textResult(`BASIC program uploaded and started; ${halt.note}. Program at ${addresses.load}-${addresses.end}.`, { success: true, ...fields, details: result.details ?? null });
+      const base = textResult(`BASIC program uploaded and started; ${halt.note}. Program at ${addresses.load}-${addresses.end}.`, { success: true, ...fields, details: result.details ?? null }, { covers: START_COVERS });
       return { ...base, structuredContent: { type: "json", data: { kind: "upload_run_basic" as const, format: "prg" as const, ...fields } } };
     };
     const halted = await haltedResult(outcome);
@@ -734,7 +734,7 @@ const executeUploadRunBasic = locked(async (rawArgs: unknown, ctx: ToolExecution
       verified: !stillRunning,
     };
 
-    const base = textResult(`${message} Program at ${addresses.load}-${addresses.end}.${replacedNote}`, metadata);
+    const base = textResult(`${message} Program at ${addresses.load}-${addresses.end}.${replacedNote}`, metadata, { covers: START_COVERS });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
     if (error instanceof ToolError) {
@@ -802,6 +802,26 @@ export function diagnosticsDetails(result: Pick<DiagnosticsResult, "diagnostics"
   };
 }
 
+const MAX_REPORTED_DIAGNOSTICS = 20;
+const STATED_DIAGNOSTICS = ["file", "line", "errors", "diagnostics", "truncated"] as const;
+
+const diagnosticLine = (d: DiagnosticsResult["diagnostics"][number]): string =>
+  `${d.file}${d.line > 0 ? `:${d.line}` : ""}: ${d.severity === "warning" ? "warning: " : ""}${d.message}`
+  + `${d.suggestion ? ` (did you mean ${d.suggestion}?)` : ""}${d.context ? ` [in ${d.context}]` : ""}${d.severity === "error" && d.text.trim() ? `: ${d.text.trim()}` : ""}`;
+
+/** The error for a failed assembly. Its message lists every error, one per line, so that one attempt shows them all. */
+export function assemblyFailure(result: Pick<DiagnosticsResult, "diagnostics" | "truncated">, options: { path?: string } = {}): ToolValidationError {
+  const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity === "error");
+  const warnings = result.diagnostics.filter((diagnostic) => diagnostic.severity !== "error");
+  const shown = [...errors, ...warnings].slice(0, MAX_REPORTED_DIAGNOSTICS).map(diagnosticLine);
+  const hidden = result.diagnostics.length - shown.length;
+  const count = `${errors.length}${result.truncated ? " or more" : ""} error${errors.length === 1 && !result.truncated ? "" : "s"}`;
+  return new ToolValidationError(
+    `Assembly failed with ${count}:\n${shown.join("\n")}${hidden > 0 ? `\n${hidden} more not shown.` : ""}${result.truncated ? "\nThe assembler stopped early; there can be further errors." : ""}`,
+    { details: diagnosticsDetails(result), stated: STATED_DIAGNOSTICS, ...(options.path ? { path: options.path } : {}) },
+  );
+}
+
 /** Compact listing rows: one per source line with a label or output. */
 function listingRows(listing: readonly ListingEntry[]) {
   return listing.slice(0, LISTING_MAX_ENTRIES).map((entry) => ({
@@ -814,6 +834,21 @@ function listingRows(listing: readonly ListingEntry[]) {
     text: entry.text.trim(),
   }));
 }
+
+/** The listing as text: line, address, bytes, cycles (best to worst case), source; a file name line when the file changes. */
+function listingText(rows: ReturnType<typeof listingRows>): string {
+  let file: string | undefined;
+  return rows.flatMap((row) => {
+    const cycles = row.cycles === undefined ? "" : ` ${row.cycles}${row.maxCycles !== undefined ? `-${row.maxCycles}` : ""}cy`;
+    const line = `${row.line} ${row.address} ${row.bytes}${cycles} | ${row.text}`;
+    if (row.file === file) return [line];
+    file = row.file;
+    return [`${row.file}:`, line];
+  }).join("\n");
+}
+
+/** Data of a program start that its message states, or that names no fact about the start. */
+const START_COVERS = ["kind", "format", "resources", "entryAddress", "loadAddress", "addresses", "replacedLines", "verified"] as const;
 
 const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionContext): Promise<ToolRunResult> => {
   try {
@@ -828,11 +863,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     // The collecting pass reports every error, with suggestions, and the listing; the throwing pass builds the result.
     const diagnosed = assembleWithDiagnostics(parsed.program, assemblerHostResolvers);
     if (!diagnosed.ok) {
-      // Keep the message and location of the first error as the throwing assembler reports them.
-      let first: { file: string; line: number; message: string } | undefined;
-      try { assemblyToPrgDetailed(parsed.program, assemblerHostResolvers); }
-      catch (error) { if (error instanceof AssemblyError) first = { file: error.location.file, line: error.location.line, message: error.message }; }
-      return toolErrorResult(new ToolValidationError("Assembly failed", { details: { ...diagnosticsDetails(diagnosed), ...(first ?? {}) } }));
+      return toolErrorResult(assemblyFailure(diagnosed));
     }
     const asmResult = assemblyToPrgDetailed(parsed.program, assemblerHostResolvers);
     const prg = Buffer.from(asmResult.prg);
@@ -934,6 +965,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
     const asmWarnings = asmResult.warnings;
     const warningFields = asmWarnings.length > 0 ? { warnings: asmWarnings } : {};
     const warningNote = asmWarnings.length > 0 ? ` Assembler warnings: ${asmWarnings.join(" | ")}` : "";
+    const rows = parsed.listing ? listingRows(diagnosed.listing) : undefined;
     const data = {
       kind: "upload_run_asm" as const,
       format: "prg" as const,
@@ -949,7 +981,7 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       ...symbolFields,
       ...warningFields,
       ...(diagnosed.diagnostics.length > 0 ? { diagnostics: diagnosticsDetails(diagnosed).diagnostics } : {}),
-      ...(parsed.listing ? { listing: listingRows(diagnosed.listing), ...(diagnosed.listing.length > LISTING_MAX_ENTRIES ? { listingTruncated: true } : {}) } : {}),
+      ...(rows ? { listing: rows, ...(diagnosed.listing.length > LISTING_MAX_ENTRIES ? { listingTruncated: true } : {}) } : {}),
     };
     const message = stoppedInProgram
       ? `Assembly program assembled, uploaded and started; a checkpoint stopped the CPU at ${fmt(stoppedAt!)}${stopLabel ? ` (${stopLabel})` : ""} inside the program. Use c64_debug to inspect, step or continue.`
@@ -960,7 +992,8 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       : execution === "unconfirmed"
       ? "Assembly program assembled, uploaded and loaded, and the SYS command was typed. Execution was not observed (verify:false does not poll); pass verify:true to poll the screen for evidence."
       : "Assembly program assembled, uploaded, and executed successfully (verified).";
-    const base = textResult(message + where + loadNote + warningNote, {
+    const text = message + where + loadNote + warningNote;
+    const base = textResult(text, {
       success: true,
       entryAddress,
       addresses,
@@ -973,6 +1006,14 @@ const executeUploadRunAsm = locked(async (rawArgs: unknown, ctx: ToolExecutionCo
       ...stopFields,
       ...symbolFields,
       ...warningFields,
+    }, {
+      ...(rows ? { text: `${text}\nListing (line, address, bytes, cycles | source):\n${listingText(rows)}` } : {}),
+      covers: [
+        ...START_COVERS, "warnings", "execution", "stoppedAt", "stoppedAtLabel", "listing",
+        // A queued start is in the message; a drained keyboard buffer is the normal case.
+        ...(keyboardFeed?.status === "drained" || startQueued ? ["keyboard"] : []),
+        ...(diagnosed.diagnostics.every((d) => d.suggestion === undefined && d.context === undefined) ? ["diagnostics"] : []),
+      ],
     });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
@@ -1168,7 +1209,7 @@ const executeLoadPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext
       ...(source.loadAddress !== undefined ? { loadAddress: source.loadAddress } : {}),
       ...(addresses ? { addresses } : {}),
       ...symbolReport.fields,
-    });
+    }, { covers: START_COVERS });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
     if (error instanceof ToolError) {
@@ -1290,7 +1331,7 @@ const executeRunPrg = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       ...(addresses ? { addresses } : {}),
       ...symbolReport.fields,
       ...observed?.fields,
-    });
+    }, { covers: START_COVERS });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
     if (error instanceof ToolError) {
@@ -1333,7 +1374,7 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       location,
       entryAddress: null,
       details: toRecord(result.details) ?? null,
-    });
+    }, { covers: START_COVERS });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {
     if (error instanceof ToolError) {

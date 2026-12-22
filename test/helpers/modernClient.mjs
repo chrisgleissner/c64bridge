@@ -79,6 +79,7 @@ export async function startServer(t, { transport = "stdio", env = {}, mockOption
       cwd: repoRoot,
       env: {
         ...process.env,
+        C64BRIDGE_STRUCTURED_CONTENT: "1",
         C64BRIDGE_SKIP_AUTO_START: "0",
         C64BRIDGE_CONFIG: configPath,
         C64_TASK_STATE_FILE: path.join(homeDir, "tasks.json"),

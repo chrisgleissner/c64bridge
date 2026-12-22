@@ -23,7 +23,7 @@ const transport = new StdioClientTransport({
   args: [path.join(packageDir, 'scripts/cli.js')],
   // Launch from a foreign directory, as an installed npm consumer would.
   cwd: temp,
-  env: { ...process.env, C64BRIDGE_CONFIG: config, C64_MODE: 'c64u', C64BRIDGE_DISABLE_DIAGNOSTICS: '1' },
+  env: { ...process.env, C64BRIDGE_CONFIG: config, C64_MODE: 'c64u', C64BRIDGE_DISABLE_DIAGNOSTICS: '1', C64BRIDGE_STRUCTURED_CONTENT: '1' },
   stderr: 'pipe',
 });
 let stderr = '';
@@ -45,7 +45,7 @@ try {
   assert.equal(samples.structuredContent?.data?.samplePairs, 256, JSON.stringify(samples.structuredContent));
   await call('c64_graphics', { op: 'capture_frame' });
   const recorded = await call('c64_sound', { op: 'record_analyze', durationSeconds: 0.5 });
-  const analysis = JSON.parse(recorded.content.find((entry) => entry.type === 'text').text).analysis;
+  const analysis = recorded.structuredContent.data.analysis;
   assert.equal(analysis.source, 'ultimate-stream');
   assert.ok(analysis.global_metrics.average_rms > 0.08, 'Stereo audio cancelled to silence');
   assert.equal(analysis.voices[0].detected_notes.find((note) => note.note)?.note, 'A4');

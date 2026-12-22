@@ -84,7 +84,7 @@ async function writeImage(file, width, height, pixel) {
 
 /** The 320x200 window of a VICE capture of the displayed area. */
 async function capturedWindow(call) {
-  const data = await call.full("c64_graphics", { op: "capture_frame", includePixels: true, area: "displayed" });
+  const data = await call("c64_graphics", { op: "capture_frame", includePixels: true, area: "displayed" });
   const frame = data.frames[0];
   const pixels = Buffer.from(frame.pixels.data, "base64");
   return (x, y) => pixels[(35 + y) * frame.width + 32 + x];

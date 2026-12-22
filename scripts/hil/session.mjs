@@ -49,6 +49,7 @@ export class Session {
       ...process.env,
       C64BRIDGE_CONFIG: this.cfgPath,
       C64BRIDGE_VERBOSE_SCHEMA: "1",
+      C64BRIDGE_STRUCTURED_CONTENT: "1",
       C64BRIDGE_ALLOWED_DIRS: HIL_HOME,
       VICE_PORT: String(this.viceMonitorPort),
       VICE_VISIBLE: "false",

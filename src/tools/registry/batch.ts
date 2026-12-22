@@ -14,6 +14,7 @@ import {
 } from "../schema.js";
 import { jsonResult } from "../responses.js";
 import { unknownErrorResult } from "../errors.js";
+import { allResultText } from "../../mcp/resultText.js";
 
 export const MAX_BATCH_COMMANDS = 64;
 
@@ -59,6 +60,24 @@ interface BatchResult {
   elapsedMs: number;
   /** Number of image blocks this command returned; they follow the JSON summary in the batch content. */
   images?: number;
+}
+
+const BATCH_KEYS = ["total", "executed", "succeeded", "failed", "elapsedMs", "results"] as const;
+
+/** The batch as the client reads it: one summary line, then the text each command would have returned on its own. */
+function batchText(summary: { total: number; succeeded: number; failed: number; elapsedMs: number; results: readonly BatchResult[] }, commands: readonly BatchCommandText[]): string {
+  const notRun = summary.total - summary.results.length;
+  const head = `${summary.succeeded} of ${summary.total} commands succeeded${summary.failed ? `, ${summary.failed} failed` : ""}${notRun ? `, ${notRun} not run` : ""} (${summary.elapsedMs} ms).`;
+  return [head, ...summary.results.map((result, index) => {
+    const { op, text } = commands[index] ?? {};
+    const notes = [result.description, `${result.elapsedMs} ms`, result.images ? `${result.images} image(s) follow` : undefined].filter(Boolean).join(", ");
+    return `\n[${result.index}] ${result.tool}${op ? ` ${op}` : ""} (${notes})${result.success ? "" : " FAILED"}:\n${text ?? result.error ?? ""}`;
+  })].join("\n");
+}
+
+interface BatchCommandText {
+  op?: string;
+  text?: string;
 }
 
 export const batchModuleGroup = defineToolModule({
@@ -116,6 +135,7 @@ export const batchModuleGroup = defineToolModule({
 
           const results: BatchResult[] = [];
           const imageBlocks: ToolResponseContent[] = [];
+          const texts: BatchCommandText[] = [];
           let resultBytes = 0;
           let succeeded = 0;
           let failed = 0;
@@ -132,6 +152,9 @@ export const batchModuleGroup = defineToolModule({
             const toolName = typeof cmd.tool === "string" ? cmd.tool : "";
             const args = (typeof cmd.args === "object" && cmd.args !== null) ? cmd.args : {};
             const label = typeof cmd.description === "string" ? cmd.description : undefined;
+            const op = (args as Record<string, unknown>).op;
+            const command: BatchCommandText = typeof op === "string" ? { op } : {};
+            texts.push(command);
 
             if (!toolName) {
               const err: BatchResult = { index: i, tool: String(cmd.tool), description: label, success: false, error: "tool name must be a non-empty string", elapsedMs: 0 };
@@ -168,7 +191,7 @@ export const batchModuleGroup = defineToolModule({
               });
               const elapsedMs = Date.now() - cmdStart;
               const isError = toolResult.isError === true || toolResult.metadata?.success === false;
-              const text = toolResult.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
+              const text = allResultText(toolResult);
               const resultPayload = toolResult.structuredContent?.data ?? text;
               // Image blocks (capture_frame format "png") have no text form, so they are passed through after the summary.
               const images = toolResult.content.filter((c) => c.type === "image");
@@ -187,6 +210,7 @@ export const batchModuleGroup = defineToolModule({
               }
               resultBytes += payloadBytes;
               imageBlocks.push(...images);
+              command.text = text;
               if (isError) {
                 results.push({ index: i, tool: toolName, description: label, success: false, error: text, elapsedMs });
                 failed++;
@@ -198,7 +222,7 @@ export const batchModuleGroup = defineToolModule({
             } catch (err) {
               const elapsedMs = Date.now() - cmdStart;
               // Keep the validation detail (allowed values, bounds) that the CallTool error path would show.
-              const message = unknownErrorResult(err).content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
+              const message = allResultText(unknownErrorResult(err));
               results.push({ index: i, tool: toolName, description: label, success: false, error: message, elapsedMs });
               failed++;
               if (stopOnError) break;
@@ -215,14 +239,15 @@ export const batchModuleGroup = defineToolModule({
             elapsedMs: totalElapsedMs,
             results,
           };
+          const wire = (head = "") => ({ text: `${head}${batchText(summary, texts)}`, covers: [...BATCH_KEYS] });
 
           if (cancelled) {
             const message = `c64_batch was cancelled by the client after ${results.length} of ${parsed.commands.length} commands`;
             const base = cancelledResult(message);
-            return { ...base, structuredContent: { type: "json", data: { ...summary, cancelled: true, message } }, metadata: { ...base.metadata, succeeded, failed, total: parsed.commands.length } };
+            return { ...base, wire: wire(`${message}.\n`), structuredContent: { type: "json", data: { ...summary, cancelled: true, message } }, metadata: { ...base.metadata, succeeded, failed, total: parsed.commands.length } };
           }
           ctx.logger.info("Batch complete", { total: parsed.commands.length, succeeded, failed, elapsedMs: totalElapsedMs });
-          const summaryResult = jsonResult(summary, { success: failed === 0, succeeded, failed, total: parsed.commands.length });
+          const summaryResult = { ...jsonResult(summary, { success: failed === 0, succeeded, failed, total: parsed.commands.length }), wire: wire() };
           const outcome = imageBlocks.length > 0 ? { ...summaryResult, content: [...summaryResult.content, ...imageBlocks] } : summaryResult;
           return failed > 0 ? { ...outcome, isError: true } : outcome;
         } catch (error) {

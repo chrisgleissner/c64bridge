@@ -29,7 +29,8 @@ import { HISTORY_RESOURCE, SAFE_HISTORY_LINES } from "../../src/vice/cpuHistory.
 import { ACTIVE_RMS } from "../../src/audio/audioAssertion.js";
 import { SKILL_LIMITS, DEFAULT_SKILL_PAGE_SIZE } from "../../src/mcp/skills.js";
 import { PROGRESS_HEARTBEAT_MS } from "../../src/mcp/progress.js";
-import { LARGE_RESULT_TEXT_BYTES } from "../../src/mcp/callToolResult.js";
+import { STRUCTURED_CONTENT_ENV_VAR, toCallToolResult } from "../../src/mcp/callToolResult.js";
+import { jsonResult } from "../../src/tools/responses.js";
 import { REST_MAX_RESPONSE_BYTES, REST_TOTAL_DEADLINE_MS } from "../../src/loggingHttpClient.js";
 import { VIDEO_MAX_HEIGHT, VIDEO_MAX_WIDTH } from "../../src/streamCapture.js";
 import { VICE_MAX_FRAME_BODY_BYTES } from "../../src/vice/viceClient.js";
@@ -120,7 +121,12 @@ const limits = [
     [srcHas("mcp/skills.ts", /SAFE_SEGMENT = \/\^\[A-Za-z0-9_\]\[A-Za-z0-9\._-\]\*\$\//), true],
   ]],
   [["TOOL-666"], "progress notification every 10 s", [[PROGRESS_HEARTBEAT_MS, 10000]]],  // A:TOOL-666
-  [["TOOL-673"], "result text switches to a note above 16 KiB", [[LARGE_RESULT_TEXT_BYTES, 16 * 1024]]],  // A:TOOL-673
+  [["TOOL-673b"], "result data is in the text; structuredContent only with the variable", [  // A:TOOL-673b
+    [STRUCTURED_CONTENT_ENV_VAR, "C64BRIDGE_STRUCTURED_CONTENT"],
+    [toCallToolResult(jsonResult({ border: 6, rows: ["A", "B"] }), {}).content[0].text, "border: 6\nrows: A, B"],
+    ["structuredContent" in toCallToolResult(jsonResult({ border: 6 }), {}), false],
+    [toCallToolResult(jsonResult({ border: 6 }), { C64BRIDGE_STRUCTURED_CONTENT: "1" }).structuredContent?.data?.border, 6],
+  ]],
   [["TOOL-727"], "REST: 16 MiB body, 120 s total deadline, 1 MiB probe body", [[REST_MAX_RESPONSE_BYTES, 16 * MiB], [REST_TOTAL_DEADLINE_MS, 120000], [srcHas("device.ts", /maxContentLength: 1024 \* 1024/), true]]],  // A:TOOL-727
   [["TOOL-728"], "video packets: width and lines up to 512, 4096 retained packets", [[VIDEO_MAX_WIDTH, 512], [VIDEO_MAX_HEIGHT, 512], [srcNumber("videoListener.ts", "MAX_RETAINED_PACKETS"), 4096]]],  // A:TOOL-728
   [["TOOL-729"], "VICE monitor frame body up to 4 MiB", [[VICE_MAX_FRAME_BODY_BYTES, 4 * MiB]]],  // A:TOOL-729

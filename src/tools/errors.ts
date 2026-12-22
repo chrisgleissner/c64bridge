@@ -16,11 +16,13 @@ export class ToolError extends Error {
   readonly path?: string;
   readonly code?: string;
   readonly details?: Record<string, unknown>;
+  /** Keys of `details` that the message states in another form, so the text for the client does not repeat them. */
+  readonly stated?: readonly string[];
 
   constructor(
     message: string,
     kind: ToolErrorKind,
-    options?: { path?: string; code?: string; details?: Record<string, unknown>; cause?: unknown },
+    options?: { path?: string; code?: string; details?: Record<string, unknown>; stated?: readonly string[]; cause?: unknown },
   ) {
     super(message);
     this.name = this.constructor.name;
@@ -28,6 +30,7 @@ export class ToolError extends Error {
     this.path = options?.path;
     this.code = options?.code;
     this.details = options?.details;
+    this.stated = options?.stated;
     if (options?.cause !== undefined) {
       (this as { cause?: unknown }).cause = options.cause;
     }
@@ -37,7 +40,7 @@ export class ToolError extends Error {
 export class ToolValidationError extends ToolError {
   constructor(
     message: string,
-    options?: { path?: string; details?: Record<string, unknown>; cause?: unknown },
+    options?: { path?: string; details?: Record<string, unknown>; stated?: readonly string[]; cause?: unknown },
   ) {
     super(message, "validation", options);
   }
@@ -137,7 +140,7 @@ export function toolErrorResult(error: ToolError): ToolRunResult {
   const limits = describeLimits(error);
   const message = limits ? `${withDetail} [${limits}]` : withDetail;
 
-  const base = textResult(message, { error: metadata });
+  const base = textResult(message, { error: metadata }, error.stated ? { covers: error.stated } : undefined);
   return { ...base, isError: true };
 }
 

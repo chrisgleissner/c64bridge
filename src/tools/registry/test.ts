@@ -45,7 +45,7 @@ import { recordScenario } from "../../testing/recordReplay.js";
 import { LeaderboardBindError, resolveBindAddress, startLeaderboardServer } from "../../testing/leaderboardServer.js";
 import { runUnitCases, hex4, type UnitCase } from "../../testing/unit.js";
 import { assembleWithDiagnostics } from "../translation/assembler.js";
-import { assemblerHostResolvers, diagnosticsDetails } from "../programRunners.js";
+import { assemblerHostResolvers, assemblyFailure } from "../programRunners.js";
 import {
   MAX_FUZZ_FRAMES,
   MAX_FUZZ_RUNS,
@@ -690,7 +690,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
       if (parsed.source !== undefined) {
         const assembled = assembleWithDiagnostics(parsed.source, assemblerHostResolvers);
         if (!assembled.ok || !assembled.prg) {
-          throw new ToolValidationError("Assembly failed", { details: diagnosticsDetails(assembled), path: "$.source" });
+          throw assemblyFailure(assembled, { path: "$.source" });
         }
         prg = assembled.prg;
         symbols = assembled.symbols ?? new Map();

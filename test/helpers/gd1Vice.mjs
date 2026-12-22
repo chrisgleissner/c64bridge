@@ -30,8 +30,6 @@ export async function realViceSession({ port, display, vice, viceArgs = "" }, fn
     return result;
   };
   const call = async (name, args) => (await request(name, args)).structuredContent.data;
-  /** The data in the text content, which also holds long values such as raw pixels. */
-  call.full = async (name, args) => JSON.parse((await request(name, args)).content[0].text);
   try {
     await fn(call);
   } finally {

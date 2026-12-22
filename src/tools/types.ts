@@ -123,6 +123,15 @@ export interface ToolRunResult {
   };
   readonly metadata?: Record<string, unknown>;
   readonly isError?: boolean;
+  /** Shapes the text a client gets (src/mcp/resultText.ts); it is not sent itself. */
+  readonly wire?: ResultWireText;
+}
+
+export interface ResultWireText {
+  /** Replaces the first text block. */
+  readonly text?: string;
+  /** Top-level keys of the structured data that the text already states in another form. */
+  readonly covers?: readonly string[];
 }
 
 export const OPERATION_DISCRIMINATOR = "op" as const;

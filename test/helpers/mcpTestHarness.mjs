@@ -154,6 +154,7 @@ async function setupSharedServer() {
   const childEnv = {
     ...process.env,
     NODE_ENV: "test",
+    C64BRIDGE_STRUCTURED_CONTENT: "1", // tests read fields; the text a client gets by default has its own tests
     C64BRIDGE_CONFIG: configPath,
     C64_TEST_TARGET: "mock",
   };

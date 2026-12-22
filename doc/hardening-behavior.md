@@ -237,7 +237,7 @@ One task engine serves two kinds of task. Interval tasks are `c64_system` `start
 - Every packaged skill is listed and readable as `c64://skills/<name>` and also served through the Skills extension. Prompts and served knowledge name that URI, because a client outside the repository cannot read `.github/skills/<name>/SKILL.md`. <!-- A:TOOL-670 -->
 - The `initialize` response carries short instructions: `op` on grouped calls, platform status, backend selection, skills, the game-development index, RAG, address syntax, host paths and `location: "host"`, labels and progress. <!-- A:TOOL-671 -->
 - Validation errors name the field's description, the expected pattern, an example and the received value for a pattern mismatch. An unexpected property names the closest valid property and lists the allowed ones. This check runs before the required-property check, so a misspelt required name is reported as misspelt. <!-- A:TOOL-672 -->
-- The text of a result carries the result data as compact JSON after the message. Above 16 KiB, long strings that the text already holds are replaced by a note in `structuredContent`. Error results redact secrets per value, not per substring. <!-- A:TOOL-673 -->
+- The text of a result states the result data after the message as short `key: value` lines and tables. The result carries no `structuredContent`, because some clients pass only that field to the model and drop the text and the images. `C64BRIDGE_STRUCTURED_CONTENT=1` adds the complete data as `structuredContent`. Error results redact secrets per value, not per substring. <!-- A:TOOL-673b -->
 
 ## Verification and device behavior
 
