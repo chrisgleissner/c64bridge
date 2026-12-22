@@ -342,50 +342,52 @@ Minimal GET: `06 11 01 <url>` then `06 32 <hdr> FF`, read body blocks, `06 12 <h
   Reload the REU at run time from the preload image with Control `04 08`. <!-- A:UCI-234 -->
   Network play: TCP/UDP relay or HTTP JSON; never block in the frame loop. <!-- A:UCI-235 -->
 
-## Minimal 6502 routine (ca65 syntax)
+## Minimal 6502 routine
 
 ```
 UCI_CTRL = $DF1C        ; write
 UCI_STAT = $DF1C        ; read
-UCI_CMD  = $DF1D
+UCI_CDAT = $DF1D
 UCI_ID   = $DF1D
 UCI_RESP = $DF1E
 UCI_SDAT = $DF1F
-; zp cmdp -> command bytes; rbuf, sbuf = reply buffers (256 bytes each; a longer reply is cut)
+cmdp = $fb              ; zero page: pointer to the command bytes
+rbuf = $c000            ; reply data and status text, 256 bytes each; a longer reply is cut
+sbuf = $c100
 
 ; presence: lda UCI_ID / and #$7F / cmp #$49 (Z set = present)
 uci_cmd:                ; X = command length (1..255); returns A = final STATE bits
-@idle:  lda UCI_STAT    ;  add a timeout in real code
+uc_idle: lda UCI_STAT   ; add a timeout in real code
         and #$30
-        bne @idle
+        bne uc_idle
         ldy #0
-@send:  lda (cmdp),y
-        sta UCI_CMD
+uc_send: lda (cmdp),y
+        sta UCI_CDAT
         iny
         dex
-        bne @send
+        bne uc_send
         lda #$01        ; literal PUSH_CMD
         sta UCI_CTRL
-@busy:  lda UCI_STAT
+uc_busy: lda UCI_STAT
         and #$30
         cmp #$10
-        beq @busy
+        beq uc_busy
         ldy #0          ; response bytes, bounded at 256
-@rd:    lda UCI_STAT
-        bpl @st         ; bit 7 clear: no data
+uc_rd:  lda UCI_STAT
+        bpl uc_st       ; bit 7 clear: no data
         lda UCI_RESP
         sta rbuf,y
         iny
-        bne @rd
-@st:    ldx #0
-@sd:    lda UCI_STAT
+        bne uc_rd
+uc_st:  ldx #0
+uc_sd:  lda UCI_STAT
         and #$40
-        beq @done
+        beq uc_done
         lda UCI_SDAT
         sta sbuf,x
         inx
-        bne @sd
-@done:  lda UCI_STAT
+        bne uc_sd
+uc_done: lda UCI_STAT
         and #$30        ; $20 data-last, $30 data-more, $00 no data phase
         pha
         lda #$02        ; DATA_ACC
@@ -393,7 +395,7 @@ uci_cmd:                ; X = command length (1..255); returns A = final STATE b
         pla
         rts
 ```
-Y after `@rd` is the byte count (0 = none or 256). For `$30` (more blocks) repeat from `@busy`. Example: `01 01` (DOS IDENTIFY) gives `ULTIMATE-II DOS V1.2`, status `00,OK`. <!-- A:UCI-236 -->
+On return Y = number of response bytes (0 = none or 256) and X = number of status bytes. For `$30` (more blocks) repeat from `uc_busy`. Example: `01 01` (DOS IDENTIFY) gives `ULTIMATE-II DOS V1.2`, status `00,OK`. <!-- A:UCI-236 -->
 
 ## Not verified
 
