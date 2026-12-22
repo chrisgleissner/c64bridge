@@ -217,7 +217,7 @@ test("c64_batch checks every command at dispatch and reports blocked commands as
     assert.equal(await start({ args: { bogus: 1 } }), await start({ arguments: { bogus: 1 } }));
     assert.match(await start({ args: {}, arguments: {} }), /args/);
   });
-  assert.deepEqual(calls, []);
+  assert.deepEqual(calls.splice(0), ["pinFacade", "pinFacade"], "only the two accepted task starts got past their arguments");
 
   await withAccess("no-destructive", async () => {
     const result = await toolRegistry.invoke("c64_batch", {
