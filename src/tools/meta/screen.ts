@@ -352,7 +352,7 @@ export const tools: ToolDefinition[] = [
         if (result.matched) {
           const { client } = ctx;
           const hidden = typeof client.showsBitmap === "function" && await client.showsBitmap().catch(() => false);
-          const warnings = [...(result.warnings ?? []), ...(hidden ? ["The VIC shows a bitmap, so this text is in the screen memory but not visible."] : [])];
+          const warnings = [...(result.warnings ?? []), ...(hidden ? ["The VIC showed a bitmap at the time of the match: unless a raster split shows text, this text is in the screen memory but not visible."] : [])];
           return jsonResult({
             matched: true,
             match: result.match,

@@ -235,7 +235,7 @@ async function executeReadScreen(rawArgs: unknown, ctx: ToolExecutionContext): P
         ? {
             screenBase: `$${detailed.baseAddress.toString(16).toUpperCase().padStart(4, "0")}`,
             charset: detailed.charset,
-            ...(detailed.bitmap ? { mode: "The VIC shows a bitmap: these characters are not visible, and may be its colours." } : {}),
+            ...(detailed.bitmap ? { mode: "bitmap at the time of the read: unless a raster split shows text, these characters are not visible and may be the colours of the bitmap" } : {}),
             ...(detailed.reverse ? { reverse: detailed.reverse } : {}),
           }
         : {}),
