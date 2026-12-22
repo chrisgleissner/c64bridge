@@ -114,6 +114,37 @@ test("run_crt on VICE refuses files that are no cartridge image, and files outsi
   assert.equal(server.attachedCartridge, null);
 }));
 
+test("a cartridge image is refused where a PRG is expected, before the machine is touched", () => onVice(async ({ server, call, file }) => {
+  const image = file("game.crt", crt(Buffer.alloc(200_000)));
+  await call("c64_memory", { op: "read", address: "$0400", length: 1 });
+  const commands = server.commands.length;
+  const calls = [
+    ["c64_program", { op: "run_prg", path: image }], ["c64_program", { op: "load_prg", path: image }],
+    ["c64_test", { op: "run_scenario", program: { prgPath: image }, frameClock: { rasterLine: 251 }, maxFrames: 10, timeline: [{ frame: 1, assert: [{ frameHash: "0".repeat(64) }] }] }],
+    ["c64_test", { op: "unit", prgPath: image, entry: "$C000", cases: [{ name: "a" }] }],
+  ];
+  for (const [tool, args] of calls) {
+    const result = await call(tool, args);
+    assert.equal(result.isError, true, `${tool} ${args.op}`);
+    assert.match(result.content[0].text, /cartridge image \(CRT\), not a PRG.*run_crt/, `${tool} ${args.op}`);
+  }
+  assert.equal(server.commands.length, commands, "no command reached VICE");
+}));
+
+test("run_crt registers the labels of symbolsFile and ends those of the program before it", () => onVice(async ({ call, file }) => {
+  const image = file("game.crt", crt([1]));
+  const labels = file("game.lbl", "al C:8000 .cold\n");
+  const started = await call("c64_program", { op: "run_crt", path: image, symbolsFile: labels });
+  assert.match(started.content[0].text, /Loaded 1 debug symbol\(s\): cold=\$8000/);
+  assert.equal((await call("c64_memory", { op: "read", address: "cold", length: 1 })).isError, undefined);
+  // A label file that cannot be read leaves the machine and the labels alone.
+  const missing = await call("c64_program", { op: "run_crt", path: image, symbolsFile: `${labels}.none` });
+  assert.equal(missing.isError, true);
+  assert.equal((await call("c64_memory", { op: "read", address: "cold", length: 1 })).isError, undefined);
+  await call("c64_program", { op: "run_crt", path: image });
+  assert.match(JSON.stringify(await call("c64_memory", { op: "read", address: "cold", length: 1 })), /Unknown address or symbol/);
+}));
+
 test("batch_run on VICE runs cartridges and programs one after another", () => onVice(async ({ server, call, file, dir }) => {
   const result = await call("c64_program", {
     op: "batch_run", durationMs: 1, resetDelayMs: 0, outputPath: path.join(dir, "out"),

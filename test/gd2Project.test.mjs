@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { toolRegistry } from "../src/tools/registry/index.js";
 import { parseTassListing, parseTassOutput, parseTassMap, tassArguments, checkTassInputs } from "../src/project/adapters/tass64.js";
-import { resolveLauncher } from "../src/project/toolchain.js";
+import { resolveLauncher, viceLabelText } from "../src/project/toolchain.js";
 import { buildMemoryMap } from "../src/project/memoryMap.js";
 import { setViceSymbols } from "../src/tools/translation/symbolRegistry.js";
 import { parseManifest } from "../src/project/manifest.js";
@@ -223,9 +223,9 @@ test("T6 e: the 64tass map and its named sections give placed ranges", () => {
 
 test("T6: external program arguments come from a fixed table and manifest values are validated", () => {
   const request = (options) => ({ manifest: { toolchain: { kind: "64tass", options } }, entry: "src/main.asm" });
-  const files = { prg: "/o/a.prg", labels: "/o/a.lbl", map: "/o/a.map" };
+  const files = { prg: "/o/a.prg", labels: "/o/a.lbl", numeric: "/o/n.lbl", map: "/o/a.map" };
   const args = tassArguments(request({ defines: { DEBUG: 1 } }), files);
-  assert.deepEqual(args, ["-q", "--no-caret-diag", "--vice-labels", "-C", "-Wall", "-Wno-implied-reg", "-D", "DEBUG=1", "-l", "/o/a.lbl", "--map=/o/a.map", "-o", "/o/a.prg", "src/main.asm"]);
+  assert.deepEqual(args, ["-q", "--no-caret-diag", "-C", "-Wall", "-Wno-implied-reg", "-D", "DEBUG=1", "--vice-labels", "-l", "/o/a.lbl", "--vice-labels-numeric", "-l", "/o/n.lbl", "--map=/o/a.map", "-o", "/o/a.prg", "src/main.asm"]);
   assert.throws(() => tassArguments(request({ defines: { X: "1; rm -rf /" } }), files), /plain name/);
   assert.throws(() => tassArguments(request({ defines: { "X y": 1 } }), files), /plain name/);
   assert.throws(() => tassArguments(request({ path: "/bin/sh" }), files), /Unknown 64tass option path/);
@@ -243,7 +243,7 @@ test("T6: manifest defects name the JSON path", async () => {
 test("T6: init creates a project that builds, and status reports ledger and tools", async () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gd2-init-")), "game");
   const created = payload(await project({ op: "init", dir, name: "game" }));
-  assert.deepEqual(created.files, ["c64project.json", "src/main.asm", "project.json"]);
+  assert.deepEqual(created.files, ["c64project.json", "src/main.asm", "src/testhook.asm", "project.json"]);
   const built = payload(await project({ op: "build", dir, listing: true }));
   assert.equal(built.ok, true);
   assert.equal(built.tools[0].name, "builtin");
@@ -255,6 +255,20 @@ test("T6: init creates a project that builds, and status reports ledger and tool
   assert.ok(status.tools.some((t) => t.name === "builtin"));
   const again = await project({ op: "init", dir, name: "game" });
   assert.equal(again.isError, true);
+});
+
+test("[A:GDEV-580b] init writes the test hook, which main.asm includes as its comment says", async () => {
+  for (const toolchain of ["builtin", ...(HAVE_64TASS ? ["64tass"] : [])]) {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gd2-hook-")), "game");
+    payload(await project({ op: "init", dir, name: "game", toolchain }));
+    const main = path.join(dir, "src", "main.asm");
+    const source = fs.readFileSync(main, "utf8");
+    const [include] = /\.include "testhook\.asm"/.exec(source);
+    fs.writeFileSync(main, `${source}        ${include}\n`);
+    const built = payload(await project({ op: "build", dir }));
+    assert.equal(built.ok, true, JSON.stringify(built.diagnostics));
+    assert.match(fs.readFileSync(built.labelsPath, "utf8"), /\.th_tick\b/);
+  }
 });
 
 const have = (name, env) => resolveLauncher({ name, launcher: { kind: "executable", executable: name, env } }) !== undefined;
@@ -299,6 +313,27 @@ test("T6 e: the same fixture project builds with 64tass and gives the same memor
   // The fixtures put code at $0801 for 64tass; compare sizes of the sprite segment and label sets.
   assert.deepEqual(tass.memoryMap.segments[1], builtin.memoryMap.segments[1]);
   assert.equal(fs.readFileSync(tass.labelsPath, "utf8").includes(".spr"), true);
+});
+
+const VARIABLE_SOURCES = {
+  builtin: ["src/main.asm", " .segment code\nlives = $02\nlimit = 2063\nstart lda #3\nl inc lives\n jmp l\n"],
+  "64tass": ["src/main.asm", " * = $080d\nlives = $02\nlimit = 2063\nstart lda #3\nl inc lives\n jmp l\n"],
+  ca65: ["src/main.asm", "lives = $02\nlimit = 2063\n.segment \"code\"\nstart: lda #3\nl: inc lives\n jmp l\n"],
+};
+for (const [toolchain, [entry, source]] of Object.entries(VARIABLE_SOURCES)) {
+  test(`a ${toolchain} project has the names defined with = in its label file`, { skip: !STARTERS[toolchain] }, async () => {
+    const dir = makeProject({ toolchain: { kind: toolchain }, entry, segments: [{ name: "code", start: 0x080d, end: 0x0fff, kind: "code" }] }, { [entry]: source });
+    const built = payload(await project({ op: "build", dir }));
+    assert.equal(built.ok, true, JSON.stringify(built));
+    // The label `l` is at the address that `limit` holds as a number; the last name of an address is the one that is shown.
+    const labels = fs.readFileSync(built.labelsPath, "utf8");
+    if (toolchain === "builtin") assert.match(labels, /^al C:0002 \.lives$/m);
+    else assert.equal(labels, "al C:0002 .lives\nal C:080d .start\nal C:080f .limit\nal C:080f .l\n");
+  });
+}
+
+test("the label file lists constants before labels at one address, and a label once", () => {
+  assert.equal(viceLabelText(new Map([["a", 5], ["loop", 0x0810]]), new Map([["a", 5], ["z", 5], ["limit", 0x0810]])), "al C:0005 .z\nal C:0005 .a\nal C:0810 .limit\nal C:0810 .loop\n");
 });
 
 const tassRequest = (dir) => ({ projectDir: fs.realpathSync(dir), entry: "src/main.asm" });

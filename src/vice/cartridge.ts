@@ -2,11 +2,40 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { ToolValidationError } from "../tools/errors.js";
+import { readHostFile, resolveHostPath } from "../hostPaths.js";
 import type { ViceClient } from "./viceClient.js";
 
 /** Every C64 CRT file starts with these 16 characters; the header is 64 bytes long, with the hardware type at $16. */
 const CRT_SIGNATURE = "C64 CARTRIDGE   ";
 const CRT_HEADER_BYTES = 0x40;
+
+const isCartridge = (bytes: Uint8Array): boolean => Buffer.from(bytes.subarray(0, 16)).toString("latin1") === CRT_SIGNATURE;
+
+/**
+ * Reads a PRG of this computer. A cartridge image is refused first, whatever its size: loaded as a PRG, the first two
+ * characters of its signature give the load address $3643, and the program appears to crash. `argument` is the JSON path
+ * of the tool argument that names the file.
+ */
+export async function readPrgFile(file: string, argument: string, maxBytes?: number): Promise<Buffer> {
+  await refuseCartridge(file, argument);
+  return readHostFile(file, maxBytes === undefined ? {} : { maxBytes });
+}
+
+/** A file that cannot be read is left to the caller, whose own read reports it. */
+export async function refuseCartridge(file: string, argument: string): Promise<void> {
+  const start = Buffer.alloc(16);
+  try {
+    const handle = await fs.promises.open(resolveHostPath(file, { purpose: "read" }), fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+    try {
+      await handle.read(start, 0, start.length, 0);
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return;
+  }
+  if (isCartridge(start)) throw new ToolValidationError("The file is a cartridge image (CRT), not a PRG. Start it with c64_program run_crt.", { path: argument });
+}
 
 /**
  * Attaches and detaches cartridges in a running VICE through its CartridgeFile resource, because the binary monitor has
@@ -21,8 +50,8 @@ export class ViceCartridgeSlot {
 
   /** Attaches the image; VICE then power-cycles the machine, which starts the cartridge as soon as the CPU runs. */
   async attach(client: Pick<ViceClient, "resourceSet">, crt: Uint8Array): Promise<{ hardwareType: number }> {
-    if (crt.length < CRT_HEADER_BYTES || Buffer.from(crt.subarray(0, 16)).toString("latin1") !== CRT_SIGNATURE) {
-      throw new ToolValidationError("The file is not a C64 cartridge image: a CRT file starts with \"C64 CARTRIDGE\". Convert a ROM image with cartconv.", { path: "$.path" });
+    if (crt.length < CRT_HEADER_BYTES || !isCartridge(crt)) {
+      throw new ToolValidationError("The file is not a C64 cartridge image: a CRT file starts with \"C64 CARTRIDGE\". Convert a ROM image with c64_disk build_image or cartconv.", { path: "$.path" });
     }
     const hardwareType = (crt[0x16]! << 8) | crt[0x17]!;
     this.attached = false; // VICE detaches the previous cartridge first, also when it refuses the new one

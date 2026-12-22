@@ -28,11 +28,11 @@ function recordedRegisters() {
 
 const item = (pc, cycle) => ({ pc, cycle: BigInt(cycle) });
 
-test("a response recorded from VICE 3.10 is attributed to a symbol range: 11 cycles per loop pass", () => {
+test("a response recorded from VICE 3.10 is attributed to a loop that never returns: 11 cycles per pass", () => {
   // Recorded program at $C000: LDA #$05 / STA $D020 / INX / JMP $C000 (2 + 4 + 2 + 3 cycles).
   const entries = parseCpuHistory(Buffer.from(recorded.cpuHistory, "hex"), recordedRegisters());
   assert.equal(entries.length, 12);
-  const symbols = new Map([["loop", 0xc000], ["after", 0xc009]]);
+  const symbols = new Map([["loop", 0xc000]]);
   const profiler = new FrameProfiler(resolveRoutines([{ entry: "loop" }], symbols));
   // Three stops of the same recording: the baseline, then frames of one pass each.
   profiler.addStop(entries.slice(0, 4));
@@ -40,7 +40,9 @@ test("a response recorded from VICE 3.10 is attributed to a symbol range: 11 cyc
   profiler.addStop(entries.slice(0, 12));
   const report = profiler.report();
   assert.equal(report.frames, 1);
-  assert.deepEqual(report.routines, [{ name: "loop", range: { start: "$C000", end: "$C009" }, cycles: { min: 11, mean: 11, max: 11 }, calls: 1 }]);
+  const [{ note, ...loop }] = report.routines;
+  assert.deepEqual(loop, { name: "loop", range: { start: "$C000", end: "$C009" }, cycles: { min: 11, mean: 11, max: 11 }, calls: 1 });
+  assert.match(note, /does not return.*per pass/);
   assert.deepEqual(report.frameCycles, { min: 11, mean: 11, max: 11 });
 });
 
@@ -120,7 +122,7 @@ test("a truncated frame is not reported as a missed frame", () => {
 });
 
 test("a truncated frame ends a call in progress: the cycles across the gap are not attributed", () => {
-  const routines = [{ name: "r", start: 0xa0, end: 0xb0, spanned: true }];
+  const routines = [{ name: "r", start: 0xa0, exit: 0xb0 }];
   const profiler = new FrameProfiler(routines);
   profiler.addStop([item(1, 0)]);
   profiler.addStop([item(1, 0), item(0xa0, 10), item(2, 12), item(0x50, 20)]); // the call begins
@@ -139,12 +141,87 @@ test("the entry jitter is the spread of the stop position within a constant fram
   assert.equal(entryJitter([0n, 100n]), 0);
 });
 
-test("resolveRoutines takes labels and addresses, ends an open range at the next symbol, and names unknown labels", () => {
-  const ranges = resolveRoutines([{ entry: "work" }, { entry: "$C000", exit: "0xC010" }], new Map([...SYMBOLS, ["w1", 0xc102]]));
-  assert.deepEqual(ranges.map((range) => [range.start, range.end, range.spanned]), [[0xc100, 0xc110, false], [0xc000, 0xc010, true]]);
-  // The local label w1 does not end the range; a numeric entry above every label needs an exit.
-  assert.throws(() => resolveRoutines([{ entry: "$D000" }], SYMBOLS), /give an exit/);
+test("resolveRoutines takes labels and addresses, needs no label behind the routine, and names unknown labels", () => {
+  assert.deepEqual(resolveRoutines([{ entry: "work" }, { entry: "$C000", exit: "0xC010" }, { entry: "$D000" }], SYMBOLS), [
+    { name: "work", start: 0xc100 }, { name: "$C000", start: 0xc000, exit: 0xc010 }, { name: "$D000", start: 0xd000 },
+  ]);
+  assert.throws(() => resolveRoutines([{ entry: "work", exit: "$C100" }], SYMBOLS), /exit is the entry address/);
   assert.throws(() => resolveRoutines([{ entry: "nowhere" }], SYMBOLS), (error) => error instanceof FrameProfileError && /nowhere/.test(error.message));
+});
+
+/**
+ * Report of one frame of a program given as [pc, stack pointer, cycles, bytes] per instruction. The rows of `frame` run
+ * between two NOPs, so that the calls lie inside frame 1.
+ */
+function profileRows(rows, routine, { mainLoop, clock } = {}) {
+  let cycle = 100;
+  const items = [[0x1000, 0xf0, 2, [0xea]], ...rows, [0x1001, 0xf0, 2, [0xea]], [0x1002, 0xf0, 2, [0xea]], [0x1003, 0xf0, 2, [0xea]]].map(([pc, sp, cycles, bytes]) => {
+    const entry = { pc, sp, cycle: BigInt(cycle), bytes };
+    cycle += cycles;
+    return entry;
+  });
+  const profiler = new FrameProfiler([routine], mainLoop, clock);
+  profiler.addStop(items.slice(0, 1));
+  for (const end of [items.length - 2, items.length - 1, items.length]) profiler.addStop(items.slice(0, end));
+  return profiler.report().routines[0];
+}
+const jump = (target) => [0x4c, target & 0xff, target >> 8];
+const WORK = { name: "work", start: 0xc012 };
+
+test("[A:TOOL-638b] a routine without exit is counted to its own return: callees, interrupts, loops to its entry and pushed addresses do not end it", () => {
+  const report = profileRows([
+    [0xc00c, 0xf0, 6, [0x20, 0x12, 0xc0]], // JSR work
+    [0xc012, 0xee, 2, [0xca]], [0xc013, 0xee, 3, [0xd0, 0xfd]], // DEX, BNE work
+    [0xc012, 0xee, 2, [0xca]], [0xc013, 0xee, 2, [0xd0, 0xfd]],
+    [0xc015, 0xee, 6, [0x20, 0x00, 0xc1]], [0xc100, 0xec, 6, [0x60]], // JSR and RTS of a callee
+    [0xc018, 0xee, 9, [0xea]], [0xea31, 0xeb, 6, [0x40]], // an interrupt of 3 pushed bytes and its RTI
+    [0xc019, 0xee, 3, [0x48]], [0xc01a, 0xed, 3, [0x48]], [0xc01b, 0xec, 6, [0x60]], // PHA, PHA, RTS as a jump
+    [0xc040, 0xee, 13, [0x60]], // the return; an interrupt is taken behind it
+    [0xea31, 0xed, 6, [0x40]],
+  ], WORK);
+  assert.deepEqual(report, { name: "work", range: { start: "$C012", end: "$C041" }, cycles: { min: 61, mean: 61, max: 61 }, calls: 1 });
+});
+
+test("a routine without exit may end with a JMP to another routine, and an interrupt handler with RTI", () => {
+  const tail = profileRows([[0xc012, 0xee, 2, [0xca]], [0xc013, 0xee, 3, jump(0xc200)], [0xc200, 0xee, 6, [0x60]]], WORK);
+  assert.deepEqual([tail.cycles.max, tail.calls, tail.range.end, tail.note], [11, 1, "$C201", undefined]);
+  const handler = profileRows([[0xc012, 0xfd, 6, [0xee, 0x20, 0xd0]], [0xc015, 0xfd, 6, [0x40]]], WORK);
+  assert.deepEqual([handler.cycles.max, handler.calls, handler.range.end], [12, 1, "$C016"], "the stack pointer wraps from $FD to $00");
+});
+
+test("[A:TOOL-639b] a program part that jumps back to the main loop is counted up to that jump", () => {
+  const pass = [[0xc012, 0xf0, 2, [0xca]], [0xc013, 0xf0, 3, jump(0xc003)], [0xc003, 0xf0, 50, [0xea]]];
+  const below = profileRows([...pass, ...pass], WORK);
+  assert.deepEqual([below.cycles.max, below.calls, below.range.end], [10, 2, "$C016"]);
+  assert.match(below.note, /does not return.*per pass/);
+  const behind = [[0xc012, 0xf0, 2, [0xca]], [0xc013, 0xf0, 5, [0x6c, 0x00, 0x03]], [0xc900, 0xf0, 50, [0xea]]];
+  for (const outside of [{ mainLoop: 0xc900 }, { clock: 0xc900 }]) assert.deepEqual(profileRows([...behind, ...behind], WORK, outside).cycles.max, 14);
+});
+
+test("[A:TOOL-638c] an exit that is not reached is named, and the cycles up to the return are given instead", () => {
+  const call = [[0xc012, 0xee, 2, [0xca]], [0xc013, 0xee, 6, [0x60]]];
+  const report = profileRows([...call, ...call], { ...WORK, exit: 0xc014 });
+  assert.deepEqual([report.cycles.max, report.calls, report.range.end], [16, 2, "$C014"]);
+  assert.match(report.note, /exit \$C014 was not reached after the entry.*omit exit.*up to the return/);
+
+  // One call returns early, the next one reaches the exit: the first is not counted into the second.
+  const early = profileRows([...call, [0xc012, 0xee, 2, [0xca]], [0xc013, 0xee, 3, [0xd0, 0x02]], [0xc017, 0xee, 6, [0x60]]], { ...WORK, exit: 0xc017 });
+  assert.deepEqual([early.cycles.max, early.calls], [5, 1]);
+  assert.match(early.note, /1 more call\(s\) ended before the exit \$C017/);
+
+  // An exit behind the call in the caller is reached after the return.
+  const caller = profileRows([...call, [0xc00f, 0xf0, 2, [0xea]]], { ...WORK, exit: 0xc00f });
+  assert.deepEqual([caller.cycles.max, caller.calls, caller.note], [8, 1, undefined]);
+});
+
+test("a routine that did not run or did not end says so", () => {
+  const absent = profileRows([], WORK);
+  assert.deepEqual([absent.cycles, absent.calls], [null, 0]);
+  assert.match(absent.note, /\$C012 was not executed/);
+  const open = profileRows([[0xc012, 0xee, 2, [0xca]]], WORK);
+  assert.deepEqual([open.cycles, open.range], [null, { start: "$C012" }]);
+  assert.match(open.note, /did not return.*give the address of its last instruction as exit/);
+  assert.match(profileRows([[0xc012, 0xee, 2, [0xca]]], { ...WORK, exit: 0xc020 }).note, /exit \$C020 was not reached.*did not return/);
 });
 
 /** A monitor that replays the simulated program: every exitMonitor runs to the next frame clock instruction. */

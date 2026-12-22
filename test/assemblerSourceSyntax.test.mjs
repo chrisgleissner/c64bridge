@@ -106,3 +106,10 @@ test("a refused ACME macro is the only error; its closing brace and its calls ar
   // without a refused block the same lines are errors of their own
   assert.deepEqual(errors("* = $c000\n +flash 1\n}\n").map(([line]) => line), [2, 3]);
 });
+
+test("one warning names all labels without a colon that nothing refers to", () => {
+  const { warnings } = assemblyToPrgDetailed("* = $c000\nstart lda #1\nframe rts\nl2 nop\n");
+  assert.equal(warnings.length, 1, warnings.join("\n"));
+  assert.match(warnings[0], /^3 names in column 0.*start \(line 2\), frame \(line 3\), l2 \(line 4\)/);
+  assert.match(assemblyToPrgDetailed("* = $c000\nstart lda #1\n rts\n").warnings[0], /"start" in column 0 is taken as a label/);
+});

@@ -37,6 +37,10 @@ function createInputContext({ platformId = "c64u", recorder } = {}) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask });
     },
     async viceCpuStopped() { return false; },
+    async viceJoystickTap(port, activeLowMask, durationMs) {
+      writes.push({ kind: "vice_joystick_tap", port, activeLowMask, durationMs });
+      return recorder?.hold ?? { frames: 1, heldMs: 20, standard: "PAL" };
+    },
     async viceJoystickRelease(port) {
       writes.push({ kind: "vice_joyport_set", port, activeLowMask: 0xff });
     },
@@ -306,15 +310,17 @@ test("c64_input.joystick supports release and tap actions on vice", async () => 
 
   assert.equal(releaseResult.isError, undefined);
   assert.equal(tapResult.isError, undefined);
-  const viceWrites = writes.filter((w) => w.kind === "vice_joyport_set");
-  assert.deepEqual(
-    viceWrites.map((entry) => ({ port: entry.port, activeLowMask: entry.activeLowMask })),
-    [
-      { port: 1, activeLowMask: 0xFF },
-      { port: 2, activeLowMask: 0xEE },
-      { port: 2, activeLowMask: 0xFF },
-    ],
-  );
+  assert.deepEqual(writes, [
+    { kind: "vice_joyport_set", port: 1, activeLowMask: 0xFF },
+    { kind: "vice_joystick_tap", port: 2, activeLowMask: 0xEE, durationMs: 10 },
+  ]);
+  assert.match(tapResult.content[0].text, /up, fire for 1 PAL frame \(20 ms on the C64\)/);
+  for (const [interrupted, text] of [["jam", /JAM opcode/], ["checkpoint", /checkpoint stopped the CPU.*still stopped/]]) {
+    const { ctx: other } = createInputContext({ platformId: "vice", recorder: { hold: { frames: 3, heldMs: 60, standard: "PAL", interrupted } } });
+    const early = await toolRegistry.invoke("c64_input", { op: "joystick", port: 2, controls: ["fire"], action: "tap" }, other);
+    assert.match(early.content[0].text, /for 3 PAL frames/);
+    assert.match(early.content[0].text, text);
+  }
 });
 
 test("c64_input.write_text rejects unrecognised key tokens cleanly", async () => {

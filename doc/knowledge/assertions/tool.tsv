@@ -263,8 +263,11 @@ TOOL-634	test	vice	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/t
 TOOL-635	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-636	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-637	test	vice	test:test/knowledge/toolHardening.test.mjs ; src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	limits and rules taken from the document as specification; implementation under test (not circular)
-TOOL-638	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
-TOOL-639	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-638	retired	vice		2026-12-22	behaviour changed; replaced by TOOL-638b
+TOOL-638b	test	bridge	test:test/gd2FrameProfile.test.mjs ; see:test/toolJourneysVice.test.mjs	2026-12-22	RoutineMeter in src/testing/frameProfile.ts; the VICE test compares with a counted loop of 1,001 cycles and its RTS
+TOOL-638c	test	bridge	test:test/gd2FrameProfile.test.mjs ; see:test/toolJourneysVice.test.mjs	2026-12-22	
+TOOL-639	retired	vice		2026-12-22	behaviour changed; replaced by TOOL-639b
+TOOL-639b	test	bridge	test:test/gd2FrameProfile.test.mjs	2026-12-22	
 TOOL-640	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-641	design	vice	src:BRIDGE:src/testing/frameProfileVice.ts:17 ; see:test/gd2FrameProfile.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-642	design	vice	src:BRIDGE:src/testing/fuzz.ts:32 ; see:test/gd2Fuzz.test.mjs ; see:test/gd2FuzzVice.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
@@ -382,6 +385,7 @@ TOOL-730	design	bridge	src:BRIDGE:src/petscii.ts:1 ; see:test/hard06BasicControl
 TOOL-731	design	bridge	src:BRIDGE:src/petscii.ts:1 ; see:test/hard06BasicControlCodes.test.mjs ; see:test/hard05PetsciiScreenText.test.mjs ; see:test/readScreen.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-732	design	bridge	src:BRIDGE:src/petscii.ts:1 ; see:test/hard06BasicControlCodes.test.mjs ; see:test/hard05PetsciiScreenText.test.mjs ; see:test/readScreen.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-733	design	bridge	src:BRIDGE:src/petscii.ts:1 ; see:test/hard06BasicControlCodes.test.mjs ; see:test/hard05PetsciiScreenText.test.mjs ; see:test/readScreen.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
+TOOL-733b	test	bridge,vice	test:test/toolJourneysVice.test.mjs ; test:test/readScreen.test.mjs	2026-12-22	screenRemarks in src/device.ts
 TOOL-734	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:1 ; see:test/assemblerDisassembler.test.mjs ; see:test/disassembler.test.mjs	2026-12-03	not tested by ID: the listed test file exists but does not name this ID; behaviour read from the cited source
 TOOL-735	retired	bridge		2026-12-22	replaced by TOOL-735b and TOOL-735c: anonymous labels are accepted, and one message of a result lists the directives
 TOOL-735b	design	bridge	src:BRIDGE:src/tools/translation/assembler.ts:178-216 ; see:test/assemblerSourceSyntax.test.mjs ; see:test/assemblerDisassembler.test.mjs	2026-12-22	the list is in the first message only

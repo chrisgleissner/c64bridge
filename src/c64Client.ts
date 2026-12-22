@@ -55,6 +55,7 @@ import {
   type ExclusiveMonitorTools,
   cachedRegisterMetadata,
   screenLayoutFromRegisters,
+  screenRemarks,
 } from "./device.js";
 import { captureConsecutiveViceFrames, FramesNotSteppedError } from "./testing/viceFrameCapture.js";
 import { Api, HttpClient } from "../generated/c64/index.js";
@@ -78,6 +79,7 @@ import type {
   ViceRegisterWrite,
   ViceResourceValue,
 } from "./vice/viceClient.js";
+import { holdJoystick, type JoystickHold } from "./vice/joystickHold.js";
 import { forgetUserStream, rememberUserStream, userStreamTarget, withStreamLock } from "./streamTargets.js";
 import {
   C64U_NTSC_AUDIO_SAMPLE_RATE,
@@ -1366,18 +1368,20 @@ export class C64Client {
    * that fail, or that both return $00 (not a usable VIC state), fall back to
    * the default $0400 and the upper-case set.
    */
-  async readScreenDetailed(): Promise<{ text: string; baseAddress: number; charset: "upper" | "lower"; registers?: { d018: number; dd00: number } }> {
+  async readScreenDetailed(): Promise<{ text: string; baseAddress: number; charset: "upper" | "lower"; registers?: { d018: number; dd00: number }; bitmap?: true; reverse?: string }> {
     return withDiagnosticSpan("client", "read_screen", {}, async () => {
       const facade = await this.facadePromise;
       if (facade.readScreenState) {
         const state = await facade.readScreenState();
         const text = screenCodesToAscii(state.bytes, { columns: 40, rows: 25, charset: state.charset });
-        return { text, baseAddress: state.baseAddress, charset: state.charset, ...(state.registers ? { registers: { ...state.registers } } : {}) };
+        return { text, baseAddress: state.baseAddress, charset: state.charset, ...(state.registers ? { registers: { ...state.registers } } : {}), ...screenRemarks(state.bytes, state.d011) };
       }
       let baseAddress = 0x0400;
       let charset: "upper" | "lower" = "upper";
       let registers: { d018: number; dd00: number } | undefined;
+      let d011: number | undefined;
       try {
+        d011 = (await this.readMemoryRaw(0xd011, 1, facade))[0];
         const d018 = (await this.readMemoryRaw(0xd018, 1, facade))[0];
         const dd00 = (await this.readMemoryRaw(0xdd00, 1, facade))[0];
         const layout = screenLayoutFromRegisters(d018, dd00);
@@ -1388,11 +1392,18 @@ export class C64Client {
         // Keep the defaults when the VIC registers cannot be read.
       }
       const length = Math.min(0x03e8, 0x10000 - baseAddress);
-      // All three reads use the facade resolved above, so a backend switch cannot mix two machines.
+      // All reads use the facade resolved above, so a backend switch cannot mix two machines.
       const bytes = await this.readMemoryRaw(baseAddress, length, facade);
       const text = screenCodesToAscii(bytes, { columns: 40, rows: 25, charset });
-      return { text, baseAddress, charset, ...(registers ? { registers } : {}) };
+      return { text, baseAddress, charset, ...(registers ? { registers } : {}), ...screenRemarks(bytes, d011) };
     });
+  }
+
+  /** Whether the VIC-II shows a bitmap at this moment ($D011 bit 5), so that the text screen is not visible. */
+  async showsBitmap(): Promise<boolean> {
+    const facade = await this.facadePromise;
+    const bytes = facade.readMemoryView ? await facade.readMemoryView("io", 0xd011, 1) : await this.readMemoryRaw(0xd011, 1, facade);
+    return (bytes[0]! & 0x20) !== 0;
   }
 
   async reset(): Promise<{ success: boolean; details?: unknown }> {
@@ -3699,30 +3710,41 @@ export class C64Client {
      * so programs that compare the whole byte will not see the input.
      */
     async viceJoystickPress(port: 1 | 2, activeLowMask: number): Promise<void> {
-      await this.withViceMonitor(async (client) => {
-        const resource = `JoyPort${port}Device`;
-        // Read the device every time: after a VICE restart the saved state is stale.
-        const current = await client.resourceGet(resource);
-        const currentId = current.type === "int" ? current.value : Number(current.value);
-        if (currentId !== VICE_JOYPORT_IO_SIMULATION) {
-          this.viceJoyportSavedDevice.set(port, currentId);
-          await client.resourceSet(resource, VICE_JOYPORT_IO_SIMULATION);
-        }
-        // Attaching the device clears its lines to 0 (everything pressed), so set them in the same monitor session.
-        await client.joyportSet(port, activeLowMask);
-      });
+      await this.withViceMonitor((client) => this.pressViceJoystick(client, port, activeLowMask));
     }
 
     /** Release a VICE control port and restore the joyport device it had before the press. */
     async viceJoystickRelease(port: 1 | 2): Promise<void> {
-      await this.withViceMonitor(async (client) => {
-        await client.joyportSet(port, 0xff);
-        const saved = this.viceJoyportSavedDevice.get(port);
-        if (saved !== undefined) {
-          await client.resourceSet(`JoyPort${port}Device`, saved);
-          this.viceJoyportSavedDevice.delete(port);
-        }
-      });
+      await this.withViceMonitor((client) => this.releaseViceJoystick(client, port));
+    }
+
+    /** Press and release with whole C64 frames in between: VICE can run many times faster than a C64. */
+    async viceJoystickTap(port: 1 | 2, activeLowMask: number, durationMs: number, signal?: AbortSignal): Promise<JoystickHold> {
+      return this.viceControlCpu((client, cpu) => holdJoystick(
+        client, cpu, durationMs, () => this.pressViceJoystick(client, port, activeLowMask), () => this.releaseViceJoystick(client, port), signal,
+      ));
+    }
+
+    private async pressViceJoystick(client: ViceClient, port: 1 | 2, activeLowMask: number): Promise<void> {
+      const resource = `JoyPort${port}Device`;
+      // Read the device every time: after a VICE restart the saved state is stale.
+      const current = await client.resourceGet(resource);
+      const currentId = current.type === "int" ? current.value : Number(current.value);
+      if (currentId !== VICE_JOYPORT_IO_SIMULATION) {
+        this.viceJoyportSavedDevice.set(port, currentId);
+        await client.resourceSet(resource, VICE_JOYPORT_IO_SIMULATION);
+      }
+      // Attaching the device clears its lines to 0 (everything pressed), so set them in the same monitor session.
+      await client.joyportSet(port, activeLowMask);
+    }
+
+    private async releaseViceJoystick(client: ViceClient, port: 1 | 2): Promise<void> {
+      await client.joyportSet(port, 0xff);
+      const saved = this.viceJoyportSavedDevice.get(port);
+      if (saved !== undefined) {
+        await client.resourceSet(`JoyPort${port}Device`, saved);
+        this.viceJoyportSavedDevice.delete(port);
+      }
     }
 
     async viceMemGet(address: number, length: number): Promise<Buffer> {
@@ -3743,22 +3765,28 @@ export class C64Client {
       return this.withViceMonitor((client) => client.checkpointGet(id));
     }
 
-    /** With `condition` the checkpoint exists only when VICE accepts the condition; the CPU does not run in between. */
+    /**
+     * With `condition` the checkpoint exists only when VICE accepts the condition. VICE lets the CPU run on as soon as a
+     * temporary checkpoint is created, so the checkpoint stays disabled until it has its condition.
+     */
     async viceCheckpointCreate(options: ViceCheckpointCreateOptions, condition?: string): Promise<ViceCheckpoint> {
       const payload: ViceCheckpointCreateOptions =
         options.memspace === undefined
           ? options
           : { ...options, memspace: this.normaliseMemspace(options.memspace) };
       return (await this.requireViceBackend()).checkpointOperation(async (client) => {
-        const created = await client.checkpointCreate(payload);
-        if (condition === undefined) return created;
+        if (condition === undefined) return client.checkpointCreate(payload);
+        const enabled = payload.enabled ?? true;
+        const created = await client.checkpointCreate({ ...payload, enabled: false });
         try {
           await client.checkpointSetCondition(created.id, condition);
+          if (enabled) await client.checkpointToggle(created.id, true);
         } catch (error) {
-          await client.checkpointDelete(created.id);
+          // The error that matters is the first one; VICE may have deleted the checkpoint already.
+          await client.checkpointDelete(created.id).catch(() => {});
           throw error;
         }
-        return { ...created, hasCondition: true };
+        return { ...created, enabled, hasCondition: true };
       }, { temporary: payload.temporary });
     }
 

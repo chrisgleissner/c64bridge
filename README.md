@@ -558,7 +558,7 @@ Grouped entry point for disk mounts, listings, image creation, and program disco
 
 | Operation | Description | Required Inputs | Optional Inputs | C64U | U2 | VICE |
 | --- | --- | --- | --- | --- | --- | --- |
-| `build_image` | Write a D64 on this host from PRG and data files, or a blank one. | `path` | `files`, `diskname="DISK"`, `overwrite=false` | ✅ | ✅ | ✅ |
+| `build_image` | Write a host D64 from PRG and data files, or a blank one; path .crt: a cartridge from ROM files in bank order (8 or 16 KB, more is Magic Desk). | `path` | `files`, `diskname="DISK"`, `overwrite=false` | ✅ | ✅ | ✅ |
 | `create_image` | Create a blank disk image. Fails if the file already exists. | `format`, `path` | `diskname`, `tracks` | ✅ | ✅ |  |
 | `file_info` | Inspect a file on the Ultimate filesystem. | `path` | — | ✅ | ✅ |  |
 | `find_and_run` | Find a PRG/CRT by name substring and run the first match. | `nameContains` | `root="/"`, `extensions`, `caseInsensitive=true`, `sort="discovered"`, `waitMs=0`, `captureCandidates=10` | ✅ | ✅ |  |
@@ -670,7 +670,7 @@ Grouped entry point for program upload, execution, and batch workflows.
 | `cross_platform_greeting` | Greet on the configured backends with screenshots and verification. Supports verification. | — | `platforms`, `messageTemplate="HAVE A GREAT DAY, {PLATFORM}!"`, `verify=true`, `captureScreenshot=true`, `outputPath`, `restoreActiveBackend=true`, `timeoutMs=1500`, `pollIntervalMs=100` | ✅ | ✅ | ✅ |
 | `lint` | Static lint of game assembly: IRQ handlers, zero page, ROM, SEI/CLI, page-crossing timed branches. Findings carry file, line, rule, message. | — | `source`, `path`, `rules`, `cycles` | ✅ | ✅ | ✅ |
 | `load_prg` | Load a PRG into memory without running it (Ultimate path, host path on VICE, or location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
-| `run_crt` | Run a CRT cartridge image (Ultimate path; host path on VICE or with location host). | `path` | `location` | ✅ | ✅ | ✅ |
+| `run_crt` | Run a CRT cartridge image (Ultimate path; host path on VICE or with location host). | `path` | `location`, `symbolsFile` | ✅ | ✅ | ✅ |
 | `run_prg` | Run a PRG: Ultimate path on c64u/u2 (location host uploads a host file), host path on VICE. machine applies a run profile that stays until c64_config restore (restoreHandle). Supports verification. | `path` | `location`, `symbolsFile`, `verify=false`, `machine` | ✅ | ✅ | ✅ |
 | `upload_run_asm` | Assemble and run 6502/6510 (program or host path; ACME, ca65, 64tass syntax; .include/.incbin read host files). Supports verification. | — | `program`, `path`, `verify=false`, `listing` | ✅ | ✅ | ✅ |
 | `upload_run_basic` | Tokenize BASIC v2 (program or host path), upload, run; verify:true reports errors with their line. Supports verification. | — | `program`, `path`, `verify=false`, `autoFix=true` | ✅ | ✅ | ✅ |

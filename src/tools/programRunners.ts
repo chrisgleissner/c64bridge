@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHostFile, resolveHostPath } from "../hostPaths.js";
+import { refuseCartridge } from "../vice/cartridge.js";
 import { assemblyToPrgDetailed, assembleWithDiagnostics, AssemblyError, prgEntryAddress, type DiagnosticsResult, type ListingEntry } from "./translation/assembler.js";
 import { basicToPrgDetailed } from "./translation/basicTokenizer.js";
 import {
@@ -437,6 +438,11 @@ const uploadAsmArgsSchema = objectSchema({
   additionalProperties: false,
 });
 
+const symbolsFileSchema = optionalSchema(stringSchema({
+  description: "Label file (VICE .vs, 64tass, ACME or KickAssembler); labels annotate disassembly and are accepted where c64_memory and c64_debug take an address.",
+  minLength: 1,
+}));
+
 const prgFileProperties = {
     path: stringSchema({
       description: prgPathDescription,
@@ -446,10 +452,7 @@ const prgFileProperties = {
       description: "auto (default): Ultimate device path on c64u/u2, host path on VICE. host: read the file from the host and upload it (Ultimate). device: Ultimate path only.",
       enum: ["auto", "host", "device"],
     })),
-    symbolsFile: optionalSchema(stringSchema({
-      description: "Label file (VICE .vs, 64tass, ACME or KickAssembler); labels annotate disassembly and are accepted where c64_memory and c64_debug take an address.",
-      minLength: 1,
-    })),
+    symbolsFile: symbolsFileSchema,
 };
 
 const prgFileArgsSchema = objectSchema({
@@ -483,6 +486,7 @@ const crtFileArgsSchema = objectSchema({
       description: "device (default): Ultimate path. host: read the file from the host and upload it.",
       enum: ["device", "host"],
     })),
+    symbolsFile: symbolsFileSchema,
   },
   required: ["path"],
   additionalProperties: false,
@@ -1183,6 +1187,7 @@ async function resolvePrgSource(
 ): Promise<PrgSource> {
   const requested = parsed.location ?? "auto";
   const isVice = ctx.platform.id === "vice";
+  if (isVice || requested === "host") await refuseCartridge(parsed.path, "$.path");
   if (isVice) {
     if (requested === "device") {
       throw new ToolValidationError("location \"device\" is not available on VICE; PRG paths are host paths there.", { path: "$.location" });
@@ -1431,13 +1436,14 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
     if (hostBytes && hostBytes.length === 0) {
       throw new ToolValidationError(`CRT file is empty: ${parsed.path}`, { path: "$.path" });
     }
+    const symbols = parsed.symbolsFile ? await readSymbolsFile(parsed.symbolsFile) : undefined;
     const result = hostBytes ? await ctx.client.runCrt(hostBytes) : await ctx.client.runCrtFile(parsed.path);
-    if (result.success) clearViceSymbols(); // labels belong to one program
     if (!result.success) {
       throw new ToolExecutionError("C64 backend reported failure while running CRT", {
         details: extractFailureDetails(result.details),
       });
     }
+    const labels = applySymbols(symbols, ctx, true); // labels belong to one program
 
     const data = {
       kind: "run_crt" as const,
@@ -1447,12 +1453,13 @@ const executeRunCrt = locked(async (rawArgs: unknown, ctx: ToolExecutionContext)
       resources: ["c64://guide/bootstrap"],
       location,
     };
-    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset." : ""}`, {
+    const base = textResult(`CRT ${parsed.path}${hostBytes && !vice ? ` (${hostBytes.length} bytes uploaded from the host)` : ""} started.${vice ? " It stays attached until the next program start, disk mount or reset. The machine resets first: wait for its picture (wait_for_text, wait_until) before you read the screen." : ""}${labels.note}`, {
       success: true,
       path: parsed.path,
       location,
       entryAddress: null,
       details: toRecord(result.details) ?? null,
+      ...labels.fields,
     }, { covers: START_COVERS });
     return { ...base, structuredContent: { type: "json", data } };
   } catch (error) {

@@ -810,7 +810,7 @@ test("c64_test record writes a timeline file that replay accepts", async () => {
     monitor.exitMonitor = async () => { await exit(); stops += 1; };
     monitor.memGetBank = async (start, end) => Buffer.alloc(end - start + 1, stops >= 3 ? 0xef : 0xff);
     const outputPath = path.join(dir, "out", "recorded.json");
-    const args = { op: "record", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, frames: 6, outputPath };
+    const args = { op: "record", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick", counter: "frame_tick" }, frames: 6, outputPath };
     const result = await toolRegistry.invoke("c64_test", args, toolContext("vice", monitor));
     assert.equal(result.isError, undefined, JSON.stringify(result.content));
     const data = result.structuredContent.data;
@@ -951,7 +951,7 @@ test("c64_test fuzz through the tool: a clean run, a cancelled call and a reject
     fs.writeFileSync(prg, stubPrg);
     fs.writeFileSync(lbl, "al C:080d .frame_tick\nal C:1000 .lives\n");
     const args = {
-      op: "fuzz", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick" }, seed: 5, runs: 2, framesPerRun: 6,
+      op: "fuzz", program: { prgPath: prg, symbolsFile: lbl }, frameClock: { label: "frame_tick", counter: "frame_tick" }, seed: 5, runs: 2, framesPerRun: 6,
       stateHash: [{ at: "lives", length: 1 }], softlockFrames: 6, outputDir: path.join(dir, "out"),
     };
     const fuzzMonitor = fakeMonitor();

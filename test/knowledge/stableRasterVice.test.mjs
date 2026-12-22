@@ -111,3 +111,60 @@ for (const model of MODELS) {
     assert.ok(late.values > 1, JSON.stringify(late));
   });
 }
+
+/** The routine with other code at `stable`, on another line, in the setup of section 1 after `prepare`. */
+const effect = (line, code, prepare) => replace(program(MODELS[0], replace(replace(routine(), "LINE = 100 ", `LINE = ${line} `), "stable: ; ... cycle-exact code, always from the same cycle of LINE+2 ...\n", `stable:\n${code}`)),
+  "        lda #$5a\n", `${prepare}        lda #$5a\n`);
+const poke = (...pairs) => pairs.map(([value, address]) => `        lda #${value}\n        sta ${address}\n`).join("");
+
+/** Runs the program and returns pictures of different frames: rows of colours, where column 136 is sprite X 24 and row 50 is raster line 51. */
+function pictures(vice, args, source, memory, count) {
+  return withMachine(vice, { args, warp: false }, async (m) => {
+    await m.asm(source, { wait: false }); // resets the machine and its memory first
+    const deadline = Date.now() + 120_000;
+    while ((await m.peek(0xc002))[0] !== 0x5a) assert.ok(Date.now() < deadline, "the program runs");
+    for (const [address, bytes] of memory) await m.client.memSet(address, bytes);
+    await m.client.exitMonitor();
+    const seen = [];
+    for (let i = 0; i < count; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const d = await m.client.displayGet();
+      await m.client.exitMonitor();
+      seen.push(Array.from({ length: d.debugHeight }, (_, row) => [...d.pixels.subarray(row * d.debugWidth, (row + 1) * d.debugWidth)]));
+    }
+    return seen;
+  });
+}
+
+viceKnowledgeTest(["GDEV-831"], "x64sc -pal: the served loop opens both side borders and shows a whole sprite in the right one", { display: true }, async (t, vice) => {
+  const code = servedBlock(TECHNIQUES, "Open side border", "asm");
+  // A solid sprite at X 338; border red, background blue.
+  const source = effect(248, code, poke([1, "$d015"], [251, "$d001"], [82, "$d000"], [1, "$d010"], [1, "$d027"], ["$c8", "$d016"], [13, "$07f8"], [2, "$d020"], [6, "$d021"], [0, "$3fff"]));
+  const sprite = [[0x0340, Buffer.alloc(63, 0xff)]];
+  for (const picture of await pictures(vice, ["-pal"], source, sprite, 5)) {
+    for (let row = 251; row < 272; row += 1) {
+      const line = picture[row];
+      assert.ok(line.slice(450, 474).every((colour) => colour === 1), `row ${row}: ${line.slice(430, 500)}`);
+      assert.ok([...line.slice(104, 450), ...line.slice(474, 488)].every((colour) => colour === 6), `row ${row}: ${line.slice(90, 140)}`);
+    }
+    assert.ok(picture[200].slice(460, 480).every((colour) => colour === 2), "the border of the text lines is closed");
+  }
+  const [cut] = await pictures(vice, ["-pal"], replace(source, "lda #82\n", "lda #88\n"), sprite, 1);
+  assert.deepEqual([...new Set(cut[260].slice(456, 474)), ...new Set(cut[260].slice(474, 488))], [1, 6], "X 344: nothing beyond X 361");
+  const late = await pictures(vice, ["-pal"], replace(source, "bne delay\n", "bne delay\n        nop\n"), sprite, 1);
+  assert.ok(late[0][260].slice(456, 480).every((colour) => colour === 2), "two cycles later the border stays");
+});
+
+viceKnowledgeTest(["GDEV-832"], "x64sc: the served FLI loop gives every line the colours of its own screen, PAL and NTSC", { display: true }, async (t, vice) => {
+  const [code, tables] = servedBlocks(TECHNIQUES).filter(({ heading, lang }) => heading.startsWith("FLI") && lang === "asm").map(({ text }) => text);
+  const source = `tab18 = $3000\ntab11 = $3100\n${replace(effect(46, code, `        jsr fill\n${poke(["$96", "$dd00"], ["$08", "$d018"], ["$c8", "$d016"])}`), "lda #$1b          ; bit 7", "lda #$3b          ; bit 7")}\n${tables}`;
+  const screens = Array.from({ length: 8 }, (_, n) => [0x4000 + n * 0x400, Buffer.alloc(1000, (n + 1) * 17)]);
+  const ntsc = replace(replace(source, "bne fwait\n", "bne fwait\n        .fill 4, $ea\n"), "        inx\n        cpx #248", "        inx\n        nop\n        cpx #248");
+  for (const [arg, text, first] of [["-pal", source, 1], ["-ntsc", ntsc, 20]]) { // the picture begins at raster line `first`
+    for (const picture of await pictures(vice, [arg], text, screens, 4)) {
+      const colours = (row) => [...new Set(picture[row].slice(160, 456))];
+      for (let line = 51; line <= 250; line += 1) assert.deepEqual(colours(line - first), [((Math.min(line, 247) - 51) & 7) + 1], `${arg} line ${line}`);
+      assert.deepEqual([...new Set(picture[100].slice(136, 160))], [15], `${arg}: the left three columns`);
+    }
+  }
+});

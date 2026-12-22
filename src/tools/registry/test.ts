@@ -23,6 +23,7 @@ import {
 import { jsonResult } from "../responses.js";
 import { ToolError, ToolExecutionError, ToolValidationError, toolErrorResult, unknownErrorResult } from "../errors.js";
 import { readHostFile, refuseInputAsOutput, resolveHostPath } from "../../hostPaths.js";
+import { readPrgFile } from "../../vice/cartridge.js";
 import { BUILD_DIR, loadManifest, manifestSegments, resolveProjectDir } from "../../project/build.js";
 import { MANIFEST_FILE } from "../../project/manifest.js";
 import { parseSymbolFile, setProgramSegments, setViceSymbols, type ProgramSegment } from "../translation/symbolRegistry.js";
@@ -445,7 +446,7 @@ async function loadProgram(program: ProgramArg, needPrg: boolean): Promise<{ sym
   const symbols = symbolsFile !== undefined
     ? parseSymbolFile((await readHostFile(symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
     : new Map<string, number>();
-  const prg = needPrg ? await readHostFile(prgPath!, { maxBytes: MAX_PRG_BYTES }) : undefined;
+  const prg = needPrg ? await readPrgFile(prgPath!, "$.program.prgPath", MAX_PRG_BYTES) : undefined;
   return { symbols, inputs: [prgPath, symbolsFile, manifestFile].filter((file) => file !== undefined), ...(prg ? { prg } : {}), ...(reservedEnd !== undefined ? { reservedEnd } : {}), ...(segments ? { segments } : {}) };
 }
 
@@ -752,7 +753,7 @@ const handlers: OperationHandlerMap<TestOperationMap> = {
         symbols = assembled.symbols ?? new Map();
         if (parsed.symbolsFile !== undefined) validation("symbolsFile applies to prgPath only.", "$.symbolsFile");
       } else {
-        prg = await readHostFile(parsed.prgPath!, { maxBytes: MAX_PRG_BYTES });
+        prg = await readPrgFile(parsed.prgPath!, "$.prgPath", MAX_PRG_BYTES);
         symbols = parsed.symbolsFile !== undefined
           ? parseSymbolFile((await readHostFile(parsed.symbolsFile, { maxBytes: MAX_SYMBOL_FILE_BYTES })).toString("utf8"))
           : new Map<string, number>();

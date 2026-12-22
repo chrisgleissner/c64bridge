@@ -87,3 +87,47 @@ test("VICE joystick press re-attaches the device when VICE no longer has it (for
   await client.viceJoystickRelease(2);
   assert.deepEqual(await client.viceResourceGet("JoyPort2Device"), { type: "int", value: 1 });
 });
+
+test("[A:GDEV-619b] a joystick tap on VICE is held for whole frames of the C64 and released in any case", async (t) => {
+  const { client, server } = await createViceClient(t);
+  const raster = () => server.rasterStops.filter((condition) => condition.startsWith("RL >=")).length;
+  assert.deepEqual(await client.viceJoystickTap(2, 0xef, 80), { frames: 4, heldMs: 80, standard: "PAL" });
+  assert.equal(raster(), 4, "one stop at the raster line per frame");
+  assert.ok(server.rasterStops.every((condition, index) => condition.startsWith(index % 2 === 0 ? "RL < " : "RL >= ")), server.rasterStops.join());
+  assert.equal(server.joyportLines(2), 0xff);
+  assert.deepEqual(await client.viceResourceGet("JoyPort2Device"), { type: "int", value: 1 });
+  assert.equal(server.running, true);
+  assert.deepEqual(await client.viceCheckpointList(), []);
+
+  await client.viceResourceSet("MachineVideoStandard", 2);
+  assert.deepEqual(await client.viceJoystickTap(2, 0xef, 300), { frames: 18, heldMs: 301, standard: "NTSC" });
+  assert.equal((await client.viceJoystickTap(2, 0xef, 10)).frames, 1, "a tap lasts at least one frame");
+
+  // A cancelled tap leaves nothing behind.
+  const controller = new AbortController();
+  const tap = client.viceJoystickTap(2, 0xef, 5000, controller.signal);
+  setTimeout(() => controller.abort(), 20);
+  await assert.rejects(tap, /abort/i);
+  assert.equal(server.joyportLines(2), 0xff);
+  assert.deepEqual(await client.viceCheckpointList(), []);
+});
+
+test("a checkpoint or a JAM ends a joystick tap early, and the result says so", async (t) => {
+  const { client, server } = await createViceClient(t);
+  const { id } = await client.viceCheckpointCreate({ start: 0xc000, end: 0xc000, stopOnHit: true, enabled: true, temporary: false, operations: { execute: true } });
+  // The fifth stop is the program's own checkpoint: two frames are over.
+  const hit = server.hitCheckpoint.bind(server);
+  let stops = 0;
+  server.hitCheckpoint = (raster) => hit((stops += 1) === 5 ? id : raster);
+  assert.deepEqual(await client.viceJoystickTap(2, 0xef, 5000), { frames: 2, heldMs: 40, standard: "PAL", interrupted: "checkpoint" });
+  assert.equal(server.joyportLines(2), 0xff);
+  assert.equal(await client.viceCpuStopped(), true, "the stop at the checkpoint stays");
+
+  await client.viceCheckpointDelete(id);
+  await client.viceExitMonitor();
+  await client.viceResourceSet("JAMAction", 0);
+  await client.writeMemoryRaw(0x1000, Uint8Array.of(0x02));
+  await client.viceRegistersSet([{ name: "PC", value: 0x1000 }]);
+  assert.equal((await client.viceJoystickTap(2, 0xef, 80)).interrupted, "jam");
+  assert.equal(server.joyportLines(2), 0xff);
+});
